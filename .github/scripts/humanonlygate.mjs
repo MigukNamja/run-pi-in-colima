@@ -4,11 +4,11 @@
  * bin/lib/imagebuild.sh). The one checker behind the image-ownership gate's two
  * layers: .githooks/pre-commit invokes `check --staged` for agent commits (the
  * PI_CODING_AGENT marker decides whether the hook judges; the human's terminal commit
- * is exempt by design, ADR-0016), and the boundary's landing gate (afk-run/src/afksync.mjs
+ * is exempt by design), and the boundary's landing gate (afk-run/src/afksync.mjs
  * LANDING_GATES id imageownership) invokes `check --base <merge-base> --head afk/staging`
- * over the branch's own diff — the authoritative floor (ADR-0044). Both layers judge the
+ * over the branch's own diff — the authoritative floor. Both layers judge the
  * same declared set, so a session that may not commit an image edit cannot land one
- * either. Fail-closed throughout (ADR-0047): a missing or unparseable data file, a
+ * either. Fail-closed throughout: a missing or unparseable data file, a
  * missing base revision, an unparseable diff or a missing tool is a refusal (exit 1),
  * never a skip; exit 2 is usage. A touched path is named, with the ruling and the
  * escapes: widening the set is a deliberate edit to the declared list, never a bypass,
@@ -31,7 +31,7 @@ function failRefusal(lines) {
 
 function failUndecided(why) {
   failRefusal([
-    "humanonly-gate: undecided — the image-ownership gate could not decide, and a did-not-run outcome is a failure at a gate, never a skip (ADR-0047).",
+    "humanonly-gate: undecided — the image-ownership gate could not decide, and a did-not-run outcome is a failure at a gate, never a skip.",
     `  why: ${why}`,
     "  The act is refused, not skipped; fix the gate's inputs and retry.",
   ]);
@@ -118,14 +118,14 @@ if (staged) {
     ...listed,
     `  rule: no unattended session authors the image definition, its build machinery, its smoke batteries, or their pins — the build is docker build on the host (root, build-time egress), and a session that may edit a definition and the verdict that authorizes it would sign its own work (${ruling}).`,
     "  list: .github/scripts/human-only-paths.json declares the set — widening it is a deliberate edit to that list, never a bypass.",
-    "  escape: a plain terminal commit is exempt by design (ADR-0016); --no-verify is git's own escape for a deliberately manual commit — named here, never reimplemented.",
+    "  escape: a plain terminal commit is exempt by design; --no-verify is git's own escape for a deliberately manual commit — named here, never reimplemented.",
   ]);
 } else {
   failRefusal([
     "humanonly-gate: refused — the diff touches the human-only image path set (the image is human-authored).",
     ...listed,
     `  rule: no unattended session authors the image definition, its build machinery, its smoke batteries, or their pins (${ruling}).`,
-    "  escape: none for a landing — the boundary is the authoritative floor (ADR-0044), and the refusal routes capability → ready-for-human (#570): the repair is the human's edit to the paths above, never a session's, because the session is the party the ruling refuses.",
+    "  escape: none for a landing — the boundary is the authoritative floor, and the refusal routes capability → ready-for-human (#570): the repair is the human's edit to the paths above, never a session's, because the session is the party the ruling refuses.",
     "  list: .github/scripts/human-only-paths.json declares the set — widening it is a deliberate edit to that list, never a bypass.",
   ]);
 }

@@ -119,7 +119,7 @@ for (const [k, v] of Object.entries(report.kpis)) {
 out.push("");
 
 scopes.authored.blurb = "code this repo writes and improves — the progress metric";
-scopes.vendored.blurb = "code vendored under `vito/front-end/` (ADR-0037: pinned by digest, not improved in place)";
+scopes.vendored.blurb = "code vendored under `vito/front-end/` (pinned by digest, not improved in place)";
 scopes.mirror.blurb = "`.sandcastle/` copies collapsed to their canonical sources, so shipped code is not counted twice";
 
 for (const [key, title] of [

@@ -89,7 +89,7 @@ fi
 if [[ -f "$E2E_PROXY_STORE_DIR/providers.json" ]]; then
   grep -q 'preserved — the credential-proxy store is live' "$LOG" \
     || { tail -n 20 "$LOG" >&2 || true; fail "the re-provisioning report does not show models.json preserved under the live credential-proxy store — the migration would be silently undone (full log: $LOG)"; }
-  grep -q 'proxy mode (ADR-0020): provider values live in the store' "$LOG" \
+  grep -q 'proxy mode: provider values live in the store' "$LOG" \
     || { tail -n 20 "$LOG" >&2 || true; fail "the installer's key gate did not report proxy mode — 5/6 must pass in proxy mode, not by falling through to the legacy path (full log: $LOG)"; }
 else
   grep -q 'models\.json: unchanged — provider set still' "$LOG" \

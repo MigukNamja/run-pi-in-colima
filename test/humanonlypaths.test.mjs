@@ -11,8 +11,8 @@
  * boundary's image-ownership gate in afk-run/src/afksync.mjs's LANDING_GATES) is
  * exercised against fixture repos: a touched path refuses naming the path, the
  * ruling and the escapes; a clean diff passes; a missing input or an unparseable
- * diff is a refusal, never a skip (ADR-0047); a plain terminal commit is exempt
- * (ADR-0016), and --no-verify stays git's own escape, named, never reimplemented.
+ * diff is a refusal, never a skip; a plain terminal commit is exempt,
+ * and --no-verify stays git's own escape, named, never reimplemented.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -127,7 +127,6 @@ test("the checker refuses a staged human-only path, naming the path, the ruling 
     assert.equal(touched.status, 1, `stderr: ${touched.stderr}`);
     assert.match(touched.stderr, /test\/templategolden\.test\.mjs/);
     assert.match(touched.stderr, /human-authored/);
-    assert.match(touched.stderr, /ADR-0016/);
     assert.match(touched.stderr, /--no-verify/);
     assert.match(touched.stderr, /never reimplemented/);
     f.git(["reset", "-q", "--hard", "HEAD"]);
@@ -191,7 +190,7 @@ test("the commit-time layer is wired: the pre-commit hook invokes the checker ma
   const hook = readFileSync(HOOK, "utf8");
   assert.match(hook, /humanonlygate\.mjs/, "the hook must invoke the checker");
   assert.match(hook, /check --staged/);
-  assert.match(hook, /PI_CODING_AGENT\+x/, "the marker decides whether the hook judges (ADR-0016: manual terminal commits exempt)");
+  assert.match(hook, /PI_CODING_AGENT\+x/, "the marker decides whether the hook judges (manual terminal commits exempt)");
   assert.match(hook, /do not bypass this gate/, "a missing checker fail-closes the commit, never passes it");
 });
 
@@ -231,7 +230,7 @@ test("the hook refuses an agent commit touching a human-only path, passes a clea
     assert.match(touched.stderr, /bin\/lib\/tpl\/Dockerfile\.afk\.tpl/);
     assert.match(touched.stderr, /human-authored/);
     const manual = runHook(false);
-    assert.equal(manual.status, 0, `a plain terminal commit is exempt by design (ADR-0016): ${manual.stderr}`);
+    assert.equal(manual.status, 0, `a plain terminal commit is exempt by design: ${manual.stderr}`);
     git(["reset", "-q", "--hard", "HEAD"]);
     writeFileSync(join(dir, "note.txt"), "clean\n");
     git(["add", "-A"]);
@@ -252,7 +251,7 @@ test("the hook refuses an agent commit touching a human-only path, passes a clea
 test("the landing layer is wired: the boundary's registry carries the image-ownership gate and its default config reaches the checker", async () => {
   const { LANDING_GATES, defaultImageOwnershipGate } = await import(join(ROOT, "afk-run", "src", "afksync.mjs"));
   const gate = LANDING_GATES.find((g) => g.id === "imageownership");
-  assert.ok(gate, "LANDING_GATES must carry the imageownership gate — the boundary is the authoritative floor (ADR-0044)");
+  assert.ok(gate, "LANDING_GATES must carry the imageownership gate — the boundary is the authoritative floor");
   assert.equal(gate.phase, "pre-ff", "the gate runs before the fast-forward attempt, on every landing path");
   assert.equal(gate.refusalKind, "capability", "a touched set refuses as capability → ready-for-human (#570)");
   assert.equal(gate.option, "imageOwnershipGate", "the registry declares the option that overrides the default config");

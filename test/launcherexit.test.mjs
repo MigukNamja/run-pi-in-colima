@@ -24,7 +24,7 @@ const MAIN_MTS = 'const AFK_AGENT = pi("greenpt/glm-5.3-flash:medium");\nrun({ d
 import { tplSha } from "./lib/tplsha.mjs";
 import { copyProxyFamily } from "./lib/proxymodules.mjs";
 import { writeStampValues } from "./lib/stampvalues.mjs";
-const stamp = (tpl) => `# ADR-0010 render stamp: tpl ${tpl} sha256:${tplSha(tpl)} — template changed? run bin/init-repo.sh\n`;
+const stamp = (tpl) => `# render stamp: tpl ${tpl} sha256:${tplSha(tpl)} — template changed? run bin/init-repo.sh\n`;
 const DF =
   "FROM scratch\n" +
   "RUN npm install -g @earendil-works/pi-coding-agent@9.9.9\n" +

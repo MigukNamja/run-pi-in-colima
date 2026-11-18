@@ -12,11 +12,11 @@ kg_proxy_gate_checks() {
   fi
   printf '%s\n' "$STORE_CHECK" >&2
   env_proxy_store_has_keys $PK_REQUIRED_LIST \
-    || die "credential-proxy store at $PROXY_STORE_DIR is missing one or more provider keys ($PK_REQUIRED_LIST) — the store's provider-keys.env (0600, outside the repo) holds the provider credentials (ADR-0020). Steps: 1) paste the missing key(s) into $PROXY_STORE_DIR/provider-keys.env as KEY=value unquoted; 2) re-run this installer. Evidence: provider-keys.env under $PROXY_STORE_DIR lacks the named key(s)."
+    || die "credential-proxy store at $PROXY_STORE_DIR is missing one or more provider keys ($PK_REQUIRED_LIST) — the store's provider-keys.env (0600, outside the repo) holds the provider credentials. Steps: 1) paste the missing key(s) into $PROXY_STORE_DIR/provider-keys.env as KEY=value unquoted; 2) re-run this installer. Evidence: provider-keys.env under $PROXY_STORE_DIR lacks the named key(s)."
   env_refuse_proxy_provider_env_entries "$ENV_FILE" "$REPO/.sandcastle/models.json" $PK_REQUIRED_LIST
   env_require_forward "$PROXY_STORE_DIR/forwards.env" GH_TOKEN
   if [[ -n "$(env_declared_value "$ENV_FILE" GH_TOKEN)" ]]; then warn "GH_TOKEN still carries a value in $ENV_FILE — in proxy mode the store's forwards.env is the one source and the launcher refuses valued lines in .env at launch; move the value to $PROXY_STORE_DIR/forwards.env and leave the name-only GH_TOKEN= line."; fi
-  info "proxy mode (ADR-0020): provider values live in the store at $PROXY_STORE_DIR — the .env provider-key gate is skipped (the launcher refuses provider key lines in .env in proxy mode)."
+  info "proxy mode: provider values live in the store at $PROXY_STORE_DIR — the .env provider-key gate is skipped (the launcher refuses provider key lines in .env in proxy mode)."
   kg_gh_token_posture "$PROXY_STORE_DIR/forwards.env" "the store's forwards.env"
 }
 
@@ -106,7 +106,7 @@ if env_proxy_store_live; then
   kg_proxy_gate_checks
 else
   PROXY_STORE_DIR="$(env_proxy_store_dir)"
-  info "no credential-proxy store at $PROXY_STORE_DIR — the store is the one credential source (ADR-0020); provisioning continues, launching does not."
+  info "no credential-proxy store at $PROXY_STORE_DIR — the store is the one credential source; provisioning continues, launching does not."
   info "  Steps: 1) run bin/bootstrap-store.sh (it prompts for the keys and writes the store, 0600, outside the repo; models.json is staged by this run); a host with an old .sandcastle/.env runs bin/migrate-proxy-stage1.sh instead."
   info "  2) re-run this installer to validate the store; bin/tui.sh / bin/afk.sh refuse to launch until it is live."
 fi
@@ -142,7 +142,7 @@ kg_gh_token_posture() {
   shape="$(kg_gh_token_shape "$v")"
   case "$shape" in
     fine-grained)
-      info "GH_TOKEN is a fine-grained PAT — the only repo-scoped KIND (ADR-0008 §5). The"
+      info "GH_TOKEN is a fine-grained PAT — the only repo-scoped KIND. The"
       info "  prefix cannot show which repositories it was scoped to, so confirm the selection"
       info "  lists only this repo: https://github.com/settings/personal-access-tokens (#140)" ;;
     classic-oauth|classic-personal|classic-user-server)

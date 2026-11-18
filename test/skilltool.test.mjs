@@ -38,7 +38,7 @@ test("the shim is never host-mirrored — absent from LOOSE_EXTENSIONS, the excl
   assert.match(loose, /#184 pattern/, "the comment ties the exclusion to the established repo-owned pattern");
 });
 
-test("LOOSE_EXTENSIONS lists no git-tracked repo extension — #374: a host mirror would overwrite the ADR-0016-stripped source on every provisioning run", () => {
+test("LOOSE_EXTENSIONS lists no git-tracked repo extension — #374: a host mirror would overwrite the stripped source on every provisioning run", () => {
   const payload = readFileSync(PAYLOAD, "utf8");
   const start = payload.indexOf("LOOSE_EXTENSIONS=(");
   const loose = payload.slice(start, payload.indexOf("\n)", start));
@@ -51,7 +51,7 @@ test("LOOSE_EXTENSIONS lists no git-tracked repo extension — #374: a host mirr
       || [...trackedPaths].some((p) => p.startsWith(`.sandcastle/.pi/extensions/${entry}/`));
     assert.ok(
       !hit,
-      `LOOSE_EXTENSIONS item '${entry}' resolves to a git-tracked repo file — the mirror loop would overwrite the repo's own ADR-0016-stripped copy with the host's version every provisioning run, leaving the tree dirty (#374); make it repo-owned: drop it from the array and provision it from the installer checkout`,
+      `LOOSE_EXTENSIONS item '${entry}' resolves to a git-tracked repo file — the mirror loop would overwrite the repo's own stripped copy with the host's version every provisioning run, leaving the tree dirty (#374); make it repo-owned: drop it from the array and provision it from the installer checkout`,
     );
   }
 });

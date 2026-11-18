@@ -27,7 +27,7 @@ modelsfile_report_print() {
 modelsfile_untrack() {
   if git ls-files --error-unmatch "$MODELS_FILE" >/dev/null 2>&1; then
     git rm --cached --quiet "$MODELS_FILE"
-    info "$MODELS_FILE untracked (ADR-0007: it is regenerated from your host config every provision) — commit the untracking."
+    info "$MODELS_FILE untracked (it is regenerated from your host config every provision) — commit the untracking."
   fi
 }
 
@@ -49,7 +49,7 @@ $GATE_VIOLS"
   }
 MODELS_FILE=".sandcastle/models.json"
 if env_proxy_store_live; then
-  info "$MODELS_FILE preserved — the credential-proxy store is live (ADR-0020); the migration owns this file and the host config was not copied. Provider or model changes reach the sandbox by re-running bin/migrate-proxy-stage1.sh."
+  info "$MODELS_FILE preserved — the credential-proxy store is live; the migration owns this file and the host config was not copied. Provider or model changes reach the sandbox by re-running bin/migrate-proxy-stage1.sh."
 else
   pk_translate "$MODELS_SRC" "$MODELS_FILE.new" \
     || { rm -f "$MODELS_FILE.new"; die "provider translation failed on $MODELS_SRC (unreadable or not JSON)"; }

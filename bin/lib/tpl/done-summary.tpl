@@ -14,8 +14,7 @@ Interactive slice:
     so /skill:<name> works there too. Host-only dependencies a skill needs
     (MCP servers, pi packages, tools referenced by absolute paths) are NOT
     imported — only the skill files themselves.
-  - Your host agent registry (~/.pi/agent/agents) is mounted read-only too
-    (ADR-0009), so the baked subagent extension dispatches your own agent
+  - Your host agent registry (~/.pi/agent/agents) is mounted read-only too, so the baked subagent extension dispatches your own agent
     definitions; a host without a registry launches with a warning and the
     skills that name agents (research, bug-hunter, code-review) degrade to
     the driving session.
@@ -67,21 +66,21 @@ AFK slice:
     template uses "Sandcastle"); completed issues are closed with a comment
     (stock github-issues wiring).
   - Rebuilds happen only when Dockerfile.afk or entrypoint.sh changes — or
-    the host's pi version drifts (ADR-0010: bin/afk.sh re-pins the CLI line
-    before hashing). models.json/advisor.json are NOT build inputs
-    (ADR-0007): they are mounted at container start.
+    the host's pi version drifts (bin/afk.sh re-pins the CLI line
+    before hashing). models.json/advisor.json are NOT build inputs:
+    they are mounted at container start.
 
 Both slices:
   - Re-running this script is SAFE and picks up new features: tui.mts +
     bin/tui.sh and main.mts + bin/afk.sh are regenerated; each image rebuilds
     only when its own inputs (Dockerfile[.afk] or entrypoint.sh) changed, or
-    the host's pi versions drifted (ADR-0010 re-pin at launch; ADR-0007:
+    the host's pi versions drifted (re-pinned at launch;
     config is mounted, not baked — provider/advisor edits never rebuild).
   - Keys come only from the credential-proxy store (~/.sandcastle-secrets,
-    ADR-0020 — every key the copied providers declare, plus GH_TOKEN; 0600,
+    every key the copied providers declare, plus GH_TOKEN; 0600,
     outside the repo). Host env values are never inherited.
   - The container's ONE git credential is the repo-scoped fine-grained PAT
-    (GH_TOKEN from the store's forwards.env) over HTTPS (ADR-0012): the credential
+    (GH_TOKEN from the store's forwards.env) over HTTPS: the credential
     helper + SSH→HTTPS URL rewrites are baked into the images. Nothing
     account-wide rides along — keep the PAT scoped to this repo only.
   - You still review and push deliberately — the review step is procedural

@@ -27,7 +27,7 @@ env_store_provider_key_names() {
 
 env_check_permissions() {
   if [[ ! -f "$1" ]]; then
-    env_die "$1 missing — the credential-proxy store at $(env_proxy_store_dir) is the one credential source (ADR-0020); bin/bootstrap-store.sh writes the store (0600, outside the repo), then re-run."
+    env_die "$1 missing — the credential-proxy store at $(env_proxy_store_dir) is the one credential source; bin/bootstrap-store.sh writes the store (0600, outside the repo), then re-run."
   fi
   local mode
   mode="$(stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1" 2>/dev/null)" \

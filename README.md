@@ -10,7 +10,7 @@ you — unlike `/tmp` it survives container restarts. You pick the mode purely
 at run time. Both share the same
 Docker sandbox (colima) and key posture: one key per copied provider, derived
 from the provider's name (`<PROVIDER>_API_KEY`), plus `GH_TOKEN`, live in the
-credential-proxy store at `~/.sandcastle-secrets` (ADR-0020: `forwards.env`
+credential-proxy store at `~/.sandcastle-secrets` (`forwards.env`
 for the values the sandbox receives, `provider-keys.env` for the provider
 credentials — chmod 600, outside the repo) — never exported on the host, never
 inherited from host env. `bin/bootstrap-store.sh` writes the store on a fresh
@@ -136,7 +136,7 @@ bind-mounts your working tree — edits/commits land on your current branch).
 Your host skills (~/.agents/skills) are mounted read-only into the sandbox;
 host-only dependencies they reference (MCP servers, pi packages) are not
 imported. Your host agent registry (~/.pi/agent/agents) is mounted read-only
-too (ADR-0009), so the baked subagent extension dispatches your own agent
+too, so the baked subagent extension dispatches your own agent
 definitions — a host without a registry still launches, with a warning, and
 the skills that name agents degrade to the driving session. Sessions persist
 in .sandcastle/pi-sessions/ (gitignored). Re-run init-repo.sh with new
@@ -238,7 +238,7 @@ runtime download, no cache, no flag. The interactive image additionally
 bakes your pi extensions, context files, and fd/ripgrep/uv; the AFK image is
 the trimmed stock posture (git/curl/jq + gh + pi). Neither image bakes
 config: models.json and advisor.json are mounted at container start and
-copied in by the image's entrypoint wrapper (ADR-0007).
+copied in by the image's entrypoint wrapper.
 
 Uninstall: run bin/init-repo.sh --clean to remove everything the installer
 put in the repo: the whole .sandcastle/ tree (including pi-sessions/
@@ -282,7 +282,7 @@ prompt-history.ts or subagent/ likewise degrades (no prompt history / no
 subagent tool, agent rows fall back to the driving session). The reason class
 is common: the repo copy is the source of truth, and a host mirror would
 silently overwrite repo edits — for prompt-history.ts and subagent/ that
-means the ADR-0016-stripped tracked sources get the host's commented versions
+means the comment-stripped tracked sources get the host's commented versions
 back on EVERY provisioning run, a dirty tracked file the AFK end-of-run sync
 refuses (#187). The machine-local host copies (if you keep one in
 ~/.pi/agent/extensions/) cover every OTHER project on that machine and die
@@ -303,14 +303,14 @@ pi-agentsmd, pi-context-tools,
 @shuhaowu/pi-tps-report) are baked into
 the image at build time via `pi install` (their npm deps can't be file-copied);
 changing that list means a re-run + rebuild. Versions are PINNED to exactly
-what your host has installed (ADR-0010): the installer and both launchers
+what your host has installed: the installer and both launchers
 render `name@version` from your host's pi npm scope into the Dockerfiles, so
 a host `pi update` / `pi update --extensions` re-pins the bytes at the next
 launch and the hash gate rebuilds the image — the sandbox mirrors the host
 after one foreground rebuild, not "latest at build time". A version that
 can't be pinned (absent host install, non-semver) falls back to the bare
 floating form with a stderr note — and because bare bytes don't move on a
-host update, a launch-side pi-state freshness gate (ADR-0011) backstops the
+host update, a launch-side pi-state freshness gate backstops the
 hash gate: both launchers compare the host's pi/package versions against the
 manifest recorded at the last verified build and route any drift through the
 forced, cache-defeating rebuild path, so no host change can hide behind a
@@ -321,7 +321,7 @@ bin/init-repo.sh), re-pinned in place at every launch — don't hand-edit them;
 the templates in bin/lib/tpl/ are the audit source. The AFK image
 (sandcastle:<repo>-afk) bakes none of the extensions — it is the trimmed stock
 posture: node:22-bookworm, git/curl/jq, gh (stock github-issues recipe), pi
-— config arrives via the run-time mount (ADR-0007), never baked.
+— config arrives via the run-time mount, never baked.
 
 Pi context: your host ~/.pi/agent/APPEND_SYSTEM.md and AGENTS.md are copied
 into .sandcastle/.pi/agent (same filenames, tracked in git), baked into the
@@ -331,9 +331,9 @@ local agentic setup. The image build hash covers Dockerfile + entrypoint.sh,
 NOT these .md files: host edits reach the
 TUI via the runtime sync without a rebuild; the image baseline refreshes on
 the next Dockerfile-triggered rebuild — which now includes host pi version
-drift (ADR-0010): a host `pi update` re-pins the rendered Dockerfiles at the
+drift: a host `pi update` re-pins the rendered Dockerfiles at the
 next launch and rebuilds. Config is likewise never a build
-input (ADR-0007): a provider/advisor edit takes effect on the next launch
+input: a provider/advisor edit takes effect on the next launch
 with no rebuild — models.json and advisor.json are regenerated from your
 host config on every provision and are untracked (never git objects).
 The AFK runner's task prompt lives in .sandcastle/prompt.md (AFK-
@@ -402,13 +402,13 @@ Reads this repo's GitHub Issues, works them one at a time (stock
 github-issues tracker; label filter lives in .sandcastle/prompt.md), closes
 each with a what-was-done comment, merges to head. Same key posture as the
 TUI; the sandbox's one git credential is the repo-scoped fine-grained PAT
-(ADR-0012) — the run can push, so review the branch before you keep it
+ — the run can push, so review the branch before you keep it
 (below).
 
 Implemented by the `afk-run/` service folder (queue loop, lock, end-of-run
 sync) — `afk-run/README.md` is the runner's contract.
 
-### Is the AFK queue alive? — bin/afk-doctor.sh (ADR-0023)
+### Is the AFK queue alive? — bin/afk-doctor.sh
 
 A scheduled AFK run that never happens is silent by construction: the
 guards all live *inside* a launch, and the launch is the thing that didn't
@@ -482,11 +482,11 @@ finding or a red suite exits 1.
 
 ## Security posture (report §5.2/§5.3/§6 — read before real runs)
 - What enters the container via the credential-proxy store's forwards.env ->
-  container env chain (ADR-0020): one key per copied provider that declares an
+  container env chain: one key per copied provider that declares an
   env-var reference
   (named `<PROVIDER>_API_KEY` by derivation), plus the GitHub token — the
   sandbox's ONE credential, for the GitHub API AND for git over HTTPS
-  (ADR-0012): use a fine-grained PAT with issues:read-write +
+ : use a fine-grained PAT with issues:read-write +
   contents:read-write (git push) + actions:read, and set its Repository
   access to Only select repositories → this repo — the installer can
   classify the token's kind but cannot see the selection, so confirm it on
@@ -500,9 +500,9 @@ finding or a red suite exits 1.
 - What is mounted: your working tree (bind-mounted — edits/commits land on
   your current branch), your host skills dir (~/.agents/skills, read-only),
   and your host agent registry (~/.pi/agent/agents, read-only, at
-  /home/agent/.pi/agent/agents — ADR-0009).
+  /home/agent/.pi/agent/agents —).
 - The container's git credential is this repo's fine-grained PAT and
-  nothing else (ADR-0012): the baked credential helper answers only for
+  nothing else: the baked credential helper answers only for
   github.com, and SSH→HTTPS URL rewrites keep an SSH-shaped origin working
   over the PAT. No SSH key ships in the sandbox. It CAN push to this repo —
   so the morning review is a discipline you must keep, not a wall that

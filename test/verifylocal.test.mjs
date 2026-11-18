@@ -1,6 +1,6 @@
 /**
  * Seam: test/verifylocal.test.mjs — the owner entry for `.github/scripts/verify-local.sh`,
- * the local CI mirror (ADR-0043): the script's self-description — --list names the steps
+ * the local CI mirror: the script's self-description — --list names the steps
  * in order, an unknown step is refused, and the script states its own limit (local
  * commands are not independent verification). The topic siblings continue the family:
  * -helpers (the run/withTempRepo/fake-tool fixtures), -orchestration (the orchestrator's

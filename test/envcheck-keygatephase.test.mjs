@@ -16,7 +16,7 @@ test("#334 run-4: phase_key_gate passes in proxy mode — store valid + keys pre
     const before = readFileSync(staged, "utf8");
     const r = runKeyGatePhase(repo, home);
     assert.equal(r.status, 0, `phase_key_gate refused in proxy mode: ${r.stderr}`);
-    assert.match(r.stdout, /proxy mode \(ADR-0020\): provider values live in the store/, "the proxy-mode info line names the store ownership (reprovision 4/4 greps it)");
+    assert.match(r.stdout, /proxy mode: provider values live in the store/, "the proxy-mode info line names the store ownership (reprovision 4/4 greps it)");
     assert.ok(!r.stdout.includes("provider key(s) missing"), "the .env provider-key demand must not fire in proxy mode");
     assert.equal(readFileSync(staged, "utf8"), before, "the key gate never writes");
     assert.ok(readFileSync(envf, "utf8").includes("GH_TOKEN="), ".env untouched");
@@ -92,7 +92,7 @@ test("#334/#357: phase_key_gate warns-and-continues when no store is live — pr
     const before = readFileSync(staged, "utf8");
     const r = runKeyGatePhase(repo, home);
     assert.equal(r.status, 0, `the key gate must not refuse a store-absent host (fail-open provision): ${r.stderr}`);
-    assert.match(r.stdout, /no credential-proxy store at .* — the store is the one credential source \(ADR-0020\); provisioning continues, launching does not\./);
+    assert.match(r.stdout, /no credential-proxy store at .* — the store is the one credential source; provisioning continues, launching does not\./);
     assert.match(r.stdout, /bin\/bootstrap-store\.sh/, "the fresh-host remedy is named");
     assert.match(r.stdout, /bin\/migrate-proxy-stage1\.sh/, "the legacy-.env remedy is named");
     assert.match(r.stdout, /bin\/tui\.sh \/ bin\/afk\.sh refuse to launch until it is live/, "the fail-closed launch boundary is named");

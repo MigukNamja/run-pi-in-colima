@@ -38,7 +38,7 @@ test("#126/#357: env_check_permissions refuses an absent file — file named, th
   assert.match(r.stderr, /ERROR: /, "the module owns the refusal rendering");
   assert.match(r.stderr, /missing/);
   assert.match(r.stderr, /envcheck-nope\/\.env/, "the message names the file");
-  assert.match(r.stderr, /credential-proxy store at .* is the one credential source \(ADR-0020\)/, "#357: the store is named as the one credential source");
+  assert.match(r.stderr, /credential-proxy store at .* is the one credential source/, "#357: the store is named as the one credential source");
   assert.match(r.stderr, /bin\/bootstrap-store\.sh/, "the remedy names the store writer");
   assert.match(r.stderr, /re-run/, "the message states the fix");
 });

@@ -107,7 +107,7 @@ export function reviewChainMounts({ tree, home }) {
   const sources = reviewChainSources({ tree, home: home ?? homedir() });
   const missing = sources.filter((s) => !existsSync(s.hostPath)).map((s) => `${s.what} (${s.hostPath})`);
   if (missing.length > 0) {
-    throw new Error(`${REVIEW_CHAIN_HINT} is incomplete on this host — missing: ${missing.join("; ")}. A run without it can never pass the review gate, so it refuses to start (ADR-0066).`);
+    throw new Error(`${REVIEW_CHAIN_HINT} is incomplete on this host — missing: ${missing.join("; ")}. A run without it can never pass the review gate, so it refuses to start.`);
   }
   return sources.map(({ hostPath, sandboxPath }) => ({ hostPath, sandboxPath, readonly: true }));
 }

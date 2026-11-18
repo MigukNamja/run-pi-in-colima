@@ -1,11 +1,11 @@
 /**
- * Seam: the AGENTS.md prompt budget (#551, ADR-0048).
+ * Seam: the AGENTS.md prompt budget (#551).
  *
  * Three checks, deliberately not more:
  *   1. total cap — AGENTS.md measures ≤ 8,200 characters (code points, python
  *      len() semantics; bytes are not the unit). Failure carries the measured
  *      count and the overage. Raising the cap is a deliberate edit: change CAP
- *      here and amend ADR-0048 together, with the reason on the ticket.
+ *      here and amend the budget together, with the reason on the ticket.
  *   2. pointer targets — every backticked repo path exists and is tracked, and
  *      every docs/…#anchor / cross-file reference resolves. A pointer is only
  *      as good as its target. NOT_A_PATH holds backticked tokens that are not
@@ -24,7 +24,7 @@
  *
  * No token arithmetic lives here. Characters are exact; tokens depend on the
  * model and tokenizer — the measured cost is recorded in
- * docs/agents/prefill.md (linked from ADR-0048), never asserted by a suite.
+ * docs/agents/prefill.md, never asserted by a suite.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -160,7 +160,7 @@ test("#551 AGENTS.md fits its character budget — the failure carries the measu
   assert.equal(
     over,
     false,
-    `AGENTS.md measures ${measured} chars against the ${CAP}-char budget — ${overage} over (ADR-0048: trim the file, or raise the budget as a deliberate edit with a stated reason)`,
+    `AGENTS.md measures ${measured} chars against the ${CAP}-char budget — ${overage} over (trim the file, or raise the budget as a deliberate edit with a stated reason)`,
   );
 });
 

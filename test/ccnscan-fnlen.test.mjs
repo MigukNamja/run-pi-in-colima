@@ -1,7 +1,7 @@
 /**
  * #658: the function-length ratchet — the ceiling is 50 lines, inclusive,
- * held by `.functionlength-baseline.json` as a shrink-only over-count
- * (ADR-0055's second amendment, ADR-0059 decision 4): a rise refuses, a
+ * held by `.functionlength-baseline.json` as a shrink-only over-count:
+ * a rise refuses, a
  * rebaseline can only lower it (a raise needs the explicit `--reset
  * --grew-because` pair), CCN 10 is absolute and never recorded, and a
  * paid-down offender never blocks the shrink.
@@ -76,7 +76,7 @@ test("#658: the over-count ratchet holds at the record, refuses a rise, and a re
   const virgin = fnTree({ "a.mjs": fnLines(60) }, null);
   try {
     const fromNothing = runFn([virgin, "--rebaseline-functions"]);
-    assert.equal(fromNothing.status, 2, "a missing ratchet is not a raise from nothing (ADR-0061)");
+    assert.equal(fromNothing.status, 2, "a missing ratchet is not a raise from nothing");
     assert.match(fromNothing.stderr, /is missing, so there is no prior total/);
     const seeded = runFn([virgin, "--rebaseline-functions", "--reset", "--grew-because", "the fixture has no baseline yet"]);
     assert.equal(seeded.status, 0, `stderr: ${seeded.stderr}`);

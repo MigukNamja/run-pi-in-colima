@@ -2,7 +2,7 @@
 
 CCN > the ceiling is refused absolutely; a function over the length ceiling is
 refused unless `.functionlength-baseline.json` records it and its total still
-holds (ADR-0055's third amendment, tightened by ADR-0059 decision 4: the
+holds (the
 baseline may not be raised without `--reset --grew-because "<why>"`, and a
 missing baseline with over-ceiling functions is a refusal, not an
 establishment). `--fail` exits 1 naming an offender
@@ -42,7 +42,7 @@ def function_recorded(baseline_path):
 def function_missing_refusal(baseline_path, over_total):
     die(
         f"{baseline_path}: the baseline is missing — {over_total} functions are over the ceiling and no recorded total holds them, "
-        "so the shrink-only ratchet has nothing to judge against (ADR-0055's third amendment). "
+        "so the shrink-only ratchet has nothing to judge against. "
         'Recording the debt takes --rebaseline-functions --reset --grew-because "<why>"'
     )
 

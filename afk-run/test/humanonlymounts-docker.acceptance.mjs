@@ -20,7 +20,7 @@
  * humanonlymounts-docker.acceptance.sh beside it is the committed one-command
  * handoff that runs it and records the verdict in `tmp/698-acceptance.log`.
  *
- * Without a daemon it SKIPS BY NAME (ADR-0047: a named skip, never a silent
+ * Without a daemon it SKIPS BY NAME (a named skip, never a silent
  * pass). `AFK_ACCEPTANCE_IMAGE` names the image the sandbox runs in.
  */
 import { test } from "node:test";
@@ -66,7 +66,7 @@ function fixtureRepo(root) {
     join(dir, ".github", "scripts", "human-only-paths.json"),
     `${JSON.stringify(
       {
-        ruling: "docs/adr/0058-x.md",
+        ruling: "fixture ruling",
         note: "acceptance fixture",
         paths: [
           { path: "bin/lib/tpl/Dockerfile.tpl", reason: "fixture" },

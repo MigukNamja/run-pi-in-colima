@@ -267,7 +267,7 @@ test("#556: the shipped file is the byte-exact copy under test and carries no co
 	assert.equal(readFileSync(copy).equals(readFileSync(SHIPPED)), true, "the tested copy must be byte-identical to the shipped extension");
 	for (const line of source.split("\n")) {
 		const trimmed = line.trim();
-		if (trimmed.startsWith("//")) assert.fail(`no code comments (ADR-0016): ${trimmed.slice(0, 60)}`);
+		if (trimmed.startsWith("//")) assert.fail(`no code comments: ${trimmed.slice(0, 60)}`);
 	}
 	assert.equal(source.split("/*").length, 2, "exactly one block comment survives — the JSDoc header");
 	assert.equal(source.split("*/").length, 2, "exactly one block comment survives — the JSDoc header");

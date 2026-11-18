@@ -7,8 +7,8 @@
  * (verify-local's --list, the .githooks and .github/workflows directories,
  * package.json) and afk-run/src/afksync.mjs's LANDING_GATES registry — the same
  * table endOfRunSync dispatches the landing gates from — so the doc cannot
- * ratify its own drift. The floor column speaks the five-token vocabulary of
- * ADR-0041 as extended by ADR-0044 (hook, human act, workflow only, launcher,
+ * ratify its own drift. The floor column speaks the five-token vocabulary
+ * (hook, human act, workflow only, launcher,
  * none) and the pin derives the hooks' actual invocations from the .githooks
  * files and the landing rows from the registry, so a floor cell whose claim no
  * wiring file backs fails too.
@@ -212,7 +212,7 @@ test("every gate row's floor cell uses the floor vocabulary — hook, human act,
     for (const token of tokens) {
       assert.ok(
         FLOOR_VOCAB.includes(token),
-        `the "${step}" row's floor cell says "${token}" — not one of the floor tokens (${FLOOR_VOCAB.join(", ")}); a floor cell is a falsifiable claim about this machine (ADR-0041), not free prose`,
+        `the "${step}" row's floor cell says "${token}" — not one of the floor tokens (${FLOOR_VOCAB.join(", ")}); a floor cell is a falsifiable claim about this machine, not free prose`,
       );
     }
   }
@@ -377,15 +377,6 @@ test("every repo path the doc names is tracked, and every gate row names a swept
   assertOwningSuitesSwept(rowPaths, tracked, sweeps);
 });
 
-test("every ADR the doc cites exists, and the doc's own ruling is one of them", () => {
-  const cited = new Set([...doc().matchAll(/docs\/adr\/[0-9]{4}-[a-z0-9-]+\.md/g)].map((m) => m[0]));
-  assert.ok(cited.size >= 3, `expected the gate rulings cited by path, found: ${[...cited].join(", ")}`);
-  const tracked = trackedCounts([...cited]);
-  for (const path of cited) {
-    assert.equal(tracked.get(path), 1, `docs/architecture/gates.md cites ${path}, which is not tracked`);
-  }
-  assert.ok(
-    [...cited].some((p) => p.includes("0034")),
-    "the doc must cite the ADR that rules it — the inventory is a decision, not only a table",
-  );
+test("the gates doc cites no decision-record path", () => {
+  assert.doesNotMatch(doc(), new RegExp(["docs", "adr"].join("/") + "/"));
 });

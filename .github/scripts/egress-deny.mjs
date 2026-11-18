@@ -9,7 +9,7 @@
  * and otherwise "none": the callers print one loud line and run under the
  * in-process guard alone, except the landing gate, which refuses (fail
  * closed). The docker rung mounts the tree at /home/agent/workspace so a
- * servedBy requires[] path (ADR-0049) resolves through the image's baked
+ * servedBy requires[] path resolves through the image's baked
  * tree exactly as it does in the sandbox, and tmpfs-shadows the local copy.
  * The container's environment is built from scratch as an allowlist (#615):
  * the pins (HOME, TMPDIR, the C.UTF-8 locale, the safe.directory triple, the

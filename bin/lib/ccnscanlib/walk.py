@@ -3,7 +3,7 @@
 EXCLUSIONS, pinned in test/ccnscan.test.mjs:
   node_modules/ · tmp/ · coverage/ · .git/ · .scratch/ · dist/ ·
   .venv/ · __pycache__/ · vito/front-end/ (vendored) · test/fixtures/ ·
-  .sandcastle/ (provisioned output, ADR-0003 — it carries rendered copies of
+  .sandcastle/ (provisioned output — it carries rendered copies of
   afk-run/src, herdr/src, credential-proxy/src, vmguard/src and tui-run/src,
   byte-identical to their sources and refused on drift by
   test/servicefolder.test.mjs; editing one is never the fix, so counting one

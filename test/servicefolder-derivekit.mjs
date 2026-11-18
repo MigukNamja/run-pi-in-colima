@@ -1,5 +1,5 @@
 /**
- * Service-folder family kit — the surface derivation (ADR-0031).
+ * Service-folder family kit — the surface derivation.
  *
  * From the real (or synthetic) repo tree it derives each service folder's
  * public surface: consumed modules, demanded symbols and CLI tokens.

@@ -30,7 +30,7 @@ test("both launcher surfaces carry the agents registry mount block", () => {
     const src = read();
     assert.ok(
       src.includes(block),
-      `${name} must mount the host agents registry read-only at the contract's agents seam (ADR-0009): the exact 4-line block is missing — re-render ${name === "template" ? ".sandcastle/tui.mts and the golden" : "from tui-run/src/tui.mts.tpl"} if this drifted`,
+      `${name} must mount the host agents registry read-only at the contract's agents seam: the exact 4-line block is missing — re-render ${name === "template" ? ".sandcastle/tui.mts and the golden" : "from tui-run/src/tui.mts.tpl"} if this drifted`,
     );
     if (name === "template") {
       assert.ok(

@@ -10,11 +10,11 @@ const REPLY_HELPER_CALL = /(^|[^\w$])((?:reject|refuse|errorFrame)[A-Za-z0-9_$]*
 const REPLY_HELPER_CODE_ARG = { errorFrameLine: 1, rejectWith: 2, rejectAndClose: 2, refuseHeld: 1 };
 const REPLY_HELPER_SHAPES = "errorFrameLine, rejectWith, rejectAndClose, refuseHeld";
 const REFUSAL_KIND = /\bkind:\s*"([^"]+)"/g;
-const LOUD = "extend the derivation, because ADR-0031 rules loud failure over silent skipping";
+const LOUD = "extend the derivation, because loud failure beats silent skipping";
 const CODE_DEMAND_RATIONALE =
-  "the demand is one-directional (source → README): the section may still name a code the source no longer emits, and may not stay silent about one it does (ADR-0031)";
+  "the demand is one-directional (source → README): the section may still name a code the source no longer emits, and may not stay silent about one it does";
 const KIND_DEMAND_RATIONALE =
-  "the demand is one-directional (source → README): the section may still name a kind the source no longer emits, and may not stay silent about one it does (ADR-0031)";
+  "the demand is one-directional (source → README): the section may still name a kind the source no longer emits, and may not stay silent about one it does";
 
 function skipStringLiteral(text, i) {
   const quote = text[i];
@@ -124,7 +124,7 @@ function deriveRefusalKinds(files) {
 
 function interfaceSectionOf(readmeText, folder) {
   const start = readmeText.search(/^## Interface$/m);
-  assert.ok(start !== -1, `${folder}/README.md has no ${INTERFACE_SECTION} section (ADR-0031)`);
+  assert.ok(start !== -1, `${folder}/README.md has no ${INTERFACE_SECTION} section`);
   const next = readmeText.indexOf("\n## ", start + 1);
   return readmeText.slice(start, next === -1 ? undefined : next);
 }
@@ -152,7 +152,7 @@ test("herdr's Interface section names every error-frame code the broker emits �
   const entries = deriveErrorFrameCodes(files);
   assert.ok(
     entries.length >= 1,
-    `the reply-helper scan derived zero error-frame codes from ${Object.keys(files).join(", ") || "(no herdr/src/*.mjs files)"} — the helpers moved or were renamed and the scan rotted; extend the derivation, never silently derive nothing (ADR-0031)`,
+    `the reply-helper scan derived zero error-frame codes from ${Object.keys(files).join(", ") || "(no herdr/src/*.mjs files)"} — the helpers moved or were renamed and the scan rotted; extend the derivation, never silently derive nothing`,
   );
   const section = interfaceSectionOf(readFileSync(join(ROOT, "herdr", "README.md"), "utf8"), "herdr");
   assertInterfaceNames("herdr", section, entries, CODE_DEMAND_RATIONALE);
@@ -163,7 +163,7 @@ test("afk-run's Interface section names every refusal kind the loop classifies �
   const entries = deriveRefusalKinds(files);
   assert.ok(
     entries.length >= 1,
-    `the refusal-kind scan derived zero kinds from ${Object.keys(files).join(", ") || "(no afk-run/src/*.mjs files)"} — the classification moved or the scan rotted; extend the derivation, never silently derive nothing (ADR-0031)`,
+    `the refusal-kind scan derived zero kinds from ${Object.keys(files).join(", ") || "(no afk-run/src/*.mjs files)"} — the classification moved or the scan rotted; extend the derivation, never silently derive nothing`,
   );
   const section = interfaceSectionOf(readFileSync(join(ROOT, "afk-run", "README.md"), "utf8"), "afk-run");
   assertInterfaceNames("afk-run", section, entries, KIND_DEMAND_RATIONALE);

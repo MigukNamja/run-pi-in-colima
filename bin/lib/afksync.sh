@@ -27,7 +27,7 @@ afksync_scope_note() {
   [[ -n "$base" ]] || return 0
   out="$(node afk-run/src/diffcov.mjs --scope-check --root . --base "$base" --head "${branch}" 2>&1 >/dev/null)" || true
   [[ "$out" == *"untraceable"* ]] || return 0
-  printf '%s\n' "note: advisory scope check — the pending ${branch} strand touches shell no boundary capture can measure, so its landing will refuse (kind untraceable) and need a human merge (ADR-0061):" >&2
+  printf '%s\n' "note: advisory scope check — the pending ${branch} strand touches shell no boundary capture can measure, so its landing will refuse (kind untraceable) and need a human merge:" >&2
   printf '%s\n' "$out" >&2
   return 0
 }

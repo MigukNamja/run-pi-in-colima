@@ -58,7 +58,7 @@ test("#260 token hygiene: the gh token rides only the spawned gh's env — never
     const captureAt = main.indexOf('const AFK_GH_TOKEN = process.env.GH_TOKEN ?? "";');
     const delAt = main.indexOf("delete process.env.GH_TOKEN;");
     assert.ok(captureAt > -1 && delAt > captureAt,
-      "main.mts captures the token BEFORE the ADR-0002 delete (#260) — the host-side gh subprocess rides the captured AFK_GH_TOKEN, never the ambient env");
+      "main.mts captures the token BEFORE the delete (#260) — the host-side gh subprocess rides the captured AFK_GH_TOKEN, never the ambient env");
   } finally {
     h.cleanup();
   }

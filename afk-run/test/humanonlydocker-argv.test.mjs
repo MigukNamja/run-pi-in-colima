@@ -66,7 +66,7 @@ test("the real refusal text classifies as a blocked ticket, and an unrelated err
     for (const rel of ["bin/lib/tpl/tui.sh.tpl", "bin/lib/tpl/Dockerfile.tpl", "bin/lib/imagebuildlib/build.sh", "scratch.txt"]) write(rel, "#!/bin/sh\n");
     write(
       ".github/scripts/human-only-paths.json",
-      JSON.stringify({ ruling: "docs/adr/0058-x.md", note: "host test", paths: [{ path: "bin/lib/tpl/Dockerfile.tpl", reason: "fixture" }, { path: "bin/lib/imagebuildlib", reason: "dir" }] }),
+      JSON.stringify({ ruling: "fixture ruling", note: "host test", paths: [{ path: "bin/lib/tpl/Dockerfile.tpl", reason: "fixture" }, { path: "bin/lib/imagebuildlib", reason: "dir" }] }),
     );
     const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     git("init", "-q", "-b", "main");

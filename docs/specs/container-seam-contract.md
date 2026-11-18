@@ -1,7 +1,6 @@
 # Executable seam contract for the container boundaries (#364, design pass)
 
 Status: design written and verdict reached (GO, Design B) — implementation follows on this ticket.
-Companion ADR: `docs/adr/0025-executable-seam-contract.md`.
 
 The domain map (`docs/architecture/domain-map.md`, "Container seams" service) states each seam as
 prose: **what is mounted, which env names may cross, what the entrypoint bakes**. This ticket's
@@ -58,7 +57,7 @@ import, not literals). One artifact, three adapters, matching the precedent's sh
 **Costs, counted.**
 
 1. Shipped-surface growth: one more provisioned module, plus the tracked pinned-render copy and
-   its parity pins (`regenerationparity`/`servicefolder`-style) — a deliberate ADR-0010 §3
+   its parity pins (`regenerationparity`/`servicefolder`-style) — a deliberate
    decision for a module whose *content* is provision-time anyway.
 2. The AFK wiring grows one more anchor against the stock scaffold's shape (the provisioner's
    most fragile mechanism — every anchor is a loud-die drift tripwire; the wiring already
@@ -118,7 +117,7 @@ seam_afk_wiring_values                 # -v values for the wiring heredoc (outbo
 **What it buys.** One declaration per fact; every consumer a reader; the audit surface ("what
 crosses each seam") is one file plus one grep. The provisioned surface is untouched — the facts
 reach provisioned repos exactly as they did, as rendered bytes, so the provision-refresh story
-(ADR-0010 §3) is unchanged by construction.
+is unchanged by construction.
 
 **Costs, counted.**
 
@@ -127,7 +126,7 @@ reach provisioned repos exactly as they did, as rendered bytes, so the provision
 2. Placeholder-ization of four templates + `parameterize.awk` — all renders byte-identical, so
    zero render re-freezes; verified by diffing rendered outputs before/after. The two Dockerfile
    goldens re-stamp their one render-stamp sha line each (the stamp pins the tpl bytes by design,
-   ADR-0010), and `pimirror.sh`'s two tracked tpl-sha constants move with them; the render bytes
+  ), and `pimirror.sh`'s two tracked tpl-sha constants move with them; the render bytes
    are identical, and a live provisioned copy whose render predates the edit re-renders through
    the stamp-refresh path exactly as any other tpl edit would.
 3. Test re-points, all deliberate and recorded: the #358 heredoc-content test reads `-v`
@@ -171,9 +170,9 @@ designs reach all three consumer classes with the same Ca/Ce posture (the contra
 Ca 3, Ce 0 — consumers interactiveslice/afkslice each +1 Ce; A1 cycles 0 → 0; predicted
 `graphscan` after: `interactiveslice` Ce 3→4, `afkslice` 6→7, `seamcontract`
 Ca 3/Ce 0, no new module budget breaches). Design A pays ~5 re-frozen surfaces and +1 shipped
-module for those classes; Design B pays 0 re-frozen surfaces and +0 shipped files. ADR-0025
-records the decision; ADR-0010 §3's provision-baking discipline stands (the contract changes
-how facts are declared, not how they refresh); ADR-0007/0010/0021 are untouched (the gates stay
+module for those classes; Design B pays 0 re-frozen surfaces and +0 shipped files.
+Provision-baking discipline stands (the contract changes
+how facts are declared, not how they refresh); the gates stay
 in `bin/lib`, nothing moves in `credential-proxy/`, no folder moves — #365 stands).
 
 **Scope line, explicit.** The contract owns the cross-boundary facts named above. It does not

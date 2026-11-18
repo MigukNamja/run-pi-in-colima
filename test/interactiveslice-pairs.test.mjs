@@ -19,7 +19,7 @@ test("#374: a fresh repo gets prompt-history.ts, ask-user-question.ts and subage
       assert.ok(existsSync(stagedPairPath(dir, rel)), `the repo-owned extension must exist after a fresh provision: ${rel}`);
       assert.ok(
         staged.get(pairRel(rel)).equals(sources.get(pairRel(rel))),
-        `the staged ${rel} must be the byte-exact installer copy (the repo file is the ADR-0016-stripped source of truth)`,
+        `the staged ${rel} must be the byte-exact installer copy (the repo file is the source of truth)`,
       );
     }
   } finally {

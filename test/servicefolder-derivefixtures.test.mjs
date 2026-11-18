@@ -1,6 +1,6 @@
 /**
  * Service-folder family — the interface derivation's classification rules,
- * exercised on synthetic trees (ADR-0031).
+ * exercised on synthetic trees.
  *
  * A named, default or namespace import is a public entry point; a barrel
  * re-export attributes the symbol to the module that declares it; a
@@ -84,7 +84,7 @@ test("fixture: a shipped CLI's case tokens and usage-line flags are demanded tog
   );
 });
 
-test("fixture: an export nothing outside the folder imports is not demanded — the section stays curated, never an export dump (ADR-0031)", () => {
+test("fixture: an export nothing outside the folder imports is not demanded — the section stays curated, never an export dump", () => {
   const surfaces = syntheticSurfaces(
     { "fx/src/m.mjs": "export const used = 1;\nexport const unused = 2;\n", "app.mjs": "import { used } from \"./fx/src/m.mjs\";\n" },
     [{ name: "fx", srcFiles: ["m.mjs"] }],

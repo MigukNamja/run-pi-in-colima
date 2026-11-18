@@ -1,5 +1,5 @@
 /**
- * Service-folder family — the host-only folder contracts (ADR-0031/0034).
+ * Service-folder family — the host-only folder contracts.
  *
  * Host-only folders are present in the tree, carry the same five-section
  * README contract, hold tracked suites and ship nowhere: installer-private,
@@ -20,7 +20,7 @@ import { ROOT, GUIDE, INTERFACE_SECTION, CONTRACT_SECTIONS, ship, modules, hostO
 
 import { stripTpl } from "./servicefolder-lexkit.mjs";
 
-test("every host-only folder named by the ship manifest exists with the folder shape, and is never also a shipped service folder — present in the tree, one kind only (ADR-0034: a directory-scale gate relocates to its own folder once the category exists)", () => {
+test("every host-only folder named by the ship manifest exists with the folder shape, and is never also a shipped service folder — present in the tree, one kind only (a directory-scale gate relocates to its own folder once the category exists)", () => {
   const folders = hostOnlyFolders();
   assert.ok(
     folders.length >= 1,
@@ -37,18 +37,18 @@ test("every host-only folder named by the ship manifest exists with the folder s
     const readme = `${folder}/README.md`;
     assert.ok(
       existing.has(readme),
-      `${readme} is the folder contract (ADR-0031) — a host-only folder is census-pinned to the same five-section shape. Recipe: ${GUIDE}`,
+      `${readme} is the folder contract — a host-only folder is census-pinned to the same five-section shape. Recipe: ${GUIDE}`,
     );
     for (const sub of ["src", "test"]) {
       assert.ok(
         existing.has(`${folder}/${sub}`),
-        `${folder}/${sub}/ is missing — the folder shape is src/ + test/ + README.md (ADR-0028). Recipe: ${GUIDE}`,
+        `${folder}/${sub}/ is missing — the folder shape is src/ + test/ + README.md. Recipe: ${GUIDE}`,
       );
     }
   }
 });
 
-test("every host-only README carries the five ruled contract sections, in their ruled order (ADR-0031)", () => {
+test("every host-only README carries the five ruled contract sections, in their ruled order", () => {
   const folders = hostOnlyFolders();
   const readmes = readAllFiles(ROOT, folders.map((f) => `${f}/README.md`));
   for (const folder of folders) {
@@ -57,18 +57,18 @@ test("every host-only README carries the five ruled contract sections, in their 
     for (const section of CONTRACT_SECTIONS) {
       assert.ok(
         text.includes(section),
-        `${readme} is missing the "${section}" section — the contract shape is five sections (ADR-0031). Recipe: ${GUIDE}`,
+        `${readme} is missing the "${section}" section — the contract shape is five sections. Recipe: ${GUIDE}`,
       );
     }
     const positions = CONTRACT_SECTIONS.map((section) => text.indexOf(section));
     assert.ok(
       positions[0] < positions[1] && positions[1] < positions[2],
-      `${readme} carries ${INTERFACE_SECTION} outside its ruled place between "## What crosses the seam" and "## Invariants" (ADR-0031)`,
+      `${readme} carries ${INTERFACE_SECTION} outside its ruled place between "## What crosses the seam" and "## Invariants"`,
     );
   }
 });
 
-test("every host-only Interface section names the gate's modes, flags and exit codes — the interface is the contract (ADR-0031)", () => {
+test("every host-only Interface section names the gate's modes, flags and exit codes — the interface is the contract", () => {
   const folders = hostOnlyFolders();
   const readmes = readAllFiles(ROOT, folders.map((f) => `${f}/README.md`));
   for (const folder of folders) {
@@ -78,20 +78,20 @@ test("every host-only Interface section names the gate's modes, flags and exit c
     for (const demand of ["check", "fix", "scope", "--staged", "--base", "--json", "--dry-run", "--all", "0", "1", "2"]) {
       assert.ok(
         iface.includes(demand),
-        `${readme}'s ${INTERFACE_SECTION} section does not name "${demand}" — the gate's modes, flags and exit codes are the contract's interface (ADR-0031)`,
+        `${readme}'s ${INTERFACE_SECTION} section does not name "${demand}" — the gate's modes, flags and exit codes are the contract's interface`,
       );
     }
   }
 });
 
-test("every host-only folder holds tracked suites — the folder's suites move with its sources (ADR-0028)", () => {
+test("every host-only folder holds tracked suites — the folder's suites move with its sources", () => {
   const folders = hostOnlyFolders();
   const suitesByFolder = trackedSuites(folders);
   for (const folder of folders) {
     const suites = suitesByFolder.get(folder);
     assert.ok(
       suites.length >= 1,
-      `${folder}/test/ holds no tracked *.test.mjs — the folder's suites move with its sources (ADR-0028); a suite that stays elsewhere is the navigation this whole pattern exists to remove`,
+      `${folder}/test/ holds no tracked *.test.mjs — the folder's suites move with its sources; a suite that stays elsewhere is the navigation this whole pattern exists to remove`,
     );
   }
 });

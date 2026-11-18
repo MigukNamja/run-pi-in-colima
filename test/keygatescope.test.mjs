@@ -82,7 +82,7 @@ test("the README security posture asks for a fine-grained PAT and states why a t
   const readme = readFileSync(resolve(ROOT, "README.md"), "utf8");
   assert.match(readme, /fine-grained PAT/);
   assert.match(readme, /issues:read-write \+\s*contents:read-write \(git push\) \+ actions:read/, "the exact permission set (#138, #139)");
-  assert.match(readme, /the\s*sandbox's ONE credential/, "ADR-0012: the PAT is the ONE credential — git rides it too");
+  assert.match(readme, /the\s*sandbox's ONE credential/, "the PAT is the ONE credential — git rides it too");
 });
 
 test("the README token bullet names the repository selection — the half the installer cannot see (#140)", async () => {

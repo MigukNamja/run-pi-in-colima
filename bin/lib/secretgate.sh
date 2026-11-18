@@ -21,7 +21,7 @@ secret_literal_gate() {
       die "SECRET LITERAL detected in $f — generated files must reference env vars, never key values. Remove it before building."
     fi
     if private_key_literal_in "$f"; then
-      die "PRIVATE KEY detected in $f — key material must never be a committed or generated git object (the sandbox carries no key; ADR-0012)."
+      die "PRIVATE KEY detected in $f — key material must never be a committed or generated git object (the sandbox carries no key)."
     fi
   done
 }

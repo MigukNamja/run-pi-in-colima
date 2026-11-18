@@ -17,7 +17,7 @@ Two passes, per the #507 contract.
 | A | disposable `HOME`, `TMPDIR`, `XDG_{CONFIG,DATA,CACHE}_HOME` | green — 0 fail, same 2 skips |
 | B | `PATH` without `gh` (docker/tmux already absent on this host) | green — 0 fail, same 2 skips |
 | C | `TZ=Pacific/Kiritimati LC_ALL=C LANG=C` | green — 0 fail, same 2 skips |
-| D | `/tmp` tree copy with **stale** artifacts planted: `.sandcastle/Dockerfile`, `Dockerfile.afk` (golden renders with a perturbed ADR-0010 stamp), `models.json`, `.image-build-hash*` | **exactly the two `(freshness)` tests red**, nothing else |
+| D | `/tmp` tree copy with **stale** artifacts planted: `.sandcastle/Dockerfile`, `Dockerfile.afk` (golden renders with a perturbed render stamp), `models.json`, `.image-build-hash*` | **exactly the two `(freshness)` tests red**, nothing else |
 | E | `PATH` without `python3`, single files | `complexity.test.mjs` 12/13 red, `clean-tty.test.mjs` 2 red |
 | F | `PATH` without `gitleaks`, single file | **no change** — the #119 test still ran: `resolveGitleaks` falls back to fixed paths (`/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin`, `~/.local/bin`), all present here |
 
@@ -64,7 +64,7 @@ Seed-list checks that produced **no row** (classes closed):
 **What the suite tolerates today** — exactly two mechanisms, both literal-string based:
 
 1. `bin/report.sh` report runs: `NODE_OPTIONS --test-skip-pattern='\(freshness\)$'` excludes the two #505 freshness pins (disclosure: `report.sh:274`, "excludes 2 host-provisioning checks … plain npm test on the host still runs them"). Nothing else is excluded; the report judges the suite by npm's exit code, so *skips do not red a report* — they silently shrink it.
-2. `.github/scripts/suite-log-verdict.sh` (CI `test.yml:52`, `macos.yml:38`, verify-local `--only suite`): tolerates exactly **one** skip title (the #355 afkdoctor stanza, matched by title so both of its reasons pass), counts the excluded-but-undetailed case, and demands the #119 bite test's `ok` line. Every other skip is a **red** — including the #272 CI-only probe that skips on every non-CI machine, so the local mirror's suite step is permanently red where it is supposed to be the floor (ADR-0033).
+2. `.github/scripts/suite-log-verdict.sh` (CI `test.yml:52`, `macos.yml:38`, verify-local `--only suite`): tolerates exactly **one** skip title (the #355 afkdoctor stanza, matched by title so both of its reasons pass), counts the excluded-but-undetailed case, and demands the #119 bite test's `ok` line. Every other skip is a **red** — including the #272 CI-only probe that skips on every non-CI machine, so the local mirror's suite step is permanently red where it is supposed to be the floor.
 
 **The gap:** there is no registry class between "the one whitelisted title" and "a red". A by-design, environment-scoped skip (CI-only probe, root container, bash 3.2, node without strip-types) is indistinguishable in the verdict's eyes from a test that dodged its assertion. Each new host-dependent skip would have to be added as another literal string in `suite-log-verdict.sh` — the exclusion list can grow silently and unreviewably.
 

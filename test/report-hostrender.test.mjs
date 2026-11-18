@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { ROOT, fixture, green, run } from "./report-helpers.mjs";
 import { writeStampValues } from "./lib/stampvalues.mjs";
 
-const HOST_STAMP = (sha) => `FROM scratch\n# ADR-0010 render stamp: tpl Dockerfile.tpl sha256:${sha} — template changed? run bin/init-repo.sh\n`;
+const HOST_STAMP = (sha) => `FROM scratch\n# render stamp: tpl Dockerfile.tpl sha256:${sha} — template changed? run bin/init-repo.sh\n`;
 const HOST_NOTE = (f) => `- **NOTE** \`host render\` — .sandcastle/${f} host render stale — ./bin/init-repo.sh . --skip-build`;
 
 function pimirrorShas() {

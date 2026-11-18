@@ -2,7 +2,7 @@
 
 A file over its kind's ceiling with no baseline entry is refused absolutely; a
 file recorded in `.filelength-baseline.json` is refused only for growing past
-its recorded length (the shrink-only ratchet of ADR-0059 decision 4: entries
+its recorded length (the shrink-only ratchet: entries
 are written by `--rebaseline`, a rebaseline refuses to raise the recorded
 total without the explicit `--reset --grew-because "<why>"` pair, which prints
 every entry it raises, and an entry is dropped when its file reaches the
@@ -22,7 +22,7 @@ from ccnscanlib.filescan import DATA_LINES_CEILING, FILE_LINES_CEILING, file_cei
 def file_baseline(baseline_path, records):
     previous = load_baseline(baseline_path)
     if previous is None:
-        die(f"{baseline_path}: the baseline is missing — the shrink-only ratchet has no state to judge against; --rebaseline writes it (ADR-0059 decision 4)")
+        die(f"{baseline_path}: the baseline is missing — the shrink-only ratchet has no state to judge against; --rebaseline writes it")
     present = {record["path"] for record in records}
     stale = sorted(path for path in previous["entries"] if path not in present)
     if stale:

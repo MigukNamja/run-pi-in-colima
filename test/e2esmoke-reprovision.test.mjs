@@ -27,7 +27,7 @@ test("the re-provision scenario asserts the full idempotency byte-contract", () 
     "the legacy branch of the re-provisioning report still expects the collapsed unchanged line",
   );
   assert.ok(
-    s.includes("preserved — the credential-proxy store is live") && s.includes("proxy mode (ADR-0020): provider values live in the store"),
+    s.includes("preserved — the credential-proxy store is live") && s.includes("proxy mode: provider values live in the store"),
     "the proxy branch of the re-provisioning report expects models.json preserved + the installer's proxy-mode line — 5/6 must pass in proxy mode, not by legacy fall-through",
   );
   assert.match(s, /is up to date — skipping build/, "both image builds must be skipped on re-provision (log-asserted)");
@@ -54,7 +54,7 @@ test("the scenario snapshots exactly the smoke's checklist artifacts, plus .env 
 
 test("the smoke probes BOTH images, the credential helper's github.com-only rule, and cleans up", () => {
   const s = smoke();
-  assert.match(s, /credential\.helper.*= sandcastle/, "ADR-0012: helper configured in the AFK image");
+  assert.match(s, /credential\.helper.*= sandcastle/, "credential helper configured in the AFK image");
   assert.match(s, /host=github\.com.*git credential fill.*password=e2e-probe/s, "helper answers github.com from GH_TOKEN");
   assert.match(s, /host=example\.com.*git credential fill/s, "helper probed against a non-github host too");
   assert.match(s, /trap cleanup EXIT/, "cleanup is trap-anchored (crash-safe)");

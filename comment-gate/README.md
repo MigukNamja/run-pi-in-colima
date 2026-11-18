@@ -1,12 +1,11 @@
-# comment-gate — the no-comments policy gate (ADR-0016)
+# comment-gate — the no-comments policy gate
 
 One folder for the comment gate: its policy pointer (below), its implementation
 (`src/`), its suites (`test/`), and the wiring inventory that names this folder
 from every layer that calls it (`docs/architecture/gates.md`, row "comments").
-Relocated from `bin/lib/` by #422 under the ADR-0034 clause that reserves
-directory-scale relocations for gates; it is the only top-level gate folder —
+Relocated from `bin/lib/` by #422 as the gate-scale relocation; it is the only top-level gate folder —
 no shared `gates/` tree exists, and this folder must not become one
-(ADR-0034's reopening condition is a second gate needing its own folder).
+(a second gate needing its own folder would reopen that).
 
 ## What crosses the seam
 
@@ -23,7 +22,7 @@ entrypoint, never by importing its modules:
   `.github/scripts/verify-local.sh --strict` — over a pushed range.
 - `.github/workflows/comment-gate.yml` backstops it in CI over the PR base.
 - `bin/lib/afkslicelib/shipgate.sh` runs its `fix` mode as a reviewed post-pass (the AFK scaffold's comment-strip over the generated runner).
-- Manual terminal commits are exempt **by design** (ADR-0016: the human's
+- Manual terminal commits are exempt **by design** (the human's
   flow is intentionally ungated); CI is the floor.
 
 ## Interface
@@ -93,5 +92,4 @@ in `src/nocomments/allowlist.mjs`.
 - Policy: the `AGENTS.md` pointers block carries the one-line rule;
   enforcement inventory: [`docs/architecture/gates.md`](../docs/architecture/gates.md)
   (row "comments"); census: `bin/lib/shipmanifest.sh` (host-only) +
-  `test/servicefolder.test.mjs`; relocation rationale: ADR-0034 (and
-  ADR-0028 for the folder shape).
+  `test/servicefolder.test.mjs`.

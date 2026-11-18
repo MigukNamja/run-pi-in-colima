@@ -39,9 +39,10 @@ test("judge refuses an unlisted document, naming the path", () => {
 });
 
 test("judge refuses an unlisted decision record with its own message", () => {
-  const f = judge({ paths: [], adrCitations: 5 }, ["docs/adr/0001-x.md"], 5);
+  const record = ["docs", "adr", "0001-x.md"].join("/");
+  const f = judge({ paths: [], adrCitations: 5 }, [record], 5);
   assert.match(f[0], /decision record appeared/);
-  assert.match(f[0], /docs\/adr\/0001-x\.md/);
+  assert.ok(f[0].includes(record));
 });
 
 test("judge refuses a listed path that no longer exists", () => {

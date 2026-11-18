@@ -1,6 +1,6 @@
 /**
  * Service-folder family kit — the import-lexing layer of the interface
- * derivation (ADR-0031).
+ * derivation.
  *
  * These classifiers turn a tracked source's text into the consumer
  * relationships the surface derivation attributes; anything they cannot
@@ -72,7 +72,7 @@ export function classifyConsumer(path, text, module, referencedModules) {
   if (dynamicReads.length) return { form: "dynamic", symbols: dynamicReads };
   assert.ok(
     !looseImportRe(module).test(text),
-    `cannot classify a consumer form: ${path} references ${module} inside an import statement the derivation cannot read — extend the derivation, because ADR-0031 rules loud failure over silent skipping`,
+    `cannot classify a consumer form: ${path} references ${module} inside an import statement the derivation cannot read — extend the derivation, — loud failure beats silent skipping`,
   );
   return { form: "artifact", symbols: [] };
 }

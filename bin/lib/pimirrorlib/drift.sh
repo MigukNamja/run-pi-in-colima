@@ -70,7 +70,7 @@ pimirror_drift_report() {
   if [[ -n "$PM_DRIFT_REMOVED" ]]; then
     printf 'pimirror:   baked in the image, no longer on your host: %s\n' "$(printf '%s\n' "$PM_DRIFT_REMOVED" | tr '\n' ' ' | sed 's/ $//')" >&2
   fi
-  printf 'pimirror:   the image package LIST is repo-owned — NPM_EXTENSIONS in bin/init-repo.sh (only\npimirror:   the versions mirror your host, ADR-0010). To sync the image: edit that array, then\npimirror:   re-run bin/init-repo.sh (re-render + rebuild).\n' >&2
+  printf 'pimirror:   the image package LIST is repo-owned — NPM_EXTENSIONS in bin/init-repo.sh (only\npimirror:   the versions mirror your host). To sync the image: edit that array, then\npimirror:   re-run bin/init-repo.sh (re-render + rebuild).\n' >&2
 }
 
 pimirror_drift() {

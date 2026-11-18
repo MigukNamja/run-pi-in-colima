@@ -12,7 +12,7 @@ export async function ghCloseOnMerge(gh, number, { head, commits, hostBranch, vi
       : via === "reconcile"
         ? "This boundary landed via the launcher's gated non-ff reconcile merge (read-only merge-tree pre-check; the whole tree passed the landing gate under a hard bound; hooks active) — no agent session was spent on the divergence."
         : via === "rebase"
-          ? `This boundary landed via the launcher's gated rebase (ADR-0014 §1: the staging branch was rebased onto main's tip in a throwaway worktree, the rebased tree passed the whole-tree gate, and main fast-forwarded — no merge commit, no agent session was spent on the divergence; pre-rebase tip \`${(rebaseFrom || "").slice(0, 12)}\` → landed \`${(head || "").slice(0, 12)}\`).`
+          ? `This boundary landed via the launcher's gated rebase (the staging branch was rebased onto main's tip in a throwaway worktree, the rebased tree passed the whole-tree gate, and main fast-forwarded — no merge commit, no agent session was spent on the divergence; pre-rebase tip \`${(rebaseFrom || "").slice(0, 12)}\` → landed \`${(head || "").slice(0, 12)}\`).`
           : "";
   const body = [
     `Landed on main in ${head} — the launcher's boundary sync fast-forwarded ${commits.length} commit${commits.length === 1 ? "" : "s"} from \`${STAGING_BRANCH}\` to \`${hostBranch}\`.`,

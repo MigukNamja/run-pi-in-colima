@@ -120,7 +120,7 @@ wizard_preconditions_provider_agreement() {
 }
 
 wizard_preconditions() {
-  say "This wizard migrates THIS checkout to ADR-0020 stage 1: the provider"
+  say "This wizard migrates THIS checkout to the credential-proxy stage 1: the provider"
   say "keys leave $ENVF and move to the store at $STORE_DIR"
   say "(0600, outside the repo). models.json is rewritten to proxy shape."
   say "It refuses rather than guesses on any unexpected state."
@@ -341,7 +341,7 @@ wizard_verify_launch_ready() {
 
 wizard_summary() {
   say "FLIPPED: this checkout now routes LLM traffic through the per-run proxy"
-  say "sidecar (ADR-0020). Provider values and the forwarded credentials live"
+  say "sidecar. Provider values and the forwarded credentials live"
   say "only in the store — .env is a names-only manifest (stage 2, #337)."
   say ""
   note "store      $STORE_DIR (0600 files, outside the repo)"

@@ -1,5 +1,5 @@
 #!/bin/sh
-# git-credential-sandcastle — the sandbox git credential (ADR-0012).
+# git-credential-sandcastle — the sandbox git credential.
 # Answers `git credential fill` ONLY for github.com, ONLY when
 # GH_TOKEN is set: the fine-grained PAT is a github.com credential,
 # and a helper that answers every host would hand it to any remote

@@ -2,7 +2,7 @@
 
 **Status:** Ready for `/to-tickets` — assembled from wayfinder map [#73](https://github.com/MigukNamja/run-pi-in-colima/issues/73) (tickets #74–#88), 2026-10-19. No new decisions here; every clause below is a closed ticket's answer.
 **Scope:** decision-complete design for the build effort. This document changes no code.
-**Companions:** [ADR-0002](../adr/0002-env-single-source-no-inheritance.md) (amended in place) · [ADR-0006](../adr/0006-copy-all-providers.md) (copy-all — written by the build this spec drove) · [GLOSSARY.md](../../GLOSSARY.md) · [`install-refactor.md`](install-refactor.md) §5/§6 (the single-provisioning installer this extends)
+**Companions:** [GLOSSARY.md](../../GLOSSARY.md) · [`install-refactor.md`](install-refactor.md) §5/§6 (the single-provisioning installer this extends)
 **Research:** [`provider-generic-blast-radius.md`](../research/provider-generic-blast-radius.md) · [`sandbox-provider-reachability.md`](../research/sandbox-provider-reachability.md) · [`tensorx-provider-entry.md`](../research/tensorx-provider-entry.md)
 
 ## 1. Problem Statement
@@ -52,7 +52,7 @@ The result: a user with any non-empty provider set gets a sandbox where the refe
 31. As a maintainer, I want an invalid provider name or model id to fail the run, so that bad data never reaches generated JavaScript.
 32. As a maintainer, I want the offline test suite to cover the whole gate and the whole translation rule, so that a regression is caught without Docker.
 33. As a maintainer, I want one live probe run by hand per effort, so that end-to-end reality is proven as evidence, not asserted as a gate.
-34. As a maintainer, I want the decisions recorded in ADRs and the glossary, so that the next reader cannot "fix" the single exemption or re-invent the sentinel.
+34. As a maintainer, I want the decisions recorded in the glossary, so that the next reader cannot "fix" the single exemption or re-invent the sentinel.
 35. As a maintainer of a repo whose providers go down, I want the failure mode documented, so that failover policy is a later, separate decision.
 
 ## 4. Implementation Decisions
@@ -78,7 +78,7 @@ The result: a user with any non-empty provider set gets a sandbox where the refe
 
 ### 4.3 The key gate
 
-- **Required key names are derived, not written down:** one name per copied provider that declares a reference, in provider order, deduped, **plus `GH_TOKEN` checked separately**. The derivation replaces every hardcoded list; `envcheck.sh` keeps classification, refusal and parsing, and gains an optional provider label for attribution. *(#357: the values live in the credential-proxy store's `provider-keys.env` — ADR-0020 — and `.env`/`.env.example` are deleted.)*
+- **Required key names are derived, not written down:** one name per copied provider that declares a reference, in provider order, deduped, **plus `GH_TOKEN` checked separately**. The derivation replaces every hardcoded list; `envcheck.sh` keeps classification, refusal and parsing, and gains an optional provider label for attribution. *(#357: the values live in the credential-proxy store's `provider-keys.env` and `.env`/`.env.example` are deleted.)*
 - **The naming rule is a function of the provider name: `<PROVIDER>_API_KEY`, exactly.** The declared reference's stem is compared ignoring case and `_`/`-`/`.`; a non-canonical reference **fails loudly** and the user fixes `models.json` (the installer never rewrites it); **duplicate names are refused**, so provider→key stays injective. A `${GH_TOKEN}` used as a provider key is refused by the same rule.
 - `models.json` is validated **before** the store gate runs.
 - **The launchers assert two-way equality**: `canonical(provider names) == declared references`. The launcher preflight takes no key-name arguments; it validates the store and the forward vocabulary (`GH_TOKEN` required).
@@ -109,8 +109,8 @@ The result: a user with any non-empty provider set gets a sandbox where the refe
 
 ### 4.7 Documentation and vocabulary
 
-- **ADR-0002 is amended in place** (clauses 1–2 only; single-source, no-inheritance and fail-closed all survive) to name `GH_TOKEN` as **the one exemption from derivation**, so a future reader cannot "fix" it and break the wording contract.
-- **ADR-0006 is new**, holding the copy-all decision: the sentinel, the naming rule, the translation, the report-as-migration-tool clause (reports the delta, refuses on a broken reference, never edits `.env`), the host-local two-condition note, and the **rejected** per-repo opt-out (no declaration lever — copy-all is the intent). It is separate from ADR-0002 because copy-all is separately reversible from the key rule.
+- **`GH_TOKEN` is the one exemption from derivation**; single-source, no-inheritance and fail-closed all survive, and `GH_TOKEN` stays checked separately so a future reader cannot "fix" it and break the wording contract.
+- **Copy-all is the decision**: the sentinel, the naming rule, the translation, the report-as-migration-tool clause (reports the delta, refuses on a broken reference, never edits `.env`), the host-local two-condition note, and the **rejected** per-repo opt-out (no declaration lever — copy-all is the intent).
 - **GLOSSARY gains** *copied provider set*, *provider key name*, *required key set*, *keyless provider*, *keyless sentinel*, *loopback translation*, *model reference*; **key gate** is rewritten (it was wrong three ways); the stale *secret-shape matcher* entry is corrected; **default provider is dropped** as a term because the concept is deleted.
 
 ## 5. Testing Decisions
@@ -157,5 +157,5 @@ The result: a user with any non-empty provider set gets a sandbox where the refe
 4. **Order of operations for this repo**: `bin/init-repo.sh` currently writes a one-provider `models.json`, so until this spec is built, re-running the installer would clobber the three-provider copy already committed here.
 
 **Handoff** — the build runs through the repo's documented chain (`/to-spec` → `/to-tickets` → implement), with the split AGENTS.md requires:
-- **Agent:** the whole build — copy-all, the parsing module, the gate, the references, the report, the docs and ADRs, and Tier A.
+- **Agent:** the whole build — copy-all, the parsing module, the gate, the references, the report, the docs, and Tier A.
 - **Human (one host run, at the end):** the Tier-B probe inside the interactive image, and the on-Mac local-server restart step the README documents (`--allowed-host host.docker.internal`). The host-side provider entry is already done and proven.

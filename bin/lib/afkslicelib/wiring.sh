@@ -44,7 +44,7 @@ afkslice_write_wiring_awk_queue_open() {
   run_done=1
   print "const AFK_FORWARDS = await loadForwards({ exclude: " excl_js " });"
   print "if (!Object.keys(AFK_FORWARDS).length) {"
-  print "  console.error(\"ERROR: no forwards in the credential-proxy store (\" + join(process.env.RPI_PROXY_STORE_DIR ?? DEFAULT_STORE_DIR, \"forwards.env\") + \") — the store is the one credential source (ADR-0020); run bin/bootstrap-store.sh (fresh host) or bin/migrate-proxy-stage1.sh (an old .sandcastle/.env), then re-run bin/afk.sh.\");"
+  print "  console.error(\"ERROR: no forwards in the credential-proxy store (\" + join(process.env.RPI_PROXY_STORE_DIR ?? DEFAULT_STORE_DIR, \"forwards.env\") + \") — the store is the one credential source; run bin/bootstrap-store.sh (fresh host) or bin/migrate-proxy-stage1.sh (an old .sandcastle/.env), then re-run bin/afk.sh.\");"
   print "  process.exit(1);"
   print "}"
   print "const AFK_PLAN = planEnv({"

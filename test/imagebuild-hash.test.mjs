@@ -51,7 +51,7 @@ test("image_hash_compute with no inputs fails loudly instead of hashing stdin", 
   }
 });
 
-test("#153: the pi-state files are launch-side state — never a hash input, never an image input (ADR-0007 preserved)", () => {
+test("#153: the pi-state files are launch-side state — never a hash input, never an image input", () => {
   const buildSrc = readFileSync(MODULES[0], "utf8");
   const computeBody = buildSrc.slice(buildSrc.indexOf("image_hash_compute()"), buildSrc.indexOf("image_up_to_date()"));
   assert.ok(!computeBody.includes("pi-state"), "the hash formula must not cover the pi-state files (the hash keeps matching what older provisions hashed)");

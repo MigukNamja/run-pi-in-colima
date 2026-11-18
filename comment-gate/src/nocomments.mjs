@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * nocomments.mjs — the no-comments policy gate (ADR-0016), module-owned.
+ * nocomments.mjs — the no-comments policy gate, module-owned.
  *
  * Seam: AGENTS.md "Code comments".
  * Installer-PRIVATE: present in the tree, never shipped to provisioned

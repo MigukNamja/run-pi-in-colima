@@ -45,7 +45,7 @@ function fixtureRepo({ declared, files = [], dirs = [] }) {
   if (declared) {
     const setPath = join(dir, SET_REL);
     mkdirSync(dirname(setPath), { recursive: true });
-    writeFileSync(setPath, `${JSON.stringify({ ruling: "docs/adr/0058-x.md", note: "fixture", paths: declared.map((path) => ({ path, reason: "fixture" })) }, null, 2)}\n`);
+    writeFileSync(setPath, `${JSON.stringify({ ruling: "fixture ruling", note: "fixture", paths: declared.map((path) => ({ path, reason: "fixture" })) }, null, 2)}\n`);
   }
   git("add", "-A", "-f");
   git("commit", "-q", "-m", "fixture");

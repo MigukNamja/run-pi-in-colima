@@ -182,7 +182,7 @@ test("#654 scope: added test lines and bin/ shell are skipped entirely; hand-wri
     h.git(["checkout", "-q", "main"]);
     let v = scoreDiffCoverage({ root: h.dir, base: "main", head: tree1, lcovPath });
     assert.equal(v.verdict, "refuse");
-    assert.equal(v.kind, "untraceable", "shell outside bin/ has no tracer at the boundary — a human's repair, not a test's (#674/ADR-0061)");
+    assert.equal(v.kind, "untraceable", "shell outside bin/ has no tracer at the boundary — a human's repair, not a test's (#674)");
     assert.deepEqual(v.shellFiles, ["scripts/run.sh"], "the refusal names the file");
     assert.match(v.repair, /human lands it/);
     assert.match(v.repair, /bashcov\.sh:100/, "the repair states the actual cause: the shell tracer normalizes bin/ alone");
@@ -212,7 +212,7 @@ test("#674 the exempt wiring paths are judged by name: .github/scripts/verify-lo
     let v = scoreDiffCoverage({ root: h.dir, base: "main", head: exempt, lcovPath });
     assert.equal(v.verdict, "pass", "the mirror's wiring is exempt by name, not refused by prefix");
     assert.deepEqual(v.exemptShell, [".github/scripts/verify-local.sh"], "the exemption is visible in the verdict, never silent");
-    assert.match(v.detail, /is exempt wiring \(ADR-0061\)/);
+    assert.match(v.detail, /is exempt wiring/);
     const unlisted = commitBranch(h, ".github/scripts/sneak.sh", "#!/usr/bin/env bash\n:\n");
     v = scoreDiffCoverage({ root: h.dir, base: "main", head: unlisted, lcovPath });
     assert.equal(v.kind, "untraceable", "a new script in the same directory is not exempt — the list is enumerated, not a prefix");

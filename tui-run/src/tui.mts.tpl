@@ -67,7 +67,7 @@ const agentsMounts = existsSync(AGENTS_DIR)
   ? [{ hostPath: AGENTS_DIR, sandboxPath: "__SEAM_SANDBOX_HOME__/__SEAM_AGENTS_HOST_TAIL__", readonly: true }]
   : [];
 if (!existsSync(AGENTS_DIR)) {
-  console.error("WARNING: no agent registry at ~/.pi/agent/agents — the subagent tool has nothing to dispatch, so skills that name agents (research, bug-hunter, code-review) degrade to the driving session. Remedy: author pi-shaped agent definitions there (Markdown + name/description/tools/model frontmatter) and relaunch bin/tui.sh (ADR-0009).");
+  console.error("WARNING: no agent registry at ~/.pi/agent/agents — the subagent tool has nothing to dispatch, so skills that name agents (research, bug-hunter, code-review) degrade to the driving session. Remedy: author pi-shaped agent definitions there (Markdown + name/description/tools/model frontmatter) and relaunch bin/tui.sh.");
 }
 
 if (!existsSync("__SEAM_MODELS_HOST_REL__")) {

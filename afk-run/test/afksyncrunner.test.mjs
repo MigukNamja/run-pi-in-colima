@@ -386,7 +386,7 @@ test("a green shape gate lands: no shape line, the ordinary landing output", asy
   }
 });
 
-test("no repowise on the host: the strict gate refuses — the mirror's missing-tool FAIL is a shape refusal, never a relayed skip (#543, ADR-0047)", async () => {
+test("no repowise on the host: the strict gate refuses — the mirror's missing-tool FAIL is a shape refusal, never a relayed skip (#543)", async () => {
   const h = fixture();
   try {
     const tip = h.commitOn();
@@ -408,7 +408,7 @@ test("no repowise on the host: the strict gate refuses — the mirror's missing-
   }
 });
 
-test("a skip line with a zero exit refuses the shape gate — a did-not-run outcome is a failure at a gate, never a pass (#543, ADR-0047)", async () => {
+test("a skip line with a zero exit refuses the shape gate — a did-not-run outcome is a failure at a gate, never a pass (#543)", async () => {
   const h = fixture();
   try {
     const tip = h.commitOn();
@@ -443,10 +443,10 @@ test("#651 a staging diff touching a human-only image path refuses at the bounda
     assert.equal(r.deleted, false);
     assert.equal(h.rev("main"), mainTip, "main must not move");
     assert.equal(h.rev(BRANCH), stagingTip, "the staging branch keeps the commits");
-    assert.match(stderr, /human-only image path set \(ADR-0058/);
+    assert.match(stderr, /human-only image path set \(the image is human-authored\)/);
     assert.match(stderr, /test\/templategolden\.test\.mjs/, "the touched path is named");
     assert.match(stderr, /ready-for-human/, "capability routes ready-for-human (#570) — the repair is the human's, never a session's");
-    assert.match(stderr, /docs\/adr\/0058-the-image-is-human-authored\.md/, "the captured output cites the ruling");
+    assert.match(stderr, /Dockerfile\*\.tpl and bin\/lib\/imagebuild\.sh/, "the captured output cites the ruling");
     assert.match(stderr, /human-only-paths\.json/, "the captured output names the declared set");
   } finally {
     h.cleanup();
@@ -499,7 +499,7 @@ test("#654 a landing with no coverage basis refuses at the boundary — measured
     const { r, stderr } = await runSync(h, { suiteGate: noCaptureGate });
     assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
     assert.equal(r.kind, "coverage");
-    assert.match(stderr, /measured-only \(ADR-0060\)/);
+    assert.match(stderr, /measured-only/);
     assert.match(stderr, /refuses, never passes/);
     assert.equal(mergeBlockedLabel(r.kind), "ready-for-agent", "a coverage refusal routes the tree back to the agent, not to a human");
     assert.equal(h.rev("main"), mainBefore, "main was never touched");
@@ -717,7 +717,7 @@ test("#654 the verdict reader returns null on a missing or corrupt verdict file"
   }
 });
 
-test("#651 the image-ownership gate cannot decide without its inputs — a did-not-run is a refusal, never a skip (ADR-0047)", async () => {
+test("#651 the image-ownership gate cannot decide without its inputs — a did-not-run is a refusal, never a skip", async () => {
   const h = fixture();
   try {
     h.commitOn();
@@ -734,7 +734,7 @@ test("#651 the image-ownership gate cannot decide without its inputs — a did-n
   }
 });
 
-test("#651 an image-ownership gate that exits 0 without a checked verdict refuses — silence is not a pass (ADR-0047)", async () => {
+test("#651 an image-ownership gate that exits 0 without a checked verdict refuses — silence is not a pass", async () => {
   const h = fixture();
   try {
     h.commitOn();
@@ -838,7 +838,7 @@ test("non-ff the boundary cannot reconcile (a true conflict): classified non-ff,
     assert.match(stderr, /did not apply cleanly/, "the rebase's conflict reaches the guide before the fallback");
     assert.match(stderr, /falls back to the gated reconcile merge/, "one rebase attempt per boundary — the divergence is named");
     assert.match(stderr, /main moved during the run|merge by hand/);
-    assert.match(stderr, /never force-merges/, "ADR-0052: the boundary rebases its own branch — the ban is on rewriting main");
+    assert.match(stderr, /never force-merges/, "the boundary rebases its own branch — the ban is on rewriting main");
   } finally {
     h.cleanup();
   }
@@ -882,7 +882,7 @@ test("#605 the rebase path (clean non-ff, suite green): the branch rebases onto 
     const { r, stderr } = await runSync(h, { suiteGate: greenGate });
     assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
     assert.equal(r.kind, null);
-    assert.equal(r.via, "rebase", "the clean non-ff lands via the gated rebase path (ADR-0014 §1's rebase amendment)");
+    assert.equal(r.via, "rebase", "the clean non-ff lands via the gated rebase path");
     assert.equal(r.rebaseFrom, tip, "the mapping names the pre-rebase tip");
     assert.equal(r.deleted, true);
     assert.equal(h.rev(BRANCH), null, "the branch is deleted after the rebase lands (#162's ordering)");
@@ -1258,7 +1258,7 @@ test("the non-ff repair speaks the guide's vocabulary: both log ranges named, me
   assert.match(line, /git log --oneline main\.\.afk\/staging/);
   assert.match(line, /git log --oneline afk\/staging\.\.main/);
   assert.match(line, /merge by hand/);
-  assert.match(line, /never force-merges/, "ADR-0052: the boundary's own rebase is sanctioned — the ban is on force-merges and on rewriting main");
+  assert.match(line, /never force-merges/, "the boundary's own rebase is sanctioned — the ban is on force-merges and on rewriting main");
   assert.doesNotMatch(line, /never rebases/);
 });
 
@@ -2560,7 +2560,7 @@ test("#543 docker absence fails the deep gate: the smoke's named did-not-run err
     commitPendingTicket(h, 105);
     const mainBefore = h.rev("main");
     const gate = {
-      argv: ["bash", "-c", 'printf \'%s\\n\' "ERROR: docker unavailable (CLI or daemon) — the gate requires the host full system test to RUN (RPI_E2E=1): a did-not-run outcome is a failure, never a skip (#543, ADR-0047). Bring docker up (colima) per test/e2e/host-wizard.sh, then re-run." >&2; exit 1'],
+      argv: ["bash", "-c", 'printf \'%s\\n\' "ERROR: docker unavailable (CLI or daemon) — the gate requires the host full system test to RUN (RPI_E2E=1): a did-not-run outcome is a failure, never a skip (#543). Bring docker up (colima) per test/e2e/host-wizard.sh, then re-run." >&2; exit 1'],
       minTickets: 5,
       timeoutSecs: 5,
     };

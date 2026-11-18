@@ -71,7 +71,7 @@ test("#419 contract: no status line ever appears → the no-key warning fires at
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stderr, /no status line ever appeared/, "the absent-file branch must warn — a keyless launch may not degrade in silence");
   assert.match(r.stderr, /TAILSCALE_AUTHKEY/, "the warning must name the missing credential");
-  assert.match(r.stderr, /forwards\.env/, "the warning must name the store file (ADR-0020)");
+  assert.match(r.stderr, /forwards\.env/, "the warning must name the store file");
   assert.match(r.stdout, /^POLLER-CLEARED=true$/m, "the poller must stop after the deadline warning");
   assert.match(r.stdout, /^STATUS-SEEN=false$/m);
 });
@@ -110,6 +110,6 @@ test("degraded status → the degraded-tailnet warning carries the status line a
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stderr, /Tailscale is DEGRADED in this sandbox/);
   assert.match(r.stderr, /degraded: tailscale up failed after 5 attempts — auth error/, "the entrypoint's status line must ride the warning verbatim");
-  assert.match(r.stderr, /sandcastle-secrets\/forwards\.env/, "the warning must name the store file (ADR-0020)");
+  assert.match(r.stderr, /sandcastle-secrets\/forwards\.env/, "the warning must name the store file");
   assert.match(r.stdout, /^POLLER-CLEARED=true$/m);
 });

@@ -10,7 +10,7 @@ const TPL_DIR = resolve(ROOT, "bin", "lib", "tpl");
 
 const HELPER_LINES = [
   "#!/bin/sh",
-  "# git-credential-sandcastle — the sandbox git credential (ADR-0012).",
+  "# git-credential-sandcastle — the sandbox git credential.",
   "# Answers `git credential fill` ONLY for github.com, ONLY when",
   "# GH_TOKEN is set: the fine-grained PAT is a github.com credential,",
   "# and a helper that answers every host would hand it to any remote",
@@ -29,13 +29,13 @@ const HELPER_LINES = [
 
 const REWRITE_VALUES = ["git@github.com:", "git@github.com/", "ssh://git@github.com/", "ssh://git@github.com:22/"];
 
-test("gitcred.sh.tpl carries exactly the ADR-0012 helper lines", () => {
+test("gitcred.sh.tpl carries exactly the helper lines", () => {
   const part = readFileSync(join(TPL_DIR, "gitcred.sh.tpl"), "utf8").replace(/\n$/, "").split("\n");
   assert.deepEqual(part, HELPER_LINES, "gitcred.sh.tpl drifted from HELPER_LINES — update both together");
 });
 
 for (const tpl of ["Dockerfile.tpl", "Dockerfile.afk.tpl"]) {
-  test(`${tpl} bakes the ADR-0012 git credential (helper + rewrites + no-prompt)`, () => {
+  test(`${tpl} bakes the git credential (helper + rewrites + no-prompt)`, () => {
     const src = readFileSync(join(TPL_DIR, tpl), "utf8");
     assert.ok(src.includes("GITCRED_PRINTF_ARGS"), `${tpl} must render the helper from gitcred.sh.tpl, not inline its lines`);
     assert.ok(src.includes("> /usr/local/bin/git-credential-sandcastle \\"), `${tpl} must install the helper at /usr/local/bin/git-credential-sandcastle`);
@@ -113,7 +113,7 @@ test("the insteadOf keys parse as real git config and rewrite a remote URL offli
   }
 });
 
-test("the ADR-0008 migration is complete: no deploy-key plumbing left in bin/", () => {
+test("#264: the deploy-key migration is complete: no deploy-key plumbing left in bin/", () => {
   const r = spawnSync("grep", ["-rn", "-E", "dk_[a-z_]+|hostPath: \"\\.sandcastle/ssh\"|deploykey\\.sh", resolve(ROOT, "bin")], { encoding: "utf8" });
   assert.equal(r.stdout, "", `stale deploy-key plumbing found:\n${r.stdout}`);
   assert.ok(!r.status || r.status === 1, `grep failed: ${r.stderr}`);

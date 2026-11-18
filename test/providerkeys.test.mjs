@@ -551,7 +551,7 @@ test("the translated-provider note names both host-service requirements; link-lo
   assert.match(src, /link-local address .* cannot be translated/, "link-local warns and continues");
 });
 
-test("the container smokes verify the entrypoint wrapper, not a baked config (ADR-0007)", () => {
+test("the container smokes verify the entrypoint wrapper, not a baked config", () => {
   const src = readFileSync(INSTALLER, "utf8");
   const ibuild = readFileSync(resolve(ROOT, "bin", "lib", "interactivebuild.sh"), "utf8");
   assert.ok(!src.includes("providers.greenpt"), "no provider-name probe may remain in the smokes");

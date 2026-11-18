@@ -41,7 +41,7 @@ Work out, together with the user, the shell commands for:
 
 - **tracker credentials** — set the real env var(s) your tracker needs in
   the credential-proxy store's forwards.env (`~/.sandcastle-secrets/forwards.env`,
-  0600, ADR-0020); names beyond the forwardable allowlist also need a
+  0600); names beyond the forwardable allowlist also need a
   deliberate `FORWARDABLE_NAMES` change in `.sandcastle/forwards.mjs`.
 
 ## 4. Build the image

@@ -43,9 +43,8 @@ Per-file deviations from upstream bytes (hand edits) are declared in
 vendor-manifest.json — `files[path].handEdit` carries the reason,
 `transformPolicy.handEdits` lists the paths and `handEditCount` counts them,
 and `scripts/check-vendor.mjs` enforces the ledger's structure. That manifest
-is the single ledger (docs/adr/0037): a new hand edit is one manifest entry —
-the new digest, the reason, the list, the count — and neither this NOTICE nor
-the ADR needs a further edit. As vendored, the manifest declared exactly three:
+is the single ledger (vendor-manifest.json): a new hand edit is one manifest entry —
+the new digest, the reason, the list, the count — and this NOTICE needs no further edit. As vendored, the manifest declared exactly three:
 the AppType-shim cast at the createCezarClient call site in src/api/client.ts,
 the additive Ok<R> fallback in src/api-client/client.ts, and the lost
 `/// <reference types="vitest/jsdom" />` line in src/test-setup.ts (the same

@@ -6,10 +6,10 @@
  * committer, and blocks on any of them refusing — including when a tool is
  * simply missing, since no runner will pick the check up afterwards. The
  * suite's scoped-vs-whole-tree choice is the planner's one-line answer
- * (.github/scripts/domains.mjs plan --fallback-all, ADR-0057): exactly
+ * (.github/scripts/domains.mjs plan --fallback-all): exactly
  * `scoped` on exit 0 narrows the run to the touched domains, and anything
  * else — a non-zero exit, a malformed answer, a spawn failure, a merge base
- * that will not resolve — runs the whole tree, never a skip (ADR-0047).
+ * that will not resolve — runs the whole tree, never a skip.
  * These tests drive the hook as git does, through stdin, over a throwaway
  * repo with stub tools and a fixture manifest, so the assertions are about
  * which steps run, in which order, what the planner selects, and what a
@@ -344,7 +344,7 @@ test("#650: the hook never takes an outer run's VERIFY_LOG as its log base — a
   });
 });
 
-test("#644: a missing node blocks as a FAIL naming the install line — a did-not-run gate outcome is a failure (ADR-0047)", () => {
+test("#644: a missing node blocks as a FAIL naming the install line — a did-not-run gate outcome is a failure", () => {
   withRepo((repo) => {
     repo.commit("a change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
     const r = push(repo, "", { __PATH__: `${repo.bin}:/usr/bin:/bin` });

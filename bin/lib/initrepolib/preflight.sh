@@ -1,6 +1,6 @@
 phase_preflight() {
 if [[ -d .sandcastle/ssh ]]; then
-  info "legacy .sandcastle/ssh/ deploy-key assets found (pre-ADR-0012 provision) — no longer used or mounted; safe to delete: rm -rf .sandcastle/ssh"
+  info "legacy .sandcastle/ssh/ deploy-key assets found (from an earlier provision) — no longer used or mounted; safe to delete: rm -rf .sandcastle/ssh"
 fi
 
 case "$REPO" in

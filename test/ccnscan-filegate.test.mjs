@@ -4,7 +4,7 @@
  * to raise the recorded total without the `--reset --grew-because` pair; the
  * whole tree stays clean under the gate's exact command; and the mirror's
  * filelength step passes a clean tree, fails a planted offender and never
- * skips (ADR-0047).
+ * skips.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -91,7 +91,7 @@ test("#657: the mirror's filelength step passes a clean tree and prints the cens
   }
 });
 
-test("#657: a missing scanner is a failed step under --strict, never a skip (ADR-0047); a missing python3 fails with the pinned install line", () => {
+test("#657: a missing scanner is a failed step under --strict, never a skip; a missing python3 fails with the pinned install line", () => {
   const dir = tempMirror({ "app.mjs": codeLines(10) }, { scanner: false });
   try {
     const noScanner = runMirror(dir, ["--only", "filelength", "--strict"]);

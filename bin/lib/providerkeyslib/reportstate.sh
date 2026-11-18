@@ -7,7 +7,7 @@ pk_report_set_changed() {
   added="$(comm -13 <(printf '%s\n' "$old_names" | sort) <(printf '%s\n' "$new_names" | sort) | paste -sd ' ' -)"
   removed="$(comm -23 <(printf '%s\n' "$old_names" | sort) <(printf '%s\n' "$new_names" | sort) | paste -sd ' ' -)"
   pk_report_set "set_changed" "models.json: provider set changed — added: ${added:-none}; removed: ${removed:-none} (now: $oneline)
-a changed models.json takes effect on the next container launch — no image rebuild needed (config is mounted + copied at start, ADR-0007)" 1 1
+a changed models.json takes effect on the next container launch — no image rebuild needed (config is mounted + copied at start)" 1 1
 }
 
 pk_report_classify() {
@@ -23,7 +23,7 @@ pk_report_classify() {
     return 0
   fi
   if [[ "$same_names" == "1" ]]; then
-    pk_report_set "content_changed" "models.json: provider set unchanged ($oneline) but content changed — takes effect on the next container launch; no image rebuild needed (config is mounted + copied at start, ADR-0007)" 1 1
+    pk_report_set "content_changed" "models.json: provider set unchanged ($oneline) but content changed — takes effect on the next container launch; no image rebuild needed (config is mounted + copied at start)" 1 1
     return 0
   fi
   pk_report_set_changed "$old_names" "$new_names" "$oneline"

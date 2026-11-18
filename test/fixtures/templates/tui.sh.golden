@@ -47,8 +47,8 @@ TUI=.sandcastle/tui.mts DF=.sandcastle/Dockerfile
 # never reaches the image through the refresh. Diff the host settings.json
 # against the rendered list and note the delta + the true remedy (edit the
 # array, re-run the installer). A note, not a build trigger: no byte moves,
-# ADR-0010's hash gate stays the single freshness decider. The AFK launcher
-# skips this by design (ADR-0003: the AFK image bakes no extensions — no list
+# The hash gate stays the single freshness decider. The AFK launcher
+# skips this by design (the AFK image bakes no extensions — no list
 # to drift).
 DRIFT_ST="$(pimirror_drift "$DF")" || { echo "ERROR: pimirror_drift failed on $DF (unexpected Dockerfile shape?) — run bin/init-repo.sh to re-render." >&2; exit 1; }
 if [[ "$DRIFT_ST" == drift ]]; then

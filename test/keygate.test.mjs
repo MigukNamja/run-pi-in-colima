@@ -42,7 +42,7 @@ const SEAMCONTRACT = resolve(import.meta.dirname, "..", "bin", "lib", "seamcontr
 const sha256 = (s) => createHash("sha256").update(s).digest("hex");
 const TUI_MTS = 'import { interactive } from "@ai-hero/sandcastle";\ninteractive({ docker: { imageName: "sandcastle:keygate" } });\n';
 const MAIN_MTS = 'const AFK_AGENT = pi("greenpt/glm-5.3-flash:medium");\nrun({ docker: { imageName: "sandcastle:keygate-afk" } });\n';
-const stamp = (tpl) => `# ADR-0010 render stamp: tpl ${tpl} sha256:${tplSha(tpl)} — template changed? run bin/init-repo.sh\n`;
+const stamp = (tpl) => `# render stamp: tpl ${tpl} sha256:${tplSha(tpl)} — template changed? run bin/init-repo.sh\n`;
 const DF =
   "FROM scratch\n" +
   "RUN npm install -g @earendil-works/pi-coding-agent@9.9.9\n" +
@@ -214,12 +214,12 @@ const CASES = [
   {
     name: "store absent (#357: launching fails closed)",
     store: { store: null },
-    key: "no credential-proxy store at", reason: "bin/bootstrap-store.sh", extra: ["bin/migrate-proxy-stage1.sh", "the store is the one credential source (ADR-0020)"],
+    key: "no credential-proxy store at", reason: "bin/bootstrap-store.sh", extra: ["bin/migrate-proxy-stage1.sh", "the store is the one credential source"],
   },
   {
     name: "GH_TOKEN missing from the store's forwards.env",
     store: { forwards: "TAILSCALE_AUTHKEY=tskey-auth-sandbox-fixture-value\n" },
-    key: "GH_TOKEN", reason: "not supplied by", extra: ["add GH_TOKEN=value to", "the one source of the value in proxy mode (ADR-0020)"],
+    key: "GH_TOKEN", reason: "not supplied by", extra: ["add GH_TOKEN=value to", "the one source of the value in proxy mode"],
   },
   {
     name: "provider key line pasted into .env (proxy mode is names-only)",
@@ -229,7 +229,7 @@ const CASES = [
   {
     name: "provider key value pasted into forwards.env (#343)",
     store: { forwards: "GH_TOKEN=ghp_valid_token\nTAILSCALE_AUTHKEY=tskey-auth-sandbox-fixture-value\nGREENPT_API_KEY=sk_valid_key\n" },
-    key: "GREENPT_API_KEY", reason: "provider key line(s) for [GREENPT_API_KEY] in", extra: ["nothing that names a provider key may ride the declared-name forward list", "provider keys never forward (ADR-0020)"],
+    key: "GREENPT_API_KEY", reason: "provider key line(s) for [GREENPT_API_KEY] in", extra: ["nothing that names a provider key may ride the declared-name forward list", "provider keys never forward"],
   },
 ];
 
@@ -501,7 +501,7 @@ test("#219/#357: missing TAILSCALE_AUTHKEY from the store's forwards.env refuses
     assert.ok(line, "refusal must go to stderr as an ERROR line");
     assert.match(line, /TAILSCALE_AUTHKEY is required for this launch but not supplied by .*forwards\.env/);
     assert.match(line, /add TAILSCALE_AUTHKEY=value to/);
-    assert.match(line, /the one source of the value in proxy mode \(ADR-0020\)/);
+    assert.match(line, /the one source of the value in proxy mode/);
     assert.match(line, /re-run/, "refusal must state the fix");
     const dlog = existsSync(join(dir, "docker.log")) ? readFileSync(join(dir, "docker.log"), "utf8") : "";
     assert.ok(!/^build /m.test(dlog), `the image build must never be invoked on a missing launcher key: ${dlog}`);
@@ -614,7 +614,7 @@ test("committed bin/afk.sh (the other adapter) also calls the no-arg shared pref
   assert.ok(!src.includes("for k in"), "no die-on-first key loop in the AFK launcher (#126)");
 });
 
-test("ADR-0010: stale/missing render stamp refuses the launch before any re-pin or build", () => {
+test("#153: stale/missing render stamp refuses the launch before any re-pin or build", () => {
   const stale = sandbox(null);
   try {
     const content = DF.replace(tplSha("Dockerfile.tpl"), "b".repeat(64));

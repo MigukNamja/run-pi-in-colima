@@ -68,19 +68,19 @@ test("#130: the translated copy's bytes — translate+pick pipeline, loopback sp
   }
 });
 
-test("#130: MODELS_FILE survives the phase's return (ADR-0007: no build verdict)", () => {
+test("#130: MODELS_FILE survives the phase's return (no build verdict)", () => {
   const repo = fixtureRepo();
   try {
     const { r } = runPhase(repo);
     assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
     assert.match(r.stdout, /^MODELS_FILE=\.sandcastle\/models\.json$/m, "MODELS_FILE must carry its installer value after the phase returns (#109)");
-    assert.ok(!r.stdout.includes("BUILD-VERDICT-PRESENT"), "ADR-0007: models.json is not an image input — no build verdict may exist");
+    assert.ok(!r.stdout.includes("BUILD-VERDICT-PRESENT"), "models.json is not an image input — no build verdict may exist");
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
 });
 
-test("#130: verdict buckets honoured — first writes, unchanged discards, content change writes (no rebuild, ADR-0007)", () => {
+test("#130: verdict buckets honoured — first writes, unchanged discards, content change writes (no rebuild)", () => {
   const repo = fixtureRepo();
   try {
     let { r } = runPhase(repo);
@@ -101,7 +101,7 @@ test("#130: verdict buckets honoured — first writes, unchanged discards, conte
     ({ r } = runPhase(repo));
     assert.equal(r.status, 0, `changed re-run must succeed: ${r.stderr}`);
     assert.match(r.stdout, /provider set changed|content changed/, "the report names the consequence");
-    assert.match(r.stdout, /no image rebuild needed/, "ADR-0007: the report must say no rebuild is needed");
+    assert.match(r.stdout, /no image rebuild needed/, "the report must say no rebuild is needed");
     assert.ok(JSON.parse(readFileSync(join(repo, ".sandcastle", "models.json"), "utf8")).providers.extra, "the changed copy must be written");
   } finally {
     rmSync(repo, { recursive: true, force: true });

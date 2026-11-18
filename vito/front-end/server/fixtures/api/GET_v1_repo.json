@@ -153,7 +153,7 @@
     "ddd/390-tui-run",
     "ddd/394-adr0031-interface-section",
     "ddd/credential-proxy",
-    "docs/adr-0021-proxy-code-stays-in-binlib",
+    "docs/proxy-code-stays-in-binlib",
     "experiment/no-comments",
     "feature/env-sweep-334",
     "feature/phase-b-tmux-live-attach",

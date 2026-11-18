@@ -7,7 +7,7 @@
 # battery included) — then this script adds the checks the installer cannot
 # do for itself: the rendered launchers' preflight matrix run exactly as
 # bin/tui.sh runs it, and entrypoint probes into both built images
-# (interactive + AFK), including the ADR-0012 credential helper answering
+# (interactive + AFK), including the credential helper answering
 # github.com and refusing every other host.
 #
 # NOT offline — by design and explicitly: this path pulls the node base
@@ -34,7 +34,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 INSTALLER="$ROOT/bin/init-repo.sh"
 
 E2E_SKIP_REASON="skip: docker unavailable (CLI or daemon) — the E2E smoke needs a running docker (colima); see test/e2e/host-wizard.sh"
-E2E_GATE_REFUSAL="ERROR: docker unavailable (CLI or daemon) — the gate requires the host full system test to RUN (RPI_E2E=1): a did-not-run outcome is a failure, never a skip (#543, ADR-0047). Bring docker up (colima) per test/e2e/host-wizard.sh, then re-run."
+E2E_GATE_REFUSAL="ERROR: docker unavailable (CLI or daemon) — the gate requires the host full system test to RUN (RPI_E2E=1): a did-not-run outcome is a failure, never a skip (#543). Bring docker up (colima) per test/e2e/host-wizard.sh, then re-run."
 
 have() { command -v "$1" >/dev/null 2>&1; }
 
@@ -161,7 +161,7 @@ step "3/6 store-absent launcher refusal (fail-closed launch, #357): the prefligh
   # shellcheck disable=SC1091
   source bin/lib/launcherlib.sh || exit 1
   if ( launcher_preflight ) >/dev/null 2>"$WORK/storeabsent.err"; then
-    printf 'ERROR: launcher_preflight passed with no credential-proxy store — launching must refuse until the store is live (ADR-0020/#357)\n' >&2
+    printf 'ERROR: launcher_preflight passed with no credential-proxy store — launching must refuse until the store is live (#357)\n' >&2
     exit 1
   fi
   grep -q 'bin/bootstrap-store.sh' "$WORK/storeabsent.err" || { printf 'ERROR: the store-absent refusal does not name bin/bootstrap-store.sh (the fresh-host remedy)\n' >&2; exit 1; }
@@ -320,7 +320,7 @@ for img in "$IMG_TUI" "$IMG_AFK"; do
 done
 probe "$IMG_TUI" 'pi --version' "interactive ($IMG_TUI): pi runs as the runtime user"
 probe "$IMG_AFK" 'gh --version && [ "$(git config --system --get credential.helper)" = sandcastle ]' \
-  "AFK ($IMG_AFK): gh CLI + ADR-0012 credential helper configured"
+  "AFK ($IMG_AFK): gh CLI + credential helper configured"
 probe "$IMG_AFK" 'printf "protocol=https\nhost=github.com\n\n" | GH_TOKEN=e2e-probe git credential fill | grep -q "password=e2e-probe"' \
   "AFK ($IMG_AFK): credential helper answers github.com from GH_TOKEN"
 probe "$IMG_AFK" 'printf "protocol=https\nhost=example.com\n\n" | GH_TOKEN=e2e-probe git credential fill | grep -q . && exit 1 || exit 0' \

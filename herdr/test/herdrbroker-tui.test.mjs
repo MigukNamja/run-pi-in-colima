@@ -43,14 +43,14 @@ const RENDERED_HERDR = renderTpl(TPL_HERDR);
 const RUN_GUARANTEED_SOURCES = [["tui.mts template (rendered)", () => RENDERED_TUI_MTS], ["live tui.mts", () => readFileSync(LIVE_TUI, "utf8")]];
 const RUN_GUARANTEED_LAUNCH = [["tui-launch.mts source (rendered)", () => renderTpl(TPL_LAUNCH)], ["live tui-launch.mts", () => readFileSync(LIVE_LAUNCH, "utf8")]];
 
-test("ADR-0002: the delete-guard survives in generated tui.mts (no host-env inheritance)", () => {
+test("#334: the delete-guard survives in generated tui.mts (no host-env inheritance)", () => {
   for (const [name, src] of RUN_GUARANTEED_SOURCES) {
     const text = src();
     const missing = GUARD_DELETES.split("\n").filter((line) => !text.includes(line));
     assert.deepEqual(
       missing,
       [],
-      `${name}: the ADR-0002 guard must stay (provider keys are the interim muzzle until #334; GH_TOKEN/TAILSCALE_AUTHKEY deletes keep the dist resolveEnv fallback from re-importing ambient host values for declared-empty names — the forwards map supplies the container copy at the options.env layer, which is applied after resolution) — missing: ${missing.join(" | ")}`,
+      `${name}: the delete guard must stay (provider keys are the interim muzzle until #334; GH_TOKEN/TAILSCALE_AUTHKEY deletes keep the dist resolveEnv fallback from re-importing ambient host values for declared-empty names — the forwards map supplies the container copy at the options.env layer, which is applied after resolution) — missing: ${missing.join(" | ")}`,
     );
     assert.ok(!text.includes("__GUARD_DELETES__"), `${name}: no surviving placeholder may remain`);
   }
@@ -62,7 +62,7 @@ test("ADR-0002: the delete-guard survives in generated tui.mts (no host-env inhe
   assert.ok(!tpl.includes("delete process.env.GREENPT_API_KEY"), "the template must not hardcode a provider guard");
 });
 
-test("ADR-0002 + §3.3: container env gains ONLY the run-scoped channel triple, sourced from the broker object — never host env", () => {
+test("§3.3: container env gains ONLY the run-scoped channel triple, sourced from the broker object — never host env", () => {
   for (const [name, src] of RUN_SOURCES) {
     const text = src();
     const assignments = [...text.matchAll(/passthroughEnv\.(HERDR_[A-Z_]+) = ([^;]+);/g)].map((m) => m[1]);

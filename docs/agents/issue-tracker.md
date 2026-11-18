@@ -31,7 +31,7 @@ A ticket body may carry a fenced `paths` block under a `## Scope` heading:
     afk-run/src/diffcov.mjs
     ```
 
-One **literal** repo-relative path per line; a line starting with `#` is a comment, blank lines are ignored, and nothing else is stripped. `bin/afk.sh`'s launch runs `afk-run/src/scopenotice.mjs` over the open `ready-for-agent` queue and prints one advisory `==> AFK landings:` line naming the tickets whose declared scope needs a human landing (an unexempt `.sh` outside `bin/` — ADR-0061/ADR-0062), because that refusal is decidable from the path alone and the morning is then expected instead of a surprise.
+One **literal** repo-relative path per line; a line starting with `#` is a comment, blank lines are ignored, and nothing else is stripped. `bin/afk.sh`'s launch runs `afk-run/src/scopenotice.mjs` over the open `ready-for-agent` queue and prints one advisory `==> AFK landings:` line naming the tickets whose declared scope needs a human landing (an unexempt `.sh` outside `bin/`), because that refusal is decidable from the path alone and the morning is then expected instead of a surprise.
 
 - **Optional, and never a refusal.** A ticket without a block is an ordinary ticket; a block that is wrong costs nothing worse than today — the landing gate judges the real diff, not the declaration.
 - **Literal paths only.** A glob (`tools/*.sh`) cannot be classified by name and is reported as unclassifiable rather than guessed at.

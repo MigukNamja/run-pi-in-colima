@@ -70,7 +70,7 @@ env_require_forward() {
   for k in "$@"; do
     if env_forward_supplied "$fwd" "$k"; then continue; fi
     if [[ -f "$fwd" ]]; then
-      env_die "$k is required for this launch but not supplied by $fwd — add $k=value to $fwd (0600, outside the repo tree), then re-run. The store's $fwd is the one source of the value in proxy mode (ADR-0020)."
+      env_die "$k is required for this launch but not supplied by $fwd — add $k=value to $fwd (0600, outside the repo tree), then re-run. The store's $fwd is the one source of the value in proxy mode."
     else
       env_die "$k is required for this launch but no forward list exists at $fwd — run bin/bootstrap-store.sh (it writes the store's forwards.env, 0600, outside the repo), then re-run."
     fi

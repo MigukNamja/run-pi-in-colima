@@ -3,7 +3,7 @@
 *This document is the brief plus a pinned reference and a plan of exploration. It is not the
 implementation plan. Every claim below carries one of four labels:*
 
-- **Decided** — a choice already made, by the requester or by an ADR in this repo.
+- **Decided** — a choice already made, by the requester or by a ruling already in this repo.
 - **Observed** — read from a file or a repository at a named version; cited.
 - **Hypothesis** — a candidate direction, to be validated by a named prototype or measurement.
 - **Open** — a question this document deliberately leaves to the wayfinder pass.
@@ -172,9 +172,9 @@ seam every time — and that is exactly the seam we already own (§5).
 (0600, outside the repo); a per-run HAProxy sidecar holds them via `--env-file` and injects
 `Authorization` upstream; the sandbox sees `http://llmproxy:<port>/v1` and a *keyless sentinel* in
 `.sandcastle/models.json`; every other provider header is deleted, so a sandboxed client cannot
-smuggle its own credential (`credential-proxy/README.md`; ADR-0020, ADR-0021, ADR-0024, ADR-0028).
-The container env is a *name manifest*, not an inheritance: `planEnv` deletes before it fills
-(ADR-0002, ADR-0022), and the key gate refuses a launch that would ship a valued provider key.
+smuggle its own credential (`credential-proxy/README.md`).
+The container env is a *name manifest*, not an inheritance: `planEnv` deletes before it fills,
+and the key gate refuses a launch that would ship a valued provider key.
 
 **What Vito must not do:** import cezar's model. The cockpit never holds a provider key; it holds
 *one* credential — its own operator token. **Open:** whether even that rides the store's forward
@@ -218,7 +218,7 @@ Gate: R4 (sandcastle lifecycle read) and P1 (a spawn that records its own id).
 
 **Open (Vito's identity question):** is herdr a *surface* Vito reports into (like the broker does),
 a *spawner* Vito drives, or both? The broker's contract says herdr owns pane state and the broker
-owns reporting (ADR-0005); a Vito that also spawns panes becomes a second writer to that state.
+owns reporting; a Vito that also spawns panes becomes a second writer to that state.
 **Hypothesis (H2):** Vito is a surface for run state and the spawner for *runs*; herdr stays the
 spawner for *panes*, and the two meet in one report schema (P4).
 
@@ -233,7 +233,7 @@ spawner for *panes*, and the two meet in one report schema (P4).
   handle). This must be in the first slice's design, not added later.
 - **One landing authority.** Our merges are not a `git merge` the cockpit can call: they are the
   AFK boundary — preflight, `--ff-only`, the four-gate reconcile merge, close-implies-merged, the
-  merge-blocked bug with its repair budget (`afk-run/README.md`, ADR-0014). Vito's queue and the AFK
+  merge-blocked bug with its repair budget (`afk-run/README.md`). Vito's queue and the AFK
   loop both wanting to land the same run is a two-writer bug of the exact class the field designed
   away. **Open: does Vito delegate completion to the AFK loop, or own the boundary behind the
   existing single-flight lock (`afklock.mjs`)?**
@@ -260,9 +260,9 @@ skills, not from a host shell.
 | **Attach** | `docker exec -it` into the container's `tmux -L pi-work` session; the broker's `buildResumeArgv` is the contracted form of this | `tui-run/src/tui.mts.tpl`, `herdr/README.md` |
 | **Pane truth** | the narrow broker: allowlist, per-run token, seq rewrite, held frames, degraded ladder, container-removal watchdog | `herdr/README.md` |
 | **Keys** | per-run HAProxy sidecar; keyless sentinel; name-manifest env; key gate refuses a valued key | `credential-proxy/README.md` |
-| **Landing** | preflight + ff-only + four-gate reconcile + close-implies-merged + merge-blocked bug with a two-attempt repair budget | `afk-run/README.md`, ADR-0014 |
-| **Remote reach** | the interactive **image** bakes userspace `tailscaled` and the entrypoint joins the tailnet as an ephemeral node per run (`tailscale up --tun=userspace-networking`; the reusable ephemeral key rides the store's forwards as `TAILSCALE_AUTHKEY`, excluded from AFK). The AFK image ships none of this (ADR-0003, D5) | `bin/lib/tpl/Dockerfile.tpl`, `tui-run/src/tui.mts.tpl` |
-| **The floor** | `npm run verify` (comment gate, gitleaks, actionlint, health ratchet, complexity, suite) is the local CI mirror; a landing states what ran and what skipped | ADR-0033, `AGENTS.md` |
+| **Landing** | preflight + ff-only + four-gate reconcile + close-implies-merged + merge-blocked bug with a two-attempt repair budget | `afk-run/README.md` |
+| **Remote reach** | the interactive **image** bakes userspace `tailscaled` and the entrypoint joins the tailnet as an ephemeral node per run (`tailscale up --tun=userspace-networking`; the reusable ephemeral key rides the store's forwards as `TAILSCALE_AUTHKEY`, excluded from AFK). The AFK image ships none of this (D5) | `bin/lib/tpl/Dockerfile.tpl`, `tui-run/src/tui.mts.tpl` |
+| **The floor** | `npm run verify` (comment gate, gitleaks, actionlint, health ratchet, complexity, suite) is the local CI mirror; a landing states what ran and what skipped |, `AGENTS.md` |
 
 **Consequence for the plan:** the existing primitives substantially reduce implementation risk *if*
 the spawn path is `createSandbox` + `pi --mode json` and the event source is a file on the bind
@@ -284,7 +284,7 @@ shell on the Mac.
 | **R2** | What does a pi run actually emit, at what rate, with what usage fields? | one scratch run of `pi --mode json` against a throwaway repo; count events, bytes, tool-call volume; inspect `usage.cost` presence per provider; inspect the session JSONL size and growth | measured numbers (events/min, KiB/min, cost present or not per provider) — the input to the event store and the UI throttle |
 | **R3** | What is herdr's real surface on the host? | `herdr status`/`--version`; the help text of each group (`agent`, `pane`, `terminal`, `worktree`, `machine`, `session`); one probe: create a pane, start a pi agent, `--wait`, capture output; one probe against a saved tailnet machine | a probe transcript + the decision input for H2 (surface vs spawner) |
 | **R4** | What survives a sandcastle sandbox at each failure? | read `dist/` close/abort/cleanup paths; run P1 and then: kill it, Ctrl-C it, `docker restart` colima, delete the worktree | a fault matrix: what survives, what leaks, who owns cleanup; and whether container identity can be labelled |
-| **R5** | Can a browser-reachable cockpit stay inside our trust posture? | threat note: bind exposure, tailnet ACL assumptions, operator token custody, origin/CSRF, per-stream authorization, PTY attach as remote code execution, transcript sensitivity, what the cockpit may read from the host fs | a threat note + one ADR-sized decision, before any browser PTY is built |
+| **R5** | Can a browser-reachable cockpit stay inside our trust posture? | threat note: bind exposure, tailnet ACL assumptions, operator token custody, origin/CSRF, per-stream authorization, PTY attach as remote code execution, transcript sensitivity, what the cockpit may read from the host fs | a threat note + one decision-sized ruling, before any browser PTY is built |
 | **R6** | Who lands a run? | read `afklock.mjs` + `endOfRunSync` for a second caller; design a persisted run state machine with a lease and idempotent transitions | the two-supervisor race test plan (feeds P5) |
 
 ### 6.2 Prototypes (P — throwaway, each answers one question)
@@ -334,7 +334,7 @@ Nothing here is decided. Each row is contingent on the named evidence.
 | **C3** | attach via the broker's `buildResumeArgv` + `docker exec -it` + `tmux -L pi-work` | it is contracted and already exercised by restore and `--attach` | P3b, R5 |
 | **C4** | keep one proxy lifecycle per run, bounded concurrency; no batch-shared network | `vmguard`'s 6 GiB cap and the network are per run; sharing changes isolation, quota attribution and cleanup | R2, R4 measurements |
 | **C5** | cockpit on host loopback, reached over the host's tailnet; no per-container tailscale node for Vito | per-container ephemeral nodes are right for interactive sessions, wrong for one long-lived service | R5 |
-| **C6** | landing authority: Vito delegates completion to the AFK boundary, or owns it behind the existing single-flight lock — never both, never a second reconciler | two writers to `afk/staging` is the incident class ADR-0014 exists to prevent | R6, P5 |
+| **C6** | landing authority: Vito delegates completion to the AFK boundary, or owns it behind the existing single-flight lock — never both, never a second reconciler | two writers to `afk/staging` is the incident class the single-flight boundary exists to prevent | R6, P5 |
 | **C7** | one report schema shared by the broker and Vito; herdr keeps pane truth, Vito reports runs | avoids two truths about the same agent | P4 |
 | **C8** | branch/worktree naming so Vito tasks and the AFK `afk/staging` strand cannot collide | both use `.sandcastle/worktrees/` and the same repo | design note before S1 |
 
@@ -356,6 +356,6 @@ The pass this document hands over should answer, in this order:
 
 - **Cezar**, `open-mercato/cezar` @ `a0e39453bce53fd800ece924e7898d269be69bbe` (2026-11-07): `README.md`, `docs/reference.md`, `docs/server-install/ubuntu-vps.md`, `docs/issue-trackers.md`; metadata via `gh api repos/open-mercato/cezar`. Counts and screenshots age in days.
 - **Prior survey**: `docs/research/vito-prior-art.md` (2026-11-07) — the source-level read of Cezar's `RunManager`, `dispatch/engine.ts` and `runs/run-index.ts`, and the field-wide patterns this document borrows its vocabulary from.
-- **Our tree**: `docs/architecture/domain-map.md`, `herdr/README.md`, `credential-proxy/README.md`, `afk-run/README.md`, `docs/architecture/gates.md`, `bin/lib/tpl/Dockerfile.tpl`, `tui-run/src/tui.mts.tpl`, `.sandcastle/main.mts`, ADRs 0002, 0005, 0012, 0014, 0020–0025, 0033.
+- **Our tree**: `docs/architecture/domain-map.md`, `herdr/README.md`, `credential-proxy/README.md`, `afk-run/README.md`, `docs/architecture/gates.md`, `bin/lib/tpl/Dockerfile.tpl`, `tui-run/src/tui.mts.tpl`, `.sandcastle/main.mts`.
 - **Dependencies as installed**: `@ai-hero/sandcastle` 0.12.0 (`dist/index.d.ts`, `dist/sandboxes/docker.js`, `dist/chunk-CP3TYXZA.js`); pi coding agent docs `json.md`, `rpc.md`, `message-types.md`, `session-format.md`.
 - **Not verified this session, and marked as such**: cezar's UI quality and phone behaviour (no execution); cezar's source tree beyond the line count (R1); sandcastle's crash-path cleanup and any container labelling it may support (R4); herdr's host CLI version and machine forwarding (R3); whether a browser cockpit can be exposed safely (R5).

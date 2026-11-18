@@ -7,7 +7,7 @@ The cockpit the boss looks at: a React 19 SPA, vendored from the cockpit of
 It is a **snapshot, not a fork**: upstream owns the cockpit's shape, and this
 folder's job is to keep the snapshot honest — every file traceable to the commit
 it came from and every deviation declared in one ledger
-(`vendor-manifest.json`, per ADR-0037's strangler posture), and a fixture stub
+(`vendor-manifest.json`, per), and a fixture stub
 that lets the surface run before a Vito server exists.
 
 ## What crosses the seam
@@ -79,7 +79,7 @@ hand-edited.
 1. **Every vendored file traces to one commit, and something checks it.**
    `vendor-manifest.json` carries, per file, the upstream git blob sha *and* the
    sha256 of the bytes committed here, and it is the **single ledger of hand
-   edits** (ADR-0037): a deviation declares itself on the file's entry —
+   edits**: a deviation declares itself on the file's entry —
    `handEdit` with its reason — and is listed in `transformPolicy.handEdits`
    with `handEditCount` matching. `scripts/check-vendor.mjs` — run by `npm test`
    and available as `npm run check:vendor` — recomputes every digest and
@@ -121,7 +121,6 @@ hand-edited.
 
 - [`NOTICE`](NOTICE) — provenance and the four documented modifications; the licence of every shipped asset.
 - [`vendor-manifest.json`](vendor-manifest.json) — the per-file provenance and digests.
-- [`../../docs/adr/0037-vito-front-end-is-a-vendored-cezar-cockpit.md`](../../docs/adr/0037-vito-front-end-is-a-vendored-cezar-cockpit.md) — why the snapshot is vendored, the strangler posture and the single-ledger rule, what "reference-only tests" means, and how an update is done.
 - [`src/contract/`](src/contract) — the zod route contract; the closest thing this folder has to a server-side interface.
 - [`src/api-client/`](src/api-client) — the typed client and its URL scoping.
 - [`server/`](server) — the fixture stub; [`server/fixtures/index.json`](server/fixtures/index.json) is the route table of record.

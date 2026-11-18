@@ -106,7 +106,7 @@ test("#513 the health ratchet's argument is byte-identical while the scores read
     const r = run(["--only", "health", "--out", out], { ...green(f), ...realHealthTools() }, f.dir);
     assert.equal(r.status, 0, r.stdout + r.stderr);
     const calls = readFileSync(join(f.dir, "bin", "repowise-calls.txt"), "utf8").trim().split("\n");
-    assert.ok(calls.includes("health check HEAD...HEAD --format markdown"), "the gate's argv is untouched — ADR-0032's ratchet reads the same bytes");
+    assert.ok(calls.includes("health check HEAD...HEAD --format markdown"), "the gate's argv is untouched — the ratchet reads the same bytes");
     assert.ok(calls.includes("health --recompute --format json"), "the scores step reads JSON for the scoping layer");
     assert.ok(!calls.some((c) => c.startsWith("health --recompute --format md")), "no md-format scores call remains");
     const md = readFileSync(join(out, "code-health.md"), "utf8");

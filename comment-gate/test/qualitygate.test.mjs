@@ -1,11 +1,11 @@
 /**
  * Seam: the repowise health ratchet is one policy with one executor — the local
  * mirror's health step (the AFK boundary routes through it via `--only health`,
- * ADR-0042; since #682 it also carries the touched-file floor, ADR-0056). The
+ * since #682 it also carries the touched-file floor). The
  * threshold flags live in the mirror's step and in the pre-push hook, which runs
  * the ratchet directly (advisory about environment only, advisory that the floor
  * does not ride it); package.json's `quality` script is the human's one-liner and
- * the CI workflow definition (inert: Actions is usage-blocked, see ADR-0033)
+ * the CI workflow definition (inert: Actions is usage-blocked)
  * delegates to the mirror instead of restating the argv. This suite holds them to
  * the pinned version and the delegation shape so they cannot drift apart, and
  * pins the properties the hook's skip path promises.
@@ -87,7 +87,7 @@ test("#416: the health ratchet is the advisory step, never the block — the fou
   assert.match(hook, /--strict/, "the blocking gates refuse a run whose tool is missing");
 });
 
-test("#525: the local mirror's health step carries the ADR-0032 flags and the derived pin in its skip hint, and the AFK boundary routes through it", () => {
+test("#525: the local mirror's health step carries the mirror flags and the derived pin in its skip hint, and the AFK boundary routes through it", () => {
   const mirror = read(MIRROR_STEPS);
   const hints = read(MIRROR_HINTS);
   for (const flag of FLAGS) {
@@ -102,7 +102,7 @@ test("#525: the local mirror's health step carries the ADR-0032 flags and the de
   assert.match(
     boundary,
     /\["bash", "\.github\/scripts\/verify-local\.sh", "--only", "health", "--strict"\]/,
-    "the boundary's default gate routes through the mirror's health step, strict — the flags live in exactly one place, and a did-not-run gate outcome refuses rather than relays (#543, ADR-0047)",
+    "the boundary's default gate routes through the mirror's health step, strict — the flags live in exactly one place, and a did-not-run gate outcome refuses rather than relays (#543)",
   );
   assert.doesNotMatch(boundary, /--fail-on|fail-at/, "the boundary module must not restate the threshold policy");
   assert.match(boundary, /VERIFY_HEAD/, "the boundary pins VERIFY_HEAD so the mirror judges the staging branch, not the host HEAD");

@@ -66,7 +66,7 @@ test("check bundle chunk imports — an import failure is reported with the reas
 test("check renderer exports — a chunk without Markdown/getMarkdownTheme names the remedy", () => {
 	const check = checkOf("renderer exports");
 	assert.equal(check(happyContext()).ok, true);
-	refused(check, happyContext({ imported: { value: {} } }), /exports no Markdown\/getMarkdownTheme — .*ADR-0036/);
+	refused(check, happyContext({ imported: { value: {} } }), /exports no Markdown\/getMarkdownTheme — .*/);
 });
 
 test("check markdown theme initializes — a failed theme init is reported with the reason", () => {

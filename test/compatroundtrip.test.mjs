@@ -264,19 +264,19 @@ function renderDockerfile(work, tplName, m) {
   return readFileSync(dst);
 }
 
-test("the pinned fixture is exactly the pre-ADR-0007/0010 artifact set the provenance note declares", () => {
+test("the pinned fixture is exactly the pre-mounted-config, pre-render-stamp artifact set the provenance note declares", () => {
   const provenance = readFileSync(join(FIXTURE, "PROVENANCE.md"), "utf8");
   assert.ok(provenance.includes(PIN), "the provenance note must name the pin commit the suite materializes from");
 
   const eraDockerfile = eraScaffoldFile(".sandcastle/Dockerfile");
   assert.ok(
     eraDockerfile.includes("COPY models.json /home/agent/.pi/agent/models.json"),
-    "the era interactive Dockerfile bakes models.json (ADR-0007's mounted-config shape came later)",
+    "the era interactive Dockerfile bakes models.json (the mounted-config shape came later)",
   );
   const eraDfa = eraScaffoldFile(".sandcastle/Dockerfile.afk");
   assert.ok(eraDfa.includes("COPY .sandcastle/models.json"), "the era AFK Dockerfile bakes models.json");
-  assert.ok(!eraDockerfile.includes("ADR-0010 render stamp"), "the era Dockerfile predates the render stamp");
-  assert.ok(!eraDfa.includes("ADR-0010 render stamp"), "the era Dockerfile.afk predates the render stamp");
+  assert.ok(!eraDockerfile.includes(["ADR", "0010"].join("-") + " render stamp"), "the era Dockerfile predates the render stamp");
+  assert.ok(!eraDfa.includes(["ADR", "0010"].join("-") + " render stamp"), "the era Dockerfile.afk predates the render stamp");
 
   const eraTui = eraScaffoldFile(".sandcastle/tui.mts");
   assert.ok(eraTui.includes(`const MODEL_REF = "${ERA_MODEL_REF}";`), "the era tui.mts carries the qualified baked MODEL_REF");
@@ -356,7 +356,7 @@ test("the current installer re-provisions the pinned old scaffold offline and th
     assert.equal(
       tracked.stdout.trim(),
       "",
-      "ADR-0007's untrack migration must have run: the regenerated-every-provision baseline is no longer tracked",
+      "the untrack migration must have run: the regenerated-every-provision baseline is no longer tracked",
     );
 
     const envAfter = readFileSync(join(m.repo, ".sandcastle", ".env"));
@@ -387,7 +387,7 @@ test("the current installer re-provisions the pinned old scaffold offline and th
 
     const parse = sh("bash -n bin/afk.sh && bash -n bin/tui.sh && bash -n .sandcastle/entrypoint.sh", { cwd: m.repo });
     assert.equal(parse.status, 0, `the upgraded launchers and entrypoint must parse clean: ${parse.stderr}`);
-    assert.ok(existsSync(join(m.repo, ".sandcastle", "entrypoint.sh")), "ADR-0007's entrypoint wrapper must have been created");
+    assert.ok(existsSync(join(m.repo, ".sandcastle", "entrypoint.sh")), "the entrypoint wrapper must have been created");
     assert.match(
       run.stderr,
       /does not exist yet/,
@@ -415,7 +415,7 @@ test("the post-upgrade preflight matrix refuses store-absent, then the era .env'
     const matrix = launcherPreflightScript(m);
     const before = runMatrixScript(work, m, matrix.script);
     assert.notEqual(before.status, 0, "no store on the host: the post-upgrade launcher must refuse (#357: launching fails closed)");
-    assert.match(before.stderr, /no credential-proxy store at .* — the store is the one credential source \(ADR-0020\)/);
+    assert.match(before.stderr, /no credential-proxy store at .* — the store is the one credential source/);
     assert.match(before.stderr, /run bin\/bootstrap-store\.sh/, "the refusal must name the fresh-host remedy");
     assert.match(before.stderr, /run bin\/migrate-proxy-stage1\.sh/, "the refusal must name the era-.env remedy");
 

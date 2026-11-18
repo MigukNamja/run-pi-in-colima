@@ -333,7 +333,7 @@ test("refresh dies on a missing install line or missing file, leaving the tree u
   }
 });
 
-test("host version bump changes the hash-gate input bytes; unchanged host does not (ADR-0007 integration)", () => {
+test("host version bump changes the hash-gate input bytes; unchanged host does not", () => {
   const dir = mkdtempSync(join(tmpdir(), "pimirror-"));
   try {
     const stub = join(dir, "stub");
@@ -368,11 +368,11 @@ test("stamp_append is idempotent and stamp_ok matches / refuses / fails on a mis
     const sha = "a".repeat(64);
     let r = run(`pimirror_stamp_append ${JSON.stringify(df)} Dockerfile.tpl ${sha}`);
     assert.equal(r.status, 0, r.stderr);
-    const one = readFileSync(df, "utf8").match(/# ADR-0010 render stamp: tpl Dockerfile\.tpl sha256:a{64}/g);
+    const one = readFileSync(df, "utf8").match(/# render stamp: tpl Dockerfile\.tpl sha256:a{64}/g);
     assert.equal(one?.length, 1, "exactly one stamp line after append");
     r = run(`pimirror_stamp_append ${JSON.stringify(df)} Dockerfile.tpl ${sha}`);
     assert.equal(r.status, 0, r.stderr);
-    const two = readFileSync(df, "utf8").match(/# ADR-0010 render stamp:/g);
+    const two = readFileSync(df, "utf8").match(/# render stamp:/g);
     assert.equal(two?.length, 1, "re-append strips before writing — never two stamp lines");
     r = run(`pimirror_stamp_ok ${JSON.stringify(df)} ${sha}`);
     assert.equal(r.status, 0, r.stderr);
@@ -399,7 +399,7 @@ test("the stamp survives a refresh (passthrough) and lands in the hash inputs", 
     writeFileSync(join(stub, "pi"), '#!/usr/bin/env bash\necho "1.3.0"\n');
     chmodSync(join(stub, "pi"), 0o755);
     const sha = "c".repeat(64);
-    const df = makeDf(dir, "Dockerfile", dockerfile('"pi-web-access@0.43.0" ') + `# ADR-0010 render stamp: tpl Dockerfile.tpl sha256:${sha} — template changed? run bin/init-repo.sh\n`);
+    const df = makeDf(dir, "Dockerfile", dockerfile('"pi-web-access@0.43.0" ') + `# render stamp: tpl Dockerfile.tpl sha256:${sha} — template changed? run bin/init-repo.sh\n`);
     const r = run(`pimirror_refresh ${JSON.stringify(df)} full`, { home, env: { PATH: `${stub}:${process.env.PATH}` } });
     assert.equal(r.status, 0, r.stderr);
     const after = readFileSync(df, "utf8");
@@ -586,12 +586,12 @@ test("#157 drift: explicit empty host array is drift (everything removed); absen
   }
 });
 
-test("#157 wiring: bin/tui.sh calls the drift check; bin/afk.sh must NOT (ADR-0003: the AFK image bakes no extensions); the provision report states the rule", () => {
+test("#157 wiring: bin/tui.sh calls the drift check; bin/afk.sh must NOT (the AFK image bakes no extensions); the provision report states the rule", () => {
   const tui = readFileSync(resolve(import.meta.dirname, "..", "bin", "tui.sh"), "utf8");
   assert.match(tui, /pimirror_drift "\$DF"/, "the interactive launcher diffs host settings.json against the rendered list");
-  assert.match(tui, /ADR-0003/, "the AFK-skip rationale must live at the call site");
+  assert.match(tui, /AFK launcher\n# skips this by design/, "the AFK-skip rationale must live at the call site");
   const afk = readFileSync(resolve(import.meta.dirname, "..", "bin", "afk.sh"), "utf8");
-  assert.doesNotMatch(afk, /pimirror_drift/, "the AFK image has no extension list to drift (ADR-0003 pruned stock)");
+  assert.doesNotMatch(afk, /pimirror_drift/, "the AFK image has no extension list to drift (pruned stock)");
   const slice = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslicelib", "renderdocker.sh"), "utf8");
   assert.match(slice, /NPM_EXTENSIONS in bin\/init-repo\.sh/, "the provision report states that the list is repo-owned (#157 option 3)");
 });

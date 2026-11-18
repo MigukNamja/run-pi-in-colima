@@ -2,7 +2,7 @@
 
 **Status:** **Ratified** — signed off by the user 2026-10-18 (review ledger + resolution on [#54](https://github.com/MigukNamja/run-pi-in-colima/issues/54); wayfinder map [#48](https://github.com/MigukNamja/run-pi-in-colima/issues/48)).
 **Scope:** decision-complete design for the build effort. This document changes no code.
-**Companions:** [ADR-0002](../adr/0002-env-single-source-no-inheritance.md) · [install-refactor spec](install-refactor.md) · [GLOSSARY.md](../../GLOSSARY.md)
+**Companions:** [install-refactor spec](install-refactor.md) · [GLOSSARY.md](../../GLOSSARY.md)
 **Research:** branches `research/herdr-agent-detection-in-colima` (ground truth, §-cited as GT), `research/herdr-report-resume-api` (API facts, §-cited as API), `research/herdr-socket-security-upstream` (upstream posture, §-cited as UP) · prototype `prototype/broker-channel` (throwaway branch, never merged — all live claims below are prototype-proven, ticket #53).
 
 ## 1. Purpose
@@ -60,7 +60,7 @@ Fail-closed rules: bind failure, or a missing `HERDR_SOCKET_PATH`, means the bro
 
 ### 3.3 Channel authentication — per-run env token, plaintext on vmnet
 
-A **256-bit random token** (`node:crypto` `randomBytes`) per TUI run: generated at startup, handed to the broker, delivered into the container through the existing `passthroughEnv` exec path (`-e` flags on the pi exec) as `HERDR_BROKER_TOKEN`, alongside `HERDR_BROKER_ADDR` (the baked `192.168.5.2:<port>`), verified per connection at hello with a constant-time compare. **Rotation is structural:** every TUI start re-keys; a herdr restart kills the TUI (all pane processes), so the next run is fresh. Nothing persists — the ADR-0002 env posture, exact fit.
+A **256-bit random token** (`node:crypto` `randomBytes`) per TUI run: generated at startup, handed to the broker, delivered into the container through the existing `passthroughEnv` exec path (`-e` flags on the pi exec) as `HERDR_BROKER_TOKEN`, alongside `HERDR_BROKER_ADDR` (the baked `192.168.5.2:<port>`), verified per connection at hello with a constant-time compare. **Rotation is structural:** every TUI start re-keys; a herdr restart kills the TUI (all pane processes), so the next run is fresh. Nothing persists — the env-single-source posture, exact fit.
 
 **Plaintext NDJSON + token, no TLS:** the vmnet bridge is host-private (host ↔ VM); sniffing or injecting on it already implies host or VM compromise, at which point herdr.sock itself is lost; per-run TLS certs would add key-trust machinery against the env posture. *Honest threat note:* the token gates the VM subnet, not the container's own processes — the user controls those anyway.
 
@@ -105,7 +105,7 @@ A sandbox session file has two equally valid names: `agent_session_path` carries
 
 ### 4.5 Posture — always-on, herdr-level opt-out
 
-Restore reporting activates whenever the interactive slice runs inside a herdr pane; no new repo flag or env (ADR-0002 posture untouched). The off switch is herdr's own `[session] resume_agents_on_restore = false` — documented user-facing (§9).
+Restore reporting activates whenever the interactive slice runs inside a herdr pane; no new repo flag or env. The off switch is herdr's own `[session] resume_agents_on_restore = false` — documented user-facing (§9).
 
 ### 4.6 Post-restore state authority — degraded, documented
 
@@ -116,7 +116,7 @@ A herdr restart kills the pane processes (bridge included), then re-runs the per
 - **Normal TUI exit** releases the pane (dropping the resume command) → a later herdr restart restores a plain shell — desired, no ghost pi.
 - **Crashed TUI** (no release) → herdr relaunches pi in-container unattended, sitting idle — acceptable.
 - **Mid-turn herdr restart** loses the in-flight turn (pi persists session state at submission/completion) — documented known loss.
-- **No host-side pi fallback, ever** (ADR-0002: keys never leave the env/container path).
+- **No host-side pi fallback, ever** (keys never leave the env/container path).
 
 ## 5. Degraded ladder, handover, recovery
 
@@ -178,7 +178,7 @@ Source identity is invisible in `agent list` (GT rule 6), so **broker-side loggi
 5. herdr server restart → the same session is restored **in-container** (`pi --session` on the in-container path); stopped-container auto-start works; removed-container → plain shell with the clear "re-run `bin/tui.sh`" message.
 6. Normal TUI exit → release; a later herdr restart then restores a plain shell (no ghost pi).
 7. Negative probes: wrong-token / disallowed-method / bad-state all rejected; a container-frame spoof attempt is neutralized by the rewrite (source, pane, agent, seq all forced).
-8. ADR-0002 posture unchanged: no new persistent secrets; container env carries only the run-scoped broker vars; no host-env inheritance (existing negative test still passes).
+8. Env posture unchanged: no new persistent secrets; container env carries only the run-scoped broker vars; no host-env inheritance (existing negative test still passes).
 
 ## 9. User-facing documentation duties
 
@@ -191,7 +191,7 @@ Source identity is invisible in `agent list` (GT rule 6), so **broker-side loggi
 ## 10. Open items (map fog — decided with the build effort or later tickets)
 
 - **Restore-argv nesting retreat:** the `sh -c` wrapper (§4.2) carries a known retreat path — if the prototype (build phase) shows herdr shell-wraps the argv in a way that breaks nesting, fall back to the minimal direct `docker exec` argv. Decided at build time, not by this spec.
-- **ADR-0005:** "broker owns pane-state reporting" + "dual-path session mapping" are architectural and now bound by this spec — the ADR (with the real alternatives, already recorded in §3.1/§4.3) is born at build sign-off per the restore-semantics addendum.
+- **Architectural decisions bound by this spec:** "broker owns pane-state reporting" + "dual-path session mapping" (the real alternatives are recorded in §3.1/§4.3).
 - **Fork-sync story:** tracking upstream `herdr integration install pi` (version-header drift, sync cadence) — §3.6.
 - **Concurrent sandboxes:** per-run independence covers v1; broker multiplexing beyond one TUI run stays open.
 - **OSC 7501:** whether herdr ever consumes pi's Program Status Protocol — an authoritative state channel needing no fork.
@@ -200,7 +200,7 @@ Source identity is invisible in `agent list` (GT rule 6), so **broker-side loggi
 
 ## 11. Out of scope
 
-Executing this spec (separate build tickets) · the AFK slice (channel is interactive-only; AFK runs herdr-less) · herdr machine/SSH mode · filing the upstream proposal (post-spec, needs user go-ahead) · socat passthrough (rejected, GT §4.2) · a watchdog · TTY input-injection policing (§6 boundary) · host-side pi fallback (ADR-0002).
+Executing this spec (separate build tickets) · the AFK slice (channel is interactive-only; AFK runs herdr-less) · herdr machine/SSH mode · filing the upstream proposal (post-spec, needs user go-ahead) · socat passthrough (rejected, GT §4.2) · a watchdog · TTY input-injection policing (§6 boundary) · host-side pi fallback.
 
 ## Appendix A: upstream socket-hardening proposal (seed)
 
@@ -236,21 +236,21 @@ Aimed at herdr maintainers; consistent with this design: **the container must ne
 | §8 acceptance | #52 acceptance bar + #53 prototype scenarios + repo test convention |
 | §8.1 blocked e2e + §9 blocked semantics | live run 2026-10-18 (kit @ `f914fe0`, bundles + analysis on #54) + pi-advisor-flow source reading (sole `herdr:blocked` emitter; v9 wiring consumes); #557 removed the emitter with the package |
 | Appendix A | UP §5 (proposal skeleton, lifted) |
-| ADR-0005 deferral | #52 addendum |
+| Decision-record deferral | #52 addendum |
 | §14 hand-off | #54 ticket contract (implementation-ticket split) |
 
 ## 13. References
 
-Map [#48](https://github.com/MigukNamja/run-pi-in-colima/issues/48) · decisions #49–#53, #58 (resolution comments) · research branches (GT / API / UP) · **prototype evidence:** the per-run bundle analyses posted as comments on #53 (runs v1–v6; the durable record — the bind-mount run artifacts themselves are uncommitted by design) · **blocked-state evidence (this spec):** the 2026-10-18 live runs' bundles + analysis comments on #54 (approval-prompt negative, loop-gate positive) · ADR-0002 · GLOSSARY terms: narrow broker, channel token, degraded-mode ladder, quiescent handover, channel marker, recovery rebind, per-pane agent slot, in-container restore, dual-path session mapping.
+Map [#48](https://github.com/MigukNamja/run-pi-in-colima/issues/48) · decisions #49–#53, #58 (resolution comments) · research branches (GT / API / UP) · **prototype evidence:** the per-run bundle analyses posted as comments on #53 (runs v1–v6; the durable record — the bind-mount run artifacts themselves are uncommitted by design) · **blocked-state evidence (this spec):** the 2026-10-18 live runs' bundles + analysis comments on #54 (approval-prompt negative, loop-gate positive) · GLOSSARY terms: narrow broker, channel token, degraded-mode ladder, quiescent handover, channel marker, recovery rebind, per-pane agent slot, in-container restore, dual-path session mapping.
 
 ## 14. Hand-off — suggested implementation ticket split
 
 The build effort, as `ready-for-agent` tickets born from this spec (map #48 out-of-scope line). Suggested split — each ticket independently testable against §8, dependencies in order:
 
-1. **Broker + fork** (§2, §3): repo-owned fork (endpoint-substitution-only, review gate) + in-process broker (bind/token/allowlist/rewrites/seq/double-strip/ack relay). Offline: sanitizer + token tests, fork review gate. Live: authoritative row incl. `blocked` (§8.1 trigger recipe), negative probes, ADR-0002 posture.
+1. **Broker + fork** (§2, §3): repo-owned fork (endpoint-substitution-only, review gate) + in-process broker (bind/token/allowlist/rewrites/seq/double-strip/ack relay). Offline: sanitizer + token tests, fork review gate. Live: authoritative row incl. `blocked` (§8.1 trigger recipe), negative probes, env posture.
 2. **Restore** (§4): argv builder + session-metadata ownership + dual-path mapping + lifecycle rules. Offline: argv-builder tests. Live: herdr-restart restore leg, stopped/removed container, normal-exit release.
 3. **Ladder** (§5): fallback tier, three engage signals, channel marker, quiescent handover, recovery rebind, dual releases. Offline: ladder state machine. Live: kill-broker marker + fallback, rebind recovery, handover quiescence.
 4. **Observability + docs** (§7, §9): broker audit logging, fork debug log (opt-in), user-facing docs (off switch, sticky rows, `blocked` semantics + limitations, troubleshooting pointer).
-5. **Sign-off acts**: ADR-0005 (born at build sign-off, §10) + the upstream proposal filing (Appendix A — user-gated act, separate from the code tickets).
+5. **Sign-off acts**: the upstream proposal filing (Appendix A — user-gated act, separate from the code tickets).
 
 Order 1 → 2 → 3 → 4 → 5; 2 and 3 are parallelizable after 1. §10's open items are decided inside the ticket that owns their section (noted per item).

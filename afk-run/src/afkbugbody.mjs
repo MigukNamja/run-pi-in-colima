@@ -48,7 +48,7 @@ export function bugForStrand(bugs, tip, root, parked = false) {
 function mergeBlockedRepairStep(kind) {
   if (kind === "untraceable") {
     return (
-      `2. A human lands this strand — the landing touches shell no boundary capture can measure (ADR-0061), so no repair session can clear it: run \`bash bin/lib/afksync.sh --preflight\`, then merge \`${STAGING_BRANCH}\` into main yourself (a human's merge never meets the coverage gate, ADR-0060 decision 5), push, and delete \`${STAGING_BRANCH}\`.`
+      `2. A human lands this strand — the landing touches shell no boundary capture can measure, so no repair session can clear it: run \`bash bin/lib/afksync.sh --preflight\`, then merge \`${STAGING_BRANCH}\` into main yourself (a human's merge never meets the coverage gate), push, and delete \`${STAGING_BRANCH}\`.`
     );
   }
   if (kind === "shape") {

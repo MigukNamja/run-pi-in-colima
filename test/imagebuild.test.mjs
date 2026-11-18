@@ -26,16 +26,16 @@ test("module exists with the policy functions", () => {
   assert.match(buildSrc, /sha256sum/, "hash fallback must use sha256sum");
 });
 
-test("launchers delegate the hash write to image_ensure — no-op rebuilds never count fresh (ADR-0007)", () => {
+test("launchers delegate the hash write to image_ensure — no-op rebuilds never count fresh", () => {
   const lib = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "launcherlib.sh"), "utf8");
   assert.ok(lib.includes("image_ensure "), "launcherlib.sh must delegate the decision to image_ensure");
   assert.equal(lib.split("image_ensure ").length - 1, 2, "launcherlib.sh: exactly one decision call per image kind");
-  assert.ok(!lib.includes("image_hash_write "), "launcherlib.sh: the hash write lives inside image_ensure, after the verified build (ADR-0007)");
+  assert.ok(!lib.includes("image_hash_write "), "launcherlib.sh: the hash write lives inside image_ensure, after the verified build");
   for (const tpl of ["bin/lib/tpl/tui.sh.tpl", "bin/lib/tpl/afk.sh.tpl"]) {
     const src = readFileSync(tpl, "utf8");
     assert.ok(src.includes("launcher_ensure_image "), `${tpl} must delegate via launcher_ensure_image`);
     assert.equal(src.split("launcher_ensure_image ").length - 1, 1, `${tpl}: exactly one decision call`);
-    assert.ok(!src.includes("image_hash_write "), `${tpl}: the hash write lives inside image_ensure, after the verified build (ADR-0007)`);
+    assert.ok(!src.includes("image_hash_write "), `${tpl}: the hash write lives inside image_ensure, after the verified build`);
   }
 });
 
@@ -44,14 +44,14 @@ test("#283: image_ensure owns the build-if-needed decision — hash gate, pi dri
   assert.ok(/image_hash_compute "\$df".*\n.*cannot decide rebuild freshness/.test(lib), "a hash-compute failure must die loudly");
   const body = lib.slice(lib.indexOf("image_ensure() {"), lib.indexOf("image_ensure_skip_build() {", lib.indexOf("image_ensure() {")));
   assert.ok(lib.includes('image_up_to_date "$img" "$hashf" "$h"'), "the hash gate must compare against the caller's hash file");
-  assert.ok(/pi_state_fresh "\$pistate" "\$manifest" \|\| drifted=1/.test(body), "pi drift must be detected beside the hash gate (ADR-0011), never folded into it");
+  assert.ok(/pi_state_fresh "\$pistate" "\$manifest" \|\| drifted=1/.test(body), "pi drift must be detected beside the hash gate, never folded into it");
   assert.ok(body.includes('local builddf="${7-$2}"'), "the build dockerfile defaults to the hashed one, and the no-colon expansion keeps an explicitly EMPTY 7th arg empty (the interactive slice's default-context sentinel)");
   assert.ok(body.includes('image_build_maybe_forced "$img" "$force" "$builddf"'), "the build must go through the forced/plain dispatcher with the build dockerfile passed through");
   const buildAt = body.indexOf("image_build_maybe_forced");
   const hashWriteAt = body.indexOf('image_hash_write "$hashf"');
   const stateWriteAt = body.indexOf('pi_state_write "$pistate"');
   assert.ok(buildAt < hashWriteAt && hashWriteAt < stateWriteAt,
-    "ADR-0007: the hash must be written after a verified build, and the pi-state manifest written last");
+    "#153: the hash must be written after a verified build, and the pi-state manifest written last");
   const smokeSrc = readFileSync(MODULES[1], "utf8");
   assert.ok(smokeSrc.includes('declare -F "$IMAGE_SMOKE"'), "an unknown IMAGE_SMOKE battery must be refused, not silently skipped");
   assert.ok(/force=1/.test(body), "pi-state drift must force the cache-defeating path (a cached replay would keep the frozen install layer)");
@@ -68,7 +68,7 @@ test("#283: the four call sites delegate the decision to image_ensure with their
   for (const tpl of ["bin/lib/tpl/tui.sh.tpl", "bin/lib/tpl/afk.sh.tpl"]) {
     const src = read(tpl);
     assert.equal((src.match(/launcher_ensure_image /g) || []).length, 1, `${tpl} delegates the image decision exactly once`);
-    assert.ok(!src.includes("image_hash_write"), `${tpl} must not write the hash itself (ADR-0007)`);
+    assert.ok(!src.includes("image_hash_write"), `${tpl} must not write the hash itself`);
   }
   assert.match(read("bin/lib/interactivebuild.sh"),
     /IMAGE_SMOKE=smoke_interactive image_ensure "\$IMAGE" "\$DF" \.sandcastle\/entrypoint\.sh \.sandcastle\/\.image-build-hash \.sandcastle\/\.pi-state 0 ""/,

@@ -44,7 +44,7 @@ AFK_FRONTEND_BAKE
 frontend_tree_ensure() {
   local img="$1" df="$2" h label baked
   [[ -f "$FRONTEND_LOCKFILE" ]] \
-    || { printf '==> %s is absent — this repo ships no front end, so the AFK image bakes no front-end tree and there is nothing to check (ADR-0049 row 8).\n' "$FRONTEND_LOCKFILE"; return 0; }
+    || { printf '==> %s is absent — this repo ships no front end, so the AFK image bakes no front-end tree and there is nothing to check.\n' "$FRONTEND_LOCKFILE"; return 0; }
   h="$(image_hash_compute "$FRONTEND_LOCKFILE")" \
     || { printf 'ERROR: front-end lockfile hash failed on %s — check the file and hashing tools, then relaunch (bin/afk.sh).\n' "$FRONTEND_LOCKFILE" >&2; exit 1; }
   label="$(frontend_label_read "$img")"

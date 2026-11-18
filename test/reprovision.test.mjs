@@ -227,7 +227,7 @@ test("pk_report: a provider delta reports added/removed plus the rebuild consequ
   assert.match(out, /changed=1/);
   assert.match(out, /write=1/);
   assert.match(out, /line=models\.json: provider set changed — added: fresh; removed: gone \(now: greenpt fresh\)/);
-  assert.match(out, /line=a changed models\.json takes effect on the next container launch — no image rebuild needed \(config is mounted \+ copied at start, ADR-0007\)/);
+  assert.match(out, /line=a changed models\.json takes effect on the next container launch — no image rebuild needed \(config is mounted \+ copied at start\)/);
 });
 
 test("pk_report: removal-only deltas say added: none; content-only changes keep the set line", () => {
@@ -248,7 +248,7 @@ test("pk_report: removal-only deltas say added: none; content-only changes keep 
   assert.match(out, /kind=content_changed/);
   assert.match(out, /changed=1/);
   assert.match(out, /write=1/);
-  assert.match(out, /line=models\.json: provider set unchanged \(greenpt gone\) but content changed — takes effect on the next container launch; no image rebuild needed \(config is mounted \+ copied at start, ADR-0007\)/);
+  assert.match(out, /line=models\.json: provider set unchanged \(greenpt gone\) but content changed — takes effect on the next container launch; no image rebuild needed \(config is mounted \+ copied at start\)/);
 });
 
 test("the write verdict applied end to end: only `unchanged` discards the generated models.json (#96)", () => {
@@ -375,13 +375,13 @@ test("installer wiring: phase_models_file reports via pk_report and honors its v
     "the write decision keys off the report's write verdict — a first copy-all run must write (#96)",
   );
   assert.match(src, /done <<< "\$PK_REPORT_TEXT"/, "the report always prints");
-  assert.ok(!src.includes("MODELS_BUILD_INVALIDATED"), "the build verdict must be gone (config is mounted, not baked — ADR-0007)");
+  assert.ok(!src.includes("MODELS_BUILD_INVALIDATED"), "the build verdict must be gone (config is mounted, not baked)");
   for (const gone of ["matches host config (unchanged)", "host config changed — image rebuild required", "generated from host config", "invalidates the image build"]) {
     assert.ok(!src.includes(gone), `the stale report line must be replaced: "${gone}"`);
   }
 });
 
-test("models.json is never an image input (ADR-0007): the build hashes cover the Dockerfile + entrypoint only", () => {
+test("models.json is never an image input: the build hashes cover the Dockerfile + entrypoint only", () => {
   const src = readFileSync(INSTALLER, "utf8");
   const afkPhase = readFileSync(AFK_RENDERBUILD, "utf8");
   const ibuild = readFileSync(resolve(ROOT, "bin", "lib", "interactivebuild.sh"), "utf8");

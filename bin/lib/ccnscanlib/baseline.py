@@ -1,5 +1,5 @@
 """The two shrink-only ratchets' persistence: load, write, and the raise
-refusals they share (ADR-0059 decision 4, ADR-0061).
+refusals they share.
 
 A baseline is one JSON object — `{"total": N}` plus optional `path: lines`
 entries — and both ratchets refuse a raise: `--rebaseline` (file lengths)
@@ -69,11 +69,11 @@ def rebaseline_refusal(baseline_path, previous, total):
     if previous is None:
         return (
             f"--rebaseline refuses: {baseline_path} is missing, so there is no prior total to hold this scan against — writing {total} "
-            "would establish the ratchet from nothing, and deleting the baseline is not a way to raise it (ADR-0059 decision 4). "
+            "would establish the ratchet from nothing, and deleting the baseline is not a way to raise it. "
             'If the baseline is genuinely new, or was lost and is being re-established deliberately: --rebaseline --reset --grew-because "<why>"'
         )
     return (
-        f"--rebaseline refuses: the total would rise from {previous['total']} to {total} — the ratchet is shrink-only, and a rebaseline can only lower it (ADR-0059 decision 4). "
+        f"--rebaseline refuses: the total would rise from {previous['total']} to {total} — the ratchet is shrink-only, and a rebaseline can only lower it. "
         "A deliberate raise is explicit and explained: --rebaseline --reset "
         '--grew-because "<what grew and why>" — it prints the growth it accepts'
     )
@@ -95,5 +95,5 @@ def accept_raise(baseline_path, previous, entries, total, args):
         die(rebaseline_refusal(baseline_path, previous, total))
     reason = (args.grew_because or "").strip()
     if not reason:
-        die('--reset needs --grew-because "<what grew and why>" — an unexplained raise is the reset hole this pair closes (ADR-0059 decision 4)')
+        die('--reset needs --grew-because "<what grew and why>" — an unexplained raise is the reset hole this pair closes')
     rebaseline_reset_note(previous, entries, total, reason)

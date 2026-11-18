@@ -2,17 +2,17 @@
 
 **Status:** Draft for sign-off — wayfinder map [#1](https://github.com/MigukNamja/run-pi-in-colima/issues/1), 2026-10-17 · amended 2026-10-18, issue #24 (single provisioning).
 **Scope:** decision-complete design for the build effort. This document changes no code.
-**Companions:** [ADR-0001](../adr/0001-two-coexisting-images.md) · [ADR-0002](../adr/0002-env-single-source-no-inheritance.md) · [ADR-0003](../adr/0003-afk-scaffold-posture.md) · [GLOSSARY.md](../../GLOSSARY.md)
+**Companions:** [GLOSSARY.md](../../GLOSSARY.md)
 **Research:** branches `research/stock-sandcastle-anatomy`, `research/pi-substitution`, `research/qol-extensions`, `research/key-inventory` (tickets #2–#5).
 
 ## 1. Purpose
 
-One installer — `bin/init-repo.sh` — provisions a repo's `.sandcastle/` sandbox in **one run** (single provisioning, #24; ADR-0001 amendment): the run writes BOTH slices and BOTH launchers, and builds BOTH images. The interactive/AFK differentiation does not exist at install time — it is a pure run-time choice between the launchers:
+One installer — `bin/init-repo.sh` — provisions a repo's `.sandcastle/` sandbox in **one run** (single provisioning, #24): the run writes BOTH slices and BOTH launchers, and builds BOTH images. The interactive/AFK differentiation does not exist at install time — it is a pure run-time choice between the launchers:
 
 - **interactive slice** (launched via `bin/tui.sh`): a human drives pi inside the sandbox via the TUI launcher.
 - **AFK slice** (launched via `bin/afk.sh`): unattended runs via the stock Sandcastle runner (the overnight queue-churn model).
 
-`bin/afk-init-repo.sh` is **deleted** (ADR-0003); the `--afk` install-mode flag is **retired** (#24 — it dies with a pointer to the single-provisioning flow). Standing constraints: PI-only agents (Sandcastle's `claudeCode` references are substituted with its native `pi()` provider), Colima-only Docker, keys only from the credential-proxy store (ADR-0002 as amended by ADR-0020/#357).
+`bin/afk-init-repo.sh` is **deleted**; the `--afk` install-mode flag is **retired** (#24 — it dies with a pointer to the single-provisioning flow). Standing constraints: PI-only agents (Sandcastle's `claudeCode` references are substituted with its native `pi()` provider), Colima-only Docker, keys only from the credential-proxy store (#357).
 
 ## 2. CLI surface
 
@@ -25,7 +25,7 @@ One installer — `bin/init-repo.sh` — provisions a repo's `.sandcastle/` sand
 | `--issue-tracker` | AFK slice | passed to stock init; default `github-issues` (stock gh snippet) |
 | `--template` | AFK slice | pass-through to stock `init --template`; default `blank` |
 | `--afk` | — | retired (#24): dies with a pointer to the single-provisioning flow |
-| `--gh-cli` `--greenpt-key` `--use-host-key` | — | die (per #6 / ADR-0002) |
+| `--gh-cli` `--greenpt-key` `--use-host-key` | — | die (per #6 /) |
 
 ## 3. Interactive slice
 
@@ -62,7 +62,7 @@ mv .sandcastle/Dockerfile .sandcastle/Dockerfile.afk   # check-first, idempotent
 5. security guard at the top of the file: `delete process.env.GREENPT_API_KEY; delete process.env.GH_TOKEN;`
 6. errored-turn exit guard after the `run()` call (#18, local mitigation for upstream #17): pi exits 0 even when the final model turn errored (`stopReason: "error"` — e.g. a 401 from a present-but-invalid key), so a run that did nothing would report success. The guard reads the captured session (`iterations[].sessionId` + the provider's `sessionStorage.readHostSession`), finds the LAST assistant message, and `process.exit(1)` when its `stopReason` is `"error"`. Wrapped in try/catch so it can never break a healthy run; removable once pi fixes print-mode exit semantics.
 
-**Stock base, precisely (ADR-0003):** the AFK scaffold is init output plus the enumerated pass. Every pass item is a stock sandcastle/pi option, each verified: `docker({imageName})` — `index.d.ts:505`; the `:<thinking>` model suffix — pi `docs/cli.md:65-70`; `maxIterations`/`branchStrategy` — stock `run()` options, and the exact trio is what the current `.sandcastle/main.mts` already runs in production. Deviations from this base are permitted where a stock seam cannot serve the loop (the first: #508's sandbox setup hook), and each is bespoke code the repo maintains (ADR-0003, amended 2026-11-09).
+**Stock base, precisely:** the AFK scaffold is init output plus the enumerated pass. Every pass item is a stock sandcastle/pi option, each verified: `docker({imageName})` — `index.d.ts:505`; the `:<thinking>` model suffix — pi `docs/cli.md:65-70`; `maxIterations`/`branchStrategy` — stock `run()` options, and the exact trio is what the current `.sandcastle/main.mts` already runs in production. Deviations from this base are permitted where a stock seam cannot serve the loop (the first: #508's sandbox setup hook), and each is bespoke code the repo maintains (amended 2026-11-09).
 
 **Acceptance criterion (init re-run):** `init` must complete non-interactively with all flags passed — on a fresh repo *and* on re-runs over existing provisioning. The build effort verifies both; if `init` prompts or refuses on re-run, the installer detects existing provisioning and regenerates/repairs its own files without invoking `init` (the pass is deterministic over known file shapes).
 
@@ -74,15 +74,15 @@ mv .sandcastle/Dockerfile .sandcastle/Dockerfile.afk   # check-first, idempotent
 
 **AFK image** (`sandcastle:<repo>-afk`): `node:22-bookworm`; apt `git curl jq`; UID/GID rename; pi; **stock gh snippet verbatim** (`ISSUE_TRACKER_TOOLS`); `COPY models.json` + chown (root-owned-dir guard comment carried over); `WORKDIR`; `ENTRYPOINT ["sleep", "infinity"]`. **Trimmed:** no extensions, no context files, no fd/rg/uv, no `advisor.json`.
 
-## 5. Coexistence (ADR-0001, amended #24)
+## 5. Coexistence (amended #24)
 
 Both modes' files live in one `.sandcastle/`, provisioned by ONE installer run — the original per-mode installer ownership collapses into a single installer owning both slices. Slice ownership within that installer is still enforced structurally: the AFK slice comes from stock `init` (run in a scratch dir) + the enumerated pass; the interactive slice is written directly and never touches AFK-owned files. `main.mts`/`prompt.md`/`SETUP_ISSUE_TRACKER.md` are therefore always the AFK (github-issues) variants when init produced them — deterministic, no last-writer races. Shared files carry identical content from either writer. Interactive-only: `Dockerfile`, `tui.mts`, `bin/tui.sh`, `.pi/` dirs. AFK-only: `Dockerfile.afk`, `main.mts`, `prompt.md`, `bin/afk.sh`, `SETUP_ISSUE_TRACKER.md` (when init emits one). Shared: `models.json`, `.gitignore`.
 
 A repo is used interactively by day and AFK overnight with both images warm from the single install — no re-provision, no rebuild to toggle. The run-time choice is `bin/tui.sh` vs `bin/afk.sh`.
 
-## 6. Key policy (ADR-0002, as amended by ADR-0020 and #357)
+## 6. Key policy (as amended by #357)
 
-The repo carries no credential file: `.sandcastle/.env` and `.sandcastle/.env.example` are deleted outright (#357), and the credential-proxy store at `~/.sandcastle-secrets` (ADR-0020) is the one manifest and value source. The installer never writes credential material — provisioning succeeds without a store; launching does not.
+The repo carries no credential file: `.sandcastle/.env` and `.sandcastle/.env.example` are deleted outright (#357), and the credential-proxy store at `~/.sandcastle-secrets` is the one manifest and value source. The installer never writes credential material — provisioning succeeds without a store; launching does not.
 
 - **Store layout:** `provider-keys.env` (0600) holds the provider credentials — one derived `<PROVIDER>_API_KEY` per copied provider that declares a `${…}` reference; `forwards.env` (0600) is simultaneously the launch manifest and the value source: its `NAME=value` lines name and carry everything the sandbox receives (`GH_TOKEN`, `TAILSCALE_AUTHKEY`, and any deliberate `FORWARDABLE_NAMES` addition in `.sandcastle/forwards.mjs`).
 - **Writing the store:** a fresh host runs `bin/bootstrap-store.sh` — it derives the provider set from the provisioned models.json, prompts for each key with hidden input, and writes the store outside the repo. A host with a legacy `.env` runs `bin/migrate-proxy-stage1.sh` (consumes the file, moves the values, rewrites models.json to proxy mode).
@@ -102,7 +102,7 @@ The repo carries no credential file: `.sandcastle/.env` and `.sandcastle/.env.ex
 - Re-runs are idempotent for the whole scaffold: same files rewritten, the store untouched (the installer never writes it), hooks single-entry.
 - `--clean`: typed `uninstall` confirmation (`--yes` skips; non-TTY without `--yes` aborts) → `rm -rf .sandcastle/` → `npm pkg delete` + prune of `@ai-hero/sandcastle`, `tsx`, `zod` → `docker rmi` hint for **both** tags (`sandcastle:<repo>`, `sandcastle:<repo>-afk`). Works without the docker daemon; warns `pi-sessions/` history is unrecoverable (the credential store is outside `.sandcastle/` and is never touched by `--clean`).
 - Smoke tests: the interactive build keeps today's post-build checks; the AFK build adds two cheap gates — the built image exists (`docker image inspect`) and `main.mts` parses (`node --experimental-strip-types --check`).
-- **No-inheritance negative test:** with a decoy `GREENPT_API_KEY=decoy-host-value` exported on the host and the real value in the store's forwards.env, the container sees only the forwards value; with the forward absent, the container sees no key at all (fail-closed). This is the mechanism that makes ADR-0002 real.
+- **No-inheritance negative test:** with a decoy `GREENPT_API_KEY=decoy-host-value` exported on the host and the real value in the store's forwards.env, the container sees only the forwards value; with the forward absent, the container sees no key at all (fail-closed). This is the mechanism that makes the no-inheritance rule real.
 - **No secret literals:** generated files (`main.mts`, both Dockerfiles, `tui.mts`) contain no key material — grep/gitleaks gate (the models.json literal-key guard already exists).
 - **Tag ownership:** the interactive build tags only `sandcastle:<repo>`, the AFK build only `sandcastle:<repo>-afk` — neither build can clobber the other's image.
 - **Store hygiene:** 0600 on every store file (enforced by the store writers and re-checked at launch) — asserted at preflight; the store is outside the repo, so gitignore is moot by construction.
@@ -123,18 +123,17 @@ Executing this spec (separate build effort) · migrating repos provisioned by th
 | §6 key policy | #9 + `research/key-inventory` |
 | §7 models | #7, #9 + host `models.json` shape |
 | §8 idempotency/clean/tests | #6 (`--clean` gate) + advisor review hardening |
-| ADRs 0001–0003 | #8, #9, #6/#7 |
 
 ## 12. References
 
-Map [#1](https://github.com/MigukNamja/run-pi-in-colima/issues/1) · decisions #6–#9 (resolution comments) · research #2–#5 (branches) · ADR-0001/0002/0003 · GLOSSARY.md
+Map [#1](https://github.com/MigukNamja/run-pi-in-colima/issues/1) · decisions #6–#9 (resolution comments) · research #2–#5 (branches) · GLOSSARY.md
 
 ## Amendment (2026-11-06, issue #374): the extensions set is repo-owned — no loose files remain
 
 §3's scaffold list says `.pi/extensions/` holds "loose files, incl.
 `prompt-history.ts"` — that file (and `subagent/`) was listed in
 `LOOSE_EXTENSIONS` and host-mirrored verbatim onto the repo's tracked copies,
-which the ADR-0016 comment strip owns: every provisioning run overwrote the
+which the comment strip owns: every provisioning run overwrote the
 stripped sources with the host's commented versions, leaving the tracked tree
 dirty (the AFK end-of-run sync then refuses, #187) and resurrecting
 comment-gate findings. Amended: both entries are dropped and provisioned like

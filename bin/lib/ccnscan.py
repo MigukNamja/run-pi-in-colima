@@ -29,14 +29,14 @@ brace inside either cannot close a body. Both are corpus cases, because both
 are exactly what a brace-counting probe gets wrong (and did: a three-line
 logging function read CCN 66 in the throwaway probe #622 was filed from).
 
-FUNCTION LENGTH (#658, ADR-0055's second amendment). The ceiling is 50 lines,
+FUNCTION LENGTH (#658). The ceiling is 50 lines,
 and while the cleave wave is in flight it is enforced through a shrink-only
 ratchet: `.functionlength-baseline.json` records how many functions the
 landing tree carried over the length ceiling (`{"total": N}`), a scan refuses
 only when that count rises past the record, and `--rebaseline-functions`
 lowers it as the wave pays the debt down — a raise needs the explicit
 `--rebaseline-functions --reset --grew-because "<why>"` pair, exactly as the
-file baseline does (ADR-0059 decision 4, ADR-0061). The count, not a
+file baseline does. The count, not a
 per-function list: a function's identity is not stable across the split that
 pays it down, so an entry keyed on a name or a line would go stale on the very
 landing it exists to record. CCN 10 is never ratcheted: a function over it is
@@ -47,7 +47,7 @@ the scan (exit 2), never a pass, when functions are over the ceiling and no
 total records them. The baseline is temporary by ruling: it is deleted, and
 the ceiling goes absolute, before #641 closes.
 
-FILE LENGTH (--files, issue #657, ADR-0059). The same walk also judges whole
+FILE LENGTH (--files, issue #657). The same walk also judges whole
 files: `.mjs .cjs .js .ts .mts .sh .py .awk .tpl` at a 150-line ceiling, JSON
 data at 400 (package-lock.json and the complexity baseline are excluded by
 name — generated, never edited), plus the extensionless scripts under
@@ -55,7 +55,7 @@ name — generated, never edited), plus the extensionless scripts under
 `splitlines`); no lexical reading at all — a file's length is text. A file
 over its kind's ceiling with no baseline entry is refused absolutely; a file
 recorded in `.filelength-baseline.json` is refused only for growing past its
-recorded length (the shrink-only ratchet of ADR-0059 decision 4: entries are
+recorded length (the shrink-only ratchet: entries are
 written by `--rebaseline`, a rebaseline refuses to raise the recorded total
 without the explicit `--reset --grew-because "<why>"` pair, which prints every
 entry it raises, and an entry is dropped when its file reaches the ceiling or
@@ -67,7 +67,7 @@ or stale baseline and an unreadable file.
 EXCLUSIONS, named here and pinned in test/ccnscan.test.mjs:
   node_modules/ · tmp/ · coverage/ · .git/ · .scratch/ · dist/ ·
   .venv/ · __pycache__/ · vito/front-end/ (vendored) · test/fixtures/ ·
-  .sandcastle/ (provisioned output, ADR-0003 — it carries rendered copies of
+  .sandcastle/ (provisioned output — it carries rendered copies of
   afk-run/src, herdr/src, credential-proxy/src, vmguard/src and tui-run/src,
   byte-identical to their sources and refused on drift by
   test/servicefolder.test.mjs; editing one is never the fix, so counting one
@@ -109,14 +109,14 @@ def build_parser():
     parser.add_argument("--lines", type=int, default=LINES_CEILING, help=f"length ceiling (default {LINES_CEILING})")
     parser.add_argument("--fail", action="store_true", help="exit 1 when a function is over the ceiling (#626)")
     parser.add_argument("--all", action="store_true", help="print every function, not just the over-ceiling ones")
-    parser.add_argument("--files", action="store_true", help="judge file lengths instead of functions (#657, ADR-0059)")
+    parser.add_argument("--files", action="store_true", help="judge file lengths instead of functions (#657)")
     parser.add_argument("--max-file-lines", type=int, default=None, metavar="N", help=f"code file ceiling (default {FILE_LINES_CEILING})")
     parser.add_argument("--max-data-lines", type=int, default=None, metavar="N", help=f"JSON data ceiling (default {DATA_LINES_CEILING})")
     parser.add_argument("--baseline", metavar="PATH", default=None, help=f"the shrink-only ratchet baseline (default {BASELINE_NAME} at the root)")
     parser.add_argument("--function-baseline", metavar="PATH", default=None, help=f"the function over-count ratchet (default {FUNCTION_BASELINE_NAME} at the root)")
     parser.add_argument("--rebaseline-functions", action="store_true", help="rewrite the function ratchet from the current scan; refuses to raise the total")
     parser.add_argument("--rebaseline", action="store_true", help="rewrite the baseline from the current scan; refuses to raise the total")
-    parser.add_argument("--reset", action="store_true", help="with --rebaseline: accept a raise, which requires --grew-because (ADR-0059 decision 4)")
+    parser.add_argument("--reset", action="store_true", help="with --rebaseline: accept a raise, which requires --grew-because")
     parser.add_argument("--grew-because", metavar="WHY", default=None, help="with --rebaseline --reset: the reason the total rises; printed with the accepted growth")
     return parser
 

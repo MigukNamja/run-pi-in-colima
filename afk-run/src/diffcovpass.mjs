@@ -1,7 +1,7 @@
 import { untraceableVerdict } from "./diffcovrefuse.mjs";
 
 export function emptyDiffVerdict(skipped, lcovReadable, lcovPath, exemptShell = []) {
-  const exempt = exemptShell.length > 0 ? `; ${exemptShell.join(", ")} is exempt wiring (ADR-0061)` : "";
+  const exempt = exemptShell.length > 0 ? `; ${exemptShell.join(", ")} is exempt wiring` : "";
   const outside = skipped.outOfScope + (skipped.exemptShell ?? 0);
   return {
     verdict: "pass",
@@ -19,7 +19,7 @@ export function emptyDiffVerdict(skipped, lcovReadable, lcovPath, exemptShell = 
 }
 
 export function passVerdict({ judgedSize, judgedCandidates, skipped, lcovPath, exemptShell }) {
-  const exempt = exemptShell.length > 0 ? `; ${exemptShell.join(", ")} is exempt wiring (ADR-0061)` : "";
+  const exempt = exemptShell.length > 0 ? `; ${exemptShell.join(", ")} is exempt wiring` : "";
   return {
     verdict: "pass",
     kind: null,
@@ -37,7 +37,7 @@ export function passVerdict({ judgedSize, judgedCandidates, skipped, lcovPath, e
 
 export function scopeCheckVerdict({ shellFiles, exemptShell, judged }) {
   if (shellFiles.length > 0) return untraceableVerdict(shellFiles);
-  const exempt = exemptShell.length > 0 ? `; ${exemptShell.join(", ")} is exempt wiring (ADR-0061)` : "";
+  const exempt = exemptShell.length > 0 ? `; ${exemptShell.join(", ")} is exempt wiring` : "";
   return {
     verdict: "pass",
     kind: null,

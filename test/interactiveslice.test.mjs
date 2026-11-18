@@ -10,7 +10,7 @@ test("#128: tui.mts renders with the derived model/thinking/image and the no-inh
   try {
     const renderherdr = readFileSync(resolve(ISL_LIB, "renderherdr.sh"), "utf8"), renderdocker = readFileSync(resolve(ISL_LIB, "renderdocker.sh"), "utf8");
     const tuirender = readFileSync(resolve(ROOT, "bin", "lib", "tuirender.sh"), "utf8"), pipatchrender = readFileSync(resolve(ROOT, "bin", "lib", "pipatchrender.sh"), "utf8");
-    assert.ok(tuirender.includes('render_template .sandcastle/tui.mts "$SCRIPT_DIR/../tui-run/src/tui.mts.tpl"'), "the interactive render must read the runner's folder source (ADR-0030) — tui-run/src/tui.mts.tpl is the tracked production source");
+    assert.ok(tuirender.includes('render_template .sandcastle/tui.mts "$SCRIPT_DIR/../tui-run/src/tui.mts.tpl"'), "the interactive render must read the runner's folder source — tui-run/src/tui.mts.tpl is the tracked production source");
     assert.ok(renderherdr.includes("render_tui_entry"), "the herdr render module drives the render through bin/lib/tuirender.sh");
     assert.ok(!renderherdr.includes("lib/tpl/tui.mts.tpl"), "the stale template path bin/lib/tpl/tui.mts.tpl must be gone from the render step");
     assert.ok(pipatchrender.includes(".sandcastle/pipatch.mjs"), "pipatchrender.sh assembles .sandcastle/pipatch.mjs from the split sources");
@@ -21,7 +21,7 @@ test("#128: tui.mts renders with the derived model/thinking/image and the no-inh
     assert.equal(readFileSync(join(dir, ".sandcastle", "pipatch.mjs"), "utf8"), readFileSync(resolve(ROOT, ".sandcastle", "pipatch.mjs"), "utf8"), "the scaffold's pipatch payload is byte-identical to the tracked twin");
     const tui = readFileSync(join(dir, ".sandcastle", "tui.mts"), "utf8"), launch = readFileSync(join(dir, ".sandcastle", "tui-launch.mts"), "utf8");
     assert.ok(tui.includes(`const MODEL_REF = "${MODEL_REF}";`) && tui.includes(`const THINKING = "${THINKING}";`), "tui.mts must bake the qualified model ref + thinking");
-    assert.ok(tui.includes(`imageName: "${IMAGE}"`) && launch.includes("imageName,") && !launch.includes(`imageName: "${IMAGE}"`), "tui.mts bakes the interactive image tag (bin/tui.sh parses it there, ADR-0001); tui-launch.mts consumes it and must never re-pin");
+    assert.ok(tui.includes(`imageName: "${IMAGE}"`) && launch.includes("imageName,") && !launch.includes(`imageName: "${IMAGE}"`), "tui.mts bakes the interactive image tag (bin/tui.sh parses it there); tui-launch.mts consumes it and must never re-pin");
     for (const k of [...KEYS.split(" "), "GH_TOKEN", "TAILSCALE_AUTHKEY"]) {
       assert.ok(tui.includes(`delete process.env.${k}`), `tui.mts must carry the ${k} no-inheritance guard (#91/#219; with #337 the forwards map supplies the container copy and the delete keeps the dist fallback from re-importing the ambient value)`);
     }
@@ -30,7 +30,7 @@ test("#128: tui.mts renders with the derived model/thinking/image and the no-inh
     for (const name of HERDR_SRC_NAMES) {
       assert.ok(
         staged.get(join(".sandcastle", name)).equals(sources.get(join("herdr", "src", name))),
-        `${name} must be the byte-exact copy of herdr/src/${name} (ADR-0029)`,
+        `${name} must be the byte-exact copy of herdr/src/${name}`,
       );
     }
   } finally {
@@ -38,7 +38,7 @@ test("#128: tui.mts renders with the derived model/thinking/image and the no-inh
   }
 });
 
-test("#128: Dockerfile renders with the npm list and NO baked advisor block (ADR-0007)", () => {
+test("#128: Dockerfile renders with the npm list and NO baked advisor block", () => {
   const { dir, home } = fixtureRepo();
   try {
     const { r } = runPhase(dir, home);

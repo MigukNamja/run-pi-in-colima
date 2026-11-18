@@ -20,7 +20,7 @@
 # launch — a cached replay would keep the frozen pi layer), smoke-tests a
 # fresh build (gh present,
 # pi config dir writable, entrypoint wrapper in place — config is NOT baked,
-# ADR-0007: models.json/advisor.json are mounted at container start and
+# models.json/advisor.json are mounted at container start and
 # copied in by the wrapper),
 # then runs main.mts — without exec (#162): both streams stream live, are
 # teed to a capture file, and a failed sync merge (the upstream runner
@@ -54,7 +54,7 @@
 # so no launch starts against a previous run's transcript; failure paths
 # rotate nothing (evidence). run() never builds (spec §4) and main.mts pins the image
 # tag, so the tag is parsed FROM main.mts — the launcher cannot build a tag the
-# runner won't use. Keys come only from the credential-proxy store (ADR-0020); host env is never
+# runner won't use. Keys come only from the credential-proxy store; host env is never
 # inherited (main.mts deletes the leak paths itself).
 set -euo pipefail
 

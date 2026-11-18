@@ -1,5 +1,5 @@
 #!/bin/sh
-# sandcastle-hold.sh - the sandbox image CMD (issue #225, ADR-0013): PID 1
+# sandcastle-hold.sh - the sandbox image CMD (issue #225): PID 1
 # that holds the container open and, on SIGTERM (docker stop), logs the
 # tailnet node out BEFORE the container dies - immediate ephemeral-node
 # removal instead of the ~30-60 min passive window. Best effort and

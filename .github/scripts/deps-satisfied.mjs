@@ -1,8 +1,7 @@
 /**
  * Seam: domains.json requires[] entries that declare servedBy — a requires
  * path whose dependency tree lives in another environment's copy (the AFK
- * image bakes the front-end's linux tree at /home/agent/node_modules, the
- * ADR-0049 row-8 amendment). A served path must never be provisioned into
+ * image bakes the front-end's linux tree at /home/agent/node_modules). A served path must never be provisioned into
  * the shared tree: the marker file the image writes names the lockfile the
  * baked tree was built from, and this predicate compares it with the
  * lockfile on disk. The deps step (.github/scripts/verify-local.sh) and the

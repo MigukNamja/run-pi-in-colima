@@ -1,6 +1,6 @@
 """The file-length scan: which files are judged, and at what ceiling.
 
-FILE LENGTH (--files, issue #657, ADR-0059). The same walk that feeds the
+FILE LENGTH (--files, issue #657). The same walk that feeds the
 function census also judges whole files: `.mjs .cjs .js .ts .mts .sh .py .awk
 .tpl` at a 150-line ceiling, JSON data at 400 (package-lock.json and the
 complexity baseline are excluded by name — generated, never edited), plus the

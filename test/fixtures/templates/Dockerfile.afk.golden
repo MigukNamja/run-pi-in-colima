@@ -8,7 +8,7 @@ RUN apt-get update && apt-get install -y \
 
 RUN printf '%s\n' \
       '#!/bin/sh' \
-      '# git-credential-sandcastle — the sandbox git credential (ADR-0012).' \
+      '# git-credential-sandcastle — the sandbox git credential.' \
       '# Answers `git credential fill` ONLY for github.com, ONLY when' \
       '# GH_TOKEN is set: the fine-grained PAT is a github.com credential,' \
       '# and a helper that answers every host would hand it to any remote' \
@@ -181,4 +181,4 @@ WORKDIR /home/agent
 
 ENTRYPOINT ["/usr/local/bin/sandcastle-entrypoint.sh"]
 CMD ["sleep", "infinity"]
-# ADR-0010 render stamp: tpl Dockerfile.afk.tpl sha256:ed00f396fb16113c87e0d86bd4c7728d231ddfbf6f81f9d6ee19c82f1a8b66f9 — template changed? run bin/init-repo.sh
+# render stamp: tpl Dockerfile.afk.tpl sha256:93aad28a80957dfe870c8837bf9a08e5fabccff4d1f15000a804b1c573bbebd9 — template changed? run bin/init-repo.sh

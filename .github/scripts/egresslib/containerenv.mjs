@@ -16,7 +16,7 @@ const PINNED_KEYS = new Set([...CONTAINER_PINS.map(([key]) => key), "CI", MARKER
 export const FORWARDED_ENV = [
   {
     key: "NODE_OPTIONS",
-    because: "the suite guard's --require preload rides it; its path is inside the mounted trees, so the guard resolves inside the container (ADR-0053 §3)",
+    because: "the suite guard's --require preload rides it; its path is inside the mounted trees, so the guard resolves inside the container",
   },
   {
     key: "VERIFY_LOG",

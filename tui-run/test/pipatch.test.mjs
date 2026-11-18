@@ -48,7 +48,6 @@ test("a missing anchor fails the build with the remedy, never a half-patched ima
 	const r = run(["apply", "--root", dir]);
 	assert.equal(r.status, 1);
 	assert.match(r.stderr, /code block close fence: expected exactly 1 occurrence/);
-	assert.match(r.stderr, /ADR-0036/, "the failure names the ADR a reader needs");
 	assert.equal(readFileSync(file, "utf8"), broken, "the tree is validated before anything is written — no half-patched file");
 });
 

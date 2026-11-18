@@ -59,7 +59,7 @@ function pimirrorStamp(tplName) {
   const [shaDf, shaAf] = r.stdout.split("\n");
   const sha = { "Dockerfile.tpl": shaDf, "Dockerfile.afk.tpl": shaAf }[tplName];
   assert.ok(sha, `no stamp constant for ${tplName}`);
-  return `# ADR-0010 render stamp: tpl ${tplName} sha256:${sha} — template changed? run bin/init-repo.sh\n`;
+  return `# render stamp: tpl ${tplName} sha256:${sha} — template changed? run bin/init-repo.sh\n`;
 }
 
 const LIVE_CLI = /^RUN npm install -g (\S+)$/;
@@ -286,7 +286,7 @@ test("Dockerfile tracks the live provisioned copy with the pins recovered from i
   }
 });
 
-test("entrypoint.sh renders byte-identical to its golden (ADR-0007 + #364 seam-contract placeholders)", () => {
+test("entrypoint.sh renders byte-identical to its golden (+ #364 seam-contract placeholders)", () => {
   const { bytes, cleanup } = render(join(TPL_DIR, "entrypoint.sh.tpl"), seamValues("seam_entrypoint_render_values"));
   try {
     assert.ok(bytes.equals(goldenBytes("entrypoint.sh.golden")), "entrypoint.sh render drifted from the frozen golden");
@@ -474,7 +474,7 @@ test("every template file has a frozen golden (and vice versa)", () => {
   ];
   for (const [srcDir, s, rel] of folderSources) {
     const g = `${s.replace(/\.tpl$/, "")}.golden`;
-    assert.ok(existsSync(join(srcDir, s)), `folder source missing: ${rel}/${s} (ADR-0028/0030)`);
+    assert.ok(existsSync(join(srcDir, s)), `folder source missing: ${rel}/${s}`);
     assert.ok(existsSync(join(FIXTURES, g)), `golden missing: ${g}`);
   }
 });

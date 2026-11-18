@@ -1,6 +1,6 @@
 /**
  * Seam: test/noegress.test.mjs — the owner entry for the test phase's kernel-level egress
- * closure (ADR-0053): the in-process suite guard's verdicts over the dial fixtures — a
+ * closure: the in-process suite guard's verdicts over the dial fixtures — a
  * public dial is refused naming the host and the RPI_TEST_EGRESS=1 remedy, loopback
  * passes, a non-loopback name is refused before resolution, and the opt-in disarms. The
  * topic siblings continue the family: -fixtures (the shared dial fixtures and probe

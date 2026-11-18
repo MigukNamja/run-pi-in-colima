@@ -21,7 +21,7 @@ advisorstage_staged_refresh() {
     rm -f "$ADV_STAGED"
     warn "host advisor.json looks like it contains a secret — NOT staged (the sandbox will not get it)."
   else
-    info "advisor.json: copied from host config (no literal-key patterns) — mounted at container start (ADR-0007)."
+    info "advisor.json: copied from host config (no literal-key patterns) — mounted at container start."
   fi
   rm -f "$ADV_PICK"
 }
@@ -38,6 +38,6 @@ advisorstage_promote() {
   fi
   if git ls-files --error-unmatch "$ADV_STAGED" >/dev/null 2>&1; then
     git rm --cached --quiet "$ADV_STAGED"
-    info "$ADV_STAGED untracked (ADR-0007: re-copied from your host config every launch and provision) — commit the untracking."
+    info "$ADV_STAGED untracked (re-copied from your host config every launch and provision) — commit the untracking."
   fi
 }

@@ -361,7 +361,7 @@ test("#263 console mode admits exactly the four signals' producer renders (both 
     "==> AFK candidate: 1abe75a12345 · container green · host green · 88s+240s · diagnostic\n" +
     "==> AFK candidate: 1abe75a12345 · container red · host not-run · 12s+0s · diagnostic · failed: suite (container-only)\n" +
     "==> AFK landings: 1 of tonight's 4 queued tickets declare a scope a human has to land — #101 tools/hook.sh\n" +
-    "==> AFK landings: the night works them anyway; the exit files a ready-for-human merge-blocked bug whose repair step is the morning (ADR-0061)\n" +
+    "==> AFK landings: the night works them anyway; the exit files a ready-for-human merge-blocked bug whose repair step is the morning\n" +
     "AFK guard: final model turn errored (boom) — exiting 1 after the sync (see #17/#18).\n" +
     "AFK run rejected: npx tsx .sandcastle/main.mts exited 3: boom\n";
   assert.equal(decorateConsole(input),
@@ -381,7 +381,7 @@ test("#263 console mode admits exactly the four signals' producer renders (both 
     "==> AFK candidate: 1abe75a12345 · container green · host green · 88s+240s · diagnostic\n" +
     "==> AFK candidate: 1abe75a12345 · container red · host not-run · 12s+0s · diagnostic · failed: suite (container-only)\n" +
     "==> AFK landings: 1 of tonight's 4 queued tickets declare a scope a human has to land — #101 tools/hook.sh\n" +
-    "==> AFK landings: the night works them anyway; the exit files a ready-for-human merge-blocked bug whose repair step is the morning (ADR-0061)\n" +
+    "==> AFK landings: the night works them anyway; the exit files a ready-for-human merge-blocked bug whose repair step is the morning\n" +
     "AFK guard: final model turn errored (boom) — exiting 1 after the sync (see #17/#18).\n" +
     "AFK run rejected: npx tsx .sandcastle/main.mts exited 3: boom\n",
     "admission strips the banner rules/blanks — the pentad's payload line alone reaches the console");

@@ -63,7 +63,7 @@ test("#676 the notice names the tickets and states the morning, prefixed for the
     `${NOTICE_PREFIX}1 of tonight's 3 queued tickets declare a scope a human has to land — #101 tools/hook.sh`,
   );
   assert.match(lines[1], /^==> AFK landings: the night works them anyway/);
-  assert.match(lines[1], /repair step is the morning \(ADR-0061\)$/);
+  assert.match(lines[1], /repair step is the morning$/);
 });
 
 test("#676 nothing declared, or an exempt-only queue, prints nothing — a silent launch is the common case", () => {

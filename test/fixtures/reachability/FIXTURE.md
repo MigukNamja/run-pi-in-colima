@@ -1,6 +1,6 @@
 # reachability fixtures
 
-Captured from **repowise 0.60.1** (analyzer_version 44, the version ADR-0032
+Captured from **repowise 0.60.1** (analyzer_version 44, the version
 pins) on the throwaway case branch `scratch/646-cases`, then trimmed to the
 rows this suite drives. Both fixtures are real tool output; the trims are the
 only edits.

@@ -1,5 +1,5 @@
 {
-  "commentPolicy": "JSDoc kept; //, trailing //, non-JSDoc /* */ stripped via comment-gate fix before staging; upstream test fixtures allowlisted in .gitleaks.toml; a hand edit adds no new // or non-JSDoc /* */ line (ADR-0016) — JSDoc /** */ only where a header is load-bearing, otherwise no comment",
+  "commentPolicy": "JSDoc kept; //, trailing //, non-JSDoc /* */ stripped via comment-gate fix before staging; upstream test fixtures allowlisted in .gitleaks.toml; a hand edit adds no new // or non-JSDoc /* */ line — JSDoc /** */ only where a header is load-bearing, otherwise no comment",
   "description": "Vendored snapshot provenance. upstreamBlob is the upstream git blob sha the file was copied from, BEFORE comment stripping; sha256 is the digest of the file as committed here.",
   "files": {
     "src/api-client/client.ts": {

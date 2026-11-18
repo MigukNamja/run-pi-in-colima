@@ -410,7 +410,7 @@ function shapeRepair({ hostBranch, branch, timedOut, timeoutSecs, error }) {
     ? `the shape gate exceeded the hard ${timeoutSecs}s bound and was killed — no unratified tree lands; raise the bound only if repowise is legitimately slow, never to wave the gate.`
     : error
       ? `the shape gate could not run (${error}) — the landing is refused until the gate can run (fail closed).`
-      : `the shape gate refused — either this branch introduces or worsens a code-shape finding at high severity or above (repowise's finding lines, file:line included, are the output below), or the step could not run here: the gate runs the mirror --strict, so a missing tool FAILS with its install hint in the output below, never skips (ADR-0047).`;
+      : `the shape gate refused — either this branch introduces or worsens a code-shape finding at high severity or above (repowise's finding lines, file:line included, are the output below), or the step could not run here: the gate runs the mirror --strict, so a missing tool FAILS with its install hint in the output below, never skips.`;
   return (
     `${why}\n` +
     `Re-run it by hand, exactly the command the boundary ran:\n` +
@@ -439,7 +439,7 @@ function shapeSkipLine(text) {
 
 function shapeSkipRefusal({ skipLine, captured }) {
   return {
-    repair: `the shape gate exited 0 but its log carries a skip — a did-not-run outcome is a failure at a gate, never a pass (#543, ADR-0047): the step must run --strict, where a missing tool refuses instead of skipping. The skip line:\n    ${skipLine.trim()}`,
+    repair: `the shape gate exited 0 but its log carries a skip — a did-not-run outcome is a failure at a gate, never a pass (#543): the step must run --strict, where a missing tool refuses instead of skipping. The skip line:\n    ${skipLine.trim()}`,
     mergeErr: captured,
     detail: `shape gate skipped: ${skipLine.trim()}`,
   };
@@ -500,7 +500,7 @@ function imageOwnershipScriptRefusal(why) {
   return {
     kind: "capability",
     repair:
-      `the image-ownership gate could not decide (${why}) — a did-not-run outcome is a failure at a gate, never a skip (ADR-0047), so nothing lands. ` +
+      `the image-ownership gate could not decide (${why}) — a did-not-run outcome is a failure at a gate, never a skip, so nothing lands. ` +
       `Fix the gate's inputs (.github/scripts/humanonlygate.mjs beside the runner, with .github/scripts/human-only-paths.json beside it) and re-run bin/afk.sh; the commits stay on the staging branch.`,
     mergeErr: null,
     detail: `image-ownership gate undecided: ${why}`,
@@ -517,10 +517,10 @@ function imageOwnershipVerdict({ r, tail, gate, branch }) {
     return {
       kind: "capability",
       repair:
-        `the image-ownership gate refused: ${why} — the landing candidate's diff touches the human-only image path set (ADR-0058, the image is human-authored), ` +
+        `the image-ownership gate refused: ${why} — the landing candidate's diff touches the human-only image path set, ` +
         `or the gate could not decide. A session's commits cannot land an edit to the image definition, its build machinery, its smoke batteries, or their pins: the build is docker build on the host (root, build-time egress), and the refusal routes capability → ready-for-human (#570) — ` +
-        `the repair is the human's edit to the paths named in the captured output below, never a session's, because the session is the party the ruling refuses (docs/adr/0058-the-image-is-human-authored.md). ` +
-        `Widening the set is a deliberate edit to .github/scripts/human-only-paths.json (the ADR-backed list), never a bypass. Nothing landed; the commits stay on ${branch}.`,
+        `the repair is the human's edit to the paths named in the captured output below, never a session's, because the session is the party the ruling refuses. ` +
+        `Widening the set is a deliberate edit to .github/scripts/human-only-paths.json (the human-only list), never a bypass. Nothing landed; the commits stay on ${branch}.`,
       mergeErr: tail,
       detail: tail.trim() || `the image-ownership gate exited ${r.status}`,
     };
@@ -529,7 +529,7 @@ function imageOwnershipVerdict({ r, tail, gate, branch }) {
     return {
       kind: "capability",
       repair:
-        `the image-ownership gate exited 0 but its log carries no checked verdict — a did-not-run outcome is a failure at a gate, never a pass (ADR-0047): the gate must actually judge the diff against the declared set, so nothing lands.`,
+        `the image-ownership gate exited 0 but its log carries no checked verdict — a did-not-run outcome is a failure at a gate, never a pass: the gate must actually judge the diff against the declared set, so nothing lands.`,
       mergeErr: tail,
       detail: "image-ownership gate produced no verdict",
     };
@@ -869,7 +869,7 @@ function coverageCaptureFailRefusal({ gate, phase, tail, why = null, kind = "sui
     repair:
       `the whole-tree gate's coverage capture (${phase}) did not produce a usable basis for the #654 changed-line gate — ` +
       (kind === "capture" ? `the converter refused the record itself (exit 4): the capture is defective rather than merely failed, because a module that ran cannot be uncovered. ` : "") +
-      `a did-not-run outcome is a failure at a gate, never a skip (ADR-0047): no capture, no landing, so the whole-tree pass is not recorded and the next boundary re-runs both. ` +
+      `a did-not-run outcome is a failure at a gate, never a skip: no capture, no landing, so the whole-tree pass is not recorded and the next boundary re-runs both. ` +
       `The captured output is below. Raise AFK_TEST_TIMEOUT_SECS only if the run is legitimately slow, never to wave the gate.`,
     mergeErr: tail,
     detail: `${why ?? "coverage capture failed"}${gate ? ` (bound ${gate.timeoutSecs}s per step)` : ""}`.trim(),
@@ -993,7 +993,7 @@ function coverageMisconfigRefusal(gate) {
   if (Number.isFinite(gate?.timeoutSecs) && gate.timeoutSecs > 0) return null;
   return {
     kind: "coverage",
-    repair: "the coverage gate is misconfigured (no time bound) — the scoring pass cannot be bounded, so nothing lands (fail closed: ADR-0047).",
+    repair: "the coverage gate is misconfigured (no time bound) — the scoring pass cannot be bounded, so nothing lands (fail closed).",
     mergeErr: null,
     detail: "coverage gate misconfigured",
   };
@@ -1003,7 +1003,7 @@ function coverageBasisRefusal({ why, tree, lcovPath }) {
   return {
     kind: "coverage",
     repair:
-      `${why} — the changed-line gate is measured-only (ADR-0060): with no basis for the judged tree it refuses, never passes. ` +
+      `${why} — the changed-line gate is measured-only: with no basis for the judged tree it refuses, never passes. ` +
       `The reuse path produces the judged tree's capture itself (the #663 decoupling), so reaching this refusal means the gate declares no capture step or the produced basis was removed after the fact; re-run the landing and read the capture steps' output. ` +
       `Judged tree ${tree}; capture ${lcovPath}.`,
     mergeErr: null,
@@ -1028,7 +1028,7 @@ export function coverageVerdictRefusal({ verdict, tail }) {
 function coverageRunnerRefusal({ step, gate }) {
   return {
     kind: "coverage",
-    repair: `the coverage scoring pass did not produce a usable verdict (exit ${step.r.status}${step.r.timedOut ? `, killed at the ${gate.timeoutSecs}s bound` : ""}) — a did-not-run outcome is a failure at a gate, never a skip (ADR-0047): nothing lands. The captured output is below; fix the boundary's inputs and re-run.`,
+    repair: `the coverage scoring pass did not produce a usable verdict (exit ${step.r.status}${step.r.timedOut ? `, killed at the ${gate.timeoutSecs}s bound` : ""}) — a did-not-run outcome is a failure at a gate, never a skip: nothing lands. The captured output is below; fix the boundary's inputs and re-run.`,
     mergeErr: step.tail,
     detail: "the diffcov scorer produced no verdict",
   };
@@ -1047,7 +1047,7 @@ function coverageCliPath() {
 }
 
 /**
- * The changed-line coverage gate (#654, ADR-0060): scores the landing's own
+ * The changed-line coverage gate (#654): scores the landing's own
  * diff — every added candidate line must carry a DA count >= 1 in the capture
  * the whole-tree gate produced for exactly this tree — via afk-run/src/
  * diffcov.mjs, measured-only (a missing or stale capture refuses, never
@@ -1167,7 +1167,7 @@ function deepGateMisconfigRefusal(gate) {
 function deepProgressLine({ gate, tickets }) {
   return (
     `==> The AFK run's sync is running the host full system test before landing — the publish takes the run's distinct landed tickets to ${tickets}, at or past the ${gate.minTickets}-ticket threshold (AFK_DEEP_MIN_TICKETS) — ` +
-    `RPI_E2E=1 bash test/e2e/smoke.sh runs in a throwaway worktree, up to ${gate.timeoutSecs}s, output captured (silence here is expected; a docker-less host fails the gate with its named did-not-run refusal, ADR-0047).\n`
+    `RPI_E2E=1 bash test/e2e/smoke.sh runs in a throwaway worktree, up to ${gate.timeoutSecs}s, output captured (silence here is expected; a docker-less host fails the gate with its named did-not-run refusal).\n`
   );
 }
 
@@ -1209,7 +1209,7 @@ function deepSkipRefusal({ skipReason, tail }) {
   return {
     refusal: {
       kind: "deep",
-      repair: `the deep gate exited 0 but its log carries a named skip (${skipReason}) — a did-not-run outcome is a failure when the gate requires it, never a skip (#543, ADR-0047): the deepRequired marker stands, the crossing is refused with no publish and no success summary. The gate's command must be the smoke itself (RPI_E2E=1 bash test/e2e/smoke.sh), which refuses docker absence with its own named failure instead of skipping.`,
+      repair: `the deep gate exited 0 but its log carries a named skip (${skipReason}) — a did-not-run outcome is a failure when the gate requires it, never a skip (#543): the deepRequired marker stands, the crossing is refused with no publish and no success summary. The gate's command must be the smoke itself (RPI_E2E=1 bash test/e2e/smoke.sh), which refuses docker absence with its own named failure instead of skipping.`,
       mergeErr: tail,
       detail: `deep gate skipped: ${skipReason}`,
     },
@@ -1218,7 +1218,7 @@ function deepSkipRefusal({ skipReason, tail }) {
 
 function deepFailRepair({ dockerless, r, gate }) {
   if (dockerless) {
-    return "the deep gate did not run: docker is unavailable (CLI or daemon) on this host — the host full system test is never vacuous at a gate (a did-not-run outcome is a failure, #543/ADR-0047). The repair is host-side, not a code fix: bring docker up (colima; test/e2e/host-wizard.sh walks the steps), then re-run bin/afk.sh. The deepRequired marker stands, nothing published.";
+    return "the deep gate did not run: docker is unavailable (CLI or daemon) on this host — the host full system test is never vacuous at a gate (a did-not-run outcome is a failure, #543). The repair is host-side, not a code fix: bring docker up (colima; test/e2e/host-wizard.sh walks the steps), then re-run bin/afk.sh. The deepRequired marker stands, nothing published.";
   }
   if (r.timedOut) {
     return `the deep gate (RPI_E2E=1 bash test/e2e/smoke.sh) exceeded the hard ${gate.timeoutSecs}s bound (AFK_DEEP_TIMEOUT_SECS) and was killed — the deepRequired marker stands, the crossing is refused with no publish and no success summary. Raise AFK_DEEP_TIMEOUT_SECS only if real provisioning is legitimately slower, never to wave the gate. Residual: a repair session (merge main INTO the staging branch) that fixes the bug or the test; the gate runs again over the repaired tree.`;
@@ -1341,7 +1341,7 @@ export const LANDING_GATES = [
     id: "imageownership",
     option: "imageOwnershipGate",
     phase: "pre-ff",
-    judges: "the staging branch's own diff — merge-base(host branch, afk/staging)...afk/staging — against the human-only image path set (ADR-0058, the image is human-authored): the image definitions and their templates, the build machinery and smoke batteries, and the two image pins — no unattended session's diff may touch them, because a landed edit triggers a host docker build (root, build-time egress) at the next launch (#651)",
+    judges: "the staging branch's own diff — merge-base(host branch, afk/staging)...afk/staging — against the human-only image path set: the image definitions and their templates, the build machinery and smoke batteries, and the two image pins — no unattended session's diff may touch them, because a landed edit triggers a host docker build (root, build-time egress) at the next launch (#651)",
     executor: "node .github/scripts/humanonlygate.mjs check, over the set declared in .github/scripts/human-only-paths.json — the boundary appends --base <merge-base> and --head afk/staging; the commit-time half runs check --staged from .githooks/pre-commit",
     boundSecs: 30,
     refusalKind: "capability",
@@ -1352,7 +1352,7 @@ export const LANDING_GATES = [
     id: "shape",
     option: "shapeGate",
     phase: "pre-ff",
-    judges: "the staging branch's own diff — merge-base(host branch, afk/staging)...afk/staging — against the repowise health ratchet: code-shape findings at high severity or above, worsened rather than absolute (ADR-0042)",
+    judges: "the staging branch's own diff — merge-base(host branch, afk/staging)...afk/staging — against the repowise health ratchet: code-shape findings at high severity or above, worsened rather than absolute",
     executor: "bash .github/scripts/verify-local.sh --only health --strict, with VERIFY_BASE=<merge-base> and VERIFY_HEAD=afk/staging",
     boundSecs: 120,
     refusalKind: "shape",
@@ -1363,7 +1363,7 @@ export const LANDING_GATES = [
     id: "suite",
     option: "suiteGate",
     phase: "publish",
-    judges: "the whole tree of the publishable head — the staging branch's tip when the boundary can fast-forward, the staging branch rebased onto the host branch's tip (the throwaway rebase worktree; the rebase path of ADR-0014 §1) when main has moved and the rebase is clean, the staging branch merged into the host branch (the throwaway probe commit + temp worktree) when the reconcile lands it — against the landing battery, strictly (ADR-0014's gate ③ on the non-ff path; mandatory before every landing since #541)",
+    judges: "the whole tree of the publishable head — the staging branch's tip when the boundary can fast-forward, the staging branch rebased onto the host branch's tip (the throwaway rebase worktree; the rebase path) when main has moved and the rebase is clean, the staging branch merged into the host branch (the throwaway probe commit + temp worktree) when the reconcile lands it — against the landing battery, strictly (the non-ff path; mandatory before every landing since #541)",
     executor: "bin/lib/safeinstall.sh host ci --no-audit --no-fund --loglevel=error, then CI=true npm run verify -- --all --strict, cwd = the throwaway worktree",
     boundSecs: 600,
     refusalKind: "suite",
@@ -1374,8 +1374,8 @@ export const LANDING_GATES = [
     id: "coverage",
     option: "coverageGate",
     phase: "publish",
-    judges: "the landing's own changed lines — git diff -U0 --no-renames of the same publishable tree the whole-tree gate just tested against the base the publish diffs (the host branch's tip; the frozen main tip on the rebase path) — against #640's rule: every added candidate line must carry a DA count >= 1 in the capture, where a candidate line is an added line that is neither blank nor brace-only, and the judged set is `\".mjs\" only` — tracked .mjs outside test/, node_modules/, fixtures/, dist/ and coverage/ segments and outside vito/front-end/, with a .sandcastle/ twin remapped to its source twin (the same set test/lib/v8tolcov.mjs emits); the capture is first key-verified against the judged tree itself (#663, ADR-0065) — every SF path must resolve inside the judged tree and every judged file's measured span must fit the tree's own file, so a record grown over a different tree or worktree refuses unmeasured, never scored; hand-written shell outside bin/ has no measured basis at the boundary and refuses unmeasured (ADR-0060's scope decision)",
-    executor: "node afk-run/src/diffcov.mjs --root <repo> --base <base> --head <tree> --lcov <capture> --json <verdict>, scored against .sandcastle/logs/coverage-capture/<tree>.info — the js-lcov.info the whole-tree gate's capture (node .github/scripts/suite-guard.mjs over the nine suite globs under NODE_V8_COVERAGE in the same throwaway worktree, converted by node test/lib/v8tolcov.mjs) wrote for exactly this tree; a missing or stale capture refuses, never passes (measured-only, ADR-0047)",
+    judges: "the landing's own changed lines — git diff -U0 --no-renames of the same publishable tree the whole-tree gate just tested against the base the publish diffs (the host branch's tip; the frozen main tip on the rebase path) — against #640's rule: every added candidate line must carry a DA count >= 1 in the capture, where a candidate line is an added line that is neither blank nor brace-only, and the judged set is `\".mjs\" only` — tracked .mjs outside test/, node_modules/, fixtures/, dist/ and coverage/ segments and outside vito/front-end/, with a .sandcastle/ twin remapped to its source twin (the same set test/lib/v8tolcov.mjs emits); the capture is first key-verified against the judged tree itself (#663) — every SF path must resolve inside the judged tree and every judged file's measured span must fit the tree's own file, so a record grown over a different tree or worktree refuses unmeasured, never scored; hand-written shell outside bin/ has no measured basis at the boundary and refuses unmeasured",
+    executor: "node afk-run/src/diffcov.mjs --root <repo> --base <base> --head <tree> --lcov <capture> --json <verdict>, scored against .sandcastle/logs/coverage-capture/<tree>.info — the js-lcov.info the whole-tree gate's capture (node .github/scripts/suite-guard.mjs over the nine suite globs under NODE_V8_COVERAGE in the same throwaway worktree, converted by node test/lib/v8tolcov.mjs) wrote for exactly this tree; a missing or stale capture refuses, never passes (measured-only)",
     boundSecs: 30,
     refusalKind: "coverage",
     defaults: (env) => defaultCoverageGate(env),
@@ -1385,7 +1385,7 @@ export const LANDING_GATES = [
     id: "deep",
     option: "deepGate",
     phase: "publish",
-    judges: "the host full system test (ADR-0043's rung 4) over the publishable tree — real provisioning with RPI_E2E=1 bash test/e2e/smoke.sh — when the publish takes the run's distinct landed tickets to the AFK_DEEP_MIN_TICKETS threshold (default 5) or the .sandcastle/deepRequired marker stands (written at the threshold, cleared only by a pass against the publishable head, so a crash, a timeout, a failed repair, or a restart keeps it) (ADR-0046)",
+    judges: "the host full system test (rung 4 of the verification ladder) over the publishable tree — real provisioning with RPI_E2E=1 bash test/e2e/smoke.sh — when the publish takes the run's distinct landed tickets to the AFK_DEEP_MIN_TICKETS threshold (default 5) or the .sandcastle/deepRequired marker stands (written at the threshold, cleared only by a pass against the publishable head, so a crash, a timeout, a failed repair, or a restart keeps it)",
     executor: "RPI_E2E=1 bash test/e2e/smoke.sh, cwd = a throwaway worktree at the publishable tree (the whole-tree gate's mechanics), no dependency install — the smoke is bash + docker and provisions its own fixture",
     boundSecs: 1800,
     refusalKind: "deep",
@@ -1493,7 +1493,7 @@ async function runWholeTreeSteps({ root, tree, branch, hostBranch, gate, wt, log
 }
 
 /**
- * The reuse-path capture top-up (#663, ADR-0065): a fresh recorded pass may
+ * The reuse-path capture top-up (#663): a fresh recorded pass may
  * skip the suite's verify run, never the capture — when the judged tree's own
  * capture record is missing, stale, or foreign, the reuse runs the capture
  * steps (dependency install, then the suite re-run under NODE_V8_COVERAGE,

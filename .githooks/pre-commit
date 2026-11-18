@@ -69,7 +69,7 @@ if [ -z "$GITLEAKS_BIN" ] || ! "$GITLEAKS_BIN" version >/dev/null 2>&1; then
   exit 1
 fi
 
-# nocomments gate (ADR-0016): banned comment syntax on lines this commit adds.
+# nocomments gate: banned comment syntax on lines this commit adds.
 # Same marker discipline as the gitleaks gate — manual terminal commits are
 # exempt; .github/workflows/comment-gate.yml is the CI floor. Runs after the
 # gitleaks missing-binary branch above (environment errors surface first;
@@ -91,7 +91,7 @@ fi
 HO_SCRIPT="$(git rev-parse --show-toplevel)/.github/scripts/humanonlygate.mjs"
 if [ ! -f "$HO_SCRIPT" ]; then
   echo "humanonly-gate: agentic commit blocked — .github/scripts/humanonlygate.mjs is missing." >&2
-  echo "  The image-ownership gate (ADR-0058) cannot decide without it; do not bypass this gate." >&2
+  echo "  The image-ownership gate cannot decide without it; do not bypass this gate." >&2
   exit 1
 fi
 if ! "$NO_NODE" "$HO_SCRIPT" check --staged; then

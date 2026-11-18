@@ -23,7 +23,7 @@ test("#267 boundary: a clean non-ff reconcile-merges at the boundary itself — 
     assert.equal(r.exitCode, 0, err);
     assert.deepEqual(r.summary, { landed: 1, skipped: 0, absorbed: 0, failed: 0 });
     assert.equal(prompts.length, 1, "only the ticket session ran — the boundary landed the clean non-ff itself");
-    assert.match(err, /rebased onto main's tip and landed by fast-forward/, "the boundary takes the gated rebase path (ADR-0014 §1's rebase amendment)");
+    assert.match(err, /rebased onto main's tip and landed by fast-forward/, "the boundary takes the gated rebase path");
     assert.deepEqual(gh.closes.map((c) => c.number), [260], "the rebase landing still closes the ticket");
     assert.match(gh.closes[0].comment, /gated rebase/);
     assert.match(gh.closes[0].comment, /no agent session was spent/, "the rebase path also spends no agent session on the divergence");

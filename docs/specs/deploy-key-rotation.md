@@ -1,9 +1,9 @@
 # Spec: Host-side GitHub deploy-key rotation
 
-**Status:** Superseded · 2026-10-21 — [ADR-0012](../adr/0012-pat-is-the-sandbox-git-credential.md) retires the SSH deploy-key architecture this spec rotates around: GitHub access is fine-grained PATs over HTTPS, exclusively, and the PAT rotates by value swap in the credential-proxy store's `forwards.env` (`~/.sandcastle-secrets/forwards.env` — #357 deleted `.sandcastle/.env`) — no key material, no registration ceremony. Retained below unmodified as the record of the hand rotation it documents.
+**Status:** Superseded · 2026-10-21 — the move to fine-grained PATs over HTTPS retires the SSH deploy-key architecture this spec rotates around: GitHub access is fine-grained PATs over HTTPS, exclusively, and the PAT rotates by value swap in the credential-proxy store's `forwards.env` (`~/.sandcastle-secrets/forwards.env` — #357 deleted `.sandcastle/.env`) — no key material, no registration ceremony. Retained below unmodified as the record of the hand rotation it documents.
 **Was:** Draft for sign-off — written 2026-10-20 from a hand rotation performed that day (no ticket yet; `/to-tickets` once accepted).
 **Scope:** decision-complete design for `bin/rotate-deploy-key.sh`. This document changes no code.
-**Companions:** [`per-repo-deploy-key.md`](../research/per-repo-deploy-key.md) §4 (sandbox decision — **superseded 2026-10-20 by [ADR-0008](../adr/0008-deploy-key-in-sandbox.md)**, which puts the RW key in the sandbox under `/home/agent/.ssh`; this spec's rotation procedure is unchanged by that) and §6/§7 (the host-side key this spec rotates) · [ADR-0002](../adr/0002-env-single-source-no-inheritance.md) (the `.env` key gate, which deliberately does **not** cover this credential — amended with the file carrier) · [GLOSSARY.md](../../GLOSSARY.md)
+**Companions:** [`per-repo-deploy-key.md`](../research/per-repo-deploy-key.md) §4 (sandbox decision — **superseded 2026-10-20**, putting the RW key in the sandbox under `/home/agent/.ssh`; this spec's rotation procedure is unchanged by that) and §6/§7 (the host-side key this spec rotates) · the `.env` key gate, which deliberately does **not** cover this credential · [GLOSSARY.md](../../GLOSSARY.md)
 
 ## 1. Purpose
 
@@ -23,7 +23,7 @@ So the problem is not "write a rotation script". It is: **give rotation an order
 
 **In scope:** the host-side SSH deploy key used by a git checkout of this repo (or any repo) to read and write over `git@github.com:<owner>/<repo>.git`; generation, registration, verification, repointing, revocation, and the reporting of all five; a `--check` mode that verifies without rotating.
 
-**Out of scope:** the sandbox's *use* of the key (ADR-0008 mounts `.sandcastle/ssh/`; this spec still adds no key material to committed files — the copy is generated and gitignored); `GH_TOKEN` / PATs and any fine-grained-PAT migration (research §4's "better lever", tracked separately); SSH certificate authorities and org-level SSH keys; GitHub App tokens; rotating the *host's personal* account key (only repo-scoped keys are handled); `known_hosts` provisioning beyond a preflight assertion (§11.3).
+**Out of scope:** the sandbox's *use* of the key (the sandbox mounts `.sandcastle/ssh/`; this spec still adds no key material to committed files — the copy is generated and gitignored); `GH_TOKEN` / PATs and any fine-grained-PAT migration (research §4's "better lever", tracked separately); SSH certificate authorities and org-level SSH keys; GitHub App tokens; rotating the *host's personal* account key (only repo-scoped keys are handled); `known_hosts` provisioning beyond a preflight assertion (§11.3).
 
 **Hard non-goal:** making push possible from inside the container. `bin/rotate-deploy-key.sh` refuses to run in a sandbox (§11.5).
 
@@ -177,7 +177,7 @@ The invariant behind the matrix: **at no point does the host hold zero working k
 2. **Fresh pair per rotation, nonce in the path.** No reuse, no overwrite prompt, no in-place edit — the only structural defence against trap 4 (§research 6.2).
 3. **`known_hosts` preflight.** Assert `github.com` is already present; if not, print GitHub's published fingerprints and refuse. Never `StrictHostKeyChecking=no`.
 4. **One admin refusal, both identities named.** Following the repo's one-refusal convention (`bin/lib/keygate.sh`): a single message naming the repo, the missing permission, the host identity, and the exact remedy, rather than a `gh` 403 surfacing mid-rotation.
-5. **Refuses to run inside a sandbox.** Detect container markers (`/.dockerenv`, `/.containerenv`, or a `/home/agent` HOME with no `~/.ssh/repos`) and exit 2 with a pointer to ADR-0008. The container holds a **copy** for git; rotation — generate, register, revoke — stays a host act, because the revoke step is irreversible and must never be reachable from a sandboxed agent.
+5. **Refuses to run inside a sandbox.** Detect container markers (`/.dockerenv`, `/.containerenv`, or a `/home/agent` HOME with no `~/.ssh/repos`) and exit 2 with a pointer to the sandbox policy. The container holds a **copy** for git; rotation — generate, register, revoke — stays a host act, because the revoke step is irreversible and must never be reachable from a sandboxed agent.
 6. **No global git config writes.** `--global` is refused outright: a host-wide `core.sshCommand` would route every repo on the machine through one repo's deploy key — the same scope-widening §4 rejects for the sandbox, applied to the host.
 
 ## 12. Testing
@@ -216,6 +216,5 @@ Safe to re-run at any time: state is read from GitHub and git config (I3), so an
 
 - [`docs/research/per-repo-deploy-key.md`](../research/per-repo-deploy-key.md) — §4 (superseded), §6 (the 2026-10-20 host rotation, the four traps, the orphan), §7 (the reversal).
 - [`docs/specs/install-refactor.md`](install-refactor.md) §5/§6 — module ownership and the one-refusal convention this spec borrows.
-- [ADR-0002](../adr/0002-env-single-source-no-inheritance.md) — the `.env` key gate, deliberately not extended to host keys (§3 out of scope).
-- [ADR-0004](../adr/0004-launchers-live-in-bin.md) — why this script lives in `bin/` and why it is nonetheless installer-private.
+- The `.env` key gate is deliberately not extended to host keys (§3 out of scope); this script lives in `bin/` and is installer-private.
 - GitHub: [deploy keys API](https://docs.github.com/en/rest/deploy-keys), [SSH key fingerprints](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints), [`ssh_config(5)` `IdentitiesOnly`](https://man.openbsd.org/ssh_config#IdentitiesOnly).

@@ -9,7 +9,7 @@ afkslice_render_dockerfile() {
   pimirror_stamp_append "$AFK_DF" Dockerfile.afk.tpl "$PIMIRROR_TPL_SHA_DOCKERFILE_AFK"
   if git ls-files --error-unmatch "$AFK_DF" >/dev/null 2>&1; then
     git rm --cached --quiet "$AFK_DF"
-    info "$AFK_DF untracked (ADR-0010: re-rendered from your host pi version every provision/launch) — commit the untracking."
+    info "$AFK_DF untracked (re-rendered from your host pi version every provision/launch) — commit the untracking."
   fi
 }
 

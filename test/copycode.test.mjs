@@ -60,7 +60,7 @@ test("the sync target is user-scope: the start-time stage copies the extensions 
 
 test("the pane's settings put message text and code on column 0 — the copy path cannot fix a gutter it does not render", () => {
 	const settings = JSON.parse(readFileSync(join(ROOT, ".sandcastle", ".pi", "agent", "settings.json"), "utf8"));
-	assert.equal(settings.outputPad, 0, "pi renders every message body through new Markdown(text, outputPad, ...); a 1-column gutter survives into the clipboard and breaks a shebang's column 0 (#258, ADR-0036)");
+	assert.equal(settings.outputPad, 0, "pi renders every message body through new Markdown(text, outputPad, ...); a 1-column gutter survives into the clipboard and breaks a shebang's column 0 (#258)");
 	assert.equal(settings.markdown?.codeBlockIndent, "", "the code block's own indent is a separate indent from the gutter; both must be empty");
 	const tui = readFileSync(TUI, "utf8");
 	assert.match(tui, /cp -f \/home\/agent\/workspace\/\.sandcastle\/\.pi\/agent\/settings\.json \/home\/agent\/\.pi\/agent\/settings\.json/, "the setting reaches the container through the start-time stage copy, so it needs no image rebuild — but it does need that copy to stay");});

@@ -1,6 +1,6 @@
 # credential-proxy
 
-The credential-proxy keeps provider keys out of the sandboxes: model traffic is forwarded through a local proxy, and the sandboxes see only the declared forwards. This folder holds the service's tracked sources in `src/` and its tests in `test/`; the provisioned repos receive the lifecycle modules rendered at `.sandcastle/` (ADR-0024, ADR-0028).
+The credential-proxy keeps provider keys out of the sandboxes: model traffic is forwarded through a local proxy, and the sandboxes see only the declared forwards. This folder holds the service's tracked sources in `src/` and its tests in `test/`; the provisioned repos receive the lifecycle modules rendered at `.sandcastle/`.
 
 ## What crosses the seam
 
@@ -44,7 +44,7 @@ Every store-dir default — each subcommand's `--store-dir`, and every module ca
 
 **`loadForwards({ storeDir?, exclude? })`** (forwards.mjs) → `name → value` read from the store's `forwards.env`: 0600 required, empty values refused, names off the `FORWARDABLE_NAMES` allowlist dropped with a stderr note, `exclude` removed, missing file → `{}`.
 
-**`planEnv({ declared, forwards, exclude })`** (forwards.mjs) → `{ forwarded, toDelete, undeclared }`: `forwarded` is declared ∩ supplied; `toDelete` is every declared name, and the runner applies it *before* filling `forwarded` — delete-before-ambient-fill, so a declared name can never fall through to an ambient host value (ADR-0002, ADR-0022). It refuses through `ProxyConfigError` before any plan is returned: a declared name that is not a shell-shaped identifier; a declared name on the process-critical denylist (`AMBIENT_DENYLIST`) — refused for deletion *and* forwarding, since deleting it would break the runner's own process; and a declared-and-supplied name whose supplied value is empty.
+**`planEnv({ declared, forwards, exclude })`** (forwards.mjs) → `{ forwarded, toDelete, undeclared }`: `forwarded` is declared ∩ supplied; `toDelete` is every declared name, and the runner applies it *before* filling `forwarded` — delete-before-ambient-fill, so a declared name can never fall through to an ambient host value. It refuses through `ProxyConfigError` before any plan is returned: a declared name that is not a shell-shaped identifier; a declared name on the process-critical denylist (`AMBIENT_DENYLIST`) — refused for deletion *and* forwarding, since deleting it would break the runner's own process; and a declared-and-supplied name whose supplied value is empty.
 
 **State the service owns**
 
@@ -79,7 +79,6 @@ Every store-dir default — each subcommand's `--store-dir`, and every module ca
 
 ## Index
 
-- **ADRs**: 0020 (credential proxy, declared-name forward), 0021 (gates stay in `bin/lib`, provisioned seam), 0024 (this folder; supersedes 0021's location ruling), 0028 (`src/` + `test/`).
 - **Spec**: `docs/specs/install-refactor.md` (store layout, migration ladder).
 - **Suites**: `node --test "credential-proxy/test/*.test.mjs"` from the repo root (the root sweep `npm test` includes the same glob; `test/testglob.test.mjs` guards the glob list).
 - **Tests**: `test/proxylifecycle.test.mjs` (end-to-end offline lifecycle, parity pin), `test/forwards.test.mjs` (forward manifest + env planning), plus gate suites `test/envcheck.test.mjs`, `test/keygatephase.test.mjs`, and `test/refusalshape.test.mjs` (the launch refusals).

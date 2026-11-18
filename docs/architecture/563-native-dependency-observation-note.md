@@ -1,8 +1,8 @@
 # Observation note — the shared node_modules is a dynamic-runtime dependency, and one stall is unexplained (#563)
 
-Status: **evidence and a ledger, not a decision.** The decisions live in
-[ADR-0049](../adr/0049-the-shared-node-modules-carries-every-platform.md); this note keeps the two
-things an ADR should not carry — an incident this repo cannot explain, and the list of fragility
+Status: **evidence and a ledger, not a decision.** The behaviour lives in
+`bin/lib/nodedeps.sh`; this note keeps the two
+things code and tests should not carry — an incident this repo cannot explain, and the list of fragility
 this design *accepts* rather than removes.
 
 ## Q1 — What actually happened during the ten-minute stall?
@@ -25,7 +25,7 @@ needed a network.
 i.e. the only place a silent block could have been — was `ls -1 … | paste -sd ' ' -` in the old
 `nd_found`, formatting the "found:" list. BSD `paste` and GNU `paste` disagree about `-`. It is now
 `tr` only, so the question cannot be re-asked on the same code. Nobody took a trace of the original
-run, so this remains unproven, and ADR-0049 claims only what is true by construction: no external
+run, so this remains unproven, and `bin/lib/nodedeps.sh` claims only what is true by construction: no external
 call on the launch path is unbounded, and no step on it is silent.
 
 **What would settle it.** A trace. Any future stall of the repair path is diagnosed from the
@@ -44,7 +44,7 @@ This is structural, not bad luck. The ledger of the surfaces that remain:
 | failure surface | why it exists | guarded now by | removed entirely by |
 | --- | --- | --- | --- |
 | install on either side prunes the other platform's binary | npm installs only `process.platform`'s optional dep | additive ensure at both launch gates; installer banner forbids `npm install`/`npm ci` inside the sandbox | vendoring both binaries and pointing `ESBUILD_BINARY_PATH` at them |
-| one tree, two runtimes | the repo is bind-mounted into the container | one platform package per platform that reads the tree (ADR-0049) | running esbuild only inside the container |
+| one tree, two runtimes | the repo is bind-mounted into the container | one platform package per platform that reads the tree | running esbuild only inside the container |
 | require-time resolution makes a half-written package a load error | esbuild resolves its binary from the package directory | staged publish: `.nd-stage-*` → rename, `.nd-lock-*` serialization, existence check as the last word | the same vendored-binary path |
 | `--offline` can miss | npm's cache is keyed by the registry URL, so a registry change invalidates it | one `--prefer-offline` escalation, then a refusal naming the exact by-hand command | no npm on the launch path |
 | a container-side `npm ci` still flips the tree | that is `npm ci`'s documented contract | the next host launch re-adds the package from cache in under a second | one runtime, or a per-platform tree |
@@ -78,6 +78,6 @@ emulated-VM arch case (`RPI_CONTAINER_PLATFORM` override stays). The `paste` sta
 equally unexplained — #564 rewrote the module around it without reproducing it; a future stall is
 still diagnosed from the launch's own trace, never from this note.
 
-**Scope.** ADR-0049's contract is esbuild's platform packages only. A compiled addon in the same
+**Scope.** The contract of `bin/lib/nodedeps.sh` is esbuild's platform packages only. A compiled addon in the same
 tree (`better-sqlite3`, `sharp`, rollup's native set) would have its own version of every row above
 and needs its own audit; nothing here implies the shared tree is dual-platform in general.

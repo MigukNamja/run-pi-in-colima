@@ -1,23 +1,23 @@
 #!/usr/bin/env bash
-# The push is this repo's enforcement boundary (#416, ADR-0033).
+# The push is this repo's enforcement boundary (#416).
 #
 # GitHub Actions is usage-blocked on this private repo, so the checks that used
 # to run on a runner run here instead — for every committer, agent or human,
-# over exactly the commits being pushed: the comment gate (ADR-0016), the
-# gitleaks scan, the assertion floor, the ccn census, the file-length ceiling
-# (ADR-0059), the complexity baseline and the change-scoped suite (ADR-0057). The executor is
+# over exactly the commits being pushed: the comment gate, the
+# gitleaks scan, the assertion floor, the ccn census, the file-length ceiling,
+# the complexity baseline and the change-scoped suite. The executor is
 # .github/scripts/verify-local.sh --strict, the same commands the workflows'
 # jobs carried; --strict turns "no tool here" into a failed step, because with
 # no runner there is no second chance at an unrecoverable leak.
 #
-# The repowise health ratchet (ADR-0032) stays advisory about ENVIRONMENT only:
+# The repowise health ratchet stays advisory about ENVIRONMENT only:
 # with no tool installed it prints the pinned install line and the push
 # proceeds, because shape debt is recoverable by the next commit. A finding it
 # does report blocks, exactly as before.
 #
 # Bypass residual: `git push --no-verify` skips this file entirely and nothing
 # backstops it (the repo runs no server-side hooks). It is documented in
-# ADR-0033 as accepted, not fixed.
+# docs/architecture/gates.md as accepted, not fixed.
 
 set -u
 

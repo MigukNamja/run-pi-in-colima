@@ -3,7 +3,7 @@
  * The change-scoped selector #523 gives `npm run verify`: it resolves the
  * domains a diff touches, names every domain it does not run and why, and
  * executes the selected domains' suites plus the always-run contract group.
- * `plan --fallback-all` answers the push gate's scoped-vs-all question (ADR-0057)
+ * `plan --fallback-all` answers the push gate's scoped-vs-all question
  * with a one-line stdout protocol — exactly `scoped` or `all`, driven by the same
  * manifest the general planning path reads; anything else the hook treats as all.
  * Exit vocabulary mirrors verify-local's: 0 ran and passed, 1 refused or could

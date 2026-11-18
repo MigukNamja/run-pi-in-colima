@@ -91,7 +91,7 @@ test("#617 no pending pick — a pick-less in-container advance is ephemeral: th
     const r = s.render();
     assert.equal(r.status, 0, r.stderr);
     const live = readJson(s.livePath);
-    assert.equal(live.advisor, "greenpt/kimi-k3", "a live advance that never became a durable pick cannot be carried across a boot (ADR-0054 §Decision.4) — the staged copy wins");
+    assert.equal(live.advisor, "greenpt/kimi-k3", "a live advance that never became a durable pick cannot be carried across a boot — the staged copy wins");
   } finally {
     s.cleanup();
   }

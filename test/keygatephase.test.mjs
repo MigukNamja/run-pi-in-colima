@@ -86,7 +86,7 @@ test("#131/#357: a fresh repo with no store warns-and-continues — no credentia
   try {
     const { r } = runPhase(repo);
     assert.equal(r.status, 0, `the store-absent posture must not refuse provisioning: ${r.stderr}`);
-    assert.match(r.stdout, /no credential-proxy store at .* — the store is the one credential source \(ADR-0020\); provisioning continues, launching does not\./);
+    assert.match(r.stdout, /no credential-proxy store at .* — the store is the one credential source; provisioning continues, launching does not\./);
     assert.match(r.stdout, /run bin\/bootstrap-store\.sh \(it prompts for the keys and writes the store, 0600, outside the repo/);
     assert.match(r.stdout, /bin\/migrate-proxy-stage1\.sh/, "the legacy-.env remedy is named");
     assert.match(r.stdout, /bin\/tui\.sh \/ bin\/afk\.sh refuse to launch until it is live/, "the fail-closed launch boundary is stated");
@@ -105,7 +105,7 @@ test("#131: the happy path — write-once .env untouched, .env.example user bloc
       "# Copied provider key (declared by your models.json as ${GREENPT_API_KEY}) — REQUIRED:",
       "# paste the real key (0600, gitignored; the installer never writes this file).",
       "GREENPT_API_KEY=",
-      "# The sandbox's ONE GitHub credential (ADR-0012) — required: every provisioning",
+      "# The sandbox's ONE GitHub credential — required: every provisioning",
       "# ships the AFK slice (github-issues tracker + bin/afk.sh), and git inside the",
       "# sandbox (push/fetch over HTTPS) rides this same token via the baked credential",
       "# helper. Use a FINE-GRAINED PAT, not a classic one and not gh CLI's gho_ token:",
@@ -247,7 +247,7 @@ test("#131/#357: GH_TOKEN keeps its separate refusal, store-shaped — the forwa
     const { r } = runPhase(repo);
     assert.notEqual(r.status, 0, "a store without the GH_TOKEN forward must refuse (every provisioning ships the AFK slice)");
     assert.match(r.stderr, /GH_TOKEN is required for this launch but not supplied by .*forwards\.env/);
-    assert.match(r.stderr, /the one source of the value in proxy mode \(ADR-0020\)/);
+    assert.match(r.stderr, /the one source of the value in proxy mode/);
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }

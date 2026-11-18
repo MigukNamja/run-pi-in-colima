@@ -126,5 +126,5 @@ fi
 if [ "${#SKIPPED[@]}" -gt 0 ]; then
   printf '   skipped: %s (install the tool to cover them)\n' "${SKIPPED[*]}"
 fi
-printf '   local only — GitHub Actions is usage-blocked here, so this IS the executor (ADR-0033); the macOS divergences still need a Mac\n'
+printf '   local only — GitHub Actions is usage-blocked here, so this IS the executor; the macOS divergences still need a Mac\n'
 exit 0

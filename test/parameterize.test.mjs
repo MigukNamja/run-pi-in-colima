@@ -38,9 +38,9 @@ const EXPECTED = `import { run, pi } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 import { existsSync } from "node:fs";
 
-// Security guard (docs/specs/install-refactor.md §6, ADR-0002): host env
+// Security guard (docs/specs/install-refactor.md §6): host env
 // values must NEVER reach the container — key values come only from the
-// credential-proxy store (ADR-0020). Deleting these kills the only leak
+// credential-proxy store. Deleting these kills the only leak
 // path: an inherited host variable falling through to the container.
 // One delete per copied provider's key (#91), derived from the same parse
 // the installer gates with — plus GH_TOKEN.
@@ -48,7 +48,7 @@ delete process.env.GREENPT_API_KEY;
 delete process.env.TENSORX_API_KEY;
 delete process.env.GH_TOKEN;
 
-// Config staging (ADR-0007): the provisioned config is mounted read-only
+// Config staging: the provisioned config is mounted read-only
 // at /home/agent/.sandcastle-config/ and the image's ENTRYPOINT wrapper
 // copies it into /home/agent/.pi/agent/ at container start — nothing
 // config-ish is baked, so provider/advisor edits take effect on the next
@@ -63,7 +63,7 @@ const configMounts = [
   ...(existsSync(".sandcastle/advisor.json")
     ? [{ hostPath: ".sandcastle/advisor.json", sandboxPath: "/home/agent/.sandcastle-config/advisor.json", readonly: true }]
     : []),
-  // Git credential (ADR-0012): none — the fine-grained PAT (GH_TOKEN, via the
+  // Git credential: none — the fine-grained PAT (GH_TOKEN, via the
   // runner env) rides the helper baked into the image at build time.
 ];
 

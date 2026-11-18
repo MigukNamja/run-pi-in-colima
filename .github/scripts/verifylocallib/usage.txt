@@ -17,15 +17,14 @@ steps:
               the ADR-NNNN citation count stays at or under its shrink-only ceiling (#688)
   workflows   workflow-lint.yml    — actionlint over .github/workflows
   health      quality-gate.yml     — repowise ratchet, origin/main...HEAD, then the
-              touched-file floor (ADR-0056): every file the range touches must
+              touched-file floor: every file the range touches must
               carry no introduced finding at medium severity or above
   ccn         test.yml             — the per-function census over the whole tree:
               every function at most CCN 10 and 50 lines, the over-count held
               to the shrink-only ratchet in .functionlength-baseline.json
-              (ADR-0055)
   filelength  test.yml             — every judged file at most 150 code lines,
               JSON at 400; new files absolutely, baselined ones against the
-              shrink-only ratchet in .filelength-baseline.json (ADR-0059)
+              shrink-only ratchet in .filelength-baseline.json
   reachability (advisory)           — which complex touched functions no test
               reaches, and what the tool's claim rests on (measured / estimated
               pairing / unverified); findings never fail (#646)
@@ -46,7 +45,7 @@ env:
                 (default 600s); a hint killed at the bound is a provisioning failure
   VERIFY_HEAD   head ref the health step judges (default HEAD) — the AFK boundary
                 pins it to afk/staging over the merge-base, so only the branch's own
-                changes are judged (ADR-0042)
+                changes are judged
   VERIFY_LOG    where the suite's TAP log lands (default a temp file)
   VERIFY_DOMAIN_TIMEOUT_SECS  each domain suite entry's deadline (default 180s);
                 the deadline kills the domain's whole process group and records

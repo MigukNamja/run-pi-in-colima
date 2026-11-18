@@ -1,6 +1,6 @@
 /**
  * Service-folder family — the rendered-copy byte-identity suite
- * (ADR-0028/0030).
+ *.
  *
  * Every module mapped to a service folder must be tracked in that folder and
  * its rendered `.sandcastle` copy must match its source byte-for-byte, or —
@@ -69,7 +69,7 @@ function assertModuleCopy(module, { folderByModule, counts, buffers, renders, pi
   const source = isTpl ? tplSource : plain;
   assert.equal(
     counts.get(source), 1,
-    `${plain}${isTpl ? "" : ` (or ${tplSource})`} is not tracked — the ship mapping promises this module from ${folder}, so the source lives in ${folder}/src/ and the rendered copy is what ships (ADR-0028/0030)`,
+    `${plain}${isTpl ? "" : ` (or ${tplSource})`} is not tracked — the ship mapping promises this module from ${folder}, so the source lives in ${folder}/src/ and the rendered copy is what ships`,
   );
   const rendered = `.sandcastle/${module}`;
   if (module === "tui.mts") return;
@@ -81,25 +81,25 @@ function assertModuleCopy(module, { folderByModule, counts, buffers, renders, pi
     const srcText = buffers.get(source).toString("utf8");
     assert.ok(
       PLACEHOLDER.test(srcText),
-      `${source} carries the .tpl render-input marker but no __NAME__ placeholder — render-equivalence is the ADR-0030 branch for placeholder-carrying rendered sources, and this file does not qualify`,
+      `${source} carries the .tpl render-input marker but no __NAME__ placeholder — render-equivalence is the branch for placeholder-carrying rendered sources, and this file does not qualify`,
     );
     const goldenPath = join(TEMPLATES_FIXTURES, `${module}.golden`);
     const golden = buffers.get(`test/fixtures/templates/${module}.golden`);
     const bytes = renders.get(module);
     assert.ok(
       bytes.equals(golden),
-      `${source} rendered with the frozen value set drifted from the frozen golden ${goldenPath} — templategolden and this guard share the reference renders, never a second renderer (ADR-0030)`,
+      `${source} rendered with the frozen value set drifted from the frozen golden ${goldenPath} — templategolden and this guard share the reference renders, never a second renderer`,
     );
     assert.ok(
       buffers.get(rendered).equals(golden),
-      `${rendered} has drifted from the ${source} render — edit the folder source and re-provision (bin/init-repo.sh), never the rendered copy (ADR-0030). Recipe: ${GUIDE}`,
+      `${rendered} has drifted from the ${source} render — edit the folder source and re-provision (bin/init-repo.sh), never the rendered copy. Recipe: ${GUIDE}`,
     );
   } else {
     assert.deepEqual(
       buffers.get(rendered),
       module === "pipatch.mjs" ? pipatchRender : buffers.get(source),
       module === "pipatch.mjs"
-        ? `${rendered} has drifted from the assembled render of tui-run/src/pipatch-cli.mjs and its split siblings (bin/lib/pipatchrender.sh) — edit the folder sources and re-provision (bin/init-repo.sh), never the rendered copy (#665, ADR-0030). Recipe: ${GUIDE}`
+        ? `${rendered} has drifted from the assembled render of tui-run/src/pipatch-cli.mjs and its split siblings (bin/lib/pipatchrender.sh) — edit the folder sources and re-provision (bin/init-repo.sh), never the rendered copy (#665). Recipe: ${GUIDE}`
         : `${rendered} has drifted from ${source} — edit the service folder and re-provision (bin/init-repo.sh), never the rendered copy. Recipe: ${GUIDE}`,
     );
   }

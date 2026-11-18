@@ -71,7 +71,7 @@ test("#334/#357 structural pins — the store branch is the only gate; modelsfil
   assert.match(reprovision, /RPI_PROXY_STORE_DIR="\$E2E_PROXY_STORE_DIR" bash "\$INSTALLER"/, "the installer re-run receives the store");
   assert.match(reprovision, /launcher_preflight \|\| exit 1/, "the 4/4 matrix is the no-arg launcher_preflight (#357: the store derives the names)");
   assert.match(reprovision, /\.env\.example exists after re-provisioning/, "#357: the scenario asserts the installer never writes .env.example");
-  assert.match(reprovision, /proxy mode \(ADR-0020\): provider values live in the store/, "5/6 asserts it passed in proxy mode, not by legacy fall-through");
+  assert.match(reprovision, /proxy mode: provider values live in the store/, "5/6 asserts it passed in proxy mode, not by legacy fall-through");
   const smoke = readFileSync(resolve(import.meta.dirname, "..", "test", "e2e", "smoke.sh"), "utf8");
   assert.match(smoke, /E2E_PROXY_STORE_DIR="\$WORK\/store"/, "the smoke hands the 3b store to 5/6");
   assert.match(smoke, /bin\/bootstrap-store\.sh/, "#357: the smoke pins the store-absent refusal naming the fresh-host remedy");
@@ -95,7 +95,7 @@ test("#337/#357: env_require_forward's missing-list die names the store and bin/
     assert.equal(r.status, 1, "a missing forward list must refuse");
     assert.match(r.stderr, /is required for this launch but no forward list exists at .*forwards\.env/);
     assert.match(r.stderr, /run bin\/bootstrap-store\.sh \(it writes the store's forwards\.env, 0600, outside the repo\), then re-run/);
-    assert.doesNotMatch(r.stderr, /Stage 1 \(ADR-0020\) keeps the value in both/);
+    assert.doesNotMatch(r.stderr, /Stage 1 keeps the value in both/);
     assert.doesNotMatch(r.stderr, /stage 2 owns removing it from \.env/);
     assert.doesNotMatch(r.stderr, /\.env\.example/);
   }, { forwards: null });

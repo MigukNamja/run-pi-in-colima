@@ -1,5 +1,5 @@
 /**
- * #657: the file-length pass (ADR-0059) — code at 150 lines, JSON data at
+ * #657: the file-length pass — code at 150 lines, JSON data at
  * 400, the generated JSONs excluded by name, the extensionless .githooks/
  * scripts and the awk/template files judged, and the shrink-only baseline:
  * a recorded file refuses only growth past its record, shrinking is free,

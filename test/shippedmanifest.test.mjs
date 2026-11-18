@@ -140,7 +140,7 @@ test("#384: shipmanifest_service_entries is the union — the AFK five plus the 
   }
 });
 
-test("#384/ADR-0024: shipmanifest_service_source names each module's source root for either shipping mode", () => {
+test("#384: shipmanifest_service_source names each module's source root for either shipping mode", () => {
   const dir = mkdtempSync(join(tmpdir(), "shipmanifest-svcsrc-"));
   try {
     const r = runModule({
@@ -159,7 +159,7 @@ test("#384/ADR-0024: shipmanifest_service_source names each module's source root
         "pipatch.mjs tui-run", "tui.mts tui-run", "tui-setup.mts tui-run", "tui-attachgate.mts tui-run", "tui-herdr.mts tui-run", "tui-tailscale.mts tui-run", "tui-launch.mts tui-run", "vmguard.mjs vmguard", "vmguard-docker.mjs vmguard",
         "main.mts .sandcastle",
       ].join("\n") + "\n",
-      "the AFK modules keep their ADR-0024/0027 answers through the general function; the rendered herdr modules answer their folder; the runner answers tui-run (ADR-0030); a plain scaffold module answers .sandcastle",
+      "the AFK modules keep their answers through the general function; the rendered herdr modules answer their folder; the runner answers tui-run; a plain scaffold module answers .sandcastle",
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -188,7 +188,7 @@ test("#363: the ship loop's #218 die text and -ef/cp semantics stay pinned in th
   );
 });
 
-test("#363/ADR-0024: the ship mapping names each module's source root — service folders render into .sandcastle/", () => {
+test("#363: the ship mapping names each module's source root — service folders render into .sandcastle/", () => {
   const dir = mkdtempSync(join(tmpdir(), "shipmanifest-src-"));
   try {
     const r = runModule({
@@ -199,7 +199,7 @@ test("#363/ADR-0024: the ship mapping names each module's source root — servic
     assert.equal(
       r.stdout,
       "afklock.mjs afk-run\nafksync.mjs afk-run\nafkqueue.mjs afk-run\nproxylifecycle.mjs credential-proxy\nproxylifecycle-shared.mjs credential-proxy\nproxylifecycle-cli.mjs credential-proxy\nforwards.mjs credential-proxy\nvmguard.mjs vmguard\ndiffcov.mjs afk-run\n",
-      "the proxy family ships from credential-proxy, the three runner modules from afk-run and the guard from vmguard (ADR-0024); the remaining modules keep the .sandcastle source root",
+      "the proxy family ships from credential-proxy, the three runner modules from afk-run and the guard from vmguard; the remaining modules keep the .sandcastle source root",
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

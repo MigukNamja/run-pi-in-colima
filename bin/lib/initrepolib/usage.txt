@@ -50,7 +50,7 @@ the #198 post-render wiring pass — the #189 launch guard, the #188
 afk/staging branch strategy + repo-owned end-of-run sync, and the #18
 errored-turn exit deferred until after that sync (#198: without it, every
 regeneration stripped the wiring — 6d55f9e turned main red). No other
-machinery (ADR-0003). Init runs in a scratch dir and its own
+machinery. Init runs in a scratch dir and its own
 files are copied in: the §6 key gate creates .sandcastle/ before
 provisioning and stock scaffold refuses when that directory exists, so
 in-repo init is impossible by design (the §4 fallback, made deterministic).
@@ -63,7 +63,7 @@ writes — is ONE command: build-if-needed (hash-gated via
 install-time build (both images); the launcher owns the run-time rebuild.
 
 Keys (docs/specs/install-refactor.md §6): the credential-proxy store
-(~/.sandcastle-secrets, ADR-0020) is the ONLY source. The store is written
+(~/.sandcastle-secrets) is the ONLY source. The store is written
 once by bin/bootstrap-store.sh (0600, outside the repo) and the key gate
 validates it before provisioning when it is live: every provider key the
 copied providers declare (derived from models.json by the parse owner)
@@ -96,7 +96,7 @@ What it does (one run, both slices):
        - .sandcastle/tui.mts (sandcastle interactive() entry: runs the pi TUI
          inside the container; head strategy bind-mounts THIS working tree,
          and ~/.agents/skills + ~/.pi/agent/agents are mounted read-only so
-         all your pi skills and agent definitions work (ADR-0009)) and
+         all your pi skills and agent definitions work) and
          bin/tui.sh (launcher). Re-running with new
          --model/--thinking rewrites both — no image rebuild needed.
   4. Key gate: validates the credential-proxy store when it is live
@@ -107,7 +107,7 @@ What it does (one run, both slices):
      each — skipped automatically when an image's inputs (its Dockerfile and
      the entrypoint script) did not change since the last successful build
      (tracked via .image-build-hash / .image-build-hash-afk). Config files
-     are NOT build inputs (ADR-0007): a provider/advisor edit takes effect
+     are NOT build inputs: a provider/advisor edit takes effect
      on the next container launch, with no rebuild.
 
   --clean runs none of the above: it uninstalls instead — removes .sandcastle/

@@ -1,5 +1,5 @@
 /**
- * The pre-night landing notice (#676, ADR-0062): which of tonight's queued
+ * The pre-night landing notice (#676): which of tonight's queued
  * tickets declare a scope a human has to land. Advisory by construction —
  * every failure arm is silence and exit 0, because AFK mode has nobody at the
  * terminal to answer. Exit 2 is the CLI's own bad usage, never a verdict.
@@ -70,7 +70,7 @@ export function landingsLines(issues) {
   const lines = [];
   if (needsHuman.length > 0) {
     lines.push(`${NOTICE_PREFIX}${needsHuman.length} of tonight's ${issues.length} queued tickets declare a scope a human has to land — ${needsHuman.join("; ")}`);
-    lines.push(`${NOTICE_PREFIX}the night works them anyway; the exit files a ready-for-human merge-blocked bug whose repair step is the morning (ADR-0061)`);
+    lines.push(`${NOTICE_PREFIX}the night works them anyway; the exit files a ready-for-human merge-blocked bug whose repair step is the morning`);
   }
   if (globs.length > 0) {
     lines.push(`${NOTICE_PREFIX}${globs.join("; ")} is a glob, which cannot be classified by name — declare literal paths`);

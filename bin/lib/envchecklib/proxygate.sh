@@ -8,7 +8,7 @@ env_valued_nonprovider_name() {
 
 env_valued_line_refusal() {
   local envf="$1" fwd="$2" mjs="$3" vocab="$4" name="$5"
-  ENV_PROXY_LINES+="  $name carries a value in $envf — in proxy mode the file holds names only: the ADR-0020 store is the one source of every container-env value, so $fwd (not $envf) must carry $name=value if the name forwards at all. The forwardable vocabulary is: $vocab. Move the value to $fwd (a name not yet listed there also needs a deliberate FORWARDABLE_NAMES change in $mjs) or delete the line from $envf, then re-run."$'\n'
+  ENV_PROXY_LINES+="  $name carries a value in $envf — in proxy mode the file holds names only: the credential-proxy store is the one source of every container-env value, so $fwd (not $envf) must carry $name=value if the name forwards at all. The forwardable vocabulary is: $vocab. Move the value to $fwd (a name not yet listed there also needs a deliberate FORWARDABLE_NAMES change in $mjs) or delete the line from $envf, then re-run."$'\n'
   ENV_PROXY_BAD=$((ENV_PROXY_BAD+1))
 }
 
@@ -23,7 +23,7 @@ env_refuse_proxy_valued_nonprovider_entries() {
     env_valued_line_refusal "$envf" "$fwd" "$ENV_FORWARD_MJS" "$ENV_FORWARD_VOCAB" "$name"
   done < <(env_declared_names "$envf")
   if [[ "$ENV_PROXY_BAD" -gt 0 ]]; then
-    env_die "credential-proxy gate: $ENV_PROXY_BAD valued non-provider line(s) in $envf — proxy mode is names-only, the ADR-0020 store is the one source of every container-env value:\n$ENV_PROXY_LINES"
+    env_die "credential-proxy gate: $ENV_PROXY_BAD valued non-provider line(s) in $envf — proxy mode is names-only, the credential-proxy store is the one source of every container-env value:\n$ENV_PROXY_LINES"
   fi
 }
 
@@ -90,7 +90,7 @@ env_refuse_proxy_forward_report() {
   local fwd="$1" n="$2" names="$3" valued="$4" declared="$5"
   local detail=""
   if [[ -n "$valued" ]]; then
-    detail+="  valued: $valued — the runner would inject the real key into the sandbox env (docker run -e); provider keys never forward (ADR-0020): the per-run sidecar alone holds them via provider-keys.env. Delete the line(s) from $fwd, then re-run."$'\n'
+    detail+="  valued: $valued — the runner would inject the real key into the sandbox env (docker run -e); provider keys never forward: the per-run sidecar alone holds them via provider-keys.env. Delete the line(s) from $fwd, then re-run."$'\n'
   fi
   if [[ -n "$declared" ]]; then
     detail+="  empty: $declared — an empty forward value refuses anyway, and the name must never sit in the forward list at all. Delete the line(s) from $fwd, then re-run."$'\n'

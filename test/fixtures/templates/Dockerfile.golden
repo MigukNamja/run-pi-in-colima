@@ -8,7 +8,7 @@ RUN apt-get update && apt-get install -y \
 
 RUN printf '%s\n' \
       '#!/bin/sh' \
-      '# git-credential-sandcastle — the sandbox git credential (ADR-0012).' \
+      '# git-credential-sandcastle — the sandbox git credential.' \
       '# Answers `git credential fill` ONLY for github.com, ONLY when' \
       '# GH_TOKEN is set: the fine-grained PAT is a github.com credential,' \
       '# and a helper that answers every host would hand it to any remote' \
@@ -236,7 +236,7 @@ RUN set -e; \
 
 RUN printf '%s\n' \
       '#!/bin/sh' \
-      '# sandcastle-hold.sh - the sandbox image CMD (issue #225, ADR-0013): PID 1' \
+      '# sandcastle-hold.sh - the sandbox image CMD (issue #225): PID 1' \
       '# that holds the container open and, on SIGTERM (docker stop), logs the' \
       '# tailnet node out BEFORE the container dies - immediate ephemeral-node' \
       '# removal instead of the ~30-60 min passive window. Best effort and' \
@@ -374,4 +374,4 @@ WORKDIR /home/agent
 
 ENTRYPOINT ["/usr/local/bin/sandcastle-entrypoint.sh"]
 CMD ["/usr/local/bin/sandcastle-hold.sh"]
-# ADR-0010 render stamp: tpl Dockerfile.tpl sha256:eec775849189f09f298ace5fdda6ac811938c1f4358b7216294c40f6e3497f74 — template changed? run bin/init-repo.sh
+# render stamp: tpl Dockerfile.tpl sha256:e67ecaf728ea254812f280386043a420a470cffd0d2c4dc95e5434d7f0223f2a — template changed? run bin/init-repo.sh
