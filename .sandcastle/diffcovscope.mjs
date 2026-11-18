@@ -16,6 +16,22 @@ export const SHELL_EXEMPT = new Map([
     "the local mirror's own step list — every gate step is wired here, so refusing it would refuse the act of adding a gate; executed by .github/scripts/test/verifylocal.test.mjs at 33 invocation sites",
   ],
   [
+    ".github/scripts/verifylocallib/steps.sh",
+    "the step bodies the mirror's entry sources, split out of verify-local.sh by #666; executed by test/verifylocal.test.mjs wherever it runs a step",
+  ],
+  [
+    ".github/scripts/verifylocallib/hints.sh",
+    "the hint arms the mirror's entry sources, split out of verify-local.sh by #666; executed by test/verifylocal.test.mjs",
+  ],
+  [
+    ".github/scripts/verifylocallib/deps.sh",
+    "the deps step the mirror's entry sources, split out of verify-local.sh by #666; executed by test/verifylocal.test.mjs",
+  ],
+  [
+    ".github/scripts/verifylocallib/tools.sh",
+    "the tool lookups the mirror's entry sources, split out of verify-local.sh by #666; executed by test/verifylocal.test.mjs on every run",
+  ],
+  [
     ".github/scripts/suite-log-verdict.sh",
     "the suite log verdict the mirror and the CI job both read; executed by test/suitelogverdict paths across citestjob, citripwire, domainmap, pushgate and verifylocal",
   ],

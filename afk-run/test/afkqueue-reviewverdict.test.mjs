@@ -126,3 +126,39 @@ test("#857 the retry prompt quotes the call-failed and subagent-instead reasons"
   const sub = await retried([...toolEvents("subagent", { args: { agent: "reviewer" } }), rawEvent({ type: "message_update" })]);
   assert.match(sub.prompts[1], /unreviewed \[subagent-instead\]: a subagent was used but a subagent does not count/);
 });
+
+test("#866 a session whose commits touch only Markdown owes no review, and that is logged as not-needed, never a failure", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 1, title: "the ticket" }] });
+    h.commitStagingAt(".gitignore", "seed", "bin/\n.sandcastle/\n");
+    const run = async ({ logging }) => {
+      logging.onAgentStreamEvent(rawEvent({ type: "message_update" }));
+      h.commitStagingAt("notes.md", "#1: prose", "words\n");
+      return SESSION;
+    };
+    const { r, err } = await runQ(h, { gh, run, unreviewed: true, sessionRetries: 0 });
+    assert.equal(r.summary.failed, 0);
+    assert.match(err, /^review: not-needed — .*all Markdown prose/m);
+    assert.doesNotMatch(err, /unreviewed/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#866 Markdown plus code still owes the review, and a call error stays call-failed", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 1, title: "the ticket" }] });
+    const run = async ({ logging }) => {
+      for (const e of toolEvents("skill", { isError: true, args: { name: "code-review" }, text: "skill exploded" })) logging.onAgentStreamEvent(e);
+      h.commitStagingAt("notes.md", "#1: prose", "words\n");
+      h.commitStagingAt("mod.mjs", "#1: code", "export const x = 1;\n");
+      return SESSION;
+    };
+    const { err } = await runQ(h, { gh, run, unreviewed: true, sessionRetries: 0 });
+    assert.match(err, /^review: call-failed — .*skill exploded/m);
+  } finally {
+    h.cleanup();
+  }
+});
