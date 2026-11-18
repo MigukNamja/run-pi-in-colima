@@ -47,6 +47,6 @@ export async function guardCommits({ runResult, mode, ticket, reviewed = true, o
     return { next: "failed", stopReason: "errored final turn", detail: `final model turn errored: ${turnError}` };
   }
   const aheadCount = stagingCommitsAfterSession(root);
-  if (aheadCount === null || aheadCount === "0") return noCommits({ blocked, mode, state, summary, errOut, escalate: aheadCount === null ? null : escalate });
+  if (aheadCount === null || aheadCount === "0") return noCommits({ blocked, mode, state, summary, errOut, escalate });
   return unreviewedOutcome({ mode, reviewed, observed, ticket, root, state, summary, errOut }) ?? { next: "sync" };
 }

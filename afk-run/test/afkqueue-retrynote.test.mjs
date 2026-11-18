@@ -82,7 +82,7 @@ test("#671 a skipped retry clears the note — a fresh ticket never inherits the
     };
     const { r, err } = await runQ(h, { gh, run, maxTickets: 2 });
     assert.equal(r.exitCode, 0, err);
-    assert.deepEqual(r.summary, { landed: 1, skipped: 1, absorbed: 0, failed: 0 });
+    assert.deepEqual(r.summary, { landed: 1, skipped: 1, absorbed: 0, failed: 0, escalated: 1 });
     assert.equal(prompts.length, 3);
     assert.match(prompts[1], /previous attempt on #671/);
     assert.doesNotMatch(prompts[2], /previous attempt/);

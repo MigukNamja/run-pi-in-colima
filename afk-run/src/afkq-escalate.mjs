@@ -1,10 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { OUTBOX_FILE } from "./afkq-constants.mjs";
-import { READY_LABEL } from "./afkq-labels.mjs";
+import { HUMAN_LABEL, labelNames, READY_LABEL } from "./afkq-labels.mjs";
 
 export const NEEDS_HUMAN_MARKER = "<!-- afk:needs-human -->";
-export const HUMAN_LABEL = "ready-for-human";
 const MAX_STEPS = 3;
 
 export function readOutboxNote(outboxDir, number) {
@@ -64,7 +63,7 @@ async function currentFacts(gh, ticket) {
   try {
     const parsed = JSON.parse(await gh(["issue", "view", String(ticket), "--json", "labels,comments"]));
     return {
-      labels: (parsed?.labels ?? []).map((l) => String(l?.name ?? l)),
+      labels: labelNames(parsed),
       marked: (parsed?.comments ?? []).some((c) => String(c?.body ?? "").includes(NEEDS_HUMAN_MARKER)),
     };
   } catch {
@@ -82,10 +81,9 @@ async function postHandoff({ gh, ticket, body, errOut }) {
   }
 }
 
-async function swapLabels({ gh, ticket, summary, errOut }) {
+async function swapLabels({ gh, ticket, errOut }) {
   try {
     await gh(["issue", "edit", String(ticket), "--add-label", HUMAN_LABEL, "--remove-label", READY_LABEL]);
-    summary.escalated = (summary.escalated ?? 0) + 1;
     return "relabeled ready-for-human";
   } catch (e) {
     errOut.write(`AFK queue: escalating #${ticket} — the ${HUMAN_LABEL} relabel failed (${e?.message ?? e}); the ticket stays ${READY_LABEL} and is not re-picked this invocation.\n`);
@@ -93,16 +91,26 @@ async function swapLabels({ gh, ticket, summary, errOut }) {
   }
 }
 
+async function handoffOnce({ gh, ticket, facts, state, body, errOut }) {
+  const posted = (state.handoffPosted ??= new Set());
+  if (facts.marked || posted.has(ticket)) return null;
+  const done = await postHandoff({ gh, ticket, body, errOut });
+  if (done) posted.add(ticket);
+  return done;
+}
+
+const alreadySwapped = (labels) => labels !== null && labels.includes(HUMAN_LABEL) && !labels.includes(READY_LABEL);
+
 export async function escalateTicket({ gh, ticket, why, tried, outboxDir, errOut, state, summary, note = null }) {
-  (state.escalated ??= new Set()).add(ticket);
+  const first = !(state.escalated ??= new Set()).has(ticket);
+  state.escalated.add(ticket);
   state.tried.add(ticket);
   const facts = await currentFacts(gh, ticket);
-  const swapped = facts.labels !== null && facts.labels.includes(HUMAN_LABEL) && !facts.labels.includes(READY_LABEL);
   const body = escalationComment({ ticket, why, tried, note: note ?? readOutboxNote(outboxDir, ticket) });
-  const done = [
-    facts.marked ? null : await postHandoff({ gh, ticket, body, errOut }),
-    swapped ? null : await swapLabels({ gh, ticket, summary, errOut }),
-  ].filter(Boolean);
+  const commented = await handoffOnce({ gh, ticket, facts, state, body, errOut });
+  const relabeled = alreadySwapped(facts.labels) ? null : await swapLabels({ gh, ticket, errOut });
+  const done = [commented, relabeled].filter(Boolean);
+  if (first && done.length > 0) summary.escalated = (summary.escalated ?? 0) + 1;
   if (done.length > 0) errOut.write(`AFK queue: #${ticket} needs a human — ${done.join(" and ")}; the ticket stays open.\n`);
 }
 

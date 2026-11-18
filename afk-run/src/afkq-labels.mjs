@@ -2,11 +2,14 @@ import { appendFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
 export const READY_LABEL = "ready-for-agent";
+export const HUMAN_LABEL = "ready-for-human";
 export const TITLE_MAP_REL = join(".sandcastle", "logs", "titles.tsv");
+
+export const labelNames = (parsed) => (parsed?.labels ?? []).map((l) => String(l?.name ?? l));
 
 export async function ghIssueLabels(gh, number) {
   const parsed = JSON.parse(await gh(["issue", "view", String(number), "--json", "labels,state"]));
-  const labels = (parsed?.labels ?? []).map((l) => String(l?.name ?? l));
+  const labels = labelNames(parsed);
   return { labels, state: String(parsed?.state ?? "OPEN").toUpperCase() };
 }
 

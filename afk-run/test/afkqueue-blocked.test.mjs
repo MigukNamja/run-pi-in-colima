@@ -60,7 +60,7 @@ test("#698: a worktree without the declared set (a scaffolded repo) never invent
     const prompts = [];
     const run = fakeRun(h, [], prompts);
     const { r, err } = await runQ(h, { gh, run, agent: denialSession() });
-    assert.deepEqual(r.summary, { landed: 0, skipped: 1, absorbed: 0, failed: 0 }, "no set, no lock claim: the empty session skips on the no-commit path");
+    assert.deepEqual(r.summary, { landed: 0, skipped: 1, absorbed: 0, failed: 0, escalated: 1 }, "no set, no lock claim: the empty session skips on the no-commit path");
     assert.doesNotMatch(err, /blocked — a write to the human-only path/);
   } finally {
     h.cleanup();

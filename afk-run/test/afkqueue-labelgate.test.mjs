@@ -1,12 +1,8 @@
-/**
- * Seam: the runner re-reads ticket labels at its decision points (#815) and
- * hands a blocked ticket to a human (#816): relabel plus one standalone comment.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fixture, fakeGh, fakeRun, agentSession, runQ } from "./afkqueue-helpers.mjs";
+import { fakeGh, fakeRun, runQ, writeNote, fixture, agentSession } from "./afkqueue-helpers.mjs";
 
 const DECLARED = "bin/lib/tpl/Dockerfile.tpl";
 
@@ -120,8 +116,30 @@ test("#816 a failed handoff comment never blocks the relabel, and a failed relab
     const { r, err } = await runQ(h2, { gh, run: fakeRun(h2, []), agent: denial });
     assert.equal(r.exitCode, 0, err);
     assert.match(err, /the ready-for-human relabel failed/);
-    assert.equal(r.summary.escalated ?? 0, 0);
+    assert.equal(r.summary.escalated, 1, "the comment alone counts");
   } finally {
     h2.cleanup();
   }
 });
+
+test("#815 a ticket relabeled after a failed session gets no retry and no failure", async () => {
+  const h = fixture();
+  try {
+    const issues = [ready(1, "a")];
+    const gh = fakeGh({ issues });
+    let calls = 0;
+    const run = async () => {
+      calls++;
+      issues[0].labels = ["needs-info"];
+      throw new Error("session exploded");
+    };
+    const { r, err } = await runQ(h, { gh, run });
+    assert.equal(r.exitCode, 0, err);
+    assert.equal(calls, 1);
+    assert.equal(r.summary.failed, 0);
+    assert.match(err, /#1 no longer ready-for-agent \(labels now: needs-info\) — skipped/);
+  } finally {
+    h.cleanup();
+  }
+});
+
