@@ -11,10 +11,13 @@ function testFiles() {
   return repoFiles(["*.test.mjs"], ROOT);
 }
 
-test("the npm-test globs sweep every *.test.mjs in the tree — a new service folder joins by name or its suites silently never run (#679: an unstaged one counts)", () => {
+function npmTestGlobs() {
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
-  const raw = pkg.scripts.test.match(/"([^"]+\.test\.mjs)"/g) ?? [];
-  const globs = raw.map((g) => g.slice(1, -1));
+  return (pkg.scripts.test.match(/"([^"]+\.test\.mjs)"/g) ?? []).map((g) => g.slice(1, -1));
+}
+
+test("the npm-test globs sweep every *.test.mjs in the tree — a new service folder joins by name or its suites silently never run (#679: an unstaged one counts)", () => {
+  const globs = npmTestGlobs();
   assert.ok(globs.length >= 1, "the test script carries explicit .test.mjs globs (never a bare or recursive sweep)");
   const regexes = globs.map((g) => {
     const m = g.match(/^(.*)\/\*\.test\.mjs$/);
@@ -30,10 +33,8 @@ test("the npm-test globs sweep every *.test.mjs in the tree — a new service fo
 });
 
 test("every npm-test glob matches at least one suite — a moved folder cannot leave a glob silently empty", () => {
-  const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
-  const globs = (pkg.scripts.test.match(/"([^"]+\.test\.mjs)"/g) ?? []).map((g) => g.slice(1, -1));
   const files = testFiles();
-  for (const g of globs) {
+  for (const g of npmTestGlobs()) {
     const dir = g.slice(0, -"/*.test.mjs".length);
     assert.ok(files.some((f) => f.startsWith(`${dir}/`) && !f.slice(dir.length + 1).includes("/")), `${g} matches no tracked suite`);
   }

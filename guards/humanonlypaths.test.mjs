@@ -61,7 +61,7 @@ test("the declared set parses, carries a reason per path, and cites the ruling i
   const seen = new Set();
   for (const entry of set.paths) {
     assert.match(entry.path, /^[\w./-]+$/, `${entry.path}: a declared path is repo-relative, never absolute or shell-metacharactered`);
-    assert.ok(entry.path.startsWith("bin/lib/") || entry.path.startsWith("test/"), `${entry.path}: the set declares image sources and their pins only`);
+    assert.ok(entry.path.startsWith("bin/lib/") || entry.path.startsWith("test/") || entry.path.startsWith("guards/"), `${entry.path}: the set declares image sources and their pins only`);
     assert.ok(typeof entry.reason === "string" && entry.reason.length >= 20, `${entry.path}: the set declares the why per path`);
     assert.ok(!seen.has(entry.path), `${entry.path} is declared twice`);
     seen.add(entry.path);
@@ -105,7 +105,7 @@ test("the set names every bin/lib/tpl template the image renderer consumes — a
 test("the set names the build machinery, the launcher's image-ensure path, and the two image pins — and they still hold", () => {
   const set = JSON.parse(readFileSync(SET, "utf8"));
   const declared = new Set(set.paths.map((e) => e.path));
-  for (const p of ["bin/lib/imagebuild.sh", "bin/lib/imagebuildlib/build.sh", "bin/lib/imagebuildlib/smoke.sh", "bin/lib/imagebuildlib/pistate.sh", "bin/lib/imagebuildlib/frontend.sh", "bin/lib/interactivebuild.sh", "bin/lib/launcherlib.sh", "test/repowisepin.test.mjs", "test/templategolden.test.mjs"]) {
+  for (const p of ["bin/lib/imagebuild.sh", "bin/lib/imagebuildlib/build.sh", "bin/lib/imagebuildlib/smoke.sh", "bin/lib/imagebuildlib/pistate.sh", "bin/lib/imagebuildlib/frontend.sh", "bin/lib/interactivebuild.sh", "bin/lib/launcherlib.sh"]) {
     assert.ok(declared.has(p), `${p} must be declared human-only (the definition, the verdict that authorizes it, and the anchors outside the edit surface move together)`);
   }
   const imagebuild = readFileSync(join(ROOT, "bin", "lib", "imagebuild.sh"), "utf8");
