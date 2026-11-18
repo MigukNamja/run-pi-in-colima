@@ -67,16 +67,23 @@ function loadedFromTrustedRoot(obj) {
   return from !== null && from[2] === `${TRUSTED_SKILL_ROOT}/${from[1]}`;
 }
 
-export function noteReviewEvent(ledger, event) {
-  if (event?.type === "raw") ledger.rawSeen++;
-  const obj = parsedRaw(event);
-  if (obj?.type === "tool_execution_start" && obj.toolName === "subagent") ledger.subagentCalls++;
-  if (obj?.type === "tool_execution_start" && obj.toolName === "skill") ledger.pending.set(obj.toolCallId, String(obj.args?.name ?? ""));
-  if (obj?.type !== "tool_execution_end" || !ledger.pending.has(obj.toolCallId)) return;
+function noteToolStart(ledger, obj) {
+  if (obj.toolName === "subagent") ledger.subagentCalls++;
+  if (obj.toolName === "skill") ledger.pending.set(obj.toolCallId, String(obj.args?.name ?? ""));
+}
+
+function noteToolEnd(ledger, obj) {
   const name = ledger.pending.get(obj.toolCallId);
   ledger.pending.delete(obj.toolCallId);
   if (obj.isError !== true && loadedFromTrustedRoot(obj)) ledger.invoked.push(name);
   else if (name === REVIEW_SKILL) ledger.failed.push(failureReason(obj));
+}
+
+export function noteReviewEvent(ledger, event) {
+  if (event?.type === "raw") ledger.rawSeen++;
+  const obj = parsedRaw(event);
+  if (obj?.type === "tool_execution_start") noteToolStart(ledger, obj);
+  if (obj?.type === "tool_execution_end" && ledger.pending.has(obj.toolCallId)) noteToolEnd(ledger, obj);
 }
 
 function failureReason(obj) {

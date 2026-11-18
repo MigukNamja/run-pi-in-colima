@@ -18,7 +18,14 @@ function commitsBetween(root, from, to) {
   return Number.isInteger(n) ? n : 0;
 }
 
-function sessionReview({ ledger, mode, state, startTip, root }) {
+function sessionReview({ ledger, mode, state, startTip, root, ticket, errOut, night }) {
+  const review = judgeReview({ ledger, mode, state, startTip, root });
+  errOut.write(reviewLine(review));
+  night.reviews.push({ ticket, ...review });
+  return review;
+}
+
+function judgeReview({ ledger, mode, state, startTip, root }) {
   const owedFrom = mode === "ticket" && state.ticketStartTip ? state.ticketStartTip : "HEAD";
   return reviewVerdict({
     ledger,
@@ -65,11 +72,7 @@ export async function runAction({ action, state, summary, turn, floor = null, no
   const watchdog = rejected ? captureWatchdog({ watch, rejected, now, floor, ticket, mode: action.mode, root, outboxDir, state, night, errOut }) : null;
   const denial = await humanOnlyDenialFor({ agent: turn.agent, root, runResult, rejected, attempts });
   const escalate = escalationFor({ turn, ticket, state, summary });
-  const review = rejected ? null : sessionReview({ ledger, mode: action.mode, state, startTip, root });
-  if (review) {
-    errOut.write(reviewLine(review));
-    night.reviews.push({ ticket, ...review });
-  }
+  const review = rejected ? null : sessionReview({ ledger, mode: action.mode, state, startTip, root, ticket, errOut, night });
   const guard = await guardRun({
     rejected,
     runResult,

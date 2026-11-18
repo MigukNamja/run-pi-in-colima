@@ -33,14 +33,14 @@ export async function noCommits({ blocked, mode, state, summary, errOut, escalat
   return { next: "continue" };
 }
 
-export async function guardRun({ rejected, runResult, mode, ticket, denial, watchdog = null, reviewed = true, observed = true, postNote, escalate = null, agent, root, state, summary, errOut }) {
+export async function guardRun({ rejected, runResult, mode, ticket, denial, watchdog = null, reviewed = true, observed = true, review = null, postNote, escalate = null, agent, root, state, summary, errOut }) {
   const blocked = denial && mode === "ticket" ? { ticket, denial, postNote, escalate, state, summary, errOut } : null;
   if (rejected) return rejectedOutcome({ rejected, blocked, watchdog: watchdog ? { ...watchdog, postNote } : null, errOut });
   if (postNote) await postNote();
-  return guardCommits({ runResult, mode, ticket, reviewed, observed, agent, root, state, summary, errOut, blocked, escalate });
+  return guardCommits({ runResult, mode, ticket, reviewed, observed, review, agent, root, state, summary, errOut, blocked, escalate });
 }
 
-export async function guardCommits({ runResult, mode, ticket, reviewed = true, observed = true, agent, root, state, summary, errOut, blocked, escalate = null }) {
+export async function guardCommits({ runResult, mode, ticket, reviewed = true, observed = true, review = null, agent, root, state, summary, errOut, blocked, escalate = null }) {
   const turnError = await finalTurnError(agent, root, runResult);
   if (turnError) {
     errOut.write(`AFK guard: final model turn errored (${turnError}) — syncing what landed before the ticket's fate is decided.\n`);
@@ -48,5 +48,5 @@ export async function guardCommits({ runResult, mode, ticket, reviewed = true, o
   }
   const aheadCount = stagingCommitsAfterSession(root);
   if (aheadCount === null || aheadCount === "0") return noCommits({ blocked, mode, state, summary, errOut, escalate });
-  return unreviewedOutcome({ mode, reviewed, observed, ticket, root, state, summary, errOut }) ?? { next: "sync" };
+  return unreviewedOutcome({ mode, reviewed, observed, review, ticket, root, state, summary, errOut }) ?? { next: "sync" };
 }

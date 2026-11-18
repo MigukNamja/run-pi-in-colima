@@ -33,6 +33,7 @@ export function nightState({ startedAt, minutesValue }) {
     candidateRecord: null,
     sessions: { ticket: 0, absorb: 0, repair: 0 },
     watchdogs: [],
+    reviews: [],
     p2Stop: null,
     landings: [],
     parkedTonight: [],
