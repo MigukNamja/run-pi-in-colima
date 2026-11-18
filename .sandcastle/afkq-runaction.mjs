@@ -19,6 +19,11 @@ function commitsBetween(root, from, to) {
   return Number.isInteger(n) ? n : 0;
 }
 
+function changedFilesBetween(root, from, to) {
+  const out = gitOut(["diff", "--name-only", `${from}..${to}`], root);
+  return out === null ? null : out.split("\n").map((l) => l.trim()).filter(Boolean);
+}
+
 function sessionReview({ rejected, ledger, mode, state, startTip, root, ticket, errOut, night }) {
   if (rejected) return null;
   const review = judgeReview({ ledger, mode, state, startTip, root });
@@ -34,6 +39,7 @@ function judgeReview({ ledger, mode, state, startTip, root }) {
     mode,
     owedCommits: commitsBetween(root, state.ticketStartTip || "HEAD", STAGING_BRANCH),
     ownCommits: commitsBetween(root, startTip || "HEAD", STAGING_BRANCH),
+    changedFiles: changedFilesBetween(root, state.ticketStartTip || "HEAD", STAGING_BRANCH),
   });
 }
 

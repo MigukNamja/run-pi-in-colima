@@ -59,10 +59,15 @@ export function reviewRefusalDetail(ticket, review = null) {
   return `unreviewed: the session for #${ticket} committed but the runner observed no successful \`${REVIEW_SKILL}\` skill call in its tool stream — the review step is required, and a printed review line does not count`;
 }
 
-export function reviewVerdict({ ledger, mode, owedCommits, ownCommits }) {
+export const PROSE_ONLY_RE = /\.md$/i;
+
+export const proseOnly = (files) => Array.isArray(files) && files.length > 0 && files.every((f) => PROSE_ONLY_RE.test(f));
+
+export function reviewVerdict({ ledger, mode, owedCommits, ownCommits, changedFiles = null }) {
   if (reviewInvoked(ledger)) return { verdict: "reviewed", reason: `a successful \`${REVIEW_SKILL}\` skill call was observed` };
   if (mode !== "ticket") return { verdict: "not-needed", reason: `a ${mode} session owes no review` };
   if (owedCommits === 0) return { verdict: "not-needed", reason: "the ticket has no commits since its start tip, so there is nothing to review" };
+  if (proseOnly(changedFiles)) return { verdict: "not-needed", reason: `the ticket's ${changedFiles.length} changed file(s) are all Markdown prose — no code to review, so a skipped review is a valid skip, not a failure` };
   if (!streamObserved(ledger)) return { verdict: "unobserved", reason: "the tool stream carried no raw events, so the review gate cannot judge it" };
   const carried = ownCommits === 0 ? `; this session added no commits, but ${owedCommits} commit(s) from an earlier attempt are still unreviewed` : "";
   if (ledger.failed.length > 0) return { verdict: "call-failed", reason: `a \`${REVIEW_SKILL}\` skill call was made but ${ledger.failed.at(-1)} — fix the call and run it again${carried}` };
