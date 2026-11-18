@@ -92,6 +92,19 @@ smoke_interactive_gitleaks() {
   fi
 }
 
+smoke_interactive_repowise() {
+  local rw_pin
+  rw_pin="$(repowise_pin)"
+  if docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent -e RW_EXPECT="$rw_pin" "$IMAGE" \
+      -c 'command -v repowise >/dev/null && case "$(repowise --version 2>&1)" in *"version $RW_EXPECT"*) ;; *) exit 1 ;; esac'; then
+    info "repowise $rw_pin verified in image (the health step runs in the TUI session)."
+  else
+    die "repowise smoke test failed — the image must carry the pinned repowise on PATH.
+  Steps: 1) check the repowise block in the Dockerfile; 2) re-run bin/init-repo.sh to rebuild.
+  Evidence: the probe's exit status is printed above."
+  fi
+}
+
 smoke_interactive_lists() {
   NPM_IMG_LIST=$(printf '%s ' ${NPM_EXTENSIONS[@]+"${NPM_EXTENSIONS[@]}"})
   loose_packaged_scan
@@ -194,6 +207,7 @@ smoke_interactive() {
   smoke_interactive_pi_runs
   smoke_interactive_config_writable
   smoke_interactive_gitleaks
+  smoke_interactive_repowise
   smoke_interactive_lists
   smoke_interactive_extensions
   smoke_interactive_tailscale

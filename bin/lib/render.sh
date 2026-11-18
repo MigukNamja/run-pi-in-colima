@@ -1,12 +1,18 @@
 
 if shopt -u patsub_replacement 2>/dev/null; then :; fi
 
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/repowisepin.sh" || return 1
+
 render_template() {
   local dst="$1" src="$2" out kv name value pat
   [[ -f "$src" ]] || { printf 'ERROR: template not found: %s\n' "$src" >&2; return 1; }
   shift 2
   out="$(cat "$src" && printf x)" || { printf 'ERROR: cannot read template: %s\n' "$src" >&2; return 1; }
   out="${out%x}"
+  if [[ "$out" == *__RW_VERSION__* ]]; then
+    value="$(repowise_pin)" || return 1
+    set -- "RW_VERSION=$value" "$@"
+  fi
   for kv in "$@"; do
     if [[ "$kv" != *=* ]]; then
       printf 'ERROR: render_template needs NAME=VALUE pairs, got: %s\n' "$kv" >&2

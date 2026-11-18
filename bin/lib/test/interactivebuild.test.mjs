@@ -177,11 +177,11 @@ after(() => {
   rmSync(staleScenarioRepo, { recursive: true, force: true });
 });
 
-test("stale hash with fresh pi-state: the phase passes and stages exactly 13 docker calls, freshness inspect then existence inspect", () => {
+test("stale hash with fresh pi-state: the phase passes and stages exactly 14 docker calls, freshness inspect then existence inspect", () => {
   const { repo, r } = staleScenario();
   const dc = dockerCalls(repo);
   assert.equal(r.status, 0, `phase failed: ${r.stderr}`);
-  assert.equal(dc.length, 13, `expected freshness inspect + existence inspect + 8 probe runs + 4 stop-path calls (run/stop/inspect/rm, #225); got:\n${dc.join("\n")}`);
+  assert.equal(dc.length, 14, `expected freshness inspect + existence inspect + 9 probe runs + 4 stop-path calls (run/stop/inspect/rm, #225); got:\n${dc.join("\n")}`);
   assert.match(dc[0], /^docker image inspect /, "1. freshness inspect");
   assert.match(dc[1], /^docker image inspect /, "2. post-build existence inspect");
 });
@@ -193,23 +193,24 @@ test("stale hash with fresh pi-state: probes 1-4 run in the documented order —
   assert.match(dc[3], /^docker run --rm --entrypoint pi .*--version/, "4. pi --version probe");
   assert.match(dc[4], /^docker run --rm --entrypoint sh .*\.sandcastle-config/, "5. writability probe");
   assert.match(dc[5], /^docker run --rm --entrypoint sh .*gitleaks version/, "6. gitleaks presence + pinned-version probe (#497)");
+  assert.match(dc[6], /^docker run --rm --entrypoint sh .*RW_EXPECT=.*repowise --version/, "7. repowise presence + pinned-version probe (#861)");
 });
 
 test("stale hash with fresh pi-state: probes 5-7 — extensions, tailscale guard (#219), and the stop-path hold starts detached (#225)", () => {
   const { repo } = staleScenario();
   const dc = dockerCalls(repo);
-  assert.match(dc[6], /^docker run --rm --entrypoint sh .*npm\/node_modules/, "7. extensions + tools probe");
-  assert.match(dc[7], /^docker run --rm --entrypoint sh .*ts-trial/, "8. tailscale binaries + double-start guard probe (#219)");
-  assert.match(dc[8], /^docker run -d --name sandcastle-hold-probe/, "9. stop-path probe: real ENTRYPOINT+CMD, detached (#225)");
+  assert.match(dc[7], /^docker run --rm --entrypoint sh .*npm\/node_modules/, "8. extensions + tools probe");
+  assert.match(dc[8], /^docker run --rm --entrypoint sh .*ts-trial/, "9. tailscale binaries + double-start guard probe (#219)");
+  assert.match(dc[9], /^docker run -d --name sandcastle-hold-probe/, "10. stop-path probe: real ENTRYPOINT+CMD, detached (#225)");
 });
 
 test("stale hash with fresh pi-state: the stop-path probe stops, reads the trap's exit code, cleans up, and the pi list probe closes the sequence (#225)", () => {
   const { repo } = staleScenario();
   const dc = dockerCalls(repo);
-  assert.match(dc[9], /^docker stop sandcastle-hold-probe/, "10. stop-path probe: docker stop (the TERM the holder must trap)");
-  assert.match(dc[10], /^docker inspect --format/, "11. stop-path probe: exit-code read (0 = trap fired; 137 = broken)");
-  assert.match(dc[11], /^docker rm sandcastle-hold-probe/, "12. stop-path probe: cleanup");
-  assert.match(dc[12], /^docker run --rm --entrypoint pi .* list/, "13. pi list probe");
+  assert.match(dc[10], /^docker stop sandcastle-hold-probe/, "11. stop-path probe: docker stop (the TERM the holder must trap)");
+  assert.match(dc[11], /^docker inspect --format/, "12. stop-path probe: exit-code read (0 = trap fired; 137 = broken)");
+  assert.match(dc[12], /^docker rm sandcastle-hold-probe/, "13. stop-path probe: cleanup");
+  assert.match(dc[13], /^docker run --rm --entrypoint pi .* list/, "14. pi list probe");
 });
 
 test("stale hash with fresh pi-state: exactly one plain build through image_ensure, in the default .sandcastle context (#153, #283)", () => {
@@ -230,6 +231,7 @@ test("stale hash with fresh pi-state: the console narrates the probes in the doc
     "pi runs inside the image as your UID.",
     "pi config dir is writable by the runtime user.",
     "gitleaks 8.30.1 verified in image (agent commits need no install).",
+    "repowise 0.61.0 verified in image (the health step runs in the TUI session).",
     "extensions verified in image",
     "tailscale verified in image (binaries + pidfile-guarded single daemon).",
     "stop-path teardown verified in image (CMD holder traps SIGTERM, exits clean).",
@@ -259,7 +261,7 @@ test("pi-state drift forces the cache-defeating rebuild before the build (#153)"
     assert.equal(r.status, 0, `phase failed: ${r.stderr}`);
     const dc = dockerCalls(repo);
     assert.match(r.stdout, /Host pi state changed since the last build — forcing a cache-defeating rebuild \(#153\)/);
-    assert.equal(dc.length, 17, `forced path docker calls:\n${dc.join("\n")}`);
+    assert.equal(dc.length, 18, `forced path docker calls:\n${dc.join("\n")}`);
     assert.match(dc[0], /^docker image inspect sandcastle:c4fixture$/, "1. freshness inspect (hash stale)");
     assert.match(dc[1], /^docker image inspect --format/, "2. old image ID");
     assert.match(dc[2], /^docker rmi -f /, "3. cache defeat: rmi -f");
