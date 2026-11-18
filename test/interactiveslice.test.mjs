@@ -91,7 +91,7 @@ test("#128: the advisor gate refuses a literal-key advisor.json — NOT baked, r
 });
 
 
-test("#666 the entry interactiveslice.sh sources the topic modules from its own dir; every interactiveslice-set function is defined exactly once across the set", () => {
+test("#666 the entry sources the topic modules from its own dir; every interactiveslice-set function is defined exactly once across the set", () => {
   const entry = readFileSync(MODULE, "utf8");
   const files = ["interactiveslicelib/stage.sh", "interactiveslicelib/provision.sh", "interactiveslicelib/renderdocker.sh", "interactiveslicelib/renderherdr.sh"], defs = new Map();
   for (const f of files) {
