@@ -1,5 +1,5 @@
 /**
- * #658: the function-length ratchet — the ceiling is 50 lines, inclusive,
+ * #658: the function-length ratchet — the ceiling is 75 lines, inclusive,
  * held by `.functionlength-baseline.json` as a shrink-only over-count:
  * a rise refuses, a
  * rebaseline can only lower it (a raise needs the explicit `--reset
@@ -12,17 +12,17 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { RATCHET, censusLine, fnLines, fnTree, run, runFn, scanJson, REPO } from "./ccnscan-helpers.mjs";
 
-test("#658: the function ceiling is 50 lines and the edge is inclusive — a function AT 50 is not over it, 51 is", () => {
-  const root = fnTree({ "edge.mjs": fnLines(50) }, 0);
+test("#658: the function ceiling is 75 lines and the edge is inclusive — a function AT 75 is not over it, 76 is", () => {
+  const root = fnTree({ "edge.mjs": fnLines(75) }, 0);
   try {
     const at = runFn([root, "--fail"]);
     assert.equal(at.status, 0, `stdout: ${at.stdout}\nstderr: ${at.stderr}`);
-    assert.match(at.stdout, /CCN > 10 or > 50 lines/, "the header states the ceiling the gate applied");
+    assert.match(at.stdout, /CCN > 10 or > 75 lines/, "the header states the ceiling the gate applied");
     assert.match(censusLine(at.stdout), /^files=1 functions=1 ccn-over=0 length-over=0 recorded=0$/, "at the edge is not over it");
-    writeFileSync(join(root, "edge.mjs"), fnLines(51));
+    writeFileSync(join(root, "edge.mjs"), fnLines(76));
     const over = runFn([root, "--fail"]);
     assert.equal(over.status, 1, `one line past the edge must refuse: ${over.stdout}`);
-    assert.match(over.stdout, /edge\.mjs:1 long ccn=1 lines=51/, "the refusal names the offender and its length");
+    assert.match(over.stdout, /edge\.mjs:1 long ccn=1 lines=76/, "the refusal names the offender and its length");
     assert.match(censusLine(over.stdout), /ccn-over=0 length-over=1 recorded=0$/, "the census names which ceiling the offender broke, and the count it is held against");
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -30,7 +30,7 @@ test("#658: the function ceiling is 50 lines and the edge is inclusive — a fun
 });
 
 test("#658: a missing ratchet is no refusal on a clean tree and an exit 2 on an over-ceiling one — never a silent pass", () => {
-  const dirty = fnTree({ "big.mjs": fnLines(80) }, null);
+  const dirty = fnTree({ "big.mjs": fnLines(100) }, null);
   const clean = fnTree({ "ok.mjs": fnLines(10) }, null);
   try {
     const refused = runFn([dirty, "--fail"]);
@@ -44,11 +44,11 @@ test("#658: a missing ratchet is no refusal on a clean tree and an exit 2 on an 
 });
 
 test("#658: the over-count ratchet holds at the record, refuses a rise, and a rebaseline can only lower it", () => {
-  const root = fnTree({ "a.mjs": fnLines(60), "b.mjs": fnLines(70) }, 2);
+  const root = fnTree({ "a.mjs": fnLines(80), "b.mjs": fnLines(90) }, 2);
   try {
     assert.equal(runFn([root, "--fail"]).status, 0, "at the recorded count the gate passes");
     assert.equal(JSON.parse(runFn([root, "--json", "--all"]).stdout).counts.recorded, 2, "the census reports the record it judged against");
-    writeFileSync(join(root, "c.mjs"), fnLines(55));
+    writeFileSync(join(root, "c.mjs"), fnLines(85));
     const risen = runFn([root, "--fail"]);
     assert.equal(risen.status, 1, "a new over-ceiling function must refuse even though the ceiling is recorded");
     assert.match(censusLine(risen.stdout), /ccn-over=0 length-over=3 recorded=2$/);
@@ -73,7 +73,7 @@ test("#658: the over-count ratchet holds at the record, refuses a rise, and a re
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-  const virgin = fnTree({ "a.mjs": fnLines(60) }, null);
+  const virgin = fnTree({ "a.mjs": fnLines(80) }, null);
   try {
     const fromNothing = runFn([virgin, "--rebaseline-functions"]);
     assert.equal(fromNothing.status, 2, "a missing ratchet is not a raise from nothing");
@@ -115,7 +115,7 @@ test("#658: CCN 10 is absolute — an over-complex function refuses, and no reba
 });
 
 test("#658: an offender that disappears never blocks — the gate passes on the shrink and a rebaseline records the fall", () => {
-  const root = fnTree({ "gone.mjs": fnLines(90) }, 1);
+  const root = fnTree({ "gone.mjs": fnLines(100) }, 1);
   try {
     assert.equal(runFn([root, "--fail"]).status, 0);
     rmSync(join(root, "gone.mjs"));

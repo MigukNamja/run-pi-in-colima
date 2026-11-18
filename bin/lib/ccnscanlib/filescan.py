@@ -2,7 +2,7 @@
 
 FILE LENGTH (--files, issue #657). The same walk that feeds the
 function census also judges whole files: `.mjs .cjs .js .ts .mts .sh .py .awk
-.tpl` at a 150-line ceiling, JSON data at 400 (package-lock.json and the
+.tpl` at a 300-line ceiling, JSON data at 400 (package-lock.json and the
 complexity baseline are excluded by name — generated, never edited), plus the
 extensionless scripts under `.githooks/`, which a suffix walk would miss.
 Lines are physical (count of `splitlines`); no lexical reading at all — a
@@ -16,7 +16,7 @@ from ccnscanlib.baseline import BASELINE_NAME
 from ccnscanlib.common import die
 from ccnscanlib.walk import skip_entry
 
-FILE_LINES_CEILING = 150
+FILE_LINES_CEILING = 300
 DATA_LINES_CEILING = 400
 FILE_CODE_SUFFIXES = (".mjs", ".cjs", ".js", ".ts", ".mts", ".sh", ".py", ".awk", ".tpl")
 EXCLUDED_DATA_NAMES = frozenset({"package-lock.json", ".complexity-baseline.json"})

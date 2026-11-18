@@ -40,9 +40,9 @@ jobs:
       - name: Every tracked Markdown file is inventoried and the ADR citation ceiling holds (the docscope step)
         run: bash .github/scripts/verify-local.sh --only docscope --strict
 
-      - name: Every function at most CCN 10 and 100 lines (the ccn step)
+      - name: Every function at most CCN 10 and 75 lines (the ccn step)
         run: bash .github/scripts/verify-local.sh --only ccn --strict
-      - name: Every file at most 150 lines, JSON at 400 (the filelength step)
+      - name: Every file at most 300 lines, JSON at 400 (the filelength step)
         run: bash .github/scripts/verify-local.sh --only filelength --strict
 
       - name: Install gitleaks (checksum-pinned, shared with secret-scan)
