@@ -47,58 +47,57 @@ function refusalDetail({ rungs, tips, final }) {
   ].join("\n");
 }
 
+function decide({ sync, tips, tip, absorbs, runAbsorb, guard }) {
+  if (sync.kind !== "non-ff") return { stop: `stopped: a ${sync.kind ?? "unknown"} refusal is not a main-moved conflict, so no absorb session is routed` };
+  if (tip !== tips[tips.length - 1]) return { retry: true };
+  const blocked = guard();
+  if (blocked) return { stop: `absorb session skipped: ${blocked}` };
+  if (typeof runAbsorb !== "function") return { stop: "absorb session skipped: no session runner is available at exit" };
+  if (absorbs >= EXIT_ABSORB_SESSIONS) return { stop: `absorb session exhausted: ${absorbs} of ${EXIT_ABSORB_SESSIONS} spent, main tip ${tip.slice(0, 12)} still refuses` };
+  return { absorb: true };
+}
+
+async function absorbOnce({ runAbsorb, rungs, errOut, n }) {
+  errOut.write(`AFK exit landing: absorb session ${n} of ${EXIT_ABSORB_SESSIONS} — merging main into ${STAGING_BRANCH}, then re-gating and landing ff-only.\n`);
+  try {
+    await runAbsorb();
+    rungs.push(`absorb session ${n} ran`);
+    return true;
+  } catch (e) {
+    rungs.push(`absorb session ${n} failed: ${e?.message ?? e}`);
+    return false;
+  }
+}
+
 export async function exitLanding({ syncArgs, state, errOut, runAbsorb, attempts = EXIT_LANDING_ATTEMPTS, land = (args) => endOfRunSync(args), tipOf = hostTip, conflictGuard = humanOnlyConflict }) {
   const root = syncArgs.repoRoot;
   const rungs = [];
   const tips = [tipOf(root)];
   let absorbs = 0;
   let last = null;
-  for (let n = 1; n <= attempts; n++) {
+  let ended = false;
+  for (let n = 1; n <= attempts && !ended; n++) {
     errOut.write(`AFK exit landing: attempt ${n} of ${attempts} against main ${tips[tips.length - 1].slice(0, 12)} — fast-forward, gated rebase, gated reconcile.\n`);
     const sync = await land({ ...syncArgs, deleteOnSuccess: true });
     if (sync?.outcome !== "refused") return sync;
     last = sync;
     rungs.push(`attempt ${n}: fast-forward, gated rebase and gated reconcile refused (${sync.kind ?? "unknown"}: ${sync.detail ?? sync.kind})`);
-    if (sync.kind !== "non-ff") {
-      rungs.push(`stopped: a ${sync.kind ?? "unknown"} refusal is not a main-moved conflict, so no absorb session is routed`);
-      break;
-    }
     const tip = tipOf(root);
-    if (tip !== tips[tips.length - 1]) {
+    const step = decide({ sync, tips, tip, absorbs, runAbsorb, guard: () => conflictGuard(root) });
+    if (step.stop) {
+      rungs.push(step.stop);
+      ended = true;
+    } else if (step.retry) {
       tips.push(tip);
       errOut.write(`AFK exit landing: main moved to ${tip.slice(0, 12)} during the attempt — trying again with the new tip.\n`);
-      continue;
+    } else {
+      absorbs++;
+      ended = !(await absorbOnce({ runAbsorb, rungs, errOut, n: absorbs }));
+      const after = tipOf(root);
+      if (after !== tips[tips.length - 1]) tips.push(after);
     }
-    const blocked = conflictGuard(root);
-    if (blocked) {
-      rungs.push(`absorb session skipped: ${blocked}`);
-      break;
-    }
-    if (typeof runAbsorb !== "function") {
-      rungs.push("absorb session skipped: no session runner is available at exit");
-      break;
-    }
-    if (absorbs >= EXIT_ABSORB_SESSIONS) {
-      rungs.push(`absorb session exhausted: ${absorbs} of ${EXIT_ABSORB_SESSIONS} spent, main tip ${tip.slice(0, 12)} still refuses`);
-      break;
-    }
-    absorbs++;
-    errOut.write(`AFK exit landing: absorb session ${absorbs} of ${EXIT_ABSORB_SESSIONS} — merging main into ${STAGING_BRANCH}, then re-gating and landing ff-only.\n`);
-    try {
-      await runAbsorb();
-      rungs.push(`absorb session ${absorbs} ran`);
-    } catch (e) {
-      rungs.push(`absorb session ${absorbs} failed: ${e?.message ?? e}`);
-      break;
-    }
-    const after = tipOf(root);
-    if (after !== tips[tips.length - 1]) tips.push(after);
-    if (n === attempts) rungs.push("attempt bound reached");
   }
-  if (!last) return null;
-  if (!rungs.some((r) => r.startsWith("stopped") || r.startsWith("absorb session skipped") || r.includes("exhausted") || r.includes("bound"))) {
-    rungs.push("attempt bound reached");
-  }
+  if (!ended) rungs.push("attempt bound reached");
   state.lastRefusal = { kind: last.kind ?? "unknown", detail: refusalDetail({ rungs, tips, final: last }) };
   return last;
 }
