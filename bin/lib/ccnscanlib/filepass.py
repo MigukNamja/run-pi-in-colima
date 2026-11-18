@@ -49,28 +49,35 @@ def file_line(record):
     return f"{record['path']} lines={record['lines']} ceiling={record['ceiling']}"
 
 
-def file_report(records, over, violations, baselined, args):
-    if args.json:
-        print(
-            json.dumps(
-                {
-                    "root": args.root,
-                    "thresholds": {"file": args.max_file_lines or FILE_LINES_CEILING, "data": args.max_data_lines or DATA_LINES_CEILING},
-                    "counts": {"files": len(records), "over": len(over), "baselined": baselined},
-                    "files": records,
-                },
-                indent=2,
-            )
+def file_report_json(records, over, baselined, args):
+    print(
+        json.dumps(
+            {
+                "root": args.root,
+                "thresholds": {"file": args.max_file_lines or FILE_LINES_CEILING, "data": args.max_data_lines or DATA_LINES_CEILING},
+                "counts": {"files": len(records), "over": len(over), "baselined": baselined},
+                "files": records,
+            },
+            indent=2,
         )
-        return
-    print(f"ccnscan — file length: code > {args.max_file_lines or FILE_LINES_CEILING}, data > {args.max_data_lines or DATA_LINES_CEILING}; {len(records)} files judged (--all prints every file)")
+    )
+
+
+def shown_records(records, over, violations, args):
+    if args.all:
+        return records
     flagged = {record["path"]: record for record in over}
     for record in violations:
         flagged.setdefault(record["path"], record)
-    if args.all:
-        shown = records
-    else:
-        shown = [flagged[path] for path in sorted(flagged, key=lambda path: (-flagged[path]["lines"], path))]
+    return [flagged[path] for path in sorted(flagged, key=lambda path: (-flagged[path]["lines"], path))]
+
+
+def file_report(records, over, violations, baselined, args):
+    if args.json:
+        file_report_json(records, over, baselined, args)
+        return
+    print(f"ccnscan — file length: code > {args.max_file_lines or FILE_LINES_CEILING}, data > {args.max_data_lines or DATA_LINES_CEILING}; {len(records)} files judged (--all prints every file)")
+    shown = shown_records(records, over, violations, args)
     for record in shown:
         print(file_line(record))
     if not shown:

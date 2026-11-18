@@ -45,14 +45,21 @@ def skip_entry(rel_dir, name):
     return any(rel == prefix or rel.startswith(prefix + "/") for prefix in SKIP_PREFIXES)
 
 
+def is_source(name):
+    return Path(name).suffix in JS_SUFFIXES or name.endswith((".sh", ".py"))
+
+
+def dir_sources(rel_dir, filenames):
+    prefix = "" if rel_dir == "." else f"{rel_dir}/"
+    return [f"{prefix}{name}" for name in sorted(filenames) if is_source(name)]
+
+
 def source_files(root):
     out = []
     for dirpath, dirnames, filenames in os.walk(root):
         rel_dir = Path(dirpath).relative_to(root).as_posix()
         dirnames[:] = sorted(name for name in dirnames if not skip_entry(rel_dir, name))
-        for name in sorted(filenames):
-            if Path(name).suffix in JS_SUFFIXES or name.endswith((".sh", ".py")):
-                out.append(name if rel_dir == "." else f"{rel_dir}/{name}")
+        out.extend(dir_sources(rel_dir, filenames))
     return out
 
 
