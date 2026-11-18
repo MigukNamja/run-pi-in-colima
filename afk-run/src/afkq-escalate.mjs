@@ -14,24 +14,25 @@ export function readOutboxNote(outboxDir, number) {
   }
 }
 
+const STEP_LINE = /^\s*\d+[.)]\s+(\S.*)$/;
+
+function stepsAfter(lines) {
+  const steps = [];
+  for (const l of lines) {
+    const m = l.match(STEP_LINE);
+    if (m) steps.push(m[1].trim());
+    else if (steps.length > 0 || l.trim() !== "") break;
+    if (steps.length === MAX_STEPS) break;
+  }
+  return steps;
+}
+
 export function parseHandoffNote(note) {
   const text = String(note ?? "");
   const why = text.match(/^[ \t>*-]*(?:\*\*)?Why:(?:\*\*)?[ \t]*(\S.*)$/im)?.[1]?.replace(/\*\*$/, "").trim() ?? null;
   const lines = text.split("\n");
   const at = lines.findIndex((l) => /^[ \t>*-]*(?:\*\*)?Next steps:(?:\*\*)?[ \t]*$/i.test(l));
-  const steps = [];
-  if (at >= 0) {
-    for (const l of lines.slice(at + 1)) {
-      const m = l.match(/^\s*\d+[.)]\s+(\S.*)$/);
-      if (!m) {
-        if (steps.length > 0 || l.trim() !== "") break;
-        continue;
-      }
-      steps.push(m[1].trim());
-      if (steps.length === MAX_STEPS) break;
-    }
-  }
-  return { why, steps };
+  return { why, steps: at >= 0 ? stepsAfter(lines.slice(at + 1)) : [] };
 }
 
 export function genericSteps(ticket) {
