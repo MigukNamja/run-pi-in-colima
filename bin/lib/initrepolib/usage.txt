@@ -44,7 +44,7 @@ Options:
 
 AFK slice (spec §4, provisioned by EVERY run): stock `sandcastle init`
 output + exactly one 6-item parameterization pass on main.mts
-(thinking-as-model-suffix, maxIterations 20, merge-to-head,
+(thinking-as-model-suffix, maxIterations 10, merge-to-head,
 docker({imageName}), host-env deletion guard, config staging) followed by
 the #198 post-render wiring pass — the #189 launch guard, the #188
 afk/staging branch strategy + repo-owned end-of-run sync, and the #18

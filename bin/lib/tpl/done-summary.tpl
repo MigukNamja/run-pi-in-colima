@@ -55,7 +55,7 @@ AFK slice:
   - main.mts = stock init output + the 6-item pass + the #198 wiring:
     model __MODEL_REF__:__THINKING__
     (qualified, #92),
-    maxIterations 20, the launch guard (#189), branchStrategy afk/staging
+    maxIterations 10, the launch guard (#189), branchStrategy afk/staging
     with the repo-owned end-of-run sync (#188 — merge-to-head is gone),
     sandbox pinned to docker({ imageName: "__IMAGE_AFK__" }), the host-env
     deletion guard, and the errored-turn exit deferred until after the sync

@@ -96,7 +96,7 @@ try {
   run,
   agent: AFK_AGENT,
   sandbox: humanOnlySandbox({ docker, tree: resolve(import.meta.dirname, ".."), imageName: "sandcastle:fixture-afk", mounts: [...configMounts, { hostPath: ".sandcastle/outbox", sandboxPath: "/home/agent/outbox" }], network: PROXY.network }),
-  maxIterations: 20,
+  maxIterations: 10,
   ghToken: AFK_GH_TOKEN,
   env: AFK_PLAN.forwarded,
   });

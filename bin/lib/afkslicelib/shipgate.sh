@@ -37,7 +37,7 @@ afkslice_verify_main_pins() {
   AFK_GUARD_PATS=()
   for GK in $PK_REQUIRED_LIST GH_TOKEN $AFK_EXCL_FWD; do AFK_GUARD_PATS+=("delete process.env.$GK"); done
   for PAT in "queueResult = await runQueue({" "const AFK_AGENT = pi(" \
-             "maxIterations: 20" \
+             "maxIterations: 10" \
              "await startupGuard(" \
              "ghToken: AFK_GH_TOKEN," \
              "env: AFK_PLAN.forwarded," \

@@ -78,3 +78,9 @@ test("#701 the shipped afkqueue twin is byte-identical to its source", () => {
     queueModuleNames().every((f) => readFileSync(join(ROOT, ".sandcastle", f)).equals(readFileSync(join(ROOT, "afk-run", "src", f)))),
   );
 });
+
+test("#850 the ticket prompt asks for the completion signal after both the blocked and the failed marker", () => {
+  const p = buildTicketPrompt({ issue: { number: 850, title: "the signal", body: "b" }, recentCommits: [] });
+  assert.match(p, /print `AFK⏸ #<n> blocked`, then print `<promise>COMPLETE<\/promise>` on its own line and stop/);
+  assert.match(p, /print `AFK✘ #<n> failed`, then print `<promise>COMPLETE<\/promise>` on its own line and stop/);
+});

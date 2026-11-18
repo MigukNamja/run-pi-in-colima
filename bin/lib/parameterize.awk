@@ -40,7 +40,7 @@ $0 == "await run({" && !run_done {
 }
 $0 ~ ("^  agent: pi\\(\"" model "\"\\),$") {
   print "  agent: AFK_AGENT,"
-  print "  maxIterations: 20,"
+  print "  maxIterations: 10,"
   print "  branchStrategy: { type: \"merge-to-head\" },"
   agent_done=1; next
 }

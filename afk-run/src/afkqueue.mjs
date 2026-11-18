@@ -54,7 +54,7 @@ export async function runQueue({
   run,
   agent,
   sandbox,
-  maxIterations = 20,
+  maxIterations = 10,
   ghToken = "",
   env = {},
   hooks = sandboxSetupHooks,

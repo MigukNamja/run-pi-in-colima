@@ -97,7 +97,7 @@ inrun && /^  promptFile: "\.\/\.sandcastle\/prompt\.md",$/ {
   next
 }
 inrun && /^\}\);$/ {
-  print "  maxIterations: 20,"
+  print "  maxIterations: 10,"
   print "  ghToken: AFK_GH_TOKEN,"
   print "  env: AFK_PLAN.forwarded,"
   print "  });"
@@ -115,7 +115,7 @@ inrun && /^\}\);$/ {
   vmguard_stop=1
   next
 }
-inrun && /^  maxIterations: 20,$/ { next }
+inrun && /^  maxIterations: 10,$/ { next }
 inrun { print; next }
 { print }
 AFK_WIRING_RULES_EOF

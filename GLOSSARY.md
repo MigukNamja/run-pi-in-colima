@@ -162,7 +162,7 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 
 <a name="parameterization-pass"></a>
 
-**parameterization pass** — The single generation-time edit set the installer applies to stock-init output: thinking-as-model-suffix, `maxIterations: 20`, `branchStrategy` (merge-to-head until #188, now the `afk/staging` branch strategy with the repo-owned end-of-run sync), `docker({imageName, mounts})`, the no-inheritance security guard, and the config-staging guard + mounts (ADR-0007). All stock syntax, hand-editable afterwards (the appended errored-turn exit guard is a separate, 7th item).
+**parameterization pass** — The single generation-time edit set the installer applies to stock-init output: thinking-as-model-suffix, `maxIterations: 10`, `branchStrategy` (merge-to-head until #188, now the `afk/staging` branch strategy with the repo-owned end-of-run sync), `docker({imageName, mounts})`, the no-inheritance security guard, and the config-staging guard + mounts (ADR-0007). All stock syntax, hand-editable afterwards (the appended errored-turn exit guard is a separate, 7th item).
 
 <a name="pi-state-freshness-gate-153-adr-0011"></a>
 
@@ -300,7 +300,7 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 
 <a name="afk-agent"></a>
 
-**AFK agent** — A headless runner process that works the issue queue autonomously: launched by `bin/afk.sh` (this repo's provisioning: stock `main.mts` loop, `maxIterations: 20`, one issue per iteration, syncs to `afk/staging` via the end-of-run sync), reporting through the **AFK markers**. The `ready-for-agent` triage role means "spec'd well enough for this". Source: AGENTS.md; `.sandcastle/main.mts`; GLOSSARY **AFK marker**.
+**AFK agent** — A headless runner process that works the issue queue autonomously: launched by `bin/afk.sh` (this repo's provisioning: stock `main.mts` loop, `maxIterations: 10`, one issue per iteration, syncs to `afk/staging` via the end-of-run sync), reporting through the **AFK markers**. The `ready-for-agent` triage role means "spec'd well enough for this". Source: AGENTS.md; `.sandcastle/main.mts`; GLOSSARY **AFK marker**.
 
 <a name="afk-image"></a>
 
@@ -312,7 +312,7 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 
 <a name="afk-slice"></a>
 
-**AFK slice** — The stock-init part of a provisioning, used at run time via the headless launcher (`bin/afk.sh`): unattended runs, stock `github-issues` tracker. Since #260 the run loop is the repo-owned **AFK queue loop** (`.sandcastle/afkqueue.mjs` — one invocation = a sequence of one-ticket sessions, each with its own boundary; the parameterized `main.mts` is a thin launcher: `startupGuard` → `runQueue` → `process.exit`), with `maxIterations: 20` per session, the `{ type: "branch", branch: "afk/staging" }` branch strategy, and the host-side sync owned by the boundary (see **end-of-run sync (#188)** and **close-implies-merged (#260)**). Minimal image.
+**AFK slice** — The stock-init part of a provisioning, used at run time via the headless launcher (`bin/afk.sh`): unattended runs, stock `github-issues` tracker. Since #260 the run loop is the repo-owned **AFK queue loop** (`.sandcastle/afkqueue.mjs` — one invocation = a sequence of one-ticket sessions, each with its own boundary; the parameterized `main.mts` is a thin launcher: `startupGuard` → `runQueue` → `process.exit`), with `maxIterations: 10` per session, the `{ type: "branch", branch: "afk/staging" }` branch strategy, and the host-side sync owned by the boundary (see **end-of-run sync (#188)** and **close-implies-merged (#260)**). Minimal image.
 
 <a name="container-probe-602"></a>
 

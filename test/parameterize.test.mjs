@@ -73,7 +73,7 @@ const AFK_AGENT = pi(process.env.AFK_MODEL || "${MODEL_REF}:${THINKING}");
 
 const runResult = await run({
   agent: AFK_AGENT,
-  maxIterations: 20,
+  maxIterations: 10,
   branchStrategy: { type: "merge-to-head" },
   sandbox: docker({ imageName: "${IMAGE}", mounts: configMounts }),
 });
