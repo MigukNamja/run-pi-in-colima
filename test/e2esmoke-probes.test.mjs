@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ROOT, smoke, reprovision } from "./lib/e2esmokepaths.mjs";
+import { ROOT, smoke, reprovision } from "../harness/lib/e2esmokepaths.mjs";
 
 test("the #334 step migrates the fixture and runs the proxy-mode preflight against a store in the throwaway WORK — store-only check, never a live daemon", () => {
   const s = smoke();

@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { CLEAN_LIB, INSTALLER, INSTALLER_ENTRIES, MANIFEST, makeFixture, runClean } from "./lib/cleankit.mjs";
+import { CLEAN_LIB, INSTALLER, INSTALLER_ENTRIES, MANIFEST, makeFixture, runClean } from "../harness/lib/cleankit.mjs";
 
 test("clean seam: clean_dockerignore removes exactly the given entries and reports the outcome", () => {
   const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "clean.sh");

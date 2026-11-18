@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runQueue } from "../src/afkqueue.mjs";
 import { classifyMergeFailure, defaultShapeGate, endOfRunSync, mergeBlockedLabel, nonFfRepair, printRefusal, pruneCoverageCapturesBestEffort, readEgressDenyPlan, reconcileSubject, runCandidateHostGate, runCoverageGate, STAGING_BRANCH, tryReadJsonFile, versionAtLeast } from "../src/afksync.mjs";
-import { renderedEntryPath } from "../../test/lib/renderedentry.mjs"; import { queueSource } from "./queuesource.mjs";
+import { renderedEntryPath } from "../../harness/lib/renderedentry.mjs"; import { queueSource } from "./queuesource.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const AFKSYNC_SH = resolve(ROOT, "bin", "lib", "afksync.sh");
@@ -567,7 +567,7 @@ test("#654 an lcov conversion that fails is a refusal — the capture never beco
     const { r, stderr } = await runSync(h, { suiteGate: { ...greenGate, convertArgv: ["false"] } });
     assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
     assert.equal(r.kind, "suite");
-    assert.match(stderr, /the lcov conversion \(node test\/lib\/v8tolcov\.mjs\)\) did not produce a usable basis/);
+    assert.match(stderr, /the lcov conversion \(node harness\/lib\/v8tolcov\.mjs\)\) did not produce a usable basis/);
     assert.match(r.detail, /the lcov conversion failed/, "the capture's why rides the refusal detail");
   } finally {
     h.cleanup();
@@ -601,7 +601,7 @@ test("#654 a capture that exits 0 but writes no lcov is a refusal, never a silen
     const { r, stderr } = await runSync(h, { suiteGate: { ...greenGate, captureArgv: ["true"], convertArgv: [] } });
     assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
     assert.equal(r.kind, "suite");
-    assert.match(stderr, /the lcov conversion \(node test\/lib\/v8tolcov\.mjs\)\) did not produce a usable basis/);
+    assert.match(stderr, /the lcov conversion \(node harness\/lib\/v8tolcov\.mjs\)\) did not produce a usable basis/);
     assert.match(r.detail, /exited 0 but wrote no coverage\/js-lcov\.info/, "the produced-check's why rides the refusal detail");
   } finally {
     h.cleanup();

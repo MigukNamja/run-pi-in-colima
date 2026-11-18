@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { MODULE, MODEL_REF, THINKING, IMAGE, KEYS, fixtureRepo, HERDR_SRC_NAMES, fixtureInstallerSkeleton } from "./lib/interactiveslicekit.mjs";
+import { MODULE, MODEL_REF, THINKING, IMAGE, KEYS, fixtureRepo, HERDR_SRC_NAMES, fixtureInstallerSkeleton } from "../harness/lib/interactiveslicekit.mjs";
 
 test("#128: a broken template render dies (fail-closed refusal)", () => {
   const drops = [...HERDR_SRC_NAMES.map((name) => ({ dropSrc: name, what: `the herdr module ${name}` })), { dropTui: "tui.mts.tpl", what: "the runner folder source" }];

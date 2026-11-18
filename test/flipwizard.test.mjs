@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { copyProxyFamily, PROXY_FAMILY } from "./lib/proxymodules.mjs";
+import { copyProxyFamily, PROXY_FAMILY } from "../harness/lib/proxymodules.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const FLIP = join(ROOT, "test", "e2e", "flip-wizard.sh");

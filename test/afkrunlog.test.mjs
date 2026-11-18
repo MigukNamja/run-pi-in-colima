@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { FULL_SCRIPT, makeSandbox, pairDecorated, run, tagOf } from "./lib/afkrunlogfixture.mjs";
+import { FULL_SCRIPT, makeSandbox, pairDecorated, run, tagOf } from "../harness/lib/afkrunlogfixture.mjs";
 
 test("#287 afk_run_logged: child rc, both tee chains drained into log + capture, select-tail banners live, firehose dropped, no orphan tail, cleanup empties the work dir", () => {
   const dir = makeSandbox();

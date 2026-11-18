@@ -95,7 +95,7 @@
       "paths": [
         "bin/",
         "scripts/",
-        "test/",
+        "test/", "harness/",
         ".sandcastle/",
         ".pi/",
         "AGENTS.md",

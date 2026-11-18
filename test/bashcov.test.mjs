@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const TOOL = resolve(ROOT, "test", "lib", "bashcov.sh");
-const SELECT = resolve(ROOT, "test", "lib", "bashcov-select.sh");
+const TOOL = resolve(ROOT, "harness", "lib", "bashcov.sh");
+const SELECT = resolve(ROOT, "harness", "lib", "bashcov-select.sh");
 const SENTENCES = resolve(ROOT, "bin", "lib", "sentences.sh");
 const DOCTOR = resolve(ROOT, "bin", "afk-doctor.sh");
 

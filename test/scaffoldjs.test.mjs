@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { repoFiles, unaccounted } from "./lib/repofiles.mjs";
+import { repoFiles, unaccounted } from "../harness/lib/repofiles.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const RENDER = resolve(ROOT, "bin", "lib", "render.sh");

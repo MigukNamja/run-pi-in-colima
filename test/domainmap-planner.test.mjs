@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { PUSH_HARNESS_TRIGGERS } from "../.github/scripts/domains.mjs";
-import { ROOT, RUNNER, manifest, matches, fixtureMap, tempRepo, plan, fallback, names } from "./lib/domainmapkit.mjs";
+import { ROOT, RUNNER, manifest, matches, fixtureMap, tempRepo, plan, fallback, names } from "../harness/lib/domainmapkit.mjs";
 
 test("a cockpit-only diff runs the cockpit's suite and names the host it did not run", () => {
   const repo = tempRepo();
@@ -94,7 +94,7 @@ test("an unowned path, a malformed map and an unresolvable base each refuse the 
 
 test("#644 a test-harness touch escalates the push gate's fallback while general planning scopes it to the owning domain", () => {
   const repo = tempRepo();
-  repo.commit("test/lib/netguard.cjs");
+  repo.commit("harness/lib/netguard.cjs");
   const general = plan(repo.dir);
   assert.equal(general.status, 0, general.stderr);
   assert.deepEqual(names(general.json), ["host"], "general planning scopes the harness path to its owner");
@@ -104,18 +104,18 @@ test("#644 a test-harness touch escalates the push gate's fallback while general
   rmSync(repo.dir, { recursive: true, force: true });
 });
 
-test("#644 the fallback's harness list is the suite runner's own machinery, covered by the manifest's triggers except the domain-owned test/lib", () => {
+test("#644 the fallback's harness list is the suite runner's own machinery, covered by the manifest's triggers except the domain-owned harness/lib", () => {
   assert.deepEqual(
     [...PUSH_HARNESS_TRIGGERS].sort(),
-    [".github/scripts/domains.mjs", ".github/scripts/suite-guard.mjs", ".github/scripts/suite-heartbeat.mjs", ".github/scripts/suite-log-verdict.sh", "test/lib/"].sort(),
+    [".github/scripts/domains.mjs", ".github/scripts/suite-guard.mjs", ".github/scripts/suite-heartbeat.mjs", ".github/scripts/suite-log-verdict.sh", "harness/lib/"].sort(),
     "the escalation rule must name the machinery it protects so a reader can judge it",
   );
   const map = manifest();
   for (const entry of PUSH_HARNESS_TRIGGERS) {
-    if (entry === "test/lib/") {
+    if (entry === "harness/lib/") {
       assert.ok(
-        map.domains.some((d) => d.paths.some((p) => matches(p, "test/lib/netguard.cjs"))),
-        "test/lib must stay domain-owned: general planning scopes it, and the harness list is what escalates it for the push gate",
+        map.domains.some((d) => d.paths.some((p) => matches(p, "harness/lib/netguard.cjs"))),
+        "harness/lib must stay domain-owned: general planning scopes it, and the harness list is what escalates it for the push gate",
       );
       continue;
     }

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { tsxSkipOption } from "../../test/lib/tsx-runtime.mjs";
+import { tsxSkipOption } from "../../harness/lib/tsx-runtime.mjs";
 
 const tsxSkip = tsxSkipOption();
 

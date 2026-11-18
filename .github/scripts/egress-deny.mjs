@@ -1,6 +1,6 @@
 /**
  * Seam: the test phase's subprocess-level egress deny (#568). The in-process
- * guard (test/lib/netguard.cjs, #567) only sees dials made from the test
+ * guard (harness/lib/netguard.cjs, #567) only sees dials made from the test
  * runner itself; a suite that shells out to curl/gh/git dials around it. This
  * module is the second layer: it wraps the phase's subprocesses so the kernel
  * denies egress, using a probe-cached ladder — an already-active deny (the

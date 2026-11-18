@@ -62,9 +62,9 @@ STAMP="${REPORT_STAMP:-$(date -u +%Y%m%dT%H%M%SZ)}"
 OUT="${REPORT_OUT:-$ROOT/.scratch/reports/$STAMP}"
 if [ -e "$OUT" ]; then n=2; while [ -e "$OUT-$n" ]; do n=$((n + 1)); done; OUT="$OUT-$n"; fi
 mkdir -p "$OUT" || { printf 'report: cannot create %s\n' "$OUT" >&2; exit 1; }
-REPORT_V8TOLCOV="${REPORT_V8TOLCOV:-$ROOT/test/lib/v8tolcov.mjs}"
-REPORT_HEALTHSCOPE="${REPORT_HEALTHSCOPE:-$ROOT/test/lib/healthscope.mjs}"
-REPORT_HEALTHPAIRS="${REPORT_HEALTHPAIRS:-$ROOT/test/lib/healthpairs.sh}"
+REPORT_V8TOLCOV="${REPORT_V8TOLCOV:-$ROOT/harness/lib/v8tolcov.mjs}"
+REPORT_HEALTHSCOPE="${REPORT_HEALTHSCOPE:-$ROOT/harness/lib/healthscope.mjs}"
+REPORT_HEALTHPAIRS="${REPORT_HEALTHPAIRS:-$ROOT/harness/lib/healthpairs.sh}"
 REPORT_SCOPING="" SUMMARY="$OUT/SUMMARY.md"
 REPORT_FRESHNESS_TITLES="Dockerfile.afk tracks the live provisioned copy with the pin recovered from it (freshness); Dockerfile tracks the live provisioned copy with the pins recovered from it (freshness)"
 FAILED=() SKIPPED=() RAN=()
@@ -79,7 +79,7 @@ report_suite_run() {
 
 report_step_tests() {
   local bc npm rc counts n disclosure
-  bc="${REPORT_BASHCOV:-$ROOT/test/lib/bashcov.sh}"
+  bc="${REPORT_BASHCOV:-$ROOT/harness/lib/bashcov.sh}"
   npm="${REPORT_NPM:-npm}"
   if [ "$REPORT_TRACE" -eq 1 ] && [ ! -f "$bc" ]; then
     report_skip 'tests' "no line tracer at $bc"

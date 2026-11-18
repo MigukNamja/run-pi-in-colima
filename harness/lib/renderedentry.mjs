@@ -6,7 +6,7 @@ import { buildFixture, deriveOwner, runAfkSlicePhase, stockInit } from "./regenf
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const SC_CLI = join(ROOT, "node_modules", "@ai-hero", "sandcastle", "dist", "main.js");
-const MODELS_SRC = join(ROOT, "test", "fixtures", "models.json");
+const MODELS_SRC = join(ROOT, "harness", "fixtures", "models.json");
 const TUI_GOLDEN = join(ROOT, "test", "fixtures", "templates", "tui.mts.golden");
 
 let memo = null;

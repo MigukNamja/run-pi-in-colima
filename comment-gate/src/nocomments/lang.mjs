@@ -19,7 +19,7 @@ export const LANG_BY_EXT = new Map([
 
 export const EXCLUDED_PREFIXES = [
   "test/golden/",
-  "test/fixtures/",
+  "harness/fixtures/",
   "coverage/",
   "node_modules/",
   ".sandcastle/pi-sessions/",

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CLEAN_DEVDEPS, INSTALLER, makeFixture, runClean } from "./lib/cleankit.mjs";
+import { CLEAN_DEVDEPS, INSTALLER, makeFixture, runClean } from "../harness/lib/cleankit.mjs";
 
 test("sandbox --clean removes the installer-added npm scripts, root .dockerignore, scaffold, launchers and shipped lib", () => {
   const dir = makeFixture();

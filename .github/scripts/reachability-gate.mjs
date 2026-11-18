@@ -97,7 +97,7 @@ function judgedProduction(paths) {
     if (p.endsWith(".test.mjs")) return false;
     if (p.startsWith("vito/front-end/") || p.startsWith(".sandcastle/")) return false;
     const segments = p.split("/");
-    if (segments.includes("test") || segments.includes("fixtures")) return false;
+    if (segments.includes("test") || segments.includes("harness") || segments.includes("fixtures")) return false;
     return true;
   });
 }

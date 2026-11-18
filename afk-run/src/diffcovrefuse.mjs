@@ -22,7 +22,7 @@ export function untraceableVerdict(shellFiles) {
     shellFiles,
     exemptShell: [],
     repair:
-      `the landing touches hand-written shell outside bin/ that no boundary capture can measure (${shellFiles.join(", ")}): the whole-tree capture is node-V8, which cannot emit a .sh record, and the repo's shell tracer normalizes bin/ alone (test/lib/bashcov.sh:100). A test cannot repair this — the line has no measured basis at the boundary at all. ` +
+      `the landing touches hand-written shell outside bin/ that no boundary capture can measure (${shellFiles.join(", ")}): the whole-tree capture is node-V8, which cannot emit a .sh record, and the repo's shell tracer normalizes bin/ alone (harness/lib/bashcov.sh:100). A test cannot repair this — the line has no measured basis at the boundary at all. ` +
       `A human lands it: run \`bash bin/lib/afksync.sh --preflight\`, then merge \`afk/staging\` yourself (a human's merge never meets this launcher-only gate). If the file is gate wiring instead, widen SHELL_EXEMPT in afk-run/src/diffcov.mjs with its reason — a deliberate edit, never a bypass.`,
     detail: `untraceable: ${shellFiles.join(", ")} — no tracer for shell outside bin/ at the boundary (needs a human landing)`,
   };

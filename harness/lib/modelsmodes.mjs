@@ -4,7 +4,7 @@ import { KEYLESS_SENTINEL } from "../../credential-proxy/src/proxylifecycle.mjs"
 
 export function renderableModelsFiles(root) {
   const live = join(root, ".sandcastle/models.json");
-  const fixture = join(root, "test/fixtures/models.json");
+  const fixture = join(root, "harness/fixtures/models.json");
   const files = [];
   if (existsSync(live)) {
     let proxyShaped = false;
@@ -17,6 +17,6 @@ export function renderableModelsFiles(root) {
     }
     if (!proxyShaped) files.push(".sandcastle/models.json");
   }
-  if (existsSync(fixture)) files.push("test/fixtures/models.json");
+  if (existsSync(fixture)) files.push("harness/fixtures/models.json");
   return files;
 }

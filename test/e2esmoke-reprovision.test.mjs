@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ROOT, SMOKE, REPROVISION, smoke, reprovision } from "./lib/e2esmokepaths.mjs";
+import { ROOT, SMOKE, REPROVISION, smoke, reprovision } from "../harness/lib/e2esmokepaths.mjs";
 
 test("the smoke invokes the re-provision scenario as its final step, handing over fixture, HOME, and both image tags", () => {
   const s = smoke();

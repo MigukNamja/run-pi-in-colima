@@ -27,7 +27,7 @@ function newSurface(folderDef) {
 function isCandidatePath(path, folder, renderedNames) {
   if (path.startsWith(`${folder}/`)) return false;
   if (path.startsWith(".sandcastle/") && (renderedNames.has(path.slice(".sandcastle/".length)) || path.startsWith(".sandcastle/.pi/"))) return false;
-  if (path.startsWith("test/fixtures/")) return false;
+  if (path.startsWith("harness/fixtures/")) return false;
   const base = path.split("/").pop();
   const stem = base.endsWith(".tpl") ? base.slice(0, -4) : base;
   const ext = stem.includes(".") ? stem.split(".").pop() : "";

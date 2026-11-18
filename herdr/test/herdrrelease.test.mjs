@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { renderableModelsFiles } from "../../test/lib/modelsmodes.mjs";
+import { renderableModelsFiles } from "../../harness/lib/modelsmodes.mjs";
 import { LIB } from "./herdrrelease-fixture.mjs";
 const PHASE = resolve(import.meta.dirname, "..", "..", "bin", "lib", "afkslicelib", "shipgate.sh");
 const TUI_SH = resolve(import.meta.dirname, "..", "..", "bin", "tui.sh");

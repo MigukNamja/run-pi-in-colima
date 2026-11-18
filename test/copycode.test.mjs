@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { tsxSkipOption } from "./lib/tsx-runtime.mjs";
+import { tsxSkipOption } from "../harness/lib/tsx-runtime.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const EXT = join(ROOT, ".sandcastle", ".pi", "extensions", "copy-code.ts");
 const TUI = join(ROOT, ".sandcastle", "tui-setup.mts");
-const CHILD = join(ROOT, "test", "fixtures", "copycode-child.mjs");
+const CHILD = join(ROOT, "harness", "fixtures", "copycode-child.mjs");
 
 const tsxSkip = tsxSkipOption();
 
@@ -72,7 +72,7 @@ test("parser + handler + snapshot matrix against the real extension bytes", { sk
 		cwd: ROOT,
 		env: {
 			...process.env,
-			NODE_PATH: join(ROOT, "test", "fixtures", "copycode-stub-node-modules"),
+			NODE_PATH: join(ROOT, "harness", "fixtures", "copycode-stub-node-modules"),
 		},
 		timeout: 60_000,
 	});

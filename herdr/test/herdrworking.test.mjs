@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { renderedEntryPath } from "../../test/lib/renderedentry.mjs";
+import { renderedEntryPath } from "../../harness/lib/renderedentry.mjs";
 
 const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", ".sandcastle", "herdr-working.mjs");
 const LIVE_TUI = renderedEntryPath("tui.mts");

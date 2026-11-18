@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { SHIPPED_LOCK_FILES } from "./lib/cleankit.mjs";
+import { SHIPPED_LOCK_FILES } from "../harness/lib/cleankit.mjs";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { INSTALLER, MANIFEST, README, makeLockFixture } from "./lib/cleankit.mjs";
+import { INSTALLER, MANIFEST, README, makeLockFixture } from "../harness/lib/cleankit.mjs";
 
 test("characterization lock: non-TTY --clean aborts with the pinned refusal and removes nothing", () => {
   const dir = makeLockFixture();

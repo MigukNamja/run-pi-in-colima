@@ -8,7 +8,7 @@ import {
   resetTsxProbeForTests,
   tsxRuntimeAvailable,
   tsxSkipOption,
-} from "./lib/tsx-runtime.mjs";
+} from "../harness/lib/tsx-runtime.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 
@@ -46,7 +46,7 @@ test("the skip option is consistent with the cached verdict — undefined when t
 });
 
 test("the probe actually exercises tsx on a real TS file, not just node", () => {
-  const src = readFileSync(resolve(ROOT, "test", "lib", "tsx-runtime.mjs"), "utf8");
+  const src = readFileSync(resolve(ROOT, "harness", "lib", "tsx-runtime.mjs"), "utf8");
   assert.match(src, /"--import", "tsx", "--input-type=module", "-e"/, "the probe runs the exact mechanism the suites use");
   assert.match(src, /probe\.ts/, "the probe imports a real .ts file through tsx's file hooks");
   assert.match(src, /: number/, "the probe file is real TS — plain node would fail it");

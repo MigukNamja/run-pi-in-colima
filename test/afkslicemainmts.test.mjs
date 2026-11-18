@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 
 import { join, resolve } from "node:path";
-import { IMAGE, KEYS, ROOT, fixtureRepo, runPhase, readBucket } from "./lib/afkslicefixture.mjs";
-import { EXPECTED_MAIN } from "./lib/afkslicemain.mjs";
+import { IMAGE, KEYS, ROOT, fixtureRepo, runPhase, readBucket } from "../harness/lib/afkslicefixture.mjs";
+import { EXPECTED_MAIN } from "../harness/lib/afkslicemain.mjs";
 
 test("#198: main.mts is the deterministic stock+pass+wiring shape — the #260/#189 wiring survives regeneration", () => {
   const repo = fixtureRepo();

@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { tsxSkipOption } from "../../test/lib/tsx-runtime.mjs";
+import { tsxSkipOption } from "../../harness/lib/tsx-runtime.mjs";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const tsxSkip = tsxSkipOption();

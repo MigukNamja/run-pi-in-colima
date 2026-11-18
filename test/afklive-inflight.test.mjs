@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { harness } from "./lib/afkliveharness.mjs";
-import { assertNoOrphanTail, count } from "./lib/afkliveassert.mjs";
+import { harness } from "../harness/lib/afkliveharness.mjs";
+import { assertNoOrphanTail, count } from "../harness/lib/afkliveassert.mjs";
 
 test("#253+#263 e2e: signals reach the filtered console WHILE the run is in flight, log keeps every byte (async spawn)", async () => {
   const h = harness({ pairDelay: "2.5", exit: "0", late: true });

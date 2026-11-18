@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { copyProxyFamily } from "./lib/proxymodules.mjs";
+import { copyProxyFamily } from "../harness/lib/proxymodules.mjs";
 
 /**
  * Seam: #373 — phase_key_gate (bin/lib/keygate.sh) appends its entries to

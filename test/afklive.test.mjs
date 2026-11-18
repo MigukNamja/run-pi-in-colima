@@ -1,8 +1,8 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { HAS_PERL, PERL_SETPGRP, LOGPATH } from "./lib/afklivestub.mjs";
-import { harness } from "./lib/afkliveharness.mjs";
-import { assertNoOrphanTail, count, seedHistory } from "./lib/afkliveassert.mjs";
+import { HAS_PERL, PERL_SETPGRP, LOGPATH } from "../harness/lib/afklivestub.mjs";
+import { harness } from "../harness/lib/afkliveharness.mjs";
+import { assertNoOrphanTail, count, seedHistory } from "../harness/lib/afkliveassert.mjs";
 
 let bannersRunCache;
 function bannersRun() {

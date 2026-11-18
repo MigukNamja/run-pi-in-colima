@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { RUNNER, fixtureMap, tempRepo } from "./lib/domainmapkit.mjs";
+import { RUNNER, fixtureMap, tempRepo } from "../harness/lib/domainmapkit.mjs";
 
 test("#560 a failing domain suite publishes its full log under .sandcastle/logs and names that durable path", () => {
   const map = fixtureMap();

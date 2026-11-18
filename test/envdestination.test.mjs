@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { readAllFiles } from "./lib/readall.mjs";
+import { readAllFiles } from "../harness/lib/readall.mjs";
 
 const REPO = join(import.meta.dirname, "..");
 

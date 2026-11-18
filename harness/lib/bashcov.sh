@@ -19,7 +19,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 mkdir -p "$OUT" || die "cannot create --out directory: $OUT"
 OUT="$(cd "$OUT" && pwd)" || die "cannot resolve --out to an absolute path: $OUT"
 
-source "$ROOT/test/lib/bashcov-select.sh"
+source "$ROOT/harness/lib/bashcov-select.sh"
 
 CANDIDATES=("${BASHCOV_BASH:-}" /bin/bash /usr/bin/bash /usr/local/bin/bash /opt/homebrew/bin/bash)
 REAL_BASH="$(bashcov_select_bash ${CANDIDATES[@]+"${CANDIDATES[@]}"})" || REAL_BASH=""

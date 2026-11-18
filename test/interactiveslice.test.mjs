@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { readAllFiles } from "./lib/readall.mjs";
-import { ROOT, MODULE, ISL_LIB, MODEL_REF, THINKING, IMAGE, KEYS, fixtureRepo, HERDR_SRC_NAMES, runPhase, readBucket } from "./lib/interactiveslicekit.mjs";
+import { readAllFiles } from "../harness/lib/readall.mjs";
+import { ROOT, MODULE, ISL_LIB, MODEL_REF, THINKING, IMAGE, KEYS, fixtureRepo, HERDR_SRC_NAMES, runPhase, readBucket } from "../harness/lib/interactiveslicekit.mjs";
 
 test("#128: tui.mts renders with the derived model/thinking/image and the no-inheritance guards", () => {
   const { dir, home } = fixtureRepo();

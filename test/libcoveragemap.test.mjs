@@ -4,8 +4,8 @@ import { readdirSync, existsSync, readFileSync, mkdtempSync, writeFileSync, rmSy
 import { spawnSync } from "node:child_process";
 import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
-import { readAllFiles } from "./lib/readall.mjs"; import { QUEUE_JS_ENTRIES } from "./lib/queuejsmap.mjs";
-import { repoFiles, unaccounted } from "./lib/repofiles.mjs";
+import { readAllFiles } from "../harness/lib/readall.mjs"; import { QUEUE_JS_ENTRIES } from "../harness/lib/queuejsmap.mjs";
+import { repoFiles, unaccounted } from "../harness/lib/repofiles.mjs";
 const ROOT = resolve(import.meta.dirname, "..");
 const LIB = resolve(ROOT, "bin", "lib");
 const BIN = resolve(ROOT, "bin");
@@ -108,9 +108,9 @@ test("#194 every entry's owner test file exists and references the module", () =
 });
 
 test("#317 the summary writer's tracer-blind copy is held in lockstep with the map's tracerBlind field", () => {
-  const writer = readFileSync(resolve(ROOT, "test", "lib", "bashcov.sh"), "utf8");
+  const writer = readFileSync(resolve(ROOT, "harness", "lib", "bashcov.sh"), "utf8");
   const m = writer.match(/^TRACER_BLIND_FILES="(.*)"$/m);
-  assert.ok(m, 'test/lib/bashcov.sh must carry a machine-extractable TRACER_BLIND_FILES="..." line (the render-time copy)');
+  assert.ok(m, 'harness/lib/bashcov.sh must carry a machine-extractable TRACER_BLIND_FILES="..." line (the render-time copy)');
   const listed = m[1].trim().split(/\s+/).sort();
   const mapped = Object.keys(MAP).filter((mod) => MAP[mod].tracerBlind).sort();
   assert.deepEqual(
@@ -336,7 +336,7 @@ const JS_MAP = {
   ...Object.fromEntries(LADDER_SPLIT.map((m) => [`.sandcastle/${m}`, { mode: "indirect", owner: "shippedmanifest", note: `rendered twin of herdr/src/${m} (container-side execution; manifest pins the set)` }])),
   ".sandcastle/herdr-working.mjs": { mode: "indirect", owner: "shippedmanifest", note: "rendered twin of herdr/src/herdr-working.mjs (container-side execution)" },
   ".sandcastle/pipatch.mjs": { mode: "indirect", owner: "tui-run/test/pipatch", note: "byte-identity render of the tui-run/src/pipatch trio — the owner suite pins twin against source; the payload basename deliberately matches no source file, so its diff lines are out of scope (#476's orphan-twin ruling)" },
-  ".sandcastle/.pi/extensions/copy-code.ts": { mode: "direct", owner: "copycode", note: "runs under tsx via test/fixtures/copycode-child.mjs with NODE_PATH stubs — node's type stripping is why the V8 tracer cannot see it (#476)" },
+  ".sandcastle/.pi/extensions/copy-code.ts": { mode: "direct", owner: "copycode", note: "runs under tsx via harness/fixtures/copycode-child.mjs with NODE_PATH stubs — node's type stripping is why the V8 tracer cannot see it (#476)" },
   ".sandcastle/.pi/extensions/ask-user-question.ts": { mode: "direct", owner: "askuserquestion", note: "typebox-stub import of a byte-for-byte copy — registration, schema bounds, reserved labels, no-UI isError, answer/cancel envelopes, reconciler (#556)" },
   ".sandcastle/.pi/extensions/herdr-agent-state.ts": { mode: "direct", owner: "herdr/test/herdrbroker", note: "the container-side fork is pinned and its logic re-tested against the herdr source it forked from" },
   ".sandcastle/.pi/extensions/prompt-history.ts": { mode: "indirect", owner: "interactiveslice-pairs", note: "provision/clobber/drift lockstep (#374); the extension itself runs inside the container pi, beyond host tracers" },
@@ -433,7 +433,7 @@ test("#590 the tmpdir-copy→origin mapping is pinned: v8tolcov attributes delet
       ],
     };
     writeFileSync(join(v8dir, "v8-capture.json"), JSON.stringify(capture));
-    const r = spawnSync(process.execPath, [join(ROOT, "test", "lib", "v8tolcov.mjs"), "--v8", v8dir, "--out", outdir], { encoding: "utf8" });
+    const r = spawnSync(process.execPath, [join(ROOT, "harness", "lib", "v8tolcov.mjs"), "--v8", v8dir, "--out", outdir], { encoding: "utf8" });
     assert.equal(r.status, 0, `v8tolcov failed: ${r.stderr}`);
     const summary = readFileSync(join(outdir, "js-summary.txt"), "utf8");
     const inspectRows = summary.split("\n").filter((l) => l.includes("herdr-broker-inspect"));

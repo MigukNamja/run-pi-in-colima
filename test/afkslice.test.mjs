@@ -4,8 +4,8 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { ROOT, SHIPMANIFEST } from "./lib/afkslicefixture.mjs";
-import { EXPECTED_MAIN } from "./lib/afkslicemain.mjs";
+import { ROOT, SHIPMANIFEST } from "../harness/lib/afkslicefixture.mjs";
+import { EXPECTED_MAIN } from "../harness/lib/afkslicemain.mjs";
 
 const MODULE = resolve(ROOT, "bin", "lib", "afkslice.sh");
 

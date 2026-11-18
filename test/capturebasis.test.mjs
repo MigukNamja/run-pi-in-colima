@@ -10,7 +10,7 @@ const denyUrl = new URL("../.github/scripts/egress-deny.mjs", import.meta.url);
 const { planForTree, wrapArgv, FORWARDED_ENV, CONTAINER_ALIAS } = await import(denyUrl.href);
 
 const afksyncSrc = readFileSync(join(ROOT, "afk-run", "src", "afksync.mjs"), "utf8");
-const convSrc = readFileSync(join(ROOT, "test", "lib", "v8tolcov.mjs"), "utf8");
+const convSrc = readFileSync(join(ROOT, "harness", "lib", "v8tolcov.mjs"), "utf8");
 
 function fakeDeps(handlers) {
   return {
@@ -83,7 +83,7 @@ test("dumps written inside the rung attribute to the tree through the alias pref
   const { root, v8 } = fixtureTree();
   const out = join(root, "coverage", "out");
   mkdirSync(out, { recursive: true });
-  const r = spawnSync(process.execPath, [join(ROOT, "test", "lib", "v8tolcov.mjs"), "--v8", v8, "--out", out, "--root", root], {
+  const r = spawnSync(process.execPath, [join(ROOT, "harness", "lib", "v8tolcov.mjs"), "--v8", v8, "--out", out, "--root", root], {
     encoding: "utf8",
     cwd: ROOT,
   });
@@ -108,7 +108,7 @@ test("a near-copy one newline longer contributes no line past the tracked file",
     join(v8, "dump.json"),
     JSON.stringify({ result: [{ url: `file://${join(copyDir, "tiny.mjs")}`, functions: [{ functionName: "", ranges: [{ startOffset: 0, endOffset: tracked.length + 1, count: 1 }], isBlockCoverage: false }] }] }),
   );
-  const r = spawnSync(process.execPath, [join(ROOT, "test", "lib", "v8tolcov.mjs"), "--v8", v8, "--out", out, "--root", root], { encoding: "utf8", cwd: ROOT });
+  const r = spawnSync(process.execPath, [join(ROOT, "harness", "lib", "v8tolcov.mjs"), "--v8", v8, "--out", out, "--root", root], { encoding: "utf8", cwd: ROOT });
   try {
     assert.equal(r.status, 0, `converter failed: ${r.stderr}`);
     const lcov = readFileSync(join(out, "js-lcov.info"), "utf8");
@@ -124,7 +124,7 @@ test("a near-copy one newline longer contributes no line past the tracked file",
 test("a capture under the floor refuses at the converter and records nothing", () => {
   const { root, v8 } = fixtureTree();
   const out = join(root, "coverage", "out");
-  const r = spawnSync(process.execPath, [join(ROOT, "test", "lib", "v8tolcov.mjs"), "--v8", v8, "--out", out, "--root", root, "--min-files", "2"], {
+  const r = spawnSync(process.execPath, [join(ROOT, "harness", "lib", "v8tolcov.mjs"), "--v8", v8, "--out", out, "--root", root, "--min-files", "2"], {
     encoding: "utf8",
     cwd: ROOT,
   });

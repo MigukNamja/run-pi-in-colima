@@ -2,7 +2,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { fakeBinary } from "./lib/fakebinary.mjs";
+import { fakeBinary } from "../harness/lib/fakebinary.mjs";
 import {
   chmodSync,
   existsSync,

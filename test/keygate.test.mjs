@@ -5,10 +5,10 @@ import { createHash } from "node:crypto";
 import { chmodSync, closeSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { renderableModelsFiles } from "./lib/modelsmodes.mjs";
-import { tplSha } from "./lib/tplsha.mjs";
-import { copyProxyFamily } from "./lib/proxymodules.mjs";
-import { writeStampValues } from "./lib/stampvalues.mjs";
+import { renderableModelsFiles } from "../harness/lib/modelsmodes.mjs";
+import { tplSha } from "../harness/lib/tplsha.mjs";
+import { copyProxyFamily } from "../harness/lib/proxymodules.mjs";
+import { writeStampValues } from "../harness/lib/stampvalues.mjs";
 
 const TUI_SH = resolve(import.meta.dirname, "..", "bin", "tui.sh");
 const ROOT = resolve(import.meta.dirname, "..");

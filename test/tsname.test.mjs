@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { parseFlagSets } from "./lib/doctrace.mjs";
+import { parseFlagSets } from "../harness/lib/doctrace.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const TSNAME = resolve(ROOT, "bin", "lib", "tsname.sh");

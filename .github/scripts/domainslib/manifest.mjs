@@ -5,7 +5,7 @@ import { join } from "node:path";
 export const MANIFEST = "domains.json";
 
 export const PUSH_HARNESS_TRIGGERS = [
-  "test/lib/",
+  "harness/lib/",
   ".github/scripts/domains.mjs",
   ".github/scripts/suite-guard.mjs",
   ".github/scripts/suite-log-verdict.sh",

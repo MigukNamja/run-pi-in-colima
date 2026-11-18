@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { BRANCH, LOGPATH, WALL } from "./lib/afklivestub.mjs";
-import { harness } from "./lib/afkliveharness.mjs";
-import { assertNoOrphanTail, count, keptCapture } from "./lib/afkliveassert.mjs";
+import { BRANCH, LOGPATH, WALL } from "../harness/lib/afklivestub.mjs";
+import { harness } from "../harness/lib/afkliveharness.mjs";
+import { assertNoOrphanTail, count, keptCapture } from "../harness/lib/afkliveassert.mjs";
 
 test("#186 e2e: sync-failure wall — the kept capture still carries the startup pair byte-identical (R3), rc preserved", () => {
   const h = harness({ exit: "1", wall: WALL });

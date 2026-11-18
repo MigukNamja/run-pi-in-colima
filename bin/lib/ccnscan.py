@@ -66,7 +66,7 @@ or stale baseline and an unreadable file.
 
 EXCLUSIONS, named here and pinned in test/ccnscan.test.mjs:
   node_modules/ · tmp/ · coverage/ · .git/ · .scratch/ · dist/ ·
-  .venv/ · __pycache__/ · vito/front-end/ (vendored) · test/fixtures/ ·
+  .venv/ · __pycache__/ · vito/front-end/ (vendored) · harness/fixtures/ ·
   .sandcastle/ (provisioned output — it carries rendered copies of
   afk-run/src, herdr/src, credential-proxy/src, vmguard/src and tui-run/src,
   byte-identical to their sources and refused on drift by

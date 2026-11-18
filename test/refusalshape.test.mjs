@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { buildCtxFromRepo, glossaryHas, README_HEADING, TEETH, traceAll, traceSite } from "./lib/doctrace.mjs";
+import { buildCtxFromRepo, glossaryHas, README_HEADING, TEETH, traceAll, traceSite } from "../harness/lib/doctrace.mjs";
 
 const R = (p) => resolve(import.meta.dirname, "..", p);
 
@@ -243,7 +243,7 @@ test("#168 skip tallies are exact equalities — a new silent skip must red", ()
 
 test("#168 the shared HEADING constant matches a live README heading and locates the whitelist section", () => {
   const line = readFileSync(R("README.md"), "utf8").split("\n").find((l) => l.startsWith("#") && l.includes(README_HEADING));
-  assert.ok(line, `no README heading carries "${README_HEADING}" — renamed away? Re-point the ONE constant in test/lib/doctrace.mjs (the anchor class AND the tool whitelist consume it); never mint a section to satisfy a pointer`);
+  assert.ok(line, `no README heading carries "${README_HEADING}" — renamed away? Re-point the ONE constant in harness/lib/doctrace.mjs (the anchor class AND the tool whitelist consume it); never mint a section to satisfy a pointer`);
   assert.ok(CTX.prereqText.includes("~/.pi/agent/models.json"), "the section grounds the host-path class");
   assert.ok(["brew", "colima", "docker", "git", "jq", "node"].every((t) => CTX.prereqText.includes(t)), "the section is the tool whitelist");
 });

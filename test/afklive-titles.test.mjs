@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { harness } from "./lib/afkliveharness.mjs";
+import { harness } from "../harness/lib/afkliveharness.mjs";
 
 test("#193 e2e: the launcher writes the title map at launch and the banners carry the tracker's titles", () => {
   const h = harness({ exit: "0" });

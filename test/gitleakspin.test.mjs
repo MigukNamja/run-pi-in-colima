@@ -26,7 +26,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { BASH, CACHE_REL, MODULE, NOTICE_LINE, NOW, ROOT, moduleHarnessStandalone } from "./gitleakspin-helpers.mjs";
 import { AFK_SH, TUI_SH } from "./gitleakspin-launchers.mjs";
-import { writeStampValues } from "./lib/stampvalues.mjs";
+import { writeStampValues } from "../harness/lib/stampvalues.mjs";
 
 const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
 

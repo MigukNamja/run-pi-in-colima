@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { consumer, provision, run, sourceTree, STAMP } from "./lib/shiptopo.mjs";
+import { consumer, provision, run, sourceTree, STAMP } from "../harness/lib/shiptopo.mjs";
 
 test("the decision does not depend on the cwd the installer was started from", () => {
   const src = sourceTree();

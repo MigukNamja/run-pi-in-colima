@@ -20,9 +20,9 @@ import { join } from "node:path";
 
 import { spawnSync } from "node:child_process";
 
-import { readAllFiles } from "./lib/readall.mjs";
+import { readAllFiles } from "../harness/lib/readall.mjs";
 
-import { renderPipatchAssembly } from "./lib/pipatchrender.mjs";
+import { renderPipatchAssembly } from "../harness/lib/pipatchrender.mjs";
 
 import { ROOT, GUIDE, RENDER, SENTENCES, modules, moduleFolders, trackedCounts } from "./servicefolder-helpers.mjs";
 

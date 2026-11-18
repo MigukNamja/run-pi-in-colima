@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { HEX_A, STAMP, STALE, consumer, provision, launchers, run, sourceTree } from "./lib/shiptopo.mjs";
+import { HEX_A, STAMP, STALE, consumer, provision, launchers, run, sourceTree } from "../harness/lib/shiptopo.mjs";
 import { join } from "node:path";
 import { mkdtempSync } from "node:fs";
 

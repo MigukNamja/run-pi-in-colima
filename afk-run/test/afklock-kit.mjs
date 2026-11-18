@@ -2,7 +2,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { renderedEntryPath } from "../../test/lib/renderedentry.mjs";
+import { renderedEntryPath } from "../../harness/lib/renderedentry.mjs";
 
 export const MOD = resolve(import.meta.dirname, "..", "src", "afklock.mjs");
 export const MAIN = renderedEntryPath("main.mts");

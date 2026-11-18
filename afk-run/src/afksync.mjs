@@ -137,7 +137,7 @@ export function defaultSuiteGate(env = process.env) {
     installArgv: ["bash", [resolve(import.meta.dirname, "..", "bin", "lib", "safeinstall.sh"), resolve(import.meta.dirname, "..", "..", "bin", "lib", "safeinstall.sh")].find(existsSync) ?? "bin/lib/safeinstall.sh", "host", "ci", "--no-audit", "--no-fund", "--loglevel=error"],
     testArgv: ["npm", "run", "verify", "--", "--all", "--strict"],
     captureArgv: ["node", ".github/scripts/suite-guard.mjs", ...COVERAGE_CAPTURE_GLOBS],
-    convertArgv: ["node", "test/lib/v8tolcov.mjs", "--v8", "coverage/v8", "--out", "coverage", "--min-files", "40", "--strict"],
+    convertArgv: ["node", "harness/lib/v8tolcov.mjs", "--v8", "coverage/v8", "--out", "coverage", "--min-files", "40", "--strict"],
     timeoutSecs: Number.isFinite(n) && n > 0 ? n : 600,
   };
 }
@@ -905,7 +905,7 @@ export function pruneCoverageCapturesBestEffort(dir, keepTree) {
  * same throwaway worktree under a workdir-relative NODE_V8_COVERAGE (the
  * value crosses the egress rung's env allowlist unchanged) — via suite-guard,
  * which drives the nine suite globs' node --test children — then converts the V8
- * dumps to lcov with test/lib/v8tolcov.mjs (whose twin remap already
+ * dumps to lcov with harness/lib/v8tolcov.mjs (whose twin remap already
  * attributes .sandcastle/ twins to their source twins), and records both
  * keyed by the judged tree for the coverage gate to score against. Runs only
  * after the suite itself has passed; any capture failure refuses (kind
@@ -928,7 +928,7 @@ async function recordCapture({ root, keys, produced, wt }) {
         tip: keys.tip,
         head: keys.head,
         testedAt: new Date().toISOString(),
-        producedBy: "the whole-tree gate's V8 capture: node .github/scripts/suite-guard.mjs over the nine suite globs under NODE_V8_COVERAGE, converted by node test/lib/v8tolcov.mjs",
+        producedBy: "the whole-tree gate's V8 capture: node .github/scripts/suite-guard.mjs over the nine suite globs under NODE_V8_COVERAGE, converted by node harness/lib/v8tolcov.mjs",
         capturedIn: wt,
       },
       null,
@@ -949,7 +949,7 @@ async function runConvertStep({ wt, gate, logPath }) {
   if (conv.r.status === 0) return null;
   const refused = conv.r.status === 4;
   const why = `the lcov conversion ${refused ? "refused the record as defective" : "failed"}`;
-  return coverageCaptureFailRefusal({ gate, phase: "the lcov conversion (node test/lib/v8tolcov.mjs)", tail: conv.tail, why, kind: refused ? "capture" : "suite" });
+  return coverageCaptureFailRefusal({ gate, phase: "the lcov conversion (node harness/lib/v8tolcov.mjs)", tail: conv.tail, why, kind: refused ? "capture" : "suite" });
 }
 
 async function runCapturePhases({ wt, gate, logPath, deny, env }) {
@@ -966,7 +966,7 @@ async function runCoverageCapture({ root, wt, gate, logPath, keys, deny }) {
   if (refusal) return refusal;
   const produced = join(wt, "coverage", "js-lcov.info");
   if (!existsSync(produced)) {
-    return coverageCaptureFailRefusal({ gate, phase: "the lcov conversion (node test/lib/v8tolcov.mjs)", tail: cap.tail, why: "the capture step exited 0 but wrote no coverage/js-lcov.info" });
+    return coverageCaptureFailRefusal({ gate, phase: "the lcov conversion (node harness/lib/v8tolcov.mjs)", tail: cap.tail, why: "the capture step exited 0 but wrote no coverage/js-lcov.info" });
   }
   try {
     await recordCapture({ root, keys, produced, wt });
@@ -1317,8 +1317,8 @@ export const LANDING_GATES = [
     id: "coverage",
     option: "coverageGate",
     phase: "publish",
-    judges: "the landing's own changed lines — git diff -U0 --no-renames of the same publishable tree the whole-tree gate just tested against the base the publish diffs (the host branch's tip; the frozen main tip on the rebase path) — against #640's rule: every added candidate line must carry a DA count >= 1 in the capture, where a candidate line is an added line that is neither blank nor brace-only, and the judged set is `\".mjs\" only` — tracked .mjs outside test/, node_modules/, fixtures/, dist/ and coverage/ segments and outside vito/front-end/, with a .sandcastle/ twin remapped to its source twin (the same set test/lib/v8tolcov.mjs emits); the capture is first key-verified against the judged tree itself (#663) — every SF path must resolve inside the judged tree and every judged file's measured span must fit the tree's own file, so a record grown over a different tree or worktree refuses unmeasured, never scored; hand-written shell outside bin/ has no measured basis at the boundary and refuses unmeasured",
-    executor: "node afk-run/src/diffcov.mjs --root <repo> --base <base> --head <tree> --lcov <capture> --json <verdict>, scored against .sandcastle/logs/coverage-capture/<tree>.info — the js-lcov.info the whole-tree gate's capture (node .github/scripts/suite-guard.mjs over the nine suite globs under NODE_V8_COVERAGE in the same throwaway worktree, converted by node test/lib/v8tolcov.mjs) wrote for exactly this tree; a missing or stale capture refuses, never passes (measured-only)",
+    judges: "the landing's own changed lines — git diff -U0 --no-renames of the same publishable tree the whole-tree gate just tested against the base the publish diffs (the host branch's tip; the frozen main tip on the rebase path) — against #640's rule: every added candidate line must carry a DA count >= 1 in the capture, where a candidate line is an added line that is neither blank nor brace-only, and the judged set is `\".mjs\" only` — tracked .mjs outside test/, node_modules/, fixtures/, dist/ and coverage/ segments and outside vito/front-end/, with a .sandcastle/ twin remapped to its source twin (the same set harness/lib/v8tolcov.mjs emits); the capture is first key-verified against the judged tree itself (#663) — every SF path must resolve inside the judged tree and every judged file's measured span must fit the tree's own file, so a record grown over a different tree or worktree refuses unmeasured, never scored; hand-written shell outside bin/ has no measured basis at the boundary and refuses unmeasured",
+    executor: "node afk-run/src/diffcov.mjs --root <repo> --base <base> --head <tree> --lcov <capture> --json <verdict>, scored against .sandcastle/logs/coverage-capture/<tree>.info — the js-lcov.info the whole-tree gate's capture (node .github/scripts/suite-guard.mjs over the nine suite globs under NODE_V8_COVERAGE in the same throwaway worktree, converted by node harness/lib/v8tolcov.mjs) wrote for exactly this tree; a missing or stale capture refuses, never passes (measured-only)",
     boundSecs: 30,
     refusalKind: "coverage",
     defaults: (env) => defaultCoverageGate(env),

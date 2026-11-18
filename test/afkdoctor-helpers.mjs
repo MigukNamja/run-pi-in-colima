@@ -11,8 +11,8 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { copyProxyFamily } from "./lib/proxymodules.mjs";
-import { writeStampValues } from "./lib/stampvalues.mjs";
+import { copyProxyFamily } from "../harness/lib/proxymodules.mjs";
+import { writeStampValues } from "../harness/lib/stampvalues.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DOCTOR_SRC = join(ROOT, "bin", "afk-doctor.sh");

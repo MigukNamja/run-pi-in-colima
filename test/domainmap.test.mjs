@@ -12,7 +12,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT, PKG, manifest, doc, git, tracked, matches, backtickedIn, rootGlobs, contractPaths, names } from "./lib/domainmapkit.mjs";
+import { ROOT, PKG, manifest, doc, git, tracked, matches, backtickedIn, rootGlobs, contractPaths, names } from "../harness/lib/domainmapkit.mjs";
 
 test("every tracked file is owned by exactly one domain, a global trigger, or a named exemption", () => {
   const map = manifest();

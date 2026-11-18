@@ -97,14 +97,14 @@ const ALLOWLIST = [
   { file: "test/e2e/smoke.sh", kind: "text", text: "# the freshness check keys on the hash file inside the fixture, which dies" },
   { file: "test/e2e/smoke.sh", kind: "text", text: "# with it, so a leftover image must not survive the run)." },
   { file: "test/e2e/smoke.sh", kind: "text", text: "# shellcheck disable=SC1091" },
-  { file: "test/lib/bashcov.sh", kind: "text", text: "# not a continuation line (a logical command traces once, at its start line —" },
-  { file: "test/lib/bashcov.sh", kind: "text", text: "# which IS counted there). Multi-line quoted strings still count as" },
-  { file: "test/lib/bashcov.sh", kind: "text", text: "# candidates but cannot trace, so per-file percentages are a LOWER BOUND on" },
-  { file: "test/lib/bashcov.sh", kind: "text", text: "# executed candidate lines." },
-  { file: "test/lib/bashcov.sh", kind: "text", text: "# Every bin/ bash file is measured, including zero-hit ones (0% is signal)." },
-  { file: "test/lib/bashcov.sh", kind: "text", text: "# heredoc-opening lines execute but are not counted as candidates — cap" },
-  { file: "test/lib/bashcov.sh", kind: "text", text: "# covered at total so the percentage can never exceed 100" },
-  { file: "test/lib/bashcov.sh", kind: "text", text: "# executed-line sets, for diffing/debugging (artifact alongside the table)" },
+  { file: "harness/lib/bashcov.sh", kind: "text", text: "# not a continuation line (a logical command traces once, at its start line —" },
+  { file: "harness/lib/bashcov.sh", kind: "text", text: "# which IS counted there). Multi-line quoted strings still count as" },
+  { file: "harness/lib/bashcov.sh", kind: "text", text: "# candidates but cannot trace, so per-file percentages are a LOWER BOUND on" },
+  { file: "harness/lib/bashcov.sh", kind: "text", text: "# executed candidate lines." },
+  { file: "harness/lib/bashcov.sh", kind: "text", text: "# Every bin/ bash file is measured, including zero-hit ones (0% is signal)." },
+  { file: "harness/lib/bashcov.sh", kind: "text", text: "# heredoc-opening lines execute but are not counted as candidates — cap" },
+  { file: "harness/lib/bashcov.sh", kind: "text", text: "# covered at total so the percentage can never exceed 100" },
+  { file: "harness/lib/bashcov.sh", kind: "text", text: "# executed-line sets, for diffing/debugging (artifact alongside the table)" },
 ];
 
 const ALLOWLIST_BY_FILE = new Map();

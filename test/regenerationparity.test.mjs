@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { buildFixture, deriveOwner, runAfkSlicePhase, stockInit } from "./lib/regenfixture.mjs";
+import { buildFixture, deriveOwner, runAfkSlicePhase, stockInit } from "../harness/lib/regenfixture.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const AFKSLICE = resolve(ROOT, "bin", "lib", "afkslice.sh");
@@ -19,10 +19,10 @@ const TEMPLATE = "blank";
 const TRACKER = "github-issues";
 const IMAGE_AFK = "sandcastle:run-pi-in-colima-afk";
 
-const MODELS_SRC = resolve(ROOT, "test", "fixtures", "models.json");
+const MODELS_SRC = resolve(ROOT, "harness", "fixtures", "models.json");
 
 test("#348: the guard's models source is hermetic — the installable fixture, never the tree's rendered artifact", () => {
-  assert.equal(MODELS_SRC, resolve(ROOT, "test", "fixtures", "models.json"),
+  assert.equal(MODELS_SRC, resolve(ROOT, "harness", "fixtures", "models.json"),
     "MODELS_SRC must be the placeholder-keyed fixture unconditionally: on any provisioned tree the gitignored .sandcastle/models.json exists first, its keyless-sentinel apiKeys make pk_parse correctly derive no provider keys, the regeneration then emits no provider deletes, and the #270 guard convicts the tracked bytes of a hand edit that does not exist (#348 — CI cannot see this; the file is untracked)");
 });
 
@@ -35,7 +35,7 @@ function regenerateMain() {
   assert.ok(existsSync(SC_CLI),
     "@ai-hero/sandcastle is not installed — run npm install (or npm ci) first; the guard drives the real stock CLI (#270)");
   assert.ok(existsSync(MODELS_SRC),
-    "no models source — test/fixtures/models.json is missing; the guard derives MODEL_REF/PK_REQUIRED_LIST from the installable fixture, never the tree's rendered artifact (#348)");
+    "no models source — harness/fixtures/models.json is missing; the guard derives MODEL_REF/PK_REQUIRED_LIST from the installable fixture, never the tree's rendered artifact (#348)");
 
   const dir = mkdtempSync(join(tmpdir(), "regenparity-"));
   try {

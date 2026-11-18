@@ -5,7 +5,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { tplSha } from "./lib/tplsha.mjs";
+import { tplSha } from "../harness/lib/tplsha.mjs";
 
 const sha256 = (s) => createHash("sha256").update(s).digest("hex");
 const TUI_MTS = 'import { interactive } from "@ai-hero/sandcastle";\ninteractive({ docker: { imageName: "sandcastle:gitleakspin" } });\n';

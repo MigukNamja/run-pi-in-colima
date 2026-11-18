@@ -23,7 +23,7 @@ import { join } from "node:path";
 const ROOT = join(import.meta.dirname, "..");
 const GATE = join(ROOT, ".github", "scripts", "reachability-gate.mjs");
 const SCRIPT = join(ROOT, ".github", "scripts", "verify-local.sh");
-const FIXTURES = join(ROOT, "test", "fixtures", "reachability");
+const FIXTURES = join(ROOT, "harness", "fixtures", "reachability");
 const CHANGE_FIXTURE = join(FIXTURES, "change-check-0.60.1.json");
 const SNAPSHOT_FIXTURE = join(FIXTURES, "recompute-0.60.1.json");
 const BASH = spawnSync("bash", ["-c", "command -v bash"], { encoding: "utf8" }).stdout.trim();
@@ -172,11 +172,11 @@ test("#646: only the touched files are judged — the tool's other findings are 
 test("#646: test paths and excluded trees never enter the judged set", () => {
   withTempRepo((dir, g) => {
     g("checkout", "-q", "main");
-    mkdirSync(join(dir, "test", "fixtures"), { recursive: true });
+    mkdirSync(join(dir, "harness", "fixtures"), { recursive: true }); mkdirSync(join(dir, "test"), { recursive: true });
     mkdirSync(join(dir, "vito", "front-end", "src"), { recursive: true });
     mkdirSync(join(dir, ".sandcastle"), { recursive: true });
     writeFileSync(join(dir, "test", "thing.test.mjs"), "import test from 'node:test';\n");
-    writeFileSync(join(dir, "test", "fixtures", "x.mjs"), "export const x = 1;\n");
+    writeFileSync(join(dir, "harness", "fixtures", "x.mjs"), "export const x = 1;\n");
     writeFileSync(join(dir, "vito", "front-end", "src", "widget.mjs"), "export const widget = 1;\n");
     writeFileSync(join(dir, ".sandcastle", "tool.mjs"), "export const tool = 1;\n");
     g("add", "-A");

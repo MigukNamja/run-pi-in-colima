@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { run } from "./lib/afkrunlogfixture.mjs";
+import { run } from "../harness/lib/afkrunlogfixture.mjs";
 
 test("#576 the Darwin locale pin is validated, not assumed — sourcing stays silent on a host that lacks the locale it names", () => {
   const dir = mkdtempSync(join(tmpdir(), "afkrunlog-locale-"));

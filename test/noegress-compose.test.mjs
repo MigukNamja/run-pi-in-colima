@@ -84,10 +84,10 @@ test("#593: the docker wrap also mounts the executor's tree, so the preload it p
   const plan = planForTree("/Users/host/run-tree", {}, deps);
   assert.ok(plan.scriptsRoot && plan.scriptsRoot !== plan.root, "the executor names its own tree when it is not the run tree");
   assert.ok(
-    existsSync(join(plan.scriptsRoot, "test/lib/netguard.cjs")),
+    existsSync(join(plan.scriptsRoot, "harness/lib/netguard.cjs")),
     "the tree it names is the one that actually holds the guard the suites are started with",
   );
-  const argv = wrapArgv([process.execPath, "--test", "a.test.mjs"], plan, { NODE_OPTIONS: `--require ${plan.scriptsRoot}/test/lib/netguard.cjs` });
+  const argv = wrapArgv([process.execPath, "--test", "a.test.mjs"], plan, { NODE_OPTIONS: `--require ${plan.scriptsRoot}/harness/lib/netguard.cjs` });
   const mounted = (pair) => argv.some((a, i) => a === pair && argv[i - 1] === "-v");
   assert.ok(mounted(`${plan.root}:${plan.root}`), "the run tree is mounted at its own path");
   assert.ok(mounted(`${plan.scriptsRoot}:${plan.scriptsRoot}`), "the executor's tree is mounted at its own path");

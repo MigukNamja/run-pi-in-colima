@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { readAllFiles } from "./lib/readall.mjs";
-import { PAIR_SRC, ROOT, fixtureRepo, runPhase, readBucket } from "./lib/interactiveslicekit.mjs";
+import { readAllFiles } from "../harness/lib/readall.mjs";
+import { PAIR_SRC, ROOT, fixtureRepo, runPhase, readBucket } from "../harness/lib/interactiveslicekit.mjs";
 
 const stagedPairPath = (dir, rel) => join(dir, ".sandcastle", ".pi", "extensions", ...rel.split("/"));
 

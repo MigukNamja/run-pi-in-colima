@@ -83,7 +83,7 @@ const FIXTURE_MANIFEST = {
     {
       name: "host",
       purpose: "the fixture's test-harness domain",
-      paths: ["test/"],
+      paths: ["test/", "harness/"],
       suite: [{ command: "bash .github/scripts/suite-stub.sh host test", tap: true, bite: false, rootGlobs: [] }],
       requires: [],
     },
@@ -124,8 +124,8 @@ function withRepo(fn, opts = {}) {
     cpSync(join(ROOT, ".github", "scripts", "verifylocallib"), join(dir, ".github", "scripts", "verifylocallib"), { recursive: true });
     writeFileSync(join(dir, ".github", "scripts", "suite-stub.sh"), STUB_SUITE);
     chmodSync(join(dir, ".github", "scripts", "suite-stub.sh"), 0o755);
-    mkdirSync(join(dir, "test", "lib"), { recursive: true });
-    cpSync(join(ROOT, "test", "lib", "netguard.cjs"), join(dir, "test", "lib", "netguard.cjs"));
+    mkdirSync(join(dir, "harness", "lib"), { recursive: true }); mkdirSync(join(dir, "test"), { recursive: true });
+    cpSync(join(ROOT, "harness", "lib", "netguard.cjs"), join(dir, "harness", "lib", "netguard.cjs"));
     cpSync(join(ROOT, "bin", "lib", "ccnscan.py"), join(dir, "bin", "lib", "ccnscan.py"));
     for (const name of readdirSync(join(ROOT, "bin", "lib", "ccnscanlib")).filter((n) => n.endsWith(".py")))
       cpSync(join(ROOT, "bin", "lib", "ccnscanlib", name), join(dir, "bin", "lib", "ccnscanlib", name));
@@ -307,7 +307,7 @@ test("#644: every escalation trigger selects the whole tree — a global trigger
     assert.match(r.suiteCalls, /tool/, "the untouched domain ran under --all");
   });
   withRepo((repo) => {
-    repo.commit("a harness touch", { "test/lib/probe.cjs": "x\n" });
+    repo.commit("a harness touch", { "harness/lib/probe.cjs": "x\n" });
     const r = push(repo);
     assert.equal(r.status, 0, r.out);
     assert.match(r.out, /pre-push: suite --all — the planner escalated to the whole tree/);

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { renderedEntryPath } from "../../test/lib/renderedentry.mjs";
+import { renderedEntryPath } from "../../harness/lib/renderedentry.mjs";
 
 const TPL = resolve(import.meta.dirname, "..", "..", "tui-run", "src", "tui.mts.tpl");
 const LIVE = renderedEntryPath("tui.mts");

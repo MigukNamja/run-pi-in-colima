@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 const REPO = resolve(import.meta.dirname, "..");
 const SCANNER = resolve(REPO, "bin", "lib", "graphscan.py"), SCANNER_LIB = resolve(REPO, "bin", "lib", "graphscanlib");
 const BASELINE = resolve(REPO, ".complexity-baseline.json");
-const FIXTURES = resolve(import.meta.dirname, "fixtures", "graphscan");
+const FIXTURES = resolve(import.meta.dirname, "..", "harness", "fixtures", "graphscan");
 
 function runScanner(args) {
   if (!existsSync(SCANNER_LIB)) throw new Error("bin/lib/graphscanlib is gone — the entry's topic modules must stay importable (libcoveragemap row pins this path)");

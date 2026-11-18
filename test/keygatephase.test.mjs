@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { copyProxyFamily } from "./lib/proxymodules.mjs";
+import { copyProxyFamily } from "../harness/lib/proxymodules.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const MODULE = resolve(ROOT, "bin", "lib", "keygate.sh");

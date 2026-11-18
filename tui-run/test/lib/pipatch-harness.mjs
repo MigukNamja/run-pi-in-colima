@@ -1,4 +1,4 @@
-import { renderPipatchAssembly } from "../../../test/lib/pipatchrender.mjs";
+import { renderPipatchAssembly } from "../../../harness/lib/pipatchrender.mjs";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,7 +9,7 @@ export const SOURCE = join(ROOT, "tui-run", "src", "pipatch-cli.mjs");
 export const SHARED = join(ROOT, "tui-run", "src", "pipatch-shared.mjs");
 export const VERIFY = join(ROOT, "tui-run", "src", "pipatch-verify.mjs");
 export const RENDERED = join(ROOT, ".sandcastle", "pipatch.mjs");
-export const FIXTURE = join(ROOT, "test", "fixtures", "pipatch-tree");
+export const FIXTURE = join(ROOT, "harness", "fixtures", "pipatch-tree");
 export const TEMPLATE = join(ROOT, "bin", "lib", "tpl", "Dockerfile.tpl");
 export const PIPATCHRENDER = join(ROOT, "bin", "lib", "pipatchrender.sh");
 

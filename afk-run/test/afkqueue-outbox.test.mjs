@@ -1,7 +1,7 @@
 /**
  * the outbox note contract: posted on landing and on skip, consumed, preserved on gh failure, cleared when stale, never a gh comment order
  */
-import { renderedEntryPath } from "../../test/lib/renderedentry.mjs";
+import { renderedEntryPath } from "../../harness/lib/renderedentry.mjs";
 import { queueSource } from "./queuesource.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";

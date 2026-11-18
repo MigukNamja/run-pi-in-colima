@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { tsxSkipOption } from "../../test/lib/tsx-runtime.mjs";
+import { tsxSkipOption } from "../../harness/lib/tsx-runtime.mjs";
 import { dockerLog, harness, run, SANDBOX_ID } from "./lib/attachgate-harness.mjs";
-import { renderedEntryPath } from "../../test/lib/renderedentry.mjs";
+import { renderedEntryPath } from "../../harness/lib/renderedentry.mjs";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const tsxSkip = tsxSkipOption();

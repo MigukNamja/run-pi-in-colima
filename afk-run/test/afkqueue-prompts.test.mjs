@@ -1,7 +1,7 @@
 /**
  * the prompt surfaces: the pick failure's diagnosis, token hygiene, the ticket/absorb/repair bodies and landedIssueNumbers' whole-number class
  */
-import { renderedEntryPath } from "../../test/lib/renderedentry.mjs";
+import { renderedEntryPath } from "../../harness/lib/renderedentry.mjs";
 import { queueSource } from "./queuesource.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { wrapArgv } from "../.github/scripts/egress-deny.mjs";
 import { treeContainerBinary } from "../.github/scripts/egresslib/containerbinary.mjs";
-import { fakeBinary } from "./lib/fakebinary.mjs";
+import { fakeBinary } from "../harness/lib/fakebinary.mjs";
 
 const PLAT = "linux-arm64";
 const VERSION = "0.28.2";

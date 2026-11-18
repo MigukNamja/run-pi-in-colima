@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { makeFixture, runClean } from "./lib/cleankit.mjs";
-import { runCleanOnTty } from "./lib/cleanenvkit.mjs";
+import { makeFixture, runClean } from "../harness/lib/cleankit.mjs";
+import { runCleanOnTty } from "../harness/lib/cleanenvkit.mjs";
 
 test("clean_confirm seam: on a TTY, anything but the word 'uninstall' aborts with exit 0 and removes nothing", () => {
   const dir = makeFixture();

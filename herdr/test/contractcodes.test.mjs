@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { readAllFiles } from "../../test/lib/readall.mjs";
+import { readAllFiles } from "../../harness/lib/readall.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const INTERFACE_SECTION = "## Interface";

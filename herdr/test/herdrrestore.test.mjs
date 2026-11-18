@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { renderedEntryPath } from "../../test/lib/renderedentry.mjs";
+import { renderedEntryPath } from "../../harness/lib/renderedentry.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "src", "herdr-broker.mjs");
 const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", ".sandcastle", "herdr-broker.mjs");
 const TPL_HERDR = resolve(import.meta.dirname, "..", "..", "tui-run", "src", "tui-herdr.mts.tpl");

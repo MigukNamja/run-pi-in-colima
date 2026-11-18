@@ -27,7 +27,7 @@ function capFixture(files, measuredRels) {
 function convert({ root, v8, extra = [] }) {
   const out = join(root, "coverage", "out");
   mkdirSync(out, { recursive: true });
-  const r = spawnSync(process.execPath, [join(ROOT, "test", "lib", "v8tolcov.mjs"), "--v8", v8, "--out", out, "--root", root, ...extra], {
+  const r = spawnSync(process.execPath, [join(ROOT, "harness", "lib", "v8tolcov.mjs"), "--v8", v8, "--out", out, "--root", root, ...extra], {
     encoding: "utf8",
     cwd: ROOT,
   });

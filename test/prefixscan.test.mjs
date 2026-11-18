@@ -61,7 +61,7 @@ test("a new subdirectory is rescanned only for a longer shared prefix", () => {
 });
 
 test("excluded trees are never scanned and a derived copy follows its source", () => {
-  const root = tree({ ...files("node_modules/x/src", "a", 6), ...files("test/fixtures/t/src", "a", 6), ...files("tmp/src", "a", 6), ...files(".sandcastle", "afkq", 6), ...files("afk-run/src", "afkq", 5) });
+  const root = tree({ ...files("node_modules/x/src", "a", 6), ...files("harness/fixtures/t/src", "a", 6), ...files("tmp/src", "a", 6), ...files(".sandcastle", "afkq", 6), ...files("afk-run/src", "afkq", 5) });
   base(root, ["afk-run/src/afkq"]);
   const r = check(root);
   assert.equal(r.status, 0);

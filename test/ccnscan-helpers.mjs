@@ -13,7 +13,7 @@ import { resolve, join } from "node:path";
 
 export const REPO = resolve(import.meta.dirname, "..");
 export const SCANNER = resolve(REPO, "bin", "lib", "ccnscan.py");
-export const FIXTURES = resolve(import.meta.dirname, "fixtures", "ccnscan");
+export const FIXTURES = resolve(import.meta.dirname, "..", "harness", "fixtures", "ccnscan");
 
 export const fixture = (name) => join(FIXTURES, name);
 

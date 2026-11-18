@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { tsxSkipOption } from "../../test/lib/tsx-runtime.mjs";
+import { tsxSkipOption } from "../../harness/lib/tsx-runtime.mjs";
 import { PANE, startBroker, report } from "./herdrbroker-fixture.mjs";
 const tsxSkip = tsxSkipOption();
 const BROKER_SRC = resolve(import.meta.dirname, "..", "src", "herdr-broker.mjs");

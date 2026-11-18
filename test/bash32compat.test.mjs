@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
-import { readAllFiles } from "./lib/readall.mjs";
+import { readAllFiles } from "../harness/lib/readall.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 

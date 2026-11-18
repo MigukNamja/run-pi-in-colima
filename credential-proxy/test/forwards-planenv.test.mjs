@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { planEnv } from "../src/forwards.mjs";
-import { renderedEntryPath } from "../../test/lib/renderedentry.mjs";
+import { renderedEntryPath } from "../../harness/lib/renderedentry.mjs";
 
 const RENDERED = new Set([".sandcastle/main.mts", ".sandcastle/tui.mts"]);
 const pathOf = (file) => (RENDERED.has(file) ? renderedEntryPath(file.slice(12)) : join(import.meta.dirname, "..", "..", file));

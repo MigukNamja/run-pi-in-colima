@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MODULE } from "./lib/afkslicefixture.mjs";
+import { MODULE } from "../harness/lib/afkslicefixture.mjs";
 
 test("#528 afkslice_decide_build takes the build arm when --skip-build is unset (image_ensure runs, smoke-tagged)", () => {
   const repo = mkdtempSync(join(tmpdir(), "afkslice-decide-"));

@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { fakeBinary } from "./lib/fakebinary.mjs";
+import { fakeBinary } from "../harness/lib/fakebinary.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const PLATFORM = join(ROOT, "bin", "lib", "platform.sh");

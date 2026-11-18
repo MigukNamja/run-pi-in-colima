@@ -22,7 +22,7 @@ condition = "AND"
 # Same scoping discipline as the fixtures entry above.
 [[allowlists]]
 description = "interactiveslice dirty-advisor dummy key (#128)"
-paths = ['''^test/interactiveslice-provision\.test\.mjs$''', '''^test/lib/interactiveslicekit\.mjs$''']
+paths = ['''^test/interactiveslice-provision\.test\.mjs$''', '''^harness/lib/interactiveslicekit\.mjs$''']
 regexes = ['''^sk-0123456789abcdef$''']
 condition = "AND"
 
@@ -55,7 +55,7 @@ condition = "AND"
 # its fixture copies only.
 [[allowlists]]
 description = "PK_VIOLATIONS shell variable in providerkeys.sh"
-paths = ['''^bin/lib/providerkeyslib/pkparse\.sh$''', '''^test/fixtures/compatroundtrip/scaffold/bin/lib/providerkeys\.sh$''']
+paths = ['''^bin/lib/providerkeyslib/pkparse\.sh$''', '''^harness/fixtures/compatroundtrip/scaffold/bin/lib/providerkeys\.sh$''']
 regexes = ['''PK_VIOLATIONS=''']
 condition = "AND"
 

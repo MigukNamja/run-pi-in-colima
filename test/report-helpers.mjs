@@ -93,8 +93,8 @@ function scopingFixture(opts = {}) {
 
 function realHealthTools() {
   return {
-    REPORT_HEALTHSCOPE: join(ROOT, "test", "lib", "healthscope.mjs"),
-    REPORT_HEALTHPAIRS: join(ROOT, "test", "lib", "healthpairs.sh"),
+    REPORT_HEALTHSCOPE: join(ROOT, "harness", "lib", "healthscope.mjs"),
+    REPORT_HEALTHPAIRS: join(ROOT, "harness", "lib", "healthpairs.sh"),
   };
 }
 

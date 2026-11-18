@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ROOT, SMOKE, TEST_YML, smoke, wizard, workflow } from "./lib/e2esmokepaths.mjs";
+import { ROOT, SMOKE, TEST_YML, smoke, wizard, workflow } from "../harness/lib/e2esmokepaths.mjs";
 
 test("the #334 refusal probe's control flow survives the exit-based refusal — executed, not grep-pinned", () => {
   const s = smoke();

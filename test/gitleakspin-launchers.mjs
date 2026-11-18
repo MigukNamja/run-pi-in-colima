@@ -10,10 +10,10 @@ import assert from "node:assert/strict";
 import { chmodSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { copyProxyFamily } from "./lib/proxymodules.mjs";
+import { copyProxyFamily } from "../harness/lib/proxymodules.mjs";
 import { BASH, ROOT } from "./gitleakspin-helpers.mjs";
 import { CURL_STUB, GH_STUB, sha256, TUI_MTS, MAIN_MTS, stamp, DF, DF_AFK, EPI, MODELS } from "./gitleakspin-stubs.mjs";
-import { writeStampValues } from "./lib/stampvalues.mjs";
+import { writeStampValues } from "../harness/lib/stampvalues.mjs";
 
 const AFK_SH = resolve(ROOT, "bin", "afk.sh");
 const TUI_SH = resolve(ROOT, "bin", "tui.sh");

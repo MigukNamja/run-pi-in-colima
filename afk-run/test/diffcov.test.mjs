@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SRC = join(ROOT, "afk-run", "src");
-const V8TOLCOV = join(ROOT, "test", "lib", "v8tolcov.mjs");
+const V8TOLCOV = join(ROOT, "harness", "lib", "v8tolcov.mjs");
 
 const { scoreDiffCoverage, addedLinesByFile, isCandidateLine, parseLcovDA, twinMapFromTreeish } = await import(
   join(SRC, "diffcov.mjs")
@@ -73,7 +73,7 @@ test("#654 a candidate line is an added line that is neither blank nor brace-onl
   assert.equal(isCandidateLine("{ }"), false, "braces and whitespace only");
 });
 
-test("#654 a planted uncovered changed line refuses, naming path:line against a REAL V8 capture produced by test/lib/v8tolcov.mjs", () => {
+test("#654 a planted uncovered changed line refuses, naming path:line against a REAL V8 capture produced by harness/lib/v8tolcov.mjs", () => {
   const h = fixture();
   try {
     const v8dir = join(h.dir, "v8out");

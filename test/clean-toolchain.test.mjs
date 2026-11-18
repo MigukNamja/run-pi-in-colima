@@ -4,8 +4,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { CLEAN_DEVDEPS, INSTALLER_ENTRIES, makeFixture, runClean } from "./lib/cleankit.mjs";
-import { runCleanWithToolchain } from "./lib/cleanenvkit.mjs";
+import { CLEAN_DEVDEPS, INSTALLER_ENTRIES, makeFixture, runClean } from "../harness/lib/cleankit.mjs";
+import { runCleanWithToolchain } from "../harness/lib/cleanenvkit.mjs";
 
 test("clean_remove_devdeps seam: npm absent with node present warns but the verdict stays 'uninstall complete'", () => {
   const dir = makeFixture({ devDeps: CLEAN_DEVDEPS });

@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MODULE } from "./lib/afkslicefixture.mjs";
+import { MODULE } from "../harness/lib/afkslicefixture.mjs";
 
 function runLabelCase(dir, tracker, ghBody) {
   writeFileSync(join(dir, "gh"), `#!/bin/sh\n${ghBody}\n`);

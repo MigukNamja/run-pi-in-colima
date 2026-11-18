@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { tsxSkipOption } from "./lib/tsx-runtime.mjs";
+import { tsxSkipOption } from "../harness/lib/tsx-runtime.mjs";
 
 const tsxSkip = tsxSkipOption();
 

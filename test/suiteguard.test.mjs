@@ -42,7 +42,7 @@ test("the seam owns the deadline: one default, one override, argv-only rendering
 test("the seam's preload path exists and composes into NODE_OPTIONS", () => {
   const hook = guardHookPath();
   assert.ok(existsSync(hook), `the guard hook must exist: ${hook}`);
-  assert.match(hook, /test[\\/]lib[\\/]netguard\.cjs$/);
+  assert.match(hook, /harness[\\/]lib[\\/]netguard\.cjs$/);
   assert.equal(guardNodeOptions(""), `--require ${hook}`);
   assert.equal(guardNodeOptions(undefined), `--require ${hook}`);
   assert.equal(guardNodeOptions("--keep-me"), `--keep-me --require ${hook}`);

@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { ROOT, GOLDEN, TPL, fixtureRepo, runPhase, readBucket } from "./lib/afkslicefixture.mjs";
+import { ROOT, GOLDEN, TPL, fixtureRepo, runPhase, readBucket } from "../harness/lib/afkslicefixture.mjs";
 
 test("#127: Dockerfile.afk renders byte-identical to the frozen golden — the unification proof", () => {
   const repo = fixtureRepo();

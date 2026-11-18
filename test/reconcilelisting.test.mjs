@@ -5,7 +5,7 @@ import { appendFileSync, copyFileSync, mkdtempSync, mkdirSync, writeFileSync, re
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createHash } from "node:crypto";
-import { readAllFiles } from "./lib/readall.mjs";
+import { readAllFiles } from "../harness/lib/readall.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const LIST = join(ROOT, "test", "e2e", "reconcile-listing.sh");

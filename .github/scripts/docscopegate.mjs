@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DATA = join(HERE, "doc-scope.json");
-const EXEMPT = "test/fixtures/compatroundtrip/";
+const EXEMPT = "harness/fixtures/compatroundtrip/";
 const ADR_DIR = ["docs", "adr", ""].join("/");
 
 export function git(args, cwd) {

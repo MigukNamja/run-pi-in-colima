@@ -11,7 +11,7 @@ import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { copyProxyFamily } from "./lib/proxymodules.mjs";
+import { copyProxyFamily } from "../harness/lib/proxymodules.mjs";
 
 const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "envcheck.sh");
 const OWNER_PARSE = resolve(import.meta.dirname, "..", "bin", "lib", "providerkeyslib", "pkparse.sh");

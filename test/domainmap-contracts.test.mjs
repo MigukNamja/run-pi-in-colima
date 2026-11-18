@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT, manifest, git, tracked, matches, sweptByRootSuite, contractPaths } from "./lib/domainmapkit.mjs";
+import { ROOT, manifest, git, tracked, matches, sweptByRootSuite, contractPaths } from "../harness/lib/domainmapkit.mjs";
 
 function pinTexts(domains) {
   const pins = [...new Set(domains.flatMap((d) => (d.contracts || []).filter((c) => c.pin).map((c) => c.pin)))];

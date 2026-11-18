@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ROOT, RUNNER, tempRepo, names } from "./lib/domainmapkit.mjs";
+import { ROOT, RUNNER, tempRepo, names } from "../harness/lib/domainmapkit.mjs";
 
 test("#621 a run states its egress rung once — a marked run says it builds no rung, an unmarked run names the rung it selected", () => {
   const repo = tempRepo();

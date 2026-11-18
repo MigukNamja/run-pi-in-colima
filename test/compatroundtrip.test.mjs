@@ -16,12 +16,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { readAllFiles } from "./lib/readall.mjs";
-import { fakeBinary } from "./lib/fakebinary.mjs";
+import { readAllFiles } from "../harness/lib/readall.mjs";
+import { fakeBinary } from "../harness/lib/fakebinary.mjs";
 
 /**
  * Seam: ticket #316 — offline backward-compatibility contract. The checked-in
- * fixture (test/fixtures/compatroundtrip, see its PROVENANCE.md) is the
+ * fixture (harness/fixtures/compatroundtrip, see its PROVENANCE.md) is the
  * rendered-artifact set this repo's installer wrote at pinned commit
  * 066e1e5c61a79365496a62b7a9b812f4c43aba6d (the version axis — the repo has
  * no tags). The current installer re-provisions a materialized copy fully
@@ -52,7 +52,7 @@ const SHIPMANIFEST = resolve(ROOT, "bin", "lib", "shipmanifest.sh");
 const PROVIDERKEYS = resolve(ROOT, "bin", "lib", "providerkeys.sh");
 const PIMIRROR = resolve(ROOT, "bin", "lib", "pimirror.sh");
 const TPL_DIR = resolve(ROOT, "bin", "lib", "tpl");
-const FIXTURE = resolve(import.meta.dirname, "fixtures", "compatroundtrip");
+const FIXTURE = resolve(import.meta.dirname, "..", "harness", "fixtures", "compatroundtrip");
 const SCAFFOLD = join(FIXTURE, "scaffold");
 const HOST_STATE = join(FIXTURE, "host-state");
 

@@ -16,7 +16,7 @@ test("scope: language resolution honors the single-owner exclusion list", () => 
   const map = new Map(lines.map((l) => [l.split("\t")[1], l.split("\t")[0]]));
   assert.ok(map.get("comment-gate/src/nocomments.mjs") === "js", "the tool itself is in scope");
   assert.ok(![...map.keys()].some((p) => p.endsWith(".md") || p.endsWith(".json")), "docs/data excluded");
-  assert.ok(![...map.keys()].some((p) => p.startsWith("test/golden/") || p.startsWith("test/fixtures/")), "golden/fixtures excluded");
+  assert.ok(![...map.keys()].some((p) => p.startsWith("test/golden/") || p.startsWith("harness/fixtures/")), "golden/fixtures excluded");
   assert.ok(![...map.keys()].some((p) => /(^|\/)\.env/.test(p)), ".env* excluded");
   assert.ok([...map.keys()].some((p) => p.endsWith(".tpl") || p.includes(".tpl")), "templates stay in scope");
 });

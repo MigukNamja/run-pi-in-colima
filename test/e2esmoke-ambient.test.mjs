@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { ROOT, smoke } from "./lib/e2esmokepaths.mjs";
+import { ROOT, smoke } from "../harness/lib/e2esmokepaths.mjs";
 
 test("the #334 ambient-net probe runs the REAL baked pi-work with a stubbed pi binary, requires a positive control, and asserts the provider sentinel absent", () => {
   const s = smoke();
@@ -49,7 +49,7 @@ test("the ambient-unset cross-pin's key list is the PRODUCTION derivation — pk
   const HELPER_TPL = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "ghfetch.sh.tpl");
   const SENTENCES = resolve(import.meta.dirname, "..", "bin", "lib", "sentences.sh");
   const PROVIDERKEYS = resolve(import.meta.dirname, "..", "bin", "lib", "providerkeys.sh");
-  const MODELS_SRC = resolve(import.meta.dirname, "..", "test", "fixtures", "models.json");
+  const MODELS_SRC = resolve(import.meta.dirname, "..", "harness", "fixtures", "models.json");
   const dir = mkdtempSync(join(tmpdir(), "ambient-unset-derived-"));
   try {
     const dst = join(dir, "rendered");

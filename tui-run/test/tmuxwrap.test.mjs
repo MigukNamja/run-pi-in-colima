@@ -7,7 +7,7 @@ import { join } from "node:path";
 const ROOT = join(import.meta.dirname, "..", "..");
 
 import { extractBlock, harness, run } from "./lib/tmuxwrap-harness.mjs";
-import { renderedEntryPath } from "../../test/lib/renderedentry.mjs";
+import { renderedEntryPath } from "../../harness/lib/renderedentry.mjs";
 
 test("template and rendered tui.mts carry the byte-identical TMUX_WRAP_SH block", () => {
   const tpl = extractBlock(readFileSync(join(ROOT, "tui-run/src/tui.mts.tpl"), "utf8"));

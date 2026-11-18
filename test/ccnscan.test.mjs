@@ -67,7 +67,7 @@ const SKIPPED = [
   "node_modules",
   ".sandcastle",
   "vito/front-end",
-  "test/fixtures",
+  "harness/fixtures",
   "tmp",
   "coverage",
   "dist",

@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { FULL_SCRIPT, MODULE, makeSandbox, orphanFollowers, run, tagOf } from "./lib/afkrunlogfixture.mjs";
-import { laggedTailStub, paddedWcStub } from "./lib/afkrunlogstubs.mjs";
+import { FULL_SCRIPT, MODULE, makeSandbox, orphanFollowers, run, tagOf } from "../harness/lib/afkrunlogfixture.mjs";
+import { laggedTailStub, paddedWcStub } from "../harness/lib/afkrunlogstubs.mjs";
 
 test("#403 afk_run_logged drains a lagged follower to EOF before stopping it: the child's last-act banner lands exactly once on both sinks, no Terminated notice, prompt teardown (drain path; the fallback-kill path is exempt from the silence assertions)", () => {
   const dir = makeSandbox();

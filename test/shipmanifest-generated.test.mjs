@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { HEX_A, HEX_B, ROOT, STALE } from "./lib/shiptopo.mjs";
+import { HEX_A, HEX_B, ROOT, STALE } from "../harness/lib/shiptopo.mjs";
 
 test("pimirror_stamp_derive fails closed on a present-but-partial values file and tolerates an absent one", () => {
   const dir = mkdtempSync(join(tmpdir(), "shiptopo-derive-"));

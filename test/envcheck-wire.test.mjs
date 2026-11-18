@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { AFK, INSTALLER, KEYGATE, LIB_AGREE, LIB_VALUE, OWNER_PARSE, OWNER_REFUSE, TPL_AFK, TPL_TUI } from "./envcheck-helpers.mjs";
-import { renderableModelsFiles } from "./lib/modelsmodes.mjs";
+import { renderableModelsFiles } from "../harness/lib/modelsmodes.mjs";
 
 test("#126/#357: both launcher templates call the no-arg shared preflight, which owns the module-check order — no hand-copied blocks", () => {
   const seq = [

@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
-import { makeSandbox, run } from "./lib/afkrunlogfixture.mjs";
-import { awkWarnStub } from "./lib/afkrunlogstubs.mjs";
+import { makeSandbox, run } from "../harness/lib/afkrunlogfixture.mjs";
+import { awkWarnStub } from "../harness/lib/afkrunlogstubs.mjs";
 
 test("#322 the flush probe adopts the flag only when the probe awk is silent AND exits 0 — a warn-but-exit-0 awk keeps the chains flag-less and the launcher's stderr empty", () => {
   const dir = makeSandbox();

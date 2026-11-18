@@ -36,12 +36,12 @@ env:
   REPORT_OUT       output directory (default .scratch/reports/<UTC stamp>)
   REPORT_STAMP     timestamp that names the default output directory
   REPORT_NPM       the npm program the steps shell out to (default npm)
-  REPORT_BASHCOV   the line tracer (default test/lib/bashcov.sh; used only with --trace)
-  REPORT_V8TOLCOV  the V8-to-lcov converter (default test/lib/v8tolcov.mjs)
+  REPORT_BASHCOV   the line tracer (default harness/lib/bashcov.sh; used only with --trace)
+  REPORT_V8TOLCOV  the V8-to-lcov converter (default harness/lib/v8tolcov.mjs)
   REPORT_HEALTHSCOPE
-                   the scoping renderer (default test/lib/healthscope.mjs)
+                   the scoping renderer (default harness/lib/healthscope.mjs)
   REPORT_HEALTHPAIRS
-                   the rendered-pair deriver (default test/lib/healthpairs.sh)
+                   the rendered-pair deriver (default harness/lib/healthpairs.sh)
   REPORT_REPOWISE  the repowise program; a value that is not executable skips
                    the health steps, PATH and the pinned venv are the fallback
 

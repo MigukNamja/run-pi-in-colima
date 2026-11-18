@@ -37,7 +37,7 @@ export function deadlineFlag(env = process.env) {
 }
 
 export function guardHookPath() {
-  return resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "test", "lib", "netguard.cjs");
+  return resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "harness", "lib", "netguard.cjs");
 }
 
 export function guardNodeOptions(current) {

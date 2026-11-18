@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 
 const root = process.cwd();
-const EXPECTED = JSON.parse(readFileSync(join(root, "test/fixtures/providerdoc-matrix.json"), "utf8"));
+const EXPECTED = JSON.parse(readFileSync(join(root, "harness/fixtures/providerdoc-matrix.json"), "utf8"));
 
 function readRc(text) {
   const d = mkdtempSync(join(tmpdir(), "pdrc-"));

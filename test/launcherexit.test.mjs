@@ -21,9 +21,9 @@ const AFK_SH = resolve(ROOT, "bin", "afk.sh");
 const sha256 = (s) => createHash("sha256").update(s).digest("hex");
 const TUI_MTS = 'import { interactive } from "@ai-hero/sandcastle";\ninteractive({ docker: { imageName: "sandcastle:launcherexit" } });\n';
 const MAIN_MTS = 'const AFK_AGENT = pi("greenpt/glm-5.3-flash:medium");\nrun({ docker: { imageName: "sandcastle:launcherexit-afk" } });\n';
-import { tplSha } from "./lib/tplsha.mjs";
-import { copyProxyFamily } from "./lib/proxymodules.mjs";
-import { writeStampValues } from "./lib/stampvalues.mjs";
+import { tplSha } from "../harness/lib/tplsha.mjs";
+import { copyProxyFamily } from "../harness/lib/proxymodules.mjs";
+import { writeStampValues } from "../harness/lib/stampvalues.mjs";
 const stamp = (tpl) => `# render stamp: tpl ${tpl} sha256:${tplSha(tpl)} — template changed? run bin/init-repo.sh\n`;
 const DF =
   "FROM scratch\n" +

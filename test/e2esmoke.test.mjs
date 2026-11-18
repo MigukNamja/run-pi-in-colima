@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SMOKE, WIZARD, REPROVISION, smoke, wizard, reprovision } from "./lib/e2esmokepaths.mjs";
+import { SMOKE, WIZARD, REPROVISION, smoke, wizard, reprovision } from "../harness/lib/e2esmokepaths.mjs";
 
 test("the smoke, wizard, and re-provision scenario exist, are executable, and parse as bash", () => {
   for (const f of [SMOKE, WIZARD, REPROVISION]) {

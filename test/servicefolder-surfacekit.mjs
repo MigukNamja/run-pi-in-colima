@@ -13,7 +13,7 @@ import { readdirSync, readFileSync } from "node:fs";
 
 import { join } from "node:path";
 
-import { repoFiles } from "./lib/repofiles.mjs";
+import { repoFiles } from "../harness/lib/repofiles.mjs";
 
 import { ROOT, GUIDE, INTERFACE_SECTION, modules, serviceFolders } from "./servicefolder-helpers.mjs";
 

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { INPUTS, independentSha, probe, sandboxRoot } from "./lib/stampvalues.mjs";
+import { INPUTS, independentSha, probe, sandboxRoot } from "../harness/lib/stampvalues.mjs";
 
 test("the render stamps are derived from the template and its baked payloads, with no constant to maintain", () => {
   const root = sandboxRoot();

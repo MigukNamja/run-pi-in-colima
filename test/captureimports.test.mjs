@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { staticSpecs } from "./lib/captureimports.mjs";
+import { staticSpecs } from "../harness/lib/captureimports.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const REPLY = "export function r() {\n  return 1;\n}\n";
@@ -62,7 +62,7 @@ function gapHits(files, measured) {
     writeFileSync(join(v8, "a.json"), JSON.stringify({ result }));
     return spawnSync(
       process.execPath,
-      [join(ROOT, "test", "lib", "v8tolcov.mjs"), "--v8", v8, "--out", out, "--root", root, "--strict"],
+      [join(ROOT, "harness", "lib", "v8tolcov.mjs"), "--v8", v8, "--out", out, "--root", root, "--strict"],
       { encoding: "utf8", cwd: ROOT },
     );
   } finally {
@@ -82,7 +82,7 @@ test("#696 a measured file that yields no lcov row refuses under --strict instea
     mkdirSync(out, { recursive: true });
     const r = spawnSync(
       process.execPath,
-      [join(ROOT, "test", "lib", "v8tolcov.mjs"), "--v8", v8, "--out", out, "--root", root, "--strict"],
+      [join(ROOT, "harness", "lib", "v8tolcov.mjs"), "--v8", v8, "--out", out, "--root", root, "--strict"],
       { encoding: "utf8", cwd: ROOT },
     );
     assert.equal(r.status, 4, `a file that produced no row must refuse, got ${r.status}: ${r.stderr}`);
