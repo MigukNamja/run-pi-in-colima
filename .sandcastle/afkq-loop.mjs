@@ -43,6 +43,7 @@ export function landingRecorder({ root, ghFn, state, out, errOut, night, deepMin
   return ({ preMergeHead, head, hostBranch, via, rebaseFrom }) => {
     night.landings.push({
       head: head ? String(head).slice(0, 7) : null,
+      preMergeHead: preMergeHead ?? null,
       via: landedVia(via, state.boundaryVia) ?? "ff",
       commits: preMergeHead && head ? revListWithSubjects(root, preMergeHead, head) : [],
     });
