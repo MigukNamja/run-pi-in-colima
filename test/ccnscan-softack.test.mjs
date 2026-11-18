@@ -1,7 +1,3 @@
-/**
- * Seam: bin/lib/ccnscan.py --soft (#836) — a `Soft-limit: <path>: <reason>`
- * commit trailer acknowledges a path's soft warnings; exit stays 0.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
