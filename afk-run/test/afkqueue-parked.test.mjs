@@ -26,7 +26,7 @@ test("#710 an own untraceable session is parked and the next ticket lands on the
   try {
     const gh = fakeGh({ issues: [{ number: 710, title: "shell", labels: ["ready-for-agent"] }, { number: 711, title: "clean" }] });
     const run = fakeRun(h, [() => h.commitStagingAt(SHELL, "#710: shell", "echo\n"), () => h.commitStagingAt("src/ok.mjs", "#711: ok", "export {};\n")]);
-    const { r, err } = await runQ(h, { gh, run });
+    const { r, err } = await runQ(h, { gh, run, humanOnlyEnv: "1" });
     const parkedTip = h.rev(PARKED);
     assert.deepEqual(r.summary, { landed: 1, skipped: 1, absorbed: 0, failed: 0 });
     assert.equal(h.git(["log", "-1", "--format=%s", PARKED]), "#710: shell");

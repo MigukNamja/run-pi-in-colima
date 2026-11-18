@@ -1,3 +1,4 @@
+import { classifyPath } from "./diffcovscope.mjs";
 import { gitOut, revListWithSubjects } from "./afkgit.mjs";
 import { imagePathsTouched } from "./humanonlymounts.mjs";
 import { nextAction } from "./afkq-actions.mjs";
@@ -59,6 +60,12 @@ function landedImagePaths({ root, night, preMergeHead, head, errOut }) {
   }
 }
 
+function landedWaivedShell({ root, night, preMergeHead, head }) {
+  if (night.humanOnly === true || !preMergeHead || !head) return [];
+  const names = gitOut(["diff", "--no-renames", "--name-only", "-z", `${preMergeHead}..${head}`], root);
+  return (names ?? "").split("\0").filter((f) => f && classifyPath(f).kind === "shell");
+}
+
 export function landingRecorder({ root, ghFn, state, out, errOut, night, deepMinTickets }) {
   return ({ preMergeHead, head, hostBranch, via, rebaseFrom }) => {
     const imagePaths = landedImagePaths({ root, night, preMergeHead, head, errOut });
@@ -67,6 +74,7 @@ export function landingRecorder({ root, ghFn, state, out, errOut, night, deepMin
       via: landedVia(via, state.boundaryVia) ?? "ff",
       commits: preMergeHead && head ? revListWithSubjects(root, preMergeHead, head) : [],
       imagePaths,
+      waivedShell: landedWaivedShell({ root, night, preMergeHead, head }),
     });
     return closeLandedTickets({ gh: ghFn, root, state, out, errOut, preMergeHead, head, hostBranch, via, rebaseFrom, deepMinTickets, imagePaths });
   };

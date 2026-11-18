@@ -80,10 +80,11 @@ export function reportDifferential(probeRecord) {
   ];
 }
 
-export function reportWaiverLines(probeRecord, candidateRecord) {
+export function reportWaiverLines(probeRecord, candidateRecord, landings = []) {
   const waivers = collectWaivers(probeRecord, candidateRecord);
-  if (waivers.length === 0) return ["none"];
-  return waivers.map((w) => `- \`${w.step}\` (${w.outcome}) — ${w.reason} (#${w.ticket}, expires ${w.expiry})`);
+  const shell = [...new Set(landings.flatMap((l) => l.waivedShell ?? []))].sort();
+  if (waivers.length === 0 && shell.length === 0) return ["none"];
+  return [...shell.map((f) => `- \`${f}\` (untraceable) — shell outside bin/ landed with no coverage measurement; the human-only lock was off`), ...waivers.map((w) => `- \`${w.step}\` (${w.outcome}) — ${w.reason} (#${w.ticket}, expires ${w.expiry})`)];
 }
 
 export function reportStopLines({ summary, strandCount, stopReason }) {
@@ -120,7 +121,7 @@ export function nightReport({ night, stopReason, summary, strandCount, refusalKi
     "",
     "## Waivers applied",
     "",
-    ...reportWaiverLines(night.probeRecord, night.candidateRecord),
+    ...reportWaiverLines(night.probeRecord, night.candidateRecord, night.landings),
     "",
     "## Parked tickets",
     "",

@@ -225,7 +225,7 @@ test("#674 --scope-check answers before the night, with no capture at all: exit 
   const h = fixture();
   try {
     const cli = join(SRC, "diffcov.mjs");
-    const run = (head) => spawnSync(process.execPath, [cli, "--scope-check", "--root", h.dir, "--base", "main", "--head", head], { encoding: "utf8" });
+    const run = (head) => spawnSync(process.execPath, [cli, "--scope-check", "--root", h.dir, "--base", "main", "--head", head], { encoding: "utf8", env: { ...process.env, AFK_HUMAN_ONLY: "1" } });
     const clean = commitBranch(h, "mod.mjs", "export const x = 1;\n");
     h.git(["checkout", "-q", "main"]);
     let r = run(clean);

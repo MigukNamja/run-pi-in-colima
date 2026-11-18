@@ -9,6 +9,7 @@ import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { classifyPath } from "./diffcov.mjs";
+import { humanOnlySetting } from "./afkq-settings.mjs";
 
 export const NOTICE_PREFIX = "==> AFK landings: ";
 
@@ -64,9 +65,10 @@ function declaredFor(issues) {
   return { needsHuman, globs };
 }
 
-export function landingsLines(issues) {
+export function landingsLines(issues, humanOnly = true) {
   if (!Array.isArray(issues) || issues.length === 0) return [];
-  const { needsHuman, globs } = declaredFor(issues);
+  const { needsHuman: declaredHuman, globs } = declaredFor(issues);
+  const needsHuman = humanOnly ? declaredHuman : [];
   const lines = [];
   if (needsHuman.length > 0) {
     lines.push(`${NOTICE_PREFIX}${needsHuman.length} of tonight's ${issues.length} queued tickets declare a scope a human has to land — ${needsHuman.join("; ")}`);
@@ -141,7 +143,7 @@ export function main(argv = process.argv.slice(2), out = process.stdout, errOut 
     return 0;
   }
   const issues = listQueueIssues(parsed);
-  for (const line of landingsLines(issues ?? [])) out.write(`${line}\n`);
+  for (const line of landingsLines(issues ?? [], humanOnlySetting(process.env.AFK_HUMAN_ONLY).on)) out.write(`${line}\n`);
   return 0;
 }
 
