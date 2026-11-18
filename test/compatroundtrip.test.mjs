@@ -331,7 +331,7 @@ test("the current installer re-provisions the pinned old scaffold offline and th
     assert.match(
       run.stdout,
       /Sandbox ready — ONE provisioning, TWO launchers \(the mode choice is run-time only\)\./,
-      "the run must end in the rendered done summary (bin/lib/initrepolib/donesummary.sh over bin/lib/tpl/done-summary.tpl) — a silent tail would hide every later phase's outcome",
+      "the run must end in the done banner (bin/lib/initrepolib/donesummary.sh) — a silent tail would hide every later phase's outcome",
     );
 
     const tuiSh = readFileSync(join(m.repo, "bin", "tui.sh"), "utf8");

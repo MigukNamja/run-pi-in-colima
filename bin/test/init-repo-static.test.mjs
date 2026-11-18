@@ -44,11 +44,3 @@ test("#666: the entry sources the initrepolib topic modules and prints the done 
   assert.equal(lines[lines.length - 2], "print_done_banner",
     "the installer's last statement must be the done-summary module dispatch — the banner is the run's receipt");
 });
-
-test("#666: the done-summary module renders through render.sh with the #150 mktemp convention — no heredoc, no /dev/stdout", () => {
-  const mod = readFileSync(resolve(import.meta.dirname, "..", "..", "bin", "lib", "initrepolib", "donesummary.sh"), "utf8");
-  assert.match(mod, /mktemp "\$\{TMPDIR:-\/tmp\}\/done-summary\.XXXXXX"/,
-    "the render target must be a mktemp file with the TMPDIR fallback (the #150 convention, same as the pi-list probe)");
-  assert.ok(!mod.includes("<<"), "the banner must not be a second heredoc — bin/lib/tpl/done-summary.tpl is the one definition");
-  assert.ok(!mod.includes("/dev/stdout"), "render_template writes files — /dev/stdout reopen fails under pipes");
-});

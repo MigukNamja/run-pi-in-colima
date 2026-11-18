@@ -1,9 +1,9 @@
 print_done_banner() {
-  local banner
-  banner="$(mktemp "${TMPDIR:-/tmp}/done-summary.XXXXXX")" || die "could not create a temp file for the done summary — check TMPDIR/disk space, then re-run bin/init-repo.sh."
-  render_template "$banner" "$SCRIPT_DIR/lib/tpl/done-summary.tpl" \
-    "REPO=$REPO" "MODEL_REF=$MODEL_REF" "THINKING=$THINKING" "IMAGE_AFK=$IMAGE_AFK" "NPM_COUNT=${#NPM_EXTENSIONS[@]}" \
-    || { rm -f "$banner"; die "done-summary render failed (bin/lib/tpl/done-summary.tpl missing or corrupt?) — re-pull (git pull) and re-run bin/init-repo.sh."; }
-  cat "$banner"
-  rm -f "$banner"
+  printf '\nSandbox ready — ONE provisioning, TWO launchers (the mode choice is run-time only).\n\n'
+  printf '  cd %s\n' "$REPO"
+  printf '%s\n' \
+    '  bin/tui.sh                  # interactive: pi TUI bound to your working tree' \
+    '  bin/tui.sh "fix the lint errors"   # with an initial prompt; -c resumes' \
+    '  bin/afk.sh                  # AFK: build-if-needed + headless ticket-queue run' \
+    '  npm run afk                 # alias for bin/afk.sh'
 }
