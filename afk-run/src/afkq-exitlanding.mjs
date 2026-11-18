@@ -29,7 +29,8 @@ function conflictedPaths(root) {
   if (mt.status !== 1) return null;
   const lines = (mt.stdout ?? "").split("\n");
   const blank = lines.indexOf("");
-  return lines.slice(1, blank === -1 ? lines.length : blank).filter(Boolean);
+  const paths = lines.slice(1, blank === -1 ? lines.length : blank).filter(Boolean);
+  return paths.length > 0 ? paths : null;
 }
 
 export function humanOnlyConflict(root) {
