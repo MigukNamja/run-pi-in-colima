@@ -80,3 +80,23 @@ test("a failing absorb session strands with the reason", async () => {
   await h.run();
   assert.match(h.state.lastRefusal.detail, /absorb session 1 failed: boom/);
 });
+
+test("a spent wall-clock budget strands before another attempt", async () => {
+  let t = 0;
+  const calls = { land: 0 };
+  const state = {};
+  const out = await exitLanding({
+    syncArgs: { repoRoot: "/x" },
+    state,
+    errOut: sink(),
+    budgetMs: 10,
+    now: () => (t += 20),
+    land: async () => { calls.land++; return nonFf; },
+    tipOf: () => `t${calls.land}`,
+    conflictGuard: () => null,
+    runAbsorb: async () => {},
+  });
+  assert.equal(out.outcome, "refused");
+  assert.equal(calls.land, 1);
+  assert.match(state.lastRefusal.detail, /wall-clock budget/);
+});

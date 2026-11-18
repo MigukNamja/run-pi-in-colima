@@ -9,6 +9,8 @@ export const EXIT_LANDING_ATTEMPTS = 3;
 
 export const EXIT_ABSORB_SESSIONS = 1;
 
+export const EXIT_LANDING_BUDGET_MS = 90 * 60 * 1000;
+
 function hostTip(root) {
   return gitOut(["rev-parse", "--verify", "--quiet", "HEAD"], root) || "unknown";
 }
@@ -34,7 +36,7 @@ export function humanOnlyConflict(root) {
   const declared = declaredPaths(root);
   if (declared === null) return "the human-only path set is unreadable (fail closed)";
   const conflicted = conflictedPaths(root);
-  if (conflicted === null) return null;
+  if (conflicted === null) return "the conflicted paths cannot be computed (fail closed)";
   const hit = conflicted.filter((c) => declared.some((d) => c === d || c.startsWith(d.endsWith("/") ? d : `${d}/`)));
   return hit.length > 0 ? `the conflict touches human-only paths (${hit.join(", ")}) — no session resolves those` : null;
 }
@@ -69,7 +71,7 @@ async function absorbOnce({ runAbsorb, rungs, errOut, n }) {
   }
 }
 
-const REAL = { attempts: EXIT_LANDING_ATTEMPTS, tipOf: hostTip, conflictGuard: humanOnlyConflict };
+const REAL = { attempts: EXIT_LANDING_ATTEMPTS, budgetMs: EXIT_LANDING_BUDGET_MS, now: Date.now, tipOf: hostTip, conflictGuard: humanOnlyConflict };
 
 async function applyStep({ step, tip, tips, rungs, errOut, runAbsorb, absorbs, tipOf, root }) {
   if (step.stop) {
@@ -87,14 +89,21 @@ async function applyStep({ step, tip, tips, rungs, errOut, runAbsorb, absorbs, t
   return !ran;
 }
 
+function budgetGate({ ended, now, deadline, budgetMs, rungs }) {
+  if (ended || now() <= deadline) return ended;
+  rungs.push(`wall-clock budget of ${Math.round(budgetMs / 60000)} min spent`);
+  return true;
+}
+
 export async function exitLanding({ syncArgs, state, errOut, runAbsorb, ...inject }) {
-  const { attempts, land, tipOf, conflictGuard } = { ...REAL, land: (args) => endOfRunSync(args), ...inject };
+  const { attempts, budgetMs, now, land, tipOf, conflictGuard } = { ...REAL, land: (args) => endOfRunSync(args), ...inject };
   const root = syncArgs.repoRoot;
   const rungs = [];
   const tips = [tipOf(root)];
   let absorbs = 0;
   let last = null;
   let ended = false;
+  const deadline = now() + budgetMs;
   for (let n = 1; n <= attempts && !ended; n++) {
     errOut.write(`AFK exit landing: attempt ${n} of ${attempts} against main ${tips[tips.length - 1].slice(0, 12)} — fast-forward, gated rebase, gated reconcile.\n`);
     const sync = await land({ ...syncArgs, deleteOnSuccess: true });
@@ -105,6 +114,7 @@ export async function exitLanding({ syncArgs, state, errOut, runAbsorb, ...injec
     const step = decide({ sync, tips, tip, absorbs, runAbsorb, guard: () => conflictGuard(root) });
     if (step.absorb) absorbs++;
     ended = await applyStep({ step, tip, tips, rungs, errOut, runAbsorb, absorbs, tipOf, root });
+    ended = budgetGate({ ended, now, deadline, budgetMs, rungs });
   }
   if (!ended) rungs.push("attempt bound reached");
   state.lastRefusal = { kind: last.kind ?? "unknown", detail: refusalDetail({ rungs, tips, final: last }) };
