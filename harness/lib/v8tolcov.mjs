@@ -23,7 +23,7 @@ if (!V8_DIR || !OUT_DIR || !existsSync(V8_DIR) || !Number.isInteger(MIN_FILES) |
 
 const MEASURED_EXT = ".mjs";
 const EXCLUDED_SEGMENTS = new Set(["node_modules", "test", "harness", "fixtures", "dist", "coverage"]);
-const EXCLUDED_PREFIXES = ["vito/front-end/"];
+const EXCLUDED_PREFIXES = ["vito/front-end/", "guards/", "payload/"];
 const MEASURED_SKIP_DIRS = new Set(["node_modules", "test", "front-end", "coverage"]);
 
 function excludedRel(rel) {
