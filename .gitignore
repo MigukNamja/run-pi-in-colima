@@ -18,6 +18,7 @@ tmp
 # the logs: machine-local, never committed. Gitignored un-prefixed to match
 # the file's existing any-directory patterns.
 afk.lock
+afk.stop
 afk.lock.stale-note.json
 
 .ai

@@ -61,6 +61,7 @@ const FROZEN_TERMS = [
   "AFK run-end report",
   "AFK single-flight lock",
   "AFK slice",
+  "AFK stop file (#855)",
   "agent outbox (#356)",
   "ambient env fallback (#334)",
   "artifact pin (#316)",
