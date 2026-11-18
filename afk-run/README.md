@@ -17,6 +17,8 @@ Seventy-one modules in `src/` — `afkgatemount.mjs`, `afkblame.mjs`, `afkbugbod
 
 **`exitLanding({ syncArgs, state, errOut, runAbsorb })`** (afkq-exitlanding.mjs) — the end-of-run landing ladder: up to three attempts at the gated fast-forward, rebase and reconcile, one bounded exit-time absorb session when main's tip is unchanged and the conflict touches no human-only path, a retry when main moved, and a refusal whose detail lists every rung and the main tips seen.
 
+**`humanOnlyConflict(root)`** (afkq-exitlanding.mjs) — the absorb guard: returns a reason string when the host HEAD / `afk/staging` merge conflicts on a declared human-only path or the conflicted paths cannot be computed (fail closed), else `null`.
+
 **`startupGuard({ repoRoot, lockDir, afksyncPath, heartbeatMs, staleMs })`** (afklock.mjs) — the launch gate `main.mts` runs before any sandbox exists:
 
 - Runs `bash bin/lib/afksync.sh --preflight` FIRST, then takes the lock. The preflight's refusals (not a git repository, detached HEAD, a merge/cherry-pick/revert/rebase in progress, `index.lock` held, uncommitted tracked changes) are the launcher's own named repairs, relayed verbatim. A lone `AUTO_MERGE` with no operation in progress is stale residue, not a refusal: the preflight drops that derived ref and proceeds with a one-line note, so a finished operation's leftovers can never brick an unattended launch.
