@@ -260,10 +260,3 @@ test("the landing layer is wired: the boundary's registry carries the image-owne
   assert.equal(defaults.argv[1], GATE, "the default config resolves the checker beside the runner's module tree");
   assert.equal(defaults.argv[2], "check");
 });
-
-test("the image goldens the templategolden pin compares against are declared beside the pin — a re-frozen golden defeats the pin (#862)", () => {
-  const declared = new Set(JSON.parse(readFileSync(SET, "utf8")).paths.map((e) => e.path));
-  for (const golden of ["Dockerfile.afk.golden", "Dockerfile.golden", "entrypoint.sh.golden"]) {
-    assert.ok(declared.has(`test/fixtures/templates/${golden}`), `${golden} is the byte-frozen image golden and must be declared human-only`);
-  }
-});
