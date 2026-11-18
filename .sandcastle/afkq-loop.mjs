@@ -10,7 +10,7 @@ import { candidatePhase, computeInvocationFloor } from "./afkq-phases-candidate.
 import { runAction } from "./afkq-runaction.mjs";
 import { recordTitle, sessionStartGate } from "./afkq-labels.mjs";
 import { clearOutboxFor } from "./afkq-session.mjs";
-import { maxMinutesSetting, maxTicketsSetting } from "./afkq-settings.mjs";
+import { humanOnlySetting, maxMinutesSetting, maxTicketsSetting } from "./afkq-settings.mjs";
 import { clearSetupStatus } from "./afkq-setup.mjs";
 
 export function queueBudgets({ maxTickets, maxMinutes, errOut }) {
@@ -20,10 +20,17 @@ export function queueBudgets({ maxTickets, maxMinutes, errOut }) {
   return { tickets, minutes };
 }
 
-export function nightState({ startedAt, minutesValue }) {
+export function humanOnlyMode({ humanOnly, errOut }) {
+  const setting = humanOnly !== undefined ? { on: humanOnly === true, warning: null } : humanOnlySetting(process.env.AFK_HUMAN_ONLY);
+  if (setting.warning) errOut.write(`${setting.warning}\n`);
+  return setting.on;
+}
+
+export function nightState({ startedAt, minutesValue, humanOnly = false }) {
   return {
     startedAt: new Date(startedAt).toISOString(),
     deadlineMinutes: minutesValue,
+    humanOnly,
     floor: null,
     baseline: null,
     probe: null,

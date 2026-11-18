@@ -6,6 +6,7 @@ import { watchdogReportSection } from "./watchdogcapture.mjs";
 import { softLimitReportLines } from "./afkq-softlimit.mjs";
 import { candidateRecord } from "./afkq-candidaterecord.mjs";
 import { probeRecord } from "./afkq-containerprobe.mjs";
+import { humanOnlyLine } from "./afkq-settings.mjs";
 import { boundaryPhaseText, candidatePhaseText, landedRows, p2PhaseText, phaseVerdictText, reviewTallyLines } from "./afkq-reporttext.mjs";
 
 export const NIGHT_REPORT = "night.md";
@@ -92,6 +93,7 @@ export function nightReport({ night, stopReason, summary, strandCount, refusalKi
     "",
     `started: ${night.startedAt} · ended: ${new Date(now()).toISOString()}`,
     reportDeadline(night),
+    humanOnlyLine(night.humanOnly === true),
     ...reportFloor(night),
     "",
     "## Phases",

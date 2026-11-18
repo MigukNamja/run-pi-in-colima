@@ -9,7 +9,8 @@ import { stopFilePresent } from "./afkq-actions.mjs";
 import { STOP_FILE } from "./afkq-constants.mjs";
 import { exitFunnel } from "./afkq-exit.mjs";
 import { makeGh } from "./afkq-gh.mjs";
-import { boundarySyncArgs, deepMinTicketsOf, guardedTicketLoop, landingRecorder, nightState, queueBudgets, runLaunchPhases } from "./afkq-loop.mjs";
+import { boundarySyncArgs, deepMinTicketsOf, guardedTicketLoop, humanOnlyMode, landingRecorder, nightState, queueBudgets, runLaunchPhases } from "./afkq-loop.mjs";
+import { humanOnlyLine } from "./afkq-settings.mjs";
 import { SESSION_RULES, templateBody } from "./afkq-prompt.mjs";
 import { SETUP_TIMEOUT_MS, landedIssueNumbers } from "./afkq-setup.mjs";
 import { startupReconcile } from "./afkq-startup.mjs";
@@ -65,6 +66,7 @@ export async function runQueue({
   ghBin = "gh",
   maxTickets = undefined,
   maxMinutes = undefined,
+  humanOnly = undefined,
   now = () => Date.now(),
   sessionRetries = parseNonNegative(process.env.AFK_SESSION_RETRIES, DEFAULT_SESSION_RETRIES),
   retryBackoffMs = parseNonNegative(process.env.AFK_RETRY_BACKOFF_MS, DEFAULT_RETRY_BACKOFF_MS),
@@ -89,9 +91,11 @@ export async function runQueue({
   const ghFn = gh ?? makeGh({ ghToken, repoRoot: root, ghBin });
   const summary = { landed: 0, skipped: 0, absorbed: 0, failed: 0 };
   const { tickets, minutes } = queueBudgets({ maxTickets, maxMinutes, errOut });
+  const lockOn = humanOnlyMode({ humanOnly, errOut });
+  errOut.write(`AFK queue: ${humanOnlyLine(lockOn)}\n`);
   const state = loopState(now());
   mkdirSync(outboxDir, { recursive: true });
-  const night = nightState({ startedAt: state.startedAt, minutesValue: minutes.value });
+  const night = nightState({ startedAt: state.startedAt, minutesValue: minutes.value, humanOnly: lockOn });
   let exitTurn = null;
   const runAbsorb = () => (exitTurn ? runAction({ action: { mode: "absorb", pick: null, repairBug: null }, state, summary, turn: exitTurn, now }) : Promise.reject(new Error("the session turn was not built")));
   const stop = (stopReason, exitCode, stopKind = null) =>

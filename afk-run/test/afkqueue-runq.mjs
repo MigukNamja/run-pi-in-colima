@@ -10,13 +10,16 @@ import { agentSession, HEALTHY_SESSION } from "./afkqueue-fakes.mjs";
 import { greenProbeSandbox } from "./afkqueue-probe.mjs";
 import { runQueue } from "../src/afkqueue.mjs";
 
-function queueEnvScope(env, minutesEnv) {
+function queueEnvScope(env, minutesEnv, humanOnlyEnv) {
   const saved = {
     AFK_MAX_TICKETS: env === undefined ? undefined : process.env.AFK_MAX_TICKETS,
     AFK_MAX_MINUTES: process.env.AFK_MAX_MINUTES,
     AFKREPORT_BASE: process.env.AFKREPORT_BASE,
     AFK_GATE_STAGING: process.env.AFK_GATE_STAGING,
+    AFK_HUMAN_ONLY: process.env.AFK_HUMAN_ONLY,
   };
+  delete process.env.AFK_HUMAN_ONLY;
+  if (humanOnlyEnv !== undefined) process.env.AFK_HUMAN_ONLY = humanOnlyEnv;
   delete process.env.AFKREPORT_BASE;
   if (process.env.AFK_GATE_STAGING === undefined) process.env.AFK_GATE_STAGING = "0";
   delete process.env.AFK_MAX_MINUTES;
@@ -52,9 +55,9 @@ async function runQ(h, opts = {}) {
   if (opts.suiteGate && opts.suiteGate.captureArgv === undefined) {
     opts.suiteGate.captureArgv = ["node", "fake-capture.cjs"];
   }
-  const { gh, ghBin, run: rawRun, unreviewed = false, agent, sandbox, maxTickets, maxMinutes, now, sessionRetries, sleep, retryBackoffMs = 0, suiteGate = greenGate, shapeGate = greenShapeGate, deepGate = greenDeepGate, baselineGate = greenBaselineGate, probeGate = greenProbeGate, probeSandbox = greenProbeSandbox(), outC = collector(), errC = collector(), env, minutesEnv, hooks } = opts;
+  const { gh, ghBin, run: rawRun, unreviewed = false, agent, sandbox, maxTickets, maxMinutes, now, sessionRetries, sleep, retryBackoffMs = 0, suiteGate = greenGate, shapeGate = greenShapeGate, deepGate = greenDeepGate, baselineGate = greenBaselineGate, probeGate = greenProbeGate, probeSandbox = greenProbeSandbox(), outC = collector(), errC = collector(), env, minutesEnv, humanOnlyEnv, humanOnly, hooks } = opts;
   const run = unreviewed ? rawRun : reviewing(rawRun);
-  const restoreEnv = queueEnvScope(env, minutesEnv);
+  const restoreEnv = queueEnvScope(env, minutesEnv, humanOnlyEnv);
   try {
     const r = await runQueue({
       repoRoot: h.dir,
@@ -65,6 +68,7 @@ async function runQ(h, opts = {}) {
       ghBin,
       maxTickets,
       maxMinutes,
+      humanOnly,
       now,
       sessionRetries,
       retryBackoffMs,

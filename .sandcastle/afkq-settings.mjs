@@ -62,6 +62,17 @@ export function maxMinutesSetting(raw) {
   return { value: parsed.value ?? DEFAULT_MAX_MINUTES, warning: null };
 }
 
+export function humanOnlySetting(raw) {
+  const s = String(raw ?? "").trim();
+  if (s === "" || s === "0") return { on: false, warning: null };
+  if (s === "1") return { on: true, warning: null };
+  return { on: false, warning: `AFK queue: AFK_HUMAN_ONLY=${s} is not 0 or 1 — human-only rules are OFF for this invocation` };
+}
+
+export function humanOnlyLine(on) {
+  return `human-only: ${on ? "ON" : "OFF"}`;
+}
+
 export function boundaryFloorSecs({ wholeTreeSecs, shapeSecs = 0, deepSecs = 0 }) {
   const p3Secs = shapeSecs + P3_WORST_CASE_RUNS * wholeTreeSecs + deepSecs;
   const p4Secs = P4_WORST_CASE_RUNS * wholeTreeSecs;
