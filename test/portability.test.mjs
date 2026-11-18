@@ -30,7 +30,7 @@ const scanned = ls.stdout
 const DENYLIST = [
   {
     label: "setsid",
-    remedy: "choose the process-group launcher at load: setsid when present, else perl -e 'setpgrp(0,0); exec @ARGV' (the #571 shape in test/afklive.test.mjs)",
+    remedy: "choose the process-group launcher at load: setsid when present, else perl -e 'setpgrp(0,0); exec @ARGV' (the #571 shape in test/lib/afklivestub.mjs)",
     res: [/\bsetsid\s+(?:--?[a-zA-Z][\w-]*\s+)*[A-Za-z0-9_./"'${-]/],
   },
   {
@@ -148,14 +148,19 @@ const ALLOWANCES = [
     why: "the pin's failure message — prose naming the GNU form, not an invocation",
   },
   {
-    file: "test/afklive.test.mjs",
+    file: "test/lib/afkliveassert.mjs",
     match: 'spawnSync("ps", ["axo", "args"]',
     why: "orphan-tail guard: macOS ps supports axo args and the filter substring-matches only, so truncation degrades gracefully; a ps failure is a vacuous pass, recorded in test/HOST_DEPENDENCE.md — best-effort by design",
   },
   {
     file: "test/afkrunlog.test.mjs",
     match: 'spawnSync("ps", ["axo", "args"]',
-    why: "orphan-follower guard: same trade as test/afklive.test.mjs — macOS ps supports axo args, the filter substring-matches only, and a ps failure degrades to a vacuous pass (test/HOST_DEPENDENCE.md)",
+    why: "orphan-follower guard: same trade as test/lib/afkliveassert.mjs — macOS ps supports axo args, the filter substring-matches only, and a ps failure degrades to a vacuous pass (test/HOST_DEPENDENCE.md)",
+  },
+  {
+    file: "test/lib/afkrunlogfixture.mjs",
+    match: 'spawnSync("ps", ["axo", "args"]',
+    why: "orphan-follower guard: same trade as test/lib/afkliveassert.mjs — macOS ps supports axo args, the filter substring-matches only, and a ps failure degrades to a vacuous pass (test/HOST_DEPENDENCE.md)",
   },
   {
     file: "afk-run/test/humanonlywitness.mjs",

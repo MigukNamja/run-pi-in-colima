@@ -40,6 +40,26 @@
       "because": "the offline half of the live docker smoke pins every seam across the domains"
     },
     {
+      "path": "test/e2esmoke-reprovision.test.mjs",
+      "because": "the offline half of the live docker smoke pins every seam across the domains"
+    },
+    {
+      "path": "test/e2esmoke-probes.test.mjs",
+      "because": "the offline half of the live docker smoke pins every seam across the domains"
+    },
+    {
+      "path": "test/e2esmoke-ambient.test.mjs",
+      "because": "the offline half of the live docker smoke pins every seam across the domains"
+    },
+    {
+      "path": "test/e2esmoke-controlflow.test.mjs",
+      "because": "the offline half of the live docker smoke pins every seam across the domains"
+    },
+    {
+      "path": "test/e2esmoke-dockerabsent.test.mjs",
+      "because": "the offline half of the live docker smoke pins every seam across the domains"
+    },
+    {
       "path": "test/gatesmap.test.mjs",
       "because": "the enforcement inventory is derived from the live wiring in both directions"
     },

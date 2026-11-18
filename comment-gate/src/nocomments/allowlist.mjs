@@ -97,7 +97,6 @@ const ALLOWLIST = [
   { file: "test/e2e/smoke.sh", kind: "text", text: "# the freshness check keys on the hash file inside the fixture, which dies" },
   { file: "test/e2e/smoke.sh", kind: "text", text: "# with it, so a leftover image must not survive the run)." },
   { file: "test/e2e/smoke.sh", kind: "text", text: "# shellcheck disable=SC1091" },
-  { file: "test/e2esmoke.test.mjs", kind: "text", text: "// actionlint's expression lint (no binary in the suite — the same policy as" },
   { file: "test/lib/bashcov.sh", kind: "text", text: "# not a continuation line (a logical command traces once, at its start line —" },
   { file: "test/lib/bashcov.sh", kind: "text", text: "# which IS counted there). Multi-line quoted strings still count as" },
   { file: "test/lib/bashcov.sh", kind: "text", text: "# candidates but cannot trace, so per-file percentages are a LOWER BOUND on" },

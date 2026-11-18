@@ -1,0 +1,54 @@
+const MEASURED_EXT = ".mjs";
+
+const EXCLUDED_SEGMENTS = ["node_modules/", "test/", "fixtures/", "dist/", "coverage/"];
+
+const EXCLUDED_PREFIXES = ["vito/front-end/"];
+
+export const MJS_RE = /\.mjs$/;
+
+const SHELL_RE = /\.sh$/;
+
+const OUT_OF_SCOPE_PREFIXES = ["bin/"];
+
+export const SHELL_EXEMPT = new Map([
+  [
+    ".github/scripts/verify-local.sh",
+    "the local mirror's own step list — every gate step is wired here, so refusing it would refuse the act of adding a gate; executed by test/verifylocal.test.mjs at 33 invocation sites",
+  ],
+  [
+    ".github/scripts/suite-log-verdict.sh",
+    "the suite log verdict the mirror and the CI job both read; executed by test/suitelogverdict paths across citestjob, citripwire, domainmap, pushgate and verifylocal",
+  ],
+  [
+    ".github/scripts/main-red-tripwire.sh",
+    "the main-red tripwire the mirror runs; executed by test/citripwire.test.mjs",
+  ],
+  [
+    ".github/scripts/straggler-close.sh",
+    "the straggler closer the boundary's close path runs; executed by test/straggler.test.mjs, citripwire and commitmsg",
+  ],
+]);
+
+export function isCandidateLine(line) {
+  const stripped = line.replace(/\s/g, "");
+  return stripped !== "" && !/^[{}]*$/.test(stripped);
+}
+
+function excludedRel(rel) {
+  const norm = rel.replace(/\\/g, "/");
+  if (EXCLUDED_SEGMENTS.some((s) => norm.includes(`/${s}`) || norm.startsWith(s))) return true;
+  if (EXCLUDED_PREFIXES.some((p) => norm === p.replace(/\/$/, "") || norm.startsWith(p))) return true;
+  return false;
+}
+
+export function classifyPath(rel) {
+  const norm = rel.replace(/\\/g, "/");
+  if (MJS_RE.test(norm)) {
+    return { kind: excludedRel(norm) ? "excluded" : "mjs" };
+  }
+  if (SHELL_RE.test(norm)) {
+    if (excludedRel(norm) || OUT_OF_SCOPE_PREFIXES.some((p) => norm.startsWith(p))) return { kind: "excluded" };
+    return { kind: SHELL_EXEMPT.has(norm) ? "exempt-shell" : "shell" };
+  }
+  return { kind: "out" };
+}
