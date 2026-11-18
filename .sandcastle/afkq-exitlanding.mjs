@@ -69,7 +69,10 @@ async function absorbOnce({ runAbsorb, rungs, errOut, n }) {
   }
 }
 
-export async function exitLanding({ syncArgs, state, errOut, runAbsorb, attempts = EXIT_LANDING_ATTEMPTS, land = (args) => endOfRunSync(args), tipOf = hostTip, conflictGuard = humanOnlyConflict }) {
+const REAL = { attempts: EXIT_LANDING_ATTEMPTS, land: (args) => endOfRunSync(args), tipOf: hostTip, conflictGuard: humanOnlyConflict };
+
+export async function exitLanding({ syncArgs, state, errOut, runAbsorb, ...inject }) {
+  const { attempts, land, tipOf, conflictGuard } = { ...REAL, ...inject };
   const root = syncArgs.repoRoot;
   const rungs = [];
   const tips = [tipOf(root)];
