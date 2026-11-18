@@ -41,8 +41,9 @@ test("#356 outbox: a blocked session's note still reaches the tracker — the sk
     const run = fakeRun(h, [() => writeNote(h, 300, "Blocked: needs an owner decision on the custody model.")], []);
     const { r, err } = await runQ(h, { gh, run });
     assert.equal(r.exitCode, 0, err);
-    assert.deepEqual(r.summary, { landed: 0, skipped: 1, absorbed: 0, failed: 0 });
-    assert.deepEqual(gh.comments, [{ number: 300, body: "Blocked: needs an owner decision on the custody model." }], "the blocked explanation is the one signal a stranded agent had lost");
+    assert.deepEqual(r.summary, { landed: 0, skipped: 1, absorbed: 0, failed: 0, escalated: 1 });
+    assert.deepEqual(gh.comments[0], { number: 300, body: "Blocked: needs an owner decision on the custody model." }, "the blocked explanation is the one signal a stranded agent had lost");
+    assert.equal(gh.comments.length, 2, "the note, then the one handoff comment");
     assert.equal(gh.closes.length, 0, "posting the note never closes the ticket");
     assert.equal(h.rev("main"), h.rev("HEAD"), "main never moved");
   } finally {

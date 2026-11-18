@@ -85,8 +85,8 @@ test("#260 skip invariant: a session that lands nothing skips — no sync, no cl
     const run = fakeRun(h, [], prompts);
     const { r, out, err } = await runQ(h, { gh, run });
     assert.equal(r.exitCode, 0, err);
-    assert.deepEqual(r.summary, { landed: 0, skipped: 1, absorbed: 0, failed: 0 });
-    assert.match(out, /landed 0 · skipped 1 · absorbed 0 · failed 0 · stop: no unblocked, untried ticket/);
+    assert.deepEqual(r.summary, { landed: 0, skipped: 1, absorbed: 0, failed: 0, escalated: 1 });
+    assert.match(out, /landed 0 · skipped 1 · absorbed 0 · failed 0 · escalated 1 · stop: no unblocked, untried ticket/);
     assert.equal(gh.closes.length, 0, "a skipped ticket is never closed");
     assert.equal(h.rev("main"), h.rev("HEAD"), "main never moved");
     assert.equal(err.includes("AFK sync"), false, "endOfRunSync is not even called for an empty session");

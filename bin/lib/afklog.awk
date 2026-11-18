@@ -3,8 +3,20 @@ function banner(t){ emit(""); emit(RULE); emit(t); emit(RULE); emit("") }
 function flushp() {
   if (pending) { emit("  agent branch: " pending_branch); pending_branch = ""; pending = 0 }
 }
+function tmload(   line, p) {
+  if (titlemap == "") return
+  while ((getline line < titlemap) > 0) {
+    p = index(line, "\t")
+    if (p > 1) tm[substr(line, 1, p - 1)] = substr(line, p + 1)
+  }
+  close(titlemap)
+}
+function known(num) {
+  if (!(num in tm)) tmload()
+  return (num in tm)
+}
 function resolved(num, tail) {
-  if (num in tm) return tm[num]
+  if (known(num)) return tm[num]
   if (tail == "") return "[title unresolved]"
   cut = index(tail, ". ")
   q = index(tail, ": ")
@@ -20,13 +32,7 @@ BEGIN {
   for (i = 0; i < 55; i++) RULE = RULE "━"
   selmode = (mode == "select")
   lastiter = ""
-  if (titlemap != "") {
-    while ((getline line < titlemap) > 0) {
-      p = index(line, "\t")
-      if (p > 1) tm[substr(line, 1, p - 1)] = substr(line, p + 1)
-    }
-    close(titlemap)
-  }
+  tmload()
 }
 
 mode == "console" {
@@ -65,19 +71,19 @@ mode == "console" {
 /^AFK✔ #[0-9]+/ {
   flushp()
   num = $0; sub(/^AFK✔ #/, "", num); sub(/[ \t].*$/, "", num)
-  banner("✓ ISSUE #" num " : " ((num in tm) ? tm[num] : "[title unresolved]"))
+  banner("✓ ISSUE #" num " : " (known(num) ? tm[num] : "[title unresolved]"))
   next
 }
 /^AFK⏸ #[0-9]+/ {
   flushp()
   num = $0; sub(/^AFK⏸ #/, "", num); sub(/[ \t].*$/, "", num)
-  banner("⏸ ISSUE #" num " : " ((num in tm) ? tm[num] : "[title unresolved]") " — commented, skipped")
+  banner("⏸ ISSUE #" num " : " (known(num) ? tm[num] : "[title unresolved]") " — commented, skipped")
   next
 }
 /^AFK✘ #[0-9]+/ {
   flushp()
   num = $0; sub(/^AFK✘ #/, "", num); sub(/[ \t].*$/, "", num)
-  banner("✘ ISSUE #" num " : " ((num in tm) ? tm[num] : "[title unresolved]"))
+  banner("✘ ISSUE #" num " : " (known(num) ? tm[num] : "[title unresolved]"))
   next
 }
 

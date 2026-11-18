@@ -40,7 +40,7 @@ test("#698: a denied write is a blocked ticket — skipped, never failed, the is
     const run = fakeRun(h, [], prompts);
     const { r, out, err } = await runQ(h, { gh, run, agent: denialSession() });
     assert.equal(r.exitCode, 0, err);
-    assert.deepEqual(r.summary, { landed: 0, skipped: 2, absorbed: 0, failed: 0 }, "a denied write counts as a skip, never a failure");
+    assert.deepEqual(r.summary, { landed: 0, skipped: 2, absorbed: 0, failed: 0, escalated: 2 }, "a denied write counts as a skip, never a failure");
     assert.match(err, /AFK queue: #1 blocked — a write to the human-only path `bin\/lib\/tpl\/Dockerfile\.tpl` was refused/);
     assert.match(err, /the human-only image path set \(\.github\/scripts\/human-only-paths\.json\) is mounted read-only/);
     assert.match(err, /human-only-paths\.json/, "the refusal names the set that declared the path");
@@ -60,7 +60,7 @@ test("#698: a worktree without the declared set (a scaffolded repo) never invent
     const prompts = [];
     const run = fakeRun(h, [], prompts);
     const { r, err } = await runQ(h, { gh, run, agent: denialSession() });
-    assert.deepEqual(r.summary, { landed: 0, skipped: 1, absorbed: 0, failed: 0 }, "no set, no lock claim: the empty session skips on the no-commit path");
+    assert.deepEqual(r.summary, { landed: 0, skipped: 1, absorbed: 0, failed: 0, escalated: 1 }, "no set, no lock claim: the empty session skips on the no-commit path");
     assert.doesNotMatch(err, /blocked — a write to the human-only path/);
   } finally {
     h.cleanup();
@@ -78,7 +78,7 @@ test("#698: a rejected session whose write the wall stopped is blocked, not fail
     };
     const { r, out, err } = await runQ(h, { gh, run, agent: agentSession(HEALTHY_SESSION) });
     assert.equal(r.exitCode, 0, err);
-    assert.deepEqual(r.summary, { landed: 0, skipped: 1, absorbed: 0, failed: 0 });
+    assert.deepEqual(r.summary, { landed: 0, skipped: 1, absorbed: 0, failed: 0, escalated: 1 });
     assert.match(err, /#7 blocked — a write to the human-only path `bin\/lib\/tpl\/Dockerfile\.tpl` was refused/);
     assert.doesNotMatch(err, /AFK run rejected/, "the rejection is superseded: the mount made that write impossible");
     assert.match(out, /skipped 1 · absorbed 0 · failed 0/);

@@ -7,6 +7,7 @@ import { probeRecord } from "./afkq-containerprobe.mjs";
 import { baselinePhase, probePhase } from "./afkq-phases-baseline.mjs";
 import { candidatePhase, computeInvocationFloor } from "./afkq-phases-candidate.mjs";
 import { runAction } from "./afkq-runaction.mjs";
+import { recordTitle, sessionStartGate } from "./afkq-labels.mjs";
 import { clearOutboxFor } from "./afkq-session.mjs";
 import { maxMinutesSetting, maxTicketsSetting } from "./afkq-settings.mjs";
 import { clearSetupStatus } from "./afkq-setup.mjs";
@@ -114,6 +115,8 @@ export async function ticketLoop({ state, summary, turn, tickets, minutes, floor
       night.p2Stop = stopPiece(action.stopKind, floor);
       return stop(action.stopReason, action.exitCode, action.stopKind ?? null);
     }
+    if (await sessionStartGate({ action, state, ghFn, errOut })) continue;
+    if (action.mode === "ticket" && state.retryAttempts === 0) recordTitle({ root, issue: action.pick.issue, errOut });
     clearOutboxFor(action, outboxDir);
     clearSetupStatus(outboxDir);
     const outcome = await runAction({ action, state, summary, turn, floor, now });
