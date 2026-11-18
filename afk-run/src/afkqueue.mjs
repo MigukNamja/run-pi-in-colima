@@ -11,6 +11,7 @@ import { boundarySyncArgs, deepMinTicketsOf, guardedTicketLoop, landingRecorder,
 import { SESSION_RULES, templateBody } from "./afkq-prompt.mjs";
 import { SETUP_TIMEOUT_MS, landedIssueNumbers } from "./afkq-setup.mjs";
 import { startupReconcile } from "./afkq-startup.mjs";
+import { runAction } from "./afkq-runaction.mjs";
 import { loopState, parseNonNegative } from "./afkq-summary.mjs";
 export { CANDIDATE_BUDGET_CAP } from "./afkq-landingcandidate.mjs";
 export { P3_WORST_CASE_RUNS, P4_WORST_CASE_RUNS, boundaryFloorSecs } from "./afkq-settings.mjs";
@@ -85,8 +86,10 @@ export async function runQueue({
   const state = loopState(now());
   mkdirSync(outboxDir, { recursive: true });
   const night = nightState({ startedAt: state.startedAt, minutesValue: minutes.value });
+  let exitTurn = null;
+  const runAbsorb = () => (exitTurn ? runAction({ action: { mode: "absorb", pick: null, repairBug: null }, state, summary, turn: exitTurn, now }) : Promise.reject(new Error("the session turn was not built")));
   const stop = (stopReason, exitCode, stopKind = null) =>
-    exitFunnel({ stopReason, exitCode, stopKind, gh: ghFn, root, state, summary, out, errOut, night, now, syncArgs });
+    exitFunnel({ stopReason, exitCode, stopKind, gh: ghFn, root, state, summary, out, errOut, night, now, syncArgs, runAbsorb });
   const deepDefaults = defaultDeepGate(process.env);
   const deepMinTickets = deepMinTicketsOf(deepGate, deepDefaults);
   const onLanded = landingRecorder({ root, ghFn, state, out, errOut, night, deepMinTickets });
@@ -100,6 +103,7 @@ export async function runQueue({
 
   const promptTemplate = templateBody(root, promptFileFallback);
   const turn = { run, agent, sandbox, maxIterations, env, hooks, out, errOut, ghFn, outboxDir, root, promptTemplate, syncArgs, sessionRetries, retryBackoffMs, sleep, night };
+  exitTurn = turn;
 
   const launch = await runLaunchPhases({
     root,
