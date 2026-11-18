@@ -17,7 +17,7 @@ export const ROOT = resolve(import.meta.dirname, "..");
 
 const SHIPMANIFEST = join(ROOT, "bin", "lib", "shipmanifest.sh");
 
-export const GUIDE = "docs/specs/service-relocation.md";
+export const GUIDE = "docs/architecture/domain-map.md";
 
 export const INTERFACE_SECTION = "## Interface";
 

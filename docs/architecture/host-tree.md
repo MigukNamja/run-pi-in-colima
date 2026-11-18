@@ -117,7 +117,7 @@ The repo also gates its own content. The gitleaks scan of staged content lives i
 
 The modules an agent must not guess at — the pairs and trios whose behavior only makes sense together:
 
-- **The declared-once seam facts** — `bin/lib/seamcontract.sh`: consumers read the seam's path-level values as render values, wiring values, or run args and never re-declare the literals; the negative scan re-flags any converted consumer that does. Design record: `docs/specs/container-seam-contract.md`.
+- **The declared-once seam facts** — `bin/lib/seamcontract.sh`: consumers read the seam's path-level values as render values, wiring values, or run args and never re-declare the literals; the negative scan re-flags any converted consumer that does. Pinned by `test/seamcontract.test.mjs`.
 - **What ships and what `--clean` removes** — `bin/lib/shipmanifest.sh` is the single owner. A stale enumeration of shipped files anywhere else is the drift class #152 closed: change the manifest, never a copy of it.
 - **The renderer** — `bin/lib/render.sh` + `bin/lib/sentences.sh`: every provisioned artifact is rendered through `render_template`, and the remedy sentences the rendered launchers carry are declared once in `bin/lib/sentences.sh` and passed as render values, so wording changes land in one module.
 - **Build-if-needed and freshness** — `bin/lib/imagebuild.sh` + `bin/lib/pimirror.sh`: the content-hash gate decides rebuild; the pinned render re-pins the host's pi versions in place at every provision and launch; the pi-state manifest catches the drift a hash cannot see.

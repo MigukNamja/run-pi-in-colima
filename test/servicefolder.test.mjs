@@ -81,7 +81,7 @@ test("every service folder named by the ship manifest exists, owns its sources a
 });
 
 test("the relocation recipe is reachable from the guard that enforces it", () => {
-  const guide = readFileSync(join(ROOT, GUIDE), "utf8");
+  const guide = readFileSync(join(ROOT, GUIDE), "utf8").split("## Relocating a service")[1] ?? "";
   assert.match(guide, /Before any file moves/, "the guide opens with the order of operations");
   for (const step of ["shipmanifest_afk_source", "package.json", ".sandcastle", "README", "src/", "test/"]) {
     assert.ok(guide.includes(step), `${GUIDE} must mention ${step} — a guide that omits a step sends the next move back to re-deriving it from a closed ticket`);

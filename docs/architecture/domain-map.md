@@ -33,13 +33,13 @@ Four trees map onto those services. Not "host vs container" — the scaffold tre
 
 Six contracts. Four carry the four-section shape here (no folder, so no `## Interface`); the interactive runner and the model proxy have folder contracts and get links instead.
 
-The path-level values every container boundary shares (the workspace bind target, the config stage, the session/outbox rels) declare once in `bin/lib/seamcontract.sh` (design record `docs/specs/container-seam-contract.md`) — consumers read them as render values, wiring values, or run args, and never re-declare the literals.
+The path-level values every container boundary shares (the workspace bind target, the config stage, the session/outbox rels) declare once in `bin/lib/seamcontract.sh` (pinned by `test/seamcontract.test.mjs`) — consumers read them as render values, wiring values, or run args, and never re-declare the literals.
 
 Where both sandbox seams put the workspace matters to an agent reasoning about "the human's machine": the container mounts the host main tree at that target, so the tree a session commits in **is** the human's tree — one git dir, one HEAD. A step handed back as "run this on your Mac" is therefore usually already done where the agent stands, and "their tree is behind" is a claim about a tree the agent can read itself (AGENTS.md's handoff precondition).
 
 ### 1. Mac host → interactive sandbox container
 
-The seam's host-side runner — the interactive TUI wrapper (`.sandcastle/tui.mts`, rendered from `tui-run/src/tui.mts.tpl`) that creates and owns the container, wraps the pi session in tmux, stages the mounts, gates the env and owns the graceful stop path — lives in the `tui-run/` folder: its runner-half contract is [`tui-run/README.md`](../../tui-run/README.md); the full boundary's design record is `docs/specs/container-seam-contract.md` (the provisioning half — image build, baked payload, config/registry staging — is seam 6's).
+The seam's host-side runner — the interactive TUI wrapper (`.sandcastle/tui.mts`, rendered from `tui-run/src/tui.mts.tpl`) that creates and owns the container, wraps the pi session in tmux, stages the mounts, gates the env and owns the graceful stop path — lives in the `tui-run/` folder: its runner-half contract is [`tui-run/README.md`](../../tui-run/README.md); the path-level values are `bin/lib/seamcontract.sh`, pinned by `test/seamcontract.test.mjs` (the provisioning half — image build, baked payload, config/registry staging — is seam 6's).
 
 ### 2. Mac host → AFK sandbox container
 
@@ -132,8 +132,27 @@ Tests: `test/keygate.test.mjs`, `test/keygatephase.test.mjs`, `test/keygatescope
 
 #### Index
 
-Specs: `docs/specs/install-refactor.md`, `docs/specs/provider-generic-scaffold.md`, `docs/specs/service-relocation.md`. Tests: `test/imagebuild.test.mjs`, `test/imagetag.test.mjs`, `test/interactivebuild.test.mjs`, `test/afkslicebuild.test.mjs`, `test/afkslicedockerfile.test.mjs`, `test/afkslicelabel.test.mjs`, `test/afkslicemainmts.test.mjs`, `test/afkslice.test.mjs`, `test/interactiveslice.test.mjs`, `test/render.test.mjs`, `test/templategolden.test.mjs`, `test/regenerationparity.test.mjs`, `test/compatroundtrip.test.mjs`, `test/modelsfile.test.mjs`, `test/pimirror.test.mjs`, `test/providerkeys.test.mjs`, `test/storebootstrap.test.mjs`, `test/servicefolder.test.mjs`, `test/shippedmanifest.test.mjs`, `test/init-repo-static.test.mjs`, `test/init-repo-behavior.test.mjs`. Code sides: host `bin/init-repo.sh` + `bin/lib/render.sh` + `bin/lib/imagebuild.sh` + `bin/lib/pimirror.sh` + `bin/lib/shipmanifest.sh` + `bin/lib/storebootstrap.sh` + `bin/lib/modelsfile.sh` + `bin/lib/providerkeys.sh`; images `bin/lib/tpl/`.
+Specs: `docs/specs/install-refactor.md`; the move recipe is the "Relocating a service" section at the end of this map. Tests: `test/imagebuild.test.mjs`, `test/imagetag.test.mjs`, `test/interactivebuild.test.mjs`, `test/afkslicebuild.test.mjs`, `test/afkslicedockerfile.test.mjs`, `test/afkslicelabel.test.mjs`, `test/afkslicemainmts.test.mjs`, `test/afkslice.test.mjs`, `test/interactiveslice.test.mjs`, `test/render.test.mjs`, `test/templategolden.test.mjs`, `test/regenerationparity.test.mjs`, `test/compatroundtrip.test.mjs`, `test/modelsfile.test.mjs`, `test/pimirror.test.mjs`, `test/providerkeys.test.mjs`, `test/storebootstrap.test.mjs`, `test/servicefolder.test.mjs`, `test/shippedmanifest.test.mjs`, `test/init-repo-static.test.mjs`, `test/init-repo-behavior.test.mjs`. Code sides: host `bin/init-repo.sh` + `bin/lib/render.sh` + `bin/lib/imagebuild.sh` + `bin/lib/pimirror.sh` + `bin/lib/shipmanifest.sh` + `bin/lib/storebootstrap.sh` + `bin/lib/modelsfile.sh` + `bin/lib/providerkeys.sh`; images `bin/lib/tpl/`.
 
 ## Reading order for a new navigator
 
 Services → code trees → the seams in numbered order. For depth, follow each seam's Index into its specs and tests; for vocabulary, `GLOSSARY.md`; for a service folder's contract, its README — never this map's summary of it. For enforcement — what refuses a commit, a push or a landing, in which layer, with which exit code — [`gates.md`](gates.md) is the index. That is the order this section fixes: this map first, then a service folder's `README.md` (its contract, `## Interface` included), then that service's owning suites — source last. `AGENTS.md` points here for it rather than restating it, so this section is the one to amend when the order changes.
+
+## Relocating a service
+
+The order of operations for moving a service into its own folder; the guard named in each step goes red when the step is missed.
+
+Before any file moves:
+
+1. State the earlier location ruling the move supersedes, in the ticket and the commit message, before any file moves.
+2. Land any shared-authority change the move depends on first, red-first (the shipped-module list in `bin/lib/shipmanifest.sh` for #366).
+3. Decide the exclusions explicitly and record the reason: shared gates, `bin/` remedies and machine-local data stay where they are.
+4. Copy sources byte-identically into `<folder>/src/` and move their suites into `<folder>/test/` (`test/servicefolder.test.mjs`).
+5. Write `<folder>/README.md` with the five contract sections; `## Interface` names every module file in `src/` (`test/servicefolder-interface.test.mjs`).
+6. Add one branch to `shipmanifest_service_source` naming the folder; verbatim modules join `AFK_MODULES_SHIPPED` (answered by `shipmanifest_afk_source`), rendered ones `RENDERED_SERVICE_MODULES`, and a placeholder-carrying source keeps its `.tpl` suffix inside `src/`.
+7. Keep the tracked `.sandcastle/<module>` copies as rendered artifacts: byte-identical for copied modules (`test/servicefolder-twins.test.mjs`), render-equivalent against `test/fixtures/templates/` for `.tpl` sources.
+8. Add the folder's explicit `"<folder>/test/*.test.mjs"` glob to `package.json`, never a recursive one (`test/testglob.test.mjs`).
+9. Repoint test imports, then grep the old path in the coverage map's owner derivation, the census tables and any launch-refusal path list.
+10. Run the offline suite, then macOS CI, then `RPI_E2E=1 bash test/e2e/smoke.sh` on a docker host (the human's step), then re-provision with `bin/init-repo.sh . --skip-build`.
+
+Establish a green host suite before the move starts: the first move's eight follow-up waves were host-portability fixtures, not the relocation.

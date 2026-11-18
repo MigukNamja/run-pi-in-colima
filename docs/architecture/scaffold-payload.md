@@ -205,7 +205,7 @@ The split into single-purpose modules (#408) moved no contract: the tool surface
 - **The herdr fork** — `.sandcastle/.pi/extensions/herdr-agent-state.ts`: its contract, invariants and transport-only diff vs the official extension are owned by [`herdr/README.md`](../../herdr/README.md). Not restated here.
 - **The patch payload** — `.sandcastle/pipatch.mjs` (rendered from `tui-run/src/pipatch-cli.mjs`): the image build's fail-closed edit of the installed pi renderer, one `RUN` step in `Dockerfile.tpl`; its contract is in [`tui-run/README.md`](../../tui-run/README.md). Not an extension, not a runner.
 - **The runners** — `.sandcastle/main.mts` (headless) and `.sandcastle/tui.mts` (interactive, rendered from `tui-run/src/tui.mts.tpl`): the AFK runner's contract is [`afk-run/README.md`](../../afk-run/README.md), the TUI runner's [`tui-run/README.md`](../../tui-run/README.md).
-- **The seam values** — every path-level literal the entrypoint bakes declares once in `bin/lib/seamcontract.sh` (design record `docs/specs/container-seam-contract.md`); this page names the tokens, never the values.
+- **The seam values** — every path-level literal the entrypoint bakes declares once in `bin/lib/seamcontract.sh` (pinned by `test/seamcontract.test.mjs`); this page names the tokens, never the values.
 - **The pi-work wrapper and the stop-path holder** — baked into the interactive image from the part templates `bin/lib/tpl/piwork.sh.tpl` and `bin/lib/tpl/hold.sh.tpl` (rendered in as `PIWORK_PRINTF_ARGS`/`HOLD_PRINTF_ARGS`, alongside `gitcred.sh.tpl`/`tstrial.sh.tpl`/`gitleaks.tpl`); the holder's contract is in the GLOSSARY.
 
 ## Index
