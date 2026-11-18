@@ -58,7 +58,7 @@ export async function runAction({ action, state, summary, turn, floor = null, no
     lastRefusal: state.lastRefusal,
     lastRejection: state.lastRejection,
     recent: strandedCommitsSinceLastBoundary(root),
-    template: turn.promptTemplate, reviewBase: state.reviewBase,
+    template: turn.promptTemplate, reviewBase: state.reviewBase, humanOnly: night.humanOnly === true,
   });
   const lastCall = { name: null, args: null };
   const attempts = [];

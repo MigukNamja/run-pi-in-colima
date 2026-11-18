@@ -17,7 +17,7 @@ test("#483 #715 three tickets in a row that exhaust their attempts trip the no-p
     const gh = fakeGh({ issues: [{ number: 483, title: "a" }, { number: 484, title: "b" }, { number: 485, title: "c" }] });
     let calls = 0;
     const run = async () => { throw new Error(["session exploded", "session crashed", "session died"][Math.floor(calls++ / 3)]); };
-    const { r, out, err } = await runQ(h, { gh, run });
+    const { r, out, err } = await runQ(h, { humanOnlyEnv: "1", gh, run });
     assert.equal(r.exitCode, 1);
     assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 3 }, "each exhausted ticket counts as failed");
     assert.match(err, /AFK run rejected: session exploded/);
@@ -37,7 +37,7 @@ test("#561 a rejected run whose cleanup boundary the gate refuses files the merg
       h.commitStagingAt(GOLDEN_PIN, "#260: the work");
       throw new Error("Agent idle for 600 seconds — no output received");
     };
-    const { r, out, err } = await runQ(h, { gh, run });
+    const { r, out, err } = await runQ(h, { humanOnlyEnv: "1", gh, run });
     assert.equal(r.exitCode, 1, "a rejected run whose cleanup refused still ends the invocation non-zero");
     assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
     assert.match(err, /AFK run rejected: Agent idle for 600 seconds/);
@@ -61,7 +61,7 @@ test("#483 an errored final turn over an empty staging branch fails through the 
   try {
     const gh = fakeGh({ issues: [{ number: 483, title: "a" }] });
     const run = fakeRun(h, [() => {}], [], { iterations: [{ sessionId: "s1" }] });
-    const { r, err } = await runQ(h, { gh, run, agent: agentSession(ERRORED_SESSION) });
+    const { r, err } = await runQ(h, { humanOnlyEnv: "1", gh, run, agent: agentSession(ERRORED_SESSION) });
     assert.equal(r.exitCode, 0);
     assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
     assert.match(err, /final model turn errored \(model exploded\)/);
@@ -80,7 +80,7 @@ test("#483 drained-queue repair: a tracker query failure ends the sweep quietly 
       return fakeGh({ issues: [{ number: 260, title: "a" }] })(args);
     };
     const run = fakeRun(h, [(p) => h.commitStaging(`#${p.match(/\*\*Ticket #(\d+):/)[1]}: work`)]);
-    const { r, out, err } = await runQ(h, { gh: flaky, run });
+    const { r, out, err } = await runQ(h, { humanOnlyEnv: "1", gh: flaky, run });
     assert.equal(r.exitCode, 0);
     assert.match(err, /could not query the tracker \(gh: flake\) — the invocation ends normally/);
     assert.match(out, /stop: no unblocked, untried ticket/);
@@ -131,7 +131,7 @@ test("#700 a silent session writes the capture artifact and posts the observatio
   try {
     const gh = fakeGh({ issues: [{ number: 700, title: "silent" }] });
     const { sandbox, run } = silentSession(h);
-    const { r, err } = await runQ(h, { gh, run, sandbox, sessionRetries: 0 });
+    const { r, err } = await runQ(h, { humanOnlyEnv: "1", gh, run, sandbox, sessionRetries: 0 });
     assert.equal(r.exitCode, 0, "one silent attempt with no retries leaves the ticket open and the queue drains");
     assert.match(err, /AFK watchdog: #700 went silent/, err);
     assert.doesNotMatch(err, /artifact unwritten/, err);

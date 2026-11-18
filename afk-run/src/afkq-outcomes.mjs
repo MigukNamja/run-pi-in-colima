@@ -3,12 +3,12 @@ import { landFailedSessionWork, MAX_CONSECUTIVE_FAILURES, noProgressStop } from 
 import { parkUnreviewed } from "./sessionrecord.mjs";
 import { buildAbsorbPrompt, buildRepairPrompt, buildTicketPrompt } from "./afkq-prompt.mjs";
 
-export function composePrompt({ mode, pick, repairBugNumber, lastRefusal, lastRejection, recent, template, reviewBase }) {
+export function composePrompt({ mode, pick, repairBugNumber, lastRefusal, lastRejection, recent, template, reviewBase, humanOnly = true }) {
   if (mode === "absorb") return buildAbsorbPrompt({ recentCommits: recent }) + "\n\n" + template;
   if (mode === "repair") {
     return buildRepairPrompt({ bugNumber: repairBugNumber, refusalKind: lastRefusal?.kind ?? null, recentCommits: recent, previousAttempt: lastRejection }) + "\n\n" + template;
   }
-  return buildTicketPrompt({ issue: pick.issue, recentCommits: recent, previousAttempt: lastRejection, reviewBase }) + "\n\n" + template;
+  return buildTicketPrompt({ issue: pick.issue, recentCommits: recent, previousAttempt: lastRejection, reviewBase, humanOnly }) + "\n\n" + template;
 }
 
 export async function landedOrEnvStop({ action, state, kind, detail, ...rest }) {

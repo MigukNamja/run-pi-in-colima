@@ -101,6 +101,7 @@ for (let i = 1; i < argv.length; i++) {
 if (staged && (base !== null || head !== null)) usage();
 if (!staged && (base === null || head === null)) usage();
 
+const lockOn = process.env.AFK_HUMAN_ONLY === "1";
 const { paths, ruling } = loadSet();
 const changed = changedPaths(staged ? null : base, head);
 const touched = paths.filter((p) => changed.includes(p));
@@ -112,6 +113,15 @@ if (touched.length === 0) {
 }
 
 const listed = touched.map((p) => `  path: ${p}`);
+if (!lockOn) {
+  const what = staged ? "the staged diff" : `${base}..${head}`;
+  process.stdout.write([
+    `humanonly-gate: checked ${what} against ${paths.length} declared human-only paths — lock off (AFK_HUMAN_ONLY is not 1): the touched image paths are listed, never refused.`,
+    ...listed,
+    "  note: a landed edit to these paths triggers an automatic host docker build at the next launch; the night report and the ticket comment record them.",
+  ].join("\n") + "\n");
+  process.exit(0);
+}
 if (staged) {
   failRefusal([
     "humanonly-gate: agentic commit blocked — the staged diff touches the human-only image path set (the image is human-authored).",

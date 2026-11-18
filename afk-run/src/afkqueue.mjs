@@ -145,7 +145,7 @@ export async function landParkedBranch({ repoRoot, ticket, gh = null, out = proc
   const root = resolve(repoRoot);
   const ghFn = gh ?? makeGh({ repoRoot: root });
   const state = loopState(Date.now());
-  const night = nightState({ startedAt: state.startedAt, minutesValue: 0 });
+  const night = nightState({ startedAt: state.startedAt, minutesValue: 0, humanOnly: humanOnlyMode({ humanOnly: undefined, errOut }) });
   const deepMinTickets = deepMinTicketsOf(deepGate, defaultDeepGate(process.env));
   const onLanded = landingRecorder({ root, ghFn, state, out, errOut, night, deepMinTickets });
   const syncArgs = boundarySyncArgs({ root, onLanded, errOut, state, suiteGate, shapeGate, deepGate });

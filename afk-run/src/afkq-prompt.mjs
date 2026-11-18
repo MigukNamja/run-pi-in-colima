@@ -5,11 +5,15 @@ import { isWatchdogKill } from "./watchdogcapture.mjs";
 
 const BLOCKED_NOTE_RULE = "write the explanation to the outbox note — it MUST carry a `Why:` line (one plain sentence) and a `Next steps:` line followed by a numbered list of at most 3 concrete steps for the human (the file to edit, the command to run, the decision to make); the launcher turns them into the handoff comment and relabels the ticket `ready-for-human`";
 
+const HUMAN_ONLY_RULE = "- The human-only image path set (`.github/scripts/human-only-paths.json`) is mounted read-only here: an edit, a new file inside a declared directory, a delete, or a rename into, out of or between declared paths fails with a read-only/busy error. That wall IS the ticket being blocked — " + BLOCKED_NOTE_RULE + " — print `AFK⏸ #<n> blocked`, then print `<promise>COMPLETE</promise>` on its own line and stop. It is never a wall to work around: no `--no-verify`, no git-index surgery, no rename around it.";
+
+const IMAGE_PATHS_RULE = "- The image path set (`.github/scripts/human-only-paths.json`) is writable here: editing it is allowed, and a landed edit triggers an automatic host docker build as root at the next launch, so the launcher records every image path a landing changes in the night report and on the ticket. Keep such edits minimal, and keep the image smoke battery, the pin tests and the golden fixtures green.";
+
 export const SESSION_RULES = [
   "Session contract:",
   "- The ticket body and its comments are already embedded above; `gh` has no credential inside this sandbox, so never run it. Read the source files and the repo conventions in `AGENTS.md`, `GLOSSARY.md` and `docs/agents/` instead.",
   "- Work EXACTLY the ticket in this context block. If it is unlandable (needs decisions or work only a human can make), commit nothing, " + BLOCKED_NOTE_RULE + " — print `AFK⏸ #<n> blocked`, then print `<promise>COMPLETE</promise>` on its own line and stop — the issue stays open and the launcher moves on only once the session ends, and printing the completion signal is what ends it.",
-  "- The human-only image path set (`.github/scripts/human-only-paths.json`) is mounted read-only here: an edit, a new file inside a declared directory, a delete, or a rename into, out of or between declared paths fails with a read-only/busy error. That wall IS the ticket being blocked — " + BLOCKED_NOTE_RULE + " — print `AFK⏸ #<n> blocked`, then print `<promise>COMPLETE</promise>` on its own line and stop. It is never a wall to work around: no `--no-verify`, no git-index surgery, no rename around it.",
+  HUMAN_ONLY_RULE,
   "- Implement small, then verify on the ladder — in order, every rung green before the next:",
   "  - rung 1 — the ticket's own tests: a change to a surface adds or updates its test, so run the tests of every surface you touched before you commit. Stated, not enforced: there is no test-file→surface map, so no gate or report line claims it as verified — the prompt states it, the session honours it, and the outbox note never grades it.",
   "  - rung 2 — `npm run verify` — the change-scoped mirror: the map in `domains.json` picks the touched domains from your diff (a path no domain owns fails the run — never scope by hand) and it runs their suites plus the always-run cross-domain contract group (~37 s measured for three domains plus the contract group).",
@@ -25,6 +29,10 @@ export const SESSION_RULES = [
   "- Never leave TODOs or commented-out code; do not push, merge to main, or rebase — the boundary sync lands your work.",
 ].join("\n");
 
+export function sessionRules(humanOnly) {
+  return humanOnly ? SESSION_RULES : SESSION_RULES.replace(HUMAN_ONLY_RULE, IMAGE_PATHS_RULE);
+}
+
 export function previousAttemptLines(note) {
   if (!note) return [];
   const call = note.tool ? `The last call it started was \`${note.tool.name}(${note.tool.args})\`.` : "";
@@ -38,7 +46,7 @@ export function previousAttemptLines(note) {
   ].filter((l) => l !== "");
 }
 
-export function buildTicketPrompt({ issue, recentCommits = [], previousAttempt = null, reviewBase = "unavailable" } = {}) {
+export function buildTicketPrompt({ issue, recentCommits = [], previousAttempt = null, reviewBase = "unavailable", humanOnly = true } = {}) {
   const comments = (issue.comments ?? [])
     .map((c) => {
       const who = typeof c.author === "string" ? c.author : (c.author?.login ?? "comment");
@@ -62,7 +70,7 @@ export function buildTicketPrompt({ issue, recentCommits = [], previousAttempt =
     "",
     ...previousAttemptLines(previousAttempt?.ticket === issue.number ? previousAttempt : null),
     `Review base: ${reviewBase}`,
-    SESSION_RULES,
+    sessionRules(humanOnly),
   ]
     .filter((l) => l !== "")
     .join("\n");

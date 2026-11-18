@@ -4,7 +4,7 @@ import { pickVerdict } from "./afkpick.mjs";
 import { ghBlockedBy, ghIssueList } from "./afkq-gh.mjs";
 import { landedIssueNumbers } from "./afkq-setup.mjs";
 
-export async function ghCloseOnMerge(gh, number, { head, commits, hostBranch, via = null, rebaseFrom = null }) {
+export async function ghCloseOnMerge(gh, number, { head, commits, hostBranch, via = null, rebaseFrom = null, imagePaths = [] }) {
   const lines = commits.map((c) => `- \`${c.short}\` ${c.subject}`);
   const viaLine =
     via === "absorb"
@@ -17,6 +17,7 @@ export async function ghCloseOnMerge(gh, number, { head, commits, hostBranch, vi
   const body = [
     `Landed on main in ${head} — the launcher's boundary sync fast-forwarded ${commits.length} commit${commits.length === 1 ? "" : "s"} from \`${STAGING_BRANCH}\` to \`${hostBranch}\`.`,
     viaLine,
+    imagePaths.length > 0 ? `Image paths this landing changed (the human-only lock is off; a landed edit triggers an automatic host docker build at the next launch): ${imagePaths.map((p) => `\`${p}\``).join(", ")}.` : "",
     "",
     "Synced commits:",
     ...lines,

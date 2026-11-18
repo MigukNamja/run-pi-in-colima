@@ -16,7 +16,7 @@ export function landedVia(viaParam, boundaryVia) {
   return boundaryVia === "absorb" ? "absorb" : null;
 }
 
-export async function closeLandedTicket({ gh, state, out, errOut, head, commits, hostBranch, viaParam, rebaseFrom, n }) {
+export async function closeLandedTicket({ gh, state, out, errOut, head, commits, hostBranch, viaParam, rebaseFrom, n, imagePaths = [] }) {
   const issueState = await ghIssueState(gh, n);
   if (issueState == null) {
     errOut.write(`AFK queue: tracker state for #${n} unavailable — leaving it open for the push straggler check.\n`);
@@ -24,19 +24,19 @@ export async function closeLandedTicket({ gh, state, out, errOut, head, commits,
   }
   if (issueState !== "OPEN") return;
   const via = landedVia(viaParam, state.boundaryVia);
-  if (await ghCloseOnMerge(gh, n, { head, commits, hostBranch, via, rebaseFrom })) {
+  if (await ghCloseOnMerge(gh, n, { head, commits, hostBranch, via, rebaseFrom, imagePaths })) {
     out.write(`AFK✔ #${n} closed on merge (${head.slice(0, 7)})\n`);
   } else {
     errOut.write(`AFK queue: closing #${n} failed — it stays open; the push straggler check closes it after the next landing.\n`);
   }
 }
 
-export async function closeLandedTickets({ gh, root, state, out, errOut, preMergeHead, head, hostBranch, via: viaParam, rebaseFrom, deepMinTickets }) {
+export async function closeLandedTickets({ gh, root, state, out, errOut, preMergeHead, head, hostBranch, via: viaParam, rebaseFrom, deepMinTickets, imagePaths = [] }) {
   if (!preMergeHead || !head || preMergeHead === head) return;
   const commits = revListWithSubjects(root, preMergeHead, head);
   for (const n of orderedIssueNumbers(commits)) {
     state.landed.add(n);
-    await closeLandedTicket({ gh, state, out, errOut, head, commits, hostBranch, viaParam, rebaseFrom, n });
+    await closeLandedTicket({ gh, state, out, errOut, head, commits, hostBranch, viaParam, rebaseFrom, n, imagePaths });
   }
   persistDeepRequired({ root, state, minTickets: deepMinTickets, errOut });
 }

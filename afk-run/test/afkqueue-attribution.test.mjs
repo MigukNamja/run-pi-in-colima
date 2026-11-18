@@ -21,7 +21,7 @@ async function strandThen(nextRun) {
   try {
     const gh = fakeGh({ issues: [{ number: 260, title: "the pin" }, { number: 261, title: "goes silent" }] });
     const run = fakeRun(h, [() => strandOwnedByTwo(h), nextRun(h), () => idle()]);
-    const { r, out, err } = await runQ(h, { gh, run });
+    const { r, out, err } = await runQ(h, { humanOnlyEnv: "1", gh, run });
     return { h, gh, r, out, err, strandTip: h.rev(BRANCH) };
   } catch (e) {
     h.cleanup();
@@ -71,7 +71,7 @@ test("#699 a refusal naming no path cannot be attributed — the night stops hon
       h.commitStaging("#262: the work");
       idle();
     }]);
-    const { r, out, err } = await runQ(h, { gh, run, suiteGate: redGate });
+    const { r, out, err } = await runQ(h, { humanOnlyEnv: "1", gh, run, suiteGate: redGate });
     assert.equal(r.exitCode, 1);
     assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
     assert.match(out, /stop: sync refused \(suite\) — the refusal cannot be attributed to this session/);
@@ -94,7 +94,7 @@ test("#699 a named path both inherited and touched by the session stays unattrib
         idle();
       },
     ]);
-    const { r, out, err } = await runQ(h, { gh, run });
+    const { r, out, err } = await runQ(h, { humanOnlyEnv: "1", gh, run });
     assert.equal(r.exitCode, 1);
     assert.match(out, /stop: sync refused \(capability\) — the refusal cannot be attributed to this session/);
     assert.match(err, /the refusal cannot be attributed to this session; the strand is kept and the repair guide is above/);

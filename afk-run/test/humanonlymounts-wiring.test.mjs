@@ -81,7 +81,7 @@ test("#698: the provider wrapper hands the real factory the locks appended to th
     };
     const outbox = { hostPath: ".sandcastle/outbox", sandboxPath: "/home/agent/outbox" };
     const home = chainFixture(repo.dir);
-    const provider = humanOnlySandbox({ docker, tree: repo.dir, home, imageName: "img", mounts: [outbox], network: "net" });
+    const provider = humanOnlySandbox({ docker, tree: repo.dir, home, humanOnly: true, imageName: "img", mounts: [outbox], network: "net" });
     assert.equal(provider, built, "the runner's provider is exactly what the real factory builds — no wrapper object with an invented create");
     assert.equal(calls.length, 1, "one construction, at startup, so resolveUserMounts sees every lock's hostPath");
     assert.equal(calls[0].imageName, "img");

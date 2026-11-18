@@ -35,7 +35,7 @@ function tracked(paths) {
 }
 
 function sh(cwd, args) {
-  return spawnSync(args[0], args.slice(1), { cwd, encoding: "utf8" });
+  return spawnSync(args[0], args.slice(1), { cwd, encoding: "utf8", env: { ...process.env, AFK_HUMAN_ONLY: "1" } });
 }
 
 function gateFixture() {
@@ -217,7 +217,7 @@ test("the hook refuses an agent commit touching a human-only path, passes a clea
     git(["add", "-A"]);
     git(["commit", "-q", "-m", "base"]);
     const env = (agent) => {
-      const e = { ...process.env, PATH: `${join(dir, "fakebin")}:${process.env.PATH}` };
+      const e = { ...process.env, AFK_HUMAN_ONLY: "1", PATH: `${join(dir, "fakebin")}:${process.env.PATH}` };
       if (agent) e.PI_CODING_AGENT = "true";
       else delete e.PI_CODING_AGENT;
       return e;

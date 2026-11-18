@@ -437,7 +437,7 @@ test("#651 a staging diff touching a human-only image path refuses at the bounda
     h.git(["commit", "-q", "-m", "#651: rewrite the image golden"]);
     const stagingTip = h.rev(BRANCH);
     h.git(["checkout", "-q", "main"]);
-    const { r, stderr } = await runSync(h);
+    const { r, stderr } = await Promise.resolve((process.env.AFK_HUMAN_ONLY = "1")).then(() => runSync(h)).finally(() => delete process.env.AFK_HUMAN_ONLY);
     assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
     assert.equal(r.kind, "capability", `stderr: ${stderr}`);
     assert.equal(r.deleted, false);

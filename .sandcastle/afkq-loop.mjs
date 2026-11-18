@@ -1,4 +1,5 @@
-import { revListWithSubjects } from "./afkgit.mjs";
+import { gitOut, revListWithSubjects } from "./afkgit.mjs";
+import { imagePathsTouched } from "./humanonlymounts.mjs";
 import { nextAction } from "./afkq-actions.mjs";
 import { earlyAbsorbAction, earlyAbsorbSnapshot, settleEarlyAbsorb } from "./afkq-earlyabsorb.mjs";
 import { STOP_FILE } from "./afkq-constants.mjs";
@@ -46,14 +47,28 @@ export function nightState({ startedAt, minutesValue, humanOnly = false }) {
   };
 }
 
+function landedImagePaths({ root, night, preMergeHead, head, errOut }) {
+  if (night.humanOnly === true || !preMergeHead || !head) return [];
+  try {
+    const names = gitOut(["diff", "--no-renames", "--name-only", "-z", `${preMergeHead}..${head}`], root);
+    if (names === null) throw new Error("git diff failed");
+    return imagePathsTouched({ tree: root, changed: names.split("\0").filter(Boolean) });
+  } catch (e) {
+    errOut.write(`AFK queue: the image paths this landing changed could not be listed (${e?.message ?? e}).\n`);
+    return [];
+  }
+}
+
 export function landingRecorder({ root, ghFn, state, out, errOut, night, deepMinTickets }) {
   return ({ preMergeHead, head, hostBranch, via, rebaseFrom }) => {
+    const imagePaths = landedImagePaths({ root, night, preMergeHead, head, errOut });
     night.landings.push({
       head: head ? String(head).slice(0, 7) : null,
       via: landedVia(via, state.boundaryVia) ?? "ff",
       commits: preMergeHead && head ? revListWithSubjects(root, preMergeHead, head) : [],
+      imagePaths,
     });
-    return closeLandedTickets({ gh: ghFn, root, state, out, errOut, preMergeHead, head, hostBranch, via, rebaseFrom, deepMinTickets });
+    return closeLandedTickets({ gh: ghFn, root, state, out, errOut, preMergeHead, head, hostBranch, via, rebaseFrom, deepMinTickets, imagePaths });
   };
 }
 

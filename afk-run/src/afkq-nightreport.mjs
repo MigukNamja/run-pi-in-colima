@@ -62,6 +62,13 @@ export function reportLandingRows(landings) {
   return rows.map((r) => `- #${r.n} \`${r.short}\` ${r.subject}${r.via && r.via !== "ff" ? ` — landed via ${r.via}` : ""}`);
 }
 
+export function imagePathLines(night) {
+  if (night.humanOnly === true) return [];
+  const paths = [...new Set(night.landings.flatMap((l) => l.imagePaths ?? []))].sort();
+  if (paths.length === 0) return [];
+  return ["## Image paths changed (human-only lock off)", "", "A landed edit triggers an automatic host docker build as root at the next launch.", ...paths.map((p) => `- \`${p}\``), ""];
+}
+
 export function reportDifferential(probeRecord) {
   const diff = probeRecord?.differential ?? null;
   if (diff === null) return ["not captured — the container probe never ran"];
@@ -106,6 +113,7 @@ export function nightReport({ night, stopReason, summary, strandCount, refusalKi
     "",
     ...softLimitReportLines({ root, night }),
     ...watchdogReportSection(night),
+    ...imagePathLines(night),
     "## Differential — host@host-macos vs container@container-linux, per step",
     "",
     ...reportDifferential(night.probeRecord),

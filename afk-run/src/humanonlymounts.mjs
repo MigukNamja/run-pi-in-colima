@@ -29,6 +29,7 @@ import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { humanOnlySetting } from "./afkq-settings.mjs";
 
 export const SET_REL = ".github/scripts/human-only-paths.json";
 export const SANDBOX_ROOT = "/home/agent/workspace";
@@ -112,10 +113,17 @@ export function reviewChainMounts({ tree, home }) {
   return sources.map(({ hostPath, sandboxPath }) => ({ hostPath, sandboxPath, readonly: true }));
 }
 
-export function humanOnlySandbox({ docker, tree, home, ...options }) {
+export function imagePathsTouched({ tree, changed }) {
+  const declared = declaredHumanOnlyPaths(tree);
+  return [...new Set(changed.filter((p) => declared.some((d) => p === d || p.startsWith(`${d}/`))))].sort();
+}
+
+export function humanOnlySandbox({ docker, tree, home, humanOnly, ...options }) {
   if (typeof docker !== "function") throw new Error("humanOnlySandbox needs the docker provider factory");
   const root = tree ?? process.cwd();
-  return docker({ ...options, mounts: [...(options.mounts ?? []), ...humanOnlyMounts({ tree: root }), ...reviewChainMounts({ tree: root, home })] });
+  const lockOn = humanOnly ?? humanOnlySetting(process.env.AFK_HUMAN_ONLY).on;
+  const locked = lockOn ? humanOnlyMounts({ tree: root }) : [];
+  return docker({ ...options, mounts: [...(options.mounts ?? []), ...locked, ...reviewChainMounts({ tree: root, home })] });
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url)) && process.argv[2] === "--check-review-chain") {
