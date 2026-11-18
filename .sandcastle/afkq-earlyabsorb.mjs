@@ -39,14 +39,24 @@ export function earlyAbsorbAction({ state, root, errOut, moved = mainMoved, bloc
 
 const COUNTERS = ["consecutiveFailures", "consecutiveRefusals", "repairFailures", "refusalStopReason", "retryAttempts", "pendingAbsorb"];
 
-export function earlyAbsorbSnapshot(state, summary) {
-  return { failed: summary.failed, fields: Object.fromEntries(COUNTERS.map((k) => [k, state[k]])) };
+export function earlyAbsorbSnapshot(state, summary, root = null) {
+  const stagingTip = root ? gitOut(["rev-parse", "--verify", "--quiet", STAGING_BRANCH], root) : null;
+  return { failed: summary.failed, root, stagingTip, fields: Object.fromEntries(COUNTERS.map((k) => [k, state[k]])) };
+}
+
+function restoreStaging({ root, stagingTip }) {
+  if (!root || !stagingTip) return false;
+  const now = gitOut(["rev-parse", "--verify", "--quiet", STAGING_BRANCH], root);
+  if (!now || now === stagingTip) return false;
+  if ((gitOut(["worktree", "list", "--porcelain"], root) ?? "").includes(`branch refs/heads/${STAGING_BRANCH}`)) return false;
+  return gitOut(["update-ref", `refs/heads/${STAGING_BRANCH}`, stagingTip, now], root) !== null;
 }
 
 export function settleEarlyAbsorb({ outcome, snapshot, state, summary, errOut }) {
   if (outcome.next !== "stop" && summary.failed === snapshot.failed) return outcome;
   summary.failed = snapshot.failed;
   Object.assign(state, snapshot.fields);
-  errOut.write(`AFK queue: the early absorb did not land (${state.lastRefusal?.kind ?? "no refusal captured"}) — nothing is lost, the queue continues, and the exit landing retries.\n`);
+  const restored = restoreStaging(snapshot);
+  errOut.write(`AFK queue: the early absorb did not land (${state.lastRefusal?.kind ?? "no refusal captured"}) — ${restored ? `${STAGING_BRANCH} is back at ${snapshot.stagingTip.slice(0, 12)}` : `${STAGING_BRANCH} is left as the session left it`}; the queue continues and the exit landing retries.\n`);
   return { next: "continue" };
 }

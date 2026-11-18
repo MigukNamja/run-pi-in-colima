@@ -94,3 +94,21 @@ test("a landed early absorb passes through untouched", () => {
   const outcome = { next: "continue" };
   assert.equal(settleEarlyAbsorb({ outcome, snapshot: earlyAbsorbSnapshot(state, summary), state, summary, errOut: sink() }), outcome);
 });
+
+test("a failed early absorb puts afk/staging back at its pre-absorb tip", () => {
+  const dir = repo({});
+  const git = (...a) => execFileSync("git", a, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  const before = git("rev-parse", STAGING_BRANCH);
+  const state = {};
+  const summary = { failed: 0 };
+  const snapshot = earlyAbsorbSnapshot(state, summary, dir);
+  git("checkout", "-q", STAGING_BRANCH);
+  git("merge", "-q", "--no-edit", "main");
+  git("checkout", "-q", "main");
+  assert.notEqual(git("rev-parse", STAGING_BRANCH), before);
+  summary.failed = 1;
+  const errOut = sink();
+  settleEarlyAbsorb({ outcome: { next: "continue" }, snapshot, state, summary, errOut });
+  assert.equal(git("rev-parse", STAGING_BRANCH), before);
+  assert.match(errOut.text, /afk\/staging is back at/);
+});
