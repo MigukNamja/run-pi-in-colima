@@ -59,7 +59,7 @@ Every store-dir default — each subcommand's `--store-dir`, and every module ca
 - No forwards in the store → the runner dies at start before any model traffic (`main.mts:35`; `tui.mts` the same).
 - A failed sidecar start leaves the corpse for post-mortem — "container and network left in place for post-mortem — the age-gated reaper (`node .sandcastle/proxylifecycle.mjs reap`) collects them".
 
-**Covered by**: `test/proxylifecycle.test.mjs` (the CLI subcommands and `startProxyLifecycle`, offline with docker injected, plus the rendered-copy parity pin), `test/forwards.test.mjs` (`loadForwards`/`planEnv`/`checkForwards`/the allowlist); the caller side: `bin/lib/test/envcheck.test.mjs`, `test/keygatephase.test.mjs`, `bin/lib/test/refusalshape.test.mjs` (the launch refusals), `bin/lib/test/storebootstrap.test.mjs` (bootstrap/check/check-forwards through the wrapper).
+**Covered by**: `test/proxylifecycle.test.mjs` (the CLI subcommands and `startProxyLifecycle`, offline with docker injected, plus the rendered-copy parity pin), `test/forwards.test.mjs` (`loadForwards`/`planEnv`/`checkForwards`/the allowlist); the caller side: `bin/lib/test/envcheck.test.mjs`, `bin/test/keygatephase.test.mjs`, `bin/lib/test/refusalshape.test.mjs` (the launch refusals), `bin/lib/test/storebootstrap.test.mjs` (bootstrap/check/check-forwards through the wrapper).
 
 ## Invariants
 
@@ -80,6 +80,6 @@ Every store-dir default — each subcommand's `--store-dir`, and every module ca
 ## Index
 
 - **Spec**: `docs/specs/install-refactor.md` (store layout, migration ladder).
-- **Suites**: `node --test "credential-proxy/test/*.test.mjs"` from the repo root (the root sweep `npm test` includes the same glob; `test/testglob.test.mjs` guards the glob list).
-- **Tests**: `test/proxylifecycle.test.mjs` (end-to-end offline lifecycle, parity pin), `test/forwards.test.mjs` (forward manifest + env planning), plus gate suites `bin/lib/test/envcheck.test.mjs`, `test/keygatephase.test.mjs`, and `bin/lib/test/refusalshape.test.mjs` (the launch refusals).
+- **Suites**: `node --test "credential-proxy/test/*.test.mjs"` from the repo root (the root sweep `npm test` includes the same glob; `.github/scripts/test/testglob.test.mjs` guards the glob list).
+- **Tests**: `test/proxylifecycle.test.mjs` (end-to-end offline lifecycle, parity pin), `test/forwards.test.mjs` (forward manifest + env planning), plus gate suites `bin/lib/test/envcheck.test.mjs`, `bin/test/keygatephase.test.mjs`, and `bin/lib/test/refusalshape.test.mjs` (the launch refusals).
 - **Code, other side of the seam**: launch gates in `bin/lib/` (`envcheck.sh`, `keygate.sh`, `launcherlib.sh` — shared with legacy-credential mode); remedies in `bin/` (`bootstrap-store.sh`, `migrate-proxy-stage1.sh`).

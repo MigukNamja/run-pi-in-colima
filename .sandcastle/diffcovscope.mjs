@@ -13,7 +13,7 @@ const OUT_OF_SCOPE_PREFIXES = ["bin/"];
 export const SHELL_EXEMPT = new Map([
   [
     ".github/scripts/verify-local.sh",
-    "the local mirror's own step list — every gate step is wired here, so refusing it would refuse the act of adding a gate; executed by test/verifylocal.test.mjs at 33 invocation sites",
+    "the local mirror's own step list — every gate step is wired here, so refusing it would refuse the act of adding a gate; executed by .github/scripts/test/verifylocal.test.mjs at 33 invocation sites",
   ],
   [
     ".github/scripts/suite-log-verdict.sh",
@@ -21,11 +21,11 @@ export const SHELL_EXEMPT = new Map([
   ],
   [
     ".github/scripts/main-red-tripwire.sh",
-    "the main-red tripwire the mirror runs; executed by test/citripwire.test.mjs",
+    "the main-red tripwire the mirror runs; executed by .github/scripts/test/citripwire.test.mjs",
   ],
   [
     ".github/scripts/straggler-close.sh",
-    "the straggler closer the boundary's close path runs; executed by test/straggler.test.mjs, citripwire and commitmsg",
+    "the straggler closer the boundary's close path runs; executed by .github/scripts/test/straggler.test.mjs, citripwire and commitmsg",
   ],
 ]);
 

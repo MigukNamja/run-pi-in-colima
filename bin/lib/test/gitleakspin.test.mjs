@@ -14,7 +14,7 @@
  * curl arm, so no network stall on either probe outlives the bound. The
  * launcher probe arms make zero calls.
  * The literal pin sites (action.yml, hook, Dockerfiles) are asserted against
- * the module's pin by test/citestjob.test.mjs; this suite only checks that
+ * the module's pin by .github/scripts/test/citestjob.test.mjs; this suite only checks that
  * the canonical file exists at the pin the consumers claim.
  */
 

@@ -7,7 +7,7 @@ description: >-
 
   The canonical pin (version + both checksums) lives in bin/lib/gitleakspin.sh
   (#498); the literals below are physical copies kept drift-free by
-  test/citestjob.test.mjs, which also pins agreement with the install hint
+  .github/scripts/test/citestjob.test.mjs, which also pins agreement with the install hint
   `.githooks/pre-commit` prints for a developer's machine and with both
   Dockerfile templates — a split between those rulesets would be silent.
 

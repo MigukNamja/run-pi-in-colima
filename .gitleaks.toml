@@ -40,7 +40,7 @@ condition = "AND"
 
 [[allowlists]]
 description = "keygatephase dirty-host dummy key (#131)"
-paths = ['''^test/keygatephase\.test\.mjs$''']
+paths = ['''^bin/test/keygatephase\.test\.mjs$''']
 regexes = ['''^sk-0123456789abcdef$''']
 condition = "AND"
 
@@ -64,7 +64,7 @@ condition = "AND"
 # never a credential. Scoped to this file only.
 [[allowlists]]
 description = "dummy wrong-key store line in keygatephase fixture"
-paths = ['''^test/keygatephase\.test\.mjs$''']
+paths = ['''^bin/test/keygatephase\.test\.mjs$''']
 regexes = ['''KAPITSA_API_KEY=other''']
 condition = "AND"
 

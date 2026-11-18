@@ -28,7 +28,7 @@
   ],
   "contractSuites": [
     {
-      "path": "test/afkslice.test.mjs",
+      "path": "bin/test/afkslice.test.mjs",
       "because": "the AFK slice ships service sources \u2014 a ship-manifest or service-source move must fail on any change"
     },
     {
@@ -64,7 +64,7 @@
       "because": "the enforcement inventory is derived from the live wiring in both directions"
     },
     {
-      "path": "test/domainmap.test.mjs",
+      "path": ".github/scripts/test/domainmap.test.mjs",
       "because": "this map, derived from the tree, package.json and docs/architecture/gates.md"
     },
     {
@@ -106,10 +106,7 @@
         ".gitignore"
       ],
       "suite": [
-        { "command": "node --test \"test/*.test.mjs\"", "tap": true, "bite": true, "rootGlobs": ["test/*.test.mjs"] },
-        { "command": "node --test \"bin/lib/test/*.test.mjs\"", "tap": true, "bite": true, "rootGlobs": ["bin/lib/test/*.test.mjs"] },
-        { "command": "node --test \"bin/lib/tpl/test/*.test.mjs\"", "tap": true, "bite": true, "rootGlobs": ["bin/lib/tpl/test/*.test.mjs"] },
-        { "command": "node --test \"bin/lib/ccnscanlib/test/*.test.mjs\"", "tap": true, "bite": true, "rootGlobs": ["bin/lib/ccnscanlib/test/*.test.mjs"] }
+        { "command": "node --test \"test/*.test.mjs\" \"bin/lib/test/*.test.mjs\" \"bin/lib/tpl/test/*.test.mjs\" \"bin/lib/ccnscanlib/test/*.test.mjs\" \"bin/test/*.test.mjs\" \".github/scripts/test/*.test.mjs\"", "tap": true, "bite": true, "rootGlobs": ["test/*.test.mjs", "bin/lib/test/*.test.mjs", "bin/lib/tpl/test/*.test.mjs", "bin/lib/ccnscanlib/test/*.test.mjs", "bin/test/*.test.mjs", ".github/scripts/test/*.test.mjs"] }
       ],
       "requires": [],
       "contracts": [],

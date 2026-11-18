@@ -37,7 +37,7 @@ if (globs.length === 0) {
   process.exit(1);
 }
 
-const A_PREFIXES = ["bin/lib/ccnscanlib/test/", "bin/lib/tpl/test/", "bin/lib/test/", "test/", "credential-proxy/", "comment-gate/"];
+const A_PREFIXES = [".github/scripts/test/", "bin/test/", "bin/lib/ccnscanlib/test/", "bin/lib/tpl/test/", "bin/lib/test/", "test/", "credential-proxy/", "comment-gate/"];
 const B_FILES = new Set(["test/afklive.test.mjs", "test/afklive-failure.test.mjs", "test/afklive-inflight.test.mjs", "test/afklive-titles.test.mjs", "bin/lib/test/afkrunlog.test.mjs", "bin/lib/test/afkrunlogawk.test.mjs", "bin/lib/test/afkrunlogdrain.test.mjs", "bin/lib/test/afkrunloglocale.test.mjs", "bin/lib/test/interactivebuild.test.mjs"]);
 const shardA = [];
 const shardB = [];

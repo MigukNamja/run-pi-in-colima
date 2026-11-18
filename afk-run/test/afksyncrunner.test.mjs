@@ -1901,7 +1901,7 @@ test("#558 a timed-out whole-tree gate names where every domain stood and keeps 
           "echo 'domains: contract group progressing — 15s elapsed, 2048 B captured since the previous line'",
           "echo 'domains: herdr still running — 12s elapsed, no output for 12s'",
           "echo '   PASS comment-gate — node --test comment-gate/test/'",
-          "mkdir -p \"$(dirname \"$VERIFY_LOG\")\" && printf '%s\\n' '# contract: node --test test/afkslice.test.mjs' > \"$VERIFY_LOG\"",
+          "mkdir -p \"$(dirname \"$VERIFY_LOG\")\" && printf '%s\\n' '# contract: node --test bin/test/afkslice.test.mjs' > \"$VERIFY_LOG\"",
           "sleep 30",
         ].join("; "),
       ],

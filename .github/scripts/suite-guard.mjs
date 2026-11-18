@@ -9,7 +9,7 @@
  * (exit 9, no TAP); the preload rides `NODE_OPTIONS --require`, composed after
  * the reporters strip so the #535 TAP pins stay green. A deadline kill reports
  * failureType testTimeoutFailure and `# cancelled` with `# fail 0` — the `not ok`
- * line still reds suite-log-verdict.sh. Pins: test/suiteguard.test.mjs,
+ * line still reds suite-log-verdict.sh. Pins: .github/scripts/test/suiteguard.test.mjs,
  * test/noegress.test.mjs.
  */
 import { spawn } from "node:child_process";

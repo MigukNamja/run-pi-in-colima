@@ -1,0 +1,139 @@
+/**
+ * Seam: .github/scripts/test/verifylocal-helpers.mjs — the shared fixtures for the verify-local family:
+ * run() drives the real mirror script, withTempRepo() builds a provisioned git repo
+ * fixture (the comment-gate tree, the mirror script and its lib/ siblings, the netguard),
+ * withFakeRepowise() and minimalPathDir() fake the repowise boundary, PIN is the
+ * always-run fixture suite the suite fixtures reference.
+ */
+
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const ROOT = join(import.meta.dirname, "..", "..", "..");
+const SCRIPT = join(ROOT, ".github", "scripts", "verify-local.sh");
+const STEPS = ["deps", "comments", "secrets", "assertions", "docscope", "workflows", "health", "ccn", "filelength", "reachability", "complexity", "suite"];
+const BASH = spawnSync("bash", ["-c", "command -v bash"], { encoding: "utf8" }).stdout.trim();
+
+function run(args, opts = {}) {
+  const env = { ...process.env, ...(opts.env || {}) };
+  for (const key of opts.dropEnv || []) delete env[key];
+  return capture(spawnSync(BASH, [opts.script || SCRIPT, ...args], { encoding: "utf8", cwd: opts.cwd || ROOT, env }));
+}
+
+function capture(r) {
+  return { status: r.status, stdout: r.stdout || "", stderr: r.stderr || "", out: `${r.stdout || ""}${r.stderr || ""}` };
+}
+
+function withTempRepo(fn) {
+  const dir = mkdtempSync(join(tmpdir(), "verifylocal-"));
+  const g = (...args) => {
+    const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+    assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
+    return r.stdout;
+  };
+  g("init", "-q", "-b", "main");
+  g("config", "user.email", "test@example.com");
+  g("config", "user.name", "Test");
+  g("config", "commit.gpgsign", "false");
+  mkdirSync(join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
+  cpSync(join(ROOT, "comment-gate", "src", "nocomments.mjs"), join(dir, "comment-gate", "src", "nocomments.mjs"));
+  cpSync(join(ROOT, "comment-gate", "src", "nocomments"), join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
+  mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
+  cpSync(SCRIPT, join(dir, ".github", "scripts", "verify-local.sh"));
+  mkdirSync(join(dir, "bin", "lib", "tpl"), { recursive: true });
+  cpSync(join(ROOT, "bin", "lib", "repowisepin.sh"), join(dir, "bin", "lib", "repowisepin.sh"));
+  cpSync(join(ROOT, "bin", "lib", "tpl", "Dockerfile.afk.tpl"), join(dir, "bin", "lib", "tpl", "Dockerfile.afk.tpl"));
+  for (const sibling of ["domains.mjs", "suite-guard.mjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "deps-satisfied.mjs", "egress-deny.mjs", "assertions-gate.mjs", "docscopegate.mjs", "assertions-vetted.json", "assertions-allowlist.json"]) {
+    cpSync(join(ROOT, ".github", "scripts", sibling), join(dir, ".github", "scripts", sibling));
+  }
+  writeFileSync(join(dir, ".github", "scripts", "doc-scope.json"), JSON.stringify({ paths: [], adrCitations: 1000000 }));
+  cpSync(join(ROOT, ".github", "scripts", "assertionslib"), join(dir, ".github", "scripts", "assertionslib"), { recursive: true });
+  cpSync(join(ROOT, ".github", "scripts", "domainslib"), join(dir, ".github", "scripts", "domainslib"), { recursive: true });
+  cpSync(join(ROOT, ".github", "scripts", "egresslib"), join(dir, ".github", "scripts", "egresslib"), { recursive: true });
+  cpSync(join(ROOT, ".github", "scripts", "verifylocallib"), join(dir, ".github", "scripts", "verifylocallib"), { recursive: true });
+  mkdirSync(join(dir, "harness", "lib"), { recursive: true });
+  cpSync(join(ROOT, "harness", "lib", "netguard.cjs"), join(dir, "harness", "lib", "netguard.cjs"));
+  writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\n");
+  g("add", "-A");
+  g("commit", "-q", "-m", "base");
+  try {
+    return fn(dir, g, join(dir, ".github", "scripts", "verify-local.sh"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const PIN = "import { test } from 'node:test';\ntest('the fixture pin', () => {});\n";
+
+function withFakeRepowise(fn, status = 0, fakeBody = "") {
+  const dir = mkdtempSync(join(tmpdir(), "verifylocal-rw-"));
+  const bin = join(dir, "bin");
+  mkdirSync(bin, { recursive: true });
+  const fake = join(bin, "repowise");
+  writeFileSync(
+    fake,
+    `#!/usr/bin/env bash\n${fakeBody || `printf '%s\\n' "$@" >> "$FAKE_RW_LOG"\nexit ${status}`}\n`,
+  );
+  chmodSync(fake, 0o755);
+  const g = (...args) => {
+    const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+    assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
+    return r.stdout;
+  };
+  g("init", "-q", "-b", "main");
+  g("config", "user.email", "test@example.com");
+  g("config", "user.name", "Test");
+  writeFileSync(join(dir, "base.txt"), "base\n");
+  g("add", "-A");
+  g("commit", "-q", "-m", "base");
+  g("checkout", "-q", "-b", "feature");
+  writeFileSync(join(dir, "app.mjs"), "export const BASE = 2;\n");
+  g("add", "-A");
+  g("commit", "-q", "-m", "the branch change");
+  const log = join(dir, "rw-args.log");
+  writeFileSync(log, "");
+  try {
+    return fn(
+      dir,
+      () => readFileSync(log, "utf8").trim().split("\n").filter(Boolean),
+      (extraEnv = {}) =>
+        run(["--only", "health"], {
+          cwd: dir,
+          env: {
+            PATH: `${bin}:/usr/bin:/bin`,
+            FAKE_RW_LOG: log,
+            VERIFY_BASE: "main",
+            ...extraEnv,
+          },
+        }),
+      bin,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function minimalPathDir() {
+  const bin = mkdtempSync(join(tmpdir(), "verifylocal-minpath-"));
+  for (const tool of ["git", "mktemp"]) {
+    const found = spawnSync("bash", ["-c", `command -v ${tool}`], { encoding: "utf8" }).stdout.trim();
+    assert.ok(found, `the fixture needs ${tool} on the host`);
+    symlinkSync(found, join(bin, tool));
+  }
+  return bin;
+}
+
+export {
+  ROOT,
+  SCRIPT,
+  STEPS,
+  BASH,
+  PIN,
+  run,
+  withTempRepo,
+  withFakeRepowise,
+  minimalPathDir,
+};

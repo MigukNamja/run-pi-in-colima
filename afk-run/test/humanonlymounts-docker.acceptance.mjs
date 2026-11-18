@@ -16,7 +16,7 @@
  *
  * It is NOT part of the npm-test globs and never runs in CI: it needs a
  * daemon, which no CI host has. The name ends in `.acceptance.mjs` for that
- * reason (test/testglob.test.mjs sweeps every `*.test.mjs` into the suites), and
+ * reason (.github/scripts/test/testglob.test.mjs sweeps every `*.test.mjs` into the suites), and
  * humanonlymounts-docker.acceptance.sh beside it is the committed one-command
  * handoff that runs it and records the verdict in `tmp/698-acceptance.log`.
  *

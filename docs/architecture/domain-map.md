@@ -70,7 +70,7 @@ The seam's host-side runner — the interactive TUI wrapper (`.sandcastle/tui.mt
 
 #### Index
 
-Tests: `bin/lib/test/afkslicebuild.test.mjs`, `bin/lib/test/afkslicedockerfile.test.mjs`, `bin/lib/test/afkslicelabel.test.mjs`, `bin/lib/test/afkslicemainmts.test.mjs`, `test/afkslice.test.mjs`, `afk-run/test/afkqueue.test.mjs`, `afk-run/test/afksyncrunner.test.mjs`, `afk-run/test/afklock.test.mjs` (plus its `afklock-*.test.mjs` siblings), `test/afkdoctor.test.mjs`, `test/regenerationparity.test.mjs`, `test/e2esmoke.test.mjs`, `test/e2esmoke-ambient.test.mjs`, `test/e2esmoke-controlflow.test.mjs`, `test/e2esmoke-dockerabsent.test.mjs`, `test/e2esmoke-probes.test.mjs`, `test/e2esmoke-reprovision.test.mjs`. Code sides: host `bin/afk.sh` + `.sandcastle/main.mts` + `.sandcastle/afkqueue.mjs` + `.sandcastle/afksync.mjs` + `.sandcastle/afklock.mjs` + `bin/afk-doctor.sh`, runner-side contract [`afk-run/README.md`](../../afk-run/README.md); container `bin/lib/tpl/Dockerfile.afk.tpl` + `bin/lib/tpl/entrypoint.sh.tpl`.
+Tests: `bin/lib/test/afkslicebuild.test.mjs`, `bin/lib/test/afkslicedockerfile.test.mjs`, `bin/lib/test/afkslicelabel.test.mjs`, `bin/lib/test/afkslicemainmts.test.mjs`, `bin/test/afkslice.test.mjs`, `afk-run/test/afkqueue.test.mjs`, `afk-run/test/afksyncrunner.test.mjs`, `afk-run/test/afklock.test.mjs` (plus its `afklock-*.test.mjs` siblings), `bin/test/afkdoctor.test.mjs`, `test/regenerationparity.test.mjs`, `test/e2esmoke.test.mjs`, `test/e2esmoke-ambient.test.mjs`, `test/e2esmoke-controlflow.test.mjs`, `test/e2esmoke-dockerabsent.test.mjs`, `test/e2esmoke-probes.test.mjs`, `test/e2esmoke-reprovision.test.mjs`. Code sides: host `bin/afk.sh` + `.sandcastle/main.mts` + `.sandcastle/afkqueue.mjs` + `.sandcastle/afksync.mjs` + `.sandcastle/afklock.mjs` + `bin/afk-doctor.sh`, runner-side contract [`afk-run/README.md`](../../afk-run/README.md); container `bin/lib/tpl/Dockerfile.afk.tpl` + `bin/lib/tpl/entrypoint.sh.tpl`.
 
 ### 3. Sandboxes → model proxy
 
@@ -105,7 +105,7 @@ The herdr pane service's host-side reporting plane (the narrow broker, the degra
 
 #### Index
 
-Tests: `bin/lib/test/keygate.test.mjs`, `test/keygatephase.test.mjs`, `bin/lib/test/keygatescope.test.mjs`, `afk-run/test/afkqueue.test.mjs` (outbox + closure), `test/e2e/smoke.sh` (the live credential-matrix probes). Code sides: images `bin/lib/tpl/Dockerfile.tpl` + `bin/lib/tpl/Dockerfile.afk.tpl` (baked helper + rewrites); env `.sandcastle/forwards.mjs`; host `bin/lib/keygate.sh` + `.sandcastle/afkqueue.mjs` (outbox post, closure) + `.github/scripts/straggler-close.sh` (CI complement).
+Tests: `bin/lib/test/keygate.test.mjs`, `bin/test/keygatephase.test.mjs`, `bin/lib/test/keygatescope.test.mjs`, `afk-run/test/afkqueue.test.mjs` (outbox + closure), `test/e2e/smoke.sh` (the live credential-matrix probes). Code sides: images `bin/lib/tpl/Dockerfile.tpl` + `bin/lib/tpl/Dockerfile.afk.tpl` (baked helper + rewrites); env `.sandcastle/forwards.mjs`; host `bin/lib/keygate.sh` + `.sandcastle/afkqueue.mjs` (outbox post, closure) + `.github/scripts/straggler-close.sh` (CI complement).
 
 ### 6. Provisioning and image build
 
@@ -132,7 +132,7 @@ Tests: `bin/lib/test/keygate.test.mjs`, `test/keygatephase.test.mjs`, `bin/lib/t
 
 #### Index
 
-Specs: `docs/specs/install-refactor.md`; the move recipe is the "Relocating a service" section at the end of this map. Tests: `bin/lib/test/imagebuild.test.mjs`, `bin/lib/test/imagetag.test.mjs`, `bin/lib/test/interactivebuild.test.mjs`, `bin/lib/test/afkslicebuild.test.mjs`, `bin/lib/test/afkslicedockerfile.test.mjs`, `bin/lib/test/afkslicelabel.test.mjs`, `bin/lib/test/afkslicemainmts.test.mjs`, `test/afkslice.test.mjs`, `bin/lib/test/interactiveslice.test.mjs`, `bin/lib/test/render.test.mjs`, `test/templategolden.test.mjs`, `test/regenerationparity.test.mjs`, `test/compatroundtrip.test.mjs`, `bin/lib/test/modelsfile.test.mjs`, `bin/lib/tpl/test/pimirror.test.mjs`, `bin/lib/test/providerkeys.test.mjs`, `bin/lib/test/storebootstrap.test.mjs`, `test/servicefolder.test.mjs`, `test/shippedmanifest.test.mjs`, `test/init-repo-static.test.mjs`, `test/init-repo-behavior.test.mjs`. Code sides: host `bin/init-repo.sh` + `bin/lib/render.sh` + `bin/lib/imagebuild.sh` + `bin/lib/pimirror.sh` + `bin/lib/shipmanifest.sh` + `bin/lib/storebootstrap.sh` + `bin/lib/modelsfile.sh` + `bin/lib/providerkeys.sh`; images `bin/lib/tpl/`.
+Specs: `docs/specs/install-refactor.md`; the move recipe is the "Relocating a service" section at the end of this map. Tests: `bin/lib/test/imagebuild.test.mjs`, `bin/lib/test/imagetag.test.mjs`, `bin/lib/test/interactivebuild.test.mjs`, `bin/lib/test/afkslicebuild.test.mjs`, `bin/lib/test/afkslicedockerfile.test.mjs`, `bin/lib/test/afkslicelabel.test.mjs`, `bin/lib/test/afkslicemainmts.test.mjs`, `bin/test/afkslice.test.mjs`, `bin/lib/test/interactiveslice.test.mjs`, `bin/lib/test/render.test.mjs`, `test/templategolden.test.mjs`, `test/regenerationparity.test.mjs`, `test/compatroundtrip.test.mjs`, `bin/lib/test/modelsfile.test.mjs`, `bin/lib/tpl/test/pimirror.test.mjs`, `bin/lib/test/providerkeys.test.mjs`, `bin/lib/test/storebootstrap.test.mjs`, `test/servicefolder.test.mjs`, `test/shippedmanifest.test.mjs`, `bin/test/init-repo-static.test.mjs`, `bin/test/init-repo-behavior.test.mjs`. Code sides: host `bin/init-repo.sh` + `bin/lib/render.sh` + `bin/lib/imagebuild.sh` + `bin/lib/pimirror.sh` + `bin/lib/shipmanifest.sh` + `bin/lib/storebootstrap.sh` + `bin/lib/modelsfile.sh` + `bin/lib/providerkeys.sh`; images `bin/lib/tpl/`.
 
 ## Reading order for a new navigator
 
@@ -151,7 +151,7 @@ Before any file moves:
 5. Write `<folder>/README.md` with the five contract sections; `## Interface` names every module file in `src/` (`test/servicefolder-interface.test.mjs`).
 6. Add one branch to `shipmanifest_service_source` naming the folder; verbatim modules join `AFK_MODULES_SHIPPED` (answered by `shipmanifest_afk_source`), rendered ones `RENDERED_SERVICE_MODULES`, and a placeholder-carrying source keeps its `.tpl` suffix inside `src/`.
 7. Keep the tracked `.sandcastle/<module>` copies as rendered artifacts: byte-identical for copied modules (`test/servicefolder-twins.test.mjs`), render-equivalent against `test/fixtures/templates/` for `.tpl` sources.
-8. Add the folder's explicit `"<folder>/test/*.test.mjs"` glob to `package.json`, never a recursive one (`test/testglob.test.mjs`).
+8. Add the folder's explicit `"<folder>/test/*.test.mjs"` glob to `package.json`, never a recursive one (`.github/scripts/test/testglob.test.mjs`).
 9. Repoint test imports, then grep the old path in the coverage map's owner derivation, the census tables and any launch-refusal path list.
 10. Run the offline suite, then macOS CI, then `RPI_E2E=1 bash test/e2e/smoke.sh` on a docker host (the human's step), then re-provision with `bin/init-repo.sh . --skip-build`.
 

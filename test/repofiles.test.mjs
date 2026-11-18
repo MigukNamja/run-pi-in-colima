@@ -76,8 +76,8 @@ test("#679 the union keeps every committed file and lists each path once, sorted
 });
 
 test("#679 this repo's own census is a superset of the index — the guard did not lose a committed file", () => {
-  const union = repoFiles(["test/*.test.mjs", "afk-run/src/*.mjs"], ROOT);
-  for (const known of ["test/testglob.test.mjs", "afk-run/src/diffcov.mjs"]) {
+  const union = repoFiles(["test/*.test.mjs", ".github/scripts/test/*.test.mjs", "afk-run/src/*.mjs"], ROOT);
+  for (const known of [".github/scripts/test/testglob.test.mjs", "afk-run/src/diffcov.mjs"]) {
     assert.ok(union.includes(known), `${known} must survive the census`);
   }
 });
