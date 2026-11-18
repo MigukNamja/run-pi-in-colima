@@ -5,6 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { GOLDEN_PIN } from "../../harness/lib/humanonlypins.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
@@ -72,7 +73,7 @@ test("#710 a refused parked landing is reported on the parked bug and the branch
   const h = seeded();
   try {
     const gh = fakeGh({ issues: [{ number: 710, title: "pin" }] });
-    h.commitStagingAt("test/templategolden.test.mjs", "#710: pin", "pin\n");
+    h.commitStagingAt(GOLDEN_PIN, "#710: pin", "pin\n");
     h.commitStagingAt("shared.txt", "#710: shared", "parked\n");
     const tip = h.rev(BRANCH);
     assert.equal(parkStrand({ root: h.dir, ticket: 710, kind: "capability" }).parked, true);

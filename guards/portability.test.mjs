@@ -150,17 +150,17 @@ const ALLOWANCES = [
   {
     file: "harness/lib/afkliveassert.mjs",
     match: 'spawnSync("ps", ["axo", "args"]',
-    why: "orphan-tail guard: macOS ps supports axo args and the filter substring-matches only, so truncation degrades gracefully; a ps failure is a vacuous pass, recorded in test/HOST_DEPENDENCE.md — best-effort by design",
+    why: "orphan-tail guard: macOS ps supports axo args and the filter substring-matches only, so truncation degrades gracefully; a ps failure is a vacuous pass — best-effort by design",
   },
   {
     file: "bin/lib/test/afkrunlog.test.mjs",
     match: 'spawnSync("ps", ["axo", "args"]',
-    why: "orphan-follower guard: same trade as harness/lib/afkliveassert.mjs — macOS ps supports axo args, the filter substring-matches only, and a ps failure degrades to a vacuous pass (test/HOST_DEPENDENCE.md)",
+    why: "orphan-follower guard: same trade as harness/lib/afkliveassert.mjs — macOS ps supports axo args, the filter substring-matches only, and a ps failure degrades to a vacuous pass",
   },
   {
     file: "harness/lib/afkrunlogfixture.mjs",
     match: 'spawnSync("ps", ["axo", "args"]',
-    why: "orphan-follower guard: same trade as harness/lib/afkliveassert.mjs — macOS ps supports axo args, the filter substring-matches only, and a ps failure degrades to a vacuous pass (test/HOST_DEPENDENCE.md)",
+    why: "orphan-follower guard: same trade as harness/lib/afkliveassert.mjs — macOS ps supports axo args, the filter substring-matches only, and a ps failure degrades to a vacuous pass",
   },
   {
     file: "afk-run/test/humanonlywitness.mjs",

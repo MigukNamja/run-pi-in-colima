@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { GOLDEN_PIN } from "../harness/lib/humanonlypins.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DOC = resolve(ROOT, "docs", "architecture", "scaffold-payload.md");
@@ -36,7 +37,7 @@ test("#552: the dropped packages are gone from every copy of the list, not just 
   assert.ok(arrayMatch, "bin/init-repo.sh must carry the NPM_EXTENSIONS array literal");
   const copies = [
     resolve(ROOT, "test", "compatroundtrip.test.mjs"),
-    resolve(ROOT, "test", "templategolden.test.mjs"),
+    resolve(ROOT, GOLDEN_PIN),
     resolve(ROOT, "bin", "lib", "test", "imagebuild.test.mjs"),
     resolve(ROOT, "README.md"),
     resolve(ROOT, ".sandcastle", ".pi", "agent", "settings.json"),

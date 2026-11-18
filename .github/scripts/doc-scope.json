@@ -28,7 +28,6 @@
     "docs/specs/install-refactor.md",
     "docs/specs/secure-herdr-channel.md",
     "herdr/README.md",
-    "test/HOST_DEPENDENCE.md",
     "harness/fixtures/compatroundtrip/PROVENANCE.md",
     "harness/fixtures/compatroundtrip/scaffold/.sandcastle/.pi/agent/AGENTS.md",
     "harness/fixtures/compatroundtrip/scaffold/.sandcastle/.pi/agent/APPEND_SYSTEM.md",

@@ -6,16 +6,15 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { GOLDEN_PIN, pinRegex } from "../../harness/lib/humanonlypins.mjs";
 import { refusalNamedPaths } from "../src/afkblame.mjs";
 import { BRANCH, fixture, fakeGh, fakeRun, runQ, redGate } from "./afkqueue-helpers.mjs";
-
-const IMAGE_PIN = "test/templategolden.test.mjs";
 
 const idle = () => {
   throw new Error("Agent idle for 600 seconds — no output received");
 };
 
-const strandOwnedByTwo = (h) => { h.commitStagingAt("src/prior.mjs", "#259: prior", "export {};\n"); h.commitStagingAt(IMAGE_PIN, "#260: an image pin"); };
+const strandOwnedByTwo = (h) => { h.commitStagingAt("src/prior.mjs", "#259: prior", "export {};\n"); h.commitStagingAt(GOLDEN_PIN, "#260: an image pin"); };
 
 async function strandThen(nextRun) {
   const h = fixture();
@@ -41,7 +40,7 @@ test("#699 a dead session over an inherited strand is not the culprit — the ti
     assert.doesNotMatch(out, /the environment cannot run a session/, "#715: one ticket's exhausted attempts never read as an environment fault");
     assert.match(err, /stranded commits on afk\/staging \(tip [0-9a-f]{7}, 2 commits\) — merge-blocked bug #400 filed \(label ready-for-human\)/, "the strand is preserved and filed, untouched");
     assert.equal(h.git(["rev-list", "--count", `main..${BRANCH}`]), "2", "the dead session added nothing to the strand");
-    assert.match(h.git(["diff", "--name-only", `main..${BRANCH}`]), /^test\/templategolden\.test\.mjs$/m);
+    assert.match(h.git(["diff", "--name-only", `main..${BRANCH}`]), new RegExp(`^${pinRegex(GOLDEN_PIN).source}$`, "m"));
   } finally {
     h.cleanup();
   }
@@ -91,7 +90,7 @@ test("#699 a named path both inherited and touched by the session stays unattrib
     const run = fakeRun(h, [
       () => strandOwnedByTwo(h),
       () => {
-        h.commitStagingAt(IMAGE_PIN, "#261: edits the same pin", "#261\n");
+        h.commitStagingAt(GOLDEN_PIN, "#261: edits the same pin", "#261\n");
         idle();
       },
     ]);

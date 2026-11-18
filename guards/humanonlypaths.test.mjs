@@ -19,7 +19,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { GOLDEN_PIN, REPOWISE_PIN, pinRegex } from "../harness/lib/humanonlypins.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const SET = join(ROOT, ".github", "scripts", "human-only-paths.json");
@@ -44,7 +45,7 @@ function gateFixture() {
   git(["config", "user.email", "t@t"]);
   git(["config", "user.name", "t"]);
   mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
-  mkdirSync(join(dir, "test"), { recursive: true });
+  mkdirSync(join(dir, dirname(GOLDEN_PIN)), { recursive: true });
   copyFileSync(GATE, join(dir, ".github", "scripts", "humanonlygate.mjs"));
   copyFileSync(SET, join(dir, ".github", "scripts", "human-only-paths.json"));
   writeFileSync(join(dir, "base.txt"), "base\n");
@@ -112,20 +113,20 @@ test("the set names the build machinery, the launcher's image-ensure path, and t
   assert.match(imagebuild, /image_smoke_afk\(\)/, "imagebuild.sh still defines the AFK image's smoke battery");
   const launcherlib = readFileSync(join(ROOT, "bin", "lib", "launcherlib.sh"), "utf8");
   assert.match(launcherlib, /IMAGE_SMOKE=image_smoke_afk image_ensure/, "launcherlib.sh still carries the image-ensure call site");
-  const golden = readFileSync(join(ROOT, "test", "templategolden.test.mjs"), "utf8");
+  const golden = readFileSync(join(ROOT, GOLDEN_PIN), "utf8");
   assert.match(golden, /Dockerfile\.afk\.tpl/, "the render golden still freezes the AFK image template");
-  const repowise = readFileSync(join(ROOT, "test", "repowisepin.test.mjs"), "utf8");
+  const repowise = readFileSync(join(ROOT, REPOWISE_PIN), "utf8");
   assert.match(repowise, /Dockerfile\.afk\.tpl/, "the repowise pin still freezes the AFK image template");
 });
 
 test("the checker refuses a staged human-only path, naming the path, the ruling and both escapes; a clean staged diff passes", () => {
   const f = gateFixture();
   try {
-    writeFileSync(join(f.dir, "test", "templategolden.test.mjs"), "// rewritten\n");
+    writeFileSync(join(f.dir, GOLDEN_PIN), "// rewritten\n");
     f.git(["add", "-A"]);
     const touched = sh(f.dir, ["node", join(f.dir, ".github", "scripts", "humanonlygate.mjs"), "check", "--staged"]);
     assert.equal(touched.status, 1, `stderr: ${touched.stderr}`);
-    assert.match(touched.stderr, /test\/templategolden\.test\.mjs/);
+    assert.match(touched.stderr, pinRegex(GOLDEN_PIN));
     assert.match(touched.stderr, /human-authored/);
     assert.match(touched.stderr, /--no-verify/);
     assert.match(touched.stderr, /never reimplemented/);
@@ -146,17 +147,17 @@ test("the checker judges a base..head range for the boundary, and catches a rena
     const touched = sh(f.dir, ["node", join(f.dir, ".github", "scripts", "humanonlygate.mjs"), "check", "--base", "main", "--head", "main"]);
     assert.equal(touched.status, 0, `stderr: ${touched.stderr}`);
     f.git(["checkout", "-q", "-b", "side"]);
-    writeFileSync(join(f.dir, "test", "templategolden.test.mjs"), "// rewritten\n");
+    writeFileSync(join(f.dir, GOLDEN_PIN), "// rewritten\n");
     f.git(["add", "-A"]);
     f.git(["commit", "-q", "-m", "rewrite"]);
     const range = sh(f.dir, ["node", join(f.dir, ".github", "scripts", "humanonlygate.mjs"), "check", "--base", "main", "--head", "side"]);
     assert.equal(range.status, 1, `stderr: ${range.stderr}`);
     assert.match(range.stderr, /ready-for-human/, "the landing refusal states the routing: the repair is the human's, never a session's");
     assert.match(range.stderr, /authoritative floor/);
-    f.git(["mv", join("test", "templategolden.test.mjs"), join("test", "moved.test.mjs")]);
+    f.git(["mv", GOLDEN_PIN, join(dirname(GOLDEN_PIN), "moved.test.mjs")]);
     const renamed = sh(f.dir, ["node", join(f.dir, ".github", "scripts", "humanonlygate.mjs"), "check", "--staged"]);
     assert.equal(renamed.status, 1, `a rename must refuse via the deleted path: ${renamed.stderr}`);
-    assert.match(renamed.stderr, /test\/templategolden\.test\.mjs/);
+    assert.match(renamed.stderr, pinRegex(GOLDEN_PIN));
   } finally {
     rmSync(f.dir, { recursive: true, force: true });
   }

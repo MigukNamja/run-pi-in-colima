@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { runQueue } from "../src/afkqueue.mjs";
 import { classifyMergeFailure, defaultShapeGate, endOfRunSync, mergeBlockedLabel, nonFfRepair, printRefusal, pruneCoverageCapturesBestEffort, readEgressDenyPlan, reconcileSubject, runCandidateHostGate, runCoverageGate, STAGING_BRANCH, tryReadJsonFile, versionAtLeast } from "../src/afksync.mjs";
-import { renderedEntryPath } from "../../harness/lib/renderedentry.mjs"; import { queueSource } from "./queuesource.mjs";
+import { renderedEntryPath } from "../../harness/lib/renderedentry.mjs"; import { GOLDEN_PIN, pinRegex } from "../../harness/lib/humanonlypins.mjs"; import { queueSource } from "./queuesource.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const AFKSYNC_SH = resolve(ROOT, "bin", "lib", "afksync.sh");
@@ -431,8 +431,8 @@ test("#651 a staging diff touching a human-only image path refuses at the bounda
   try {
     const mainTip = h.rev("main");
     h.git(["checkout", "-q", "-B", BRANCH]);
-    h.sh("mkdir -p test");
-    writeFileSync(join(h.dir, "test", "templategolden.test.mjs"), "// a session's rewrite of a pin that freezes the image templates\n");
+    h.sh(`mkdir -p ${dirname(GOLDEN_PIN)}`);
+    writeFileSync(join(h.dir, GOLDEN_PIN), "// a session's rewrite of a pin that freezes the image templates\n");
     h.git(["add", "-A"]);
     h.git(["commit", "-q", "-m", "#651: rewrite the image golden"]);
     const stagingTip = h.rev(BRANCH);
@@ -444,7 +444,7 @@ test("#651 a staging diff touching a human-only image path refuses at the bounda
     assert.equal(h.rev("main"), mainTip, "main must not move");
     assert.equal(h.rev(BRANCH), stagingTip, "the staging branch keeps the commits");
     assert.match(stderr, /human-only image path set \(the image is human-authored\)/);
-    assert.match(stderr, /test\/templategolden\.test\.mjs/, "the touched path is named");
+    assert.match(stderr, pinRegex(GOLDEN_PIN), "the touched path is named");
     assert.match(stderr, /ready-for-human/, "capability routes ready-for-human (#570) — the repair is the human's, never a session's");
     assert.match(stderr, /Dockerfile\*\.tpl and bin\/lib\/imagebuild\.sh/, "the captured output cites the ruling");
     assert.match(stderr, /human-only-paths\.json/, "the captured output names the declared set");

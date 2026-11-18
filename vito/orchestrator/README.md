@@ -100,7 +100,7 @@ concurrency, landing and restart/reconcile (S0/P6) are deliberately not here.
   name + proxy summary. Failure anywhere lands the record in `failed` with the reason before
   exit.
 
-Tests: `test/*.test.mjs` (node:test, zero new deps), wired into the root `npm test` glob. The
+Tests: `vito/orchestrator/test/*.test.mjs` (node:test, zero new deps), wired into the root `npm test` glob. The
 orchestration suite drives the real `createSandbox` through its official `_test` seam
 (`buildSandbox` + `bindMountHandle`) against a temp git repo — the fake handle is the only mock.
 The proxy suite (`test/proxy.test.mjs`) drives `startProxyLifecycle` with a fake docker runner
