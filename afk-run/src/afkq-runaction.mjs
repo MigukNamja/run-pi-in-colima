@@ -4,7 +4,7 @@ import { gitOut } from "./afkgit.mjs";
 import { fileOrUpdateMergeBlockedBug } from "./afkmergebug.mjs";
 import { applySyncOutcome, boundaryAfterSession } from "./afkoutcome.mjs";
 import { parkedOutcome } from "./afkparkflow.mjs";
-import { captureTicketBases, humanOnlyDenialFor, newReviewLedger, recordStreamEvent, reviewInvoked, streamObserved } from "./sessionrecord.mjs";
+import { captureTicketBases, humanOnlyDenialFor, newReviewLedger, recordStreamEvent, reviewInvoked, reviewLine, reviewVerdict, streamObserved } from "./sessionrecord.mjs";
 import { captureWatchdog } from "./watchdogcapture.mjs";
 import { escalationFor } from "./afkq-escalate.mjs";
 import { preLandingCheck } from "./afkq-labels.mjs";
@@ -12,6 +12,21 @@ import { guardRun } from "./afkq-guards.mjs";
 import { composePrompt, failedSessionOutcome } from "./afkq-outcomes.mjs";
 import { boundaryViaFor, postNoteFor, runSession } from "./afkq-session.mjs";
 import { setupStatusLine, strandedCommitsSinceLastBoundary } from "./afkq-setup.mjs";
+
+function commitsBetween(root, from, to) {
+  const n = Number(gitOut(["rev-list", "--count", `${from}..${to}`], root));
+  return Number.isInteger(n) ? n : 0;
+}
+
+function sessionReview({ ledger, mode, state, startTip, root }) {
+  const owedFrom = mode === "ticket" && state.ticketStartTip ? state.ticketStartTip : "HEAD";
+  return reviewVerdict({
+    ledger,
+    mode,
+    owedCommits: commitsBetween(root, owedFrom, STAGING_BRANCH),
+    ownCommits: startTip ? commitsBetween(root, startTip, STAGING_BRANCH) : commitsBetween(root, "HEAD", STAGING_BRANCH),
+  });
+}
 
 export async function runAction({ action, state, summary, turn, floor = null, now = () => Date.now() }) {
   const { root, syncArgs, errOut, out, outboxDir, night } = turn;
@@ -50,6 +65,11 @@ export async function runAction({ action, state, summary, turn, floor = null, no
   const watchdog = rejected ? captureWatchdog({ watch, rejected, now, floor, ticket, mode: action.mode, root, outboxDir, state, night, errOut }) : null;
   const denial = await humanOnlyDenialFor({ agent: turn.agent, root, runResult, rejected, attempts });
   const escalate = escalationFor({ turn, ticket, state, summary });
+  const review = rejected ? null : sessionReview({ ledger, mode: action.mode, state, startTip, root });
+  if (review) {
+    errOut.write(reviewLine(review));
+    night.reviews.push({ ticket, ...review });
+  }
   const guard = await guardRun({
     rejected,
     runResult,
@@ -57,7 +77,7 @@ export async function runAction({ action, state, summary, turn, floor = null, no
     ticket,
     denial,
     watchdog,
-    reviewed: reviewInvoked(ledger), observed: streamObserved(ledger),
+    reviewed: reviewInvoked(ledger), observed: streamObserved(ledger), review,
     postNote: postNoteFor({ action, ghFn: turn.ghFn, outboxDir, errOut }),
     escalate,
     agent: turn.agent,

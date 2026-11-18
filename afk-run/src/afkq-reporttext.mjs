@@ -33,11 +33,19 @@ export function candidatePhaseText(c) {
   return `${verdicts}${durations} — diagnostic${candidateDeclaredText(c.declaredRed)}`;
 }
 
+function reviewTally(reviews) {
+  const counts = new Map();
+  for (const { verdict } of reviews) counts.set(verdict, (counts.get(verdict) ?? 0) + 1);
+  return [...counts].map(([verdict, n]) => `${verdict} ${n}`).join(", ");
+}
+
 export function p2PhaseText(night) {
   const s = night.sessions;
   const bits = [`${s.ticket} ticket session${s.ticket === 1 ? "" : "s"} started`];
   if (s.absorb > 0) bits.push(`${s.absorb} absorb session${s.absorb === 1 ? "" : "s"}`);
   if (s.repair > 0) bits.push(`${s.repair} repair session${s.repair === 1 ? "" : "s"}`);
+  const reviews = reviewTally(night.reviews ?? []);
+  if (reviews) bits.push(`review verdicts: ${reviews}`);
   if (night.p2Stop) bits.push(`further tickets ${night.p2Stop}`);
   return bits.join(" · ");
 }
