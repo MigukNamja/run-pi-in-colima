@@ -32,7 +32,7 @@ export async function baselinePhase({ root, baselineGate, ghFn, turn, state, sum
 
 export async function repairRedProbe({ root, sandbox, hooks, probeGate, probeSandbox, baseline, night, now, errOut, out, outboxDir, state, summary, gh, turn, probe, runProbe, stop }) {
   state.probeRepairUsed = true;
-  const repair = await runProbeRedRepair({ root, gh, turn, state, summary, errOut, out, probe });
+  const repair = await runProbeRedRepair({ root, gh, turn, state, summary, errOut, out, probe, humanOnly: night.humanOnly === true });
   if (!repair.ok) return { stopped: true, exit: stop(repair.stopReason, 1) };
   night.probeRepair = { firstVerdict: probe.record?.verdict ?? "red", firstFailure: probeRedSummary(probe.record), issueNumber: repair.issueNumber };
   errOut.write(`AFK queue: the probe-red repair landed via the boundary — the container probe runs once more on the repaired tree; its verdict is the launch's claim about the container.\n`);
@@ -98,6 +98,6 @@ export async function probePhase({ root, sandbox, hooks, probeGate, probeSandbox
   night.probeRecord = probe?.record ?? null;
   if (!probe.refusal) return { probe, stopped: false };
   state.lastRefusal = probe.refusal;
-  if (!probeRepairable(probe, state)) return { stopped: true, exit: stop(probe.stopReason, 1) };
+  if (!probeRepairable(probe, state, night.humanOnly === true)) return { stopped: true, exit: stop(probe.stopReason, 1) };
   return await repairRedProbe({ root, sandbox, hooks, probeGate, probeSandbox, baseline, night, now, errOut, out, outboxDir, state, summary, gh, turn, probe, runProbe, stop });
 }

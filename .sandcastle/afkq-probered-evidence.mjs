@@ -5,6 +5,11 @@ import { PROBE_ARTIFACT, PROBE_RECORD } from "./afkq-constants.mjs";
 
 export const PROBE_RED_TAG = "afk:probe-red";
 
+export function imageGapSteps(record) {
+  const containerOnly = new Set((record?.differential ?? []).filter((d) => d.bucket === "container-only").map((d) => d.step));
+  return (record?.failing ?? []).filter((f) => f.outcome === "capability" && containerOnly.has(f.step));
+}
+
 export function probeRedFailingSteps(record) {
   return (record?.failing ?? []).map((f) => f.step);
 }
@@ -19,7 +24,7 @@ export function probeRedTests(root, record) {
   }
 }
 
-export function probeRedEvidence(root, record) {
+export function probeRedEvidence(root, record, humanOnly = true) {
   const steps = probeRedFailingSteps(record);
   const lines = [`- failing steps: ${steps.join(", ") || "suite"}`];
   for (const d of (record?.differential ?? []).filter((x) => steps.includes(x.step))) {
@@ -30,7 +35,11 @@ export function probeRedEvidence(root, record) {
     lines.push("- failing tests:");
     for (const f of tests) lines.push(`    - ${f.name}${f.reason ? ` — ${f.reason}` : ""}`);
   }
-  lines.push("- install lines are filtered out as capability: a step the container cannot run is an image gap, never a suite failure to chase in the tree");
+  if (humanOnly) {
+    lines.push("- install lines are filtered out as capability: a step the container cannot run is an image gap, never a suite failure to chase in the tree");
+    return lines;
+  }
+  for (const f of imageGapSteps(record)) lines.push(`- image gap: \`${f.step}\` cannot run in the container: ${f.install ?? "unparsed"} — the host runs it, so the image definition is what is missing`);
   return lines;
 }
 
@@ -69,7 +78,9 @@ export function probeRedRefusalComment({ sync, probe }) {
   ].filter((line) => line !== null).join("\n");
 }
 
-export function buildProbeRedRepairPrompt({ issueNumber, evidence = [], recentCommits = [] } = {}) {
+const IMAGE_GAP_PARAGRAPH = "An `image gap` line above means a tool the container lacks and the host has: the repair is an edit to the image definition (`bin/lib/tpl/Dockerfile.afk.tpl` and the install set it bakes), which this run lets you edit. Keep the edit minimal and pinned like its neighbours, keep the image smoke battery, the pin tests and the golden fixtures green (update a golden only to the exact bytes your edit renders), and never edit the tree to hide a tool the image should carry.";
+
+export function buildProbeRedRepairPrompt({ issueNumber, evidence = [], recentCommits = [], humanOnly = true } = {}) {
   const n = issueNumber ?? "?";
   const log = recentCommits.length
     ? recentCommits.map((c) => `- ${c.short} ${c.subject}`).join("\n")
@@ -85,6 +96,7 @@ export function buildProbeRedRepairPrompt({ issueNumber, evidence = [], recentCo
     "",
     "The captured transcript is machine-local host state this worktree may not carry; the evidence above is what the probe parsed from it.",
     "",
+    ...(!humanOnly && evidence.some((l) => l.startsWith("- image gap:")) ? [IMAGE_GAP_PARAGRAPH, ""] : []),
     "Your job:",
     "",
     "1. Reproduce the failing steps on this host (`npm test`, or the failing suites the evidence names). A test that passes here but fails in the container is the usual shape: a wall-clock assumption, a path that only exists on one platform, an ordering the host happens to give you. Fix the cause, not the symptom — a retry or a skip that hides the flake is not a repair.",

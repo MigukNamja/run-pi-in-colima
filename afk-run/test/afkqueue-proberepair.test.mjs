@@ -105,6 +105,7 @@ test("#627 a capability-red probe files no probe-red repair issue and spends no 
     const gh = fakeGh();
     let ran = false;
     const { r } = await runQ(h, {
+      humanOnlyEnv: "1",
       gh,
       suiteGate: redGate,
       probeSandbox: async () => ({

@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { writeRecordFile } from "./afkq-baselinerecord.mjs";
 import { DECLARED_RED_FILE, PROBE_BOUND_FALLBACK_SECS } from "./afkq-constants.mjs";
 import { runContainerProbe } from "./afkq-containerprobe.mjs";
-import { probeRedFailingSteps, probeRedTests } from "./afkq-probered-evidence.mjs";
+import { imageGapSteps, probeRedFailingSteps, probeRedTests } from "./afkq-probered-evidence.mjs";
 
 export function containerFailingSet(root, record) {
   const steps = new Set((record?.failing ?? []).filter((f) => f.outcome === "fail" || f.outcome === "capability").map((f) => f.step));
@@ -67,11 +67,12 @@ export function probeRedSummary(record) {
   return steps.length ? steps.join(", ") : "suite";
 }
 
-export function probeRepairable(probe, state) {
+export function probeRepairable(probe, state, humanOnly = true) {
   const record = probe?.record;
   if (state.probeRepairUsed) return false;
   if (record?.verdict !== "red") return false;
-  return (record.failing ?? []).some((f) => f.outcome === "fail");
+  if ((record.failing ?? []).some((f) => f.outcome === "fail")) return true;
+  return !humanOnly && imageGapSteps(record).length > 0;
 }
 
 export function defaultProbeGate(env = process.env) {
