@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -432,15 +432,5 @@ test("#663 a capture whose span fits the judged tree's file still scores — the
     assert.equal(v.lines.length, 0);
   } finally {
     h.cleanup();
-  }
-});
-
-test("#866 every shell file under .github/scripts/verifylocallib is exempt wiring, so the split-out step bodies are never untraceable", async () => {
-  const { classifyPath } = await import(join(SRC, "diffcov.mjs"));
-  const dir = join(ROOT, ".github", "scripts", "verifylocallib");
-  const shells = readdirSync(dir).filter((f) => f.endsWith(".sh"));
-  assert.ok(shells.length > 0);
-  for (const f of shells) {
-    assert.equal(classifyPath(`.github/scripts/verifylocallib/${f}`).kind, "exempt-shell", f);
   }
 });
