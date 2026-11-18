@@ -45,8 +45,7 @@ export async function endLanding({ syncArgs, state, errOut }) {
   }
 }
 
-export function consumeStopFile({ root, stopKind, errOut }) {
-  if (stopKind !== "stopfile") return;
+export function consumeStopFile({ root, errOut }) {
   try {
     rmSync(join(root, STOP_FILE), { force: true });
   } catch (e) {
@@ -62,6 +61,6 @@ export async function exitFunnel({ stopReason, exitCode, stopKind = null, gh, ro
   await sweepExitBugs({ gh, root, errOut });
   writeNightReport({ root, night, stopReason, summary, strandCount: stranded ? st.count : 0, refusalKind: state.lastRefusal?.kind ?? null, now, errOut });
   out.write(summaryLine(summary, stopReason, piece, stopKind ? phasesPiece(night) : "") + "\n");
-  consumeStopFile({ root, stopKind, errOut });
+  consumeStopFile({ root, errOut });
   return { exitCode: await runEpilogue({ gh, root, refusal: stranded ? state.lastRefusal : null, exitCode, out, errOut }), summary, stopReason };
 }

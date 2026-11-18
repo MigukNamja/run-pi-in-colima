@@ -76,3 +76,18 @@ test("#855: without the file the run says nothing about a stop file", async () =
     h.cleanup();
   }
 });
+
+test("#855: a stop file that meets another stop at the same boundary is still consumed, so the next launch is not refused", async () => {
+  const h = fixture();
+  try {
+    let t = 0;
+    const gh = fakeGh({ issues: [{ number: 260, title: "a" }, { number: 261, title: "b" }] });
+    const run = fakeRun(h, [() => { touch(h); t += 120_000; h.commitStaging("#260: work"); }]);
+    const { r, out } = await runQ(h, { gh, run, suiteGate: greenGate, maxMinutes: 1, now: () => t });
+    assert.equal(r.exitCode, 0);
+    assert.match(out, /AFK_MAX_MINUTES budget reached/, "the deadline won the boundary");
+    assert.equal(existsSync(join(h.dir, STOP)), false, "the stop file was consumed anyway");
+  } finally {
+    h.cleanup();
+  }
+});

@@ -22,7 +22,7 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 
 <a name="afk-stop-file-855"></a>
 
-**AFK stop file (#855)** — `.sandcastle/afk.stop` (git-ignored): `touch` it and the AFK queue loop finishes the ticket in flight, runs any owed resync/retry/absorb, then stops at the next between-session decision with exit 0 (`stopKind: "stopfile"`) and deletes the file. Present at launch it refuses the run (exit 1) and is left for the human to remove. Source: `afk-run/src/afkq-actions.mjs` (`stopFileAction`), `afkq-exit.mjs` (`consumeStopFile`); GLOSSARY **AFK single-flight lock**.
+**AFK stop file (#855)** — `.sandcastle/afk.stop` (git-ignored): `touch` it and the AFK queue loop finishes the ticket in flight, runs any owed resync/retry/absorb, then stops at the next between-session decision with exit 0 (`stopKind: "stopfile"`) and deletes the file on any exit. Present at launch it refuses the run (exit 1) and is left for the human to remove. Source: `afk-run/src/afkq-actions.mjs` (`stopFileAction`), `afkq-exit.mjs` (`consumeStopFile`); GLOSSARY **AFK single-flight lock**.
 
 <a name="agent-outbox-356"></a>
 
