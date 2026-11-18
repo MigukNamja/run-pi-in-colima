@@ -50,14 +50,14 @@ export function recordStreamEvent({ lastCall, attempts, ledger, event }) {
 
 const ACCEPTED = new Set(["reviewed", "not-needed"]);
 
-export function unreviewedOutcome({ review = { verdict: "reviewed" }, ticket, root, state, summary, errOut }) {
-  if (ACCEPTED.has(review.verdict)) return null;
-  if (review.verdict === "unobserved") {
+export function unreviewedOutcome({ review, ticket, root, state, summary, errOut }) {
+  if (ACCEPTED.has(review?.verdict)) return null;
+  if (review?.verdict === "unobserved") {
     parkUnobserved({ root, ticket, startTip: state.ticketStartTip, errOut });
     summary.failed++;
     return { next: "stop", kind: "unobserved", stopReason: `review gate blind on #${ticket} — the runner's tool stream carried no events (unobserved)`, exitCode: 1, detail: unobservedDetail(ticket) };
   }
-  return { next: "failed", kind: "unreviewed", stopReason: "review skipped", detail: reviewRefusalDetail(ticket, review) };
+  return { next: "failed", kind: "unreviewed", stopReason: "review skipped", detail: reviewRefusalDetail(ticket, review ?? null) };
 }
 
 export function parkUnreviewed({ root, ticket, startTip, errOut }) {

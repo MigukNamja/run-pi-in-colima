@@ -5,7 +5,7 @@ import { fileOrUpdateMergeBlockedBug } from "./afkmergebug.mjs";
 import { applySyncOutcome, boundaryAfterSession } from "./afkoutcome.mjs";
 import { parkedOutcome } from "./afkparkflow.mjs";
 import { captureTicketBases, humanOnlyDenialFor, recordStreamEvent } from "./sessionrecord.mjs";
-import { newReviewLedger, reviewLine, reviewVerdict } from "./afkq-review.mjs";
+import { newReviewLedger, reviewInvoked, reviewLine, reviewVerdict } from "./afkq-review.mjs";
 import { captureWatchdog } from "./watchdogcapture.mjs";
 import { escalationFor } from "./afkq-escalate.mjs";
 import { preLandingCheck } from "./afkq-labels.mjs";
@@ -23,17 +23,17 @@ function sessionReview({ rejected, ledger, mode, state, startTip, root, ticket, 
   if (rejected) return null;
   const review = judgeReview({ ledger, mode, state, startTip, root });
   errOut.write(reviewLine(review));
-  night.reviews.push({ ticket, ...review });
+  (night.reviews ??= []).push({ ticket, ...review });
   return review;
 }
 
 function judgeReview({ ledger, mode, state, startTip, root }) {
-  const owedFrom = mode === "ticket" && state.ticketStartTip ? state.ticketStartTip : "HEAD";
+  if (mode !== "ticket" || reviewInvoked(ledger)) return reviewVerdict({ ledger, mode, owedCommits: 0, ownCommits: 0 });
   return reviewVerdict({
     ledger,
     mode,
-    owedCommits: commitsBetween(root, owedFrom, STAGING_BRANCH),
-    ownCommits: startTip ? commitsBetween(root, startTip, STAGING_BRANCH) : commitsBetween(root, "HEAD", STAGING_BRANCH),
+    owedCommits: commitsBetween(root, state.ticketStartTip || "HEAD", STAGING_BRANCH),
+    ownCommits: commitsBetween(root, startTip || "HEAD", STAGING_BRANCH),
   });
 }
 
