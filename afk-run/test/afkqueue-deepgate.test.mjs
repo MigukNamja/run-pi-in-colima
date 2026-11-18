@@ -3,7 +3,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   fixture, commitLandedTicket, fakeGh, fakeRun,
@@ -70,6 +70,69 @@ test("#542 a red deep gate at the boundary refuses the landing: the run is not s
     const bug = gh.creates.find((c) => /merge/i.test(c.title ?? ""));
     assert.ok(bug, "the stranded commits file the merge-blocked bug");
     assert.ok((bug.labels ?? []).includes("ready-for-agent"), "the deep refusal's bug is ready-for-agent — the next session repairs it");
+  } finally {
+    h.cleanup();
+  }
+});
+
+function networkGate(dir, script) {
+  const counter = join(dir, "deep-runs");
+  const body = `echo run >> '${counter}'; n=$(wc -l < '${counter}'); ${script}`;
+  return { counter, gate: { argv: ["sh", "-c", body], minTickets: 5, timeoutSecs: 5 } };
+}
+
+async function crossingRun(h, deepGate, sessions) {
+  for (const n of [101, 102, 103, 104]) commitLandedTicket(h, n);
+  const gh = fakeGh({ issues: [{ number: 260, title: "the crossing ticket" }] });
+  const prompts = [];
+  const run = fakeRun(h, [() => h.commitStaging("#260: the crossing work"), ...sessions], prompts);
+  const res = await runQ(h, { gh, run, deepGate });
+  return { ...res, gh, prompts };
+}
+
+const runsOf = (counter) => readFileSync(counter, "utf8").trim().split("\n").length;
+
+test("#853 a transient network failure then a pass retries the deep gate once, lands, and clears the marker", async () => {
+  const h = fixture();
+  try {
+    const { counter, gate } = networkGate(h.dir, 'if [ "$n" = 1 ]; then echo "urllib.error.URLError: Read timed out" >&2; exit 1; fi; exit 0');
+    const { r, out, err, gh, prompts } = await crossingRun(h, gate, []);
+    assert.equal(r.exitCode, 0, `out=${out} err=${err}`);
+    assert.deepEqual(gh.closes.map((c) => c.number), [260]);
+    assert.equal(prompts.length, 1, "no repair session was spent");
+    assert.equal(runsOf(counter), 2, "the gate ran twice");
+    assert.match(out + err, /transient network failure \(URLError\)/, "the retry is logged with the matched signature");
+    assert.ok(existsSync(join(h.dir, ".sandcastle", "last-deep-pass.json")), "the pass is recorded");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#853 a real red is not retried and keeps the repair session", async () => {
+  const h = fixture();
+  try {
+    const { counter, gate } = networkGate(h.dir, "echo assertion-failed >&2; exit 7");
+    const { r, out, err, prompts, gh } = await crossingRun(h, gate, [() => {}]);
+    assert.equal(r.exitCode, 1);
+    assert.deepEqual(gh.closes.map((c) => c.number), []);
+    assert.equal(prompts.length, 2, "the repair session ran");
+    assert.equal(runsOf(counter), 2, "one run at the boundary, one over the repaired tree — never an in-place retry");
+    assert.doesNotMatch(out + err, /transient network failure/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#853 two network failures refuse as transient network, keep the marker, and spend no repair session", async () => {
+  const h = fixture();
+  try {
+    const { counter, gate } = networkGate(h.dir, 'echo "Connection reset by peer" >&2; exit 1');
+    const { r, prompts, gh } = await crossingRun(h, gate, []);
+    assert.equal(r.exitCode, 1);
+    assert.deepEqual(gh.closes.map((c) => c.number), []);
+    assert.equal(prompts.length, 1, "no repair session for a transient network refusal");
+    assert.equal(runsOf(counter), 2, "exactly one retry");
+    assert.ok(existsSync(join(h.dir, ".sandcastle", "deepRequired")), "the marker stands");
   } finally {
     h.cleanup();
   }
