@@ -1,4 +1,4 @@
-import { endOfRunSync } from "./afksync.mjs";
+import { exitLanding } from "./afkq-exitlanding.mjs";
 import { stagingAhead } from "./afkgit.mjs";
 import { fileOrUpdateMergeBlockedBug } from "./afkmergebug.mjs";
 import { runEpilogue } from "./afkepilogue.mjs";
@@ -31,19 +31,18 @@ export async function sweepExitBugs({ gh, root, errOut }) {
   }
 }
 
-export async function endLanding({ syncArgs, state, errOut }) {
+export async function endLanding({ syncArgs, state, errOut, runAbsorb = null }) {
   if (!syncArgs?.gateStaging) return;
   try {
-    const sync = await endOfRunSync({ ...syncArgs, deleteOnSuccess: true });
-    if (sync?.outcome === "refused") state.lastRefusal = { kind: sync.kind ?? "unknown", detail: sync.detail ?? sync.kind };
+    await exitLanding({ syncArgs, state, errOut, runAbsorb });
   } catch (e) {
     errOut.write(`AFK queue: the end-of-run landing crashed (${e?.message ?? e}) — treating it as a refusal; afk/staging is untouched.\n`);
     state.lastRefusal = { kind: "unknown", detail: `end landing crashed: ${e?.message ?? e}` };
   }
 }
 
-export async function exitFunnel({ stopReason, exitCode, stopKind = null, gh, root, state, summary, out, errOut, night, now, syncArgs = null }) {
-  await endLanding({ syncArgs, state, errOut });
+export async function exitFunnel({ stopReason, exitCode, stopKind = null, gh, root, state, summary, out, errOut, night, now, syncArgs = null, runAbsorb = null }) {
+  await endLanding({ syncArgs, state, errOut, runAbsorb });
   const st = stagingAhead(root);
   const stranded = Boolean(st.exists && st.count > 0);
   const piece = stranded ? await strandedBugPiece({ gh, root, state, errOut, count: st.count }) : "";
