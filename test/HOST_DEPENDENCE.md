@@ -18,7 +18,7 @@ Two passes, per the #507 contract.
 | B | `PATH` without `gh` (docker/tmux already absent on this host) | green — 0 fail, same 2 skips |
 | C | `TZ=Pacific/Kiritimati LC_ALL=C LANG=C` | green — 0 fail, same 2 skips |
 | D | `/tmp` tree copy with **stale** artifacts planted: `.sandcastle/Dockerfile`, `Dockerfile.afk` (golden renders with a perturbed ADR-0010 stamp), `models.json`, `.image-build-hash*` | **exactly the two `(freshness)` tests red**, nothing else |
-| E | `PATH` without `python3`, single files | `complexity.test.mjs` 12/13 red, `clean.test.mjs` 2 red |
+| E | `PATH` without `python3`, single files | `complexity.test.mjs` 12/13 red, `clean-tty.test.mjs` 2 red |
 | F | `PATH` without `gitleaks`, single file | **no change** — the #119 test still ran: `resolveGitleaks` falls back to fixed paths (`/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin`, `~/.local/bin`), all present here |
 
 The absence direction of probe D needed no probe: this AFK worktree carries **no** gitignored host artifacts (`.sandcastle/Dockerfile*`, `models.json`, `advisor.json`, `.image-build-hash*` all absent), so the baseline itself is the "live file absent" run — green, with the two freshness pins passing **vacuously** (see silent passes).
@@ -39,7 +39,7 @@ Host classes: `any host` / `macOS` / `Linux` / `provisioned state` / `node_modul
 | non-fatal: an unreadable directory and an unreadable file are skipped, never thrown | test/subagentagents.test.mjs:176 | any host running as root | `{ skip: stripSkip \|\| rootSkip }` — skips when uid 0 (`permission bits do not deny root a read`); a root container running verify/CI gets a verdict red | inferred-static (uid 501 here — ran) | **follow-up ticket (below)** — same verdict-tolerance mechanism; the skip itself is correct |
 | #119: the fixture-file allowlist tolerates only the dummy token literals | test/secretgate.test.mjs:279 | toolchain (gitleaks installed) | `t.skip` when `resolveGitleaks` finds nothing on PATH **or** the fixed paths; then the verdict's `^ok … \?#119:` clause also fails the run ("neither passed nor skipped") | inferred-static (probe F: hidden-PATH still resolved `/usr/local/bin/gitleaks` via the fixed fallback — the skip needs a host where gitleaks was never installed; no live uninstall probe per the no-mutation rule) | **keep as host gate** — deliberate: the verdict demands the bite ran, `macos.yml:26-27` brew-installs gitleaks "for the biting test", and the skip's own reason says CI runs it for real |
 | complexity baseline (13 tests in file) | test/complexity.test.mjs:13 | toolchain (python3) | `spawnSync("python3", …)` ENOENT → 12/13 red | observed (probe E) | **keep as host gate** — `npm run complexity` is a pre-push `--strict` gate; the red is the "install python3" signal |
-| clean_confirm seam ×2 (TTY word gate) | test/clean.test.mjs:347 | toolchain (python3, as PTY driver) | python3 missing → the two interactive-driver tests red | observed (probe E) | **keep as host gate** |
+| clean_confirm seam ×2 (TTY word gate) | test/clean-tty.test.mjs | toolchain (python3, as PTY driver) | python3 missing → the two interactive-driver tests red | observed (probe E) | **keep as host gate** |
 | #334 run-4: env_proxy_store_dir default | test/envcheck-storegate.test.mjs:106 | any host with `$HOME` unset/empty | the assertion expects `join(process.env.HOME ?? "", ".sandcastle-secrets")` against shell `"${RPI_PROXY_STORE_DIR:-$HOME/.sandcastle-secrets}"`; equal whenever `$HOME` is set (tautology), red when HOME is unset (`/.sandcastle-secrets` vs `.sandcastle-secrets`) | inferred-static (not probed — no clean way to unset HOME for one child here without `env -i`, which perturbs everything else) | **make host-independent** — one-line note proposal (below), no ticket: pass an explicit fixture HOME, as the sibling calls at :117+ already do |
 | afklive orphan-tail guard (`assertNoOrphanTail`) | test/lib/afkliveassert.mjs:19 | any host without a working `ps` | `ps axo args` failing (BusyBox ps, restricted /proc) makes `hit()` return `[]` and the "no orphaned tail" assertion **pass vacuously** — the guard silently guards nothing | inferred-static | none — recorded in silent passes; low-priority note proposal: assert `ps` itself ran |
 | #266 end-to-end with the real decorator (and the afklog chains' dialect probe) | test/afkmark.test.mjs:158 | macOS / awk dialect | none today: the test probes `awk -W interactive` first and adapts the flag — the #322 warn-but-exit-0 pattern | observed (works under mawk; dialect-aware by construction) | none — recorded as the pattern that already handles dialect divergence |
@@ -130,7 +130,7 @@ S=$(mktemp -d /tmp/probeA.XXXX); env HOME=$S/home TMPDIR=$S/tmp \
 env PATH=/tmp/no-gh-bin npm test                                 # bin dir of symlinks minus gh/docker/tmux
 env TZ=Pacific/Kiritimati LC_ALL=C LANG=C npm test
 cp -a . /tmp/probeD && cd /tmp/probeD && plant stale .sandcastle artifacts && npm test
-env PATH=/tmp/no-python3-bin node --test test/complexity.test.mjs test/clean.test.mjs
+env PATH=/tmp/no-python3-bin node --test test/complexity.test.mjs test/clean-tty.test.mjs
 env PATH=/tmp/no-gitleaks-bin node --test test/secretgate.test.mjs
 bash .github/scripts/suite-log-verdict.sh <baseline-tap-log>     # the one-skip policy check
 ```
