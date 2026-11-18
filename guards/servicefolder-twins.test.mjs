@@ -26,7 +26,7 @@ import { renderPipatchAssembly } from "../harness/lib/pipatchrender.mjs";
 
 import { ROOT, GUIDE, RENDER, SENTENCES, modules, moduleFolders, trackedCounts } from "./servicefolder-helpers.mjs";
 
-const TEMPLATES_FIXTURES = join(ROOT, "test", "fixtures", "templates");
+const TEMPLATES_FIXTURES = join(ROOT, "harness", "fixtures", "templates");
 
 const SEAMCONTRACT = join(ROOT, "bin", "lib", "seamcontract.sh");
 const PLACEHOLDER = /__[A-Z_][A-Z0-9_]*__/;
@@ -84,7 +84,7 @@ function assertModuleCopy(module, { folderByModule, counts, buffers, renders, pi
       `${source} carries the .tpl render-input marker but no __NAME__ placeholder — render-equivalence is the branch for placeholder-carrying rendered sources, and this file does not qualify`,
     );
     const goldenPath = join(TEMPLATES_FIXTURES, `${module}.golden`);
-    const golden = buffers.get(`test/fixtures/templates/${module}.golden`);
+    const golden = buffers.get(`harness/fixtures/templates/${module}.golden`);
     const bytes = renders.get(module);
     assert.ok(
       bytes.equals(golden),
@@ -127,7 +127,7 @@ test("every module mapped to a service folder is tracked there, and its rendered
     if (folder === ".sandcastle") return [];
     const src = ASSEMBLED_SOURCE[module] ?? `${folder}/src/${module}`;
     const source = counts.get(`${src}.tpl`) === 1 ? `${src}.tpl` : src;
-    return isTplModule(module) ? [source, `.sandcastle/${module}`, `test/fixtures/templates/${module}.golden`] : [source, `.sandcastle/${module}`];
+    return isTplModule(module) ? [source, `.sandcastle/${module}`, `harness/fixtures/templates/${module}.golden`] : [source, `.sandcastle/${module}`];
   });
   const buffers = readAllFiles(ROOT, readPaths);
   const guardDeletes = [...PROVIDER_KEY_NAMES.split(" "), "GH_TOKEN", "TAILSCALE_AUTHKEY"]

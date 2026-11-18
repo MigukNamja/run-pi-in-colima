@@ -8,7 +8,7 @@ import { MODEL, STOCK_MAIN } from "./afkslicemain.mjs";
 export const ROOT = resolve(import.meta.dirname, "..", "..");
 export const MODULE = resolve(ROOT, "bin", "lib", "afkslice.sh");
 export const SHIPMANIFEST = resolve(ROOT, "bin", "lib", "shipmanifest.sh");
-export const GOLDEN = resolve(ROOT, "test", "fixtures", "templates", "Dockerfile.afk.golden");
+export const GOLDEN = resolve(ROOT, "harness", "fixtures", "templates", "Dockerfile.afk.golden");
 export const TPL = resolve(ROOT, "bin", "lib", "tpl", "Dockerfile.afk.tpl");
 
 const MODEL_REF = "greenpt/glm-5.3-flash";

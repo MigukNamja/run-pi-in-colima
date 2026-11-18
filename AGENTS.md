@@ -6,6 +6,7 @@
 - `node --test test/<file>.test.mjs` — one suite (e.g. `node --test guards/promptbudget.test.mjs`).
 - `npm run verify` — the local CI mirror over the domains this diff touches; `bash .github/scripts/verify-local.sh --list` names the steps, `--only <step>` runs one, and `--all` is the whole-tree landing form, never an interactive session's. A landing names the steps it ran and skipped.
 - `npm run gate` — the push layer's exact command, by hand.
+- `test/` is end-to-end only: kit `harness/`, repo pins `guards/`, extension pins `payload/`.
 - Portable fixtures: `guards/portability.test.mjs` forbids host-specific binaries in tests, scripts and `.github/scripts/`; a finding names the line, the portable replacement and the allowance path — never a bypass.
 
 New files aim for at most 200 lines and functions at most 50, the hard fail is 300 / 75, and a new file over soft carries a `Soft-limit: <path>: <reason>` commit trailer.

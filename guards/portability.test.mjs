@@ -98,12 +98,12 @@ const ALLOWANCES = [
     why: "container-side entrypoint: executes inside the Linux image (GNU coreutils baked), never on the macOS host",
   },
   {
-    file: "test/fixtures/templates/Dockerfile.golden",
+    file: "harness/fixtures/templates/Dockerfile.golden",
     match: "timeout 6 ts-trial teardown",
     why: "byte-pin of the rendered Dockerfile template (regeneration parity) — mirrors the container-side tpl allowance",
   },
   {
-    file: "test/fixtures/templates/entrypoint.sh.golden",
+    file: "harness/fixtures/templates/entrypoint.sh.golden",
     match: "if timeout 15 tailscale",
     why: "byte-pin of the rendered entrypoint template — mirrors the container-side tpl allowance",
   },

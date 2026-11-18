@@ -23,6 +23,7 @@
   "guards/gatesmap.test.mjs": 382,
   "guards/libcoveragemap.test.mjs": 486,
   "guards/shippedmanifest.test.mjs": 482,
+  "guards/templategolden.test.mjs": 480,
   "harness/lib/doctrace.mjs": 311,
   "herdr/test/callerhandles.test.mjs": 333,
   "payload/subagenttool.test.mjs": 449,
@@ -31,6 +32,5 @@
   "test/e2e/flip-wizard.sh": 394,
   "test/e2e/smoke.sh": 335,
   "test/reconcilelisting.test.mjs": 319,
-  "test/reprovision.test.mjs": 452,
-  "test/templategolden.test.mjs": 480
+  "test/reprovision.test.mjs": 452
 }

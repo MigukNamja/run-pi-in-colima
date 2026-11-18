@@ -10,7 +10,7 @@ import { writeStampValues } from "../../harness/lib/stampvalues.mjs";
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const MODULE = resolve(ROOT, "bin", "lib", "launchers.sh");
 const MANIFEST = resolve(ROOT, "bin", "lib", "shipmanifest.sh");
-const GOLDENS = resolve(ROOT, "test", "fixtures", "templates");
+const GOLDENS = resolve(ROOT, "harness", "fixtures", "templates");
 const LIBS = resolve(ROOT, "bin", "lib");
 
 const KEYS = "GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY";

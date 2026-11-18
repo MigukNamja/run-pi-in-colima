@@ -61,7 +61,7 @@ test("the declared set parses, carries a reason per path, and cites the ruling i
   const seen = new Set();
   for (const entry of set.paths) {
     assert.match(entry.path, /^[\w./-]+$/, `${entry.path}: a declared path is repo-relative, never absolute or shell-metacharactered`);
-    assert.ok(entry.path.startsWith("bin/lib/") || entry.path.startsWith("test/") || entry.path.startsWith("guards/"), `${entry.path}: the set declares image sources and their pins only`);
+    assert.ok(entry.path.startsWith("bin/lib/") || entry.path.startsWith("test/") || entry.path.startsWith("guards/") || entry.path.startsWith("harness/fixtures/templates/"), `${entry.path}: the set declares image sources and their pins only`);
     assert.ok(typeof entry.reason === "string" && entry.reason.length >= 20, `${entry.path}: the set declares the why per path`);
     assert.ok(!seen.has(entry.path), `${entry.path} is declared twice`);
     seen.add(entry.path);
