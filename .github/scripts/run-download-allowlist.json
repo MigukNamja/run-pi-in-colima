@@ -41,15 +41,15 @@
       "file": "bin/lib/gitleakspin.sh",
       "label": "gh-network",
       "count": 1,
-      "fate": "remove",
-      "reason": "live releases/latest tag read at launch; nondeterministic and open to rate limits, pin it instead"
+      "fate": "keep",
+      "reason": "release-tag read for the pin notice only; refused unless GITLEAKS_PIN_ALLOW_FETCH=1, which only gitleakspin_report_sync (human-run bin/init-repo.sh) sets, so no launch or run executes it (#892)"
     },
     {
       "file": "bin/lib/gitleakspin.sh",
       "label": "curl",
       "count": 1,
-      "fate": "remove",
-      "reason": "the curl arm of the same live tag read"
+      "fate": "keep",
+      "reason": "the curl arm of the same tag read; gated by the same GITLEAKS_PIN_ALLOW_FETCH=1 allowance, so never reached from a launch or run (#892)"
     },
     {
       "file": "bin/lib/imagebuildlib/build.sh",

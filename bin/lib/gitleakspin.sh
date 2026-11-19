@@ -131,6 +131,7 @@ gitleakspin_claim_lock() {
 
 gitleakspin_refresh() {
   local cache lock now ttl latest prev
+  [[ "${GITLEAKS_PIN_ALLOW_FETCH:-}" = 1 ]] || return 0
   cache="$(gitleakspin_cache_file)"
   lock="${cache}.lock"
   now="$(date +%s 2>/dev/null)" || return 0
@@ -149,7 +150,7 @@ gitleakspin_refresh() {
 }
 
 gitleakspin_report_sync() {
-  gitleakspin_refresh || return 0
+  GITLEAKS_PIN_ALLOW_FETCH=1 gitleakspin_refresh || return 0
   gitleakspin_notice || return 0
   return 0
 }

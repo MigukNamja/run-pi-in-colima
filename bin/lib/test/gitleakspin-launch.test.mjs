@@ -74,42 +74,19 @@ test("#498 the launcher probe arms make zero calls and print no notice, even wit
   }
 });
 
-test("#498 a launch against a never-answering network still completes promptly — the refresh is backgrounded and bounded", async () => {
+test("#892 a launch makes no release-tag fetch, with or without a cache, even on a hanging network", () => {
   const dir = launcherSandbox();
   try {
-    const t0 = Date.now();
-    const t = launchLauncher(dir, "tui.sh", { env: { GH_MODE: "hang" } });
-    const wallT = Date.now() - t0;
-    assert.equal(t.status, 0, `tui.sh must not block on the hung fetch: ${t.stderr}`);
-    assert.ok(wallT < 5000, `tui.sh returned in ${wallT}ms — a blocking launch holds the caller past the 8s fetch timeout`);
-    assert.ok(!t.stdout.includes("gitleaks:"), "no cache, no claim — silence");
-    const callDeadline = Date.now() + 2000;
-    while (logLines(join(dir, "gh.log"), "releases/latest").length < 1 && Date.now() < callDeadline) await new Promise((r) => setTimeout(r, 25));
-    const callsT = logLines(join(dir, "gh.log"), "releases/latest").length;
-    assert.equal(callsT, 1, `the backgrounded refresh fired exactly once, got ${callsT}`);
-
-    const a = launchLauncher(dir, "afk.sh", { env: { GH_MODE: "hang" } });
-    const wallA = Date.now() - t0;
-    assert.equal(a.status, 0, `afk.sh must not block on the hung fetch: ${a.stderr}`);
-    assert.ok(wallA < 10000, `afk.sh full run returned ${wallA}ms after tui's start — a blocking refresh would stall on the 30s hang`);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("#565 a wedged gh auth status guard never holds the launcher: exit unaffected, the background refresh resolves near its bound", async () => {
-  const dir = launcherSandbox();
-  try {
-    const t0 = Date.now();
-    const t = launchLauncher(dir, "tui.sh", { env: { GH_AUTH_MODE: "hang", GITLEAKS_PIN_FETCH_TIMEOUT: "2" } });
-    const wallT = Date.now() - t0;
-    assert.equal(t.status, 0, `tui.sh must not block on the wedged guard: ${t.stderr}`);
-    assert.ok(wallT < 5000, `tui.sh returned in ${wallT}ms — a held pipe would wait out the stub's 30s hang`);
-    assert.ok(!t.stdout.includes("gitleaks:"), "no cache, no claim — silence");
-    const deadline = Date.now() + 20000;
-    while (Date.now() < deadline && !/latest=v8\.31\.0/.test(cacheBody(dir) || "")) await new Promise((r) => setTimeout(r, 100));
-    assert.match(cacheBody(dir) || "", /latest=v8\.31\.0/, "the background refresh completes within its bound — wedged guard killed, the curl arm answers");
-    assert.equal(existsSync(join(dir, `${CACHE_REL}.lock`)), false, "the lock is released after the bound kill");
+    for (const [name, env] of [["tui.sh", { GH_MODE: "hang" }], ["afk.sh", { GH_MODE: "hang" }], ["tui.sh", { GH_AUTH_MODE: "hang" }]]) {
+      const t0 = Date.now();
+      const r = launchLauncher(dir, name, { env });
+      assert.equal(r.status, 0, `${name}: ${r.stderr}`);
+      assert.ok(Date.now() - t0 < 5000, `${name} must not wait on the network`);
+      assert.ok(!r.stdout.includes("gitleaks:"), "no cache, no claim — silence");
+    }
+    assert.deepEqual(logLines(join(dir, "gh.log"), "releases/latest"), [], "no gh release call");
+    assert.equal(existsSync(join(dir, "gl.log")), false, "no curl arm call");
+    assert.equal(cacheBody(dir), null, "no cache written by a launch");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

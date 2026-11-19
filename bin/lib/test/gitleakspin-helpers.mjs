@@ -114,6 +114,7 @@ function moduleHarness({ stubs = [], env = {} } = {}) {
       HOME: join(dir, "home"),
       GH_LOG: join(dir, "gh.log"),
       GL_LOG: join(dir, "gl.log"),
+      GITLEAKS_PIN_ALLOW_FETCH: "1",
       ...env,
     }),
     run: (script) =>
