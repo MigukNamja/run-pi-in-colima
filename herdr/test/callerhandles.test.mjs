@@ -302,7 +302,7 @@ test("#421 endOfRunSync: the refusal shape — kind preflight, branch survives, 
     writeFileSync(join(h.dir, "base.txt"), "dirtied during the run\n");
     const errC = collector();
     const r = await endOfRunSync({ repoRoot: h.dir, out: errC.stream });
-    assert.deepEqual(keysOf(r), ["commits", "deleted", "detail", "kind", "outcome"]);
+    assert.deepEqual(keysOf(r), ["commits", "deleted", "detail", "kind", "outcome", "repair"]);
     assert.equal(r.outcome, "refused");
     assert.equal(r.kind, "preflight");
     assert.equal(r.deleted, false, "a refusal leaves the staging branch in place");
