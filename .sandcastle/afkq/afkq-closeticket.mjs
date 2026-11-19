@@ -38,17 +38,18 @@ export async function closeLandedTickets({ gh, root, state, out, errOut, preMerg
   const commits = revListWithSubjects(root, preMergeHead, head);
   for (const n of orderedIssueNumbers(commits)) {
     state.landed.add(n);
+    state.runLanded.add(n);
     await closeLandedTicket({ gh, state, out, errOut, head, commits, hostBranch, viaParam, rebaseFrom, n, imagePaths });
   }
   persistDeepRequired({ root, state, minTickets: deepMinTickets, errOut });
 }
 
 export function persistDeepRequired({ root, state, minTickets, errOut }) {
-  if (state.landed.size < minTickets) return;
+  if (state.runLanded.size < minTickets) return;
   try {
     writeDeepRequired(root, {
       requiredAt: new Date().toISOString(),
-      landed: state.landed.size,
+      landed: state.runLanded.size,
       minTickets,
       pending: [],
       source: "ticket close",

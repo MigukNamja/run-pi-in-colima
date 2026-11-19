@@ -44,6 +44,7 @@ export function loopState(startedAt) {
     banners: { open: new Map(), detach: null },
     tried: new Set(),
     landed: new Set(),
+    runLanded: new Set(),
     ...pickState(),
     tickets: 0,
     pendingAbsorb: false,

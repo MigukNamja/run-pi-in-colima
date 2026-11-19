@@ -87,7 +87,7 @@ export function boundarySyncArgs({ root, onLanded, errOut, state, suiteGate, sha
     ...(gateStaging ? { gateStaging: true } : {}),
     onLanded,
     out: errOut,
-    landedTickets: state.landed,
+    landedTickets: state.runLanded,
     ...(suiteGate ? { suiteGate } : {}),
     ...(shapeGate ? { shapeGate } : {}),
     ...(deepGate ? { deepGate } : {}),
@@ -105,7 +105,7 @@ export async function runLaunchPhases({ root, sandbox, hooks, probeGate, probeSa
   const probeOutcome = await probePhase({ root, sandbox, hooks, probeGate, probeSandbox, baseline, night, now, errOut, out, outboxDir, state, summary, gh: turn.ghFn, turn, stop });
   if (probeOutcome.stopped) return { stopped: true, exit: probeOutcome.exit };
   const probe = probeOutcome.probe;
-  const floor = computeInvocationFloor({ root, baseline, candidate: null, suiteGate, shapeGate, deepGate, deepDefaults, landed: state.landed, staged: state.staged });
+  const floor = computeInvocationFloor({ root, baseline, candidate: null, suiteGate, shapeGate, deepGate, deepDefaults, landed: state.runLanded, staged: state.staged });
   night.floor = floor;
   const candidateOutcome = await candidatePhase({
     root,
@@ -126,7 +126,7 @@ export async function runLaunchPhases({ root, sandbox, hooks, probeGate, probeSa
     minutesValue,
     startedAt: state.startedAt,
     initialFloor: floor,
-    computeFloor: (candidate) => computeInvocationFloor({ root, baseline, candidate, suiteGate, shapeGate, deepGate, deepDefaults, landed: state.landed, staged: state.staged }),
+    computeFloor: (candidate) => computeInvocationFloor({ root, baseline, candidate, suiteGate, shapeGate, deepGate, deepDefaults, landed: state.runLanded, staged: state.staged }),
     stop,
   });
   if (candidateOutcome.stopped) return { stopped: true, exit: candidateOutcome.exit };
