@@ -73,6 +73,17 @@ test("#701 both prompt surfaces require the code-review step with an exact Revie
   assert.match(template, /review: unavailable — <why>/);
 });
 
+test("#900 both prompt surfaces close the skip excuses: no exemption, no stand-in, unavailable only after an errored call", () => {
+  const p = buildTicketPrompt({ issue: { number: 900, title: "t", body: "b" }, recentCommits: [], reviewBase: "0123456789abcdef0123456789abcdef01234567" });
+  const template = readFileSync(join(ROOT, ".sandcastle", "prompt.md"), "utf8");
+  for (const text of [p, template]) {
+    assert.match(text, /No ticket is exempt: a pure relocation or a small diff still gets the call/);
+    assert.match(text, /an inline review or a subagent of your own is not the call/);
+    assert.match(text, /only for a call that returned an error/);
+    assert.match(text, /the whole ticket is redone/);
+  }
+});
+
 test("#701 the shipped afkqueue twin is byte-identical to its source", () => {
   assert.ok(
     queueModuleNames().every((f) => readFileSync(join(ROOT, ".sandcastle", f)).equals(readFileSync(join(ROOT, "afk-run", "src", f)))),
