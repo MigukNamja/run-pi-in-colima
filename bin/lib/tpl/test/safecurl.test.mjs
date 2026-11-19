@@ -70,7 +70,7 @@ const CURL_ALLOWED = {
 };
 
 test("no tracked script outside the wrapper runs a bare curl, and the exemptions stay live", () => {
-  const r = spawnSync("git", ["grep", "-nE", "(^|[;|&(`]|\\$\\(|then |do |! |if )[[:space:]]*(nd_bounded [^ ]+ )?curl ", "--", "bin", "afk-run/src", "vito/*.sh", "vito/**/*.sh", ":!bin/lib/tpl/done-summary.tpl", ":(exclude,glob)bin/**/test/**"], { cwd: ROOT, encoding: "utf8" });
+  const r = spawnSync("git", ["grep", "-nE", "(^|[;|&(`]|\\$\\(|then |do |! |if )[[:space:]]*(nd_bounded [^ ]+ )?curl ", "--", "bin", "afk-run/src", "vito/*.sh", "vito/**/*.sh", ":(exclude,glob)bin/**/test/**"], { cwd: ROOT, encoding: "utf8" });
   const hits = r.stdout.split("\n").filter((l) => l && !/^[^:]+:\d+:\s*#/.test(l));
   const files = new Set(hits.map((l) => l.split(":")[0]));
   const bare = [...files].filter((f) => !(f in CURL_ALLOWED));
