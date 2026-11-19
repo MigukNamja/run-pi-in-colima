@@ -23,6 +23,7 @@
     ".complexity-baseline.json",
     ".filelength-baseline.json", ".prefixgroup-baseline.json",
     ".functionlength-baseline.json",
+    ".repowise/health-rules.json",
     ".githooks/",
     ".github/"
   ],
