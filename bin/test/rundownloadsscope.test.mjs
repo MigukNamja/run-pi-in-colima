@@ -29,7 +29,7 @@ function injected(file, line) {
   }
 }
 
-test("#893 an injected curl, npx --yes or an npm install fails the scan in each newly covered file kind", () => {
+test("#893 an injected curl, npx --yes or a registry install fails the scan in each newly covered file kind", () => {
   for (const file of ["afk-run/src/x.mjs", ".sandcastle/x.mts", "bin/lib/afkslicelib/renderbuild.sh", "package.json"]) {
     for (const line of INJECTIONS) {
       assert.ok(Object.keys(injected(file, line)).length > 0, `${file} must flag: ${line}`);
