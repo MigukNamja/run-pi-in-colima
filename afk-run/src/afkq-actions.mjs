@@ -2,6 +2,7 @@ import { findOpenMergeBlockedBugs, isAgentActionable } from "./afkbugbody.mjs";
 import { refusalStop } from "./afkoutcome.mjs";
 import { notePick, parkedTickets } from "./afkpick.mjs";
 import { pickNext } from "./afkq-close.mjs";
+import { settleLandedTicket } from "./afkq-closeticket.mjs";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { MS_PER_MINUTE, STOP_FILE } from "./afkq-constants.mjs";
@@ -66,11 +67,11 @@ export function ticketBudgetAction(state, maxTickets) {
   return null;
 }
 
-export async function pickOrStop({ gh, root, state, errOut }) {
+export async function pickOrStop({ gh, root, state, summary, errOut }) {
   try {
     const parked = parkedTickets(root, state, errOut);
     const skipped = new Map();
-    const pick = await pickNext(gh, { repoRoot: root, tried: state.tried, landed: state.landed, staged: state.staged, parked, skipped });
+    const pick = await pickNext(gh, { repoRoot: root, tried: state.tried, landed: state.landed, staged: state.staged, parked, skipped, onLanded: summary ? (n) => settleLandedTicket({ gh, root, state, summary, errOut, n }) : null });
     notePick(state, pick, skipped, errOut);
     return { pick };
   } catch (e) {
@@ -107,12 +108,12 @@ export function earlyAction({ state, maxTickets, maxMinutes, floor, now, root })
   return retryAction(state) ?? resyncAction(state) ?? repairResumeAction(state) ?? absorbAction(state) ?? stopFileAction(root) ?? ticketBudgetAction(state, maxTickets);
 }
 
-export async function nextAction({ state, maxTickets, maxMinutes, floor, now, gh, root, errOut, beforePick = null }) {
+export async function nextAction({ state, maxTickets, maxMinutes, floor, now, gh, root, errOut, summary = null, beforePick = null }) {
   const early = earlyAction({ state, maxTickets, maxMinutes, floor, now, root });
   if (early) return early;
   const absorbEarly = beforePick?.();
   if (absorbEarly) return absorbEarly;
-  const { pick, action } = await pickOrStop({ gh, root, state, errOut });
+  const { pick, action } = await pickOrStop({ gh, root, state, summary, errOut });
   if (action) return action;
   if (pick.picked) {
     state.tried.add(pick.issue.number);

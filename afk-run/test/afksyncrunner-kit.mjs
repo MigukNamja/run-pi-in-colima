@@ -51,7 +51,7 @@ export function fixture() {
     },
     commitOn: (file = null) => {
       git(["checkout", "-q", "-B", BRANCH]);
-      writeFileSync(join(dir, file ?? `f-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.txt`), "work\n");
+      writeFileSync(join(dir, file ?? `f-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.txt`), file?.endsWith(".mjs") ? "export const work = 1;\n" : "work\n");
       git(["add", "-A"]);
       git(["commit", "-q", "-m", "agent work"]);
       const tip = git(["rev-parse", "HEAD"]).stdout.trim();

@@ -72,6 +72,7 @@ export function mergeBlockedLabel(kind) {
     case "hook":
     case "container":
     case "coverage":
+    case "freeids":
       return "ready-for-agent";
     case "untraceable":
       return "ready-for-human";

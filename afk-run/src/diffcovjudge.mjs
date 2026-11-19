@@ -43,9 +43,15 @@ export function judgeDiffPaths(diffLines, twins, skipped) {
 }
 
 export function judgeDiff({ root, base, head }) {
-  const skipped = { nonCandidates: 0, outOfScope: 0, twinsRemapped: 0, exemptShell: 0 };
+  const skipped = { nonCandidates: 0, outOfScope: 0, twinsRemapped: 0, exemptShell: 0, movedLines: 0 };
   const judgement = judgeDiffPaths(addedLinesByFile({ root, base, head }), twinMapFromTreeish(root, head), skipped);
   return { ...judgement, skipped };
+}
+
+function dropExempt(candidates, moved) {
+  let dropped = 0;
+  for (const line of moved ?? []) if (candidates.delete(line)) dropped += 1;
+  return dropped;
 }
 
 function candidateLineSet(lines, diffLines) {
@@ -58,13 +64,14 @@ function candidateLineSet(lines, diffLines) {
   return set;
 }
 
-export function candidateAndUncovered({ root, head, judged, da, skipped }) {
+export function candidateAndUncovered({ root, head, judged, da, skipped, exempt = new Map() }) {
   const uncovered = [];
   const unmeasuredFiles = [];
   let judgedCandidates = 0;
   for (const [path, entry] of judged) {
     const texts = lineTexts(root, path, head);
     const candidates = candidateLineSet(texts, entry.diffLines);
+    skipped.movedLines += dropExempt(candidates, exempt.get(path));
     skipped.nonCandidates += entry.diffLines.size - candidates.size;
     judgedCandidates += candidates.size;
     const counts = da.get(path);

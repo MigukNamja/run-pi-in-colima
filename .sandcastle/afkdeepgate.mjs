@@ -18,24 +18,25 @@ export function deepGateMisconfigRefusal(gate) {
 
 export function deepProgressLine({ gate, tickets }) {
   return (
-    `==> The AFK run's sync is running the host full system test before landing — the publish takes the run's distinct landed tickets to ${tickets}, at or past the ${gate.minTickets}-ticket threshold (AFK_DEEP_MIN_TICKETS) — ` +
-    `RPI_E2E=1 bash test/e2e/smoke.sh runs in a throwaway worktree, up to ${gate.timeoutSecs}s, output captured (silence here is expected; a docker-less host fails the gate with its named did-not-run refusal).\n`
+    `==> The AFK run's sync is running the host full system test before landing.\n` +
+    `==> The AFK run's sync: ${tickets} tickets, threshold ${gate.minTickets} (AFK_DEEP_MIN_TICKETS).\n` +
+    `==> The AFK run's sync: RPI_E2E=1 bash test/e2e/smoke.sh, up to ${gate.timeoutSecs}s.\n`
   );
 }
 
 export function deepMarkerLine({ gate, tickets }) {
   return (
-    `==> The AFK run's sync requires the host full system test before landing — the deepRequired marker stands (written when the run's distinct landed tickets reached ${tickets}; the threshold is ${gate.minTickets}) — ` +
-    `only a pass against the publishable head clears it; a crash, a timeout, a failed repair, or a process restart leaves it set.\n`
+    `==> The AFK run's sync requires the host full system test before landing.\n` +
+    `==> The AFK run's sync: ${tickets} tickets, threshold ${gate.minTickets} (AFK_DEEP_MIN_TICKETS).\n` +
+    `==> The AFK run's sync: the deepRequired marker stands until a pass.\n`
   );
 }
 
-export function deepReuseLine({ branch, pass, treeKeyed = false }) {
-  return treeKeyed
-    ? `==> The AFK run's sync reuses the recorded deep-gate pass for ${branch} (${(pass.tip || "").slice(0, 12)}, recorded ${pass.testedAt}) — the record keys on the tree oid: the rebased tree and the base it was tested against are unchanged, so the deep requirement stands satisfied; ` +
-      `a different tree or a base movement moves a key and forces a rerun.\n`
-    : `==> The AFK run's sync reuses the recorded deep-gate pass for ${branch} (${(pass.tip || "").slice(0, 12)}, recorded ${pass.testedAt}) — the tested tree of the publishable head and both tips are unchanged, so the deep requirement stands satisfied; ` +
-      `a repair commit, a reconciliation, or base movement moves a key and forces a rerun.\n`;
+export function deepReuseLine({ branch, pass }) {
+  return (
+    `==> The AFK run's sync reuses the recorded deep-gate pass for ${branch}.\n` +
+    `==> The AFK run's sync: tip ${(pass.tip || "").slice(0, 12)}, tested ${pass.testedAt}.\n`
+  );
 }
 
 export function deepSkipRefusal({ skipReason, tail }) {

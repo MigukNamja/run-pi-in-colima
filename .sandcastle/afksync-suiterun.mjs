@@ -26,21 +26,18 @@ export async function runMergedSuite({ wt, gate, logPath, verifyLog = null, deny
 }
 
 export function gateProgressLine({ branch, hostBranch, gate, ff, rebase = false }) {
-  const judge = rebase
-    ? `${branch} rebases onto ${hostBranch}'s tip (one gated attempt; a conflict falls back to the gated reconcile merge) — the publishable tree is the rebased tree`
-    : ff
-      ? `${branch} fast-forwards ${hostBranch} — the publishable tree is the staging tip's tree`
-      : `${branch} is ahead of ${hostBranch} and the merge is not a fast-forward — the publishable tree is the merged tree`;
+  const what = rebase ? "rebased" : ff ? "whole" : "merged";
+  const rebaseLine = rebase ? `==> The AFK run's sync: ${branch} rebases onto ${hostBranch}'s tip (one gated attempt).\n` : "";
   return (
-    `==> The AFK run's sync is ${rebase ? "testing the rebased tree before landing" : ff ? "testing the whole tree before landing" : "testing the merged tree before landing"} — ${judge}; ` +
-    `dependency install + the whole-tree gate (CI=true npm run verify -- --all --strict) run in a throwaway worktree, up to ${gate.timeoutSecs}s each, output captured (silence here is expected).\n`
+    `==> The AFK run's sync is testing the ${what} tree before landing.\n` +
+    rebaseLine +
+    `==> The AFK run's sync: install + verify, up to ${gate.timeoutSecs}s each, quiet.\n`
   );
 }
 
-export function suiteReuseLine({ branch, pass, treeKeyed = false }) {
-  return treeKeyed
-    ? `==> The AFK run's sync reuses the recorded whole-tree pass for ${branch} (${(pass.tip || "").slice(0, 12)}, recorded ${pass.testedAt}) — the record keys on the tree oid: the rebased tree and the base it was tested against are unchanged, so the gate stands; ` +
-      `a different tree or a base movement moves a key and forces a rerun.\n`
-    : `==> The AFK run's sync reuses the recorded whole-tree pass for ${branch} (${(pass.tip || "").slice(0, 12)}, recorded ${pass.testedAt}) — the tested tree of the publishable head and both tips are unchanged, so the gate stands; ` +
-      `a repair commit, a reconciliation, or base movement moves a key and forces a rerun.\n`;
+export function suiteReuseLine({ branch, pass }) {
+  return (
+    `==> The AFK run's sync reuses the recorded whole-tree pass for ${branch}.\n` +
+    `==> The AFK run's sync: tip ${(pass.tip || "").slice(0, 12)}, tested ${pass.testedAt}.\n`
+  );
 }

@@ -95,4 +95,4 @@ export function tempMirror(files, opts = {}) {
 }
 
 export const runMirror = (dir, args, env = {}) =>
-  spawnSync("bash", [".github/scripts/verify-local.sh", ...args], { cwd: dir, encoding: "utf8", env: { ...process.env, ...env } });
+  spawnSync("bash", [".github/scripts/verify-local.sh", ...args], { cwd: dir, encoding: "utf8", env: { ...process.env, VERIFY_SOFT_FILE: "", ...env } });

@@ -21,7 +21,7 @@ test("#542 a standing deepRequired marker gates a landing with no threshold cros
     const marks = readFileSync(marksPath, "utf8").trim().split("\n");
     assert.equal(marks.length, 1, "the standing marker gates the landing even though the count is 2");
     assert.match(stderr, /the deepRequired marker stands/, "the marker case announces itself, distinct from the threshold case");
-    assert.match(stderr, /written when the run's distinct landed tickets reached 5/);
+    assert.match(stderr, /5 tickets, threshold 5/);
     assert.equal(existsDeep(h, "deepRequired"), false, "the pass clears the marker a crash left behind");
   } finally {
     h.cleanup();

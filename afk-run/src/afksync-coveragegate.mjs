@@ -54,7 +54,12 @@ export function coverageBasisRefusalFor({ root, tree, gateKeys }) {
   return { base, lcov };
 }
 
-export async function runCoverageGate({ root, tree, gateKeys = null, gate, out }) {
+function strandArgs(gateKeys, commit) {
+  const strand = gateKeys?.tip || commit;
+  return strand ? ["--strand", strand] : [];
+}
+
+export async function runCoverageGate({ root, tree, gateKeys = null, commit = null, gate, out }) {
   const misconfig = coverageMisconfigRefusal(gate);
   if (misconfig) return misconfig;
   const basis = coverageBasisRefusalFor({ root, tree, gateKeys });
@@ -67,7 +72,7 @@ export async function runCoverageGate({ root, tree, gateKeys = null, gate, out }
   try {
     const step = await runGateCommand({
       cwd: root,
-      argv: ["node", coverageCliPath(), "--root", root, "--base", base, "--head", tree, "--lcov", lcov, "--json", verdictPath],
+      argv: ["node", coverageCliPath(), "--root", root, "--base", base, "--head", tree, "--lcov", lcov, ...strandArgs(gateKeys, commit), "--json", verdictPath],
       timeoutSecs: gate.timeoutSecs,
       logPath,
     });

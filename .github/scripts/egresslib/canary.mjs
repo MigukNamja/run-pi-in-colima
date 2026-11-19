@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { boundedSpawnSync, CONTAINER_NAME_PREFIX } from "./probe.mjs";
 import { dockerArgv } from "./wrap.mjs";
 
