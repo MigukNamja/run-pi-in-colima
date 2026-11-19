@@ -77,7 +77,7 @@ export function startupStrandOwner(root) {
   return tickets.length === 1 && allPrefixed ? { ticket: tickets[0], startTip: null } : null;
 }
 
-const SETTLED = { repairFailures: 0, carriedFailures: 0, strand: null, lastRefusal: null, repairExtraUsed: false, repairPending: false, repairBugNumber: null, resyncPending: false, pendingAbsorb: false, absorbUsed: false, retryAction: null, retryAttempts: 0, lastRejection: null, consecutiveFailures: 0, consecutiveRefusals: 0, refusalStopReason: null };
+const SETTLED = { repairFailures: 0, carriedFailures: 0, strand: null, lastRefusal: null, repairSessions: 0, repairPending: false, repairBugNumber: null, resyncPending: false, pendingAbsorb: false, absorbUsed: false, retryAction: null, retryAttempts: 0, lastRejection: null, consecutiveFailures: 0, consecutiveRefusals: 0, refusalStopReason: null };
 
 export async function parkSpentStrand({ gh, root, state, sync, failures, file, errOut }) {
   if (!repairBudgetSpent(failures + state.carriedFailures) || !parkCandidateKind(sync.kind)) return null;

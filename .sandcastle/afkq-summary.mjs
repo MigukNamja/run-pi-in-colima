@@ -48,7 +48,7 @@ export function loopState(startedAt) {
     pendingAbsorb: false,
     absorbUsed: false,
     earlyAbsorbUsed: false,
-    repairExtraUsed: false,
+    repairSessions: 0,
     probeRepairUsed: false,
     repairPending: false,
     repairBugNumber: null,

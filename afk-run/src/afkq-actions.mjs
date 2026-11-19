@@ -1,3 +1,4 @@
+import { repairSessionsLeft } from "./afkparked.mjs";
 import { findOpenMergeBlockedBugs, isAgentActionable } from "./afkbugbody.mjs";
 import { refusalStop } from "./afkoutcome.mjs";
 import { notePick, parkedTickets } from "./afkpick.mjs";
@@ -16,7 +17,7 @@ export async function drainedQueueRepair({ state, gh, errOut }) {
     if (!actionable) return null;
     state.tried.add(actionable.number);
     state.repairBugNumber = actionable.number;
-    state.repairExtraUsed = true;
+    state.repairSessions++;
     errOut.write(`AFK queue: no next ticket, but merge-blocked bug #${actionable.number} is open — running ONE repair session for the stranded commits before ending.\n`);
     return actionable;
   } catch (e) {
@@ -83,7 +84,7 @@ export async function pickOrStop({ gh, root, state, summary, errOut }) {
 
 export async function drainedQueueAction({ state, gh, pick, errOut }) {
   if (state.consecutiveRefusals > 0) return { mode: "stop", stopReason: state.refusalStopReason, exitCode: 1 };
-  const repairBug = state.repairExtraUsed ? null : await drainedQueueRepair({ state, gh, errOut });
+  const repairBug = repairSessionsLeft(state.repairSessions) ? await drainedQueueRepair({ state, gh, errOut }) : null;
   if (repairBug) return { mode: "repair", pick: null, repairBug };
   return { mode: "stop", stopReason: pick.reason, exitCode: 0 };
 }

@@ -1,3 +1,4 @@
+import { REPAIR_BUDGET, repairSessionsLeft } from "./afkparked.mjs";
 import { forbiddenWorkWarning, refusalAttributionText, refusalBlame } from "./afkblame.mjs";
 import { fileOrUpdateMergeBlockedBug } from "./afkmergebug.mjs";
 import { earlyRefusalOutcome, noteStrand, strandBase } from "./afkparkflow.mjs";
@@ -110,10 +111,10 @@ function nonFfOutcome({ sync, mode, state, summary, errOut }) {
 
 function repairOutcome({ sync, mode, state, errOut }) {
   if (mode !== "ticket") state.repairFailures++;
-  state.repairExtraUsed = true;
+  state.repairSessions++;
   state.repairPending = true;
   errOut.write(
-    `AFK queue: the boundary refused (${sync.kind ?? "unknown"}) — exactly one repair session is spent on it this invocation; the budget is then spent.\n`,
+    `AFK queue: the boundary refused (${sync.kind ?? "unknown"}) — repair session ${state.repairSessions} of ${REPAIR_BUDGET} is bought for it this invocation.\n`,
   );
   return { next: "continue" };
 }
@@ -136,7 +137,7 @@ export async function applySyncOutcome({ sync, mode, state, summary, errOut, tur
   const early = await earlyRefusalOutcome({ turn, state, summary, refusal: state.lastRefusal, failures: state.repairFailures + Number(mode !== "ticket"), file: fileOrUpdateMergeBlockedBug });
   if (early) return early;
   if (sync.kind === "non-ff") return nonFfOutcome({ sync, mode, state, summary, errOut });
-  if (mergeBlockedLabel(sync.kind ?? "unknown") === "ready-for-agent" && !state.repairExtraUsed) return repairOutcome({ sync, mode, state, errOut });
+  if (mergeBlockedLabel(sync.kind ?? "unknown") === "ready-for-agent" && repairSessionsLeft(state.repairSessions)) return repairOutcome({ sync, mode, state, errOut });
   return refusedOutcome({ sync, mode, state, summary });
 }
 

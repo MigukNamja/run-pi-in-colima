@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { REPAIR_BUDGET } from "./afkparked.mjs";
 import { STAGING_BRANCH } from "./afksync.mjs";
 import { isWatchdogKill } from "./watchdogcapture.mjs";
 
@@ -109,7 +110,7 @@ export function buildRepairPrompt({ bugNumber = null, refusalKind = null, hostBr
     [
       aim,
       ...previousAttemptLines(previousAttempt),
-      "You get exactly one repair attempt this invocation — make the staging branch a fast-forward of main with the suite green, then end; the boundary re-verifies and lands.",
+      `You get at most ${REPAIR_BUDGET} repair attempts this invocation, this one included — make the staging branch a fast-forward of main with the suite green, then end; the boundary re-verifies and lands.`,
     ].join("\n")
   );
 }

@@ -58,18 +58,18 @@ test("#542 a red deep gate at the boundary refuses the landing: the run is not s
     for (const n of [101, 102, 103, 104]) commitLandedTicket(h, n);
     const gh = fakeGh({ issues: [{ number: 260, title: "the crossing ticket" }] });
     const prompts = [];
-    const run = fakeRun(h, [() => h.commitStaging("#260: the crossing work"), () => {}], prompts);
+    const run = fakeRun(h, [() => h.commitStaging("#260: the crossing work"), () => {}, () => {}], prompts);
     const { r, out, err } = await runQ(h, { gh, run, deepGate: { argv: ["sh", "-c", "echo deep-explosion >&2; exit 7"], minTickets: 5, timeoutSecs: 5 } });
     assert.equal(r.exitCode, 1, `the run ends failed: out=${out} err=${err}`);
     assert.equal(r.summary.failed >= 1, true, "the refusal is a failure, not a success declaration");
     assert.deepEqual(gh.closes.map((c) => c.number), [], "nothing landed — the crossing ticket stays open");
-    assert.equal(prompts.length, 2, "the ticket session ran, then the refusal's one repair session");
+    assert.equal(prompts.length, 3, "the ticket session ran, then the refusal's two repair sessions");
     assert.match(prompts[1], /classified reason: deep/, "the repair row names the deep gate as the refusal's reason");
     const rec = JSON.parse(readFileSync(join(h.dir, ".sandcastle", "deepRequired"), "utf8"));
     assert.equal(rec.landed, 5, "the failed gate leaves the marker set");
     const bug = gh.creates.find((c) => /merge/i.test(c.title ?? ""));
     assert.ok(bug, "the stranded commits file the merge-blocked bug");
-    assert.ok((bug.labels ?? []).includes("ready-for-agent"), "the deep refusal's bug is ready-for-agent — the next session repairs it");
+    assert.ok((bug.labels ?? []).includes("ready-for-human"), "two failed repair sessions spend the budget: the exit sweep hands the deep refusal's bug to a human");
   } finally {
     h.cleanup();
   }
@@ -112,11 +112,11 @@ test("#853 a real red is not retried and keeps the repair session", async () => 
   const h = fixture();
   try {
     const { counter, gate } = networkGate(h.dir, "echo assertion-failed >&2; exit 7");
-    const { r, out, err, prompts, gh } = await crossingRun(h, gate, [() => {}]);
+    const { r, out, err, prompts, gh } = await crossingRun(h, gate, [() => {}, () => {}]);
     assert.equal(r.exitCode, 1);
     assert.deepEqual(gh.closes.map((c) => c.number), []);
-    assert.equal(prompts.length, 2, "the repair session ran");
-    assert.equal(runsOf(counter), 2, "one run at the boundary, one over the repaired tree — never an in-place retry");
+    assert.equal(prompts.length, 3, "both repair sessions ran");
+    assert.equal(runsOf(counter), 3, "one run at the boundary, one per repaired tree — never an in-place retry");
     assert.doesNotMatch(out + err, /transient network failure/);
   } finally {
     h.cleanup();
