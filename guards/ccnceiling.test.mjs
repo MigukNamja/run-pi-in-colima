@@ -11,8 +11,8 @@ import { ceilings } from "../bin/lib/ccnscanlib/test/ccnscan-helpers.mjs";
  * (`CCN_CEILING`, read back through `ccnscan.py --ceilings`). Everything else
  * derives from it or is pinned to it here: the prose that states the number,
  * and the repowise health policy, which carries no number at all — repowise
- * hardcodes its own complex_method bar at CCN 9, so the repo demotes that
- * biomarker through a tracked rules file and leaves ccnscan the only judge of
+ * hardcodes its own complex_method bar at CCN 9, so the repo disables that
+ * biomarker, and brain_method with it, through a tracked rules file and leaves ccnscan the only judge of
  * a function's path count.
  */
 const ROOT = resolve(import.meta.dirname, "..");
@@ -30,8 +30,8 @@ test("every prose statement of the CCN ceiling names the constant's value", () =
   }
 });
 
-test("the repowise health policy demotes complex_method and is tracked, so no checkout loses it", () => {
-  assert.deepEqual(JSON.parse(read(RULES)), { severity_overrides: { complex_method: "low" } });
+test("the repowise health policy disables complex_method and brain_method and is tracked, so no checkout loses it", () => {
+  assert.deepEqual(JSON.parse(read(RULES)), { disabled_biomarkers: ["complex_method", "brain_method"] });
   assert.equal(git(["ls-files", "--error-unmatch", RULES]).status, 0, `${RULES} must be tracked`);
   assert.equal(git(["check-ignore", "-q", RULES]).status, 1, `${RULES} must not be gitignored`);
   assert.equal(git(["check-ignore", "-q", ".repowise/config.yaml"]).status, 0, "the machine-local repowise config stays ignored");

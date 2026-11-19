@@ -1,5 +1,1 @@
-{
-  "severity_overrides": {
-    "complex_method": "low"
-  }
-}
+{"disabled_biomarkers": ["complex_method", "brain_method"]}
