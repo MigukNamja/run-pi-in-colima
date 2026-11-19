@@ -49,10 +49,12 @@ function scriptLines(text) {
   return Object.values(JSON.parse(text).scripts ?? {}).join("\n");
 }
 
+const UNTRACKED_DIRS = new Set(["worktrees", "logs", "node_modules", "pi-sessions"]);
+
 function sourceFiles(root, dir) {
   return readdirSync(`${root}/${dir}`, { withFileTypes: true }).flatMap((e) => {
     const rel = `${dir}/${e.name}`;
-    if (e.isDirectory()) return sourceFiles(root, rel);
+    if (e.isDirectory()) return UNTRACKED_DIRS.has(e.name) ? [] : sourceFiles(root, rel);
     return /\.m[jt]s$/.test(e.name) ? [rel] : [];
   });
 }
