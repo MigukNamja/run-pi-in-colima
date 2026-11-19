@@ -71,6 +71,18 @@ test("#873: an agent note recording review: unavailable or a blocked status is a
   }
 });
 
+test("#830: a later review line supersedes an earlier review: unavailable note", async () => {
+  const comments = [
+    { number: 900, body: "review: unavailable — trivial follow-up" },
+    { number: 900, body: "review: 3 findings, fixed 0" },
+  ];
+  const { gh } = await drive((h) => h.commitMain("#900: done"), { comments });
+  assert.deepEqual(gh.closes.map((c) => c.number), [900]);
+  assert.equal(gh.edits.length, 0);
+  const last = await drive((h) => h.commitMain("#900: done"), { comments: comments.slice().reverse() });
+  assert.equal(last.gh.closes.length, 0);
+});
+
 test("#873: a revert of the ticket's commit on main is ambiguous", async () => {
   const { gh } = await drive((h) => {
     h.commitMain("#900: done");
