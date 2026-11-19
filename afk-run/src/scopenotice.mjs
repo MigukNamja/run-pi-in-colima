@@ -11,12 +11,10 @@ import { fileURLToPath } from "node:url";
 import { classifyPath } from "./diffcov.mjs";
 import { humanOnlySetting } from "./afkq/afkq-settings.mjs";
 import { fitLines } from "./afkq/afkq-consoleline.mjs";
+import { lockedSet, refusalOf, scopeParts } from "./afkq/afkq-scopeguard.mjs";
 
 export const NOTICE_PREFIX = "==> AFK landings: ";
 
-const FENCE_OPEN = /^```paths[ \t]*$/;
-const FENCE_ANY = /^```/;
-const COMMENT = /^#/;
 const GLOB = /[*?[\]]/;
 
 const usage = () =>
@@ -24,17 +22,7 @@ const usage = () =>
   "       lists the open ready-for-agent queue once and prints the tickets whose declared scope needs a human landing (advisory, exit 0 either way)";
 
 export function scopeBlockFromBody(body) {
-  const lines = String(body ?? "").split("\n");
-  const start = lines.findIndex((line) => FENCE_OPEN.test(line.trim()));
-  if (start < 0) return null;
-  const closeAt = lines.findIndex((line, i) => i > start && FENCE_ANY.test(line.trim()));
-  const declared = [];
-  for (const raw of lines.slice(start + 1, closeAt < 0 ? lines.length : closeAt)) {
-    const path = raw.trim();
-    if (path === "" || COMMENT.test(path)) continue;
-    declared.push(path);
-  }
-  return declared;
+  return scopeParts(body)?.paths ?? null;
 }
 
 export function classifyDeclared(paths) {
@@ -66,7 +54,19 @@ function declaredFor(issues) {
   return { needsHuman, globs };
 }
 
-export function landingsLines(issues, humanOnly = true) {
+function overlapLines(issues, root) {
+  const locked = lockedSet(root, { write() {} });
+  if (locked === null) return [];
+  const lines = [];
+  for (const issue of issues) {
+    const refusal = refusalOf(issue.body, locked);
+    if (refusal === null) continue;
+    lines.push(...fitLines(`${NOTICE_PREFIX}#${issue.number} the night will refuse it: ${[...refusal.overlap, ...refusal.errors].join("; ")}`));
+  }
+  return lines;
+}
+
+export function landingsLines(issues, humanOnly = true, root = null) {
   if (!Array.isArray(issues) || issues.length === 0) return [];
   const { needsHuman: declaredHuman, globs } = declaredFor(issues);
   const needsHuman = humanOnly ? declaredHuman : [];
@@ -79,6 +79,7 @@ export function landingsLines(issues, humanOnly = true) {
   if (globs.length > 0) {
     for (const glob of globs) lines.push(...fitLines(`${NOTICE_PREFIX}${glob} is a glob; declare literal paths`));
   }
+  if (humanOnly && root !== null) lines.push(...overlapLines(issues, root));
   return lines;
 }
 
@@ -145,7 +146,7 @@ export function main(argv = process.argv.slice(2), out = process.stdout, errOut 
     return 0;
   }
   const issues = listQueueIssues(parsed);
-  for (const line of landingsLines(issues ?? [], humanOnlySetting(process.env.AFK_HUMAN_ONLY).on)) out.write(`${line}\n`);
+  for (const line of landingsLines(issues ?? [], humanOnlySetting(process.env.AFK_HUMAN_ONLY).on, parsed.root)) out.write(`${line}\n`);
   return 0;
 }
 

@@ -3,6 +3,7 @@ import { MERGE_BLOCKED_TITLE } from "../afkbugbody.mjs";
 import { pickVerdict } from "../afkpick.mjs";
 import { ghBlockedBy, ghIssueList } from "./afkq-gh.mjs";
 import { landedIssueNumbers } from "./afkq-setup.mjs";
+import { scopeFilter } from "./afkq-scopeguard.mjs";
 
 function viaLineFor({ via, head, rebaseFrom }) {
   return (
@@ -45,12 +46,14 @@ async function skippedBeforeBlockers(issue, { sets, landedSet, onLanded }) {
   return held || landedSet.has(issue.number) || String(issue.title ?? "").startsWith(MERGE_BLOCKED_TITLE);
 }
 
-export async function pickNext(gh, { repoRoot, tried = new Set(), landed = null, staged = new Set(), parked = new Set(), skipped = null, onLanded = null, onUmbrella = null } = {}) {
+export async function pickNext(gh, { repoRoot, tried = new Set(), landed = null, staged = new Set(), parked = new Set(), skipped = null, onLanded = null, onUmbrella = null, humanOnly = false, errOut = process.stderr } = {}) {
   const open = (await ghIssueList(gh)).sort((a, b) => a.number - b.number);
   if (open.length === 0) return { picked: false, reason: "queue drained" };
   const landedSet = landed ?? landedIssueNumbers(repoRoot);
+  const refuses = scopeFilter({ gh, humanOnly, repoRoot, tried, errOut });
   for (const issue of open) {
     if (await skippedBeforeBlockers(issue, { sets: { tried, staged, parked }, landedSet, onLanded })) continue;
+    if (await refuses(issue)) continue;
     const verdict = await pickVerdict(gh, issue.number, { blockedBy: await ghBlockedBy(gh, issue.number), staged, parked });
     if (verdict.pickable && (await onUmbrella?.(issue)) !== "skip") return { picked: true, issue, relied: verdict.relied };
     if (verdict.parkedRoot !== null && skipped) skipped.set(issue.number, verdict.parkedRoot);

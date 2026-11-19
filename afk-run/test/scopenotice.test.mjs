@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { resolve } from "node:path";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import {
   NOTICE_PREFIX,
   scopeBlockFromBody,
@@ -124,4 +126,18 @@ test("#676 the shipped CLI runs: --help is 0, a bad flag is 2", () => {
   assert.match(help.stdout, /^usage: node scopenotice\.mjs/);
   const bad = spawnSync(process.execPath, [CLI, "--nope"], { cwd: ROOT, encoding: "utf8" });
   assert.equal(bad.status, 2);
+});
+
+test("#865: the landing notice reports a locked-scope overlap only when the lock is ON", () => {
+  const dir = mkdtempSync(join(tmpdir(), "scopenotice-"));
+  try {
+    const issues = [{ number: 5, body: "```paths\ntest/\n```" }];
+    assert.deepEqual(landingsLines(issues, true, dir), []);
+    mkdirSync(join(dir, ".github/scripts"), { recursive: true });
+    writeFileSync(join(dir, ".github/scripts/human-only-paths.json"), JSON.stringify({ paths: [{ path: "test/a.sh" }] }));
+    assert.deepEqual(landingsLines(issues, false, dir), []);
+    assert.match(landingsLines(issues, true, dir).join("\n"), /#5 the night will refuse it: test\/a\.sh/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
