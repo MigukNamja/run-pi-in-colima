@@ -19,7 +19,7 @@ export function loadAllowlist(path = ALLOWLIST_PATH) {
 export function runPathSteps(allow) {
   const skips = allow.exceptions.map((e) => e.arg);
   return [
-    { id: "preflight", argv: ["bash", "bin/afk.sh", "--preflight"] },
+    { id: "preflight", hostSide: true, argv: ["bash", "bin/afk.sh", "--preflight"] },
     { id: "sandbox-setup", argv: ["bash", "afk-run/src/sandbox-setup.sh", ...skips, "/tmp/afk-runpath-setup-status.txt"] },
   ];
 }
@@ -34,7 +34,7 @@ export function hasRung(plan) {
 }
 
 function stepArgv(plan, step) {
-  if (plan.mode === "marker") return step.argv;
+  if (plan.mode === "marker" || (plan.mode === "docker" && step.hostSide)) return step.argv;
   return [process.execPath, join(SCRIPTS, "egress-deny.mjs"), "exec", "--plan", planJson(plan), "--", ...step.argv];
 }
 
