@@ -23,7 +23,7 @@ import { join, resolve } from "node:path";
 import { startupGuard } from "./afklock.mjs";
 import { runQueue } from "./afkqueue.mjs";
 import { humanOnlySandbox } from "./humanonlymounts.mjs";
-import { DEFAULT_STORE_DIR, startProxyLifecycle } from "./proxylifecycle.mjs";
+import { DEFAULT_STORE_DIR, startProxyLifecycle } from "./proxylifecycle/proxylifecycle.mjs";
 import { loadForwards, planEnv } from "./forwards.mjs";
 import { startVmGuard } from "./vmguard.mjs";
 

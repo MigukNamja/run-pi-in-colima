@@ -1,6 +1,6 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { deriveStoreFromModels, haproxyConfig, loadKeys, loadStore } from "../src/proxylifecycle.mjs";
+import { deriveStoreFromModels, haproxyConfig, loadKeys, loadStore } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { FIXTURE_MODELS, tempDir, writeStoreDir } from "./proxylifecycle-fixture.mjs";
 
 export { fakeDockerFor, tarOf, tarOfWithPax } from "./proxylifecycle-fixture.mjs";

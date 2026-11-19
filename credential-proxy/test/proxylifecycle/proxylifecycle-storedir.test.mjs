@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { KEYLESS_SENTINEL, loadKeys, loadStore } from "../src/proxylifecycle.mjs";
+import { KEYLESS_SENTINEL, loadKeys, loadStore } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { MODULE, FIXTURE_ENV, FIXTURE_MODELS, tempDir, writeEnv, writeModels } from "./proxylifecycle-fixture.mjs";
 
 test("stage1 migration: dry-run announces the plan and writes nothing", async () => {

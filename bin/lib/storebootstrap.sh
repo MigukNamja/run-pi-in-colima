@@ -81,7 +81,7 @@ sb_bootstrap_guards() {
   set +x
   command -v node >/dev/null 2>&1 || sb_die "node is required on PATH — run bin/bootstrap-store.sh from the host terminal (not inside a sandbox)."
   models="$repo_root/.sandcastle/models.json"
-  lifecycle="$repo_root/.sandcastle/proxylifecycle.mjs"
+  lifecycle="$repo_root/.sandcastle/proxylifecycle/proxylifecycle.mjs"
   forwards_mjs="$repo_root/.sandcastle/forwards.mjs"
   [[ -f "$models" ]] || sb_die "$models not found — models.json is generated at provision time; run bin/init-repo.sh once, then re-run bin/bootstrap-store.sh."
   [[ -f "$lifecycle" ]] || sb_die "$lifecycle not found — run bin/init-repo.sh to provision, then re-run."
@@ -121,7 +121,7 @@ sb_bootstrap_main() {
   if [[ -n "$SB_BOOT_HELP" ]]; then return 0; fi
   sb_bootstrap_guards "$repo_root"
   local models="$repo_root/.sandcastle/models.json"
-  local lifecycle="$repo_root/.sandcastle/proxylifecycle.mjs"
+  local lifecycle="$repo_root/.sandcastle/proxylifecycle/proxylifecycle.mjs"
   local forwards_mjs="$repo_root/.sandcastle/forwards.mjs"
   local store_dir store_file
   store_dir="$(env_proxy_store_dir)"

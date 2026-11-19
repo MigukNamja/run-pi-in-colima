@@ -29,8 +29,8 @@ test("#218 T1: destination closure — the ship step lands the shipped modules f
     mkdirSync(join(repo, ".sandcastle"), { recursive: true });
     const r = moduleShipHarness(repo, "afkslice_ship_modules", "afkslice_verify_main_imports");
     assert.equal(r.status, 0, `ship + verify must pass on a fresh-provision shape: ${r.stderr}`);
-    const SOURCE_ROOT = { "afklock.mjs": "afk-run/src", "afksync.mjs": "afk-run/src", "afkqueue.mjs": "afk-run/src", "humanonlymounts.mjs": "afk-run/src", "humanonlydenial.mjs": "afk-run/src", "sessionrecord.mjs": "afk-run/src", "watchdogcapture.mjs": "afk-run/src", "watchdog-sample.mjs": "afk-run/src", "watchdogproc.mjs": "afk-run/src", "watchdogtree.mjs": "afk-run/src", "watchdogevidence.mjs": "afk-run/src", "watchdogreport.mjs": "afk-run/src", "proxylifecycle.mjs": "credential-proxy/src", "forwards.mjs": "credential-proxy/src" };
-    for (const mod of ["afklock.mjs", "afksync.mjs", "afkqueue.mjs", "proxylifecycle.mjs", "forwards.mjs"]) {
+    const SOURCE_ROOT = { "afklock.mjs": "afk-run/src", "afksync.mjs": "afk-run/src", "afkqueue.mjs": "afk-run/src", "humanonlymounts.mjs": "afk-run/src", "humanonlydenial.mjs": "afk-run/src", "sessionrecord.mjs": "afk-run/src", "watchdogcapture.mjs": "afk-run/src", "watchdog-sample.mjs": "afk-run/src", "watchdogproc.mjs": "afk-run/src", "watchdogtree.mjs": "afk-run/src", "watchdogevidence.mjs": "afk-run/src", "watchdogreport.mjs": "afk-run/src", "proxylifecycle/proxylifecycle.mjs": "credential-proxy/src", "forwards.mjs": "credential-proxy/src" };
+    for (const mod of ["afklock.mjs", "afksync.mjs", "afkqueue.mjs", "proxylifecycle/proxylifecycle.mjs", "forwards.mjs"]) {
       assert.ok(
         readFileSync(join(repo, ".sandcastle", mod)).equals(readFileSync(resolve(ROOT, SOURCE_ROOT[mod] ?? ".sandcastle", mod))),
         `the ship step must land .sandcastle/${mod} as the installer checkout's source bytes`,

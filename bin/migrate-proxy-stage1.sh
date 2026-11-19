@@ -37,7 +37,7 @@ if [[ "${1:-}" == "--dry-run" ]]; then
   DRY_RUN_FLAG="--dry-run"
 fi
 
-node "$REPO_ROOT/.sandcastle/proxylifecycle.mjs" migrate \
+node "$REPO_ROOT/.sandcastle/proxylifecycle/proxylifecycle.mjs" migrate \
   --models "$MODELS" \
   --env "$ENVFILE" \
   --store-dir "$STORE_DIR" \
@@ -49,7 +49,7 @@ if [[ -n "$DRY_RUN_FLAG" ]]; then
   exit 0
 fi
 
-node "$REPO_ROOT/.sandcastle/proxylifecycle.mjs" check --store-dir "$STORE_DIR"
+node "$REPO_ROOT/.sandcastle/proxylifecycle/proxylifecycle.mjs" check --store-dir "$STORE_DIR"
 
 echo
 echo "stage 1 migration done. Real keys now live in $STORE_DIR (0600, outside the repo)."

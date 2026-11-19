@@ -9,7 +9,7 @@ import { startHerdrLadder, BROKER_SOURCE, FALLBACK_SOURCE } from "../src/herdr/h
 import { runQueue } from "../../afk-run/src/afkqueue.mjs";
 import { endOfRunSync } from "../../afk-run/src/afksync.mjs";
 import { planEnv } from "../../credential-proxy/src/forwards.mjs";
-import { ProxyConfigError } from "../../credential-proxy/src/proxylifecycle.mjs";
+import { ProxyConfigError } from "../../credential-proxy/src/proxylifecycle/proxylifecycle.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadForwards, planEnv } from "../src/forwards.mjs";
-import { parseEnvText } from "../src/proxylifecycle.mjs";
+import { parseEnvText } from "../src/proxylifecycle/proxylifecycle.mjs";
 import { FORWARDABLE_NAMES } from "../src/forwards.mjs";
 import { captureStderr, disposeStore, storeFixture } from "./forwards-fixture.mjs";
 

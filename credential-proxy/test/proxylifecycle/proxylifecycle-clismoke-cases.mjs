@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cliSmoke } from "../src/proxylifecycle.mjs";
+import { cliSmoke } from "../../src/proxylifecycle/proxylifecycle.mjs";
 
 export function smokeFixture() {
   const url = (port) => `http://llmproxy:${port}/v1/models`;

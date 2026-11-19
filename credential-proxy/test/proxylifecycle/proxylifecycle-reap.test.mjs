@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PROXY_LABEL, PROXY_LABEL_STAGE, reapOrphans } from "../src/proxylifecycle.mjs";
+import { PROXY_LABEL, PROXY_LABEL_STAGE, reapOrphans } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { fakeDocker } from "./proxylifecycle-fixture.mjs";
 
 const MIN_AGE = 3_600_000;

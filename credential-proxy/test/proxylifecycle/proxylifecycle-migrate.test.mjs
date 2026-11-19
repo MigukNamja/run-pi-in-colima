@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { KEYLESS_SENTINEL, loadKeys, loadStore, migrate } from "../src/proxylifecycle.mjs";
+import { KEYLESS_SENTINEL, loadKeys, loadStore, migrate } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { FIXTURE_ENV, FIXTURE_MODELS, tempDir, writeEnv, writeModels } from "./proxylifecycle-fixture.mjs";
 
 test("migrate: fresh migration moves keys into the store, proxies models.json, scopes .env, backs up", () => {

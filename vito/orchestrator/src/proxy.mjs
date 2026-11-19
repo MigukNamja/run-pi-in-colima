@@ -1,4 +1,4 @@
-import { ProxyConfigError, startProxyLifecycle } from "../../../.sandcastle/proxylifecycle.mjs";
+import { ProxyConfigError, startProxyLifecycle } from "../../../.sandcastle/proxylifecycle/proxylifecycle.mjs";
 import { FORWARDABLE_NAMES, loadForwards, planEnv } from "../../../.sandcastle/forwards.mjs";
 
 export { ProxyConfigError };

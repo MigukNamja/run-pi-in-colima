@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadKeys, loadStore } from "../src/proxylifecycle.mjs";
+import { loadKeys, loadStore } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { tempDir } from "./proxylifecycle-fixture.mjs";
 
 test("loadStore/loadKeys: refusal shapes", () => {

@@ -15,7 +15,7 @@ import { renderableModelsFiles } from "../../../harness/lib/modelsmodes.mjs";
 test("#126/#357: both launcher templates call the no-arg shared preflight, which owns the module-check order — no hand-copied blocks", () => {
   const seq = [
     /\[\[ ! -f "\$PROXY_STORE_DIR\/providers\.json" \]\]/,
-    /node \.sandcastle\/proxylifecycle\.mjs check/,
+    /node \.sandcastle\/proxylifecycle\/proxylifecycle\.mjs check/,
     /env_check_permissions "\$ENVF"/,
     /env_store_provider_key_names "\$PROXY_STORE_DIR\/providers\.json"/,
     /env_refuse_proxy_provider_env_entries "\$ENVF" "\$MODELS" \$PROVIDER_KEYS/,
@@ -81,7 +81,7 @@ test("AFK launcher preflight gates via the module — the store-owned checks, no
   let last = -1;
   for (const re of [
     /\[\[ ! -f "\$PROXY_STORE_DIR\/providers\.json" \]\]/,
-    /node \.sandcastle\/proxylifecycle\.mjs check/,
+    /node \.sandcastle\/proxylifecycle\/proxylifecycle\.mjs check/,
     /env_store_provider_key_names "\$PROXY_STORE_DIR\/providers\.json"/,
     /env_refuse_proxy_provider_env_entries "\$ENVF" "\$MODELS" \$PROVIDER_KEYS/,
     /env_assert_key_agreement "\$MODELS"/,

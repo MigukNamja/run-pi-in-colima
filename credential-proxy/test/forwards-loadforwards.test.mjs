@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { chmodSync } from "node:fs";
 import { join } from "node:path";
 import { loadForwards } from "../src/forwards.mjs";
-import { ProxyConfigError } from "../src/proxylifecycle.mjs";
+import { ProxyConfigError } from "../src/proxylifecycle/proxylifecycle.mjs";
 import { FORWARDABLE_NAMES } from "../src/forwards.mjs";
 import { captureStderr, disposeStore, storeFixture } from "./forwards-fixture.mjs";
 

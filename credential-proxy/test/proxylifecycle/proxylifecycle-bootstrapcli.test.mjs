@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DEFAULT_PORT_BASE, HAPROXY_IMAGE, NETWORK_ALIAS, loadKeys, loadStore } from "../src/proxylifecycle.mjs";
+import { DEFAULT_PORT_BASE, HAPROXY_IMAGE, NETWORK_ALIAS, loadKeys, loadStore } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { FIXTURE_MODELS, MODULE, tempDir, writeModels } from "./proxylifecycle-fixture.mjs";
 
 const GREENPT_ONLY = { providers: { greenpt: { ...FIXTURE_MODELS.providers.greenpt } } };

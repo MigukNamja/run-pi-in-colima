@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SESSION_DIR_IN_SANDBOX, makeProviderFactory } from "../spawn-one.mjs";
 import { ProxyConfigError } from "../src/proxy.mjs";
-import { KEYLESS_SENTINEL } from "../../../.sandcastle/proxylifecycle.mjs";
+import { KEYLESS_SENTINEL } from "../../../.sandcastle/proxylifecycle/proxylifecycle.mjs";
 import { SANDBOX_REPO_DIR, cleanup, envValuesOf, fakeDocker, startCapturedProxy, tempDir, volumeArgsOf } from "./proxy-fixture.mjs";
 import { FORWARD_TOKEN, SENTINEL_KEY_VALUE, initTempRepo, writeStore } from "./proxy-scenario.mjs";
 

@@ -12,8 +12,6 @@
     "bin/lib/tpl/test/dockerfetch",
     "bin/test/afkdoctor",
     "comment-gate/test/nocomments",
-    "credential-proxy/src/proxylifecycle",
-    "credential-proxy/test/proxylifecycle",
     "guards/servicefolder",
     "payload/advisortool",
     "test/e2esmoke",

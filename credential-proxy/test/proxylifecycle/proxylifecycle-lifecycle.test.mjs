@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { startProxyLifecycle } from "../src/proxylifecycle.mjs";
+import { startProxyLifecycle } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { fakeDockerFor, lifeFixture, tarOf } from "./proxylifecycle-lifecycle-cases.mjs";
 
 test("startProxyLifecycle: store-driven start renders the config, starts the sidecar, hands back a teardown", async () => {

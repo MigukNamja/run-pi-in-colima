@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { HAPROXY_MIN_VERSION, deriveStoreFromModels, haproxyConfig, haproxyValidate } from "../src/proxylifecycle.mjs";
+import { HAPROXY_MIN_VERSION, deriveStoreFromModels, haproxyConfig, haproxyValidate } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { FIXTURE_MODELS, tempDir } from "./proxylifecycle-fixture.mjs";
 
 test("haproxyValidate: local haproxy happy path, version floor, parse failure, no-tool refusal", () => {

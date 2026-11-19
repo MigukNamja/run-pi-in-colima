@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assignPorts, DEFAULT_PORT_BASE, isLocalUpstream, parseEnvText } from "../src/proxylifecycle.mjs";
+import { assignPorts, DEFAULT_PORT_BASE, isLocalUpstream, parseEnvText } from "../../src/proxylifecycle/proxylifecycle.mjs";
 
 test("parseEnvText: comments, blanks, quotes, malformed lines", () => {
   const env = parseEnvText("# leading comment\n\nFOO=bar\n  SPACED = spaced value \nQUOTED=\"double val\"\nSQ='single'\nNOEQUALSIGN\n=emptykey\nTAIL=x\n");

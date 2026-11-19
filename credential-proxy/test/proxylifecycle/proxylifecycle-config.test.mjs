@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deriveStoreFromModels, haproxyConfig, loadKeys, loadStore } from "../src/proxylifecycle.mjs";
+import { deriveStoreFromModels, haproxyConfig, loadKeys, loadStore } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { FIXTURE_MODELS, tempDir, writeStoreDir } from "./proxylifecycle-fixture.mjs";
 import { rmSync } from "node:fs";
 

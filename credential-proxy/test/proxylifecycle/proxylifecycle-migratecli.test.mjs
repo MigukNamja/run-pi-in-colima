@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { migrate } from "../src/proxylifecycle.mjs";
+import { migrate } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { FIXTURE_ENV, FIXTURE_MODELS, MODULE, tempDir, writeEnv, writeModels } from "./proxylifecycle-fixture.mjs";
 
 test("migrate: the CLI reports created, extended, and verified passes apart", () => {

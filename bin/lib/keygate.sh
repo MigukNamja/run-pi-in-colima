@@ -7,7 +7,7 @@ source "$KEYGATE_DIR/envcheck.sh" || return 1
 
 kg_proxy_gate_checks() {
   PROXY_STORE_DIR="$(env_proxy_store_dir)"
-  if ! STORE_CHECK="$(node "$REPO/.sandcastle/proxylifecycle.mjs" check --store-dir "$PROXY_STORE_DIR" 2>&1)"; then
+  if ! STORE_CHECK="$(node "$REPO/.sandcastle/proxylifecycle/proxylifecycle.mjs" check --store-dir "$PROXY_STORE_DIR" 2>&1)"; then
     die "credential-proxy store invalid at $PROXY_STORE_DIR — Steps: 1) re-run bin/migrate-proxy-stage1.sh (it validates or rebuilds the store); 2) re-run this installer. Evidence: the store check output above."
   fi
   printf '%s\n' "$STORE_CHECK" >&2

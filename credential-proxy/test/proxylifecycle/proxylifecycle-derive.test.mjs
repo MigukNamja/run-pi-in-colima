@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { NETWORK_ALIAS, KEYLESS_SENTINEL, deriveStoreFromModels, proxyModelsDoc } from "../src/proxylifecycle.mjs";
+import { NETWORK_ALIAS, KEYLESS_SENTINEL, deriveStoreFromModels, proxyModelsDoc } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { FIXTURE_MODELS } from "./proxylifecycle-fixture.mjs";
 
 test("deriveStoreFromModels: env refs, sentinel, local flags, ports", () => {

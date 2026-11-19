@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
-import { startProxyLifecycle } from "../src/proxylifecycle.mjs";
+import { startProxyLifecycle } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { fakeDockerFor, lifeFixture, tarOfWithPax } from "./proxylifecycle-lifecycle-cases.mjs";
 
 test("verifyCopiedConfig: a pax-extended archive (GNU tar) still yields the exact config bytes", async () => {

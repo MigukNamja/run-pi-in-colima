@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { KEYLESS_SENTINEL, NETWORK_ALIAS } from "../../../.sandcastle/proxylifecycle.mjs";
+import { KEYLESS_SENTINEL, NETWORK_ALIAS } from "../../../.sandcastle/proxylifecycle/proxylifecycle.mjs";
 
 export const SENTINEL_KEY_NAME = "SENTINEL_PROVIDER_KEY";
 export const SENTINEL_KEY_VALUE = "sk-sentinel-NEVER-IN-THE-SANDBOX-9f2c1a";

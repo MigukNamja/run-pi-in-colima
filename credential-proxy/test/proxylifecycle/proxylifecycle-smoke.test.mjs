@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { proxySmoke } from "../src/proxylifecycle.mjs";
+import { proxySmoke } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { certStub, fakeDockerFor, lifeFixture } from "./proxylifecycle-lifecycle-cases.mjs";
 
 test("proxySmoke: all-green — 2xx probes, cert attached, teardown still runs", async () => {

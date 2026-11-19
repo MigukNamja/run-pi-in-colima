@@ -9,7 +9,7 @@ import { reapOrphans } from "./proxylifecycle-docker.mjs";
 import { migrate } from "./proxylifecycle-migrate.mjs";
 import { bootstrap } from "./proxylifecycle-bootstrap.mjs";
 import { proxySmoke } from "./proxylifecycle-smoke.mjs";
-import { checkForwards } from "./forwards.mjs";
+import { checkForwards } from "../forwards.mjs";
 
 export function cliFlagReader(rest) {
   return (name) => {

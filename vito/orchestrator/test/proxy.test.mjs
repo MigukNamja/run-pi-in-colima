@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { FORWARD_NAMES, proxySummaryOf, startCredProxy } from "../src/proxy.mjs";
-import { PROXY_LABEL, PROXY_LABEL_STAGE } from "../../../.sandcastle/proxylifecycle.mjs";
+import { PROXY_LABEL, PROXY_LABEL_STAGE } from "../../../.sandcastle/proxylifecycle/proxylifecycle.mjs";
 import { cleanup, fakeDocker, tempDir } from "./proxy-fixture.mjs";
 import { FORWARD_TOKEN, SENTINEL_KEY_VALUE, writeStore } from "./proxy-scenario.mjs";
 

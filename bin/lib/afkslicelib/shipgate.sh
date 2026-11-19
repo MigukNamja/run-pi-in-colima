@@ -44,7 +44,7 @@ afkslice_verify_main_pins() {
              'const AFK_GH_TOKEN = process.env.GH_TOKEN ?? "";' \
              'import { runQueue } from "./afkqueue.mjs";' \
              'import { humanOnlySandbox } from "./humanonlymounts.mjs";' \
-             'import { DEFAULT_STORE_DIR, startProxyLifecycle } from "./proxylifecycle.mjs";' \
+             'import { DEFAULT_STORE_DIR, startProxyLifecycle } from "./proxylifecycle/proxylifecycle.mjs";' \
              'import { loadForwards, planEnv } from "./forwards.mjs";' \
              'const AFK_FORWARDS = await loadForwards({ exclude: '"$AFK_EXCL_JS"' });' \
              "const PROXY = await startProxyLifecycle();" \

@@ -14,7 +14,7 @@ afkslice_write_wiring_awk_prologue() {
   print "import { startupGuard } from \"./afklock.mjs\";"
   print "import { runQueue } from \"./afkqueue.mjs\";"
   print "import { humanOnlySandbox } from \"./humanonlymounts.mjs\";"
-  print "import { DEFAULT_STORE_DIR, startProxyLifecycle } from \"./proxylifecycle.mjs\";"
+  print "import { DEFAULT_STORE_DIR, startProxyLifecycle } from \"./proxylifecycle/proxylifecycle.mjs\";"
   print "import { loadForwards, planEnv } from \"./forwards.mjs\";"
   print "import { startVmGuard } from \"./vmguard.mjs\";"
   imports_done=1

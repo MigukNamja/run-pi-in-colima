@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deriveStoreFromModels, haproxyConfig } from "../src/proxylifecycle.mjs";
+import { deriveStoreFromModels, haproxyConfig } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { FIXTURE_MODELS } from "./proxylifecycle-fixture.mjs";
 import { PINNED_HAPROXY_CONFIG } from "./proxylifecycle-configpin-fixture.mjs";
 

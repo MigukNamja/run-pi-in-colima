@@ -104,7 +104,7 @@ launcher_preflight() {
   if [[ ! -f "$PROXY_STORE_DIR/providers.json" ]]; then
     launcher_die "no credential-proxy store at $PROXY_STORE_DIR — the store is the one credential source. Fresh host: run bin/bootstrap-store.sh (it prompts for the keys and writes the store, 0600, outside the repo). Host with an old .sandcastle/.env: run bin/migrate-proxy-stage1.sh. Then re-run."
   fi
-  node .sandcastle/proxylifecycle.mjs check --store-dir "$PROXY_STORE_DIR" \
+  node .sandcastle/proxylifecycle/proxylifecycle.mjs check --store-dir "$PROXY_STORE_DIR" \
     || launcher_die "credential-proxy store invalid at $PROXY_STORE_DIR — re-run bin/migrate-proxy-stage1.sh (it repairs or rebuilds the store)"
   if [[ -f "$ENVF" ]]; then
     env_check_permissions "$ENVF"

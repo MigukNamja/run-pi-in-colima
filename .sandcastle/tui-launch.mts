@@ -2,7 +2,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { interactive } from "@ai-hero/sandcastle";
 import { docker } from "@ai-hero/sandcastle/sandboxes/docker";
-import { DEFAULT_STORE_DIR, startProxyLifecycle } from "./proxylifecycle.mjs";
+import { DEFAULT_STORE_DIR, startProxyLifecycle } from "./proxylifecycle/proxylifecycle.mjs";
 import { loadForwards, planEnv } from "./forwards.mjs";
 import { startVmGuard } from "./vmguard.mjs";
 

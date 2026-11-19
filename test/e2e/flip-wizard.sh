@@ -190,7 +190,7 @@ wizard_migrate() {
 }
 
 wizard_verify_store() {
-  node .sandcastle/proxylifecycle.mjs check --store-dir "$STORE_DIR" || die "store check failed after migration — paste the output back."
+  node .sandcastle/proxylifecycle/proxylifecycle.mjs check --store-dir "$STORE_DIR" || die "store check failed after migration — paste the output back."
   good "store check OK ($STORE_DIR)"
   [[ "$(fmode "$STORE_DIR")" == "700" ]] || die "store dir is not 0700 (got $(fmode "$STORE_DIR")) — the migrate tool is expected to set it; paste the store listing back."
   [[ "$(fmode "$STORE_DIR/provider-keys.env")" == "600" ]] || die "provider-keys.env is not 0600 (got $(fmode "$STORE_DIR/provider-keys.env")) — real keys would be host-readable; chmod 600 it, then paste the store listing back."

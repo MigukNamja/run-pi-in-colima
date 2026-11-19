@@ -1,10 +1,10 @@
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { KEYLESS_SENTINEL, haproxyConfig, loadKeys, loadStore } from "../src/proxylifecycle.mjs";
+import { KEYLESS_SENTINEL, haproxyConfig, loadKeys, loadStore } from "../../src/proxylifecycle/proxylifecycle.mjs";
 
-export const MODULE = resolve(import.meta.dirname, "..", "src", "proxylifecycle.mjs");
-export const SRC_DIR = resolve(import.meta.dirname, "..", "src");
+export const MODULE = resolve(import.meta.dirname, "..", "..", "src", "proxylifecycle", "proxylifecycle.mjs");
+export const SRC_DIR = resolve(import.meta.dirname, "..", "..", "src", "proxylifecycle");
 
 export const FIXTURE_MODELS = {
   providers: {

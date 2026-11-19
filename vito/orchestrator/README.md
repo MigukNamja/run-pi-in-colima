@@ -68,7 +68,7 @@ concurrency, landing and restart/reconcile (S0/P6) are deliberately not here.
   The label-first identity is queryable without the run directory; the name is deterministic
   per run. `stop` is the keep-container-on-success path (`spawn-one` without `--close`).
 - `src/proxy.mjs` — the credential-proxy sidecar seam: `startCredProxy()` reuses
-  `.sandcastle/proxylifecycle.mjs` (never reimplements it — injectable docker runner is what
+  `.sandcastle/proxylifecycle/proxylifecycle.mjs` (never reimplements it — injectable docker runner is what
   makes it testable without a daemon) and `planEnv`/`loadForwards` from
   `.sandcastle/forwards.mjs`, returning `{ runId, network, container, env, teardown }`. The
   store (`~/.sandcastle-secrets`, override `RPI_PROXY_STORE_DIR`) alone holds the provider
