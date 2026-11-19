@@ -86,7 +86,7 @@ test("#218 T5: the tracked modules export the symbols the wiring imports (wiring
     }
   }
   const wanted = ["candidateHostGatePrecheck", "defaultDeepGate", "defaultShapeGate", "defaultSuiteGate", "deepGateRequired", "endOfRunSync", "gateStagingFromEnv", "hostToolGap", "sessionBoundary", "runBounded", "runCandidateHostGate", "STAGING_BRANCH", "writeDeepRequired"];
-  const srcDir = resolve(ROOT, "afk-run", "src"); const imported = new Set(readdirSync(srcDir).filter((f) => f === "afkqueue.mjs" || /^afkq-.*\.mjs$/.test(f)).flatMap((f) => [...readFileSync(resolve(srcDir, f), "utf8").matchAll(/import \{([^}]*)\} from "\.\/afksync\.mjs";/g)].flatMap((m) => m[1].split(",").map((s) => s.trim()))));
+  const srcDir = resolve(ROOT, "afk-run", "src"); const imported = new Set(["afkqueue.mjs", ...readdirSync(resolve(srcDir, "afkq")).map((f) => `afkq/${f}`)].flatMap((f) => [...readFileSync(resolve(srcDir, f), "utf8").matchAll(/import \{([^}]*)\} from "\.\.?\/afksync\.mjs";/g)].flatMap((m) => m[1].split(",").map((s) => s.trim()))));
   assert.deepEqual(wanted.filter((n) => !imported.has(n)), [], "the queue modules must import the sync names the loop reuses from ./afksync.mjs (#601 runBounded, #570 hostToolGap, #604 the candidate host run, #607 the floor's gate bounds)");
 });
 

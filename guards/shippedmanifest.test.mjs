@@ -80,7 +80,7 @@ test("#363: the shipped AFK module list has one definition — shipmanifest.sh, 
   assert.deepEqual([...entries].sort(), [...EXPECTED_AFK_MODULES].sort(), "AFK module list drifted from the shipped set");
   assert.equal(new Set(entries).size, entries.length, "AFK module list must not contain duplicate entries");
   for (const e of entries) {
-    assert.ok(!e.includes("/") || /^afksync\/afksync-[a-z]+\.mjs$/.test(e), `the AFK module list names bare module filenames, or one afksync/ folder entry, shipped into .sandcastle/ — found ${e}`);
+    assert.ok(!e.includes("/") || /^(afksync\/afksync|afkq\/afkq)-[a-z-]+\.mjs$/.test(e), `the AFK module list names bare module filenames, or afksync/ and afkq/ folder entries, shipped into .sandcastle/ — found ${e}`);
   }
 });
 
