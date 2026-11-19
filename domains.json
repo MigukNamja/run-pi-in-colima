@@ -36,27 +36,27 @@
       "because": "herdr's error-frame codes and afk-run's refusal kinds are derived into their published README contracts"
     },
     {
-      "path": "test/e2esmoke.test.mjs",
+      "path": "test/e2esmoke/e2esmoke.test.mjs",
       "because": "the offline half of the live docker smoke pins every seam across the domains"
     },
     {
-      "path": "test/e2esmoke-reprovision.test.mjs",
+      "path": "test/e2esmoke/e2esmoke-reprovision.test.mjs",
       "because": "the offline half of the live docker smoke pins every seam across the domains"
     },
     {
-      "path": "test/e2esmoke-probes.test.mjs",
+      "path": "test/e2esmoke/e2esmoke-probes.test.mjs",
       "because": "the offline half of the live docker smoke pins every seam across the domains"
     },
     {
-      "path": "test/e2esmoke-ambient.test.mjs",
+      "path": "test/e2esmoke/e2esmoke-ambient.test.mjs",
       "because": "the offline half of the live docker smoke pins every seam across the domains"
     },
     {
-      "path": "test/e2esmoke-controlflow.test.mjs",
+      "path": "test/e2esmoke/e2esmoke-controlflow.test.mjs",
       "because": "the offline half of the live docker smoke pins every seam across the domains"
     },
     {
-      "path": "test/e2esmoke-dockerabsent.test.mjs",
+      "path": "test/e2esmoke/e2esmoke-dockerabsent.test.mjs",
       "because": "the offline half of the live docker smoke pins every seam across the domains"
     },
     {

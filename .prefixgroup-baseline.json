@@ -14,7 +14,6 @@
     "comment-gate/test/nocomments",
     "guards/servicefolder",
     "payload/advisortool",
-    "test/e2esmoke",
     "tui-run/src/tui",
     "vito/back-end/src/cockpit",
     "vito/back-end/src/server",

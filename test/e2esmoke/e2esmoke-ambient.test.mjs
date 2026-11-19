@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { ROOT, smoke } from "../harness/lib/e2esmokepaths.mjs";
+import { ROOT, smoke } from "../../harness/lib/e2esmokepaths.mjs";
 
 test("the #334 ambient-net probe runs the REAL baked pi-work with a stubbed pi binary, requires a positive control, and asserts the provider sentinel absent", () => {
   const s = smoke();
@@ -22,10 +22,10 @@ test("the #334 ambient-net probe runs the REAL baked pi-work with a stubbed pi b
   assert.match(s, /grep -q '\^AMBIENTPROBE_SENTINEL=here\$' "\$WORK\/ambient\.out"/, "the control must be present first — without it the probe is vacuous");
   assert.match(s, /if grep -q 'ambient-sentinel' "\$WORK\/ambient\.out"; then/, "the provider sentinel's absence is asserted as a negation, after the control passes");
   assert.match(s, /resolveEnv approximation/, "the posture is stated in the run log: the probe hand-builds the runner's -e injection because resolveEnv is unexported");
-  const RENDER = resolve(import.meta.dirname, "..", "bin", "lib", "render.sh");
-  const IMAGEBUILD = resolve(import.meta.dirname, "..", "bin", "lib", "imagebuild.sh");
-  const HELPER_TPL = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "ghfetch.sh.tpl");
-  const SENTENCES = resolve(import.meta.dirname, "..", "bin", "lib", "sentences.sh");
+  const RENDER = resolve(import.meta.dirname, "..", "..", "bin", "lib", "render.sh");
+  const IMAGEBUILD = resolve(import.meta.dirname, "..", "..", "bin", "lib", "imagebuild.sh");
+  const HELPER_TPL = resolve(import.meta.dirname, "..", "..", "bin", "lib", "tpl", "ghfetch.sh.tpl");
+  const SENTENCES = resolve(import.meta.dirname, "..", "..", "bin", "lib", "sentences.sh");
   const dir = mkdtempSync(join(tmpdir(), "ambient-unset-"));
   try {
     const dst = join(dir, "rendered");
@@ -44,12 +44,12 @@ test("the #334 ambient-net probe runs the REAL baked pi-work with a stubbed pi b
 });
 
 test("the ambient-unset cross-pin's key list is the PRODUCTION derivation — pk_parse over the installable fixture, not a literal (#340)", () => {
-  const RENDER = resolve(import.meta.dirname, "..", "bin", "lib", "render.sh");
-  const IMAGEBUILD = resolve(import.meta.dirname, "..", "bin", "lib", "imagebuild.sh");
-  const HELPER_TPL = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "ghfetch.sh.tpl");
-  const SENTENCES = resolve(import.meta.dirname, "..", "bin", "lib", "sentences.sh");
-  const PROVIDERKEYS = resolve(import.meta.dirname, "..", "bin", "lib", "providerkeys.sh");
-  const MODELS_SRC = resolve(import.meta.dirname, "..", "harness", "fixtures", "models.json");
+  const RENDER = resolve(import.meta.dirname, "..", "..", "bin", "lib", "render.sh");
+  const IMAGEBUILD = resolve(import.meta.dirname, "..", "..", "bin", "lib", "imagebuild.sh");
+  const HELPER_TPL = resolve(import.meta.dirname, "..", "..", "bin", "lib", "tpl", "ghfetch.sh.tpl");
+  const SENTENCES = resolve(import.meta.dirname, "..", "..", "bin", "lib", "sentences.sh");
+  const PROVIDERKEYS = resolve(import.meta.dirname, "..", "..", "bin", "lib", "providerkeys.sh");
+  const MODELS_SRC = resolve(import.meta.dirname, "..", "..", "harness", "fixtures", "models.json");
   const dir = mkdtempSync(join(tmpdir(), "ambient-unset-derived-"));
   try {
     const dst = join(dir, "rendered");
@@ -79,7 +79,7 @@ render_template ${JSON.stringify(dst)} ${JSON.stringify(join(ROOT, "bin", "lib",
 });
 
 test("the shipped interactive-slice render derives PROVIDER_KEY_NAMES from PK_REQUIRED_LIST — the invocation the cross-pin must mirror (#340)", () => {
-  const s = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslicelib", "renderdocker.sh"), "utf8");
+  const s = readFileSync(resolve(import.meta.dirname, "..", "..", "bin", "lib", "interactiveslicelib", "renderdocker.sh"), "utf8");
   const callAt = s.indexOf('render_template "$DF" "$SCRIPT_DIR/lib/tpl/Dockerfile.tpl"');
   assert.ok(callAt > -1, "the interactive slice renders .sandcastle/Dockerfile from Dockerfile.tpl");
   const block = s.slice(callAt, s.indexOf("|| die", callAt));

@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SMOKE, REPROVISION } from "../harness/lib/e2esmokepaths.mjs";
+import { SMOKE, REPROVISION } from "../../harness/lib/e2esmokepaths.mjs";
 
 test("the docker-absent skip path is real: scrubbed PATH → named reason, exit 0 — on every host", () => {
   const empty = mkdtempSync(join(tmpdir(), "e2esmoke-nodocker-"));
