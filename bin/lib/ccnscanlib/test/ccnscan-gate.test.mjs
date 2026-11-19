@@ -11,7 +11,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { REPO, fixture, run, scanJson } from "./ccnscan-helpers.mjs";
+import { REPO, ceilings, fixture, run, scanJson } from "./ccnscan-helpers.mjs";
 
 test("the gate vocabulary: --ccn/--lines move the ceiling, and --fail refuses only when asked (#626 wires it)", () => {
   const report = run([fixture("else-if-chain")]);
@@ -27,7 +27,7 @@ test("the gate vocabulary: --ccn/--lines move the ceiling, and --fail refuses on
   const raised = run(["--fail", "--ccn", "4", "--lines", "10", fixture("else-if-chain")]);
   assert.equal(raised.status, 0, "the ceilings are inclusive: a function AT the ceiling is not over it");
 
-  const quiet = run(["--ccn", "10", fixture("else-if-chain")]);
+  const quiet = run(["--ccn", String(ceilings().ccn), fixture("else-if-chain")]);
   assert.match(quiet.stdout, /\(nothing over the ceiling\)/, "under the ceiling the table says so rather than printing rows");
 });
 
@@ -35,7 +35,8 @@ test("the human table names every over-ceiling function worst-first and closes w
   const r = run([fixture("string-brace")]);
   assert.equal(r.status, 0, r.stderr);
   const lines = r.stdout.trimEnd().split("\n");
-  assert.match(lines[0], /^ccnscan — CCN > 10 or > 75 lines/, "the header states the ceilings it applied");
+  const c = ceilings();
+  assert.ok(lines[0].startsWith(`ccnscan — CCN > ${c.ccn} or > ${c.lines} lines`), "the header states the ceilings it applied");
   assert.match(lines.at(-1), /^files=1 functions=1 ccn-over=0 length-over=0$/, "the summary line carries files, functions and both over-ceiling counts");
 
   const ordered = run(["--all", fixture("else-if-chain")]).stdout.trimEnd().split("\n").slice(1, -1).map((l) => l.split(" ")[1]);
@@ -47,8 +48,9 @@ test("the shipped tree parses: every tracked first-party source is scanned and #
   assert.ok(scan.counts.files > 200, `expected the real tree to carry hundreds of sources, scanned ${scan.counts.files}`);
   assert.ok(scan.counts.functions > 3000, `expected thousands of functions, counted ${scan.counts.functions}`);
 
+  const limit = ceilings();
   const over = new Map(
-    scan.functions.filter((f) => f.ccn > 10 || f.lines > 75).map((f) => [`${f.path}:${f.name}`, f]),
+    scan.functions.filter((f) => f.ccn > limit.ccn || f.lines > limit.lines).map((f) => [`${f.path}:${f.name}`, f]),
   );
   for (const fixed of [
     ".github/scripts/domainslib/select.mjs:select",

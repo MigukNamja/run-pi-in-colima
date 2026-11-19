@@ -55,7 +55,8 @@ node_modules
 __pycache__
 
 .sandcastle/.env
-.repowise
+.repowise/*
+!.repowise/health-rules.json
 .repowise-workspace
 .repowise-workspace.yaml
 bin/lib/pimirrorlib/stampvalues.sh

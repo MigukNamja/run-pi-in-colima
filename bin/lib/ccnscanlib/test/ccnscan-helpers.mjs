@@ -21,6 +21,14 @@ export function run(args) {
   return spawnSync("python3", [SCANNER, ...args], { cwd: REPO, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 }
 
+export function ceilings() {
+  const r = run(["--ceilings"]);
+  assert.equal(r.status, 0, `ccnscan --ceilings failed: ${r.stderr}`);
+  const m = r.stdout.trim().match(/^ccn=(\d+) lines=(\d+)$/);
+  assert.ok(m, `unexpected --ceilings output: ${r.stdout}`);
+  return { ccn: Number(m[1]), lines: Number(m[2]) };
+}
+
 export function scanJson(root, extra = []) {
   const r = run(["--json", "--all", ...extra, root]);
   assert.equal(r.status, 0, `ccnscan --json ${root} failed: ${r.stderr}`);

@@ -115,6 +115,7 @@ def build_parser():
     parser.add_argument("--json", action="store_true", help="machine-readable census")
     parser.add_argument("--ccn", type=int, default=CCN_CEILING, help=f"CCN ceiling (default {CCN_CEILING})")
     parser.add_argument("--lines", type=int, default=LINES_CEILING, help=f"length ceiling (default {LINES_CEILING})")
+    parser.add_argument("--ceilings", action="store_true", help="print the function ceilings as `ccn=N lines=M` and exit; the one place other tools read them from")
     parser.add_argument("--fail", action="store_true", help="exit 1 when a function is over the ceiling (#626)")
     parser.add_argument("--all", action="store_true", help="print every function, not just the over-ceiling ones")
     parser.add_argument("--files", action="store_true", help="judge file lengths instead of functions (#657)")
@@ -138,6 +139,10 @@ def reject_double_rebaseline(args):
 
 def main():
     args = build_parser().parse_args()
+
+    if args.ceilings:
+        print(f"ccn={CCN_CEILING} lines={LINES_CEILING}")
+        sys.exit(0)
 
     root = Path(args.root).resolve()
     if not root.is_dir():

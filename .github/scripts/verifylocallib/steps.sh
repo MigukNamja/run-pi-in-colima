@@ -46,14 +46,39 @@ health_touched_list() {
   printf '%s\n' "$count"
 }
 
-health_floor_commit() {
-  local idx="$1/index" tree empty commit f count="$3"
-  GIT_INDEX_FILE="$idx" git read-tree --empty || return 1
+HEALTH_RULES_PATH=.repowise/health-rules.json
+
+health_rules_blob() {
+  local mb
+  mb="$(git merge-base "$BASE" "$HEAD_REF" 2>/dev/null)" || mb="$BASE"
+  git rev-parse -q --verify "$mb:$HEALTH_RULES_PATH" 2>/dev/null \
+    || git rev-parse -q --verify "$HEAD_REF:$HEALTH_RULES_PATH" 2>/dev/null
+}
+
+health_floor_base_tree() {
+  local rules
+  GIT_INDEX_FILE="$1" git read-tree --empty || return 1
+  rules="$(health_rules_blob)"
+  if [ -n "$rules" ]; then
+    GIT_INDEX_FILE="$1" git update-index --add --cacheinfo 100644 "$rules" "$HEALTH_RULES_PATH" || return 1
+  fi
+  GIT_INDEX_FILE="$1" git write-tree
+}
+
+health_floor_add_touched() {
+  local f
   while IFS= read -r -d '' f; do
-    GIT_INDEX_FILE="$idx" git update-index --add --cacheinfo 100644 "$(git rev-parse "$HEAD_REF:$f")" "$f" || return 1
-  done < "$1/list"
+    [ "$f" = "$HEALTH_RULES_PATH" ] && continue
+    GIT_INDEX_FILE="$1" git update-index --add --cacheinfo 100644 "$(git rev-parse "$HEAD_REF:$f")" "$f" || return 1
+  done < "$2"
+}
+
+health_floor_commit() {
+  local idx="$1/index" tree empty commit count="$3" base_tree
+  base_tree="$(health_floor_base_tree "$idx")" || return 1
+  health_floor_add_touched "$idx" "$1/list" || return 1
   tree="$(GIT_INDEX_FILE="$idx" git write-tree)" || return 1
-  empty="$(gate_commit_tree "$(git hash-object -t tree /dev/null)" -m gate-empty)" || return 1
+  empty="$(gate_commit_tree "$base_tree" -m gate-empty)" || return 1
   commit="$(gate_commit_tree "$tree" -p "$empty" -m touched-set)" || return 1
   printf '   health floor: %s touched file(s) materialized at %s, judged as %s..%s\n' "$count" "$HEAD_REF" "$empty" "$commit"
   "$2" health check "$empty..$commit" --fail-on introduced --fail-at medium

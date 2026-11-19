@@ -10,19 +10,20 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { RATCHET, censusLine, fnLines, fnTree, run, runFn, scanJson, REPO } from "./ccnscan-helpers.mjs";
+import { RATCHET, ceilings, censusLine, fnLines, fnTree, run, runFn, scanJson, REPO } from "./ccnscan-helpers.mjs";
 
-test("#658: the function ceiling is 75 lines and the edge is inclusive — a function AT 75 is not over it, 76 is", () => {
-  const root = fnTree({ "edge.mjs": fnLines(75) }, 0);
+test("#658: the function-length ceiling edge is inclusive — a function AT it is not over it, one line more is", () => {
+  const root = fnTree({ "edge.mjs": fnLines(ceilings().lines) }, 0);
   try {
     const at = runFn([root, "--fail"]);
     assert.equal(at.status, 0, `stdout: ${at.stdout}\nstderr: ${at.stderr}`);
-    assert.match(at.stdout, /CCN > 10 or > 75 lines/, "the header states the ceiling the gate applied");
+    const limit = ceilings();
+    assert.ok(at.stdout.includes(`CCN > ${limit.ccn} or > ${limit.lines} lines`), "the header states the ceiling the gate applied");
     assert.match(censusLine(at.stdout), /^files=1 functions=1 ccn-over=0 length-over=0 recorded=0$/, "at the edge is not over it");
-    writeFileSync(join(root, "edge.mjs"), fnLines(76));
+    writeFileSync(join(root, "edge.mjs"), fnLines(limit.lines + 1));
     const over = runFn([root, "--fail"]);
     assert.equal(over.status, 1, `one line past the edge must refuse: ${over.stdout}`);
-    assert.match(over.stdout, /edge\.mjs:1 long ccn=1 lines=76/, "the refusal names the offender and its length");
+    assert.match(over.stdout, new RegExp(`edge\\.mjs:1 long ccn=1 lines=${limit.lines + 1}`), "the refusal names the offender and its length");
     assert.match(censusLine(over.stdout), /ccn-over=0 length-over=1 recorded=0$/, "the census names which ceiling the offender broke, and the count it is held against");
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -100,7 +101,7 @@ test("#658: the shipped tree passes the flip through the ratchet, and the census
 });
 
 test("#658: CCN 10 is absolute — an over-complex function refuses, and no rebaseline can record it away", () => {
-  const root = fnTree({ "deep.mjs": `export function deep(n) {\n${Array.from({ length: 12 }, (_, i) => `  if (n === ${i}) return ${i};`).join("\n")}\n  return -1;\n}\n` }, 0);
+  const root = fnTree({ "deep.mjs": `export function deep(n) {\n${Array.from({ length: ceilings().ccn + 2 }, (_, i) => `  if (n === ${i}) return ${i};`).join("\n")}\n  return -1;\n}\n` }, 0);
   try {
     const refused = runFn([root, "--fail"]);
     assert.equal(refused.status, 1, `stdout: ${refused.stdout}\nstderr: ${refused.stderr}`);

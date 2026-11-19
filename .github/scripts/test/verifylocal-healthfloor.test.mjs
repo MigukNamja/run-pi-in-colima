@@ -9,7 +9,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { withFakeRepowise } from "./verifylocal-helpers.mjs";
@@ -106,5 +106,29 @@ test("#682: the step leaves the caller's real index untouched — staged content
     const after = staged();
     assert.deepEqual(after, before, "the floor's throwaway index must never touch the caller's index");
     assert.match(after[1], /STAGED/, "the staged change is still staged");
+  });
+});
+
+test("the floor judges under the base's repowise rules and a change cannot widen its own", () => {
+  withFakeRepowise((dir, args, runHealth) => {
+    const rules = ".repowise/health-rules.json";
+    const sh = (...a) => spawnSync("git", a, { cwd: dir, encoding: "utf8" });
+    const tracked = (body) => {
+      mkdirSync(join(dir, ".repowise"), { recursive: true });
+      writeFileSync(join(dir, rules), body);
+      git(dir, ["add", "-A"]);
+      git(dir, ["commit", "-q", "-m", "rules"]);
+    };
+    git(dir, ["checkout", "-q", "main"]);
+    tracked('{"severity_overrides":{"complex_method":"low"}}\n');
+    git(dir, ["checkout", "-q", "feature"]);
+    git(dir, ["rebase", "-q", "main"]);
+    tracked('{"disabled_biomarkers":["complex_method","large_method"]}\n');
+    const r = runHealth({ VERIFY_HEAD: "feature" });
+    assert.equal(r.status, 0, r.out);
+    const [empty, commit] = args().at(-5).split("..");
+    const pinned = sh("rev-parse", `main:${rules}`).stdout;
+    assert.equal(sh("rev-parse", `${empty}:${rules}`).stdout, pinned, "the floor's base carries the base revision's rules");
+    assert.equal(sh("rev-parse", `${commit}:${rules}`).stdout, pinned, "the judged commit carries them too, so the rules file is no part of the diff");
   });
 });
