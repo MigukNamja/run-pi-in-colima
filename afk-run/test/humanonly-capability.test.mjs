@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { probeRepairable } from "../src/afkq-declaredred.mjs";
-import { buildProbeRedRepairPrompt, imageGapSteps, probeRedEvidence } from "../src/afkq-probered-evidence.mjs";
+import { probeRepairable } from "../src/afkq/afkq-declaredred.mjs";
+import { buildProbeRedRepairPrompt, imageGapSteps, probeRedEvidence } from "../src/afkq/afkq-probered-evidence.mjs";
 import { mergeBlockedLabel } from "../src/afksync.mjs";
 import { parkable } from "../src/afkparked.mjs";
 import { hostEnvironmentalRefusal } from "../src/afkparkflow.mjs";

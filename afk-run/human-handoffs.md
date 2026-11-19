@@ -6,9 +6,9 @@ Audit for #871, no code change. The owner's stance: a human is needed only for w
 
 | # | Site | Trigger | Class | Why |
 |---|---|---|---|---|
-| 1 | `afkq-escalate.mjs` `swapLabels` | the session's own `blocked` conclusion | Human | the agent said it cannot proceed |
-| 2 | `afkq-sweep.mjs` | two consecutive failed repairs on a merge-blocked bug | Agent-solvable | a retry budget, not a capability; a third attempt with the two failures as evidence can differ |
-| 3 | `afkq-baselinerecord.mjs` | two consecutive baselines over the 5-minute target | Agent-solvable | a performance regression in the suite; an agent can profile and split it |
+| 1 | `afkq/afkq-escalate.mjs` `swapLabels` | the session's own `blocked` conclusion | Human | the agent said it cannot proceed |
+| 2 | `afkq/afkq-sweep.mjs` | two consecutive failed repairs on a merge-blocked bug | Agent-solvable | a retry budget, not a capability; a third attempt with the two failures as evidence can differ |
+| 3 | `afkq/afkq-baselinerecord.mjs` | two consecutive baselines over the 5-minute target | Agent-solvable | a performance regression in the suite; an agent can profile and split it |
 | 4 | `afkparkflow.mjs` `relabelParked`, `afkparkrelabel.mjs`, `afkparked.mjs` | `untraceable` (lock on) or `capability` strand parked | Human with the lock on, agent-solvable with it off | `untraceable` is waived with the lock off (#870); a `suite`/`shape`/`coverage` strand parked after the budget is spent is agent-solvable |
 | 5 | `afksync.mjs` `mergeBlockedLabel`: `preflight` | the shared preflight refused (dirty tree, detached HEAD, stale lock) | Mostly human | host working-tree state; a stale `AUTO_MERGE` ref or lock is already self-cleared |
 | 6 | `mergeBlockedLabel`: `plumbing` | git plumbing failed | Agent-solvable in part | most plumbing failures are retryable; one bounded retry before escalating |

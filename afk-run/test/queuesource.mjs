@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 const SRC = resolve(import.meta.dirname, "..", "src");
 
 export function queueModuleNames() {
-  return ["afkqueue.mjs", ...readdirSync(SRC).filter((f) => /^afkq-.*\.mjs$/.test(f)).sort()];
+  return ["afkqueue.mjs", ...readdirSync(join(SRC, "afkq")).filter((f) => /^afkq-.*\.mjs$/.test(f)).sort().map((f) => `afkq/${f}`)];
 }
 
 export function queueSource(names = queueModuleNames()) {

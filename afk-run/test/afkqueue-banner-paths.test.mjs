@@ -57,7 +57,7 @@ for (const [name, p] of Object.entries(PATHS)) {
 }
 
 const CHILD = (pid) => `
-import { beginTicket, installExitFlush } from ${JSON.stringify(join(SRC, "afkq-banner.mjs"))};
+import { beginTicket, installExitFlush } from ${JSON.stringify(join(SRC, "afkq/afkq-banner.mjs"))};
 import { installTrapCleanup } from ${JSON.stringify(join(SRC, "afklock.mjs"))};
 const state = { landed: new Set(), staged: new Set() };
 const errOut = process.stdout;

@@ -5,7 +5,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { earlyAction } from "../src/afkq-actions.mjs";
+import { earlyAction } from "../src/afkq/afkq-actions.mjs";
 import { fixture, fakeGh, fakeRun, runQ, greenGate } from "./afkqueue-helpers.mjs";
 
 const STOP = ".sandcastle/afk.stop";

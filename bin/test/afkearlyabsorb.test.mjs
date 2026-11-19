@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { earlyAbsorbAction, earlyAbsorbSnapshot, settleEarlyAbsorb } from "../../afk-run/src/afkq-earlyabsorb.mjs";
+import { earlyAbsorbAction, earlyAbsorbSnapshot, settleEarlyAbsorb } from "../../afk-run/src/afkq/afkq-earlyabsorb.mjs";
 import { STAGING_BRANCH } from "../../afk-run/src/afksync.mjs";
 
 const sink = () => ({ text: "", write(s) { this.text += s; } });

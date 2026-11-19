@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { humanOnlyLine, humanOnlySetting } from "../src/afkq-settings.mjs";
-import { nightReport } from "../src/afkq-nightreport.mjs";
-import { humanOnlyMode } from "../src/afkq-loop.mjs";
+import { humanOnlyLine, humanOnlySetting } from "../src/afkq/afkq-settings.mjs";
+import { nightReport } from "../src/afkq/afkq-nightreport.mjs";
+import { humanOnlyMode } from "../src/afkq/afkq-loop.mjs";
 import { fixture, fakeGh, fakeRun, runQ } from "./afkqueue-helpers.mjs";
 
 test("#867 the resolver: unset, 0 and junk are off; 1 is on; junk is named", () => {

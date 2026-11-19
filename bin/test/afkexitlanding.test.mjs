@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { exitLanding } from "../../afk-run/src/afkq-exitlanding.mjs";
+import { exitLanding } from "../../afk-run/src/afkq/afkq-exitlanding.mjs";
 
 const sink = () => ({ text: "", write(s) { this.text += s; } });
 const nonFf = { outcome: "refused", kind: "non-ff", detail: "conflict" };

@@ -8,8 +8,8 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fixture, fakeGh, fakeRun, runQ } from "./afkqueue-helpers.mjs";
-import { beginTicket, endTicket, failOpen, flushOpen, noteModelMarkers } from "../src/afkq-banner.mjs";
-import { guardedTicketLoop } from "../src/afkq-loop.mjs";
+import { beginTicket, endTicket, failOpen, flushOpen, noteModelMarkers } from "../src/afkq/afkq-banner.mjs";
+import { guardedTicketLoop } from "../src/afkq/afkq-loop.mjs";
 
 const AWK = resolve(import.meta.dirname, "..", "..", "bin", "lib", "afklog.awk");
 const awk = (input, ...mode) => spawnSync("awk", [...mode, "-f", AWK], { input, encoding: "utf8" }).stdout;

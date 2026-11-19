@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture, fakeGh, fakeRun, runQ, writeNote } from "./afkqueue-helpers.mjs";
-import { escalateTicket, escalationComment, parseHandoffNote } from "../src/afkq-escalate.mjs";
-import { failedSessionOutcome } from "../src/afkq-outcomes.mjs";
+import { escalateTicket, escalationComment, parseHandoffNote } from "../src/afkq/afkq-escalate.mjs";
+import { failedSessionOutcome } from "../src/afkq/afkq-outcomes.mjs";
 
 const ready = (n, title) => ({ number: n, title, labels: ["ready-for-agent"] });
 

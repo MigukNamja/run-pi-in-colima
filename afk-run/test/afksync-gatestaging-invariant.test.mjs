@@ -21,7 +21,7 @@ test("#823 invariant: endOfRunSync is called from startup, the exit funnel, and 
     });
   }
   const names = sites.map((s) => `${s.file}:${s.fn}`).sort();
-  assert.deepEqual(names, ["afkoutcome.mjs:landFailedSessionWork", "afkq-exitlanding.mjs:exitLanding", "afkq-startup.mjs:startupBoundarySync"]);
+  assert.deepEqual(names, ["afkoutcome.mjs:landFailedSessionWork", "afkq/afkq-exitlanding.mjs:exitLanding", "afkq/afkq-startup.mjs:startupBoundarySync"]);
   const failed = sites.find((s) => s.fn === "landFailedSessionWork");
   assert.match(failed.line, /syncArgs\.gateStaging \? await gateStaging\(/, "the per-session call is the flag-off arm of a ternary");
 });

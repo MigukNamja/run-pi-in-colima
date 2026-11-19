@@ -4,8 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applySyncOutcome } from "../src/afkoutcome.mjs";
-import { boundedRefusalText, buildRepairPrompt, hasRepairText, refusalCarry } from "../src/afkq-prompt.mjs";
-import { composePrompt } from "../src/afkq-outcomes.mjs";
+import { boundedRefusalText, buildRepairPrompt, hasRepairText, refusalCarry } from "../src/afkq/afkq-prompt.mjs";
+import { composePrompt } from "../src/afkq/afkq-outcomes.mjs";
 import { refusedResult } from "../src/afksync/afksync-landing.mjs";
 import { mergeBlockedLabel } from "../src/afksync.mjs";
 

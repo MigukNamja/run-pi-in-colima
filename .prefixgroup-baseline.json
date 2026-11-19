@@ -2,7 +2,6 @@
   "entries": [
     ".github/scripts/test/noegress",
     ".github/scripts/test/verifylocal",
-    "afk-run/src/afkq",
     "afk-run/test/afklock",
     "afk-run/test/afkqueue",
     "bin/lib/ccnscanlib/test/ccnscan",

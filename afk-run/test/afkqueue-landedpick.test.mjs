@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture, fakeGh, fakeRun, runQ } from "./afkqueue-helpers.mjs";
-import { settleLandedTicket } from "../src/afkq-closeticket.mjs";
+import { settleLandedTicket } from "../src/afkq/afkq-closeticket.mjs";
 
 async function drive(setup, ghOpts) {
   const h = fixture();

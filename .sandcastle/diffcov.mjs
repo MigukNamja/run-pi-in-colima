@@ -7,7 +7,7 @@ import { candidateAndUncovered, foreignBasisInTree, judgeDiff, readLcovBasis } f
 import { emptyDiffVerdict, passVerdict, scopeCheckVerdict } from "./diffcovpass.mjs";
 import { invalidTrailerVerdict, invalidTrailers, movedFromTrailers } from "./diffcovtrailers.mjs";
 import { hintText, movedExemption, movedHint } from "./diffcovmovedscope.mjs";
-import { humanOnlySetting } from "./afkq-settings.mjs";
+import { humanOnlySetting } from "./afkq/afkq-settings.mjs";
 import { foreignBasisVerdict, noCaptureVerdict, uncoveredVerdict, unmeasuredVerdict, untraceableVerdict } from "./diffcovrefuse.mjs";
 
 export { isCandidateLine, classifyPath } from "./diffcovscope.mjs";

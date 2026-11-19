@@ -10,7 +10,7 @@ import { BRANCH, fixture, fakeGh, fakeRun, runQ, reviewEvents, rawEvent } from "
 import { parkedBranches } from "../src/afkparked.mjs";
 import { parkSpentStrand } from "../src/afkparkflow.mjs";
 import { declineStopReason } from "../src/afkparkdecline.mjs";
-import { absorbStartupOutcome } from "../src/afkq-startup.mjs";
+import { absorbStartupOutcome } from "../src/afkq/afkq-startup.mjs";
 
 const HOT = "src/hotspot.mjs";
 const hotShape = { argv: ["sh", "-c", `git cat-file -e ${BRANCH}:${HOT} 2>/dev/null && { echo 'CRITICAL ${HOT}:12 fn_ccn CCN 25 (was 20)' >&2; exit 1; }; exit 0`], timeoutSecs: 5 };

@@ -86,7 +86,7 @@ test("main.mts wiring (#260): the queue loop is wired; the staging branch + sync
 });
 
 test("afkqueue wiring: the errored-turn exit (#18) is deferred until after the sync", () => {
-  const src = queueSource(["afkq-settings.mjs", "afkq-guards.mjs", "afkq-runaction.mjs"]); const outSrc = readFileSync(OUTCOME_MJS, "utf8");
+  const src = queueSource(["afkq/afkq-settings.mjs", "afkq/afkq-guards.mjs", "afkq/afkq-runaction.mjs"]); const outSrc = readFileSync(OUTCOME_MJS, "utf8");
   const guardAt = src.indexOf("async function finalTurnError(");
   const turnErrAt = src.indexOf("if (turnError) {");
   const routeAt = src.indexOf('return { next: "failed", stopReason: "errored final turn"', turnErrAt);

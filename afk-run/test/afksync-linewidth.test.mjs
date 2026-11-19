@@ -11,11 +11,11 @@ import { freeIdsPassLines } from "../src/afksync/afksync-freeids.mjs";
 import { captureTopUpLines } from "../src/afksync/afksync-wholetree.mjs";
 import { networkRetryLines } from "../src/afksync/afksync-deepgate.mjs";
 import { printRefusal } from "../src/afksync/afksync-refusal.mjs";
-import { baselineLine } from "../src/afkq-baselinerecord.mjs";
-import { probeLine } from "../src/afkq-probeartifact.mjs";
-import { candidateLine } from "../src/afkq-candidateselect.mjs";
+import { baselineLine } from "../src/afkq/afkq-baselinerecord.mjs";
+import { probeLine } from "../src/afkq/afkq-probeartifact.mjs";
+import { candidateLine } from "../src/afkq/afkq-candidateselect.mjs";
 import { landingsLines } from "../src/scopenotice.mjs";
-import { rejectedLines, turnErrorLines } from "../src/afkq-guards.mjs";
+import { rejectedLines, turnErrorLines } from "../src/afkq/afkq-guards.mjs";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const COLS = 80;
@@ -117,10 +117,10 @@ function sourcesUnder(dir) {
 
 const COVERED = new Set([
   "afk-run/src/afkdeepgate.mjs",
-  "afk-run/src/afkq-baselinerecord.mjs",
-  "afk-run/src/afkq-candidateselect.mjs",
-  "afk-run/src/afkq-guards.mjs",
-  "afk-run/src/afkq-probeartifact.mjs",
+  "afk-run/src/afkq/afkq-baselinerecord.mjs",
+  "afk-run/src/afkq/afkq-candidateselect.mjs",
+  "afk-run/src/afkq/afkq-guards.mjs",
+  "afk-run/src/afkq/afkq-probeartifact.mjs",
   "afk-run/src/scopenotice.mjs",
   "afk-run/src/afksync/afksync-coveragegate.mjs",
   "afk-run/src/afksync/afksync-deepgate.mjs",

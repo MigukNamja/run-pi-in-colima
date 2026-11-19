@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { scopeCheck, scoreDiffCoverage } from "../src/diffcov.mjs";
 import { landingsLines } from "../src/scopenotice.mjs";
-import { reportWaiverLines } from "../src/afkq-nightreport.mjs";
+import { reportWaiverLines } from "../src/afkq/afkq-nightreport.mjs";
 
 const CLI = join(import.meta.dirname, "..", "src", "diffcov.mjs");
 

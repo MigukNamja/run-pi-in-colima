@@ -5,9 +5,9 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { humanOnlySandbox, imagePathsTouched } from "../src/humanonlymounts.mjs";
-import { buildTicketPrompt } from "../src/afkq-prompt.mjs";
-import { ghCloseOnMerge } from "../src/afkq-close.mjs";
-import { imagePathLines } from "../src/afkq-nightreport.mjs";
+import { buildTicketPrompt } from "../src/afkq/afkq-prompt.mjs";
+import { ghCloseOnMerge } from "../src/afkq/afkq-close.mjs";
+import { imagePathLines } from "../src/afkq/afkq-nightreport.mjs";
 
 const GATE_SRC = join(import.meta.dirname, "..", "..", ".github", "scripts");
 const PATH_ONE = "lib/one.sh";

@@ -9,8 +9,8 @@ import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { classifyPath } from "./diffcov.mjs";
-import { humanOnlySetting } from "./afkq-settings.mjs";
-import { fitLines } from "./afkq-consoleline.mjs";
+import { humanOnlySetting } from "./afkq/afkq-settings.mjs";
+import { fitLines } from "./afkq/afkq-consoleline.mjs";
 
 export const NOTICE_PREFIX = "==> AFK landings: ";
 

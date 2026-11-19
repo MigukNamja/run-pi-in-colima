@@ -1,7 +1,7 @@
 import { hostToolGap, hostToolGapRefusal } from "./afksync-base.mjs";
 import { runGateCommand } from "./afksync-bounded.mjs";
 import { domainStatusTable } from "./afksync-domains.mjs";
-import { fitBlock } from "../afkq-consoleline.mjs";
+import { fitBlock } from "../afkq/afkq-consoleline.mjs";
 import { egressPlanArgv, suiteEnv } from "./afksync-egress.mjs";
 
 export function suiteFailRefusal({ r, gate, logPath, full, tail }) {

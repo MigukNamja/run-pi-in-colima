@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { settleUmbrella } from "../src/afkq-umbrella.mjs";
+import { settleUmbrella } from "../src/afkq/afkq-umbrella.mjs";
 import { fixture, fakeGh, fakeRun, runQ } from "./afkqueue-helpers.mjs";
 
 const child = (number, over = {}) => ({ number, title: `child ${number}`, body: "Part of #900\n", state: "CLOSED", stateReason: "COMPLETED", closedAt: "2026-05-01", ...over });

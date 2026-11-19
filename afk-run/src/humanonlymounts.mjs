@@ -29,7 +29,7 @@ import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { humanOnlySetting } from "./afkq-settings.mjs";
+import { humanOnlySetting } from "./afkq/afkq-settings.mjs";
 
 export const SET_REL = ".github/scripts/human-only-paths.json";
 export const SANDBOX_ROOT = "/home/agent/workspace";

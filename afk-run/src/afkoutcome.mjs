@@ -1,7 +1,7 @@
 import { REPAIR_BUDGET, repairSessionsLeft } from "./afkparked.mjs";
 import { forbiddenWorkWarning, refusalAttributionText, refusalBlame } from "./afkblame.mjs";
 import { fileOrUpdateMergeBlockedBug } from "./afkmergebug.mjs";
-import { hasRepairText, refusalCarry } from "./afkq-prompt.mjs";
+import { hasRepairText, refusalCarry } from "./afkq/afkq-prompt.mjs";
 import { earlyRefusalOutcome, noteStrand, strandBase } from "./afkparkflow.mjs";
 import { endOfRunSync, gateStaging, mergeBlockedLabel, sessionBoundary, STAGING_BRANCH } from "./afksync.mjs";
 

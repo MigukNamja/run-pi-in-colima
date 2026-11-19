@@ -8,8 +8,8 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fixture, writeNote, fakeGh, fakeRun, runQ, baselineRecordOf } from "./afkqueue-helpers.mjs";
 import { parseBaselineOutput } from "../src/afkqueue.mjs";
-import { baselineLine } from "../src/afkq-baselinerecord.mjs";
-import { mainRedTitle } from "../src/afkq-mainred-evidence.mjs";
+import { baselineLine } from "../src/afkq/afkq-baselinerecord.mjs";
+import { mainRedTitle } from "../src/afkq/afkq-mainred-evidence.mjs";
 
 const HEALTH_OUTPUT = "== health\\n   error │ bin/lib/gen.sh:31 │ shipmanifest_ship_generated has 9 independent paths\\n   FAIL health\\n== suite\\n   PASS suite\\n";
 
