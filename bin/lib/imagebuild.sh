@@ -49,6 +49,15 @@ image_smoke_afk() {
   smoke_actionlint "$img"
 }
 
+image_refuse_build() {
+  if docker image inspect "$1" >/dev/null 2>&1; then
+    printf 'ERROR: sandbox image %s is out of date (pi CLI pin or image inputs drifted) and a launch never builds — rebuild beforehand: bin/afk.sh --rebuild\n' "$1" >&2
+  else
+    printf 'ERROR: sandbox image %s is missing and a launch never builds or pulls — build it beforehand: bin/afk.sh --rebuild\n' "$1" >&2
+  fi
+  exit 1
+}
+
 image_ensure() {
   local img="$1" df="$2" epi="${3:-}" hashf="$4" pistate="${5:-}" rebuild="${6:-0}"
   local builddf="${7-$2}"
@@ -63,14 +72,7 @@ image_ensure() {
     printf '==> image %s is up to date — skipping build. (Force a rebuild: rm %s)\n' "$img" "$hashf"
     return 0
   fi
-  if [[ "${IMAGE_NO_BUILD:-0}" -eq 1 ]]; then
-    if docker image inspect "$img" >/dev/null 2>&1; then
-      printf 'ERROR: sandbox image %s is out of date (pi CLI pin or image inputs drifted) and a launch never builds — rebuild beforehand: bin/afk.sh --rebuild\n' "$img" >&2
-    else
-      printf 'ERROR: sandbox image %s is missing and a launch never builds or pulls — build it beforehand: bin/afk.sh --rebuild\n' "$img" >&2
-    fi
-    exit 1
-  fi
+  [[ "${IMAGE_NO_BUILD:-0}" -eq 0 ]] || image_refuse_build "$img"
   force="$rebuild"
   if [[ "$drifted" -eq 1 ]]; then
     force=1
