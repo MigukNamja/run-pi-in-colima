@@ -79,7 +79,7 @@ afksync_scan() {
 #   The recovery guide's full text on STDOUT — the ONE definition of the
 afksync_guide_text() {
   local branch="$1" mid="$2"
-  printf '%s\n' "==> The AFK run's automatic sync back onto main failed — your work is safe on the preserved branch."
+  printf '%s\n' "==> The AFK run's sync back onto main failed; your work is safe."
   printf '%s\n' "    The upstream runner swallows git's real error; these steps recover it. Nothing has been deleted."
   printf '%s\n' ""
   printf '%s\n' "    Preserved branch: ${branch}"

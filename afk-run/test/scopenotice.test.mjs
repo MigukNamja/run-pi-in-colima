@@ -57,13 +57,11 @@ test("#676 the notice names the tickets and states the morning, prefixed for the
     { number: 103, body: "no scope block at all" },
   ];
   const lines = landingsLines(issues);
-  assert.equal(lines.length, 2);
-  assert.equal(
-    lines[0],
-    `${NOTICE_PREFIX}1 of tonight's 3 queued tickets declare a scope a human has to land — #101 tools/hook.sh`,
-  );
-  assert.match(lines[1], /^==> AFK landings: the night works them anyway/);
-  assert.match(lines[1], /repair step is the morning$/);
+  assert.deepEqual(lines, [
+    `${NOTICE_PREFIX}1 of 3 queued tickets need a human to land them`,
+    `${NOTICE_PREFIX}#101 tools/hook.sh`,
+    `${NOTICE_PREFIX}the night works them; the exit files a ready-for-human bug`,
+  ]);
 });
 
 test("#676 nothing declared, or an exempt-only queue, prints nothing — a silent launch is the common case", () => {
@@ -78,7 +76,7 @@ test("#676 a glob is reported as unclassifiable rather than guessed at, and neve
   assert.equal(lines.length, 1);
   assert.equal(
     lines[0],
-    `${NOTICE_PREFIX}#7 tools/*.sh is a glob, which cannot be classified by name — declare literal paths`,
+    `${NOTICE_PREFIX}#7 tools/*.sh is a glob; declare literal paths`,
   );
 });
 

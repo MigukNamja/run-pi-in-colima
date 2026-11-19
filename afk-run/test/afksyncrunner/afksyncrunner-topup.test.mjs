@@ -23,7 +23,7 @@ test("#663 the candidate host gate's own reuse branch tops up the missing captur
     const c = collector();
     const res = await runCandidateHostGate({ root: h.dir, tree, tip, head: h.rev("main"), gate, out: c.stream });
     assert.deepEqual(res, { reused: true });
-    assert.match(c.text(), /must produce the judged tree's coverage capture first/);
+    assert.match(c.text(), /capturing coverage first/);
     assert.equal(existsSync(captureMarks), true, "the capture ran at the candidate phase too — the reuse never skips it");
   } finally {
     h.cleanup();

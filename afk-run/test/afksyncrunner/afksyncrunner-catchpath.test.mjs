@@ -68,7 +68,7 @@ test("printRefusal: a merge failure carries git's real captured output — never
   });
   const text = c.text();
   assert.match(text, /Not possible to fast-forward/);
-  assert.match(text, /commits are safe on the staging branch/);
+  assert.match(text, /commits are safe on staging/);
   assert.match(text, /git merge --ff-only afk\/staging/);
 });
 

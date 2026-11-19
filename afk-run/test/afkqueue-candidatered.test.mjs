@@ -28,7 +28,7 @@ test("#604 a container-only candidate failure is noted, not a stop: the entry re
     assert.equal(r.exitCode, 0, `a noted entry red does not stop the night: ${err}`);
     assert.equal(ran, true, "the entry red is a note, not an entry block — a session starts");
 
-    assert.match(err, /^==> AFK candidate: [0-9a-f]{12} · container red · host not-run · \d+s\+0s · diagnostic · failed: suite \(container-only\)$/m);
+    assert.match(err, /^==> AFK candidate: [0-9a-f]{7} · container red · host not-run · \d+s\+0s · diagnostic\n    failed: suite \(container-only\)$/m);
     assert.match(err, /the landing candidate is red on the entry tree \(suite \(container-only\)\) — this is noted, not a reason to stop/);
     assert.match(err, /a landing is refused only when the container's failing set grows beyond \{ steps: \[suite\], tests: \[[^\]]*\] \}/);
     const rec = candidateRecordOf(h);
@@ -72,7 +72,7 @@ test("#604 a host-side candidate failure is red: the boundary's own executor ref
     assert.equal(r.stopReason, "landing candidate red — no ticket session starts until the repair path has run");
     assert.equal(ran, false);
 
-    assert.match(err, /^==> AFK candidate: [0-9a-f]{12} · container green · host red · \d+s\+\d+s · diagnostic · failed: suite \(host-only\)$/m);
+    assert.match(err, /^==> AFK candidate: [0-9a-f]{7} · container green · host red · \d+s\+\d+s · diagnostic\n    failed: suite \(host-only\)$/m);
     const rec = candidateRecordOf(h);
     assert.deepEqual(rec.verdicts, { container: "green", host: "red" });
     assert.equal(rec.budget.used, 2);
@@ -105,7 +105,7 @@ test("#604 a recorded pass with unchanged keys is reused: the host run costs 0 e
       run: async () => ({ iterations: [{ sessionId: "s1" }] }),
     });
     assert.equal(r.exitCode, 0);
-    assert.match(err, /^==> AFK candidate: [0-9a-f]{12} · container green · host green · \d+s\+0s · diagnostic · host pass reused$/m);
+    assert.match(err, /^==> AFK candidate: [0-9a-f]{7} · container green · host green · \d+s\+0s · diagnostic\n    host pass reused$/m);
     const rec = candidateRecordOf(h);
     assert.equal(rec.host.reused, true);
     assert.equal(rec.host.durationSecs, 0);

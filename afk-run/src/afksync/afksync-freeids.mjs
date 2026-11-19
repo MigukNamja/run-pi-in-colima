@@ -2,6 +2,10 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { runGateCommand } from "./afksync-bounded.mjs";
 
+export function freeIdsPassLines(verdict) {
+  return `==> The AFK run's sync: free identifiers pass, ${verdict.checked} modules\n    ${verdict.detail}\n`;
+}
+
 export function defaultFreeIdsGate(env = process.env) {
   const n = Number.parseInt(env?.AFK_FREEIDS_TIMEOUT_SECS ?? "", 10);
   return { timeoutSecs: Number.isFinite(n) && n > 0 ? n : 30 };
@@ -59,7 +63,7 @@ export async function runFreeIdsGate({ root, tree, gate, out }) {
     const verdict = readVerdict(verdictPath);
     if (verdict?.verdict === "refuse") return freeIdsVerdictRefusal({ verdict, tail: step.tail });
     if (step.r.status === 0 && verdict?.verdict === "pass") {
-      out.write(`==> The AFK run's sync judged the landing's free identifiers — ${verdict.detail}\n`);
+      out.write(freeIdsPassLines(verdict));
       return null;
     }
     return freeIdsRunnerRefusal({ step, gate });

@@ -1,5 +1,7 @@
 afkreport_banner() {
-  printf '\n%s\n%s\n%s\n\n' "$AFKREPORT_RULE" "$1" "$AFKREPORT_RULE" >> "$2"
+  local detail=""
+  [[ -n "${3:-}" ]] && detail="    $3"$'\n'
+  printf '\n%s\n%s\n%s%s\n\n' "$AFKREPORT_RULE" "$1" "$detail" "$AFKREPORT_RULE" >> "$2"
   return 0
 }
 

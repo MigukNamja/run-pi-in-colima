@@ -101,7 +101,7 @@ test("#853 a transient network failure then a pass retries the deep gate once, l
     assert.deepEqual(gh.closes.map((c) => c.number), [260]);
     assert.equal(prompts.length, 1, "no repair session was spent");
     assert.equal(runsOf(counter), 2, "the gate ran twice");
-    assert.match(out + err, /transient network failure \(URLError\)/, "the retry is logged with the matched signature");
+    assert.match(out + err, /network failure; retrying once\.\n\s+URLError/, "the retry is logged with the matched signature");
     assert.ok(existsSync(join(h.dir, ".sandcastle", "last-deep-pass.json")), "the pass is recorded");
   } finally {
     h.cleanup();

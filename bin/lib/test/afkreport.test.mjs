@@ -45,7 +45,7 @@ function makeStub(dir, body) {
   return dir;
 }
 
-const banner = (text) => `\n${RULE}\n${text}\n${RULE}\n\n`;
+const banner = (text, detail = "") => `\n${RULE}\n${text}\n${detail ? `    ${detail}\n` : ""}${RULE}\n\n`;
 
 test("#181 pin_base: the run base and host branch are pinned before the child starts", () => {
   const { dir, git } = makeRepo();
@@ -68,8 +68,8 @@ test("#181 close banner: one #<n>: commit → per-issue banner with tracker stat
     ].join("\n"), { stub: NO_GH });
     assert.equal(r.status, 0, r.stderr);
     const sha7 = git("rev-parse", "--short", "HEAD");
-    const expected = banner(`✔ ISSUE #181 synced to main — 1 commit · tracker state: tracker unavailable (closure rides the push-straggler check) · ${sha7} "#181: make the log readable"`) +
-      banner("■ RUN END — 1 issue touched: #181 · 1 commit synced to main");
+    const expected = banner(`✔ ISSUE #181 synced — 1 commit`, `to main · tracker state: tracker unavailable (closure rides the push-straggler check) · ${sha7} "#181: make the log readable"`) +
+      banner("■ RUN END — 1 issue touched · 1 commit synced", "#181 · synced to main");
     assert.equal(readFileSync(join(dir, "out.log"), "utf8"), expected);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -92,9 +92,9 @@ test("#181 multiple commits, multiple issues: one banner per issue in first-appe
     const s3 = git("rev-parse", "--short", "HEAD");
     const out = readFileSync(join(dir, "out.log"), "utf8");
     assert.equal(out,
-      banner(`✔ ISSUE #181 synced to main — 2 commits · tracker state: tracker unavailable (closure rides the push-straggler check) · ${s1} "#181: first", ${s3} "#181: follow-up"`) +
-      banner(`✔ ISSUE #182 synced to main — 1 commit · tracker state: tracker unavailable (closure rides the push-straggler check) · ${s2} "#182: second"`) +
-      banner("■ RUN END — 2 issues touched: #181, #182 · 3 commits synced to main"),
+      banner(`✔ ISSUE #181 synced — 2 commits`, `to main · tracker state: tracker unavailable (closure rides the push-straggler check) · ${s1} "#181: first", ${s3} "#181: follow-up"`) +
+      banner(`✔ ISSUE #182 synced — 1 commit`, `to main · tracker state: tracker unavailable (closure rides the push-straggler check) · ${s2} "#182: second"`) +
+      banner("■ RUN END — 2 issues touched · 3 commits synced", "#181, #182 · synced to main"),
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -115,9 +115,9 @@ test("#182 collision: an issue number that prefixes an earlier one is never drop
     const s2 = git("rev-parse", "--short", "HEAD");
     const out = readFileSync(join(dir, "out.log"), "utf8");
     assert.equal(out,
-      banner(`✔ ISSUE #23 synced to main — 1 commit · tracker state: tracker unavailable (closure rides the push-straggler check) · ${s1} "#23: the longer number lands first"`) +
-      banner(`✔ ISSUE #2 synced to main — 1 commit · tracker state: tracker unavailable (closure rides the push-straggler check) · ${s2} "#2: the shorter number must not be swallowed"`) +
-      banner("■ RUN END — 2 issues touched: #23, #2 · 2 commits synced to main"),
+      banner(`✔ ISSUE #23 synced — 1 commit`, `to main · tracker state: tracker unavailable (closure rides the push-straggler check) · ${s1} "#23: the longer number lands first"`) +
+      banner(`✔ ISSUE #2 synced — 1 commit`, `to main · tracker state: tracker unavailable (closure rides the push-straggler check) · ${s2} "#2: the shorter number must not be swallowed"`) +
+      banner("■ RUN END — 2 issues touched · 2 commits synced", "#23, #2 · synced to main"),
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -136,9 +136,9 @@ test("#181 tracker state: gh answers → closed / still open, and still-open fla
     ].join("\n"), { stub });
     assert.equal(r.status, 0, r.stderr);
     const out = readFileSync(join(dir, "out.log"), "utf8");
-    assert.match(out, /✔ ISSUE #181 closed on merge — 1 commit synced to main · tracker state: closed · /);
-    assert.match(out, /⚠ ISSUE #182 NOT CLOSED — 1 commit synced to main but the tracker still shows it open; the push-straggler check closes it after the next landing · /);
-    assert.match(out, /■ RUN END — 2 issues touched: #181, #182 \(still open → blocked\) · 2 commits synced to main/);
+    assert.match(out, /✔ ISSUE #181 closed on merge\n    1 commit synced to main · tracker state: closed · /);
+    assert.match(out, /⚠ ISSUE #182 NOT CLOSED — the tracker still shows it open\n    1 commit synced to main; the push-straggler check closes it after the next landing · /);
+    assert.match(out, /■ RUN END — 2 issues touched · 2 commits synced\n    #181, #182 \(still open → blocked\) · synced to main/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -154,7 +154,7 @@ test("#181 tracker state: a hung gh degrades to 'tracker unavailable' — bounde
       'afkreport_emit "$AFKREPORT_BASE" "$AFKREPORT_HOSTBRANCH" out.log',
     ].join("\n"), { stub, env: { AFKREPORT_GH_TIMEOUT: "1" } });
     assert.equal(r.status, 0, r.stderr);
-    assert.match(readFileSync(join(dir, "out.log"), "utf8"), /✔ ISSUE #181 synced to main — .* tracker state: tracker unavailable \(closure rides the push-straggler check\) · /);
+    assert.match(readFileSync(join(dir, "out.log"), "utf8"), /✔ ISSUE #181 synced — 1 commit\n    to main · tracker state: tracker unavailable \(closure rides the push-straggler check\) · /);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -189,8 +189,8 @@ test("#181 graceful degradation: commits without the #<n>: convention → explic
     const sha7 = git("rev-parse", "--short", "HEAD");
     const out = readFileSync(join(dir, "out.log"), "utf8");
     assert.equal(out,
-      banner(`✔ ISSUE #181 synced to main — 1 commit · tracker state: tracker unavailable (closure rides the push-straggler check) · ${sha7} "#181: one attributed, one not"`) +
-      banner("■ RUN END — 1 issue touched: #181 · 2 commits synced to main"),
+      banner(`✔ ISSUE #181 synced — 1 commit`, `to main · tracker state: tracker unavailable (closure rides the push-straggler check) · ${sha7} "#181: one attributed, one not"`) +
+      banner("■ RUN END — 1 issue touched · 2 commits synced", "#181 · synced to main"),
       "unattributed commits are still counted in the sync outcome, just never attributed",
     );
   } finally {
@@ -211,9 +211,9 @@ test("#261: a refused sync with staged commits never says 'nothing to sync' — 
     assert.equal(r.status, 0, r.stderr);
     const sha7 = git("rev-parse", "--short", "afk/staging");
     const out = readFileSync(join(dir, "out.log"), "utf8");
-    assert.match(out, /◆ ISSUE #261 staged — 1 commit on afk\/staging, not yet merged into main · tracker state: tracker unavailable · /);
+    assert.match(out, /◆ ISSUE #261 staged — 1 commit, not yet merged\n    on afk\/staging, not yet merged into main · tracker state: tracker unavailable · /);
     assert.match(out, new RegExp(`${sha7.replace(/\+/g, "\\$&")} "#261: staged, never landed"`));
-    assert.match(out, /■ RUN END — sync refused: 1 issue staged on afk\/staging \(1 commit, recovery guide above\) — nothing reached main yet/);
+    assert.match(out, /■ RUN END — sync refused: 1 issue staged \(1 commit\)\n    on afk\/staging; nothing reached main yet; recovery guide above/);
     assert.ok(!out.includes("nothing to sync"), "the false wording is retired");
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -232,7 +232,7 @@ test("#261: staged commits without the #<n>: convention still report the refusal
     ].join("\n"), { stub: NO_GH });
     assert.equal(r.status, 0, r.stderr);
     const out = readFileSync(join(dir, "out.log"), "utf8");
-    assert.match(out, /■ RUN END — sync refused: 1 commit staged on afk\/staging \(no "#<n>:" subjects; recovery guide above\) — nothing reached main yet/);
+    assert.match(out, /■ RUN END — sync refused: 1 commit staged\n    on afk\/staging, no "#<n>:" subjects; nothing reached main yet; recovery guide above/);
     assert.ok(!out.includes("nothing to sync"), "the false wording is retired");
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -246,7 +246,7 @@ test("#261: a true zero (no synced commits, staging empty or absent) keeps the '
     assert.equal(r.status, 0, r.stderr);
     assert.equal(
       readFileSync(join(dir, "out.log"), "utf8"),
-      banner("■ RUN END — issue attribution unavailable · sync outcome: nothing to sync (no agent commits reached main)"),
+      banner("■ RUN END — nothing to sync", "no agent commits reached main; issue attribution unavailable"),
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -260,7 +260,7 @@ test("#181 graceful degradation: an empty run base → 'sync outcome unknown', n
     assert.equal(r.status, 0, r.stderr);
     assert.equal(
       readFileSync(join(dir, "out.log"), "utf8"),
-      banner("■ RUN END — issue attribution unavailable · sync outcome unknown (run base unavailable)"),
+      banner("■ RUN END — attribution unavailable · sync outcome unknown", "the run base was unavailable"),
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -274,7 +274,7 @@ test("#181 sync-failed line: the human log states the failure with the preserved
     assert.equal(r.status, 0, r.stderr);
     assert.equal(
       readFileSync(join(dir, "out.log"), "utf8"),
-      banner("■ RUN END — sync failed: nothing reached main · issue attribution unavailable · agent branch preserved: sandcastle/20261022-085941-3faad7 (recovery guide on the terminal)"),
+      banner("■ RUN END — sync failed: nothing reached the host branch", "nothing reached main; branch preserved: sandcastle/20261022-085941-3faad7; attribution unavailable; recovery guide on the terminal"),
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -387,7 +387,7 @@ test("#430 banner: a '#12' subject with no trailing colon is attribution refused
     assert.equal(r.status, 0, r.stderr);
     assert.equal(
       readFileSync(join(dir, "out.log"), "utf8"),
-      banner('■ RUN END — issue attribution unavailable (no "#<n>:" commit subjects in the synced work) · 1 commit synced to main'),
+      banner('■ RUN END — attribution unavailable · 1 commit synced', 'no "#<n>:" commit subjects in the synced work · synced to main'),
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -406,7 +406,7 @@ test("#430 banner: a '#12x: …' subject trips the numeric guard — same unattr
     assert.equal(r.status, 0, r.stderr);
     assert.equal(
       readFileSync(join(dir, "out.log"), "utf8"),
-      banner('■ RUN END — issue attribution unavailable (no "#<n>:" commit subjects in the synced work) · 2 commits synced to main'),
+      banner('■ RUN END — attribution unavailable · 2 commits synced', 'no "#<n>:" commit subjects in the synced work · synced to main'),
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -428,8 +428,8 @@ test("#430 banner: one issue across three commits — clist joins in rev-list or
     const s2 = git("rev-parse", "--short", "HEAD~1");
     const s3 = git("rev-parse", "--short", "HEAD");
     assert.equal(readFileSync(join(dir, "out.log"), "utf8"),
-      banner(`✔ ISSUE #430 synced to main — 3 commits · tracker state: tracker unavailable (closure rides the push-straggler check) · ${s1} "#430: first", ${s2} "#430: second", ${s3} "#430: third"`) +
-      banner("■ RUN END — 1 issue touched: #430 · 3 commits synced to main"),
+      banner(`✔ ISSUE #430 synced — 3 commits`, `to main · tracker state: tracker unavailable (closure rides the push-straggler check) · ${s1} "#430: first", ${s2} "#430: second", ${s3} "#430: third"`) +
+      banner("■ RUN END — 1 issue touched · 3 commits synced", "#430 · synced to main"),
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

@@ -41,7 +41,7 @@ test("a red shape gate refuses before the landing: kind shape, main untouched, t
     assert.equal(r.deleted, false);
     assert.equal(h.rev("main"), mainBefore, "host HEAD unchanged — nothing reached main");
     assert.equal(h.rev(BRANCH), tip, "the commits stay on the staging branch");
-    assert.match(stderr, /commits are safe on the staging branch/);
+    assert.match(stderr, /commits are safe on staging/);
     assert.match(stderr, /CRITICAL src\/hotspot\.mjs:12 fn_runsPostRefusal CCN 25/, "repowise's own finding lines reach the guide");
     assert.match(stderr, /introduces or worsens a code-shape finding at high severity or above/);
     assert.match(stderr, /VERIFY_BASE=\$\(git merge-base main afk\/staging\) VERIFY_HEAD=afk\/staging bash \.github\/scripts\/verify-local\.sh --only health --strict/, "the exact re-run command — the strict form");

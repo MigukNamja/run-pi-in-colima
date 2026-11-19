@@ -1,5 +1,6 @@
 import { appendFileSync } from "node:fs";
 import { gitOut } from "./afkgit.mjs";
+import { fitBlock, indented } from "./afkq-consoleline.mjs";
 
 export const PROBE_HOST_QUALIFIER = "@host-macos";
 
@@ -37,12 +38,16 @@ export async function probeTeardown({ handle, branch, root }) {
   if (branch && gitOut(["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], root)) gitOut(["branch", "-D", branch], root);
 }
 
-export function probeLine({ sha, verdict, durationSecs, consumed, unwaivered, retried, note }) {
+export function probeLine(fields) {
+  return fitBlock(probeText(fields));
+}
+
+function probeText({ sha, verdict, durationSecs, consumed, unwaivered, retried, note }) {
   const head = `==> AFK probe: ${String(sha).slice(0, 12)} · ${verdict} · ${durationSecs}s`;
   if (verdict === "green") return head;
   if (verdict === "green-modulo-waivers") return `${head} · waived: ${consumed.map((w) => w.step).join(", ")}`;
   if (verdict === "red") return `${head} · failed: ${unwaivered.map((f) => f.step).join(", ") || "suite"}`;
-  return `${head} · no verdict${retried ? " after one retry" : ""}${note ? ` (${note})` : ""}`;
+  return `${head} · no verdict${retried ? " after one retry" : ""}${note ? `\n${indented(note)}` : ""}`;
 }
 
 export function attemptCountText(n) {

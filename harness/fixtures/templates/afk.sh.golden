@@ -123,7 +123,7 @@ afklog_fetch_titles() {
   local rc=0
   bounded_gh "$1" "${AFKLOG_TITLEMAP_TIMEOUT:-10}" \
     gh issue list --state open --label ready-for-agent --limit 100 --json number,title \
-    --jq '.[] | "\(.number)\t\(.title)"' || rc=$?
+    --jq '.[] | "\(.number)\t\(.title | if length > 42 then .[0:41] + "…" else . end)"' || rc=$?
   [[ $rc -eq 0 ]] || rm -f "$1"
   return 0
 }

@@ -52,7 +52,7 @@ test("#525 a shape-gate refusal is agent-actionable: two repair sessions, then t
     assert.match(prompts[1], /CRITICAL src\/hotspot\.mjs:12/, "#888: the finding reaches the repair session's own prompt");
     assert.match(prompts[1], /refusal kind: shape/);
     assert.doesNotMatch(prompts[1], /`git merge main`/, "#888: a shape refusal is not the merge-main recipe");
-    assert.match(err, /commits are safe on the staging branch/);
+    assert.match(err, /commits are safe on staging/);
   } finally {
     h.cleanup();
   }

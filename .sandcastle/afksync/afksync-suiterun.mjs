@@ -27,7 +27,7 @@ export async function runMergedSuite({ wt, gate, logPath, verifyLog = null, deny
 
 export function gateProgressLine({ branch, hostBranch, gate, ff, rebase = false }) {
   const what = rebase ? "rebased" : ff ? "whole" : "merged";
-  const rebaseLine = rebase ? `==> The AFK run's sync: ${branch} rebases onto ${hostBranch}'s tip (one gated attempt).\n` : "";
+  const rebaseLine = rebase ? `==> The AFK run's sync: ${branch} rebases onto the host tip (one attempt).\n` : "";
   return (
     `==> The AFK run's sync is testing the ${what} tree before landing.\n` +
     rebaseLine +

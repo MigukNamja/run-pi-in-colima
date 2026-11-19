@@ -18,21 +18,21 @@ afkreport_emit_staged() {
     k="${line%%	*}"
     clist="${line#*	}"
     word="$(afkreport_plural "$k" commit commits)"
-    afkreport_banner "◆ ISSUE #$n staged — $k $word on $branch, not yet merged into $hostbranch · tracker state: $state · $clist" "$log"
+    afkreport_banner "◆ ISSUE #$n staged — $k $word, not yet merged" "$log" "on $branch, not yet merged into $hostbranch · tracker state: $state · $clist"
   done <<<"$AFKREPORT_NUMS"
   if [[ -n "$AFKREPORT_NUMS" ]]; then
     items_n="$(printf '%s' "$AFKREPORT_NUMS" | grep -c . || true)"
     iword="$(afkreport_plural "$items_n" issue issues)"
     cword="$(afkreport_plural "$count" commit commits)"
-    afkreport_banner "■ RUN END — sync refused: $items_n $iword staged on $branch ($count $cword, recovery guide above) — nothing reached $hostbranch yet" "$log"
+    afkreport_banner "■ RUN END — sync refused: $items_n $iword staged ($count $cword)" "$log" "on $branch; nothing reached $hostbranch yet; recovery guide above"
   else
     cword="$(afkreport_plural "$count" commit commits)"
-    afkreport_banner "■ RUN END — sync refused: $count $cword staged on $branch (no \"#<n>:\" subjects; recovery guide above) — nothing reached $hostbranch yet" "$log"
+    afkreport_banner "■ RUN END — sync refused: $count $cword staged" "$log" "on $branch, no \"#<n>:\" subjects; nothing reached $hostbranch yet; recovery guide above"
   fi
   return 0
 }
 
 afkreport_sync_failed() {
-  afkreport_banner "■ RUN END — sync failed: nothing reached ${2:-HEAD} · issue attribution unavailable · agent branch preserved: $1 (recovery guide on the terminal)" "$3"
+  afkreport_banner "■ RUN END — sync failed: nothing reached the host branch" "$3" "nothing reached ${2:-HEAD}; branch preserved: $1; attribution unavailable; recovery guide on the terminal"
   return 0
 }

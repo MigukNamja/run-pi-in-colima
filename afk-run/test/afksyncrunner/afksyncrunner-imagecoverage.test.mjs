@@ -55,7 +55,7 @@ test("#654 a landing whose changed lines are all covered by the tree's own captu
     h.git(["checkout", "-q", "main"]);
     const { r, stderr } = await runSync(h, { suiteGate: greenGate });
     assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
-    assert.match(stderr, /judged the landing's changed-line coverage/, `stderr: ${stderr}`);
+    assert.match(stderr, /coverage pass,/, `stderr: ${stderr}`);
     assert.equal(h.rev("main"), tip, "main fast-forwarded to the branch tip");
     const tree = h.git(["rev-parse", `${tip}^{tree}`]).stdout.trim();
     const rec = JSON.parse(readFileSync(join(h.dir, ".sandcastle", "logs", "coverage-capture", `${tree}.json`), "utf8"));

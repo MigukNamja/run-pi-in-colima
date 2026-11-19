@@ -34,7 +34,7 @@ test("#604 the budget bounds the night at three whole-tree executions: two unkno
     assert.equal(r.exitCode, 0, "an unknown container does not stop the night — the host's authority stands");
     assert.equal(branches.filter((b) => b.startsWith("afk/candidate-")).length, 2, "the unknown container retried exactly once");
     assert.match(err, /could not produce a verdict \(unknown: the candidate sandbox could not start: docker: the exec died\) — retrying once/);
-    assert.match(err, /^==> AFK candidate: [0-9a-f]{12} · container unknown · host green · \d+s\+\d+s · diagnostic · container unverified$/m);
+    assert.match(err, /^==> AFK candidate: [0-9a-f]{7} · container unknown · host green · \d+s\+\d+s · diagnostic\n    container unverified$/m);
     const rec = candidateRecordOf(h);
     assert.deepEqual(rec.verdicts, { container: "unknown", host: "green" });
     assert.equal(rec.container.attempts.length, 2);

@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { gitOut } from "./afkgit.mjs";
+import { fitBlock, indented } from "./afkq-consoleline.mjs";
 import { failingOutcome } from "./afkq-probeverdict.mjs";
 import { stagingTip } from "./afkq-sweep.mjs";
 
@@ -73,11 +74,15 @@ export function candidateDifferential(containerCensus, hostCensus) {
   });
 }
 
-export function candidateLine({ sha, container, host, containerSecs, hostSecs, failed, unverified, reused }) {
-  const head = `==> AFK candidate: ${String(sha).slice(0, 12)} · container ${container} · host ${host} · ${containerSecs}s+${hostSecs}s · diagnostic`;
+export function candidateLine(fields) {
+  return fitBlock(candidateText(fields));
+}
+
+function candidateText({ sha, container, host, containerSecs, hostSecs, failed, unverified, reused }) {
+  const head = `==> AFK candidate: ${String(sha).slice(0, 7)} · container ${container} · host ${host} · ${containerSecs}s+${hostSecs}s · diagnostic`;
   const tail = [];
   if (reused) tail.push("host pass reused");
   if (failed.length > 0) tail.push(`failed: ${failed.map((f) => `${f.step} (${f.bucket})`).join(", ")}`);
   if (unverified) tail.push("container unverified");
-  return tail.length > 0 ? `${head} · ${tail.join(" · ")}` : head;
+  return tail.length > 0 ? `${head}\n${indented(tail.join(" · "))}` : head;
 }

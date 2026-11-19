@@ -129,7 +129,7 @@ test("guide: clean state (MID=0) — step 0 says clean, branch interpolated, ord
   assert.equal(r.status, 0);
   const out = r.stderr;
   assert.equal(r.stdout, "", "the guide is stderr-only — stdout stays clean for status tokens");
-  assert.match(out, /your work is safe on the preserved branch/);
+  assert.match(out, /your work is safe\./);
   assert.match(out, /Nothing has been deleted/);
   assert.match(out, /Preserved branch: sandcastle\/20261021-120510-f63f43/);
   assert.match(out, /git rev-parse -q --verify MERGE_HEAD/);
@@ -381,7 +381,7 @@ test("e2e: wall + exit 1 → the guide appends to the human log, the console kee
   try {
     const r = h.run();
     assert.equal(r.status, 1);
-    assert.match(r.stderr, /The AFK run's automatic sync back onto main failed — your work is safe on the preserved branch/);
+    assert.match(r.stderr, /The AFK run's sync back onto main failed; your work is safe/);
     assert.match(r.stdout, /■ RUN END — sync failed/, "the sink echo's console view stays signal-shaped (#263) — the launcher-side echo prints on stdout");
     assert.doesNotMatch(r.stderr, /Preserved branch:/, "the guide BODY is log-only now (#263) — the console shows the header 1-liner");
     const log = readFileSync(join(h.dir, ".sandcastle", "logs", "afk.log"), "utf8");
@@ -402,7 +402,7 @@ test("e2e: wall + exit 0 → the guide still lands (the scan is not gated on fai
   try {
     const r = h.run();
     assert.equal(r.status, 0);
-    assert.match(r.stderr, /The AFK run's automatic sync back onto main failed/);
+    assert.match(r.stderr, /The AFK run's sync back onto main failed/);
     assert.doesNotMatch(r.stderr, /Preserved branch:/, "the guide body is log-only (#263)");
     const log = readFileSync(join(h.dir, ".sandcastle", "logs", "afk.log"), "utf8");
     assert.match(log, /Preserved branch: sandcastle\/20261021-120510-f63f43/);
@@ -470,7 +470,7 @@ test("e2e: wall on STDOUT (fd uncertainty belt) → scan still catches it (guide
   try {
     const r = h.run();
     assert.equal(r.status, 1);
-    assert.match(r.stderr, /The AFK run's automatic sync back onto main failed/);
+    assert.match(r.stderr, /The AFK run's sync back onto main failed/);
     assert.doesNotMatch(r.stderr, /Preserved branch:/, "the guide body is log-only (#263)");
     const log = readFileSync(join(h.dir, ".sandcastle", "logs", "afk.log"), "utf8");
     assert.match(log, /Preserved branch: sandcastle\/20261021-120510-f63f43/);

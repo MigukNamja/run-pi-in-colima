@@ -10,6 +10,7 @@ import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { classifyPath } from "./diffcov.mjs";
 import { humanOnlySetting } from "./afkq-settings.mjs";
+import { fitLines } from "./afkq-consoleline.mjs";
 
 export const NOTICE_PREFIX = "==> AFK landings: ";
 
@@ -71,11 +72,12 @@ export function landingsLines(issues, humanOnly = true) {
   const needsHuman = humanOnly ? declaredHuman : [];
   const lines = [];
   if (needsHuman.length > 0) {
-    lines.push(`${NOTICE_PREFIX}${needsHuman.length} of tonight's ${issues.length} queued tickets declare a scope a human has to land — ${needsHuman.join("; ")}`);
-    lines.push(`${NOTICE_PREFIX}the night works them anyway; the exit files a ready-for-human merge-blocked bug whose repair step is the morning`);
+    lines.push(`${NOTICE_PREFIX}${needsHuman.length} of ${issues.length} queued tickets need a human to land them`);
+    for (const entry of needsHuman) lines.push(...fitLines(`${NOTICE_PREFIX}${entry}`));
+    lines.push(`${NOTICE_PREFIX}the night works them; the exit files a ready-for-human bug`);
   }
   if (globs.length > 0) {
-    lines.push(`${NOTICE_PREFIX}${globs.join("; ")} is a glob, which cannot be classified by name — declare literal paths`);
+    for (const glob of globs) lines.push(...fitLines(`${NOTICE_PREFIX}${glob} is a glob; declare literal paths`));
   }
   return lines;
 }

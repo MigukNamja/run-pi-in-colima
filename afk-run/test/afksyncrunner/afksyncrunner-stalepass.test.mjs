@@ -46,7 +46,7 @@ test("#663 a reused whole-tree pass never skips the capture: a missing capture r
     const { r, stderr } = await runSync(h, { suiteGate: gate });
     assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
     assert.match(stderr, /reuses the recorded whole-tree pass/);
-    assert.match(stderr, /must produce the judged tree's coverage capture first/);
+    assert.match(stderr, /capturing coverage first/);
     assert.match(stderr, /no capture record exists for the judged tree/);
     assert.match(stderr, /the verify run is not re-run — the recorded pass stands/);
     assert.equal(existsSync(suiteMarks), false, "the verify run never re-ran — the recorded pass stands");
@@ -99,7 +99,7 @@ test("#663 a top-up capture that fails refuses at the suite gate — never a pas
     const { r, stderr } = await runSync(h, { suiteGate: gate });
     assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
     assert.equal(r.kind, "suite");
-    assert.match(stderr, /must produce the judged tree's coverage capture first/);
+    assert.match(stderr, /capturing coverage first/);
     assert.match(stderr, /no capture, no landing, so the whole-tree pass is not recorded/);
     assert.equal(h.rev("main"), mainBefore, "main was never touched");
     assert.equal(h.rev(BRANCH), tip, "the staging branch keeps the commit");
@@ -120,7 +120,7 @@ test("#663 a gate that declares no capture step reuses without any top-up — th
     assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
     assert.equal(r.kind, "coverage");
     assert.match(stderr, /reuses the recorded whole-tree pass/);
-    assert.doesNotMatch(stderr, /must produce the judged tree's coverage capture first/, "no capture step declared — nothing to top up, the gate refuses measured-only");
+    assert.doesNotMatch(stderr, /capturing coverage first/, "no capture step declared — nothing to top up, the gate refuses measured-only");
   } finally {
     h.cleanup();
   }

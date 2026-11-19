@@ -38,7 +38,7 @@ test("#710 a parked landing after main moved re-runs suite, shape and coverage o
     const ran = readFileSync(marks, "utf8");
     assert.match(ran, /suite/);
     assert.match(ran, /shape/);
-    assert.match(outC.text(), /changed-line coverage/);
+    assert.match(outC.text(), /coverage pass,/);
     assert.equal(h.rev(PARKED), null, "the landing deletes the parked ref");
     assert.match(h.git(["log", "--format=%s", "main"]), /#710: parked work/);
     assert.deepEqual(gh.closes.map((c) => c.number), [710]);

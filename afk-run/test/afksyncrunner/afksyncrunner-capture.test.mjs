@@ -110,7 +110,7 @@ test("#654 a scorer that cannot run is a runner refusal, never a skip", async ()
     assert.equal(refusal.kind, "coverage");
     assert.match(refusal.repair, /did not produce a usable verdict/);
     assert.match(refusal.detail, /produced no verdict/);
-    assert.ok(!chunks.join("").includes("judged the landing's changed-line coverage"), "no judged line is printed for a runner refusal");
+    assert.ok(!chunks.join("").includes("coverage pass,"), "no judged line is printed for a runner refusal");
   } finally {
     h.cleanup();
   }

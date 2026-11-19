@@ -37,11 +37,11 @@ afkreport_issue_banners() {
     clist="${line#*	}"
     word="$(afkreport_plural "$k" commit commits)"
     if [[ "$state" == "closed" ]]; then
-      afkreport_banner "✔ ISSUE #$n closed on merge — $k $word synced to $hostbranch · tracker state: closed · $clist" "$log"
+      afkreport_banner "✔ ISSUE #$n closed on merge" "$log" "$k $word synced to $hostbranch · tracker state: closed · $clist"
     elif [[ "$state" == "still open" ]]; then
-      afkreport_banner "⚠ ISSUE #$n NOT CLOSED — $k $word synced to $hostbranch but the tracker still shows it open; the push-straggler check closes it after the next landing · $clist" "$log"
+      afkreport_banner "⚠ ISSUE #$n NOT CLOSED — the tracker still shows it open" "$log" "$k $word synced to $hostbranch; the push-straggler check closes it after the next landing · $clist"
     else
-      afkreport_banner "✔ ISSUE #$n synced to $hostbranch — $k $word · tracker state: $state (closure rides the push-straggler check) · $clist" "$log"
+      afkreport_banner "✔ ISSUE #$n synced — $k $word" "$log" "to $hostbranch · tracker state: $state (closure rides the push-straggler check) · $clist"
     fi
   done <<<"$AFKREPORT_NUMS"
   return 0
@@ -64,10 +64,10 @@ afkreport_summary() {
     n="$(printf '%s' "$AFKREPORT_NUMS" | grep -c . || true)"
     iword="$(afkreport_plural "$n" issue issues)"
     cword="$(afkreport_plural "$count" commit commits)"
-    afkreport_banner "■ RUN END — $n $iword touched: $items · $count $cword synced to $hostbranch" "$log"
+    afkreport_banner "■ RUN END — $n $iword touched · $count $cword synced" "$log" "$items · synced to $hostbranch"
   else
     cword="$(afkreport_plural "$count" commit commits)"
-    afkreport_banner "■ RUN END — issue attribution unavailable (no \"#<n>:\" commit subjects in the synced work) · $count $cword synced to $hostbranch" "$log"
+    afkreport_banner "■ RUN END — attribution unavailable · $count $cword synced" "$log" "no \"#<n>:\" commit subjects in the synced work · synced to $hostbranch"
   fi
   return 0
 }

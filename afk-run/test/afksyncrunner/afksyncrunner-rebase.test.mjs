@@ -96,7 +96,7 @@ test("#572 a refused gate keeps its whole captured log, names the reds on the re
     assert.ok(named, `the guide names the kept log: ${stderr}`);
     assert.match(
       stderr,
-      /^==> The AFK run's sync refused on 1 red: "the first failure assertion text"$/m,
+      /^==> The AFK run's sync refused on 1 red\.\n    red: "the first failure assertion text"$/m,
       `the refusal header names the red test from the whole capture, not just its tail: ${stderr}`,
     );
     const kept = readFileSync(join(h.dir, ".sandcastle", "logs", named[1]), "utf8");

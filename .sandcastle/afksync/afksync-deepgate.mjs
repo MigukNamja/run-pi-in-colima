@@ -49,10 +49,14 @@ export async function deepAttemptInWorktree({ root, tree, branch, commit, gate, 
   }
 }
 
+export function networkRetryLines(sig) {
+  return `==> The AFK run's deep gate hit a network failure; retrying once.\n    ${sig} — same gate, fresh throwaway worktree; counted apart from the repair budget (deep-gate network retry 1 of 1).\n`;
+}
+
 export async function deepRetryOnNetwork({ first, attempt }) {
   const sig = first.network;
   if (!sig) return first;
-  attempt.out.write(`==> The AFK run's deep gate hit a transient network failure (${sig}) — retrying the same gate once in a fresh throwaway worktree; counted apart from the repair budget (deep-gate network retry 1 of 1).\n`);
+  attempt.out.write(networkRetryLines(sig));
   const second = await deepAttemptInWorktree({ ...attempt, announce: false });
   if (!second.refusal || !second.network) return second;
   return { refusal: deepNetworkRefusal({ first: sig, second: second.network, refusal: second.refusal }) };

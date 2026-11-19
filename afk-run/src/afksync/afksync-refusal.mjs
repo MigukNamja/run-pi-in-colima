@@ -55,13 +55,13 @@ export function failingTestsFrom(text) {
 export function redsLine(reds) {
   const shown = reds.slice(0, MAX_REDS_SHOWN);
   const more = reds.length - shown.length;
-  const named = shown.map((n) => `"${n}"`).join(" · ");
-  return `==> The AFK run's sync refused on ${reds.length} red${reds.length === 1 ? "" : "s"}: ${named}${more > 0 ? ` · +${more} more` : ""}`;
+  const named = shown.map((n) => `    red: "${n}"`).join("\n");
+  return `==> The AFK run's sync refused on ${reds.length} red${reds.length === 1 ? "" : "s"}.\n${named}${more > 0 ? `\n    +${more} more` : ""}`;
 }
 
 export function printRefusal({ branch, hostBranch, repair, mergeErr, reds = null, out = process.stderr }) {
   const lines = [
-    `==> The AFK run's end-of-run sync refused — this run's commits are safe on the staging branch (${branch}).`,
+    `==> The AFK run's end-of-run sync refused; commits are safe on staging.\n    staging branch: ${branch}`,
   ];
   if (reds && reds.length > 0) lines.push(redsLine(reds));
   lines.push("", ...repair.split("\n").map((l) => `    ${l}`));

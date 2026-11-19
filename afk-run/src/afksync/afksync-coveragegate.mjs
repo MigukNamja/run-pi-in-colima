@@ -5,6 +5,11 @@ import { runGateCommand } from "./afksync-bounded.mjs";
 import { coverageCapturePaths } from "./afksync-capturefiles.mjs";
 import { coverageMisconfigRefusal, coverageBasisRefusal, coverageVerdictRefusal, coverageRunnerRefusal } from "./afksync-coveragerefusal.mjs";
 
+export function coveragePassLines(verdict) {
+  const { lines = 0, files = 0 } = verdict.judged ?? {};
+  return `==> The AFK run's sync: coverage pass, ${lines} lines in ${files} files\n    ${verdict.detail}\n`;
+}
+
 export function tryReadJsonFile(path) {
   try {
     return JSON.parse(readFileSync(path, "utf8"));
@@ -79,7 +84,7 @@ export async function runCoverageGate({ root, tree, gateKeys = null, commit = nu
     const verdict = existsSync(verdictPath) ? tryReadJsonFile(verdictPath) : null;
     if (verdict?.verdict === "refuse") return coverageVerdictRefusal({ verdict, tail: step.tail });
     if (step.r.status === 0 && verdict?.verdict === "pass") {
-      out.write(`==> The AFK run's sync judged the landing's changed-line coverage — ${verdict.detail}\n`);
+      out.write(coveragePassLines(verdict));
       return null;
     }
     return coverageRunnerRefusal({ step, gate });

@@ -98,7 +98,7 @@ test("#529 reconcileFailedFf: a tree dirtied after the first preflight refuses a
     assert.equal(h.rev("main"), mainBefore, "main untouched");
     assert.equal(h.rev(BRANCH), tip, "the staging branch survives");
     assert.match(stderr, /uncommitted changes in this clone/);
-    assert.match(stderr, /commits are safe on the staging branch/);
+    assert.match(stderr, /commits are safe on staging/);
   } finally {
     h.cleanup();
   }

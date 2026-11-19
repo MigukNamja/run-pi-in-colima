@@ -36,7 +36,7 @@ test("#604 the landing candidate runs container-first, then the boundary's own w
     assert.equal(r.exitCode, 0, "a green candidate lets the night proceed");
 
     assert.equal(candidateLines(err).length, 1, "exactly one candidate line");
-    assert.match(err, /^==> AFK candidate: [0-9a-f]{12} · container green · host green · \d+s\+\d+s · diagnostic$/m);
+    assert.match(err, /^==> AFK candidate: [0-9a-f]{7} · container green · host green · \d+s\+\d+s · diagnostic$/m);
 
     const candidateCalls = sandboxes.filter((s) => s.branch.startsWith("afk/candidate-"));
     assert.equal(candidateCalls.length, 1, "one candidate container");

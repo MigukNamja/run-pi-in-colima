@@ -41,7 +41,7 @@ test("#874 a tree whose names all resolve passes and says so", async () => {
   try {
     const out = sink();
     assert.equal(await runFreeIdsGate({ root: h.dir, tree: h.tree, gate: defaultFreeIdsGate({}), out }), null);
-    assert.match(out.text, /judged the landing's free identifiers — 1 judged \.mjs module/);
+    assert.match(out.text, /free identifiers pass, \d+ modules/);
   } finally {
     h.cleanup();
   }

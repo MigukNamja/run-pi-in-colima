@@ -152,7 +152,7 @@ test("#166 exemplar control: afksync_guide's live output carries all four Tier-2
   const logf = join(mkdtempSync(join(tmpdir(), "refusalshape-")), "afk.log");
   const r = spawnSync("bash", ["-c", 'die() { exit 9; }; source "$1"; afksync_guide "sandcastle/20261021-120510-f63f43" 0 "$2"', "bash", lib, logf], { encoding: "utf8" });
   assert.equal(r.status, 0);
-  assert.match(r.stderr, /The AFK run's automatic sync back onto main failed — your work is safe on the preserved branch/);
+  assert.match(r.stderr, /The AFK run's sync back onto main failed; your work is safe/);
   assert.ok(!r.stderr.includes("Preserved branch:"), "the guide body is log-only under #263");
   const out = readFileSync(logf, "utf8");
   assert.ok(hasSteps(out), `no steps in:\n${out}`);

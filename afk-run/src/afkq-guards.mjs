@@ -3,6 +3,15 @@ import { postWatchdogNote } from "./watchdogcapture.mjs";
 import { summarySkip } from "./afkq-closeticket.mjs";
 import { finalTurnError } from "./afkq-settings.mjs";
 import { stagingCommitsAfterSession } from "./afkq-sweep.mjs";
+import { fitLine, indented } from "./afkq-consoleline.mjs";
+
+export function rejectedLines(why) {
+  return `${fitLine(`AFK run rejected: ${why}`)}\n${indented(why)}\n`;
+}
+
+export function turnErrorLines(turnError) {
+  return `${fitLine(`AFK guard: final model turn errored (${turnError}); syncing what landed`)}\n${indented(`final model turn errored: ${turnError}`)}\n`;
+}
 
 export async function blockedSkip({ ticket, denial, postNote, escalate = null, state, summary, errOut }) {
   errOut.write(blockedLine({ ticket, denial }));
@@ -15,7 +24,7 @@ export async function blockedSkip({ ticket, denial, postNote, escalate = null, s
 export async function rejectedOutcome({ rejected, blocked, watchdog, errOut }) {
   if (blocked) return blockedSkip(blocked);
   const why = rejected?.message ?? rejected;
-  errOut.write(`AFK run rejected: ${why}\n`);
+  errOut.write(rejectedLines(why));
   if (watchdog) await postWatchdogNote(watchdog.postNote, errOut);
   return { next: "failed", stopReason: "run rejected", detail: `run rejected: ${why}` };
 }
@@ -43,7 +52,7 @@ export async function guardRun({ rejected, runResult, mode, ticket, denial, watc
 export async function guardCommits({ runResult, mode, ticket, review, agent, root, state, summary, errOut, blocked, escalate = null }) {
   const turnError = await finalTurnError(agent, root, runResult);
   if (turnError) {
-    errOut.write(`AFK guard: final model turn errored (${turnError}) — syncing what landed before the ticket's fate is decided.\n`);
+    errOut.write(turnErrorLines(turnError));
     return { next: "failed", stopReason: "errored final turn", detail: `final model turn errored: ${turnError}` };
   }
   const aheadCount = stagingCommitsAfterSession(root);

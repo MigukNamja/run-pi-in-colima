@@ -17,7 +17,7 @@ afkreport_pin_base() {
 afkreport_emit() {
   local base="$1" hostbranch="${2:-HEAD}" log="$3"
   if [[ -z "$base" ]]; then
-    afkreport_banner "■ RUN END — issue attribution unavailable · sync outcome unknown (run base unavailable)" "$log"
+    afkreport_banner "■ RUN END — attribution unavailable · sync outcome unknown" "$log" "the run base was unavailable"
     return 0
   fi
   afkreport_scan_attribution "$base..HEAD"
@@ -26,7 +26,7 @@ afkreport_emit() {
       afkreport_emit_staged "$hostbranch" "$log"
       return 0
     fi
-    afkreport_banner "■ RUN END — issue attribution unavailable · sync outcome: nothing to sync (no agent commits reached $hostbranch)" "$log"
+    afkreport_banner "■ RUN END — nothing to sync" "$log" "no agent commits reached $hostbranch; issue attribution unavailable"
     return 0
   fi
   afkreport_issue_banners "$hostbranch" "$log"

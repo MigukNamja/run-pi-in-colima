@@ -89,7 +89,7 @@ test("#870 night.md lists each waived shell file under the waivers", () => {
 
 test("#870 the pre-night landing notice stops asking for a human when the lock is off", () => {
   const issues = [{ number: 9, body: "```paths\nscripts/run.sh\n```\n" }];
-  assert.match(landingsLines(issues).join("\n"), /a human has to land/);
-  assert.match(landingsLines(issues, true).join("\n"), /a human has to land/);
-  assert.doesNotMatch(landingsLines(issues, false).join("\n"), /a human has to land|ready-for-human/);
+  assert.match(landingsLines(issues).join("\n"), /need a human to land/);
+  assert.match(landingsLines(issues, true).join("\n"), /need a human to land/);
+  assert.doesNotMatch(landingsLines(issues, false).join("\n"), /need a human to land|ready-for-human/);
 });

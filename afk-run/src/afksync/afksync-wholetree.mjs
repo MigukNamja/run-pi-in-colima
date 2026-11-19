@@ -28,6 +28,14 @@ export async function runWholeTreeSteps({ root, tree, branch, hostBranch, gate, 
   return { refusal: null };
 }
 
+export function captureTopUpLines({ branch, why, gate }) {
+  return (
+    `==> The AFK run's sync reuses the recorded pass; capturing coverage first.\n` +
+    `    ${branch}: ${why}, so the capture steps (dependency install, the suite re-run under NODE_V8_COVERAGE, the lcov conversion) run in a throwaway worktree, ` +
+    `up to ${gate.timeoutSecs}s per step; the verify run is not re-run — the recorded pass stands (the #663 reuse-path decoupling).\n`
+  );
+}
+
 /**
  * The reuse-path capture top-up (#663): a fresh recorded pass may
  * skip the suite's verify run, never the capture — when the judged tree's own
@@ -44,11 +52,7 @@ export async function reuseCaptureTopUp({ root, tree, branch, hostBranch, gate, 
   if (!hasArgv(gate.captureArgv)) return null;
   const state = captureRecordState({ root, tree });
   if (state.fresh) return null;
-  out.write(
-    `==> The AFK run's sync reuses the recorded whole-tree pass for ${branch} but must produce the judged tree's coverage capture first — ` +
-      `${state.why}, so the capture steps (dependency install, the suite re-run under NODE_V8_COVERAGE, the lcov conversion) run in a throwaway worktree, ` +
-      `up to ${gate.timeoutSecs}s per step; the verify run is not re-run — the recorded pass stands (the #663 reuse-path decoupling).\n`,
-  );
+  out.write(captureTopUpLines({ branch, why: state.why, gate }));
   mkdirSync(join(root, "tmp"), { recursive: true });
   const { wt, logPath } = gateTempPaths(root, "afk-recapture");
   try {

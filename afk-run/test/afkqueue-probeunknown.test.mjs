@@ -38,7 +38,7 @@ test("#602 an unknown probe retries once and a second unknown is treated as red"
     assert.equal(ran, false);
     assert.match(err, /could not produce a verdict \(unknown: docker: the exec died\) — retrying once/);
     assert.equal(probeLines(err).length, 1, "the retry logs progress, the launch still prints exactly one probe line");
-    assert.match(err, /^==> AFK probe: [0-9a-f]{12} · unknown · \d+s · no verdict after one retry( \(.*\))?$/m);
+    assert.match(err, /^==> AFK probe: [0-9a-f]{12} · unknown · \d+s · no verdict after one retry$/m);
     const rec = probeRecordOf(h);
     assert.equal(rec.verdict, "unknown");
     assert.equal(rec.attempts.length, 2, "unknown retries exactly once");
