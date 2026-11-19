@@ -1,5 +1,6 @@
 import { refusalBlame, refusalNamedPaths } from "./afkblame.mjs";
 import { relabelParkedTickets } from "./afkparkrelabel.mjs";
+import { declineLine, parkDeclineStop } from "./afkparkdecline.mjs";
 import { PARKED_REF_EXISTS, landParked, parkable, parkedBranches, parkedRef, parkStrand, reconcileParking, repairBudgetSpent, strandTickets } from "./afkparked.mjs";
 
 async function announce({ gh, root, rec, file, errOut }) {
@@ -12,16 +13,21 @@ async function announce({ gh, root, rec, file, errOut }) {
   errOut.write(`AFK queue: #${rec.ticket}'s own commits are unlandable (${rec.kind}) — parked on ${rec.ref} (start ${String(rec.startTip).slice(0, 7)}, tip ${rec.parkedTip.slice(0, 7)}); ${filed?.number ? `bug #${filed.number} ${filed.status}` : "bug not filed"}; afk/staging is back at its pre-session tip.\n`);
 }
 
-export async function parkOwnStrand({ gh, root, ticket, sync, startTip, file, errOut, budgetSpent = false }) {
+export async function parkOwnStrand({ gh, root, ticket, sync, startTip, file, errOut, budgetSpent = false, declined = {} }) {
   let rec = null;
   try {
     const blame = refusalBlame({ root, startTip, refusal: sync });
-    if (!parkable({ verdict: blame.verdict, kind: sync.kind, budgetSpent })) return null;
+    if (!parkable({ verdict: blame.verdict, kind: sync.kind, budgetSpent })) {
+      if (budgetSpent) errOut.write(declineLine({ ticket, kind: sync.kind, blame, startTip, declined }));
+      return null;
+    }
     const r = parkStrand({ root, ticket, kind: sync.kind, startTip, detail: sync.detail });
     if (!r.parked) errOut.write(`AFK queue: parking #${ticket} refused (${r.why}) — fail closed, the strand stays on afk/staging.\n`);
     if (r.why === PARKED_REF_EXISTS) return { breach: true, ticket, ref: parkedRef(ticket) };
     rec = r.parked ? r : null;
+    if (!rec) declined.reason = `parking refused: ${r.why}`;
   } catch (e) {
+    declined.reason = `classifying the refusal failed: ${e?.message ?? e}`;
     errOut.write(`AFK queue: classifying the refusal for parking failed (${e?.message ?? e}) — fail closed, nothing moved.\n`);
   }
   if (rec) await announce({ gh, root, rec, file, errOut });
@@ -56,8 +62,12 @@ export function hostEnvironmentalRefusal(kind, detail = "") {
   return ["preflight", "plumbing", "unknown"].includes(kind ?? "unknown");
 }
 
-export function noteStrand(state, ticket, startTip) {
-  if (!state.strand && Number.isInteger(ticket)) state.strand = { ticket, startTip: startTip ?? null };
+export const strandBase = (state, startTip) => (state.ticketStartTip === undefined ? startTip : state.ticketStartTip) ?? null;
+
+export function noteStrand(state, ticket, startTip, errOut) {
+  if (state.strand || !Number.isInteger(ticket)) return;
+  state.strand = { ticket, startTip: startTip ?? null };
+  errOut?.write(`AFK queue: strand base recorded — #${ticket} from ${startTip ? startTip.slice(0, 7) : "none"}.\n`);
 }
 
 export function startupStrandOwner(root) {
@@ -77,11 +87,12 @@ export async function parkSpentStrand({ gh, root, state, sync, failures, file, e
   const foreign = strandTickets(root, startTip).tickets.filter((n) => n !== ticket);
   if (foreign.length > 0) {
     errOut.write(`AFK queue: the repair budget is spent but the strand also carries ${foreign.map((n) => `#${n}`).join(", ")} — not parked (fail closed); the merge-blocked bug stands.\n`);
-    return null;
+    return { decline: { ticket, kind: sync.kind, reason: `the strand also carries ${foreign.map((n) => `#${n}`).join(", ")}` } };
   }
-  const rec = await parkOwnStrand({ gh, root, ticket, sync, startTip, file, errOut, budgetSpent: true });
+  const declined = {};
+  const rec = await parkOwnStrand({ gh, root, ticket, sync, startTip, file, errOut, budgetSpent: true, declined });
   if (rec && !rec.breach) Object.assign(state, SETTLED);
-  return rec;
+  return rec ?? { decline: { ticket, kind: sync.kind, reason: declined.reason ?? "parking declined" } };
 }
 
 export async function earlyRefusalOutcome({ turn, state, summary, refusal, failures, file }) {
@@ -93,6 +104,7 @@ export async function earlyRefusalOutcome({ turn, state, summary, refusal, failu
   }
   const rec = await parkSpentStrand({ gh: turn.ghFn, root: turn.root, state, sync: refusal, failures, file, errOut: turn.errOut });
   if (!rec) return null;
+  if (rec.decline) return parkDeclineStop({ turn, state, summary, decline: rec.decline, failures });
   if (rec.breach) return parkBreachStop({ turn, summary, rec });
   turn.night.parkedTonight.push(rec.ticket);
   summary.skipped++;
@@ -108,8 +120,9 @@ function parkBreachStop({ turn, summary, rec }) {
 
 export async function parkedOutcome({ sync, ticket, turn, startTip, state, summary, file }) {
   if (sync.outcome !== "refused" || ticket === null) return null;
-  noteStrand(state, ticket, startTip);
-  const rec = await parkOwnStrand({ gh: turn.ghFn, root: turn.root, ticket, sync, startTip, file, errOut: turn.errOut });
+  const base = strandBase(state, startTip);
+  noteStrand(state, ticket, base, turn.errOut);
+  const rec = await parkOwnStrand({ gh: turn.ghFn, root: turn.root, ticket, sync, startTip: base, file, errOut: turn.errOut });
   if (!rec) return null;
   if (rec.breach) return parkBreachStop({ turn, summary, rec });
   state.lastRefusal = null;

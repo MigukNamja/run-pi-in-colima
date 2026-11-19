@@ -1,6 +1,7 @@
 import { endOfRunSync, STAGING_BRANCH } from "./afksync.mjs";
 import { gitOut } from "./afkgit.mjs";
 import { bugForStrand, findOpenMergeBlockedBugs, mergeBlockedFailures } from "./afkbugbody.mjs";
+import { declineStopReason, startupDecline } from "./afkparkdecline.mjs";
 import { seedStartupStrand } from "./afkparkflow.mjs";
 import { stagingStranded } from "./afkq-setup.mjs";
 import { hostOnlyRefusal } from "./afkq-summary.mjs";
@@ -60,6 +61,13 @@ export function absorbStartupOutcome({ startup, state, summary, errOut, syncArgs
       errOut.write(
         `AFK queue: ${STAGING_BRANCH} is stranded and the boundary's own sync refused (${kind}) — that refusal is not something a session can repair, so the invocation stops here rather than spending one and re-running the whole-tree gate.\n`,
       );
+      return;
+    }
+    const decline = syncArgs ? startupDecline({ root: syncArgs.repoRoot, state, refusal: state.lastRefusal ?? { kind } }) : null;
+    if (decline) {
+      summary.failed++;
+      state.startupStop = { stopReason: declineStopReason(decline), exitCode: 1 };
+      errOut.write(`AFK queue: ${state.startupStop.stopReason} — carried from an earlier night.\n`);
       return;
     }
     state.pendingAbsorb = true;

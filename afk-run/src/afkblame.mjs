@@ -55,12 +55,12 @@ export function refusalBlame({ root, startTip, refusal }) {
   const tip = gitOut(["rev-parse", "--verify", "--quiet", STAGING_BRANCH], root);
   const session = sessionNameSet(root, startTip, tip);
   const inherited = startTip ? inheritNameSet(root, startTip) : new Set();
-  if (session === null || inherited === null) return { verdict: "unattributed", named, own: [], ambiguous: [] };
+  if (session === null || inherited === null) return { verdict: "unattributed", named, own: [], ambiguous: [], sessionCount: session?.size ?? 0 };
   const own = named.filter((p) => session.has(p) && !inherited.has(p));
   const ambiguous = named.filter((p) => session.has(p) && inherited.has(p));
   const unattributed = named.length === 0 || ambiguous.length > 0;
   const verdict = unattributed ? "unattributed" : own.length > 0 ? "own" : "inherited";
-  return { verdict, named, own, ambiguous };
+  return { verdict, named, own, ambiguous, sessionCount: session.size };
 }
 
 export function refusalAttributionText(kind, blame) {
