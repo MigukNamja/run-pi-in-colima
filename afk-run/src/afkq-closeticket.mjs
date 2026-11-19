@@ -71,7 +71,8 @@ function ambiguity({ root, n, comments }) {
   if (commitsFor(root, "HEAD", new RegExp(`^Revert "#${n}:`)).length > 0) return "a commit reverting it is on main";
   if (stagingAhead(root).count > 0 && commitsFor(root, `HEAD..${STAGING_BRANCH}`, new RegExp(`^#${n}:`)).length > 0) return `more #${n}: commits sit on ${STAGING_BRANCH}, not on main`;
   const bodies = (comments ?? []).map((c) => String(c.body ?? ""));
-  if (bodies.some((b) => /^review:\s*unavailable/im.test(b))) return "an agent note records `review: unavailable`";
+  const newestReview = bodies.map((b) => /^review:\s*(\S+)/im.exec(b)?.[1]).filter(Boolean).at(-1);
+  if (newestReview !== undefined && /^unavailable/i.test(newestReview)) return "an agent note records `review: unavailable`";
   if (bodies.some((b) => /^Why:/m.test(b) && /^Next steps:/m.test(b))) return "an agent note records a blocked status";
   return null;
 }
