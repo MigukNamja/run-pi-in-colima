@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+process.env.AFK_RUNPATH_GATE_ARGV ??= JSON.stringify(["true"]);
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

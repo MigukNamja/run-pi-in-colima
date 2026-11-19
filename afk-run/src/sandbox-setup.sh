@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 status=/home/agent/outbox/setup-status.txt
+skip_npm_ci=0
+if [ "${1:-}" = "--probe-skip-npm-ci" ]; then skip_npm_ci=1; status=${2:?status path}; fi
 start=$(date +%s)
-if timeout 240 bash bin/lib/safeinstall.sh linux ci --no-audit --no-fund --loglevel=error --fetch-retries=3 >/tmp/afk-setup-npm.log 2>&1; then
+if [ "$skip_npm_ci" = 1 ] || timeout 240 bash bin/lib/safeinstall.sh linux ci --no-audit --no-fund --loglevel=error --fetch-retries=3 >/tmp/afk-setup-npm.log 2>&1; then
   end=$(date +%s)
   line="ok in $((end - start))s"
+  if [ "$skip_npm_ci" = 1 ]; then line="skipped npm ci: named exception sandbox-setup-npm-ci (egress probe, #894)"; fi
 else
   code=$?
   end=$(date +%s)

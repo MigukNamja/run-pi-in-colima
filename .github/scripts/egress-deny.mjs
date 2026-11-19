@@ -39,6 +39,7 @@ export { FORWARDED_ENV, containerBinaryPath, droppedKeysLine } from "./egresslib
 export { wrapArgv, wrapCommandString } from "./egresslib/wrap.mjs";
 export { CANARY_STEP, canaryArgv, canaryRefusalLine, runCanary } from "./egresslib/canary.mjs";
 export { planJson, cliMain } from "./egresslib/exec.mjs";
+export { RUNPATH_STEP, runRunpath, runpathRefusalLine, loadAllowlist, runPathSteps } from "./egresslib/runpath.mjs";
 
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";

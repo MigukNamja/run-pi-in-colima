@@ -1,0 +1,98 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { denyPlan, loadAllowlist, runPathSteps, runRunpath } from "../egress-deny.mjs";
+import { defaultRunpathGate, runRunpathGate } from "../../../afk-run/src/afksync/afksync-runpath.mjs";
+
+const ROOT = resolve(import.meta.dirname, "../../..");
+const sink = () => ({ text: "", write(s) { this.text += s; } });
+const NONE = { mode: "none", probe: { unshare: "denied", docker: "absent", image: null } };
+
+test("#894 the allowlist is data and every endpoint and exception carries a real reason", () => {
+  const allow = loadAllowlist();
+  assert.deepEqual(allow.endpoints.map((e) => e.id), ["model-api", "gh-queue", "git-remote"], "the runtime endpoints are exactly the three named; growing the list is a deliberate edit of this pin with a reason");
+  for (const e of allow.endpoints) {
+    assert.ok(["loopback", "outside-probe"].includes(e.reach), `${e.id}: reach`);
+    assert.ok(e.via.length >= 20 && e.reason.length >= 40, `${e.id}: via and reason are data and must say why`);
+  }
+  assert.deepEqual(allow.exceptions.map((e) => e.id), ["sandbox-setup-npm-ci"]);
+  for (const e of allow.exceptions) assert.ok(e.reason.length >= 40 && e.removedBy.length >= 20, `${e.id}: a named exception carries its reason and its remover`);
+});
+
+test("#894 the probed steps are the launch preflight and the sandbox setup, the setup carrying the named exception", () => {
+  const steps = runPathSteps(loadAllowlist());
+  assert.deepEqual(steps.map((s) => s.id), ["preflight", "sandbox-setup"]);
+  assert.deepEqual(steps[0].argv, ["bash", "bin/afk.sh", "--preflight"]);
+  assert.ok(steps[1].argv.includes("--probe-skip-npm-ci"), "the named exception reaches the setup as an argument, which survives the container env allowlist");
+});
+
+test("#894 with no deny rung the probe skips loudly locally and refuses under --strict", () => {
+  const lenient = sink();
+  assert.equal(runRunpath({ root: ROOT, plan: NONE, out: lenient }), 3);
+  assert.match(lenient.text, /^SKIP runpath — no kernel deny rung/);
+  const strict = sink();
+  assert.equal(runRunpath({ root: ROOT, plan: NONE, strict: true, out: strict }), 4);
+  assert.match(strict.text, /^FAIL runpath — no kernel deny rung/);
+  assert.equal(runRunpath({ root: ROOT, plan: { mode: "optout", probe: {} }, strict: true, out: sink() }), 4);
+});
+
+test("#894 a step that fails under the deny fails the probe and names the step", () => {
+  const out = sink();
+  const spawnSync = (cmd, args) => (args.some((a) => a.endsWith("sandbox-setup.sh")) ? { status: 1, stderr: "curl: could not resolve host" } : { status: 0, stderr: "" });
+  const rc = runRunpath({ root: ROOT, plan: { mode: "marker", mechanism: "test", probe: {} }, out, deps: { spawnSync } });
+  assert.equal(rc, 1);
+  assert.match(out.text, /ok preflight/);
+  assert.match(out.text, /FAIL runpath: sandbox-setup did not succeed with the network cut/);
+  assert.match(out.text, /could not resolve host/);
+});
+
+test("#894 a green run reports each step", () => {
+  const out = sink();
+  const rc = runRunpath({ root: ROOT, plan: { mode: "marker", mechanism: "test", probe: {} }, out, deps: { spawnSync: () => ({ status: 0 }) } });
+  assert.equal(rc, 0);
+  assert.match(out.text, /ok sandbox-setup under marker/);
+});
+
+test("#894 the landing gate refuses on a probe exit, a missing verdict and a missing probe — never a skip", async () => {
+  const mk = (src) => ({ argv: ["node", "-e", src], timeoutSecs: 20, overridden: true });
+  const refused = await runRunpathGate({ root: ROOT, gate: mk("process.exit(4)") });
+  assert.equal(refused.kind, "capability");
+  assert.match(refused.detail, /the probe exited 4/);
+  assert.equal(await runRunpathGate({ root: ROOT, gate: mk("0") }), null);
+  const bare = mkdtempSync(join(tmpdir(), "runpath-"));
+  try {
+    const gone = await runRunpathGate({ root: bare, gate: defaultRunpathGate() });
+    assert.match(gone.detail, /does not exist/);
+    mkdirSync(join(bare, ".github/scripts"), { recursive: true });
+    writeFileSync(join(bare, ".github/scripts/egress-deny.mjs"), "process.exit(0)\n");
+    const noVerdict = await runRunpathGate({ root: bare, gate: defaultRunpathGate() });
+    assert.match(noVerdict.detail, /without a sandbox-setup verdict/);
+  } finally {
+    rmSync(bare, { recursive: true, force: true });
+  }
+});
+
+const rung = ["unshare", "docker"].includes(denyPlan().mode);
+
+test("#894 on a real deny rung the tree passes and an injected downloader in the setup fails; without one the probe refuses strictly", () => {
+  if (!rung) {
+    assert.equal(runRunpath({ root: ROOT, strict: true, out: sink() }), 4);
+    return;
+  }
+  const ok = runRunpath({ root: ROOT, out: sink() });
+  assert.equal(ok, 0);
+  const fix = mkdtempSync(join(tmpdir(), "runpath-fix-"));
+  try {
+    mkdirSync(join(fix, "bin"), { recursive: true });
+    mkdirSync(join(fix, "afk-run/src"), { recursive: true });
+    writeFileSync(join(fix, "bin/afk.sh"), "exit 0\n");
+    writeFileSync(join(fix, "afk-run/src/sandbox-setup.sh"), "exec 3<>/dev/tcp/192.0.2.1/80\n");
+    const out = sink();
+    assert.equal(runRunpath({ root: fix, out }), 1);
+    assert.match(out.text, /sandbox-setup did not succeed/);
+  } finally {
+    rmSync(fix, { recursive: true, force: true });
+  }
+});

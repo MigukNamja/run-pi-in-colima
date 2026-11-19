@@ -23,7 +23,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -121,7 +121,7 @@ function withRepo(fn, opts = {}) {
     cpSync(join(ROOT, ".github", "scripts", "assertionslib"), join(dir, ".github", "scripts", "assertionslib"), { recursive: true });
     cpSync(join(ROOT, ".github", "scripts", "domainslib"), join(dir, ".github", "scripts", "domainslib"), { recursive: true });
     cpSync(join(ROOT, ".github", "scripts", "egresslib"), join(dir, ".github", "scripts", "egresslib"), { recursive: true });
-    cpSync(join(ROOT, ".github", "scripts", "verifylocallib"), join(dir, ".github", "scripts", "verifylocallib"), { recursive: true });
+    cpSync(join(ROOT, ".github", "scripts", "verifylocallib"), join(dir, ".github", "scripts", "verifylocallib"), { recursive: true }); appendFileSync(join(dir, ".github", "scripts", "verifylocallib", "steps.sh"), "\nstep_runpath() { printf '   runpath stubbed\\n'; }\n");
     writeFileSync(join(dir, ".github", "scripts", "suite-stub.sh"), STUB_SUITE);
     chmodSync(join(dir, ".github", "scripts", "suite-stub.sh"), 0o755);
     mkdirSync(join(dir, "harness", "lib"), { recursive: true }); mkdirSync(join(dir, "test"), { recursive: true });
@@ -232,7 +232,7 @@ test("#416: a clean push runs the comment gate, the secret scan, the assertion f
     repo.commit("a clean change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
     const r = push(repo);
     assert.equal(r.status, 0, r.out);
-    assert.match(r.out, /pre-push: gating origin\/main\.\.HEAD \(1 commit\(s\)\) — comments secrets assertions docscope ccn filelength complexity suite soft/);
+    assert.match(r.out, /pre-push: gating origin\/main\.\.HEAD \(1 commit\(s\)\) — comments secrets assertions docscope ccn filelength complexity suite runpath soft/);
     assert.match(r.out, /PASS comments/);
     assert.match(r.out, /PASS secrets/);
     assert.match(r.out, /PASS assertions/);
@@ -382,10 +382,10 @@ test("#644: a missing declared dependency blocks with the hint and the one-time 
   }, { manifest });
 });
 
-test("#644, #653, #657: package.json's gate script, the hook's re-run line and GATE_STEPS agree on the nine-step push command", () => {
+test("#644, #653, #657: package.json's gate script, the hook's re-run line and GATE_STEPS agree on the ten-step push command", () => {
   const src = readFileSync(HOOK, "utf8");
   const steps = src.match(/GATE_STEPS=\(([^)]*)\)/)[1].trim().split(/\s+/);
-  assert.deepEqual(steps, ["comments", "secrets", "assertions", "docscope", "ccn", "filelength", "complexity", "suite", "soft"], "the hook's step list is the nine-step push command");
+  assert.deepEqual(steps, ["comments", "secrets", "assertions", "docscope", "ccn", "filelength", "complexity", "suite", "runpath", "soft"], "the hook's step list is the ten-step push command");
   assert.ok(!steps.includes("deps"), "deps stays out of the push gate: provisioning is a one-time act, not a per-push gate");
   const gate = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).scripts.gate;
   const flags = (s) => s.match(/--only [a-z]+/g) ?? [];
@@ -422,7 +422,7 @@ test("#416: a banned comment on a pushed commit blocks the push and names the fi
     const r = push(repo);
     assert.equal(r.status, 1, r.out);
     assert.match(r.out, /FAIL comments/);
-    assert.match(r.out, /pre-push: push blocked — one of: comments secrets assertions docscope ccn filelength complexity suite soft refused these commits/);
+    assert.match(r.out, /pre-push: push blocked — one of: comments secrets assertions docscope ccn filelength complexity suite runpath soft refused these commits/);
     assert.match(r.out, /npm run verify -- --strict --only comments/, "the human is handed the same command the hook ran");
   });
 });

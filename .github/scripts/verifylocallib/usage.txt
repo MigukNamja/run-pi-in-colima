@@ -36,6 +36,9 @@ steps:
   complexity  test.yml             — npm run complexity (the committed graph baseline)
   suite       test.yml + macos.yml — the domains this branch touches, plus the
               always-run cross-domain contract group (domains.json)
+  runpath     pre-push (hook floor) — bin/afk.sh --preflight and the sandbox setup run under
+              the kernel egress deny and must succeed; no deny rung exits 3 (a SKIP
+              locally, a FAIL under --strict) (#894)
 
 flags:
   --strict    a missing tool FAILS the step instead of skipping it — the
