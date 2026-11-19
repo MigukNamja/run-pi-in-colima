@@ -44,11 +44,21 @@ export function patternNames(pattern, out = []) {
   return out;
 }
 
+function unwrapExport(statement) {
+  const exported = statement.declaration !== undefined && statement.type.startsWith("Export");
+  return exported ? statement.declaration : statement;
+}
+
+function namedDeclaration(d) {
+  const named = d.type === "ClassDeclaration" || FUNCTIONS.has(d.type);
+  return named && d.id ? [d.id.name] : [];
+}
+
 function declaredNames(statement) {
-  const d = statement.declaration !== undefined && statement.type.startsWith("Export") ? statement.declaration : statement;
+  const d = unwrapExport(statement);
   if (!isNode(d)) return [];
-  if (d.type === "VariableDeclaration") return d.kind === "var" ? [] : d.declarations.flatMap((x) => patternNames(x.id));
-  return (d.type === "ClassDeclaration" || FUNCTIONS.has(d.type)) && d.id ? [d.id.name] : [];
+  if (d.type !== "VariableDeclaration") return namedDeclaration(d);
+  return d.kind === "var" ? [] : d.declarations.flatMap((x) => patternNames(x.id));
 }
 
 export function lexicalNames(statements) {
@@ -66,19 +76,26 @@ function importNames(body) {
   return body.filter((s) => s.type === "ImportDeclaration").flatMap((s) => s.specifiers.map((sp) => sp.local.name));
 }
 
+function objectPatternExprs(pattern, scope, c) {
+  for (const p of pattern.properties) {
+    if (p.type === "Property" && p.computed) c.visit(p.key, scope);
+    patternExprs(p.type === "Property" ? p.value : p, scope, c);
+  }
+}
+
+const PATTERN_EXPRS = {
+  AssignmentPattern: (p, scope, c) => {
+    patternExprs(p.left, scope, c);
+    c.visit(p.right, scope);
+  },
+  ObjectPattern: objectPatternExprs,
+  ArrayPattern: (p, scope, c) => p.elements.forEach((e) => patternExprs(e, scope, c)),
+  RestElement: (p, scope, c) => patternExprs(p.argument, scope, c),
+  MemberExpression: (p, scope, c) => c.visit(p, scope),
+};
+
 function patternExprs(pattern, scope, c) {
-  if (!isNode(pattern)) return;
-  if (pattern.type === "AssignmentPattern") {
-    patternExprs(pattern.left, scope, c);
-    c.visit(pattern.right, scope);
-  } else if (pattern.type === "ObjectPattern") {
-    for (const p of pattern.properties) {
-      if (p.type === "Property" && p.computed) c.visit(p.key, scope);
-      patternExprs(p.type === "Property" ? p.value : p, scope, c);
-    }
-  } else if (pattern.type === "ArrayPattern") pattern.elements.forEach((e) => patternExprs(e, scope, c));
-  else if (pattern.type === "RestElement") patternExprs(pattern.argument, scope, c);
-  else if (pattern.type === "MemberExpression") c.visit(pattern, scope);
+  if (isNode(pattern)) PATTERN_EXPRS[pattern.type]?.(pattern, scope, c);
 }
 
 function visitChildren(n, s, c) {
