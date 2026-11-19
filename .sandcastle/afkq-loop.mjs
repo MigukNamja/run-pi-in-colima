@@ -147,7 +147,7 @@ function prepareSession({ action, state, root, errOut, outboxDir }) {
 
 export async function ticketLoop({ state, summary, turn, tickets, minutes, floor, night, now, ghFn, root, errOut, stop, outboxDir }) {
   while (true) {
-    const action = await nextAction({ state, maxTickets: tickets.value, maxMinutes: minutes.value, floor, now, gh: ghFn, root, errOut, beforePick: () => earlyAbsorbAction({ state, root, errOut }) });
+    const action = await nextAction({ state, maxTickets: tickets.value, maxMinutes: minutes.value, floor, now, gh: ghFn, root, errOut, summary, beforePick: () => earlyAbsorbAction({ state, root, errOut }) });
     if (action.mode === "stop") {
       night.p2Stop = stopPiece(action.stopKind, floor);
       return stop(action.stopReason, action.exitCode, action.stopKind ?? null);

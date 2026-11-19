@@ -70,8 +70,8 @@ const GH_HANDLERS = {
   },
 };
 
-function fakeGh({ issues = [], blocked = {}, blockers = {}, states = {}, failView = [], failClose = [], failCreate = false, failComment = [], failEdit = [] } = {}) {
-  const t = { issues, blocked, blockers, states, failView, failClose, failCreate, failComment, failEdit, calls: [], closes: [], creates: [], comments: [], edits: [] };
+function fakeGh({ issues = [], blocked = {}, blockers = {}, states = {}, failView = [], failClose = [], failCreate = false, failComment = [], failEdit = [], comments = [] } = {}) {
+  const t = { issues, blocked, blockers, states, failView, failClose, failCreate, failComment, failEdit, calls: [], closes: [], creates: [], comments: [...comments], edits: [] };
   const gh = async (args) => {
     t.calls.push(args);
     const handle = GH_HANDLERS[args[0] === "issue" ? `${args[0]} ${args[1]}` : args[0]];

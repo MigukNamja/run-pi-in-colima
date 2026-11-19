@@ -66,7 +66,7 @@ is the durable record of why main carries the strand's work under rewritten shas
 ## Left for triage (not session work)
 
 - If #489–#492 are still open while their subjects sit on main, closing them is the push
-  straggler check's job (`.github/scripts/straggler-close.sh`) or a human's — an agent session
-  never closes tickets, and `gh` is unreachable in the sandbox.
+  straggler check's job (`.github/scripts/straggler-close.sh`), the AFK pick's once they are
+  `ready-for-agent` (#873), or a human's — an agent session never closes tickets, and `gh` is unreachable in the sandbox.
 - Host-side cleanup owned by the launcher/human: the prunable worktrees (`tmp/afk-reconcile-42908-*`,
   the two `vito/20261109-*`) and the backup branch once no repair needs it.

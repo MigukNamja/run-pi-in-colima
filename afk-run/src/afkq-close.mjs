@@ -39,12 +39,18 @@ export async function ghCloseOnMerge(gh, number, { head, commits, hostBranch, vi
   }
 }
 
-export async function pickNext(gh, { repoRoot, tried = new Set(), landed = null, staged = new Set(), parked = new Set(), skipped = null } = {}) {
+async function skippedBeforeBlockers(issue, { sets, landedSet, onLanded }) {
+  const held = Object.values(sets).some((set) => set.has(issue.number));
+  if (!held && landedSet.has(issue.number)) await onLanded?.(issue.number);
+  return held || landedSet.has(issue.number) || String(issue.title ?? "").startsWith(MERGE_BLOCKED_TITLE);
+}
+
+export async function pickNext(gh, { repoRoot, tried = new Set(), landed = null, staged = new Set(), parked = new Set(), skipped = null, onLanded = null } = {}) {
   const open = (await ghIssueList(gh)).sort((a, b) => a.number - b.number);
   if (open.length === 0) return { picked: false, reason: "queue drained" };
   const landedSet = landed ?? landedIssueNumbers(repoRoot);
   for (const issue of open) {
-    if ([tried, staged, parked, landedSet].some((set) => set.has(issue.number)) || String(issue.title ?? "").startsWith(MERGE_BLOCKED_TITLE)) continue;
+    if (await skippedBeforeBlockers(issue, { sets: { tried, staged, parked }, landedSet, onLanded })) continue;
     const verdict = await pickVerdict(gh, issue.number, { blockedBy: await ghBlockedBy(gh, issue.number), staged, parked });
     if (verdict.pickable) return { picked: true, issue, relied: verdict.relied };
     if (verdict.parkedRoot !== null && skipped) skipped.set(issue.number, verdict.parkedRoot);

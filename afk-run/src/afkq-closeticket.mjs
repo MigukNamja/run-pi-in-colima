@@ -1,5 +1,5 @@
-import { writeDeepRequired } from "./afksync.mjs";
-import { orderedIssueNumbers, revListWithSubjects } from "./afkgit.mjs";
+import { STAGING_BRANCH, writeDeepRequired } from "./afksync.mjs";
+import { gitOut, orderedIssueNumbers, revListWithSubjects, stagingAhead } from "./afkgit.mjs";
 import { ghCloseOnMerge } from "./afkq-close.mjs";
 import { ghIssueState } from "./afkq-gh.mjs";
 
@@ -53,5 +53,62 @@ export function persistDeepRequired({ root, state, minTickets, errOut }) {
     });
   } catch (e) {
     errOut.write(`AFK queue: persisting the deepRequired marker failed (${e?.message ?? e}) — the boundary re-derives the deep requirement from the landed count, but a crash mid-test would not re-run the deep test.\n`);
+  }
+}
+
+const HOLD_LABELS = ["do-not-close", "hold"];
+const labelNames = (labels) => (labels ?? []).map((l) => l.name ?? l);
+
+const SHA_LENGTH = 40;
+
+function commitsFor(root, range, subjectPattern) {
+  const out = gitOut(["log", "--format=%H %s", `--grep=${subjectPattern.source}`, "--extended-regexp", range], root);
+  const rows = out ? out.split("\n").map((l) => ({ short: l.slice(0, 7), subject: l.slice(SHA_LENGTH + 1) })) : [];
+  return rows.filter((c) => subjectPattern.test(c.subject));
+}
+
+function ambiguity({ root, n, comments }) {
+  if (commitsFor(root, "HEAD", new RegExp(`^Revert "#${n}:`)).length > 0) return "a commit reverting it is on main";
+  if (stagingAhead(root).count > 0 && commitsFor(root, `HEAD..${STAGING_BRANCH}`, new RegExp(`^#${n}:`)).length > 0) return `more #${n}: commits sit on ${STAGING_BRANCH}, not on main`;
+  const bodies = (comments ?? []).map((c) => String(c.body ?? ""));
+  if (bodies.some((b) => /^review:\s*unavailable/im.test(b))) return "an agent note records `review: unavailable`";
+  if (bodies.some((b) => /^Why:/m.test(b) && /^Next steps:/m.test(b))) return "an agent note records a blocked status";
+  return null;
+}
+
+const shaList = (commits) => commits.map((c) => c.short).join(", ");
+
+function settledBody(lead, commits, tail) {
+  return [lead, "", "Commits on main:", ...commits.map((c) => `- \`${c.short}\` ${c.subject}`), "", tail].join("\n");
+}
+
+async function handOff({ gh, n, commits, why, errOut, summary }) {
+  const lead = `The AFK pick found this ticket \`ready-for-agent\` with its commits already on main, but did not close it: ${why}.`;
+  await gh(["issue", "comment", String(n), "--body", settledBody(lead, commits, "Relabeled `ready-for-human` — close it or set `ready-for-agent` again once the evidence is settled.")]);
+  await gh(["issue", "edit", String(n), "--add-label", "ready-for-human", "--remove-label", "ready-for-agent"]);
+  summary.skipped++;
+  errOut.write(`AFK queue: #${n} already has commits on main (${shaList(commits)}) but ${why} — relabeled ready-for-human, not closed.\n`);
+}
+
+async function closeAtPick({ gh, n, commits, errOut, summary }) {
+  const lead = `Landed on main before this run's pick — the launcher found this ticket still open and \`ready-for-agent\` with its newest \`#${n}:\` commit on \`main\`.`;
+  await gh(["issue", "close", String(n), "--comment", settledBody(lead, commits, "(closed by the launcher's pick, derived from the `#N:` commit subjects on main — the run itself never closes tickets)")]);
+  summary.skipped++;
+  errOut.write(`AFK queue: #${n} already landed on main (${shaList(commits)}) — closed at pick, no session started.\n`);
+}
+
+export async function settleLandedTicket({ gh, root, state, summary, errOut, n }) {
+  state.settledLanded ??= new Set();
+  if (state.settledLanded.has(n)) return;
+  state.settledLanded.add(n);
+  try {
+    const view = JSON.parse(await gh(["issue", "view", String(n), "--json", "state,labels,comments"]));
+    if (view.state !== "OPEN" || labelNames(view.labels).some((l) => HOLD_LABELS.includes(l))) return;
+    const commits = commitsFor(root, "HEAD", new RegExp(`^#${n}:`));
+    if (commits.length === 0) return;
+    const why = ambiguity({ root, n, comments: view.comments });
+    await (why === null ? closeAtPick({ gh, n, commits, errOut, summary }) : handOff({ gh, n, commits, why, errOut, summary }));
+  } catch (e) {
+    errOut.write(`AFK queue: settling landed #${n} failed (${e?.message ?? e}) — it stays open for the push straggler check.\n`);
   }
 }

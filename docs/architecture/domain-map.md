@@ -86,7 +86,7 @@ The herdr pane service's host-side reporting plane (the narrow broker, the degra
 
 - **git over HTTPS to github.com:** the repo-scoped fine-grained PAT (`GH_TOKEN`) rides the store's forwards chain into the container env. The baked credential helper (`/usr/local/bin/git-credential-sandcastle`) answers `git credential fill` for `host=github.com` only; four system `insteadOf` rewrites map every SSH-shaped github.com URL to HTTPS.
 - **`gh` (Issues API)** from interactive sessions.
-- **from AFK sessions: neither direction** — the ticket is embedded in the prompt, the note is the outbox file the launcher posts with the captured host token, and closure happens at the landed boundary (close-implies-merged, #260) or one push later in CI (`.github/scripts/straggler-close.sh`). `afk/staging` never reaches origin.
+- **from AFK sessions: neither direction** — the ticket is embedded in the prompt, the note is the outbox file the launcher posts with the captured host token, and closure happens at the landed boundary (close-implies-merged, #260), at the next pick when a landed ticket is still open and `ready-for-agent` (#873), or one push later in CI (`.github/scripts/straggler-close.sh`). `afk/staging` never reaches origin.
 - **nothing else:** no SSH transport anywhere.
 
 #### Invariants
@@ -94,13 +94,13 @@ The herdr pane service's host-side reporting plane (the narrow broker, the degra
 - One credential, repo-scoped and fine-grained — Issues: read and write, Contents: read and write (git push), Actions: read; the key gate pins the shape and the token kind taxonomy (`bin/lib/keygate.sh`).
 - The helper answers only github.com — a foreign remote fails fast instead of leaking the PAT.
 - Token custody: rest in the store (0600, `~/.sandcastle-secrets/forwards.env`), container delivery only via the launch env, runner deletes closing the ambient layer.
-- The agent never closes its own issue; the launcher and the CI straggler are the only closers.
+- The agent never closes its own issue; the launcher (at the landed boundary and at the pick) and the CI straggler are the only closers.
 
 #### Error modes
 
 - Under-scoped or wrong-kind token → the key gate refuses, printing the exact permission line to fix on the token page.
 - Missing forward → the preflight refuses with the store remedy (`GH_TOKEN=value` in `forwards.env`).
-- A boundary `gh` failure is fail-soft: the issue stays open and the next landing (or the CI straggler check) closes it — never a session failure once the merge has landed.
+- A boundary `gh` failure is fail-soft: the issue stays open and the next landing, the next pick (#873) or the CI straggler check closes it — never a session failure once the merge has landed.
 - A helper refusal or silent exit → git fails with its own error; `GIT_TERMINAL_PROMPT=0` keeps a non-interactive container from hanging.
 
 #### Index
