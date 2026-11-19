@@ -106,7 +106,7 @@
         ".gitignore"
       ],
       "suite": [
-        { "command": "node --test \"test/*.test.mjs\" \"guards/*.test.mjs\" \"payload/*.test.mjs\" \"bin/lib/test/*.test.mjs\" \"bin/lib/test/interactiveslice/*.test.mjs\" \"bin/lib/tpl/test/*.test.mjs\" \"bin/lib/ccnscanlib/test/*.test.mjs\" \"bin/test/*.test.mjs\" \".github/scripts/test/*.test.mjs\"", "tap": true, "bite": true, "rootGlobs": ["test/*.test.mjs", "guards/*.test.mjs", "payload/*.test.mjs", "bin/lib/test/*.test.mjs", "bin/lib/test/interactiveslice/*.test.mjs", "bin/lib/tpl/test/*.test.mjs", "bin/lib/ccnscanlib/test/*.test.mjs", "bin/test/*.test.mjs", ".github/scripts/test/*.test.mjs"] }
+        { "command": "node --test \"test/**/*.test.mjs\" \"guards/**/*.test.mjs\" \"payload/**/*.test.mjs\" \"bin/lib/test/**/*.test.mjs\" \"bin/lib/tpl/test/**/*.test.mjs\" \"bin/lib/ccnscanlib/test/**/*.test.mjs\" \"bin/test/**/*.test.mjs\" \".github/scripts/test/**/*.test.mjs\"", "tap": true, "bite": true, "rootGlobs": ["test/**/*.test.mjs", "guards/**/*.test.mjs", "payload/**/*.test.mjs", "bin/lib/test/**/*.test.mjs", "bin/lib/tpl/test/**/*.test.mjs", "bin/lib/ccnscanlib/test/**/*.test.mjs", "bin/test/**/*.test.mjs", ".github/scripts/test/**/*.test.mjs"] }
       ],
       "requires": [],
       "contracts": [],
@@ -121,11 +121,11 @@
       ],
       "suite": [
         {
-          "command": "node --test \"comment-gate/test/*.test.mjs\"",
+          "command": "node --test \"comment-gate/test/**/*.test.mjs\"",
           "tap": true,
           "bite": false,
           "rootGlobs": [
-            "comment-gate/test/*.test.mjs"
+            "comment-gate/test/**/*.test.mjs"
           ]
         }
       ],
@@ -149,11 +149,11 @@
       ],
       "suite": [
         {
-          "command": "node --test \"credential-proxy/test/*.test.mjs\"",
+          "command": "node --test \"credential-proxy/test/**/*.test.mjs\"",
           "tap": true,
           "bite": false,
           "rootGlobs": [
-            "credential-proxy/test/*.test.mjs"
+            "credential-proxy/test/**/*.test.mjs"
           ]
         }
       ],
@@ -183,11 +183,11 @@
       ],
       "suite": [
         {
-          "command": "node --test \"afk-run/test/*.test.mjs\" \"afk-run/test/afksyncrunner/*.test.mjs\"",
+          "command": "node --test \"afk-run/test/**/*.test.mjs\"",
           "tap": true,
           "bite": false,
           "rootGlobs": [
-            "afk-run/test/*.test.mjs", "afk-run/test/afksyncrunner/*.test.mjs"
+            "afk-run/test/**/*.test.mjs"
           ]
         }
       ],
@@ -216,11 +216,11 @@
       ],
       "suite": [
         {
-          "command": "node --test \"herdr/test/*.test.mjs\"",
+          "command": "node --test \"herdr/test/**/*.test.mjs\"",
           "tap": true,
           "bite": false,
           "rootGlobs": [
-            "herdr/test/*.test.mjs"
+            "herdr/test/**/*.test.mjs"
           ]
         }
       ],
@@ -249,11 +249,11 @@
       ],
       "suite": [
         {
-          "command": "node --test \"tui-run/test/*.test.mjs\"",
+          "command": "node --test \"tui-run/test/**/*.test.mjs\"",
           "tap": true,
           "bite": false,
           "rootGlobs": [
-            "tui-run/test/*.test.mjs"
+            "tui-run/test/**/*.test.mjs"
           ]
         }
       ],
@@ -282,11 +282,11 @@
       ],
       "suite": [
         {
-          "command": "node --test \"vmguard/test/*.test.mjs\"",
+          "command": "node --test \"vmguard/test/**/*.test.mjs\"",
           "tap": true,
           "bite": false,
           "rootGlobs": [
-            "vmguard/test/*.test.mjs"
+            "vmguard/test/**/*.test.mjs"
           ]
         }
       ],
@@ -378,11 +378,11 @@
       ],
       "suite": [
         {
-          "command": "node --test \"vito/back-end/test/*.test.mjs\"",
+          "command": "node --test \"vito/back-end/test/**/*.test.mjs\"",
           "tap": true,
           "bite": false,
           "rootGlobs": [
-            "vito/back-end/test/*.test.mjs"
+            "vito/back-end/test/**/*.test.mjs"
           ]
         }
       ],
@@ -408,11 +408,11 @@
       ],
       "suite": [
         {
-          "command": "node --test \"vito/orchestrator/test/*.test.mjs\"",
+          "command": "node --test \"vito/orchestrator/test/**/*.test.mjs\"",
           "tap": true,
           "bite": false,
           "rootGlobs": [
-            "vito/orchestrator/test/*.test.mjs"
+            "vito/orchestrator/test/**/*.test.mjs"
           ]
         }
       ],

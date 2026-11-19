@@ -41,20 +41,25 @@ const A_PREFIXES = ["guards/", "payload/", ".github/scripts/test/", "bin/test/",
 const B_FILES = new Set(["test/afklive.test.mjs", "test/afklive-failure.test.mjs", "test/afklive-inflight.test.mjs", "test/afklive-titles.test.mjs", "bin/lib/test/afkrunlog.test.mjs", "bin/lib/test/afkrunlogawk.test.mjs", "bin/lib/test/afkrunlogdrain.test.mjs", "bin/lib/test/afkrunloglocale.test.mjs", "bin/lib/test/interactivebuild.test.mjs"]);
 const shardA = [];
 const shardB = [];
+const seen = new Set();
 globs.forEach((g) => {
-  const m = g.match(/^(.*)\/\*\.test\.mjs$/);
+  const m = g.match(/^(.*?)\/(?:\*\*\/)?\*\.test\.mjs$/);
   if (!m) {
-    console.error(`test-parallel: glob ${g} is not a <dir>/*.test.mjs glob`);
+    console.error(`test-parallel: glob ${g} is not a <dir>/**/*.test.mjs glob`);
     process.exit(1);
   }
   const dir = m[1] + "/";
-  const files = readdirSync(m[1]).filter((f) => f.endsWith(".test.mjs")).sort();
+  const files = readdirSync(m[1], { recursive: g.includes("/**/") })
+    .filter((f) => f.endsWith(".test.mjs") && !f.split("/").includes("node_modules"))
+    .sort();
   if (files.length === 0) {
     console.error(`test-parallel: glob ${g} matches no file under ${dir}`);
     process.exit(1);
   }
   files.forEach((f) => {
     const p = `${dir}${f}`;
+    if (seen.has(p)) return;
+    seen.add(p);
     const toA = !B_FILES.has(p) && A_PREFIXES.some((q) => p === q || p.startsWith(q));
     (toA ? shardA : shardB).push(p);
   });

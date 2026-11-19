@@ -371,8 +371,8 @@ test("every repo path the doc names is tracked, and every gate row names a swept
   const globs = [...pkgScripts.matchAll(/"([^"]+\.test\.mjs)"/g)].map((m) => m[1]);
   const sweeps = (file) =>
     globs.some((g) => {
-      const m = g.match(/^(.*)\/\*\.test\.mjs$/);
-      return m ? new RegExp(`^${m[1]}/[^/]+\\.test\\.mjs$`).test(file) : false;
+      const m = g.match(/^(.*?)\/\*\*\/\*\.test\.mjs$/);
+      return m ? new RegExp(`^${m[1]}/(?:[^/]+/)*[^/]+\\.test\\.mjs$`).test(file) : false;
     });
   assertOwningSuitesSwept(rowPaths, tracked, sweeps);
 });

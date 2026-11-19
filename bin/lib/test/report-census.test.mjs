@@ -18,11 +18,11 @@ const FRESHNESS_PINS = [
 
 function suiteTestFiles() {
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
-  const globs = [...pkg.scripts.test.matchAll(/"([^"]*\/\*\.test\.mjs)"/g)].map((m) => m[1]);
+  const globs = [...pkg.scripts.test.matchAll(/"([^"]*\/\*\*\/\*\.test\.mjs)"/g)].map((m) => m[1]);
   assert.ok(globs.length >= 5, `package.json's test script lost its glob list — the census derives the suite's files from it: ${pkg.scripts.test}`);
   return globs.flatMap((g) => {
-    const dir = resolve(ROOT, g.slice(0, -"*.test.mjs".length));
-    return readdirSync(dir)
+    const dir = resolve(ROOT, g.slice(0, -"**/*.test.mjs".length));
+    return readdirSync(dir, { recursive: true })
       .filter((e) => e.endsWith(".test.mjs"))
       .map((e) => join(dir, e));
   });

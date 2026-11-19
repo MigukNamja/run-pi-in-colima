@@ -31,9 +31,9 @@ export function backtickedIn(text, pattern) {
 }
 
 export function globToRegExp(glob) {
-  const m = glob.match(/^(.*)\/\*\.test\.mjs$/);
-  assert.ok(m, `${glob} is not a <dir>/*.test.mjs glob`);
-  return new RegExp(`^${m[1].replaceAll(".", "\\.")}/[^/]+\\.test\\.mjs$`);
+  const m = glob.match(/^(.*?)\/(\*\*\/)?\*\.test\.mjs$/);
+  assert.ok(m, `${glob} is not a <dir>/**/*.test.mjs glob`);
+  return new RegExp(`^${m[1].replaceAll(".", "\\.")}/${m[2] ? "(?:[^/]+/)*" : ""}[^/]+\\.test\\.mjs$`);
 }
 
 export const rootGlobs = () => manifest().domains.flatMap((d) => d.suite.flatMap((s) => s.rootGlobs ?? []));

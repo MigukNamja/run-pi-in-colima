@@ -60,7 +60,7 @@ test("each domain's suite is exactly the globs package.json runs for it, once ea
   assert.deepEqual([...declared].sort(), [...inRootSuite].sort(), "domains.json's rootGlobs must be package.json's npm test globs, and no more");
   assert.equal(new Set(declared).size, declared.length, "a glob may be owned by one domain only");
   const allGlobs = map.domains.flatMap((d) => d.suite.flatMap((e) => e.rootGlobs ?? []));
-  const swept = new Set(allGlobs.filter((glob) => git(["ls-files", "--", glob]).split("\n").filter(Boolean).length > 0));
+  const swept = new Set(allGlobs.filter((glob) => git(["ls-files", "--", `:(glob)${glob}`]).split("\n").filter(Boolean).length > 0));
   for (const domain of map.domains) {
     for (const entry of domain.suite) {
       assert.ok(typeof entry.command === "string" && entry.command.length > 0, `${domain.name} carries a suite entry with no command`);

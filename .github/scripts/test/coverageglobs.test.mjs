@@ -15,10 +15,10 @@ function extractGlobs(script) {
 }
 
 function resolveGlob(glob) {
-  const m = glob.match(/^(.*)\/\*\.test\.mjs$/);
+  const m = glob.match(/^(.*?)\/(?:\*\*\/)?\*\.test\.mjs$/);
   if (!m) return null;
   try {
-    return readdirSync(join(ROOT, m[1])).filter((f) => f.endsWith(".test.mjs")).map((f) => `${m[1]}/${f}`);
+    return readdirSync(join(ROOT, m[1]), { recursive: glob.includes("/**/") }).filter((f) => f.endsWith(".test.mjs")).map((f) => `${m[1]}/${f}`);
   } catch {
     return [];
   }
@@ -116,10 +116,10 @@ test("#645 census freeze: the coverage list is the test list, in order, modulo t
 
 test("#645 mutation: a removed coverage glob is rejected, naming the suite", () => {
   const s = { ...pkg().scripts };
-  s.coverage = s.coverage.replace(' "vito/back-end/test/*.test.mjs"', "");
+  s.coverage = s.coverage.replace(' "vito/back-end/test/**/*.test.mjs"', "");
   const rejections = audit(s);
   assert.ok(
-    rejections.some((r) => r.includes("vito/back-end/test/*.test.mjs") && r.includes("the coverage script does not measure it")),
+    rejections.some((r) => r.includes("vito/back-end/test/**/*.test.mjs") && r.includes("the coverage script does not measure it")),
     `expected an unmeasured-suite rejection, got:\n${rejections.join("\n")}`,
   );
 });
@@ -136,8 +136,8 @@ test("#645 mutation: an unexpected coverage-only glob is rejected, naming the gl
 
 test("#645 mutation: a glob matching no files is rejected for the test script and for the coverage script", () => {
   const s = { ...pkg().scripts };
-  s.test = s.test.replace('"vmguard/test/*.test.mjs"', '"vmguard/test/nosuchdir/*.test.mjs"');
-  s.coverage = s.coverage.replace('"herdr/test/*.test.mjs"', '"herdr/test/nosuchdir/*.test.mjs"');
+  s.test = s.test.replace('"vmguard/test/**/*.test.mjs"', '"vmguard/test/nosuchdir/*.test.mjs"');
+  s.coverage = s.coverage.replace('"herdr/test/**/*.test.mjs"', '"herdr/test/nosuchdir/*.test.mjs"');
   const rejections = audit(s);
   assert.ok(
     rejections.some((r) => r.startsWith("test glob") && r.includes("vmguard/test/nosuchdir/*.test.mjs") && r.includes("matches no test file on disk")),
@@ -161,28 +161,28 @@ test("#645 mutation: an exemption naming a glob the test script does not run is 
 
 test("#645 mutation: an exemption without a because and a linked ticket is rejected", () => {
   const s = { ...pkg().scripts };
-  const exempt = [{ glob: "vmguard/test/*.test.mjs", because: "", ticket: "" }];
+  const exempt = [{ glob: "vmguard/test/**/*.test.mjs", because: "", ticket: "" }];
   const rejections = audit(s, exempt, COVERAGE_ONLY);
   assert.ok(
-    rejections.some((r) => r.includes("vmguard/test/*.test.mjs") && r.includes("only with a because and a linked follow-up ticket")),
+    rejections.some((r) => r.includes("vmguard/test/**/*.test.mjs") && r.includes("only with a because and a linked follow-up ticket")),
     `expected an evidence-free-exemption rejection, got:\n${rejections.join("\n")}`,
   );
 });
 
 test("#645 mutation: a live exemption suppresses only its own glob's unmeasured rejection", () => {
   const s = { ...pkg().scripts };
-  s.coverage = s.coverage.replace(' "vmguard/test/*.test.mjs"', "");
+  s.coverage = s.coverage.replace(' "vmguard/test/**/*.test.mjs"', "");
   const bare = audit(s);
-  assert.ok(bare.some((r) => r.includes("vmguard/test/*.test.mjs") && r.includes("does not measure it")), bare.join("\n"));
-  const excused = audit(s, [{ glob: "vmguard/test/*.test.mjs", because: "evidence on file", ticket: "#999" }], COVERAGE_ONLY);
+  assert.ok(bare.some((r) => r.includes("vmguard/test/**/*.test.mjs") && r.includes("does not measure it")), bare.join("\n"));
+  const excused = audit(s, [{ glob: "vmguard/test/**/*.test.mjs", because: "evidence on file", ticket: "#999" }], COVERAGE_ONLY);
   assert.deepEqual(excused, [], "a well-formed exemption must excuse exactly its own glob");
 });
 
 test("#645 mutation: a coverage-only allowlist entry without a because, or naming a glob the coverage script does not run, is rejected", () => {
   const s = { ...pkg().scripts };
-  const noBecause = audit(s, EXEMPT, [{ glob: "vmguard/test/*.test.mjs", because: "" }]);
+  const noBecause = audit(s, EXEMPT, [{ glob: "vmguard/test/**/*.test.mjs", because: "" }]);
   assert.ok(
-    noBecause.some((r) => r.includes("vmguard/test/*.test.mjs") && r.includes("an entry exists only with a because")),
+    noBecause.some((r) => r.includes("vmguard/test/**/*.test.mjs") && r.includes("an entry exists only with a because")),
     `expected a missing-because rejection, got:\n${noBecause.join("\n")}`,
   );
   const stale = audit(s, EXEMPT, [{ glob: "ghost/test/*.test.mjs", because: "once coverage-only" }]);
@@ -194,10 +194,10 @@ test("#645 mutation: a coverage-only allowlist entry without a because, or namin
 
 test("#645 mutation: a duplicate glob in either script is rejected", () => {
   const s = { ...pkg().scripts };
-  s.test = `${s.test} "vmguard/test/*.test.mjs"`;
+  s.test = `${s.test} "vmguard/test/**/*.test.mjs"`;
   const rejections = audit(s);
   assert.ok(
-    rejections.some((r) => r === "test glob vmguard/test/*.test.mjs: listed twice"),
+    rejections.some((r) => r === "test glob vmguard/test/**/*.test.mjs: listed twice"),
     `expected a duplicate rejection, got:\n${rejections.join("\n")}`,
   );
 });
