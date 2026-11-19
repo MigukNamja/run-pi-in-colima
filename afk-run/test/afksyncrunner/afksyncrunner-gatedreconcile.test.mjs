@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { mergeBlockedLabel } from "../src/afksync.mjs";
+import { mergeBlockedLabel } from "../../src/afksync.mjs";
 import { BRANCH, fixture, runSync } from "./afksyncrunner-kit.mjs";
 
 test("#267 gated reconcile (suite red): refuses without landing; the captured suite output reaches the guide", async () => {

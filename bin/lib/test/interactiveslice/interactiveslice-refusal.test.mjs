@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { MODULE, MODEL_REF, THINKING, IMAGE, KEYS, fixtureRepo, HERDR_SRC_NAMES, fixtureInstallerSkeleton } from "../../../harness/lib/interactiveslicekit.mjs";
+import { MODULE, MODEL_REF, THINKING, IMAGE, KEYS, fixtureRepo, HERDR_SRC_NAMES, fixtureInstallerSkeleton } from "../../../../harness/lib/interactiveslicekit.mjs";
 
 test("#128: a broken template render dies (fail-closed refusal)", () => {
   const drops = [...HERDR_SRC_NAMES.map((name) => ({ dropSrc: name, what: `the herdr module ${name}` })), { dropTui: "tui.mts.tpl", what: "the runner folder source" }];
@@ -79,7 +79,7 @@ test("#128: a broken template render dies (fail-closed refusal)", () => {
 });
 
 test("loose extensions are copied by value: host symlinks never become dangling image links", () => {
-  const slice = readFileSync(resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "interactiveslicelib", "stage.sh"), "utf8");
+  const slice = readFileSync(resolve(import.meta.dirname, "..", "..", "..", "..", "bin", "lib", "interactiveslicelib", "stage.sh"), "utf8");
   assert.match(slice, /cp -RL "\$src" "\$EXT_DIR\/\$item"/, "the copy must dereference symlinks");
   assert.ok(!/cp -R "\$src"/.test(slice), "a bare cp -R would preserve host links");
   assert.match(slice, /find "\$EXT_DIR" -type l/, "and the phase refuses any link that survived");

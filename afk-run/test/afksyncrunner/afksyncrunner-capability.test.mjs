@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { mergeBlockedLabel } from "../src/afksync.mjs";
+import { mergeBlockedLabel } from "../../src/afksync.mjs";
 import { BRANCH, fixture, runSync, runSyncInChild, countOf, greenGate, syncedSuiteGate } from "./afksyncrunner-kit.mjs";
 import { runSyncInChildWithGitShim } from "./afksyncrunner-kit2.mjs";
 

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
-import { BRANCH, greenShapeGate, fixture, runSync, greenGate } from "./afksyncrunner-kit.mjs";
+import { BRANCH, greenShapeGate, fixture, runSync, greenGate } from "./afksyncrunner/afksyncrunner-kit.mjs";
 
 test("#627 a declared-red night lands a candidate that adds no container failure, and refuses one that does", async () => {
   const h = fixture();

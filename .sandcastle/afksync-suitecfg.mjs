@@ -74,9 +74,9 @@ export function defaultSuiteGate(env = process.env) {
  */
 
 export const COVERAGE_CAPTURE_GLOBS = [
-  "test/*.test.mjs", "payload/*.test.mjs", "guards/*.test.mjs", ".github/scripts/test/*.test.mjs", "bin/test/*.test.mjs", "bin/lib/ccnscanlib/test/*.test.mjs", "bin/lib/tpl/test/*.test.mjs", "bin/lib/test/*.test.mjs",
+  "test/*.test.mjs", "payload/*.test.mjs", "guards/*.test.mjs", ".github/scripts/test/*.test.mjs", "bin/test/*.test.mjs", "bin/lib/ccnscanlib/test/*.test.mjs", "bin/lib/tpl/test/*.test.mjs", "bin/lib/test/*.test.mjs", "bin/lib/test/interactiveslice/*.test.mjs",
   "credential-proxy/test/*.test.mjs",
-  "afk-run/test/*.test.mjs",
+  "afk-run/test/*.test.mjs", "afk-run/test/afksyncrunner/*.test.mjs",
   "herdr/test/*.test.mjs",
   "tui-run/test/*.test.mjs",
   "vmguard/test/*.test.mjs",

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { reconcileSubject, versionAtLeast } from "../src/afksync.mjs";
+import { reconcileSubject, versionAtLeast } from "../../src/afksync.mjs";
 import { BRANCH, fixture, runSync, greenGate } from "./afksyncrunner-kit.mjs";
 
 test("#483 boundary: a staging branch equal to HEAD with deleteOnSuccess=false is nothing-to-sync (the count gate), not an up-to-date landing", async () => {

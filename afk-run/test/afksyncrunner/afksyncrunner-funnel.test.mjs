@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { runQueue } from "../src/afkqueue.mjs";
+import { runQueue } from "../../src/afkqueue.mjs";
 import { BRANCH, greenShapeGate, fixture, collector, runSync, greenProbeSandbox, syncedSuiteGate } from "./afksyncrunner-kit.mjs";
 
 test("#529 runQueue: a crash inside the loop is funneled, not lost — failed counts, lastRefusal recorded, exit 1", async () => {

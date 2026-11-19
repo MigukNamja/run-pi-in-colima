@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { defaultShapeGate } from "../src/afksync.mjs";
+import { defaultShapeGate } from "../../src/afksync.mjs";
 import { AFKSYNC_SH, BRANCH, fixture, runSync, greenGate } from "./afksyncrunner-kit.mjs";
 
 test("the rebase path announces the wait before it starts: one console-visible line names the branch, the host branch and the bound", async () => {

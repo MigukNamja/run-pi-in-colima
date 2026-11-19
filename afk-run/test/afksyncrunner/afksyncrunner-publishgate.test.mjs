@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { readEgressDenyPlan } from "../src/afksync.mjs";
+import { readEgressDenyPlan } from "../../src/afksync.mjs";
 import { BRANCH, fixture, runSync, plantCapture, greenGate, stderrOf, syncedSuiteGate } from "./afksyncrunner-kit.mjs";
 import { EGRESS_STUB_PLAN, writeEgressStub, egressProbeFixture } from "./afksyncrunner-kit2.mjs";
 

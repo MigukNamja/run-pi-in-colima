@@ -3,16 +3,16 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { endOfRunSync, STAGING_BRANCH } from "../src/afksync.mjs";
-import { renderedEntryPath } from "../../harness/lib/renderedentry.mjs";
+import { endOfRunSync, STAGING_BRANCH } from "../../src/afksync.mjs";
+import { renderedEntryPath } from "../../../harness/lib/renderedentry.mjs";
 
-export const ROOT = resolve(import.meta.dirname, "..", "..");
+export const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 
 export const AFKSYNC_SH = resolve(ROOT, "bin", "lib", "afksync.sh");
 
 export const MAIN_MTS = renderedEntryPath("main.mts");
 
-export const OUTCOME_MJS = resolve(import.meta.dirname, "..", "src", "afkoutcome.mjs");
+export const OUTCOME_MJS = resolve(import.meta.dirname, "..", "..", "src", "afkoutcome.mjs");
 
 export const AFK_TPL = resolve(ROOT, "bin", "lib", "tpl", "afk.sh.tpl");
 
@@ -33,7 +33,7 @@ export function fixture() {
   sh("mkdir -p bin/lib .sandcastle");
   writeFileSync(join(dir, ".gitignore"), "bin/\n.sandcastle/\n");
   copyFileSync(AFKSYNC_SH, join(dir, "bin", "lib", "afksync.sh"));
-  copyFileSync(join(import.meta.dirname, "fake-capture.cjs"), join(dir, "fake-capture.cjs"));
+  copyFileSync(join(import.meta.dirname, "..", "fake-capture.cjs"), join(dir, "fake-capture.cjs"));
   const init = git(["init", "-q", "-b", "main"]);
   assert.equal(init.status, 0, init.stderr);
   git(["config", "user.email", "t@t"]);
@@ -79,7 +79,7 @@ export async function runSync(h, opts = {}) {
 
 export function runSyncInChild(h, extraOpts = "") {
   const f = join(h.dir, "sync-child.mjs");
-  writeFileSync(f, `import { endOfRunSync } from ${JSON.stringify(resolve(import.meta.dirname, "..", "src", "afksync.mjs"))};
+  writeFileSync(f, `import { endOfRunSync } from ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "src", "afksync.mjs"))};
 const r = await endOfRunSync({ repoRoot: process.argv[2], shapeGate: { argv: ["true"], timeoutSecs: 5 }${extraOpts ? `, ${extraOpts}` : ""} });
 process.stdout.write(JSON.stringify(r));
 `);

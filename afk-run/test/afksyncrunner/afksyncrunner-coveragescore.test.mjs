@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { pruneCoverageCapturesBestEffort, runCoverageGate, tryReadJsonFile } from "../src/afksync.mjs";
+import { pruneCoverageCapturesBestEffort, runCoverageGate, tryReadJsonFile } from "../../src/afksync.mjs";
 import { BRANCH, fixture, runSync, plantCapture, greenGate } from "./afksyncrunner-kit.mjs";
 
 test("#654 an unresolvable base refuses before any scoring — the gate never scores a diff it cannot name", async () => {

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
-import { runQueue } from "../src/afkqueue.mjs";
+import { runQueue } from "../../src/afkqueue.mjs";
 import { BRANCH, greenShapeGate, collector, runSync, greenProbeSandbox, syncedSuiteGate } from "./afksyncrunner-kit.mjs";
 import { runSyncInChildWithGitShim, movedMainFixture, strandedFixture } from "./afksyncrunner-kit2.mjs";
 

@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { endOfRunSync } from "../src/afksync.mjs";
+import { endOfRunSync } from "../../src/afksync.mjs";
 import { ROOT, BRANCH, fixture, REAL_GIT } from "./afksyncrunner-kit.mjs";
 
 export function runSyncInChildWithGitShim(h, gate, failLine, deepGate = null) {
@@ -12,7 +12,7 @@ export function runSyncInChildWithGitShim(h, gate, failLine, deepGate = null) {
   writeFileSync(join(shimDir, "git"), `#!/bin/sh\n${failLine}\nexec '${REAL_GIT}' "$@"\n`);
   chmodSync(join(shimDir, "git"), 0o755);
   const f = join(h.dir, "sync-child.mjs");
-  writeFileSync(f, `import { endOfRunSync } from ${JSON.stringify(resolve(import.meta.dirname, "..", "src", "afksync.mjs"))};
+  writeFileSync(f, `import { endOfRunSync } from ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "src", "afksync.mjs"))};
 const r = await endOfRunSync({ repoRoot: process.argv[2], shapeGate: { argv: ["true"], timeoutSecs: 5 }, suiteGate: JSON.parse(process.argv[3])${deepGate ? ", deepGate: JSON.parse(process.argv[4])" : ""} });
 process.stdout.write(JSON.stringify(r));
 `);

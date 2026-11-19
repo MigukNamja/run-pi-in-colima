@@ -106,7 +106,7 @@
         ".gitignore"
       ],
       "suite": [
-        { "command": "node --test \"test/*.test.mjs\" \"guards/*.test.mjs\" \"payload/*.test.mjs\" \"bin/lib/test/*.test.mjs\" \"bin/lib/tpl/test/*.test.mjs\" \"bin/lib/ccnscanlib/test/*.test.mjs\" \"bin/test/*.test.mjs\" \".github/scripts/test/*.test.mjs\"", "tap": true, "bite": true, "rootGlobs": ["test/*.test.mjs", "guards/*.test.mjs", "payload/*.test.mjs", "bin/lib/test/*.test.mjs", "bin/lib/tpl/test/*.test.mjs", "bin/lib/ccnscanlib/test/*.test.mjs", "bin/test/*.test.mjs", ".github/scripts/test/*.test.mjs"] }
+        { "command": "node --test \"test/*.test.mjs\" \"guards/*.test.mjs\" \"payload/*.test.mjs\" \"bin/lib/test/*.test.mjs\" \"bin/lib/test/interactiveslice/*.test.mjs\" \"bin/lib/tpl/test/*.test.mjs\" \"bin/lib/ccnscanlib/test/*.test.mjs\" \"bin/test/*.test.mjs\" \".github/scripts/test/*.test.mjs\"", "tap": true, "bite": true, "rootGlobs": ["test/*.test.mjs", "guards/*.test.mjs", "payload/*.test.mjs", "bin/lib/test/*.test.mjs", "bin/lib/test/interactiveslice/*.test.mjs", "bin/lib/tpl/test/*.test.mjs", "bin/lib/ccnscanlib/test/*.test.mjs", "bin/test/*.test.mjs", ".github/scripts/test/*.test.mjs"] }
       ],
       "requires": [],
       "contracts": [],
@@ -183,11 +183,11 @@
       ],
       "suite": [
         {
-          "command": "node --test \"afk-run/test/*.test.mjs\"",
+          "command": "node --test \"afk-run/test/*.test.mjs\" \"afk-run/test/afksyncrunner/*.test.mjs\"",
           "tap": true,
           "bite": false,
           "rootGlobs": [
-            "afk-run/test/*.test.mjs"
+            "afk-run/test/*.test.mjs", "afk-run/test/afksyncrunner/*.test.mjs"
           ]
         }
       ],

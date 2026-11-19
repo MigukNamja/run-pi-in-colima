@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PAIR_SRC, fixtureRepo, runPhase, readBucket } from "../../../harness/lib/interactiveslicekit.mjs";
+import { PAIR_SRC, fixtureRepo, runPhase, readBucket } from "../../../../harness/lib/interactiveslicekit.mjs";
 
 test("#528 a symlink that survives into the staged extensions tree dies with the loose-extensions refusal", () => {
   const { dir, home } = fixtureRepo();

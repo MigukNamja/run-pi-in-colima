@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { runCandidateHostGate } from "../src/afksync.mjs";
+import { runCandidateHostGate } from "../../src/afksync.mjs";
 import { BRANCH, fixture, collector, runSync, greenGate } from "./afksyncrunner-kit.mjs";
 import { commitLandedTicket, commitPendingTicket, plantSuitePass, greenDeepGate, existsDeep } from "./afksyncrunner-kit2.mjs";
 

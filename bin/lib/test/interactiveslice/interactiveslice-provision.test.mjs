@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { fixtureRepo, FORK_SRC, runPhase, readBucket } from "../../../harness/lib/interactiveslicekit.mjs";
+import { fixtureRepo, FORK_SRC, runPhase, readBucket } from "../../../../harness/lib/interactiveslicekit.mjs";
 
 test("#184: a fresh repo gets the broker fork provisioned from the installer checkout", () => {
   const { dir, home } = fixtureRepo();

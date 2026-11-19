@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { runCoverageGate } from "../src/afksync.mjs";
+import { runCoverageGate } from "../../src/afksync.mjs";
 import { fixture, runSync, plantCapture, greenGate } from "./afksyncrunner-kit.mjs";
 
 test("#654 a capture step that fails is a refusal at the suite gate — no whole-tree pass is recorded", async () => {

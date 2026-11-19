@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const LIB = resolve(import.meta.dirname, "..");
+const LIB = resolve(import.meta.dirname, "..", "..");
 const HAND_NAMED = ["herdr-working.mjs", "herdr-ladder.mjs", "tui.mts", "pipatch.mjs"];
 
 const realNames = () => {

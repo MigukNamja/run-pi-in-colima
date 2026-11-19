@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { mergeBlockedLabel } from "../src/afksync.mjs";
-import { GOLDEN_PIN, pinRegex } from "../../harness/lib/humanonlypins.mjs";
+import { mergeBlockedLabel } from "../../src/afksync.mjs";
+import { GOLDEN_PIN, pinRegex } from "../../../harness/lib/humanonlypins.mjs";
 import { BRANCH, fixture, runSync, greenGate, noCaptureGate, darkGate } from "./afksyncrunner-kit.mjs";
 
 test("#651 a staging diff touching a human-only image path refuses at the boundary: kind capability, the path and the ruling named, zero refs moved", async () => {
