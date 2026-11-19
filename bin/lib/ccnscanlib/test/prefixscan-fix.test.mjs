@@ -1,6 +1,3 @@
-/**
- * Seam: bin/lib/prefixscan.py --fix (#849) — the mover and its reference rewriter, driven against committed fixture trees.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
