@@ -64,6 +64,41 @@
       "count": 1,
       "fate": "remove",
       "reason": "docker build of the front-end image at launch pulls its base and runs its install steps"
+    },
+    {
+      "file": "bin/lib/afkslicelib/renderbuild.sh",
+      "label": "npx-fetch",
+      "count": 1,
+      "fate": "keep",
+      "reason": "remedy text printed to the human under --skip-build when the image is absent; the line is inside a warn message and the script never executes it"
+    },
+    {
+      "file": "package.json",
+      "label": "npx-fetch",
+      "count": 1,
+      "fate": "keep",
+      "reason": "the scaffold-installed scripts.sandcastle entry (npx tsx .sandcastle/main.mts) a human runs by hand; the launcher itself runs the offline form npx --offline --no tsx"
+    },
+    {
+      "file": "afk-run/src/afksync/afksync-gates.mjs",
+      "label": "safeinstall",
+      "count": 1,
+      "fate": "keep",
+      "reason": "executor description string of the landing gate registry, read by the gates-map pin; the install itself is the sandbox-setup.sh call counted above"
+    },
+    {
+      "file": ".sandcastle/afksync/afksync-gates.mjs",
+      "label": "safeinstall",
+      "count": 1,
+      "fate": "keep",
+      "reason": "executor description string of the landing gate registry, read by the gates-map pin; the install itself is the sandbox-setup.sh call counted above"
+    },
+    {
+      "file": ".sandcastle/proxylifecycle/proxylifecycle-smoke.mjs",
+      "label": "wget",
+      "count": 1,
+      "fate": "keep",
+      "reason": "wget run in a throwaway container to probe the local proxy; it targets the internal proxy network, no package host"
     }
   ]
 }

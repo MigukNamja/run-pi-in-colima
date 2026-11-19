@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 
 export const RUN_PATH = [
   "bin/afk.sh",
@@ -12,9 +12,14 @@ export const RUN_PATH = [
   "bin/lib/imagebuildlib/build.sh",
   "bin/lib/imagebuildlib/frontend.sh",
   "afk-run/src/sandbox-setup.sh",
+  "bin/lib/afkslicelib/renderbuild.sh",
+  "package.json",
 ];
 
-const START = String.raw`(?:^|[;&|(]|\$\(|\b(?:then|do|else|exec|command|run|si_curl\s+\w+\s+"[^"]*")\s)\s*`;
+export const RUN_PATH_DIRS = ["afk-run/src", ".sandcastle"];
+
+
+const START = String.raw`(?:^|[;&|(]|"-c",\s*\x60|\$\(|\b(?:then|do|else|exec|command|run|si_curl\s+\w+\s+"[^"]*")\s)\s*`;
 
 export const DOWNLOADERS = [
   { label: "npx-fetch", re: new RegExp(START + String.raw`npx\b(?!\s+--offline\b)`) },
@@ -40,11 +45,28 @@ export function scanText(text) {
   return hits;
 }
 
-export function scanTree(root, files = RUN_PATH) {
+function scriptLines(text) {
+  return Object.values(JSON.parse(text).scripts ?? {}).join("\n");
+}
+
+function sourceFiles(root, dir) {
+  return readdirSync(`${root}/${dir}`, { withFileTypes: true }).flatMap((e) => {
+    const rel = `${dir}/${e.name}`;
+    if (e.isDirectory()) return sourceFiles(root, rel);
+    return /\.m[jt]s$/.test(e.name) ? [rel] : [];
+  });
+}
+
+export function runPathFiles(root) {
+  return [...RUN_PATH, ...RUN_PATH_DIRS.flatMap((d) => sourceFiles(root, d))];
+}
+
+export function scanTree(root, files = runPathFiles(root)) {
   const out = {};
   for (const f of files) {
+    const text = readFileSync(`${root}/${f}`, "utf8");
     const counts = {};
-    for (const h of scanText(readFileSync(`${root}/${f}`, "utf8"))) counts[h.label] = (counts[h.label] ?? 0) + 1;
+    for (const h of scanText(f === "package.json" ? scriptLines(text) : text)) counts[h.label] = (counts[h.label] ?? 0) + 1;
     if (Object.keys(counts).length) out[f] = counts;
   }
   return out;
