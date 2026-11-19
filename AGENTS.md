@@ -25,7 +25,9 @@ When work requires steps only the human can run, hand over a **script**: **consu
 
 ## An interactive session ends at merge
 
-**End an interactive session at its first landed merge.** The merge is the deliverable; host validation — full-suite runs, CI watch, fix waves — is new work and opens a new session. AFK runs are exempt: their own prompt already bounds each one-ticket session.
+**End an interactive session at its first landed merge.** The merge is the deliverable; host validation is a new session. AFK runs are exempt: their own prompt already bounds each one-ticket session.
+
+- **Ready to merge:** run `VERIFY_BASE=$(git merge-base main HEAD) VERIFY_HEAD=HEAD bash .github/scripts/verify-local.sh --only health --only reachability --strict` once and report the verdict; editing stays lenient.
 
 - **The brief is a handoff, not a farewell.** Post it as a ticket comment — it carries what landed (shas), what to run, and what "green" means, so the next session starts from evidence instead of this transcript.
 - **The next task belongs to the next session**, however small it looks from inside the context that merged.
@@ -61,15 +63,15 @@ Lead with a **plain-language framing** before any options: name the situation in
 
 ## Exploratory work lives in `.scratch/`
 
-Probes, recon scripts and throwaway experiments go in `.scratch/` (gitignored) — never a tracked `spike/` folder beside source. Whatever the experiment proves is the deliverable: a tracked note beside the service `README.md` or a ticket comment. Nothing is unrecoverable — `git show <sha>:<path>` returns a deleted instrument — and the instrument is deleted when its ticket closes.
+Probes, recon scripts and throwaway experiments go in `.scratch/` (gitignored) — never a tracked `spike/` folder beside source. Whatever the experiment proves is the deliverable: a tracked note beside the service `README.md` or a ticket comment. The instrument is deleted when its ticket closes; `git show <sha>:<path>` recovers it.
 
 ## Host-tree hygiene
 
 An AFK run may be in flight at any moment, so an interactive session must **not leave uncommitted tracked edits in the host main tree** when it idles or ends its turn: commit the work to a side branch, or `git stash push -m "<session> <what>"` before stepping away. The end-of-run sync (#188) merges into exactly this tree; git refuses a dirty one, and the run's commits stay stranded on `afk/staging` until a human repairs it.
 
+- **"Inert for the in-flight run" is an invalid judgment.** No session can know which files a future sync will need to rewrite.
 - **Self-check before stepping away**: `git status --porcelain --untracked-files=no` — empty output means launch-safe. Untracked or ignored scratch (`.scratch/`, `docs/research/`, `tmp/`) is exempt: the preflight and git's refusal trigger on **tracked** files only.
 - **Never prune worktrees.** No code or session runs `git worktree prune`: it silently deletes the registration of a worktree whose path cannot be statted (a sandbox restart does this), and the strand it carried goes with it. A registered worktree that will not stat is repaired (`git worktree repair <path>`); `bin/afk-doctor.sh worktrees` reports them, and `guards/noprune.test.mjs` pins the absence in runner and script code.
 - **Side worktrees live inside the workspace mount**, under `.scratch/` or `tmp/` — never beside it (`/home/agent/ws-<n>`) nor under .sandcastle/worktrees/. Only the workspace is a virtiofs mount whose .git/worktrees/ persists; a worktree on the sandbox overlay is wiped by a restart, shows `prunable`, and sandcastle's own `git worktree prune` then deletes its registration.
-- **"Inert for the in-flight run" is an invalid judgment.** No session can know which files a future sync will need to rewrite.
 - If the preflight refuses, follow the repair it names on stderr (`bash bin/lib/afksync.sh --preflight`): commit, stash, or discard — never mid-merge, never force.
-- Pi session transcripts (JSONL, one per run) land in `.sandcastle/pi-sessions/`, machine-local and gitignored: read them to reconstruct a past session, and quote findings into ticket comments rather than the files.
+- Pi session transcripts land in `.sandcastle/pi-sessions/`, machine-local and gitignored — read them to reconstruct a session, quote findings into ticket comments.

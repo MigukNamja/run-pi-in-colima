@@ -90,3 +90,23 @@ test("#416: --strict leaves a runnable passing step green, and never invents a f
   });
 });
 
+for (const step of ["health", "reachability"]) {
+  test(`#881: --only ${step} --strict exits 1 with repowise absent — the interactive handoff never skips`, () => {
+    const home = mkdtempSync(join(tmpdir(), "verifylocal-home-"));
+    const bin = mkdtempSync(join(tmpdir(), "verifylocal-bin-"));
+    try {
+      for (const tool of ["git", "mktemp", "dirname"]) {
+        const found = spawnSync("bash", ["-c", `command -v ${tool}`], { encoding: "utf8" }).stdout.trim();
+        if (found) symlinkSync(found, join(bin, tool));
+      }
+      const r = run(["--only", step, "--strict"], { env: { PATH: bin, HOME: home } });
+      assert.equal(r.status, 1, `strict must refuse ${step} without repowise, got:\n${r.out}`);
+      assert.match(r.out, new RegExp(`FAIL ${step} — the step cannot run here: install repowise`));
+      assert.match(r.out, /0 passed, 1 failed, 0 skipped/);
+      assert.ok(!new RegExp(`SKIP ${step}`).test(r.out), "strict never reports the step as skipped");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+      rmSync(bin, { recursive: true, force: true });
+    }
+  });
+}
