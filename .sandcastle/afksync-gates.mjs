@@ -3,6 +3,7 @@ import { git } from "./afksync-base.mjs";
 import { runCoverageGate } from "./afksync-coveragegate.mjs";
 import { defaultCoverageGate } from "./afksync-coveragerefusal.mjs";
 import { gateDeepTest } from "./afksync-deepgate.mjs";
+import { defaultFreeIdsGate, runFreeIdsGate } from "./afksync-freeids.mjs";
 import { defaultDeepGate } from "./afksync-deeprecord.mjs";
 import { defaultImageOwnershipGate, runImageOwnershipGate } from "./afksync-imageown.mjs";
 import { defaultShapeGate, runShapeGate } from "./afksync-shape.mjs";
@@ -42,6 +43,17 @@ export const LANDING_GATES = [
     refusalKind: "suite",
     defaults: (env) => defaultSuiteGate(env),
     run: gateWholeTree,
+  },
+  {
+    id: "freeids",
+    option: "freeIdsGate",
+    phase: "publish",
+    judges: "the free identifiers of the publishable tree's judged .mjs set (#874) — the same set the changed-line coverage gate judges, whole not diffed: every identifier a module reads must be declared in it, imported by it, or provided by the runtime (ECMAScript and Node globals; `require`, `module`, `exports`, `__dirname` and `__filename` are not names an ES module has), because a module split can leave a moved line pointing at a helper the new module never imported, and the ReferenceError fires only on the branch that uses it; an unparsable module refuses too",
+    executor: "node --expose-internals afk-run/src/freeids.mjs --root <repo> --head <tree> --json <verdict>, the acorn bundled in node as the parser (no dependency is added; a node without it exits 2 and refuses, never passes)",
+    boundSecs: 30,
+    refusalKind: "freeids",
+    defaults: (env) => defaultFreeIdsGate(env),
+    run: runFreeIdsGate,
   },
   {
     id: "coverage",

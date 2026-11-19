@@ -1,4 +1,4 @@
-export const RED_KINDS = new Set(["suite", "shape", "coverage", "deep", "capability", "untraceable"]);
+export const RED_KINDS = new Set(["suite", "shape", "coverage", "freeids", "deep", "capability", "untraceable"]);
 
 const isRedKind = (r) => RED_KINDS.has(r?.kind);
 const isPinned = (r) => typeof r?.pinnedMain === "string" && r.pinnedMain.length > 0;
