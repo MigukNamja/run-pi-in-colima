@@ -5,9 +5,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const { defaultFreeIdsGate, freeIdsMisconfigRefusal, freeIdsCliPath, runFreeIdsGate } = await import("../src/afksync-freeids.mjs");
+const { defaultFreeIdsGate, freeIdsMisconfigRefusal, freeIdsCliPath, runFreeIdsGate } = await import("../src/afksync/afksync-freeids.mjs");
 const { LANDING_GATES } = await import("../src/afksync.mjs");
-const { mergeBlockedLabel } = await import("../src/afksync-base.mjs");
+const { mergeBlockedLabel } = await import("../src/afksync/afksync-base.mjs");
 
 function fixture(text) {
   const dir = mkdtempSync(join(tmpdir(), "freeids-gate-"));

@@ -14,7 +14,7 @@ export function tryReadJsonFile(path) {
 }
 
 export function coverageCliPath() {
-  return join(import.meta.dirname, "diffcov.mjs");
+  return join(import.meta.dirname, "..", "diffcov.mjs");
 }
 
 /**

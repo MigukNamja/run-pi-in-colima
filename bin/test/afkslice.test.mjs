@@ -70,7 +70,7 @@ test("#218 T5: the tracked modules export the symbols the wiring imports (wiring
     { mod: "humanonlymounts.mjs", src: readFileSync(resolve(ROOT, "afk-run", "src", "humanonlymounts.mjs"), "utf8"), symbols: ["humanOnlySandbox"] },
     { mod: "sessionrecord.mjs", src: readFileSync(resolve(ROOT, "afk-run", "src", "sessionrecord.mjs"), "utf8"), symbols: ["humanOnlyDenialFor", "blockedLine"], wiredThrough: "afkqueue.mjs" },
     { mod: "humanonlydenial.mjs", src: readFileSync(resolve(ROOT, "afk-run", "src", "humanonlydenial.mjs"), "utf8"), symbols: ["humanOnlyDenial"], wiredThrough: "afkqueue.mjs" },
-    { mod: "afksync.mjs", src: ["afksync-base.mjs", "afksync-endofrun.mjs"].map((f) => readFileSync(resolve(ROOT, "afk-run", "src", f), "utf8")).join("\n"), symbols: ["endOfRunSync", "STAGING_BRANCH"], wiredThrough: "afkqueue.mjs" },
+    { mod: "afksync.mjs", src: ["afksync/afksync-base.mjs", "afksync/afksync-endofrun.mjs"].map((f) => readFileSync(resolve(ROOT, "afk-run", "src", f), "utf8")).join("\n"), symbols: ["endOfRunSync", "STAGING_BRANCH"], wiredThrough: "afkqueue.mjs" },
     { mod: "vmguard.mjs", src: readFileSync(resolve(ROOT, "vmguard", "src", "vmguard.mjs"), "utf8"), symbols: ["startVmGuard"] },
   ];
   for (const { mod, src, symbols, wiredThrough } of cases) {

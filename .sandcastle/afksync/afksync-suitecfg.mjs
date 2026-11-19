@@ -57,7 +57,7 @@ export function defaultSuiteGate(env = process.env) {
   return {
     gitVersion: null,
     bashVersion: null,
-    installArgv: ["bash", [resolve(import.meta.dirname, "..", "bin", "lib", "safeinstall.sh"), resolve(import.meta.dirname, "..", "..", "bin", "lib", "safeinstall.sh")].find(existsSync) ?? "bin/lib/safeinstall.sh", "host", "ci", "--no-audit", "--no-fund", "--loglevel=error"],
+    installArgv: ["bash", [resolve(import.meta.dirname, "..", "..", "bin", "lib", "safeinstall.sh"), resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "safeinstall.sh")].find(existsSync) ?? "bin/lib/safeinstall.sh", "host", "ci", "--no-audit", "--no-fund", "--loglevel=error"],
     testArgv: ["npm", "run", "verify", "--", "--all", "--strict"],
     captureArgv: ["node", ".github/scripts/suite-guard.mjs", ...COVERAGE_CAPTURE_GLOBS],
     convertArgv: ["node", "harness/lib/v8tolcov.mjs", "--v8", "coverage/v8", "--out", "coverage", "--min-files", "40", "--strict"],

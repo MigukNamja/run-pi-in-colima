@@ -8,7 +8,7 @@ export function defaultFreeIdsGate(env = process.env) {
 }
 
 export function freeIdsCliPath() {
-  return join(import.meta.dirname, "freeids.mjs");
+  return join(import.meta.dirname, "..", "freeids.mjs");
 }
 
 function freeIdsRefusal(repair, detail, mergeErr = null) {

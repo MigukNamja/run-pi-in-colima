@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { mountedTreeRefusal } from "./afkgatemount.mjs";
+import { mountedTreeRefusal } from "../afkgatemount.mjs";
 import { gateStepRefusal } from "./afksync-mergedtree.mjs";
 
 export function egressDenyRefusal(plan) {

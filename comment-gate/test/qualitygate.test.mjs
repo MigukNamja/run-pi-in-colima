@@ -22,7 +22,7 @@ const PACKAGE = join(ROOT, "package.json");
 const MIRROR = join(ROOT, ".github", "scripts", "verify-local.sh");
 const MIRROR_STEPS = join(ROOT, ".github", "scripts", "verifylocallib", "steps.sh");
 const MIRROR_HINTS = join(ROOT, ".github", "scripts", "verifylocallib", "hints.sh");
-const BOUNDARY = join(ROOT, "afk-run", "src", "afksync-shape.mjs");
+const BOUNDARY = join(ROOT, "afk-run", "src", "afksync", "afksync-shape.mjs");
 
 const read = (path) => readFileSync(path, "utf8");
 const FLAGS = ["--fail-on worsened", "--fail-at high"];

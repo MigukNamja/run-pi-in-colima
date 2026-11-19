@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { networkSignatureOf, deepGateMisconfigRefusal, deepProgressLine, deepMarkerLine, deepReuseLine, deepSkipRefusal, deepFailRefusal, deepNetworkRefusal } from "./afkdeepgate.mjs";
+import { networkSignatureOf, deepGateMisconfigRefusal, deepProgressLine, deepMarkerLine, deepReuseLine, deepSkipRefusal, deepFailRefusal, deepNetworkRefusal } from "../afkdeepgate.mjs";
 import { git } from "./afksync-base.mjs";
 import { runGateCommand, skipLineOf } from "./afksync-bounded.mjs";
 import { readDeepRequired, writeDeepRequired, clearDeepRequired, readDeepPass, writeDeepPass, landedTicketNumbers, pendingTicketNumbers } from "./afksync-deeprecord.mjs";

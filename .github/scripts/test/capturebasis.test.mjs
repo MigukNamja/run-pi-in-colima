@@ -10,7 +10,8 @@ const denyUrl = new URL("../../../.github/scripts/egress-deny.mjs", import.meta.
 const { planForTree, wrapArgv, FORWARDED_ENV, CONTAINER_ALIAS } = await import(denyUrl.href);
 
 const SYNC_DIR = join(ROOT, "afk-run", "src");
-const afksyncSrc = readdirSync(SYNC_DIR).filter((f) => f.startsWith("afksync")).map((f) => readFileSync(join(SYNC_DIR, f), "utf8")).join("\n");
+const afksyncFiles = [join(SYNC_DIR, "afksync.mjs"), ...readdirSync(join(SYNC_DIR, "afksync")).map((f) => join(SYNC_DIR, "afksync", f))];
+const afksyncSrc = afksyncFiles.map((f) => readFileSync(f, "utf8")).join("\n");
 const convSrc = readFileSync(join(ROOT, "harness", "lib", "v8tolcov.mjs"), "utf8");
 
 function fakeDeps(handlers) {

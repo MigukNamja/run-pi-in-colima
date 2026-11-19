@@ -1,14 +1,14 @@
 afkslice_ship_modules() {
-  local mod src srcroot
+  local mod src
   for mod in ${AFK_MODULES_SHIPPED[@]+"${AFK_MODULES_SHIPPED[@]}"}; do
-    srcroot="$(shipmanifest_afk_source "$mod")"
-    src="$SCRIPT_DIR/../$srcroot/src/$mod"
+    src="$SCRIPT_DIR/../$(shipmanifest_afk_source "$mod")/src/$mod"
     if [[ ! -f "$src" ]]; then
       die "the installer checkout has no AFK runtime module to provision: $src is missing.
     .sandcastle/$mod is imported by the generated main.mts (#218) — without it
     the first AFK run dies ERR_MODULE_NOT_FOUND before pi even starts. Restore
     the tracked file in the installer checkout, then re-run bin/init-repo.sh."
     fi
+    mkdir -p ".sandcastle/$(dirname "$mod")"
     [[ "$src" -ef ".sandcastle/$mod" ]] || cp "$src" ".sandcastle/$mod"
   done
 }

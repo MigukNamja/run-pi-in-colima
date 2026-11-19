@@ -6,7 +6,7 @@ import { containerVeto, reconcileFailedFf, reportRefused, publishGateRefusal } f
 
 export function endOfRunOptions(options = {}) {
   return {
-    repoRoot: options.repoRoot ?? resolve(import.meta.dirname, ".."),
+    repoRoot: options.repoRoot ?? resolve(import.meta.dirname, "..", ".."),
     branch: options.branch ?? STAGING_BRANCH,
     base: options.base ?? process.env.AFKREPORT_BASE ?? "",
     deleteOnSuccess: options.deleteOnSuccess ?? true,

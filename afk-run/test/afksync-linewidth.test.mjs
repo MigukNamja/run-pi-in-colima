@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { gateProgressLine, suiteReuseLine } from "../src/afksync-suiterun.mjs";
+import { gateProgressLine, suiteReuseLine } from "../src/afksync/afksync-suiterun.mjs";
 import { deepProgressLine, deepMarkerLine, deepReuseLine } from "../src/afkdeepgate.mjs";
 
 const gate = { timeoutSecs: 600, minTickets: 5 };
