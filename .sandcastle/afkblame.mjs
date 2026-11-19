@@ -50,6 +50,11 @@ function inheritNameSet(root, startTip) {
   return nameSet(root, base, startTip);
 }
 
+function blameVerdict(named, own, ambiguous) {
+  if (named.length === 0 || ambiguous.length > 0) return "unattributed";
+  return own.length > 0 ? "own" : "inherited";
+}
+
 export function refusalBlame({ root, startTip, refusal }) {
   const named = refusalNamedPaths(refusal?.detail);
   const tip = gitOut(["rev-parse", "--verify", "--quiet", STAGING_BRANCH], root);
@@ -58,9 +63,7 @@ export function refusalBlame({ root, startTip, refusal }) {
   if (session === null || inherited === null) return { verdict: "unattributed", named, own: [], ambiguous: [], sessionCount: session?.size ?? 0 };
   const own = named.filter((p) => session.has(p) && !inherited.has(p));
   const ambiguous = named.filter((p) => session.has(p) && inherited.has(p));
-  const unattributed = named.length === 0 || ambiguous.length > 0;
-  const verdict = unattributed ? "unattributed" : own.length > 0 ? "own" : "inherited";
-  return { verdict, named, own, ambiguous, sessionCount: session.size };
+  return { verdict: blameVerdict(named, own, ambiguous), named, own, ambiguous, sessionCount: session.size };
 }
 
 export function refusalAttributionText(kind, blame) {

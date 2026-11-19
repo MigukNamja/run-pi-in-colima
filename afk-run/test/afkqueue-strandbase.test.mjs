@@ -30,11 +30,9 @@ function retriedRun(h, { attempt2 }) {
     if (call === 1) {
       logging.onAgentStreamEvent(rawEvent({ type: "message_update" }));
       h.commitStagingAt(HOT, "#877: hot", "export const a = 1;\n");
-    } else if (/#878/.test(prompt) || /ticket/i.test(prompt) === false) {
-      for (const event of reviewEvents()) logging.onAgentStreamEvent(event);
     } else {
       for (const event of reviewEvents()) logging.onAgentStreamEvent(event);
-      if (call === 2) attempt2();
+      if (call === 2 && !/#878/.test(prompt) && /ticket/i.test(prompt)) attempt2();
     }
     if (call > 2 && /#878/.test(prompt)) h.commitStagingAt("src/ok.mjs", "#878: ok", "export {};\n");
     return SESSION;
