@@ -220,7 +220,7 @@
         "loc_per_fn": 9
       },
       "imagebuild": {
-        "loc_per_fn": 22
+        "loc_per_fn": 20
       },
       "init-repo": {
         "loc_per_fn": 149
