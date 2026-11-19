@@ -1234,4 +1234,65 @@ Sandbox ready — ONE provisioning, TWO launchers (the mode choice is run-time o
   bin/tui.sh "fix the lint errors"   # with an initial prompt; -c resumes
   bin/afk.sh                  # AFK: build-if-needed + headless ticket-queue run
   npm run afk                 # alias for bin/afk.sh
+
+Interactive slice:
+  - The container bind-mounts THIS working tree (head strategy): edits and
+    commits you make in the TUI land on your current branch directly.
+  - Your host skills (~/.agents/skills) are mounted read-only into the sandbox,
+    so /skill:<name> works there too. Host-only dependencies a skill needs
+    (MCP servers, pi packages, tools referenced by absolute paths) are NOT
+    imported — only the skill files themselves.
+  - Extensions live in .sandcastle/.pi/extensions (loose files, tracked in git)
+    and are synced into the container at every TUI start — edit them in the
+    repo and just relaunch, no rebuild. The ${#NPM_EXTENSIONS[@]} npm
+    pi-packages are baked into the image (rebuild = re-run this script).
+  - Your pi context files (APPEND_SYSTEM.md / AGENTS.md) are copied from
+    ~/.pi/agent into .sandcastle/.pi/agent (tracked in git), baked into the
+    image and re-synced at every TUI start — pi loads them at user scope, so
+    the sandbox mirrors your local agentic setup. (AFK's prompt.md is AFK-
+    owned; this installer never touches it.)
+  - Tools pi expects (fd, ripgrep, uv) are baked into the image as static
+    musl binaries in pi's own tool dir (/home/agent/.pi/agent/bin) plus
+    /usr/local/bin symlinks — no "fd not found. Downloading..." on session
+    start, and web_fetch gets its Python runner (uv) out of the box. Pinned
+    versions: fd 10.5.0, ripgrep 15.2.0, uv 0.13.1 — bump in the script and
+    re-run to upgrade (any Dockerfile change triggers a rebuild).
+  - Sessions persist in .sandcastle/pi-sessions/ (gitignored), so -c / -r work
+    across runs even though the container itself is ephemeral.
+  - TUI defaults: model=$MODEL_REF, thinking=$THINKING (qualified and
+    validated against the copied provider set, #92). Re-run this script with
+    different --model/--thinking to change them — no image rebuild needed.
+    (Rebuild only after Dockerfile changes: npx @ai-hero/sandcastle docker build-image)
+  - The host's node_modules is visible in the container; if native modules
+    misbehave (macOS <-> linux), just ask pi to run 'npm install' inside.
+
+AFK slice:
+  - Image: $IMAGE_AFK (minimal: node:22-bookworm, pi, gh, git/curl/jq —
+    no extensions, context files, fd/rg/uv, or advisor.json).
+  - main.mts = stock init output + the 6-item pass: model $MODEL_REF:$THINKING
+    (qualified, #92),
+    maxIterations 20, branchStrategy merge-to-head, sandbox pinned to
+    docker({ imageName: "$IMAGE_AFK" }), the host-env deletion guard, and the
+    errored-turn exit guard (#18). Re-running this installer REGENERATES
+    main.mts (hand-edits are lost — the installer is the sole writer of the
+    stock+pass shape).
+  - Task prompt: .sandcastle/prompt.md (edit it, then commit). Issues are read
+    from THIS repo's GitHub Issues (the label filter lives in prompt.md; stock
+    template uses "Sandcastle"); completed issues are closed with a comment
+    (stock github-issues wiring).
+  - Rebuilds happen only when Dockerfile.afk or models.json changes
+    (hash: .sandcastle/.image-build-hash-afk) — enforced at install time here
+    and again at run time by bin/afk.sh.
+
+Both slices:
+  - Re-running this script is SAFE and picks up new features: tui.mts +
+    bin/tui.sh and main.mts + bin/afk.sh are regenerated; each image rebuilds
+    only when its own inputs (Dockerfile[.afk] or baked models.json) changed.
+  - Keys come only from .sandcastle/.env (every key the copied providers
+    declare, plus GH_TOKEN — 0600, gitignored). Host env values are never
+    inherited.
+  - The container has no push credential and no SSH keys; YOU push.
+  - Treat repo content as untrusted inside the sandbox; check your
+    providers' spend controls — a TUI session can burn tokens just like an
+    AFK run.
 NEXT_EOF
