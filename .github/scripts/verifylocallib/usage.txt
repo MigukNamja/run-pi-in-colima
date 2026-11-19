@@ -18,7 +18,9 @@ steps:
   workflows   workflow-lint.yml    — actionlint over .github/workflows
   health      quality-gate.yml     — repowise ratchet, origin/main...HEAD, then the
               touched-file floor: every file the range touches must
-              carry no introduced finding at medium severity or above
+              carry no introduced finding at medium severity or above;
+              over 300 changed files the ratchet is skipped (named) and the
+              floor runs in batches of 300
   ccn         test.yml             — the per-function census over the whole tree:
               every function at most CCN 10 and 75 lines, the over-count held
               to the shrink-only ratchet in .functionlength-baseline.json

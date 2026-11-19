@@ -3,8 +3,7 @@
  * (#682): the floor judges only what the range touches and still
  * survives at the head ref, so a file's pre-existing medium finding refuses a run that
  * edits it. A finding lands with its file:line, deletions never materialize, an empty
- * touched set skips the floor, a set over the 300-file ceiling refuses with the count
- * before repowise sees a range, and the caller's real index is untouched.
+ * touched set skips the floor, a range over 300 files skips the ratchet and the floor runs in batches of 300, and the caller's real index is untouched.
  */
 
 import { test } from "node:test";
@@ -78,18 +77,40 @@ test("#682: deletions in the range are skipped while survivors are judged — th
   }, 0, treeListingFake);
 });
 
-test("#682: a touched set over the 300-file ceiling refuses with the count — never a silent skip, never a tool error", () => {
+test("a range over 300 files skips the ratchet loudly and the floor judges it in batches of 300", () => {
   withFakeRepowise((dir, args, runHealth) => {
     for (let i = 0; i < 301; i++) writeFileSync(join(dir, `bulk-${i}.txt`), `${i}\n`);
     git(dir, ["checkout", "-q", "-b", "bulk"]);
     git(dir, ["add", ...Array.from({ length: 301 }, (_, i) => `bulk-${i}.txt`)]);
     git(dir, ["commit", "-q", "-m", "301 files"]);
-    const r = runHealth({ VERIFY_BASE: "feature", VERIFY_HEAD: "HEAD" });
-    assert.equal(r.status, 1, `the ceiling must refuse the run, got:\n${r.out}`);
+    const r = runHealth({ VERIFY_BASE: "feature", VERIFY_HEAD: "HEAD", FAKE_RW_TREE_LOG: join(dir, "rw-tree.log") }, 0, treeListingFake);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.stdout, /PASS health/);
+    assert.match(r.stdout, /health ratchet skipped: 301 changed files exceed the 300-file limit/);
+    assert.match(r.stdout, /health floor: 300 touched file\(s\)/);
+    assert.match(r.stdout, /health floor: 1 touched file\(s\)/);
+    assert.ok(!args().includes("worsened"), "the two-sided ratchet is never handed an over-limit range");
+    assert.equal(args().filter((a) => a === "introduced").length, 2, "two floor batches ran");
+    const judged = readFileSync(join(dir, "rw-tree.log"), "utf8").trim().split("\n");
+    assert.equal(judged.length, 301, "every touched file is judged in exactly one batch");
+  }, 0, treeListingFake);
+});
+
+test("a failing batch refuses the run even when it is not the first", () => {
+  withFakeRepowise((dir, args, runHealth) => {
+    for (let i = 0; i < 301; i++) writeFileSync(join(dir, `bulk-${i}.txt`), `${i}\n`);
+    git(dir, ["checkout", "-q", "-b", "bulk"]);
+    git(dir, ["add", ...Array.from({ length: 301 }, (_, i) => `bulk-${i}.txt`)]);
+    git(dir, ["commit", "-q", "-m", "301 files"]);
+    const r = runHealth({ VERIFY_BASE: "feature", VERIFY_HEAD: "HEAD", FAKE_RW_COUNT: join(dir, "rw-count") });
+    assert.equal(r.status, 1, r.out);
     assert.match(r.stdout, /FAIL health/);
-    assert.match(r.out, /touched set is 301 files, over the 300-file ceiling/);
-    assert.equal(args().length, 7, "the floor is refused before repowise ever sees a range");
-  });
+  }, 0, [
+    `printf '%s\\n' "$@" >> "$FAKE_RW_LOG"`,
+    `echo x >> "$FAKE_RW_COUNT"`,
+    `[ "$(wc -l < "$FAKE_RW_COUNT")" -eq 2 ] && exit 1`,
+    `exit 0`,
+  ].join("\n"));
 });
 
 test("#682: the step leaves the caller's real index untouched — staged content is byte-identical before and after", () => {
