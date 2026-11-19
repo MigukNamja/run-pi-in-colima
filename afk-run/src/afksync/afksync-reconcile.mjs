@@ -81,7 +81,7 @@ export function refusalFromMerge({ kind, merge }) {
 
 export function reportRefused({ branch, hostBranch, refusal, commits, out, fallbackKind = null }) {
   printRefusal({ branch, hostBranch, repair: refusal.repair, mergeErr: refusal.mergeErr, reds: refusal.reds ?? null, out });
-  return refusedResult(refusal.kind ?? fallbackKind, commits, refusal.detail);
+  return refusedResult(refusal.kind ?? fallbackKind, commits, refusal.detail, refusal);
 }
 
 export async function publishGateRefusal({ root, branch, hostBranch, commits, gateConfigs, tree, commit, out, landedTickets = null }) {

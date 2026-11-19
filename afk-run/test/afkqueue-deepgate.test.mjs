@@ -64,7 +64,7 @@ test("#542 a red deep gate at the boundary refuses the landing: the run is not s
     assert.equal(r.summary.failed >= 1, true, "the refusal is a failure, not a success declaration");
     assert.deepEqual(gh.closes.map((c) => c.number), [], "nothing landed — the crossing ticket stays open");
     assert.equal(prompts.length, 3, "the ticket session ran, then the refusal's two repair sessions");
-    assert.match(prompts[1], /classified reason: deep/, "the repair row names the deep gate as the refusal's reason");
+    assert.match(prompts[1], /refusal kind: deep/, "the repair row names the deep gate as the refusal's reason");
     const rec = JSON.parse(readFileSync(join(h.dir, ".sandcastle", "deepRequired"), "utf8"));
     assert.equal(rec.landed, 5, "the failed gate leaves the marker set");
     const bug = gh.creates.find((c) => /merge/i.test(c.title ?? ""));

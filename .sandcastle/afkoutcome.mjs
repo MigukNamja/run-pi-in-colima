@@ -1,6 +1,7 @@
 import { REPAIR_BUDGET, repairSessionsLeft } from "./afkparked.mjs";
 import { forbiddenWorkWarning, refusalAttributionText, refusalBlame } from "./afkblame.mjs";
 import { fileOrUpdateMergeBlockedBug } from "./afkmergebug.mjs";
+import { hasRepairText, refusalCarry } from "./afkq-prompt.mjs";
 import { earlyRefusalOutcome, noteStrand, strandBase } from "./afkparkflow.mjs";
 import { endOfRunSync, gateStaging, mergeBlockedLabel, sessionBoundary, STAGING_BRANCH } from "./afksync.mjs";
 
@@ -133,12 +134,19 @@ function refusedOutcome({ sync, mode, state, summary }) {
 export async function applySyncOutcome({ sync, mode, state, summary, errOut, turn }) {
   if (workReachedBoundary(sync)) return syncedOutcome({ sync, mode, state, summary });
   if (sync.outcome === "nothing-to-sync") return nothingToSyncOutcome({ mode, summary });
-  state.lastRefusal = { kind: sync.kind ?? "unknown", detail: sync.detail ?? sync.kind };
+  state.lastRefusal = { kind: sync.kind ?? "unknown", detail: sync.detail ?? sync.kind, ...refusalCarry(sync) };
   const early = await earlyRefusalOutcome({ turn, state, summary, refusal: state.lastRefusal, failures: state.repairFailures + Number(mode !== "ticket"), file: fileOrUpdateMergeBlockedBug });
   if (early) return early;
   if (sync.kind === "non-ff") return nonFfOutcome({ sync, mode, state, summary, errOut });
-  if (mergeBlockedLabel(sync.kind ?? "unknown") === "ready-for-agent" && repairSessionsLeft(state.repairSessions)) return repairOutcome({ sync, mode, state, errOut });
+  if (repairBought({ sync, state, errOut })) return repairOutcome({ sync, mode, state, errOut });
   return refusedOutcome({ sync, mode, state, summary });
+}
+
+function repairBought({ sync, state, errOut }) {
+  if (mergeBlockedLabel(sync.kind ?? "unknown") !== "ready-for-agent" || !repairSessionsLeft(state.repairSessions)) return false;
+  if (hasRepairText(state.lastRefusal)) return true;
+  errOut.write(`AFK queue: the boundary refused (${state.lastRefusal.kind}) with no repair text — a repair session would run blind, so none is bought.\n`);
+  return false;
 }
 
 export function boundaryAfterSession(syncArgs) {
