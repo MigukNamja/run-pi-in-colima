@@ -71,9 +71,7 @@ function runGuarded(dir, h) {
   return r;
 }
 
-export function harness(opts) {
-  const cfg = { ...HARNESS_DEFAULTS, ...opts };
-  const dir = mkdtempSync(join(tmpdir(), "afklive-e2e-"));
+function seedFixture(dir) {
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
   mkdirSync(join(dir, "stub"), { recursive: true });
   mkdirSync(join(dir, "tmp"), { recursive: true });
@@ -87,6 +85,9 @@ export function harness(opts) {
   writeFileSync(join(dir, "stub", "npx"), STUB_NPX);
   chmodSync(join(dir, "stub", "npx"), 0o755);
   seedTsx(dir);
+}
+
+function seedStubs(dir) {
   const GH_MODE_DEFAULT = "ok";
   writeFileSync(join(dir, "stub", "gh"), [
     "#!/usr/bin/env bash",
@@ -99,7 +100,10 @@ export function harness(opts) {
     "",
   ].join("\n"));
   chmodSync(join(dir, "stub", "gh"), 0o755);
-  const script = [
+}
+
+function buildScript() {
+  return [
     "set -euo pipefail",
     'G=""; Y=""; R=""; O=""',
     'info() { printf \'%s\\n\' "$*"; }',
@@ -109,23 +113,35 @@ export function harness(opts) {
     'IMG="sandcastle:fixture-afk"',
     launcherTail(),
   ].join("\n");
+}
+
+function guardedScriptOf(script) {
+  const shq = (s) => `'` + s.replace(/'/g, `'\\''`) + `'`;
+  return `${groupLaunch()} bash -c ${shq(script)} </dev/null & lpid=$!; rc=0; wait $lpid || rc=$?; kill -- -$lpid 2>/dev/null || true; exit $rc`;
+}
+
+function latestArchive(dir) {
+  const logs = join(dir, ".sandcastle", "logs");
+  const archives = readdirSync(logs).filter((f) => /^afk-\d{8}-\d{6}(-\d+)?\.log$/.test(f)).sort();
+  assert.ok(archives.length > 0, "the success path must leave a timestamped archive of the finished log");
+  return readFileSync(join(logs, archives[archives.length - 1]), "utf8");
+}
+
+export function harness(opts) {
+  const cfg = { ...HARNESS_DEFAULTS, ...opts };
+  const dir = mkdtempSync(join(tmpdir(), "afklive-e2e-"));
+  seedFixture(dir);
+  seedStubs(dir);
+  const script = buildScript();
   const h = {
     dir,
     env: () => liveEnv(dir, cfg),
     script,
-    guardedScript: () => {
-      const shq = (s) => `'` + s.replace(/'/g, `'\\''`) + `'`;
-      return `${groupLaunch()} bash -c ${shq(script)} </dev/null & lpid=$!; rc=0; wait $lpid || rc=$?; kill -- -$lpid 2>/dev/null || true; exit $rc`;
-    },
+    guardedScript: () => guardedScriptOf(script),
     run: () => runGuarded(dir, h),
     runAsync: () => spawn("bash", ["-c", h.guardedScript()], { cwd: dir, env: h.env() }),
     afklog: () => readFileSync(join(dir, ".sandcastle", "logs", "afk.log"), "utf8"),
-    archive: () => {
-      const logs = join(dir, ".sandcastle", "logs");
-      const archives = readdirSync(logs).filter((f) => /^afk-\d{8}-\d{6}(-\d+)?\.log$/.test(f)).sort();
-      assert.ok(archives.length > 0, "the success path must leave a timestamped archive of the finished log");
-      return readFileSync(join(logs, archives[archives.length - 1]), "utf8");
-    },
+    archive: () => latestArchive(dir),
     cleanup: () => rmFixtureSync(dir),
   };
   return h;
