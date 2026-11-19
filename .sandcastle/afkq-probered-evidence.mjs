@@ -103,7 +103,7 @@ export function buildProbeRedRepairPrompt({ issueNumber, evidence = [], recentCo
     `2. Commit on the staging branch with the subject \`probe-red: <what changed>\` — NEVER a \`#<n>:\` subject: the boundary derives ticket closure from \`#<n>:\` prefixes, and a borrowed number would silently close a ticket this repair only patched.`,
     `3. End the session. The boundary's whole-tree gate re-judges the tree and lands on green; a repair that does not go green lands nothing, and the refusal is attached to issue #${n}.`,
     "",
-    `These instructions override the session contract below where they conflict: commit subjects read \`probe-red: <what changed>\`, never \`#<n>:\`; never comment on or close any issue — the launcher owns issue #${n} and posts the evidence; write your what-was-done note to \`/home/agent/outbox/${n}.md\` and the launcher posts it there; print no AFK▶/AFK⏸/AFK✘ markers — this session carries no ticket's banner.`,
+    `These instructions override the session contract below where they conflict: commit subjects read \`probe-red: <what changed>\`, never \`#<n>:\`; never comment on or close any issue — the launcher owns issue #${n} and posts the evidence; write your what-was-done note to \`/home/agent/outbox/${n}.md\` and the launcher posts it there, and its review line reads \`review: not-needed — repair session\` (a repair session owes no review, so never \`review: unavailable\`); print no AFK▶/AFK⏸/AFK✘ markers — this session carries no ticket's banner.`,
     "",
     `**Recent afk/staging commits:**\n${log}`,
   ].join("\n");

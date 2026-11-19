@@ -38,6 +38,7 @@ test("#606 the repair session's prompt carries the failing evidence and the main
     assert.match(prompts[0], /- failing domain: vito\/back-end/);
     assert.match(prompts[0], /- vito\/back-end — cmd exited 1 \(verdict null\)/);
     assert.match(prompts[0], /`main-red: <what changed>`/);
+    assert.match(prompts[0], /`review: not-needed — repair session`/);
     assert.match(prompts[0], /NEVER a `#<n>:` subject/);
     assert.match(prompts[0], /\/home\/agent\/outbox\/400\.md/);
     assert.match(prompts[0], /print no AFK▶\/AFK⏸\/AFK✘ markers/);

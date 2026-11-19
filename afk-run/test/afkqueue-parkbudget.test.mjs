@@ -1,6 +1,6 @@
 /**
  * Seam: afkqueue's park-after-the-repair-budget (#712) — a suite, shape or coverage refusal of a session's OWN strand
- * parks only once the #267 budget (one failed repair) is spent; host-environmental refusals stop the night instead; night.md lists the parked refs.
+ * parks only once the #267 budget (two failed repairs) is spent; host-environmental refusals stop the night instead; night.md lists the parked refs.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -32,21 +32,22 @@ test("#712 parkable: the budget kinds park only with the budget spent and an own
   }
   for (const kind of ["preflight", "capture", "plumbing", "unknown", "non-ff"]) assert.equal(parkable({ verdict: "own", kind, budgetSpent: true }), false);
   assert.equal(repairBudgetSpent(0), false);
-  assert.equal(repairBudgetSpent(1), true);
+  assert.equal(repairBudgetSpent(1), false);
+  assert.equal(repairBudgetSpent(2), true);
 });
 
-test("#712 one failed repair parks the strand with its repair commit: no extra bug, the next ticket lands on the pre-strand tip", async () => {
+test("#712 two failed repairs park the strand with its repair commit: no extra bug, the next ticket lands on the pre-strand tip", async () => {
   const h = seeded();
   try {
     const issues = [{ number: 712, title: "hot", labels: ["ready-for-agent"] }, { number: 713, title: "ok", labels: [] }];
     const gh = fakeGh({ issues });
     const mainTip = h.rev("main");
-    const run = fakeRun(h, [ticketWork(h), () => h.commitStagingAt(HOT, "#712: repair attempt", "export const a = 2;\n"), () => h.commitStagingAt("src/ok.mjs", "#713: ok", "export {};\n")]);
+    const run = fakeRun(h, [ticketWork(h), () => h.commitStagingAt(HOT, "#712: repair attempt", "export const a = 2;\n"), () => h.commitStagingAt(HOT, "#712: repair attempt 2", "export const a = 3;\n"), () => h.commitStagingAt("src/ok.mjs", "#713: ok", "export {};\n")]);
     const { r, err } = await runQ(h, { gh, run, shapeGate: hotShape });
     const parkedTip = h.rev(PARKED);
     assert.notEqual(parkedTip, null, err);
-    assert.equal(h.git(["rev-list", "--count", `${mainTip}..${PARKED}`]), "2", "ticket and repair commits park together");
-    assert.equal(h.git(["log", "-1", "--format=%s", PARKED]), "#712: repair attempt");
+    assert.equal(h.git(["rev-list", "--count", `${mainTip}..${PARKED}`]), "3", "ticket and repair commits park together");
+    assert.equal(h.git(["log", "-1", "--format=%s", PARKED]), "#712: repair attempt 2");
     assert.match(h.git(["log", "--format=%s", "main"]), /#713: ok/);
     assert.doesNotMatch(h.git(["log", "--format=%s", "main"]), /#712:/);
     assert.equal(stagingStranded(h.dir).stranded, false);
@@ -73,7 +74,7 @@ test("#712 a stacked prior ticket on the strand blocks the park — never parked
   try {
     const gh = fakeGh({ issues: [{ number: 712, title: "hot" }] });
     const both = () => { h.commitStagingAt("src/prior.mjs", "#700: prior", "export {};\n"); ticketWork(h)(); };
-    const run = fakeRun(h, [both, () => h.commitStagingAt(HOT, "#712: repair attempt", "export const a = 2;\n")]);
+    const run = fakeRun(h, [both, () => h.commitStagingAt(HOT, "#712: repair attempt", "export const a = 2;\n"), () => h.commitStagingAt(HOT, "#712: repair attempt 2", "export const a = 3;\n")]);
     const { err } = await runQ(h, { gh, run, shapeGate: hotShape });
     assert.deepEqual(parkedBranches(h.dir), [], err);
     assert.notEqual(h.rev(BRANCH), null);

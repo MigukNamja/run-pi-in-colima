@@ -97,7 +97,7 @@ test("#260 prompts: the absorb prompt assigns no ticket and carries the merge-or
 test("#267 prompts: the repair prompt carries the absorb recipe aimed at the refusal (or the tracked bug) and pins the one-attempt budget", () => {
   const p = buildRepairPrompt({ refusalKind: "suite", recentCommits: [] });
   assert.match(p, /repairs the previous boundary's sync refusal \(classified reason: suite\)/);
-  assert.match(p, /one repair attempt this invocation/);
+  assert.match(p, /at most 2 repair attempts this invocation/);
   assert.match(p, /`git merge main`/);
   const q = buildRepairPrompt({ bugNumber: 420, recentCommits: [] });
   assert.match(q, /repairs merge-blocked bug #420/);

@@ -9,11 +9,13 @@ export const PARKED_PREFIX = "afk/parked/";
 export const parkedRef = (ticket) => `${PARKED_PREFIX}${ticket}`;
 const PARKABLE_KINDS = new Set(["untraceable", "capability"]);
 const BUDGET_PARKABLE_KINDS = new Set(["suite", "shape", "coverage"]);
-export const REPAIR_BUDGET = 1;
+export const REPAIR_BUDGET = 2;
 const ABSENT = "0".repeat(40);
 export const PARKED_REF_EXISTS = "a parked ref for this ticket already exists";
 
 export const repairBudgetSpent = (failures) => failures >= REPAIR_BUDGET;
+
+export const repairSessionsLeft = (used) => used < REPAIR_BUDGET;
 
 export const parkCandidateKind = (kind) => PARKABLE_KINDS.has(kind) || BUDGET_PARKABLE_KINDS.has(kind);
 

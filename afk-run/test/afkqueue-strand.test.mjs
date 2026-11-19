@@ -9,25 +9,25 @@ import {
   redShapeGate,
 } from "./afkqueue-helpers.mjs";
 
-test("#541 a red whole-tree gate on the fast-forward path strands the ticket the same way: exactly one repair session, then the merge-blocked bug", async () => {
+test("#541 a red whole-tree gate on the fast-forward path strands the ticket the same way: two repair sessions, then the merge-blocked bug", async () => {
   const h = fixture();
   try {
     const gh = fakeGh({ issues: [{ number: 260, title: "the work" }] });
     const prompts = [];
     const mainBefore = h.rev("main");
-    const run = fakeRun(h, [() => h.commitStaging("#260: the ticket work"), () => {}], prompts);
+    const run = fakeRun(h, [() => h.commitStaging("#260: the ticket work"), () => {}, () => {}], prompts);
     const { r, out, err } = await runQ(h, { gh, run, suiteGate: redGate });
     assert.equal(r.exitCode, 1, err);
     assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
-    assert.equal(prompts.length, 2, "the refusal is repaired by exactly one extra session");
+    assert.equal(prompts.length, 3, "the refusal is repaired by two extra sessions");
     assert.match(prompts[1], /repair session/);
-    assert.match(prompts[1], /one repair attempt this invocation/);
+    assert.match(prompts[1], /at most 2 repair attempts this invocation/);
     assert.match(out, /stop: sync refused \(suite\)/);
     assert.match(out, /stranded 1 · bug #400 filed/);
     assert.equal(gh.creates.length, 1);
-    assert.ok(gh.creates[0].labels.includes("ready-for-agent"), "a red whole-tree gate is agent-actionable, whatever the merge mechanics were");
+    assert.ok(gh.creates[0].labels.includes("ready-for-human"), "two failed repair sessions spend the budget: the exit sweep hands the bug to a human");
     assert.match(gh.creates[0].body, /classified reason: suite/);
-    assert.match(gh.creates[0].body, /repair attempts failed: 1/);
+    assert.match(gh.creates[0].body, /repair attempts failed: 2/);
     assert.equal(h.rev("main"), mainBefore, "nothing published — the fast-forward never happened under a red gate");
     assert.notEqual(h.rev(BRANCH), null, "the staging branch survives for the next invocation");
   } finally {
@@ -35,18 +35,18 @@ test("#541 a red whole-tree gate on the fast-forward path strands the ticket the
   }
 });
 
-test("#525 a shape-gate refusal is agent-actionable: exactly one repair session, then the sync refuses", async () => {
+test("#525 a shape-gate refusal is agent-actionable: two repair sessions, then the sync refuses", async () => {
   const h = fixture();
   try {
     const gh = fakeGh({ issues: [{ number: 260, title: "the work" }] });
     const prompts = [];
-    const run = fakeRun(h, [() => h.commitStaging("#260: the ticket work"), () => {}], prompts);
+    const run = fakeRun(h, [() => h.commitStaging("#260: the ticket work"), () => {}, () => {}], prompts);
     const { r, out, err } = await runQ(h, { gh, run, shapeGate: redShapeGate });
     assert.equal(r.exitCode, 1, err);
     assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
     assert.match(out, /stop: sync refused \(shape\)/);
     assert.match(out, /stranded 1 · bug #400 filed/);
-    assert.equal(prompts.length, 2, "the refusal is repaired by exactly one extra session, same budget as a suite red");
+    assert.equal(prompts.length, 3, "the refusal is repaired by two extra sessions, same budget as a suite red");
     assert.match(err, /CRITICAL src\/hotspot\.mjs:12/, "repowise's finding lines reach the run log");
     assert.match(err, /commits are safe on the staging branch/);
   } finally {
@@ -54,17 +54,17 @@ test("#525 a shape-gate refusal is agent-actionable: exactly one repair session,
   }
 });
 
-test("#525 the shape-gate merge-blocked bug carries the fix-the-finding repair and ready-for-agent", async () => {
+test("#525 the shape-gate merge-blocked bug carries the fix-the-finding repair and, once two repairs fail, ready-for-human", async () => {
   const h = fixture();
   try {
     const gh = fakeGh({ issues: [{ number: 260, title: "the work" }] });
     const prompts = [];
     const mainBefore = h.rev("main");
-    const run = fakeRun(h, [() => h.commitStaging("#260: the ticket work"), () => {}], prompts);
+    const run = fakeRun(h, [() => h.commitStaging("#260: the ticket work"), () => {}, () => {}], prompts);
     await runQ(h, { gh, run, shapeGate: redShapeGate });
     assert.equal(gh.creates.length, 1);
     assert.equal(mergeBlockedLabel("shape"), "ready-for-agent");
-    assert.ok(gh.creates[0].labels.includes("ready-for-agent"), "a shape red is agent-actionable — the agent can fix its own finding");
+    assert.ok(gh.creates[0].labels.includes("ready-for-human"), "two failed repair sessions on a shape red spend the budget: the exit sweep hands the bug to a human");
     assert.match(gh.creates[0].title, /— shape/);
     assert.match(gh.creates[0].body, /classified reason: shape/);
     assert.match(gh.creates[0].body, /Fix the finding and commit to `afk\/staging`/, "the repair names the finding fix, never a bare re-run — re-running bin\/afk.sh would re-refuse");

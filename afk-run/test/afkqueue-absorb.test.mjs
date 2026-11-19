@@ -99,7 +99,7 @@ test("#260 absorb: one attempt — an absorb session that still refuses stops th
   }
 });
 
-test("#267 repair: a suite-gate refusal gets exactly one repair session, then stops non-zero and files the merge-blocked bug", async () => {
+test("#267 repair: a suite-gate refusal gets two repair sessions, then stops non-zero and files the merge-blocked bug", async () => {
   const h = fixture();
   try {
     const gh = fakeGh({ issues: [{ number: 260, title: "the work" }] });
@@ -110,20 +110,21 @@ test("#267 repair: a suite-gate refusal gets exactly one repair session, then st
         h.commitMain("main moved under the run");
       },
       () => {},
+      () => {},
     ], prompts);
     const { r, out, err } = await runQ(h, { gh, run, suiteGate: redGate });
     assert.equal(r.exitCode, 1);
     assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
-    assert.equal(prompts.length, 2, "the refusal is repaired by exactly one extra session");
+    assert.equal(prompts.length, 3, "the refusal is repaired by two extra sessions");
     assert.match(prompts[1], /repair session/);
-    assert.match(prompts[1], /one repair attempt this invocation/);
+    assert.match(prompts[1], /at most 2 repair attempts this invocation/);
     assert.match(out, /stop: sync refused \(suite\)/);
     assert.match(out, /stranded 1 · bug #400 filed/);
     assert.equal(gh.creates.length, 1);
-    assert.ok(gh.creates[0].labels.includes("ready-for-agent"), "a suite red is agent-actionable");
+    assert.ok(gh.creates[0].labels.includes("ready-for-human"), "two failed repairs hand the suite red to a human");
     assert.match(gh.creates[0].body, /classified reason: suite/);
-    assert.match(gh.creates[0].body, /repair attempts failed: 1/, "the repair attempt is counted in the bug body");
-    assert.ok(!gh.edits.some((e) => e.addLabel), "one genuine failure never escalates — the threshold is two");
+    assert.match(gh.creates[0].body, /repair attempts failed: 2/, "the repair attempts are counted in the bug body");
+    assert.ok(gh.edits.some((e) => e.addLabel === "ready-for-human"), "two genuine failures escalate — the threshold is two");
   } finally {
     h.cleanup();
   }

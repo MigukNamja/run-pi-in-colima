@@ -30,11 +30,11 @@ test("#821 an existing parked ref refuses the park, leaves staging and the ref u
     const gh = fakeGh({ issues: [{ number: 712, title: "hot" }, { number: 713, title: "never reached" }] });
     const squat = h.rev("main");
     const planted = () => { ticketWork(h)(); h.git(["update-ref", `refs/heads/${PARKED}`, squat]); };
-    const run = fakeRun(h, [planted, () => h.commitStagingAt(HOT, "#712: repair attempt", "export const a = 2;\n")]);
+    const run = fakeRun(h, [planted, () => h.commitStagingAt(HOT, "#712: repair attempt", "export const a = 2;\n"), () => h.commitStagingAt(HOT, "#712: repair attempt 2", "export const a = 3;\n")]);
     const { r, out, err } = await runQ(h, { gh, run, shapeGate: hotShape });
     assert.equal(r.exitCode, 1);
     assert.equal(h.rev(PARKED), squat, "the existing parked ref is never overwritten");
-    assert.equal(h.git(["log", "-1", "--format=%s", BRANCH]), "#712: repair attempt", "staging keeps the commits");
+    assert.equal(h.git(["log", "-1", "--format=%s", BRANCH]), "#712: repair attempt 2", "staging keeps the commits");
     assert.equal(readJournalFile(h.dir), null, "no parking journal is left behind");
     assert.match(out, /stop: .*parked ref .*already exists/);
     assert.match(err, /afk\/parked\/712/);

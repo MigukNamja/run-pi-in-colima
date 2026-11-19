@@ -37,6 +37,7 @@ test("#627 a probe-red repair that goes green is followed by exactly one re-prob
     assert.equal(prompts.length, 1, "the repair session ran and no ticket session was needed (the queue is empty)");
     assert.match(prompts[0], /AFK probe-red repair session/);
     assert.match(prompts[0], /`probe-red: <what changed>`/);
+    assert.match(prompts[0], /`review: not-needed — repair session`/);
     assert.equal(r.summary.landed, 1, "the repair's green landing counts as landed");
     assert.equal(probes, 2, "exactly one re-probe of the repaired tree");
     assert.notEqual(branches[0], branches[1], "the re-probe works a fresh throwaway branch");

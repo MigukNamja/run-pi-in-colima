@@ -79,14 +79,14 @@ test("#878 a declined spent-budget park writes one line naming the verdict, both
     const errOut = quiet();
     const state = { carriedFailures: 0, strand: { ticket: 877, startTip: tip } };
     const sync = { kind: "shape", detail: `CRITICAL ${HOT}:12 fn_ccn` };
-    const res = await parkSpentStrand({ gh: fakeGh(), root: h.dir, state, sync, failures: 1, file: async () => null, errOut });
+    const res = await parkSpentStrand({ gh: fakeGh(), root: h.dir, state, sync, failures: 2, file: async () => null, errOut });
     assert.equal(res.decline.reason, "blame verdict inherited");
     const lines = errOut.lines.filter((l) => /not parked — repair budget spent/.test(l));
     assert.equal(lines.length, 1);
     assert.match(lines[0], new RegExp(`#877 not parked — repair budget spent, shape refusal, blame inherited, 1 refusal-named path\\(s\\), 0 path\\(s\\) in the session diff, start tip ${tip.slice(0, 7)}`));
     const okErr = quiet();
     const okState = { carriedFailures: 0, strand: { ticket: 877, startTip: first } };
-    const parked = await parkSpentStrand({ gh: fakeGh(), root: h.dir, state: okState, sync, failures: 1, file: async () => null, errOut: okErr });
+    const parked = await parkSpentStrand({ gh: fakeGh(), root: h.dir, state: okState, sync, failures: 2, file: async () => null, errOut: okErr });
     assert.equal(parked.ticket, 877);
     assert.equal(okErr.lines.some((l) => /not parked — repair budget spent/.test(l)), false);
   } finally {
@@ -99,7 +99,7 @@ test("#879 a spent-budget refusal that cannot park stops the night: exit 1, tick
   try {
     const gh = fakeGh({ issues: [{ number: 877, title: "hot" }, { number: 878, title: "never reached" }] });
     const stack = () => { h.commitStaging("#700: foreign"); h.commitStagingAt(HOT, "#877: hot", "export const a = 1;\n"); };
-    const run = fakeRun(h, [stack, () => h.commitStagingAt(HOT, "#877: repair", "export const a = 2;\n")]);
+    const run = fakeRun(h, [stack, () => h.commitStagingAt(HOT, "#877: repair", "export const a = 2;\n"), () => h.commitStagingAt(HOT, "#877: repair 2", "export const a = 3;\n")]);
     const before = () => h.rev(BRANCH);
     const { r, err } = await runQ(h, { gh, run, shapeGate: hotShape });
     assert.equal(r.exitCode, 1, err);
@@ -107,7 +107,7 @@ test("#879 a spent-budget refusal that cannot park stops the night: exit 1, tick
     assert.equal(gh.edits.filter((e) => e.number === 878).length, 0);
     assert.deepEqual(parkedBranches(h.dir), []);
     assert.notEqual(before(), null);
-    assert.equal(h.git(["rev-list", "--count", `main..${BRANCH}`]), "3");
+    assert.equal(h.git(["rev-list", "--count", `main..${BRANCH}`]), "4");
     assert.equal(gh.creates.length, 1, "the merge-blocked bug is filed as before");
     assert.match(readFileSync(join(h.dir, ".sandcastle", "outbox", "night.md"), "utf8"), /stop: sync refused \(shape\) — #877's repair budget is spent and parking declined/);
   } finally {
@@ -120,7 +120,7 @@ test("#879 a refusal with the budget unspent still runs the repair session; one 
   try {
     const gh = fakeGh({ issues: [{ number: 877, title: "hot" }, { number: 878, title: "ok" }] });
     const prompts = [];
-    const run = fakeRun(h, [() => h.commitStagingAt(HOT, "#877: hot", "export const a = 1;\n"), () => h.commitStagingAt(HOT, "#877: repair", "export const a = 2;\n"), () => h.commitStagingAt("src/ok.mjs", "#878: ok", "export {};\n")], prompts);
+    const run = fakeRun(h, [() => h.commitStagingAt(HOT, "#877: hot", "export const a = 1;\n"), () => h.commitStagingAt(HOT, "#877: repair", "export const a = 2;\n"), () => h.commitStagingAt(HOT, "#877: repair 2", "export const a = 3;\n"), () => h.commitStagingAt("src/ok.mjs", "#878: ok", "export {};\n")], prompts);
     const { r, err } = await runQ(h, { gh, run, shapeGate: hotShape });
     assert.ok(prompts.length >= 3, err);
     assert.match(prompts[1], /repair session/);
@@ -138,7 +138,7 @@ test("#879 a carried unparkable spent-budget strand stops the night at startup, 
     h.commitStaging("#700: foreign");
     h.commitStagingAt(HOT, "#877: hot", "export {};\n");
     const errOut = quiet();
-    const state = { strand: { ticket: 877, startTip: null }, carriedFailures: 1, lastRefusal: null, startupStop: null };
+    const state = { strand: { ticket: 877, startTip: null }, carriedFailures: 2, lastRefusal: null, startupStop: null };
     const summary = { failed: 0 };
     const startup = { outcome: "refused", kind: "shape", detail: `CRITICAL ${HOT}:12 fn_ccn` };
     absorbStartupOutcome({ startup, state, summary, errOut, syncArgs: { repoRoot: h.dir } });
