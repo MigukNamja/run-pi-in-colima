@@ -76,8 +76,9 @@ export function egressProbeRefusal({ deny, logPath, wt }) {
   return mountedTreeRefusal({ wt, deny });
 }
 
-export function suiteEnv({ verifyLog }) {
+export function suiteEnv({ verifyLog, verifyBase = null }) {
   const env = { ...process.env, CI: "true" };
+  if (verifyBase) env.VERIFY_BASE = verifyBase;
   if (verifyLog) env.VERIFY_LOG = verifyLog;
   return env;
 }

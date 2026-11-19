@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { readGateLog } from "./afksync-base.mjs";
@@ -10,6 +11,11 @@ import { keepGateLog } from "./afksync-mergedtree.mjs";
 import { suiteBashRefusal, readSuitePass } from "./afksync-suitecfg.mjs";
 import { runMergedSuite, gateProgressLine, suiteReuseLine } from "./afksync-suiterun.mjs";
 
+export function hostMergeBase({ wt, hostBranch }) {
+  const r = spawnSync("git", ["-C", wt, "merge-base", hostBranch, "HEAD"], { encoding: "utf8" });
+  return r.status === 0 ? r.stdout.trim() || null : null;
+}
+
 export async function runWholeTreeSteps({ root, tree, branch, hostBranch, gate, wt, logPath, verifyLog, wtBase, keys, out, commit, rebase = false, what, subject }) {
   const added = addGateWorktree({ root, tree, branch, commit, wt, what });
   if (added.refusal) return { refusal: added.refusal };
@@ -17,7 +23,7 @@ export async function runWholeTreeSteps({ root, tree, branch, hostBranch, gate, 
   out.write(gateProgressLine({ branch, hostBranch, gate, ff: commit != null, rebase }));
   const prep = await prepareGateWorktree({ root, wt, gate, logPath, verifyLog });
   if (prep.refusal) return prep;
-  const suite = await runMergedSuite({ wt, gate, logPath, verifyLog, deny: prep.deny });
+  const suite = await runMergedSuite({ wt, gate, logPath, verifyLog, verifyBase: hostMergeBase({ wt, hostBranch }), deny: prep.deny });
   if (suite) return { refusal: keepGateLog({ root, wt, logPath, refusal: suite, verifyLog }) };
   if (hasArgv(gate.captureArgv)) {
     const capture = await runCoverageCapture({ root, wt, gate, logPath, keys, deny: prep.deny });

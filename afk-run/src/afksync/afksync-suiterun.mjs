@@ -19,9 +19,9 @@ export function suiteFailRefusal({ r, gate, logPath, full, tail }) {
   };
 }
 
-export async function runMergedSuite({ wt, gate, logPath, verifyLog = null, deny }) {
+export async function runMergedSuite({ wt, gate, logPath, verifyLog = null, verifyBase = null, deny }) {
   const argv = deny.absent ? gate.testArgv : egressPlanArgv({ deny, gate });
-  const step = await runGateCommand({ cwd: wt, argv, timeoutSecs: gate.timeoutSecs, logPath, env: suiteEnv({ verifyLog }) });
+  const step = await runGateCommand({ cwd: wt, argv, timeoutSecs: gate.timeoutSecs, logPath, env: suiteEnv({ verifyLog, verifyBase }) });
   if (step.r.status === 0) return null;
   return suiteFailRefusal({ r: step.r, gate, logPath, full: step.full, tail: step.tail });
 }
