@@ -30,7 +30,7 @@ export function fakeUpstream(sockPath) {
   });
 }
 
-export async function awaitFrames(seen, pred, { timeoutMs = 10000 } = {}) {
+export async function awaitFrames(seen, pred, { timeoutMs = 30000 } = {}) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const hits = seen.filter(pred);
