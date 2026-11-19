@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { BRANCH, fixture, fakeGh, fakeRun, runQ, reviewEvents, rawEvent } from "./afkqueue-helpers.mjs";
 import { parkedBranches } from "../src/afkparked.mjs";
 import { parkSpentStrand } from "../src/afkparkflow.mjs";
+import { declineStopReason } from "../src/afkparkdecline.mjs";
 import { absorbStartupOutcome } from "../src/afkq-startup.mjs";
 
 const HOT = "src/hotspot.mjs";
@@ -146,6 +147,7 @@ test("#879 a carried unparkable spent-budget strand stops the night at startup, 
     assert.equal(state.startupStop.exitCode, 1);
     assert.match(state.startupStop.stopReason, /#877's repair budget is spent and parking declined \(the strand also carries #700\)/);
     assert.equal(summary.failed, 1);
+    assert.equal(state.startupStop.stopReason, declineStopReason({ ticket: 877, kind: "shape", reason: "the strand also carries #700" }));
     const fresh = { ...state, startupStop: null, carriedFailures: 0 };
     absorbStartupOutcome({ startup, state: fresh, summary, errOut, syncArgs: { repoRoot: h.dir } });
     assert.equal(fresh.startupStop, null);

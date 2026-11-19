@@ -1,7 +1,7 @@
 import { endOfRunSync, STAGING_BRANCH } from "./afksync.mjs";
 import { gitOut } from "./afkgit.mjs";
 import { bugForStrand, findOpenMergeBlockedBugs, mergeBlockedFailures } from "./afkbugbody.mjs";
-import { declineStopReason, startupDecline } from "./afkparkdecline.mjs";
+import { stopOnCarriedDecline } from "./afkparkdecline.mjs";
 import { seedStartupStrand } from "./afkparkflow.mjs";
 import { stagingStranded } from "./afkq-setup.mjs";
 import { hostOnlyRefusal } from "./afkq-summary.mjs";
@@ -40,41 +40,41 @@ export function skippedForDirtyHost({ startup, syncArgs, errOut }) {
   return true;
 }
 
+function stopOnHostOnly({ kind, state, summary, errOut }) {
+  if (!hostOnlyRefusal(kind)) return false;
+  summary.failed++;
+  state.startupStop = {
+    stopReason: `sync refused (${kind}) at startup — the host cannot land, so no session is spent`,
+    exitCode: 1,
+  };
+  errOut.write(
+    `AFK queue: ${STAGING_BRANCH} is stranded and the boundary's own sync refused (${kind}) — that refusal is not something a session can repair, so the invocation stops here rather than spending one and re-running the whole-tree gate.\n`,
+  );
+  return true;
+}
+
+function landedAtStartup({ state, summary, errOut }) {
+  summary.landed++;
+  state.strand = null;
+  state.carriedFailures = 0;
+  errOut.write("AFK queue: the stranded commits landed via the boundary's own sync (fast-forward or gated reconcile merge) — no absorb session needed.\n");
+}
+
+function absorbRefusal({ startup, state, summary, errOut, syncArgs }) {
+  if (startup?.outcome === "refused") state.lastRefusal = { kind: startup.kind ?? "unknown", detail: startup.detail ?? startup.kind };
+  const kind = state.lastRefusal?.kind ?? "unknown";
+  if (stopOnHostOnly({ kind, state, summary, errOut })) return;
+  if (stopOnCarriedDecline({ syncArgs, state, summary, errOut, kind })) return;
+  state.pendingAbsorb = true;
+  errOut.write(
+    `AFK queue: ${STAGING_BRANCH} is stranded and the boundary's own sync refused (${kind}) — the first session absorbs main into the staging branch (merge or rebase) before any pick.\n`,
+  );
+}
+
 export function absorbStartupOutcome({ startup, state, summary, errOut, syncArgs = null }) {
-  if (startup?.outcome === "synced") {
-    summary.landed++;
-    state.strand = null;
-    state.carriedFailures = 0;
-    errOut.write("AFK queue: the stranded commits landed via the boundary's own sync (fast-forward or gated reconcile merge) — no absorb session needed.\n");
-    return;
-  }
+  if (startup?.outcome === "synced") return landedAtStartup({ state, summary, errOut });
   if (skippedForDirtyHost({ startup, syncArgs, errOut })) return;
-  if (startup?.outcome === "refused" || startup === null) {
-    if (startup?.outcome === "refused") state.lastRefusal = { kind: startup.kind ?? "unknown", detail: startup.detail ?? startup.kind };
-    const kind = state.lastRefusal?.kind ?? "unknown";
-    if (hostOnlyRefusal(kind)) {
-      summary.failed++;
-      state.startupStop = {
-        stopReason: `sync refused (${kind}) at startup — the host cannot land, so no session is spent`,
-        exitCode: 1,
-      };
-      errOut.write(
-        `AFK queue: ${STAGING_BRANCH} is stranded and the boundary's own sync refused (${kind}) — that refusal is not something a session can repair, so the invocation stops here rather than spending one and re-running the whole-tree gate.\n`,
-      );
-      return;
-    }
-    const decline = syncArgs ? startupDecline({ root: syncArgs.repoRoot, state, refusal: state.lastRefusal ?? { kind } }) : null;
-    if (decline) {
-      summary.failed++;
-      state.startupStop = { stopReason: declineStopReason(decline), exitCode: 1 };
-      errOut.write(`AFK queue: ${state.startupStop.stopReason} — carried from an earlier night.\n`);
-      return;
-    }
-    state.pendingAbsorb = true;
-    errOut.write(
-      `AFK queue: ${STAGING_BRANCH} is stranded and the boundary's own sync refused (${kind}) — the first session absorbs main into the staging branch (merge or rebase) before any pick.\n`,
-    );
-  }
+  if (startup?.outcome === "refused" || startup === null) absorbRefusal({ startup, state, summary, errOut, syncArgs });
 }
 
 export async function startupReconcile({ gh, root, syncArgs, state, summary, errOut }) {

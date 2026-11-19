@@ -1,6 +1,6 @@
 import { forbiddenWorkWarning, refusalAttributionText, refusalBlame } from "./afkblame.mjs";
 import { fileOrUpdateMergeBlockedBug } from "./afkmergebug.mjs";
-import { earlyRefusalOutcome, noteStrand } from "./afkparkflow.mjs";
+import { earlyRefusalOutcome, noteStrand, strandBase } from "./afkparkflow.mjs";
 import { endOfRunSync, gateStaging, mergeBlockedLabel, sessionBoundary, STAGING_BRANCH } from "./afksync.mjs";
 
 export const MAX_CONSECUTIVE_FAILURES = 3;
@@ -39,10 +39,11 @@ export function refusalStop(state) {
 async function cleanupRefusedOutcome({ action, mode, state, summary, syncArgs, errOut, cleanup, detail, startTip, watchdog, turn }) {
   const refusal = { kind: cleanup.kind ?? "unknown", detail: cleanup.detail ?? cleanup.kind, rejected: detail, watchdog };
   state.lastRefusal = refusal;
-  if (mode === "ticket") noteStrand(state, action.pick?.issue?.number, startTip);
+  const base = mode === "ticket" ? strandBase(state, startTip) : startTip;
+  if (mode === "ticket") noteStrand(state, action.pick?.issue?.number, base, errOut);
   const early = await earlyRefusalOutcome({ turn, state, summary, refusal, failures: state.repairFailures, file: fileOrUpdateMergeBlockedBug });
   if (early) return early;
-  const blame = refusalBlame({ root: syncArgs.repoRoot, startTip, refusal });
+  const blame = refusalBlame({ root: syncArgs.repoRoot, startTip: base, refusal });
   if (blame.own.length > 0) errOut.write(forbiddenWorkWarning(blame.own));
   if (blame.verdict === "inherited") {
     errOut.write(`AFK queue: ${refusalAttributionText(refusal.kind, blame)}\n`);

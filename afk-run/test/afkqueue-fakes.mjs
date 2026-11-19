@@ -16,11 +16,22 @@ function applyIssueEdit(issue, { body, addLabel, removeLabel }) {
   if (removeLabel !== null) issue.labels = (issue.labels ?? []).filter((l) => l !== removeLabel);
 }
 
+function allIssues(args, t) {
+  if (t.failSearch) throw new Error("gh: simulated search failure");
+  return JSON.stringify(t.children);
+}
+
+function subIssues(args, t) {
+  if (t.failSubIssues) throw new Error("gh: simulated sub-issues failure");
+  return JSON.stringify(t.subIssues[issueNumber(args[1].replace(/\/sub_issues.*$/, ""))] ?? []);
+}
+
 const GH_HANDLERS = {
-  "issue list": (args, t) => JSON.stringify(
+  "issue list": (args, t) => (ghFlag(args, "--state") === "all" ? allIssues(args, t) : JSON.stringify(
     t.issues.map((i) => ({ number: i.number, title: i.title, body: i.body ?? "", comments: [], labels: (i.labels ?? []).map((name) => ({ name })) })),
-  ),
+  )),
   api: (args, t) => {
+    if (/\/sub_issues/.test(args[1])) return subIssues(args, t);
     const n = issueNumber(String(args[1]).replace(/\/dependencies\/blocked_by$/, ""));
     if (/\/dependencies\/blocked_by$/.test(args[1])) return JSON.stringify(t.blockers[n] ?? []);
     return JSON.stringify({ number: n, issue_dependencies_summary: { blocked_by: t.blocked[n] ?? 0 } });
@@ -70,8 +81,8 @@ const GH_HANDLERS = {
   },
 };
 
-function fakeGh({ issues = [], blocked = {}, blockers = {}, states = {}, failView = [], failClose = [], failCreate = false, failComment = [], failEdit = [], comments = [] } = {}) {
-  const t = { issues, blocked, blockers, states, failView, failClose, failCreate, failComment, failEdit, calls: [], closes: [], creates: [], comments: [...comments], edits: [] };
+function fakeGh({ issues = [], blocked = {}, blockers = {}, states = {}, failView = [], failClose = [], failCreate = false, failComment = [], failEdit = [], comments = [], children = [], subIssues = {}, failSearch = false, failSubIssues = false } = {}) {
+  const t = { children, subIssues, failSearch, failSubIssues, issues, blocked, blockers, states, failView, failClose, failCreate, failComment, failEdit, calls: [], closes: [], creates: [], comments: [...comments], edits: [] };
   const gh = async (args) => {
     t.calls.push(args);
     const handle = GH_HANDLERS[args[0] === "issue" ? `${args[0]} ${args[1]}` : args[0]];

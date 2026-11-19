@@ -15,6 +15,8 @@ export const PARKED_REF_EXISTS = "a parked ref for this ticket already exists";
 
 export const repairBudgetSpent = (failures) => failures >= REPAIR_BUDGET;
 
+export const parkCandidateKind = (kind) => PARKABLE_KINDS.has(kind) || BUDGET_PARKABLE_KINDS.has(kind);
+
 export const parkable = ({ verdict, kind, budgetSpent = false }) =>
   verdict === "own" && (PARKABLE_KINDS.has(kind) || (budgetSpent && BUDGET_PARKABLE_KINDS.has(kind)));
 

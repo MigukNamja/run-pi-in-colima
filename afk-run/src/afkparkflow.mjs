@@ -1,7 +1,7 @@
 import { refusalBlame, refusalNamedPaths } from "./afkblame.mjs";
 import { relabelParkedTickets } from "./afkparkrelabel.mjs";
 import { declineLine, parkDeclineStop } from "./afkparkdecline.mjs";
-import { PARKED_REF_EXISTS, landParked, parkable, parkedBranches, parkedRef, parkStrand, reconcileParking, repairBudgetSpent, strandTickets } from "./afkparked.mjs";
+import { PARKED_REF_EXISTS, landParked, parkCandidateKind, parkable, parkedBranches, parkedRef, parkStrand, reconcileParking, repairBudgetSpent, strandTickets } from "./afkparked.mjs";
 
 async function announce({ gh, root, rec, file, errOut }) {
   const filed = await file({ gh, root, kind: rec.kind, detail: rec.detail, rejected: null, repairFailures: 0, errOut, parked: rec }).catch(() => null);
@@ -13,14 +13,16 @@ async function announce({ gh, root, rec, file, errOut }) {
   errOut.write(`AFK queue: #${rec.ticket}'s own commits are unlandable (${rec.kind}) — parked on ${rec.ref} (start ${String(rec.startTip).slice(0, 7)}, tip ${rec.parkedTip.slice(0, 7)}); ${filed?.number ? `bug #${filed.number} ${filed.status}` : "bug not filed"}; afk/staging is back at its pre-session tip.\n`);
 }
 
+function declineQuietly({ budgetSpent, errOut, line }) {
+  if (budgetSpent) errOut.write(declineLine(line));
+  return null;
+}
+
 export async function parkOwnStrand({ gh, root, ticket, sync, startTip, file, errOut, budgetSpent = false, declined = {} }) {
   let rec = null;
   try {
     const blame = refusalBlame({ root, startTip, refusal: sync });
-    if (!parkable({ verdict: blame.verdict, kind: sync.kind, budgetSpent })) {
-      if (budgetSpent) errOut.write(declineLine({ ticket, kind: sync.kind, blame, startTip, declined }));
-      return null;
-    }
+    if (!parkable({ verdict: blame.verdict, kind: sync.kind, budgetSpent })) return declineQuietly({ budgetSpent, errOut, line: { ticket, kind: sync.kind, blame, startTip, declined } });
     const r = parkStrand({ root, ticket, kind: sync.kind, startTip, detail: sync.detail });
     if (!r.parked) errOut.write(`AFK queue: parking #${ticket} refused (${r.why}) — fail closed, the strand stays on afk/staging.\n`);
     if (r.why === PARKED_REF_EXISTS) return { breach: true, ticket, ref: parkedRef(ticket) };
@@ -78,7 +80,7 @@ export function startupStrandOwner(root) {
 const SETTLED = { repairFailures: 0, carriedFailures: 0, strand: null, lastRefusal: null, repairExtraUsed: false, repairPending: false, repairBugNumber: null, resyncPending: false, pendingAbsorb: false, absorbUsed: false, retryAction: null, retryAttempts: 0, lastRejection: null, consecutiveFailures: 0, consecutiveRefusals: 0, refusalStopReason: null };
 
 export async function parkSpentStrand({ gh, root, state, sync, failures, file, errOut }) {
-  if (!repairBudgetSpent(failures + state.carriedFailures)) return null;
+  if (!repairBudgetSpent(failures + state.carriedFailures) || !parkCandidateKind(sync.kind)) return null;
   if (!state.strand) {
     errOut.write("AFK queue: the repair budget is spent but the strand has no recorded owner ticket — not parked; the merge-blocked bug stands.\n");
     return null;

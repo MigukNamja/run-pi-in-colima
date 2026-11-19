@@ -538,6 +538,10 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 
 **triage role** — The five canonical roles the triage skills speak in, mapped onto this repo's label strings by `docs/agents/triage-labels.md` (the owning document for the vocabulary; the single place every label spelling lives — the canonical-role table plus its supplementary lifecycle-labels section): `needs-triage` (maintainer evaluates), `needs-info` (waiting on reporter), `ready-for-agent` (fully specified, ready for an **AFK agent**), `ready-for-human` (requires human implementation), `wontfix` (will not be actioned). States beyond those five roles — e.g. a ticket parked on another repo's response — are supplementary lifecycle labels owned by that document, not roles: a triage round inherits or honors them, never applies them as an outcome. A skill saying "apply the AFK-ready triage label" means the label string in the owning table. Source: docs/agents/triage-labels.md.
 
+<a name="umbrella-ticket-876"></a>
+
+**umbrella ticket (#876)** — A `ready-for-agent` ticket that has children (GitHub sub-issues, or issues whose body's first line starts `Part of #N`) and no work of its own. The pick (`afkq-umbrella.mjs`) never starts a session on one: an open child skips it, all children done closes it, unclear evidence relabels it `ready-for-human`, a failed lookup changes nothing. Source: #876.
+
 <a name="wayfinder-label"></a>
 
 **wayfinder label** — The `wayfinder:<type>` tag on map children naming the round format: `research` / `prototype` / `grilling` / `task`; the map itself is labelled `wayfinder:map`. Source: docs/agents/issue-tracker.md § Wayfinding operations.

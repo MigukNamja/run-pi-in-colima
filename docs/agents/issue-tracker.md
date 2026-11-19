@@ -76,3 +76,5 @@ Used by `/wayfinder`. The **map** is a single issue with **child** issues as tic
 - **Frontier query**: list the map's open children (`gh issue list --state open`, scoped to the map's sub-issues / task list), drop any with an open blocker (`issue_dependencies_summary.blocked_by > 0`, or an open issue in the `Blocked by` line) or an assignee; first in map order wins.
 - **Claim**: `gh issue edit <n> --add-assignee @me`, the session's first write.
 - **Resolve**: `gh issue comment <n> --body "<answer>"`, then `gh issue close <n>`, then append a context pointer (gist + link) to the map's Decisions-so-far.
+
+**Umbrella tickets (#876).** An umbrella ticket has no commits of its own, so the AFK pick never starts a session on one. Its children are the union of GitHub sub-issues and issues whose body's first line starts `Part of #N`; an open child skips it (label kept), and when every child is closed as completed with its `#<n>:` commit on `main` the pick closes it with each child's closing date and commit. Unclear evidence relabels it `ready-for-human`; a failed tracker lookup changes nothing. `do-not-close`/`hold` withhold the close.

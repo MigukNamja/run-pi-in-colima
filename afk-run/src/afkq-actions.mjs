@@ -3,6 +3,7 @@ import { refusalStop } from "./afkoutcome.mjs";
 import { notePick, parkedTickets } from "./afkpick.mjs";
 import { pickNext } from "./afkq-close.mjs";
 import { settleLandedTicket } from "./afkq-closeticket.mjs";
+import { settleUmbrella } from "./afkq-umbrella.mjs";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { MS_PER_MINUTE, STOP_FILE } from "./afkq-constants.mjs";
@@ -71,7 +72,7 @@ export async function pickOrStop({ gh, root, state, summary, errOut }) {
   try {
     const parked = parkedTickets(root, state, errOut);
     const skipped = new Map();
-    const pick = await pickNext(gh, { repoRoot: root, tried: state.tried, landed: state.landed, staged: state.staged, parked, skipped, onLanded: summary ? (n) => settleLandedTicket({ gh, root, state, summary, errOut, n }) : null });
+    const pick = await pickNext(gh, { repoRoot: root, tried: state.tried, landed: state.landed, staged: state.staged, parked, skipped, onLanded: summary ? (n) => settleLandedTicket({ gh, root, state, summary, errOut, n }) : null, onUmbrella: summary ? (issue) => settleUmbrella({ gh, root, state, summary, errOut, issue }) : null });
     notePick(state, pick, skipped, errOut);
     return { pick };
   } catch (e) {

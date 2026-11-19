@@ -85,7 +85,7 @@ test("#579 a gate refusal no longer ends the invocation while tickets remain", a
   }
 });
 
-test("#579 three consecutive refusals stop the invocation with the strand preserved", async () => {
+test("#579/#879 a refusal that cannot park once the repair budget is spent stops the invocation with the strand preserved", async () => {
   const h = fixture();
   try {
     const gh = fakeGh({ issues: [{ number: 500, title: "a" }, { number: 501, title: "b" }, { number: 502, title: "c" }, { number: 503, title: "d" }] });
@@ -98,11 +98,11 @@ test("#579 three consecutive refusals stop the invocation with the strand preser
       return { iterations: [{ sessionId: `s${call}` }] };
     };
     const { r, out } = await runQ(h, { gh, run, suiteGate: gate });
-    assert.equal(r.exitCode, 1, "the third consecutive refusal ends the invocation");
-    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 3 });
-    assert.equal(prompts.length, 4, "one repair session, then three refused boundary attempts");
-    assert.match(out, /stop: sync refused \(suite\)/);
-    assert.match(out, /stranded 3/, "every session's commits are preserved on the staging branch");
+    assert.equal(r.exitCode, 1, "the unparkable spent-budget refusal ends the invocation");
+    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
+    assert.ok(prompts.length < 4, "no further ticket starts once the park declined");
+    assert.match(out, /stop: sync refused \(suite\) — #500's repair budget is spent and parking declined/);
+    assert.match(out, /stranded [1-9]/, "the commits are preserved on the staging branch");
   } finally {
     h.cleanup();
   }

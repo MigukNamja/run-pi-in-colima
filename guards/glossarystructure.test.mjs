@@ -176,6 +176,7 @@ const FROZEN_TERMS = [
   "token scope class",
   "touched-file floor (#682)",
   "triage role",
+  "umbrella ticket (#876)",
   "vault-style issuance",
   "vendored patch (#258)",
   "version-keyed cache (#564)",
