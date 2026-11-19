@@ -19,12 +19,18 @@ step_workflows() {
   "$a" -color=false
 }
 
-VERIFY_TOUCHED_CEILING=300
+VERIFY_HEALTH_BATCH=300
 
 step_health() {
   local rw
   rw="$(find_repowise)" || return 3
-  "$rw" health check "$BASE...$HEAD_REF" --fail-on worsened --fail-at high || return
+  local changed=0 f
+  while IFS= read -r -d '' f; do changed=$((changed + 1)); done < <(git diff --name-only -z "$BASE...$HEAD_REF")
+  if [ "$changed" -gt "$VERIFY_HEALTH_BATCH" ]; then
+    printf '   health ratchet skipped: %s changed files exceed the %s-file limit repowise sets on a two-sided analysis; the touched-file floor judges them in batches\n' "$changed" "$VERIFY_HEALTH_BATCH"
+  else
+    "$rw" health check "$BASE...$HEAD_REF" --fail-on worsened --fail-at high || return
+  fi
   health_floor "$rw"
 }
 
@@ -84,21 +90,42 @@ health_floor_commit() {
   "$2" health check "$empty..$commit" --fail-on introduced --fail-at medium
 }
 
+health_floor_split() {
+  local f n=0 k=0 d
+  while IFS= read -r -d '' f; do
+    if [ "$n" -eq 0 ]; then
+      k=$((k + 1))
+      d="$(mktemp -d "$1/c$k.XXXXXX")" || return 1
+    fi
+    printf '%s\0' "$f" >> "$d/list"
+    n=$((n + 1))
+    printf '%s\n' "$n" > "$d/count"
+    [ "$n" -ge "$VERIFY_HEALTH_BATCH" ] && n=0
+  done < "$1/list"
+  return 0
+}
+
+health_floor_batches() {
+  local d rc=0
+  for d in "$1"/c[0-9]*/; do
+    [ -d "$d" ] || continue
+    health_floor_commit "${d%/}" "$2" "$(<"$d/count")" || rc=$?
+    [ "$rc" -eq 0 ] || return "$rc"
+  done
+  return 0
+}
+
 health_floor() {
   local rw="$1" tmpd count rc
   tmpd="$(mktemp -d)" || { printf 'verify-local: health floor cannot create its temp dir: mktemp -d failed\n' >&2; return 1; }
   count="$(health_touched_list "$tmpd/list")" || { rm -rf "$tmpd"; return 1; }
-  if [ "$count" -gt "$VERIFY_TOUCHED_CEILING" ]; then
-    rm -rf "$tmpd"
-    printf 'verify-local: health touched-file floor refused — the touched set is %d files, over the %d-file ceiling; the floor refuses here rather than handing repowise a range it errors on\n' "$count" "$VERIFY_TOUCHED_CEILING" >&2
-    return 1
-  fi
   if [ "$count" -eq 0 ]; then
     rm -rf "$tmpd"
     printf '   health floor: no touched file survives at %s — nothing for the floor to judge\n' "$HEAD_REF"
     return 0
   fi
-  health_floor_commit "$tmpd" "$rw" "$count"
+  health_floor_split "$tmpd" || { rm -rf "$tmpd"; return 1; }
+  health_floor_batches "$tmpd" "$rw"
   rc=$?
   rm -rf "$tmpd"
   return "$rc"
