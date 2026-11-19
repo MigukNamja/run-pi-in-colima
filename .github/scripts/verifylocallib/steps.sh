@@ -21,11 +21,32 @@ step_workflows() {
 
 VERIFY_TOUCHED_CEILING=300
 
+health_segment() {
+  local rw="$1"
+  "$rw" health check "$BASE...$HEAD_REF" --fail-on worsened --fail-at high || return
+  health_floor "$rw"
+}
+
+health_range_files() {
+  git diff --name-only "$1...$2" | wc -l | tr -d ' '
+}
+
+health_split() {
+  local rw="$1" lo="$2" hi="$3" mid n
+  n="$(health_range_files "$lo" "$hi")"
+  mid="$(git rev-list --first-parent "$lo..$hi" | sed -n "$(( $(git rev-list --first-parent --count "$lo..$hi") / 2 + 1 ))p")"
+  if [ "$n" -le "$VERIFY_TOUCHED_CEILING" ] || [ -z "$mid" ] || [ "$mid" = "$hi" ]; then
+    BASE="$lo" HEAD_REF="$hi" health_segment "$rw"
+    return
+  fi
+  health_split "$rw" "$lo" "$mid" || return
+  health_split "$rw" "$mid" "$hi"
+}
+
 step_health() {
   local rw
   rw="$(find_repowise)" || return 3
-  "$rw" health check "$BASE...$HEAD_REF" --fail-on worsened --fail-at high || return
-  health_floor "$rw"
+  health_split "$rw" "$BASE" "$HEAD_REF"
 }
 
 gate_commit_tree() {
