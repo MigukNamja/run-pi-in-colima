@@ -22,6 +22,7 @@ test("#541 a red whole-tree gate on the fast-forward path strands the ticket the
     assert.equal(prompts.length, 3, "the refusal is repaired by two extra sessions");
     assert.match(prompts[1], /repair session/);
     assert.match(prompts[1], /at most 2 repair attempts this invocation/);
+    assert.match(prompts[1], /refusal kind: suite/, "#888: the suite refusal's own text is the repair task");
     assert.match(out, /stop: sync refused \(suite\)/);
     assert.match(out, /stranded 1 · bug #400 filed/);
     assert.equal(gh.creates.length, 1);
@@ -48,6 +49,9 @@ test("#525 a shape-gate refusal is agent-actionable: two repair sessions, then t
     assert.match(out, /stranded 1 · bug #400 filed/);
     assert.equal(prompts.length, 3, "the refusal is repaired by two extra sessions, same budget as a suite red");
     assert.match(err, /CRITICAL src\/hotspot\.mjs:12/, "repowise's finding lines reach the run log");
+    assert.match(prompts[1], /CRITICAL src\/hotspot\.mjs:12/, "#888: the finding reaches the repair session's own prompt");
+    assert.match(prompts[1], /refusal kind: shape/);
+    assert.doesNotMatch(prompts[1], /`git merge main`/, "#888: a shape refusal is not the merge-main recipe");
     assert.match(err, /commits are safe on the staging branch/);
   } finally {
     h.cleanup();

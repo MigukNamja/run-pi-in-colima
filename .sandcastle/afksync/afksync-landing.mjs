@@ -5,8 +5,8 @@ export function nothingToSyncResult() {
   return { outcome: "nothing-to-sync", kind: null, deleted: false, commits: 0, detail: null };
 }
 
-export function refusedResult(kind, commits, detail) {
-  return { outcome: "refused", kind, deleted: false, commits, detail };
+export function refusedResult(kind, commits, detail, { repair = null, mergeErr = null } = {}) {
+  return { outcome: "refused", kind, deleted: false, commits, detail, ...(repair ? { repair } : {}), ...(mergeErr ? { mergeErr } : {}) };
 }
 
 export function syncedResult({ deleted, commits, head, preMergeHead, via, rebaseFrom = null }) {

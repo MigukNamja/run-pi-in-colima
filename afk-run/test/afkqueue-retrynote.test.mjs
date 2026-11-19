@@ -114,7 +114,7 @@ test("#671 an exhausted retry budget clears the note — the ticket is left to t
   }
 });
 
-test("#671 the repair prompt can carry the kill too, and ignores a note that belongs to another ticket", () => {
+test("#671 the repair prompt never carries a ticket attempt's kill note (#888)", () => {
   const note = {
     ticket: 655,
     attempt: 1,
@@ -124,9 +124,7 @@ test("#671 the repair prompt can carry the kill too, and ignores a note that bel
     tool: { name: "bash", args: "npm run verify -- --all" },
   };
   const repair = buildRepairPrompt({ previousAttempt: note });
-  assert.match(repair, /previous attempt on #655 died before it finished/);
-  assert.match(repair, /silence watchdog/);
-  assert.match(repair, /bash\(npm run verify -- --all\)/);
+  assert.doesNotMatch(repair, /previous attempt on #655/);
   assert.match(repair, /make the staging branch a fast-forward of main/, "the repair instruction itself is unchanged");
   assert.doesNotMatch(buildRepairPrompt({}), /previous attempt/, "no note, no block");
   assert.doesNotMatch(
