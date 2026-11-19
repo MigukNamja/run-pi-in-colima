@@ -45,6 +45,8 @@ test("#841 the scanner flags a reintroduced downloader of every kind", () => {
     'apt-get install -y jq',
     'pip install repowise',
     'docker pull alpine',
+    'docker run --rm img true',
+    '  docker run --rm --network none --entrypoint sh img',
     'git clone https://example.com/r',
     'gh release download v1',
     'bash bin/lib/safeinstall.sh linux ci',
@@ -58,6 +60,7 @@ test("#841 the scanner passes the local-only forms and message text", () => {
     'printf "%s\\n" "run npm ci by hand"',
     'die "curl is missing"',
     'docker run --pull=never img',
+    'docker run --rm --pull=never --entrypoint sh img',
   ];
   for (const line of good) assert.deepEqual(scanText(line), [], `must pass: ${line}`);
 });

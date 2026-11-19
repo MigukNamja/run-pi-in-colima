@@ -222,7 +222,7 @@ test("#167 afk smoke failure exits 1 and the die legend names the whole matrix (
   const dir = sandbox();
   try {
     writeFileSync(join(dir, ".sandcastle", ".image-build-hash-afk"), "stale\n");
-    const r = launch(dir, "afk.sh");
+    const r = launch(dir, "afk.sh", {}, ["--rebuild"]);
     assert.equal(r.status, 1, `expected smoke-failure rc=1, got rc=${r.status}; stderr: ${r.stderr}`);
     const line = refusalLine(r);
     assert.ok(line, "the smoke die must go to stderr as an ERROR line");

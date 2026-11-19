@@ -10,7 +10,7 @@ smoke_actionlint() {
   [[ -n "$al_pin" ]] \
     || { printf 'ERROR: no actionlint version found in the composite action — the smoke cannot verify the pin\n' >&2; exit 1; }
   printf '==> Smoke test: actionlint pinned version inside %s (--network none) ...\n' "$img"
-  docker run --rm --network none --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent -e ACTIONLINT_EXPECT="$al_pin" "$img" -c '
+  docker run --pull=never --rm --network none --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent -e ACTIONLINT_EXPECT="$al_pin" "$img" -c '
     case "$(actionlint --version 2>&1)" in "$ACTIONLINT_EXPECT"*) ;; *) exit 6 ;; esac
   ' || { printf 'ERROR: actionlint smoke failed in %s (version mismatch=6) — inspect: docker run --rm --network none --entrypoint sh %s\n' "$img" "$img" >&2; exit 1; }
   printf '==> actionlint smoke passed (pinned actionlint on PATH).\n'

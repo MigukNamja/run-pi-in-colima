@@ -21,7 +21,7 @@ repowise_ci_pin() {
 image_smoke_afk() {
   local img="$1"
   printf '==> Smoke test: gh + perms + entrypoint + git credential inside %s ...\n' "$img"
-  docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent -e GITLEAKS_EXPECT="$GITLEAKS_VERSION" "$img" -c '
+  docker run --pull=never --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent -e GITLEAKS_EXPECT="$GITLEAKS_VERSION" "$img" -c '
     gh --version >/dev/null 2>&1 || exit 2
     test -x /usr/local/bin/sandcastle-entrypoint.sh || exit 4
     test -w /home/agent/.pi/agent && test ! -e /home/agent/.pi/agent/models.json && test -w /home/agent/.sandcastle-config || exit 3
@@ -39,7 +39,7 @@ image_smoke_afk() {
   [[ -n "$rw_pin" ]] \
     || { printf 'ERROR: the AFK image template declares no repowise pin — the repowise smoke cannot verify the pin\n' >&2; exit 1; }
   printf '==> Smoke test: repowise pinned version + offline init inside %s (--network none) ...\n' "$img"
-  docker run --rm --network none --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent -e REPOWISE_EXPECT="$rw_pin" -e DO_NOT_TRACK=1 "$img" -c '
+  docker run --pull=never --rm --network none --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent -e REPOWISE_EXPECT="$rw_pin" -e DO_NOT_TRACK=1 "$img" -c '
     case "$(repowise --version 2>&1)" in *"version $REPOWISE_EXPECT"*) ;; *) exit 6 ;; esac
     d="$(mktemp -d)" && cd "$d" && git init -q . || exit 8
     repowise init >/dev/null 2>&1 || exit 8
@@ -62,6 +62,14 @@ image_ensure() {
   if image_ensure_skip_build "$img" "$hashf" "$h" "$rebuild" "$pistate" "$manifest"; then
     printf '==> image %s is up to date — skipping build. (Force a rebuild: rm %s)\n' "$img" "$hashf"
     return 0
+  fi
+  if [[ "${IMAGE_NO_BUILD:-0}" -eq 1 ]]; then
+    if docker image inspect "$img" >/dev/null 2>&1; then
+      printf 'ERROR: sandbox image %s is out of date (pi CLI pin or image inputs drifted) and a launch never builds — rebuild beforehand: bin/afk.sh --rebuild\n' "$img" >&2
+    else
+      printf 'ERROR: sandbox image %s is missing and a launch never builds or pulls — build it beforehand: bin/afk.sh --rebuild\n' "$img" >&2
+    fi
+    exit 1
   fi
   force="$rebuild"
   if [[ "$drifted" -eq 1 ]]; then

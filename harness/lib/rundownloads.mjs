@@ -25,6 +25,7 @@ export const DOWNLOADERS = [
   { label: "apt", re: new RegExp(START + String.raw`apt(?:-get)?\s+(?:install|update)\b`) },
   { label: "pip", re: new RegExp(START + String.raw`pip3?\s+install\b`) },
   { label: "docker-pull", re: new RegExp(START + String.raw`docker\s+(?:pull|build)\b`) },
+  { label: "docker-run", re: new RegExp(START + String.raw`docker\s+run\b(?!.*--pull[= ]never\b)`) },
   { label: "git-clone", re: new RegExp(START + String.raw`git\s+(?:clone|fetch)\b`) },
   { label: "gh-network", re: new RegExp(START + String.raw`gh\s+(?:api|release)\b`) },
   { label: "safeinstall", re: new RegExp(String.raw`safeinstall\.sh\s+\S+\s+(?:ci|install|i)\b`) },

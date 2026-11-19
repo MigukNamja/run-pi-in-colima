@@ -5,7 +5,7 @@ FRONTEND_BAKED_MARKER="/home/agent/node_modules/.vito-front-end-lockfile-sha256"
 FRONTEND_LABEL="vito.front-end.lockfile-sha256"
 
 frontend_baked_read() {
-  docker run --rm --entrypoint /bin/cat "$1" "$FRONTEND_BAKED_MARKER" 2>/dev/null || true
+  docker run --pull=never --rm --entrypoint /bin/cat "$1" "$FRONTEND_BAKED_MARKER" 2>/dev/null || true
 }
 
 frontend_label_read() {

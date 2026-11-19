@@ -150,6 +150,13 @@ launcher_image_inputs_verify() {
     || launcher_die "$df was rendered from an older template — run bin/init-repo.sh to re-render, then relaunch."
 }
 
+launcher_refuse_absent_base() {
+  local df="$1" base
+  base="$(sed -n 's/^FROM[[:space:]]\{1,\}\([^[:space:]]\{1,\}\).*/\1/p' "$df" | head -n 1)"
+  [[ -z $base ]] || docker image inspect "$base" >/dev/null 2>&1 \
+    || launcher_die "base image $base (FROM in $df) is absent locally and the run never pulls — pull it by hand first: docker pull $base"
+}
+
 launcher_ensure_image() {
   local runner="$1" df="$2" kind="$3"
   local epi=.sandcastle/entrypoint.sh models=.sandcastle/models.json
@@ -164,7 +171,8 @@ launcher_ensure_image() {
   [[ -n $IMG ]] || launcher_die "no sandbox imageName in $runner — re-run bin/init-repo.sh (the launcher builds exactly the tag the runner uses)."
   hashf="$LAUNCHER_IMG_HASHF" pistate="$LAUNCHER_IMG_PISTATE"
   if [[ "$kind" == afk ]]; then
-    IMAGE_SMOKE=image_smoke_afk image_ensure "$IMG" "$df" "$epi" "$hashf" "$pistate" "$REBUILD"
+    launcher_refuse_absent_base "$df"
+    IMAGE_NO_BUILD=$((1 - REBUILD)) IMAGE_SMOKE=image_smoke_afk image_ensure "$IMG" "$df" "$epi" "$hashf" "$pistate" "$REBUILD"
     if [[ -f "$FRONTEND_LOCKFILE" ]]; then
       IMAGE_SMOKE=image_smoke_afk frontend_tree_ensure "$IMG" "$df"
     fi
