@@ -5,7 +5,7 @@ VL_DIR="${BASH_SOURCE[0]%/*}"
 [ "$VL_DIR" = "${BASH_SOURCE[0]}" ] && VL_DIR=.
 VL_DIR="$(cd "$VL_DIR" && pwd)"
 
-STEPS=(deps comments secrets assertions docscope workflows health ccn filelength reachability complexity suite soft)
+STEPS=(deps comments secrets assertions docscope workflows health ccn filelength prefixgroup reachability complexity suite soft)
 ONLY=()
 LIST=0
 STRICT=0
@@ -16,6 +16,7 @@ source "$VL_DIR/verifylocallib/tools.sh"
 source "$VL_DIR/verifylocallib/hints.sh"
 source "$VL_DIR/verifylocallib/deps.sh"
 source "$VL_DIR/verifylocallib/steps.sh"
+source "$VL_DIR/verifylocallib/prefixgroup.sh"
 
 usage() {
   printf '%s\n' "$(<"$VL_DIR/verifylocallib/usage.txt")"
@@ -103,6 +104,7 @@ dispatch_shape() {
     health) step_health ;;
     ccn) step_ccn ;;
     filelength) step_filelength ;;
+    prefixgroup) step_prefixgroup ;;
     reachability) step_reachability ;;
     complexity) step_complexity ;;
     suite) step_suite ;;

@@ -18,6 +18,7 @@ repowise_hint() {
 hint_extra() {
   case "$1" in
     docscope) printf '%s\n' "install node (the inventory gate's runtime)" ;;
+    prefixgroup) printf '%s\n' "install python3 (the prefix scan is python3 and its standard library only)" ;;
     *) printf '%s\n' "the step's tool is missing" ;;
   esac
 }

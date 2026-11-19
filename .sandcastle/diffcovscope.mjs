@@ -32,6 +32,10 @@ export const SHELL_EXEMPT = new Map([
     "the tool lookups the mirror's entry sources, split out of verify-local.sh by #666; executed by test/verifylocal.test.mjs on every run",
   ],
   [
+    ".github/scripts/verifylocallib/prefixgroup.sh",
+    "the prefixgroup step the mirror's entry sources; executed by guards/prefixgroupgate.test.mjs against a throwaway repo",
+  ],
+  [
     ".github/scripts/suite-log-verdict.sh",
     "the suite log verdict the mirror and the CI job both read; executed by test/suitelogverdict paths across citestjob, citripwire, domainmap, pushgate and verifylocal",
   ],
