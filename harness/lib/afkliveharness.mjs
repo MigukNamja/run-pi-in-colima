@@ -21,25 +21,35 @@ function launcherTail() {
   return src.slice(at);
 }
 
+const LIVE_ENV_KEYS = {
+  pairDelay: "AFKLIVE_PAIR_DELAY",
+  noPair: "AFKLIVE_NO_PAIR",
+  wall: "AFKLIVE_WALL",
+  ghMode: "AFKLIVE_GH_MODE",
+  ghTimeout: "AFKLOG_TITLEMAP_TIMEOUT",
+  late: "AFKLIVE_LATE",
+  fused: "AFKLIVE_FUSED",
+  fusedDelay: "AFKLIVE_FUSED_DELAY",
+};
+
 function liveEnv(dir, o) {
-  const opt = (cond, obj) => (cond ? obj : {});
+  const set = Object.entries(LIVE_ENV_KEYS)
+    .filter(([k]) => o[k] && (k !== "fusedDelay" || o.fused))
+    .map(([k]) => [LIVE_ENV_KEYS[k], o[k] === true ? "1" : o[k]]);
   return {
     ...process.env,
-    ...opt(o.pairDelay, { AFKLIVE_PAIR_DELAY: o.pairDelay }),
+    ...Object.fromEntries(set),
     AFKLIVE_EXIT: String(o.exit),
-    ...opt(o.noPair, { AFKLIVE_NO_PAIR: "1" }),
-    ...opt(o.wall, { AFKLIVE_WALL: o.wall }),
-    ...opt(o.ghMode, { AFKLIVE_GH_MODE: o.ghMode }),
-    ...opt(o.ghTimeout, { AFKLOG_TITLEMAP_TIMEOUT: o.ghTimeout }),
-    ...opt(o.late, { AFKLIVE_LATE: "1" }),
-    ...opt(o.fused, { AFKLIVE_FUSED: "1", ...opt(o.fusedDelay, { AFKLIVE_FUSED_DELAY: o.fusedDelay }) }),
     AFKRUNLOG_POLL: "0.05",
     PATH: `${join(dir, "stub")}:${process.env.PATH}`,
     TMPDIR: join(dir, "tmp"),
   };
 }
 
-export function harness({ pairDelay = "", exit = "0", noPair = false, wall = "", ghMode = "", ghTimeout = "", late = false, fused = false, fusedDelay = "" } = {}) {
+const HARNESS_DEFAULTS = { pairDelay: "", exit: "0", noPair: false, wall: "", ghMode: "", ghTimeout: "", late: false, fused: false, fusedDelay: "" };
+
+export function harness(opts) {
+  const { pairDelay, exit, noPair, wall, ghMode, ghTimeout, late, fused, fusedDelay } = { ...HARNESS_DEFAULTS, ...opts };
   const dir = mkdtempSync(join(tmpdir(), "afklive-e2e-"));
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
   mkdirSync(join(dir, "stub"), { recursive: true });
