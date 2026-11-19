@@ -48,8 +48,31 @@ function liveEnv(dir, o) {
 
 const HARNESS_DEFAULTS = { pairDelay: "", exit: "0", noPair: false, wall: "", ghMode: "", ghTimeout: "", late: false, fused: false, fusedDelay: "" };
 
+function runGuarded(dir, h) {
+  const outPath = join(dir, "spawn-stdout.txt");
+  const errPath = join(dir, "spawn-stderr.txt");
+  const outFd = openSync(outPath, "w");
+  const errFd = openSync(errPath, "w");
+  let r;
+  try {
+    r = spawnSync("bash", ["-c", h.guardedScript()], {
+      encoding: "utf8",
+      cwd: dir,
+      env: h.env(),
+      timeout: 120000,
+      stdio: ["ignore", outFd, errFd],
+    });
+  } finally {
+    closeSync(outFd);
+    closeSync(errFd);
+  }
+  r.stdout = readFileSync(outPath, "utf8");
+  r.stderr = readFileSync(errPath, "utf8");
+  return r;
+}
+
 export function harness(opts) {
-  const { pairDelay, exit, noPair, wall, ghMode, ghTimeout, late, fused, fusedDelay } = { ...HARNESS_DEFAULTS, ...opts };
+  const cfg = { ...HARNESS_DEFAULTS, ...opts };
   const dir = mkdtempSync(join(tmpdir(), "afklive-e2e-"));
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
   mkdirSync(join(dir, "stub"), { recursive: true });
@@ -88,34 +111,13 @@ export function harness(opts) {
   ].join("\n");
   const h = {
     dir,
-    env: () => liveEnv(dir, { pairDelay, exit, noPair, wall, ghMode, ghTimeout, late, fused, fusedDelay }),
+    env: () => liveEnv(dir, cfg),
     script,
     guardedScript: () => {
       const shq = (s) => `'` + s.replace(/'/g, `'\\''`) + `'`;
       return `${groupLaunch()} bash -c ${shq(script)} </dev/null & lpid=$!; rc=0; wait $lpid || rc=$?; kill -- -$lpid 2>/dev/null || true; exit $rc`;
     },
-    run: () => {
-      const outPath = join(dir, "spawn-stdout.txt");
-      const errPath = join(dir, "spawn-stderr.txt");
-      const outFd = openSync(outPath, "w");
-      const errFd = openSync(errPath, "w");
-      let r;
-      try {
-        r = spawnSync("bash", ["-c", h.guardedScript()], {
-          encoding: "utf8",
-          cwd: dir,
-          env: h.env(),
-          timeout: 120000,
-          stdio: ["ignore", outFd, errFd],
-        });
-      } finally {
-        closeSync(outFd);
-        closeSync(errFd);
-      }
-      r.stdout = readFileSync(outPath, "utf8");
-      r.stderr = readFileSync(errPath, "utf8");
-      return r;
-    },
+    run: () => runGuarded(dir, h),
     runAsync: () => spawn("bash", ["-c", h.guardedScript()], { cwd: dir, env: h.env() }),
     afklog: () => readFileSync(join(dir, ".sandcastle", "logs", "afk.log"), "utf8"),
     archive: () => {
