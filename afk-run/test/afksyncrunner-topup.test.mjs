@@ -48,7 +48,7 @@ test("#542 the deep gate runs on the crossing publish — four landed tickets pl
     assert.deepEqual(rec, { tip, head: mainBefore, tree: tipTree, testedAt: rec.testedAt }, "the deep pass records the tested tree and both tips");
     assert.match(rec.testedAt, /^\d{4}-\d{2}-\d{2}T/, "the record is timestamped");
     assert.equal(existsDeep(h, "deepRequired"), false, "the pass clears the deepRequired marker");
-    assert.match(stderr, /distinct landed tickets to 5, at or past the 5-ticket threshold/);
+    assert.match(stderr, /5 tickets, threshold 5/);
     assert.match(stderr, /AFK_DEEP_MIN_TICKETS/);
     assert.match(stderr, /RPI_E2E=1 bash test\/e2e\/smoke\.sh/);
   } finally {

@@ -101,7 +101,7 @@ test("#605 pass reuse keys on the tree oid: a stale tip with the same tree autho
     const first = await runSync(h, { suiteGate: gate });
     assert.equal(first.r.outcome, "synced", `stderr: ${first.stderr}`);
     assert.equal(first.r.via, "rebase");
-    assert.match(first.stderr, /record keys on the tree oid/, "the reuse line names the key the record carries");
+    assert.match(first.stderr, /reuses the recorded whole-tree pass/, "the reuse line announces the recorded pass");
     assert.ok(!existsSync(marksPath), "the gate never re-ran — the recorded tree is exactly the rebased tree");
     assert.equal(h.git(["rev-parse", "main^{tree}"]).stdout.trim(), rebasedTree, "main holds exactly the rebased tree — a rebase mints a fresh commit (its committer timestamp is the wall clock), so the tree, never the oid, is the identity the reuse claim carries");
     assert.equal(h.git(["rev-parse", "main^"]).stdout.trim(), mainBefore, "main fast-forwarded onto one new commit on the old tip — no merge commit");
