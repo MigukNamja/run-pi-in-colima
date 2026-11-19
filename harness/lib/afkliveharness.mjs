@@ -21,6 +21,24 @@ function launcherTail() {
   return src.slice(at);
 }
 
+function liveEnv(dir, o) {
+  const opt = (cond, obj) => (cond ? obj : {});
+  return {
+    ...process.env,
+    ...opt(o.pairDelay, { AFKLIVE_PAIR_DELAY: o.pairDelay }),
+    AFKLIVE_EXIT: String(o.exit),
+    ...opt(o.noPair, { AFKLIVE_NO_PAIR: "1" }),
+    ...opt(o.wall, { AFKLIVE_WALL: o.wall }),
+    ...opt(o.ghMode, { AFKLIVE_GH_MODE: o.ghMode }),
+    ...opt(o.ghTimeout, { AFKLOG_TITLEMAP_TIMEOUT: o.ghTimeout }),
+    ...opt(o.late, { AFKLIVE_LATE: "1" }),
+    ...opt(o.fused, { AFKLIVE_FUSED: "1", ...opt(o.fusedDelay, { AFKLIVE_FUSED_DELAY: o.fusedDelay }) }),
+    AFKRUNLOG_POLL: "0.05",
+    PATH: `${join(dir, "stub")}:${process.env.PATH}`,
+    TMPDIR: join(dir, "tmp"),
+  };
+}
+
 export function harness({ pairDelay = "", exit = "0", noPair = false, wall = "", ghMode = "", ghTimeout = "", late = false, fused = false, fusedDelay = "" } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "afklive-e2e-"));
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
@@ -60,20 +78,7 @@ export function harness({ pairDelay = "", exit = "0", noPair = false, wall = "",
   ].join("\n");
   const h = {
     dir,
-    env: () => ({
-      ...process.env,
-      ...(pairDelay ? { AFKLIVE_PAIR_DELAY: pairDelay } : {}),
-      AFKLIVE_EXIT: String(exit),
-      ...(noPair ? { AFKLIVE_NO_PAIR: "1" } : {}),
-      ...(wall ? { AFKLIVE_WALL: wall } : {}),
-      ...(ghMode ? { AFKLIVE_GH_MODE: ghMode } : {}),
-      ...(ghTimeout ? { AFKLOG_TITLEMAP_TIMEOUT: ghTimeout } : {}),
-      ...(late ? { AFKLIVE_LATE: "1" } : {}),
-      ...(fused ? { AFKLIVE_FUSED: "1", ...(fusedDelay ? { AFKLIVE_FUSED_DELAY: fusedDelay } : {}) } : {}),
-      AFKRUNLOG_POLL: "0.05",
-      PATH: `${join(dir, "stub")}:${process.env.PATH}`,
-      TMPDIR: join(dir, "tmp"),
-    }),
+    env: () => liveEnv(dir, { pairDelay, exit, noPair, wall, ghMode, ghTimeout, late, fused, fusedDelay }),
     script,
     guardedScript: () => {
       const shq = (s) => `'` + s.replace(/'/g, `'\\''`) + `'`;
