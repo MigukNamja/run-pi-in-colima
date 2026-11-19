@@ -73,7 +73,7 @@ The surface is held in lockstep by the coverage census: `guards/libcoveragemap.t
 |---|---|---|---|
 | `bin/bootstrap-store.sh` | The interactive store bootstrap entrypoint: arg parsing and the repo-root anchor only. | invoked as `bin/bootstrap-store.sh` | [`bin/lib/test/storebootstrap.test.mjs`](../../bin/lib/test/storebootstrap.test.mjs) |
 | `bin/lib/storebootstrap.sh` | The bootstrap behavior the entrypoint sources: hidden secret prompts, providers.json derivation, the allowlist-guarded forwards write. | sourced by `bin/bootstrap-store.sh` | [`bin/lib/test/storebootstrap.test.mjs`](../../bin/lib/test/storebootstrap.test.mjs) |
-| `bin/migrate-proxy-stage1.sh` | The host-side migration to proxy mode: dry-run first, store outside the repo, models.json to llmproxy, a legacy `.env` consumed. | invoked as `bin/migrate-proxy-stage1.sh` | [`credential-proxy/test/proxylifecycle.test.mjs`](../../credential-proxy/test/proxylifecycle.test.mjs) |
+| `bin/migrate-proxy-stage1.sh` | The host-side migration to proxy mode: dry-run first, store outside the repo, models.json to llmproxy, a legacy `.env` consumed. | invoked as `bin/migrate-proxy-stage1.sh` | [`credential-proxy/test/proxylifecycle/proxylifecycle.test.mjs`](../../credential-proxy/test/proxylifecycle/proxylifecycle.test.mjs) |
 
 ## The log/report toolchain
 
