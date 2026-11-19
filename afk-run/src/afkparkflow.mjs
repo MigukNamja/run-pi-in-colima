@@ -13,7 +13,7 @@ async function announce({ gh, root, rec, file, errOut }) {
   errOut.write(`AFK queue: #${rec.ticket}'s own commits are unlandable (${rec.kind}) — parked on ${rec.ref} (start ${String(rec.startTip).slice(0, 7)}, tip ${rec.parkedTip.slice(0, 7)}); ${filed?.number ? `bug #${filed.number} ${filed.status}` : "bug not filed"}; afk/staging is back at its pre-session tip.\n`);
 }
 
-function declineQuietly({ budgetSpent, errOut, line }) {
+function noteSpentDecline({ budgetSpent, errOut, line }) {
   if (budgetSpent) errOut.write(declineLine(line));
   return null;
 }
@@ -22,7 +22,7 @@ export async function parkOwnStrand({ gh, root, ticket, sync, startTip, file, er
   let rec = null;
   try {
     const blame = refusalBlame({ root, startTip, refusal: sync });
-    if (!parkable({ verdict: blame.verdict, kind: sync.kind, budgetSpent })) return declineQuietly({ budgetSpent, errOut, line: { ticket, kind: sync.kind, blame, startTip, declined } });
+    if (!parkable({ verdict: blame.verdict, kind: sync.kind, budgetSpent })) return noteSpentDecline({ budgetSpent, errOut, line: { ticket, kind: sync.kind, blame, startTip, declined } });
     const r = parkStrand({ root, ticket, kind: sync.kind, startTip, detail: sync.detail });
     if (!r.parked) errOut.write(`AFK queue: parking #${ticket} refused (${r.why}) — fail closed, the strand stays on afk/staging.\n`);
     if (r.why === PARKED_REF_EXISTS) return { breach: true, ticket, ref: parkedRef(ticket) };

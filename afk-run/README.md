@@ -108,7 +108,7 @@ One hundred and fourteen modules in `src/` — `afkgatemount.mjs`, `afkblame.mjs
 | 3 | skip: `issue_dependencies_summary.blocked_by` > 0 (one `gh api` per surviving candidate); a missing `issue_dependencies_summary` (gh shape drift) throws — a pick failure like any other |
 | 4 | umbrella check (#876, `afkq-umbrella.mjs`, once per ticket per invocation): children are the union of GitHub sub-issues and issues whose body's first line starts `Part of #N` (state `all`, local first-line recheck; never inferred from ranges). An open child skips the umbrella with one `AFK queue: umbrella #N skipped` line and keeps `ready-for-agent`; every child closed as completed with a `#<n>:` commit on the host branch closes it with no session (withheld by `do-not-close`/`hold`); a child closed otherwise, a missing step marker or an unchecked box relabels it `ready-for-human`; a failed or truncated lookup changes nothing and skips it this pick |
 | 5 | pick: the first survivor — the lowest-numbered OPEN `ready-for-agent` issue that is unblocked, untried, unlanded, and not an umbrella |
-| 5 | none: natural end (exit 0) — except one repair session may first be spent on an open, ready-for-agent merge-blocked bug (outside the ticket budget) |
+| 6 | none: natural end (exit 0) — except one repair session may first be spent on an open, ready-for-agent merge-blocked bug (outside the ticket budget) |
 
 **Exit codes** — `startupGuard` exits directly; `runQueue` returns `{exitCode}` for `main.mts`'s `process.exit`:
 
