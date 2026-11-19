@@ -1,6 +1,7 @@
 import { noteRejectionSignature } from "./afkblame.mjs";
 import { landFailedSessionWork, MAX_CONSECUTIVE_FAILURES, noProgressStop } from "./afkoutcome.mjs";
 import { parkUnreviewed } from "./sessionrecord.mjs";
+import { endTicket } from "./afkq-banner.mjs";
 import { buildAbsorbPrompt, buildRepairPrompt, buildTicketPrompt } from "./afkq-prompt.mjs";
 
 export function composePrompt({ mode, pick, repairBugNumber, lastRefusal, lastRejection, recent, template, reviewBase, humanOnly = true }) {
@@ -34,6 +35,7 @@ export async function failedSessionOutcome({
   const landed = await landedOrEnvStop({ action, state, summary, syncArgs, errOut, stopReason, detail, startTip, watchdog, turn, kind });
   if (landed.next !== "unlanded") return landed;
   if (action.mode === "ticket" && state.retryAttempts < sessionRetries) {
+    endTicket({ state, errOut, n: action.pick.issue.number, glyph: "✘", detail: `${stopReason} (attempt ${state.retryAttempts + 1}/${sessionRetries + 1}), retrying` });
     state.retryAttempts++;
     state.retryAction = action;
     if (retryBackoffMs > 0) await sleep(retryBackoffMs);
@@ -49,6 +51,7 @@ export async function failedSessionOutcome({
 }
 
 export function exhaustedOutcome({ action, state, summary, syncArgs, errOut, stopReason, kind }) {
+  if (action.mode === "ticket") endTicket({ state, errOut, n: action.pick.issue.number, glyph: "✘", detail: stopReason });
   state.retryAttempts = 0;
   state.lastRejection = null;
   summary.failed++;

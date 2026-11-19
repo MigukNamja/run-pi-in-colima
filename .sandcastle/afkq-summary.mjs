@@ -41,6 +41,7 @@ export function hostOnlyRefusal(kind) {
 export function loopState(startedAt) {
   return {
     startedAt,
+    banners: { open: new Map(), detach: null },
     tried: new Set(),
     landed: new Set(),
     ...pickState(),

@@ -2,6 +2,7 @@ import { STAGING_BRANCH, writeDeepRequired } from "./afksync.mjs";
 import { gitOut, orderedIssueNumbers, revListWithSubjects, stagingAhead } from "./afkgit.mjs";
 import { ghCloseOnMerge } from "./afkq-close.mjs";
 import { ghIssueState } from "./afkq-gh.mjs";
+import { closedByLauncher, settledAtPick } from "./afkq-banner.mjs";
 
 export function summarySkip(state, summary) {
   summary.skipped++;
@@ -25,6 +26,7 @@ export async function closeLandedTicket({ gh, state, out, errOut, head, commits,
   if (issueState !== "OPEN") return;
   const via = landedVia(viaParam, state.boundaryVia);
   if (await ghCloseOnMerge(gh, n, { head, commits, hostBranch, via, rebaseFrom, imagePaths })) {
+    closedByLauncher({ state, n });
     out.write(`AFK✔ #${n} closed on merge (${head.slice(0, 7)})\n`);
   } else {
     errOut.write(`AFK queue: closing #${n} failed — it stays open; the push straggler check closes it after the next landing.\n`);
@@ -83,18 +85,20 @@ function settledBody(lead, commits, tail) {
   return [lead, "", "Commits on main:", ...commits.map((c) => `- \`${c.short}\` ${c.subject}`), "", tail].join("\n");
 }
 
-async function handOff({ gh, n, commits, why, errOut, summary }) {
+async function handOff({ gh, state, title, n, commits, why, errOut, summary }) {
   const lead = `The AFK pick found this ticket \`ready-for-agent\` with its commits already on main, but did not close it: ${why}.`;
   await gh(["issue", "comment", String(n), "--body", settledBody(lead, commits, "Relabeled `ready-for-human` — close it or set `ready-for-agent` again once the evidence is settled.")]);
   await gh(["issue", "edit", String(n), "--add-label", "ready-for-human", "--remove-label", "ready-for-agent"]);
   summary.skipped++;
+  settledAtPick({ state, errOut, n, title, glyph: "⏸", detail: `relabeled ready-for-human (${why})` });
   errOut.write(`AFK queue: #${n} already has commits on main (${shaList(commits)}) but ${why} — relabeled ready-for-human, not closed.\n`);
 }
 
-async function closeAtPick({ gh, n, commits, errOut, summary }) {
+async function closeAtPick({ gh, state, title, n, commits, errOut, summary }) {
   const lead = `Landed on main before this run's pick — the launcher found this ticket still open and \`ready-for-agent\` with its newest \`#${n}:\` commit on \`main\`.`;
   await gh(["issue", "close", String(n), "--comment", settledBody(lead, commits, "(closed by the launcher's pick, derived from the `#N:` commit subjects on main — the run itself never closes tickets)")]);
   summary.skipped++;
+  settledAtPick({ state, errOut, n, title, glyph: "✓", detail: "already landed, closed at pick" });
   errOut.write(`AFK queue: #${n} already landed on main (${shaList(commits)}) — closed at pick, no session started.\n`);
 }
 
@@ -103,12 +107,12 @@ export async function settleLandedTicket({ gh, root, state, summary, errOut, n }
   if (state.settledLanded.has(n)) return;
   state.settledLanded.add(n);
   try {
-    const view = JSON.parse(await gh(["issue", "view", String(n), "--json", "state,labels,comments"]));
+    const view = JSON.parse(await gh(["issue", "view", String(n), "--json", "state,labels,comments,title"]));
     if (view.state !== "OPEN" || labelNames(view.labels).some((l) => HOLD_LABELS.includes(l))) return;
     const commits = commitsFor(root, "HEAD", new RegExp(`^#${n}:`));
     if (commits.length === 0) return;
     const why = ambiguity({ root, n, comments: view.comments });
-    await (why === null ? closeAtPick({ gh, n, commits, errOut, summary }) : handOff({ gh, n, commits, why, errOut, summary }));
+    await (why === null ? closeAtPick({ gh, state, title: view.title, n, commits, errOut, summary }) : handOff({ gh, state, title: view.title, n, commits, why, errOut, summary }));
   } catch (e) {
     errOut.write(`AFK queue: settling landed #${n} failed (${e?.message ?? e}) — it stays open for the push straggler check.\n`);
   }

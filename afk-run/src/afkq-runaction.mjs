@@ -6,6 +6,7 @@ import { applySyncOutcome, boundaryAfterSession } from "./afkoutcome.mjs";
 import { parkedOutcome } from "./afkparkflow.mjs";
 import { captureTicketBases, humanOnlyDenialFor, recordStreamEvent } from "./sessionrecord.mjs";
 import { newReviewLedger, reviewInvoked, reviewLine, reviewVerdict } from "./afkq-review.mjs";
+import { noteModelMarkers } from "./afkq-banner.mjs";
 import { captureWatchdog } from "./watchdogcapture.mjs";
 import { escalationFor } from "./afkq-escalate.mjs";
 import { preLandingCheck } from "./afkq-labels.mjs";
@@ -73,7 +74,10 @@ export async function runAction({ action, state, summary, turn, floor = null, no
     prompt,
     hooks: turn.hooks,
     root,
-    onEvent: (event) => recordStreamEvent({ lastCall, attempts, ledger, event }),
+    onEvent: (event) => {
+      noteModelMarkers(state, event);
+      recordStreamEvent({ lastCall, attempts, ledger, event });
+    },
   });
   out.write(`${setupStatusLine(outboxDir)}\n`);
   const ticket = action.mode === "ticket" ? (action.pick?.issue?.number ?? null) : null;

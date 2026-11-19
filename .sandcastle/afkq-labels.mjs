@@ -1,5 +1,6 @@
 import { appendFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { endTicket } from "./afkq-banner.mjs";
 
 export const READY_LABEL = "ready-for-agent";
 export const HUMAN_LABEL = "ready-for-human";
@@ -35,6 +36,7 @@ export async function sessionStartGate({ action, state, ghFn, errOut }) {
   const check = await readyCheck({ gh: ghFn, ticket, errOut });
   if (check.ready) return false;
   errOut.write(`AFK queue: #${ticket} no longer ready-for-agent (labels now: ${labelsNow(check)}) — skipped\n`);
+  endTicket({ state, errOut, n: ticket, glyph: "⏸", detail: `skipped, no longer ready-for-agent (labels now: ${labelsNow(check)})` });
   const retried = state.retryAttempts > 0;
   state.tried.add(ticket);
   state.retryAction = null;

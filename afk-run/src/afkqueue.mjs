@@ -9,6 +9,7 @@ import { stopFilePresent } from "./afkq-actions.mjs";
 import { STOP_FILE } from "./afkq-constants.mjs";
 import { exitFunnel } from "./afkq-exit.mjs";
 import { makeGh } from "./afkq-gh.mjs";
+import { installExitFlush } from "./afkq-banner.mjs";
 import { boundarySyncArgs, deepMinTicketsOf, guardedTicketLoop, humanOnlyMode, landingRecorder, nightState, queueBudgets, runLaunchPhases } from "./afkq-loop.mjs";
 import { humanOnlyLine } from "./afkq-settings.mjs";
 import { SESSION_RULES, templateBody } from "./afkq-prompt.mjs";
@@ -94,6 +95,7 @@ export async function runQueue({
   const lockOn = humanOnlyMode({ humanOnly, errOut });
   errOut.write(`AFK queue: ${humanOnlyLine(lockOn)}\n`);
   const state = loopState(now());
+  installExitFlush({ state, errOut });
   mkdirSync(outboxDir, { recursive: true });
   const night = nightState({ startedAt: state.startedAt, minutesValue: minutes.value, humanOnly: lockOn });
   let exitTurn = null;

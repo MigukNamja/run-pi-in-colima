@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { landedIssueNumbers } from "./afkq-setup.mjs";
+import { settledAtPick } from "./afkq-banner.mjs";
 
 const HOLD_LABELS = ["do-not-close", "hold"];
 const PAGE = 100;
@@ -90,27 +91,35 @@ function landing(root, n) {
 const childLine = (root) => (c) => `- #${c.number} closed ${c.closedAt ?? "(time unknown)"} — ${landing(root, c.number)}`;
 const numbers = (list) => list.map((c) => `#${c.number}`).join(", ");
 
-async function closeUmbrella({ gh, root, n, children, errOut }) {
+async function closeUmbrella({ gh, root, state, issue, n, children, errOut }) {
   const body = ["Every child of this umbrella ticket is done — closed as completed with its `#<n>:` commit on the host branch:", "", ...children.map(childLine(root)), "", "(closed by the launcher's pick: an umbrella has no commits of its own, so the evidence is each child's landing; `do-not-close` or `hold` withholds this)"].join("\n");
   await gh(["issue", "close", String(n), "--comment", body]);
+  settledAtPick({ state, errOut, n, title: issue.title, glyph: "✓", detail: "every child done" });
   errOut.write(`AFK queue: umbrella #${n} — every child done (${numbers(children)}) — closed at pick, no session started.\n`);
 }
 
-async function handOffUmbrella({ gh, n, children, problems, errOut }) {
+async function handOffUmbrella({ gh, state, issue, n, children, problems, errOut }) {
   const body = [`The AFK pick found this umbrella ticket \`ready-for-agent\` with every child closed, but did not close it: ${problems.join("; ")}.`, "", `Children: ${numbers(children)}.`, "", "Relabeled `ready-for-human` — close it or set `ready-for-agent` again once settled."].join("\n");
   await gh(["issue", "comment", String(n), "--body", body]);
   await gh(["issue", "edit", String(n), "--add-label", "ready-for-human", "--remove-label", "ready-for-agent"]);
+  settledAtPick({ state, errOut, n, title: issue.title, glyph: "⏸", detail: `relabeled ready-for-human (${problems.join("; ")})` });
   errOut.write(`AFK queue: umbrella #${n} — children ${numbers(children)} closed but ${problems.join("; ")} — relabeled ready-for-human, not closed.\n`);
 }
 
-async function settle({ gh, root, issue, errOut }) {
+async function settle({ gh, root, state, issue, errOut }) {
   const verdict = await judgeUmbrella({ gh, root, issue });
   const n = issue.number;
   if (verdict.kind === "none") return "pick";
-  if (verdict.kind === "open") errOut.write(`AFK queue: umbrella #${n} skipped — open children ${numbers(verdict.open)}; the children are the work, no session started.\n`);
-  else if ((JSON.parse(await gh(["issue", "view", String(n), "--json", "labels"])).labels ?? []).some((l) => HOLD_LABELS.includes(l.name ?? l))) errOut.write(`AFK queue: umbrella #${n} skipped — every child is done but a do-not-close or hold label withholds the close.\n`);
-  else if (verdict.kind === "done") await closeUmbrella({ gh, root, n, children: verdict.children, errOut });
-  else await handOffUmbrella({ gh, n, children: verdict.children, problems: verdict.problems, errOut });
+  const skipBanner = (detail) => settledAtPick({ state, errOut, n, title: issue.title, glyph: "⏸", detail });
+  if (verdict.kind === "open") {
+    skipBanner(`skipped, open children ${numbers(verdict.open)}`);
+    errOut.write(`AFK queue: umbrella #${n} skipped — open children ${numbers(verdict.open)}; the children are the work, no session started.\n`);
+  } else if ((JSON.parse(await gh(["issue", "view", String(n), "--json", "labels"])).labels ?? []).some((l) => HOLD_LABELS.includes(l.name ?? l))) {
+    skipBanner("skipped, a do-not-close or hold label withholds the close");
+    errOut.write(`AFK queue: umbrella #${n} skipped — every child is done but a do-not-close or hold label withholds the close.\n`);
+  }
+  else if (verdict.kind === "done") await closeUmbrella({ gh, root, state, issue, n, children: verdict.children, errOut });
+  else await handOffUmbrella({ gh, state, issue, n, children: verdict.children, problems: verdict.problems, errOut });
   return "skip";
 }
 
@@ -118,7 +127,7 @@ export async function settleUmbrella({ gh, root, state, summary, errOut, issue }
   const seen = (state.settledUmbrellas ??= new Map());
   if (seen.has(issue.number)) return seen.get(issue.number);
   try {
-    const outcome = await settle({ gh, root, issue, errOut });
+    const outcome = await settle({ gh, root, state, issue, errOut });
     seen.set(issue.number, outcome);
     if (outcome === "skip") summary.skipped++;
     return outcome;

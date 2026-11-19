@@ -1,5 +1,6 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { flushOpen, removeExitFlush } from "./afkq-banner.mjs";
 import { STOP_FILE } from "./afkq-constants.mjs";
 import { exitLanding } from "./afkq-exitlanding.mjs";
 import { stagingAhead } from "./afkgit.mjs";
@@ -54,6 +55,8 @@ export function consumeStopFile({ root, errOut }) {
 
 export async function exitFunnel({ stopReason, exitCode, stopKind = null, gh, root, state, summary, out, errOut, night, now, syncArgs = null, runAbsorb = null }) {
   await endLanding({ syncArgs, state, errOut, runAbsorb });
+  flushOpen({ state, errOut, stopReason });
+  removeExitFlush(state);
   const st = stagingAhead(root);
   const stranded = Boolean(st.exists && st.count > 0);
   const piece = stranded ? await strandedBugPiece({ gh, root, state, errOut, count: st.count }) : "";

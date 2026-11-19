@@ -38,7 +38,7 @@ BEGIN {
 mode == "console" {
   if (index($0, "▶ ISSUE ") == 1 || index($0, "✓ ISSUE ") == 1 || \
       index($0, "✔ ISSUE ") == 1 || index($0, "⏸ ISSUE ") == 1 || \
-      index($0, "✘ ISSUE ") == 1 || index($0, "■ RUN END ") == 1 || \
+      index($0, "✘ ISSUE ") == 1 || index($0, "◌ ISSUE ") == 1 || index($0, "■ RUN END ") == 1 || \
       index($0, "==> The AFK run") == 1 || index($0, "==> AFK baseline: ") == 1 || index($0, "==> AFK probe: ") == 1 || index($0, "==> AFK candidate: ") == 1 || \
       index($0, "==> AFK landings: ") == 1 || \
       index($0, "AFK guard: ") == 1 || \
@@ -84,6 +84,13 @@ mode == "console" {
   flushp()
   num = $0; sub(/^AFK✘ #/, "", num); sub(/[ \t].*$/, "", num)
   banner("✘ ISSUE #" num " : " (known(num) ? tm[num] : "[title unresolved]"))
+  next
+}
+
+/^AFK» (▶|✓|⏸|✘|◌) ISSUE #[0-9]+ : / {
+  flushp()
+  txt = $0; sub(/^AFK» /, "", txt)
+  banner(txt)
   next
 }
 

@@ -42,7 +42,7 @@ const GH_HANDLERS = {
     const issue = t.issues.find((i) => i.number === n);
     const labels = (issue?.labels ?? ["ready-for-agent"]).map((name) => ({ name }));
     const comments = t.comments.filter((c) => c.number === n).map((c) => ({ body: c.body }));
-    return JSON.stringify({ state: t.states[n] ?? "OPEN", labels, comments });
+    return JSON.stringify({ state: t.states[n] ?? "OPEN", labels, comments, title: issue?.title });
   },
   "issue create": (args, t) => {
     if (t.failCreate) throw new Error("gh: simulated create failure");

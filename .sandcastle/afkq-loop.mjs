@@ -13,6 +13,7 @@ import { runAction } from "./afkq-runaction.mjs";
 import { recordTitle, sessionStartGate } from "./afkq-labels.mjs";
 import { clearOutboxFor } from "./afkq-session.mjs";
 import { humanOnlySetting, maxMinutesSetting, maxTicketsSetting } from "./afkq-settings.mjs";
+import { beginTicket, failOpen, settleSessionBanner } from "./afkq-banner.mjs";
 import { clearSetupStatus } from "./afkq-setup.mjs";
 
 export function queueBudgets({ maxTickets, maxMinutes, errOut }) {
@@ -152,10 +153,13 @@ export async function ticketLoop({ state, summary, turn, tickets, minutes, floor
       night.p2Stop = stopPiece(action.stopKind, floor);
       return stop(action.stopReason, action.exitCode, action.stopKind ?? null);
     }
+    if (action.mode === "ticket") beginTicket({ state, errOut, n: action.pick.issue.number, title: action.pick.issue.title, attempt: state.retryAttempts + 1, attempts: turn.sessionRetries + 1 });
     if (await sessionStartGate({ action, state, ghFn, errOut })) continue;
     prepareSession({ action, state, root, errOut, outboxDir });
     const snapshot = action.early ? earlyAbsorbSnapshot(state, summary, root) : null;
+    const before = { failed: summary.failed, skipped: summary.skipped };
     const ran = await runAction({ action, state, summary, turn, floor, now });
+    settleSessionBanner({ state, summary, before, action, outcome: ran, errOut });
     const outcome = snapshot ? settleEarlyAbsorb({ outcome: ran, snapshot, state, summary, errOut }) : ran;
     if (outcome.next === "stop") return stop(outcome.stopReason, outcome.exitCode);
   }
@@ -166,6 +170,7 @@ export async function guardedTicketLoop(args) {
     return await ticketLoop(args);
   } catch (e) {
     args.errOut.write(`AFK queue: the loop crashed — ${e?.stack ?? e?.message ?? e}\n`);
+    failOpen({ state: args.state, errOut: args.errOut, detail: `the queue loop crashed (${e?.message ?? e})` });
     args.state.lastRefusal = { kind: "unknown", detail: `loop crashed: ${e?.message ?? e}` };
     args.summary.failed++;
     return args.stop("queue loop crashed", 1);
