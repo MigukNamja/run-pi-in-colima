@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import net from "node:net";
 import { PANE, sleep, talk, startBroker, hello, report, awaitUpstream } from "./herdrbroker-fixture.mjs";
-const BROKER_SRC = resolve(import.meta.dirname, "..", "src", "herdr-broker.mjs");
+const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("engage signal #1 wiring: the onUpstreamFailure hook fires with the dial error when a forward fails", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));

@@ -6,8 +6,8 @@ import { fileURLToPath } from "node:url";
 import { buildAgent, buildPassthroughEnv, piSyncHooks } from "./tui-setup.mts";
 import { attachAndExit } from "./tui-attachgate.mts";
 import { brokerLog, startHerdrBrokerChannel } from "./tui-herdr.mts";
-import { isSessionWorking } from "./herdr-working.mjs";
-import { startHerdrLadder } from "./herdr-ladder.mjs";
+import { isSessionWorking } from "./herdr/herdr-working.mjs";
+import { startHerdrLadder } from "./herdr/herdr-ladder.mjs";
 import { tsTeardown } from "./tui-tailscale.mts";
 import { runSession } from "./tui-launch.mts";
 

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import net from "node:net";
 import { PANE, talk, hello, report } from "./herdrbroker-fixture.mjs";
-const BROKER_SRC = resolve(import.meta.dirname, "..", "src", "herdr-broker.mjs");
+const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 function silentUpstream(sockPath) {
   const server = net.createServer((client) => {

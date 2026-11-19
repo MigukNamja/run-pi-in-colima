@@ -188,21 +188,21 @@ test("#480 envcheck pairing: the owner suite drives the module — it sources th
 
 const PROXY_SPLIT = ["proxylifecycle-shared.mjs", "proxylifecycle-derive.mjs", "proxylifecycle-store.mjs", "proxylifecycle-config.mjs", "proxylifecycle-validate.mjs", "proxylifecycle-docker.mjs", "proxylifecycle-postmortem.mjs", "proxylifecycle-lifecycle.mjs", "proxylifecycle-migrate.mjs", "proxylifecycle-bootstrap.mjs", "proxylifecycle-smoke.mjs", "proxylifecycle-cli.mjs"];
 const BROKER_SPLIT = [
-  "herdr-broker-auth.mjs",
-  "herdr-broker-connection.mjs",
-  "herdr-broker-context.mjs",
-  "herdr-broker-inspect.mjs",
-  "herdr-broker-listen.mjs",
-  "herdr-broker-pause.mjs",
-  "herdr-broker-report.mjs",
-  "herdr-broker-request.mjs",
-  "herdr-broker-resume.mjs",
-  "herdr-broker-session-meta.mjs",
-  "herdr-broker-upstream.mjs",
-  "herdr-broker-watchdog.mjs",
-  "herdr-broker-wire.mjs",
+  "herdr-broker/herdr-broker-auth.mjs",
+  "herdr-broker/herdr-broker-connection.mjs",
+  "herdr-broker/herdr-broker-context.mjs",
+  "herdr-broker/herdr-broker-inspect.mjs",
+  "herdr-broker/herdr-broker-listen.mjs",
+  "herdr-broker/herdr-broker-pause.mjs",
+  "herdr-broker/herdr-broker-report.mjs",
+  "herdr-broker/herdr-broker-request.mjs",
+  "herdr-broker/herdr-broker-resume.mjs",
+  "herdr-broker/herdr-broker-session-meta.mjs",
+  "herdr-broker/herdr-broker-upstream.mjs",
+  "herdr-broker/herdr-broker-watchdog.mjs",
+  "herdr-broker/herdr-broker-wire.mjs",
 ];
-const MOVED_MODULES = ["diffcovmoved.mjs", "diffcovremoved.mjs", "diffcovtrailers.mjs", "diffcovmovedscope.mjs"]; const FREEIDS_MODULES = ["freeids.mjs", "freeidsglobals.mjs", "freeidsparse.mjs", "freeidsscope.mjs"]; const SYNC_SPLIT = ["afksync/afksync-base.mjs", "afksync/afksync-bounded.mjs", "afksync/afksync-capturefiles.mjs", "afksync/afksync-capturerun.mjs", "afksync/afksync-coveragegate.mjs", "afksync/afksync-coveragerefusal.mjs", "afksync/afksync-deepgate.mjs", "afksync/afksync-deeprecord.mjs", "afksync/afksync-domains.mjs", "afksync/afksync-egress.mjs", "afksync/afksync-endofrun.mjs", "afksync/afksync-freeids.mjs", "afksync/afksync-freshness.mjs", "afksync/afksync-gates.mjs", "afksync/afksync-gatetree.mjs", "afksync/afksync-imageown.mjs", "afksync/afksync-landing.mjs", "afksync/afksync-merge.mjs", "afksync/afksync-mergedtree.mjs", "afksync/afksync-rebase.mjs", "afksync/afksync-reconcile.mjs", "afksync/afksync-refusal.mjs", "afksync/afksync-shape.mjs", "afksync/afksync-staging.mjs", "afksync/afksync-suitecfg.mjs", "afksync/afksync-suiterun.mjs", "afksync/afksync-wholetree.mjs"]; const LADDER_SPLIT = ["herdr-ladder-channel.mjs", "herdr-ladder-tier.mjs", "herdr-ladder-wire.mjs"];
+const MOVED_MODULES = ["diffcovmoved.mjs", "diffcovremoved.mjs", "diffcovtrailers.mjs", "diffcovmovedscope.mjs"]; const FREEIDS_MODULES = ["freeids.mjs", "freeidsglobals.mjs", "freeidsparse.mjs", "freeidsscope.mjs"]; const SYNC_SPLIT = ["afksync/afksync-base.mjs", "afksync/afksync-bounded.mjs", "afksync/afksync-capturefiles.mjs", "afksync/afksync-capturerun.mjs", "afksync/afksync-coveragegate.mjs", "afksync/afksync-coveragerefusal.mjs", "afksync/afksync-deepgate.mjs", "afksync/afksync-deeprecord.mjs", "afksync/afksync-domains.mjs", "afksync/afksync-egress.mjs", "afksync/afksync-endofrun.mjs", "afksync/afksync-freeids.mjs", "afksync/afksync-freshness.mjs", "afksync/afksync-gates.mjs", "afksync/afksync-gatetree.mjs", "afksync/afksync-imageown.mjs", "afksync/afksync-landing.mjs", "afksync/afksync-merge.mjs", "afksync/afksync-mergedtree.mjs", "afksync/afksync-rebase.mjs", "afksync/afksync-reconcile.mjs", "afksync/afksync-refusal.mjs", "afksync/afksync-shape.mjs", "afksync/afksync-staging.mjs", "afksync/afksync-suitecfg.mjs", "afksync/afksync-suiterun.mjs", "afksync/afksync-wholetree.mjs"]; const LADDER_SPLIT = ["herdr/herdr-ladder-channel.mjs", "herdr/herdr-ladder-tier.mjs", "herdr/herdr-ladder-wire.mjs"];
 
 const ADVISOR_MODULES = ["commands.ts", "context.ts", "index.ts", "model.ts", "outcomes.ts", "session.ts"];
 
@@ -252,19 +252,19 @@ const JS_MAP = {
   "credential-proxy/src/forwards.mjs": { mode: "direct", owner: "credential-proxy/test/forwards", note: "imports the forwardable-names allowlist; every refusal shape is in-process" },
   "credential-proxy/src/proxylifecycle.mjs": { mode: "direct", owner: "credential-proxy/test/proxylifecycle", note: "the entry re-exports the split siblings; the entry suite byte-pins the .sandcastle twin and the stage-1 wiring" },
   ...Object.fromEntries(SYNC_SPLIT.map((m) => [`afk-run/src/${m}`, { mode: "direct", owner: "afk-run/test/afksyncrunner/afksyncrunner-landing", via: "afksync.mjs", note: "#727: split out of afksync.mjs by responsibility, reached through the barrel the runner suites import" }])), ...Object.fromEntries(PROXY_SPLIT.map((m) => [`credential-proxy/src/${m}`, { mode: "direct", owner: "credential-proxy/test/proxylifecycle", via: "proxylifecycle.mjs", note: "each topic suite imports its sibling directly, so a rename fails the suite's own import; the shared fixture kit (test/proxylifecycle-fixture.mjs) carries the docker/config fakes" }])), ...QUEUE_JS_ENTRIES,
-  "herdr/src/herdr-broker.mjs": { mode: "direct", owner: "herdr/test/herdrbroker", note: "imported by path — the entry resolves its siblings from its own directory, the same file set src/ ships, so a broken sibling fails the suite's own import; herdrrestore byte-pins the live twin (#590: the tmpdir copies are gone, so the runner's coverage report keys the execution here)" },
-  ...Object.fromEntries(BROKER_SPLIT.map((m) => [`herdr/src/${m}`, { mode: "direct", owner: "herdr/test/herdrbroker", via: "herdr-broker.mjs", note: "reached through the entry's relative imports — the suite imports herdr/src/herdr-broker.mjs directly, so a sibling rename fails the suite's own import; the runner's coverage report keys the execution at herdr/src (#590) and shippedmanifest pins the shipped set" }])),
-  "herdr/src/herdr-ladder.mjs": { mode: "direct", owner: "herdr/test/herdrladder", note: "imports the ladder in-process; callerhandles re-pins the handle table; #662's cleave keeps the export surface on the entry and the suite pins the entry + siblings byte-identical to their .sandcastle twins" },
-  ...Object.fromEntries(LADDER_SPLIT.map((m) => [`herdr/src/${m}`, { mode: "direct", owner: "herdr/test/herdrladder", via: "herdr-ladder.mjs", note: "reached through the entry's relative imports — the suite imports herdr/src/herdr-ladder.mjs directly, so a sibling rename fails the suite's own import; templategolden freezes the rendered bytes and shippedmanifest pins the shipped set" }])),
-  "herdr/src/herdr-working.mjs": { mode: "direct", owner: "herdr/test/herdrworking", note: "imported in-process (#590); the M12 child-process fixture still executes a byte-identical tmpdir copy — the module must resolve its own dir — which v8tolcov attributes back by content hash or unique basename (#476)" },
+  "herdr/src/herdr-broker/herdr-broker.mjs": { mode: "direct", owner: "herdr/test/herdrbroker/herdrbroker", note: "imported by path — the entry resolves its siblings from its own directory, the same file set src/ ships, so a broken sibling fails the suite's own import; herdrrestore byte-pins the live twin (#590: the tmpdir copies are gone, so the runner's coverage report keys the execution here)" },
+  ...Object.fromEntries(BROKER_SPLIT.map((m) => [`herdr/src/${m}`, { mode: "direct", owner: "herdr/test/herdrbroker/herdrbroker", via: "herdr-broker/herdr-broker.mjs", note: "reached through the entry's relative imports — the suite imports herdr/src/herdr-broker/herdr-broker.mjs directly, so a sibling rename fails the suite's own import; the runner's coverage report keys the execution at herdr/src (#590) and shippedmanifest pins the shipped set" }])),
+  "herdr/src/herdr/herdr-ladder.mjs": { mode: "direct", owner: "herdr/test/herdrladder", note: "imports the ladder in-process; callerhandles re-pins the handle table; #662's cleave keeps the export surface on the entry and the suite pins the entry + siblings byte-identical to their .sandcastle twins" },
+  ...Object.fromEntries(LADDER_SPLIT.map((m) => [`herdr/src/${m}`, { mode: "direct", owner: "herdr/test/herdrladder", via: "herdr/herdr-ladder.mjs", note: "reached through the entry's relative imports — the suite imports herdr/src/herdr/herdr-ladder.mjs directly, so a sibling rename fails the suite's own import; templategolden freezes the rendered bytes and shippedmanifest pins the shipped set" }])),
+  "herdr/src/herdr/herdr-working.mjs": { mode: "direct", owner: "herdr/test/herdrworking", note: "imported in-process (#590); the M12 child-process fixture still executes a byte-identical tmpdir copy — the module must resolve its own dir — which v8tolcov attributes back by content hash or unique basename (#476)" },
   "tui-run/src/pipatch-cli.mjs": { mode: "direct", owner: "tui-run/test/pipatch", note: "spawns node on the source per case and exercises the re-exported verify/VERIFY_CHECKS in-process; the suite byte-pins the assembled twin against the split sources (#665 split; the entry renamed off the payload basename so the orphan twin's diff lines stay out of scope, #476)" },
   "tui-run/src/pipatch-shared.mjs": { mode: "direct", owner: "tui-run/test/pipatch", via: "pipatch.mjs", note: "reached through the entry's relative import — the suite imports the entry directly, so a sibling rename fails the suite's own import; the assembled payload carries the same helpers (#665 split)" },
   "tui-run/src/pipatch-verify.mjs": { mode: "direct", owner: "tui-run/test/pipatch", via: "pipatch.mjs", note: "reached through the entry's re-export — pipatch-verify.test.mjs drives the checks in-process and the rendered payload's verify run exercises them again inside the image build (#665 split)" },
-  "tui-run/src/tui-setup.mts.tpl": { mode: "direct", owner: "herdr/test/herdrrestore", note: "the piSyncHooks module (session dir, onSandboxReady id publish, extension re-sync); herdrrestore pins the id hook per surface and templategolden freezes the render" },
+  "tui-run/src/tui-setup.mts.tpl": { mode: "direct", owner: "herdr/test/herdrrestore/herdrrestore", note: "the piSyncHooks module (session dir, onSandboxReady id publish, extension re-sync); herdrrestore pins the id hook per surface and templategolden freezes the render" },
   "tui-run/src/tui.mts.tpl": { mode: "direct", owner: "templategolden", note: "golden byte-compares the rendered output; herdrbroker and herdrrestore carry the twin-side pins" },
   "tui-run/src/tui-attachgate.mts.tpl": { mode: "direct", owner: "tui-run/test/attachgate", note: "the --attach exec module (attachAndExit); the attachgate suite pins the argv and teardown shape, and templategolden freezes the render" },
-  "tui-run/src/tui-herdr.mts.tpl": { mode: "direct", owner: "herdr/test/herdrbroker-tui", note: "the herdr channel (broker start + HERDR_* delivery); herdrbroker-tui pins the gate, the env contract and BROKER_LOG resolution, templategolden the render" },
-  "tui-run/src/tui-launch.mts": { mode: "direct", owner: "herdr/test/herdrbroker-tui", note: "runSession (container, tmux wrap, env merge, teardown); herdrbroker-tui pins the ordering + env merge, interactiveslice the image bake, templategolden the render" },
+  "tui-run/src/tui-herdr.mts.tpl": { mode: "direct", owner: "herdr/test/herdrbroker/herdrbroker-tui", note: "the herdr channel (broker start + HERDR_* delivery); herdrbroker-tui pins the gate, the env contract and BROKER_LOG resolution, templategolden the render" },
+  "tui-run/src/tui-launch.mts": { mode: "direct", owner: "herdr/test/herdrbroker/herdrbroker-tui", note: "runSession (container, tmux wrap, env merge, teardown); herdrbroker-tui pins the ordering + env merge, interactiveslice the image bake, templategolden the render" },
   "tui-run/src/tui-tailscale.mts": { mode: "direct", owner: "tui-run/test/tailscalepoll", note: "the placeholder-free tailscale poller in byte-identity mode; the suite extracts and reruns the block with expired deadlines" },
   "vmguard/src/vmguard.mjs": { mode: "direct", owner: "vmguard/test/vmguard", note: "imports the guard in-process; the container-side entry is the rendered twin" },
   "vmguard/src/vmguard-docker.mjs": { mode: "direct", owner: "vmguard/test/vmguard-sampling", note: "the docker seam (defaultRun spawn, result wrapper, STATS_FORMAT + parseStatsLines); the sampling suite imports the parser directly and pins the entry re-export" },
@@ -331,15 +331,15 @@ const JS_MAP = {
   ...Object.fromEntries(SYNC_SPLIT.map((m) => [`.sandcastle/${m}`, { mode: "indirect", owner: "shippedmanifest", note: `rendered twin of afk-run/src/${m} (container-side execution; manifest pins the set)` }])), ...Object.fromEntries(PROXY_SPLIT.map((m) => [`.sandcastle/${m}`, { mode: "indirect", owner: "shippedmanifest", via: "proxylifecycle.mjs", note: `rendered twin of credential-proxy/src/${m} (container-side execution; manifest pins the set)` }])),
   ".sandcastle/vmguard.mjs": { mode: "indirect", owner: "shippedmanifest", note: "rendered twin of vmguard/src/vmguard.mjs (container-side execution)" },
   ".sandcastle/vmguard-docker.mjs": { mode: "indirect", owner: "shippedmanifest", note: "rendered twin of vmguard/src/vmguard-docker.mjs (container-side execution; manifest pins the set)" },
-  ".sandcastle/herdr-broker.mjs": { mode: "indirect", owner: "herdr/test/herdrrestore", note: "byte-identity twin of herdr/src/herdr-broker.mjs — the restore suite convicts any drift" },
+  ".sandcastle/herdr-broker/herdr-broker.mjs": { mode: "indirect", owner: "herdr/test/herdrrestore/herdrrestore", note: "byte-identity twin of herdr/src/herdr-broker/herdr-broker.mjs — the restore suite convicts any drift" },
   ...Object.fromEntries(BROKER_SPLIT.map((m) => [`.sandcastle/${m}`, { mode: "indirect", owner: "shippedmanifest", note: `rendered twin of herdr/src/${m} (container-side execution; manifest pins the set)` }])),
-  ".sandcastle/herdr-ladder.mjs": { mode: "indirect", owner: "herdr/test/herdrladder", note: "byte-identity twin of herdr/src/herdr-ladder.mjs — the ladder suite convicts any drift, and templategolden freezes the render" },
+  ".sandcastle/herdr/herdr-ladder.mjs": { mode: "indirect", owner: "herdr/test/herdrladder", note: "byte-identity twin of herdr/src/herdr/herdr-ladder.mjs — the ladder suite convicts any drift, and templategolden freezes the render" },
   ...Object.fromEntries(LADDER_SPLIT.map((m) => [`.sandcastle/${m}`, { mode: "indirect", owner: "shippedmanifest", note: `rendered twin of herdr/src/${m} (container-side execution; manifest pins the set)` }])),
-  ".sandcastle/herdr-working.mjs": { mode: "indirect", owner: "shippedmanifest", note: "rendered twin of herdr/src/herdr-working.mjs (container-side execution)" },
+  ".sandcastle/herdr/herdr-working.mjs": { mode: "indirect", owner: "shippedmanifest", note: "rendered twin of herdr/src/herdr/herdr-working.mjs (container-side execution)" },
   ".sandcastle/pipatch.mjs": { mode: "indirect", owner: "tui-run/test/pipatch", note: "byte-identity render of the tui-run/src/pipatch trio — the owner suite pins twin against source; the payload basename deliberately matches no source file, so its diff lines are out of scope (#476's orphan-twin ruling)" },
   ".sandcastle/.pi/extensions/copy-code.ts": { mode: "direct", owner: "copycode", note: "runs under tsx via harness/fixtures/copycode-child.mjs with NODE_PATH stubs — node's type stripping is why the V8 tracer cannot see it (#476)" },
   ".sandcastle/.pi/extensions/ask-user-question.ts": { mode: "direct", owner: "askuserquestion", note: "typebox-stub import of a byte-for-byte copy — registration, schema bounds, reserved labels, no-UI isError, answer/cancel envelopes, reconciler (#556)" },
-  ".sandcastle/.pi/extensions/herdr-agent-state.ts": { mode: "direct", owner: "herdr/test/herdrbroker", note: "the container-side fork is pinned and its logic re-tested against the herdr source it forked from" },
+  ".sandcastle/.pi/extensions/herdr-agent-state.ts": { mode: "direct", owner: "herdr/test/herdrbroker/herdrbroker", note: "the container-side fork is pinned and its logic re-tested against the herdr source it forked from" },
   ".sandcastle/.pi/extensions/prompt-history.ts": { mode: "indirect", owner: "bin/lib/test/interactiveslice/interactiveslice-pairs", note: "provision/clobber/drift lockstep (#374); the extension itself runs inside the container pi, beyond host tracers" },
   ".sandcastle/.pi/extensions/skill-tool.ts": { mode: "direct", owner: "skilltool", note: "tsx-exercised shim plus the LOOSE_EXTENSIONS exclusion pins; node type stripping keeps it outside V8's view (#476)" },
   ...Object.fromEntries(
@@ -405,8 +405,8 @@ test("#476 every JS entry's owner test exists and references the module (or its 
 });
 
 test("#590 the tmpdir-copy→origin mapping is pinned: v8tolcov attributes deleted herdrbroker/herdrladder-mod copies to their herdr/src originals and merges duplicate copies by union of executed lines", () => {
-  const inspect = join(ROOT, "herdr", "src", "herdr-broker-inspect.mjs");
-  const ladder = join(ROOT, "herdr", "src", "herdr-ladder.mjs");
+  const inspect = join(ROOT, "herdr", "src", "herdr-broker/herdr-broker-inspect.mjs");
+  const ladder = join(ROOT, "herdr", "src", "herdr/herdr-ladder.mjs");
   for (const f of [inspect, ladder]) {
     assert.ok(existsSync(f), `${f} must exist — renaming it detaches the tmpdir-copy mapping and this pin fails loudly instead of the module silently returning to unmeasured`);
   }
@@ -441,12 +441,12 @@ test("#590 the tmpdir-copy→origin mapping is pinned: v8tolcov attributes delet
     const contentLines = inspectText.replace(/\n$/, "").split("\n").length;
     assert.match(
       inspectRows[0],
-      new RegExp(`^herdr/src/herdr-broker-inspect\\.mjs\\s+${contentLines}/${contentLines}\\s`),
+      new RegExp(`^herdr/src/herdr-broker/herdr-broker-inspect\\.mj\\s+${contentLines}/${contentLines}\\s`),
       `the merged row is the union of the three copies' executed lines (lines 1-10 from the deleted aaa copy, 11-19 from the hash-attributed still-existing copy, 20-${contentLines} from the deleted bbb copy) — no single copy covers it all`,
     );
     const ladderRows = summary.split("\n").filter((l) => l.includes("herdr-ladder"));
     assert.equal(ladderRows.length, 1, `the deleted herdrladder-mod copy attributes to its original (got ${ladderRows.length} rows)`);
-    assert.match(ladderRows[0], /^herdr\/src\/herdr-ladder\.mjs\s+(\d+)\/\1\s/, `the ladder row is fully covered and keyed at the original (got: ${ladderRows[0]})`);
+    assert.match(ladderRows[0], /^herdr\/src\/herdr\/herdr-ladder\.mjs\s+(\d+)\/\1\s/, `the ladder row is fully covered and keyed at the original (got: ${ladderRows[0]})`);
     assert.ok(!summary.includes("tmp/herdr"), "no tmp/herdr* rows may appear — the copies are attributed, not reported as separate files");
     assert.ok(!summary.includes("renamed-away"), "a copy whose basename matches no tracked original is dropped, never guessed onto some file");
     assert.match(summary, /unattributed scripts dropped: 1/, "exactly the basename-miss copy is dropped");

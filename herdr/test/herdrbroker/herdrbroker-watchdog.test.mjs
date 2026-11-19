@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { sleep, waitFor, startBroker, WD_A, WD_EXISTS, WD_DAEMON_DOWN, wdRemoved, fakeInspect, removalFixture } from "./herdrbroker-fixture.mjs";
-const BROKER_SRC = resolve(import.meta.dirname, "..", "src", "herdr-broker.mjs");
+const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("classifyInspectOutcome: exit 0 is exists, No-such-object stderr is removed, everything else (daemon down, spawn failure, timeout, junk) is error", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));

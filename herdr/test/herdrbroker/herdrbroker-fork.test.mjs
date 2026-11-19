@@ -5,11 +5,11 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { tsxSkipOption } from "../../harness/lib/tsx-runtime.mjs";
+import { tsxSkipOption } from "../../../harness/lib/tsx-runtime.mjs";
 import { PANE, startBroker, report } from "./herdrbroker-fixture.mjs";
 const tsxSkip = tsxSkipOption();
-const BROKER_SRC = resolve(import.meta.dirname, "..", "src", "herdr-broker.mjs");
-const FORK = resolve(import.meta.dirname, "..", "..", ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts");
+const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
+const FORK = resolve(import.meta.dirname, "..", "..", "..", ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts");
 
 
 function forkProbeScript({ markerPath, debugPath }) {
@@ -48,7 +48,7 @@ async function driveFork(broker, { token, markerPath, debugPath }) {
   const r = await new Promise((res) => {
     const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], {
       stdio: ["ignore", "pipe", "pipe"],
-      cwd: resolve(import.meta.dirname, "..", ".."),
+      cwd: resolve(import.meta.dirname, "..", "..", ".."),
       env: {
         ...process.env,
         HERDR_ENV: "1",

@@ -5,14 +5,14 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { renderedEntryPath } from "../../harness/lib/renderedentry.mjs";
-const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", ".sandcastle", "herdr-broker.mjs");
-const TPL_TUI_MTS = resolve(import.meta.dirname, "..", "..", "tui-run", "src", "tui.mts.tpl");
-const TPL_HERDR = resolve(import.meta.dirname, "..", "..", "tui-run", "src", "tui-herdr.mts.tpl");
-const TPL_LAUNCH = resolve(import.meta.dirname, "..", "..", "tui-run", "src", "tui-launch.mts");
+import { renderedEntryPath } from "../../../harness/lib/renderedentry.mjs";
+const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", "..", ".sandcastle", "herdr-broker", "herdr-broker.mjs");
+const TPL_TUI_MTS = resolve(import.meta.dirname, "..", "..", "..", "tui-run", "src", "tui.mts.tpl");
+const TPL_HERDR = resolve(import.meta.dirname, "..", "..", "..", "tui-run", "src", "tui-herdr.mts.tpl");
+const TPL_LAUNCH = resolve(import.meta.dirname, "..", "..", "..", "tui-run", "src", "tui-launch.mts");
 const LIVE_TUI = renderedEntryPath("tui.mts");
-const LIVE_HERDR = resolve(import.meta.dirname, "..", "..", ".sandcastle", "tui-herdr.mts");
-const LIVE_LAUNCH = resolve(import.meta.dirname, "..", "..", ".sandcastle", "tui-launch.mts");
+const LIVE_HERDR = resolve(import.meta.dirname, "..", "..", "..", ".sandcastle", "tui-herdr.mts");
+const LIVE_LAUNCH = resolve(import.meta.dirname, "..", "..", "..", ".sandcastle", "tui-launch.mts");
 
 const GUARD_DELETES = ["GREENPT_API_KEY", "KAPITSA_API_KEY", "TENSORX_API_KEY", "GH_TOKEN", "TAILSCALE_AUTHKEY"].map((k) => `delete process.env.${k};`).join("\n");
 const renderTpl = (tpl) => {
@@ -27,7 +27,7 @@ const renderTpl = (tpl) => {
       'tmp="$(mktemp)"\n' +
       'render_template "$tmp" "$2" "MODEL_REF=greenpt/glm-5.3-flash" "THINKING=medium" "IMAGE=sandcastle:run-pi-in-colima" "GUARD_DELETES=$3" $(seam_tui_render_values)\n' +
       'cat "$tmp"; rm -f "$tmp"\n',
-      "render", resolve(import.meta.dirname, "..", ".."), tpl, GUARD_DELETES,
+      "render", resolve(import.meta.dirname, "..", "..", ".."), tpl, GUARD_DELETES,
     ],
     { encoding: "utf8" },
   );

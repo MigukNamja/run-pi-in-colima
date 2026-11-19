@@ -40,27 +40,27 @@ function nodeCheck(file, ext) {
 }
 
 const BROKER_MODULES = [
-  "herdr-broker.mjs",
-  "herdr-broker-auth.mjs",
-  "herdr-broker-connection.mjs",
-  "herdr-broker-context.mjs",
-  "herdr-broker-inspect.mjs",
-  "herdr-broker-listen.mjs",
-  "herdr-broker-pause.mjs",
-  "herdr-broker-report.mjs",
-  "herdr-broker-request.mjs",
-  "herdr-broker-resume.mjs",
-  "herdr-broker-session-meta.mjs",
-  "herdr-broker-upstream.mjs",
-  "herdr-broker-watchdog.mjs",
-  "herdr-broker-wire.mjs",
+  "herdr-broker/herdr-broker.mjs",
+  "herdr-broker/herdr-broker-auth.mjs",
+  "herdr-broker/herdr-broker-connection.mjs",
+  "herdr-broker/herdr-broker-context.mjs",
+  "herdr-broker/herdr-broker-inspect.mjs",
+  "herdr-broker/herdr-broker-listen.mjs",
+  "herdr-broker/herdr-broker-pause.mjs",
+  "herdr-broker/herdr-broker-report.mjs",
+  "herdr-broker/herdr-broker-request.mjs",
+  "herdr-broker/herdr-broker-resume.mjs",
+  "herdr-broker/herdr-broker-session-meta.mjs",
+  "herdr-broker/herdr-broker-upstream.mjs",
+  "herdr-broker/herdr-broker-watchdog.mjs",
+  "herdr-broker/herdr-broker-wire.mjs",
 ];
 
 const PAYLOADS = [
   ...BROKER_MODULES.map((name) => ({ path: `herdr/src/${name}`, out: name, ext: "mjs", values: [] })),
-  ...["herdr-ladder-channel.mjs", "herdr-ladder-tier.mjs", "herdr-ladder-wire.mjs"].map((name) => ({ path: `herdr/src/${name}`, out: name, ext: "mjs", values: [] })),
-  { path: "herdr/src/herdr-ladder.mjs", out: "herdr-ladder.mjs", ext: "mjs", values: [] },
-  { path: "herdr/src/herdr-working.mjs", out: "herdr-working.mjs", ext: "mjs", values: [] },
+  ...["herdr/herdr-ladder-channel.mjs", "herdr/herdr-ladder-tier.mjs", "herdr/herdr-ladder-wire.mjs"].map((name) => ({ path: `herdr/src/${name}`, out: name, ext: "mjs", values: [] })),
+  { path: "herdr/src/herdr/herdr-ladder.mjs", out: "herdr/herdr-ladder.mjs", ext: "mjs", values: [] },
+  { path: "herdr/src/herdr/herdr-working.mjs", out: "herdr/herdr-working.mjs", ext: "mjs", values: [] },
   {
     path: "tui-run/src/tui.mts.tpl",
     out: "tui.mts",
@@ -75,7 +75,7 @@ for (const { path, out, ext, values } of PAYLOADS) {
     assert.ok(!rendered.includes("__"), `${path}: no surviving placeholder may remain in the rendered bytes`);
     const dir = mkdtempSync(join(tmpdir(), "scaffoldjs-"));
     try {
-      const dst = join(dir, out);
+      const dst = join(dir, out.split("/").pop());
       assert.ok(dst.endsWith(`.${ext}`));
       writeFileSync(dst, rendered);
       const r = nodeCheck(dst, ext);

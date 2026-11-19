@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import net from "node:net";
 import { sleep, waitFor, talk, startBroker, hello, report, awaitUpstream } from "./herdrbroker-fixture.mjs";
-const BROKER_SRC = resolve(import.meta.dirname, "..", "src", "herdr-broker.mjs");
+const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 function collectClient(port) {
   const s = net.createConnection({ host: "127.0.0.1", port });

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-export const LADDER_SRC = resolve(import.meta.dirname, "..", "src", "herdr-ladder.mjs");
+export const LADDER_SRC = resolve(import.meta.dirname, "..", "src", "herdr", "herdr-ladder.mjs");
 export const PANE = "pane-ladder";
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

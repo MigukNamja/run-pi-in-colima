@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { PANE, SOURCE, AGENT, report } from "./herdrbroker-fixture.mjs";
-const BROKER_SRC = resolve(import.meta.dirname, "..", "src", "herdr-broker.mjs");
+const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("token: 256 random bits per call, never reused", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));

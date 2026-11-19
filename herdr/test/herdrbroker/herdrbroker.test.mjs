@@ -5,11 +5,11 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { hello } from "./herdrbroker-fixture.mjs";
-const BROKER_SRC = resolve(import.meta.dirname, "..", "src", "herdr-broker.mjs");
-const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", ".sandcastle", "herdr-broker.mjs");
+const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
+const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", "..", ".sandcastle", "herdr-broker", "herdr-broker.mjs");
 
 test("shipped module exists live, byte-identical to the herdr folder source", () => {
-  assert.equal(readFileSync(LIVE_MODULE, "utf8"), readFileSync(BROKER_SRC, "utf8"), "live .sandcastle/herdr-broker.mjs must stay byte-identical to herdr/src/herdr-broker.mjs");
+  assert.equal(readFileSync(LIVE_MODULE, "utf8"), readFileSync(BROKER_SRC, "utf8"), "live .sandcastle/herdr-broker/herdr-broker.mjs must stay byte-identical to herdr/src/herdr-broker/herdr-broker.mjs");
 });
 
 test("#409: the public surface is frozen — the split may move code, never rename or drop an export", async () => {
@@ -85,7 +85,7 @@ test("#409: a broker that skips a factory fails loudly at start, never at the fi
 });
 
 test("#409: the container-side fork ships beside the live module — the fork suite owns its transport-only diff", () => {
-  const FORK = resolve(import.meta.dirname, "..", "..", ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts");
+  const FORK = resolve(import.meta.dirname, "..", "..", "..", ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts");
   assert.ok(existsSync(FORK), `the provisioned fork must exist beside the live module at ${FORK}`);
   assert.match(readFileSync(FORK, "utf8"), /HERDR_INTEGRATION_VERSION/, "the fork carries the integration-version drift marker the fork suite pins");
 });

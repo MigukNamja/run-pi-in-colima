@@ -68,15 +68,15 @@ test("#513 the scopes: authored equals the authored-only truth, vendored is owne
 
 test("#513 a new module in RENDERED_SERVICE_MODULES joins the de-duplication with no edit to the report", () => {
   const f = scopingFixture({
-    renderedModule: "herdr-broker-newgate.mjs",
+    renderedModule: "herdr-broker/herdr-broker-newgate.mjs",
     health: {
       kpis: { file_count: 6 },
       metrics: [
         { file_path: "afk-run/src/authored.mjs", score: 8 },
         { file_path: "afk-run/src/afkqueue.mjs", score: 6 },
-        { file_path: "herdr/src/herdr-broker-newgate.mjs", score: 4 },
+        { file_path: "herdr/src/herdr-broker/herdr-broker-newgate.mjs", score: 4 },
         { file_path: ".sandcastle/afkqueue.mjs", score: 2 },
-        { file_path: ".sandcastle/herdr-broker-newgate.mjs", score: 5 },
+        { file_path: ".sandcastle/herdr-broker/herdr-broker-newgate.mjs", score: 5 },
         { file_path: "vito/front-end/src/widget.tsx", score: 3 },
       ],
       findings: [],
@@ -90,9 +90,9 @@ test("#513 a new module in RENDERED_SERVICE_MODULES joins the de-duplication wit
     const authored = md.slice(md.indexOf("## Authored"), md.indexOf("## Vendored"));
     const mirrors = md.slice(md.indexOf("## Rendered mirrors"), md.indexOf("## Findings"));
     assert.match(authored, /## Authored — 3 files/, "the canonical source stays authored");
-    assert.match(authored, /\*\*hotspot_health\*\*: 4\.00 \(`herdr\/src\/herdr-broker-newgate\.mjs`\)/, "the new canonical is classified from the manifest, not a hand-copied list");
+    assert.match(authored, /\*\*hotspot_health\*\*: 4\.00 \(`herdr\/src\/herdr-broker\/herdr-broker-newgate\.mjs`\)/, "the new canonical is classified from the manifest, not a hand-copied list");
     assert.match(mirrors, /## Rendered mirrors — 2 files/);
-    assert.match(mirrors, /- `\.sandcastle\/herdr-broker-newgate\.mjs` ← `herdr\/src\/herdr-broker-newgate\.mjs`/, "the new rendered copy collapsed onto its canonical with no edit to any report code");
+    assert.match(mirrors, /- `\.sandcastle\/herdr-broker\/herdr-broker-newgate\.mjs` ← `herdr\/src\/herdr-broker\/herdr-broker-newgate\.mjs`/, "the new rendered copy collapsed onto its canonical with no edit to any report code");
     assert.match(md, /reconciliation: authored 3 \+ vendored 1 \+ rendered mirrors 2 = 6 analysed files/);
   } finally {
     rmSync(f.dir, { recursive: true, force: true });

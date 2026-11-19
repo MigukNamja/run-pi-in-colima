@@ -6,9 +6,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { renderedEntryPath } from "../../harness/lib/renderedentry.mjs";
 
-const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", ".sandcastle", "herdr-working.mjs");
+const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", ".sandcastle", "herdr", "herdr-working.mjs");
 const LIVE_TUI = renderedEntryPath("tui.mts");
-const TPL_HERDR_WORKING = resolve(import.meta.dirname, "..", "src", "herdr-working.mjs");
+const TPL_HERDR_WORKING = resolve(import.meta.dirname, "..", "src", "herdr", "herdr-working.mjs");
 const TPL_TUI_MTS = resolve(import.meta.dirname, "..", "..", "tui-run", "src", "tui.mts.tpl");
 
 const touch = (file, msFromNow) => utimesSync(file, new Date(), new Date(Date.now() + msFromNow));
@@ -29,7 +29,7 @@ function sessionFixture(dir, files) {
 test("shipped module exists live, byte-identical to the herdr folder source", () => {
   const live = readFileSync(LIVE_MODULE, "utf8");
   const source = readFileSync(TPL_HERDR_WORKING, "utf8");
-  assert.equal(live, source, "live .sandcastle/herdr-working.mjs must stay byte-identical to herdr/src/herdr-working.mjs");
+  assert.equal(live, source, "live .sandcastle/herdr/herdr-working.mjs must stay byte-identical to herdr/src/herdr/herdr-working.mjs");
 });
 
 test("M11: future-dated session file does not pin working", async () => {
@@ -83,7 +83,7 @@ test("tui.mts (live + folder source) uses the module; the buggy inline logic is 
   const live = readFileSync(LIVE_TUI, "utf8");
   const tpl = readFileSync(TPL_TUI_MTS, "utf8");
   for (const [name, src] of [["live tui.mts", live], ["tui.mts template", tpl]]) {
-    assert.match(src, /import \{ isSessionWorking(, sessionsDir)? \} from "\.\/herdr-working\.mjs";/, `${name} must import the module (sessionsDir joined in by #66's restore leg)`);
+    assert.match(src, /import \{ isSessionWorking(, sessionsDir)? \} from "\.\/herdr\/herdr-working\.mjs";/, `${name} must import the module (sessionsDir joined in by #66's restore leg)`);
     assert.match(src, /isSessionWorking\(\)/, `${name} must detect through the module`);
     assert.ok(!src.includes("Date.now() - newest < QUIET_MS"), `${name} must drop the signed-difference freshness check (M11)`);
     assert.ok(!src.includes('readdirSync(".sandcastle/pi-sessions")'), `${name} must drop the cwd-relative session dir (M12)`);

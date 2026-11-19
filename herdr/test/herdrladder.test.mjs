@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { LADDER_SRC, sleep, waitFor, harness, isRelease, reportsFor, seqOf } from "./herdrladder-fixture.mjs";
-const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", ".sandcastle", "herdr-ladder.mjs");
+const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", ".sandcastle", "herdr", "herdr-ladder.mjs");
 
 test("shipped module exists live, byte-identical to the herdr folder source", () => {
-  assert.ok(readFileSync(LIVE_MODULE).equals(readFileSync(LADDER_SRC)), "the live .sandcastle copy must be herdr/src/herdr-ladder.mjs's exact bytes");
+  assert.ok(readFileSync(LIVE_MODULE).equals(readFileSync(LADDER_SRC)), "the live .sandcastle copy must be herdr/src/herdr/herdr-ladder.mjs's exact bytes");
 });
 
 test("§5.1 tier sources: the broker keeps custom:pi-colima; the fallback is the RENAMED Wiring 1 source", async () => {

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { sleep, waitFor, startBroker, WD_A, WD_B, WD_EXISTS, fakeInspect, removalFixture } from "./herdrbroker-fixture.mjs";
-const BROKER_SRC = resolve(import.meta.dirname, "..", "src", "herdr-broker.mjs");
+const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("#329 watchdog: the sandbox id file naming a different container stops a confirmed broker (replacement, faster than two strikes)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));

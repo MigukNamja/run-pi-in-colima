@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const LIB = resolve(import.meta.dirname, "..", "..");
-const HAND_NAMED = ["herdr-working.mjs", "herdr-ladder.mjs", "tui.mts", "pipatch.mjs"];
+const HAND_NAMED = ["herdr/herdr-working.mjs", "herdr/herdr-ladder.mjs", "tui.mts", "pipatch.mjs"];
 
 const realNames = () => {
   const r = spawnSync("bash", ["-c", `source "${LIB}/shipmanifest.sh" && shipmanifest_rendered_entries`], { encoding: "utf8" });
@@ -22,7 +22,7 @@ set -u
 cd "${dir}"
 SCRIPT_DIR="${LIB}"
 shipmanifest_rendered_entries() { printf '%s\\n' ${names.map((n) => `'${n}'`).join(" ")}; }
-render_template() { printf '%s\\n' "$1" >> "${dir}/rendered.log"; : > "$1"; }
+render_template() { mkdir -p "\${1%/*}"; printf '%s\\n' "$1" >> "${dir}/rendered.log"; : > "$1"; }
 die() { printf 'die: %s\\n' "$*" >&2; exit 1; }
 info() { :; }
 PK_REQUIRED_LIST=""; MODEL_REF=m; THINKING=t; IMAGE=i
@@ -45,9 +45,9 @@ const uncovered = (names, rendered) => names.filter((n) => !rendered.includes(n)
 test("#704: the renderers take their names from the authority — a matching addition renders, a non-matching one fails coverage", () => {
   const real = realNames();
   assert.equal(real.length, 28);
-  const names = [...real, "herdr-broker-fake.mjs", "zzz-unmapped.mjs"];
+  const names = [...real, "herdr-broker/herdr-broker-fake.mjs", "zzz-unmapped.mjs"];
   const rendered = renderedBy(names);
-  assert.ok(rendered.includes("herdr-broker-fake.mjs"), "a module matching a selector is rendered");
+  assert.ok(rendered.includes("herdr-broker/herdr-broker-fake.mjs"), "a module matching a selector is rendered");
   assert.ok(!rendered.includes("zzz-unmapped.mjs"), "a name matching no selector is not rendered");
   for (const n of real.filter((x) => x !== "pipatch.mjs")) {
     assert.equal(rendered.filter((r) => r === n).length, 1, `${n} rendered exactly once`);

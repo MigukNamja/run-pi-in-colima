@@ -6,7 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import net from "node:net";
 import { PANE } from "./herdrbroker-fixture.mjs";
-const BROKER_SRC = resolve(import.meta.dirname, "..", "src", "herdr-broker.mjs");
+const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 function stubSlots(ctx) {
   for (const slot of ["rejectWith", "rejectAndClose", "handleHello", "handleRequest", "forwardAllowed", "refuseHeld", "reportSessionMeta", "pause", "resume", "onConnection", "watchdogTick"]) {

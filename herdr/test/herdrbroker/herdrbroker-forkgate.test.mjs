@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import net from "node:net";
 import { hello } from "./herdrbroker-fixture.mjs";
-const FORK = resolve(import.meta.dirname, "..", "..", ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts");
+const FORK = resolve(import.meta.dirname, "..", "..", "..", ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts");
 
 const FORK_GATE_ROWS = [
   { where: "fork", probe: /HERDR_INTEGRATION_VERSION=9/, why: "the official base version is pinned as the drift marker" },
@@ -59,12 +59,12 @@ test("fork review gate (§8 criterion 4): the diff vs the official extension sta
 });
 
 test("the fork is never host-synced — the installer cannot clobber the transport diff", () => {
-  const installer = readFileSync(resolve(import.meta.dirname, "..", "..", "bin", "init-repo.sh"), "utf8");
+  const installer = readFileSync(resolve(import.meta.dirname, "..", "..", "..", "bin", "init-repo.sh"), "utf8");
   const loose = installer.slice(installer.indexOf("LOOSE_EXTENSIONS=("), installer.indexOf("\n)", installer.indexOf("LOOSE_EXTENSIONS=(")));
   assert.match(installer.slice(installer.indexOf("\n)", installer.indexOf("LOOSE_EXTENSIONS=(")) + 1), /^\)\n/, "sanity: the slice ends at the array's own closing paren (the \\n) boundary), not a paren inside the comment block — a first-')' slice would land mid-comment and inspect nothing");
   assert.ok(!/"herdr-agent-state\.ts"/.test(loose.replace(/#.*$/gm, "")), "the fork must not be listed in LOOSE_EXTENSIONS (host sync would overwrite it)");
 
-  const slice = readFileSync(resolve(import.meta.dirname, "..", "..", "bin", "lib", "interactiveslicelib", "provision.sh"), "utf8");
+  const slice = readFileSync(resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "interactiveslicelib", "provision.sh"), "utf8");
   assert.match(slice, /cp -f "\$FORK_SRC" "\$FORK_REL"/, "an absent fork is provisioned from the installer's own checkout (#184)");
   assert.match(slice, /no fork to provision/, "a fork-less installer checkout refuses to provision (#184)");
   assert.match(slice, /! grep -q "REPO-OWNED FORK"/, "the installer asserts the fork's review-gate header survived");

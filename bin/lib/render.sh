@@ -5,6 +5,7 @@ render_template() {
   local dst="$1" src="$2" out kv name value pat
   [[ -f "$src" ]] || { printf 'ERROR: template not found: %s\n' "$src" >&2; return 1; }
   shift 2
+  [[ "$dst" != */* ]] || mkdir -p "${dst%/*}"
   out="$(cat "$src" && printf x)" || { printf 'ERROR: cannot read template: %s\n' "$src" >&2; return 1; }
   out="${out%x}"
   for kv in "$@"; do

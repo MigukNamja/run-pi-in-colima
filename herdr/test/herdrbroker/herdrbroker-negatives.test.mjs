@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import net from "node:net";
 import { PANE, SOURCE, AGENT, waitFor, talk, startBroker, hello, report } from "./herdrbroker-fixture.mjs";
-const BROKER_SRC = resolve(import.meta.dirname, "..", "src", "herdr-broker.mjs");
+const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("negatives: wrong token → unauthorized + close; a rogue greeting (no hello first) gets the same frame", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));

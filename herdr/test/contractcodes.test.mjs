@@ -82,7 +82,7 @@ function lineOf(text, index) {
 
 function deriveErrorFrameCodes(files) {
   const entries = [];
-  for (const path of Object.keys(files).filter((p) => /^herdr\/src\/[^/]+\.mjs$/.test(p)).sort()) {
+  for (const path of Object.keys(files).filter((p) => /^herdr\/src\/(?:[^/]+\/)?[^/]+\.mjs$/.test(p)).sort()) {
     const text = files[path];
     for (const m of text.matchAll(REPLY_HELPER_CALL)) {
       const name = m[2];
@@ -141,7 +141,7 @@ function assertInterfaceNames(folder, sectionText, entries, rationale) {
 function folderSources(folder) {
   const files = {};
   const dir = join(ROOT, folder, "src");
-  const names = readdirSync(dir).filter((f) => f.endsWith(".mjs")).sort();
+  const names = readdirSync(dir, { recursive: true }).filter((f) => f.endsWith(".mjs")).sort();
   const sources = readAllFiles(ROOT, names.map((f) => `${folder}/src/${f}`));
   for (const f of names) files[`${folder}/src/${f}`] = sources.get(`${folder}/src/${f}`).toString("utf8");
   return files;

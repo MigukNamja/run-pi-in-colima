@@ -1,8 +1,8 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sessionsDir } from "./herdr-working.mjs";
-import { startHerdrBroker } from "./herdr-broker.mjs";
+import { sessionsDir } from "./herdr/herdr-working.mjs";
+import { startHerdrBroker } from "./herdr-broker/herdr-broker.mjs";
 
 const BROKER_LOG = join(dirname(fileURLToPath(import.meta.url)), "logs", "herdr-broker.log");
 let brokerLogDirReady = false;

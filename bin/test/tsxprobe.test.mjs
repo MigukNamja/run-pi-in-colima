@@ -55,7 +55,7 @@ test("the probe actually exercises tsx on a real TS file, not just node", () => 
 
 
 test("all six tsx-spawning suites consult the shared probe", () => {
-  for (const [f, ...dir] of [["attachgate", "tui-run", "test"], ["commitgate", "comment-gate", "test"], ["commitgate-failures", "comment-gate", "test"], ["copycode", "payload"], ["herdrbroker-fork", "herdr", "test"], ["skilltool", "payload"]]) {
+  for (const [f, ...dir] of [["attachgate", "tui-run", "test"], ["commitgate", "comment-gate", "test"], ["commitgate-failures", "comment-gate", "test"], ["copycode", "payload"], ["herdrbroker-fork", "herdr", "test", "herdrbroker"], ["skilltool", "payload"]]) {
     const src = readFileSync(resolve(ROOT, ...dir, `${f}.test.mjs`), "utf8");
     assert.match(src, /tsx-runtime\.mjs/, `${f}.test.mjs must import the shared probe`);
     assert.match(src, /tsxSkipOption\(\)/, `${f}.test.mjs must compute the skip option through the probe`);
@@ -91,12 +91,12 @@ test("skilltool: exactly the six execute-matrix tests are tagged — the grep-le
 });
 
 test("herdrbroker: exactly the two #115 tests are tagged — everything else is tsx-free", () => {
-  const src = readFileSync(resolve(ROOT, "herdr", "test", "herdrbroker-fork.test.mjs"), "utf8");
+  const src = readFileSync(resolve(ROOT, "herdr", "test", "herdrbroker", "herdrbroker-fork.test.mjs"), "utf8");
   const tagged = src.match(/^test\("[^"]+", \{ skip: tsxSkip \}/gm) ?? [];
   assert.equal(tagged.length, 2, "two tagged");
   for (const line of tagged) assert.match(line, /#115:/, "only the driveFork tests import the real fork bytes via tsx");
   assert.match(src, /const tsxSkip = tsxSkipOption\(\);/, "the skip option is computed once per process");
-  const entry = readFileSync(resolve(ROOT, "herdr", "test", "herdrbroker.test.mjs"), "utf8");
+  const entry = readFileSync(resolve(ROOT, "herdr", "test", "herdrbroker", "herdrbroker.test.mjs"), "utf8");
   assert.doesNotMatch(entry, /tsxSkip/, "the entry suite is tsx-free — only the fork suite drives the tsx spawn path (#662's cleave)");
 });
 

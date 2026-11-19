@@ -2,19 +2,19 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { renderedEntryPath } from "../../harness/lib/renderedentry.mjs";
-const BROKER_SRC = resolve(import.meta.dirname, "..", "src", "herdr-broker.mjs");
-const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", ".sandcastle", "herdr-broker.mjs");
-const TPL_HERDR = resolve(import.meta.dirname, "..", "..", "tui-run", "src", "tui-herdr.mts.tpl");
-const TPL_SETUP = resolve(import.meta.dirname, "..", "..", "tui-run", "src", "tui-setup.mts.tpl");
-const LIVE_HERDR = resolve(import.meta.dirname, "..", "..", ".sandcastle", "tui-herdr.mts");
-const LIVE_SETUP = resolve(import.meta.dirname, "..", "..", ".sandcastle", "tui-setup.mts");
+import { renderedEntryPath } from "../../../harness/lib/renderedentry.mjs";
+const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
+const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", "..", ".sandcastle", "herdr-broker", "herdr-broker.mjs");
+const TPL_HERDR = resolve(import.meta.dirname, "..", "..", "..", "tui-run", "src", "tui-herdr.mts.tpl");
+const TPL_SETUP = resolve(import.meta.dirname, "..", "..", "..", "tui-run", "src", "tui-setup.mts.tpl");
+const LIVE_HERDR = resolve(import.meta.dirname, "..", "..", "..", ".sandcastle", "tui-herdr.mts");
+const LIVE_SETUP = resolve(import.meta.dirname, "..", "..", "..", ".sandcastle", "tui-setup.mts");
 const HERDR_SOURCES = [["tui-herdr.mts template", () => readFileSync(TPL_HERDR, "utf8")], ["live tui-herdr.mts", () => readFileSync(LIVE_HERDR, "utf8")]];
 const SETUP_SOURCES = [["tui-setup.mts template", () => readFileSync(TPL_SETUP, "utf8")], ["live tui-setup.mts", () => readFileSync(LIVE_SETUP, "utf8")]];
 const TUI_ENTRY = renderedEntryPath("tui.mts");
 
 test("shipped module exists live, byte-identical to the herdr folder source", () => {
-  assert.equal(readFileSync(LIVE_MODULE, "utf8"), readFileSync(BROKER_SRC, "utf8"), "live .sandcastle/herdr-broker.mjs must stay byte-identical to herdr/src/herdr-broker.mjs");
+  assert.equal(readFileSync(LIVE_MODULE, "utf8"), readFileSync(BROKER_SRC, "utf8"), "live .sandcastle/herdr-broker/herdr-broker.mjs must stay byte-identical to herdr/src/herdr-broker/herdr-broker.mjs");
 });
 
 test("§4 wiring: the herdr channel feeds the broker the host session dir, the sandbox-id path, and baked TERM/COLORTERM", () => {

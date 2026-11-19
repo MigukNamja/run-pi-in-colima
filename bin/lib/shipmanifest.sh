@@ -51,25 +51,25 @@ HOST_ONLY_FOLDERS=(
 )
 
 RENDERED_SERVICE_MODULES=(
-  "herdr-broker.mjs"
-  "herdr-broker-auth.mjs"
-  "herdr-broker-connection.mjs"
-  "herdr-broker-context.mjs"
-  "herdr-broker-inspect.mjs"
-  "herdr-broker-listen.mjs"
-  "herdr-broker-pause.mjs"
-  "herdr-broker-report.mjs"
-  "herdr-broker-request.mjs"
-  "herdr-broker-resume.mjs"
-  "herdr-broker-session-meta.mjs"
-  "herdr-broker-upstream.mjs"
-  "herdr-broker-watchdog.mjs"
-  "herdr-broker-wire.mjs"
-  "herdr-ladder-channel.mjs"
-  "herdr-ladder-tier.mjs"
-  "herdr-ladder-wire.mjs"
-  "herdr-ladder.mjs"
-  "herdr-working.mjs"
+  "herdr-broker/herdr-broker.mjs"
+  "herdr-broker/herdr-broker-auth.mjs"
+  "herdr-broker/herdr-broker-connection.mjs"
+  "herdr-broker/herdr-broker-context.mjs"
+  "herdr-broker/herdr-broker-inspect.mjs"
+  "herdr-broker/herdr-broker-listen.mjs"
+  "herdr-broker/herdr-broker-pause.mjs"
+  "herdr-broker/herdr-broker-report.mjs"
+  "herdr-broker/herdr-broker-request.mjs"
+  "herdr-broker/herdr-broker-resume.mjs"
+  "herdr-broker/herdr-broker-session-meta.mjs"
+  "herdr-broker/herdr-broker-upstream.mjs"
+  "herdr-broker/herdr-broker-watchdog.mjs"
+  "herdr-broker/herdr-broker-wire.mjs"
+  "herdr/herdr-ladder-channel.mjs"
+  "herdr/herdr-ladder-tier.mjs"
+  "herdr/herdr-ladder-wire.mjs"
+  "herdr/herdr-ladder.mjs"
+  "herdr/herdr-working.mjs"
   "pipatch.mjs"
   "tui.mts"
   "tui-setup.mts"
@@ -102,7 +102,7 @@ shipmanifest_service_source() {
   case "$1" in
     proxylifecycle.mjs|proxylifecycle-shared.mjs|proxylifecycle-derive.mjs|proxylifecycle-store.mjs|proxylifecycle-config.mjs|proxylifecycle-validate.mjs|proxylifecycle-docker.mjs|proxylifecycle-postmortem.mjs|proxylifecycle-lifecycle.mjs|proxylifecycle-migrate.mjs|proxylifecycle-bootstrap.mjs|proxylifecycle-smoke.mjs|proxylifecycle-cli.mjs|forwards.mjs) printf 'credential-proxy\n' ;;
     afkqueue.mjs|afkq/afkq-*.mjs|afksync.mjs|afksync/afksync-*.mjs|afklock.mjs|diffcov.mjs|diffcovscope.mjs|diffcovdiff.mjs|diffcovjudge.mjs|diffcovpass.mjs|diffcovrefuse.mjs|diffcovmoved.mjs|diffcovremoved.mjs|diffcovtrailers.mjs|diffcovmovedscope.mjs|freeids.mjs|freeidsglobals.mjs|freeidsparse.mjs|freeidsscope.mjs|humanonlymounts.mjs|humanonlydenial.mjs|sessionrecord.mjs|watchdogcapture.mjs|watchdog-sample.mjs|watchdogproc.mjs|watchdogtree.mjs|watchdogevidence.mjs|watchdogreport.mjs|afkblame.mjs|afkparked.mjs|afkred.mjs|afkparkrelabel.mjs|afkparkdecline.mjs|afkparkflow.mjs|afkepilogue.mjs|afkgit.mjs|afkgatemount.mjs|afkbugbody.mjs|afkmergebug.mjs|afkoutcome.mjs|afkpick.mjs|afkdeepgate.mjs) printf 'afk-run\n' ;;
-    herdr-*.mjs) printf 'herdr\n' ;;
+    herdr/herdr-*.mjs|herdr-broker/herdr-broker*.mjs) printf 'herdr\n' ;;
     tui.mts|tui-*.mts|pipatch.mjs) printf 'tui-run\n' ;;
     vmguard*.mjs) printf 'vmguard\n' ;;
     *) printf '.sandcastle\n' ;;

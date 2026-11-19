@@ -10,7 +10,7 @@ import { tplSha } from "../../../harness/lib/tplsha.mjs";
 import { copyProxyFamily } from "../../../harness/lib/proxymodules.mjs";
 import { writeStampValues, seedTsx } from "../../../harness/lib/stampvalues.mjs";
 
-const TUI_SH = resolve(import.meta.dirname, "..", "..", "..", "bin", "tui.sh");
+const TUI_SH = resolve(import.meta.dirname, "..", "..", "tui.sh");
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 
 function rmFixtureSync(p) {
@@ -20,24 +20,24 @@ function rmFixtureSync(p) {
     return;
   }
 }
-const AFK_SH = resolve(import.meta.dirname, "..", "..", "..", "bin", "afk.sh");
-const TPL_TUI_SH = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "tpl", "tui.sh.tpl");
-const ENVCHECK = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "envcheck.sh");
-const ENVLIB = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "envchecklib");
-const LAUNCHERLIB = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "launcherlib.sh");
-const HERDRRELEASE = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "herdrrelease.sh");
-const IMAGEBUILD = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "imagebuild.sh");
-const PIMIRROR = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "pimirror.sh");
-const NODEDEPS = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "nodedeps.sh");
-const TSNAME = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "tsname.sh");
-const AFKSYNC = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afksync.sh");
-const AFKLOG = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afklog.awk");
-const AFKREPORT = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afkreport.sh");
-const AFKLOGROTATE = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afklogrotate.sh");
-const RUNLOG = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afkrunlog.sh");
-const ADVISORSTAGE = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "advisorstage.sh");
-const SECRETGATE = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "secretgate.sh");
-const SEAMCONTRACT = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "seamcontract.sh");
+const AFK_SH = resolve(import.meta.dirname, "..", "..", "afk.sh");
+const TPL_TUI_SH = resolve(import.meta.dirname, "..", "tpl", "tui.sh.tpl");
+const ENVCHECK = resolve(import.meta.dirname, "..", "envcheck.sh");
+const ENVLIB = resolve(import.meta.dirname, "..", "envchecklib");
+const LAUNCHERLIB = resolve(import.meta.dirname, "..", "launcherlib.sh");
+const HERDRRELEASE = resolve(import.meta.dirname, "..", "herdrrelease.sh");
+const IMAGEBUILD = resolve(import.meta.dirname, "..", "imagebuild.sh");
+const PIMIRROR = resolve(import.meta.dirname, "..", "pimirror.sh");
+const NODEDEPS = resolve(import.meta.dirname, "..", "nodedeps.sh");
+const TSNAME = resolve(import.meta.dirname, "..", "tsname.sh");
+const AFKSYNC = resolve(import.meta.dirname, "..", "afksync.sh");
+const AFKLOG = resolve(import.meta.dirname, "..", "afklog.awk");
+const AFKREPORT = resolve(import.meta.dirname, "..", "afkreport.sh");
+const AFKLOGROTATE = resolve(import.meta.dirname, "..", "afklogrotate.sh");
+const RUNLOG = resolve(import.meta.dirname, "..", "afkrunlog.sh");
+const ADVISORSTAGE = resolve(import.meta.dirname, "..", "advisorstage.sh");
+const SECRETGATE = resolve(import.meta.dirname, "..", "secretgate.sh");
+const SEAMCONTRACT = resolve(import.meta.dirname, "..", "seamcontract.sh");
 
 const sha256 = (s) => createHash("sha256").update(s).digest("hex");
 const TUI_MTS = 'import { interactive } from "@ai-hero/sandcastle";\ninteractive({ docker: { imageName: "sandcastle:keygate" } });\n';
@@ -79,13 +79,13 @@ function sandbox(envContent, storeOpts = {}) {
   copyFileSync(ENVCHECK, join(dir, "bin", "lib", "envcheck.sh"));
   cpSync(ENVLIB, join(dir, "bin", "lib", "envchecklib"), { recursive: true });
   copyFileSync(HERDRRELEASE, join(dir, "bin", "lib", "herdrrelease.sh"));
-  copyFileSync(IMAGEBUILD, join(dir, "bin", "lib", "imagebuild.sh")); copyFileSync(resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "repowisepin.sh"), join(dir, "bin", "lib", "repowisepin.sh"));
-  copyFileSync(PIMIRROR, join(dir, "bin", "lib", "pimirror.sh")); cpSync(join(import.meta.dirname, "..", "..", "..", "bin", "lib", "pimirrorlib"), join(dir, "bin", "lib", "pimirrorlib"), { recursive: true }); writeStampValues(join(dir, "bin", "lib", "pimirrorlib")); cpSync(join(import.meta.dirname, "..", "..", "..", "bin", "lib", "imagebuildlib"), join(dir, "bin", "lib", "imagebuildlib"), { recursive: true });
-  copyFileSync(NODEDEPS, join(dir, "bin", "lib", "nodedeps.sh")); copyFileSync(resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "platform.sh"), join(dir, "bin", "lib", "platform.sh"));
+  copyFileSync(IMAGEBUILD, join(dir, "bin", "lib", "imagebuild.sh")); copyFileSync(resolve(import.meta.dirname, "..", "repowisepin.sh"), join(dir, "bin", "lib", "repowisepin.sh"));
+  copyFileSync(PIMIRROR, join(dir, "bin", "lib", "pimirror.sh")); cpSync(join(import.meta.dirname, "..", "pimirrorlib"), join(dir, "bin", "lib", "pimirrorlib"), { recursive: true }); writeStampValues(join(dir, "bin", "lib", "pimirrorlib")); cpSync(join(import.meta.dirname, "..", "imagebuildlib"), join(dir, "bin", "lib", "imagebuildlib"), { recursive: true });
+  copyFileSync(NODEDEPS, join(dir, "bin", "lib", "nodedeps.sh")); copyFileSync(resolve(import.meta.dirname, "..", "platform.sh"), join(dir, "bin", "lib", "platform.sh"));
   copyFileSync(TSNAME, join(dir, "bin", "lib", "tsname.sh"));
   copyFileSync(AFKSYNC, join(dir, "bin", "lib", "afksync.sh"));
   copyFileSync(AFKLOG, join(dir, "bin", "lib", "afklog.awk"));
-  copyFileSync(AFKREPORT, join(dir, "bin", "lib", "afkreport.sh")); cpSync(join(import.meta.dirname, "..", "..", "..", "bin", "lib", "afkreportlib"), join(dir, "bin", "lib", "afkreportlib"), { recursive: true });
+  copyFileSync(AFKREPORT, join(dir, "bin", "lib", "afkreport.sh")); cpSync(join(import.meta.dirname, "..", "afkreportlib"), join(dir, "bin", "lib", "afkreportlib"), { recursive: true });
   copyFileSync(AFKLOGROTATE, join(dir, "bin", "lib", "afklogrotate.sh"));
   copyFileSync(RUNLOG, join(dir, "bin", "lib", "afkrunlog.sh"));
   copyFileSync(ADVISORSTAGE, join(dir, "bin", "lib", "advisorstage.sh"));

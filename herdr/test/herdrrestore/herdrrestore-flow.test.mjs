@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { PANE, SOURCE, AGENT, CONTAINER, sleep, awaitFrames, startBroker, report, isSessionFrame, connectAndReport } from "./herdrrestore-fixture.mjs";
-const BROKER_SRC = resolve(import.meta.dirname, "..", "src", "herdr-broker.mjs");
+const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("§4.3 session metadata flows AFTER the first accepted state report, host-path ref + sh -c argv", async () => {
   const modDir = mkdtempSync(join(tmpdir(), "herdrrestore-"));

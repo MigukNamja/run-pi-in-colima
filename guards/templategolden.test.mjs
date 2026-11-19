@@ -14,20 +14,20 @@ const HERDR_SRC = resolve(import.meta.dirname, "..", "herdr", "src");
 const TUI_RUN_SRC = resolve(import.meta.dirname, "..", "tui-run", "src");
 
 const BROKER_MODULES = [
-  "herdr-broker.mjs",
-  "herdr-broker-auth.mjs",
-  "herdr-broker-connection.mjs",
-  "herdr-broker-context.mjs",
-  "herdr-broker-inspect.mjs",
-  "herdr-broker-listen.mjs",
-  "herdr-broker-pause.mjs",
-  "herdr-broker-report.mjs",
-  "herdr-broker-request.mjs",
-  "herdr-broker-resume.mjs",
-  "herdr-broker-session-meta.mjs",
-  "herdr-broker-upstream.mjs",
-  "herdr-broker-watchdog.mjs",
-  "herdr-broker-wire.mjs",
+  "herdr-broker/herdr-broker.mjs",
+  "herdr-broker/herdr-broker-auth.mjs",
+  "herdr-broker/herdr-broker-connection.mjs",
+  "herdr-broker/herdr-broker-context.mjs",
+  "herdr-broker/herdr-broker-inspect.mjs",
+  "herdr-broker/herdr-broker-listen.mjs",
+  "herdr-broker/herdr-broker-pause.mjs",
+  "herdr-broker/herdr-broker-report.mjs",
+  "herdr-broker/herdr-broker-request.mjs",
+  "herdr-broker/herdr-broker-resume.mjs",
+  "herdr-broker/herdr-broker-session-meta.mjs",
+  "herdr-broker/herdr-broker-upstream.mjs",
+  "herdr-broker/herdr-broker-watchdog.mjs",
+  "herdr-broker/herdr-broker-wire.mjs",
 ];
 
 const MODEL_REF = "greenpt/glm-5.3-flash";
@@ -127,7 +127,7 @@ function render(tpl, values = []) {
   return { bytes: readFileSync(dst), cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
-const goldenBytes = (name) => readFileSync(join(FIXTURES, name));
+const goldenBytes = (name) => readFileSync(join(FIXTURES, name.split("/").pop()));
 
 test("afk.sh renders byte-identical to the heredoc generator's output (#357: no key-name render value)", () => {
   const { bytes, cleanup } = render(join(TPL_DIR, "afk.sh.tpl"));
@@ -148,7 +148,7 @@ test("tui.sh renders byte-identical to the heredoc generator's output (#357: no 
 });
 
 test("herdr-working.mjs renders byte-identical to the heredoc generator's output (folder source)", () => {
-  const { bytes, cleanup } = render(join(HERDR_SRC, "herdr-working.mjs"));
+  const { bytes, cleanup } = render(join(HERDR_SRC, "herdr/herdr-working.mjs"));
   try {
     assert.ok(bytes.equals(goldenBytes("herdr-working.mjs.golden")), "herdr-working.mjs render drifted");
   } finally {
@@ -156,7 +156,7 @@ test("herdr-working.mjs renders byte-identical to the heredoc generator's output
   }
 });
 
-for (const name of ["herdr-ladder-wire.mjs", "herdr-ladder-tier.mjs", "herdr-ladder-channel.mjs"]) {
+for (const name of ["herdr/herdr-ladder-wire.mjs", "herdr/herdr-ladder-tier.mjs", "herdr/herdr-ladder-channel.mjs"]) {
   test(`${name} renders byte-identical to its frozen golden (#662, folder source)`, (t) => {
     const { bytes, cleanup } = render(join(HERDR_SRC, name));
     t.after(cleanup);
@@ -177,10 +177,10 @@ for (const name of BROKER_MODULES) {
 }
 
 test("herdr-ladder.mjs renders byte-identical to the frozen golden (#67, folder source)", () => {
-  const { bytes, cleanup } = render(join(HERDR_SRC, "herdr-ladder.mjs"));
+  const { bytes, cleanup } = render(join(HERDR_SRC, "herdr/herdr-ladder.mjs"));
   try {
     assert.ok(bytes.equals(goldenBytes("herdr-ladder.mjs.golden")), "herdr-ladder.mjs render drifted");
-    assert.ok(bytes.equals(readFileSync(join(LIVE, "herdr-ladder.mjs"))), "herdr-ladder.mjs render diverged from the live provisioned copy");
+    assert.ok(bytes.equals(readFileSync(join(LIVE, "herdr/herdr-ladder.mjs"))), "herdr-ladder.mjs render diverged from the live provisioned copy");
   } finally {
     cleanup();
   }
@@ -466,14 +466,14 @@ test("every template file has a frozen golden (and vice versa)", () => {
     assert.ok(existsSync(join(FIXTURES, g)), `golden missing: ${g}`);
   }
   const folderSources = [
-    [HERDR_SRC, "herdr-working.mjs", "herdr/src"],
+    [HERDR_SRC, "herdr/herdr-working.mjs", "herdr/src"],
     ...BROKER_MODULES.map((name) => [HERDR_SRC, name, "herdr/src"]),
-    [HERDR_SRC, "herdr-ladder.mjs", "herdr/src"],
-    ...["herdr-ladder-wire.mjs", "herdr-ladder-tier.mjs", "herdr-ladder-channel.mjs"].map((name) => [HERDR_SRC, name, "herdr/src"]),
+    [HERDR_SRC, "herdr/herdr-ladder.mjs", "herdr/src"],
+    ...["herdr/herdr-ladder-wire.mjs", "herdr/herdr-ladder-tier.mjs", "herdr/herdr-ladder-channel.mjs"].map((name) => [HERDR_SRC, name, "herdr/src"]),
     [TUI_RUN_SRC, "tui.mts.tpl", "tui-run/src"],
   ];
   for (const [srcDir, s, rel] of folderSources) {
-    const g = `${s.replace(/\.tpl$/, "")}.golden`;
+    const g = `${s.split("/").pop().replace(/\.tpl$/, "")}.golden`;
     assert.ok(existsSync(join(srcDir, s)), `folder source missing: ${rel}/${s}`);
     assert.ok(existsSync(join(FIXTURES, g)), `golden missing: ${g}`);
   }
