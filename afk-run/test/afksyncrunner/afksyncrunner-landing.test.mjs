@@ -19,8 +19,8 @@ test("the rebase path announces the wait before it starts: one console-visible l
     const line = stderr.split("\n").find((l) => l.includes("testing the rebased tree"));
     assert.ok(line, `the wait is announced before the silent gate:\n${stderr}`);
     assert.match(line, /^==> The AFK run/, "the console filter admits only `==> The AFK run` lines — an unprefixed line is invisible on the terminal");
-    assert.match(stderr, /afk\/staging rebases onto the host tip/);
-    assert.match(stderr, /one attempt/, "the line names the one-attempt rule itself");
+    assert.match(stderr, /afk\/staging rebases onto main's tip/);
+    assert.match(stderr, /one gated attempt/, "the line names the one-attempt rule itself");
     assert.match(stderr, /up to 7s each/, "the bound is the gate's own timeoutSecs, never an invented number");
     assert.ok(stderr.indexOf(line) < stderr.indexOf("landed by fast-forward"), "the announcement precedes the verdict, not the other way round");
   } finally {

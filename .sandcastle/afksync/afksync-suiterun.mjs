@@ -1,6 +1,7 @@
 import { hostToolGap, hostToolGapRefusal } from "./afksync-base.mjs";
 import { runGateCommand } from "./afksync-bounded.mjs";
 import { domainStatusTable } from "./afksync-domains.mjs";
+import { fitBlock } from "../afkq-consoleline.mjs";
 import { egressPlanArgv, suiteEnv } from "./afksync-egress.mjs";
 
 export function suiteFailRefusal({ r, gate, logPath, full, tail }) {
@@ -27,7 +28,7 @@ export async function runMergedSuite({ wt, gate, logPath, verifyLog = null, deny
 
 export function gateProgressLine({ branch, hostBranch, gate, ff, rebase = false }) {
   const what = rebase ? "rebased" : ff ? "whole" : "merged";
-  const rebaseLine = rebase ? `==> The AFK run's sync: ${branch} rebases onto the host tip (one attempt).\n` : "";
+  const rebaseLine = rebase ? `${fitBlock(`==> The AFK run's sync: ${branch} rebases onto ${hostBranch}'s tip (one gated attempt).`)}\n` : "";
   return (
     `==> The AFK run's sync is testing the ${what} tree before landing.\n` +
     rebaseLine +
