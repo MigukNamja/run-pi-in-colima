@@ -64,7 +64,7 @@ test("#606 a red-suite baseline files one repair issue and buys exactly one repa
     assert.equal(r.exitCode, 0, err);
     assert.deepEqual(r.summary, { landed: 2, skipped: 0, absorbed: 0, failed: 0 }, "the repair run and the ticket session both landed");
     assert.equal(baselineLines(err).length, 1, "no re-baseline tonight — the boundary's green run is the evidence");
-    assert.match(err, /==> AFK baseline: [0-9a-f]{12} · red-suite · \d+s · failed: vito\/back-end/);
+    assert.match(err, /==> AFK baseline: [0-9a-f]{12} · red-suite · \d+s · failed: suite:vito\/back-end/);
     assert.match(err, /filed repair issue #400 and buying the invocation's one repair run/);
     assert.match(err, /the main-red repair landed via the boundary — the whole-tree gate's green run is tonight's evidence; the night proceeds \(no re-baseline\)/);
     assert.match(err, /==> AFK probe:/, "the night proceeds past the container probe");

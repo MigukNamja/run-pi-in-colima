@@ -104,7 +104,7 @@ test("#606 a repair that does not go green lands nothing: no publish, one refusa
     assert.equal(baselineLines(err).length, 1);
     const rec = baselineRecordOf(h);
     assert.equal(rec.verdict, "red-suite");
-    assert.deepEqual(rec.failing, { step: "suite", domain: "vito/back-end", install: null, actor: "host" });
+    assert.deepEqual(rec.failing, { step: "suite", steps: ["suite"], domain: "vito/back-end", findings: {}, label: "suite:vito/back-end", install: null, actor: "host" });
     assert.deepEqual(rec.census, { suite: { outcome: "fail", install: null } });
     assert.equal(rec.logs.length, 1, "a red baseline keeps its captured log");
     assert.equal(gh.creates.length, 2, "the repair issue and the exit funnel's merge-blocked bug for the stranded fix");

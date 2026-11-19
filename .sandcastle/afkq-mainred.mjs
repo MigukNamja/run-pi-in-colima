@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { sessionBoundary } from "./afksync.mjs";
 import { workReachedBoundary } from "./afkoutcome.mjs";
 import { OUTBOX_FILE } from "./afkq-constants.mjs";
+import { readFileSync } from "node:fs";
 import { postAgentNote } from "./afkq-gh.mjs";
 import { mainRedEvidence, mainRedIssueBody, mainRedRefusalComment, mainRedTitle } from "./afkq-mainred-evidence.mjs";
 import { runSession } from "./afkq-session.mjs";
@@ -29,7 +30,7 @@ export function buildMainRedRepairPrompt({ issueNumber, evidence = [], recentCom
     "",
     "Your job:",
     "",
-    "1. Reproduce the failures in this worktree (`npm test`, or the failing suites the evidence names) and fix them — the smallest change that turns the whole tree green.",
+    "1. Reproduce the failures with the pinned command the evidence names (its `VERIFY_BASE`/`VERIFY_HEAD` carry the baseline's range) — never a bare `npm run verify` or `npm test`, which judge this worktree's own range and can pass on a tree the baseline called red — and fix them: the smallest change that turns the whole tree green. If the evidence has no pinned command, use the failing suites it names.",
     `2. Commit on the staging branch with the subject \`main-red: <what changed>\` — NEVER a \`#<n>:\` subject: the boundary derives ticket closure from \`#<n>:\` prefixes, and a borrowed number would silently close a ticket this repair only patched.`,
     `3. End the session. The boundary's whole-tree gate re-judges the tree and lands on green; a repair that does not go green lands nothing, and the refusal is attached to issue #${n}.`,
     "",
@@ -69,12 +70,16 @@ export async function runRepairSessionAndSync({ root, gh, turn, errOut, out, iss
     hooks: turn.hooks,
   });
   out.write(`${setupStatusLine(outboxDir)}\n`);
+  let agentNote = "";
+  try {
+    agentNote = readFileSync(join(outboxDir, OUTBOX_FILE(issueNumber)), "utf8");
+  } catch {}
   await postAgentNote({ gh, outboxDir, number: issueNumber, errOut });
   const turnError = rejected ? null : await finalTurnError(turn.agent, root, runResult);
   if (rejected || turnError) {
     errOut.write(`AFK queue: the ${what} repair session ${rejected ? "was rejected" : `errored in its final turn (${turnError})`} — the boundary still judges what it committed.\n`);
   }
-  return await sessionBoundary({ ...turn.syncArgs, deleteOnSuccess: true });
+  return { ...(await sessionBoundary({ ...turn.syncArgs, deleteOnSuccess: true })), agentNote };
 }
 
 export function landedMainRedRepair({ sync, summary, state, errOut, issueNumber }) {

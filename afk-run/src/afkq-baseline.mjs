@@ -1,18 +1,18 @@
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { runBounded } from "./afksync.mjs";
-import { gitOut } from "./afkgit.mjs";
-import { classifyBaselineAttempt } from "./afkq-baselineparse.mjs";
+import { classifyBaselineAttempt, failedLabel } from "./afkq-baselineparse.mjs";
+import { rangeEnv, resolveBaselineRange } from "./afkq-baselinerange.mjs";
 import { baselineLine, clearOverrunStreak, handleBaselineOverrun, writeRecordFile } from "./afkq-baselinerecord.mjs";
 import { BASELINE_RECORD, BASELINE_TARGET_SECS } from "./afkq-constants.mjs";
 
 export const BASELINE_OVERRUN_RECORD = "host-baseline-overruns.json";
 
-export async function runBaselineAttempt({ root, gate, attempt, stamp, now }) {
+export async function runBaselineAttempt({ root, gate, attempt, stamp, now, range }) {
   const log = join(".sandcastle", "logs", `baseline-${stamp}-a${attempt}.log`);
   const startedAt = new Date(now()).toISOString();
   const started = now();
-  const r = await runBounded(root, gate.argv, gate.timeoutSecs, join(root, log), { ...process.env, CI: "true" });
+  const r = await runBounded(root, gate.argv, gate.timeoutSecs, join(root, log), { ...process.env, CI: "true", ...rangeEnv(range) });
   const durationSecs = Math.round((now() - started) / 1000);
   let output = "";
   try {
@@ -26,12 +26,12 @@ export function misconfiguredBaselineVerdict(gate) {
   return { verdict: "red-suite", kind: "suite", step: null, domain: null, install: null, note: "misconfigured baseline gate", parsed: { census: {}, failing: null, contractFailed: false } };
 }
 
-export async function runBaselineAttempts({ root, gate, now, errOut }) {
+export async function runBaselineAttempts({ root, gate, now, errOut, range }) {
   const attempts = [];
   let last = null;
   const stamp = new Date(now()).toISOString().replace(/[:.]/g, "-");
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const a = await runBaselineAttempt({ root, gate, attempt, stamp, now });
+    const a = await runBaselineAttempt({ root, gate, attempt, stamp, now, range });
     const cls = classifyBaselineAttempt(a);
     attempts.push({ verdict: cls.verdict, durationSecs: a.durationSecs, startedAt: a.startedAt, finishedAt: a.finishedAt, log: a.log });
     last = { ...cls, durationSecs: a.durationSecs };
@@ -43,13 +43,20 @@ export async function runBaselineAttempts({ root, gate, now, errOut }) {
 
 export function baselineFailing(last) {
   if (last.verdict === "green" || last.verdict === "unknown") return null;
-  return { step: last.step ?? (last.verdict === "red-suite" ? "suite" : null), domain: last.domain, install: last.install, actor: last.actor ?? "host" };
+  if (last.verdict !== "red-suite") return { step: last.step ?? null, domain: last.domain, install: last.install, actor: last.actor ?? "host" };
+  const steps = last.steps ?? [];
+  const suitePassed = last.parsed?.census?.suite?.outcome === "pass";
+  const label = failedLabel({ domain: last.domain, steps, suitePassed });
+  return { step: last.step ?? null, steps, domain: last.domain, findings: last.parsed?.findings ?? {}, label, install: last.install, actor: last.actor ?? "host" };
 }
 
-export function baselineRecord({ sha, targetSecs, now, attempts, last, overTarget, failing }) {
+export function baselineRecord({ sha, targetSecs, now, attempts, last, overTarget, failing, range }) {
   return {
     ranAt: attempts[0]?.startedAt ?? new Date(now()).toISOString(),
     sha,
+    baseSha: range?.baseSha ?? null,
+    headSha: range?.headSha ?? null,
+    lastGreenSha: last.verdict === "green" ? sha : range?.lastGreenSha ?? null,
     verdict: last.verdict,
     durationSecs: last.durationSecs ?? 0,
     targetSecs,
@@ -67,7 +74,7 @@ export function capabilityRefusalDetail(last, failing) {
 }
 
 export function suiteRefusalDetail(last, failing) {
-  return `failed: ${failing?.domain ?? "suite"}${last.note ? ` (${last.note})` : ""}`;
+  return `failed: ${failing?.label ?? failedLabel({ domain: failing?.domain, steps: failing?.steps })}${last.note ? ` (${last.note})` : ""}`;
 }
 
 export function noVerdictRefusalDetail(last, retried) {
@@ -95,17 +102,18 @@ export async function runHostBaseline({ root, gate, gh, now, errOut }) {
   const recordPath = join(root, ".sandcastle", BASELINE_RECORD);
   const overrunPath = join(root, ".sandcastle", BASELINE_OVERRUN_RECORD);
   mkdirSync(join(root, ".sandcastle", "logs"), { recursive: true });
-  const sha = gitOut(["rev-parse", "HEAD"], root) ?? "unknown";
+  const range = resolveBaselineRange(root);
+  const sha = range.headSha;
   const misconfigured = misconfiguredBaselineVerdict(gate);
   const { attempts, last } = misconfigured
     ? { attempts: [], last: misconfigured }
-    : await runBaselineAttempts({ root, gate, now, errOut });
+    : await runBaselineAttempts({ root, gate, now, errOut, range });
   const targetSecs = gate?.targetSecs ?? BASELINE_TARGET_SECS;
   const overTarget = attempts.length > 0 && last.durationSecs > targetSecs;
   if (!overTarget) clearOverrunStreak(overrunPath);
   const failing = baselineFailing(last);
   const retried = attempts.length > 1;
-  const record = baselineRecord({ sha, targetSecs, now, attempts, last, overTarget, failing });
+  const record = baselineRecord({ sha, targetSecs, now, attempts, last, overTarget, failing, range });
   writeRecordFile(recordPath, record);
   errOut.write(`${baselineLine({ sha, verdict: last.verdict, durationSecs: record.durationSecs, failing, note: last.note, retried })}\n`);
   if (overTarget) await handleBaselineOverrun({ path: overrunPath, gh, record, targetSecs, errOut });

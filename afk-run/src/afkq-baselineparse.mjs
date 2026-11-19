@@ -1,5 +1,6 @@
 import { hostToolGap } from "./afksync.mjs";
 import { BASELINE_TARGET_SECS } from "./afkq-constants.mjs";
+import { boundedFindings, failedLabel, failingStepNames } from "./afkq-baselinerange.mjs";
 
 export const BASELINE_BOUND_FALLBACK_SECS = 600;
 
@@ -23,7 +24,7 @@ export function defaultBaselineGate(env = process.env) {
 }
 
 export function baselineLineState() {
-  return { census: {}, headers: new Set(), reds: [], failures: [], current: null, contractFailed: false };
+  return { census: {}, headers: new Set(), reds: [], failures: [], stepLines: {}, current: null, contractFailed: false };
 }
 
 export function applyBaselineHeader(st, header) {
@@ -47,25 +48,35 @@ export function applyBaselineVerdict(st, match) {
   }
 }
 
+export function applyBaselineLine(st, raw) {
+  const header = BASELINE_STEP_HEADER.exec(raw);
+  if (header) return applyBaselineHeader(st, header);
+  const verdict = BASELINE_VERDICT_LINE.exec(raw);
+  if (verdict) return applyBaselineVerdict(st, verdict);
+  const contract = BASELINE_CONTRACT_LINE.exec(raw);
+  if (contract) {
+    if (contract[1] === "FAIL") st.contractFailed = true;
+    return;
+  }
+  if (st.current !== null && raw.trim()) (st.stepLines[st.current] ??= []).push(raw.trim());
+}
+
+export function baselineFindings(st) {
+  const findings = {};
+  for (const [step, v] of Object.entries(st.census)) {
+    if (v.outcome === "fail" && step !== "suite" && st.stepLines[step]?.length) findings[step] = boundedFindings(st.stepLines[step]);
+  }
+  return findings;
+}
+
 export function parseBaselineOutput(output) {
   const st = baselineLineState();
-  for (const raw of String(output ?? "").split("\n")) {
-    const header = BASELINE_STEP_HEADER.exec(raw);
-    if (header) {
-      applyBaselineHeader(st, header);
-      continue;
-    }
-    const verdict = BASELINE_VERDICT_LINE.exec(raw);
-    if (verdict) {
-      applyBaselineVerdict(st, verdict);
-      continue;
-    }
-    const contract = BASELINE_CONTRACT_LINE.exec(raw);
-    if (contract && contract[1] === "FAIL") st.contractFailed = true;
-  }
+  for (const raw of String(output ?? "").split("\n")) applyBaselineLine(st, raw);
   const { census, headers, reds, failures, contractFailed } = st;
-  return { census, failing: reds.find((name) => !headers.has(name)) ?? null, contractFailed, failures };
+  return { census, failing: reds.find((name) => !headers.has(name)) ?? null, contractFailed, failures, findings: baselineFindings(st) };
 }
+
+export { failedLabel, failingStepNames };
 
 export function capabilityActor(step) {
   return step === CONTAINER_CANARY_STEP ? "container" : "host";
@@ -85,7 +96,8 @@ export function unknownClassification({ status, timedOut, error, parsed }) {
 }
 
 export function suiteClassification(parsed) {
-  return { verdict: "red-suite", kind: "suite", step: null, domain: parsed.failing ?? (parsed.contractFailed ? "contract group" : null), install: null, actor: "host", note: null, parsed };
+  const steps = failingStepNames(parsed);
+  return { verdict: "red-suite", kind: "suite", step: steps[0] ?? null, steps, domain: parsed.failing ?? (parsed.contractFailed ? "contract group" : null), install: null, actor: "host", note: null, parsed };
 }
 
 export function classifyBaselineAttempt({ status, timedOut, error, output }) {

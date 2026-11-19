@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { failedLabel } from "./afkq-baselinerange.mjs";
 
 export const BASELINE_OVERRUN_TAG = "afk:baseline-overrun";
 
@@ -9,7 +10,7 @@ export function baselineLine({ sha, verdict, durationSecs, failing, note, retrie
   const head = `==> AFK baseline: ${String(sha).slice(0, 12)} · ${verdict} · ${durationSecs}s`;
   if (verdict === "green") return head;
   if (verdict === "red-capability") return `${head} · ${failing?.actor ?? "host"} · ${failing?.step ?? "a step"} cannot run here: ${failing?.install ?? "unparsed"}`;
-  if (verdict === "red-suite") return `${head} · failed: ${failing?.domain ?? "suite"}`;
+  if (verdict === "red-suite") return `${head} · failed: ${failing?.label ?? failedLabel({ domain: failing?.domain, steps: failing?.steps })}`;
   return `${head} · no verdict${retried ? " after one retry" : ""}${note ? ` (${note})` : ""}`;
 }
 
