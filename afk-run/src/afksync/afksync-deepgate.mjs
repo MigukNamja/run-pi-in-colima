@@ -1,9 +1,9 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { networkSignatureOf, deepGateMisconfigRefusal, deepProgressLine, deepMarkerLine, deepReuseLine, deepSkipRefusal, deepFailRefusal, deepNetworkRefusal } from "../afkdeepgate.mjs";
+import { networkSignatureOf, deepGateMisconfigRefusal, deepProgressLine, deepMarkerLine, staleMarkerLines, deepReuseLine, deepSkipRefusal, deepFailRefusal, deepNetworkRefusal } from "../afkdeepgate.mjs";
 import { git } from "./afksync-base.mjs";
 import { runGateCommand, skipLineOf } from "./afksync-bounded.mjs";
-import { readDeepRequired, writeDeepRequired, clearDeepRequired, readDeepPass, writeDeepPass, landedTicketNumbers, pendingTicketNumbers } from "./afksync-deeprecord.mjs";
+import { readDeepRequired, readStaleDeepRequired, writeDeepRequired, clearDeepRequired, readDeepPass, writeDeepPass, landedTicketNumbers, pendingTicketNumbers } from "./afksync-deeprecord.mjs";
 import { passStillFresh, treePassStillFresh } from "./afksync-freshness.mjs";
 import { addGateWorktree, gateKeysFor, gateTempPaths, removeGateWorktree } from "./afksync-gatetree.mjs";
 
@@ -67,8 +67,10 @@ export function deepTrigger({ root, branch, gate, landedTickets, out }) {
   const pending = pendingTicketNumbers(root, branch);
   for (const n of pending) landed.add(n);
   const marker = readDeepRequired(root);
+  const stale = marker ? null : readStaleDeepRequired(root);
+  if (stale) out.write(staleMarkerLines(stale));
   if (landed.size < gate.minTickets && !marker) return null;
-  ensureDeepRequiredBestEffort({ root, gate, tickets: landed.size, pending, branch, out });
+  if (landed.size >= gate.minTickets) ensureDeepRequiredBestEffort({ root, gate, tickets: landed.size, pending, branch, out });
   return { tickets: landed.size, marker };
 }
 

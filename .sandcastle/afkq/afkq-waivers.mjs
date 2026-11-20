@@ -65,6 +65,10 @@ export function probeHostWaiverRefusals(waivers, hostCensus) {
       refusals.push({ index: w.index, step: w.step, why: `excuses a host failure (host census: ${host}) — waivers are container-only` });
       continue;
     }
+    if (host !== "pass") {
+      refusals.push({ index: w.index, step: w.step, why: `the host has no pass for this step (host census: ${host ?? "absent"}) — a waiver excuses a container-only failure, so the host must have passed it` });
+      continue;
+    }
     kept.push(w);
   }
   return { waivers: kept, refusals };

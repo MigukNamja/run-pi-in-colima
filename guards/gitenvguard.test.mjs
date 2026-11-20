@@ -1,0 +1,95 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { after, test } from "node:test";
+import { guardNodeOptions } from "../.github/scripts/suite-guard.mjs";
+import { drift, driftRefusal, snapshot } from "../.github/scripts/domainslib/repodrift.mjs";
+
+const ROOT = resolve(import.meta.dirname, "..");
+const dirs = [];
+after(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
+
+const sh = (cwd, ...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8" });
+const tmp = () => {
+  const d = mkdtempSync(join(tmpdir(), "gitenvguard-"));
+  dirs.push(d);
+  return d;
+};
+const victim = () => {
+  const d = tmp();
+  sh(d, "init", "-q");
+  sh(d, "commit", "-q", "--allow-empty", "-m", "real");
+  return d;
+};
+
+const FIXTURE_CHILD = `
+const { spawnSync } = require("node:child_process");
+const { mkdtempSync } = require("node:fs");
+const { join } = require("node:path");
+const dir = mkdtempSync(join(require("node:os").tmpdir(), "fx-"));
+const g = (...a) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: dir });
+g("init", "-q");
+g("commit", "-q", "--allow-empty", "-m", "fixture");
+console.log(JSON.stringify({ dir, config: process.env.GIT_CONFIG_COUNT ?? null, gitDir: process.env.GIT_DIR ?? null }));
+`;
+
+const runChild = (home, withGuard) => {
+  const env = { ...process.env, GIT_DIR: join(home, ".git"), GIT_WORK_TREE: home, GIT_INDEX_FILE: join(home, ".git", "index"), GIT_CONFIG_COUNT: "0" };
+  delete env.NODE_OPTIONS;
+  if (withGuard) env.NODE_OPTIONS = guardNodeOptions("");
+  const r = spawnSync(process.execPath, ["-e", FIXTURE_CHILD], { encoding: "utf8", env });
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  dirs.push(out.dir);
+  return out;
+};
+
+test("#910 without the preload, a leaked GIT_DIR sends a fixture's git into the host repo — the hazard is real", () => {
+  const home = victim();
+  runChild(home, false);
+  assert.match(sh(home, "log", "-1", "--format=%s").stdout, /fixture/);
+});
+
+test("#910 the suite preload strips the repo-location variables, so a fixture's git stays in its own directory", () => {
+  const home = victim();
+  const out = runChild(home, true);
+  assert.equal(out.gitDir, null);
+  assert.equal(sh(home, "log", "-1", "--format=%s").stdout.trim(), "real");
+  assert.equal(sh(out.dir, "log", "-1", "--format=%s").stdout.trim(), "fixture");
+});
+
+test("#910 the preload keeps GIT_CONFIG_COUNT — only repo-location variables go, never the wrap's declared config", () => {
+  assert.equal(runChild(victim(), true).config, "0");
+});
+
+test("#910 both suite executors check the repo for drift after the run", () => {
+  for (const f of ["scripts/test-parallel.mjs", ".github/scripts/domains.mjs"]) {
+    const src = readFileSync(join(ROOT, f), "utf8");
+    assert.match(src, /repodrift\.mjs/, `${f} imports the drift check`);
+    assert.match(src, /driftRefusal\(changes\)/, `${f} refuses on drift`);
+  }
+});
+
+test("#910 drift names a flipped core.bare, a moved HEAD and a switched branch; an untouched repo reports none", () => {
+  const home = victim();
+  const before = snapshot(home);
+  assert.deepEqual(drift(before, snapshot(home)), []);
+  sh(home, "config", "core.bare", "true");
+  const flipped = drift(before, snapshot(home));
+  assert.equal(flipped.length, 1);
+  assert.match(flipped[0], /^bare: false -> true$/);
+  sh(home, "config", "core.bare", "false");
+  sh(home, "commit", "-q", "--allow-empty", "-m", "moved");
+  assert.match(drift(before, snapshot(home)).join("\n"), /^head: /m);
+  sh(home, "checkout", "-q", "-b", "other");
+  assert.match(drift(before, snapshot(home)).join("\n"), /^branch: /m);
+});
+
+test("#910 the refusal names every change and the repair", () => {
+  const text = driftRefusal(["bare: false -> true"]);
+  assert.match(text, /bare: false -> true/);
+  assert.match(text, /git config core\.bare false/);
+  assert.match(text, /never export GIT_DIR/);
+});

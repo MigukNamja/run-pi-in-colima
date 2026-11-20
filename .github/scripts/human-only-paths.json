@@ -22,6 +22,7 @@
     { "path": "guards/templategolden.test.mjs", "reason": "the byte-frozen render golden over the image templates — the other anchor; the same session can otherwise edit the golden beside the template it guards" },
     { "path": "harness/fixtures/templates/Dockerfile.afk.golden", "reason": "the byte-frozen golden data for the AFK image render — the data the templategolden pin compares against; a session that can re-freeze it beside the template can defeat the pin (#862)" },
     { "path": "harness/fixtures/templates/Dockerfile.golden", "reason": "the byte-frozen golden data for the interactive image render — the data the templategolden pin compares against; a session that can re-freeze it beside the template can defeat the pin (#862)" },
-    { "path": "harness/fixtures/templates/entrypoint.sh.golden", "reason": "the byte-frozen golden data for the container entrypoint render — the data the templategolden pin compares against; a session that can re-freeze it beside the template can defeat the pin (#862)" }
+    { "path": "harness/fixtures/templates/entrypoint.sh.golden", "reason": "the byte-frozen golden data for the container entrypoint render — the data the templategolden pin compares against; a session that can re-freeze it beside the template can defeat the pin (#862)" },
+    { "path": "probe-waivers.json", "reason": "the container probe's only sanctioned skip — a session that may add a waiver would excuse its own failing step and sign its own verdict; entries are human-authored with a ticket and an expiry" }
   ]
 }

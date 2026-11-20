@@ -1,0 +1,19 @@
+# Never run a hook or the suite with `GIT_*` set
+
+A suite run with `GIT_DIR`, `GIT_WORK_TREE` or `GIT_INDEX_FILE` in the environment aims every fixture's `git` at the real repository (#910). The first incident set `core.bare=true`, moved `main`, `afk/staging`, `origin/main` and a feature branch to fixture commits, and overwrote the working-tree `.gitignore`.
+
+## What stops it
+
+- The suite preload (`harness/lib/netguard.cjs`) deletes the repo-location variables from every test process and every subprocess it spawns.
+- `npm test` and `npm run verify` compare `core.bare`, `core.worktree`, `HEAD` and the checked-out branch before and after, and exit 1 naming the change and the repair.
+- Neither covers `node --test <file>` run directly, and neither restores anything.
+
+## What a session does
+
+- Never export a `GIT_*` variable. Git sets that environment itself for a hook, which is why a hook is never run by hand.
+- Rehearse a push in a throwaway clone, never in the host tree or one of its worktrees: `git clone --no-hardlinks . tmp/rehearse-<n>`, then `npm ci && npm run gate` there, then delete the clone.
+- Before a command that runs the suite or a hook, save `git config --local --list` and `git for-each-ref` to `tmp/`, and diff them afterwards.
+
+## Repair
+
+`git config core.bare false`, then restore each moved ref from `git reflog` (`git update-ref`), `git reset` the index, and `git checkout -- .gitignore`. A fixture commit has the subject `base`, `edit` or `human commit mid-run`.

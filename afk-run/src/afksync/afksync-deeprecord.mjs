@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { git } from "./afksync-base.mjs";
 
@@ -20,10 +20,21 @@ export function deepPassPath(root) {
   return join(root, ".sandcastle", "last-deep-pass.json");
 }
 
+export const DEEP_MARKER_SCHEMA = 2;
+
 export function readDeepRequired(root) {
   try {
     const rec = JSON.parse(readFileSync(deepRequiredPath(root), "utf8"));
-    return rec && typeof rec === "object" ? rec : null;
+    return rec && typeof rec === "object" && rec.schema === DEEP_MARKER_SCHEMA ? rec : null;
+  } catch {
+    return null;
+  }
+}
+
+export function readStaleDeepRequired(root) {
+  try {
+    const rec = JSON.parse(readFileSync(deepRequiredPath(root), "utf8"));
+    return rec && typeof rec === "object" && rec.schema !== DEEP_MARKER_SCHEMA ? rec : null;
   } catch {
     return null;
   }
@@ -32,14 +43,14 @@ export function readDeepRequired(root) {
 export function writeDeepRequired(root, rec) {
   mkdirSync(join(root, ".sandcastle"), { recursive: true });
   const tmp = `${deepRequiredPath(root)}.${process.pid}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(rec, null, 2)}\n`);
+  writeFileSync(tmp, `${JSON.stringify({ ...rec, schema: DEEP_MARKER_SCHEMA }, null, 2)}\n`);
   renameSync(tmp, deepRequiredPath(root));
 }
 
 export function deepGateRequired({ root, branch, gate, landedTickets = null, extraTickets = 0 }) {
   const landed = landedTickets instanceof Set ? new Set(landedTickets) : landedTicketNumbers(root);
   for (const n of pendingTicketNumbers(root, branch)) landed.add(n);
-  return landed.size + extraTickets >= gate.minTickets || existsSync(deepRequiredPath(root));
+  return landed.size + extraTickets >= gate.minTickets || readDeepRequired(root) !== null;
 }
 
 export function clearDeepRequired(root) {
