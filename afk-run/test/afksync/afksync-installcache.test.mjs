@@ -118,3 +118,32 @@ test("#902 a cache entry that cannot be copied is discarded and the tree reinsta
     r.cleanup();
   }
 });
+
+test("#902 a cache location that cannot be created is skipped without failing the landing, whoever runs it", async () => {
+  const r = rig();
+  try {
+    mkdirSync(join(r.root, ".scratch"), { recursive: true });
+    writeFileSync(join(r.root, ".scratch", "npm-ci-cache"), "not a directory");
+    const a = await r.run("lock-1");
+    assert.equal(a.refusal, null);
+    assert.equal(r.installs(), 1);
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("#902 a cache entry that collides with the tree is discarded and reinstalled, whoever runs it", async () => {
+  const r = rig();
+  try {
+    const w = r.worktree("lock-1");
+    const cache = installCacheDir(r.root, w.wt);
+    mkdirSync(join(cache, "node_modules", "pkg"), { recursive: true });
+    writeFileSync(join(cache, "node_modules", "pkg", "ok"), "ok");
+    writeFileSync(join(w.wt, "node_modules"), "a file in the way");
+    const refusal = await installMergedDeps({ ...w, gate: r.gate, root: r.root, out: { write() {} } });
+    assert.equal(refusal, null);
+    assert.equal(r.installs(), 1);
+  } finally {
+    r.cleanup();
+  }
+});
