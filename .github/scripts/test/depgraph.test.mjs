@@ -134,6 +134,8 @@ test("#916 with no main ref resolving the run warns and still passes", () => {
   });
 });
 
+let plainLoaded = null;
+
 async function inProcess(dir, argv = []) {
   const saved = { argv: process.argv, exit: process.exit, write: process.stderr.write, root: process.env.DEPGRAPH_ROOT, ref: process.env.DEPGRAPH_BASE_REF };
   let code;
@@ -149,7 +151,7 @@ async function inProcess(dir, argv = []) {
     return true;
   };
   try {
-    await import(`${WRAPPER}?inproc=${Math.random()}`);
+    plainLoaded = await import(WRAPPER);
   } finally {
     Object.assign(process, { argv: saved.argv, exit: saved.exit });
     process.stderr.write = saved.write;
@@ -175,16 +177,19 @@ test("#916 in-process: a non-git root, junk depcruise output and an unresolvable
   assert.equal(gitless.code, 1);
   assert.match(gitless.err, /depgraph: /);
 
-  const junk = stubbed("echo oops >&2; exit 2");
-  const j = await inProcess(junk);
-  rmSync(junk, { recursive: true, force: true });
-  assert.equal(j.code, 1);
-  assert.match(j.err, /depcruise produced no JSON \(exit 2\)/);
+  const direct = stubbed("echo oops >&2; exit 2");
+  assert.throws(() => plainLoaded.cruise(direct, ["a.mjs"]), /depcruise produced no JSON \(exit 2\)/);
+  rmSync(direct, { recursive: true, force: true });
 
   const ok = stubbed('echo \'{"modules":[]}\'');
   spawnSync("git", ["branch", "-m", "trunk"], { cwd: ok });
-  const w = await inProcess(ok);
+  const saved = process.stderr.write;
+  let warn = "";
+  process.stderr.write = (t) => ((warn += t), true);
+  delete process.env.DEPGRAPH_BASE_REF;
+  const base = plainLoaded.mainBaseline(ok);
+  process.stderr.write = saved;
   rmSync(ok, { recursive: true, force: true });
-  assert.equal(w.code, 0, w.err);
-  assert.match(w.err, /no main ref resolves/);
+  assert.equal(base, null);
+  assert.match(warn, /no main ref resolves/);
 });

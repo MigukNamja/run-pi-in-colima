@@ -51,7 +51,7 @@ export function readBaseline(root) {
   return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).edges : [];
 }
 
-function mainBaseline(root) {
+export function mainBaseline(root) {
   for (const ref of [process.env.DEPGRAPH_BASE_REF, "main", "origin/main"].filter(Boolean)) {
     const r = git(root, ["show", `${ref}:${BASELINE_REL}`]);
     if (r.status === 0) return JSON.parse(r.stdout).edges;
