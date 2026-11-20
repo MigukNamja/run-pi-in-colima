@@ -119,6 +119,7 @@ test("#604 a failure the launch phases already own is pre-existing: the candidat
       gh,
       shapeGate: onceRedShapeGate,
       suiteGate: censusHostGate(h),
+      baselineGate: { argv: ["sh", "-c", "printf '== suite\\n   PASS suite\\n'"], timeoutSecs: 5, targetSecs: 300 },
       probeGate: defaultProbeGate({}),
       probeSandbox: routedCensusSandbox(PROBE_RED_OUTPUT, PROBE_RED_OUTPUT),
       run: async (args) => { prompts.push(args.prompt); return { iterations: [{ sessionId: "s1" }] }; },

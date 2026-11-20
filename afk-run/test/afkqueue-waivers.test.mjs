@@ -22,6 +22,7 @@ test("#602 green-modulo-waivers: a valid waiver excuses the container-only failu
     );
     const { r, err } = await runQ(h, {
       gh,
+      baselineGate: { argv: ["sh", "-c", "printf '== workflows\\n   PASS workflows\\n== suite\\n   PASS suite\\n'"], timeoutSecs: 5, targetSecs: 300 },
       probeGate: {
         argv: ["sh", "-c", "printf '== workflows\\n   FAIL workflows — the step cannot run here: install actionlint: go install github.com/rhysd/actionlint/cmd/actionlint@latest\\n== suite\\n   PASS suite\\ncontract group: PASS — 2 cross-domain pins\\n'; exit 1"],
         timeoutSecs: 5,
