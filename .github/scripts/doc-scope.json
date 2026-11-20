@@ -17,6 +17,7 @@
     "comment-gate/README.md",
     "credential-proxy/README.md",
     "docs/agents/domain.md",
+    "docs/agents/git-env.md",
     "docs/agents/issue-tracker.md",
     "docs/agents/prefill.md",
     "docs/agents/triage-labels.md",

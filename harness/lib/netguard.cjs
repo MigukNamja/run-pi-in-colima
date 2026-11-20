@@ -175,6 +175,21 @@ function guardDgram(dgram) {
 }
 
 (() => {
+  const repoLocal = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_PREFIX",
+    "GIT_IMPLICIT_WORK_TREE",
+    "GIT_INTERNAL_SUPER_PREFIX",
+  ];
+  for (const name of repoLocal) delete process.env[name];
+})();
+
+(() => {
   if (process.env.RPI_TEST_EGRESS === "1") return;
   const installed = Symbol.for("rpi.test.egressGuard.installed");
   if (globalThis[installed]) return;

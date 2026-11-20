@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { startSuiteHeartbeat } from "../.github/scripts/suite-heartbeat.mjs";
 import { deadlineFlag, guardNodeOptions, NODE_OPTIONS_REPORTER_RE } from "../.github/scripts/suite-guard.mjs";
+import { driftRefusal, drift, snapshot } from "../.github/scripts/domainslib/repodrift.mjs";
 import { denyChildEnv, denyPlan, droppedKeysLine, unavailableLine, wrapArgv } from "../.github/scripts/egress-deny.mjs";
 
 let denyMemo = null;
@@ -80,6 +81,8 @@ const runShard = (g) => {
   return spawn(wrapped[0], wrapped.slice(1), { stdio: ["ignore", "pipe", "pipe"], env: denyChildEnv(plan, env) });
 };
 
+const driftBefore = snapshot(process.cwd());
+
 const shards = [
   { name: "shard A", child: runShard(shardA), out: [], err: [] },
   { name: "shard B", child: runShard(shardB), out: [], err: [] },
@@ -135,6 +138,11 @@ const finish = () => {
   for (const s of shards) {
     if (s.out.length) process.stdout.write(s.out.join(""));
     if (s.err.length) process.stderr.write(s.err.join(""));
+  }
+  const changes = drift(driftBefore, snapshot(process.cwd()));
+  if (changes.length) {
+    process.stderr.write(`${driftRefusal(changes)}\n`);
+    process.exit(1);
   }
   process.exit(process.exitCode === 1 ? 1 : rc);
 };

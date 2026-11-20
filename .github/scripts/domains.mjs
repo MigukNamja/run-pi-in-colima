@@ -12,6 +12,7 @@
  * touched path no domain owns — exits 1: an unscoped run must never become a
  * silent pass. Pin: test/domainmap.test.mjs.
  */
+import { driftRefusal, drift, snapshot } from "./domainslib/repodrift.mjs";
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -87,7 +88,14 @@ async function main() {
   const logBase = resolve(opts.root, opts.log || join(".scratch", "domains-run"));
   mkdirSync(dirname(logBase), { recursive: true });
   writeFileSync(logBase, "");
-  process.exit(await execute(opts.root, opts, result, logBase));
+  const driftBefore = snapshot(opts.root);
+  const code = await execute(opts.root, opts, result, logBase);
+  const changes = drift(driftBefore, snapshot(opts.root));
+  if (changes.length) {
+    process.stderr.write(`${driftRefusal(changes)}\n`);
+    process.exit(1);
+  }
+  process.exit(code);
 }
 
 export { runCommand, domainTimeoutSecs, domainDrainSecs } from "./domainslib/runone.mjs";
