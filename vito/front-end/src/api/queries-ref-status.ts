@@ -1,11 +1,12 @@
 import { useQueries } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo } from 'react'
 import { getGithubRefStatus } from './client'
-import { type GithubRefStatusData, type ReferenceStatus } from '@open-mercato/cezar-api-client'
+import { type GithubRefStatusData } from '@open-mercato/cezar-api-client'
 import { queryKeys } from './queries-keys'
-import { cappedNumbers, type ReferenceStatusRequest, type ReferenceStatusEntry, type ReferenceStatusLookup } from './queries-ref-status-types'
+import { type ReferenceStatusRequest, type ReferenceStatusEntry, type ReferenceStatusLookup } from './queries-ref-status-types'
 import { rememberedStatuses, rememberStatus, rememberedConflicts, rememberConflict } from './queries-ref-status-store'
 import { refStatusRecheckAfter, refStatusKey } from './queries-ref-status-helpers'
+import { askedRefs, groupReferences, resolveEntry, type LearnedStatus } from './queries-ref-status-entry'
 
 /**
  * Status for every PR/issue chip a surface is painting, in as few requests as there are projects
@@ -29,17 +30,7 @@ export function useReferenceStatuses(
     .sort()
     .join('|')
   const groups = useMemo(() => {
-    const byProject = new Map<string, { prs: Set<number>; issues: Set<number> }>()
-    for (const ref of refs) {
-      const bucket = byProject.get(ref.projectId) ?? { prs: new Set<number>(), issues: new Set<number>() }
-      bucket[ref.kind === 'PR' ? 'prs' : 'issues'].add(ref.number)
-      byProject.set(ref.projectId, bucket)
-    }
-    return [...byProject.entries()].map(([projectId, bucket]) => ({
-      projectId,
-      prs: cappedNumbers(bucket.prs),
-      issues: cappedNumbers(bucket.issues),
-    }))
+    return groupReferences(refs)
   }, [signature])
 
   const results = useQueries({
@@ -58,53 +49,13 @@ export function useReferenceStatuses(
 
   const { byRef, learned } = useMemo(() => {
     const map = new Map<string, ReferenceStatusEntry>()
-    const learned: Array<{ key: string; status: ReferenceStatus; conflicting: boolean | undefined }> = []
+    const learned: LearnedStatus[] = []
     results.forEach((result, index) => {
       const group = groups[index]
       if (!group) return
-      const asked: ReferenceStatusRequest[] = [
-        ...group.prs.map((number) => ({ projectId: group.projectId, kind: 'PR' as const, number })),
-        ...group.issues.map((number) => ({ projectId: group.projectId, kind: 'Issue' as const, number })),
-      ]
-      const data = result.data
-      for (const ref of asked) {
+      for (const ref of askedRefs(group)) {
         const key = refStatusKey(ref)
-        const remembered = rememberedStatuses.get(key)
-        const rememberedConflict = rememberedConflicts.has(key) ? true : undefined
-        if (data?.available) {
-          const status = data.prs[ref.number] ?? data.issues[ref.number]
-          if (status) {
-            const conflicting = data.conflicts ? data.conflicts.includes(ref.number) : undefined
-            learned.push({ key, status, conflicting })
-            map.set(key, {
-              state: 'ready',
-              status,
-              ...((conflicting ?? rememberedConflict) ? { conflicting: true } : {}),
-            })
-          } else {
-            map.set(key, { state: 'unknown', ...(remembered ? { status: remembered } : {}) })
-          }
-        } else if (data) {
-          map.set(key, {
-            state: 'unavailable',
-            reason: data.reason,
-            ...(remembered ? { status: remembered } : {}),
-            ...(rememberedConflict ? { conflicting: true } : {}),
-          })
-        } else if (result.isError) {
-          map.set(key, {
-            state: 'unavailable',
-            reason: result.error instanceof Error ? result.error.message : undefined,
-            ...(remembered ? { status: remembered } : {}),
-            ...(rememberedConflict ? { conflicting: true } : {}),
-          })
-        } else {
-          map.set(key, {
-            state: 'loading',
-            ...(remembered ? { status: remembered } : {}),
-            ...(rememberedConflict ? { conflicting: true } : {}),
-          })
-        }
+        map.set(key, resolveEntry(ref, key, result, learned))
       }
     })
     return { byRef: map, learned }

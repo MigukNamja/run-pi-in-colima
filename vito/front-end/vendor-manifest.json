@@ -318,6 +318,12 @@
       "bytes": 6531,
       "handEdit": "#920: split out of the 2,680-line queries.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
     },
+    "src/api/queries-ref-status-entry.ts": {
+      "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
+      "handEdit": "#920: extracted from useReferenceStatuses in queries.ts to meet the function-size ceiling — behaviour unchanged",
+      "sha256": "395893634cee93a1c88f7554b67c4a5bb784fb752d3c0c44d693007cacdba112",
+      "bytes": 2921
+    },
     "src/api/queries-ref-status-helpers.ts": {
       "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
       "sha256": "c63fd08e5c3adc0db7ff9b8b26e094b8753d459624c916d40cbf2279dccbb457",
@@ -338,9 +344,9 @@
     },
     "src/api/queries-ref-status.ts": {
       "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
-      "sha256": "3dd2ab45987e5e42aa42c29c0d0a4cc79f88536cfcd1b4a6e0b9fc2b50cf8e34",
-      "bytes": 5885,
-      "handEdit": "#920: split out of the 2,680-line queries.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+      "sha256": "571d0315be6d514190134b978d723db52685dfb72ec30f6664fd5ec9c30f1901",
+      "bytes": 3669,
+      "handEdit": "#920: split out of the 2,680-line queries.ts into per-area modules behind a re-exporting barrel — bodies unchanged; useReferenceStatuses split into pure helpers in queries-ref-status-entry.ts to meet the function-size ceiling"
     },
     "src/api/queries-repo.ts": {
       "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
@@ -4977,6 +4983,7 @@
       "src/api/queries-project-create.ts",
       "src/api/queries-projects.ts",
       "src/api/queries-providers.ts",
+      "src/api/queries-ref-status-entry.ts",
       "src/api/queries-ref-status-helpers.ts",
       "src/api/queries-ref-status-store.ts",
       "src/api/queries-ref-status-types.ts",
@@ -5050,7 +5057,7 @@
       "src/routes/task-workspace/task-workspace.tsx",
       "src/test-setup.ts"
     ],
-    "handEditCount": 93,
+    "handEditCount": 94,
     "importer": "re-clone the upstream commit, re-run the comment strip, re-apply the hand edits this manifest declares, then compare digests against this manifest — the manifest is the one ledger of them"
   },
   "upstreamUrl": "https://github.com/open-mercato/cezar/commit/49aa091141add2c48f62eb45210b245136fad9da"
