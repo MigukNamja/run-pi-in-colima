@@ -111,3 +111,25 @@ test("#916 a rebaseline that adds entries main's baseline lacks refuses — the 
     assert.match(r.stderr, /baseline grew: a\.mjs -> b\.mjs/);
   });
 });
+
+test("#916 a depcruise that emits no JSON refuses with exit 1 and names the failure", () => {
+  withDir(scratch({ "a.mjs": "export const a = 1;\n" }, { tool: false }), (d) => {
+    mkdirSync(join(d, "node_modules", ".bin"), { recursive: true });
+    const stub = join(d, "node_modules", ".bin", "depcruise");
+    writeFileSync(stub, "#!/bin/sh\necho oops >&2\nexit 2\n", { mode: 0o755 });
+    const r = depgraph(d);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /depgraph: depcruise produced no JSON \(exit 2\)/);
+  });
+});
+
+test("#916 with no main ref resolving the run warns and still passes", () => {
+  withDir(scratch({ "a.mjs": "export const a = 1;\n" }), (d) => {
+    spawnSync("git", ["branch", "-m", "trunk"], { cwd: d });
+    const env = { ...process.env, DEPGRAPH_ROOT: d };
+    delete env.DEPGRAPH_BASE_REF;
+    const r = spawnSync("node", [WRAPPER], { cwd: d, encoding: "utf8", env });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stderr, /no main ref resolves/);
+  });
+});
