@@ -13,7 +13,7 @@ test("#542 a standing deepRequired marker gates a landing with no threshold cros
     mkdirSync(join(h.dir, ".sandcastle"), { recursive: true });
     writeFileSync(
       join(h.dir, ".sandcastle", "deepRequired"),
-      `${JSON.stringify({ requiredAt: "2026-11-11T00:00:00.000Z", landed: 5, minTickets: 5, pending: [104], source: "a crashed predecessor" }, null, 2)}\n`,
+      `${JSON.stringify({ schema: 2, requiredAt: "2026-11-11T00:00:00.000Z", landed: 5, minTickets: 5, pending: [104], source: "a crashed predecessor" }, null, 2)}\n`,
     );
     const marksPath = join(h.dir, ".sandcastle", "deep-marks.txt");
     const { r, stderr } = await runSync(h, { suiteGate: greenGate, deepGate: greenDeepGate(marksPath) });
@@ -116,6 +116,40 @@ test("#542 a recorded deep pass is reused only while the tested tree and both ti
     assert.equal(readFileSync(marksPath, "utf8").trim().split("\n").length, 1, "the reuse did not re-run the deep gate");
     assert.equal(existsDeep(h, "deepRequired"), false, "the reuse clears a marker the crash left behind");
     assert.equal(h.rev("main"), tip, "the retried landing landed");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#907 a marker written before the schema stamp is stale: a run that landed nothing neither announces its count nor runs the deep gate", async () => {
+  const h = fixture();
+  try {
+    commitLandedTicket(h, 101);
+    commitPendingTicket(h, 102);
+    mkdirSync(join(h.dir, ".sandcastle"), { recursive: true });
+    writeFileSync(join(h.dir, ".sandcastle", "deepRequired"), `${JSON.stringify({ requiredAt: "2026-11-10T00:00:00.000Z", landed: 208, minTickets: 5, pending: [] }, null, 2)}\n`);
+    const marksPath = join(h.dir, ".sandcastle", "deep-marks.txt");
+    const { r, stderr } = await runSync(h, { suiteGate: greenGate, deepGate: greenDeepGate(marksPath), landedTickets: new Set() });
+    assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
+    assert.equal(existsDeep(h, "deep-marks.txt"), false, "the stale marker never runs the deep gate");
+    assert.doesNotMatch(stderr, /208|host full system test/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#907 a run below the threshold leaves a valid standing marker as it was, not rewritten with this run's smaller count", async () => {
+  const h = fixture();
+  try {
+    commitPendingTicket(h, 102);
+    mkdirSync(join(h.dir, ".sandcastle"), { recursive: true });
+    const marker = { schema: 2, requiredAt: "2026-11-11T00:00:00.000Z", landed: 6, minTickets: 5, pending: [], source: "ticket close" };
+    writeFileSync(join(h.dir, ".sandcastle", "deepRequired"), `${JSON.stringify(marker, null, 2)}\n`);
+    const gate = { argv: ["sh", "-c", "exit 7"], minTickets: 5, timeoutSecs: 5 };
+    const { r } = await runSync(h, { suiteGate: greenGate, deepGate: gate, landedTickets: new Set() });
+    assert.equal(r.kind, "deep");
+    assert.deepEqual(JSON.parse(readFileSync(join(h.dir, ".sandcastle", "deepRequired"), "utf8")), marker);
+    assert.equal(existsDeep(h, "deep-marks.txt"), false);
   } finally {
     h.cleanup();
   }

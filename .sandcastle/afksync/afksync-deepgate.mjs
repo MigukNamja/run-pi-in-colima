@@ -68,7 +68,7 @@ export function deepTrigger({ root, branch, gate, landedTickets, out }) {
   for (const n of pending) landed.add(n);
   const marker = readDeepRequired(root);
   if (landed.size < gate.minTickets && !marker) return null;
-  ensureDeepRequiredBestEffort({ root, gate, tickets: landed.size, pending, branch, out });
+  if (landed.size >= gate.minTickets) ensureDeepRequiredBestEffort({ root, gate, tickets: landed.size, pending, branch, out });
   return { tickets: landed.size, marker };
 }
 
