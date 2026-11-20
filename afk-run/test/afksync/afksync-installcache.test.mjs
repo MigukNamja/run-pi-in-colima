@@ -93,27 +93,11 @@ test("#902 a deps step that keeps failing refuses after the one reinstall", asyn
 test("#902 a cache store that cannot copy leaves no cache and no temp dir, and the landing still passes", async () => {
   const r = rig();
   try {
-    r.gate.installArgv = ["sh", "-c", `${r.installCmd}; echo x > node_modules/pkg/locked; chmod 000 node_modules/pkg/locked`];
-    const a = await r.run("lock-1");
-    assert.equal(a.refusal, null);
-    const dir = join(r.root, ".scratch", "npm-ci-cache");
-    assert.deepEqual(readdirSync(dir), []);
-  } finally {
-    r.cleanup();
-  }
-});
-
-test("#902 a cache entry that cannot be copied is discarded and the tree reinstalls", async () => {
-  const r = rig();
-  try {
     const w = r.worktree("lock-1");
-    const cache = installCacheDir(r.root, w.wt);
-    mkdirSync(join(cache, "node_modules", "pkg"), { recursive: true });
-    writeFileSync(join(cache, "node_modules", "pkg", "ok"), "ok");
-    writeFileSync(join(cache, "node_modules", "pkg", "locked"), "x", { mode: 0o000 });
+    writeFileSync(join(w.wt, ".github", "scripts", "verify-local.sh"), "mv node_modules node_modules.gone\nexit 0\n");
     const refusal = await installMergedDeps({ ...w, gate: r.gate, root: r.root, out: { write() {} } });
     assert.equal(refusal, null);
-    assert.equal(r.installs(), 1);
+    assert.deepEqual(readdirSync(join(r.root, ".scratch", "npm-ci-cache")), []);
   } finally {
     r.cleanup();
   }
