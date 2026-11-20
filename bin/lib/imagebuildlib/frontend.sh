@@ -16,12 +16,12 @@ frontend_label_read() {
 }
 
 frontend_label_stamp() {
-  local img="$1" baked="$2" dir
+  local img="$1" baked="$2" label="${3:-$FRONTEND_LABEL}" dir
   dir="$(mktemp -d)" \
-    || { printf 'ERROR: mktemp failed — cannot stamp %s onto %s. Re-run the launcher; the stamp is retried at every launch.\n' "$FRONTEND_LABEL" "$img" >&2; return 1; }
-  printf 'FROM %s\nLABEL %s=%s\n' "$img" "$FRONTEND_LABEL" "$baked" > "$dir/Dockerfile"
+    || { printf 'ERROR: mktemp failed — cannot stamp %s onto %s. Re-run the launcher; the stamp is retried at every launch.\n' "$label" "$img" >&2; return 1; }
+  printf 'FROM %s\nLABEL %s=%s\n' "$img" "$label" "$baked" > "$dir/Dockerfile"
   docker build -q -t "$img" "$dir" >/dev/null \
-    || { rm -rf "$dir"; printf 'ERROR: stamping %s onto %s failed — see the docker output above; relaunch retries the stamp (bin/afk.sh).\n' "$FRONTEND_LABEL" "$img" >&2; return 1; }
+    || { rm -rf "$dir"; printf 'ERROR: stamping %s onto %s failed — see the docker output above; relaunch retries the stamp (bin/afk.sh).\n' "$label" "$img" >&2; return 1; }
   rm -rf "$dir"
 }
 

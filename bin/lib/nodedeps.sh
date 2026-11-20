@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 source "$(dirname "${BASH_SOURCE[0]}")/platform.sh"
-ND_FETCH_BUDGET_DS="${ND_FETCH_BUDGET_DS:-2400}"
 
 nd_die() {
   printf 'ERROR: %s\n' "$*" >&2
@@ -84,18 +83,6 @@ nd_cache_bin() {
   printf '%s/%s/%s/bin/esbuild' "$(nd_cache_root)" "$1" "$2"
 }
 
-nd_lock_field() {
-  local out
-  [[ -f package-lock.json ]] || return 1
-  out="$(node -e 'const l=require(require("path").resolve(process.argv[1]));const e=(l.packages||{})["node_modules/@esbuild/"+process.argv[2]]||{};process.stdout.write(String(e[process.argv[3]]||""))' package-lock.json "$1" "$2" 2>/dev/null)" || out=""
-  [[ -n "$out" ]] || return 1
-  printf '%s' "$out"
-}
-
-nd_tgz_integrity() {
-  node -e 'const c=require("crypto"),f=require("fs");const h=c.createHash("sha512");h.update(f.readFileSync(process.argv[1]));process.stdout.write("sha512-"+h.digest("base64"))' "$1" 2>/dev/null
-}
-
 nd_abspath() {
   case "$1" in
     /*) printf '%s' "$1" ;;
@@ -114,105 +101,6 @@ nd_resolved() {
   return 1
 }
 
-nd_fetch_download() {
-  local root="$1" plat="$2" ver="$3" url="$4" integrity="$5" ctx="$6" tgz log actual
-  tgz="$root/.fetch-${plat}.$$.tgz"
-  log="$root/.fetch-${plat}.$$.log"
-  printf '==> no esbuild binary for %s@%s in the cache or node_modules — fetching it once into %s (one curl; npm is not involved) …\n' "$plat" "$ver" "$root" >&2
-  if ! nd_bounded "$ND_FETCH_BUDGET_DS" si_curl host "${ctx}: curl fetch of @esbuild/${plat}@${ver}" -fsSL --retry 2 --retry-delay 1 -o "$tgz" "$url" >"$log" 2>&1; then
-    tail -n 5 "$log" >&2
-    rm -rf "$tgz" "$log"
-    nd_die "${ctx}: could not fetch the @esbuild/${plat}@${ver} binary into the esbuild cache (${root}) — curl's output tail is above.
-  Nothing was removed: node_modules and the cache are intact, and the launch stays refused until a binary resolves.
-  Check connectivity and re-run ${ctx}; the fetch is one curl per platform per version, cached under the version it was verified for.
-  By hand on the host (never inside the sandbox): bash bin/lib/safeinstall.sh host install --no-save --force --ignore-scripts @esbuild/${plat}@${ver} — then re-run ${ctx}."
-  fi
-  rm -f "$log"
-  actual="$(nd_tgz_integrity "$tgz")" || actual=""
-  if [[ "$actual" != "$integrity" ]]; then
-    rm -rf "$tgz"
-    nd_die "${ctx}: the @esbuild/${plat}@${ver} tarball's sha512 does not match package-lock.json's integrity — nothing was cached or installed.
-  Re-run ${ctx} to retry the download; if it repeats, verify the network path before trusting it.
-  Nothing was removed: node_modules and the cache are intact."
-  fi
-  printf '%s' "$tgz"
-}
-
-nd_fetch_unpack() {
-  local root="$1" plat="$2" ver="$3" tgz="$4" ctx="$5" stage="$root/.fetch-stage-${plat}.$$"
-  if ! mkdir -p "$stage" 2>/dev/null || ! tar -xzf "$tgz" -C "$stage" 2>/dev/null; then
-    rm -rf "$stage" "$tgz"
-    nd_die "${ctx}: the @esbuild/${plat}@${ver} download did not unpack into the expected package shape — nothing was cached.
-  Re-run ${ctx} to retry; nothing was removed: node_modules and the cache are intact."
-  fi
-  rm -f "$tgz"
-  if ! si_binary_ok "$stage/package/bin/esbuild" "$plat"; then
-    rm -rf "$stage"
-    nd_die "${ctx}: the @esbuild/${plat}@${ver} tarball carries no ${plat} bin/esbuild binary — nothing was cached.
-  Re-run ${ctx} to retry; nothing was removed: node_modules and the cache are intact."
-  fi
-  printf '%s' "$stage"
-}
-
-nd_publish_lock() {
-  local lock="$1" tries=0
-  until mkdir "$lock" 2>/dev/null; do
-    sleep 0.1
-    tries=$((tries + 1))
-    if [[ $tries -ge 100 ]]; then
-      rm -rf "$lock"
-      mkdir "$lock" 2>/dev/null || true
-      break
-    fi
-  done
-}
-
-nd_fetch_publish() {
-  local root="$1" plat="$2" ver="$3" tgz="$4" ctx="$5" stage dest lock
-  stage="$(nd_fetch_unpack "$root" "$plat" "$ver" "$tgz" "$ctx")"
-  chmod +x "$stage/package/bin/esbuild" 2>/dev/null || true
-  mkdir -p "$root/$ver" 2>/dev/null || true
-  dest="$root/$ver/$plat"
-  lock="$root/.publish-$plat.lock"
-  nd_publish_lock "$lock"
-  if [[ -e "$dest" ]]; then
-    rm -rf "$stage"
-  elif mv "$stage/package" "$dest" 2>/dev/null; then
-    :
-  else
-    rm -rf "$stage" "$lock"
-    nd_die "${ctx}: could not publish the @esbuild/${plat}@${ver} binary into ${dest} — nothing was cached.
-  Check the write permissions on ${root}, then re-run ${ctx}.
-  Nothing was removed: node_modules and the cache are intact."
-  fi
-  rm -rf "$stage" "$lock"
-  [[ -x "$(nd_cache_bin "$ver" "$plat")" ]] || nd_die "${ctx}: the @esbuild/${plat}@${ver} cache entry is missing after publish (bug — please report).
-  Nothing was removed: node_modules and the cache are intact."
-  nd_abspath "$(nd_cache_bin "$ver" "$plat")"
-}
-
-nd_fetch() {
-  local nm="$1" plat="$2" ctx="${3:-launch}" ver="${4:-}" root url integrity tgz
-  [[ -n "$ver" ]] || { ver="$(nd_esbuild_version "$nm" "$plat")" || ver=""; }
-  if [[ -z "$ver" ]]; then
-    nd_die "${ctx}: @esbuild/${plat} is not in package-lock.json and node_modules/esbuild does not pin it, so the repair cannot know a version.
-  Reinstall the dependency tree on the host (never inside the sandbox): rm -rf node_modules && bash bin/lib/safeinstall.sh host ci
-  then re-run ${ctx}."
-  fi
-  root="$(nd_cache_root)"
-  url="$(nd_lock_field "$plat" resolved)" || url=""
-  [[ -n "$url" ]] || url="https://registry.npmjs.org/@esbuild/${plat}/-/${plat}-${ver}.tgz"
-  integrity="$(nd_lock_field "$plat" integrity)" || integrity=""
-  if [[ -z "$integrity" ]]; then
-    nd_die "${ctx}: package-lock.json carries no @esbuild/${plat} entry, so the ${ver} download cannot be verified against a known checksum.
-  Refresh the lockfile on the host (never inside the sandbox): bash bin/lib/safeinstall.sh host install
-  then re-run ${ctx}."
-  fi
-  mkdir -p "$root" 2>/dev/null || true
-  tgz="$(nd_fetch_download "$root" "$plat" "$ver" "$url" "$integrity" "$ctx")"
-  nd_fetch_publish "$root" "$plat" "$ver" "$tgz" "$ctx"
-}
-
 nd_ensure() {
   local nm="$1" plat="$2" ctx="${3:-launch}" ver="" bin=""
   [[ -d "$nm/esbuild" ]] || return 0
@@ -226,7 +114,9 @@ nd_ensure() {
     printf '%s' "$bin"
     return 0
   fi
-  nd_fetch "$nm" "$plat" "$ctx" "$ver"
+  nd_die "${ctx}: no @esbuild/${plat}@${ver} binary in the esbuild cache or node_modules, and the run never downloads one.
+  Provide it on the host (never inside the sandbox): bash bin/lib/safeinstall.sh host install --no-save --force --ignore-scripts @esbuild/${plat}@${ver}
+  then re-run ${ctx}."
 }
 
 nd_require_host_platform() {

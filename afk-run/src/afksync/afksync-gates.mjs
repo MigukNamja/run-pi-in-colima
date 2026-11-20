@@ -27,7 +27,7 @@ export const LANDING_GATES = [
     id: "runpath",
     option: "runpathGate",
     phase: "pre-ff",
-    judges: "the AFK run path — bin/afk.sh --preflight, then the sandbox setup — under the kernel egress deny (unshare netns, docker --network none), which must succeed with nothing reachable but loopback; the named endpoints and the named exception (the setup's npm ci, until the image bake) are data in .github/scripts/runpath-egress-allowlist.json (#894)",
+    judges: "the AFK run path — bin/afk.sh --preflight, then the sandbox setup — under the kernel egress deny (unshare netns, docker --network none), which must succeed with nothing reachable but loopback; the named endpoints are data in .github/scripts/runpath-egress-allowlist.json (#894)",
     executor: "node .github/scripts/egress-deny.mjs runpath --strict --root <repo>",
     boundSecs: 300,
     refusalKind: "capability",

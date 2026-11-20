@@ -262,7 +262,7 @@
         "loc_per_fn": 9
       },
       "nodedeps": {
-        "loc_per_fn": 13
+        "loc_per_fn": 11
       },
       "parsewire": {
         "loc_per_fn": 13

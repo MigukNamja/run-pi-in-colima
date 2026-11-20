@@ -39,7 +39,7 @@ const sandboxSetupHooks = {
   sandbox: {
     onSandboxReady: [
       {
-        command: "bash afk-run/src/sandbox-setup.sh || true",
+        command: "bash afk-run/src/sandbox-setup.sh",
         timeoutMs: SETUP_TIMEOUT_MS,
       },
     ],

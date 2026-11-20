@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "The endpoints the AFK run path (bin/afk.sh preflight through sandbox setup) may reach (#894). The probe runs those steps under the kernel deny with nothing reachable but loopback; every entry here is a runtime dependency the run has by design, and every exception is a step the probe must skip until its removal lands. .github/scripts/test/noegress-runpath.test.mjs fails when either list grows without a reason.",
+  "note": "The endpoints the AFK run path (bin/afk.sh preflight through sandbox setup) may reach (#894). The probe runs those steps under the kernel deny with nothing reachable but loopback; every entry here is a runtime dependency the run has by design, and an exception would be a step the probe must skip until its removal lands (none remain). .github/scripts/test/noegress-runpath.test.mjs fails when either list grows without a reason.",
   "endpoints": [
     {
       "id": "model-api",
@@ -21,13 +21,5 @@
       "reason": "the end-of-run sync lands staging on the project remote; the probed steps use the local tree only"
     }
   ],
-  "exceptions": [
-    {
-      "id": "sandbox-setup-npm-ci",
-      "arg": "--probe-skip-npm-ci",
-      "file": "afk-run/src/sandbox-setup.sh",
-      "reason": "sandbox setup still runs npm ci against the registry because the dependency tree is not yet baked into the image",
-      "removedBy": "the human image-bake ticket under #841; when it lands, delete this entry and the --probe-skip-npm-ci branch in sandbox-setup.sh"
-    }
-  ]
+  "exceptions": []
 }

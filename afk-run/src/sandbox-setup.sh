@@ -1,22 +1,24 @@
 #!/usr/bin/env bash
+deps=/opt/afk-deps
 status=/home/agent/outbox/setup-status.txt
-skip_npm_ci=0
-if [ "${1:-}" = "--probe-skip-npm-ci" ]; then skip_npm_ci=1; status=${2:?status path}; fi
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --deps-dir) deps=${2:?deps dir}; shift 2 ;;
+    *) status=$1; shift ;;
+  esac
+done
 start=$(date +%s)
-if [ "$skip_npm_ci" = 1 ] || timeout 240 bash bin/lib/safeinstall.sh linux ci --no-audit --no-fund --loglevel=error --fetch-retries=3 >/tmp/afk-setup-npm.log 2>&1; then
-  end=$(date +%s)
-  line="ok in $((end - start))s"
-  if [ "$skip_npm_ci" = 1 ]; then line="skipped npm ci: named exception sandbox-setup-npm-ci (egress probe, #894)"; fi
-else
-  code=$?
-  end=$(date +%s)
-  if [ "$code" = 124 ]; then
-    line="failed after $((end - start))s: install timed out"
-  else
-    cause=$(grep -a -e "npm error" /tmp/afk-setup-npm.log | grep -v -e "complete log" | tr -d "\000-\010\013\014\016-\037\177" | tail -n 1 | cut -c 1-200)
-    if [ -z "$cause" ]; then cause="npm ci exited $code"; fi
-    line="failed after $((end - start))s: $cause"
-  fi
+fail() {
+  line="failed after $(($(date +%s) - start))s: $1"
+  printf "%s" "$line" >"$status.tmp" && mv -f "$status.tmp" "$status"
+  printf "ERROR: sandbox setup: %s\n  Remedy: rebuild the AFK image on the host: bin/afk.sh --rebuild\n" "$1" >&2
+  exit 1
+}
+[ -f "$deps/lockfile-sha256" ] && [ -d "$deps/node_modules" ] || fail "no baked dependencies at $deps"
+have=$(tr -d "[:space:]" <"$deps/lockfile-sha256")
+want=$(sha256sum package-lock.json | cut -d" " -f1)
+[ -n "$want" ] && [ "$have" = "$want" ] || fail "baked dependencies are for lockfile ${have:-none}, package-lock.json is ${want:-unreadable}"
+if [ ! -e node_modules ]; then
+  ln -s "$deps/node_modules" node_modules || fail "cannot link $deps/node_modules into the worktree"
 fi
-printf "%s" "$line" >"$status.tmp" && mv -f "$status.tmp" "$status"
-exit 0
+printf "%s" "ok in $(($(date +%s) - start))s" >"$status.tmp" && mv -f "$status.tmp" "$status"

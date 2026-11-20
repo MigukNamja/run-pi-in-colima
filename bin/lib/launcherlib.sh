@@ -157,6 +157,24 @@ launcher_refuse_absent_base() {
     || launcher_die "base image $base (FROM in $df) is absent locally and the run never pulls — pull it by hand first: docker pull $base"
 }
 
+AFK_DEPS_LABEL="afk.lockfile-sha256"
+AFK_DEPS_MARKER="/opt/afk-deps/lockfile-sha256"
+
+launcher_deps_check() {
+  local img="$1" h label baked
+  [[ -f package-lock.json ]] || return 0
+  docker image inspect "$img" >/dev/null 2>&1 || return 0
+  h="$(image_hash_compute package-lock.json)" || exit 1
+  label="$(docker image inspect --format "{{index .Config.Labels \"$AFK_DEPS_LABEL\"}}" "$img" 2>/dev/null || true)"
+  [[ "$label" == "$h" ]] && return 0
+  baked="$(docker run --pull=never --rm --entrypoint /bin/cat "$img" "$AFK_DEPS_MARKER" 2>/dev/null | tr -d '[:space:]' || true)"
+  if [[ "$baked" == "$h" ]]; then
+    frontend_label_stamp "$img" "$baked" "$AFK_DEPS_LABEL" || exit 1
+    return 0
+  fi
+  launcher_die "the image's baked dependencies do not match package-lock.json — rebuild the image: bin/afk.sh --rebuild"
+}
+
 launcher_ensure_image() {
   local runner="$1" df="$2" kind="$3"
   local epi=.sandcastle/entrypoint.sh models=.sandcastle/models.json
@@ -172,7 +190,9 @@ launcher_ensure_image() {
   hashf="$LAUNCHER_IMG_HASHF" pistate="$LAUNCHER_IMG_PISTATE"
   if [[ "$kind" == afk ]]; then
     launcher_refuse_absent_base "$df"
+    [[ $REBUILD -eq 1 ]] || launcher_deps_check "$IMG"
     IMAGE_NO_BUILD=$((1 - REBUILD)) IMAGE_SMOKE=image_smoke_afk image_ensure "$IMG" "$df" "$epi" "$hashf" "$pistate" "$REBUILD"
+    launcher_deps_check "$IMG"
     if [[ -f "$FRONTEND_LOCKFILE" ]]; then
       IMAGE_SMOKE=image_smoke_afk frontend_tree_ensure "$IMG" "$df"
     fi

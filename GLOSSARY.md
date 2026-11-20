@@ -206,7 +206,7 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 
 <a name="run-path-egress-probe-894"></a>
 
-**run-path egress probe (#894)** — The `runpath` verify-local step and landing gate: `bin/afk.sh --preflight` and `afk-run/src/sandbox-setup.sh` run under the kernel deny rung (`unshare` netns or docker `--network none`) and required to succeed, so a download in launch or setup fails before the overnight run. With no deny rung it skips loudly locally and refuses under `--strict`, in `npm run gate` and at the landing. Its endpoints and its one **named exception** (the setup `npm ci`, skipped by `--probe-skip-npm-ci` until the human image bake removes it) are data with reasons in `.github/scripts/runpath-egress-allowlist.json`. Source: #894; `.github/scripts/egresslib/runpath.mjs`.
+**run-path egress probe (#894)** — The `runpath` verify-local step and landing gate: `bin/afk.sh --preflight` and `afk-run/src/sandbox-setup.sh` run under the kernel deny rung (`unshare` netns or docker `--network none`) and required to succeed, so a download in launch or setup fails before the overnight run. With no deny rung it skips loudly locally and refuses under `--strict`, in `npm run gate` and at the landing. Its endpoints are data (it has no named exception since #896: the setup verifies the image's baked dependencies, staged for the probe under `tmp/afk-runpath-deps`) with reasons in `.github/scripts/runpath-egress-allowlist.json`. Source: #894, #896; `.github/scripts/egresslib/runpath.mjs`.
 
 <a name="run-capture-pipeline-afkrunlog-sh-287"></a>
 

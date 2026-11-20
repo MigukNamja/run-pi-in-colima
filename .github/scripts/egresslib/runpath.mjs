@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { denyPlan, planJson } from "./denyplan.mjs";
@@ -15,12 +16,19 @@ export function loadAllowlist(path = ALLOWLIST_PATH) {
   return JSON.parse(readFileSync(path, "utf8"));
 }
 
-export function runPathSteps(allow) {
-  const skips = allow.exceptions.map((e) => e.arg);
+export function runPathSteps(allow, depsDir = "/opt/afk-deps") {
   return [
     { id: "preflight", hostSide: true, needs: "docker", argv: ["bash", "bin/afk.sh", "--preflight"] },
-    { id: "sandbox-setup", argv: ["bash", "afk-run/src/sandbox-setup.sh", ...skips, "/tmp/afk-runpath-setup-status.txt"] },
+    { id: "sandbox-setup", argv: ["bash", "afk-run/src/sandbox-setup.sh", "--deps-dir", depsDir, "/tmp/afk-runpath-setup-status.txt"] },
   ];
+}
+
+export function stageProbeDeps(root) {
+  const dir = join(root, "tmp", "afk-runpath-deps");
+  mkdirSync(join(dir, "node_modules"), { recursive: true });
+  const sha = createHash("sha256").update(readFileSync(join(root, "package-lock.json"))).digest("hex");
+  writeFileSync(join(dir, "lockfile-sha256"), `${sha}\n`);
+  return dir;
 }
 
 export function runpathRefusalLine(plan, verb = "FAIL") {
@@ -61,7 +69,7 @@ export function runRunpath({ root, plan = denyPlan(), allow = loadAllowlist(), s
   for (const e of allow.exceptions) {
     out.write(`   exception ${e.id}: ${e.reason} — removed by: ${e.removedBy}\n`);
   }
-  for (const step of runPathSteps(allow)) {
+  for (const step of runPathSteps(allow, stageProbeDeps(root))) {
     if (step.needs && !(deps.hasTool ?? hasTool)(step.needs)) {
       out.write(`   skip ${step.id}: ${step.needs} CLI absent on this host, the launch preflight has nothing to probe\n`);
       continue;

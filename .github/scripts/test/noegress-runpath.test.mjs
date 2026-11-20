@@ -17,15 +17,16 @@ test("#894 the allowlist is data and every endpoint and exception carries a real
     assert.ok(["loopback", "outside-probe"].includes(e.reach), `${e.id}: reach`);
     assert.ok(e.via.length >= 20 && e.reason.length >= 40, `${e.id}: via and reason are data and must say why`);
   }
-  assert.deepEqual(allow.exceptions.map((e) => e.id), ["sandbox-setup-npm-ci"]);
+  assert.deepEqual(allow.exceptions, [], "no step is skipped under the deny: the image carries the dependencies");
   for (const e of allow.exceptions) assert.ok(e.reason.length >= 40 && e.removedBy.length >= 20, `${e.id}: a named exception carries its reason and its remover`);
 });
 
-test("#894 the probed steps are the launch preflight and the sandbox setup, the setup carrying the named exception", () => {
+test("#894 the probed steps are the launch preflight and the sandbox setup, with no skipped step", () => {
   const steps = runPathSteps(loadAllowlist());
   assert.deepEqual(steps.map((s) => s.id), ["preflight", "sandbox-setup"]);
   assert.deepEqual(steps[0].argv, ["bash", "bin/afk.sh", "--preflight"]);
-  assert.ok(steps[1].argv.includes("--probe-skip-npm-ci"), "the named exception reaches the setup as an argument, which survives the container env allowlist");
+  assert.ok(steps[1].argv.includes("--deps-dir"), "the staged dependency dir reaches the setup as an argument, which survives the container env allowlist");
+  assert.ok(!steps[1].argv.some((a) => a.startsWith("--probe-skip")));
 });
 
 test("#894 with no deny rung the probe skips loudly locally and refuses under --strict", () => {

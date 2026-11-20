@@ -3,25 +3,11 @@
   "note": "The AFK run path's known network fetches (#841). A fetch not listed here fails guards/rundownloads.test.mjs; a listed fetch that is gone fails it too, so the list only shrinks. Entries with fate remove are the #841 work still to land.",
   "entries": [
     {
-      "file": "afk-run/src/sandbox-setup.sh",
-      "label": "safeinstall",
-      "count": 1,
-      "fate": "remove",
-      "reason": "npm ci inside every fresh sandbox; dependencies belong in the image, verified against the lockfile hash"
-    },
-    {
       "file": "bin/lib/nodedeps.sh",
       "label": "safeinstall",
-      "count": 4,
-      "fate": "remove",
-      "reason": "by-hand remedy text and ensure calls that run npm; the run path must refuse with a remedy, never install"
-    },
-    {
-      "file": "bin/lib/nodedeps.sh",
-      "label": "si_curl",
-      "count": 1,
-      "fate": "remove",
-      "reason": "esbuild platform tarball fetch from the npm registry when neither cache nor node_modules has it"
+      "count": 2,
+      "fate": "keep",
+      "reason": "by-hand remedy text printed to the human when a host esbuild binary or version is missing; the lines sit inside nd_die messages and the run never executes them"
     },
     {
       "file": "bin/lib/safeinstall.sh",
