@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { installMergedDeps } from "../src/afksync/afksync-mergedtree.mjs";
+import { installMergedDeps } from "../../src/afksync/afksync-mergedtree.mjs";
 
 function rig({ depsOk = () => true } = {}) {
   const base = mkdtempSync(join(tmpdir(), "instcache-"));

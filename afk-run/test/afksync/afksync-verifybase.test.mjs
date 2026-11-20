@@ -4,8 +4,8 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { suiteEnv } from "../src/afksync/afksync-egress.mjs";
-import { hostMergeBase } from "../src/afksync/afksync-wholetree.mjs";
+import { suiteEnv } from "../../src/afksync/afksync-egress.mjs";
+import { hostMergeBase } from "../../src/afksync/afksync-wholetree.mjs";
 
 const git = (cwd, ...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd, encoding: "utf8" }).trim();
 

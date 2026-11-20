@@ -5,8 +5,8 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gateStaging, gateStagingFromEnv, sessionBoundary, STAGING_BRANCH } from "../src/afksync.mjs";
-import { workReachedBoundary } from "../src/afkoutcome.mjs";
+import { gateStaging, gateStagingFromEnv, sessionBoundary, STAGING_BRANCH } from "../../src/afksync.mjs";
+import { workReachedBoundary } from "../../src/afkoutcome.mjs";
 
 const greenShapeGate = { argv: ["true"], timeoutSecs: 5 };
 const greenGate = { gitVersion: "git version 2.39.5", bashVersion: "5.2.15", installArgv: [], testArgv: ["true"], captureArgv: ["node", "fake-capture.cjs"], timeoutSecs: 5 };
@@ -19,7 +19,7 @@ function fixture() {
   writeFileSync(join(dir, ".gitignore"), "bin/\n.sandcastle/\ntmp/\n");
   const probe = join(dir, "preflight-ran");
   writeFileSync(join(dir, "bin", "lib", "afksync.sh"), `#!/usr/bin/env bash\ntouch ${probe}\nexit 1\n`);
-  copyFileSync(join(import.meta.dirname, "fake-capture.cjs"), join(dir, "fake-capture.cjs"));
+  copyFileSync(join(import.meta.dirname, "..", "fake-capture.cjs"), join(dir, "fake-capture.cjs"));
   git(["init", "-q", "-b", "main"]);
   git(["config", "user.email", "t@t"]);
   git(["config", "user.name", "t"]);
