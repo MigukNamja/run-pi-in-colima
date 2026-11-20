@@ -2,6 +2,16 @@
   "commentPolicy": "JSDoc kept; //, trailing //, non-JSDoc /* */ stripped via comment-gate fix before staging; upstream test fixtures allowlisted in .gitleaks.toml; a hand edit adds no new // or non-JSDoc /* */ line — JSDoc /** */ only where a header is load-bearing, otherwise no comment",
   "description": "Vendored snapshot provenance. upstreamBlob is the upstream git blob sha the file was copied from, BEFORE comment stripping; sha256 is the digest of the file as committed here.",
   "files": {
+    "LICENSE.cezar": {
+      "upstreamBlob": "e5db241ddbfc259d70ae819a3c197ed5d00c8fbf",
+      "sha256": "c6c4c089b779805a55c366425aa1ced859908219f735fcd09a5dcdb9399fdcf5",
+      "bytes": 1071
+    },
+    "public/icon.svg": {
+      "upstreamBlob": "a8f4927dc11208b7eca684af107ea5b3b6142149",
+      "sha256": "958c52c38ac2bfd1fcf08f2c1e9ee7ec41c5ec50dfd3ddd026d4995981991fa1",
+      "bytes": 563
+    },
     "src/api-client/client.ts": {
       "upstreamBlob": "e26badedd8871631764c823e214097c614c3eaaf",
       "sha256": "fe5d784f335c94465914fdadb5d810ebb9879d870dfccc7f7214f844432ead86",
@@ -63,6 +73,12 @@
       "sha256": "8d45691b28345e79b553603c3255c84942be2c15c905412e2cd24b7750a7c32e",
       "bytes": 7105
     },
+    "src/api/account-profiles.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "3d80011f872f6704b299a0dea47f82e904477693132a26eaeded75039b8a3086",
+      "bytes": 6420,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
     "src/api/agent-accounts.test.ts": {
       "upstreamBlob": "b7326dbb0779c8275167e44b45b8c8cc353df281",
       "sha256": "30b79e2d31d3ea4e68a15e6a8a72d0a15c2fa61b85dcf80bd932fb64e9fa2e19",
@@ -72,6 +88,24 @@
       "upstreamBlob": "9d195cba7c0af48edf4d8087414ad882c1c4d3fc",
       "sha256": "e9748c9e91fb11db16598dce5f16b94c9dae5731f13961c8fea6b8e6c3180e3d",
       "bytes": 6642
+    },
+    "src/api/agent-setup.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "4bd317c750c237b8f95342e586c35d0764c628b4e663faa94b59c7cf021403df",
+      "bytes": 1977,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/automations.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "5b0c5cc1b28f2e31ef3654cb0f9d2cd93f8c5a1a61531f57aeb715995aa7e3ea",
+      "bytes": 8410,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/catalog.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "8da199ecd34200a12eeed2a082ccfec653bc2f5e91d4875980f0f084371c5904",
+      "bytes": 4836,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
     },
     "src/api/client.lifecycle.test.ts": {
       "upstreamBlob": "646890355c8113868bfcc3c2caa83f5e137f7f22",
@@ -85,9 +119,9 @@
     },
     "src/api/client.ts": {
       "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
-      "sha256": "657750759ee6ca79f065222fe87700363aae252b3c6dde63c722652cb6bc505e",
-      "bytes": 131678,
-      "handEdit": "the cast at the createCezarClient<AppType> site — AppType is a shim (types/cezar-app-type.d.ts) instead of the vendored server type"
+      "sha256": "75cd254e5f37c1112a5671701fcb1df5c8112eaa6f889010cfaa359192f0a966",
+      "bytes": 2426,
+      "handEdit": "the cast at the createCezarClient<AppType> site — AppType is a shim (types/cezar-app-type.d.ts) instead of the vendored server type; #919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
     },
     "src/api/contract-pipeline.test.ts": {
       "upstreamBlob": "e5c6d8d784f17522f5da243aed9e98ba32612a77",
@@ -149,6 +183,12 @@
       "sha256": "9dc1092d1cecc41250da412f80e588adffffbb969e0a47794398e6ea5d5248ff",
       "bytes": 7221
     },
+    "src/api/errors.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "5523b4fabbaa854f1eb3e07fc3de8b431e8b59f9a78651c71930ef0553a1b496",
+      "bytes": 3372,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
     "src/api/events.test.ts": {
       "upstreamBlob": "256a1e8907cff9d390a911f184e4756c11743ac4",
       "sha256": "bcc36859266a3ab8ff2091b09b3639a48eedf9409fcd9aa32db1634ef5932439",
@@ -159,6 +199,12 @@
       "sha256": "88ff774ed17dea870a772b96e3e97daeb4879c6578be5852175f2d83739bf33d",
       "bytes": 10719
     },
+    "src/api/github-pr.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "a0d583f179b81b88f8e8f38e8370df800766d625e37c31ad34060afd8dbfeafb",
+      "bytes": 4863,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
     "src/api/global-events.test.tsx": {
       "upstreamBlob": "b2f16c3862e79a5ad853e9657f07cb670f5adac8",
       "sha256": "d18f9c1dd81971bd69b521429bd7ecd06a21b6445223bbf8ae41304e8f4d99a0",
@@ -168,6 +214,12 @@
       "upstreamBlob": "a36ab0951f41353da1dea6f001de6fd845993919",
       "sha256": "d784faa9d41487ca0fb02878ceb99a86e1f822356b570e452aec1a9a89438410",
       "bytes": 40456
+    },
+    "src/api/helpers.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "579d1767fd3e699ceb8ebd553fe823e3d55e452c94e96d1e60273dda51e2a988",
+      "bytes": 2042,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
     },
     "src/api/hidden-stream.ts": {
       "upstreamBlob": "fa441da06c7e6ebc3d70477c58a5556145f72306",
@@ -184,6 +236,12 @@
       "sha256": "b6d8246c265647f4cee8731e3066bfa3c6e3df4f95af672878701d9f7e98b54c",
       "bytes": 15583
     },
+    "src/api/project-admin.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "86c7bd737f5abfed22d141826bcf3d7122b622e15dfaca5be81625de893dccab",
+      "bytes": 5257,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
     "src/api/project-scope-context.test.tsx": {
       "upstreamBlob": "33c7ad48ea5ccc7939d52d0bd075cc762c5f4023",
       "sha256": "99462073ded1b2ba472dc8a0b22fe410899843ac144c00bdd48d9a9e463ae321",
@@ -193,6 +251,18 @@
       "upstreamBlob": "65cb52cde6910659ce2af72c3dfb22116ffcdd6f",
       "sha256": "5197fd793c358aba865f3dc90a2de5e8aa2c912c8196cd9194391ec396f7ae83",
       "bytes": 4474
+    },
+    "src/api/projects.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "07c8703b8d858c85787725e2e3302334d593134a6d7e84fd64d2300d801d40ba",
+      "bytes": 3401,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/providers.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "34d4573721b537c8270693fe79ee86b5ad87c8222501c433809cb40984590aec",
+      "bytes": 2221,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
     },
     "src/api/queries.test.tsx": {
       "upstreamBlob": "18d2e723b7ac13cd9a2bda6d81aa715221868ca0",
@@ -211,6 +281,24 @@
       "sha256": "d56fb2b2f6e7dbc0b9e763a4c771dae783a4f9c4c967e7b3fece9192b86be83a",
       "bytes": 2312
     },
+    "src/api/repo-reads.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "7a84150f9514ac6871b56fe51e05261d6e302c21b223759e756dc1d58d0a1e82",
+      "bytes": 4193,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/repo-sync.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "e51b1882392382a917ffa63fb0479ccad3f05ab587f6e7faf06bbdcdd9e1f1da",
+      "bytes": 2315,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/run-drafts.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "6506ba33ad1c3ca296da2fc06daa8b4a28dd47f7067aefd8c7d7cd769bc36ecc",
+      "bytes": 3940,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
     "src/api/run-events.test.ts": {
       "upstreamBlob": "f48adb7100baf678c37491a93eddfc5954ae5af2",
       "sha256": "3590e59f1c8bf6e6a11ab31d8034c6d476769f85c306f7fcdd4f612c70c16cd6",
@@ -221,6 +309,18 @@
       "sha256": "2fdb6738209e1808ffaed79489faa7c6e630bde3aa3ea17c1c3af12f456db9b6",
       "bytes": 17120
     },
+    "src/api/run-files.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "80c362d88dee4a7466fa47236b3ef76106ce14cf06a65c3ea78a442a0bc6199c",
+      "bytes": 6162,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/run-finish.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "6bc76a6d36f2b012b1ac3c5630ba3b17be50a63d7e47af2c6bb13c57d3df71bd",
+      "bytes": 6303,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
     "src/api/run-history.test.tsx": {
       "upstreamBlob": "ecac1c1ca6954a5090c7d5316cf5a19d826589f6",
       "sha256": "b277859cae8735a1a62e2324a8984f210e40b9a8b1d9dd63b865be76ec15f00c",
@@ -230,6 +330,72 @@
       "upstreamBlob": "9172edc41ce4e08259e86ed0657b5962740c3247",
       "sha256": "a53d207de1ed8fa00bf4f1a429ab040bac143c52e2df4ca73f456d677a8d6fdc",
       "bytes": 16699
+    },
+    "src/api/run-lifecycle.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "456ccefe33db7a28fcc9e001cca4bac203713c3223a86960c7e15281d25b2936",
+      "bytes": 7212,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/run-messages.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "5e7c10bb09f3a34023bdf777e0f4b3a432e5d2db4af36b851a4295cfc00aceac",
+      "bytes": 3770,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/run-open.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "21d3ef70182b10e1fb1329e972dbcd6cad3bab295183fd5fa7c56c0a2c48f48d",
+      "bytes": 6832,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/run-reads.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "ecdc69cf9fe537cb235c10363045a70ef12edf161f7a0cd22a71e3c57dce8709",
+      "bytes": 3773,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/run-workspace.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "cf6ddd4a96ba964a5af0f7b79acceb413afeffa1d393ad96c35272da255b629e",
+      "bytes": 3312,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/secrets.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "5b7b4897aefb9010560b59ad708e02c7affb6ec4d93ed97680f307010b5c65d4",
+      "bytes": 2246,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/self-update.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "99dcc0f687bafebc2bc60e79524bf9cc1ff05767e66880c82af2c9f1c82a9d32",
+      "bytes": 3619,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/system.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "6ed509e5df039304badafbb781fbe8d34baca50184d2d022444f8f2f87240ac0",
+      "bytes": 3414,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/terminal.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "7bb3313e97dc78468b2341114e2258a37af7fab972ef4b23a9a0ecfae5f304b6",
+      "bytes": 6538,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/tracker-association.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "9a2e58565dfecdd5a51d5afe817df5705dd15d270e7d7994b11eb370245fb906",
+      "bytes": 3631,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/tracker-connection.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "17637ec8b7744a815403b3e8f715d4cbd530c44977a48697435117d232c90332",
+      "bytes": 2407,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
     },
     "src/api/tracker-queries.test.ts": {
       "upstreamBlob": "eeb4f95f6fa2ad848971ffc0ea380907568eaf6d",
@@ -261,10 +427,40 @@
       "sha256": "6ad1a9dbcccc3667fb789819beaa7e47db11406bfaac748e5777a5b411e5c5aa",
       "bytes": 4892
     },
+    "src/api/transport.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "bcbca3967da12c640eb3c82cfe67f730e3c19f8dd34b62a3575aa96f067eb140",
+      "bytes": 8440,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/webhooks.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "faff0be3f19eca586933ea430dc534e79612276f8c4ff4c12fc2b22cb11a2b30",
+      "bytes": 5093,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/workflows.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "1fe574a188214e620b79d46391e5a24bb168467fe524e32b3aeac4039266e586",
+      "bytes": 2788,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/workspace.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "941af10dcffe20f648762afac2258aec8573e24400581875632e549f43a2164b",
+      "bytes": 5043,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
     "src/api/worktree-lifecycle.ts": {
       "upstreamBlob": "e67e41d9cf422115cfa411e2873be299cc0e46b2",
       "sha256": "c01438879f5195348439f849a30c179dea84044b78afac2f9e6b0ecc4815ba12",
       "bytes": 3218
+    },
+    "src/api/worktrees.ts": {
+      "upstreamBlob": "258009a301573a5a00551f8522bf0e94e21c7e72",
+      "sha256": "4c9c58a2944194a639deddb0e98942f8373fa2eda5e47b4573a0b1a97141a778",
+      "bytes": 2755,
+      "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
     },
     "src/api/ws.test.ts": {
       "upstreamBlob": "79c663add1809225f86483513385e9ab0ef6506b",
@@ -2923,31 +3119,6 @@
       "sha256": "7728e51cc9446ef66cd1c34364a9543603aeb0febbf320195d33278cd25bd929",
       "bytes": 864
     },
-    "src/routes/github/github-filter.test.ts": {
-      "upstreamBlob": "5f0d53a64eb639860752ce6471e26a185b431bbb",
-      "sha256": "8d72c239082c16453662173749517c9a25d8428f3d0c31ebd1ac63e1c73e5c98",
-      "bytes": 7066
-    },
-    "src/routes/github/github-filter.ts": {
-      "upstreamBlob": "23d4b52aef6a511062d92548b0657f8983364ef4",
-      "sha256": "6b7bb38f56bb4f4c19e441e36e18f916c07da852101756ede39c235cd34fecdb",
-      "bytes": 5225
-    },
-    "src/routes/github/github-loading.tsx": {
-      "upstreamBlob": "21b1f3517d1a07fca0d20f5c45833bd43b6d6501",
-      "sha256": "b48424811ba2783e27f397623b7e58bdebc71eeac6c45399237a32d600551b23",
-      "bytes": 834
-    },
-    "src/routes/github/github-markdown.tsx": {
-      "upstreamBlob": "d3ddcb982cd8ddd85e1298ae41d00d972f90cb4d",
-      "sha256": "1524675258cd46dadb1a2a7515d036b8968eb025cff8fbb7e2b6bd621e860238",
-      "bytes": 1578
-    },
-    "src/routes/github/github-route-wiring.test.tsx": {
-      "upstreamBlob": "aa5b11db26daea0669968ab4611ac4e3f2269a82",
-      "sha256": "eeb2165dfc5fd8d4d9018fb35fdd80447fc0ccf7441d3218a58d0aec6d9e9645",
-      "bytes": 7943
-    },
     "src/routes/github/github-account.test.tsx": {
       "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
       "sha256": "05216cdee097e30e7802e8bb7498898909a0fbaabc7ecaf0f02b932b4e2de91d",
@@ -2972,6 +3143,16 @@
       "bytes": 6189,
       "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
     },
+    "src/routes/github/github-filter.test.ts": {
+      "upstreamBlob": "5f0d53a64eb639860752ce6471e26a185b431bbb",
+      "sha256": "8d72c239082c16453662173749517c9a25d8428f3d0c31ebd1ac63e1c73e5c98",
+      "bytes": 7066
+    },
+    "src/routes/github/github-filter.ts": {
+      "upstreamBlob": "23d4b52aef6a511062d92548b0657f8983364ef4",
+      "sha256": "6b7bb38f56bb4f4c19e441e36e18f916c07da852101756ede39c235cd34fecdb",
+      "bytes": 5225
+    },
     "src/routes/github/github-groupcommitruns.test.tsx": {
       "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
       "sha256": "c1d426e1fcd8bfd87f2c8b41b9e92e430cf85b5a11646ac4f75069a9e7c9d17c",
@@ -2983,6 +3164,16 @@
       "sha256": "68a7633b703b2c5c51a989b423b2f6f8a03ed53b35adbd750594a0ea067d0052",
       "bytes": 8555,
       "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
+    },
+    "src/routes/github/github-loading.tsx": {
+      "upstreamBlob": "21b1f3517d1a07fca0d20f5c45833bd43b6d6501",
+      "sha256": "b48424811ba2783e27f397623b7e58bdebc71eeac6c45399237a32d600551b23",
+      "bytes": 834
+    },
+    "src/routes/github/github-markdown.tsx": {
+      "upstreamBlob": "d3ddcb982cd8ddd85e1298ae41d00d972f90cb4d",
+      "sha256": "1524675258cd46dadb1a2a7515d036b8968eb025cff8fbb7e2b6bd621e860238",
+      "bytes": 1578
     },
     "src/routes/github/github-paging.test.tsx": {
       "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
@@ -3013,6 +3204,11 @@
       "sha256": "15d16812e3f4bfebd36995b3a03960783e7780a6fcf2a66108236ffc69c11e56",
       "bytes": 7636,
       "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
+    },
+    "src/routes/github/github-route-wiring.test.tsx": {
+      "upstreamBlob": "aa5b11db26daea0669968ab4611ac4e3f2269a82",
+      "sha256": "eeb2165dfc5fd8d4d9018fb35fdd80447fc0ccf7441d3218a58d0aec6d9e9645",
+      "bytes": 7943
     },
     "src/routes/github/github-run.test.tsx": {
       "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
@@ -4604,16 +4800,6 @@
       "upstreamBlob": "97e2c2fd3f0e7f0507f92987c71920e3c39dc234",
       "sha256": "b601e2d2df4f8174887dd3db7a34c120d2f96a80a2c06f1fad8d82a28bce2175",
       "bytes": 1112
-    },
-    "LICENSE.cezar": {
-      "upstreamBlob": "e5db241ddbfc259d70ae819a3c197ed5d00c8fbf",
-      "sha256": "c6c4c089b779805a55c366425aa1ced859908219f735fcd09a5dcdb9399fdcf5",
-      "bytes": 1071
-    },
-    "public/icon.svg": {
-      "upstreamBlob": "a8f4927dc11208b7eca684af107ea5b3b6142149",
-      "sha256": "958c52c38ac2bfd1fcf08f2c1e9ee7ec41c5ec50dfd3ddd026d4995981991fa1",
-      "bytes": 563
     }
   },
   "upstream": {
@@ -4627,9 +4813,40 @@
     "mechanical": "comment-gate/src/nocomments.mjs fix (JSDoc, shebangs and the pinned workflow forms survive) — applied to every file, recorded by the digest change alone",
     "handEdits": [
       "src/api-client/client.ts",
+      "src/api/account-profiles.ts",
+      "src/api/agent-setup.ts",
+      "src/api/automations.ts",
+      "src/api/catalog.ts",
       "src/api/client.ts",
+      "src/api/errors.ts",
+      "src/api/github-pr.ts",
+      "src/api/helpers.ts",
+      "src/api/project-admin.ts",
+      "src/api/projects.ts",
+      "src/api/providers.ts",
       "src/api/queries.test.tsx",
       "src/api/queries.ts",
+      "src/api/repo-reads.ts",
+      "src/api/repo-sync.ts",
+      "src/api/run-drafts.ts",
+      "src/api/run-files.ts",
+      "src/api/run-finish.ts",
+      "src/api/run-lifecycle.ts",
+      "src/api/run-messages.ts",
+      "src/api/run-open.ts",
+      "src/api/run-reads.ts",
+      "src/api/run-workspace.ts",
+      "src/api/secrets.ts",
+      "src/api/self-update.ts",
+      "src/api/system.ts",
+      "src/api/terminal.ts",
+      "src/api/tracker-association.ts",
+      "src/api/tracker-connection.ts",
+      "src/api/transport.ts",
+      "src/api/webhooks.ts",
+      "src/api/workflows.ts",
+      "src/api/workspace.ts",
+      "src/api/worktrees.ts",
       "src/contract/runs.ts",
       "src/contract/workspace.ts",
       "src/routes/github/github-account.test.tsx",
@@ -4665,7 +4882,7 @@
       "src/routes/task-workspace/task-workspace.tsx",
       "src/test-setup.ts"
     ],
-    "handEditCount": 38,
+    "handEditCount": 69,
     "importer": "re-clone the upstream commit, re-run the comment strip, re-apply the hand edits this manifest declares, then compare digests against this manifest — the manifest is the one ledger of them"
   },
   "upstreamUrl": "https://github.com/open-mercato/cezar/commit/49aa091141add2c48f62eb45210b245136fad9da"
