@@ -26,6 +26,7 @@ const ROOT = resolve(import.meta.dirname, "..");
 const SET = join(ROOT, ".github", "scripts", "human-only-paths.json");
 const GATE = join(ROOT, ".github", "scripts", "humanonlygate.mjs");
 const HOOK = join(ROOT, ".githooks", "pre-commit");
+const SELF_PROTECTED = new Set([".github/scripts/human-only-paths.json", ".github/scripts/humanonlygate.mjs", "afk-run/src/afkq/afkq-waivers.mjs", ".sandcastle/afkq/afkq-waivers.mjs"]);
 const RULING = "bin/lib/tpl/Dockerfile*.tpl and bin/lib/imagebuild.sh — the image is human-authored";
 
 function tracked(paths) {
@@ -61,7 +62,7 @@ test("the declared set parses, carries a reason per path, and cites the ruling i
   const seen = new Set();
   for (const entry of set.paths) {
     assert.match(entry.path, /^[\w./-]+$/, `${entry.path}: a declared path is repo-relative, never absolute or shell-metacharactered`);
-    assert.ok(entry.path.startsWith("bin/lib/") || entry.path.startsWith("test/") || entry.path.startsWith("guards/") || entry.path.startsWith("harness/fixtures/templates/") || entry.path === "probe-waivers.json", `${entry.path}: the set declares image sources and their pins only`);
+    assert.ok(entry.path.startsWith("bin/lib/") || entry.path.startsWith("test/") || entry.path.startsWith("guards/") || entry.path.startsWith("harness/fixtures/templates/") || entry.path === "probe-waivers.json" || SELF_PROTECTED.has(entry.path), `${entry.path}: the set declares image sources, their pins and its own enforcement only`);
     assert.ok(typeof entry.reason === "string" && entry.reason.length >= 20, `${entry.path}: the set declares the why per path`);
     assert.ok(!seen.has(entry.path), `${entry.path} is declared twice`);
     seen.add(entry.path);
