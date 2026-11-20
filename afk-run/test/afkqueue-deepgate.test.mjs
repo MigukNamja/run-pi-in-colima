@@ -23,6 +23,7 @@ test("#542 ticket close persists the deepRequired marker once the run's distinct
     const rec = JSON.parse(readFileSync(join(h.dir, ".sandcastle", "deepRequired"), "utf8"));
     assert.equal(rec.landed, 1, "the marker records the run's own landed count");
     assert.equal(rec.minTickets, 1);
+    assert.equal(rec.schema, 2, "the ticket-close writer stamps the marker, or the reader would drop it");
     assert.match(rec.requiredAt, /^\d{4}-\d{2}-\d{2}T/);
   } finally {
     h.cleanup();

@@ -27,7 +27,7 @@ export function deepProgressLine({ gate, tickets }) {
 export function deepMarkerLine({ gate, tickets }) {
   return (
     `==> The AFK run's sync requires the host full system test before landing.\n` +
-    `==> The AFK run's sync: ${tickets} tickets, threshold ${gate.minTickets} (AFK_DEEP_MIN_TICKETS).\n` +
+    `==> The AFK run's sync: marker set at ${tickets} tickets, threshold ${gate.minTickets}.\n` +
     `==> The AFK run's sync: the deepRequired marker stands until a pass.\n`
   );
 }
@@ -79,4 +79,11 @@ export function deepNetworkRefusal({ first, second, refusal }) {
     mergeErr: refusal.mergeErr,
     detail: `deep gate transient network failure twice (${first}; ${second})`,
   };
+}
+
+export function staleMarkerLines(rec) {
+  return (
+    `==> The AFK run's sync ignores a stale deepRequired marker (no schema stamp).\n` +
+    `==> The AFK run's sync: it recorded ${rec.landed ?? "?"} tickets at ${rec.requiredAt ?? "?"}.\n`
+  );
 }

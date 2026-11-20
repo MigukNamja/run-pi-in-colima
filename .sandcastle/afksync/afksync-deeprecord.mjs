@@ -31,6 +31,15 @@ export function readDeepRequired(root) {
   }
 }
 
+export function readStaleDeepRequired(root) {
+  try {
+    const rec = JSON.parse(readFileSync(deepRequiredPath(root), "utf8"));
+    return rec && typeof rec === "object" && rec.schema !== DEEP_MARKER_SCHEMA ? rec : null;
+  } catch {
+    return null;
+  }
+}
+
 export function writeDeepRequired(root, rec) {
   mkdirSync(join(root, ".sandcastle"), { recursive: true });
   const tmp = `${deepRequiredPath(root)}.${process.pid}.tmp`;

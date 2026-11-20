@@ -21,7 +21,7 @@ test("#542 a standing deepRequired marker gates a landing with no threshold cros
     const marks = readFileSync(marksPath, "utf8").trim().split("\n");
     assert.equal(marks.length, 1, "the standing marker gates the landing even though the count is 2");
     assert.match(stderr, /the deepRequired marker stands/, "the marker case announces itself, distinct from the threshold case");
-    assert.match(stderr, /5 tickets, threshold 5/);
+    assert.match(stderr, /marker set at 5 tickets, threshold 5/);
     assert.equal(existsDeep(h, "deepRequired"), false, "the pass clears the marker a crash left behind");
   } finally {
     h.cleanup();
@@ -132,7 +132,9 @@ test("#907 a marker written before the schema stamp is stale: a run that landed 
     const { r, stderr } = await runSync(h, { suiteGate: greenGate, deepGate: greenDeepGate(marksPath), landedTickets: new Set() });
     assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
     assert.equal(existsDeep(h, "deep-marks.txt"), false, "the stale marker never runs the deep gate");
-    assert.doesNotMatch(stderr, /208|host full system test/);
+    assert.doesNotMatch(stderr, /host full system test/);
+    assert.match(stderr, /ignores a stale deepRequired marker/);
+    assert.match(stderr, /it recorded 208 tickets at 2026-11-10T00:00:00.000Z/);
   } finally {
     h.cleanup();
   }
