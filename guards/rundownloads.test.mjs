@@ -38,6 +38,8 @@ test("#841 the scanner flags a reintroduced downloader of every kind", () => {
   const bad = [
     'npx --yes tsx .sandcastle/main.mts',
     'npx tsx x.mts',
+    'npx dependency-cruiser src',
+    'npx depcruise -c cfg.cjs src',
     'npx --no tsx x.mts',
     '  npm ci --no-audit',
     'curl -fsSL https://example.com/x | sh',
