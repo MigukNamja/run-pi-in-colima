@@ -264,6 +264,150 @@
       "bytes": 2221,
       "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
     },
+    "src/api/queries-agent-profiles.ts": {
+      "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
+      "sha256": "a39f6b8bd087f448f303935e0ca4aedf4472d4d7be40d4b10af81487d62e30b7",
+      "bytes": 5717,
+      "handEdit": "#920: split out of the 2,680-line queries.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/queries-config.ts": {
+      "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
+      "sha256": "70300c0289cc8f98e02bf1016e58075739a6cf2a47e4ca0a4a41e82e5c82d578",
+      "bytes": 4414,
+      "handEdit": "#920: split out of the 2,680-line queries.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/queries-github-detail.ts": {
+      "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
+      "sha256": "fa6f11412e5e69833f9d80551f6d1324165918b69c71884408b36b796b6b91cc",
+      "bytes": 986,
+      "handEdit": "#920: split out of the 2,680-line queries.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/queries-github.ts": {
+      "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
+      "sha256": "abc4abbe157fea5cf4fe34c8f230e1c45487cc05bc8147bfc783373c02566b0f",
+      "bytes": 3369,
+      "handEdit": "#920: split out of the 2,680-line queries.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/queries-health.ts": {
+      "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
+      "sha256": "44e537d03a3e2c62ec3361c97b6f66a648d68069b8e36c9435da6b26bbadbda1",
+      "bytes": 6294,
+      "handEdit": "#920: split out of the 2,680-line queries.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/queries-keys.ts": {
+      "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
+      "sha256": "7f7e0aaff47ed2c41f3144494aaddc608b546572848fa68cdfe7610853bfa23d",
+      "bytes": 8627,
+      "handEdit": "#920: split out of the 2,680-line queries.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/queries-project-create.ts": {
+      "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
+      "sha256": "701b86c724c926936774e4c5f6ef3db7bc34d8537b305426c24dff783909527d",
+      "bytes": 6167,
+      "handEdit": "#920: split out of the 2,680-line queries.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/queries-projects.ts": {
+      "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
+      "sha256": "670a8bf9fcdb5f627675380e47b1356c5ac00eb7d48200585789876d076a6bdf",
+      "bytes": 7661,
+      "handEdit": "#920: split out of the 2,680-line queries.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/queries-providers.ts": {
+      "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
+      "sha256": "333d95ce271e725ff3ce412555174a54eb5b65ebe79846ed73b9fc393177b8f5",
+      "bytes": 6531,
+      "handEdit": "#920: split out of the 2,680-line queries.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/queries-ref-status-helpers.ts": {
+      "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
+      "sha256": "c63fd08e5c3adc0db7ff9b8b26e094b8753d459624c916d40cbf2279dccbb457",
+      "bytes": 3872,
+      "handEdit": "#920: split out of the 2,680-line queries.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/queries-ref-status-store.ts": {
+      "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
+      "sha256": "777184de30042dd8e09c70a41e148405a4d82195b76ec604c48dd9b750074be8",
+      "bytes": 6892,
+      "handEdit": "#920: split out of the 2,680-line queries.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/queries-ref-status-types.ts": {
+      "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
+      "sha256": "ea66fa143c53416257176179e4c897f21239a5e68d1ceab4d5423efeda541bcd",
+      "bytes": 3490,
+      "handEdit": "#920: split out of the 2,680-line queries.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/queries-ref-status.ts": {
+      "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
+      "sha256": "3dd2ab45987e5e42aa42c29c0d0a4cc79f88536cfcd1b4a6e0b9fc2b50cf8e34",
+      "bytes": 5885,
+      "handEdit": "#920: split out of the 2,680-line queries.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/queries-repo.ts": {
+      "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
+      "sha256": "9784309bcd491bcdc91f5fc80a88c382d68d25406232bb35e22541ea57d8bf47",
+      "bytes": 3975,
+      "handEdit": "#920: split out of the 2,680-line queries.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/queries-run-actions.ts": {
+      "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
+      "sha256": "6a4aa0bd228a87742e4c1ff7e5f9c9b631567ed8382e0be383d9b14dd88834b7",
+      "bytes": 6255,
+      "handEdit": "#920: split out of the 2,680-line queries.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/queries-run-artifacts.ts": {
+      "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
+      "sha256": "c10553b51693b00d99ee32475804837d08a0903b0dc21b9ff02a70571138d74a",
+      "bytes": 3284,
+      "handEdit": "#920: split out of the 2,680-line queries.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/queries-run-git.ts": {
+      "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
+      "sha256": "8bf2e3f3fc77930248d9bd22255b924cefa235491816f8c67f245b250150cfc6",
+      "bytes": 2266,
+      "handEdit": "#920: split out of the 2,680-line queries.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/queries-run-mutations.ts": {
+      "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
+      "sha256": "4cf1cee5f612ec0c87b111c23f84041ce620c8bd929b70c7644db8819441158a",
+      "bytes": 7265,
+      "handEdit": "#920: split out of the 2,680-line queries.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/queries-runs.ts": {
+      "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
+      "sha256": "c8e3f1051bcb2770035fdfcc80872ab98279bf202cfd640cacea8508a2c19503",
+      "bytes": 8698,
+      "handEdit": "#920: split out of the 2,680-line queries.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/queries-self-update.ts": {
+      "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
+      "sha256": "0b6c190175a8790dff1ebfb5505e6f848cf3155af8818670f4c77f757253eadd",
+      "bytes": 2995,
+      "handEdit": "#920: split out of the 2,680-line queries.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/queries-telemetry.ts": {
+      "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
+      "sha256": "5f789b2c1fa3b5ad3167a5b83536ee17c50e02f99315925e8823f75afdb53c9f",
+      "bytes": 3370,
+      "handEdit": "#920: split out of the 2,680-line queries.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/queries-tracker.ts": {
+      "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
+      "sha256": "cb846ee7dc6b7d7c29b1edd302483763e9fd9c8d42e4273f8bc7dcf65f916232",
+      "bytes": 5045,
+      "handEdit": "#920: split out of the 2,680-line queries.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/queries-workflows.ts": {
+      "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
+      "sha256": "6723ba03330bc9ee1050617a3f26b105861d6cd21306bbac236357a1f40806ad",
+      "bytes": 3740,
+      "handEdit": "#920: split out of the 2,680-line queries.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
+    "src/api/queries-workspace-keys.ts": {
+      "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
+      "sha256": "24b258ccc218d9402a807121489a3d54424f239db4cfda06e908e99d6f2c79f3",
+      "bytes": 4420,
+      "handEdit": "#920: split out of the 2,680-line queries.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
+    },
     "src/api/queries.test.tsx": {
       "upstreamBlob": "18d2e723b7ac13cd9a2bda6d81aa715221868ca0",
       "sha256": "b33abd54c746e7595d1eb972dec4ffc1911b9fb98a1d6a3149ca439d7bb00bb1",
@@ -272,9 +416,9 @@
     },
     "src/api/queries.ts": {
       "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
-      "sha256": "180b47e1ba47d9c060a364f58feee5ded0542a58a2f9d2600d80d64f0f733a82",
-      "bytes": 116661,
-      "handEdit": "#518: the useRunnerModels doc no longer calls pi the fallback-path runner — it reads the host’s model store"
+      "sha256": "e7c4241f82bdc98cadea081a7a1d66b24b1c2dfdbf419a1b60d5131f90c3b98f",
+      "bytes": 3445,
+      "handEdit": "#518: the useRunnerModels doc no longer calls pi the fallback-path runner — it reads the host’s model store; #920: split out of the 2,680-line queries.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
     },
     "src/api/query-client.ts": {
       "upstreamBlob": "89084163003a595523cc4437349e14da2729689c",
@@ -4824,6 +4968,30 @@
       "src/api/project-admin.ts",
       "src/api/projects.ts",
       "src/api/providers.ts",
+      "src/api/queries-agent-profiles.ts",
+      "src/api/queries-config.ts",
+      "src/api/queries-github-detail.ts",
+      "src/api/queries-github.ts",
+      "src/api/queries-health.ts",
+      "src/api/queries-keys.ts",
+      "src/api/queries-project-create.ts",
+      "src/api/queries-projects.ts",
+      "src/api/queries-providers.ts",
+      "src/api/queries-ref-status-helpers.ts",
+      "src/api/queries-ref-status-store.ts",
+      "src/api/queries-ref-status-types.ts",
+      "src/api/queries-ref-status.ts",
+      "src/api/queries-repo.ts",
+      "src/api/queries-run-actions.ts",
+      "src/api/queries-run-artifacts.ts",
+      "src/api/queries-run-git.ts",
+      "src/api/queries-run-mutations.ts",
+      "src/api/queries-runs.ts",
+      "src/api/queries-self-update.ts",
+      "src/api/queries-telemetry.ts",
+      "src/api/queries-tracker.ts",
+      "src/api/queries-workflows.ts",
+      "src/api/queries-workspace-keys.ts",
       "src/api/queries.test.tsx",
       "src/api/queries.ts",
       "src/api/repo-reads.ts",
@@ -4882,7 +5050,7 @@
       "src/routes/task-workspace/task-workspace.tsx",
       "src/test-setup.ts"
     ],
-    "handEditCount": 69,
+    "handEditCount": 93,
     "importer": "re-clone the upstream commit, re-run the comment strip, re-apply the hand edits this manifest declares, then compare digests against this manifest — the manifest is the one ledger of them"
   },
   "upstreamUrl": "https://github.com/open-mercato/cezar/commit/49aa091141add2c48f62eb45210b245136fad9da"
