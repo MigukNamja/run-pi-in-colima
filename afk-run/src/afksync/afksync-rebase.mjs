@@ -121,3 +121,12 @@ export async function rebaseLanding({ root, branch, hostBranch, commits, preMerg
   if (work.refusal) return { refusal: work.refusal };
   return fastForwardRebasedLanding({ root, branch, hostBranch, work, out, commits, preMergeHead, deleteOnSuccess, onLanded, stagingTip: inputs.stagingTip, declaredRed });
 }
+
+export async function attemptGatedRebase(args) {
+  try {
+    return await rebaseLanding(args);
+  } catch (e) {
+    args.out.write(`AFK sync: the gated rebase failed unexpectedly (${e?.message ?? e}) — one rebase attempt per boundary, so the boundary falls back to the gated reconcile merge.\n`);
+    return { fallback: true };
+  }
+}

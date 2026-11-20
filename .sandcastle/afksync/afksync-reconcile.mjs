@@ -1,6 +1,7 @@
 import { git, preflight, classifyMergeFailure } from "./afksync-base.mjs";
 import { runPhaseGates } from "./afksync-gates.mjs";
-import { refusedResult, land, attemptGatedRebase } from "./afksync-landing.mjs";
+import { refusedResult, land } from "./afksync-landing.mjs";
+import { attemptGatedRebase } from "./afksync-rebase.mjs";
 import { reconcileNonFf } from "./afksync-merge.mjs";
 import { printRefusal } from "./afksync-refusal.mjs";
 

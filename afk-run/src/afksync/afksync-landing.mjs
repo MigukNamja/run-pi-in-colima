@@ -1,5 +1,4 @@
 import { git, revOf } from "./afksync-base.mjs";
-import { rebaseLanding } from "./afksync-rebase.mjs";
 
 export function nothingToSyncResult() {
   return { outcome: "nothing-to-sync", kind: null, deleted: false, commits: 0, detail: null };
@@ -74,13 +73,4 @@ export function boundaryState({ root, branch, base, deleteOnSuccess }) {
     commits: revCount(root, `HEAD..${branch}`),
     preMergeHead: headOrNull(root),
   };
-}
-
-export async function attemptGatedRebase(args) {
-  try {
-    return await rebaseLanding(args);
-  } catch (e) {
-    args.out.write(`AFK sync: the gated rebase failed unexpectedly (${e?.message ?? e}) — one rebase attempt per boundary, so the boundary falls back to the gated reconcile merge.\n`);
-    return { fallback: true };
-  }
 }
