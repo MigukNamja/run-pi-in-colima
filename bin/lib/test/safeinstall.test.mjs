@@ -117,7 +117,7 @@ test("after the install the wrapper rejects an esbuild tree whose binary belongs
 });
 
 test("no tracked script outside the wrapper runs a bare npm ci, install, i, it or add", () => {
-  const r = spawnSync("git", ["grep", "-nE", "(^|[^a-zA-Z_./-])npm( --prefix [^ ]+)? (ci|install|i|it|add)( |$)", "--", "bin", "afk-run/src", "vito/*.sh", "vito/**/*.sh", ":!bin/lib/safeinstall.sh", ":!bin/lib/imagebuildlib/frontend.sh"], { cwd: ROOT, encoding: "utf8" });
+  const r = spawnSync("git", ["grep", "-nE", "(^|[^a-zA-Z_./-])npm( --prefix [^ ]+)? (ci|install|i|it|add)( |$)", "--", "bin", "afk-run/src", "vito/*.sh", "vito/**/*.sh", ":!bin/lib/safeinstall.sh", ":!bin/lib/imagebuildlib/frontend.sh", ":!bin/lib/tpl/Dockerfile.afk.tpl"], { cwd: ROOT, encoding: "utf8" });
   const hits = r.stdout.split("\n").filter((l) => l && !/npm (ci|install|i|it|add) -g|(info|warn) "|cause=|bash bin\/lib\/safeinstall/.test(l));
   assert.deepEqual(hits, [], "route the install through bin/lib/safeinstall.sh so the OS is checked");
 });

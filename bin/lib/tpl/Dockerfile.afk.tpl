@@ -93,6 +93,17 @@ RUN groupmod -o -g $AGENT_GID node && usermod -o -u $AGENT_UID -g $AGENT_GID -d 
 
 RUN npm install -g __PI_CLI_PKG__
 
+COPY package.json package-lock.json /tmp/afk-bake/
+RUN set -e; \
+    [ "$(uname -s)" = Linux ] || { echo "dependency bake must run on Linux, not $(uname -s)" >&2; exit 1; }; \
+    cd /tmp/afk-bake; \
+    AFK_LOCK_SHA="$(sha256sum package-lock.json | awk '{print $1}')"; \
+    npm_config_cache=/tmp/npm-cache-afk npm ci --no-audit --no-fund --loglevel=error; \
+    mkdir -p /opt/afk-deps; \
+    mv node_modules /opt/afk-deps/node_modules; \
+    printf '%s\n' "$AFK_LOCK_SHA" > /opt/afk-deps/lockfile-sha256; \
+    cd /; rm -rf /tmp/afk-bake /tmp/npm-cache-afk
+
 __FRONTEND_BAKE__
 
 RUN mkdir -p /home/agent/.pi/agent __SEAM_CONFIG_STAGE__
