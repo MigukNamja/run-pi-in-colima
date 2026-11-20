@@ -21,7 +21,7 @@ export async function runWholeTreeSteps({ root, tree, branch, hostBranch, gate, 
   if (added.refusal) return { refusal: added.refusal };
   mkdirSync(dirname(verifyLog), { recursive: true });
   out.write(gateProgressLine({ branch, hostBranch, gate, ff: commit != null, rebase }));
-  const prep = await prepareGateWorktree({ root, wt, gate, logPath, verifyLog });
+  const prep = await prepareGateWorktree({ root, wt, gate, logPath, verifyLog, out });
   if (prep.refusal) return prep;
   const suite = await runMergedSuite({ wt, gate, logPath, verifyLog, verifyBase: hostMergeBase({ wt, hostBranch }), deny: prep.deny });
   if (suite) return { refusal: keepGateLog({ root, wt, logPath, refusal: suite, verifyLog }) };
@@ -64,7 +64,7 @@ export async function reuseCaptureTopUp({ root, tree, branch, hostBranch, gate, 
   try {
     const added = addGateWorktree({ root, tree, branch, commit, wt, what: " for the reuse path's capture" });
     if (added.refusal) return added.refusal;
-    const prep = await prepareGateWorktree({ root, wt, gate, logPath });
+    const prep = await prepareGateWorktree({ root, wt, gate, logPath, out });
     if (prep.refusal) return prep.refusal;
     const capture = await runCoverageCapture({ root, wt, gate, logPath, keys, deny: prep.deny });
     if (capture) return keepGateLog({ root, wt, logPath, refusal: capture });

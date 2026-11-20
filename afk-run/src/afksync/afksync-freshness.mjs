@@ -59,9 +59,9 @@ export function hasArgv(argv) {
   return Array.isArray(argv) && argv.length > 0;
 }
 
-export async function prepareGateWorktree({ root, wt, gate, logPath, verifyLog = null }) {
+export async function prepareGateWorktree({ root, wt, gate, logPath, verifyLog = null, out = null }) {
   const keep = (refusal) => ({ refusal: keepGateLog({ root, wt, logPath, refusal, verifyLog }) });
-  const installed = await installMergedDeps({ wt, gate, logPath });
+  const installed = await installMergedDeps({ wt, gate, logPath, root, out });
   if (installed) return keep(installed);
   const deny = readEgressDenyPlan(wt);
   const probe = deny.absent ? null : egressProbeRefusal({ deny, logPath, wt });

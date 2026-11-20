@@ -1,4 +1,5 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { RECONCILE_MIN_GIT, hostToolGap, hostToolGapRefusal, git } from "./afksync-base.mjs";
 import { tailOf, runGateCommand } from "./afksync-bounded.mjs";
@@ -111,18 +112,67 @@ export function depsStepRefusal({ r, gate, logPath, full }) {
   });
 }
 
-export async function installMergedDeps({ wt, gate, logPath }) {
-  if (!Array.isArray(gate.installArgv) || gate.installArgv.length === 0) return null;
-  const inst = await runGateCommand({ cwd: wt, argv: gate.installArgv, timeoutSecs: gate.timeoutSecs, logPath });
-  if (inst.r.status !== 0) {
-    return gateStepRefusal({
-      repair:
-        `dependency install for the whole-tree gate failed${inst.r.timedOut ? ` (killed at the hard ${gate.timeoutSecs}s bound)` : ""} — the verify run cannot go host-side, so the tree cannot be tested and nothing lands (fail closed). Captured output below.`,
-      logPath,
-      detail: `whole-tree gate install failed: ${inst.r.error ?? ""}`.trim(),
-    });
+export function installCacheDir(root, wt) {
+  const lock = readFileSync(join(wt, "package-lock.json"));
+  const key = createHash("sha256").update(lock).update(`\n${process.platform}-${process.arch}`).digest("hex").slice(0, 32);
+  return join(root, ".scratch", "npm-ci-cache", key);
+}
+
+function storeInstallCache({ cache, wt }) {
+  const parent = dirname(cache);
+  let tmp = null;
+  try {
+    mkdirSync(parent, { recursive: true });
+    tmp = mkdtempSync(join(parent, ".tmp-"));
+    cpSync(join(wt, "node_modules"), join(tmp, "node_modules"), { recursive: true });
+    rmSync(cache, { recursive: true, force: true });
+    renameSync(tmp, cache);
+    return true;
+  } catch {
+    if (tmp) rmSync(tmp, { recursive: true, force: true });
+    return false;
   }
-  const deps = await runGateCommand({ cwd: wt, argv: ["bash", ".github/scripts/verify-local.sh", "--only", "deps", "--strict"], timeoutSecs: gate.timeoutSecs, logPath });
-  if (deps.r.status === 0) return null;
-  return depsStepRefusal({ r: deps.r, gate, logPath, full: deps.full });
+}
+
+const depsArgv = ["bash", ".github/scripts/verify-local.sh", "--only", "deps", "--strict"];
+
+function installRefusal({ gate, logPath, inst }) {
+  return gateStepRefusal({
+    repair:
+      `dependency install for the whole-tree gate failed${inst.r.timedOut ? ` (killed at the hard ${gate.timeoutSecs}s bound)` : ""} — the verify run cannot go host-side, so the tree cannot be tested and nothing lands (fail closed). Captured output below.`,
+    logPath,
+    detail: `whole-tree gate install failed: ${inst.r.error ?? ""}`.trim(),
+  });
+}
+
+async function seedFromCache({ wt, gate, logPath, cache }) {
+  if (!existsSync(join(cache, "node_modules"))) return false;
+  try {
+    cpSync(join(cache, "node_modules"), join(wt, "node_modules"), { recursive: true });
+  } catch {
+    rmSync(join(wt, "node_modules"), { recursive: true, force: true });
+    rmSync(cache, { recursive: true, force: true });
+    return false;
+  }
+  const deps = await runGateCommand({ cwd: wt, argv: depsArgv, timeoutSecs: gate.timeoutSecs, logPath });
+  if (deps.r.status === 0) return true;
+  rmSync(join(wt, "node_modules"), { recursive: true, force: true });
+  rmSync(cache, { recursive: true, force: true });
+  return false;
+}
+
+export async function installMergedDeps({ wt, gate, logPath, root = null, out = null }) {
+  if (!Array.isArray(gate.installArgv) || gate.installArgv.length === 0) return null;
+  const cache = root && existsSync(join(wt, "package-lock.json")) ? installCacheDir(root, wt) : null;
+  if (cache && (await seedFromCache({ wt, gate, logPath, cache }))) {
+    out?.write("==> The AFK run's sync: dependencies cached (lockfile unchanged), no install.\n");
+    return null;
+  }
+  const inst = await runGateCommand({ cwd: wt, argv: gate.installArgv, timeoutSecs: gate.timeoutSecs, logPath });
+  if (inst.r.status !== 0) return installRefusal({ gate, logPath, inst });
+  const deps = await runGateCommand({ cwd: wt, argv: depsArgv, timeoutSecs: gate.timeoutSecs, logPath });
+  if (deps.r.status !== 0) return depsStepRefusal({ r: deps.r, gate, logPath, full: deps.full });
+  const stored = cache ? storeInstallCache({ cache, wt }) : false;
+  out?.write(`==> The AFK run's sync: dependencies installed${stored ? ", cached for the next landing" : ""}.\n`);
+  return null;
 }

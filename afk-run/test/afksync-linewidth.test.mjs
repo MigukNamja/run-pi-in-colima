@@ -124,6 +124,7 @@ const COVERED = new Set([
   "afk-run/src/scopenotice.mjs",
   "afk-run/src/afksync/afksync-coveragegate.mjs",
   "afk-run/src/afksync/afksync-deepgate.mjs",
+  "afk-run/src/afksync/afksync-mergedtree.mjs",
   "afk-run/src/afksync/afksync-freeids.mjs",
   "afk-run/src/afksync/afksync-refusal.mjs",
   "afk-run/src/afksync/afksync-suiterun.mjs",
