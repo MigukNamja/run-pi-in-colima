@@ -30,7 +30,6 @@
 [".sandcastle/afksync/afksync-suiterun.mjs",".sandcastle/afksync/afksync-egress.mjs"],
 [".sandcastle/afksync/afksync-wholetree.mjs",".sandcastle/afksync/afksync-capturerun.mjs"],
 [".sandcastle/afksync/afksync-wholetree.mjs",".sandcastle/afksync/afksync-freshness.mjs"],
-[".sandcastle/afksync/afksync-wholetree.mjs",".sandcastle/afksync/afksync-gates.mjs"],
 [".sandcastle/afksync/afksync-wholetree.mjs",".sandcastle/afksync/afksync-gatetree.mjs"],
 [".sandcastle/afksync/afksync-wholetree.mjs",".sandcastle/afksync/afksync-mergedtree.mjs"],
 [".sandcastle/afksync/afksync-wholetree.mjs",".sandcastle/afksync/afksync-suiterun.mjs"],
@@ -65,7 +64,6 @@
 ["afk-run/src/afksync/afksync-suiterun.mjs","afk-run/src/afksync/afksync-egress.mjs"],
 ["afk-run/src/afksync/afksync-wholetree.mjs","afk-run/src/afksync/afksync-capturerun.mjs"],
 ["afk-run/src/afksync/afksync-wholetree.mjs","afk-run/src/afksync/afksync-freshness.mjs"],
-["afk-run/src/afksync/afksync-wholetree.mjs","afk-run/src/afksync/afksync-gates.mjs"],
 ["afk-run/src/afksync/afksync-wholetree.mjs","afk-run/src/afksync/afksync-gatetree.mjs"],
 ["afk-run/src/afksync/afksync-wholetree.mjs","afk-run/src/afksync/afksync-mergedtree.mjs"],
 ["afk-run/src/afksync/afksync-wholetree.mjs","afk-run/src/afksync/afksync-suiterun.mjs"]

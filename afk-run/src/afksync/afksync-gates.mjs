@@ -106,13 +106,3 @@ export async function runPhaseGates({ phase, gateConfigs, args, out }) {
   }
   return null;
 }
-
-export function suiteGateMisconfigRefusal(gate) {
-  if (Array.isArray(gate.testArgv) && gate.testArgv.length > 0) return null;
-  return {
-    kind: "suite",
-    repair: "the whole-tree gate is misconfigured (no test command) — the tree cannot be tested host-side, so nothing lands (fail closed: no untested tree ever lands).",
-    mergeErr: null,
-    detail: "suite gate misconfigured",
-  };
-}

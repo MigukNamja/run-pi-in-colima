@@ -5,10 +5,9 @@ import { readGateLog } from "./afksync-gatelog.mjs";
 import { runCoverageCapture } from "./afksync-capturerun.mjs";
 import { captureRecordState } from "./afksync-coveragegate.mjs";
 import { passStillFresh, recordPassBestEffort, suiteFreshPass, clearVerifyLogBestEffort, hasArgv, prepareGateWorktree } from "./afksync-freshness.mjs";
-import { suiteGateMisconfigRefusal } from "./afksync-gates.mjs";
 import { addGateWorktree, gateKeysFor, gateTempPaths, removeGateWorktree } from "./afksync-gatetree.mjs";
 import { keepGateLog } from "./afksync-mergedtree.mjs";
-import { suiteBashRefusal, readSuitePass } from "./afksync-suitecfg.mjs";
+import { suiteBashRefusal, readSuitePass, suiteGateMisconfigRefusal } from "./afksync-suitecfg.mjs";
 import { runMergedSuite, gateProgressLine, suiteReuseLine } from "./afksync-suiterun.mjs";
 
 export function hostMergeBase({ wt, hostBranch }) {
