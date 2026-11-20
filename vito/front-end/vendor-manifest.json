@@ -2948,10 +2948,143 @@
       "sha256": "eeb2165dfc5fd8d4d9018fb35fdd80447fc0ccf7441d3218a58d0aec6d9e9645",
       "bytes": 7943
     },
-    "src/routes/github/github.test.tsx": {
+    "src/routes/github/github-account.test.tsx": {
       "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
-      "sha256": "78386f5bcfb912fefaf1fae0e44a3b1d58c6b5e84c8cf81ded1a780276971b42",
-      "bytes": 137163
+      "sha256": "05216cdee097e30e7802e8bb7498898909a0fbaabc7ecaf0f02b932b4e2de91d",
+      "bytes": 7926,
+      "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
+    },
+    "src/routes/github/github-composer.test.tsx": {
+      "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
+      "sha256": "a464544d5594ed8696ef422df10e4ea3e76cede164e510a857601d340b378581",
+      "bytes": 4967,
+      "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
+    },
+    "src/routes/github/github-detail-merge.test.tsx": {
+      "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
+      "sha256": "d069eccfc94b8cc38e5fd8b531c533c142f76f6922f035a888024ead2de34c6d",
+      "bytes": 6108,
+      "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
+    },
+    "src/routes/github/github-detail.test.tsx": {
+      "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
+      "sha256": "88c98ff4d09e4ab80d65540aab7db6d3ea730e351020cd51e4050976b592a631",
+      "bytes": 6189,
+      "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
+    },
+    "src/routes/github/github-groupcommitruns.test.tsx": {
+      "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
+      "sha256": "c1d426e1fcd8bfd87f2c8b41b9e92e430cf85b5a11646ac4f75069a9e7c9d17c",
+      "bytes": 2454,
+      "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
+    },
+    "src/routes/github/github-list.test.tsx": {
+      "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
+      "sha256": "68a7633b703b2c5c51a989b423b2f6f8a03ed53b35adbd750594a0ea067d0052",
+      "bytes": 8555,
+      "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
+    },
+    "src/routes/github/github-paging.test.tsx": {
+      "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
+      "sha256": "283cb7eea4a18944adcfb70dfbf6cc163e92cf8a8b5aafe6e2e436c1e5a25373",
+      "bytes": 8097,
+      "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
+    },
+    "src/routes/github/github-pickers.test.tsx": {
+      "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
+      "sha256": "c1e1177ff2b1298527c4979e05b4c6bde516a1696cc764e8611f4aba56da8e05",
+      "bytes": 5212,
+      "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
+    },
+    "src/routes/github/github-pills-persist.test.tsx": {
+      "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
+      "sha256": "4f4e40112ac7abb4995cfadcce9f0c1b8f04dd6e98a09b92cb4d6201aa8917ec",
+      "bytes": 7663,
+      "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
+    },
+    "src/routes/github/github-pills.test.tsx": {
+      "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
+      "sha256": "71e87372a0e3fe41ddeb043a511bd7b41fdaafc1c2b713c53af455136c503562",
+      "bytes": 6166,
+      "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
+    },
+    "src/routes/github/github-remembered.test.tsx": {
+      "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
+      "sha256": "15d16812e3f4bfebd36995b3a03960783e7780a6fcf2a66108236ffc69c11e56",
+      "bytes": 7636,
+      "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
+    },
+    "src/routes/github/github-run.test.tsx": {
+      "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
+      "sha256": "4449781c76caf0f2146c5c366fe970e7e5c1870d4368b33257f5fce030ccbd6e",
+      "bytes": 8381,
+      "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
+    },
+    "src/routes/github/github-search-hits.test.tsx": {
+      "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
+      "sha256": "1098553c5e849b3119b5433f53a8a27c5423a778315dd7fd451b9e698474ab36",
+      "bytes": 6969,
+      "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
+    },
+    "src/routes/github/github-search.test.tsx": {
+      "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
+      "sha256": "b341ad1c9702b753a4844f792b8faf57667c36ff495b8507ae78d95a2b6a57f5",
+      "bytes": 6860,
+      "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
+    },
+    "src/routes/github/github-sorting.test.tsx": {
+      "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
+      "sha256": "9b1a0243b1b2d3989067117238e40db65176673011c1ca7a015044fbcd1543a6",
+      "bytes": 7227,
+      "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
+    },
+    "src/routes/github/github-swipe.test.tsx": {
+      "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
+      "sha256": "3cbe2d8d599ac311328ae9beb3e7b21043465b4c0f6aa4acb70f292feec29c5c",
+      "bytes": 5442,
+      "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
+    },
+    "src/routes/github/github-templates.test.tsx": {
+      "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
+      "sha256": "aa4e6d8c7dabf9bff10221fb5c6bcc1a01521ee7e10e252b4245cad8889da9e5",
+      "bytes": 6075,
+      "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
+    },
+    "src/routes/github/github-test-fixtures.ts": {
+      "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
+      "sha256": "f78a22cac17e564ee4204411174515698d029b531d658105bf437c6d30fd95c8",
+      "bytes": 4034,
+      "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
+    },
+    "src/routes/github/github-test-harness.ts": {
+      "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
+      "sha256": "e6e3ebc89fae9e868e6abf6c98ba09a105576363636371d73edde714659a7e8f",
+      "bytes": 4966,
+      "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
+    },
+    "src/routes/github/github-test-ui.tsx": {
+      "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
+      "sha256": "76b59be1afe301c3022a1c9eb13a751faddc78a572722829ad2c775a92c6c28b",
+      "bytes": 5554,
+      "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
+    },
+    "src/routes/github/github-thread-events.test.tsx": {
+      "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
+      "sha256": "5503f892b0192378346afdbb713b4c4c650af3e79ac0e602f999f996c54767a0",
+      "bytes": 8190,
+      "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
+    },
+    "src/routes/github/github-thread-refresh.test.tsx": {
+      "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
+      "sha256": "d64fde4c2b4ec9103a316f6eed42407f414ce1fc96498364a52889014aebbd10",
+      "bytes": 6098,
+      "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
+    },
+    "src/routes/github/github-thread.test.tsx": {
+      "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
+      "sha256": "cacb7b52e8f194bebd365210206d89dcde80c0f1c94bac83df863c23e3d9f2d7",
+      "bytes": 6525,
+      "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
     },
     "src/routes/github/github.tsx": {
       "upstreamBlob": "07c351c61175eee98b2cca9edf9793493537eaca",
@@ -4499,6 +4632,29 @@
       "src/api/queries.ts",
       "src/contract/runs.ts",
       "src/contract/workspace.ts",
+      "src/routes/github/github-account.test.tsx",
+      "src/routes/github/github-composer.test.tsx",
+      "src/routes/github/github-detail-merge.test.tsx",
+      "src/routes/github/github-detail.test.tsx",
+      "src/routes/github/github-groupcommitruns.test.tsx",
+      "src/routes/github/github-list.test.tsx",
+      "src/routes/github/github-paging.test.tsx",
+      "src/routes/github/github-pickers.test.tsx",
+      "src/routes/github/github-pills-persist.test.tsx",
+      "src/routes/github/github-pills.test.tsx",
+      "src/routes/github/github-remembered.test.tsx",
+      "src/routes/github/github-run.test.tsx",
+      "src/routes/github/github-search-hits.test.tsx",
+      "src/routes/github/github-search.test.tsx",
+      "src/routes/github/github-sorting.test.tsx",
+      "src/routes/github/github-swipe.test.tsx",
+      "src/routes/github/github-templates.test.tsx",
+      "src/routes/github/github-test-fixtures.ts",
+      "src/routes/github/github-test-harness.ts",
+      "src/routes/github/github-test-ui.tsx",
+      "src/routes/github/github-thread-events.test.tsx",
+      "src/routes/github/github-thread-refresh.test.tsx",
+      "src/routes/github/github-thread.test.tsx",
       "src/routes/new-task-draft.test.ts",
       "src/routes/new-task-draft.ts",
       "src/routes/new-task-form.test.ts",
@@ -4509,7 +4665,7 @@
       "src/routes/task-workspace/task-workspace.tsx",
       "src/test-setup.ts"
     ],
-    "handEditCount": 15,
+    "handEditCount": 38,
     "importer": "re-clone the upstream commit, re-run the comment strip, re-apply the hand edits this manifest declares, then compare digests against this manifest — the manifest is the one ledger of them"
   },
   "upstreamUrl": "https://github.com/open-mercato/cezar/commit/49aa091141add2c48f62eb45210b245136fad9da"
