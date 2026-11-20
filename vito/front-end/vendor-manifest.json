@@ -4769,10 +4769,101 @@
       "sha256": "ef868094e1c4ddf60cd278aca11402bc50ea54953918baa838b0c098afe40f8a",
       "bytes": 3436
     },
-    "src/routes/task-thread/task-thread.test.tsx": {
+    "src/routes/task-thread/task-thread-lifecycle-recovery.test.tsx": {
       "upstreamBlob": "6f7a1676cc55bfa78b35597ee90ab76565be12a1",
-      "sha256": "64ce6b52756049b22b65a6e0f3ee6e6458696de759a30d62cbdc4404f46ebff4",
-      "bytes": 86110
+      "sha256": "756d7e18a0ee3fe0579c887072b957e4b9d3ecb8c4558f851c508cfaa3b07ada",
+      "bytes": 1998,
+      "handEdit": "#923: split out of the 1,925-line task-thread.test.tsx into per-surface files over the shared task-thread-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/task-thread-live-turn-start.test.tsx": {
+      "upstreamBlob": "6f7a1676cc55bfa78b35597ee90ab76565be12a1",
+      "sha256": "9c7ac14fd4ae995ce66b2565c43dc06087d47c8e46aa078bb14fb94aafdf762a",
+      "bytes": 1401,
+      "handEdit": "#923: split out of the 1,925-line task-thread.test.tsx into per-surface files over the shared task-thread-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/task-thread-read-receipts.test.tsx": {
+      "upstreamBlob": "6f7a1676cc55bfa78b35597ee90ab76565be12a1",
+      "sha256": "f06cf9b263a2f5a881f0d84fc8d595bf72985a4c9a0621b5db3782f55cf281b0",
+      "bytes": 8203,
+      "handEdit": "#923: split out of the 1,925-line task-thread.test.tsx into per-surface files over the shared task-thread-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/task-thread-route.test.tsx": {
+      "upstreamBlob": "6f7a1676cc55bfa78b35597ee90ab76565be12a1",
+      "sha256": "89c45a47482fd1692a30f786befd0db45683cc2d0b46d0cf21ab32eb0e25844e",
+      "bytes": 2868,
+      "handEdit": "#923: split out of the 1,925-line task-thread.test.tsx into per-surface files over the shared task-thread-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/task-thread-test-helpers.tsx": {
+      "upstreamBlob": "6f7a1676cc55bfa78b35597ee90ab76565be12a1",
+      "sha256": "64e857d6a028db5ddc70625a8a44a0993166ef01d21b1619bc3fcff65020e78b",
+      "bytes": 6515,
+      "handEdit": "#923: split out of the 1,925-line task-thread.test.tsx into per-surface files over the shared task-thread-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/task-thread-view-1.test.tsx": {
+      "upstreamBlob": "6f7a1676cc55bfa78b35597ee90ab76565be12a1",
+      "sha256": "76e721627c4149fcf5311eecca9b836ca4a7daf8d6dcaf17da822f8b941be3e4",
+      "bytes": 8950,
+      "handEdit": "#923: split out of the 1,925-line task-thread.test.tsx into per-surface files over the shared task-thread-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/task-thread-view-10.test.tsx": {
+      "upstreamBlob": "6f7a1676cc55bfa78b35597ee90ab76565be12a1",
+      "sha256": "86541a6fbda34b73adb0dc08712f19ab83ff9ba95cf3ce727a5ae488b664d329",
+      "bytes": 8605,
+      "handEdit": "#923: split out of the 1,925-line task-thread.test.tsx into per-surface files over the shared task-thread-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/task-thread-view-11.test.tsx": {
+      "upstreamBlob": "6f7a1676cc55bfa78b35597ee90ab76565be12a1",
+      "sha256": "951fcb890a43dea50e2bbf6ff7b55b95f7200011fd3cc0f6efaf6f598c74f0b7",
+      "bytes": 3400,
+      "handEdit": "#923: split out of the 1,925-line task-thread.test.tsx into per-surface files over the shared task-thread-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/task-thread-view-2.test.tsx": {
+      "upstreamBlob": "6f7a1676cc55bfa78b35597ee90ab76565be12a1",
+      "sha256": "55027c9dee60fc49195b302cec4f5aed6b511b02e640ee331cfae7d6f5f0bedb",
+      "bytes": 8705,
+      "handEdit": "#923: split out of the 1,925-line task-thread.test.tsx into per-surface files over the shared task-thread-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/task-thread-view-3.test.tsx": {
+      "upstreamBlob": "6f7a1676cc55bfa78b35597ee90ab76565be12a1",
+      "sha256": "093d864921e750a49bdb81ad4786f072655e2388cdf296f4c216e49dc4031d92",
+      "bytes": 8230,
+      "handEdit": "#923: split out of the 1,925-line task-thread.test.tsx into per-surface files over the shared task-thread-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/task-thread-view-4.test.tsx": {
+      "upstreamBlob": "6f7a1676cc55bfa78b35597ee90ab76565be12a1",
+      "sha256": "0fb34fb8cd86cb641b4d9089375903f39e3232a2205c3620749a5cb8b72159b9",
+      "bytes": 7302,
+      "handEdit": "#923: split out of the 1,925-line task-thread.test.tsx into per-surface files over the shared task-thread-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/task-thread-view-5.test.tsx": {
+      "upstreamBlob": "6f7a1676cc55bfa78b35597ee90ab76565be12a1",
+      "sha256": "b466cd174637753783beba4cb050ae4481224630904fc9b1734f50cf272bde80",
+      "bytes": 2343,
+      "handEdit": "#923: split out of the 1,925-line task-thread.test.tsx into per-surface files over the shared task-thread-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/task-thread-view-6.test.tsx": {
+      "upstreamBlob": "6f7a1676cc55bfa78b35597ee90ab76565be12a1",
+      "sha256": "bcd88fc04d044677265dff6520541db8eeef8e22d183ce9fdbf48dd39bff3fcb",
+      "bytes": 3977,
+      "handEdit": "#923: split out of the 1,925-line task-thread.test.tsx into per-surface files over the shared task-thread-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/task-thread-view-7.test.tsx": {
+      "upstreamBlob": "6f7a1676cc55bfa78b35597ee90ab76565be12a1",
+      "sha256": "1892db9f26092bfdad3df5e3e11342537acb448b83b0087c4501223632fdea27",
+      "bytes": 8489,
+      "handEdit": "#923: split out of the 1,925-line task-thread.test.tsx into per-surface files over the shared task-thread-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/task-thread-view-8.test.tsx": {
+      "upstreamBlob": "6f7a1676cc55bfa78b35597ee90ab76565be12a1",
+      "sha256": "88276ab8681e05a9275b35de03b8ba181a687e06064e43913d35f77a24c96e5d",
+      "bytes": 4941,
+      "handEdit": "#923: split out of the 1,925-line task-thread.test.tsx into per-surface files over the shared task-thread-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/task-thread-view-9.test.tsx": {
+      "upstreamBlob": "6f7a1676cc55bfa78b35597ee90ab76565be12a1",
+      "sha256": "238ac4d9f51afcfc64c2f22e1234ca3b81f0315ab5b073f210dd179db53cae56",
+      "bytes": 8419,
+      "handEdit": "#923: split out of the 1,925-line task-thread.test.tsx into per-surface files over the shared task-thread-test-helpers module — test names and assertions unchanged"
     },
     "src/routes/task-thread/task-thread.tsx": {
       "upstreamBlob": "3a0315b4dc7f93d395157bb98aa634acf5703c8b",
@@ -5294,10 +5385,26 @@
       "src/routes/task-thread/run-header-test-helpers.tsx",
       "src/routes/task-thread/run-header-title.test.tsx",
       "src/routes/task-thread/run-header-toggles.test.tsx",
+      "src/routes/task-thread/task-thread-lifecycle-recovery.test.tsx",
+      "src/routes/task-thread/task-thread-live-turn-start.test.tsx",
+      "src/routes/task-thread/task-thread-read-receipts.test.tsx",
+      "src/routes/task-thread/task-thread-route.test.tsx",
+      "src/routes/task-thread/task-thread-test-helpers.tsx",
+      "src/routes/task-thread/task-thread-view-1.test.tsx",
+      "src/routes/task-thread/task-thread-view-10.test.tsx",
+      "src/routes/task-thread/task-thread-view-11.test.tsx",
+      "src/routes/task-thread/task-thread-view-2.test.tsx",
+      "src/routes/task-thread/task-thread-view-3.test.tsx",
+      "src/routes/task-thread/task-thread-view-4.test.tsx",
+      "src/routes/task-thread/task-thread-view-5.test.tsx",
+      "src/routes/task-thread/task-thread-view-6.test.tsx",
+      "src/routes/task-thread/task-thread-view-7.test.tsx",
+      "src/routes/task-thread/task-thread-view-8.test.tsx",
+      "src/routes/task-thread/task-thread-view-9.test.tsx",
       "src/routes/task-workspace/task-workspace.tsx",
       "src/test-setup.ts"
     ],
-    "handEditCount": 129,
+    "handEditCount": 145,
     "importer": "re-clone the upstream commit, re-run the comment strip, re-apply the hand edits this manifest declares, then compare digests against this manifest — the manifest is the one ledger of them"
   },
   "upstreamUrl": "https://github.com/open-mercato/cezar/commit/49aa091141add2c48f62eb45210b245136fad9da"
