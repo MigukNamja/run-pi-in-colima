@@ -4474,10 +4474,113 @@
       "sha256": "d7bea42fce6a1464db9fdad905e22be1de7c082b71cd728dc0f15a8d1d8be5aa",
       "bytes": 2765
     },
-    "src/routes/task-thread/run-header.test.tsx": {
+    "src/routes/task-thread/run-header-actionbar.test.tsx": {
       "upstreamBlob": "13cc0daff263b7910a53d6e24e528eea88a32f5e",
-      "sha256": "7beeeb9101efafac343f6f9541ee8dd07dec57e897912cf278619e710a107472",
-      "bytes": 108986
+      "sha256": "a2f33e252c7bc3c48d2c163aa86fa9b433a596901f5c2e93da4e55cba4fe9929",
+      "bytes": 7303,
+      "handEdit": "#921: split out of the 2,392-line run-header.test.tsx into per-surface files over the shared run-header-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/run-header-busy.test.tsx": {
+      "upstreamBlob": "13cc0daff263b7910a53d6e24e528eea88a32f5e",
+      "sha256": "dd9cd64c454931c31057f49b56060496554337770fb9c4174947f4fdc9016bba",
+      "bytes": 8313,
+      "handEdit": "#921: split out of the 2,392-line run-header.test.tsx into per-surface files over the shared run-header-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/run-header-createpr.test.tsx": {
+      "upstreamBlob": "13cc0daff263b7910a53d6e24e528eea88a32f5e",
+      "sha256": "d0f1b40241d75a01681fc990d7bc0445bce44c55f48f14be310ffca7edcbd038",
+      "bytes": 6057,
+      "handEdit": "#921: split out of the 2,392-line run-header.test.tsx into per-surface files over the shared run-header-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/run-header-deletion.test.tsx": {
+      "upstreamBlob": "13cc0daff263b7910a53d6e24e528eea88a32f5e",
+      "sha256": "d21e373b094bd03b2d10b7bf33a784d76a39c72fdee8d24241380f9dd6e09ca8",
+      "bytes": 8146,
+      "handEdit": "#921: split out of the 2,392-line run-header.test.tsx into per-surface files over the shared run-header-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/run-header-details.test.tsx": {
+      "upstreamBlob": "13cc0daff263b7910a53d6e24e528eea88a32f5e",
+      "sha256": "f4f7c960b6662c5d7f0542e88b66a1d41cf44527dad653511029d80737979ad7",
+      "bytes": 4261,
+      "handEdit": "#921: split out of the 2,392-line run-header.test.tsx into per-surface files over the shared run-header-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/run-header-dispatch.test.tsx": {
+      "upstreamBlob": "13cc0daff263b7910a53d6e24e528eea88a32f5e",
+      "sha256": "3caf0d8f06393aec18e19f3112f4c8b046f9bdaaf0ab72a91aa23382d4ddd6ca",
+      "bytes": 6197,
+      "handEdit": "#921: split out of the 2,392-line run-header.test.tsx into per-surface files over the shared run-header-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/run-header-endpoints.test.tsx": {
+      "upstreamBlob": "13cc0daff263b7910a53d6e24e528eea88a32f5e",
+      "sha256": "e4de97d07bfa31da516eb7921a6365b1f896018c700b6f34b55019a6159f1aae",
+      "bytes": 6727,
+      "handEdit": "#921: split out of the 2,392-line run-header.test.tsx into per-surface files over the shared run-header-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/run-header-gitbutton.test.tsx": {
+      "upstreamBlob": "13cc0daff263b7910a53d6e24e528eea88a32f5e",
+      "sha256": "c74bf4cf964ee9e2479ab323c8a6648cbbe45b417a36db5bac6187e03a2dd8ad",
+      "bytes": 7686,
+      "handEdit": "#921: split out of the 2,392-line run-header.test.tsx into per-surface files over the shared run-header-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/run-header-gitstep.test.tsx": {
+      "upstreamBlob": "13cc0daff263b7910a53d6e24e528eea88a32f5e",
+      "sha256": "9f2f64a49bd67f846c2449b29e710ee433da797147f2398c7557bcc238e2eda6",
+      "bytes": 6922,
+      "handEdit": "#921: split out of the 2,392-line run-header.test.tsx into per-surface files over the shared run-header-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/run-header-identity.test.tsx": {
+      "upstreamBlob": "13cc0daff263b7910a53d6e24e528eea88a32f5e",
+      "sha256": "d542f755bc8e3733a8a26f73f78889731019a12dfc2f1ea8bea0cad5b0386933",
+      "bytes": 8601,
+      "handEdit": "#921: split out of the 2,392-line run-header.test.tsx into per-surface files over the shared run-header-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/run-header-meta.test.tsx": {
+      "upstreamBlob": "13cc0daff263b7910a53d6e24e528eea88a32f5e",
+      "sha256": "5f903e135a4463e85c8b75650a011fc324f866356b43375df62b7e4dbf0d843c",
+      "bytes": 7058,
+      "handEdit": "#921: split out of the 2,392-line run-header.test.tsx into per-surface files over the shared run-header-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/run-header-openin.test.tsx": {
+      "upstreamBlob": "13cc0daff263b7910a53d6e24e528eea88a32f5e",
+      "sha256": "7f9c90cbccb5a4a58620be5db595cac725764e3ffcf64bae6e97374eaea9e910",
+      "bytes": 4303,
+      "handEdit": "#921: split out of the 2,392-line run-header.test.tsx into per-surface files over the shared run-header-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/run-header-prs.test.tsx": {
+      "upstreamBlob": "13cc0daff263b7910a53d6e24e528eea88a32f5e",
+      "sha256": "7cc83a27268ef3d0cac590a774b423abcbeabb3d4d2c30f468a18a4ffcd10abb",
+      "bytes": 4506,
+      "handEdit": "#921: split out of the 2,392-line run-header.test.tsx into per-surface files over the shared run-header-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/run-header-tabs.test.tsx": {
+      "upstreamBlob": "13cc0daff263b7910a53d6e24e528eea88a32f5e",
+      "sha256": "50aaeedcf247b78da4f0069e133d2d64dc7b6bfe8821d935d19541acee79bafa",
+      "bytes": 5703,
+      "handEdit": "#921: split out of the 2,392-line run-header.test.tsx into per-surface files over the shared run-header-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/run-header-terminal.test.tsx": {
+      "upstreamBlob": "13cc0daff263b7910a53d6e24e528eea88a32f5e",
+      "sha256": "5fc8991e9baf72b5284e6280f81f6294426fe4c3497fa3dcb170f269f02dd2aa",
+      "bytes": 4340,
+      "handEdit": "#921: split out of the 2,392-line run-header.test.tsx into per-surface files over the shared run-header-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/run-header-test-helpers.tsx": {
+      "upstreamBlob": "13cc0daff263b7910a53d6e24e528eea88a32f5e",
+      "sha256": "be7fdd15ac21ebed15b4841c7455600ea26cbf14ee7d9e37265cca9df4377436",
+      "bytes": 5972,
+      "handEdit": "#921: split out of the 2,392-line run-header.test.tsx into per-surface files over the shared run-header-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/run-header-title.test.tsx": {
+      "upstreamBlob": "13cc0daff263b7910a53d6e24e528eea88a32f5e",
+      "sha256": "5effa2f26a56d4cfb54ea4cbc2455b4649a3577ddaac58ef4c16f249a663938a",
+      "bytes": 6527,
+      "handEdit": "#921: split out of the 2,392-line run-header.test.tsx into per-surface files over the shared run-header-test-helpers module — test names and assertions unchanged"
+    },
+    "src/routes/task-thread/run-header-toggles.test.tsx": {
+      "upstreamBlob": "13cc0daff263b7910a53d6e24e528eea88a32f5e",
+      "sha256": "81a26a387cd93c82f234f76a0dc3c4012e7c6e719a2b8c73ee8b0480e3323754",
+      "bytes": 7131,
+      "handEdit": "#921: split out of the 2,392-line run-header.test.tsx into per-surface files over the shared run-header-test-helpers module — test names and assertions unchanged"
     },
     "src/routes/task-thread/run-header.tsx": {
       "upstreamBlob": "88a8fb322d9f9c3cf6069ca2b1b567b5e2369c79",
@@ -5054,10 +5157,28 @@
       "src/routes/new-task-project.test.tsx",
       "src/routes/new-task.test.tsx",
       "src/routes/new-task.tsx",
+      "src/routes/task-thread/run-header-actionbar.test.tsx",
+      "src/routes/task-thread/run-header-busy.test.tsx",
+      "src/routes/task-thread/run-header-createpr.test.tsx",
+      "src/routes/task-thread/run-header-deletion.test.tsx",
+      "src/routes/task-thread/run-header-details.test.tsx",
+      "src/routes/task-thread/run-header-dispatch.test.tsx",
+      "src/routes/task-thread/run-header-endpoints.test.tsx",
+      "src/routes/task-thread/run-header-gitbutton.test.tsx",
+      "src/routes/task-thread/run-header-gitstep.test.tsx",
+      "src/routes/task-thread/run-header-identity.test.tsx",
+      "src/routes/task-thread/run-header-meta.test.tsx",
+      "src/routes/task-thread/run-header-openin.test.tsx",
+      "src/routes/task-thread/run-header-prs.test.tsx",
+      "src/routes/task-thread/run-header-tabs.test.tsx",
+      "src/routes/task-thread/run-header-terminal.test.tsx",
+      "src/routes/task-thread/run-header-test-helpers.tsx",
+      "src/routes/task-thread/run-header-title.test.tsx",
+      "src/routes/task-thread/run-header-toggles.test.tsx",
       "src/routes/task-workspace/task-workspace.tsx",
       "src/test-setup.ts"
     ],
-    "handEditCount": 94,
+    "handEditCount": 112,
     "importer": "re-clone the upstream commit, re-run the comment strip, re-apply the hand edits this manifest declares, then compare digests against this manifest — the manifest is the one ledger of them"
   },
   "upstreamUrl": "https://github.com/open-mercato/cezar/commit/49aa091141add2c48f62eb45210b245136fad9da"
