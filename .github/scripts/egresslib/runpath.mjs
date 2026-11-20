@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { denyPlan } from "./denyplan.mjs";
@@ -19,7 +19,7 @@ export function loadAllowlist(path = ALLOWLIST_PATH) {
 export function runPathSteps(allow) {
   const skips = allow.exceptions.map((e) => e.arg);
   return [
-    { id: "preflight", hostSide: true, argv: ["bash", "bin/afk.sh", "--preflight"] },
+    { id: "preflight", hostSide: true, needs: "docker", argv: ["bash", "bin/afk.sh", "--preflight"] },
     { id: "sandbox-setup", argv: ["bash", "afk-run/src/sandbox-setup.sh", ...skips, "/tmp/afk-runpath-setup-status.txt"] },
   ];
 }
@@ -50,6 +50,10 @@ function runStep({ root, plan, step, out, deps }) {
   return false;
 }
 
+function hasTool(name, env = process.env) {
+  return String(env.PATH ?? "").split(":").some((d) => d && existsSync(join(d, name)));
+}
+
 export function runRunpath({ root, plan = denyPlan(), allow = loadAllowlist(), strict = false, out = process.stderr, deps = { spawnSync } }) {
   if (!hasRung(plan)) {
     out.write(`${runpathRefusalLine(plan, strict ? "FAIL" : "SKIP")}\n`);
@@ -59,6 +63,10 @@ export function runRunpath({ root, plan = denyPlan(), allow = loadAllowlist(), s
     out.write(`   exception ${e.id}: ${e.reason} — removed by: ${e.removedBy}\n`);
   }
   for (const step of runPathSteps(allow)) {
+    if (step.needs && !(deps.hasTool ?? hasTool)(step.needs)) {
+      out.write(`   skip ${step.id}: ${step.needs} CLI absent on this host, the launch preflight has nothing to probe\n`);
+      continue;
+    }
     if (!runStep({ root, plan, step, out, deps })) return 1;
   }
   return 0;

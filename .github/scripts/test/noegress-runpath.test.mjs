@@ -41,7 +41,7 @@ test("#894 with no deny rung the probe skips loudly locally and refuses under --
 test("#894 a step that fails under the deny fails the probe and names the step", () => {
   const out = sink();
   const spawnSync = (cmd, args) => (args.some((a) => a.endsWith("sandbox-setup.sh")) ? { status: 1, stderr: "curl: could not resolve host" } : { status: 0, stderr: "" });
-  const rc = runRunpath({ root: ROOT, plan: { mode: "marker", mechanism: "test", probe: {} }, out, deps: { spawnSync } });
+  const rc = runRunpath({ root: ROOT, plan: { mode: "marker", mechanism: "test", probe: {} }, out, deps: { spawnSync, hasTool: () => true } });
   assert.equal(rc, 1);
   assert.match(out.text, /ok preflight/);
   assert.match(out.text, /FAIL runpath: sandbox-setup did not succeed with the network cut/);
@@ -50,7 +50,7 @@ test("#894 a step that fails under the deny fails the probe and names the step",
 
 test("#894 a green run reports each step", () => {
   const out = sink();
-  const rc = runRunpath({ root: ROOT, plan: { mode: "marker", mechanism: "test", probe: {} }, out, deps: { spawnSync: () => ({ status: 0 }) } });
+  const rc = runRunpath({ root: ROOT, plan: { mode: "marker", mechanism: "test", probe: {} }, out, deps: { spawnSync: () => ({ status: 0 }), hasTool: () => true } });
   assert.equal(rc, 0);
   assert.match(out.text, /ok sandbox-setup under marker/);
 });
@@ -95,4 +95,14 @@ test("#894 on a real deny rung the tree passes and an injected downloader in the
   } finally {
     rmSync(fix, { recursive: true, force: true });
   }
+});
+
+test("#894 a host without the docker CLI skips the launch preflight loudly and still runs the setup", () => {
+  const out = sink();
+  const ran = [];
+  const spawnSync = (cmd, args) => { ran.push(args); return { status: 0 }; };
+  const rc = runRunpath({ root: ROOT, plan: { mode: "marker", mechanism: "test", probe: {} }, out, deps: { spawnSync, hasTool: () => false } });
+  assert.equal(rc, 0);
+  assert.match(out.text, /skip preflight: docker CLI absent/);
+  assert.equal(ran.length, 1);
 });
