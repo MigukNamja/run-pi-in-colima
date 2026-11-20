@@ -4,7 +4,7 @@ import { git, revOf } from "./afksync-base.mjs";
 import { runPhaseGates } from "./afksync-gates.mjs";
 import { land, headOrNull } from "./afksync-landing.mjs";
 import { checkCapability } from "./afksync-mergedtree.mjs";
-import { containerVeto } from "./afksync-reconcile.mjs";
+import { containerVeto } from "./afksync-containerveto.mjs";
 
 export function rebaseFallbackNote(out, why) {
   out.write(`AFK sync: ${why} — one rebase attempt per boundary, so the boundary falls back to the gated reconcile merge.\n`);

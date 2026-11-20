@@ -3,7 +3,8 @@ import { git, revOf } from "./afksync-base.mjs";
 import { endOfRunOptions, endOfRunSync } from "./afksync-endofrun.mjs";
 import { resolveGateConfigs, runPhaseGates } from "./afksync-gates.mjs";
 import { nothingToSyncResult, revCount, baseRangeHasCommits } from "./afksync-landing.mjs";
-import { containerVeto, reportRefused } from "./afksync-reconcile.mjs";
+import { containerVeto } from "./afksync-containerveto.mjs";
+import { reportRefused } from "./afksync-reconcile.mjs";
 
 export const GATE_STAGING_ENV = "AFK_GATE_STAGING";
 

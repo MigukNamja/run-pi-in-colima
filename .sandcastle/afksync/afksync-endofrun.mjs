@@ -2,7 +2,8 @@ import { join, resolve } from "node:path";
 import { STAGING_BRANCH, git, revOf, preflight } from "./afksync-base.mjs";
 import { resolveGateConfigs, runPhaseGates } from "./afksync-gates.mjs";
 import { nothingToSyncResult, land, boundaryState } from "./afksync-landing.mjs";
-import { containerVeto, reconcileFailedFf, reportRefused, publishGateRefusal } from "./afksync-reconcile.mjs";
+import { containerVeto } from "./afksync-containerveto.mjs";
+import { reconcileFailedFf, reportRefused, publishGateRefusal } from "./afksync-reconcile.mjs";
 
 export function endOfRunOptions(options = {}) {
   return {

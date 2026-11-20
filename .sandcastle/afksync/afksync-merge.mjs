@@ -1,7 +1,7 @@
 import { git } from "./afksync-base.mjs";
 import { runPhaseGates } from "./afksync-gates.mjs";
 import { checkCapability, probeMergedTree } from "./afksync-mergedtree.mjs";
-import { containerVeto } from "./afksync-reconcile.mjs";
+import { containerVeto } from "./afksync-containerveto.mjs";
 import { reconcileSubject } from "./afksync-refusal.mjs";
 
 export function performMerge({ root, branch, hostBranch, commits }) {
