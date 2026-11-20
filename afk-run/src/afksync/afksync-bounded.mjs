@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
-import { closeSync, openSync, readFileSync } from "node:fs";
-import { readGateLog } from "./afksync-base.mjs";
+import { closeSync, openSync } from "node:fs";
+import { readGateLog, tailOf } from "./afksync-gatelog.mjs";
 
 export function appendFdOf(logPath) {
   try {
@@ -49,14 +49,6 @@ export async function runBounded(cwd, argv, timeoutSecs, logPath, env = undefine
     try {
       closeSync(fd);
     } catch {}
-  }
-}
-
-export function tailOf(logPath, maxLines = 40) {
-  try {
-    return readFileSync(logPath, "utf8").trimEnd().split("\n").slice(-maxLines).join("\n");
-  } catch {
-    return "(no captured output)";
   }
 }
 

@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { RECONCILE_MIN_GIT, hostToolGap, hostToolGapRefusal, git } from "./afksync-base.mjs";
-import { tailOf, runGateCommand } from "./afksync-bounded.mjs";
+import { runGateCommand } from "./afksync-bounded.mjs";
+import { tailOf } from "./afksync-gatelog.mjs";
 import { failingTestsFrom, nonFfRepair } from "./afksync-refusal.mjs";
 import { versionAtLeast } from "./afksync-suitecfg.mjs";
 

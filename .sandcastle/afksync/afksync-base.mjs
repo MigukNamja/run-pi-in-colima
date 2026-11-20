@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { tailOf } from "./afksync-bounded.mjs";
+import { tailOf } from "./afksync-gatelog.mjs";
 
 export const STAGING_BRANCH = "afk/staging";
 
@@ -12,14 +11,6 @@ export const BASH_INSTALL_HINT =
   "install bash 4.2+: brew install bash (macOS ships 3.2 at /bin/bash; the tracer needs BASH_XTRACEFD)";
 
 export const HOST_TOOL_LINE = /^[ \t]*FAIL[ \t]+\S+[ \t]+—[ \t]+the step cannot run here:[ \t]*(install [^\n]*)$/m;
-
-export function readGateLog(logPath) {
-  try {
-    return readFileSync(logPath, "utf8");
-  } catch {
-    return "";
-  }
-}
 
 export function hostToolGap(output) {
   const m = String(output ?? "").match(HOST_TOOL_LINE);

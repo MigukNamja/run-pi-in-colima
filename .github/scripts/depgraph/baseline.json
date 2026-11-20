@@ -1,6 +1,4 @@
 {"edges": [
-[".sandcastle/afksync/afksync-base.mjs",".sandcastle/afksync/afksync-bounded.mjs"],
-[".sandcastle/afksync/afksync-bounded.mjs",".sandcastle/afksync/afksync-base.mjs"],
 [".sandcastle/afksync/afksync-capturerun.mjs",".sandcastle/afksync/afksync-egress.mjs"],
 [".sandcastle/afksync/afksync-capturerun.mjs",".sandcastle/afksync/afksync-freshness.mjs"],
 [".sandcastle/afksync/afksync-deepgate.mjs",".sandcastle/afksync/afksync-freshness.mjs"],
@@ -36,8 +34,6 @@
 [".sandcastle/afksync/afksync-wholetree.mjs",".sandcastle/afksync/afksync-gatetree.mjs"],
 [".sandcastle/afksync/afksync-wholetree.mjs",".sandcastle/afksync/afksync-mergedtree.mjs"],
 [".sandcastle/afksync/afksync-wholetree.mjs",".sandcastle/afksync/afksync-suiterun.mjs"],
-["afk-run/src/afksync/afksync-base.mjs","afk-run/src/afksync/afksync-bounded.mjs"],
-["afk-run/src/afksync/afksync-bounded.mjs","afk-run/src/afksync/afksync-base.mjs"],
 ["afk-run/src/afksync/afksync-capturerun.mjs","afk-run/src/afksync/afksync-egress.mjs"],
 ["afk-run/src/afksync/afksync-capturerun.mjs","afk-run/src/afksync/afksync-freshness.mjs"],
 ["afk-run/src/afksync/afksync-deepgate.mjs","afk-run/src/afksync/afksync-freshness.mjs"],

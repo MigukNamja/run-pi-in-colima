@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { readGateLog } from "./afksync-base.mjs";
+import { readGateLog } from "./afksync-gatelog.mjs";
 import { runCoverageCapture } from "./afksync-capturerun.mjs";
 import { captureRecordState } from "./afksync-coveragegate.mjs";
 import { passStillFresh, recordPassBestEffort, suiteFreshPass, clearVerifyLogBestEffort, hasArgv, prepareGateWorktree } from "./afksync-freshness.mjs";
