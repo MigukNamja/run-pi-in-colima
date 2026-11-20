@@ -123,7 +123,7 @@ test("#657: the wiring — the mirror's step, the hook's step list, test.yml, np
   assert.match(step, /python3 bin\/lib\/ccnscan\.py \. --files --baseline \.filelength-baseline\.json --fail/, "the step judges files against the committed ratchet and refuses with --fail");
   assert.match(hints, /filelength\) printf '%s\\n' "install python3 \(the file census is python3 and its standard library only\)"/, "the hint names the missing interpreter");
   const hook = readFileSync(resolve(REPO, ".githooks", "pre-push"), "utf8");
-  assert.match(hook, /GATE_STEPS=\(comments secrets assertions docscope ccn filelength complexity suite runpath soft\)/, "the push gate runs the ceiling for every committer");
+  assert.match(hook, /GATE_STEPS=\(comments secrets assertions docscope ccn filelength depgraph complexity suite runpath soft\)/, "the push gate runs the ceiling for every committer");
   assert.match(hook, /the seven blocking gates above already ran/, "the hook's fallback prose counts the gate it ran");
   const workflow = readFileSync(resolve(REPO, ".github", "workflows", "test.yml"), "utf8");
   assert.match(workflow, /verify-local\.sh --only filelength --strict/, "test.yml runs the step fail-fast and strictly");
