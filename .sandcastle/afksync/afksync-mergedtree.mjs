@@ -161,6 +161,14 @@ async function seedFromCache({ wt, gate, logPath, cache }) {
   return false;
 }
 
+async function installFresh({ wt, gate, logPath, cache }) {
+  const inst = await runGateCommand({ cwd: wt, argv: gate.installArgv, timeoutSecs: gate.timeoutSecs, logPath });
+  if (inst.r.status !== 0) return { refusal: installRefusal({ gate, logPath, inst }) };
+  const deps = await runGateCommand({ cwd: wt, argv: depsArgv, timeoutSecs: gate.timeoutSecs, logPath });
+  if (deps.r.status !== 0) return { refusal: depsStepRefusal({ r: deps.r, gate, logPath, full: deps.full }) };
+  return { stored: cache ? storeInstallCache({ cache, wt }) : false };
+}
+
 export async function installMergedDeps({ wt, gate, logPath, root = null, out = null }) {
   if (!Array.isArray(gate.installArgv) || gate.installArgv.length === 0) return null;
   const cache = root && existsSync(join(wt, "package-lock.json")) ? installCacheDir(root, wt) : null;
@@ -168,11 +176,8 @@ export async function installMergedDeps({ wt, gate, logPath, root = null, out = 
     out?.write("==> The AFK run's sync: dependencies cached (lockfile unchanged), no install.\n");
     return null;
   }
-  const inst = await runGateCommand({ cwd: wt, argv: gate.installArgv, timeoutSecs: gate.timeoutSecs, logPath });
-  if (inst.r.status !== 0) return installRefusal({ gate, logPath, inst });
-  const deps = await runGateCommand({ cwd: wt, argv: depsArgv, timeoutSecs: gate.timeoutSecs, logPath });
-  if (deps.r.status !== 0) return depsStepRefusal({ r: deps.r, gate, logPath, full: deps.full });
-  const stored = cache ? storeInstallCache({ cache, wt }) : false;
-  out?.write(`==> The AFK run's sync: dependencies installed${stored ? ", cached for the next landing" : ""}.\n`);
+  const fresh = await installFresh({ wt, gate, logPath, cache });
+  if (fresh.refusal) return fresh.refusal;
+  out?.write(`==> The AFK run's sync: dependencies installed${fresh.stored ? ", cached for the next landing" : ""}.\n`);
   return null;
 }
