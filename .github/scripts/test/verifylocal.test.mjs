@@ -26,7 +26,7 @@ test("#413: --list names every step the workflows' local mirror runs, in order",
 test("#413: an unknown step is refused with the known list, never silently ignored", () => {
   const r = run(["--only", "nope"]);
   assert.equal(r.status, 2, "an unknown step must be a usage error, not a green run");
-  assert.match(r.out, /unknown step nope \(known: deps comments secrets assertions docscope workflows health ccn filelength prefixgroup reachability complexity suite runpath soft\)/);
+  assert.match(r.out, /unknown step nope \(known: deps comments secrets assertions docscope workflows health ccn filelength prefixgroup depgraph reachability complexity suite runpath soft\)/);
   const bare = run(["--only"]);
   assert.equal(bare.status, 2, "--only with no name must be refused");
 });

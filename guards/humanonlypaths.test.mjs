@@ -26,7 +26,7 @@ const ROOT = resolve(import.meta.dirname, "..");
 const SET = join(ROOT, ".github", "scripts", "human-only-paths.json");
 const GATE = join(ROOT, ".github", "scripts", "humanonlygate.mjs");
 const HOOK = join(ROOT, ".githooks", "pre-commit");
-const SELF_PROTECTED = new Set([".github/scripts/human-only-paths.json", ".github/scripts/humanonlygate.mjs", "afk-run/src/afkq/afkq-waivers.mjs", ".sandcastle/afkq/afkq-waivers.mjs"]);
+const SELF_PROTECTED = new Set([".github/scripts/depgraph/depcruise.config.cjs", ".github/scripts/human-only-paths.json", ".github/scripts/humanonlygate.mjs", "afk-run/src/afkq/afkq-waivers.mjs", ".sandcastle/afkq/afkq-waivers.mjs"]);
 const RULING = "bin/lib/tpl/Dockerfile*.tpl and bin/lib/imagebuild.sh — the image is human-authored";
 
 function tracked(paths) {

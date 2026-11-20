@@ -21,7 +21,7 @@
 
 set -u
 
-GATE_STEPS=(comments secrets assertions docscope ccn filelength complexity suite runpath soft)
+GATE_STEPS=(comments secrets assertions docscope ccn filelength depgraph complexity suite runpath soft)
 
 skip() {
   echo "pre-push: skipped — $1" >&2

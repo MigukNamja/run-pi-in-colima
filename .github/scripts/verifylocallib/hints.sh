@@ -18,6 +18,7 @@ repowise_hint() {
 hint_extra() {
   case "$1" in
     runpath) printf '%s\n' "install unshare (util-linux + iproute2) or docker with the repo's image: the run path is proved offline under a kernel deny rung only" ;;
+    depgraph) printf '%s\n' "install node and provision node_modules/.bin/depcruise: bash bin/lib/safeinstall.sh host ci (the cycle gate never fetches)" ;;
     docscope) printf '%s\n' "install node (the inventory gate's runtime)" ;;
     prefixgroup) printf '%s\n' "install python3 (the prefix scan is python3 and its standard library only)" ;;
     *) printf '%s\n' "the step's tool is missing" ;;

@@ -169,6 +169,12 @@ step_soft() {
   return 0
 }
 
+step_depgraph() {
+  command -v node >/dev/null 2>&1 || return 3
+  [ -x node_modules/.bin/depcruise ] || return 3
+  node .github/scripts/depgraph/depgraph.mjs
+}
+
 step_reachability() {
   command -v node >/dev/null 2>&1 || return 3
   local rw
