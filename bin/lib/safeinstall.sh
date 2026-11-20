@@ -2,11 +2,20 @@
 source "$(dirname "${BASH_SOURCE[0]}")/platform.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/nodedeps.sh"
 
+si_fetch_container() {
+  local ver
+  ver="$(nd_esbuild_version node_modules "$1")" || return 0
+  [[ -z "${SI_FETCHING:-}" ]] || return 0
+  SI_FETCHING=1 si_npm host install --no-save --force --ignore-scripts "@esbuild/${1}@${ver}" >&2 || true
+}
+
 si_ensure_container() {
   local cp
   [[ "$1" == host ]] || return 0
   cp="$(nd_container_platform)" || return 0
   [[ "$cp" == "$2" ]] && return 0
+  (nd_ensure node_modules "$cp" "$3" >/dev/null) 2>/dev/null && return 0
+  si_fetch_container "$cp"
   nd_ensure node_modules "$cp" "$3" >/dev/null
 }
 

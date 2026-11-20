@@ -352,7 +352,7 @@
         "loc_per_fn": 25
       },
       "safeinstall": {
-        "loc_per_fn": 16
+        "loc_per_fn": 14
       },
       "seamcontract": {
         "loc_per_fn": 3
