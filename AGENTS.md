@@ -69,8 +69,9 @@ Probes, recon scripts and throwaway experiments go in `.scratch/` (gitignored) �
 
 An AFK run may be in flight at any moment, so an interactive session must **not leave uncommitted tracked edits in the host main tree** when it idles or ends its turn: commit the work to a side branch, or `git stash push -m "<session> <what>"` before stepping away. The end-of-run sync (#188) merges into exactly this tree; git refuses a dirty one, and the run's commits stay stranded on `afk/staging` until a human repairs it.
 
+- **Never export `GIT_*` or run `.githooks/*` by hand**; rehearse a push only in a throwaway clone under `tmp/` ([`docs/agents/git-env.md`](docs/agents/git-env.md)).
 - **Self-check before stepping away**: `git status --porcelain --untracked-files=no` — empty output means launch-safe. Untracked or ignored scratch (`.scratch/`, `docs/research/`, `tmp/`) is exempt: the preflight and git's refusal trigger on **tracked** files only.
 - **Never prune worktrees.** `git worktree prune` silently drops the registration of any worktree that will not stat (a sandbox restart does this), and its strand with it. Repair instead: `git worktree repair <path>`; `bin/afk-doctor.sh worktrees` lists them.
-- **Side worktrees live inside the workspace mount**, under `.scratch/` or `tmp/` — never beside it (`/home/agent/ws-<n>`) nor under .sandcastle/worktrees/. A worktree on the sandbox overlay is wiped by a restart and then pruned by sandcastle.
+- **Side worktrees live inside the workspace mount**, under `.scratch/` or `tmp/` — never beside it (`/home/agent/ws-<n>`) nor under .sandcastle/worktrees/. Only the workspace is a virtiofs mount; an overlay worktree is wiped by a restart, then pruned by sandcastle.
 - If the preflight refuses, follow the repair it names on stderr (`bash bin/lib/afksync.sh --preflight`): commit, stash, or discard — never mid-merge, never force.
 - Pi session transcripts land in `.sandcastle/pi-sessions/`, machine-local and gitignored — read them to reconstruct a session, quote findings into ticket comments.
