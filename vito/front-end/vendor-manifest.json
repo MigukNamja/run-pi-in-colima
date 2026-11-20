@@ -3497,6 +3497,30 @@
       "sha256": "7fd0a7d23cedf8e514546d0b6f002714b7e442858d21a06f67d2810a81c33a3c",
       "bytes": 3548
     },
+    "src/routes/new-task-bookmarklet-legacy.test.tsx": {
+      "upstreamBlob": "fdab7599f60f295104d4a0a46c7f45535db03a05",
+      "sha256": "30dca4a60e28bc456a7018d09596fd78fe70d5edd1e1bc6b9dcb75c2a1bfa3fe",
+      "bytes": 4791,
+      "handEdit": "#922: split out of the 2,131-line new-task.test.tsx into per-surface files over the shared new-task-test-fixtures and new-task-test-helpers modules — test names and assertions unchanged"
+    },
+    "src/routes/new-task-bookmarklet.test.tsx": {
+      "upstreamBlob": "fdab7599f60f295104d4a0a46c7f45535db03a05",
+      "sha256": "5399c3ce32e935a6db617fe4ae38726aa5d83963f6de707611e41d84b24e6e32",
+      "bytes": 6003,
+      "handEdit": "#922: split out of the 2,131-line new-task.test.tsx into per-surface files over the shared new-task-test-fixtures and new-task-test-helpers modules — test names and assertions unchanged"
+    },
+    "src/routes/new-task-clearing.test.tsx": {
+      "upstreamBlob": "fdab7599f60f295104d4a0a46c7f45535db03a05",
+      "sha256": "8b7523c9da1c4a7a750713dcc0a8ca2cb83a8093287f6265c799e81232d2a61c",
+      "bytes": 4535,
+      "handEdit": "#922: split out of the 2,131-line new-task.test.tsx into per-surface files over the shared new-task-test-fixtures and new-task-test-helpers modules — test names and assertions unchanged"
+    },
+    "src/routes/new-task-dispatch.test.tsx": {
+      "upstreamBlob": "fdab7599f60f295104d4a0a46c7f45535db03a05",
+      "sha256": "6e3eaadad0ba9d9ea260af50c174b85f9da3c83bd0814b1c40370fc5e22b956c",
+      "bytes": 8686,
+      "handEdit": "#922: split out of the 2,131-line new-task.test.tsx into per-surface files over the shared new-task-test-fixtures and new-task-test-helpers modules — test names and assertions unchanged"
+    },
     "src/routes/new-task-draft.test.ts": {
       "upstreamBlob": "1d48aeed1d9d00b5a9e10975d2690f27f3067ea5",
       "sha256": "68ccc7e5f4a662c4f11aaf4f68e5c80a976a1f7de987fecb332cdbf4d019cbae",
@@ -3508,6 +3532,12 @@
       "sha256": "8305b2d1952e3af9f1138c3e1488f0a8e6c949d529d31907629ec3faebe9175d",
       "bytes": 17438,
       "handEdit": "#517: the draft no longer remembers a runner or an agent profile — NewTaskDraft, its empty value and the normalize function drop those keys; dispatch intents keep their subtask runner"
+    },
+    "src/routes/new-task-drafts.test.tsx": {
+      "upstreamBlob": "fdab7599f60f295104d4a0a46c7f45535db03a05",
+      "sha256": "bddb57478d5562c5399dcbae92900187c6645e9c8bb769e0980e6378771d4e33",
+      "bytes": 2995,
+      "handEdit": "#922: split out of the 2,131-line new-task.test.tsx into per-surface files over the shared new-task-test-fixtures and new-task-test-helpers modules — test names and assertions unchanged"
     },
     "src/routes/new-task-form.test.ts": {
       "upstreamBlob": "0e74d40e22dbd9555041173d71291201297aea26",
@@ -3521,6 +3551,12 @@
       "bytes": 21677,
       "handEdit": "#518: the pi preset list is the host model store — MODELS_BY_RUNNER.pi drops to auto alone, DISCOVERY_RUNNER_LABEL names pi, and the preset/provider-spanning JSDoc no longer calls pi’s presets real picker contents"
     },
+    "src/routes/new-task-hero.test.tsx": {
+      "upstreamBlob": "fdab7599f60f295104d4a0a46c7f45535db03a05",
+      "sha256": "ad7bfa7f4452f4f1d5b583c78777c40940bfc4b4a972c38514448476602ab16d",
+      "bytes": 2264,
+      "handEdit": "#922: split out of the 2,131-line new-task.test.tsx into per-surface files over the shared new-task-test-fixtures and new-task-test-helpers modules — test names and assertions unchanged"
+    },
     "src/routes/new-task-params.test.ts": {
       "upstreamBlob": "2f3220615f64ee77391b8787a21d76344edba633",
       "sha256": "5d049f97b3414d8a62e65e50aec3592177174f2e289a0ae467edb2bc848cab10",
@@ -3531,17 +3567,83 @@
       "sha256": "9debfcb28237a07474b0419de2f2900bb178ac1584cdebf9faaf7f4018046c2a",
       "bytes": 2321
     },
+    "src/routes/new-task-pickers-menu.test.tsx": {
+      "upstreamBlob": "fdab7599f60f295104d4a0a46c7f45535db03a05",
+      "sha256": "9cfd2e982dcb9e03ceaeadd607b2ba3226741dea35a0071262f1eca178fd13cb",
+      "bytes": 6580,
+      "handEdit": "#922: split out of the 2,131-line new-task.test.tsx into per-surface files over the shared new-task-test-fixtures and new-task-test-helpers modules — test names and assertions unchanged"
+    },
+    "src/routes/new-task-pickers.test.tsx": {
+      "upstreamBlob": "fdab7599f60f295104d4a0a46c7f45535db03a05",
+      "sha256": "dfc43a9eb73b006bbd5b0966b1f94a06f5027f9c168ca95106a99925203d14be",
+      "bytes": 5180,
+      "handEdit": "#922: split out of the 2,131-line new-task.test.tsx into per-surface files over the shared new-task-test-fixtures and new-task-test-helpers modules — test names and assertions unchanged"
+    },
+    "src/routes/new-task-pigate.test.tsx": {
+      "upstreamBlob": "fdab7599f60f295104d4a0a46c7f45535db03a05",
+      "sha256": "5dee9c6f43990b5fd0bf018b878870dbbefb657c371374d82524dc5c4fa721fe",
+      "bytes": 4066,
+      "handEdit": "#922: split out of the 2,131-line new-task.test.tsx into per-surface files over the shared new-task-test-fixtures and new-task-test-helpers modules — test names and assertions unchanged"
+    },
     "src/routes/new-task-project.test.tsx": {
       "upstreamBlob": "fb9a406f704b075243d86649abfb341c73f9766c",
       "sha256": "19e725ac289eb1cadbe521622a9c9cca6a959ca20163331abc3479614ac6500e",
       "bytes": 16445,
       "handEdit": "#517: providers and config fixtures serve pi only; the project-switch model assertion reads the pi preset ids; #518: the project-scoped default model fixtures use store ids instead of the removed pi presets"
     },
-    "src/routes/new-task.test.tsx": {
+    "src/routes/new-task-schedule-recovery.test.tsx": {
       "upstreamBlob": "fdab7599f60f295104d4a0a46c7f45535db03a05",
-      "sha256": "ba611ed6409f228258c706076aaa3dad1c3a6a23772ae6a15591ffc5bddd47db",
-      "bytes": 91580,
-      "handEdit": "#517: fixtures and expectations rewritten for the pi-only composer — one-provider status fixtures, no runner-pill/account suites, the pi start gate copy, and submit bodies carrying runner:\"pi\"; #518: the /new suite serves the live pi catalog — the pill offers auto plus the store ids, the fallback is auto alone, the dispatch settings list the store"
+      "sha256": "ca46de1cd5638f2b0dcfc9cfc0dc3068fe9d25a026a078f1b5c2f208c4850ba5",
+      "bytes": 9895,
+      "handEdit": "#922: split out of the 2,131-line new-task.test.tsx into per-surface files over the shared new-task-test-fixtures and new-task-test-helpers modules — test names and assertions unchanged"
+    },
+    "src/routes/new-task-schedule.test.tsx": {
+      "upstreamBlob": "fdab7599f60f295104d4a0a46c7f45535db03a05",
+      "sha256": "d0c63b567dbc86948691efb47491ba93a453228a272e948a53479a779f482562",
+      "bytes": 6302,
+      "handEdit": "#922: split out of the 2,131-line new-task.test.tsx into per-surface files over the shared new-task-test-fixtures and new-task-test-helpers modules — test names and assertions unchanged"
+    },
+    "src/routes/new-task-submit-followups.test.tsx": {
+      "upstreamBlob": "fdab7599f60f295104d4a0a46c7f45535db03a05",
+      "sha256": "cb0db15908d1fa94183e4fd7b5f0c317725ec7e7b786afa35a1100efd901f0c8",
+      "bytes": 4319,
+      "handEdit": "#922: split out of the 2,131-line new-task.test.tsx into per-surface files over the shared new-task-test-fixtures and new-task-test-helpers modules — test names and assertions unchanged"
+    },
+    "src/routes/new-task-submit-options.test.tsx": {
+      "upstreamBlob": "fdab7599f60f295104d4a0a46c7f45535db03a05",
+      "sha256": "69d726c1d5d6893b689687476a267e2c7d3ce74f0f47b83b15da05125b5d1663",
+      "bytes": 6528,
+      "handEdit": "#922: split out of the 2,131-line new-task.test.tsx into per-surface files over the shared new-task-test-fixtures and new-task-test-helpers modules — test names and assertions unchanged"
+    },
+    "src/routes/new-task-submit-sources.test.tsx": {
+      "upstreamBlob": "fdab7599f60f295104d4a0a46c7f45535db03a05",
+      "sha256": "9e20765f8dbd96f164abbf8a7b2eeea2d44e46bf4cffb2e8e090e5d4c84ea986",
+      "bytes": 4757,
+      "handEdit": "#922: split out of the 2,131-line new-task.test.tsx into per-surface files over the shared new-task-test-fixtures and new-task-test-helpers modules — test names and assertions unchanged"
+    },
+    "src/routes/new-task-templates.test.tsx": {
+      "upstreamBlob": "fdab7599f60f295104d4a0a46c7f45535db03a05",
+      "sha256": "d9b8564411880a9773c4f85e8f1c5a5dbe84c6ca35542998b9068550b5ded462",
+      "bytes": 3734,
+      "handEdit": "#922: split out of the 2,131-line new-task.test.tsx into per-surface files over the shared new-task-test-fixtures and new-task-test-helpers modules — test names and assertions unchanged"
+    },
+    "src/routes/new-task-test-fixtures.ts": {
+      "upstreamBlob": "fdab7599f60f295104d4a0a46c7f45535db03a05",
+      "sha256": "b39767dc6b263b5301ea57667896bfeafc34f583e18d3e44d7c6e6ec39bdced4",
+      "bytes": 5579,
+      "handEdit": "#922: split out of the 2,131-line new-task.test.tsx into per-surface files over the shared new-task-test-fixtures and new-task-test-helpers modules — test names and assertions unchanged"
+    },
+    "src/routes/new-task-test-helpers.tsx": {
+      "upstreamBlob": "fdab7599f60f295104d4a0a46c7f45535db03a05",
+      "sha256": "d9fc1cd2f4fb8104650712e291b522bb66bd5884d559c90f66e847777d51e7c6",
+      "bytes": 9007,
+      "handEdit": "#922: split out of the 2,131-line new-task.test.tsx into per-surface files over the shared new-task-test-fixtures and new-task-test-helpers modules — test names and assertions unchanged"
+    },
+    "src/routes/new-task-trunk.test.tsx": {
+      "upstreamBlob": "fdab7599f60f295104d4a0a46c7f45535db03a05",
+      "sha256": "a6c9764a5c0078f43c5b644594551b34d242de2363a19669f09e8d1f554e0d2f",
+      "bytes": 3039,
+      "handEdit": "#922: split out of the 2,131-line new-task.test.tsx into per-surface files over the shared new-task-test-fixtures and new-task-test-helpers modules — test names and assertions unchanged"
     },
     "src/routes/new-task.tsx": {
       "upstreamBlob": "0b149bd046188fcfcc144327daeab069e726d5df",
@@ -5150,12 +5252,29 @@
       "src/routes/github/github-thread-events.test.tsx",
       "src/routes/github/github-thread-refresh.test.tsx",
       "src/routes/github/github-thread.test.tsx",
+      "src/routes/new-task-bookmarklet-legacy.test.tsx",
+      "src/routes/new-task-bookmarklet.test.tsx",
+      "src/routes/new-task-clearing.test.tsx",
+      "src/routes/new-task-dispatch.test.tsx",
       "src/routes/new-task-draft.test.ts",
       "src/routes/new-task-draft.ts",
+      "src/routes/new-task-drafts.test.tsx",
       "src/routes/new-task-form.test.ts",
       "src/routes/new-task-form.ts",
+      "src/routes/new-task-hero.test.tsx",
+      "src/routes/new-task-pickers-menu.test.tsx",
+      "src/routes/new-task-pickers.test.tsx",
+      "src/routes/new-task-pigate.test.tsx",
       "src/routes/new-task-project.test.tsx",
-      "src/routes/new-task.test.tsx",
+      "src/routes/new-task-schedule-recovery.test.tsx",
+      "src/routes/new-task-schedule.test.tsx",
+      "src/routes/new-task-submit-followups.test.tsx",
+      "src/routes/new-task-submit-options.test.tsx",
+      "src/routes/new-task-submit-sources.test.tsx",
+      "src/routes/new-task-templates.test.tsx",
+      "src/routes/new-task-test-fixtures.ts",
+      "src/routes/new-task-test-helpers.tsx",
+      "src/routes/new-task-trunk.test.tsx",
       "src/routes/new-task.tsx",
       "src/routes/task-thread/run-header-actionbar.test.tsx",
       "src/routes/task-thread/run-header-busy.test.tsx",
@@ -5178,7 +5297,7 @@
       "src/routes/task-workspace/task-workspace.tsx",
       "src/test-setup.ts"
     ],
-    "handEditCount": 112,
+    "handEditCount": 129,
     "importer": "re-clone the upstream commit, re-run the comment strip, re-apply the hand edits this manifest declares, then compare digests against this manifest — the manifest is the one ledger of them"
   },
   "upstreamUrl": "https://github.com/open-mercato/cezar/commit/49aa091141add2c48f62eb45210b245136fad9da"
