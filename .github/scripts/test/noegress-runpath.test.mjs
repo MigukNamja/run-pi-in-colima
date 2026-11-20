@@ -78,7 +78,7 @@ const rung = ["unshare", "docker"].includes(denyPlan().mode);
 
 test("#894 on a real deny rung the tree passes and an injected downloader in the setup fails; without one the probe refuses strictly", () => {
   if (!rung) {
-    assert.equal(runRunpath({ root: ROOT, strict: true, out: sink() }), 4);
+    assert.equal(runRunpath({ root: ROOT, plan: NONE, strict: true, out: sink() }), 4);
     return;
   }
   const ok = runRunpath({ root: ROOT, out: sink() });
