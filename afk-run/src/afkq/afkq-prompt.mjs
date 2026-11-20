@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { REPAIR_BUDGET } from "../afkparked.mjs";
+import { REPAIR_BUDGET } from "../afkparked-lib.mjs";
 import { STAGING_BRANCH } from "../afksync.mjs";
 import { isWatchdogKill } from "../watchdogcapture.mjs";
 

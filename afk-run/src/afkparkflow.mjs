@@ -1,7 +1,7 @@
 import { refusalBlame, refusalNamedPaths } from "./afkblame.mjs";
 import { relabelParkedTickets } from "./afkparkrelabel.mjs";
 import { declineLine, parkDeclineStop } from "./afkparkdecline.mjs";
-import { PARKED_REF_EXISTS, landParked, parkCandidateKind, parkable, parkedBranches, parkedRef, parkStrand, reconcileParking, repairBudgetSpent, strandTickets } from "./afkparked.mjs";
+import { PARKED_REF_EXISTS, landParked, parkCandidateKind, parkable, parkedBranches, parkedRef, parkStrand, reconcileParking, repairBudgetSpent, strandTickets } from "./afkparked-lib.mjs";
 
 async function announce({ gh, root, rec, file, errOut }) {
   const filed = await file({ gh, root, kind: rec.kind, detail: rec.detail, rejected: null, repairFailures: 0, errOut, parked: rec }).catch(() => null);

@@ -1,4 +1,4 @@
-import { REPAIR_BUDGET, repairSessionsLeft } from "./afkparked.mjs";
+import { REPAIR_BUDGET, repairSessionsLeft } from "./afkparked-lib.mjs";
 import { forbiddenWorkWarning, refusalAttributionText, refusalBlame } from "./afkblame.mjs";
 import { fileOrUpdateMergeBlockedBug } from "./afkmergebug.mjs";
 import { hasRepairText, refusalCarry } from "./afkq/afkq-prompt.mjs";

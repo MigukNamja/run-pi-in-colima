@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { defaultDeepGate, gateStagingFromEnv } from "./afksync.mjs";
 import { bugForStrand, findOpenMergeBlockedBugs } from "./afkbugbody.mjs";
 import { fileOrUpdateMergeBlockedBug } from "./afkmergebug.mjs";
-import { unlandedParked } from "./afkparked.mjs";
+import { unlandedParked } from "./afkparked-lib.mjs";
 import { landParkedReporting, reconcileParkedStartup } from "./afkparkflow.mjs";
 import { stopFilePresent } from "./afkq/afkq-actions.mjs";
 import { STOP_FILE } from "./afkq/afkq-constants.mjs";

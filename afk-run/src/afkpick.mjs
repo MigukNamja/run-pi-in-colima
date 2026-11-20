@@ -1,4 +1,4 @@
-import { unlandedParked } from "./afkparked.mjs";
+import { unlandedParked } from "./afkparked-lib.mjs";
 
 export const pickState = () => ({ staged: new Set(), stagedReliance: new Map(), reportedSkips: new Set() });
 

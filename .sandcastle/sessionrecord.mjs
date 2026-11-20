@@ -13,7 +13,7 @@
  */
 import { humanOnlyDenial } from "./humanonlydenial.mjs";
 import { execFileSync } from "node:child_process";
-import { parkStrand } from "./afkparked.mjs";
+import { parkStrand } from "./afkparked-lib.mjs";
 import { noteReviewEvent, reviewRefusalDetail, unobservedDetail } from "./afkq/afkq-review.mjs";
 import { STAGING_BRANCH } from "./afksync.mjs";
 import { humanOnlySurface, SET_REL } from "./humanonlymounts.mjs";

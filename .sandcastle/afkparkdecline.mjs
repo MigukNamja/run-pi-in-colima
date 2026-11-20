@@ -1,5 +1,5 @@
 import { refusalBlame } from "./afkblame.mjs";
-import { parkCandidateKind, parkable, repairBudgetSpent, strandTickets } from "./afkparked.mjs";
+import { parkCandidateKind, parkable, repairBudgetSpent, strandTickets } from "./afkparked-lib.mjs";
 
 const short = (tip) => (tip ? String(tip).slice(0, 7) : "none");
 

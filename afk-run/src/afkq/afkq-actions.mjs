@@ -1,4 +1,4 @@
-import { repairSessionsLeft } from "../afkparked.mjs";
+import { repairSessionsLeft } from "../afkparked-lib.mjs";
 import { findOpenMergeBlockedBugs, isAgentActionable } from "../afkbugbody.mjs";
 import { refusalStop } from "../afkoutcome.mjs";
 import { notePick, parkedTickets } from "../afkpick.mjs";

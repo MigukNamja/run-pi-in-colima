@@ -1,4 +1,4 @@
-import { unlandedParked } from "./afkparked.mjs";
+import { unlandedParked } from "./afkparked-lib.mjs";
 
 const RETRY_NOTE = (ref, ticket) => `Parked work exists at \`${ref}\`, so the AFK runner will not pick this ticket. Land it with \`node .sandcastle/afkparked.mjs land ${ticket}\`, or delete that ref to retry from scratch, then set \`ready-for-agent\` again. Relabeled \`ready-for-human\`.`;
 
