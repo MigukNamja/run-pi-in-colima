@@ -38,7 +38,8 @@ export { unavailableLine, bannerLine, rungLine } from "./egresslib/lines.mjs";
 export { FORWARDED_ENV, containerBinaryPath, droppedKeysLine } from "./egresslib/containerenv.mjs";
 export { wrapArgv, wrapCommandString } from "./egresslib/wrap.mjs";
 export { CANARY_STEP, canaryArgv, canaryRefusalLine, runCanary } from "./egresslib/canary.mjs";
-export { planJson, cliMain } from "./egresslib/exec.mjs";
+export { cliMain } from "./egresslib/exec.mjs";
+export { planJson } from "./egresslib/denyplan.mjs";
 export { RUNPATH_STEP, runRunpath, runpathRefusalLine, loadAllowlist, runPathSteps } from "./egresslib/runpath.mjs";
 
 import { realpathSync } from "node:fs";

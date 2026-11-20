@@ -2,8 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { denyPlan } from "./denyplan.mjs";
-import { planJson } from "./exec.mjs";
+import { denyPlan, planJson } from "./denyplan.mjs";
 import { unavailableLine } from "./lines.mjs";
 
 export const RUNPATH_STEP = "runpath";

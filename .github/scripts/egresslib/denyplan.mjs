@@ -89,3 +89,7 @@ export function denyChildEnv(plan, base = process.env) {
   }
   return { ...base };
 }
+
+export function planJson(plan) {
+  return JSON.stringify({ ...plan, probe: { ...plan.probe } });
+}

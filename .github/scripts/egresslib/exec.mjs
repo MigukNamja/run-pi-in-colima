@@ -1,14 +1,10 @@
 import { spawn, spawnSync } from "node:child_process";
 import { boundedSpawnSync, freshContainerName, reaperOk } from "./probe.mjs";
-import { denyPlan } from "./denyplan.mjs";
+import { denyPlan, planJson } from "./denyplan.mjs";
 import { bannerLine } from "./lines.mjs";
 import { droppedKeysLine } from "./containerenv.mjs";
 import { wrapArgv } from "./wrap.mjs";
 import { CANARY_STEP, canaryCleanup, canaryRefusalLine, runCanary } from "./canary.mjs";
-
-export function planJson(plan) {
-  return JSON.stringify({ ...plan, probe: { ...plan.probe } });
-}
 
 function parsePlanJson(text) {
   try {
