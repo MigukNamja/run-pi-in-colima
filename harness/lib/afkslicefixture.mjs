@@ -42,7 +42,7 @@ export function fixtureRepo({ frontEnd = true } = {}) {
   return dir;
 }
 
-export function runPhase(repoDir) {
+export function runPhase(repoDir, { root = ROOT } = {}) {
   const buckets = join(repoDir, "buckets.txt");
   const script = [
     "set -euo pipefail",
@@ -54,7 +54,7 @@ export function runPhase(repoDir) {
     'ENSURE_DI_CALLS=0',
     'ensure_dockerignore() { ENSURE_DI_CALLS=$((ENSURE_DI_CALLS+1)); }',
     'SECRET_GATE_CALLS=""',
-    `SCRIPT_DIR=${JSON.stringify(resolve(ROOT, "bin"))}`,
+    `SCRIPT_DIR=${JSON.stringify(resolve(root, "bin"))}`,
     `MODEL=${JSON.stringify(MODEL)}`,
     `MODEL_REF=${JSON.stringify(MODEL_REF)}`,
     `THINKING=${JSON.stringify(THINKING)}`,
@@ -63,10 +63,10 @@ export function runPhase(repoDir) {
     'TRACKER=github-issues',
     'SKIP_BUILD=1',
     'dockerignore_entries() { printf "%s\\n" "node_modules" ".git" ".sandcastle/.env"; }',
-    `source ${JSON.stringify(MODULE)}`,
+    `source ${JSON.stringify(resolve(root, "bin", "lib", "afkslice.sh"))}`,
     'secret_literal_in() { SECRET_GATE_CALLS="$SECRET_GATE_CALLS|$1"; return 1; }',
     'phase_afk_slice stock afktmp',
-    '{ printf "guard_pats=%s\\n" "${AFK_GUARD_PATS[*]}"; } > ' + JSON.stringify(buckets),
+    '{ printf "guard_pats=%s\\n" "${AFK_GUARD_PATS[*]}"; (IFS=$\'\\x1f\'; printf "main_pins=%s\\n" "${AFK_MAIN_PINS[*]}"); } > ' + JSON.stringify(buckets),
     '{ printf "secret_gate=%s\\n" "$SECRET_GATE_CALLS"; printf "ensure_di=%s\\n" "$ENSURE_DI_CALLS"; printf "warn_calls=%s\\n" "$WARN_CALLS"; } >> ' + JSON.stringify(buckets),
   ].join("\n");
   return { r: spawnSync("bash", ["-c", script], { encoding: "utf8", env: { ...process.env, PATH: `${join(repoDir, "stub")}:${process.env.PATH}` } }), buckets };

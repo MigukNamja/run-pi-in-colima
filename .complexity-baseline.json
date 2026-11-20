@@ -367,7 +367,7 @@
         "loc_per_fn": 11
       },
       "shipgate": {
-        "loc_per_fn": 16
+        "loc_per_fn": 13
       },
       "shipmanifest": {
         "loc_per_fn": 14
@@ -430,7 +430,7 @@
         "loc_per_fn": 16
       },
       "wiring": {
-        "loc_per_fn": 30
+        "loc_per_fn": 29
       }
     },
     "A4_edges": [

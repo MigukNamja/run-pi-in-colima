@@ -49,11 +49,13 @@ test("#358: the outbox mount's owner creates the hostPath before the sandbox is 
       "the mkdirSync must precede the runQueue call too — docker() evaluates while building runQueue's argument");
     assert.match(main, /import \{ existsSync, mkdirSync \} from "node:fs";/,
       "mkdirSync rides the existing node:fs import — no new dependency (#357: readFileSync left with the .env manifest read)");
-    const slice = readFileSync(resolve(ROOT, "bin", "lib", "afkslicelib", "shipgate.sh"), "utf8");
-    assert.ok(slice.includes('"mkdirSync(resolve(import.meta.dirname, \\"..\\", $AFK_OUTBOX_MKARGS), { recursive: true });"'),
-      "the pass verification must pin the creation line — a provisioned runner that loses the mkdir fails provisioning loudly, same mechanism as the mount pin");
-    assert.ok(slice.includes("'import { existsSync, mkdirSync } from \"node:fs\";'"),
-      "the pass verification must pin the mkdirSync import — the creation line cannot survive without it");
+    const { r: pinned, buckets } = runPhase(repo);
+    assert.equal(pinned.status, 0, pinned.stderr);
+    const pins = readBucket(readFileSync(buckets, "utf8"), "main_pins").split("\x1f");
+    assert.ok(pins.includes('mkdirSync(resolve(import.meta.dirname, "..", ".sandcastle", "outbox"), { recursive: true });'),
+      "the derived pins must carry the creation line — a provisioned runner that loses the mkdir fails provisioning loudly, same mechanism as the mount pin");
+    assert.ok(pins.includes('import { existsSync, mkdirSync } from "node:fs";'),
+      "the derived pins must carry the mkdirSync import — the creation line cannot survive without it");
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }

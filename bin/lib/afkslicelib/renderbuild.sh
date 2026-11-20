@@ -25,11 +25,11 @@ afkslice_parameterize_main() {
 afkslice_wire_main() {
   AFK_EXCL_FWD="$(seam_afk_excluded_forwards)"
   AFK_EXCL_JS="[$(printf '%s' "$AFK_EXCL_FWD" | sed 's/[^ ]*/"&"/g; s/ /, /g')]"
-  AFK_OUTBOX_REL="$(seam_outbox_host_rel)"
+  AFK_OUTBOX_REL="$(seam_outbox_host_rel)" AFK_OUTBOX_TARGET="$(seam_outbox_target)"
   AFK_OUTBOX_MKARGS="\"$(printf '%s' "$AFK_OUTBOX_REL" | sed 's|/|", "|g')\""
   afkslice_write_wiring_awk
   awk -v excl_fwd="$AFK_EXCL_FWD" -v excl_js="$AFK_EXCL_JS" \
-    -v outbox_rel="$AFK_OUTBOX_REL" -v outbox_target="$(seam_outbox_target)" \
+    -v outbox_rel="$AFK_OUTBOX_REL" -v outbox_target="$AFK_OUTBOX_TARGET" -v lits="$AFK_TMP/mainlits.tsv" \
     -f "$1/wiring.awk" "$AFK_MAIN" > "$AFK_MAIN.new" \
     || { rm -rf "$1" "$AFK_MAIN.new"; die "wiring pass (#260/#189) failed — post-parameterization main.mts shape unexpected. Check the stock template's shape, then re-run bin/init-repo.sh."; }
   mv "$AFK_MAIN.new" "$AFK_MAIN"

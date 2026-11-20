@@ -35,39 +35,17 @@ afkslice_strip_comments() {
 afkslice_verify_main_pins() {
   local main="$1"
   AFK_GUARD_PATS=()
+  AFK_MAIN_PINS=()
   for GK in $PK_REQUIRED_LIST GH_TOKEN $AFK_EXCL_FWD; do AFK_GUARD_PATS+=("delete process.env.$GK"); done
-  for PAT in "queueResult = await runQueue({" "const AFK_AGENT = pi(" \
-             "maxIterations: 10" \
-             "await startupGuard(" \
-             "ghToken: AFK_GH_TOKEN," \
-             "env: AFK_PLAN.forwarded," \
-             'const AFK_GH_TOKEN = process.env.GH_TOKEN ?? "";' \
-             'import { runQueue } from "./afkqueue.mjs";' \
-             'import { humanOnlySandbox } from "./humanonlymounts.mjs";' \
-             'import { DEFAULT_STORE_DIR, startProxyLifecycle } from "./proxylifecycle/proxylifecycle.mjs";' \
-             'import { loadForwards, planEnv } from "./forwards.mjs";' \
-             'const AFK_FORWARDS = await loadForwards({ exclude: '"$AFK_EXCL_JS"' });' \
-             "const PROXY = await startProxyLifecycle();" \
-             'if (!Object.keys(AFK_FORWARDS).length) {' \
-             "const AFK_PLAN = planEnv({" \
-             "const AFK_AMBIENT_SNAPSHOT = { ...process.env };" \
-             "for (const name of AFK_PLAN.toDelete) delete process.env[name];" \
-             "network: PROXY.network" \
-             'sandboxPath: "'"$(seam_outbox_target)"'"' \
-             "mkdirSync(resolve(import.meta.dirname, \"..\", $AFK_OUTBOX_MKARGS), { recursive: true });" \
-             'import { existsSync, mkdirSync } from "node:fs";' \
-             "} finally {" \
-             "await PROXY.teardown();" \
-             "vmGuard.stop();" \
-             'import { startVmGuard } from "./vmguard.mjs";' \
-             'const VMGUARD_LOG = join(import.meta.dirname, "logs", "vmguard.log");' \
-             "const vmGuard = startVmGuard({" \
-             "logPath: VMGUARD_LOG," \
-             "process.exit(queueResult.exitCode);" \
+  while IFS=$'\t' read -r _ PAT; do
+    PAT="${PAT#"${PAT%%[![:space:]]*}"}"
+    AFK_MAIN_PINS+=("$PAT")
+  done < "$AFK_TMP/mainlits.tsv"
+  for PAT in "const AFK_AGENT = pi(" "} finally {" \
              "imageName: \"$IMAGE_AFK\", mounts: [...configMounts" \
-             "sandbox: humanOnlySandbox({ docker, tree: resolve(import.meta.dirname," "pi(process.env.AFK_MODEL || \"$MODEL_REF:$THINKING\")" \
+             "pi(process.env.AFK_MODEL || \"$MODEL_REF:$THINKING\")" \
              'if (!existsSync("'"$(seam_models_host_rel)"'"))' \
-             ${AFK_GUARD_PATS[@]+"${AFK_GUARD_PATS[@]}"}; do
+             ${AFK_MAIN_PINS[@]+"${AFK_MAIN_PINS[@]}"} ${AFK_GUARD_PATS[@]+"${AFK_GUARD_PATS[@]}"}; do
     grep -qF "$PAT" "$main" || { rm -rf "$AFK_TMP"; die "pass verification failed: missing '$PAT' in main.mts"; }
   done
 }

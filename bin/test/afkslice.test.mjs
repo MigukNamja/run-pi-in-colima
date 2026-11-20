@@ -77,7 +77,7 @@ test("#218 T5: the tracked modules export the symbols the wiring imports (wiring
     if (!wiredThrough) {
       assert.match(
         slice,
-        new RegExp(`print "import \\{ ${symbols.join(", ")} \\} from \\\\"\\.\\/${mod}\\\\";`),
+        new RegExp(`^imp_\\w+\timport \\{ ${symbols.join(", ")} \\} from "\\./${mod}";$`, "m"),
         `the wiring must emit: import { ${symbols.join(", ")} } from ./${mod}`,
       );
     }
