@@ -468,7 +468,7 @@ run into `.scratch/reports/<UTC stamp>/` — machine-local, never committed:
 |------|------------|
 | `code-health.md` | repowise per-file scores and findings (`health --recompute --format md`) |
 | `health-gate.md` | this change's findings against `origin/main` (`health check --format markdown`) |
-| `complexity.txt` | `npm run complexity` — the A1–A4 shell-module baseline |
+| `complexity.txt` | `npm run complexity` — the shell-module echelon gate and baseline |
 | `tests.log` | the suite as TAP, under `NODE_V8_COVERAGE` (V8 follows spawned children) |
 | `coverage/` | per-file coverage tree; `js-lcov.info` is the measured .mjs lines; `--trace` adds the bash table (`summary.txt`) |
 | `SUMMARY.md` | the run's verdict: one PASS/FAIL/SKIP line per step, then the artifact list |

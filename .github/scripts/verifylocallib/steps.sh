@@ -187,6 +187,10 @@ step_complexity() {
   npm run --silent complexity > "$out" 2>&1
   rc=$?
   grep -E '^(not ok|# (pass|fail))' "$out" | sed 's/^/   /'
+  if [ "$rc" -ne 0 ] && grep -q 'INFRA ERROR (not an iteration)' "$out"; then
+    grep -m1 'INFRA ERROR' "$out" | sed 's/^/   /'
+    return 3
+  fi
   return "$rc"
 }
 

@@ -91,6 +91,7 @@ const FROZEN_TERMS = [
   "domain",
   "domain map",
   "dual-path session mapping",
+  "echelon (#917)",
   "egress deny (#568)",
   "end-of-run sync (#188)",
   "ephemeral shared agent location",

@@ -20,6 +20,7 @@ for every committer.
 | `test.yml` | the deps step's provisioning, the ccn census, the file-length ceiling, `npm run complexity`, then `npm test` | `npm run verify -- --only deps` / `--only ccn` / `--only filelength` / `--only complexity` / `--only suite` |
 | `macos.yml` | the deps step's provisioning, then the suite on macOS — GNU-vs-BSD divergence | the deps step; the suite: **none on Linux**, needs a Mac |
 | `quality-gate.yml` | the repowise health ratchet plus the touched-file floor, through the mirror's health step | `npm run verify -- --only health`, and the push gate (advisory when the tool is absent) |
+| `growth-audit.yml` | the weekly fan-out growth audit: files or updates one standing issue per flagged module | `npm run complexity:growth` (the report; filing is workflow only) |
 | `workflow-lint.yml` | actionlint over this directory | `npm run verify -- --only workflows` |
 | `e2e-smoke.yml` | a live end-to-end launch | `npm run verify -- --only suite` covers its offline part |
 

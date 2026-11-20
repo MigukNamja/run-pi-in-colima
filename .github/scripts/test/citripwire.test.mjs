@@ -205,8 +205,8 @@ test("test.yml grants issues:write to the default token — and no other workflo
   );
   for (const { name, text } of readWorkflows()) {
     if (name === "test.yml") continue;
-    if (name === "straggler-close.yml") {
-      assert.match(text, /issues:\s*write/, "the straggler workflow carries the same scoped escalation");
+    if (name === "straggler-close.yml" || name === "growth-audit.yml") {
+      assert.match(text, /issues:\s*write/, "the straggler and growth-audit workflows carry the same scoped escalation");
       continue;
     }
     assert.doesNotMatch(text, /issues:\s*write/, `${name} must stay read-only — the escalation is scoped to the tripwire's workflow alone`);

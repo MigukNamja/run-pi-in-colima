@@ -116,56 +116,24 @@ function gateA3Module(name, m, a3, violations) {
   }
 }
 
-function gateModules(scan, rules, violations, notices) {
-  for (const [name, m] of Object.entries(scan.modules)) {
-    const a2 = rules.A2_fanout[name];
-    if (a2 === undefined) {
-      notices.push(
-        `unbudgeted: ${name} (Ce ${m.ce}) — edges still gate via A4; budget it in the next deliberate re-derivation (npm run complexity:rebaseline)`,
-      );
-    } else if (m.ce > a2) {
-      violations.push(`A2 fan-out: ${name} Ce ${m.ce} > budget ${a2} — point dependencies toward stability or consolidate`);
-    }
-    gateA3Module(name, m, rules.A3_depth[name], violations);
-  }
-  for (const name of Object.keys(rules.A2_fanout)) {
-    if (!scan.modules[name]) {
-      notices.push(`baseline can shrink: ${name} left the tree (npm run complexity:rebaseline)`);
-    }
-  }
-}
-
-function gateEdges(scan, rules, violations, notices) {
-  const declared = new Set(rules.A4_edges.map((e) => e.join("\u0000")));
-  for (const [from, to] of scan.edges) {
-    if (!declared.has(`${from}\u0000${to}`)) {
-      violations.push(`A4 edge: ${from} → ${to} is not declared in the baseline — remove the dependency or re-derive deliberately (npm run complexity:rebaseline)`);
-    }
-  }
-  for (const [from, to] of rules.A4_edges) {
-    if (!scan.edges.some((e) => e[0] === from && e[1] === to)) {
-      notices.push(`baseline can shrink: edge ${from} → ${to} no longer exists (npm run complexity:rebaseline)`);
-    }
-  }
+function gateModules(scan, rules, violations) {
+  for (const [name, m] of Object.entries(scan.modules)) gateA3Module(name, m, rules.A3_depth[name], violations);
 }
 
 function evaluateGate(scan, baseline) {
   const rules = baseline.rules;
   const violations = [];
-  const notices = [];
   for (const cyc of scan.cycles) {
     violations.push(`A1 cycle: ${cyc.join(" → ")} — break the cycle (zero tolerance, cannot be baselined)`);
   }
-  gateModules(scan, rules, violations, notices);
-  gateEdges(scan, rules, violations, notices);
-  return { violations, notices };
+  gateModules(scan, rules, violations);
+  return { violations };
 }
 
 test("the committed baseline gates the current tree — all violations enumerated, then fail", () => {
   const scan = scanJson(REPO);
   const baseline = JSON.parse(readFileSync(BASELINE, "utf8"));
-  const { violations, notices } = evaluateGate(scan, baseline);
-  for (const n of notices) console.log(`# ${n}`);
+  const { violations } = evaluateGate(scan, baseline);
   assert.equal(
     violations.length,
     0,
@@ -173,60 +141,29 @@ test("the committed baseline gates the current tree — all violations enumerate
   );
 });
 
-test("A4: a synthetic new cross-module edge fails the gate; deleting one passes with a shrink notice (#136 AC3)", () => {
-  const scan = scanJson(fixture("function-level-edge"));
-  const noA4 = { rules: { A1_cycles: [], A2_fanout: { a: 1, b: 0 }, A3_depth: {}, A4_edges: [] } };
-  const withA4 = { rules: { ...noA4.rules, A4_edges: [["a", "b"]] } };
-  assert.ok(
-    evaluateGate(scan, noA4).violations.some((v) => v.includes("A4 edge: a → b")),
-    "an undeclared edge must produce an A4 violation naming the pair",
-  );
-  const gated = evaluateGate(scan, withA4);
-  assert.equal(gated.violations.length, 0, `a declared edge must not violate: ${gated.violations.join("; ")}`);
-  const shrunk = structuredClone(scan);
-  shrunk.edges = [];
-  shrunk.modules.a.ce = 0;
-  shrunk.modules.a.depends_on = [];
-  shrunk.modules.b.ca = 0;
-  const afterDelete = evaluateGate(shrunk, withA4);
-  assert.equal(afterDelete.violations.length, 0, "deleting a declared edge must not violate");
-  assert.ok(
-    afterDelete.notices.some((n) => n.includes("baseline can shrink: edge a → b")),
-    "a baseline edge that no longer exists must print the shrink notice",
-  );
+test("the echelon gate passes on today's tree; an infra error is reported as one, not as a finding", () => {
+  const args = ["--gate", REPO, ...(process.env.VERIFY_BASE ? ["--base", process.env.VERIFY_BASE] : [])];
+  const r = runScanner(args);
+  if (r.status === 2) assert.fail(`INFRA ERROR (not an iteration): ${r.stdout}${r.stderr}`);
+  for (const line of r.stdout.split("\n").filter((l) => l.startsWith("# "))) console.log(line);
+  assert.equal(r.status, 0, `the echelon gate found:\n${r.stdout}${r.stderr}`);
 });
 
-test("A2/A3: over-budget Ce and depth produce one line each — rule, module, current vs budget", () => {
+test("the manifest has one entry per module and the upward-edge baseline is the six curated edges", () => {
+  const scan = scanJson(REPO);
+  const manifest = JSON.parse(readFileSync(resolve(REPO, ".complexity-echelons.json"), "utf8"));
+  assert.deepEqual(Object.keys(manifest.echelons).sort(), Object.keys(scan.modules).sort(), "manifest keys must be exactly the module basenames");
+  const baseline = JSON.parse(readFileSync(BASELINE, "utf8"));
+  assert.ok(baseline.rules.A4_upward_edges.length <= 6, "the upward-edge baseline is shrink-only from the six curated edges");
+});
+
+test("A3: over-budget depth produces one line — rule, module, current vs budget", () => {
   const scan = scanJson(fixture("function-level-edge"));
-  const tight = {
-    rules: {
-      A1_cycles: [],
-      A2_fanout: { a: 0, b: 0 },
-      A3_depth: { a: { loc_per_fn: 1 }, b: { loc_per_fn: 1 } },
-      A4_edges: [["a", "b"]],
-    },
-  };
+  const tight = { rules: { A1_cycles: [], A3_depth: { a: { loc_per_fn: 1 }, b: { loc_per_fn: 1 } } } };
   const { violations } = evaluateGate(scan, tight);
-  assert.ok(
-    violations.some((v) => /^A2 fan-out: a Ce 1 > budget 0 — /.test(v)),
-    `A2's line must name rule, module, current Ce and budget: ${violations.join("; ")}`,
-  );
   assert.ok(
     violations.some((v) => /^A3 depth: a loc_per_fn .* > budget 1 — /.test(v)),
     `A3's line must name rule, module, current depth and budget: ${violations.join("; ")}`,
-  );
-  assert.equal(violations.length, 2, "every violation must be enumerated, not just the first");
-});
-
-test("unbudgeted modules pass with one informational line, edges still gated", () => {
-  const scan = scanJson(fixture("function-level-edge"));
-  const empty = { rules: { A1_cycles: [], A2_fanout: {}, A3_depth: {}, A4_edges: [["a", "b"]] } };
-  const { violations, notices } = evaluateGate(scan, empty);
-  assert.equal(violations.length, 0, "an unbudgeted module must not fail A2/A3");
-  assert.deepEqual(
-    notices.filter((n) => n.startsWith("unbudgeted")).map((n) => n.replace(/ \(.*\)/, "")).sort(),
-    ["unbudgeted: a", "unbudgeted: b"],
-    "each unbudgeted module gets exactly one informational line",
   );
 });
 
@@ -239,8 +176,8 @@ test("the baseline carries rules only — no timestamp, no churn, no line number
   );
   assert.deepEqual(
     Object.keys(baseline.rules).sort(),
-    ["A1_cycles", "A2_fanout", "A3_depth", "A4_edges"],
-    "the baseline must carry exactly the four ratchet rules",
+    ["A1_cycles", "A3_depth", "A4_upward_edges"],
+    "the baseline must carry exactly the three ratchet rules",
   );
   assert.ok(
     !JSON.stringify(baseline).includes("churn"),

@@ -30,6 +30,12 @@ Modes:
                    edges:[[from,to],…],cycles:[…]} — depth is
                    {"loc_per_fn": <float>} when functions > 0, else
                    {"loc": <int>}
+  --gate           the echelon gate (#917): manifest coverage, new-module range,
+                   upward edges against the shrink-only baseline, the Ce
+                   ceiling, stale baseline lines; with --base REF (default
+                   $VERIFY_BASE) also the diff rules, judged by the base ref's
+                   own copy of the checker. Exit 0 clean, 1 findings, 2 infra
+  --growth         modules whose Ce rose over 30 days; exit 1 when any
   --churn          appends the interpretive tier — per-file revisions and
                    churn/KLOC for bin/, logical_coupling pairs (≥5 shared
                    and ≥50%) from `git log --branches --tags --remotes
@@ -41,16 +47,33 @@ Modes:
                    (A3 budgets are the ceil of the current ratios; refuses
                    on cycles — A1 is zero-tolerance and unbaselined)
 
-Stdlib only; no network. The gate (A1–A4) lives in test/complexity.test.mjs.
+Stdlib only; no network. The gate: A1/A3 in test/complexity.test.mjs, the echelon rules in --gate.
 """
 
 import argparse
 import json
+import os
+import sys
 from pathlib import Path
 
+from graphscanlib.gate import run_gate
+from graphscanlib.growth import run_growth
 from graphscanlib.lex import die
 from graphscanlib.report import append_churn_tier, print_churn_summary, print_table, write_baseline_file
 from graphscanlib.scan import scan
+from graphscanlib.tamper import tamper_check
+
+
+def run_mode(args, root):
+    if args.gate:
+        return run_gate(root, args.base)
+    if args.growth:
+        return run_growth(root, as_json=args.json)
+    if args.tamper_check:
+        findings, culprits, notes = tamper_check(root, args.base)
+        lines = [f"FINDING {f}" for f in findings] + [f"CULPRIT {c}" for c in sorted(culprits)] + [f"NOTE {n}" for n in notes]
+        return (1 if findings else 0), lines
+    return None
 
 
 def main():
@@ -58,12 +81,21 @@ def main():
     ap.add_argument("root", nargs="?", default=".", help="repo root (universe: <root>/bin/**/*.sh)")
     ap.add_argument("--json", action="store_true", help="machine-readable scan shape")
     ap.add_argument("--churn", action="store_true", help="append the interpretive history tier")
+    ap.add_argument("--gate", action="store_true", help="the echelon gate (exit 0 clean, 1 findings, 2 infra error)")
+    ap.add_argument("--tamper-check", action="store_true", help="the diff-against-base rules, run by the base ref's own copy")
+    ap.add_argument("--base", default=os.environ.get("VERIFY_BASE"), help="base ref for the diff rules (default $VERIFY_BASE)")
+    ap.add_argument("--growth", action="store_true", help="modules whose Ce rose over 30 days (exit 1 when any)")
     ap.add_argument("--rebaseline", action="store_true", help="write .complexity-baseline.json")
     args = ap.parse_args()
 
     root = Path(args.root)
     if args.rebaseline and args.churn:
         die("--rebaseline never records churn (note §2.4: history-shaped, unratchetable)")
+
+    mode = run_mode(args, root.resolve())
+    if mode is not None:
+        print("\n".join(mode[1]))
+        sys.exit(mode[0])
 
     scan_result = scan(root)
 

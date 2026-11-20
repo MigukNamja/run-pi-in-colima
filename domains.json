@@ -20,7 +20,7 @@
     "package.json",
     "package-lock.json",
     ".gitleaks.toml",
-    ".complexity-baseline.json",
+    ".complexity-baseline.json", ".complexity-echelons.json",
     ".filelength-baseline.json", ".prefixgroup-baseline.json",
     ".functionlength-baseline.json", ".repowise/health-rules.json",
     ".githooks/",
