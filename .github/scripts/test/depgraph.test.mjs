@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -192,4 +192,27 @@ test("#916 in-process: a non-git root, junk depcruise output and an unresolvable
   rmSync(ok, { recursive: true, force: true });
   assert.equal(base, null);
   assert.match(warn, /no main ref resolves/);
+});
+
+test("#916 a depcruise that prints no JSON refuses with exit 1 and names its exit", () => {
+  withDir(scratch({ "a.mjs": "export const a = 1;\n" }, { tool: false }), (d) => {
+    mkdirSync(join(d, "node_modules", ".bin"), { recursive: true });
+    const bin = join(d, "node_modules", ".bin", "depcruise");
+    writeFileSync(bin, "#!/bin/sh\necho boom >&2\nexit 2\n");
+    chmodSync(bin, 0o755);
+    const r = depgraph(d);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /depgraph: depcruise produced no JSON \(exit 2\).*boom/);
+  });
+});
+
+test("#916 with no main ref resolving the never-grows check is skipped with a warning", () => {
+  withDir(scratch({ "a.mjs": "export const a = 1;\n" }), (d) => {
+    spawnSync("git", ["branch", "-m", "trunk"], { cwd: d });
+    const env = { ...process.env, DEPGRAPH_ROOT: d };
+    delete env.DEPGRAPH_BASE_REF;
+    const r = spawnSync("node", [WRAPPER], { cwd: d, encoding: "utf8", env });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stderr, /no main ref resolves/);
+  });
 });
