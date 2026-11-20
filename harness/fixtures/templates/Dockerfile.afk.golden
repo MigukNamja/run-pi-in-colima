@@ -4,6 +4,8 @@ RUN apt-get update && apt-get install -y \
   git \
   curl \
   jq \
+  util-linux \
+  iproute2 \
   && rm -rf /var/lib/apt/lists/*
 
 RUN printf '%s\n' \
@@ -181,4 +183,4 @@ WORKDIR /home/agent
 
 ENTRYPOINT ["/usr/local/bin/sandcastle-entrypoint.sh"]
 CMD ["sleep", "infinity"]
-# render stamp: tpl Dockerfile.afk.tpl sha256:93aad28a80957dfe870c8837bf9a08e5fabccff4d1f15000a804b1c573bbebd9 — template changed? run bin/init-repo.sh
+# render stamp: tpl Dockerfile.afk.tpl sha256:193df733630e3e1b7bea267f6bda6437c2bfbbcc746d3e8e706f4271131e1eff — template changed? run bin/init-repo.sh
