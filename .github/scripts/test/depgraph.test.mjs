@@ -181,6 +181,10 @@ test("#916 in-process: a non-git root, junk depcruise output and an unresolvable
   assert.throws(() => plainLoaded.cruise(direct, ["a.mjs"]), /depcruise produced no JSON \(exit 2\)/);
   rmSync(direct, { recursive: true, force: true });
 
+  const silent = stubbed("exit 4");
+  assert.throws(() => plainLoaded.cruise(silent, ["a.mjs"]), /depcruise produced no JSON \(exit 4\): $/);
+  rmSync(silent, { recursive: true, force: true });
+
   const ok = stubbed('echo \'{"modules":[]}\'');
   spawnSync("git", ["branch", "-m", "trunk"], { cwd: ok });
   const saved = process.stderr.write;
