@@ -3,7 +3,9 @@ import { dirname, join } from "node:path";
 
 export const INVENTORY_ENV = "AFK_CALL_INVENTORY";
 
-const GITHUB_CALL = /(^|[\s;&|(`])(gh|git|curl|wget)(\s|$)/;
+const WATCHED_TOOLS = ["gh", "git", "curl", "wget"];
+
+const GITHUB_CALL = new RegExp(`(^|[\\s;&|(\`])(${WATCHED_TOOLS.join("|")})(\\s|$)`);
 
 const REDACTIONS = [
   [/gh[pousr]_[A-Za-z0-9]{20,}/g, "<redacted:token>"],
