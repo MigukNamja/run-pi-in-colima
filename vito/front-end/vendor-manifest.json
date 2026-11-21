@@ -205,10 +205,77 @@
       "bytes": 4863,
       "handEdit": "#919: split out of the 3,176-line client.ts into per-area modules behind a re-exporting barrel — bodies unchanged"
     },
-    "src/api/global-events.test.tsx": {
+    "src/api/global-events-connection.test.tsx": {
       "upstreamBlob": "b2f16c3862e79a5ad853e9657f07cb670f5adac8",
-      "sha256": "d18f9c1dd81971bd69b521429bd7ecd06a21b6445223bbf8ae41304e8f4d99a0",
-      "bytes": 67126
+      "sha256": "4b30eb2e715e57fc45acc2ea7301336c86d4cf9e9dd2727bdd790ae396124f50",
+      "bytes": 2973,
+      "handEdit": "#925: split out of the 1,706-line global-events.test.tsx into per-surface files over the shared global-events-test-helpers module — test names and assertions unchanged"
+    },
+    "src/api/global-events-hidden-tab.test.tsx": {
+      "upstreamBlob": "b2f16c3862e79a5ad853e9657f07cb670f5adac8",
+      "sha256": "f743c88316a4f9e5bcc1b8ea82aab4c005dc0e0a9bf4193a740336795539f772",
+      "bytes": 6146,
+      "handEdit": "#925: split out of the 1,706-line global-events.test.tsx into per-surface files over the shared global-events-test-helpers module — test names and assertions unchanged"
+    },
+    "src/api/global-events-project-scoping.test.tsx": {
+      "upstreamBlob": "b2f16c3862e79a5ad853e9657f07cb670f5adac8",
+      "sha256": "485af3fe4f9376bef8329569ea6c493cbd0d615ad0bb85a0720c6a0856b4f78f",
+      "bytes": 5815,
+      "handEdit": "#925: split out of the 1,706-line global-events.test.tsx into per-surface files over the shared global-events-test-helpers module — test names and assertions unchanged"
+    },
+    "src/api/global-events-provider-status.test.tsx": {
+      "upstreamBlob": "b2f16c3862e79a5ad853e9657f07cb670f5adac8",
+      "sha256": "a93426f01070366b9c77de48809a3d985f7fe92334811b82e5d20a821c5a8969",
+      "bytes": 6388,
+      "handEdit": "#925: split out of the 1,706-line global-events.test.tsx into per-surface files over the shared global-events-test-helpers module — test names and assertions unchanged"
+    },
+    "src/api/global-events-provider-worktree-artifacts.test.tsx": {
+      "upstreamBlob": "b2f16c3862e79a5ad853e9657f07cb670f5adac8",
+      "sha256": "3e783d46d0d8db06fa0cde09f917def32cbdcd3bdafb738e58f7acb20820e65f",
+      "bytes": 8409,
+      "handEdit": "#925: split out of the 1,706-line global-events.test.tsx into per-surface files over the shared global-events-test-helpers module — test names and assertions unchanged"
+    },
+    "src/api/global-events-reconcile-reconnect.test.tsx": {
+      "upstreamBlob": "b2f16c3862e79a5ad853e9657f07cb670f5adac8",
+      "sha256": "9a334657d10aa5141e5dfc1e8b754d88c9225981b9b66ffdbe337a5d8f5f422a",
+      "bytes": 5614,
+      "handEdit": "#925: split out of the 1,706-line global-events.test.tsx into per-surface files over the shared global-events-test-helpers module — test names and assertions unchanged"
+    },
+    "src/api/global-events-reconcile-visibility-recovery.test.tsx": {
+      "upstreamBlob": "b2f16c3862e79a5ad853e9657f07cb670f5adac8",
+      "sha256": "ec301c707ab8ea47c88e4d24474a8251f4352b2b0537011753b822c6c1f3ed05",
+      "bytes": 4773,
+      "handEdit": "#925: split out of the 1,706-line global-events.test.tsx into per-surface files over the shared global-events-test-helpers module — test names and assertions unchanged"
+    },
+    "src/api/global-events-run-hydration.test.tsx": {
+      "upstreamBlob": "b2f16c3862e79a5ad853e9657f07cb670f5adac8",
+      "sha256": "1a1e39de499a553234515fd1198d59f4eccbdb4643d1be634febd84c55043f80",
+      "bytes": 6696,
+      "handEdit": "#925: split out of the 1,706-line global-events.test.tsx into per-surface files over the shared global-events-test-helpers module — test names and assertions unchanged"
+    },
+    "src/api/global-events-run-invalidations.test.tsx": {
+      "upstreamBlob": "b2f16c3862e79a5ad853e9657f07cb670f5adac8",
+      "sha256": "686c5864fb54f482415381ef78cd19142b6cea42948befa5346503ff12e45762",
+      "bytes": 7700,
+      "handEdit": "#925: split out of the 1,706-line global-events.test.tsx into per-surface files over the shared global-events-test-helpers module — test names and assertions unchanged"
+    },
+    "src/api/global-events-run-upserts.test.tsx": {
+      "upstreamBlob": "b2f16c3862e79a5ad853e9657f07cb670f5adac8",
+      "sha256": "06b45011672cbeb161c5f31d3450ce7e89d0c093041b39293f7ec0d37f9db114",
+      "bytes": 7443,
+      "handEdit": "#925: split out of the 1,706-line global-events.test.tsx into per-surface files over the shared global-events-test-helpers module — test names and assertions unchanged"
+    },
+    "src/api/global-events-test-helpers.tsx": {
+      "upstreamBlob": "b2f16c3862e79a5ad853e9657f07cb670f5adac8",
+      "sha256": "2f19984dddb97f4ca2bc3079c2b96c0f5849ed5e672496438fc163bb6a27ff0b",
+      "bytes": 6750,
+      "handEdit": "#925: split out of the 1,706-line global-events.test.tsx into per-surface files over the shared global-events-test-helpers module — test names and assertions unchanged"
+    },
+    "src/api/global-events-todos-usage-provider.test.tsx": {
+      "upstreamBlob": "b2f16c3862e79a5ad853e9657f07cb670f5adac8",
+      "sha256": "cb8f66560e8c16c68818c42ff31ed6c30833e922e81b0bdb10fe0982216c89d1",
+      "bytes": 4581,
+      "handEdit": "#925: split out of the 1,706-line global-events.test.tsx into per-surface files over the shared global-events-test-helpers module — test names and assertions unchanged"
     },
     "src/api/global-events.tsx": {
       "upstreamBlob": "a36ab0951f41353da1dea6f001de6fd845993919",
@@ -5417,6 +5484,18 @@
       "src/api/client.ts",
       "src/api/errors.ts",
       "src/api/github-pr.ts",
+      "src/api/global-events-connection.test.tsx",
+      "src/api/global-events-hidden-tab.test.tsx",
+      "src/api/global-events-project-scoping.test.tsx",
+      "src/api/global-events-provider-status.test.tsx",
+      "src/api/global-events-provider-worktree-artifacts.test.tsx",
+      "src/api/global-events-reconcile-reconnect.test.tsx",
+      "src/api/global-events-reconcile-visibility-recovery.test.tsx",
+      "src/api/global-events-run-hydration.test.tsx",
+      "src/api/global-events-run-invalidations.test.tsx",
+      "src/api/global-events-run-upserts.test.tsx",
+      "src/api/global-events-test-helpers.tsx",
+      "src/api/global-events-todos-usage-provider.test.tsx",
       "src/api/helpers.ts",
       "src/api/project-admin.ts",
       "src/api/projects.ts",
@@ -5581,7 +5660,7 @@
       "src/routes/task-workspace/task-workspace.tsx",
       "src/test-setup.ts"
     ],
-    "handEditCount": 171,
+    "handEditCount": 183,
     "importer": "re-clone the upstream commit, re-run the comment strip, re-apply the hand edits this manifest declares, then compare digests against this manifest — the manifest is the one ledger of them"
   },
   "upstreamUrl": "https://github.com/open-mercato/cezar/commit/49aa091141add2c48f62eb45210b245136fad9da"
