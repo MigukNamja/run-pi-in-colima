@@ -4,6 +4,7 @@ import { findOpenMergeBlockedBugs, isAgentActionable, mergeBlockedFailures, merg
 import { ghIssueState } from "./afkq-gh.mjs";
 
 export function stagingCommitsAfterSession(root) {
+  if (!stagingTip(root)) return null;
   return gitOut(["rev-list", "--count", `HEAD..${STAGING_BRANCH}`], root);
 }
 
