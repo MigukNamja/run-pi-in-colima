@@ -1129,20 +1129,93 @@
       "sha256": "620c3e7d14465a4f5e8bcbfda7c98aba92e53d98e5c9b2ead09695fa98cb8ce5",
       "bytes": 8168
     },
+    "src/components/first-run-activity.tsx": {
+      "upstreamBlob": "fd4c1d5f2564aa52b2595a5df723ccb0d4e3ae6e",
+      "sha256": "7b52c65535a1413ed6bbe9c14c6c353e14cfa5f756c274cbdf6d5a6e023cb8f0",
+      "bytes": 8428,
+      "handEdit": "split out of first-run.tsx by #927: a pure move with exports re-exported from first-run.tsx"
+    },
+    "src/components/first-run-agent.tsx": {
+      "upstreamBlob": "fd4c1d5f2564aa52b2595a5df723ccb0d4e3ae6e",
+      "sha256": "f6049d46096d80347232195e77f4566046670e8b90c48200c03fdde224db7da7",
+      "bytes": 8728,
+      "handEdit": "split out of first-run.tsx by #927: a pure move with exports re-exported from first-run.tsx"
+    },
+    "src/components/first-run-choices.tsx": {
+      "upstreamBlob": "fd4c1d5f2564aa52b2595a5df723ccb0d4e3ae6e",
+      "sha256": "8b68fec2af1cc5d421d3b3a520492d55444cef3d426ef4c912b880d615b03029",
+      "bytes": 9436,
+      "handEdit": "split out of first-run.tsx by #927: a pure move with exports re-exported from first-run.tsx"
+    },
     "src/components/first-run-gate.test.tsx": {
       "upstreamBlob": "5a63b17e646b912db403f274f4dc6776cb23bcd7",
       "sha256": "d1a4989ac7608394a815daf4ff655177ac8edbd25825008f35ba62420a4341ec",
       "bytes": 6443
+    },
+    "src/components/first-run-github-signin.tsx": {
+      "upstreamBlob": "fd4c1d5f2564aa52b2595a5df723ccb0d4e3ae6e",
+      "sha256": "da04fff01204f8ca3fda9c2b94ddfae7cbcd662e2224e4527896680ec2099bfd",
+      "bytes": 7077,
+      "handEdit": "split out of first-run.tsx by #927: a pure move with exports re-exported from first-run.tsx"
     },
     "src/components/first-run-github.test.tsx": {
       "upstreamBlob": "f601258968873d3b35a1c85de05e382388bc6f06",
       "sha256": "1626adadc0652eadcdcd7f767ba6a275b5e809b20880a56f5fbff245e1ace929",
       "bytes": 9041
     },
+    "src/components/first-run-news.tsx": {
+      "upstreamBlob": "fd4c1d5f2564aa52b2595a5df723ccb0d4e3ae6e",
+      "sha256": "056d76ff3f456ea145bf9f5a357cfeef9e5ec44156e812660d1aa29fb8f97869",
+      "bytes": 6964,
+      "handEdit": "split out of first-run.tsx by #927: a pure move with exports re-exported from first-run.tsx"
+    },
+    "src/components/first-run-pill.tsx": {
+      "upstreamBlob": "fd4c1d5f2564aa52b2595a5df723ccb0d4e3ae6e",
+      "sha256": "db0d5812fd9b4d928b112a0d4415c68ee6edf8576bf48974e2762c192742e052",
+      "bytes": 3167,
+      "handEdit": "split out of first-run.tsx by #927: a pure move with exports re-exported from first-run.tsx"
+    },
+    "src/components/first-run-previews.tsx": {
+      "upstreamBlob": "fd4c1d5f2564aa52b2595a5df723ccb0d4e3ae6e",
+      "sha256": "b35df466bc9c692d451caa8d35e7d7aa54668e0a9ddbcd384a357fc517b83329",
+      "bytes": 5171,
+      "handEdit": "split out of first-run.tsx by #927: a pure move with exports re-exported from first-run.tsx"
+    },
+    "src/components/first-run-project.tsx": {
+      "upstreamBlob": "fd4c1d5f2564aa52b2595a5df723ccb0d4e3ae6e",
+      "sha256": "f196717e30a99e80899b09b445197162d8b775d1e2c4a530d3a6ebb49696b5a6",
+      "bytes": 3726,
+      "handEdit": "split out of first-run.tsx by #927: a pure move with exports re-exported from first-run.tsx"
+    },
+    "src/components/first-run-publish.tsx": {
+      "upstreamBlob": "fd4c1d5f2564aa52b2595a5df723ccb0d4e3ae6e",
+      "sha256": "5381c9ac80a20d6526032e686b9be10d968374c00716a9b9ed74f26028662ae3",
+      "bytes": 4799,
+      "handEdit": "split out of first-run.tsx by #927: a pure move with exports re-exported from first-run.tsx"
+    },
+    "src/components/first-run-shared.tsx": {
+      "upstreamBlob": "fd4c1d5f2564aa52b2595a5df723ccb0d4e3ae6e",
+      "sha256": "70684e659ed4434edd2203ca4ffac2607d1d2a9c1131f0f38f1df2790fbaabaa",
+      "bytes": 3561,
+      "handEdit": "split out of first-run.tsx by #927: a pure move with exports re-exported from first-run.tsx"
+    },
+    "src/components/first-run-welcome.tsx": {
+      "upstreamBlob": "fd4c1d5f2564aa52b2595a5df723ccb0d4e3ae6e",
+      "sha256": "c11a992c5b175864136b9ac1442da8889f39afcc9adc8c910ec617ff4406425f",
+      "bytes": 7718,
+      "handEdit": "split out of first-run.tsx by #927: a pure move with exports re-exported from first-run.tsx"
+    },
+    "src/components/first-run-whatsnew.tsx": {
+      "upstreamBlob": "fd4c1d5f2564aa52b2595a5df723ccb0d4e3ae6e",
+      "sha256": "212a0ec3ac8e599f603bfe297b00faf5714424d5656b227640d6ae59278cd33c",
+      "bytes": 3463,
+      "handEdit": "split out of first-run.tsx by #927: a pure move with exports re-exported from first-run.tsx"
+    },
     "src/components/first-run.tsx": {
       "upstreamBlob": "fd4c1d5f2564aa52b2595a5df723ccb0d4e3ae6e",
-      "sha256": "9046224239a4fb7c4869ddc179bba559836bfcdfbddbbf43ee9227fea0652e9e",
-      "bytes": 69137
+      "sha256": "674cb0ba8ccfd114e1a772cd71f213043eb69aaf700d17a5ca828c2f083e136c",
+      "bytes": 1664,
+      "handEdit": "split out of first-run.tsx by #927: a pure move with exports re-exported from first-run.tsx"
     },
     "src/components/folder-browser.test.tsx": {
       "upstreamBlob": "90fb3ba54cbf169731a874234a49357d26a9ba4f",
@@ -5699,6 +5772,19 @@
       "src/api/workflows.ts",
       "src/api/workspace.ts",
       "src/api/worktrees.ts",
+      "src/components/first-run-activity.tsx",
+      "src/components/first-run-agent.tsx",
+      "src/components/first-run-choices.tsx",
+      "src/components/first-run-github-signin.tsx",
+      "src/components/first-run-news.tsx",
+      "src/components/first-run-pill.tsx",
+      "src/components/first-run-previews.tsx",
+      "src/components/first-run-project.tsx",
+      "src/components/first-run-publish.tsx",
+      "src/components/first-run-shared.tsx",
+      "src/components/first-run-welcome.tsx",
+      "src/components/first-run-whatsnew.tsx",
+      "src/components/first-run.tsx",
       "src/contract/runs.ts",
       "src/contract/workspace.ts",
       "src/routes/github/github-account.test.tsx",
@@ -5837,7 +5923,7 @@
       "src/routes/workflow-graph/workflow-sim.ts",
       "src/test-setup.ts"
     ],
-    "handEditCount": 209,
+    "handEditCount": 222,
     "importer": "re-clone the upstream commit, re-run the comment strip, re-apply the hand edits this manifest declares, then compare digests against this manifest — the manifest is the one ledger of them"
   },
   "upstreamUrl": "https://github.com/open-mercato/cezar/commit/49aa091141add2c48f62eb45210b245136fad9da"
