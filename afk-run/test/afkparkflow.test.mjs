@@ -1,0 +1,110 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { fixture, fakeGh } from "./afkqueue-helpers.mjs";
+import { parkOwnStrand, parkSpentStrand, parkedOutcome } from "../src/afkparkflow.mjs";
+import { parkedBranches } from "../src/afkparked.mjs";
+
+const SHELL = ".github/scripts/foo.sh";
+const SYNC = { outcome: "refused", kind: "untraceable", detail: `untraceable: ${SHELL}` };
+
+function setup() {
+  const h = fixture();
+  h.git(["add", ".gitignore"]);
+  h.git(["commit", "-q", "-m", "track the ignore file"]);
+  h.commitStagingAt(SHELL, "#710: shell", "echo\n");
+  const out = [];
+  return { h, out, errOut: { write: (s) => out.push(s) }, gh: fakeGh(), file: async () => ({ number: 9, status: "filed" }) };
+}
+
+test("parkOwnStrand parks an own strand, relabels and announces it", async () => {
+  const { h, out, errOut, gh, file } = setup();
+  try {
+    const rec = await parkOwnStrand({ gh, root: h.dir, ticket: 710, sync: SYNC, startTip: null, file, errOut });
+    assert.equal(rec.ref, "afk/parked/710");
+    assert.deepEqual(parkedBranches(h.dir).map((p) => p.ticket), [710]);
+    assert.deepEqual(gh.edits.map((e) => e.addLabel), ["ready-for-human"]);
+    assert.match(out.join(""), /bug #9 filed/);
+    const again = await parkOwnStrand({ gh, root: h.dir, ticket: 710, sync: SYNC, startTip: null, file, errOut, declined: {} });
+    assert.ok(again === null || again.breach || again.ticket === 710);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("parkOwnStrand records a decline reason when classification throws", async () => {
+  const { h, out, errOut, gh, file } = setup();
+  try {
+    const declined = {};
+    const rec = await parkOwnStrand({ gh, root: h.dir, ticket: 710, sync: undefined, startTip: null, file, errOut, declined });
+    assert.equal(rec, null);
+    assert.match(declined.reason, /./);
+    assert.match(out.join(""), /fail closed|failed/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("parkSpentStrand declines without an owner, parks once the budget is spent", async () => {
+  const { h, out, errOut, gh, file } = setup();
+  try {
+    const state = { carriedFailures: 0, strand: null };
+    const args = { gh, root: h.dir, state, sync: SYNC, failures: 99, file, errOut };
+    assert.equal(await parkSpentStrand({ ...args, failures: 0 }), null);
+    assert.equal(await parkSpentStrand(args), null);
+    assert.match(out.join(""), /no recorded owner/);
+    state.strand = { ticket: 710, startTip: null };
+    const rec = await parkSpentStrand(args);
+    assert.equal(rec.ticket, 710);
+    assert.equal(state.strand, null);
+    assert.equal(state.repairFailures, 0);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("parkSpentStrand declines when the strand carries a foreign ticket", async () => {
+  const { h, errOut, gh, file } = setup();
+  try {
+    const state = { carriedFailures: 0, strand: { ticket: 999, startTip: null } };
+    const rec = await parkSpentStrand({ gh, root: h.dir, state, sync: SYNC, failures: 99, file, errOut });
+    assert.match(rec.decline.reason, /also carries #710/);
+    assert.deepEqual(parkedBranches(h.dir), []);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("parkedOutcome skips non-refusals and parks a refused own strand", async () => {
+  const { h, errOut, gh, file } = setup();
+  try {
+    const turn = { ghFn: gh, root: h.dir, errOut, night: { parkedTonight: [] } };
+    const summary = { skipped: 0 };
+    const state = { strand: null, lastRefusal: { x: 1 } };
+    assert.equal(await parkedOutcome({ sync: { outcome: "landed" }, ticket: 710, turn, startTip: null, state, summary, file }), null);
+    assert.equal(await parkedOutcome({ sync: SYNC, ticket: null, turn, startTip: null, state, summary, file }), null);
+    const res = await parkedOutcome({ sync: SYNC, ticket: 710, turn, startTip: null, state, summary, file });
+    assert.deepEqual(res, { next: "continue" });
+    assert.deepEqual(turn.night.parkedTonight, [710]);
+    assert.equal(summary.skipped, 1);
+    assert.equal(state.lastRefusal, null);
+    assert.equal(state.strand, null);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("parkedOutcome stops when the parked ref already exists", async () => {
+  const { h, errOut, gh, file } = setup();
+  try {
+    const turn = { ghFn: gh, root: h.dir, errOut, night: { parkedTonight: [] } };
+    const summary = { failed: 0, skipped: 0 };
+    const state = { strand: null };
+    await parkedOutcome({ sync: SYNC, ticket: 710, turn, startTip: null, state, summary, file });
+    h.commitStagingAt(SHELL, "#710: again", "echo2\n");
+    const res = await parkedOutcome({ sync: SYNC, ticket: 710, turn, startTip: null, state, summary, file });
+    assert.equal(res.next, "stop");
+    assert.equal(summary.failed, 1);
+  } finally {
+    h.cleanup();
+  }
+});
