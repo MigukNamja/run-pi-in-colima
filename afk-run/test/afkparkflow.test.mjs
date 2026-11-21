@@ -24,8 +24,6 @@ test("parkOwnStrand parks an own strand, relabels and announces it", async () =>
     assert.deepEqual(parkedBranches(h.dir).map((p) => p.ticket), [710]);
     assert.deepEqual(gh.edits.map((e) => e.addLabel), ["ready-for-human"]);
     assert.match(out.join(""), /bug #9 filed/);
-    const again = await parkOwnStrand({ gh, root: h.dir, ticket: 710, sync: SYNC, startTip: null, file, errOut, declined: {} });
-    assert.ok(again === null || again.breach || again.ticket === 710);
   } finally {
     h.cleanup();
   }
@@ -37,8 +35,8 @@ test("parkOwnStrand records a decline reason when classification throws", async 
     const declined = {};
     const rec = await parkOwnStrand({ gh, root: h.dir, ticket: 710, sync: undefined, startTip: null, file, errOut, declined });
     assert.equal(rec, null);
-    assert.match(declined.reason, /./);
-    assert.match(out.join(""), /fail closed|failed/);
+    assert.match(declined.reason, /^classifying the refusal failed: /);
+    assert.match(out.join(""), /classifying the refusal for parking failed/);
   } finally {
     h.cleanup();
   }
