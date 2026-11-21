@@ -12,6 +12,7 @@ import { escalationFor } from "./afkq-escalate.mjs";
 import { preLandingCheck } from "./afkq-labels.mjs";
 import { guardRun } from "./afkq-guards.mjs";
 import { composePrompt, failedSessionOutcome } from "./afkq-outcomes.mjs";
+import { newInventoryRecorder } from "./afkq-callinventory.mjs";
 import { boundaryViaFor, postNoteFor, runSession } from "./afkq-session.mjs";
 import { setupStatusLine, strandedCommitsSinceLastBoundary } from "./afkq-setup.mjs";
 
@@ -61,6 +62,7 @@ export async function runAction({ action, state, summary, turn, floor = null, no
     recent: strandedCommitsSinceLastBoundary(root),
     template: turn.promptTemplate, reviewBase: state.reviewBase, humanOnly: night.humanOnly === true,
   });
+  const recordCall = newInventoryRecorder({ env: process.env, root, action });
   const lastCall = { name: null, args: null };
   const attempts = [];
   const ledger = newReviewLedger();
@@ -76,6 +78,7 @@ export async function runAction({ action, state, summary, turn, floor = null, no
     root,
     onEvent: (event) => {
       noteModelMarkers(state, event);
+      recordCall(event);
       recordStreamEvent({ lastCall, attempts, ledger, event });
     },
   });
