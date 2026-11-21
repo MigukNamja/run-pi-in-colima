@@ -3275,6 +3275,18 @@
       "bytes": 7926,
       "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
     },
+    "src/routes/github/github-checks.tsx": {
+      "upstreamBlob": "07c351c61175eee98b2cca9edf9793493537eaca",
+      "sha256": "0b1d580ba60ed52d33e4e1ebfe46e5aadd03bb7761d1cd242addf8693bba2673",
+      "bytes": 2655,
+      "handEdit": "#924: split out of the 1,724-line github.tsx into per-surface component files — markup, behaviour and exports unchanged; GithubRoute, groupCommitRuns and the thread types stay re-exported from github.tsx"
+    },
+    "src/routes/github/github-commit-group.tsx": {
+      "upstreamBlob": "07c351c61175eee98b2cca9edf9793493537eaca",
+      "sha256": "ddc5404a4fb87d47ba26d8dbe86fb2e23344f4f548c593d83e3251c46409f0ed",
+      "bytes": 1946,
+      "handEdit": "#924: split out of the 1,724-line github.tsx into per-surface component files — markup, behaviour and exports unchanged; GithubRoute, groupCommitRuns and the thread types stay re-exported from github.tsx"
+    },
     "src/routes/github/github-composer.test.tsx": {
       "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
       "sha256": "a464544d5594ed8696ef422df10e4ea3e76cede164e510a857601d340b378581",
@@ -3287,11 +3299,29 @@
       "bytes": 6108,
       "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
     },
+    "src/routes/github/github-detail-pane.tsx": {
+      "upstreamBlob": "07c351c61175eee98b2cca9edf9793493537eaca",
+      "sha256": "6c950a5eea502dd9bdb1fb374294bc1a89583ce1ea53d99b4b6b938ecfc5f729",
+      "bytes": 2223,
+      "handEdit": "#924: split out of the 1,724-line github.tsx into per-surface component files — markup, behaviour and exports unchanged; GithubRoute, groupCommitRuns and the thread types stay re-exported from github.tsx"
+    },
     "src/routes/github/github-detail.test.tsx": {
       "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
       "sha256": "88c98ff4d09e4ab80d65540aab7db6d3ea730e351020cd51e4050976b592a631",
       "bytes": 6189,
       "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
+    },
+    "src/routes/github/github-detail.tsx": {
+      "upstreamBlob": "07c351c61175eee98b2cca9edf9793493537eaca",
+      "sha256": "614919a209d24515a4a3eefecbbb39ac09c746bc1b5f525a80f78642d5afd9f3",
+      "bytes": 4599,
+      "handEdit": "#924: split out of the 1,724-line github.tsx into per-surface component files — markup, behaviour and exports unchanged; GithubRoute, groupCommitRuns and the thread types stay re-exported from github.tsx"
+    },
+    "src/routes/github/github-empty-state.tsx": {
+      "upstreamBlob": "07c351c61175eee98b2cca9edf9793493537eaca",
+      "sha256": "a42371ee898411f7f87979610db12b190944046fac16a3abe910f440a527d567",
+      "bytes": 1288,
+      "handEdit": "#924: split out of the 1,724-line github.tsx into per-surface component files — markup, behaviour and exports unchanged; GithubRoute, groupCommitRuns and the thread types stay re-exported from github.tsx"
     },
     "src/routes/github/github-filter.test.ts": {
       "upstreamBlob": "5f0d53a64eb639860752ce6471e26a185b431bbb",
@@ -3309,6 +3339,30 @@
       "bytes": 2454,
       "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
     },
+    "src/routes/github/github-handoff-state.ts": {
+      "upstreamBlob": "07c351c61175eee98b2cca9edf9793493537eaca",
+      "sha256": "d585df1ba8e2510691d572da7d447bb50f7d66621bf44db8bda15546758dc759",
+      "bytes": 2020,
+      "handEdit": "#924: split out of the 1,724-line github.tsx into per-surface component files — markup, behaviour and exports unchanged; GithubRoute, groupCommitRuns and the thread types stay re-exported from github.tsx"
+    },
+    "src/routes/github/github-label.tsx": {
+      "upstreamBlob": "07c351c61175eee98b2cca9edf9793493537eaca",
+      "sha256": "d03802c92f39f8972a7ac6fca8f0ae6e1f93d96291bfb762d677e4f21024a5f2",
+      "bytes": 3368,
+      "handEdit": "#924: split out of the 1,724-line github.tsx into per-surface component files — markup, behaviour and exports unchanged; GithubRoute, groupCommitRuns and the thread types stay re-exported from github.tsx"
+    },
+    "src/routes/github/github-list-header.tsx": {
+      "upstreamBlob": "07c351c61175eee98b2cca9edf9793493537eaca",
+      "sha256": "a7546318df5fd5f3437cdab7d739ac0bcb1ac9eeeed1f5f366c188e739951017",
+      "bytes": 4566,
+      "handEdit": "#924: split out of the 1,724-line github.tsx into per-surface component files — markup, behaviour and exports unchanged; GithubRoute, groupCommitRuns and the thread types stay re-exported from github.tsx"
+    },
+    "src/routes/github/github-list-rows.tsx": {
+      "upstreamBlob": "07c351c61175eee98b2cca9edf9793493537eaca",
+      "sha256": "ccb8afada183d5aebadb29206d504b441fadb7128b4d6c9c9d06fe24cdafcb65",
+      "bytes": 4365,
+      "handEdit": "#924: split out of the 1,724-line github.tsx into per-surface component files — markup, behaviour and exports unchanged; GithubRoute, groupCommitRuns and the thread types stay re-exported from github.tsx"
+    },
     "src/routes/github/github-list.test.tsx": {
       "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
       "sha256": "68a7633b703b2c5c51a989b423b2f6f8a03ed53b35adbd750594a0ea067d0052",
@@ -3324,6 +3378,42 @@
       "upstreamBlob": "d3ddcb982cd8ddd85e1298ae41d00d972f90cb4d",
       "sha256": "1524675258cd46dadb1a2a7515d036b8968eb025cff8fbb7e2b6bd621e860238",
       "bytes": 1578
+    },
+    "src/routes/github/github-merge-actions.ts": {
+      "upstreamBlob": "07c351c61175eee98b2cca9edf9793493537eaca",
+      "sha256": "3d70ab2f1e98555d87b622bdb4aebf915c60d11d39697e804ef8678670ee725d",
+      "bytes": 1883,
+      "handEdit": "#924: split out of the 1,724-line github.tsx into per-surface component files — markup, behaviour and exports unchanged; GithubRoute, groupCommitRuns and the thread types stay re-exported from github.tsx"
+    },
+    "src/routes/github/github-merge-box.tsx": {
+      "upstreamBlob": "07c351c61175eee98b2cca9edf9793493537eaca",
+      "sha256": "b097031a9a4f3d53caa12586fe2ebeba990932f79422cd0991a5c6cfe942c955",
+      "bytes": 5424,
+      "handEdit": "#924: split out of the 1,724-line github.tsx into per-surface component files — markup, behaviour and exports unchanged; GithubRoute, groupCommitRuns and the thread types stay re-exported from github.tsx"
+    },
+    "src/routes/github/github-merge-confirm.tsx": {
+      "upstreamBlob": "07c351c61175eee98b2cca9edf9793493537eaca",
+      "sha256": "bfc700bdfd13339fb514be48be18fa63cd622659f7ea06b267eb1f5691a4f367",
+      "bytes": 1853,
+      "handEdit": "#924: split out of the 1,724-line github.tsx into per-surface component files — markup, behaviour and exports unchanged; GithubRoute, groupCommitRuns and the thread types stay re-exported from github.tsx"
+    },
+    "src/routes/github/github-merge-parts.tsx": {
+      "upstreamBlob": "07c351c61175eee98b2cca9edf9793493537eaca",
+      "sha256": "79f53ce8f0a192708e91a5f69ee93ac24c717c77e83a2ecb3bd6c355a258b1fa",
+      "bytes": 1936,
+      "handEdit": "#924: split out of the 1,724-line github.tsx into per-surface component files — markup, behaviour and exports unchanged; GithubRoute, groupCommitRuns and the thread types stay re-exported from github.tsx"
+    },
+    "src/routes/github/github-merge-requirements.tsx": {
+      "upstreamBlob": "07c351c61175eee98b2cca9edf9793493537eaca",
+      "sha256": "655c0ee23703994f191a61ac685dbfd6d713b3400e7ef69647d15d9c25eb5ecf",
+      "bytes": 2563,
+      "handEdit": "#924: split out of the 1,724-line github.tsx into per-surface component files — markup, behaviour and exports unchanged; GithubRoute, groupCommitRuns and the thread types stay re-exported from github.tsx"
+    },
+    "src/routes/github/github-merge-summary.ts": {
+      "upstreamBlob": "07c351c61175eee98b2cca9edf9793493537eaca",
+      "sha256": "e1fcc4f3f10d4e79a5d0e6e6aa18352a76664135b89a4071b8ef21420cb87395",
+      "bytes": 1097,
+      "handEdit": "#924: split out of the 1,724-line github.tsx into per-surface component files — markup, behaviour and exports unchanged; GithubRoute, groupCommitRuns and the thread types stay re-exported from github.tsx"
     },
     "src/routes/github/github-paging.test.tsx": {
       "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
@@ -3349,16 +3439,46 @@
       "bytes": 6166,
       "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
     },
+    "src/routes/github/github-pr-changes.tsx": {
+      "upstreamBlob": "07c351c61175eee98b2cca9edf9793493537eaca",
+      "sha256": "418d3ac602a6bced2a79d37c13a12b6a994e027d787859ce83d561362aca6000",
+      "bytes": 5727,
+      "handEdit": "#924: split out of the 1,724-line github.tsx into per-surface component files — markup, behaviour and exports unchanged; GithubRoute, groupCommitRuns and the thread types stay re-exported from github.tsx"
+    },
     "src/routes/github/github-remembered.test.tsx": {
       "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
       "sha256": "15d16812e3f4bfebd36995b3a03960783e7780a6fcf2a66108236ffc69c11e56",
       "bytes": 7636,
       "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
     },
+    "src/routes/github/github-route-derive.ts": {
+      "upstreamBlob": "07c351c61175eee98b2cca9edf9793493537eaca",
+      "sha256": "c7bfab9d82a5821c02390d382d8bb9e45b8cb201cd09f0d25984ecb8198ca285",
+      "bytes": 2155,
+      "handEdit": "#924: split out of the 1,724-line github.tsx into per-surface component files — markup, behaviour and exports unchanged; GithubRoute, groupCommitRuns and the thread types stay re-exported from github.tsx"
+    },
+    "src/routes/github/github-route-hooks.ts": {
+      "upstreamBlob": "07c351c61175eee98b2cca9edf9793493537eaca",
+      "sha256": "ed816116bb97c7750095ed648529822f69146288266034075d57ebfd65c3f34e",
+      "bytes": 2550,
+      "handEdit": "#924: split out of the 1,724-line github.tsx into per-surface component files — markup, behaviour and exports unchanged; GithubRoute, groupCommitRuns and the thread types stay re-exported from github.tsx"
+    },
+    "src/routes/github/github-route-state.ts": {
+      "upstreamBlob": "07c351c61175eee98b2cca9edf9793493537eaca",
+      "sha256": "298decf773fdba566a4084e66a0a7b1b2466256ef89300d116da521829cff7ac",
+      "bytes": 3310,
+      "handEdit": "#924: split out of the 1,724-line github.tsx into per-surface component files — markup, behaviour and exports unchanged; GithubRoute, groupCommitRuns and the thread types stay re-exported from github.tsx"
+    },
     "src/routes/github/github-route-wiring.test.tsx": {
       "upstreamBlob": "aa5b11db26daea0669968ab4611ac4e3f2269a82",
       "sha256": "eeb2165dfc5fd8d4d9018fb35fdd80447fc0ccf7441d3218a58d0aec6d9e9645",
       "bytes": 7943
+    },
+    "src/routes/github/github-row.tsx": {
+      "upstreamBlob": "07c351c61175eee98b2cca9edf9793493537eaca",
+      "sha256": "dc5c83554e531e5130520abe38469340668675c32a71c6a48d9b3a56e5eabbe2",
+      "bytes": 4810,
+      "handEdit": "#924: split out of the 1,724-line github.tsx into per-surface component files — markup, behaviour and exports unchanged; GithubRoute, groupCommitRuns and the thread types stay re-exported from github.tsx"
     },
     "src/routes/github/github-run.test.tsx": {
       "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
@@ -3414,11 +3534,23 @@
       "bytes": 5554,
       "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
     },
+    "src/routes/github/github-thread-entry.tsx": {
+      "upstreamBlob": "07c351c61175eee98b2cca9edf9793493537eaca",
+      "sha256": "3e5144c053412c06b7799375ad4fdec71b349bb3217c8d11508ef49f1d37adee",
+      "bytes": 3367,
+      "handEdit": "#924: split out of the 1,724-line github.tsx into per-surface component files — markup, behaviour and exports unchanged; GithubRoute, groupCommitRuns and the thread types stay re-exported from github.tsx"
+    },
     "src/routes/github/github-thread-events.test.tsx": {
       "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
       "sha256": "5503f892b0192378346afdbb713b4c4c650af3e79ac0e602f999f996c54767a0",
       "bytes": 8190,
       "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
+    },
+    "src/routes/github/github-thread-events.tsx": {
+      "upstreamBlob": "07c351c61175eee98b2cca9edf9793493537eaca",
+      "sha256": "462dc69a4a18bd38ba3d306b70237f14ee607349a75e2f84a0b2b3175edfaf3e",
+      "bytes": 5183,
+      "handEdit": "#924: split out of the 1,724-line github.tsx into per-surface component files — markup, behaviour and exports unchanged; GithubRoute, groupCommitRuns and the thread types stay re-exported from github.tsx"
     },
     "src/routes/github/github-thread-refresh.test.tsx": {
       "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
@@ -3426,16 +3558,35 @@
       "bytes": 6098,
       "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
     },
+    "src/routes/github/github-thread-rows.ts": {
+      "upstreamBlob": "07c351c61175eee98b2cca9edf9793493537eaca",
+      "sha256": "ffb6d13502dced6973522390ac67a755a072fe0532a26112160b9dba7f919355",
+      "bytes": 2219,
+      "handEdit": "#924: split out of the 1,724-line github.tsx into per-surface component files — markup, behaviour and exports unchanged; GithubRoute, groupCommitRuns and the thread types stay re-exported from github.tsx"
+    },
     "src/routes/github/github-thread.test.tsx": {
       "upstreamBlob": "e2850311c37ba76be207bf727e7256e2f230cd77",
       "sha256": "cacb7b52e8f194bebd365210206d89dcde80c0f1c94bac83df863c23e3d9f2d7",
       "bytes": 6525,
       "handEdit": "#918: split out of the 3,263-line github.test.tsx into per-surface files over shared github-test-fixtures/harness/ui modules — test names and assertions unchanged"
     },
+    "src/routes/github/github-thread.tsx": {
+      "upstreamBlob": "07c351c61175eee98b2cca9edf9793493537eaca",
+      "sha256": "a64ebdc6fe2432e09704b9653eab8de6d8669adfbe29e992989227dab7a12cd3",
+      "bytes": 4091,
+      "handEdit": "#924: split out of the 1,724-line github.tsx into per-surface component files — markup, behaviour and exports unchanged; GithubRoute, groupCommitRuns and the thread types stay re-exported from github.tsx"
+    },
+    "src/routes/github/github-unavailable.tsx": {
+      "upstreamBlob": "07c351c61175eee98b2cca9edf9793493537eaca",
+      "sha256": "8f98eeec8ed1f2a89ff82a11c6be001c030e695673ddfdcb4ec4994e8d47fd04",
+      "bytes": 1198,
+      "handEdit": "#924: split out of the 1,724-line github.tsx into per-surface component files — markup, behaviour and exports unchanged; GithubRoute, groupCommitRuns and the thread types stay re-exported from github.tsx"
+    },
     "src/routes/github/github.tsx": {
       "upstreamBlob": "07c351c61175eee98b2cca9edf9793493537eaca",
-      "sha256": "1292d0d058043b8b4da55766d749fd17d65279f99747cf6b9dd474c466a6a0ca",
-      "bytes": 71965
+      "sha256": "603b7d29588df95c00df2acccbcb1f18c8a0458b5a5e3e06985ee7481a125920",
+      "bytes": 9563,
+      "handEdit": "#924: split out of the 1,724-line github.tsx into per-surface component files — markup, behaviour and exports unchanged; GithubRoute, groupCommitRuns and the thread types stay re-exported from github.tsx"
     },
     "src/routes/github/hand-to-agent-draft.test.ts": {
       "upstreamBlob": "eca7229a8d1221ff44ddf89c76d39f48865b7ea9",
@@ -5321,16 +5472,36 @@
       "src/contract/runs.ts",
       "src/contract/workspace.ts",
       "src/routes/github/github-account.test.tsx",
+      "src/routes/github/github-checks.tsx",
+      "src/routes/github/github-commit-group.tsx",
       "src/routes/github/github-composer.test.tsx",
       "src/routes/github/github-detail-merge.test.tsx",
+      "src/routes/github/github-detail-pane.tsx",
       "src/routes/github/github-detail.test.tsx",
+      "src/routes/github/github-detail.tsx",
+      "src/routes/github/github-empty-state.tsx",
       "src/routes/github/github-groupcommitruns.test.tsx",
+      "src/routes/github/github-handoff-state.ts",
+      "src/routes/github/github-label.tsx",
+      "src/routes/github/github-list-header.tsx",
+      "src/routes/github/github-list-rows.tsx",
       "src/routes/github/github-list.test.tsx",
+      "src/routes/github/github-merge-actions.ts",
+      "src/routes/github/github-merge-box.tsx",
+      "src/routes/github/github-merge-confirm.tsx",
+      "src/routes/github/github-merge-parts.tsx",
+      "src/routes/github/github-merge-requirements.tsx",
+      "src/routes/github/github-merge-summary.ts",
       "src/routes/github/github-paging.test.tsx",
       "src/routes/github/github-pickers.test.tsx",
       "src/routes/github/github-pills-persist.test.tsx",
       "src/routes/github/github-pills.test.tsx",
+      "src/routes/github/github-pr-changes.tsx",
       "src/routes/github/github-remembered.test.tsx",
+      "src/routes/github/github-route-derive.ts",
+      "src/routes/github/github-route-hooks.ts",
+      "src/routes/github/github-route-state.ts",
+      "src/routes/github/github-row.tsx",
       "src/routes/github/github-run.test.tsx",
       "src/routes/github/github-search-hits.test.tsx",
       "src/routes/github/github-search.test.tsx",
@@ -5340,9 +5511,15 @@
       "src/routes/github/github-test-fixtures.ts",
       "src/routes/github/github-test-harness.ts",
       "src/routes/github/github-test-ui.tsx",
+      "src/routes/github/github-thread-entry.tsx",
       "src/routes/github/github-thread-events.test.tsx",
+      "src/routes/github/github-thread-events.tsx",
       "src/routes/github/github-thread-refresh.test.tsx",
+      "src/routes/github/github-thread-rows.ts",
       "src/routes/github/github-thread.test.tsx",
+      "src/routes/github/github-thread.tsx",
+      "src/routes/github/github-unavailable.tsx",
+      "src/routes/github/github.tsx",
       "src/routes/new-task-bookmarklet-legacy.test.tsx",
       "src/routes/new-task-bookmarklet.test.tsx",
       "src/routes/new-task-clearing.test.tsx",
@@ -5404,7 +5581,7 @@
       "src/routes/task-workspace/task-workspace.tsx",
       "src/test-setup.ts"
     ],
-    "handEditCount": 145,
+    "handEditCount": 171,
     "importer": "re-clone the upstream commit, re-run the comment strip, re-apply the hand edits this manifest declares, then compare digests against this manifest — the manifest is the one ledger of them"
   },
   "upstreamUrl": "https://github.com/open-mercato/cezar/commit/49aa091141add2c48f62eb45210b245136fad9da"
