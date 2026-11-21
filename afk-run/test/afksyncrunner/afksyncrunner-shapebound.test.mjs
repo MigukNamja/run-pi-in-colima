@@ -80,9 +80,12 @@ test("non-ff the boundary cannot reconcile (a true conflict): classified non-ff,
   }
 });
 
-test("non-ff with a refusing gate (default npm ci in a fixture without a lockfile): the suite-gate cell refuses, npm's real output shown, branch survives", async () => {
+test("non-ff with a refusing gate (cold dependency cache): the suite-gate cell refuses, npm's real output shown, branch survives", async () => {
   const h = fixture();
   try {
+    writeFileSync(join(h.dir, "package-lock.json"), "{}\n");
+    h.git(["add", "package-lock.json"]);
+    h.git(["commit", "-q", "-m", "lockfile"]);
     const tip = h.commitOn();
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
     h.git(["add", "moved.txt"]);
@@ -94,9 +97,8 @@ test("non-ff with a refusing gate (default npm ci in a fixture without a lockfil
     assert.equal(r.deleted, false);
     assert.ok(h.rev(BRANCH), "the staging branch must survive every refusal");
     assert.equal(h.rev("main"), mainBefore, "main untouched — no untested tree ever lands");
-    assert.match(stderr, /dependency install for the whole-tree gate failed/);
-    assert.match(stderr, /npm error/, "npm's real output reaches the guide");
-    assert.match(stderr, /fail closed/);
+    assert.match(stderr, /no cached dependencies for this lockfile/);
+    assert.match(stderr, /afksync-mergedtree\.mjs/);
   } finally {
     h.cleanup();
   }

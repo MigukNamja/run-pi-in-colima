@@ -1,132 +1,143 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { installCacheDir, installMergedDeps } from "../../src/afksync/afksync-mergedtree.mjs";
+import { WARM_COMMAND, cacheState, installCacheDir, installMergedDeps, warmCache } from "../../src/afksync/afksync-mergedtree.mjs";
 
-function rig({ depsOk = () => true } = {}) {
+function rig() {
   const base = mkdtempSync(join(tmpdir(), "instcache-"));
   const root = join(base, "root");
   const counter = join(base, "count");
-  const depsFlag = join(base, "depsfail");
   mkdirSync(root);
   writeFileSync(counter, "");
+  const lockIn = (dir, lock) => {
+    writeFileSync(join(dir, "package-lock.json"), lock);
+    writeFileSync(join(dir, "package.json"), "{}");
+  };
   const worktree = (lock) => {
     const wt = mkdtempSync(join(base, "wt-"));
     mkdirSync(join(wt, ".github", "scripts"), { recursive: true });
-    writeFileSync(join(wt, "package-lock.json"), lock);
-    writeFileSync(join(wt, ".github", "scripts", "verify-local.sh"), `[ -e ${depsFlag} ] && { [ "$(cat ${depsFlag})" = always ] && exit 1; rm ${depsFlag}; exit 1; }\n[ -f node_modules/pkg/ok ] || exit 1\nexit 0\n`);
+    lockIn(wt, lock);
+    writeFileSync(join(wt, ".github", "scripts", "verify-local.sh"), "[ -f node_modules/pkg/ok ] || exit 1\nexit 0\n");
     return { wt, logPath: join(wt, "gate.log") };
   };
-  const installCmd = `printf x >> ${counter}; mkdir -p node_modules/pkg; echo ok > node_modules/pkg/ok`;
-  const gate = { timeoutSecs: 30, installArgv: ["sh", "-c", installCmd] };
-  const run = async (lock, out = { text: "", write(s) { this.text += s; } }) => {
+  const warm = (lock, cmd = `printf x >> ${counter}; mkdir -p node_modules/pkg; echo ok > node_modules/pkg/ok`) => {
+    lockIn(root, lock);
+    return warmCache(root, { argv: ["sh", "-c", cmd] });
+  };
+  const gate = { timeoutSecs: 30, cacheDeps: true, installArgv: ["sh", "-c", `printf x >> ${counter}`] };
+  const run = async (lock) => {
     const w = worktree(lock);
+    const out = { text: "", write(s) { this.text += s; } };
     const refusal = await installMergedDeps({ ...w, gate, root, out });
     return { refusal, out: out.text, wt: w.wt };
   };
-  return { base, root, run, gate, worktree, installCmd, installs: () => readFileSync(counter, "utf8").length, failDeps: (mode) => writeFileSync(depsFlag, mode), cleanup: () => rmSync(base, { recursive: true, force: true }) };
+  return { base, root, run, warm, worktree, gate, installs: () => readFileSync(counter, "utf8").length, cleanup: () => rmSync(base, { recursive: true, force: true }) };
 }
 
-test("#902 an unchanged lockfile installs once; the second landing is cached and creates no symlink", async () => {
+test("#944 a miss refuses with the warm remedy and never runs the install", async () => {
   const r = rig();
   try {
     const a = await r.run("lock-1");
-    assert.equal(a.refusal, null);
-    assert.match(a.out, /dependencies installed/);
+    assert.equal(a.refusal.kind, "suite");
+    assert.ok(a.refusal.repair.includes(WARM_COMMAND));
+    assert.match(a.refusal.repair, /commits stay on afk\/staging/);
+    assert.equal(r.installs(), 0);
+    assert.doesNotMatch(a.out, /install/);
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("#944 a warmed cache lands without installing, creating no symlink or temp dir", async () => {
+  const r = rig();
+  try {
+    assert.equal(r.warm("lock-1").ok, true);
     const b = await r.run("lock-1");
     assert.equal(b.refusal, null);
     assert.match(b.out, /dependencies cached/);
-    assert.equal(r.installs(), 1);
+    assert.doesNotMatch(b.out, /install/);
+    assert.equal(r.installs(), 1, "only the warm command installed");
     assert.ok(existsSync(join(b.wt, "node_modules", "pkg", "ok")));
     assert.equal(lstatSync(join(b.wt, "node_modules")).isSymbolicLink(), false);
-    assert.equal(lstatSync(join(b.wt, "node_modules", "pkg")).isSymbolicLink(), false);
     assert.deepEqual(readdirSync(join(r.root, ".scratch", "npm-ci-cache")).filter((n) => n.startsWith(".tmp-")), []);
   } finally {
     r.cleanup();
   }
 });
 
-test("#902 a changed lockfile is a miss and reinstalls", async () => {
+test("#944 a changed lockfile is a miss", async () => {
   const r = rig();
   try {
-    await r.run("lock-1");
+    r.warm("lock-1");
     const b = await r.run("lock-2");
-    assert.match(b.out, /dependencies installed/);
-    assert.equal(r.installs(), 2);
+    assert.ok(b.refusal);
   } finally {
     r.cleanup();
   }
 });
 
-test("#902 a cached tree failing the deps step is discarded and reinstalled once", async () => {
+test("#944 a cached tree failing the deps step is discarded and refuses", async () => {
   const r = rig();
   try {
-    await r.run("lock-1");
-    r.failDeps("once");
-    const b = await r.run("lock-1");
-    assert.equal(b.refusal, null);
-    assert.match(b.out, /dependencies installed/);
-    assert.equal(r.installs(), 2);
-  } finally {
-    r.cleanup();
-  }
-});
-
-test("#902 a deps step that keeps failing refuses after the one reinstall", async () => {
-  const r = rig();
-  try {
-    await r.run("lock-1");
-    r.failDeps("always");
-    const b = await r.run("lock-1");
-    assert.equal(b.refusal.kind, "suite");
-    assert.equal(r.installs(), 2);
-    const c = await r.run("lock-1");
-    assert.ok(c.refusal);
-    assert.equal(r.installs(), 3, "the failed entry was discarded, never stored");
-  } finally {
-    r.cleanup();
-  }
-});
-
-test("#902 a cache store that cannot copy leaves no cache and no temp dir, and the landing still passes", async () => {
-  const r = rig();
-  try {
+    r.warm("lock-1");
     const w = r.worktree("lock-1");
-    writeFileSync(join(w.wt, ".github", "scripts", "verify-local.sh"), "mv node_modules node_modules.gone\nexit 0\n");
+    writeFileSync(join(w.wt, ".github", "scripts", "verify-local.sh"), "exit 1\n");
     const refusal = await installMergedDeps({ ...w, gate: r.gate, root: r.root, out: { write() {} } });
-    assert.equal(refusal, null);
+    assert.equal(refusal.kind, "suite");
+    assert.equal(cacheState(r.root).hit, false);
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("#944 a failed warm leaves no cache and no temp dir", () => {
+  const r = rig();
+  try {
+    const res = r.warm("lock-1", "exit 1");
+    assert.equal(res.ok, false);
+    assert.equal(cacheState(r.root).hit, false);
     assert.deepEqual(readdirSync(join(r.root, ".scratch", "npm-ci-cache")), []);
   } finally {
     r.cleanup();
   }
 });
 
-test("#902 a cache location that cannot be created is skipped without failing the landing, whoever runs it", async () => {
+test("#944 the warm key matches the sync's key", () => {
   const r = rig();
   try {
-    mkdirSync(join(r.root, ".scratch"), { recursive: true });
-    writeFileSync(join(r.root, ".scratch", "npm-ci-cache"), "not a directory");
-    const a = await r.run("lock-1");
-    assert.equal(a.refusal, null);
-    assert.equal(r.installs(), 1);
+    const w = r.worktree("lock-1");
+    r.warm("lock-1");
+    assert.equal(cacheState(r.root).cache, installCacheDir(r.root, w.wt));
   } finally {
     r.cleanup();
   }
 });
 
-test("#902 a cache entry that collides with the tree is discarded and reinstalled, whoever runs it", async () => {
+const CLI = join(import.meta.dirname, "..", "..", "src", "afksync", "afksync-mergedtree.mjs");
+
+test("#944 the CLI check exits 1 naming the remedy on a miss and 0 on a hit", () => {
   const r = rig();
   try {
-    const w = r.worktree("lock-1");
-    const cache = installCacheDir(r.root, w.wt);
-    mkdirSync(join(cache, "node_modules", "pkg"), { recursive: true });
-    writeFileSync(join(cache, "node_modules", "pkg", "ok"), "ok");
-    writeFileSync(join(w.wt, "node_modules"), "a file in the way");
-    const refusal = await installMergedDeps({ ...w, gate: r.gate, root: r.root, out: { write() {} } });
-    assert.equal(refusal, null);
-    assert.equal(r.installs(), 1);
+    writeFileSync(join(r.root, "package-lock.json"), "lock-1");
+    const miss = spawnSync("node", [CLI, "--check"], { cwd: r.root, encoding: "utf8" });
+    assert.equal(miss.status, 1);
+    assert.ok(miss.stderr.includes(WARM_COMMAND));
+    r.warm("lock-1");
+    assert.equal(spawnSync("node", [CLI, "--check"], { cwd: r.root }).status, 0);
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("#944 the CLI without a lockfile has nothing to warm", () => {
+  const r = rig();
+  try {
+    const out = spawnSync("node", [CLI], { cwd: r.root, encoding: "utf8" });
+    assert.equal(out.status, 0);
+    assert.equal(spawnSync("node", [CLI, "--check"], { cwd: r.root }).status, 0);
   } finally {
     r.cleanup();
   }

@@ -50,7 +50,7 @@ export const LANDING_GATES = [
     option: "suiteGate",
     phase: "publish",
     judges: "the whole tree of the publishable head — the staging branch's tip when the boundary can fast-forward, the staging branch rebased onto the host branch's tip (the throwaway rebase worktree; the rebase path) when main has moved and the rebase is clean, the staging branch merged into the host branch (the throwaway probe commit + temp worktree) when the reconcile lands it — against the landing battery, strictly (the non-ff path; mandatory before every landing since #541)",
-    executor: "bin/lib/safeinstall.sh host ci --no-audit --no-fund --loglevel=error, then CI=true npm run verify -- --all --strict, cwd = the throwaway worktree",
+    executor: "no install (the cached node_modules, else a refusal naming the warm command), then CI=true npm run verify -- --all --strict, cwd = the throwaway worktree",
     boundSecs: 600,
     refusalKind: "suite",
     defaults: (env) => defaultSuiteGate(env),

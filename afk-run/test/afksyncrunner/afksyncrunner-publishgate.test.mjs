@@ -11,7 +11,7 @@ test("#586 a publish gate that throws refuses as unknown: the host branch is unt
   try {
     const tip = h.commitOn();
     const mainBefore = h.rev("main");
-    const gate = { ...syncedSuiteGate, installArgv: [42] };
+    const gate = { ...syncedSuiteGate, testArgv: [42] };
     const { r, stderr } = await runSync(h, { suiteGate: gate });
     assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
     assert.equal(r.kind, "unknown", `stderr: ${stderr}`);

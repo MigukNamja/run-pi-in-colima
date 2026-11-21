@@ -20,20 +20,22 @@ test("#558 the timeout table falls back honestly when the kill landed before the
   }
 });
 
-test("#541 a whole-tree gate whose install cannot run refuses fail-closed — a step that cannot run is not a pass", async () => {
+test("#541 a whole-tree gate with no cached dependencies refuses fail-closed — a step that cannot run is not a pass", async () => {
   const h = fixture();
   try {
+    writeFileSync(join(h.dir, "package-lock.json"), "{}\n");
+    h.git(["add", "package-lock.json"]);
+    h.git(["commit", "-q", "-m", "lockfile"]);
     h.commitOn();
     const mainBefore = h.rev("main");
-    const gate = { gitVersion: "git version 2.39.5", installArgv: ["definitely-not-a-real-binary-541"], testArgv: ["true"], timeoutSecs: 5 };
+    const gate = { gitVersion: "git version 2.39.5", cacheDeps: true, testArgv: ["true"], timeoutSecs: 5 };
     const { r, stderr } = await runSync(h, { suiteGate: gate });
     assert.equal(r.outcome, "refused");
     assert.equal(r.kind, "suite", `stderr: ${stderr}`);
     assert.equal(h.rev("main"), mainBefore, "nothing published");
     const exists = (p) => { try { readFileSync(p); return true; } catch { return false; } };
     assert.equal(exists(join(h.dir, ".sandcastle", "last-suite-pass.json")), false, "no pass recorded — an unrunnable step proves nothing");
-    assert.match(stderr, /dependency install for the whole-tree gate failed/);
-    assert.match(stderr, /fail closed/);
+    assert.match(stderr, /no cached dependencies for this lockfile/);
   } finally {
     h.cleanup();
   }

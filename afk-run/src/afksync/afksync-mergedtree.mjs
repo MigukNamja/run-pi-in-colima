@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { RECONCILE_MIN_GIT, hostToolGap, hostToolGapRefusal, git } from "./afksync-base.mjs";
 import { runGateCommand } from "./afksync-bounded.mjs";
 import { tailOf } from "./afksync-gatelog.mjs";
@@ -119,30 +120,15 @@ export function installCacheDir(root, wt) {
   return join(root, ".scratch", "npm-ci-cache", key);
 }
 
-function storeInstallCache({ cache, wt }) {
-  const parent = dirname(cache);
-  let tmp = null;
-  try {
-    mkdirSync(parent, { recursive: true });
-    tmp = mkdtempSync(join(parent, ".tmp-"));
-    cpSync(join(wt, "node_modules"), join(tmp, "node_modules"), { recursive: true });
-    rmSync(cache, { recursive: true, force: true });
-    renameSync(tmp, cache);
-    return true;
-  } catch {
-    if (tmp) rmSync(tmp, { recursive: true, force: true });
-    return false;
-  }
-}
-
 const depsArgv = ["bash", ".github/scripts/verify-local.sh", "--only", "deps", "--strict"];
 
-function installRefusal({ gate, logPath, inst }) {
+export const WARM_COMMAND = "node afk-run/src/afksync/afksync-mergedtree.mjs";
+
+export function cacheMissRefusal({ cache }) {
   return gateStepRefusal({
-    repair:
-      `dependency install for the whole-tree gate failed${inst.r.timedOut ? ` (killed at the hard ${gate.timeoutSecs}s bound)` : ""} — the verify run cannot go host-side, so the tree cannot be tested and nothing lands (fail closed). Captured output below.`,
-    logPath,
-    detail: `whole-tree gate install failed: ${inst.r.error ?? ""}`.trim(),
+    repair: `no cached dependencies for this lockfile (${cache}) — the sync never downloads. Run \`${WARM_COMMAND}\` on the host, then re-run the sync; the commits stay on afk/staging.`,
+    logPath: null,
+    detail: `whole-tree gate dependency cache miss: ${cache}`,
   });
 }
 
@@ -162,23 +148,61 @@ async function seedFromCache({ wt, gate, logPath, cache }) {
   return false;
 }
 
-async function installFresh({ wt, gate, logPath, cache }) {
-  const inst = await runGateCommand({ cwd: wt, argv: gate.installArgv, timeoutSecs: gate.timeoutSecs, logPath });
-  if (inst.r.status !== 0) return { refusal: installRefusal({ gate, logPath, inst }) };
-  const deps = await runGateCommand({ cwd: wt, argv: depsArgv, timeoutSecs: gate.timeoutSecs, logPath });
-  if (deps.r.status !== 0) return { refusal: depsStepRefusal({ r: deps.r, gate, logPath, full: deps.full }) };
-  return { stored: cache ? storeInstallCache({ cache, wt }) : false };
-}
-
 export async function installMergedDeps({ wt, gate, logPath, root = null, out = null }) {
-  if (!Array.isArray(gate.installArgv) || gate.installArgv.length === 0) return null;
+  if (!gate.cacheDeps) return null;
   const cache = root && existsSync(join(wt, "package-lock.json")) ? installCacheDir(root, wt) : null;
-  if (cache && (await seedFromCache({ wt, gate, logPath, cache }))) {
-    out?.write("==> The AFK run's sync: dependencies cached (lockfile unchanged), no install.\n");
+  if (!cache) {
+    const deps = await runGateCommand({ cwd: wt, argv: depsArgv, timeoutSecs: gate.timeoutSecs, logPath });
+    return deps.r.status === 0 ? null : depsStepRefusal({ r: deps.r, gate, logPath, full: deps.full });
+  }
+  if (await seedFromCache({ wt, gate, logPath, cache })) {
+    out?.write("==> The AFK run's sync: dependencies cached (lockfile unchanged).\n");
     return null;
   }
-  const fresh = await installFresh({ wt, gate, logPath, cache });
-  if (fresh.refusal) return fresh.refusal;
-  out?.write(`==> The AFK run's sync: dependencies installed${fresh.stored ? ", cached for the next landing" : ""}.\n`);
-  return null;
+  return cacheMissRefusal({ cache });
 }
+
+const SAFEINSTALL = [resolve(import.meta.dirname, "..", "..", "bin", "lib", "safeinstall.sh"), resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "safeinstall.sh")].find(existsSync);
+
+export function cacheState(root) {
+  if (!existsSync(join(root, "package-lock.json"))) return { cache: null, hit: true };
+  const cache = installCacheDir(root, root);
+  return { cache, hit: existsSync(join(cache, "node_modules")) };
+}
+
+export function missLine(cache) {
+  return `no cached dependencies for this lockfile (${cache}) — the AFK run never downloads. Run \`${WARM_COMMAND}\` on the host first.`;
+}
+
+export function warmCache(root, { argv = ["bash", SAFEINSTALL, "host", "ci", "--no-audit", "--no-fund", "--loglevel=error"] } = {}) {
+  const { cache } = cacheState(root);
+  if (!cache) return { ok: true, cache: null };
+  const parent = dirname(cache);
+  mkdirSync(parent, { recursive: true });
+  const tmp = mkdtempSync(join(parent, ".tmp-"));
+  try {
+    for (const f of ["package.json", "package-lock.json"]) copyFileSync(join(root, f), join(tmp, f));
+    const r = spawnSync(argv[0], argv.slice(1), { cwd: tmp, stdio: "inherit" });
+    if (r.status !== 0 || !existsSync(join(tmp, "node_modules"))) throw new Error(`dependency warm failed (status ${r.status})`);
+    rmSync(cache, { recursive: true, force: true });
+    renameSync(tmp, cache);
+    return { ok: true, cache };
+  } catch (e) {
+    rmSync(tmp, { recursive: true, force: true });
+    return { ok: false, cache, error: e.message };
+  }
+}
+
+export function warmCacheCli(args, root, err) {
+  if (args[0] === "--check") {
+    const s = cacheState(root);
+    if (s.hit) return 0;
+    err.write(`${missLine(s.cache)}\n`);
+    return 1;
+  }
+  const r = warmCache(root);
+  err.write(r.ok ? `dependency cache warm: ${r.cache}\n` : `warm failed: ${r.error}\n`);
+  return r.ok ? 0 : 1;
+}
+
+if (process.argv[1] === import.meta.filename) process.exit(warmCacheCli(process.argv.slice(2), process.cwd(), process.stderr));

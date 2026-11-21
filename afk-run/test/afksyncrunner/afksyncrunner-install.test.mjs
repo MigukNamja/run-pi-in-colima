@@ -18,7 +18,7 @@ test("#573 the whole-tree gate's install phase provisions every declared require
   ]);
   try {
     h.commitOn();
-    const gate = { ...syncedSuiteGate, installArgv: ["true"] };
+    const gate = { ...syncedSuiteGate, cacheDeps: true };
     const { r, stderr } = await runSync(h, { suiteGate: gate });
     assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
     assert.deepEqual(readFileSync(marks, "utf8").trim().split("\n"), ["one", "two"], "the duplicated hint ran once — a landing installs each declared dependency exactly once, via the one deps step");
@@ -33,7 +33,7 @@ test("#573 a declared requires hint that fails refuses the landing as a capabili
   try {
     const tip = h.rev(BRANCH) ?? h.commitOn();
     const mainBefore = h.rev("main");
-    const gate = { ...syncedSuiteGate, installArgv: ["true"] };
+    const gate = { ...syncedSuiteGate, cacheDeps: true };
     const { r, stderr } = await runSync(h, { suiteGate: gate });
     assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
     assert.equal(r.kind, "capability", `stderr: ${stderr}`);
@@ -112,7 +112,7 @@ test("#586 a held index.lock refuses the reconcile merge, git's real output nami
     h.git(["add", "moved.txt"]);
     h.git(["commit", "-q", "-m", "human commit mid-run"]);
     const mainBefore = h.rev("main");
-    const gate = { ...syncedSuiteGate, installArgv: ["sh", "-c", `printf '' > ${JSON.stringify(join(h.dir, ".git", "index.lock"))}`] };
+    const gate = { ...syncedSuiteGate, testArgv: ["sh", "-c", `printf '' > ${JSON.stringify(join(h.dir, ".git", "index.lock"))}`] };
     const { r, stderr } = await runSync(h, { suiteGate: gate });
     assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
     assert.ok(["merge", "hook"].includes(r.kind), `a held lock is never a pass: kind ${r.kind}\n${stderr}`);

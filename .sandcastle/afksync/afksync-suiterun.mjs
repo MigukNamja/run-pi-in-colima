@@ -32,7 +32,7 @@ export function gateProgressLine({ branch, hostBranch, gate, ff, rebase = false 
   return (
     `==> The AFK run's sync is testing the ${what} tree before landing.\n` +
     rebaseLine +
-    `==> The AFK run's sync: install + verify, up to ${gate.timeoutSecs}s each, quiet.\n`
+    `==> The AFK run's sync: verify only, deps cached, up to ${gate.timeoutSecs}s each, quiet.\n`
   );
 }
 

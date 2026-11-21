@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { runQueue } from "../../src/afkqueue.mjs";
 import { BRANCH, greenShapeGate, collector, runSync, greenProbeSandbox, syncedSuiteGate } from "./afksyncrunner-kit.mjs";
@@ -10,7 +11,7 @@ test("#529 reconcileFailedFf: an unexpected throw inside the gated reconcile ref
   try {
     const tip = h.rev(BRANCH);
     const mainBefore = h.rev("main");
-    const gate = { gitVersion: "git version 2.39.5", installArgv: [42], testArgv: ["true"], timeoutSecs: 5 };
+    const gate = { gitVersion: "git version 2.39.5", testArgv: [42], timeoutSecs: 5 };
     const failLine = `if [ "$1" = "rebase" ] && [ "$2" = "--onto" ]; then exit 1; fi`;
     const { result, stderr } = runSyncInChildWithGitShim(h, gate, failLine);
     assert.equal(result.outcome, "refused");
@@ -29,7 +30,7 @@ test("#605 an unexpected throw inside the gated rebase refuses as unknown — th
   try {
     const tip = h.rev(BRANCH);
     const mainBefore = h.rev("main");
-    const gate = { gitVersion: "git version 2.39.5", installArgv: [42], testArgv: ["true"], timeoutSecs: 5 };
+    const gate = { gitVersion: "git version 2.39.5", testArgv: [42], timeoutSecs: 5 };
     const { result, stderr } = runSyncInChildWithGitShim(h, gate, "");
     assert.equal(result.outcome, "refused");
     assert.equal(result.kind, "unknown", `stderr: ${stderr}`);
@@ -46,11 +47,15 @@ test("#605 an unexpected throw inside the gated rebase refuses as unknown — th
 test("#529 runBounded: a gate log that cannot be reopened for a run phase fails the gate — the error is the record, never a silent pass", async () => {
   const h = movedMainFixture();
   try {
+    mkdirSync(join(h.dir, ".github", "scripts"), { recursive: true });
+    writeFileSync(join(h.dir, ".github", "scripts", "verify-local.sh"), 'd="$(dirname "$(dirname "$(pwd)")")/tmp"; for f in "$d"/*.log; do if [ -f "$f" ]; then rm -f "$f" && ln -s "$f" "$f"; fi; done\n');
+    h.git(["add", "-A"]);
+    h.git(["commit", "-q", "-m", "fixture deps step"]);
     const tip = h.rev(BRANCH);
     const mainBefore = h.rev("main");
     const gate = {
       gitVersion: "git version 2.39.5",
-      installArgv: ["sh", "-c", 'd="$(dirname "$(dirname "$(pwd)")")/tmp"; for f in "$d"/*.log; do if [ -f "$f" ]; then rm -f "$f" && ln -s "$f" "$f"; fi; done'],
+      cacheDeps: true,
       testArgv: ["true"],
       timeoutSecs: 5,
     };
@@ -61,7 +66,6 @@ test("#529 runBounded: a gate log that cannot be reopened for a run phase fails 
     assert.match(r.detail, /ELOOP/, "the reopened log path is a self-symlink — the open fails, the gate fails closed");
     assert.equal(h.rev("main"), mainBefore, "nothing landed");
     assert.equal(h.rev(BRANCH), tip, "the staging branch survives");
-    assert.match(stderr, /provisioning the tree's declared dependencies for the whole-tree gate failed \(the mirror's deps step, verify-local\.sh --only deps --strict\)/);
   } finally {
     h.cleanup();
   }

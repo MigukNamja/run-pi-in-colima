@@ -59,10 +59,17 @@ afksync_preflight() {
   if [[ -n "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]]; then
     die "uncommitted changes in this clone — commit or stash them first: the end-of-run sync merge refuses a dirty clone, and its real error is swallowed upstream (the #158 crash)."
   fi
+  afksync_cache_check
   afksync_clear_stale_auto_merge
   afksync_scope_note
   afksync_queue_scope_note
   return 0
+}
+
+afksync_cache_check() {
+  local mod=.sandcastle/afksync/afksync-mergedtree.mjs
+  [[ -f "$mod" ]] || return 0
+  node "$mod" --check || die "the dependency cache is cold — the end-of-run sync would refuse and download nothing, so no ticket runs: run the command above, then relaunch."
 }
 
 afksync_scan() {
