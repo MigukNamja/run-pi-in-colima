@@ -59,12 +59,11 @@ function parseToolList(value: unknown): string[] | undefined {
 	return tools.length > 0 ? tools : undefined;
 }
 
-function readAgentDirEntries(dir: string): fs.Dirent[] | null {
-	if (!fs.existsSync(dir)) return null;
+function readAgentDirEntries(dir: string): fs.Dirent[] {
 	try {
 		return fs.readdirSync(dir, { withFileTypes: true });
 	} catch {
-		return null;
+		return [];
 	}
 }
 
@@ -94,23 +93,17 @@ function agentFromSource(filePath: string, content: string, source: "user" | "pr
 	};
 }
 
+function loadAgentFile(dir: string, entry: fs.Dirent, source: "user" | "project"): AgentConfig | null {
+	const filePath = path.join(dir, entry.name);
+	const content = readAgentSource(filePath);
+	return content === null ? null : agentFromSource(filePath, content, source);
+}
+
 function loadAgentsFromDir(dir: string, source: "user" | "project"): AgentConfig[] {
-	const entries = readAgentDirEntries(dir);
-	if (!entries) return [];
-
-	const agents: AgentConfig[] = [];
-	for (const entry of entries) {
-		if (!isAgentEntry(entry)) continue;
-
-		const filePath = path.join(dir, entry.name);
-		const content = readAgentSource(filePath);
-		if (content === null) continue;
-
-		const agent = agentFromSource(filePath, content, source);
-		if (agent) agents.push(agent);
-	}
-
-	return agents;
+	return readAgentDirEntries(dir)
+		.filter(isAgentEntry)
+		.map((entry) => loadAgentFile(dir, entry, source))
+		.filter((agent): agent is AgentConfig => agent !== null);
 }
 
 function isDirectory(p: string): boolean {
