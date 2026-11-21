@@ -34,7 +34,7 @@ export function inventoryRecord(event, now = () => new Date()) {
   return { at: now().toISOString(), origin: "agent", command: redact(command) };
 }
 
-export function newInventoryRecorder({ env, root, ticket = null, now = () => new Date() }) {
+export function newInventoryRecorder({ env, root, action = null, ticket = action?.mode === "ticket" ? (action.pick?.issue?.number ?? null) : null, now = () => new Date() }) {
   if (env?.[INVENTORY_ENV] !== "1") return () => {};
   const file = join(root, ".sandcastle", "logs", "call-inventory.jsonl");
   return (event) => {

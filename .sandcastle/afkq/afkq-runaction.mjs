@@ -62,7 +62,7 @@ export async function runAction({ action, state, summary, turn, floor = null, no
     recent: strandedCommitsSinceLastBoundary(root),
     template: turn.promptTemplate, reviewBase: state.reviewBase, humanOnly: night.humanOnly === true,
   });
-  const recordCall = newInventoryRecorder({ env: process.env, root, ticket: action.mode === "ticket" ? (action.pick?.issue?.number ?? null) : null });
+  const recordCall = newInventoryRecorder({ env: process.env, root, action });
   const lastCall = { name: null, args: null };
   const attempts = [];
   const ledger = newReviewLedger();
