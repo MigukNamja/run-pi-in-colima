@@ -2,60 +2,24 @@
 # afk.sh — one command to kick off an AFK (headless) sandcastle run.
 #
 #   ./bin/afk.sh            build the image if needed, then run the queue
-#   ./bin/afk.sh --rebuild  force a TRUE rebuild: defeats the layer cache, ID-verified (#153)
-#   ./bin/afk.sh --name w   # label the tailnet name (inert today: the AFK image ships no
-#                           #   tailscale binaries, #219 — same contract as bin/tui.sh, #242)
+#   ./bin/afk.sh --rebuild  force a TRUE rebuild: defeats the layer cache,
+#                           ID-verified (#153)
+#   ./bin/afk.sh --name w   # label the tailnet name (inert today: the AFK
+#                           #   image ships no tailscale binaries, #219 —
+#                           #   same contract as bin/tui.sh, #242)
 #   npm run afk             alias for ./bin/afk.sh
 #
-# Preflights docker + the credential-proxy store via the key gate's module
-# (bin/lib/envcheck.sh — one rule, three thin adapters): permissions (0600,
-# fail-closed, #126), the forward vocabulary and the module-owned agreement
-# check (models.json's shape gates: ""/!command/literal refuse; spec §4.3).
-# Builds the AFK image from
-# Dockerfile.afk only when its inputs changed (hash: .image-build-hash-afk,
-# the same build-if-needed module (bin/lib/imagebuild.sh) bin/init-repo.sh
-# sources, so the two never disagree) or the host's pi state drifted since
-# the last build (pi-state gate #153: pi floats to the registry at build
-# time; a host `pi update` forces a CACHE-DEFEATING rebuild at the next
-# launch — a cached replay would keep the frozen pi layer), smoke-tests a
-# fresh build (gh present,
-# pi config dir writable, entrypoint wrapper in place — config is NOT baked,
-# models.json/advisor.json are mounted at container start and
-# copied in by the wrapper),
-# then runs main.mts — without exec (#162): both streams stream live, are
-# teed to a capture file, and a failed sync merge (the upstream runner
-# swallows git's real error and dies in a (FiberFailure) SyncError wall) is
-# answered by bin/lib/afksync.sh's recovery guide instead, with the child's
-# exit code preserved and the capture kept as evidence on a match. After the
-# run, a deterministic issue report lands in the human log (bin/lib/
-# afkreport.sh, #181): one close banner per issue the synced commit subjects
-# attribute (tracker state via gh, best-effort), plus the run-end summary —
-# independent of any agent marker. While the run is in flight, a bounded
-# background watcher (#186) follows the runner's own per-run log through the
-# decorator's select mode once the startup pair names it: file logging routes
-# the banners into that file (the child's stdout carries only the pair), the
-# tail admits the five banner shapes only and drops the firehose, a
-# byte-window re-chunker (#266, bin/lib/afkmark.mjs) cuts each complete
-# marker occurrence free of the newline-less fused record the model's prose
-# streams into — a pipe-bound awk cannot emit an unterminated record, so
-# without the cut the ▶ banner stalls until end of turn —, and the launcher
-# stops the tail before any post-run sink appends. The tail resumes
-# at THIS launch's pre-spawn snapshot edge, never byte 0 (#253 replay guard:
-# the per-run log is branch-stable and append-mode, so a byte-0 tail replayed
-# every prior run's banner shapes through today's title map — the
-# "[title unresolved]"/replayed-banners divergence this launcher fixes). And
-# the console is a FILTERED view of the human log (#263): a fourth afklog.awk
-# stage (mode=console) closes every terminal-feeding stream — both child
-# chains, the per-run-log tail, the post-run sink echoes — admitting only the
-# four signals (issue picked, issue closed, one line per error, run finished);
-# the log keeps every byte. A SUCCESSFUL run
-# then rotates the finished human log to a timestamped archive
-# (bin/lib/afklogrotate.sh, #233: keep-last-10) and leaves a one-line pointer,
-# so no launch starts against a previous run's transcript; failure paths
-# rotate nothing (evidence). run() never builds (spec §4) and main.mts pins the image
-# tag, so the tag is parsed FROM main.mts — the launcher cannot build a tag the
-# runner won't use. Keys come only from the credential-proxy store; host env is never
-# inherited (main.mts deletes the leak paths itself).
+# Environment variables:
+#   AFK_MODEL                <provider>/<model-id>:<thinking>; --model wins
+#   AFK_MAX_TICKETS          ticket sessions per invocation (0 = unlimited)
+#   AFK_MAX_MINUTES          run deadline in minutes (0 = disabled)
+#   AFK_HUMAN_ONLY           1 applies the human-only path rules, 0 does not
+#   AFK_SESSION_RETRIES      retries of a failed ticket session
+#   AFK_RETRY_BACKOFF_MS     wait between session retries, in ms
+#   AFK_EPILOGUE_DRY         1 makes the end-of-run epilogue a dry run
+#   AFKLOG_TITLEMAP_TIMEOUT  seconds bound on the gh issue-title lookup
+#   AFK_DOCTOR_TTL_SECONDS   seconds an afk-doctor OK stays cached
+#   AFK_DOCTOR_PROBE_TIMEOUT seconds bound on afk-doctor's preflight probe
 set -euo pipefail
 
 G=$'\033[32m'; Y=$'\033[33m'; R=$'\033[31m'; O=$'\033[0m'
