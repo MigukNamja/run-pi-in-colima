@@ -33,7 +33,7 @@ export function stageProbeDeps(root) {
 
 export function runpathRefusalLine(plan, verb = "FAIL") {
   if (plan.mode === "optout") return `${verb} ${RUNPATH_STEP} — the egress deny is disarmed (RPI_TEST_EGRESS=1): the run path cannot be proved offline — unset it`;
-  return `${verb} ${RUNPATH_STEP} — no kernel deny rung is available, so the run path cannot be proved offline: ${unavailableLine(plan).replace(/ — the test phase.*$/, "")} — install unshare (util-linux + iproute2) or docker with the repo's image`;
+  return `${verb} ${RUNPATH_STEP} — no kernel deny rung is available, so the run path cannot be proved offline: ${unavailableLine(plan).replace(/ — the test phase.*$/, "")} — install unshare (util-linux + iproute2) or docker with the repo's image\n${RUNPATH_STEP}: no deny rung in this environment (needs unshare or docker); the landing gate on the host runs it`;
 }
 
 export function hasRung(plan) {

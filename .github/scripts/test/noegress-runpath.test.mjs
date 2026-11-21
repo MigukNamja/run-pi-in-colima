@@ -36,6 +36,8 @@ test("#894 with no deny rung the probe skips loudly locally and refuses under --
   const strict = sink();
   assert.equal(runRunpath({ root: ROOT, plan: NONE, strict: true, out: strict }), 4);
   assert.match(strict.text, /^FAIL runpath — no kernel deny rung/);
+  assert.match(strict.text, /\nrunpath: no deny rung in this environment \(needs unshare or docker\); the landing gate on the host runs it\n$/);
+  assert.match(lenient.text, /no deny rung in this environment .*the landing gate on the host runs it/);
   assert.equal(runRunpath({ root: ROOT, plan: { mode: "optout", probe: {} }, strict: true, out: sink() }), 4);
 });
 
@@ -118,4 +120,12 @@ test("#894 a host without the docker CLI skips the launch preflight loudly and s
   assert.equal(rc, 0);
   assert.match(out.text, /skip preflight: docker CLI absent/);
   assert.equal(ran.length, 1);
+});
+
+test("#940 a rung that exists keeps the failing-step output without the no-rung message", () => {
+  const out = sink();
+  const spawnSync = () => ({ status: 1, stderr: "boom" });
+  assert.equal(runRunpath({ root: ROOT, plan: { mode: "marker", mechanism: "test", probe: {} }, out, deps: { spawnSync, hasTool: () => true } }), 1);
+  assert.match(out.text, /FAIL runpath: preflight did not succeed with the network cut/);
+  assert.doesNotMatch(out.text, /no deny rung/);
 });
