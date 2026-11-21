@@ -202,3 +202,24 @@ function guardDgram(dgram) {
   guardDns(require("node:dns"));
   guardDgram(require("node:dgram"));
 })();
+
+(() => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  let admin;
+  try {
+    const dotGit = path.join(process.cwd(), ".git");
+    if (!fs.statSync(dotGit).isFile()) return;
+    const match = /^gitdir:\s*(.+)$/m.exec(fs.readFileSync(dotGit, "utf8"));
+    if (!match) return;
+    admin = path.resolve(process.cwd(), match[1].trim());
+    if (!fs.existsSync(admin)) return;
+  } catch {
+    return;
+  }
+  process.on("exit", () => {
+    if (fs.existsSync(admin)) return;
+    process.stderr.write(`ERR_TEST_WORKTREE_ADMIN_LOST: ${admin} vanished while pid ${process.pid} ran (${process.argv.slice(1).join(" ")}) — a registered worktree lost its admin dir (#933); repair with git worktree repair, never prune\n`);
+    process.exitCode = 1;
+  });
+})();
