@@ -63,6 +63,16 @@ test("#568: the unshare wrap brings loopback up and execs the original argv; the
   assert.equal(wrapCommandString("node --test a.test.mjs", plan, {}), `unshare -n sh -c 'ip link set lo up 2>/dev/null || true; exec "$@"' sh 'node --test a.test.mjs'`);
 });
 
+test("#934: two docker wrapArgv calls from one plan mint distinct reaper-shaped names; an explicit name is honoured", () => {
+  const plan = { mode: "docker", root: "/r", workdir: "/r", image: "img", containerName: "sandcastle-egress-1-0001", probe: {} };
+  const nameOf = (argv) => argv[argv.indexOf("--name") + 1];
+  const a = nameOf(wrapArgv(["node", "-e", "1"], plan, {}));
+  const b = nameOf(wrapArgv(["node", "-e", "1"], plan, {}));
+  assert.notEqual(a, b);
+  for (const n of [a, b]) assert.match(n, /^sandcastle-egress-\d+-[0-9a-f]+$/);
+  assert.equal(nameOf(wrapArgv(["node", "-e", "1"], plan, {}, plan.containerName)), plan.containerName);
+});
+
 test("#568: marker and opt-out modes wrap nothing; the child env carries the marker only under an active deny", () => {
   const bare = { mode: "optout", mechanism: null, probe: {} };
   assert.deepEqual(wrapArgv(["node", "-e", "1"], bare, {}), ["node", "-e", "1"]);

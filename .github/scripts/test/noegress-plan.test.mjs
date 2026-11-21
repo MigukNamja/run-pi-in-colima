@@ -66,7 +66,7 @@ test("#568: the docker wrap mounts the tree at /home/agent/workspace, shadows th
   assert.equal(argv[0], "docker");
   assert.equal(argv[argv.indexOf("--network") + 1], "none");
   assert.equal(argv[argv.indexOf("--user") + 1], `${process.getuid()}:${process.getgid()}`);
-  assert.equal(argv[argv.indexOf("--name") + 1], "sandcastle-egress-9-ab");
+  assert.match(argv[argv.indexOf("--name") + 1], /^sandcastle-egress-\d+-[0-9a-f]+$/);
   assert.equal(argv[argv.indexOf("--entrypoint") + 1], "/usr/bin/env");
   const envFlags = argv.filter((a, i) => i > 0 && argv[i - 1] === "-e");
   assert.deepEqual(envFlags.slice(0, 4), ["HOME=/tmp", "TMPDIR=/tmp", "LANG=C.UTF-8", "LC_ALL=C.UTF-8"]);

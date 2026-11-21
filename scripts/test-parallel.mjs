@@ -133,11 +133,20 @@ const watchdog = setTimeout(() => {
 watchdog.unref();
 
 let done = 0;
+const notRun = [];
 const finish = () => {
   heartbeat.stop();
   for (const s of shards) {
     if (s.out.length) process.stdout.write(s.out.join(""));
     if (s.err.length) process.stderr.write(s.err.join(""));
+  }
+  if (notRun.length) {
+    const total = notRun.reduce((n, s) => n + s.files, 0);
+    process.stderr.write(
+      `test-parallel: INCOMPLETE — ${total} files not run (${notRun.map((s) => `${s.name}: ${s.files}`).join(", ")}); the TAP totals above cover only the shards that ran, not the whole suite\n`,
+    );
+    process.stdout.write(`# INCOMPLETE: ${total} files not run — the totals above are partial\n`);
+    rc = rc || 1;
   }
   const changes = drift(driftBefore, snapshot(process.cwd()));
   if (changes.length) {
@@ -154,6 +163,10 @@ for (const s of shards) {
         `test-parallel: ${s.name} exited rc=${code ?? "signal:" + signal} (files: ${s.child.spawnargs.filter((a) => a.endsWith(".test.mjs")).join(" ")})\n`,
       );
       rc = code ?? 1;
+      const t = tally(s.out);
+      if (t.ok + t.notOk === 0) {
+        notRun.push({ name: s.name, files: s.child.spawnargs.filter((a) => a.endsWith(".test.mjs")).length });
+      }
     }
     if (++done === shards.length) finish();
   });

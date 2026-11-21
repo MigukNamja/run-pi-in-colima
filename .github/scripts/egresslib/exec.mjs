@@ -85,7 +85,7 @@ function execMain(argv) {
   const dropped = droppedKeysLine(plan);
   if (dropped) process.stderr.write(`${dropped}\n`);
   execCanaryStop(plan, argv, deps);
-  const wrapped = wrapArgv(argv, plan, process.env);
+  const wrapped = wrapArgv(argv, plan, process.env, plan.containerName);
   const child = spawn(wrapped[0], wrapped.slice(1), { stdio: "inherit", detached: true });
   execRelay(child);
   child.on("exit", execChildExit(deps, plan, usesDocker));

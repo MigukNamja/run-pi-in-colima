@@ -41,12 +41,12 @@ export function dockerArgv(plan, argv, env, name = plan.containerName) {
   ];
 }
 
-export function wrapArgv(argv, plan, env = process.env) {
+export function wrapArgv(argv, plan, env = process.env, name = freshContainerName()) {
   if (plan.mode === "unshare") {
     return ["unshare", "-n", "sh", "-c", `ip link set lo up 2>/dev/null || true; exec "$@"`, "sh", ...argv];
   }
   if (plan.mode === "docker") {
-    return dockerArgv(plan, argv, env);
+    return dockerArgv(plan, argv, env, name);
   }
   return [...argv];
 }
