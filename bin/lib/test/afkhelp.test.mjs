@@ -13,7 +13,10 @@ const vars = lines.map((l) => /^ {2}(AFK\w+)\s+\S/.exec(l)?.[1]).filter(Boolean)
 const sources = () =>
   execFileSync("git", ["ls-files", "*.sh", "*.mjs", "*.mts", "*.awk", "*.tpl"], { cwd: root, encoding: "utf8" })
     .split("\n")
-    .filter((f) => f && !/(^|\/)test\/|\.test\.mjs$|^harness\/|^docs\//.test(f) && f !== "bin/afk.sh");
+    .filter((f) => f && !/(^|\/)test\/|\.test\.mjs$|^harness\/|^docs\//.test(f));
+
+const code = (f) =>
+  readFileSync(join(root, f), "utf8").split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
 
 test("every --help line fits in 80 columns", () => {
   assert.deepEqual(lines.filter((l) => l.length > 80), []);
@@ -29,7 +32,7 @@ test("--help lists the environment variables, one per line", () => {
 });
 
 test("each listed variable is read somewhere in the code", () => {
-  const text = sources().map((f) => readFileSync(join(root, f), "utf8")).join("\n");
+  const text = sources().map(code).join("\n");
   for (const v of vars) assert.match(text, new RegExp(`\\b${v}\\b`), v);
 });
 
