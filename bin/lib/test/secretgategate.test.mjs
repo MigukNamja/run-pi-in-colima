@@ -56,3 +56,8 @@ test("gate: a private key dies with the key message", () => {
   assert.equal(r.status, 7);
   assert.match(r.stdout, /PRIVATE KEY detected in .*pem/);
 });
+
+test("the shell-level suite secretgate_test.sh passes", () => {
+  const r = spawnSync("bash", [resolve(import.meta.dirname, "..", "..", "..", "test", "e2e", "secretgate_test.sh")], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+});
