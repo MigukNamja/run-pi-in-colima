@@ -58,10 +58,14 @@ test("#894 a green run reports each step", () => {
 
 test("#894 the landing gate refuses on a probe exit, a missing verdict and a missing probe — never a skip", async () => {
   const mk = (src) => ({ argv: ["node", "-e", src], timeoutSecs: 20, overridden: true });
-  const refused = await runRunpathGate({ root: ROOT, gate: mk("process.exit(4)") });
+  const refusedOut = sink();
+  const refused = await runRunpathGate({ root: ROOT, gate: mk("process.exit(4)"), out: refusedOut });
+  assert.equal(refusedOut.text, "", "a refusal writes no pass line");
   assert.equal(refused.kind, "capability");
   assert.match(refused.detail, /the probe exited 4/);
-  assert.equal(await runRunpathGate({ root: ROOT, gate: mk("0") }), null);
+  const passOut = sink();
+  assert.equal(await runRunpathGate({ root: ROOT, gate: mk("0"), out: passOut }), null);
+  assert.match(passOut.text, /^AFK gate: runpath passed overridden \(\d+s\)\n$/);
   const bare = mkdtempSync(join(tmpdir(), "runpath-"));
   try {
     const gone = await runRunpathGate({ root: bare, gate: defaultRunpathGate() });
@@ -70,6 +74,14 @@ test("#894 the landing gate refuses on a probe exit, a missing verdict and a mis
     writeFileSync(join(bare, ".github/scripts/egress-deny.mjs"), "process.exit(0)\n");
     const noVerdict = await runRunpathGate({ root: bare, gate: defaultRunpathGate() });
     assert.match(noVerdict.detail, /without a sandbox-setup verdict/);
+    const lines = async (body) => {
+      writeFileSync(join(bare, ".github/scripts/egress-deny.mjs"), body);
+      const o = sink();
+      assert.equal(await runRunpathGate({ root: bare, gate: defaultRunpathGate(), out: o }), null);
+      return o.text;
+    };
+    assert.match(await lines('console.log("egress deny: docker rung — x\\nok sandbox-setup")\n'), /^AFK gate: runpath passed under docker rung \(\d+s\)\n$/);
+    assert.match(await lines('console.log("ok sandbox-setup")\n'), /^AFK gate: runpath passed under rung unknown \(\d+s\)\n$/);
   } finally {
     rmSync(bare, { recursive: true, force: true });
   }

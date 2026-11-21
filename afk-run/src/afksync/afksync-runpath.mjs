@@ -36,14 +36,25 @@ function runpathRefusal(why, tail = null) {
   };
 }
 
-export async function runRunpathGate({ root, gate, out = () => {} }) {
+function passLine(gate, tail, startedAt) {
+  const secs = Math.round((Date.now() - startedAt) / 1000);
+  if (gate.overridden) return `AFK gate: runpath passed overridden (${secs}s)\n`;
+  const rung = /\b(docker|unshare) rung\b/.exec(tail)?.[1];
+  return `AFK gate: runpath passed under ${rung ? `${rung} rung` : "rung unknown"} (${secs}s)\n`;
+}
+
+export async function runRunpathGate({ root, gate, out = { write() {} } }) {
   if (!gate.overridden && !existsSync(join(root, PROBE))) return runpathRefusal(`${PROBE} does not exist in ${root}`);
   mkdirSync(join(root, "tmp"), { recursive: true });
   const logPath = join(root, "tmp", `afk-runpath-${process.pid}-${Date.now().toString(36)}.log`);
+  const startedAt = Date.now();
   try {
     const step = await runGateCommand({ cwd: root, argv: gate.overridden ? gate.argv : [...gate.argv, "--root", root], timeoutSecs: gate.timeoutSecs, logPath });
     const { r, tail } = step;
-    if (r.status === 0 && (gate.overridden || tail.includes("ok sandbox-setup"))) return null;
+    if (r.status === 0 && (gate.overridden || tail.includes("ok sandbox-setup"))) {
+      out.write(passLine(gate, tail, startedAt));
+      return null;
+    }
     const why = r.timedOut
       ? `the probe exceeded the hard ${gate.timeoutSecs}s bound and was killed`
       : r.status === 0
