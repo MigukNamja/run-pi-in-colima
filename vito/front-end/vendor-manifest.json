@@ -5419,15 +5419,159 @@
       "sha256": "ce06b5a4d89b8b86708c46126f48132dec56af170badbc5f2c8e8effec7d81f8",
       "bytes": 2115
     },
+    "src/routes/workflow-graph/agent-fields.tsx": {
+      "upstreamBlob": "32b623c80b8276902fa724c98c90fda46e59b837",
+      "sha256": "db95bfa54f70398ca37c294807d54a6fcfbb822b496a909c236f365a8ed67474",
+      "bytes": 4671,
+      "handEdit": "#926: split out of the 1,665-line workflow-graph.tsx into hook, panel and field modules — markup, behaviour and exports unchanged; WorkflowGraphRoute, FloatingPanel, simStep, startSim and SimState stay exported from workflow-graph.tsx"
+    },
+    "src/routes/workflow-graph/condition-editor.tsx": {
+      "upstreamBlob": "32b623c80b8276902fa724c98c90fda46e59b837",
+      "sha256": "bfa8ac125fe23f482b412a09860374debc51b4829582c18cc7dea1fe372eced9",
+      "bytes": 4915,
+      "handEdit": "#926: split out of the 1,665-line workflow-graph.tsx into hook, panel and field modules — markup, behaviour and exports unchanged; WorkflowGraphRoute, FloatingPanel, simStep, startSim and SimState stay exported from workflow-graph.tsx"
+    },
+    "src/routes/workflow-graph/confirm-dialog.tsx": {
+      "upstreamBlob": "32b623c80b8276902fa724c98c90fda46e59b837",
+      "sha256": "7d6481762c1e67c164fcf73b1702925b7975dde2e279338cebd9961ebebaec5a",
+      "bytes": 2954,
+      "handEdit": "#926: split out of the 1,665-line workflow-graph.tsx into hook, panel and field modules — markup, behaviour and exports unchanged; WorkflowGraphRoute, FloatingPanel, simStep, startSim and SimState stay exported from workflow-graph.tsx"
+    },
+    "src/routes/workflow-graph/editor-constants.ts": {
+      "upstreamBlob": "32b623c80b8276902fa724c98c90fda46e59b837",
+      "sha256": "f13d57800d6678cbdebf690b3d96f2d6305cef9384f0bbd4545ad6f29d12eb69",
+      "bytes": 147,
+      "handEdit": "#926: split out of the 1,665-line workflow-graph.tsx into hook, panel and field modules — markup, behaviour and exports unchanged; WorkflowGraphRoute, FloatingPanel, simStep, startSim and SimState stay exported from workflow-graph.tsx"
+    },
+    "src/routes/workflow-graph/editor-header.tsx": {
+      "upstreamBlob": "32b623c80b8276902fa724c98c90fda46e59b837",
+      "sha256": "dd332b5a4b2b3ffe11d21f85a4bfbbc248674004c37ede6b911fa5621ed2e343",
+      "bytes": 5346,
+      "handEdit": "#926: split out of the 1,665-line workflow-graph.tsx into hook, panel and field modules — markup, behaviour and exports unchanged; WorkflowGraphRoute, FloatingPanel, simStep, startSim and SimState stay exported from workflow-graph.tsx"
+    },
+    "src/routes/workflow-graph/editor-node.tsx": {
+      "upstreamBlob": "32b623c80b8276902fa724c98c90fda46e59b837",
+      "sha256": "ff3e346c947e77dfa66710676d1b7b54063d56655e94714c80f240c0253c1679",
+      "bytes": 1643,
+      "handEdit": "#926: split out of the 1,665-line workflow-graph.tsx into hook, panel and field modules — markup, behaviour and exports unchanged; WorkflowGraphRoute, FloatingPanel, simStep, startSim and SimState stay exported from workflow-graph.tsx"
+    },
+    "src/routes/workflow-graph/field-props.ts": {
+      "upstreamBlob": "32b623c80b8276902fa724c98c90fda46e59b837",
+      "sha256": "7f045669de6e340a5ccf273511405e9ed5802407a0d7a40ce183e3dcb5618693",
+      "bytes": 176,
+      "handEdit": "#926: split out of the 1,665-line workflow-graph.tsx into hook, panel and field modules — markup, behaviour and exports unchanged; WorkflowGraphRoute, FloatingPanel, simStep, startSim and SimState stay exported from workflow-graph.tsx"
+    },
+    "src/routes/workflow-graph/fields.tsx": {
+      "upstreamBlob": "32b623c80b8276902fa724c98c90fda46e59b837",
+      "sha256": "1d498ba689ea6462cc1c83b330c73ddc414bf6ec3361d070edb7996823fece02",
+      "bytes": 3699,
+      "handEdit": "#926: split out of the 1,665-line workflow-graph.tsx into hook, panel and field modules — markup, behaviour and exports unchanged; WorkflowGraphRoute, FloatingPanel, simStep, startSim and SimState stay exported from workflow-graph.tsx"
+    },
+    "src/routes/workflow-graph/floating-panel.tsx": {
+      "upstreamBlob": "32b623c80b8276902fa724c98c90fda46e59b837",
+      "sha256": "5f6e877812bdedd340bfc2aa1c9b6503c0e824e2011dc21a4f0c7aab2629238d",
+      "bytes": 1145,
+      "handEdit": "#926: split out of the 1,665-line workflow-graph.tsx into hook, panel and field modules — markup, behaviour and exports unchanged; WorkflowGraphRoute, FloatingPanel, simStep, startSim and SimState stay exported from workflow-graph.tsx"
+    },
+    "src/routes/workflow-graph/flow-fields.tsx": {
+      "upstreamBlob": "32b623c80b8276902fa724c98c90fda46e59b837",
+      "sha256": "96d19ab747dcb941a206c6e45ea4fa511112d0414964c92b89eeb1e514c68cfd",
+      "bytes": 3257,
+      "handEdit": "#926: split out of the 1,665-line workflow-graph.tsx into hook, panel and field modules — markup, behaviour and exports unchanged; WorkflowGraphRoute, FloatingPanel, simStep, startSim and SimState stay exported from workflow-graph.tsx"
+    },
+    "src/routes/workflow-graph/git-fields.tsx": {
+      "upstreamBlob": "32b623c80b8276902fa724c98c90fda46e59b837",
+      "sha256": "1608555e947a1e5cf47abada58805f0b121d4ee89c90cbcc710d31985a76a10c",
+      "bytes": 4043,
+      "handEdit": "#926: split out of the 1,665-line workflow-graph.tsx into hook, panel and field modules — markup, behaviour and exports unchanged; WorkflowGraphRoute, FloatingPanel, simStep, startSim and SimState stay exported from workflow-graph.tsx"
+    },
     "src/routes/workflow-graph/graph-node.tsx": {
       "upstreamBlob": "c72ec1b59ff2f747a690da37c9d52002e7a3f231",
       "sha256": "bdd792d596854f390e810ed224da9aa6f82c27ebe65b6e63ac5ea44fa97e4075",
       "bytes": 18723
     },
+    "src/routes/workflow-graph/inspector.tsx": {
+      "upstreamBlob": "32b623c80b8276902fa724c98c90fda46e59b837",
+      "sha256": "c874be97bc1b0ebda9070e2bbdbb914a1fc61649cc7edebf7962ead65ba59974",
+      "bytes": 3558,
+      "handEdit": "#926: split out of the 1,665-line workflow-graph.tsx into hook, panel and field modules — markup, behaviour and exports unchanged; WorkflowGraphRoute, FloatingPanel, simStep, startSim and SimState stay exported from workflow-graph.tsx"
+    },
+    "src/routes/workflow-graph/node-outputs.ts": {
+      "upstreamBlob": "32b623c80b8276902fa724c98c90fda46e59b837",
+      "sha256": "cdbe0e6c7b13a51fc3757a6b1ebe8f889b98b326ac847fe6e5730b3d109ec63f",
+      "bytes": 1133,
+      "handEdit": "#926: split out of the 1,665-line workflow-graph.tsx into hook, panel and field modules — markup, behaviour and exports unchanged; WorkflowGraphRoute, FloatingPanel, simStep, startSim and SimState stay exported from workflow-graph.tsx"
+    },
+    "src/routes/workflow-graph/node-palette.tsx": {
+      "upstreamBlob": "32b623c80b8276902fa724c98c90fda46e59b837",
+      "sha256": "717501a3ccfbbc8e68c892c85724cede17f69af2b16f318f18fcbcfc825e3e52",
+      "bytes": 4778,
+      "handEdit": "#926: split out of the 1,665-line workflow-graph.tsx into hook, panel and field modules — markup, behaviour and exports unchanged; WorkflowGraphRoute, FloatingPanel, simStep, startSim and SimState stay exported from workflow-graph.tsx"
+    },
+    "src/routes/workflow-graph/settings-panel.tsx": {
+      "upstreamBlob": "32b623c80b8276902fa724c98c90fda46e59b837",
+      "sha256": "b7630c2036ab61a722906fd51fa9ad6069f10a29c1f0dbfafa6a88870c89c53f",
+      "bytes": 4343,
+      "handEdit": "#926: split out of the 1,665-line workflow-graph.tsx into hook, panel and field modules — markup, behaviour and exports unchanged; WorkflowGraphRoute, FloatingPanel, simStep, startSim and SimState stay exported from workflow-graph.tsx"
+    },
+    "src/routes/workflow-graph/simulation-bar.tsx": {
+      "upstreamBlob": "32b623c80b8276902fa724c98c90fda46e59b837",
+      "sha256": "12ed5379425b0e7d67e05455a7e1d6f39a56193bc72d768586f5ca6227cf310c",
+      "bytes": 2259,
+      "handEdit": "#926: split out of the 1,665-line workflow-graph.tsx into hook, panel and field modules — markup, behaviour and exports unchanged; WorkflowGraphRoute, FloatingPanel, simStep, startSim and SimState stay exported from workflow-graph.tsx"
+    },
+    "src/routes/workflow-graph/task-fields.tsx": {
+      "upstreamBlob": "32b623c80b8276902fa724c98c90fda46e59b837",
+      "sha256": "b85d7177a59b649f5d4685df369779644a62e2db6e1ecd104f464d0a4f8ed9d8",
+      "bytes": 3911,
+      "handEdit": "#926: split out of the 1,665-line workflow-graph.tsx into hook, panel and field modules — markup, behaviour and exports unchanged; WorkflowGraphRoute, FloatingPanel, simStep, startSim and SimState stay exported from workflow-graph.tsx"
+    },
     "src/routes/workflow-graph/task-graph.tsx": {
       "upstreamBlob": "148a136020f8ebf30f7e4cd068d9e939ea2a2089",
       "sha256": "1b5016b02e3947b6ba0462bc301eb214087a43b5ce5549773c9cbcf7d0448e9b",
       "bytes": 9410
+    },
+    "src/routes/workflow-graph/use-add-node.ts": {
+      "upstreamBlob": "32b623c80b8276902fa724c98c90fda46e59b837",
+      "sha256": "f148ab13ceb5cfa524c7e035aab97bd2f5e8a7d84643cdc46b5d7b6c4417db09",
+      "bytes": 3768,
+      "handEdit": "#926: split out of the 1,665-line workflow-graph.tsx into hook, panel and field modules — markup, behaviour and exports unchanged; WorkflowGraphRoute, FloatingPanel, simStep, startSim and SimState stay exported from workflow-graph.tsx"
+    },
+    "src/routes/workflow-graph/use-editor-state.ts": {
+      "upstreamBlob": "32b623c80b8276902fa724c98c90fda46e59b837",
+      "sha256": "4687df9aefc0814aa01073b2cb20b11e194152d197b24362e114ef07d63135d6",
+      "bytes": 3364,
+      "handEdit": "#926: split out of the 1,665-line workflow-graph.tsx into hook, panel and field modules — markup, behaviour and exports unchanged; WorkflowGraphRoute, FloatingPanel, simStep, startSim and SimState stay exported from workflow-graph.tsx"
+    },
+    "src/routes/workflow-graph/use-escape-key.ts": {
+      "upstreamBlob": "32b623c80b8276902fa724c98c90fda46e59b837",
+      "sha256": "ff41a7831d5f783e47a053d036708094022b67dd6fbda0fad5d4aad94ed9d36d",
+      "bytes": 796,
+      "handEdit": "#926: split out of the 1,665-line workflow-graph.tsx into hook, panel and field modules — markup, behaviour and exports unchanged; WorkflowGraphRoute, FloatingPanel, simStep, startSim and SimState stay exported from workflow-graph.tsx"
+    },
+    "src/routes/workflow-graph/use-flow-elements.ts": {
+      "upstreamBlob": "32b623c80b8276902fa724c98c90fda46e59b837",
+      "sha256": "f2158afb0dc9afa41c60bec05b6e9ff760234aabe6a43776d30fe94e7bb84189",
+      "bytes": 2878,
+      "handEdit": "#926: split out of the 1,665-line workflow-graph.tsx into hook, panel and field modules — markup, behaviour and exports unchanged; WorkflowGraphRoute, FloatingPanel, simStep, startSim and SimState stay exported from workflow-graph.tsx"
+    },
+    "src/routes/workflow-graph/use-flow-handlers.ts": {
+      "upstreamBlob": "32b623c80b8276902fa724c98c90fda46e59b837",
+      "sha256": "3c51d376e1f6d2b381f920cec769e32282725b00bed400c8fa70e5944161eca8",
+      "bytes": 2152,
+      "handEdit": "#926: split out of the 1,665-line workflow-graph.tsx into hook, panel and field modules — markup, behaviour and exports unchanged; WorkflowGraphRoute, FloatingPanel, simStep, startSim and SimState stay exported from workflow-graph.tsx"
+    },
+    "src/routes/workflow-graph/use-workflow-load.ts": {
+      "upstreamBlob": "32b623c80b8276902fa724c98c90fda46e59b837",
+      "sha256": "9257e3150f0f830a471440dbb561b19dd6ff50e6c56ac403001c627bb65fe7c3",
+      "bytes": 2411,
+      "handEdit": "#926: split out of the 1,665-line workflow-graph.tsx into hook, panel and field modules — markup, behaviour and exports unchanged; WorkflowGraphRoute, FloatingPanel, simStep, startSim and SimState stay exported from workflow-graph.tsx"
+    },
+    "src/routes/workflow-graph/use-workflow-mutations.ts": {
+      "upstreamBlob": "32b623c80b8276902fa724c98c90fda46e59b837",
+      "sha256": "ab4f4a75e3b56f4c96fa567283350979fef4eee391bf7c415803077331ea7672",
+      "bytes": 3813,
+      "handEdit": "#926: split out of the 1,665-line workflow-graph.tsx into hook, panel and field modules — markup, behaviour and exports unchanged; WorkflowGraphRoute, FloatingPanel, simStep, startSim and SimState stay exported from workflow-graph.tsx"
     },
     "src/routes/workflow-graph/workflow-graph-sim.test.ts": {
       "upstreamBlob": "e7501c01b154a4ff7e94972272b46c0679161c31",
@@ -5441,8 +5585,15 @@
     },
     "src/routes/workflow-graph/workflow-graph.tsx": {
       "upstreamBlob": "32b623c80b8276902fa724c98c90fda46e59b837",
-      "sha256": "579390edd96ad55825e6c44d334694a4fe8fe62e1bb0c16c349c752001d6cbb8",
-      "bytes": 68134
+      "sha256": "77f87e6d712e9d547d4d1a8511ebe3891d38e5ba106cc7452592cb1457ec4976",
+      "bytes": 6532,
+      "handEdit": "#926: split out of the 1,665-line workflow-graph.tsx into hook, panel and field modules — markup, behaviour and exports unchanged; WorkflowGraphRoute, FloatingPanel, simStep, startSim and SimState stay exported from workflow-graph.tsx"
+    },
+    "src/routes/workflow-graph/workflow-sim.ts": {
+      "upstreamBlob": "32b623c80b8276902fa724c98c90fda46e59b837",
+      "sha256": "24724152eead5a120346174bf622b4033a46d33489c7013c742a176cf1933a3b",
+      "bytes": 2078,
+      "handEdit": "#926: split out of the 1,665-line workflow-graph.tsx into hook, panel and field modules — markup, behaviour and exports unchanged; WorkflowGraphRoute, FloatingPanel, simStep, startSim and SimState stay exported from workflow-graph.tsx"
     },
     "src/routes/workflows/workflows-loading.tsx": {
       "upstreamBlob": "9c195efe39eb9de21cf68acdbd359038db6acb53",
@@ -5658,9 +5809,35 @@
       "src/routes/task-thread/task-thread-view-8.test.tsx",
       "src/routes/task-thread/task-thread-view-9.test.tsx",
       "src/routes/task-workspace/task-workspace.tsx",
+      "src/routes/workflow-graph/agent-fields.tsx",
+      "src/routes/workflow-graph/condition-editor.tsx",
+      "src/routes/workflow-graph/confirm-dialog.tsx",
+      "src/routes/workflow-graph/editor-constants.ts",
+      "src/routes/workflow-graph/editor-header.tsx",
+      "src/routes/workflow-graph/editor-node.tsx",
+      "src/routes/workflow-graph/field-props.ts",
+      "src/routes/workflow-graph/fields.tsx",
+      "src/routes/workflow-graph/floating-panel.tsx",
+      "src/routes/workflow-graph/flow-fields.tsx",
+      "src/routes/workflow-graph/git-fields.tsx",
+      "src/routes/workflow-graph/inspector.tsx",
+      "src/routes/workflow-graph/node-outputs.ts",
+      "src/routes/workflow-graph/node-palette.tsx",
+      "src/routes/workflow-graph/settings-panel.tsx",
+      "src/routes/workflow-graph/simulation-bar.tsx",
+      "src/routes/workflow-graph/task-fields.tsx",
+      "src/routes/workflow-graph/use-add-node.ts",
+      "src/routes/workflow-graph/use-editor-state.ts",
+      "src/routes/workflow-graph/use-escape-key.ts",
+      "src/routes/workflow-graph/use-flow-elements.ts",
+      "src/routes/workflow-graph/use-flow-handlers.ts",
+      "src/routes/workflow-graph/use-workflow-load.ts",
+      "src/routes/workflow-graph/use-workflow-mutations.ts",
+      "src/routes/workflow-graph/workflow-graph.tsx",
+      "src/routes/workflow-graph/workflow-sim.ts",
       "src/test-setup.ts"
     ],
-    "handEditCount": 183,
+    "handEditCount": 209,
     "importer": "re-clone the upstream commit, re-run the comment strip, re-apply the hand edits this manifest declares, then compare digests against this manifest — the manifest is the one ledger of them"
   },
   "upstreamUrl": "https://github.com/open-mercato/cezar/commit/49aa091141add2c48f62eb45210b245136fad9da"
