@@ -67,7 +67,7 @@ test("#896 a current baked marker with no label restamps the label instead of re
   try {
     const r = check(f);
     assert.equal(r.status, 0, r.stderr);
-    assert.match(readFileSync(f.env.DOCKER_LOG, "utf8"), /^build/m, "the stamp layer is built");
+    assert.match(readFileSync(f.env.DOCKER_LOG, "utf8"), /^commit --change LABEL /m, "the label is committed onto the image");
   } finally {
     rmSync(f.dir, { recursive: true, force: true });
   }
