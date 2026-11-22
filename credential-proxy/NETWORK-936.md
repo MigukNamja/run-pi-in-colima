@@ -25,6 +25,17 @@ Entries: `llmproxy` (sidecar, via the internal network) and loopback. Tailscale 
 1. Prototype in `.scratch/`: internal network plus dual-homed sidecar, one real ticket, record what breaks.
 2. Implement allowlist data + pin, session-start probe lines in `afk.log`, update `docs/architecture/gates.md`.
 
+## Prototype result (colima, docker server 29.5.2, api 1.54)
+
+`startProxyLifecycle({ internalNetwork: true })`, probed by `.scratch/proto-936.mjs`; ALL PASS with positive controls in the same run.
+
+- Network inspects `Internal: true`; the sandbox's only route is the run subnet, with no default route.
+- Sandbox reaches `llmproxy` on all five ports (8081-8085) over TCP; a `GET /v1/models` through the anthropic port reaches the upstream and returns the provider's answer (HAProxy log shows the upstream connect), so sidecar egress through `bridge` works.
+- Sandbox cannot reach 1.1.1.1 (HTTP or 443), an IPv6 literal or `host.docker.internal`. External DNS returns SERVFAIL, so the resolver is no exfil channel. A control on a normal network reaches 1.1.1.1 and resolves example.com.
+- The sidecar is no pivot: an absolute-URI request and a `CONNECT` to example.com get HAProxy's own 403, with `<NOSRV>` in its log.
+- Probe pitfalls to remember: busybox `wget` reports "bad address" after a redirect to a hostname, and busybox `nc` exits on stdin EOF. The session-start probe must use `nc -z` and `nslookup`.
+- Not yet run: a real ticket end to end on the internal network.
+
 ## Caveat
 
 `--internal` removes the default route, so the in-sandbox probe is evidence of the network shape and not a firewall. DNS for external names also fails on an internal network, and the probe must treat that as "blocked".
