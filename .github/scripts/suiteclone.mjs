@@ -35,7 +35,12 @@ export function createSuiteClone(root) {
   const parent = join(root, "tmp");
   mkdirSync(parent, { recursive: true });
   const dir = mkdtempSync(join(parent, "suite-clone-"));
-  const r = spawnSync("git", ["clone", "-q", "--local", root, dir], { encoding: "utf8" });
+  let r = spawnSync("git", ["clone", "-q", "--local", root, dir], { encoding: "utf8" });
+  if (r.status !== 0) {
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+    r = spawnSync("git", ["clone", "-q", "--no-hardlinks", root, dir], { encoding: "utf8" });
+  }
   if (r.status !== 0) {
     rmSync(dir, { recursive: true, force: true });
     throw new Error(`suite clone failed: ${(r.stderr || "").trim()}`);
