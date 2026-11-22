@@ -23,12 +23,12 @@ export function rebasedCandidate({ root, staging, main, mergeBase }) {
   const cleanup = () => {
     if (!wtActive) return;
     gitOut(["rebase", "--abort"], wt);
-    gitOut(["worktree", "remove", "--force", wt], root);
+    gitOut(["worktree", "remove", "--force", "--force", wt], root);
     rmSync(wt, { recursive: true, force: true });
     wtActive = false;
   };
   try {
-    gitOut(["worktree", "add", "--detach", wt, staging], root);
+    gitOut(["worktree", "add", "--lock", "--detach", wt, staging], root);
     wtActive = existsSync(wt);
     if (!wtActive) return { why: "the candidate freeze worktree could not be created under tmp/" };
     const rebased = gitOut(["rebase", "--onto", main, mergeBase], wt);

@@ -6,7 +6,7 @@ import { materializeGateCommit } from "./afksync-freshness.mjs";
 export function addGateWorktree({ root, tree, branch, commit, wt, what }) {
   const resolved = materializeGateCommit({ root, tree, branch, commit });
   if (resolved.refusal) return { refusal: resolved.refusal };
-  const add = git(["worktree", "add", "--detach", wt, resolved.sha], root);
+  const add = git(["worktree", "add", "--lock", "--detach", wt, resolved.sha], root);
   if (add.status !== 0) {
     return {
       refusal: {
@@ -32,7 +32,7 @@ export function gateTempPaths(root, prefix) {
 }
 
 export function removeGateWorktree({ root, wt, logPath }) {
-  git(["worktree", "remove", "--force", wt], root);
+  git(["worktree", "remove", "--force", "--force", wt], root);
   rmSync(wt, { recursive: true, force: true });
   rmSync(logPath, { force: true });
 }

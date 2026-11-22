@@ -93,7 +93,19 @@ launcher_stage_name() {
   export TUI_NAME="$TS_LABEL"
 }
 
+launcher_lock_worktrees() {
+  local common d
+  common="$(git rev-parse --git-common-dir 2>/dev/null)" || return 0
+  for d in "$common"/worktrees/*/; do
+    if [[ -d "$d" && ! -e "${d}locked" ]]; then
+      printf '%s\n' "auto-locked by the launcher (#997): never prune" > "${d}locked"
+    fi
+  done
+  return 0
+}
+
 launcher_preflight() {
+  launcher_lock_worktrees
   ENVF=.sandcastle/.env MODELS=.sandcastle/models.json
   local PROXY_STORE_DIR
   PROXY_STORE_DIR="$(env_proxy_store_dir)"

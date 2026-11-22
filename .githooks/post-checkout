@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -u
+
+[ "${1:-}" = "0000000000000000000000000000000000000000" ] || exit 0
+dir="$(git rev-parse --absolute-git-dir 2>/dev/null)" || exit 0
+case "$dir" in
+  */worktrees/*) ;;
+  *) exit 0 ;;
+esac
+[ -e "$dir/locked" ] || printf '%s\n' "auto-locked by post-checkout (#996): never prune" > "$dir/locked"
+exit 0

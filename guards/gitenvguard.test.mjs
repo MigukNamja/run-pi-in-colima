@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
@@ -126,10 +126,14 @@ test("the suite clone sits on the root's HEAD commit, stale clones are swept, fi
   const dir = createSuiteClone(ROOT);
   try {
     assert.equal(sh(dir, "rev-parse", "HEAD").stdout.trim(), sh(ROOT, "rev-parse", "HEAD").stdout.trim());
-    sweepStaleClones(ROOT, Date.now());
-    assert.ok(existsSync(dir));
-    sweepStaleClones(ROOT, Date.now() + 2 * 60 * 60 * 1000);
-    assert.equal(existsSync(dir), false);
+    const fixtureRoot = tmp();
+    const stale = join(fixtureRoot, "tmp", "suite-clone-fixture");
+    mkdirSync(stale, { recursive: true });
+    sweepStaleClones(fixtureRoot, Date.now());
+    assert.ok(existsSync(stale));
+    sweepStaleClones(fixtureRoot, Date.now() + 2 * 60 * 60 * 1000);
+    assert.equal(existsSync(stale), false);
+    assert.ok(existsSync(dir), "a sweep of another root never touches this clone");
   } finally {
     removeSuiteClone(dir);
   }

@@ -19,7 +19,7 @@
   "bin/lib/tpl/test/pimirror.test.mjs": 617,
   "domains.json": 447,
   "guards/gatesmap.test.mjs": 382,
-  "guards/libcoveragemap.test.mjs": 487,
+  "guards/libcoveragemap.test.mjs": 488,
   "guards/shippedmanifest.test.mjs": 482,
   "guards/templategolden.test.mjs": 480,
   "harness/lib/doctrace.mjs": 311,
