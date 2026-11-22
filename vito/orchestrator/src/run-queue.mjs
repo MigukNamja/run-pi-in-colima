@@ -6,6 +6,8 @@ export const MAX_CONCURRENT_RUNS = 3;
 
 export const SLOT_RELEASING_STATUSES = ["waiting", "review"];
 
+export const LIVE_STATUSES = ["running", ...SLOT_RELEASING_STATUSES];
+
 const PENDING_DIR_NAME = "pending";
 
 export function readRecordsTolerant(runsDir) {
@@ -62,7 +64,7 @@ export function requestArgv(record) {
 export function reconcileRuns(runsDir, { isOwned = () => false } = {}) {
   const interrupted = [];
   for (const record of readRecordsTolerant(runsDir)) {
-    if (record.status !== "running" || isOwned(record.id)) continue;
+    if (!LIVE_STATUSES.includes(record.status) || isOwned(record.id)) continue;
     writeRunRecord(runsDir, transitionRunRecord(record, "failed", { exitReason: "interrupted: the steward restarted while this run was live" }));
     interrupted.push(record.id);
   }
