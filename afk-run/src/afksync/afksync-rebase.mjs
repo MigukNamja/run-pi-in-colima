@@ -58,12 +58,12 @@ export async function rebaseTreeOntoMain({ root, branch, hostBranch, mainTip, st
   const cleanup = () => {
     if (!wtActive) return;
     git(["rebase", "--abort"], wt);
-    git(["worktree", "remove", "--force", wt], root);
+    git(["worktree", "remove", "--force", "--force", wt], root);
     rmSync(wt, { recursive: true, force: true });
     wtActive = false;
   };
   try {
-    const added = git(["worktree", "add", "--detach", wt, stagingTip], root);
+    const added = git(["worktree", "add", "--lock", "--detach", wt, stagingTip], root);
     wtActive = added.status === 0 && existsSync(wt);
     if (!wtActive) return { fallback: `the rebase worktree for ${branch} could not be created under tmp/` };
     const rebased = git(["rebase", "--onto", mainTip, base], wt);
