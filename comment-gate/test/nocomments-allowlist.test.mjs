@@ -74,7 +74,7 @@ function pristineWorktree() {
 }
 
 function dropWorktree(dir) {
-  spawnSync("git", ["worktree", "remove", "--force", dir], { cwd: ROOT, encoding: "utf8" });
+  spawnSync("git", ["worktree", "remove", "--force", "--force", dir], { cwd: ROOT, encoding: "utf8" });
   rmSync(dir, { recursive: true, force: true });
 }
 

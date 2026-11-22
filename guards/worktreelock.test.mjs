@@ -105,3 +105,40 @@ test("#997: launcher_preflight runs the sweep before anything that can refuse", 
   const src = readFileSync(join(ROOT, "bin/lib/launcherlib.sh"), "utf8");
   assert.match(src, /launcher_preflight\(\) \{\n  launcher_lock_worktrees\n/);
 });
+
+const sweep = (dir) => {
+  const fn = execFileSync("sed", ["-n", "/^launcher_lock_worktrees()/,/^}/p", join(ROOT, "bin/lib/launcherlib.sh")], { encoding: "utf8" });
+  execFileSync("bash", ["-c", `${fn}\nlauncher_lock_worktrees`], { cwd: dir, env: ENV(dir) });
+};
+
+test("#998: a sandcastle-owned worktree stays unlocked so the package's own remove --force cleans it up", () => {
+  const { dir, run } = fixture();
+  try {
+    run(["config", "core.hooksPath", join(ROOT, ".githooks")]);
+    const wt = join(dir, ".sandcastle", "worktrees", "run1");
+    run(["worktree", "add", "-q", "-b", "afk/run1", wt]);
+    assert.doesNotMatch(run(["worktree", "list", "--porcelain"]), /locked/);
+    run(["worktree", "remove", "--force", wt]);
+    assert.doesNotMatch(run(["worktree", "list"]), /run1/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#998: the sweep unlocks an auto-locked sandcastle worktree, keeps a human lock, and locks the rest", () => {
+  const { dir, run } = fixture();
+  try {
+    const sc = (n) => join(dir, ".sandcastle", "worktrees", n);
+    run(["worktree", "add", "-q", "--lock", "--reason", "auto-locked by post-checkout", "-b", "b1", sc("auto")]);
+    run(["worktree", "add", "-q", "--lock", "--reason", "mine", "-b", "b2", sc("human")]);
+    run(["worktree", "add", "-q", "--detach", join(dir, "side")]);
+    sweep(dir);
+    const list = run(["worktree", "list"]);
+    assert.doesNotMatch(list, /sandcastle\/worktrees\/auto .*locked/);
+    assert.match(list, /sandcastle\/worktrees\/human .*locked/);
+    assert.match(list, /\/side .*locked/);
+    run(["worktree", "remove", "--force", sc("auto")]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
