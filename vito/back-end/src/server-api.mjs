@@ -30,7 +30,7 @@ function handleEventsRoute(req, res, ctx, id, url) {
 
 function handleRunRecord(req, res, ctx, id) {
   if ((req.method ?? "GET") !== "GET") throw new StewardHttpError(405, "method not allowed on a run record");
-  const row = runDetailRow(ctx.config.runsDir, id, { controllableId: ctx.supervisor.activeRunId });
+  const row = runDetailRow(ctx.config.runsDir, id, { controllableId: ctx.supervisor.activeRunIds ?? ctx.supervisor.activeRunId });
   if (!row) {
     throw new StewardHttpError(404, ctx.supervisor.failureFor(id) ?? `unknown run '${id}'`);
   }
@@ -38,7 +38,7 @@ function handleRunRecord(req, res, ctx, id) {
 }
 
 function cancelTargetExists(ctx, id) {
-  if (ctx.supervisor.activeRunId === id) return true;
+  if ((ctx.supervisor.activeRunIds ?? [ctx.supervisor.activeRunId]).includes(id)) return true;
   if (ctx.supervisor.failureFor(id)) return true;
   return readRunRecordOr(ctx.config.runsDir, id) !== null;
 }

@@ -1,6 +1,14 @@
 import { existsSync } from "node:fs";
-import { runRecordPath } from "../../orchestrator/src/run-record.mjs";
+import { readRunRecord, runRecordPath, transitionRunRecord, writeRunRecord } from "../../orchestrator/src/run-record.mjs";
 import { STDERR_CAPTURE_CHARS, tailChars } from "./supervisor-errors.mjs";
+
+export function statusOf(runsDir, id) {
+  try {
+    return readRunRecord(runsDir, id).status;
+  } catch {
+    return null;
+  }
+}
 
 export function newLive(id, pid) {
   const live = { id, pid, cancelRequested: false, done: false, stderr: "", killTimer: null, resolveExit: null, exited: null };
@@ -39,13 +47,21 @@ export function reapChild(live, { runsDir, failures, err, onChildExit, clearLive
     live.killTimer = null;
   }
   clearLive();
-  const recordWritten = existsSync(runRecordPath(runsDir, live.id));
+  const recordWritten = existsSync(runRecordPath(runsDir, live.id)) && statusOf(runsDir, live.id) !== "queued";
   if (error || !recordWritten) {
     const reason = live.stderr.trim()
       || (error ? `orchestrator failed to start: ${error.message}` : `orchestrator exited with ${signal ?? code} before writing a record`);
     failures.set(live.id, tailChars(reason, STDERR_CAPTURE_CHARS));
+    closeUnstartedRecord(runsDir, live.id, tailChars(reason, STDERR_CAPTURE_CHARS));
   }
   err.write(`steward: run ${live.id} exited (${signal ?? code})\n`);
   onChildExit?.(live.id);
   live.resolveExit?.();
+}
+
+function closeUnstartedRecord(runsDir, id, reason) {
+  if (!existsSync(runRecordPath(runsDir, id))) return;
+  if (statusOf(runsDir, id) !== "queued") return;
+  const record = readRunRecord(runsDir, id);
+  writeRunRecord(runsDir, transitionRunRecord(record, "failed", { exitReason: `failed to start: ${reason}` }));
 }

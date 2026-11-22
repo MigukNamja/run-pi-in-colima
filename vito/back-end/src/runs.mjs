@@ -57,12 +57,24 @@ export function projectRow(record, controllable) {
   };
 }
 
+function isControllable(controllableId, id) {
+  return Array.isArray(controllableId) ? controllableId.includes(id) : controllableId === id;
+}
+
+function byQueueOrder(a, b) {
+  return String(a.createdAt).localeCompare(String(b.createdAt)) || String(a.id).localeCompare(String(b.id));
+}
+
 export function listRunRows(runsDir, { controllableId = null } = {}) {
   if (!existsSync(runsDir)) return [];
   const rows = readdirSync(runsDir)
     .map((entry) => ({ entry, record: readRunRecordOr(runsDir, entry) }))
     .filter(({ record }) => record !== null)
-    .map(({ entry, record }) => projectRow(record, controllableId === entry));
+    .map(({ entry, record }) => projectRow(record, isControllable(controllableId, entry)));
+  const queued = rows.filter((row) => row.status === "queued" && !row.controllable).sort(byQueueOrder);
+  queued.forEach((row, index) => {
+    row.queuePosition = index + 1;
+  });
   return sortNewestFirst(rows);
 }
 
@@ -71,7 +83,7 @@ export function runDetailRow(runsDir, id, { controllableId = null } = {}) {
   if (!record) return null;
   const stats = eventsStats(join(runsDir, id, "events.ndjson"));
   return {
-    ...projectRow(record, controllableId === id),
+    ...projectRow(record, isControllable(controllableId, id)),
     container: record.container ?? null,
     proxy: record.proxy ?? null,
     sessionId: record.sessionId ?? null,

@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { StewardHttpError, Supervisor } from "../src/supervisor.mjs";
+import { StewardHttpError } from "../src/supervisor.mjs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { enqueueRun } from "../../orchestrator/src/run-queue.mjs";
 import { existsSync, join, makeSetup, readFileSync, waitFor } from "./supervisor-fixture.mjs";
 
 test("start spawns a detached child with the task and a --run-id flag", async () => {
@@ -18,17 +20,56 @@ test("start spawns a detached child with the task and a --run-id flag", async ()
   }
 });
 
-test("start refuses a second child while one is live", async () => {
-  const { supervisor } = makeSetup({ mode: "hang" });
+test("a 4th input queues behind three live runs and starts when a slot frees", async () => {
+  const { supervisor, runsDir } = makeSetup({ mode: "hang" });
   try {
-    const first = supervisor.start("one");
-    assert.throws(() => supervisor.start("two"), (e) => {
-      assert.ok(e instanceof StewardHttpError);
-      assert.equal(e.status, 409);
-      assert.match(e.message, /already live/);
-      return true;
-    });
-    supervisor.cancel(first);
+    const ids = [1, 2, 3, 4, 5].map((n) => supervisor.start(`task ${n}`));
+    assert.deepEqual(supervisor.activeRunIds, ids.slice(0, 3));
+    assert.deepEqual(supervisor.queuedRunIds, ids.slice(3));
+    assert.equal(JSON.parse(readFileSync(join(runsDir, ids[3], "record.json"), "utf8")).status, "queued");
+    supervisor.cancel(ids[0]);
+    await waitFor(() => supervisor.activeRunIds.includes(ids[3]), "the queue head to start");
+    assert.deepEqual(supervisor.queuedRunIds, [ids[4]]);
+    assert.throws(() => supervisor.cancel("20260101-000000-ffff"), (e) => e instanceof StewardHttpError && e.status === 404);
+    supervisor.cancel(ids[4]);
+    assert.deepEqual(supervisor.queuedRunIds, []);
+    assert.equal(JSON.parse(readFileSync(join(runsDir, ids[4], "record.json"), "utf8")).status, "cancelled");
+    for (const id of ids.slice(1, 4)) supervisor.cancel(id);
+    await waitFor(() => !supervisor.activeRunId, "the children to die");
+  } finally {
+    await supervisor.dispose();
+  }
+});
+
+test("a waiting run releases its slot", async () => {
+  const { supervisor, runsDir } = makeSetup({ mode: "hang" });
+  try {
+    const ids = [1, 2, 3, 4].map((n) => supervisor.start(`task ${n}`));
+    const file = join(runsDir, ids[0], "record.json");
+    await waitFor(() => existsSync(file) && JSON.parse(readFileSync(file, "utf8")).status === "running", "the first child's record");
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), status: "waiting" }));
+    await waitFor(() => supervisor.activeRunIds.includes(ids[3]), "the queued run to take the freed slot");
+    for (const id of ids) {
+      try {
+        supervisor.cancel(id);
+      } catch {}
+    }
+    await waitFor(() => !supervisor.activeRunId, "the children to die");
+  } finally {
+    await supervisor.dispose();
+  }
+});
+
+test("reconcile fails orphaned running records and starts queued ones", async () => {
+  const { supervisor, runsDir } = makeSetup({ mode: "hang" });
+  try {
+    mkdirSync(join(runsDir, "20260101-000000-aaaa"), { recursive: true });
+    writeFileSync(join(runsDir, "20260101-000000-aaaa", "record.json"), JSON.stringify({ id: "20260101-000000-aaaa", status: "running", task: "orphan", createdAt: "2026-01-01T00:00:00.000Z" }));
+    enqueueRun(runsDir, { runId: "20260101-000001-bbbb", task: "queued before restart" });
+    assert.deepEqual(supervisor.reconcile(), ["20260101-000000-aaaa"]);
+    assert.equal(JSON.parse(readFileSync(join(runsDir, "20260101-000000-aaaa", "record.json"), "utf8")).status, "failed");
+    assert.deepEqual(supervisor.activeRunIds, ["20260101-000001-bbbb"]);
+    supervisor.cancel("20260101-000001-bbbb");
     await waitFor(() => !supervisor.activeRunId, "the child to die");
   } finally {
     await supervisor.dispose();

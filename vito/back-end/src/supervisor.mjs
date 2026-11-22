@@ -1,8 +1,18 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { makeRunId, runRecordPath } from "../../orchestrator/src/run-record.mjs";
+import { makeRunId, readRunRecord, runRecordPath, transitionRunRecord, writeRunRecord } from "../../orchestrator/src/run-record.mjs";
+import {
+  MAX_CONCURRENT_RUNS,
+  SLOT_RELEASING_STATUSES,
+  copyPendingAttachments,
+  enqueueRun,
+  queueOrder,
+  readRecordsTolerant,
+  reconcileRuns,
+  requestArgv,
+} from "../../orchestrator/src/run-queue.mjs";
 import { StewardHttpError, missingModelsMessage, preflightOrchestrator, tailChars } from "./supervisor-errors.mjs";
-import { newLive, reapChild, signalGroup, wireChild } from "./supervisor-child.mjs";
+import { newLive, reapChild, signalGroup, statusOf, wireChild } from "./supervisor-child.mjs";
 
 export { StewardHttpError, STDERR_CAPTURE_CHARS, missingModelsMessage, preflightOrchestrator, tailChars } from "./supervisor-errors.mjs";
 
@@ -24,7 +34,9 @@ export class Supervisor {
   #out;
   #err;
   #onChildExit;
-  #live = null;
+  #lives = new Map();
+  #pumpTimer = null;
+  #maxConcurrent;
   #failures = new Map();
 
   constructor({
@@ -41,7 +53,9 @@ export class Supervisor {
     out = process.stdout,
     err = process.stderr,
     onChildExit = null,
+    maxConcurrent = MAX_CONCURRENT_RUNS,
   }) {
+    this.#maxConcurrent = maxConcurrent;
     this.#runsDir = runsDir;
     this.#repoRoot = repoRoot;
     this.#command = command;
@@ -58,7 +72,15 @@ export class Supervisor {
   }
 
   get activeRunId() {
-    return this.#live?.id ?? null;
+    return this.#lives.keys().next().value ?? null;
+  }
+
+  get activeRunIds() {
+    return [...this.#lives.keys()];
+  }
+
+  get queuedRunIds() {
+    return queueOrder(readRecordsTolerant(this.#runsDir)).map((record) => record.id).filter((id) => !this.#lives.has(id));
   }
 
   startReadiness() {
@@ -71,30 +93,75 @@ export class Supervisor {
   }
 
   start(task, options = {}) {
-    if (this.#live) {
-      throw new StewardHttpError(409, `a run is already live (run ${this.#live.id}) — cancel it or wait for it to finish before starting another`);
-    }
     this.#preflight({ repoRoot: this.#repoRoot, command: this.#command, spawnSyncImpl: this.#spawnSyncImpl });
     const id = makeRunId();
-    const argv = [...this.#baseArgs, task, "--run-id", id];
-    if (options.model) argv.push("--model", options.model);
-    if (options.base) argv.push("--base", options.base);
-    for (const attachment of options.attachments ?? []) argv.push("--attachment", attachment);
+    const slotFree = this.#freeSlots() > 0 && this.queuedRunIds.length === 0;
+    const attachments = slotFree ? (options.attachments ?? []) : copyPendingAttachments(this.#runsDir, id, options.attachments ?? []);
+    enqueueRun(this.#runsDir, { runId: id, task, model: options.model ?? null, base: options.base ?? null, attachments });
+    this.#armPump();
+    this.#pump();
+    return id;
+  }
+
+  reconcile() {
+    const interrupted = reconcileRuns(this.#runsDir, { isOwned: (id) => this.#lives.has(id) });
+    this.#armPump();
+    try {
+      this.#preflight({ repoRoot: this.#repoRoot, command: this.#command, spawnSyncImpl: this.#spawnSyncImpl });
+      this.#pump();
+    } catch (e) {
+      this.#err.write(`steward: queued runs wait — ${e?.message ?? e}\n`);
+    }
+    return interrupted;
+  }
+
+  #freeSlots() {
+    let held = 0;
+    for (const id of this.#lives.keys()) {
+      const status = statusOf(this.#runsDir, id);
+      if (!SLOT_RELEASING_STATUSES.includes(status)) held += 1;
+    }
+    return this.#maxConcurrent - held;
+  }
+
+  #armPump() {
+    if (this.#pumpTimer) return;
+    this.#pumpTimer = setInterval(() => this.#pump(), 1000);
+    this.#pumpTimer.unref?.();
+  }
+
+  #pump() {
+    let free = this.#freeSlots();
+    for (const id of this.queuedRunIds) {
+      if (free <= 0) break;
+      this.#spawnQueued(readRunRecord(this.#runsDir, id));
+      free -= 1;
+    }
+  }
+
+  #spawnQueued(record) {
+    const id = record.id;
+    const argv = [...this.#baseArgs, record.task, "--run-id", id, ...requestArgv(record)];
     const proc = this.#spawnImpl(this.#command, argv, {
       detached: true,
       stdio: ["ignore", "pipe", "pipe"],
       env: this.#env,
     });
     const live = newLive(id, proc.pid);
-    this.#live = live;
+    this.#lives.set(id, live);
     wireChild(proc, live, { out: this.#out, err: this.#err, onExit: (code, signal, error) => this.#reap(live, code, signal, error) });
     this.#out.write(`steward: spawned run ${id} (pid ${proc.pid})\n`);
-    return id;
   }
 
   cancel(id) {
-    const live = this.#live;
-    if (!live || live.id !== id) {
+    const live = this.#lives.get(id);
+    if (!live) {
+      const queued = this.queuedRunIds.includes(id);
+      if (queued) {
+        const record = readRunRecord(this.#runsDir, id);
+        writeRunRecord(this.#runsDir, transitionRunRecord(record, "cancelled", { exitReason: "cancelled" }));
+        return { id, signal: null };
+      }
       if (existsSync(runRecordPath(this.#runsDir, id))) {
         throw new StewardHttpError(409, `run ${id} is not a child of this steward — it was started outside this steward or has already exited`);
       }
@@ -115,15 +182,18 @@ export class Supervisor {
   }
 
   async dispose() {
-    const live = this.#live;
-    if (!live) return;
-    if (!live.cancelRequested) {
+    if (this.#pumpTimer) clearInterval(this.#pumpTimer);
+    this.#pumpTimer = null;
+    const lives = [...this.#lives.values()];
+    for (const live of lives) {
+      if (live.cancelRequested) continue;
       live.cancelRequested = true;
       signalGroup(live, "SIGTERM");
       live.killTimer = setTimeout(() => signalGroup(live, "SIGKILL"), this.#shutdownGraceMs);
       live.killTimer.unref?.();
     }
-    await Promise.race([live.exited, sleep(this.#shutdownGraceMs + 250)]);
+    if (lives.length === 0) return;
+    await Promise.race([Promise.all(lives.map((live) => live.exited)), sleep(this.#shutdownGraceMs + 250)]);
   }
 
   #reap(live, code, signal, error) {
@@ -133,8 +203,9 @@ export class Supervisor {
       err: this.#err,
       onChildExit: this.#onChildExit,
       clearLive: () => {
-        if (this.#live === live) this.#live = null;
+        if (this.#lives.get(live.id) === live) this.#lives.delete(live.id);
       },
     }, code, signal, error);
+    if (this.#pumpTimer) this.#pump();
   }
 }

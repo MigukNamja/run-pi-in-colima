@@ -2,7 +2,7 @@ import { createSandbox } from "@ai-hero/sandcastle";
 import { join } from "node:path";
 import { stageAttachments } from "./attachments.mjs";
 import { EventLog } from "./events.mjs";
-import { branchForRun, cancelIfLive, claimBranch, createRunRecord, makeRunId, transitionRunRecord, writeRunRecord } from "./run-record.mjs";
+import { branchForRun, cancelIfLive, claimBranch, createRunRecord, makeRunId, readRunRecords, transitionRunRecord, writeRunRecord } from "./run-record.mjs";
 import { makeAbort, installCancelHandlers } from "./spawn-cancel.mjs";
 import { branchExistsInRepo, resolveBaseBranch } from "./spawn-git.mjs";
 import { runAgent } from "./spawn-runagent.mjs";
@@ -41,9 +41,10 @@ async function disposeSandbox({ sandbox, identity, close, runsDir, record, out }
 async function prepareRun({ task, runsDir, repoRoot, model, runId, base, attachments, now }) {
   const resolvedBase = await resolveBaseBranch(repoRoot, base);
   const branch = branchForRun(runId);
-  claimBranch(runsDir, branch, { existsInRepo: await branchExistsInRepo(repoRoot, branch) });
+  const queued = readRunRecords(runsDir).find((r) => r.id === runId && r.status === "queued");
+  if (!queued) claimBranch(runsDir, branch, { existsInRepo: await branchExistsInRepo(repoRoot, branch) });
   const stagedAttachments = stageAttachments(runsDir, runId, attachments);
-  const createdAt = now().toISOString();
+  const createdAt = queued?.createdAt ?? now().toISOString();
   const record = createRunRecord({
     runId,
     task,

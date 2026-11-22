@@ -6,7 +6,7 @@ export const RUN_STATUSES = ["queued", "running", "waiting", "review", "done", "
 export const TERMINAL_STATUSES = ["done", "failed", "cancelled"];
 
 export const STATUS_TRANSITIONS = {
-  queued: ["running", "cancelled"],
+  queued: ["running", "failed", "cancelled"],
   running: ["waiting", "review", "done", "failed", "cancelled"],
   waiting: ["running", "review", "done", "failed", "cancelled"],
   review: ["running", "done", "failed", "cancelled"],

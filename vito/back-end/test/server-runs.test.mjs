@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { missingModelsMessage } from "../src/supervisor.mjs";
 import { makeSteward, request, waitFor } from "./server-fixture.mjs";
 
-test("POST /runs spawns one child, projects it, and refuses a second", async () => {
+test("POST /runs spawns one child, projects it, and queues a fourth", async () => {
   const steward = makeSteward({ mode: "hang" });
   const { port } = await steward.listen();
   try {
@@ -18,16 +18,24 @@ test("POST /runs spawns one child, projects it, and refuses a second", async () 
     const id = JSON.parse(started.text).id;
     assert.equal(steward.supervisor.activeRunId, id);
 
-    const clash = await request(port, "POST", "/api/vito/runs", {
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ task: "another" }),
-    });
-    assert.equal(clash.status, 409);
-    assert.match(JSON.parse(clash.text).error, /already live/);
+    const queuedIds = [];
+    for (const task of ["two", "three", "four"]) {
+      const next = await request(port, "POST", "/api/vito/runs", {
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ task }),
+      });
+      assert.equal(next.status, 202);
+      queuedIds.push(JSON.parse(next.text).id);
+    }
+    assert.deepEqual(steward.supervisor.queuedRunIds, [queuedIds[2]]);
+    const rows = JSON.parse((await request(port, "GET", "/api/vito/runs")).text);
+    const fourth = rows.find((row) => row.id === queuedIds[2]);
+    assert.equal(fourth.status, "queued");
+    assert.equal(fourth.queuePosition, 1);
 
     await waitFor(async () => {
       const res = await request(port, "GET", `/api/vito/runs/${id}`);
-      return res.status === 200 && JSON.parse(res.text).title === "watch the pumps";
+      return res.status === 200 && JSON.parse(res.text).status === "running";
     }, "the run record to become readable");
     const detail = JSON.parse((await request(port, "GET", `/api/vito/runs/${id}`)).text);
     assert.equal(detail.title, "watch the pumps");
@@ -35,11 +43,11 @@ test("POST /runs spawns one child, projects it, and refuses a second", async () 
     assert.equal(detail.controllable, true);
 
     const list = JSON.parse((await request(port, "GET", "/api/vito/runs")).text);
-    assert.equal(list.length, 1);
-    assert.equal(list[0].id, id);
+    assert.equal(list.length, 4);
+    assert.equal(list.find((row) => row.id === id).controllable, true);
 
     await request(port, "POST", `/api/vito/runs/${id}/cancel`);
-    await waitFor(() => steward.supervisor.activeRunId === null, "the child to die");
+    await waitFor(() => !steward.supervisor.activeRunIds.includes(id), "the child to die");
     const after = JSON.parse((await request(port, "GET", `/api/vito/runs/${id}`)).text);
     assert.equal(after.controllable, false);
   } finally {

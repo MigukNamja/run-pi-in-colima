@@ -67,8 +67,10 @@ test("a child that dies before writing a record surfaces its stderr once", async
     const id = JSON.parse(started.text).id;
     await waitFor(() => steward.supervisor.activeRunId === null, "the child to die");
     const detail = await request(port, "GET", `/api/vito/runs/${id}`);
-    assert.equal(detail.status, 404);
-    assert.match(JSON.parse(detail.text).error, /orchestrator exploded/);
+    assert.equal(detail.status, 200);
+    const row = JSON.parse(detail.text);
+    assert.equal(row.status, "failed");
+    assert.match(row.exitReason, /orchestrator exploded/);
   } finally {
     await steward.close();
   }

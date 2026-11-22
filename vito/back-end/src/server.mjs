@@ -19,6 +19,7 @@ export function createSteward(options = {}) {
       spawnOnePath: config.spawnOnePath,
       repoRoot: config.repoRoot,
     });
+  supervisor.reconcile?.();
   const streams = new Set();
   const ctx = { config, supervisor, streams, startedAt: new Date().toISOString(), closed: false };
   const cockpit = createCockpit({ config, supervisor, streams, startedAt: ctx.startedAt, unmatchedLog: config.unmatchedLog });
@@ -87,7 +88,7 @@ function handleHealth(req, res, ctx) {
 
 function handleRuns(req, res, ctx) {
   const method = req.method ?? "GET";
-  if (method === "GET") return replyJson(res, 200, listRunRows(ctx.config.runsDir, { controllableId: ctx.supervisor.activeRunId }));
+  if (method === "GET") return replyJson(res, 200, listRunRows(ctx.config.runsDir, { controllableId: ctx.supervisor.activeRunIds ?? ctx.supervisor.activeRunId }));
   if (method === "POST") return handleStart(req, res, ctx);
   throw new StewardHttpError(405, "method not allowed on /api/vito/runs");
 }
