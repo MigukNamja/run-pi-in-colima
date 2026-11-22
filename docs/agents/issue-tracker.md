@@ -39,6 +39,12 @@ One **literal** repo-relative path per line; a line starting with `#` is a comme
 - **Literal paths only.** A glob (`tools/*.sh`) cannot be classified by name and is reported as unclassifiable rather than guessed at.
 - **It does not choose the label.** The routing stays the pick filter: `ready-for-agent` is what the night picks. A ticket whose *work* is agent-doable but whose *landing* is a human's keeps `ready-for-agent` and declares the scope; a ticket worth no night at all is `ready-for-human` and is never picked.
 
+### A story that needs a new package
+
+- A needed dependency is its own `ready-for-human` install ticket: it changes the manifest and lockfile, lands from the terminal, warms the sync cache and rebuilds the image.
+- The dependent story declares `Blocked by` that ticket and stays out of `ready-for-agent` until it is closed and the rebuilt image is in place.
+- An agent that finds it needs a package stops, comments on the ticket naming the package, and relabels it `ready-for-human`. It does not install and does not edit the manifest or lockfile. The AFK session contract carries the same instruction.
+
 ### Close-implies-merged (trunk-based dev, #260)
 
 An issue is closed only when its work is reachable from `main`. The AFK launcher owns closure: at each ticket's landed boundary it parses the `#<n>:` commit subjects that reached the host branch and closes those issues with the merge evidence; the agent never closes (`gh issue close` is forbidden in session prompts — `gh` is for reading and commenting only). A closure that fails (tracker unavailable, gh error) is fail-soft: the issue stays open, and the **push-straggler check** (`.github/workflows/straggler-close.yml`, on every push to `main`) closes landed-but-open issues by rescanning the landed range — one push later at worst. The AFK pick is a third closer (#873): a ticket relabeled `ready-for-agent` after its push never sees another push, so when the pick skips an open `ready-for-agent` ticket whose `#<n>:` commits are on the host branch it closes it with the `main` shas — unless a `do-not-close`/`hold` label holds it, or the evidence is ambiguous (more `#<n>:` commits only on `afk/staging`, a revert on `main`, an agent note whose newest `review:` line is `unavailable` (a later review supersedes it) or a blocked status), in which case it relabels it `ready-for-human` with a handoff comment. Two consequences for humans and agents:

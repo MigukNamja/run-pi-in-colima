@@ -29,6 +29,8 @@ test("#356 outbox: the agent's note is posted as the ticket comment and the entr
     assert.equal(existsSync(noteAt(h, 260)), false, "a posted note is consumed — it never lingers to post twice");
     assert.match(prompts[0], /\/home\/agent\/outbox\/<n>\.md/, "the prompt names the outbox path the note is written to");
     assert.match(prompts[0], /`gh` has no credential inside this sandbox/, "and says why gh is unusable there");
+    assert.match(prompts[0], /needs a package that is not installed, stop: comment on the ticket naming the package/, "and tells the agent to stop and name a missing package");
+    assert.match(prompts[0], /Never install it and never edit the manifest or lockfile/, "and forbids installing it");
   } finally {
     h.cleanup();
   }
