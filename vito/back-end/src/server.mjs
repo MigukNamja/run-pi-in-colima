@@ -1,8 +1,9 @@
+import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createCockpit } from "./cockpit.mjs";
-import { notFound, rejectCrossOriginMutation, rejectForeignHost, replyJson, failRequest } from "./server-replies.mjs";
+import { notFound, rejectCrossOriginMutation, rejectForeignHost, rejectMissingToken, replyJson, failRequest } from "./server-replies.mjs";
 import { stewardConfig } from "./server-config.mjs";
 import { handleRunRoute } from "./server-api.mjs";
 import { handleStart } from "./server-start.mjs";
@@ -21,7 +22,7 @@ export function createSteward(options = {}) {
     });
   supervisor.reconcile?.();
   const streams = new Set();
-  const ctx = { config, supervisor, streams, startedAt: new Date().toISOString(), closed: false };
+  const ctx = { config, supervisor, streams, startedAt: new Date().toISOString(), token: randomBytes(32).toString("hex"), closed: false };
   const cockpit = createCockpit({ config, supervisor, streams, startedAt: ctx.startedAt, unmatchedLog: config.unmatchedLog });
   const server = createServer((req, res) => {
     handleRequest(req, res, ctx, cockpit).catch((e) => failRequest(res, e));
@@ -42,6 +43,7 @@ export function createSteward(options = {}) {
     server,
     config,
     supervisor,
+    token: ctx.token,
     close,
     listen: () =>
       new Promise((resolveListen, rejectListen) => {
@@ -54,8 +56,10 @@ export function createSteward(options = {}) {
 async function handleRequest(req, res, ctx, cockpit) {
   rejectForeignHost(req);
   rejectCrossOriginMutation(req);
+  rejectMissingToken(req, ctx.token);
   const url = new URL(req.url ?? "/", "http://127.0.0.1");
   const pathname = url.pathname;
+  if (pathname === "/api/vito/token") return handleToken(req, res, ctx);
   if (pathname === "/api/v1" || pathname.startsWith("/api/v1/")) {
     return cockpit.request(req, res, url);
   }
@@ -74,6 +78,11 @@ async function apiRequest(req, res, ctx, url) {
   const match = RUN_ROUTE.exec(pathname);
   if (!match) return notFound(res, `no steward surface at '${pathname}'`);
   return handleRunRoute(req, res, ctx, url, match);
+}
+
+function handleToken(req, res, ctx) {
+  if (req.method !== "GET") throw new StewardHttpError(405, "method not allowed on /api/vito/token");
+  return replyJson(res, 200, { token: ctx.token });
 }
 
 function handleHealth(req, res, ctx) {

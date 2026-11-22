@@ -29,6 +29,7 @@ message names the cockpit at `http://127.0.0.1:5173/`.
 | Route | Method | Behaviour |
 | --- | --- | --- |
 | `/api/vito/health` | GET | `{ok, runsDir, steward:{pid, since}, activeRunId}` |
+| `/api/vito/token` | GET | `{token}` — the per-boot secret every POST/PATCH/DELETE must send as `x-vito-token`, else 403; the cockpit reads it same-origin at load |
 | `/api/vito/runs` | GET | Projected rows for every `.runs` record, newest first (`title` = first task line capped at 80 chars, `controllable` = this steward owns the live child) |
 | `/api/vito/runs` | POST | Body `{"task": "...", "model": "...?", "base": "...?", "attachments": ["path", ...]?}` → `202 {id}`; 400 on a wrong-shaped body; 409 if a child is live; 503 when the orchestrator refuses (missing `node`, missing `.sandcastle/models.json`, spawn failure) |
 | `/api/vito/runs/:id` | GET | Row plus `container`, `proxy`, `sessionId`, `eventCount`, `lastSeq`; 404 when the record is absent (falling back to a stashed spawn-failure message when the child died before writing a record) |

@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { withToken } from "./token-header.mjs";
 import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -30,7 +31,8 @@ export async function listen(steward) {
 }
 
 export async function get(base, path, { method = "GET", headers = {}, body } = {}) {
-  const res = await fetch(`${base}${path}`, { method, headers, body });
+  const sent = method === "GET" ? headers : await withToken(base, headers);
+  const res = await fetch(`${base}${path}`, { method, headers: sent, body });
   const raw = Buffer.from(await res.arrayBuffer());
   return { status: res.status, raw, text: raw.toString("utf8"), headers: res.headers };
 }

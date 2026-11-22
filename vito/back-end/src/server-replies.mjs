@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { StewardHttpError } from "./supervisor.mjs";
 
 export function replyJson(res, status, body) {
@@ -37,10 +38,23 @@ export function rejectForeignHost(req) {
 const ALLOWED_ORIGINS = [/^https?:\/\/127\.0\.0\.1(?::\d+)?$/, /^https?:\/\/localhost(?::\d+)?$/];
 
 export function rejectCrossOriginMutation(req) {
-  if (req.method !== "POST") return;
+  if (!MUTATING.has(req.method ?? "GET")) return;
   const origin = req.headers.origin;
   if (origin === undefined) return;
   if (!ALLOWED_ORIGINS.some((pattern) => pattern.test(String(origin)))) {
     throw new StewardHttpError(403, `origin '${origin}' is not allowed for mutations`);
+  }
+}
+
+export const TOKEN_HEADER = "x-vito-token";
+
+const MUTATING = new Set(["POST", "PATCH", "DELETE", "PUT"]);
+
+export function rejectMissingToken(req, token) {
+  if (!MUTATING.has(req.method ?? "GET")) return;
+  const given = Buffer.from(String(req.headers[TOKEN_HEADER] ?? ""));
+  const want = Buffer.from(token);
+  if (given.length !== want.length || !timingSafeEqual(given, want)) {
+    throw new StewardHttpError(403, `mutations must carry a valid ${TOKEN_HEADER} header`);
   }
 }

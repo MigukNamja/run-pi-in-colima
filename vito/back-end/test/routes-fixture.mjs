@@ -1,3 +1,4 @@
+import { withToken } from "./token-header.mjs";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -83,9 +84,10 @@ export function runsDir() {
   return dir;
 }
 
-export function request(port, method, path, body) {
+export async function request(port, method, path, body) {
+  const tokenHeaders = method === "GET" ? {} : await withToken(`http://127.0.0.1:${port}`);
   return new Promise((resolveRequest, rejectRequest) => {
-    const req = http.request({ host: "127.0.0.1", port, method, path, headers: { host: `127.0.0.1:${port}` } }, (res) => {
+    const req = http.request({ host: "127.0.0.1", port, method, path, headers: { host: `127.0.0.1:${port}`, ...tokenHeaders } }, (res) => {
       let text = "";
       res.on("data", (chunk) => (text += chunk));
       res.on("end", () => resolveRequest({ status: res.statusCode, headers: res.headers, body: text }));

@@ -1,3 +1,4 @@
+import { withToken } from "./token-header.mjs";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -69,9 +70,10 @@ export function seedEvents(runsDir, id, seqs) {
   writeFileSync(join(runsDir, id, "events.ndjson"), seqs.map((seq) => `{"seq":${seq},"line":"event ${seq}"}\n`).join(""));
 }
 
-export function request(port, method, path, { headers = {}, body } = {}) {
+export async function request(port, method, path, { headers = {}, body, token = true } = {}) {
+  const sent = method === "GET" || !token ? headers : await withToken(`http://127.0.0.1:${port}`, headers);
   return new Promise((resolveRequest, rejectRequest) => {
-    const req = http.request({ host: "127.0.0.1", port, method, path, headers }, (res) => {
+    const req = http.request({ host: "127.0.0.1", port, method, path, headers: sent }, (res) => {
       let text = "";
       res.on("data", (chunk) => (text += chunk));
       res.on("end", () => resolveRequest({ status: res.statusCode, headers: res.headers, text }));

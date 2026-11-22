@@ -1,4 +1,5 @@
 import { mkdtempSync, readFileSync } from "node:fs";
+import { withToken } from "./token-header.mjs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createSteward } from "../src/server.mjs";
@@ -41,7 +42,7 @@ export async function listen(steward) {
 export async function post(base, body, { method = "POST", headers = { "content-type": "application/json" } } = {}) {
   const res = await fetch(`${base}/api/v1/p/workspace/runs`, {
     method,
-    headers,
+    headers: await withToken(base, headers),
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
   const raw = Buffer.from(await res.arrayBuffer());
