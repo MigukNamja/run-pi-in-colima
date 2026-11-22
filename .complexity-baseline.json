@@ -266,6 +266,9 @@
       "shipmanifest_test": {
         "loc": 8
       },
+      "side-worktree": {
+        "loc": 12
+      },
       "smoke": {
         "loc_per_fn": 8
       },
