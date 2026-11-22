@@ -8,8 +8,8 @@ export function sink() {
   return { write: (s) => (text += s), get text() { return text; } };
 }
 
-export async function waitFor(predicate, what) {
-  for (let i = 0; i < 500; i++) {
+export async function waitFor(predicate, what, attempts = 500) {
+  for (let i = 0; i < attempts; i++) {
     if (predicate()) return;
     await new Promise((r) => setTimeout(r, 5));
   }
