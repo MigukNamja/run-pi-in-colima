@@ -8,3 +8,16 @@ test("the declared baseline carries the host census so the container check can h
   assert.deepEqual(b.hostCensus, hostCensus);
   assert.deepEqual(declaredRedBaseline("/nonexistent", { sha: "a", failing: [] }).hostCensus, {});
 });
+
+test("a baseline without a host census falls back to the host baseline record", async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { hostBaselineFor } = await import("../src/afkq/afkq-declaredred.mjs");
+  const root = mkdtempSync(join(tmpdir(), "hb-"));
+  assert.equal(hostBaselineFor(root, {}), null);
+  mkdirSync(join(root, ".sandcastle"));
+  writeFileSync(join(root, ".sandcastle", "host-baseline.json"), JSON.stringify({ census: { runpath: { outcome: "pass" } } }));
+  assert.deepEqual(hostBaselineFor(root, {}).record.census, { runpath: { outcome: "pass" } });
+  assert.deepEqual(hostBaselineFor(root, { hostCensus: { a: { outcome: "pass" } } }).record.census, { a: { outcome: "pass" } });
+});

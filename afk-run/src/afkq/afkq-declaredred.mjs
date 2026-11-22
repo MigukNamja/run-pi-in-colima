@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { writeRecordFile } from "./afkq-baselinerecord.mjs";
 import { DECLARED_RED_FILE, PROBE_BOUND_FALLBACK_SECS } from "./afkq-constants.mjs";
+import { readPriorBaseline } from "./afkq-baselinerange.mjs";
 import { runContainerProbe } from "./afkq-containerprobe.mjs";
 import { imageGapSteps, probeRedFailingSteps, probeRedTests } from "./afkq-probered-evidence.mjs";
 
@@ -37,9 +38,16 @@ export function writeDeclaredRed(root, baseline, { issueNumber, firstFailure, so
   return path;
 }
 
+export function hostBaselineFor(root, baseline) {
+  const own = baseline?.hostCensus ?? {};
+  if (Object.keys(own).length > 0) return { record: { census: own } };
+  const census = readPriorBaseline(root)?.census ?? {};
+  return Object.keys(census).length > 0 ? { record: { census } } : null;
+}
+
 export function declaredRedCheck({ root, gate, createSandbox, sandbox, hooks, now, errOut, outboxDir, baseline }) {
   const declared = { steps: new Set(baseline.steps), tests: new Set(baseline.tests) };
-  const hostBaseline = baseline.hostCensus && Object.keys(baseline.hostCensus).length > 0 ? { record: { census: baseline.hostCensus } } : null;
+  const hostBaseline = hostBaselineFor(root, baseline);
   return async ({ commit }) => {
     if (!commit) return { grown: ["the landing candidate had no commit for the container check (fail closed)"] };
     let res = null;
