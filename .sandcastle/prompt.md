@@ -1,12 +1,6 @@
 # Context
 
-The ticket this session works — body, labels and comments — is embedded in the context block the launcher generated above. `gh` has no credential inside this sandbox: every `gh` invocation you run fails, so do not run one. The queue snippet below was expanded on the host before the session started and is the only queue view you get.
-
-## Ticket queue — issues ready for an agent
-
-!`gh issue list --state open --label ready-for-agent --limit 100 --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'`
-
-The list above has already been filtered to issues ready for work and is the sole source of truth for what work exists. Do not run your own unfiltered query to find more issues — if the list is empty, there is nothing to do.
+The ticket this session works — body, labels and comments — is embedded in the context block the launcher generated above; it is all the tracker data you get. `gh` has no credential inside this sandbox: every `gh` invocation you run fails, so do not run one.
 
 ## Recent commits
 
@@ -18,7 +12,7 @@ You are an autonomous AFK agent working through this repo's ticket queue headles
 
 ## Workflow
 
-1. **Pick** — the launcher already picked the one unblocked ticket this session works and embedded it above; the queue snippet is there for context only. Blocked-by dependencies are checked on the host before the pick, so an issue that reaches you is unblocked.
+1. **Pick** — the launcher already picked the one unblocked ticket this session works and embedded it above; no queue list is provided. Blocked-by dependencies are checked on the host before the pick, so an issue that reaches you is unblocked.
 2. **Explore** — read the issue body and comments in the context block above, plus the relevant source files and the repo conventions in `AGENTS.md`, `GLOSSARY.md`, and `docs/agents/` before writing any code.
 3. **Baseline** only before implementing the first ticket each sesion with an initial `npm test` — take it before you change anything.** Capture the failing titles, never the log (it is ~400 KB of TAP):
 
