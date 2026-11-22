@@ -43,6 +43,7 @@ function withHookSandbox(fn) {
   for (const f of readdirSync(PKG)) copyFileSync(join(PKG, f), join(dir, "comment-gate", "src", "nocomments", f));
   copyFileSync(join(ROOT, ".github", "scripts", "humanonlygate.mjs"), join(dir, ".github", "scripts", "humanonlygate.mjs"));
   copyFileSync(join(ROOT, ".github", "scripts", "human-only-paths.json"), join(dir, ".github", "scripts", "human-only-paths.json"));
+  copyFileSync(join(ROOT, ".github", "scripts", "dependency-surface.json"), join(dir, ".github", "scripts", "dependency-surface.json"));
   writeFileSync(join(stub, "gitleaks"), "#!/bin/sh\nif [ \"$1\" = version ]; then echo stub-gitleaks; exit 0; fi\ntouch \"$PWD/.gitleaks-stub-ran\"\nexit 0\n", { mode: 0o755 });
   try {
     return fn(dir, g, stub);

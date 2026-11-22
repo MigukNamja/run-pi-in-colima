@@ -16,6 +16,7 @@ function gateRepo() {
   const dir = mkdtempSync(join(tmpdir(), "humanonlyoff-"));
   mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
   cpSync(join(GATE_SRC, "humanonlygate.mjs"), join(dir, ".github", "scripts", "humanonlygate.mjs"));
+  writeFileSync(join(dir, ".github", "scripts", "dependency-surface.json"), JSON.stringify({ ruling: "r", remedy: "m", paths: [{ path: "package-lock.json", reason: "lockfile" }], manifests: [{ path: "package.json", keys: ["dependencies"], reason: "manifest" }] }));
   writeFileSync(join(dir, ".github", "scripts", "human-only-paths.json"), JSON.stringify({ paths: [{ path: PATH_ONE, reason: "image" }] }));
   const git = (...a) => spawnSync("git", a, { cwd: dir, encoding: "utf8" });
   git("init", "-q", "-b", "main");

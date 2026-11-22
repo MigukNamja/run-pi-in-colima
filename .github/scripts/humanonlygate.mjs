@@ -22,6 +22,7 @@ import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DATA = join(HERE, "human-only-paths.json");
+const SURFACE = join(HERE, "dependency-surface.json");
 const RULING_DEFAULT = "bin/lib/tpl/Dockerfile*.tpl and bin/lib/imagebuild.sh — the image is human-authored";
 
 function failRefusal(lines) {
@@ -65,6 +66,71 @@ function loadSet() {
   return { paths: declaredPaths(parsed), ruling: typeof parsed.ruling === "string" && parsed.ruling ? parsed.ruling : RULING_DEFAULT };
 }
 
+function loadSurface() {
+  if (!existsSync(SURFACE)) failUndecided(`${SURFACE} does not exist — the always-on dependency surface is the gate's second input`);
+  let parsed;
+  try {
+    parsed = JSON.parse(readFileSync(SURFACE, "utf8"));
+  } catch (e) {
+    failUndecided(`${SURFACE} does not parse (${e.message})`);
+  }
+  if (!Array.isArray(parsed?.paths) || parsed.paths.length === 0 || !Array.isArray(parsed?.manifests) || parsed.manifests.length === 0) {
+    failUndecided(`${SURFACE} declares no paths or no manifests — an empty surface would gate nothing and is refused, not skipped`);
+  }
+  return parsed;
+}
+
+function blobAt(spec) {
+  const has = spawnSync("git", ["cat-file", "-e", spec], { cwd: process.cwd(), encoding: "utf8" });
+  if (has.error) failUndecided(`git could not run (${has.error.message})`);
+  if (has.status !== 0) return null;
+  const r = spawnSync("git", ["show", spec], { cwd: process.cwd(), encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  if (r.status !== 0) failUndecided(`git show ${spec} failed: ${(r.stderr || "").trim()}`);
+  return r.stdout;
+}
+
+function manifestOf(text, spec) {
+  if (text === null) return {};
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    failUndecided(`${spec} does not parse (${e.message})`);
+  }
+}
+
+function touchedKeys(entry, before, after) {
+  const was = manifestOf(blobAt(before), before);
+  const now = manifestOf(blobAt(after), after);
+  return entry.keys.filter((k) => JSON.stringify(was[k] ?? null) !== JSON.stringify(now[k] ?? null));
+}
+
+function surfaceTouched(surface, changed, oldRef, newRef) {
+  const hits = surface.paths.map((e) => e.path).filter((p) => changed.includes(p));
+  const spec = (ref, p) => (ref === null ? `:${p}` : `${ref}:${p}`);
+  const found = hits.map((p) => `  path: ${p}`);
+  for (const entry of surface.manifests) {
+    if (!changed.includes(entry.path)) continue;
+    const keys = touchedKeys(entry, spec(oldRef, entry.path), spec(newRef, entry.path));
+    if (keys.length > 0) found.push(`  path: ${entry.path} (keys: ${keys.join(", ")})`);
+  }
+  return found;
+}
+
+function refuseSurface(found, surface, staged) {
+  failRefusal([
+    staged
+      ? "depsurface-gate: agentic commit blocked — the staged diff touches the dependency surface (installs are human-run, on the host, before a night)."
+      : "depsurface-gate: refused — the diff touches the dependency surface (installs are human-run, on the host, before a night).",
+    ...found,
+    `  rule: ${surface.ruling}. Honoured whatever AFK_HUMAN_ONLY says.`,
+    `  remedy: ${surface.remedy}.`,
+    "  list: .github/scripts/dependency-surface.json declares the surface — widening it is a deliberate edit to that list, never a bypass.",
+    staged
+      ? "  escape: a plain terminal commit is exempt by design; --no-verify is git's own escape for a deliberately manual commit — named here, never reimplemented."
+      : "  escape: none for a landing — the boundary is the authoritative floor, and the refusal routes capability → ready-for-human (#570).",
+  ]);
+}
+
 function diffFailure(r) {
   if (r.error) return `git could not run (${r.error.message})`;
   return `git diff failed: ${(r.stderr || r.stdout || "").trim() || `exit ${r.status}`}`;
@@ -105,10 +171,13 @@ const lockOn = process.env.AFK_HUMAN_ONLY === "1";
 const { paths, ruling } = loadSet();
 const changed = changedPaths(staged ? null : base, head);
 const touched = paths.filter((p) => changed.includes(p));
+const surface = loadSurface();
+const surfaceFound = surfaceTouched(surface, changed, staged ? "HEAD" : base, staged ? null : head);
+if (surfaceFound.length > 0) refuseSurface(surfaceFound, surface, staged);
 
 if (touched.length === 0) {
   const what = staged ? "the staged diff" : `${base}..${head}`;
-  process.stdout.write(`humanonly-gate: checked ${what} against ${paths.length} declared human-only paths — none touched.\n`);
+  process.stdout.write(`humanonly-gate: checked ${what} against ${paths.length} declared human-only paths and the dependency surface — none touched.\n`);
   process.exit(0);
 }
 

@@ -49,6 +49,7 @@ function gateFixture() {
   mkdirSync(join(dir, dirname(GOLDEN_PIN)), { recursive: true });
   copyFileSync(GATE, join(dir, ".github", "scripts", "humanonlygate.mjs"));
   copyFileSync(SET, join(dir, ".github", "scripts", "human-only-paths.json"));
+  copyFileSync(join(ROOT, ".github", "scripts", "dependency-surface.json"), join(dir, ".github", "scripts", "dependency-surface.json"));
   writeFileSync(join(dir, "base.txt"), "base\n");
   git(["add", "-A"]);
   git(["commit", "-q", "-m", "base"]);
@@ -209,6 +210,7 @@ test("the hook refuses an agent commit touching a human-only path, passes a clea
     copyFileSync(join(ROOT, ".githooks", "pre-commit"), join(dir, "pre-commit"));
     copyFileSync(GATE, join(dir, ".github", "scripts", "humanonlygate.mjs"));
     copyFileSync(SET, join(dir, ".github", "scripts", "human-only-paths.json"));
+    copyFileSync(join(ROOT, ".github", "scripts", "dependency-surface.json"), join(dir, ".github", "scripts", "dependency-surface.json"));
     writeFileSync(join(dir, "comment-gate", "src", "nocomments.mjs"), "#!/usr/bin/env node\nprocess.exit(0);\n");
     writeFileSync(join(dir, "fakebin", "gitleaks"), "#!/usr/bin/env sh\nexit 0;\n");
     for (const f of ["comment-gate/src/nocomments.mjs", "fakebin/gitleaks", "pre-commit"]) {
