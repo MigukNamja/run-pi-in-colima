@@ -47,3 +47,61 @@ test("#994: bin/side-worktree.sh refuses a missing or unsafe name", () => {
     assert.throws(() => execFileSync("bash", [join(ROOT, "bin/side-worktree.sh"), ...arg], { stdio: "pipe" }), (e) => e.status === 2);
   }
 });
+
+const ENV = (dir) => ({ PATH: process.env.PATH, HOME: dir, GIT_CONFIG_GLOBAL: "/dev/null" });
+const fixture = () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "wtlock-")));
+  const run = (args, cwd = dir) => execFileSync("git", args, { cwd, encoding: "utf8", env: ENV(dir) });
+  run(["init", "-q", "-b", "main"]);
+  run(["-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q", "--allow-empty", "-m", "i"]);
+  return { dir, run };
+};
+
+test("#996: with the repo's hooks a bare git worktree add comes out locked and survives a prune", () => {
+  const { dir, run } = fixture();
+  try {
+    run(["config", "core.hooksPath", join(ROOT, ".githooks")]);
+    run(["worktree", "add", "-q", "--detach", join(dir, "w1")]);
+    run(["worktree", "add", "-q", "-b", "b2", join(dir, "w2")]);
+    rmSync(join(dir, "w1"), { recursive: true });
+    run(["worktree", "prune"]);
+    const list = run(["worktree", "list"]);
+    assert.match(list, /w1 .*locked/);
+    assert.match(list, /w2 .*locked/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#996: the hook leaves an ordinary checkout and the main tree unlocked", () => {
+  const { dir, run } = fixture();
+  try {
+    run(["config", "core.hooksPath", join(ROOT, ".githooks")]);
+    run(["checkout", "-q", "-b", "other"]);
+    assert.doesNotMatch(run(["worktree", "list", "--porcelain"]), /locked/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#997: the launcher sweep locks every unlocked registered worktree, even one whose path is gone", () => {
+  const { dir, run } = fixture();
+  try {
+    run(["worktree", "add", "-q", "--detach", join(dir, "a")]);
+    run(["worktree", "add", "-q", "--detach", join(dir, "b")]);
+    run(["worktree", "add", "-q", "--no-checkout", "--detach", join(dir, "c")]);
+    rmSync(join(dir, "b"), { recursive: true });
+    const fn = execFileSync("sed", ["-n", "/^launcher_lock_worktrees()/,/^}/p", join(ROOT, "bin/lib/launcherlib.sh")], { encoding: "utf8" });
+    execFileSync("bash", ["-c", `${fn}\nlauncher_lock_worktrees`], { cwd: dir, env: ENV(dir) });
+    run(["worktree", "prune"]);
+    const list = run(["worktree", "list"]);
+    for (const n of ["a", "b", "c"]) assert.match(list, new RegExp(`/${n} .*locked`));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#997: launcher_preflight runs the sweep before anything that can refuse", () => {
+  const src = readFileSync(join(ROOT, "bin/lib/launcherlib.sh"), "utf8");
+  assert.match(src, /launcher_preflight\(\) \{\n  launcher_lock_worktrees\n/);
+});
