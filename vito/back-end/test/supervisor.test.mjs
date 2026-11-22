@@ -46,7 +46,14 @@ test("a waiting run releases its slot", async () => {
   try {
     const ids = [1, 2, 3, 4].map((n) => supervisor.start(`task ${n}`));
     const file = join(runsDir, ids[0], "record.json");
-    await waitFor(() => existsSync(file) && readFileSync(file, "utf8").includes('"running"'), "the first child's record", 20000);
+    const isRunning = () => {
+      try {
+        return JSON.parse(readFileSync(file, "utf8")).status === "running";
+      } catch {
+        return false;
+      }
+    };
+    await waitFor(isRunning, "the first child's record", 20000);
     writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), status: "waiting" }));
     await waitFor(() => supervisor.activeRunIds.includes(ids[3]), "the queued run to take the freed slot", 20000);
     assert.deepEqual(supervisor.queuedRunIds, []);
