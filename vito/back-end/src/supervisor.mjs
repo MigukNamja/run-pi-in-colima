@@ -12,6 +12,7 @@ import {
   requestArgv,
 } from "../../orchestrator/src/run-queue.mjs";
 import { StewardHttpError, missingModelsMessage, preflightOrchestrator, tailChars } from "./supervisor-errors.mjs";
+import { assertDiskFloor, readVolume } from "./supervisor-disk.mjs";
 import { newLive, reapChild, signalGroup, statusOf, wireChild } from "./supervisor-child.mjs";
 
 export { StewardHttpError, STDERR_CAPTURE_CHARS, missingModelsMessage, preflightOrchestrator, tailChars } from "./supervisor-errors.mjs";
@@ -38,6 +39,7 @@ export class Supervisor {
   #pumpTimer = null;
   #maxConcurrent;
   #failures = new Map();
+  #readVolume;
 
   constructor({
     runsDir,
@@ -54,7 +56,9 @@ export class Supervisor {
     err = process.stderr,
     onChildExit = null,
     maxConcurrent = MAX_CONCURRENT_RUNS,
+    readVolumeImpl = readVolume,
   }) {
+    this.#readVolume = readVolumeImpl;
     this.#maxConcurrent = maxConcurrent;
     this.#runsDir = runsDir;
     this.#repoRoot = repoRoot;
@@ -93,6 +97,7 @@ export class Supervisor {
   }
 
   start(task, options = {}) {
+    assertDiskFloor(this.#runsDir, this.#readVolume);
     this.#preflight({ repoRoot: this.#repoRoot, command: this.#command, spawnSyncImpl: this.#spawnSyncImpl });
     const id = makeRunId();
     const slotFree = this.#freeSlots() > 0 && this.queuedRunIds.length === 0;
