@@ -84,7 +84,7 @@ export function candidateRedNames(failing) {
 }
 
 export function declareCandidateRed({ root, cand, record, failing, gate, createSandbox, sandbox, hooks, now, errOut, outboxDir, state, turn }) {
-  const fresh = declaredRedBaseline(root, candidateContainerRecord({ record, cand }));
+  const fresh = declaredRedBaseline(root, { ...candidateContainerRecord({ record, cand }), hostCensus: record.host?.census ?? {} });
   const prior = state?.declaredRed ?? null;
   const declared = {
     ...fresh,

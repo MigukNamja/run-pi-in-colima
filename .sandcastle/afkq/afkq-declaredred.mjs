@@ -19,6 +19,7 @@ export function declaredRedBaseline(root, record) {
     verdict: record?.verdict ?? null,
     steps: [...base.steps].sort(),
     tests: [...base.tests].sort(),
+    hostCensus: record?.hostCensus ?? {},
     at: record?.ranAt ?? null,
   };
 }
@@ -38,11 +39,12 @@ export function writeDeclaredRed(root, baseline, { issueNumber, firstFailure, so
 
 export function declaredRedCheck({ root, gate, createSandbox, sandbox, hooks, now, errOut, outboxDir, baseline }) {
   const declared = { steps: new Set(baseline.steps), tests: new Set(baseline.tests) };
+  const hostBaseline = baseline.hostCensus && Object.keys(baseline.hostCensus).length > 0 ? { record: { census: baseline.hostCensus } } : null;
   return async ({ commit }) => {
     if (!commit) return { grown: ["the landing candidate had no commit for the container check (fail closed)"] };
     let res = null;
     try {
-      res = await runContainerProbe({ root, sandbox, hooks, gate, createSandbox, baseline: null, now, errOut, outboxDir, baseSha: commit, checkOnly: true });
+      res = await runContainerProbe({ root, sandbox, hooks, gate, createSandbox, baseline: hostBaseline, now, errOut, outboxDir, baseSha: commit, checkOnly: true });
     } catch (e) {
       return { grown: [`the container check could not run (${e?.message ?? e}) — a check that cannot say "not worse" cannot authorize a landing`] };
     }
