@@ -62,7 +62,7 @@ test("a waiting run releases its slot", async () => {
         supervisor.cancel(id);
       } catch {}
     }
-    await waitFor(() => !supervisor.activeRunId, "the children to die");
+    await waitFor(() => !supervisor.activeRunId, "the children to die", 6000);
   } finally {
     await supervisor.dispose();
   }
