@@ -12,7 +12,7 @@ test("#936 the allowlist names exactly llmproxy and every entry carries a real r
 test("#936 reachable entries expand per proxy port and the probe script has one verdict line per entry", () => {
   const entries = probeEntries(loadEgressAllowlist(), [8081, 8082], "172.22.0.1");
   assert.deepEqual(entries.map((e) => e.id).slice(0, 2), ["llmproxy:8081", "llmproxy:8082"]);
-  assert.equal(probeScript(entries).split("\n").length, entries.length);
+  assert.equal(probeScript(entries).split("\n").length, entries.length + 1);
 });
 
 test("#936 a blocked destination that connects fails closed and a missing verdict is unknown", () => {
@@ -35,4 +35,17 @@ test("#936 runEgressProbe runs on the run network and logs one line per host", (
   assert.deepEqual(calls[0].slice(0, 4), ["run", "--rm", "--network", "net-x"]);
   assert.equal(lines.length, entries.length);
   assert.equal(lines[0], "AFK egress: llmproxy:8081 reachable");
+});
+
+test("#936 a blocked verdict carries its rc and first stderr line so a refused launch names the cause", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const entries = [{ id: "dead", test: "timeout 5 bash -c 'exec 3<>/dev/tcp/127.0.0.1/1'", expect: "reachable" }];
+  const out = spawnSync("bash", ["-c", probeScript(entries)], { encoding: "utf8" }).stdout;
+  assert.match(out, /^0 blocked$/m);
+  assert.match(out, /^0 detail rc=1 /m);
+  assert.match(out, /^env uid=/m);
+  const lines = [];
+  runEgressProbe({ runDocker: () => out, network: "n", image: "i", ports: [1], gateway: "10.0.0.1", log: (l) => lines.push(l), allow: { reachable: [{ id: "x", host: "127.0.0.1", ports: 1, reason: "r" }], blocked: [] } });
+  assert.ok(lines.some((l) => /^AFK egress: env uid=/.test(l)));
+  assert.ok(lines.some((l) => /^AFK egress:   detail rc=1 /.test(l)));
 });

@@ -8,7 +8,7 @@ export function loadEgressAllowlist(path = EGRESS_ALLOWLIST_PATH) {
 }
 
 function tcpTest(host, port) {
-  return `timeout 5 bash -c 'exec 3<>/dev/tcp/${host}/${port}' >/dev/null 2>&1`;
+  return `timeout 5 bash -c 'exec 3<>/dev/tcp/${host}/${port}'`;
 }
 
 function expandReachable(allow, ports) {
@@ -18,7 +18,7 @@ function expandReachable(allow, ports) {
 function expandBlocked(allow, gateway) {
   return allow.blocked.map((e) => ({
     id: e.id,
-    test: e.kind === "dns" ? `getent hosts ${e.host} >/dev/null 2>&1` : tcpTest(e.host === "@gateway@" ? gateway : e.host, e.port),
+    test: e.kind === "dns" ? `getent hosts ${e.host}` : tcpTest(e.host === "@gateway@" ? gateway : e.host, e.port),
     expect: "blocked",
   }));
 }
@@ -27,8 +27,14 @@ export function probeEntries(allow, ports, gateway) {
   return [...expandReachable(allow, ports), ...expandBlocked(allow, gateway)];
 }
 
+const PROBE_ENV = 'echo "env uid=$(id -u) tools=$(command -v timeout bash | tr \'\\n\' \' \') llmproxy=$(getent hosts llmproxy | head -n 1) resolv=$(grep -m1 nameserver /etc/resolv.conf)"';
+
+function probeLine(e, i) {
+  return `out=$(${e.test} 2>&1 >/dev/null); rc=$?; if [ $rc -eq 0 ]; then echo "${i} reachable"; else echo "${i} blocked"; echo "${i} detail rc=$rc $(echo "$out" | head -n 1)"; fi`;
+}
+
 export function probeScript(entries) {
-  return entries.map((e, i) => `if ${e.test}; then echo "${i} reachable"; else echo "${i} blocked"; fi`).join("\n");
+  return [PROBE_ENV, ...entries.map(probeLine)].join("\n");
 }
 
 export function parseProbe(entries, out) {
@@ -47,6 +53,11 @@ export function runEgressProbe({ runDocker, network, image, ports, log, gateway,
   const entries = probeEntries(allow, ports, gateway);
   const out = runDocker(["run", "--rm", "--network", network, "--entrypoint", "bash", image, "-c", probeScript(entries)]);
   const results = parseProbe(entries, out);
-  for (const r of results) log(egressLine(r));
+  const detail = String(out).split("\n").filter((l) => /^env |^\d+ detail /.test(l));
+  for (const l of detail.filter((d) => d.startsWith("env "))) log(`AFK egress: ${l}`);
+  for (const r of results) {
+    log(egressLine(r));
+    if (!r.ok) for (const d of detail.filter((l) => l.startsWith(`${entries.indexOf(entries.find((x) => x.id === r.id))} detail `))) log(`AFK egress:   ${d.replace(/^\d+ /, "")}`);
+  }
   return { ok: results.every((r) => r.ok), results };
 }
