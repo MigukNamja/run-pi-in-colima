@@ -70,14 +70,26 @@ afterAll(() => {
 })
 
 it('#516 a POST through the real vite proxy reaches the steward guards as a loopback mutation (400 refusal, not 403)', async () => {
+  const { token } = (await (await fetch(`${viteBase}/api/vito/token`)).json()) as { token: string }
   const res = await fetch(`${viteBase}/api/v1/p/workspace/runs`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', origin: viteBase },
+    headers: { 'content-type': 'application/json', origin: viteBase, 'x-vito-token': token },
     body: JSON.stringify({ task: 'prove the proxy', runner: 'codex' }),
   })
   expect(res.status).toBe(400)
   const body = (await res.json()) as { error: string }
   expect(body.error).toMatch(/runner 'codex' is not wired in the Vito steward/)
+})
+
+it('#967 a loopback POST without the token is refused 403 through the proxy', async () => {
+  const res = await fetch(`${viteBase}/api/v1/p/workspace/runs`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: viteBase },
+    body: '{}',
+  })
+  expect(res.status).toBe(403)
+  const body = (await res.json()) as { error: string }
+  expect(body.error).toMatch(/x-vito-token/)
 })
 
 it('#516 the proxy still forwards a foreign origin so the steward can 403 it', async () => {
