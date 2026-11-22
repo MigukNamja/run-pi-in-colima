@@ -35,7 +35,7 @@ test("#364: the contract's data emitters pin the seam values — one declaration
   assert.equal(seam("seam_sessions_rel"), ".sandcastle/pi-sessions");
   assert.equal(seam("seam_outbox_host_rel"), ".sandcastle/outbox");
   assert.equal(seam("seam_outbox_target"), "/home/agent/outbox");
-  assert.equal(seam("seam_afk_excluded_forwards"), "TAILSCALE_AUTHKEY");
+  assert.equal(seam("seam_afk_excluded_forwards"), "TAILSCALE_AUTHKEY OBSIDIAN_API_KEY");
 });
 
 test("#364: the render-value emitters emit exactly the NAME=VALUE pairs the placeholders resolve", () => {
@@ -65,7 +65,7 @@ test("#364: the render-value emitters emit exactly the NAME=VALUE pairs the plac
   assert.deepEqual(seamLines("seam_afk_wiring_values"), [
     "AFK_OUTBOX_REL=.sandcastle/outbox",
     "AFK_OUTBOX_TARGET=/home/agent/outbox",
-    "AFK_EXCL_FORWARDS=TAILSCALE_AUTHKEY",
+    "AFK_EXCL_FORWARDS=TAILSCALE_AUTHKEY OBSIDIAN_API_KEY",
   ]);
 });
 
@@ -107,8 +107,21 @@ test("#364: the contract's forward names are in the forwardable vocabulary (forw
   const m = src.match(/FORWARDABLE_NAMES = \[([^\]]*)\]/);
   assert.ok(m, ".sandcastle/forwards.mjs lost the FORWARDABLE_NAMES export — re-run bin/init-repo.sh");
   const names = m[1].split(",").map((s) => s.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
-  for (const fwd of ["TAILSCALE_AUTHKEY"]) {
+  for (const fwd of ["TAILSCALE_AUTHKEY", "OBSIDIAN_API_KEY"]) {
     assert.ok(names.includes(fwd),
       `the contract's forward name ${fwd} is not in FORWARDABLE_NAMES (${names.join(", ")}) — the AFK exclude list must only name forwardable env vars`);
+  }
+});
+
+test("#952: every forwardable name is excluded from the AFK sandbox or carries a stated reason", async () => {
+  const { FORWARDABLE_NAMES } = await import("../../../credential-proxy/src/forwards.mjs");
+  const excluded = seam("seam_afk_excluded_forwards").split(" ");
+  const reasons = { GH_TOKEN: "tracked by #937, removed when the ghproxy route lands" };
+  for (const name of ["TAILSCALE_AUTHKEY", "OBSIDIAN_API_KEY"]) {
+    assert.ok(excluded.includes(name), `${name} reaches the AFK sandbox — no key goes directly into it`);
+  }
+  for (const name of FORWARDABLE_NAMES) {
+    assert.ok(excluded.includes(name) || reasons[name],
+      `${name} is forwardable, reaches the AFK sandbox and has no stated reason — exclude it in seam_afk_excluded_forwards or state a reason here`);
   }
 });

@@ -32,6 +32,7 @@ delete process.env.TENSORX_API_KEY;
 const AFK_GH_TOKEN = process.env.GH_TOKEN ?? "";
 delete process.env.GH_TOKEN;
 delete process.env.TAILSCALE_AUTHKEY;
+delete process.env.OBSIDIAN_API_KEY;
 
 if (!existsSync(".sandcastle/models.json")) {
   console.error("ERROR: .sandcastle/models.json missing — run bin/init-repo.sh to provision (it copies your host provider config into the repo).");
@@ -51,7 +52,7 @@ export const template = true;
 
 const AFK_AGENT = pi(process.env.AFK_MODEL || "greenpt/glm-5.3-flash:medium");
 
-const AFK_FORWARDS = await loadForwards({ exclude: ["TAILSCALE_AUTHKEY"] });
+const AFK_FORWARDS = await loadForwards({ exclude: ["TAILSCALE_AUTHKEY", "OBSIDIAN_API_KEY"] });
 if (!Object.keys(AFK_FORWARDS).length) {
   console.error("ERROR: no forwards in the credential-proxy store (" + join(process.env.RPI_PROXY_STORE_DIR ?? DEFAULT_STORE_DIR, "forwards.env") + ") — the store is the one credential source; run bin/bootstrap-store.sh (fresh host) or bin/migrate-proxy-stage1.sh (an old .sandcastle/.env), then re-run bin/afk.sh.");
   process.exit(1);
@@ -59,7 +60,7 @@ if (!Object.keys(AFK_FORWARDS).length) {
 const AFK_PLAN = planEnv({
   declared: Object.keys(AFK_FORWARDS),
   forwards: AFK_FORWARDS,
-  exclude: ["TAILSCALE_AUTHKEY"],
+  exclude: ["TAILSCALE_AUTHKEY", "OBSIDIAN_API_KEY"],
 });
 const PROXY = await startProxyLifecycle();
 const VMGUARD_LOG = join(import.meta.dirname, "logs", "vmguard.log");

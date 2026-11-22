@@ -13,7 +13,7 @@ seam_agents_host_tail()      { printf '%s\n' ".pi/agent/agents"; }
 seam_sessions_rel()          { printf '%s\n' ".sandcastle/pi-sessions"; }
 seam_outbox_host_rel()       { printf '%s\n' ".sandcastle/outbox"; }
 seam_outbox_target()         { printf '%s\n' "$(seam_sandbox_home)/outbox"; }
-seam_afk_excluded_forwards() { printf '%s\n' "TAILSCALE_AUTHKEY"; }
+seam_afk_excluded_forwards() { printf '%s\n' "TAILSCALE_AUTHKEY OBSIDIAN_API_KEY"; }
 
 seam_tui_render_values() {
   printf 'SEAM_SANDBOX_HOME=%s\n' "$(seam_sandbox_home)"
