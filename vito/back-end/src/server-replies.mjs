@@ -37,8 +37,9 @@ export function rejectForeignHost(req) {
 
 const ALLOWED_ORIGINS = [/^https?:\/\/127\.0\.0\.1(?::\d+)?$/, /^https?:\/\/localhost(?::\d+)?$/];
 
-export function rejectCrossOriginMutation(req) {
-  if (!MUTATING.has(req.method ?? "GET")) return;
+const MUTATING = new Set(["POST", "PATCH", "DELETE", "PUT"]);
+
+export function rejectForeignOrigin(req) {
   const origin = req.headers.origin;
   if (origin === undefined) return;
   if (!ALLOWED_ORIGINS.some((pattern) => pattern.test(String(origin)))) {
@@ -46,9 +47,11 @@ export function rejectCrossOriginMutation(req) {
   }
 }
 
-export const TOKEN_HEADER = "x-vito-token";
+export function rejectCrossOriginMutation(req) {
+  if (MUTATING.has(req.method ?? "GET")) rejectForeignOrigin(req);
+}
 
-const MUTATING = new Set(["POST", "PATCH", "DELETE", "PUT"]);
+export const TOKEN_HEADER = "x-vito-token";
 
 export function rejectMissingToken(req, token) {
   if (!MUTATING.has(req.method ?? "GET")) return;

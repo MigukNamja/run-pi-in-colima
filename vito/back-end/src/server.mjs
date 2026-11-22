@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createCockpit } from "./cockpit.mjs";
-import { notFound, rejectCrossOriginMutation, rejectForeignHost, rejectMissingToken, replyJson, failRequest } from "./server-replies.mjs";
+import { notFound, rejectCrossOriginMutation, rejectForeignHost, rejectForeignOrigin, rejectMissingToken, replyJson, failRequest } from "./server-replies.mjs";
 import { stewardConfig } from "./server-config.mjs";
 import { handleRunRoute } from "./server-api.mjs";
 import { handleStart } from "./server-start.mjs";
@@ -82,6 +82,7 @@ async function apiRequest(req, res, ctx, url) {
 
 function handleToken(req, res, ctx) {
   if (req.method !== "GET") throw new StewardHttpError(405, "method not allowed on /api/vito/token");
+  rejectForeignOrigin(req);
   return replyJson(res, 200, { token: ctx.token });
 }
 

@@ -49,6 +49,8 @@ test("every mutation needs the per-boot token; the token is served to loopback G
     assert.equal(foreignWithToken.status, 403);
     const served = await request(port, "GET", "/api/vito/token");
     assert.equal(JSON.parse(served.text).token, steward.token);
+    const foreignRead = await request(port, "GET", "/api/vito/token", { headers: { origin: "https://evil.example" } });
+    assert.equal(foreignRead.status, 403);
     const hostile = await request(port, "GET", "/api/vito/token", { headers: { host: "intranet.example:4400" } });
     assert.equal(hostile.status, 403);
     const ok = await request(port, "POST", "/api/vito/runs", { headers: { ...headers, "x-vito-token": steward.token }, body, token: false });
