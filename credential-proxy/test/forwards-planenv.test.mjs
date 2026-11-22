@@ -30,7 +30,7 @@ test("planEnv: static contract — the runners wire planEnv after the proxy life
     const dieAt = text.indexOf("no forwards in the credential-proxy store");
     const forwardsAt = text.indexOf("await loadForwards");
     const planAt = text.indexOf("= planEnv(");
-    const lifecycleAt = text.indexOf("await startProxyLifecycle()");
+    const lifecycleAt = text.indexOf("await startProxyLifecycle(");
     const deleteAt = text.indexOf(`for (const name of ${plan}.toDelete) delete process.env[name];`);
     const envAt = text.indexOf(envLine);
     assert.ok(dieAt > -1 && dieAt < lifecycleAt, `${file}: the missing-manifest die must fail fast before the proxy lifecycle starts (process.exit would leak a running proxy)`);

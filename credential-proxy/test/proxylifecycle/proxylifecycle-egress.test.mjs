@@ -39,7 +39,7 @@ test("#936 runEgressProbe runs on the run network and logs one line per host", (
 
 test("#936 a blocked verdict carries its rc and first stderr line so a refused launch names the cause", async () => {
   const { spawnSync } = await import("node:child_process");
-  const entries = [{ id: "dead", test: "timeout 5 bash -c 'exec 3<>/dev/tcp/127.0.0.1/1'", expect: "reachable" }];
+  const entries = [{ id: "dead", test: "bash -c 'exec 3<>/dev/tcp/127.0.0.1/1'", expect: "reachable" }];
   const out = spawnSync("bash", ["-c", probeScript(entries)], { encoding: "utf8" }).stdout;
   assert.match(out, /^0 blocked$/m);
   assert.match(out, /^0 detail rc=1 /m);
@@ -60,8 +60,8 @@ test("#936 a reachable entry retries until a late listener answers and a blocked
   const late = createServer((c) => c.end());
   setTimeout(() => late.listen(port, "127.0.0.1"), 1500);
   const entries = [
-    { id: "late", test: `timeout 5 bash -c 'exec 3<>/dev/tcp/127.0.0.1/${port}'`, expect: "reachable" },
-    { id: "never", test: "timeout 5 bash -c 'exec 3<>/dev/tcp/127.0.0.1/1'", expect: "blocked" },
+    { id: "late", test: `bash -c 'exec 3<>/dev/tcp/127.0.0.1/${port}'`, expect: "reachable" },
+    { id: "never", test: "bash -c 'exec 3<>/dev/tcp/127.0.0.1/1'", expect: "blocked" },
   ];
   const t0 = Date.now();
   const r = await new Promise((res) => { let o = ""; const p = spawn("bash", ["-c", probeScript(entries)]); p.stdout.on("data", (d) => (o += d)); p.on("close", () => res(o)); });
