@@ -62,7 +62,7 @@ const AFK_PLAN = planEnv({
   forwards: AFK_FORWARDS,
   exclude: ["TAILSCALE_AUTHKEY", "OBSIDIAN_API_KEY"],
 });
-const PROXY = await startProxyLifecycle(process.env.AFK_INTERNAL_NETWORK === "1" ? { internalNetwork: true, egressProbe: { image: "sandcastle:fixture-afk", log: console.log } } : {});
+const PROXY = await startProxyLifecycle(process.env.AFK_INTERNAL_NETWORK === "0" ? {} : { internalNetwork: true, egressProbe: { image: "sandcastle:fixture-afk", log: console.log } });
 const VMGUARD_LOG = join(import.meta.dirname, "logs", "vmguard.log");
 const vmGuard = startVmGuard({
   network: PROXY.network,

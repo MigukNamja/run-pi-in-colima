@@ -14,8 +14,8 @@ const EGRESS_ALLOWLIST = {
     { "id": "internet-dns", "kind": "dns", "host": "example.com", "reason": "an external name must not resolve, so DNS is no exfiltration channel" },
     { "id": "github", "kind": "tcp", "host": "140.82.112.3", "port": 443, "reason": "the sandbox is read-nothing toward GitHub since #937; landing and issue writes stay host-side" },
     { "id": "host-gateway", "kind": "tcp", "host": "host.docker.internal", "port": 80, "reason": "host-local services are reached by the sidecar only, never by agent turns" },
-    { "id": "gateway-ssh", "kind": "tcp", "host": "@gateway@", "port": 22, "reason": "the internal network's own gateway address answered on 22 from the sandbox side (the colima VM's sshd) until the network was created with an isolated gateway mode; it must stay shut" },
-    { "id": "gateway-docker", "kind": "tcp", "host": "@gateway@", "port": 2375, "reason": "a Docker API reachable on the network gateway would hand an agent turn the host's containers" },
+    { "id": "gateway-ssh", "kind": "tcp", "host": "@gateway@", "port": 22, "reason": "the address .1 of the run subnet is where an ordinary Docker network puts its host-side gateway, which answered on 22 (the colima VM sshd) until the network was created isolated; on the isolated network .1 is the sidecar, and neither may expose a shell" },
+    { "id": "gateway-docker", "kind": "tcp", "host": "@gateway@", "port": 2375, "reason": "a Docker API on the .1 address of the run subnet would hand an agent turn the host containers, so the probe keeps proving that nothing answers on 2375 there" },
     { "id": "internet-ipv6", "kind": "tcp", "host": "2606:4700:4700::1111", "port": 443, "reason": "the IPv6 path must be shut as well as IPv4" }
   ]
 };

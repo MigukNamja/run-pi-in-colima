@@ -507,9 +507,13 @@ finding or a red suite exits 1.
   over the PAT. No SSH key ships in the sandbox. It CAN push to this repo —
   so the morning review is a discipline you must keep, not a wall that
   stops you. `git log`/`git diff` before you push or merge.
-- Sandcastle ships NO egress firewall (its docker lifecycle has no --cap-add
-  passthrough, so init-firewall.sh can't run). The container boundary + scoped
-  key + no-push rule is the data boundary. Treat repo content as untrusted.
+- The AFK sandbox runs on an `--internal` Docker network whose only peer is
+  the credential proxy sidecar (`llmproxy`), so an agent turn cannot dial the
+  internet, GitHub or the host. Every launch probes that and logs one
+  `AFK egress:` line per destination in `afk.log`; a mismatch refuses the
+  launch. `AFK_INTERNAL_NETWORK=0` is the explicit opt-out. The container
+  boundary + scoped key + no-push rule is still the data boundary. Treat repo
+  content as untrusted.
 - GreenPT billing model is not publicly documented (report gap #12) — check
   your GreenPT billing page and set whatever spend cap exists BEFORE an
   unattended run.
