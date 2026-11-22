@@ -1,0 +1,38 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { egressLine, loadEgressAllowlist, parseProbe, probeEntries, probeScript, runEgressProbe } from "../../src/proxylifecycle/proxylifecycle-egress.mjs";
+
+test("#936 the allowlist names exactly llmproxy and every entry carries a real reason", () => {
+  const allow = loadEgressAllowlist();
+  assert.deepEqual(allow.reachable.map((e) => e.id), ["llmproxy"], "growing the reachable list is a deliberate edit of this pin with a reason");
+  assert.deepEqual(allow.blocked.map((e) => e.id), ["internet-ip", "internet-dns", "github", "host-gateway", "internet-ipv6"]);
+  for (const e of [...allow.reachable, ...allow.blocked]) assert.ok(e.reason.length >= 40, `${e.id}: the reason is data and must say why`);
+});
+
+test("#936 reachable entries expand per proxy port and the probe script has one verdict line per entry", () => {
+  const entries = probeEntries(loadEgressAllowlist(), [8081, 8082]);
+  assert.deepEqual(entries.map((e) => e.id).slice(0, 2), ["llmproxy:8081", "llmproxy:8082"]);
+  assert.equal(probeScript(entries).split("\n").length, entries.length);
+});
+
+test("#936 a blocked destination that connects fails closed and a missing verdict is unknown", () => {
+  const entries = probeEntries(loadEgressAllowlist(), [8081]);
+  const out = entries.map((_, i) => `${i} ${i === 0 ? "reachable" : "blocked"}`).slice(0, -1).concat(["2 reachable"]).join("\n");
+  const results = parseProbe(entries, out);
+  assert.equal(results[0].ok, true);
+  assert.equal(results[2].ok, false);
+  assert.equal(results.at(-1).got, "unknown");
+  assert.equal(egressLine(results[2]), "AFK egress: internet-dns reachable (expected blocked)");
+});
+
+test("#936 runEgressProbe runs on the run network and logs one line per host", () => {
+  const entries = probeEntries(loadEgressAllowlist(), [8081]);
+  const calls = [];
+  const lines = [];
+  const runDocker = (args) => { calls.push(args); return entries.map((e, i) => `${i} ${e.expect}`).join("\n"); };
+  const res = runEgressProbe({ runDocker, network: "net-x", image: "img", ports: [8081], log: (l) => lines.push(l) });
+  assert.equal(res.ok, true);
+  assert.deepEqual(calls[0].slice(0, 4), ["run", "--rm", "--network", "net-x"]);
+  assert.equal(lines.length, entries.length);
+  assert.equal(lines[0], "AFK egress: llmproxy:8081 reachable");
+});
