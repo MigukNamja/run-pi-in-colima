@@ -151,7 +151,7 @@ AFKRUNLOG_FOLLOWER_EOF
 afkrunlog_follower_pipeline() {
   afkrunlog_mark_stage \
     | awk $AFKRUNLOG_AWK_W -v mode=select -v titlemap="$titlemap" -f "$awkawk" \
-    | tee -a "$logfile" \
+    | tee "/dev/fd/$AFKRUNLOG_LOGFD" \
     | { awk $AFKRUNLOG_AWK_W -v mode=console -f "$awkawk"; touch "$drained"; }
 }
 
@@ -175,7 +175,7 @@ afkrunlog_follower_launch() {
 }
 
 afkrunlog_exec() {
-  "$@" > >(tee -a "$AFKRUNLOG_ERRCAP" | awk $AFKRUNLOG_AWK_W -v titlemap="$titlemap" -f "$awkawk" | tee -a "$logfile" | awk $AFKRUNLOG_AWK_W -v mode=console -f "$awkawk"; touch "$outdone") 2> >(tee -a "$AFKRUNLOG_ERRCAP" | awk $AFKRUNLOG_AWK_W -v titlemap="$titlemap" -f "$awkawk" | tee -a "$logfile" | awk $AFKRUNLOG_AWK_W -v mode=console -f "$awkawk" >&2; touch "$donef")
+  "$@" > >(tee -a "$AFKRUNLOG_ERRCAP" | awk $AFKRUNLOG_AWK_W -v titlemap="$titlemap" -f "$awkawk" | tee "/dev/fd/$AFKRUNLOG_LOGFD" | awk $AFKRUNLOG_AWK_W -v mode=console -f "$awkawk"; touch "$outdone") 2> >(tee -a "$AFKRUNLOG_ERRCAP" | awk $AFKRUNLOG_AWK_W -v titlemap="$titlemap" -f "$awkawk" | tee "/dev/fd/$AFKRUNLOG_LOGFD" | awk $AFKRUNLOG_AWK_W -v mode=console -f "$awkawk" >&2; touch "$donef") {AFKRUNLOG_LOGFD}>&-
 }
 
 afk_run_logged() {
@@ -194,11 +194,15 @@ afk_run_logged() {
   local watch_pid rc _naps
   afkrunlog_presz_snapshot "$presz"
   _naps="$(afkrunlog_nap_slice "$AFKRUNLOG_POLL" "$AFKRUNLOG_DRAIN_TICK")" || _naps="1 0.100000"
+  local logdone="$AFKRUNLOG_WORK/log-written"
+  exec {AFKRUNLOG_LOGFD}> >(tee -a "$logfile" >/dev/null; touch "$logdone")
   afkrunlog_follower_launch 2>>"$logfile" &
   watch_pid=$!
   rc=0
   afkrunlog_exec "$@" || rc=$?
   afkrunlog_stop_follower
+  exec {AFKRUNLOG_LOGFD}>&-
+  afkrunlog_drain_wait "$logdone"
   return "$rc"
 }
 
