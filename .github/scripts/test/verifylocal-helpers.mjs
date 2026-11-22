@@ -106,6 +106,7 @@ function withFakeRepowise(fn, status = 0, fakeBody = "") {
             PATH: `${bin}:/usr/bin:/bin`,
             FAKE_RW_LOG: log,
             VERIFY_BASE: "main",
+            VERIFY_HEAD: "",
             ...extraEnv,
           },
         }),
