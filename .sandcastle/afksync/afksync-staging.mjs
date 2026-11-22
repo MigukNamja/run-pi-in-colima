@@ -9,7 +9,7 @@ import { reportRefused } from "./afksync-reconcile.mjs";
 export const GATE_STAGING_ENV = "AFK_GATE_STAGING";
 
 export function gateStagingFromEnv(env = process.env) {
-  return !["0", "false", "off", "no"].includes(String(env[GATE_STAGING_ENV] ?? "").trim().toLowerCase());
+  return ["1", "true", "on", "yes"].includes(String(env[GATE_STAGING_ENV] ?? "").trim().toLowerCase());
 }
 
 export function conflictResult(commits, pinnedMain, detail) {

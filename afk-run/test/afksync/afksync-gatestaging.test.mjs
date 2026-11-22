@@ -43,8 +43,8 @@ async function gate(h, opts = {}) {
   return { r, text };
 }
 
-test("#823 the flag defaults on and reads AFK_GATE_STAGING", () => {
-  assert.equal(gateStagingFromEnv({}), true);
+test("#823 the flag defaults off and reads AFK_GATE_STAGING", () => {
+  assert.equal(gateStagingFromEnv({}), false);
   assert.equal(gateStagingFromEnv({ AFK_GATE_STAGING: "0" }), false);
   assert.equal(gateStagingFromEnv({ AFK_GATE_STAGING: "1" }), true);
   assert.equal(gateStagingFromEnv({ AFK_GATE_STAGING: "true" }), true);
