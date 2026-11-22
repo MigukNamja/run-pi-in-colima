@@ -261,7 +261,10 @@
         "loc_per_fn": 13
       },
       "shipmanifest": {
-        "loc_per_fn": 14
+        "loc_per_fn": 13
+      },
+      "shipmanifest_test": {
+        "loc": 8
       },
       "smoke": {
         "loc_per_fn": 8

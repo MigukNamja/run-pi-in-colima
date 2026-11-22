@@ -87,6 +87,7 @@
     "servers": 30,
     "shipgate": 10,
     "shipmanifest": 40,
+    "shipmanifest_test": 41,
     "smoke": 10,
     "stage": 10,
     "staged": 30,

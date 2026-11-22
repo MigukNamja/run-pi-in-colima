@@ -152,16 +152,27 @@ shipmanifest_remove_entry() {
   esac
 }
 
-shipmanifest_remove() {
-  local f gen
-  gen="$(shipmanifest_required "$PWD" required)" || return 1
-  for f in ${SHIPMANIFEST_ENTRIES[@]+"${SHIPMANIFEST_ENTRIES[@]}"} $gen; do
+shipmanifest_remove_files() {
+  local f
+  for f in "$@"; do
     shipmanifest_remove_entry "$f" || true
   done
-  for f in ${SHIPMANIFEST_ENTRIES[@]+"${SHIPMANIFEST_ENTRIES[@]}"} $gen; do
+}
+
+shipmanifest_prune_dirs() {
+  local f
+  for f in "$@"; do
     case "$f" in
       bin/lib/*/*) rmdir "${f%/*}" 2>/dev/null || true ;;
     esac
   done
   rmdir bin/lib 2>/dev/null || true
+}
+
+shipmanifest_remove() {
+  local gen entries
+  gen="$(shipmanifest_required "$PWD" required)" || return 1
+  entries=(${SHIPMANIFEST_ENTRIES[@]+"${SHIPMANIFEST_ENTRIES[@]}"} $gen)
+  shipmanifest_remove_files "${entries[@]}"
+  shipmanifest_prune_dirs "${entries[@]}"
 }
