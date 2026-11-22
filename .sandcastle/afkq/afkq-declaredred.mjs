@@ -40,8 +40,7 @@ export function writeDeclaredRed(root, baseline, { issueNumber, firstFailure, so
 
 export function hostBaselineFor(root, baseline) {
   const own = baseline?.hostCensus ?? {};
-  if (Object.keys(own).length > 0) return { record: { census: own } };
-  const census = readPriorBaseline(root)?.census ?? {};
+  const census = { ...(readPriorBaseline(root)?.census ?? {}), ...own };
   return Object.keys(census).length > 0 ? { record: { census } } : null;
 }
 

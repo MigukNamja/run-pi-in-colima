@@ -19,5 +19,16 @@ test("a baseline without a host census falls back to the host baseline record", 
   mkdirSync(join(root, ".sandcastle"));
   writeFileSync(join(root, ".sandcastle", "host-baseline.json"), JSON.stringify({ census: { runpath: { outcome: "pass" } } }));
   assert.deepEqual(hostBaselineFor(root, {}).record.census, { runpath: { outcome: "pass" } });
-  assert.deepEqual(hostBaselineFor(root, { hostCensus: { a: { outcome: "pass" } } }).record.census, { a: { outcome: "pass" } });
+  assert.deepEqual(hostBaselineFor(root, { hostCensus: { a: { outcome: "pass" } } }).record.census, { a: { outcome: "pass" }, runpath: { outcome: "pass" } });
+});
+
+test("a partial host census is completed from the host baseline record", async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { hostBaselineFor } = await import("../src/afkq/afkq-declaredred.mjs");
+  const root = mkdtempSync(join(tmpdir(), "hb-"));
+  mkdirSync(join(root, ".sandcastle"));
+  writeFileSync(join(root, ".sandcastle", "host-baseline.json"), JSON.stringify({ census: { runpath: { outcome: "pass" }, a: { outcome: "fail" } } }));
+  assert.deepEqual(hostBaselineFor(root, { hostCensus: { a: { outcome: "pass" } } }).record.census, { runpath: { outcome: "pass" }, a: { outcome: "pass" } });
 });
