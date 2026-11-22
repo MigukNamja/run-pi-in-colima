@@ -139,3 +139,12 @@ test("sortNewestFirst breaks createdAt ties by id descending", () => {
     "20261108-235900-aa",
   ]);
 });
+
+
+test("listRunRows orders queued rows with equal createdAt by id", () => {
+  const runsDir = mkdtempSync(join(tmpdir(), "steward-qcov-"));
+  for (const id of ["b", "a"]) writeRunRecord(runsDir, createRunRecord({ runId: id, task: id, createdAt: "2026-01-01T00:00:00Z" }));
+  assert.deepEqual(listRunRows(runsDir).map((r) => r.id).sort(), ["a", "b"]);
+  const queued = listRunRows(runsDir).filter((r) => r.status === "queued");
+  assert.equal(queued.length, 2);
+});

@@ -1,9 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { StewardHttpError } from "../src/supervisor.mjs";
+import { StewardHttpError, Supervisor } from "../src/supervisor.mjs";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { copyPendingAttachments, readRecordsTolerant } from "../../orchestrator/src/run-queue.mjs";
+import { statusOf } from "../src/supervisor-child.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { enqueueRun } from "../../orchestrator/src/run-queue.mjs";
-import { existsSync, join, makeSetup, readFileSync, waitFor } from "./supervisor-fixture.mjs";
+import { existsSync, join, makeSetup, readFileSync, sink, waitFor } from "./supervisor-fixture.mjs";
 
 test("start spawns a detached child with the task and a --run-id flag", async () => {
   const { supervisor, runsDir } = makeSetup();
@@ -125,4 +129,39 @@ test("start without options spawns exactly the base argv — no empty flags", as
   } finally {
     await supervisor.dispose();
   }
+});
+
+
+function tmp() {
+  return mkdtempSync(join(tmpdir(), "steward-qcov-"));
+}
+
+test("readRecordsTolerant skips a torn record and statusOf reports null for it", () => {
+  const runsDir = tmp();
+  enqueueRun(runsDir, { runId: "good", task: "t" });
+  mkdirSync(join(runsDir, "torn"), { recursive: true });
+  writeFileSync(join(runsDir, "torn", "record.json"), "{");
+  assert.deepEqual(readRecordsTolerant(runsDir).map((r) => r.id), ["good"]);
+  assert.equal(statusOf(runsDir, "torn"), null);
+  assert.equal(statusOf(runsDir, "good"), "queued");
+});
+
+test("copyPendingAttachments copies each source under an indexed name", () => {
+  const runsDir = tmp();
+  const src = join(tmp(), "a.txt");
+  writeFileSync(src, "hello");
+  const [target] = copyPendingAttachments(runsDir, "r1", [src]);
+  assert.match(target, /pending\/0-a\.txt$/);
+  assert.equal(readFileSync(target, "utf8"), "hello");
+});
+
+test("a queued run whose spawn throws is reported on stderr", () => {
+  const runsDir = tmp();
+  const err = sink();
+  const supervisor = new Supervisor({
+    runsDir, spawnOnePath: "x", repoRoot: runsDir, command: process.execPath, preflight: () => {},
+    spawnImpl: () => { throw new Error("spawn exploded"); }, env: {}, out: sink(), err,
+  });
+  supervisor.start("task");
+  assert.match(err.text, /could not start queued run .* spawn exploded/);
 });
