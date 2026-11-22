@@ -13,7 +13,7 @@ guard	await startupGuard({ repoRoot: resolve(import.meta.dirname, "..") });
 forwards	const AFK_FORWARDS = await loadForwards({ exclude: @EXCL_JS@ });
 noforwards	if (!Object.keys(AFK_FORWARDS).length) {
 plan	const AFK_PLAN = planEnv({
-proxy	const PROXY = await startProxyLifecycle();
+proxy	const PROXY = await startProxyLifecycle({ internalNetwork: true, egressProbe: { image: "@IMAGE@", log: console.log } });
 vmlog	const VMGUARD_LOG = join(import.meta.dirname, "logs", "vmguard.log");
 vmopen	const vmGuard = startVmGuard({
 vmnet	  network: PROXY.network,

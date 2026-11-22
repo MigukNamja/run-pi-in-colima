@@ -140,3 +140,41 @@ test("startProxyLifecycle: the default network stays non-internal with a single 
     f.dispose();
   }
 });
+
+function withProbe(base, verdict) {
+  const wrapped = (args) => (args[0] === "run" ? verdict(args) : base(args));
+  wrapped.calls = base.calls;
+  return wrapped;
+}
+
+test("startProxyLifecycle: egressProbe logs one line per host after the sidecar starts and passes when every verdict matches", async () => {
+  const f = lifeFixture();
+  try {
+    const base = fakeDockerFor(f.cfgText);
+    const docker = withProbe(base, (args) => args[args.length - 1].split("\n").map((_, i) => `${i} ${i === 0 ? "reachable" : "blocked"}`).join("\n"));
+    const lines = [];
+    const life = await startProxyLifecycle({ storeDir: f.storeDir, docker, noSignalHandlers: true, internalNetwork: true, egressProbe: { image: "img", log: (l) => lines.push(l) } });
+    assert.equal(lines[0], "AFK egress: llmproxy:8081 reachable");
+    assert.ok(lines.length > 1 && lines.slice(1).every((l) => l.endsWith(" blocked")));
+    await life.teardown();
+  } finally {
+    f.dispose();
+  }
+});
+
+test("startProxyLifecycle: a blocked destination that connects refuses the start and tears the sidecar down", async () => {
+  const f = lifeFixture();
+  try {
+    const base = fakeDockerFor(f.cfgText);
+    const docker = withProbe(base, (args) => args[args.length - 1].split("\n").map((_, i) => `${i} reachable`).join("\n"));
+    const lines = [];
+    await assert.rejects(
+      () => startProxyLifecycle({ storeDir: f.storeDir, docker, noSignalHandlers: true, internalNetwork: true, egressProbe: { image: "img", log: (l) => lines.push(l) } }),
+      /egress probe failed/,
+    );
+    assert.ok(lines.some((l) => /reachable \(expected blocked\)/.test(l)));
+    assert.ok(base.calls.some((c) => c[0] === "rm"), "the sidecar is removed on refusal");
+  } finally {
+    f.dispose();
+  }
+});

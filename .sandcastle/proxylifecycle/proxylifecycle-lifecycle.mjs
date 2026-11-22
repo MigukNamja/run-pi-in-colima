@@ -13,6 +13,7 @@ import {
   resolveStoreDir,
 } from "./proxylifecycle-shared.mjs";
 import { dockerCli, dockerOut, sleep } from "./proxylifecycle-docker.mjs";
+import { runEgressProbe } from "./proxylifecycle-egress.mjs";
 import { loadStoreWithKeys } from "./proxylifecycle-store.mjs";
 import { haproxyConfig } from "./proxylifecycle-config.mjs";
 import { describeFailedStart, verifyCopiedConfig } from "./proxylifecycle-postmortem.mjs";
@@ -107,6 +108,15 @@ function proxyHandle({ store, runId, networkName, containerName, configDir, tear
   };
 }
 
+async function proveEgress(runDocker, probe, { network, store, teardown }) {
+  if (!probe) return;
+  const ports = Object.values(store.providers).map((p) => p.port);
+  const { ok } = runEgressProbe({ runDocker: (a) => String(runDocker(a)), network, image: probe.image, ports, log: probe.log });
+  if (ok) return;
+  await teardown();
+  throw new ProxyConfigError("the sandbox egress probe failed: a blocked destination was reachable or an allowed one was not — the AFK egress lines above name each");
+}
+
 export async function startProxyLifecycle(opts = {}) {
   const storeDir = resolveStoreDir(opts.storeDir);
   const runDocker = opts.docker ?? dockerCli;
@@ -123,6 +133,7 @@ export async function startProxyLifecycle(opts = {}) {
     throw e;
   }
   installSignalTeardown(teardown, opts);
+  await proveEgress(runDocker, opts.egressProbe, { network: networkName, store, teardown });
   return proxyHandle({ store, runId, networkName, containerName, configDir, teardown });
 }
 
