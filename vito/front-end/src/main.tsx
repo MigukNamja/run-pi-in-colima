@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client'
 import { setApiBaseUrl } from '@open-mercato/cezar-api-client'
 import { App } from './app'
 import './styles/index.css'
-import { installStewardToken } from './lib/steward-token'
 
 /**
  * Where the API lives, resolved before anything can fetch.
@@ -23,7 +22,6 @@ function resolveApiBase(): string {
 }
 
 setApiBaseUrl(resolveApiBase())
-installStewardToken()
 
 const container = document.getElementById('root')
 if (!container) throw new Error('cezar: #root container is missing from index.html')
