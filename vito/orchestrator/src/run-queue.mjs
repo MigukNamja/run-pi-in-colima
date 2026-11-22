@@ -1,12 +1,12 @@
 import { copyFileSync, mkdirSync } from "node:fs";
 import { basename, join } from "node:path";
-import { createRunRecord, listRunIds, readRunRecord, TERMINAL_STATUSES, transitionRunRecord, writeRunRecord } from "./run-record.mjs";
+import { createRunRecord, listRunIds, readRunRecord, transitionRunRecord, writeRunRecord } from "./run-record.mjs";
 
 export const MAX_CONCURRENT_RUNS = 3;
 
 export const SLOT_RELEASING_STATUSES = ["waiting", "review"];
 
-export const PENDING_DIR_NAME = "pending";
+const PENDING_DIR_NAME = "pending";
 
 export function readRecordsTolerant(runsDir) {
   return listRunIds(runsDir).flatMap((id) => {
@@ -22,10 +22,6 @@ export function queueOrder(records) {
   return records
     .filter((record) => record.status === "queued")
     .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)) || String(a.id).localeCompare(String(b.id)));
-}
-
-export function holdsSlot(record) {
-  return record.status === "running";
 }
 
 export function copyPendingAttachments(runsDir, runId, sources) {
@@ -63,14 +59,9 @@ export function requestArgv(record) {
   return argv;
 }
 
-export function queuePositions(runsDir) {
-  return new Map(queueOrder(readRecordsTolerant(runsDir)).map((record, index) => [record.id, index + 1]));
-}
-
 export function reconcileRuns(runsDir, { isOwned = () => false } = {}) {
   const interrupted = [];
   for (const record of readRecordsTolerant(runsDir)) {
-    if (TERMINAL_STATUSES.includes(record.status) || record.status === "queued") continue;
     if (record.status !== "running" || isOwned(record.id)) continue;
     writeRunRecord(runsDir, transitionRunRecord(record, "failed", { exitReason: "interrupted: the steward restarted while this run was live" }));
     interrupted.push(record.id);

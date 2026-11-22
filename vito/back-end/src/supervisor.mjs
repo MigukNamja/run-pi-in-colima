@@ -134,8 +134,12 @@ export class Supervisor {
     let free = this.#freeSlots();
     for (const id of this.queuedRunIds) {
       if (free <= 0) break;
-      this.#spawnQueued(readRunRecord(this.#runsDir, id));
-      free -= 1;
+      try {
+        this.#spawnQueued(readRunRecord(this.#runsDir, id));
+        free -= 1;
+      } catch (e) {
+        this.#err.write(`steward: could not start queued run ${id} — ${e?.message ?? e}\n`);
+      }
     }
   }
 
