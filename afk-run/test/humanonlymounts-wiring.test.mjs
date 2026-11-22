@@ -16,7 +16,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { humanOnlyMounts, humanOnlySandbox, reviewChainMounts, SANDBOX_ROOT, SET_REL } from "../src/humanonlymounts.mjs";
+import { humanOnlyMounts, lockfileMounts, humanOnlySandbox, reviewChainMounts, SANDBOX_ROOT, SET_REL } from "../src/humanonlymounts.mjs";
 
 function chainFixture(repoDir) {
   const home = mkdtempSync(join(tmpdir(), "chainhome-"));
@@ -41,6 +41,9 @@ function fixtureRepo({ declared, files = [], dirs = [] }) {
   git("config", "user.email", "t@t");
   git("config", "user.name", "t");
   writeFileSync(join(dir, "base.txt"), "base\n");
+  mkdirSync(join(dir, "vito", "front-end"), { recursive: true });
+  writeFileSync(join(dir, "package-lock.json"), "{}\n");
+  writeFileSync(join(dir, "vito", "front-end", "package-lock.json"), "{}\n");
   for (const d of dirs) mkdirSync(join(dir, d), { recursive: true });
   for (const f of files) {
     mkdirSync(dirname(join(dir, f)), { recursive: true });
@@ -87,7 +90,7 @@ test("#698: the provider wrapper hands the real factory the locks appended to th
     assert.equal(calls[0].imageName, "img");
     assert.equal(calls[0].network, "net");
     assert.deepEqual(calls[0].mounts[0], outbox, "the runner's own mounts stay first and unchanged");
-    assert.deepEqual(calls[0].mounts.slice(1), [{ hostPath: join(repo.dir, "lib"), sandboxPath: `${SANDBOX_ROOT}/lib`, readonly: true }, ...reviewChainMounts({ tree: repo.dir, home })]);
+    assert.deepEqual(calls[0].mounts.slice(1), [{ hostPath: join(repo.dir, "lib"), sandboxPath: `${SANDBOX_ROOT}/lib`, readonly: true }, ...lockfileMounts({ tree: repo.dir }), ...reviewChainMounts({ tree: repo.dir, home })]);
   } finally {
     repo.cleanup();
   }

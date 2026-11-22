@@ -29,7 +29,7 @@ import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { humanOnlySetting } from "./afkq/afkq-settings.mjs";
+import { DEPENDENCY_LOCKFILES, humanOnlySetting } from "./afkq/afkq-settings.mjs";
 
 export const SET_REL = ".github/scripts/human-only-paths.json";
 export const SANDBOX_ROOT = "/home/agent/workspace";
@@ -90,6 +90,15 @@ export function humanOnlyMounts({ tree, surface = humanOnlySurface(tree) }) {
   });
 }
 
+export function lockfileMounts({ tree }) {
+  if (typeof tree !== "string" || tree === "") throw new Error("lockfileMounts needs the host tree the lockfiles are read from");
+  return DEPENDENCY_LOCKFILES.map((rel) => {
+    const hostPath = join(tree, rel);
+    if (!existsSync(hostPath)) throw new Error(`lockfile ${rel} is missing from the host tree (${tree}) — refusing a sandbox whose read-only lock would silently drop it`);
+    return { hostPath, sandboxPath: `${SANDBOX_ROOT}/${rel}`, readonly: true };
+  });
+}
+
 export const REVIEW_CHAIN_EXT_REL = ".sandcastle/.pi/extensions";
 export const REVIEW_CHAIN_HINT = "the code-review chain the AFK review gate requires (skill tool, code-review skill, subagent extension, reviewer agent)";
 
@@ -123,7 +132,7 @@ export function humanOnlySandbox({ docker, tree, home, humanOnly, ...options }) 
   const root = tree ?? process.cwd();
   const lockOn = humanOnly ?? humanOnlySetting(process.env.AFK_HUMAN_ONLY).on;
   const locked = lockOn ? humanOnlyMounts({ tree: root }) : [];
-  return docker({ ...options, mounts: [...(options.mounts ?? []), ...locked, ...reviewChainMounts({ tree: root, home })] });
+  return docker({ ...options, mounts: [...(options.mounts ?? []), ...locked, ...lockfileMounts({ tree: root }), ...reviewChainMounts({ tree: root, home })] });
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url)) && process.argv[2] === "--check-review-chain") {

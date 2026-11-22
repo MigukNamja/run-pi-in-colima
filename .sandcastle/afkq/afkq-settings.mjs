@@ -1,3 +1,17 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+export const DEPENDENCY_SURFACE_REL = ".github/scripts/dependency-surface.json";
+
+export function dependencySurfacePaths(tree) {
+  const parsed = JSON.parse(readFileSync(join(tree, DEPENDENCY_SURFACE_REL), "utf8"));
+  const entries = parsed?.paths;
+  if (!Array.isArray(entries) || entries.length === 0) throw new Error(`${DEPENDENCY_SURFACE_REL} declares no paths`);
+  return [...new Set(entries.map((e) => String(typeof e === "string" ? e : e?.path).trim().replace(/^\.\//, "").replace(/\/+$/, "")))];
+}
+
+export const DEPENDENCY_LOCKFILES = ["package-lock.json", "vito/front-end/package-lock.json"];
+
 export const DEFAULT_MAX_TICKETS = 0;
 
 export const DEFAULT_MAX_MINUTES = 720;

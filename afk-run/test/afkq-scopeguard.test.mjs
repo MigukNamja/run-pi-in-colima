@@ -18,6 +18,7 @@ const overlapOf = (...lines) => scopeOverlap(scopeParts(block(...lines)), LOCKED
 function root(paths = LOCKED) {
   const dir = mkdtempSync(join(tmpdir(), "scopeguard-"));
   mkdirSync(join(dir, ".github/scripts"), { recursive: true });
+  writeFileSync(join(dir, ".github/scripts/dependency-surface.json"), JSON.stringify({ paths: [{ path: "package-lock.json" }, { path: "vito/front-end/package-lock.json" }], manifests: [] }));
   if (paths !== null) writeFileSync(join(dir, ".github/scripts/human-only-paths.json"), JSON.stringify({ paths: paths.map((path) => ({ path })) }));
   return { dir, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
@@ -192,6 +193,23 @@ test("#865: a view failure skips without relabeling; an already-human ticket is 
     const pick = await pickNext(human, { repoRoot: r.dir, ...PICK, errOut: sink() });
     assert.equal(pick.picked, false);
     assert.deepEqual([human.edits.length, human.comments.length], [0, 0]);
+  } finally {
+    r.done();
+  }
+});
+
+test("#943: a ticket declaring a lockfile is refused, relabeled and commented once, whatever AFK_HUMAN_ONLY says", async () => {
+  const r = root();
+  try {
+    for (const humanOnly of [true, false]) {
+      const gh = fakeGh({ issues: [{ number: 7, title: "deps", body: block("package-lock.json"), labels: ["ready-for-agent"] }, { number: 8, title: "scripts", body: block("package.json") }] });
+      const pick = await pickNext(gh, { repoRoot: r.dir, humanOnly, landed: new Set(), errOut: sink() });
+      assert.equal(pick.issue.number, 8);
+      assert.equal(gh.edits.length, 1);
+      assert.equal(gh.edits[0].addLabel, "ready-for-human");
+      assert.equal(gh.comments.length, 1);
+      assert.match(gh.comments[0].body, /package-lock\.json/);
+    }
   } finally {
     r.done();
   }

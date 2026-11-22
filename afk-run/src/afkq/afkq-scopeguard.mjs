@@ -1,4 +1,5 @@
 import { declaredHumanOnlyPaths } from "../humanonlymounts.mjs";
+import { dependencySurfacePaths } from "./afkq-settings.mjs";
 import { HUMAN_LABEL, READY_LABEL, labelNames } from "./afkq-labels.mjs";
 
 const FENCE_OPEN = /^```paths[ \t]*$/;
@@ -6,6 +7,7 @@ const FENCE_ANY = /^```/;
 const EXCLUDES = /^#\s*excludes:\s*(.*)$/i;
 const GLOB = /[*?[\]]/;
 const MARKER_TAG = "afk-scope-refusal";
+const DEP_MARKER_TAG = "afk-dependency-refusal";
 export const GLOB_REASON = "unsupported glob — declare literal paths";
 
 export const normalizePath = (p) => String(p).trim().replace(/^\.\//, "").replace(/\/+$/, "");
@@ -79,6 +81,18 @@ export function refusalComment({ overlap, errors }) {
   return lines.join("\n");
 }
 
+export function dependencyRefusalComment({ overlap }) {
+  return [
+    `<!-- ${DEP_MARKER_TAG}: ${overlap.join(" | ")} -->`,
+    "No unattended session changes what gets installed, so the AFK night will not pick this ticket: its declared `## Scope` names the dependency surface. Relabeled `ready-for-human`.",
+    "",
+    "Overlapping dependency-surface paths:",
+    ...overlap.map((p) => `- \`${p}\``),
+    "",
+    "Land the dependency change as a human install ticket first, then unblock this story with Blocked by.",
+  ].join("\n");
+}
+
 export function lockedSet(repoRoot, errOut) {
   try {
     return declaredHumanOnlyPaths(repoRoot);
@@ -88,15 +102,15 @@ export function lockedSet(repoRoot, errOut) {
   }
 }
 
-async function postRefusal({ gh, number, comments, body }) {
-  const prior = comments.find((c) => String(c.body ?? "").startsWith(`<!-- ${MARKER_TAG}:`));
+async function postRefusal({ gh, number, comments, body, tag = MARKER_TAG }) {
+  const prior = comments.find((c) => String(c.body ?? "").startsWith(`<!-- ${tag}:`));
   if (!prior) return gh(["issue", "comment", String(number), "--body", body]);
   const id = /issuecomment-(\d+)/.exec(String(prior.url ?? ""))?.[1];
   if (prior.body === body || !id) return null;
   return gh(["api", "-X", "PATCH", `repos/{owner}/{repo}/issues/comments/${id}`, "-f", `body=${body}`]);
 }
 
-export async function refuseTicket({ gh, issue, refusal, errOut }) {
+export async function refuseTicket({ gh, issue, refusal, errOut, dependency = false }) {
   const number = issue.number;
   let view;
   try {
@@ -107,10 +121,16 @@ export async function refuseTicket({ gh, issue, refusal, errOut }) {
   }
   const labels = labelNames(view);
   if (labels.includes(HUMAN_LABEL)) return;
-  errOut.write(`AFK queue: #${number} skipped — its declared scope meets the human-only lock (${[...refusal.overlap, ...refusal.errors].join("; ")})\n`);
+  errOut.write(`AFK queue: #${number} skipped — its declared scope meets the ${dependency ? "dependency surface" : "human-only lock"} (${[...refusal.overlap, ...refusal.errors].join("; ")})\n`);
   try {
     await gh(["issue", "edit", String(number), "--add-label", HUMAN_LABEL, "--remove-label", READY_LABEL]);
-    await postRefusal({ gh, number, comments: view.comments ?? [], body: refusalComment(refusal) });
+    await postRefusal({
+      gh,
+      number,
+      comments: view.comments ?? [],
+      body: dependency ? dependencyRefusalComment(refusal) : refusalComment(refusal),
+      tag: dependency ? DEP_MARKER_TAG : MARKER_TAG,
+    });
   } catch (e) {
     errOut.write(`AFK queue: relabeling or commenting on #${number} for the scope refusal failed (${e?.message ?? e}) — skipped anyway.\n`);
   }
@@ -127,8 +147,30 @@ export async function scopeGuard({ gh, issue, locked, tried, errOut }) {
   return true;
 }
 
+function dependencySet(repoRoot, errOut) {
+  try {
+    return dependencySurfacePaths(repoRoot);
+  } catch (e) {
+    errOut.write(`AFK queue: the dependency surface is unreadable (${e?.message ?? e}) — no scoped ticket is picked in this listing.\n`);
+    return null;
+  }
+}
+
+async function dependencyGuard({ gh, issue, surface, tried, errOut }) {
+  const parts = scopeParts(issue.body);
+  if (parts === null) return false;
+  if (surface === null) return true;
+  const overlap = scopeOverlap({ paths: parts.paths }, surface).overlap;
+  if (overlap.length === 0) return false;
+  tried.add(issue.number);
+  await refuseTicket({ gh, issue, refusal: { overlap, errors: [] }, errOut, dependency: true });
+  return true;
+}
+
 export function scopeFilter({ gh, humanOnly, repoRoot, tried, errOut }) {
-  if (!humanOnly) return async () => false;
-  const locked = lockedSet(repoRoot, errOut);
-  return (issue) => scopeGuard({ gh, issue, locked, tried, errOut });
+  const surface = dependencySet(repoRoot, errOut);
+  const lockedGuard = humanOnly
+    ? ((locked) => (issue) => scopeGuard({ gh, issue, locked, tried, errOut }))(lockedSet(repoRoot, errOut))
+    : async () => false;
+  return async (issue) => (await dependencyGuard({ gh, issue, surface, tried, errOut })) || lockedGuard(issue);
 }
