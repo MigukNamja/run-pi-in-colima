@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
 import { guardNodeOptions } from "../.github/scripts/suite-guard.mjs";
+import { cleanFixtureEnv, createSuiteClone, isRepoRoot, removeSuiteClone, sweepStaleClones } from "../.github/scripts/suiteclone.mjs";
 import { drift, driftRefusal, snapshot } from "../.github/scripts/domainslib/repodrift.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -92,4 +93,48 @@ test("#910 the refusal names every change and the repair", () => {
   assert.match(text, /bare: false -> true/);
   assert.match(text, /git config core\.bare false/);
   assert.match(text, /never export GIT_DIR/);
+});
+
+test("the suite runs in a throwaway clone, so a concurrent merge in the live tree cannot read as drift", () => {
+  const src = readFileSync(join(ROOT, "scripts/test-parallel.mjs"), "utf8");
+  assert.match(src, /runInClone\(/);
+  const dir = createSuiteClone(ROOT);
+  try {
+    assert.notEqual(dir, ROOT);
+    assert.equal(sh(dir, "rev-parse", "HEAD").stdout.trim(), sh(ROOT, "rev-parse", "HEAD").stdout.trim());
+  } finally {
+    removeSuiteClone(dir);
+  }
+});
+
+test("the suite clone carries uncommitted edits, and a non-repo directory is not cloned", () => {
+  const dir = createSuiteClone(ROOT);
+  try {
+    const dirty = sh(ROOT, "diff", "--name-only").stdout.split("\n").filter(Boolean)[0];
+    if (dirty && existsSync(join(ROOT, dirty))) {
+      assert.equal(readFileSync(join(dir, dirty), "utf8"), readFileSync(join(ROOT, dirty), "utf8"));
+    }
+    assert.ok(existsSync(join(dir, ".github/scripts/suiteclone.mjs")));
+  } finally {
+    removeSuiteClone(dir);
+  }
+  assert.equal(isRepoRoot(ROOT), true);
+  assert.equal(isRepoRoot(mkdtempSync(join(tmpdir(), "norepo-"))), false);
+});
+
+test("the suite clone sits on the root's HEAD commit, stale clones are swept, fixture env is scrubbed", () => {
+  const dir = createSuiteClone(ROOT);
+  try {
+    assert.equal(sh(dir, "rev-parse", "HEAD").stdout.trim(), sh(ROOT, "rev-parse", "HEAD").stdout.trim());
+    sweepStaleClones(ROOT, Date.now());
+    assert.ok(existsSync(dir));
+    sweepStaleClones(ROOT, Date.now() + 2 * 60 * 60 * 1000);
+    assert.equal(existsSync(dir), false);
+  } finally {
+    removeSuiteClone(dir);
+  }
+  const env = cleanFixtureEnv({ GIT_DIR: "x", SUITE_IN_CLONE: "1", KEEP: "y" });
+  assert.equal(env.GIT_DIR, undefined);
+  assert.equal(env.SUITE_IN_CLONE, "");
+  assert.equal(env.KEEP, "y");
 });

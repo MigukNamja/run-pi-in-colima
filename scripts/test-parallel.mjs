@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
 import { readdirSync } from "node:fs";
+import { IN_CLONE_ENV, isRepoRoot, runInClone } from "../.github/scripts/suiteclone.mjs";
 import { startSuiteHeartbeat } from "../.github/scripts/suite-heartbeat.mjs";
 import { deadlineFlag, guardNodeOptions, NODE_OPTIONS_REPORTER_RE } from "../.github/scripts/suite-guard.mjs";
 import { driftRefusal, drift, snapshot } from "../.github/scripts/domainslib/repodrift.mjs";
@@ -25,6 +26,10 @@ const watchdogMs = () => {
   const raw = Number(process.env.SUITE_WATCHDOG_MS);
   return Number.isInteger(raw) && raw > 0 ? raw : WATCHDOG_MS;
 };
+
+if (!process.env[IN_CLONE_ENV] && isRepoRoot(process.cwd())) {
+  process.exit(await runInClone(process.cwd(), process.argv.slice(1)));
+}
 
 const argv = process.argv.slice(2);
 const globs = [];

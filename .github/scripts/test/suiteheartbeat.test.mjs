@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { cleanFixtureEnv } from "../suiteclone.mjs";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -66,7 +67,7 @@ function spawnTestParallel(dir, env) {
     cwd: dir,
     encoding: "utf8",
     timeout: 30000,
-    env: { ...process.env, ...env },
+    env: { ...cleanFixtureEnv(), ...env },
   });
 }
 
