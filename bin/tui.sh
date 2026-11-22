@@ -64,7 +64,7 @@ else
 fi
 
 if [ -n "${HERDR_PANE_ID:-}" ] && [ "${HERDR_ENV:-}" = 1 ] && command -v herdr >/dev/null 2>&1; then
-  run_with_herdr_release "$HERDR_PANE_ID" npx --yes tsx .sandcastle/tui.mts "${ARGS[@]+"${ARGS[@]}"}"
+  PATH="$PWD/bin/lib/gitshim:$PATH" run_with_herdr_release "$HERDR_PANE_ID" npx --yes tsx .sandcastle/tui.mts "${ARGS[@]+"${ARGS[@]}"}"
 else
-  exec npx --yes tsx .sandcastle/tui.mts "${ARGS[@]+"${ARGS[@]}"}"
+  PATH="$PWD/bin/lib/gitshim:$PATH" exec npx --yes tsx .sandcastle/tui.mts "${ARGS[@]+"${ARGS[@]}"}"
 fi

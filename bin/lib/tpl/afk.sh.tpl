@@ -101,7 +101,7 @@ _recnote="$(afkreport_reconcile "$AFKREPORT_HOSTBRANCH" "$AFKLOG")" || true
 if [[ -n "$_recnote" ]]; then info "$_recnote"; fi
 info "AFK run starting (image $IMG) — human log: $AFKLOG"
 [[ -x node_modules/.bin/tsx ]] || die "node_modules/.bin/tsx is missing — the AFK run never fetches it; install the dependencies on the host before launching"; RC=0
-afk_run_logged "$AFKLOG" "$AFKLOG_AWK" "$AFKLOG_TITLEMAP" \
+PATH="$PWD/bin/lib/gitshim:$PATH" afk_run_logged "$AFKLOG" "$AFKLOG_AWK" "$AFKLOG_TITLEMAP" \
   npx --offline --no tsx .sandcastle/main.mts "${ARGS[@]+"${ARGS[@]}"}" || RC=$?
 ERRCAP=$AFKRUNLOG_ERRCAP
 if [[ "$RC" -eq 130 || "$RC" -eq 143 ]]; then

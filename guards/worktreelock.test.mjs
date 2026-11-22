@@ -111,34 +111,68 @@ const sweep = (dir) => {
   execFileSync("bash", ["-c", `${fn}\nlauncher_lock_worktrees`], { cwd: dir, env: ENV(dir) });
 };
 
-test("#998: a sandcastle-owned worktree stays unlocked so the package's own remove --force cleans it up", () => {
+const SHIM = join(ROOT, "bin/lib/gitshim");
+const shimGit = (dir, args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: "pipe", env: { ...ENV(dir), PATH: `${SHIM}:${process.env.PATH}` } });
+
+test("#999: a sandcastle-owned worktree is locked too, by the hook and by the sweep", () => {
   const { dir, run } = fixture();
   try {
     run(["config", "core.hooksPath", join(ROOT, ".githooks")]);
+    run(["worktree", "add", "-q", "-b", "afk/run1", join(dir, ".sandcastle", "worktrees", "run1")]);
+    run(["worktree", "add", "-q", "--no-checkout", "--detach", join(dir, ".sandcastle", "worktrees", "run2")]);
+    sweep(dir);
+    const list = run(["worktree", "list"]);
+    assert.match(list, /worktrees\/run1 .*locked/);
+    assert.match(list, /worktrees\/run2 .*locked/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#999: sandcastle's single-force worktree remove fails on a locked worktree without the shim and succeeds with it", () => {
+  const { dir, run } = fixture();
+  try {
     const wt = join(dir, ".sandcastle", "worktrees", "run1");
-    run(["worktree", "add", "-q", "-b", "afk/run1", wt]);
-    assert.doesNotMatch(run(["worktree", "list", "--porcelain"]), /locked/);
-    run(["worktree", "remove", "--force", wt]);
+    run(["worktree", "add", "-q", "--lock", "-b", "afk/run1", wt]);
+    assert.throws(() => run(["worktree", "remove", "--force", wt], dir), /locked/);
+    assert.match(run(["worktree", "list"]), /run1/);
+    shimGit(dir, ["worktree", "remove", "--force", wt]);
     assert.doesNotMatch(run(["worktree", "list"]), /run1/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("#998: the sweep unlocks an auto-locked sandcastle worktree, keeps a human lock, and locks the rest", () => {
+test("#999: the shim changes nothing but worktree remove --force, and never touches an unforced remove or a prune", () => {
   const { dir, run } = fixture();
   try {
-    const sc = (n) => join(dir, ".sandcastle", "worktrees", n);
-    run(["worktree", "add", "-q", "--lock", "--reason", "auto-locked by post-checkout", "-b", "b1", sc("auto")]);
-    run(["worktree", "add", "-q", "--lock", "--reason", "mine", "-b", "b2", sc("human")]);
-    run(["worktree", "add", "-q", "--detach", join(dir, "side")]);
-    sweep(dir);
-    const list = run(["worktree", "list"]);
-    assert.doesNotMatch(list, /sandcastle\/worktrees\/auto .*locked/);
-    assert.match(list, /sandcastle\/worktrees\/human .*locked/);
-    assert.match(list, /\/side .*locked/);
-    run(["worktree", "remove", "--force", sc("auto")]);
+    const wt = join(dir, "w");
+    run(["worktree", "add", "-q", "--lock", "--detach", wt]);
+    assert.throws(() => shimGit(dir, ["worktree", "remove", wt]), /locked/);
+    rmSync(wt, { recursive: true });
+    shimGit(dir, ["worktree", "prune"]);
+    assert.match(run(["worktree", "list"]), /\/w .*locked/);
+    assert.equal(shimGit(dir, ["rev-parse", "--is-inside-work-tree"]).trim(), "true");
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#999: bin/worktree-rm.sh is the explicit removal of a locked worktree", () => {
+  const { dir, run } = fixture();
+  try {
+    const wt = join(dir, "w");
+    run(["worktree", "add", "-q", "--lock", "--detach", wt]);
+    execFileSync("bash", [join(ROOT, "bin/worktree-rm.sh"), wt], { cwd: dir, env: ENV(dir) });
+    assert.doesNotMatch(run(["worktree", "list"]), /\/w /);
+    assert.throws(() => execFileSync("bash", [join(ROOT, "bin/worktree-rm.sh")], { stdio: "pipe" }), (e) => e.status === 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#999: both launchers put the shim on PATH for the sandcastle run", () => {
+  for (const f of ["bin/afk.sh", "bin/tui.sh"]) {
+    assert.match(readFileSync(join(ROOT, f), "utf8"), /PATH="\$PWD\/bin\/lib\/gitshim:\$PATH" .*(afk_run_logged|run_with_herdr_release|exec npx)/);
   }
 });

@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -u
+
+self="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+clean=""
+IFS=: read -ra parts <<< "$PATH"
+for p in "${parts[@]}"; do
+  [[ "$p" == "$self" ]] || clean="${clean:+$clean:}$p"
+done
+real="$(PATH="$clean" command -v git)" || { echo "git shim: no real git on PATH" >&2; exit 127; }
+
+args=("$@")
+is_remove=0
+for ((i = 0; i + 1 < ${#args[@]}; i++)); do
+  [[ "${args[i]}" == worktree && "${args[i+1]}" == remove ]] && is_remove=1
+done
+if [[ $is_remove -eq 1 ]]; then
+  forces=0
+  for a in "${args[@]}"; do [[ "$a" == --force || "$a" == -f ]] && forces=$((forces + 1)); done
+  if [[ $forces -eq 1 ]]; then
+    out=()
+    for a in "${args[@]}"; do
+      out+=("$a")
+      [[ "$a" == --force || "$a" == -f ]] && out+=(--force)
+    done
+    args=("${out[@]}")
+  fi
+fi
+PATH="$clean" exec "$real" "${args[@]}"

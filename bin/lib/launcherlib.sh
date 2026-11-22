@@ -97,11 +97,8 @@ launcher_lock_worktrees() {
   local common d
   common="$(git rev-parse --git-common-dir 2>/dev/null)" || return 0
   for d in "$common"/worktrees/*/; do
-    [[ -d "$d" ]] || continue
-    if grep -q '/\.sandcastle/worktrees/' "${d}gitdir" 2>/dev/null; then
-      if grep -q '^auto-locked' "${d}locked" 2>/dev/null; then rm -f "${d}locked"; fi
-    elif [[ ! -e "${d}locked" ]]; then
-      printf '%s\n' "auto-locked by the launcher (#997): never prune" > "${d}locked"
+    if [[ -d "$d" && ! -e "${d}locked" ]]; then
+      printf '%s\n' "auto-locked by the launcher (#999): remove only with bin/worktree-rm.sh" > "${d}locked"
     fi
   done
   return 0

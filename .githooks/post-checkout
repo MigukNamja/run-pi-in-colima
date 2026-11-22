@@ -7,9 +7,5 @@ case "$dir" in
   */worktrees/*) ;;
   *) exit 0 ;;
 esac
-top="$(git rev-parse --show-toplevel 2>/dev/null)"
-case "$top" in
-  */.sandcastle/worktrees/*) exit 0 ;;
-esac
 [ -e "$dir/locked" ] || printf '%s\n' "auto-locked by post-checkout (#996): never prune" > "$dir/locked"
 exit 0
