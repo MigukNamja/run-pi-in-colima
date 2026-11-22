@@ -67,7 +67,7 @@ test("#283 image_ensure: no IMAGE_SMOKE runs no battery; empty pi-state skips th
     ensureFixture(dir);
     const r = run(dir, 'image_ensure img df "" hashf "" 0');
     assert.equal(r.status, 0, r.stderr);
-    assert.deepEqual(npxCalls(dir), ["npx --yes @ai-hero/sandcastle docker build-image --dockerfile df --image-name img"], "no hash file yet -> build");
+    assert.deepEqual(npxCalls(dir), ["npx --offline --no @ai-hero/sandcastle docker build-image --dockerfile df --image-name img"], "no hash file yet -> build");
     assert.match(r.stdout, /wrote hashf \(next run skips the build\)\./, "no pi-state machinery runs when pi-state is empty");
     assert.ok(!existsSync(join(dir, "pistate")), "an empty pi-state must write no manifest file");
     const r2 = run(dir, 'image_ensure img df "" hashf "" 0');

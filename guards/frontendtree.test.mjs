@@ -24,6 +24,7 @@ function stubs(dir) {
       '  if [ -n "${FRONTEND_LABEL_VALUE:-}" ]; then printf \'%s\\n\' "$FRONTEND_LABEL_VALUE"; fi',
       "  exit 0",
       "fi",
+      'if [ "$1" = "create" ]; then printf \'%s\\n\' stubcid; exit 0; fi',
       'if [ "$1" = "run" ]; then',
       '  if [ -n "${FRONTEND_BAKED_ONCE_FILE:-}" ] && [ -s "$FRONTEND_BAKED_ONCE_FILE" ]; then',
       '    cat "$FRONTEND_BAKED_ONCE_FILE"',
@@ -87,7 +88,7 @@ test("#600 frontend_tree_ensure: a fresh baked tree with a missing label is stam
     const h = fixture(dir);
     const r = run(dir, "frontend_tree_ensure sandcastle:afk .sandcastle/Dockerfile.afk", { FRONTEND_BAKED_VALUE: h });
     assert.equal(r.status, 0, r.stderr);
-    assert.match(dockerLog(dir), /docker build -q -t sandcastle:afk/, "the fresh tree must be labelled");
+    assert.match(dockerLog(dir), /docker commit --change LABEL vito.front-end.lockfile-sha256=\S+ stubcid sandcastle:afk/, "the fresh tree must be labelled");
     assert.match(r.stdout, /stamping the image's baked vito\/front-end tree/);
     assert.equal(npxLog(dir), "", "a fresh baked tree must not trigger a rebuild");
   } finally {
@@ -95,39 +96,18 @@ test("#600 frontend_tree_ensure: a fresh baked tree with a missing label is stam
   }
 });
 
-test("#600 frontend_tree_ensure: a stale baked tree rebuilds exactly once, then stamps the new label", () => {
+test("#946 frontend_tree_ensure: a stale baked tree refuses the launch naming the rebuild command, never builds or fetches", () => {
   const dir = mkdtempSync(join(tmpdir(), "frontendtree-"));
   try {
     const h = fixture(dir);
-    const onceFile = join(dir, "baked-once");
-    writeFileSync(onceFile, `${HASH("older lockfile\n")}\n`);
-    const r = run(dir, "frontend_tree_ensure sandcastle:afk .sandcastle/Dockerfile.afk", {
-      FRONTEND_BAKED_ONCE_FILE: onceFile,
-      FRONTEND_BAKED_VALUE: h,
-      FRONTEND_LABEL_VALUE: HASH("older lockfile\n"),
-    });
-    assert.equal(r.status, 0, r.stderr);
-    const builds = npxLog(dir).trim().split("\n").filter(Boolean);
-    assert.equal(builds.length, 1, "a lockfile drift must rebuild exactly once");
-    assert.match(dockerLog(dir), /docker build -q -t sandcastle:afk/, "the rebuilt image must be labelled");
-    assert.match(r.stdout, /rebuilding sandcastle:afk once/);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("#600 frontend_tree_ensure: a rebuilt image still naming the wrong lockfile is a capability refusal naming both hashes", () => {
-  const dir = mkdtempSync(join(tmpdir(), "frontendtree-"));
-  try {
-    const h = fixture(dir);
-    const r = run(dir, "frontend_tree_ensure sandcastle:afk .sandcastle/Dockerfile.afk", {
-      FRONTEND_BAKED_VALUE: HASH("concurrent edit\n"),
-    });
+    const old = HASH("older lockfile\n");
+    const r = run(dir, "frontend_tree_ensure sandcastle:afk .sandcastle/Dockerfile.afk", { FRONTEND_BAKED_VALUE: old, FRONTEND_LABEL_VALUE: old });
     assert.equal(r.status, 1, r.stderr);
-    assert.match(r.stderr, /capability refusal/);
-    assert.match(r.stderr, new RegExp(HASH("concurrent edit\n")), "the refusal must name the baked tree's lockfile hash");
-    assert.match(r.stderr, new RegExp(h), "the refusal must name the repo lockfile's hash");
-    assert.match(r.stderr, /re-run the launcher/, "the refusal must carry the next action");
+    assert.match(r.stderr, /bin\/afk\.sh --rebuild/, "the refusal names the host-side remedy");
+    assert.match(r.stderr, new RegExp(h), "the refusal names the repo lockfile hash");
+    assert.match(r.stderr, new RegExp(old), "the refusal names the baked tree's hash");
+    assert.equal(npxLog(dir), "", "a refusal never reaches the sandcastle CLI");
+    assert.doesNotMatch(dockerLog(dir), /docker (build|create|commit|pull)/, "a refusal never builds, stamps or pulls");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

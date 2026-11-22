@@ -22,9 +22,9 @@ image_build() {
   local IFS=$' \t\n'
   read -r -a extra <<<"${IMAGE_BUILD_ARGS:-}" || true
   if [[ -n "$df" ]]; then
-    npx --yes @ai-hero/sandcastle docker build-image --dockerfile "$df" --image-name "$img" ${extra[@]+"${extra[@]}"}
+    npx --offline --no @ai-hero/sandcastle docker build-image --dockerfile "$df" --image-name "$img" ${extra[@]+"${extra[@]}"}
   else
-    npx --yes @ai-hero/sandcastle docker build-image --image-name "$img" ${extra[@]+"${extra[@]}"}
+    npx --offline --no @ai-hero/sandcastle docker build-image --image-name "$img" ${extra[@]+"${extra[@]}"}
   fi
   docker image inspect "$img" >/dev/null 2>&1 \
     || { printf 'ERROR: built image %s not found — see the build output above.\n' "$img" >&2; exit 1; }

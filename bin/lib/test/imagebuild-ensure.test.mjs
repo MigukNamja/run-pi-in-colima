@@ -44,7 +44,7 @@ test("#283 image_ensure: a stale hash builds, runs the smoke battery, then write
     ].join("\n"));
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /Building image img \(dockerfile: df\)…/);
-    assert.deepEqual(npxCalls(dir), ["npx --yes @ai-hero/sandcastle docker build-image --dockerfile df --image-name img"],
+    assert.deepEqual(npxCalls(dir), ["npx --offline --no @ai-hero/sandcastle docker build-image --dockerfile df --image-name img"],
       "the stale path must rebuild with the caller's dockerfile");
     assert.deepEqual(dockerCalls(dir), ["docker image inspect img", "docker image inspect img"],
       "freshness probe, then the build's existence check — no rmi/prune on the plain path");
@@ -65,7 +65,7 @@ test("#283 image_ensure: an explicitly EMPTY build dockerfile keeps the default 
     writeFileSync(join(dir, "pistate"), "pi-core 1.2.3\n");
     const r = run(dir, 'IMAGE_SMOKE= image_ensure img df epi hashf pistate 0 ""');
     assert.equal(r.status, 0, r.stderr);
-    assert.deepEqual(npxCalls(dir), ["npx --yes @ai-hero/sandcastle docker build-image --image-name img"],
+    assert.deepEqual(npxCalls(dir), ["npx --offline --no @ai-hero/sandcastle docker build-image --image-name img"],
       "no --dockerfile: the CLI builds <cwd>/.sandcastle as the context — the rendered interactive Dockerfile's COPY paths (entrypoint.sh, .pi/) are .sandcastle-relative");
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -83,7 +83,7 @@ test("#283 image_ensure: a drifted pi manifest forces the cache-defeating rebuil
     assert.match(r.stdout, /Host pi state changed since the last build — forcing a cache-defeating rebuild \(#153\):/);
     assert.match(r.stdout, /< pi-core 0\.0\.0/, "the drift render must show the old state");
     assert.match(r.stdout, /> pi-core 1\.2\.3/, "the drift render must show the new state");
-    assert.deepEqual(npxCalls(dir), ["npx --yes @ai-hero/sandcastle docker build-image --dockerfile df --image-name img"], "drift must rebuild despite the matching hash");
+    assert.deepEqual(npxCalls(dir), ["npx --offline --no @ai-hero/sandcastle docker build-image --dockerfile df --image-name img"], "drift must rebuild despite the matching hash");
     const dc = dockerCalls(dir);
     assert.ok(dc.length >= 4, "freshness probe + old-ID check + existence check + new-ID check = forced path");
     assert.ok(dc[1].includes("--format"), "the forced path must compare image IDs");

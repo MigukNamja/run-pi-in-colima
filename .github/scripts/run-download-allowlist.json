@@ -38,20 +38,6 @@
       "reason": "the curl arm of the same tag read; gated by the same GITLEAKS_PIN_ALLOW_FETCH=1 allowance, so never reached from a launch or run (#892)"
     },
     {
-      "file": "bin/lib/imagebuildlib/build.sh",
-      "label": "npx-fetch",
-      "count": 2,
-      "fate": "remove",
-      "reason": "npx --yes @ai-hero/sandcastle build-image reached from a launch whose image drifted; drift must refuse the launch and name the rebuild command"
-    },
-    {
-      "file": "bin/lib/imagebuildlib/frontend.sh",
-      "label": "docker-pull",
-      "count": 1,
-      "fate": "remove",
-      "reason": "docker build of the front-end image at launch pulls its base and runs its install steps"
-    },
-    {
       "file": "bin/lib/afkslicelib/renderbuild.sh",
       "label": "npx-fetch",
       "count": 1,

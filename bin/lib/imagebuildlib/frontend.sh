@@ -16,13 +16,12 @@ frontend_label_read() {
 }
 
 frontend_label_stamp() {
-  local img="$1" baked="$2" label="${3:-$FRONTEND_LABEL}" dir
-  dir="$(mktemp -d)" \
-    || { printf 'ERROR: mktemp failed — cannot stamp %s onto %s. Re-run the launcher; the stamp is retried at every launch.\n' "$label" "$img" >&2; return 1; }
-  printf 'FROM %s\nLABEL %s=%s\n' "$img" "$label" "$baked" > "$dir/Dockerfile"
-  docker build -q -t "$img" "$dir" >/dev/null \
-    || { rm -rf "$dir"; printf 'ERROR: stamping %s onto %s failed — see the docker output above; relaunch retries the stamp (bin/afk.sh).\n' "$label" "$img" >&2; return 1; }
-  rm -rf "$dir"
+  local img="$1" baked="$2" label="${3:-$FRONTEND_LABEL}" cid
+  cid="$(docker create --pull=never "$img")" \
+    || { printf 'ERROR: stamping %s onto %s failed — docker create refused; relaunch retries the stamp (bin/afk.sh).\n' "$label" "$img" >&2; return 1; }
+  docker commit --change "LABEL $label=$baked" "$cid" "$img" >/dev/null \
+    || { docker rm -f "$cid" >/dev/null 2>&1; printf 'ERROR: stamping %s onto %s failed — see the docker output above; relaunch retries the stamp (bin/afk.sh).\n' "$label" "$img" >&2; return 1; }
+  docker rm -f "$cid" >/dev/null 2>&1 || true
 }
 
 frontend_bake_stage() {
@@ -55,14 +54,6 @@ frontend_tree_ensure() {
     frontend_label_stamp "$img" "$baked" || exit 1
     return 0
   fi
-  printf "==> vito/front-end lockfile %s does not match the image's baked tree (%s) — rebuilding %s once ...\n" "$h" "${baked:-none}" "$img"
-  image_build "$img" "$df"
-  image_ensure_smoke "$img"
-  baked="$(frontend_baked_read "$img")"
-  if [[ "$baked" != "$h" ]]; then
-    printf "ERROR: capability refusal: the rebuilt image's baked vito/front-end tree (lockfile %s) does not match %s (sha256 %s) — the lockfile moved while the image was building. Let it land, then re-run the launcher (bin/afk.sh); the next run rebuilds once and re-stamps.\n" "${baked:-none}" "$FRONTEND_LOCKFILE" "$h" >&2
-    exit 1
-  fi
-  frontend_label_stamp "$img" "$baked" || exit 1
-  printf '==> image %s now carries the vito/front-end lockfile %s (label %s) — the next launch skips the tree check.\n' "$img" "$baked" "$FRONTEND_LABEL"
+  printf "ERROR: vito/front-end lockfile %s does not match the image's baked tree (%s) in %s and a launch never builds or fetches — rebuild beforehand: bin/afk.sh --rebuild\n" "$h" "${baked:-none}" "$img" >&2
+  exit 1
 }
