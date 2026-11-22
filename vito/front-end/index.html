@@ -44,6 +44,25 @@
         }
       })()
     </script>
+    <script>
+      (function () {
+        var rawFetch = window.fetch.bind(window)
+        var token = rawFetch('/api/vito/token', { credentials: 'same-origin' })
+          .then(function (res) { return res.ok ? res.json() : null })
+          .then(function (body) { return body && typeof body.token === 'string' ? body.token : null })
+          .catch(function () { return null })
+        window.fetch = function (input, init) {
+          var method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase()
+          if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return rawFetch(input, init)
+          return token.then(function (value) {
+            if (!value) return rawFetch(input, init)
+            var headers = new Headers((init && init.headers) || (input && input.headers))
+            headers.set('x-vito-token', value)
+            return rawFetch(input, Object.assign({}, init, { headers: headers }))
+          })
+        }
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>
