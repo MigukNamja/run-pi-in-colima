@@ -60,7 +60,7 @@ function makeTeardown(runDocker, { containerName, networkName, configDir }) {
   };
 }
 
-async function startSidecar(runDocker, { storeDir, store, containerName, networkName, started, cfgPath, cfgText, configDir }) {
+async function startSidecar(runDocker, { storeDir, store, containerName, networkName, started, cfgPath, cfgText, configDir, internal }) {
   runDocker([
     "create",
     "--name", containerName,
@@ -76,6 +76,7 @@ async function startSidecar(runDocker, { storeDir, store, containerName, network
   ]);
   runDocker(["cp", cfgPath, `${containerName}:/usr/local/etc/haproxy/haproxy.cfg`]);
   verifyCopiedConfig(runDocker, containerName, cfgText);
+  if (internal) runDocker(["network", "connect", "bridge", containerName]);
   runDocker(["start", containerName]);
   const verdict = await waitUntilRunning(runDocker, containerName);
   if (verdict) throw new ProxyConfigError(await describeFailedStart(runDocker, containerName, configDir, verdict, store.image ?? HAPROXY_IMAGE));
@@ -113,9 +114,10 @@ export async function startProxyLifecycle(opts = {}) {
   const { runId, networkName, containerName, started } = createRunIdentity();
   const { configDir, cfgPath, cfgText } = writeGeneratedConfig(store, keys);
   const teardown = makeTeardown(runDocker, { containerName, networkName, configDir });
-  runDocker(["network", "create", "--label", `${PROXY_LABEL}=${PROXY_LABEL_STAGE}`, "--label", `${PROXY_LABEL_START}=${started}`, networkName]);
+  const internal = Boolean(opts.internalNetwork ?? process.env.RPI_PROXY_INTERNAL_NETWORK);
+  runDocker(["network", "create", ...(internal ? ["--internal"] : []), "--label", `${PROXY_LABEL}=${PROXY_LABEL_STAGE}`, "--label", `${PROXY_LABEL_START}=${started}`, networkName]);
   try {
-    await startSidecar(runDocker, { storeDir, store, containerName, networkName, started, cfgPath, cfgText, configDir });
+    await startSidecar(runDocker, { storeDir, store, containerName, networkName, started, cfgPath, cfgText, configDir, internal });
   } catch (e) {
     removeConfigDir(configDir);
     throw e;

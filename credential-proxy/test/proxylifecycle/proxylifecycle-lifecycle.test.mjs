@@ -111,3 +111,32 @@ test("startProxyLifecycle: a failed docker create propagates the docker error an
     f.dispose();
   }
 });
+
+test("startProxyLifecycle: internalNetwork creates an --internal network and dual-homes the sidecar before start", async () => {
+  const f = lifeFixture();
+  try {
+    const docker = fakeDockerFor(f.cfgText);
+    const life = await startProxyLifecycle({ storeDir: f.storeDir, docker, noSignalHandlers: true, internalNetwork: true });
+    const create = docker.calls.find((c) => c[0] === "network" && c[1] === "create");
+    assert.ok(create.includes("--internal"), "the run network is internal");
+    const connect = docker.calls.findIndex((c) => c[0] === "network" && c[1] === "connect");
+    assert.deepEqual(docker.calls[connect], ["network", "connect", "bridge", life.container]);
+    assert.ok(connect < docker.calls.findIndex((c) => c[0] === "start"), "the bridge is joined before start");
+    await life.teardown();
+  } finally {
+    f.dispose();
+  }
+});
+
+test("startProxyLifecycle: the default network stays non-internal with a single attachment", async () => {
+  const f = lifeFixture();
+  try {
+    const docker = fakeDockerFor(f.cfgText);
+    const life = await startProxyLifecycle({ storeDir: f.storeDir, docker, noSignalHandlers: true });
+    assert.ok(!docker.calls.find((c) => c[0] === "network" && c[1] === "create").includes("--internal"));
+    assert.ok(!docker.calls.some((c) => c[0] === "network" && c[1] === "connect"));
+    await life.teardown();
+  } finally {
+    f.dispose();
+  }
+});
