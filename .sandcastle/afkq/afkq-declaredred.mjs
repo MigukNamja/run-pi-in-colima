@@ -39,17 +39,22 @@ export function writeDeclaredRed(root, baseline, { issueNumber, firstFailure, so
   return path;
 }
 
-export function hostBaselineFor(root, baseline) {
+const DECIDED = new Set(["pass", "fail", "capability"]);
+
+function mergedCensus(root, baseline) {
   const own = baseline?.hostCensus ?? {};
   const prior = readPriorBaseline(root)?.census ?? {};
   const census = { ...prior, ...own };
-  for (const [step, v] of Object.entries(prior)) if (v?.outcome === "pass" && own[step]?.outcome !== "pass" && own[step]?.outcome !== "fail" && own[step]?.outcome !== "capability") census[step] = v;
+  for (const [step, v] of Object.entries(prior)) if (v?.outcome === "pass" && !DECIDED.has(own[step]?.outcome)) census[step] = v;
+  return census;
+}
+
+export function hostBaselineFor(root, baseline) {
+  const census = mergedCensus(root, baseline);
   const text = waiverFileText(root);
   const waived = text === null ? [] : parseWaivers(text).waivers;
-  for (const w of waived) {
-    const outcome = census[w.step]?.outcome;
-    if (!(baseline?.steps ?? []).includes(w.step) && outcome !== "pass" && outcome !== "fail" && outcome !== "capability") census[w.step] = { outcome: "pass" };
-  }
+  const steps = baseline?.steps ?? [];
+  for (const w of waived) if (!steps.includes(w.step) && !DECIDED.has(census[w.step]?.outcome)) census[w.step] = { outcome: "pass" };
   return Object.keys(census).length > 0 ? { record: { census } } : null;
 }
 
