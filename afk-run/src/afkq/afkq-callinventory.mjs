@@ -5,7 +5,7 @@ export const INVENTORY_ENV = "AFK_CALL_INVENTORY";
 
 const WATCHED_TOOLS = ["gh", "git", "curl", "wget"];
 
-const GITHUB_CALL = new RegExp(`(^|[\\s;&|(\`])(${WATCHED_TOOLS.join("|")})(\\s|$)`);
+const GITHUB_CALL = new RegExp(`(^|[\\s;&|(\`"'])(${WATCHED_TOOLS.join("|")})(\\s|$)`);
 
 const REDACTIONS = [
   [/gh[pousr]_[A-Za-z0-9]{20,}/g, "<redacted:token>"],

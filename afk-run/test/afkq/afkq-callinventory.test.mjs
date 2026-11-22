@@ -24,6 +24,14 @@ test("the capitalised tool name and chained commands match too", () => {
   assert.ok(inventoryRecord(bash("echo hi | curl -s https://api.github.com/x"), NOW));
 });
 
+test("#957 a quoted or bash -c wrapped call is recorded and redacted", () => {
+  assert.ok(inventoryRecord(bash('for c in "gh issue view 937"; do $c; done'), NOW));
+  assert.ok(inventoryRecord(bash("bash -c 'git status'"), NOW));
+  const rec = inventoryRecord(bash(`bash -c 'GH_TOKEN=plainvalue123 gh issue list'`), NOW);
+  assert.ok(rec.command.includes("<redacted>"));
+  assert.ok(!rec.command.includes("plainvalue123"));
+});
+
 test("calls that are not GitHub-shaped, and non-bash events, are not recorded", () => {
   assert.equal(inventoryRecord(bash("npm test"), NOW), null);
   assert.equal(inventoryRecord(bash("echo digit"), NOW), null);
