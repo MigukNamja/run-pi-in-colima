@@ -108,10 +108,19 @@ function proxyHandle({ store, runId, networkName, containerName, configDir, tear
   };
 }
 
+const INTERNAL_NETWORK_FLAGS = ["--internal", "-o", "com.docker.network.bridge.gateway_mode_ipv4=isolated"];
+
+function networkGateway(runDocker, network) {
+  const subnet = String(runDocker(["network", "inspect", network, "--format", "{{range .IPAM.Config}}{{.Subnet}}{{end}}"])).trim();
+  const m = /^(\d+\.\d+\.\d+)\.\d+\/\d+$/.exec(subnet);
+  if (!m) throw new ProxyConfigError(`cannot read the IPv4 subnet of ${network} to probe its gateway (got '${subnet}')`);
+  return `${m[1]}.1`;
+}
+
 async function proveEgress(runDocker, probe, { network, store, teardown }) {
   if (!probe) return;
   const ports = Object.values(store.providers).map((p) => p.port);
-  const { ok } = runEgressProbe({ runDocker: (a) => String(runDocker(a)), network, image: probe.image, ports, log: probe.log });
+  const { ok } = runEgressProbe({ runDocker: (a) => String(runDocker(a)), network, image: probe.image, ports, log: probe.log, gateway: networkGateway(runDocker, network) });
   if (ok) return;
   await teardown();
   throw new ProxyConfigError("the sandbox egress probe failed: a blocked destination was reachable or an allowed one was not — the AFK egress lines above name each");
@@ -125,7 +134,7 @@ export async function startProxyLifecycle(opts = {}) {
   const { configDir, cfgPath, cfgText } = writeGeneratedConfig(store, keys);
   const teardown = makeTeardown(runDocker, { containerName, networkName, configDir });
   const internal = Boolean(opts.internalNetwork ?? process.env.RPI_PROXY_INTERNAL_NETWORK);
-  runDocker(["network", "create", ...(internal ? ["--internal"] : []), "--label", `${PROXY_LABEL}=${PROXY_LABEL_STAGE}`, "--label", `${PROXY_LABEL_START}=${started}`, networkName]);
+  runDocker(["network", "create", ...(internal ? INTERNAL_NETWORK_FLAGS : []), "--label", `${PROXY_LABEL}=${PROXY_LABEL_STAGE}`, "--label", `${PROXY_LABEL_START}=${started}`, networkName]);
   try {
     await startSidecar(runDocker, { storeDir, store, containerName, networkName, started, cfgPath, cfgText, configDir, internal });
   } catch (e) {

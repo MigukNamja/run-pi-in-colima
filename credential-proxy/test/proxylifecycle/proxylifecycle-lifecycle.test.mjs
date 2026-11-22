@@ -119,6 +119,7 @@ test("startProxyLifecycle: internalNetwork creates an --internal network and dua
     const life = await startProxyLifecycle({ storeDir: f.storeDir, docker, noSignalHandlers: true, internalNetwork: true });
     const create = docker.calls.find((c) => c[0] === "network" && c[1] === "create");
     assert.ok(create.includes("--internal"), "the run network is internal");
+    assert.ok(create.includes("com.docker.network.bridge.gateway_mode_ipv4=isolated"), "the network has no host-side gateway address");
     const connect = docker.calls.findIndex((c) => c[0] === "network" && c[1] === "connect");
     assert.deepEqual(docker.calls[connect], ["network", "connect", "bridge", life.container]);
     assert.ok(connect < docker.calls.findIndex((c) => c[0] === "start"), "the bridge is joined before start");
@@ -142,7 +143,7 @@ test("startProxyLifecycle: the default network stays non-internal with a single 
 });
 
 function withProbe(base, verdict) {
-  const wrapped = (args) => (args[0] === "run" ? verdict(args) : base(args));
+  const wrapped = (args) => (args[0] === "run" ? verdict(args) : args[1] === "inspect" && args[2] ? "172.22.0.0/16" : base(args));
   wrapped.calls = base.calls;
   return wrapped;
 }

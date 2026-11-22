@@ -15,16 +15,16 @@ function expandReachable(allow, ports) {
   return allow.reachable.flatMap((e) => (e.ports === "proxy" ? ports : [e.ports]).map((p) => ({ id: `${e.id}:${p}`, test: tcpTest(e.host, p), expect: "reachable" })));
 }
 
-function expandBlocked(allow) {
+function expandBlocked(allow, gateway) {
   return allow.blocked.map((e) => ({
     id: e.id,
-    test: e.kind === "dns" ? `getent hosts ${e.host} >/dev/null 2>&1` : tcpTest(e.host, e.port),
+    test: e.kind === "dns" ? `getent hosts ${e.host} >/dev/null 2>&1` : tcpTest(e.host === "@gateway@" ? gateway : e.host, e.port),
     expect: "blocked",
   }));
 }
 
-export function probeEntries(allow, ports) {
-  return [...expandReachable(allow, ports), ...expandBlocked(allow)];
+export function probeEntries(allow, ports, gateway) {
+  return [...expandReachable(allow, ports), ...expandBlocked(allow, gateway)];
 }
 
 export function probeScript(entries) {
@@ -43,8 +43,8 @@ export function egressLine(r) {
   return `AFK egress: ${r.id} ${r.got}${r.ok ? "" : ` (expected ${r.expect})`}`;
 }
 
-export function runEgressProbe({ runDocker, network, image, ports, log, allow = loadEgressAllowlist() }) {
-  const entries = probeEntries(allow, ports);
+export function runEgressProbe({ runDocker, network, image, ports, log, gateway, allow = loadEgressAllowlist() }) {
+  const entries = probeEntries(allow, ports, gateway);
   const out = runDocker(["run", "--rm", "--network", network, "--entrypoint", "bash", image, "-c", probeScript(entries)]);
   const results = parseProbe(entries, out);
   for (const r of results) log(egressLine(r));
