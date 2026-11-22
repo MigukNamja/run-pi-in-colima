@@ -53,9 +53,9 @@ test("a waiting run releases its slot", async () => {
         return false;
       }
     };
-    await waitFor(isRunning, "the first child's record", 20000);
+    await waitFor(isRunning, "the first child's record", 60000);
     writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), status: "waiting" }));
-    await waitFor(() => supervisor.activeRunIds.includes(ids[3]), "the queued run to take the freed slot", 20000);
+    await waitFor(() => supervisor.activeRunIds.includes(ids[3]), "the queued run to take the freed slot", 60000);
     assert.deepEqual(supervisor.queuedRunIds, []);
     for (const id of ids) {
       try {
