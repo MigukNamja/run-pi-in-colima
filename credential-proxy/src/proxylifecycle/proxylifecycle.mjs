@@ -38,4 +38,4 @@ if (process.argv[1] && (process.argv[1].endsWith("proxylifecycle.mjs") || proces
       process.exitCode = 1;
     });
 }
-export { EGRESS_ALLOWLIST_PATH, loadEgressAllowlist, runEgressProbe } from "./proxylifecycle-egress.mjs";
+export { loadEgressAllowlist, runEgressProbe } from "./proxylifecycle-egress.mjs";

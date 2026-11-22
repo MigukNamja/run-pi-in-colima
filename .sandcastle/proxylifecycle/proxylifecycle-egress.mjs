@@ -1,10 +1,27 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+const EGRESS_ALLOWLIST = {
+  "version": 1,
+  "note": "What the AFK sandbox may reach on its internal run network (#936), and the destinations the session-start probe proves it cannot. proxylifecycle-egress.test.mjs fails when either list grows without a reason.",
+  "reachable": [
+    {
+      "id": "llmproxy",
+      "host": "llmproxy",
+      "ports": "proxy",
+      "reason": "the credential proxy sidecar is the one peer on the internal run network; every model provider is reached only through it, so no key and no direct dial lives in the sandbox"
+    }
+  ],
+  "blocked": [
+    { "id": "internet-ip", "kind": "tcp", "host": "1.1.1.1", "port": 443, "reason": "a literal public IP proves the internal network has no default route" },
+    { "id": "internet-dns", "kind": "dns", "host": "example.com", "reason": "an external name must not resolve, so DNS is no exfiltration channel" },
+    { "id": "github", "kind": "tcp", "host": "140.82.112.3", "port": 443, "reason": "the sandbox is read-nothing toward GitHub since #937; landing and issue writes stay host-side" },
+    { "id": "host-gateway", "kind": "tcp", "host": "host.docker.internal", "port": 80, "reason": "host-local services are reached by the sidecar only, never by agent turns" },
+    { "id": "gateway-ssh", "kind": "tcp", "host": "@gateway@", "port": 22, "reason": "the internal network's own gateway address answered on 22 from the sandbox side (the colima VM's sshd) until the network was created with an isolated gateway mode; it must stay shut" },
+    { "id": "gateway-docker", "kind": "tcp", "host": "@gateway@", "port": 2375, "reason": "a Docker API reachable on the network gateway would hand an agent turn the host's containers" },
+    { "id": "internet-ipv6", "kind": "tcp", "host": "2606:4700:4700::1111", "port": 443, "reason": "the IPv6 path must be shut as well as IPv4" }
+  ]
+};
 
-export const EGRESS_ALLOWLIST_PATH = join(import.meta.dirname, "proxylifecycle-egress.json");
-
-export function loadEgressAllowlist(path = EGRESS_ALLOWLIST_PATH) {
-  return JSON.parse(readFileSync(path, "utf8"));
+export function loadEgressAllowlist() {
+  return structuredClone(EGRESS_ALLOWLIST);
 }
 
 function tcpTest(host, port) {
