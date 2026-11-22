@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { writeRecordFile } from "./afkq-baselinerecord.mjs";
 import { DECLARED_RED_FILE, PROBE_BOUND_FALLBACK_SECS } from "./afkq-constants.mjs";
 import { readPriorBaseline } from "./afkq-baselinerange.mjs";
+import { parseWaivers, waiverFileText } from "./afkq-waivers.mjs";
 import { runContainerProbe } from "./afkq-containerprobe.mjs";
 import { imageGapSteps, probeRedFailingSteps, probeRedTests } from "./afkq-probered-evidence.mjs";
 
@@ -43,6 +44,12 @@ export function hostBaselineFor(root, baseline) {
   const prior = readPriorBaseline(root)?.census ?? {};
   const census = { ...prior, ...own };
   for (const [step, v] of Object.entries(prior)) if (v?.outcome === "pass" && own[step]?.outcome !== "pass" && own[step]?.outcome !== "fail" && own[step]?.outcome !== "capability") census[step] = v;
+  const text = waiverFileText(root);
+  const waived = text === null ? [] : parseWaivers(text).waivers;
+  for (const w of waived) {
+    const outcome = census[w.step]?.outcome;
+    if (!(baseline?.steps ?? []).includes(w.step) && outcome !== "pass" && outcome !== "fail" && outcome !== "capability") census[w.step] = { outcome: "pass" };
+  }
   return Object.keys(census).length > 0 ? { record: { census } } : null;
 }
 

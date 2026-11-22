@@ -44,3 +44,15 @@ test("a not-run entry in the launch census does not erase a host pass on record"
   assert.equal(hostBaselineFor(root, { hostCensus: { runpath: { outcome: "not-run" } } }).record.census.runpath.outcome, "pass");
   assert.equal(hostBaselineFor(root, { hostCensus: { runpath: { outcome: "fail" } } }).record.census.runpath.outcome, "fail");
 });
+
+test("a waived step that was not red at launch keeps its waiver when no host census names it", async () => {
+  const { mkdtempSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { hostBaselineFor } = await import("../src/afkq/afkq-declaredred.mjs");
+  const root = mkdtempSync(join(tmpdir(), "hb-"));
+  writeFileSync(join(root, "probe-waivers.json"), JSON.stringify({ waivers: [{ step: "runpath", reason: "r", ticket: 1, expiry: "2999-01-01" }] }));
+  assert.equal(hostBaselineFor(root, {}).record.census.runpath.outcome, "pass");
+  assert.equal(hostBaselineFor(root, { steps: ["runpath"] }), null);
+  assert.equal(hostBaselineFor(root, { hostCensus: { runpath: { outcome: "fail" } } }).record.census.runpath.outcome, "fail");
+});
