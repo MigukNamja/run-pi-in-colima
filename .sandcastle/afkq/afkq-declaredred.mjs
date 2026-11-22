@@ -40,7 +40,9 @@ export function writeDeclaredRed(root, baseline, { issueNumber, firstFailure, so
 
 export function hostBaselineFor(root, baseline) {
   const own = baseline?.hostCensus ?? {};
-  const census = { ...(readPriorBaseline(root)?.census ?? {}), ...own };
+  const prior = readPriorBaseline(root)?.census ?? {};
+  const census = { ...prior, ...own };
+  for (const [step, v] of Object.entries(prior)) if (v?.outcome === "pass" && own[step]?.outcome !== "pass" && own[step]?.outcome !== "fail" && own[step]?.outcome !== "capability") census[step] = v;
   return Object.keys(census).length > 0 ? { record: { census } } : null;
 }
 
