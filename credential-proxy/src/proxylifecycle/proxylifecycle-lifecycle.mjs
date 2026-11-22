@@ -117,11 +117,13 @@ function networkGateway(runDocker, network) {
   return `${m[1]}.1`;
 }
 
-async function proveEgress(runDocker, probe, { network, store, teardown }) {
+async function proveEgress(runDocker, probe, { network, store, teardown, containerName }) {
   if (!probe) return;
   const ports = Object.values(store.providers).map((p) => p.port);
   const { ok } = runEgressProbe({ runDocker: (a) => String(runDocker(a)), network, image: probe.image, ports, log: probe.log, gateway: networkGateway(runDocker, network) });
   if (ok) return;
+  for (const l of String(dockerOut(runDocker, ["logs", "--tail", "25", containerName])).split("\n").filter(Boolean)) probe.log(`AFK egress: sidecar: ${l}`);
+  for (const l of String(dockerOut(runDocker, ["exec", containerName, "netstat", "-ltn"])).split("\n").filter(Boolean)) probe.log(`AFK egress: sidecar listening: ${l}`);
   await teardown();
   throw new ProxyConfigError("the sandbox egress probe failed: a blocked destination was reachable or an allowed one was not — the AFK egress lines above name each");
 }
@@ -142,7 +144,7 @@ export async function startProxyLifecycle(opts = {}) {
     throw e;
   }
   installSignalTeardown(teardown, opts);
-  await proveEgress(runDocker, opts.egressProbe, { network: networkName, store, teardown });
+  await proveEgress(runDocker, opts.egressProbe, { network: networkName, store, teardown, containerName });
   return proxyHandle({ store, runId, networkName, containerName, configDir, teardown });
 }
 
