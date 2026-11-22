@@ -7,9 +7,9 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fakeGh, pickNext } from "./afkqueue-helpers.mjs";
-import { scopeBlockFromBody } from "../src/scopenotice.mjs";
-import { scopeOverlap, scopeParts } from "../src/afkq/afkq-scopeguard.mjs";
+import { fakeGh, pickNext } from "../afkqueue-helpers.mjs";
+import { scopeBlockFromBody } from "../../src/scopenotice.mjs";
+import { scopeOverlap, scopeParts } from "../../src/afkq/afkq-scopeguard.mjs";
 
 const LOCKED = ["test/a.sh", "test/b.sh", "bin/lib/x.sh"];
 const block = (...lines) => `## Scope\n\n\`\`\`paths\n${lines.join("\n")}\n\`\`\`\n`;

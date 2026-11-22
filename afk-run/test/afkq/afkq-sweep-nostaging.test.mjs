@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { stagingCommitsAfterSession } from "../src/afkq/afkq-sweep.mjs";
+import { stagingCommitsAfterSession } from "../../src/afkq/afkq-sweep.mjs";
 
 function repo() {
   const root = mkdtempSync(join(tmpdir(), "nostaging-"));
@@ -16,7 +16,7 @@ function repo() {
 
 test("no afk/staging: returns null and writes nothing to stderr", () => {
   const { root } = repo();
-  const code = `import { stagingCommitsAfterSession as s } from ${JSON.stringify(new URL("../src/afkq/afkq-sweep.mjs", import.meta.url).href)}; console.log(JSON.stringify(s(${JSON.stringify(root)})));`;
+  const code = `import { stagingCommitsAfterSession as s } from ${JSON.stringify(new URL("../../src/afkq/afkq-sweep.mjs", import.meta.url).href)}; console.log(JSON.stringify(s(${JSON.stringify(root)})));`;
   const r = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8" });
   assert.equal(r.stderr, "");
   assert.equal(r.stdout.trim(), "null");

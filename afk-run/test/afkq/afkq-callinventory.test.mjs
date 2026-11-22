@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fixture, fakeGh, runQ } from "./afkqueue-helpers.mjs";
-import { inventoryRecord, newInventoryRecorder, redact } from "../src/afkq/afkq-callinventory.mjs";
+import { fixture, fakeGh, runQ } from "../afkqueue-helpers.mjs";
+import { inventoryRecord, newInventoryRecorder, redact } from "../../src/afkq/afkq-callinventory.mjs";
 
 const NOW = () => new Date("2026-11-21T00:00:00.000Z");
 const bash = (command, toolName = "bash") => ({ type: "raw", line: JSON.stringify({ type: "tool_execution_start", toolName, args: { command } }) });

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { nightStartBase, parseSoftCount, readSoftCount, softLimitLine, softLimitReportLines } from "../src/afkq/afkq-softlimit.mjs";
-import { nightReport } from "../src/afkq/afkq-nightreport.mjs";
+import { nightStartBase, parseSoftCount, readSoftCount, softLimitLine, softLimitReportLines } from "../../src/afkq/afkq-softlimit.mjs";
+import { nightReport } from "../../src/afkq/afkq-nightreport.mjs";
 
 const fakeRun = (stdout, status = 0) => () => ({ stdout, status });
 
