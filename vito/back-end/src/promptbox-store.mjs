@@ -5,6 +5,12 @@ import { StewardHttpError } from "./supervisor.mjs";
 
 export const ITEM_KINDS = ["chat", "action", "question"];
 
+export const itemListeners = new Set();
+
+function announce(runsDir, id, item) {
+  for (const listener of itemListeners) listener(runsDir, id, item);
+}
+
 export function promptBoxDir(runsDir, id) {
   return join(runsDir, id, "promptbox");
 }
@@ -19,15 +25,29 @@ export function readItems(runsDir, id) {
   const file = join(promptBoxDir(runsDir, id), "items.ndjson");
   if (!existsSync(file)) return [];
   const lines = readFileSync(file, "utf8").split("\n").filter(Boolean);
-  const items = [];
+  const byId = new Map();
   for (const line of lines) {
     try {
-      items.push(JSON.parse(line));
+      const item = JSON.parse(line);
+      byId.set(item.id, item);
     } catch {
       continue;
     }
   }
-  return items;
+  return [...byId.values()];
+}
+
+function writeLine(dir, item) {
+  const file = join(dir, "items.ndjson");
+  const prior = existsSync(file) ? readFileSync(file, "utf8") : "";
+  const torn = prior !== "" && !prior.endsWith("\n");
+  appendFileSync(file, `${torn ? "\n" : ""}${JSON.stringify(item)}\n`);
+}
+
+export function replaceItem(runsDir, id, item) {
+  writeLine(ensurePromptBox(runsDir, id), item);
+  announce(runsDir, id, item);
+  return item;
 }
 
 export function appendItem(runsDir, id, input) {
@@ -46,10 +66,8 @@ export function appendItem(runsDir, id, input) {
     createdAt: new Date().toISOString(),
     ...(key === undefined ? {} : { idempotencyKey: key }),
   };
-  const file = join(dir, "items.ndjson");
-  const prior = existsSync(file) ? readFileSync(file, "utf8") : "";
-  const torn = prior !== "" && !prior.endsWith("\n");
-  appendFileSync(file, `${torn ? "\n" : ""}${JSON.stringify(item)}\n`);
+  writeLine(dir, item);
+  announce(runsDir, id, item);
   return { item, created: true };
 }
 
@@ -57,6 +75,24 @@ export function readMemory(runsDir, id) {
   const file = join(promptBoxDir(runsDir, id), "memory.json");
   if (!existsSync(file)) return { memory: "" };
   return JSON.parse(readFileSync(file, "utf8"));
+}
+
+export function readMemoryEntries(runsDir, id) {
+  const file = join(promptBoxDir(runsDir, id), "memory-entries.json");
+  if (!existsSync(file)) return [];
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    return [];
+  }
+}
+
+export function writeMemoryEntries(runsDir, id, entries) {
+  const dir = ensurePromptBox(runsDir, id);
+  const tmp = join(dir, "memory-entries.json.tmp");
+  writeFileSync(tmp, JSON.stringify(entries));
+  renameSync(tmp, join(dir, "memory-entries.json"));
+  return entries;
 }
 
 export function writeMemory(runsDir, id, memory) {

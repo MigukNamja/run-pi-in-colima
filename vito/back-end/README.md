@@ -67,6 +67,10 @@ The same listener also answers the vendored cockpit's `/api/v1` shape
 | `/api/v1/runs/:id` | GET | Projection of the run's `record.json` (status, task, model, branch, worktree, container, timestamps, attachment names, error when failed); 404 for an unknown id. |
 | `/api/v1/runs/:id/events`, `/api/v1/ws`, telemetry `POST`s | mixed | SSE tail of the run's event log, the cockpit's WebSocket upgrade, and 204-drop telemetry. |
 
+| `/api/v1/workspace/managers`, `…/managers/:id/messages`, `…/actions/:actionId/decision`, `…/memory[/:key]` | GET, POST, PUT, DELETE | The Manager screens' routes (`cockpit-managers.mjs`). A manager is any run that has a prompt box; its items project to the cockpit's message shapes. `decision` marks a card `done`/`rejected`/`dismissed` once (409 after). Memory entries are capped at 40 entries / 6144 bytes. |
+| `/api/v1/workspace/questions[/:key/answer\|dismiss]`, `/api/v1/workspace/attention` | GET, POST | Open and closed question cards and the Needs-you list, derived from the managers' prompt boxes. |
+| `/api/v1/workspace/events` | GET | SSE with `manager-change` and `manager-message` frames when a prompt-box item is written. All of these answer `409` when `VITO_MANAGERS=off` (the events stream then stays idle). |
+
 Everything else under `/api/v1` answers from the captured fixtures
 (`COCKPIT_FIXTURE_ALLOWLIST`); an unmatched request is a 404/501 plus a line in
 the unmatched log.

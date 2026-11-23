@@ -9,6 +9,8 @@ import { logUnmatched, replyJson, serveFixtureBytes, serveIdleSse } from "./cock
 import { answerRunsPost } from "./cockpit-runs-post.mjs";
 import { removeStaging } from "./cockpit-attachstage.mjs";
 import { cockpitUpgrade } from "./cockpit-ws.mjs";
+import { answerManagerRoute, isManagerKind, MANAGER_ROUTES } from "./cockpit-managers.mjs";
+import { createWorkspaceBus } from "./cockpit-workspace-events.mjs";
 
 const API_PREFIX = "/api/v1";
 
@@ -22,6 +24,7 @@ function apiSubpath(pathname) {
 }
 
 const LIVE_ROUTE_HEAD = [
+  ...MANAGER_ROUTES,
   { method: "GET", kind: "live-health", match: (path) => (path === "/health" || path === "/workspace/health" ? {} : null) },
   { method: "GET", kind: "live-config", match: (path) => (path === "/config" ? {} : null) },
   { method: "GET", kind: "live-providers", match: (path) => (path === "/providers/status" ? {} : null) },
@@ -81,6 +84,8 @@ export function createCockpit(options = {}) {
     gitVersion,
     runtimeId: randomUUID(),
     unmatchedLog: options.unmatchedLog ?? null,
+    workspaceBus: createWorkspaceBus(config.runsDir),
+    managerTurn: options.managerTurn,
     attachmentStaging: null,
   };
 
@@ -89,23 +94,29 @@ export function createCockpit(options = {}) {
     upgrade: (req, socket) => cockpitUpgrade(req, socket, ctx),
     table: fixtureTable,
     dispose: () => {
+      ctx.workspaceBus.dispose();
       removeStaging(ctx.attachmentStaging);
       ctx.attachmentStaging = null;
     },
   };
 }
 
+const ANSWERS = {
+  "live-health": (req, res, url, ctx) => replyJson(res, 200, liveHealth(ctx)),
+  "live-config": (req, res) => replyJson(res, 200, liveConfig()),
+  "live-providers": (req, res, url, ctx) => replyJson(res, 200, liveProviderStatus(ctx)),
+  "live-models": (req, res, url, ctx) => answerModels(res, url, ctx),
+  "run-read": (req, res, url, ctx, hit) => answerRunRead(res, hit.id, ctx.config.runsDir),
+  fixture: (req, res, url, ctx, hit, route) => serveFixtureBytes(res, route.row),
+  "runs-create": (req, res, url, ctx) => answerRunsPost(req, res, ctx),
+  "telemetry-drop": (req, res) => res.writeHead(204).end(),
+  sse: (req, res, url, ctx) => serveIdleSse(res, ctx.streams),
+};
+
 export function routeReply(req, res, url, ctx, route, hit) {
-  if (route.kind === "live-health") return replyJson(res, 200, liveHealth(ctx));
-  if (route.kind === "live-config") return replyJson(res, 200, liveConfig());
-  if (route.kind === "live-providers") return replyJson(res, 200, liveProviderStatus(ctx));
-  if (route.kind === "live-models") return answerModels(res, url, ctx);
-  if (route.kind === "run-read") return answerRunRead(res, hit.id, ctx.config.runsDir);
-  if (route.kind === "fixture") return serveFixtureBytes(res, route.row);
-  if (route.kind === "runs-create") return answerRunsPost(req, res, ctx);
-  if (route.kind === "telemetry-drop") return res.writeHead(204).end();
-  if (route.kind === "sse") return serveIdleSse(res, ctx.streams);
-  return null;
+  if (isManagerKind(route.kind)) return answerManagerRoute(req, res, ctx, route.kind, hit, url);
+  const answer = ANSWERS[route.kind];
+  return answer ? answer(req, res, url, ctx, hit, route) : null;
 }
 
 async function cockpitRequest(req, res, url, ctx) {
