@@ -1,4 +1,6 @@
 import { test } from "node:test";
+import { execFileSync } from "node:child_process";
+import { createSteward } from "../src/server.mjs";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -99,6 +101,60 @@ test("manager routes refuse a non-object body, an unknown manager, and pass opti
     assert.equal(ok.status, 202);
     const missing = await request(port, "POST", "/api/vito/managers/ghost/tasks", { headers: asManager(steward), body: "{}", token: false });
     assert.equal(missing.status, 404);
+  } finally {
+    await steward.close();
+  }
+});
+
+function sh(cwd, cmd) {
+  return execFileSync("bash", ["-c", cmd], { cwd, encoding: "utf8" }).trim();
+}
+
+test("decision land-run refuses a moved branch and lands a green run", async () => {
+  const repo = mkdtempSync(join(tmpdir(), "land-repo-"));
+  sh(repo, "git init -q -b main && git config user.name t && git config user.email t@t && echo a > a && git add a && git commit -qm a && git checkout -qb run1 && echo b > b && git add b && git commit -qm b && git checkout -q main");
+  const reviewed = sh(repo, "git rev-parse run1");
+  const runs = mkdtempSync(join(tmpdir(), "land-runs-"));
+  const steward = createSteward({ port: 0, runsDir: runs, repoRoot: repo, fixturesDir: join(import.meta.dirname, "..", "..", "front-end", "server", "fixtures"), landGate: ["node", "-e", "process.exit(require('fs').existsSync('b')?0:1)"] });
+  const { port } = await steward.listen();
+  seedRecord(runs, "m1", "running");
+  seedRecord(runs, "r1", "review", { branch: "run1" });
+  const browser = await withToken(`http://127.0.0.1:${port}`, JSON_HEADERS);
+  const decide = (body) => post(port, steward, "decision", body, browser);
+  try {
+    assert.equal((await decide({ action: "land-run", taskId: "r1" })).status, 400);
+    assert.equal((await decide({ action: "land-run", taskId: "r1", reviewedSha: "0".repeat(40) })).status, 409);
+    assert.equal(existsSync(join(repo, "b")), false);
+    sh(repo, "git checkout -q run1 && echo c > c && git add c && git commit -qm c && git checkout -q main");
+    assert.equal((await decide({ action: "land-run", taskId: "r1", reviewedSha: reviewed })).status, 409);
+    const head = sh(repo, "git rev-parse run1");
+    const landed = await decide({ action: "land-run", taskId: "r1", reviewedSha: head });
+    assert.equal(landed.status, 200, landed.text);
+    assert.equal(sh(repo, "git rev-parse main"), JSON.parse(landed.text).landed);
+    assert.equal(existsSync(join(repo, "c")), true);
+    assert.equal((await decide({ action: "bogus", taskId: "r1" })).status, 400);
+    seedRecord(runs, "r2", "running", { branch: "run1" });
+    assert.equal((await decide({ action: "land-run", taskId: "r2", reviewedSha: head })).status, 409);
+  } finally {
+    await steward.close();
+  }
+});
+
+test("decision land-run leaves main untouched when the gate refuses", async () => {
+  const repo = mkdtempSync(join(tmpdir(), "land-repo-"));
+  sh(repo, "git init -q -b main && git config user.name t && git config user.email t@t && echo a > a && git add a && git commit -qm a && git checkout -qb run1 && echo b > b && git add b && git commit -qm b && git checkout -q main");
+  const runs = mkdtempSync(join(tmpdir(), "land-runs-"));
+  const steward = createSteward({ port: 0, runsDir: runs, repoRoot: repo, fixturesDir: join(import.meta.dirname, "..", "..", "front-end", "server", "fixtures"), landGate: ["node", "-e", "process.exit(1)"] });
+  const { port } = await steward.listen();
+  seedRecord(runs, "m1", "running");
+  seedRecord(runs, "r1", "review", { branch: "run1" });
+  const before = sh(repo, "git rev-parse main");
+  try {
+    const browser = await withToken(`http://127.0.0.1:${port}`, JSON_HEADERS);
+    const res = await post(port, steward, "decision", { action: "land-run", taskId: "r1", reviewedSha: sh(repo, "git rev-parse run1") }, browser);
+    assert.equal(res.status, 422);
+    assert.equal(sh(repo, "git rev-parse main"), before);
+    assert.equal(sh(repo, "git worktree list | wc -l"), "1");
   } finally {
     await steward.close();
   }

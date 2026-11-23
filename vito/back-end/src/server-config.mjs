@@ -10,6 +10,7 @@ export function stewardConfig(options = {}) {
     modelsStorePath: fallback("modelsStorePath", join(repoRoot, ".sandcastle", "models.json")),
     fixturesDir: fallback("fixturesDir", join(repoRoot, "vito", "front-end", "server", "fixtures")),
     unmatchedLog: fallback("unmatchedLog", process.env.VITO_STEWARD_UNMATCHED_LOG ?? null),
+    landGate: options.landGate ?? null,
     host: fallback("host", "127.0.0.1"),
     port: fallback("port", Number(process.env.VITO_STEWARD_PORT ?? 4400)),
     ssePollMs: fallback("ssePollMs", 400),

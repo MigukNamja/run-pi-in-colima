@@ -4,11 +4,13 @@ import { StewardHttpError } from "./supervisor.mjs";
 import { replyJson } from "./server-replies.mjs";
 import { readRunRecordOr, validRunId } from "./runs.mjs";
 import { readBody } from "./server-start.mjs";
+import { landRun } from "./land-run.mjs";
 import { appendItem, parseMessage } from "./promptbox-store.mjs";
 
 export const MANAGER_ROUTE = /^\/api\/vito\/managers\/([^/]+)\/(tasks|task-message|task-cancel|task-retry|actions|decision)$/;
 
 const LIVE = ["running", "waiting", "review"];
+const LANDABLE = ["review", "done", "completed"];
 const RETRYABLE = ["failed", "cancelled"];
 
 export function isManagerScoped(pathname) {
@@ -58,14 +60,20 @@ function retry(ctx, record) {
   return ctx.supervisor.start(record.task, { model: request.model ?? record.model ?? undefined, base: request.base ?? undefined });
 }
 
+async function handleDecision(res, ctx, body) {
+  if (requireString(body, "action") !== "land-run") throw new StewardHttpError(400, "unknown decision action");
+  const record = targetRecord(ctx, body);
+  if (!LANDABLE.includes(record.status)) throw new StewardHttpError(409, `run ${record.id} is ${record.status} — only a finished run can be landed`);
+  return replyJson(res, 200, await landRun(ctx, record, requireString(body, "reviewedSha")));
+}
+
 export async function handleManager(req, res, ctx, managerId, action) {
   if (!validRunId(managerId) || readRunRecordOr(ctx.config.runsDir, managerId) === null) {
     throw new StewardHttpError(404, `unknown run '${managerId}'`);
   }
   if (req.method !== "POST") throw new StewardHttpError(405, `method not allowed on manager ${action}`);
   if (action === "decision") {
-    await jsonBody(req, ctx);
-    throw new StewardHttpError(501, "landing decisions are not wired in the steward yet");
+    return handleDecision(res, ctx, await jsonBody(req, ctx));
   }
   const body = await jsonBody(req, ctx);
   if (action === "tasks") {
