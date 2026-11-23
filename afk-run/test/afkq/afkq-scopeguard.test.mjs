@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fakeGh, pickNext } from "../afkqueue-helpers.mjs";
+import { fakeGh, pickNext } from "../afkqueue/afkqueue-helpers.mjs";
 import { scopeBlockFromBody } from "../../src/scopenotice.mjs";
 import { scopeOverlap, scopeParts } from "../../src/afkq/afkq-scopeguard.mjs";
 

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runQueue } from "../../src/afkqueue.mjs";
 import { classifyMergeFailure, endOfRunSync, nonFfRepair, printRefusal, STAGING_BRANCH } from "../../src/afksync.mjs";
-import { queueSource } from "../queuesource.mjs";
+import { queueSource } from "../afkqueue/queuesource.mjs";
 import { MAIN_MTS, OUTCOME_MJS, AFK_TPL, AFK_SH, BRANCH, fixture, collector, runSync, greenGate, stderrOf } from "./afksyncrunner-kit.mjs";
 
 test("catch path with nothing ahead of the pinned base: nothing to reconcile, branch untouched", async () => {

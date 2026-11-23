@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { composePrompt } from "../../src/afkq/afkq-outcomes.mjs";
-import { ROOT } from "../afkqueue-helpers.mjs";
+import { ROOT } from "../afkqueue/afkqueue-helpers.mjs";
 
 const template = readFileSync(join(ROOT, ".sandcastle", "prompt.md"), "utf8");
 

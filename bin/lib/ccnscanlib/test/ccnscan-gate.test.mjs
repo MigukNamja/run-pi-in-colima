@@ -55,9 +55,9 @@ test("the shipped tree parses: every tracked first-party source is scanned and #
   for (const fixed of [
     ".github/scripts/domainslib/select.mjs:select",
     ".github/scripts/egresslib/denyplan.mjs:denyPlan",
-    "afk-run/test/afkqueue-fakes.mjs:fakeGh",
-    "afk-run/test/afkqueue-fakes.mjs:gh",
-    "afk-run/test/afkqueue-runq.mjs:runQ",
+    "afk-run/test/afkqueue/afkqueue-fakes.mjs:fakeGh",
+    "afk-run/test/afkqueue/afkqueue-fakes.mjs:gh",
+    "afk-run/test/afkqueue/afkqueue-runq.mjs:runQ",
   ]) {
     assert.ok(!over.has(fixed), `${fixed} was #622's named hotspot and #625/#635 brought it under the ceiling — if it is over again, the carve regressed`);
   }

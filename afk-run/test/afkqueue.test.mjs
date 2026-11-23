@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import {
   pickNext, BRANCH, fixture, fakeGh,
   fakeRun, runQ,
-} from "./afkqueue-helpers.mjs";
+} from "./afkqueue/afkqueue-helpers.mjs";
 
 test("#260 pick: lowest-numbered open ready-for-agent issue wins; blocked and tried tickets are skipped; an empty queue drains", async () => {
   const h = fixture();

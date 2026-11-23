@@ -28,9 +28,9 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { assertClassifies } from "./humanonlyclassify.mjs";
-import { assertNothingLanded, refusalsOf } from "./humanonlydocker-helpers.mjs";
-import { assertReadOnlyMounts, diagnoseLiveSandbox, rawBindProbe, sandboxIdentity } from "./humanonlywitness.mjs";
+import { assertClassifies } from "./humanonly/humanonlyclassify.mjs";
+import { assertNothingLanded, refusalsOf } from "./humanonly/humanonlydocker-helpers.mjs";
+import { assertReadOnlyMounts, diagnoseLiveSandbox, rawBindProbe, sandboxIdentity } from "./humanonly/humanonlywitness.mjs";
 
 const IMAGE = process.env.AFK_ACCEPTANCE_IMAGE ?? "";
 

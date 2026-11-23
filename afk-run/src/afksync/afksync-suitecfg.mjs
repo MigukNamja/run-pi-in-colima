@@ -69,7 +69,7 @@ export function defaultSuiteGate(env = process.env) {
  * The suite globs whose node --test execution produces the boundary's only V8
  * capture (#654): the same nine node-globs the coverage script in
  * package.json runs, mirrored here so a glob change that loses one side fails
- * afk-run/test/diffcov.test.mjs's drift pin instead of silently unmeasuring a
+ * afk-run/test/diffcov/diffcov.test.mjs's drift pin instead of silently unmeasuring a
  * domain.
  */
 
