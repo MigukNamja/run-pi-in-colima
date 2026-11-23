@@ -68,13 +68,14 @@ test("allowlist: text rules still match a line in their file (staleness pin)", (
 
 function pristineWorktree() {
   const dir = mkdtempSync(join(tmpdir(), "nocomments-head-"));
-  const r = spawnSync("git", ["worktree", "add", "--detach", dir, "HEAD"], { cwd: ROOT, encoding: "utf8" });
-  assert.equal(r.status, 0, `worktree add failed: ${r.stderr}`);
+  const r = spawnSync("git", ["clone", "--quiet", "--local", "--no-hardlinks", "--no-checkout", ROOT, dir], { encoding: "utf8" });
+  assert.equal(r.status, 0, `clone failed: ${r.stderr}`);
+  const c = spawnSync("git", ["checkout", "--quiet", "--detach", spawnSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).stdout.trim()], { cwd: dir, encoding: "utf8" });
+  assert.equal(c.status, 0, `checkout failed: ${c.stderr}`);
   return dir;
 }
 
 function dropWorktree(dir) {
-  spawnSync("git", ["worktree", "remove", "--force", "--force", dir], { cwd: ROOT, encoding: "utf8" });
   rmSync(dir, { recursive: true, force: true });
 }
 

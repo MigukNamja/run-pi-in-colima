@@ -128,3 +128,17 @@ The modules an agent must not guess at — the pairs and trios whose behavior on
 - **The shared preflight** — `bin/lib/afksync.sh`: the same refusals answer the launcher at launch time and the runbook's standalone `--preflight` probe; the doctor probes the launcher itself, never a second implementation.
 - **The tailnet label** — `bin/lib/tsname.sh`: one sanitizer rule with two implementations by necessity — this bash owner and the entrypoint's POSIX sh copy baked into the image — held drift-free by the differential matrix.
 - **The store bootstrap** — `bin/lib/storebootstrap.sh` behind `bin/bootstrap-store.sh`: the lib module carries the behavior, the entrypoint only parses args and anchors the repo root — the same entrypoint/lib split as the migration path.
+
+## Linked-worktree audit (#995)
+
+Unlocked linked worktrees lost their `.git/worktrees/<name>` registration mid-session; locked ones survived. The remover is outside the repo (nothing here prunes, #693) and is unidentified; the sandbox sees the Mac's `/Users/...` worktree paths as missing, which is what a prune removes.
+
+| Use | Verdict |
+| --- | --- |
+| `bin/side-worktree.sh`, `bin/worktree-rm.sh` | Kept, always locked; new side work prefers `git clone --local` (AGENTS.md). |
+| `comment-gate/test/nocomments-allowlist.test.mjs` | Moved to a local clone. |
+| `afk-staging` (`.sandcastle/worktrees/`) | Stays: the sandbox mounts it as the session tree; locked by `launcher_lock_worktrees`. |
+| `afk-reconcile-*`, `afk-deep-*`, `afk/probe-*` (afksync gate trees, `afkq-candidateselect`) | Throwaway, created locked and removed in the same run; can move to `git clone --local` + checkout when next touched. |
+| Remaining tests using `worktree add` (afk-run, vito, guards) | Exercise the runner's or script's own worktree code against throwaway repos; they move with that code. |
+
+Open: capture `git worktree list` in the AFK logs until the remover is known.
