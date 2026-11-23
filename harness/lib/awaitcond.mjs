@@ -13,6 +13,7 @@ const state = { fast: 0, written: 0, kept: 0 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function shouldRecord(outcome, waitedMs, budgetMs) {
+  if (outcome !== "ok") return true;
   if (state.written >= RECORD_CAP) return false;
   if (outcome !== "ok" || waitedMs >= budgetMs * FAST_FRACTION) return true;
   state.fast += 1;
