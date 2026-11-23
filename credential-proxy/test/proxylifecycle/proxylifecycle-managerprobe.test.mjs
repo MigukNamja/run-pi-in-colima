@@ -61,3 +61,10 @@ test("#1023 runManagerProbe runs one container with the manager arguments and pr
   assert.throws(() => networkGateway(() => "", "n"), /subnet/);
   assert.equal(verdictLine({ ok: true, id: "x" }), "PASS x");
 });
+
+test("#982 models-http treats the upstream's 4xx as routed and a 5xx or no answer as a failure, as the smoke probe does", () => {
+  const check = manualChecks([8081]).find((e) => e.id === "models-http");
+  assert.doesNotMatch(check.test, /curl -f/);
+  assert.match(check.test, /-ge 200/);
+  assert.match(check.test, /-lt 500/);
+});
