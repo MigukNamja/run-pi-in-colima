@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { awaitCond } from "./lib/awaitcond.mjs";
+import { awaitCond } from "../harness/lib/awaitcond.mjs";
 
 const records = (dir) => readdirSync(dir).filter((f) => f.startsWith("waits.")).flatMap((f) => readFileSync(join(dir, f), "utf8").trim().split("\n").map((l) => JSON.parse(l)));
 
