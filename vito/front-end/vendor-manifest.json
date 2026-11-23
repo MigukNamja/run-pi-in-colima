@@ -5736,8 +5736,8 @@
     },
     "src/routes/settings/manager-section.test.tsx": {
       "upstreamBlob": "8faebc43cfa34491d5c3c372d9527dab98faf333",
-      "sha256": "18472e8db30c64f4acc7e576b1d077502c435157b2bf72f3f720658e65a9aded",
-      "bytes": 3587,
+      "sha256": "9b7047784d667f8431d63103927c0f6f25a2426dfc7489fe86f9801f63038316",
+      "bytes": 3603,
       "handEdit": "#975: land-run action card \u2014 the action type, its copy, facts and source task"
     },
     "src/routes/settings/manager-section.tsx": {

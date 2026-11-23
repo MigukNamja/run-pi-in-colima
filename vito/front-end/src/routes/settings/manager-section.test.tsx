@@ -37,9 +37,9 @@ afterEach(() => {
 const all = (overrides: ManagerConfirm) => ({ 'merge-pr': true, 'enable-automation': true, 'land-run': true, 'add-job': true, 'connector-call': true, ...overrides })
 
 describe('Settings → Manager', () => {
-  it('has all four on by default for a manager that never set them', () => {
+  it('has every switch on by default for a manager that never set them', () => {
     renderSection([{ id: 'm1', name: 'Notes' }])
-    for (const name of ['Merges', 'Automations', 'Jobs', 'Connector calls']) expect(box(name).getAttribute('aria-checked')).toBe('true')
+    for (const name of ['Merges', 'Landings', 'Automations', 'Jobs', 'Connector calls']) expect(box(name).getAttribute('aria-checked')).toBe('true')
   })
 
   it("inherits the old global answer for a type the manager never set", () => {
