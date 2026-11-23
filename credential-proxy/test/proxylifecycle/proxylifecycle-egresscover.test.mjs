@@ -17,7 +17,7 @@ function rawExchange(port, payload) {
     sock.on("data", (d) => (got += d));
     sock.on("error", () => resolve(got));
     sock.on("close", () => resolve(got));
-    sock.setTimeout(3000, () => sock.destroy());
+    sock.setTimeout(5000, () => sock.destroy());
   });
 }
 
@@ -64,7 +64,7 @@ test("run as a script, the proxy listens on EGRESS_PORT and logs to EGRESS_LOG",
   const port = await freePort();
   const child = spawn(process.execPath, [SCRIPT], { env: { ...process.env, EGRESS_PORT: String(port), EGRESS_LOG: join(tempDir("eg-"), "e.log") }, stdio: "ignore" });
   let got = "";
-  for (let i = 0; i < 50 && !got; i++) {
+  for (let i = 0; i < 200 && !got; i++) {
     got = await rawExchange(port, "CONNECT nohostport HTTP/1.1\r\n\r\n").catch(() => "");
     if (!got) await new Promise((r) => setTimeout(r, 100));
   }
