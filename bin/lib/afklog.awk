@@ -1,4 +1,4 @@
-function emit(s)  { print s; fflush() }
+function emit(s)  { printf "%s\n", s; fflush() }
 function banner(t){ emit(""); emit(RULE); emit(t); emit(RULE); emit("") }
 function flushp() {
   if (pending) { emit("  agent branch: " pending_branch); pending_branch = ""; pending = 0 }
@@ -42,7 +42,7 @@ mode == "console" {
       index($0, "==> The AFK run") == 1 || index($0, "==> AFK baseline: ") == 1 || index($0, "==> AFK probe: ") == 1 || index($0, "==> AFK candidate: ") == 1 || \
       index($0, "==> AFK landings: ") == 1 || \
       index($0, "AFK guard: ") == 1 || \
-      index($0, "AFK run rejected: ") == 1) { print; fflush() }
+      index($0, "AFK run rejected: ") == 1) { printf "%s\n", $0; fflush() }
   next
 }
 
@@ -111,5 +111,5 @@ mode == "console" {
 
 {
   if (pending) { emit("  agent branch: " pending_branch); pending_branch = ""; pending = 0 }
-  if (!selmode) { print; fflush() }
+  if (!selmode) { printf "%s\n", $0; fflush() }
 }
