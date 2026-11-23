@@ -25,7 +25,7 @@ function branch(root, name, file, text) {
   return sha;
 }
 
-const ctx = (root) => ({ config: { repoRoot: root, landGate: ["true"] } });
+const ctx = (root) => ({ config: { repoRoot: root, runsDir: join(root, "runs"), landGate: ["true"] } });
 
 test("land-run: a missing branch is refused with 409", async () => {
   const root = repo();

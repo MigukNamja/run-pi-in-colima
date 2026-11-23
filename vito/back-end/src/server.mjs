@@ -8,6 +8,8 @@ import { stewardConfig } from "./server-config.mjs";
 import { handleRunRoute } from "./server-api.mjs";
 import { handlePromptBox } from "./promptbox.mjs";
 import { MANAGER_ROUTE, handleManager, isManagerScoped } from "./managers.mjs";
+import { SETTINGS_ROUTE, handleSettings } from "./project-settings.mjs";
+import { autoLandRun } from "./land-auto.mjs";
 import { handleStart } from "./server-start.mjs";
 import { StewardHttpError, Supervisor } from "./supervisor.mjs";
 import { listRunRows } from "./runs.mjs";
@@ -16,15 +18,18 @@ export { stewardConfig } from "./server-config.mjs";
 
 export function createSteward(options = {}) {
   const config = stewardConfig(options);
+  let live = null;
   const supervisor = options.supervisor
     ?? new Supervisor({
       runsDir: config.runsDir,
       spawnOnePath: config.spawnOnePath,
       repoRoot: config.repoRoot,
+      onChildExit: (id) => void autoLandRun(live, id).catch(() => {}),
     });
   supervisor.reconcile?.();
   const streams = new Set();
   const ctx = { config, supervisor, streams, startedAt: new Date().toISOString(), token: randomBytes(32).toString("hex"), managerToken: options.managerToken ?? randomBytes(32).toString("hex"), closed: false };
+  live = ctx;
   const cockpit = createCockpit({ config, supervisor, streams, startedAt: ctx.startedAt, unmatchedLog: config.unmatchedLog });
   const server = createServer((req, res) => {
     handleRequest(req, res, ctx, cockpit).catch((e) => failRequest(res, e));
@@ -79,6 +84,7 @@ const PROMPTBOX_ROUTE = /^\/api\/vito\/runs\/([^/]+)\/promptbox(\/messages|\/mem
 async function apiRequest(req, res, ctx, url) {
   const { pathname } = url;
   if (pathname === "/api/vito/health") return handleHealth(req, res, ctx);
+  if (pathname === SETTINGS_ROUTE) return handleSettings(req, res, ctx);
   if (pathname === "/api/vito/runs") return handleRuns(req, res, ctx);
   const manager = MANAGER_ROUTE.exec(pathname);
   if (manager) return handleManager(req, res, ctx, decodeURIComponent(manager[1]), manager[2]);

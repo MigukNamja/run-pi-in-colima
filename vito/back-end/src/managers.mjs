@@ -4,13 +4,13 @@ import { StewardHttpError } from "./supervisor.mjs";
 import { replyJson } from "./server-replies.mjs";
 import { readRunRecordOr, validRunId } from "./runs.mjs";
 import { readBody } from "./server-start.mjs";
-import { landRun } from "./land-run.mjs";
+import { LANDABLE, landRun } from "./land-run.mjs";
+import { undoLanding } from "./land-undo.mjs";
 import { appendItem, parseMessage } from "./promptbox-store.mjs";
 
 export const MANAGER_ROUTE = /^\/api\/vito\/managers\/([^/]+)\/(tasks|task-message|task-cancel|task-retry|actions|decision)$/;
 
 const LIVE = ["running", "waiting", "review"];
-const LANDABLE = ["review", "done", "completed"];
 const RETRYABLE = ["failed", "cancelled"];
 
 export function isManagerScoped(pathname) {
@@ -61,8 +61,10 @@ function retry(ctx, record) {
 }
 
 async function handleDecision(res, ctx, body) {
-  if (requireString(body, "action") !== "land-run") throw new StewardHttpError(400, "unknown decision action");
+  const action = requireString(body, "action");
+  if (action !== "land-run" && action !== "undo-land") throw new StewardHttpError(400, "unknown decision action");
   const record = targetRecord(ctx, body);
+  if (action === "undo-land") return replyJson(res, 200, undoLanding(ctx, record));
   if (!LANDABLE.includes(record.status)) throw new StewardHttpError(409, `run ${record.id} is ${record.status} — only a finished run can be landed`);
   return replyJson(res, 200, await landRun(ctx, record, requireString(body, "reviewedSha")));
 }

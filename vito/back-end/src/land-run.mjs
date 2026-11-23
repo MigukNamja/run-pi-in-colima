@@ -2,23 +2,11 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { StewardHttpError } from "./supervisor.mjs";
+import { git, tryGit } from "./land-git.mjs";
+import { writeLanding } from "./land-undo.mjs";
 
-const IDENTITY = ["-c", "user.name=vito", "-c", "user.email=vito@localhost"];
+export const LANDABLE = ["review", "done", "completed"];
 const DEFAULT_GATE = ["npm", "run", "gate"];
-
-function git(cwd, args) {
-  const result = spawnSync("git", [...IDENTITY, ...args], { cwd, encoding: "utf8" });
-  if (result.status !== 0) throw new Error((result.stderr || result.stdout || "git failed").trim());
-  return result.stdout.trim();
-}
-
-function tryGit(cwd, args) {
-  try {
-    return git(cwd, args);
-  } catch {
-    return null;
-  }
-}
 
 function runGate(cwd, command) {
   const [bin, ...args] = command;
@@ -61,8 +49,14 @@ function landOnce(ctx, record, reviewedSha) {
 
 let queue = Promise.resolve();
 
-export function landRun(ctx, record, reviewedSha) {
-  const result = queue.then(() => landOnce(ctx, record, reviewedSha));
+async function landAndRecord(ctx, record, reviewedSha, auto) {
+  const landed = await landOnce(ctx, record, reviewedSha);
+  writeLanding(ctx.config.runsDir, record.id, { landed: landed.landed, previous: landed.previous, auto });
+  return landed;
+}
+
+export function landRun(ctx, record, reviewedSha, { auto = false } = {}) {
+  const result = queue.then(() => landAndRecord(ctx, record, reviewedSha, auto));
   queue = result.catch(() => {});
   return result;
 }
