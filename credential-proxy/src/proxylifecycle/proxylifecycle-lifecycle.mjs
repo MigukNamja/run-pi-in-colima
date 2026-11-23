@@ -28,13 +28,13 @@ function createRunIdentity() {
   return { runId, networkName, containerName: networkName, started };
 }
 
-function writeGeneratedConfig(store, keys) {
+function writeGeneratedConfig(store, keys, steward = false) {
   const configDir = mkdtempSync(join(tmpdir(), "rpi-proxy-"));
   chmodSync(configDir, 0o700);
   const cfgPath = join(configDir, "haproxy.cfg");
   try {
     const github = keys[GITHUB_TOKEN_NAME] ? writeGithubCa(configDir) : null;
-    const cfgText = haproxyConfig(store, keys, github ? { github: {} } : {});
+    const cfgText = haproxyConfig(store, keys, { ...(github ? { github: {} } : {}), ...(steward ? { steward: true } : {}) });
     writeFileSync(cfgPath, cfgText, { mode: 0o644 });
     chmodSync(cfgPath, 0o644);
     return { configDir, cfgPath, cfgText, github };
@@ -147,7 +147,7 @@ export async function startProxyLifecycle(opts = {}) {
   const runDocker = opts.docker ?? dockerCli;
   const { store, keys } = loadStoreWithKeys(storeDir);
   const { runId, networkName, containerName, started } = createRunIdentity();
-  const { configDir, cfgPath, cfgText, github } = writeGeneratedConfig(store, keys);
+  const { configDir, cfgPath, cfgText, github } = writeGeneratedConfig(store, keys, Boolean(opts.steward));
   const teardown = makeTeardown(runDocker, { containerName, networkName, configDir });
   const internal = Boolean(opts.internalNetwork ?? process.env.RPI_PROXY_INTERNAL_NETWORK);
   runDocker(["network", "create", ...(internal ? INTERNAL_NETWORK_FLAGS : []), "--label", `${PROXY_LABEL}=${PROXY_LABEL_STAGE}`, "--label", `${PROXY_LABEL_START}=${started}`, networkName]);

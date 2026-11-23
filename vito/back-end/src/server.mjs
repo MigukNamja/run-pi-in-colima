@@ -31,9 +31,11 @@ export function createSteward(options = {}) {
   const ctx = { config, supervisor, streams, startedAt: new Date().toISOString(), token: randomBytes(32).toString("hex"), managerToken: options.managerToken ?? randomBytes(32).toString("hex"), closed: false };
   live = ctx;
   const cockpit = createCockpit({ config, supervisor, streams, startedAt: ctx.startedAt, unmatchedLog: config.unmatchedLog });
-  const server = createServer((req, res) => {
+  const onRequest = (req, res) => {
     handleRequest(req, res, ctx, cockpit).catch((e) => failRequest(res, e));
-  });
+  };
+  const server = createServer(onRequest);
+  const sidecarServer = config.sidecarHost ? createServer(onRequest) : null;
   server.on("upgrade", (req, socket) => cockpit.upgrade(req, socket));
   ctx.server = server;
   const close = async () => {
@@ -42,9 +44,11 @@ export function createSteward(options = {}) {
     for (const cleanup of [...streams]) cleanup();
     cockpit.dispose();
     await supervisor.dispose();
-    const closed = new Promise((resolveClose) => server.close(resolveClose));
-    server.closeAllConnections?.();
-    await closed;
+    for (const s of [server, sidecarServer].filter(Boolean)) {
+      const closed = new Promise((resolveClose) => (s.listening ? s.close(resolveClose) : resolveClose()));
+      s.closeAllConnections?.();
+      await closed;
+    }
   };
   return {
     server,
@@ -56,7 +60,12 @@ export function createSteward(options = {}) {
     listen: () =>
       new Promise((resolveListen, rejectListen) => {
         server.once("error", rejectListen);
-        server.listen(config.port, config.host, () => resolveListen({ port: server.address().port, host: config.host }));
+        server.listen(config.port, config.host, () => {
+          const { port } = server.address();
+          if (!sidecarServer) return resolveListen({ port, host: config.host });
+          sidecarServer.once("error", rejectListen);
+          sidecarServer.listen(port, config.sidecarHost, () => resolveListen({ port, host: config.host }));
+        });
       }),
   };
 }

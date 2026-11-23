@@ -1,10 +1,11 @@
 import { NETWORK_ALIAS } from "./proxylifecycle-shared.mjs";
 import { GITHUB_SENTINEL, GITHUB_TLS_PORT } from "./proxylifecycle-github.mjs";
+import { STEWARD_PORT } from "./proxylifecycle-config.mjs";
 import { loadEgressAllowlist } from "./proxylifecycle-egress.mjs";
 
 export const MANAGER_LABEL = "runpi.manager";
 export const MANAGER_NAME_PREFIX = "rpi-manager-";
-export const MANAGER_STEWARD_PORT = 4400;
+export const MANAGER_STEWARD_PORT = STEWARD_PORT;
 export const MANAGER_CA_PATH = "/opt/manager/ca/proxy-ca.pem";
 export const MANAGER_FORWARDER_PATH = "/opt/manager/forwarder";
 export const MANAGER_IMAGE_TAG = "rpi-manager:probe";
@@ -16,7 +17,7 @@ const MANAGER_REACHABLE = [
     id: "steward",
     host: NETWORK_ALIAS,
     ports: MANAGER_STEWARD_PORT,
-    reason: "the steward is the manager's one action surface; it is reached through a listener on the credential proxy sidecar, because the steward binds the host loopback and an internal network has no route to the host",
+    reason: "the steward is the manager's one action surface; it is reached through a listener on the credential proxy sidecar that forwards to the host steward, because an internal network has no route to the host",
   },
   {
     id: "models",
