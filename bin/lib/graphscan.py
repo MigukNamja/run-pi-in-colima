@@ -43,6 +43,10 @@ Modes:
                    never other worktrees' HEADs, which peers add and remove
                    mid-run. History-shaped (note §2.4): NEVER in the
                    baseline, NEVER gated.
+  --register       add a manifest entry for every module that has none, at the
+                   lowest legal echelon (deepest dependency, else 0), drop
+                   entries that match no module, then rebaseline; the gate
+                   still judges the result
   --rebaseline     write .complexity-baseline.json from the current scan
                    (A3 budgets are the ceil of the current ratios; refuses
                    on cycles — A1 is zero-tolerance and unbaselined)
@@ -59,6 +63,7 @@ from pathlib import Path
 from graphscanlib.gate import run_gate
 from graphscanlib.growth import run_growth
 from graphscanlib.lex import die
+from graphscanlib.register import register_modules
 from graphscanlib.report import append_churn_tier, print_churn_summary, print_table, write_baseline_file
 from graphscanlib.scan import scan
 from graphscanlib.tamper import tamper_check
@@ -76,6 +81,26 @@ def run_mode(args, root):
     return None
 
 
+def emit_scan(args, root):
+    scan_result = scan(root)
+    if args.register:
+        added, dropped = register_modules(root, scan_result)
+        for name, value in added.items():
+            print(f"registered {name} at echelon {value}")
+        for name in dropped:
+            print(f"dropped orphan echelon {name}")
+    if args.rebaseline or args.register:
+        write_baseline_file(root, scan_result)
+        return
+    if args.churn:
+        append_churn_tier(root, scan_result)
+    if args.json:
+        print(json.dumps(scan_result, indent=2))
+        return
+    print_table(scan_result)
+    print_churn_summary(scan_result)
+
+
 def main():
     ap = argparse.ArgumentParser(add_help=True, description=__doc__.splitlines()[0])
     ap.add_argument("root", nargs="?", default=".", help="repo root (universe: <root>/bin/**/*.sh)")
@@ -86,6 +111,7 @@ def main():
     ap.add_argument("--base", default=os.environ.get("VERIFY_BASE"), help="base ref for the diff rules (default $VERIFY_BASE)")
     ap.add_argument("--growth", action="store_true", help="modules whose Ce rose over 30 days (exit 1 when any)")
     ap.add_argument("--rebaseline", action="store_true", help="write .complexity-baseline.json")
+    ap.add_argument("--register", action="store_true", help="add a manifest entry for every new module at the lowest legal echelon, drop orphans, then rebaseline")
     args = ap.parse_args()
 
     root = Path(args.root)
@@ -97,21 +123,7 @@ def main():
         print("\n".join(mode[1]))
         sys.exit(mode[0])
 
-    scan_result = scan(root)
-
-    if args.rebaseline:
-        write_baseline_file(root, scan_result)
-        return
-
-    if args.churn:
-        append_churn_tier(root, scan_result)
-
-    if args.json:
-        print(json.dumps(scan_result, indent=2))
-        return
-
-    print_table(scan_result)
-    print_churn_summary(scan_result)
+    emit_scan(args, root)
 
 
 if __name__ == "__main__":
