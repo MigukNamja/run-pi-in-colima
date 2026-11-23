@@ -70,7 +70,9 @@ function pristineWorktree() {
   const dir = mkdtempSync(join(tmpdir(), "nocomments-head-"));
   const r = spawnSync("git", ["clone", "--quiet", "--local", "--no-hardlinks", "--no-checkout", ROOT, dir], { encoding: "utf8" });
   assert.equal(r.status, 0, `clone failed: ${r.stderr}`);
-  const c = spawnSync("git", ["checkout", "--quiet", "--detach", spawnSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).stdout.trim()], { cwd: dir, encoding: "utf8" });
+  const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).stdout.trim();
+  assert.ok(head, "HEAD must resolve");
+  const c = spawnSync("git", ["checkout", "--quiet", "--detach", head], { cwd: dir, encoding: "utf8" });
   assert.equal(c.status, 0, `checkout failed: ${c.stderr}`);
   return dir;
 }

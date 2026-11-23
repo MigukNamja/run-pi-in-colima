@@ -73,7 +73,7 @@ An AFK run may be in flight at any moment, so an interactive session must **not 
 - **Self-check before stepping away**: `git status --porcelain --untracked-files=no` — empty output means launch-safe. Untracked or ignored scratch (`.scratch/`, `docs/research/`, `tmp/`) is exempt: the preflight and git's refusal trigger on **tracked** files only.
 - **Never prune worktrees.** `git worktree prune` silently drops the registration of any worktree that will not stat (a sandbox restart does this), and its strand with it. Repair instead: `git worktree repair <path>`; `bin/afk-doctor.sh worktrees` lists them.
 - **Create every side worktree with `bin/side-worktree.sh <name> [base]`** — it registers the worktree locked, on `work/<name>`, so no prune can drop it; a bare `git worktree add` needs `--lock`. Every worktree stays locked until `bin/worktree-rm.sh <path>` removes it.
-- **Prefer `git clone --local` into `.scratch/` to a linked worktree** (#995): nothing to prune; no `git worktree add` in tests.
+- **Prefer `git clone --local` into `.scratch/` to a linked worktree** (#995): nothing to prune; new tests use clones.
 - **Side worktrees live inside the workspace mount**, under `.scratch/` or `tmp/` — never beside it (`/home/agent/ws-<n>`) nor under .sandcastle/worktrees/. Only the workspace is a virtiofs mount; an overlay worktree is wiped by a restart, then pruned by sandcastle.
 - If the preflight refuses, follow the repair it names on stderr (`bash bin/lib/afksync.sh --preflight`): commit, stash, or discard — never mid-merge, never force.
 - Pi session transcripts land in `.sandcastle/pi-sessions/`, machine-local and gitignored — read them to reconstruct a session, quote findings into ticket comments.
