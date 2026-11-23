@@ -25,7 +25,7 @@ test("#128: tui.mts renders with the derived model/thinking/image and the no-inh
     for (const k of [...KEYS.split(" "), "GH_TOKEN", "TAILSCALE_AUTHKEY"]) {
       assert.ok(tui.includes(`delete process.env.${k}`), `tui.mts must carry the ${k} no-inheritance guard (#91/#219; with #337 the forwards map supplies the container copy and the delete keeps the dist fallback from re-importing the ambient value)`);
     }
-    assert.ok(launch.includes("env: { ...passthroughEnv, ...proxyPlan.forwarded },"), "the planEnv forwards map merges over the passthrough env (#337, #327)");
+    assert.ok(launch.includes("env: { ...passthroughEnv, ...forwarded, ...(githubRw?.env ?? {}) },") && launch.includes("proxyPlan.forwarded"), "the planEnv forwards map merges over the passthrough env (#337, #327)");
     const staged = readAllFiles(dir, HERDR_SRC_NAMES.map((n) => join(".sandcastle", n))), sources = readAllFiles(ROOT, HERDR_SRC_NAMES.map((n) => join("herdr", "src", n)));
     for (const name of HERDR_SRC_NAMES) {
       assert.ok(

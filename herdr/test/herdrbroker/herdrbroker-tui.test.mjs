@@ -55,7 +55,7 @@ test("#334: the delete-guard survives in generated tui.mts (no host-env inherita
     assert.ok(!text.includes("__GUARD_DELETES__"), `${name}: no surviving placeholder may remain`);
   }
   for (const [name, src] of RUN_GUARANTEED_LAUNCH) {
-    assert.match(src(), /env: \{ \.\.\.passthroughEnv, \.\.\.proxyPlan\.forwarded \},/, `${name}: the planEnv forwards map merges over the passthrough env (#337, #327)`);
+    assert.match(src(), /env: \{ \.\.\.passthroughEnv, \.\.\.forwarded, \.\.\.\(githubRw\?\.env \?\? \{\}\) \},/, `${name}: the planEnv forwards map merges over the passthrough env (#337, #327)`);
   }
   const tpl = readFileSync(TPL_TUI_MTS, "utf8");
   assert.match(tpl, /^__GUARD_DELETES__$/m, "the template must carry the render-time guard placeholder");
