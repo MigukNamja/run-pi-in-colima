@@ -45,6 +45,14 @@ Durable prompt-box state for a run, stored under `<run>/promptbox/` and served a
 | `/api/vito/runs/:id/promptbox` | GET | `{items, memory, updatedAt?}` — the prompt box's durable chat messages, action cards, question cards and memory; 404 for an unknown run |
 | `/api/vito/runs/:id/promptbox/messages` | GET, POST | POST `{kind: chat\|action\|question, body, idempotencyKey?}` → `201` item, or `200` with the original item when the key was already used (appended once); 400 on a wrong shape |
 | `/api/vito/runs/:id/promptbox/memory` | GET, PUT | PUT `{memory: string}` replaces the run's memory |
+| `/api/vito/managers/:id/tasks` | POST | manager token or browser token. `{task, model?, base?}` starts a run → `202 {id}` |
+| `/api/vito/managers/:id/task-message` | POST | `{taskId, message}` appends a steer line to the live run's `steer.ndjson` → `202`; 409 when the run is not live, 404 when unknown |
+| `/api/vito/managers/:id/task-cancel` | POST | `{taskId}` cancels a run → `202` |
+| `/api/vito/managers/:id/task-retry` | POST | `{taskId}` re-enqueues a failed or cancelled run's task → `202 {id, retryOf}`; 409 otherwise |
+| `/api/vito/managers/:id/actions` | POST | `{body, idempotencyKey?}` records an action card in the manager run's prompt box |
+| `/api/vito/managers/:id/decision` | POST | browser token only — the `x-vito-manager-token` header is refused with 403 (landing itself answers 501 until wired) |
+
+The manager token (`steward.managerToken`, header `x-vito-manager-token`) is separate from the browser token and is accepted only on the manager routes above, never on `decision` or any other mutation; Host and Origin checks apply to every route.
 
 ## Cockpit surface (`/api/v1`)
 
@@ -92,6 +100,7 @@ the unmatched log.
 - `src/server.mjs` — listener, routing, request guards, SSE wiring, CLI entry.
 - `src/supervisor.mjs` — child lifecycle, cancel, failure stash.
 - `src/runs.mjs` — reads and projects orchestrator run records.
+- `src/managers.mjs` — the manager action routes and their scoped token.
 - `src/promptbox.mjs`, `src/promptbox-store.mjs` — prompt box routes and their store under `<run>/promptbox/` (`items.ndjson`, `memory.json`, `files/`); never touches `record.json` or `events.ndjson`.
 - `src/events.mjs` — event-log replay/tail helpers, SSE frame encoding.
 - `test/` — node:test suites; run from the repo root with `npm test`.

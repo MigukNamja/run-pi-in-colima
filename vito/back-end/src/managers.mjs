@@ -1,0 +1,83 @@
+import { appendFileSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { StewardHttpError } from "./supervisor.mjs";
+import { replyJson } from "./server-replies.mjs";
+import { readRunRecordOr, validRunId } from "./runs.mjs";
+import { readBody } from "./server-start.mjs";
+import { appendItem, parseMessage } from "./promptbox-store.mjs";
+
+export const MANAGER_ROUTE = /^\/api\/vito\/managers\/([^/]+)\/(tasks|task-message|task-cancel|task-retry|actions|decision)$/;
+
+const LIVE = ["running", "waiting", "review"];
+const RETRYABLE = ["failed", "cancelled"];
+
+export function isManagerScoped(pathname) {
+  const match = MANAGER_ROUTE.exec(pathname);
+  return match !== null && match[2] !== "decision";
+}
+
+async function jsonBody(req, ctx) {
+  const text = await readBody(req, ctx.config.bodyLimitChars);
+  try {
+    const parsed = text ? JSON.parse(text) : {};
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+  } catch {}
+  throw new StewardHttpError(400, "request body must be a JSON object");
+}
+
+function requireString(body, field) {
+  const value = body[field];
+  if (typeof value !== "string" || !value.trim()) throw new StewardHttpError(400, `'${field}' must be a non-empty string`);
+  return value;
+}
+
+function optionalString(body, field) {
+  if (body[field] === undefined || body[field] === null) return undefined;
+  return requireString(body, field);
+}
+
+function targetRecord(ctx, body) {
+  const taskId = requireString(body, "taskId");
+  const record = validRunId(taskId) ? readRunRecordOr(ctx.config.runsDir, taskId) : null;
+  if (record === null) throw new StewardHttpError(404, `unknown run '${taskId}'`);
+  return record;
+}
+
+function appendSteer(ctx, record, message) {
+  if (!LIVE.includes(record.status)) throw new StewardHttpError(409, `run ${record.id} is ${record.status} — only a live run can be steered`);
+  const dir = join(ctx.config.runsDir, record.id);
+  mkdirSync(dir, { recursive: true });
+  const entry = { message, at: new Date().toISOString() };
+  appendFileSync(join(dir, "steer.ndjson"), `${JSON.stringify(entry)}\n`);
+  return entry;
+}
+
+function retry(ctx, record) {
+  if (!RETRYABLE.includes(record.status)) throw new StewardHttpError(409, `run ${record.id} is ${record.status} — only a failed or cancelled run can be retried`);
+  const request = record.request ?? {};
+  return ctx.supervisor.start(record.task, { model: request.model ?? record.model ?? undefined, base: request.base ?? undefined });
+}
+
+export async function handleManager(req, res, ctx, managerId, action) {
+  if (!validRunId(managerId) || readRunRecordOr(ctx.config.runsDir, managerId) === null) {
+    throw new StewardHttpError(404, `unknown run '${managerId}'`);
+  }
+  if (req.method !== "POST") throw new StewardHttpError(405, `method not allowed on manager ${action}`);
+  if (action === "decision") {
+    await jsonBody(req, ctx);
+    throw new StewardHttpError(501, "landing decisions are not wired in the steward yet");
+  }
+  const body = await jsonBody(req, ctx);
+  if (action === "tasks") {
+    const id = ctx.supervisor.start(requireString(body, "task"), { model: optionalString(body, "model"), base: optionalString(body, "base") });
+    return replyJson(res, 202, { id });
+  }
+  if (action === "actions") {
+    const { item, created } = appendItem(ctx.config.runsDir, managerId, parseMessage({ ...body, kind: "action" }));
+    return replyJson(res, created ? 201 : 200, item);
+  }
+  const record = targetRecord(ctx, body);
+  if (action === "task-message") return replyJson(res, 202, { id: record.id, ...appendSteer(ctx, record, requireString(body, "message")) });
+  if (action === "task-cancel") return replyJson(res, 202, { id: ctx.supervisor.cancel(record.id).id, status: "cancelling" });
+  return replyJson(res, 202, { id: retry(ctx, record), retryOf: record.id });
+}

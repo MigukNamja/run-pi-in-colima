@@ -53,11 +53,17 @@ export function rejectCrossOriginMutation(req) {
 
 export const TOKEN_HEADER = "x-vito-token";
 
-export function rejectMissingToken(req, token) {
+export const MANAGER_TOKEN_HEADER = "x-vito-manager-token";
+
+function tokenMatches(given, want) {
+  const a = Buffer.from(String(given ?? ""));
+  const b = Buffer.from(want);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+export function rejectMissingToken(req, token, { managerToken = null, managerScoped = false } = {}) {
   if (!MUTATING.has(req.method ?? "GET")) return;
-  const given = Buffer.from(String(req.headers[TOKEN_HEADER] ?? ""));
-  const want = Buffer.from(token);
-  if (given.length !== want.length || !timingSafeEqual(given, want)) {
-    throw new StewardHttpError(403, `mutations must carry a valid ${TOKEN_HEADER} header`);
-  }
+  if (tokenMatches(req.headers[TOKEN_HEADER], token)) return;
+  if (managerScoped && managerToken && tokenMatches(req.headers[MANAGER_TOKEN_HEADER], managerToken)) return;
+  throw new StewardHttpError(403, `mutations must carry a valid ${TOKEN_HEADER} header`);
 }

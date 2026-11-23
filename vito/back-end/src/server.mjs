@@ -7,6 +7,7 @@ import { notFound, rejectCrossOriginMutation, rejectForeignHost, rejectForeignOr
 import { stewardConfig } from "./server-config.mjs";
 import { handleRunRoute } from "./server-api.mjs";
 import { handlePromptBox } from "./promptbox.mjs";
+import { MANAGER_ROUTE, handleManager, isManagerScoped } from "./managers.mjs";
 import { handleStart } from "./server-start.mjs";
 import { StewardHttpError, Supervisor } from "./supervisor.mjs";
 import { listRunRows } from "./runs.mjs";
@@ -23,7 +24,7 @@ export function createSteward(options = {}) {
     });
   supervisor.reconcile?.();
   const streams = new Set();
-  const ctx = { config, supervisor, streams, startedAt: new Date().toISOString(), token: randomBytes(32).toString("hex"), closed: false };
+  const ctx = { config, supervisor, streams, startedAt: new Date().toISOString(), token: randomBytes(32).toString("hex"), managerToken: options.managerToken ?? randomBytes(32).toString("hex"), closed: false };
   const cockpit = createCockpit({ config, supervisor, streams, startedAt: ctx.startedAt, unmatchedLog: config.unmatchedLog });
   const server = createServer((req, res) => {
     handleRequest(req, res, ctx, cockpit).catch((e) => failRequest(res, e));
@@ -45,6 +46,7 @@ export function createSteward(options = {}) {
     config,
     supervisor,
     token: ctx.token,
+    managerToken: ctx.managerToken,
     close,
     listen: () =>
       new Promise((resolveListen, rejectListen) => {
@@ -57,9 +59,9 @@ export function createSteward(options = {}) {
 async function handleRequest(req, res, ctx, cockpit) {
   rejectForeignHost(req);
   rejectCrossOriginMutation(req);
-  rejectMissingToken(req, ctx.token);
   const url = new URL(req.url ?? "/", "http://127.0.0.1");
   const pathname = url.pathname;
+  rejectMissingToken(req, ctx.token, { managerToken: ctx.managerToken, managerScoped: isManagerScoped(pathname) });
   if (pathname === "/api/vito/token") return handleToken(req, res, ctx);
   if (pathname === "/api/v1" || pathname.startsWith("/api/v1/")) {
     return cockpit.request(req, res, url);
@@ -78,6 +80,8 @@ async function apiRequest(req, res, ctx, url) {
   const { pathname } = url;
   if (pathname === "/api/vito/health") return handleHealth(req, res, ctx);
   if (pathname === "/api/vito/runs") return handleRuns(req, res, ctx);
+  const manager = MANAGER_ROUTE.exec(pathname);
+  if (manager) return handleManager(req, res, ctx, decodeURIComponent(manager[1]), manager[2]);
   const box = PROMPTBOX_ROUTE.exec(pathname);
   if (box) return handlePromptBox(req, res, ctx, decodeURIComponent(box[1]), box[2] ?? "");
   const match = RUN_ROUTE.exec(pathname);
