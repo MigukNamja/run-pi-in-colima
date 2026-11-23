@@ -33,9 +33,20 @@ jobs:
         run: bash .github/scripts/verify-local.sh --only deps --strict
 
       - name: Offline suite
+        env:
+          SUITE_TELEMETRY_DIR: ${{ runner.temp }}/suite-telemetry
         run: |
           set -o pipefail
           npm test -- --test-reporter=tap 2>&1 | tee "$RUNNER_TEMP/suite.log"
 
       - name: No skip — the biting test (#119) must run
         run: bash .github/scripts/suite-log-verdict.sh "$RUNNER_TEMP/suite.log"
+
+      - name: Keep the suite telemetry
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: suite-telemetry-macos
+          path: ${{ runner.temp }}/suite-telemetry
+          if-no-files-found: ignore
+          retention-days: 14

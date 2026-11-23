@@ -4,6 +4,7 @@ import { readdirSync } from "node:fs";
 import { IN_CLONE_ENV, isRepoRoot, runInClone } from "../.github/scripts/suiteclone.mjs";
 import { startSuiteHeartbeat } from "../.github/scripts/suite-heartbeat.mjs";
 import { deadlineFlag, guardNodeOptions, NODE_OPTIONS_REPORTER_RE } from "../.github/scripts/suite-guard.mjs";
+import { reporterArgs, startRecorder, telemetryDir, withFileTrace } from "../.github/scripts/suite-telemetry.mjs";
 import { driftRefusal, drift, snapshot } from "../.github/scripts/domainslib/repodrift.mjs";
 import { denyChildEnv, denyPlan, droppedKeysLine, unavailableLine, wrapArgv } from "../.github/scripts/egress-deny.mjs";
 
@@ -76,21 +77,24 @@ if (shardA.length === 0 || shardB.length === 0) {
   shardB.push(...shardA.splice(Math.ceil(shardA.length / 2)));
 }
 
-const runShard = (g) => {
+const telemetry = telemetryDir();
+const recorder = startRecorder(telemetry, { shardA: shardA.length, shardB: shardB.length, concurrency: 10, deadline: deadlineFlag(), watchdogMs: watchdogMs() });
+
+const runShard = (g, name) => {
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
   delete env.NODE_V8_COVERAGE;
-  env.NODE_OPTIONS = guardNodeOptions((env.NODE_OPTIONS || "").replace(NODE_OPTIONS_REPORTER_RE, "").trim());
+  env.NODE_OPTIONS = withFileTrace(guardNodeOptions((env.NODE_OPTIONS || "").replace(NODE_OPTIONS_REPORTER_RE, "").trim()), telemetry);
   const plan = suiteDenyPlan();
-  const wrapped = wrapArgv([process.execPath, "--test", deadlineFlag(), "--test-concurrency=10", "--test-reporter=tap", ...extra.filter((a) => a !== "--test-reporter=tap"), ...g], plan, env);
+  const wrapped = wrapArgv([process.execPath, "--test", deadlineFlag(), "--test-concurrency=10", ...(telemetry ? reporterArgs(telemetry, name) : ["--test-reporter=tap"]), ...extra.filter((a) => a !== "--test-reporter=tap"), ...g], plan, env);
   return spawn(wrapped[0], wrapped.slice(1), { stdio: ["ignore", "pipe", "pipe"], env: denyChildEnv(plan, env) });
 };
 
 const driftBefore = snapshot(process.cwd());
 
 const shards = [
-  { name: "shard A", child: runShard(shardA), out: [], err: [] },
-  { name: "shard B", child: runShard(shardB), out: [], err: [] },
+  { name: "shard A", child: runShard(shardA, "shardA"), out: [], err: [] },
+  { name: "shard B", child: runShard(shardB, "shardB"), out: [], err: [] },
 ].filter((s) => s.child);
 
 const tally = (chunks) => {
@@ -131,6 +135,7 @@ const watchdog = setTimeout(() => {
   process.stderr.write(
     `test-parallel: WATCHDOG — ${watchdogMs() / 1000}s elapsed, killing both shards (a shard wedged past every per-test bound; this is a loud failure, not a skip)\n`,
   );
+  recorder.event({ ev: "watchdog", afterMs: watchdogMs() });
   for (const s of shards) s.child.kill("SIGKILL");
   process.exitCode = 1;
   finish();
@@ -163,6 +168,7 @@ const finish = () => {
 
 for (const s of shards) {
   s.child.on("close", (code, signal) => {
+    recorder.event({ ev: "shard-exit", shard: s.name, code, signal });
     if (code !== 0) {
       process.stderr.write(
         `test-parallel: ${s.name} exited rc=${code ?? "signal:" + signal} (files: ${s.child.spawnargs.filter((a) => a.endsWith(".test.mjs")).join(" ")})\n`,

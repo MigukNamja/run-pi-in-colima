@@ -79,6 +79,8 @@ export function sweepStaleClones(root, now = Date.now()) {
 export function cleanFixtureEnv(env = process.env) {
   const out = { ...env, [IN_CLONE_ENV]: "" };
   for (const k of Object.keys(out)) if (k.startsWith("GIT_")) delete out[k];
+  delete out.SUITE_TELEMETRY_DIR;
+  if (out.NODE_OPTIONS) out.NODE_OPTIONS = out.NODE_OPTIONS.replace(/\s*--require\s+\S*suite-filetrace\.cjs/g, "").trim();
   return out;
 }
 

@@ -169,6 +169,7 @@ const FROZEN_TERMS = [
   "sub-domain",
   "suite guard seam",
   "suite heartbeat",
+  "suite telemetry",
   "system",
   "system-full",
   "system-min",

@@ -49,6 +49,8 @@ jobs:
         uses: ./.github/actions/install-gitleaks
 
       - name: Offline suite
+        env:
+          SUITE_TELEMETRY_DIR: ${{ runner.temp }}/suite-telemetry
         run: |
           set -o pipefail
           # TAP explicitly, not by accident of the runner having no TTY: the
@@ -58,6 +60,15 @@ jobs:
 
       - name: "No skip: the #119 bite test must run"
         run: bash .github/scripts/suite-log-verdict.sh "$RUNNER_TEMP/suite.log"
+
+      - name: Keep the suite telemetry
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: suite-telemetry-ubuntu
+          path: ${{ runner.temp }}/suite-telemetry
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: "Tripwire: main is red — open or update the tracker issue"
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
