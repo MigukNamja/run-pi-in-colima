@@ -69,3 +69,20 @@ test("manager token is refused on decision and elsewhere; browser token still wo
     await steward.close();
   }
 });
+
+test("manager routes reject unknown managers, non-object bodies and bad optional fields", async () => {
+  const runs = mkdtempSync(join(tmpdir(), "managers-"));
+  const steward = makeSteward({ runsDir: runs, mode: "hang" });
+  const { port } = await steward.listen();
+  seedRecord(runs, "m1", "running");
+  try {
+    const ghost = await request(port, "POST", "/api/vito/managers/ghost/tasks", { headers: asManager(steward), body: "{}", token: false });
+    assert.equal(ghost.status, 404);
+    assert.equal((await post(port, steward, "tasks", [1])).status, 400);
+    assert.equal((await post(port, steward, "tasks", { task: "t", model: "" })).status, 400);
+    const ok = await post(port, steward, "tasks", { task: "t", model: "m", base: "main" });
+    assert.equal(ok.status, 202);
+  } finally {
+    await steward.close();
+  }
+});
