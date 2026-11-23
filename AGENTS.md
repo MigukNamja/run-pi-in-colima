@@ -27,7 +27,7 @@ When work requires steps only the human can run, hand over a **script**: **consu
 
 **End an interactive session at its first landed merge.** Host validation is a new session. AFK runs are exempt.
 
-- **Ready to merge:** run `VERIFY_BASE=$(git merge-base main HEAD) VERIFY_HEAD=HEAD bash .github/scripts/verify-local.sh --only health --only reachability --strict` once and report the verdict; editing stays lenient.
+- **Ready to merge:** run `VERIFY_BASE=$(git merge-base main HEAD) VERIFY_HEAD=HEAD bash .github/scripts/verify-local.sh --only health --only reachability --only filelength --only complexity --strict` once and report the verdict; editing stays lenient.
 
 - **The brief is a handoff, not a farewell.** Post it as a ticket comment — it carries what landed (shas), what to run, and what "green" means, so the next session starts from evidence instead of this transcript.
 - **The next task belongs to the next session**, however small it looks from inside the context that merged.

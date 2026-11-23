@@ -98,5 +98,18 @@ if ! "$NO_NODE" "$HO_SCRIPT" check --staged; then
   exit 1
 fi
 
+ROOT_DIR="$(git rev-parse --show-toplevel)"
+STRUCT_OUT=""
+if [ -f "$ROOT_DIR/.filelength-baseline.json" ] && ! STRUCT_OUT="$(python3 "$ROOT_DIR/bin/lib/ccnscan.py" "$ROOT_DIR" --files --baseline "$ROOT_DIR/.filelength-baseline.json" --fail 2>&1)"; then
+  printf '%s\n' "$STRUCT_OUT" | tail -n 40 >&2
+  echo "structure-gate: agentic commit blocked — the file-length ceiling refuses this tree (rerun: npm run verify -- --only filelength)." >&2
+  exit 1
+fi
+if [ -f "$ROOT_DIR/.complexity-echelons.json" ] && ! STRUCT_OUT="$(cd "$ROOT_DIR" && python3 bin/lib/graphscan.py --gate 2>&1)"; then
+  printf '%s\n' "$STRUCT_OUT" | tail -n 40 >&2
+  echo "structure-gate: agentic commit blocked — the echelon gate refuses this tree (rerun: npm run complexity)." >&2
+  exit 1
+fi
+
 echo "gitleaks-gate: scanning staged changes (agentic commit)..." >&2
 exec "$GITLEAKS_BIN" git --pre-commit --staged --redact
