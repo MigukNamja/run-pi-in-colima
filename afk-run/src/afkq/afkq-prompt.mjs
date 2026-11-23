@@ -101,6 +101,7 @@ export function buildAbsorbPrompt({ hostBranch = "main", recentCommits = [] } = 
 const REFUSAL_REPAIR_MAX = 3000;
 const REFUSAL_OUTPUT_MAX = 4000;
 const REFUSAL_OUTPUT_LINES = 40;
+const REFUSAL_FAILING_MAX = 6000;
 
 export function boundedRefusalText(raw, { max, lines = 0 }) {
   const clean = String(raw ?? "")
@@ -114,7 +115,8 @@ export function boundedRefusalText(raw, { max, lines = 0 }) {
 export function refusalCarry(sync) {
   const repair = boundedRefusalText(sync?.repair, { max: REFUSAL_REPAIR_MAX });
   const output = boundedRefusalText(sync?.mergeErr, { max: REFUSAL_OUTPUT_MAX, lines: REFUSAL_OUTPUT_LINES });
-  return { ...(repair ? { repair } : {}), ...(output ? { output } : {}) };
+  const failing = boundedRefusalText(sync?.failing, { max: REFUSAL_FAILING_MAX });
+  return { ...(repair ? { repair } : {}), ...(failing ? { failing } : {}), ...(output ? { output } : {}) };
 }
 
 export function hasRepairText(refusal) {
@@ -131,9 +133,10 @@ function buildRefusalRepairPrompt({ refusal, recentCommits }) {
     `**Refusal:** ${refusal.detail ?? refusal.kind}`,
     "",
     `**What the boundary says to repair:** ${refusal.repair}`,
+    refusal.failing ? `\n**Failing steps' own output (from the gate log, which this sandbox cannot read):**\n\`\`\`\n${refusal.failing}\n\`\`\`` : "",
     refusal.output ? `\n**Captured output (tail):**\n\`\`\`\n${refusal.output}\n\`\`\`` : "",
     "",
-    `Do that repair now — for a coverage refusal write the test that executes the named lines, for a suite or shape refusal fix the failing check — and commit it on \`${STAGING_BRANCH}\` with the subject \`#<n>: <what changed>\`, where \`#<n>\` is the ticket the stranded commits below belong to. Never push, never force, never rewrite the host branch. Then run the check the refusal names and end the session; the boundary re-verifies and lands.`,
+    `Do that repair now — for a coverage refusal write the test that executes the named lines, for a suite or shape refusal fix the failing check — and commit it on \`${STAGING_BRANCH}\` with the subject \`#<n>: <what changed>\`, where \`#<n>\` is the ticket the stranded commits below belong to. Never push, never force, never rewrite the host branch. Then run the check the refusal names. Once that check passes and the repair is committed, print \`<promise>COMPLETE</promise>\` on its own line and stop — printing it is what ends the session, and a session that does not print it is re-run until the iteration cap with nothing left to do. If the repair is already committed on \`${STAGING_BRANCH}\` and the named check passes, make no new commit and print it at once. The boundary then re-verifies and lands.`,
     "",
     "This session references no ticket number: print no AFK▶/AFK⏸/AFK✘ markers, never comment or close an issue.",
     "",

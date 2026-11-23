@@ -4,7 +4,7 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, 
 import { basename, dirname, join, resolve } from "node:path";
 import { RECONCILE_MIN_GIT, hostToolGap, hostToolGapRefusal, git } from "./afksync-base.mjs";
 import { runGateCommand } from "./afksync-bounded.mjs";
-import { tailOf } from "./afksync-gatelog.mjs";
+import { failingStepSections, tailOf } from "./afksync-gatelog.mjs";
 import { failingTestsFrom, nonFfRepair } from "./afksync-refusal.mjs";
 import { versionAtLeast } from "./afksync-suitecfg.mjs";
 
@@ -64,7 +64,9 @@ export function keepGateLog({ root, wt, logPath, refusal, verifyLog = null }) {
   } catch {
     return refusal;
   }
-  refusal.repair = `${refusal.repair}\nThe whole captured gate output is kept at .sandcastle/logs/${kept} — the throwaway worktree that produced it is already removed.`;
+  refusal.repair = `${refusal.repair}\nThe whole captured gate output is kept at .sandcastle/logs/${kept} on the host — a repair session's sandbox does not mount it, so the failing steps' own output is carried with this refusal.`;
+  const failing = failingStepSections(text);
+  if (failing) refusal.failing = failing;
   const reds = failingTestsFrom(text);
   if (reds.length > 0) refusal.reds = reds;
   const durable = verifyLog ? existsSync(verifyLog) : false;
