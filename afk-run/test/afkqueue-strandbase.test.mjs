@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { BRANCH, fixture, fakeGh, fakeRun, runQ, reviewEvents, rawEvent } from "./afkqueue-helpers.mjs";
 import { parkedBranches } from "../src/afkparked.mjs";
 import { parkSpentStrand } from "../src/afkparkflow.mjs";
+import { declineStopReason } from "../src/afkparkdecline.mjs";
 
 const HOT = "src/hotspot.mjs";
 const hotShape = { argv: ["sh", "-c", `git cat-file -e ${BRANCH}:${HOT} 2>/dev/null && { echo 'CRITICAL ${HOT}:12 fn_ccn CCN 25 (was 20)' >&2; exit 1; }; exit 0`], timeoutSecs: 5 };
@@ -123,4 +124,8 @@ test("#879 a refusal with the budget unspent still runs the repair session; one 
   } finally {
     h.cleanup();
   }
+});
+
+test("#879 a declined park's stop reason names the ticket, the kind and the decline reason", () => {
+  assert.match(declineStopReason({ ticket: 877, kind: "shape", reason: "blame verdict inherited" }), /sync refused \(shape\) — #877's repair budget is spent and parking declined \(blame verdict inherited\)/);
 });
