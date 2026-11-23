@@ -11,7 +11,6 @@
     "comment-gate/test/nocomments",
     "guards/servicefolder",
     "payload/advisortool",
-    "scanners/test/ccnscan",
     "tui-run/src/tui",
     "vito/back-end/src/cockpit",
     "vito/back-end/src/server",

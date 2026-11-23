@@ -11,9 +11,9 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 
-export const REPO = resolve(import.meta.dirname, "..", "..");
+export const REPO = resolve(import.meta.dirname, "..", "..", "..");
 export const SCANNER = resolve(REPO, "scanners", "src", "ccnscan.py");
-export const FIXTURES = resolve(import.meta.dirname, "..", "..", "harness", "fixtures", "ccnscan");
+export const FIXTURES = resolve(import.meta.dirname, "..", "..", "..", "harness", "fixtures", "ccnscan");
 
 export const fixture = (name) => join(FIXTURES, name);
 

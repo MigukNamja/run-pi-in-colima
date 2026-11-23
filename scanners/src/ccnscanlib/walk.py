@@ -1,6 +1,6 @@
 """The census walk and its exclusions.
 
-EXCLUSIONS, pinned in scanners/test/ccnscan.test.mjs:
+EXCLUSIONS, pinned in scanners/test/ccnscan/census.test.mjs:
   node_modules/ · tmp/ · coverage/ · .git/ · .scratch/ · dist/ ·
   .venv/ · __pycache__/ · vito/front-end/ (vendored) · harness/fixtures/ ·
   .sandcastle/ (provisioned output — it carries rendered copies of

@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { REPO, censusLine, codeLines, runFiles, runMirror, tempMirror, tempTree, writeTree } from "./ccnscan-helpers.mjs";
+import { REPO, censusLine, codeLines, runFiles, runMirror, tempMirror, tempTree, writeTree } from "./helpers.mjs";
 
 test("#657: --rebaseline writes the over-ceiling set, drops an entry whose file reached the ceiling or is gone, and refuses to raise the total", () => {
   const fresh = mkdtempSync(join(tmpdir(), "ccnscan-filelength-"));

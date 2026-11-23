@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { runMirror, tempMirror } from "./ccnscan-helpers.mjs";
+import { runMirror, tempMirror } from "./ccnscan/helpers.mjs";
 
 const big = Array.from({ length: 310 }, (_, i) => `const a${i} = ${i};`).join("\n") + "\n";
 

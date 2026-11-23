@@ -10,7 +10,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { RATCHET, ceilings, censusLine, fnLines, fnTree, run, runFn, scanJson, REPO } from "./ccnscan-helpers.mjs";
+import { RATCHET, ceilings, censusLine, fnLines, fnTree, run, runFn, scanJson, REPO } from "./helpers.mjs";
 
 test("#658: the function-length ceiling edge is inclusive — a function AT it is not over it, one line more is", () => {
   const root = fnTree({ "edge.mjs": fnLines(ceilings().lines) }, 0);

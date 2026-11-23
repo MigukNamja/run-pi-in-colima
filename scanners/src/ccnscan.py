@@ -71,7 +71,7 @@ base is --base, $VERIFY_BASE, origin/main, then main; none prints
 `soft limit: skipped (no base ref)`. Always exits 0. The hard ceilings above
 still decide pass or fail.
 
-EXCLUSIONS, named here and pinned in scanners/test/ccnscan.test.mjs:
+EXCLUSIONS, named here and pinned in scanners/test/ccnscan/census.test.mjs:
   node_modules/ · tmp/ · coverage/ · .git/ · .scratch/ · dist/ ·
   .venv/ · __pycache__/ · vito/front-end/ (vendored) · harness/fixtures/ ·
   .sandcastle/ (provisioned output — it carries rendered copies of

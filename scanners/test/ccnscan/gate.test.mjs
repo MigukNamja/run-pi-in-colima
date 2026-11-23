@@ -11,7 +11,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { REPO, ceilings, fixture, run, scanJson } from "./ccnscan-helpers.mjs";
+import { REPO, ceilings, fixture, run, scanJson } from "./helpers.mjs";
 
 test("the gate vocabulary: --ccn/--lines move the ceiling, and --fail refuses only when asked (#626 wires it)", () => {
   const report = run([fixture("else-if-chain")]);

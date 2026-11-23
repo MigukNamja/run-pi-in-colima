@@ -56,7 +56,7 @@ Entrypoints (exit `0` clean, `1` findings, `2` usage or infrastructure error):
 - Entrypoints: [`src/ccnscan.py`](src/ccnscan.py),
   [`src/graphscan.py`](src/graphscan.py), [`src/prefixscan.py`](src/prefixscan.py);
   modules in `src/ccnscanlib/`, `src/graphscanlib/`, `src/prefixscanlib/`.
-- Suites: `test/ccnscan*.test.mjs`, `test/complexity*.test.mjs`,
+- Suites: `test/ccnscan/*.test.mjs`, `test/complexity*.test.mjs`,
   `test/prefixscan*.test.mjs`, `test/softwire.test.mjs`, `test/tuigraph.test.mjs`.
 - Enforcement inventory: [`docs/architecture/gates.md`](../docs/architecture/gates.md)
   (rows "complexity", "ccn", "filelength", "prefixgroup", "soft").

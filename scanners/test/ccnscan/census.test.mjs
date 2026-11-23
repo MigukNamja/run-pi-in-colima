@@ -23,7 +23,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { extents, fnLines, fnTree, fixture, run, runFn, scanJson } from "./ccnscan-helpers.mjs";
+import { extents, fnLines, fnTree, fixture, run, runFn, scanJson } from "./helpers.mjs";
 
 const PINNED = [
   ["regex-vs-division", "twoMatches", { ccn: 2, lines: 4, why: "a regex literal's braces and slashes are opaque; the ternary counts once, the division never" }],

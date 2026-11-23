@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { ceilings } from "../scanners/test/ccnscan-helpers.mjs";
+import { ceilings } from "../scanners/test/ccnscan/helpers.mjs";
 
 /**
  * Seam: the CCN ceiling lives in one place, scanners/src/ccnscanlib/walk.py

@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { censusLine, codeLines, jsonLines, runFiles, tempTree } from "./ccnscan-helpers.mjs";
+import { censusLine, codeLines, jsonLines, runFiles, tempTree } from "./helpers.mjs";
 
 test("#657: a file over its kind's ceiling with no baseline entry is refused absolutely — the new-file ceiling bites from day one", () => {
   const root = tempTree({ "big.mjs": codeLines(301), "at.mjs": codeLines(300) });
