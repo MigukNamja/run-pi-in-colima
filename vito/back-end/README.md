@@ -14,10 +14,7 @@ projects them.
   orchestrator event log; a spawned `node vito/orchestrator/spawn-one.mjs`
   child per run (one at a time).
 - Config: `VITO_STEWARD_PORT` (default 4400), repo root resolved from this
-  folder's position, runs dir `vito/orchestrator/.runs`. `VITO_STEWARD_BIND`
-  (unset by default) names one extra IP to listen on beside `127.0.0.1` so the
-  credential-proxy sidecar can forward to it (#1029); wildcards are refused and
-  the Host check still only accepts loopback.
+  folder's position, runs dir `vito/orchestrator/.runs`.
 
 ## Interface
 

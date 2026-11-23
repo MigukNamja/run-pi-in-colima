@@ -39,7 +39,7 @@ export async function waitFor(predicate, what) {
   throw new Error(`timed out waiting for ${what}`);
 }
 
-export function makeSteward({ mode = "ok", preflight = null, runsDir = null, sidecarHost = null } = {}) {
+export function makeSteward({ mode = "ok", preflight = null, runsDir = null } = {}) {
   const runs = runsDir ?? mkdtempSync(join(tmpdir(), "steward-srv-"));
   const dir = mkdtempSync(join(tmpdir(), "steward-srv-bin-"));
   const fakeChild = join(dir, "fake-child.mjs");
@@ -54,7 +54,7 @@ export function makeSteward({ mode = "ok", preflight = null, runsDir = null, sid
     out: sink(),
     err: sink(),
   });
-  return createSteward({ port: 0, runsDir: runs, repoRoot: runs, fixturesDir: REAL_FIXTURES, supervisor, sidecarHost });
+  return createSteward({ port: 0, runsDir: runs, repoRoot: runs, fixturesDir: REAL_FIXTURES, supervisor });
 }
 
 export function seedRecord(runsDir, id, status, extra = {}) {
@@ -70,10 +70,10 @@ export function seedEvents(runsDir, id, seqs) {
   writeFileSync(join(runsDir, id, "events.ndjson"), seqs.map((seq) => `{"seq":${seq},"line":"event ${seq}"}\n`).join(""));
 }
 
-export async function request(port, method, path, { headers = {}, body, token = true, host = "127.0.0.1" } = {}) {
+export async function request(port, method, path, { headers = {}, body, token = true } = {}) {
   const sent = method === "GET" || !token ? headers : await withToken(`http://127.0.0.1:${port}`, headers);
   return new Promise((resolveRequest, rejectRequest) => {
-    const req = http.request({ host, port, method, path, headers: sent }, (res) => {
+    const req = http.request({ host: "127.0.0.1", port, method, path, headers: sent }, (res) => {
       let text = "";
       res.on("data", (chunk) => (text += chunk));
       res.on("end", () => resolveRequest({ status: res.statusCode, headers: res.headers, text }));
