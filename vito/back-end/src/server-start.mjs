@@ -1,7 +1,7 @@
 import { StewardHttpError } from "./supervisor.mjs";
 import { replyJson } from "./server-replies.mjs";
 
-function readBody(req, limit) {
+export function readBody(req, limit) {
   return new Promise((resolvePromise, rejectPromise) => {
     const tooLarge = () => new StewardHttpError(413, `request body exceeds ${limit} bytes`);
     const declared = Number(req.headers["content-length"] ?? 0);

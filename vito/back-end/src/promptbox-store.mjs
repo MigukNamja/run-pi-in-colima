@@ -1,0 +1,83 @@
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { join } from "node:path";
+import { StewardHttpError } from "./supervisor.mjs";
+
+export const ITEM_KINDS = ["chat", "action", "question"];
+
+export function promptBoxDir(runsDir, id) {
+  return join(runsDir, id, "promptbox");
+}
+
+export function ensurePromptBox(runsDir, id) {
+  const dir = promptBoxDir(runsDir, id);
+  mkdirSync(join(dir, "files"), { recursive: true });
+  return dir;
+}
+
+export function readItems(runsDir, id) {
+  const file = join(promptBoxDir(runsDir, id), "items.ndjson");
+  if (!existsSync(file)) return [];
+  const lines = readFileSync(file, "utf8").split("\n").filter(Boolean);
+  const items = [];
+  for (const line of lines) {
+    try {
+      items.push(JSON.parse(line));
+    } catch {
+      break;
+    }
+  }
+  return items;
+}
+
+export function appendItem(runsDir, id, input) {
+  const dir = ensurePromptBox(runsDir, id);
+  const items = readItems(runsDir, id);
+  const key = input.idempotencyKey;
+  if (key !== undefined) {
+    const prior = items.find((item) => item.idempotencyKey === key);
+    if (prior) return { item: prior, created: false };
+  }
+  const item = {
+    id: randomUUID(),
+    seq: items.length + 1,
+    kind: input.kind,
+    body: input.body,
+    createdAt: new Date().toISOString(),
+    ...(key === undefined ? {} : { idempotencyKey: key }),
+  };
+  appendFileSync(join(dir, "items.ndjson"), `${JSON.stringify(item)}\n`);
+  return { item, created: true };
+}
+
+export function readMemory(runsDir, id) {
+  const file = join(promptBoxDir(runsDir, id), "memory.json");
+  if (!existsSync(file)) return { memory: "" };
+  return JSON.parse(readFileSync(file, "utf8"));
+}
+
+export function writeMemory(runsDir, id, memory) {
+  const dir = ensurePromptBox(runsDir, id);
+  const next = { memory, updatedAt: new Date().toISOString() };
+  const tmp = join(dir, "memory.json.tmp");
+  writeFileSync(tmp, JSON.stringify(next));
+  renameSync(tmp, join(dir, "memory.json"));
+  return next;
+}
+
+export function parseMessage(parsed) {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new StewardHttpError(400, "message body must be a JSON object");
+  }
+  if (!ITEM_KINDS.includes(parsed.kind)) {
+    throw new StewardHttpError(400, `'kind' must be one of ${ITEM_KINDS.join(", ")}`);
+  }
+  if (parsed.body === undefined || parsed.body === null) {
+    throw new StewardHttpError(400, "'body' is required");
+  }
+  const key = parsed.idempotencyKey;
+  if (key !== undefined && (typeof key !== "string" || !key.trim())) {
+    throw new StewardHttpError(400, "'idempotencyKey' must be a non-empty string when given");
+  }
+  return { kind: parsed.kind, body: parsed.body, idempotencyKey: key };
+}

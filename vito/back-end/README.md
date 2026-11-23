@@ -36,6 +36,16 @@ message names the cockpit at `http://127.0.0.1:5173/`.
 | `/api/vito/runs/:id/cancel` | POST | SIGTERM the child's process group, SIGKILL after 10 s → `202`; 409 for a foreign/already-cancelled run; 404 for an unknown id |
 | `/api/vito/runs/:id/events` | GET | SSE: replay of the last complete ≤2000 events (`id:` = seq), then tail-poll at 400 ms with `: ping` heartbeats; ends with an `event: status` frame when the record reaches a terminal status; honours `Last-Event-ID` header or `?lastEventId=` |
 
+## Prompt box surface
+
+Durable prompt-box state for a run, stored under `<run>/promptbox/` and served at the same internal API prefix (`src/promptbox.mjs`):
+
+| Route | Method | Behaviour |
+| --- | --- | --- |
+| `/api/vito/runs/:id/promptbox` | GET | `{items, memory, updatedAt?}` — the prompt box's durable chat messages, action cards, question cards and memory; 404 for an unknown run |
+| `/api/vito/runs/:id/promptbox/messages` | GET, POST | POST `{kind: chat\|action\|question, body, idempotencyKey?}` → `201` item, or `200` with the original item when the key was already used (appended once); 400 on a wrong shape |
+| `/api/vito/runs/:id/promptbox/memory` | GET, PUT | PUT `{memory: string}` replaces the run's memory |
+
 ## Cockpit surface (`/api/v1`)
 
 The same listener also answers the vendored cockpit's `/api/v1` shape
@@ -82,5 +92,6 @@ the unmatched log.
 - `src/server.mjs` — listener, routing, request guards, SSE wiring, CLI entry.
 - `src/supervisor.mjs` — child lifecycle, cancel, failure stash.
 - `src/runs.mjs` — reads and projects orchestrator run records.
+- `src/promptbox.mjs`, `src/promptbox-store.mjs` — prompt box routes and their store under `<run>/promptbox/` (`items.ndjson`, `memory.json`, `files/`); never touches `record.json` or `events.ndjson`.
 - `src/events.mjs` — event-log replay/tail helpers, SSE frame encoding.
 - `test/` — node:test suites; run from the repo root with `npm test`.

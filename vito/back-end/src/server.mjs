@@ -6,6 +6,7 @@ import { createCockpit } from "./cockpit.mjs";
 import { notFound, rejectCrossOriginMutation, rejectForeignHost, rejectForeignOrigin, rejectMissingToken, replyJson, failRequest } from "./server-replies.mjs";
 import { stewardConfig } from "./server-config.mjs";
 import { handleRunRoute } from "./server-api.mjs";
+import { handlePromptBox } from "./promptbox.mjs";
 import { handleStart } from "./server-start.mjs";
 import { StewardHttpError, Supervisor } from "./supervisor.mjs";
 import { listRunRows } from "./runs.mjs";
@@ -71,10 +72,14 @@ async function handleRequest(req, res, ctx, cockpit) {
 
 const RUN_ROUTE = /^\/api\/vito\/runs\/([^/]+)(\/cancel|\/events)?$/;
 
+const PROMPTBOX_ROUTE = /^\/api\/vito\/runs\/([^/]+)\/promptbox(\/messages|\/memory)?$/;
+
 async function apiRequest(req, res, ctx, url) {
   const { pathname } = url;
   if (pathname === "/api/vito/health") return handleHealth(req, res, ctx);
   if (pathname === "/api/vito/runs") return handleRuns(req, res, ctx);
+  const box = PROMPTBOX_ROUTE.exec(pathname);
+  if (box) return handlePromptBox(req, res, ctx, decodeURIComponent(box[1]), box[2] ?? "");
   const match = RUN_ROUTE.exec(pathname);
   if (!match) return notFound(res, `no steward surface at '${pathname}'`);
   return handleRunRoute(req, res, ctx, url, match);
