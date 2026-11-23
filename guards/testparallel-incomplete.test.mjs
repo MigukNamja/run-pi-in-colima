@@ -23,3 +23,19 @@ test("test-parallel: shards that die before running any test are reported as fil
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("test-parallel: a caller-supplied --test-reporter=tap (npm test -- --test-reporter=tap) still runs every file", () => {
+  const dir = mkdtempSync(join(tmpdir(), "tp-tapflag-"));
+  try {
+    mkdirSync(join(dir, "test"));
+    for (const n of ["a", "b"]) writeFileSync(join(dir, "test", `${n}.test.mjs`), "import { test } from 'node:test';\ntest('t', () => {});\n");
+    const env = cleanFixtureEnv();
+    delete env.NODE_TEST_CONTEXT;
+    const r = spawnSync(process.execPath, [SCRIPT, "test/*.test.mjs", "--test-reporter=tap"], { cwd: dir, env, encoding: "utf8", timeout: 120000 });
+    assert.equal(r.status, 0, r.stderr);
+    assert.doesNotMatch(r.stderr, /INCOMPLETE/);
+    assert.deepEqual(r.stdout.match(/^# tests \d+$/gm), ["# tests 1", "# tests 1"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

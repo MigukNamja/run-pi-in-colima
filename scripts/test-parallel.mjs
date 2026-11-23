@@ -82,7 +82,7 @@ const runShard = (g) => {
   delete env.NODE_V8_COVERAGE;
   env.NODE_OPTIONS = guardNodeOptions((env.NODE_OPTIONS || "").replace(NODE_OPTIONS_REPORTER_RE, "").trim());
   const plan = suiteDenyPlan();
-  const wrapped = wrapArgv([process.execPath, "--test", deadlineFlag(), "--test-concurrency=10", "--test-reporter=tap", ...extra, ...g], plan, env);
+  const wrapped = wrapArgv([process.execPath, "--test", deadlineFlag(), "--test-concurrency=10", "--test-reporter=tap", ...extra.filter((a) => a !== "--test-reporter=tap"), ...g], plan, env);
   return spawn(wrapped[0], wrapped.slice(1), { stdio: ["ignore", "pipe", "pipe"], env: denyChildEnv(plan, env) });
 };
 
