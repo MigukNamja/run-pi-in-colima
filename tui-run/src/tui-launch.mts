@@ -6,6 +6,15 @@ import { DEFAULT_STORE_DIR, startProxyLifecycle } from "./proxylifecycle/proxyli
 import { loadForwards, planEnv } from "./forwards.mjs";
 import { startVmGuard } from "./vmguard.mjs";
 
+function forwardedFor(planned: Record<string, string>, githubRw: unknown): Record<string, string> {
+  if (!githubRw) {
+    console.error("WARNING: no read-write GitHub token in the credential-proxy store (github-rw.env) — this session falls back to the forwarded GH_TOKEN in its env; create the token (#1011) to keep GitHub credentials out of the container.");
+    return planned;
+  }
+  const { GH_TOKEN: _held, ...rest } = planned;
+  return rest;
+}
+
 export async function runSession({
   agent,
   imageName,
@@ -29,11 +38,7 @@ export async function runSession({
   const proxyPlan = planEnv({ declared: Object.keys(FORWARDS), forwards: FORWARDS });
   const proxyLifecycle = await startProxyLifecycle({ githubRw: true });
   const githubRw = proxyLifecycle.githubRw;
-  if (!githubRw) {
-    console.error("WARNING: no read-write GitHub token in the credential-proxy store (github-rw.env) — this session falls back to the forwarded GH_TOKEN in its env; create the token (#1011) to keep GitHub credentials out of the container.");
-  }
-  const { GH_TOKEN: _held, ...forwardedWithoutGh } = proxyPlan.forwarded;
-  const forwarded = githubRw ? forwardedWithoutGh : proxyPlan.forwarded;
+  const forwarded = forwardedFor(proxyPlan.forwarded, githubRw);
   const VMGUARD_LOG = join(dirname(fileURLToPath(import.meta.url)), "logs", "vmguard.log");
   let vmGuard: ReturnType<typeof startVmGuard> | undefined;
   const ambientSnapshot: Record<string, string | undefined> = { ...process.env };
