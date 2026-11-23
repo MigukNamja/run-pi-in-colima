@@ -9,6 +9,7 @@ import type { ApiRun, RunStatus, StepState } from '@open-mercato/cezar-api-clien
 import { Toaster, resetToasts } from '@/components/ui/toaster'
 import { RunHeader, type RunTab } from './run-header'
 import { __resetGitStepFlights } from '../task-git/run-git-step'
+import { useLocation } from 'react-router'
 
 export function useRunHeaderLifecycle(): void {
   beforeEach(() => {
@@ -99,11 +100,15 @@ export function stubFetch(overrides: Record<string, () => Response> = {}): SentR
   return sent
 }
 
+/** The router's current hash, so a test can see where a header action sent the user. */
+function HashProbe() {
+  return <div data-slot="hash-probe">{useLocation().hash}</div>
+}
+
 export function renderHeader(
   record: ApiRun,
   onMarkedUnread?: () => void,
   planTally?: { done: number; total: number },
-  continuationEngine?: ReactNode,
   tab?: RunTab,
 ) {
   return render(
@@ -117,13 +122,14 @@ export function renderHeader(
                 run={record}
                 onMarkedUnread={onMarkedUnread}
                 planTally={planTally}
-                continuationEngine={continuationEngine}
                 tab={tab}
               />
             }
           />
-          <Route path="/" element={<div data-slot="home-probe" />} />
+          {}
+          <Route path="/tasks" element={<div data-slot="home-probe" />} />
         </Routes>
+        <HashProbe />
         <Toaster />
       </MemoryRouter>
     </QueryClientProvider>,

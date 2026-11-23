@@ -24,7 +24,7 @@ export const HEALTH: HealthResponse = {
     { name: 'git', available: true, version: '2.43.0' },
   ],
   forge: null,
-  capabilities: { localHandoff: true, terminal: false, designMode: false, tokenMetrics: true, tokenUsageMetrics: true, costMetrics: true, followups: true, singleProject: false, automations: false, webhooks: false, dispatch: false },
+  capabilities: { localHandoff: true, terminal: false, designMode: false, tokenMetrics: true, tokenUsageMetrics: true, costMetrics: true, followups: true, phonePairing: false, singleProject: false, automations: false, webhooks: false, dispatch: false },
 }
 
 export const HEALTH_NO_GIT: HealthResponse = {
@@ -51,8 +51,8 @@ export const SKILLS: Skill[] = [
 
 export const WORKFLOWS: WorkflowsResponse = {
   workflows: [
-    { name: 'quick-task', description: 'Single step, no gates', source: 'built-in', steps: [] },
-    { name: 'fix-and-verify', source: 'built-in', steps: [] },
+    { name: 'quick-task', description: 'Single step, no gates', source: 'built-in', capabilities: { push: true, openPr: true, postToGithub: true }, steps: [] },
+    { name: 'fix-and-verify', source: 'built-in', capabilities: { push: true, openPr: true, postToGithub: true }, steps: [] },
   ],
   issues: [],
 }
@@ -100,14 +100,15 @@ export const CONFIG: ConfigResponse = {
   modelsLocked: false,
   maxParallel: 2,
   memoryLimitMb: null,
-  worktreeRetention: 10,
+  worktreeRetention: 10, worktreeIdleDays: 7, worktreeIdleDaysOwn: false, archivedTaskDeleteDays: 90, archivedTaskDeleteDaysOwn: false,
   liveTitleUpdates: null,
   reviewGate: null,
-  profile: null, taskWorkspace: null, landing: null, landingBlocked: null, requiredChecks: [], defaultSkill: null, askSkill: null, teamSkills: true,
+  profile: null, taskWorkspace: null, landing: null, landingBlocked: null, requiredChecks: [], defaultSkill: null, askSkill: null, teamSkills: true, bypassPermissions: false, bypassPermissionsBlocked: null,
 }
 
 export const WORKSPACE_CONFIG: WorkspaceConfigResponse = {
   branding: { name: 'cezar', logoUrl: null },
+  computerName: 'Test Mac',
   agentDefaults: {},
   browseRoot: '~/',
   projectsDir: '~/cezar/projects',
@@ -128,6 +129,6 @@ export const WORKSPACE_CONFIG: WorkspaceConfigResponse = {
     monitoringWakeIntervalMinutes: null,
     autoResumeOnUsageLimit: true,
     memoryLimitMb: null,
-    worktreeRetentionDefault: 10,
+    worktreeRetentionDefault: 10, worktreeIdleDaysDefault: 7, archivedTaskDeleteDaysDefault: 90, diskGuard: { minFreePercent: 10, minFreeGb: 5, maxWorktreesGb: 20 },
   },
 }

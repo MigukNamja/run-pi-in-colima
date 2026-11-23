@@ -49,12 +49,12 @@ describe('Markdown Mermaid previews', { timeout: 40_000 }, () => {
     await screen.findByRole('img', { name: 'Mermaid chart' }, SLOW)
     await waitFor(() => expect(renderDiagram).toHaveBeenCalledTimes(1), SLOW)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Theme: light. Switch to dark.' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Dark' }))
     expect(renderDiagram).toHaveBeenCalledTimes(1)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Theme: dark. Switch to system.' }))
+    fireEvent.click(screen.getByRole('button', { name: 'System' }))
     expect(renderDiagram).toHaveBeenCalledTimes(1)
-    fireEvent.click(screen.getByRole('button', { name: 'Theme: system. Switch to light.' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Light' }))
     expect(renderDiagram).toHaveBeenCalledTimes(1)
   })
 

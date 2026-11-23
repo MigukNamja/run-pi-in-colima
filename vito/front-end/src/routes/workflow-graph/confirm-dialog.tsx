@@ -8,6 +8,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { IntegerStepper } from '@/components/integer-stepper'
 import { useNavigate } from '@/lib/project-router'
 
 import { type EditorState } from './use-editor-state'

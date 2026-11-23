@@ -1,38 +1,33 @@
 import {
   CheckIcon,
   ChevronDownIcon,
-  FolderIcon,
-  FolderOpenIcon,
-  FolderPlusIcon,
   LayersIcon,
   LayoutDashboardIcon,
   MenuIcon,
   PanelLeftOpenIcon,
   PlusIcon,
-  SettingsIcon,
-  XIcon,
 } from 'lucide-react'
 import * as React from 'react'
 import type { ReactNode } from 'react'
 import { Link as RouterLink, NavLink, matchPath, useLocation } from 'react-router'
 
 import { TRACKER_PROVIDERS } from '@/lib/tracker-providers'
-import { AddProjectDialog } from '@/components/add-project-dialog'
-import { CloneProjectDialog } from '@/components/clone-project-dialog'
-import { CreateProjectDialog } from '@/components/create-project-dialog'
-import { DialogErrorBoundary } from '@/components/dialog-error-boundary'
-import { trackAddProjectOpened } from '@/lib/telemetry'
-import { CommandPaletteHint } from '@/components/command-palette-hint'
-import { GithubIcon } from '@/components/icons'
-import { Link, stripProjectPrefix } from '@/lib/project-router'
+import { Link, LinkScope, pathnameProjectId, stripProjectPrefix } from '@/lib/project-router'
 import { formatChord, shortcutsBlocked } from '@/lib/keybindings'
 import { useCommandShortcut } from '@/lib/use-command-shortcut'
+import { isManagerPathname, MANAGER_ATTENTION_DOT, type ManagerAttention } from '@/lib/managers'
+import { rememberTasksLocation, tasksHref } from '@/lib/manager-location'
+import { isCezarShell } from '@/lib/phone-app'
 import { isSettingsPathname } from '@/lib/settings-path'
 import { CEZAR_REPO_URL, formatStarCount } from '@/lib/star-promo'
+import { AddProjectMenu } from '@/components/add-project-menu'
 import { BrandLockup, BrandMark } from '@/components/brand-mark'
+import { DeviceAvatarLink, DeviceChip } from '@/components/device-avatar'
+import { ModeRailSwitch, ModeSwitch, type ModeSwitchProps } from '@/components/mode-switch'
+import { PhoneBottomBar } from '@/components/phone-bottom-bar'
 import { SelfUpdateDialog } from '@/components/self-update-dialog'
+import { SidebarStatusLine, type SidebarHealth } from '@/components/sidebar-status-line'
 import { StatusDot } from '@/components/status-dot'
-import { ThemeToggle } from '@/components/theme-toggle'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -48,10 +43,7 @@ import type { TrackerKind } from '@open-mercato/cezar-api-client'
 import { FOLD_ARIA_KEYS, SidebarDrawer, SidebarFoldButton, SidebarFrame, useDesktopShell, useSidebarFolded, useSidebarWidth, type SidebarResize } from '@/components/sidebar-frame'
 import { cn } from '@/lib/utils'
 import { exitSidebarRail, useSidebarRail } from '@/lib/sidebar-rail'
-/** Tailwind's `md`. The drawer is the `<md` affordance, so this must stay in step with the
- *  `md:hidden` / `md:flex` classes below — they are the same breakpoint expressed twice, once
- *  for CSS and once for the state machine. */
-const DESKTOP_MEDIA_QUERY = '(min-width: 768px)'
+import { useCompactNavigation } from '@/lib/use-compact-navigation'
 
 export type RepoChip = {
   name: string
@@ -76,6 +68,12 @@ export type AppShellProps = {
   /** Unread done-items count for the Tasks badge (#unread-done-items). Null/0 renders no badge;
    *  the container derives it from the run list via `unreadDoneCount`. */
   unreadCount?: number | null
+  /** Tasks that need you in the active project — the Now badge. Null/0 renders no badge. */
+  nowCount?: number | null
+  /** Running tasks in the active project — the footer's `· N running`. */
+  runningCount?: number | null
+  /** The footer dot: `healthy`, `attention`, or null while health is unknown. */
+  healthStatus?: SidebarHealth
   /** A quiet, accessible marker on Skills when a checked update remains actionable. */
   skillsUpdateAvailable?: boolean
   /** Nav items (`to`) whose feature shipped since the user started and is not opened yet. */
@@ -89,17 +87,37 @@ export type AppShellProps = {
    *  promos silenced with `CEZ_NO_BANNER=1` — renders NO chip at all rather than an empty one:
    *  a button asking to be clicked while admitting it cannot count is worse than no button. */
   starCount?: number | null
-  /** Step 3.3's grouped task quick-list. */
-  taskQuickList?: ReactNode
+  /** The active project's "Current tasks" (`CurrentTasksContainer`). */
+  currentTasks?: ReactNode
+  /** The Workspace group's Questions row when managers are off (spec 2026-11-17-questions-inbox). */
+  workspaceQuestions?: ReactNode
+  /** The project switcher control under the brand (`ProjectSwitcher`). Absent — the registry
+   *  still loading, or a bare shell — the plain repo chip stands in. */
+  switcher?: ReactNode
   /** The sidebar's machine glance (spec `.ai/specs/2026-09-20-host-telemetry-sidebar-widget.md`):
    *  effective CPU, its sparkline and compact RAM, rendered as the footer's first row. It is a
    *  SLOT because `AppShell` stays presentational and QueryClient-free - the container supplies a
    *  node whose own viewport/transport gate decides whether anything mounts at all. */
   hostWidget?: ReactNode
-  /** The footer's "What's new" row (spec 2026-10-26-first-run-onboarding, "Coming back"). */
+  /** The "What's new" menu item (spec 2026-10-26-first-run-onboarding, "Coming back"). */
   whatsNew?: ReactNode
-  /** Step 4.2's Tools dropdown trigger. */
+  /** What's new holds items the user has not opened — dots the footer's ⋯ button. */
+  whatsNewUnseen?: boolean
+  /** Why health needs attention, the footer status's tooltip (`toolsTooltip`). */
+  healthReason?: string | null
+  /** The project the sidebar's project links lead into on an UNSCOPED page (`/dashboard`, the
+   *  global `/tasks`, `/manager/*`): the last one this tab was in, else the boot project. */
+  linkProjectId?: string | null
+  /** No registry to switch between (its query failed): Add project sits under the repo chip. */
+  offerAddProject?: boolean
+  /** The Tools submenu's body (`ToolsMenuItems`). */
   toolsMenu?: ReactNode
+  /** Footer: a row opening Settings > Connect a phone, above search. Gates itself. */
+  connectPhone?: ReactNode
+  /** Footer controls: the Phones icon beside the version chip, once a phone is paired. Gates itself. */
+  phonesLink?: ReactNode
+  /** The folded rail's Phones icon, above the expand button. Gates itself. */
+  phonesRail?: ReactNode
   /** Forge gating (R6 Step 1.1): `false` drops the GitHub nav item — see `visibleNavItems`.
    *  Defaults to shown so the presentational shell stays renderable alone; the container
    *  passes the health payload's truth. */
@@ -111,6 +129,9 @@ export type AppShellProps = {
    *  opt-in via `CEZ_AUTOMATIONS=1`. Defaults to shown for the same reason as `forgeAvailable`;
    *  the container passes the health payload's truth. */
   automationsAvailable?: boolean
+  /** `capabilities.terminal` (#1526): `false` drops the Terminal nav item. Defaults hidden — the
+   *  nav must not offer a shell before the server has said one is allowed. */
+  terminalAvailable?: boolean
   tracker?: TrackerKind
   /** Single-project capability gating: hides workspace-expansion affordances. Defaults off so
    *  standalone and older callers preserve the multi-project shell. */
@@ -122,14 +143,23 @@ export type AppShellProps = {
   /** The bottom edge of the main column, above the composer row: the telemetry consent bar
    *  (docs/telemetry.md) lives here, so it never covers the view or interrupts a flow. */
   footerBanner?: ReactNode
-  /** Step 3.3's multi-project sidebar: one collapsible group per registered project, each
-   *  carrying its own nav + task list. When present it REPLACES the flat nav and the
-   *  `taskQuickList` slot (each group brings its own copies of both); absent — the registry
-   *  still loading, or unreachable — the shell renders the single-project sidebar it always
-   *  did, which is the honest degradation, not a special case. */
-  projectGroups?: ReactNode
   brandName?: string
   brandLogoUrl?: string | null
+  /** This computer's name (`workspace/config`): CezarBot's header avatar and sidebar chip. */
+  computerName?: string
+  /** Managers gating (spec 2026-10-31-managers): the Projects | Manager switch exists only when
+   *  health says so. Defaults off, unlike the nav gates: it is new chrome, not a nav item. */
+  managersAvailable?: boolean
+  /** Any manager unread or holding an approval: the switch's dot and the phone menu's. */
+  managerAttention?: ManagerAttention | null
+  /** Where Manager leads: the chat or list this tab left. */
+  managerTo?: string
+  /** Manager mode's sidebar body (`ManagerSidebar`) — a slot, because it reads the query cache. */
+  managerSidebar?: ReactNode
+  /** Manager mode's slice of the folded rail (`ManagerRail`). */
+  managerRail?: ReactNode
+  /** The manager heads overlay (`ManagerHeads`), mounted in the main column in Projects mode only. */
+  managerHeads?: ReactNode
   /** Feeds the header shown while the sidebar is an icon rail. Absent: the header names the repo
    *  and offers no switch. */
   projectSwitcher?: ProjectSwitcher | null
@@ -137,12 +167,33 @@ export type AppShellProps = {
 
 /**
  * The drawer's close-on-navigate callback, published to whatever renders inside the sidebar's
- * slots (`projectGroups`, `taskQuickList`). The route-change effect already closes the drawer
+ * slots (`switcher`, `currentTasks`). The route-change effect already closes the drawer
  * for every *changed* route; this covers re-clicking a link to the CURRENT route (per the spec,
  * Tasks navigates home even when already active), which changes no pathname at all. Undefined
  * on desktop, where there is nothing to close.
  */
 const SidebarNavigateContext = React.createContext<(() => void) | undefined>(undefined)
+
+/** True while the shell's sidebar lists the managers: the chat page drops its own list then. */
+const ShellManagerModeContext = React.createContext(false)
+
+export function useShellManagerMode(): boolean {
+  return React.useContext(ShellManagerModeContext)
+}
+
+/** What a manager chat hands the bottom bar's Tasks tab: the tasks it started, and their sheet. */
+export type ManagerTasksTab = { count: number; open: () => void; expanded: boolean }
+
+/** Set while the phone bottom bar is mounted: a chat publishes its tasks there, `null` on leave.
+ *  `everyWidth`: the bar is the shell's only navigation (compact width or CezarBot), not only below `md`. */
+export type ShellTasksTab = { publish: (tab: ManagerTasksTab | null) => void; everyWidth: boolean }
+
+const ShellTasksTabContext = React.createContext<ShellTasksTab | null>(null)
+
+/** The bottom bar's Tasks tab, when there is one: the chat drops its own ways to the tasks then. */
+export function useShellTasksTab(): ShellTasksTab | null {
+  return React.useContext(ShellTasksTabContext)
+}
 
 const AppShellMain = React.memo(function AppShellMain({
   children,
@@ -199,40 +250,75 @@ export const AppShell = React.memo(function AppShell({
   repo = null,
   inboxCount = null,
   unreadCount = null,
+  nowCount = null,
+  runningCount = null,
+  healthStatus = null,
   skillsUpdateAvailable = false,
   newNavItems = NO_NEW_NAV_ITEMS,
   version = null,
   latestVersion = null,
   starCount = null,
-  taskQuickList,
+  currentTasks,
+  workspaceQuestions,
+  switcher,
   hostWidget,
   whatsNew,
+  whatsNewUnseen = false,
+  healthReason = null,
+  linkProjectId = null,
+  offerAddProject = false,
   toolsMenu,
+  connectPhone,
+  phonesLink,
+  phonesRail,
   forgeAvailable = true,
   inboxAvailable = true,
   automationsAvailable = true,
+  terminalAvailable = false,
   tracker,
   singleProject = false,
   banner,
   footerBanner,
-  projectGroups,
   brandName = 'cezar',
   brandLogoUrl = null,
+  computerName,
+  managersAvailable = false,
+  managerAttention = null,
+  managerTo = '/manager',
+  managerSidebar,
+  managerRail,
+  managerHeads,
   projectSwitcher = null,
 }: AppShellProps) {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const areaPathname = stripProjectPrefix(pathname)
-  const activeTo = activeNavPath(areaPathname)
-  const currentBase = activeNavItem(areaPathname)
+  const globalTasks = pathname === '/tasks'
+  const activeTo = globalTasks ? null : activeNavPath(areaPathname)
+  const currentBase = globalTasks ? null : activeNavItem(areaPathname)
   const current = currentBase?.to === '/tracker' && tracker
     ? { ...currentBase, label: TRACKER_PROVIDERS[tracker].label }
     : currentBase
   const chromeless = isSettingsPathname(pathname)
+  const managerMode = managersAvailable && isManagerPathname(pathname)
+  const inTaskThread = matchPath({ path: '/tasks/:id/*', end: true }, areaPathname) !== null
   const [menuOpen, setMenuOpen] = React.useState(false)
   const closeMenu = React.useCallback(() => setMenuOpen(false), [])
+  const openMenu = React.useCallback(() => setMenuOpen(true), [])
+  const shellRef = React.useRef<HTMLDivElement>(null)
+  const compact = useCompactNavigation(shellRef)
+  const [shellApp] = React.useState(isCezarShell)
+  const phoneNav = compact || (shellApp && managersAvailable)
+  const bottomBar = phoneNav && managersAvailable && !chromeless
+  const threadBar = bottomBar && inTaskThread
+  const [managerTasks, setManagerTasks] = React.useState<ManagerTasksTab | null>(null)
+  const tasksTab = React.useMemo(() => (bottomBar ? { publish: setManagerTasks, everyWidth: phoneNav } : null), [bottomBar, phoneNav])
   const mainRef = React.useRef<HTMLElement>(null)
   const routeOwnsArrival = routeOwnsScrollArrival(pathname)
   const [sidebarWidth, changeSidebarWidth] = useSidebarWidth()
+
+  React.useEffect(() => {
+    if (!managerMode && !chromeless) rememberTasksLocation(`${pathname}${search}`)
+  }, [managerMode, chromeless, pathname, search])
 
   React.useLayoutEffect(() => {
     if (routeOwnsArrival) return
@@ -245,52 +331,75 @@ export const AppShell = React.memo(function AppShell({
   }, [pathname])
 
   React.useEffect(() => {
-    const query = window.matchMedia?.(DESKTOP_MEDIA_QUERY)
-    if (!query) return
-    if (query.matches) setMenuOpen(false)
-    const onChange = (event: MediaQueryListEvent) => {
-      if (event.matches) setMenuOpen(false)
-    }
-    query.addEventListener('change', onChange)
-    return () => query.removeEventListener('change', onChange)
-  }, [])
+    if (!phoneNav) setMenuOpen(false)
+  }, [phoneNav])
 
   const items = React.useMemo(
-    () => visibleNavItems({ forge: forgeAvailable, inbox: inboxAvailable, automations: automationsAvailable, tracker }),
-    [forgeAvailable, inboxAvailable, automationsAvailable, tracker],
+    () => visibleNavItems({
+      forge: forgeAvailable,
+      inbox: inboxAvailable,
+      automations: automationsAvailable,
+      terminal: terminalAvailable,
+      tracker,
+    }),
+    [forgeAvailable, inboxAvailable, automationsAvailable, terminalAvailable, tracker],
   )
 
   const nav = {
     activeTo,
+    globalTasks,
     items,
     repo,
     inboxCount: inboxAvailable ? inboxCount : null,
     unreadCount,
+    nowCount,
+    runningCount,
+    healthStatus,
     skillsUpdateAvailable,
     newNavItems,
     version,
     latestVersion,
     starCount,
-    taskQuickList,
+    currentTasks,
+    workspaceQuestions,
+    switcher,
     hostWidget,
     whatsNew,
+    whatsNewUnseen,
+    healthReason,
+    offerAddProject: offerAddProject && !singleProject,
     toolsMenu,
-    projectGroups,
+    connectPhone,
+    phonesLink,
+    phonesRail,
     singleProject,
     brandName,
     brandLogoUrl,
+    computerName,
+    managersAvailable,
+    managerMode,
+    managerAttention,
+    managerTo,
+    projectsTo: managerMode ? managerReturn(tasksHref(), projectSwitcher, repo?.name ?? brandName).to : `${pathname}${search}`,
+    managerSwitchTo: managerMode ? `${pathname}${search}` : managerTo,
+    managerSidebar,
+    managerRail,
   }
 
   const desktop = useDesktopShell()
   const railed = useSidebarRail()
   const [folded] = useSidebarFolded()
-  const rail = !chromeless && (railed || folded)
+  const rail = !chromeless && !phoneNav && (railed || folded)
+  const linkScope = pathnameProjectId(pathname) === null ? linkProjectId : null
 
   return (
     <div
+      ref={shellRef}
       data-slot="app-shell"
       data-desktop={desktop ?? undefined}
       data-chromeless={chromeless ? '' : undefined}
+      data-phone-nav={phoneNav ? '' : undefined}
+      style={bottomBar ? ({ '--phone-bar': '3.5rem' } as React.CSSProperties) : undefined}
       className="flex h-dvh overflow-hidden bg-background text-foreground pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
     >
       {}
@@ -305,27 +414,42 @@ export const AppShell = React.memo(function AppShell({
           ) : null}
         </div>
       ) : null}
-      {chromeless ? null : railed ? (
-        <FocusSidebarRail {...nav} desktop={desktop} />
-      ) : (
-        <Sidebar {...nav} width={sidebarWidth} onWidthChange={changeSidebarWidth} desktop={desktop} />
-      )}
+      <LinkScope projectId={linkScope}>
+        {chromeless || phoneNav ? null : railed ? (
+          <FocusSidebarRail {...nav} desktop={desktop} />
+        ) : (
+          <Sidebar {...nav} width={sidebarWidth} onWidthChange={changeSidebarWidth} desktop={desktop} />
+        )}
+      </LinkScope>
       <div
+        data-slot="main-column"
         className={cn(
-          'grid min-w-0 flex-1 grid-rows-[auto_auto_1fr_auto] overflow-hidden',
+          'relative grid min-w-0 flex-1 grid-rows-[auto_auto_1fr_auto] overflow-hidden',
           desktop === 'macos' && 'pt-[28px]',
+          desktop !== 'macos' && !chromeless && (threadBar
+            ? 'pt-[env(safe-area-inset-top)]'
+            : phoneNav ? 'md:has-[>[data-slot=mobile-top-bar][hidden]]:pt-[env(safe-area-inset-top)]' : 'md:pt-[env(safe-area-inset-top)]'),
         )}
       >
         {}
         {}
         {chromeless ? null : (
           <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-            <MobileTopBar title={current?.label ?? brandName} />
+            {threadBar ? null : (
+              <MobileTopBar
+                title={managerMode ? 'Manager' : globalTasks ? 'All tasks' : (current?.label ?? brandName)}
+                attention={managersAvailable && !managerMode ? managerAttention : null}
+                everyWidth={phoneNav}
+                computerName={computerName}
+              />
+            )}
             {}
-            <MobileNavDrawer {...nav} onNavigate={closeMenu} />
+            <LinkScope projectId={linkScope}>
+              <MobileNavDrawer {...nav} onNavigate={closeMenu} everyWidth={phoneNav} />
+            </LinkScope>
           </Sheet>
         )}
-        {rail ? (
+        {rail && !managerMode ? (
           <ProjectHeader
             switcher={projectSwitcher}
             fallbackName={repo?.name ?? brandName}
@@ -339,7 +463,13 @@ export const AppShell = React.memo(function AppShell({
           </div>
         ) : null}
 
-        <AppShellMain mainRef={mainRef}>{children}</AppShellMain>
+        <ShellManagerModeContext.Provider value={managerMode}>
+          <ShellTasksTabContext.Provider value={tasksTab}>
+            <AppShellMain mainRef={mainRef}>{children}</AppShellMain>
+          </ShellTasksTabContext.Provider>
+        </ShellManagerModeContext.Provider>
+        {}
+        {managersAvailable && !managerMode ? managerHeads : null}
 
         {}
         <div
@@ -347,6 +477,18 @@ export const AppShell = React.memo(function AppShell({
           className="row-start-4 pb-[env(safe-area-inset-bottom)]"
         >
           {footerBanner}
+          {bottomBar ? (
+            <PhoneBottomBar
+              menuOpen={menuOpen}
+              onMore={openMenu}
+              manager={managerMode}
+              attention={managerAttention}
+              nowCount={nowCount}
+              managerTo={managerTo}
+              managerTasks={managerMode ? managerTasks : null}
+              everyWidth={phoneNav}
+            />
+          ) : null}
         </div>
       </div>
     </div>
@@ -382,23 +524,59 @@ function TitlebarUpdateButton({ latestVersion, brandName }: { latestVersion: str
 
 type NavProps = {
   activeTo: string | null
+  /** On the unscoped `/tasks` — the Workspace → All tasks row is the current page. */
+  globalTasks: boolean
   items: NavItem[]
   repo: RepoChip | null
   inboxCount: number | null
   unreadCount: number | null
+  nowCount: number | null
+  runningCount: number | null
+  healthStatus: SidebarHealth
   skillsUpdateAvailable: boolean
   newNavItems: ReadonlySet<string>
   version: string | null
   latestVersion: string | null
   starCount: number | null
-  taskQuickList?: ReactNode
+  currentTasks?: ReactNode
+  workspaceQuestions?: ReactNode
+  switcher?: ReactNode
   hostWidget?: ReactNode
   whatsNew?: ReactNode
+  whatsNewUnseen: boolean
+  healthReason: string | null
+  offerAddProject: boolean
   toolsMenu?: ReactNode
-  projectGroups?: ReactNode
+  /** Footer: a row opening Settings > Connect a phone, above search. Gates itself. */
+  connectPhone?: ReactNode
+  /** Footer controls: the Phones icon beside the version chip, once a phone is paired. Gates itself. */
+  phonesLink?: ReactNode
+  /** The folded rail's Phones icon, above the expand button. Gates itself. */
+  phonesRail?: ReactNode
   brandName: string
   brandLogoUrl: string | null
+  computerName?: string
   singleProject: boolean
+  managersAvailable: boolean
+  managerMode: boolean
+  managerAttention: ManagerAttention | null
+  managerTo: string
+  /** Where the switch's halves lead: the current page for the active one, else the remembered one. */
+  projectsTo: string
+  managerSwitchTo: string
+  managerSidebar?: ReactNode
+  managerRail?: ReactNode
+}
+
+/** The switch's props from the nav's: one place decides what each half carries. */
+function modeSwitchProps(props: NavProps, onNavigate?: () => void): ModeSwitchProps {
+  return {
+    managerMode: props.managerMode,
+    projectsTo: props.projectsTo,
+    managerTo: props.managerSwitchTo,
+    managerAttention: props.managerAttention,
+    onNavigate,
+  }
 }
 
 /** The desktop column: the shared `SidebarFrame` (resizable, #788) around the app's content,
@@ -479,25 +657,18 @@ function FocusSidebarRail({ desktop, ...props }: NavProps & { desktop: 'macos' |
 /**
  * The sidebar folded to icons — by the user (⌘B, `slot="sidebar-rail"`) or by a view holding
  * Focus (`focus-sidebar-rail`, spec 2026-10-22-html-artifacts-and-impact R2). One rail for both:
- * the mark, the New task `+`, every project area as an icon, and the expand button at the foot.
- * Desktop only — below `md` the drawer is the sidebar and there is no width to win back.
+ * the mark, the New task `+`, every project area as an icon, Manager when there is one, and the
+ * expand button at the foot. Desktop only — below `md` the drawer is the sidebar.
  */
 function SidebarIconRail({
   slot,
-  items,
-  activeTo,
-  inboxCount,
-  unreadCount,
-  skillsUpdateAvailable,
-  newNavItems,
-  brandName,
-  brandLogoUrl,
   onExpand,
   expandTitle,
   expandShortcut,
   autoFocus = false,
   desktop,
-}: Pick<NavProps, 'items' | 'activeTo' | 'inboxCount' | 'unreadCount' | 'skillsUpdateAvailable' | 'newNavItems' | 'brandName' | 'brandLogoUrl'> & {
+  ...props
+}: NavProps & {
   slot: 'sidebar-rail' | 'focus-sidebar-rail'
   onExpand: () => void
   expandTitle: string
@@ -506,6 +677,7 @@ function SidebarIconRail({
   autoFocus?: boolean
   desktop: 'macos' | 'windows' | 'linux' | null
 }) {
+  const { items, activeTo, inboxCount, unreadCount, nowCount, skillsUpdateAvailable, newNavItems, brandName, brandLogoUrl, managersAvailable, managerMode } = props
   return (
     <aside
       data-slot={slot}
@@ -514,43 +686,86 @@ function SidebarIconRail({
         desktop === 'macos' && 'pt-[36px]',
       )}
     >
-      <span data-slot="rail-brand" role="img" aria-label={brandName} title={brandName} className="flex h-8 items-center text-foreground">
-        {brandLogoUrl ? <img src={brandLogoUrl} alt="" className="size-[22px] object-contain" /> : <BrandMark height={22} />}
-      </span>
-      <Button asChild variant="contrast" size="icon-sm" className="mt-1">
-        <Link to="/new" data-slot="rail-new-task" aria-label="New task" title="New task (C)">
-          <PlusIcon className="size-4" aria-hidden="true" />
-        </Link>
-      </Button>
-      <nav aria-label="Main" className="flex min-h-0 flex-col items-center gap-1 overflow-y-auto pt-2">
-        {items.map((item) => {
-          const Icon = item.icon
-          const isActive = item.to === activeTo
-          const marked =
-            (item.badge === 'inbox-count' && Boolean(inboxCount))
-            || (item.badge === 'tasks-unread' && Boolean(unreadCount))
-            || (item.badge === 'skills-update' && skillsUpdateAvailable)
-            || newNavItems.has(item.to)
-          return (
-            <Link
-              key={item.to}
-              to={item.to}
-              aria-label={item.label}
-              title={item.label}
-              aria-current={isActive ? 'page' : undefined}
-              className={cn(
-                'relative flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground',
-                isActive && 'bg-muted text-foreground',
-              )}
-            >
-              <Icon className="size-4" aria-hidden="true" />
-              {marked ? (
-                <span data-slot="rail-marker" aria-hidden="true" className="absolute top-1 right-1 size-1.5 rounded-full bg-violet" />
-              ) : null}
+      {isCezarShell() ? (
+        <DeviceAvatarLink name={props.computerName} size={28} slot="rail-device-avatar" className="my-0.5" />
+      ) : (
+        <span data-slot="rail-brand" role="img" aria-label={brandName} title={brandName} className="flex h-8 items-center text-foreground">
+          {brandLogoUrl ? <img src={brandLogoUrl} alt="" className="size-[22px] object-contain" /> : <BrandMark height={22} />}
+        </span>
+      )}
+      {}
+      {managersAvailable ? <ModeRailSwitch {...modeSwitchProps(props)} /> : null}
+      {managerMode ? (
+        <>
+          <Button asChild variant="contrast" size="icon-sm" className="mt-1">
+            <RouterLink to="/manager/new" data-slot="rail-new-manager" aria-label="New manager" title="New manager">
+              <PlusIcon className="size-4" aria-hidden="true" />
+            </RouterLink>
+          </Button>
+          {props.managerRail}
+        </>
+      ) : (
+        <>
+          <Button asChild variant="contrast" size="icon-sm" className="mt-1">
+            <Link to="/new" data-slot="rail-new-task" aria-label="New task" title="New task (C)">
+              <PlusIcon className="size-4" aria-hidden="true" />
             </Link>
-          )
-        })}
-      </nav>
+          </Button>
+          <nav aria-label="Main" className="flex min-h-0 flex-col items-center gap-1 overflow-y-auto pt-2">
+            {items.filter((item) => item.group !== 'workspace').map((item) => {
+              const Icon = item.icon
+              const isActive = item.to === activeTo
+              const marked =
+                (item.badge === 'tasks-unread' && Boolean(unreadCount))
+                || (item.badge === 'needs-you' && Boolean(nowCount))
+                || (item.badge === 'skills-update' && skillsUpdateAvailable)
+                || newNavItems.has(item.to)
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  aria-label={item.label}
+                  title={item.label}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={cn(
+                    'relative flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground',
+                    isActive && 'bg-muted text-foreground',
+                  )}
+                >
+                  <Icon className="size-4" aria-hidden="true" />
+                  {marked ? (
+                    <span data-slot="rail-marker" aria-hidden="true" className="absolute top-1 right-1 size-1.5 rounded-full bg-violet" />
+                  ) : null}
+                </Link>
+              )
+            })}
+            {items.filter((item) => item.group === 'workspace').map((item) => {
+              const Icon = item.icon
+              const isActive = item.to === activeTo
+              const marked = (item.badge === 'inbox-count' && Boolean(inboxCount)) || newNavItems.has(item.to)
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  aria-label={item.label}
+                  title={item.label}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={cn(
+                    'relative flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground',
+                    isActive && 'bg-muted text-foreground',
+                  )}
+                >
+                  <Icon className="size-4" aria-hidden="true" />
+                  {marked ? (
+                    <span data-slot="rail-marker" aria-hidden="true" className="absolute top-1 right-1 size-1.5 rounded-full bg-violet" />
+                  ) : null}
+                </Link>
+              )
+            })}
+          </nav>
+        </>
+      )}
+      {props.phonesRail ? <div className="mt-auto flex shrink-0 flex-col items-center">{props.phonesRail}</div> : null}
       <Button
         type="button"
         variant="ghost"
@@ -562,7 +777,7 @@ function SidebarIconRail({
         title={expandTitle}
         autoFocus={autoFocus}
         onClick={onExpand}
-        className="mt-auto shrink-0 text-muted-foreground hover:bg-muted hover:text-foreground"
+        className={cn('shrink-0 text-muted-foreground hover:bg-muted hover:text-foreground', props.phonesRail ? 'mt-1' : 'mt-auto')}
       >
         <PanelLeftOpenIcon className="size-4" aria-hidden="true" />
       </Button>
@@ -633,239 +848,248 @@ function ProjectHeader({
   )
 }
 
+/**
+ * Where the switch's Projects half leads from Manager: the page this tab left, while the registry
+ * still lists its project; else the active project's Now. Exported for the tests.
+ */
+export function managerReturn(
+  remembered: string | null,
+  switcher: ProjectSwitcher | null,
+  fallbackName: string,
+): { to: string; name: string } {
+  const projects = switcher?.projects ?? []
+  const activeName = switcher?.activeName ?? fallbackName
+  if (remembered !== null) {
+    const id = pathnameProjectId(remembered)
+    const known = id === null ? undefined : projects.find((project) => project.id === id)
+    if (id === null || known || projects.length === 0) return { to: remembered, name: known?.name ?? activeName }
+  }
+  const activeId = switcher?.activeId ?? null
+  return { to: activeId === null ? '/' : `/p/${encodeURIComponent(activeId)}/`, name: activeName }
+}
+
 /** The `<md` drawer: the shared `SidebarDrawer` around the SAME content the column renders. */
-const MobileNavDrawer = React.memo(function MobileNavDrawer({ onNavigate, ...props }: NavProps & { onNavigate: () => void }) {
+const MobileNavDrawer = React.memo(function MobileNavDrawer({ onNavigate, everyWidth, ...props }: NavProps & { onNavigate: () => void; everyWidth: boolean }) {
   return (
-    <SidebarDrawer slot="mobile-nav-drawer" title="Navigation">
-      {(closeButton) => <SidebarContent {...props} onNavigate={onNavigate} headerAction={closeButton} />}
+    <SidebarDrawer slot="mobile-nav-drawer" title="Navigation" everyWidth={everyWidth}>
+      {(closeButton) => <SidebarContent {...props} mobile onNavigate={onNavigate} headerAction={closeButton} />}
     </SidebarDrawer>
   )
 })
 
 /**
- * Everything inside the sidebar: brand lockup, New task CTA, nav, quick-list, footer. Framed by
- * `Sidebar` on desktop and by `MobileNavDrawer` below `md` — the two callers differ only in the
- * box around this, which is what keeps the mobile nav from drifting away from the desktop one.
+ * Everything inside the sidebar (redesign, Proposal 1 "One sidebar, one project"): brand, the
+ * project switcher, the New task CTA, ONE area list for the active project, its current tasks,
+ * the Workspace group and the one-line status footer. Framed by `Sidebar` on desktop and by
+ * `MobileNavDrawer` below `md` — the two callers differ only in the box around this.
  *
  * The safe-area insets live here rather than on the frames because both need them: the drawer is
  * a full-height overlay under the same notch and home indicator the sidebar sits under.
  */
 function SidebarContent({
-  activeTo,
-  items,
-  repo,
-  inboxCount,
-  unreadCount,
-  skillsUpdateAvailable,
-  newNavItems,
-  version,
-  latestVersion,
-  starCount,
-  taskQuickList,
-  hostWidget,
-  whatsNew,
-  toolsMenu,
-  projectGroups,
-  singleProject,
-  brandName,
-  brandLogoUrl,
   onNavigate,
   headerAction,
   compactHeader = false,
+  mobile = false,
+  ...props
 }: NavProps & {
   brandName: string
   brandLogoUrl: string | null
   /** Fires on any in-drawer navigation. The route-change effect already closes the drawer for
-   *  every *changed* route; this also covers re-clicking the active item (per the spec, Tasks
-   *  navigates home even when already active), which changes no pathname at all. */
+   *  every *changed* route; this also covers re-clicking the active item, which changes no
+   *  pathname at all. */
   onNavigate?: () => void
   /** The drawer's close button. Absent on desktop, which has nothing to close. */
   headerAction?: ReactNode
-  /** Under the desktop shell's title strip the brand row already has 28px above it, so it
-   *  gives up most of its own top padding — otherwise the logo floats a full toolbar's height
-   *  below the traffic lights. */
+  /** Under the desktop shell's title strip the brand row already has 28px above it. */
   compactHeader?: boolean
+  mobile?: boolean
 }) {
+  const {
+    activeTo, globalTasks, items, repo, inboxCount, unreadCount, nowCount, runningCount, healthStatus, skillsUpdateAvailable,
+    newNavItems, version, latestVersion, starCount, currentTasks, workspaceQuestions, switcher, hostWidget, whatsNew, whatsNewUnseen, healthReason,
+    offerAddProject, toolsMenu, connectPhone, phonesLink, brandName, brandLogoUrl, managersAvailable, managerMode, managerSidebar,
+    computerName,
+  } = props
+  const areas = items.filter((item) => item.group !== 'workspace')
+  const workspace = items.filter((item) => item.group === 'workspace')
   return (
     <div
       data-slot="sidebar-content"
       className="@container/sidebar flex min-h-0 flex-1 flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
     >
-      <div className={cn('flex items-center gap-[9px] px-3.5 pb-2.5', compactHeader ? 'pt-1.5' : 'pt-3.5')}>
-        <BrandLockup name={brandName} logoUrl={brandLogoUrl} />
+      <div className={cn('flex items-center gap-[9px] px-3.5 pb-2', compactHeader ? 'pt-1.5' : 'pt-3.5')}>
         {}
-        {repo && !projectGroups ? (
-          <span
-            data-slot="repo-chip"
-            className="ml-auto truncate font-mono text-meta font-medium text-soft-foreground"
-          >
-            {repo.name} / {repo.branch}
-          </span>
-        ) : null}
-        {headerAction ? (
-          <div className={cn('shrink-0', (!repo || projectGroups) && 'ml-auto')}>{headerAction}</div>
-        ) : null}
-      </div>
-
-      <div className="flex gap-1.5 px-2.5 pt-1 pb-2">
-        <Button asChild variant="contrast" className="relative min-w-0 flex-1 justify-center">
-          {}
-          <Link to="/new" onClick={onNavigate}>
-            <PlusIcon className="size-[15px]" aria-hidden="true" />
-            New task
-            {}
-            <kbd
-              aria-hidden="true"
-              className="absolute right-2.5 rounded-[5px] border border-b-2 border-contrast-foreground/25 bg-transparent px-[5px] py-px font-mono text-micro font-medium text-contrast-foreground/60"
-            >
-              C
-            </kbd>
-          </Link>
-        </Button>
-        {singleProject ? null : <AddProjectMenu />}
+        {isCezarShell() ? <DeviceChip name={computerName} onNavigate={onNavigate} /> : <BrandLockup name={brandName} logoUrl={brandLogoUrl} />}
+        {headerAction ? <div className="ml-auto shrink-0">{headerAction}</div> : null}
       </div>
 
       {}
-      <div className="shrink-0 px-1.5">
-        <DashboardLink onNavigate={onNavigate} />
-      </div>
-      {projectGroups ? (
-        <>
-          {}
-          <div className="shrink-0 border-b border-border px-1.5 pt-0.5 pb-2">
-            <AllTasksLink onNavigate={onNavigate} />
-          </div>
-          {}
-          <div
-            data-slot="project-groups"
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pt-1.5 pb-2"
-          >
-            <SidebarNavigateContext.Provider value={onNavigate}>
-              {projectGroups}
-            </SidebarNavigateContext.Provider>
-          </div>
-        </>
+      {managersAvailable ? <ModeSwitch {...modeSwitchProps(props, onNavigate)} /> : null}
+
+      {managerMode ? (
+        <SidebarNavigateContext.Provider value={onNavigate}>{managerSidebar}</SidebarNavigateContext.Provider>
       ) : (
         <>
-          <nav aria-label="Main" className="px-2.5 py-1.5">
-            {items.map((item) => {
-              const isActive = item.to === activeTo
-              const Icon = item.icon
-              return (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  onClick={onNavigate}
-                  aria-current={isActive ? 'page' : undefined}
-                  className={cn(
-                    'flex h-11 w-full items-center gap-2.5 rounded-md px-2.5 text-ui font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:h-[34px]',
-                    isActive && 'bg-muted font-semibold text-foreground'
-                  )}
-                >
-                  <Icon className="size-4 shrink-0" aria-hidden="true" />
-                  {item.label}
-                  {item.badge === 'inbox-count' && inboxCount ? (
-                    <span
-                      data-slot="nav-badge"
-                      className="ml-auto rounded-full bg-violet px-1.5 py-px text-micro font-semibold text-violet-foreground"
-                    >
-                      {inboxCount}
-                    </span>
-                  ) : null}
-                  {}
-                  {item.badge === 'tasks-unread' && unreadCount ? (
-                    <span
-                      data-slot="nav-unread-badge"
-                      title={`${unreadCount} unread finished ${unreadCount === 1 ? 'task' : 'tasks'}`}
-                      className="ml-auto rounded-full bg-violet px-1.5 py-px text-micro font-semibold text-violet-foreground"
-                    >
-                      {unreadCount}
-                    </span>
-                  ) : null}
-                  {item.badge === 'skills-update' && skillsUpdateAvailable ? (
-                    <span
-                      data-slot="nav-update-marker"
-                      className="ml-auto flex items-center"
-                    >
-                      <span className="size-1.5 rounded-full bg-violet" aria-hidden="true" />
-                      <span className="sr-only">Skills update available</span>
-                    </span>
-                  ) : null}
-                  {newNavItems.has(item.to) ? (
-                    <span data-slot="nav-new-marker" className="ml-auto flex items-center">
-                      <span className="size-1.5 rounded-full bg-violet" aria-hidden="true" />
-                      <span className="sr-only">New</span>
-                    </span>
-                  ) : null}
-                </Link>
-              )
-            })}
-          </nav>
-
           {}
-          <div
-            data-slot="task-quick-list"
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 pb-2"
-          >
-            {taskQuickList}
+          <SidebarNavigateContext.Provider value={onNavigate}>{switcher}</SidebarNavigateContext.Provider>
+          {!switcher && repo ? (
+            <div data-slot="repo-chip" className="mx-3 mb-2 flex h-9 items-center gap-2 rounded-md border border-border bg-card px-2.5 text-ui font-semibold">
+              <span className="min-w-0 truncate">{repo.name}</span>
+              <span className="ml-auto min-w-0 truncate font-mono text-micro font-medium text-soft-foreground">{repo.branch}</span>
+            </div>
+          ) : null}
+          {}
+          {!switcher && offerAddProject ? (
+            <div data-slot="sidebar-add-project" className="mx-3 mb-2">
+              <AddProjectMenu className="w-full justify-start" />
+            </div>
+          ) : null}
+
+          {!(managersAvailable && (mobile || isCezarShell())) ? <div className="px-3 pb-2">
+            <Button asChild variant="primary" className="relative w-full justify-center">
+              {}
+              <Link to="/new" onClick={onNavigate}>
+                <PlusIcon className="size-[15px]" aria-hidden="true" />
+                New task
+                {}
+                <kbd
+                  aria-hidden="true"
+                  className="absolute right-2.5 rounded-[5px] border border-b-2 border-primary-foreground/25 bg-transparent px-[5px] py-px font-mono text-micro font-medium text-primary-foreground/70"
+                >
+                  C
+                </kbd>
+              </Link>
+            </Button>
+          </div> : null}
+
+          <div data-slot="sidebar-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-2">
+            <nav aria-label="Main" className="px-2.5">
+              {areas.map((item) => (
+                <SidebarNavRow
+                  key={item.to}
+                  item={item}
+                  isActive={item.to === activeTo}
+                  onNavigate={onNavigate}
+                  count={item.badge === 'needs-you' ? nowCount : item.badge === 'tasks-unread' ? unreadCount : null}
+                  countSlot={item.badge === 'needs-you' ? 'nav-needs-you-badge' : 'nav-unread-badge'}
+                  countTitle={areaCountTitle(item, item.badge === 'needs-you' ? nowCount : unreadCount)}
+                  marker={item.badge === 'skills-update' && skillsUpdateAvailable ? 'Skills update available' : newNavItems.has(item.to) ? 'New' : null}
+                  markerSlot={item.badge === 'skills-update' && skillsUpdateAvailable ? 'nav-update-marker' : 'nav-new-marker'}
+                />
+              ))}
+            </nav>
+
+            <div data-slot="current-tasks-slot" className="px-2.5">
+              <SidebarNavigateContext.Provider value={onNavigate}>{currentTasks}</SidebarNavigateContext.Provider>
+            </div>
+
+            <nav aria-label="Workspace" className="px-2.5">
+              <h2 className="px-3 pt-3 pb-1 eyebrow text-soft-foreground">Workspace</h2>
+              <DashboardLink onNavigate={onNavigate} />
+              <AllTasksLink active={globalTasks} onNavigate={onNavigate} />
+              {workspaceQuestions ? <SidebarNavigateContext.Provider value={onNavigate}>{workspaceQuestions}</SidebarNavigateContext.Provider> : null}
+              {workspace.map((item) => (
+                <SidebarNavRow
+                  key={item.to}
+                  item={item}
+                  isActive={item.to === activeTo}
+                  onNavigate={onNavigate}
+                  count={item.badge === 'inbox-count' ? inboxCount : null}
+                  countSlot="nav-badge"
+                  marker={newNavItems.has(item.to) ? 'New' : null}
+                  markerSlot="nav-new-marker"
+                />
+              ))}
+            </nav>
           </div>
         </>
       )}
 
-      {}
-      <div
-        data-slot="sidebar-footer"
-        className="flex flex-col gap-1.5 border-t border-border px-3.5 py-2.5"
-      >
-        {whatsNew}
-        {hostWidget}
-        <CommandPaletteHint />
-        <div data-slot="sidebar-footer-controls" className="flex items-center gap-2">
-          {}
-          <div data-slot="tools-menu" className="shrink-0">
-            {toolsMenu}
-          </div>
-          {version ? <VersionChip version={version} latestVersion={latestVersion} brandName={brandName} /> : null}
-          {starCount === null ? null : <StarChip count={starCount} />}
-          <GlobalSettingsLink onNavigate={onNavigate} className="ml-auto" />
-          <ThemeToggle />
-        </div>
-      </div>
+      <SidebarStatusLine
+        health={healthStatus}
+        runningCount={runningCount}
+        brandName={brandName}
+        version={version}
+        latestVersion={latestVersion}
+        starCount={starCount}
+        hostWidget={hostWidget}
+        toolsMenu={toolsMenu}
+        connectPhone={connectPhone}
+        phonesLink={phonesLink}
+        whatsNew={whatsNew}
+        whatsNewUnseen={whatsNewUnseen}
+        healthReason={healthReason}
+      />
     </div>
   )
 }
 
-/**
- * The shared skin of the sidebar's two top-level doors — Dashboard and All tasks. They stack
- * directly on top of each other, so they are peers and must be painted as one: the same row
- * height, the same type scale, the same violet icon.
- *
- * ONE constant rather than two copies on purpose. Dashboard shipped as its own inline class
- * string and drifted to `min-h-11`/`text-sm`/no icon colour, which read on desktop as an 8px
- * taller row with the only grey icon of the pair. A shared string is what makes the next tweak
- * land on both rows or on neither.
- *
- * Not the per-project nav rows below them: those are a lower tier (muted foreground, semibold
- * only when active, `md:h-[34px]`) and are deliberately NOT peers of these two.
- */
-const SIDEBAR_SECTION_LINK_CLASS =
-  'flex h-11 w-full items-center gap-2.5 rounded-md px-2.5 text-ui font-semibold text-foreground transition-colors hover:bg-muted md:h-9'
+/** The tooltip behind an area badge: what the number counts. */
+function areaCountTitle(item: NavItem, count: number | null): string | undefined {
+  if (!count) return undefined
+  const one = count === 1
+  if (item.badge === 'tasks-unread') return `${count} unread finished ${one ? 'task' : 'tasks'}`
+  if (item.badge === 'needs-you') return `${count} ${one ? 'thing needs' : 'things need'} you`
+  return undefined
+}
+
+export const NAV_ROW_CLASS =
+  'flex h-11 w-full items-center gap-2.5 rounded-md px-2.5 text-ui font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:h-[34px]'
+export const NAV_ROW_ACTIVE_CLASS = 'bg-muted font-semibold text-foreground'
+export const NAV_BADGE_CLASS ='ml-auto rounded-full bg-violet px-1.5 py-px text-micro font-semibold text-violet-foreground tabular-nums'
 
 /**
- * The accent icon of a top-level door — violet, the same hue the tag chips and the Tasks page's
- * own selected filters use, so the door and the room match. Full strength once the row is the
- * current page.
+ * One nav row. A plain Link, not NavLink: NavLink derives `aria-current` from its own prefix
+ * match, which would not light Tasks on `/tasks/:id` — the area rule lives in `activeNavPath`.
  */
-function sidebarSectionIconClass(isActive: boolean) {
-  return cn('size-4 shrink-0', isActive ? 'text-violet' : 'text-violet/70')
+function SidebarNavRow({
+  item,
+  isActive,
+  onNavigate,
+  count,
+  countSlot,
+  countTitle,
+  marker,
+  markerSlot,
+}: {
+  item: NavItem
+  isActive: boolean
+  onNavigate?: () => void
+  count: number | null
+  countSlot: string
+  countTitle?: string
+  marker: string | null
+  markerSlot: string
+}) {
+  const Icon = item.icon
+  return (
+    <Link
+      to={item.to}
+      onClick={onNavigate}
+      aria-current={isActive ? 'page' : undefined}
+      className={cn(NAV_ROW_CLASS, isActive && NAV_ROW_ACTIVE_CLASS)}
+    >
+      <Icon className="size-4 shrink-0" aria-hidden="true" />
+      {item.label}
+      {count ? (
+        <span data-slot={countSlot} title={countTitle} className={NAV_BADGE_CLASS}>
+          {count}
+        </span>
+      ) : marker ? (
+        <span data-slot={markerSlot} className="ml-auto flex items-center">
+          <span className="size-1.5 rounded-full bg-violet" aria-hidden="true" />
+          <span className="sr-only">{marker}</span>
+        </span>
+      ) : null}
+    </Link>
+  )
 }
 
 /**
- * The way into the cross-project Dashboard (`/dashboard`).
- *
- * A `NavLink`, unlike its `AllTasksLink` neighbour: `/dashboard` carries its own view and period
- * query strings (`?view=costs`, `?period=30d`), and NavLink's path-only matching keeps the row
- * lit across all of them where a `pathname ===` check on a full location would not.
+ * The way into the cross-project Dashboard (`/dashboard`). A `NavLink`, unlike its neighbours:
+ * `/dashboard` carries view and period query strings, and NavLink's path-only matching keeps
+ * the row lit across all of them.
  */
 function DashboardLink({ onNavigate }: { onNavigate?: () => void }) {
   return (
@@ -873,163 +1097,32 @@ function DashboardLink({ onNavigate }: { onNavigate?: () => void }) {
       to="/dashboard"
       data-slot="dashboard-link"
       onClick={onNavigate}
-      className={({ isActive }) => cn(SIDEBAR_SECTION_LINK_CLASS, isActive && 'bg-muted')}
+      className={({ isActive }) => cn(NAV_ROW_CLASS, isActive && NAV_ROW_ACTIVE_CLASS)}
     >
-      {({ isActive }) => (
-        <>
-          <LayoutDashboardIcon className={sidebarSectionIconClass(isActive)} aria-hidden="true" />
-          Dashboard
-        </>
-      )}
+      <LayoutDashboardIcon className="size-4 shrink-0" aria-hidden="true" />
+      Dashboard
     </NavLink>
   )
 }
 
 /**
- * The way into the global Tasks page (`/tasks`) — every project's work in one table, filtered
- * and grouped by project, tag, status or workflow.
- *
- * A PLAIN router Link, like the footer's global-settings one and for the same reason: the page
- * sits outside every project, and the scoped `Link` this file otherwise uses would prefix it
- * with the active `/p/<id>`, which is not a route. Its own icon (layers, not the per-project
- * checklist) so the two Tasks surfaces never read as the same button.
+ * The global Tasks page (`/tasks`) — every project's work in one table. A PLAIN router Link: the
+ * page sits outside every project, and the scoped `Link` would prefix it with `/p/<id>`.
  */
-function AllTasksLink({ onNavigate }: { onNavigate?: () => void }) {
-  const { pathname } = useLocation()
-  const isActive = pathname === '/tasks'
+function AllTasksLink({ active, onNavigate }: { active: boolean; onNavigate?: () => void }) {
   return (
     <RouterLink
       to="/tasks"
       data-slot="all-tasks-link"
       onClick={onNavigate}
-      aria-current={isActive ? 'page' : undefined}
-      className={cn(SIDEBAR_SECTION_LINK_CLASS, isActive && 'bg-muted')}
+      aria-current={active ? 'page' : undefined}
+      className={cn(NAV_ROW_CLASS, active && NAV_ROW_ACTIVE_CLASS)}
     >
-      <LayersIcon className={sidebarSectionIconClass(isActive)} aria-hidden="true" />
+      <LayersIcon className="size-4 shrink-0" aria-hidden="true" />
       All tasks
     </RouterLink>
   )
 }
-
-/**
- * The footer's way into `/settings/global/*` (multi-project spec, "Sidebar → Footer").
- *
- * A PLAIN router Link, deliberately: global settings sit outside every project, and the scoped
- * `Link` this file otherwise uses would prefix the target with the active `/p/<id>` — a path
- * that is not a route. Icon-only to keep the footer's one row intact; the accessible name and
- * the tooltip both carry the label.
- */
-function GlobalSettingsLink({
-  className,
-  onNavigate,
-}: {
-  className?: string
-  onNavigate?: () => void
-}) {
-  return (
-    <Button asChild variant="ghost" size="icon" className={cn('size-7', className)}>
-      <RouterLink
-        to="/settings/global"
-        data-slot="global-settings-link"
-        aria-label="Global settings"
-        title="Global settings"
-        onClick={onNavigate}
-      >
-        <SettingsIcon className="size-4" aria-hidden="true" />
-      </RouterLink>
-    </Button>
-  )
-}
-
-/**
- * The "Add project" dropdown beside the New task CTA (multi-project spec, "Sidebar → Header").
- *
- * "Open local folder…" opens the folder-browser dialog (step 4.2); "Clone from GitHub…" opens
- * the checkout dialog (step 4.3); "New project…" opens the create dialog (spec
- * 2026-09-29-create-new-project) — a fresh git repo, optionally a new private GitHub repo.
- *
- * Neither item is gh-gated here, deliberately. The spec's "disabled with a reason when `gh` is
- * unavailable" would mean reading `GET /api/health` from this component — and the dialogs are
- * mounted only while open precisely BECAUSE this shell must keep rendering where no QueryClient
- * is provided. So the degradation lands one click later instead, in the dialog, which shows the
- * server's own `gh CLI not found — install it and run 'gh auth login'` verbatim: the same
- * information, at the moment it is actionable, without a query in the shell.
- *
- * The dialogs are mounted only while open, ON PURPOSE: they are the one part of this shell that
- * talks to the API (queries + a mutation), and the shell itself must keep rendering in the
- * places that mount it without a QueryClient. The cost is no close animation, which is the
- * cheaper half of the trade.
- */
-function AddProjectMenu() {
-  const [browsing, setBrowsing] = React.useState(false)
-  const [cloning, setCloning] = React.useState(false)
-  const [creating, setCreating] = React.useState(false)
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        {}
-        <Button
-          variant="outline"
-          size="icon"
-          aria-label="Add project"
-          title="Add project"
-          className="size-11 shrink-0 md:size-9"
-        >
-          <FolderOpenIcon className="size-4" aria-hidden="true" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-56">
-        <DropdownMenuLabel className="text-xs text-soft-foreground">Add project</DropdownMenuLabel>
-        <DropdownMenuItem
-          data-slot="add-project-local"
-          onSelect={() => {
-            setBrowsing(true)
-            trackAddProjectOpened('folder')
-          }}
-        >
-          <FolderIcon aria-hidden="true" />
-          Open local folder…
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          data-slot="add-project-clone"
-          onSelect={() => {
-            setCloning(true)
-            trackAddProjectOpened('clone')
-          }}
-        >
-          <GithubIcon aria-hidden="true" />
-          Clone from GitHub…
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          data-slot="add-project-create"
-          onSelect={() => {
-            setCreating(true)
-            trackAddProjectOpened('new')
-          }}
-        >
-          <FolderPlusIcon aria-hidden="true" />
-          New project…
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-      {browsing ? (
-        <DialogErrorBoundary label="Open local folder" onError={() => setBrowsing(false)}>
-          <AddProjectDialog open onOpenChange={setBrowsing} />
-        </DialogErrorBoundary>
-      ) : null}
-      {cloning ? (
-        <DialogErrorBoundary label="Clone from GitHub" onError={() => setCloning(false)}>
-          <CloneProjectDialog open onOpenChange={setCloning} />
-        </DialogErrorBoundary>
-      ) : null}
-      {creating ? (
-        <DialogErrorBoundary label="New project" onError={() => setCreating(false)}>
-          <CreateProjectDialog open onOpenChange={setCreating} />
-        </DialogErrorBoundary>
-      ) : null}
-    </DropdownMenu>
-  )
-}
-
 
 /**
  * The footer's `v{version}` chip — exported, with `StarChip`, for the settings sidebar's footer,
@@ -1103,11 +1196,11 @@ export function StarChip({ count }: { count: number }) {
 }
 
 /** Mobile chrome (<md): the sidebar's replacement. Its menu button opens `MobileNavDrawer`. */
-function MobileTopBar({ title }: { title: string }) {
+function MobileTopBar({ title, attention = null, everyWidth = false, computerName }: { title: string; attention?: ManagerAttention | null; everyWidth?: boolean; computerName?: string }) {
   return (
     <header
       data-slot="mobile-top-bar"
-      className="row-start-1 border-b border-border bg-card pt-[env(safe-area-inset-top)] md:hidden"
+      className={cn('row-start-1 border-b border-border bg-card pt-[env(safe-area-inset-top)]', !everyWidth && 'md:hidden')}
     >
       <div className="flex h-11 items-center gap-2.5 px-3">
         {}
@@ -1116,14 +1209,23 @@ function MobileTopBar({ title }: { title: string }) {
             variant="ghost"
             size="icon"
             aria-label="Open menu"
-            className="-ml-1.5 size-11"
+            className="relative -ml-1.5 size-11"
           >
             <MenuIcon className="size-[17px]" aria-hidden="true" />
+            {attention ? (
+              <span data-slot="mobile-manager-attention" className="absolute top-2.5 right-2.5 flex">
+                <span className={cn('size-1.5 rounded-full', MANAGER_ATTENTION_DOT[attention])} aria-hidden="true" />
+                <span className="sr-only">{attention === 'needs-you' ? 'A manager needs you' : 'A manager has news'}</span>
+              </span>
+            ) : null}
           </Button>
         </SheetTrigger>
         <span className="truncate text-body font-semibold">{title}</span>
         {}
-        <div data-slot="mobile-status" className="ml-auto flex items-center gap-2" />
+        <div data-slot="mobile-status" className="ml-auto flex items-center gap-2">
+          {}
+          {isCezarShell() ? <DeviceAvatarLink name={computerName} size={32} slot="mobile-device-avatar" /> : null}
+        </div>
       </div>
     </header>
   )

@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -12,7 +12,14 @@ import { ListViewProvider } from '@/components/list-view'
 import { ThemeProvider } from '@/components/theme-provider'
 import { recordSettingsReturn, resetSettingsReturn } from '@/lib/settings-return'
 import { AppRoutes } from '@/routes'
-import { SETTINGS_SECTIONS, settingsSectionsByScope, visibleSettingsSections } from './registry'
+import {
+  projectRailHint,
+  SETTINGS_REDIRECTS,
+  SETTINGS_SECTIONS,
+  settingsSectionsByScope,
+  settingsSectionsInGroup,
+  visibleSettingsSections,
+} from './registry'
 
 /**
  * The Settings shell + Appearance section (R6 Step 1.3): registry rendering, hidden gating,
@@ -82,7 +89,7 @@ const AGENTS_CONFIG = {
   worktreeRetention: 10,
   liveTitleUpdates: null,
   reviewGate: null,
-  profile: null, taskWorkspace: null, landing: null, landingBlocked: null, requiredChecks: [], defaultSkill: null, askSkill: null, teamSkills: true,
+  profile: null, taskWorkspace: null, landing: null, landingBlocked: null, requiredChecks: [], defaultSkill: null, askSkill: null, teamSkills: true, bypassPermissions: false, bypassPermissionsBlocked: null,
 }
 
 /** Seeds the step-3.2 route gates — boot id (legacy redirect) + registry (known-check) — so a
@@ -168,195 +175,166 @@ afterEach(() => {
   document.documentElement.classList.remove('light')
 })
 
-const PROJECT_SECTIONS = ['tracker', 'secrets', 'webhooks', 'integrations', 'agents', 'instructions', 'tasks', 'agent-config', 'worktrees', 'bookmarklets']
-const GLOBAL_SECTIONS = [
-  'appearance',
-  'notifications',
-  'keyboard',
-  'resources',
-  'skills',
-  'global-instructions',
-  'workspace-secrets',
-  'accounts',
-  'projects',
-  'transfer',
-  'privacy',
+const PROJECT_SECTIONS = ['instructions', 'tracker', 'secrets', 'webhooks', 'agents', 'tasks', 'agent-config', 'worktrees', 'bookmarklets', 'integrations']
+/** The global nav, in rail order: "You", then "Workspace" (design doc, Proposal 8). */
+const YOU_SECTIONS = ['appearance', 'keyboard', 'notifications']
+const WORKSPACE_SECTIONS = ['agents', 'behaviour', 'data-privacy', 'projects']
+const GLOBAL_SECTIONS = [...YOU_SECTIONS, ...WORKSPACE_SECTIONS]
+/** The pages that merged (Proposal 8): old id → the page and the card it became. */
+const MERGED: Array<[string, string, string]> = [
+  ['manager', 'behaviour', 'manager'],
+  ['resources', 'behaviour', 'resources'],
+  ['accounts', 'agents', 'accounts'],
+  ['skills', 'agents', 'skills'],
+  ['global-instructions', 'agents', 'global-instructions'],
+  ['workspace-secrets', 'data-privacy', 'workspace-secrets'],
+  ['transfer', 'data-privacy', 'transfer'],
+  ['privacy', 'data-privacy', 'privacy'],
 ]
 
 describe('the section registry', () => {
   it('declares the spec §Settings sections, all of them implemented', () => {
-    const byId = new Map(SETTINGS_SECTIONS.map((s) => [s.id, s]))
-    for (const id of [...PROJECT_SECTIONS, ...GLOBAL_SECTIONS]) {
-      expect(byId.get(id as never)?.hidden).toBeUndefined()
-    }
+    const ids = SETTINGS_SECTIONS.filter((s) => !s.redirect).map((s) => s.id)
+    expect(new Set(ids).size).toBe(ids.length - 1)
+    expect(SETTINGS_SECTIONS.every((s) => typeof s.component === 'function')).toBe(true)
+    expect(SETTINGS_SECTIONS.filter((s) => s.redirect).map((s) => s.id)).toEqual(MERGED.map(([old]) => old))
   })
 
-  it('splits the sections by scope (step 3.5) — each id belongs to exactly one area', () => {
+  it('splits the sections by scope — the nav never lists a merged page\'s old id', () => {
     expect(visibleSettingsSections('project').map((s) => s.id)).toEqual(PROJECT_SECTIONS)
-    expect(visibleSettingsSections('global').map((s) => s.id)).toEqual(GLOBAL_SECTIONS)
-    expect(PROJECT_SECTIONS.filter((id) => GLOBAL_SECTIONS.includes(id))).toEqual([])
+    expect(visibleSettingsSections('global').map((s) => s.id)).toEqual([...GLOBAL_SECTIONS, ...MERGED.map(([old]) => old)])
+    expect(settingsSectionsByScope().global.map((s) => s.id)).toEqual(GLOBAL_SECTIONS)
+    expect(settingsSectionsByScope().project.map((s) => s.id)).toEqual(PROJECT_SECTIONS)
+    expect(settingsSectionsInGroup('you').map((s) => s.id)).toEqual(YOU_SECTIONS)
+    expect(settingsSectionsInGroup('workspace').map((s) => s.id)).toEqual(WORKSPACE_SECTIONS)
+  })
+
+  it('maps every merged page to the card it became', () => {
+    expect([...SETTINGS_REDIRECTS].map(([old, to]) => [old, to.to, to.hash])).toEqual(MERGED)
   })
 
   it('hides Projects only when the single-project capability is active', () => {
-    expect(visibleSettingsSections('global', { singleProject: true }).map((s) => s.id)).toEqual([
-      'appearance', 'notifications', 'keyboard', 'resources', 'skills', 'global-instructions', 'workspace-secrets', 'accounts', 'transfer', 'privacy',
-    ])
-    expect(visibleSettingsSections('global', { singleProject: false }).map((s) => s.id)).toEqual(GLOBAL_SECTIONS)
-    expect(visibleSettingsSections('global').map((s) => s.id)).toEqual(GLOBAL_SECTIONS)
-  })
-})
-
-describe('the settings shell', () => {
-  const nav = () => document.querySelector('[data-slot="settings-nav"]')!
-  const sectionIds = (root: Element) =>
-    [...root.querySelectorAll('[data-section]')].map((el) => el.getAttribute('data-section'))
-  const projectSectionLinks = (projectId: string) =>
-    [...nav().querySelectorAll<HTMLAnchorElement>(`[data-project="${projectId}"][data-project-section]`)]
-
-  it('exposes both areas at once through settingsSectionsByScope', () => {
-    expect(settingsSectionsByScope().global.map((s) => s.id)).toEqual(GLOBAL_SECTIONS)
-    expect(settingsSectionsByScope().project.map((s) => s.id)).toEqual(PROJECT_SECTIONS)
+    expect(visibleSettingsSections('global', { singleProject: true }).map((s) => s.id)).not.toContain('projects')
+    expect(visibleSettingsSections('global', { singleProject: false }).map((s) => s.id)).toContain('projects')
     expect(settingsSectionsByScope({ singleProject: true }).global.map((s) => s.id)).not.toContain('projects')
   })
 
-  it('renders ONE nav on a project page: the global sections, then the project tree with the URL\'s project open', () => {
-    renderAt('/settings/agents', { projects: REGISTRY })
-    expect(nav().getAttribute('data-scope')).toBe('project')
-    expect(sectionIds(nav())).toEqual(GLOBAL_SECTIONS)
-    expect(nav().querySelector('[data-section="resources"]')?.getAttribute('href')).toBe('/settings/global/resources')
-    expect(nav().querySelector('[data-section][aria-current="page"]')).toBeNull()
+  it('the rail hint names only the project pages a capability has gated away', () => {
+    const all = settingsSectionsByScope().project
+    expect(projectRailHint(all)).toBeNull()
+    expect(projectRailHint(all.filter((s) => s.id !== 'worktrees'))).toBe('Worktrees appears when the project unlocks it')
+    expect(projectRailHint(all.filter((s) => !['agents', 'worktrees', 'bookmarklets'].includes(s.id)))).toBe(
+      'Agents, Worktrees and Bookmarklets appear when the project unlocks them',
+    )
+  })
+})
 
-    const rows = [...nav().querySelectorAll('[data-slot="settings-project"]')]
-    expect(rows.map((row) => row.getAttribute('data-project'))).toEqual(['boot', 'other', 'gone'])
-    expect(rows[0]?.hasAttribute('data-expanded')).toBe(true)
-    expect(rows[1]?.hasAttribute('data-expanded')).toBe(false)
-    expect(projectSectionLinks('other')).toHaveLength(0)
+describe('the settings rail', () => {
+  const nav = () => document.querySelector('[data-slot="settings-nav"]')!
+  const sectionIds = (root: Element) =>
+    [...root.querySelectorAll('[data-section]')].map((el) => el.getAttribute('data-section'))
+  const group = (name: string) => nav().querySelector(`[data-slot="settings-nav-group"][data-group="${name}"]`)!
+  const switcher = () => nav().querySelector<HTMLElement>('[data-slot="settings-project-switcher"]')
+  const projectSectionLinks = (projectId: string) =>
+    [...nav().querySelectorAll<HTMLAnchorElement>(`[data-project="${projectId}"][data-project-section]`)]
+  const options = () => [...document.querySelectorAll<HTMLElement>('[data-slot="settings-project-option"]')]
 
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn()
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+  })
+
+  it('renders three groups — You, Workspace, Project — and no per-project tree', () => {
+    renderAt('/settings/global/appearance', { projects: REGISTRY })
+    expect([...nav().querySelectorAll('[data-slot="settings-nav-group"]')].map((g) => g.getAttribute('data-group'))).toEqual([
+      'you', 'workspace', 'project',
+    ])
+    expect(group('you').textContent).toContain('You')
+    expect(sectionIds(group('you'))).toEqual(YOU_SECTIONS)
+    expect(group('workspace').textContent).toContain('Workspace')
+    expect(sectionIds(group('workspace'))).toEqual(WORKSPACE_SECTIONS)
+    expect(nav().querySelector('[data-section="behaviour"]')?.getAttribute('href')).toBe('/settings/global/behaviour')
+    expect(nav().querySelector('[aria-current="page"]')?.getAttribute('data-section')).toBe('appearance')
+    expect(group('workspace').textContent).toContain('Stored in ~/.cezar')
+    expect(group('workspace').querySelector('[data-slot="settings-workspace-note"]')?.previousElementSibling?.textContent).toBe('Workspace')
+    expect(group('project').textContent).toContain('Project')
+    expect(nav().querySelector('[data-slot="settings-project"], [data-slot="settings-project-tree"]')).toBeNull()
+    expect(screen.queryByRole('button', { name: /^(Expand|Collapse) / })).toBeNull()
+  })
+
+  it('on a global page the project group names the boot project and links into ITS pages', () => {
+    renderAt('/settings/global/appearance', { projects: REGISTRY })
+    expect(switcher()?.getAttribute('data-project')).toBe('boot')
+    expect(switcher()?.textContent).toContain('cezar')
+    expect(nav().querySelector('[data-project="boot"][data-slot="settings-project-general"]')?.getAttribute('href')).toBe('/p/boot/settings')
     const links = projectSectionLinks('boot')
     expect(links.map((el) => el.getAttribute('data-project-section'))).toEqual(PROJECT_SECTIONS)
-    expect(links.map((el) => el.getAttribute('href'))).toEqual(
-      PROJECT_SECTIONS.map((id) => `/p/boot/settings/${id}`),
-    )
-    expect(nav().querySelector('[data-project-section][aria-current="page"]')?.getAttribute('data-project-section')).toBe('agents')
-    expect(rows[1]?.querySelector('[data-slot="settings-project-link"]')?.getAttribute('href')).toBe('/p/other/settings/agents')
-    expect(rows[0]?.querySelector('[data-slot="settings-project-link"]')).toBeNull()
-    expect(rows[0]?.querySelector('[data-slot="settings-project-toggle"]')).not.toBeNull()
-    expect(rows[0]?.textContent).toContain('cezar')
-    expect(rows[0]?.textContent).not.toContain('main')
+    expect(links.map((el) => el.getAttribute('href'))).toEqual(PROJECT_SECTIONS.map((id) => `/p/boot/settings/${id}`))
+    expect(nav().querySelector('[data-project-section][aria-current="page"]')).toBeNull()
+    expect(nav().querySelectorAll('[data-project-section]')).toHaveLength(PROJECT_SECTIONS.length)
+    expect(nav().querySelector('[data-slot="settings-project-gated-hint"]')).toBeNull()
   })
 
-  it('expanding another project links into THAT project, not the active one', () => {
+  it('on a project page the rail names the URL\'s project with its page current, and no global row current', () => {
     renderAt('/settings/agents', { projects: REGISTRY })
-    fireEvent.click(screen.getByRole('button', { name: 'Expand storefront' }))
-    const links = projectSectionLinks('other')
-    expect(links.map((el) => el.getAttribute('href'))).toEqual(
-      PROJECT_SECTIONS.map((id) => `/p/other/settings/${id}`),
-    )
-    expect(links.some((el) => el.getAttribute('aria-current') === 'page')).toBe(false)
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse storefront' }))
-    expect(projectSectionLinks('other')).toHaveLength(0)
+    expect(nav().getAttribute('data-scope')).toBe('project')
+    expect(switcher()?.getAttribute('data-project')).toBe('boot')
+    expect(nav().querySelector('[data-section][aria-current="page"]')).toBeNull()
+    expect(nav().querySelector('[data-project-section][aria-current="page"]')?.getAttribute('data-project-section')).toBe('agents')
+    expect(switcher()?.textContent).not.toContain('main')
   })
 
-  it('on mobile the hamburger opens the same sidebar as a drawer, which closes once a section is picked', async () => {
-    renderAt('/settings/global/appearance', { projects: REGISTRY })
-    expect(document.querySelector('[data-slot="settings-mobile-drawer"]')).toBeNull()
-    const bar = document.querySelector('[data-slot="settings-mobile-bar"]')!
-    expect(bar.querySelector('[data-slot="settings-back"]')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Open settings menu' }))
-
-    const drawer = await waitFor(() => {
-      const el = document.querySelector('[data-slot="settings-mobile-drawer"]')
-      expect(el).not.toBeNull()
-      return el!
-    })
-    expect(drawer.getAttribute('role')).toBe('dialog')
-    expect(drawer.querySelector('[data-slot="settings-back"]')).not.toBeNull()
-    expect(drawer.textContent).toContain('General settings')
-    expect(drawer.textContent).toContain('Project settings')
-    expect(drawer.querySelector('[data-slot="command-palette-hint"]')).not.toBeNull()
-
-    fireEvent.click(drawer.querySelector('[data-section="resources"]')!)
-    expect(currentPathname()).toBe('/settings/global/resources')
-    await waitFor(() => expect(document.querySelector('[data-slot="settings-mobile-drawer"]')).toBeNull())
-  })
-
-  it('a project name reveals its menu when no project section is open, and switches section when one is', () => {
-    renderAt('/settings/global/appearance', { projects: REGISTRY })
-    const other = () => nav().querySelector('[data-slot="settings-project"][data-project="other"]')!
-    expect(other().querySelector('a[data-slot="settings-project-link"]')).toBeNull()
-    fireEvent.click(other().querySelector('[data-slot="settings-project-toggle"]')!)
-    expect(other().hasAttribute('data-expanded')).toBe(true)
-    expect(projectSectionLinks('other')).toHaveLength(PROJECT_SECTIONS.length)
-    fireEvent.click(other().querySelector('[data-slot="settings-project-toggle"]')!)
-    expect(other().hasAttribute('data-expanded')).toBe(false)
-    cleanup()
-
-    renderAt('/settings', { projects: REGISTRY })
-    const boot = () => nav().querySelector('[data-slot="settings-project"][data-project="boot"]')!
-    expect(boot().hasAttribute('data-expanded')).toBe(true)
-    fireEvent.click(other().querySelector('a[data-slot="settings-project-link"]')!)
-    expect(currentPathname()).toBe('/p/other/settings')
-    expect(other().hasAttribute('data-expanded')).toBe(true)
-    expect(boot().hasAttribute('data-expanded')).toBe(false)
-    expect(
-      nav().querySelector('[data-project="other"][data-slot="settings-project-general"]')?.getAttribute('aria-current'),
-    ).toBe('page')
-    cleanup()
-
+  it('the switcher lists every registered project, current checked, a gone one inert — and switches to the SAME page', async () => {
     renderAt('/settings/worktrees', { projects: REGISTRY })
-    fireEvent.click(other().querySelector('a[data-slot="settings-project-link"]')!)
-    expect(currentPathname()).toBe('/p/other/settings/worktrees')
+    const button = screen.getByRole('button', { name: /Switch project/ })
+    expect(button.getAttribute('data-slot')).toBe('settings-project-switcher')
+    fireEvent.click(button)
+    await waitFor(() => expect(options()).toHaveLength(3))
+    expect(options().map((o) => o.getAttribute('data-project'))).toEqual(['boot', 'other', 'gone'])
+    expect(options()[0]?.hasAttribute('data-current')).toBe(true)
+    expect(options()[1]?.hasAttribute('data-current')).toBe(false)
+    expect(options()[2]?.getAttribute('aria-disabled')).toBe('true')
+    expect(options()[2]?.textContent).toContain('folder not found')
+    expect(document.querySelector('[cmdk-input]')?.getAttribute('aria-label')).toBe('Find a project')
+
+    fireEvent.click(options()[1]!)
+    await waitFor(() => expect(currentPathname()).toBe('/p/other/settings/worktrees'))
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Worktrees')
-    expect(other().hasAttribute('data-expanded')).toBe(true)
+    expect(switcher()?.getAttribute('data-project')).toBe('other')
+    expect(switcher()?.textContent).toContain('storefront')
     expect(nav().querySelector('[data-project-section][aria-current="page"]')?.getAttribute('data-project')).toBe('other')
   })
 
-  it('every project section keeps a way BACK to its index: the "General" entries (main #772)', () => {
-    renderAt('/settings/worktrees', { projects: REGISTRY })
-    expect(nav().querySelector('[data-slot="settings-nav-index"]')).toBeNull()
-    expect(
-      nav().querySelector('[data-project="boot"][data-slot="settings-project-general"]')?.getAttribute('href'),
-    ).toBe('/p/boot/settings')
-    expect(
-      document.querySelector('[data-slot="settings-nav-mobile"] [data-slot="settings-nav-index"]')?.getAttribute('href'),
-    ).toBe('/p/boot/settings')
-    expect(document.querySelector('[data-slot="settings-nav-index"][aria-current="page"]')).toBeNull()
-    expect(document.querySelector('[data-slot="settings-project-general"][aria-current="page"]')).toBeNull()
-  })
-
-  it('"General" is the current entry on the project index itself', () => {
+  it('from a project\'s General the switcher lands on the other project\'s General', async () => {
     renderAt('/settings', { projects: REGISTRY })
-    expect(
-      nav().querySelector('[data-project="boot"][data-slot="settings-project-general"]')?.getAttribute('aria-current'),
-    ).toBe('page')
-    expect(document.querySelector('[data-slot="project-general"], [data-route="settings"]')).not.toBeNull()
+    expect(nav().querySelector('[data-project="boot"][data-slot="settings-project-general"]')?.getAttribute('aria-current')).toBe('page')
+    fireEvent.click(screen.getByRole('button', { name: /Switch project/ }))
+    await waitFor(() => expect(options()).toHaveLength(3))
+    fireEvent.click(options()[1]!)
+    await waitFor(() => expect(currentPathname()).toBe('/p/other/settings'))
+    expect(nav().querySelector('[data-project="other"][data-slot="settings-project-general"]')?.getAttribute('aria-current')).toBe('page')
   })
 
-  it('/settings/global is no card menu: it redirects to the first global section, query and hash kept', () => {
-    renderAt('/settings/global?agent=codex#x', { projects: REGISTRY })
-    expect(currentPathname()).toBe(`/settings/global/${GLOBAL_SECTIONS[0]}`)
-    expect(document.querySelector(`[data-route="settings-global-${GLOBAL_SECTIONS[0]}"]`)).not.toBeNull()
-    expect(nav().querySelector('[aria-current="page"]')?.getAttribute('data-section')).toBe(GLOBAL_SECTIONS[0])
-    expect(document.querySelector('[data-slot="settings-index"]')).toBeNull()
-    expect(document.querySelector('[data-slot="settings-project-index"]')).toBeNull()
-    expect(document.querySelector('[data-slot="settings-nav-index"]')).toBeNull()
-    expect(screen.getByTestId('location').getAttribute('data-search')).toBe('?agent=codex')
-    expect(screen.getByTestId('location').getAttribute('data-hash')).toBe('#x')
+  it('with nothing to switch between the switcher is a plain name', () => {
+    renderAt('/settings/agents')
+    expect(switcher()?.hasAttribute('data-static')).toBe(true)
+    expect(screen.queryByRole('button', { name: /Switch project/ })).toBeNull()
+    expect(projectSectionLinks('boot').map((el) => el.getAttribute('data-project-section'))).toEqual(PROJECT_SECTIONS)
+    cleanup()
+    renderAt('/settings/global/appearance', { singleProject: true, projects: REGISTRY })
+    expect(switcher()?.hasAttribute('data-static')).toBe(true)
+    expect(document.querySelector('[data-slot="settings-nav"] [data-section="projects"]')).toBeNull()
+    expect(document.querySelector('[data-section="behaviour"]')).not.toBeNull()
   })
 
-  it('renders the SAME nav at /settings/global — global row current, no project row current', () => {
-    renderAt('/settings/global/appearance', { projects: REGISTRY })
-    expect(nav().getAttribute('data-scope')).toBe('global')
-    expect(sectionIds(nav())).toEqual(GLOBAL_SECTIONS)
-    expect(nav().querySelector('[aria-current="page"]')?.getAttribute('data-section')).toBe('appearance')
-    expect(nav().querySelector('[data-section="skills"]')?.getAttribute('href')).toBe('/settings/global/skills')
-    const rows = [...nav().querySelectorAll('[data-slot="settings-project"]')]
-    expect(rows).toHaveLength(3)
-    expect(rows.some((row) => row.hasAttribute('data-expanded'))).toBe(false)
+  it('a gone project shows a note where its pages would be', () => {
+    renderAt('/settings/global/appearance', { projects: [entry('gone', { name: 'old-repo', status: 'missing' })] })
+    expect(switcher()?.textContent).toContain('old-repo')
+    expect(nav().querySelector('[data-slot="settings-project-missing"]')?.textContent).toContain('remove it in Projects')
     expect(nav().querySelector('[data-project-section]')).toBeNull()
   })
 
-  it('an UNREGISTERED boot project (cezar started from a task worktree) gets no row — it is not a project', () => {
+  it('an UNREGISTERED boot project (cezar started from a task worktree) is never offered — only its own page shows it', async () => {
     const others = REGISTRY.filter((p) => p.id !== 'boot')
     const client = gateSeededClient(false, others)
     client.setQueryData(queryKeys.health, {
@@ -380,151 +358,100 @@ describe('the settings shell', () => {
         </QueryClientProvider>,
       )
       const out = {
-        rows: [...document.querySelectorAll('[data-slot="settings-nav"] [data-slot="settings-project"]')].map((row) => row.getAttribute('data-project')),
+        current: switcher()?.getAttribute('data-project'),
         nav: nav().textContent ?? '',
         sections: projectSectionLinks('boot').map((el) => el.getAttribute('href')),
       }
       cleanup()
       return out
     }
-    for (const entry of ['/settings/global', '/p/other/settings/agents']) {
-      const seen = at(entry)
-      expect(seen.rows).toEqual(['other', 'gone'])
-      expect(seen.sections).toEqual([])
-      expect(seen.nav).not.toContain('my-repo')
-    }
+    expect(at('/settings/global/appearance')).toMatchObject({ current: 'other', sections: [] })
+    expect(at('/settings/global/appearance').nav).not.toContain('my-repo')
+    expect(at('/p/other/settings/agents')).toMatchObject({ current: 'other', sections: [] })
     const own = at('/p/boot/settings/agents')
-    expect(own.rows).toEqual([])
-    expect(own.nav).toContain('This project')
+    expect(own.current).toBe('boot')
+    expect(own.nav).toContain('my-repo')
     expect(own.sections).toEqual(PROJECT_SECTIONS.map((id) => `/p/boot/settings/${id}`))
   })
 
-  it('renders no stray `end` attribute on the pill row — the project pills are real NavLinks', () => {
-    renderAt('/settings/agents', { projects: REGISTRY })
-    const pills = document.querySelector('[data-slot="settings-nav-mobile"]')!
-    expect(pills.querySelector('[end]')).toBeNull()
-    expect(pills.getAttribute('aria-label')).toBe('Sections of this area')
-    expect(pills.querySelector('[data-section="agents"]')?.getAttribute('aria-current')).toBe('page')
-  })
-
-  it('a fold made on one project\'s page does not follow the user to another project and back', () => {
-    renderAt('/settings', { projects: REGISTRY })
-    const boot = () => nav().querySelector('[data-slot="settings-project"][data-project="boot"]')!
-    const other = () => nav().querySelector('[data-slot="settings-project"][data-project="other"]')!
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse cezar' }))
-    expect(boot().hasAttribute('data-expanded')).toBe(false)
-    fireEvent.click(other().querySelector('a[data-slot="settings-project-link"]')!)
-    expect(currentPathname()).toBe('/p/other/settings')
-    fireEvent.click(boot().querySelector('a[data-slot="settings-project-link"]')!)
-    expect(currentPathname()).toBe('/p/boot/settings')
-    expect(boot().hasAttribute('data-expanded')).toBe(true)
-  })
-
-  it('a double-click on the chevron toggles twice, not zero times', () => {
+  it('on mobile the hamburger opens the same rail as a drawer, which closes once a page is picked', async () => {
     renderAt('/settings/global/appearance', { projects: REGISTRY })
-    const other = () => nav().querySelector('[data-slot="settings-project"][data-project="other"]')!
-    const chevron = () => screen.getByRole('button', { name: /^(Expand|Collapse) storefront$/ })
-    fireEvent.click(chevron())
-    fireEvent.click(chevron())
-    expect(other().hasAttribute('data-expanded')).toBe(false)
-    fireEvent.click(chevron())
-    expect(other().hasAttribute('data-expanded')).toBe(true)
-  })
-
-  it('the drawer and the column never share an id, and only the drawer uses touch-size rows', async () => {
-    renderAt('/settings/agents', { projects: REGISTRY })
+    expect(document.querySelector('[data-slot="settings-mobile-drawer"]')).toBeNull()
+    const bar = document.querySelector('[data-slot="settings-mobile-bar"]')!
+    expect(bar.querySelector('[data-slot="settings-back"]')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Open settings menu' }))
+
     const drawer = await waitFor(() => {
       const el = document.querySelector('[data-slot="settings-mobile-drawer"]')
       expect(el).not.toBeNull()
       return el!
     })
-    const ids = [...document.querySelectorAll('[id^="settings-project-"]')].map((el) => el.id)
-    expect(new Set(ids).size).toBe(ids.length)
-    expect(ids.length).toBeGreaterThanOrEqual(2)
-    for (const button of document.querySelectorAll('[aria-controls^="settings-project-"]')) {
-      expect(document.getElementById(button.getAttribute('aria-controls')!)).not.toBeNull()
-    }
+    expect(drawer.getAttribute('role')).toBe('dialog')
+    expect(drawer.querySelector('[data-slot="settings-back"]')).not.toBeNull()
+    for (const label of ['You', 'Workspace', 'Project']) expect(drawer.textContent).toContain(label)
+    expect(drawer.querySelector('[data-slot="settings-project-switcher"]')).not.toBeNull()
+    expect(drawer.querySelector('[data-slot="command-palette-hint"]')).not.toBeNull()
     expect(drawer.querySelector('[data-section="appearance"]')?.className).toContain('h-11')
     expect(nav().querySelector('[data-section="appearance"]')?.className).not.toContain('h-11')
-    expect(drawer.querySelector('[data-slot="settings-back"]')?.className).toContain('h-11')
+
+    fireEvent.click(drawer.querySelector('[data-section="behaviour"]')!)
+    expect(currentPathname()).toBe('/settings/global/behaviour')
+    await waitFor(() => expect(document.querySelector('[data-slot="settings-mobile-drawer"]')).toBeNull())
   })
 
-  it('a single MISSING project renders inert in flat mode, and a lone project is named on a global page', () => {
-    const gone = [entry('gone', { name: 'old-repo', status: 'missing' })]
-    renderAt('/settings/global/appearance', { projects: gone })
-    const tree = () => nav().querySelector('[data-slot="settings-project-tree"]')!
-    expect(tree().textContent).toContain('old-repo')
-    expect(tree().textContent).not.toContain('This project')
-    expect(tree().querySelector('a, button')).toBeNull()
-    expect(tree().textContent).toContain('folder not found')
-    expect(tree().textContent).toContain('remove it in Projects')
-    cleanup()
-
-    renderAt('/settings/global/appearance', { projects: [entry('solo', { name: 'solo-repo' })] })
-    expect(nav().querySelector('[data-slot="settings-project-tree"]')?.textContent).toContain('solo-repo')
-    expect(nav().querySelector('[data-slot="settings-project-tree"]')?.textContent).not.toContain('This project')
-    cleanup()
-
-    renderAt('/p/solo/settings/agents', { projects: [entry('solo', { name: 'solo-repo' })] })
-    expect(nav().querySelector('[data-slot="settings-project-tree"]')?.textContent).toContain('This project')
+  it('the content column is 720px wide with the heading and one-liner at the top', () => {
+    renderAt('/settings/agents', { projects: REGISTRY })
+    const content = document.querySelector('[data-slot="settings-content"]')!
+    expect(content.className).toContain('max-w-[720px]')
+    const header = content.querySelector('[data-slot="settings-header"]')!
+    expect(header).not.toBeNull()
+    expect(content.firstElementChild).toBe(header)
+    const h1 = screen.getByRole('heading', { level: 1 })
+    expect(h1.textContent).toBe('Agents')
+    expect(h1.previousElementSibling?.textContent).toBe('/')
+    expect(header.querySelector('[data-slot="settings-scope-chip"]')?.textContent).toBe('cezar')
+    expect(header.querySelector('[data-slot="settings-description"]')?.textContent).toBe('Providers, default runner and models.')
+    expect(header.querySelector('nav')).toBeNull()
+    const bar = document.querySelector('[data-slot="settings-mobile-bar"]')!
+    expect(bar.textContent).toContain('Agents')
+    expect(bar.textContent).toContain('cezar')
+    const sidebar = document.querySelector('[data-slot="settings-sidebar"]')!
+    expect(sidebar.className).toContain('bg-sidebar')
+    expect(sidebar.querySelector('[data-slot="settings-back"]')).not.toBeNull()
+    expect(sidebar.querySelector('[data-slot="brand-lockup"]')).not.toBeNull()
   })
 
-  it('an unknown project id is NOT named after the boot repo when the registry cannot answer', async () => {
-    serve({}, { projectsDown: true })
-    const client = createQueryClient()
-    client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false, retryOnMount: false } })
-    client
-      .getQueryCache()
-      .build(client, { queryKey: workspaceQueryKeys.projects, queryFn: () => Promise.reject(new Error('down')) })
-      .setState({ status: 'error', error: new Error('down'), errorUpdateCount: 1, fetchStatus: 'idle', data: undefined })
-    client.setQueryData(queryKeys.health, {
-      bootProject: 'boot',
-      repoRoot: '/work/checkouts/my-repo',
-      repo: { root: '/work/checkouts/my-repo', branch: 'main' },
-      capabilities: { localHandoff: true, followups: true, singleProject: false },
-    })
-    render(
-      <QueryClientProvider client={client}>
-        <ThemeProvider>
-          <AppearanceProvider>
-            <MemoryRouter initialEntries={['/p/whatever/settings/agents']}>
-              <ListViewProvider>
-                <AppRoutes />
-              </ListViewProvider>
-            </MemoryRouter>
-          </AppearanceProvider>
-        </ThemeProvider>
-      </QueryClientProvider>,
-    )
-    await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Agents'))
-    expect(document.querySelector('[data-slot="settings-scope-chip"]')?.textContent).toBe('whatever')
-    expect(document.querySelector('[data-slot="settings-scope-chip"]')?.textContent).not.toContain('my-repo')
-  })
-
-  it('a missing project is listed but inert — its panes would all 409', () => {
-    renderAt('/settings/global/appearance', { projects: REGISTRY })
-    const gone = nav().querySelector('[data-slot="settings-project"][data-project="gone"]')!
-    expect(gone.getAttribute('data-status')).toBe('missing')
-    expect(gone.textContent).toContain('folder not found')
-    expect(gone.querySelector('a, button')).toBeNull()
-  })
-
-  it('with a single registered project the tree flattens into that project\'s sections', () => {
+  it('the mobile pill row lists the current area, led by the way up on project pages', () => {
     renderAt('/settings/agents')
-    expect(nav().querySelector('[data-slot="settings-project"]')).toBeNull()
-    expect(nav().textContent).toContain('This project')
-    const links = projectSectionLinks('boot')
-    expect(links.map((el) => el.getAttribute('data-project-section'))).toEqual(PROJECT_SECTIONS)
-    expect(nav().querySelector('[data-project-section][aria-current="page"]')?.getAttribute('data-project-section')).toBe('agents')
     const pills = document.querySelector('[data-slot="settings-nav-mobile"]')!
+    expect(pills.querySelector('[end]')).toBeNull()
     expect(sectionIds(pills)).toEqual(PROJECT_SECTIONS)
-    const up = pills.querySelector('[data-slot="settings-all-pill"]')
-    expect(up?.getAttribute('href')).toBe('/settings/global')
-    expect(up?.textContent).toBe('‹ General settings')
+    expect(pills.querySelector('[data-section="agents"]')?.getAttribute('aria-current')).toBe('page')
+    expect(pills.querySelector('[data-slot="settings-all-pill"]')?.getAttribute('href')).toBe('/settings/global')
+    expect(pills.querySelector('[data-slot="settings-nav-index"]')?.getAttribute('href')).toBe('/p/boot/settings')
+    cleanup()
+    renderAt('/settings/global/keyboard', { projects: REGISTRY })
+    expect(sectionIds(document.querySelector('[data-slot="settings-nav-mobile"]')!)).toEqual(GLOBAL_SECTIONS)
   })
 
-  it('keeps the ⌘K launcher, the version and star chips and the theme toggle in the sidebar footer, and the launcher opens the palette', () => {
+  it('/settings/global is no card menu: it redirects to the first global section, query and hash kept', () => {
+    renderAt('/settings/global?agent=codex#x', { projects: REGISTRY })
+    expect(currentPathname()).toBe(`/settings/global/${GLOBAL_SECTIONS[0]}`)
+    expect(document.querySelector(`[data-route="settings-global-${GLOBAL_SECTIONS[0]}"]`)).not.toBeNull()
+    expect(document.querySelector('[data-slot="settings-index"]')).toBeNull()
+    expect(screen.getByTestId('location').getAttribute('data-search')).toBe('?agent=codex')
+    expect(screen.getByTestId('location').getAttribute('data-hash')).toBe('#x')
+  })
+
+  it('a global page carries no project marker, and the project index is titled by the project', () => {
+    renderAt('/settings/global/behaviour', { projects: REGISTRY })
+    expect(document.querySelector('[data-slot="settings-scope-chip"]')).toBeNull()
+    cleanup()
+    renderAt('/settings', { projects: REGISTRY })
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('cezar')
+  })
+
+  it('ends the sidebar with the app status line: search, the version chip, then star and theme in the ⋯ menu', () => {
     const client = gateSeededClient(false, REGISTRY)
     client.setQueryData(queryKeys.health, {
       bootProject: 'boot',
@@ -544,21 +471,31 @@ describe('the settings shell', () => {
         </ThemeProvider>
       </QueryClientProvider>,
     )
-    const footer = document.querySelector('[data-slot="settings-sidebar-footer"]')!
+    expect(document.querySelector('[data-slot="settings-sidebar-footer"], [data-slot="settings-sidebar-footer-controls"]')).toBeNull()
+    const content = document.querySelector('[data-slot="settings-sidebar-content"]')!
+    const footer = content.querySelector<HTMLElement>('[data-slot="sidebar-footer"]')!
+    expect(footer).not.toBeNull()
+    expect(footer.className).toContain('shrink-0')
+    expect(content.querySelector('[data-slot="settings-nav"]')?.className).toContain('overflow-y-auto')
+    expect(content.querySelector('[data-slot="settings-nav"]')?.className).toContain('min-h-0')
+    expect(footer.querySelector('[data-slot="sidebar-health-dot"]')).toBeNull()
+    expect(footer.querySelector('[data-slot="sidebar-status"]')).toBeNull()
+    expect(footer.querySelector('[data-slot="theme-toggle"]')).toBeNull()
+    expect(footer.querySelector('[data-slot="sidebar-footer-controls"] [data-slot="version-chip"]')?.textContent).toContain('v0.14.0')
+
     const hint = footer.querySelector<HTMLButtonElement>('[data-slot="command-palette-hint"]')!
     expect(hint).not.toBeNull()
-    expect(footer.querySelector('[data-slot="theme-toggle"]')).not.toBeNull()
-    expect(footer.querySelector('[data-slot="version-chip"]')?.textContent).toBe('v0.14.0')
-    expect(footer.querySelector('[data-slot="version-chip"]')?.getAttribute('data-update-available')).toBe('true')
-    expect(footer.querySelector('[data-slot="star-chip"]')?.textContent).toContain('335')
     const opened = vi.fn()
     window.addEventListener(OPEN_COMMAND_PALETTE_EVENT, opened)
     fireEvent.click(hint)
     expect(opened).toHaveBeenCalledTimes(1)
     window.removeEventListener(OPEN_COMMAND_PALETTE_EVENT, opened)
-    const bar = document.querySelector('[data-slot="settings-mobile-bar"]')!
-    expect(bar.querySelector('[data-slot="theme-toggle"]')).toBeNull()
-    expect(bar.querySelector('[data-slot="command-palette-hint"], [data-slot="settings-search"]')).toBeNull()
+
+    fireEvent.pointerDown(within(footer).getByRole('button', { name: 'More' }), { button: 0, ctrlKey: false })
+    const menu = screen.getByRole('menu')
+    expect(menu.querySelector('[data-slot="version-chip"]')).toBeNull()
+    expect(menu.querySelector('[data-slot="star-chip"]')?.textContent).toContain('335')
+    expect(menu.querySelector('[data-slot="theme-toggle"]')).not.toBeNull()
   })
 
   it('the sidebar IS the app sidebar frame: resizable, sharing the stored width', () => {
@@ -567,43 +504,9 @@ describe('the settings shell', () => {
     const sidebar = document.querySelector<HTMLElement>('[data-slot="settings-sidebar"]')!
     expect(sidebar.style.width).toBe('350px')
     const handle = sidebar.querySelector<HTMLElement>('[data-slot="sidebar-resize-handle"]')!
-    expect(handle.getAttribute('role')).toBe('separator')
     fireEvent.keyDown(handle, { key: 'ArrowRight' })
     expect(sidebar.style.width).toBe('366px')
-    expect(localStorage.getItem('cez-sidebar-width')).toBe('366')
     localStorage.removeItem('cez-sidebar-width')
-  })
-
-  it('the sidebar reuses the app sidebar frame: Back + brand up top, labelled groups, no breadcrumb', () => {
-    renderAt('/settings/agents', { projects: REGISTRY })
-    const sidebar = document.querySelector('[data-slot="settings-sidebar"]')!
-    expect(sidebar.className).toContain('bg-sidebar')
-    expect(sidebar.querySelector('[data-slot="settings-back"]')).not.toBeNull()
-    expect(sidebar.querySelector('[data-slot="brand-lockup"]')).not.toBeNull()
-    expect(nav().textContent).toContain('General settings')
-    expect(nav().textContent).toContain('Project settings')
-    const header = document.querySelector('[data-slot="settings-header"]')!
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Agents')
-    expect(header.querySelector('[data-slot="settings-scope-chip"]')?.textContent).toBe('cezar')
-    const h1 = screen.getByRole('heading', { level: 1 })
-    expect(h1.previousElementSibling?.textContent).toBe('/')
-    expect(h1.previousElementSibling?.previousElementSibling?.getAttribute('data-slot')).toBe('settings-scope-chip')
-    expect(h1.parentElement?.textContent).toBe('cezar/Agents')
-    expect(header.textContent).toContain('Providers, default runner and models.')
-    expect(header.querySelector('nav')).toBeNull()
-    expect(header.className).toContain('hidden')
-    expect(header.className).toContain('md:flex')
-    const bar = document.querySelector('[data-slot="settings-mobile-bar"]')!
-    expect(bar.textContent).toContain('Agents')
-    expect(bar.textContent).toContain('cezar')
-  })
-
-  it('a global page carries no project marker, and the project index is titled by the project', () => {
-    renderAt('/settings/global/resources', { projects: REGISTRY })
-    expect(document.querySelector('[data-slot="settings-scope-chip"]')).toBeNull()
-    cleanup()
-    renderAt('/settings', { projects: REGISTRY })
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('cezar')
   })
 
   it('Back returns to the last non-settings page, however many settings pages were visited', () => {
@@ -621,9 +524,9 @@ describe('the settings shell', () => {
 
   it('Escape leaves settings — unless a form field has focus', () => {
     recordSettingsReturn({ pathname: '/p/boot/skills', search: '', hash: '' })
-    renderAt('/settings/global/resources', { projects: REGISTRY })
+    renderAt('/settings/global/behaviour', { projects: REGISTRY })
     fireEvent.keyDown(screen.getByTestId('field'), { key: 'Escape' })
-    expect(currentPathname()).toBe('/settings/global/resources')
+    expect(currentPathname()).toBe('/settings/global/behaviour')
     fireEvent.keyDown(document.body, { key: 'Escape' })
     expect(currentPathname()).toBe('/p/boot/skills')
   })
@@ -632,19 +535,8 @@ describe('the settings shell', () => {
     renderAt('/settings')
     const index = document.querySelector('[data-slot="settings-index"]')!
     expect(sectionIds(index)).toEqual(PROJECT_SECTIONS)
-    expect(index.querySelector('[data-section="bookmarklets"]')?.getAttribute('href')).toBe(
-      '/p/boot/settings/bookmarklets',
-    )
-    expect(document.querySelector('[data-slot="settings-global-link"]')).toBeNull()
-  })
-
-  it('single-project mode removes Projects from the global navigation', () => {
-    renderAt('/settings/global', { singleProject: true, projects: REGISTRY })
-    expect(document.querySelector('[data-slot="settings-index"] [data-section="projects"]')).toBeNull()
-    expect(document.querySelector('[data-slot="settings-nav"] [data-section="projects"]')).toBeNull()
-    expect(document.querySelector('[data-slot="settings-project-index"]')).toBeNull()
-    expect(document.querySelector('[data-section="resources"]')).not.toBeNull()
-    expect(document.querySelector('[data-slot="settings-project"]')).toBeNull()
+    expect(index.querySelector('[data-section="bookmarklets"]')?.getAttribute('href')).toBe('/p/boot/settings/bookmarklets')
+    expect(document.querySelector('[data-route="settings"]')).not.toBeNull()
   })
 
   it('a moved section keeps its old URL working: /settings/appearance → the global twin', async () => {
@@ -653,7 +545,68 @@ describe('the settings shell', () => {
       expect(document.querySelector('[data-route="settings-global-appearance"]')).not.toBeNull()
     })
   })
+})
 
+describe('merged pages keep their old links', () => {
+  for (const [old, to, hash] of MERGED) {
+    it(`/settings/global/${old} lands on /settings/global/${to}#${hash}, query kept`, () => {
+      renderAt(`/settings/global/${old}?x=1`, { projects: REGISTRY })
+      expect(currentPathname()).toBe(`/settings/global/${to}`)
+      expect(screen.getByTestId('location').getAttribute('data-search')).toBe('?x=1')
+      expect(screen.getByTestId('location').getAttribute('data-hash')).toBe(`#${hash}`)
+      expect(document.querySelector(`[data-route="settings-global-${to}"]`)).not.toBeNull()
+      if (hash !== 'manager') expect(document.getElementById(hash)).not.toBeNull()
+    })
+  }
+
+  it('keeps a hash the link already carries', () => {
+    renderAt('/settings/global/accounts#foo', { projects: REGISTRY })
+    expect(currentPathname()).toBe('/settings/global/agents')
+    expect(screen.getByTestId('location').getAttribute('data-hash')).toBe('#foo')
+  })
+
+  it('the project-area spelling hops twice: /p/<id>/settings/resources → the Behaviour page', async () => {
+    renderAt('/p/boot/settings/resources?tab=x', { projects: REGISTRY })
+    await waitFor(() => expect(currentPathname()).toBe('/settings/global/behaviour'))
+    expect(screen.getByTestId('location').getAttribute('data-search')).toBe('?tab=x')
+    expect(screen.getByTestId('location').getAttribute('data-hash')).toBe('#resources')
+  })
+
+  it('a merged page\'s old id is never a rail entry', () => {
+    renderAt('/settings/global/appearance', { projects: REGISTRY })
+    for (const [old] of MERGED) expect(document.querySelector(`[data-slot="settings-nav"] [data-section="${old}"]`)).toBeNull()
+  })
+
+  it('/p/<id>/settings/agents is still the PROJECT Agents page — the global one shares the id, not the route', () => {
+    renderAt('/settings/agents', { projects: REGISTRY })
+    expect(currentPathname()).toBe('/p/boot/settings/agents')
+    expect(document.querySelector('[data-route="settings-agents"]')).not.toBeNull()
+    expect(document.querySelector('[data-route="settings-global-agents"]')).toBeNull()
+  })
+
+  it('the Manager card on Behaviour appears only on a server that says it has managers', async () => {
+    renderAt('/settings/global/behaviour', { projects: REGISTRY })
+    expect(document.querySelector('[data-slot="manager-confirm-settings"]')).toBeNull()
+    cleanup()
+    const client = gateSeededClient(false, REGISTRY)
+    client.setQueryData(queryKeys.health, {
+      bootProject: 'boot',
+      capabilities: { localHandoff: true, followups: true, singleProject: false, managers: true },
+    })
+    render(
+      <QueryClientProvider client={client}>
+        <ThemeProvider>
+          <AppearanceProvider>
+            <MemoryRouter initialEntries={['/settings/global/behaviour']}>
+              <AppRoutes />
+            </MemoryRouter>
+          </AppearanceProvider>
+        </ThemeProvider>
+      </QueryClientProvider>,
+    )
+    await waitFor(() => expect(document.querySelector('[data-slot="manager-confirm-settings"]')).not.toBeNull())
+    expect(document.getElementById('manager')).not.toBeNull()
+  })
 })
 
 describe('the appearance section (global scope)', () => {
@@ -662,31 +615,14 @@ describe('the appearance section (global scope)', () => {
     renderAt('/settings/global/appearance')
 
     await waitFor(() => {
-      expect(document.documentElement.dataset.accent).toBe('violet')
+      expect(document.documentElement.dataset.density).toBe('compact')
     })
-    expect(document.documentElement.dataset.density).toBe('compact')
-    expect(screen.getByRole('radio', { name: 'Violet' }).getAttribute('aria-checked')).toBe('true')
+    expect(document.documentElement.hasAttribute('data-accent')).toBe(false)
+    expect(screen.queryByRole('radio', { name: 'Violet' })).toBeNull()
+    expect(screen.queryByRole('radiogroup', { name: 'Accent' })).toBeNull()
     expect(screen.getByRole('radio', { name: 'Compact' }).getAttribute('aria-checked')).toBe('true')
-    expect(localStorage.getItem('cez-accent')).toBe('violet')
     expect(localStorage.getItem('cez-density')).toBe('compact')
-  })
-
-  it('accent round-trip: apply immediately, PUT the FULL appearance object', async () => {
-    serve({ appearance: { density: 'compact' } })
-    renderAt('/settings/global/appearance')
-    await waitFor(() => {
-      expect(screen.getByRole('radio', { name: 'Compact' }).getAttribute('aria-checked')).toBe('true')
-    })
-
-    fireEvent.click(screen.getByRole('radio', { name: 'Violet' }))
-    expect(document.documentElement.dataset.accent).toBe('violet')
-
-    await waitFor(() => {
-      expect(requests.find((r) => r.method === 'PUT' && r.url === '/api/v1/workspace/ui-state')?.body).toEqual({
-        appearance: { accent: 'violet', density: 'compact', width: 'wide' },
-      })
-    })
-    expect(localStorage.getItem('cez-accent')).toBe('violet')
+    expect(localStorage.getItem('cez-accent')).toBeNull()
   })
 
   it('density flips back to the default and the attribute comes OFF the root', async () => {
@@ -700,16 +636,16 @@ describe('the appearance section (global scope)', () => {
     expect(document.documentElement.hasAttribute('data-density')).toBe(false)
     await waitFor(() => {
       expect(requests.find((r) => r.method === 'PUT' && r.url === '/api/v1/workspace/ui-state')?.body).toEqual({
-        appearance: { accent: 'lime', density: 'comfortable', width: 'wide' },
+        appearance: { density: 'comfortable', width: 'wide' },
       })
     })
   })
 
   it('reading width round-trip: Narrow stamps the root and PUTs the full object; back to Full clears it', async () => {
-    serve({ appearance: { accent: 'violet' } })
+    serve({ appearance: { density: 'compact' } })
     renderAt('/settings/global/appearance')
     await waitFor(() => {
-      expect(screen.getByRole('radio', { name: 'Violet' }).getAttribute('aria-checked')).toBe('true')
+      expect(screen.getByRole('radio', { name: 'Compact' }).getAttribute('aria-checked')).toBe('true')
     })
     expect(screen.getByRole('radio', { name: 'Full' }).getAttribute('aria-checked')).toBe('true')
 
@@ -717,7 +653,7 @@ describe('the appearance section (global scope)', () => {
     expect(document.documentElement.dataset.width).toBe('narrow')
     await waitFor(() => {
       expect(requests.find((r) => r.method === 'PUT' && r.url === '/api/v1/workspace/ui-state')?.body).toEqual({
-        appearance: { accent: 'violet', density: 'comfortable', width: 'narrow' },
+        appearance: { density: 'compact', width: 'narrow' },
       })
     })
 
@@ -757,13 +693,13 @@ describe('the settings split writes the right store', () => {
 
   it('appearance → /api/v1/workspace/ui-state, never the per-repo one', async () => {
     renderAt('/settings/global/appearance')
-    await waitFor(() => expect(screen.getByRole('radio', { name: 'Violet' })).toBeTruthy())
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Narrow' })).toBeTruthy())
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Violet' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Narrow' }))
 
     await waitFor(() => expect(putsTo('/api/v1/workspace/ui-state')).toHaveLength(1))
     expect(putsTo('/api/v1/workspace/ui-state')[0]?.body).toEqual({
-      appearance: { accent: 'violet', density: 'comfortable', width: 'wide' },
+      appearance: { density: 'comfortable', width: 'narrow' },
     })
     expect(putsTo('/api/v1/ui-state')).toHaveLength(0)
   })

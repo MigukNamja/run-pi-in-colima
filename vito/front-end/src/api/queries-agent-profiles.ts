@@ -2,6 +2,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { connectProvider, createAgentProfile, getAgentAccountDetails, getAgentAccountStatus, openAgentAccountFile, removeAgentProfile, selectAgentProfile, updateAgentProfile } from './client'
 import { type CreateAgentProfileInput, type ProviderId, type OpenAgentAccountFileInput, type SelectAgentProfileInput, type UpdateAgentProfileInput } from '@open-mercato/cezar-api-client'
 import { workspaceQueryKeys } from './queries-workspace-keys'
+import type { AgentProfilesResponse, LoginSession, LoginSessionStartInput, ProviderConnectInput, ProviderStatusResponse } from '@open-mercato/cezar-api-client'
+import type { QueryClient } from '@tanstack/react-query'
+import { cancelLoginSession, retryProviderAuth, startLoginSession } from './client'
+import { mergeProviderStatusResponse } from '@/lib/provider-status'
 
 /**
  * The three agent-account mutations (spec 2026-07-29-agent-profiles).
@@ -93,8 +97,8 @@ export function useAgentAccountStatus(routeId: string, enabled: boolean) {
 export function useConnectAgentAccount() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ provider, profileId }: { provider: ProviderId; profileId?: string }) =>
-      connectProvider(provider, profileId),
+    mutationFn: ({ provider, profileId, reconnect }: ProviderConnectInput) =>
+      connectProvider(provider, profileId, reconnect),
     retry: false,
     onSuccess: async () => {
       await Promise.all([
@@ -102,6 +106,54 @@ export function useConnectAgentAccount() {
         queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.providerStatus }),
       ])
     },
+  })
+}
+
+/**
+ * Start an inline sign-in for one account (spec 2026-11-18-inline-account-reconnect). The answer
+ * is written to the account's session cache, which the `agent-login` SSE event keeps current.
+ * A pasted code or key is never sent through a mutation: `variables` would sit in the mutation
+ * cache, so `sendLoginSessionInput` is called directly by the card.
+ */
+export function writeLoginSession(queryClient: QueryClient, session: LoginSession): void {
+  const key = workspaceQueryKeys.agentLogin(session.provider, session.profileId)
+  const current = queryClient.getQueryData<LoginSession | null>(key)
+  if (current && current.sessionId !== session.sessionId && isActiveLoginSession(current) && !isActiveLoginSession(session)) return
+  if (current?.sessionId === session.sessionId && session.phase === 'starting' && current.phase !== 'starting') return
+  queryClient.setQueryData(key, session)
+  if (session.phase === 'connected' || session.phase === 'cancelled') {
+    setTimeout(() => {
+      if (queryClient.getQueryData<LoginSession | null>(key)?.sessionId === session.sessionId) queryClient.setQueryData(key, null)
+    }, session.phase === 'connected' ? LOGIN_SUCCESS_SHOWN_MS : 0)
+  }
+}
+
+/** How long the card's "signed in again" state stays before the surface's quiet line replaces it. */
+export const LOGIN_SUCCESS_SHOWN_MS = 30_000
+
+export function clearLoginSession(queryClient: QueryClient, provider: ProviderId, profileId: string): void {
+  queryClient.setQueryData(workspaceQueryKeys.agentLogin(provider, profileId), null)
+}
+
+export function isActiveLoginSession(session: Pick<LoginSession, 'phase'> | undefined | null): boolean {
+  return !!session && (session.phase === 'starting' || session.phase === 'waiting' || session.phase === 'needs-input' || session.phase === 'verifying')
+}
+
+export function useStartLoginSession() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: LoginSessionStartInput) => startLoginSession(input),
+    retry: false,
+    onSuccess: (session) => writeLoginSession(queryClient, session),
+  })
+}
+
+export function useCancelLoginSession() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (session: Pick<LoginSession, 'sessionId' | 'provider' | 'profileId'>) => cancelLoginSession(session.sessionId),
+    retry: false,
+    onSettled: (_answer, _error, session) => clearLoginSession(queryClient, session.provider, session.profileId),
   })
 }
 
@@ -115,10 +167,35 @@ export function useConnectAgentAccount() {
 export function useRecheckAgentAccount() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (routeId: string) => getAgentAccountStatus(routeId, { recheck: true }),
+    mutationFn: async (routeId: string) => {
+      if (routeId === 'default:cursor') {
+        const cached = queryClient.getQueryData<ProviderStatusResponse>(workspaceQueryKeys.providerStatus)
+        const profiles = queryClient.getQueryData<AgentProfilesResponse>(workspaceQueryKeys.agentProfiles)
+        const observed = cached?.providers.find((row) => row.provider === 'cursor')
+          ?? profiles?.profiles.find((row) => row.isDefault && row.provider === 'cursor')?.status
+        if (observed?.authFailureId) await retryProviderAuth('cursor', observed.authFailureId)
+      }
+      return getAgentAccountStatus(routeId, { recheck: true })
+    },
     retry: false,
-    onSuccess: (answer, routeId) => {
-      queryClient.setQueryData(workspaceQueryKeys.agentAccountStatus(routeId), answer)
+    onMutate: () => queryClient.getQueryData<ProviderStatusResponse>(workspaceQueryKeys.providerStatus),
+    onSuccess: (answer, routeId, requestStart) => {
+      let verified = answer
+      const cached = queryClient.getQueryData<ProviderStatusResponse>(workspaceQueryKeys.providerStatus)
+      if (routeId === `default:${answer.status.provider}` && cached) {
+        const response = { providers: cached.providers.map((row) => row.provider === answer.status.provider
+          ? { ...answer.status, enabled: answer.status.enabled ?? row.enabled }
+          : row) }
+        const merged = mergeProviderStatusResponse(requestStart, cached, response)
+        queryClient.setQueryData(workspaceQueryKeys.providerStatus, merged)
+        const status = merged.providers.find((row) => row.provider === answer.status.provider)
+        if (status) verified = { status }
+      }
+      queryClient.setQueryData(workspaceQueryKeys.agentAccountStatus(routeId), verified)
+      void queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.agentAccountDetails(routeId) })
+      if (answer.status.provider === 'cursor') {
+        void queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.models('cursor') })
+      }
       void queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.agentProfiles })
     },
   })

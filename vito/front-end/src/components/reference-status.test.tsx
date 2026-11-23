@@ -7,6 +7,7 @@ import { REFERENCE_STATUS_MAX } from '@open-mercato/cezar-api-client'
 
 import {
   __clearRememberedStatusesForTests,
+  restoreRememberedKinds,
   restoreRememberedStatuses,
   type ReferenceStatusRequest,
 } from '@/api/queries'
@@ -136,7 +137,10 @@ describe('a chip under a ReferenceStatusProvider', () => {
     answers = [{ available: true, prs: {}, issues: { 774: 'completed' } }]
     renderChip()
 
-    await waitFor(() => expect(chip().getAttribute('data-status')).toBe('completed'))
+    const issueChip = () => document.querySelector('[data-slot="issue-chip"]')
+    await waitFor(() => expect(issueChip()?.getAttribute('data-status')).toBe('completed'))
+    expect(issueChip()?.getAttribute('href')).toBe('https://github.com/acme/api/issues/774')
+    expect(document.querySelector('[data-slot="pr-chip"]')).toBeNull()
   })
 
   it('keeps the last known status when the forge goes away, and says it is dated', async () => {
@@ -358,6 +362,18 @@ describe('statuses survive a reload', () => {
     expect(restoreRememberedStatuses()).toEqual([['ok', 'merged']])
   })
 
+  it('keeps a real-kind override beside the status it explains', async () => {
+    answers = [{ available: true, prs: {}, issues: { 774: 'completed' } }]
+    renderChip()
+    await waitFor(() => expect(window.sessionStorage.getItem('cez.reference-kinds.v1')).toContain('Issue'))
+    expect(JSON.parse(window.sessionStorage.getItem('cez.reference-kinds.v1')!)).toEqual([['api\u0000PR#774', 'Issue']])
+
+    window.sessionStorage.setItem('cez.reference-kinds.v1', JSON.stringify([['ok', 'PR'], ['bad', 'Epic'], 42]))
+    expect(restoreRememberedKinds()).toEqual([['ok', 'PR']])
+    window.sessionStorage.setItem('cez.reference-kinds.v1', 'not json at all')
+    expect(restoreRememberedKinds()).toEqual([])
+  })
+
   it('drops a status this bundle has never heard of', () => {
     window.sessionStorage.setItem(
       'cez.reference-statuses.v1',
@@ -374,7 +390,7 @@ describe('statuses survive a reload', () => {
     renderChip()
 
     await waitFor(() => expect(chip().getAttribute('data-status')).toBe('queued-for-merge'))
-    expect(chip().className).toContain('text-violet')
+    expect(chip().className).toContain('text-muted-foreground')
     expect(chip().getAttribute('aria-label')).toBe('Open the pull request for Add checkout')
   })
 })

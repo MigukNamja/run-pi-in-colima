@@ -8,9 +8,10 @@ import type { ReferenceStatus } from '@open-mercato/cezar-api-client'
  * status whose color says "fine" while its sentence says "blocked" is the exact defect a shared
  * table prevents.
  *
- * `tone` names a role, never a color — `danger` is what the token sheet paints red today. The
- * five roles are the design system's own status vocabulary (see `StatusDot`), so a status can
- * only ever look like something the cockpit already looks like.
+ * `tone` names a role, never a color: blue = waiting on a reviewer, green = ready to act on,
+ * purple (`merged`) = landed (a merged PR, a completed issue), red = something to fix (checks, requested changes),
+ * grey = a draft, dark grey (`closed`) = finished without landing, amber = checks running, orange = conflicts. The
+ * accent violet stays absent — it is the running pulse, never a chip at rest.
  */
 export interface ReferenceStatusPresentation {
   /** The two or three words the tooltip leads with. Sentence case, never shouted. */
@@ -23,7 +24,8 @@ export interface ReferenceStatusPresentation {
 export type ReferenceStatusTone =
   | 'success'
   | 'danger'
-  | 'violet'
+  | 'merged'
+  | 'closed'
   | 'neutral'
   | 'pending'
   | 'info'
@@ -57,33 +59,33 @@ export const REFERENCE_STATUS: Record<ReferenceStatus, ReferenceStatusPresentati
   },
   ready: {
     label: 'Ready to merge',
-    hint: 'open, checks pass, nothing is waiting on a reviewer',
+    hint: 'open, checks pass, nothing is waiting on a reviewer — your move',
     tone: 'success',
   },
   merged: {
     label: 'Merged',
-    hint: 'this landed on its base branch',
-    tone: 'violet',
+    hint: 'merged into its base branch — the work landed',
+    tone: 'merged',
   },
   closed: {
     label: 'Closed',
     hint: 'closed without merging — the work did not land',
-    tone: 'danger',
+    tone: 'closed',
   },
   open: {
     label: 'Open',
     hint: 'still open on the tracker',
-    tone: 'success',
+    tone: 'info',
   },
   completed: {
     label: 'Closed as completed',
     hint: 'the issue was resolved',
-    tone: 'violet',
+    tone: 'merged',
   },
   'not-planned': {
     label: 'Closed as not planned',
     hint: 'the issue was declined — nothing shipped for it',
-    tone: 'neutral',
+    tone: 'closed',
   },
 }
 

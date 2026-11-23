@@ -148,7 +148,8 @@ export function useRunActions(
         if (onScreen) void navigate(`/tasks/${run.id}`)
         return
       }
-      if (onScreen) void navigate('/')
+
+      if (onScreen) void navigate('/tasks')
     },
     onError,
   })

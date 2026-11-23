@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { FoldersIcon, XIcon } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState, type ReactElement } from 'react'
 import { Link as RouterLink } from 'react-router'
 
 import { putWorkspaceConfig } from '@/api/client'
@@ -20,18 +20,22 @@ import {
 } from '@open-mercato/cezar-api-client'
 import { CenteredState } from '@/components/centered-state'
 import { IntegerStepper } from '@/components/integer-stepper'
+import { StatusDot } from '@/components/status-dot'
 import { Button } from '@/components/ui/button'
+import { IconTooltip } from '@/components/ui/icon-tooltip'
+import { Input } from '@/components/ui/input'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { toast } from '@/components/ui/toaster'
+import { LoadingState, SettingsSkeleton } from '@/components/loading-state'
 import { allProjectTags, suggestTags } from '@/lib/project-tags'
 import { cn } from '@/lib/utils'
+import { CardNote, FormRow, SettingsCard, isCommitKey, useSavedFlash } from './form-row'
 import { RemoveProjectDialog, useProjectRemoval } from './remove-project'
-import { SettingsField } from './settings-field'
 
 /**
- * Global settings → Projects (multi-project spec, step 4.4; mockup
- * `settings-global.html`): the two things that describe the WORKSPACE rather than any one repo —
- * where "Clone from GitHub" puts new checkouts, and the registry itself.
+ * Settings → Projects (multi-project spec, step 4.4; design doc Proposal 8): the two things
+ * that describe the WORKSPACE rather than any one repo — where "Clone from GitHub" puts new
+ * checkouts, and the registry itself.
  *
  * Two deliberate decisions live here:
  *
@@ -39,19 +43,15 @@ import { SettingsField } from './settings-field'
  *    `PUT /api/workspace/config` probe (step 2.7: `mkdir -p`, `access W_OK`, then a real
  *    create/delete round-trip, because W_OK alone lies on a read-only mount). The client cannot
  *    reproduce that from a browser and must not pretend to: this pane renders the 400's `{ error }`
- *    string inline under the field ("not writable: …"), never a generic "invalid path". The one
- *    thing checked locally is emptiness, because an empty field isn't a request worth sending.
+ *    string inline under the field ("not writable: …"), never a generic "invalid path".
  *
  * 2. **Remove only ever DEREGISTERS.** No files are deleted, ever — not the repo, not its tasks,
- *    not its worktrees (`DELETE /api/projects/:id` is a registry filter; see the route). The
- *    button, the confirm title, the confirm body and the section hint all say so, because
- *    "Remove" next to a project path is exactly the kind of button a user reads as "delete my
- *    repo". A project with running tasks is refused server-side with a 409, whose message this
- *    pane surfaces as a toast.
+ *    not its worktrees (`DELETE /api/projects/:id` is a registry filter; see the route). A
+ *    project with running tasks is refused server-side with a 409, surfaced as a toast.
  *
- * The `missing` row (a registered folder that has been deleted or moved) is why the remove
- * affordance lives here rather than in the sidebar: the sidebar greys it out, this is where the
- * user can act on it.
+ * The table gives the Name column the width (the one column a reader needs). The per-project
+ * task cap is editable here as well as on the project's General page, so every cap the
+ * Behaviour page's "Configure per-project limits" link promises is visible in one table.
  */
 
 /** Which project the confirm dialog is about — `null` while it is closed. */
@@ -84,9 +84,7 @@ export function ProjectsSection() {
 
   if (config.isPending || projects.isPending) {
     return (
-      <p data-slot="projects-loading" className="p-4 text-ui text-soft-foreground md:p-6">
-        Loading projects…
-      </p>
+      <LoadingState label="Loading projects…" data-slot="projects-loading"><SettingsSkeleton /></LoadingState>
     )
   }
   if (config.isError || projects.isError) {
@@ -111,37 +109,32 @@ function ProjectsPane({
   registry: ProjectsResponse
 }) {
   return (
-    <div
-      data-slot="projects-section"
-      className="mx-auto flex w-full max-w-4xl flex-col gap-7 p-4 pb-[calc(90px+env(safe-area-inset-bottom))] md:p-6 md:pb-6"
-    >
-      <WorkspaceRootField
-        configKey="browseRoot"
-        value={config.browseRoot}
-        title="Default browse folder"
-        hint="Where “Open local folder…” starts. The picker cannot navigate above this folder."
-        placeholder="~/"
-        slot="browse"
-        savedLabel="Browse folder"
-        footer="Only affects folder browsing; GitHub checkouts use the separate checkout folder."
-      />
-      <WorkspaceRootField
-        configKey="projectsDir"
-        value={config.projectsDir}
-        title="Default checkout folder"
-        hint="Where “Clone from GitHub” and “New project” put new projects: <folder>/<project name>."
-        placeholder="~/cezar/projects"
-        slot="checkout"
-        savedLabel="Checkout folder"
-        footer="Only affects new checkouts; projects already registered keep their location."
-        refreshProjects
-      />
+    <div data-slot="projects-section" className="flex w-full flex-col gap-5">
+      <SettingsCard id="folders" title="Folders">
+        <WorkspaceRootField
+          configKey="browseRoot"
+          value={config.browseRoot}
+          title="Default browse folder"
+          hint="Where “Open local folder…” starts; the picker cannot navigate above it. Verified writable before saving. Only affects folder browsing — GitHub checkouts use the checkout folder."
+          placeholder="~/"
+          slot="browse"
+        />
+        <WorkspaceRootField
+          configKey="projectsDir"
+          value={config.projectsDir}
+          title="Default checkout folder"
+          hint="Where “Clone from GitHub” and “New project” put new projects: <folder>/<project name>. Created if needed and verified writable before saving. Projects already registered keep their location."
+          placeholder="~/cezar/projects"
+          slot="checkout"
+          refreshProjects
+        />
+      </SettingsCard>
       <RegistryTable registry={registry} workspaceMax={config.resources.maxParallel} />
     </div>
   )
 }
 
-/** A workspace folder — edited locally, saved explicitly, and validated by the SERVER. */
+/** A workspace folder — saved on blur or Enter, validated by the SERVER. */
 function WorkspaceRootField({
   configKey,
   value: configuredValue,
@@ -149,8 +142,6 @@ function WorkspaceRootField({
   hint,
   placeholder,
   slot,
-  savedLabel,
-  footer,
   refreshProjects = false,
 }: {
   configKey: 'browseRoot' | 'projectsDir'
@@ -159,11 +150,10 @@ function WorkspaceRootField({
   hint: string
   placeholder: string
   slot: 'browse' | 'checkout'
-  savedLabel: string
-  footer: string
   refreshProjects?: boolean
 }) {
   const queryClient = useQueryClient()
+  const [saved, flash] = useSavedFlash()
   const save = useMutation({
     mutationFn: (next: string) =>
       putWorkspaceConfig(configKey === 'browseRoot' ? { browseRoot: next } : { projectsDir: next }),
@@ -174,71 +164,61 @@ function WorkspaceRootField({
       } else if (refreshProjects) {
         void queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.projects })
       }
+      flash()
     },
   })
   const [value, setValue] = useState(configuredValue)
   const trimmed = value.trim()
   const unchanged = trimmed === configuredValue
   const serverError = save.isError ? save.error.message : null
+  const commit = () => {
+    if (unchanged || trimmed === '' || save.isPending) return
+    save.mutate(trimmed)
+  }
+  const id = `projects-${slot}-root`
 
   return (
-    <SettingsField
-      title={title}
-      hint={`${hint} ${
-        configKey === 'browseRoot'
-          ? 'Choose an existing folder; it is verified writable before saving.'
-          : 'The folder is created recursively if needed, then verified writable before saving.'
-      }`}
+    <FormRow
+      htmlFor={id}
+      saved={saved}
+      label={title}
+      description={
+        serverError !== null ? (
+          <span data-slot={`${id}-error`} role="alert" className="text-danger">
+            {serverError} — setting unchanged
+          </span>
+        ) : (
+          hint
+        )
+      }
     >
-      <div className="flex items-center gap-2">
-        <input
-          type="text"
-          spellCheck={false}
-          aria-label={title}
-          aria-invalid={serverError !== null}
-          data-slot={`projects-${slot}-root`}
-          value={value}
-          disabled={save.isPending}
-          placeholder={placeholder}
-          onChange={(event) => {
-            setValue(event.target.value)
-            if (save.isError) save.reset()
-          }}
-          className="block w-full max-w-sm rounded-md border border-input bg-card px-3 py-1.5 font-mono text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-danger disabled:opacity-50"
-        />
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          data-action={`projects-save-${slot}-root`}
-          disabled={unchanged || trimmed === '' || save.isPending}
-          onClick={() =>
-            save.mutate(trimmed, { onSuccess: () => toast(`${savedLabel} set to ${trimmed}`) })
+      <Input
+        id={id}
+        type="text"
+        spellCheck={false}
+        aria-invalid={serverError !== null}
+        data-slot={id}
+        value={value}
+        disabled={save.isPending}
+        placeholder={placeholder}
+        onChange={(event) => {
+          setValue(event.target.value)
+          if (save.isError) save.reset()
+        }}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (isCommitKey(event)) {
+            event.preventDefault()
+            commit()
           }
-        >
-          Save
-        </Button>
-      </div>
-      {serverError !== null ? (
-        <p data-slot={`projects-${slot}-root-error`} role="alert" className="text-meta text-danger">
-          {serverError} — setting unchanged
-        </p>
-      ) : (
-        <p className="text-meta text-soft-foreground">
-          {footer}
-        </p>
-      )}
-    </SettingsField>
+        }}
+        className="h-8 w-full max-w-xs font-mono text-ui aria-invalid:border-danger"
+      />
+    </FormRow>
   )
 }
 
-function RegistryTable({
-  registry,
-  workspaceMax,
-}: {
-  registry: ProjectsResponse
-  workspaceMax: number
-}) {
+function RegistryTable({ registry, workspaceMax }: { registry: ProjectsResponse; workspaceMax: number }) {
   const [confirming, setConfirming] = useState<Confirming>(null)
   const remove = useProjectRemoval()
   const vocabulary = useMemo(() => allProjectTags(registry.projects), [registry.projects])
@@ -251,37 +231,32 @@ function RegistryTable({
   }
 
   return (
-    <SettingsField
-      title="Registered projects"
-      hint={`The folders you have added. While this list is empty the folder cezar is serving is listed as “not registered” with an Add button; once you have projects, starting cezar somewhere new neither registers nor lists that folder — use “Add project” when you want to keep it. “Tags” group connected repositories — give the API, the web app and the design system a shared “storefront” tag and the global Tasks page can show all three as one piece of work. “Max parallel” caps how many of that project's tasks run at once (leave it empty to inherit the workspace limit); the workspace limit (${workspaceMax}) still applies as an overall ceiling, so a per-project value above it has no extra effect until the workspace limit is raised. Removing a project only unregisters it — no files on disk are deleted.`}
-    >
+    <SettingsCard id="registry" title="Registered projects">
       {}
       {registry.projects.length === 0 ? (
-        <p data-slot="projects-empty" className="text-ui text-soft-foreground">
-          No projects registered yet.
-        </p>
+        <CardNote slot="projects-empty">No projects registered yet.</CardNote>
       ) : (
-        <div className="overflow-x-auto rounded-md border border-border">
-          <table className="w-full border-collapse text-sm">
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-ui">
             {}
             <caption className="sr-only">Projects in this workspace</caption>
             {}
             <colgroup>
               <col />
-              <col style={{ width: '104px' }} />
-              <col style={{ width: '260px' }} />
-              <col style={{ width: '150px' }} />
+              <col style={{ width: '112px' }} />
+              <col style={{ width: '180px' }} />
+              <col style={{ width: '160px' }} />
               <col style={{ width: '72px' }} />
-              <col style={{ width: '92px' }} />
+              <col style={{ width: '150px' }} />
             </colgroup>
             <thead>
               <tr className="border-b border-border text-left text-label text-soft-foreground">
-                <th scope="col" className="px-3 py-2 font-medium">Project</th>
+                <th scope="col" className="px-4 py-2 font-medium">Project</th>
                 <th scope="col" className="px-3 py-2 font-medium">Status</th>
                 <th scope="col" className="px-3 py-2 font-medium">Tags</th>
                 <th scope="col" className="px-3 py-2 font-medium">Max parallel</th>
                 <th scope="col" className="px-3 py-2 font-medium">Added</th>
-                <th scope="col" className="px-3 py-2 font-medium text-right">Actions</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
@@ -300,13 +275,22 @@ function RegistryTable({
           </table>
         </div>
       )}
+      <CardNote slot="projects-registry-note">
+        While this list is empty, the folder cezar is serving is listed as “not registered” with an Add
+        button; once you have projects, starting cezar somewhere new neither registers nor lists that
+        folder — use “Add project” when you want to keep it. Tags group connected repositories — give the API, the web app and the design system a shared
+        “storefront” tag and the global Tasks page can show all three as one piece of work. “Max
+        parallel” caps how many of that project's tasks run at once — leave it empty to inherit the
+        workspace limit ({workspaceMax}), which still applies as an overall ceiling. Removing a project
+        only unregisters it — no files on disk are deleted.
+      </CardNote>
 
       <RemoveProjectDialog
         project={confirming}
         onOpenChange={(open) => !open && setConfirming(null)}
         onConfirm={confirmRemoval}
       />
-    </SettingsField>
+    </SettingsCard>
   )
 }
 
@@ -327,25 +311,31 @@ function ProjectRow({
 }) {
   return (
     <tr data-slot="project-row" data-project={project.id} className="border-b border-border last:border-0">
-      <th scope="row" className="max-w-0 px-3 py-2 text-left font-normal">
-        <span className="block truncate text-foreground">{project.name}</span>
-        <span className="block truncate font-mono text-meta text-soft-foreground" title={project.root}>
-          {project.root}
-        </span>
+      <th scope="row" className="min-w-0 px-4 py-2 text-left font-normal">
+        <span data-slot="project-name" className="block truncate text-foreground">{project.name}</span>
+        {/* The full path on hover — a native title is slow and unstyled; the tooltip is the one. */}
+        <IconTooltip label={project.root}>
+          <span className="block truncate font-mono text-meta text-soft-foreground">{project.root}</span>
+        </IconTooltip>
       </th>
       <td className="px-3 py-2">
+        {/* Only a missing folder carries a tone (danger dot); a healthy row stays calm text. */}
         <span
           data-slot="project-status"
-          className={project.status === 'missing' ? 'text-label text-danger' : 'text-label text-soft-foreground'}
+          data-tone={project.status === 'missing' ? 'danger' : undefined}
+          className="inline-flex items-center gap-1.5 text-label text-muted-foreground"
         >
+          {project.status === 'missing' ? <StatusDot tone="danger" /> : null}
           {STATUS_LABEL[project.status]}
         </span>
         {project.unregistered ? (
-          <span data-slot="project-unregistered" className="ml-1 text-meta text-soft-foreground">
-            · not registered
+          // Where `source` (how it got into the registry) would go — it is not in the registry,
+          // and this is the row's whole story, so it says that instead.
+          <span data-slot="project-unregistered" className="block text-meta text-soft-foreground">
+            not registered
           </span>
         ) : project.status !== 'missing' ? (
-          <span className="ml-1 text-meta text-soft-foreground">· {project.source}</span>
+          <span className="block text-meta text-soft-foreground">{project.source}</span>
         ) : null}
       </td>
       <td className="px-3 py-2">
@@ -357,10 +347,11 @@ function ProjectRow({
         )}
       </td>
       <td className="px-3 py-2">
+        {}
         {project.unregistered ? (
           <span className="text-label text-soft-foreground">—</span>
         ) : (
-          <MaxParallelStepper project={project} workspaceMax={workspaceMax} />
+          <MaxParallelStepper project={project} workspaceMax={workspaceMax} className="w-36" />
         )}
       </td>
       <td className="px-3 py-2 tabular-nums text-soft-foreground">
@@ -387,18 +378,19 @@ function ProjectRow({
             notAddable={project.notAddable === true}
           />
         ) : (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            data-action="project-remove"
-            aria-label={`Remove ${project.name} from the workspace — unregisters it, no files are deleted`}
-            title={isBoot ? 'cezar is serving this project — stop it and use `cezar projects remove`' : undefined}
-            disabled={disabled || isBoot}
-            onClick={onRemove}
-          >
-            Remove
-          </Button>
+          <DisabledReason reason={isBoot ? 'cezar is serving this project — stop it and use `cezar projects remove`' : undefined}>
+            <Button
+              type="button"
+              variant="danger-ghost"
+              size="sm"
+              data-action="project-remove"
+              aria-label={`Remove ${project.name} from the workspace — unregisters it, no files are deleted`}
+              disabled={disabled || isBoot}
+              onClick={onRemove}
+            >
+              Remove
+            </Button>
+          </DisabledReason>
         )}
       </td>
     </tr>
@@ -408,9 +400,8 @@ function ProjectRow({
 /**
  * The one gesture an unregistered boot row can offer: save the folder cezar is currently serving.
  * It goes through the ordinary `POST /api/v1/projects` — same guards, same 409 on a folder
- * already registered — so a root the server refuses (`$HOME`, a task worktree, which can also be
- * boot roots) answers with its own explanation and this button surfaces it verbatim rather than
- * pre-judging which folders qualify.
+ * already registered — so a root the server refuses (`$HOME`, a task worktree) answers with its
+ * own explanation and this button surfaces it verbatim.
  *
  * Exported for the project's own General page, which faces the same row and must not invent a
  * second way to say this — the same reason `MaxParallelStepper` and `STATUS_LABEL` are shared.
@@ -429,17 +420,13 @@ export function AddBootProjectButton({
 }) {
   const register = useRegisterProject()
   return (
+    <DisabledReason reason={notAddable ? 'Your home directory or a cezar task worktree cannot be a project — start cezar in a project folder, or use Open local folder' : undefined}>
     <Button
       type="button"
       variant="outline"
       size="sm"
       data-action="project-add-boot"
       aria-label={`Add ${name} to your projects`}
-      title={
-        notAddable
-          ? 'Your home directory or a cezar task worktree cannot be a project — start cezar in a project folder, or use Open local folder'
-          : 'cezar is serving this folder — save it to your projects'
-      }
       disabled={disabled || notAddable || register.isPending}
       onClick={() =>
         register.mutate(root, {
@@ -450,6 +437,19 @@ export function AddBootProjectButton({
     >
       Add project
     </Button>
+    </DisabledReason>
+  )
+}
+
+/** A one-line tooltip explaining why a button is disabled. A disabled button swallows pointer
+ *  events (`disabled:pointer-events-none`), so the tooltip hangs off a wrapper that still gets
+ *  them; without a reason the child renders bare. */
+function DisabledReason({ reason, children }: { reason: string | undefined; children: ReactElement }) {
+  if (reason === undefined) return children
+  return (
+    <IconTooltip label={reason}>
+      <span className="inline-flex">{children}</span>
+    </IconTooltip>
   )
 }
 
@@ -457,34 +457,25 @@ export function AddBootProjectButton({
  * Per-project tags — the labels that group CONNECTED repositories.
  *
  * The point is cross-repo work: tag the API, the web app and the design system `storefront` and
- * the global Tasks page (`/tasks`) can show all three as one list, or split every project's tasks
- * by tag. Nothing else in cezar reads them, deliberately — a tag is a lens, not a permission, a
- * queue or a routing rule.
+ * the global Tasks page (`/tasks`) can show all three as one list. Nothing else in cezar reads
+ * them, deliberately — a tag is a lens, not a permission, a queue or a routing rule.
  *
  * Bound to the server value with no local mirror of the list: the chips render `project.tags`
  * and every gesture sends the WHOLE new list through `PATCH /api/projects/:id`, whose answer the
- * hook invalidates the registry with. A failed save therefore reverts by simply not changing
- * anything, and two settings tabs cannot drift into two different tag sets. The only local state
- * is the text being typed, which is not a fact about the project until it is committed.
+ * hook invalidates the registry with. The only local state is the text being typed.
  *
  * Committing on Enter AND on comma, because both are what people type; blur does NOT commit, on
  * purpose — tabbing out of a half-typed word should not persist it.
  *
- * The field AUTOCOMPLETES from the tags already used anywhere in the registry, and that is not a
- * convenience — it is what makes the feature work. Tags only group anything if two projects spell
- * one the same way, and free text does not converge on its own: `storefront`, `store-front` and
- * `Storefront` are three groups that were meant to be one. The server can only deduplicate within
- * a single project's list; offering the existing vocabulary is what keeps the second repo landing
- * on the same word as the first. Focusing the empty field shows the whole vocabulary, because
- * "which tags exist here?" is the first question someone tagging a second repo has.
+ * The field AUTOCOMPLETES from the tags already used anywhere in the registry: tags only group
+ * anything if two projects spell one the same way, and free text does not converge on its own.
  */
 export function ProjectTagsEditor({
   project,
   vocabulary,
 }: {
   project: ProjectListEntry
-  /** Every tag already in use ANYWHERE in the registry — the autocomplete list. Passed in
-   *  rather than derived here so all rows share one computation of the workspace's vocabulary. */
+  /** Every tag already in use ANYWHERE in the registry — the autocomplete list. */
   vocabulary: readonly string[]
 }) {
   const update = useUpdateProject()
@@ -519,13 +510,13 @@ export function ProjectTagsEditor({
       return
     }
     setDraft('')
-    save([...tags, tag], `${project.name} tagged \u201c${tag}\u201d`)
+    save([...tags, tag], `${project.name} tagged “${tag}”`)
   }
 
   const remove = (tag: string) => {
     save(
       tags.filter((existing) => existing !== tag),
-      `\u201c${tag}\u201d removed from ${project.name}`,
+      `“${tag}” removed from ${project.name}`,
     )
   }
 
@@ -567,7 +558,7 @@ export function ProjectTagsEditor({
             aria-activedescendant={
               listOpen && highlight >= 0 ? `${listId}-${highlight}` : undefined
             }
-            placeholder={tags.length === 0 ? 'Add tag\u2026' : '+'}
+            placeholder={tags.length === 0 ? 'Add tag…' : '+'}
             value={draft}
             maxLength={PROJECT_TAG_MAX_LENGTH}
             disabled={update.isPending}
@@ -659,21 +650,22 @@ export function ProjectTagsEditor({
 }
 
 /**
- * Per-project "Max parallel tasks" stepper (spec 2026-07-22). An empty field is
- * the unset default — it inherits the workspace limit, which the placeholder
- * names; `1..16` pins a per-project ceiling. Bound to the server value
- * (`project.maxParallel`) and saved on commit, mirroring the workspace
- * `Max parallel` control (resources-section.tsx) — a failed save reverts to the
- * server's value, and the hook invalidates the projects query so a success
- * re-renders the row. The workspace cap still clamps at runtime, which the
- * section hint explains.
+ * Per-project "Max parallel tasks" stepper (spec 2026-07-22), on the project's General page and in
+ * the Projects table. An
+ * empty field is the unset default — it inherits the workspace limit, which the placeholder
+ * names; `1..16` pins a per-project ceiling. Bound to the server value and saved on commit; a
+ * failed save reverts to the server's value, and the hook invalidates the projects query.
  */
 export function MaxParallelStepper({
   project,
   workspaceMax,
+  onSaved,
+  className = 'w-40',
 }: {
   project: ProjectListEntry
   workspaceMax: number
+  onSaved?: () => void
+  className?: string
 }) {
   const update = useUpdateProject()
   return (
@@ -686,17 +678,19 @@ export function MaxParallelStepper({
       allowEmpty
       emptyStepFrom={Math.min(MAX_PARALLEL_MAX, Math.max(MAX_PARALLEL_MIN, workspaceMax))}
       placeholder={`Inherit (${workspaceMax})`}
-      className="w-40"
+      className={className}
       onCommit={(next) =>
         update.mutateAsync(
           { id: project.id, maxParallel: next },
           {
-            onSuccess: () =>
+            onSuccess: () => {
+              onSaved?.()
               toast(
                 next === null
                   ? `${project.name} inherits the workspace limit (${workspaceMax})`
                   : `${project.name} runs at most ${next} task${next === 1 ? '' : 's'} at a time`,
-              ),
+              )
+            },
             onError: (error: Error) => toast(error.message, { tone: 'danger' }),
           },
         )

@@ -51,7 +51,7 @@ describe('the remembered last selection (#408 item 3)', () => {
  */
 describe('a remembered pick the catalog no longer has (#408)', () => {
   const WITHOUT_SHIP_IT: WorkflowsResponse = {
-    workflows: [{ name: 'quick-task', description: 'one step', steps: [], source: 'built-in' }],
+    workflows: [{ name: 'quick-task', description: 'one step', steps: [], source: 'built-in', capabilities: { push: true, openPr: true, postToGithub: true } }],
     issues: [],
   }
 

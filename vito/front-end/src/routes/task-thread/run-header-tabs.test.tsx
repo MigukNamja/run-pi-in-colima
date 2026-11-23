@@ -9,7 +9,7 @@ describe('meta line, tabs, pill and resume hint', () => {
     stubFetch()
     renderHeader(run('done'))
     const tabs = within(document.querySelector('[data-slot="run-tabs"]') as HTMLElement)
-    expect(tabs.getByRole('link', { name: 'Session' }).getAttribute('aria-current')).toBe('page')
+    expect(tabs.getByRole('link', { name: 'Chat' }).getAttribute('aria-current')).toBe('page')
     expect(tabs.getByRole('link', { name: 'Changes' }).getAttribute('href')).toBe('/tasks/r1/changes')
     expect(tabs.getByRole('link', { name: 'Files' }).getAttribute('href')).toBe('/tasks/r1/files')
   })
@@ -31,6 +31,19 @@ describe('meta line, tabs, pill and resume hint', () => {
     )
     const tabs = within(document.querySelector('[data-slot="run-tabs"]') as HTMLElement)
     expect(tabs.getByRole('link', { name: 'Graph' }).getAttribute('href')).toBe('/tasks/r1/graph')
+  })
+
+  it('tabs: Graph is hidden for a one-step definition (quick-task) and shown for a multi-step one (#2246)', () => {
+    stubFetch()
+    const one = renderHeader(run('done', { workflowDef: { name: 'quick-task', source: 'built-in', steps: [{ id: 'do', prompt: '{{task}}' }] } }))
+    expect(within(document.querySelector('[data-slot="run-tabs"]') as HTMLElement).queryByRole('link', { name: 'Graph' })).toBeNull()
+    one.unmount()
+    renderHeader(
+      run('done', {
+        workflowDef: { name: 'two', source: 'file', steps: [{ id: 'a', prompt: 'a' }, { id: 'b', prompt: 'b' }] },
+      }),
+    )
+    expect(within(document.querySelector('[data-slot="run-tabs"]') as HTMLElement).getByRole('link', { name: 'Graph' })).toBeTruthy()
   })
 
   it('copies the branch name from its header chip and confirms it in the tooltip', async () => {
@@ -107,27 +120,19 @@ describe('meta line, tabs, pill and resume hint', () => {
     })
     renderHeader(run('queued'))
     await waitFor(() => {
-      expect(document.querySelector('[data-slot="pill"]')?.textContent).toBe('queued #2')
+      expect(document.querySelector('[data-slot="pill"]')?.textContent).toBe('Queued #2')
     })
   })
 
-  it('a closed run with a session shows the copyable per-backend resume hint', async () => {
+  it('a closed run with a session offers the per-backend takeover command from the menu, never inline', async () => {
     stubFetch()
     const writeText = vi.fn(() => Promise.resolve())
     vi.stubGlobal('navigator', { clipboard: { writeText } })
     renderHeader(run('failed', { runner: 'opencode', worktreePath: '/tmp/wt' }))
-
-    const hint = document.querySelector('[data-slot="resume-hint"]') as HTMLElement
-    expect(hint.textContent).toContain('cd /tmp/wt && opencode --session sess-1')
-    fireEvent.click(hint)
+    expect(document.querySelector('[data-slot="resume-hint"]')).toBeNull()
+    fireEvent.click((await openMenu()).getByRole('menuitem', { name: 'Copy take-over command' }))
     await waitFor(() => {
       expect(writeText).toHaveBeenCalledWith('cd /tmp/wt && opencode --session sess-1')
     })
-  })
-
-  it('an active run has no resume hint — the engine still owns the session', () => {
-    stubFetch()
-    renderHeader(run('running'))
-    expect(document.querySelector('[data-slot="resume-hint"]')).toBeNull()
   })
 })

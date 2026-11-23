@@ -20,13 +20,13 @@ describe('useGlobalEvents — reconcile doctrine', () => {
     expect(invalidate).not.toHaveBeenCalled()
   })
 
-  it('refetches the authoritative endpoints on reconnect', () => {
+  it('refetches the authoritative endpoints on reconnect', async () => {
+    client.setQueryData(managerKeys.approvals('global'), [])
     const { source } = mount()
     source.open()
     const invalidate = vi.spyOn(client, 'invalidateQueries')
 
-    source.drop()
-    source.open()
+    await act(async () => { source.drop(); source.open() })
 
     expect(invalidatedKeys(invalidate)).toEqual(expect.arrayContaining([
       queryKeys.runs.all,
@@ -36,6 +36,8 @@ describe('useGlobalEvents — reconcile doctrine', () => {
       queryKeys.worktrees,
       workspaceQueryKeys.providerStatus,
       workspaceQueryKeys.skillsUpdateAll,
+      managerKeys.list,
+      managerKeys.approvals('global'),
       ['run-history', 'default'],
       ['run-history-context', 'default'],
     ]))

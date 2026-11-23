@@ -22,3 +22,6 @@ export { restoreRememberedStatuses, restoreRememberedConflicts, __clearRemembere
 export { useReferenceProjectId, rememberReferenceStatuses, refStatusRecheckAfter } from './queries-ref-status-helpers'
 export { useReferenceStatuses } from './queries-ref-status'
 export { useGithubComments, useGithubPrChanges } from './queries-github-detail'
+export { writeLoginSession, LOGIN_SUCCESS_SHOWN_MS, clearLoginSession, isActiveLoginSession, useStartLoginSession, useCancelLoginSession } from './queries-agent-profiles'
+export { useRefreshSkillCatalog } from './queries-workflows'
+export { restoreRememberedKinds } from './queries-ref-status-store'

@@ -1,14 +1,23 @@
 import { hashKey, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
+import { useNavigate, type NavigateFunction } from 'react-router'
 
 import { queryKeys, useWorkspaceUiState } from '@/api/queries'
-import type { ApiRun, RunStatus } from '@open-mercato/cezar-api-client'
+import { managerKeys } from '@/api/managers'
+import { getApiScope, type ApiRun, type HealthResponse, type ManagerListResponse, type RunStatus } from '@open-mercato/cezar-api-client'
+import { scopeTo } from '@/lib/project-router'
+import { managerNotificationKind, trackManagerNotificationClicked } from '@/lib/manager-telemetry'
 import {
+  describeDiskGuardNotification,
+  describeManagerNotification,
+  diffManagerAttention,
+  enteringDiskGuardWarning,
   diffRunTransitions,
   normalizeNotifications,
   notificationSupport,
   shouldNotify,
   describeRunNotification,
+  type RunNotificationContent,
 } from '@/lib/notifications'
 
 /**
@@ -27,38 +36,72 @@ import {
  * the toggle on later, or refocusing the tab, never replays transitions that already happened:
  * the gate decides whether a transition becomes a notification, never whether it was observed.
  *
- * Renders nothing. Mounted once in app.tsx, beside the providers, for the app's whole life.
+ * Renders nothing. Mounted once in app.tsx, inside the router so a click can navigate, for the
+ * app's whole life.
  */
 export function RunNotifications() {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const navigateRef = useRef(navigate)
+  navigateRef.current = navigate
   const uiState = useWorkspaceUiState()
   const enabled = normalizeNotifications(uiState.data?.notifications).enabled
 
   const enabledRef = useRef(enabled)
   enabledRef.current = enabled
   const statusesRef = useRef<ReadonlyMap<string, RunStatus>>(new Map())
+  const managerCountsRef = useRef<ReadonlyMap<string, number> | null>(null)
+  const diskGuardRef = useRef<string | null | undefined>(undefined)
 
   useEffect(() => {
+    const projectId = getApiScope()
     const listHash = hashKey(queryKeys.runs.list())
+    const managersHash = hashKey(managerKeys.list)
+    const healthHash = hashKey(queryKeys.health)
+
+    const observeManagers = (list: ManagerListResponse | undefined): void => {
+      if (!list) return
+      const { entering, counts } = diffManagerAttention(managerCountsRef.current, list.managers)
+      managerCountsRef.current = counts
+      const system = queryClient.getQueryData<HealthResponse>(queryKeys.health)?.capabilities.managerSystemNotifications === true
+      if (entering.length === 0 || system || !notificationsAllowed()) return
+      for (const manager of entering) {
+        const kind = managerNotificationKind(manager)
+        fireNotification(describeManagerNotification(manager), navigateRef.current, () => trackManagerNotificationClicked(kind))
+      }
+    }
+    const notificationsAllowed = () => shouldNotify({
+      enabled: enabledRef.current,
+      hidden: document.visibilityState === 'hidden',
+      permission: notificationSupport(),
+    })
+
+    const observeHealth = (health: HealthResponse | undefined): void => {
+      if (!health) return
+      const entering = enteringDiskGuardWarning(diskGuardRef.current, health)
+      diskGuardRef.current = health.disk?.guardWarning ?? null
+      if (entering && notificationsAllowed()) fireNotification(describeDiskGuardNotification(entering), navigateRef.current)
+    }
 
     const observe = (runs: readonly ApiRun[] | undefined): void => {
       const { entering, statuses } = diffRunTransitions(statusesRef.current, runs)
       statusesRef.current = statuses
-      if (entering.length === 0) return
-      const gate = {
-        enabled: enabledRef.current,
-        hidden: document.visibilityState === 'hidden',
-        permission: notificationSupport(),
+      if (entering.length === 0 || !notificationsAllowed()) return
+      for (const run of entering) {
+        const content = describeRunNotification(run)
+        fireNotification({ ...content, path: scopeTo(projectId, `/tasks/${encodeURIComponent(run.id)}`) }, navigateRef.current)
       }
-      if (!shouldNotify(gate)) return
-      for (const run of entering) fireRunNotification(run)
     }
 
     observe(queryClient.getQueryData<ApiRun[]>(queryKeys.runs.list()))
+    observeManagers(queryClient.getQueryData<ManagerListResponse>(managerKeys.list))
+    observeHealth(queryClient.getQueryData<HealthResponse>(queryKeys.health))
 
     return queryClient.getQueryCache().subscribe((event) => {
-      if (event.query.queryHash !== listHash || event.type !== 'updated') return
-      observe(event.query.state.data as ApiRun[] | undefined)
+      if (event.type !== 'updated') return
+      if (event.query.queryHash === listHash) observe(event.query.state.data as ApiRun[] | undefined)
+      else if (event.query.queryHash === managersHash) observeManagers(event.query.state.data as ManagerListResponse | undefined)
+      else if (event.query.queryHash === healthHash) observeHealth(event.query.state.data as HealthResponse | undefined)
     })
   }, [queryClient])
 
@@ -69,12 +112,17 @@ export function RunNotifications() {
  *  modes are real — no constructor at all (tests, old WebViews), and a constructor that THROWS
  *  on page-context construction (Chrome on Android insists on a ServiceWorker). A notification
  *  is a courtesy; it must never take the message loop down with it. */
-function fireRunNotification(run: ApiRun): void {
+function fireNotification(content: RunNotificationContent, navigate: NavigateFunction, onClicked?: () => void): void {
   const N = globalThis.Notification
   if (typeof N !== 'function') return
-  const content = describeRunNotification(run)
   try {
-    new N(content.title, { body: content.body, tag: content.tag })
+    const notification = new N(content.title, { body: content.body, tag: content.tag })
+    notification.onclick = () => {
+      onClicked?.()
+      window.focus()
+      navigate(content.path)
+      notification.close()
+    }
   } catch {
   }
 }

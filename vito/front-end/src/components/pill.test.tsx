@@ -46,7 +46,7 @@ describe('Pill', () => {
     expect(pill.querySelector('[data-slot="status-dot"]')?.className).toContain('animate-pulse')
   })
 
-  it.each(['success', 'pending', 'danger', 'violet', 'neutral'] as const)(
+  it.each(['success', 'pending', 'danger', 'violet', 'info', 'neutral'] as const)(
     'keeps the chip neutral when the dot is %s',
     (tone) => {
       const pill = pillOf(<Pill dot={tone}>Label</Pill>)

@@ -4,6 +4,7 @@ import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 import { labelChipStyle } from './github-filter'
+import { Chip } from '@/components/chip'
 
 /** The label narrow: a searchable multi-select of the labels present in the current list. Selected
  *  labels AND together (GitHub semantics), handled by `filterGithubItems`. */
@@ -24,18 +25,16 @@ export function LabelFilter({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
-          type="button"
+        <Chip
           data-slot="gh-label-filter"
           disabled={options.length === 0}
-          className={cn(
-            'flex shrink-0 items-center gap-1 rounded-md border border-input bg-card px-2 py-1 text-label font-medium text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50',
-            selected.length > 0 && 'border-primary/60 text-foreground',
-          )}
+          active={selected.length > 0}
+          chevron
+          icon={<TagIcon aria-hidden="true" className="size-3" />}
+          className="shrink-0"
         >
-          <TagIcon aria-hidden="true" className="size-3.5" />
           {selected.length > 0 ? `Labels · ${selected.length}` : 'Labels'}
-        </button>
+        </Chip>
       </PopoverTrigger>
       <PopoverContent align="end" sideOffset={6} className="w-60 p-0">
         <Command>
@@ -57,7 +56,7 @@ export function LabelFilter({
                     style={labelChipStyle(colors[label])}
                   />
                   <span className="min-w-0 flex-1 truncate">{label}</span>
-                  {on ? <CheckIcon aria-hidden="true" className="size-3.5 shrink-0 text-primary" /> : null}
+                  {on ? <CheckIcon aria-hidden="true" className="size-3.5 shrink-0 text-violet" /> : null}
                 </CommandItem>
               )
             })}

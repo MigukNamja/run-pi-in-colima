@@ -178,7 +178,7 @@ describe('HostUsageWidget', () => {
     const row = document.querySelector('[data-slot="host-usage-widget"]')
     expect(row?.getAttribute('title')).toBe('CPU 41%, RAM 38% (12.0/32.0 GB)')
     expect(row?.getAttribute('aria-label')).toBe(
-      'Machine usage: CPU 41%, RAM 38% (12.0/32.0 GB). Open Settings, Resources.',
+      'Machine usage: CPU 41%, RAM 38% (12.0/32.0 GB). Open Settings, Behaviour.',
     )
     const cls = row?.getAttribute('class') ?? ''
     expect(cls).toContain('grid-cols-[auto_minmax(0,1fr)_auto_auto_minmax(0,1fr)_auto]')

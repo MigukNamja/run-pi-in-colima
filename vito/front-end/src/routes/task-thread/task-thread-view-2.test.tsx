@@ -32,7 +32,7 @@ describe('ThreadView', () => {
     expect(hint?.querySelector('time')?.textContent).toMatch(/:\d{2}:30\b/)
     expect(hint?.querySelector('time')?.getAttribute('datetime')).toBe('2026-08-03T17:00:30.000Z')
     expect(screen.getByRole('link', { name: 'Auto-resume settings' }).getAttribute('href')).toBe(
-      '/settings/global/resources',
+      '/settings/global/behaviour#auto-resume',
     )
   })
 
@@ -147,7 +147,6 @@ describe('ThreadView', () => {
 
   it('running → ■ Stop confirms before it cancels', async () => {
     renderView(<ThreadView run={run('running')} thread={reduceThread(EVENTS)} />)
-    expect(document.querySelector('[data-slot="run-actions"]')?.textContent).not.toContain('Stop')
     fireEvent.click(screen.getByRole('button', { name: 'Stop the run' }))
     const cancelled = () =>
       vi.mocked(fetch).mock.calls.some(

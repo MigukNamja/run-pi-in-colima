@@ -44,7 +44,7 @@ export function GithubThread({ item, colors }: { item: GithubItem; colors: Recor
   if (!data || !data.available) {
     const reason = data?.reason ?? (thread.error instanceof Error ? thread.error.message : 'could not load comments')
     return (
-      <section data-slot="gh-thread-error" className="mt-6 border-t border-border pt-5 text-xs text-soft-foreground">
+      <section data-slot="gh-thread-error" className="mt-6 border-t border-border pt-5 text-label text-muted-foreground">
         <span>Couldn’t load comments — {reason}. </span>
         <a
           href={item.url}
@@ -90,7 +90,7 @@ export function GithubThread({ item, colors }: { item: GithubItem; colors: Recor
           target="_blank"
           rel="noopener noreferrer"
           data-slot="gh-thread-truncated"
-          className="mt-4 inline-flex items-center gap-0.5 text-xs text-soft-foreground hover:text-foreground hover:underline"
+          className="mt-4 inline-flex items-center gap-0.5 text-label text-muted-foreground hover:text-foreground hover:underline"
         >
           thread truncated — open on GitHub
           <ExternalLinkIcon aria-hidden="true" className="size-2.5" />

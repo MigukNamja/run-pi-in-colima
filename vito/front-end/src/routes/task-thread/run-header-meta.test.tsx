@@ -47,7 +47,7 @@ describe('meta line, tabs, pill and resume hint', () => {
     expect(classes).not.toContain('sm:inline')
   })
 
-  it('meta shows workflow · branch chip · ± · input/output · cost, with the agent summary in the badge', () => {
+  it('meta shows workflow · branch chip · ±, and names no runner, model, tokens or cost', () => {
     stubFetch()
     renderGitTab(
       run('done', {
@@ -60,16 +60,12 @@ describe('meta line, tabs, pill and resume hint', () => {
     )
     const meta = document.querySelector('[data-slot="run-meta"]') as HTMLElement
     expect(meta.textContent).toContain('quick-task')
-    const badge = within(meta).getByRole('button', { name: /Agent: codex, model gpt-5.2-codex/ })
-    expect(badge.textContent).toBe('')
-    expect(meta.textContent?.replace(badge.textContent ?? '', '')).not.toContain('codex')
+    expect(meta.textContent).not.toContain('codex')
     expect(within(meta).getByText('cez/r1').getAttribute('data-slot')).toBe('branch-chip')
     expect(meta.querySelector('[data-slot="diff-stat"]')?.textContent).toBe('+42 −7')
-    expect(meta.textContent).toContain('IN 24.6k · OUT 2.4k')
-    expect(meta.textContent).toContain('$0.04')
+    expect(meta.textContent).not.toContain('24.6k')
+    expect(meta.textContent).not.toContain('$0.04')
     expect(meta.querySelector('[data-slot="context-gauge"]')).toBeNull()
-
-    expect(badge.getAttribute('data-slot')).toBe('agent-badge')
   })
 
   const automated = () => run('done', {
@@ -118,29 +114,6 @@ describe('meta line, tabs, pill and resume hint', () => {
     expect(screen.queryByRole('link', { name: 'Automation' })).toBeNull()
   })
 
-  it('omits token and cost text when health disables token metrics', async () => {
-    stubFetch({
-      '/api/v1/health': () =>
-        jsonResponse({
-          capabilities: {
-            localHandoff: true,
-    terminal: false,
-            followups: false,
-            singleProject: false,
-            tokenMetrics: false,
-          },
-        }),
-    })
-    renderHeader(run('done', { costUsd: 0.04 }))
-
-    const meta = document.querySelector('[data-slot="run-meta"]') as HTMLElement
-    await waitFor(() => {
-      expect(meta.textContent).not.toContain('IN 24.6k')
-      expect(meta.textContent).not.toContain('$0.04')
-    })
-    expect(within(meta).getByRole('button', { name: /Agent:/ })).not.toBeNull()
-  })
-
   it.each([
     {
       name: 'both',
@@ -177,7 +150,7 @@ describe('meta line, tabs, pill and resume hint', () => {
     if (prChip) {
       expect(prChip.getAttribute('href')).toBe('https://github.com/open-mercato/cezar/pull/534')
       expect(prChip.textContent).toContain('#534')
-      expect(branch?.nextElementSibling?.nextElementSibling).toBe(prChip.closest('[data-slot="run-pr-refs"]'))
+      expect(branch?.parentElement?.nextElementSibling?.nextElementSibling).toBe(prChip.closest('[data-slot="run-pr-refs"]'))
     }
     if (issueChip) {
       expect(issueChip.getAttribute('href')).toBe('https://github.com/open-mercato/cezar/issues/544')

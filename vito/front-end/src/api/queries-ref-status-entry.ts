@@ -1,11 +1,12 @@
 import { type GithubRefStatusData, type ReferenceStatus } from '@open-mercato/cezar-api-client'
 import { cappedNumbers, type ReferenceStatusEntry, type ReferenceStatusRequest } from './queries-ref-status-types'
-import { rememberedStatuses, rememberedConflicts } from './queries-ref-status-store'
+import { rememberedStatuses, rememberedConflicts, rememberedKinds } from './queries-ref-status-store'
 
 export interface LearnedStatus {
   key: string
   status: ReferenceStatus
   conflicting: boolean | undefined
+  kind: 'PR' | 'Issue' | undefined
 }
 
 export interface RefGroup {
@@ -49,9 +50,12 @@ export function resolveEntry(
 ): ReferenceStatusEntry {
   const remembered = rememberedStatuses.get(key)
   const rememberedConflict = rememberedConflicts.has(key) ? true : undefined
+  const rememberedKind = rememberedKinds.get(key)
+  const kindOf = rememberedKind ? { kind: rememberedKind } : {}
   const tail = {
     ...(remembered ? { status: remembered } : {}),
     ...(rememberedConflict ? { conflicting: true } : {}),
+    ...kindOf,
   }
   const data = result.data
   if (data?.available) return readyEntry(ref, key, data, remembered, rememberedConflict, learned)
@@ -71,12 +75,18 @@ function readyEntry(
   learned: LearnedStatus[],
 ): ReferenceStatusEntry {
   const status = data.prs[ref.number] ?? data.issues[ref.number]
-  if (!status) return { state: 'unknown', ...(remembered ? { status: remembered } : {}) }
+  if (!status) {
+    const rememberedKind = rememberedKinds.get(key)
+    return { state: 'unknown', ...(remembered ? { status: remembered } : {}), ...(rememberedKind ? { kind: rememberedKind } : {}) }
+  }
   const conflicting = data.conflicts ? data.conflicts.includes(ref.number) : undefined
-  learned.push({ key, status, conflicting })
+  const real = data.prs[ref.number] ? 'PR' : 'Issue'
+  const kind = real === ref.kind ? undefined : real
+  learned.push({ key, status, conflicting, kind })
   return {
     state: 'ready',
     status,
     ...((conflicting ?? rememberedConflict) ? { conflicting: true } : {}),
+    ...(kind ? { kind } : {}),
   }
 }

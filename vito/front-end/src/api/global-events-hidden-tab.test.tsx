@@ -28,8 +28,12 @@ describe('useGlobalEvents — hidden tab releases its stream (#1753)', () => {
   it('keeps the stream when the tab returns inside the grace', () => {
     vi.useFakeTimers()
     const { source } = mount()
+    source.open()
     setVisibility('hidden')
-    act(() => vi.advanceTimersByTime(HIDDEN_STREAM_GRACE_MS - 1))
+    for (let waited = 0; waited < HIDDEN_STREAM_GRACE_MS - 1; waited += 10_000) {
+      act(() => vi.advanceTimersByTime(Math.min(10_000, HIDDEN_STREAM_GRACE_MS - 1 - waited)))
+      source.emit('ping', '{}')
+    }
     setVisibility('visible')
     act(() => vi.advanceTimersByTime(5_000))
 

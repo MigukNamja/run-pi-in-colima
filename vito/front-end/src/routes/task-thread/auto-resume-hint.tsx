@@ -74,7 +74,7 @@ export function AutoResumeHint({ run }: { run: ApiRun }) {
       </button>
       {}
       <GlobalLink
-        to="/settings/global/resources"
+        to="/settings/global/behaviour#auto-resume"
         data-slot="auto-resume-settings-link"
         className="font-medium text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground"
       >

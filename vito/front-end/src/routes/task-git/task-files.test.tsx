@@ -42,7 +42,7 @@ const HEALTH: HealthResponse = {
   checks: [],
   defaultRunner: 'claude',
   forge: { kind: 'github', available: true },
-  capabilities: { localHandoff: true, terminal: false, designMode: false, tokenMetrics: true, tokenUsageMetrics: true, costMetrics: true, followups: false, singleProject: false, automations: false, webhooks: false, dispatch: false },
+  capabilities: { localHandoff: true, terminal: false, designMode: false, tokenMetrics: true, tokenUsageMetrics: true, costMetrics: true, followups: false, phonePairing: false, singleProject: false, automations: false, webhooks: false, dispatch: false },
 }
 
 /** The worktree the stub serves: a root with one lazy directory and every preview kind. */
@@ -127,6 +127,10 @@ describe('the Files tab route', () => {
       (el) => (el as HTMLElement).dataset.path,
     )
     expect(rows).toEqual(['src', 'big.txt', 'blob.dat', 'hello.ts', 'logo.png'])
+    const logo = document.querySelector<HTMLElement>('[data-slot="files-file"][data-path="logo.png"]')!
+    expect(logo.dataset.junk).toBe('true')
+    expect(logo.className).toContain('text-soft-foreground')
+    expect(document.querySelector<HTMLElement>('[data-slot="files-file"][data-path="hello.ts"]')!.dataset.junk).toBeUndefined()
     expect(screen.getByRole('heading', { level: 2, name: 'Select a file' })).toBeTruthy()
     await waitFor(() => expect(document.querySelector('[data-slot="files-tree-pane"]')).not.toBeNull())
     const pane = document.querySelector('[data-slot="files-tree-pane"]') as HTMLElement

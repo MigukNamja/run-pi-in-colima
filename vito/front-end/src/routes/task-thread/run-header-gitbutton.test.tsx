@@ -19,17 +19,15 @@ describe('action bar visibility per status (the legacy rules, rendered)', () => 
         pullRequestUrl: 'https://github.com/open-mercato/cezar/pull/1311',
       }),
     )
-    const bar = document.querySelector('[data-slot="run-actions"]') as HTMLElement
-    expect(bar.closest('[data-slot="run-meta"]')).not.toBeNull()
-    expect(bar.querySelector('[data-slot="git-button"]')).toBeNull()
     const button = await waitFor(() => {
-      const el = document.querySelector('[data-slot="git-button"]')
+      const el = document.querySelector('[data-slot="git-button"] [data-action="push"]')
       expect(el).not.toBeNull()
-      expect(el!.querySelector('[data-action="push"]')).not.toBeNull()
       return el as HTMLElement
     })
+    expect(button.closest('[data-slot="run-primary-actions"]')).not.toBeNull()
+    expect(button.getAttribute('data-variant')).toBe('primary')
+    expect(secondaryLabel()).toBe('Continue')
     expect(button.closest('[data-slot="run-meta"]')).toBeNull()
-    expect(button.closest('[data-slot="run-identity"]')).toBeNull()
   })
 
   it.each([

@@ -12,6 +12,7 @@ import { MergeConfirmDialog } from './github-merge-confirm'
 import { MergeRequirementList } from './github-merge-requirements'
 import { mergeBoxSummary } from './github-merge-summary'
 import { mergeLabels } from './github-merge-parts'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 export function GithubMergeBox({ number }: { number: number }) {
   const mergeState = useQuery({
@@ -35,7 +36,7 @@ export function GithubMergeBox({ number }: { number: number }) {
     return (
       <section data-slot="gh-merge-unavailable" className="mt-6 rounded-lg border border-border bg-card p-4 text-sm">
         <p className="font-medium">Merge status unavailable</p>
-        <p className="mt-1 text-xs text-soft-foreground">
+        <p className="mt-1 text-label text-muted-foreground">
           {mergeState.data?.available === false ? mergeState.data.reason : 'GitHub could not load merge requirements.'}
         </p>
       </section>
@@ -86,14 +87,17 @@ export function GithubMergeBox({ number }: { number: number }) {
           ) : null}
           {state.state === 'open' && state.methods.length > 0 ? (
             <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-              <select
-                aria-label="Merge method"
-                value={selectedMethod ?? ''}
-                onChange={(event) => setMethod(event.target.value as GithubMergeMethod)}
-                className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              >
-                {state.methods.map((candidate) => <option key={candidate} value={candidate}>{mergeLabels[candidate]}</option>)}
-              </select>
+              {}
+              <Select value={selectedMethod ?? undefined} onValueChange={(next) => setMethod(next as GithubMergeMethod)}>
+                <SelectTrigger aria-label="Merge method" data-slot="gh-merge-method" className="w-full min-w-0 sm:flex-1">
+                  <SelectValue placeholder="Merge method" />
+                </SelectTrigger>
+                <SelectContent>
+                  {state.methods.map((candidate) => (
+                    <SelectItem key={candidate} value={candidate}>{mergeLabels[candidate]}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <Button disabled={!mergeEnabled} onClick={() => setConfirming(true)}>
                 {selectedMethod ? mergeLabels[selectedMethod] : 'Merge'}
               </Button>

@@ -38,7 +38,7 @@ describe('the comment thread', () => {
   it.each([
     ['passing', '✓', 'text-success'],
     ['failing', '✗', 'text-danger'],
-    ['pending', '○', 'text-muted-foreground'],
+    ['pending', '○', 'text-warning'],
   ])('renders the %s CI glyph on a commit row', async (state, glyph, tone) => {
     stubFetch(thread('pr', 137, {
       available: true, comments: [],

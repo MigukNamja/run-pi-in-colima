@@ -2,6 +2,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { getLaunchKey, getImportableSkills, getImportableSkillsWhenReady, getSkills, getSkillsWhenReady, getTodos, getWorkflows, getWorkflowNodes } from './client'
 import { queryKeys } from './queries-keys'
+import { refreshSkills } from './client'
+import { useMutation } from '@tanstack/react-query'
 
 /** The follow-up inbox. Drives the nav badge. */
 /** The follow-up inbox. `enabled: false` (the caller passing `false` while
@@ -54,10 +56,30 @@ export function useSkills(enabled = true) {
   })
 
   useEffect(() => {
-    if (Array.isArray(ready.data)) queryClient.setQueryData([skillsScope, 'skills'], ready.data)
-  }, [queryClient, ready.data, skillsScope])
+    if (!Array.isArray(ready.data)) return
+    const catalogUpdatedAt = queryClient.getQueryState([skillsScope, 'skills'])?.dataUpdatedAt ?? 0
+    if (ready.dataUpdatedAt < catalogUpdatedAt) return
+    queryClient.setQueryData([skillsScope, 'skills'], ready.data)
+  }, [queryClient, ready.data, ready.dataUpdatedAt, skillsScope])
 
   return skills
+}
+
+export function useRefreshSkillCatalog() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async () => {
+      const { skills, skillsReady } = queryKeys
+      const catalog = await refreshSkills()
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: skills, exact: true }),
+        queryClient.cancelQueries({ queryKey: skillsReady, exact: true }),
+      ])
+      queryClient.setQueryData(skills, catalog)
+      queryClient.setQueryData(skillsReady, catalog)
+      return catalog
+    },
+  })
 }
 
 /** The opt-in catalog for the "Import skills" panel — the default (vendor) repo's full skill

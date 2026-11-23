@@ -109,7 +109,7 @@ function HostUsageWidgetRow() {
       data-slot="host-usage-widget"
       data-state={stale ? 'stale' : 'live'}
       data-frames={history.length}
-      aria-label={`Machine usage: ${summary}. Open Settings, Resources.`}
+      aria-label={`Machine usage: ${summary}. Open Settings, Behaviour.`}
       title={summary}
       className={cn(
         'grid grid-cols-[auto_minmax(0,1fr)_auto_auto_minmax(0,1fr)_auto] items-center gap-x-1.5 rounded-md border border-border px-2 py-1 text-meta leading-[14px] text-soft-foreground transition-colors hover:bg-muted hover:text-foreground',

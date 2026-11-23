@@ -88,7 +88,8 @@ describe('picker data flows', () => {
       await pillReady()
       expect(note()).toBe('Runs in an isolated worktree — review everything before it lands.')
 
-      fireEvent.click(document.querySelector('[data-slot="worktree-toggle"]') as HTMLButtonElement)
+      await openOptions()
+      await pickPill('isolation-pill', 'in place')
       await waitFor(() => expect(note())
         .toBe('Runs in the repo working tree — your checkout is modified directly.'))
     })

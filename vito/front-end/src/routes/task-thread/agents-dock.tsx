@@ -214,8 +214,8 @@ function AgentIcon({ status, stalled = false }: { status: ToolStatus; stalled?: 
       fill="none"
     >
       {}
-      <circle className="stroke-pending" cx="12" cy="12" r="8.5" strokeWidth="2" />
-      <path className="fill-pending" d="M12 3.5 A8.5 8.5 0 0 1 12 20.5 Z" />
+      <circle className="stroke-violet" cx="12" cy="12" r="8.5" strokeWidth="2" />
+      <path className="fill-violet" d="M12 3.5 A8.5 8.5 0 0 1 12 20.5 Z" />
     </svg>
   )
 }

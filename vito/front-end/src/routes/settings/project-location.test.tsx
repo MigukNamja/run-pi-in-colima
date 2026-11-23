@@ -112,6 +112,7 @@ describe('the project folder in settings', () => {
       return el!
     })
     expect(field.querySelector('[data-slot="project-location-path"]')?.textContent).toBe(ROOT)
+    expect(field.querySelector('[data-slot="project-location-path"]')?.className).toContain('flex-[1_1_16rem]')
   })
 
   it('every project section keeps the root in the nav footer', async () => {
@@ -122,13 +123,14 @@ describe('the project folder in settings', () => {
       return el!
     })
     expect(nav.querySelector('[data-action="project-location-copy"]')?.textContent).toBe(ROOT)
+    expect(nav.querySelector('[data-action="project-location-copy"]')?.getAttribute('title')).toBe(ROOT)
   })
 
   it('copies the path to the clipboard', async () => {
     const writeText = vi.fn(async () => {})
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
     renderAt('/settings')
-    const copy = await screen.findByTitle('Copy the project folder path')
+    const copy = await screen.findByRole('button', { name: 'Copy the project folder path' })
 
     fireEvent.click(copy)
 

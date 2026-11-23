@@ -37,7 +37,7 @@ describe('submit', () => {
           workflows: {
             workflows: [
               ...WORKFLOWS.workflows,
-              { name: 'one-step', source: 'file', steps: [{ id: 'task', name: 'Task', prompt: '{{task}}' }] },
+              { name: 'one-step', source: 'file', capabilities: { push: true, openPr: true, postToGithub: true }, steps: [{ id: 'task', name: 'Task', prompt: '{{task}}' }] },
             ],
             issues: [],
           },
@@ -53,9 +53,9 @@ describe('submit', () => {
       serve(testCase.overrides)
       renderNewTask()
       await pillReady(testCase.label)
-      const worktree = document.querySelector('[data-slot="worktree-toggle"]') as HTMLButtonElement
-      fireEvent.click(worktree)
-      expect(worktree.getAttribute('aria-checked')).toBe('false')
+      await openOptions()
+      await pickPill('isolation-pill', 'in place')
+      expect(isolationPill()?.textContent).toContain('in place')
       fireEvent.change(textarea(), { target: { value: `Run ${testCase.label} in place` } })
       await startTask()
       expect(postedBody()).toMatchObject({ ...testCase.expected, worktree: false })
@@ -74,8 +74,8 @@ describe('submit', () => {
     })
     renderNewTask()
     await pillReady()
-    const worktree = document.querySelector('[data-slot="worktree-toggle"]') as HTMLButtonElement
-    expect(worktree.getAttribute('aria-checked')).toBe('false')
+    await openOptions()
+    expect(isolationPill()?.textContent).toContain('in place')
     fireEvent.change(textarea(), { target: { value: 'Use the environment seed' } })
     await startTask()
     expect(postedBody()).toMatchObject({ workflow: 'quick-task', worktree: false })
@@ -91,6 +91,7 @@ describe('submit', () => {
     fireEvent.click(options.find((o) => o.textContent?.includes('claude-sonnet-5')) as HTMLElement)
     await waitFor(() => expect(screen.queryAllByRole('menuitemradio')).toHaveLength(0))
 
+    await openOptions()
     fireEvent.pointerDown(document.querySelector('[data-slot="variants-pill"]') as HTMLElement)
     options = await screen.findAllByRole('menuitemradio')
     fireEvent.click(options.find((o) => o.textContent?.includes('×2')) as HTMLElement)
@@ -149,6 +150,7 @@ describe('submit', () => {
     serve()
     renderNewTask()
     await pillReady()
+    await openOptions()
     const toggle = document.querySelector(
       '[data-slot="generate-followups-toggle"]',
     ) as HTMLButtonElement
@@ -171,6 +173,7 @@ describe('submit', () => {
     serve({ uiState: { lastGenerateFollowups: false } })
     renderNewTask()
     await pillReady()
+    await openOptions()
     expect(
       document
         .querySelector('[data-slot="generate-followups-toggle"]')

@@ -2,6 +2,7 @@ import { useProviderStatus, useWorkspaceUiState } from '@/api/queries'
 import { hasSignedInAgent } from '@/lib/onboarding'
 import { Welcome } from '@/components/first-run-welcome'
 import { AgentStep } from '@/components/first-run-agent'
+export { AgentStep }
 import { PickProject } from '@/components/first-run-project'
 
 export { ConnectGithubDialog } from '@/components/first-run-github-signin'

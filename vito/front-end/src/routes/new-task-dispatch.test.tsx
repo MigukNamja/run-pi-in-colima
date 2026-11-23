@@ -18,10 +18,8 @@ describe('the Dispatch toggle', () => {
   }
   const dispatchToggle = () =>
     document.querySelector('[data-slot="dispatch-toggle"]') as HTMLButtonElement | null
-  const worktreeToggle = () =>
-    document.querySelector('[data-slot="worktree-toggle"]') as HTMLButtonElement
-  const autonomousToggle = () =>
-    document.querySelector('[data-slot="autonomous-toggle"]') as HTMLButtonElement
+  const worktreeToggle = () => isolationPill()!
+  const autonomousToggle = () => modePill()!
   const note = () => document.querySelector('[data-slot="run-mode-note"]')?.textContent
   const hint = () => document.querySelector('[data-slot="dispatch-hint"]')
   const settings = () => document.querySelector('[data-slot="dispatch-settings"]')
@@ -34,6 +32,7 @@ describe('the Dispatch toggle', () => {
     serve({ health: HEALTH_DISPATCH, ...overrides })
     renderNewTask()
     await pillReady()
+    await openOptions()
     await waitFor(() => expect(dispatchToggle()).not.toBeNull())
     return dispatchToggle()!
   }
@@ -56,6 +55,7 @@ describe('the Dispatch toggle', () => {
     serve()
     renderNewTask()
     await pillReady()
+    await openOptions()
     expect(dispatchToggle()).toBeNull()
     fireEvent.change(textarea(), { target: { value: 'Plain run' } })
     await startTask()
@@ -83,9 +83,9 @@ describe('the Dispatch toggle', () => {
     expect(note()).toBe('Runs on its own and fans work out to subtasks — it will not pause for you.')
 
     expect(worktreeToggle().disabled).toBe(true)
-    expect(worktreeToggle().getAttribute('aria-checked')).toBe('true')
+    expect(worktreeToggle().textContent).toContain('worktree')
     expect(worktreeToggle().title).toBe("Dispatch forks this task's commits — subtasks need a worktree")
-    expect(autonomousToggle().getAttribute('aria-checked')).toBe('true')
+    expect(autonomousToggle().textContent).toContain('autonomous')
 
     fireEvent.change(textarea(), { target: { value: 'Review every open PR' } })
     await startTask()
@@ -98,8 +98,8 @@ describe('the Dispatch toggle', () => {
   it('an explicit Autonomous off survives dispatch, and the note says so', async () => {
     const toggle = await readyWithDispatch()
     fireEvent.click(toggle)
-    fireEvent.click(autonomousToggle())
-    expect(autonomousToggle().getAttribute('aria-checked')).toBe('false')
+    await pickPill('mode-pill', 'supervised')
+    expect(autonomousToggle().textContent).toContain('supervised')
     expect(note()).toBe('Fans work out to subtasks in isolated worktrees.')
 
     fireEvent.click(toggle)
@@ -115,8 +115,8 @@ describe('the Dispatch toggle', () => {
     await waitFor(() => expect(settings()).not.toBeNull())
     expect(toggle.getAttribute('aria-checked')).toBe('false')
 
-    fireEvent.change(screen.getByLabelText('Max subtasks'), { target: { value: '10' } })
-    fireEvent.change(screen.getByLabelText('In flight at once'), { target: { value: '2' } })
+    await pickSelect('Max subtasks', '10')
+    await pickSelect('In flight at once', '2')
     expect(toggle.getAttribute('aria-checked')).toBe('true')
     expect(hint()).not.toBeNull()
     expect(readDraft().dispatch).toEqual({ maxSubtasks: 10, inFlight: 2 })
@@ -146,7 +146,7 @@ describe('the Dispatch toggle', () => {
     fireEvent.change(screen.getByLabelText('Budget per subtask'), { target: { value: '2.5' } })
     expect(readDraft().dispatch).toEqual({ model: 'tensorx/qwen/qwen3.8-2.4t-a95b', budgetUsd: 2.5 })
 
-    fireEvent.change(runner, { target: { value: '' } })
+    await pickSelect('Subtask runner', 'same as parent')
     expect(readDraft().dispatch).toEqual({ budgetUsd: 2.5 })
 
     fireEvent.click(document.querySelector('[data-slot="dispatch-settings-switch"]')!)
@@ -177,7 +177,7 @@ describe('the Dispatch toggle', () => {
     await waitFor(() => expect(settings()).not.toBeNull())
     expect(settings()?.getAttribute('data-slot')).toBe('dispatch-settings')
     expect(document.querySelector('[data-slot="sheet-overlay"]')).not.toBeNull()
-    expect(document.querySelector('[data-slot="popover-content"]')).toBeNull()
+    expect(document.querySelector('[data-slot="popover-content"] [data-slot="dispatch-settings"]')).toBeNull()
 
     expect(settings()?.className).toContain('pt-16')
   })
@@ -191,6 +191,7 @@ describe('the Dispatch toggle', () => {
     serve()
     renderNewTask()
     await pillReady()
+    await openOptions()
     expect(dispatchToggle()).toBeNull()
     expect(worktreeToggle().disabled).toBe(false)
     fireEvent.change(textarea(), { target: { value: 'Server says no' } })

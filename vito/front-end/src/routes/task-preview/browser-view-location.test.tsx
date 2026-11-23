@@ -99,7 +99,7 @@ describe('BrowserView — in-page navigation', () => {
     fireEvent.click(back())
     expect(addressBar().value).toBe(APP)
     expect(frame()).toBe(element)
-    expect(screen.queryByText('Loading…')).toBeNull()
+    expect(screen.queryByRole('status', { name: 'Loading page…' })).toBeNull()
     expect(forward().hasAttribute('disabled')).toBe(false)
 
     report(APP, 'pop')
@@ -116,7 +116,7 @@ describe('BrowserView — in-page navigation', () => {
 
     expect(frame()).toBe(element)
     expect(framedUrl()).toBe('http://localhost:5173/orders#status=returned')
-    expect(screen.queryByText('Loading…')).toBeNull()
+    expect(screen.queryByRole('status', { name: 'Loading page…' })).toBeNull()
     expect(persisted.at(-1)?.tabs[0]).toBe('http://localhost:5173/orders#status=returned')
     act(() => {
       vi.advanceTimersByTime(20_000)
@@ -130,7 +130,7 @@ describe('BrowserView — in-page navigation', () => {
     const element = frame()
     type('http://localhost:5173/other')
     expect(frame()).not.toBe(element)
-    expect(screen.getByText('Loading…')).toBeTruthy()
+    expect(screen.getByRole('status', { name: 'Loading page…' })).toBeTruthy()
   })
 
   it('leaves the bar alone while the user is typing in it', () => {
