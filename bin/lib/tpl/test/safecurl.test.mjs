@@ -65,6 +65,7 @@ const CURL_ALLOWED = {
   "bin/lib/vitolib/net.sh": "localhost readiness probe",
   "bin/lib/tpl/Dockerfile.tpl": "runs inside the Linux image build",
   "bin/lib/tpl/Dockerfile.afk.tpl": "runs inside the Linux image build",
+  "bin/lib/tpl/Dockerfile.manager.tpl": "runs inside the Linux image build",
   "bin/lib/tpl/ghfetch.sh.tpl": "runs inside the Linux image build",
   "bin/vito.sh": "presence check only",
 };
