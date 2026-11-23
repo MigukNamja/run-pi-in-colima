@@ -160,3 +160,31 @@ test("decision land-run leaves main untouched when the gate refuses", async () =
     await steward.close();
   }
 });
+
+async function landScenario(setup, branch = "run1") {
+  const repo = mkdtempSync(join(tmpdir(), "land-repo-"));
+  sh(repo, "git init -q -b main && git config user.name t && git config user.email t@t && echo a > a && git add a && git commit -qm a && git checkout -qb run1 && echo b > b && echo run > a && git add a b && git commit -qm b && git checkout -q main");
+  setup(repo);
+  const runs = mkdtempSync(join(tmpdir(), "land-runs-"));
+  const steward = createSteward({ port: 0, runsDir: runs, repoRoot: repo, fixturesDir: join(import.meta.dirname, "..", "..", "front-end", "server", "fixtures"), landGate: ["node", "-e", "process.exit(0)"] });
+  const { port } = await steward.listen();
+  seedRecord(runs, "m1", "running");
+  seedRecord(runs, "r1", "review", { branch });
+  try {
+    const browser = await withToken(`http://127.0.0.1:${port}`, JSON_HEADERS);
+    const sha = sh(repo, "git rev-parse run1");
+    return await post(port, steward, "decision", { action: "land-run", taskId: "r1", reviewedSha: sha }, browser);
+  } finally {
+    await steward.close();
+  }
+}
+
+test("decision land-run refuses a missing branch, a merge conflict and a main that rejects the fast-forward", async () => {
+  assert.equal((await landScenario(() => {}, "nope")).status, 409);
+  const conflict = await landScenario((repo) => sh(repo, "echo main > a && git commit -qam m"));
+  assert.equal(conflict.status, 409);
+  assert.match(conflict.text, /merge with main refused/);
+  const blocked = await landScenario((repo) => sh(repo, "echo x > b"));
+  assert.equal(blocked.status, 409);
+  assert.match(blocked.text, /main refused the landing/);
+});
