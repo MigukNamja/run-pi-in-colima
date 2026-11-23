@@ -31,6 +31,7 @@ function landOnce(ctx, record, reviewedSha) {
   const head = record.branch ? tryGit(root, ["rev-parse", "--verify", `refs/heads/${record.branch}^{commit}`]) : null;
   if (head === null) throw new StewardHttpError(409, `run ${record.id} has no branch to land`);
   if (head !== reviewedSha) throw new StewardHttpError(409, `branch ${record.branch} moved since review (${head.slice(0, 12)} is not ${reviewedSha.slice(0, 12)})`);
+  if (tryGit(root, ["symbolic-ref", "--short", "HEAD"]) !== "main") throw new StewardHttpError(409, "the repository root is not on main");
   const main = git(root, ["rev-parse", "main"]);
   const dir = join(root, "tmp", `land-${record.id}`);
   mkdirSync(join(root, "tmp"), { recursive: true });

@@ -132,6 +132,7 @@ test("decision land-run refuses a moved branch and lands a green run", async () 
     assert.equal(landed.status, 200, landed.text);
     assert.equal(sh(repo, "git rev-parse main"), JSON.parse(landed.text).landed);
     assert.equal(existsSync(join(repo, "c")), true);
+    assert.equal((await post(port, steward, "decision", { action: "land-run", taskId: "r1", reviewedSha: head })).status, 403);
     assert.equal((await decide({ action: "bogus", taskId: "r1" })).status, 400);
     seedRecord(runs, "r2", "running", { branch: "run1" });
     assert.equal((await decide({ action: "land-run", taskId: "r2", reviewedSha: head })).status, 409);
