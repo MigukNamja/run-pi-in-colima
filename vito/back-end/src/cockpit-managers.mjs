@@ -141,8 +141,8 @@ const MANAGER_HANDLERS = {
 
 export function answerManagerRoute(req, res, ctx, kind, hit, url) {
   const enabled = ctx.config.managersEnabled !== false;
-  if (kind === "workspace-events") return enabled ? serveWorkspaceEvents(res, ctx) : null;
   if (!enabled) return bad(res, 409, "managers are disabled on this steward");
+  if (kind === "workspace-events") return serveWorkspaceEvents(res, ctx);
   if (WORKSPACE_HANDLERS[kind]) return WORKSPACE_HANDLERS[kind](req, res, ctx, hit);
   const record = recordFor(ctx, hit.id);
   if (!record) return bad(res, 404, `unknown manager '${hit.id}'`);

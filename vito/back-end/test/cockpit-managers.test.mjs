@@ -127,8 +127,7 @@ test("every manager route answers 409 when managers are disabled", async () => {
       assert.equal((await request(port, "GET", `${V1}/${path}`)).status, 409, path);
     }
     assert.equal((await send(port, "POST", `${V1}/managers/m1/messages`, { text: "x" })).status, 409);
-    const idle = await sseCollect(port, `${V1}/events`, { durationMs: 150 });
-    assert.match(idle, /no events are produced/);
+    assert.equal((await request(port, "GET", `${V1}/events`)).status, 409);
   } finally {
     await steward.close();
   }
