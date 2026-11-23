@@ -110,21 +110,20 @@ export function questionsView(runsDir) {
   return { open, closed: closed.slice(0, 50), counts: { live: open.length, older: 0 }, olderAfterDays: 0 };
 }
 
-export function attentionView(runsDir) {
-  const items = [];
-  for (const record of managerRecords(runsDir)) {
-    const name = titleOf(record.task);
-    for (const item of readItems(runsDir, record.id)) {
-      const common = { since: item.createdAt, counted: true, managerId: record.id, managerName: name };
-      if (isOpenQuestion(item)) {
-        const [first] = askOf(item);
-        const options = !first.multiSelect && first.options.length > 0 ? { options: first.options.map((o) => o.label), header: first.header } : {};
-        items.push({ key: `question:${record.id}:${item.id}`, kind: "question", title: first.question, ...common, questionKey: questionKeyOf(record.id, item), ...options });
-      } else if (isPendingAction(item)) {
-        items.push({ key: `approval:${record.id}:${item.id}`, kind: "approval", title: item.body.action.type, ...common, actionId: item.id });
-      }
-    }
+function attentionItem(record, item) {
+  const common = { since: item.createdAt, counted: true, managerId: record.id, managerName: titleOf(record.task) };
+  if (isPendingAction(item)) {
+    return { key: `approval:${record.id}:${item.id}`, kind: "approval", title: item.body.action.type, ...common, actionId: item.id };
   }
+  if (!isOpenQuestion(item)) return null;
+  const [first] = askOf(item);
+  const options = !first.multiSelect && first.options.length > 0 ? { options: first.options.map((o) => o.label), header: first.header } : {};
+  return { key: `question:${record.id}:${item.id}`, kind: "question", title: first.question, ...common, questionKey: questionKeyOf(record.id, item), ...options };
+}
+
+export function attentionView(runsDir) {
+  const items = managerRecords(runsDir).flatMap((record) =>
+    readItems(runsDir, record.id).map((item) => attentionItem(record, item)).filter((row) => row !== null));
   const counts = { total: items.length, question: 0, approval: 0, task: 0, review: 0, failed: 0, message: 0 };
   for (const item of items) counts[item.kind] += 1;
   const revision = createHash("sha1").update(items.map((item) => item.key).join("\n")).digest("hex").slice(0, 16);
