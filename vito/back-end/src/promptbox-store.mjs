@@ -24,7 +24,7 @@ export function readItems(runsDir, id) {
     try {
       items.push(JSON.parse(line));
     } catch {
-      break;
+      continue;
     }
   }
   return items;
@@ -40,13 +40,16 @@ export function appendItem(runsDir, id, input) {
   }
   const item = {
     id: randomUUID(),
-    seq: items.length + 1,
+    seq: Math.max(0, ...items.map((i) => i.seq)) + 1,
     kind: input.kind,
     body: input.body,
     createdAt: new Date().toISOString(),
     ...(key === undefined ? {} : { idempotencyKey: key }),
   };
-  appendFileSync(join(dir, "items.ndjson"), `${JSON.stringify(item)}\n`);
+  const file = join(dir, "items.ndjson");
+  const prior = existsSync(file) ? readFileSync(file, "utf8") : "";
+  const torn = prior !== "" && !prior.endsWith("\n");
+  appendFileSync(file, `${torn ? "\n" : ""}${JSON.stringify(item)}\n`);
   return { item, created: true };
 }
 

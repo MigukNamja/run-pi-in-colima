@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeSteward, request, seedEvents, seedRecord } from "./server-fixture.mjs";
@@ -59,6 +59,24 @@ test("prompt box refuses bad input, wrong methods and unknown runs", async () =>
     assert.equal((await post(port, `${base}/messages`, {}, "PUT")).status, 405);
     assert.equal((await post(port, base, {})).status, 405);
     assert.equal((await request(port, "GET", "/api/vito/runs/zz/promptbox")).status, 404);
+  } finally {
+    await steward.close();
+  }
+});
+
+test("prompt box keeps appending after a torn trailing line", async () => {
+  const runs = mkdtempSync(join(tmpdir(), "promptbox-"));
+  seedRecord(runs, "r1", "done");
+  const dir = join(runs, "r1", "promptbox");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "items.ndjson"), `${JSON.stringify({ id: "a", seq: 1, kind: "chat", body: "x" })}\n{"id":"b","se`);
+  const steward = makeSteward({ runsDir: runs });
+  const { port } = await steward.listen();
+  try {
+    const base = "/api/vito/runs/r1/promptbox/messages";
+    assert.equal((await post(port, base, { kind: "chat", body: "y" })).status, 201);
+    const items = JSON.parse((await request(port, "GET", base)).text).items;
+    assert.deepEqual(items.map((i) => i.seq), [1, 2]);
   } finally {
     await steward.close();
   }
