@@ -109,5 +109,5 @@ export function startEgressProxy({ port = 3128, host = "0.0.0.0", logPath, maxBy
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const e = process.env;
-  await startEgressProxy({ port: Number(e.EGRESS_PORT ?? 3128), logPath: e.EGRESS_LOG, maxBytes: Number(e.EGRESS_LOG_MAX_BYTES ?? DEFAULT_MAX_BYTES), keep: Number(e.EGRESS_LOG_KEEP ?? DEFAULT_KEEP) });
+  await startEgressProxy({ port: Number(e.EGRESS_PORT ?? 3128), host: e.EGRESS_HOST ?? "0.0.0.0", logPath: e.EGRESS_LOG, maxBytes: Number(e.EGRESS_LOG_MAX_BYTES ?? DEFAULT_MAX_BYTES), keep: Number(e.EGRESS_LOG_KEEP ?? DEFAULT_KEEP) });
 }

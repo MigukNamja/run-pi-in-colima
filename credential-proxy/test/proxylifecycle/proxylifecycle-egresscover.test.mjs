@@ -62,7 +62,7 @@ test("a log write failure is reported on stderr and does not throw", () => {
 
 test("run as a script, the proxy listens on EGRESS_PORT and logs to EGRESS_LOG", async () => {
   const port = await freePort();
-  const child = spawn(process.execPath, [SCRIPT], { env: { ...process.env, EGRESS_PORT: String(port), EGRESS_LOG: join(tempDir("eg-"), "e.log") }, stdio: "ignore" });
+  const child = spawn(process.execPath, [SCRIPT], { env: { ...process.env, EGRESS_HOST: "127.0.0.1", EGRESS_PORT: String(port), EGRESS_LOG: join(tempDir("eg-"), "e.log") }, stdio: "ignore" });
   let got = "";
   for (let i = 0; i < 200 && !got; i++) {
     got = await rawExchange(port, "CONNECT nohostport HTTP/1.1\r\n\r\n").catch(() => "");
