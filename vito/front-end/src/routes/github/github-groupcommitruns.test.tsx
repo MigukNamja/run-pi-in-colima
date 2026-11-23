@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-
 import { groupCommitRuns, type ThreadRow } from './github'
 import { installGithubHooks } from './github-test-ui'
 

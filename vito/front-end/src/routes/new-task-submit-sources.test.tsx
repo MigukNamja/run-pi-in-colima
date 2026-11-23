@@ -1,7 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-
-
 import { writeDraft } from './new-task-draft'
 import { installNewTaskHooks, requests, serve, renderNewTask, textarea, location, draftSource, pillReady, startTask, postedBody } from './new-task-test-helpers'
 
@@ -20,7 +18,6 @@ describe('submit', () => {
       task: 'Fix the flaky worktree test',
       steps: [{ id: 'task', name: 'om-fix', skill: 'om-fix', prompt: '{{task}}' }],
       autonomous: true,
-      runner: 'pi',
     })
     await waitFor(() => expect(location()).toBe('/tasks/run-9'))
     await waitFor(() =>
@@ -35,7 +32,7 @@ describe('submit', () => {
 
   it('a SKILL run with ui-state unavailable omits skillUsage rather than wiping the map', async () => {
     writeDraft({
-      text: '', source: { source: 'skill', ref: 'om-fix' }, model: null, reasoningEffort: null,
+      text: '', source: { source: 'skill', ref: 'om-fix' }, runner: null, agentProfile: null, model: null, reasoningEffort: null,
       variants: 1, worktree: null, autonomous: null, generateFollowups: null, dispatch: null,
     })
     serve({ createRun: { id: 'run-9' }, uiStateStatus: 404 })
@@ -58,7 +55,7 @@ describe('submit', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Start task' }).hasAttribute('disabled')).toBe(false))
     await startTask()
 
-    expect(postedBody()).toEqual({ task: 'Ship it', workflow: 'fix-and-verify', runner: 'pi' })
+    expect(postedBody()).toEqual({ task: 'Ship it', workflow: 'fix-and-verify' })
     expect(screen.queryByText(/Still loading workflows and skills/)).toBeNull()
   })
 
@@ -91,7 +88,7 @@ describe('submit', () => {
     fireEvent.change(textarea(), { target: { value: 'Ship it' } })
     await startTask()
 
-    expect(postedBody()).toEqual({ task: 'Ship it', workflow: 'fix-and-verify', runner: 'pi' })
+    expect(postedBody()).toEqual({ task: 'Ship it', workflow: 'fix-and-verify' })
   })
 
   it('NO source posts the plain quick-task, records lastTask:null and no recency entry', async () => {
@@ -101,7 +98,7 @@ describe('submit', () => {
     fireEvent.change(textarea(), { target: { value: 'Ship it' } })
     await startTask()
 
-    expect(postedBody()).toEqual({ task: 'Ship it', workflow: 'quick-task', runner: 'pi' })
+    expect(postedBody()).toEqual({ task: 'Ship it', workflow: 'quick-task' })
     await waitFor(() =>
       expect(requests.find((r) => r.method === 'PUT' && r.url === '/api/v1/ui-state')?.body).toEqual({
         lastTask: null,
@@ -109,5 +106,4 @@ describe('submit', () => {
       }),
     )
   })
-
 })

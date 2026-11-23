@@ -1,20 +1,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
 import { resetToasts } from '@/components/ui/toaster'
 import type { ApiRun, RunEvent } from '@open-mercato/cezar-api-client'
-
 import { ThreadView } from './task-thread'
 import { reduceThread } from './thread-state'
 import { EVENTS, renderView, run, transcriptRows } from './task-thread-test-helpers'
 import quotaFailure from './__fixtures__/codex-usage-limit.json'
-import { clearThreadScrollCaches, saveThreadScroll } from './thread-scroll'
-
-afterEach(() => {
-  act(() => resetToasts())
-  cleanup()
-  vi.unstubAllGlobals()
-})
 
 describe('ThreadView', () => {
   it('renders the recorded Codex quota error once across the transcript and footer', () => {
@@ -223,5 +214,4 @@ describe('ThreadView', () => {
       transcriptRows(run('queued')).map((r) => r.key).slice(1),
     )
   })
-
 })

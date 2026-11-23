@@ -2,20 +2,12 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
-
 import { lifecycleQueryKeys } from '@/api/worktree-lifecycle'
 import { resetToasts } from '@/components/ui/toaster'
 import { createQueryClient } from '@/api/query-client'
-
 import { ThreadView } from './task-thread'
 import { reduceThread } from './thread-state'
 import { run } from './task-thread-test-helpers'
-
-afterEach(() => {
-  act(() => resetToasts())
-  cleanup()
-  vi.unstubAllGlobals()
-})
 
 it('shows lifecycle recovery before agent activity and prevents misleading reply controls', async () => {
   const operationId = '11111111-1111-4111-8111-111111111111'

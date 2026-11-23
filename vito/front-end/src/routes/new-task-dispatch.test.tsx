@@ -1,10 +1,8 @@
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-
 import type {
   HealthResponse,
 } from '@open-mercato/cezar-api-client'
-
 import { readDraft } from './new-task-draft'
 import { HEALTH, MODELS } from './new-task-test-fixtures'
 import { installNewTaskHooks, serve, renderNewTask, textarea, pillReady, startTask, postedBody } from './new-task-test-helpers'
@@ -126,32 +124,48 @@ describe('the Dispatch toggle', () => {
     expect((postedBody() as Record<string, unknown>).dispatch).toEqual({ maxSubtasks: 10, inFlight: 2 })
   })
 
-  it('the dispatch settings offer pi as the only subtask runner, with the store as its models', async () => {
-    const toggle = await readyWithDispatch()
+  it('the settings offer the host runners and the model catalog of the chosen subtask runner', async () => {
+    const toggle = await readyWithDispatch({ health: { ...HEALTH_DISPATCH, checks: HEALTH_MULTI.checks }, providerStatus: PROVIDERS_MULTI })
     fireEvent.click(settingsTrigger()!)
     await waitFor(() => expect(settings()).not.toBeNull())
 
-    const runner = screen.getByLabelText('Subtask runner') as HTMLSelectElement
-    expect(Array.from(runner.options).map((o) => o.value)).toEqual(['', 'pi'])
-    const model = () => screen.getByLabelText('Subtask model') as HTMLSelectElement
-    await waitFor(() =>
-      expect(Array.from(model().options).map((o) => o.value)).toEqual([
-        '',
-        ...MODELS.models.map((m) => m.id),
-      ]),
-    )
+    expect(document.querySelector('select[data-slot="dispatch-runner"]')).toBeNull()
+    expect(await selectOptions('Subtask runner')).toEqual(['same as parent', 'claude', 'codex'])
+    expect(await selectOptions('Subtask model')).toEqual(['same as parent', 'opus', 'sonnet'])
 
-    fireEvent.change(model(), { target: { value: 'tensorx/qwen/qwen3.8-2.4t-a95b' } })
-    expect(readDraft().dispatch).toEqual({ model: 'tensorx/qwen/qwen3.8-2.4t-a95b' })
+    await pickSelect('Subtask model', 'sonnet')
+    expect(readDraft().dispatch).toEqual({ model: 'sonnet' })
+    await pickSelect('Subtask runner', 'codex')
+    expect(readDraft().dispatch).toEqual({ runner: 'codex' })
+    await waitFor(async () => expect(await selectOptions('Subtask model')).toEqual(['same as parent', 'gpt-future']))
+    await pickSelect('Subtask model', 'gpt-future')
+    expect(readDraft().dispatch).toEqual({ runner: 'codex', model: 'gpt-future' })
     fireEvent.change(screen.getByLabelText('Budget per subtask'), { target: { value: '2.5' } })
-    expect(readDraft().dispatch).toEqual({ model: 'tensorx/qwen/qwen3.8-2.4t-a95b', budgetUsd: 2.5 })
+    expect(readDraft().dispatch).toEqual({ runner: 'codex', model: 'gpt-future', budgetUsd: 2.5 })
 
     await pickSelect('Subtask runner', 'same as parent')
     expect(readDraft().dispatch).toEqual({ budgetUsd: 2.5 })
+    await waitFor(async () => expect(await selectOptions('Subtask model')).toEqual(['same as parent', 'opus', 'sonnet']))
 
     fireEvent.click(document.querySelector('[data-slot="dispatch-settings-switch"]')!)
     expect(toggle.getAttribute('aria-checked')).toBe('false')
     expect(readDraft().dispatch).toBeNull()
+  })
+
+  it("a Codex subtask under a Claude parent can pin a Codex model, and it rides the body", async () => {
+    await readyWithDispatch({ health: { ...HEALTH_DISPATCH, checks: HEALTH_MULTI.checks }, providerStatus: PROVIDERS_MULTI })
+    fireEvent.click(settingsTrigger()!)
+    await waitFor(() => expect(settings()).not.toBeNull())
+
+    await pickSelect('Subtask runner', 'codex')
+    await waitFor(async () => expect(await selectOptions('Subtask model')).toEqual(['same as parent', 'gpt-future']))
+    await pickSelect('Subtask model', 'gpt-future')
+
+    fireEvent.change(textarea(), { target: { value: 'Fan this out to codex' } })
+    await startTask()
+    const body = postedBody() as Record<string, unknown>
+    expect(body.dispatch).toEqual({ runner: 'codex', model: 'gpt-future' })
+    expect(body).not.toHaveProperty('model')
   })
 
   it('the keyboard reaches the settings with ArrowDown', async () => {

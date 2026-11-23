@@ -1,8 +1,6 @@
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
 import { resetToasts } from '@/components/ui/toaster'
-
 import { ThreadView } from './task-thread'
 import { reduceThread } from './thread-state'
 import { EVENTS, renderView, run } from './task-thread-test-helpers'
@@ -199,5 +197,4 @@ describe('ThreadView', () => {
     expect(footer?.textContent).toBe('Session failed — checks failed')
     expect(footer?.className).toContain('text-danger')
   })
-
 })

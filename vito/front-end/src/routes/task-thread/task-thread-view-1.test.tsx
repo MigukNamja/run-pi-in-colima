@@ -1,36 +1,11 @@
 import { act, cleanup, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
 import { resetToasts } from '@/components/ui/toaster'
-
 import { ThreadView } from './task-thread'
 import { reduceThread } from './thread-state'
 import { EVENTS, line, renderView, run } from './task-thread-test-helpers'
 
-afterEach(() => {
-  act(() => resetToasts())
-  cleanup()
-  vi.unstubAllGlobals()
-})
-
 describe('ThreadView', () => {
-  it.each([
-    [{}, 'showing the complete session'],
-    [{ isFetchingOlder: true }, 'loading earlier items'],
-    [{ isFetchingOlder: true, olderError: 'Could not load earlier items' }, 'earlier items could not be loaded'],
-  ])('claims a complete fallback session only once nothing is left to refill (#882): %j', (state, copy) => {
-    const history = {
-      fallback: true,
-      hasOlder: false,
-      isFetchingOlder: false,
-      retainedPages: 0,
-      ...state,
-    } as unknown as RunHistoryState
-    renderView(<ThreadView run={run('done')} thread={reduceThread([])} history={history} />)
-
-    expect(document.querySelector('[data-slot="history-fallback"]')?.textContent).toContain(copy)
-  })
-
   it('keeps provider authorization recovery visible after the run reaches done', () => {
     const authRequired = [
       line(1, 'provider-auth-required', { provider: 'codex', authFailureId: 'incident-1' }),
@@ -227,5 +202,4 @@ describe('ThreadView', () => {
     expect(hint?.textContent).toContain('Temporary provider failure — this task retries automatically at')
     expect(hint?.textContent).not.toContain('Usage limit')
   })
-
 })

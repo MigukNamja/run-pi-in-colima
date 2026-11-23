@@ -1,7 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-
-
 import { readDraft } from './new-task-draft'
 import { HEALTH } from './new-task-test-fixtures'
 import { installNewTaskHooks, requests, serve, renderNewTask, textarea, location, pillReady, startTask, postedBody } from './new-task-test-helpers'
@@ -168,7 +166,6 @@ it.each(['launched', 'cancelled'] as const)('recovers a terminal %s result witho
   expect(requests.filter(r => r.url.endsWith('/deferred-start'))).toHaveLength(1)
   expect(postedBody()).toBeUndefined()
 })
-
 
 describe('the composer asks one question (design Proposal 5)', () => {
   const row = () => document.querySelector('[data-slot="composer-controls"]') as HTMLElement

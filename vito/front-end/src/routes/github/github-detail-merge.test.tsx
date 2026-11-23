@@ -1,6 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-
 import { PR_137 } from './github-test-fixtures'
 import { jsonResponse, stubFetch } from './github-test-harness'
 import { detail, installGithubHooks, renderAt } from './github-test-ui'

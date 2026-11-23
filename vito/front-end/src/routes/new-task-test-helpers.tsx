@@ -2,7 +2,6 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-
 import { createQueryClient } from '@/api/query-client'
 import type {
   ConfigResponse,
@@ -15,13 +14,39 @@ import type {
   WorkflowsResponse,
 } from '@open-mercato/cezar-api-client'
 import { resetToasts, Toaster } from '@/components/ui/toaster'
-
 import { readDraft, resetDraft, writeDraft } from './new-task-draft'
 import { NewTaskRoute } from './new-task'
 import { HEALTH, PROVIDERS_CONNECTED, SKILLS, WORKFLOWS, REPO, MODELS, CONFIG, WORKSPACE_CONFIG } from './new-task-test-fixtures'
+import type { AgentProfilesResponse } from '@open-mercato/cezar-api-client'
+import { within } from '@testing-library/react'
 
-type Recorded = { method: string; url: string; body?: unknown }
-export let requests: Recorded[]
+export function installNewTaskHooks() {
+  beforeAll(() => {
+    Element.prototype.scrollIntoView = vi.fn()
+  })
+
+  beforeEach(() => {
+    resetDraft()
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+  })
+
+  afterEach(() => {
+    cleanup()
+    resetToasts()
+    vi.unstubAllGlobals()
+  })
+}
+
+export type Recorded = { method: string; url: string; body?: unknown }
+
+let requests: Recorded[]
 
 export function deferredJson<T>() {
   let resolve!: (response: Response) => void
@@ -48,9 +73,6 @@ export function serve(overrides: {
   skills?: Skill[]
   workflows?: WorkflowsResponse
   repo?: RepoResponse
-  /** The live pi model catalog, or a request that never settles (`'pending'`); an error falls
-   *  through to the unmocked 404, which is itself the fallback-path case. */
-  models?: RunnerModelCatalogResponse | (() => Promise<Response>) | 'pending'
   uiState?: Record<string, unknown>
   /** Non-2xx `GET /api/v1/ui-state` answers (the query-errored path: `data` stays undefined). */
   uiStateStatus?: number
@@ -63,6 +85,11 @@ export function serve(overrides: {
   createRunStatus?: number
   /** What `GET /api/v1/launch-key` answers — the bookmarklet auto-start secret. */
   launchKey?: string
+  /** Agent accounts (spec 2026-07-29-agent-profiles). Omitted answers a 404, which is how every
+   *  pre-existing test here keeps a composer with no account pill at all. */
+  agentProfiles?: AgentProfilesResponse
+  /** What `GET …/agent-profiles/:id/status` probes, per account id — read per request. */
+  accountStatus?: Record<string, 'connected' | 'disconnected'>
 } = {}) {
   const data = {
     health: HEALTH,
@@ -73,7 +100,6 @@ export function serve(overrides: {
     skills: SKILLS,
     workflows: WORKFLOWS,
     repo: REPO,
-    models: MODELS as RunnerModelCatalogResponse | (() => Promise<Response>) | 'pending',
     uiState: {},
     uiStateStatus: 200,
     skillsStatus: 200 as number | 'pending',
@@ -104,6 +130,24 @@ export function serve(overrides: {
           ? data.providerStatus()
           : json(data.providerStatus, data.providerStatusStatus)
       }
+      if (url === '/api/v1/models?runner=codex') {
+        return json({
+          runner: 'codex',
+          models: [{
+            id: 'gpt-future',
+            label: 'gpt-future',
+            description: 'Newest',
+            reasoningEfforts: [
+              { id: 'low', description: 'Faster' },
+              { id: 'high', description: 'More thorough' },
+            ],
+          }],
+          source: 'live',
+          stale: false,
+        })
+      }
+      if (url === '/api/v1/models?runner=claude') return json({ runner: 'claude', models: [{ id: 'opus', label: 'opus', description: 'Opus 5', reasoningEfforts: [{ id: 'high', description: '' }, { id: 'max', description: '' }] }, { id: 'sonnet', label: 'sonnet', description: 'Sonnet 5' }], source: 'live', stale: false })
+      if (url === '/api/v1/models?runner=cursor') return json({ runner: 'cursor', models: [{ id: 'composer-2.5', label: 'Composer 2.5', description: '' }], source: 'live', stale: false })
       if (url === '/api/v1/skills') {
         if (data.skillsStatus === 'pending') return new Promise<never>(() => {})
         return json(data.skills, data.skillsStatus)
@@ -113,10 +157,6 @@ export function serve(overrides: {
         return json(data.workflows, data.workflowsStatus)
       }
       if (url === '/api/v1/repo') return json(data.repo)
-      if (url === '/api/v1/models?runner=pi') {
-        if (data.models === 'pending') return new Promise<never>(() => {})
-        return typeof data.models === 'function' ? data.models() : json(data.models)
-      }
       if (url === '/api/v1/launch-key') return json({ key: data.launchKey })
       if (url === '/api/v1/ui-state' && method === 'GET') return json(data.uiState, data.uiStateStatus)
       if (url === '/api/v1/ui-state' && method === 'PUT') return json(body ?? {})
@@ -126,14 +166,21 @@ export function serve(overrides: {
           ? data.config()
           : json({ ...CONFIG, ...data.config })
       if (url === '/api/v1/config' && method === 'PUT')
-        return json({ baseBranch: (body as { baseBranch: string | null }).baseBranch, defaultRunner: 'pi' })
+        return json({ baseBranch: (body as { baseBranch: string | null }).baseBranch, defaultRunner: 'claude' })
       if (url === '/api/v1/workspace/config' && method === 'GET') return json(data.workspaceConfig)
+      if (url === '/api/v1/workspace/agent-profiles' && method === 'GET' && data.agentProfiles) {
+        return json(data.agentProfiles)
+      }
+      const accountStatus = url.match(/^\/api\/v1\/workspace\/agent-profiles\/([^/?]+)\/status/)
+      if (accountStatus && data.accountStatus?.[accountStatus[1]!]) {
+        return json({ status: { provider: 'claude', status: data.accountStatus[accountStatus[1]!], profileId: accountStatus[1] } })
+      }
       return json({ error: `unmocked ${method} ${url}` }, 404)
     }),
   )
 }
 
-function LocationProbe() {
+export function LocationProbe() {
   const location = useLocation()
   return <output data-testid="location">{location.pathname + location.search}</output>
 }
@@ -169,7 +216,9 @@ export const paste = (target: HTMLTextAreaElement, files: File[]) =>
   })
 
 export const attachmentChips = () => screen.queryAllByLabelText(/^Remove /)
+
 export const sourcePill = () => screen.getByRole('button', { name: 'Choose a skill or workflow' })
+
 export const location = () => screen.getByTestId('location').textContent
 
 /** Seed the composer draft with a picked source — the ONLY thing that preselects one now.
@@ -194,26 +243,50 @@ export const startTask = async () => {
 
 export const postedBody = () => requests.find((r) => r.method === 'POST' && r.url === '/api/v1/runs')?.body
 
-export function installNewTaskHooks() {
-  beforeAll(() => {
-    Element.prototype.scrollIntoView = vi.fn()
-  })
+export const optionsPanel = () => document.querySelector('[data-slot="composer-options"]') as HTMLElement | null
 
-  beforeEach(() => {
-    resetDraft()
-    vi.stubGlobal(
-      'ResizeObserver',
-      class {
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-      },
-    )
-  })
+export async function openOptions(): Promise<HTMLElement> {
+  if (!optionsPanel()) {
+    fireEvent.click(screen.getByRole('button', { name: 'Options' }))
+    await waitFor(() => expect(optionsPanel()).not.toBeNull())
+  }
+  return optionsPanel()!
+}
 
-  afterEach(() => {
-    cleanup()
-    resetToasts()
-    vi.unstubAllGlobals()
-  })
+/** Pick a row of a menu pill by its label. */
+export async function pickPill(slot: string, label: string) {
+  fireEvent.pointerDown(document.querySelector(`[data-slot="${slot}"]`) as HTMLElement)
+  const options = await screen.findAllByRole('menuitemradio')
+  fireEvent.click(options.find((o) => o.textContent?.includes(label)) as HTMLElement)
+  await waitFor(() => expect(screen.queryAllByRole('menuitemradio')).toHaveLength(0))
+}
+
+/** The panel's own copy of a row picker — the row's copy sits OUTSIDE the popover, so a pointer
+ *  on it dismisses the panel (as any outside click should). */
+export const inPanel = (name: string) => within(optionsPanel()!).getByRole('button', { name })
+
+export const isolationPill = () => document.querySelector('[data-slot="isolation-pill"]') as HTMLButtonElement | null
+
+export const modePill = () => document.querySelector('[data-slot="mode-pill"]') as HTMLButtonElement | null
+
+/** The "Start" row: the schedule menu lives inside Options now. */
+export async function openScheduleMenu() {
+  await openOptions()
+  fireEvent.click(screen.getByRole('button', { name: 'Choose task start time' }))
+}
+
+/** The dispatch settings' Selects (the repo's, not native): read the offered labels, pick one. */
+export async function selectOptions(label: string): Promise<string[]> {
+  fireEvent.click(screen.getByLabelText(label))
+  const options = await screen.findAllByRole('option')
+  const labels = options.map((o) => o.textContent ?? '')
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+  await waitFor(() => expect(screen.queryAllByRole('option')).toHaveLength(0))
+  return labels
+}
+
+export async function pickSelect(label: string, option: string) {
+  fireEvent.click(screen.getByLabelText(label))
+  fireEvent.click(await screen.findByRole('option', { name: option }))
+  await waitFor(() => expect(screen.queryAllByRole('option')).toHaveLength(0))
 }

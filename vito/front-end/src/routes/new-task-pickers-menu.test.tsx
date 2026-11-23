@@ -1,7 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-
-
 import { resetDraft } from './new-task-draft'
 import { HEALTH_NO_GIT, REPO, REPO_NO_GIT } from './new-task-test-fixtures'
 import { installNewTaskHooks, requests, serve, renderNewTask, textarea, sourcePill, draftSource, pillReady, startTask, postedBody } from './new-task-test-helpers'

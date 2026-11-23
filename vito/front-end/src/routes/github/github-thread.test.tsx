@@ -1,8 +1,6 @@
 import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-
 import type { GithubCommentsData } from '@open-mercato/cezar-api-client'
-
 import { COMMENT_IMAGE, COMMENT_TEXT, ISSUE_142, REVIEW_CHANGES } from './github-test-fixtures'
 import { jsonResponse, stubFetch } from './github-test-harness'
 import { detail, installGithubHooks, renderAt } from './github-test-ui'
@@ -13,7 +11,9 @@ describe('the comment thread', () => {
   const thread = (kind: 'issue' | 'pr', n: number, data: GithubCommentsData) => ({
     [`GET /api/v1/github/comments/${kind}/${n}`]: () => jsonResponse(data),
   })
+
   const threadSection = () => document.querySelector('[data-slot="gh-thread"]')
+
   const entries = () => [...document.querySelectorAll<HTMLElement>('[data-slot="gh-thread-entry"]')]
 
   it('renders an "Activity · N comments" section with each body through the markdown pipeline', async () => {

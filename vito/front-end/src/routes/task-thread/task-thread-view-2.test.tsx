@@ -2,21 +2,30 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
 import { resetToasts } from '@/components/ui/toaster'
 import { createQueryClient } from '@/api/query-client'
-
 import { ThreadView } from './task-thread'
 import { reduceThread } from './thread-state'
 import { EVENTS, renderView, run } from './task-thread-test-helpers'
 
-afterEach(() => {
-  act(() => resetToasts())
-  cleanup()
-  vi.unstubAllGlobals()
-})
-
 describe('ThreadView', () => {
+  it.each([
+    [{}, 'showing the complete session'],
+    [{ isFetchingOlder: true }, 'loading earlier items'],
+    [{ isFetchingOlder: true, olderError: 'Could not load earlier items' }, 'earlier items could not be loaded'],
+  ])('claims a complete fallback session only once nothing is left to refill (#882): %j', (state, copy) => {
+    const history = {
+      fallback: true,
+      hasOlder: false,
+      isFetchingOlder: false,
+      retainedPages: 0,
+      ...state,
+    } as unknown as RunHistoryState
+    renderView(<ThreadView run={run('done')} thread={reduceThread([])} history={history} />)
+
+    expect(document.querySelector('[data-slot="history-fallback"]')?.textContent).toContain(copy)
+  })
+
   it('failed by a usage limit → the dock says when it resumes itself, and links the setting', () => {
     renderView(
       <ThreadView
@@ -183,5 +192,4 @@ describe('ThreadView', () => {
     expect(textarea.placeholder).toBe('Add to the prompt — sent when the run starts…')
     expect(screen.queryByRole('link', { name: 'Configure providers' })).toBeNull()
   })
-
 })

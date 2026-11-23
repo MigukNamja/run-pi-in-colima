@@ -30,6 +30,7 @@ describe('preview tab', () => {
  *  (the same shape `WorkflowSteps` keeps), so a test that toggles it must not poison the shared
  *  `r1` fixture every other test in this file renders. */
 let detailsRunSeq = 0
+
 const freshRunId = () => `details-r${++detailsRunSeq}`
 
 describe('phone line 2 (#765, redesigned)', () => {

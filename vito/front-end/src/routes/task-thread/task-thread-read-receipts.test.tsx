@@ -2,19 +2,11 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
 import { resetToasts } from '@/components/ui/toaster'
 import { createQueryClient } from '@/api/query-client'
 import type { ApiRun } from '@open-mercato/cezar-api-client'
-
 import { TaskThreadRoute } from './task-thread'
 import { historyBodyFor, run } from './task-thread-test-helpers'
-
-afterEach(() => {
-  act(() => resetToasts())
-  cleanup()
-  vi.unstubAllGlobals()
-})
 
 /**
  * Read receipts through the real route (#unread-done-items, #775). These drive the whole loop —

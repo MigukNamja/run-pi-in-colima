@@ -11,6 +11,11 @@ import { installGlobalEventsHooks, FakeEventSource, runRecord, BOOT, stampedRun,
 installGlobalEventsHooks()
 
 describe('useGlobalEvents — reconcile doctrine', () => {
+  /** The keys a reconcile must reach. */
+  function invalidatedKeys(spy: { mock: { calls: unknown[][] } }): unknown[] {
+    return spy.mock.calls.map((call) => (call[0] as { queryKey: unknown }).queryKey)
+  }
+
   it('does not reconcile on the first open — the queries are already fetching', () => {
     const invalidate = vi.spyOn(client, 'invalidateQueries')
     const { source } = mount()

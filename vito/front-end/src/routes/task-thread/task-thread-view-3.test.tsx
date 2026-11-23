@@ -2,19 +2,11 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
 import { Toaster, resetToasts } from '@/components/ui/toaster'
 import { createQueryClient } from '@/api/query-client'
-
 import { ThreadView } from './task-thread'
 import { reduceThread } from './thread-state'
 import { EVENTS, renderView, run } from './task-thread-test-helpers'
-
-afterEach(() => {
-  act(() => resetToasts())
-  cleanup()
-  vi.unstubAllGlobals()
-})
 
 describe('ThreadView', () => {
   it('keeps a waiting composer enabled when a retrying current step uses a usable provider', async () => {
@@ -195,5 +187,4 @@ describe('ThreadView', () => {
     const toastEl = document.querySelector('[data-slot="toast"]')
     expect(toastEl?.textContent ?? '').not.toContain('run is still active')
   })
-
 })

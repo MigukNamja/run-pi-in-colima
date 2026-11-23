@@ -1,9 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-
 import type { WorkflowsResponse } from '@open-mercato/cezar-api-client'
 import { githubTaskRef } from '@/lib/github-task'
-
 import { readFollowupPrompt, readFollowupSelection, writeFollowupSelection } from './hand-to-agent-draft'
 import { ISSUE_139, ISSUE_142 } from './github-test-fixtures'
 import { jsonResponse, stubFetch } from './github-test-harness'

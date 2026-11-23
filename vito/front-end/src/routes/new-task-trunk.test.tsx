@@ -1,11 +1,9 @@
 import { fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-
 import type {
   ConfigResponse,
   Skill,
 } from '@open-mercato/cezar-api-client'
-
 import { SKILLS } from './new-task-test-fixtures'
 import { installNewTaskHooks, serve, renderNewTask, textarea, pillReady, startTask, postedBody } from './new-task-test-helpers'
 

@@ -1,16 +1,8 @@
 import { act, cleanup, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
 import { resetToasts } from '@/components/ui/toaster'
-
 import { TaskThreadRoute } from './task-thread'
 import { historyBodyFor, renderRoute, run } from './task-thread-test-helpers'
-
-afterEach(() => {
-  act(() => resetToasts())
-  cleanup()
-  vi.unstubAllGlobals()
-})
 
 describe('TaskThreadRoute', () => {
   it('is honestly loading while /api/v1/runs/:id has not answered', () => {

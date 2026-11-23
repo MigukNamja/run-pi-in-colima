@@ -1,4 +1,4 @@
-import { previewSettingsKey, StartTimePicker, type StartChoice } from '@/components/start-time-picker'
+import { previewSettingsKey, StartTimePopover, useStartTimePicker, type StartChoice } from '@/components/start-time-picker'
 import { ApiError, createDeferredStart } from '@/api/client'
 import { deferredCreateInputSchema } from '@open-mercato/cezar-api-client'
 import { markScheduledTasks } from '@/lib/scheduled-tasks-gate'
@@ -6,7 +6,6 @@ import { automationsQueryKey } from './automations/use-automations'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   CheckIcon,
-  ChevronDownIcon,
   Clock3Icon,
   FileTextIcon,
   FlaskConicalIcon,
@@ -35,21 +34,22 @@ import {
   useWorkspaceUiState,
   useWorkflows,
 } from '@/api/queries'
-import type {
-  AttachmentEntry,
-  DispatchIntent,
-  DeferredCreateInput,
-  ProjectListEntry,
-  RepoResponse,
+import {
+  type AttachmentEntry,
+  type DispatchIntent,
+  type DeferredCreateInput,
+  type ProjectListEntry,
+  type RepoResponse,
 } from '@open-mercato/cezar-api-client'
 import { TwinkleBackdrop } from '@/components/centered-state'
 import { Composer, type ComposerHandle } from '@/components/composer/composer'
+import type { ComposerOptionRow } from '@/components/composer/composer-options'
 import { ComposerTips } from '@/components/composer-tips'
 import { DispatchToggle } from '@/components/dispatch-toggle'
 import { ghostChip, useOnboardingWrite } from '@/components/onboarding-kit'
-import { PickerPill, chevron, chipClass } from '@/components/picker-pill'
+import { PickerPill, chevron, chipClass, modelPillClass } from '@/components/picker-pill'
 import { PromptTemplateMenu } from '@/components/prompt-template-menu'
-import { ReasoningEffortPill } from '@/components/reasoning-effort-pill'
+import { ReasoningEffortPill, reasoningEffortOffered } from '@/components/reasoning-effort-pill'
 import { SourcePill } from '@/components/source-pill'
 import {
   Command,
@@ -83,17 +83,21 @@ import {
 import {
   clearStartedDraft,
   autoLandsUnreviewed,
+  composerOptionsSummary,
   composerRunModeNote,
   explicitWorktreeFor,
   handOffComposition,
   readAttachments,
   readDraft,
+  resetDraftOptions,
   resolveComposerRunMode,
+  type ComposerRunModeInput,
   writeAttachments,
   writeDraft,
   type NewTaskDraft,
 } from './new-task-draft'
 import {
+  RUNNERS,
   buildCreateRunBody,
   modelsForRunner,
   modelCatalogStatus,
@@ -132,11 +136,19 @@ function saveScheduleRecovery(key: string, request: DeferredCreateInput | null) 
   } catch {  }
 }
 
+/** The last segment of a repo path — the project's name when the registry has not answered. */
+function basename(path: string | undefined): string | undefined {
+  const last = path?.replace(/[\\/]+$/, '').split(/[\\/]/).pop()
+  return last || undefined
+}
+
 /**
  * `/new` — the full-screen new-task hero (spec §"New task (full-screen, #386)"), in the
  * onboarding grammar since spec 2026-10-26-first-run-onboarding § Composer: a large light title
- * on a plain surface, the composer card with the picker pill row below the textarea, the
- * suggestion chips of the welcome page underneath, and one or two composer tips per visit.
+ * on a plain surface, the composer card asking ONE question (design Proposal 5): the prompt,
+ * then one row of three value pills — where it runs, what runs, who runs it — and everything
+ * else behind "Options ⌄", remembered per project; the suggestion chips of the welcome page
+ * underneath, and one or two composer tips per visit.
  * This route also owns the saved-bookmarklet contract (spec 011, BACKWARD_COMPATIBILITY.md):
  * a full document load of `/new?skill=&ref=&auto=1&key=` auto-starts a run unattended when the
  * key matches `GET /api/launch-key`, and only prefills otherwise — `handleDeepLink()` in
@@ -152,6 +164,7 @@ export function NewTaskRoute() {
   const projects = useProjects()
 
   const [deepLink] = useState(() => parseNewTaskParams(search))
+  const [requestedRunner] = useState(() => RUNNERS.find((entry) => entry.id === search.get('runner'))?.id)
 
   const health = useHealth()
   const workflows = useWorkflows()
@@ -168,6 +181,7 @@ export function NewTaskRoute() {
     const stored = readDraft(draftProjectId)
     return {
       ...stored,
+      ...(requestedRunner ? { runner: requestedRunner, agentProfile: null, model: null, reasoningEffort: null } : {}),
       ...(deepLink.ref !== '' ? { text: deepLink.ref } : {}),
       ...(deepLink.skill !== ''
         ? { source: { source: 'skill', ref: deepLink.skill } as TaskSource }
@@ -255,6 +269,7 @@ export function NewTaskRoute() {
           ? `pi cannot start: ${piRow.hint}`
           : 'pi is not ready to start on this host.'
   const runner = providersReady ? 'pi' : null
+  const displayRunner = 'pi'
   const defaultRunner = config.data?.defaultRunner
   const catalog = useRunnerModels('pi')
   const modelsLocked = config.data?.modelsLocked === true
@@ -311,7 +326,7 @@ export function NewTaskRoute() {
 
   const worktreeForced = variants > 1 || dispatchOn
 
-  const runMode = resolveComposerRunMode({
+  const runModeInput: ComposerRunModeInput = {
     hasGit,
     variants,
     explicitAutonomous: draft.autonomous,
@@ -330,6 +345,14 @@ export function NewTaskRoute() {
       ?? true,
     source: source?.source ?? 'workflow',
     dispatch: dispatchOn,
+  }
+  const runMode = resolveComposerRunMode(runModeInput)
+  const defaultRunMode = resolveComposerRunMode({
+    ...runModeInput,
+    variants: 1,
+    explicitAutonomous: null,
+    explicitWorktree: null,
+    dispatch: false,
   })
   const askOn = askWanted && !dispatchOn && variants <= 1
   const worktreeOn = runMode.worktree && !askOn
@@ -503,6 +526,21 @@ export function NewTaskRoute() {
   const schedulingDisabledReason = images.length ? 'Remove attachments to schedule this task.' : deepLink.todo ? 'Tasks linked to a todo can only start now.' : health.data?.capabilities?.automations !== true ? 'Scheduling is disabled on this server.' : undefined
   const previewTask = taskBody(draft.text, images)
   const scheduleReady = !schedulingDisabledReason && !!startChoice?.preview && Date.parse(startChoice.preview.notBefore) > Date.now() && startChoice.settingsKey === previewSettingsKey(previewTask)
+  const schedule = useStartTimePicker({
+    task: previewTask,
+    value: startChoice,
+    onChange: setStartChoice,
+    disabledReason: schedulingDisabledReason,
+    onBlockedChange: setScheduleBlocked,
+    onLabelChange: setScheduleLabel,
+    open: scheduleOpen,
+    onOpenChange: setScheduleOpen,
+  })
+  const [optionsOpen, setOptionsOpen] = useState(false)
+  const openSchedule = () => {
+    setOptionsOpen(true)
+    setScheduleOpen(true)
+  }
   const submit = async (text: string, submitted: AttachmentEntry[]) => {
     if (scheduleRequest.current) throw new Error('Recover the original schedule before starting another task.')
     if (!providersReady || runner === null) {
@@ -534,6 +572,192 @@ export function NewTaskRoute() {
     void queryClient.invalidateQueries({ queryKey: queryKeys.runs.all })
     navigate(startedRunPath(created))
   }
+
+  const projectName =
+    projectList.find((project) => project.id === (urlProjectId ?? projects.data?.bootProject))?.name
+    ?? basename(health.data?.repoRoot ?? repo.data?.info?.root)
+    ?? urlProjectId
+    ?? 'this project'
+  const baseBranch = repo.data?.info ? repo.data.baseBranch ?? repo.data.info.branch : undefined
+  const modelLabel = models.find((m) => m.id === model)?.label ?? 'auto'
+  /** ONE `agent · model` chip: the runner pill and the model pill joined at the hip. */
+  const enginePill = (
+    <span data-slot="engine-pill" className="inline-flex min-w-0 max-w-full items-center">
+      <PickerPill
+        slot="model-pill"
+        ariaLabel="Model"
+        label={modelLabel}
+        value={model}
+        disabled={!providersReady}
+        readOnly={modelsLocked}
+        className={modelPillClass}
+        hint={modelLabel}
+        disabledHint={
+          modelsLocked
+            ? 'Model selection is locked to native coding-agent settings.'
+            : undefined
+        }
+        onPick={(next) => update({ model: next, reasoningEffort: null })}
+        options={models.map((m) => ({ value: m.id, label: m.label, desc: m.desc }))}
+        searchPlaceholder="Search models…"
+        status={modelCatalogStatus(displayRunner, catalog.data, catalog.isError)}
+      />
+    </span>
+  )
+  const sourcePill = (
+    <SourcePill
+      source={source}
+      ready={sourcesReady}
+      skills={skillList}
+      skillUsage={skillUsage}
+      workflows={workflowList}
+      onPick={(next) => update({ source: next })}
+    />
+  )
+  const effortOffered = runner !== null && reasoningEffortOffered(displayRunner, model, reasoningEfforts)
+  const isolationShown = worktreeToggleShown && (!askOn || dispatchAvailable)
+  const optionsSummary = composerOptionsSummary({
+    variants,
+    autonomous: autonomousOn,
+    defaultAutonomous: defaultRunMode.autonomous,
+    worktree: worktreeOn,
+    defaultWorktree: defaultRunMode.worktree,
+    isolationChoosable: hasGit && !askOn && !worktreeForced,
+    dispatch: dispatchOn,
+    effort: effortOffered && draft.reasoningEffort ? reasoningEffort : null,
+  })
+  const optionRows: ComposerOptionRow[] = [
+    { id: 'source', label: 'Skill · workflow', control: sourcePill },
+    {
+      id: 'variants',
+      label: 'Variants',
+      control: (
+        <PickerPill
+          slot="variants-pill"
+          ariaLabel="Parallel variants"
+          label={variants > 1 ? `×${variants} variants` : '×1'}
+          value={String(variants)}
+          onPick={(next) => update({ variants: Number(next) })}
+          disabled={!hasGit}
+          hint="How many times to run this task in parallel — each variant gets its own worktree, and you pick the diff you keep. ×1 runs it once."
+          disabledHint="Parallel variants need a git repository — each variant runs in its own worktree."
+          options={[
+            { value: '1', label: '×1', desc: 'One run' },
+            { value: '2', label: '×2 variants', desc: 'Two competing runs — pick the diff you keep' },
+            { value: '3', label: '×3 variants', desc: 'Three competing runs — pick the diff you keep' },
+          ]}
+        />
+      ),
+    },
+    { id: 'engine', label: 'Agent · model', control: enginePill },
+    ...(effortOffered
+      ? [{
+          id: 'effort',
+          label: 'Effort',
+          control: (
+            <ReasoningEffortPill
+              runner={displayRunner}
+              model={model}
+              value={reasoningEffort}
+              options={reasoningEfforts}
+              disabled={!providersReady}
+              modelsLocked={modelsLocked}
+              onPick={(next) => update({ reasoningEffort: next || null })}
+              bare
+            />
+          ),
+        }]
+      : []),
+    ...(isolationShown
+      ? [{
+          id: 'isolation',
+          label: 'Isolation',
+          wide: true,
+          control: (
+            <>
+              {askOn ? null : (
+                <PickerPill
+                  slot="isolation-pill"
+                  ariaLabel="Isolation"
+                  label={worktreeOn ? 'worktree' : 'in place'}
+                  value={worktreeOn ? 'worktree' : 'in-place'}
+                  disabled={worktreeForced}
+                  hint="Where the agent works: an isolated worktree on its own branch, or the repo working tree"
+                  disabledHint={
+                    dispatchOn
+                      ? "Dispatch forks this task's commits — subtasks need a worktree"
+                      : 'Parallel variants always use isolated worktrees'
+                  }
+                  onPick={(next) =>
+                    update({ worktree: next === 'worktree', worktreeBasis: config.data?.taskWorkspace ?? 'default' })
+                  }
+                  options={[
+                    { value: 'worktree', label: 'worktree', desc: 'An isolated worktree on its own branch — review everything before it lands' },
+                    { value: 'in-place', label: 'in place', desc: 'The repo working tree — your checkout is modified directly' },
+                  ]}
+                />
+              )}
+              {!worktreeOn && !askOn ? (
+                <NewBranchToggle
+                  on={draft.newBranch === true}
+                  name={draft.branchName ?? ''}
+                  onChange={(on) => update({ newBranch: on })}
+                  onNameChange={(branchName) => update({ branchName })}
+                />
+              ) : null}
+              <DispatchToggle
+                available={dispatchAvailable}
+                value={dispatch}
+                onChange={changeDispatch}
+                onSettingsOpenChange={setDispatchSettingsOpen}
+                runners={runners}
+                parentRunner={displayRunner}
+                parentModels={models}
+              />
+            </>
+          ),
+        }]
+      : []),
+    {
+      id: 'mode',
+      label: 'Mode',
+      control: (
+        <>
+          <PickerPill
+            slot="mode-pill"
+            ariaLabel="Mode"
+            label={autonomousOn ? 'autonomous' : 'supervised'}
+            value={autonomousOn ? 'autonomous' : 'supervised'}
+            hint="Whether the agent pauses for you or runs to completion on its own"
+            onPick={(next) => update({ autonomous: next === 'autonomous' })}
+            options={[
+              { value: 'supervised', label: 'supervised', desc: 'Pauses when the agent needs you — nothing lands without your review' },
+              { value: 'autonomous', label: 'autonomous', desc: 'Runs to completion without pausing for you' },
+            ]}
+          />
+          {askOffered ? (
+            <AskToggle on={askOn} auto={draft.readOnly === undefined} onChange={(on) => update({ readOnly: on })} />
+          ) : null}
+        </>
+      ),
+    },
+    ...(followupsToggleShown
+      ? [{
+          id: 'followups',
+          label: 'Follow-ups',
+          control: (
+            <GenerateFollowupsToggle
+              on={generateFollowupsOn}
+              onChange={(on) => update({ generateFollowups: on })}
+            />
+          ),
+        }]
+      : []),
+    ...(repo.data?.info
+      ? [{ id: 'base', label: 'Base branch', control: <BaseBranchPill repo={repo.data} /> }]
+      : []),
+    { id: 'start', label: 'Start', control: <StartTimePopover state={schedule} trigger="chip" /> },
+  ]
 
   if (autoStarting) {
     return (
@@ -573,6 +797,7 @@ export function NewTaskRoute() {
               autonomous: autonomousOn,
               newBranch: draft.newBranch,
               readOnly: askOn,
+              variants,
               autoLand: config.data?.landing === 'auto' && config.data.landingBlocked === null,
             })}
           </p>
@@ -604,24 +829,44 @@ export function NewTaskRoute() {
           placeholder="Describe a task for the agent — / for skills…"
           ariaLabel="Describe a task for the agent"
           sendAriaLabel={startChoice ? 'Schedule task' : 'Start task'}
-          sendLabel={startChoice ? 'Schedule task' : undefined}
+          sendLabel={startChoice ? 'Schedule task' : 'Start'}
           submitDisabled={!!scheduleRecovery || recovering || !sourcesReady || (!!startChoice && !scheduleReady)}
           disabled={!providersReady}
           disabledReason={startRefusal()}
           autocompleteSkills
           sendShortcut="↵"
-          sendMenu={
-            <StartTimePicker task={previewTask} value={startChoice} onChange={setStartChoice}
-              disabledReason={schedulingDisabledReason} onBlockedChange={setScheduleBlocked}
-              onLabelChange={setScheduleLabel} open={scheduleOpen} onOpenChange={setScheduleOpen} />
-          }
+          options={{
+            eyebrow: `Options · remembered for ${projectName}`,
+            rows: optionRows,
+            open: optionsOpen,
+            onOpenChange: (open) => {
+              setOptionsOpen(open)
+              if (!open) setScheduleOpen(false)
+            },
+            onOpenAutoFocus: (event) => {
+              if (scheduleOpen) event.preventDefault()
+            },
+            onReset: () => {
+              resetDraftOptions(draftProjectId)
+              setDraft(readDraft(draftProjectId))
+              setStartChoice(null)
+            },
+            summary: optionsSummary,
+          }}
           footerStart={
             <>
+              {}
+              <PromptTemplateMenu
+                templates={templates}
+                iconOnly
+                onInsert={(text) => composerRef.current?.insertAtCaret(text)}
+              />
               {}
               {projectList.length > 1 && urlProjectId !== undefined ? (
                 <ProjectPill
                   projects={projectList}
                   projectId={urlProjectId}
+                  base={baseBranch}
                   onPick={(next) => {
                     const result = handOffComposition(draftProjectId, scopeKeyOf(next))
                     if (!result.moved && result.reason === 'destination-busy') {
@@ -638,120 +883,28 @@ export function NewTaskRoute() {
                     navigate(`/p/${encodeURIComponent(next)}/new`, { replace: true })
                   }}
                 />
-              ) : null}
-              <SourcePill
-                source={source}
-                ready={sourcesReady}
-                skills={skillList}
-                skillUsage={skillUsage}
-                workflows={workflowList}
-                onPick={(next) => update({ source: next })}
-              />
-              <PickerPill
-                slot="model-pill"
-                ariaLabel="Model"
-                label={models.find((m) => m.id === model)?.label ?? 'auto'}
-                value={model}
-                disabled={!providersReady}
-                readOnly={modelsLocked}
-                disabledHint={
-                  modelsLocked
-                    ? 'Model selection is locked to native coding-agent settings.'
-                    : undefined
-                }
-                onPick={(next) => update({ model: next, reasoningEffort: null })}
-                options={models.map((m) => ({ value: m.id, label: m.label, desc: m.desc }))}
-                status={modelCatalogStatus('pi', catalog.data, catalog.isError)}
-              />
-              <ReasoningEffortPill
-                runner="pi"
-                model={model}
-                value={reasoningEffort}
-                options={reasoningEfforts}
-                disabled={!providersReady}
-                modelsLocked={modelsLocked}
-                onPick={(next) => update({ reasoningEffort: next || null })}
-              />
-              <PickerPill
-                slot="variants-pill"
-                ariaLabel="Parallel variants"
-                label={variants > 1 ? `×${variants} variants` : '×1'}
-                value={String(variants)}
-                onPick={(next) => update({ variants: Number(next) })}
-                disabled={!hasGit}
-                hint="How many times to run this task in parallel — each variant gets its own worktree, and you pick the diff you keep. ×1 runs it once."
-                disabledHint="Parallel variants need a git repository — each variant runs in its own worktree."
-                options={[
-                  { value: '1', label: '×1', desc: 'One run' },
-                  { value: '2', label: '×2 variants', desc: 'Two competing runs — pick the diff you keep' },
-                  { value: '3', label: '×3 variants', desc: 'Three competing runs — pick the diff you keep' },
-                ]}
-              />
-              {}
-              <PillDivider />
-              {askOffered ? (
-                <AskToggle on={askOn} auto={draft.readOnly === undefined} onChange={(on) => update({ readOnly: on })} />
-              ) : null}
-              {worktreeToggleShown && !askOn ? (
-                <WorktreeToggle
-                  on={worktreeOn}
-                  disabled={worktreeForced}
-                  disabledReason={
-                    dispatchOn
-                      ? "Dispatch forks this task's commits — subtasks need a worktree"
-                      : 'Parallel variants always use isolated worktrees'
-                  }
-                  onChange={(on) => update({ worktree: on, worktreeBasis: config.data?.taskWorkspace ?? 'default' })}
-                />
-              ) : null}
-              {worktreeToggleShown && !worktreeOn && !askOn ? (
-                <NewBranchToggle
-                  on={draft.newBranch === true}
-                  name={draft.branchName ?? ''}
-                  onChange={(on) => update({ newBranch: on })}
-                  onNameChange={(branchName) => update({ branchName })}
-                />
-              ) : null}
-              <AutonomousToggle
-                on={autonomousOn}
-                onChange={(on) => update({ autonomous: on })}
-              />
-              {followupsToggleShown ? (
-                <GenerateFollowupsToggle
-                  on={generateFollowupsOn}
-                  onChange={(on) => update({ generateFollowups: on })}
-                />
-              ) : null}
-              {templates.length > 0 || dispatchAvailable ? <PillDivider /> : null}
-              {}
-              <PromptTemplateMenu
-                templates={templates}
-                iconOnly
-                onInsert={(text) => composerRef.current?.insertAtCaret(text)}
-              />
-              <DispatchToggle
-                available={dispatchAvailable}
-                value={dispatch}
-                onChange={changeDispatch}
-                onSettingsOpenChange={setDispatchSettingsOpen}
-                runners={runners}
-                parentRunner="pi"
-                parentModels={models}
-              />
-              {repo.data?.info ? <PillDivider /> : null}
-              {repo.data ? <BaseBranchPill repo={repo.data} /> : null}
-              {selectedSkill?.interactive && (draft.autonomous === null || draft.worktree === null) ? (
-                <p className="basis-full text-xs text-muted-foreground" data-slot="interactive-skill-hint">
-                  This skill recommends an interactive run in the current checkout. You can change either setting.
-                </p>
-              ) : null}
+              ) : (
+                <span
+                  data-slot="project-chip"
+                  title="Which project this task runs in — and the branch its worktree forks from"
+                  className={cn(chipClass, 'cursor-default hover:bg-card hover:text-muted-foreground')}
+                >
+                  <FolderOpenIcon aria-hidden="true" className="size-3 shrink-0 text-soft-foreground" />
+                  <span className="max-w-48 truncate">
+                    {projectName}
+                    {baseBranch ? ` · from ${baseBranch}` : ''}
+                  </span>
+                </span>
+              )}
+              {sourcePill}
+              {enginePill}
             </>
           }
           footerEnd={
             <>
               {startChoice && scheduleLabel && !scheduleBlocked ? (
                 <button type="button" data-slot="schedule-summary" title={scheduleLabel.title}
-                  onClick={() => setScheduleOpen(true)}
+                  onClick={openSchedule}
                   className="flex max-w-[16rem] items-center gap-1 truncate rounded-md px-1.5 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
                   <Clock3Icon aria-hidden="true" className="size-3.5 shrink-0" />
                   <span className="truncate">{scheduleLabel.text}</span>
@@ -774,6 +927,13 @@ export function NewTaskRoute() {
             </>
           }
         />
+
+        {}
+        {selectedSkill?.interactive && (draft.autonomous === null || draft.worktree === null) ? (
+          <p data-slot="interactive-skill-hint" className="mt-2 px-1 text-label text-muted-foreground">
+            This skill recommends an interactive run in the current checkout. You can change either setting in Options.
+          </p>
+        ) : null}
 
         {dispatchOn && (dispatchSettingsOpen || dispatchHintFlash) ? (
           <p
@@ -802,11 +962,6 @@ export function NewTaskRoute() {
   )
 }
 
-/** The thin seam between the footer's pill clusters. Hidden on phones, where the row wraps. */
-function PillDivider() {
-  return <span aria-hidden="true" className="mx-0.5 h-3.5 w-px shrink-0 bg-border max-md:hidden" />
-}
-
 /** The Ask chip (spec 2026-10-20-trunk-based-projects): a read-only question about the
  *  checkout — no branch, no lease, nothing lands. */
 function AskToggle({ on, auto, onChange }: { on: boolean; auto: boolean; onChange: (on: boolean) => void }) {
@@ -830,46 +985,6 @@ function AskToggle({ on, auto, onChange }: { on: boolean; auto: boolean; onChang
         <SquareIcon aria-hidden="true" className="size-3 shrink-0 text-soft-foreground" />
       )}
       Ask
-    </button>
-  )
-}
-
-/** Worktree opt-out toggle (#worktree-toggle): a checkbox-style chip for ordinary runs.
- *  Checked = isolated worktree (the default); unchecked = run in the repo working tree. */
-function WorktreeToggle({
-  on,
-  disabled,
-  disabledReason,
-  onChange,
-}: {
-  on: boolean
-  disabled?: boolean
-  disabledReason?: string
-  onChange: (on: boolean) => void
-}) {
-  return (
-    <button
-      type="button"
-      role="checkbox"
-      aria-checked={on}
-      disabled={disabled}
-      data-slot="worktree-toggle"
-      onClick={() => onChange(!on)}
-      title={
-        disabled
-          ? disabledReason
-          : on
-          ? 'Runs in an isolated worktree — uncheck to run in the repo working tree'
-          : 'Runs in the repo working tree — check to isolate in a worktree'
-      }
-      className={cn(chipClass, on && 'border-primary/60 text-foreground')}
-    >
-      {on ? (
-        <CheckIcon aria-hidden="true" className="size-3 shrink-0 text-primary" />
-      ) : (
-        <SquareIcon aria-hidden="true" className="size-3 shrink-0 text-soft-foreground" />
-      )}
-      Worktree
     </button>
   )
 }
@@ -920,44 +1035,6 @@ function NewBranchToggle({
         />
       ) : null}
     </span>
-  )
-}
-
-/** Autonomous toggle (#autonomous): checked = the run never pauses for you, auto-continuing
- *  until the agent is done. No "needs you" is ever raised. */
-function AutonomousToggle({
-  on,
-  disabled,
-  onChange,
-}: {
-  on: boolean
-  disabled?: boolean
-  onChange: (on: boolean) => void
-}) {
-  return (
-    <button
-      type="button"
-      role="checkbox"
-      aria-checked={on}
-      disabled={disabled}
-      data-slot="autonomous-toggle"
-      onClick={() => onChange(!on)}
-      title={
-        disabled
-          ? 'Plan-first runs are interactive — autonomous is unavailable'
-          : on
-            ? 'Autonomous — the agent runs to completion without pausing for you'
-            : 'Runs interactively — check to let the agent finish without pausing for you'
-      }
-      className={cn(chipClass, on && !disabled && 'border-primary/60 text-foreground')}
-    >
-      {on ? (
-        <CheckIcon aria-hidden="true" className="size-3 shrink-0 text-primary" />
-      ) : (
-        <SquareIcon aria-hidden="true" className="size-3 shrink-0 text-soft-foreground" />
-      )}
-      Autonomous
-    </button>
   )
 }
 
@@ -1039,10 +1116,13 @@ function matchProjects(
 function ProjectPill({
   projects,
   projectId,
+  base,
   onPick,
 }: {
   projects: readonly ProjectListEntry[]
   projectId: string
+  /** The branch a worktree forks from — `cezar · from main`, the pill answering "where". */
+  base?: string
   onPick: (projectId: string) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -1068,7 +1148,10 @@ function ProjectPill({
         >
           <FolderOpenIcon aria-hidden="true" className="size-3 shrink-0 text-soft-foreground" />
           {}
-          <span className="max-w-40 truncate">{selected?.name ?? projectId}</span>
+          <span className="max-w-48 truncate">
+            {selected?.name ?? projectId}
+            {base ? ` · from ${base}` : ''}
+          </span>
           {chevron}
         </button>
       </PopoverTrigger>
@@ -1145,7 +1228,7 @@ function BaseBranchPill({ repo }: { repo: RepoResponse }) {
     <PickerPill
       slot="base-pill"
       ariaLabel="Base branch"
-      label={<span className="text-meta">base: {current}</span>}
+      label={<span className="font-mono text-meta">{current}</span>}
       value={repo.baseBranch ?? ''}
       onPick={(value) => mutation.mutate(value === '' ? null : value)}
       searchPlaceholder="Search branches…"

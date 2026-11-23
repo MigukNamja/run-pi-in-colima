@@ -1,6 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-
 import { PR_137, THREAD } from './github-test-fixtures'
 import { jsonResponse, stubFetch } from './github-test-harness'
 import { detail, installGithubHooks, renderAt } from './github-test-ui'
@@ -18,7 +17,6 @@ it('/github/prs/:n/changes renders PR-only file review navigation and completene
   expect(listed).toContainEqual([expect.stringContaining('src/new.ts'), 'src/new.ts'])
 
 })
-
 
 /** A run record carrying only what reference resolution reads. */
 function refRun(id: string, createdAt: string, over: Record<string, unknown> = {}) {

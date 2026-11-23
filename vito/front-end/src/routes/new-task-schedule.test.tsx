@@ -1,7 +1,5 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { expect, it } from 'vitest'
-
-
 import { HEALTH } from './new-task-test-fixtures'
 import { installNewTaskHooks, requests, deferredJson, serve, renderNewTask, textarea, pillReady } from './new-task-test-helpers'
 

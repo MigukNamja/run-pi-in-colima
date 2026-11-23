@@ -1,50 +1,8 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-
-
 import { installNewTaskHooks, requests, serve, renderNewTask, textarea, pngFile, paste, attachmentChips, location, pillReady, startTask, postedBody } from './new-task-test-helpers'
 
 installNewTaskHooks()
-const optionsPanel = () => document.querySelector('[data-slot="composer-options"]') as HTMLElement | null
-async function openOptions(): Promise<HTMLElement> {
-  if (!optionsPanel()) {
-    fireEvent.click(screen.getByRole('button', { name: 'Options' }))
-    await waitFor(() => expect(optionsPanel()).not.toBeNull())
-  }
-  return optionsPanel()!
-}
-/** Pick a row of a menu pill by its label. */
-async function pickPill(slot: string, label: string) {
-  fireEvent.pointerDown(document.querySelector(`[data-slot="${slot}"]`) as HTMLElement)
-  const options = await screen.findAllByRole('menuitemradio')
-  fireEvent.click(options.find((o) => o.textContent?.includes(label)) as HTMLElement)
-  await waitFor(() => expect(screen.queryAllByRole('menuitemradio')).toHaveLength(0))
-}
-/** The panel's own copy of a row picker — the row's copy sits OUTSIDE the popover, so a pointer
- *  on it dismisses the panel (as any outside click should). */
-const inPanel = (name: string) => within(optionsPanel()!).getByRole('button', { name })
-const isolationPill = () => document.querySelector('[data-slot="isolation-pill"]') as HTMLButtonElement | null
-const modePill = () => document.querySelector('[data-slot="mode-pill"]') as HTMLButtonElement | null
-/** The "Start" row: the schedule menu lives inside Options now. */
-async function openScheduleMenu() {
-  await openOptions()
-  fireEvent.click(screen.getByRole('button', { name: 'Choose task start time' }))
-}
-/** The dispatch settings' Selects (the repo's, not native): read the offered labels, pick one. */
-async function selectOptions(label: string): Promise<string[]> {
-  fireEvent.click(screen.getByLabelText(label))
-  const options = await screen.findAllByRole('option')
-  const labels = options.map((o) => o.textContent ?? '')
-  fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
-  await waitFor(() => expect(screen.queryAllByRole('option')).toHaveLength(0))
-  return labels
-}
-async function pickSelect(label: string, option: string) {
-  fireEvent.click(screen.getByLabelText(label))
-  fireEvent.click(await screen.findByRole('option', { name: option }))
-  await waitFor(() => expect(screen.queryAllByRole('option')).toHaveLength(0))
-}
-
 
 describe('the hero surface', () => {
   it('prefills Cursor from the connection page without starting a task or keeping another runner\'s model', async () => {

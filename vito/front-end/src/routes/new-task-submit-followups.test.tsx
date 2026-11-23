@@ -1,10 +1,8 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-
 import type {
   HealthResponse,
 } from '@open-mercato/cezar-api-client'
-
 import { HEALTH, SKILLS, WORKFLOWS } from './new-task-test-fixtures'
 import { installNewTaskHooks, requests, serve, renderNewTask, textarea, draftSource, pillReady, startTask, postedBody } from './new-task-test-helpers'
 
@@ -63,6 +61,7 @@ describe('submit', () => {
     ...HEALTH,
     capabilities: { localHandoff: true, terminal: false, designMode: false, tokenMetrics: true, tokenUsageMetrics: true, costMetrics: true, followups: false, phonePairing: false, singleProject: false, automations: false, webhooks: false, dispatch: false },
   }
+
   const followupsToggle = () =>
     document.querySelector('[data-slot="generate-followups-toggle"]')
 
@@ -104,5 +103,4 @@ describe('submit', () => {
       .map((r) => r.body as Record<string, unknown>)
     for (const body of persisted) expect(body).not.toHaveProperty('lastGenerateFollowups')
   })
-
 })

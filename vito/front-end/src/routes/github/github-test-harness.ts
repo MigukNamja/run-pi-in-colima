@@ -1,7 +1,5 @@
 import { vi } from 'vitest'
-
 import type { HealthResponse, Runner } from '@open-mercato/cezar-api-client'
-
 import { GITHUB, PROVIDERS_CONNECTED, SKILLS, type SentRequest, THREAD, WORKFLOWS } from './github-test-fixtures'
 
 export const jsonResponse = (body: unknown, status = 200) =>
@@ -95,5 +93,6 @@ export const health = (backends: readonly Runner[]): HealthResponse => ({
 
 /** More than one installed backend — the only state that shows the runner pill. */
 export const MULTI_BACKEND = () => jsonResponse(health(['claude', 'codex']))
+
 /** Exactly one installed backend — a real single-backend host, not merely absent health. */
 export const SINGLE_BACKEND = () => jsonResponse(health(['claude']))
