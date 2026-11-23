@@ -86,3 +86,20 @@ test("manager routes reject unknown managers, non-object bodies and bad optional
     await steward.close();
   }
 });
+
+test("manager routes refuse a non-object body, an unknown manager, and pass optional fields", async () => {
+  const runs = mkdtempSync(join(tmpdir(), "managers-"));
+  const steward = makeSteward({ runsDir: runs, mode: "hang" });
+  const { port } = await steward.listen();
+  seedRecord(runs, "m1", "running");
+  try {
+    assert.equal((await post(port, steward, "tasks", [1])).status, 400);
+    assert.equal((await post(port, steward, "tasks", { task: "t", model: "", })).status, 400);
+    const ok = await post(port, steward, "tasks", { task: "t", model: "m", base: "main" });
+    assert.equal(ok.status, 202);
+    const missing = await request(port, "POST", "/api/vito/managers/ghost/tasks", { headers: asManager(steward), body: "{}", token: false });
+    assert.equal(missing.status, 404);
+  } finally {
+    await steward.close();
+  }
+});
