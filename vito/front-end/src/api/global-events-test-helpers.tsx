@@ -7,7 +7,6 @@ import { QueryClientProvider, QueryObserver, type QueryClient } from '@tanstack/
 import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
 import { createUsageStore, type UsageStore } from './events'
 import { GlobalEventsProvider, RECONCILE_TIMEOUT_MS, useGlobalEvents, useRunUsage, useUsage } from './global-events'
 import { setApiScope, WORKSPACE_RUN_EVENT_OMITTED_KEYS } from '@open-mercato/cezar-api-client'
@@ -15,6 +14,30 @@ import { createQueryClient } from './query-client'
 import { queryKeys, useProviderStatus, useRuns, useTodos, workspaceQueryKeys } from './queries'
 import { HIDDEN_STREAM_GRACE_MS, RUN_EVENT_BATCH_MS } from './run-events'
 import type { ApiRun, ProviderStatusResponse, RunRecord } from '@open-mercato/cezar-api-client'
+
+export function installGlobalEventsHooks(): void {
+  beforeEach(() => {
+    FakeEventSource.instances = []
+    vi.stubGlobal('EventSource', FakeEventSource)
+    vi.stubGlobal('fetch', vi.fn())
+    client = createQueryClient()
+    usage = createUsageStore()
+    client.setQueryData(queryKeys.health, { bootProject: BOOT })
+    setVisibility('visible')
+  })
+
+  afterEach(() => {
+    cleanup()
+    setApiScope(null)
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+}
+
+/** The keys a reconcile must reach. */
+export function invalidatedKeys(spy: { mock: { calls: unknown[][] } }): unknown[] {
+  return spy.mock.calls.map((call) => (call[0] as { queryKey: unknown }).queryKey)
+}
 
 /**
  * jsdom ships no EventSource at all (it is not in its supported-API set), so there is nothing to
@@ -24,7 +47,7 @@ import type { ApiRun, ProviderStatusResponse, RunRecord } from '@open-mercato/ce
  * It implements only what the hook touches, and adds the levers the hook cannot: emit a message,
  * complete the connection, drop it the two ways a real one drops.
  */
-export class FakeEventSource {
+class FakeEventSource {
   static instances: FakeEventSource[] = []
   static get last(): FakeEventSource {
     const instance = FakeEventSource.instances.at(-1)
@@ -136,8 +159,9 @@ export async function flushRunEvents(): Promise<void> {
   })
 }
 
-export let client: QueryClient
-export let usage: UsageStore
+let client: QueryClient
+
+let usage: UsageStore
 
 export function wrapper({ children }: { children: ReactNode }) {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>
@@ -169,28 +193,4 @@ export function deferredResponse() {
     resolve = resolvePromise
   })
   return { promise, resolve }
-}
-
-export function installGlobalEventsHooks(): void {
-  beforeEach(() => {
-    FakeEventSource.instances = []
-    vi.stubGlobal('EventSource', FakeEventSource)
-    vi.stubGlobal('fetch', vi.fn())
-    client = createQueryClient()
-    usage = createUsageStore()
-    client.setQueryData(queryKeys.health, { bootProject: BOOT })
-    setVisibility('visible')
-  })
-
-  afterEach(() => {
-    cleanup()
-    setApiScope(null)
-    vi.unstubAllGlobals()
-    vi.useRealTimers()
-  })
-}
-
-/** The keys a reconcile must reach. */
-export function invalidatedKeys(spy: { mock: { calls: unknown[][] } }): unknown[] {
-  return spy.mock.calls.map((call) => (call[0] as { queryKey: unknown }).queryKey)
 }

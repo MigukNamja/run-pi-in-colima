@@ -1,8 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-
 import type { GithubData, GithubItem } from '@open-mercato/cezar-api-client'
-
 import { GITHUB, ISSUE_142, PR_137 } from './github-test-fixtures'
 import { health, jsonResponse, stubFetch } from './github-test-harness'
 import { detail, installGithubHooks, renderAt, rows } from './github-test-ui'
@@ -43,6 +41,8 @@ describe('the GitHub tab lists', () => {
     await waitFor(() => expect(rows()).toHaveLength(2))
     expect(rows().map((row) => row.dataset.number)).toEqual(['142', '139'])
     expect(rows()[0]?.getAttribute('href')).toBe('/github/issues/142')
+    expect(rows()[0]?.getAttribute('title')).toBe('Drag into the composer to prefill a task')
+
 
     expect(rows()[0]?.getAttribute('aria-current')).toBe('page')
     await waitFor(() => expect(detail()?.textContent).toContain('Login form drops session'))

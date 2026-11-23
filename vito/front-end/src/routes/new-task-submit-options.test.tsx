@@ -1,10 +1,8 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-
 import type {
   Skill,
 } from '@open-mercato/cezar-api-client'
-
 import { resetDraft } from './new-task-draft'
 import { WORKFLOWS, WORKSPACE_CONFIG } from './new-task-test-fixtures'
 import { installNewTaskHooks, requests, serve, renderNewTask, textarea, location, draftSource, pillReady, startTask, postedBody } from './new-task-test-helpers'
@@ -37,7 +35,7 @@ describe('submit', () => {
           workflows: {
             workflows: [
               ...WORKFLOWS.workflows,
-              { name: 'one-step', source: 'file', steps: [{ id: 'task', name: 'Task', prompt: '{{task}}' }] },
+              { name: 'one-step', source: 'file', capabilities: { push: true, openPr: true, postToGithub: true }, steps: [{ id: 'task', name: 'Task', prompt: '{{task}}' }] },
             ],
             issues: [],
           },
@@ -53,9 +51,9 @@ describe('submit', () => {
       serve(testCase.overrides)
       renderNewTask()
       await pillReady(testCase.label)
-      const worktree = document.querySelector('[data-slot="worktree-toggle"]') as HTMLButtonElement
-      fireEvent.click(worktree)
-      expect(worktree.getAttribute('aria-checked')).toBe('false')
+      await openOptions()
+      await pickPill('isolation-pill', 'in place')
+      expect(isolationPill()?.textContent).toContain('in place')
       fireEvent.change(textarea(), { target: { value: `Run ${testCase.label} in place` } })
       await startTask()
       expect(postedBody()).toMatchObject({ ...testCase.expected, worktree: false })
@@ -74,8 +72,8 @@ describe('submit', () => {
     })
     renderNewTask()
     await pillReady()
-    const worktree = document.querySelector('[data-slot="worktree-toggle"]') as HTMLButtonElement
-    expect(worktree.getAttribute('aria-checked')).toBe('false')
+    await openOptions()
+    expect(isolationPill()?.textContent).toContain('in place')
     fireEvent.change(textarea(), { target: { value: 'Use the environment seed' } })
     await startTask()
     expect(postedBody()).toMatchObject({ workflow: 'quick-task', worktree: false })
@@ -88,9 +86,10 @@ describe('submit', () => {
 
     fireEvent.pointerDown(document.querySelector('[data-slot="model-pill"]') as HTMLElement)
     let options = await screen.findAllByRole('menuitemradio')
-    fireEvent.click(options.find((o) => o.textContent?.includes('claude-sonnet-5')) as HTMLElement)
+    fireEvent.click(options.find((o) => o.textContent?.includes('sonnet')) as HTMLElement)
     await waitFor(() => expect(screen.queryAllByRole('menuitemradio')).toHaveLength(0))
 
+    await openOptions()
     fireEvent.pointerDown(document.querySelector('[data-slot="variants-pill"]') as HTMLElement)
     options = await screen.findAllByRole('menuitemradio')
     fireEvent.click(options.find((o) => o.textContent?.includes('×2')) as HTMLElement)
@@ -104,17 +103,18 @@ describe('submit', () => {
     expect(postedBody()).toEqual({
       task: 'Race two attempts',
       workflow: 'quick-task',
-      model: 'anthropic/claude-sonnet-5',
+      model: 'sonnet',
       variants: 2,
-      runner: 'pi',
     })
     await waitFor(() => expect(location()).toBe('/tasks/v-a'))
   })
 
   it('shows a locked native default but omits it from the direct run request', async () => {
+    writeDraft({ ...readDraft(), model: 'opus' })
     serve({
+      providerStatus: PROVIDERS_MULTI,
       config: {
-        defaultModels: { pi: 'greenpt/glm-5.3-flash' },
+        defaultModels: { claude: 'native-sonnet', codex: 'gpt-5.6-codex' },
         modelsLocked: true,
       },
     })
@@ -122,33 +122,65 @@ describe('submit', () => {
     await pillReady()
 
     const modelPill = document.querySelector('[data-slot="model-pill"]') as HTMLElement
-    await waitFor(() => expect(modelPill.textContent).toContain('GLMv5.3f'))
+    expect(modelPill.textContent).toContain('native-sonnet')
+    expect(modelPill.textContent).not.toContain('opus')
     expect(modelPill.tagName).toBe('SPAN')
     expect(modelPill.querySelector('svg')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Model' })).toBeNull()
+
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Runner' }))
+    const runnerOptions = await screen.findAllByRole('menuitemradio')
+    fireEvent.click(runnerOptions.find((option) => option.textContent?.includes('Codex')) as HTMLElement)
+    await waitFor(() => expect(modelPill.textContent).toContain('gpt-5.6-codex'))
 
     fireEvent.change(textarea(), { target: { value: 'Use native settings' } })
     await startTask()
     expect(postedBody()).toEqual({
       task: 'Use native settings',
       workflow: 'quick-task',
-      runner: 'pi',
+      runner: 'codex',
     })
   })
 
-  it('always sends runner:"pi" — the composer never asks which agent', async () => {
+  it('single-backend hosts omit `runner` when it matches the server default', async () => {
     serve()
     renderNewTask()
     await pillReady()
-    fireEvent.change(textarea(), { target: { value: 'the one runner' } })
+    fireEvent.change(textarea(), { target: { value: 'no runner key' } })
     await startTask()
-    expect((postedBody() as Record<string, unknown>).runner).toBe('pi')
+    expect((postedBody() as Record<string, unknown>).runner).toBeUndefined()
+  })
+
+  it('uses the active project default rather than the boot project health default', async () => {
+    serve({ health: { ...HEALTH, defaultRunner: 'codex' }, config: { defaultRunner: 'claude' } })
+    renderNewTask()
+    await pillReady()
+    fireEvent.change(textarea(), { target: { value: 'follow the project default' } })
+    await startTask()
+    expect((postedBody() as Record<string, unknown>).runner).toBeUndefined()
+  })
+
+  it('sends an explicit runner pick when boot health claims that runner is the default', async () => {
+    serve({
+      health: { ...HEALTH_MULTI, defaultRunner: 'codex' },
+      config: { defaultRunner: 'claude' },
+      providerStatus: PROVIDERS_MULTI,
+    })
+    renderNewTask()
+    await pillReady()
+    fireEvent.pointerDown(document.querySelector('[data-slot="runner-pill"]') as HTMLElement)
+    const options = await screen.findAllByRole('menuitemradio')
+    fireEvent.click(options.find((option) => option.textContent?.includes('codex')) as HTMLElement)
+    fireEvent.change(textarea(), { target: { value: 'pin codex' } })
+    await startTask()
+    expect(postedBody()).toMatchObject({ runner: 'codex' })
   })
 
   it('defaults follow-up generation on, but posts and remembers an explicit opt-out', async () => {
     serve()
     renderNewTask()
     await pillReady()
+    await openOptions()
     const toggle = document.querySelector(
       '[data-slot="generate-followups-toggle"]',
     ) as HTMLButtonElement
@@ -171,11 +203,11 @@ describe('submit', () => {
     serve({ uiState: { lastGenerateFollowups: false } })
     renderNewTask()
     await pillReady()
+    await openOptions()
     expect(
       document
         .querySelector('[data-slot="generate-followups-toggle"]')
         ?.getAttribute('aria-checked'),
     ).toBe('false')
   })
-
 })

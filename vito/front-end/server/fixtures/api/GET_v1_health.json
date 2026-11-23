@@ -90,7 +90,8 @@
     "dispatch": true,
     "tokenMetrics": true,
     "tokenUsageMetrics": true,
-    "costMetrics": true
+    "costMetrics": true,
+    "phonePairing": false
   },
   "projects": [
     {

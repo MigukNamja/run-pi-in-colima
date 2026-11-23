@@ -1,8 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-
 import type { ProviderStatusResponse } from '@open-mercato/cezar-api-client'
-
 import { readFollowupSelection } from './hand-to-agent-draft'
 import { PROVIDERS_MULTI, PROVIDERS_NONE } from './github-test-fixtures'
 import { MULTI_BACKEND, SINGLE_BACKEND, health, jsonResponse, stubFetch } from './github-test-harness'

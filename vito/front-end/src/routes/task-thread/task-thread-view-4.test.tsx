@@ -1,19 +1,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
 import { resetToasts } from '@/components/ui/toaster'
 import type { ApiRun, RunEvent } from '@open-mercato/cezar-api-client'
-
 import { ThreadView } from './task-thread'
 import { reduceThread } from './thread-state'
 import { EVENTS, renderView, run, transcriptRows } from './task-thread-test-helpers'
 import quotaFailure from './__fixtures__/codex-usage-limit.json'
-
-afterEach(() => {
-  act(() => resetToasts())
-  cleanup()
-  vi.unstubAllGlobals()
-})
 
 describe('ThreadView', () => {
   it('renders the recorded Codex quota error once across the transcript and footer', () => {
@@ -51,7 +43,7 @@ describe('ThreadView', () => {
     expect(document.querySelector('[data-slot="footer-continue"]')).toBeNull()
   })
 
-  it('an idle-closed run says so without a failure, and its Continue is still the action', async () => {
+  it('a legacy idle-closed run reads as a quiet closed session, not a failure', () => {
     renderView(
       <ThreadView
         run={run('failed', {
@@ -65,9 +57,10 @@ describe('ThreadView', () => {
       />,
     )
     const footer = document.querySelector('[data-slot="thread-footer"]') as HTMLElement
-    expect(footer.textContent).toContain('Closed after inactivity — Continue to pick it up')
+    expect(footer.textContent).toContain('Session closed')
     expect(footer.textContent).not.toContain('Session failed')
-    await waitFor(() => expect(document.querySelector('[data-slot="footer-continue"]')).not.toBeNull())
+    expect(footer.textContent).not.toContain('inactivity')
+    expect(document.querySelector('[data-slot="outcome-card"]')?.getAttribute('data-kind')).toBe('idle')
   })
 
   it('the same advice stays plain text when there is no session to continue', () => {
@@ -82,6 +75,7 @@ describe('ThreadView', () => {
   })
 
   it('closed but resumable → the composer stays enabled, and sending is Continue', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
     renderView(
       <ThreadView
         run={run('done', {
@@ -98,8 +92,8 @@ describe('ThreadView', () => {
     expect((screen.getByLabelText('Continue') as HTMLButtonElement).disabled).toBe(false)
     expect(document.querySelector('[data-slot="follow-up-engine"]')).not.toBeNull()
 
-    fireEvent.pointerDown(screen.getAllByRole('button', { name: /^Agent:/ })[0]!)
-    const badgeMenu = await screen.findByRole('menu')
+    fireEvent.click(screen.getByRole('button', { name: /^Agent:/ }))
+    const badgeMenu = await screen.findByRole('dialog')
     const headerModel = badgeMenu.querySelector(
       '[data-slot="agent-badge-engine-picker"] [data-slot="follow-up-model-pill"]',
     ) as HTMLElement
@@ -111,7 +105,53 @@ describe('ThreadView', () => {
       expect(opus).toBeDefined()
     })
     fireEvent.click(opus as HTMLElement)
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     await waitFor(() => expect(screen.getByRole('button', { name: 'Model' }).textContent).toContain('opus'))
+  })
+
+  it('the usage chip sits in the dock, right-aligned under the composer, carrying the continuation picker', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+    renderView(
+      <ThreadView
+        run={run('done', {
+          runner: 'codex',
+          model: 'gpt-5.2-codex',
+          inputTokens: 24_600,
+          outputTokens: 2_400,
+          costUsd: 0.83,
+          steps: [
+            { id: 'task', name: 'Do the task', kind: 'agent', status: 'done', iterations: 1, tokensUsed: 0, sessionId: 's-1' },
+          ],
+        })}
+        thread={reduceThread(EVENTS)}
+      />,
+    )
+    const dock = document.querySelector('[data-slot="thread-dock"]') as HTMLElement
+    const badge = dock.querySelector('[data-slot="session-usage"] [data-slot="agent-badge"]') as HTMLElement
+    expect(badge).not.toBeNull()
+    expect(badge.querySelector('[data-slot="usage-summary"]')?.textContent).toBe('24.6k in · 2.4k out · $0.83')
+    const composer = dock.querySelector('[data-slot="composer"]') as HTMLElement
+    expect(composer.compareDocumentPosition(badge) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(document.querySelector('[data-slot="run-header"] [data-slot="agent-badge"]')).toBeNull()
+    const textarea = screen.getByLabelText('Reply to the agent') as HTMLTextAreaElement
+    await waitFor(() => expect(textarea.disabled).toBe(false))
+    fireEvent.click(badge)
+    const details = await screen.findByRole('dialog')
+    expect(details.querySelector('[data-slot="agent-badge-engine-picker"] [data-slot="follow-up-model-pill"]')).not.toBeNull()
+  })
+
+  it('shows a legacy run’s reported model from the current context without its start on the visible page', () => {
+    const session = line(1, 'session.started', { sessionId: 's1', backend: 'claude', model: 'claude-opus-5' })
+    renderView(
+      <ThreadView
+        run={run('done', { runner: 'claude' })}
+        thread={reduceThread(EVENTS.slice(2))}
+        currentThread={reduceThread([session])}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: 'Agent: claude, model auto → claude-opus-5' })).toBeTruthy()
   })
 
   /** #472 — stacked messages render as their own bubbles, after the task. */
@@ -174,5 +214,4 @@ describe('ThreadView', () => {
       transcriptRows(run('queued')).map((r) => r.key).slice(1),
     )
   })
-
 })

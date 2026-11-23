@@ -29,7 +29,7 @@ export function GithubUnavailable({
             </Button>
           }
         >
-          <p className="text-xs leading-relaxed text-soft-foreground">
+          <p className="text-label leading-relaxed text-muted-foreground">
             The tab needs the <span className="font-mono">gh</span> CLI, logged in (
             <span className="font-mono">gh auth login</span>), and a repo with a GitHub remote.
             Everything else in the cockpit works without it.

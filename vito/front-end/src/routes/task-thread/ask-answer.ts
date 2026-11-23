@@ -119,6 +119,8 @@ export function useAskAnswer(
   projectId?: string,
   /** `message_sent`'s label: what the message is, for telemetry's closed set. */
   surface: 'ask_answer' | 'git_step' = 'ask_answer',
+  /** The card being answered: the server closes exactly that ask (Questions inbox). */
+  askRequestId?: string,
 ): AskAnswerDelivery {
   const sendMessage = useSendMessage(run.id, projectId)
   const resume = useContinueRun(run.id, projectId)
@@ -149,7 +151,7 @@ export function useAskAnswer(
     if (!existingProvider.usable) {
       return Promise.reject(new Error(existingProvider.reason ?? 'The run provider is unavailable.'))
     }
-    return resume.mutateAsync({ text }).then((result) => {
+    return resume.mutateAsync({ text, ...(askRequestId ? { askRequestId } : {}) }).then((result) => {
       trackMessageSent(surface)
       return result
     })
@@ -166,7 +168,7 @@ export function useAskAnswer(
         return undefined
       }
       try {
-        await sendMessage.mutateAsync({ text })
+        await sendMessage.mutateAsync({ text, ...(askRequestId ? { askRequestId } : {}) })
         trackMessageSent(surface)
       } catch (sendError) {
         if (

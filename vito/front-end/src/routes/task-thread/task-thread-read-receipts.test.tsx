@@ -2,19 +2,11 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
 import { resetToasts } from '@/components/ui/toaster'
 import { createQueryClient } from '@/api/query-client'
 import type { ApiRun } from '@open-mercato/cezar-api-client'
-
 import { TaskThreadRoute } from './task-thread'
 import { historyBodyFor, run } from './task-thread-test-helpers'
-
-afterEach(() => {
-  act(() => resetToasts())
-  cleanup()
-  vi.unstubAllGlobals()
-})
 
 /**
  * Read receipts through the real route (#unread-done-items, #775). These drive the whole loop —
@@ -172,20 +164,27 @@ describe('TaskThreadRoute — read receipts', () => {
     visit('r1')
     await clickMarkUnread()
     await waitFor(() => expect(currentRecord().seenAt).toBeUndefined())
-    fireEvent.click(await screen.findByRole('button', { name: 'Mark read' }))
+    fireEvent.click(await headerMenuItem('Mark read'))
     await waitFor(() => expect(posted(sent, '/api/v1/runs/r1/read')).toBe(1))
-    expect(await screen.findByRole('button', { name: 'Mark unread' })).not.toBeNull()
+    expect(await headerMenuItem('Mark unread')).not.toBeNull()
   })
 
   it('the control appears as soon as opening the task has marked it read', async () => {
     const { sent } = stubReceiptServer(run('done', { finishedAt: FINISHED_AT }))
     visit('r1')
     await waitFor(() => expect(posted(sent, '/api/v1/runs/r1/read')).toBe(1))
-    expect(await screen.findByRole('button', { name: 'Mark unread' })).not.toBeNull()
+    expect(await headerMenuItem('Mark unread')).not.toBeNull()
   })
 })
 
-/** Mark unread is an icon of its own among the task actions. */
+/** A row of the header's ⋯ menu (the palette's actions), the menu opened on the way. */
+async function headerMenuItem(name: string): Promise<HTMLElement> {
+  fireEvent.pointerDown(await screen.findByRole('button', { name: 'More actions' }))
+  const menu = await screen.findByRole('menu')
+  return waitFor(() => within(menu).getByRole('menuitem', { name }))
+}
+
+/** Mark unread is a row of the header's ⋯ menu. */
 async function clickMarkUnread(): Promise<void> {
-  fireEvent.click(await screen.findByRole('button', { name: 'Mark unread' }))
+  fireEvent.click(await headerMenuItem('Mark unread'))
 }

@@ -4,7 +4,7 @@ import { getGithubRefStatus } from './client'
 import { type GithubRefStatusData } from '@open-mercato/cezar-api-client'
 import { queryKeys } from './queries-keys'
 import { type ReferenceStatusRequest, type ReferenceStatusEntry, type ReferenceStatusLookup } from './queries-ref-status-types'
-import { rememberedStatuses, rememberStatus, rememberedConflicts, rememberConflict } from './queries-ref-status-store'
+import { rememberedStatuses, rememberStatus, rememberedConflicts, rememberConflict, rememberedKinds, rememberKind } from './queries-ref-status-store'
 import { refStatusRecheckAfter, refStatusKey } from './queries-ref-status-helpers'
 import { askedRefs, groupReferences, resolveEntry, type LearnedStatus } from './queries-ref-status-entry'
 
@@ -62,8 +62,9 @@ export function useReferenceStatuses(
   }, [groups, results.map((result) => `${result.dataUpdatedAt}:${result.status}`).join(',')])
 
   useEffect(() => {
-    for (const { key, status, conflicting } of learned) {
+    for (const { key, status, conflicting, kind } of learned) {
       rememberStatus(key, status)
+      rememberKind(key, kind)
       if (conflicting !== undefined) rememberConflict(key, conflicting)
     }
   }, [learned])
@@ -74,10 +75,12 @@ export function useReferenceStatuses(
       const current = byRef.get(key)
       if (current) return current
       const remembered = rememberedStatuses.get(key)
+      const kind = rememberedKinds.get(key)
       return {
         state: 'idle',
         ...(remembered ? { status: remembered } : {}),
         ...(rememberedConflicts.has(key) ? { conflicting: true } : {}),
+        ...(kind ? { kind } : {}),
       }
     },
     [byRef],

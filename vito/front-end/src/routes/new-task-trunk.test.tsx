@@ -1,11 +1,9 @@
 import { fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-
 import type {
   ConfigResponse,
   Skill,
 } from '@open-mercato/cezar-api-client'
-
 import { SKILLS } from './new-task-test-fixtures'
 import { installNewTaskHooks, serve, renderNewTask, textarea, pillReady, startTask, postedBody } from './new-task-test-helpers'
 
@@ -46,8 +44,9 @@ describe('trunk-based projects (spec 2026-10-20-trunk-based-projects)', () => {
     renderNewTask()
     await pillReady('ingest')
     fireEvent.change(textarea(), { target: { value: "what's open with Daniel?" } })
+    await openOptions()
     await waitFor(() => expect(document.querySelector('[data-slot="ask-toggle"]')?.getAttribute('aria-checked')).toBe('true'))
-    expect(document.querySelector('[data-slot="worktree-toggle"]')).toBeNull()
+    expect(isolationPill()).toBeNull()
     await startTask()
     expect(postedBody()).toMatchObject({ readOnly: true, steps: [{ skill: 'ask' }] })
     expect(postedBody()).not.toHaveProperty('worktree')
@@ -58,16 +57,17 @@ describe('trunk-based projects (spec 2026-10-20-trunk-based-projects)', () => {
     serve({ config: TRUNK_CONFIG, skills: TRUNK_SKILLS })
     renderNewTask()
     await pillReady('ingest')
-    const chip = () => document.querySelector('[data-slot="worktree-toggle"]')
-    expect(chip()?.getAttribute('aria-checked')).toBe('false')
-    fireEvent.click(chip() as HTMLButtonElement)
-    await waitFor(() => expect(chip()?.getAttribute('aria-checked')).toBe('true'))
+    await openOptions()
+    expect(isolationPill()?.textContent).toContain('in place')
+    await pickPill('isolation-pill', 'worktree')
+    await waitFor(() => expect(isolationPill()?.textContent).toContain('worktree'))
   })
 
   it('leaves a branch-per-task project without the Ask chip', async () => {
     serve()
     renderNewTask()
     await pillReady()
+    await openOptions()
     expect(document.querySelector('[data-slot="ask-toggle"]')).toBeNull()
   })
 })

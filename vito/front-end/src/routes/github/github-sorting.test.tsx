@@ -1,8 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-
 import type { GithubData, GithubItem } from '@open-mercato/cezar-api-client'
-
 import { GITHUB, ISSUE_142, PR_137, type SentRequest } from './github-test-fixtures'
 import { jsonResponse, stubFetch } from './github-test-harness'
 import { installGithubHooks, renderAt, rows } from './github-test-ui'

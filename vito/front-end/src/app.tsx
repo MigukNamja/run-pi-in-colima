@@ -1,10 +1,11 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { BrowserRouter } from 'react-router'
 
 import { GlobalEventsProvider } from './api/global-events'
 import { HostUsageProvider } from './api/host-usage'
 import { createQueryClient } from './api/query-client'
+import { keepFirstScreenPersisted, restoreFirstScreen } from './api/query-persist'
 import { AppShellContainer } from './components/app-shell-container'
 import { AppearanceProvider } from './components/appearance-provider'
 import { LastLocationController } from './components/last-location-controller'
@@ -29,7 +30,9 @@ import { AppRoutes } from './routes'
  *  and reopens it — and it publishes the live usage map to anything below.
  */
 export function App() {
-  const [queryClient] = useState(createQueryClient)
+  const [persisted] = useState(() => restoreFirstScreen(createQueryClient()))
+  const queryClient = persisted.queryClient
+  useEffect(() => keepFirstScreenPersisted(persisted), [persisted])
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -37,14 +40,14 @@ export function App() {
         {}
         <HostUsageProvider>
           {}
-          <RunNotifications />
-          {}
           <StarPromo />
           <ThemeProvider>
             {}
             <AppearanceProvider>
               <BrowserRouter>
                 <LastLocationController />
+                {}
+                <RunNotifications />
                 {}
                 <Telemetry />
                 {}

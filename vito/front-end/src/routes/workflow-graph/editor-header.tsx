@@ -2,6 +2,7 @@ import {
   AlertTriangleIcon,
   CheckCircle2Icon,
   DownloadIcon,
+  EllipsisIcon,
   LayoutGridIcon,
   PlayIcon,
   PlusIcon,

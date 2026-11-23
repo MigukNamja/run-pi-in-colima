@@ -1,8 +1,6 @@
 import { fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-
 import type { GithubCommentsData } from '@open-mercato/cezar-api-client'
-
 import { COMMENT_TEXT, GITHUB } from './github-test-fixtures'
 import { jsonResponse, stubFetch } from './github-test-harness'
 import { installGithubHooks, renderAt, rows } from './github-test-ui'
@@ -10,31 +8,6 @@ import { installGithubHooks, renderAt, rows } from './github-test-ui'
 installGithubHooks()
 
 describe('the comment thread', () => {
-  const thread = (kind: 'issue' | 'pr', n: number, data: GithubCommentsData) => ({
-    [`GET /api/v1/github/comments/${kind}/${n}`]: () => jsonResponse(data),
-  })
-  const threadSection = () => document.querySelector('[data-slot="gh-thread"]')
-  const entries = () => [...document.querySelectorAll<HTMLElement>('[data-slot="gh-thread-entry"]')]
-
-  const events = () => [...document.querySelectorAll<HTMLElement>('[data-slot="gh-event-row"]')]
-  const SHA = 'abc1234' + 'f'.repeat(33)
-  const EVT = {
-    committed: {
-      id: `evt-${SHA}`, kind: 'committed' as const, actor: 'Ada Lovelace',
-      createdAt: '2026-01-02T00:00:00Z', sha: SHA, message: 'bound the timeline page loop',
-    },
-    labeled: {
-      id: 'evt-1', kind: 'labeled' as const, actor: 'octocat',
-      createdAt: '2026-01-03T00:00:00Z', label: { name: 'bug', color: 'd73a4a' },
-    },
-    merged: { id: 'evt-2', kind: 'merged' as const, actor: 'octocat', createdAt: '2026-01-04T00:00:00Z' },
-    crossRef: {
-      id: 'evt-3', kind: 'cross-referenced' as const, actor: 'octocat',
-      createdAt: '2026-01-05T00:00:00Z', refNumber: 520, refTitle: 'Sibling work',
-      refIsPr: true, url: 'https://github.com/o/r/pull/520',
-    },
-  }
-
   it('renders a row per event kind, each carrying data-kind for keying', async () => {
     stubFetch(thread('pr', 137, {
       available: true, comments: [],

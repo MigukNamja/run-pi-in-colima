@@ -1,6 +1,7 @@
 import type { ProviderConnectResponse, ProviderUpdateResponse, ProviderId, ProviderStatusResponse } from '@open-mercato/cezar-api-client'
 import { parseProviderStatusResponse } from '@/lib/provider-status'
 import { cez, unwrap } from './transport'
+import type { LoginSession, LoginSessionInput, LoginSessionStartInput } from '@open-mercato/cezar-api-client'
 
 /**
  * Open a terminal signed in to `provider`, optionally for a NAMED account.
@@ -13,12 +14,34 @@ import { cez, unwrap } from './transport'
 export async function connectProvider(
   provider: ProviderId,
   profileId?: string,
+  reconnect?: boolean,
 ): Promise<ProviderConnectResponse> {
   return unwrap(
     await cez.api.v1.providers.connect.$post({
-      json: { provider, ...(profileId ? { profileId } : {}) },
+      json: { provider, ...(profileId ? { profileId } : {}), ...(reconnect ? { reconnect } : {}) },
     }),
     '/providers/connect',
+  )
+}
+
+/** Start an inline sign-in (spec 2026-11-18-inline-account-reconnect). A 4xx carries `command`
+ *  for the terminal fallback (hosted cockpit without `CEZ_REMOTE_AGENT_ACCOUNTS=1`). */
+export async function startLoginSession(input: LoginSessionStartInput): Promise<LoginSession> {
+  return unwrap(await cez.api.v1.providers.login.$post({ json: input }), '/providers/login')
+}
+
+/** A pasted code or API key, straight to the CLI. The caller must not keep `input` anywhere. */
+export async function sendLoginSessionInput(sessionId: string, input: LoginSessionInput): Promise<LoginSession> {
+  return unwrap(
+    await cez.api.v1.providers.login[':sessionId'].input.$post({ param: { sessionId }, json: input }),
+    '/providers/login/:sessionId/input',
+  )
+}
+
+export async function cancelLoginSession(sessionId: string): Promise<LoginSession> {
+  return unwrap(
+    await cez.api.v1.providers.login[':sessionId'].$delete({ param: { sessionId } }),
+    '/providers/login/:sessionId',
   )
 }
 

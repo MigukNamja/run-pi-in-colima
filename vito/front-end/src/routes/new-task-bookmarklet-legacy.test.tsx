@@ -1,15 +1,21 @@
 import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-
-
 import { installNewTaskHooks, requests, serve, renderNewTask, textarea, sourcePill, location, pillReady } from './new-task-test-helpers'
 
 installNewTaskHooks()
 
-describe('bookmarklet auto-start', () => {
-  const runsPosted = () => requests.filter((r) => r.method === 'POST' && r.url === '/api/v1/runs')
-  const keyFetched = () => requests.some((r) => r.method === 'GET' && r.url === '/api/v1/launch-key')
+/**
+ * The /new screen against a mocked API: picker data flows (runner hidden on single-backend
+ * hosts, model presets switching per runner, variants gated on git), the EXACT submit bodies
+ * (workflow vs skill vs variants — the wire contract with POST /api/v1/runs), lastTask
+ * persistence, draft survival across unmounts, ?skill/?ref prefill, and the suggested chips.
+ */
 
+beforeAll(() => {
+  Element.prototype.scrollIntoView = vi.fn()
+})
+
+describe('bookmarklet auto-start', () => {
   it('ref only (no skill) + valid key → quick-task, exactly like legacy', async () => {
     serve()
     renderNewTask('/new?ref=hello&auto=1&key=k-real')

@@ -3,12 +3,14 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, vi } from 'vitest'
 import type { ReactNode } from 'react'
-
 import { createQueryClient } from '@/api/query-client'
 import type { ApiRun, RunStatus, StepState } from '@open-mercato/cezar-api-client'
 import { Toaster, resetToasts } from '@/components/ui/toaster'
 import { RunHeader, type RunTab } from './run-header'
 import { __resetGitStepFlights } from '../task-git/run-git-step'
+import type { TaskWorkspaceBridge } from '@/lib/task-workspace-bridge'
+import { useLocation } from 'react-router'
+import { resetTaskWorkspaceBridge } from '@/lib/task-workspace-bridge'
 
 export function useRunHeaderLifecycle(): void {
   beforeEach(() => {
@@ -24,6 +26,7 @@ export function useRunHeaderLifecycle(): void {
 
   afterEach(() => {
     __resetGitStepFlights()
+    resetTaskWorkspaceBridge()
     act(() => resetToasts())
     cleanup()
     vi.useRealTimers()
@@ -99,11 +102,15 @@ export function stubFetch(overrides: Record<string, () => Response> = {}): SentR
   return sent
 }
 
+/** The router's current hash, so a test can see where a header action sent the user. */
+export function HashProbe() {
+  return <div data-slot="hash-probe">{useLocation().hash}</div>
+}
+
 export function renderHeader(
   record: ApiRun,
   onMarkedUnread?: () => void,
   planTally?: { done: number; total: number },
-  continuationEngine?: ReactNode,
   tab?: RunTab,
 ) {
   return render(
@@ -117,13 +124,14 @@ export function renderHeader(
                 run={record}
                 onMarkedUnread={onMarkedUnread}
                 planTally={planTally}
-                continuationEngine={continuationEngine}
                 tab={tab}
               />
             }
           />
-          <Route path="/" element={<div data-slot="home-probe" />} />
+          {}
+          <Route path="/tasks" element={<div data-slot="home-probe" />} />
         </Routes>
+        <HashProbe />
         <Toaster />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -131,30 +139,62 @@ export function renderHeader(
 }
 
 export const gitButtonText = () => document.querySelector('[data-slot="git-button"] button')?.textContent
-export const actionBar = () => within(document.querySelector('[data-slot="run-actions"]') as HTMLElement)
-/** The title row's task-management icons (Pin · Archive · Delete · ⋯). */
-export const itemActions = () => within(document.querySelector('[data-slot="task-item-actions"]') as HTMLElement)
-export const buttonNames = (scope: ReturnType<typeof within>) =>
-  scope.queryAllByRole('button').map((el: HTMLElement) => el.getAttribute('aria-label') ?? el.textContent?.trim())
-/** The header as a tab with no composer renders it — Continue and Stop live in the header there. */
-export const renderGitTab = (record: ApiRun) => renderHeader(record, undefined, undefined, undefined, 'changes')
-/** An icon-only button's tooltip text — shown on keyboard focus as well as hover. */
-export async function tooltipOf(trigger: HTMLElement): Promise<string | null> {
-  fireEvent.focus(trigger)
-  return (await screen.findByRole('tooltip')).textContent
+
+/** The title row's right side: the primary action, its companion and Open in…. */
+export const primaryRow = () => within(document.querySelector('[data-slot="run-primary-actions"]') as HTMLElement)
+
+/** The primary button's label — a state action, or the git step the policy chose. */
+export const primaryLabel = () =>
+  document.querySelector('[data-slot="run-primary"]')?.textContent?.trim() ??
+  document.querySelector('[data-slot="run-primary-actions"] [data-slot="git-button"] [data-variant="primary"]')?.textContent?.trim() ??
+  null
+
+export const secondaryLabel = () =>
+  document.querySelector('[data-slot="run-secondary"]')?.textContent?.trim() ??
+  document.querySelector('[data-slot="run-primary-actions"] [data-slot="git-button"] [data-variant="outline"]')?.textContent?.trim() ??
+  null
+
+/** The header as the Changes tab renders it — "Review changes" steps aside there. */
+export const renderGitTab = (record: ApiRun) => renderHeader(record, undefined, undefined, 'changes')
+
+/** The ⋯ menu — the palette's actions — opened. */
+export async function openMenu(): Promise<ReturnType<typeof within>> {
+  fireEvent.pointerDown(screen.getByRole('button', { name: 'More actions' }))
+  return within(await screen.findByRole('menu'))
 }
-export function cleanupTooltip(trigger: HTMLElement): void {
-  fireEvent.blur(trigger)
-}
+
+export const menuLabels = (menu: ReturnType<typeof within>) =>
+  menu.getAllByRole('menuitem').map((item: HTMLElement) => item.querySelector('[data-slot="menu-label"]')?.textContent)
+
+/** A menu row's visible second line — a disabled row's reason, or a command's own detail. */
+export const detailOf = (item: HTMLElement) => item.querySelector('[data-slot="dropdown-menu-item-detail"]')?.textContent ?? null
+
+export const closeMenu = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+
+export const bridge = (overrides: Partial<TaskWorkspaceBridge> = {}): TaskWorkspaceBridge => ({
+  runId: 'r1',
+  views: ['session', 'changes', 'commits', 'files'],
+  activeView: 'session',
+  openView: vi.fn(),
+  openViewBeside: vi.fn(),
+  layouts: [],
+  selectLayout: vi.fn(),
+  maximized: false,
+  toggleMaximized: vi.fn(),
+  splitView: null,
+  terminal: { allowed: false, open: false, inColumn: false, toggle: vi.fn(), openInColumn: vi.fn() },
+  focusComposer: vi.fn(),
+  focusQuestion: null,
+  openFile: vi.fn(),
+  markedUnread: vi.fn(),
+  ...overrides,
+})
+
 /** Open the PR `+N` and return the chips it lists — every PR, the visible one included. */
 export async function overflowChips(): Promise<Element[]> {
   fireEvent.click(document.querySelector('[data-slot="run-meta"] [data-slot="reference-overflow"]')!)
   const list = await screen.findByText('References')
   return [...(list.parentElement as HTMLElement).querySelectorAll('[data-slot="pr-chip"]')]
-}
-export async function openMore(): Promise<ReturnType<typeof within>> {
-  fireEvent.pointerDown(itemActions().getByRole('button', { name: 'More actions' }))
-  return within(await screen.findByRole('menu'))
 }
 
 export async function clickTerminalResume(): Promise<void> {

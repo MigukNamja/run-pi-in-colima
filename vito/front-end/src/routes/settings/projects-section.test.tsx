@@ -101,6 +101,7 @@ function serve(answers: Answers = {}) {
   }
   const config: WorkspaceConfigResponse = {
     branding: { name: 'cezar', logoUrl: null },
+    computerName: 'Test Mac',
     agentDefaults: {},
     browseRoot: '~/',
     projectsDir: '~/cezar/projects',
@@ -121,7 +122,7 @@ function serve(answers: Answers = {}) {
       monitoringWakeIntervalMinutes: null,
       autoResumeOnUsageLimit: true,
       memoryLimitMb: null,
-      worktreeRetentionDefault: 10,
+      worktreeRetentionDefault: 10, worktreeIdleDaysDefault: 7, archivedTaskDeleteDaysDefault: 90, diskGuard: { minFreePercent: 10, minFreeGb: 5, maxWorktreesGb: 20 },
     },
   }
   const json = (payload: unknown, status = 200) =>
@@ -216,10 +217,8 @@ const rows = () => document.querySelectorAll('[data-slot="project-row"]')
 const row = (id: string) => document.querySelector<HTMLElement>(`[data-slot="project-row"][data-project="${id}"]`)
 const removeButton = (id: string) => row(id)?.querySelector<HTMLButtonElement>('[data-action="project-remove"]')
 const rootInput = () => document.querySelector<HTMLInputElement>('[data-slot="projects-checkout-root"]')
-const saveRoot = () => document.querySelector<HTMLButtonElement>('[data-action="projects-save-checkout-root"]')
 const inlineError = () => document.querySelector<HTMLElement>('[data-slot="projects-checkout-root-error"]')
 const browseInput = () => document.querySelector<HTMLInputElement>('[data-slot="projects-browse-root"]')
-const saveBrowse = () => document.querySelector<HTMLButtonElement>('[data-action="projects-save-browse-root"]')
 const browseError = () => document.querySelector<HTMLElement>('[data-slot="projects-browse-root-error"]')
 const confirmButton = () => document.querySelector<HTMLButtonElement>('[data-action="projects-confirm-remove"]')
 const deletes = () => requests.filter((r) => r.method === 'DELETE')
@@ -272,7 +271,7 @@ describe('Global settings → Projects', () => {
     renderProjects()
     await waitFor(() => expect(rootInput()).not.toBeNull())
     fireEvent.change(rootInput()!, { target: { value: '/opt/checkouts' } })
-    fireEvent.click(saveRoot()!)
+    fireEvent.blur(rootInput()!)
 
     await waitFor(() => expect(inlineError()).not.toBeNull())
     expect(inlineError()!.textContent).toContain(reason)
@@ -288,7 +287,7 @@ describe('Global settings → Projects', () => {
     renderProjects()
     await waitFor(() => expect(rootInput()).not.toBeNull())
     fireEvent.change(rootInput()!, { target: { value: '/opt/checkouts' } })
-    fireEvent.click(saveRoot()!)
+    fireEvent.blur(rootInput()!)
     await waitFor(() => expect(inlineError()).not.toBeNull())
     fireEvent.change(rootInput()!, { target: { value: '~/code' } })
     await waitFor(() => expect(inlineError()).toBeNull())
@@ -300,7 +299,7 @@ describe('Global settings → Projects', () => {
     renderProjects()
     await waitFor(() => expect(browseInput()).not.toBeNull())
     fireEvent.change(browseInput()!, { target: { value: '~/missing' } })
-    fireEvent.click(saveBrowse()!)
+    fireEvent.keyDown(browseInput()!, { key: 'Enter' })
 
     await waitFor(() => expect(browseError()?.textContent).toContain(reason))
     expect(browseInput()!.value).toBe('~/missing')
@@ -311,9 +310,10 @@ describe('Global settings → Projects', () => {
     serve()
     renderProjects()
     await waitFor(() => expect(rootInput()).not.toBeNull())
-    expect(saveRoot()!.disabled).toBe(true)
+    fireEvent.blur(rootInput()!)
+    expect(requests.filter((r) => r.method === 'PUT')).toHaveLength(0)
     fireEvent.change(rootInput()!, { target: { value: '~/code' } })
-    fireEvent.click(saveRoot()!)
+    fireEvent.blur(rootInput()!)
     await waitFor(() =>
       expect(requests.filter((r) => r.method === 'PUT' && r.url === '/api/v1/workspace/config')).toEqual([
         { method: 'PUT', url: '/api/v1/workspace/config', body: { projectsDir: '~/code' } },
@@ -336,7 +336,7 @@ describe('Global settings → Projects', () => {
     await waitFor(() => expect(browseInput()).not.toBeNull())
     expect(browseInput()!.value).toBe('~/')
     fireEvent.change(browseInput()!, { target: { value: '~/source' } })
-    fireEvent.click(saveBrowse()!)
+    fireEvent.keyDown(browseInput()!, { key: 'Enter' })
     await waitFor(() =>
       expect(requests.filter((r) => r.method === 'PUT' && r.url === '/api/v1/workspace/config')).toEqual([
         { method: 'PUT', url: '/api/v1/workspace/config', body: { browseRoot: '~/source' } },
@@ -389,17 +389,32 @@ describe('Global settings → Projects', () => {
     expect(row('shop-backend')).not.toBeNull()
   })
 
+  it('gives the Name column the width, and lists every cap in its own column', async () => {
+    serve()
+    renderProjects()
+    await waitFor(() => expect(rows()).toHaveLength(3))
+    const name = row('shop-backend')!.querySelector('[data-slot="project-name"]')!
+    expect(name.textContent).toBe('shop-backend')
+    const cols = [...document.querySelectorAll('col')]
+    expect(cols[0]?.getAttribute('style')).toBeNull()
+    expect(cols.slice(1).every((col) => col.style.width !== '')).toBe(true)
+    expect([...document.querySelectorAll('th[scope="col"]')].map((th) => th.textContent)).toEqual([
+      'Project', 'Status', 'Tags', 'Max parallel', 'Added', 'Actions',
+    ])
+  })
+
   it('pins a per-project max-parallel and can clear it back to inherit (2026-07-22)', async () => {
     serve()
     renderProjects()
     await waitFor(() => expect(rows()).toHaveLength(3))
-    const select = maxParallelSelect('shop-backend')
-    expect(select).not.toBeNull()
-    expect(select!.value).toBe('')
-    expect(select!.placeholder).toBe('Inherit (2)')
+    const field = maxParallelSelect('shop-backend')
+    expect(field).not.toBeNull()
+    expect(field!.getAttribute('role')).toBe('spinbutton')
+    expect(field!.value).toBe('')
+    expect(field!.placeholder).toBe('Inherit (2)')
 
-    fireEvent.change(select!, { target: { value: '1' } })
-    fireEvent.blur(select!)
+    fireEvent.change(field!, { target: { value: '1' } })
+    fireEvent.blur(field!)
     await waitFor(() =>
       expect(patches()).toEqual([
         { method: 'PATCH', url: '/api/v1/projects/shop-backend', body: { maxParallel: 1 } },
@@ -634,16 +649,13 @@ describe('Global settings → Projects', () => {
       renderProjects()
       await waitFor(() => expect(rows()).toHaveLength(3))
 
-      fireEvent.change(maxParallelSelect('shop-backend')!, { target: { value: '3' } })
-      fireEvent.keyDown(maxParallelSelect('shop-backend')!, { key: 'Enter' })
-      await waitFor(() => expect(maxParallelSelect('shop-backend')!.value).toBe('3'))
-
       fireEvent.change(tagInput('shop-backend')!, { target: { value: 'storefront' } })
       fireEvent.keyDown(tagInput('shop-backend')!, { key: 'Enter' })
 
       await waitFor(() => expect(tagChips('shop-backend')).toEqual(['storefront']))
-      expect(patches().at(-1)!.body).toEqual({ tags: ['storefront'] })
-      expect(maxParallelSelect('shop-backend')!.value).toBe('3')
+      expect(patches()).toHaveLength(1)
+      expect(patches()[0]!.body).toEqual({ tags: ['storefront'] })
+      expect(maxParallelSelect('shop-backend')).not.toBeNull()
     })
   })
 
@@ -652,7 +664,24 @@ describe('Global settings → Projects', () => {
     renderProjects()
     await waitFor(() => expect(rows()).toHaveLength(3))
     expect(removeButton('cezar')?.disabled).toBe(true)
-    expect(removeButton('cezar')?.title).toContain('is serving this project')
+    expect(removeButton('cezar')?.hasAttribute('title')).toBe(false)
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+    const wrapper = removeButton('cezar')!.parentElement!
+    fireEvent.pointerMove(wrapper, { pointerType: 'mouse' })
+    await waitFor(() => expect(document.body.textContent).toContain('is serving this project'), { timeout: 2000 })
+  })
+
+  it('renders the registry with design-system controls: no native select, tones only on a missing folder', async () => {
+    serve()
+    renderProjects()
+    await waitFor(() => expect(rows()).toHaveLength(3))
+    expect(document.querySelector('select:not([aria-hidden="true"])')).toBeNull()
+    expect(document.querySelector('input[type="number"]')).toBeNull()
+    expect(rootInput()?.getAttribute('data-slot')).toBe('projects-checkout-root')
+    expect(rootInput()?.closest('[data-slot="form-row"]')).not.toBeNull()
+    expect(row('old-spike')?.querySelector('[data-slot="project-status"] [data-slot="status-dot"]')?.getAttribute('data-tone')).toBe('danger')
+    expect(row('shop-backend')?.querySelector('[data-slot="project-status"] [data-slot="status-dot"]')).toBeNull()
+    expect(document.querySelector('[data-action="project-remove"]')?.getAttribute('data-variant')).toBe('danger-ghost')
   })
 
   /**
@@ -668,6 +697,9 @@ describe('Global settings → Projects', () => {
     expect(scratch.textContent).toContain('not registered')
     expect(removeButton('scratch')).toBeNull()
     expect(maxParallelSelect('scratch')).toBeNull()
+    expect(document.querySelector('[data-slot="projects-registry-note"]')?.textContent).toContain(
+      'starting cezar somewhere new neither registers nor lists that folder',
+    )
 
     const add = scratch.querySelector<HTMLButtonElement>('[data-action="project-add-boot"]')!
     fireEvent.click(add)

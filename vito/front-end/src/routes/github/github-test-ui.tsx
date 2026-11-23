@@ -2,13 +2,35 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
-
 import { createQueryClient } from '@/api/query-client'
 import { Toaster, resetToasts } from '@/components/ui/toaster'
 import { githubTaskRef } from '@/lib/github-task'
-
 import { GithubRoute } from './github'
 import { ISSUE_142, type SentRequest } from './github-test-fixtures'
+
+export function installGithubHooks() {
+  beforeAll(() => {
+    Element.prototype.scrollIntoView = vi.fn()
+  })
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+    localStorage.clear()
+  })
+
+  afterEach(() => {
+    act(() => resetToasts())
+    cleanup()
+    vi.unstubAllGlobals()
+  })
+}
 
 /** Cold-load the tab at a URL, with the same route map routes.tsx registers — `/github` is the
  *  `index` form of `GithubRoute` (#417) exactly like production, so the remembered-tab redirect
@@ -38,15 +60,19 @@ export function renderAt(entry: string) {
 }
 
 export const rows = () => [...document.querySelectorAll<HTMLElement>('[data-slot="gh-row"]')]
+
 export const detail = () => document.querySelector('[data-slot="gh-detail-inner"]')
+
 export const promptField = () =>
   document.querySelector<HTMLTextAreaElement>('[data-slot="gh-custom-prompt"]')!
+
 export const promptValue = () => promptField().value
 
 /** What the composer PRE-FILLS the box with for issue 142 (#524): the item's reference, and
  *  nothing else — no quoted body. `githubTaskRef`'s own byte-for-byte shape is pinned in
  *  `lib/github-task.test.ts`; here it is the baseline every box assertion measures against. */
 export const BASE = githubTaskRef(ISSUE_142)
+
 /** The box with `extra` stacked below the pre-filled reference, `insertTemplate`'s separator. */
 export const baseWith = (extra: string) => `${BASE}\n\n${extra}`
 
@@ -95,29 +121,5 @@ export async function selectSkill(name: string): Promise<void> {
     const node = document.querySelector<HTMLElement>(opt)
     if (node) fireEvent.click(node)
     throw new Error(`skill "${name}" not selected yet`)
-  })
-}
-
-export function installGithubHooks() {
-  beforeAll(() => {
-    Element.prototype.scrollIntoView = vi.fn()
-  })
-
-  beforeEach(() => {
-    vi.stubGlobal(
-      'ResizeObserver',
-      class {
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-      },
-    )
-    localStorage.clear()
-  })
-
-  afterEach(() => {
-    act(() => resetToasts())
-    cleanup()
-    vi.unstubAllGlobals()
   })
 }

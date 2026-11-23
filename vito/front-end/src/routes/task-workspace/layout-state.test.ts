@@ -37,6 +37,10 @@ import {
   isViewId,
   viewLabel,
   type WorkspaceState,
+  BUILT_IN_LAYOUTS,
+  firstVisitState,
+  isBuiltInLayoutName,
+  isReservedLayoutName,
 } from './layout-state'
 import { workspaceViewSchema } from '@open-mercato/cezar-api-client'
 import { drawerStorageKey } from './drawer-state'
@@ -755,5 +759,21 @@ describe('the terminal view (main)', () => {
     const revived = reviveState(JSON.parse(JSON.stringify(placed.state)))
     expect(revived.active).toBe(placed.name)
     expect(findLayout(revived, placed.name)).toEqual(layout)
+  })
+})
+
+describe('the built-in Review layout (firstVisitState)', () => {
+  it('ships Chat beside Changes under a name a user layout may take over', () => {
+    expect(BUILT_IN_LAYOUTS).toEqual([
+      { name: 'Review', columns: [{ view: 'session', width: 50 }, { view: 'changes', width: 50 }], builtIn: true },
+    ])
+    expect(isBuiltInLayoutName('Review')).toBe(true)
+    expect(isBuiltInLayoutName('Debug')).toBe(false)
+    expect(isReservedLayoutName('Review')).toBe(false)
+  })
+
+  it('is never the first-visit state: a task opens on Chat alone, whatever the viewport', () => {
+    expect(firstVisitState()).toEqual(defaultState())
+    expect(firstVisitState().active).not.toBe('Review')
   })
 })

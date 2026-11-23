@@ -1,7 +1,9 @@
 import { Input } from '@/components/ui/input'
 import { type WorkflowGraphNode } from '@open-mercato/cezar-api-client'
 
-import { Field } from './fields'
+import { Field, PickField } from './fields'
+import { IntegerStepper } from '@/components/integer-stepper'
+import { SelectItem } from '@/components/ui/select'
 
 type ConditionValue = Extract<WorkflowGraphNode, { type: 'if' }>['condition']
 
@@ -24,25 +26,23 @@ export function ConditionEditor({ condition, onChange }: { condition: ConditionV
   }
   return (
     <>
-      <Field label="look at">
-        <select className="w-full rounded-md border border-input bg-card px-2 py-1 text-label shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50" value={condition.kind} onChange={(e) => switchKind(e.target.value as ConditionValue['kind'])}>
-          <option value="diff-lines">the task's diff — changed lines</option>
-          <option value="diff-files">the task's diff — changed files</option>
-          <option value="paths-changed">which paths changed (glob)</option>
-          <option value="output">another node's output</option>
-          <option value="branch">the base branch</option>
-        </select>
-      </Field>
+      <PickField label="look at" value={condition.kind} onChange={(kind) => kind && switchKind(kind as ConditionValue['kind'])}>
+        <SelectItem value="diff-lines">the task's diff — changed lines</SelectItem>
+        <SelectItem value="diff-files">the task's diff — changed files</SelectItem>
+        <SelectItem value="paths-changed">which paths changed (glob)</SelectItem>
+        <SelectItem value="output">another node's output</SelectItem>
+        <SelectItem value="branch">the base branch</SelectItem>
+      </PickField>
       {(condition.kind === 'diff-lines' || condition.kind === 'diff-files') && (
         <div className="grid grid-cols-[5rem_1fr] gap-2">
-          <select className="w-full rounded-md border border-input bg-card px-2 py-1 text-label shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50" aria-label="operator" value={condition.op} onChange={(e) => onChange({ ...condition, op: e.target.value as (typeof numericOps)[number] })}>
+          <PickField label="operator" hideLabel value={condition.op} onChange={(op) => op && onChange({ ...condition, op: op as (typeof numericOps)[number] })}>
             {numericOps.map((o) => (
-              <option key={o} value={o}>
+              <SelectItem key={o} value={o}>
                 {o}
-              </option>
+              </SelectItem>
             ))}
-          </select>
-          <Input type="number" min={0} aria-label="threshold" value={condition.value} onChange={(e) => onChange({ ...condition, value: Math.max(0, Number(e.target.value) || 0) })} className="h-8" />
+          </PickField>
+          <IntegerStepper aria-label="threshold" value={condition.value} min={0} max={1_000_000} className="w-full" onCommit={(value) => onChange({ ...condition, value: value ?? 0 })} />
         </div>
       )}
       {condition.kind === 'paths-changed' && (
@@ -56,27 +56,27 @@ export function ConditionEditor({ condition, onChange }: { condition: ConditionV
             <Input value={condition.ref} onChange={(e) => onChange({ ...condition, ref: e.target.value.trim() })} className="h-8 font-mono text-meta" />
           </Field>
           <div className="grid grid-cols-[7rem_1fr] gap-2">
-            <select className="w-full rounded-md border border-input bg-card px-2 py-1 text-label shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50" aria-label="operator" value={condition.op} onChange={(e) => onChange({ ...condition, op: e.target.value as (typeof outputOps)[number] })}>
+            <PickField label="operator" hideLabel value={condition.op} onChange={(op) => op && onChange({ ...condition, op: op as (typeof outputOps)[number] })}>
               {outputOps.map((o) => (
-                <option key={o} value={o}>
+                <SelectItem key={o} value={o}>
                   {o}
-                </option>
+                </SelectItem>
               ))}
-            </select>
+            </PickField>
             <Input aria-label="value" value={String(condition.value)} onChange={(e) => onChange({ ...condition, value: e.target.value })} className="h-8" />
           </div>
         </>
       )}
       {condition.kind === 'branch' && (
         <div className="grid grid-cols-[7rem_1fr] gap-2">
-          <select className="w-full rounded-md border border-input bg-card px-2 py-1 text-label shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50" aria-label="operator" value={condition.op} onChange={(e) => onChange({ ...condition, op: e.target.value as 'equals' | 'matches' })}>
-            <option value="equals">equals</option>
-            <option value="matches">matches glob</option>
-          </select>
+          <PickField label="operator" hideLabel value={condition.op} onChange={(op) => op && onChange({ ...condition, op: op as 'equals' | 'matches' })}>
+            <SelectItem value="equals">equals</SelectItem>
+            <SelectItem value="matches">matches glob</SelectItem>
+          </PickField>
           <Input aria-label="branch" value={condition.value} onChange={(e) => onChange({ ...condition, value: e.target.value })} className="h-8 font-mono text-meta" />
         </div>
       )}
-      <p className="text-meta text-muted-foreground">Leaves by true or false. Diff and paths are this task's own changes vs its base.</p>
+      <p className="text-label text-muted-foreground">Leaves by true or false. Diff and paths are this task's own changes vs its base.</p>
     </>
   )
 }

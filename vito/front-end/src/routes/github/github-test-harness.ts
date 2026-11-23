@@ -1,7 +1,5 @@
 import { vi } from 'vitest'
-
 import type { HealthResponse, Runner } from '@open-mercato/cezar-api-client'
-
 import { GITHUB, PROVIDERS_CONNECTED, SKILLS, type SentRequest, THREAD, WORKFLOWS } from './github-test-fixtures'
 
 export const jsonResponse = (body: unknown, status = 200) =>
@@ -71,6 +69,7 @@ export function stubFetch(
         })
       }
       if (method === 'GET' && path === '/api/v1/health') return jsonResponse(health(['claude']))
+      if (method === 'GET' && path === '/api/v1/projects') return jsonResponse({ projects: [], bootProject: 'default' })
       return jsonResponse({})
     }),
   )
@@ -89,10 +88,11 @@ export const health = (backends: readonly Runner[]): HealthResponse => ({
   checks: backends.map((name) => ({ name, available: true })),
   defaultRunner: backends[0] ?? 'claude',
   forge: null,
-  capabilities: { localHandoff: true, terminal: false, designMode: false, tokenMetrics: true, tokenUsageMetrics: true, costMetrics: true, followups: true, singleProject: false, automations: false, webhooks: false, dispatch: false },
+  capabilities: { localHandoff: true, terminal: false, designMode: false, tokenMetrics: true, tokenUsageMetrics: true, costMetrics: true, followups: true, phonePairing: false, singleProject: false, automations: false, webhooks: false, dispatch: false },
 })
 
 /** More than one installed backend — the only state that shows the runner pill. */
 export const MULTI_BACKEND = () => jsonResponse(health(['claude', 'codex']))
+
 /** Exactly one installed backend — a real single-backend host, not merely absent health. */
 export const SINGLE_BACKEND = () => jsonResponse(health(['claude']))

@@ -1,6 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-
 import { ISSUE_142 } from './github-test-fixtures'
 import { jsonResponse, stubFetch } from './github-test-harness'
 import { installGithubHooks, openDetail, promptField, selectSkill, waitForAgentRunEnabled } from './github-test-ui'

@@ -3,13 +3,48 @@ import { render } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { vi } from 'vitest'
-
 import { createQueryClient } from '@/api/query-client'
 import type { ApiRun, HealthResponse, ProviderStatusResponse, RunEvent, RunStatus } from '@open-mercato/cezar-api-client'
-
 import { TaskThreadRoute, ThreadView } from './task-thread'
 import { buildTranscriptRows, mainTranscriptSections } from './session-transcript'
 import { reduceThread } from './thread-state'
+
+export const withDrafts = (surfaces: Record<string, { text: string }>) => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((input: RequestInfo | URL) => {
+      const path = String(input)
+      const body =
+        path === '/api/v1/runs/r1/drafts'
+          ? {
+              surfaces: Object.fromEntries(
+                Object.entries(surfaces).map(([surface, entry]) => [
+                  surface,
+                  { ...entry, images: [], updatedAt: '2026-08-30T00:00:00.000Z' },
+                ]),
+              ),
+            }
+          : path === '/api/v1/providers/status'
+            ? { providers: [{ provider: 'claude', status: 'connected', enabled: true }] }
+            : []
+      return Promise.resolve(
+        new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      )
+    }),
+  )
+  const queryClient = createQueryClient()
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <ThreadView run={run('waiting')} thread={reduceThread(EVENTS)} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  return queryClient
+}
 
 /** ThreadView now hosts the run header, whose hooks need a query client (mutations, the runs
  *  list) and a router (tabs, delete-navigates-home). Data assertions still drive the reduced
@@ -92,7 +127,6 @@ export const EVENTS: RunEvent[] = [
 export const transcriptRows = (fixture: ApiRun, thread = reduceThread(EVENTS)) =>
   buildTranscriptRows(mainTranscriptSections(fixture, thread), fixture.id)
 
-
 /** The bounded-history routes the thread route hydrates from (progressive-history spec): the
  *  newest page and the compact current-state context. The route-level suites below are about the
  *  RECORD — the auto-resume hint, the read receipt — not the transcript, so they answer both with
@@ -106,6 +140,7 @@ export const EMPTY_HISTORY_PAGE = {
   asOfSeq: 0,
   hasOlder: false,
 }
+
 export const EMPTY_HISTORY_CONTEXT = { contextEvents: [], asOfSeq: 0 }
 
 /** The history payload for `path`, or `undefined` when it is not a history route — so each fetch
@@ -128,41 +163,4 @@ export function renderRoute(id: string) {
       </MemoryRouter>
     </QueryClientProvider>,
   )
-}
-
-export const withDrafts = (surfaces: Record<string, { text: string }>) => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((input: RequestInfo | URL) => {
-      const path = String(input)
-      const body =
-        path === '/api/v1/runs/r1/drafts'
-          ? {
-              surfaces: Object.fromEntries(
-                Object.entries(surfaces).map(([surface, entry]) => [
-                  surface,
-                  { ...entry, images: [], updatedAt: '2026-08-30T00:00:00.000Z' },
-                ]),
-              ),
-            }
-          : path === '/api/v1/providers/status'
-            ? { providers: [{ provider: 'claude', status: 'connected', enabled: true }] }
-            : []
-      return Promise.resolve(
-        new Response(JSON.stringify(body), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        }),
-      )
-    }),
-  )
-  const queryClient = createQueryClient()
-  render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
-        <ThreadView run={run('waiting')} thread={reduceThread(EVENTS)} />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  )
-  return queryClient
 }

@@ -81,10 +81,8 @@ export const GithubRow = memo(function GithubRow({
         )}
       >
         <span className="flex min-w-0 items-center gap-2">
-          <Icon
-            aria-hidden="true"
-            className={cn('size-3.5 shrink-0', item.kind === 'issue' ? 'text-success' : 'text-violet')}
-          />
+          {}
+          <Icon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
           <span className={cn('min-w-0 truncate text-ui font-medium', active && 'font-semibold')}>
             {item.title}
           </span>

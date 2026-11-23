@@ -6,6 +6,8 @@ import type { AppType } from '@open-mercato/cezar/app-type'
 import { SID_HEADER, sid } from '@/lib/sid'
 import { noteFailedRequest } from '@/lib/failed-request'
 import { ApiError, errorFor, parseJson } from './errors'
+import { BUILD_HEADER, noteServerBuild } from '@/lib/build-identity'
+import { answeredByCezar, connectionStatus, nativeConnectionStatus } from './connection-status'
 
 /**
  * The typed client over the same service (`@open-mercato/cezar-api-client`).
@@ -156,10 +158,14 @@ async function fetchOrThrow(url: string, init?: RequestInit): Promise<Response> 
     const headers = new Headers(init?.headers)
     headers.set(SID_HEADER, sid())
     const res = await fetch(url, { ...init, headers, credentials: 'include' })
+    noteServerBuild(res.headers?.get(BUILD_HEADER) ?? null)
+    nativeConnectionStatus.fromResponse(res)
+    connectionStatus.requestSettled(answeredByCezar(res.status))
     if (!res.ok) noteFailedRequest(url, init?.method, res.status, init?.body)
     return res
   } catch (cause) {
     if (cause instanceof DOMException && cause.name === 'AbortError') throw cause
+    connectionStatus.requestSettled(false)
     noteFailedRequest(url, init?.method, 0, init?.body, cause)
     throw new ApiError(0, `cannot reach the cezar server (${url})`, { cause })
   }

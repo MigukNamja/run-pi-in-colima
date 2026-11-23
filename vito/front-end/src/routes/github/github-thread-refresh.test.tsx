@@ -1,8 +1,6 @@
 import { fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-
 import type { GithubCommentsData } from '@open-mercato/cezar-api-client'
-
 import { COMMENT_TEXT, GITHUB, ISSUE_142, THREAD } from './github-test-fixtures'
 import { jsonResponse, stubFetch } from './github-test-harness'
 import { installGithubHooks, renderAt } from './github-test-ui'
@@ -10,14 +8,10 @@ import { installGithubHooks, renderAt } from './github-test-ui'
 installGithubHooks()
 
 describe('the comment thread', () => {
-  const thread = (kind: 'issue' | 'pr', n: number, data: GithubCommentsData) => ({
-    [`GET /api/v1/github/comments/${kind}/${n}`]: () => jsonResponse(data),
-  })
-  const threadSection = () => document.querySelector('[data-slot="gh-thread"]')
-  const entries = () => [...document.querySelectorAll<HTMLElement>('[data-slot="gh-thread-entry"]')]
-
   const events = () => [...document.querySelectorAll<HTMLElement>('[data-slot="gh-event-row"]')]
+
   const SHA = 'abc1234' + 'f'.repeat(33)
+
   const EVT = {
     committed: {
       id: `evt-${SHA}`, kind: 'committed' as const, actor: 'Ada Lovelace',
@@ -38,7 +32,7 @@ describe('the comment thread', () => {
   it.each([
     ['passing', '✓', 'text-success'],
     ['failing', '✗', 'text-danger'],
-    ['pending', '○', 'text-muted-foreground'],
+    ['pending', '○', 'text-warning'],
   ])('renders the %s CI glyph on a commit row', async (state, glyph, tone) => {
     stubFetch(thread('pr', 137, {
       available: true, comments: [],

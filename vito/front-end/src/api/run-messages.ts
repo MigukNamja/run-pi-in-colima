@@ -21,7 +21,12 @@ export async function postMessageWithRetry(
   message: MessageInput,
   wait: (delayMs: number) => Promise<void> = delayMessageRetry,
 ): Promise<MessageResponse> {
-  const json = { text: message.text ?? '', images: message.images ?? [], idempotencyKey: message.idempotencyKey ?? uuidv7() }
+  const json = {
+    text: message.text ?? '',
+    images: message.images ?? [],
+    idempotencyKey: message.idempotencyKey ?? uuidv7(),
+    ...(message.askRequestId ? { askRequestId: message.askRequestId } : {}),
+  }
   for (let attempt = 0; ; attempt += 1) {
     try {
       return await post(json)

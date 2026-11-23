@@ -1,6 +1,7 @@
 import { MessageSquareOffIcon, PencilIcon, PlusIcon } from 'lucide-react'
 import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 
+import { StatusDot } from '@/components/status-dot'
 import { Button } from '@/components/ui/button'
 import { isSubmitShortcut } from '@/lib/use-submit-shortcut'
 import { cn } from '@/lib/utils'
@@ -220,7 +221,6 @@ export function AddCommentButton({
       type="button"
       data-slot="diff-add-comment"
       aria-label={`Comment on ${anchor.path.split('/').at(-1)} ${anchor.side === 'old' ? 'removed ' : ''}line ${anchor.line}`}
-      title="Add a comment for the agent — drag to cover several lines, or shift-click to extend"
       onMouseDown={(event) => {
         if (event.button !== 0) return
         event.preventDefault()
@@ -334,7 +334,10 @@ function SavedComment({
     >
       {outdated ? (
         <div data-slot="diff-line-comment-outdated" className="flex flex-col gap-1">
-          <p className="text-meta font-medium text-pending-strong">Outdated — the code here changed since this comment</p>
+          <p className="flex items-center gap-1.5 text-meta font-medium text-muted-foreground">
+            <StatusDot tone="pending" />
+            Outdated — the code here changed since this comment
+          </p>
           <pre className="max-h-32 overflow-auto rounded-sm border border-border/60 bg-muted/40 px-2 py-1 font-mono text-label whitespace-pre text-muted-foreground">
             {comment.excerpt}
           </pre>

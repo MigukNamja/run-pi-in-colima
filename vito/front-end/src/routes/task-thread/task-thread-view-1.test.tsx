@@ -1,17 +1,9 @@
 import { act, cleanup, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
 import { resetToasts } from '@/components/ui/toaster'
-
 import { ThreadView } from './task-thread'
 import { reduceThread } from './thread-state'
 import { EVENTS, line, renderView, run } from './task-thread-test-helpers'
-
-afterEach(() => {
-  act(() => resetToasts())
-  cleanup()
-  vi.unstubAllGlobals()
-})
 
 describe('ThreadView', () => {
   it('keeps provider authorization recovery visible after the run reaches done', () => {
@@ -21,10 +13,26 @@ describe('ThreadView', () => {
     ]
     renderView(<ThreadView run={run('done')} thread={reduceThread(authRequired)} />)
 
-    expect(screen.getByRole('alert').textContent).toContain('This run needed Codex authorization')
-    expect(screen.getByRole('link', { name: 'Open provider settings' }).getAttribute('href')).toBe(
-      '/settings/agents#providers',
-    )
+    const card = screen.getByRole('group', { name: /Codex · .* is signed out/ })
+    expect(card.closest('[data-slot="provider-auth-required"]')).not.toBeNull()
+    expect(screen.getByRole('button', { name: /^Reconnect/ })).toBeTruthy()
+    expect(card.textContent).toContain('Reconnect, then Continue the task.')
+    expect(card.textContent).not.toContain('continues from the same session')
+  })
+
+  it('a run parked on an expired login carries the reconnect card in its dock when the transcript has none', () => {
+    const parked = { kind: 'auth' as const, provider: 'claude' as const, profileId: 'default', at: '2026-11-18T10:00:00Z' }
+    renderView(<ThreadView run={run('waiting', { parked })} thread={reduceThread([line(1, 'done')])} />)
+    expect(screen.getByRole('group', { name: /Claude Code · .* is signed out/ })).toBeTruthy()
+    expect(document.querySelector('[data-slot="sign-in-hint"]')).toBeNull()
+  })
+
+  it('a parked run whose transcript already shows the card gets only the dock hint', () => {
+    const parked = { kind: 'auth' as const, provider: 'claude' as const, profileId: 'default', at: '2026-11-18T10:00:00Z' }
+    const events = [line(1, 'provider-auth-required', { provider: 'claude', authFailureId: 'incident-1' })]
+    renderView(<ThreadView run={run('waiting', { parked })} thread={reduceThread(events)} />)
+    expect(screen.getAllByRole('group', { name: /Claude Code · .* is signed out/ })).toHaveLength(1)
+    expect(document.querySelector('[data-slot="sign-in-hint"]')).not.toBeNull()
   })
 
   it('a running run clocks its open turn and last activity on the Working… line; a closed run shows none', () => {
@@ -144,7 +152,7 @@ describe('ThreadView', () => {
   it('shows the header title (auto-summary, never the raw title) and the status pill', () => {
     renderView(<ThreadView run={run('waiting')} thread={reduceThread(EVENTS)} />)
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Do the thing')
-    expect(document.querySelector('[data-slot="pill"]')?.textContent).toContain('needs you')
+    expect(document.querySelector('[data-slot="pill"]')?.textContent).toContain('Asked')
   })
 
   it('waiting → the paused hint (pulsing dot) in the dock, right above an ENABLED composer', () => {
@@ -152,6 +160,10 @@ describe('ThreadView', () => {
     const hint = document.querySelector('[data-slot="thread-dock"] [data-slot="paused-hint"]')
     expect(hint?.textContent).toContain('The agent is paused, waiting for your reply')
     expect(hint?.querySelector('[data-slot="status-dot"]')).not.toBeNull()
+    const end = hint?.querySelector('[data-slot="end-session"]')
+    expect(end?.className).toContain('whitespace-nowrap')
+    expect(end?.className).toContain('pointer-coarse:max-md:min-h-11')
+    expect(hint?.querySelector('[aria-hidden="true"].max-sm\\:hidden')?.textContent).toBe('·')
     expect(document.querySelector('[data-slot="thread-footer"]')).toBeNull()
     const textarea = screen.getByLabelText('Reply to the agent') as HTMLTextAreaElement
     expect(textarea.disabled).toBe(false)
@@ -172,7 +184,7 @@ describe('ThreadView', () => {
       'Budget reached — spent $20.83 of $10.00; send a message to continue.',
     )
     expect(document.querySelector('[data-slot="paused-hint"]')).toBeNull()
-    expect(document.querySelector('[data-slot="pill"]')?.textContent).toContain('budget reached')
+    expect(document.querySelector('[data-slot="pill"]')?.textContent).toContain('Budget reached')
   })
 
   it('failed by a transient provider error → the dock says it retries, not that a limit was hit', () => {
@@ -190,5 +202,4 @@ describe('ThreadView', () => {
     expect(hint?.textContent).toContain('Temporary provider failure — this task retries automatically at')
     expect(hint?.textContent).not.toContain('Usage limit')
   })
-
 })

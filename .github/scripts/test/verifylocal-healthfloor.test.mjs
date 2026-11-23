@@ -153,3 +153,15 @@ test("the floor judges under the base's repowise rules and a change cannot widen
     assert.equal(sh("rev-parse", `${commit}:${rules}`).stdout, pinned, "the judged commit carries them too, so the rules file is no part of the diff");
   });
 });
+
+test("#973: vendored vito/front-end files never reach the floor — the survivors alone are judged", () => {
+  withFakeRepowise((dir, args, runHealth) => {
+    mkdirSync(join(dir, "vito/front-end/src"), { recursive: true });
+    writeFileSync(join(dir, "vito/front-end/src/big.tsx"), "export const a = 1;\n");
+    git(dir, ["add", "."]);
+    git(dir, ["commit", "-q", "-m", "vendored file"]);
+    const r = runHealth({ VERIFY_HEAD: "HEAD", FAKE_RW_TREE_LOG: join(dir, "rw-tree.log") }, 0, treeListingFake);
+    assert.equal(r.status, 0, r.out);
+    assert.doesNotMatch(readFileSync(join(dir, "rw-tree.log"), "utf8"), /vito\/front-end/);
+  }, 0, treeListingFake);
+});

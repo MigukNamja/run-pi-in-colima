@@ -3,6 +3,8 @@ import { queryScope, runHistoryContextSchema, runHistoryPageSchema } from '@open
 import { type ReadOptions } from './errors'
 import { init, runPath } from './helpers'
 import { cez, unwrap, unwrapValidated } from './transport'
+import type { RunUserMessages } from '@open-mercato/cezar-api-client'
+import { runUserMessagesSchema } from '@open-mercato/cezar-api-client'
 
 /** The authoritative run list — sorted newest-first by the server. */
 export async function getRuns(opts?: ReadOptions): Promise<ApiRun[]> {
@@ -72,6 +74,18 @@ export async function getRunHistory(
     ),
     `${runPath(id)}/history`,
     runHistoryPageSchema,
+  )
+}
+
+/** The user's own messages in a run, for the "your messages" list (spec 2026-11-17-my-message-navigation). */
+export async function getRunUserMessages(id: string, opts?: ReadOptions): Promise<RunUserMessages> {
+  return unwrapValidated(
+    await cez.api.v1.p[':projectId'].runs[':id']['user-messages'].$get(
+      { param: { projectId: queryScope(), id: encodeURIComponent(id) } },
+      init(opts),
+    ),
+    `${runPath(id)}/user-messages`,
+    runUserMessagesSchema,
   )
 }
 

@@ -54,18 +54,8 @@ describe('Terminal — hosted mode (telemetry f179cc7d)', () => {
     const sent = stubFetch({ '/api/v1/health': hostedHealth })
     renderHeader(run('done'))
     await waitFor(() => expect(sent.some((r) => r.path === '/api/v1/health')).toBe(true))
-    await waitFor(() => expect(actionBar().queryByRole('button', { name: 'Open in…' })).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Open in…' })).toBeNull())
     expect(sent.some((r) => r.path === '/api/v1/runs/r1/open-in-cli')).toBe(false)
-  })
-
-  it('the phone kebab drops Terminal too', async () => {
-    const sent = stubFetch({ '/api/v1/health': hostedHealth })
-    renderHeader(run('done'))
-    await waitFor(() => expect(sent.some((r) => r.path === '/api/v1/health')).toBe(true))
-    await waitFor(() => expect(actionBar().queryByRole('button', { name: 'Open in…' })).toBeNull())
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Run actions' }))
-    const menu = within(await screen.findByRole('menu'))
-    expect(menu.queryByRole('menuitem', { name: 'Terminal' })).toBeNull()
   })
 })
 

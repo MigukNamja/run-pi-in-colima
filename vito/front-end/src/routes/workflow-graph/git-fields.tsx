@@ -4,6 +4,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Field, ListField, MinutesField } from './fields'
 import { type FieldProps } from './field-props'
 import { TONE } from './graph-node'
+import { IntegerStepper } from '@/components/integer-stepper'
 
 export function GitFields({ node, set }: FieldProps) {
   return (
@@ -29,26 +30,21 @@ export function GitFields({ node, set }: FieldProps) {
       {node.type === 'github.wait-ci' && (
         <>
           <MinutesField label="timeout (minutes) — required" value={node.timeoutMs} onChange={(ms) => set({ timeoutMs: ms ?? 60 * 60_000 })} />
-          <Field label="poll every (seconds)">
-            <Input
-              type="number"
-              min={10}
-              value={Math.round(node.pollMs / 1000)}
-              onChange={(e) => set({ pollMs: Math.max(10, Math.floor(Number(e.target.value) || 60)) * 1000 })}
-              className="h-8"
-            />
-          </Field>
+          <div className="block">
+            <span className="mb-1 block text-label text-muted-foreground">poll every (seconds)</span>
+            <IntegerStepper aria-label="poll every (seconds)" value={Math.round(node.pollMs / 1000)} min={10} max={86_400} className="w-full" onCommit={(seconds) => set({ pollMs: (seconds ?? 60) * 1000 })} />
+          </div>
         </>
       )}
 
       {node.type === 'git.push' && (
-        <p className="text-meta text-muted-foreground">Commits anything pending, then pushes the task branch to origin.</p>
+        <p className="text-label text-muted-foreground">Commits anything pending, then pushes the task branch to origin.</p>
       )}
 
       {node.type === 'git.sync-base' && (
-        <p className="text-meta text-muted-foreground">
+        <p className="text-label text-muted-foreground">
           Merges the latest base branch into the task. On a conflict the merge is left in progress and the node leaves by{' '}
-          <span style={{ color: TONE.failure }}>conflict</span> — wire it to an agent to resolve it;{' '}
+          <span className="text-conflict">conflict</span> — wire it to an agent to resolve it;{' '}
           <code>{`{{nodes.${node.id}.conflicts}}`}</code> lists the files.
         </p>
       )}
@@ -66,15 +62,10 @@ export function GitFields({ node, set }: FieldProps) {
 
       {node.type === 'github.issue-comment' && (
         <>
-          <Field label="issue number — empty = the task's own issue">
-            <Input
-              type="number"
-              min={1}
-              value={node.issue ?? ''}
-              onChange={(e) => set({ issue: Number(e.target.value) > 0 ? Math.floor(Number(e.target.value)) : undefined })}
-              className="h-8"
-            />
-          </Field>
+          <div className="block">
+            <span className="mb-1 block text-label text-muted-foreground">issue number — empty = the task's own issue</span>
+            <IntegerStepper aria-label="issue number" value={node.issue ?? null} min={1} max={1_000_000_000} allowEmpty placeholder="task's issue" className="w-full" onCommit={(issue) => set({ issue: issue ?? undefined })} />
+          </div>
           <Field label="comment">
             <Textarea value={node.body} rows={3} onChange={(e) => set({ body: e.target.value })} />
           </Field>
@@ -89,7 +80,7 @@ export function GitFields({ node, set }: FieldProps) {
           <Field label="message — sent as JSON text">
             <Textarea value={node.body ?? ''} rows={3} onChange={(e) => set({ body: e.target.value })} />
           </Field>
-          <p className="text-meta text-muted-foreground">
+          <p className="text-label text-muted-foreground">
             Only runs when the server has <code>CEZ_WORKFLOW_WEBHOOKS=1</code>; otherwise it leaves by failed.
           </p>
         </>

@@ -2,19 +2,11 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
 import { Toaster, resetToasts } from '@/components/ui/toaster'
 import { createQueryClient } from '@/api/query-client'
-
 import { ThreadView } from './task-thread'
 import { reduceThread } from './thread-state'
 import { EVENTS, renderView, run } from './task-thread-test-helpers'
-
-afterEach(() => {
-  act(() => resetToasts())
-  cleanup()
-  vi.unstubAllGlobals()
-})
 
 describe('ThreadView', () => {
   it('keeps a waiting composer enabled when a retrying current step uses a usable provider', async () => {
@@ -44,7 +36,7 @@ describe('ThreadView', () => {
   it('monitoring → no paused hint, "message" placeholder, and a "monitoring" pill (#490)', () => {
     renderView(<ThreadView run={run('running', { activity: 'monitoring' })} thread={reduceThread(EVENTS)} />)
     expect(document.querySelector('[data-slot="paused-hint"]')).toBeNull()
-    expect(document.querySelector('[data-slot="pill"]')?.textContent).toContain('monitoring')
+    expect(document.querySelector('[data-slot="pill"]')?.textContent).toContain('Monitoring')
     const textarea = screen.getByLabelText('Reply to the agent') as HTMLTextAreaElement
     expect(textarea.disabled).toBe(false)
     expect(textarea.placeholder).toBe('Message the agent — / for skills, @ for files…')
@@ -195,5 +187,4 @@ describe('ThreadView', () => {
     const toastEl = document.querySelector('[data-slot="toast"]')
     expect(toastEl?.textContent ?? '').not.toContain('run is still active')
   })
-
 })

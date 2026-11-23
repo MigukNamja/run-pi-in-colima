@@ -9,7 +9,7 @@ export const CHECKS_GLYPH: Record<Checks, string> = { passing: '✓', failing: '
 export const CHECKS_TONE: Record<Checks, string> = {
   passing: 'text-success',
   failing: 'text-danger',
-  pending: 'text-muted-foreground',
+  pending: 'text-warning',
 }
 
 /** The comment-count badge (#499): a muted speech-bubble glyph + count, shown on issue/PR rows
@@ -66,7 +66,6 @@ export function ChecksGlyph({ checks }: { checks: Checks }) {
     <span
       data-slot="gh-row-checks"
       data-checks={checks}
-      title={`checks ${checks}`}
       aria-label={`checks ${checks}`}
       className={cn('shrink-0 font-sans text-meta font-semibold', CHECKS_TONE[checks])}
     >

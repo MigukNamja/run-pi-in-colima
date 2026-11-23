@@ -45,6 +45,11 @@ export const workspaceQueryKeys = {
   /** One account's auth state — a child of `agentProfiles`, so removing an account drops it too. */
   agentAccountStatus: (routeId: string) =>
     ['workspace', 'agent-profiles', 'status', routeId] as const,
+  /** The newest inline login session per account (spec 2026-11-18-inline-account-reconnect), fed
+   *  by the start route and the `agent-login` SSE event. Never carries a pasted code or key. */
+  agentLogin: (provider: string, profileId: string) => ['workspace', 'agent-login', provider, profileId] as const,
+  /** The last `account-reconnected` news per account: what the card and quiet lines say after. */
+  accountReconnected: (provider: string, profileId: string) => ['workspace', 'account-reconnected', provider, profileId] as const,
   skillsUpdateAll: ['workspace', 'skills-update'] as const,
   skillsUpdate: (projectId: string) => ['workspace', 'skills-update', projectId] as const,
   /** cezar's own updater via `GET /api/v1/workspace/self-update` (self-update PoC). */

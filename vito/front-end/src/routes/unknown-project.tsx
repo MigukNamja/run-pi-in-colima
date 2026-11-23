@@ -1,7 +1,8 @@
 import { FolderSearchIcon } from 'lucide-react'
-import { Link } from 'react-router'
+import { Link, useParams } from 'react-router'
 
 import type { ProjectsResponse } from '@open-mercato/cezar-api-client'
+import { ManagerBackLink } from './manager/manager-back-link'
 import { CenteredState } from '@/components/centered-state'
 
 /**
@@ -20,12 +21,14 @@ export function UnknownProjectRoute({
   projectId: string
   registry: ProjectsResponse
 }) {
+  const { id } = useParams()
   const projects = registry.projects.length
     ? registry.projects
     : [{ id: registry.bootProject, name: registry.bootProject }]
 
   return (
     <div data-route="unknown-project" className="flex min-h-full flex-col">
+      {id ? <div className="px-4"><ManagerBackLink runId={id} /></div> : null}
       <CenteredState
         icon={<FolderSearchIcon />}
         tone="neutral"

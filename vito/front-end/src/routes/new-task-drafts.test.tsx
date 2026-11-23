@@ -1,7 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-
-
 import { installNewTaskHooks, requests, serve, renderNewTask, textarea, sourcePill, pillReady, startTask, postedBody } from './new-task-test-helpers'
 
 installNewTaskHooks()
@@ -59,6 +57,7 @@ describe('drafts and prefill', () => {
     serve()
     renderNewTask('/new?skill=deploy&ref=ship%20it&todo=t1')
     await pillReady('deploy')
+    await openOptions()
     fireEvent.click(
       document.querySelector('[data-slot="generate-followups-toggle"]') as HTMLElement,
     )

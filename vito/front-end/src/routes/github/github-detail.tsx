@@ -13,6 +13,7 @@ import { GithubMergeBox } from './github-merge-box'
 import { PrImpactControl } from './github-merge-parts'
 import { GithubPrChanges } from './github-pr-changes'
 import { GithubThread } from './github-thread'
+import { GithubRelatedTasks } from './related-tasks'
 
 export function GithubDetail({
   item,
@@ -41,7 +42,7 @@ export function GithubDetail({
       <Link
         to={listPath}
         data-slot="gh-back"
-        className="mb-3 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground md:hidden"
+        className="mb-3 inline-flex items-center gap-1.5 text-label font-medium text-muted-foreground hover:text-foreground md:hidden"
       >
         <ArrowLeftIcon aria-hidden="true" className="size-3.5" />
         Back to the list
@@ -119,6 +120,9 @@ export function GithubDetail({
 
       {children}
       </>}
+
+      {}
+      <GithubRelatedTasks item={item} />
     </article>
   )
 }

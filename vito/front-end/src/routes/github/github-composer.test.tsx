@@ -1,6 +1,5 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-
 import { jsonResponse, stubFetch } from './github-test-harness'
 import { BASE, baseWith, installGithubHooks, openDetail, waitForAgentRunEnabled } from './github-test-ui'
 

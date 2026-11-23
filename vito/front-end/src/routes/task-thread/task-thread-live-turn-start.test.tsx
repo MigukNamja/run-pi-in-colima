@@ -1,18 +1,10 @@
 import { act, cleanup } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
 import { resetToasts } from '@/components/ui/toaster'
 import type { ApiRun } from '@open-mercato/cezar-api-client'
-
 import { liveTurnStart } from './task-thread'
 import type { ThreadTurn } from './thread-state'
 import { run } from './task-thread-test-helpers'
-
-afterEach(() => {
-  act(() => resetToasts())
-  cleanup()
-  vi.unstubAllGlobals()
-})
 
 describe('liveTurnStart — where the Working… counter starts', () => {
   const run = { startedAt: '2026-09-23T09:00:00.000Z' } as ApiRun

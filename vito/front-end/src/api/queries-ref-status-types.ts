@@ -64,6 +64,9 @@ export interface ReferenceStatusEntry {
    * `true` may paint anything.
    */
   conflicting?: boolean
+  /** What the forge says this number IS, when it is not what the chip asked for: `#2104` asked as
+   *  an issue that is really a pull request. Absent = the asked kind, or nothing known. */
+  kind?: 'PR' | 'Issue'
 }
 
 export type ReferenceStatusLookup = (ref: ReferenceStatusRequest) => ReferenceStatusEntry

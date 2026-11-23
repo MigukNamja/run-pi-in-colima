@@ -105,4 +105,13 @@ describe('meta line, tabs, pill and resume hint', () => {
     ])
     expect(chips[1]?.tagName).toBe('SPAN')
   })
+
+  it('tabs: Chat is current; Changes and Files link to the routed surfaces', () => {
+    stubFetch()
+    renderHeader(run('done'))
+    const tabs = within(document.querySelector('[data-slot="run-tabs"]') as HTMLElement)
+    expect(tabs.getByRole('link', { name: 'Chat' }).getAttribute('aria-current')).toBe('page')
+    expect(tabs.getByRole('link', { name: 'Changes' }).getAttribute('href')).toBe('/tasks/r1/changes')
+    expect(tabs.getByRole('link', { name: 'Files' }).getAttribute('href')).toBe('/tasks/r1/files')
+  })
 })

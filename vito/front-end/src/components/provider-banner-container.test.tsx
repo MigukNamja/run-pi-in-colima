@@ -62,7 +62,7 @@ describe('ProviderBannerContainer', () => {
   it('persists dismissals optimistically and keeps them hidden after remount', async () => {
     const client = createQueryClient()
     seed(client, { appearance: { accent: 'violet' } })
-    fetchMock.mockResolvedValue(json({
+    fetchMock.mockImplementation(async () => json({
       appearance: { accent: 'violet' },
       dismissedProviderAuthFailures: {
         claude: 'claude-1',

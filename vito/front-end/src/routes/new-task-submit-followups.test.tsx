@@ -1,10 +1,8 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-
 import type {
   HealthResponse,
 } from '@open-mercato/cezar-api-client'
-
 import { HEALTH, SKILLS, WORKFLOWS } from './new-task-test-fixtures'
 import { installNewTaskHooks, requests, serve, renderNewTask, textarea, draftSource, pillReady, startTask, postedBody } from './new-task-test-helpers'
 
@@ -16,19 +14,16 @@ describe('submit', () => {
     serve({ skills: [{ ...SKILLS[0]!, interactive: true }, SKILLS[1]!] })
     renderNewTask()
     await pillReady('om-fix')
+    await openOptions()
 
-    const autonomous = document.querySelector(
-      '[data-slot="autonomous-toggle"]',
-    ) as HTMLButtonElement
-    const worktree = document.querySelector('[data-slot="worktree-toggle"]') as HTMLButtonElement
-    expect(autonomous.getAttribute('aria-checked')).toBe('false')
-    expect(worktree.getAttribute('aria-checked')).toBe('false')
+    expect(modePill()?.textContent).toContain('supervised')
+    expect(isolationPill()?.textContent).toContain('in place')
     expect(screen.getByText(/recommends an interactive run in the current checkout/i)).toBeTruthy()
 
-    fireEvent.click(autonomous)
-    fireEvent.click(worktree)
-    expect(autonomous.getAttribute('aria-checked')).toBe('true')
-    expect(worktree.getAttribute('aria-checked')).toBe('true')
+    await pickPill('mode-pill', 'autonomous')
+    await pickPill('isolation-pill', 'worktree')
+    expect(modePill()?.textContent).toContain('autonomous')
+    expect(isolationPill()?.textContent).toContain('worktree')
   })
 
   it('lets a multi-step workflow opt out and submits worktree:false', async () => {
@@ -40,6 +35,7 @@ describe('submit', () => {
           {
             name: 'fix-and-verify',
             source: 'file',
+            capabilities: { push: true, openPr: true, postToGithub: true },
             steps: [
               { id: 'fix', name: 'Fix', prompt: '{{task}}' },
               { id: 'verify', name: 'Verify', command: 'npm test' },
@@ -51,11 +47,11 @@ describe('submit', () => {
     })
     renderNewTask()
     await pillReady('fix-and-verify')
+    await openOptions()
 
-    const worktree = document.querySelector('[data-slot="worktree-toggle"]') as HTMLButtonElement
-    expect(worktree.disabled).toBe(false)
-    fireEvent.click(worktree)
-    expect(worktree.getAttribute('aria-checked')).toBe('false')
+    expect(isolationPill()?.disabled).toBe(false)
+    await pickPill('isolation-pill', 'in place')
+    expect(isolationPill()?.textContent).toContain('in place')
     fireEvent.change(textarea(), { target: { value: 'Run the whole workflow in place' } })
     await startTask()
     expect(postedBody()).toMatchObject({ workflow: 'fix-and-verify', worktree: false })
@@ -63,8 +59,9 @@ describe('submit', () => {
 
   const inboxOffHealth: HealthResponse = {
     ...HEALTH,
-    capabilities: { localHandoff: true, terminal: false, designMode: false, tokenMetrics: true, tokenUsageMetrics: true, costMetrics: true, followups: false, singleProject: false, automations: false, webhooks: false, dispatch: false },
+    capabilities: { localHandoff: true, terminal: false, designMode: false, tokenMetrics: true, tokenUsageMetrics: true, costMetrics: true, followups: false, phonePairing: false, singleProject: false, automations: false, webhooks: false, dispatch: false },
   }
+
   const followupsToggle = () =>
     document.querySelector('[data-slot="generate-followups-toggle"]')
 
@@ -72,8 +69,9 @@ describe('submit', () => {
     serve({ health: inboxOffHealth })
     renderNewTask()
     await pillReady()
+    await openOptions()
     await waitFor(() => expect(followupsToggle()).toBeNull())
-    expect(document.querySelector('[data-slot="autonomous-toggle"]')).not.toBeNull()
+    expect(modePill()).not.toBeNull()
   })
 
   it('posts generateFollowups:false from an inbox-less server', async () => {
@@ -105,5 +103,4 @@ describe('submit', () => {
       .map((r) => r.body as Record<string, unknown>)
     for (const body of persisted) expect(body).not.toHaveProperty('lastGenerateFollowups')
   })
-
 })

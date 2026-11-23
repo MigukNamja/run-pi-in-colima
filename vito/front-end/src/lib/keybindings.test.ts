@@ -69,7 +69,8 @@ describe('chords', () => {
     expect(chordProblem('Mod+K')).toBeDefined()
     expect(chordProblem('Mod+W')).toBeDefined()
     expect(chordProblem('Alt+D')).toBeDefined()
-    expect(chordProblem('Mod+Shift+P')).toBeUndefined()
+    expect(chordProblem('Mod+Shift+P')).toBeDefined()
+    expect(chordProblem('Mod+Shift+O')).toBeUndefined()
     expect(chordProblem('Alt+P')).toBeUndefined()
   })
 

@@ -7,7 +7,14 @@ import type { ApiRun } from '@open-mercato/cezar-api-client'
 import { useReferenceStatus } from '@/components/reference-status'
 import { toast } from '@/components/ui/toaster'
 import { useActiveForge } from '@/lib/active-forge'
-import { gitActionPolicy, trunkGitActionPolicy, type GitAction, type GitActionId } from '@/lib/git-actions'
+import {
+  gitActionPolicy,
+  trunkBranchGitActionPolicy,
+  trunkGitActionPolicy,
+  type GitAction,
+  type GitActionId,
+  type GitActionState,
+} from '@/lib/git-actions'
 import { ownedTaskPr } from '@/lib/tasks-table'
 
 import { useAskAnswer } from '../task-thread/ask-answer'
@@ -18,6 +25,7 @@ import {
   inPlacePrPrompt,
   inPlaceUpdatePrompt,
   isRunActive,
+  landBranchPrompt,
   pushPrompt,
   resolveConflictsPrompt,
   updateBranchPrompt,
@@ -103,14 +111,14 @@ export function useRunGitStep(run: ApiRun): RunGitStep {
   const forge = useActiveForge()
   const repo = useRepo()
   const config = useConfig()
-  const trunk =
-    !run.worktreePath &&
-    run.worktree === false &&
-    !run.readOnly &&
-    config.data?.landing === 'auto' &&
-    config.data.landingBlocked === null
+  const autoLandProject = config.data?.landing === 'auto' && config.data.landingBlocked === null
+  const trunk = !run.worktreePath && run.worktree === false && !run.readOnly && autoLandProject
   const trunkBase = config.data?.baseBranch ?? repo.data?.info?.branch ?? 'main'
   const status = useRunGitStatus(run.id, (Boolean(run.worktreePath) || trunk) && !finished, isRunActive(run.status) || trunk)
+  const trunkBranchCandidate = Boolean(run.worktreePath) && !run.readOnly && !run.dispatch?.parentRunId && autoLandProject
+  const baseRemote = status.data?.baseTracked === true ? status.data.baseRemote : undefined
+  const trunkBranch = trunkBranchCandidate && baseRemote !== undefined && basedOn(run.baseBranch, trunkBase, baseRemote)
+  const trunkBranchLoading = trunkBranchCandidate && status.isLoading
   const queryClientForStatus = useQueryClient()
   useEffect(() => {
     void queryClientForStatus.invalidateQueries({ queryKey: queryKeys.runs.gitStatus(run.id) })
@@ -216,7 +224,7 @@ export function useRunGitStep(run: ApiRun): RunGitStep {
   const createPr = useMutation({
     mutationFn: (draft: boolean) => createRunPr(run.id, { draft }),
     onSuccess: (result, draft) => {
-      toast(`${draft ? 'Draft PR' : 'PR'} created — ${result.url}`)
+      toast(result.updated ? `PR updated — ${result.url}` : `${draft ? 'Draft PR' : 'PR'} created — ${result.url}`)
       void invalidateRuns()
     },
     onError,
@@ -236,7 +244,7 @@ export function useRunGitStep(run: ApiRun): RunGitStep {
         assessment: run.subject !== undefined,
       })
     : null
-  const action = gitActionPolicy({
+  const branchState: GitActionState = {
     status: run.status,
     hasWorktree: !refused,
     branch: run.branch,
@@ -251,7 +259,8 @@ export function useRunGitStep(run: ApiRun): RunGitStep {
     prConflicting: prEntry.conflicting,
     agentBlocked: agentBlockedBy ? (agentReason ?? 'the agent cannot be reached') : undefined,
     assessment: run.subject !== undefined,
-  })
+  }
+  const action = trunkBranch ? trunkBranchGitActionPolicy(branchState, trunkBase) : gitActionPolicy(branchState)
 
   const pending: GitActionId | null =
     flight?.id ??
@@ -275,6 +284,9 @@ export function useRunGitStep(run: ApiRun): RunGitStep {
     }
     switch (id) {
       case 'land':
+        if (trunkBranch && baseRemote) {
+          void promptAgent(id, () => landBranchPrompt(trunkBase, baseRemote, config.data?.requiredChecks ?? []))
+        }
         break
       case 'commit':
       case 'commit-push':
@@ -310,7 +322,7 @@ export function useRunGitStep(run: ApiRun): RunGitStep {
   }
 
   return {
-    action: trunk ? trunkAction : run.worktreePath ? action : null,
+    action: trunk ? trunkAction : run.worktreePath && !trunkBranchLoading ? action : null,
     pending,
     byAgent: !agentBlockedBy,
     onAction,
@@ -325,4 +337,9 @@ export function useRunGitStep(run: ApiRun): RunGitStep {
       />
     ),
   }
+}
+
+/** Whether a task's recorded base is the trunk: `main`, or `<remote>/main` for the base remote's name. */
+export function basedOn(baseBranch: string | undefined, trunkBase: string, remote: string): boolean {
+  return baseBranch === trunkBase || baseBranch === `${remote}/${trunkBase}`
 }

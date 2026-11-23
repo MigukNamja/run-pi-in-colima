@@ -12,13 +12,10 @@ describe('Mark unread (#775)', () => {
   const readDone = (extra: Partial<ApiRun> = {}) =>
     run('done', { finishedAt: FINISHED_AT, seenAt: SEEN_AT, ...extra })
 
-  it('offers the control for a read, finished run — an icon of its own, ahead of Pin', async () => {
+  it('offers the row for a read, finished run — first in the menu, ahead of Pin', async () => {
     stubFetch()
     renderHeader(readDone())
-    expect(buttonNames(itemActions())).toEqual(['Mark unread', 'Pin', 'Archive', 'Delete'])
-    const button = itemActions().getByRole('button', { name: 'Mark unread' })
-    expect(button.querySelector('.bg-violet')).toBeNull()
-    expect(await tooltipOf(button)).toBe('Mark unread — put it back in your unread list')
+    expect(menuLabels(await openMenu()).slice(0, 2)).toEqual(['Mark unread', 'Pin'])
   })
 
   it.each([
@@ -27,16 +24,16 @@ describe('Mark unread (#775)', () => {
     ['a cancelled run', run('cancelled', { finishedAt: FINISHED_AT, seenAt: SEEN_AT })],
     ['a still-running run', run('running', { seenAt: SEEN_AT })],
     ['a done run caught with no finishedAt', run('done', { seenAt: SEEN_AT })],
-  ] as Array<[string, ApiRun]>)('hides the control for %s', (_name, record) => {
+  ] as Array<[string, ApiRun]>)('hides the control for %s', async (_name, record) => {
     stubFetch()
     renderHeader(record)
-    expect(itemActions().queryByRole('button', { name: 'Mark unread' })).toBeNull()
+    expect((await openMenu()).queryByRole('menuitem', { name: 'Mark unread' })).toBeNull()
   })
 
   it('Mark unread → POST /unread, bodyless like its read twin', async () => {
     const sent = stubFetch()
     renderHeader(readDone())
-    fireEvent.click(itemActions().getByRole('button', { name: 'Mark unread' }))
+    fireEvent.click((await openMenu()).getByRole('menuitem', { name: 'Mark unread' }))
     await waitFor(() => {
       const request = sent.find((r) => r.path === '/api/v1/runs/r1/unread')
       expect(request?.method).toBe('POST')
@@ -50,7 +47,7 @@ describe('Mark unread (#775)', () => {
       expect(sent.some((r) => r.path === '/api/v1/runs/r1/unread')).toBe(false)
     })
     renderHeader(readDone(), onMarkedUnread)
-    fireEvent.click(itemActions().getByRole('button', { name: 'Mark unread' }))
+    fireEvent.click((await openMenu()).getByRole('menuitem', { name: 'Mark unread' }))
     expect(onMarkedUnread).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(sent.some((r) => r.path === '/api/v1/runs/r1/unread')).toBe(true))
   })
@@ -60,63 +57,54 @@ describe('Mark unread (#775)', () => {
       '/api/v1/runs/r1/unread': () => jsonResponse({ error: 'not found' }, 404),
     })
     renderHeader(readDone())
-    fireEvent.click(itemActions().getByRole('button', { name: 'Mark unread' }))
+    fireEvent.click((await openMenu()).getByRole('menuitem', { name: 'Mark unread' }))
     await waitFor(() => expect(screen.getByText('not found')).not.toBeNull())
-  })
-
-  it('is in the mobile kebab too, under the same rule', async () => {
-    stubFetch()
-    renderHeader(readDone())
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Run actions' }))
-    const menu = within(await screen.findByRole('menu'))
-    expect(menu.getByRole('menuitem', { name: 'Mark unread' })).not.toBeNull()
   })
 })
 
 describe('the state toggles share one ON pattern (violet, filled, aria-pressed)', () => {
   const FINISHED_AT = '2026-07-14T13:00:00.000Z'
-  const isOn = (button: HTMLElement) =>
-    button.getAttribute('aria-pressed') === 'true' &&
-    button.className.includes('text-violet') &&
-    button.className.includes('[&_svg]:fill-violet/25')
+  const isOn = (row: HTMLElement) =>
+    row.getAttribute('aria-pressed') === 'true' && (row.querySelector('svg')?.getAttribute('class') ?? '').includes('fill-violet/25')
 
   it.each([
     ['pinned', { pinned: true, pinnedAt: FINISHED_AT }, 'Unpin'],
     ['archived', { archived: true }, 'Unarchive'],
     ['unread', { finishedAt: FINISHED_AT }, 'Mark read'],
-  ] as const)('%s → its toggle is ON', (_state, extra, name) => {
+  ] as const)('%s → its row is ON', async (_state, extra, name) => {
     stubFetch()
     renderHeader(run('done', extra))
-    expect(isOn(itemActions().getByRole('button', { name }))).toBe(true)
+    expect(isOn((await openMenu()).getByRole('menuitem', { name }))).toBe(true)
   })
 
   it.each([
     ['Pin', {}],
     ['Archive', {}],
     ['Mark unread', { finishedAt: FINISHED_AT, seenAt: '2026-07-14T13:05:00.000Z' }],
-  ] as const)('%s off → no ON styling, aria-pressed false', (name, extra) => {
+  ] as const)('%s off → no ON styling, aria-pressed false', async (name, extra) => {
     stubFetch()
     renderHeader(run('done', extra))
-    const button = itemActions().getByRole('button', { name })
-    expect(button.getAttribute('aria-pressed')).toBe('false')
-    expect(button.className).not.toContain('text-violet')
+    const row = (await openMenu()).getByRole('menuitem', { name })
+    expect(row.getAttribute('aria-pressed')).toBe('false')
+    expect(row.querySelector('svg')?.getAttribute('class')).not.toContain('text-violet')
   })
 
-  it('read/unread is ONE envelope that flips state, not two different icons', () => {
+  it('read/unread is ONE row that flips state, not two', async () => {
     stubFetch()
     renderHeader(run('done', { finishedAt: FINISHED_AT }))
-    expect(itemActions().queryByRole('button', { name: 'Mark unread' })).toBeNull()
-    expect(document.querySelectorAll('[data-slot="unread-toggle"]')).toHaveLength(1)
+    const menu = await openMenu()
+    expect(menu.queryByRole('menuitem', { name: 'Mark unread' })).toBeNull()
+    expect(menu.getAllByRole('menuitem').filter((row: HTMLElement) => row.getAttribute('data-command') === 'toggle-read')).toHaveLength(1)
   })
 })
 
-describe('the phone action menu mirrors the desktop rows', () => {
+describe('the git group of the ⋯ menu', () => {
   const openKebab = async () => {
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Run actions' }))
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'More actions' }))
     return screen.findByRole('menu')
   }
 
-  it('leads with the git step — Create PR and its draft alternative', async () => {
+  it('carries the git step and its draft alternative, in the policy\'s order', async () => {
     stubFetch({
       '/api/v1/runs/r1/git/status': () => jsonResponse({ uncommitted: 2, unpushed: null }),
       '/api/v1/health': () => jsonResponse({ forge: { kind: 'github', available: true } }),
@@ -124,7 +112,7 @@ describe('the phone action menu mirrors the desktop rows', () => {
     renderHeader(run('done', { worktreePath: '/tmp/wt/r1', branch: 'cez/r1' }))
     await waitFor(() => expect(document.querySelector('[data-slot="git-button"]')).not.toBeNull())
     const menu = await openKebab()
-    const items = [...menu.querySelectorAll('[role="menuitem"]')]
+    const items = [...menu.querySelectorAll('[role="menuitem"][data-action]')]
     expect(items[0]?.getAttribute('data-action')).toBe('create-pr')
     expect(items[1]?.getAttribute('data-action')).toBe('create-draft-pr')
   })
@@ -141,14 +129,14 @@ describe('the phone action menu mirrors the desktop rows', () => {
     expect(menu.getByRole('menuitem', { name: 'Archive' }).querySelector('svg')?.getAttribute('class')).not.toContain('text-violet')
   })
 
-  it('leaves Stop to the composer on the Session tab, and offers it elsewhere', async () => {
+  it('offers Stop… on every tab — the composer\'s ■ is the same confirm', async () => {
     stubFetch()
     renderHeader(run('running'))
-    expect(within(await openKebab()).queryByRole('menuitem', { name: 'Stop' })).toBeNull()
-
+    expect(within(await openKebab()).getByRole('menuitem', { name: 'Stop…' })).not.toBeNull()
+    closeMenu()
     cleanup()
     stubFetch()
     renderGitTab(run('running'))
-    expect(within(await openKebab()).getByRole('menuitem', { name: 'Stop' })).not.toBeNull()
+    expect(within(await openKebab()).getByRole('menuitem', { name: 'Stop…' })).not.toBeNull()
   })
 })

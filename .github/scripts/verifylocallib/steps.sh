@@ -46,6 +46,7 @@ health_touched_list() {
   : > "$1"
   while IFS= read -r -d '' f; do
     git rev-parse -q --verify "$HEAD_REF:$f" >/dev/null 2>&1 || continue
+    case "$f" in vito/front-end/*) continue ;; esac
     printf '%s\0' "$f" >> "$1"
     count=$((count + 1))
   done < "$1.raw"

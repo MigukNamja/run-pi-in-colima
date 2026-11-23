@@ -81,8 +81,8 @@ export const THREAD: GithubCommentsData = { available: true, comments: [COMMENT_
 
 export const WORKFLOWS: WorkflowsResponse = {
   workflows: [
-    { name: 'quick-task', description: 'one step', steps: [], source: 'built-in' },
-    { name: 'ship-it', description: 'plan, build, review', steps: [], source: 'file' },
+    { name: 'quick-task', description: 'one step', steps: [], source: 'built-in', capabilities: { push: true, openPr: true, postToGithub: true } },
+    { name: 'ship-it', description: 'plan, build, review', steps: [], source: 'file', capabilities: { push: true, openPr: true, postToGithub: true } },
   ],
   issues: [],
 }

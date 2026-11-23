@@ -11,6 +11,11 @@ import { installGlobalEventsHooks, FakeEventSource, runRecord, BOOT, stampedRun,
 installGlobalEventsHooks()
 
 describe('useGlobalEvents — reconcile doctrine', () => {
+  /** The keys a reconcile must reach. */
+  function invalidatedKeys(spy: { mock: { calls: unknown[][] } }): unknown[] {
+    return spy.mock.calls.map((call) => (call[0] as { queryKey: unknown }).queryKey)
+  }
+
   it('does not reconcile on the first open — the queries are already fetching', () => {
     const invalidate = vi.spyOn(client, 'invalidateQueries')
     const { source } = mount()
@@ -20,13 +25,13 @@ describe('useGlobalEvents — reconcile doctrine', () => {
     expect(invalidate).not.toHaveBeenCalled()
   })
 
-  it('refetches the authoritative endpoints on reconnect', () => {
+  it('refetches the authoritative endpoints on reconnect', async () => {
+    client.setQueryData(managerKeys.approvals('global'), [])
     const { source } = mount()
     source.open()
     const invalidate = vi.spyOn(client, 'invalidateQueries')
 
-    source.drop()
-    source.open()
+    await act(async () => { source.drop(); source.open() })
 
     expect(invalidatedKeys(invalidate)).toEqual(expect.arrayContaining([
       queryKeys.runs.all,
@@ -36,6 +41,8 @@ describe('useGlobalEvents — reconcile doctrine', () => {
       queryKeys.worktrees,
       workspaceQueryKeys.providerStatus,
       workspaceQueryKeys.skillsUpdateAll,
+      managerKeys.list,
+      managerKeys.approvals('global'),
       ['run-history', 'default'],
       ['run-history-context', 'default'],
     ]))

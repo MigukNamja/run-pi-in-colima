@@ -1,5 +1,4 @@
 import { it } from 'vitest'
-
 import type {
   ConfigResponse,
   HealthResponse,
@@ -11,62 +10,12 @@ import type {
   WorkflowsResponse,
 } from '@open-mercato/cezar-api-client'
 
-export const HEALTH: HealthResponse = {
-  version: '0.1.3',
-  runtimeId: '00000000-0000-4000-8000-000000000001',
-  projects: [],
-  bootProject: 'default',
-  repoRoot: '/repo',
-  repo: { root: '/repo', branch: 'main' },
-  defaultRunner: 'pi',
-  checks: [
-    { name: 'pi', available: true },
-    { name: 'git', available: true, version: '2.43.0' },
-  ],
-  forge: null,
-  capabilities: { localHandoff: true, terminal: false, designMode: false, tokenMetrics: true, tokenUsageMetrics: true, costMetrics: true, followups: true, singleProject: false, automations: false, webhooks: false, dispatch: false },
-}
-
-export const HEALTH_NO_GIT: HealthResponse = {
-  ...HEALTH,
-  repo: null,
-  checks: [{ name: 'pi', available: true }],
-}
-
-/** The steward's whole answer: one row, pi, from its own start preflight. */
-export const PROVIDERS_CONNECTED: ProviderStatusResponse = {
-  providers: [{ provider: 'pi', status: 'connected', enabled: true }],
-}
-
 /** The refusal shape: pi disconnected with the reason a real start would print. */
 export const MODELS_JSON_HINT = 'ERROR: /repo/.sandcastle/models.json missing — run bin/init-repo.sh to provision (it copies your host provider config into the repo)'
+
 export const PROVIDERS_REFUSED: ProviderStatusResponse = {
   providers: [{ provider: 'pi', status: 'disconnected', enabled: true, hint: MODELS_JSON_HINT }],
 }
-
-export const SKILLS: Skill[] = [
-  { name: 'om-fix', description: 'Fix an issue end to end', body: '', path: '/p/om-fix.md', source: 'ai' },
-  { name: 'deploy', description: 'Deploy from anywhere', body: '', path: '/g/deploy.md', source: 'global' },
-]
-
-export const WORKFLOWS: WorkflowsResponse = {
-  workflows: [
-    { name: 'quick-task', description: 'Single step, no gates', source: 'built-in', steps: [] },
-    { name: 'fix-and-verify', source: 'built-in', steps: [] },
-  ],
-  issues: [],
-}
-
-export const REPO: RepoResponse = {
-  info: { root: '/repo', branch: 'main' },
-  status: [],
-  log: [],
-  branches: ['main', 'develop'],
-  checkedOutElsewhere: {},
-  baseBranch: null,
-}
-
-export const REPO_NO_GIT: RepoResponse = { info: null, status: [], log: [], branches: [], checkedOutElsewhere: {}, baseBranch: null }
 
 /** The steward's live pi catalog — the host store's ids, verbatim, in the store's order (#518).
  *  An id may carry slashes and colons; the picker never re-splits them. */
@@ -91,23 +40,118 @@ export const MODELS: RunnerModelCatalogResponse = {
   ],
 }
 
+export const HEALTH: HealthResponse = {
+  version: '0.1.3',
+  runtimeId: '00000000-0000-4000-8000-000000000001',
+  projects: [],
+  bootProject: 'default',
+  repoRoot: '/repo',
+  repo: { root: '/repo', branch: 'main' },
+  defaultRunner: 'claude',
+  checks: [
+    { name: 'claude', available: true, version: '2.0.44' },
+    { name: 'git', available: true, version: '2.43.0' },
+  ],
+  forge: null,
+  capabilities: { localHandoff: true, terminal: false, designMode: false, tokenMetrics: true, tokenUsageMetrics: true, costMetrics: true, followups: true, phonePairing: false, singleProject: false, automations: false, webhooks: false, dispatch: false },
+}
+
+export const HEALTH_MULTI: HealthResponse = {
+  ...HEALTH,
+  checks: [
+    { name: 'claude', available: true },
+    { name: 'codex', available: true },
+    { name: 'git', available: true },
+  ],
+}
+
+export const HEALTH_ALL: HealthResponse = {
+  ...HEALTH,
+  checks: [
+    { name: 'claude', available: true },
+    { name: 'codex', available: true },
+    { name: 'opencode', available: true },
+    { name: 'git', available: true },
+  ],
+}
+
+export const HEALTH_NO_GIT: HealthResponse = {
+  ...HEALTH,
+  repo: null,
+  checks: [{ name: 'claude', available: true }],
+}
+
+export const PROVIDERS_CONNECTED: ProviderStatusResponse = {
+  providers: [
+    { provider: 'claude', status: 'connected', enabled: true },
+    { provider: 'codex', status: 'disconnected', enabled: true },
+    { provider: 'opencode', status: 'not-installed', enabled: true },
+    { provider: 'cursor', status: 'not-installed', enabled: true },
+  ],
+}
+
+/** Two usable runners (claude + codex). Cursor stays not-installed so multi-backend
+ *  scenarios stay a 2-choice pill unless a test opts Cursor in explicitly. */
+export const PROVIDERS_MULTI: ProviderStatusResponse = {
+  providers: [
+    { provider: 'claude', status: 'connected', enabled: true },
+    { provider: 'codex', status: 'connected', enabled: true },
+    { provider: 'opencode', status: 'disconnected', enabled: true },
+    { provider: 'cursor', status: 'not-installed', enabled: true },
+  ],
+}
+
+export const PROVIDERS_NONE: ProviderStatusResponse = {
+  providers: [
+    { provider: 'claude', status: 'disconnected', enabled: true },
+    { provider: 'codex', status: 'not-installed', enabled: true },
+    { provider: 'opencode', status: 'disconnected', enabled: true },
+    { provider: 'cursor', status: 'disconnected', enabled: true },
+  ],
+}
+
+export const SKILLS: Skill[] = [
+  { name: 'om-fix', description: 'Fix an issue end to end', body: '', path: '/p/om-fix.md', source: 'ai' },
+  { name: 'deploy', description: 'Deploy from anywhere', body: '', path: '/g/deploy.md', source: 'global' },
+]
+
+export const WORKFLOWS: WorkflowsResponse = {
+  workflows: [
+    { name: 'quick-task', description: 'Single step, no gates', source: 'built-in', capabilities: { push: true, openPr: true, postToGithub: true }, steps: [] },
+    { name: 'fix-and-verify', source: 'built-in', capabilities: { push: true, openPr: true, postToGithub: true }, steps: [] },
+  ],
+  issues: [],
+}
+
+export const REPO: RepoResponse = {
+  info: { root: '/repo', branch: 'main' },
+  status: [],
+  log: [],
+  branches: ['main', 'develop'],
+  checkedOutElsewhere: {},
+  baseBranch: null,
+}
+
+export const REPO_NO_GIT: RepoResponse = { info: null, status: [], log: [], branches: [], checkedOutElsewhere: {}, baseBranch: null }
+
 export const CONFIG: ConfigResponse = {
   baseBranch: null,
-  defaultRunner: 'pi',
+  defaultRunner: 'claude',
   systemPrompt: null,
   branchNaming: null,
   defaultModels: {},
   modelsLocked: false,
   maxParallel: 2,
   memoryLimitMb: null,
-  worktreeRetention: 10,
+  worktreeRetention: 10, worktreeIdleDays: 7, worktreeIdleDaysOwn: false, archivedTaskDeleteDays: 90, archivedTaskDeleteDaysOwn: false,
   liveTitleUpdates: null,
   reviewGate: null,
-  profile: null, taskWorkspace: null, landing: null, landingBlocked: null, requiredChecks: [], defaultSkill: null, askSkill: null, teamSkills: true,
+  profile: null, taskWorkspace: null, landing: null, landingBlocked: null, requiredChecks: [], defaultSkill: null, askSkill: null, teamSkills: true, bypassPermissions: false, bypassPermissionsBlocked: null,
 }
 
 export const WORKSPACE_CONFIG: WorkspaceConfigResponse = {
   branding: { name: 'cezar', logoUrl: null },
+  computerName: 'Test Mac',
   agentDefaults: {},
   browseRoot: '~/',
   projectsDir: '~/cezar/projects',
@@ -128,6 +172,6 @@ export const WORKSPACE_CONFIG: WorkspaceConfigResponse = {
     monitoringWakeIntervalMinutes: null,
     autoResumeOnUsageLimit: true,
     memoryLimitMb: null,
-    worktreeRetentionDefault: 10,
+    worktreeRetentionDefault: 10, worktreeIdleDaysDefault: 7, archivedTaskDeleteDaysDefault: 90, diskGuard: { minFreePercent: 10, minFreeGb: 5, maxWorktreesGb: 20 },
   },
 }

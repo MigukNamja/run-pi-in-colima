@@ -1,7 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-
-
 import { resetDraft } from './new-task-draft'
 import { HEALTH_NO_GIT, REPO, REPO_NO_GIT } from './new-task-test-fixtures'
 import { installNewTaskHooks, requests, serve, renderNewTask, textarea, sourcePill, draftSource, pillReady, startTask, postedBody } from './new-task-test-helpers'
@@ -13,6 +11,7 @@ describe('picker data flows', () => {
     serve({ health: HEALTH_NO_GIT, repo: REPO_NO_GIT })
     renderNewTask()
     await pillReady()
+    await openOptions()
     const pill = document.querySelector('[data-slot="variants-pill"]') as HTMLButtonElement
     expect(pill.disabled).toBe(true)
     expect(pill.title).toContain('need a git repository')
@@ -23,9 +22,10 @@ describe('picker data flows', () => {
     serve({ health: HEALTH_NO_GIT, repo: REPO })
     renderNewTask()
     await pillReady()
+    await openOptions()
     const pill = document.querySelector('[data-slot="variants-pill"]') as HTMLButtonElement
     expect(pill.disabled).toBe(false)
-    expect(document.querySelector('[data-slot="worktree-toggle"]')).not.toBeNull()
+    expect(isolationPill()).not.toBeNull()
     fireEvent.change(textarea(), { target: { value: 'Fix the composer git detection' } })
     await startTask()
     expect(postedBody()).not.toHaveProperty('worktree')
@@ -35,9 +35,10 @@ describe('picker data flows', () => {
     serve({ repo: { ...REPO, baseBranch: 'develop' } })
     renderNewTask()
     await pillReady()
+    await openOptions()
     const basePill = () => document.querySelector('[data-slot="base-pill"]') as HTMLElement
     await waitFor(() => expect(basePill()).not.toBeNull())
-    expect(basePill().textContent).toContain('base: develop')
+    expect(basePill().textContent).toBe('develop')
 
     fireEvent.pointerDown(basePill())
     const options = await screen.findAllByRole('menuitemradio')
@@ -59,6 +60,7 @@ describe('picker data flows', () => {
     serve({ repo: { ...REPO, branches: ['main', 'develop', 'feature/searchable-base'] } })
     renderNewTask()
     await pillReady()
+    await openOptions()
 
     fireEvent.pointerDown(document.querySelector('[data-slot="base-pill"]') as HTMLElement)
     const search = await screen.findByRole('searchbox', { name: 'Search branches…' })
@@ -71,7 +73,7 @@ describe('picker data flows', () => {
 
     fireEvent.change(search, { target: { value: 'missing' } })
     expect(screen.queryAllByRole('menuitemradio')).toHaveLength(0)
-    expect(screen.getByText('No branches found.')).not.toBeNull()
+    expect(screen.getByText('No matches found.')).not.toBeNull()
 
     fireEvent.keyDown(search, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('searchbox', { name: 'Search branches…' })).toBeNull())

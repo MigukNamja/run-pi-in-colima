@@ -1,8 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-
 import { githubTaskRef } from '@/lib/github-task'
-
 import { ISSUE_139, PR_137, type SentRequest } from './github-test-fixtures'
 import { stubFetch } from './github-test-harness'
 import { installGithubHooks, renderAt, rows } from './github-test-ui'
@@ -21,6 +19,7 @@ function swipeRow(row: HTMLElement, dx: number, pointerType = 'touch') {
 }
 
 const swipeSheet = () => document.querySelector('[data-slot="gh-swipe-sheet"]')
+
 const swipePosted = (sent: SentRequest[]) =>
   sent.find((request) => request.method === 'POST' && request.path === '/api/v1/runs')?.body as
     | { workflow?: string; task: string; steps?: Array<{ skill: string }> }

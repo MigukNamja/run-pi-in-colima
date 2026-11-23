@@ -3,6 +3,7 @@ import { useMemo, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { useSkills } from '@/api/queries'
 import type { ApiRun } from '@open-mercato/cezar-api-client'
 import { Composer } from '@/components/composer/composer'
+import type { ComposerOptionRow } from '@/components/composer/composer-options'
 import { toast } from '@/components/ui/toaster'
 import { Link } from '@/lib/project-router'
 import { cn } from '@/lib/utils'
@@ -73,16 +74,18 @@ export function TaskComposer({
   const providerBlocked = activeProviderBlocked || continuationProviderBlocked
   const providerReason = activeProviderBlocked ? activeProvider.reason : continueAction.reason
 
-  const footerStatus = continuable ? continueAction.pills : (
-    <>
-      {providerBlocked && !continueAction.providerPending ? (
-        <Link to="/settings/agents#providers" className="text-xs font-medium text-foreground underline underline-offset-4">
-          Configure providers
-        </Link>
-      ) : null}
-      <RunEnginePills run={run} />
-    </>
-  )
+  const engineChip = continuable ? continueAction.engine : <RunEnginePills run={run} />
+  const footerStatus = providerBlocked && !continueAction.providerPending ? (
+    <Link to="/settings/agents#providers" className="text-xs font-medium text-foreground underline underline-offset-4">
+      Configure providers
+    </Link>
+  ) : undefined
+  const optionRows: ComposerOptionRow[] = continuable
+    ? [
+        { id: 'engine', label: 'Agent · model', control: continueAction.engine },
+        ...(continueAction.effortOffered ? [{ id: 'effort', label: 'Effort', control: continueAction.effort }] : []),
+      ]
+    : []
   const stopRun = useStopRun(run)
   const stoppable = run.status === 'running' || run.status === 'queued'
 
@@ -120,7 +123,9 @@ export function TaskComposer({
         }
         disabled={providerBlocked || (!sessionOpen && !queued && !continuable)}
         disabledReason={providerBlocked ? providerReason : 'Session closed — no session to resume.'}
+        footerStart={engineChip}
         footerEnd={footerStatus}
+        options={{ eyebrow: 'Options', rows: optionRows }}
         allowEmptySubmit={continuable || hasDiffComments}
         sendAriaLabel={continuable ? 'Continue' : 'Send'}
         sendShortcut="↵"

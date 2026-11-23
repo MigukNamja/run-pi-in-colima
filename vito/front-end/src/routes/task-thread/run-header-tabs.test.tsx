@@ -5,13 +5,48 @@ import { run, jsonResponse, stubFetch, renderHeader, useRunHeaderLifecycle } fro
 useRunHeaderLifecycle()
 
 describe('meta line, tabs, pill and resume hint', () => {
-  it('tabs: Session is current; Changes and Files link to the routed surfaces', () => {
+  it.each([
+    {
+      name: 'both',
+      refs: {
+        referencedPullRequestUrl: 'https://github.com/open-mercato/cezar/pull/534',
+        referencedIssueUrl: 'https://github.com/open-mercato/cezar/issues/544',
+      },
+      pr: true,
+      issue: true,
+    },
+    {
+      name: 'PR only',
+      refs: { referencedPullRequestUrl: 'https://github.com/open-mercato/cezar/pull/534' },
+      pr: true,
+      issue: false,
+    },
+    {
+      name: 'issue only',
+      refs: { referencedIssueUrl: 'https://github.com/open-mercato/cezar/issues/544' },
+      pr: false,
+      issue: true,
+    },
+    { name: 'neither', refs: {}, pr: false, issue: false },
+  ])('shows discovered tracker chips next to the branch ($name)', ({ refs, pr, issue }) => {
     stubFetch()
-    renderHeader(run('done'))
-    const tabs = within(document.querySelector('[data-slot="run-tabs"]') as HTMLElement)
-    expect(tabs.getByRole('link', { name: 'Session' }).getAttribute('aria-current')).toBe('page')
-    expect(tabs.getByRole('link', { name: 'Changes' }).getAttribute('href')).toBe('/tasks/r1/changes')
-    expect(tabs.getByRole('link', { name: 'Files' }).getAttribute('href')).toBe('/tasks/r1/files')
+    renderHeader(run('done', { branch: 'cez/r1', ...refs }))
+    const meta = document.querySelector('[data-slot="run-meta"]') as HTMLElement
+    const branch = meta.querySelector('[data-slot="branch-chip"]')
+    const prChip = meta.querySelector('[data-slot="pr-chip"]')
+    const issueChip = meta.querySelector('[data-slot="issue-chip"]')
+
+    expect(Boolean(prChip)).toBe(pr)
+    expect(Boolean(issueChip)).toBe(issue)
+    if (prChip) {
+      expect(prChip.getAttribute('href')).toBe('https://github.com/open-mercato/cezar/pull/534')
+      expect(prChip.textContent).toContain('#534')
+      expect(branch?.parentElement?.nextElementSibling?.nextElementSibling).toBe(prChip.closest('[data-slot="run-pr-refs"]'))
+    }
+    if (issueChip) {
+      expect(issueChip.getAttribute('href')).toBe('https://github.com/open-mercato/cezar/issues/544')
+      expect(issueChip.textContent).toContain('Issue #544')
+    }
   })
 
   it('tabs: Graph appears for a run with a workflow definition (a step list opens as its graph)', () => {
@@ -31,6 +66,19 @@ describe('meta line, tabs, pill and resume hint', () => {
     )
     const tabs = within(document.querySelector('[data-slot="run-tabs"]') as HTMLElement)
     expect(tabs.getByRole('link', { name: 'Graph' }).getAttribute('href')).toBe('/tasks/r1/graph')
+  })
+
+  it('tabs: Graph is hidden for a one-step definition (quick-task) and shown for a multi-step one (#2246)', () => {
+    stubFetch()
+    const one = renderHeader(run('done', { workflowDef: { name: 'quick-task', source: 'built-in', steps: [{ id: 'do', prompt: '{{task}}' }] } }))
+    expect(within(document.querySelector('[data-slot="run-tabs"]') as HTMLElement).queryByRole('link', { name: 'Graph' })).toBeNull()
+    one.unmount()
+    renderHeader(
+      run('done', {
+        workflowDef: { name: 'two', source: 'file', steps: [{ id: 'a', prompt: 'a' }, { id: 'b', prompt: 'b' }] },
+      }),
+    )
+    expect(within(document.querySelector('[data-slot="run-tabs"]') as HTMLElement).getByRole('link', { name: 'Graph' })).toBeTruthy()
   })
 
   it('copies the branch name from its header chip and confirms it in the tooltip', async () => {
@@ -107,27 +155,19 @@ describe('meta line, tabs, pill and resume hint', () => {
     })
     renderHeader(run('queued'))
     await waitFor(() => {
-      expect(document.querySelector('[data-slot="pill"]')?.textContent).toBe('queued #2')
+      expect(document.querySelector('[data-slot="pill"]')?.textContent).toBe('Queued #2')
     })
   })
 
-  it('a closed run with a session shows the copyable per-backend resume hint', async () => {
+  it('a closed run with a session offers the per-backend takeover command from the menu, never inline', async () => {
     stubFetch()
     const writeText = vi.fn(() => Promise.resolve())
     vi.stubGlobal('navigator', { clipboard: { writeText } })
     renderHeader(run('failed', { runner: 'opencode', worktreePath: '/tmp/wt' }))
-
-    const hint = document.querySelector('[data-slot="resume-hint"]') as HTMLElement
-    expect(hint.textContent).toContain('cd /tmp/wt && opencode --session sess-1')
-    fireEvent.click(hint)
+    expect(document.querySelector('[data-slot="resume-hint"]')).toBeNull()
+    fireEvent.click((await openMenu()).getByRole('menuitem', { name: 'Copy take-over command' }))
     await waitFor(() => {
       expect(writeText).toHaveBeenCalledWith('cd /tmp/wt && opencode --session sess-1')
     })
-  })
-
-  it('an active run has no resume hint — the engine still owns the session', () => {
-    stubFetch()
-    renderHeader(run('running'))
-    expect(document.querySelector('[data-slot="resume-hint"]')).toBeNull()
   })
 })

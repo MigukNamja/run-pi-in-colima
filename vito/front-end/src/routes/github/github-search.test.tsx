@@ -1,13 +1,20 @@
 import { act, fireEvent, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-
 import type { GithubItem } from '@open-mercato/cezar-api-client'
-
 import { jsonResponse, stubFetch } from './github-test-harness'
 import { detail, installGithubHooks, renderAt, rows } from './github-test-ui'
 
 installGithubHooks()
 
+/**
+ * Cross-state search fallback (#730).
+ *
+ * The tab's list holds the OPEN set only, and its search box is an in-memory filter over exactly
+ * that payload — so before this, a closed or merged PR could not be found by number or by title,
+ * no matter what the user typed. These tests pin the user-visible half of the fix: the fallback
+ * fires when (and only when) the local filter comes up empty, its hits are rendered and openable,
+ * and both the "still searching" and "could not search" states are honest.
+ */
 describe('cross-state search fallback (#730)', () => {
   const MERGED_PR: GithubItem = {
     kind: 'pr',
@@ -24,6 +31,7 @@ describe('cross-state search fallback (#730)', () => {
   }
 
   const searchBox = () => document.querySelector<HTMLInputElement>('[data-slot="gh-search"]')!
+
   const hits = () => document.querySelector('[data-slot="gh-search-hits"]')
 
   const CLOSED_ISSUE: GithubItem = {

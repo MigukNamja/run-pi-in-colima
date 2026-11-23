@@ -244,7 +244,8 @@ describe('AutomationLog', () => {
     expect(within(vite!).getByRole('link', { name: /Open/ }).getAttribute('href')).toBe('/tasks/t10')
 
     expect(cell(vitest!, 1)).toBe('implement')
-    expect(vitest!.querySelector('[data-slot="status-dot"]')?.getAttribute('data-tone')).toBe('pending')
+    expect(vitest!.querySelector('[data-slot="status-dot"]')?.getAttribute('data-tone')).toBe('violet')
+    expect(vitest!.querySelector('[data-slot="status-dot"]')?.className).toContain('animate-pulse')
     expect(cell(judge!, 1)).toBe('review')
     expect(judge!.querySelector('[data-slot="status-dot"]')?.getAttribute('data-tone')).toBe('danger')
     expect(within(judge!).getByRole('link', { name: /Open/ }).getAttribute('href')).toBe('/tasks/t12')

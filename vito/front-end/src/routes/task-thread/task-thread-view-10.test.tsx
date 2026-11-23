@@ -1,19 +1,11 @@
 import { act, cleanup, fireEvent, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
 import { ProjectScopeProvider } from '@/api/project-scope-context'
 import { queryKeys } from '@/api/queries'
 import { resetToasts } from '@/components/ui/toaster'
-
 import { ThreadView } from './task-thread'
 import { reduceThread } from './thread-state'
 import { EVENTS, line, renderView, run } from './task-thread-test-helpers'
-
-afterEach(() => {
-  act(() => resetToasts())
-  cleanup()
-  vi.unstubAllGlobals()
-})
 
 describe('ThreadView', () => {
   /**
@@ -174,5 +166,4 @@ describe('ThreadView', () => {
     expect(dots.map((dot) => dot.getAttribute('data-visual'))).toEqual(['active', 'pending'])
     expect(document.querySelector('[data-slot="step-row"]')).toBeNull()
   })
-
 })

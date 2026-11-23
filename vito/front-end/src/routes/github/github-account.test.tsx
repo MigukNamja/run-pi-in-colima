@@ -1,13 +1,15 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-
 import type { Runner } from '@open-mercato/cezar-api-client'
-
 import { PROVIDERS_MULTI } from './github-test-fixtures'
 import { MULTI_BACKEND, SINGLE_BACKEND, jsonResponse, stubFetch } from './github-test-harness'
 import { installGithubHooks, openDetail, pickPill, postedRun, rows, waitForAgentRunEnabled } from './github-test-ui'
 
 installGithubHooks()
+
+beforeAll(() => {
+  Element.prototype.scrollIntoView = vi.fn()
+})
 
 /**
  * The agent ACCOUNT on the hand-off (spec 2026-07-29-agent-profiles). #750 taught the /new

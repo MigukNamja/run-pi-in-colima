@@ -64,6 +64,22 @@ export function rememberConflict(key: string, conflicting: boolean): void {
   scheduleRememberedSave()
 }
 
+/** References whose real kind differs from the asked one (an issue ref naming a PR), so the chip
+ *  keeps the PR's treatment between answers — and across a reload, beside the status it explains. */
+export const rememberedKinds = new Map<string, 'PR' | 'Issue'>(restoreRememberedKinds())
+
+export function rememberKind(key: string, kind: 'PR' | 'Issue' | undefined): void {
+  if (rememberedKinds.get(key) === kind) return
+  if (kind) rememberedKinds.set(key, kind)
+  else rememberedKinds.delete(key)
+  while (rememberedKinds.size > REMEMBERED_MAX) {
+    const oldest = rememberedKinds.keys().next().value
+    if (oldest === undefined) break
+    rememberedKinds.delete(oldest)
+  }
+  scheduleRememberedSave()
+}
+
 /**
  * …and the same memory across a RELOAD, in `sessionStorage`.
  *
@@ -86,6 +102,8 @@ export const REMEMBERED_STORAGE_KEY = 'cez.reference-statuses.v1'
  *  make an older one discard every status it found there. A key it has never heard of it simply
  *  never reads. */
 export const REMEMBERED_CONFLICTS_STORAGE_KEY = 'cez.reference-conflicts.v1'
+/** The real-kind overrides, under their own key for the same reason. */
+const REMEMBERED_KINDS_STORAGE_KEY = 'cez.reference-kinds.v1'
 
 /** Exported for tests: it runs once at module load, which is not a moment a test can observe. */
 export function restoreRememberedStatuses(): [string, ReferenceStatus][] {
@@ -105,6 +123,21 @@ export function restoreRememberedStatuses(): [string, ReferenceStatus][] {
 
 /** Exported for tests, like its sibling. A key list, and anything else in the slot is ignored —
  *  the file is best-effort in every direction. */
+export function restoreRememberedKinds(): [string, 'PR' | 'Issue'][] {
+  try {
+    const raw = globalThis.sessionStorage?.getItem(REMEMBERED_KINDS_STORAGE_KEY)
+    if (!raw) return []
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter(
+      (entry): entry is [string, 'PR' | 'Issue'] =>
+        Array.isArray(entry) && entry.length === 2 && typeof entry[0] === 'string' && (entry[1] === 'PR' || entry[1] === 'Issue'),
+    )
+  } catch {
+    return []
+  }
+}
+
 export function restoreRememberedConflicts(): string[] {
   try {
     const raw = globalThis.sessionStorage?.getItem(REMEMBERED_CONFLICTS_STORAGE_KEY)
@@ -128,6 +161,7 @@ function scheduleRememberedSave(): void {
         REMEMBERED_CONFLICTS_STORAGE_KEY,
         JSON.stringify([...rememberedConflicts]),
       )
+      globalThis.sessionStorage?.setItem(REMEMBERED_KINDS_STORAGE_KEY, JSON.stringify([...rememberedKinds]))
     } catch {
     }
   }, 250)
@@ -138,11 +172,13 @@ function scheduleRememberedSave(): void {
 export function __clearRememberedStatusesForTests(): void {
   rememberedStatuses.clear()
   rememberedConflicts.clear()
+  rememberedKinds.clear()
   clearTimeout(rememberedSave)
   rememberedSave = undefined
   try {
     globalThis.sessionStorage?.removeItem(REMEMBERED_STORAGE_KEY)
     globalThis.sessionStorage?.removeItem(REMEMBERED_CONFLICTS_STORAGE_KEY)
+    globalThis.sessionStorage?.removeItem(REMEMBERED_KINDS_STORAGE_KEY)
   } catch {
   }
 }

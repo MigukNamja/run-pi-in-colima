@@ -56,7 +56,7 @@ function renderOverview(props: Partial<ComponentProps<typeof TasksOverview>> = {
               runs={[]}
               view="active"
               now={NOW}
-              expandedColumns={{ branch: true }}
+              expandedColumns={{ branch: true, memory: true }}
               {...props}
               onViewChange={onViewChange}
               onArchiveFinished={onArchiveFinished}
@@ -179,6 +179,17 @@ describe('TasksOverview — the table', () => {
     expect(document.querySelector('th[data-column-id="status"] button')).toBeNull()
     expect(document.querySelector('th[data-column-id="task"] button')).toBeNull()
     expect(document.querySelector('[data-slot="tasks-table"] table')?.className).not.toContain('min-w-[1040px]')
+    expect(document.querySelector<HTMLElement>('[data-slot="tasks-table"] table')?.style.minWidth).toMatch(/^\d+px$/)
+  })
+
+  it('floors the fixed table at the Task column minimum instead of collapsing titles to 0px', () => {
+    renderOverview({ runs: [run({ id: 'narrow' })] })
+    const table = document.querySelector<HTMLElement>('[data-slot="tasks-table"] table')!
+    const fixed = [...table.querySelectorAll<HTMLElement>('col')]
+      .filter((col) => col.dataset.columnId !== 'task')
+      .reduce((sum, col) => sum + Number.parseFloat(col.style.width), 0)
+    expect(Number.parseFloat(table.style.minWidth)).toBe(fixed + 220)
+    expect(table.parentElement?.closest('[data-slot="tasks-table"]')?.className).toContain('overflow-x-auto')
   })
 
   it('disables optional headers while workspace column state is loading', () => {
@@ -221,10 +232,13 @@ describe('TasksOverview — the table', () => {
     const pillOf = (id: string) => tableRow(id)?.querySelector('[data-slot="pill"]')
     expect(pillOf('w')?.textContent).toBe('needs you')
     expect(pillOf('v')?.textContent).toBe('needs review')
-    expect(pillOf('d')?.textContent).toBe('done')
     expect(pillOf('f')?.textContent).toBe('failed')
-    expect(pillOf('w')?.querySelector('[data-slot="status-dot"]')?.getAttribute('data-tone')).toBe('pending')
-    expect(pillOf('d')?.querySelector('[data-slot="status-dot"]')?.getAttribute('data-tone')).toBe('success')
+    expect(pillOf('w')?.querySelector('[data-slot="status-dot"]')?.getAttribute('data-tone')).toBe('info')
+    expect(pillOf('d')).toBeNull()
+    const quiet = tableRow('d')?.querySelector('[data-slot="status-quiet"]')
+    expect(quiet?.textContent).toBe('')
+    expect(quiet?.querySelector('[data-slot="status-mark"]')?.getAttribute('data-tone')).toBe('success')
+    expect(quiet?.querySelector('[data-slot="status-mark"]')?.getAttribute('aria-label')).toBe('done')
   })
 
   it('shows a usage-limit wait as "scheduled" with its time, not as a red failure', () => {
@@ -289,11 +303,12 @@ describe('TasksOverview — the table', () => {
       '#402',
       '184.7k / 2.4k',
       '$0.31',
+      '',
       '—',
       '—',
       '12m',
     ])
-    expect(cellsOf('bare')).toEqual(['needs you', 'Bare minimum', 'default', '—', '—', '—', '— / —', '—', '—', '—', '26m'])
+    expect(cellsOf('bare')).toEqual(['needs you', 'Bare minimum', 'default', '—', '—', '—', '— / —', '—', '', '—', '—', '26m'])
     const diff = tableRow('full')?.querySelector('[data-slot="diff-stat"]')
     expect(diff?.querySelector('.text-success')?.textContent).toBe('+128')
     expect(diff?.querySelector('.text-danger')?.textContent).toBe('−14')
@@ -336,21 +351,22 @@ describe('TasksOverview — the table', () => {
     const headers = [...document.querySelectorAll('[data-slot="tasks-table"] th')].map(
       (cell) => cell.textContent,
     )
-    expect(headers).toEqual(['Status', 'Task', 'Workflow', 'Branch', '±', 'Ref', 'CPU', 'Mem', 'Updated'])
+    expect(headers).toEqual(['Status', 'Task', 'Workflow', 'Branch', '±', 'Ref', '', 'CPU', 'Mem', 'Updated'])
     expect(cellsOf('hidden')).toEqual([
-      'done',
-      'Hidden metrics',
+      '',
+      'Hidden metricsdone',
       'default',
       '—',
       '—',
       '—',
+      '',
       '—',
       '—',
       '1m',
     ])
 
     const queued = tableRow('queued-hidden') as HTMLElement
-    expect(queued.querySelectorAll('td')).toHaveLength(8)
+    expect(queued.querySelectorAll('td')).toHaveLength(9)
     expect(queued.querySelector('[data-slot="queue-note"]')?.getAttribute('colspan')).toBe('2')
     expect(queued.textContent).not.toContain('12.0k')
     expect(queued.textContent).not.toContain('$0.02')
@@ -391,7 +407,7 @@ describe('TasksOverview — the table', () => {
     expect(screen.getByRole('button', { name: 'Expand Workflow column', pressed: false })).not.toBeNull()
     expect(screen.getByRole('button', { name: 'Fold Branch column', pressed: true })).not.toBeNull()
     expect(screen.getByRole('button', { name: 'Fold CPU column', pressed: true })).not.toBeNull()
-    expect(document.querySelectorAll('[data-slot="tasks-table"] thead button')).toHaveLength(9)
+    expect(document.querySelectorAll('[data-slot="tasks-table"] thead button')).toHaveLength(10)
     expect(document.querySelector('th[data-column-id="status"]')?.textContent).toBe('Status')
     expect(document.querySelector('th[data-column-id="task"]')?.textContent).toBe('Task')
   })
@@ -818,6 +834,7 @@ describe('TasksOverview — usage cells', () => {
               onMarkAllRead={vi.fn()}
               onRename={vi.fn()}
               now={NOW}
+              expandedColumns={{ memory: true }}
             />
           </MemoryRouter>
         </GlobalEventsProvider>
@@ -867,6 +884,17 @@ describe('TasksOverview — header', () => {
     fireEvent.click(archived)
     expect(onViewChange).toHaveBeenCalledWith('archived')
   })
+
+  it('keeps the Active/Archived tabs reachable at phone width, where the rest of the header folds', () => {
+    renderOverview({ runs: [run({ status: 'done' }), run({ status: 'done', archived: true })] })
+    let el: HTMLElement | null = screen.getByRole('button', { name: /^Archived/ })
+    while (el) {
+      expect(el.className.split(/\s+/)).not.toContain('hidden')
+      el = el.parentElement
+    }
+    expect(screen.getByRole('heading', { level: 1, name: 'Tasks' }).className.split(/\s+/)).toContain('hidden')
+  })
+
 
   it('offers Archive finished only while finished runs exist, and only on the Active tab', () => {
     const { onArchiveFinished, unmount } = renderOverview({
@@ -1092,11 +1120,38 @@ describe('TasksOverview — mobile cards and FAB', () => {
     expect(location()).toBe('/tasks/c1')
   })
 
+  it('lets Manager own mobile task creation while retaining the capability fallback', () => {
+    renderOverview({ runs: [run()], managersAvailable: true })
+    expect(document.querySelector('[data-slot="new-task-fab"]')).toBeNull()
+  })
+
+  it('gives a phone card title its own full-width line under the status pill and age', () => {
+    renderOverview({ runs: [run({ id: 'wide-title', status: 'running', title: 'Rework the relay pairing flow' })] })
+    const head = card('wide-title')!.querySelector('[data-slot="task-card-head"]')!
+    const title = head.querySelector('[data-slot="task-card-title"]')!
+    expect(head.className).toContain('flex-wrap')
+    expect(title.className).toContain('basis-full')
+    expect(title.className).not.toContain('order-')
+    expect(head.lastElementChild).toBe(title)
+    const focusable = [...head.querySelectorAll('a, button')]
+    expect(focusable.at(-1)).toBe(title)
+    const pill = head.querySelector('[data-slot="pill"]')!
+    expect(pill.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('keeps a quiet (finished) card title inline beside its small status dot', () => {
+    renderOverview({ runs: [run({ id: 'quiet-title', status: 'done', title: 'Shipped' })] })
+    const title = card('quiet-title')!.querySelector('[data-slot="task-card-title"]')!
+    expect(title.className).not.toContain('basis-full')
+    expect(card('quiet-title')!.querySelector('[data-slot="task-card-head"]')!.lastElementChild).not.toBe(title)
+  })
+
   it('floats the New task FAB, linking to /new', () => {
     renderOverview({ runs: [run()] })
     const fab = document.querySelector('[data-slot="new-task-fab"]')
     expect(fab?.getAttribute('href')).toBe('/new')
     expect(fab?.getAttribute('aria-label')).toBe('New task')
+    expect(fab?.className).toContain('var(--phone-bar,0px)')
   })
 })
 
@@ -1540,6 +1595,15 @@ describe('TasksOverview — origin and facet filters', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Filter by automation' }))
     fireEvent.click(await screen.findByRole('option', { name: /Nightly sweep job/ }))
     expect(shownIds()).toEqual(['nightly'])
+  })
+
+  it('labels a deleted automation readably, never by its UUID (#2100)', async () => {
+    const names = new Map([['auto-nightly', 'Nightly sweep job']])
+    renderOverview({ runs: fixture(), origin: 'all', automationNames: names })
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by automation' }))
+    const options = (await screen.findAllByRole('option')).map((o) => o.textContent ?? '')
+    expect(options.some((t) => /Removed automation · /.test(t))).toBe(true)
+    expect(options.some((t) => /^[0-9a-f-]{20,}/.test(t))).toBe(false)
   })
 
   it('hides the Automation facet under Regular, where it could only empty the table', () => {

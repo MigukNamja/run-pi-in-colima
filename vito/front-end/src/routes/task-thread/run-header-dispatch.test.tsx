@@ -19,7 +19,7 @@ describe('dispatch lines', () => {
   it('says nothing at all for a plain task', async () => {
     stubFetch()
     renderHeader(run('done'))
-    await waitFor(() => expect(document.querySelector('[data-slot="run-actions"]')).not.toBeNull())
+    await waitFor(() => expect(document.querySelector('[data-slot="run-primary-actions"]')).not.toBeNull())
     expect(parentLine()).toBeNull()
     expect(childrenLine()).toBeNull()
   })
@@ -122,7 +122,7 @@ describe('dispatch lines', () => {
   it('wears no rank chip', async () => {
     stubFetch()
     renderHeader(run('running', { dispatch: { rootRunId: 'r1' } }))
-    await waitFor(() => expect(document.querySelector('[data-slot="run-actions"]')).not.toBeNull())
+    await waitFor(() => expect(document.querySelector('[data-slot="run-primary-actions"]')).not.toBeNull())
     expect(document.querySelector('[data-slot="unit-role"]')).toBeNull()
   })
 })

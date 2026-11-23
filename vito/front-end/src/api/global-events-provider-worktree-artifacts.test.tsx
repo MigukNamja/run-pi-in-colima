@@ -44,7 +44,6 @@ describe('GlobalEventsProvider', () => {
   })
 })
 
-
 it.each(['event', 'reconnect', 'visibility'])('discards old project/tracker requests after %s', async trigger => {
   const keys = [workspaceQueryKeys.projects, ['tracker', BOOT, 'association']] as const
   const controls = keys.map((queryKey) => {
@@ -65,7 +64,6 @@ it.each(['event', 'reconnect', 'visibility'])('discards old project/tracker requ
     controls.forEach(({ queryKey }) => expect(client.getQueryData(queryKey)).toBe('new'))
   } finally { controls.forEach(({ unsubscribe }) => unsubscribe()) }
 })
-
 
 describe('worktree lifecycle SSE invalidations', () => {
   const identity = '11111111-1111-4111-8111-111111111111'

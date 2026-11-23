@@ -107,12 +107,17 @@ function AlertDialogDescription({
 
 function AlertDialogAction({
   className,
+  variant = "contrast",
   ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Action>) {
+}: React.ComponentProps<typeof AlertDialogPrimitive.Action> & {
+  /** `destructive` for a confirmation that deletes — say what is deleted and that it cannot be undone. */
+  variant?: "contrast" | "primary" | "destructive"
+}) {
   return (
     <AlertDialogPrimitive.Action
       data-slot="alert-dialog-action"
-      className={cn(buttonVariants({ variant: "contrast" }), className)}
+      data-variant={variant}
+      className={cn(buttonVariants({ variant }), className)}
       {...props}
     />
   )
