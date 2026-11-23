@@ -5,7 +5,7 @@ const ALLOWED_POST_PATHS = ["/v1/chat/completions", "/v1/completions", "/v1/mess
 const ALLOWED_GET_PATHS = ["/v1/models"];
 const ALLOWED_GET_PATHS_LOCAL = ["/health", "/props"];
 
-const CONFIG_HEADER_LINES = [
+export const CONFIG_HEADER_LINES = [
   "global",
   "  log stdout format raw local0",
   "  maxconn 256",

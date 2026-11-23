@@ -17,6 +17,7 @@ import { loadStoreWithKeys } from "./proxylifecycle-store.mjs";
 import { GITHUB_PEM_PATH, GITHUB_TOKEN_NAME, githubClientEnv, writeGithubCa } from "./proxylifecycle-github.mjs";
 import { haproxyConfig } from "./proxylifecycle-config.mjs";
 import { assertNoGhRwRoute, loadGhRwKeys, startGhRwSidecar } from "./proxylifecycle-ghrw.mjs";
+import { assertNoObsidianRoute, loadObsidianKeys, startObsidianSidecar } from "./proxylifecycle-obsidian.mjs";
 import { describeFailedStart, verifyCopiedConfig } from "./proxylifecycle-postmortem.mjs";
 
 function createRunIdentity() {
@@ -100,8 +101,9 @@ function installSignalTeardown(teardown, opts) {
   }
 }
 
-function proxyHandle({ store, runId, networkName, containerName, configDir, teardown, github, githubRw }) {
+function proxyHandle({ store, runId, networkName, containerName, configDir, teardown, github, githubRw, obsidian }) {
   return {
+    obsidian: obsidian ? { env: obsidian.env, container: obsidian.container } : null,
     githubRw: githubRw ? { caFile: githubRw.caFile, env: githubRw.env, mounts: githubRw.mounts, container: githubRw.container } : null,
     github: github ? { caFile: github.caFile, env: githubClientEnv(github.caFile) } : null,
     runId,
@@ -154,13 +156,18 @@ export async function startProxyLifecycle(opts = {}) {
     throw e;
   }
   const rw = await startRwIfAsked(runDocker, opts, { storeDir, store, networkName, runId, started, internal, teardown });
+  const obsidian = await startObsidianIfAsked(runDocker, opts, { storeDir, store, networkName, runId, started, internal, teardown: async () => {
+    await rw?.teardown();
+    await teardown();
+  } });
   const fullTeardown = async () => {
+    await obsidian?.teardown();
     await rw?.teardown();
     await teardown();
   };
   installSignalTeardown(fullTeardown, opts);
   await proveEgress(runDocker, opts.egressProbe, { network: networkName, store, teardown: fullTeardown, containerName });
-  return proxyHandle({ store, runId, networkName, containerName, configDir, teardown: fullTeardown, github, githubRw: rw });
+  return proxyHandle({ store, runId, networkName, containerName, configDir, teardown: fullTeardown, github, githubRw: rw, obsidian });
 }
 
 async function startRwIfAsked(runDocker, opts, { storeDir, store, networkName, runId, started, internal, teardown }) {
@@ -172,6 +179,21 @@ async function startRwIfAsked(runDocker, opts, { storeDir, store, networkName, r
     const keys = loadGhRwKeys(storeDir);
     if (!keys) return null;
     return await startGhRwSidecar(runDocker, { storeDir, keys, network: networkName, runId, started, internal, image: store.image });
+  } catch (e) {
+    await teardown();
+    throw e;
+  }
+}
+
+async function startObsidianIfAsked(runDocker, opts, { storeDir, store, networkName, runId, started, internal, teardown }) {
+  if (!opts.obsidian) {
+    assertNoObsidianRoute(runDocker, networkName);
+    return null;
+  }
+  try {
+    const keys = loadObsidianKeys(storeDir);
+    if (!keys) return null;
+    return await startObsidianSidecar(runDocker, { storeDir, keys, network: networkName, runId, started, internal, image: store.image });
   } catch (e) {
     await teardown();
     throw e;

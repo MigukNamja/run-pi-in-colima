@@ -15,6 +15,12 @@ function forwardedFor(planned: Record<string, string>, githubRw: unknown): Recor
   return rest;
 }
 
+function withoutObsidianKey(planned: Record<string, string>, obsidian: unknown): Record<string, string> {
+  if (!obsidian) return planned;
+  const { OBSIDIAN_API_KEY: _held, ...rest } = planned;
+  return rest;
+}
+
 export async function runSession({
   agent,
   imageName,
@@ -36,9 +42,10 @@ export async function runSession({
     process.exit(1);
   }
   const proxyPlan = planEnv({ declared: Object.keys(FORWARDS), forwards: FORWARDS });
-  const proxyLifecycle = await startProxyLifecycle({ githubRw: true });
+  const proxyLifecycle = await startProxyLifecycle({ githubRw: true, obsidian: true });
   const githubRw = proxyLifecycle.githubRw;
-  const forwarded = forwardedFor(proxyPlan.forwarded, githubRw);
+  const obsidian = proxyLifecycle.obsidian;
+  const forwarded = { ...withoutObsidianKey(forwardedFor(proxyPlan.forwarded, githubRw), obsidian), ...(obsidian?.env ?? {}) };
   const VMGUARD_LOG = join(dirname(fileURLToPath(import.meta.url)), "logs", "vmguard.log");
   let vmGuard: ReturnType<typeof startVmGuard> | undefined;
   const ambientSnapshot: Record<string, string | undefined> = { ...process.env };
