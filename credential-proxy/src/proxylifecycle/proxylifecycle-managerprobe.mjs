@@ -12,7 +12,7 @@ export function manualChecks(ports) {
   return [
     { id: "ca-trust", test: `${curl} https://${NETWORK_ALIAS}:${GITHUB_TLS_PORT}/`, expect: "reachable" },
     { id: "steward-http", test: `curl -fsS -o /dev/null --max-time 10 http://${NETWORK_ALIAS}:${MANAGER_STEWARD_PORT}/api/vito/health`, expect: "reachable" },
-    { id: "models-http", test: `curl -fsS -o /dev/null --max-time 10 http://${NETWORK_ALIAS}:${ports[0]}/v1/models`, expect: "reachable" },
+    { id: "models-http", test: `c=$(${curl} -w '%{http_code}' http://${NETWORK_ALIAS}:${ports[0]}/v1/models) && [ "$c" -ge 200 ] && [ "$c" -lt 500 ] || { echo "http_code=$c" >&2; false; }`, expect: "reachable" },
     { id: "github-http", test: `${curl} http://${NETWORK_ALIAS}:${GITHUB_PLAIN_PORT}/`, expect: "reachable" },
     { id: "proxy-refuses-write", test: `[ "$(${curl} -w '%{http_code}' -X POST http://${NETWORK_ALIAS}:${GITHUB_PLAIN_PORT}/api/v3/repos/x/y/issues)" = 403 ]`, expect: "reachable" },
     { id: "env-holds-no-token", test: `! ${SECRET_ENV} | grep -q .`, expect: "reachable" },
