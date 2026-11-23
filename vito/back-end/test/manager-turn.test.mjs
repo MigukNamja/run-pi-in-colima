@@ -58,7 +58,7 @@ test("turns run one at a time and a failing turn posts a notice", async () => {
   const notices = [];
   const turn = new ManagerTurn({ agent, callTool: null, notify: async (t) => notices.push(t) });
   const results = await Promise.all([turn.submit("a"), turn.submit("b")]);
-  assert.deepEqual(order, ["start a", "end a", "start b", "end b"]);
+  assert.deepEqual(order, ["start a", "end a", "start b", "end b", "start b", "end b"]);
   assert.equal(results[1].status, "failed");
   assert.match(notices[0], /nope/);
 });
@@ -145,4 +145,56 @@ test("injected text in a ticket or message is fenced and a long message is attac
   const path = /attached verbatim at (\S+);/.exec(turnPrompt)[1];
   assert.equal(readFileSync(path, "utf8"), long);
   assert.ok(!turnPrompt.includes("tail"));
+});
+
+function flaky(failures, makeError) {
+  let attempts = 0;
+  return {
+    get attempts() {
+      return attempts;
+    },
+    async run({ callTool }) {
+      attempts += 1;
+      await callTool("spawn", { task: "one" });
+      if (attempts <= failures) throw makeError();
+      await callTool("spawn", { task: "two" });
+    },
+  };
+}
+
+test("one retry of a failed turn skips commands already executed", async () => {
+  const executed = [];
+  const callTool = async (tool, args) => (executed.push(args.task), { id: args.task });
+  const agent = flaky(1, () => new Error("flaky"));
+  const notices = [];
+  const turn = new ManagerTurn({ agent, callTool, notify: async (t) => notices.push(t) });
+  assert.deepEqual(await turn.submit("go"), { status: "done" });
+  assert.deepEqual(executed, ["one", "two"]);
+  assert.equal(notices.length, 0);
+  const again = flaky(2, () => new Error("still"));
+  const t2 = new ManagerTurn({ agent: again, callTool, notify: async (t) => notices.push(t) });
+  assert.equal((await t2.submit("go")).status, "failed");
+  assert.equal(again.attempts, 2);
+  assert.match(notices[0], /still/);
+});
+
+test("a usage-limit turn is parked with a notice and resumes exactly once after the reset", async () => {
+  const executed = [];
+  const callTool = async (tool, args) => (executed.push(args.task), {});
+  const limit = () => Object.assign(new Error("limit"), { usageLimit: true, resetAt: 1_000_000 + 5 * 60000 });
+  const agent = flaky(Infinity, limit);
+  const notices = [];
+  const timers = [];
+  const turn = new ManagerTurn({ agent, callTool, notify: async (t) => notices.push(t), now: () => 1_000_000, schedule: (fn, ms) => timers.push({ fn, ms }) });
+  const result = await turn.submit("go");
+  assert.equal(result.status, "parked");
+  assert.equal(agent.attempts, 1);
+  assert.equal(timers.length, 1);
+  assert.equal(timers[0].ms, 5 * 60000);
+  assert.match(notices[0], /Needs you.*5 minutes/);
+  timers[0].fn();
+  assert.equal((await result.resumed).status, "failed");
+  assert.equal(agent.attempts, 2);
+  assert.equal(timers.length, 1);
+  assert.deepEqual(executed, ["one"]);
 });

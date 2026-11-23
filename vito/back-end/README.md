@@ -114,7 +114,7 @@ the unmatched log.
 
 ## Manager turn
 
-- `src/manager-turn.mjs` — one manager turn at a time; a turn stuck for 30 minutes is aborted and a notice is posted.
+- `src/manager-turn.mjs` — one manager turn at a time, with one retry that replays a journal of executed tool calls instead of re-running them, and a usage-limit turn (`error.usageLimit`, `error.resetAt`) parked with a needs-you notice and resumed once after the reset; a turn stuck for 30 minutes is aborted and a notice is posted.
 - `src/manager-tools.mjs`, `src/manager-mcp.mjs` — the stdio MCP forwarder: each tool call (`spawn`, `message`, `say`, `cancel`, `retry`, `propose-landing`, `action`) becomes an HTTP POST to the manager routes with the manager token; no tool reaches `decision`.
 - `src/turnprompt.mjs` — the turn prompt: ticket and message text is fenced as untrusted data with a nonce absent from the text; a message over 2000 characters is written verbatim to the prompt box `files/` and referenced by path.
 - `src/manager-mock-agent.mjs` — the dry-run agent with scripted tool calls, chosen by `dryRun` or `VITO_MANAGER_DRY_RUN=1`, so tests never run real pi.

@@ -3,13 +3,15 @@ import { buildTurnPrompt } from "./turnprompt.mjs";
 export const STUCK_TURN_MS = 30 * 60 * 1000;
 
 export class ManagerTurn {
-  constructor({ agent, callTool, notify, timeoutMs = STUCK_TURN_MS, tickets = () => [], attach = null }) {
+  constructor({ agent, callTool, notify, timeoutMs = STUCK_TURN_MS, tickets = () => [], attach = null, now = Date.now, schedule = setTimeout }) {
     this.agent = agent;
     this.callTool = callTool;
     this.notify = notify;
     this.timeoutMs = timeoutMs;
     this.tickets = tickets;
     this.attach = attach;
+    this.now = now;
+    this.schedule = schedule;
     this.tail = Promise.resolve();
     this.active = null;
   }
@@ -25,6 +27,45 @@ export class ManagerTurn {
   }
 
   async #run(message) {
+    const journal = [];
+    const first = await this.#attempt(message, journal);
+    if (first.status !== "failed") return first;
+    if (first.usageLimit) return this.#park(message, journal, first);
+    return this.#finish(await this.#attempt(message, journal));
+  }
+
+  async #finish(result) {
+    if (result.status === "failed") await this.notify(`The manager turn failed: ${result.error}`);
+    return result;
+  }
+
+  async #park(message, journal, failed) {
+    const waitMs = Math.max(0, failed.resetAt - this.now());
+    const minutes = Math.ceil(waitMs / 60000);
+    await this.notify(`Needs you: the manager hit a usage limit; the turn is parked and resumes once in about ${minutes} minute${minutes === 1 ? "" : "s"}.`);
+    const resumed = new Promise((resolve) => {
+      this.schedule(() => resolve(this.#attempt(message, journal).then((r) => this.#finish(r))), waitMs);
+    });
+    return { status: "parked", resumeAt: failed.resetAt, resumed };
+  }
+
+  #journaled(journal) {
+    const used = new Set();
+    return async (tool, args) => {
+      const key = JSON.stringify([tool, args ?? null]);
+      const index = journal.findIndex((entry, i) => entry.key === key && !used.has(i));
+      if (index >= 0) {
+        used.add(index);
+        return journal[index].result;
+      }
+      const result = await this.callTool(tool, args);
+      journal.push({ key, result });
+      used.add(journal.length - 1);
+      return result;
+    };
+  }
+
+  async #attempt(message, journal) {
     const controller = new AbortController();
     let timer;
     const stuck = new Promise((resolve) => {
@@ -33,8 +74,9 @@ export class ManagerTurn {
         resolve("killed");
       }, this.timeoutMs);
     });
+    const callTool = this.callTool ? this.#journaled(journal) : this.callTool;
     const work = Promise.resolve()
-      .then(() => this.agent.run({ message, prompt: buildTurnPrompt({ message, tickets: this.tickets(), attach: this.attach }), signal: controller.signal, callTool: this.callTool }))
+      .then(() => this.agent.run({ message, prompt: buildTurnPrompt({ message, tickets: this.tickets(), attach: this.attach }), signal: controller.signal, callTool }))
       .then(() => "done", (error) => ({ error }));
     this.active = work;
     try {
@@ -44,8 +86,8 @@ export class ManagerTurn {
         return { status: "killed" };
       }
       if (outcome === "done") return { status: "done" };
-      await this.notify(`The manager turn failed: ${outcome.error.message}`);
-      return { status: "failed", error: outcome.error.message };
+      const { error } = outcome;
+      return { status: "failed", error: error.message, usageLimit: error.usageLimit === true, resetAt: error.resetAt };
     } finally {
       clearTimeout(timer);
       this.active = null;
