@@ -1,11 +1,15 @@
+import { buildTurnPrompt } from "./turnprompt.mjs";
+
 export const STUCK_TURN_MS = 30 * 60 * 1000;
 
 export class ManagerTurn {
-  constructor({ agent, callTool, notify, timeoutMs = STUCK_TURN_MS }) {
+  constructor({ agent, callTool, notify, timeoutMs = STUCK_TURN_MS, tickets = () => [], attach = null }) {
     this.agent = agent;
     this.callTool = callTool;
     this.notify = notify;
     this.timeoutMs = timeoutMs;
+    this.tickets = tickets;
+    this.attach = attach;
     this.tail = Promise.resolve();
     this.active = null;
   }
@@ -30,7 +34,7 @@ export class ManagerTurn {
       }, this.timeoutMs);
     });
     const work = Promise.resolve()
-      .then(() => this.agent.run({ message, signal: controller.signal, callTool: this.callTool }))
+      .then(() => this.agent.run({ message, prompt: buildTurnPrompt({ message, tickets: this.tickets(), attach: this.attach }), signal: controller.signal, callTool: this.callTool }))
       .then(() => "done", (error) => ({ error }));
     this.active = work;
     try {

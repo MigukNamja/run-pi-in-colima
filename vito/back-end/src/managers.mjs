@@ -8,7 +8,7 @@ import { LANDABLE, landRun } from "./land-run.mjs";
 import { undoLanding } from "./land-undo.mjs";
 import { appendItem, parseMessage } from "./promptbox-store.mjs";
 
-export const MANAGER_ROUTE = /^\/api\/vito\/managers\/([^/]+)\/(tasks|task-message|task-cancel|task-retry|actions|decision)$/;
+export const MANAGER_ROUTE = /^\/api\/vito\/managers\/([^/]+)\/(tasks|task-message|task-cancel|task-retry|actions|say|propose-landing|decision)$/;
 
 const LIVE = ["running", "waiting", "review"];
 const RETRYABLE = ["failed", "cancelled"];
@@ -60,6 +60,14 @@ function retry(ctx, record) {
   return ctx.supervisor.start(record.task, { model: request.model ?? record.model ?? undefined, base: request.base ?? undefined });
 }
 
+function proposeLanding(res, ctx, managerId, record, body) {
+  if (!LANDABLE.includes(record.status)) throw new StewardHttpError(409, `run ${record.id} is ${record.status} — only a finished run can be proposed for landing`);
+  const action = { type: "land-run", taskId: record.id };
+  const reason = optionalString(body, "reason");
+  const { item, created } = appendItem(ctx.config.runsDir, managerId, { kind: "action", body: { action, ...(reason ? { reason } : {}) }, idempotencyKey: optionalString(body, "idempotencyKey") });
+  return replyJson(res, created ? 201 : 200, item);
+}
+
 async function handleDecision(res, ctx, body) {
   const action = requireString(body, "action");
   if (action !== "land-run" && action !== "undo-land") throw new StewardHttpError(400, "unknown decision action");
@@ -68,6 +76,18 @@ async function handleDecision(res, ctx, body) {
   if (!LANDABLE.includes(record.status)) throw new StewardHttpError(409, `run ${record.id} is ${record.status} — only a finished run can be landed`);
   return replyJson(res, 200, await landRun(ctx, record, requireString(body, "reviewedSha")));
 }
+
+const MANAGER_OWN = {
+  tasks: (res, ctx, managerId, body) => replyJson(res, 202, { id: ctx.supervisor.start(requireString(body, "task"), { model: optionalString(body, "model"), base: optionalString(body, "base") }) }),
+  actions: (res, ctx, managerId, body) => {
+    const { item, created } = appendItem(ctx.config.runsDir, managerId, parseMessage({ ...body, kind: "action" }));
+    return replyJson(res, created ? 201 : 200, item);
+  },
+  say: (res, ctx, managerId, body) => {
+    const { item, created } = appendItem(ctx.config.runsDir, managerId, { kind: "chat", body: { role: "assistant", text: requireString(body, "text") }, idempotencyKey: optionalString(body, "idempotencyKey") });
+    return replyJson(res, created ? 201 : 200, item);
+  },
+};
 
 export async function handleManager(req, res, ctx, managerId, action) {
   if (!validRunId(managerId) || readRunRecordOr(ctx.config.runsDir, managerId) === null) {
@@ -78,15 +98,10 @@ export async function handleManager(req, res, ctx, managerId, action) {
     return handleDecision(res, ctx, await jsonBody(req, ctx));
   }
   const body = await jsonBody(req, ctx);
-  if (action === "tasks") {
-    const id = ctx.supervisor.start(requireString(body, "task"), { model: optionalString(body, "model"), base: optionalString(body, "base") });
-    return replyJson(res, 202, { id });
-  }
-  if (action === "actions") {
-    const { item, created } = appendItem(ctx.config.runsDir, managerId, parseMessage({ ...body, kind: "action" }));
-    return replyJson(res, created ? 201 : 200, item);
-  }
+  const own = MANAGER_OWN[action];
+  if (own) return own(res, ctx, managerId, body);
   const record = targetRecord(ctx, body);
+  if (action === "propose-landing") return proposeLanding(res, ctx, managerId, record, body);
   if (action === "task-message") return replyJson(res, 202, { id: record.id, ...appendSteer(ctx, record, requireString(body, "message")) });
   if (action === "task-cancel") return replyJson(res, 202, { id: ctx.supervisor.cancel(record.id).id, status: "cancelling" });
   return replyJson(res, 202, { id: retry(ctx, record), retryOf: record.id });

@@ -50,6 +50,8 @@ Durable prompt-box state for a run, stored under `<run>/promptbox/` and served a
 | `/api/vito/managers/:id/task-cancel` | POST | `{taskId}` cancels a run → `202` |
 | `/api/vito/managers/:id/task-retry` | POST | `{taskId}` re-enqueues a failed or cancelled run's task → `202 {id, retryOf}`; 409 otherwise |
 | `/api/vito/managers/:id/actions` | POST | `{body, idempotencyKey?}` records an action card in the manager run's prompt box |
+| `/api/vito/managers/:id/say` | POST | `{text, idempotencyKey?}` posts an assistant chat message in the manager's prompt box |
+| `/api/vito/managers/:id/propose-landing` | POST | `{taskId, reason?, idempotencyKey?}` records a pending `land-run` action card for a finished run (409 otherwise); it never lands anything — only the browser-token `decision` does |
 | `/api/vito/managers/:id/decision` | POST | browser token only — the `x-vito-manager-token` header is refused with 403; body `{action: "land-run", taskId, reviewedSha}` re-checks that the run's branch is still at `reviewedSha` (409 if moved), merges it with current main in a `tmp/land-<id>` worktree, runs the gate (`npm run gate`; 422 on refusal), serialises landings and fast-forwards main → `200 {id, landed, previous}`; main is untouched on any refusal. Never a manager tool. Also `{action: "undo-land", taskId}` → `200 {id, branch: "undo/<id>", base, head}`: prepares a revert branch off main from the run's recorded `landing.json` (`-m 1` for a merge landing); 409 when there is no landing, the branch exists, or the revert conflicts; main is never touched |
 | `/api/vito/project/settings` | GET, PUT | browser token only. PUT `{autoLand: boolean}`; `autoLand` defaults to `false`. When true, a run that exits in `review`/`done` with a branch lands unattended through the same gated path as `land-run` and records `landing.json` `{landed, previous, auto}` plus a `landed-unattended` card (carrying the Undo action) in the run's prompt box; a red gate, conflict or moved main posts a `needs-you` card and leaves main untouched |
 
@@ -113,5 +115,6 @@ the unmatched log.
 ## Manager turn
 
 - `src/manager-turn.mjs` — one manager turn at a time; a turn stuck for 30 minutes is aborted and a notice is posted.
-- `src/manager-tools.mjs`, `src/manager-mcp.mjs` — the stdio MCP forwarder: each tool call (`spawn`, `message`, `cancel`, `retry`, `action`) becomes an HTTP POST to the manager routes with the manager token; no tool reaches `decision`.
+- `src/manager-tools.mjs`, `src/manager-mcp.mjs` — the stdio MCP forwarder: each tool call (`spawn`, `message`, `say`, `cancel`, `retry`, `propose-landing`, `action`) becomes an HTTP POST to the manager routes with the manager token; no tool reaches `decision`.
+- `src/turnprompt.mjs` — the turn prompt: ticket and message text is fenced as untrusted data with a nonce absent from the text; a message over 2000 characters is written verbatim to the prompt box `files/` and referenced by path.
 - `src/manager-mock-agent.mjs` — the dry-run agent with scripted tool calls, chosen by `dryRun` or `VITO_MANAGER_DRY_RUN=1`, so tests never run real pi.
