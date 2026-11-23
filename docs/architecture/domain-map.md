@@ -79,7 +79,7 @@ HTTP(S) model traffic for the host's whole copied provider set flows through the
 
 ### 4. Sandboxes ↔ herdr
 
-The herdr pane service's host-side reporting plane (the narrow broker, the degraded ladder, the session-freshness bridge — `.sandcastle/herdr-broker.mjs`, `.sandcastle/herdr-ladder.mjs`, `.sandcastle/herdr-working.mjs`, rendered from `herdr/src/`) lives in the `herdr/` folder: its contract — what crosses, invariants, error modes, index — is `herdr/README.md`; spec `docs/specs/secure-herdr-channel.md`.
+The herdr pane service's host-side reporting plane (the narrow broker, the degraded ladder, the session-freshness bridge — `.sandcastle/herdr-broker.mjs`, `.sandcastle/herdr-ladder.mjs`, `.sandcastle/herdr-working.mjs`, rendered from `herdr/src/`) lives in the `herdr/` folder: its contract — what crosses, invariants, error modes, index — is `herdr/README.md`; spec `docs/specs/secure-herdr-channel.md`. The container holds `HERDR_BROKER_TOKEN` by design: `docs/architecture/herdr-broker-token.md`.
 
 ### 5. Sandboxes → GitHub
 

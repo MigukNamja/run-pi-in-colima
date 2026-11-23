@@ -400,7 +400,7 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 
 <a name="channel-token"></a>
 
-**channel token** — A per-run random secret authenticating the container→broker link; delivered through the run's environment, never persisted, re-keyed on every restart. Source: secure-channel map, broker-architecture decision.
+**channel token** — A per-run random secret authenticating the container→broker link; delivered through the run's environment, never persisted, re-keyed on every restart. A scoped capability by design, exempt from the credential proxy (#1014; `docs/architecture/herdr-broker-token.md`). Source: secure-channel map, broker-architecture decision.
 
 <a name="degraded-mode-ladder"></a>
 
