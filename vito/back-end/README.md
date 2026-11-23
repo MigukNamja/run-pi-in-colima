@@ -105,3 +105,9 @@ the unmatched log.
 - `src/promptbox.mjs`, `src/promptbox-store.mjs` — prompt box routes and their store under `<run>/promptbox/` (`items.ndjson`, `memory.json`, `files/`); never touches `record.json` or `events.ndjson`.
 - `src/events.mjs` — event-log replay/tail helpers, SSE frame encoding.
 - `test/` — node:test suites; run from the repo root with `npm test`.
+
+## Manager turn
+
+- `src/manager-turn.mjs` — one manager turn at a time; a turn stuck for 30 minutes is aborted and a notice is posted.
+- `src/manager-tools.mjs`, `src/manager-mcp.mjs` — the stdio MCP forwarder: each tool call (`spawn`, `message`, `cancel`, `retry`, `action`) becomes an HTTP POST to the manager routes with the manager token; no tool reaches `decision`.
+- `src/manager-mock-agent.mjs` — the dry-run agent with scripted tool calls, chosen by `dryRun` or `VITO_MANAGER_DRY_RUN=1`, so tests never run real pi.
