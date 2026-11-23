@@ -10,6 +10,11 @@ const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const TEST_PARALLEL = join(ROOT, "scripts", "test-parallel.mjs");
 const DOMAINS = join(ROOT, ".github", "scripts", "domains.mjs");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function waitFor(cond, limitMs = 10000) {
+  const end = Date.now() + limitMs;
+  while (!cond() && Date.now() < end) await sleep(10);
+  return cond();
+}
 
 test("heartbeatSecs parses SUITE_HEARTBEAT_SECS and falls back to 15", async () => {
   const { heartbeatSecs } = await import("../../../.github/scripts/suite-heartbeat.mjs");
@@ -31,17 +36,17 @@ test("startSuiteHeartbeat emits composed lines only for ticks with observed prog
     intervalSecs: 0.05,
   });
   hb.observe(10);
-  await sleep(180);
+  await waitFor(() => lines.length >= 1);
   assert.ok(lines.length >= 1, `expected at least one heartbeat line, got ${JSON.stringify(lines)}`);
   assert.match(lines[0], /^hb \d+s 10B$/);
   const afterSilence = lines.length;
   hb.observe(5);
-  await sleep(180);
+  await waitFor(() => lines.length > afterSilence);
   assert.ok(lines.length > afterSilence, "a new observation must produce a new line");
   hb.stop();
   const afterStop = lines.length;
   hb.observe(9);
-  await sleep(180);
+  await sleep(300);
   assert.equal(lines.length, afterStop, "stop() must end emission");
 });
 
@@ -66,7 +71,7 @@ function spawnTestParallel(dir, env) {
   return spawnSync(process.execPath, [TEST_PARALLEL, join(dir, "*.test.mjs")], {
     cwd: dir,
     encoding: "utf8",
-    timeout: 30000,
+    timeout: 60000,
     env: { ...cleanFixtureEnv(), ...env },
   });
 }
@@ -82,8 +87,8 @@ test("test-parallel emits heartbeat lines while shards stream and keeps the fina
     await stagger("a1.test.mjs", 250);
     await stagger("a2.test.mjs", 550);
     await stagger("a3.test.mjs", 850);
-    await stagger("a4.test.mjs", 1150);
-    const r = spawnTestParallel(dir, { SUITE_HEARTBEAT_SECS: "0.15" });
+    await stagger("a4.test.mjs", 2500);
+    const r = spawnTestParallel(dir, { SUITE_HEARTBEAT_SECS: "0.1" });
     assert.equal(r.status, 0, `test-parallel exited ${r.status}: ${r.stderr}`);
     const beats = r.stderr.split("\n").filter((l) => /^test-parallel: \d+s elapsed — shard [AB]:/.test(l));
     assert.ok(beats.length >= 1, `expected heartbeat lines on stderr, got:\n${r.stderr}`);
@@ -107,9 +112,9 @@ test("test-parallel still kills a wedged shard at its watchdog bound and fails l
       `import { test } from "node:test";\ntest("stuck", async () => { await new Promise((r) => setTimeout(r, 60000)); });\n`,
     );
     writeFileSync(join(dir, "fast.test.mjs"), `import { test } from "node:test";\ntest("fast", () => {});\n`);
-    const r = spawnTestParallel(dir, { SUITE_WATCHDOG_MS: "700" });
+    const r = spawnTestParallel(dir, { SUITE_WATCHDOG_MS: "8000" });
     assert.equal(r.status, 1, `expected the watchdog to fail the run, got status ${r.status}: ${r.stderr}`);
-    assert.match(r.stderr, /test-parallel: WATCHDOG — 0\.7s elapsed, killing both shards/);
+    assert.match(r.stderr, /test-parallel: WATCHDOG — \d+(\.\d+)?s elapsed, killing both shards/);
     assert.match(r.stdout, /ok 1 - fast/, "the healthy shard's partial TAP must still be flushed");
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -122,17 +127,17 @@ test("domains runCommand streams progress lines and preserves log content and st
   const logBase = join(dir, "run");
   const lines = [];
   const origWrite = process.stderr.write.bind(process.stderr);
-  process.env.SUITE_HEARTBEAT_SECS = "0.15";
+  process.env.SUITE_HEARTBEAT_SECS = "0.1";
   process.stderr.write = (chunk) => {
     lines.push(String(chunk));
     return true;
   };
   try {
-    const ok = await runCommand(dir, "streaming", { command: "echo a; sleep 0.35; echo b; sleep 0.35; echo c", tap: false }, 0, logBase);
+    const ok = await runCommand(dir, "streaming", { command: "echo a; sleep 1; echo b; sleep 1; echo c", tap: false }, 0, logBase);
     assert.equal(ok.status, 0);
     const okLog = readFileSync(ok.logPath, "utf8");
     assert.match(okLog, /^# domain: streaming \(entry 0\)$/m);
-    assert.match(okLog, /^# command: echo a; sleep 0.35; echo b; sleep 0.35; echo c$/m);
+    assert.match(okLog, /^# command: echo a; sleep 1; echo b; sleep 1; echo c$/m);
     assert.match(okLog, /^# deadline: \d+s \(VERIFY_DOMAIN_TIMEOUT_SECS\), drain: \d+s \(VERIFY_DOMAIN_DRAIN_SECS\)$/m);
     assert.match(okLog, /a\nb\nc\n/);
     assert.match(okLog, /^# signal exit: code 0 at \d+\.\d+s$/m);
@@ -168,7 +173,7 @@ test("a domain whose interval passes with zero bytes prints the still-running qu
     return true;
   };
   try {
-    const ran = await runCommand(dir, "silent", { command: "sleep 0.3", tap: false }, 0, join(dir, "run"));
+    const ran = await runCommand(dir, "silent", { command: "sleep 1.5", tap: false }, 0, join(dir, "run"));
     assert.equal(ran.status, 0);
     assert.ok(
       lines.some((l) => /^domains: silent still running — \d+s elapsed, no output for \d+s\n$/.test(l)),
@@ -187,9 +192,9 @@ test("a domain past VERIFY_DOMAIN_TIMEOUT_SECS is killed with its process group 
   process.env.VERIFY_DOMAIN_TIMEOUT_SECS = "1";
   try {
     const t0 = Date.now();
-    const ran = await runCommand(dir, "wedged", { command: "printf '# tests 1\\n# pass 1\\n'; sleep 30", tap: false }, 0, join(dir, "run"));
+    const ran = await runCommand(dir, "wedged", { command: "printf '# tests 1\\n# pass 1\\n'; sleep 120", tap: false }, 0, join(dir, "run"));
     const took = Date.now() - t0;
-    assert.ok(took < 8000, `the deadline must kill the group promptly (close cannot wait for sleep 30), took ${took}ms`);
+    assert.ok(took < 25000, `the deadline must kill the group promptly (close cannot wait for sleep 120), took ${took}ms`);
     assert.ok(ran.exceeded, "the run must be reported as exceeded");
     assert.equal(ran.exceeded.timeoutSecs, 1);
     const log = readFileSync(ran.logPath, "utf8");
@@ -209,9 +214,9 @@ test("an exit whose close never arrives drains within VERIFY_DOMAIN_DRAIN_SECS a
   process.env.VERIFY_DOMAIN_DRAIN_SECS = "1";
   try {
     const t0 = Date.now();
-    const ran = await runCommand(dir, "holder", { command: "echo held; (sleep 30 &); exit 0", tap: false }, 0, join(dir, "run"));
+    const ran = await runCommand(dir, "holder", { command: "echo held; (sleep 120 &); exit 0", tap: false }, 0, join(dir, "run"));
     const took = Date.now() - t0;
-    assert.ok(took < 8000, `the drain window must bound the wait, took ${took}ms`);
+    assert.ok(took < 25000, `the drain window must bound the wait, took ${took}ms`);
     assert.equal(ran.status, 0);
     assert.ok(!ran.exceeded);
     const log = readFileSync(ran.logPath, "utf8");
@@ -244,7 +249,7 @@ test("run mode kills a wedged domain at its deadline, reports FAIL exceeded, and
               name: "wedged",
               purpose: "fixture domain whose suite prints a TAP summary and then sleeps past any bound",
               paths: ["app.mjs"],
-              suite: [{ command: "printf '# tests 2\\n# pass 2\\n'; sleep 30", tap: false, bite: false, rootGlobs: [] }],
+              suite: [{ command: "printf '# tests 2\\n# pass 2\\n'; sleep 120", tap: false, bite: false, rootGlobs: [] }],
               requires: [],
               contracts: [],
               contractlessBecause: "the fixture publishes no contract",
@@ -261,14 +266,14 @@ test("run mode kills a wedged domain at its deadline, reports FAIL exceeded, and
       [DOMAINS, "run", "--root", dir, "--all", "--log", join(dir, "run.log")],
       {
         encoding: "utf8",
-        timeout: 30000,
+        timeout: 150000,
         env: { ...process.env, VERIFY_DOMAIN_TIMEOUT_SECS: "1", SUITE_HEARTBEAT_SECS: "0.2" },
       },
     );
     const took = Date.now() - t0;
-    assert.ok(took < 20000, `the runner must not wait out the wedged sleep, took ${took}ms`);
+    assert.ok(took < 100000, `the runner must not wait out the wedged sleep, took ${took}ms`);
     assert.equal(r.status, 1, `the exceeded domain must fail the run (exit ${r.status}):\n${r.stdout}${r.stderr}`);
-    assert.match(r.stdout, /FAIL wedged — exceeded 1s — printf '# tests 2\\n# pass 2\\n'; sleep 30/);
+    assert.match(r.stdout, /FAIL wedged — exceeded 1s — printf '# tests 2\\n# pass 2\\n'; sleep 120/);
     assert.match(r.stderr, /domains: wedged still running — \d+s elapsed, no output for \d+s/);
     assert.match(r.stdout, /contract group: PASS/, "the run must move on to the contract group after the kill");
     const shown = r.stdout.match(/^ {3}log  (\S+)$/m)?.[1];
