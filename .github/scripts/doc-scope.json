@@ -26,6 +26,7 @@
     "docs/architecture/domain-map.md",
     "docs/architecture/gates.md",
     "docs/architecture/host-tree.md",
+    "docs/architecture/herdr-broker-token.md",
     "docs/architecture/scaffold-payload.md",
     "docs/specs/install-refactor.md",
     "docs/specs/secure-herdr-channel.md",
