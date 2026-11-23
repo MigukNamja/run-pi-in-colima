@@ -50,6 +50,11 @@ export function baselineFailing(last) {
   return { step: last.step ?? null, steps, domain: last.domain, findings: last.parsed?.findings ?? {}, label, install: last.install, actor: last.actor ?? "host" };
 }
 
+function parsedRecordFields(last) {
+  const parsed = last.parsed;
+  return { census: parsed?.census ?? {}, stepSecs: parsed?.stepSecs ?? {} };
+}
+
 export function baselineRecord({ sha, targetSecs, now, attempts, last, overTarget, failing, range }) {
   return {
     ranAt: attempts[0]?.startedAt ?? new Date(now()).toISOString(),
@@ -64,8 +69,7 @@ export function baselineRecord({ sha, targetSecs, now, attempts, last, overTarge
     attempts,
     failing,
     note: last.note ?? null,
-    census: last.parsed?.census ?? {},
-    stepSecs: last.parsed?.stepSecs ?? {},
+    ...parsedRecordFields(last),
     logs: last.verdict === "green" ? [] : attempts.map((a) => a.log),
   };
 }
