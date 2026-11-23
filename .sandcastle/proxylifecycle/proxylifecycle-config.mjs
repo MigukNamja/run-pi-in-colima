@@ -1,4 +1,5 @@
 import { ProxyConfigError, isLocalUpstream } from "./proxylifecycle-shared.mjs";
+import { githubConfigLines } from "./proxylifecycle-github.mjs";
 
 const ALLOWED_POST_PATHS = ["/v1/chat/completions", "/v1/completions", "/v1/messages"];
 const ALLOWED_GET_PATHS = ["/v1/models"];
@@ -93,10 +94,11 @@ function renderListenerLines(plan) {
   return lines;
 }
 
-export function haproxyConfig(store, keys) {
+export function haproxyConfig(store, keys, opts = {}) {
   const plans = Object.entries(store.providers).map(([name, entry]) => listenerPlan(name, entry, keys));
   const lines = [...CONFIG_HEADER_LINES];
   for (const plan of plans) lines.push(...renderListenerLines(plan));
+  if (opts.github) lines.push(...githubConfigLines(opts.github, keys));
   lines.push("");
   return lines.join("\n");
 }

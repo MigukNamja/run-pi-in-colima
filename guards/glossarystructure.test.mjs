@@ -100,6 +100,7 @@ const FROZEN_TERMS = [
   "forwardable vocabulary (#347)",
   "frontier query",
   "gated reconcile merge (#267)",
+  "GitHub route (#987)",
   "GLOSSARY-MAP.md",
   "health scoping (#513)",
   "held frame",

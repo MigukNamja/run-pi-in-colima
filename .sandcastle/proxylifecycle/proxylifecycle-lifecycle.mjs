@@ -15,6 +15,7 @@ import {
 import { dockerCli, dockerOut, sleep } from "./proxylifecycle-docker.mjs";
 import { runEgressProbe } from "./proxylifecycle-egress.mjs";
 import { loadStoreWithKeys } from "./proxylifecycle-store.mjs";
+import { GITHUB_PEM_PATH, GITHUB_TOKEN_NAME, githubClientEnv, writeGithubCa } from "./proxylifecycle-github.mjs";
 import { haproxyConfig } from "./proxylifecycle-config.mjs";
 import { describeFailedStart, verifyCopiedConfig } from "./proxylifecycle-postmortem.mjs";
 
@@ -29,10 +30,16 @@ function writeGeneratedConfig(store, keys) {
   const configDir = mkdtempSync(join(tmpdir(), "rpi-proxy-"));
   chmodSync(configDir, 0o700);
   const cfgPath = join(configDir, "haproxy.cfg");
-  const cfgText = haproxyConfig(store, keys);
-  writeFileSync(cfgPath, cfgText, { mode: 0o644 });
-  chmodSync(cfgPath, 0o644);
-  return { configDir, cfgPath, cfgText };
+  try {
+    const github = keys[GITHUB_TOKEN_NAME] ? writeGithubCa(configDir) : null;
+    const cfgText = haproxyConfig(store, keys, github ? { github: {} } : {});
+    writeFileSync(cfgPath, cfgText, { mode: 0o644 });
+    chmodSync(cfgPath, 0o644);
+    return { configDir, cfgPath, cfgText, github };
+  } catch (e) {
+    removeConfigDir(configDir);
+    throw e;
+  }
 }
 
 function removeConfigDir(configDir) {
@@ -61,7 +68,7 @@ function makeTeardown(runDocker, { containerName, networkName, configDir }) {
   };
 }
 
-async function startSidecar(runDocker, { storeDir, store, containerName, networkName, started, cfgPath, cfgText, configDir, internal }) {
+async function startSidecar(runDocker, { storeDir, store, containerName, networkName, started, cfgPath, cfgText, configDir, internal, github }) {
   runDocker([
     "create",
     "--name", containerName,
@@ -77,6 +84,7 @@ async function startSidecar(runDocker, { storeDir, store, containerName, network
   ]);
   runDocker(["cp", cfgPath, `${containerName}:/usr/local/etc/haproxy/haproxy.cfg`]);
   verifyCopiedConfig(runDocker, containerName, cfgText);
+  if (github) runDocker(["cp", github.pemFile, `${containerName}:${GITHUB_PEM_PATH}`]);
   if (internal) runDocker(["network", "connect", "bridge", containerName]);
   runDocker(["start", containerName]);
   const verdict = await waitUntilRunning(runDocker, containerName);
@@ -92,8 +100,9 @@ function installSignalTeardown(teardown, opts) {
   }
 }
 
-function proxyHandle({ store, runId, networkName, containerName, configDir, teardown }) {
+function proxyHandle({ store, runId, networkName, containerName, configDir, teardown, github }) {
   return {
+    github: github ? { caFile: github.caFile, env: githubClientEnv(github.caFile) } : null,
     runId,
     network: networkName,
     container: containerName,
@@ -133,19 +142,19 @@ export async function startProxyLifecycle(opts = {}) {
   const runDocker = opts.docker ?? dockerCli;
   const { store, keys } = loadStoreWithKeys(storeDir);
   const { runId, networkName, containerName, started } = createRunIdentity();
-  const { configDir, cfgPath, cfgText } = writeGeneratedConfig(store, keys);
+  const { configDir, cfgPath, cfgText, github } = writeGeneratedConfig(store, keys);
   const teardown = makeTeardown(runDocker, { containerName, networkName, configDir });
   const internal = Boolean(opts.internalNetwork ?? process.env.RPI_PROXY_INTERNAL_NETWORK);
   runDocker(["network", "create", ...(internal ? INTERNAL_NETWORK_FLAGS : []), "--label", `${PROXY_LABEL}=${PROXY_LABEL_STAGE}`, "--label", `${PROXY_LABEL_START}=${started}`, networkName]);
   try {
-    await startSidecar(runDocker, { storeDir, store, containerName, networkName, started, cfgPath, cfgText, configDir, internal });
+    await startSidecar(runDocker, { storeDir, store, containerName, networkName, started, cfgPath, cfgText, configDir, internal, github });
   } catch (e) {
     removeConfigDir(configDir);
     throw e;
   }
   installSignalTeardown(teardown, opts);
   await proveEgress(runDocker, opts.egressProbe, { network: networkName, store, teardown, containerName });
-  return proxyHandle({ store, runId, networkName, containerName, configDir, teardown });
+  return proxyHandle({ store, runId, networkName, containerName, configDir, teardown, github });
 }
 
 async function waitUntilRunning(runDocker, containerName, attempts = 6) {

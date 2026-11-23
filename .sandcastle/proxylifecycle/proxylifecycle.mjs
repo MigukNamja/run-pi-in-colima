@@ -17,6 +17,7 @@ export {
 } from "./proxylifecycle-shared.mjs";
 export { deriveStoreFromModels, proxyModelsDoc } from "./proxylifecycle-derive.mjs";
 export { loadKeys, loadStore } from "./proxylifecycle-store.mjs";
+export { GITHUB_PLAIN_PORT, GITHUB_SENTINEL, GITHUB_TLS_PORT, GITHUB_TOKEN_NAME, githubClientEnv } from "./proxylifecycle-github.mjs";
 export { haproxyConfig } from "./proxylifecycle-config.mjs";
 export { haproxyValidate } from "./proxylifecycle-validate.mjs";
 export { reapOrphans } from "./proxylifecycle-docker.mjs";
