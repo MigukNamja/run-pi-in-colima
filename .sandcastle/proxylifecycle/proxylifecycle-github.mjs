@@ -12,9 +12,9 @@ export const SYSTEM_CA_FILE = "/etc/ssl/certs/ca-certificates.crt";
 
 const DEFAULT_UPSTREAM = { gitHost: "github.com", gitPort: "443", apiHost: "api.github.com", apiPort: "443", caFile: SYSTEM_CA_FILE, plainPort: GITHUB_PLAIN_PORT, tlsPort: GITHUB_TLS_PORT, pemPath: GITHUB_PEM_PATH };
 
-export function githubClientEnv(caFile) {
+export function githubClientEnv(caFile, alias = NETWORK_ALIAS) {
   return {
-    GH_HOST: `${NETWORK_ALIAS}:${GITHUB_TLS_PORT}`,
+    GH_HOST: `${alias}:${GITHUB_TLS_PORT}`,
     GH_TOKEN: GITHUB_SENTINEL,
     GH_ENTERPRISE_TOKEN: GITHUB_SENTINEL,
     SSL_CERT_FILE: caFile,
@@ -29,13 +29,13 @@ function openssl(args, cwd) {
 }
 
 const CA_CNF = "[req]\ndistinguished_name=dn\nx509_extensions=ext\nprompt=no\n[dn]\nCN=rpi-proxy-ca\n[ext]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign\n";
-const SAN_CNF = `subjectAltName=DNS:${NETWORK_ALIAS},DNS:localhost,IP:127.0.0.1\nbasicConstraints=CA:FALSE\n`;
+const sanCnf = (alias) => `subjectAltName=DNS:${alias},DNS:localhost,IP:127.0.0.1\nbasicConstraints=CA:FALSE\n`;
 
-export function writeGithubCa(configDir) {
+export function writeGithubCa(configDir, alias = NETWORK_ALIAS) {
   writeFileSync(join(configDir, "ca.cnf"), CA_CNF);
-  writeFileSync(join(configDir, "san.cnf"), SAN_CNF);
+  writeFileSync(join(configDir, "san.cnf"), sanCnf(alias));
   openssl(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "ca.key", "-out", "ca.crt", "-days", "2", "-config", "ca.cnf"], configDir);
-  openssl(["req", "-new", "-newkey", "rsa:2048", "-nodes", "-keyout", "srv.key", "-out", "srv.csr", "-subj", `/CN=${NETWORK_ALIAS}`], configDir);
+  openssl(["req", "-new", "-newkey", "rsa:2048", "-nodes", "-keyout", "srv.key", "-out", "srv.csr", "-subj", `/CN=${alias}`], configDir);
   openssl(["x509", "-req", "-in", "srv.csr", "-CA", "ca.crt", "-CAkey", "ca.key", "-CAcreateserial", "-days", "2", "-out", "srv.crt", "-extfile", "san.cnf"], configDir);
   const pemFile = join(configDir, "ghproxy.pem");
   writeFileSync(pemFile, readFileSync(join(configDir, "srv.crt"), "utf8") + readFileSync(join(configDir, "srv.key"), "utf8"));
@@ -44,9 +44,9 @@ export function writeGithubCa(configDir) {
   return { caFile: join(configDir, "ca.crt"), pemFile };
 }
 
-function requireToken(keys) {
-  if (!String(keys?.[GITHUB_TOKEN_NAME] ?? "").trim()) {
-    throw new ProxyConfigError(`the GitHub route needs a non-empty ${GITHUB_TOKEN_NAME} (the read-only token) in the provider key file`);
+function requireToken(keys, name) {
+  if (!String(keys?.[name] ?? "").trim()) {
+    throw new ProxyConfigError(`the GitHub route needs a non-empty ${name} in its key file`);
   }
 }
 
@@ -54,9 +54,20 @@ function serverLine(host, port, caFile) {
   return `  server upstream ${host}:${port} ssl verify required ca-file ${caFile} sni str(${host})`;
 }
 
+export const READ_ONLY_DENIES = [
+  "  http-request deny deny_status 403 if is_push or is_pushq",
+  "  http-request deny deny_status 403 if !METH_GET !METH_HEAD !METH_POST !is_write",
+  "  http-request deny deny_status 403 if is_gql has_mutation",
+  "  http-request deny deny_status 403 if is_api is_write !is_gql",
+  "  http-request deny deny_status 403 if is_gql !METH_POST !METH_GET",
+  "  http-request deny deny_status 403 if !is_api is_write !is_upload",
+  "  http-request deny deny_status 403 if !is_api is_write !METH_POST",
+];
+
 export function githubConfigLines(github = {}, keys) {
-  requireToken(keys);
-  const u = { ...DEFAULT_UPSTREAM, ...github };
+  const { tokenName = GITHUB_TOKEN_NAME, denies = READ_ONLY_DENIES, ...upstream } = github;
+  requireToken(keys, tokenName);
+  const u = { ...DEFAULT_UPSTREAM, ...upstream };
   return [
     "",
     "frontend github",
@@ -76,13 +87,7 @@ export function githubConfigLines(github = {}, keys) {
     "  acl is_upload path_end git-upload-pack",
     "  acl has_mutation req.body -m sub -i mutation",
     "  acl is_write method POST PUT PATCH DELETE",
-    "  http-request deny deny_status 403 if is_push or is_pushq",
-    "  http-request deny deny_status 403 if !METH_GET !METH_HEAD !METH_POST !is_write",
-    "  http-request deny deny_status 403 if is_gql has_mutation",
-    "  http-request deny deny_status 403 if is_api is_write !is_gql",
-    "  http-request deny deny_status 403 if is_gql !METH_POST !METH_GET",
-    "  http-request deny deny_status 403 if !is_api is_write !is_upload",
-    "  http-request deny deny_status 403 if !is_api is_write !METH_POST",
+    ...denies,
     "  http-request del-header Authorization",
     "  http-request del-header X-Forwarded- -m beg",
     "  http-request del-header Forwarded",
@@ -90,13 +95,13 @@ export function githubConfigLines(github = {}, keys) {
     "  default_backend gh_git",
     "",
     "backend gh_git",
-    `  http-request set-var(txn.pat) env(${GITHUB_TOKEN_NAME})`,
+    `  http-request set-var(txn.pat) env(${tokenName})`,
     '  http-request set-header Authorization "Basic %[str(x-access-token:),concat(,txn.pat),base64]"',
     `  http-request set-header Host ${u.gitHost}`,
     serverLine(u.gitHost, u.gitPort, u.caFile),
     "",
     "backend gh_api",
-    `  http-request set-header Authorization "Bearer \${${GITHUB_TOKEN_NAME}}"`,
+    `  http-request set-header Authorization "Bearer \${${tokenName}}"`,
     `  http-request set-header Host ${u.apiHost}`,
     "  http-request set-path %[path,regsub(^/api/v3,)]",
     "  http-request set-path %[path,regsub(^/api,)]",

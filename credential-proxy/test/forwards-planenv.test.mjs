@@ -22,8 +22,8 @@ test("planEnv: static contract — the runners wire planEnv after the proxy life
     }
   }
   for (const [file, plan, envLine] of [
-    [".sandcastle/tui-launch.mts", "proxyPlan", "env: { ...passthroughEnv, ...proxyPlan.forwarded },"],
-    ["tui-run/src/tui-launch.mts", "proxyPlan", "env: { ...passthroughEnv, ...proxyPlan.forwarded },"],
+    [".sandcastle/tui-launch.mts", "proxyPlan", "env: { ...passthroughEnv, ...forwarded, ...(githubRw?.env ?? {}) },"],
+    ["tui-run/src/tui-launch.mts", "proxyPlan", "env: { ...passthroughEnv, ...forwarded, ...(githubRw?.env ?? {}) },"],
     [".sandcastle/main.mts", "AFK_PLAN", "env: AFK_PLAN.forwarded,"],
   ]) {
     const text = readFileSync(pathOf(file), "utf8");
@@ -42,6 +42,7 @@ test("planEnv: static contract — the runners wire planEnv after the proxy life
       !text.includes("...FORWARDS }") && !text.includes("env: AFK_FORWARDS,"),
       `${file}: the env assembly still injects raw forwards — a planEnv revert would pass every presence guard`,
     );
+    if (plan === "proxyPlan") assert.ok(text.includes("proxyPlan.forwarded"), `${file}: the sandbox env must derive from proxyPlan.forwarded`);
     assert.ok(text.includes(`${plan}.toDelete) {`), `${file}: the finally must restore the ambient snapshot`);
   }
 });

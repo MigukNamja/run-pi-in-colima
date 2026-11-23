@@ -18,6 +18,8 @@ export {
 export { deriveStoreFromModels, proxyModelsDoc } from "./proxylifecycle-derive.mjs";
 export { loadKeys, loadStore } from "./proxylifecycle-store.mjs";
 export { GITHUB_PLAIN_PORT, GITHUB_SENTINEL, GITHUB_TLS_PORT, GITHUB_TOKEN_NAME, githubClientEnv } from "./proxylifecycle-github.mjs";
+export { GH_RW_ALIAS, GH_RW_CA_SANDBOX_PATH, GH_RW_ENV_FILE, GH_RW_TOKEN_NAME } from "./proxylifecycle-shared.mjs";
+export { assertGhRwMembership, assertNoGhRwRoute, ghrwClientEnv, ghrwConfig, loadGhRwKeys } from "./proxylifecycle-ghrw.mjs";
 export { haproxyConfig } from "./proxylifecycle-config.mjs";
 export { haproxyValidate } from "./proxylifecycle-validate.mjs";
 export { reapOrphans } from "./proxylifecycle-docker.mjs";

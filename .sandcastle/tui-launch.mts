@@ -27,7 +27,13 @@ export async function runSession({
     process.exit(1);
   }
   const proxyPlan = planEnv({ declared: Object.keys(FORWARDS), forwards: FORWARDS });
-  const proxyLifecycle = await startProxyLifecycle();
+  const proxyLifecycle = await startProxyLifecycle({ githubRw: true });
+  const githubRw = proxyLifecycle.githubRw;
+  if (!githubRw) {
+    console.error("WARNING: no read-write GitHub token in the credential-proxy store (github-rw.env) — this session falls back to the forwarded GH_TOKEN in its env; create the token (#1011) to keep GitHub credentials out of the container.");
+  }
+  const { GH_TOKEN: _held, ...forwardedWithoutGh } = proxyPlan.forwarded;
+  const forwarded = githubRw ? forwardedWithoutGh : proxyPlan.forwarded;
   const VMGUARD_LOG = join(dirname(fileURLToPath(import.meta.url)), "logs", "vmguard.log");
   let vmGuard: ReturnType<typeof startVmGuard> | undefined;
   const ambientSnapshot: Record<string, string | undefined> = { ...process.env };
@@ -42,9 +48,9 @@ export async function runSession({
       name: "pi-tui",
       agent,
       branchStrategy: { type: "head" },
-      sandbox: docker({ imageName, mounts, network: proxyLifecycle.network }),
+      sandbox: docker({ imageName, mounts: [...mounts, ...(githubRw?.mounts ?? [])], network: proxyLifecycle.network }),
       hooks,
-      env: { ...passthroughEnv, ...proxyPlan.forwarded },
+      env: { ...passthroughEnv, ...forwarded, ...(githubRw?.env ?? {}) },
       ...(initialPrompt ? { prompt: initialPrompt } : {}),
     });
   } finally {

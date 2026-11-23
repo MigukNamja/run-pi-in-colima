@@ -8,15 +8,15 @@ import {
   PROXY_LABEL,
   PROXY_LABEL_STAGE,
   PROXY_LABEL_START,
-  STATE_PROBE_FMT,
   ProxyConfigError,
   resolveStoreDir,
 } from "./proxylifecycle-shared.mjs";
-import { dockerCli, dockerOut, sleep } from "./proxylifecycle-docker.mjs";
+import { dockerCli, dockerOut, waitUntilRunning } from "./proxylifecycle-docker.mjs";
 import { runEgressProbe } from "./proxylifecycle-egress.mjs";
 import { loadStoreWithKeys } from "./proxylifecycle-store.mjs";
 import { GITHUB_PEM_PATH, GITHUB_TOKEN_NAME, githubClientEnv, writeGithubCa } from "./proxylifecycle-github.mjs";
 import { haproxyConfig } from "./proxylifecycle-config.mjs";
+import { assertNoGhRwRoute, loadGhRwKeys, startGhRwSidecar } from "./proxylifecycle-ghrw.mjs";
 import { describeFailedStart, verifyCopiedConfig } from "./proxylifecycle-postmortem.mjs";
 
 function createRunIdentity() {
@@ -100,8 +100,9 @@ function installSignalTeardown(teardown, opts) {
   }
 }
 
-function proxyHandle({ store, runId, networkName, containerName, configDir, teardown, github }) {
+function proxyHandle({ store, runId, networkName, containerName, configDir, teardown, github, githubRw }) {
   return {
+    githubRw: githubRw ? { caFile: githubRw.caFile, env: githubRw.env, mounts: githubRw.mounts, container: githubRw.container } : null,
     github: github ? { caFile: github.caFile, env: githubClientEnv(github.caFile) } : null,
     runId,
     network: networkName,
@@ -152,18 +153,27 @@ export async function startProxyLifecycle(opts = {}) {
     removeConfigDir(configDir);
     throw e;
   }
-  installSignalTeardown(teardown, opts);
-  await proveEgress(runDocker, opts.egressProbe, { network: networkName, store, teardown, containerName });
-  return proxyHandle({ store, runId, networkName, containerName, configDir, teardown, github });
+  const rw = await startRwIfAsked(runDocker, opts, { storeDir, store, networkName, runId, started, internal, teardown });
+  const fullTeardown = async () => {
+    await rw?.teardown();
+    await teardown();
+  };
+  installSignalTeardown(fullTeardown, opts);
+  await proveEgress(runDocker, opts.egressProbe, { network: networkName, store, teardown: fullTeardown, containerName });
+  return proxyHandle({ store, runId, networkName, containerName, configDir, teardown: fullTeardown, github, githubRw: rw });
 }
 
-async function waitUntilRunning(runDocker, containerName, attempts = 6) {
-  for (let i = 0; i < attempts; i++) {
-    const state = dockerOut(runDocker, ["inspect", "-f", "{{.State.Running}}", containerName]).trim();
-    if (state === "true") return;
-    await sleep(500);
+async function startRwIfAsked(runDocker, opts, { storeDir, store, networkName, runId, started, internal, teardown }) {
+  if (!opts.githubRw) {
+    assertNoGhRwRoute(runDocker, networkName);
+    return null;
   }
-  const state = dockerOut(runDocker, ["inspect", "-f", STATE_PROBE_FMT, containerName]).trim();
-  const logs = dockerOut(runDocker, ["logs", containerName]);
-  return { state, logs };
+  try {
+    const keys = loadGhRwKeys(storeDir);
+    if (!keys) return null;
+    return await startGhRwSidecar(runDocker, { storeDir, keys, network: networkName, runId, started, internal, image: store.image });
+  } catch (e) {
+    await teardown();
+    throw e;
+  }
 }

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { PROXY_LABEL, PROXY_LABEL_STAGE, PROXY_LABEL_START, REAP_MIN_AGE_MS, ProxyConfigError } from "./proxylifecycle-shared.mjs";
+import { PROXY_LABEL, PROXY_LABEL_STAGE, PROXY_LABEL_START, REAP_MIN_AGE_MS, STATE_PROBE_FMT, ProxyConfigError } from "./proxylifecycle-shared.mjs";
 
 export function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -81,4 +81,15 @@ export function reapOrphans(opts = {}) {
     containers: reapedContainerIds(runDocker, now, minAgeMs),
     networks: reapEmptyNetworks(runDocker, now, minAgeMs),
   };
+}
+
+export async function waitUntilRunning(runDocker, containerName, attempts = 6) {
+  for (let i = 0; i < attempts; i++) {
+    const state = dockerOut(runDocker, ["inspect", "-f", "{{.State.Running}}", containerName]).trim();
+    if (state === "true") return;
+    await sleep(500);
+  }
+  const state = dockerOut(runDocker, ["inspect", "-f", STATE_PROBE_FMT, containerName]).trim();
+  const logs = dockerOut(runDocker, ["logs", containerName]);
+  return { state, logs };
 }

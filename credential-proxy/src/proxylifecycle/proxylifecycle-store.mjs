@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync, chmodSync } from "node:fs";
 import { join } from "node:path";
-import { ProxyConfigError, parseEnvText, resolveStoreDir } from "./proxylifecycle-shared.mjs";
+import { GH_RW_ENV_FILE, GH_RW_TOKEN_NAME, ProxyConfigError, parseEnvText, resolveStoreDir } from "./proxylifecycle-shared.mjs";
 
 const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -95,6 +95,9 @@ export function loadKeys(storeDir) {
   const keys = parseEnvText(readFileSync(file, "utf8"));
   for (const [k, v] of Object.entries(keys)) {
     if (!v) throw new ProxyConfigError(`${file}: ${k} has an empty value`);
+  }
+  if (GH_RW_TOKEN_NAME in keys) {
+    throw new ProxyConfigError(`${file} carries ${GH_RW_TOKEN_NAME} — the read-write GitHub token belongs only in ${join(storeDir, GH_RW_ENV_FILE)}, which the AFK sidecar's --env-file never loads; move the line there`);
   }
   return keys;
 }
