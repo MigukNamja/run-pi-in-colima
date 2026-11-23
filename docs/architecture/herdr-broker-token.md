@@ -26,7 +26,7 @@ It cannot reach `herdr.sock`, so it cannot `send_text`, `agent.start` or `server
 
 - **Generated:** 32 random bytes (hex) per TUI run, by `generateToken`.
 - **Where it lives:** the broker's memory and the launch env (`passthroughEnv`, the `-e` flags on the pi exec). It is never written to disk, the store or an image.
-- **Ends:** the broker is in-process in the TUI runner. The removal-keyed watchdog stops it at confirmed container removal, and teardown stops it too. A merely stopped container keeps the listener for the restore leg. Every TUI start re-keys, and a herdr restart kills the TUI, so the next run is fresh.
+- **Ends:** the broker is in-process in the TUI runner. The watchdog stops it at confirmed container removal (two consecutive `No such object` inspects) or replacement. With no container id path configured the watchdog is off, and teardown or the runner exiting is the bound. Teardown stops it too. A merely stopped container keeps the listener for the restore leg. Every TUI start re-keys, and a herdr restart kills the TUI, so the next run is fresh.
 
 Audit result: it is not long-lived and not broader than the broker needs. No follow-up ticket is raised.
 
