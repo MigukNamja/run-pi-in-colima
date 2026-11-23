@@ -34,7 +34,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const all = (overrides: ManagerConfirm) => ({ 'merge-pr': true, 'enable-automation': true, 'add-job': true, 'connector-call': true, ...overrides })
+const all = (overrides: ManagerConfirm) => ({ 'merge-pr': true, 'enable-automation': true, 'land-run': true, 'add-job': true, 'connector-call': true, ...overrides })
 
 describe('Settings → Manager', () => {
   it('has all four on by default for a manager that never set them', () => {

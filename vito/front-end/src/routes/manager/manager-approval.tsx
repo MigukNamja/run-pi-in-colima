@@ -1,4 +1,4 @@
-import { CircleAlertIcon, CircleCheckIcon, ClockIcon, ExternalLinkIcon, GitMergeIcon, PlugIcon, ZapIcon, type LucideIcon } from 'lucide-react'
+import { CircleAlertIcon, CircleCheckIcon, ClockIcon, ExternalLinkIcon, GitMergeIcon, PlugIcon, RocketIcon, ZapIcon, type LucideIcon } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { Link } from 'react-router'
 
@@ -38,15 +38,18 @@ const ACTION_STATUS: Record<ManagerActionStatus, { tone: StatusDotTone; label: s
 /** A merge says what it did: "Merging…" then "Merged" (the Approvals page shows it live). */
 const MERGE_STATUS: Partial<Record<ManagerActionStatus, string>> = { running: 'Merging…', done: 'Merged' }
 
+const LAND_STATUS: Partial<Record<ManagerActionStatus, string>> = { running: 'Landing…', done: 'Landed', failed: 'Refused' }
+
 const statusOf = (message: ActionMessage) => {
   const base = ACTION_STATUS[message.status]
-  const merge = message.action.type === 'merge-pr' ? MERGE_STATUS[message.status] : undefined
+  const merge = message.action.type === 'merge-pr' ? MERGE_STATUS[message.status] : message.action.type === 'land-run' ? LAND_STATUS[message.status] : undefined
   return merge ? { ...base, label: merge } : base
 }
 
 /** Keyed by string: a type from a newer server must still get a sheet, never a crash. */
 const SHEET_COPY: Record<string, { title: string; confirm: string; effect: string } | undefined> = {
   'merge-pr': { title: 'Merge this pull request?', confirm: 'Merge', effect: 'The merge is refused if the pull request changed after this proposal.' },
+  'land-run': { title: 'Land this run?', confirm: 'Land', effect: 'The landing is refused if the run\'s branch moved after this proposal: the head sha is checked first.' },
   'enable-automation': { title: 'Enable this automation?', confirm: 'Enable', effect: 'It starts launching tasks on its own. It is refused if the automation was edited after this proposal.' },
   'add-job': { title: 'Add this job?', confirm: 'Add job', effect: 'It runs unattended on this interval until you remove it.' },
   'connector-call': { title: 'Make this call?', confirm: 'Make call', effect: 'cezar makes exactly this call with these arguments, and nothing else.' },
@@ -65,7 +68,8 @@ function actionDetail(action: ManagerActionRequest): string | undefined {
     case 'add-job': return action.prompt
     case 'enable-automation': return action.summary
     case 'connector-call': return JSON.stringify(action.args, null, 2)
-    case 'merge-pr': return undefined
+    case 'merge-pr':
+    case 'land-run': return undefined
   }
 }
 
@@ -90,6 +94,7 @@ const NO_REFERENCES: readonly ReferenceStatusRequest[] = []
 /** Keyed by string, as `SHEET_COPY` is: a type from a newer server still gets a card. */
 const CARD_TITLE: Record<string, string | undefined> = {
   'merge-pr': 'Merge pull request',
+  'land-run': 'Land run',
   'enable-automation': 'Enable automation',
   'add-job': 'Add job',
   'connector-call': 'Connector call',
@@ -97,6 +102,7 @@ const CARD_TITLE: Record<string, string | undefined> = {
 
 const CARD_ICON: Record<string, LucideIcon | undefined> = {
   'merge-pr': GitMergeIcon,
+  'land-run': RocketIcon,
   'enable-automation': ZapIcon,
   'add-job': ClockIcon,
   'connector-call': PlugIcon,
@@ -127,6 +133,7 @@ function CardFacts({ action, projectName, origin }: { action: ManagerActionReque
       </>
     )
   }
+  if (action.type === 'land-run') return <LandFacts action={action} projectName={projectName} pinned />
   if (action.type === 'add-job') {
     return (
       <>
@@ -197,6 +204,23 @@ function PrTasks({ projectId, number, projectName, origin }: { projectId: string
   )
 }
 
+function LandFacts({ action, projectName, pinned = false }: { action: Extract<ManagerActionRequest, { type: 'land-run' }>; projectName: string | undefined; pinned?: boolean }) {
+  return (
+    <>
+      <Fact label="Project">{projectName ?? action.projectId}</Fact>
+      <Fact label="Run">{action.title ?? action.runId}</Fact>
+      <Fact label="Head">
+        {action.headSha ? (
+          <>
+            <code title={action.headSha} className="font-mono text-xs">{action.headSha.slice(0, SHORT_SHA)}</code>
+            {pinned ? <span className="text-xs text-muted-foreground"> · pinned, a moved branch refuses</span> : null}
+          </>
+        ) : 'Latest at landing'}
+      </Fact>
+    </>
+  )
+}
+
 function MergeFacts({ action }: { action: Extract<ManagerActionRequest, { type: 'merge-pr' }> }) {
   const project = useProjects().data?.projects.find((entry) => entry.id === action.projectId)
   return (
@@ -223,6 +247,7 @@ function MergeFacts({ action }: { action: Extract<ManagerActionRequest, { type: 
 function ActionFacts({ action }: { action: ManagerActionRequest }) {
   switch (action.type) {
     case 'merge-pr': return <MergeFacts action={action} />
+    case 'land-run': return <LandFacts action={action} projectName={undefined} />
     case 'add-job':
       return (
         <>

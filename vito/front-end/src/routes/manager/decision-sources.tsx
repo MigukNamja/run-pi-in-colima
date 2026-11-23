@@ -69,6 +69,10 @@ export function cardSources(
   projects: ReadonlyArray<{ id: string; repoUrl?: string | undefined }> | undefined,
 ) {
   const sources = decisionSources(message)
+  if (message.kind === 'action' && message.action.type === 'land-run') {
+    const { projectId, runId } = message.action
+    return [{ projectId, runId }]
+  }
   if (message.kind !== 'action' || message.action.type !== 'merge-pr') return sources
   const { projectId, number } = message.action
   if (!runs) return []

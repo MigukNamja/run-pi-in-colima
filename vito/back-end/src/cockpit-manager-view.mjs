@@ -3,7 +3,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { readRunRecordOr, titleOf, validRunId } from "./runs.mjs";
 import { promptBoxDir, readItems } from "./promptbox-store.mjs";
 
-const ACTION_TYPES = ["merge-pr", "enable-automation", "add-job", "connector-call"];
+const ACTION_TYPES = ["merge-pr", "enable-automation", "land-run", "add-job", "connector-call"];
 
 export function managerRecords(runsDir) {
   if (!existsSync(runsDir)) return [];

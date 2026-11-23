@@ -2841,8 +2841,9 @@
     },
     "src/contract/managers.ts": {
       "upstreamBlob": "0940406325a2521bdcc97941a1ca4c2f621c39d2",
-      "sha256": "0ddd5e936c68cacd19b88afc97fb7baf227fbb03c32911471ece2612700a704e",
-      "bytes": 40829
+      "sha256": "454e58abd90506ac2bd8803162e7bd6b29c3ddfca61bdc40c6430e058c857e32",
+      "bytes": 41234,
+      "handEdit": "#975: land-run action card \u2014 the action type, its copy, facts and source task"
     },
     "src/contract/native-shell.ts": {
       "upstreamBlob": "a340b6981667fc31affd508abe8ac78b51fd586c",
@@ -3368,8 +3369,9 @@
     },
     "src/lib/managers.ts": {
       "upstreamBlob": "d08a12a9484d0fce13c7fc930b1048cc045700f8",
-      "sha256": "8a9885e40ca620fe9e3d2351eb01a35527428d334471af09687bc3b35a9a49da",
-      "bytes": 33761
+      "sha256": "d74f9443d913b770c8c389fde35bcbc9e575d27dc3f634b2570722911d6bd680",
+      "bytes": 33861,
+      "handEdit": "#975: land-run action card \u2014 the action type, its copy, facts and source task"
     },
     "src/lib/mobile-app.ts": {
       "upstreamBlob": "b57cdbca016fc8d645b3eff38010c232d7a2ceb1",
@@ -4997,8 +4999,9 @@
     },
     "src/routes/manager/decision-sources.tsx": {
       "upstreamBlob": "459fec4c24d35e135be0de9a345f80ca4dbbe29a",
-      "sha256": "709bfab093d0fed2dc4f562f207d3d22dd40b5733802fee61afb33910661f9e3",
-      "bytes": 8279
+      "sha256": "4dcc6cfb730e060c282910c596927a40a88727bdc150374053b88beed1e760b8",
+      "bytes": 8438,
+      "handEdit": "#975: land-run action card \u2014 the action type, its copy, facts and source task"
     },
     "src/routes/manager/linger-collapse.tsx": {
       "upstreamBlob": "35d8cd087f0b9c7eb989a321877bc58c751c6ecf",
@@ -5022,13 +5025,15 @@
     },
     "src/routes/manager/manager-approval.test.tsx": {
       "upstreamBlob": "52fdaea23b1f841285206ed2420b0846977d8287",
-      "sha256": "4040f4441689908ca893cf3ad1b46d12fd32ccc5186c65b105ef13d39f5f9dc8",
-      "bytes": 26749
+      "sha256": "75b94b12a8ae79b9656c20129d7acdde2d1f77752f43aeea313901fb536096d7",
+      "bytes": 28141,
+      "handEdit": "#975: land-run action card \u2014 the action type, its copy, facts and source task"
     },
     "src/routes/manager/manager-approval.tsx": {
       "upstreamBlob": "e08474583e152714204dc45bfc932fed7dad0341",
-      "sha256": "6ad18af43c4405490167f0e76d26dce02224a7a961a26309adeb7147b92f52a3",
-      "bytes": 22212
+      "sha256": "cf59f27aad3e3e5c4b29248a2d232d5cb43cd010a0f0a050425ac99d79deb20b",
+      "bytes": 23556,
+      "handEdit": "#975: land-run action card \u2014 the action type, its copy, facts and source task"
     },
     "src/routes/manager/manager-approvals.test.tsx": {
       "upstreamBlob": "8d3f9cd72099ed78518370132db502d8dc1b3c9c",
@@ -5731,13 +5736,15 @@
     },
     "src/routes/settings/manager-section.test.tsx": {
       "upstreamBlob": "8faebc43cfa34491d5c3c372d9527dab98faf333",
-      "sha256": "c235ccf8a0ee1573fad5c99063fc9117888d57f2c92cda192165c4e6b14fce9a",
-      "bytes": 3569
+      "sha256": "18472e8db30c64f4acc7e576b1d077502c435157b2bf72f3f720658e65a9aded",
+      "bytes": 3587,
+      "handEdit": "#975: land-run action card \u2014 the action type, its copy, facts and source task"
     },
     "src/routes/settings/manager-section.tsx": {
       "upstreamBlob": "913e921c634391d2dabd5a7bd1e9bf3b4f526df4",
-      "sha256": "b58bbe8832ab26d876bee22e9c18c48764fde6abb71ea7db7baf4b05d215393a",
-      "bytes": 6520
+      "sha256": "0c93716338c813bf5948e33f6e3ea32869651a1f00cb343f0e7c715f2b2869d8",
+      "bytes": 6627,
+      "handEdit": "#975: land-run action card \u2014 the action type, its copy, facts and source task"
     },
     "src/routes/settings/notch-toggle.test.tsx": {
       "upstreamBlob": "88ade8441fa54f28511a614440fd80acbe0378f3",
@@ -7753,9 +7760,16 @@
       "src/routes/workflow-graph/use-workflow-load.ts",
       "src/routes/workflow-graph/use-workflow-mutations.ts",
       "src/routes/workflow-graph/workflow-graph.tsx",
-      "src/routes/workflow-graph/workflow-sim.ts"
+      "src/routes/workflow-graph/workflow-sim.ts",
+      "src/contract/managers.ts",
+      "src/lib/managers.ts",
+      "src/routes/manager/decision-sources.tsx",
+      "src/routes/manager/manager-approval.test.tsx",
+      "src/routes/manager/manager-approval.tsx",
+      "src/routes/settings/manager-section.test.tsx",
+      "src/routes/settings/manager-section.tsx"
     ],
-    "handEditCount": 223,
+    "handEditCount": 230,
     "importer": "re-clone the upstream commit, re-run the comment strip, re-apply the hand edits this manifest declares, then compare digests against this manifest \u2014 the manifest is the one ledger of them"
   },
   "upstreamUrl": "https://github.com/open-mercato/cezar/commit/3af78e825d9eb8080534b29952f504ef4b040cf4"

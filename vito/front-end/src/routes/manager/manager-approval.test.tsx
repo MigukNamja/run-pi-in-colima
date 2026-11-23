@@ -30,7 +30,7 @@ function renderCard(
   if (managerConfirm) client.setQueryData(workspaceQueryKeys.uiState, { managerConfirm })
   client.setQueryData(managerKeys.list, { managers: [{ id: 'm1', ...(own ? { confirm: own } : {}) }] })
   const ui = (next: typeof message) => (
-    <QueryClientProvider client={client}><ActionCard origin={{ id: 'm1', name: 'Mira' }} message={next} onDecide={onDecide} /></QueryClientProvider>
+    <QueryClientProvider client={client}><MemoryRouter><ActionCard origin={{ id: 'm1', name: 'Mira' }} message={next} onDecide={onDecide} /></MemoryRouter></QueryClientProvider>
   )
   const { rerender } = render(ui(message))
   return { onDecide, rerender: (next: typeof message) => rerender(ui(next)) }
@@ -517,5 +517,30 @@ describe('ActionCard tasks behind the PR', () => {
     renderWithRuns([task('other', { prNumber: 99 })])
     expect(tasksRow()).toBeNull()
     expect(screen.queryByText(/^Tasks?$/)).toBeNull()
+  })
+})
+
+describe('ActionCard for landing a run', () => {
+  afterEach(cleanup)
+  const land: ManagerActionRequest = { type: 'land-run', projectId: 'alpha', runId: 'run-12345678', title: 'Fix the thing', headSha: '3fa9c1d2e4b5a69788' }
+
+  it('renders pending with the head sha and asks "Land this run?" with its effect', () => {
+    renderCard(actionMessage(1, { action: land }), undefined, { 'land-run': true })
+    expect(screen.getByText('Land run')).toBeTruthy()
+    expect(screen.getByText('3fa9c1d2e4b5')).toBeTruthy()
+    approve()
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText('Land this run?')).toBeTruthy()
+    expect(within(dialog).getByText(/head sha is checked/)).toBeTruthy()
+  })
+
+  it('renders done, refused (branch moved) and dismissed', () => {
+    const { rerender } = renderCard(actionMessage(1, { action: land, status: 'done', result: 'Landed' }))
+    expect(screen.getAllByText('Landed').length).toBeGreaterThan(0)
+    rerender(actionMessage(1, { action: land, status: 'failed', result: 'The branch moved after this proposal' }))
+    expect(screen.getByText('Refused')).toBeTruthy()
+    expect(screen.getByText('The branch moved after this proposal')).toBeTruthy()
+    rerender(actionMessage(1, { action: land, status: 'dismissed' }))
+    expect(screen.getAllByText('Dismissed').length).toBeGreaterThan(0)
   })
 })

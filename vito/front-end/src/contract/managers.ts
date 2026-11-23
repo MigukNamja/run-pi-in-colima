@@ -167,6 +167,7 @@ export type ManagerMascot = z.infer<typeof managerMascotSchema>;
 const managerConfirmShape = {
   'merge-pr': z.boolean().optional(),
   'enable-automation': z.boolean().optional(),
+  'land-run': z.boolean().optional(),
   'add-job': z.boolean().optional(),
   'connector-call': z.boolean().optional(),
 };
@@ -364,6 +365,15 @@ export const managerActionRequestSchema = z.discriminatedUnion('type', [
     /** Stamped by the server at proposal, with what the card shows: an edit after it refuses. */
     revision: z.number().int().optional(),
     summary: z.string().max(20_000).optional(),
+  }),
+  /** Lands a finished run's branch on main; the approval refuses if the branch moved past `headSha`. */
+  z.object({
+    type: z.literal('land-run'),
+    projectId: boundedId,
+    runId: boundedId,
+    title: z.string().max(1000).optional(),
+    /** Stamped by the server at proposal: the head the reviewer saw. */
+    headSha: z.string().max(200).optional(),
   }),
   /** A job runs unattended, so one the agent asks for waits for the user too. */
   z.object({

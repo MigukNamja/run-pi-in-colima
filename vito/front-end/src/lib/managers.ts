@@ -411,6 +411,7 @@ export function actionTitle(action: ManagerActionRequest): string {
   switch (action.type) {
     case 'merge-pr': return `Merge #${action.number}${action.title ? ` — ${action.title}` : ''}`
     case 'enable-automation': return `Enable automation ${action.name ?? action.automationId}`
+    case 'land-run': return `Land ${action.title ?? `run ${action.runId.slice(0, 8)}`}`
     case 'add-job': return `Add job ${action.name}`
     case 'connector-call': return `${action.connectorName ?? action.connector}: ${action.tool}`
   }
@@ -418,7 +419,7 @@ export function actionTitle(action: ManagerActionRequest): string {
 
 /** The types Settings → Manager can switch off. Anything else, including a type from a newer
  *  server, always confirms. */
-export const MANAGER_CONFIRM_TYPES = ['merge-pr', 'enable-automation', 'add-job', 'connector-call'] as const
+export const MANAGER_CONFIRM_TYPES = ['merge-pr', 'enable-automation', 'land-run', 'add-job', 'connector-call'] as const
 
 /** Fails safe (mobile spec, Confirmation setting): only an explicit `false` on a known type skips
  *  the step. It removes a step in the cockpit; the card and its tap stay. */
