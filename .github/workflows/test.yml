@@ -61,6 +61,12 @@ jobs:
       - name: "No skip: the #119 bite test must run"
         run: bash .github/scripts/suite-log-verdict.sh "$RUNNER_TEMP/suite.log"
 
+      - name: Near-miss report
+        if: always()
+        env:
+          SUITE_TELEMETRY_DIR: ${{ runner.temp }}/suite-telemetry
+        run: node .github/scripts/near-miss-report.mjs
+
       - name: Keep the suite telemetry
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
