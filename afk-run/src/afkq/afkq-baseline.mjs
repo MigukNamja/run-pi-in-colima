@@ -65,6 +65,7 @@ export function baselineRecord({ sha, targetSecs, now, attempts, last, overTarge
     failing,
     note: last.note ?? null,
     census: last.parsed?.census ?? {},
+    stepSecs: last.parsed?.stepSecs ?? {},
     logs: last.verdict === "green" ? [] : attempts.map((a) => a.log),
   };
 }

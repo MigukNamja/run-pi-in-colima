@@ -123,8 +123,10 @@ dispatch_tail() {
 for step in "${STEPS[@]}"; do
   want "$step" || continue
   printf '\n== %s\n' "$step"
+  step_started=$SECONDS
   dispatch "$step"
   rc=$?
+  printf '   took %s %ds\n' "$step" "$((SECONDS - step_started))"
   if [ "$rc" -eq 3 ] && [ "$STRICT" -eq 1 ]; then
     FAILED+=("$step")
     printf '   FAIL %s — the step cannot run here: %s\n' "$step" "$(hint_for "$step")"
