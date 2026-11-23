@@ -328,6 +328,9 @@
       },
       "wiring": {
         "loc_per_fn": 29
+      },
+      "worktree-rm": {
+        "loc": 9
       }
     },
     "A4_upward_edges": [

@@ -108,6 +108,7 @@
     "value": 10,
     "vito": 70,
     "wire": 30,
-    "wiring": 10
+    "wiring": 10,
+    "worktree-rm": 0
   }
 }
