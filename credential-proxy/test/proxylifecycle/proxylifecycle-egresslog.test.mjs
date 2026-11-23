@@ -111,7 +111,7 @@ test("client env: explicit proxy, node fetch opted in, sidecars exempt", () => {
   assert.equal(env.HTTPS_PROXY, "http://egressproxy:3128");
   assert.equal(env.https_proxy, env.HTTPS_PROXY);
   assert.equal(env.NODE_USE_ENV_PROXY, "1");
-  assert.deepEqual(env.NO_PROXY.split(","), ["llmproxy", "ghrwproxy", "localhost", "127.0.0.1"]);
+  assert.deepEqual(env.NO_PROXY.split(","), ["llmproxy", "ghrwproxy", "obsidianproxy", "localhost", "127.0.0.1"]);
 });
 
 test("probe: a reachable direct dial or an unlogged tunnel fails it", () => {
