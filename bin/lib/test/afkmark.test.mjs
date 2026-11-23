@@ -4,6 +4,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { awaitCond } from "../../../harness/lib/awaitcond.mjs";
 
 const AFKMARK = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afkmark.mjs");
 const AWKLOG = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afklog.awk");
@@ -11,12 +12,7 @@ const AWKLOG = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afk
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function waitFor(predicate, timeoutMs = 3000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (predicate()) return true;
-    await sleep(10);
-  }
-  return Boolean(predicate());
+  return awaitCond("afkmark test condition", predicate, { budgetMs: timeoutMs, intervalMs: 10 }).then(() => true, () => false);
 }
 
 function reader() {
