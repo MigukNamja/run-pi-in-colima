@@ -44,11 +44,7 @@ export function createSteward(options = {}) {
     for (const cleanup of [...streams]) cleanup();
     cockpit.dispose();
     await supervisor.dispose();
-    for (const s of [server, sidecarServer].filter(Boolean)) {
-      const closed = new Promise((resolveClose) => (s.listening ? s.close(resolveClose) : resolveClose()));
-      s.closeAllConnections?.();
-      await closed;
-    }
+    await closeServers([server, sidecarServer]);
   };
   return {
     server,
@@ -57,17 +53,28 @@ export function createSteward(options = {}) {
     token: ctx.token,
     managerToken: ctx.managerToken,
     close,
-    listen: () =>
-      new Promise((resolveListen, rejectListen) => {
-        server.once("error", rejectListen);
-        server.listen(config.port, config.host, () => {
-          const { port } = server.address();
-          if (!sidecarServer) return resolveListen({ port, host: config.host });
-          sidecarServer.once("error", rejectListen);
-          sidecarServer.listen(port, config.sidecarHost, () => resolveListen({ port, host: config.host }));
-        });
-      }),
+    listen: () => listenServers(server, sidecarServer, config),
   };
+}
+
+async function closeServers(servers) {
+  for (const s of servers.filter(Boolean)) {
+    const closed = new Promise((resolveClose) => (s.listening ? s.close(resolveClose) : resolveClose()));
+    s.closeAllConnections?.();
+    await closed;
+  }
+}
+
+function listenServers(server, sidecarServer, config) {
+  return new Promise((resolveListen, rejectListen) => {
+    server.once("error", rejectListen);
+    server.listen(config.port, config.host, () => {
+      const { port } = server.address();
+      if (!sidecarServer) return resolveListen({ port, host: config.host });
+      sidecarServer.once("error", rejectListen);
+      sidecarServer.listen(port, config.sidecarHost, () => resolveListen({ port, host: config.host }));
+    });
+  });
 }
 
 async function handleRequest(req, res, ctx, cockpit) {
