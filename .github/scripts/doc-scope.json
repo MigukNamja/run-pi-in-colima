@@ -36,6 +36,7 @@
     "harness/fixtures/compatroundtrip/scaffold/.sandcastle/SETUP_ISSUE_TRACKER.md",
     "harness/fixtures/compatroundtrip/scaffold/.sandcastle/prompt.md",
     "harness/fixtures/reachability/FIXTURE.md",
+    "scanners/README.md",
     "tui-run/README.md",
     "vito/README.md",
     "vito/STORY.md",

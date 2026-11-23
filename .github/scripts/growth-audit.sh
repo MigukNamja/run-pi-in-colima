@@ -3,7 +3,7 @@
 set -uo pipefail
 
 ROOT="${GROWTH_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
-SCANNER="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/bin/lib/graphscan.py"
+SCANNER="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/scanners/src/graphscan.py"
 LABEL="ready-for-agent"
 MAX_NEW=2
 new=0

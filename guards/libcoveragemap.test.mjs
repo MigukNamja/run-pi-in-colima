@@ -9,7 +9,7 @@ import { repoFiles, unaccounted } from "../harness/lib/repofiles.mjs";
 const ROOT = resolve(import.meta.dirname, "..");
 const LIB = resolve(ROOT, "bin", "lib");
 const BIN = resolve(ROOT, "bin");
-const relOf = ({ owner }) => (owner.includes("/") ? `${owner}.test.mjs` : [...["bin/lib/test", "bin/lib/tpl/test", "bin/lib/ccnscanlib/test", "bin/test", ".github/scripts/test", "guards", "payload"], "test"].map((d) => `${d}/${owner}.test.mjs`).find((p) => existsSync(resolve(ROOT, p))) ?? `test/${owner}.test.mjs`);
+const relOf = ({ owner }) => (owner.includes("/") ? `${owner}.test.mjs` : [...["bin/lib/test", "bin/lib/tpl/test", "bin/test", ".github/scripts/test", "guards", "payload"], "test"].map((d) => `${d}/${owner}.test.mjs`).find((p) => existsSync(resolve(ROOT, p))) ?? `test/${owner}.test.mjs`);
 test("#194 the map covers exactly the module surface — no drift, no silence", () => {
   const libFiles = readdirSync(LIB)
     .filter((f) => f !== "tpl" && f !== "test" && !f.startsWith("."))
@@ -19,7 +19,7 @@ test("#194 the map covers exactly the module surface — no drift, no silence", 
     .filter((f) => f.endsWith(".sh"))
     .sort()
     .map((f) => `bin/${f}`);
-  const expected = [...libFiles, "bin/lib/tpl", "comment-gate/src/nocomments.mjs", "comment-gate/src/nocomments", ...entrypoints, "push.config.sh"].sort();
+  const expected = [...libFiles, "bin/lib/tpl", "comment-gate/src/nocomments.mjs", "comment-gate/src/nocomments", "scanners/src/ccnscan.py", "scanners/src/ccnscanlib", "scanners/src/graphscan.py", "scanners/src/graphscanlib", "scanners/src/prefixscan.py", "scanners/src/prefixscanlib", ...entrypoints, "push.config.sh"].sort();
   const mapped = Object.keys(MAP).sort();
   assert.deepEqual(
     mapped,
@@ -36,7 +36,7 @@ test("#194 every entry's owner test file exists and references the module", () =
   const texts = readAllFiles(ROOT, [...new Set(entries.map(([, e]) => relOf(e)))]);
   for (const [mod, entry] of entries) {
     const bytes = texts.get(relOf(entry)).toString("utf8");
-    const needle = mod.startsWith("bin/") ? mod.split("/").pop() : mod;
+    const needle = /^(bin|scanners)\//.test(mod) ? mod.split("/").pop() : mod;
     assert.ok(
       bytes.includes(needle),
       `${mod}: owner test/${entry.owner}.test.mjs must reference "${needle}" — a rename on either side must fail here`,
@@ -66,7 +66,7 @@ test("#399 the navigator doc names exactly the mapped surface — every MAP key,
     [...doc.matchAll(/`([^`\n]+)`/g)]
       .map((m) => m[1])
       .filter((span) => !/\/test\/\S+\.test\.mjs$/.test(span))
-      .filter((span) => /^bin\/\S+$/.test(span) || /^comment-gate\/\S+$/.test(span) || span === "push.config.sh")
+      .filter((span) => /^bin\/\S+$/.test(span) || /^(comment-gate|scanners)\/\S+$/.test(span) || span === "push.config.sh")
       .map((span) => (span.startsWith("bin/lib/tpl/") ? "bin/lib/tpl" : span)),
   );
   assert.deepEqual(

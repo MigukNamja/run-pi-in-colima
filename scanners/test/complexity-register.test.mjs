@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 
-const SCANNER = resolve(import.meta.dirname, "..", "..", "graphscan.py");
+const SCANNER = resolve(import.meta.dirname, "..", "src", "graphscan.py");
 
 test("graphscan --register gives a new module its lowest legal echelon, drops an orphan and leaves the gate clean", () => {
   const dir = mkdtempSync(join(tmpdir(), "graphscan-register-"));

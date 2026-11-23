@@ -134,7 +134,7 @@ health_floor() {
 step_ccn() {
   command -v python3 >/dev/null 2>&1 || return 3
   local out="$LOG.ccn" rc
-  python3 bin/lib/ccnscan.py . --fail > "$out" 2>&1
+  python3 scanners/src/ccnscan.py . --fail > "$out" 2>&1
   rc=$?
   if [ "$rc" -eq 0 ]; then
     tail -n 1 "$out" | sed 's/^/   /'
@@ -153,7 +153,7 @@ step_docscope() {
 step_filelength() {
   command -v python3 >/dev/null 2>&1 || return 3
   local out="$LOG.filelength" rc
-  python3 bin/lib/ccnscan.py . --files --baseline .filelength-baseline.json --fail > "$out" 2>&1
+  python3 scanners/src/ccnscan.py . --files --baseline .filelength-baseline.json --fail > "$out" 2>&1
   rc=$?
   if [ "$rc" -eq 0 ]; then
     tail -n 1 "$out" | sed 's/^/   /'
@@ -165,7 +165,7 @@ step_filelength() {
 
 step_soft() {
   command -v python3 >/dev/null 2>&1 || return 0
-  python3 bin/lib/ccnscan.py . --soft > "$SOFT_OUT" 2>&1
+  python3 scanners/src/ccnscan.py . --soft > "$SOFT_OUT" 2>&1
   return 0
 }
 

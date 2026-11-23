@@ -2,7 +2,6 @@
   "entries": [
     ".github/scripts/test/noegress",
     ".github/scripts/test/verifylocal",
-    "bin/lib/ccnscanlib/test/ccnscan",
     "bin/lib/test/envcheck",
     "bin/lib/test/gitleakspin",
     "bin/lib/test/imagebuild",
@@ -12,6 +11,7 @@
     "comment-gate/test/nocomments",
     "guards/servicefolder",
     "payload/advisortool",
+    "scanners/test/ccnscan",
     "tui-run/src/tui",
     "vito/back-end/src/cockpit",
     "vito/back-end/src/server",

@@ -2,10 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
-import { renderedEntryPath } from "../../../../harness/lib/renderedentry.mjs";
+import { renderedEntryPath } from "../../harness/lib/renderedentry.mjs";
 
-const ROOT = resolve(import.meta.dirname, "..", "..", "..", "..");
-const HELPER = join(import.meta.dirname, "..", "..", "..", "..", "harness", "lib", "tuigraph-link.mjs");
+const ROOT = resolve(import.meta.dirname, "..", "..");
+const HELPER = join(import.meta.dirname, "..", "..", "harness", "lib", "tuigraph-link.mjs");
 const ENTRY = renderedEntryPath("tui.mts");
 
 test("#665/#680 the rendered TUI entry links against its whole rendered graph — a split that drops an export fails here, not at TUI boot", () => {

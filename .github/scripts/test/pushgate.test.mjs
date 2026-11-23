@@ -126,9 +126,9 @@ function withRepo(fn, opts = {}) {
     chmodSync(join(dir, ".github", "scripts", "suite-stub.sh"), 0o755);
     mkdirSync(join(dir, "harness", "lib"), { recursive: true }); mkdirSync(join(dir, "test"), { recursive: true });
     cpSync(join(ROOT, "harness", "lib", "netguard.cjs"), join(dir, "harness", "lib", "netguard.cjs"));
-    cpSync(join(ROOT, "bin", "lib", "ccnscan.py"), join(dir, "bin", "lib", "ccnscan.py"));
-    for (const name of readdirSync(join(ROOT, "bin", "lib", "ccnscanlib")).filter((n) => n.endsWith(".py")))
-      cpSync(join(ROOT, "bin", "lib", "ccnscanlib", name), join(dir, "bin", "lib", "ccnscanlib", name));
+    cpSync(join(ROOT, "scanners", "src", "ccnscan.py"), join(dir, "scanners", "src", "ccnscan.py"));
+    for (const name of readdirSync(join(ROOT, "scanners", "src", "ccnscanlib")).filter((n) => n.endsWith(".py")))
+      cpSync(join(ROOT, "scanners", "src", "ccnscanlib", name), join(dir, "scanners", "src", "ccnscanlib", name));
     writeFileSync(join(dir, "test", "contract-pin.test.mjs"), 'import { test } from "node:test";\ntest("contract pin", () => {});\n');
     mkdirSync(join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
     cpSync(join(ROOT, "comment-gate", "src", "nocomments.mjs"), join(dir, "comment-gate", "src", "nocomments.mjs"));
@@ -136,9 +136,9 @@ function withRepo(fn, opts = {}) {
     writeFileSync(join(dir, "domains.json"), `${JSON.stringify(opts.manifest ?? FIXTURE_MANIFEST, null, 2)}\n`);
 
     writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\n");
-    const seeded = spawnSync("python3", [join(ROOT, "bin", "lib", "ccnscan.py"), dir, "--rebaseline", "--reset", "--grew-because", "the fixture's first baseline"], { encoding: "utf8" });
+    const seeded = spawnSync("python3", [join(ROOT, "scanners", "src", "ccnscan.py"), dir, "--rebaseline", "--reset", "--grew-because", "the fixture's first baseline"], { encoding: "utf8" });
     assert.equal(seeded.status, 0, `the fixture tree's ratchet baseline: ${seeded.stderr}`);
-    const seededFunctions = spawnSync("python3", [join(ROOT, "bin", "lib", "ccnscan.py"), dir, "--rebaseline-functions", "--reset", "--grew-because", "the fixture's first function ratchet"], { encoding: "utf8" });
+    const seededFunctions = spawnSync("python3", [join(ROOT, "scanners", "src", "ccnscan.py"), dir, "--rebaseline-functions", "--reset", "--grew-because", "the fixture's first function ratchet"], { encoding: "utf8" });
     assert.equal(seededFunctions.status, 0, `the fixture tree's function ratchet: ${seededFunctions.stderr}`);
     g("add", "-A");
     g("commit", "-q", "-m", "base");
@@ -221,9 +221,9 @@ function stubPlanner(repo) {
       "",
     ].join("\n"),
   );
-  const seeded = spawnSync("python3", [join(ROOT, "bin", "lib", "ccnscan.py"), repo.dir, "--rebaseline"], { encoding: "utf8" });
+  const seeded = spawnSync("python3", [join(ROOT, "scanners", "src", "ccnscan.py"), repo.dir, "--rebaseline"], { encoding: "utf8" });
   assert.equal(seeded.status, 0, `the stubbed tree's ratchet baseline: ${seeded.stderr}`);
-  const seededFunctions = spawnSync("python3", [join(ROOT, "bin", "lib", "ccnscan.py"), repo.dir, "--rebaseline-functions", "--reset", "--grew-because", "the stubbed tree's first function ratchet"], { encoding: "utf8" });
+  const seededFunctions = spawnSync("python3", [join(ROOT, "scanners", "src", "ccnscan.py"), repo.dir, "--rebaseline-functions", "--reset", "--grew-because", "the stubbed tree's first function ratchet"], { encoding: "utf8" });
   assert.equal(seededFunctions.status, 0, `the stubbed tree's function ratchet: ${seededFunctions.stderr}`);
 }
 

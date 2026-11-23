@@ -4,13 +4,13 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-const REPO = resolve(import.meta.dirname, "..", "..", "..", "..");
-const SCANNER = resolve(REPO, "bin", "lib", "graphscan.py"), SCANNER_LIB = resolve(REPO, "bin", "lib", "graphscanlib");
+const REPO = resolve(import.meta.dirname, "..", "..");
+const SCANNER = resolve(REPO, "scanners", "src", "graphscan.py"), SCANNER_LIB = resolve(REPO, "scanners", "src", "graphscanlib");
 const BASELINE = resolve(REPO, ".complexity-baseline.json");
-const FIXTURES = resolve(import.meta.dirname, "..", "..", "..", "..", "harness", "fixtures", "graphscan");
+const FIXTURES = resolve(import.meta.dirname, "..", "..", "harness", "fixtures", "graphscan");
 
 function runScanner(args) {
-  if (!existsSync(SCANNER_LIB)) throw new Error("bin/lib/graphscanlib is gone — the entry's topic modules must stay importable (libcoveragemap row pins this path)");
+  if (!existsSync(SCANNER_LIB)) throw new Error("scanners/src/graphscanlib is gone — the entry's topic modules must stay importable (libcoveragemap row pins this path)");
   return spawnSync("python3", [SCANNER, ...args], { cwd: REPO, encoding: "utf8" });
 }
 function scanJson(root) {

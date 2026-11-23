@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileS
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
-const SCANNER = resolve(import.meta.dirname, "..", "..", "..", "..", "bin", "lib", "prefixscan.py");
+const SCANNER = resolve(import.meta.dirname, "..", "src", "prefixscan.py");
 export const BASELINE = ".prefixgroup-baseline.json";
 
 export function tree(spec) {

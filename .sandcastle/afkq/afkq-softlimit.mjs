@@ -23,7 +23,7 @@ export function nightStartBase(night) {
 
 export function readSoftCount({ root, base, run = spawnSync }) {
   if (!base) return null;
-  const r = run("python3", ["bin/lib/ccnscan.py", ".", "--soft", "--base", base], { cwd: root, encoding: "utf8", timeout: 60000 });
+  const r = run("python3", ["scanners/src/ccnscan.py", ".", "--soft", "--base", base], { cwd: root, encoding: "utf8", timeout: 60000 });
   if (r.error || r.status !== 0) return null;
   return parseSoftCount(r.stdout);
 }

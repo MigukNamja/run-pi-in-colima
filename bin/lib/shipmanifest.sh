@@ -48,6 +48,7 @@ AFK_MODULES_SHIPPED=(
 
 HOST_ONLY_FOLDERS=(
   "comment-gate"
+  "scanners"
 )
 
 RENDERED_SERVICE_MODULES=(

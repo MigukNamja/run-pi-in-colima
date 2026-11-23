@@ -3,8 +3,8 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
-export const REPO = resolve(import.meta.dirname, "..", "..", "..", "..");
-export const SCANNER = join(REPO, "bin", "lib", "graphscan.py");
+export const REPO = resolve(import.meta.dirname, "..", "..");
+export const SCANNER = join(REPO, "scanners", "src", "graphscan.py");
 
 const GIT_ENV = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
 
@@ -52,9 +52,9 @@ export function commitOn(dir, files, remove = []) {
 }
 
 export function copyChecker(dir) {
-  mkdirSync(join(dir, "bin", "lib"), { recursive: true });
-  cpSync(join(REPO, "bin", "lib", "graphscan.py"), join(dir, "bin", "lib", "graphscan.py"));
-  cpSync(join(REPO, "bin", "lib", "graphscanlib"), join(dir, "bin", "lib", "graphscanlib"), { recursive: true, filter: (s) => !s.includes("__pycache__") });
+  mkdirSync(join(dir, "scanners", "src"), { recursive: true });
+  cpSync(join(REPO, "scanners", "src", "graphscan.py"), join(dir, "scanners", "src", "graphscan.py"));
+  cpSync(join(REPO, "scanners", "src", "graphscanlib"), join(dir, "scanners", "src", "graphscanlib"), { recursive: true, filter: (s) => !s.includes("__pycache__") });
 }
 
 export function gate(dir, base = "main") {

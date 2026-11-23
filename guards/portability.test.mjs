@@ -15,6 +15,7 @@ const TREES = [
   "credential-proxy/test",
   "vmguard/test",
   "comment-gate/test",
+  "scanners/test",
   "vito/orchestrator/test",
   "vito/back-end/test",
 ];

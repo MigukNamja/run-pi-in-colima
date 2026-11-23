@@ -79,7 +79,7 @@ test("#653: the wiring — the mirror's step, the hook's step list, test.yml, np
   assert.match(verify, /ccn\) step_ccn ;;/, "the dispatch arm exists");
   assert.match(
     step,
-    /python3 bin\/lib\/ccnscan\.py \. --fail/,
+    /python3 scanners\/src\/ccnscan\.py \. --fail/,
     "the step scans the whole tree and refuses with --fail — no diff scope, and no npm wrapper to swallow the flag",
   );
   assert.match(hints, /ccn\) printf '%s\\n' "install python3 \(the census is python3 and its standard library only\)"/, "the hint names the missing interpreter");

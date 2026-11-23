@@ -64,7 +64,7 @@ def print_table(scan_result):
         f"module-edges={len(scan_result['edges'])} · cycles: {cyc}"
     )
     print_sdp(scan_result)
-    print("(intermediate, interpretive tiers live in --churn; the gate lives in bin/lib/ccnscanlib/test/complexity.test.mjs)")
+    print("(intermediate, interpretive tiers live in --churn; the gate lives in scanners/test/complexity.test.mjs)")
 
 
 def write_baseline_file(root, scan_result):

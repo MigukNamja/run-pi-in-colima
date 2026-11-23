@@ -32,7 +32,7 @@ test("entry listers print one path per line", () => {
     assert.ok(lines("shipmanifest_rendered_entries").includes("tui.mts"));
     const service = lines("shipmanifest_service_entries");
     assert.ok(service.includes("afklock.mjs") && service.includes("tui.mts"));
-    assert.deepEqual(lines("shipmanifest_host_only_folders"), ["comment-gate"]);
+    assert.deepEqual(lines("shipmanifest_host_only_folders"), ["comment-gate", "scanners"]);
   });
 });
 

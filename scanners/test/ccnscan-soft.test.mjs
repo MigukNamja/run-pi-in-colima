@@ -1,5 +1,5 @@
 /**
- * Seam: bin/lib/ccnscan.py --soft (#834) — the warn-only soft limit for new
+ * Seam: scanners/src/ccnscan.py --soft (#834) — the warn-only soft limit for new
  * files: 200 lines per file, 50 per function, base ref resolved without a
  * network, exit 0 whatever it finds.
  */
@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
-const SCAN = resolve(import.meta.dirname, "..", "..", "ccnscan.py");
+const SCAN = resolve(import.meta.dirname, "..", "src", "ccnscan.py");
 
 function git(cwd, ...argv) {
   const r = spawnSync("git", argv, { cwd, encoding: "utf8" });

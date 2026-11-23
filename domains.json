@@ -106,7 +106,7 @@
         ".gitignore"
       ],
       "suite": [
-        { "command": "node --test \"test/**/*.test.mjs\" \"guards/**/*.test.mjs\" \"payload/**/*.test.mjs\" \"bin/lib/test/**/*.test.mjs\" \"bin/lib/tpl/test/**/*.test.mjs\" \"bin/lib/ccnscanlib/test/**/*.test.mjs\" \"bin/test/**/*.test.mjs\" \".github/scripts/test/**/*.test.mjs\"", "tap": true, "bite": true, "rootGlobs": ["test/**/*.test.mjs", "guards/**/*.test.mjs", "payload/**/*.test.mjs", "bin/lib/test/**/*.test.mjs", "bin/lib/tpl/test/**/*.test.mjs", "bin/lib/ccnscanlib/test/**/*.test.mjs", "bin/test/**/*.test.mjs", ".github/scripts/test/**/*.test.mjs"] }
+        { "command": "node --test \"test/**/*.test.mjs\" \"guards/**/*.test.mjs\" \"payload/**/*.test.mjs\" \"bin/lib/test/**/*.test.mjs\" \"bin/lib/tpl/test/**/*.test.mjs\" \"bin/test/**/*.test.mjs\" \".github/scripts/test/**/*.test.mjs\"", "tap": true, "bite": true, "rootGlobs": ["test/**/*.test.mjs", "guards/**/*.test.mjs", "payload/**/*.test.mjs", "bin/lib/test/**/*.test.mjs", "bin/lib/tpl/test/**/*.test.mjs", "bin/test/**/*.test.mjs", ".github/scripts/test/**/*.test.mjs"] }
       ],
       "requires": [],
       "contracts": [],
@@ -137,6 +137,34 @@
             "host"
           ],
           "because": "the hooks and bin/lib/afkslicelib/shipgate.sh call the gate's CLI; its modes and exit codes are the consumer-facing contract"
+        }
+      ],
+      "renderInputs": []
+    },
+    {
+      "name": "scanners",
+      "purpose": "the dev-tooling code scanners the CI gate invokes: per-function complexity census, shell module graph, prefix grouping",
+      "paths": [
+        "scanners/"
+      ],
+      "suite": [
+        {
+          "command": "node --test \"scanners/test/**/*.test.mjs\"",
+          "tap": true,
+          "bite": false,
+          "rootGlobs": [
+            "scanners/test/**/*.test.mjs"
+          ]
+        }
+      ],
+      "requires": [],
+      "contracts": [
+        {
+          "path": "scanners/README.md",
+          "consumers": [
+            "host"
+          ],
+          "because": "the hooks, verify-local steps and the AFK queue invoke the scanners' CLIs; their flags and exit codes are the consumer-facing contract"
         }
       ],
       "renderInputs": []

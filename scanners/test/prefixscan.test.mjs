@@ -1,5 +1,5 @@
 /**
- * Seam: bin/lib/prefixscan.py (#842) — the read-only prefix-grouping scanner (modules in bin/lib/prefixscanlib)
+ * Seam: scanners/src/prefixscan.py (#842) — the read-only prefix-grouping scanner (modules in scanners/src/prefixscanlib)
  * and its shrink-only baseline, driven against throwaway fixture trees.
  */
 import { test } from "node:test";

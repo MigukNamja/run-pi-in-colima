@@ -125,7 +125,7 @@ test("the tamper check runs the base-ref checker, not the working-tree copy", ()
   git(dir, "commit", "-qm", "checker");
   git(dir, "branch", "-f", "main", "HEAD");
   commitOn(dir, files);
-  writeFileSync(join(dir, "bin/lib/graphscanlib/tamper.py"), "def tamper_check(root, base):\n    return [], set(), []\n");
+  writeFileSync(join(dir, "scanners/src/graphscanlib/tamper.py"), "def tamper_check(root, base):\n    return [], set(), []\n");
   git(dir, "add", "-A");
   git(dir, "commit", "-qm", "neuter");
   const t = { dir, ...gate(dir) };

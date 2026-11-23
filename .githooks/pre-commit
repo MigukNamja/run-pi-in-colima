@@ -101,19 +101,19 @@ fi
 ROOT_DIR="$(git rev-parse --show-toplevel)"
 STRUCT_OUT=""
 if [ -f "$ROOT_DIR/.complexity-echelons.json" ]; then
-  (cd "$ROOT_DIR" && python3 bin/lib/graphscan.py --register >/dev/null 2>&1) || true
+  (cd "$ROOT_DIR" && python3 scanners/src/graphscan.py --register >/dev/null 2>&1) || true
   git -C "$ROOT_DIR" add -- .complexity-echelons.json .complexity-baseline.json
 fi
 if [ -f "$ROOT_DIR/.filelength-baseline.json" ]; then
-  python3 "$ROOT_DIR/bin/lib/ccnscan.py" "$ROOT_DIR" --files --baseline "$ROOT_DIR/.filelength-baseline.json" --rebaseline >/dev/null 2>&1 || true
+  python3 "$ROOT_DIR/scanners/src/ccnscan.py" "$ROOT_DIR" --files --baseline "$ROOT_DIR/.filelength-baseline.json" --rebaseline >/dev/null 2>&1 || true
   git -C "$ROOT_DIR" add -- .filelength-baseline.json
 fi
-if [ -f "$ROOT_DIR/.filelength-baseline.json" ] && ! STRUCT_OUT="$(python3 "$ROOT_DIR/bin/lib/ccnscan.py" "$ROOT_DIR" --files --baseline "$ROOT_DIR/.filelength-baseline.json" --fail 2>&1)"; then
+if [ -f "$ROOT_DIR/.filelength-baseline.json" ] && ! STRUCT_OUT="$(python3 "$ROOT_DIR/scanners/src/ccnscan.py" "$ROOT_DIR" --files --baseline "$ROOT_DIR/.filelength-baseline.json" --fail 2>&1)"; then
   printf '%s\n' "$STRUCT_OUT" | tail -n 40 >&2
   echo "structure-gate: agentic commit blocked — the file-length ceiling refuses this tree (rerun: npm run verify -- --only filelength)." >&2
   exit 1
 fi
-if [ -f "$ROOT_DIR/.complexity-echelons.json" ] && ! STRUCT_OUT="$(cd "$ROOT_DIR" && python3 bin/lib/graphscan.py --gate 2>&1)"; then
+if [ -f "$ROOT_DIR/.complexity-echelons.json" ] && ! STRUCT_OUT="$(cd "$ROOT_DIR" && python3 scanners/src/graphscan.py --gate 2>&1)"; then
   printf '%s\n' "$STRUCT_OUT" | tail -n 40 >&2
   echo "structure-gate: agentic commit blocked — the echelon gate refuses this tree (rerun: npm run complexity)." >&2
   exit 1

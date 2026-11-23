@@ -11,9 +11,9 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 
-export const REPO = resolve(import.meta.dirname, "..", "..", "..", "..");
-export const SCANNER = resolve(REPO, "bin", "lib", "ccnscan.py");
-export const FIXTURES = resolve(import.meta.dirname, "..", "..", "..", "..", "harness", "fixtures", "ccnscan");
+export const REPO = resolve(import.meta.dirname, "..", "..");
+export const SCANNER = resolve(REPO, "scanners", "src", "ccnscan.py");
+export const FIXTURES = resolve(import.meta.dirname, "..", "..", "harness", "fixtures", "ccnscan");
 
 export const fixture = (name) => join(FIXTURES, name);
 
@@ -80,9 +80,9 @@ export const runFn = (args) => spawnSync("python3", [SCANNER, ...args], { cwd: R
 export const runFiles = (args) => spawnSync("python3", [SCANNER, ...args], { cwd: REPO, encoding: "utf8" });
 
 export function copyScanner(dir) {
-  cpSync(SCANNER, join(dir, "bin", "lib", "ccnscan.py"));
-  for (const name of readdirSync(join(REPO, "bin", "lib", "ccnscanlib")).filter((n) => n.endsWith(".py")))
-    cpSync(join(REPO, "bin", "lib", "ccnscanlib", name), join(dir, "bin", "lib", "ccnscanlib", name));
+  cpSync(SCANNER, join(dir, "scanners", "src", "ccnscan.py"));
+  for (const name of readdirSync(join(REPO, "scanners", "src", "ccnscanlib")).filter((n) => n.endsWith(".py")))
+    cpSync(join(REPO, "scanners", "src", "ccnscanlib", name), join(dir, "scanners", "src", "ccnscanlib", name));
 }
 
 export function tempMirror(files, opts = {}) {

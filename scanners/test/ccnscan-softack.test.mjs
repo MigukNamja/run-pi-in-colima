@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
-const SCAN = resolve(import.meta.dirname, "..", "..", "ccnscan.py");
+const SCAN = resolve(import.meta.dirname, "..", "src", "ccnscan.py");
 
 function git(cwd, ...argv) {
   const r = spawnSync("git", argv, { cwd, encoding: "utf8" });

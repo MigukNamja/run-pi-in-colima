@@ -1,5 +1,5 @@
 {
-  "total": 13150,
+  "total": 13178,
   ".github/scripts/test/assertions.test.mjs": 401,
   ".github/scripts/test/citestjob.test.mjs": 370,
   ".github/scripts/test/pushgate.test.mjs": 500,
@@ -17,7 +17,7 @@
   "bin/lib/test/secretgate.test.mjs": 304,
   "bin/lib/test/storebootstrap.test.mjs": 314,
   "bin/lib/tpl/test/pimirror.test.mjs": 617,
-  "domains.json": 447,
+  "domains.json": 475,
   "guards/gatesmap.test.mjs": 382,
   "guards/shippedmanifest.test.mjs": 482,
   "guards/templategolden.test.mjs": 480,

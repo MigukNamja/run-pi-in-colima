@@ -19,9 +19,9 @@ function repo() {
   cpSync(LIB, join(dir, ".github", "scripts", "verifylocallib"), { recursive: true });
   cpSync(join(ROOT, ".github", "scripts", "verify-local.sh"), join(dir, ".github", "scripts", "verify-local.sh"));
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
-  cpSync(join(ROOT, "bin", "lib", "prefixscan.py"), join(dir, "bin", "lib", "prefixscan.py"));
-  cpSync(join(ROOT, "bin", "lib", "prefixscanlib"), join(dir, "bin", "lib", "prefixscanlib"), { recursive: true });
-  cpSync(join(ROOT, "bin", "lib", "ccnscanlib"), join(dir, "bin", "lib", "ccnscanlib"), { recursive: true, filter: (s) => !s.includes("test") });
+  cpSync(join(ROOT, "scanners", "src", "prefixscan.py"), join(dir, "scanners", "src", "prefixscan.py"));
+  cpSync(join(ROOT, "scanners", "src", "prefixscanlib"), join(dir, "scanners", "src", "prefixscanlib"), { recursive: true });
+  cpSync(join(ROOT, "scanners", "src", "ccnscanlib"), join(dir, "scanners", "src", "ccnscanlib"), { recursive: true, filter: (s) => !s.includes("test") });
   writeFileSync(join(dir, ".prefixgroup-baseline.json"), JSON.stringify({ entries: [] }));
   mkdirSync(join(dir, "svc", "src"), { recursive: true });
   for (let i = 0; i < 4; i++) writeFileSync(join(dir, "svc", "src", `grp-f${i}.mjs`), "");
@@ -35,7 +35,7 @@ test("#843: prefixgroup is a listed verify-local step, wired to the read-only ch
   const list = sh(ROOT, "bash", [".github/scripts/verify-local.sh", "--list"]).stdout.split("\n");
   assert.ok(list.includes("prefixgroup"), "--list names the step");
   const step = read(".github", "scripts", "verifylocallib", "prefixgroup.sh");
-  assert.match(step, /python3 bin\/lib\/prefixscan\.py --check \./);
+  assert.match(step, /python3 scanners\/src\/prefixscan\.py --check \./);
   assert.doesNotMatch(step, /--fix|--rebaseline/, "the step never mutates the tree");
   assert.doesNotMatch(read(".github", "scripts", "verify-local.sh"), /prefixscan\.py/, "the executor lives only in the step file");
 });

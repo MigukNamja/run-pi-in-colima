@@ -4,10 +4,10 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { ceilings } from "../bin/lib/ccnscanlib/test/ccnscan-helpers.mjs";
+import { ceilings } from "../scanners/test/ccnscan-helpers.mjs";
 
 /**
- * Seam: the CCN ceiling lives in one place, bin/lib/ccnscanlib/walk.py
+ * Seam: the CCN ceiling lives in one place, scanners/src/ccnscanlib/walk.py
  * (`CCN_CEILING`, read back through `ccnscan.py --ceilings`). Everything else
  * derives from it or is pinned to it here: the prose that states the number,
  * and the repowise health policy, which carries no number at all — repowise

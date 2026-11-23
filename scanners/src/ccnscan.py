@@ -2,7 +2,7 @@
 """ccnscan — the per-function complexity census (issue #622).
 
 Nothing else in this repo measures a *function*: the complexity gate reads the
-module graph (bin/lib/graphscan.py, rules A1-A4) and never looks inside a body;
+module graph (scanners/src/graphscan.py, rules A1-A4) and never looks inside a body;
 repowise's ratchet reports severity markers on changed files, not counts. This
 scanner is the one measurement, owned here, stdlib only, and — until #626 wires
 it — it refuses nothing.
@@ -71,7 +71,7 @@ base is --base, $VERIFY_BASE, origin/main, then main; none prints
 `soft limit: skipped (no base ref)`. Always exits 0. The hard ceilings above
 still decide pass or fail.
 
-EXCLUSIONS, named here and pinned in bin/lib/ccnscanlib/test/ccnscan.test.mjs:
+EXCLUSIONS, named here and pinned in scanners/test/ccnscan.test.mjs:
   node_modules/ · tmp/ · coverage/ · .git/ · .scratch/ · dist/ ·
   .venv/ · __pycache__/ · vito/front-end/ (vendored) · harness/fixtures/ ·
   .sandcastle/ (provisioned output — it carries rendered copies of

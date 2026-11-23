@@ -1,6 +1,6 @@
 /**
- * Seam: bin/lib/ccnscan.py — the per-function complexity census (#622), and
- * the bin/lib/ccnscanlib package its entry resolves from its own directory.
+ * Seam: scanners/src/ccnscan.py — the per-function complexity census (#622), and
+ * the scanners/src/ccnscanlib package its entry resolves from its own directory.
  *
  * The census answers a question no other gate in this repo asks: how many
  * decisions does ONE function make. docs/architecture/gates.md's `complexity`

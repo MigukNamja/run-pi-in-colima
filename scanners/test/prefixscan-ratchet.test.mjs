@@ -1,5 +1,5 @@
 /**
- * Seam: bin/lib/prefixscan.py (#842) — the baseline ratchet, the rebaseline
+ * Seam: scanners/src/prefixscan.py (#842) — the baseline ratchet, the rebaseline
  * refusals and the stable, read-only output.
  */
 import { test } from "node:test";

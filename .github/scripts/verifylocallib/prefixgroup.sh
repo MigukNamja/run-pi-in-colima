@@ -25,7 +25,7 @@ step_prefixgroup() {
     printf '   no src or test file changed in %s...%s — nothing to group\n' "$BASE" "$HEAD_REF"
     return 0
   fi
-  python3 bin/lib/prefixscan.py --check . > "$out" 2>&1
+  python3 scanners/src/prefixscan.py --check . > "$out" 2>&1
   rc=$?
   [ "$rc" -eq 0 ] && { printf '   prefix groups clean\n'; return 0; }
   if ! prefixgroup_whole_tree && ! prefixgroup_blocking "$dirs" "$out"; then

@@ -10,7 +10,7 @@ from .echelon import ceiling_findings, coverage_findings, edge_findings, load_ma
 from .scan import scan
 from .tamper import base_state, tamper_check
 
-BASE_CHECKER = ["bin/lib/graphscan.py", "bin/lib/graphscanlib"]
+BASE_CHECKER = ["scanners/src/graphscan.py", "scanners/src/graphscanlib"]
 
 
 def parse_tamper_output(text):
@@ -22,10 +22,10 @@ def parse_tamper_output(text):
 
 def run_base_checker(root, base):
     copy = gitbase.export_paths(root, base, BASE_CHECKER)
-    if copy is None or not (copy / "bin/lib/graphscanlib/tamper.py").is_file():
+    if copy is None or not (copy / "scanners/src/graphscanlib/tamper.py").is_file():
         return tamper_check(root, base)
     r = subprocess.run(
-        [sys.executable, str(copy / "bin/lib/graphscan.py"), str(root), "--tamper-check", "--base", base],
+        [sys.executable, str(copy / "scanners/src/graphscan.py"), str(root), "--tamper-check", "--base", base],
         capture_output=True, text=True,
     )
     if r.returncode not in (0, 1):

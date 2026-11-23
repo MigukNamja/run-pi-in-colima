@@ -75,7 +75,10 @@ test("every host-only Interface section names the gate's modes, flags and exit c
     const readme = `${folder}/README.md`;
     const text = readmes.get(readme).toString("utf8");
     const iface = text.slice(text.indexOf(INTERFACE_SECTION), text.indexOf("\n## ", text.indexOf(INTERFACE_SECTION) + 1));
-    for (const demand of ["check", "fix", "scope", "--staged", "--base", "--json", "--dry-run", "--all", "0", "1", "2"]) {
+    const demands = folder === "scanners"
+      ? ["--fail", "--soft", "--gate", "--check", "--base", "--json", "--rebaseline", "0", "1", "2"]
+      : ["check", "fix", "scope", "--staged", "--base", "--json", "--dry-run", "--all", "0", "1", "2"];
+    for (const demand of demands) {
       assert.ok(
         iface.includes(demand),
         `${readme}'s ${INTERFACE_SECTION} section does not name "${demand}" — the gate's modes, flags and exit codes are the contract's interface`,

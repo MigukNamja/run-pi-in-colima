@@ -44,7 +44,7 @@ test("moving a test file into a subfolder leaves the per-glob count unchanged; o
 
 test("recorded per-directory counts of discovered test files (flat and nested together)", () => {
   const counts = {
-    test: 16, payload: 14, guards: 25, ".github/scripts/test": 43, "bin/test": 23, "bin/lib/ccnscanlib/test": 12,
+    test: 16, payload: 14, guards: 25, ".github/scripts/test": 43, "bin/test": 23, "scanners/test": 12,
     "bin/lib/tpl/test": 12, "bin/lib/test": 98, "credential-proxy/test": 20, "afk-run/test": 114, "herdr/test": 35,
     "tui-run/test": 6, "vmguard/test": 2, "comment-gate/test": 15, "vito/orchestrator/test": 28, "vito/back-end/test": 33,
   };

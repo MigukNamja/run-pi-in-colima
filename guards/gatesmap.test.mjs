@@ -322,7 +322,7 @@ test("every hook, workflow and npm gate script is named, and every name resolves
 });
 
 function docPathTokens(text) {
-  const prefixes = ["bin/", "test/", "docs/", ".github/", ".githooks/", ".pi/", "comment-gate/"];
+  const prefixes = ["bin/", "test/", "docs/", ".github/", ".githooks/", ".pi/", "comment-gate/", "scanners/"];
   const exact = ["package.json", "AGENTS.md", ".gitleaks.toml"];
   const tokens = [...new Set(backticked(text, "[\\.A-Za-z0-9_/-]+"))];
   return tokens
