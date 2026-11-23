@@ -23,3 +23,14 @@ test("#1001 umbrella-settle: the concurrency group is keyed on the parent number
 test("#1001 straggler-close walks up to the umbrella in the same process after each close", () => {
   assert.match(straggler, /gh issue close[\s\S]*settle-parents\.mjs settle "\$num"/);
 });
+
+test("#1001 settle-parents refuses a bad issue number and an unknown verb without changing anything", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const script = new URL("../settle-parents.mjs", import.meta.url).pathname;
+  for (const args of [["parent", "x"], ["settle", "0"], ["bogus", "5"]]) {
+    const r = spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, "");
+    assert.match(r.stderr, /settle-parents: .* — nothing changed/);
+  }
+});
