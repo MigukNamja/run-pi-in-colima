@@ -1,12 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeSteward, request, seedRecord, sseCollect } from "./server-fixture.mjs";
 import { createSteward } from "../src/server.mjs";
 import { REAL_FIXTURES, stubSupervisor } from "./cockpit-fixture.mjs";
-import { appendItem } from "../src/promptbox-store.mjs";
+import { appendItem, readMemoryEntries } from "../src/promptbox-store.mjs";
+import { serveWorkspaceEvents } from "../src/cockpit-workspace-events.mjs";
+import { EventEmitter } from "node:events";
 
 const JSON_HEADERS = { "content-type": "application/json" };
 const V1 = "/api/v1/workspace";
@@ -131,4 +133,34 @@ test("every manager route answers 409 when managers are disabled", async () => {
   } finally {
     await steward.close();
   }
+});
+
+test("memory over the byte budget is refused and rolled back; a corrupt entries file reads empty", async () => {
+  const { runs, steward, port } = await rig();
+  try {
+    const text = "x".repeat(280);
+    let last;
+    for (let i = 0; i < 30 && (!last || last.status === 200); i += 1) {
+      last = await send(port, "PUT", `${V1}/managers/m1/memory/k${i}`, { kind: "pointer", text, source: "user" });
+    }
+    assert.equal(last.status, 409);
+    assert.match(last.text, /size budget/);
+    const kept = (await json(request(port, "GET", `${V1}/managers/m1/memory`))).entries.length;
+    assert.ok(kept > 0 && kept < 30);
+    writeFileSync(join(runs, "m1", "promptbox", "memory-entries.json"), "{not json");
+    assert.deepEqual(readMemoryEntries(runs, "m1"), []);
+  } finally {
+    await steward.close();
+  }
+});
+
+test("the workspace stream writes keep-alive comments on its timer", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const writes = [];
+  const res = Object.assign(new EventEmitter(), { writeHead() {}, write: (chunk) => writes.push(chunk), end() {} });
+  const ctx = { workspaceBus: new EventEmitter(), streams: new Set() };
+  serveWorkspaceEvents(res, ctx);
+  t.mock.timers.tick(25_000);
+  assert.ok(writes.includes(": keep-alive\n\n"));
+  for (const cleanup of ctx.streams) cleanup();
 });
