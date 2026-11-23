@@ -40,15 +40,17 @@ ts_name_label() {
     | LC_ALL=C cut -c1-4 \
     | LC_ALL=C sed -e 's/-$//'
 }
-TS_DIR=/home/agent/.tailscale
+TS_DIR="${TS_DIR:-/home/agent/.tailscale}"
 TS_STATUS_FILE=/home/agent/workspace/.sandcastle/logs/tailscale-status
 ts_status() {
   mkdir -p "$(dirname "$TS_STATUS_FILE")" 2>/dev/null || return 0
   printf "%s\n" "$1" > "$TS_STATUS_FILE" 2>/dev/null || return 0
 }
-if [ -n "${TAILSCALE_AUTHKEY:-}" ] && command -v tailscaled >/dev/null 2>&1; then
+TS_KEY="${TAILSCALE_AUTHKEY:-}"
+unset TAILSCALE_AUTHKEY
+if [ -n "$TS_KEY" ] && command -v tailscaled >/dev/null 2>&1; then
   (
-    case "$TAILSCALE_AUTHKEY" in
+    case "$TS_KEY" in
       PASTE_*) ts_status "degraded: TAILSCALE_AUTHKEY is still a placeholder — add a real TAILSCALE_AUTHKEY=<key> line to the store's forwards.env on the host (~/.sandcastle-secrets/forwards.env, 0600), then relaunch bin/tui.sh"; exit 0 ;;
     esac
     ts_status pending
@@ -59,16 +61,21 @@ if [ -n "${TAILSCALE_AUTHKEY:-}" ] && command -v tailscaled >/dev/null 2>&1; the
       TS_HOSTNAME="pi-tui-$(hostname)"
     fi
     if ts-trial start; then
+      TS_KEY_FILE="$TS_DIR/authkey"
+      trap 'rm -f "$TS_KEY_FILE"' EXIT
+      (umask 077; printf "%s" "$TS_KEY" > "$TS_KEY_FILE")
+      unset TS_KEY
       up_ok=""
       i=0
       while [ "$i" -lt 5 ]; do
         i=$((i + 1))
-        if timeout 15 tailscale --socket "$TS_DIR/tailscaled.sock" up --authkey="$TAILSCALE_AUTHKEY" --hostname="$TS_HOSTNAME" --accept-dns=false --ssh >"$TS_DIR/up.log" 2>&1; then
+        if timeout 15 tailscale --socket "$TS_DIR/tailscaled.sock" up --authkey="file:$TS_KEY_FILE" --hostname="$TS_HOSTNAME" --accept-dns=false --ssh >"$TS_DIR/up.log" 2>&1; then
           up_ok=1
           break
         fi
         if [ "$i" -lt 5 ]; then sleep 2; fi
       done
+      rm -f "$TS_KEY_FILE"
       if [ -n "$up_ok" ]; then
         ts_status ok
       else
@@ -80,6 +87,7 @@ if [ -n "${TAILSCALE_AUTHKEY:-}" ] && command -v tailscaled >/dev/null 2>&1; the
     exit 0
   ) || true
 fi
+unset TS_KEY
 
 unset ESBUILD_BINARY_PATH
 ESBUILD_ARCH="$(uname -m 2>/dev/null)" || ESBUILD_ARCH=""
