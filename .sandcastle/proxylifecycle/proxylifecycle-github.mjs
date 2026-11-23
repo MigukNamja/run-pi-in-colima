@@ -82,6 +82,7 @@ export function githubConfigLines(github = {}, keys) {
     "  http-request deny deny_status 403 if is_api is_write !is_gql",
     "  http-request deny deny_status 403 if is_gql !METH_POST !METH_GET",
     "  http-request deny deny_status 403 if !is_api is_write !is_upload",
+    "  http-request deny deny_status 403 if !is_api is_write !METH_POST",
     "  http-request del-header Authorization",
     "  http-request del-header X-Forwarded- -m beg",
     "  http-request del-header Forwarded",

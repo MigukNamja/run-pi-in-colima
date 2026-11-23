@@ -25,7 +25,7 @@ test("github route: rendered shape — TLS and plain binds, stripped client auth
   assert.match(cfg, /http-request del-header Authorization/);
   assert.ok(cfg.includes("${GH_READONLY_TOKEN}") && cfg.includes("env(GH_READONLY_TOKEN)"));
   assert.ok(!cfg.includes(FAKE_TOKEN), "token bytes never reach the config");
-  for (const rule of ["is_push or is_pushq", "is_api is_write !is_gql", "is_gql has_mutation", "!is_api is_write !is_upload"]) {
+  for (const rule of ["is_push or is_pushq", "is_api is_write !is_gql", "is_gql has_mutation", "!is_api is_write !is_upload", "!is_api is_write !METH_POST"]) {
     assert.ok(cfg.includes(`deny deny_status 403 if ${rule}`), rule);
   }
   assert.match(cfg, /server upstream github\.com:443 ssl verify required/);

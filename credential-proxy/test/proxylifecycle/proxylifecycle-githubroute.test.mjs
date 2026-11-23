@@ -103,6 +103,7 @@ test("github route e2e: every denied shape is a 403 and never reaches the upstre
     ["POST", "/org/repo.git/git-receive-pack"],
     ["POST", "/api/v3/repos/org/repo/issues"],
     ["PUT", "/api/v3/repos/org/repo/issues/1/lock"],
+    ["PUT", "/org/repo.git/git-upload-pack"],
     ["PATCH", "/api/v3/repos/org/repo/issues/1"],
     ["DELETE", "/api/v3/repos/org/repo/issues/1"],
     ["POST", "/api/graphql", '{"query":"mutation { createIssue }"}'],

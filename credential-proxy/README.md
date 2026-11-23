@@ -50,6 +50,8 @@ Every store-dir default — each subcommand's `--store-dir`, and every module ca
 - Read-only by verb and path: `git-upload-pack` (the `info/refs` GET and the POST) and `GET` REST/GraphQL reads are admitted; `git-receive-pack` (by path or `?service=` query), REST `POST/PUT/PATCH/DELETE`, any other verb and any GraphQL body containing `mutation` (case-insensitive) are denied with 403.
 - **The body filter is an accident guard only, never a boundary.** `\u006dutation` escapes and a mutation past the 16 KB buffer evade it (#937 phase B); the boundary is the read-only token, whose enforcement by GitHub the mock-upstream tests cannot prove.
 - Tests use a mock TLS upstream and a fake token only, never live GitHub: `proxylifecycle-github.test.mjs` (config shape, handle, teardown, CA) and `proxylifecycle-githubroute.test.mjs` (real `haproxy -c` plus an end-to-end pass over the mock; skipped when `haproxy` or `openssl` is absent).
+- `validate` and `print-config` render the provider listeners only: the `github` frontend needs the per-run cert on disk, so its `haproxy -c` lives in the route test.
+- The handle's `github.env` is the pin the runners apply; it is not wired into a runner here.
 
 **`loadForwards({ storeDir?, exclude? })`** (forwards.mjs) → `name → value` read from the store's `forwards.env`: 0600 required, empty values refused, names off the `FORWARDABLE_NAMES` allowlist dropped with a stderr note, `exclude` removed, missing file → `{}`.
 
