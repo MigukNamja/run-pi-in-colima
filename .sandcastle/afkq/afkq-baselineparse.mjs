@@ -8,6 +8,8 @@ export const BASELINE_STEP_HEADER = /^== ([a-z-]+)[ \t]*$/;
 
 export const BASELINE_VERDICT_LINE = /^[ \t]*(PASS|FAIL|SKIP)[ \t]+(\S+)(?:[ \t]+—[ \t]*(.*))?[ \t]*$/;
 
+export const BASELINE_TOOK_LINE = /^[ \t]*took ([a-z-]+) (\d+)s[ \t]*$/;
+
 export const BASELINE_CONTRACT_LINE = /^[ \t]*contract group:[ \t]*(PASS|FAIL)[ \t]+—/;
 
 export const CANNOT_RUN_LINE = /the step cannot run here:[ \t]*(install .*)$/;
@@ -24,7 +26,7 @@ export function defaultBaselineGate(env = process.env) {
 }
 
 export function baselineLineState() {
-  return { census: {}, headers: new Set(), reds: [], failures: [], stepLines: {}, current: null, contractFailed: false };
+  return { census: {}, headers: new Set(), reds: [], failures: [], stepLines: {}, current: null, contractFailed: false, stepSecs: {} };
 }
 
 export function applyBaselineHeader(st, header) {
@@ -51,6 +53,11 @@ export function applyBaselineVerdict(st, match) {
 export function applyBaselineLine(st, raw) {
   const header = BASELINE_STEP_HEADER.exec(raw);
   if (header) return applyBaselineHeader(st, header);
+  const took = BASELINE_TOOK_LINE.exec(raw);
+  if (took) {
+    st.stepSecs[took[1]] = Number(took[2]);
+    return;
+  }
   const verdict = BASELINE_VERDICT_LINE.exec(raw);
   if (verdict) return applyBaselineVerdict(st, verdict);
   const contract = BASELINE_CONTRACT_LINE.exec(raw);
@@ -72,8 +79,8 @@ export function baselineFindings(st) {
 export function parseBaselineOutput(output) {
   const st = baselineLineState();
   for (const raw of String(output ?? "").split("\n")) applyBaselineLine(st, raw);
-  const { census, headers, reds, failures, contractFailed } = st;
-  return { census, failing: reds.find((name) => !headers.has(name)) ?? null, contractFailed, failures, findings: baselineFindings(st) };
+  const { census, headers, reds, failures, contractFailed, stepSecs } = st;
+  return { census, failing: reds.find((name) => !headers.has(name)) ?? null, contractFailed, failures, stepSecs, findings: baselineFindings(st) };
 }
 
 export { failedLabel, failingStepNames };
