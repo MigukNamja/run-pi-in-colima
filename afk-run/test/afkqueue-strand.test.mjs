@@ -21,7 +21,7 @@ test("#541 a red whole-tree gate on the fast-forward path strands the ticket the
     assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
     assert.equal(prompts.length, 3, "the refusal is repaired by two extra sessions");
     assert.match(prompts[1], /repair session/);
-    assert.match(prompts[1], /at most 2 repair attempts this invocation/);
+    assert.match(prompts[1], /at most 2 repair attempts this strand/);
     assert.match(prompts[1], /refusal kind: suite/, "#888: the suite refusal's own text is the repair task");
     assert.match(out, /stop: sync refused \(suite\)/);
     assert.match(out, /stranded 1 · bug #400 filed/);

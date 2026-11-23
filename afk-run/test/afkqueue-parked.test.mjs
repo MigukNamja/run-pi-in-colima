@@ -41,7 +41,7 @@ test("#710 an own untraceable session is parked and the next ticket lands on the
     assert.equal(landedIssueNumbers(h.dir).has(710), false, "a parked subject is not landed");
     assert.equal(stagingStranded(h.dir).stranded, false);
     assert.equal(h.rev(PARKED), parkedTip, "the staging cleanup never deletes a parked ref");
-    assert.deepEqual(parkedBranches(h.dir), [{ ticket: 710, ref: PARKED, tip: parkedTip }]);
+    assert.deepEqual(parkedBranches(h.dir), [{ ticket: 710, ref: PARKED, tip: parkedTip, tickets: [710] }]);
   } finally {
     h.cleanup();
   }

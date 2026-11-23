@@ -9,12 +9,11 @@ export const parkedRef = (ticket) => `${PARKED_PREFIX}${ticket}`;
 const PARKABLE_KINDS = new Set(["untraceable", "capability"]);
 const BUDGET_PARKABLE_KINDS = new Set(["suite", "shape", "coverage"]);
 export const REPAIR_BUDGET = 2;
+export const MAX_CONSECUTIVE_PARKS = 3;
 const ABSENT = "0".repeat(40);
 export const PARKED_REF_EXISTS = "a parked ref for this ticket already exists";
 
-export const repairBudgetSpent = (failures) => failures >= REPAIR_BUDGET;
-
-export const repairSessionsLeft = (used) => used < REPAIR_BUDGET;
+export const repairSessionsLeft = (used) => (used ?? 0) < REPAIR_BUDGET;
 
 export const parkCandidateKind = (kind) => PARKABLE_KINDS.has(kind) || BUDGET_PARKABLE_KINDS.has(kind);
 
@@ -63,11 +62,11 @@ export function parkedBranches(root) {
     .split("\n")
     .map((line) => line.match(/^afk\/parked\/(\d+) ([0-9a-f]{40})$/))
     .filter(Boolean)
-    .map((m) => ({ ticket: Number(m[1]), ref: `${PARKED_PREFIX}${m[1]}`, tip: m[2] }));
+    .map((m) => ({ ticket: Number(m[1]), ref: `${PARKED_PREFIX}${m[1]}`, tip: m[2], tickets: strandTickets(root, "HEAD", m[2]).tickets }));
 }
 
-export function strandTickets(root, base = "HEAD") {
-  const out = git(root, ["log", "--reverse", "--format=%s", `${base ?? "HEAD"}..${STAGING_BRANCH}`]) ?? "";
+export function strandTickets(root, base = "HEAD", tip = STAGING_BRANCH) {
+  const out = git(root, ["log", "--reverse", "--format=%s", `${base ?? "HEAD"}..${tip}`]) ?? "";
   const subjects = out.split("\n").filter(Boolean);
   const numbers = subjects.map((line) => line.match(/^#(\d+):/)?.[1]).map((n) => (n === undefined ? null : Number(n)));
   return { tickets: [...new Set(numbers.filter((n) => n !== null))], allPrefixed: subjects.length > 0 && numbers.every((n) => n !== null) };
@@ -85,7 +84,6 @@ function tipRefusal({ root, ticket, startTip, tip }) {
 }
 
 function stateRefusal({ root, ticket, startTip }) {
-  if (strandTickets(root, startTip).tickets.some((n) => n !== ticket)) return "the strand also carries another ticket's commits";
   if (stagingCheckedOut(root)) return `${STAGING_BRANCH} is checked out in a worktree`;
   if (rev(root, parkedRef(ticket))) return PARKED_REF_EXISTS;
   if (readJournal(root)) return "a parking for this ticket is already recorded";
@@ -98,7 +96,7 @@ function parkPlan({ root, ticket, kind, startTip, detail }) {
   const tip = rev(root, STAGING_BRANCH);
   const why = planRefusal({ root, ticket, startTip, tip });
   if (why) return { why };
-  return { rec: { ticket, kind, startTip: startTip ?? null, parkedTip: tip, expectedTip: tip, detail: String(detail).slice(-2000) } };
+  return { rec: { ticket, tickets: strandTickets(root, startTip).tickets, kind, startTip: startTip ?? null, parkedTip: tip, expectedTip: tip, detail: String(detail).slice(-2000) } };
 }
 
 export function parkStrand({ root, ticket, kind, startTip = null, detail = "", between = () => {} }) {

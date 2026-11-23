@@ -58,7 +58,7 @@ export function loopState(startedAt) {
     lastRefusal: null,
     repairFailures: 0,
     strand: null,
-    carriedFailures: 0,
+    consecutiveParks: 0,
     startupStop: null,
     retryAction: null,
     retryAttempts: 0,

@@ -45,9 +45,9 @@ test("parkOwnStrand records a decline reason when classification throws", async 
 test("parkSpentStrand declines without an owner, parks once the budget is spent", async () => {
   const { h, out, errOut, gh, file } = setup();
   try {
-    const state = { carriedFailures: 0, strand: null };
-    const args = { gh, root: h.dir, state, sync: SYNC, failures: 99, file, errOut };
-    assert.equal(await parkSpentStrand({ ...args, failures: 0 }), null);
+    const state = { strand: null };
+    const args = { gh, root: h.dir, state, sync: SYNC, budgetSpent: true, file, errOut };
+    assert.equal(await parkSpentStrand({ ...args, budgetSpent: false }), null);
     assert.equal(await parkSpentStrand(args), null);
     assert.match(out.join(""), /no recorded owner/);
     state.strand = { ticket: 710, startTip: null };
@@ -60,13 +60,15 @@ test("parkSpentStrand declines without an owner, parks once the budget is spent"
   }
 });
 
-test("parkSpentStrand declines when the strand carries a foreign ticket", async () => {
+test("parkSpentStrand parks every commit since the strand base, whatever tickets they carry", async () => {
   const { h, errOut, gh, file } = setup();
   try {
-    const state = { carriedFailures: 0, strand: { ticket: 999, startTip: null } };
-    const rec = await parkSpentStrand({ gh, root: h.dir, state, sync: SYNC, failures: 99, file, errOut });
-    assert.match(rec.decline.reason, /also carries #710/);
-    assert.deepEqual(parkedBranches(h.dir), []);
+    const state = { strand: { ticket: 999, startTip: null } };
+    const rec = await parkSpentStrand({ gh, root: h.dir, state, sync: SYNC, budgetSpent: true, file, errOut });
+    assert.equal(rec.ticket, 999);
+    assert.deepEqual(rec.tickets, [710]);
+    assert.deepEqual(parkedBranches(h.dir).map((p) => [p.ticket, p.tickets]), [[999, [710]]]);
+    assert.deepEqual(gh.edits.map((e) => e.number).sort(), [710, 999]);
   } finally {
     h.cleanup();
   }

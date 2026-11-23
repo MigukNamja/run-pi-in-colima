@@ -37,7 +37,7 @@ test("#426 chooser: the boundary refusal's one repair session, once it lands, co
     assert.match(prompts[0], /Ticket #260/);
     assert.match(prompts[1], /refusal kind: suite/, "the chooser's repair row names the refusal itself as the aim");
     assert.doesNotMatch(prompts[1], /merge-blocked bug #/, "the chooser's repair row carries no bug number");
-    assert.match(err, /repair session 1 of 2 is bought for it this invocation/);
+    assert.match(err, /repair session 1 of 2 is bought for it this strand/);
     assert.deepEqual(gh.closes.map((c) => c.number), [260], "the repaired strand closes its ticket at the landing");
     assert.equal(h.rev(BRANCH), null, "the landing deletes the staging branch");
     assert.match(out, /stop: no unblocked, untried ticket/);

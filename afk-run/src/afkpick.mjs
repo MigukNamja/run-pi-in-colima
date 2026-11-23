@@ -12,7 +12,7 @@ export function revokeStaged(state, n, why, errOut) {
 }
 
 export function parkedTickets(root, state, errOut) {
-  const parked = new Set(unlandedParked(root).map((p) => p.ticket));
+  const parked = new Set(unlandedParked(root).flatMap((p) => [p.ticket, ...p.tickets]));
   for (const n of [...state.staged]) if (parked.has(n)) revokeStaged(state, n, "parked", errOut);
   return parked;
 }

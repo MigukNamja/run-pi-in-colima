@@ -109,7 +109,7 @@ export async function runQueue({
 
   for (const n of landedIssueNumbers(root)) state.landed.add(n);
   await reconcileParkedStartup({ gh: ghFn, root, file: fileOrUpdateMergeBlockedBug, errOut });
-  for (const p of unlandedParked(root)) state.tried.add(p.ticket);
+  for (const p of unlandedParked(root)) for (const n of [p.ticket, ...p.tickets]) state.tried.add(n);
   await startupReconcile({ gh: ghFn, root, syncArgs, state, summary, errOut });
   if (state.startupStop) return stop(state.startupStop.stopReason, state.startupStop.exitCode);
 

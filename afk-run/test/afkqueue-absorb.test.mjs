@@ -117,7 +117,7 @@ test("#267 repair: a suite-gate refusal gets two repair sessions, then stops non
     assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
     assert.equal(prompts.length, 3, "the refusal is repaired by two extra sessions");
     assert.match(prompts[1], /repair session/);
-    assert.match(prompts[1], /at most 2 repair attempts this invocation/);
+    assert.match(prompts[1], /at most 2 repair attempts this strand/);
     assert.match(out, /stop: sync refused \(suite\)/);
     assert.match(out, /stranded 1 · bug #400 filed/);
     assert.equal(gh.creates.length, 1);

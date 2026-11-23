@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applySyncOutcome, MAX_CONSECUTIVE_FAILURES, noProgressStop, refusalStop } from "../src/afkoutcome.mjs";
 
-const freshState = (over = {}) => ({ repairFailures: 0, repairSessions: 0, carriedFailures: 0, consecutiveFailures: 0, consecutiveRefusals: 0, retryAttempts: 0, pendingAbsorb: false, strand: null, ...over });
+const freshState = (over = {}) => ({ repairFailures: 0, repairSessions: 0, consecutiveFailures: 0, consecutiveRefusals: 0, retryAttempts: 0, pendingAbsorb: false, strand: null, ...over });
 
 async function apply(sync, mode, state) {
   const lines = [];

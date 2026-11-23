@@ -10,6 +10,9 @@ const MAX_CONSECUTIVE_REFUSALS = 3;
 
 export function progressReset(state) {
   state.strand = null;
+  state.repairSessions = 0;
+  state.repairFailures = 0;
+  state.consecutiveParks = 0;
   state.consecutiveFailures = 0;
   state.consecutiveRefusals = 0;
   state.refusalStopReason = null;
@@ -43,7 +46,7 @@ async function cleanupRefusedOutcome({ action, mode, state, summary, syncArgs, e
   state.lastRefusal = refusal;
   const base = mode === "ticket" ? strandBase(state, startTip) : startTip;
   if (mode === "ticket") noteStrand(state, action.pick?.issue?.number, base, errOut);
-  const early = await earlyRefusalOutcome({ turn, state, summary, refusal, failures: state.repairFailures, file: fileOrUpdateMergeBlockedBug });
+  const early = await earlyRefusalOutcome({ turn, state, summary, refusal, budgetSpent: !repairSessionsLeft(state.repairSessions), file: fileOrUpdateMergeBlockedBug });
   if (early) return early;
   const blame = refusalBlame({ root: syncArgs.repoRoot, startTip: base, refusal });
   if (blame.own.length > 0) errOut.write(forbiddenWorkWarning(blame.own));
@@ -115,7 +118,7 @@ function repairOutcome({ sync, mode, state, errOut }) {
   state.repairSessions++;
   state.repairPending = true;
   errOut.write(
-    `AFK queue: the boundary refused (${sync.kind ?? "unknown"}) — repair session ${state.repairSessions} of ${REPAIR_BUDGET} is bought for it this invocation.\n`,
+    `AFK queue: the boundary refused (${sync.kind ?? "unknown"}) — repair session ${state.repairSessions} of ${REPAIR_BUDGET} is bought for it this strand.\n`,
   );
   return { next: "continue" };
 }
@@ -135,7 +138,7 @@ export async function applySyncOutcome({ sync, mode, state, summary, errOut, tur
   if (workReachedBoundary(sync)) return syncedOutcome({ sync, mode, state, summary });
   if (sync.outcome === "nothing-to-sync") return nothingToSyncOutcome({ mode, summary });
   state.lastRefusal = { kind: sync.kind ?? "unknown", detail: sync.detail ?? sync.kind, ...refusalCarry(sync) };
-  const early = await earlyRefusalOutcome({ turn, state, summary, refusal: state.lastRefusal, failures: state.repairFailures + Number(mode !== "ticket"), file: fileOrUpdateMergeBlockedBug });
+  const early = await earlyRefusalOutcome({ turn, state, summary, refusal: state.lastRefusal, budgetSpent: !repairSessionsLeft(state.repairSessions), file: fileOrUpdateMergeBlockedBug });
   if (early) return early;
   if (sync.kind === "non-ff") return nonFfOutcome({ sync, mode, state, summary, errOut });
   if (repairBought({ sync, state, errOut })) return repairOutcome({ sync, mode, state, errOut });

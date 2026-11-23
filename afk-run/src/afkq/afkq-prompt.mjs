@@ -144,7 +144,7 @@ function buildRefusalRepairPrompt({ refusal, recentCommits }) {
 }
 
 export function buildRepairPrompt({ bugNumber = null, refusalKind = null, refusal = null, hostBranch = "main", recentCommits = [] } = {}) {
-  const budget = `You get at most ${REPAIR_BUDGET} repair attempts this invocation, this one included`;
+  const budget = `You get at most ${REPAIR_BUDGET} repair attempts this strand, this one included`;
   if (bugNumber == null && hasRepairText(refusal)) {
     return buildRefusalRepairPrompt({ refusal, recentCommits }) + `\n\n${budget}.`;
   }

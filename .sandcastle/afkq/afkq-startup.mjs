@@ -1,7 +1,4 @@
 import { endOfRunSync, STAGING_BRANCH } from "../afksync.mjs";
-import { gitOut } from "../afkgit.mjs";
-import { bugForStrand, findOpenMergeBlockedBugs, mergeBlockedFailures } from "../afkbugbody.mjs";
-import { stopOnCarriedDecline } from "../afkparkdecline.mjs";
 import { seedStartupStrand } from "../afkparkflow.mjs";
 import { stagingStranded } from "./afkq-setup.mjs";
 import { hostOnlyRefusal } from "./afkq-summary.mjs";
@@ -56,15 +53,13 @@ function stopOnHostOnly({ kind, state, summary, errOut }) {
 function landedAtStartup({ state, summary, errOut }) {
   summary.landed++;
   state.strand = null;
-  state.carriedFailures = 0;
   errOut.write("AFK queue: the stranded commits landed via the boundary's own sync (fast-forward or gated reconcile merge) — no absorb session needed.\n");
 }
 
-function absorbRefusal({ startup, state, summary, errOut, syncArgs }) {
+function absorbRefusal({ startup, state, summary, errOut }) {
   if (startup?.outcome === "refused") state.lastRefusal = { kind: startup.kind ?? "unknown", detail: startup.detail ?? startup.kind };
   const kind = state.lastRefusal?.kind ?? "unknown";
   if (stopOnHostOnly({ kind, state, summary, errOut })) return;
-  if (stopOnCarriedDecline({ syncArgs, state, summary, errOut, kind })) return;
   state.pendingAbsorb = true;
   errOut.write(
     `AFK queue: ${STAGING_BRANCH} is stranded and the boundary's own sync refused (${kind}) — the first session absorbs main into the staging branch (merge or rebase) before any pick.\n`,
@@ -74,15 +69,14 @@ function absorbRefusal({ startup, state, summary, errOut, syncArgs }) {
 export function absorbStartupOutcome({ startup, state, summary, errOut, syncArgs = null }) {
   if (startup?.outcome === "synced") return landedAtStartup({ state, summary, errOut });
   if (skippedForDirtyHost({ startup, syncArgs, errOut })) return;
-  if (startup?.outcome === "refused" || startup === null) absorbRefusal({ startup, state, summary, errOut, syncArgs });
+  if (startup?.outcome === "refused" || startup === null) absorbRefusal({ startup, state, summary, errOut });
 }
 
 export async function startupReconcile({ gh, root, syncArgs, state, summary, errOut }) {
   await sweepStartupBugs({ gh, root, errOut });
   const startState = stagingStranded(root);
   if (cleanStartupStrand({ startState, errOut })) return;
-  const tip = gitOut(["rev-parse", "--verify", "--quiet", STAGING_BRANCH], root);
-  await seedStartupStrand({ root, state, carried: async () => mergeBlockedFailures((bugForStrand(await findOpenMergeBlockedBugs(gh), tip, root) ?? {}).body) });
+  seedStartupStrand({ root, state });
   const startup = await startupBoundarySync({ syncArgs, state, errOut });
   absorbStartupOutcome({ startup, state, summary, errOut, syncArgs });
 }

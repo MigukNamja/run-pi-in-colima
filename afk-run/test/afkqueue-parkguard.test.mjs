@@ -63,7 +63,7 @@ test("#821 a worktree with afk/staging checked out refuses the park and moves no
   }
 });
 
-test("#821 a strand carrying another ticket's commit is never parked", () => {
+test("#821 a strand carrying another ticket's commit parks whole, naming both tickets", () => {
   const h = seeded();
   try {
     const start = h.rev("main");
@@ -71,10 +71,8 @@ test("#821 a strand carrying another ticket's commit is never parked", () => {
     h.commitStagingAt(HOT, "#712: hot", "export const a = 1;\n");
     const tip = h.rev(BRANCH);
     const r = parkStrand({ root: h.dir, ticket: 712, kind: "shape", startTip: start });
-    assert.equal(r.parked, false);
-    assert.match(r.why, /another ticket/);
-    assert.equal(h.rev(BRANCH), tip);
-    assert.equal(h.rev(PARKED), null);
+    assert.equal(r.parked, true);
+    assert.equal(h.rev(PARKED), tip);
   } finally {
     h.cleanup();
   }
