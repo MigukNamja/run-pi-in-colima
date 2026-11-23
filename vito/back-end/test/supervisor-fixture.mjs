@@ -5,7 +5,18 @@ import { Supervisor } from "../src/supervisor.mjs";
 
 export function sink() {
   let text = "";
-  return { write: (s) => (text += s), get text() { return text; } };
+  const waiters = [];
+  return {
+    write: (s) => {
+      text += s;
+      for (const w of waiters.splice(0)) w();
+    },
+    get text() { return text; },
+    until: (needle) => new Promise((resolve) => {
+      const check = () => (text.includes(needle) ? resolve() : waiters.push(check));
+      check();
+    }),
+  };
 }
 
 export async function waitFor(predicate, what, attempts = 500) {
@@ -17,7 +28,7 @@ export async function waitFor(predicate, what, attempts = 500) {
 }
 
 export const FAKE_CHILD = `
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 const flagIndex = process.argv.indexOf("--run-id");
 const id = flagIndex >= 0 ? process.argv[flagIndex + 1] : "unknown";
@@ -26,8 +37,15 @@ const mode = process.env.FAKE_MODE ?? "ok";
 if (mode === "fail") { console.error("boom: orchestrator exploded"); process.exit(3); }
 if (mode === "norecord") process.exit(7);
 mkdirSync(join(runsDir, id), { recursive: true });
-writeFileSync(join(runsDir, id, "record.json"), JSON.stringify({ id, status: "running", task: "fake task", createdAt: new Date().toISOString() }));
-writeFileSync(join(runsDir, id, "argv.json"), JSON.stringify(process.argv.slice(2)));
+const publish = (name, body) => {
+  const file = join(runsDir, id, name);
+  writeFileSync(file + ".tmp", body);
+  renameSync(file + ".tmp", file);
+};
+for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(sig, () => publish("signalled", sig));
+publish("pid", String(process.pid));
+publish("argv.json", JSON.stringify(process.argv.slice(2)));
+publish("record.json", JSON.stringify({ id, status: "running", task: "fake task", createdAt: new Date().toISOString() }));
 console.log("fake child up for " + id);
 if (mode === "stubborn") {
   process.on("SIGTERM", () => console.log("stubborn: ignoring SIGTERM"));
