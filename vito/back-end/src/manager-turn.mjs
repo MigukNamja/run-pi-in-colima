@@ -1,5 +1,6 @@
 import { buildTurnPrompt } from "./turnprompt.mjs";
 
+const MAX_TIMER_MS = 2 ** 31 - 1;
 export const STUCK_TURN_MS = 30 * 60 * 1000;
 
 export class ManagerTurn {
@@ -30,7 +31,7 @@ export class ManagerTurn {
     const journal = [];
     const first = await this.#attempt(message, journal);
     if (first.status !== "failed") return first;
-    if (first.usageLimit) return this.#park(message, journal, first);
+    if (first.usageLimit && Number.isFinite(first.resetAt)) return this.#park(message, journal, first);
     return this.#finish(await this.#attempt(message, journal));
   }
 
@@ -40,11 +41,15 @@ export class ManagerTurn {
   }
 
   async #park(message, journal, failed) {
-    const waitMs = Math.max(0, failed.resetAt - this.now());
+    const waitMs = Math.min(MAX_TIMER_MS, Math.max(0, failed.resetAt - this.now()));
     const minutes = Math.ceil(waitMs / 60000);
     await this.notify(`Needs you: the manager hit a usage limit; the turn is parked and resumes once in about ${minutes} minute${minutes === 1 ? "" : "s"}.`);
     const resumed = new Promise((resolve) => {
-      this.schedule(() => resolve(this.#attempt(message, journal).then((r) => this.#finish(r))), waitMs);
+      this.schedule(() => {
+        const turn = this.tail.then(() => this.#attempt(message, journal)).then((r) => this.#finish(r));
+        this.tail = turn.catch(() => {});
+        resolve(turn);
+      }, waitMs);
     });
     return { status: "parked", resumeAt: failed.resetAt, resumed };
   }
