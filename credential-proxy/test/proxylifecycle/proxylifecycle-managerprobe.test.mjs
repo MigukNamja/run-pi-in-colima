@@ -46,14 +46,16 @@ test("#1023 runManagerProbe runs one container with the manager arguments and pr
   const runDocker = (a) => {
     calls.push(a);
     if (a[0] === "network") return "172.22.0.0/16";
-    if (a[0] === "run") return entries.map((e, i) => `${i} ${i === 0 ? "blocked" : e.expect}`).join("\n");
+    if (a[0] === "run") return [...entries.map((e, i) => `${i} ${i === 0 ? "blocked" : e.expect}`), "0 detail rc=22 curl: (22) The requested URL returned error: 503", "1 detail rc=9 not shown"].join("\n");
     return "";
   };
   const lines = [];
   const res = runManagerProbe({ runDocker, network: "n", image: "img", runId: "r", ports, caFile: "/ca", forwarderDir: "/f", log: (l) => lines.push(l) });
   assert.equal(res.ok, false);
   assert.match(lines[0], /^FAIL steward:4400 \(expected reachable, got blocked\)$/);
+  assert.equal(lines[1], "  detail rc=22 curl: (22) The requested URL returned error: 503");
   assert.equal(lines.filter((l) => l.startsWith("PASS")).length, entries.length);
+  assert.equal(lines.filter((l) => l.includes("not shown")).length, 0);
   assert.equal(calls.filter((a) => a[0] === "run").length, 1);
   assert.equal(networkGateway(() => "10.1.2.0/24", "n"), "10.1.2.1");
   assert.throws(() => networkGateway(() => "", "n"), /subnet/);

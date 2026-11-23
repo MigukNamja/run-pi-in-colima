@@ -45,8 +45,14 @@ export function verdictLine(r) {
 export function runManagerProbe({ runDocker, network, image, runId, ports, caFile, forwarderDir, log }) {
   const entries = managerProbeEntries(ports, networkGateway(runDocker, network));
   const args = managerRunArgs({ network, image, runId, caFile, forwarderDir, command: ["bash", "-c", probeScript(entries)] });
-  const results = [...parseProbe(entries, String(runDocker(args))), layerCheck(runDocker, image)];
-  for (const r of results) log(verdictLine(r));
+  const out = String(runDocker(args));
+  const results = [...parseProbe(entries, out), layerCheck(runDocker, image)];
+  const detail = out.split("\n").filter((l) => /^\d+ detail /.test(l));
+  for (const r of results) {
+    log(verdictLine(r));
+    const i = entries.findIndex((e) => e.id === r.id);
+    if (!r.ok) for (const d of detail.filter((l) => l.startsWith(`${i} detail `))) log(`  ${d.replace(/^\d+ /, "")}`);
+  }
   return { ok: results.every((r) => r.ok), results };
 }
 
