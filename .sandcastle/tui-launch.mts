@@ -42,10 +42,10 @@ export async function runSession({
     process.exit(1);
   }
   const proxyPlan = planEnv({ declared: Object.keys(FORWARDS), forwards: FORWARDS });
-  const proxyLifecycle = await startProxyLifecycle({ githubRw: true, obsidian: true });
+  const proxyLifecycle = await startProxyLifecycle({ githubRw: true, obsidian: true, internalNetwork: true, egressLog: { image: imageName, probe: { log: (l: string) => console.error(l) } } });
   const githubRw = proxyLifecycle.githubRw;
   const obsidian = proxyLifecycle.obsidian;
-  const forwarded = { ...withoutObsidianKey(forwardedFor(proxyPlan.forwarded, githubRw), obsidian), ...(obsidian?.env ?? {}) };
+  const forwarded = { ...withoutObsidianKey(forwardedFor(proxyPlan.forwarded, githubRw), obsidian), ...(obsidian?.env ?? {}), ...(proxyLifecycle.egressLog?.env ?? {}) };
   const VMGUARD_LOG = join(dirname(fileURLToPath(import.meta.url)), "logs", "vmguard.log");
   let vmGuard: ReturnType<typeof startVmGuard> | undefined;
   const ambientSnapshot: Record<string, string | undefined> = { ...process.env };

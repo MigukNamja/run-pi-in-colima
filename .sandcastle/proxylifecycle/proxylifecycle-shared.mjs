@@ -76,3 +76,6 @@ export function assignPorts(providerNames, portBase = DEFAULT_PORT_BASE) {
   });
   return ports;
 }
+
+export const EGRESS_ALIAS = "egressproxy";
+export const EGRESS_PORT = 3128;

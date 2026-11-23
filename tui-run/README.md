@@ -8,7 +8,7 @@ The interactive runner (map service 1, seam 1 — Mac host → interactive sandb
 - **ro config mounts:** `models.json` + `advisor.json` at `/home/agent/.sandcastle-config/`, staged into the container's pi config by the baked entrypoint wrapper at container start (config staging) — the runner renders the mount spec, invites nothing else.
 - **ro skills + agents mounts:** `~/.agents/skills` → `/home/agent/.agents/skills`; the agent registry `~/.pi/agent/agents` → `/home/agent/.pi/agent/agents` (mounted, never baked).
 - **env:** exactly the store's declared forwards, planned by `planEnv`'s declared ∩ supplied with delete-before-ambient-fill, plus the runner's guard deletes for the captured names, a small passthrough base (`TERM`, `COLORTERM`, `TMUX_HOLD_SECS`, `TUI_NAME`), and the per-run `HERDR_*` delivery set (seam 4). No ambient inheritance anywhere.
-- **network:** the per-run docker network with the `llmproxy` sidecar — the runner starts the proxy lifecycle and hands its network to the sandbox (model egress, seam 3).
+- **network:** the per-run docker network with the `llmproxy` sidecar — the runner starts the proxy lifecycle and hands its network to the sandbox (model egress, seam 3). Since #1015 the network is `--internal` and every other destination goes through the `egressproxy` logging sidecar (metadata only; SSH and UDP fail; Tailscale peer traffic is an unlogged exit) — see `credential-proxy/README.md`.
 - **lifecycle:** the runner creates, attaches to and stops the container; the sandbox joins the tailnet as an ephemeral node (`pi-tui-<container id>`, optional `--name` label); a graceful stop gives the image's CMD holder its logout window.
 
 ## Interface

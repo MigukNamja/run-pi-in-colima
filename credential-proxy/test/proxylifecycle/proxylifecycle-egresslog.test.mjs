@@ -1,0 +1,170 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import net from "node:net";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { createLogWriter, startEgressProxy } from "../../src/proxylifecycle/proxylifecycle-egressproxy.mjs";
+import { egressClientEnv, egressProbeScript, runEgressLogProbe } from "../../src/proxylifecycle/proxylifecycle-egresslog.mjs";
+import { tempDir } from "./proxylifecycle-fixture.mjs";
+
+const lines = (p) => readFileSync(p, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+const until = async (fn) => {
+  for (let i = 0; i < 50; i++) {
+    if (fn()) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  assert.fail("condition not met");
+};
+
+async function echoServer() {
+  const s = net.createServer((c) => c.on("data", (d) => c.end(`echo:${d}`)));
+  await new Promise((r) => s.listen(0, "127.0.0.1", r));
+  return s;
+}
+
+test("CONNECT through the proxy is logged with fqdn, ip, port, proto and bytes", async () => {
+  const dir = tempDir("egress-");
+  const logPath = join(dir, "egress.log");
+  const echo = await echoServer();
+  const proxy = await startEgressProxy({ port: 0, host: "127.0.0.1", logPath });
+  const target = `localhost:${echo.address().port}`;
+  const sock = net.connect(proxy.address().port, "127.0.0.1");
+  let got = "";
+  sock.on("data", (d) => (got += d));
+  sock.write(`CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\n\r\n`);
+  await until(() => got.includes("200"));
+  sock.write("hello");
+  await until(() => got.includes("echo:hello"));
+  sock.destroy();
+  await until(() => existsSync(logPath) && lines(logPath).length === 1);
+  const [rec] = lines(logPath);
+  assert.equal(rec.fqdn, "localhost");
+  assert.match(rec.ip, /^(127\.0\.0\.1|::1)$/);
+  assert.equal(rec.port, echo.address().port);
+  assert.equal(rec.proto, "connect");
+  assert.equal(rec.bytesUp, 5);
+  assert.equal(rec.bytesDown, "echo:hello".length);
+  assert.ok(!Number.isNaN(Date.parse(rec.ts)));
+  assert.equal(statSync(logPath).mode & 0o777, 0o600);
+  proxy.close();
+  proxy.closeAllConnections();
+  echo.close();
+});
+
+test("plain HTTP through the proxy is logged without method, path or body", async () => {
+  const dir = tempDir("egress-");
+  const logPath = join(dir, "egress.log");
+  const origin = http.createServer((req, res) => res.end("pong"));
+  await new Promise((r) => origin.listen(0, "127.0.0.1", r));
+  const proxy = await startEgressProxy({ port: 0, host: "127.0.0.1", logPath });
+  const body = await new Promise((resolve) => {
+    http.get({ host: "127.0.0.1", port: proxy.address().port, path: `http://127.0.0.1:${origin.address().port}/secret/path?q=1` }, (res) => {
+      let b = "";
+      res.on("data", (d) => (b += d));
+      res.on("end", () => resolve(b));
+    });
+  });
+  assert.equal(body, "pong");
+  await until(() => existsSync(logPath));
+  const [rec] = lines(logPath);
+  assert.equal(rec.proto, "http");
+  assert.equal(rec.bytesDown, 4);
+  assert.ok(!JSON.stringify(rec).includes("secret"));
+  proxy.close();
+  proxy.closeAllConnections();
+  origin.close();
+});
+
+test("a refused upstream is logged and answered 502", async () => {
+  const dir = tempDir("egress-");
+  const logPath = join(dir, "egress.log");
+  const dead = net.createServer();
+  await new Promise((r) => dead.listen(0, "127.0.0.1", r));
+  const port = dead.address().port;
+  await new Promise((r) => dead.close(r));
+  const proxy = await startEgressProxy({ port: 0, host: "127.0.0.1", logPath });
+  const sock = net.connect(proxy.address().port, "127.0.0.1");
+  let got = "";
+  sock.on("data", (d) => (got += d));
+  sock.write(`CONNECT 127.0.0.1:${port} HTTP/1.1\r\n\r\n`);
+  await until(() => got.includes("502"));
+  await until(() => existsSync(logPath));
+  assert.notEqual(lines(logPath)[0].status, "ok");
+  sock.destroy();
+  proxy.close();
+  proxy.closeAllConnections();
+});
+
+test("the log is size-capped and rotated, never grown past the cap", () => {
+  const dir = tempDir("egress-");
+  const path = join(dir, "egress.log");
+  const write = createLogWriter({ path, maxBytes: 200, keep: 2 });
+  for (let i = 0; i < 40; i++) write({ n: i, pad: "x".repeat(30) });
+  assert.ok(statSync(path).size <= 200);
+  assert.ok(existsSync(`${path}.1`) && existsSync(`${path}.2`) && !existsSync(`${path}.3`));
+  assert.equal(statSync(`${path}.1`).mode & 0o777, 0o600);
+});
+
+test("client env: explicit proxy, node fetch opted in, sidecars exempt", () => {
+  const env = egressClientEnv();
+  assert.equal(env.HTTPS_PROXY, "http://egressproxy:3128");
+  assert.equal(env.https_proxy, env.HTTPS_PROXY);
+  assert.equal(env.NODE_USE_ENV_PROXY, "1");
+  assert.deepEqual(env.NO_PROXY.split(","), ["llmproxy", "ghrwproxy", "localhost", "127.0.0.1"]);
+});
+
+test("probe: a reachable direct dial or an unlogged tunnel fails it", () => {
+  const dir = tempDir("egress-");
+  const logPath = join(dir, "egress.log");
+  const out = [];
+  const run = (stdout) => runEgressLogProbe({ runDocker: () => stdout, network: "n", image: "i", logPath, log: (l) => out.push(l) });
+  assert.ok(egressProbeScript().includes("/dev/tcp/1.1.1.1/443") && egressProbeScript().includes("CONNECT example.com:443"));
+  assert.equal(run("direct reachable\nvia-proxy HTTP/1.1 200 Connection").ok, false);
+  assert.equal(run("direct blocked\nvia-proxy ").ok, true);
+  assert.match(out.join("\n"), /direct-dial blocked/);
+});
+
+import { haproxyConfig, loadKeys, deriveStoreFromModels, startProxyLifecycle } from "../../src/proxylifecycle/proxylifecycle.mjs";
+import { FIXTURE_MODELS, fakeDockerFor, writeStoreDir } from "./proxylifecycle-fixture.mjs";
+
+function lifecycleDocker(storeDir) {
+  const main = fakeDockerFor(haproxyConfig(deriveStoreFromModels({ providers: { greenpt: FIXTURE_MODELS.providers.greenpt } }), loadKeys(storeDir)));
+  let net = "";
+  const calls = [];
+  const fn = (args) => {
+    calls.push(args);
+    if (args[0] === "network" && args[1] === "create") net = args[args.length - 1];
+    if (args[0] === "inspect" && args.join(" ").includes("Networks")) return `${net} bridge`;
+    return main(args);
+  };
+  fn.calls = calls;
+  return fn;
+}
+
+function egressStore() {
+  const storeDir = join(tempDir("pl-eg-"), "store");
+  writeStoreDir(storeDir, deriveStoreFromModels({ providers: { greenpt: FIXTURE_MODELS.providers.greenpt } }), "GREENPT_API_KEY=sk-greenpt-real\n");
+  return storeDir;
+}
+
+test("startProxyLifecycle with egressLog: an internal network, one logging sidecar with the log bind-mounted from the host", async () => {
+  const storeDir = egressStore();
+  const docker = lifecycleDocker(storeDir);
+  const life = await startProxyLifecycle({ storeDir, docker, internalNetwork: true, egressLog: { image: "tui-image" }, noSignalHandlers: true });
+  const create = docker.calls.find((c) => c[0] === "create" && c.includes("runpi.egresslog=1"));
+  assert.equal(create[create.indexOf("--network-alias") + 1], "egressproxy");
+  assert.ok(create.includes(`${join(storeDir, "egress-log")}:/var/log/egress`));
+  assert.ok(docker.calls.some((c) => c.join(" ") === `network connect bridge ${create[create.indexOf("--name") + 1]}`));
+  assert.equal(life.egressLog.env.HTTPS_PROXY, "http://egressproxy:3128");
+  assert.equal(statSync(join(storeDir, "egress-log")).mode & 0o777, 0o700);
+  await life.teardown();
+  assert.ok(docker.calls.some((c) => c[0] === "rm" && c[2].startsWith("rpi-egress-")));
+});
+
+test("startProxyLifecycle with egressLog on a non-internal network refuses and tears down", async () => {
+  const storeDir = egressStore();
+  const docker = lifecycleDocker(storeDir);
+  await assert.rejects(startProxyLifecycle({ storeDir, docker, egressLog: { image: "i" }, noSignalHandlers: true }), /needs internalNetwork/);
+  assert.ok(docker.calls.some((c) => c[0] === "network" && c[1] === "rm"));
+});

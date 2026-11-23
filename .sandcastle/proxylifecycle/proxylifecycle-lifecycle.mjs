@@ -18,6 +18,7 @@ import { GITHUB_PEM_PATH, GITHUB_TOKEN_NAME, githubClientEnv, writeGithubCa } fr
 import { haproxyConfig } from "./proxylifecycle-config.mjs";
 import { assertNoGhRwRoute, loadGhRwKeys, startGhRwSidecar } from "./proxylifecycle-ghrw.mjs";
 import { assertNoObsidianRoute, loadObsidianKeys, startObsidianSidecar } from "./proxylifecycle-obsidian.mjs";
+import { proveEgressLog, startEgressIfAsked } from "./proxylifecycle-egresslog.mjs";
 import { describeFailedStart, verifyCopiedConfig } from "./proxylifecycle-postmortem.mjs";
 
 function createRunIdentity() {
@@ -101,9 +102,10 @@ function installSignalTeardown(teardown, opts) {
   }
 }
 
-function proxyHandle({ store, runId, networkName, containerName, configDir, teardown, github, githubRw, obsidian }) {
+function proxyHandle({ store, runId, networkName, containerName, configDir, teardown, github, githubRw, obsidian, egress }) {
   return {
     obsidian: obsidian ? { env: obsidian.env, container: obsidian.container } : null,
+    egressLog: egress ? { env: egress.env, container: egress.container, logPath: egress.logPath } : null,
     githubRw: githubRw ? { caFile: githubRw.caFile, env: githubRw.env, mounts: githubRw.mounts, container: githubRw.container } : null,
     github: github ? { caFile: github.caFile, env: githubClientEnv(github.caFile) } : null,
     runId,
@@ -160,14 +162,18 @@ export async function startProxyLifecycle(opts = {}) {
     await rw?.teardown();
     await teardown();
   } });
+  let egress = null;
   const fullTeardown = async () => {
+    await egress?.teardown();
     await obsidian?.teardown();
     await rw?.teardown();
     await teardown();
   };
+  egress = await startEgressIfAsked(runDocker, opts, { storeDir, store, networkName, runId, started, internal, teardown: fullTeardown });
   installSignalTeardown(fullTeardown, opts);
   await proveEgress(runDocker, opts.egressProbe, { network: networkName, store, teardown: fullTeardown, containerName });
-  return proxyHandle({ store, runId, networkName, containerName, configDir, teardown: fullTeardown, github, githubRw: rw, obsidian });
+  await proveEgressLog(runDocker, opts, egress, networkName, fullTeardown);
+  return proxyHandle({ store, runId, networkName, containerName, configDir, teardown: fullTeardown, github, githubRw: rw, obsidian, egress });
 }
 
 async function startRwIfAsked(runDocker, opts, { storeDir, store, networkName, runId, started, internal, teardown }) {
