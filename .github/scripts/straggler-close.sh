@@ -91,6 +91,7 @@ while IFS= read -r num; do
   fi
   if gh issue close "$num" --comment "Closed on merge: $k $word with \`#$num:\` subjects reached main at $sha7 (push-straggler check, #260 — a close must imply merged)."; then
     log "#$num closed on merge ($sha7)"
+    node .github/scripts/settle-parents.mjs settle "$num" || log "#$num: umbrella parent check failed — the pick sweep retries"
     closed=$((closed + 1))
   else
     log "#$num: close failed — it stays open; the next landing retries"

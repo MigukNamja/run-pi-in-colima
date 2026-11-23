@@ -2,6 +2,7 @@ import { STAGING_BRANCH, writeDeepRequired } from "../afksync.mjs";
 import { gitOut, orderedIssueNumbers, revListWithSubjects, stagingAhead } from "../afkgit.mjs";
 import { ghCloseOnMerge } from "./afkq-close.mjs";
 import { ghIssueState } from "./afkq-gh.mjs";
+import { settleParentsOf } from "./afkq-parents.mjs";
 import { closedByLauncher, settledAtPick } from "./afkq-banner.mjs";
 
 export function summarySkip(state, summary) {
@@ -17,7 +18,16 @@ export function landedVia(viaParam, boundaryVia) {
   return boundaryVia === "absorb" ? "absorb" : null;
 }
 
-export async function closeLandedTicket({ gh, state, out, errOut, head, commits, hostBranch, viaParam, rebaseFrom, n, imagePaths = [] }) {
+async function settleParentsSoftly({ gh, root, n, errOut }) {
+  if (!root) return;
+  try {
+    await settleParentsOf({ gh, root, n, errOut });
+  } catch (e) {
+    errOut.write(`AFK queue: settling the umbrella parents of #${n} failed (${e?.message ?? e}) — the pick sweep retries.\n`);
+  }
+}
+
+export async function closeLandedTicket({ gh, root, state, out, errOut, head, commits, hostBranch, viaParam, rebaseFrom, n, imagePaths = [] }) {
   const issueState = await ghIssueState(gh, n);
   if (issueState == null) {
     errOut.write(`AFK queue: tracker state for #${n} unavailable — leaving it open for the push straggler check.\n`);
@@ -28,6 +38,7 @@ export async function closeLandedTicket({ gh, state, out, errOut, head, commits,
   if (await ghCloseOnMerge(gh, n, { head, commits, hostBranch, via, rebaseFrom, imagePaths })) {
     closedByLauncher({ state, n });
     out.write(`AFK✔ #${n} closed on merge (${head.slice(0, 7)})\n`);
+    await settleParentsSoftly({ gh, root, n, errOut });
   } else {
     errOut.write(`AFK queue: closing #${n} failed — it stays open; the push straggler check closes it after the next landing.\n`);
   }
@@ -39,7 +50,7 @@ export async function closeLandedTickets({ gh, root, state, out, errOut, preMerg
   for (const n of orderedIssueNumbers(commits)) {
     state.landed.add(n);
     state.runLanded.add(n);
-    await closeLandedTicket({ gh, state, out, errOut, head, commits, hostBranch, viaParam, rebaseFrom, n, imagePaths });
+    await closeLandedTicket({ gh, root, state, out, errOut, head, commits, hostBranch, viaParam, rebaseFrom, n, imagePaths });
   }
   persistDeepRequired({ root, state, minTickets: deepMinTickets, errOut });
 }
@@ -95,12 +106,13 @@ async function handOff({ gh, state, title, n, commits, why, errOut, summary }) {
   errOut.write(`AFK queue: #${n} already has commits on main (${shaList(commits)}) but ${why} — relabeled ready-for-human, not closed.\n`);
 }
 
-async function closeAtPick({ gh, state, title, n, commits, errOut, summary }) {
+async function closeAtPick({ gh, root, state, title, n, commits, errOut, summary }) {
   const lead = `Landed on main before this run's pick — the launcher found this ticket still open and \`ready-for-agent\` with its newest \`#${n}:\` commit on \`main\`.`;
   await gh(["issue", "close", String(n), "--comment", settledBody(lead, commits, "(closed by the launcher's pick, derived from the `#N:` commit subjects on main — the run itself never closes tickets)")]);
   summary.skipped++;
   settledAtPick({ state, errOut, n, title, glyph: "✓", detail: "already landed, closed at pick" });
   errOut.write(`AFK queue: #${n} already landed on main (${shaList(commits)}) — closed at pick, no session started.\n`);
+  await settleParentsSoftly({ gh, root, n, errOut });
 }
 
 export async function settleLandedTicket({ gh, root, state, summary, errOut, n }) {
@@ -113,7 +125,7 @@ export async function settleLandedTicket({ gh, root, state, summary, errOut, n }
     const commits = commitsFor(root, "HEAD", new RegExp(`^#${n}:`));
     if (commits.length === 0) return;
     const why = ambiguity({ root, n, comments: view.comments });
-    await (why === null ? closeAtPick({ gh, state, title: view.title, n, commits, errOut, summary }) : handOff({ gh, state, title: view.title, n, commits, why, errOut, summary }));
+    await (why === null ? closeAtPick({ gh, root, state, title: view.title, n, commits, errOut, summary }) : handOff({ gh, state, title: view.title, n, commits, why, errOut, summary }));
   } catch (e) {
     errOut.write(`AFK queue: settling landed #${n} failed (${e?.message ?? e}) — it stays open for the push straggler check.\n`);
   }

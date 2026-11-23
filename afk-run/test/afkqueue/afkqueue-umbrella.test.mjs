@@ -46,13 +46,31 @@ test("#876: sub-issues count as children and are unioned with Part-of children",
   assert.match(gh.closes[0].comment, /#902/);
 });
 
-test("#876: a closed child without a commit, or closed not-planned, is unsure — relabeled ready-for-human, not closed", async () => {
-  for (const kid of [child(901), child(901, { stateReason: "NOT_PLANNED" })]) {
-    const { gh, prompts } = await drive({ children: [kid] });
-    assert.equal(prompts.length, 0);
-    assert.deepEqual(gh.closes, []);
-    assert.deepEqual(gh.edits.map((e) => [e.number, e.addLabel, e.removeLabel]), [[900, "ready-for-human", "ready-for-agent"]]);
-  }
+test("#876: a completed child without a commit is unsure — relabeled ready-for-human, not closed", async () => {
+  const { gh, prompts } = await drive({ children: [child(901)] });
+  assert.equal(prompts.length, 0);
+  assert.deepEqual(gh.closes, []);
+  assert.deepEqual(gh.edits.map((e) => [e.number, e.addLabel, e.removeLabel]), [[900, "ready-for-human", "ready-for-agent"]]);
+});
+
+test("#1001: a child closed as not planned or duplicate counts as done without a commit", async () => {
+  const { gh } = await drive({ children: [child(901, { stateReason: "NOT_PLANNED" }), child(902, { stateReason: "DUPLICATE" }), child(903)], setup: (h) => h.commitMain("#903: three") });
+  assert.deepEqual(gh.closes.map((c) => c.number), [900]);
+  assert.match(gh.closes[0].comment, /#901 closed 2026-05-01 — closed as not planned/);
+});
+
+test("#1001: an umbrella-labelled ticket is never started and the pick closes it when every child is done", async () => {
+  const { gh, prompts } = await drive({ issues: [umbrella({ labels: ["umbrella"] })], children: [child(901)], setup: (h) => h.commitMain("#901: one") });
+  assert.equal(prompts.length, 0);
+  assert.deepEqual(gh.closes.map((c) => c.number), [900]);
+});
+
+test("#1001: an umbrella-labelled ticket with open children is skipped, and one without children is still never started", async () => {
+  const open = await drive({ issues: [umbrella({ labels: ["umbrella"] })], children: [child(901, { state: "OPEN", stateReason: "" })] });
+  assert.equal(open.prompts.length, 0);
+  assert.deepEqual(open.gh.closes, []);
+  const bare = await drive({ issues: [umbrella({ labels: ["umbrella", "ready-for-agent"] })] });
+  assert.equal(bare.prompts.length, 0);
 });
 
 test("#876: an unchecked box or a missing step marker is unsure", async () => {

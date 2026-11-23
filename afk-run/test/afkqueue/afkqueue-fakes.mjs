@@ -28,10 +28,15 @@ function subIssues(args, t) {
 
 const GH_HANDLERS = {
   "issue list": (args, t) => (ghFlag(args, "--state") === "all" ? allIssues(args, t) : JSON.stringify(
-    t.issues.map((i) => ({ number: i.number, title: i.title, body: i.body ?? "", comments: [], labels: (i.labels ?? []).map((name) => ({ name })) })),
+    t.issues.filter((i) => ghFlag(args, "--label") !== "umbrella" || (i.labels ?? []).includes("umbrella")).map((i) => ({ number: i.number, title: i.title, body: i.body ?? "", comments: [], labels: (i.labels ?? []).map((name) => ({ name })) })),
   )),
   api: (args, t) => {
     if (/\/sub_issues/.test(args[1])) return subIssues(args, t);
+    if (/\/parent$/.test(args[1])) {
+      const parent = t.parents[issueNumber(args[1].replace(/\/parent$/, ""))];
+      if (parent === undefined) throw new Error("gh: HTTP 404");
+      return JSON.stringify({ number: parent });
+    }
     const n = issueNumber(String(args[1]).replace(/\/dependencies\/blocked_by$/, ""));
     if (/\/dependencies\/blocked_by$/.test(args[1])) return JSON.stringify(t.blockers[n] ?? []);
     return JSON.stringify({ number: n, issue_dependencies_summary: { blocked_by: t.blocked[n] ?? 0 } });
@@ -42,7 +47,7 @@ const GH_HANDLERS = {
     const issue = t.issues.find((i) => i.number === n);
     const labels = (issue?.labels ?? ["ready-for-agent"]).map((name) => ({ name }));
     const comments = t.comments.filter((c) => c.number === n).map((c) => ({ body: c.body }));
-    return JSON.stringify({ state: t.states[n] ?? "OPEN", labels, comments, title: issue?.title });
+    return JSON.stringify({ state: t.states[n] ?? "OPEN", labels, comments, title: issue?.title, body: issue?.body ?? "" });
   },
   "issue create": (args, t) => {
     if (t.failCreate) throw new Error("gh: simulated create failure");
@@ -72,6 +77,12 @@ const GH_HANDLERS = {
     if (issue) applyIssueEdit(issue, edit);
     return "";
   },
+  "issue reopen": (args, t) => {
+    const n = issueNumber(args[2]);
+    t.reopens.push({ number: n, comment: ghFlag(args, "--comment") ?? "" });
+    t.states[n] = "OPEN";
+    return "";
+  },
   "issue close": (args, t) => {
     const n = issueNumber(args[2]);
     t.closes.push({ number: n, comment: ghFlag(args, "--comment") ?? "" });
@@ -81,8 +92,8 @@ const GH_HANDLERS = {
   },
 };
 
-function fakeGh({ issues = [], blocked = {}, blockers = {}, states = {}, failView = [], failClose = [], failCreate = false, failComment = [], failEdit = [], comments = [], children = [], subIssues = {}, failSearch = false, failSubIssues = false } = {}) {
-  const t = { children, subIssues, failSearch, failSubIssues, issues, blocked, blockers, states, failView, failClose, failCreate, failComment, failEdit, calls: [], closes: [], creates: [], comments: [...comments], edits: [] };
+function fakeGh({ issues = [], blocked = {}, blockers = {}, states = {}, failView = [], failClose = [], failCreate = false, failComment = [], failEdit = [], comments = [], children = [], subIssues = {}, parents = {}, failSearch = false, failSubIssues = false } = {}) {
+  const t = { parents, children, subIssues, failSearch, failSubIssues, issues, blocked, blockers, states, failView, failClose, failCreate, failComment, failEdit, calls: [], closes: [], reopens: [], creates: [], comments: [...comments], edits: [] };
   const gh = async (args) => {
     t.calls.push(args);
     const handle = GH_HANDLERS[args[0] === "issue" ? `${args[0]} ${args[1]}` : args[0]];
@@ -91,6 +102,7 @@ function fakeGh({ issues = [], blocked = {}, blockers = {}, states = {}, failVie
   };
   gh.calls = t.calls;
   gh.closes = t.closes;
+  gh.reopens = t.reopens;
   gh.creates = t.creates;
   gh.comments = t.comments;
   gh.edits = t.edits;

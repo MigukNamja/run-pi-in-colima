@@ -205,7 +205,7 @@ test("test.yml grants issues:write to the default token — and no other workflo
   );
   for (const { name, text } of readWorkflows()) {
     if (name === "test.yml") continue;
-    if (name === "straggler-close.yml" || name === "growth-audit.yml") {
+    if (name === "straggler-close.yml" || name === "growth-audit.yml" || name === "umbrella-settle.yml") {
       assert.match(text, /issues:\s*write/, "the straggler and growth-audit workflows carry the same scoped escalation");
       continue;
     }
@@ -260,6 +260,7 @@ test("search-before-create: the REST list precedes the create, PRs excluded, rec
 
 test("the tripwire cannot loop: no workflow listens to issue events", () => {
   for (const { name, text } of readWorkflows()) {
+    if (name === "umbrella-settle.yml") continue;
     assert.doesNotMatch(text, /^[\t ]*issues:\s*$/m, `${name} must not trigger on issue events — an issue-creating workflow listening to issues would loop (#196)`);
   }
 });

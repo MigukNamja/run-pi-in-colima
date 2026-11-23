@@ -2,9 +2,11 @@ import { execFileSync } from "node:child_process";
 import { landedIssueNumbers } from "./afkq-setup.mjs";
 import { settledAtPick } from "./afkq-banner.mjs";
 
-const HOLD_LABELS = ["do-not-close", "hold"];
+export const UMBRELLA_LABEL = "umbrella";
+export const HOLD_LABELS = ["do-not-close", "hold"];
 const PAGE = 100;
-const MAX_DEPTH = 3;
+export const MAX_DEPTH = 3;
+const WONT = new Set(["NOT_PLANNED", "DUPLICATE"]);
 const STEP = /\(step (\d+) of (\d+)\)/i;
 const UNCHECKED = /^\s*[-*]\s+\[ \]/m;
 const firstLine = (body) => String(body ?? "").split(/\r?\n/, 1)[0];
@@ -49,7 +51,9 @@ export function stepGap(children) {
 }
 
 async function childDone({ gh, landedSet, child, depth }) {
-  if (child.state !== "CLOSED" || child.reason !== "COMPLETED") return false;
+  if (child.state !== "CLOSED") return false;
+  if (WONT.has(child.reason)) return true;
+  if (child.reason !== "COMPLETED") return false;
   if (landedSet.has(child.number)) return true;
   if (depth >= MAX_DEPTH) return false;
   const grand = await childrenOf(gh, child.number);
@@ -60,6 +64,7 @@ async function childDone({ gh, landedSet, child, depth }) {
 async function problemsOf({ gh, landedSet, children, body }) {
   const found = [];
   for (const c of children) {
+    if (WONT.has(c.reason)) continue;
     if (c.reason !== "COMPLETED") found.push(`#${c.number} is closed as ${c.reason ? c.reason.toLowerCase().replace("_", " ") : "unknown"}, not completed`);
     else if (!(await childDone({ gh, landedSet, child: c, depth: 1 }))) found.push(`#${c.number} has no \`#${c.number}:\` commit on the host branch`);
   }
@@ -88,20 +93,25 @@ function landing(root, n) {
   return sha ? `commit \`${sha}\`` : "closed umbrella";
 }
 
-const childLine = (root) => (c) => `- #${c.number} closed ${c.closedAt ?? "(time unknown)"} — ${landing(root, c.number)}`;
-const numbers = (list) => list.map((c) => `#${c.number}`).join(", ");
+const childLine = (root) => (c) => `- #${c.number} closed ${c.closedAt ?? "(time unknown)"} — ${WONT.has(c.reason) ? `closed as ${c.reason.toLowerCase().replace("_", " ")}` : landing(root, c.number)}`;
+export const numbers = (list) => list.map((c) => `#${c.number}`).join(", ");
+
+export const closeEvidence = (root, children, by) => ["Every child of this umbrella ticket is done — closed as completed with its `#<n>:` commit on the host branch, or closed as not planned:", "", ...children.map(childLine(root)), "", `(closed by ${by}: an umbrella has no commits of its own, so the evidence is each child's landing; \`do-not-close\` or \`hold\` withholds this)`].join("\n");
+
+export const handOffBody = (lead, children, problems, tail = "Relabeled `ready-for-human` — close it or set `umbrella` again once settled.") => [`${lead}: ${problems.join("; ")}.`, "", `Children: ${numbers(children)}.`, "", tail].join("\n");
 
 async function closeUmbrella({ gh, root, state, issue, n, children, errOut }) {
-  const body = ["Every child of this umbrella ticket is done — closed as completed with its `#<n>:` commit on the host branch:", "", ...children.map(childLine(root)), "", "(closed by the launcher's pick: an umbrella has no commits of its own, so the evidence is each child's landing; `do-not-close` or `hold` withholds this)"].join("\n");
+  const body = closeEvidence(root, children, "the launcher's pick");
   await gh(["issue", "close", String(n), "--comment", body]);
   settledAtPick({ state, errOut, n, title: issue.title, glyph: "✓", detail: "every child done" });
   errOut.write(`AFK queue: umbrella #${n} — every child done (${numbers(children)}) — closed at pick, no session started.\n`);
 }
 
 async function handOffUmbrella({ gh, state, issue, n, children, problems, errOut }) {
-  const body = [`The AFK pick found this umbrella ticket \`ready-for-agent\` with every child closed, but did not close it: ${problems.join("; ")}.`, "", `Children: ${numbers(children)}.`, "", "Relabeled `ready-for-human` — close it or set `ready-for-agent` again once settled."].join("\n");
+  const body = handOffBody("The AFK pick found this umbrella ticket with every child closed, but did not close it", children, problems);
   await gh(["issue", "comment", String(n), "--body", body]);
   await gh(["issue", "edit", String(n), "--add-label", "ready-for-human", "--remove-label", "ready-for-agent"]);
+  if ((issue.labels ?? []).some((l) => (l.name ?? l) === UMBRELLA_LABEL)) await gh(["issue", "edit", String(n), "--remove-label", UMBRELLA_LABEL]);
   settledAtPick({ state, errOut, n, title: issue.title, glyph: "⏸", detail: `relabeled ready-for-human (${problems.join("; ")})` });
   errOut.write(`AFK queue: umbrella #${n} — children ${numbers(children)} closed but ${problems.join("; ")} — relabeled ready-for-human, not closed.\n`);
 }

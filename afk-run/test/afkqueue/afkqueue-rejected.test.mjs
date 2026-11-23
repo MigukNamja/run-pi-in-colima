@@ -76,7 +76,7 @@ test("#483 drained-queue repair: a tracker query failure ends the sweep quietly 
   try {
     let listCalls = 0;
     const flaky = async (args) => {
-      if (args[0] === "issue" && args[1] === "list" && !args.includes("all") && ++listCalls > 3) throw new Error("gh: flake");
+      if (args[0] === "issue" && args[1] === "list" && !args.includes("all") && ++listCalls > 5) throw new Error("gh: flake");
       return fakeGh({ issues: [{ number: 260, title: "a" }] })(args);
     };
     const run = fakeRun(h, [(p) => h.commitStaging(`#${p.match(/\*\*Ticket #(\d+):/)[1]}: work`)]);

@@ -46,8 +46,14 @@ async function skippedBeforeBlockers(issue, { sets, landedSet, onLanded }) {
   return held || landedSet.has(issue.number) || String(issue.title ?? "").startsWith(MERGE_BLOCKED_TITLE);
 }
 
+async function openWorkQueue(gh, onUmbrella) {
+  for (const umbrella of await ghIssueList(gh, "umbrella")) await onUmbrella?.(umbrella);
+  const carriesUmbrella = (i) => (i.labels ?? []).some((l) => (l.name ?? l) === "umbrella");
+  return (await ghIssueList(gh)).filter((i) => !carriesUmbrella(i)).sort((a, b) => a.number - b.number);
+}
+
 export async function pickNext(gh, { repoRoot, tried = new Set(), landed = null, staged = new Set(), parked = new Set(), skipped = null, onLanded = null, onUmbrella = null, humanOnly = false, errOut = process.stderr } = {}) {
-  const open = (await ghIssueList(gh)).sort((a, b) => a.number - b.number);
+  const open = await openWorkQueue(gh, onUmbrella);
   if (open.length === 0) return { picked: false, reason: "queue drained" };
   const landedSet = landed ?? landedIssueNumbers(repoRoot);
   const refuses = scopeFilter({ gh, humanOnly, repoRoot, tried, errOut });

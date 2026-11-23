@@ -20,8 +20,8 @@ export function makeGh({ ghToken, repoRoot, ghBin = "gh", timeoutMs = GH_TIMEOUT
   };
 }
 
-export async function ghIssueList(gh) {
-  const raw = await gh(["issue", "list", "--state", "open", "--label", "ready-for-agent", "--limit", "100", "--json", "number,title,body,comments"]);
+export async function ghIssueList(gh, label = "ready-for-agent") {
+  const raw = await gh(["issue", "list", "--state", "open", "--label", label, "--limit", "100", "--json", "number,title,body,comments,labels"]);
   const parsed = JSON.parse(raw);
   if (!Array.isArray(parsed)) throw new Error("gh issue list did not return a JSON array");
   return parsed;

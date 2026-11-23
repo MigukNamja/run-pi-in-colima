@@ -568,7 +568,7 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 
 <a name="umbrella-ticket-876"></a>
 
-**umbrella ticket (#876)** — A `ready-for-agent` ticket that has children (GitHub sub-issues, or issues whose body's first line starts `Part of #N`) and no work of its own. The pick (`afkq/afkq-umbrella.mjs`) never starts a session on one: an open child skips it, all children done closes it, unclear evidence relabels it `ready-for-human`, a failed lookup changes nothing. Source: #876.
+**umbrella ticket (#876)** — An `umbrella`-labelled (formerly `ready-for-agent`) ticket that has children (GitHub sub-issues, or issues whose body's first line starts `Part of #N`) and no work of its own. The pick (`afkq/afkq-umbrella.mjs`) never starts a session on one: an open child skips it, all children done closes it, unclear evidence relabels it `ready-for-human`, a failed lookup changes nothing. Source: #876.
 
 <a name="wayfinder-label"></a>
 
