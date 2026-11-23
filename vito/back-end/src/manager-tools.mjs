@@ -1,3 +1,5 @@
+import { MANAGER_TOKEN_HEADER } from "./server-replies.mjs";
+
 const TEXT = { type: "string", minLength: 1 };
 
 export const MANAGER_TOOLS = [
@@ -23,7 +25,7 @@ export function createToolCaller({ baseUrl, managerId, managerToken, fetchImpl =
     const url = `${baseUrl}/api/vito/managers/${encodeURIComponent(managerId)}/${tool.route}`;
     const res = await fetchImpl(url, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-vito-manager-token": managerToken },
+      headers: { "content-type": "application/json", [MANAGER_TOKEN_HEADER]: managerToken },
       body: JSON.stringify(args),
     });
     const text = await res.text();

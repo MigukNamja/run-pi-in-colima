@@ -38,7 +38,7 @@ export function serveStdio(handle, input = process.stdin, output = process.stdou
       output.write(`${JSON.stringify(failure(null, -32700, "parse error"))}\n`);
       return;
     }
-    const response = await handle(message);
+    const response = await handle(message).catch((e) => failure(message.id ?? null, -32603, e.message));
     if (response) output.write(`${JSON.stringify(response)}\n`);
   });
   return rl;
