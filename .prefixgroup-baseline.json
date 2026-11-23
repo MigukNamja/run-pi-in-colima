@@ -2,8 +2,6 @@
   "entries": [
     ".github/scripts/test/noegress",
     ".github/scripts/test/verifylocal",
-    "afk-run/test/lock/afklock",
-    "afk-run/test/afkqueue/afkqueue",
     "bin/lib/ccnscanlib/test/ccnscan",
     "bin/lib/test/envcheck",
     "bin/lib/test/gitleakspin",
