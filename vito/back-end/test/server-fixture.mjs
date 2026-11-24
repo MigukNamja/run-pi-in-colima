@@ -39,7 +39,7 @@ export async function waitFor(predicate, what) {
   throw new Error(`timed out waiting for ${what}`);
 }
 
-export function makeSteward({ mode = "ok", preflight = null, runsDir = null } = {}) {
+export function makeSteward({ mode = "ok", preflight = null, runsDir = null, managerTurn } = {}) {
   const runs = runsDir ?? mkdtempSync(join(tmpdir(), "steward-srv-"));
   const dir = mkdtempSync(join(tmpdir(), "steward-srv-bin-"));
   const fakeChild = join(dir, "fake-child.mjs");
@@ -54,7 +54,7 @@ export function makeSteward({ mode = "ok", preflight = null, runsDir = null } = 
     out: sink(),
     err: sink(),
   });
-  return createSteward({ port: 0, runsDir: runs, repoRoot: runs, fixturesDir: REAL_FIXTURES, supervisor });
+  return createSteward({ port: 0, runsDir: runs, repoRoot: runs, fixturesDir: REAL_FIXTURES, supervisor, managerTurn });
 }
 
 export function seedRecord(runsDir, id, status, extra = {}) {

@@ -13,6 +13,7 @@ import { autoLandRun } from "./land-auto.mjs";
 import { handleStart } from "./server-start.mjs";
 import { StewardHttpError, Supervisor } from "./supervisor.mjs";
 import { appendItem, replaceItem } from "./promptbox-store.mjs";
+import { createManagerTurns } from "./manager-turns.mjs";
 import { listRunRows } from "./runs.mjs";
 
 export { stewardConfig } from "./server-config.mjs";
@@ -34,7 +35,8 @@ export function createSteward(options = {}) {
   const streams = new Set();
   const ctx = { config, supervisor, streams, startedAt: new Date().toISOString(), token: randomBytes(32).toString("hex"), managerToken: options.managerToken ?? randomBytes(32).toString("hex"), closed: false };
   live = ctx;
-  const cockpit = createCockpit({ config, supervisor, streams, startedAt: ctx.startedAt, unmatchedLog: config.unmatchedLog });
+  const managerTurn = options.managerTurn ?? createManagerTurns({ baseUrl: () => `http://127.0.0.1:${ctx.server.address().port}`, managerToken: ctx.managerToken });
+  const cockpit = createCockpit({ config, managerTurn, supervisor, streams, startedAt: ctx.startedAt, unmatchedLog: config.unmatchedLog });
   const server = createServer((req, res) => {
     handleRequest(req, res, ctx, cockpit).catch((e) => failRequest(res, e));
   });

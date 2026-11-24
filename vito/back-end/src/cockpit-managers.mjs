@@ -61,7 +61,7 @@ async function sendMessage(req, res, ctx, record) {
   if (!body || typeof body.text !== "string" || body.text.trim() === "") return bad(res, 400, "write a message");
   const key = typeof body.idempotencyKey === "string" ? body.idempotencyKey : undefined;
   const { item } = appendItem(ctx.config.runsDir, record.id, { kind: "chat", body: { role: "user", text: body.text.trim() }, idempotencyKey: key });
-  ctx.managerTurn?.submit(body.text.trim()).catch(() => {});
+  ctx.managerTurn?.submit(body.text.trim(), record.id).catch(() => {});
   return replyJson(res, 200, { ok: true, message: messageOf(item), attachments: 0 });
 }
 
@@ -108,7 +108,7 @@ async function answer(req, res, ctx, key) {
   const item = settleQuestion(ctx, key, (at) => ({ answer: text, answeredAt: at }));
   if (!item) return bad(res, 404, `unknown question '${key}'`);
   appendItem(ctx.config.runsDir, item.source.managerId, { kind: "chat", body: { role: "user", text } });
-  ctx.managerTurn?.submit(text).catch(() => {});
+  ctx.managerTurn?.submit(text, item.source.managerId).catch(() => {});
   return replyJson(res, 200, { ok: true, item });
 }
 

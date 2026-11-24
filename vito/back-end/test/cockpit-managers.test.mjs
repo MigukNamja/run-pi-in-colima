@@ -20,7 +20,7 @@ async function rig(options = {}) {
   seedRecord(runs, "m1", "running", { task: "Watch the repo\nmore" });
   const steward = "managersEnabled" in options
     ? createSteward({ port: 0, runsDir: runs, repoRoot: runs, fixturesDir: REAL_FIXTURES, supervisor: stubSupervisor(), ...options })
-    : makeSteward({ runsDir: runs });
+    : makeSteward({ runsDir: runs, managerTurn: { submit: async () => {} } });
   const { port } = await steward.listen();
   return { runs, steward, port };
 }

@@ -4,10 +4,11 @@ import { existsSync, mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import { makeSteward, seedRecord, waitFor } from "./server-fixture.mjs";
+import { makeSteward, request, seedRecord, waitFor } from "./server-fixture.mjs";
 import { createToolCaller, MANAGER_TOOLS, toolDescriptors } from "../src/manager-tools.mjs";
 import { createForwarder, serveStdio } from "../src/manager-mcp.mjs";
 import { ManagerTurn } from "../src/manager-turn.mjs";
+import { createManagerTurns } from "../src/manager-turns.mjs";
 import { createMockAgent, dryRunRequested } from "../src/manager-mock-agent.mjs";
 import { readItems } from "../src/promptbox-store.mjs";
 import { readFileSync } from "node:fs";
@@ -197,4 +198,26 @@ test("a usage-limit turn is parked with a notice and resumes exactly once after 
   assert.equal(agent.attempts, 2);
   assert.equal(timers.length, 1);
   assert.deepEqual(executed, ["one"]);
+});
+
+test("posting a manager message through the production steward yields an assistant reply", async () => {
+  const runs = mkdtempSync(join(tmpdir(), "manager-reply-"));
+  const steward = makeSteward({ runsDir: runs, mode: "hang" });
+  const { port } = await steward.listen();
+  seedRecord(runs, "m1", "running");
+  try {
+    const res = await request(port, "POST", "/api/v1/workspace/managers/m1/messages", { headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "hello manager" }) });
+    assert.equal(res.status, 200);
+    await waitFor(() => readItems(runs, "m1").some((row) => row.body?.role === "assistant"), "assistant reply");
+  } finally {
+    await steward.close();
+  }
+});
+
+test("createManagerTurns keeps one turn runner per manager", async () => {
+  const sayings = [];
+  const turns = createManagerTurns({ baseUrl: () => "http://127.0.0.1:1", managerToken: "t", agent: { run: async ({ message }) => void sayings.push(message) } });
+  await turns.submit("a", "m1");
+  await turns.submit("b", "m2");
+  assert.deepEqual(sayings, ["a", "b"]);
 });
