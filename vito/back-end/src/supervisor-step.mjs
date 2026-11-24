@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { startGateway } from "../agent-gateway/src/gateway.mjs";
 import { createRunClone, fetchRunBranch } from "../../orchestrator/src/handback.mjs";
 import { readRunRecord, transitionRunRecord, writeRunRecord, TERMINAL_STATUSES } from "../../orchestrator/src/run-record.mjs";
-import { runGit } from "../../orchestrator/src/spawn-git.mjs";
 import { stepContainerName } from "./runner/runner-args.mjs";
 import { startStepRunner } from "./runner/runner-launch.mjs";
 import { wireChild } from "./supervisor-child.mjs";
@@ -20,8 +19,7 @@ function placeFor(runsDir, record) {
 
 async function prepareClone({ repoRoot, record, cloneDir, deps }) {
   const base = record.baseCommit ?? record.request?.base ?? "HEAD";
-  await (deps.createClone ?? createRunClone)({ repoRoot, dest: cloneDir });
-  await (deps.createBranch ?? ((dir, b, from) => runGit(["checkout", "-b", b, from], dir)))(cloneDir, record.branch, base);
+  await (deps.createClone ?? createRunClone)({ repoRoot, dest: cloneDir, branch: record.branch, base });
 }
 
 function wireChat(handle, { resume, task }) {

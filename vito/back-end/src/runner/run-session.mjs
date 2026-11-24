@@ -5,7 +5,7 @@ import { EventLog } from "../../../orchestrator/src/events.mjs";
 import { cancelIfLive, createRunRecord, readRunRecord, transitionRunRecord, writeRunRecord } from "../../../orchestrator/src/run-record.mjs";
 import { createRunClone } from "../../../orchestrator/src/handback.mjs";
 import { extractSessionId } from "../../../orchestrator/src/spawn-pi.mjs";
-import { resolveBaseBranch, runGit } from "../../../orchestrator/src/spawn-git.mjs";
+import { resolveBaseBranch } from "../../../orchestrator/src/spawn-git.mjs";
 import { runGatewayHandlers } from "./run-gateway.mjs";
 import { startStepRunner } from "./runner-launch.mjs";
 
@@ -23,8 +23,7 @@ async function prepareClone({ repoRoot, runDir, runId, base }) {
   const resolved = await resolveBaseBranch(repoRoot, base);
   const cloneDir = join(runDir, "clone");
   rmSync(cloneDir, { recursive: true, force: true });
-  await createRunClone({ repoRoot, dest: cloneDir });
-  await runGit(["checkout", "--quiet", "-b", `vito/${runId}`, resolved.baseCommit], cloneDir);
+  await createRunClone({ repoRoot, dest: cloneDir, branch: `vito/${runId}`, base: resolved.baseCommit });
   return { resolved, cloneDir };
 }
 

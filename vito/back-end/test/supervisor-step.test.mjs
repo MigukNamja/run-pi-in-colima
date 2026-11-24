@@ -12,7 +12,7 @@ import { MANAGER_TOKEN_HEADER } from "../src/server-replies.mjs";
 import { request, seedRecord, waitFor } from "./server-fixture.mjs";
 import { sink } from "./supervisor-fixture.mjs";
 
-function rig({ createClone } = {}) {
+function rig({ createClone, cloneArgs } = {}) {
   const runs = mkdtempSync(join(tmpdir(), "step-sup-"));
   const models = join(runs, "models.json");
   const calls = [];
@@ -30,8 +30,7 @@ function rig({ createClone } = {}) {
   const launcher = createStepLauncher({
     repoRoot: runs, runsDir: runs, modelsJson: models, gateway, uid: 1, gid: 1, steerPollMs: 10,
     deps: {
-      createClone: createClone ?? (async ({ dest }) => mkdirSync(join(dest, ".git"), { recursive: true })),
-      createBranch: async () => {},
+      createClone: createClone ?? (async (a) => (cloneArgs?.push(a), mkdirSync(join(a.dest, ".git"), { recursive: true }))),
       fetchBranch: async () => calls.push("handback"),
       runDocker: (a) => calls.push(a.join(" ")),
       runner: { startProxy: async () => ({ network: "rpi-proxy-zz", teardown: async () => calls.push("proxy-teardown") }), spawnImpl, runDocker: (a) => calls.push(a.join(" ")) },
@@ -66,6 +65,24 @@ test("#1053 a run starts through the step runner and a task-message reaches the 
     assert.ok(calls.includes("handback"));
     assert.ok(calls.includes(`rm -f vito-step-${id}`));
     assert.deepEqual(revoked, [id]);
+  } finally {
+    await steward.close();
+  }
+});
+
+test("#1055 the run clone is made on the run branch at the base and is kept after a cancel and still gets its handback fetch", async () => {
+  const cloneArgs = [];
+  const { runs, steward, supervisor, children, calls, read } = rig({ cloneArgs });
+  try {
+    const id = supervisor.start("do it");
+    await waitFor(() => read(id).status === "running", "running");
+    assert.equal(cloneArgs[0].branch, `vito/${id}`);
+    assert.equal(cloneArgs[0].base, "HEAD");
+    supervisor.cancel(id);
+    children[0].emit("exit", 143, null);
+    await waitFor(() => read(id).status === "cancelled", "cancelled");
+    assert.ok(calls.includes("handback"));
+    assert.ok(existsSync(join(runs, id, "clone", ".git")));
   } finally {
     await steward.close();
   }
