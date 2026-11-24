@@ -38,7 +38,7 @@ test("#1045 the only mounts are the clone and session dir writable, models.json 
   const { base } = fixture();
   const vols = buildStepRunArgs(base).flatMap((a, i, all) => (all[i - 1] === "-v" ? [a] : []));
   assert.equal(vols.length, 4);
-  assert.ok(vols[0].endsWith(":/work") && vols[1].endsWith(":/sess") && vols[2].endsWith("/.pi/agent/models.json:ro") && vols[3].endsWith(`${STEP_WRAP_PATH}:ro`));
+  assert.ok(vols[0].endsWith(":/work") && vols[1].endsWith(":/sess") && vols[2].endsWith("/opt/vito/models.json:ro") && vols[3].endsWith(`${STEP_WRAP_PATH}:ro`));
 });
 
 test("#1045 only the gateway url and token cross into the container env, never a credential", () => {

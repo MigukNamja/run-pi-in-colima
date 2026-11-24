@@ -1,5 +1,10 @@
 #!/bin/sh
 out=/sess/handback.bundle
+models=/opt/vito/models.json
+
+if [ -f "$models" ]; then
+  mkdir -p "$HOME/.pi/agent" && cp "$models" "$HOME/.pi/agent/models.json"
+fi
 
 bundle() {
   git -C /work bundle create "$out.tmp" --all >/dev/null 2>&1 && mv -f "$out.tmp" "$out"

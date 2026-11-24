@@ -4,7 +4,7 @@ import { assertMountsSafe } from "./runner-mountguard.mjs";
 export const STEP_WORKDIR = "/work";
 export const STEP_SESSION_DIR = "/sess";
 export const STEP_HOME = "/home/agent";
-export const STEP_MODELS_PATH = `${STEP_HOME}/.pi/agent/models.json`;
+export const STEP_MODELS_PATH = "/opt/vito/models.json";
 export const STEP_WRAP_PATH = "/opt/vito/step-wrap.sh";
 export const HANDBACK_BUNDLE = "handback.bundle";
 const WRAP_HOST_PATH = fileURLToPath(new URL("../step-wrap.sh", import.meta.url));
