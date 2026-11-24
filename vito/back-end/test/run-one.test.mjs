@@ -153,3 +153,31 @@ test("#1056 a cancelled or failed run does not run the checks", async () => {
   await done;
   assert.equal(d.checkCalls.length, 0);
 });
+
+test("#1057 attachments are staged, mounted read-only through the guard, and named in the prompt", async () => {
+  const r = repo();
+  const d = fakeDocker();
+  const src = join(r.root, "note.txt");
+  writeFileSync(src, "hello");
+  const prompts = [];
+  const spawn = d.deps.spawnImpl;
+  d.deps.spawnImpl = (...a) => {
+    const child = spawn(...a);
+    child.stdin.on("data", (b) => prompts.push(String(b)));
+    return child;
+  };
+  assert.equal(await run(r, d, ["--attachment", src]), 0);
+  const staged = join(r.runsDir, "r1", "attachments");
+  assert.ok(d.spawned[0].args.includes(`${staged}:/home/agent/attachments:ro`));
+  assert.equal(readFileSync(join(staged, "note.txt"), "utf8"), "hello");
+  assert.match(prompts.join(""), /mounted read-only at \/home\/agent\/attachments:\\n- \/home\/agent\/attachments\/note\.txt/);
+  assert.match(prompts.join(""), /write the thing/);
+  assert.deepEqual(record(r).attachments.map((a) => a.name), ["note.txt"]);
+});
+
+test("#1057 a run without attachments mounts nothing extra and sends the bare task", async () => {
+  const r = repo();
+  const d = fakeDocker();
+  await run(r, d);
+  assert.ok(!d.spawned[0].args.some((a) => a.includes("/home/agent/attachments")));
+});
