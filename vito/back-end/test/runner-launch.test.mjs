@@ -151,3 +151,13 @@ test("#1046 a run chat message reaches the containerised agent as a steering pro
     await gateway.stop();
   }
 });
+
+import { attachRpcChat } from "../src/runner-chat.mjs";
+
+test("#1046 the chat bridge refuses to write once the child's stdin has ended", () => {
+  const stdin = new PassThrough();
+  const chat = attachRpcChat({ stdin, stdout: new PassThrough() });
+  assert.equal(chat.steer("a"), true);
+  chat.close();
+  assert.equal(chat.steer("b"), false);
+});
