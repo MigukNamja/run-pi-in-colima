@@ -42,7 +42,7 @@ When started as a process (`node vito/back-end/src/server.mjs`) the steward requ
 
 ## Sandboxed step runner
 
-`src/runner-*.mjs` runs one Vito step agent as `pi --mode rpc` over piped stdio in a locked-down container (#1045):
+`src/runner/runner-*.mjs` runs one Vito step agent as `pi --mode rpc` over piped stdio in a locked-down container (#1045):
 
 - **Network**: `startStepRunner` starts the credential-proxy sidecar on an `--internal` per-run network with a `gateway` listener (`llmproxy:4410` → the run's loopback agent gateway, path-allowlisted to the gateway routes, source-pinned to the subnet). The steward listener is not requested, so no steward route is reachable. `vmguard` keeps capping the container because it sits on that run network.
 - **Container**: host uid/gid, `--cap-drop ALL`, `no-new-privileges`, read-only root, tmpfs `/tmp` and `$HOME`, pid and memory caps. pi starts with `--no-extensions --no-skills --no-prompt-templates --no-themes --no-mcp`. Env allowlist: the gateway URL and the per-run token; no provider key or forwarded credential.
