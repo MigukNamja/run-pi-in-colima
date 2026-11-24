@@ -23,15 +23,11 @@ When work requires steps only the human can run, hand over a **script**: **consu
 - **Prove the step is theirs, then fingerprint both machines** — the workspace is the host tree mounted rw (one git dir), so a step "on their Mac" is often already done here: `git log -1` first.
 - **Budget every handoff: ≤2 steps, ~1 minute of human time.** Longer procedures split into sequential handoffs (the next lands when the results come back) or become a `wizard` script. Completed steps are recorded on the ticket, never re-listed; the paste-back list is ≤6 items.
 
-## An interactive session ends at merge
-
-**End an interactive session at its first landed merge.** Host validation is a new session. AFK runs are exempt.
+## Merging in interactive sessions
 
 - **Ready to merge:** run `VERIFY_BASE=$(git merge-base main HEAD) VERIFY_HEAD=HEAD bash .github/scripts/verify-local.sh --only health --only reachability --only filelength --only complexity --strict` once and report the verdict; editing stays lenient.
 
 - **The brief is a handoff, not a farewell.** Post it as a ticket comment — it carries what landed (shas), what to run, and what "green" means, so the next session starts from evidence instead of this transcript.
-- **The next task belongs to the next session**, however small it looks from inside the context that merged.
-- **A verified branch is merged, not offered** — asking the human to approve the merge turns a finished ticket into a waiting room.
 
 ## The advisor trigger counts failure density
 
@@ -56,7 +52,7 @@ Lead with a **plain-language framing** before any options: name the situation in
 
 ## Agent skills
 
-- **Issue tracker** — GitHub Issues on `MigukNamja/run-pi-in-colima`, via the `gh` CLI. A ticket's commits carry `#<n>: <what changed>` subjects and the launcher's closure parses them; `gh issue close` is forbidden in session prompts. See `docs/agents/issue-tracker.md` for the straggler check and the triage labels.
+- **Issue tracker** — GitHub Issues on `MigukNamja/run-pi-in-colima`, via the `gh` CLI. A ticket's commits carry `#<n>: <what changed>` subjects and the launcher's closure parses them. See `docs/agents/issue-tracker.md` for the straggler check and the triage labels.
 - **Domain docs** — single-context: one `GLOSSARY.md` at the repo root. See `docs/agents/domain.md`.
 - **Prompt prefix cost** — what one session's prompt prefix costs and what each lever would save: [`docs/agents/prefill.md`](docs/agents/prefill.md#the-lever-table).
 - **Architecture map** — `docs/architecture/domain-map.md` is the entry point. A service folder's `README.md` is authoritative over the map's summary; [`docs/architecture/host-tree.md`](docs/architecture/host-tree.md) and [`docs/architecture/scaffold-payload.md`](docs/architecture/scaffold-payload.md) carry the one-line purposes.
