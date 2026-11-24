@@ -36,7 +36,7 @@ export function postClarify(runsDir, managerId, body) {
 }
 
 export function applyDefaults(task, questions, reply) {
-  const answers = isAccept(reply) ? questions.map((q) => q.default) : [reply];
-  const lines = questions.map((q, i) => `- ${q.question} ${answers[i] ?? q.default}`);
-  return `${task}\n\nClarified:\n${lines.join("\n")}`;
+  const lines = questions.map((q) => `- ${q.question} ${q.default}`);
+  const note = isAccept(reply) ? "" : `\n\nUser reply (overrides the defaults where it conflicts):\n${reply}`;
+  return `${task}\n\nClarified with defaults:\n${lines.join("\n")}${note}`;
 }
