@@ -1,4 +1,5 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
@@ -53,7 +54,17 @@ export function ghrwConfig(keys, upstream = {}) {
   return haproxyConfig({ providers: {} }, keys, { github: { ...upstream, tokenName: GH_RW_TOKEN_NAME, denies: GH_RW_DENIES } });
 }
 
-export function ghrwClientEnv(caPath = GH_RW_CA_SANDBOX_PATH) {
+export function repoSlugFromRemote(url) {
+  const m = /^(?:https?:\/\/[^/]+\/|ssh:\/\/[^/]+\/|[^@/\s]+@[^:/\s]+:)([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/.exec(String(url ?? "").trim());
+  return m ? m[1] : "";
+}
+
+export function currentRepoSlug(cwd = process.cwd()) {
+  const r = spawnSync("git", ["-C", cwd, "remote", "get-url", "origin"], { encoding: "utf8" });
+  return r.status === 0 ? repoSlugFromRemote(r.stdout) : "";
+}
+
+export function ghrwClientEnv(caPath = GH_RW_CA_SANDBOX_PATH, repo = "") {
   const entries = [
     ...GITHUB_URL_FORMS.map((from) => [`url.${GH_RW_ORIGIN}.insteadOf`, from]),
     [`http.${GH_RW_ORIGIN}.sslCAInfo`, caPath],
@@ -67,6 +78,7 @@ export function ghrwClientEnv(caPath = GH_RW_CA_SANDBOX_PATH) {
     GIT_TERMINAL_PROMPT: "0",
     GIT_CONFIG_COUNT: String(entries.length),
   };
+  if (repo) env.GH_REPO = repo;
   entries.forEach(([k, v], i) => {
     env[`GIT_CONFIG_KEY_${i}`] = k;
     env[`GIT_CONFIG_VALUE_${i}`] = v;
@@ -134,7 +146,7 @@ export async function startGhRwSidecar(runDocker, { storeDir, keys, network, run
     const verdict = await waitUntilRunning(runDocker, name);
     if (verdict) throw new ProxyConfigError(await describeFailedStart(runDocker, name, configDir, verdict, image ?? HAPROXY_IMAGE));
     assertGhRwMembership(runDocker, name, internal ? [network, "bridge"] : [network]);
-    return { container: name, caFile, env: ghrwClientEnv(), mounts: ghrwMounts(caFile), teardown };
+    return { container: name, caFile, env: ghrwClientEnv(GH_RW_CA_SANDBOX_PATH, currentRepoSlug()), mounts: ghrwMounts(caFile), teardown };
   } catch (e) {
     await teardown();
     throw e;

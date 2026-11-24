@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { deriveStoreFromModels, haproxyConfig, loadKeys, startProxyLifecycle, GH_RW_TOKEN_NAME, ghrwClientEnv, ghrwConfig, loadGhRwKeys } from "../../src/proxylifecycle/proxylifecycle.mjs";
+import { deriveStoreFromModels, haproxyConfig, loadKeys, startProxyLifecycle, GH_RW_TOKEN_NAME, ghrwClientEnv, ghrwConfig, loadGhRwKeys, repoSlugFromRemote } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { GH_RW_DENIES } from "../../src/proxylifecycle/proxylifecycle-ghrw.mjs";
 import { FIXTURE_MODELS, fakeDockerFor, tarOf, tempDir, writeStoreDir } from "./proxylifecycle-fixture.mjs";
 
@@ -155,4 +155,14 @@ test("internal run network: the read-write sidecar joins bridge and is allowed e
   const life = await startProxyLifecycle({ storeDir, docker, githubRw: true, internalNetwork: true, noSignalHandlers: true });
   assert.ok(docker.calls.some((c) => c.join(" ").startsWith("network connect bridge rpi-ghrw-")));
   await life.teardown();
+});
+
+test("ghrw client env: GH_REPO names the launch repo, and is absent when none is known", () => {
+  assert.equal(ghrwClientEnv("/ca", "o/r").GH_REPO, "o/r");
+  assert.equal("GH_REPO" in ghrwClientEnv("/ca"), false);
+  for (const url of ["https://github.com/o/r.git", "https://github.com/o/r", "git@github.com:o/r.git", "ssh://git@github.com/o/r.git", "https://ghrwproxy:8443/o/r.git"]) {
+    assert.equal(repoSlugFromRemote(url), "o/r", url);
+  }
+  assert.equal(repoSlugFromRemote(""), "");
+  assert.equal(repoSlugFromRemote("/some/local/path"), "");
 });
