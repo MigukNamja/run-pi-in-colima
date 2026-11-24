@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadFixtureTable } from "./cockpit-corpus.mjs";
 import { answerModels, liveConfig, liveHealth, liveProviderStatus } from "./cockpit-live.mjs";
-import { answerRunRead } from "./cockpit-project.mjs";
+import { answerRunRead, answerRunsIndex, answerRunsList } from "./cockpit-project.mjs";
 import { logUnmatched, replyJson, serveFixtureBytes, serveIdleSse } from "./cockpit-http.mjs";
 import { answerRunsPost } from "./cockpit-runs-post.mjs";
 import { removeStaging } from "./cockpit-attachstage.mjs";
@@ -15,6 +15,7 @@ import { createWorkspaceBus } from "./cockpit-workspace-events.mjs";
 const API_PREFIX = "/api/v1";
 
 const RUNS_POST_PATTERN = /^\/(?:p\/[^/]+\/)?runs$/;
+const RUNS_LIST_PATTERN = /^\/(?:p\/[^/]+\/)?runs$/;
 const RUN_READ_PATTERN = /^\/(?:p\/[^/]+\/)?runs\/([^/]+)$/;
 const TELEMETRY_POST_PATTERN = /^\/telemetry\/(?:page|event|error)$/;
 const SSE_PATTERN = /^\/(?:p\/[^/]+\/)?(?:workspace\/)?(?:events|webhooks\/events)$/;
@@ -24,6 +25,7 @@ function apiSubpath(pathname) {
 }
 
 const LIVE_ROUTE_HEAD = [
+  { method: "GET", kind: "runs-list", match: (path) => (RUNS_LIST_PATTERN.test(path) ? { yieldWhenEmpty: true } : null) },
   ...MANAGER_ROUTES,
   { method: "GET", kind: "live-health", match: (path) => (path === "/health" || path === "/workspace/health" ? {} : null) },
   { method: "GET", kind: "live-config", match: (path) => (path === "/config" ? {} : null) },
@@ -36,6 +38,8 @@ const LIVE_ROUTE_HEAD = [
 ];
 
 const LIVE_ROUTE_TAIL = [
+  { method: "GET", kind: "runs-list", match: (path) => (RUNS_LIST_PATTERN.test(path) ? {} : null) },
+  { method: "GET", kind: "runs-index", match: (path) => (path === "/workspace/runs-index" ? {} : null) },
   { method: "POST", kind: "runs-create", match: (path) => (RUNS_POST_PATTERN.test(path) ? {} : null) },
   { method: "POST", kind: "telemetry-drop", match: (path) => (TELEMETRY_POST_PATTERN.test(path) ? {} : null) },
   { method: "GET", kind: "sse", match: (path) => (SSE_PATTERN.test(path) ? {} : null) },
@@ -106,6 +110,8 @@ const ANSWERS = {
   "live-config": (req, res) => replyJson(res, 200, liveConfig()),
   "live-providers": (req, res, url, ctx) => replyJson(res, 200, liveProviderStatus(ctx)),
   "live-models": (req, res, url, ctx) => answerModels(res, url, ctx),
+  "runs-list": (req, res, url, ctx, hit) => answerRunsList(res, ctx.config.runsDir, hit),
+  "runs-index": (req, res, url, ctx) => answerRunsIndex(res, ctx.config.runsDir),
   "run-read": (req, res, url, ctx, hit) => answerRunRead(res, hit.id, ctx.config.runsDir),
   fixture: (req, res, url, ctx, hit, route) => serveFixtureBytes(res, route.row),
   "runs-create": (req, res, url, ctx) => answerRunsPost(req, res, ctx),
