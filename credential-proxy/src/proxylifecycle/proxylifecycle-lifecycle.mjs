@@ -146,22 +146,29 @@ async function proveEgress(runDocker, probe, { network, store, teardown, contain
   throw new ProxyConfigError("the sandbox egress probe failed: a blocked destination was reachable or an allowed one was not — the AFK egress lines above name each");
 }
 
+function createNetworkAndConfig(runDocker, opts, { store, keys, internal, started, networkName }) {
+  const createNetwork = () => runDocker(["network", "create", ...(internal ? INTERNAL_NETWORK_FLAGS : []), "--label", `${PROXY_LABEL}=${PROXY_LABEL_STAGE}`, "--label", `${PROXY_LABEL_START}=${started}`, networkName]);
+  if (!opts.steward) {
+    const plain = writeGeneratedConfig(store, keys);
+    createNetwork();
+    return plain;
+  }
+  createNetwork();
+  try {
+    return writeGeneratedConfig(store, keys, networkSubnet(runDocker, networkName) || "none");
+  } catch (e) {
+    runDocker(["network", "rm", networkName]);
+    throw e;
+  }
+}
+
 export async function startProxyLifecycle(opts = {}) {
   const storeDir = resolveStoreDir(opts.storeDir);
   const runDocker = opts.docker ?? dockerCli;
   const { store, keys } = loadStoreWithKeys(storeDir);
   const { runId, networkName, containerName, started } = createRunIdentity();
   const internal = Boolean(opts.internalNetwork ?? process.env.RPI_PROXY_INTERNAL_NETWORK);
-  const createNetwork = () => runDocker(["network", "create", ...(internal ? INTERNAL_NETWORK_FLAGS : []), "--label", `${PROXY_LABEL}=${PROXY_LABEL_STAGE}`, "--label", `${PROXY_LABEL_START}=${started}`, networkName]);
-  if (opts.steward) createNetwork();
-  let generated;
-  try {
-    generated = writeGeneratedConfig(store, keys, opts.steward ? networkSubnet(runDocker, networkName) || "none" : null);
-  } catch (e) {
-    if (opts.steward) runDocker(["network", "rm", networkName]);
-    throw e;
-  }
-  if (!opts.steward) createNetwork();
+  const generated = createNetworkAndConfig(runDocker, opts, { store, keys, internal, started, networkName });
   const { configDir, cfgPath, cfgText, github } = generated;
   const teardown = makeTeardown(runDocker, { containerName, networkName, configDir });
   try {
