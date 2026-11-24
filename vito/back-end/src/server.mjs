@@ -13,7 +13,7 @@ import { autoLandRun } from "./land-auto.mjs";
 import { handleStart } from "./server-start.mjs";
 import { StewardHttpError, Supervisor } from "./supervisor.mjs";
 import { appendItem, replaceItem } from "./promptbox-store.mjs";
-import { createManagerTurns } from "./manager-turns.mjs";
+import { createManagerTurns } from "./manager-turn.mjs";
 import { listRunRows } from "./runs.mjs";
 
 export { stewardConfig } from "./server-config.mjs";

@@ -137,7 +137,6 @@ export const JS_MAP = {
   "vito/back-end/src/manager-mcp.mjs": { mode: "direct", owner: "vito/back-end/test/manager-turn", via: "manager-mcp", note: "the stdio forwarder is driven in-process and over streams in the manager-turn suite (#983)" },
   "vito/back-end/src/attention-gate.mjs": { mode: "direct", owner: "vito/back-end/test/attention-gate", via: "attention-gate", note: "the gate runs over seeded run records with an injected clock, issue fetch and submit (#986)" },
   "vito/back-end/src/turnprompt.mjs": { mode: "direct", owner: "vito/back-end/test/manager-turn", via: "turnprompt", note: "the turn prompt's fencing and verbatim attachment are asserted in the manager-turn suite (#984)" },
-  "vito/back-end/src/manager-turns.mjs": { mode: "direct", owner: "vito/back-end/test/manager-turn", via: "manager-turns", note: "the production steward's per-manager turn wiring is posted through in the manager-turn suite (#1031)" },
   "vito/back-end/src/manager-mock-agent.mjs": { mode: "direct", owner: "vito/back-end/test/manager-turn", via: "manager-mock-agent", note: "the dry-run agent drives every manager-turn scenario (#983)" },
   "vito/back-end/src/clarify.mjs": { mode: "direct", owner: "vito/back-end/test/clarify", via: "clarify", note: "a vague dry-run message posts one default-first question batch through the manager route (#1018)" },
   "vito/back-end/src/overlap.mjs": { mode: "direct", owner: "vito/back-end/test/overlap", via: "overlap", note: "the spawn-time overlap warning over seeded in-flight runs and the manager tasks route (#1020)" },
