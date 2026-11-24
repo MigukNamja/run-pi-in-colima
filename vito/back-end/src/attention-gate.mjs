@@ -6,18 +6,23 @@ export const MIN_TURN_GAP_MS = 5 * 60 * 1000;
 export const IDLE_MS = 2 * 60 * 60 * 1000;
 const ATTENTION_STATUSES = ["blocked", "failed", "review", "waiting"];
 
+function idleItem(row, now) {
+  const since = Date.parse(row.updatedAt ?? row.startedAt ?? row.createdAt);
+  if (row.status !== "running" || !Number.isFinite(since) || now - since < IDLE_MS) return [];
+  return [{ key: `idle:${row.id}:${row.startedAt ?? row.createdAt}`, text: `run ${row.id} has been idle for 2 hours: ${row.title}` }];
+}
+
+function statusItem(row, last, primed) {
+  if (!primed || !ATTENTION_STATUSES.includes(row.status) || last === row.status) return [];
+  return [{ key: `status:${row.id}:${row.status}`, text: `run ${row.id} entered ${row.status}: ${row.title}` }];
+}
+
 export function runItems(rows, state, now) {
   const items = [];
   for (const row of rows) {
     const last = state.statuses.get(row.id);
     state.statuses.set(row.id, row.status);
-    if (state.primed && ATTENTION_STATUSES.includes(row.status) && last !== row.status) {
-      items.push({ key: `status:${row.id}:${row.status}`, text: `run ${row.id} entered ${row.status}: ${row.title}` });
-    }
-    const since = Date.parse(row.updatedAt ?? row.startedAt ?? row.createdAt);
-    if (row.status === "running" && Number.isFinite(since) && now - since >= IDLE_MS) {
-      items.push({ key: `idle:${row.id}:${row.startedAt ?? row.createdAt}`, text: `run ${row.id} has been idle for 2 hours: ${row.title}` });
-    }
+    items.push(...statusItem(row, last, state.primed), ...idleItem(row, now));
   }
   return items;
 }
