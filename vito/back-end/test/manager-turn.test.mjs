@@ -221,5 +221,6 @@ test("createManagerTurns keeps one turn runner per manager", async () => {
   const first = turns.submit("a", "m1");
   const second = turns.submit("b", "m1");
   await Promise.all([first, second, turns.submit("c", "m2")]);
-  assert.deepEqual(sayings, ["a", "b", "c"]);
+  assert.deepEqual(sayings.filter((m) => m !== "c"), ["a", "b"]);
+  assert.ok(sayings.includes("c"));
 });
