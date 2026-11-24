@@ -38,7 +38,7 @@ message names the cockpit at `http://127.0.0.1:5173/`.
 
 ## Host-only gate
 
-When started as a process (`node vito/back-end/src/server.mjs`) the steward requires a `x-vito-host-token` header on every request — each route, SSE, the `/api/vito/token` endpoint and the WebSocket upgrade — else `401`. The token is `VITO_STEWARD_HOST_TOKEN` or a fresh 32-byte value, written 0600 to `tmp/vito-steward-host-token`; the vite proxy reads that file and stamps each proxied request, so the browser never holds it and a container (which reaches the loopback listener through the VM gateway) cannot obtain it. An agent-gateway token is refused on every route (`test/host-gate.test.mjs`). `createSteward()` in tests leaves the gate off unless `hostToken` is passed.
+When started as a process (`node vito/back-end/src/server.mjs`) the steward requires a `x-vito-host-token` header on every request — each route, SSE, the `/api/vito/token` endpoint and the WebSocket upgrade — else `401`. The token is a fresh 32-byte value per boot, written 0600 to `tmp/vito-steward-host-token` (or `VITO_STEWARD_HOST_TOKEN_FILE`; the token itself never travels in an environment variable). It must stay outside any path mounted into a step container; the vite proxy reads that file and stamps each proxied request, so the browser never holds it and a container (which reaches the loopback listener through the VM gateway) cannot obtain it. An agent-gateway token is refused on every route (`test/host-gate.test.mjs`). `createSteward()` in tests leaves the gate off unless `hostToken` is passed.
 
 ## Prompt box surface
 

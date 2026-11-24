@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { createServer } from 'node:net'
@@ -31,33 +31,47 @@ let steward: ChildProcess
 let vite: ChildProcess
 let viteBase: string
 let logDir: string
+let hostTokenFile: string
 
-async function waitUntilUp(base: string, what: string, child?: ChildProcess): Promise<void> {
+async function waitUntilUp(base: string, what: string, child?: ChildProcess, headers: Record<string, string> = {}): Promise<void> {
+  let refused = false
   for (let i = 0; i < 200; i++) {
     if (child && child.exitCode !== null) throw new Error(`${what} exited (code ${child.exitCode})`)
     try {
-      const res = await fetch(`${base}/api/v1/health`)
+      const res = await fetch(`${base}/api/v1/health`, { headers })
       if (res.ok) return
+      if (res.status === 401) refused = true
     } catch {}
+    if (refused) throw new Error(`${what} refused the host token`)
     await new Promise((r) => setTimeout(r, 100))
   }
   throw new Error(`${what} never came up`)
 }
 
+async function waitForTokenFile(): Promise<void> {
+  for (let i = 0; i < 100; i++) {
+    if (existsSync(hostTokenFile)) return
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  throw new Error('the steward never wrote its host token')
+}
+
 beforeAll(async () => {
   logDir = mkdtempSync(join(tmpdir(), 'vito-proxy-'))
+  hostTokenFile = join(logDir, 'host-token')
   const stewardPort = await freePort()
   steward = spawn(process.execPath, [STEWARD], {
     cwd: REPO,
-    env: { ...process.env, VITO_STEWARD_PORT: String(stewardPort), VITO_STEWARD_UNMATCHED_LOG: join(logDir, 'cockpit-unmatched.log') },
+    env: { ...process.env, VITO_STEWARD_PORT: String(stewardPort), VITO_STEWARD_HOST_TOKEN_FILE: hostTokenFile, VITO_STEWARD_UNMATCHED_LOG: join(logDir, 'cockpit-unmatched.log') },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
-  await waitUntilUp(`http://127.0.0.1:${stewardPort}`, 'the steward', steward)
+  await waitForTokenFile()
+  await waitUntilUp(`http://127.0.0.1:${stewardPort}`, 'the steward', steward, { 'x-vito-host-token': readFileSync(hostTokenFile, 'utf8').trim() })
   const vitePort = await freePort()
   viteBase = `http://127.0.0.1:${vitePort}`
   vite = spawn(process.execPath, [VITE_BIN, '--port', String(vitePort), '--strictPort', '--host', '127.0.0.1'], {
     cwd: ROOT,
-    env: { ...process.env, VITO_STEWARD_PORT: String(stewardPort) },
+    env: { ...process.env, VITO_STEWARD_PORT: String(stewardPort), VITO_STEWARD_HOST_TOKEN_FILE: hostTokenFile },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   await waitUntilUp(viteBase, 'the vite proxy', vite)

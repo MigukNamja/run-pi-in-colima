@@ -71,11 +71,14 @@ test("a websocket upgrade without the host token is refused", async () => {
   assert.match(reply, /^HTTP\/1\.1 401/);
 });
 
-test("provisioning writes a 0600 file under tmp/ and honours the env override", () => {
+test("provisioning writes a 0600 file under tmp/ and honours the token-file override", () => {
   const dir = mkdtempSync(join(tmpdir(), "host-gate-prov-"));
   const token = provisionHostToken(dir, {});
   assert.equal(token.length, 64);
   assert.equal(readFileSync(hostTokenFile(dir), "utf8").trim(), token);
   assert.equal(statSync(hostTokenFile(dir)).mode & 0o777, 0o600);
-  assert.equal(provisionHostToken(dir, { VITO_STEWARD_HOST_TOKEN: "abc" }), "abc");
+  const elsewhere = join(dir, "other-token");
+  const moved = provisionHostToken(dir, { VITO_STEWARD_HOST_TOKEN_FILE: elsewhere });
+  assert.equal(readFileSync(elsewhere, "utf8").trim(), moved);
+  assert.notEqual(moved, token);
 });

@@ -5,13 +5,13 @@ import { StewardHttpError } from "./supervisor.mjs";
 
 export const HOST_TOKEN_HEADER = "x-vito-host-token";
 
-export function hostTokenFile(repoRoot) {
-  return join(repoRoot, "tmp", "vito-steward-host-token");
+export function hostTokenFile(repoRoot, env = process.env) {
+  return env.VITO_STEWARD_HOST_TOKEN_FILE || join(repoRoot, "tmp", "vito-steward-host-token");
 }
 
 export function provisionHostToken(repoRoot, env = process.env) {
-  const token = env.VITO_STEWARD_HOST_TOKEN || randomBytes(32).toString("hex");
-  const file = hostTokenFile(repoRoot);
+  const token = randomBytes(32).toString("hex");
+  const file = hostTokenFile(repoRoot, env);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, `${token}\n`, { mode: 0o600 });
   chmodSync(file, 0o600);
