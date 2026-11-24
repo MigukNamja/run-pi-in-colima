@@ -4,7 +4,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createRunClone, fetchRunBranch } from "../src/handback.mjs";
-import { buildStepRunArgs, STEP_SESSION_DIR, HANDBACK_BUNDLE } from "../../back-end/src/runner-args.mjs";
+import { buildStepRunArgs, STEP_SESSION_DIR, HANDBACK_BUNDLE } from "../../back-end/src/runner/runner-args.mjs";
 import { initTempRepo } from "./spawn-one-fixture.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
