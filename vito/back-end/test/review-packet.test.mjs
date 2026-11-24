@@ -91,6 +91,7 @@ test("discard removes the branch and worktree", async () => {
     writeFileSync(join(runs, "r1", "record.json"), JSON.stringify({ ...record, worktree: wt }));
     assert.equal((await decide({ action: "discard" })).status, 200);
     assert.equal(existsSync(wt), false);
+    assert.doesNotMatch(sh(root, "worktree", "list"), /tmp\/wt/);
     assert.throws(() => sh(root, "rev-parse", "--verify", "refs/heads/b"));
     assert.equal(JSON.parse(readFileSync(join(runs, "r1", "record.json"), "utf8")).branch, null);
   } finally {

@@ -1,5 +1,5 @@
 import { appendFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { StewardHttpError } from "./supervisor.mjs";
 import { LANDABLE } from "./land-run.mjs";
 import { git, tryGit } from "./land-git.mjs";
@@ -49,7 +49,8 @@ function discard(ctx, record) {
   const root = ctx.config.repoRoot;
   if (record.worktree) tryGit(root, ["worktree", "remove", "--force", record.worktree]);
   if (record.branch && tryGit(root, ["rev-parse", "--verify", `refs/heads/${record.branch}`]) !== null) git(root, ["branch", "-D", record.branch]);
-  if (record.worktree) rmSync(record.worktree, { recursive: true, force: true });
+  if (record.worktree && resolve(record.worktree).startsWith(resolve(root) + sep)) rmSync(record.worktree, { recursive: true, force: true });
+  tryGit(root, ["worktree", "prune"]);
   writeRecord(ctx, record, { status: "cancelled", branch: null, worktree: null });
   note(ctx, record, "discard");
   return { id: record.id, decision: "discard", discarded: record.branch ?? null };
