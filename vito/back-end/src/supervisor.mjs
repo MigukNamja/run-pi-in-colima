@@ -15,6 +15,7 @@ import { StewardHttpError, missingModelsMessage, preflightOrchestrator, tailChar
 import { assertDiskFloor, readVolume } from "./supervisor-disk.mjs";
 import { DEFAULT_BUDGET_MS, accrueBudget } from "./supervisor-budget.mjs";
 import { DEFAULT_QUIET_MS, watchQuiet } from "./quietwatch.mjs";
+import { superviseStep } from "./supervisor-step.mjs";
 import { newLive, reapChild, signalGroup, statusOf, wireChild } from "./supervisor-child.mjs";
 
 export { StewardHttpError, STDERR_CAPTURE_CHARS, missingModelsMessage, preflightOrchestrator, tailChars } from "./supervisor-errors.mjs";
@@ -48,6 +49,7 @@ export class Supervisor {
   #quietMs;
   #settleCard;
   #now;
+  #stepLauncher;
 
   constructor({
     runsDir,
@@ -71,7 +73,9 @@ export class Supervisor {
     quietMs = DEFAULT_QUIET_MS,
     settleCard = null,
     now = Date.now,
+    stepLauncher = null,
   }) {
+    this.#stepLauncher = stepLauncher;
     this.#quietMs = quietMs;
     this.#settleCard = settleCard;
     this.#now = now;
@@ -122,7 +126,7 @@ export class Supervisor {
     const id = makeRunId();
     const slotFree = this.#freeSlots() > 0 && this.queuedRunIds.length === 0;
     const attachments = slotFree ? (options.attachments ?? []) : copyPendingAttachments(this.#runsDir, id, options.attachments ?? []);
-    enqueueRun(this.#runsDir, { runId: id, task, model: options.model ?? null, base: options.base ?? null, attachments });
+    enqueueRun(this.#runsDir, { runId: id, task, model: options.model ?? null, base: options.base ?? null, attachments, issue: options.issue ?? null, resumeOf: options.resumeOf ?? null });
     this.#armPump();
     this.#pump();
     return id;
@@ -130,6 +134,7 @@ export class Supervisor {
 
   reconcile() {
     const interrupted = reconcileRuns(this.#runsDir, { isOwned: (id) => this.#lives.has(id) });
+    for (const id of interrupted) this.#stepLauncher?.cleanup?.(id);
     this.#armPump();
     try {
       this.#preflight({ repoRoot: this.#repoRoot, command: this.#command, spawnSyncImpl: this.#spawnSyncImpl });
@@ -177,7 +182,15 @@ export class Supervisor {
     }
   }
 
+  #spawnStep(record) {
+    const live = newLive(record.id, null);
+    live.isStep = true;
+    this.#lives.set(record.id, live);
+    superviseStep({ launch: this.#stepLauncher, runsDir: this.#runsDir, live, out: this.#out, err: this.#err, onExit: (code, signal, error) => this.#reap(live, code, signal, error) });
+  }
+
   #spawnQueued(record) {
+    if (this.#stepLauncher) return this.#spawnStep(record);
     const id = record.id;
     const argv = [...this.#baseArgs, record.task, "--run-id", id, ...requestArgv(record)];
     const proc = this.#spawnImpl(this.#command, argv, {
@@ -230,8 +243,8 @@ export class Supervisor {
       live.killTimer = setTimeout(() => signalGroup(live, "SIGKILL"), this.#shutdownGraceMs);
       live.killTimer.unref?.();
     }
-    if (lives.length === 0) return;
-    await Promise.race([Promise.all(lives.map((live) => live.exited)), sleep(this.#shutdownGraceMs + 250)]);
+    if (lives.length > 0) await Promise.race([Promise.all(lives.map((live) => live.exited)), sleep(this.#shutdownGraceMs + 250)]);
+    await this.#stepLauncher?.dispose?.();
   }
 
   #reap(live, code, signal, error) {

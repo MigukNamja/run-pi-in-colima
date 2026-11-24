@@ -37,7 +37,7 @@ export async function startStepRunner(o, deps = {}) {
     const chat = attachRpcChat(child, { onLine: o.onLine });
     const stopWatch = o.steerFile ? watchSteerLog(o.steerFile, chat, { intervalMs: o.steerPollMs }) : () => {};
     child.on?.("exit", stopWatch);
-    return { child, chat, args, network: proxy.network, containerName: stepContainerName(o.runId), stop: () => docker(["stop", stepContainerName(o.runId)]), teardown };
+    return { child, chat, args, network: proxy.network, containerName: stepContainerName(o.runId), stop: () => docker(["stop", stepContainerName(o.runId)]), kill: () => docker(["kill", stepContainerName(o.runId)]), teardown };
   } catch (e) {
     o.gateway.revoke(o.runId);
     await proxy.teardown();

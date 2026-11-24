@@ -12,6 +12,7 @@ import { SETTINGS_ROUTE, handleSettings } from "./project-settings.mjs";
 import { autoLandRun } from "./land-auto.mjs";
 import { handleStart } from "./server-start.mjs";
 import { StewardHttpError, Supervisor } from "./supervisor.mjs";
+import { createStepLauncher } from "./supervisor-step.mjs";
 import { appendItem, replaceItem } from "./promptbox-store.mjs";
 import { createManagerTurns } from "./manager-turn.mjs";
 import { listRunRows } from "./runs.mjs";
@@ -27,6 +28,7 @@ export function createSteward(options = {}) {
       runsDir: config.runsDir,
       spawnOnePath: config.spawnOnePath,
       repoRoot: config.repoRoot,
+      stepLauncher: config.stepRunner ? createStepLauncher({ repoRoot: config.repoRoot, runsDir: config.runsDir, modelsJson: config.modelsStorePath, image: config.stepImage}) : null,
       budgetMs: config.runBudgetMs,
       postCard: (id, body) => appendItem(config.runsDir, id, { kind: "action", body }),
       settleCard: (id, item) => void replaceItem(config.runsDir, id, { ...item, status: "dismissed" }),

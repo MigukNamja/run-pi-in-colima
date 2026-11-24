@@ -60,7 +60,7 @@ function appendSteer(ctx, record, message) {
 function retry(ctx, record) {
   if (!RETRYABLE.includes(record.status)) throw new StewardHttpError(409, `run ${record.id} is ${record.status} — only a failed or cancelled run can be retried`);
   const request = record.request ?? {};
-  return ctx.supervisor.start(record.task, { model: request.model ?? record.model ?? undefined, base: request.base ?? undefined });
+  return ctx.supervisor.start(record.task, { model: request.model ?? record.model ?? undefined, base: request.base ?? undefined, issue: request.issue, resumeOf: record.id });
 }
 
 function proposeLanding(res, ctx, managerId, record, body) {

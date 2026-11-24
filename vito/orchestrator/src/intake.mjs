@@ -67,7 +67,7 @@ export async function intakeOnce({ gh, steward, parked = new Set(), started = ne
       log(`#${issue.number} skipped — ${verdict.reason}`);
       continue;
     }
-    const { id } = await steward.startRun({ task: taskFor(issue) });
+    const { id } = await steward.startRun({ task: taskFor(issue), issue: issue.number });
     started.set(issue.number, id);
     startedNow.push({ issue: issue.number, runId: id });
     slots -= 1;

@@ -40,6 +40,10 @@ export function wireChild(proc, live, { out, err, onExit }) {
 }
 
 export function signalGroup(live, signal) {
+  if (live.isStep) {
+    if (!live.done) (signal === "SIGKILL" ? live.step?.kill : live.step?.stop)?.call(live.step);
+    return;
+  }
   if (live.done || live.pid === null || live.pid === undefined) return;
   try {
     process.kill(-live.pid, signal);

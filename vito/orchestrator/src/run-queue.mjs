@@ -43,10 +43,10 @@ function nextCreatedAt() {
   return new Date(lastEnqueueMs).toISOString();
 }
 
-export function enqueueRun(runsDir, { runId, task, model = null, base = null, attachments = [] }) {
+export function enqueueRun(runsDir, { runId, task, model = null, base = null, attachments = [], issue = null, resumeOf = null }) {
   const record = {
     ...createRunRecord({ runId, task, model, createdAt: nextCreatedAt() }),
-    request: { model, base, attachments },
+    request: { model, base, attachments, ...(issue === null ? {} : { issue }), ...(resumeOf === null ? {} : { resumeOf }) },
   };
   writeRunRecord(runsDir, record);
   return record;
