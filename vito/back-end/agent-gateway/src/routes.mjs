@@ -21,28 +21,37 @@ function checkLabels(body, allowed) {
   return undefined;
 }
 
+const NOT_ALLOWED = reply(405, { error: "method_not_allowed" });
+const OUT_OF_SCOPE = reply(403, { error: "issue_not_in_scope" });
+
+async function dispatchReport(path, method, scope, body, handlers) {
+  if (method !== "POST") return NOT_ALLOWED;
+  const kind = path === "/v1/report" ? "report" : "dispatch";
+  return reply(202, (await handlers[kind](scope, body)) ?? { ok: true });
+}
+
+async function changeLabels(match, method, scope, body, deps) {
+  if (method !== "PUT") return NOT_ALLOWED;
+  if (!ownIssue(scope, match[1])) return OUT_OF_SCOPE;
+  const refused = checkLabels(body, deps.allowed);
+  if (refused) return refused;
+  return reply(200, (await deps.handlers.labels(scope, body)) ?? { ok: true });
+}
+
+async function readIssue(match, method, scope, handlers) {
+  if (method !== "GET") return NOT_ALLOWED;
+  if (!ownIssue(scope, match[1])) return OUT_OF_SCOPE;
+  return reply(200, await handlers.readIssue(scope, Number(match[1])));
+}
+
 export function createRouter({ handlers, labels = DEFAULT_LABELS }) {
-  const allowed = new Set(labels);
+  const deps = { handlers, allowed: new Set(labels) };
   return async function route(scope, method, path, body) {
-    if (path === "/v1/report" || path === "/v1/dispatch") {
-      if (method !== "POST") return reply(405, { error: "method_not_allowed" });
-      const kind = path === "/v1/report" ? "report" : "dispatch";
-      return reply(202, (await handlers[kind](scope, body)) ?? { ok: true });
-    }
+    if (path === "/v1/report" || path === "/v1/dispatch") return dispatchReport(path, method, scope, body, handlers);
     const labelMatch = LABELS.exec(path);
-    if (labelMatch) {
-      if (method !== "PUT") return reply(405, { error: "method_not_allowed" });
-      if (!ownIssue(scope, labelMatch[1])) return reply(403, { error: "issue_not_in_scope" });
-      const refused = checkLabels(body, allowed);
-      if (refused) return refused;
-      return reply(200, (await handlers.labels(scope, body)) ?? { ok: true });
-    }
+    if (labelMatch) return changeLabels(labelMatch, method, scope, body, deps);
     const issueMatch = ISSUE.exec(path);
-    if (issueMatch) {
-      if (method !== "GET") return reply(405, { error: "method_not_allowed" });
-      if (!ownIssue(scope, issueMatch[1])) return reply(403, { error: "issue_not_in_scope" });
-      return reply(200, await handlers.readIssue(scope, Number(issueMatch[1])));
-    }
+    if (issueMatch) return readIssue(issueMatch, method, scope, handlers);
     return reply(404, { error: "not_found" });
   };
 }

@@ -42,6 +42,9 @@ test("missing, malformed and unknown tokens are refused 401 and never reach a ha
   }
   assert.deepEqual(calls, []);
   assert.equal(log.at(-1).result, "unauthorized");
+  assert.equal((await call("GET", "/v1/nowhere", { auth: null })).status, 401);
+  assert.equal((await call("POST", "/v1/issues/7", { auth: "Bearer nope", body: {} })).status, 401);
+  assert.deepEqual(calls, []);
 });
 
 test("report and dispatch forward to the handlers with the run scope", async () => {
@@ -76,6 +79,20 @@ test("every non-allowlisted route or method is refused with a valid token", asyn
     assert.ok(s === 404 || s === 405, `${m} ${p} -> ${s}`);
   }
   assert.deepEqual(calls, []);
+});
+
+test("method and path mismatches on known routes are 405 and unknown paths 404", async () => {
+  assert.equal((await call("GET", "/v1/report")).status, 405);
+  assert.equal((await call("GET", "/v1/dispatch")).status, 405);
+  assert.equal((await call("POST", "/v1/issues/7", { body: {} })).status, 405);
+  assert.equal((await call("GET", "/v1/issues/7/labels")).status, 405);
+  assert.equal((await call("GET", "/v1/other")).status, 404);
+  assert.equal((await call("GET", "/v1/issues/x")).status, 404);
+  assert.deepEqual(calls, []);
+});
+
+test("a wrong method on another issue's route is 405 before the scope check", async () => {
+  assert.equal((await call("POST", "/v1/issues/8", { body: {} })).status, 405);
 });
 
 test("oversized and malformed bodies are refused", async () => {
