@@ -11,33 +11,63 @@ import { wireChild } from "./supervisor-child.mjs";
 
 export const DEFAULT_STEP_IMAGE = "sandcastle:run-pi-in-colima-afk";
 
-export function createStepLauncher({ repoRoot, runsDir, modelsJson, image = DEFAULT_STEP_IMAGE, storeDir, gateway, uid = process.getuid?.() ?? 0, gid = process.getgid?.() ?? 0, steerPollMs, deps = {} }) {
-  let gatewayPromise = null;
-  const getGateway = () => gateway ?? (gatewayPromise ??= startGateway({ handlers: {} }));
-  const launcher = async (record) => {
-    const owner = record.request?.resumeOf ?? record.id;
-    const cloneDir = join(runsDir, owner, "clone");
-    const sessionDir = join(runsDir, owner, "session");
-    const resume = owner !== record.id && existsSync(join(cloneDir, ".git"));
-    const place = resume ? owner : record.id;
-    const dirs = { cloneDir: join(runsDir, place, "clone"), sessionDir: join(runsDir, place, "session") };
-    if (!resume) {
-      await (deps.createClone ?? createRunClone)({ repoRoot, dest: dirs.cloneDir });
-      await (deps.createBranch ?? ((dir, b, base) => runGit(["checkout", "-b", b, base], dir)))(dirs.cloneDir, record.branch, record.baseCommit ?? record.request?.base ?? "HEAD");
-    }
-    const gw = await getGateway();
-    if (!gw) throw new Error("the agent gateway could not start");
-    const handle = await (deps.start ?? startStepRunner)({
-      runId: record.id, issue: record.request?.issue ?? null, image, repoRoot, ...dirs, modelsJson, storeDir, uid, gid, gateway: gw,
-      model: record.model ?? undefined, resume, steerFile: join(runsDir, record.id, "steer.ndjson"), steerPollMs,
-    }, deps.runner);
-    if (!resume) handle.chat.send({ type: "prompt", message: record.task });
-    handle.child.stdout?.on("data", () => handle.chat.state.settled && handle.chat.close());
-    return { ...handle, fetchBranch: deps.fetchBranch, clonePath: dirs.cloneDir, resumed: resume };
+function placeFor(runsDir, record) {
+  const source = record.request?.resumeOf;
+  const resume = Boolean(source) && existsSync(join(runsDir, source, "clone", ".git"));
+  const place = resume ? source : record.id;
+  return { resume, cloneDir: join(runsDir, place, "clone"), sessionDir: join(runsDir, place, "session") };
+}
+
+async function prepareClone({ repoRoot, record, cloneDir, deps }) {
+  const base = record.baseCommit ?? record.request?.base ?? "HEAD";
+  await (deps.createClone ?? createRunClone)({ repoRoot, dest: cloneDir });
+  await (deps.createBranch ?? ((dir, b, from) => runGit(["checkout", "-b", b, from], dir)))(cloneDir, record.branch, base);
+}
+
+function wireChat(handle, { resume, task }) {
+  if (!resume) handle.chat.send({ type: "prompt", message: task });
+  handle.child.stdout?.on("data", () => handle.chat.state.settled && handle.chat.close());
+}
+
+function startOptions(o, record, place, gateway) {
+  return {
+    runId: record.id, issue: record.request?.issue ?? null, image: o.image ?? DEFAULT_STEP_IMAGE, repoRoot: o.repoRoot,
+    cloneDir: place.cloneDir, sessionDir: place.sessionDir, modelsJson: o.modelsJson, storeDir: o.storeDir,
+    uid: o.uid ?? process.getuid?.() ?? 0, gid: o.gid ?? process.getgid?.() ?? 0, gateway,
+    model: record.model ?? undefined, resume: place.resume, steerFile: join(o.runsDir, record.id, "steer.ndjson"), steerPollMs: o.steerPollMs,
   };
-  launcher.cleanup = (runId) => (deps.runDocker ?? ((a) => spawn("docker", a, { stdio: "ignore" })))(["rm", "-f", stepContainerName(runId)]);
-  launcher.dispose = async () => (await gatewayPromise)?.stop();
+}
+
+function gatewayGetter(gateway) {
+  let promise = null;
+  return { get: () => gateway ?? (promise ??= startGateway({ handlers: {} })), stop: async () => (await promise)?.stop() };
+}
+
+function dockerRm(deps, runId) {
+  const run = deps.runDocker ?? ((a) => spawn("docker", a, { stdio: "ignore" }));
+  return run(["rm", "-f", stepContainerName(runId)]);
+}
+
+export function createStepLauncher(o) {
+  const deps = o.deps ?? {};
+  const gw = gatewayGetter(o.gateway);
+  const launcher = async (record) => {
+    const place = placeFor(o.runsDir, record);
+    if (!place.resume) await prepareClone({ repoRoot: o.repoRoot, record, cloneDir: place.cloneDir, deps });
+    const gateway = await gw.get();
+    if (!gateway) throw new Error("the agent gateway could not start");
+    const handle = await (deps.start ?? startStepRunner)(startOptions(o, record, place, gateway), deps.runner);
+    wireChat(handle, { resume: place.resume, task: record.task });
+    return { ...handle, fetchBranch: deps.fetchBranch, clonePath: place.cloneDir, resumed: place.resume };
+  };
+  launcher.cleanup = (runId) => dockerRm(deps, runId);
+  launcher.dispose = gw.stop;
   return launcher;
+}
+
+export function stepLauncherFor(config) {
+  if (!config.stepRunner) return null;
+  return createStepLauncher({ repoRoot: config.repoRoot, runsDir: config.runsDir, modelsJson: config.modelsStorePath, image: config.stepImage });
 }
 
 function settleStatus(live, code, error, handbackError) {
