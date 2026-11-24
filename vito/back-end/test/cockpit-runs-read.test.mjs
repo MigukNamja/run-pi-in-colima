@@ -58,3 +58,36 @@ test("#516 a corrupt run record fails loud with 500, not a fixture", async () =>
     rmSync(runs, { recursive: true, force: true });
   }
 });
+
+test("#1034 GET /runs lists every stored run newest first, project-scoped or not, and the runs-index mirrors it", async () => {
+  const { runs, steward } = await stewardWithRuns();
+  try {
+    seedRun(runs, "20261109-100000-aaaaaa", { id: "20261109-100000-aaaaaa", status: "running", task: "first run", createdAt: "2026-11-09T10:00:00.000Z" });
+    seedRun(runs, "20261109-100100-bbbbbb", { id: "20261109-100100-bbbbbb", status: "running", task: "second run", createdAt: "2026-11-09T10:01:00.000Z" });
+    const base = await listen(steward);
+    for (const path of ["/api/v1/runs", "/api/v1/p/default/runs", "/api/v1/p/workspace/runs"]) {
+      const res = await get(base, path);
+      assert.equal(res.status, 200, path);
+      const ids = JSON.parse(res.text).filter((r) => r.task.endsWith("run")).map((r) => r.id);
+      assert.deepEqual(ids, ["20261109-100100-bbbbbb", "20261109-100000-aaaaaa"], path);
+    }
+    const index = JSON.parse((await get(base, "/api/v1/workspace/runs-index")).text);
+    assert.deepEqual(index.runs.map((r) => r.id).slice(0, 2), ["20261109-100100-bbbbbb", "20261109-100000-aaaaaa"]);
+    assert.equal(index.runs[0].projectId, "default");
+  } finally {
+    await steward.close();
+    rmSync(runs, { recursive: true, force: true });
+  }
+});
+
+test("#1034 with no stored run, GET /p/default/runs answers an empty list rather than 404", async () => {
+  const steward = makeSteward();
+  try {
+    const base = await listen(steward);
+    const res = await get(base, "/api/v1/p/default/runs");
+    assert.equal(res.status, 200);
+    assert.equal(res.text, "[]");
+  } finally {
+    await steward.close();
+  }
+});

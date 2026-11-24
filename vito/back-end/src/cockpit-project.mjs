@@ -1,4 +1,5 @@
-import { readRunRecordOr, RunRecordError, titleOf, validRunId } from "./runs.mjs";
+import { existsSync, readdirSync } from "node:fs";
+import { readRunRecordOr, RunRecordError, sortNewestFirst, titleOf, validRunId } from "./runs.mjs";
 import { replyJson } from "./cockpit-http.mjs";
 
 function attachmentNames(record) {
@@ -45,4 +46,35 @@ export function answerRunRead(res, id, runsDir) {
   }
   if (!record) return replyJson(res, 404, { error: "not found" });
   return replyJson(res, 200, projectRun(record));
+}
+
+function listRecords(runsDir) {
+  if (!existsSync(runsDir)) return [];
+  return readdirSync(runsDir)
+    .filter(validRunId)
+    .map((entry) => readRunRecordOr(runsDir, entry))
+    .filter((record) => record !== null);
+}
+
+function answerList(res, runsDir, shape) {
+  try {
+    return replyJson(res, 200, shape(sortNewestFirst(listRecords(runsDir).map(projectRun))));
+  } catch (e) {
+    return replyJson(res, 500, { error: e instanceof RunRecordError ? e.message : String(e) });
+  }
+}
+
+export function answerRunsList(res, runsDir, { yieldWhenEmpty = false } = {}) {
+  if (yieldWhenEmpty && listRecords(runsDir).length === 0) return null;
+  return answerList(res, runsDir, (rows) => rows);
+}
+
+export function answerRunsIndex(res, runsDir) {
+  const shape = (rows) => ({
+    runs: rows.map((r) => ({ projectId: "default", id: r.id, title: r.title, status: r.status, createdAt: r.createdAt, finishedAt: r.finishedAt, archived: false })),
+    referenceStatuses: {},
+    perProjectLimit: rows.length,
+    truncated: [],
+  });
+  return answerList(res, runsDir, shape);
 }
