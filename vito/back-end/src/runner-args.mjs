@@ -51,6 +51,6 @@ export function buildStepRunArgs(o) {
     "run", "-i", "--rm", "--name", stepContainerName(o.runId), "--label", `vito.run-id=${o.runId}`, "--label", "vito.role=step",
     "--network", o.network, ...hardeningFlags(o), "-w", STEP_WORKDIR, "-e", `HOME=${STEP_HOME}`,
     "-e", "GIT_CONFIG_COUNT=1", "-e", "GIT_CONFIG_KEY_0=safe.directory", "-e", "GIT_CONFIG_VALUE_0=*",
-    ...envFlags, ...volumes, "--entrypoint", "pi", o.image, ...PI_FLAGS, ...(o.model ? ["--model", o.model] : []),
+    ...envFlags, ...volumes, "--entrypoint", "pi", o.image, ...PI_FLAGS, ...(o.model ? ["--model", o.model] : []), ...(o.resume ? ["--continue"] : []),
   ];
 }

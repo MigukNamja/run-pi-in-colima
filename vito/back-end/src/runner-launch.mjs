@@ -4,6 +4,7 @@ import { sep } from "node:path";
 import { hostTokenFile } from "./host-gate.mjs";
 import { startCredProxy } from "../../orchestrator/src/proxy.mjs";
 import { buildStepRunArgs, stepContainerName } from "./runner-args.mjs";
+import { attachRpcChat, watchSteerLog } from "./runner-chat.mjs";
 import { realPathOrParent } from "./runner-mountguard.mjs";
 
 export const GATEWAY_ALIAS = "llmproxy";
@@ -35,7 +36,10 @@ export async function startStepRunner(o, deps = {}) {
       await proxy.teardown();
     };
     child.on?.("exit", () => void teardown());
-    return { child, args, network: proxy.network, containerName: stepContainerName(o.runId), stop: () => docker(["stop", stepContainerName(o.runId)]), teardown };
+    const chat = attachRpcChat(child);
+    const stopWatch = o.steerFile ? watchSteerLog(o.steerFile, chat, { intervalMs: o.steerPollMs }) : () => {};
+    child.on?.("exit", stopWatch);
+    return { child, chat, args, network: proxy.network, containerName: stepContainerName(o.runId), stop: () => docker(["stop", stepContainerName(o.runId)]), teardown };
   } catch (e) {
     o.gateway.revoke(o.runId);
     await proxy.teardown();
