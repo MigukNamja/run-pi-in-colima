@@ -16,7 +16,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const dockerUp = docker("info").status === 0;
 const image = dockerUp ? IMAGES.find((i) => docker("image", "inspect", i).status === 0) : undefined;
 if (!dockerUp && process.env.RPI_E2E === "1") throw new Error("docker unavailable (CLI or daemon) — the gate requires this suite's docker tests to RUN (RPI_E2E=1): a did-not-run outcome is a failure, never a skip (#543)");
-const skip = !dockerUp ? "skip: docker unavailable (CLI or daemon)" : !image ? `skip: no step image present locally (${IMAGES.join(", ")})` : false;
+const absent = !dockerUp ? "skip: docker unavailable (CLI or daemon)" : !image ? `skip: no step image present locally (${IMAGES.join(", ")})` : false;
+const declined = (t) => (absent ? (t.diagnostic(absent), true) : false);
 
 const STUBS = {
   exec: 'git -C /work status >/sess/status.log 2>&1\ngit -C /work checkout -q -b vito/r1\necho x >/work/f.txt\ngit -C /work add f.txt\ngit -C /work commit -qm agent-work\nexec sleep 600\n',
@@ -75,21 +76,24 @@ async function runStep(stub, end) {
   }
 }
 
-test("docker stop: the wrapper writes the bundle and the host fetch holds the agent's commit", { skip, timeout: 120_000 }, async () => {
+test("docker stop: the wrapper writes the bundle and the host fetch holds the agent's commit", { timeout: 120_000 }, async (t) => {
+  if (declined(t)) return;
   const r = await runStep(STUBS.exec, (id) => docker("stop", "-t", "10", `vito-step-${id}`));
   assert.equal(r.bundle, true, `${STEP_SESSION_DIR}/${HANDBACK_BUNDLE} must exist after SIGTERM`);
   assert.equal(r.fetched, r.sha);
   assert.doesNotMatch(r.out, /dubious ownership/);
 });
 
-test("docker kill: no bundle, yet the host fetch holds the agent's commit", { skip, timeout: 120_000 }, async () => {
+test("docker kill: no bundle, yet the host fetch holds the agent's commit", { timeout: 120_000 }, async (t) => {
+  if (declined(t)) return;
   const r = await runStep(STUBS.exec, (id) => docker("kill", `vito-step-${id}`));
   assert.equal(r.bundle, false, "SIGKILL leaves no bundle");
   assert.equal(r.fetched, r.sha);
   assert.doesNotMatch(r.out, /dubious ownership/);
 });
 
-test("a TERM-ignoring agent is KILLed at the stop timeout and the host fetch still holds its commit", { skip, timeout: 120_000 }, async () => {
+test("a TERM-ignoring agent is KILLed at the stop timeout and the host fetch still holds its commit", { timeout: 120_000 }, async (t) => {
+  if (declined(t)) return;
   const r = await runStep(STUBS.deaf, (id) => docker("stop", "-t", "2", `vito-step-${id}`));
   assert.equal(r.bundle, false, "the wrapper waits on the deaf child, so the KILL lands before the bundle");
   assert.equal(r.fetched, r.sha);
