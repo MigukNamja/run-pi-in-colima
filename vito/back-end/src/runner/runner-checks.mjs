@@ -25,7 +25,7 @@ export function checkRunArgs({ runId, check, image, cloneDir, uid, gid, nodeModu
   ];
 }
 
-const realGit = (args) => execFileSync("git", args, { stdio: "ignore" });
+const realGit = (args) => execFileSync("git", args, { stdio: ["ignore", "pipe", "ignore"], encoding: "utf8" });
 const realDocker = (args) => spawnSync("docker", args, { stdio: "inherit" }).status ?? 1;
 
 export function runChecks({ runId, source, ref, base, workRoot, image, uid, gid, nodeModules, hostOnlyPaths, git = realGit, docker = realDocker, checks = CHECKS }) {
@@ -37,7 +37,9 @@ export function runChecks({ runId, source, ref, base, workRoot, image, uid, gid,
       git([...CLONE_ARGS, source, cloneDir]);
       git(["-C", cloneDir, "checkout", "--quiet", "--detach", ref]);
       git(["-C", cloneDir, "rm", "-r", "--quiet", "--ignore-unmatch", "--", ...PINNED_PATHS]);
-      git(["-C", cloneDir, "checkout", "--quiet", base, "--", ...PINNED_PATHS]);
+      const listed = git(["-C", cloneDir, "ls-tree", "--name-only", base, "--", ...PINNED_PATHS]);
+      const inBase = typeof listed === "string" ? listed.split("\n").filter(Boolean) : PINNED_PATHS;
+      if (inBase.length) git(["-C", cloneDir, "checkout", "--quiet", base, "--", ...inBase]);
       const code = docker(checkRunArgs({ runId, check, image, cloneDir, uid, gid, nodeModules, hostOnlyPaths }));
       return { name: check.name, code, ok: code === 0 };
     } finally {
