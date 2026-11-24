@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { startGateway } from "../../agent-gateway/src/gateway.mjs";
 import { EventLog } from "../../../orchestrator/src/events.mjs";
 import { cancelIfLive, createRunRecord, readRunRecord, transitionRunRecord, writeRunRecord } from "../../../orchestrator/src/run-record.mjs";
+import { ATTACHMENTS_DIR_NAME, attachmentsPreamble, stageAttachments } from "../../../orchestrator/src/attachments.mjs";
 import { createRunClone } from "../../../orchestrator/src/handback.mjs";
 import { extractSessionId } from "../../../orchestrator/src/spawn-pi.mjs";
 import { resolveBaseBranch, runGit } from "../../../orchestrator/src/spawn-git.mjs";
@@ -44,7 +45,7 @@ async function launch(ctx, deps) {
   const { o, runDir, cloneDir, events, state, gateway } = ctx;
   const runner = await startStepRunner({
     runId: o.runId, issue: RUN_ISSUE, image: o.image, repoRoot: o.repoRoot, cloneDir, sessionDir: join(runDir, "session"),
-    modelsJson: o.modelsJson, uid: o.uid, gid: o.gid, model: o.model, gateway, storeDir: o.storeDir,
+    modelsJson: o.modelsJson, attachmentsDir: ctx.attachmentsDir, uid: o.uid, gid: o.gid, model: o.model, gateway, storeDir: o.storeDir,
     steerFile: join(runDir, "steer.ndjson"), steerPollMs: o.steerPollMs,
     onLine: (line) => {
       events.append(line);
@@ -77,10 +78,13 @@ export async function runSandboxed(o, deps = {}) {
     record = { ...record, baseBranch: resolved.baseBranch, baseCommit: resolved.baseCommit, worktree: cloneDir };
     writeRunRecord(o.runsDir, record);
     const events = EventLog.open(join(runDir, "events.ndjson"));
-    const ctx = { o, runDir, cloneDir, events, state, gateway };
+    const attachments = stageAttachments(o.runsDir, o.runId, o.attachments);
+    record = { ...record, attachments };
+    writeRunRecord(o.runsDir, record);
+    const ctx = { o, runDir, cloneDir, events, state, gateway, attachmentsDir: join(runDir, ATTACHMENTS_DIR_NAME) };
     const runner = await launch(ctx, deps);
     if (state.cancelled) runner.stop();
-    runner.chat.send({ type: "prompt", message: o.task });
+    runner.chat.send({ type: "prompt", message: attachmentsPreamble(attachments) + o.task });
     code = await exitOf(runner.child);
     await runner.teardown();
   } catch (e) {

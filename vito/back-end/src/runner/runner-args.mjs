@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import { attachmentMounts } from "../../../orchestrator/src/attachments.mjs";
 import { assertMountsSafe } from "./runner-mountguard.mjs";
 
 export const STEP_WORKDIR = "/work";
@@ -25,12 +26,13 @@ function checkEnv(env) {
   for (const k of Object.keys(env)) refuseUnless(ENV_ALLOWED.includes(k), `env ${k} is not on the step container's allowlist`);
 }
 
-function stepMounts({ cloneDir, sessionDir, modelsJson }) {
+function stepMounts({ cloneDir, sessionDir, modelsJson, attachmentsDir }) {
   return [
     { hostPath: cloneDir, sandboxPath: STEP_WORKDIR },
     { hostPath: sessionDir, sandboxPath: STEP_SESSION_DIR },
     { hostPath: modelsJson, sandboxPath: STEP_MODELS_PATH, readonly: true },
     { hostPath: WRAP_HOST_PATH, sandboxPath: STEP_WRAP_PATH, readonly: true },
+    ...attachmentMounts(attachmentsDir),
   ];
 }
 
