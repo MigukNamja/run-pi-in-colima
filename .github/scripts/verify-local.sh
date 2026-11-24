@@ -120,13 +120,65 @@ dispatch_tail() {
   esac
 }
 
+LANE_STEPS=(health reachability complexity suite)
+LANE_ON=0
+
+in_lane() {
+  [ "$LANE_ON" -eq 1 ] || return 1
+  local s
+  for s in "${LANE_STEPS[@]}"; do [ "$s" = "$1" ] && return 0; done
+  return 1
+}
+
+run_lane_step() {
+  local started=$SECONDS rc
+  dispatch "$1" > "$LOG.lane.$1.out" 2>&1
+  rc=$?
+  printf '%s %s\n' "$rc" "$((SECONDS - started))" > "$LOG.lane.$1.rc.tmp"
+  mv "$LOG.lane.$1.rc.tmp" "$LOG.lane.$1.rc"
+}
+
+run_repowise_lane() {
+  local s
+  for s in health reachability complexity; do
+    want "$s" && run_lane_step "$s"
+  done
+}
+
+stream_lane_step() {
+  local out="$LOG.lane.$1.out" seen=0 size done=0
+  while [ "$done" -eq 0 ]; do
+    [ -f "$LOG.lane.$1.rc" ] && done=1
+    size=$(wc -c < "$out")
+    if [ "$size" -gt "$seen" ]; then
+      tail -c +"$((seen + 1))" "$out" | head -c "$((size - seen))"
+      seen=$size
+    fi
+    [ "$done" -eq 0 ] && sleep 1
+  done
+}
+
+if [ "$ALL" -eq 1 ] && want suite; then
+  LANE_ON=1
+  rm -f "$LOG".lane.*
+  for s in "${LANE_STEPS[@]}"; do : > "$LOG.lane.$s.out"; done
+  run_repowise_lane &
+  want suite && run_lane_step suite &
+fi
+
 for step in "${STEPS[@]}"; do
   want "$step" || continue
   printf '\n== %s\n' "$step"
-  step_started=$SECONDS
-  dispatch "$step"
-  rc=$?
-  printf '   took %s %ds\n' "$step" "$((SECONDS - step_started))"
+  if in_lane "$step"; then
+    stream_lane_step "$step"
+    read -r rc took_secs < "$LOG.lane.$step.rc"
+    printf '   took %s %ds\n' "$step" "$took_secs"
+  else
+    step_started=$SECONDS
+    dispatch "$step"
+    rc=$?
+    printf '   took %s %ds\n' "$step" "$((SECONDS - step_started))"
+  fi
   if [ "$rc" -eq 3 ] && [ "$STRICT" -eq 1 ]; then
     FAILED+=("$step")
     printf '   FAIL %s — the step cannot run here: %s\n' "$step" "$(hint_for "$step")"
