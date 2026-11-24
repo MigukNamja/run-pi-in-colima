@@ -9,6 +9,8 @@ export const CHECKS = [
   { name: "gate", argv: ["npm", "run", "gate"] },
 ];
 
+export const PINNED_PATHS = ["package.json", "package-lock.json", "scripts", ".github", ".githooks", ".gitleaks.toml", "bin", "comment-gate", "guards", "scanners"];
+
 const CLONE_ARGS = ["clone", "--quiet", "--local", "--no-hardlinks", "--template="];
 
 export function checkRunArgs({ runId, check, image, cloneDir, uid, gid, nodeModules, hostOnlyPaths = [] }) {
@@ -26,13 +28,16 @@ export function checkRunArgs({ runId, check, image, cloneDir, uid, gid, nodeModu
 const realGit = (args) => execFileSync("git", args, { stdio: "ignore" });
 const realDocker = (args) => spawnSync("docker", args, { stdio: "inherit" }).status ?? 1;
 
-export function runChecks({ runId, source, ref, workRoot, image, uid, gid, nodeModules, hostOnlyPaths, git = realGit, docker = realDocker, checks = CHECKS }) {
+export function runChecks({ runId, source, ref, base, workRoot, image, uid, gid, nodeModules, hostOnlyPaths, git = realGit, docker = realDocker, checks = CHECKS }) {
+  if (!base) throw new Error("runChecks needs the run's base commit to pin the check scripts");
   return checks.map((check) => {
     const dir = mkdtempSync(join(workRoot, `check-${check.name}-`));
     const cloneDir = join(dir, "clone");
     try {
       git([...CLONE_ARGS, source, cloneDir]);
       git(["-C", cloneDir, "checkout", "--quiet", "--detach", ref]);
+      git(["-C", cloneDir, "rm", "-r", "--quiet", "--ignore-unmatch", "--", ...PINNED_PATHS]);
+      git(["-C", cloneDir, "checkout", "--quiet", base, "--", ...PINNED_PATHS]);
       const code = docker(checkRunArgs({ runId, check, image, cloneDir, uid, gid, nodeModules, hostOnlyPaths }));
       return { name: check.name, code, ok: code === 0 };
     } finally {
