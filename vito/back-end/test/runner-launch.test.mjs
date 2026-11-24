@@ -110,3 +110,44 @@ test("#1045 checks mount node_modules read-only only when given and refuse a hos
   assert.ok(args.some((a) => a.endsWith("/work/node_modules:ro")));
   assert.throws(() => checkRunArgs({ runId: "r", check: CHECKS[0], image: "i", cloneDir: root, uid: 1, gid: 1, hostOnlyPaths: [root + "/tmp/tok"] }), /host-only/);
 });
+
+import { PassThrough } from "node:stream";
+import { appendFileSync } from "node:fs";
+import { buildStepRunArgs } from "../src/runner-args.mjs";
+
+test("#1046 a resumed step continues the session in the same session dir", () => {
+  const { base } = setup();
+  const common = { ...base, network: "rpi-proxy-zz", env: {}, hostOnlyPaths: [] };
+  const fresh = buildStepRunArgs(common);
+  const resumed = buildStepRunArgs({ ...common, resume: true });
+  assert.ok(!fresh.includes("--continue"));
+  assert.ok(resumed.includes("--continue"));
+  assert.equal(resumed[resumed.indexOf("--session-dir") + 1], "/sess");
+});
+
+test("#1046 a run chat message reaches the containerised agent as a steering prompt on its stdin", async () => {
+  const { base, deps } = setup();
+  const stdin = new PassThrough();
+  const stdout = new PassThrough();
+  const written = [];
+  stdin.on("data", (d) => written.push(d.toString()));
+  deps.spawnImpl = () => Object.assign(new EventEmitter(), { stdin, stdout });
+  const steerFile = join(base.repoRoot, "steer.ndjson");
+  const gateway = await startGateway({ handlers: {} });
+  try {
+    const r = await startStepRunner({ ...base, gateway, steerFile, steerPollMs: 10 }, deps);
+    appendFileSync(steerFile, `${JSON.stringify({ message: "use the other table", at: "t" })}\n`);
+    await new Promise((res) => setTimeout(res, 80));
+    assert.deepEqual(written.join("").trim().split("\n").map((l) => JSON.parse(l)), [{ type: "prompt", message: "use the other table", streamingBehavior: "steer" }]);
+    stdout.write('{"type":"agent_settled"}\n');
+    await new Promise((res) => setTimeout(res, 20));
+    assert.equal(r.chat.state.settled, true);
+    r.child.emit("exit");
+    await r.teardown();
+    appendFileSync(steerFile, `${JSON.stringify({ message: "late" })}\n`);
+    await new Promise((res) => setTimeout(res, 40));
+    assert.equal(written.join("").includes("late"), false);
+  } finally {
+    await gateway.stop();
+  }
+});
