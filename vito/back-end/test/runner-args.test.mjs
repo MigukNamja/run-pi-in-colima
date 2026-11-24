@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PI_FLAGS, buildStepRunArgs, stepContainerName } from "../src/runner-args.mjs";
+import { PI_FLAGS, STEP_WRAP_PATH, buildStepRunArgs, stepContainerName } from "../src/runner-args.mjs";
 import { MountRefusal } from "../src/runner-mountguard.mjs";
 
 function fixture() {
@@ -25,8 +25,8 @@ test("#1045 the step container runs pi in rpc mode with minimal resources on the
   const args = buildStepRunArgs({ ...base, model: "p/m", env: { VITO_AGENT_GATEWAY_URL: "http://llmproxy:4410", VITO_AGENT_GATEWAY_TOKEN: "t" } });
   assert.equal(flagAfter(args, "--name"), stepContainerName("r1"));
   assert.equal(flagAfter(args, "--network"), "rpi-proxy-abc");
-  assert.equal(flagAfter(args, "--entrypoint"), "pi");
-  assert.deepEqual(args.slice(args.indexOf("img:1") + 1), [...PI_FLAGS, "--model", "p/m"]);
+  assert.equal(flagAfter(args, "--entrypoint"), "sh");
+  assert.deepEqual(args.slice(args.indexOf("img:1") + 1), [STEP_WRAP_PATH, ...PI_FLAGS, "--model", "p/m"]);
   for (const f of ["--no-extensions", "--no-skills", "--no-mcp", "--no-prompt-templates", "--no-themes"]) assert.ok(PI_FLAGS.includes(f), f);
   assert.equal(flagAfter(args, "--user"), "501:20");
   assert.equal(flagAfter(args, "--cap-drop"), "ALL");
@@ -34,11 +34,11 @@ test("#1045 the step container runs pi in rpc mode with minimal resources on the
   assert.ok(!args.includes("--privileged") && !args.includes("--network=host"));
 });
 
-test("#1045 the only mounts are the clone and session dir writable and models.json read-only", () => {
+test("#1045 the only mounts are the clone and session dir writable, models.json and the wrapper read-only", () => {
   const { base } = fixture();
   const vols = buildStepRunArgs(base).flatMap((a, i, all) => (all[i - 1] === "-v" ? [a] : []));
-  assert.equal(vols.length, 3);
-  assert.ok(vols[0].endsWith(":/work") && vols[1].endsWith(":/sess") && vols[2].endsWith("/.pi/agent/models.json:ro"));
+  assert.equal(vols.length, 4);
+  assert.ok(vols[0].endsWith(":/work") && vols[1].endsWith(":/sess") && vols[2].endsWith("/.pi/agent/models.json:ro") && vols[3].endsWith(`${STEP_WRAP_PATH}:ro`));
 });
 
 test("#1045 only the gateway url and token cross into the container env, never a credential", () => {

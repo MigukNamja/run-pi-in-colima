@@ -1,9 +1,13 @@
+import { fileURLToPath } from "node:url";
 import { assertMountsSafe } from "./runner-mountguard.mjs";
 
 export const STEP_WORKDIR = "/work";
 export const STEP_SESSION_DIR = "/sess";
 export const STEP_HOME = "/home/agent";
 export const STEP_MODELS_PATH = `${STEP_HOME}/.pi/agent/models.json`;
+export const STEP_WRAP_PATH = "/opt/vito/step-wrap.sh";
+export const HANDBACK_BUNDLE = "handback.bundle";
+const WRAP_HOST_PATH = fileURLToPath(new URL("./step-wrap.sh", import.meta.url));
 export const NETWORK_PREFIX = "rpi-proxy-";
 export const RUN_ID = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
 export const ENV_ALLOWED = ["VITO_AGENT_GATEWAY_URL", "VITO_AGENT_GATEWAY_TOKEN"];
@@ -26,6 +30,7 @@ function stepMounts({ cloneDir, sessionDir, modelsJson }) {
     { hostPath: cloneDir, sandboxPath: STEP_WORKDIR },
     { hostPath: sessionDir, sandboxPath: STEP_SESSION_DIR },
     { hostPath: modelsJson, sandboxPath: STEP_MODELS_PATH, readonly: true },
+    { hostPath: WRAP_HOST_PATH, sandboxPath: STEP_WRAP_PATH, readonly: true },
   ];
 }
 
@@ -51,6 +56,6 @@ export function buildStepRunArgs(o) {
     "run", "-i", "--rm", "--name", stepContainerName(o.runId), "--label", `vito.run-id=${o.runId}`, "--label", "vito.role=step",
     "--network", o.network, ...hardeningFlags(o), "-w", STEP_WORKDIR, "-e", `HOME=${STEP_HOME}`,
     "-e", "GIT_CONFIG_COUNT=1", "-e", "GIT_CONFIG_KEY_0=safe.directory", "-e", "GIT_CONFIG_VALUE_0=*",
-    ...envFlags, ...volumes, "--entrypoint", "pi", o.image, ...PI_FLAGS, ...(o.model ? ["--model", o.model] : []),
+    ...envFlags, ...volumes, "--entrypoint", "sh", o.image, STEP_WRAP_PATH, ...PI_FLAGS, ...(o.model ? ["--model", o.model] : []),
   ];
 }
