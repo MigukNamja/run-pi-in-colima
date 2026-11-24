@@ -33,7 +33,9 @@ async function waitFor(fn, what) {
 }
 
 async function runStep(stub, end) {
-  const base = mkdtempSync(join(ROOT, "tmp", "handback-docker-"));
+  const scratch = join(ROOT, "tmp");
+  mkdirSync(scratch, { recursive: true });
+  const base = mkdtempSync(join(scratch, "handback-docker-"));
   const repo = initTempRepo();
   const runId = `hb-${process.pid}-${Date.now()}`;
   const network = `rpi-proxy-hb-${process.pid}`;

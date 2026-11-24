@@ -12,6 +12,7 @@ const LITERAL = /"([^"\n]*)"|'([^'\n]*)'|`([^`$\n]*)`/g;
 const A = ANCHORS[0];
 const INSTALLED_DEPS = /^node_modules(\/|$)/;
 const ALLOWANCES = new Map([
+  ["tmp", "vito/orchestrator/test/handback-docker.test.mjs mkdirs it recursively before use; it must sit under the home mount so Colima can bind it"],
   [".sandcastle/known-container-red.json", "provisioned by the fixture that needs it"],
   [".sandcastle/Dockerfile.afk", "guards/repowisepin.test.mjs reads it only under existsSync, so a clean clone skips that branch"],
 ]);
