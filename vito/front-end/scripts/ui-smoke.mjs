@@ -8,7 +8,7 @@ let chromium
 try {
   ({ chromium } = await import('playwright'))
 } catch {
-  console.error('scripts/ui-smoke.mjs needs playwright: npm i -g playwright && npx playwright install chromium')
+  console.error('scripts/ui-smoke.mjs needs playwright, which the sandbox image bakes in at /home/agent/node_modules — rebuild the image: bin/afk.sh --rebuild (AFK) or bin/init-repo.sh . (interactive)')
   process.exit(2)
 }
 

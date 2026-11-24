@@ -66,8 +66,8 @@ which is the honest answer for a vendored build), and telemetry `POST`s (204).
 **`scripts/ui-smoke.mjs`** — drives a headless browser over the built bundle
 against the stub and fails on a console error, an empty `#root`, or a 404 for a
 route the fixture index does not know. `SMOKE_BASE` and `SMOKE_PROJECT` point it
-elsewhere. It needs `playwright`, which is **not** a dependency of this package:
-the smoke is an owner-run check, never a CI requirement.
+elsewhere. It needs `playwright`, which is **not** a dependency of this package: the
+sandbox images bake it in (pinned in the Dockerfile templates). The smoke is an owner-run check, never a CI requirement.
 
 **`scripts/capture-corpus.mjs`** — re-derives `server/fixtures/` from a live
 cezar server (`CAPTURE_BASE`, `CAPTURE_OUT`). It is how the captured fixtures
