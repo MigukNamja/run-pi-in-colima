@@ -8,6 +8,7 @@ import { LANDABLE, landRun } from "./land-run.mjs";
 import { undoLanding } from "./land-undo.mjs";
 import { postClarify } from "./clarify.mjs";
 import { REVIEW_DECISIONS, decideReview } from "./review-packet.mjs";
+import { overlapWarnings } from "./overlap.mjs";
 import { appendItem, parseMessage } from "./promptbox-store.mjs";
 
 export const MANAGER_ROUTE = /^\/api\/vito\/managers\/([^/]+)\/(tasks|task-message|task-cancel|task-retry|actions|say|propose-landing|clarify|decision)$/;
@@ -81,7 +82,12 @@ async function handleDecision(res, ctx, body) {
 }
 
 const MANAGER_OWN = {
-  tasks: (res, ctx, managerId, body) => replyJson(res, 202, { id: ctx.supervisor.start(requireString(body, "task"), { model: optionalString(body, "model"), base: optionalString(body, "base") }) }),
+  tasks: (res, ctx, managerId, body) => {
+    const task = requireString(body, "task");
+    const warnings = overlapWarnings(ctx.config.runsDir, task, { excludeId: managerId });
+    const id = ctx.supervisor.start(task, { model: optionalString(body, "model"), base: optionalString(body, "base") });
+    return replyJson(res, 202, warnings.length > 0 ? { id, warnings } : { id });
+  },
   actions: (res, ctx, managerId, body) => {
     const { item, created } = appendItem(ctx.config.runsDir, managerId, parseMessage({ ...body, kind: "action" }));
     return replyJson(res, created ? 201 : 200, item);

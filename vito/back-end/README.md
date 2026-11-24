@@ -46,7 +46,7 @@ Durable prompt-box state for a run, stored under `<run>/promptbox/` and served a
 | `/api/vito/runs/:id/promptbox/messages` | GET, POST | POST `{kind: chat\|action\|question, body, idempotencyKey?}` → `201` item, or `200` with the original item when the key was already used (appended once); 400 on a wrong shape |
 | `/api/vito/runs/:id/promptbox/memory` | GET, PUT | PUT `{memory: string}` replaces the run's memory |
 | `/api/vito/runs/:id/promptbox/review` | GET | the review packet of a finished run: `{summary, diff: {branch, stat, patch}, gates, assumptions, decisions}` (`gates`/`assumptions` come from the run record; 409 while the run is not finished) |
-| `/api/vito/managers/:id/tasks` | POST | manager token or browser token. `{task, model?, base?}` starts a run → `202 {id}` |
+| `/api/vito/managers/:id/tasks` | POST | manager token or browser token. `{task, model?, base?}` starts a run → `202 {id}`; when an in-flight run's task names the same paths, `{id, warnings:[{runId, paths, message}]}` — a warning never blocks the spawn |
 | `/api/vito/managers/:id/task-message` | POST | `{taskId, message}` appends a steer line to the live run's `steer.ndjson` → `202`; 409 when the run is not live, 404 when unknown |
 | `/api/vito/managers/:id/task-cancel` | POST | `{taskId}` cancels a run → `202` |
 | `/api/vito/managers/:id/task-retry` | POST | `{taskId}` re-enqueues a failed or cancelled run's task → `202 {id, retryOf}`; 409 otherwise |
