@@ -170,3 +170,11 @@ The agent gateway: a second, narrow loopback listener a sandboxed Vito step agen
 - A missing, malformed, unknown or revoked token is 401, compared in constant time.
 - Bodies over `maxBodyBytes` are 413, invalid JSON 400; a throwing handler is 502 with no message leaked.
 - This listener does not make the main Cezar API safe: a container reaches any host loopback listener, so the main API needs its own host-only token (open question on #1042).
+
+## Outbound traffic
+
+The steward opens no outbound connection, and it carries no `codex-usage-probe` or
+`provider-auth` module: those exist only in the upstream Cezar back-end, which is not
+vendored here, and the front-end `provider-auth-alert` only classifies an error shape.
+`test/no-unproxied-egress.test.mjs` pins all three. When the Cezar back-end is forked in,
+each of those modules must stay deleted or run behind the llmproxy before this test is relaxed.
