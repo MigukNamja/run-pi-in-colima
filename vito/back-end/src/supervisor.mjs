@@ -14,6 +14,7 @@ import {
 import { StewardHttpError, missingModelsMessage, preflightOrchestrator, tailChars } from "./supervisor-errors.mjs";
 import { assertDiskFloor, readVolume } from "./supervisor-disk.mjs";
 import { DEFAULT_BUDGET_MS, accrueBudget } from "./supervisor-budget.mjs";
+import { DEFAULT_QUIET_MS, watchQuiet } from "./quietwatch.mjs";
 import { newLive, reapChild, signalGroup, statusOf, wireChild } from "./supervisor-child.mjs";
 
 export { StewardHttpError, STDERR_CAPTURE_CHARS, missingModelsMessage, preflightOrchestrator, tailChars } from "./supervisor-errors.mjs";
@@ -44,6 +45,9 @@ export class Supervisor {
   #budgetMs;
   #postCard;
   #pumpMs;
+  #quietMs;
+  #settleCard;
+  #now;
 
   constructor({
     runsDir,
@@ -64,7 +68,13 @@ export class Supervisor {
     budgetMs = DEFAULT_BUDGET_MS,
     pumpMs = 1000,
     postCard = null,
+    quietMs = DEFAULT_QUIET_MS,
+    settleCard = null,
+    now = Date.now,
   }) {
+    this.#quietMs = quietMs;
+    this.#settleCard = settleCard;
+    this.#now = now;
     this.#budgetMs = budgetMs;
     this.#postCard = postCard;
     this.#pumpMs = pumpMs;
@@ -146,8 +156,9 @@ export class Supervisor {
   }
 
   #enforceBudgets() {
-    const now = Date.now();
+    const now = this.#now();
     for (const live of this.#lives.values()) {
+      watchQuiet(live, { now, quietMs: this.#quietMs, postCard: this.#postCard, settleCard: this.#settleCard });
       accrueBudget(live, { runsDir: this.#runsDir, now, budgetMs: this.#budgetMs, stop: (l) => this.cancel(l.id), postCard: this.#postCard });
     }
   }

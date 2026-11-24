@@ -6,6 +6,7 @@ const TAIL_CHARS = 2000;
 
 export function appendTail(live, chunk) {
   live.tail = `${live.tail ?? ""}${chunk}`.slice(-TAIL_CHARS);
+  live.activityCount = (live.activityCount ?? 0) + 1;
 }
 
 export function statusOf(runsDir, id) {

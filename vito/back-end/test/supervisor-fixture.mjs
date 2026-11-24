@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { appendItem } from "../src/promptbox-store.mjs";
+import { appendItem, replaceItem } from "../src/promptbox-store.mjs";
 import { Supervisor } from "../src/supervisor.mjs";
 
 export function sink() {
@@ -48,6 +48,7 @@ publish("pid", String(process.pid));
 publish("argv.json", JSON.stringify(process.argv.slice(2)));
 publish("record.json", JSON.stringify({ id, status: "running", task: "fake task", createdAt: new Date().toISOString() }));
 console.log("fake child up for " + id);
+process.on("SIGUSR2", () => console.log("tool call"));
 if (mode === "stubborn") {
   process.on("SIGTERM", () => console.log("stubborn: ignoring SIGTERM"));
 } else {
@@ -73,6 +74,7 @@ export function makeSetup({ mode = "ok", termGraceMs = 4000, shutdownGraceMs = 4
     termGraceMs,
     shutdownGraceMs,
     postCard: (id, body) => appendItem(runsDir, id, { kind: "action", body }),
+    settleCard: (id, item) => replaceItem(runsDir, id, { ...item, status: "dismissed" }),
     ...budget,
     env: { ...process.env, FAKE_RUNS_DIR: runsDir, FAKE_MODE: mode },
     out,
