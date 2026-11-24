@@ -106,6 +106,39 @@ RUN set -e; \
 
 __FRONTEND_BAKE__
 
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends \
+       unzip fonts-liberation libnspr4 libnss3 libatk1.0-0 libdbus-1-3 libxcomposite1 libxdamage1 \
+       libxfixes3 libxrandr2 libgbm1 libxkbcommon0 libasound2 libatspi2.0-0 libxi6 \
+  && rm -rf /var/lib/apt/lists/*
+
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers
+
+RUN set -e; \
+    PW_VERSION=1.65.1; PW_REV=1255; CHROME_VERSION=159.0.8154.6; \
+    case "$(uname -m)" in \
+      x86_64) PW_PLAT=linux64; PW_SHA256=77a6442fd3c8acd3bef9e1067fc26f5ef464277d22f0e8cb58dc3e4077a3e458 ;; \
+      aarch64|arm64) PW_PLAT=linux-arm64; PW_SHA256=e1262e9f4f244c441dcb54aa0e9abe4cf7b266ab02dc666fd975bd55aba9b3dc ;; \
+      *) echo "unsupported architecture for the playwright install: $(uname -m)" >&2; exit 1 ;; \
+    esac; \
+    PW_SHELL="$PLAYWRIGHT_BROWSERS_PATH/chromium_headless_shell-${PW_REV}"; \
+    curl -fsSL -o /tmp/pw-shell.zip "https://cdn.playwright.dev/builds/cft/${CHROME_VERSION}/${PW_PLAT}/chrome-headless-shell-${PW_PLAT}.zip"; \
+    printf '%s  %s\n' "$PW_SHA256" /tmp/pw-shell.zip | sha256sum -c -; \
+    mkdir -p "$PW_SHELL"; \
+    unzip -q /tmp/pw-shell.zip -d "$PW_SHELL"; \
+    touch "$PW_SHELL/INSTALLATION_COMPLETE"; \
+    rm -f /tmp/pw-shell.zip; \
+    mkdir -p /tmp/pw-npm; \
+    cd /tmp/pw-npm; \
+    npm_config_cache=/tmp/npm-cache-pw npm install -g --prefix /tmp/pw-npm --no-audit --no-fund --ignore-scripts --loglevel=error "playwright@${PW_VERSION}"; \
+    mkdir -p /home/agent/node_modules; \
+    cp -a /tmp/pw-npm/lib/node_modules/playwright /tmp/pw-npm/lib/node_modules/playwright-core /home/agent/node_modules/; \
+    chown -R "$AGENT_UID:$AGENT_GID" /home/agent/node_modules/playwright /home/agent/node_modules/playwright-core; \
+    cd /; rm -rf /tmp/pw-npm /tmp/npm-cache-pw
+RUN cd /home/agent \
+  && node --input-type=module -e "const { chromium } = await import('playwright'); const b = await chromium.launch(); const p = await b.newPage(); await p.goto('data:text/html,<h1>census</h1>'); const s = await p.screenshot(); await b.close(); if (s.length < 1000) process.exit(1)" \
+  || { echo "image tool census broken: playwright must import from /home/agent/node_modules and launch its pinned chromium" >&2; exit 1; }
+
 RUN mkdir -p /home/agent/.pi/agent __SEAM_CONFIG_STAGE__
 COPY .sandcastle/entrypoint.sh /usr/local/bin/sandcastle-entrypoint.sh
 RUN chmod 0755 /usr/local/bin/sandcastle-entrypoint.sh \
