@@ -28,13 +28,13 @@ function createRunIdentity() {
   return { runId, networkName, containerName: networkName, started };
 }
 
-function writeGeneratedConfig(store, keys, stewardSubnet = null) {
+function writeGeneratedConfig(store, keys, stewardSubnet = null, gateway = null) {
   const configDir = mkdtempSync(join(tmpdir(), "rpi-proxy-"));
   chmodSync(configDir, 0o700);
   const cfgPath = join(configDir, "haproxy.cfg");
   try {
     const github = keys[GITHUB_TOKEN_NAME] ? writeGithubCa(configDir) : null;
-    const cfgText = haproxyConfig(store, keys, { ...(github ? { github: {} } : {}), ...(stewardSubnet ? { steward: true, stewardSubnet } : {}) });
+    const cfgText = haproxyConfig(store, keys, { ...(github ? { github: {} } : {}), ...(stewardSubnet ? { steward: true, stewardSubnet } : {}), ...(gateway ? { gateway, gatewaySubnet: gateway.subnet } : {}) });
     writeFileSync(cfgPath, cfgText, { mode: 0o644 });
     chmodSync(cfgPath, 0o644);
     return { configDir, cfgPath, cfgText, github };
@@ -148,14 +148,15 @@ async function proveEgress(runDocker, probe, { network, store, teardown, contain
 
 function createNetworkAndConfig(runDocker, opts, { store, keys, internal, started, networkName }) {
   const createNetwork = () => runDocker(["network", "create", ...(internal ? INTERNAL_NETWORK_FLAGS : []), "--label", `${PROXY_LABEL}=${PROXY_LABEL_STAGE}`, "--label", `${PROXY_LABEL_START}=${started}`, networkName]);
-  if (!opts.steward) {
+  if (!opts.steward && !opts.gateway) {
     const plain = writeGeneratedConfig(store, keys);
     createNetwork();
     return plain;
   }
   createNetwork();
   try {
-    return writeGeneratedConfig(store, keys, networkSubnet(runDocker, networkName) || "none");
+    const subnet = networkSubnet(runDocker, networkName) || "none";
+    return writeGeneratedConfig(store, keys, opts.steward ? subnet : null, opts.gateway ? { ...opts.gateway, subnet } : null);
   } catch (e) {
     runDocker(["network", "rm", networkName]);
     throw e;

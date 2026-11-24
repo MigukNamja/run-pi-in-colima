@@ -9,6 +9,9 @@ export const STEWARD_PORT = 4400;
 export const STEWARD_UPSTREAM = `host.docker.internal:${STEWARD_PORT}`;
 const STEWARD_PATH = "^/api/vito/(health|managers/[^/]+/(tasks|task-message|task-cancel|task-retry|actions))$";
 
+export const GATEWAY_PORT = 4410;
+const GATEWAY_PATH = "^/v1/(report|dispatch|issues/[0-9]+|issues/[0-9]+/labels)$";
+
 export const CONFIG_HEADER_LINES = [
   "global",
   "  log stdout format raw local0",
@@ -124,12 +127,39 @@ export function stewardConfigLines(subnet) {
   ];
 }
 
+export function gatewayConfigLines(subnet, upstreamPort) {
+  if (!IPV4_CIDR.test(String(subnet))) throw new ProxyConfigError(`the gateway listener needs the run network's IPv4 subnet to refuse other sources (got '${subnet}')`);
+  if (!Number.isInteger(upstreamPort) || upstreamPort < 1 || upstreamPort > 65535) throw new ProxyConfigError(`the gateway listener needs the agent gateway's port (got '${upstreamPort}')`);
+  return [
+    "",
+    "listen gateway",
+    `  bind *:${GATEWAY_PORT}`,
+    `  tcp-request connection reject unless { src ${subnet} }`,
+    "  http-request normalize-uri fragment-strip",
+    "  http-request normalize-uri percent-decode-unreserved strict",
+    "  http-request normalize-uri path-merge-slashes",
+    "  http-request normalize-uri path-strip-dot",
+    "  http-request normalize-uri path-strip-dotdot full",
+    "  http-request deny deny_status 403 if { path_reg -i (%2f|%5c) }",
+    "  http-request deny deny_status 403 if !METH_POST !METH_GET !METH_PUT",
+    `  http-request deny deny_status 403 if !{ path_reg ${GATEWAY_PATH} }`,
+    "  http-request del-header X-Forwarded- -m beg",
+    "  http-request del-header Forwarded",
+    "  http-request del-header Origin",
+    "  http-request del-header x-vito-token",
+    "  http-request del-header x-vito-host-token",
+    `  http-request set-header Host 127.0.0.1:${upstreamPort}`,
+    `  server gateway host.docker.internal:${upstreamPort}`,
+  ];
+}
+
 export function haproxyConfig(store, keys, opts = {}) {
   const plans = Object.entries(store.providers).map(([name, entry]) => listenerPlan(name, entry, keys));
   const lines = [...CONFIG_HEADER_LINES];
   for (const plan of plans) lines.push(...renderListenerLines(plan));
   if (opts.github) lines.push(...githubConfigLines(opts.github, keys));
   if (opts.steward) lines.push(...stewardConfigLines(opts.stewardSubnet));
+  if (opts.gateway) lines.push(...gatewayConfigLines(opts.gatewaySubnet, opts.gateway.port));
   lines.push("");
   return lines.join("\n");
 }
