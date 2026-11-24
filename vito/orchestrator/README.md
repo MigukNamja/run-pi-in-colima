@@ -100,7 +100,7 @@ concurrency, landing and restart/reconcile (S0/P6) are deliberately not here.
   name + proxy summary. Failure anywhere lands the record in `failed` with the reason before
   exit.
 
-- `src/handback.mjs` — host side of the hand-back: `createRunClone` (`git clone --local --no-hardlinks --template=<empty>`) and `fetchRunBranch` (`file://`, hooks off, `transfer.fsckObjects`, `--no-tags`, into a bare target such as a `.ai/cezar/worktrees` copy). The host fetch is the primary path after `docker stop` or `docker kill`; the in-container SIGTERM bundle wrapper is not built yet (needs the #1045 image shape).
+- `src/handback.mjs` — host side of the hand-back: `createRunClone` (`git clone --local --no-hardlinks --template=<empty>`) and `fetchRunBranch` (`file://`, hooks off, `transfer.fsckObjects`, `--no-tags`, into a bare target such as a `.ai/cezar/worktrees` copy). The host fetch is the primary path after `docker stop` or `docker kill`; `src/spawn-handback.mjs` runs it after every spawn (before sandbox close), fetching the run branch from the worktree into `<runsDir>/<runId>/handback.git`; a failed fetch is reported, never fatal. The spawn still uses a sandcastle worktree, not the per-run clone.
 
 Tests: `vito/orchestrator/test/*.test.mjs` (node:test, zero new deps), wired into the root `npm test` glob. The
 orchestration suite drives the real `createSandbox` through its official `_test` seam
