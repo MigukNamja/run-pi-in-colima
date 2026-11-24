@@ -183,7 +183,7 @@ export class Supervisor {
     const proc = this.#spawnImpl(this.#command, argv, {
       detached: true,
       stdio: ["ignore", "pipe", "pipe"],
-      env: this.#env,
+      env: { ...this.#env, VITO_RUNS_DIR: this.#runsDir, VITO_REPO_ROOT: this.#repoRoot },
     });
     const live = newLive(id, proc.pid);
     this.#lives.set(id, live);
