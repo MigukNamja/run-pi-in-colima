@@ -1,5 +1,5 @@
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import {
   GH_RW_ALIAS,
@@ -105,7 +105,9 @@ function rmDir(dir) {
 
 export async function startGhRwSidecar(runDocker, { storeDir, keys, network, runId, started, internal, image }) {
   const name = `${GH_RW_NAME_PREFIX}${runId}`;
-  const configDir = mkdtempSync(join(tmpdir(), "rpi-ghrw-"));
+  const baseDir = join(homedir(), ".cache", "run-pi-in-colima");
+  mkdirSync(baseDir, { recursive: true, mode: 0o700 });
+  const configDir = mkdtempSync(join(baseDir, "rpi-ghrw-"));
   chmodSync(configDir, 0o700);
   const teardown = async () => {
     try {
