@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { sep } from "node:path";
-import { hostTokenFile } from "./host-gate.mjs";
-import { startCredProxy } from "../../orchestrator/src/proxy.mjs";
+import { hostTokenFile } from "../host-gate.mjs";
+import { startCredProxy } from "../../../orchestrator/src/proxy.mjs";
 import { buildStepRunArgs, stepContainerName } from "./runner-args.mjs";
 import { attachRpcChat, watchSteerLog } from "./runner-chat.mjs";
 import { realPathOrParent } from "./runner-mountguard.mjs";
