@@ -2,6 +2,12 @@ import { existsSync } from "node:fs";
 import { readRunRecord, runRecordPath, transitionRunRecord, writeRunRecord } from "../../orchestrator/src/run-record.mjs";
 import { STDERR_CAPTURE_CHARS, tailChars } from "./supervisor-errors.mjs";
 
+const TAIL_CHARS = 2000;
+
+export function appendTail(live, chunk) {
+  live.tail = `${live.tail ?? ""}${chunk}`.slice(-TAIL_CHARS);
+}
+
 export function statusOf(runsDir, id) {
   try {
     return readRunRecord(runsDir, id).status;
@@ -11,7 +17,7 @@ export function statusOf(runsDir, id) {
 }
 
 export function newLive(id, pid) {
-  const live = { id, pid, cancelRequested: false, done: false, stderr: "", killTimer: null, resolveExit: null, exited: null };
+  const live = { id, pid, startedAt: Date.now(), tail: "", cancelRequested: false, done: false, stderr: "", killTimer: null, resolveExit: null, exited: null };
   live.exited = new Promise((resolveExit) => {
     live.resolveExit = resolveExit;
   });
@@ -19,9 +25,13 @@ export function newLive(id, pid) {
 }
 
 export function wireChild(proc, live, { out, err, onExit }) {
-  proc.stdout?.on("data", (chunk) => out.write(chunk));
+  proc.stdout?.on("data", (chunk) => {
+    out.write(chunk);
+    appendTail(live, chunk.toString());
+  });
   proc.stderr?.on("data", (chunk) => {
     err.write(chunk);
+    appendTail(live, chunk.toString());
     if (live.stderr.length < STDERR_CAPTURE_CHARS) live.stderr += chunk.toString();
   });
   proc.on("error", (e) => onExit(null, null, e));

@@ -13,6 +13,7 @@ import {
 } from "../../orchestrator/src/run-queue.mjs";
 import { StewardHttpError, missingModelsMessage, preflightOrchestrator, tailChars } from "./supervisor-errors.mjs";
 import { assertDiskFloor, readVolume } from "./supervisor-disk.mjs";
+import { DEFAULT_BUDGET_MS, accrueBudget } from "./supervisor-budget.mjs";
 import { newLive, reapChild, signalGroup, statusOf, wireChild } from "./supervisor-child.mjs";
 
 export { StewardHttpError, STDERR_CAPTURE_CHARS, missingModelsMessage, preflightOrchestrator, tailChars } from "./supervisor-errors.mjs";
@@ -40,6 +41,9 @@ export class Supervisor {
   #maxConcurrent;
   #failures = new Map();
   #readVolume;
+  #budgetMs;
+  #postCard;
+  #pumpMs;
 
   constructor({
     runsDir,
@@ -57,7 +61,13 @@ export class Supervisor {
     onChildExit = null,
     maxConcurrent = MAX_CONCURRENT_RUNS,
     readVolumeImpl = readVolume,
+    budgetMs = DEFAULT_BUDGET_MS,
+    pumpMs = 1000,
+    postCard = null,
   }) {
+    this.#budgetMs = budgetMs;
+    this.#postCard = postCard;
+    this.#pumpMs = pumpMs;
     this.#readVolume = readVolumeImpl;
     this.#maxConcurrent = maxConcurrent;
     this.#runsDir = runsDir;
@@ -131,11 +141,19 @@ export class Supervisor {
 
   #armPump() {
     if (this.#pumpTimer) return;
-    this.#pumpTimer = setInterval(() => this.#pump(), 1000);
+    this.#pumpTimer = setInterval(() => this.#pump(), this.#pumpMs);
     this.#pumpTimer.unref?.();
   }
 
+  #enforceBudgets() {
+    const now = Date.now();
+    for (const live of this.#lives.values()) {
+      accrueBudget(live, { runsDir: this.#runsDir, now, budgetMs: this.#budgetMs, stop: (l) => this.cancel(l.id), postCard: this.#postCard });
+    }
+  }
+
   #pump() {
+    this.#enforceBudgets();
     let free = this.#freeSlots();
     for (const id of this.queuedRunIds) {
       if (free <= 0) break;

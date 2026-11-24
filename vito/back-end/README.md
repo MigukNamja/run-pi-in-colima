@@ -108,6 +108,7 @@ the unmatched log.
 
 - `src/server.mjs` — listener, routing, request guards, SSE wiring, CLI entry.
 - `src/supervisor.mjs` — child lifecycle, cancel, failure stash.
+- `src/supervisor-budget.mjs` — the per-run wall-clock budget (default 60 min, `VITO_RUN_BUDGET_MINUTES`); a `waiting` run accrues none; an overrun is cancelled and posts a needs-you card with the log tail.
 - `src/runs.mjs` — reads and projects orchestrator run records.
 - `src/managers.mjs` — the manager action routes and their scoped token.
 - `src/promptbox.mjs`, `src/promptbox-store.mjs` — prompt box routes and their store under `<run>/promptbox/` (`items.ndjson`, `memory.json`, `files/`); never touches `record.json` or `events.ndjson`.

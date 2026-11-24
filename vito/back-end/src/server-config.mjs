@@ -1,4 +1,5 @@
 import { join, resolve } from "node:path";
+import { budgetFromEnv } from "./supervisor-budget.mjs";
 
 export function stewardConfig(options = {}) {
   const repoRoot = options.repoRoot ?? resolve(import.meta.dirname, "..", "..", "..");
@@ -12,6 +13,7 @@ export function stewardConfig(options = {}) {
     unmatchedLog: fallback("unmatchedLog", process.env.VITO_STEWARD_UNMATCHED_LOG ?? null),
     managersEnabled: options.managersEnabled ?? process.env.VITO_MANAGERS !== "off",
     landGate: options.landGate ?? null,
+    runBudgetMs: fallback("runBudgetMs", budgetFromEnv()),
     host: fallback("host", "127.0.0.1"),
     port: fallback("port", Number(process.env.VITO_STEWARD_PORT ?? 4400)),
     ssePollMs: fallback("ssePollMs", 400),

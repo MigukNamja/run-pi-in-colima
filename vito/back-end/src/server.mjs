@@ -12,6 +12,7 @@ import { SETTINGS_ROUTE, handleSettings } from "./project-settings.mjs";
 import { autoLandRun } from "./land-auto.mjs";
 import { handleStart } from "./server-start.mjs";
 import { StewardHttpError, Supervisor } from "./supervisor.mjs";
+import { appendItem } from "./promptbox-store.mjs";
 import { listRunRows } from "./runs.mjs";
 
 export { stewardConfig } from "./server-config.mjs";
@@ -24,6 +25,8 @@ export function createSteward(options = {}) {
       runsDir: config.runsDir,
       spawnOnePath: config.spawnOnePath,
       repoRoot: config.repoRoot,
+      budgetMs: config.runBudgetMs,
+      postCard: (id, body) => void appendItem(config.runsDir, id, { kind: "action", body }),
       onChildExit: (id) => void autoLandRun(live, id).catch(() => {}),
     });
   supervisor.reconcile?.();

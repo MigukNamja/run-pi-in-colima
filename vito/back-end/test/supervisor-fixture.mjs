@@ -1,6 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { appendItem } from "../src/promptbox-store.mjs";
 import { Supervisor } from "../src/supervisor.mjs";
 
 export function sink() {
@@ -55,7 +56,7 @@ if (mode === "stubborn") {
 if (mode !== "ok") setInterval(() => {}, 1000);
 `;
 
-export function makeSetup({ mode = "ok", termGraceMs = 4000, shutdownGraceMs = 4000 } = {}) {
+export function makeSetup({ mode = "ok", termGraceMs = 4000, shutdownGraceMs = 4000, budget = {} } = {}) {
   const runsDir = mkdtempSync(join(tmpdir(), "steward-sup-"));
   const dir = mkdtempSync(join(tmpdir(), "steward-sup-bin-"));
   const fakeChild = join(dir, "fake-child.mjs");
@@ -71,6 +72,8 @@ export function makeSetup({ mode = "ok", termGraceMs = 4000, shutdownGraceMs = 4
     preflight: () => {},
     termGraceMs,
     shutdownGraceMs,
+    postCard: (id, body) => appendItem(runsDir, id, { kind: "action", body }),
+    ...budget,
     env: { ...process.env, FAKE_RUNS_DIR: runsDir, FAKE_MODE: mode },
     out,
     err,
