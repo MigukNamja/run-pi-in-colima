@@ -40,6 +40,16 @@ message names the cockpit at `http://127.0.0.1:5173/`.
 
 When started as a process (`node vito/back-end/src/server.mjs`) the steward requires a `x-vito-host-token` header on every request — each route, SSE, the `/api/vito/token` endpoint and the WebSocket upgrade — else `401`. The token is a fresh 32-byte value per boot, written 0600 to `tmp/vito-steward-host-token` (or `VITO_STEWARD_HOST_TOKEN_FILE`; the token itself never travels in an environment variable). It must stay outside any path mounted into a step container; the vite proxy reads that file and stamps each proxied request, so the browser never holds it and a container (which reaches the loopback listener through the VM gateway) cannot obtain it. An agent-gateway token is refused on every route (`test/host-gate.test.mjs`). `createSteward()` in tests leaves the gate off unless `hostToken` is passed.
 
+## Sandboxed step runner
+
+`src/runner-*.mjs` runs one Vito step agent as `pi --mode rpc` over piped stdio in a locked-down container (#1045):
+
+- **Network**: `startStepRunner` starts the credential-proxy sidecar on an `--internal` per-run network with a `gateway` listener (`llmproxy:4410` → the run's loopback agent gateway, path-allowlisted to the gateway routes, source-pinned to the subnet). The steward listener is not requested, so no steward route is reachable. `vmguard` keeps capping the container because it sits on that run network.
+- **Container**: host uid/gid, `--cap-drop ALL`, `no-new-privileges`, read-only root, tmpfs `/tmp` and `$HOME`, pid and memory caps. pi starts with `--no-extensions --no-skills --no-prompt-templates --no-themes --no-mcp`. Env allowlist: the gateway URL and the per-run token; no provider key or forwarded credential.
+- **Mounts**: the clone (`/work`) and session dir (`/sess`) writable, `models.json` read-only. Every mount is `realpath`-checked in both directions against the steward host-token file and refused if it covers or sits inside it. The session dir is created by the host (host-uid owned) and refused under `.sandcastle/pi-sessions`, so host take-over resume cannot find the run.
+- **Checks**: `runChecks` runs `npm test` and `npm run gate` each in a fresh `git clone --local --no-hardlinks --template=` and a `--network none` container, removing the clone afterwards. The scripts are the clone's own (not pinned to the base commit); `node_modules` can be mounted read-only.
+- **Teardown**: container exit, `stop` or a refused start removes the container, the proxy sidecar and network, and revokes the token.
+
 ## Prompt box surface
 
 Durable prompt-box state for a run, stored under `<run>/promptbox/` and served at the same internal API prefix (`src/promptbox.mjs`):

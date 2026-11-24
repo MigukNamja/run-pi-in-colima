@@ -11,6 +11,8 @@ export async function startCredProxy(opts = {}) {
     storeDir: opts.storeDir,
     docker: opts.docker,
     noSignalHandlers: opts.noSignalHandlers,
+    ...(opts.internalNetwork ? { internalNetwork: true } : {}),
+    ...(opts.gateway ? { gateway: opts.gateway } : {}),
   });
   return {
     runId: lifecycle.runId,
