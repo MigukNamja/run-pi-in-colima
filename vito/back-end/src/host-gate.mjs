@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { StewardHttpError } from "./supervisor.mjs";
+import { StewardHttpError } from "./supervisor-errors.mjs";
 
 export const HOST_TOKEN_HEADER = "x-vito-host-token";
 
