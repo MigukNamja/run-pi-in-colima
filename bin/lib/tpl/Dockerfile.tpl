@@ -137,8 +137,8 @@ RUN set -e; \
     cd /tmp/pw-npm; \
     npm_config_cache=/tmp/npm-cache-pw npm install -g --prefix /tmp/pw-npm --no-audit --no-fund --ignore-scripts --loglevel=error "playwright@${PW_VERSION}"; \
     mkdir -p /home/agent/node_modules; \
-    cp -a /tmp/pw-npm/lib/node_modules/playwright /tmp/pw-npm/lib/node_modules/playwright-core /home/agent/node_modules/; \
-    chown -R "$AGENT_UID:$AGENT_GID" /home/agent/node_modules/playwright /home/agent/node_modules/playwright-core; \
+    cp -a /tmp/pw-npm/lib/node_modules/playwright /home/agent/node_modules/; \
+    chown -R "$AGENT_UID:$AGENT_GID" /home/agent/node_modules/playwright; \
     cd /; rm -rf /tmp/pw-npm /tmp/npm-cache-pw
 RUN cd /home/agent \
   && node --input-type=module -e "const { chromium } = await import('playwright'); const b = await chromium.launch(); const p = await b.newPage(); await p.goto('data:text/html,<h1>census</h1>'); const s = await p.screenshot(); await b.close(); if (s.length < 1000) process.exit(1)" \

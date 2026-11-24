@@ -210,8 +210,8 @@ RUN set -e; \
     cd /tmp/pw-npm; \
     npm_config_cache=/tmp/npm-cache-pw npm install -g --prefix /tmp/pw-npm --no-audit --no-fund --ignore-scripts --loglevel=error "playwright@${PW_VERSION}"; \
     mkdir -p /home/agent/node_modules; \
-    cp -a /tmp/pw-npm/lib/node_modules/playwright /tmp/pw-npm/lib/node_modules/playwright-core /home/agent/node_modules/; \
-    chown -R "$AGENT_UID:$AGENT_GID" /home/agent/node_modules/playwright /home/agent/node_modules/playwright-core; \
+    cp -a /tmp/pw-npm/lib/node_modules/playwright /home/agent/node_modules/; \
+    chown -R "$AGENT_UID:$AGENT_GID" /home/agent/node_modules/playwright; \
     cd /; rm -rf /tmp/pw-npm /tmp/npm-cache-pw
 RUN cd /home/agent \
   && node --input-type=module -e "const { chromium } = await import('playwright'); const b = await chromium.launch(); const p = await b.newPage(); await p.goto('data:text/html,<h1>census</h1>'); const s = await p.screenshot(); await b.close(); if (s.length < 1000) process.exit(1)" \
@@ -227,4 +227,4 @@ WORKDIR /home/agent
 
 ENTRYPOINT ["/usr/local/bin/sandcastle-entrypoint.sh"]
 CMD ["sleep", "infinity"]
-# render stamp: tpl Dockerfile.afk.tpl sha256:5377c62080b9ac618927364d7e1772982ea84666dab44991c5181096b07dea80 — template changed? run bin/init-repo.sh
+# render stamp: tpl Dockerfile.afk.tpl sha256:f635618b34be473cb258cec26a957326b5449623990bd96b06a4784264b16a2a — template changed? run bin/init-repo.sh
