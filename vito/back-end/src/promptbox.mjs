@@ -2,6 +2,7 @@ import { StewardHttpError } from "./supervisor.mjs";
 import { replyJson } from "./server-replies.mjs";
 import { readRunRecordOr, validRunId } from "./runs.mjs";
 import { readBody } from "./server-start.mjs";
+import { reviewPacket } from "./review-packet.mjs";
 import { appendItem, parseMessage, readItems, readMemory, writeMemory } from "./promptbox-store.mjs";
 
 async function jsonBody(req, ctx) {
@@ -26,6 +27,10 @@ export async function handlePromptBox(req, res, ctx, id, part) {
     if (req.method !== "POST") return replyJson(res, 200, { items: readItems(dir, id) });
     const { item, created } = appendItem(dir, id, parseMessage(await jsonBody(req, ctx)));
     return replyJson(res, created ? 201 : 200, item);
+  }
+  if (part === "/review") {
+    allow(req, ["GET"], "the review packet");
+    return replyJson(res, 200, reviewPacket(ctx, id));
   }
   if (part === "/memory") {
     allow(req, ["GET", "PUT"], "prompt box memory");

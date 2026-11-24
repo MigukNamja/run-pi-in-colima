@@ -79,7 +79,7 @@ async function handleRequest(req, res, ctx, cockpit) {
 
 const RUN_ROUTE = /^\/api\/vito\/runs\/([^/]+)(\/cancel|\/events)?$/;
 
-const PROMPTBOX_ROUTE = /^\/api\/vito\/runs\/([^/]+)\/promptbox(\/messages|\/memory)?$/;
+const PROMPTBOX_ROUTE = /^\/api\/vito\/runs\/([^/]+)\/promptbox(\/messages|\/memory|\/review)?$/;
 
 async function apiRequest(req, res, ctx, url) {
   const { pathname } = url;

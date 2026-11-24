@@ -7,6 +7,7 @@ import { readBody } from "./server-start.mjs";
 import { LANDABLE, landRun } from "./land-run.mjs";
 import { undoLanding } from "./land-undo.mjs";
 import { postClarify } from "./clarify.mjs";
+import { REVIEW_DECISIONS, decideReview } from "./review-packet.mjs";
 import { appendItem, parseMessage } from "./promptbox-store.mjs";
 
 export const MANAGER_ROUTE = /^\/api\/vito\/managers\/([^/]+)\/(tasks|task-message|task-cancel|task-retry|actions|say|propose-landing|clarify|decision)$/;
@@ -71,8 +72,9 @@ function proposeLanding(res, ctx, managerId, record, body) {
 
 async function handleDecision(res, ctx, body) {
   const action = requireString(body, "action");
-  if (action !== "land-run" && action !== "undo-land") throw new StewardHttpError(400, "unknown decision action");
+  if (action !== "land-run" && action !== "undo-land" && !REVIEW_DECISIONS.includes(action)) throw new StewardHttpError(400, "unknown decision action");
   const record = targetRecord(ctx, body);
+  if (REVIEW_DECISIONS.includes(action)) return replyJson(res, 200, decideReview(ctx, record, action, body));
   if (action === "undo-land") return replyJson(res, 200, undoLanding(ctx, record));
   if (!LANDABLE.includes(record.status)) throw new StewardHttpError(409, `run ${record.id} is ${record.status} — only a finished run can be landed`);
   return replyJson(res, 200, await landRun(ctx, record, requireString(body, "reviewedSha")));
