@@ -33,7 +33,7 @@ export function questionItems(runsDir) {
 
 export function issueItems(issues, state) {
   const items = [];
-  for (const issue of issues) {
+  for (const issue of issues.filter((i) => (i.state ?? "open") === "open")) {
     const labels = (issue.labels ?? []).map((l) => (typeof l === "string" ? l : l.name)).sort().join(",");
     const signature = `${issue.number}:${labels}`;
     if (state.issues.get(issue.number) === signature) continue;
@@ -60,7 +60,7 @@ export class AttentionGate {
   #note(items) {
     for (const item of items) {
       if (this.reported.has(item.key)) continue;
-      this.reported.add(item.key);
+      if (!item.key.startsWith("status:")) this.reported.add(item.key);
       this.pending.push(item);
     }
   }
@@ -82,9 +82,14 @@ export class AttentionGate {
     await this.#poll();
     if (this.pending.length === 0 || this.now() - this.lastTurnAt < MIN_TURN_GAP_MS) return false;
     const batch = this.pending.splice(0);
-    this.lastTurnAt = this.now();
     const lines = batch.map((item) => `- ${item.text}`).join("\n");
-    await this.submit(`Attention: ${batch.length} new item${batch.length === 1 ? "" : "s"} since the last turn.\n${lines}`);
+    try {
+      await this.submit(`Attention: ${batch.length} new item${batch.length === 1 ? "" : "s"} since the last turn.\n${lines}`);
+    } catch (error) {
+      this.pending.unshift(...batch);
+      throw error;
+    }
+    this.lastTurnAt = this.now();
     return true;
   }
 
@@ -103,4 +108,14 @@ export class AttentionGate {
     this.stopped = true;
     if (this.timer !== null) this.cancel(this.timer);
   }
+}
+
+export function createIssueFetcher({ request, repo, token }) {
+  return async ({ etag }) => {
+    const headers = { accept: "application/vnd.github+json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...(etag ? { "if-none-match": etag } : {}) };
+    const res = await request({ path: `/repos/${repo}/issues?state=open&per_page=100`, headers });
+    if (res.status === 304) return { status: 304 };
+    if (res.status !== 200) throw new Error(`issues fetch answered ${res.status}`);
+    return { status: 200, etag: res.headers?.etag ?? null, issues: JSON.parse(res.body).filter((i) => !i.pull_request) };
+  };
 }

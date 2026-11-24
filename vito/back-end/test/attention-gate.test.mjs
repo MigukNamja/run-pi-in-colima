@@ -4,7 +4,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { seedRecord } from "./server-fixture.mjs";
-import { AttentionGate, MIN_TURN_GAP_MS, IDLE_MS, POLL_MS } from "../src/attention-gate.mjs";
+import { AttentionGate, createIssueFetcher, MIN_TURN_GAP_MS, IDLE_MS, POLL_MS } from "../src/attention-gate.mjs";
 
 function rig(options = {}) {
   const runsDir = mkdtempSync(join(tmpdir(), "attn-"));
@@ -95,4 +95,37 @@ test("start polls every 60 seconds until stopped", async () => {
   gate.stop();
   await timers[1]();
   assert.equal(timers.length, 2);
+});
+
+test("a failed submit keeps the batch for the next allowed turn", async () => {
+  let fail = true;
+  const sent = [];
+  const { runsDir, gate } = rig({ submit: async (m) => { if (fail) throw new Error("down"); sent.push(m); } });
+  await gate.tick();
+  seedRecord(runsDir, "r1", "review");
+  await assert.rejects(gate.tick(), /down/);
+  fail = false;
+  assert.equal(await gate.tick(), true);
+  assert.match(sent[0], /r1 entered review/);
+});
+
+test("the issue fetcher sends If-None-Match, drops pull requests and refuses a bad status", async () => {
+  const seen = [];
+  const answers = [
+    { status: 200, headers: { etag: "W/1" }, body: JSON.stringify([{ number: 1, title: "a" }, { number: 2, title: "pr", pull_request: {} }]) },
+    { status: 304 },
+    { status: 500 },
+  ];
+  const fetchIssues = createIssueFetcher({ repo: "o/r", token: "t", request: async (req) => (seen.push(req), answers.shift()) });
+  assert.deepEqual(await fetchIssues({ etag: null }), { status: 200, etag: "W/1", issues: [{ number: 1, title: "a" }] });
+  assert.deepEqual(await fetchIssues({ etag: "W/1" }), { status: 304 });
+  await assert.rejects(fetchIssues({ etag: "W/1" }), /500/);
+  assert.equal(seen[1].headers["if-none-match"], "W/1");
+  assert.equal(seen[0].headers.authorization, "Bearer t");
+});
+
+test("a closed issue is not an attention item", async () => {
+  const { turns, gate } = rig({ fetchIssues: async () => ({ status: 200, issues: [{ number: 1, title: "a", state: "closed" }] }) });
+  await gate.tick();
+  assert.equal(turns.length, 0);
 });
