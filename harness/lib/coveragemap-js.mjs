@@ -135,6 +135,7 @@ export const JS_MAP = {
   "vito/back-end/src/manager-turn.mjs": { mode: "direct", owner: "vito/back-end/test/manager-turn", via: "manager-turn", note: "the one-turn-at-a-time engine and its stuck-turn kill run in the manager-turn suite (#983)" },
   "vito/back-end/src/manager-tools.mjs": { mode: "direct", owner: "vito/back-end/test/manager-turn", via: "manager-tools", note: "the tool table and HTTP caller are driven against a real steward in the manager-turn suite (#983)" },
   "vito/back-end/src/manager-mcp.mjs": { mode: "direct", owner: "vito/back-end/test/manager-turn", via: "manager-mcp", note: "the stdio forwarder is driven in-process and over streams in the manager-turn suite (#983)" },
+  "vito/back-end/src/attention-gate.mjs": { mode: "direct", owner: "vito/back-end/test/attention-gate", via: "attention-gate", note: "the gate runs over seeded run records with an injected clock, issue fetch and submit (#986)" },
   "vito/back-end/src/turnprompt.mjs": { mode: "direct", owner: "vito/back-end/test/manager-turn", via: "turnprompt", note: "the turn prompt's fencing and verbatim attachment are asserted in the manager-turn suite (#984)" },
   "vito/back-end/src/manager-mock-agent.mjs": { mode: "direct", owner: "vito/back-end/test/manager-turn", via: "manager-mock-agent", note: "the dry-run agent drives every manager-turn scenario (#983)" },
   "vito/back-end/src/promptbox-store.mjs": { mode: "direct", owner: "vito/back-end/test/promptbox", via: "promptbox", note: "the prompt box store is exercised through the routes, across a steward restart (#968)" },
