@@ -23,6 +23,7 @@ test("overlapWarnings names the in-flight run and the shared paths only", () => 
   assert.deepEqual(hit[0].paths, ["src/app"]);
   assert.deepEqual(overlapWarnings(runs, "touch docs/x.md", { excludeId: "m1" }), []);
   assert.deepEqual(overlapWarnings(runs, "no paths"), []);
+  assert.deepEqual(overlapWarnings(join(runs, "absent"), "touch src/x.mjs"), []);
 });
 
 test("the manager spawn route carries the warning without blocking", async () => {

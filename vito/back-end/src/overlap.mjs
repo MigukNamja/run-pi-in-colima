@@ -17,7 +17,9 @@ export function overlapWarnings(runsDir, task, { excludeId = null } = {}) {
   const mine = taskPaths(task);
   if (mine.length === 0) return [];
   const warnings = [];
-  for (const id of readdirSync(runsDir)) {
+  let ids = [];
+  try { ids = readdirSync(runsDir); } catch {}
+  for (const id of ids) {
     const record = id === excludeId || !validRunId(id) ? null : readRunRecordOr(runsDir, id);
     if (record === null || !IN_FLIGHT.includes(record.status)) continue;
     const theirs = taskPaths(record.task);
