@@ -6,9 +6,10 @@ import { readRunRecordOr, validRunId } from "./runs.mjs";
 import { readBody } from "./server-start.mjs";
 import { LANDABLE, landRun } from "./land-run.mjs";
 import { undoLanding } from "./land-undo.mjs";
+import { postClarify } from "./clarify.mjs";
 import { appendItem, parseMessage } from "./promptbox-store.mjs";
 
-export const MANAGER_ROUTE = /^\/api\/vito\/managers\/([^/]+)\/(tasks|task-message|task-cancel|task-retry|actions|say|propose-landing|decision)$/;
+export const MANAGER_ROUTE = /^\/api\/vito\/managers\/([^/]+)\/(tasks|task-message|task-cancel|task-retry|actions|say|propose-landing|clarify|decision)$/;
 
 const LIVE = ["running", "waiting", "review"];
 const RETRYABLE = ["failed", "cancelled"];
@@ -83,6 +84,7 @@ const MANAGER_OWN = {
     const { item, created } = appendItem(ctx.config.runsDir, managerId, parseMessage({ ...body, kind: "action" }));
     return replyJson(res, created ? 201 : 200, item);
   },
+  clarify: (res, ctx, managerId, body) => replyJson(res, 201, postClarify(ctx.config.runsDir, managerId, body)),
   say: (res, ctx, managerId, body) => {
     const { item, created } = appendItem(ctx.config.runsDir, managerId, { kind: "chat", body: { role: "assistant", text: requireString(body, "text") }, idempotencyKey: optionalString(body, "idempotencyKey") });
     return replyJson(res, created ? 201 : 200, item);

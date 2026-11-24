@@ -27,7 +27,7 @@ async function rig(options = {}, agent = createMockAgent()) {
 test("a dry-run chat starts a run through spawn", async () => {
   const { runs, steward, turn } = await rig();
   try {
-    assert.deepEqual(await turn.submit("build the thing"), { status: "done" });
+    assert.deepEqual(await turn.submit("build the thing described in the ticket"), { status: "done" });
     await waitFor(() => readdirSync(runs).some((d) => d !== "m1" && existsSync(join(runs, d, "argv.json"))), "spawned run");
   } finally {
     await steward.close();

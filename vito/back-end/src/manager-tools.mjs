@@ -9,6 +9,7 @@ export const MANAGER_TOOLS = [
   { name: "retry", route: "task-retry", description: "Re-enqueue a failed or cancelled run", properties: { taskId: TEXT }, required: ["taskId"] },
   { name: "say", route: "say", description: "Post a chat message to the user", properties: { text: TEXT, idempotencyKey: TEXT }, required: ["text"] },
   { name: "propose-landing", route: "propose-landing", description: "Propose landing a finished run; creates a pending card the user decides", properties: { taskId: TEXT, reason: TEXT, idempotencyKey: TEXT }, required: ["taskId"] },
+  { name: "clarify", route: "clarify", description: "Ask one batch of clarifying questions, each with a recommended default; one round only", properties: { questions: { type: "array", minItems: 1, items: { type: "object", properties: { question: TEXT, default: TEXT }, required: ["question", "default"] } } }, required: ["questions"] },
   { name: "action", route: "actions", description: "Record an action card", properties: { body: TEXT, idempotencyKey: TEXT }, required: ["body"] },
 ];
 
