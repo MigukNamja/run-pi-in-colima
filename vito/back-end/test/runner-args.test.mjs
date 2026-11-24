@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PI_FLAGS, STEP_WRAP_PATH, buildStepRunArgs, stepContainerName } from "../src/runner-args.mjs";
-import { MountRefusal } from "../src/runner-mountguard.mjs";
+import { PI_FLAGS, STEP_WRAP_PATH, buildStepRunArgs, stepContainerName } from "../src/runner/runner-args.mjs";
+import { MountRefusal } from "../src/runner/runner-mountguard.mjs";
 
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "runner-args-"));

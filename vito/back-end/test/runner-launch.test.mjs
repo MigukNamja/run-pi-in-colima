@@ -5,8 +5,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startGateway } from "../agent-gateway/src/gateway.mjs";
-import { startStepRunner } from "../src/runner-launch.mjs";
-import { CHECKS, checkRunArgs, runChecks } from "../src/runner-checks.mjs";
+import { startStepRunner } from "../src/runner/runner-launch.mjs";
+import { CHECKS, checkRunArgs, runChecks } from "../src/runner/runner-checks.mjs";
 
 function setup() {
   const root = mkdtempSync(join(tmpdir(), "runner-launch-"));
@@ -113,7 +113,7 @@ test("#1045 checks mount node_modules read-only only when given and refuse a hos
 
 import { PassThrough } from "node:stream";
 import { appendFileSync } from "node:fs";
-import { buildStepRunArgs } from "../src/runner-args.mjs";
+import { buildStepRunArgs } from "../src/runner/runner-args.mjs";
 
 test("#1046 a resumed step continues the session in the same session dir", () => {
   const { base } = setup();
