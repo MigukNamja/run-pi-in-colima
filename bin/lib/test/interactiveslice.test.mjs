@@ -9,12 +9,12 @@ test("#128: tui.mts renders with the derived model/thinking/image and the no-inh
   const { dir, home } = fixtureRepo();
   try {
     const renderherdr = readFileSync(resolve(ISL_LIB, "renderherdr.sh"), "utf8"), renderdocker = readFileSync(resolve(ISL_LIB, "renderdocker.sh"), "utf8");
-    const tuirender = readFileSync(resolve(ROOT, "bin", "lib", "tuirender.sh"), "utf8"), pipatchrender = readFileSync(resolve(ROOT, "bin", "lib", "pipatchrender.sh"), "utf8");
+    const tuirender = readFileSync(resolve(ROOT, "bin", "lib", "slice", "tuirender.sh"), "utf8"), pipatchrender = readFileSync(resolve(ROOT, "bin", "lib", "slice", "pipatchrender.sh"), "utf8");
     assert.ok(tuirender.includes('render_template .sandcastle/tui.mts "$SCRIPT_DIR/../tui-run/src/tui.mts.tpl"'), "the interactive render must read the runner's folder source — tui-run/src/tui.mts.tpl is the tracked production source");
-    assert.ok(renderherdr.includes("render_tui_entry"), "the herdr render module drives the render through bin/lib/tuirender.sh");
+    assert.ok(renderherdr.includes("render_tui_entry"), "the herdr render module drives the render through bin/lib/slice/tuirender.sh");
     assert.ok(!renderherdr.includes("lib/tpl/tui.mts.tpl"), "the stale template path bin/lib/tpl/tui.mts.tpl must be gone from the render step");
     assert.ok(pipatchrender.includes(".sandcastle/pipatch.mjs"), "pipatchrender.sh assembles .sandcastle/pipatch.mjs from the split sources");
-    assert.ok(renderdocker.includes("render_pipatch_assembled"), "the dockerfile render module drives the payload assembly through bin/lib/pipatchrender.sh");
+    assert.ok(renderdocker.includes("render_pipatch_assembled"), "the dockerfile render module drives the payload assembly through bin/lib/slice/pipatchrender.sh");
     assert.ok(!renderdocker.includes("tui-run/src/pipatch.mjs"), "the slice step must not render the tui-run/src/pipatch sources directly — the assembly lives in pipatchrender.sh (#665, the entry is pipatch-cli.mjs)");
     const { r } = runPhase(dir, home);
     assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);

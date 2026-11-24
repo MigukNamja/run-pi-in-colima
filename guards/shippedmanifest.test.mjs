@@ -9,7 +9,7 @@ import { writeStampValues } from "../harness/lib/stampvalues.mjs";
 const ROOT = resolve(import.meta.dirname, "..");
 const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
 const PHASE = resolve(ROOT, "bin", "lib", "launchers.sh");
-const MODULE = resolve(import.meta.dirname, "..", "bin", "lib", "shipmanifest.sh");
+const MODULE = resolve(import.meta.dirname, "..", "bin", "lib", "slice", "shipmanifest.sh");
 const AFKSLICE = resolve(import.meta.dirname, "..", "bin", "lib", "slice", "afkslice.sh");
 const AFK_SHIPGATE = resolve(import.meta.dirname, "..", "bin", "lib", "slice", "afkslicelib", "shipgate.sh");
 const readAfksliceSources = () => [AFKSLICE, ...["wiring", "shipgate", "renderbuild", "stageextras"].map((n) => resolve(import.meta.dirname, "..", "bin", "lib", "slice", "afkslicelib", `${n}.sh`))].map((p) => readFileSync(p, "utf8")).join("\n");
@@ -72,7 +72,7 @@ const EXPECTED_AFK_MODULES = ["afklock.mjs", "afksync.mjs", "afkqueue.mjs", "pro
 test("#363: the shipped AFK module list has one definition — shipmanifest.sh, not afkslice.sh", () => {
   const src = readFileSync(MODULE, "utf8");
   const defs = [...src.matchAll(/^AFK_MODULES_SHIPPED=\(/gm)];
-  assert.equal(defs.length, 1, "the shipped AFK module set must be defined exactly once, in bin/lib/shipmanifest.sh");
+  assert.equal(defs.length, 1, "the shipped AFK module set must be defined exactly once, in bin/lib/slice/shipmanifest.sh");
   assert.ok(!/^AFK_MODULES_SHIPPED=\(/m.test(readAfksliceSources()), "afkslice.sh (entry or afkslicelib module) must not define the AFK module list — it consumes the authority");
   const m = src.match(/^AFK_MODULES_SHIPPED=\(([\s\S]*?)^\)/m);
   assert.ok(m, "AFK_MODULES_SHIPPED array must be closed by a lone ) at column 0");
@@ -98,10 +98,10 @@ test("#363: shipmanifest_afk_entries prints exactly the shipped AFK module set",
 test("#384/#386: the rendered-slice module set has one definition in shipmanifest.sh and carries the herdr modules", () => {
   const src = readFileSync(MODULE, "utf8");
   const defs = [...src.matchAll(/^RENDERED_SERVICE_MODULES=/gm)];
-  assert.equal(defs.length, 1, "the rendered-slice module set must be defined exactly once, in bin/lib/shipmanifest.sh");
+  assert.equal(defs.length, 1, "the rendered-slice module set must be defined exactly once, in bin/lib/slice/shipmanifest.sh");
   assert.ok(!/^RENDERED_SERVICE_MODULES=/m.test(readAfksliceSources()), "afkslice.sh (entry or afkslicelib module) must not define the rendered set — it consumes the authority");
   assert.ok(!/^RENDERED_SERVICE_MODULES=/m.test(readFileSync(INTERACTIVE, "utf8")), "interactiveslice.sh must not define the rendered set — it consumes the authority");
-  for (const f of ["slice/interactiveslicelib/renderherdr.sh", "tuirender.sh", "pipatchrender.sh"]) assert.ok(!/\b(?:local\s+)?-a\s+\w+=\(|^\s*\w+=\(\s*$/m.test(readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", f), "utf8")), `${f} must not declare a module name array — it selects from shipmanifest_rendered_entries`);
+  for (const f of ["slice/interactiveslicelib/renderherdr.sh", "slice/tuirender.sh", "slice/pipatchrender.sh"]) assert.ok(!/\b(?:local\s+)?-a\s+\w+=\(|^\s*\w+=\(\s*$/m.test(readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", f), "utf8")), `${f} must not declare a module name array — it selects from shipmanifest_rendered_entries`);
   const block = src.match(/^RENDERED_SERVICE_MODULES=\(([\s\S]*?)^\)$/m);
   assert.ok(block, "the rendered set must be a single closed array — a parser follows the same shape the manifest does");
   const names = block[1].split("\n").map((l) => l.trim()).filter(Boolean).map((l) => l.replace(/"/g, ""));
@@ -209,7 +209,7 @@ test("#363: the ship mapping names each module's source root — service folders
 test("manifest is defined exactly once and matches the shipped set (#59, #152 C1)", () => {
   const src = readFileSync(MODULE, "utf8");
   const defs = [...src.matchAll(/^SHIPMANIFEST_ENTRIES=\(/gm)];
-  assert.equal(defs.length, 1, "the shipped set must be defined exactly once, in bin/lib/shipmanifest.sh");
+  assert.equal(defs.length, 1, "the shipped set must be defined exactly once, in bin/lib/slice/shipmanifest.sh");
   const m = src.match(/^SHIPMANIFEST_ENTRIES=\(([\s\S]*?)^\)/m);
   assert.ok(m, "SHIPMANIFEST_ENTRIES array must be closed by a lone ) at column 0");
   const entries = [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
@@ -266,7 +266,7 @@ function runModule({ cwd, call }) {
       `set -euo pipefail\n` +
         `die() { printf '%s\\n' "ERROR: $*" >&2; exit 1; }\n` +
         `info() { printf '%s\\n' "$*"; }\n` +
-        `SCRIPT_DIR="${resolve(MODULE, "..", "..")}"; source "${MODULE}"\n` +
+        `SCRIPT_DIR="${resolve(MODULE, "..", "..", "..")}"; source "${MODULE}"\n` +
         `${call}`,
     ],
     { encoding: "utf8", cwd },
@@ -379,9 +379,9 @@ test("shipmanifest_remove: removes every present entry with pinned reporting, em
 
 test("the shipped set has one definition; the clean leg consumes the module (#152 C1)", () => {
   const src = readFileSync(INSTALLER, "utf8");
-  assert.ok(!/^SHIPPED_FILES=\(/m.test(src), "init-repo must not define the shipped set — one owner: bin/lib/shipmanifest.sh");
+  assert.ok(!/^SHIPPED_FILES=\(/m.test(src), "init-repo must not define the shipped set — one owner: bin/lib/slice/shipmanifest.sh");
   assert.ok(
-    /^source "\$SCRIPT_DIR\/lib\/shipmanifest\.sh" \|\| \{ printf '%s\\n' "ERROR: missing/m.test(src),
+    /^source "\$SCRIPT_DIR\/lib\/slice\/shipmanifest\.sh" \|\| \{ printf '%s\\n' "ERROR: missing/m.test(src),
     "init-repo must source shipmanifest.sh with the hard-exit guard (the clean leg's safety depends on it)",
   );
   const csrc = readFileSync(CLEAN, "utf8");

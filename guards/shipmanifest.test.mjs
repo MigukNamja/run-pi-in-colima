@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const MODULE = resolve(import.meta.dirname, "..", "bin", "lib", "shipmanifest.sh");
+const MODULE = resolve(import.meta.dirname, "..", "bin", "lib", "slice", "shipmanifest.sh");
 
 const SRCROOT = mkdtempSync(join(tmpdir(), "shipmanifest-consumer-src-"));
 mkdirSync(join(SRCROOT, "bin"));

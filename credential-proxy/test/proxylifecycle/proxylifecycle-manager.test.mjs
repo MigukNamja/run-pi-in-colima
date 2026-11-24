@@ -51,7 +51,7 @@ test("#1023 the allowlist reaches the steward and the proxy, reuses #936's block
 test("#1023 the template renders to its golden through the frozen pin and names pi only through the pin", () => {
   const dir = mkdtempSync(join(tmpdir(), "mgr-render-"));
   const dst = join(dir, "Dockerfile.manager");
-  const r = spawnSync("bash", ["-c", `source ${JSON.stringify(join(ROOT, "bin", "lib", "render.sh"))} && render_template ${JSON.stringify(dst)} ${JSON.stringify(TPL)} PI_CLI_PKG=@earendil-works/pi-coding-agent@9.9.9`], { encoding: "utf8" });
+  const r = spawnSync("bash", ["-c", `source ${JSON.stringify(join(ROOT, "bin", "lib", "slice", "render.sh"))} && render_template ${JSON.stringify(dst)} ${JSON.stringify(TPL)} PI_CLI_PKG=@earendil-works/pi-coding-agent@9.9.9`], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   const out = { stdout: readFileSync(dst, "utf8") };
   rmSync(dir, { recursive: true, force: true });

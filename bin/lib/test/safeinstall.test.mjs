@@ -124,7 +124,7 @@ test("no tracked script outside the wrapper runs a bare npm ci, install, i, it o
 
 test("the wrapper runs from a tree holding only the shipped manifest files", () => {
   scratch((dir) => {
-    const list = sh(`source ${join(ROOT, "bin", "lib", "shipmanifest.sh")}; printf '%s\n' "\${SHIPMANIFEST_ENTRIES[@]}"`, { cwd: ROOT }).stdout.split("\n").filter((e) => /^bin\/lib\/(safeinstall|platform|nodedeps)\.sh$/.test(e));
+    const list = sh(`source ${join(ROOT, "bin", "lib", "slice", "shipmanifest.sh")}; printf '%s\n' "\${SHIPMANIFEST_ENTRIES[@]}"`, { cwd: ROOT }).stdout.split("\n").filter((e) => /^bin\/lib\/(safeinstall|platform|nodedeps)\.sh$/.test(e));
     assert.equal(list.length, 3, "the manifest must ship the wrapper and everything it sources");
     for (const rel of list) {
       mkdirSync(join(dir, "tree", "bin", "lib"), { recursive: true });

@@ -112,7 +112,7 @@ test("live bin/afk.sh stays byte-identical to the rendered template (lockstep)",
   const driver = [
     "set -euo pipefail",
     `cd ${JSON.stringify(root)}`,
-    "source bin/lib/render.sh",
+    "source bin/lib/slice/render.sh",
     "source bin/lib/sentences.sh",
     "source bin/lib/providerkeys.sh",
     `for m in ${modelsFiles.map((m) => JSON.stringify(m)).join(" ")}; do`,

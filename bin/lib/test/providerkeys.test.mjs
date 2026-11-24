@@ -582,7 +582,7 @@ test("the owner over a models.json renders the committed launchers byte-identica
       'FIX="$2"\n' +
       'SCRATCH="$(mktemp -d)"\n' +
       'trap \'rm -rf "$SCRATCH"\' EXIT\n' +
-      'source bin/lib/render.sh\n' +
+      'source bin/lib/slice/render.sh\n' +
       'source bin/lib/sentences.sh\n' +
       'source bin/lib/providerkeys.sh\n' +
       'pk_parse "$FIX"\n' +

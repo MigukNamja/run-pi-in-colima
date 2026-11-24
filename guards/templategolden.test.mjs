@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const RENDER = resolve(import.meta.dirname, "..", "bin", "lib", "render.sh");
+const RENDER = resolve(import.meta.dirname, "..", "bin", "lib", "slice", "render.sh");
 const SENTENCES = resolve(import.meta.dirname, "..", "bin", "lib", "sentences.sh");
 const TPL_DIR = resolve(import.meta.dirname, "..", "bin", "lib", "tpl");
 const FIXTURES = resolve(import.meta.dirname, "..", "harness", "fixtures", "templates");

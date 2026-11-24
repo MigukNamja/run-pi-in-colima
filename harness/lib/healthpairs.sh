@@ -2,7 +2,7 @@
 set -uo pipefail
 
 ROOT="${1:-$(cd "$(dirname "$0")/../.." && pwd)}"
-sh="$ROOT/bin/lib/shipmanifest.sh"
+sh="$ROOT/bin/lib/slice/shipmanifest.sh"
 [ -f "$sh" ] || exit 0
 . "$sh"
 seen=""

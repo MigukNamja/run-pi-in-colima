@@ -9,7 +9,7 @@ import { INPUTS, ROOT, independentSha, probe, sandboxRoot } from "../../../../ha
 function shipInto(consumer) {
   return spawnSync(
     "bash",
-    ["-c", `set -euo pipefail\ndie() { echo "$*" >&2; exit 1; }\ninfo() { :; }\nsource ${JSON.stringify(join(ROOT, "bin", "lib", "shipmanifest.sh"))}\ncd ${JSON.stringify(consumer)}\nshipmanifest_ship ${JSON.stringify(join(ROOT, "bin"))}`],
+    ["-c", `set -euo pipefail\ndie() { echo "$*" >&2; exit 1; }\ninfo() { :; }\nsource ${JSON.stringify(join(ROOT, "bin", "lib", "slice", "shipmanifest.sh"))}\ncd ${JSON.stringify(consumer)}\nshipmanifest_ship ${JSON.stringify(join(ROOT, "bin"))}`],
     { encoding: "utf8" },
   );
 }

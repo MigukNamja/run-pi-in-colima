@@ -6,12 +6,12 @@ import { resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const BUILD = /^bin\/lib\/image\/(imagebuild|interactivebuild|pimirror|dockerignore)(lib\/[\w.-]+)?(\.sh)?$/;
-const SLICE = /^bin\/lib\/(afkslice|interactiveslice|shipmanifest|render|pipatchrender|tuirender)(lib\/[\w.-]+)?(\.sh)?$/;
+const SLICE = /^bin\/lib\/slice\/(afkslice|interactiveslice|shipmanifest|render|pipatchrender|tuirender)(lib\/[\w.-]+)?(\.sh)?$/;
 const DEF = /^\s*(?:function\s+)?([A-Za-z_]\w*)\s*\(\)\s*\{/gm;
 const LOAD = /\bsource\b|^\s*\.\s/;
 
 const code = (text) => text.replace(/^\s*#.*$/gm, "");
-const tail = (path) => path.replace(/^bin\/lib\//, "");
+const tail = (path) => path.replace(/^bin\/lib\/(slice\/)?/, "");
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const defsOf = (text) => [...code(text).matchAll(DEF)].map((m) => m[1]);
 
@@ -59,8 +59,8 @@ function trackedLibFiles() {
 }
 
 const fixture = (extra = {}) => ({
-  "bin/lib/render.sh": "render_template() {\n  :\n}\n",
-  "bin/lib/shipmanifest.sh": "shipmanifest_ship() {\n  :\n}\n",
+  "bin/lib/slice/render.sh": "render_template() {\n  :\n}\n",
+  "bin/lib/slice/shipmanifest.sh": "shipmanifest_ship() {\n  :\n}\n",
   "bin/lib/slice/afkslicelib/wiring.sh": "afkslice_wire() {\n  :\n}\n",
   "bin/lib/image/imagebuild.sh": "image_ensure() {\n  :\n}\n",
   "bin/lib/image/pimirror.sh": 'PIMIRROR_TPL="bin/lib/tpl/Dockerfile.tpl"\npimirror_x() {\n  :\n}\n',

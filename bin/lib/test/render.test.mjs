@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const RENDER = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "render.sh");
+const RENDER = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "slice", "render.sh");
 
 function run(tplContent, args) {
   const dir = mkdtempSync(join(tmpdir(), "render-"));

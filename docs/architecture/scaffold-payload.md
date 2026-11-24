@@ -212,7 +212,7 @@ The split into single-purpose modules (#408) moved no contract: the tool surface
 
 - **Pinning suites**: `guards/servicefolder.test.mjs` and `bin/lib/test/seamcontract.test.mjs`.
 - **Map**: `docs/architecture/domain-map.md` — the scaffold-tree row (where these files run) and seam 1 (the interactive boundary the payload rides).
-- **Provisioners**: `bin/lib/slice/interactiveslicelib/provision.sh` — `provision_herdr_fork`, `provision_skill_tool`, `provision_repo_extensions`; the loose-extension staging and symlink refusal sit in `bin/lib/slice/interactiveslicelib/stage.sh`; `render_entrypoint` stays in `bin/lib/render.sh`.
+- **Provisioners**: `bin/lib/slice/interactiveslicelib/provision.sh` — `provision_herdr_fork`, `provision_skill_tool`, `provision_repo_extensions`; the loose-extension staging and symlink refusal sit in `bin/lib/slice/interactiveslicelib/stage.sh`; `render_entrypoint` stays in `bin/lib/slice/render.sh`.
 - **Consumers**: `bin/lib/tpl/Dockerfile.tpl` and `bin/lib/tpl/Dockerfile.afk.tpl` (the COPY steps), `tui-run/src/tui.mts.tpl` (the start-hook re-sync).
 - **Tests**: `guards/scaffoldjs.test.mjs` (this page's lockstep pin, plus the payload's `node --check` render surface), `guards/npmpackagecensus.test.mjs` (the census above vs `NPM_EXTENSIONS`), `bin/lib/image/test/interactivebuild.test.mjs` (the in-image extension probe), `tui-run/test/agentsregistry.test.mjs` (the registry mount and warning), `payload/askuserquestion.test.mjs`, `payload/advisortool.test.mjs`, `payload/skilltool.test.mjs`, `payload/copycode.test.mjs`, `bin/lib/test/tsname.test.mjs` (the entrypoint's naming twin).
 - **Excluded on purpose**: `.sandcastle/.pi/extensions/herdr-agent-state.ts` → [`herdr/README.md`](../../herdr/README.md).

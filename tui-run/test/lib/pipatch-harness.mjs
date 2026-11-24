@@ -11,7 +11,7 @@ export const VERIFY = join(ROOT, "tui-run", "src", "pipatch-verify.mjs");
 export const RENDERED = join(ROOT, ".sandcastle", "pipatch.mjs");
 export const FIXTURE = join(ROOT, "harness", "fixtures", "pipatch-tree");
 export const TEMPLATE = join(ROOT, "bin", "lib", "tpl", "Dockerfile.tpl");
-export const PIPATCHRENDER = join(ROOT, "bin", "lib", "pipatchrender.sh");
+export const PIPATCHRENDER = join(ROOT, "bin", "lib", "slice", "pipatchrender.sh");
 
 export function run(args, cwd) {
 	const r = spawnSync(process.execPath, [SOURCE, ...args], { encoding: "utf8", cwd });

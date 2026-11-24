@@ -11,7 +11,7 @@ export function renderPipatchAssembly() {
 	try {
 		const r = spawnSync(
 			"bash",
-			["-c", 'SCRIPT_DIR="$1" && source "$2" && render_pipatch_assembled', "bash", join(ROOT, "bin"), join(ROOT, "bin", "lib", "pipatchrender.sh")],
+			["-c", 'SCRIPT_DIR="$1" && source "$2" && render_pipatch_assembled', "bash", join(ROOT, "bin"), join(ROOT, "bin", "lib", "slice", "pipatchrender.sh")],
 			{ cwd: dir, encoding: "utf8" },
 		);
 		const bytes = r.status === 0 ? readFileSync(join(dir, ".sandcastle", "pipatch.mjs")) : null;

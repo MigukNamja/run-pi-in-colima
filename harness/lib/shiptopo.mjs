@@ -31,7 +31,7 @@ export function run({ cwd, target = ".", srcDir, calls }) {
     `die() { printf '%s\\n' "ERROR: $*" >&2; exit 1; }`,
     `info() { printf '%s\\n' "$*"; }`,
     `SCRIPT_DIR=${JSON.stringify(srcDir)}`,
-    `source "$SCRIPT_DIR/lib/shipmanifest.sh"`,
+    `source "$SCRIPT_DIR/lib/slice/shipmanifest.sh"`,
     `cd ${JSON.stringify(target)}`,
     ...calls,
   ].join("\n");

@@ -99,7 +99,7 @@ function assertModuleCopy(module, { folderByModule, counts, buffers, renders, pi
       buffers.get(rendered),
       module === "pipatch.mjs" ? pipatchRender : buffers.get(source),
       module === "pipatch.mjs"
-        ? `${rendered} has drifted from the assembled render of tui-run/src/pipatch-cli.mjs and its split siblings (bin/lib/pipatchrender.sh) — edit the folder sources and re-provision (bin/init-repo.sh), never the rendered copy (#665). Recipe: ${GUIDE}`
+        ? `${rendered} has drifted from the assembled render of tui-run/src/pipatch-cli.mjs and its split siblings (bin/lib/slice/pipatchrender.sh) — edit the folder sources and re-provision (bin/init-repo.sh), never the rendered copy (#665). Recipe: ${GUIDE}`
         : `${rendered} has drifted from ${source} — edit the service folder and re-provision (bin/init-repo.sh), never the rendered copy. Recipe: ${GUIDE}`,
     );
   }

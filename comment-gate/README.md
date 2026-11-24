@@ -10,7 +10,7 @@ no shared `gates/` tree exists, and this folder must not become one
 ## What crosses the seam
 
 Nothing is imported from this folder by host code: the gate is
-installer-**private** (`bin/lib/shipmanifest.sh`'s host-only census) — it is
+installer-**private** (`bin/lib/slice/shipmanifest.sh`'s host-only census) — it is
 present in the tree, never shipped to provisioned repos, and never a member of
 `SHIPMANIFEST_ENTRIES` or the payload. Cross the seam by **invoking** the
 entrypoint, never by importing its modules:
@@ -91,5 +91,5 @@ in `src/nocomments/allowlist.mjs`.
   (comment-gate slice of the quality gate).
 - Policy: the `AGENTS.md` pointers block carries the one-line rule;
   enforcement inventory: [`docs/architecture/gates.md`](../docs/architecture/gates.md)
-  (row "comments"); census: `bin/lib/shipmanifest.sh` (host-only) +
+  (row "comments"); census: `bin/lib/slice/shipmanifest.sh` (host-only) +
   `guards/servicefolder.test.mjs`.

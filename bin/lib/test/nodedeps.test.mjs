@@ -297,7 +297,7 @@ test("the shared preflight runs the guard before any launcher execs a runner", (
   assert.match(repodeps, /nd_require_host_platform node_modules/);
   assert.doesNotMatch(repodeps, /nd_repair/);
   assert.match(
-    readFileSync(resolve(ROOT, "bin", "lib", "shipmanifest.sh"), "utf8"),
+    readFileSync(resolve(ROOT, "bin", "lib", "slice", "shipmanifest.sh"), "utf8"),
     /"bin\/lib\/nodedeps\.sh"/,
     "shipped next to the launchers",
   );

@@ -38,7 +38,7 @@ test("#127: the tpl renders to the golden through the frozen pin value (render p
   const out = join(tmpdir(), "afkslice-parity-" + process.pid + ".rendered");
   const r = spawnSync(
     "bash",
-    ["-c", `source ${JSON.stringify(resolve(ROOT, "bin", "lib", "render.sh"))} && source ${JSON.stringify(resolve(ROOT, "bin", "lib", "image", "pimirror.sh"))} && source ${JSON.stringify(resolve(ROOT, "bin", "lib", "seamcontract.sh"))} && source ${JSON.stringify(resolve(ROOT, "bin", "lib", "image", "imagebuild.sh"))} && render_template "${out.replace(/"/g, '\\\"')}" "${TPL.replace(/"/g, '\\\"')}" "PI_CLI_PKG=@earendil-works/pi-coding-agent@9.9.9" "GHFETCH_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "tpl", "ghfetch.sh.tpl"))})" "GITCRED_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "tpl", "gitcred.sh.tpl"))})" "FRONTEND_BAKE=$(frontend_bake_stage)" $(seam_dockerfile_render_values) && pimirror_stamp_append "${out.replace(/"/g, '\\\"')}" Dockerfile.afk.tpl "$PIMIRROR_TPL_SHA_DOCKERFILE_AFK"`],
+    ["-c", `source ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "render.sh"))} && source ${JSON.stringify(resolve(ROOT, "bin", "lib", "image", "pimirror.sh"))} && source ${JSON.stringify(resolve(ROOT, "bin", "lib", "seamcontract.sh"))} && source ${JSON.stringify(resolve(ROOT, "bin", "lib", "image", "imagebuild.sh"))} && render_template "${out.replace(/"/g, '\\\"')}" "${TPL.replace(/"/g, '\\\"')}" "PI_CLI_PKG=@earendil-works/pi-coding-agent@9.9.9" "GHFETCH_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "tpl", "ghfetch.sh.tpl"))})" "GITCRED_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "tpl", "gitcred.sh.tpl"))})" "FRONTEND_BAKE=$(frontend_bake_stage)" $(seam_dockerfile_render_values) && pimirror_stamp_append "${out.replace(/"/g, '\\\"')}" Dockerfile.afk.tpl "$PIMIRROR_TPL_SHA_DOCKERFILE_AFK"`],
     { encoding: "utf8" },
   );
   try {
@@ -59,7 +59,7 @@ test("#159 fresh-repo init: the phase renders .sandcastle/entrypoint.sh itself b
     const parity = join(tmpdir(), "afkslice-epi-parity-" + process.pid + ".rendered");
     const rr = spawnSync(
       "bash",
-      ["-c", `source ${JSON.stringify(resolve(ROOT, "bin", "lib", "render.sh"))} && source ${JSON.stringify(resolve(ROOT, "bin", "lib", "seamcontract.sh"))} && render_template "${parity.replace(/"/g, '\\\"')}" "${resolve(ROOT, "bin", "lib", "tpl", "entrypoint.sh.tpl").replace(/"/g, '\\\"')}" $(seam_entrypoint_render_values)`],
+      ["-c", `source ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "render.sh"))} && source ${JSON.stringify(resolve(ROOT, "bin", "lib", "seamcontract.sh"))} && render_template "${parity.replace(/"/g, '\\\"')}" "${resolve(ROOT, "bin", "lib", "tpl", "entrypoint.sh.tpl").replace(/"/g, '\\\"')}" $(seam_entrypoint_render_values)`],
       { encoding: "utf8" },
     );
     try {

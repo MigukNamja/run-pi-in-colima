@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const TPL = resolve(ROOT, "bin", "lib", "tpl", "entrypoint.sh.tpl");
-const RENDER = resolve(ROOT, "bin", "lib", "render.sh");
+const RENDER = resolve(ROOT, "bin", "lib", "slice", "render.sh");
 
 const readJson = (p) => JSON.parse(readFileSync(p, "utf8"));
 

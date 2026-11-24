@@ -57,7 +57,7 @@ REPO="$(cd "$REPO" && pwd)"
 source "$SCRIPT_DIR/lib/errtrap.sh" || { printf '%s\n' "ERROR: missing $SCRIPT_DIR/lib/errtrap.sh — re-pull (git pull) or re-clone, then re-run bin/init-repo.sh." >&2; exit 1; }
 errtrap_install
 
-source "$SCRIPT_DIR/lib/shipmanifest.sh" || { printf '%s\n' "ERROR: missing $SCRIPT_DIR/lib/shipmanifest.sh — re-pull (git pull) or re-clone, then re-run bin/init-repo.sh." >&2; exit 1; }
+source "$SCRIPT_DIR/lib/slice/shipmanifest.sh" || { printf '%s\n' "ERROR: missing $SCRIPT_DIR/lib/slice/shipmanifest.sh — re-pull (git pull) or re-clone, then re-run bin/init-repo.sh." >&2; exit 1; }
 source "$SCRIPT_DIR/lib/initrepolib/payload.sh"
 source "$SCRIPT_DIR/lib/initrepolib/preflight.sh"
 source "$SCRIPT_DIR/lib/initrepolib/repodeps.sh"
@@ -76,7 +76,7 @@ source "$SCRIPT_DIR/lib/keygate.sh"
 source "$SCRIPT_DIR/lib/clean.sh"
 source "$SCRIPT_DIR/lib/image/imagebuild.sh"
 source "$SCRIPT_DIR/lib/image/interactivebuild.sh"
-source "$SCRIPT_DIR/lib/render.sh"
+source "$SCRIPT_DIR/lib/slice/render.sh"
 source "$SCRIPT_DIR/lib/slice/afkslice.sh"
 source "$SCRIPT_DIR/lib/gitleakspin.sh" 2>/dev/null || true
 TRACKER="${TRACKER:-github-issues}"   # AFK slice default: stock tracker + gh snippet

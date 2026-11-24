@@ -29,7 +29,7 @@ test("bin/tui.sh (live + template, in lockstep) wires the seam; plain exec path 
       "-c",
       'set -euo pipefail\n' +
       'cd "$1"; shift\n' +
-      'source bin/lib/render.sh\n' +
+      'source bin/lib/slice/render.sh\n' +
       'source bin/lib/sentences.sh\n' +
       'source bin/lib/providerkeys.sh\n' +
       'tpl="$1"; mark="$2"; shift 2\n' +

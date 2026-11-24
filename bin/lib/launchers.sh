@@ -2,9 +2,9 @@
 if shopt -u patsub_replacement 2>/dev/null; then :; fi
 
 LAUNCHERS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$LAUNCHERS_DIR/render.sh" || return 1
+source "$LAUNCHERS_DIR/slice/render.sh" || return 1
 source "$LAUNCHERS_DIR/secretgate.sh" || return 1
-source "$LAUNCHERS_DIR/shipmanifest.sh" || return 1
+source "$LAUNCHERS_DIR/slice/shipmanifest.sh" || return 1
 source "$LAUNCHERS_DIR/sentences.sh" || return 1
 
 phase_launchers() {

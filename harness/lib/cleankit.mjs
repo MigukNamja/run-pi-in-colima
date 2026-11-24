@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 
 export const INSTALLER = resolve(import.meta.dirname, "..", "..", "bin", "init-repo.sh");
 export const CLEAN_LIB = resolve(import.meta.dirname, "..", "..", "bin", "lib", "clean.sh");
-export const MANIFEST = resolve(import.meta.dirname, "..", "..", "bin", "lib", "shipmanifest.sh");
+export const MANIFEST = resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "shipmanifest.sh");
 export const README = resolve(import.meta.dirname, "..", "..", "README.md");
 
 export const INSTALLER_ENTRIES = [

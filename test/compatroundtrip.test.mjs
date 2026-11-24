@@ -46,9 +46,9 @@ import { fakeBinary } from "../harness/lib/fakebinary.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
-const RENDER = resolve(ROOT, "bin", "lib", "render.sh");
+const RENDER = resolve(ROOT, "bin", "lib", "slice", "render.sh");
 const SENTENCES = resolve(ROOT, "bin", "lib", "sentences.sh");
-const SHIPMANIFEST = resolve(ROOT, "bin", "lib", "shipmanifest.sh");
+const SHIPMANIFEST = resolve(ROOT, "bin", "lib", "slice", "shipmanifest.sh");
 const PROVIDERKEYS = resolve(ROOT, "bin", "lib", "providerkeys.sh");
 const PIMIRROR = resolve(ROOT, "bin", "lib", "image", "pimirror.sh");
 const TPL_DIR = resolve(ROOT, "bin", "lib", "tpl");

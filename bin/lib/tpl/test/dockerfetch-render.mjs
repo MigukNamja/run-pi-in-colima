@@ -2,7 +2,7 @@
  * Dockerfetch family kit — the Dockerfile text machinery.
  *
  * `renderDockerfile` renders both Dockerfiles through the real render path
- * (bin/lib/render.sh + imagebuild.sh + seamcontract.sh); the extract helpers
+ * (bin/lib/slice/render.sh + imagebuild.sh + seamcontract.sh); the extract helpers
  * cut the ghfetch helper and the RUN steps out of the rendered text, and the
  * specialize helpers rewrite a fragment's stage paths and digest pins so a
  * suite can execute it against the stubbed network.
@@ -20,7 +20,7 @@ const TPL_DIR = join(repoRoot, "bin", "lib", "tpl");
 const TPL = join(TPL_DIR, "Dockerfile.tpl");
 const TPL_AFK = join(TPL_DIR, "Dockerfile.afk.tpl");
 const HELPER_TPL = join(TPL_DIR, "ghfetch.sh.tpl");
-const RENDER = join(repoRoot, "bin", "lib", "render.sh");
+const RENDER = join(repoRoot, "bin", "lib", "slice", "render.sh");
 const IMAGEBUILD = join(repoRoot, "bin", "lib", "image", "imagebuild.sh");
 const SEAM = join(repoRoot, "bin", "lib", "seamcontract.sh");
 export const GITLEAKS_VERSION = "8.30.1";

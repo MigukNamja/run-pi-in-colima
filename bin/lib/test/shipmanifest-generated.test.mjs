@@ -26,7 +26,7 @@ test("pimirror_stamp_derive fails closed on a present-but-partial values file an
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-const READERS = ["bin/lib/shipmanifest.sh", "bin/lib/shipmanifestlib/generated.sh", "bin/lib/test/shipmanifest-generated.test.mjs"];
+const READERS = ["bin/lib/slice/shipmanifest.sh", "bin/lib/slice/shipmanifestlib/generated.sh", "bin/lib/test/shipmanifest-generated.test.mjs"];
 
 function mentions(dir, out = []) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

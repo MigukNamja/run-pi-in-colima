@@ -40,7 +40,7 @@ test("pi_state_packages parses the committed template's render — template drif
     "bash",
     ["-c", [
       "set -euo pipefail",
-      `source ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "..", "..", "..", "bin", "lib", "render.sh"))}`,
+      `source ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "..", "..", "..", "bin", "lib", "slice", "render.sh"))}`,
       `source ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "..", "..", "..", "bin", "lib", "image", "pimirror.sh"))}`,
       `source ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "..", "..", "..", "bin", "lib", "seamcontract.sh"))}`,
       `source ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "..", "..", "..", "bin", "lib", "image", "imagebuild.sh"))}`,

@@ -565,7 +565,7 @@ test("committed bin/tui.sh stays byte-identical to the RENDERED installer templa
     'cd "$1"\n' +
     'SCRATCH="$(mktemp -d)"\n' +
     'trap \'rm -rf "$SCRATCH"\' EXIT\n' +
-    'source bin/lib/render.sh\n' +
+    'source bin/lib/slice/render.sh\n' +
     'source bin/lib/sentences.sh\n' +
     'source bin/lib/providerkeys.sh\n' +
     'pk_parse "$2"\n' +

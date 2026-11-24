@@ -69,7 +69,7 @@ function assertCacheGitignored(gitignore) {
 test("#498 the provisioned repo: the module ships byte-identical, the launchers carry the call sites, the installer wires the sync, the cache paths are gitignored", () => {
   const dir = mkdtempSync(join(tmpdir(), "gitleakspin-ship-"));
   try {
-    const entries = spawnSync(BASH, ["-c", "set -euo pipefail; source bin/lib/shipmanifest.sh; shipmanifest_entries"], { cwd: ROOT, encoding: "utf8" }).stdout.trim().split("\n");
+    const entries = spawnSync(BASH, ["-c", "set -euo pipefail; source bin/lib/slice/shipmanifest.sh; shipmanifest_entries"], { cwd: ROOT, encoding: "utf8" }).stdout.trim().split("\n");
     assert.ok(entries.includes("bin/lib/gitleakspin.sh"), "the manifest carries the module");
 
     const tree = join(dir, "tree");
@@ -77,11 +77,11 @@ test("#498 the provisioned repo: the module ships byte-identical, the launchers 
     copyLibTree(tree);
 
     const workdir = join(dir, "work");
-    mkdirSync(join(workdir, "bin", "lib"), { recursive: true });
-    copyFileSync(resolve(ROOT, "bin", "lib", "shipmanifest.sh"), join(workdir, "bin", "lib", "shipmanifest.sh"));
-    cpSync(resolve(ROOT, "bin", "lib", "shipmanifestlib"), join(workdir, "bin", "lib", "shipmanifestlib"), { recursive: true });
+    mkdirSync(join(workdir, "bin", "lib", "slice"), { recursive: true });
+    copyFileSync(resolve(ROOT, "bin", "lib", "slice", "shipmanifest.sh"), join(workdir, "bin", "lib", "slice", "shipmanifest.sh"));
+    cpSync(resolve(ROOT, "bin", "lib", "slice", "shipmanifestlib"), join(workdir, "bin", "lib", "slice", "shipmanifestlib"), { recursive: true });
     writeFileSync(join(workdir, "bin", "lib", "gitleakspin.sh"), "GITLEAKS_VERSION=drifted\n");
-    const repair = spawnSync(BASH, ["-c", `set -euo pipefail; source bin/lib/shipmanifest.sh; shipmanifest_ship ${JSON.stringify(tree)}`], { cwd: workdir, encoding: "utf8" });
+    const repair = spawnSync(BASH, ["-c", `set -euo pipefail; source bin/lib/slice/shipmanifest.sh; shipmanifest_ship ${JSON.stringify(tree)}`], { cwd: workdir, encoding: "utf8" });
     assert.equal(repair.status, 0, `ship failed: ${repair.stderr}`);
     assert.equal(
       readFileSync(join(workdir, "bin", "lib", "gitleakspin.sh"), "utf8"),

@@ -12,7 +12,7 @@ the prefix-grouping scanner (`prefixscan`), with their `*lib/` modules in
 Nothing is imported from this folder by host code: the scanners are
 dev tooling — **invoked, never imported**, and **not shipped**: present in the
 tree, never a member of `SHIPMANIFEST_ENTRIES` or the payload
-(`bin/lib/shipmanifest.sh`'s host-only census). Cross the seam by running the
+(`bin/lib/slice/shipmanifest.sh`'s host-only census). Cross the seam by running the
 entrypoints with `python3`:
 
 - `.githooks/pre-commit` runs `graphscan.py --register` / `--gate` and

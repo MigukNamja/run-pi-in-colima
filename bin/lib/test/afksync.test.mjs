@@ -12,7 +12,7 @@ const AFKLOGROTATE = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib"
 const RUNLOG = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afkrunlog.sh");
 const TPL = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "tpl", "afk.sh.tpl");
 const INSTALLER = resolve(import.meta.dirname, "..", "..", "..", "bin", "init-repo.sh");
-const MANIFEST = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "shipmanifest.sh");
+const MANIFEST = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "slice", "shipmanifest.sh");
 const AFK_SHIPGATE = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "slice", "afkslicelib", "shipgate.sh");
 const COMMITTED_LAUNCHER = resolve(import.meta.dirname, "..", "..", "..", "bin", "afk.sh");
 

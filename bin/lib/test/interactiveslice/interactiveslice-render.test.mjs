@@ -9,7 +9,7 @@ const LIB = resolve(import.meta.dirname, "..", "..");
 const HAND_NAMED = ["herdr/herdr-working.mjs", "herdr/herdr-ladder.mjs", "tui.mts", "pipatch.mjs"];
 
 const realNames = () => {
-  const r = spawnSync("bash", ["-c", `source "${LIB}/shipmanifest.sh" && shipmanifest_rendered_entries`], { encoding: "utf8" });
+  const r = spawnSync("bash", ["-c", `source "${LIB}/slice/shipmanifest.sh" && shipmanifest_rendered_entries`], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   return r.stdout.trim().split("\n");
 };
@@ -28,7 +28,7 @@ info() { :; }
 PK_REQUIRED_LIST=""; MODEL_REF=m; THINKING=t; IMAGE=i
 seam_tui_render_values() { :; }
 mkdir -p .sandcastle
-source "${LIB}/tuirender.sh"
+source "${LIB}/slice/tuirender.sh"
 source "${LIB}/slice/interactiveslicelib/renderherdr.sh"
 interactiveslice_render_herdr
 `;
@@ -67,7 +67,7 @@ const importsOf = (text) => {
 };
 
 test("#704: the pipatch import header equals the merge of the three parts' imports", () => {
-  const src = readFileSync(join(LIB, "pipatchrender.sh"), "utf8");
+  const src = readFileSync(join(LIB, "slice", "pipatchrender.sh"), "utf8");
   const header = src.split("\n").filter((l) => /^\s*'import /.test(l)).map((l) => l.trim().replace(/^'|'.*$/g, "")).join("\n");
   const parts = ["shared", "verify", "cli"].map((p) => readFileSync(join(LIB, "..", "..", "tui-run", "src", `pipatch-${p}.mjs`), "utf8")).join("\n");
   assert.deepEqual(importsOf(header), importsOf(parts));

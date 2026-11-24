@@ -22,7 +22,7 @@ const FAMILIES = [
   { name: "keygate.sh die", file: "bin/lib/keygate.sh", idioms: ["die"], tier: 2, min: 7 },
   { name: "interactivebuild.sh die", file: "bin/lib/image/interactivebuild.sh", idioms: ["die"], tier: 2, min: 4 },
   { name: "clean.sh die", file: "bin/lib/clean.sh", idioms: ["die"], tier: 2, min: 2 },
-  { name: "shipmanifestlib generated.sh die", file: "bin/lib/shipmanifestlib/generated.sh", idioms: ["die"], tier: 1, min: 8 },
+  { name: "shipmanifestlib generated.sh die", file: "bin/lib/slice/shipmanifestlib/generated.sh", idioms: ["die"], tier: 1, min: 8 },
   { name: "launchers.sh die", file: "bin/lib/launchers.sh", idioms: ["die"], tier: 1, min: 2 },
   { name: "init-repo.sh gate refusals", file: "bin/init-repo.sh", idioms: ["die", "error"], tier: 1, min: 16 },
   { name: "initrepolib context die", file: "bin/lib/initrepolib/context.sh", idioms: ["die"], tier: 1, min: 1 },

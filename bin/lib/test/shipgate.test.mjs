@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const SHIPGATE = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "slice", "afkslicelib", "shipgate.sh");
-const SHIPMANIFEST = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "shipmanifest.sh");
+const SHIPMANIFEST = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "slice", "shipmanifest.sh");
 
 function shippedNames() {
   const r = spawnSync("bash", ["-c", 'source "$1"; shipmanifest_afk_entries', "x", SHIPMANIFEST], { encoding: "utf8" });

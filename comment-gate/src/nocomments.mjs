@@ -4,7 +4,7 @@
  *
  * Seam: AGENTS.md "Code comments".
  * Installer-PRIVATE: present in the tree, never shipped to provisioned
- * repos, never a SHIPMANIFEST_ENTRIES member (bin/lib/shipmanifest.sh's
+ * repos, never a SHIPMANIFEST_ENTRIES member (bin/lib/slice/shipmanifest.sh's
  * host-only census). Who calls this at which layer is the folder contract's
  * business — comment-gate/README.md carries the enforcement layers, and
  * docs/architecture/gates.md (row "comments") the inventory of all of them.

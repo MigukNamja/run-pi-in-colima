@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 import { repoFiles, unaccounted } from "../harness/lib/repofiles.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const RENDER = resolve(ROOT, "bin", "lib", "render.sh");
+const RENDER = resolve(ROOT, "bin", "lib", "slice", "render.sh");
 
 const MODEL_REF = "greenpt/glm-5.3-flash";
 const THINKING = "medium";

@@ -89,6 +89,6 @@ test("README uninstall section states the full removal list", () => {
   assert.ok(readme.includes("bin/lib/"), "README uninstall must mention the shipped launcher helpers");
   assert.ok(
     readme.includes("shipmanifest.sh"),
-    "README uninstall must point at bin/lib/shipmanifest.sh as the authoritative shipped set (#152 C1) — a README-side enumeration of the set is the subset-drift class itself",
+    "README uninstall must point at bin/lib/slice/shipmanifest.sh as the authoritative shipped set (#152 C1) — a README-side enumeration of the set is the subset-drift class itself",
   );
 });

@@ -15,7 +15,7 @@ import { join, resolve } from "node:path";
 
 export const ROOT = resolve(import.meta.dirname, "..");
 
-const SHIPMANIFEST = join(ROOT, "bin", "lib", "shipmanifest.sh");
+const SHIPMANIFEST = join(ROOT, "bin", "lib", "slice", "shipmanifest.sh");
 
 export const GUIDE = "docs/architecture/domain-map.md";
 
@@ -23,7 +23,7 @@ export const INTERFACE_SECTION = "## Interface";
 
 export const CONTRACT_SECTIONS = ["## What crosses the seam", INTERFACE_SECTION, "## Invariants", "## Error modes", "## Index"];
 
-export const RENDER = join(ROOT, "bin", "lib", "render.sh");
+export const RENDER = join(ROOT, "bin", "lib", "slice", "render.sh");
 export const SENTENCES = join(ROOT, "bin", "lib", "sentences.sh");
 
 export const shipMemo = new Map();

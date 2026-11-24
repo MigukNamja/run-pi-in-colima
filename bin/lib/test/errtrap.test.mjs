@@ -139,7 +139,7 @@ test("#160 wiring: the surviving hash substitution is || die-guarded, and the de
 });
 
 test("#160 errtrap.sh is installer-private: NOT in the shipped-files manifest", () => {
-  const manifestSrc = readFileSync(join(ROOT, "bin", "lib", "shipmanifest.sh"), "utf8");
+  const manifestSrc = readFileSync(join(ROOT, "bin", "lib", "slice", "shipmanifest.sh"), "utf8");
   const m = manifestSrc.match(/^SHIPMANIFEST_ENTRIES=\(([^]*?)^\)$/m);
   assert.ok(m, "the manifest block must be sliceable from shipmanifest.sh");
   const entries = [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
