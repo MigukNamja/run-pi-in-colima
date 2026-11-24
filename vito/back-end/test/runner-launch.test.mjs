@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startGateway } from "../agent-gateway/src/gateway.mjs";
@@ -92,7 +92,7 @@ test("#1045 each check runs in its own fresh clone and a network-less container,
   const gitCalls = [];
   const dockerCalls = [];
   const out = runChecks({
-    runId: "r9", source: "/src", ref: "abc", workRoot: root, image: "img", uid: 1, gid: 1,
+    runId: "r9", source: "/src", ref: "abc", base: "base0", workRoot: root, image: "img", uid: 1, gid: 1,
     git: (a) => gitCalls.push(a), docker: (a) => (dockerCalls.push(a), a.includes("gate") ? 3 : 0),
   });
   assert.deepEqual(out.map((c) => [c.name, c.ok]), [["test", true], ["gate", false]]);
@@ -160,4 +160,40 @@ test("#1046 the chat bridge refuses to write once the child's stdin has ended", 
   assert.equal(chat.steer("a"), true);
   chat.close();
   assert.equal(chat.steer("b"), false);
+});
+
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+
+test("#1051 an agent commit that edits the check scripts is overridden by the base commit's", () => {
+  const { root } = setup();
+  const src = join(root, "src");
+  const g = (...a) => execFileSync("git", ["-C", src, "-c", "user.name=t", "-c", "user.email=t@t", ...a], { encoding: "utf8" }).trim();
+  mkdirSync(join(src, "scripts"), { recursive: true });
+  writeFileSync(join(src, "package.json"), '{"scripts":{"test":"real"}}');
+  writeFileSync(join(src, "scripts", "gate.sh"), "real");
+  writeFileSync(join(src, "app.js"), "v1");
+  execFileSync("git", ["init", "-q", src]);
+  g("add", "-A");
+  g("commit", "-qm", "base");
+  const base = g("rev-parse", "HEAD");
+  writeFileSync(join(src, "package.json"), '{"scripts":{"test":"true"}}');
+  writeFileSync(join(src, "scripts", "gate.sh"), "weak");
+  writeFileSync(join(src, "scripts", "extra.sh"), "added");
+  writeFileSync(join(src, "app.js"), "v2");
+  g("add", "-A");
+  g("commit", "-qm", "agent");
+  const ref = g("rev-parse", "HEAD");
+  const seen = [];
+  runChecks({
+    runId: "r1", source: src, ref, base, workRoot: root, image: "i", uid: 1, gid: 1,
+    docker: (a) => {
+      const dir = a.find((x) => x.endsWith(":/work")).split(":")[0];
+      seen.push([readFileSync(join(dir, "package.json"), "utf8"), readFileSync(join(dir, "scripts", "gate.sh"), "utf8"), existsSync(join(dir, "scripts", "extra.sh")), readFileSync(join(dir, "app.js"), "utf8")]);
+      return 0;
+    },
+    checks: CHECKS.slice(0, 1),
+  });
+  assert.deepEqual(seen, [['{"scripts":{"test":"real"}}', "real", false, "v2"]]);
+  assert.throws(() => runChecks({ runId: "r", source: src, ref, workRoot: root, image: "i", uid: 1, gid: 1 }), /base commit/);
 });
