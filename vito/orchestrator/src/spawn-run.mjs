@@ -5,6 +5,7 @@ import { EventLog } from "./events.mjs";
 import { branchForRun, cancelIfLive, claimBranch, createRunRecord, makeRunId, readRunRecords, transitionRunRecord, writeRunRecord } from "./run-record.mjs";
 import { makeAbort, installCancelHandlers } from "./spawn-cancel.mjs";
 import { branchExistsInRepo, resolveBaseBranch } from "./spawn-git.mjs";
+import { recoverRunBranch } from "./spawn-handback.mjs";
 import { runAgent } from "./spawn-runagent.mjs";
 
 function failRecord(runsDir, record, failure, exitCode, sessionId, abort) {
@@ -59,11 +60,12 @@ async function prepareRun({ task, runsDir, repoRoot, model, runId, base, attachm
   return { resolvedBase, branch, createdAt, record, recordFile, runDir };
 }
 
-async function finishRun(state, { runsDir, close, out, abort }) {
+async function finishRun(state, { runsDir, close, out, abort, runId, branch, fetchImpl }) {
   let record = state.failure
     ? failRecord(runsDir, state.record, state.failure, state.exitCode, state.sessionId, abort)
     : state.record;
   if (state.sandbox) {
+    await recoverRunBranch({ sandbox: state.sandbox, branch, runsDir, runId, out, fetchImpl });
     record = await disposeSandbox({ sandbox: state.sandbox, identity: state.identity, close, runsDir, record, out });
   }
   out.write(JSON.stringify(record, null, 2) + "\n");
@@ -86,6 +88,7 @@ export async function runSpawn({
   out = process.stdout,
   abort = makeAbort(),
   handleSignals = true,
+  handbackFetchImpl,
 }) {
   const detach = handleSignals
     ? installCancelHandlers(abort, () => out.write(`cancel requested: closing run ${runId} as cancelled\n`))
@@ -114,7 +117,7 @@ export async function runSpawn({
       events,
       abort,
     });
-    return finishRun(state, { runsDir, close, out, abort });
+    return finishRun(state, { runsDir, close, out, abort, runId, branch: prep.branch, fetchImpl: handbackFetchImpl });
   } finally {
     detach();
   }
