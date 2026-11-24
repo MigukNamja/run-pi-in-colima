@@ -49,7 +49,7 @@ test("ghrw config: its own token name, writes admitted, guard denies for admin c
 });
 
 test("ghrw client env: token names empty, git rewritten to the sidecar, CA scoped to its URL", () => {
-  const env = ghrwClientEnv("/etc/rpi-ghrw/ca.crt");
+  const env = ghrwClientEnv("/home/agent/.rpi-ghrw/ca.crt");
   assert.equal(env.GH_TOKEN, "");
   assert.equal(env.GH_ENTERPRISE_TOKEN, "");
   assert.equal(env.GH_HOST, "ghrwproxy:8443");
@@ -57,7 +57,7 @@ test("ghrw client env: token names empty, git rewritten to the sidecar, CA scope
   const pairs = Array.from({ length: n }, (_, i) => [env[`GIT_CONFIG_KEY_${i}`], env[`GIT_CONFIG_VALUE_${i}`]]);
   const rewrites = pairs.filter(([k]) => k === "url.https://ghrwproxy:8443/.insteadOf").map(([, v]) => v);
   assert.deepEqual(rewrites.sort(), ["git@github.com/", "git@github.com:", "https://github.com/", "ssh://git@github.com/", "ssh://git@github.com:22/"]);
-  assert.ok(pairs.some(([k, v]) => k === "http.https://ghrwproxy:8443/.sslCAInfo" && v === "/etc/rpi-ghrw/ca.crt"));
+  assert.ok(pairs.some(([k, v]) => k === "http.https://ghrwproxy:8443/.sslCAInfo" && v === "/home/agent/.rpi-ghrw/ca.crt"));
   assert.ok(pairs.some(([k, v]) => k === "credential.https://ghrwproxy:8443/.helper" && v === ""), "the baked helper stays silent for the sidecar");
   assert.ok(!Object.values(env).some((v) => v.includes(FAKE_RW)));
 });
@@ -118,7 +118,7 @@ test("startProxyLifecycle with githubRw: a second sidecar with its own env-file,
   assert.equal(rw[rw.indexOf("--network-alias") + 1], "ghrwproxy");
   assert.ok(rw.includes("runpi.ghrw=1"));
   assert.equal(life.githubRw.env.GH_TOKEN, "");
-  assert.deepEqual(life.githubRw.mounts, [{ hostPath: life.githubRw.caFile, sandboxPath: "/etc/rpi-ghrw/ca.crt", readonly: true }]);
+  assert.deepEqual(life.githubRw.mounts, [{ hostPath: life.githubRw.caFile, sandboxPath: "/home/agent/.rpi-ghrw/ca.crt", readonly: true }]);
   assert.match(readFileSync(life.githubRw.caFile, "utf8"), /BEGIN CERTIFICATE/);
   assert.ok(!JSON.stringify(life.githubRw).includes(FAKE_RW), "the handle never carries the token");
   const caFile = life.githubRw.caFile;
