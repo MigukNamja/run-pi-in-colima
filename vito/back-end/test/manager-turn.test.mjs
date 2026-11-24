@@ -208,6 +208,7 @@ test("posting a manager message through the production steward yields an assista
   try {
     const res = await request(port, "POST", "/api/v1/workspace/managers/m1/messages", { headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "hello manager" }) });
     assert.equal(res.status, 200);
+    assert.ok(readItems(runs, "m1").some((row) => row.body?.role === "user" && row.body.text === "hello manager"));
     await waitFor(() => readItems(runs, "m1").some((row) => row.body?.role === "assistant"), "assistant reply");
   } finally {
     await steward.close();
@@ -217,7 +218,8 @@ test("posting a manager message through the production steward yields an assista
 test("createManagerTurns keeps one turn runner per manager", async () => {
   const sayings = [];
   const turns = createManagerTurns({ baseUrl: () => "http://127.0.0.1:1", managerToken: "t", agent: { run: async ({ message }) => void sayings.push(message) } });
-  await turns.submit("a", "m1");
-  await turns.submit("b", "m2");
-  assert.deepEqual(sayings, ["a", "b"]);
+  const first = turns.submit("a", "m1");
+  const second = turns.submit("b", "m1");
+  await Promise.all([first, second, turns.submit("c", "m2")]);
+  assert.deepEqual(sayings, ["a", "b", "c"]);
 });
