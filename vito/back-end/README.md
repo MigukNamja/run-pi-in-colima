@@ -36,6 +36,10 @@ message names the cockpit at `http://127.0.0.1:5173/`.
 | `/api/vito/runs/:id/cancel` | POST | SIGTERM the child's process group, SIGKILL after 10 s → `202`; 409 for a foreign/already-cancelled run; 404 for an unknown id |
 | `/api/vito/runs/:id/events` | GET | SSE: replay of the last complete ≤2000 events (`id:` = seq), then tail-poll at 400 ms with `: ping` heartbeats; ends with an `event: status` frame when the record reaches a terminal status; honours `Last-Event-ID` header or `?lastEventId=` |
 
+## Host-only gate
+
+When started as a process (`node vito/back-end/src/server.mjs`) the steward requires a `x-vito-host-token` header on every request — each route, SSE, the `/api/vito/token` endpoint and the WebSocket upgrade — else `401`. The token is `VITO_STEWARD_HOST_TOKEN` or a fresh 32-byte value, written 0600 to `tmp/vito-steward-host-token`; the vite proxy reads that file and stamps each proxied request, so the browser never holds it and a container (which reaches the loopback listener through the VM gateway) cannot obtain it. An agent-gateway token is refused on every route (`test/host-gate.test.mjs`). `createSteward()` in tests leaves the gate off unless `hostToken` is passed.
+
 ## Prompt box surface
 
 Durable prompt-box state for a run, stored under `<run>/promptbox/` and served at the same internal API prefix (`src/promptbox.mjs`):

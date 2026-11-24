@@ -15,6 +15,7 @@ import { StewardHttpError, Supervisor } from "./supervisor.mjs";
 import { appendItem, replaceItem } from "./promptbox-store.mjs";
 import { createManagerTurns } from "./manager-turn.mjs";
 import { listRunRows } from "./runs.mjs";
+import { provisionHostToken, rejectWithoutHostToken } from "./host-gate.mjs";
 
 export { stewardConfig } from "./server-config.mjs";
 
@@ -33,14 +34,21 @@ export function createSteward(options = {}) {
     });
   supervisor.reconcile?.();
   const streams = new Set();
-  const ctx = { config, supervisor, streams, startedAt: new Date().toISOString(), token: randomBytes(32).toString("hex"), managerToken: options.managerToken ?? randomBytes(32).toString("hex"), closed: false };
+  const ctx = { config, supervisor, streams, startedAt: new Date().toISOString(), token: randomBytes(32).toString("hex"), managerToken: options.managerToken ?? randomBytes(32).toString("hex"), hostToken: options.hostToken ?? null, closed: false };
   live = ctx;
   const managerTurn = options.managerTurn ?? createManagerTurns({ baseUrl: () => `http://127.0.0.1:${ctx.server.address().port}`, managerToken: ctx.managerToken });
   const cockpit = createCockpit({ config, managerTurn, supervisor, streams, startedAt: ctx.startedAt, unmatchedLog: config.unmatchedLog });
   const server = createServer((req, res) => {
     handleRequest(req, res, ctx, cockpit).catch((e) => failRequest(res, e));
   });
-  server.on("upgrade", (req, socket) => cockpit.upgrade(req, socket));
+  server.on("upgrade", (req, socket) => {
+    try {
+      rejectWithoutHostToken(req, ctx.hostToken);
+    } catch {
+      return socket.end("HTTP/1.1 401 Unauthorized\r\nconnection: close\r\n\r\n");
+    }
+    cockpit.upgrade(req, socket);
+  });
   ctx.server = server;
   const close = async () => {
     if (ctx.closed) return;
@@ -68,6 +76,7 @@ export function createSteward(options = {}) {
 }
 
 async function handleRequest(req, res, ctx, cockpit) {
+  rejectWithoutHostToken(req, ctx.hostToken);
   rejectForeignHost(req);
   rejectCrossOriginMutation(req);
   const url = new URL(req.url ?? "/", "http://127.0.0.1");
@@ -127,7 +136,7 @@ function handleRuns(req, res, ctx) {
 const invokedDirectly = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 
 if (invokedDirectly) {
-  const steward = createSteward();
+  const steward = createSteward({ hostToken: provisionHostToken(stewardConfig().repoRoot) });
   const bound = await steward.listen();
   process.stdout.write(`vito steward: http://${steward.config.host}:${bound.port}/ — api /api/vito + /api/v1 — runs ${steward.config.runsDir}\n`);
   let stopping = false;
