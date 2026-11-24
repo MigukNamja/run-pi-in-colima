@@ -98,11 +98,15 @@ function renderListenerLines(plan) {
   return lines;
 }
 
-export function stewardConfigLines() {
+const IPV4_CIDR = /^(\d{1,3}\.){3}\d{1,3}\/\d{1,2}$/;
+
+export function stewardConfigLines(subnet) {
+  if (!IPV4_CIDR.test(String(subnet))) throw new ProxyConfigError(`the steward listener needs the run network's IPv4 subnet to refuse other sources (got '${subnet}')`);
   return [
     "",
     "listen steward",
     `  bind *:${STEWARD_PORT}`,
+    `  tcp-request connection reject unless { src ${subnet} }`,
     "  http-request normalize-uri fragment-strip",
     "  http-request normalize-uri percent-decode-unreserved strict",
     "  http-request normalize-uri path-merge-slashes",
@@ -125,7 +129,7 @@ export function haproxyConfig(store, keys, opts = {}) {
   const lines = [...CONFIG_HEADER_LINES];
   for (const plan of plans) lines.push(...renderListenerLines(plan));
   if (opts.github) lines.push(...githubConfigLines(opts.github, keys));
-  if (opts.steward) lines.push(...stewardConfigLines());
+  if (opts.steward) lines.push(...stewardConfigLines(opts.stewardSubnet));
   lines.push("");
   return lines.join("\n");
 }

@@ -28,13 +28,13 @@ function createRunIdentity() {
   return { runId, networkName, containerName: networkName, started };
 }
 
-function writeGeneratedConfig(store, keys, steward = false) {
+function writeGeneratedConfig(store, keys, stewardSubnet = null) {
   const configDir = mkdtempSync(join(tmpdir(), "rpi-proxy-"));
   chmodSync(configDir, 0o700);
   const cfgPath = join(configDir, "haproxy.cfg");
   try {
     const github = keys[GITHUB_TOKEN_NAME] ? writeGithubCa(configDir) : null;
-    const cfgText = haproxyConfig(store, keys, { ...(github ? { github: {} } : {}), ...(steward ? { steward: true } : {}) });
+    const cfgText = haproxyConfig(store, keys, { ...(github ? { github: {} } : {}), ...(stewardSubnet ? { steward: true, stewardSubnet } : {}) });
     writeFileSync(cfgPath, cfgText, { mode: 0o644 });
     chmodSync(cfgPath, 0o644);
     return { configDir, cfgPath, cfgText, github };
@@ -124,8 +124,12 @@ function proxyHandle({ store, runId, networkName, containerName, configDir, tear
 
 const INTERNAL_NETWORK_FLAGS = ["--internal", "-o", "com.docker.network.bridge.gateway_mode_ipv4=isolated"];
 
+function networkSubnet(runDocker, network) {
+  return String(runDocker(["network", "inspect", network, "--format", "{{range .IPAM.Config}}{{if not (eq .Subnet \"\")}}{{.Subnet}} {{end}}{{end}}"])).trim().split(/\s+/).find((s) => /^\d+\.\d+\.\d+\.\d+\//.test(s)) ?? "";
+}
+
 function networkGateway(runDocker, network) {
-  const subnet = String(runDocker(["network", "inspect", network, "--format", "{{range .IPAM.Config}}{{.Subnet}}{{end}}"])).trim();
+  const subnet = networkSubnet(runDocker, network);
   const m = /^(\d+\.\d+\.\d+)\.\d+\/\d+$/.exec(subnet);
   if (!m) throw new ProxyConfigError(`cannot read the IPv4 subnet of ${network} to probe its gateway (got '${subnet}')`);
   return `${m[1]}.1`;
@@ -147,10 +151,19 @@ export async function startProxyLifecycle(opts = {}) {
   const runDocker = opts.docker ?? dockerCli;
   const { store, keys } = loadStoreWithKeys(storeDir);
   const { runId, networkName, containerName, started } = createRunIdentity();
-  const { configDir, cfgPath, cfgText, github } = writeGeneratedConfig(store, keys, Boolean(opts.steward));
-  const teardown = makeTeardown(runDocker, { containerName, networkName, configDir });
   const internal = Boolean(opts.internalNetwork ?? process.env.RPI_PROXY_INTERNAL_NETWORK);
-  runDocker(["network", "create", ...(internal ? INTERNAL_NETWORK_FLAGS : []), "--label", `${PROXY_LABEL}=${PROXY_LABEL_STAGE}`, "--label", `${PROXY_LABEL_START}=${started}`, networkName]);
+  const createNetwork = () => runDocker(["network", "create", ...(internal ? INTERNAL_NETWORK_FLAGS : []), "--label", `${PROXY_LABEL}=${PROXY_LABEL_STAGE}`, "--label", `${PROXY_LABEL_START}=${started}`, networkName]);
+  if (opts.steward) createNetwork();
+  let generated;
+  try {
+    generated = writeGeneratedConfig(store, keys, opts.steward ? networkSubnet(runDocker, networkName) || "none" : null);
+  } catch (e) {
+    if (opts.steward) runDocker(["network", "rm", networkName]);
+    throw e;
+  }
+  if (!opts.steward) createNetwork();
+  const { configDir, cfgPath, cfgText, github } = generated;
+  const teardown = makeTeardown(runDocker, { containerName, networkName, configDir });
   try {
     await startSidecar(runDocker, { storeDir, store, containerName, networkName, started, cfgPath, cfgText, configDir, internal, github });
   } catch (e) {
