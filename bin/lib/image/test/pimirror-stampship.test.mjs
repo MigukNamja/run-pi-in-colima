@@ -19,7 +19,7 @@ test("shipping into a consumer writes the derived stamps beside the shipped laun
   try {
     const r = shipInto(consumer);
     assert.equal(r.status, 0, r.stderr);
-    const values = readFileSync(join(consumer, "bin", "lib", "pimirrorlib", "stampvalues.sh"), "utf8");
+    const values = readFileSync(join(consumer, "bin", "lib", "image", "pimirrorlib", "stampvalues.sh"), "utf8");
     assert.match(values, /^PIMIRROR_TPL_SHA_DOCKERFILE="[0-9a-f]{64}"\nPIMIRROR_TPL_SHA_DOCKERFILE_AFK="[0-9a-f]{64}"\n$/);
     const p = probe(consumer);
     assert.equal(p.status, 0, p.stderr);
@@ -35,7 +35,7 @@ test("shipping into a consumer writes the derived stamps beside the shipped laun
 test("a stray stampvalues.sh in a full source tree never shadows the live derivation", () => {
   const root = sandboxRoot();
   try {
-    writeFileSync(join(root, "bin", "lib", "pimirrorlib", "stampvalues.sh"), `PIMIRROR_TPL_SHA_DOCKERFILE="${"a".repeat(64)}"\nPIMIRROR_TPL_SHA_DOCKERFILE_AFK="${"b".repeat(64)}"\n`);
+    writeFileSync(join(root, "bin", "lib", "image", "pimirrorlib", "stampvalues.sh"), `PIMIRROR_TPL_SHA_DOCKERFILE="${"a".repeat(64)}"\nPIMIRROR_TPL_SHA_DOCKERFILE_AFK="${"b".repeat(64)}"\n`);
     const r = probe(root);
     assert.deepEqual(r.stdout.split("\n").slice(0, 2), [
       independentSha(root, INPUTS.PIMIRROR_TPL_SHA_DOCKERFILE),

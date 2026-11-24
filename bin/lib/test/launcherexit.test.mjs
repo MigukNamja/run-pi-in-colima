@@ -48,14 +48,14 @@ const MODELS = JSON.stringify({
 function sandbox() {
   const dir = mkdtempSync(join(tmpdir(), "launcherexit-"));
   execSync("git init -q -b main && git -c user.email=t@t -c user.name=t commit --allow-empty -q -m init", { cwd: dir, stdio: "ignore" });
-  mkdirSync(join(dir, "bin", "lib"), { recursive: true });
+  mkdirSync(join(dir, "bin", "lib", "image"), { recursive: true });
   mkdirSync(join(dir, ".sandcastle"), { recursive: true });
   mkdirSync(join(dir, "stub"));
-  for (const m of ["envcheck", "gitleakspin", "herdrrelease", "repowisepin", "imagebuild", "pimirror", "nodedeps", "tsname", "launcherlib", "afksync", "afkreport", "afklogrotate", "afkrunlog", "advisorstage", "secretgate", "seamcontract"]) {
+  for (const m of ["envcheck", "gitleakspin", "herdrrelease", "repowisepin", "image/imagebuild", "image/pimirror", "nodedeps", "tsname", "launcherlib", "afksync", "afkreport", "afklogrotate", "afkrunlog", "advisorstage", "secretgate", "seamcontract"]) {
     copyFileSync(resolve(ROOT, "bin", "lib", `${m}.sh`), join(dir, "bin", "lib", `${m}.sh`));
   }
-  for (const lib of ["envchecklib", "pimirrorlib", "afkreportlib", "imagebuildlib"]) cpSync(resolve(ROOT, "bin", "lib", lib), join(dir, "bin", "lib", lib), { recursive: true });
-  writeStampValues(join(dir, "bin", "lib", "pimirrorlib"));
+  for (const lib of ["envchecklib", "image/pimirrorlib", "afkreportlib", "image/imagebuildlib"]) cpSync(resolve(ROOT, "bin", "lib", lib), join(dir, "bin", "lib", lib), { recursive: true });
+  writeStampValues(join(dir, "bin", "lib", "image", "pimirrorlib"));
   copyFileSync(resolve(ROOT, "bin", "lib", "afklog.awk"), join(dir, "bin", "lib", "afklog.awk"));
   copyFileSync(TUI_SH, join(dir, "bin", "tui.sh"));
   copyFileSync(AFK_SH, join(dir, "bin", "afk.sh"));
@@ -120,7 +120,7 @@ function sandbox() {
         'pi_state_write .sandcastle/.pi-state-afk "$(pi_state_manifest .sandcastle/Dockerfile.afk)"',
       "fixture-pi-state",
     ],
-    { cwd: dir, env: { ...process.env, LIB: resolve(ROOT, "bin", "lib", "imagebuild.sh"), PATH: `${join(dir, "stub")}:${process.env.PATH}`, HOME: home } },
+    { cwd: dir, env: { ...process.env, LIB: resolve(ROOT, "bin", "lib", "image", "imagebuild.sh"), PATH: `${join(dir, "stub")}:${process.env.PATH}`, HOME: home } },
   );
   assert.equal(seed.status, 0, `pi-state seeding failed: ${seed.stderr}`);
   return dir;
@@ -244,7 +244,7 @@ test("#167 afk smoke failure exits 1 and the die legend names the whole matrix (
 const stripComments = (src) => src.replace(/^[ \t]*#.*$/gm, "");
 
 test("#167 structural probe→code pin: gh→2, perms→3, entrypoint→4, git credential→5 (mapping only, order-free)", () => {
-  const lib = stripComments(readFileSync(resolve(ROOT, "bin", "lib", "imagebuild.sh"), "utf8"));
+  const lib = stripComments(readFileSync(resolve(ROOT, "bin", "lib", "image", "imagebuild.sh"), "utf8"));
   const matrix = lib.slice(lib.indexOf("image_smoke_afk() {"), lib.indexOf("image_ensure() {"));
   assert.ok(matrix.length > 0, "the shared credential-matrix battery must live in imagebuild.sh (#283)");
   assert.match(matrix, /gh --version[^\n]*\|\| exit 2\b/, "the gh probe must refuse with 2");

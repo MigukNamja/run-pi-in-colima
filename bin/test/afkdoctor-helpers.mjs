@@ -76,12 +76,12 @@ export function fixtureRepo({ probe = "ok", real = false, mechanisms = ["launchc
     copyFileSync(join(ROOT, "bin", "lib", "afkdoctorlib", `${part}.sh`), join(dir, "bin", "lib", "afkdoctorlib", `${part}.sh`));
   }
   if (real) {
-    mkdirSync(join(dir, "bin", "lib"), { recursive: true });
-    for (const m of ["envcheck", "herdrrelease", "repowisepin", "imagebuild", "pimirror", "nodedeps", "tsname", "launcherlib", "afksync"]) {
+    mkdirSync(join(dir, "bin", "lib", "image"), { recursive: true });
+    for (const m of ["envcheck", "herdrrelease", "repowisepin", "image/imagebuild", "image/pimirror", "nodedeps", "tsname", "launcherlib", "afksync"]) {
       copyFileSync(join(ROOT, "bin", "lib", `${m}.sh`), join(dir, "bin", "lib", `${m}.sh`));
     }
-    for (const lib of ["envchecklib", "pimirrorlib", "imagebuildlib"]) cpSync(join(ROOT, "bin", "lib", lib), join(dir, "bin", "lib", lib), { recursive: true });
-    writeStampValues(join(dir, "bin", "lib", "pimirrorlib"));
+    for (const lib of ["envchecklib", "image/pimirrorlib", "image/imagebuildlib"]) cpSync(join(ROOT, "bin", "lib", lib), join(dir, "bin", "lib", lib), { recursive: true });
+    writeStampValues(join(dir, "bin", "lib", "image", "pimirrorlib"));
     copyFileSync(AFK_SH, join(dir, "bin", "afk.sh"));
     copyFileSync(TUI_SH, join(dir, "bin", "tui.sh"));
     chmodSync(join(dir, "bin", "afk.sh"), 0o755);

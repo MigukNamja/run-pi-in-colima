@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { requiresState } from "../.github/scripts/deps-satisfied.mjs";
 
-const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "imagebuild.sh");
+const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "image", "imagebuild.sh");
 const PREDICATE = resolve(import.meta.dirname, "..", ".github", "scripts", "deps-satisfied.mjs");
 const HASH = (s) => createHash("sha256").update(s).digest("hex");
 

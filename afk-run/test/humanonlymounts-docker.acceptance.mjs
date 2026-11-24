@@ -55,7 +55,7 @@ function fixtureRepo(root) {
   git("config", "user.email", "t@t");
   git("config", "user.name", "t");
   writeFileSync(join(dir, "README.md"), "fixture\n");
-  const content = { "bin/lib/tpl/Dockerfile.tpl": "#!/bin/sh\n", "bin/lib/imagebuildlib/build.sh": "#!/bin/sh\n", "scratch.txt": "scratch\n" };
+  const content = { "bin/lib/tpl/Dockerfile.tpl": "#!/bin/sh\n", "bin/lib/image/imagebuildlib/build.sh": "#!/bin/sh\n", "scratch.txt": "scratch\n" };
   for (const [path, bytes] of Object.entries(content)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), bytes);
@@ -70,7 +70,7 @@ function fixtureRepo(root) {
         note: "acceptance fixture",
         paths: [
           { path: "bin/lib/tpl/Dockerfile.tpl", reason: "fixture" },
-          { path: "bin/lib/imagebuildlib", reason: "a fully declared directory" },
+          { path: "bin/lib/image/imagebuildlib", reason: "a fully declared directory" },
         ],
       },
       null,
@@ -109,7 +109,7 @@ test("#698 acceptance: a real container refuses an edit, a new file, a delete an
   try {
     const mounts = await sandbox.exec("cat /proc/self/mountinfo");
     try {
-      await assertReadOnlyMounts({ mounts, t, root: SANDBOX_ROOT, rels: ["bin/lib/tpl/Dockerfile.tpl", "bin/lib/imagebuildlib"] });
+      await assertReadOnlyMounts({ mounts, t, root: SANDBOX_ROOT, rels: ["bin/lib/tpl/Dockerfile.tpl", "bin/lib/image/imagebuildlib"] });
     } catch (err) {
       diagnoseLiveSandbox({ t });
       throw err;

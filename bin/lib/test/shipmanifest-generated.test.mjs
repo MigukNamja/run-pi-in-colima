@@ -9,7 +9,7 @@ import { HEX_A, HEX_B, ROOT, STALE } from "../../../harness/lib/shiptopo.mjs";
 test("pimirror_stamp_derive fails closed on a present-but-partial values file and tolerates an absent one", () => {
   const dir = mkdtempSync(join(tmpdir(), "shiptopo-derive-"));
   try {
-    const call = (values) => spawnSync("bash", ["-c", `source ${JSON.stringify(join(ROOT, "bin", "lib", "pimirrorlib", "stamp.sh"))}\npimirror_stamp_derive ${JSON.stringify(dir)} ${JSON.stringify(values)} || exit 3\necho "[$PIMIRROR_TPL_SHA_DOCKERFILE][$PIMIRROR_TPL_SHA_DOCKERFILE_AFK]"`], { encoding: "utf8" });
+    const call = (values) => spawnSync("bash", ["-c", `source ${JSON.stringify(join(ROOT, "bin", "lib", "image", "pimirrorlib", "stamp.sh"))}\npimirror_stamp_derive ${JSON.stringify(dir)} ${JSON.stringify(values)} || exit 3\necho "[$PIMIRROR_TPL_SHA_DOCKERFILE][$PIMIRROR_TPL_SHA_DOCKERFILE_AFK]"`], { encoding: "utf8" });
     let r = call(join(dir, "absent.sh"));
     assert.equal(r.status, 0);
     assert.equal(r.stdout.trim(), "[][]");

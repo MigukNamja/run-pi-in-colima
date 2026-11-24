@@ -1,6 +1,6 @@
 actionlint_ci_pin() {
   sed -nE 's,.*releases/download/v([0-9.]+)/actionlint_.*,\1,p' \
-    "$IMAGEBUILD_DIR/../../.github/actions/install-actionlint/action.yml" | head -n 1
+    "$IMAGEBUILD_DIR/../../../.github/actions/install-actionlint/action.yml" | head -n 1
 }
 
 smoke_actionlint() {

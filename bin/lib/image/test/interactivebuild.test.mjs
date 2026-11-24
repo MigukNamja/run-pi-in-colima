@@ -6,8 +6,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 
-const ROOT = resolve(import.meta.dirname, "..", "..", "..");
-const MODULE = resolve(ROOT, "bin", "lib", "interactivebuild.sh");
+const ROOT = resolve(import.meta.dirname, "..", "..", "..", "..");
+const MODULE = resolve(ROOT, "bin", "lib", "image", "interactivebuild.sh");
 const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
 
 const IMAGE = "sandcastle:c4fixture";
@@ -105,12 +105,12 @@ const seedHash = (repoDir, content) => writeFileSync(join(repoDir, ".sandcastle"
 const seedState = (repoDir, content) => writeFileSync(join(repoDir, ".sandcastle", ".pi-state"), content);
 
 
-test("#152 C4 shape: the battery lives in bin/lib/interactivebuild.sh behind phase_interactive_build", () => {
+test("#152 C4 shape: the battery lives in bin/lib/image/interactivebuild.sh behind phase_interactive_build", () => {
   const src = readFileSync(MODULE, "utf8");
   assert.match(src, /^phase_interactive_build\(\) \{/m, "the entry function must exist");
-  assert.match(src, /source "\$IBUILD_DIR\/statsize\.sh" \|\| return 1/, "must self-source statsize.sh (stat_size for the pi-context probe)");
+  assert.match(src, /source "\$IBUILD_DIR\/..\/statsize.sh" \|\| return 1/, "must self-source statsize.sh (stat_size for the pi-context probe)");
   assert.match(src, /source "\$IBUILD_DIR\/imagebuild\.sh" \|\| return 1/, "must self-source imagebuild.sh (hash/freshness/build/pi-state)");
-  assert.match(src, /source "\$IBUILD_DIR\/secretgate\.sh" \|\| return 1/, "must self-source secretgate.sh (the gate a phase carries, #142)");
+  assert.match(src, /source "\$IBUILD_DIR\/..\/secretgate.sh" \|\| return 1/, "must self-source secretgate.sh (the gate a phase carries, #142)");
   for (const g of ["DF", "IMAGE", "SKIP_BUILD", "NPM_EXTENSIONS", "LOOSE_EXTENSIONS", "PI_CONFIG_FILES", "ENV_FILE"]) {
     assert.ok(src.includes(g), `the header must document the config global ${g}`);
   }
@@ -122,7 +122,7 @@ test("#152 C4 shape: the battery lives in bin/lib/interactivebuild.sh behind pha
 
 test("#152 C4 shape: the installer dispatches and keeps only the banner", () => {
   const src = readFileSync(INSTALLER, "utf8");
-  assert.match(src, /^source "\$SCRIPT_DIR\/lib\/interactivebuild\.sh"$/m, "installer must source bin/lib/interactivebuild.sh");
+  assert.match(src, /^source "\$SCRIPT_DIR\/lib\/image\/interactivebuild\.sh"$/m, "installer must source bin/lib/image/interactivebuild.sh");
   assert.match(src, /^errtrap_phase "image build \+ smoke"$/m, "the battery must stay a named errtrap phase (#160)");
   assert.match(src, /^phase_interactive_build$/m, "the installer keeps only the dispatch");
   assert.ok(!src.includes('secret_literal_gate "$DF"'), "the interactive gate call site must be gone from the installer (moved to the module)");

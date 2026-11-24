@@ -53,12 +53,12 @@ test("topology and required decide by source-versus-consumer tree", () => {
   fixture((root) => {
     mkdirSync(join(root, "bin"));
     const same = run(root, 'shipmanifest_topology "$PWD" "$PWD/bin"; echo; shipmanifest_required "$PWD" required "$PWD/bin"; echo "rc=$?"; shipmanifest_required "$PWD" forbidden "$PWD/bin"');
-    assert.match(same.stdout, /^source tree\nrc=0\nbin\/lib\/pimirrorlib\/stampvalues\.sh$/m);
+    assert.match(same.stdout, /^source tree\nrc=0\nbin\/lib\/image\/pimirrorlib\/stampvalues\.sh$/m);
     const other = mkdtempSync(join(tmpdir(), "shipmanifest-src-"));
     try {
       mkdirSync(join(other, "bin"));
       const consumer = run(root, `shipmanifest_topology "$PWD" "${other}/bin"; echo; shipmanifest_required "$PWD" required "${other}/bin"; shipmanifest_required "$PWD" bogus "${other}/bin"; echo "rc=$?"`);
-      assert.match(consumer.stdout, /^consumer\nbin\/lib\/pimirrorlib\/stampvalues\.sh\nrc=1\n$/);
+      assert.match(consumer.stdout, /^consumer\nbin\/lib\/image\/pimirrorlib\/stampvalues\.sh\nrc=1\n$/);
     } finally { rmSync(other, { recursive: true, force: true }); }
     const unresolved = run(root, 'shipmanifest_topology "$PWD" ""; shipmanifest_same_tree "" "$PWD"; echo " rc=$?"');
     assert.match(unresolved.stdout, /^unresolved rc=2\n$/);
@@ -70,7 +70,7 @@ test("topology and required decide by source-versus-consumer tree", () => {
 
 test("remove deletes shipped files, keeps others and prunes empty dirs", () => {
   fixture((root) => {
-    ["bin/afk.sh", "bin/lib/platform.sh", "bin/lib/envchecklib/die.sh", "bin/lib/pimirrorlib/stampvalues.sh"].forEach((f) => touch(root, f));
+    ["bin/afk.sh", "bin/lib/platform.sh", "bin/lib/envchecklib/die.sh", "bin/lib/image/pimirrorlib/stampvalues.sh"].forEach((f) => touch(root, f));
     touch(root, "bin/init-repo.sh");
     touch(root, "bin/lib/keepme.sh");
     const r = run(root, "shipmanifest_remove", { SCRIPT_DIR: SRCBIN });
@@ -79,7 +79,7 @@ test("remove deletes shipped files, keeps others and prunes empty dirs", () => {
     assert.match(r.stdout, /removed bin\/lib\/platform\.sh \(launcher helper shipped by the installer\)/);
     assert.ok(!existsSync(join(root, "bin/lib/platform.sh")));
     assert.ok(!existsSync(join(root, "bin/lib/envchecklib")));
-    assert.ok(!existsSync(join(root, "bin/lib/pimirrorlib")));
+    assert.ok(!existsSync(join(root, "bin/lib/image/pimirrorlib")));
     assert.ok(existsSync(join(root, "bin/init-repo.sh")));
     assert.ok(existsSync(join(root, "bin/lib/keepme.sh")));
   });
@@ -120,13 +120,13 @@ test("ship copies lib entries from the source dir and verify reports gaps", () =
     const entries = run(root, "shipmanifest_entries").stdout.trim().split("\n").filter((f) => f.startsWith("bin/lib/"));
     entries.forEach((f) => touch(src, f.replace(/^bin\//, "")));
     const h = "a".repeat(64);
-    writeFileSync(join(src, "lib/pimirror.sh"), `pimirror_stamp_values_print() { printf 'PIMIRROR_TPL_SHA_DOCKERFILE="${h}"\\nPIMIRROR_TPL_SHA_DOCKERFILE_AFK="${h}"\\n'; }\n`);
+    writeFileSync(join(src, "lib/image/pimirror.sh"), `pimirror_stamp_values_print() { printf 'PIMIRROR_TPL_SHA_DOCKERFILE="${h}"\\nPIMIRROR_TPL_SHA_DOCKERFILE_AFK="${h}"\\n'; }\n`);
     const r = run(dst, `shipmanifest_ship "${src}"`, { SCRIPT_DIR: src });
     assert.equal(r.status, 0, r.stderr + r.stdout);
     assert.ok(existsSync(join(dst, "bin/lib/platform.sh")));
     assert.ok(existsSync(join(dst, "bin/lib/afkreportlib/staged.sh")));
     assert.ok(!existsSync(join(dst, "bin/afk.sh")));
-    assert.match(readFileSync(join(dst, "bin/lib/pimirrorlib/stampvalues.sh"), "utf8"), /^PIMIRROR_TPL_SHA_DOCKERFILE="a{64}"\nPIMIRROR_TPL_SHA_DOCKERFILE_AFK="a{64}"\n$/);
+    assert.match(readFileSync(join(dst, "bin/lib/image/pimirrorlib/stampvalues.sh"), "utf8"), /^PIMIRROR_TPL_SHA_DOCKERFILE="a{64}"\nPIMIRROR_TPL_SHA_DOCKERFILE_AFK="a{64}"\n$/);
     const v = run(dst, "shipmanifest_verify", { SCRIPT_DIR: src });
     assert.equal(v.status, 9);
     assert.match(v.stderr, /provisioning incomplete: bin\/afk\.sh missing/);

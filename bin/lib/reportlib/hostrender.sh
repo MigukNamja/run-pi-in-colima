@@ -15,7 +15,7 @@ report_host_render_stamp() {
 }
 
 report_host_render_notes() {
-  local pim="$ROOT/bin/lib/pimirror.sh" host="$ROOT/.sandcastle" df want
+  local pim="$ROOT/bin/lib/image/pimirror.sh" host="$ROOT/.sandcastle" df want
   [ -f "$pim" ] && . "$pim"
   for df in Dockerfile Dockerfile.afk; do
     if [ "$df" = Dockerfile ]; then

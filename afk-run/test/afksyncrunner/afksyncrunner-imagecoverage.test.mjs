@@ -26,7 +26,7 @@ test("#651 a staging diff touching a human-only image path refuses at the bounda
     assert.match(stderr, /human-only image path set \(the image is human-authored\)/);
     assert.match(stderr, pinRegex(GOLDEN_PIN), "the touched path is named");
     assert.match(stderr, /ready-for-human/, "capability routes ready-for-human (#570) — the repair is the human's, never a session's");
-    assert.match(stderr, /Dockerfile\*\.tpl and bin\/lib\/imagebuild\.sh/, "the captured output cites the ruling");
+    assert.match(stderr, /Dockerfile\*\.tpl and bin\/lib\/image\/imagebuild\.sh/, "the captured output cites the ruling");
     assert.match(stderr, /human-only-paths\.json/, "the captured output names the declared set");
   } finally {
     h.cleanup();

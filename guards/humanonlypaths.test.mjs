@@ -27,7 +27,7 @@ const SET = join(ROOT, ".github", "scripts", "human-only-paths.json");
 const GATE = join(ROOT, ".github", "scripts", "humanonlygate.mjs");
 const HOOK = join(ROOT, ".githooks", "pre-commit");
 const SELF_PROTECTED = new Set([".github/scripts/depgraph/depcruise.config.cjs", ".github/scripts/human-only-paths.json", ".github/scripts/humanonlygate.mjs", "afk-run/src/afkq/afkq-waivers.mjs", ".sandcastle/afkq/afkq-waivers.mjs"]);
-const RULING = "bin/lib/tpl/Dockerfile*.tpl and bin/lib/imagebuild.sh — the image is human-authored";
+const RULING = "bin/lib/tpl/Dockerfile*.tpl and bin/lib/image/imagebuild.sh — the image is human-authored";
 
 function tracked(paths) {
   const r = spawnSync("git", ["ls-files", "--", ...paths], { cwd: ROOT, encoding: "utf8" });
@@ -107,10 +107,10 @@ test("the set names every bin/lib/tpl template the image renderer consumes — a
 test("the set names the build machinery, the launcher's image-ensure path, and the two image pins — and they still hold", () => {
   const set = JSON.parse(readFileSync(SET, "utf8"));
   const declared = new Set(set.paths.map((e) => e.path));
-  for (const p of ["bin/lib/imagebuild.sh", "bin/lib/imagebuildlib/build.sh", "bin/lib/imagebuildlib/smoke.sh", "bin/lib/imagebuildlib/pistate.sh", "bin/lib/imagebuildlib/frontend.sh", "bin/lib/interactivebuild.sh", "bin/lib/launcherlib.sh"]) {
+  for (const p of ["bin/lib/image/imagebuild.sh", "bin/lib/image/imagebuildlib/build.sh", "bin/lib/image/imagebuildlib/smoke.sh", "bin/lib/image/imagebuildlib/pistate.sh", "bin/lib/image/imagebuildlib/frontend.sh", "bin/lib/image/interactivebuild.sh", "bin/lib/launcherlib.sh"]) {
     assert.ok(declared.has(p), `${p} must be declared human-only (the definition, the verdict that authorizes it, and the anchors outside the edit surface move together)`);
   }
-  const imagebuild = readFileSync(join(ROOT, "bin", "lib", "imagebuild.sh"), "utf8");
+  const imagebuild = readFileSync(join(ROOT, "bin", "lib", "image", "imagebuild.sh"), "utf8");
   assert.match(imagebuild, /image_ensure\(\)/, "imagebuild.sh still defines the build entry the launcher calls");
   assert.match(imagebuild, /image_smoke_afk\(\)/, "imagebuild.sh still defines the AFK image's smoke battery");
   const launcherlib = readFileSync(join(ROOT, "bin", "lib", "launcherlib.sh"), "utf8");

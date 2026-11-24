@@ -51,8 +51,8 @@ export const SHIPPED_LOCK_FILES = [
   "bin/tui.sh",
   "bin/lib/envcheck.sh",
   "bin/lib/herdrrelease.sh",
-  "bin/lib/imagebuild.sh",
-  "bin/lib/pimirror.sh",
+  "bin/lib/image/imagebuild.sh",
+  "bin/lib/image/pimirror.sh",
   "bin/lib/nodedeps.sh", "bin/lib/platform.sh", "bin/lib/safeinstall.sh",
   "bin/lib/afksync.sh",
 ];
@@ -76,7 +76,7 @@ export function makeLockFixture() {
   writeFileSync(join(dir, ".sandcastle", "marker.txt"), "scaffold\n");
   writeFileSync(join(dir, ".sandcastle", ".env"), "GREENPT_API_KEY=fixture-not-real\n");
   writeFileSync(join(dir, ".sandcastle", "pi-sessions", "s1.jsonl"), "{}\n");
-  mkdirSync(join(dir, "bin", "lib"), { recursive: true });
+  mkdirSync(join(dir, "bin", "lib", "image"), { recursive: true });
   for (const f of SHIPPED_LOCK_FILES) writeFileSync(join(dir, f), "#!/usr/bin/env bash\n");
   writeFileSync(join(dir, ".dockerignore"), INSTALLER_ENTRIES.join("\n") + "\n");
   return dir;

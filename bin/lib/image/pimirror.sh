@@ -7,7 +7,7 @@ source "$PIMIRROR_DIR/pimirrorlib/pkg.sh" || return 1
 source "$PIMIRROR_DIR/pimirrorlib/drift.sh" || return 1
 source "$PIMIRROR_DIR/pimirrorlib/refresh.sh" || return 1
 
-pimirror_stamp_derive "$(cd "$PIMIRROR_DIR/../.." && pwd)" "$PIMIRROR_DIR/pimirrorlib/stampvalues.sh" || return 1
+pimirror_stamp_derive "$(cd "$PIMIRROR_DIR/../../.." && pwd)" "$PIMIRROR_DIR/pimirrorlib/stampvalues.sh" || return 1
 
 pimirror_stamp_line() {
   printf '# render stamp: tpl %s sha256:%s — template changed? run bin/init-repo.sh\n' "$1" "$2"
@@ -27,6 +27,6 @@ pimirror_stamp_ok() {
   local file="$1" want="$2" got=""
   [[ -f "$file" ]] && got="$(sed -nE 's/^# render stamp: tpl [^ ]+ sha256:([0-9a-f]{64}).*/\1/p' "$file" | head -n 1)"
   [[ -n "$want" && "$got" == "$want" ]] && return 0
-  printf 'pimirror: %s rendered from an older template (stamp: %s, expected: %s) — run bin/init-repo.sh to re-render; an empty expected value means no template sources and no bin/lib/pimirrorlib/stampvalues.sh.\n' "$file" "${got:-none}" "${want:-none}" >&2
+  printf 'pimirror: %s rendered from an older template (stamp: %s, expected: %s) — run bin/init-repo.sh to re-render; an empty expected value means no template sources and no bin/lib/image/pimirrorlib/stampvalues.sh.\n' "$file" "${got:-none}" "${want:-none}" >&2
   return 1
 }

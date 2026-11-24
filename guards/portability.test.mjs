@@ -114,7 +114,7 @@ const ALLOWANCES = [
     why: "the assertion PINS the container-side tpl's bounded teardown — it matches template text, it invokes nothing",
   },
   {
-    file: "bin/lib/interactivebuild.sh",
+    file: "bin/lib/image/interactivebuild.sh",
     match: "owner=$(stat -c %U /home/agent/.pi/agent/extensions",
     why: "container-side smoke (docker run sh -c): runs inside the Linux image, GNU stat guaranteed",
   },

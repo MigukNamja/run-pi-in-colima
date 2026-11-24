@@ -5,12 +5,12 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const LIB = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "dockerignore.sh");
-const INSTALLER = resolve(import.meta.dirname, "..", "..", "..", "bin", "init-repo.sh");
-const PHASE = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afkslicelib", "stageextras.sh");
-const CONTEXT = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "initrepolib", "context.sh");
-const DOCKERIGNORE_FILE = resolve(import.meta.dirname, "..", "..", "..", ".dockerignore");
-const SANDCASTLE_DOCKERIGNORE_FILE = resolve(import.meta.dirname, "..", "..", "..", ".sandcastle", ".dockerignore");
+const LIB = resolve(import.meta.dirname, "..", "..", "..", "..", "bin", "lib", "image", "dockerignore.sh");
+const INSTALLER = resolve(import.meta.dirname, "..", "..", "..", "..", "bin", "init-repo.sh");
+const PHASE = resolve(import.meta.dirname, "..", "..", "..", "..", "bin", "lib", "afkslicelib", "stageextras.sh");
+const CONTEXT = resolve(import.meta.dirname, "..", "..", "..", "..", "bin", "lib", "initrepolib", "context.sh");
+const DOCKERIGNORE_FILE = resolve(import.meta.dirname, "..", "..", "..", "..", ".dockerignore");
+const SANDCASTLE_DOCKERIGNORE_FILE = resolve(import.meta.dirname, "..", "..", "..", "..", ".sandcastle", ".dockerignore");
 
 const INTERACTIVE_REQUIRED = [
   "pi-sessions/",
@@ -218,7 +218,7 @@ test("installer sources the lib and wires BOTH contexts (root merge, not skip-if
   const src = readFileSync(INSTALLER, "utf8");
   const phase = readFileSync(PHASE, "utf8");
   const context = readFileSync(CONTEXT, "utf8");
-  assert.match(src, /^source "\$SCRIPT_DIR\/lib\/dockerignore\.sh"$/m, "installer must source bin/lib/dockerignore.sh");
+  assert.match(src, /^source "\$SCRIPT_DIR\/lib\/image\/dockerignore\.sh"$/m, "installer must source bin/lib/image/dockerignore.sh");
   assert.match(phase, /ensure_dockerignore \.dockerignore\b/m, "root-context wiring missing from the AFK phase module");
   assert.match(context, /ensure_dockerignore \.sandcastle\/\.dockerignore\b/m, "interactive-context wiring missing from the installer's context module");
   assert.ok(

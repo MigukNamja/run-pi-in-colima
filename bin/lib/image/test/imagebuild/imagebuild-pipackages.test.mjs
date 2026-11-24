@@ -32,19 +32,19 @@ test("pi_state_packages parses the rendered pi-install loop; empty for the packa
 
 test("pi_state_packages parses the committed template's render — template drift must surface here", () => {
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
-  const df = resolve(import.meta.dirname, "..", "..", "..", ".sandcastle", "Dockerfile");
-  const tpl = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "tpl", "Dockerfile.tpl");
+  const df = resolve(import.meta.dirname, "..", "..", "..", "..", "..", ".sandcastle", "Dockerfile");
+  const tpl = resolve(import.meta.dirname, "..", "..", "..", "..", "..", "bin", "lib", "tpl", "Dockerfile.tpl");
   const rendered = join(dir, "rendered-from-tpl");
   const synList = BAKED.map((p) => `"${p}@9.9.9"`).join(" ") + " ";
   const rr = spawnSync(
     "bash",
     ["-c", [
       "set -euo pipefail",
-      `source ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "render.sh"))}`,
-      `source ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "pimirror.sh"))}`,
-      `source ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "seamcontract.sh"))}`,
-      `source ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "imagebuild.sh"))}`,
-      `render_template ${JSON.stringify(rendered)} ${JSON.stringify(tpl)} "GITLEAKS_RUN=$(cat ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "tpl", "gitleaks.tpl"))})" "RW_VERSION=$(repowise_pin)" "GHFETCH_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "tpl", "ghfetch.sh.tpl"))})" "GITCRED_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "tpl", "gitcred.sh.tpl"))})" "TSTRIAL_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "tpl", "tstrial.sh.tpl"))})" "HOLD_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "tpl", "hold.sh.tpl"))})" "PIWORK_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "tpl", "piwork.sh.tpl"))})" "NPM_EXTENSIONS=${synList}" "PI_CLI_PKG=@earendil-works/pi-coding-agent@9.9.9" "PROVIDER_KEY_NAMES=GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY"  $(seam_dockerfile_render_values)`,
+      `source ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "..", "..", "..", "bin", "lib", "render.sh"))}`,
+      `source ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "..", "..", "..", "bin", "lib", "image", "pimirror.sh"))}`,
+      `source ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "..", "..", "..", "bin", "lib", "seamcontract.sh"))}`,
+      `source ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "..", "..", "..", "bin", "lib", "image", "imagebuild.sh"))}`,
+      `render_template ${JSON.stringify(rendered)} ${JSON.stringify(tpl)} "GITLEAKS_RUN=$(cat ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "..", "..", "..", "bin", "lib", "tpl", "gitleaks.tpl"))})" "RW_VERSION=$(repowise_pin)" "GHFETCH_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "..", "..", "..", "bin", "lib", "tpl", "ghfetch.sh.tpl"))})" "GITCRED_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "..", "..", "..", "bin", "lib", "tpl", "gitcred.sh.tpl"))})" "TSTRIAL_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "..", "..", "..", "bin", "lib", "tpl", "tstrial.sh.tpl"))})" "HOLD_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "..", "..", "..", "bin", "lib", "tpl", "hold.sh.tpl"))})" "PIWORK_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "..", "..", "..", "bin", "lib", "tpl", "piwork.sh.tpl"))})" "NPM_EXTENSIONS=${synList}" "PI_CLI_PKG=@earendil-works/pi-coding-agent@9.9.9" "PROVIDER_KEY_NAMES=GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY"  $(seam_dockerfile_render_values)`,
       `pimirror_stamp_append ${JSON.stringify(rendered)} Dockerfile.tpl "$PIMIRROR_TPL_SHA_DOCKERFILE"`,
     ].join("\n")],
     { encoding: "utf8" },

@@ -14,10 +14,10 @@ const LOCK_SHA = "d8d6ad4f6e5e6e8c1a5f3f2a0b1b0f33";
 function fixture({ label, baked }) {
   const dir = mkdtempSync(join(tmpdir(), "launcherdeps-"));
   const libdir = join(dir, "bin", "lib");
-  mkdirSync(libdir, { recursive: true });
-  for (const m of ["launcherlib", "envcheck", "nodedeps", "tsname", "repowisepin", "imagebuild", "pimirror"]) copyFileSync(resolve(ROOT, "bin", "lib", `${m}.sh`), join(libdir, `${m}.sh`));
-  for (const lib of ["envchecklib", "pimirrorlib", "imagebuildlib"]) cpSync(resolve(ROOT, "bin", "lib", lib), join(libdir, lib), { recursive: true });
-  writeStampValues(join(libdir, "pimirrorlib"));
+  mkdirSync(join(libdir, "image"), { recursive: true });
+  for (const m of ["launcherlib", "envcheck", "nodedeps", "tsname", "repowisepin", "image/imagebuild", "image/pimirror"]) copyFileSync(resolve(ROOT, "bin", "lib", `${m}.sh`), join(libdir, `${m}.sh`));
+  for (const lib of ["envchecklib", "image/pimirrorlib", "image/imagebuildlib"]) cpSync(resolve(ROOT, "bin", "lib", lib), join(libdir, lib), { recursive: true });
+  writeStampValues(join(libdir, "image/pimirrorlib"));
   writeFileSync(join(dir, "package-lock.json"), LOCK);
   const stub = join(dir, "stub");
   mkdirSync(stub);

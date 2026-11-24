@@ -25,15 +25,16 @@ const TUI_SH = resolve(ROOT, "bin", "tui.sh");
  * this suite's gh/curl stubs on PATH and an npx stub that can dump the child
  * environment and the bytes pushed to the child's stdin.
  */
-const LAUNCHER_MODULES = ["envcheck", "gitleakspin", "herdrrelease", "repowisepin", "imagebuild", "pimirror", "nodedeps", "tsname", "launcherlib", "afksync", "afkreport", "afklogrotate", "afkrunlog", "advisorstage", "secretgate", "seamcontract"];
+const LAUNCHER_MODULES = ["envcheck", "gitleakspin", "herdrrelease", "repowisepin", "image/imagebuild", "image/pimirror", "nodedeps", "tsname", "launcherlib", "afksync", "afkreport", "afklogrotate", "afkrunlog", "advisorstage", "secretgate", "seamcontract"];
 
 function installLauncherModules(dir) {
+  mkdirSync(join(dir, "bin", "lib", "image"), { recursive: true });
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
   LAUNCHER_MODULES.forEach((m) => {
     copyFileSync(resolve(ROOT, "bin", "lib", `${m}.sh`), join(dir, "bin", "lib", `${m}.sh`));
   });
-  for (const lib of ["envchecklib", "pimirrorlib", "afkreportlib", "imagebuildlib"]) cpSync(resolve(ROOT, "bin", "lib", lib), join(dir, "bin", "lib", lib), { recursive: true });
-  writeStampValues(join(dir, "bin", "lib", "pimirrorlib"));
+  for (const lib of ["envchecklib", "image/pimirrorlib", "afkreportlib", "image/imagebuildlib"]) cpSync(resolve(ROOT, "bin", "lib", lib), join(dir, "bin", "lib", lib), { recursive: true });
+  writeStampValues(join(dir, "bin", "lib", "image", "pimirrorlib"));
   copyFileSync(resolve(ROOT, "bin", "lib", "afklog.awk"), join(dir, "bin", "lib", "afklog.awk"));
   copyFileSync(resolve(ROOT, "bin", "lib", "afkmark.mjs"), join(dir, "bin", "lib", "afkmark.mjs"));
   copyFileSync(TUI_SH, join(dir, "bin", "tui.sh"));
@@ -102,7 +103,7 @@ function seedPiState(dir, home) {
         'pi_state_write .sandcastle/.pi-state-afk "$(pi_state_manifest .sandcastle/Dockerfile.afk)"',
       "fixture-pi-state",
     ],
-    { cwd: dir, env: { ...process.env, LIB: resolve(ROOT, "bin", "lib", "imagebuild.sh"), PATH: `${join(dir, "stub")}:${process.env.PATH}`, HOME: home } },
+    { cwd: dir, env: { ...process.env, LIB: resolve(ROOT, "bin", "lib", "image", "imagebuild.sh"), PATH: `${join(dir, "stub")}:${process.env.PATH}`, HOME: home } },
   );
   assert.equal(seed.status, 0, `pi-state seeding failed: ${seed.stderr}`);
 }

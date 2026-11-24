@@ -5,8 +5,8 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const LIB = resolve(import.meta.dirname, "..", "..", "..", "..", "bin", "lib", "pimirror.sh");
-const IMAGEBUILD = resolve(import.meta.dirname, "..", "..", "..", "..", "bin", "lib", "imagebuild.sh");
+const LIB = resolve(import.meta.dirname, "..", "..", "..", "..", "bin", "lib", "image", "pimirror.sh");
+const IMAGEBUILD = resolve(import.meta.dirname, "..", "..", "..", "..", "bin", "lib", "image", "imagebuild.sh");
 
 function run(script, { home = tmpdir(), env = {}, noPi = false } = {}) {
   const full = [

@@ -268,7 +268,7 @@ step "    forwards probe: poisoned forwards.env refuses the preflight and the pr
   launcher_preflight || exit 1
 ) || fail "#347 supply probe failed (its ERROR lines name the contract: a name-only line supplied off the forwardable vocabulary refuses the preflight; the refusal must name FORWARDABLE_NAMES and list the vocabulary with GH_TOKEN in it)"
 step "    #347 supply probe: name-only .env line + off-vocabulary forwards value refuses pre-launch, remedy names FORWARDABLE_NAMES and the vocabulary (GH_TOKEN visible); files restored byte-identical, preflight passes again (names-only manifest — the store's forwards.env is the one source, stage 2)"
-( cd "$FIXTURE" && source bin/lib/imagebuild.sh && image_tag_from_runner .sandcastle/tui.mts ) > "$WORK/img_tui_334" || fail "cannot parse the interactive image tag for the #334 ambient-net probe"
+( cd "$FIXTURE" && source bin/lib/image/imagebuild.sh && image_tag_from_runner .sandcastle/tui.mts ) > "$WORK/img_tui_334" || fail "cannot parse the interactive image tag for the #334 ambient-net probe"
 IMG_TUI_334="$(tr -d '[:space:]' < "$WORK/img_tui_334")"
 [[ -n "$IMG_TUI_334" ]] || fail "empty interactive image tag for the #334 ambient-net probe"
 UID_GID="$(id -u):$(id -g)"
@@ -300,9 +300,9 @@ step "    ambient-net: baked pi-work unsets the re-added provider name; sentinel
 
 step "4/6 entrypoint probes (interactive + AFK images, runtime UID, no secrets mounted)"
 # shellcheck disable=SC1091
-( cd "$FIXTURE" && source bin/lib/imagebuild.sh && image_tag_from_runner .sandcastle/tui.mts ) > "$WORK/img_tui" || fail "cannot parse the interactive image tag from .sandcastle/tui.mts"
+( cd "$FIXTURE" && source bin/lib/image/imagebuild.sh && image_tag_from_runner .sandcastle/tui.mts ) > "$WORK/img_tui" || fail "cannot parse the interactive image tag from .sandcastle/tui.mts"
 # shellcheck disable=SC1091
-( cd "$FIXTURE" && source bin/lib/imagebuild.sh && image_tag_from_runner .sandcastle/main.mts ) > "$WORK/img_afk" || fail "cannot parse the AFK image tag from .sandcastle/main.mts"
+( cd "$FIXTURE" && source bin/lib/image/imagebuild.sh && image_tag_from_runner .sandcastle/main.mts ) > "$WORK/img_afk" || fail "cannot parse the AFK image tag from .sandcastle/main.mts"
 IMG_TUI="$(tr -d '[:space:]' < "$WORK/img_tui")"
 IMG_AFK="$(tr -d '[:space:]' < "$WORK/img_afk")"
 [[ -n "$IMG_TUI" && -n "$IMG_AFK" ]] || fail "empty image tag(s) from the runner files (tui: '$IMG_TUI', afk: '$IMG_AFK')"

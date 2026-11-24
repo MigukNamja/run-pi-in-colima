@@ -1,8 +1,8 @@
 
 IBUILD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$IBUILD_DIR/statsize.sh" || return 1
+source "$IBUILD_DIR/../statsize.sh" || return 1
 source "$IBUILD_DIR/imagebuild.sh" || return 1
-source "$IBUILD_DIR/secretgate.sh" || return 1
+source "$IBUILD_DIR/../secretgate.sh" || return 1
 
 smoke_stop_path() {
   HOLD_PROBE_CT="sandcastle-hold-probe-$$"

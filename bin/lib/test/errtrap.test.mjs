@@ -120,7 +120,7 @@ test("#160 wiring: init-repo.sh arms the trap before phase work; info() records;
   assert.ok(sourceAt > -1, "the module is sourced");
   assert.ok(installAt > -1, "the trap is armed");
   assert.ok(firstPhaseAt > installAt, "phase naming starts after the arm");
-  const armedBeforeFirstSource = src.indexOf('source "$SCRIPT_DIR/lib/dockerignore.sh"');
+  const armedBeforeFirstSource = src.indexOf('source "$SCRIPT_DIR/lib/image/dockerignore.sh"');
   assert.ok(installAt < armedBeforeFirstSource, "armed before ANY other module is sourced — no silent window");
   assert.match(src, /info\(\) \{ printf '%s\\n' "\$\{GREEN\}==>\$\{OFF\} \$\*"; errtrap_record "\$\*"; \}/, "info() records the last step");
   const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -130,11 +130,11 @@ test("#160 wiring: init-repo.sh arms the trap before phase work; info() records;
 });
 
 test("#160 wiring: the surviving hash substitution is || die-guarded, and the delegated one dies inside image_ensure (#283)", () => {
-  const ibuild = readFileSync(join(ROOT, "bin", "lib", "interactivebuild.sh"), "utf8");
+  const ibuild = readFileSync(join(ROOT, "bin", "lib", "image", "interactivebuild.sh"), "utf8");
   assert.ok(!ibuild.includes("image_hash_compute"), "the installer no longer computes its own hash — image_ensure owns the decision");
   const afk = readFileSync(join(ROOT, "bin", "lib", "afkslicelib", "renderbuild.sh"), "utf8");
   assert.match(afk, /IMAGE_HASH_AFK="\$\(image_hash_compute "\$AFK_DF" \.sandcastle\/entrypoint\.sh\)" \\\n\s*\|\| die "AFK image hash compute failed/, "the AFK-side hash substitution names the remedy (it feeds the --skip-build drift warning)");
-  const lib = readFileSync(join(ROOT, "bin", "lib", "imagebuild.sh"), "utf8");
+  const lib = readFileSync(join(ROOT, "bin", "lib", "image", "imagebuild.sh"), "utf8");
   assert.match(lib, /image_hash_compute "\$df"[\s\S]{0,120}cannot decide rebuild freshness/, "the delegated hash substitution dies loudly");
 });
 
@@ -144,7 +144,7 @@ test("#160 errtrap.sh is installer-private: NOT in the shipped-files manifest", 
   assert.ok(m, "the manifest block must be sliceable from shipmanifest.sh");
   const entries = [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
   assert.equal(entries.length, 42, "the manifest must list the full shipped set (42 entries) — a truncated slice would undercount");
-  for (const base of ["afk.sh", "tui.sh", "launcherlib.sh", "envcheck.sh", "herdrrelease.sh", "imagebuild.sh", "pimirror.sh", "nodedeps.sh", "platform.sh", "safeinstall.sh", "tsname.sh", "afksync.sh", "afklog.awk", "afkmark.mjs", "afkreport.sh", "afklogrotate.sh", "afkrunlog.sh"]) {
+  for (const base of ["afk.sh", "tui.sh", "launcherlib.sh", "envcheck.sh", "herdrrelease.sh", "image/imagebuild.sh", "image/pimirror.sh", "nodedeps.sh", "platform.sh", "safeinstall.sh", "tsname.sh", "afksync.sh", "afklog.awk", "afkmark.mjs", "afkreport.sh", "afklogrotate.sh", "afkrunlog.sh"]) {
     assert.ok(entries.some((e) => e.endsWith(base)), `the manifest must list ${base}`);
   }
   assert.ok(

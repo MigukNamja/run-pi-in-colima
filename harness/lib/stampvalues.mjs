@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 
-const PIMIRROR = resolve(import.meta.dirname, "..", "..", "bin", "lib", "pimirror.sh");
+const PIMIRROR = resolve(import.meta.dirname, "..", "..", "bin", "lib", "image", "pimirror.sh");
 
 export function writeStampValues(pimirrorlibDir) {
   const r = spawnSync("bash", ["-c", `set -euo pipefail\nsource ${JSON.stringify(PIMIRROR)}\npimirror_stamp_values_print`], { encoding: "utf8" });
@@ -23,11 +23,13 @@ export const INPUTS = {
     "bin/lib/tpl/hold.sh.tpl",
     "bin/lib/tpl/piwork.sh.tpl",
     "bin/lib/tpl/gitleaks.tpl",
+    "bin/lib/image/pimirrorlib/stampepoch",
   ],
   PIMIRROR_TPL_SHA_DOCKERFILE_AFK: [
     "bin/lib/tpl/Dockerfile.afk.tpl",
     "bin/lib/tpl/ghfetch.sh.tpl",
     "bin/lib/tpl/gitcred.sh.tpl",
+    "bin/lib/image/pimirrorlib/stampepoch",
   ],
 };
 
@@ -39,8 +41,8 @@ export function sandboxRoot() {
     cpSync(join(ROOT, f), join(dir, f));
   }
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
-  cpSync(join(ROOT, "bin", "lib", "pimirror.sh"), join(dir, "bin", "lib", "pimirror.sh"));
-  cpSync(join(ROOT, "bin", "lib", "pimirrorlib"), join(dir, "bin", "lib", "pimirrorlib"), { recursive: true });
+  cpSync(join(ROOT, "bin", "lib", "image", "pimirror.sh"), join(dir, "bin", "lib", "image", "pimirror.sh"));
+  cpSync(join(ROOT, "bin", "lib", "image", "pimirrorlib"), join(dir, "bin", "lib", "image", "pimirrorlib"), { recursive: true });
   return dir;
 }
 
@@ -49,7 +51,7 @@ export function independentSha(root, files) {
 }
 
 export function probe(root, extra = "") {
-  return spawnSync("bash", ["-c", `set -euo pipefail\nsource ${JSON.stringify(join(root, "bin", "lib", "pimirror.sh"))}\n${extra}\nprintf '%s\\n' "$PIMIRROR_TPL_SHA_DOCKERFILE" "$PIMIRROR_TPL_SHA_DOCKERFILE_AFK"`], { encoding: "utf8" });
+  return spawnSync("bash", ["-c", `set -euo pipefail\nsource ${JSON.stringify(join(root, "bin", "lib", "image", "pimirror.sh"))}\n${extra}\nprintf '%s\\n' "$PIMIRROR_TPL_SHA_DOCKERFILE" "$PIMIRROR_TPL_SHA_DOCKERFILE_AFK"`], { encoding: "utf8" });
 }
 
 

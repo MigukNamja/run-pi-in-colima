@@ -59,4 +59,4 @@ __pycache__
 !.repowise/health-rules.json
 .repowise-workspace
 .repowise-workspace.yaml
-bin/lib/pimirrorlib/stampvalues.sh
+bin/lib/image/pimirrorlib/stampvalues.sh

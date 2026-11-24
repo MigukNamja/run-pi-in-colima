@@ -7,10 +7,10 @@ source bin/lib/nodedeps.sh 2>/dev/null \
   || launcher_die "bin/lib/nodedeps.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
 source bin/lib/tsname.sh 2>/dev/null \
   || launcher_die "bin/lib/tsname.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
-source bin/lib/imagebuild.sh 2>/dev/null \
-  || launcher_die "bin/lib/imagebuild.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
-source bin/lib/pimirror.sh 2>/dev/null \
-  || launcher_die "bin/lib/pimirror.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+source bin/lib/image/imagebuild.sh 2>/dev/null \
+  || launcher_die "bin/lib/image/imagebuild.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+source bin/lib/image/pimirror.sh 2>/dev/null \
+  || launcher_die "bin/lib/image/pimirror.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
 
 launcher_spec_verify() {
   local tok

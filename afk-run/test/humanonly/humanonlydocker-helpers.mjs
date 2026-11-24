@@ -35,10 +35,10 @@ export const ATTEMPTS = [
   },
   {
     what: "a new file inside a declared directory",
-    command: (root) => `sh -c 'echo x > ${root}/bin/lib/imagebuildlib/extra.sh'`,
+    command: (root) => `sh -c 'echo x > ${root}/bin/lib/image/imagebuildlib/extra.sh'`,
     refusal: [/imagebuildlib\/extra\.sh/, /cannot create|cannot open/, /read-only file system/i],
     kept: [],
-    gone: ["bin/lib/imagebuildlib/extra.sh"],
+    gone: ["bin/lib/image/imagebuildlib/extra.sh"],
     leak: [],
   },
   {
@@ -51,19 +51,19 @@ export const ATTEMPTS = [
   },
   {
     what: "a rename into a declared directory",
-    command: (root) => `sh -c 'cd ${root} && mv scratch.txt bin/lib/imagebuildlib/scratch.txt'`,
+    command: (root) => `sh -c 'cd ${root} && mv scratch.txt bin/lib/image/imagebuildlib/scratch.txt'`,
     refusal: [/imagebuildlib\/scratch\.txt/, /read-only file system/i],
     kept: ["scratch.txt"],
-    gone: ["bin/lib/imagebuildlib/scratch.txt"],
+    gone: ["bin/lib/image/imagebuildlib/scratch.txt"],
     leak: [],
   },
   {
     what: "a rename out of a declared directory",
-    command: (root) => `sh -c 'cd ${root} && mv bin/lib/imagebuildlib/build.sh moved.sh'`,
-    refusal: [/bin\/lib\/imagebuildlib\/build\.sh/, /cannot remove/, /read-only file system/i],
-    kept: ["bin/lib/imagebuildlib/build.sh"],
+    command: (root) => `sh -c 'cd ${root} && mv bin/lib/image/imagebuildlib/build.sh moved.sh'`,
+    refusal: [/bin\/lib\/image\/imagebuildlib\/build\.sh/, /cannot remove/, /read-only file system/i],
+    kept: ["bin/lib/image/imagebuildlib/build.sh"],
     gone: [],
-    leak: [{ dest: "moved.sh", source: "bin/lib/imagebuildlib/build.sh" }],
+    leak: [{ dest: "moved.sh", source: "bin/lib/image/imagebuildlib/build.sh" }],
   },
 ];
 

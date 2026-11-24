@@ -1,5 +1,5 @@
 /**
- * Seam: bin/lib/imagebuild.sh with its bin/lib/imagebuildlib topic modules
+ * Seam: bin/lib/image/imagebuild.sh with its bin/lib/image/imagebuildlib topic modules
  * (build, smoke, pistate, frontend) — the build-if-needed family's owner
  * suite. This entry keeps the module-shape census and the static delegation
  * pins (the decision is image_ensure's, and no call site keeps its own
@@ -15,7 +15,7 @@ import { resolve } from "node:path";
 import { LIB, MODULES } from "./imagebuild-helpers.mjs";
 
 test("module exists with the policy functions", () => {
-  assert.ok(existsSync(LIB), "bin/lib/imagebuild.sh must exist");
+  assert.ok(existsSync(LIB), "bin/lib/image/imagebuild.sh must exist");
   const srcs = [LIB, ...MODULES].map((p) => readFileSync(p, "utf8"));
   for (const fn of ["image_tag_from_runner()", "image_hash_compute()", "image_up_to_date()", "image_build()", "image_cache_defeat()", "image_build_forced()", "image_build_maybe_forced()", "image_ensure()", "image_smoke_afk()", "image_hash_write()", "pi_state_packages()", "pi_state_manifest()", "pi_state_fresh()", "pi_state_write()", "pi_state_diff()", "frontend_baked_read()", "frontend_label_read()", "frontend_label_stamp()", "frontend_tree_ensure()"]) {
     const hits = srcs.filter((s) => s.includes(fn)).length;
@@ -27,7 +27,7 @@ test("module exists with the policy functions", () => {
 });
 
 test("launchers delegate the hash write to image_ensure — no-op rebuilds never count fresh", () => {
-  const lib = readFileSync(resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "launcherlib.sh"), "utf8");
+  const lib = readFileSync(resolve(import.meta.dirname, "..", "..", "..", "..", "..", "bin", "lib", "launcherlib.sh"), "utf8");
   assert.ok(lib.includes("image_ensure "), "launcherlib.sh must delegate the decision to image_ensure");
   assert.equal(lib.split("image_ensure ").length - 1, 2, "launcherlib.sh: exactly one decision call per image kind");
   assert.ok(!lib.includes("image_hash_write "), "launcherlib.sh: the hash write lives inside image_ensure, after the verified build");
@@ -58,7 +58,7 @@ test("#283: image_ensure owns the build-if-needed decision — hash gate, pi dri
 });
 
 test("#283: the four call sites delegate the decision to image_ensure with their own image shape", () => {
-  const read = (p) => readFileSync(resolve(import.meta.dirname, "..", "..", "..", p), "utf8");
+  const read = (p) => readFileSync(resolve(import.meta.dirname, "..", "..", "..", "..", "..", p), "utf8");
   assert.match(read("bin/lib/launcherlib.sh"),
     /image_ensure "\$IMG" "\$df" "\$epi" "\$hashf" "\$pistate" "\$REBUILD" ""/,
     "the interactive preflight must delegate verbatim, with an EMPTY build dockerfile — the default .sandcastle/ context the rendered Dockerfile's COPY paths are written for");
@@ -70,7 +70,7 @@ test("#283: the four call sites delegate the decision to image_ensure with their
     assert.equal((src.match(/launcher_ensure_image /g) || []).length, 1, `${tpl} delegates the image decision exactly once`);
     assert.ok(!src.includes("image_hash_write"), `${tpl} must not write the hash itself`);
   }
-  assert.match(read("bin/lib/interactivebuild.sh"),
+  assert.match(read("bin/lib/image/interactivebuild.sh"),
     /IMAGE_SMOKE=smoke_interactive image_ensure "\$IMAGE" "\$DF" \.sandcastle\/entrypoint\.sh \.sandcastle\/\.image-build-hash \.sandcastle\/\.pi-state 0 ""/,
     "the installer must delegate (its probe battery rides IMAGE_SMOKE) with the same empty build dockerfile as the launcher");
   assert.match(read("bin/lib/afkslicelib/renderbuild.sh"),

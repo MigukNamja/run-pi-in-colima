@@ -4,7 +4,6 @@
     ".github/scripts/test/verifylocal",
     "bin/lib/test/envcheck",
     "bin/lib/test/gitleakspin",
-    "bin/lib/test/imagebuild",
     "bin/lib/test/report",
     "bin/lib/tpl/test/dockerfetch",
     "bin/test/afkdoctor",

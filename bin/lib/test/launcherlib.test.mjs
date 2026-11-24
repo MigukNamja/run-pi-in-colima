@@ -22,12 +22,12 @@ const stubDocker = (dir) => {
 
 const copyModules = (dir) => {
   const libdir = join(dir, "bin", "lib");
-  mkdirSync(libdir, { recursive: true });
-  for (const m of ["launcherlib", "envcheck", "nodedeps", "tsname", "repowisepin", "imagebuild", "pimirror"]) {
+  mkdirSync(join(libdir, "image"), { recursive: true });
+  for (const m of ["launcherlib", "envcheck", "nodedeps", "tsname", "repowisepin", "image/imagebuild", "image/pimirror"]) {
     copyFileSync(resolve(ROOT, "bin", "lib", `${m}.sh`), join(libdir, `${m}.sh`));
   }
-  for (const lib of ["envchecklib", "pimirrorlib", "imagebuildlib"]) cpSync(resolve(ROOT, "bin", "lib", lib), join(libdir, lib), { recursive: true });
-  writeStampValues(join(libdir, "pimirrorlib"));
+  for (const lib of ["envchecklib", "image/pimirrorlib", "image/imagebuildlib"]) cpSync(resolve(ROOT, "bin", "lib", lib), join(libdir, lib), { recursive: true });
+  writeStampValues(join(libdir, "image/pimirrorlib"));
 };
 
 test("launcher_die: exit 1, ERROR-prefixed line on stderr", () => {
@@ -208,7 +208,7 @@ test("the two consumed sentences are baked verbatim (stamp + refresh refusals ca
 
 test("the lib sources only shipped modules and no launcher runs its own preamble checks", () => {
   const lib = readFileSync(LIB, "utf8");
-  for (const m of ["envcheck", "nodedeps", "tsname", "imagebuild", "pimirror"]) {
+  for (const m of ["envcheck", "nodedeps", "tsname", "image/imagebuild", "image/pimirror"]) {
     assert.match(lib, new RegExp(`source bin/lib/${m}\\.sh 2>/dev/null`), `launcherlib.sh must source ${m}.sh with the shipped guard`);
   }
   for (const tpl of ["tui.sh.tpl", "afk.sh.tpl"]) {

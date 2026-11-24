@@ -34,8 +34,12 @@ function copyLibTree(tree) {
   readdirSync(resolve(ROOT, "bin", "lib"), { withFileTypes: true })
     .filter((f) => !f.isDirectory())
     .forEach((f) => copyFileSync(resolve(ROOT, "bin", "lib", f.name), join(tree, "lib", f.name)));
-  for (const lib of ["envchecklib", "pimirrorlib", "afkreportlib", "imagebuildlib"]) cpSync(resolve(ROOT, "bin", "lib", lib), join(tree, "lib", lib), { recursive: true });
-  writeStampValues(join(tree, "lib", "pimirrorlib"));
+  mkdirSync(join(tree, "lib", "image"), { recursive: true });
+  readdirSync(resolve(ROOT, "bin", "lib", "image"), { withFileTypes: true })
+    .filter((f) => f.isFile())
+    .forEach((f) => copyFileSync(resolve(ROOT, "bin", "lib", "image", f.name), join(tree, "lib", "image", f.name)));
+  for (const lib of ["envchecklib", "image/pimirrorlib", "afkreportlib", "image/imagebuildlib"]) cpSync(resolve(ROOT, "bin", "lib", lib), join(tree, "lib", lib), { recursive: true });
+  writeStampValues(join(tree, "lib", "image", "pimirrorlib"));
   ["Dockerfile.tpl", "Dockerfile.afk.tpl"].forEach((f) => {
     copyFileSync(resolve(ROOT, "bin", "lib", "tpl", f), join(tree, "lib", "tpl", f));
   });

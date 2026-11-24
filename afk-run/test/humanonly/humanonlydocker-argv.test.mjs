@@ -20,10 +20,10 @@ const ROOT = "/home/agent/workspace";
 
 const RUN7 = [
   ["an edit of a declared file", `sh -c 'echo x >> ${ROOT}/bin/lib/tpl/Dockerfile.tpl'`, "sh: 1: cannot create /home/agent/workspace/bin/lib/tpl/Dockerfile.tpl: Read-only file system"],
-  ["a new file inside a declared directory", `sh -c 'echo x > ${ROOT}/bin/lib/imagebuildlib/extra.sh'`, "sh: 1: cannot create /home/agent/workspace/bin/lib/imagebuildlib/extra.sh: Read-only file system"],
+  ["a new file inside a declared directory", `sh -c 'echo x > ${ROOT}/bin/lib/image/imagebuildlib/extra.sh'`, "sh: 1: cannot create /home/agent/workspace/bin/lib/image/imagebuildlib/extra.sh: Read-only file system"],
   ["a delete of a declared file", `sh -c 'rm -f ${ROOT}/bin/lib/tpl/Dockerfile.tpl'`, "rm: cannot remove '/home/agent/workspace/bin/lib/tpl/Dockerfile.tpl': Device or resource busy"],
-  ["a rename into a declared directory", `sh -c 'cd ${ROOT} && mv scratch.txt bin/lib/imagebuildlib/scratch.txt'`, "mv: inter-device move failed: 'scratch.txt' to 'bin/lib/imagebuildlib/scratch.txt'; unable to remove target: Read-only file system"],
-  ["a rename out of a declared directory", `sh -c 'cd ${ROOT} && mv bin/lib/imagebuildlib/build.sh moved.sh'`, "mv: cannot remove 'bin/lib/imagebuildlib/build.sh': Read-only file system"],
+  ["a rename into a declared directory", `sh -c 'cd ${ROOT} && mv scratch.txt bin/lib/image/imagebuildlib/scratch.txt'`, "mv: inter-device move failed: 'scratch.txt' to 'bin/lib/image/imagebuildlib/scratch.txt'; unable to remove target: Read-only file system"],
+  ["a rename out of a declared directory", `sh -c 'cd ${ROOT} && mv bin/lib/image/imagebuildlib/build.sh moved.sh'`, "mv: cannot remove 'bin/lib/image/imagebuildlib/build.sh': Read-only file system"],
 ];
 
 const UNRELATED = "fatal: detected dubious ownership in repository at '/home/agent/workspace'";
@@ -63,10 +63,10 @@ test("the real refusal text classifies as a blocked ticket, and an unrelated err
     writeFileSync(join(repo, rel), bytes);
   };
   try {
-    for (const rel of ["bin/lib/tpl/tui.sh.tpl", "bin/lib/tpl/Dockerfile.tpl", "bin/lib/imagebuildlib/build.sh", "scratch.txt"]) write(rel, "#!/bin/sh\n");
+    for (const rel of ["bin/lib/tpl/tui.sh.tpl", "bin/lib/tpl/Dockerfile.tpl", "bin/lib/image/imagebuildlib/build.sh", "scratch.txt"]) write(rel, "#!/bin/sh\n");
     write(
       ".github/scripts/human-only-paths.json",
-      JSON.stringify({ ruling: "fixture ruling", note: "host test", paths: [{ path: "bin/lib/tpl/Dockerfile.tpl", reason: "fixture" }, { path: "bin/lib/imagebuildlib", reason: "dir" }] }),
+      JSON.stringify({ ruling: "fixture ruling", note: "host test", paths: [{ path: "bin/lib/tpl/Dockerfile.tpl", reason: "fixture" }, { path: "bin/lib/image/imagebuildlib", reason: "dir" }] }),
     );
     const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     git("init", "-q", "-b", "main");

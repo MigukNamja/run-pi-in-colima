@@ -109,8 +109,8 @@ test("#868 the night report and the close comment record the changed image paths
   assert.deepEqual(imagePathLines({ humanOnly: false, landings: [{ imagePaths: [] }] }), []);
   const bodies = [];
   const gh = async (args) => bodies.push(args[args.indexOf("--comment") + 1]);
-  await ghCloseOnMerge(gh, 5, { head: "abc1234", commits: [], hostBranch: "main", imagePaths: ["bin/lib/imagebuild.sh"] });
+  await ghCloseOnMerge(gh, 5, { head: "abc1234", commits: [], hostBranch: "main", imagePaths: ["bin/lib/image/imagebuild.sh"] });
   await ghCloseOnMerge(gh, 6, { head: "abc1234", commits: [], hostBranch: "main" });
-  assert.match(bodies[0], /Image paths this landing changed.*`bin\/lib\/imagebuild.sh`/);
+  assert.match(bodies[0], /Image paths this landing changed.*`bin\/lib\/image\/imagebuild.sh`/);
   assert.doesNotMatch(bodies[1], /Image paths/);
 });

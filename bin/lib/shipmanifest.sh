@@ -18,8 +18,8 @@ SHIPMANIFEST_ENTRIES=(
   "bin/lib/envchecklib/proxygate.sh"
   "bin/lib/envchecklib/agreement.sh"
   "bin/lib/herdrrelease.sh" "bin/lib/repowisepin.sh"
-  "bin/lib/imagebuild.sh" "bin/lib/imagebuildlib/build.sh" "bin/lib/imagebuildlib/smoke.sh" "bin/lib/imagebuildlib/pistate.sh" "bin/lib/imagebuildlib/frontend.sh"
-  "bin/lib/pimirror.sh" "bin/lib/pimirrorlib/stamp.sh" "bin/lib/pimirrorlib/pkg.sh" "bin/lib/pimirrorlib/drift.sh" "bin/lib/pimirrorlib/refresh.sh"
+  "bin/lib/image/imagebuild.sh" "bin/lib/image/imagebuildlib/build.sh" "bin/lib/image/imagebuildlib/smoke.sh" "bin/lib/image/imagebuildlib/pistate.sh" "bin/lib/image/imagebuildlib/frontend.sh"
+  "bin/lib/image/pimirror.sh" "bin/lib/image/pimirrorlib/stamp.sh" "bin/lib/image/pimirrorlib/pkg.sh" "bin/lib/image/pimirrorlib/drift.sh" "bin/lib/image/pimirrorlib/refresh.sh"
   "bin/lib/nodedeps.sh"
   "bin/lib/platform.sh"
   "bin/lib/safeinstall.sh"
@@ -34,7 +34,7 @@ SHIPMANIFEST_ENTRIES=(
 )
 
 SHIPMANIFEST_GENERATED=(
-  "bin/lib/pimirrorlib/stampvalues.sh"
+  "bin/lib/image/pimirrorlib/stampvalues.sh"
 )
 
 AFK_MODULES_SHIPPED=(
@@ -164,7 +164,9 @@ shipmanifest_prune_dirs() {
   local f
   for f in "$@"; do
     case "$f" in
-      bin/lib/*/*) rmdir "${f%/*}" 2>/dev/null || true ;;
+      bin/lib/*/*)
+        local d="${f%/*}"
+        while [[ "$d" != bin/lib ]]; do rmdir "$d" 2>/dev/null || break; d="${d%/*}"; done ;;
     esac
   done
   rmdir bin/lib 2>/dev/null || true

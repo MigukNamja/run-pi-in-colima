@@ -2,7 +2,7 @@ IMAGEBUILD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 source "$IMAGEBUILD_DIR/pimirror.sh" || return 1
 
-source "$IMAGEBUILD_DIR/repowisepin.sh" || return 1
+source "$IMAGEBUILD_DIR/../repowisepin.sh" || return 1
 
 source "$IMAGEBUILD_DIR/imagebuildlib/build.sh" || return 1
 

@@ -553,7 +553,7 @@ test("the translated-provider note names both host-service requirements; link-lo
 
 test("the container smokes verify the entrypoint wrapper, not a baked config", () => {
   const src = readFileSync(INSTALLER, "utf8");
-  const ibuild = readFileSync(resolve(ROOT, "bin", "lib", "interactivebuild.sh"), "utf8");
+  const ibuild = readFileSync(resolve(ROOT, "bin", "lib", "image", "interactivebuild.sh"), "utf8");
   assert.ok(!src.includes("providers.greenpt"), "no provider-name probe may remain in the smokes");
   assert.ok(!src.includes('cmp -s - "$MODELS_FILE"'), "no baked-config byte-compare may remain (config is mounted, not baked)");
   assert.match(ibuild, /test -x \/usr\/local\/bin\/sandcastle-entrypoint\.sh/, "smokes must assert the baked entrypoint wrapper");

@@ -12,7 +12,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { humanOnlyDenial } from "../../src/humanonlydenial.mjs";
 
-const SURFACE = { files: ["bin/lib/tpl/Dockerfile.tpl"], dirs: ["bin/lib/imagebuildlib"] };
+const SURFACE = { files: ["bin/lib/tpl/Dockerfile.tpl"], dirs: ["bin/lib/image/imagebuildlib"] };
 
 function transcript({ command = "true", text, isError = false }) {
   return [
@@ -30,11 +30,11 @@ test("#698: an edit, a new file, a delete and a rename into a declared path each
   assert.equal(humanOnlyDenial({ surface: SURFACE, transcripts: [edit] }), "bin/lib/tpl/Dockerfile.tpl");
 
   const create = transcript({
-    command: "printf '#!/bin/sh\\n' > bin/lib/imagebuildlib/extra.sh",
-    text: "sh: 1: cannot create /home/agent/workspace/bin/lib/imagebuildlib/extra.sh: Read-only file system\n",
+    command: "printf '#!/bin/sh\\n' > bin/lib/image/imagebuildlib/extra.sh",
+    text: "sh: 1: cannot create /home/agent/workspace/bin/lib/image/imagebuildlib/extra.sh: Read-only file system\n",
     isError: true,
   });
-  assert.equal(humanOnlyDenial({ surface: SURFACE, transcripts: [create] }), "bin/lib/imagebuildlib/extra.sh");
+  assert.equal(humanOnlyDenial({ surface: SURFACE, transcripts: [create] }), "bin/lib/image/imagebuildlib/extra.sh");
 
   const del = transcript({
     command: "rm bin/lib/tpl/Dockerfile.tpl",
@@ -44,11 +44,11 @@ test("#698: an edit, a new file, a delete and a rename into a declared path each
   assert.equal(humanOnlyDenial({ surface: SURFACE, transcripts: [del] }), "bin/lib/tpl/Dockerfile.tpl");
 
   const rename = transcript({
-    command: "git mv scratch.txt bin/lib/imagebuildlib/build.sh",
-    text: "fatal: renaming 'bin/lib/imagebuildlib/build.sh' failed: Device or resource busy\n",
+    command: "git mv scratch.txt bin/lib/image/imagebuildlib/build.sh",
+    text: "fatal: renaming 'bin/lib/image/imagebuildlib/build.sh' failed: Device or resource busy\n",
     isError: true,
   });
-  assert.equal(humanOnlyDenial({ surface: SURFACE, transcripts: [rename] }), "bin/lib/imagebuildlib/build.sh");
+  assert.equal(humanOnlyDenial({ surface: SURFACE, transcripts: [rename] }), "bin/lib/image/imagebuildlib/build.sh");
 });
 
 test("#698: a caught denial still counts when the command itself succeeded", () => {
@@ -113,7 +113,7 @@ test("#698: naming or reading a declared path is never a denial", () => {
   assert.equal(humanOnlyDenial({ surface: SURFACE, transcripts: [mentioned] }), null, "naming a declared path is not a denial");
 
   const read = transcript({
-    command: "cat bin/lib/imagebuildlib/build.sh",
+    command: "cat bin/lib/image/imagebuildlib/build.sh",
     text: "#!/bin/sh\nset -eu\n",
     isError: false,
   });

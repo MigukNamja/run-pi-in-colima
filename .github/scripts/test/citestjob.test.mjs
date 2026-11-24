@@ -263,7 +263,7 @@ test("the pin agrees with the install hint the local gate prints, from the canon
 
 test("both Dockerfiles bake the same gitleaks pin the canonical module pins (#497 cross-pin, #498 canonical source)", () => {
   const pin = readPin();
-  const imagebuild = readFileSync(join(ROOT, "bin", "lib", "imagebuild.sh"), "utf8");
+  const imagebuild = readFileSync(join(ROOT, "bin", "lib", "image", "imagebuild.sh"), "utf8");
   assert.match(imagebuild, new RegExp(`GITLEAKS_VERSION=${pin.version.replace(/\./g, "\\.")}`), "the smoke's expected version must track the canonical pin");
   const gitleaksTpl = readFileSync(join(ROOT, "bin", "lib", "tpl", "gitleaks.tpl"), "utf8");
   const dockerfileAfkTpl = readFileSync(join(ROOT, "bin", "lib", "tpl", "Dockerfile.afk.tpl"), "utf8");
@@ -285,7 +285,7 @@ test("every literal site equals the canonical pin — a bump that misses one fai
     [".githooks/pre-commit", readFileSync(HOOK, "utf8"), ["version", "x64", "arm64"]],
     ["gitleaks.tpl", readFileSync(join(ROOT, "bin", "lib", "tpl", "gitleaks.tpl"), "utf8"), ["version", "x64", "arm64"]],
     ["Dockerfile.afk.tpl", readFileSync(join(ROOT, "bin", "lib", "tpl", "Dockerfile.afk.tpl"), "utf8"), ["version", "x64", "arm64"]],
-    ["bin/lib/imagebuild.sh", readFileSync(join(ROOT, "bin", "lib", "imagebuild.sh"), "utf8"), ["version"]],
+    ["bin/lib/image/imagebuild.sh", readFileSync(join(ROOT, "bin", "lib", "image", "imagebuild.sh"), "utf8"), ["version"]],
   ];
   const values = { version: pin.version, x64: pin.x64, arm64: pin.arm64 };
   for (const [name, text, fields] of sites) {

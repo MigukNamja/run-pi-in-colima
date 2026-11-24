@@ -50,7 +50,7 @@ function pimirrorStamp(tplName) {
     "bash",
     ["-c", [
       "set -euo pipefail",
-      `source ${JSON.stringify(resolve(import.meta.dirname, "..", "bin", "lib", "pimirror.sh"))}`,
+      `source ${JSON.stringify(resolve(import.meta.dirname, "..", "bin", "lib", "image", "pimirror.sh"))}`,
       `printf '%s\\n' "$PIMIRROR_TPL_SHA_DOCKERFILE" "$PIMIRROR_TPL_SHA_DOCKERFILE_AFK"`,
     ].join("\n")],
     { encoding: "utf8" },
@@ -101,7 +101,7 @@ function bakeValues() {
     "bash",
     ["-c", [
       "set -euo pipefail",
-      `source ${JSON.stringify(resolve(import.meta.dirname, "..", "bin", "lib", "imagebuild.sh"))}`,
+      `source ${JSON.stringify(resolve(import.meta.dirname, "..", "bin", "lib", "image", "imagebuild.sh"))}`,
       `printf '%s\\0' "FRONTEND_BAKE=$(frontend_bake_stage)"`,
     ].join("\n")],
     { encoding: "utf8" },

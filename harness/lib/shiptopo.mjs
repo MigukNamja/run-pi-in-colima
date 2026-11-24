@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 export const ROOT = resolve(import.meta.dirname, "..", "..");
-export const STAMP = "bin/lib/pimirrorlib/stampvalues.sh";
+export const STAMP = "bin/lib/image/pimirrorlib/stampvalues.sh";
 export const HEX_A = "a".repeat(64);
 export const HEX_B = "b".repeat(64);
 export const STALE = `PIMIRROR_TPL_SHA_DOCKERFILE="${HEX_A}"\nPIMIRROR_TPL_SHA_DOCKERFILE_AFK="${HEX_B}"\n`;

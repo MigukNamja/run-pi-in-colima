@@ -50,7 +50,7 @@ const RENDER = resolve(ROOT, "bin", "lib", "render.sh");
 const SENTENCES = resolve(ROOT, "bin", "lib", "sentences.sh");
 const SHIPMANIFEST = resolve(ROOT, "bin", "lib", "shipmanifest.sh");
 const PROVIDERKEYS = resolve(ROOT, "bin", "lib", "providerkeys.sh");
-const PIMIRROR = resolve(ROOT, "bin", "lib", "pimirror.sh");
+const PIMIRROR = resolve(ROOT, "bin", "lib", "image", "pimirror.sh");
 const TPL_DIR = resolve(ROOT, "bin", "lib", "tpl");
 const FIXTURE = resolve(import.meta.dirname, "..", "harness", "fixtures", "compatroundtrip");
 const SCAFFOLD = join(FIXTURE, "scaffold");
@@ -251,7 +251,7 @@ function renderDockerfile(work, tplName, m) {
     `source ${JSON.stringify(SENTENCES)}`,
     `source ${JSON.stringify(PIMIRROR)}`,
     `source ${JSON.stringify(PROVIDERKEYS)}`,
-    `source ${JSON.stringify(resolve(import.meta.dirname, "..", "bin", "lib", "imagebuild.sh"))}`,
+    `source ${JSON.stringify(resolve(import.meta.dirname, "..", "bin", "lib", "image", "imagebuild.sh"))}`,
     `source ${JSON.stringify(resolve(import.meta.dirname, "..", "bin", "lib", "seamcontract.sh"))}`,
     `pk_parse ${JSON.stringify(join(m.home, ".pi", "agent", "models.json"))}`,
     `NPM_LIST=$(printf '"%s" ' ${NPM_EXTENSIONS.map((p) => JSON.stringify(p)).join(" ")})`,

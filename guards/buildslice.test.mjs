@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const BUILD = /^bin\/lib\/(imagebuild|interactivebuild|pimirror|dockerignore)(lib\/[\w.-]+)?(\.sh)?$/;
+const BUILD = /^bin\/lib\/image\/(imagebuild|interactivebuild|pimirror|dockerignore)(lib\/[\w.-]+)?(\.sh)?$/;
 const SLICE = /^bin\/lib\/(afkslice|interactiveslice|shipmanifest|render|pipatchrender|tuirender)(lib\/[\w.-]+)?(\.sh)?$/;
 const DEF = /^\s*(?:function\s+)?([A-Za-z_]\w*)\s*\(\)\s*\{/gm;
 const LOAD = /\bsource\b|^\s*\.\s/;
@@ -54,7 +54,7 @@ export function violations(files) {
 function trackedLibFiles() {
   const r = spawnSync("git", ["ls-files", "bin/lib"], { cwd: ROOT, encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
-  const paths = r.stdout.split("\n").filter((p) => /^bin\/lib\/[\w.-]+(\/[\w.-]+)?\.sh$/.test(p));
+  const paths = r.stdout.split("\n").filter((p) => /^bin\/lib\/[\w.-]+(\/[\w.-]+){0,2}\.sh$/.test(p));
   return Object.fromEntries(paths.map((p) => [p, readFileSync(resolve(ROOT, p), "utf8")]));
 }
 
@@ -62,8 +62,8 @@ const fixture = (extra = {}) => ({
   "bin/lib/render.sh": "render_template() {\n  :\n}\n",
   "bin/lib/shipmanifest.sh": "shipmanifest_ship() {\n  :\n}\n",
   "bin/lib/afkslicelib/wiring.sh": "afkslice_wire() {\n  :\n}\n",
-  "bin/lib/imagebuild.sh": "image_ensure() {\n  :\n}\n",
-  "bin/lib/pimirror.sh": 'PIMIRROR_TPL="bin/lib/tpl/Dockerfile.tpl"\npimirror_x() {\n  :\n}\n',
+  "bin/lib/image/imagebuild.sh": "image_ensure() {\n  :\n}\n",
+  "bin/lib/image/pimirror.sh": 'PIMIRROR_TPL="bin/lib/tpl/Dockerfile.tpl"\npimirror_x() {\n  :\n}\n',
   ...extra,
 });
 
@@ -72,23 +72,23 @@ test("#993 the fixture tree is clean, and tpl data reads are allowed", () => {
 });
 
 test("#993 a build unit sourcing a slice file is refused", () => {
-  const bad = fixture({ "bin/lib/imagebuild.sh": 'source "$DIR/render.sh"\n' });
-  assert.deepEqual(violations(bad), ["bin/lib/imagebuild.sh sources render.sh"]);
+  const bad = fixture({ "bin/lib/image/imagebuild.sh": 'source "$DIR/render.sh"\n' });
+  assert.deepEqual(violations(bad), ["bin/lib/image/imagebuild.sh sources render.sh"]);
 });
 
 test("#993 a build unit sourcing a slice file through bash -c is refused", () => {
-  const bad = fixture({ "bin/lib/pimirror.sh": `v="$(bash -c 'source "$1/lib/shipmanifest.sh"' _)"\n` });
-  assert.deepEqual(violations(bad), ["bin/lib/pimirror.sh sources shipmanifest.sh"]);
+  const bad = fixture({ "bin/lib/image/pimirror.sh": `v="$(bash -c 'source "$1/lib/shipmanifest.sh"' _)"\n` });
+  assert.deepEqual(violations(bad), ["bin/lib/image/pimirror.sh sources shipmanifest.sh"]);
 });
 
 test("#993 a build unit calling a slice function is refused", () => {
-  const bad = fixture({ "bin/lib/imagebuild.sh": "image_ensure() {\n  render_template x\n}\n" });
-  assert.deepEqual(violations(bad), ["bin/lib/imagebuild.sh calls render_template"]);
+  const bad = fixture({ "bin/lib/image/imagebuild.sh": "image_ensure() {\n  render_template x\n}\n" });
+  assert.deepEqual(violations(bad), ["bin/lib/image/imagebuild.sh calls render_template"]);
 });
 
 test("#993 a commented mention and a slice-side use of build code are not findings", () => {
   const ok = fixture({
-    "bin/lib/imagebuild.sh": "# render.sh is sourced elsewhere\nimage_ensure() {\n  :\n}\n",
+    "bin/lib/image/imagebuild.sh": "# render.sh is sourced elsewhere\nimage_ensure() {\n  :\n}\n",
     "bin/lib/afkslicelib/wiring.sh": 'source "$DIR/imagebuild.sh"\nafkslice_wire() {\n  image_ensure\n}\n',
   });
   assert.deepEqual(violations(ok), []);

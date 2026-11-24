@@ -384,8 +384,8 @@ test("installer wiring: phase_models_file reports via pk_report and honors its v
 test("models.json is never an image input: the build hashes cover the Dockerfile + entrypoint only", () => {
   const src = readFileSync(INSTALLER, "utf8");
   const afkPhase = readFileSync(AFK_RENDERBUILD, "utf8");
-  const ibuild = readFileSync(resolve(ROOT, "bin", "lib", "interactivebuild.sh"), "utf8");
-  const lib = readFileSync(resolve(ROOT, "bin", "lib", "imagebuild.sh"), "utf8");
+  const ibuild = readFileSync(resolve(ROOT, "bin", "lib", "image", "interactivebuild.sh"), "utf8");
+  const lib = readFileSync(resolve(ROOT, "bin", "lib", "image", "imagebuild.sh"), "utf8");
   assert.match(afkPhase, /image_hash_compute "\$AFK_DF" \.sandcastle\/entrypoint\.sh/, "AFK hash: Dockerfile.afk + entrypoint.sh");
   assert.match(lib, /image_hash_compute "\$df" \$\{epi:\+"\$epi"\}/, "the delegated hash covers the caller's dockerfile + entrypoint (image_ensure, empty epi skipped)");
   assert.ok(!/image_hash_compute [^\n]*models\.json/.test(src + afkPhase + ibuild + lib), "no hash input may name models.json");

@@ -25,7 +25,7 @@ test("self-host run with a stale pre-#691 stamp file removes it; verify alone re
     const r = run({ cwd: src, srcDir: join(src, "bin"), calls: provision });
     assert.equal(r.status, 0, r.stderr);
     assert.ok(!existsSync(join(src, STAMP)));
-    assert.match(r.stdout, /removed stale bin\/lib\/pimirrorlib\/stampvalues\.sh/);
+    assert.match(r.stdout, /removed stale bin\/lib\/image\/pimirrorlib\/stampvalues\.sh/);
   } finally { rmSync(src, { recursive: true, force: true }); }
 });
 

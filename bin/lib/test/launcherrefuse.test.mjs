@@ -12,10 +12,10 @@ const LIB = resolve(ROOT, "bin", "lib", "launcherlib.sh");
 function fixture(dockerBody) {
   const dir = mkdtempSync(join(tmpdir(), "refuse-"));
   const libdir = join(dir, "bin", "lib");
-  mkdirSync(libdir, { recursive: true });
-  for (const m of ["launcherlib", "envcheck", "nodedeps", "tsname", "repowisepin", "imagebuild", "pimirror"]) copyFileSync(resolve(ROOT, "bin", "lib", `${m}.sh`), join(libdir, `${m}.sh`));
-  for (const l of ["envchecklib", "pimirrorlib", "imagebuildlib"]) cpSync(resolve(ROOT, "bin", "lib", l), join(libdir, l), { recursive: true });
-  writeStampValues(join(libdir, "pimirrorlib"));
+  mkdirSync(join(libdir, "image"), { recursive: true });
+  for (const m of ["launcherlib", "envcheck", "nodedeps", "tsname", "repowisepin", "image/imagebuild", "image/pimirror"]) copyFileSync(resolve(ROOT, "bin", "lib", `${m}.sh`), join(libdir, `${m}.sh`));
+  for (const l of ["envchecklib", "image/pimirrorlib", "image/imagebuildlib"]) cpSync(resolve(ROOT, "bin", "lib", l), join(libdir, l), { recursive: true });
+  writeStampValues(join(libdir, "image/pimirrorlib"));
   mkdirSync(join(dir, ".sandcastle"));
   writeFileSync(join(dir, ".sandcastle", "main.mts"), "// imageName: \"sandcastle:afk-fixture\"\n");
   writeFileSync(join(dir, ".sandcastle", "Dockerfile.afk"), "FROM base-fixture:1\n");

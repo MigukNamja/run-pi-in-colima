@@ -1,7 +1,7 @@
 /**
  * The imagebuild suite family's one import surface (#667 cleave of
- * bin/lib/test/imagebuild.test.mjs): the module paths (bin/lib/imagebuild.sh +
- * bin/lib/imagebuildlib), the docker/npx/pi stub harness (stubs, run,
+ * bin/lib/image/test/imagebuild.test.mjs): the module paths (bin/lib/image/imagebuild.sh +
+ * bin/lib/image/imagebuildlib), the docker/npx/pi stub harness (stubs, run,
  * calls), the hash fixture helpers and the Dockerfile/package fixtures
  * the topic siblings share. Test bodies live in the topic siblings.
  */
@@ -11,8 +11,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, wr
 import { join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 
-export const LIB = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "imagebuild.sh");
-export const MODULES = ["build.sh", "smoke.sh", "pistate.sh", "frontend.sh"].map((f) => resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "imagebuildlib", f));
+export const LIB = resolve(import.meta.dirname, "..", "..", "..", "..", "..", "bin", "lib", "image", "imagebuild.sh");
+export const MODULES = ["build.sh", "smoke.sh", "pistate.sh", "frontend.sh"].map((f) => resolve(import.meta.dirname, "..", "..", "..", "..", "..", "bin", "lib", "image", "imagebuildlib", f));
 
 export function stubs(dir, { withShasum = true } = {}) {
   const bin = join(dir, "bin-stub");

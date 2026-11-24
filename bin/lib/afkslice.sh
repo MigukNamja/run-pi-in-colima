@@ -2,8 +2,8 @@ if shopt -u patsub_replacement 2>/dev/null; then :; fi
 
 AFKSLICE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$AFKSLICE_DIR/render.sh" || return 1
-source "$AFKSLICE_DIR/pimirror.sh" || return 1
-source "$AFKSLICE_DIR/imagebuild.sh" || return 1
+source "$AFKSLICE_DIR/image/pimirror.sh" || return 1
+source "$AFKSLICE_DIR/image/imagebuild.sh" || return 1
 source "$AFKSLICE_DIR/secretgate.sh" || return 1
 source "$AFKSLICE_DIR/seamcontract.sh" || return 1
 source "$AFKSLICE_DIR/shipmanifest.sh" || return 1

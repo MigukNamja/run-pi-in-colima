@@ -46,7 +46,7 @@ condition = "AND"
 
 [[allowlists]]
 description = "interactivebuild gate-trip dummy key (#152 C4)"
-paths = ['''^bin/lib/test/interactivebuild\.test\.mjs$''']
+paths = ['''^bin/lib/image/test/interactivebuild\.test\.mjs$''']
 regexes = ['''^sk-0123456789abcdef$''']
 condition = "AND"
 

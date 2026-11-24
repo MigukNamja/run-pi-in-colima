@@ -23,7 +23,7 @@ test("the #334 ambient-net probe runs the REAL baked pi-work with a stubbed pi b
   assert.match(s, /if grep -q 'ambient-sentinel' "\$WORK\/ambient\.out"; then/, "the provider sentinel's absence is asserted as a negation, after the control passes");
   assert.match(s, /resolveEnv approximation/, "the posture is stated in the run log: the probe hand-builds the runner's -e injection because resolveEnv is unexported");
   const RENDER = resolve(import.meta.dirname, "..", "..", "bin", "lib", "render.sh");
-  const IMAGEBUILD = resolve(import.meta.dirname, "..", "..", "bin", "lib", "imagebuild.sh");
+  const IMAGEBUILD = resolve(import.meta.dirname, "..", "..", "bin", "lib", "image", "imagebuild.sh");
   const HELPER_TPL = resolve(import.meta.dirname, "..", "..", "bin", "lib", "tpl", "ghfetch.sh.tpl");
   const SENTENCES = resolve(import.meta.dirname, "..", "..", "bin", "lib", "sentences.sh");
   const dir = mkdtempSync(join(tmpdir(), "ambient-unset-"));
@@ -45,7 +45,7 @@ test("the #334 ambient-net probe runs the REAL baked pi-work with a stubbed pi b
 
 test("the ambient-unset cross-pin's key list is the PRODUCTION derivation — pk_parse over the installable fixture, not a literal (#340)", () => {
   const RENDER = resolve(import.meta.dirname, "..", "..", "bin", "lib", "render.sh");
-  const IMAGEBUILD = resolve(import.meta.dirname, "..", "..", "bin", "lib", "imagebuild.sh");
+  const IMAGEBUILD = resolve(import.meta.dirname, "..", "..", "bin", "lib", "image", "imagebuild.sh");
   const HELPER_TPL = resolve(import.meta.dirname, "..", "..", "bin", "lib", "tpl", "ghfetch.sh.tpl");
   const SENTENCES = resolve(import.meta.dirname, "..", "..", "bin", "lib", "sentences.sh");
   const PROVIDERKEYS = resolve(import.meta.dirname, "..", "..", "bin", "lib", "providerkeys.sh");

@@ -44,7 +44,7 @@ shipmanifest_drop_forbidden() {
 shipmanifest_write_stamp() {
   local src_dir="$1" dest="$2" values
   mkdir -p "${dest%/*}"
-  values="$(bash -c 'source "$1/lib/pimirror.sh" && pimirror_stamp_values_print' _ "$src_dir")" \
+  values="$(bash -c 'source "$1/lib/image/pimirror.sh" && pimirror_stamp_values_print' _ "$src_dir")" \
     || { printf 'ERROR: could not derive the render stamps from %s/lib/tpl — re-pull (git pull) or re-clone, then re-run bin/init-repo.sh.\n' "$src_dir" >&2; return 1; }
   printf '%s\n' "$values" > "$dest.tmp" && mv -f "$dest.tmp" "$dest" || { rm -f "$dest.tmp"; return 1; }
 }
@@ -65,7 +65,7 @@ shipmanifest_verify_generated() {
   have="$(cat "$f")"
   [[ "$have" =~ ^PIMIRROR_TPL_SHA_DOCKERFILE=\"[0-9a-f]{64}\"$'\n'PIMIRROR_TPL_SHA_DOCKERFILE_AFK=\"[0-9a-f]{64}\"$ ]] \
     || die "provisioning incomplete: $f is not two valid 64-hex stamp values (predicate: stamp values valid; topology: $topo) — re-run bin/init-repo.sh."
-  live="$(bash -c 'source "$1/lib/pimirror.sh" && pimirror_stamp_values_print' _ "${SCRIPT_DIR:-}")" \
+  live="$(bash -c 'source "$1/lib/image/pimirror.sh" && pimirror_stamp_values_print' _ "${SCRIPT_DIR:-}")" \
     || die "provisioning incomplete: the live stamps could not be derived from the installer checkout (predicate: stamp values derivable; topology: $topo) — re-pull (git pull), then re-run bin/init-repo.sh."
   [[ "$have" == "$live" ]] \
     || die "provisioning incomplete: $f is stale against the installer's templates (predicate: stamp values equal the live derivation; topology: $topo) — re-run bin/init-repo.sh."

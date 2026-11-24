@@ -22,11 +22,11 @@ function fixtureRepo({ missing = null, legacy = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "launchers-"));
   mkdirSync(join(dir, ".sandcastle"), { recursive: true });
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
-  for (const lib of ["envchecklib", "pimirrorlib", "afkreportlib", "imagebuildlib"]) mkdirSync(join(dir, "bin", "lib", lib), { recursive: true });
+  for (const lib of ["envchecklib", "image/pimirrorlib", "afkreportlib", "image/imagebuildlib"]) mkdirSync(join(dir, "bin", "lib", lib), { recursive: true });
   for (const f of SHIPPED_LIBS) {
     copyFileSync(join(ROOT, f), join(dir, f));
   }
-  writeStampValues(join(dir, "bin", "lib", "pimirrorlib"));
+  writeStampValues(join(dir, "bin", "lib", "image", "pimirrorlib"));
   if (missing) rmSync(join(dir, missing), { force: true });
   if (legacy) {
     writeFileSync(join(dir, ".sandcastle", "pi-tui.sh"), "#!/bin/sh\n# legacy\n");

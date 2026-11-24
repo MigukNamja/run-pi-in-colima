@@ -72,7 +72,7 @@ test("#698: the surface covers every declared path exactly once — the mounts c
   const covered = expand(surface, ROOT);
   assert.deepEqual([...covered].sort(), DECLARED, "a declared path the surface does not lock would stay writable in the sandbox");
   assert.deepEqual([...surface.files, ...surface.dirs].sort().filter((p) => DECLARED.includes(p)), surface.files, "a directory lock owns its members; no member is also a file mount");
-  assert.ok(surface.dirs.includes("bin/lib/imagebuildlib"), "a directory whose entire tracked content is declared is locked as a directory, so a NEW file inside it is no longer writable");
+  assert.ok(surface.dirs.includes("bin/lib/image/imagebuildlib"), "a directory whose entire tracked content is declared is locked as a directory, so a NEW file inside it is no longer writable");
 });
 
 test("#698: a fully declared directory is one directory mount; an undeclared tracked sibling decomposes it back to file mounts", () => {

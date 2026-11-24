@@ -20,7 +20,7 @@ const FAMILIES = [
   { name: "bin/afk.sh preflight die", file: "bin/afk.sh", idioms: ["die"], tier: 1, min: 6 },
   { name: "launcherlib.sh launcher_die", file: "bin/lib/launcherlib.sh", idioms: ["launcherdie"], tier: 1, min: 19 },
   { name: "keygate.sh die", file: "bin/lib/keygate.sh", idioms: ["die"], tier: 2, min: 7 },
-  { name: "interactivebuild.sh die", file: "bin/lib/interactivebuild.sh", idioms: ["die"], tier: 2, min: 4 },
+  { name: "interactivebuild.sh die", file: "bin/lib/image/interactivebuild.sh", idioms: ["die"], tier: 2, min: 4 },
   { name: "clean.sh die", file: "bin/lib/clean.sh", idioms: ["die"], tier: 2, min: 2 },
   { name: "shipmanifestlib generated.sh die", file: "bin/lib/shipmanifestlib/generated.sh", idioms: ["die"], tier: 1, min: 8 },
   { name: "launchers.sh die", file: "bin/lib/launchers.sh", idioms: ["die"], tier: 1, min: 2 },
@@ -32,7 +32,7 @@ const FAMILIES = [
 const T1_PREFIXES = {
   "bin/lib/keygate.sh": ["jq not found", "node not found", "Host pi config not found", "provider parse failed", "No providers in"],
   "bin/lib/clean.sh": ["cannot enter", "--clean without a TTY"],
-  "bin/lib/interactivebuild.sh": ["image hash compute failed", "mktemp failed"],
+  "bin/lib/image/interactivebuild.sh": ["image hash compute failed", "mktemp failed"],
 };
 
 const stripComments = (src) => src.replace(/^[ \t]*#.*$/gm, "");
@@ -204,7 +204,7 @@ test("#168 target census: resolvable targets, exactly as counted at the freeze",
   const flat = (kind) => Object.fromEntries([...(tallies.get(kind) ?? new Map()).entries()].sort());
   assert.deepEqual(flat("repo-path"), {
     "bin/afk.sh": 3, "bin/bootstrap-store.sh": 1, "bin/init-repo.sh": 57, "bin/lib/advisorstage.sh": 2, "bin/lib/afklog.awk": 1, "bin/lib/afklogrotate.sh": 1, "bin/lib/afkreport.sh": 1, "bin/lib/afkrunlog.sh": 1, "bin/lib/afksync.sh": 2, "bin/lib/envcheck.sh": 1,
-    "bin/lib/herdrrelease.sh": 1, "bin/lib/imagebuild.sh": 1, "bin/lib/launcherlib.sh": 5, "bin/lib/nodedeps.sh": 1, "bin/lib/pimirror.sh": 1, "bin/lib/tsname.sh": 1,
+    "bin/lib/herdrrelease.sh": 1, "bin/lib/image/imagebuild.sh": 1, "bin/lib/launcherlib.sh": 5, "bin/lib/nodedeps.sh": 1, "bin/lib/image/pimirror.sh": 1, "bin/lib/tsname.sh": 1,
     "bin/lib/tpl/SETUP_ISSUE_TRACKER.md.tpl": 1, "bin/lib/tpl/afk.sh.tpl": 1,
     "bin/lib/tpl/tui.sh.tpl": 1, "bin/migrate-proxy-stage1.sh": 4, "bin/tui.sh": 2, "docs/specs/install-refactor.md": 1,
   }, "22 distinct repo-relative paths, 77 mentions (#830 re-freeze: the donesummary module lost both dies — bin/init-repo.sh x57; #328/#334 re-freeze: the preflight's store-invalid die + keygate's store-invalid die name bin/migrate-proxy-stage1.sh (keygate's store-missing-keys die routes to the store's provider-keys.env instead — migrate cannot restore a lost key); #357 re-freeze: launcherlib's store-absent refusal names BOTH remedies — bin/bootstrap-store.sh (new mention) and bin/migrate-proxy-stage1.sh (now x4: launcherlib's store-absent die + keygate's store-absent posture join the #328/#334 pair) — on disk; #597: the launcher's source guard for the shipped advisor stage module adds the module (x1) and one more bin/init-repo.sh mention (the remedy its sentence names); #617: the AFK launcher's same-shaped source guard adds the module's second mention (x2) and one more bin/init-repo.sh mention — x48; #666 re-freeze: the installer split — the SETUP_DOC refusal's two mentions moved with it to bin/lib/initrepolib/context.sh and the initrepolib donesummary module's two dies each name the re-run remedy (bin/init-repo.sh x50)) — all exist on disk (existence-only rule)");

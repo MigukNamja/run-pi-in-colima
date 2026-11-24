@@ -21,7 +21,7 @@ const TPL = join(TPL_DIR, "Dockerfile.tpl");
 const TPL_AFK = join(TPL_DIR, "Dockerfile.afk.tpl");
 const HELPER_TPL = join(TPL_DIR, "ghfetch.sh.tpl");
 const RENDER = join(repoRoot, "bin", "lib", "render.sh");
-const IMAGEBUILD = join(repoRoot, "bin", "lib", "imagebuild.sh");
+const IMAGEBUILD = join(repoRoot, "bin", "lib", "image", "imagebuild.sh");
 const SEAM = join(repoRoot, "bin", "lib", "seamcontract.sh");
 export const GITLEAKS_VERSION = "8.30.1";
 

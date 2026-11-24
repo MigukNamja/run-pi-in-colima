@@ -22,7 +22,7 @@ function pimirrorShas() {
       "-c",
       [
         "set -euo pipefail",
-        `source ${JSON.stringify(join(ROOT, "bin", "lib", "pimirror.sh"))}`,
+        `source ${JSON.stringify(join(ROOT, "bin", "lib", "image", "pimirror.sh"))}`,
         'printf "%s\\n" "$PIMIRROR_TPL_SHA_DOCKERFILE" "$PIMIRROR_TPL_SHA_DOCKERFILE_AFK"',
       ].join("\n"),
     ],
@@ -36,11 +36,11 @@ function pimirrorShas() {
 function hostState(opts = {}) {
   const f = fixture(opts.stubOpts);
   const repo = join(f.dir, "repo");
-  mkdirSync(join(repo, "bin", "lib"), { recursive: true });
+  mkdirSync(join(repo, "bin", "lib", "image"), { recursive: true });
   mkdirSync(join(repo, ".sandcastle"), { recursive: true });
-  copyFileSync(join(ROOT, "bin", "lib", "pimirror.sh"), join(repo, "bin", "lib", "pimirror.sh"));
-  cpSync(join(ROOT, "bin", "lib", "pimirrorlib"), join(repo, "bin", "lib", "pimirrorlib"), { recursive: true });
-  writeStampValues(join(repo, "bin", "lib", "pimirrorlib"));
+  copyFileSync(join(ROOT, "bin", "lib", "image", "pimirror.sh"), join(repo, "bin", "lib", "image", "pimirror.sh"));
+  cpSync(join(ROOT, "bin", "lib", "image", "pimirrorlib"), join(repo, "bin", "lib", "image", "pimirrorlib"), { recursive: true });
+  writeStampValues(join(repo, "bin", "lib", "image", "pimirrorlib"));
   Object.entries(opts.host ?? {}).forEach(([name, content]) => {
     writeFileSync(join(repo, ".sandcastle", name), content);
   });

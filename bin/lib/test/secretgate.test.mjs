@@ -156,7 +156,7 @@ test("the gate pattern uses a portable word-start boundary (no GNU-only \\b, no 
 test("the gate still scans both generated-file sets (AFK + interactive call sites)", () => {
   const phase = readFileSync(resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afkslicelib", "shipgate.sh"), "utf8");
   const launchers = readFileSync(LAUNCHERS, "utf8");
-  const ibuild = readFileSync(resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "interactivebuild.sh"), "utf8");
+  const ibuild = readFileSync(resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "image", "interactivebuild.sh"), "utf8");
   const call = phase.split("\n").find((l) => l.includes("secret_literal_gate ")) ?? "";
   assert.match(call, /secret_literal_gate "\$AFK_DF" "\$AFK_MAIN" "\$\{gate_paths\[@\]\}"$/, "AFK slice gate call site must remain: generated paths first, the rest derived, no shipped module literal after them");
   assert.match(launchers, /secret_literal_gate bin\/afk\.sh bin\/tui\.sh/, "the launchers phase must gate both generated launchers");
