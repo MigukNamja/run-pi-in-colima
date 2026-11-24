@@ -52,7 +52,7 @@ Lead with a **plain-language framing** before any options: name the situation in
 
 ## Agent skills
 
-- **Issue tracker** — GitHub Issues on `MigukNamja/run-pi-in-colima`, via the `gh` CLI. A ticket's commits carry `#<n>: <what changed>` subjects and the launcher's closure parses them. See `docs/agents/issue-tracker.md` for the straggler check and the triage labels.
+- **Issue tracker** — GitHub Issues on `MigukNamja/run-pi-in-colima`, via the `gh` CLI. A ticket's commits carry `#<n>: <what changed>` subjects and the launcher's closure parses them. Use `gh issue view #<n> --json title,body,comments` to read an issue. See `docs/agents/issue-tracker.md` for the straggler check and the triage labels.
 - **Domain docs** — single-context: one `GLOSSARY.md` at the repo root. See `docs/agents/domain.md`.
 - **Prompt prefix cost** — what one session's prompt prefix costs and what each lever would save: [`docs/agents/prefill.md`](docs/agents/prefill.md#the-lever-table).
 - **Architecture map** — `docs/architecture/domain-map.md` is the entry point. A service folder's `README.md` is authoritative over the map's summary; [`docs/architecture/host-tree.md`](docs/architecture/host-tree.md) and [`docs/architecture/scaffold-payload.md`](docs/architecture/scaffold-payload.md) carry the one-line purposes.
