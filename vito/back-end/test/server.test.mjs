@@ -10,7 +10,7 @@ test("stewardConfig derives the loopback shape from env and options", () => {
   assert.equal(config.host, "127.0.0.1");
   assert.equal(config.port, 4401);
   assert.equal(config.runsDir, join("/rt", "vito", "orchestrator", ".runs"));
-  assert.equal(config.spawnOnePath, join("/rt", "vito", "orchestrator", "spawn-one.mjs"));
+  assert.equal(config.spawnOnePath, join("/rt", "vito", "back-end", "src", "runner", "run-one.mjs"));
 });
 
 test("health answers on loopback with steward metadata", async () => {
