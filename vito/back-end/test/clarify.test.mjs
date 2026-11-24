@@ -42,3 +42,15 @@ test("a vague dry-run message posts one batch of default-first questions, accept
     await steward.close();
   }
 });
+
+test("a clarify call with no questions or too many is refused with 400", async () => {
+  const { steward, callTool } = await rig();
+  try {
+    await assert.rejects(callTool("clarify", { questions: [] }), /400/);
+    const many = Array.from({ length: 6 }, (_, i) => ({ question: `q${i}`, default: "d" }));
+    await assert.rejects(callTool("clarify", { questions: many }), /400/);
+    await assert.rejects(callTool("clarify", { questions: [{ question: "q", default: "" }] }), /400/);
+  } finally {
+    await steward.close();
+  }
+});
