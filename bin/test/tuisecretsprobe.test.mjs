@@ -18,7 +18,7 @@ case "$1" in
       *egressproxy*) host=$(printf '%s' "$script" | sed -n 's/.*CONNECT \\([^:]*\\):443.*/\\1/p'); [ -n "$SHIM_NO_LOG" ] || echo "{\\"fqdn\\":\\"$host\\",\\"port\\":443}" >> "$SHIM_LOG"; echo "HTTP/1.1 200 Connection established" ;;
     esac ;;
   inspect) case "$4" in tui) echo "rpi-proxy-1 " ;; *) echo "\${SHIM_SIDECAR_NETS:-rpi-proxy-1} bridge" ;; esac ;;
-  ps) echo "rpi-sidecar" ;;
+  ps) [ -n "$SHIM_NO_PS" ] || echo "rpi-sidecar" ;;
 esac
 exit 0
 `;
@@ -91,6 +91,12 @@ test("a sidecar on a network the TUI does not hold fails", () => {
   const r = probe(fixture(), { SHIM_SIDECAR_NETS: "afk-net" });
   assert.equal(r.status, 1);
   assert.match(r.stdout, /FAIL sidecar on a network the TUI does not hold: .*@afk-net/);
+});
+
+test("no running sidecar fails rather than passing vacuously", () => {
+  const r = probe(fixture(), { SHIM_NO_PS: "1" });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /FAIL no GitHub or Obsidian sidecar container is running/);
 });
 
 test("a connection the egress log never records fails", () => {

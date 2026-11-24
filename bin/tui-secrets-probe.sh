@@ -40,14 +40,17 @@ if tcp_open ghrwproxy 8443; then pass "GitHub reaches the read-write sidecar (gh
 networks_of() { docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$1" | tr ' ' '\n' | grep -v '^$' | grep -v '^bridge$' | sort | tr '\n' ' '; }
 tui_nets="$(networks_of "$CONTAINER")"
 afk_reach=""
+sidecars=0
 for label in runpi.ghrw runpi.obsidian; do
   for sidecar in $(docker ps --filter "label=$label" --format '{{.Names}}'); do
+    sidecars=$((sidecars + 1))
     for n in $(networks_of "$sidecar"); do
       case " $tui_nets " in *" $n "*) ;; *) afk_reach="$afk_reach $sidecar@$n" ;; esac
     done
   done
 done
-if [ -z "$afk_reach" ]; then pass "the GitHub and Obsidian sidecars sit only on the TUI's network — the AFK network cannot reach them"; else fail "sidecar on a network the TUI does not hold:$afk_reach"; fi
+if [ "$sidecars" -eq 0 ]; then fail "no GitHub or Obsidian sidecar container is running"
+elif [ -z "$afk_reach" ]; then pass "the GitHub and Obsidian sidecars sit only on the TUI's network — the AFK network cannot reach them"; else fail "sidecar on a network the TUI does not hold:$afk_reach"; fi
 
 HOST="probe-$(date +%s)-$$.example.com"
 docker exec "$CONTAINER" bash -c "exec 3<>/dev/tcp/egressproxy/3128 && printf 'CONNECT $HOST:443 HTTP/1.1\r\nHost: $HOST:443\r\n\r\n' >&3 && head -n 1 <&3" >/dev/null 2>&1

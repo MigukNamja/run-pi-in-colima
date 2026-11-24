@@ -312,7 +312,7 @@
         "loc": 70
       },
       "tui-secrets-probe": {
-        "loc_per_fn": 21
+        "loc_per_fn": 22
       },
       "tuirender": {
         "loc_per_fn": 17
