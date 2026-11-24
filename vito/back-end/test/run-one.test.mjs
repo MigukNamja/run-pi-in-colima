@@ -27,7 +27,9 @@ function fakeDocker({ settle = true } = {}) {
   const spawned = [];
   const proxy = { network: "rpi-proxy-zz", teardown: async () => calls.push("proxy-teardown") };
   const sink = { write() {} };
+  const checkCalls = [];
   const deps = {
+    runChecks: (o) => (checkCalls.push(o), [{ name: "test", code: 0, ok: true }]),
     err: sink,
     signals: new EventEmitter(),
     steerPollMs: 10,
@@ -49,7 +51,7 @@ function fakeDocker({ settle = true } = {}) {
       if (a[0] === "stop") setTimeout(() => spawned[0].emit("exit", 143), 5);
     },
   };
-  return { deps, calls, spawned };
+  return { deps, calls, spawned, checkCalls };
 }
 
 const run = (r, d, extra = []) => main(["write the thing", "--run-id", "r1", ...extra], { ...d.deps, env: { VITO_REPO_ROOT: r.root, VITO_RUNS_DIR: r.runsDir } });
@@ -129,4 +131,25 @@ test("#1052 the steward's default run command is the sandboxed runner", () => {
   const config = stewardConfig({ repoRoot: "/r" });
   assert.equal(config.spawnOnePath, "/r/vito/back-end/src/runner/run-one.mjs");
   assert.ok(existsSync(config.spawnOnePath.replace("/r", join(import.meta.dirname, "..", "..", ".."))));
+});
+
+test("#1056 a run that exits 0 runs the checks on its clone, pinned to the base commit recorded before the agent started", async () => {
+  const r = repo();
+  const d = fakeDocker();
+  await run(r, d);
+  assert.equal(d.checkCalls.length, 1);
+  assert.equal(d.checkCalls[0].base, r.base);
+  assert.equal(d.checkCalls[0].source, join(r.runsDir, "r1", "clone"));
+  assert.equal(d.checkCalls[0].ref, "vito/r1");
+  assert.deepEqual(record(r).checks, [{ name: "test", code: 0, ok: true }]);
+});
+
+test("#1056 a cancelled or failed run does not run the checks", async () => {
+  const r = repo();
+  const d = fakeDocker({ settle: false });
+  const done = run(r, d);
+  await new Promise((res) => setTimeout(res, 300));
+  d.deps.signals.emit("SIGTERM");
+  await done;
+  assert.equal(d.checkCalls.length, 0);
 });

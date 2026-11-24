@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { startGateway } from "../../agent-gateway/src/gateway.mjs";
 import { EventLog } from "../../../orchestrator/src/events.mjs";
@@ -6,8 +6,10 @@ import { cancelIfLive, createRunRecord, readRunRecord, transitionRunRecord, writ
 import { createRunClone } from "../../../orchestrator/src/handback.mjs";
 import { extractSessionId } from "../../../orchestrator/src/spawn-pi.mjs";
 import { resolveBaseBranch, runGit } from "../../../orchestrator/src/spawn-git.mjs";
+import { hostTokenFile } from "../host-gate.mjs";
 import { runGatewayHandlers } from "./run-gateway.mjs";
 import { startStepRunner } from "./runner-launch.mjs";
+import { runChecks } from "./runner-checks.mjs";
 
 export const RUN_ISSUE = 0;
 
@@ -31,6 +33,14 @@ async function prepareClone({ repoRoot, runDir, runId, base }) {
 function settle(record, { cancelled, code, sessionId }) {
   if (cancelled) return cancelIfLive(record, { exitReason: "cancelled", sessionId });
   return transitionRunRecord(record, code === 0 ? "done" : "failed", { exitCode: code, exitReason: code === 0 ? "pi exited 0" : `pi exited ${code}`, sessionId });
+}
+
+function checkRun(o, runDir, base, check) {
+  const modules = join(o.repoRoot, "node_modules");
+  return check({
+    runId: o.runId, source: join(runDir, "clone"), ref: `vito/${o.runId}`, base, workRoot: runDir, image: o.image, uid: o.uid, gid: o.gid,
+    nodeModules: existsSync(modules) ? modules : undefined, hostOnlyPaths: o.hostOnlyPaths ?? [hostTokenFile(o.repoRoot)],
+  });
 }
 
 function exitOf(child) {
@@ -72,8 +82,10 @@ export async function runSandboxed(o, deps = {}) {
   const gateway = await startGateway({ handlers: runGatewayHandlers({ runId: o.runId, task: o.task, runDir, now }) });
   let code = 1;
   let failure = null;
+  let base = null;
   try {
     const { resolved, cloneDir } = await prepareClone({ repoRoot: o.repoRoot, runDir, runId: o.runId, base: o.base });
+    base = resolved.baseCommit;
     record = { ...record, baseBranch: resolved.baseBranch, baseCommit: resolved.baseCommit, worktree: cloneDir };
     writeRunRecord(o.runsDir, record);
     const events = EventLog.open(join(runDir, "events.ndjson"));
@@ -83,6 +95,7 @@ export async function runSandboxed(o, deps = {}) {
     runner.chat.send({ type: "prompt", message: o.task });
     code = await exitOf(runner.child);
     await runner.teardown();
+    if (code === 0 && !state.cancelled) record = { ...record, checks: checkRun(o, runDir, base, deps.runChecks ?? runChecks) };
   } catch (e) {
     failure = e;
     await state.runner?.teardown();
