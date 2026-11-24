@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 
 const R = (p) => resolve(import.meta.dirname, "..", "..", "..", p);
 const TABLE = R("bin/lib/sentences.sh");
-const TEMPLATES = { tui: R("bin/lib/tpl/tui.sh.tpl"), afk: R("bin/lib/tpl/afk.sh.tpl") };
+const TEMPLATES = { tui: R("bin/lib/slice/tpl/tui.sh.tpl"), afk: R("bin/lib/slice/tpl/afk.sh.tpl") };
 
 const CENSUS = {
   SENT_REINIT_SHIPS_LIBS: { tui: 3, afk: 7 },

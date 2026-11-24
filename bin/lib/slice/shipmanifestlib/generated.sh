@@ -45,7 +45,7 @@ shipmanifest_write_stamp() {
   local src_dir="$1" dest="$2" values
   mkdir -p "${dest%/*}"
   values="$(bash -c 'source "$1/lib/image/pimirror.sh" && pimirror_stamp_values_print' _ "$src_dir")" \
-    || { printf 'ERROR: could not derive the render stamps from %s/lib/tpl — re-pull (git pull) or re-clone, then re-run bin/init-repo.sh.\n' "$src_dir" >&2; return 1; }
+    || { printf 'ERROR: could not derive the render stamps from %s/lib/slice/tpl — re-pull (git pull) or re-clone, then re-run bin/init-repo.sh.\n' "$src_dir" >&2; return 1; }
   printf '%s\n' "$values" > "$dest.tmp" && mv -f "$dest.tmp" "$dest" || { rm -f "$dest.tmp"; return 1; }
 }
 

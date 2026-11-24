@@ -5,7 +5,7 @@
     "bin/lib/test/envcheck",
     "bin/lib/test/gitleakspin",
     "bin/lib/test/report",
-    "bin/lib/tpl/test/dockerfetch",
+    "bin/lib/slice/tpl/test/dockerfetch",
     "bin/test/afkdoctor",
     "comment-gate/test/nocomments",
     "guards/servicefolder",

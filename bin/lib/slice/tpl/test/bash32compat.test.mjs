@@ -2,11 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
-import { readAllFiles } from "../../../../harness/lib/readall.mjs";
+import { readAllFiles } from "../../../../../harness/lib/readall.mjs";
 
-const ROOT = resolve(import.meta.dirname, "..", "..", "..", "..");
+const ROOT = resolve(import.meta.dirname, "..", "..", "..", "..", "..");
 
-const TPL_BASH = ["bin/lib/tpl/afk.sh.tpl", "bin/lib/tpl/tui.sh.tpl", "bin/lib/tpl/entrypoint.sh.tpl"];
+const TPL_BASH = ["bin/lib/slice/tpl/afk.sh.tpl", "bin/lib/slice/tpl/tui.sh.tpl", "bin/lib/slice/tpl/entrypoint.sh.tpl"];
 const ls = spawnSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8" });
 assert.equal(ls.status, 0, `git ls-files must run (the guard discovers host-run bash via the index): ${ls.stderr}`);
 const hostBashFiles = ls.stdout

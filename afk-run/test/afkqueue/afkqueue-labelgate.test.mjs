@@ -4,11 +4,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fakeGh, fakeRun, runQ, writeNote, fixture, agentSession } from "./afkqueue-helpers.mjs";
 
-const DECLARED = "bin/lib/tpl/Dockerfile.tpl";
+const DECLARED = "bin/lib/slice/tpl/Dockerfile.tpl";
 
 function seedDeclaredSet(h) {
   mkdirSync(join(h.dir, ".github", "scripts"), { recursive: true });
-  mkdirSync(join(h.dir, "bin", "lib", "tpl"), { recursive: true });
+  mkdirSync(join(h.dir, "bin", "lib", "slice", "tpl"), { recursive: true });
   writeFileSync(join(h.dir, ".github", "scripts", "human-only-paths.json"), `${JSON.stringify({ paths: [{ path: DECLARED, reason: "the image's Dockerfile template" }] })}\n`);
   writeFileSync(join(h.dir, DECLARED), "FROM node:22-bookworm\n");
   h.git(["add", "-f", ".github/scripts/human-only-paths.json", DECLARED]);

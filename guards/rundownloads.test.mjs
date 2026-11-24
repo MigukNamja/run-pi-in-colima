@@ -111,7 +111,7 @@ test("#841 the launcher refuses before the runner when node_modules/.bin/tsx is 
 test("#892 the gitleaks release-tag read is refused unless the named allowance is set, and no launcher sets it", () => {
   const lib = readFileSync(join(ROOT, "bin", "lib", "gitleakspin.sh"), "utf8");
   assert.match(lib, /gitleakspin_refresh\(\) \{\n  local [^\n]+\n  \[\[ "\$\{GITLEAKS_PIN_ALLOW_FETCH:-\}" = 1 \]\] \|\| return 0/);
-  for (const f of ["bin/afk.sh", "bin/tui.sh", "bin/lib/tpl/afk.sh.tpl", "bin/lib/tpl/tui.sh.tpl"]) {
+  for (const f of ["bin/afk.sh", "bin/tui.sh", "bin/lib/slice/tpl/afk.sh.tpl", "bin/lib/slice/tpl/tui.sh.tpl"]) {
     assert.doesNotMatch(readFileSync(join(ROOT, f), "utf8"), /GITLEAKS_PIN_ALLOW_FETCH/, f);
   }
 });

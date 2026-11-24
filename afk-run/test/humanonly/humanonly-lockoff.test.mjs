@@ -103,8 +103,8 @@ test("#868 the session prompt claims read-only mounts only with the lock on", ()
 });
 
 test("#868 the night report and the close comment record the changed image paths", async () => {
-  const landings = [{ imagePaths: ["bin/lib/tpl/Dockerfile.tpl"] }, { imagePaths: [] }];
-  assert.match(imagePathLines({ humanOnly: false, landings }).join("\n"), /`bin\/lib\/tpl\/Dockerfile.tpl`/);
+  const landings = [{ imagePaths: ["bin/lib/slice/tpl/Dockerfile.tpl"] }, { imagePaths: [] }];
+  assert.match(imagePathLines({ humanOnly: false, landings }).join("\n"), /`bin\/lib\/slice\/tpl\/Dockerfile.tpl`/);
   assert.deepEqual(imagePathLines({ humanOnly: true, landings }), []);
   assert.deepEqual(imagePathLines({ humanOnly: false, landings: [{ imagePaths: [] }] }), []);
   const bodies = [];

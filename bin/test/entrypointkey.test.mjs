@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
-const TPL = resolve(ROOT, "bin", "lib", "tpl", "entrypoint.sh.tpl");
+const TPL = resolve(ROOT, "bin", "lib", "slice", "tpl", "entrypoint.sh.tpl");
 const RENDER = resolve(ROOT, "bin", "lib", "slice", "render.sh");
 const KEY = "tskey-auth-PROBE0123456789-SECRETSECRET";
 

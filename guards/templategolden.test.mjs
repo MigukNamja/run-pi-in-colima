@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 
 const RENDER = resolve(import.meta.dirname, "..", "bin", "lib", "slice", "render.sh");
 const SENTENCES = resolve(import.meta.dirname, "..", "bin", "lib", "sentences.sh");
-const TPL_DIR = resolve(import.meta.dirname, "..", "bin", "lib", "tpl");
+const TPL_DIR = resolve(import.meta.dirname, "..", "bin", "lib", "slice", "tpl");
 const FIXTURES = resolve(import.meta.dirname, "..", "harness", "fixtures", "templates");
 const LIVE = resolve(import.meta.dirname, "..", ".sandcastle");
 const HERDR_SRC = resolve(import.meta.dirname, "..", "herdr", "src");

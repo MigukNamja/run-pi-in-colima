@@ -287,7 +287,7 @@ test("the shared preflight runs the guard before any launcher execs a runner", (
   const guard = lib.indexOf("nd_require_host_platform node_modules");
   assert.ok(guard > 0, "launcherlib.sh must call the guard");
   for (const tpl of ["tui.sh.tpl", "afk.sh.tpl"]) {
-    const src = readFileSync(resolve(ROOT, "bin", "lib", "tpl", tpl), "utf8");
+    const src = readFileSync(resolve(ROOT, "bin", "lib", "slice", "tpl", tpl), "utf8");
     const pre = src.indexOf("launcher_preflight\n");
     assert.ok(pre > 0, `${tpl} must call the shared preflight`);
     const exec = src.indexOf("npx @ai-hero/sandcastle");
@@ -304,7 +304,7 @@ test("the shared preflight runs the guard before any launcher execs a runner", (
 });
 
 test("the container's entrypoint resolves ESBUILD_BINARY_PATH the same way the host gate does", () => {
-  const ep = readFileSync(resolve(ROOT, "bin", "lib", "tpl", "entrypoint.sh.tpl"), "utf8");
+  const ep = readFileSync(resolve(ROOT, "bin", "lib", "slice", "tpl", "entrypoint.sh.tpl"), "utf8");
   const exec = ep.indexOf('exec "$@"');
   assert.ok(exec > 0, "the entrypoint must exec its command");
   const block = ep.slice(0, exec);

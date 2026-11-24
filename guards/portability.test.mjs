@@ -77,7 +77,7 @@ const DENYLIST = [
   },
   {
     label: "mapfile",
-    remedy: "bash 4 — the host bash is 3.2 (bin/lib/tpl/test/bash32compat.test.mjs); read with a while-read loop or node",
+    remedy: "bash 4 — the host bash is 3.2 (bin/lib/slice/tpl/test/bash32compat.test.mjs); read with a while-read loop or node",
     res: [/(?:^[ \t]*|[;&|(][ \t]*|\b(?:then|do|else)\s+)mapfile[ \t]+(?!=)/],
   },
   {
@@ -89,12 +89,12 @@ const DENYLIST = [
 
 const ALLOWANCES = [
   {
-    file: "bin/lib/tpl/hold.sh.tpl",
+    file: "bin/lib/slice/tpl/hold.sh.tpl",
     match: "timeout 6 ts-trial teardown",
     why: "container-side image build: the Dockerfile RUN executes inside the Linux image, where GNU timeout exists by construction — never on the macOS host",
   },
   {
-    file: "bin/lib/tpl/entrypoint.sh.tpl",
+    file: "bin/lib/slice/tpl/entrypoint.sh.tpl",
     match: "if timeout 15 tailscale",
     why: "container-side entrypoint: executes inside the Linux image (GNU coreutils baked), never on the macOS host",
   },
@@ -109,7 +109,7 @@ const ALLOWANCES = [
     why: "byte-pin of the rendered entrypoint template — mirrors the container-side tpl allowance",
   },
   {
-    file: "bin/lib/tpl/test/holdscript.test.mjs",
+    file: "bin/lib/slice/tpl/test/holdscript.test.mjs",
     match: "/timeout 6 ts-trial teardown",
     why: "the assertion PINS the container-side tpl's bounded teardown — it matches template text, it invokes nothing",
   },

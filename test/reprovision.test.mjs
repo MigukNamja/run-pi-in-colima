@@ -389,7 +389,7 @@ test("models.json is never an image input: the build hashes cover the Dockerfile
   assert.match(afkPhase, /image_hash_compute "\$AFK_DF" \.sandcastle\/entrypoint\.sh/, "AFK hash: Dockerfile.afk + entrypoint.sh");
   assert.match(lib, /image_hash_compute "\$df" \$\{epi:\+"\$epi"\}/, "the delegated hash covers the caller's dockerfile + entrypoint (image_ensure, empty epi skipped)");
   assert.ok(!/image_hash_compute [^\n]*models\.json/.test(src + afkPhase + ibuild + lib), "no hash input may name models.json");
-  for (const tpl of ["bin/lib/tpl/afk.sh.tpl", "bin/lib/tpl/tui.sh.tpl"]) {
+  for (const tpl of ["bin/lib/slice/tpl/afk.sh.tpl", "bin/lib/slice/tpl/tui.sh.tpl"]) {
     const lsrc = readFileSync(resolve(import.meta.dirname, "..", tpl), "utf8");
     assert.ok(!/image_hash_compute[^\n]*models\.json/.test(lsrc) && !/H_INPUTS=\([^\n]*MODELS/.test(lsrc), `${tpl}: config must not be a launcher hash input`);
   }

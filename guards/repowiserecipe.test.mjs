@@ -4,8 +4,8 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 const ROOT = resolve(import.meta.dirname, "..");
-const INTERACTIVE = "bin/lib/tpl/Dockerfile.tpl";
-const AFK = "bin/lib/tpl/Dockerfile.afk.tpl";
+const INTERACTIVE = "bin/lib/slice/tpl/Dockerfile.tpl";
+const AFK = "bin/lib/slice/tpl/Dockerfile.afk.tpl";
 const START = /^ARG RW_VERSION=/;
 const END = /^\s*case "\$RW_ACTUAL" in /;
 

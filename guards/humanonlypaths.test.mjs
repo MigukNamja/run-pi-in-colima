@@ -4,7 +4,7 @@
  * directions. The set declares the paths a session may not author (the image
  * definitions and their templates, the build machinery and smoke batteries, the
  * two image pins) with the reason per path; the pin fails when a declared path
- * stops existing, and when the image renderer consumes a bin/lib/tpl template the
+ * stops existing, and when the image renderer consumes a bin/lib/slice/tpl template the
  * set stops naming — the same one-registry discipline guards/gatesmap.test.mjs
  * applies to the enforcement inventory. The checker behind the gate's two layers
  * (.githooks/pre-commit for agent commits by the PI_CODING_AGENT marker, the
@@ -27,7 +27,7 @@ const SET = join(ROOT, ".github", "scripts", "human-only-paths.json");
 const GATE = join(ROOT, ".github", "scripts", "humanonlygate.mjs");
 const HOOK = join(ROOT, ".githooks", "pre-commit");
 const SELF_PROTECTED = new Set([".github/scripts/depgraph/depcruise.config.cjs", ".github/scripts/human-only-paths.json", ".github/scripts/humanonlygate.mjs", "afk-run/src/afkq/afkq-waivers.mjs", ".sandcastle/afkq/afkq-waivers.mjs"]);
-const RULING = "bin/lib/tpl/Dockerfile*.tpl and bin/lib/image/imagebuild.sh — the image is human-authored";
+const RULING = "bin/lib/slice/tpl/Dockerfile*.tpl and bin/lib/image/imagebuild.sh — the image is human-authored";
 
 function tracked(paths) {
   const r = spawnSync("git", ["ls-files", "--", ...paths], { cwd: ROOT, encoding: "utf8" });
@@ -79,7 +79,7 @@ test("every declared path exists in the tree — a path that stops existing fail
   }
 });
 
-test("the set names every bin/lib/tpl template the image renderer consumes — an image template outside the set is an unenforced rewrite", () => {
+test("the set names every bin/lib/slice/tpl template the image renderer consumes — an image template outside the set is an unenforced rewrite", () => {
   const set = JSON.parse(readFileSync(SET, "utf8"));
   const declared = new Set(set.paths.map((e) => e.path));
   const consumers = ["bin/lib/slice/afkslice.sh", "bin/lib/slice/afkslicelib/renderbuild.sh", "bin/lib/slice/interactiveslice.sh", "bin/lib/slice/render.sh", "bin/lib/slice/interactiveslicelib/renderdocker.sh"];
@@ -91,7 +91,7 @@ test("the set names every bin/lib/tpl template the image renderer consumes — a
   for (const c of consumers) {
     const text = readFileSync(join(ROOT, c), "utf8");
     for (const m of text.matchAll(/tpl\/([A-Za-z0-9._-]+\.tpl)/g)) {
-      const candidate = `bin/lib/tpl/${m[1]}`;
+      const candidate = `bin/lib/slice/tpl/${m[1]}`;
       if (existsSync(join(ROOT, candidate))) referenced.add(candidate);
     }
   }
@@ -99,7 +99,7 @@ test("the set names every bin/lib/tpl template the image renderer consumes — a
   for (const tpl of referenced) {
     assert.ok(declared.has(tpl), `${tpl} is consumed by the image renderer but is not in the human-only set — add it to .github/scripts/human-only-paths.json with its reason`);
   }
-  for (const tpl of ["bin/lib/tpl/Dockerfile.afk.tpl", "bin/lib/tpl/Dockerfile.tpl", "bin/lib/tpl/entrypoint.sh.tpl", "bin/lib/tpl/ghfetch.sh.tpl"]) {
+  for (const tpl of ["bin/lib/slice/tpl/Dockerfile.afk.tpl", "bin/lib/slice/tpl/Dockerfile.tpl", "bin/lib/slice/tpl/entrypoint.sh.tpl", "bin/lib/slice/tpl/ghfetch.sh.tpl"]) {
     assert.ok(declared.has(tpl), `${tpl} — the ticket's minimum image template set — must be declared`);
   }
 });
@@ -226,12 +226,12 @@ test("the hook refuses an agent commit touching a human-only path, passes a clea
       return e;
     };
     const runHook = (agent) => spawnSync("bash", [join(dir, "pre-commit")], { cwd: dir, encoding: "utf8", env: env(agent) });
-    mkdirSync(join(dir, "bin", "lib", "tpl"), { recursive: true });
-    writeFileSync(join(dir, "bin", "lib", "tpl", "Dockerfile.afk.tpl"), "FROM scratch\n");
+    mkdirSync(join(dir, "bin", "lib", "slice", "tpl"), { recursive: true });
+    writeFileSync(join(dir, "bin", "lib", "slice", "tpl", "Dockerfile.afk.tpl"), "FROM scratch\n");
     git(["add", "-A"]);
     const touched = runHook(true);
     assert.equal(touched.status, 1, `stderr: ${touched.stderr}`);
-    assert.match(touched.stderr, /bin\/lib\/tpl\/Dockerfile\.afk\.tpl/);
+    assert.match(touched.stderr, /bin\/lib\/slice\/tpl\/Dockerfile\.afk\.tpl/);
     assert.match(touched.stderr, /human-authored/);
     const manual = runHook(false);
     assert.equal(manual.status, 0, `a plain terminal commit is exempt by design: ${manual.stderr}`);
@@ -241,8 +241,8 @@ test("the hook refuses an agent commit touching a human-only path, passes a clea
     const clean = runHook(true);
     assert.equal(clean.status, 0, `stderr: ${clean.stderr}`);
     rmSync(join(dir, ".github"), { recursive: true, force: true });
-    mkdirSync(join(dir, "bin", "lib", "tpl"), { recursive: true });
-    writeFileSync(join(dir, "bin", "lib", "tpl", "Dockerfile.afk.tpl"), "FROM scratch:2\n");
+    mkdirSync(join(dir, "bin", "lib", "slice", "tpl"), { recursive: true });
+    writeFileSync(join(dir, "bin", "lib", "slice", "tpl", "Dockerfile.afk.tpl"), "FROM scratch:2\n");
     git(["add", "-A"]);
     const missing = runHook(true);
     assert.equal(missing.status, 1, `a missing checker fail-closes: ${missing.stderr}`);

@@ -265,8 +265,8 @@ test("both Dockerfiles bake the same gitleaks pin the canonical module pins (#49
   const pin = readPin();
   const imagebuild = readFileSync(join(ROOT, "bin", "lib", "image", "imagebuild.sh"), "utf8");
   assert.match(imagebuild, new RegExp(`GITLEAKS_VERSION=${pin.version.replace(/\./g, "\\.")}`), "the smoke's expected version must track the canonical pin");
-  const gitleaksTpl = readFileSync(join(ROOT, "bin", "lib", "tpl", "gitleaks.tpl"), "utf8");
-  const dockerfileAfkTpl = readFileSync(join(ROOT, "bin", "lib", "tpl", "Dockerfile.afk.tpl"), "utf8");
+  const gitleaksTpl = readFileSync(join(ROOT, "bin", "lib", "slice", "tpl", "gitleaks.tpl"), "utf8");
+  const dockerfileAfkTpl = readFileSync(join(ROOT, "bin", "lib", "slice", "tpl", "Dockerfile.afk.tpl"), "utf8");
   for (const [tpl, text] of [["gitleaks.tpl", gitleaksTpl], ["Dockerfile.afk.tpl", dockerfileAfkTpl]]) {
     assert.match(text, new RegExp(`GL_VERSION=${pin.version.replace(/\./g, "\\.")};`), `${tpl} must bake gitleaks ${pin.version} — the container's first commit must not need a download`);
     assert.match(text, /x86_64\) GL_ARCH=x64; GL_SHA256=[0-9a-f]{64}/, `${tpl} must carry the x64 digest`);
@@ -283,8 +283,8 @@ test("every literal site equals the canonical pin — a bump that misses one fai
   const sites = [
     ["action.yml", readFileSync(ACTION, "utf8"), ["version", "x64"]],
     [".githooks/pre-commit", readFileSync(HOOK, "utf8"), ["version", "x64", "arm64"]],
-    ["gitleaks.tpl", readFileSync(join(ROOT, "bin", "lib", "tpl", "gitleaks.tpl"), "utf8"), ["version", "x64", "arm64"]],
-    ["Dockerfile.afk.tpl", readFileSync(join(ROOT, "bin", "lib", "tpl", "Dockerfile.afk.tpl"), "utf8"), ["version", "x64", "arm64"]],
+    ["gitleaks.tpl", readFileSync(join(ROOT, "bin", "lib", "slice", "tpl", "gitleaks.tpl"), "utf8"), ["version", "x64", "arm64"]],
+    ["Dockerfile.afk.tpl", readFileSync(join(ROOT, "bin", "lib", "slice", "tpl", "Dockerfile.afk.tpl"), "utf8"), ["version", "x64", "arm64"]],
     ["bin/lib/image/imagebuild.sh", readFileSync(join(ROOT, "bin", "lib", "image", "imagebuild.sh"), "utf8"), ["version"]],
   ];
   const values = { version: pin.version, x64: pin.x64, arm64: pin.arm64 };

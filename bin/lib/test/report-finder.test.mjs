@@ -55,7 +55,7 @@ test("#527 with no override, no PATH hit and no venv copy the finder comes back 
     const r = run(["--only", "health", "--out", out], green(f, { REPORT_REPOWISE: "", HOME: f.dir, PATH: repowiseFreePath() }));
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(r.stdout, /SKIP code health — repowise missing/, "the empty finder return lands the loud skip, install line named");
-    const pins = [...readFileSync(join(import.meta.dirname, "..", "..", "..", "bin", "lib", "tpl", "Dockerfile.afk.tpl"), "utf8").matchAll(/^ARG RW_VERSION=(\S+)$/gm)];
+    const pins = [...readFileSync(join(import.meta.dirname, "..", "..", "..", "bin", "lib", "slice", "tpl", "Dockerfile.afk.tpl"), "utf8").matchAll(/^ARG RW_VERSION=(\S+)$/gm)];
     assert.equal(pins.length, 1, "the template carries exactly one ARG RW_VERSION line");
     const pin = pins[0][1];
     assert.ok(r.stdout.includes(`uv tool install repowise==${pin}`), "the install line names the template's pinned version");

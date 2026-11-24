@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 
 export const RUN_PATH = [
   "bin/afk.sh",
-  "bin/lib/tpl/afk.sh.tpl",
+  "bin/lib/slice/tpl/afk.sh.tpl",
   "bin/lib/launcherlib.sh",
   "bin/lib/nodedeps.sh",
   "bin/lib/safeinstall.sh",

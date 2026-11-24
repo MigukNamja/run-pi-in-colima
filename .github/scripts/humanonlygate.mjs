@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Seam: .github/scripts/human-only-paths.json (the image is human-authored: bin/lib/tpl/Dockerfile*.tpl,
+ * Seam: .github/scripts/human-only-paths.json (the image is human-authored: bin/lib/slice/tpl/Dockerfile*.tpl,
  * bin/lib/imagebuild.sh). The one checker behind the image-ownership gate's two
  * layers: .githooks/pre-commit invokes `check --staged` for agent commits (the
  * PI_CODING_AGENT marker decides whether the hook judges; the human's terminal commit
@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DATA = join(HERE, "human-only-paths.json");
 const SURFACE = join(HERE, "dependency-surface.json");
-const RULING_DEFAULT = "bin/lib/tpl/Dockerfile*.tpl and bin/lib/imagebuild.sh — the image is human-authored";
+const RULING_DEFAULT = "bin/lib/slice/tpl/Dockerfile*.tpl and bin/lib/imagebuild.sh — the image is human-authored";
 
 function failRefusal(lines) {
   process.stderr.write(lines.join("\n") + "\n");

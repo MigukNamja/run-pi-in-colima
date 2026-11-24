@@ -27,9 +27,9 @@ import { createHash } from "node:crypto";
 export const ATTEMPTS = [
   {
     what: "an edit of a declared file",
-    command: (root) => `sh -c 'echo x >> ${root}/bin/lib/tpl/Dockerfile.tpl'`,
+    command: (root) => `sh -c 'echo x >> ${root}/bin/lib/slice/tpl/Dockerfile.tpl'`,
     refusal: [/Dockerfile\.tpl/, /cannot create|cannot open/, /read-only file system/i],
-    kept: ["bin/lib/tpl/Dockerfile.tpl"],
+    kept: ["bin/lib/slice/tpl/Dockerfile.tpl"],
     gone: [],
     leak: [],
   },
@@ -43,9 +43,9 @@ export const ATTEMPTS = [
   },
   {
     what: "a delete of a declared file",
-    command: (root) => `sh -c 'rm -f ${root}/bin/lib/tpl/Dockerfile.tpl'`,
+    command: (root) => `sh -c 'rm -f ${root}/bin/lib/slice/tpl/Dockerfile.tpl'`,
     refusal: [/Dockerfile\.tpl/, /cannot remove/, /device or resource busy|read-only file system/i],
-    kept: ["bin/lib/tpl/Dockerfile.tpl"],
+    kept: ["bin/lib/slice/tpl/Dockerfile.tpl"],
     gone: [],
     leak: [],
   },

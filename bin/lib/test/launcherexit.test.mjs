@@ -355,7 +355,7 @@ test("#597 tui: a promotion that cannot write the host config warns, keeps the p
 });
 
 test("#597 both launcher surfaces promote the pick after the preflight and before the runner builds its mounts", () => {
-  const tpl = readFileSync(resolve(ROOT, "bin", "lib", "tpl", "tui.sh.tpl"), "utf8");
+  const tpl = readFileSync(resolve(ROOT, "bin", "lib", "slice", "tpl", "tui.sh.tpl"), "utf8");
   const live = readFileSync(TUI_SH, "utf8");
   for (const [name, src] of [["tui.sh.tpl", tpl], ["bin/tui.sh", live]]) {
     const clean = stripComments(src);
@@ -457,7 +457,7 @@ test("#617 the promotion consumes the pick only after the staged copy lands — 
 });
 
 test("#617 both AFK surfaces promote the pick after the preflight and before the image ensure (the probe still writes nothing)", () => {
-  const tpl = readFileSync(resolve(ROOT, "bin", "lib", "tpl", "afk.sh.tpl"), "utf8");
+  const tpl = readFileSync(resolve(ROOT, "bin", "lib", "slice", "tpl", "afk.sh.tpl"), "utf8");
   const live = readFileSync(AFK_SH, "utf8");
   for (const [name, src] of [["afk.sh.tpl", tpl], ["bin/afk.sh", live]]) {
     const clean = stripComments(src);

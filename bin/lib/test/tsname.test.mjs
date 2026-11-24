@@ -12,11 +12,11 @@ const TSNAME = resolve(ROOT, "bin", "lib", "tsname.sh");
 const SENTENCES = resolve(ROOT, "bin", "lib", "sentences.sh");
 const TUI = resolve(ROOT, "bin", "tui.sh");
 const AFK = resolve(ROOT, "bin", "afk.sh");
-const TUI_TPL = resolve(ROOT, "bin", "lib", "tpl", "tui.sh.tpl");
-const AFK_TPL = resolve(ROOT, "bin", "lib", "tpl", "afk.sh.tpl");
+const TUI_TPL = resolve(ROOT, "bin", "lib", "slice", "tpl", "tui.sh.tpl");
+const AFK_TPL = resolve(ROOT, "bin", "lib", "slice", "tpl", "afk.sh.tpl");
 const TUI_MTS_TPL = resolve(ROOT, "tui-run", "src", "tui-setup.mts.tpl");
 const TUI_MTS = resolve(ROOT, ".sandcastle", "tui-setup.mts");
-const EPI_TPL = resolve(ROOT, "bin", "lib", "tpl", "entrypoint.sh.tpl");
+const EPI_TPL = resolve(ROOT, "bin", "lib", "slice", "tpl", "entrypoint.sh.tpl");
 const EPI = resolve(ROOT, ".sandcastle", "entrypoint.sh");
 
 const MATRIX = [

@@ -7,7 +7,7 @@ import { renderableModelsFiles } from "../../harness/lib/modelsmodes.mjs";
 import { LIB } from "./herdrrelease-fixture.mjs";
 const PHASE = resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "afkslicelib", "shipgate.sh");
 const TUI_SH = resolve(import.meta.dirname, "..", "..", "bin", "tui.sh");
-const TPL_TUI = resolve(import.meta.dirname, "..", "..", "bin", "lib", "tpl", "tui.sh.tpl");
+const TPL_TUI = resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "tpl", "tui.sh.tpl");
 
 test("seam exists: bin/lib/herdrrelease.sh with run_with_herdr_release", () => {
   assert.ok(existsSync(LIB), "bin/lib/herdrrelease.sh must exist");

@@ -212,7 +212,7 @@ test("the lib sources only shipped modules and no launcher runs its own preamble
     assert.match(lib, new RegExp(`source bin/lib/${m}\\.sh 2>/dev/null`), `launcherlib.sh must source ${m}.sh with the shipped guard`);
   }
   for (const tpl of ["tui.sh.tpl", "afk.sh.tpl"]) {
-    const src = readFileSync(resolve(ROOT, "bin", "lib", "tpl", tpl), "utf8");
+    const src = readFileSync(resolve(ROOT, "bin", "lib", "slice", "tpl", tpl), "utf8");
     assert.ok(!src.includes("docker info"), `${tpl} must not hand-copy the docker gate`);
     assert.ok(!src.includes("env_check_permissions"), `${tpl} must not hand-copy the env gate`);
     assert.ok(!src.includes("pimirror_stamp_ok"), `${tpl} must not hand-copy the stamp gate`);

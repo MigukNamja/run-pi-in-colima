@@ -9,7 +9,7 @@ export const ROOT = resolve(import.meta.dirname, "..", "..");
 export const MODULE = resolve(ROOT, "bin", "lib", "slice", "afkslice.sh");
 export const SHIPMANIFEST = resolve(ROOT, "bin", "lib", "slice", "shipmanifest.sh");
 export const GOLDEN = resolve(ROOT, "harness", "fixtures", "templates", "Dockerfile.afk.golden");
-export const TPL = resolve(ROOT, "bin", "lib", "tpl", "Dockerfile.afk.tpl");
+export const TPL = resolve(ROOT, "bin", "lib", "slice", "tpl", "Dockerfile.afk.tpl");
 
 const MODEL_REF = "greenpt/glm-5.3-flash";
 const THINKING = "medium";

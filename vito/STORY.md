@@ -261,7 +261,7 @@ skills, not from a host shell.
 | **Pane truth** | the narrow broker: allowlist, per-run token, seq rewrite, held frames, degraded ladder, container-removal watchdog | `herdr/README.md` |
 | **Keys** | per-run HAProxy sidecar; keyless sentinel; name-manifest env; key gate refuses a valued key | `credential-proxy/README.md` |
 | **Landing** | preflight + ff-only + four-gate reconcile + close-implies-merged + merge-blocked bug with a two-attempt repair budget | `afk-run/README.md` |
-| **Remote reach** | the interactive **image** bakes userspace `tailscaled` and the entrypoint joins the tailnet as an ephemeral node per run (`tailscale up --tun=userspace-networking`; the reusable ephemeral key rides the store's forwards as `TAILSCALE_AUTHKEY`, excluded from AFK). The AFK image ships none of this (D5) | `bin/lib/tpl/Dockerfile.tpl`, `tui-run/src/tui.mts.tpl` |
+| **Remote reach** | the interactive **image** bakes userspace `tailscaled` and the entrypoint joins the tailnet as an ephemeral node per run (`tailscale up --tun=userspace-networking`; the reusable ephemeral key rides the store's forwards as `TAILSCALE_AUTHKEY`, excluded from AFK). The AFK image ships none of this (D5) | `bin/lib/slice/tpl/Dockerfile.tpl`, `tui-run/src/tui.mts.tpl` |
 | **The floor** | `npm run verify` (comment gate, gitleaks, actionlint, health ratchet, complexity, suite) is the local CI mirror; a landing states what ran and what skipped |, `AGENTS.md` |
 
 **Consequence for the plan:** the existing primitives substantially reduce implementation risk *if*
@@ -356,6 +356,6 @@ The pass this document hands over should answer, in this order:
 
 - **Cezar**, `open-mercato/cezar` @ `a0e39453bce53fd800ece924e7898d269be69bbe` (2026-11-07): `README.md`, `docs/reference.md`, `docs/server-install/ubuntu-vps.md`, `docs/issue-trackers.md`; metadata via `gh api repos/open-mercato/cezar`. Counts and screenshots age in days.
 - **Prior survey**: `docs/research/vito-prior-art.md` (2026-11-07) — the source-level read of Cezar's `RunManager`, `dispatch/engine.ts` and `runs/run-index.ts`, and the field-wide patterns this document borrows its vocabulary from.
-- **Our tree**: `docs/architecture/domain-map.md`, `herdr/README.md`, `credential-proxy/README.md`, `afk-run/README.md`, `docs/architecture/gates.md`, `bin/lib/tpl/Dockerfile.tpl`, `tui-run/src/tui.mts.tpl`, `.sandcastle/main.mts`.
+- **Our tree**: `docs/architecture/domain-map.md`, `herdr/README.md`, `credential-proxy/README.md`, `afk-run/README.md`, `docs/architecture/gates.md`, `bin/lib/slice/tpl/Dockerfile.tpl`, `tui-run/src/tui.mts.tpl`, `.sandcastle/main.mts`.
 - **Dependencies as installed**: `@ai-hero/sandcastle` 0.12.0 (`dist/index.d.ts`, `dist/sandboxes/docker.js`, `dist/chunk-CP3TYXZA.js`); pi coding agent docs `json.md`, `rpc.md`, `message-types.md`, `session-format.md`.
 - **Not verified this session, and marked as such**: cezar's UI quality and phone behaviour (no execution); cezar's source tree beyond the line count (R1); sandcastle's crash-path cleanup and any container labelling it may support (R4); herdr's host CLI version and machine forwarding (R3); whether a browser cockpit can be exposed safely (R5).

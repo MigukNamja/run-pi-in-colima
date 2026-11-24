@@ -7,10 +7,10 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..", "..");
 
 function extractHoldScript() {
-  const script = readFileSync(join(repoRoot, "bin/lib/tpl/hold.sh.tpl"), "utf8");
+  const script = readFileSync(join(repoRoot, "bin/lib/slice/tpl/hold.sh.tpl"), "utf8");
   assert.ok(script.includes("ts-trial teardown"), "hold.sh.tpl must invoke the ts-trial teardown");
   return script;
 }
@@ -35,7 +35,7 @@ test("the baked CMD holder parses and pins its trap contract", () => {
 });
 
 test("the image CMD is the holder, not sleep", () => {
-  const src = readFileSync(join(repoRoot, "bin/lib/tpl/Dockerfile.tpl"), "utf8");
+  const src = readFileSync(join(repoRoot, "bin/lib/slice/tpl/Dockerfile.tpl"), "utf8");
   assert.match(src, /^CMD \["\/usr\/local\/bin\/sandcastle-hold\.sh"\]$/m, "CMD must be the #225 holder");
   assert.doesNotMatch(src, /^CMD \["sleep", "infinity"\]$/m, "the old sleep CMD must be gone");
 });
