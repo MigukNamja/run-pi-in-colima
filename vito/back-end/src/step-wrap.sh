@@ -6,12 +6,20 @@ bundle() {
   rm -f "$out.tmp"
 }
 
+pid=
+term=
+trap 'term=1; [ -n "$pid" ] && kill -TERM "$pid" 2>/dev/null' TERM INT
 exec 3<&0
-pi "$@" <&3 &
-pid=$!
-trap 'kill -TERM "$pid" 2>/dev/null' TERM INT
-wait "$pid"
-status=$?
-wait "$pid" 2>/dev/null
+if [ -z "$term" ]; then
+  pi "$@" <&3 &
+  pid=$!
+  [ -n "$term" ] && kill -TERM "$pid" 2>/dev/null
+fi
+status=143
+if [ -n "$pid" ]; then
+  wait "$pid"
+  status=$?
+  wait "$pid" 2>/dev/null
+fi
 bundle
 exit "$status"
