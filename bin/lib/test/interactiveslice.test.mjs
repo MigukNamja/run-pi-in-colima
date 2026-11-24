@@ -95,7 +95,7 @@ test("#666 the entry interactiveslice.sh sources the topic modules from its own 
   const entry = readFileSync(MODULE, "utf8");
   const files = ["interactiveslicelib/stage.sh", "interactiveslicelib/provision.sh", "interactiveslicelib/renderdocker.sh", "interactiveslicelib/renderherdr.sh"], defs = new Map();
   for (const f of files) {
-    const src = readFileSync(resolve(ROOT, "bin", "lib", f), "utf8");
+    const src = readFileSync(resolve(ROOT, "bin", "lib", "slice", f), "utf8");
     assert.equal([...entry.matchAll(new RegExp(`^source "\\$INTERACTIVESLICE_DIR/${f}" \\|\\| return 1$`, "gm"))].length, 1, `${f} sourced exactly once from its own dir`);
     for (const m of src.matchAll(/^(\w+)\(\) \{/gm)) defs.set(m[1], [...(defs.get(m[1]) ?? []), f]);
   }

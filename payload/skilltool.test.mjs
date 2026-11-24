@@ -13,7 +13,7 @@ const ROOT = resolve(import.meta.dirname, "..");
 const SHIM = resolve(ROOT, ".sandcastle", ".pi", "extensions", "skill-tool.ts");
 const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
 const PAYLOAD = resolve(ROOT, "bin", "lib", "initrepolib", "payload.sh");
-const SLICE = resolve(ROOT, "bin", "lib", "interactiveslice.sh"), PROVISION = resolve(ROOT, "bin", "lib", "interactiveslicelib", "provision.sh");
+const SLICE = resolve(ROOT, "bin", "lib", "slice", "interactiveslice.sh"), PROVISION = resolve(ROOT, "bin", "lib", "slice", "interactiveslicelib", "provision.sh");
 
 
 test("the shim is never host-mirrored — absent from LOOSE_EXTENSIONS, the exclusion explained in the list", () => {

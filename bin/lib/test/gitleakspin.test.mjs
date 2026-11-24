@@ -60,7 +60,7 @@ function assertCacheGitignored(gitignore) {
   [".gitleaks-release-check", ".gitleaks-release-check.lock", ".gitleaks-release-check.tmp.*"].forEach((line) => {
     assert.ok(gitignore.split("\n").includes(line), `the tracked .sandcastle/.gitignore ignores ${line}`);
   });
-  ["bin/lib/afkslicelib/stageextras.sh", "bin/lib/interactiveslicelib/renderdocker.sh"].forEach((gen) => {
+  ["bin/lib/slice/afkslicelib/stageextras.sh", "bin/lib/slice/interactiveslicelib/renderdocker.sh"].forEach((gen) => {
     assert.ok(readFileSync(resolve(ROOT, gen), "utf8").includes("'.gitleaks-release-check'"), `${gen} appends the cache to generated .gitignores`);
   });
 }

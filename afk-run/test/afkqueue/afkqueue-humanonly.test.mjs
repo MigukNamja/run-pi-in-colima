@@ -61,6 +61,6 @@ test("#867 the launch line and night.md state the mode, read from the env when n
 });
 
 test("#867 the generated launcher forwards nothing of the flag into the sandbox", () => {
-  const wiring = readFileSync(new URL("../../../bin/lib/afkslicelib/wiring.sh", import.meta.url), "utf8");
+  const wiring = readFileSync(new URL("../../../bin/lib/slice/afkslicelib/wiring.sh", import.meta.url), "utf8");
   assert.doesNotMatch(wiring, /AFK_HUMAN_ONLY/);
 });

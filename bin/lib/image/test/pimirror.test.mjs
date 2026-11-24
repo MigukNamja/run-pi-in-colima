@@ -592,7 +592,7 @@ test("#157 wiring: bin/tui.sh calls the drift check; bin/afk.sh must NOT (the AF
   assert.match(tui, /AFK launcher\n# skips this by design/, "the AFK-skip rationale must live at the call site");
   const afk = readFileSync(resolve(import.meta.dirname, "..", "..", "..", "..", "bin", "afk.sh"), "utf8");
   assert.doesNotMatch(afk, /pimirror_drift/, "the AFK image has no extension list to drift (pruned stock)");
-  const slice = readFileSync(resolve(import.meta.dirname, "..", "..", "..", "..", "bin", "lib", "interactiveslicelib", "renderdocker.sh"), "utf8");
+  const slice = readFileSync(resolve(import.meta.dirname, "..", "..", "..", "..", "bin", "lib", "slice", "interactiveslicelib", "renderdocker.sh"), "utf8");
   assert.match(slice, /NPM_EXTENSIONS in bin\/init-repo\.sh/, "the provision report states that the list is repo-owned (#157 option 3)");
 });
 

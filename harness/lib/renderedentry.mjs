@@ -17,7 +17,7 @@ function renderMain(dir) {
   const initSc = stockInit({ initDir: fixture.initDir, scCli: SC_CLI, template: "blank", tracker: "github-issues", model: "glm-5.3-flash", env: fixture.env });
   const owner = deriveOwner({ providerKeys: join(ROOT, "bin", "lib", "providerkeys.sh"), modelsSrc: MODELS_SRC, model: "glm-5.3-flash" });
   runAfkSlicePhase({
-    repo: fixture.repo, initSc, initDir: fixture.initDir, slicePath: join(ROOT, "bin", "lib", "afkslice.sh"), scriptDir: join(ROOT, "bin"),
+    repo: fixture.repo, initSc, initDir: fixture.initDir, slicePath: join(ROOT, "bin", "lib", "slice", "afkslice.sh"), scriptDir: join(ROOT, "bin"),
     model: "glm-5.3-flash", thinking: "medium", imageAfk: "sandcastle:run-pi-in-colima-afk", tracker: "github-issues",
     env: fixture.env, modelRef: owner.modelRef, keys: owner.keys,
   });

@@ -12,9 +12,10 @@ export function mutantRoot(key) {
   const root = mkdtempSync(join(tmpdir(), "afkslice-mutant-"));
   link(ROOT, root, "bin");
   link(join(ROOT, "bin"), join(root, "bin"), "lib");
-  link(join(ROOT, "bin", "lib"), join(root, "bin", "lib"), "afkslicelib");
-  const lib = join(root, "bin", "lib", "afkslicelib");
-  cpSync(join(ROOT, "bin", "lib", "afkslicelib"), lib, { recursive: true });
+  link(join(ROOT, "bin", "lib"), join(root, "bin", "lib"), "slice");
+  link(join(ROOT, "bin", "lib", "slice"), join(root, "bin", "lib", "slice"), "afkslicelib");
+  const lib = join(root, "bin", "lib", "slice", "afkslicelib");
+  cpSync(join(ROOT, "bin", "lib", "slice", "afkslicelib"), lib, { recursive: true });
   const wiring = join(lib, "wiring.sh");
   const lines = readFileSync(wiring, "utf8").split("\n");
   const kept = lines.filter((l) => l.trim() !== `print L("${key}")`);

@@ -304,7 +304,7 @@ test("#317 tracer-blind rows carry the marker and the legend; unlisted 0% rows s
     const blind = lines.find((l) => l.startsWith("bin/afk-doctor.sh"));
     assert.ok(blind, "a listed module's row is present");
     assert.ok(blind.trim().endsWith("*"), `a listed row is marked even where it shows 0%: ${JSON.stringify(blind)}`);
-    const plain = lines.find((l) => l.startsWith("bin/lib/afkslice.sh"));
+    const plain = lines.find((l) => l.startsWith("bin/lib/slice/afkslice.sh"));
     assert.ok(plain, "an unlisted module's row is present");
     assert.ok(!plain.trim().endsWith("*"), `an unlisted 0% row is never marked — it remains genuine signal: ${JSON.stringify(plain)}`);
   } finally {

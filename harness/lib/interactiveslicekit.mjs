@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 export const ROOT = resolve(import.meta.dirname, "..", "..");
-export const MODULE = resolve(ROOT, "bin", "lib", "interactiveslice.sh");
-export const ISL_LIB = resolve(ROOT, "bin", "lib", "interactiveslicelib");
+export const MODULE = resolve(ROOT, "bin", "lib", "slice", "interactiveslice.sh");
+export const ISL_LIB = resolve(ROOT, "bin", "lib", "slice", "interactiveslicelib");
 export const TPL_DIR = resolve(ROOT, "bin", "lib", "tpl");
 
 export const MODEL_REF = "greenpt/glm-5.3-flash";

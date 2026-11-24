@@ -61,7 +61,7 @@ function trackedLibFiles() {
 const fixture = (extra = {}) => ({
   "bin/lib/render.sh": "render_template() {\n  :\n}\n",
   "bin/lib/shipmanifest.sh": "shipmanifest_ship() {\n  :\n}\n",
-  "bin/lib/afkslicelib/wiring.sh": "afkslice_wire() {\n  :\n}\n",
+  "bin/lib/slice/afkslicelib/wiring.sh": "afkslice_wire() {\n  :\n}\n",
   "bin/lib/image/imagebuild.sh": "image_ensure() {\n  :\n}\n",
   "bin/lib/image/pimirror.sh": 'PIMIRROR_TPL="bin/lib/tpl/Dockerfile.tpl"\npimirror_x() {\n  :\n}\n',
   ...extra,
@@ -89,7 +89,7 @@ test("#993 a build unit calling a slice function is refused", () => {
 test("#993 a commented mention and a slice-side use of build code are not findings", () => {
   const ok = fixture({
     "bin/lib/image/imagebuild.sh": "# render.sh is sourced elsewhere\nimage_ensure() {\n  :\n}\n",
-    "bin/lib/afkslicelib/wiring.sh": 'source "$DIR/imagebuild.sh"\nafkslice_wire() {\n  image_ensure\n}\n',
+    "bin/lib/slice/afkslicelib/wiring.sh": 'source "$DIR/imagebuild.sh"\nafkslice_wire() {\n  image_ensure\n}\n',
   });
   assert.deepEqual(violations(ok), []);
 });

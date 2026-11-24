@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
-const PHASE = resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslice.sh"), STAGE = resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslicelib", "stage.sh");
+const PHASE = resolve(import.meta.dirname, "..", "bin", "lib", "slice", "interactiveslice.sh"), STAGE = resolve(import.meta.dirname, "..", "bin", "lib", "slice", "interactiveslicelib", "stage.sh");
 const IBUILD = resolve(import.meta.dirname, "..", "bin", "lib", "image", "interactivebuild.sh");
 
 test("PI_CONFIG_FILES is defined exactly once, with both entries", () => {

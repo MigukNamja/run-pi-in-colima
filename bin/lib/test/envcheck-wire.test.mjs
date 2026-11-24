@@ -71,7 +71,7 @@ test("env-ref parse is module-owned (#56, #90, #91): no hand-copied regex+sed pa
 });
 
 test("installer ships envcheck.sh into provisioned repos (bin/lib) for the launcher", () => {
-  const phase = readFileSync(resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afkslicelib", "shipgate.sh"), "utf8");
+  const phase = readFileSync(resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "slice", "afkslicelib", "shipgate.sh"), "utf8");
   assert.match(phase, /shipmanifest_ship "\$SCRIPT_DIR"/, "the lib must be installed next to the generated launchers (by the AFK phase, via the shipped-set module)");
 });
 

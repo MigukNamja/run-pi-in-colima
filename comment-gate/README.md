@@ -21,7 +21,7 @@ entrypoint, never by importing its modules:
 - `.githooks/pre-push` invokes it — via
   `.github/scripts/verify-local.sh --strict` — over a pushed range.
 - `.github/workflows/comment-gate.yml` backstops it in CI over the PR base.
-- `bin/lib/afkslicelib/shipgate.sh` runs its `fix` mode as a reviewed post-pass (the AFK scaffold's comment-strip over the generated runner).
+- `bin/lib/slice/afkslicelib/shipgate.sh` runs its `fix` mode as a reviewed post-pass (the AFK scaffold's comment-strip over the generated runner).
 - Manual terminal commits are exempt **by design** (the human's
   flow is intentionally ungated); CI is the floor.
 

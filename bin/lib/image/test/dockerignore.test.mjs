@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 
 const LIB = resolve(import.meta.dirname, "..", "..", "..", "..", "bin", "lib", "image", "dockerignore.sh");
 const INSTALLER = resolve(import.meta.dirname, "..", "..", "..", "..", "bin", "init-repo.sh");
-const PHASE = resolve(import.meta.dirname, "..", "..", "..", "..", "bin", "lib", "afkslicelib", "stageextras.sh");
+const PHASE = resolve(import.meta.dirname, "..", "..", "..", "..", "bin", "lib", "slice", "afkslicelib", "stageextras.sh");
 const CONTEXT = resolve(import.meta.dirname, "..", "..", "..", "..", "bin", "lib", "initrepolib", "context.sh");
 const DOCKERIGNORE_FILE = resolve(import.meta.dirname, "..", "..", "..", "..", ".dockerignore");
 const SANDCASTLE_DOCKERIGNORE_FILE = resolve(import.meta.dirname, "..", "..", "..", "..", ".sandcastle", ".dockerignore");

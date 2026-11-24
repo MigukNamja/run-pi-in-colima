@@ -13,7 +13,7 @@ const RUNLOG = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afk
 const TPL = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "tpl", "afk.sh.tpl");
 const INSTALLER = resolve(import.meta.dirname, "..", "..", "..", "bin", "init-repo.sh");
 const MANIFEST = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "shipmanifest.sh");
-const AFK_SHIPGATE = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afkslicelib", "shipgate.sh");
+const AFK_SHIPGATE = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "slice", "afkslicelib", "shipgate.sh");
 const COMMITTED_LAUNCHER = resolve(import.meta.dirname, "..", "..", "..", "bin", "afk.sh");
 
 const SENTENCE_VALUES = (() => {

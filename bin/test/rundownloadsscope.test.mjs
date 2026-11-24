@@ -10,7 +10,7 @@ const ALLOW = JSON.parse(readFileSync(join(ROOT, ".github/scripts/run-download-a
 
 test("#893 the scan covers every run-path .mjs/.mts under afk-run/src and .sandcastle, renderbuild.sh and package.json", () => {
   const files = runPathFiles(ROOT);
-  for (const f of ["bin/lib/afkslicelib/renderbuild.sh", "package.json", ".sandcastle/tui-setup.mts", ".sandcastle/proxylifecycle/proxylifecycle-smoke.mjs", "afk-run/src/afksync.mjs"]) {
+  for (const f of ["bin/lib/slice/afkslicelib/renderbuild.sh", "package.json", ".sandcastle/tui-setup.mts", ".sandcastle/proxylifecycle/proxylifecycle-smoke.mjs", "afk-run/src/afksync.mjs"]) {
     assert.ok(files.includes(f), `${f} must be scanned`);
   }
   assert.ok(files.filter((f) => /^(afk-run\/src|\.sandcastle)\/.*\.m[jt]s$/.test(f)).length > 20);
@@ -30,7 +30,7 @@ function injected(file, line) {
 }
 
 test("#893 an injected curl, npx --yes or a registry install fails the scan in each newly covered file kind", () => {
-  for (const file of ["afk-run/src/x.mjs", ".sandcastle/x.mts", "bin/lib/afkslicelib/renderbuild.sh", "package.json"]) {
+  for (const file of ["afk-run/src/x.mjs", ".sandcastle/x.mts", "bin/lib/slice/afkslicelib/renderbuild.sh", "package.json"]) {
     for (const line of INJECTIONS) {
       assert.ok(Object.keys(injected(file, line)).length > 0, `${file} must flag: ${line}`);
     }

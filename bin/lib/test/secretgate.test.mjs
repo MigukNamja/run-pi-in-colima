@@ -7,10 +7,10 @@ import { join, resolve } from "node:path";
 
 const LIB = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "secretgate.sh");
 const INSTALLER = resolve(import.meta.dirname, "..", "..", "..", "bin", "init-repo.sh");
-const SCAFFOLD = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "interactiveslicelib", "stage.sh");
+const SCAFFOLD = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "slice", "interactiveslicelib", "stage.sh");
 const ADVISORSTAGE = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "advisorstage.sh");
 const LAUNCHERS = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "launchers.sh");
-const PHASE = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afkslice.sh");
+const PHASE = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "slice", "afkslice.sh");
 const MODELS = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "modelsfile.sh");
 const GITLEAKS_CONFIG = resolve(import.meta.dirname, "..", "..", "..", ".gitleaks.toml");
 
@@ -154,7 +154,7 @@ test("the gate pattern uses a portable word-start boundary (no GNU-only \\b, no 
 });
 
 test("the gate still scans both generated-file sets (AFK + interactive call sites)", () => {
-  const phase = readFileSync(resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afkslicelib", "shipgate.sh"), "utf8");
+  const phase = readFileSync(resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "slice", "afkslicelib", "shipgate.sh"), "utf8");
   const launchers = readFileSync(LAUNCHERS, "utf8");
   const ibuild = readFileSync(resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "image", "interactivebuild.sh"), "utf8");
   const call = phase.split("\n").find((l) => l.includes("secret_literal_gate ")) ?? "";

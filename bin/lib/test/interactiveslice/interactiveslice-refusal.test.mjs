@@ -79,7 +79,7 @@ test("#128: a broken template render dies (fail-closed refusal)", () => {
 });
 
 test("loose extensions are copied by value: host symlinks never become dangling image links", () => {
-  const slice = readFileSync(resolve(import.meta.dirname, "..", "..", "..", "..", "bin", "lib", "interactiveslicelib", "stage.sh"), "utf8");
+  const slice = readFileSync(resolve(import.meta.dirname, "..", "..", "..", "..", "bin", "lib", "slice", "interactiveslicelib", "stage.sh"), "utf8");
   assert.match(slice, /cp -RL "\$src" "\$EXT_DIR\/\$item"/, "the copy must dereference symlinks");
   assert.ok(!/cp -R "\$src"/.test(slice), "a bare cp -R would preserve host links");
   assert.match(slice, /find "\$EXT_DIR" -type l/, "and the phase refuses any link that survived");

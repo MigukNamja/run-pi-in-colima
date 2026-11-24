@@ -12,7 +12,7 @@ export const RUN_PATH = [
   "bin/lib/image/imagebuildlib/build.sh",
   "bin/lib/image/imagebuildlib/frontend.sh",
   "afk-run/src/sandbox-setup.sh",
-  "bin/lib/afkslicelib/renderbuild.sh",
+  "bin/lib/slice/afkslicelib/renderbuild.sh",
   "package.json",
 ];
 

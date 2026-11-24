@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const SHIPGATE = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afkslicelib", "shipgate.sh");
+const SHIPGATE = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "slice", "afkslicelib", "shipgate.sh");
 const SHIPMANIFEST = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "shipmanifest.sh");
 
 function shippedNames() {

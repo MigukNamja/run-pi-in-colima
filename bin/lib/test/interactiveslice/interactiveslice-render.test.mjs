@@ -29,7 +29,7 @@ PK_REQUIRED_LIST=""; MODEL_REF=m; THINKING=t; IMAGE=i
 seam_tui_render_values() { :; }
 mkdir -p .sandcastle
 source "${LIB}/tuirender.sh"
-source "${LIB}/interactiveslicelib/renderherdr.sh"
+source "${LIB}/slice/interactiveslicelib/renderherdr.sh"
 interactiveslice_render_herdr
 `;
     const r = spawnSync("bash", ["-c", script], { encoding: "utf8" });

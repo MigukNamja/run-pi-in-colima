@@ -9,7 +9,7 @@ const ROOT = resolve(import.meta.dirname, "..");
 const OWNER = resolve(ROOT, "bin", "lib", "providerkeys.sh");
 const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
 const PHASE = resolve(ROOT, "bin", "lib", "modelsfile.sh");
-const AFK_RENDERBUILD = resolve(ROOT, "bin", "lib", "afkslicelib", "renderbuild.sh");
+const AFK_RENDERBUILD = resolve(ROOT, "bin", "lib", "slice", "afkslicelib", "renderbuild.sh");
 const KEYGATE = resolve(ROOT, "bin", "lib", "keygate.sh");
 
 function runModule(script, ...args) {

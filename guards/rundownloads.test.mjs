@@ -72,7 +72,7 @@ test("#841 the allowlist never grows against the base branch — a bumped count 
   if (show.status !== 0) return;
   const base = new Map(JSON.parse(show.stdout).entries.map((e) => [`${e.file}\0${e.label}`, e.count]));
   const coveredBy893 = new Set([
-    "bin/lib/afkslicelib/renderbuild.sh\0npx-fetch",
+    "bin/lib/slice/afkslicelib/renderbuild.sh\0npx-fetch",
     "package.json\0npx-fetch",
     "afk-run/src/afksync/afksync-gates.mjs\0safeinstall",
     ".sandcastle/afksync/afksync-gates.mjs\0safeinstall",

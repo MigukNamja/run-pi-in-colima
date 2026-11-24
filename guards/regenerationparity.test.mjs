@@ -9,7 +9,7 @@ import { join, resolve } from "node:path";
 import { buildFixture, deriveOwner, runAfkSlicePhase, stockInit } from "../harness/lib/regenfixture.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const AFKSLICE = resolve(ROOT, "bin", "lib", "afkslice.sh");
+const AFKSLICE = resolve(ROOT, "bin", "lib", "slice", "afkslice.sh");
 const PROVIDERKEYS = resolve(ROOT, "bin", "lib", "providerkeys.sh");
 const SC_CLI = resolve(ROOT, "node_modules", "@ai-hero", "sandcastle", "dist", "main.js");
 

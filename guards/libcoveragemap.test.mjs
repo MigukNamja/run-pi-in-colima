@@ -12,8 +12,9 @@ const BIN = resolve(ROOT, "bin");
 const relOf = ({ owner }) => (owner.includes("/") ? `${owner}.test.mjs` : [...["bin/lib/test", "bin/lib/tpl/test", "bin/lib/image/test", "bin/lib/image/test/imagebuild", "bin/test", ".github/scripts/test", "guards", "payload"], "test"].map((d) => `${d}/${owner}.test.mjs`).find((p) => existsSync(resolve(ROOT, p))) ?? `test/${owner}.test.mjs`);
 test("#194 the map covers exactly the module surface — no drift, no silence", () => {
   const libFiles = readdirSync(LIB)
-    .filter((f) => f !== "tpl" && f !== "test" && f !== "image" && !f.startsWith("."))
+    .filter((f) => f !== "tpl" && f !== "test" && f !== "image" && f !== "slice" && !f.startsWith("."))
     .concat(readdirSync(resolve(LIB, "image")).filter((f) => f !== "test" && !f.startsWith(".") && f !== "stampepoch").map((f) => `image/${f}`))
+    .concat(readdirSync(resolve(LIB, "slice")).filter((f) => !f.startsWith(".")).map((f) => `slice/${f}`))
     .sort()
     .map((f) => `bin/lib/${f}`);
   const entrypoints = readdirSync(BIN)

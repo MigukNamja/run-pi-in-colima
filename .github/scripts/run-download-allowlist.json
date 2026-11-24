@@ -38,7 +38,7 @@
       "reason": "the curl arm of the same tag read; gated by the same GITLEAKS_PIN_ALLOW_FETCH=1 allowance, so never reached from a launch or run (#892)"
     },
     {
-      "file": "bin/lib/afkslicelib/renderbuild.sh",
+      "file": "bin/lib/slice/afkslicelib/renderbuild.sh",
       "label": "npx-fetch",
       "count": 1,
       "fate": "keep",

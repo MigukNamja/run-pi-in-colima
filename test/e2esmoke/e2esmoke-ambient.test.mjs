@@ -72,14 +72,14 @@ render_template ${JSON.stringify(dst)} ${JSON.stringify(join(ROOT, "bin", "lib",
     assert.equal(r.status, 0, `derived Dockerfile render failed: ${r.stderr}`);
     const keys = /^KEYS=(.*)$/m.exec(r.stdout)?.[1];
     assert.equal(keys, "GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY", "pk_parse over the installable fixture (the same models source the #348 guard derives from) must produce exactly the vector the cross-pin and the ambient probe pin — a rename, reorder or source-change in the production key derivation fails HERE, loudly, instead of drifting the baked unset behind a green literal");
-    assert.match(readFileSync(dst, "utf8"), new RegExp(`unset ${keys}`), "the rendered Dockerfile bakes the four-state unset against the list the PRODUCTION derivation produced — pk_parse (bin/lib/providerkeys.sh) is where PK_REQUIRED_LIST comes from (phase_key_gate sets it, bin/lib/interactiveslice.sh renders it), so template+renderer are proven against the real derivation, not a hand-copied literal");
+    assert.match(readFileSync(dst, "utf8"), new RegExp(`unset ${keys}`), "the rendered Dockerfile bakes the four-state unset against the list the PRODUCTION derivation produced — pk_parse (bin/lib/providerkeys.sh) is where PK_REQUIRED_LIST comes from (phase_key_gate sets it, bin/lib/slice/interactiveslice.sh renders it), so template+renderer are proven against the real derivation, not a hand-copied literal");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
 test("the shipped interactive-slice render derives PROVIDER_KEY_NAMES from PK_REQUIRED_LIST — the invocation the cross-pin must mirror (#340)", () => {
-  const s = readFileSync(resolve(import.meta.dirname, "..", "..", "bin", "lib", "interactiveslicelib", "renderdocker.sh"), "utf8");
+  const s = readFileSync(resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "interactiveslicelib", "renderdocker.sh"), "utf8");
   const callAt = s.indexOf('render_template "$DF" "$SCRIPT_DIR/lib/tpl/Dockerfile.tpl"');
   assert.ok(callAt > -1, "the interactive slice renders .sandcastle/Dockerfile from Dockerfile.tpl");
   const block = s.slice(callAt, s.indexOf("|| die", callAt));

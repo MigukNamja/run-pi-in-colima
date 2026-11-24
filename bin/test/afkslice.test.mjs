@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import { ROOT, SHIPMANIFEST } from "../../harness/lib/afkslicefixture.mjs";
 import { EXPECTED_MAIN } from "../../harness/lib/afkslicemain.mjs";
 
-const MODULE = resolve(ROOT, "bin", "lib", "afkslice.sh");
+const MODULE = resolve(ROOT, "bin", "lib", "slice", "afkslice.sh");
 
 function moduleShipHarness(repoDir, ...tail) {
   const script = [
@@ -63,7 +63,7 @@ test("#218 T2: the golden main.mts's relative-import set ⊆ the ship step's sou
 });
 
 test("#218 T5: the tracked modules export the symbols the wiring imports (wiring ↔ module lockstep)", () => {
-  const slice = readFileSync(resolve(ROOT, "bin", "lib", "afkslicelib", "wiring.sh"), "utf8");
+  const slice = readFileSync(resolve(ROOT, "bin", "lib", "slice", "afkslicelib", "wiring.sh"), "utf8");
   const cases = [
     { mod: "afklock.mjs", src: readFileSync(resolve(ROOT, "afk-run", "src", "afklock.mjs"), "utf8"), symbols: ["startupGuard"] },
     { mod: "afkqueue.mjs", src: readFileSync(resolve(ROOT, "afk-run", "src", "afkqueue.mjs"), "utf8"), symbols: ["runQueue"] },

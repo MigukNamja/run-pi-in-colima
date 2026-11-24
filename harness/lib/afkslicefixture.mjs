@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { MODEL, STOCK_MAIN } from "./afkslicemain.mjs";
 
 export const ROOT = resolve(import.meta.dirname, "..", "..");
-export const MODULE = resolve(ROOT, "bin", "lib", "afkslice.sh");
+export const MODULE = resolve(ROOT, "bin", "lib", "slice", "afkslice.sh");
 export const SHIPMANIFEST = resolve(ROOT, "bin", "lib", "shipmanifest.sh");
 export const GOLDEN = resolve(ROOT, "harness", "fixtures", "templates", "Dockerfile.afk.golden");
 export const TPL = resolve(ROOT, "bin", "lib", "tpl", "Dockerfile.afk.tpl");
@@ -63,7 +63,7 @@ export function runPhase(repoDir, { root = ROOT } = {}) {
     'TRACKER=github-issues',
     'SKIP_BUILD=1',
     'dockerignore_entries() { printf "%s\\n" "node_modules" ".git" ".sandcastle/.env"; }',
-    `source ${JSON.stringify(resolve(root, "bin", "lib", "afkslice.sh"))}`,
+    `source ${JSON.stringify(resolve(root, "bin", "lib", "slice", "afkslice.sh"))}`,
     'secret_literal_in() { SECRET_GATE_CALLS="$SECRET_GATE_CALLS|$1"; return 1; }',
     'phase_afk_slice stock afktmp',
     '{ printf "guard_pats=%s\\n" "${AFK_GUARD_PATS[*]}"; (IFS=$\'\\x1f\'; printf "main_pins=%s\\n" "${AFK_MAIN_PINS[*]}"); } > ' + JSON.stringify(buckets),

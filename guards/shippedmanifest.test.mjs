@@ -10,10 +10,10 @@ const ROOT = resolve(import.meta.dirname, "..");
 const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
 const PHASE = resolve(ROOT, "bin", "lib", "launchers.sh");
 const MODULE = resolve(import.meta.dirname, "..", "bin", "lib", "shipmanifest.sh");
-const AFKSLICE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslice.sh");
-const AFK_SHIPGATE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslicelib", "shipgate.sh");
-const readAfksliceSources = () => [AFKSLICE, ...["wiring", "shipgate", "renderbuild", "stageextras"].map((n) => resolve(import.meta.dirname, "..", "bin", "lib", "afkslicelib", `${n}.sh`))].map((p) => readFileSync(p, "utf8")).join("\n");
-const INTERACTIVE = resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslice.sh");
+const AFKSLICE = resolve(import.meta.dirname, "..", "bin", "lib", "slice", "afkslice.sh");
+const AFK_SHIPGATE = resolve(import.meta.dirname, "..", "bin", "lib", "slice", "afkslicelib", "shipgate.sh");
+const readAfksliceSources = () => [AFKSLICE, ...["wiring", "shipgate", "renderbuild", "stageextras"].map((n) => resolve(import.meta.dirname, "..", "bin", "lib", "slice", "afkslicelib", `${n}.sh`))].map((p) => readFileSync(p, "utf8")).join("\n");
+const INTERACTIVE = resolve(import.meta.dirname, "..", "bin", "lib", "slice", "interactiveslice.sh");
 const CLEAN = resolve(import.meta.dirname, "..", "bin", "lib", "clean.sh");
 const README = resolve(import.meta.dirname, "..", "README.md");
 
@@ -101,7 +101,7 @@ test("#384/#386: the rendered-slice module set has one definition in shipmanifes
   assert.equal(defs.length, 1, "the rendered-slice module set must be defined exactly once, in bin/lib/shipmanifest.sh");
   assert.ok(!/^RENDERED_SERVICE_MODULES=/m.test(readAfksliceSources()), "afkslice.sh (entry or afkslicelib module) must not define the rendered set — it consumes the authority");
   assert.ok(!/^RENDERED_SERVICE_MODULES=/m.test(readFileSync(INTERACTIVE, "utf8")), "interactiveslice.sh must not define the rendered set — it consumes the authority");
-  for (const f of ["interactiveslicelib/renderherdr.sh", "tuirender.sh", "pipatchrender.sh"]) assert.ok(!/\b(?:local\s+)?-a\s+\w+=\(|^\s*\w+=\(\s*$/m.test(readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", f), "utf8")), `${f} must not declare a module name array — it selects from shipmanifest_rendered_entries`);
+  for (const f of ["slice/interactiveslicelib/renderherdr.sh", "tuirender.sh", "pipatchrender.sh"]) assert.ok(!/\b(?:local\s+)?-a\s+\w+=\(|^\s*\w+=\(\s*$/m.test(readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", f), "utf8")), `${f} must not declare a module name array — it selects from shipmanifest_rendered_entries`);
   const block = src.match(/^RENDERED_SERVICE_MODULES=\(([\s\S]*?)^\)$/m);
   assert.ok(block, "the rendered set must be a single closed array — a parser follows the same shape the manifest does");
   const names = block[1].split("\n").map((l) => l.trim()).filter(Boolean).map((l) => l.replace(/"/g, ""));

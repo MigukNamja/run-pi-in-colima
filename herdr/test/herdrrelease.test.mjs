@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { renderableModelsFiles } from "../../harness/lib/modelsmodes.mjs";
 import { LIB } from "./herdrrelease-fixture.mjs";
-const PHASE = resolve(import.meta.dirname, "..", "..", "bin", "lib", "afkslicelib", "shipgate.sh");
+const PHASE = resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "afkslicelib", "shipgate.sh");
 const TUI_SH = resolve(import.meta.dirname, "..", "..", "bin", "tui.sh");
 const TPL_TUI = resolve(import.meta.dirname, "..", "..", "bin", "lib", "tpl", "tui.sh.tpl");
 
