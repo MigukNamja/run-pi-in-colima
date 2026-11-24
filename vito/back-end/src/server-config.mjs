@@ -11,6 +11,8 @@ export function stewardConfig(options = {}) {
     modelsStorePath: fallback("modelsStorePath", join(repoRoot, ".sandcastle", "models.json")),
     fixturesDir: fallback("fixturesDir", join(repoRoot, "vito", "front-end", "server", "fixtures")),
     unmatchedLog: fallback("unmatchedLog", process.env.VITO_STEWARD_UNMATCHED_LOG ?? null),
+    stepRunner: options.stepRunner ?? (options.spawnOnePath === undefined && process.env.VITO_STEP_RUNNER !== "off"),
+    stepImage: fallback("stepImage", process.env.VITO_STEP_IMAGE ?? undefined),
     managersEnabled: options.managersEnabled ?? process.env.VITO_MANAGERS !== "off",
     landGate: options.landGate ?? null,
     runBudgetMs: fallback("runBudgetMs", budgetFromEnv()),

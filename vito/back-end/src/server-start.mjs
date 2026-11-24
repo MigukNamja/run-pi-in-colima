@@ -54,6 +54,13 @@ function optionalAttachments(parsed) {
   return value;
 }
 
+function optionalIssue(parsed) {
+  const value = parsed?.issue;
+  if (value === undefined || value === null) return undefined;
+  if (!Number.isInteger(value) || value < 1) throw new StewardHttpError(400, "'issue' must be a positive integer when given");
+  return value;
+}
+
 export async function handleStart(req, res, ctx) {
   const body = await readBody(req, ctx.config.bodyLimitChars);
   let parsed;
@@ -69,6 +76,7 @@ export async function handleStart(req, res, ctx) {
   const model = optionalString(parsed, "model");
   const base = optionalString(parsed, "base");
   const attachments = optionalAttachments(parsed);
-  const id = ctx.supervisor.start(task, { model, base, attachments });
+  const issue = optionalIssue(parsed);
+  const id = ctx.supervisor.start(task, { model, base, attachments, issue });
   replyJson(res, 202, { id });
 }
