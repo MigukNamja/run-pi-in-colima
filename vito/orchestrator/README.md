@@ -127,3 +127,15 @@ is up (none after — teardown owns every exit path). The agent's model traffic 
 (`llmproxy` network alias). `VITO_MODEL` / `VITO_IMAGE` override the defaults;
 `RPI_PROXY_STORE_DIR` overrides the store. `--no-proxy` skips the store entirely (bare env, no
 network, `record.proxy` null).
+
+## Intake producer
+
+`intake.mjs` (`node vito/orchestrator/intake.mjs [--once]`) is the external producer that turns
+`ready-for-agent` tickets into Vito runs by calling the steward's start-run API
+(`POST /api/vito/runs`, sending the host token read from `tmp/vito-steward-host-token` and the
+per-boot `x-vito-token`). It ports the `afk.sh` queue rules: ascending ticket number, umbrellas
+never picked, a ticket with an open blocker or an unlanded `afk/parked/<n>` ref skipped (as is
+anything blocked by a parked ticket), a ticket started once per producer process. At most
+`VITO_INTAKE_MAX_PARALLEL` (default 3) runs are queued or running; `waiting` and `review` runs
+release their slot. `VITO_STEWARD_URL` (default `http://127.0.0.1:4400`) and
+`VITO_INTAKE_INTERVAL_MS` (default 30000) tune it. `afk.sh` and `tui.sh` are untouched.
