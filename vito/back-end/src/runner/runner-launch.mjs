@@ -27,16 +27,14 @@ export async function startStepRunner(o, deps = {}) {
     const args = buildStepRunArgs({ ...o, network: proxy.network, env, hostOnlyPaths: o.hostOnlyPaths ?? [hostTokenFile(o.repoRoot)] });
     const child = (deps.spawnImpl ?? spawn)("docker", args, { stdio: ["pipe", "pipe", "inherit"] });
     const docker = deps.runDocker ?? ((a) => spawn("docker", a, { stdio: "ignore" }));
-    let tornDown = false;
-    const teardown = async () => {
-      if (tornDown) return;
-      tornDown = true;
+    let tearing = null;
+    const teardown = () => (tearing ??= (async () => {
       o.gateway.revoke(o.runId);
       docker(["rm", "-f", stepContainerName(o.runId)]);
       await proxy.teardown();
-    };
+    })());
     child.on?.("exit", () => void teardown());
-    const chat = attachRpcChat(child);
+    const chat = attachRpcChat(child, { onLine: o.onLine });
     const stopWatch = o.steerFile ? watchSteerLog(o.steerFile, chat, { intervalMs: o.steerPollMs }) : () => {};
     child.on?.("exit", stopWatch);
     return { child, chat, args, network: proxy.network, containerName: stepContainerName(o.runId), stop: () => docker(["stop", stepContainerName(o.runId)]), teardown };

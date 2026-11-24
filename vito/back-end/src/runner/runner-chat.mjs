@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 
-export function attachRpcChat(child) {
+export function attachRpcChat(child, { onLine } = {}) {
   const state = { settled: false, events: [], buffer: "" };
   const onData = (chunk) => {
     state.buffer += chunk.toString("utf8");
@@ -8,6 +8,7 @@ export function attachRpcChat(child) {
     while ((nl = state.buffer.indexOf("\n")) >= 0) {
       const line = state.buffer.slice(0, nl).replace(/\r$/, "");
       state.buffer = state.buffer.slice(nl + 1);
+      onLine?.(line);
       try {
         const record = JSON.parse(line);
         state.events.push(record);

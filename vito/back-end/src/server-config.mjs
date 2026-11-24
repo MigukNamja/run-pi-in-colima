@@ -7,7 +7,7 @@ export function stewardConfig(options = {}) {
   return {
     repoRoot,
     runsDir: fallback("runsDir", join(repoRoot, "vito", "orchestrator", ".runs")),
-    spawnOnePath: fallback("spawnOnePath", join(repoRoot, "vito", "orchestrator", "spawn-one.mjs")),
+    spawnOnePath: fallback("spawnOnePath", join(repoRoot, "vito", "back-end", "src", "runner", "run-one.mjs")),
     modelsStorePath: fallback("modelsStorePath", join(repoRoot, ".sandcastle", "models.json")),
     fixturesDir: fallback("fixturesDir", join(repoRoot, "vito", "front-end", "server", "fixtures")),
     unmatchedLog: fallback("unmatchedLog", process.env.VITO_STEWARD_UNMATCHED_LOG ?? null),
