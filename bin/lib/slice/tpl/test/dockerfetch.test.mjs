@@ -1,5 +1,5 @@
 /**
- * Seam: bin/lib/tpl/Dockerfile.tpl + Dockerfile.afk.tpl and the
+ * Seam: bin/lib/slice/tpl/Dockerfile.tpl + Dockerfile.afk.tpl and the
  * ghfetch.sh.tpl helper both bake — the image fetch family's owner suite.
  * This entry keeps the two both-Dockerfiles judgments (the helper's one
  * source baked byte-identically, the gitleaks step's first-consumer shape);
@@ -17,7 +17,7 @@ import { assertParsedAsPosixSh } from "./dockerfetch-assertkit.mjs";
 
 test("the ghfetch helper has ONE source and both Dockerfiles bake it byte-identically (#497)", (t) => {
   assertParsedAsPosixSh(t, extractHelper(), "ghfetch.sh");
-  assert.equal(bakedHelper(renderedTui()), extractHelper(), "the interactive Dockerfile must bake bin/lib/tpl/ghfetch.sh.tpl verbatim — a divergence would ship a different helper than the suite tests");
+  assert.equal(bakedHelper(renderedTui()), extractHelper(), "the interactive Dockerfile must bake bin/lib/slice/tpl/ghfetch.sh.tpl verbatim — a divergence would ship a different helper than the suite tests");
   assert.equal(bakedHelper(renderedAfk()), extractHelper(), "the AFK Dockerfile must bake the same helper, so a fresh sandbox commits without downloading anything");
 });
 

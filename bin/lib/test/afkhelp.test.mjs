@@ -38,5 +38,5 @@ test("each listed variable is read somewhere in the code", () => {
 
 test("the shipped template carries the same help header", () => {
   const head = (f) => readFileSync(join(root, f), "utf8").split("\n").filter((l) => l.startsWith("#") && !l.startsWith("#!"));
-  assert.deepEqual(head("bin/lib/tpl/afk.sh.tpl"), head("bin/afk.sh"));
+  assert.deepEqual(head("bin/lib/slice/tpl/afk.sh.tpl"), head("bin/afk.sh"));
 });

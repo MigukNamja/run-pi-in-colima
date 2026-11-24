@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 const ROOT = resolve(import.meta.dirname, "..");
-const TPL_REL = "bin/lib/tpl/Dockerfile.afk.tpl";
+const TPL_REL = "bin/lib/slice/tpl/Dockerfile.afk.tpl";
 const TPL = join(ROOT, TPL_REL);
 const PIN_LIB = join(ROOT, "bin", "lib", "repowisepin.sh");
 const IMAGEBUILD = join(ROOT, "bin", "lib", "image", "imagebuild.sh");

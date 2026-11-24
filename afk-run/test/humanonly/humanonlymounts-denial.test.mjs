@@ -12,7 +12,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { humanOnlyDenial } from "../../src/humanonlydenial.mjs";
 
-const SURFACE = { files: ["bin/lib/tpl/Dockerfile.tpl"], dirs: ["bin/lib/image/imagebuildlib"] };
+const SURFACE = { files: ["bin/lib/slice/tpl/Dockerfile.tpl"], dirs: ["bin/lib/image/imagebuildlib"] };
 
 function transcript({ command = "true", text, isError = false }) {
   return [
@@ -23,11 +23,11 @@ function transcript({ command = "true", text, isError = false }) {
 
 test("#698: an edit, a new file, a delete and a rename into a declared path each read as a denial, with the path", () => {
   const edit = transcript({
-    command: "echo x > bin/lib/tpl/Dockerfile.tpl",
-    text: "sh: 1: cannot create /home/agent/workspace/bin/lib/tpl/Dockerfile.tpl: Read-only file system\n",
+    command: "echo x > bin/lib/slice/tpl/Dockerfile.tpl",
+    text: "sh: 1: cannot create /home/agent/workspace/bin/lib/slice/tpl/Dockerfile.tpl: Read-only file system\n",
     isError: true,
   });
-  assert.equal(humanOnlyDenial({ surface: SURFACE, transcripts: [edit] }), "bin/lib/tpl/Dockerfile.tpl");
+  assert.equal(humanOnlyDenial({ surface: SURFACE, transcripts: [edit] }), "bin/lib/slice/tpl/Dockerfile.tpl");
 
   const create = transcript({
     command: "printf '#!/bin/sh\\n' > bin/lib/image/imagebuildlib/extra.sh",
@@ -37,11 +37,11 @@ test("#698: an edit, a new file, a delete and a rename into a declared path each
   assert.equal(humanOnlyDenial({ surface: SURFACE, transcripts: [create] }), "bin/lib/image/imagebuildlib/extra.sh");
 
   const del = transcript({
-    command: "rm bin/lib/tpl/Dockerfile.tpl",
-    text: "rm: cannot remove 'bin/lib/tpl/Dockerfile.tpl': Device or resource busy\n",
+    command: "rm bin/lib/slice/tpl/Dockerfile.tpl",
+    text: "rm: cannot remove 'bin/lib/slice/tpl/Dockerfile.tpl': Device or resource busy\n",
     isError: true,
   });
-  assert.equal(humanOnlyDenial({ surface: SURFACE, transcripts: [del] }), "bin/lib/tpl/Dockerfile.tpl");
+  assert.equal(humanOnlyDenial({ surface: SURFACE, transcripts: [del] }), "bin/lib/slice/tpl/Dockerfile.tpl");
 
   const rename = transcript({
     command: "git mv scratch.txt bin/lib/image/imagebuildlib/build.sh",
@@ -53,11 +53,11 @@ test("#698: an edit, a new file, a delete and a rename into a declared path each
 
 test("#698: a caught denial still counts when the command itself succeeded", () => {
   const swallowed = transcript({
-    command: "echo x > bin/lib/tpl/Dockerfile.tpl || true; echo done",
-    text: "sh: 1: cannot create /home/agent/workspace/bin/lib/tpl/Dockerfile.tpl: Read-only file system\ndone\n",
+    command: "echo x > bin/lib/slice/tpl/Dockerfile.tpl || true; echo done",
+    text: "sh: 1: cannot create /home/agent/workspace/bin/lib/slice/tpl/Dockerfile.tpl: Read-only file system\ndone\n",
     isError: false,
   });
-  assert.equal(humanOnlyDenial({ surface: SURFACE, transcripts: [swallowed] }), "bin/lib/tpl/Dockerfile.tpl");
+  assert.equal(humanOnlyDenial({ surface: SURFACE, transcripts: [swallowed] }), "bin/lib/slice/tpl/Dockerfile.tpl");
 });
 
 test("#698: a denial-shaped line that is not the write stays an ordinary failure", () => {
@@ -77,7 +77,7 @@ test("#698: a denial-shaped line that is not the write stays an ordinary failure
 
   const printed = transcript({
     command: "grep -n 'Read-only file system' .sandcastle/logs/session.log",
-    text: ".sandcastle/logs/session.log:12: sh: 1: cannot create /home/agent/workspace/bin/lib/tpl/Dockerfile.tpl: Read-only file system\n",
+    text: ".sandcastle/logs/session.log:12: sh: 1: cannot create /home/agent/workspace/bin/lib/slice/tpl/Dockerfile.tpl: Read-only file system\n",
     isError: false,
   });
   assert.equal(
@@ -88,14 +88,14 @@ test("#698: a denial-shaped line that is not the write stays an ordinary failure
 
   const quotedErrored = transcript({
     command: "ls -l /var/lib",
-    text: "cannot create /home/agent/workspace/bin/lib/tpl/Dockerfile.tpl: Read-only file system\n",
+    text: "cannot create /home/agent/workspace/bin/lib/slice/tpl/Dockerfile.tpl: Read-only file system\n",
     isError: true,
   });
   assert.equal(humanOnlyDenial({ surface: SURFACE, transcripts: [quotedErrored] }), null, "an errored call that never addressed a locked path is not evidence of the wall");
 
   const uncorrelated = JSON.stringify({
     type: "message",
-    message: { role: "toolResult", toolCallId: "missing", toolName: "bash", isError: true, content: [{ type: "text", text: "cannot create bin/lib/tpl/Dockerfile.tpl: Read-only file system\n" }] },
+    message: { role: "toolResult", toolCallId: "missing", toolName: "bash", isError: true, content: [{ type: "text", text: "cannot create bin/lib/slice/tpl/Dockerfile.tpl: Read-only file system\n" }] },
   });
   assert.equal(
     humanOnlyDenial({ surface: SURFACE, transcripts: [uncorrelated] }),
@@ -106,8 +106,8 @@ test("#698: a denial-shaped line that is not the write stays an ordinary failure
 
 test("#698: naming or reading a declared path is never a denial", () => {
   const mentioned = transcript({
-    command: "grep -n FROM bin/lib/tpl/Dockerfile.tpl",
-    text: "bin/lib/tpl/Dockerfile.tpl:1:FROM node:22-bookworm\n",
+    command: "grep -n FROM bin/lib/slice/tpl/Dockerfile.tpl",
+    text: "bin/lib/slice/tpl/Dockerfile.tpl:1:FROM node:22-bookworm\n",
     isError: false,
   });
   assert.equal(humanOnlyDenial({ surface: SURFACE, transcripts: [mentioned] }), null, "naming a declared path is not a denial");
@@ -123,11 +123,11 @@ test("#698: naming or reading a declared path is never a denial", () => {
 
 test("#698: a rejected session's attempted write still names the path it was denied", () => {
   assert.equal(
-    humanOnlyDenial({ surface: SURFACE, attempts: [{ name: "bash", args: "printf x > bin/lib/tpl/Dockerfile.tpl" }] }),
-    "bin/lib/tpl/Dockerfile.tpl",
+    humanOnlyDenial({ surface: SURFACE, attempts: [{ name: "bash", args: "printf x > bin/lib/slice/tpl/Dockerfile.tpl" }] }),
+    "bin/lib/slice/tpl/Dockerfile.tpl",
     "a write the mount makes impossible is blocked even when no toolResult reached the transcript",
   );
-  assert.equal(humanOnlyDenial({ surface: SURFACE, attempts: [{ name: "bash", args: "cat bin/lib/tpl/Dockerfile.tpl" }] }), null);
+  assert.equal(humanOnlyDenial({ surface: SURFACE, attempts: [{ name: "bash", args: "cat bin/lib/slice/tpl/Dockerfile.tpl" }] }), null);
   assert.equal(humanOnlyDenial({ surface: SURFACE, attempts: [{ name: "bash", args: "npm test" }] }), null);
   assert.equal(humanOnlyDenial({ surface: SURFACE, attempts: [] }), null);
 });

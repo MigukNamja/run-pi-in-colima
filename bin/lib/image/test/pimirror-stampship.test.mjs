@@ -49,7 +49,7 @@ test("a stray stampvalues.sh in a full source tree never shadows the live deriva
 test("a partial template tree falls through to the shipped values instead of hashing a subset", () => {
   const root = sandboxRoot();
   try {
-    rmSync(join(root, "bin", "lib", "tpl", "gitcred.sh.tpl"));
+    rmSync(join(root, "bin", "lib", "slice", "tpl", "gitcred.sh.tpl"));
     const r = probe(root);
     assert.deepEqual(r.stdout.split("\n").slice(0, 2), ["", ""]);
   } finally {
@@ -60,7 +60,7 @@ test("a partial template tree falls through to the shipped values instead of has
 test("the launch gate refuses when no stamp values exist, even for an unstamped Dockerfile", () => {
   const root = sandboxRoot();
   try {
-    rmSync(join(root, "bin", "lib", "tpl"), { recursive: true, force: true });
+    rmSync(join(root, "bin", "lib", "slice", "tpl"), { recursive: true, force: true });
     const df = join(root, "Dockerfile.afk");
     writeFileSync(df, "FROM scratch\n");
     const r = probe(root, `pimirror_stamp_ok ${JSON.stringify(df)} "$PIMIRROR_TPL_SHA_DOCKERFILE_AFK" || echo REFUSED >&2`);

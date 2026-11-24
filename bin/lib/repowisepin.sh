@@ -3,7 +3,7 @@ repowise_pin() {
   local re='^ARG RW_VERSION=([0-9]+\.[0-9]+\.[0-9]+)$'
   dir="${src%/*}"
   [[ "$dir" == "$src" ]] && dir=.
-  tpl="${REPOWISE_PIN_TPL:-$(cd "$dir" && pwd)/tpl/Dockerfile.afk.tpl}"
+  tpl="${REPOWISE_PIN_TPL:-$(cd "$dir" && pwd)/slice/tpl/Dockerfile.afk.tpl}"
   [[ -r "$tpl" ]] || { printf 'repowise_pin: cannot read %s\n' "$tpl" >&2; return 1; }
   while IFS= read -r line || [[ -n "$line" ]]; do
     if [[ "$line" == "ARG RW_VERSION="* ]]; then
@@ -23,7 +23,7 @@ repowise_pin() {
 repowise_install_hint() {
   local v
   v="$(repowise_pin 2>/dev/null)" || {
-    printf '%s\n' "uv tool install repowise (the pinned version is the ARG RW_VERSION line of bin/lib/tpl/Dockerfile.afk.tpl, which could not be read)"
+    printf '%s\n' "uv tool install repowise (the pinned version is the ARG RW_VERSION line of bin/lib/slice/tpl/Dockerfile.afk.tpl, which could not be read)"
     return 0
   }
   printf 'uv tool install repowise==%s\n' "$v"

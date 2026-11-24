@@ -24,13 +24,13 @@ test("the #334 ambient-net probe runs the REAL baked pi-work with a stubbed pi b
   assert.match(s, /resolveEnv approximation/, "the posture is stated in the run log: the probe hand-builds the runner's -e injection because resolveEnv is unexported");
   const RENDER = resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "render.sh");
   const IMAGEBUILD = resolve(import.meta.dirname, "..", "..", "bin", "lib", "image", "imagebuild.sh");
-  const HELPER_TPL = resolve(import.meta.dirname, "..", "..", "bin", "lib", "tpl", "ghfetch.sh.tpl");
+  const HELPER_TPL = resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "tpl", "ghfetch.sh.tpl");
   const SENTENCES = resolve(import.meta.dirname, "..", "..", "bin", "lib", "sentences.sh");
   const dir = mkdtempSync(join(tmpdir(), "ambient-unset-"));
   try {
     const dst = join(dir, "rendered");
     const r = spawnSync("bash", ["-c",
-      `source ${JSON.stringify(RENDER)} && source ${JSON.stringify(SENTENCES)} && source ${JSON.stringify(IMAGEBUILD)} && source ${JSON.stringify(resolve(ROOT, "bin", "lib", "seamcontract.sh"))} && render_template ${JSON.stringify(dst)} ${JSON.stringify(join(ROOT, "bin", "lib", "tpl", "Dockerfile.tpl"))} "GITLEAKS_RUN=$(cat ${JSON.stringify(resolve(ROOT, "bin", "lib", "tpl", "gitleaks.tpl"))})" "RW_VERSION=$(repowise_pin)" "GHFETCH_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(HELPER_TPL)})" "GITCRED_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "tpl", "gitcred.sh.tpl"))})" "TSTRIAL_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "tpl", "tstrial.sh.tpl"))})" "HOLD_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "tpl", "hold.sh.tpl"))})" "PIWORK_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "tpl", "piwork.sh.tpl"))})"  "$@" "\${SENTENCE_ARGS[@]}"  $(seam_dockerfile_render_values)`,
+      `source ${JSON.stringify(RENDER)} && source ${JSON.stringify(SENTENCES)} && source ${JSON.stringify(IMAGEBUILD)} && source ${JSON.stringify(resolve(ROOT, "bin", "lib", "seamcontract.sh"))} && render_template ${JSON.stringify(dst)} ${JSON.stringify(join(ROOT, "bin", "lib", "slice", "tpl", "Dockerfile.tpl"))} "GITLEAKS_RUN=$(cat ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "gitleaks.tpl"))})" "RW_VERSION=$(repowise_pin)" "GHFETCH_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(HELPER_TPL)})" "GITCRED_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "gitcred.sh.tpl"))})" "TSTRIAL_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "tstrial.sh.tpl"))})" "HOLD_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "hold.sh.tpl"))})" "PIWORK_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "piwork.sh.tpl"))})"  "$@" "\${SENTENCE_ARGS[@]}"  $(seam_dockerfile_render_values)`,
       "render_template",
       'NPM_EXTENSIONS="synthetic-pkg@1.0.0" ',
       "PI_CLI_PKG=@earendil-works/pi-coding-agent@9.9.9",
@@ -46,7 +46,7 @@ test("the #334 ambient-net probe runs the REAL baked pi-work with a stubbed pi b
 test("the ambient-unset cross-pin's key list is the PRODUCTION derivation — pk_parse over the installable fixture, not a literal (#340)", () => {
   const RENDER = resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "render.sh");
   const IMAGEBUILD = resolve(import.meta.dirname, "..", "..", "bin", "lib", "image", "imagebuild.sh");
-  const HELPER_TPL = resolve(import.meta.dirname, "..", "..", "bin", "lib", "tpl", "ghfetch.sh.tpl");
+  const HELPER_TPL = resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "tpl", "ghfetch.sh.tpl");
   const SENTENCES = resolve(import.meta.dirname, "..", "..", "bin", "lib", "sentences.sh");
   const PROVIDERKEYS = resolve(import.meta.dirname, "..", "..", "bin", "lib", "providerkeys.sh");
   const MODELS_SRC = resolve(import.meta.dirname, "..", "..", "harness", "fixtures", "models.json");
@@ -64,7 +64,7 @@ pk_parse ${JSON.stringify(MODELS_SRC)} || exit 3
 [[ -z "$PK_REFUSAL_TEXT" ]] || { printf '%s\\n' "$PK_REFUSAL_TEXT" >&2; exit 4; }
 [[ -n "$PK_REQUIRED_LIST" ]] || { echo "pk_parse derived an EMPTY PK_REQUIRED_LIST from the installable fixture" >&2; exit 5; }
 printf 'KEYS=%s\\n' "$PK_REQUIRED_LIST"
-render_template ${JSON.stringify(dst)} ${JSON.stringify(join(ROOT, "bin", "lib", "tpl", "Dockerfile.tpl"))} "GITLEAKS_RUN=$(cat ${JSON.stringify(resolve(ROOT, "bin", "lib", "tpl", "gitleaks.tpl"))})" "RW_VERSION=$(repowise_pin)" "GHFETCH_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(HELPER_TPL)})" "GITCRED_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "tpl", "gitcred.sh.tpl"))})" "TSTRIAL_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "tpl", "tstrial.sh.tpl"))})" "HOLD_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "tpl", "hold.sh.tpl"))})" "PIWORK_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "tpl", "piwork.sh.tpl"))})" "$@" "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" \${SENTENCE_ARGS[@]+"\${SENTENCE_ARGS[@]}"} $(seam_dockerfile_render_values)`,
+render_template ${JSON.stringify(dst)} ${JSON.stringify(join(ROOT, "bin", "lib", "slice", "tpl", "Dockerfile.tpl"))} "GITLEAKS_RUN=$(cat ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "gitleaks.tpl"))})" "RW_VERSION=$(repowise_pin)" "GHFETCH_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(HELPER_TPL)})" "GITCRED_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "gitcred.sh.tpl"))})" "TSTRIAL_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "tstrial.sh.tpl"))})" "HOLD_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "hold.sh.tpl"))})" "PIWORK_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "piwork.sh.tpl"))})" "$@" "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" \${SENTENCE_ARGS[@]+"\${SENTENCE_ARGS[@]}"} $(seam_dockerfile_render_values)`,
       "render_template",
       'NPM_EXTENSIONS="synthetic-pkg@1.0.0" ',
       "PI_CLI_PKG=@earendil-works/pi-coding-agent@9.9.9",
@@ -80,7 +80,7 @@ render_template ${JSON.stringify(dst)} ${JSON.stringify(join(ROOT, "bin", "lib",
 
 test("the shipped interactive-slice render derives PROVIDER_KEY_NAMES from PK_REQUIRED_LIST — the invocation the cross-pin must mirror (#340)", () => {
   const s = readFileSync(resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "interactiveslicelib", "renderdocker.sh"), "utf8");
-  const callAt = s.indexOf('render_template "$DF" "$SCRIPT_DIR/lib/tpl/Dockerfile.tpl"');
+  const callAt = s.indexOf('render_template "$DF" "$SCRIPT_DIR/lib/slice/tpl/Dockerfile.tpl"');
   assert.ok(callAt > -1, "the interactive slice renders .sandcastle/Dockerfile from Dockerfile.tpl");
   const block = s.slice(callAt, s.indexOf("|| die", callAt));
   assert.ok(block.length > 0, "the shipped render call is extractable up to its die guard");

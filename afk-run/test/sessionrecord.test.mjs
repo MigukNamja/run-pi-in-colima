@@ -17,7 +17,7 @@ import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { attemptedCalls, blockedLine, humanOnlyDenialFor, rememberedCall } from "../src/sessionrecord.mjs";
 
-const DECLARED = "bin/lib/tpl/Dockerfile.tpl";
+const DECLARED = "bin/lib/slice/tpl/Dockerfile.tpl";
 const DENIED = `sh: 1: cannot create /home/agent/workspace/${DECLARED}: Read-only file system\n`;
 
 function fixtureRepo() {
@@ -100,7 +100,7 @@ test("#698: observed calls are evidence only for a silent session's rejection", 
 
 test("#698: the blocked sentence names the ticket, the path and the declared set", () => {
   const line = blockedLine({ ticket: 698, denial: DECLARED });
-  assert.match(line, /^AFK queue: #698 blocked — a write to the human-only path `bin\/lib\/tpl\/Dockerfile\.tpl` was refused/);
+  assert.match(line, /^AFK queue: #698 blocked — a write to the human-only path `bin\/lib\/slice\/tpl\/Dockerfile\.tpl` was refused/);
   assert.match(line, /\.github\/scripts\/human-only-paths\.json\) is mounted read-only/);
   assert.match(line, /The ticket stays open and the queue moves on/);
 });

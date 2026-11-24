@@ -116,7 +116,7 @@ function runMirror(dir, args, env = {}) {
   mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
   const scriptCopy = join(dir, ".github", "scripts", "mirror-verify-local.sh");
   cpSync(SCRIPT, scriptCopy); cpSync(join(ROOT, ".github", "scripts", "verifylocallib"), join(dir, ".github", "scripts", "verifylocallib"), { recursive: true });
-  mkdirSync(join(dir, "bin", "lib", "tpl"), { recursive: true }); for (const f of ["repowisepin.sh", "tpl/Dockerfile.afk.tpl"]) cpSync(join(ROOT, "bin", "lib", f), join(dir, "bin", "lib", f));
+  mkdirSync(join(dir, "bin", "lib", "slice", "tpl"), { recursive: true }); for (const f of ["repowisepin.sh", "slice/tpl/Dockerfile.afk.tpl"]) cpSync(join(ROOT, "bin", "lib", f), join(dir, "bin", "lib", f));
   cpSync(GATE, join(dir, ".github", "scripts", "reachability-gate.mjs"));
   const r = spawnSync(BASH, [scriptCopy, ...args], {
     encoding: "utf8",

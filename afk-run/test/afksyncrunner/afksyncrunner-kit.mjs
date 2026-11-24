@@ -15,7 +15,7 @@ export const MAIN_MTS = renderedEntryPath("main.mts");
 
 export const OUTCOME_MJS = resolve(import.meta.dirname, "..", "..", "src", "afkoutcome.mjs");
 
-export const AFK_TPL = resolve(ROOT, "bin", "lib", "tpl", "afk.sh.tpl");
+export const AFK_TPL = resolve(ROOT, "bin", "lib", "slice", "tpl", "afk.sh.tpl");
 
 export const AFK_SH = resolve(ROOT, "bin", "afk.sh");
 

@@ -5,8 +5,8 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const ROOT = resolve(import.meta.dirname, "..", "..", "..", "..");
-const TPL_DIR = resolve(ROOT, "bin", "lib", "tpl");
+const ROOT = resolve(import.meta.dirname, "..", "..", "..", "..", "..");
+const TPL_DIR = resolve(ROOT, "bin", "lib", "slice", "tpl");
 
 const HELPER_LINES = [
   "#!/bin/sh",

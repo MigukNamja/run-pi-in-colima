@@ -9,24 +9,24 @@ import { repoFiles, unaccounted } from "../harness/lib/repofiles.mjs";
 const ROOT = resolve(import.meta.dirname, "..");
 const LIB = resolve(ROOT, "bin", "lib");
 const BIN = resolve(ROOT, "bin");
-const relOf = ({ owner }) => (owner.includes("/") ? `${owner}.test.mjs` : [...["bin/lib/test", "bin/lib/tpl/test", "bin/lib/image/test", "bin/lib/image/test/imagebuild", "bin/test", ".github/scripts/test", "guards", "payload"], "test"].map((d) => `${d}/${owner}.test.mjs`).find((p) => existsSync(resolve(ROOT, p))) ?? `test/${owner}.test.mjs`);
+const relOf = ({ owner }) => (owner.includes("/") ? `${owner}.test.mjs` : [...["bin/lib/test", "bin/lib/slice/tpl/test", "bin/lib/image/test", "bin/lib/image/test/imagebuild", "bin/test", ".github/scripts/test", "guards", "payload"], "test"].map((d) => `${d}/${owner}.test.mjs`).find((p) => existsSync(resolve(ROOT, p))) ?? `test/${owner}.test.mjs`);
 test("#194 the map covers exactly the module surface — no drift, no silence", () => {
   const libFiles = readdirSync(LIB)
-    .filter((f) => f !== "tpl" && f !== "test" && f !== "image" && f !== "slice" && !f.startsWith("."))
+    .filter((f) => f !== "test" && f !== "image" && f !== "slice" && !f.startsWith("."))
     .concat(readdirSync(resolve(LIB, "image")).filter((f) => f !== "test" && !f.startsWith(".") && f !== "stampepoch").map((f) => `image/${f}`))
-    .concat(readdirSync(resolve(LIB, "slice")).filter((f) => !f.startsWith(".")).map((f) => `slice/${f}`))
+    .concat(readdirSync(resolve(LIB, "slice")).filter((f) => f !== "tpl" && !f.startsWith(".")).map((f) => `slice/${f}`))
     .sort()
     .map((f) => `bin/lib/${f}`);
   const entrypoints = readdirSync(BIN)
     .filter((f) => f.endsWith(".sh"))
     .sort()
     .map((f) => `bin/${f}`);
-  const expected = [...libFiles, "bin/lib/tpl", "comment-gate/src/nocomments.mjs", "comment-gate/src/nocomments", "scanners/src/ccnscan.py", "scanners/src/ccnscanlib", "scanners/src/graphscan.py", "scanners/src/graphscanlib", "scanners/src/prefixscan.py", "scanners/src/prefixscanlib", ...entrypoints, "push.config.sh"].sort();
+  const expected = [...libFiles, "bin/lib/slice/tpl", "comment-gate/src/nocomments.mjs", "comment-gate/src/nocomments", "scanners/src/ccnscan.py", "scanners/src/ccnscanlib", "scanners/src/graphscan.py", "scanners/src/graphscanlib", "scanners/src/prefixscan.py", "scanners/src/prefixscanlib", ...entrypoints, "push.config.sh"].sort();
   const mapped = Object.keys(MAP).sort();
   assert.deepEqual(
     mapped,
     expected,
-    "the map must cover exactly bin/lib/* + bin/lib/tpl + the comment gate's host-only folder (#422) + every bin/*.sh entrypoint + push.config.sh",
+    "the map must cover exactly bin/lib/* + bin/lib/slice/tpl + the comment gate's host-only folder (#422) + every bin/*.sh entrypoint + push.config.sh",
   );
 });
 
@@ -69,7 +69,7 @@ test("#399 the navigator doc names exactly the mapped surface — every MAP key,
       .map((m) => m[1])
       .filter((span) => !/\/test\/\S+\.test\.mjs$/.test(span))
       .filter((span) => /^bin\/\S+$/.test(span) || /^(comment-gate|scanners)\/\S+$/.test(span) || span === "push.config.sh")
-      .map((span) => (span.startsWith("bin/lib/tpl/") ? "bin/lib/tpl" : span)),
+      .map((span) => (span.startsWith("bin/lib/slice/tpl/") ? "bin/lib/slice/tpl" : span)),
   );
   assert.deepEqual(
     [...named].sort(),

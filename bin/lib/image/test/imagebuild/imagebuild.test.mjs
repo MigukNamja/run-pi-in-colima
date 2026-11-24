@@ -31,7 +31,7 @@ test("launchers delegate the hash write to image_ensure — no-op rebuilds never
   assert.ok(lib.includes("image_ensure "), "launcherlib.sh must delegate the decision to image_ensure");
   assert.equal(lib.split("image_ensure ").length - 1, 2, "launcherlib.sh: exactly one decision call per image kind");
   assert.ok(!lib.includes("image_hash_write "), "launcherlib.sh: the hash write lives inside image_ensure, after the verified build");
-  for (const tpl of ["bin/lib/tpl/tui.sh.tpl", "bin/lib/tpl/afk.sh.tpl"]) {
+  for (const tpl of ["bin/lib/slice/tpl/tui.sh.tpl", "bin/lib/slice/tpl/afk.sh.tpl"]) {
     const src = readFileSync(tpl, "utf8");
     assert.ok(src.includes("launcher_ensure_image "), `${tpl} must delegate via launcher_ensure_image`);
     assert.equal(src.split("launcher_ensure_image ").length - 1, 1, `${tpl}: exactly one decision call`);
@@ -65,7 +65,7 @@ test("#283: the four call sites delegate the decision to image_ensure with their
   assert.match(read("bin/lib/launcherlib.sh"),
     /IMAGE_SMOKE=image_smoke_afk image_ensure "\$IMG" "\$df" "\$epi" "\$hashf" "\$pistate" "\$REBUILD"/,
     "the AFK preflight must delegate and pick the shared credential-matrix smoke battery");
-  for (const tpl of ["bin/lib/tpl/tui.sh.tpl", "bin/lib/tpl/afk.sh.tpl"]) {
+  for (const tpl of ["bin/lib/slice/tpl/tui.sh.tpl", "bin/lib/slice/tpl/afk.sh.tpl"]) {
     const src = read(tpl);
     assert.equal((src.match(/launcher_ensure_image /g) || []).length, 1, `${tpl} delegates the image decision exactly once`);
     assert.ok(!src.includes("image_hash_write"), `${tpl} must not write the hash itself`);
@@ -76,7 +76,7 @@ test("#283: the four call sites delegate the decision to image_ensure with their
   assert.match(read("bin/lib/slice/afkslicelib/renderbuild.sh"),
     /IMAGE_SMOKE=image_smoke_afk image_ensure "\$IMAGE_AFK" "\$AFK_DF" \.sandcastle\/entrypoint\.sh "\$HASH_FILE_AFK" "\$PISTATE_AFK" 0/,
     "the AFK slice must delegate with the same state files as the launcher");
-  assert.ok(!read("bin/lib/tpl/afk.sh.tpl").includes("image_build_maybe_forced"),
+  assert.ok(!read("bin/lib/slice/tpl/afk.sh.tpl").includes("image_build_maybe_forced"),
     "no call site may keep its own decision copy — the dispatcher is reached only through image_ensure");
   assert.ok(!read("bin/lib/slice/afkslicelib/renderbuild.sh").includes("image_build_maybe_forced"),
     "no call site may keep its own decision copy — the dispatcher is reached only through image_ensure");

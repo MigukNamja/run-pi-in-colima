@@ -12,11 +12,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture, fakeGh, fakeRun, agentSession, runQ, HEALTHY_SESSION } from "./afkqueue-helpers.mjs";
 
-const DECLARED = "bin/lib/tpl/Dockerfile.tpl";
+const DECLARED = "bin/lib/slice/tpl/Dockerfile.tpl";
 
 function seedDeclaredSet(h) {
   mkdirSync(join(h.dir, ".github", "scripts"), { recursive: true });
-  mkdirSync(join(h.dir, "bin", "lib", "tpl"), { recursive: true });
+  mkdirSync(join(h.dir, "bin", "lib", "slice", "tpl"), { recursive: true });
   writeFileSync(join(h.dir, ".github", "scripts", "human-only-paths.json"), `${JSON.stringify({ paths: [{ path: DECLARED, reason: "the image's Dockerfile template" }] }, null, 2)}\n`);
   writeFileSync(join(h.dir, DECLARED), "FROM node:22-bookworm\n");
   h.git(["add", "-f", ".github/scripts/human-only-paths.json", DECLARED]);
@@ -41,7 +41,7 @@ test("#698: a denied write is a blocked ticket — skipped, never failed, the is
     const { r, out, err } = await runQ(h, { gh, run, agent: denialSession() });
     assert.equal(r.exitCode, 0, err);
     assert.deepEqual(r.summary, { landed: 0, skipped: 2, absorbed: 0, failed: 0, escalated: 2 }, "a denied write counts as a skip, never a failure");
-    assert.match(err, /AFK queue: #1 blocked — a write to the human-only path `bin\/lib\/tpl\/Dockerfile\.tpl` was refused/);
+    assert.match(err, /AFK queue: #1 blocked — a write to the human-only path `bin\/lib\/slice\/tpl\/Dockerfile\.tpl` was refused/);
     assert.match(err, /the human-only image path set \(\.github\/scripts\/human-only-paths\.json\) is mounted read-only/);
     assert.match(err, /human-only-paths\.json/, "the refusal names the set that declared the path");
     assert.doesNotMatch(err, /AFK run rejected|failed/, "a blocked ticket is never reported as a rejection or a failure");
@@ -79,7 +79,7 @@ test("#698: a rejected session whose write the wall stopped is blocked, not fail
     const { r, out, err } = await runQ(h, { gh, run, agent: agentSession(HEALTHY_SESSION) });
     assert.equal(r.exitCode, 0, err);
     assert.deepEqual(r.summary, { landed: 0, skipped: 1, absorbed: 0, failed: 0, escalated: 1 });
-    assert.match(err, /#7 blocked — a write to the human-only path `bin\/lib\/tpl\/Dockerfile\.tpl` was refused/);
+    assert.match(err, /#7 blocked — a write to the human-only path `bin\/lib\/slice\/tpl\/Dockerfile\.tpl` was refused/);
     assert.doesNotMatch(err, /AFK run rejected/, "the rejection is superseded: the mount made that write impossible");
     assert.match(out, /skipped 1 · absorbed 0 · failed 0/);
   } finally {
@@ -93,7 +93,7 @@ test("#698: an unrelated rejection still fails — the denial evidence is the wr
     seedDeclaredSet(h);
     const gh = fakeGh({ issues: [{ number: 8, title: "a" }] });
     const run = async ({ logging }) => {
-      logging.onAgentStreamEvent({ type: "toolCall", name: "bash", formattedArgs: "cat bin/lib/tpl/Dockerfile.tpl" });
+      logging.onAgentStreamEvent({ type: "toolCall", name: "bash", formattedArgs: "cat bin/lib/slice/tpl/Dockerfile.tpl" });
       throw new Error("Agent idle for 600 seconds — no output received");
     };
     const { r, err } = await runQ(h, { gh, run, agent: agentSession(HEALTHY_SESSION) });

@@ -5,7 +5,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, w
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const ROOT = resolve(import.meta.dirname, "..", "..", "..", "..");
+const ROOT = resolve(import.meta.dirname, "..", "..", "..", "..", "..");
 const PLATFORM = join(ROOT, "bin", "lib", "platform.sh");
 const HOST_OS = process.platform === "darwin" ? "darwin" : "linux";
 const OTHER_OS = HOST_OS === "darwin" ? "linux" : "darwin";
@@ -63,10 +63,10 @@ test("si_curl refuses when curl is not on PATH", () => {
 const CURL_ALLOWED = {
   "bin/lib/gitleakspin.sh": "best-effort silent release probe, never a refusal",
   "bin/lib/vitolib/net.sh": "localhost readiness probe",
-  "bin/lib/tpl/Dockerfile.tpl": "runs inside the Linux image build",
-  "bin/lib/tpl/Dockerfile.afk.tpl": "runs inside the Linux image build",
-  "bin/lib/tpl/Dockerfile.manager.tpl": "runs inside the Linux image build",
-  "bin/lib/tpl/ghfetch.sh.tpl": "runs inside the Linux image build",
+  "bin/lib/slice/tpl/Dockerfile.tpl": "runs inside the Linux image build",
+  "bin/lib/slice/tpl/Dockerfile.afk.tpl": "runs inside the Linux image build",
+  "bin/lib/slice/tpl/Dockerfile.manager.tpl": "runs inside the Linux image build",
+  "bin/lib/slice/tpl/ghfetch.sh.tpl": "runs inside the Linux image build",
   "bin/vito.sh": "presence check only",
 };
 

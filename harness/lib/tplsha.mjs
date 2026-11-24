@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const LIB = resolve(ROOT, "bin", "lib", "image", "pimirror.sh");
-const TPL_DIR = resolve(ROOT, "bin", "lib", "tpl");
+const TPL_DIR = resolve(ROOT, "bin", "lib", "slice", "tpl");
 
 function libVar(name) {
 	const m = readFileSync(LIB, "utf8").match(new RegExp(`${name}="([^"]+)"`));

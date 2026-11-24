@@ -9,7 +9,7 @@ import { loadEgressAllowlist } from "../../src/proxylifecycle/proxylifecycle-egr
 import { GITHUB_SENTINEL } from "../../src/proxylifecycle/proxylifecycle-github.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
-const TPL = join(ROOT, "bin", "lib", "tpl", "Dockerfile.manager.tpl");
+const TPL = join(ROOT, "bin", "lib", "slice", "tpl", "Dockerfile.manager.tpl");
 const GOLDEN = join(ROOT, "harness", "fixtures", "templates", "Dockerfile.manager.golden");
 const base = { network: "rpi-proxy-x", image: "rpi-manager:probe", runId: "x", caFile: "/tmp/ca.pem", forwarderDir: "/tmp/fwd" };
 
@@ -70,7 +70,7 @@ test("#1023 the template bakes no credential, no key, no COPY and no hosts file;
 });
 
 test("#1023 the manager build context (the template's folder) holds no key or token file", () => {
-  const names = readdirSync(join(ROOT, "bin", "lib", "tpl"));
+  const names = readdirSync(join(ROOT, "bin", "lib", "slice", "tpl"));
   assert.ok(names.includes("Dockerfile.manager.tpl"));
   assert.deepEqual(names.filter((n) => /\.(key|pem|crt)$|token|secret|hosts\.yml|credentials/i.test(n)), []);
 });

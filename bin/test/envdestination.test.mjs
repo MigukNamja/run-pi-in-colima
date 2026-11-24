@@ -17,8 +17,8 @@ const normalize = (s) =>
 
 const scanTargets = () => {
   const paths = [];
-  for (const f of readdirSync(join(REPO, "bin/lib/tpl")).filter((f) => f.endsWith(".tpl")))
-    paths.push(`bin/lib/tpl/${f}`);
+  for (const f of readdirSync(join(REPO, "bin/lib/slice/tpl")).filter((f) => f.endsWith(".tpl")))
+    paths.push(`bin/lib/slice/tpl/${f}`);
   for (const dir of ["bin", "bin/lib", "test/e2e", ".sandcastle"]) {
     for (const f of readdirSync(join(REPO, dir)).filter((f) => /\.(sh|mts|mjs|example)$/.test(f)))
       paths.push(`${dir}/${f}`);

@@ -318,7 +318,7 @@ replayed layer cache. The rendered Dockerfiles are derived artifacts:
 untracked, stamped by the installer with the template hash they were rendered
 from (a stale stamp makes the launchers refuse until you re-run
 bin/init-repo.sh), re-pinned in place at every launch — don't hand-edit them;
-the templates in bin/lib/tpl/ are the audit source. The AFK image
+the templates in bin/lib/slice/tpl/ are the audit source. The AFK image
 (sandcastle:<repo>-afk) bakes none of the extensions — it is the trimmed stock
 posture: node:22-bookworm, git/curl/jq, gh (stock github-issues recipe), pi
 — config arrives via the run-time mount, never baked.

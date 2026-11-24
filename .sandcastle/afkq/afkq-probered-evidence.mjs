@@ -78,7 +78,7 @@ export function probeRedRefusalComment({ sync, probe }) {
   ].filter((line) => line !== null).join("\n");
 }
 
-const IMAGE_GAP_PARAGRAPH = "An `image gap` line above means a tool the container lacks and the host has: the repair is an edit to the image definition (`bin/lib/tpl/Dockerfile.afk.tpl` and the install set it bakes), which this run lets you edit. Keep the edit minimal and pinned like its neighbours, keep the image smoke battery, the pin tests and the golden fixtures green (update a golden only to the exact bytes your edit renders), and never edit the tree to hide a tool the image should carry.";
+const IMAGE_GAP_PARAGRAPH = "An `image gap` line above means a tool the container lacks and the host has: the repair is an edit to the image definition (`bin/lib/slice/tpl/Dockerfile.afk.tpl` and the install set it bakes), which this run lets you edit. Keep the edit minimal and pinned like its neighbours, keep the image smoke battery, the pin tests and the golden fixtures green (update a golden only to the exact bytes your edit renders), and never edit the tree to hide a tool the image should carry.";
 
 export function buildProbeRedRepairPrompt({ issueNumber, evidence = [], recentCommits = [], humanOnly = true } = {}) {
   const n = issueNumber ?? "?";

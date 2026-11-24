@@ -63,7 +63,7 @@ const fixture = (extra = {}) => ({
   "bin/lib/slice/shipmanifest.sh": "shipmanifest_ship() {\n  :\n}\n",
   "bin/lib/slice/afkslicelib/wiring.sh": "afkslice_wire() {\n  :\n}\n",
   "bin/lib/image/imagebuild.sh": "image_ensure() {\n  :\n}\n",
-  "bin/lib/image/pimirror.sh": 'PIMIRROR_TPL="bin/lib/tpl/Dockerfile.tpl"\npimirror_x() {\n  :\n}\n',
+  "bin/lib/image/pimirror.sh": 'PIMIRROR_TPL="bin/lib/slice/tpl/Dockerfile.tpl"\npimirror_x() {\n  :\n}\n',
   ...extra,
 });
 

@@ -41,7 +41,7 @@ function copyLibTree(tree) {
   for (const lib of ["envchecklib", "image/pimirrorlib", "afkreportlib", "image/imagebuildlib"]) cpSync(resolve(ROOT, "bin", "lib", lib), join(tree, "lib", lib), { recursive: true });
   writeStampValues(join(tree, "lib", "image", "pimirrorlib"));
   ["Dockerfile.tpl", "Dockerfile.afk.tpl"].forEach((f) => {
-    copyFileSync(resolve(ROOT, "bin", "lib", "tpl", f), join(tree, "lib", "tpl", f));
+    copyFileSync(resolve(ROOT, "bin", "lib", "slice", "tpl", f), join(tree, "lib", "slice", "tpl", f));
   });
 }
 
@@ -73,7 +73,7 @@ test("#498 the provisioned repo: the module ships byte-identical, the launchers 
     assert.ok(entries.includes("bin/lib/gitleakspin.sh"), "the manifest carries the module");
 
     const tree = join(dir, "tree");
-    mkdirSync(join(tree, "lib", "tpl"), { recursive: true });
+    mkdirSync(join(tree, "lib", "slice", "tpl"), { recursive: true });
     copyLibTree(tree);
 
     const workdir = join(dir, "work");

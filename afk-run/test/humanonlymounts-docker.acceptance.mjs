@@ -55,12 +55,12 @@ function fixtureRepo(root) {
   git("config", "user.email", "t@t");
   git("config", "user.name", "t");
   writeFileSync(join(dir, "README.md"), "fixture\n");
-  const content = { "bin/lib/tpl/Dockerfile.tpl": "#!/bin/sh\n", "bin/lib/image/imagebuildlib/build.sh": "#!/bin/sh\n", "scratch.txt": "scratch\n" };
+  const content = { "bin/lib/slice/tpl/Dockerfile.tpl": "#!/bin/sh\n", "bin/lib/image/imagebuildlib/build.sh": "#!/bin/sh\n", "scratch.txt": "scratch\n" };
   for (const [path, bytes] of Object.entries(content)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), bytes);
   }
-  writeFileSync(join(dir, "bin/lib/tpl/tui.sh.tpl"), "#!/bin/sh\n");
+  writeFileSync(join(dir, "bin/lib/slice/tpl/tui.sh.tpl"), "#!/bin/sh\n");
   mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
   writeFileSync(
     join(dir, ".github", "scripts", "human-only-paths.json"),
@@ -69,7 +69,7 @@ function fixtureRepo(root) {
         ruling: "fixture ruling",
         note: "acceptance fixture",
         paths: [
-          { path: "bin/lib/tpl/Dockerfile.tpl", reason: "fixture" },
+          { path: "bin/lib/slice/tpl/Dockerfile.tpl", reason: "fixture" },
           { path: "bin/lib/image/imagebuildlib", reason: "a fully declared directory" },
         ],
       },
@@ -93,7 +93,7 @@ test("#698 acceptance: a real container refuses an edit, a new file, a delete an
   t.diagnostic(`acceptance environment: head ${head} · image ${IMAGE} ${image} · ${process.platform}/${process.arch}`);
   t.diagnostic(`fixture tree: ${repo.dir}`);
   t.diagnostic(`image user: ${spawnSync("docker", ["image", "inspect", "--format", "{{.Config.User}}", IMAGE], { encoding: "utf8" }).stdout.trim() || "(unset — the image's own USER)"}`);
-  rawBindProbe({ image: IMAGE, file: join(repo.dir, "bin/lib/tpl/Dockerfile.tpl"), t });
+  rawBindProbe({ image: IMAGE, file: join(repo.dir, "bin/lib/slice/tpl/Dockerfile.tpl"), t });
   const sandbox = await createSandbox({ branch: "humanonly-acceptance", sandbox: provider, cwd: repo.dir });
   const owner = (path) => {
     try {
@@ -109,7 +109,7 @@ test("#698 acceptance: a real container refuses an edit, a new file, a delete an
   try {
     const mounts = await sandbox.exec("cat /proc/self/mountinfo");
     try {
-      await assertReadOnlyMounts({ mounts, t, root: SANDBOX_ROOT, rels: ["bin/lib/tpl/Dockerfile.tpl", "bin/lib/image/imagebuildlib"] });
+      await assertReadOnlyMounts({ mounts, t, root: SANDBOX_ROOT, rels: ["bin/lib/slice/tpl/Dockerfile.tpl", "bin/lib/image/imagebuildlib"] });
     } catch (err) {
       diagnoseLiveSandbox({ t });
       throw err;

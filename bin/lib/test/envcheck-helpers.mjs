@@ -19,11 +19,11 @@ const OWNER_REFUSE = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib"
 const INSTALLER = resolve(import.meta.dirname, "..", "..", "..", "bin", "init-repo.sh");
 const KEYGATE = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "keygate.sh");
 const AFK = resolve(import.meta.dirname, "..", "..", "..", "bin", "afk.sh");
-const TPL_AFK = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "tpl", "afk.sh.tpl");
+const TPL_AFK = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "slice", "tpl", "afk.sh.tpl");
 const LAUNCHERLIB = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "launcherlib.sh");
 const LIB_VALUE = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "envchecklib", "value.sh");
 const LIB_AGREE = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "envchecklib", "agreement.sh");
-const TPL_TUI = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "tpl", "tui.sh.tpl");
+const TPL_TUI = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "slice", "tpl", "tui.sh.tpl");
 const FORWARDS_MJS = resolve(import.meta.dirname, "..", "..", "..", ".sandcastle", "forwards.mjs");
 function runLib(snippet) {
   return spawnSync("bash", ["-c", `source "$LIB" || exit 9\n${snippet}`, "run"], {

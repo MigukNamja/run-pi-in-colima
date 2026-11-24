@@ -15,8 +15,8 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 
-const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
-const TPL_DIR = join(repoRoot, "bin", "lib", "tpl");
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..", "..");
+const TPL_DIR = join(repoRoot, "bin", "lib", "slice", "tpl");
 const TPL = join(TPL_DIR, "Dockerfile.tpl");
 const TPL_AFK = join(TPL_DIR, "Dockerfile.afk.tpl");
 const HELPER_TPL = join(TPL_DIR, "ghfetch.sh.tpl");

@@ -241,7 +241,7 @@ test("#597 every lib the launcher templates source, transitively, is shipped to 
     return deps;
   };
   const seen = new Set();
-  const queue = ["bin/lib/tpl/tui.sh.tpl", "bin/lib/tpl/afk.sh.tpl"];
+  const queue = ["bin/lib/slice/tpl/tui.sh.tpl", "bin/lib/slice/tpl/afk.sh.tpl"];
   while (queue.length) {
     const file = queue.shift();
     if (seen.has(file)) continue;

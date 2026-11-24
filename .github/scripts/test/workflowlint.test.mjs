@@ -34,7 +34,7 @@ test("#599 the AFK image bakes the composite action's actionlint pin, and the sm
   const version = action.match(/releases\/download\/v(\d+\.\d+\.\d+)\//)?.[1];
   const x64 = action.match(/\b([0-9a-f]{64})\b/)?.[1];
   assert.ok(version && x64, "fixture: the composite action must carry the pinned version and sha256");
-  const tpl = readFileSync(join(ROOT, "bin", "lib", "tpl", "Dockerfile.afk.tpl"), "utf8");
+  const tpl = readFileSync(join(ROOT, "bin", "lib", "slice", "tpl", "Dockerfile.afk.tpl"), "utf8");
   assert.match(tpl, new RegExp(`AL_VERSION=${version};`), `Dockerfile.afk.tpl must bake the composite action's actionlint version (${version}) — one pin, not two`);
   assert.ok(tpl.includes(x64), "Dockerfile.afk.tpl's amd64 digest must equal the composite action's sha256");
   assert.match(tpl, /x86_64\) AL_ARCH=amd64; AL_SHA256=[0-9a-f]{64}/, "Dockerfile.afk.tpl must carry the amd64 asset name — amd64, unlike gitleaks' x64");

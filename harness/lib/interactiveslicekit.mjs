@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 export const ROOT = resolve(import.meta.dirname, "..", "..");
 export const MODULE = resolve(ROOT, "bin", "lib", "slice", "interactiveslice.sh");
 export const ISL_LIB = resolve(ROOT, "bin", "lib", "slice", "interactiveslicelib");
-export const TPL_DIR = resolve(ROOT, "bin", "lib", "tpl");
+export const TPL_DIR = resolve(ROOT, "bin", "lib", "slice", "tpl");
 
 export const MODEL_REF = "greenpt/glm-5.3-flash";
 export const THINKING = "medium";
@@ -63,7 +63,7 @@ export const tuiSrcName = (name) => (existsSync(join(TUI_RUN_SRC, `${name}.tpl`)
 export function fixtureInstallerSkeleton({ dropSrc, dropTui } = {}) {
   const sdir = mkdtempSync(join(tmpdir(), "intslice-inst-")), bin = join(sdir, "bin");
   mkdirSync(join(bin, "lib"), { recursive: true });
-  cpSync(join(TPL_DIR), join(bin, "lib", "tpl"), { recursive: true });
+  cpSync(join(TPL_DIR), join(bin, "lib", "slice", "tpl"), { recursive: true });
   for (const name of HERDR_SRC_NAMES) cpSync(join(ROOT, "herdr", "src", name), join(sdir, "herdr", "src", name));
   if (dropSrc) rmSync(join(sdir, "herdr", "src", dropSrc));
   for (const name of ["tui.mts.tpl", ...TUI_SIBLING_NAMES]) cpSync(join(TUI_RUN_SRC, tuiSrcName(name)), join(sdir, "tui-run", "src", name));

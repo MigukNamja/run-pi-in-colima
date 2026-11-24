@@ -15,20 +15,20 @@ export function writeStampValues(pimirrorlibDir) {
 export const ROOT = resolve(import.meta.dirname, "..", "..");
 export const INPUTS = {
   PIMIRROR_TPL_SHA_DOCKERFILE: [
-    "bin/lib/tpl/Dockerfile.tpl",
+    "bin/lib/slice/tpl/Dockerfile.tpl",
     "tui-run/src/pipatch-cli.mjs",
-    "bin/lib/tpl/ghfetch.sh.tpl",
-    "bin/lib/tpl/gitcred.sh.tpl",
-    "bin/lib/tpl/tstrial.sh.tpl",
-    "bin/lib/tpl/hold.sh.tpl",
-    "bin/lib/tpl/piwork.sh.tpl",
-    "bin/lib/tpl/gitleaks.tpl",
+    "bin/lib/slice/tpl/ghfetch.sh.tpl",
+    "bin/lib/slice/tpl/gitcred.sh.tpl",
+    "bin/lib/slice/tpl/tstrial.sh.tpl",
+    "bin/lib/slice/tpl/hold.sh.tpl",
+    "bin/lib/slice/tpl/piwork.sh.tpl",
+    "bin/lib/slice/tpl/gitleaks.tpl",
     "bin/lib/image/pimirrorlib/stampepoch",
   ],
   PIMIRROR_TPL_SHA_DOCKERFILE_AFK: [
-    "bin/lib/tpl/Dockerfile.afk.tpl",
-    "bin/lib/tpl/ghfetch.sh.tpl",
-    "bin/lib/tpl/gitcred.sh.tpl",
+    "bin/lib/slice/tpl/Dockerfile.afk.tpl",
+    "bin/lib/slice/tpl/ghfetch.sh.tpl",
+    "bin/lib/slice/tpl/gitcred.sh.tpl",
     "bin/lib/image/pimirrorlib/stampepoch",
   ],
 };
