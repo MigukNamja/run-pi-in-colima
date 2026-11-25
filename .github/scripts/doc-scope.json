@@ -39,6 +39,7 @@
     "harness/fixtures/reachability/FIXTURE.md",
     "scanners/README.md",
     "tui-run/README.md",
+    "vito/credential-proxy/README.md",
     "vmguard/README.md"
   ]
 }
