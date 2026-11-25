@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 usage() {
-  printf '%s\n' "usage: bash vito/cezar/cezar-gate.sh wholetree|coverage-capture|coverage-score" >&2
+  printf '%s\n' "usage: bash vito/cezar/cezar-gate.sh scoped|wholetree|coverage-capture|coverage-score" >&2
   exit 2
 }
 
@@ -19,6 +19,19 @@ trusted_src() {
 fork_point() {
   [ -s tmp/fork.sha ] || { printf '%s\n' "cezar-gate: tmp/fork.sha is missing; the deps check writes it" >&2; exit 2; }
   cat tmp/fork.sha
+}
+
+scoped() {
+  local base args=() step
+  base="$(fork_point)"
+  while IFS= read -r step; do
+    [ "$step" = runpath ] || args+=(--only "$step")
+  done < <(bash .github/scripts/verify-local.sh --list | awk '{print $1}')
+  [ "${#args[@]}" -gt 0 ] || { printf '%s\n' "cezar-gate: verify-local.sh --list named no steps" >&2; exit 2; }
+  VERIFY_BASE="$base" VERIFY_HEAD=HEAD bash .github/scripts/verify-local.sh "${args[@]}"
+  local gate
+  gate="$(node -p 'JSON.parse(require("fs").readFileSync("package.json","utf8")).scripts.gate.replace(/ --only runpath\b/g,"").replace(/^bash /,"")')"
+  VERIFY_BASE="$base" VERIFY_HEAD=HEAD bash $gate
 }
 
 titles() {
@@ -77,6 +90,7 @@ coverage_score() {
 }
 
 case "${1:-}" in
+  scoped) scoped ;;
   wholetree) wholetree ;;
   coverage-capture) coverage_capture ;;
   coverage-score) coverage_score ;;

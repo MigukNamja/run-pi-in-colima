@@ -62,7 +62,7 @@ nodes:
   - id: scoped
     name: Change-scoped verify and push gate
     type: check
-    command: 'npm run verify && npm run gate'
+    command: 'bash vito/cezar/cezar-gate.sh scoped'
 
   - id: repairs
     name: Repair budget (REPAIR_BUDGET = 2)
