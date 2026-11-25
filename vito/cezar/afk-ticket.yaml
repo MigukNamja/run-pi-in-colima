@@ -1,0 +1,169 @@
+version: 2
+name: afk-ticket
+description: One AFK ticket - baseline, implement, scoped verify, code-review, commit, landing gates, bounded repair. Merge is Cezar's.
+nodes:
+  - id: start
+    type: start
+
+  - id: deps
+    name: Install
+    type: check
+    command: 'npm ci --prefer-offline --no-audit --no-fund && mkdir -p tmp && b=$(git merge-base "$CEZ_BASE" HEAD 2>/dev/null || git merge-base "origin/$CEZ_BASE" HEAD 2>/dev/null) && [ -n "$b" ] && echo "$b" > tmp/fork.sha && rm -rf tmp/trusted && mkdir -p tmp/trusted && git archive "$b" afk-run/src | tar -x -C tmp/trusted && git show "$b:.github/scripts/humanonlygate.mjs" > tmp/humanonlygate.base.mjs || { echo "no fork point or install failed"; exit 2; }'
+
+  - id: baseline
+    name: Suite baseline (failing titles only)
+    type: check
+    command: 'npm test > tmp/suite-out.txt 2>&1; grep -E "^(ok|not ok) " tmp/suite-out.txt | grep -q . || { echo "suite runner produced no TAP lines"; tail -n 40 tmp/suite-out.txt; exit 2; }; grep "^not ok" tmp/suite-out.txt > tmp/suite-baseline.txt; echo "baseline failures: $(wc -l < tmp/suite-baseline.txt)"; exit 0'
+
+  - id: implement
+    name: Explore and implement
+    type: agent
+    prompt: |
+      {{task}}
+
+      Read AGENTS.md, GLOSSARY.md and docs/agents/ first. Keep the change as small as the ticket allows.
+      One ticket, one commit later; do not bundle. Never run gh. Never write code comments or TODOs.
+      Verify on the ladder: the ticket's own tests, then `npm run verify` (change-scoped, never --all).
+      A failing title not in tmp/suite-baseline.txt is yours; fix it. Do not commit yet; if a commit already exists on this branch (a retry), amend it, so the branch keeps exactly one commit.
+      If this is a re-run after a refusal, the last change-scoped verify said (empty means it never ran):
+      {{nodes.scoped.output}}
+      Finish with a short what-was-done and how-to-verify note.
+    verdicts: [complete, continue]
+
+  - id: iterations
+    name: Session iterations (maxIterations = 10, so 1 run + 9 repeats)
+    type: loop
+    max: 9
+
+  - id: scopedfix
+    name: Scoped-verify re-runs (in-session, not a repair)
+    type: loop
+    max: 3
+
+  - id: retries
+    name: Session retries
+    type: loop
+    max: 2
+
+  - id: review
+    name: code-review skill (advisor, not a gate)
+    type: agent
+    skill: code-review
+    session: { continue: implement }
+    prompt: |
+      Advisory review of the change against the ticket text as the spec, range = the run's fork point.
+      Its findings are input to you, not a verdict. Fix what it finds, re-run `npm run verify`, then leave exactly one commit on the branch (amend if one exists) with a subject starting `#<ticket number>: `. The fork point is in tmp/fork.sha.
+
+  - id: committed
+    name: Committed once with the ticket number subject
+    type: check
+    command: 'b=$(cat tmp/fork.sha); [ "$(git rev-list --count "$b"..HEAD)" = 1 ] && git log -1 --format=%s | grep -qE "^#${CEZ_GITHUB_NUMBER:-[0-9]+}: " && [ -z "$(git status --porcelain --untracked-files=no)" ]'
+
+  - id: scoped
+    name: Change-scoped verify and push gate
+    type: check
+    command: 'npm run verify && npm run gate'
+
+  - id: repairs
+    name: Repair budget (REPAIR_BUDGET = 2)
+    type: loop
+    max: 2
+
+  - id: ownership
+    name: Image-ownership gate
+    type: check
+    command: 'node tmp/humanonlygate.base.mjs check --base "$(cat tmp/fork.sha)" --head HEAD'
+
+  - id: shape
+    name: Shape gate (health ratchet)
+    type: check
+    command: 'out=$(VERIFY_BASE="$(cat tmp/fork.sha)" VERIFY_HEAD=HEAD bash .github/scripts/verify-local.sh --only health --strict 2>&1); rc=$?; printf "%s\n" "$out" | tail -n 60; [ $rc -eq 0 ] || echo GATE-FAILED; exit $rc'
+
+  - id: wholetree
+    name: Whole-tree gate
+    type: check
+    command: 'out=$(CI=true npm run verify -- --all --strict 2>&1); rc=$?; printf "%s\n" "$out" | tail -n 60; [ $rc -eq 0 ] || echo GATE-FAILED; exit $rc'
+
+  - id: covcapture
+    name: Coverage capture (suite under V8 coverage, to lcov)
+    type: check
+    command: 'out=$(bash vito/cezar/cezar-gate.sh coverage-capture 2>&1); rc=$?; printf "%s\n" "$out" | tail -n 60; [ $rc -eq 0 ] || echo GATE-FAILED; exit $rc'
+
+  - id: covscore
+    name: Changed-line coverage gate
+    type: check
+    command: 'out=$(bash vito/cezar/cezar-gate.sh coverage-score 2>&1); rc=$?; printf "%s\n" "$out" | tail -n 60; [ $rc -eq 0 ] || echo GATE-FAILED; exit $rc'
+
+  - id: freeids
+    name: Free-identifier gate
+    type: check
+    command: 'out=$(node --expose-internals tmp/trusted/afk-run/src/freeids.mjs --root . --head HEAD --json tmp/freeids.json 2>&1); rc=$?; printf "%s\n" "$out" | tail -n 60; [ $rc -eq 0 ] || echo GATE-FAILED; exit $rc'
+
+  - id: fix
+    name: Repair session
+    type: agent
+    session: { continue: implement }
+    verdicts: [complete, continue]
+    prompt: |
+      Repair attempt {{nodes.repairs.iteration}} of {{nodes.repairs.max}}. A landing gate refused this ticket's commit.
+      Below are the latest outputs of the repairable gates. An empty section never ran; the failing gate is the one whose output ends with GATE-FAILED. Fix only that cause.
+      Amend the single commit (never add a second), re-run `npm run verify`. End complete when repaired, continue if you need another pass.
+      shape: {{nodes.shape.output}}
+      wholetree: {{nodes.wholetree.output}}
+      covcapture: {{nodes.covcapture.output}}
+      covscore: {{nodes.covscore.output}}
+      freeids: {{nodes.freeids.output}}
+
+  - id: fixiters
+    name: Repair session iterations (1 run + 9 repeats)
+    type: loop
+    max: 9
+
+  - id: landed
+    type: end
+    status: success
+  - id: abandoned
+    name: Not landable (AFK would park)
+    type: end
+    status: failed
+
+edges:
+  - { from: start.next, to: deps }
+  - { from: deps.pass, to: baseline }
+  - { from: deps.fail, to: abandoned }
+  - { from: baseline.pass, to: implement }
+  - { from: baseline.fail, to: abandoned }
+  - { from: implement.complete, to: review }
+  - { from: implement.continue, to: iterations }
+  - { from: iterations.repeat, to: implement }
+  - { from: iterations.exhausted, to: review }
+  - { from: implement.failed, to: retries }
+  - { from: review.done, to: committed }
+  - { from: review.failed, to: retries }
+  - { from: committed.pass, to: scoped }
+  - { from: committed.fail, to: retries }
+  - { from: retries.repeat, to: implement }
+  - { from: retries.exhausted, to: abandoned }
+  - { from: scoped.pass, to: ownership }
+  - { from: scoped.fail, to: scopedfix }
+  - { from: scopedfix.repeat, to: implement }
+  - { from: scopedfix.exhausted, to: abandoned }
+  - { from: ownership.pass, to: shape }
+  - { from: ownership.fail, to: abandoned }
+  - { from: shape.pass, to: wholetree }
+  - { from: shape.fail, to: repairs }
+  - { from: wholetree.pass, to: covcapture }
+  - { from: covcapture.pass, to: covscore }
+  - { from: covcapture.fail, to: repairs }
+  - { from: covscore.pass, to: freeids }
+  - { from: covscore.fail, to: repairs }
+  - { from: wholetree.fail, to: repairs }
+  - { from: freeids.pass, to: landed }
+  - { from: freeids.fail, to: repairs }
+  - { from: repairs.repeat, to: fix }
+  - { from: repairs.exhausted, to: abandoned }
+  - { from: fix.complete, to: committed }
+  - { from: fix.continue, to: fixiters }
+  - { from: fixiters.repeat, to: fix }
+  - { from: fixiters.exhausted, to: committed }
+  - { from: fix.failed, to: abandoned }
