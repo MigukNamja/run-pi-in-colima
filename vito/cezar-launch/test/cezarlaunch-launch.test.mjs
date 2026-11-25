@@ -2,11 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { launch } from "../src/cezarlaunch-launch.mjs";
-import { keychainReader } from "../src/cezarlaunch-key.mjs";
+import { keychainReader, resolveKey } from "../src/cezarlaunch-key.mjs";
 import { KEYCHAIN_SERVICE } from "../src/cezarlaunch-shared.mjs";
 
 const SHA = "c".repeat(40);
-const KEY = "TOPSECRETKEYVALUE";
+const KEY = Buffer.alloc(32, 7).toString("base64");
 
 function rig({ readKey = () => `${KEY}\n`, label = SHA, failOn } = {}) {
   const calls = [];
@@ -92,12 +92,49 @@ test("a host bare request never touches docker", async () => {
   assert.deepEqual(await launch({ platform: "linux", inSandbox: true }), { mode: "bare" });
 });
 
-test("the keychain reader asks security for the pinned service and no file fallback exists", () => {
+const UUID = "123e4567-e89b-42d3-a456-426614174000";
+const enoent = () => Object.assign(new Error("no marker"), { code: "ENOENT" });
+const readerRig = ({ marker, out = `${KEY}\n` } = {}) => {
   const seen = [];
-  const key = keychainReader((cmd, a) => { seen.push([cmd, a]); return "k\n"; })();
-  assert.equal(key, "k\n");
-  assert.equal(seen[0][0], "security");
-  assert.ok(seen[0][1].includes(KEYCHAIN_SERVICE));
+  const exec = (cmd, a) => { seen.push([cmd, a]); return out; };
+  const readFile = (p) => { seen.push(["read", p]); if (marker === undefined) throw enoent(); return marker; };
+  return { seen, key: () => keychainReader({ home: "/Users/m", exec, readFile })() };
+};
+
+test("the reader asks security for Cezar's own per-home item, never creating one", () => {
+  const r = readerRig({ marker: `${UUID}\n` });
+  assert.equal(r.key().trim(), KEY);
+  const sec = r.seen.find((c) => c[0] === "security");
+  assert.deepEqual(sec[1], ["find-generic-password", "-s", "cezar", "-a", `secrets-data-key:${UUID}`, "-w"]);
+  assert.equal(KEYCHAIN_SERVICE, "cezar");
+  assert.equal(r.seen.find((c) => c[0] === "read")[1], "/Users/m/.cezar/secrets/.keychain-account");
+  assert.ok(!sec[1].includes("add-generic-password"));
+});
+
+test("no marker means Cezar's legacy shared account", () => {
+  const r = readerRig();
+  r.key();
+  assert.equal(r.seen.find((c) => c[0] === "security")[1][4], "secrets-data-key");
+});
+
+test("a malformed marker refuses and never falls back to the legacy account", () => {
+  for (const marker of ["", "not-a-uuid", `${UUID}\nextra`, `../${UUID}`]) {
+    const r = readerRig({ marker });
+    assert.throws(() => r.key(), /keychain account marker/);
+    assert.ok(!r.seen.some((c) => c[0] === "security"));
+  }
+});
+
+test("a key that is not 32 base64 bytes is refused without echoing it", () => {
+  for (const out of ["c2hvcnQ=\n", "!!!notbase64!!!\n"]) {
+    assert.throws(() => resolveKey(readerRig({ marker: UUID, out }).key), (e) => /32-byte/.test(e.message) && !e.message.includes(out.trim()));
+  }
+});
+
+test("the key never reaches a docker argument and no file-key flag exists", async () => {
+  const r = rig();
+  await r.run();
+  assert.ok(!r.calls.flat().some((a) => String(a).includes(KEY)));
   for (const f of readdirSync(new URL("../src/", import.meta.url))) {
     assert.ok(!readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8").includes("allow-file-key"));
   }
