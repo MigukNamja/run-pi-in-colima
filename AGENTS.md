@@ -76,4 +76,4 @@ An AFK run may be in flight at any moment, so an interactive session must **not 
 
 ## Related repositories
 
-- **`.scratch/cezar`** is a clone of the Cezar fork (`MigukNamja/cezar-fork`, work on branch `vito`). Anywhere inside it, follow that clone's own `AGENTS.md`. This repo's gates do not run on that clone.
+- **.scratch/cezar** is a clone of the Cezar fork (MigukNamja/cezar-fork, work on branch `vito`). Anywhere inside it, follow that clone's own `AGENTS.md`. This repo's gates do not run on that clone.
