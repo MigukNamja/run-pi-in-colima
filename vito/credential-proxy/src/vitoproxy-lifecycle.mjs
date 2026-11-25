@@ -1,0 +1,105 @@
+import { NETWORK_ALIAS, PROXY_LABEL, PROXY_LABEL_START, PROXY_PORT, VitoProxyError } from "./vitoproxy-shared.mjs";
+import { renderHandoff } from "./vitoproxy-handoff.mjs";
+
+export const HANDOFF_DIR = "/run/vitoproxy";
+export const HANDOFF_FILE = `${HANDOFF_DIR}/handoff.json`;
+export const LOG_DIR = "/var/log/vitoproxy";
+export const CA_DIR = "/ca";
+export const REAP_MIN_AGE_MS = 10 * 60 * 1000;
+
+export const names = (runId) => ({ network: `vito-net-${runId}`, container: `vito-proxy-${runId}` });
+
+function labels(now) {
+  return ["--label", `${PROXY_LABEL}=1`, "--label", `${PROXY_LABEL_START}=${Math.floor(now / 1000)}`];
+}
+
+function runArgs({ runId, image, command, caDir, logDir, now }) {
+  const { container } = names(runId);
+  return [
+    "run", "-d", "--name", container, ...labels(now),
+    "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+    "--tmpfs", `${HANDOFF_DIR}:mode=0700,size=1m`,
+    "-v", `${caDir}:${CA_DIR}:ro`,
+    "-v", `${logDir}:${LOG_DIR}`,
+    image, ...command,
+  ];
+}
+
+export function sandboxEnv() {
+  const url = `http://${NETWORK_ALIAS}:${PROXY_PORT}`;
+  return { HTTPS_PROXY: url, HTTP_PROXY: url, https_proxy: url, http_proxy: url, NODE_EXTRA_CA_CERTS: `${CA_DIR}/ca.crt` };
+}
+
+export function sandboxNetwork(runId) {
+  return names(runId).network;
+}
+
+export function startProxy({ docker, runId, image, command, caDir, logDir, grants, now = Date.now() }) {
+  if (!Array.isArray(command) || command.length === 0) throw new VitoProxyError("no proxy command");
+  if (grants.length === 0) throw new VitoProxyError("no granted secrets");
+  const { network, container } = names(runId);
+  docker(["network", "create", "--internal", ...labels(now), network]);
+  docker(runArgs({ runId, image, command, caDir, logDir, now }));
+  docker(["network", "connect", "--alias", NETWORK_ALIAS, network, container]);
+  const write = `umask 077 && cat > ${HANDOFF_FILE}.tmp && mv ${HANDOFF_FILE}.tmp ${HANDOFF_FILE}`;
+  docker(["exec", "-i", container, "sh", "-c", write], { input: renderHandoff(grants) });
+  return { network, container };
+}
+
+export function stopProxy({ docker, runId }) {
+  const { network, container } = names(runId);
+  for (const args of [["rm", "-f", container], ["network", "rm", network]]) {
+    try {
+      docker(args);
+    } catch {
+    }
+  }
+}
+
+export function withProxy(options, fn) {
+  const handle = startProxy(options);
+  const done = () => stopProxy(options);
+  let result;
+  try {
+    result = fn(handle);
+  } catch (e) {
+    done();
+    throw e;
+  }
+  if (result && typeof result.then === "function") return result.finally(done);
+  done();
+  return result;
+}
+
+function safe(docker, args) {
+  try {
+    return docker(args);
+  } catch {
+    return "";
+  }
+}
+
+function aged(docker, inspect, labelPath, id, now, minAgeMs) {
+  const out = safe(docker, [...inspect, id, "--format", `{{index ${labelPath} "${PROXY_LABEL_START}"}}`]).trim();
+  const started = Number(out);
+  return out !== "" && Number.isFinite(started) && now / 1000 - started >= minAgeMs / 1000;
+}
+
+export function reapStale({ docker, now = Date.now(), minAgeMs = REAP_MIN_AGE_MS }) {
+  const removed = [];
+  const ps = safe(docker, ["ps", "-a", "--filter", `label=${PROXY_LABEL}=1`, "--format", "{{.ID}}|{{.State}}"]);
+  for (const line of ps.split("\n").filter(Boolean)) {
+    const [id, state] = line.split("|");
+    if (state !== "running" && aged(docker, ["inspect"], ".Config.Labels", id, now, minAgeMs)) {
+      safe(docker, ["rm", "-f", id]);
+      removed.push(id);
+    }
+  }
+  const nets = safe(docker, ["network", "ls", "--filter", `label=${PROXY_LABEL}=1`, "--format", "{{.Name}}"]);
+  for (const name of nets.split("\n").filter(Boolean)) {
+    if (!aged(docker, ["network", "inspect"], ".Labels", name, now, minAgeMs)) continue;
+    safe(docker, ["network", "rm", name]);
+    removed.push(name);
+  }
+  return removed;
+}

@@ -1,0 +1,91 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { reapStale, sandboxEnv, sandboxNetwork, startProxy, stopProxy, withProxy } from "../src/vitoproxy-lifecycle.mjs";
+import { parseGrants } from "../src/vitoproxy-policy.mjs";
+
+const grants = parseGrants([{ name: "T", value: "sekret-value", hosts: ["h.test"], header: "x-t" }]);
+const base = { runId: "r1", image: "vito-proxy:dev", command: ["node", "/app/server.mjs"], caDir: "/tmp/run/ca", logDir: "/tmp/run/log", grants, now: 1_000_000 };
+
+function fakeDocker(overrides = {}) {
+  const calls = [];
+  const docker = (args, opts) => {
+    calls.push({ args, input: opts?.input });
+    if (overrides[args[0]]) return overrides[args[0]](args);
+    return "";
+  };
+  return { docker, calls };
+}
+
+test("the proxy starts on an internal network, labelled, with the alias the sandbox dials", () => {
+  const { docker, calls } = fakeDocker();
+  startProxy({ ...base, docker });
+  const [net, run, connect] = calls.map((c) => c.args);
+  assert.deepEqual(net.slice(0, 3), ["network", "create", "--internal"]);
+  assert.ok(net.includes("runpi.vitoproxy=1"));
+  assert.ok(run.includes("--read-only") && run.includes("runpi.vitoproxy=1"));
+  assert.deepEqual(connect, ["network", "connect", "--alias", "vitoproxy", "vito-net-r1", "vito-proxy-r1"]);
+  assert.ok(!run.includes("--network"), "the proxy keeps the default bridge for upstream egress");
+});
+
+test("secret values reach the container by exec stdin only, never argv or env", () => {
+  const { docker, calls } = fakeDocker();
+  startProxy({ ...base, docker });
+  for (const c of calls) {
+    assert.ok(!c.args.join(" ").includes("sekret-value"));
+    assert.ok(!c.args.includes("-e") && !c.args.includes("--env"));
+  }
+  const exec = calls.find((c) => c.args[0] === "exec");
+  assert.match(exec.input, /sekret-value/);
+  assert.match(exec.args.join(" "), /umask 077/);
+  assert.ok(calls.find((c) => c.args[0] === "run").args.includes("/run/vitoproxy:mode=0700,size=1m"));
+});
+
+test("the CA is mounted read-only and the log directory is not given to the sandbox", () => {
+  const { docker, calls } = fakeDocker();
+  startProxy({ ...base, docker });
+  const run = calls.find((c) => c.args[0] === "run").args;
+  assert.ok(run.includes("/tmp/run/ca:/ca:ro"));
+  assert.ok(run.includes("/tmp/run/log:/var/log/vitoproxy"));
+  const env = JSON.stringify(sandboxEnv());
+  assert.ok(!env.includes("/tmp/run/log") && !env.includes("sekret-value"));
+  assert.equal(sandboxNetwork("r1"), "vito-net-r1");
+  assert.equal(sandboxEnv().HTTPS_PROXY, "http://vitoproxy:3128");
+});
+
+test("a run without a command or without granted secrets refuses before touching docker", () => {
+  const { docker, calls } = fakeDocker();
+  assert.throws(() => startProxy({ ...base, docker, command: [] }), /command/);
+  assert.throws(() => startProxy({ ...base, docker, grants: [] }), /granted/);
+  assert.equal(calls.length, 0);
+});
+
+test("teardown runs when the body throws, and when it resolves", async () => {
+  const a = fakeDocker();
+  assert.throws(() => withProxy({ ...base, docker: a.docker }, () => { throw new Error("boom"); }), /boom/);
+  assert.deepEqual(a.calls.slice(-2).map((c) => c.args.slice(0, 2)), [["rm", "-f"], ["network", "rm"]]);
+  const b = fakeDocker();
+  await withProxy({ ...base, docker: b.docker }, async () => "ok");
+  assert.deepEqual(b.calls.slice(-2).map((c) => c.args.slice(0, 2)), [["rm", "-f"], ["network", "rm"]]);
+});
+
+test("teardown keeps going when the container is already gone", () => {
+  const { docker, calls } = fakeDocker({ rm: () => { throw new Error("no such container"); } });
+  stopProxy({ docker, runId: "r1" });
+  assert.equal(calls.length, 2);
+});
+
+test("the reaper removes only stopped, aged proxies and networks", () => {
+  const now = 10_000_000;
+  const { docker, calls } = fakeDocker({
+    ps: () => "old|exited\nyoung|exited\nlive|running\n",
+    inspect: (args) => (args[1] === "old" ? "1000" : String(now / 1000 - 5)),
+    network: (args) => {
+      if (args[1] === "ls") return "vito-net-old\nvito-net-young\n";
+      if (args[1] === "inspect") return args[2] === "vito-net-old" ? "1000" : String(now / 1000 - 5);
+      return "";
+    },
+  });
+  assert.deepEqual(reapStale({ docker, now }), ["old", "vito-net-old"]);
+  assert.ok(calls.some((c) => c.args.join(" ") === "rm -f old"));
+  assert.ok(!calls.some((c) => c.args.join(" ") === "rm -f live"));
+});

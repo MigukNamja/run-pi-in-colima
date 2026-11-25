@@ -1,6 +1,6 @@
 # vito/credential-proxy
 
-The Vito credential proxy is one proxy per run: it injects each secret into requests to the hosts that secret is bound to, and logs every request. It belongs to Vito (the Cezar fork), a separate implementation from `afk.sh` and `tui.sh`; nothing here changes `credential-proxy/` or reads `~/.sandcastle-secrets`. This folder is a skeleton (#1062): the vocabulary and the contract exist, the lifecycle does not yet.
+The Vito credential proxy is one proxy per run: it injects each secret into requests to the hosts that secret is bound to, and logs every request. It belongs to Vito (the Cezar fork), a separate implementation from `afk.sh` and `tui.sh`; nothing here changes `credential-proxy/` or reads `~/.sandcastle-secrets`. This folder holds the policy, the handoff, the log record and the lifecycle (#1062); the in-container proxy server and the per-run CA generation are not built yet.
 
 ## What crosses the seam
 
@@ -11,7 +11,15 @@ The Vito credential proxy is one proxy per run: it injects each secret into requ
 
 ## Interface
 
-Not yet built. `src/vitoproxy-shared.mjs` holds the vocabulary: `NETWORK_ALIAS`, `PROXY_PORT`, the two docker labels, `SECRET_SOURCE`, the accepted and refused handoff channels, `KEY_BACKEND_REQUIRED` and `VitoProxyError`. The lifecycle, config rendering and egress log arrive with the rest of #1062.
+- `vitoproxy-shared.mjs`: the vocabulary (`NETWORK_ALIAS`, `PROXY_PORT`, the two docker labels, handoff channels, `VitoProxyError`).
+- `vitoproxy-policy.mjs`: `parseGrants(list)` validates grants (exact hosts, no wildcard); `decide(grants, request, unbound)` returns `inject`, `refuse` or `pass`. A bound host must present the grant's header and scheme, else it is refused; an unbound host is refused unless the caller passes `"pass"` (`UNBOUND_DEFAULT` is `refuse`).
+- `vitoproxy-handoff.mjs`: `loadHandoff({channel, stdinText, path})` reads grants from `stdin` or a mode-0600 file it deletes after load; `env` and `argv` are refused.
+- `vitoproxy-egresslog.mjs`: `logRecord` builds one JSON line from host, port, method class, status, bytes and the secret's name, from a fixed field list, so a value or header cannot reach the log.
+- `vitoproxy-lifecycle.mjs`: `startProxy`, `stopProxy`, `withProxy` (teardown in a `finally`), `reapStale` (age-gated), `sandboxEnv`, `sandboxNetwork`; docker is injected. The proxy runs on an `--internal` per-run network plus the default bridge for upstream, takes the handoff by `docker exec -i` into a 0700 tmpfs, mounts the CA read-only and a log directory the sandbox is never given.
+
+## Mount inspection
+
+The sandbox mount table (`test/fixtures/sandbox-mounts.txt`, from `mount | grep virtiofs` in an interactive sandbox) lists the workspace, the repo `.git`, and read-only config files: `~/.cezar`, `~/.colima` and the Keychain are absent. The cezar-fork checkout at `.scratch/cezar` is inside the workspace mount, so an interactive sandbox does see it; a Vito sandbox must not bind the workspace that way (Vito sandbox story). The proxy's own bind mounts are pinned to the CA and the log directory.
 
 ## Invariants
 
@@ -28,4 +36,5 @@ Not yet built. `src/vitoproxy-shared.mjs` holds the vocabulary: `NETWORK_ALIAS`,
 ## Index
 
 - **Story**: MigukNamja/run-pi-in-colima#1062; the settings page that writes the records is MigukNamja/cezar-fork#2.
-- **Tests**: `test/vitoproxy-shared.test.mjs`.
+- **Tests**: `test/vitoproxy-*.test.mjs`.
+- **Not built**: the proxy server inside the image (CONNECT, TLS termination, the log writer) and CA generation; a live probe is a separate human step.
