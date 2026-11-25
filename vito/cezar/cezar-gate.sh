@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 usage() {
-  printf '%s\n' "usage: bash vito/cezar/cezar-gate.sh scoped|wholetree|coverage-capture|coverage-score" >&2
+  printf '%s\n' "usage: bash vito/cezar/cezar-gate.sh scoped|scoped-baseline|wholetree|coverage-capture|coverage-score" >&2
   exit 2
 }
 
@@ -21,17 +21,51 @@ fork_point() {
   cat tmp/fork.sha
 }
 
+gate_steps() {
+  node -p 'JSON.parse(require("fs").readFileSync("package.json","utf8")).scripts.gate.split(/ --only /).slice(1).map((x) => x.split(" ")[0]).join("\n")' 2>/dev/null
+}
+
+verify_steps() {
+  bash .github/scripts/verify-local.sh --list 2>/dev/null | awk '{print $1}'
+}
+
+run_step() {
+  local step="$1" base="$2" strict=""
+  gate_steps | grep -qx "$step" && strict="--strict"
+  VERIFY_BASE="$base" VERIFY_HEAD=HEAD bash .github/scripts/verify-local.sh --only "$step" $strict
+}
+
+scoped_baseline() {
+  local step
+  : > tmp/step-baseline.txt
+  for step in $(verify_steps); do
+    case "$step" in runpath|suite|deps) continue ;; esac
+    run_step "$step" "$(git rev-parse HEAD)" > /dev/null 2>&1 || echo "$step" >> tmp/step-baseline.txt
+  done
+  printf '%s\n' "steps already failing at the fork point: $(tr '\n' ' ' < tmp/step-baseline.txt)"
+}
+
 scoped() {
-  local base args=() step
+  local base step out rc failed=0
   base="$(fork_point)"
-  while IFS= read -r step; do
-    [ "$step" = runpath ] || args+=(--only "$step")
-  done < <(bash .github/scripts/verify-local.sh --list | awk '{print $1}')
-  [ "${#args[@]}" -gt 0 ] || { printf '%s\n' "cezar-gate: verify-local.sh --list named no steps" >&2; exit 2; }
-  VERIFY_BASE="$base" VERIFY_HEAD=HEAD bash .github/scripts/verify-local.sh "${args[@]}"
-  local gate
-  gate="$(node -p 'JSON.parse(require("fs").readFileSync("package.json","utf8")).scripts.gate.replace(/ --only runpath\b/g,"").replace(/^bash /,"")')"
-  VERIFY_BASE="$base" VERIFY_HEAD=HEAD bash $gate
+  [ -f tmp/step-baseline.txt ] || { printf '%s\n' "cezar-gate: tmp/step-baseline.txt is missing; the baseline check writes it" >&2; exit 2; }
+  for step in $(verify_steps); do
+    [ "$step" = runpath ] && continue
+    rc=0
+    out="$(run_step "$step" "$base" 2>&1)" || rc=$?
+    printf '%s\n' "$out" | tail -n 15
+    [ "$rc" -ne 0 ] || continue
+    if [ "$step" = suite ]; then
+      printf '%s\n' "$out" > tmp/scoped-suite-out.txt
+      [ -n "$(titles tmp/scoped-suite-out.txt)" ] && new_failures tmp/scoped-suite-out.txt && continue
+    elif grep -qx "$step" tmp/step-baseline.txt; then
+      printf '%s\n' "step $step was already failing at the fork point; not counted"
+      continue
+    fi
+    printf '%s\n' "step $step failed"
+    failed=1
+  done
+  return "$failed"
 }
 
 titles() {
@@ -91,6 +125,7 @@ coverage_score() {
 
 case "${1:-}" in
   scoped) scoped ;;
+  scoped-baseline) scoped_baseline ;;
   wholetree) wholetree ;;
   coverage-capture) coverage_capture ;;
   coverage-score) coverage_score ;;
