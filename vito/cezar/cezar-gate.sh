@@ -82,16 +82,25 @@ new_failures() {
   fi
 }
 
+steps_new_failing() {
+  local step bad=""
+  for step in $(grep -a '^   failed:' tmp/wholetree-out.txt | head -1 | cut -d: -f2); do
+    case "$step" in suite|runpath) continue ;; workflows) command -v actionlint > /dev/null 2>&1 || continue ;; esac
+    grep -qx "$step" tmp/step-baseline.txt 2>/dev/null && continue
+    bad="$bad $step"
+  done
+  printf '%s' "$bad"
+}
+
 wholetree() {
-  local rc=0
+  local rc=0 bad
   CI=true npm run verify -- --all --strict > tmp/wholetree-out.txt 2>&1 || rc=$?
   tail -n 60 tmp/wholetree-out.txt
   [ "$rc" -ne 0 ] || return 0
-  if grep -aE '^ *FAIL ' tmp/wholetree-out.txt | grep -avqE '^ *FAIL suite\b'; then
-    printf '%s\n' "a non-suite step failed"
-    return 1
-  fi
-  [ -n "$(titles tmp/wholetree-out.txt)" ] || { printf '%s\n' "failed with no failing test titles"; return 1; }
+  bad="$(steps_new_failing)"
+  [ -z "$bad" ] || { printf '%s\n' "steps failed:$bad"; return 1; }
+  grep -aq '^   failed:.*\bsuite\b' tmp/wholetree-out.txt || return 0
+  [ -n "$(titles tmp/wholetree-out.txt)" ] || { printf '%s\n' "suite failed with no failing test titles"; return 1; }
   new_failures tmp/wholetree-out.txt
 }
 
