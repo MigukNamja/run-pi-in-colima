@@ -14,7 +14,7 @@ The Cezar image is the one way Cezar (the cezar-fork, branch `vito`) runs on the
 - `cezarimage-shared.mjs`: the vocabulary (`IMAGE_NAME`, `SHA_LABEL`, `HANDOFF_PATH`, `COCKPIT_ENTRY`, `KEY_ENV_PATTERN`, `CezarImageError`).
 - `cezarimage-plan.mjs`: `requirePinnedSha(sha)`, `requireCleanTree({head, porcelain, sha})`, `buildArgs({sha, contextDir, tag})` returns the `docker build` argv (build arg, label, tag).
 - `cezarimage-build.mjs`: `prepareContext` and `buildImage({tree, sha, tag, docker, git, run})`; docker, git and the archive step are injected, and the context is removed in a `finally`.
-- `cezarimage-entry.mjs`: `checkHandoff` and `startCockpit`, the container entrypoint: it refuses an env var named like a key, token, secret or password, then a missing, loose or empty handoff, then starts `cezar serve`.
+- `cezarimage-entry.mjs`: `checkHandoff` and `startCockpit`, the container entrypoint: it refuses an env var named like a key, token, secret or password, then a missing, loose or empty handoff, then a handoff that is not a 32-byte base64 key, then starts `cezar serve` with `CEZ_HANDOFF_FILE` naming the handoff path (a path, never the key); the fork's cockpit reads it once into memory and drops the variable.
 - `Dockerfile`: two stages, copying only the pinned checkout and the two entry sources; the build is not run offline.
 
 ## Invariants
@@ -27,10 +27,10 @@ The Cezar image is the one way Cezar (the cezar-fork, branch `vito`) runs on the
 ## Error modes
 
 - Unpinned sha, dirty tree, HEAD mismatch or a failing git, archive or docker step → `CezarImageError`, exit 1, no image.
-- Key-shaped env var, or an absent, group/world-readable or empty handoff → the container exits 1 before the cockpit starts.
+- Key-shaped env var, or an absent, group/world-readable, empty or wrong-sized handoff → the container exits 1 before the cockpit starts.
 
 ## Index
 
 - **Story**: MigukNamja/run-pi-in-colima#1067; the launcher that provides the handoff is #1068.
 - **Tests**: `test/cezarimage-*.test.mjs`.
-- **Not built**: a live image build is a separate human step; how the fork's cockpit consumes the handoff file is settled with the launcher (#1068).
+- **Not built**: a live image build is a separate human step. The fork side of the handoff is `CEZ_HANDOFF_FILE` (`packages/cezar/src/workspace/secret-handoff.ts`, branch `work/issue-4-handoff` of the cezar-fork); the file is a read-only mount owned by the container uid, so it stays readable to the cockpit's children until the container ends, and only the path is withheld from them (#1077).
