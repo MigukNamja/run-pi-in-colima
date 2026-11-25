@@ -151,7 +151,7 @@ test("#384: shipmanifest_service_source names each module's source root for eith
     assert.equal(
       r.stdout,
       [
-        ...EXPECTED_AFK_MODULES.map((m, i) => `${m} ${["afk-run", "afk-run", "afk-run", ...Array(20).fill("credential-proxy"), "vmguard", "vmguard", ...Array(EXPECTED_AFK_MODULES.length - 23).fill("afk-run")][i]}`),
+        ...EXPECTED_AFK_MODULES.map((m, i) => `${m} ${["afk-run", "afk-run", "afk-run", ...Array(21).fill("credential-proxy"), "vmguard", "vmguard", ...Array(EXPECTED_AFK_MODULES.length - 26).fill("afk-run")][i]}`),
         ...BROKER_MODULES.map((m) => `${m} herdr`),
         ...LADDER_MODULES.map((m) => `${m} herdr`),
         "herdr/herdr-ladder.mjs herdr",
