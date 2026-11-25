@@ -14,11 +14,10 @@ tail_log() {
 }
 
 wait_for() {
-  local url="$1" name="$2" pid="$3" log="$4" i
+  local url="$1" name="$2" pid="$3" log="$4" i code
   for i in $(seq 1 120); do
-    if curl -fsS -o /dev/null --max-time 1 "$url" 2>/dev/null; then
-      return 0
-    fi
+    code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 1 "$url" 2>/dev/null || true)"
+    case "$code" in 000|"") ;; *) return 0 ;; esac
     if ! kill -0 "$pid" 2>/dev/null; then
       tail_log "$log"
       vito_die "$name exited before answering $url"
