@@ -1,0 +1,99 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { existsSync, mkdtempSync, readdirSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join, relative } from "node:path";
+import { spawnSync } from "node:child_process";
+import { defaultRunDir, generateRunCa, removeRunCa } from "../src/vitoproxy-ca.mjs";
+import { withProxyCa } from "../src/vitoproxy-run.mjs";
+import { mintLeaf } from "../src/vitoproxy-leaf.mjs";
+import { sandboxEnv } from "../src/vitoproxy-lifecycle.mjs";
+import { parseGrants } from "../src/vitoproxy-policy.mjs";
+
+const HAS_OPENSSL = spawnSync("openssl", ["version"]).status === 0;
+const opts = { skip: !HAS_OPENSSL && "openssl absent" };
+const grants = parseGrants([{ name: "T", value: "v", hosts: ["api.one.test"], header: "x-a" }]);
+const base = () => mkdtempSync(join(tmpdir(), "vitorun-"));
+
+function fakeProc() {
+  const p = new EventEmitter();
+  p.pid = 4242;
+  p.killed = [];
+  p.kill = (pid, sig) => p.killed.push([pid, sig]);
+  return p;
+}
+
+const recorder = () => {
+  const calls = [];
+  return { calls, docker: (args) => { calls.push(args); return ""; } };
+};
+
+function run(extra, fn) {
+  const rec = recorder();
+  const baseDir = base();
+  const result = withProxyCa({ docker: rec.docker, runId: "r1", image: "img", command: ["x"], logDir: "/tmp/l", grants, baseDir, ...extra }, fn);
+  return { rec, baseDir, result };
+}
+
+test("the default run directory is under the home directory, never the macOS temp directory", () => {
+  assert.equal(defaultRunDir({}), join(homedir(), ".vito-run"));
+  assert.equal(defaultRunDir({ VITO_RUN_DIR: "/x/y" }), "/x/y");
+  assert.ok(!relative(homedir(), defaultRunDir({})).startsWith(".."));
+});
+
+test("a leaf minted from the run CA verifies for a granted host and not for another", opts, () => {
+  const baseDir = base();
+  const ca = generateRunCa({ runId: "r1", grants, baseDir });
+  const caCert = join(ca.proxyDir, "ca.crt");
+  const verify = (host) => {
+    const leaf = mintLeaf({ host, caCert, caKey: join(ca.proxyDir, "ca.key") });
+    const dir = mkdtempSync(join(tmpdir(), "vitoleafv-"));
+    const path = join(dir, "leaf.crt");
+    spawnSync("sh", ["-c", `cat > ${path}`], { input: leaf.cert });
+    return spawnSync("openssl", ["verify", "-CAfile", caCert, path], { encoding: "utf8" }).status;
+  };
+  assert.equal(verify("api.one.test"), 0);
+  assert.notEqual(verify("evil.test"), 0);
+  removeRunCa(ca);
+});
+
+test("the proxy gets the CA's proxy directory and the sandbox is handed the cert-only directory", opts, async () => {
+  const { rec, baseDir, result } = run({}, (h) => ({ mount: h.sandboxMount, dir: h.sandboxCaDir, env: h.env, files: readdirSync(h.sandboxCaDir) }));
+  const seen = await result;
+  assert.deepEqual(seen.files, ["ca.crt"]);
+  assert.ok(seen.mount.endsWith(":/ca:ro"));
+  const mounts = rec.calls.flatMap((a) => a.flatMap((v, i) => (a[i - 1] === "-v" ? [v] : [])));
+  assert.ok(mounts.some((m) => m.includes("/proxy:/ca:ro")));
+  assert.ok(!mounts.some((m) => m.includes("/sandbox")));
+  assert.ok(!existsSync(seen.dir));
+  assert.deepEqual(readdirSync(baseDir), []);
+});
+
+test("the CA is removed when the work throws and when startProxy throws", opts, async () => {
+  const a = run({}, () => { throw new Error("boom"); });
+  await assert.rejects(a.result, /boom/);
+  assert.deepEqual(readdirSync(a.baseDir), []);
+  const b = run({ command: [] }, () => 1);
+  await assert.rejects(b.result, /no proxy command/);
+  assert.deepEqual(readdirSync(b.baseDir), []);
+});
+
+test("SIGINT removes the CA and the proxy, then re-raises the signal", opts, async () => {
+  const proc = fakeProc();
+  let release;
+  const { rec, baseDir, result } = run({ proc }, () => new Promise((r) => { release = r; }));
+  await new Promise((r) => setTimeout(r, 20));
+  proc.emit("SIGINT");
+  assert.deepEqual(readdirSync(baseDir), []);
+  assert.ok(rec.calls.some((a) => a[0] === "rm"));
+  assert.deepEqual(proc.killed, [[4242, "SIGINT"]]);
+  assert.equal(proc.listenerCount("SIGINT"), 0);
+  release();
+  await result;
+});
+
+test("the sandbox env trusts the run CA for Node and for curl, git and python clients", () => {
+  const env = sandboxEnv();
+  for (const k of ["NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "CURL_CA_BUNDLE", "GIT_SSL_CAINFO", "REQUESTS_CA_BUNDLE"]) assert.equal(env[k], "/ca/ca.crt");
+});

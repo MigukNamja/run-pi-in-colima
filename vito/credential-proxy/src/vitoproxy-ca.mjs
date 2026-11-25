@@ -1,10 +1,12 @@
 import { chmodSync, readFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { VitoProxyError } from "./vitoproxy-shared.mjs";
 
 const HOST_LABEL = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/;
+
+export const defaultRunDir = (env = process.env) => env.VITO_RUN_DIR || join(homedir(), ".vito-run");
 
 export const defaultOpenssl = (args) => execFileSync("openssl", args, { stdio: ["ignore", "pipe", "pipe"] });
 
@@ -34,6 +36,11 @@ export function renderCaConfig(hosts, runId) {
   ].join("\n");
 }
 
+function assertConstrained(openssl, cert) {
+  const text = String(openssl(["x509", "-in", cert, "-noout", "-text"]) ?? "");
+  if (!/Name Constraints/i.test(text)) throw new VitoProxyError("this openssl did not honour the CA name constraints; use OpenSSL 3 or a LibreSSL that supports nameConstraints in the config");
+}
+
 function assertOutside(dir, forbiddenRoots) {
   const real = resolve(dir);
   for (const root of forbiddenRoots) {
@@ -47,9 +54,10 @@ function private700(path) {
   chmodSync(path, 0o700);
 }
 
-export function generateRunCa({ runId, grants, baseDir = tmpdir(), forbiddenRoots = [], openssl = defaultOpenssl, days = 1 }) {
+export function generateRunCa({ runId, grants, baseDir = defaultRunDir(), forbiddenRoots = [], openssl = defaultOpenssl, days = 1 }) {
   const hosts = caHosts(grants);
   assertOutside(baseDir, forbiddenRoots);
+  mkdirSync(baseDir, { recursive: true, mode: 0o700 });
   const root = mkdtempSync(join(baseDir, `vito-ca-${runId}-`));
   chmodSync(root, 0o700);
   assertOutside(root, forbiddenRoots);
@@ -64,6 +72,7 @@ export function generateRunCa({ runId, grants, baseDir = tmpdir(), forbiddenRoot
     const cert = join(proxyDir, "ca.crt");
     openssl(["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", String(days), "-config", conf, "-keyout", key, "-out", cert]);
     if (!existsSync(key) || !existsSync(cert)) throw new VitoProxyError("CA generation produced no key and cert");
+    assertConstrained(openssl, cert);
     chmodSync(key, 0o600);
     const publicCert = join(sandboxDir, "ca.crt");
     writeFileSync(publicCert, readFileSync(cert), { mode: 0o644 });

@@ -28,7 +28,11 @@ function runArgs({ runId, image, command, caDir, logDir, now }) {
 
 export function sandboxEnv() {
   const url = `http://${NETWORK_ALIAS}:${PROXY_PORT}`;
-  return { HTTPS_PROXY: url, HTTP_PROXY: url, https_proxy: url, http_proxy: url, NODE_EXTRA_CA_CERTS: `${CA_DIR}/ca.crt` };
+  const ca = `${CA_DIR}/ca.crt`;
+  return {
+    HTTPS_PROXY: url, HTTP_PROXY: url, https_proxy: url, http_proxy: url,
+    NODE_EXTRA_CA_CERTS: ca, SSL_CERT_FILE: ca, CURL_CA_BUNDLE: ca, GIT_SSL_CAINFO: ca, REQUESTS_CA_BUNDLE: ca,
+  };
 }
 
 export function sandboxNetwork(runId) {

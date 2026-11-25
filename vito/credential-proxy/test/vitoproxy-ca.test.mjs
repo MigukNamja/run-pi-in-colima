@@ -15,6 +15,7 @@ const grants = parseGrants([
 let serial = 0;
 function fakeOpenssl(seen = []) {
   return (args) => {
+    if (args[0] === "x509") return "X509v3 Name Constraints: critical";
     const at = (flag) => args[args.indexOf(flag) + 1];
     seen.push({ args, config: readFileSync(at("-config"), "utf8") });
     serial += 1;
