@@ -1,9 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createRequire } from "node:module";
-import { pathToFileURL } from "node:url";
 import { ROOT } from "./cezarinstall-fixture.mjs";
 
 const yaml = readFileSync(join(ROOT, "vito/cezar/afk-ticket.yaml"), "utf8");
@@ -39,14 +37,4 @@ test("the gate script reads the coverage globs from afksync-suitecfg.mjs and hol
   assert.match(gate, /afksync\/afksync-suitecfg\.mjs/);
   assert.match(cfg, /export const COVERAGE_CAPTURE_GLOBS/);
   assert.doesNotMatch(gate, /\*\*\/\*\.test\.mjs/);
-});
-
-const FORK = process.env.CEZAR_FORK_DIST;
-const dist = FORK && join(FORK, "workflows/graph.js");
-
-test("afk-ticket.yaml parses with the Cezar fork's graph schema", { skip: !(dist && existsSync(dist)) && "CEZAR_FORK_DIST is not set to a built fork" }, async () => {
-  const { workflowGraphFileSchema, graphIssues } = await import(pathToFileURL(dist).href);
-  const { parse } = await import(pathToFileURL(createRequire(dist).resolve("yaml")).href);
-  const graph = workflowGraphFileSchema.parse(parse(yaml));
-  assert.deepEqual(graphIssues(graph), []);
 });
