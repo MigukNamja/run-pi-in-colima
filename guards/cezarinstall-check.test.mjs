@@ -1,0 +1,95 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { INSTALL, PINS, ROOT, isolatedPath, makeFixture, run, stub } from "./cezarinstall-fixture.mjs";
+
+function installed() {
+  const fx = makeFixture();
+  const r = run(fx, []);
+  assert.equal(r.status, 0, r.out + r.err);
+  return fx;
+}
+
+test("--check passes on a complete fixture and prints each tool with its pin", () => {
+  const fx = installed();
+  const r = run(fx, ["--check"]);
+  assert.equal(r.status, 0, r.out + r.err);
+  assert.match(r.out, new RegExp(`ok\\s+gitleaks\\s.*pin ${PINS.gitleaks.replaceAll(".", "\\.")}`));
+  assert.match(r.out, new RegExp(`ok\\s+repowise\\s.*pin ${PINS.repowise.replaceAll(".", "\\.")}`));
+  for (const name of ["gh", "jq", "git", "node", "bash", "libs", "esbuild", "memory", "script"]) assert.match(r.out, new RegExp(`ok\\s+${name}\\b`));
+});
+
+test("--check names every piece removed from the fixture and exits non-zero", () => {
+  const cases = [
+    ["vito/cezar/cezar-gate.sh", /missing\s+script\s+vito\/cezar\/cezar-gate\.sh/],
+    ["afk-run/src/freeidsscope.mjs", /missing\s+script\s+afk-run\/src\/freeidsscope\.mjs/],
+    ["harness/lib/v8tolcov.mjs", /missing\s+script\s+harness\/lib\/v8tolcov\.mjs/],
+    ["harness/lib/capturedefect.mjs", /missing\s+script\s+harness\/lib\/capturedefect\.mjs/],
+    [".github/scripts", /missing\s+script\s+\.github\/scripts\//],
+    ["node_modules/.bin/esbuild", /missing\s+esbuild/],
+    ["node_modules/.package-lock.json", /missing\s+libs/],
+    [".ai/cezar/workflows/afk-ticket.yaml", /missing\s+workflow/],
+  ];
+  for (const [path, expected] of cases) {
+    const fx = installed();
+    rmSync(join(fx.target, path), { recursive: true, force: true });
+    const r = run(fx, ["--check"]);
+    assert.equal(r.status, 1, path);
+    assert.match(r.out, expected, path);
+  }
+  for (const name of ["gitleaks", "repowise", "gh", "jq"]) {
+    const fx = installed();
+    rmSync(join(fx.bin, name));
+    const r = run(fx, ["--check"], { PATH: isolatedPath(fx) });
+    assert.equal(r.status, 1, name);
+    assert.match(r.out, new RegExp(`missing\\s+${name}\\b`), name);
+  }
+});
+
+test("a tool whose version differs from the pin read from Dockerfile.afk.tpl is a gap", () => {
+  const fx = installed();
+  stub(fx.bin, "gitleaks", "echo 0.0.1");
+  stub(fx.bin, "repowise", 'echo "repowise, version 0.0.1"');
+  const r = run(fx, ["--check"]);
+  assert.equal(r.status, 1);
+  assert.match(r.out, new RegExp(`missing\\s+gitleaks.*pin ${PINS.gitleaks.replaceAll(".", "\\.")}`));
+  assert.match(r.out, new RegExp(`missing\\s+repowise.*pin ${PINS.repowise.replaceAll(".", "\\.")}`));
+});
+
+test("the installer carries no pinned version or digest of its own", () => {
+  const files = [INSTALL, ...readdirSync(join(ROOT, "vito/cezar/lib")).map((f) => join(ROOT, "vito/cezar/lib", f))];
+  const gl = readFileSync(join(ROOT, "bin/lib/gitleakspin.sh"), "utf8");
+  const digests = [...gl.matchAll(/^GITLEAKS_SHA256_\w+=(\S+)$/gm)].map((m) => m[1]);
+  for (const f of files) {
+    const text = readFileSync(f, "utf8");
+    for (const lit of [PINS.gitleaks, PINS.repowise, ...digests]) assert.ok(!text.includes(lit), `${f} copies ${lit}`);
+    assert.doesNotMatch(text, /\b(?:2\.38|4\.2)\b/, `${f} copies a minimum version`);
+  }
+});
+
+test("memory, node major and the proxy warning are probed", () => {
+  const fx = installed();
+  writeFileSync(join(fx.base, "meminfo"), "MemAvailable:   4000000 kB\n");
+  assert.match(run(fx, ["--check"]).out, /missing\s+memory/);
+  writeFileSync(join(fx.base, "meminfo"), "MemAvailable:   16000000 kB\n");
+  stub(fx.bin, "node", `case "$1" in -p) echo ${Number(PINS.node) - 1}.0.0 ;; -e) echo "(node) [UNDICI-EHPA] Warning" >&2 ;; esac`);
+  const r = run(fx, ["--check"]);
+  assert.match(r.out, /missing\s+node\s/);
+  assert.match(r.out, /missing\s+node-proxy/);
+  stub(fx.bin, "node", `case "$1" in -p) echo ${PINS.node}.0.0 ;; -e) echo "(node) [UNDICI-EHPA] Warning" >&2 ;; esac`);
+  assert.match(run(fx, ["--check"]).out, /missing\s+node-proxy/);
+});
+
+test("a denied unshare is a warning and does not fail --check", () => {
+  const fx = installed();
+  stub(fx.bin, "unshare", "exit 1");
+  const r = run(fx, ["--check"]);
+  assert.equal(r.status, 0, r.out + r.err);
+  assert.match(r.out, /warn\s+unshare/);
+});
+
+test("an unknown flag is a usage error", () => {
+  const fx = makeFixture();
+  assert.equal(run(fx, ["--bogus"]).status, 2);
+});

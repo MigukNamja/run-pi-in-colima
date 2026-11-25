@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+VITO_ROOT="$(cd "$HERE/../.." && pwd -P)"
+
+usage() {
+  printf '%s\n' "usage: bash vito/cezar/install.sh [--check] <target-repo>" >&2
+  exit 2
+}
+
+mode=install
+TARGET=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --check) mode=check ;;
+    -*) usage ;;
+    *) [ -z "$TARGET" ] || usage; TARGET="$1" ;;
+  esac
+  shift
+done
+[ -n "$TARGET" ] || usage
+[ -d "$TARGET" ] || { printf '%s\n' "install: $TARGET is not a directory" >&2; exit 2; }
+TARGET="$(cd "$TARGET" && pwd -P)"
+
+. "$VITO_ROOT/bin/lib/gitleakspin.sh"
+. "$VITO_ROOT/bin/lib/repowisepin.sh"
+. "$HERE/lib/report.sh"
+. "$HERE/lib/probes.sh"
+. "$HERE/lib/scripts.sh"
+. "$HERE/lib/setup.sh"
+
+export PATH="${CEZAR_BIN_DIR:-$HOME/.local/bin}:$PATH"
+
+run_checks() {
+  check_workflow
+  check_pinned gitleaks "$GITLEAKS_VERSION" version
+  check_pinned repowise "$(repowise_pin)"
+  check_plain gh
+  check_plain jq
+  check_git
+  check_node
+  check_bash
+  check_libs
+  check_esbuild
+  check_memory
+  check_proxy_warning
+  check_unshare
+  check_scripts
+}
+
+if [ "$mode" = install ]; then
+  install_workflow
+  install_gitleaks
+  install_repowise
+  install_libs
+fi
+
+run_checks
+if [ "$MISSING" -gt 0 ]; then
+  printf '%s\n' "$MISSING gap(s) found" >&2
+  exit 1
+fi
+printf '%s\n' "all ok"

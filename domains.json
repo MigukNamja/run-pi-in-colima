@@ -375,7 +375,7 @@
     },
     {
       "name": "vito-cezar",
-      "purpose": "the Vito shim that adapts Cezar to AFK's per-ticket flow: the tracked workflow and its gate script",
+      "purpose": "the Vito shim that adapts Cezar to AFK's per-ticket flow: the tracked workflow, its gate script and the sandbox installer",
       "paths": [
         "vito/cezar/"
       ],
@@ -383,7 +383,7 @@
       "suite": [],
       "requires": [],
       "contracts": [],
-      "contractlessBecause": "a shim of tracked files the Cezar installer copies and calls; no other domain imports or spawns anything in it",
+      "contractlessBecause": "a shim of tracked files the Cezar installer copies and calls; no other domain imports or spawns anything in it, and its pins run from guards/",
       "renderInputs": []
     }
   ]
