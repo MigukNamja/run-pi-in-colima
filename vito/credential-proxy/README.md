@@ -1,6 +1,6 @@
 # vito/credential-proxy
 
-The Vito credential proxy is one proxy per run: it injects each secret into requests to the hosts that secret is bound to, and logs every request. It belongs to Vito (the Cezar fork), a separate implementation from `afk.sh` and `tui.sh`; nothing here changes `credential-proxy/` or reads `~/.sandcastle-secrets`. This folder holds the policy, the handoff, the log record and the lifecycle (#1062); the in-container proxy server and the per-run CA generation are not built yet.
+The Vito credential proxy is one proxy per run: it injects each secret into requests to the hosts that secret is bound to, and logs every request. It belongs to Vito (the Cezar fork), a separate implementation from `afk.sh` and `tui.sh`; nothing here changes `credential-proxy/` or reads `~/.sandcastle-secrets`. This folder holds the policy, the handoff, the log record and the lifecycle (#1062); the in-container proxy server is #1063; the per-run CA generation is not built yet.
 
 ## What crosses the seam
 
@@ -15,6 +15,9 @@ The Vito credential proxy is one proxy per run: it injects each secret into requ
 - `vitoproxy-policy.mjs`: `parseGrants(list)` validates grants (exact hosts, no wildcard); `decide(grants, request, unbound)` returns `inject`, `refuse` or `pass`. A bound host must present the grant's header and scheme, else it is refused; an unbound host is refused unless the caller passes `"pass"` (`UNBOUND_DEFAULT` is `refuse`).
 - `vitoproxy-handoff.mjs`: `loadHandoff({channel, stdinText, path})` reads grants from `stdin` or a mode-0600 file it deletes after load; `env` and `argv` are refused.
 - `vitoproxy-egresslog.mjs`: `logRecord` builds one JSON line from host, port, method class, status, bytes and the secret's name, from a fixed field list, so a value or header cannot reach the log.
+- `vitoproxy-main.mjs`: the container entry. It waits for the handoff file the lifecycle writes after start, then `startServer` loads it (absent, malformed or wrong mode refuses, exit 1) and listens on `PROXY_PORT`.
+- `vitoproxy-server.mjs` / `vitoproxy-forward.mjs`: `createProxy` serves proxy-style HTTP and `CONNECT`. A `CONNECT` to a bound host is terminated with a leaf certificate (`vitoproxy-leaf.mjs`, minted by `openssl` from `/ca/ca.crt` and `/ca/ca.key`) and each inner request goes through `decide`; an unbound `CONNECT` is refused or, under `pass`, tunnelled blind. A bound host over cleartext is refused (`cleartext-injection`), never injected. A refusal is a 403 JSON body naming the reason and host, never a value. Every request appends one `logRecord` line to `/var/log/vitoproxy/requests.log`.
+- `image/Dockerfile`: node plus `openssl`, copying `src/` only; the build is not run offline.
 - `vitoproxy-lifecycle.mjs`: `startProxy`, `stopProxy`, `withProxy` (teardown in a `finally`), `reapStale` (age-gated), `sandboxEnv`, `sandboxNetwork`; docker is injected. The proxy runs on an `--internal` per-run network plus the default bridge for upstream, takes the handoff by `docker exec -i` into a 0700 tmpfs, mounts the CA read-only and a log directory the sandbox is never given.
 
 ## Mount inspection
@@ -37,4 +40,4 @@ The sandbox mount table (`test/fixtures/sandbox-mounts.txt`, from `mount | grep 
 
 - **Story**: MigukNamja/run-pi-in-colima#1062; the settings page that writes the records is MigukNamja/cezar-fork#2.
 - **Tests**: `test/vitoproxy-*.test.mjs`.
-- **Not built**: the proxy server inside the image (CONNECT, TLS termination, the log writer) and CA generation; a live probe is a separate human step.
+- **Not built**: CA generation (the server expects `ca.crt` and `ca.key` in `/ca`, and the sandbox should be given the certificate alone); an image build and a live probe are separate human steps.

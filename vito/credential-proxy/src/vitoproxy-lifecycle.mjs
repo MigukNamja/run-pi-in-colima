@@ -19,6 +19,7 @@ function runArgs({ runId, image, command, caDir, logDir, now }) {
     "run", "-d", "--name", container, ...labels(now),
     "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
     "--tmpfs", `${HANDOFF_DIR}:mode=0700,size=1m`,
+    "--tmpfs", "/tmp:mode=1777,size=16m",
     "-v", `${caDir}:${CA_DIR}:ro`,
     "-v", `${logDir}:${LOG_DIR}`,
     image, ...command,
