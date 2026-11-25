@@ -50,6 +50,6 @@ test("waitForHandoff returns once the file lands and gives up after the timeout"
 test("the image runs the server as its command, carries openssl and copies only src", () => {
   const df = readFileSync(new URL("../../image/Dockerfile", import.meta.url), "utf8");
   assert.match(df, /apk add --no-cache openssl/);
-  assert.match(df, /CMD \["node", "src\/vitoproxy-main\.mjs"\]/);
+  assert.match(df, /CMD \["node", "src\/vitoproxy\/vitoproxy-main\.mjs"\]/);
   assert.deepEqual(df.match(/^COPY .*/gm), ["COPY src/ ./src/"]);
 });
