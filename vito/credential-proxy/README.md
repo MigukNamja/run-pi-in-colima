@@ -26,7 +26,9 @@ The Vito credential proxy is one proxy per run: it injects each secret into requ
 
 ## Mount inspection
 
-The sandbox mount table (`test/fixtures/sandbox-mounts.txt`, from `mount | grep virtiofs` in an interactive sandbox) lists the workspace, the repo `.git`, and read-only config files: `~/.cezar`, `~/.colima` and the Keychain are absent. The cezar-fork checkout at `.scratch/cezar` is inside the workspace mount, so an interactive sandbox does see it; a Vito sandbox must not bind the workspace that way (Vito sandbox story). The proxy's own bind mounts are pinned to the CA and the log directory.
+The sandbox mount table (`test/fixtures/sandbox-mounts.txt`, from `mount | grep virtiofs` in an interactive sandbox) lists the workspace, the repo `.git`, and read-only config files: `~/.cezar`, `~/.colima` and the Keychain are absent. The cezar-fork checkout at `.scratch/cezar` is inside the workspace mount, so an interactive sandbox does see it; a Vito sandbox must not bind the workspace that way. The proxy's own bind mounts are pinned to the CA and the log directory.
+
+- `vitoproxy-sandbox.mjs`: `sandboxMounts({workspace, sandboxCaDir, forbidden})` renders the Vito sandbox's bind mounts as an explicit two-entry list (the workspace read-write, the public CA read-only) and throws `VitoProxyError` for any source that is, contains or sits under `~/.cezar`, `~/.colima`, `~/Library/Keychains`, `~/.sandcastle-secrets`, a caller-named root (the proxy's CA key and log directories), or a `.scratch/cezar` checkout inside the workspace. Decision (#1066): the cezar-fork checkout is hidden from a Vito sandbox; point `workspace` at a tree that does not contain it. The launcher (#1068) and the Cezar container use the same pin.
 
 ## Invariants
 
