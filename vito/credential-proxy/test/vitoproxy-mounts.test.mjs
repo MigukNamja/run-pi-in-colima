@@ -18,7 +18,7 @@ test("the proxy's own bind mounts name neither the Cezar store, the cezar-fork c
   for (const m of mounts) for (const f of FORBIDDEN) assert.ok(!m.includes(f), `${m} names ${f}`);
 });
 
-test("the recorded sandbox mount table shows no Cezar store, (the cezar-fork checkout rides in the workspace mount, a follow-up for the Vito sandbox flavor)", () => {
+test("the recorded sandbox mount table shows no Cezar store", () => {
   const table = readFileSync(new URL("./fixtures/sandbox-mounts.txt", import.meta.url), "utf8").split("\n").filter(Boolean);
   const targets = table.map((l) => l.split(" ")[0]);
   assert.ok(targets.includes("/home/agent/workspace"));
