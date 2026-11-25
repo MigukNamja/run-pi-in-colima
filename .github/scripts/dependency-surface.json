@@ -4,14 +4,12 @@
   "remedy": "open a human install ticket (ready-for-human), land it from the terminal, rebuild the image, then unblock the dependent story with Blocked by",
   "paths": [
     { "path": "package-lock.json", "reason": "the root lockfile — any change decides what the host installs" },
-    { "path": "vito/front-end/package-lock.json", "reason": "the front-end lockfile — any change decides what the image bakes" },
     { "path": ".github/scripts/run-download-allowlist.json", "reason": "the run-download allowlist — a session that can add an entry excuses its own fetch" },
     { "path": "guards/rundownloads.test.mjs", "reason": "the guard over the run-download allowlist — the anchor outside the edit surface" },
     { "path": ".github/scripts/dependency-surface.json", "reason": "this set — a session that can delete an entry can then edit the path it protected" },
     { "path": ".github/scripts/humanonlygate.mjs", "reason": "the enforcer of this set — whoever can edit the gate can disable it" }
   ],
   "manifests": [
-    { "path": "package.json", "keys": ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "overrides", "engines", "packageManager"], "reason": "the root manifest — its dependency keys decide what is installed; scripts stay editable" },
-    { "path": "vito/front-end/package.json", "keys": ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "overrides", "engines", "packageManager"], "reason": "the front-end manifest — its dependency keys decide what the image bakes; scripts stay editable" }
+    { "path": "package.json", "keys": ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "overrides", "engines", "packageManager"], "reason": "the root manifest — its dependency keys decide what is installed; scripts stay editable" }
   ]
 }

@@ -104,8 +104,6 @@ RUN set -e; \
     printf '%s\n' "$AFK_LOCK_SHA" > /opt/afk-deps/lockfile-sha256; \
     cd /; rm -rf /tmp/afk-bake /tmp/npm-cache-afk
 
-__FRONTEND_BAKE__
-
 RUN apt-get update \
   && apt-get install -y --no-install-recommends \
        unzip fonts-liberation libnspr4 libnss3 libatk1.0-0 libdbus-1-3 libxcomposite1 libxdamage1 \

@@ -80,14 +80,8 @@
       "errtrap": {
         "loc_per_fn": 10
       },
-      "fail": {
-        "loc_per_fn": 1
-      },
       "forward": {
         "loc_per_fn": 15
-      },
-      "frontend": {
-        "loc_per_fn": 12
       },
       "generated": {
         "loc_per_fn": 10
@@ -149,9 +143,6 @@
       "modelsfile": {
         "loc_per_fn": 13
       },
-      "net": {
-        "loc_per_fn": 9
-      },
       "nodedeps": {
         "loc_per_fn": 11
       },
@@ -187,9 +178,6 @@
       },
       "probe": {
         "loc_per_fn": 11
-      },
-      "proc": {
-        "loc_per_fn": 27
       },
       "providerdoc": {
         "loc_per_fn": 16
@@ -254,9 +242,6 @@
       "sentences": {
         "loc": 8
       },
-      "servers": {
-        "loc_per_fn": 11
-      },
       "shipgate": {
         "loc_per_fn": 13
       },
@@ -317,14 +302,8 @@
       "tuirender": {
         "loc_per_fn": 17
       },
-      "ui": {
-        "loc_per_fn": 16
-      },
       "value": {
         "loc_per_fn": 14
-      },
-      "vito": {
-        "loc": 79
       },
       "wire": {
         "loc_per_fn": 16

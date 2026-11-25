@@ -32,7 +32,7 @@ const EXPECTED_SHIPPED = [
   "bin/lib/envchecklib/proxygate.sh",
   "bin/lib/envchecklib/agreement.sh",
   "bin/lib/herdrrelease.sh", "bin/lib/repowisepin.sh",
-  "bin/lib/image/imagebuild.sh", "bin/lib/image/imagebuildlib/build.sh", "bin/lib/image/imagebuildlib/smoke.sh", "bin/lib/image/imagebuildlib/pistate.sh", "bin/lib/image/imagebuildlib/frontend.sh",
+  "bin/lib/image/imagebuild.sh", "bin/lib/image/imagebuildlib/build.sh", "bin/lib/image/imagebuildlib/smoke.sh", "bin/lib/image/imagebuildlib/pistate.sh",
   "bin/lib/image/pimirror.sh", "bin/lib/image/pimirrorlib/stamp.sh", "bin/lib/image/pimirrorlib/pkg.sh", "bin/lib/image/pimirrorlib/drift.sh", "bin/lib/image/pimirrorlib/refresh.sh",
   "bin/lib/nodedeps.sh",
   "bin/lib/platform.sh",

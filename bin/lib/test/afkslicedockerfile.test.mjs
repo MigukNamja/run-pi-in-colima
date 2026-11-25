@@ -18,22 +18,6 @@ test("#127: Dockerfile.afk renders byte-identical to the frozen golden — the u
   }
 });
 
-test("#611: a repo with no front end renders no front-end bake stage — the installer provisions it, so it cannot COPY a path the repo never had", () => {
-  const repo = fixtureRepo({ frontEnd: false });
-  try {
-    const { r } = runPhase(repo);
-    assert.equal(r.status, 0, `the phase must provision a front-end-less repo: ${r.stderr}`);
-    const df = readFileSync(join(repo, ".sandcastle", "Dockerfile.afk"), "utf8");
-    assert.doesNotMatch(df, /vito\/front-end/, "a front-end-less repo's Dockerfile must name no vito/front-end path — docker COPY fails the whole provisioning on a missing source");
-    assert.doesNotMatch(df, /fe-bake|\.vito-front-end-lockfile-sha256/, "the bake stage's RUN, scratch dir and marker all leave with the stage");
-    assert.match(df, /^RUN npm install -g @earendil-works\/pi-coding-agent@9\.9\.9$/m, "the rest of the render stands");
-    assert.match(df, /^RUN mkdir -p \/home\/agent\/\.pi\/agent /m, "the instructions after the stage stand");
-    assert.doesNotMatch(df, /__[A-Z_]+__/, "no placeholder may survive the front-end-less render");
-  } finally {
-    rmSync(repo, { recursive: true, force: true });
-  }
-});
-
 test("#127: the tpl renders to the golden through the frozen pin value (render path parity)", () => {
   const out = join(tmpdir(), "afkslice-parity-" + process.pid + ".rendered");
   const r = spawnSync(

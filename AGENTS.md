@@ -73,3 +73,7 @@ An AFK run may be in flight at any moment, so an interactive session must **not 
 - **Side worktrees live inside the workspace mount**, under `.scratch/` or `tmp/` — never beside it (`/home/agent/ws-<n>`) nor under .sandcastle/worktrees/. Only the workspace is a virtiofs mount; an overlay worktree is wiped by a restart, then pruned by sandcastle.
 - If the preflight refuses, follow the repair it names on stderr (`bash bin/lib/afksync.sh --preflight`): commit, stash, or discard — never mid-merge, never force.
 - Pi session transcripts land in `.sandcastle/pi-sessions/`, machine-local and gitignored — read them to reconstruct a session, quote findings into ticket comments.
+
+## Related repositories
+
+- **`.scratch/cezar`** is a clone of the Cezar fork (`MigukNamja/cezar-fork`, work on branch `vito`). Anywhere inside it, follow that clone's own `AGENTS.md`. This repo's gates do not run on that clone.

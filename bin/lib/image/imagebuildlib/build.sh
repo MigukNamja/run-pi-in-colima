@@ -58,3 +58,12 @@ image_build_maybe_forced() {
 image_hash_write() {
   printf '%s\n' "$2" > "$1"
 }
+
+image_label_stamp() {
+  local img="$1" baked="$2" label="$3" cid
+  cid="$(docker create --pull=never "$img")" \
+    || { printf 'ERROR: stamping %s onto %s failed — docker create refused; relaunch retries the stamp (bin/afk.sh).\n' "$label" "$img" >&2; return 1; }
+  docker commit --change "LABEL $label=$baked" "$cid" "$img" >/dev/null \
+    || { docker rm -f "$cid" >/dev/null 2>&1; printf 'ERROR: stamping %s onto %s failed — see the docker output above; relaunch retries the stamp (bin/afk.sh).\n' "$label" "$img" >&2; return 1; }
+  docker rm -f "$cid" >/dev/null 2>&1 || true
+}

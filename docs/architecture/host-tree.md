@@ -19,7 +19,6 @@ The surface is held in lockstep by the coverage census: `guards/libcoveragemap.t
 | `bin/tui-secrets-probe.sh` | Probes a launched TUI container for banned credential names, sidecar reach and an egress log line (#1016); the live form of the shimmed suite. |
 | `bin/worktree-rm.sh` | The explicit removal of a worktree: unlocks it, then removes it; nothing else removes a locked worktree. |
 | `bin/lib/gitshim` | A `git` shim the launchers put on PATH for the sandcastle run only: it upgrades sandcastle's single-force `worktree remove` to a double force so its own cleanup works on locked worktrees. |
-| `bin/vito.sh` | The Vito launcher: no arguments starts the steward plus the cockpit on loopback — the steward answers `/api/vito` and `/api/v1` (one run at a time, `VITO_STEWARD_PORT` default 4400) and vite serves the cockpit at `http://127.0.0.1:5173/` (`VITO_WEB_PORT`); `--cockpit` is an accepted no-op alias for the default; `--spawn` still runs one task in the foreground with the servers left up. Topic modules (`bin/lib/vitolib`: `fail`, `net`, `proc`, `servers`, `ui`) are sourced by the entry from its own dir. | invoked as `bin/vito.sh` | [`bin/test/vitoscript.test.mjs`](../../bin/test/vitoscript.test.mjs) |
 
 ## The launch gates
 
@@ -59,7 +58,7 @@ The surface is held in lockstep by the coverage census: `guards/libcoveragemap.t
 
 | Module | What it does | How it runs | Owning suite |
 |---|---|---|---|
-| `bin/lib/image/imagebuild.sh` | Build-if-needed: the content-hash gate, the pi-state freshness manifest, and `image_ensure` as the one entry point. Topic modules (`bin/lib/image/imagebuildlib`: `build`, `smoke`, `pistate`, `frontend`) are sourced by the entry from its own dir. | sourced by `bin/init-repo.sh`, both launchers (via `bin/lib/launcherlib.sh`), `bin/lib/slice/afkslice.sh`, `bin/lib/image/interactivebuild.sh` | [`bin/lib/image/test/imagebuild.test.mjs`](../../bin/lib/image/test/imagebuild.test.mjs) |
+| `bin/lib/image/imagebuild.sh` | Build-if-needed: the content-hash gate, the pi-state freshness manifest, and `image_ensure` as the one entry point. Topic modules (`bin/lib/image/imagebuildlib`: `build`, `smoke`, `pistate`) are sourced by the entry from its own dir. | sourced by `bin/init-repo.sh`, both launchers (via `bin/lib/launcherlib.sh`), `bin/lib/slice/afkslice.sh`, `bin/lib/image/interactivebuild.sh` | [`bin/lib/image/test/imagebuild.test.mjs`](../../bin/lib/image/test/imagebuild.test.mjs) |
 | `bin/lib/repowisepin.sh` | Reads the repowise version pin from the one `ARG RW_VERSION` line of the AFK image template; every install hint, the report and the CI workflow derive it here. | sourced by the image build, reportlib health, the report entry, the verify-local hints and the quality-gate workflow. |
 | `bin/lib/image/pimirror.sh` | Pinned render: re-pins the host's pi package versions into the rendered Dockerfiles in place, and derives the render stamps from the templates (a consumer tree reads the `stampvalues.sh` the installer generates beside it). Topic modules (`bin/lib/image/pimirrorlib`: `stamp`, `pkg`, `drift`, `refresh`) are sourced by the entry from its own dir. | sourced by `bin/lib/image/imagebuild.sh`, `bin/lib/launcherlib.sh`, `bin/lib/slice/afkslice.sh`, `bin/lib/slice/interactiveslice.sh` | [`bin/lib/image/test/pimirror.test.mjs`](../../bin/lib/image/test/pimirror.test.mjs) |
 | `bin/lib/image/interactivebuild.sh` | The interactive image's build-plus-smoke battery: stop-path probe, baked-payload sizes, secret sweep. | sourced by `bin/init-repo.sh` | [`bin/lib/image/test/interactivebuild.test.mjs`](../../bin/lib/image/test/interactivebuild.test.mjs) |
@@ -140,6 +139,6 @@ Unlocked linked worktrees lost their `.git/worktrees/<name>` registration mid-se
 | `comment-gate/test/nocomments-allowlist.test.mjs` | Moved to a local clone. |
 | `afk-staging` (`.sandcastle/worktrees/`) | Stays: the sandbox mounts it as the session tree; locked by `launcher_lock_worktrees`. |
 | `afk-reconcile-*`, `afk-deep-*`, `afk/probe-*` (afksync gate trees, `afkq-candidateselect`) | Throwaway, created locked and removed in the same run; can move to `git clone --local` + checkout when next touched. |
-| Remaining tests using `worktree add` (afk-run, vito, guards) | Exercise the runner's or script's own worktree code against throwaway repos; they move with that code. |
+| Remaining tests using `worktree add` (afk-run, guards) | Exercise the runner's or script's own worktree code against throwaway repos; they move with that code. |
 
 Open: capture `git worktree list` in the AFK logs until the remover is known.

@@ -6,12 +6,12 @@ import { join } from "node:path";
 import { PUSH_HARNESS_TRIGGERS } from "../../../.github/scripts/domains.mjs";
 import { ROOT, RUNNER, manifest, matches, fixtureMap, tempRepo, plan, fallback, names } from "../../../harness/lib/domainmapkit.mjs";
 
-test("a cockpit-only diff runs the cockpit's suite and names the host it did not run", () => {
+test("a one-domain diff runs that domain's suite and names the host it did not run", () => {
   const repo = tempRepo();
-  repo.commit("vito/front-end/src/api/client.ts");
+  repo.commit("herdr/test/example.mjs");
   const { status, json, stderr } = plan(repo.dir);
   assert.equal(status, 0, stderr);
-  assert.deepEqual(names(json), ["vito/front-end"]);
+  assert.deepEqual(names(json), ["herdr"]);
   assert.ok(json.skipped.some((s) => s.name === "host" && s.because.includes("untouched")), "the host must be named as skipped, not dropped");
   assert.equal(json.contract.paths[0], "test/contract-pin.test.mjs");
   assert.equal(fallback(repo.dir).stdout, "scoped\n", "the push gate's fallback scopes the same one-domain diff the general plan scopes");
@@ -20,10 +20,10 @@ test("a cockpit-only diff runs the cockpit's suite and names the host it did not
 
 test("a service contract edit escalates to its consumers, and a rendered source edit escalates to the host", () => {
   const contract = tempRepo();
-  contract.commit("vito/back-end/README.md");
+  contract.commit("credential-proxy/README.md");
   const contractPlan = plan(contract.dir);
   assert.equal(contractPlan.status, 0, contractPlan.stderr);
-  assert.deepEqual(names(contractPlan.json), ["vito/back-end", "vito/front-end"]);
+  assert.deepEqual(names(contractPlan.json), ["credential-proxy", "host"]);
   assert.equal(fallback(contract.dir).stdout, "scoped\n", "a contract edit stays scoped: consumer closure is ordinary planning's job, not --all's");
   rmSync(contract.dir, { recursive: true, force: true });
 

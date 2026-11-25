@@ -2,7 +2,7 @@ const MEASURED_EXT = ".mjs";
 
 const EXCLUDED_SEGMENTS = ["node_modules/", "test/", "fixtures/", "dist/", "coverage/"];
 
-const EXCLUDED_PREFIXES = ["vito/front-end/", "harness/", "guards/", "payload/"];
+const EXCLUDED_PREFIXES = ["harness/", "guards/", "payload/"];
 
 export const MJS_RE = /\.mjs$/;
 

@@ -9,7 +9,7 @@ import { ROOT, RUNNER, tempRepo, names } from "../../../harness/lib/domainmapkit
 test("#621 a run states its egress rung once — a marked run says it builds no rung, an unmarked run names the rung it selected", () => {
   const repo = tempRepo();
   try {
-    repo.commit("vito/front-end/src/api/client.ts");
+    repo.commit("herdr/test/example.mjs");
     const log = join(mkdtempSync(join(tmpdir(), "domainmap-log-")), "run.log");
     const marked = spawnSync(
       process.execPath,
@@ -47,14 +47,14 @@ test("#610 the domains runner answers through a symlinked entry path (macOS /var
   const repo = tempRepo();
   try {
     symlinkSync(join(ROOT, ".github", "scripts"), join(link, "scripts"));
-    repo.commit("vito/front-end/src/api/client.ts");
+    repo.commit("herdr/test/example.mjs");
     const r = spawnSync(
       process.execPath,
       [join(link, "scripts", "domains.mjs"), "plan", "--root", repo.dir, "--base", "HEAD~1", "--json"],
       { cwd: repo.dir, encoding: "utf8" },
     );
     assert.equal(r.status, 0, `the runner must answer, not fall silent, when its entry path resolves through a symlink:\n${r.stdout}${r.stderr}`);
-    assert.deepEqual(names(JSON.parse(r.stdout)), ["vito/front-end"], "the plan must be printed, not a silent exit 0");
+    assert.deepEqual(names(JSON.parse(r.stdout)), ["herdr"], "the plan must be printed, not a silent exit 0");
   } finally {
     rmSync(link, { recursive: true, force: true });
     rmSync(repo.dir, { recursive: true, force: true });

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const SCOPES = ["bin", ".github", ".githooks", "afk-run/src", "vito/orchestrator/src", "scripts"];
+const SCOPES = ["bin", ".github", ".githooks", "afk-run/src", "scripts"];
 const ADD = /worktree\s+add\b|["']worktree["']\s*,\s*["']add["']/;
 
 export const unlockedAdds = (text) => text.split("\n").flatMap((l, i) => (ADD.test(l) && !/--lock\b|["']--lock["']/.test(l) ? [i + 1] : []));

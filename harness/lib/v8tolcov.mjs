@@ -23,7 +23,7 @@ if (!V8_DIR || !OUT_DIR || !existsSync(V8_DIR) || !Number.isInteger(MIN_FILES) |
 
 const MEASURED_EXT = ".mjs";
 const EXCLUDED_SEGMENTS = new Set(["node_modules", "test", "harness", "fixtures", "dist", "coverage"]);
-const EXCLUDED_PREFIXES = ["vito/front-end/", "guards/", "payload/"];
+const EXCLUDED_PREFIXES = ["guards/", "payload/"];
 const MEASURED_SKIP_DIRS = new Set(["node_modules", "test", "front-end", "coverage"]);
 
 function excludedRel(rel) {
@@ -48,7 +48,7 @@ function walkMeasuredFiles(dir, out) {
 
 function remapCandidates() {
   const out = [];
-  for (const top of ["afk-run/src", "credential-proxy/src", "herdr/src", "tui-run/src", "vmguard/src", "vito/orchestrator", "comment-gate/src", "bin/lib"]) {
+  for (const top of ["afk-run/src", "credential-proxy/src", "herdr/src", "tui-run/src", "vmguard/src", "comment-gate/src", "bin/lib"]) {
     const abs = resolve(ROOT, top);
     if (existsSync(abs)) walkMeasuredFiles(abs, out);
   }

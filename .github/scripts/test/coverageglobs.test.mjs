@@ -116,10 +116,10 @@ test("#645 census freeze: the coverage list is the test list, in order, modulo t
 
 test("#645 mutation: a removed coverage glob is rejected, naming the suite", () => {
   const s = { ...pkg().scripts };
-  s.coverage = s.coverage.replace(' "vito/back-end/test/**/*.test.mjs"', "");
+  s.coverage = s.coverage.replace(' "comment-gate/test/**/*.test.mjs"', "");
   const rejections = audit(s);
   assert.ok(
-    rejections.some((r) => r.includes("vito/back-end/test/**/*.test.mjs") && r.includes("the coverage script does not measure it")),
+    rejections.some((r) => r.includes("comment-gate/test/**/*.test.mjs") && r.includes("the coverage script does not measure it")),
     `expected an unmeasured-suite rejection, got:\n${rejections.join("\n")}`,
   );
 });

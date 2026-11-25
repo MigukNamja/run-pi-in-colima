@@ -62,12 +62,10 @@ test("si_curl refuses when curl is not on PATH", () => {
 
 const CURL_ALLOWED = {
   "bin/lib/gitleakspin.sh": "best-effort silent release probe, never a refusal",
-  "bin/lib/vitolib/net.sh": "localhost readiness probe",
   "bin/lib/slice/tpl/Dockerfile.tpl": "runs inside the Linux image build",
   "bin/lib/slice/tpl/Dockerfile.afk.tpl": "runs inside the Linux image build",
   "bin/lib/slice/tpl/Dockerfile.manager.tpl": "runs inside the Linux image build",
   "bin/lib/slice/tpl/ghfetch.sh.tpl": "runs inside the Linux image build",
-  "bin/vito.sh": "presence check only",
 };
 
 test("no tracked script outside the wrapper runs a bare curl, and the exemptions stay live", () => {
@@ -76,6 +74,6 @@ test("no tracked script outside the wrapper runs a bare curl, and the exemptions
   const files = new Set(hits.map((l) => l.split(":")[0]));
   const bare = [...files].filter((f) => !(f in CURL_ALLOWED));
   assert.deepEqual(bare, [], "route the download through si_curl in bin/lib/platform.sh so the OS is checked, or exempt it with a reason");
-  const stale = Object.keys(CURL_ALLOWED).filter((f) => f !== "bin/vito.sh" && !files.has(f));
+  const stale = Object.keys(CURL_ALLOWED).filter((f) => !files.has(f));
   assert.deepEqual(stale, [], "an exemption whose file no longer runs curl must be removed");
 });

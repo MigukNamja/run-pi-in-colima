@@ -41,9 +41,7 @@ function fixtureRepo({ declared, files = [], dirs = [] }) {
   git("config", "user.email", "t@t");
   git("config", "user.name", "t");
   writeFileSync(join(dir, "base.txt"), "base\n");
-  mkdirSync(join(dir, "vito", "front-end"), { recursive: true });
   writeFileSync(join(dir, "package-lock.json"), "{}\n");
-  writeFileSync(join(dir, "vito", "front-end", "package-lock.json"), "{}\n");
   for (const d of dirs) mkdirSync(join(dir, d), { recursive: true });
   for (const f of files) {
     mkdirSync(dirname(join(dir, f)), { recursive: true });

@@ -38,7 +38,6 @@ function launch({ dir, env }) {
     "pimirror_stamp_ok() { return 0; }",
     "pimirror_refresh() { printf unchanged; }",
     "PIMIRROR_TPL_SHA_DOCKERFILE_AFK=stub",
-    "FRONTEND_LOCKFILE=none",
     "REBUILD=0",
     "launcher_ensure_image .sandcastle/main.mts .sandcastle/Dockerfile.afk afk",
   ].join("\n");

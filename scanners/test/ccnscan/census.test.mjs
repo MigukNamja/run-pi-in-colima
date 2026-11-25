@@ -66,7 +66,6 @@ test("a body the scanner cannot close is refused with path:line and exit 2 — n
 const SKIPPED = [
   "node_modules",
   ".sandcastle",
-  "vito/front-end",
   "harness/fixtures",
   "tmp",
   "coverage",

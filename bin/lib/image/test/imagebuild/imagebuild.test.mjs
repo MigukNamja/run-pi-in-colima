@@ -1,6 +1,6 @@
 /**
  * Seam: bin/lib/image/imagebuild.sh with its bin/lib/image/imagebuildlib topic modules
- * (build, smoke, pistate, frontend) — the build-if-needed family's owner
+ * (build, smoke, pistate) — the build-if-needed family's owner
  * suite. This entry keeps the module-shape census and the static delegation
  * pins (the decision is image_ensure's, and no call site keeps its own
  * copy); the topic siblings continue the family (imagebuild-helpers.mjs is
@@ -17,7 +17,7 @@ import { LIB, MODULES } from "./imagebuild-helpers.mjs";
 test("module exists with the policy functions", () => {
   assert.ok(existsSync(LIB), "bin/lib/image/imagebuild.sh must exist");
   const srcs = [LIB, ...MODULES].map((p) => readFileSync(p, "utf8"));
-  for (const fn of ["image_tag_from_runner()", "image_hash_compute()", "image_up_to_date()", "image_build()", "image_cache_defeat()", "image_build_forced()", "image_build_maybe_forced()", "image_ensure()", "image_smoke_afk()", "image_hash_write()", "pi_state_packages()", "pi_state_manifest()", "pi_state_fresh()", "pi_state_write()", "pi_state_diff()", "frontend_baked_read()", "frontend_label_read()", "frontend_label_stamp()", "frontend_tree_ensure()"]) {
+  for (const fn of ["image_tag_from_runner()", "image_hash_compute()", "image_up_to_date()", "image_build()", "image_cache_defeat()", "image_build_forced()", "image_build_maybe_forced()", "image_ensure()", "image_smoke_afk()", "image_hash_write()", "pi_state_packages()", "pi_state_manifest()", "pi_state_fresh()", "pi_state_write()", "pi_state_diff()", "image_label_stamp()"]) {
     const hits = srcs.filter((s) => s.includes(fn)).length;
     assert.equal(hits, 1, `the policy must define ${fn} exactly once across the entry and its topic modules, found ${hits}`);
   }

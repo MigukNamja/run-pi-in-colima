@@ -181,7 +181,7 @@ launcher_deps_check() {
   [[ "$label" == "$h" ]] && return 0
   baked="$(docker run --pull=never --rm --entrypoint /bin/cat "$img" "$AFK_DEPS_MARKER" 2>/dev/null | tr -d '[:space:]' || true)"
   if [[ "$baked" == "$h" ]]; then
-    frontend_label_stamp "$img" "$baked" "$AFK_DEPS_LABEL" || exit 1
+    image_label_stamp "$img" "$baked" "$AFK_DEPS_LABEL" || exit 1
     return 0
   fi
   launcher_die "the image's baked dependencies do not match package-lock.json — rebuild the image: bin/afk.sh --rebuild"
@@ -205,9 +205,6 @@ launcher_ensure_image() {
     [[ $REBUILD -eq 1 ]] || launcher_deps_check "$IMG"
     IMAGE_NO_BUILD=$((1 - REBUILD)) IMAGE_SMOKE=image_smoke_afk image_ensure "$IMG" "$df" "$epi" "$hashf" "$pistate" "$REBUILD"
     launcher_deps_check "$IMG"
-    if [[ -f "$FRONTEND_LOCKFILE" ]]; then
-      IMAGE_SMOKE=image_smoke_afk frontend_tree_ensure "$IMG" "$df"
-    fi
   else
     image_ensure "$IMG" "$df" "$epi" "$hashf" "$pistate" "$REBUILD" ""
   fi

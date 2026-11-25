@@ -107,7 +107,7 @@ test("the set names every bin/lib/slice/tpl template the image renderer consumes
 test("the set names the build machinery, the launcher's image-ensure path, and the two image pins — and they still hold", () => {
   const set = JSON.parse(readFileSync(SET, "utf8"));
   const declared = new Set(set.paths.map((e) => e.path));
-  for (const p of ["bin/lib/image/imagebuild.sh", "bin/lib/image/imagebuildlib/build.sh", "bin/lib/image/imagebuildlib/smoke.sh", "bin/lib/image/imagebuildlib/pistate.sh", "bin/lib/image/imagebuildlib/frontend.sh", "bin/lib/image/interactivebuild.sh", "bin/lib/launcherlib.sh"]) {
+  for (const p of ["bin/lib/image/imagebuild.sh", "bin/lib/image/imagebuildlib/build.sh", "bin/lib/image/imagebuildlib/smoke.sh", "bin/lib/image/imagebuildlib/pistate.sh", "bin/lib/image/interactivebuild.sh", "bin/lib/launcherlib.sh"]) {
     assert.ok(declared.has(p), `${p} must be declared human-only (the definition, the verdict that authorizes it, and the anchors outside the edit surface move together)`);
   }
   const imagebuild = readFileSync(join(ROOT, "bin", "lib", "image", "imagebuild.sh"), "utf8");

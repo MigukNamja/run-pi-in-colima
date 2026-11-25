@@ -173,17 +173,6 @@ RUN set -e; \
     printf '%s\n' "$AFK_LOCK_SHA" > /opt/afk-deps/lockfile-sha256; \
     cd /; rm -rf /tmp/afk-bake /tmp/npm-cache-afk
 
-COPY vito/front-end/package.json vito/front-end/package-lock.json /tmp/fe-bake/
-RUN set -e; \
-    [ "$(uname -s)" = Linux ] || { echo "front-end bake must run on Linux, not $(uname -s)" >&2; exit 1; }; \
-    cd /tmp/fe-bake; \
-    FE_LOCK_SHA="$(sha256sum package-lock.json | awk '{print $1}')"; \
-    npm_config_cache=/tmp/npm-cache-fe npm ci --no-audit --no-fund --loglevel=error; \
-    mv node_modules /home/agent/node_modules; \
-    printf '%s\n' "$FE_LOCK_SHA" > /home/agent/node_modules/.vito-front-end-lockfile-sha256; \
-    chown -R "$AGENT_UID:$AGENT_GID" /home/agent/node_modules; \
-    cd /; rm -rf /tmp/fe-bake /tmp/npm-cache-fe
-
 RUN apt-get update \
   && apt-get install -y --no-install-recommends \
        unzip fonts-liberation libnspr4 libnss3 libatk1.0-0 libdbus-1-3 libxcomposite1 libxdamage1 \

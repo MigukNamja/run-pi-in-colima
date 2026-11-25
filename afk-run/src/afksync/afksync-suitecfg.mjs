@@ -81,8 +81,6 @@ export const COVERAGE_CAPTURE_GLOBS = [
   "tui-run/test/**/*.test.mjs",
   "vmguard/test/**/*.test.mjs",
   "comment-gate/test/**/*.test.mjs",
-  "vito/orchestrator/test/**/*.test.mjs",
-  "vito/back-end/test/**/*.test.mjs",
 ];
 
 export function suitePassPath(root) {

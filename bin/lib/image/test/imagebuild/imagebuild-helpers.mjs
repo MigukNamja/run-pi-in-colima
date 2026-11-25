@@ -12,7 +12,7 @@ import { join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 
 export const LIB = resolve(import.meta.dirname, "..", "..", "..", "..", "..", "bin", "lib", "image", "imagebuild.sh");
-export const MODULES = ["build.sh", "smoke.sh", "pistate.sh", "frontend.sh"].map((f) => resolve(import.meta.dirname, "..", "..", "..", "..", "..", "bin", "lib", "image", "imagebuildlib", f));
+export const MODULES = ["build.sh", "smoke.sh", "pistate.sh"].map((f) => resolve(import.meta.dirname, "..", "..", "..", "..", "..", "bin", "lib", "image", "imagebuildlib", f));
 
 export function stubs(dir, { withShasum = true } = {}) {
   const bin = join(dir, "bin-stub");

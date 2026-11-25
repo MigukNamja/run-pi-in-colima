@@ -56,9 +56,7 @@ test("#868 the sandbox adds the image mounts only with the lock on", () => {
   const f = gateRepo();
   try {
     f.git("commit", "-q", "-m", "base");
-  mkdirSync(join(f.dir, "vito", "front-end"), { recursive: true });
   writeFileSync(join(f.dir, "package-lock.json"), "{}\n");
-  writeFileSync(join(f.dir, "vito", "front-end", "package-lock.json"), "{}\n");
     const ext = join(f.dir, ".sandcastle", ".pi", "extensions");
     mkdirSync(join(ext, "subagent"), { recursive: true });
     writeFileSync(join(ext, "skill-tool.ts"), "");
@@ -76,8 +74,7 @@ test("#868 the sandbox adds the image mounts only with the lock on", () => {
     assert.ok(mountsFor(false).some((p) => p.endsWith("reviewer.md")), "the review chain stays mounted");
     for (const lock of [true, false]) {
       const paths = mountsFor(lock);
-      assert.ok(paths.some((p) => p.endsWith("/package-lock.json") && !p.includes("front-end")), "the root lockfile is always mounted");
-      assert.ok(paths.some((p) => p.endsWith("/vito/front-end/package-lock.json")), "the front-end lockfile is always mounted");
+      assert.ok(paths.some((p) => p.endsWith("/package-lock.json")), "the root lockfile is always mounted");
     }
   } finally {
     rmSync(f.dir, { recursive: true, force: true });

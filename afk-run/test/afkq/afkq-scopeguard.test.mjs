@@ -18,7 +18,7 @@ const overlapOf = (...lines) => scopeOverlap(scopeParts(block(...lines)), LOCKED
 function root(paths = LOCKED) {
   const dir = mkdtempSync(join(tmpdir(), "scopeguard-"));
   mkdirSync(join(dir, ".github/scripts"), { recursive: true });
-  writeFileSync(join(dir, ".github/scripts/dependency-surface.json"), JSON.stringify({ paths: [{ path: "package-lock.json" }, { path: "vito/front-end/package-lock.json" }], manifests: [] }));
+  writeFileSync(join(dir, ".github/scripts/dependency-surface.json"), JSON.stringify({ paths: [{ path: "package-lock.json" }], manifests: [] }));
   if (paths !== null) writeFileSync(join(dir, ".github/scripts/human-only-paths.json"), JSON.stringify({ paths: paths.map((path) => ({ path })) }));
   return { dir, done: () => rmSync(dir, { recursive: true, force: true }) };
 }

@@ -4,7 +4,7 @@ afkslice_render_dockerfile() {
     "PI_CLI_PKG=$(pimirror_cli_pkg)" \
     "GHFETCH_PRINTF_ARGS=$(render_printf_args "$SCRIPT_DIR/lib/slice/tpl/ghfetch.sh.tpl")" \
     "GITCRED_PRINTF_ARGS=$(render_printf_args "$SCRIPT_DIR/lib/slice/tpl/gitcred.sh.tpl")" \
-    "FRONTEND_BAKE=$(frontend_bake_stage)" $(seam_dockerfile_render_values) \
+    $(seam_dockerfile_render_values) \
     || die "template render failed: $AFK_DF (bin/lib/slice/tpl/Dockerfile.afk.tpl missing or corrupt?)"
   pimirror_stamp_append "$AFK_DF" Dockerfile.afk.tpl "$PIMIRROR_TPL_SHA_DOCKERFILE_AFK"
   if git ls-files --error-unmatch "$AFK_DF" >/dev/null 2>&1; then

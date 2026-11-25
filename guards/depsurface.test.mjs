@@ -56,7 +56,7 @@ test("the surface parses, carries a reason per entry and names the dependency ke
   const set = JSON.parse(readFileSync(SURFACE, "utf8"));
   for (const e of [...set.paths, ...set.manifests]) assert.ok(e.reason.length >= 20, `${e.path}: a reason per entry`);
   const paths = set.paths.map((e) => e.path);
-  for (const p of ["package-lock.json", "vito/front-end/package-lock.json", ".github/scripts/run-download-allowlist.json", "guards/rundownloads.test.mjs", ".github/scripts/dependency-surface.json", ".github/scripts/humanonlygate.mjs"]) {
+  for (const p of ["package-lock.json", ".github/scripts/run-download-allowlist.json", "guards/rundownloads.test.mjs", ".github/scripts/dependency-surface.json", ".github/scripts/humanonlygate.mjs"]) {
     assert.ok(paths.includes(p), `${p} is on the surface`);
   }
   for (const m of set.manifests) {

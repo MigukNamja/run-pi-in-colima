@@ -10,8 +10,6 @@ source "$IMAGEBUILD_DIR/imagebuildlib/smoke.sh" || return 1
 
 source "$IMAGEBUILD_DIR/imagebuildlib/pistate.sh" || return 1
 
-source "$IMAGEBUILD_DIR/imagebuildlib/frontend.sh" || return 1
-
 GITLEAKS_VERSION=8.30.1
 
 repowise_ci_pin() {

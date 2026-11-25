@@ -16,16 +16,11 @@ const THINKING = "medium";
 export const IMAGE = "sandcastle:fixture-afk";
 export const KEYS = "GREENPT_API_KEY TENSORX_API_KEY";
 
-export function fixtureRepo({ frontEnd = true } = {}) {
+export function fixtureRepo() {
   const dir = mkdtempSync(join(tmpdir(), "afkslice-"));
   mkdirSync(join(dir, ".sandcastle"), { recursive: true });
   mkdirSync(join(dir, "stock"), { recursive: true });
   mkdirSync(join(dir, "stub"), { recursive: true });
-  if (frontEnd) {
-    mkdirSync(join(dir, "vito", "front-end"), { recursive: true });
-    writeFileSync(join(dir, "vito", "front-end", "package.json"), '{"name":"fixture-front-end"}\n');
-    writeFileSync(join(dir, "vito", "front-end", "package-lock.json"), '{"lockfileVersion":3}\n');
-  }
   writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "afkslice-fixture", version: "0.0.0", private: true }, null, 2) + "\n");
   writeFileSync(join(dir, "stock", "main.mts"), STOCK_MAIN);
   writeFileSync(join(dir, "stock", "prompt.md"), "work the queue\n");

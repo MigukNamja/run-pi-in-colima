@@ -16,8 +16,6 @@ const TREES = [
   "vmguard/test",
   "comment-gate/test",
   "scanners/test",
-  "vito/orchestrator/test",
-  "vito/back-end/test",
 ];
 const SELF = "guards/portability.test.mjs";
 

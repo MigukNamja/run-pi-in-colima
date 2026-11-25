@@ -15,7 +15,7 @@ test("#560 a failing domain suite publishes its full log under .sandcastle/logs 
       : d,
   );
   const repo = tempRepo({ manifestText: JSON.stringify(map, null, 2) });
-  repo.commit("vito/front-end/src/api/client.ts");
+  repo.commit("herdr/test/example.mjs");
   const scratch = mkdtempSync(join(tmpdir(), "domainmap-log-"));
   const r = spawnSync(process.execPath, [RUNNER, "run", "--root", repo.dir, "--base", "HEAD~1", "--all", "--log", join(scratch, "run.log")], {
     cwd: repo.dir,
@@ -35,11 +35,11 @@ test("#560 a failing domain suite publishes its full log under .sandcastle/logs 
 test("run mode executes every selected suite under --all — the deps step provisions declared requires before any suite runs", () => {
   const repo = tempRepo();
   try {
-    repo.commit("vito/front-end/src/api/client.ts");
+    repo.commit("herdr/test/example.mjs");
     const scopedLog = join(mkdtempSync(join(tmpdir(), "domainmap-log-")), "run.log");
     const scoped = spawnSync(process.execPath, [RUNNER, "run", "--root", repo.dir, "--base", "HEAD~1", "--log", scopedLog], { cwd: repo.dir, encoding: "utf8" });
     assert.equal(scoped.status, 0, `${scoped.stdout}\n${scoped.stderr}`);
-    assert.match(scoped.stdout, /PASS vito\/front-end/);
+    assert.match(scoped.stdout, /PASS herdr/);
     assert.doesNotMatch(scoped.stdout, /PASS host/, "an untouched domain's suite must not run");
     assert.match(scoped.stdout, /PASS contract/);
     const all = spawnSync(process.execPath, [RUNNER, "run", "--root", repo.dir, "--base", "HEAD~1", "--all", "--log", scopedLog], { cwd: repo.dir, encoding: "utf8" });
@@ -52,28 +52,28 @@ test("run mode executes every selected suite under --all — the deps step provi
 
 test("#600: run mode refuses a stale served tree naming both hashes and runs the suite once the tree is served fresh", () => {
   const served = JSON.parse(JSON.stringify(fixtureMap()));
-  const fe = served.domains.find((domain) => domain.name === "vito/front-end");
-  fe.requires = [{ path: "vito/front-end/node_modules", hint: "echo no", servedBy: "FE_MARKER", servedLockfile: "vito/front-end/fe-lock.txt" }];
+  const fe = served.domains.find((domain) => domain.name === "herdr");
+  fe.requires = [{ path: "herdr/node_modules", hint: "echo no", servedBy: "FE_MARKER", servedLockfile: "herdr/fe-lock.txt" }];
   const repo = tempRepo({ manifestText: JSON.stringify(served, null, 2) });
   try {
-    const marker = join(repo.dir, "vito", "front-end", "fe-baked-marker");
+    const marker = join(repo.dir, "herdr", "fe-baked-marker");
     const manifestPath = join(repo.dir, "domains.json");
     writeFileSync(manifestPath, readFileSync(manifestPath, "utf8").replace("FE_MARKER", marker));
     const current = createHash("sha256").update("lock v1\n").digest("hex");
-    repo.commit("vito/front-end/fe-lock.txt", "lock v1\n");
+    repo.commit("herdr/fe-lock.txt", "lock v1\n");
     const baked = createHash("sha256").update("older lock\n").digest("hex");
     writeFileSync(marker, `${baked}\n`);
     const runArgs = ["--root", repo.dir, "--base", "HEAD~1", "--log", join(mkdtempSync(join(tmpdir(), "domainmap-log-")), "run.log")];
     const stale = spawnSync(process.execPath, [RUNNER, "run", ...runArgs], { cwd: repo.dir, encoding: "utf8" });
     assert.equal(stale.status, 1, `${stale.stdout}\n${stale.stderr}`);
-    assert.match(stale.stdout, /FAIL vito\/front-end/);
+    assert.match(stale.stdout, /FAIL herdr/);
     assert.match(stale.stdout, /the baked tree is stale/);
     assert.match(stale.stdout, new RegExp(baked), "the baked tree's lockfile hash must be named");
     assert.match(stale.stdout, new RegExp(current), "the current lockfile's hash must be named");
     writeFileSync(marker, `${current}\n`);
     const fresh = spawnSync(process.execPath, [RUNNER, "run", ...runArgs], { cwd: repo.dir, encoding: "utf8" });
     assert.equal(fresh.status, 0, `${fresh.stdout}\n${fresh.stderr}`);
-    assert.match(fresh.stdout, /PASS vito\/front-end/);
+    assert.match(fresh.stdout, /PASS herdr/);
   } finally {
     rmSync(repo.dir, { recursive: true, force: true });
   }

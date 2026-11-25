@@ -10,7 +10,7 @@ export function dependencySurfacePaths(tree) {
   return [...new Set(entries.map((e) => String(typeof e === "string" ? e : e?.path).trim().replace(/^\.\//, "").replace(/\/+$/, "")))];
 }
 
-export const DEPENDENCY_LOCKFILES = ["package-lock.json", "vito/front-end/package-lock.json"];
+export const DEPENDENCY_LOCKFILES = ["package-lock.json"];
 
 export const DEFAULT_MAX_TICKETS = 0;
 
