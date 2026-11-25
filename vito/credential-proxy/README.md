@@ -1,6 +1,6 @@
 # vito/credential-proxy
 
-The Vito credential proxy is one proxy per run: it injects each secret into requests to the hosts that secret is bound to, and logs every request. It belongs to Vito (the Cezar fork), a separate implementation from `afk.sh` and `tui.sh`; nothing here changes `credential-proxy/` or reads `~/.sandcastle-secrets`. This folder holds the policy, the handoff, the log record and the lifecycle (#1062); the in-container proxy server and the per-run CA generation are not built yet.
+The Vito credential proxy is one proxy per run: it injects each secret into requests to the hosts that secret is bound to, and logs every request. It belongs to Vito (the Cezar fork), a separate implementation from `afk.sh` and `tui.sh`; nothing here changes `credential-proxy/` or reads `~/.sandcastle-secrets`. This folder holds the policy, the handoff, the log record and the lifecycle (#1062); the per-run CA is generated host-side (#1064); the in-container proxy server is not built yet.
 
 ## What crosses the seam
 
@@ -16,6 +16,8 @@ The Vito credential proxy is one proxy per run: it injects each secret into requ
 - `vitoproxy-handoff.mjs`: `loadHandoff({channel, stdinText, path})` reads grants from `stdin` or a mode-0600 file it deletes after load; `env` and `argv` are refused.
 - `vitoproxy-egresslog.mjs`: `logRecord` builds one JSON line from host, port, method class, status, bytes and the secret's name, from a fixed field list, so a value or header cannot reach the log.
 - `vitoproxy-lifecycle.mjs`: `startProxy`, `stopProxy`, `withProxy` (teardown in a `finally`), `reapStale` (age-gated), `sandboxEnv`, `sandboxNetwork`; docker is injected. The proxy runs on an `--internal` per-run network plus the default bridge for upstream, takes the handoff by `docker exec -i` into a 0700 tmpfs, mounts the CA read-only and a log directory the sandbox is never given.
+
+- `vitoproxy-ca.mjs`: `generateRunCa({runId, grants, baseDir, forbiddenRoots, openssl})` makes a fresh name-constrained CA in a 0700 `mkdtemp` directory outside `forbiddenRoots` and returns `proxyDir` (key and cert, mounted as the proxy's `caDir`) and `sandboxDir` (the public cert only); `removeRunCa` and `withRunCa` tear it down; `openssl` is injected.
 
 ## Mount inspection
 
@@ -37,4 +39,4 @@ The sandbox mount table (`test/fixtures/sandbox-mounts.txt`, from `mount | grep 
 
 - **Story**: MigukNamja/run-pi-in-colima#1062; the settings page that writes the records is MigukNamja/cezar-fork#2.
 - **Tests**: `test/vitoproxy-*.test.mjs`.
-- **Not built**: the proxy server inside the image (CONNECT, TLS termination, the log writer) and CA generation; a live probe is a separate human step.
+- **Not built**: the proxy server inside the image (CONNECT, TLS termination, the log writer); a live probe is a separate human step.
