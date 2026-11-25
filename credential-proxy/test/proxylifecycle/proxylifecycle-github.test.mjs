@@ -49,7 +49,7 @@ test("startProxyLifecycle: github token in the store hands out a CA file; teardo
   try {
     const storeDir = join(dir, "store");
     writeStoreDir(storeDir, store(), `GREENPT_API_KEY=sk-greenpt-real\n${GITHUB_TOKEN_NAME}=${FAKE_TOKEN}\n`);
-    const cfgText = haproxyConfig(loadStore(storeDir), loadKeys(storeDir), { github: {} });
+    const cfgText = haproxyConfig(loadStore(storeDir), loadKeys(storeDir), { github: {}, npm: {} });
     const docker = fakeDockerFor(cfgText);
     const life = await startProxyLifecycle({ storeDir, docker, noSignalHandlers: true });
     assert.ok(existsSync(life.github.caFile));
