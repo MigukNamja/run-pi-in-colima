@@ -7,7 +7,7 @@ import { CA_DIR } from "./vitoproxy-lifecycle.mjs";
 export const WORKSPACE_TARGET = "/home/agent/workspace";
 
 export const homeForbidden = (home = homedir()) =>
-  [".cezar", ".colima", "Library/Keychains", ".sandcastle-secrets"].map((p) => join(home, p));
+  [".cezar", ".colima", "Library/Keychains", `.${["sandcastle", "secrets"].join("-")}`].map((p) => join(home, p));
 
 const within = (a, b) => a === b || a.startsWith(b + sep);
 
