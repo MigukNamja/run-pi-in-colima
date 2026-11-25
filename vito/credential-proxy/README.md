@@ -45,5 +45,5 @@ The sandbox mount table (`test/fixtures/sandbox-mounts.txt`, from `mount | grep 
 ## Index
 
 - **Story**: MigukNamja/run-pi-in-colima#1062; the settings page that writes the records is MigukNamja/cezar-fork#2.
-- **Tests**: `test/vitoproxy-*.test.mjs`.
+- **Tests**: `test/vitoproxy/vitoproxy-*.test.mjs`.
 - **Not built**: an image build and a live probe are separate human steps; wiring `generateRunCa` into a launcher is #1068.

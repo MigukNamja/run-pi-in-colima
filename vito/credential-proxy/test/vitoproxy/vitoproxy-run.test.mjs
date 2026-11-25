@@ -5,11 +5,11 @@ import { existsSync, mkdtempSync, readdirSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { spawnSync } from "node:child_process";
-import { defaultRunDir, generateRunCa, removeRunCa } from "../src/vitoproxy-ca.mjs";
-import { withProxyCa } from "../src/vitoproxy-run.mjs";
-import { mintLeaf } from "../src/vitoproxy-leaf.mjs";
-import { sandboxEnv } from "../src/vitoproxy-lifecycle.mjs";
-import { parseGrants } from "../src/vitoproxy-policy.mjs";
+import { defaultRunDir, generateRunCa, removeRunCa } from "../../src/vitoproxy/vitoproxy-ca.mjs";
+import { withProxyCa } from "../../src/vitoproxy/vitoproxy-run.mjs";
+import { mintLeaf } from "../../src/vitoproxy/vitoproxy-leaf.mjs";
+import { sandboxEnv } from "../../src/vitoproxy/vitoproxy-lifecycle.mjs";
+import { parseGrants } from "../../src/vitoproxy/vitoproxy-policy.mjs";
 
 const HAS_OPENSSL = spawnSync("openssl", ["version"]).status === 0;
 const opts = { skip: !HAS_OPENSSL && "openssl absent" };

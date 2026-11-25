@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadHandoff, renderHandoff } from "../src/vitoproxy-handoff.mjs";
-import { parseGrants } from "../src/vitoproxy-policy.mjs";
+import { loadHandoff, renderHandoff } from "../../src/vitoproxy/vitoproxy-handoff.mjs";
+import { parseGrants } from "../../src/vitoproxy/vitoproxy-policy.mjs";
 
 const grants = parseGrants([{ name: "T", value: "sekret", hosts: ["h.test"], header: "x-t" }]);
 const text = renderHandoff(grants);

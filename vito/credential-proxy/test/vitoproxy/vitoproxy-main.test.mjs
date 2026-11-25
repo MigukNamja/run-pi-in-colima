@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startServer, waitForHandoff } from "../src/vitoproxy-main.mjs";
-import { renderHandoff } from "../src/vitoproxy-handoff.mjs";
-import { parseGrants } from "../src/vitoproxy-policy.mjs";
-import { VitoProxyError } from "../src/vitoproxy-shared.mjs";
+import { startServer, waitForHandoff } from "../../src/vitoproxy/vitoproxy-main.mjs";
+import { renderHandoff } from "../../src/vitoproxy/vitoproxy-handoff.mjs";
+import { parseGrants } from "../../src/vitoproxy/vitoproxy-policy.mjs";
+import { VitoProxyError } from "../../src/vitoproxy/vitoproxy-shared.mjs";
 
 const base = () => mkdtempSync(join(tmpdir(), "vitomain-"));
 const servers = [];
@@ -48,7 +48,7 @@ test("waitForHandoff returns once the file lands and gives up after the timeout"
 });
 
 test("the image runs the server as its command, carries openssl and copies only src", () => {
-  const df = readFileSync(new URL("../image/Dockerfile", import.meta.url), "utf8");
+  const df = readFileSync(new URL("../../image/Dockerfile", import.meta.url), "utf8");
   assert.match(df, /apk add --no-cache openssl/);
   assert.match(df, /CMD \["node", "src\/vitoproxy-main\.mjs"\]/);
   assert.deepEqual(df.match(/^COPY .*/gm), ["COPY src/ ./src/"]);

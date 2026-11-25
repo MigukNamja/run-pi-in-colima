@@ -1,12 +1,12 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { defaultRunDir } from "../src/vitoproxy-ca.mjs";
-import { mintLeaf } from "../src/vitoproxy-leaf.mjs";
-import { LOG_FILE } from "../src/vitoproxy-server.mjs";
-import { names } from "../src/vitoproxy-lifecycle.mjs";
-import { parseGrants } from "../src/vitoproxy-policy.mjs";
-import { withProxyCa } from "../src/vitoproxy-run.mjs";
+import { defaultRunDir } from "../src/vitoproxy/vitoproxy-ca.mjs";
+import { mintLeaf } from "../src/vitoproxy/vitoproxy-leaf.mjs";
+import { LOG_FILE } from "../src/vitoproxy/vitoproxy-server.mjs";
+import { names } from "../src/vitoproxy/vitoproxy-lifecycle.mjs";
+import { parseGrants } from "../src/vitoproxy/vitoproxy-policy.mjs";
+import { withProxyCa } from "../src/vitoproxy/vitoproxy-run.mjs";
 import { CLIENT_SCRIPT, DIRECT_SCRIPT, UNBOUND_HOST, UPSTREAM_HOST, UPSTREAM_SCRIPT, digest } from "./vitoproxy-probe-scripts.mjs";
 
 export const CANARY = "probe-canary-value";
@@ -14,7 +14,7 @@ export const PROBE_CHECKS = Object.freeze([
   "connect-chains-to-run-ca", "secret-injected-at-upstream", "unbound-host-refused", "no-direct-internet",
   "ca-key-absent-from-sandbox", "canary-absent-from-inspect-and-logs", "egress-log-records-no-value",
 ]);
-export const PROXY_COMMAND = ["sh", "-c", "NODE_EXTRA_CA_CERTS=/ca/ca.crt exec node src/vitoproxy-main.mjs"];
+export const PROXY_COMMAND = ["sh", "-c", "NODE_EXTRA_CA_CERTS=/ca/ca.crt exec node src/vitoproxy/vitoproxy-main.mjs"];
 
 export function dockerAvailable(docker) {
   try {

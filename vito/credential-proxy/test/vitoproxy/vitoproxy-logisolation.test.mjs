@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { startProxy, sandboxEnv, sandboxNetwork, LOG_DIR, names } from "../src/vitoproxy-lifecycle.mjs";
-import { parseGrants } from "../src/vitoproxy-policy.mjs";
+import { startProxy, sandboxEnv, sandboxNetwork, LOG_DIR, names } from "../../src/vitoproxy/vitoproxy-lifecycle.mjs";
+import { parseGrants } from "../../src/vitoproxy/vitoproxy-policy.mjs";
 
 function capture() {
   const calls = [];
@@ -28,13 +28,13 @@ test("nothing the sandbox is given names the log path, the host log directory or
   for (const v of given) {
     assert.ok(!v.includes("/var/log/vitoproxy") && !v.includes("/tmp/r/log"), v);
   }
-  const table = readFileSync(new URL("./fixtures/sandbox-mounts.txt", import.meta.url), "utf8");
+  const table = readFileSync(new URL("../fixtures/sandbox-mounts.txt", import.meta.url), "utf8");
   assert.ok(!table.includes("vitoproxy"));
 });
 
 test("the server source never serves files from the log directory", () => {
   for (const f of ["vitoproxy-server.mjs", "vitoproxy-forward.mjs"]) {
-    const src = readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
+    const src = readFileSync(new URL(`../../src/vitoproxy/${f}`, import.meta.url), "utf8");
     assert.ok(!/readFile|createReadStream/.test(src), f);
   }
 });

@@ -16,7 +16,7 @@ test("only the pinned checkout and the entry sources are copied in", () => {
   assert.deepEqual(copies, [
     "COPY cezar/ ./",
     "COPY --from=build /src /opt/cezar",
-    "COPY src/cezarimage-entry.mjs src/cezarimage-shared.mjs /opt/entry/",
+    "COPY src/cezarimage/cezarimage-entry.mjs src/cezarimage/cezarimage-shared.mjs /opt/entry/",
   ]);
 });
 
@@ -32,7 +32,7 @@ test("the image is labelled with the pinned sha", () => {
 });
 
 test("the src folder ships exactly the files the Dockerfile copies plus host-side build code", () => {
-  const files = readdirSync(new URL("../src/", import.meta.url)).sort();
+  const files = readdirSync(new URL("../src/cezarimage/", import.meta.url)).sort();
   assert.deepEqual(files, [
     "cezarimage-build.mjs",
     "cezarimage-cli.mjs",

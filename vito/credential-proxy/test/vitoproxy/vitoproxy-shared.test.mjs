@@ -9,9 +9,9 @@ import {
   PROXY_LABEL,
   REFUSED_HANDOFF_CHANNELS,
   SECRET_SOURCE,
-} from "../src/vitoproxy-shared.mjs";
+} from "../../src/vitoproxy/vitoproxy-shared.mjs";
 
-const SRC = new URL("../src/", import.meta.url).pathname;
+const SRC = new URL("../../src/vitoproxy/", import.meta.url).pathname;
 
 test("the Vito proxy vocabulary cannot collide with the AFK and TUI sidecars", () => {
   assert.notEqual(NETWORK_ALIAS, "llmproxy");

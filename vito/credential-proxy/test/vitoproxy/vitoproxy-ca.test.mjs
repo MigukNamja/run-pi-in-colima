@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { generateRunCa, removeRunCa, withRunCa } from "../src/vitoproxy-ca.mjs";
-import { sandboxEnv, startProxy } from "../src/vitoproxy-lifecycle.mjs";
-import { parseGrants } from "../src/vitoproxy-policy.mjs";
+import { generateRunCa, removeRunCa, withRunCa } from "../../src/vitoproxy/vitoproxy-ca.mjs";
+import { sandboxEnv, startProxy } from "../../src/vitoproxy/vitoproxy-lifecycle.mjs";
+import { parseGrants } from "../../src/vitoproxy/vitoproxy-policy.mjs";
 
 const grants = parseGrants([
   { name: "A", value: "v1", hosts: ["api.one.test"], header: "x-a" },

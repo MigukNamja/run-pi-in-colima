@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CANARY, PROBE_CHECKS, PROXY_COMMAND, dockerAvailable, main } from "../probe/vitoproxy-probe.mjs";
-import { CLIENT_SCRIPT, DIRECT_SCRIPT, UPSTREAM_SCRIPT, digest } from "../probe/vitoproxy-probe-scripts.mjs";
+import { CANARY, PROBE_CHECKS, PROXY_COMMAND, dockerAvailable, main } from "../../probe/vitoproxy-probe.mjs";
+import { CLIENT_SCRIPT, DIRECT_SCRIPT, UPSTREAM_SCRIPT, digest } from "../../probe/vitoproxy-probe-scripts.mjs";
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
 
@@ -24,7 +24,7 @@ test("docker availability is judged by the server version call", () => {
 });
 
 test("every check id the issue asks for is reported by the probe source", () => {
-  const src = read("../probe/vitoproxy-probe.mjs");
+  const src = read("../../probe/vitoproxy-probe.mjs");
   for (const id of PROBE_CHECKS) assert.ok(src.includes(`check("${id}"`), id);
   assert.equal(PROBE_CHECKS.length, 7);
 });
@@ -32,7 +32,7 @@ test("every check id the issue asks for is reported by the probe source", () => 
 test("the upstream-trust override is the probe's command, absent from the lifecycle and server", () => {
   assert.match(PROXY_COMMAND.join(" "), /NODE_EXTRA_CA_CERTS=\/ca\/ca\.crt/);
   for (const f of ["vitoproxy-lifecycle.mjs", "vitoproxy-server.mjs", "vitoproxy-forward.mjs", "vitoproxy-main.mjs"]) {
-    assert.ok(!read(`../src/${f}`).includes("NODE_EXTRA_CA_CERTS=/ca"), f);
+    assert.ok(!read(`../../src/vitoproxy/${f}`).includes("NODE_EXTRA_CA_CERTS=/ca"), f);
   }
 });
 

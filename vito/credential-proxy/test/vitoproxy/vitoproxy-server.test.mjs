@@ -5,8 +5,8 @@ import tls from "node:tls";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createProxy, LOG_FILE } from "../src/vitoproxy-server.mjs";
-import { parseGrants } from "../src/vitoproxy-policy.mjs";
+import { createProxy, LOG_FILE } from "../../src/vitoproxy/vitoproxy-server.mjs";
+import { parseGrants } from "../../src/vitoproxy/vitoproxy-policy.mjs";
 import { HAS_OPENSSL, makeCa, fakeUpstream } from "./vitoproxy-fixture.mjs";
 
 const opts = { skip: !HAS_OPENSSL && "openssl absent" };

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { buildArgs, requireCleanTree, requirePinnedSha } from "./cezarimage-plan.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const IMAGE_ROOT = dirname(HERE);
+const IMAGE_ROOT = dirname(dirname(HERE));
 
 export function prepareContext({ tree, sha, git, run, makeDir = () => mkdtempSync(join(tmpdir(), "cezarimage-")) }) {
   requirePinnedSha(sha);

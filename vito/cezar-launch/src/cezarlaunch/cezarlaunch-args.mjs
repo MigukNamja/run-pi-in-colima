@@ -1,4 +1,4 @@
-import { HANDOFF_PATH } from "../../cezar-image/src/cezarimage-shared.mjs";
+import { HANDOFF_PATH } from "../../../cezar-image/src/cezarimage/cezarimage-shared.mjs";
 import { CONTAINER_UID } from "./cezarlaunch-shared.mjs";
 
 export function createArgs({ name, tag, network, proxyEnv, caMount, dataMounts, keyFile, argv = [] }) {

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { reapStale, sandboxEnv, sandboxNetwork, startProxy, stopProxy, withProxy } from "../src/vitoproxy-lifecycle.mjs";
-import { parseGrants } from "../src/vitoproxy-policy.mjs";
+import { reapStale, sandboxEnv, sandboxNetwork, startProxy, stopProxy, withProxy } from "../../src/vitoproxy/vitoproxy-lifecycle.mjs";
+import { parseGrants } from "../../src/vitoproxy/vitoproxy-policy.mjs";
 
 const grants = parseGrants([{ name: "T", value: "sekret-value", hosts: ["h.test"], header: "x-t" }]);
 const base = { runId: "r1", image: "vito-proxy:dev", command: ["node", "/app/server.mjs"], caDir: "/tmp/run/ca", logDir: "/tmp/run/log", grants, now: 1_000_000 };

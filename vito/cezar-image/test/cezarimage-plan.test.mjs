@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildArgs, requireCleanTree, requirePinnedSha } from "../src/cezarimage-plan.mjs";
-import { CezarImageError, SHA_LABEL } from "../src/cezarimage-shared.mjs";
+import { buildArgs, requireCleanTree, requirePinnedSha } from "../src/cezarimage/cezarimage-plan.mjs";
+import { CezarImageError, SHA_LABEL } from "../src/cezarimage/cezarimage-shared.mjs";
 
 const SHA = "a".repeat(40);
 

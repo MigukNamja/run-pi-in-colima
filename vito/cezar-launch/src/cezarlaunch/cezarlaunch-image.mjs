@@ -1,5 +1,5 @@
-import { IMAGE_NAME, SHA_LABEL } from "../../cezar-image/src/cezarimage-shared.mjs";
-import { requirePinnedSha } from "../../cezar-image/src/cezarimage-plan.mjs";
+import { IMAGE_NAME, SHA_LABEL } from "../../../cezar-image/src/cezarimage/cezarimage-shared.mjs";
+import { requirePinnedSha } from "../../../cezar-image/src/cezarimage/cezarimage-plan.mjs";
 import { CezarLaunchError } from "./cezarlaunch-shared.mjs";
 
 export const imageTag = (sha) => `${IMAGE_NAME}:${requirePinnedSha(sha).slice(0, 12)}`;

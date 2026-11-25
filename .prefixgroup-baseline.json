@@ -10,15 +10,6 @@
     "comment-gate/test/nocomments",
     "guards/servicefolder",
     "payload/advisortool",
-    "tui-run/src/tui",
-    "vito/back-end/src/cockpit",
-    "vito/back-end/src/server",
-    "vito/back-end/test/cockpit",
-    "vito/back-end/test/server",
-    "vito/orchestrator/src/provider",
-    "vito/orchestrator/src/spawn",
-    "vito/orchestrator/test/provider",
-    "vito/orchestrator/test/proxy",
-    "vito/orchestrator/test/spawn-one"
+    "tui-run/src/tui"
   ]
 }

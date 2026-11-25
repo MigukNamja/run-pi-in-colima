@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkHandoff, startCockpit } from "../src/cezarimage-entry.mjs";
-import { COCKPIT_ENTRY, CezarImageError, HANDOFF_ENV, HANDOFF_PATH } from "../src/cezarimage-shared.mjs";
+import { checkHandoff, startCockpit } from "../src/cezarimage/cezarimage-entry.mjs";
+import { COCKPIT_ENTRY, CezarImageError, HANDOFF_ENV, HANDOFF_PATH } from "../src/cezarimage/cezarimage-shared.mjs";
 
 const KEY = Buffer.alloc(32, 1).toString("base64");
 const ok = { stat: () => ({ mode: 0o100600 }), read: () => KEY };

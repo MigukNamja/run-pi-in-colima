@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dataMounts } from "../src/cezarlaunch-mounts.mjs";
-import { createArgs } from "../src/cezarlaunch-args.mjs";
-import { DATA_TARGET } from "../src/cezarlaunch-shared.mjs";
+import { dataMounts } from "../src/cezarlaunch/cezarlaunch-mounts.mjs";
+import { createArgs } from "../src/cezarlaunch/cezarlaunch-args.mjs";
+import { DATA_TARGET } from "../src/cezarlaunch/cezarlaunch-shared.mjs";
 
 const FORBIDDEN = [".colima", "Library/Keychains", ".sandcastle-secrets", "/ca-key", "/proxy-log"];
 

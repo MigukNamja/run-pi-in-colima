@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildImage } from "../src/cezarimage-build.mjs";
+import { buildImage } from "../src/cezarimage/cezarimage-build.mjs";
 
 const SHA = "c".repeat(40);
 

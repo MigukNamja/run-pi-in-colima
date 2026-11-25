@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { launch } from "../src/cezarlaunch-launch.mjs";
-import { keychainReader, resolveKey } from "../src/cezarlaunch-key.mjs";
-import { KEYCHAIN_SERVICE } from "../src/cezarlaunch-shared.mjs";
+import { launch } from "../src/cezarlaunch/cezarlaunch-launch.mjs";
+import { keychainReader, resolveKey } from "../src/cezarlaunch/cezarlaunch-key.mjs";
+import { KEYCHAIN_SERVICE } from "../src/cezarlaunch/cezarlaunch-shared.mjs";
 
 const SHA = "c".repeat(40);
 const KEY = Buffer.alloc(32, 7).toString("base64");
@@ -135,7 +135,7 @@ test("the key never reaches a docker argument and no file-key flag exists", asyn
   const r = rig();
   await r.run();
   assert.ok(!r.calls.flat().some((a) => String(a).includes(KEY)));
-  for (const f of readdirSync(new URL("../src/", import.meta.url))) {
-    assert.ok(!readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8").includes("allow-file-key"));
+  for (const f of readdirSync(new URL("../src/cezarlaunch/", import.meta.url))) {
+    assert.ok(!readFileSync(new URL(`../src/cezarlaunch/${f}`, import.meta.url), "utf8").includes("allow-file-key"));
   }
 });

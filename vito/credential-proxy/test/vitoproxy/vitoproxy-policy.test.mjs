@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { UNBOUND_DEFAULT, decide, parseGrants } from "../src/vitoproxy-policy.mjs";
+import { UNBOUND_DEFAULT, decide, parseGrants } from "../../src/vitoproxy/vitoproxy-policy.mjs";
 
 const grants = parseGrants([
   { name: "GH_TOKEN", value: "real-gh", hosts: ["api.github.com"], header: "Authorization", scheme: "Bearer" },

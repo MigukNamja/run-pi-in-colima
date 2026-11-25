@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import https from "node:https";
-import { mintLeaf } from "../src/vitoproxy-leaf.mjs";
+import { mintLeaf } from "../../src/vitoproxy/vitoproxy-leaf.mjs";
 
 export const HAS_OPENSSL = spawnSync("openssl", ["version"]).status === 0;
 

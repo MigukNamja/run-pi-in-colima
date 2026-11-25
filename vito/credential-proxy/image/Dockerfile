@@ -4,4 +4,4 @@ WORKDIR /opt/vitoproxy
 COPY src/ ./src/
 ENV PROXY_PORT=3128
 EXPOSE 3128
-CMD ["node", "src/vitoproxy-main.mjs"]
+CMD ["node", "src/vitoproxy/vitoproxy-main.mjs"]

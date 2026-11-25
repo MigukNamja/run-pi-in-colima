@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sandboxMounts } from "../src/vitoproxy-sandbox.mjs";
-import { VitoProxyError } from "../src/vitoproxy-shared.mjs";
+import { sandboxMounts } from "../../src/vitoproxy/vitoproxy-sandbox.mjs";
+import { VitoProxyError } from "../../src/vitoproxy/vitoproxy-shared.mjs";
 
 const FORBIDDEN = [".cezar", "cezar-fork", ".sandcastle-secrets", "/Users", "Library/Keychains", ".colima"];
 const home = "/h/u";

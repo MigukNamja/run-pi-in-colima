@@ -10,7 +10,7 @@ The Cezar image is the one way Cezar (the cezar-fork, branch `vito`) runs on the
 
 ## Interface
 
-- `build.sh <sha> <cezar-fork-tree> [tag]`: runs `src/cezarimage-cli.mjs`; exit 0 built, 1 refused, 2 usage.
+- `build.sh <sha> <cezar-fork-tree> [tag]`: runs `src/cezarimage/cezarimage-cli.mjs`; exit 0 built, 1 refused, 2 usage.
 - `cezarimage-shared.mjs`: the vocabulary (`IMAGE_NAME`, `SHA_LABEL`, `HANDOFF_PATH`, `COCKPIT_ENTRY`, `KEY_ENV_PATTERN`, `CezarImageError`).
 - `cezarimage-plan.mjs`: `requirePinnedSha(sha)`, `requireCleanTree({head, porcelain, sha})`, `buildArgs({sha, contextDir, tag})` returns the `docker build` argv (build arg, label, tag).
 - `cezarimage-build.mjs`: `prepareContext` and `buildImage({tree, sha, tag, docker, git, run})`; docker, git and the archive step are injected, and the context is removed in a `finally`.

@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { startProxy } from "../src/vitoproxy-lifecycle.mjs";
-import { parseGrants } from "../src/vitoproxy-policy.mjs";
+import { startProxy } from "../../src/vitoproxy/vitoproxy-lifecycle.mjs";
+import { parseGrants } from "../../src/vitoproxy/vitoproxy-policy.mjs";
 
 const FORBIDDEN = [".cezar", "cezar-fork", ".sandcastle-secrets", "/Users", "Library/Keychains"];
 
@@ -19,7 +19,7 @@ test("the proxy's own bind mounts name neither the Cezar store, the cezar-fork c
 });
 
 test("the recorded sandbox mount table shows no Cezar store", () => {
-  const table = readFileSync(new URL("./fixtures/sandbox-mounts.txt", import.meta.url), "utf8").split("\n").filter(Boolean);
+  const table = readFileSync(new URL("../fixtures/sandbox-mounts.txt", import.meta.url), "utf8").split("\n").filter(Boolean);
   const targets = table.map((l) => l.split(" ")[0]);
   assert.ok(targets.includes("/home/agent/workspace"));
   for (const t of targets) for (const f of [".cezar", ".colima", "Library/Keychains", ".sandcastle-secrets"]) assert.ok(!t.includes(f), `${t} exposes ${f}`);
