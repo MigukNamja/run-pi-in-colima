@@ -188,6 +188,8 @@ const FROZEN_TERMS = [
   "vault-style issuance",
   "vendored patch (#258)",
   "version-keyed cache (#564)",
+  "vito proxy grant (#1062)",
+  "vito proxy unbound default (#1062)",
   "waiver (container-only, #602)",
   "wayfinder label",
   "wayfinder map",

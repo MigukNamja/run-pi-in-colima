@@ -396,6 +396,14 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 
 **vault-style issuance** — The opposite pole of the credential proxy: a secrets store the client asks for a credential and then holds (HashiCorp Vault, Infisical, cloud STS distribution to workloads). Ruled out as the sandbox pattern for exactly the owner's stated reason — anything in-container that holds the credential can share it. The LiteLLM virtual-key fallback deliberately reintroduces a container-held bearer, but one that is spend-capped and revocable. Source: #326.
 
+<a name="vito-proxy-grant-1062"></a>
+
+**vito proxy grant (#1062)** — One secret a Vito run is allowed to use, as the Vito credential proxy holds it: a name, a value that lives only in the proxy's memory, the exact hosts it is bound to, and the header and scheme it travels in. A run's grants are the only secrets its single proxy knows, so a read-only versus read-write split is a choice of grants, not a second container. Source: #1062.
+
+<a name="vito-proxy-unbound-default-1062"></a>
+
+**vito proxy unbound default (#1062)** — What the Vito proxy does with a request to a host no grant binds: **refuse** (the default, pinned in `vito/credential-proxy/test/vitoproxy-policy.test.mjs`), or pass when a run explicitly asks. A request to a bound host that does not present the grant's header and scheme is refused in both modes. Source: #1062.
+
 ## herdr
 
 <a name="channel-marker"></a>
@@ -581,7 +589,3 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 <a name="wayfinder-map"></a>
 
 **wayfinder map** — The single issue that anchors a multi-ticket initiative: labelled `wayfinder:map`, its body holds the map's Notes / Decisions-so-far / Fog, and its work is tracked as **child tickets** (below). Agent sessions resolve fog and record decisions on the map rather than re-deriving them per ticket. Owning doc: `docs/agents/issue-tracker.md` § Wayfinding operations. Live exemplar: #252. Source: docs/agents/issue-tracker.md.
-
-**vito proxy grant (#1062)** — One secret a Vito run is allowed to use, as the Vito credential proxy holds it: a name, a value that lives only in the proxy's memory, the exact hosts it is bound to, and the header and scheme it travels in. A run's grants are the only secrets its single proxy knows, so a read-only versus read-write split is a choice of grants, not a second container. Source: #1062.
-
-**vito proxy unbound default (#1062)** — What the Vito proxy does with a request to a host no grant binds: **refuse** (the default, pinned in `vito/credential-proxy/test/vitoproxy-policy.test.mjs`), or pass when a run explicitly asks. A request to a bound host that does not present the grant's header and scheme is refused in both modes. Source: #1062.
