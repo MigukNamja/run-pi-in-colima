@@ -358,29 +358,19 @@
     {
       "name": "vito-cezar-image",
       "purpose": "the Vito Cezar container image: its Dockerfile, pinned-sha build script and entrypoint",
-      "paths": [
-        "vito/cezar-image/"
-      ],
-      "suite": [
-        {
-          "command": "node --test \"vito/cezar-image/test/**/*.test.mjs\"",
-          "tap": true,
-          "bite": false,
-          "rootGlobs": [
-            "vito/cezar-image/test/**/*.test.mjs"
-          ]
-        }
-      ],
+      "paths": ["vito/cezar-image/"],
+      "suite": [{"command": "node --test \"vito/cezar-image/test/**/*.test.mjs\"", "tap": true, "bite": false, "rootGlobs": ["vito/cezar-image/test/**/*.test.mjs"]}],
       "requires": [],
-      "contracts": [
-        {
-          "path": "vito/cezar-image/README.md",
-          "consumers": [
-            "host"
-          ],
-          "because": "the host launcher will run the image; the README is its seam contract"
-        }
-      ],
+      "contracts": [{"path": "vito/cezar-image/README.md", "consumers": ["host"], "because": "the host launcher will run the image; the README is its seam contract"}],
+      "renderInputs": []
+    },
+    {
+      "name": "vito-cezar-launch",
+      "purpose": "the Vito Cezar host launcher: the bare-or-container mode rule, Keychain key handoff and container mounts",
+      "paths": ["vito/cezar-launch/"],
+      "suite": [{"command": "node --test \"vito/cezar-launch/test/**/*.test.mjs\"", "tap": true, "bite": false, "rootGlobs": ["vito/cezar-launch/test/**/*.test.mjs"]}],
+      "requires": ["vito-cezar-image"],
+      "contracts": [{"path": "vito/cezar-launch/README.md", "consumers": ["host"], "because": "the launcher README is its seam contract with the image and the host"}],
       "renderInputs": []
     },
     {

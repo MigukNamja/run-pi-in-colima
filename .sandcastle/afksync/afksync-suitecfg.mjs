@@ -82,6 +82,7 @@ export const COVERAGE_CAPTURE_GLOBS = [
   "vmguard/test/**/*.test.mjs",
   "vito/credential-proxy/test/**/*.test.mjs",
   "vito/cezar-image/test/**/*.test.mjs",
+  "vito/cezar-launch/test/**/*.test.mjs",
   "comment-gate/test/**/*.test.mjs",
 ];
 

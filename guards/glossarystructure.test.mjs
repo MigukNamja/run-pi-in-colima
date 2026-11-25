@@ -189,6 +189,7 @@ const FROZEN_TERMS = [
   "vendored patch (#258)",
   "version-keyed cache (#564)",
   "vito cezar image (#1067)",
+  "vito cezar launcher (#1068)",
   "vito proxy grant (#1062)",
   "vito proxy unbound default (#1062)",
   "waiver (container-only, #602)",

@@ -122,6 +122,7 @@ The domain table:
 | `vmguard` | `vmguard/` | `vmguard/README.md` → `host` |
 | `vito-credential-proxy` | `vito/credential-proxy/` | `vito/credential-proxy/README.md` → `host` |
 | `vito-cezar-image` | `vito/cezar-image/` | `vito/cezar-image/README.md` → `host` |
+| `vito-cezar-launch` | `vito/cezar-launch/` | `vito/cezar-launch/README.md` → `host` |
 | `vito-cezar` | `vito/cezar/` | none |
 
 Two consequences worth stating, because they are the point of the reduction:
