@@ -356,6 +356,34 @@
       "renderInputs": []
     },
     {
+      "name": "vito-cezar-image",
+      "purpose": "the Vito Cezar container image: its Dockerfile, pinned-sha build script and entrypoint",
+      "paths": [
+        "vito/cezar-image/"
+      ],
+      "suite": [
+        {
+          "command": "node --test \"vito/cezar-image/test/**/*.test.mjs\"",
+          "tap": true,
+          "bite": false,
+          "rootGlobs": [
+            "vito/cezar-image/test/**/*.test.mjs"
+          ]
+        }
+      ],
+      "requires": [],
+      "contracts": [
+        {
+          "path": "vito/cezar-image/README.md",
+          "consumers": [
+            "host"
+          ],
+          "because": "the host launcher will run the image; the README is its seam contract"
+        }
+      ],
+      "renderInputs": []
+    },
+    {
       "name": "vito-cezar",
       "purpose": "the Vito shim that adapts Cezar to AFK's per-ticket flow: the tracked workflow and its gate script",
       "paths": [

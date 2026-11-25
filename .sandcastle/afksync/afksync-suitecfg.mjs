@@ -81,6 +81,7 @@ export const COVERAGE_CAPTURE_GLOBS = [
   "tui-run/test/**/*.test.mjs",
   "vmguard/test/**/*.test.mjs",
   "vito/credential-proxy/test/**/*.test.mjs",
+  "vito/cezar-image/test/**/*.test.mjs",
   "comment-gate/test/**/*.test.mjs",
 ];
 
