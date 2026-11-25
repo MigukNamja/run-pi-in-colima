@@ -120,6 +120,7 @@ The domain table:
 | `herdr` | `herdr/` | `herdr/README.md` → `host` |
 | `tui-run` | `tui-run/` | `tui-run/README.md` → `host` |
 | `vmguard` | `vmguard/` | `vmguard/README.md` → `host` |
+| `vito-credential-proxy` | `vito/credential-proxy/` | `vito/credential-proxy/README.md` → `host` |
 
 Two consequences worth stating, because they are the point of the reduction:
 
