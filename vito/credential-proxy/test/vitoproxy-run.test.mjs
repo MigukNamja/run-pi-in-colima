@@ -37,7 +37,7 @@ function run(extra, fn) {
 }
 
 test("the default run directory is under the home directory, never the macOS temp directory", () => {
-  assert.equal(defaultRunDir({}), join(homedir(), ".vito-run"));
+  assert.equal(defaultRunDir({}), join(homedir(), ".cache", "run-pi-in-colima", "proxy-tls"));
   assert.equal(defaultRunDir({ VITO_RUN_DIR: "/x/y" }), "/x/y");
   assert.ok(!relative(homedir(), defaultRunDir({})).startsWith(".."));
 });

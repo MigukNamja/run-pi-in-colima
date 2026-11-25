@@ -1,6 +1,10 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+export const cacheRoot = (home = homedir()) => join(home, ".cache", "run-pi-in-colima");
+export const proxyTlsDir = (home) => join(cacheRoot(home), "proxy-tls");
+export const egressLogDir = (home) => join(cacheRoot(home), "logs", "egress");
+
 export const PROXY_LABEL = "runpi.credproxy";
 export const PROXY_LABEL_STAGE = "stage1";
 export const PROXY_LABEL_START = "runpi.credproxy-start";
