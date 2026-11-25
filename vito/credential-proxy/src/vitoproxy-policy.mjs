@@ -8,17 +8,25 @@ export function normalizeHost(host) {
   return String(host).trim().toLowerCase().replace(/\.$/, "");
 }
 
-function parseGrant(raw, index) {
-  const at = `grant ${index}`;
-  if (!raw || typeof raw !== "object") throw new VitoProxyError(`${at} is not an object`);
-  const { name, value, hosts, header, scheme = "" } = raw;
-  if (typeof name !== "string" || name === "") throw new VitoProxyError(`${at} has no name`);
-  if (typeof value !== "string" || value === "") throw new VitoProxyError(`secret ${name} has no value`);
+function requireText(value, message) {
+  if (typeof value !== "string" || value === "") throw new VitoProxyError(message);
+}
+
+function parseHosts(name, hosts) {
   if (!Array.isArray(hosts) || hosts.length === 0) throw new VitoProxyError(`secret ${name} has no binding`);
-  if (typeof header !== "string" || !HEADER_TOKEN.test(header)) throw new VitoProxyError(`secret ${name} has no usable header`);
-  if (typeof scheme !== "string" || /\s/.test(scheme)) throw new VitoProxyError(`secret ${name} has an unusable scheme`);
   const bound = hosts.map((h) => normalizeHost(h));
   if (bound.some((h) => h === "" || h.includes("*"))) throw new VitoProxyError(`secret ${name} binds a wildcard or empty host`);
+  return bound;
+}
+
+function parseGrant(raw, index) {
+  if (!raw || typeof raw !== "object") throw new VitoProxyError(`grant ${index} is not an object`);
+  const { name, value, hosts, header, scheme = "" } = raw;
+  requireText(name, `grant ${index} has no name`);
+  requireText(value, `secret ${name} has no value`);
+  const bound = parseHosts(name, hosts);
+  if (typeof header !== "string" || !HEADER_TOKEN.test(header)) throw new VitoProxyError(`secret ${name} has no usable header`);
+  if (typeof scheme !== "string" || /\s/.test(scheme)) throw new VitoProxyError(`secret ${name} has an unusable scheme`);
   return Object.freeze({ name, value, hosts: bound, header: header.toLowerCase(), scheme });
 }
 
