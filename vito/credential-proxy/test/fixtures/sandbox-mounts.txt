@@ -1,0 +1,7 @@
+/home/agent/workspace rw
+/Users/host/run-pi-in-colima/.git rw
+/home/agent/.sandcastle-config/models.json ro
+/home/agent/.sandcastle-config/advisor.json ro
+/home/agent/.agents/skills ro
+/home/agent/.rpi-ghrw/ca.crt ro
+/home/agent/.pi/agent/agents ro
