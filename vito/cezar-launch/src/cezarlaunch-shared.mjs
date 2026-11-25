@@ -1,8 +1,8 @@
 export const LAUNCHER_COMMAND = "bash vito/cezar-launch/launch.sh";
 
-export const KEYCHAIN_SERVICE = "vito-cezar";
+export const KEYCHAIN_SERVICE = "cezar";
 
-export const KEYCHAIN_ACCOUNT = "data-key";
+export const KEYCHAIN_ACCOUNT = "secrets-data-key";
 
 export const DATA_TARGET = "/home/cezar/.cezar";
 
