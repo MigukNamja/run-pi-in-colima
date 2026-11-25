@@ -14,11 +14,11 @@ export function prepareContext({ tree, sha, git, run, makeDir = () => mkdtempSyn
   requireCleanTree({ head, porcelain, sha });
   const dir = makeDir();
   mkdirSync(join(dir, "cezar"), { recursive: true });
-  mkdirSync(join(dir, "src"), { recursive: true });
+  mkdirSync(join(dir, "src", "cezarimage"), { recursive: true });
   run("sh", ["-c", `git -C "$1" archive "$2" | tar -x -C "$3"`, "sh", tree, sha, join(dir, "cezar")]);
   copyFileSync(join(IMAGE_ROOT, "Dockerfile"), join(dir, "Dockerfile"));
   for (const f of ["cezarimage-entry.mjs", "cezarimage-shared.mjs"]) {
-    copyFileSync(join(HERE, f), join(dir, "src", f));
+    copyFileSync(join(HERE, f), join(dir, "src", "cezarimage", f));
   }
   return dir;
 }

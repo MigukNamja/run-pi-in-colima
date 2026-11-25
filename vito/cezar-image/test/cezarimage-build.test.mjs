@@ -24,7 +24,7 @@ test("a pinned clean tree builds with the pinned args and removes the context", 
   const docker = (a) => {
     ctxSeen = a.at(-1);
     assert.ok(existsSync(join(ctxSeen, "Dockerfile")));
-    assert.ok(existsSync(join(ctxSeen, "src", "cezarimage-entry.mjs")));
+    assert.ok(existsSync(join(ctxSeen, "src", "cezarimage", "cezarimage-entry.mjs")));
     f.docker(a);
   };
   const r = buildImage({ tree: "/t", sha: SHA, docker, git: f.git, run: f.run, makeDir: f.makeDir });
