@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { EGRESS_ALIAS, GH_RW_ALIAS, NETWORK_ALIAS, OBSIDIAN_ALIAS, EGRESS_PORT, PROXY_LABEL, PROXY_LABEL_STAGE, PROXY_LABEL_START, ProxyConfigError } from "./proxylifecycle-shared.mjs";
+import { egressLogDir, EGRESS_ALIAS, GH_RW_ALIAS, NETWORK_ALIAS, OBSIDIAN_ALIAS, EGRESS_PORT, PROXY_LABEL, PROXY_LABEL_STAGE, PROXY_LABEL_START, ProxyConfigError } from "./proxylifecycle-shared.mjs";
 import { dockerOut, waitUntilRunning } from "./proxylifecycle-docker.mjs";
 import { describeFailedStart } from "./proxylifecycle-postmortem.mjs";
 
@@ -26,8 +26,8 @@ export function egressClientEnv() {
   };
 }
 
-export function defaultEgressLogDir(storeDir) {
-  return join(storeDir, "egress-log");
+export function defaultEgressLogDir() {
+  return egressLogDir();
 }
 
 function sleepSync(ms) {
@@ -105,12 +105,12 @@ export function runEgressLogProbe({ runDocker, network, image, logPath, log }) {
   return { ok: direct === "blocked" && (!connected || logged), direct, connected, logged };
 }
 
-export async function startEgressIfAsked(runDocker, opts, { storeDir, store, networkName, runId, started, internal, teardown }) {
+export async function startEgressIfAsked(runDocker, opts, { store, networkName, runId, started, internal, teardown }) {
   if (!opts.egressLog) return null;
   try {
     if (!internal) throw new ProxyConfigError("egressLog needs internalNetwork: without --internal the container could dial around the logging proxy");
     const { image, dir, maxBytes, keep } = opts.egressLog;
-    return await startEgressSidecar(runDocker, { network: networkName, runId, started, image: image ?? store.image, logDir: dir ?? defaultEgressLogDir(storeDir), maxBytes, keep });
+    return await startEgressSidecar(runDocker, { network: networkName, runId, started, image: image ?? store.image, logDir: dir ?? defaultEgressLogDir(), maxBytes, keep });
   } catch (e) {
     await teardown();
     throw e;

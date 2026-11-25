@@ -1,3 +1,4 @@
+import { homedir } from "node:os";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
@@ -150,14 +151,15 @@ function egressStore() {
 
 test("startProxyLifecycle with egressLog: an internal network, one logging sidecar with the log bind-mounted from the host", async () => {
   const storeDir = egressStore();
+  const logDir = join(homedir(), ".cache", "run-pi-in-colima", "logs", "egress");
   const docker = lifecycleDocker(storeDir);
   const life = await startProxyLifecycle({ storeDir, docker, internalNetwork: true, egressLog: { image: "tui-image" }, noSignalHandlers: true });
   const create = docker.calls.find((c) => c[0] === "create" && c.includes("runpi.egresslog=1"));
   assert.equal(create[create.indexOf("--network-alias") + 1], "egressproxy");
-  assert.ok(create.includes(`${join(storeDir, "egress-log")}:/var/log/egress`));
+  assert.ok(create.includes(`${logDir}:/var/log/egress`));
   assert.ok(docker.calls.some((c) => c.join(" ") === `network connect bridge ${create[create.indexOf("--name") + 1]}`));
   assert.equal(life.egressLog.env.HTTPS_PROXY, "http://egressproxy:3128");
-  assert.equal(statSync(join(storeDir, "egress-log")).mode & 0o777, 0o700);
+  assert.equal(statSync(logDir).mode & 0o777, 0o700);
   await life.teardown();
   assert.ok(docker.calls.some((c) => c[0] === "rm" && c[2].startsWith("rpi-egress-")));
 });

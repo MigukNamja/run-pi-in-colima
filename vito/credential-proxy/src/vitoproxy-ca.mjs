@@ -6,7 +6,7 @@ import { VitoProxyError } from "./vitoproxy-shared.mjs";
 
 const HOST_LABEL = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/;
 
-export const defaultRunDir = (env = process.env) => env.VITO_RUN_DIR || join(homedir(), ".vito-run");
+export const defaultRunDir = (env = process.env) => env.VITO_RUN_DIR || join(homedir(), ".cache", "run-pi-in-colima", "proxy-tls");
 
 export const defaultOpenssl = (args) => execFileSync("openssl", args, { stdio: ["ignore", "pipe", "pipe"] });
 
