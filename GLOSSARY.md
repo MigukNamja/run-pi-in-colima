@@ -404,6 +404,10 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 
 **vito proxy unbound default (#1062)** — What the Vito proxy does with a request to a host no grant binds: **refuse** (the default, pinned in `vito/credential-proxy/test/vitoproxy-policy.test.mjs`), or pass when a run explicitly asks. A request to a bound host that does not present the grant's header and scheme is refused in both modes. Source: #1062.
 
+<a name="vito-cezar-image-1067"></a>
+
+**vito cezar image (#1067)** — The Docker image Cezar (the cezar-fork, branch `vito`) runs from on the Mac host, never bare. It is built from one pinned fork commit: the build script refuses an unpinned sha, a dirty tree or a HEAD that is not that sha, exports the commit with `git archive`, and labels the image `runpi.cezar-image.sha`. The image runs non-root, and its entry reads the data key only from the launcher's mode-0600 handoff file, never env or a file in the image. Source: #1067; contract in `vito/cezar-image/README.md`.
+
 ## herdr
 
 <a name="channel-marker"></a>
