@@ -121,6 +121,7 @@ The domain table:
 | `tui-run` | `tui-run/` | `tui-run/README.md` → `host` |
 | `vmguard` | `vmguard/` | `vmguard/README.md` → `host` |
 | `vito-credential-proxy` | `vito/credential-proxy/` | `vito/credential-proxy/README.md` → `host` |
+| `vito-cezar` | `vito/cezar/` | none |
 
 Two consequences worth stating, because they are the point of the reduction:
 
