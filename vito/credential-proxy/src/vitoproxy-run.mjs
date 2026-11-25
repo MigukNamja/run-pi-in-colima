@@ -24,6 +24,7 @@ export async function withProxyCa(options, fn) {
       env: sandboxEnv(),
       sandboxMount: `${ca.sandboxDir}:${CA_DIR}:ro`,
       sandboxCaDir: ca.sandboxDir,
+      ca,
     });
   } finally {
     detach();
