@@ -23,6 +23,7 @@ done
 [ -d "$TARGET" ] || { printf '%s\n' "install: $TARGET is not a directory" >&2; exit 2; }
 TARGET="$(cd "$TARGET" && pwd -P)"
 
+. "$VITO_ROOT/bin/lib/platform.sh"
 . "$VITO_ROOT/bin/lib/gitleakspin.sh"
 . "$VITO_ROOT/bin/lib/repowisepin.sh"
 . "$HERE/lib/report.sh"

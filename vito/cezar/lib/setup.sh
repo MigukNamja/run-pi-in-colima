@@ -26,7 +26,7 @@ install_gitleaks() {
   gitleaks_asset || { printf '%s\n' "install: no gitleaks build for $(uname -sm)" >&2; return 0; }
   url="https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_VERSION/gitleaks_${GITLEAKS_VERSION}_linux_${GL_ARCH}.tar.gz"
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/cezar-install.XXXXXX")"
-  if curl -fsSL -o "$tmp/gl.tgz" "$url" && [ "$(sha256_of "$tmp/gl.tgz")" = "$GL_SHA" ]; then
+  if si_curl linux "cezar install: gitleaks" -fsSL -o "$tmp/gl.tgz" "$url" && [ "$(sha256_of "$tmp/gl.tgz")" = "$GL_SHA" ]; then
     tar -xzf "$tmp/gl.tgz" -C "$tmp" gitleaks
     mkdir -p "$bindir"
     install -m 0755 "$tmp/gitleaks" "$bindir/gitleaks"
@@ -56,7 +56,7 @@ install_libs() {
   if [ -f "$TARGET/node_modules/.package-lock.json" ] && [ "$want" = "$have" ]; then
     return 0
   fi
-  (cd "$TARGET" && npm ci --no-audit --no-fund) || { printf '%s\n' "install: npm ci failed" >&2; return 0; }
+  (cd "$TARGET" && bash "$VITO_ROOT/bin/lib/safeinstall.sh" host ci --no-audit --no-fund) || { printf '%s\n' "install: the library install failed" >&2; return 0; }
   printf '%s\n' "$want" > "$TARGET/node_modules/.cezar-install-stamp"
 }
 

@@ -58,7 +58,7 @@ check_bash() {
 
 check_esbuild() {
   local bin="$TARGET/node_modules/.bin/esbuild" got
-  [ -x "$bin" ] || { rep missing esbuild "$bin not executable (run npm ci in the sandbox)"; return 0; }
+  [ -x "$bin" ] || { rep missing esbuild "$bin not executable (install the libraries in the sandbox)"; return 0; }
   if got="$("$bin" --version 2>&1)"; then
     rep ok esbuild "$got"
   else
@@ -100,6 +100,6 @@ check_libs() {
   if [ -f "$TARGET/node_modules/.package-lock.json" ]; then
     rep ok libs "node_modules installed in this sandbox"
   else
-    rep missing libs "no node_modules/.package-lock.json (npm ci)"
+    rep missing libs "no node_modules/.package-lock.json (library install)"
   fi
 }
