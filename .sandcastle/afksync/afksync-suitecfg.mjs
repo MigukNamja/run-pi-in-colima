@@ -80,6 +80,7 @@ export const COVERAGE_CAPTURE_GLOBS = [
   "herdr/test/**/*.test.mjs",
   "tui-run/test/**/*.test.mjs",
   "vmguard/test/**/*.test.mjs",
+  "vito/credential-proxy/test/**/*.test.mjs",
   "comment-gate/test/**/*.test.mjs",
 ];
 
