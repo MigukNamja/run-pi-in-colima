@@ -5,7 +5,7 @@ import { launch } from "../src/cezarlaunch/cezarlaunch-launch.mjs";
 const SHA = "c".repeat(40);
 const CIPHER = "ciphertext-body-xyz";
 
-function rig({ label = SHA, failOn, address = "172.30.0.9\n" } = {}) {
+function rig({ label = SHA, failOn, failOnConnect, running = "true\n", leftovers = "", nets = "" } = {}) {
   const calls = [];
   const inputs = [];
   const order = [];
@@ -14,9 +14,12 @@ function rig({ label = SHA, failOn, address = "172.30.0.9\n" } = {}) {
     inputs.push(opts.input);
     order.push(args[0] === "run" ? "export" : args[0]);
     if (args[0] === failOn) throw new Error("boom");
+    if (failOnConnect && args[0] === "network" && args[1] === "connect") throw new Error("connect-boom");
     if (args[0] === "image") return `${label}\n`;
+    if (args[0] === "ps") return leftovers;
+    if (args[0] === "network" && args[1] === "ls") return nets;
     if (args[0] === "create") return "cid\n";
-    if (args[0] === "inspect") return address;
+    if (args[0] === "inspect") return running;
     return "";
   };
   const withProxyCa = async (opts, fn) => {
@@ -63,7 +66,9 @@ test("the publish forwarder is the only published port and it is the Mac's loopb
   assert.equal(publish[publish.indexOf("--network") + 1], "vito-pub-r1");
   assert.equal(publish[publish.indexOf("--entrypoint") + 1], "node");
   assert.ok(publish.includes("--listen") && publish.includes("0.0.0.0"));
-  assert.equal(publish[publish.indexOf("--target") + 1], "172.30.0.9:4321");
+  assert.equal(publish[publish.indexOf("--target") + 1], "vito-cezar-r1:4321");
+  assert.ok(publish.includes("--init"));
+  assert.equal(publish[publish.indexOf("--label") + 1], "runpi.vito-launch.publish=r1");
   assert.deepEqual(r.calls.flatMap((a) => publishes(a)), ["127.0.0.1:4321:4321"]);
 });
 
@@ -136,10 +141,31 @@ test("a failure at start still removes the container, the publish network and th
   assert.equal(r.order.at(-1), "proxy-down");
 });
 
-test("an empty cockpit address refuses the launch instead of publishing to nowhere", async () => {
-  const r = rig({ address: "\n" });
-  await assert.rejects(r.run(), /no address on vito-net-r1/);
-  assert.ok(!r.calls.some((a) => a[0] === "create" && a.includes("vito-cezar-pub-r1")));
+test("a leftover publish container and network from a killed run are swept before the fixed port is taken", async () => {
+  const r = rig({ leftovers: "dead1\ndead2\n", nets: "vito-pub-old\nvito-pub-r1\n" });
+  await r.run();
+  const swept = r.calls.slice(0, r.calls.findIndex((a) => a[0] === "network" && a[1] === "create"));
+  assert.deepEqual(swept.filter((a) => a[0] === "rm"), [["rm", "-f", "dead1"], ["rm", "-f", "dead2"]]);
+  assert.deepEqual(swept.filter((a) => a[0] === "network" && a[1] === "rm"), [["network", "rm", "vito-pub-old"]]);
+  assert.ok(r.calls.some((a) => a[0] === "network" && a[1] === "create" && a.includes("runpi.vito-launch.publish=r1")));
+});
+
+test("a publish container that dies on a stale image refuses the launch and names the rebuild", async () => {
+  const r = rig({ running: "false\n" });
+  await assert.rejects(r.run(), /is not running.*rebuild/);
+  assert.ok(!r.calls.some((a) => a[0] === "network" && a[1] === "connect"));
+  assert.ok(r.calls.some((a) => a[0] === "rm" && a.includes("vito-cezar-pub-r1")));
+  assert.ok(r.calls.some((a) => a[0] === "rm" && a.includes("cid")));
+  assert.ok(r.calls.some((a) => a[0] === "network" && a[1] === "rm"));
+});
+
+test("a failing network connect removes the cockpit, the publish container and the network", async () => {
+  const r = rig({ failOnConnect: true });
+  await assert.rejects(r.run(), /connect-boom/);
+  assert.ok(r.calls.some((a) => a[0] === "rm" && a.includes("cid")));
+  assert.ok(r.calls.some((a) => a[0] === "rm" && a.includes("vito-cezar-pub-r1")));
+  assert.ok(r.calls.some((a) => a[0] === "network" && a[1] === "rm"));
+  assert.equal(r.order.at(-1), "proxy-down");
 });
 
 test("a host bare request never touches docker", async () => {

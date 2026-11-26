@@ -6,6 +6,8 @@ export const DATA_TARGET = STATE_DIR;
 
 export const CONTAINER_UID = 10001;
 
+export const PUBLISH_LABEL = "runpi.vito-launch.publish";
+
 export class CezarLaunchError extends Error {
   constructor(message) {
     super(message);

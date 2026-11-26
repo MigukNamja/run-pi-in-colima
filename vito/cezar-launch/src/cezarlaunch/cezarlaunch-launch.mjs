@@ -5,16 +5,24 @@ import { runExport } from "./cezarlaunch-export.mjs";
 import { decideMode } from "./cezarlaunch-mode.mjs";
 import { runRepoSetup } from "./cezarlaunch-setup.mjs";
 import { COCKPIT_PORT } from "../../../cezar-image/src/cezarimage/cezarimage-shared.mjs";
+import { CezarLaunchError, PUBLISH_LABEL } from "./cezarlaunch-shared.mjs";
 
-function interfaceAddress({ docker, id, network }) {
-  const address = docker(["inspect", id, "--format", `{{(index .NetworkSettings.Networks "${network}").IPAddress}}`]).trim();
-  if (!address) throw new Error(`the cockpit container ${id} has no address on ${network}: nothing can forward to it`);
-  return address;
+function sweepPublish({ docker, network }) {
+  const containers = docker(["ps", "-aq", "--filter", `label=${PUBLISH_LABEL}`]).trim();
+  for (const id of containers ? containers.split(/\s+/) : []) docker(["rm", "-f", id]);
+  const networks = docker(["network", "ls", "--filter", `label=${PUBLISH_LABEL}`, "--format", "{{.Name}}"]).trim();
+  for (const name of networks ? networks.split(/\s+/) : []) {
+    if (name === network) continue;
+    try { docker(["network", "rm", name]); } catch (e) { if (!/in use|not found/i.test(e.message)) throw e; }
+  }
 }
 
-function startPublish({ docker, tag, name, pubNetwork, runNetwork, target, port }) {
-  docker(publishArgs({ name, tag, network: pubNetwork, target, port }));
+function startPublish({ docker, tag, name, runId, pubNetwork, runNetwork, target, port }) {
+  docker(publishArgs({ name, tag, network: pubNetwork, target, runId, port }));
   docker(["start", name]);
+  if (docker(["inspect", name, "--format", "{{.State.Running}}"]).trim() !== "true") {
+    throw new CezarLaunchError(`the publish container ${name} is not running: the image ${tag} predates ${COCKPIT_PORT}'s forwarder, so rebuild it before the cockpit can be opened`);
+  }
   docker(["network", "connect", runNetwork, name]);
 }
 
@@ -29,12 +37,13 @@ export async function launchContainer({ sha, argv, runId, docker, withProxyCa, p
     const name = `vito-cezar-${runId}`;
     const publishName = `vito-cezar-pub-${runId}`;
     if (cloneDir) runRepoSetup({ docker, tag, handle, vitoRoot, cloneDir });
-    docker(["network", "create", pubNetwork]);
+    sweepPublish({ docker, network: pubNetwork });
+    docker(["network", "create", "--label", `${PUBLISH_LABEL}=${runId}`, pubNetwork]);
     try {
       const id = docker(createArgs({ name, tag, network, proxyEnv: env, caMount: sandboxMount, dataMounts: mounts, argv })).trim();
       try {
         docker(["start", id]);
-        startPublish({ docker, tag, name: publishName, pubNetwork, runNetwork: network, target: interfaceAddress({ docker, id, network }), port });
+        startPublish({ docker, tag, name: publishName, runId, pubNetwork, runNetwork: network, target: name, port });
         return docker(["attach", id]);
       } finally {
         docker(["rm", "-f", id]);

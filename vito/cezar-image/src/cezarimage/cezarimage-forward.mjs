@@ -1,14 +1,7 @@
 import * as nodeNet from "node:net";
-import { networkInterfaces } from "node:os";
-import { COCKPIT_HOST, COCKPIT_PORT, FORWARD_INTERFACE, CezarImageError } from "./cezarimage-shared.mjs";
+import { COCKPIT_HOST, COCKPIT_PORT, CezarImageError } from "./cezarimage-shared.mjs";
 
 const TARGET_SHAPE = /^([^:\s]+):(\d+)$/;
-
-export function forwardAddress({ interfaces = networkInterfaces() } = {}) {
-  const found = (interfaces[FORWARD_INTERFACE] ?? []).find((a) => a.family === "IPv4" || a.family === 4);
-  if (!found) throw new CezarImageError(`no IPv4 address on ${FORWARD_INTERFACE}: the cockpit cannot be published`);
-  return found.address;
-}
 
 export function parseForwardArgs(argv) {
   const out = {};
@@ -23,7 +16,7 @@ export function parseForwardArgs(argv) {
   return { listen: out.listen, port: COCKPIT_PORT, target: { host: m[1], port: Number(m[2]) } };
 }
 
-export function startForwarder({ listen = forwardAddress(), port = COCKPIT_PORT, target = { host: COCKPIT_HOST, port: COCKPIT_PORT }, net = nodeNet } = {}) {
+export function startForwarder({ listen = COCKPIT_HOST, port = COCKPIT_PORT, target = { host: COCKPIT_HOST, port: COCKPIT_PORT }, net = nodeNet } = {}) {
   const server = net.createServer((client) => {
     const upstream = net.connect(target.port, target.host);
     client.pipe(upstream).pipe(client);

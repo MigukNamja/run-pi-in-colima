@@ -20,8 +20,6 @@ export const COCKPIT_PORT = 4321;
 
 export const COCKPIT_HOST = "127.0.0.1";
 
-export const FORWARD_INTERFACE = "eth0";
-
 export const COCKPIT_FLAGS = ["--no-open", "--port", String(COCKPIT_PORT), "--bind-host", COCKPIT_HOST];
 
 export const KEY_ENV_PATTERN = /KEY|TOKEN|SECRET|PASSWORD/i;

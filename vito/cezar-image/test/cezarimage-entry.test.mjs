@@ -3,8 +3,6 @@ import assert from "node:assert/strict";
 import { checkEnv, startCockpit } from "../src/cezarimage/cezarimage-entry.mjs";
 import { COCKPIT_ENTRY, COCKPIT_FLAGS, EXPORT_ENV, EXPORT_PATH } from "../src/cezarimage/cezarimage-shared.mjs";
 
-const idle = async () => ({});
-
 const base = { [EXPORT_ENV]: EXPORT_PATH };
 
 test("a key-shaped env var or a handoff variable is refused before anything starts", () => {
@@ -21,7 +19,7 @@ test("the export path variable is the one secret-named variable allowed, and it 
 test("the cockpit starts with the args and the env unchanged, and no handoff", () => {
   const launched = [];
   const env = { PATH: "/bin", ...base };
-  startCockpit({ argv: ["--port", "4321"], env, launch: (cmd, a, o) => { launched.push([cmd, a, o]); return {}; }, forward: idle });
+  startCockpit({ argv: ["--port", "4321"], env, launch: (cmd, a, o) => { launched.push([cmd, a, o]); return {}; } });
   assert.equal(launched[0][0], "node");
   assert.deepEqual(launched[0][1], [COCKPIT_ENTRY, "serve", "--port", "4321", ...COCKPIT_FLAGS]);
   assert.deepEqual(launched[0][2].env, env);
@@ -31,21 +29,13 @@ test("the cockpit starts with the args and the env unchanged, and no handoff", (
 test("the cockpit always serves loopback on 4321 without the browser, and the last flag wins over caller argv", () => {
   assert.deepEqual(COCKPIT_FLAGS, ["--no-open", "--port", "4321", "--bind-host", "127.0.0.1"]);
   const launched = [];
-  startCockpit({ argv: ["--bind-host", "0.0.0.0", "--port", "9"], env: base, launch: (c, a) => { launched.push(a); return {}; }, forward: idle });
+  startCockpit({ argv: ["--bind-host", "0.0.0.0", "--port", "9"], env: base, launch: (c, a) => { launched.push(a); return {}; } });
   assert.deepEqual(launched[0].slice(-COCKPIT_FLAGS.length), COCKPIT_FLAGS);
 });
 
 test("CEZ_REMOTE never reaches the cockpit", () => {
   const launched = [];
-  startCockpit({ argv: [], env: { ...base, CEZ_REMOTE: "1", PATH: "/bin" }, launch: (c, a, o) => { launched.push(o.env); return {}; }, forward: idle });
+  startCockpit({ argv: [], env: { ...base, CEZ_REMOTE: "1", PATH: "/bin" }, launch: (c, a, o) => { launched.push(o.env); return {}; } });
   assert.ok(!("CEZ_REMOTE" in launched[0]));
   assert.equal(launched[0].PATH, "/bin");
-});
-
-test("the forwarder starts beside the cockpit and its failure is returned, not thrown", async () => {
-  let started = 0;
-  const { child, forwarding } = startCockpit({ argv: [], env: base, launch: () => ({ id: "c" }), forward: () => { started++; return Promise.reject(new Error("in use")); } });
-  assert.equal(started, 1);
-  assert.equal(child.id, "c");
-  await assert.rejects(forwarding, /in use/);
 });

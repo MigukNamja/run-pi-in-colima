@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as net from "node:net";
-import { forwardAddress, startForwarder } from "../src/cezarimage/cezarimage-forward.mjs";
+import { startForwarder } from "../src/cezarimage/cezarimage-forward.mjs";
 
 const loopback = (host) => /^(127\.\d+\.\d+\.\d+|localhost|\[::1\])(:\d+)?$/.test(host ?? "");
 
@@ -48,12 +48,6 @@ test("the forwarder keeps Host byte for byte: a rebinding Host is refused 403 by
   } finally {
     r.stop();
   }
-});
-
-test("the forwarder address is the IPv4 on eth0, never a wildcard, and absent eth0 refuses", () => {
-  const interfaces = { lo: [{ family: "IPv4", address: "127.0.0.1" }], eth0: [{ family: "IPv6", address: "fe80::1" }, { family: "IPv4", address: "172.20.0.3" }] };
-  assert.equal(forwardAddress({ interfaces }), "172.20.0.3");
-  assert.throws(() => forwardAddress({ interfaces: { lo: interfaces.lo } }), /no IPv4 address on eth0/);
 });
 
 test("a dead cockpit closes the client instead of hanging it", async () => {
