@@ -42,6 +42,7 @@ test("the src folder ships exactly the files the Dockerfile copies plus host-sid
     "cezarimage-pins.mjs",
     "cezarimage-plan.mjs",
     "cezarimage-shared.mjs",
+    "cezarimage-sources.mjs",
   ]);
 });
 

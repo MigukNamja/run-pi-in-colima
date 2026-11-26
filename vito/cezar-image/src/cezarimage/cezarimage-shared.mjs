@@ -1,6 +1,7 @@
 export const IMAGE_NAME = "vito-cezar";
 
 export const SHA_LABEL = "runpi.cezar-image.sha";
+export const SOURCES_LABEL = "runpi.cezar-image.sources";
 
 export const FORK_BRANCH = "vito";
 
@@ -19,6 +20,8 @@ export const FORWARDER_ENTRY = "/opt/entry/cezarimage-forward.mjs";
 export const COCKPIT_PORT = 4321;
 
 export const COCKPIT_HOST = "127.0.0.1";
+
+export const FORWARD_INTERFACE = "eth0";
 
 export const COCKPIT_FLAGS = ["--no-open", "--port", String(COCKPIT_PORT), "--bind-host", COCKPIT_HOST];
 

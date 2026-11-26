@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolveSha, resolveGrants, pickNames, proxyDefaults, requireProxyImage, forkTree, PROXY_IMAGE } from "../src/cezarlaunch/cezarlaunch-inputs.mjs";
 import { startMain } from "../src/cezarlaunch/cezarlaunch-startcli.mjs";
+import { sourcesDigest } from "../../cezar-image/src/cezarimage/cezarimage-sources.mjs";
 
 const SHA = "e".repeat(40);
 const SECRET = "canary-value-for-argv-pin";
@@ -75,7 +76,7 @@ function startRig() {
   const rig = { dockerCalls, hostCalls, logs: [], seen: null };
   rig.docker = (args, opts = {}) => {
     dockerCalls.push({ args, input: opts.input });
-    if (args[0] === "image" && String(args.at(-1)).startsWith("vito-cezar")) return `${SHA}\n`;
+    if (args[0] === "image" && String(args.at(-1)).startsWith("vito-cezar")) return String(args[3] ?? "").includes("sources") ? `${sourcesDigest()}\n` : `${SHA}\n`;
     if (args[0] === "create") return "cid\n";
     return args[0] === "inspect" ? "true\n" : "";
   };

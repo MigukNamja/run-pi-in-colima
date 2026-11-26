@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { launch } from "../src/cezarlaunch/cezarlaunch-launch.mjs";
+import { sourcesDigest } from "../../cezar-image/src/cezarimage/cezarimage-sources.mjs";
 
 const SHA = "c".repeat(40);
 const CIPHER = "ciphertext-body-xyz";
@@ -15,7 +16,7 @@ function rig({ label = SHA, failOn, failOnConnect, running = "true\n", leftovers
     order.push(args[0] === "run" ? "export" : args[0]);
     if (args[0] === failOn) throw new Error("boom");
     if (failOnConnect && args[0] === "network" && args[1] === "connect") throw new Error("connect-boom");
-    if (args[0] === "image") return `${label}\n`;
+    if (args[0] === "image") return String(args[3] ?? "").includes("sources") ? `${sourcesDigest()}\n` : `${label}\n`;
     if (args[0] === "ps") return leftovers;
     if (args[0] === "network" && args[1] === "ls") return nets;
     if (args[0] === "create") return "cid\n";
@@ -89,7 +90,7 @@ test("the export runs after the image check and before the proxy and the cockpit
   await r.run();
   await r.run();
   const first = r.order.slice(0, r.order.indexOf("proxy-down") + 1);
-  assert.deepEqual(first.slice(0, 3), ["image", "export", "proxy-up"]);
+  assert.deepEqual(first.slice(0, 4), ["image", "image", "export", "proxy-up"]);
   assert.ok(first.indexOf("export") < first.indexOf("create"));
   assert.equal(r.order.filter((o) => o === "export").length, 2);
   assert.equal(r.order.filter((o) => o === "create").length, 4);

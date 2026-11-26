@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setupArgs, runRepoSetup, SETUP_SCRIPT } from "../src/cezarlaunch/cezarlaunch-setup.mjs";
 import { launch } from "../src/cezarlaunch/cezarlaunch-launch.mjs";
+import { sourcesDigest } from "../../cezar-image/src/cezarimage/cezarimage-sources.mjs";
 
 const NPM = { npm_config_registry: "https://vitoproxy:8444/", npm_config_cafile: "/ca/ca.crt" };
 const handle = (npmRoute = { env: NPM }) => ({ network: "vito-net-r1", env: { HTTPS_PROXY: "http://vitoproxy:3128" }, sandboxMount: "/tmp/ca:/ca:ro", npmRoute });
@@ -51,7 +52,7 @@ test("launch runs the setup after the proxy is up and before the cockpit is crea
     order.push(args[0] === "run" && args.includes("--entrypoint") && args.includes("bash") ? "setup" : args[0]);
     if (fail && order.at(-1) === "setup") throw new Error("boom");
     if (args[0] === "inspect") return "true\n";
-    return args[0] === "image" ? `${"c".repeat(40)}\n` : args[0] === "create" ? "cid\n" : "";
+    return args[0] === "image" ? (String(args[3] ?? "").includes("sources") ? `${sourcesDigest()}\n` : `${"c".repeat(40)}\n`) : args[0] === "create" ? "cid\n" : "";
   };
   const withProxyCa = async (_o, fn) => { order.push("proxy-up"); return fn(handle()); };
   const run = (fail) => launch({ platform: "darwin", inSandbox: false, sha: "c".repeat(40), argv: [], runId: "r1", docker: mk(fail), withProxyCa, proxyOptions: {}, home: "/Users/m", readdir: () => [], readFile: () => "", ...base });
