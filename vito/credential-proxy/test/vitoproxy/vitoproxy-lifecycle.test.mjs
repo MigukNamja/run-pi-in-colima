@@ -65,6 +65,15 @@ test("every client in the sandbox is told to use the proxy and trust the per-run
   assert.equal(env.SSL_CERT_FILE, "/ca/ca.crt");
 });
 
+test("cezar is told to pass the non-Node CA variables to agents, because its agent env allowlist drops them and gh, git and curl then fail TLS", () => {
+  const env = sandboxEnv();
+  const passed = env.CEZ_ENV_PASSTHROUGH.split(",");
+  for (const k of ["SSL_CERT_FILE", "GIT_SSL_CAINFO", "CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE"]) {
+    assert.ok(passed.includes(k), k);
+    assert.equal(env[k], "/ca/ca.crt", k);
+  }
+});
+
 test("a run without a command or without granted secrets refuses before touching docker", () => {
   const { docker, calls } = fakeDocker();
   assert.throws(() => startProxy({ ...base, docker, command: [] }), /command/);
