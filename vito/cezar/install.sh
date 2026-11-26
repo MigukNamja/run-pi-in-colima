@@ -29,6 +29,7 @@ TARGET="$(cd "$TARGET" && pwd -P)"
 . "$HERE/lib/report.sh"
 . "$HERE/lib/probes.sh"
 . "$HERE/lib/scripts.sh"
+. "$HERE/lib/tools.sh"
 . "$HERE/lib/setup.sh"
 
 export PATH="${CEZAR_BIN_DIR:-$HOME/.local/bin}:$PATH"
@@ -52,8 +53,6 @@ run_checks() {
 
 if [ "$mode" = install ]; then
   install_workflow
-  install_gitleaks
-  install_repowise
   install_libs
 fi
 
