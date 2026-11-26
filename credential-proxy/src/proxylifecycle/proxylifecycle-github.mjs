@@ -66,7 +66,7 @@ export const READ_ONLY_DENIES = [
 
 export const META_ANSWER = [
   "  acl is_meta path /api/v3/meta",
-  `  http-request return status 200 content-type application/json string '{"installed_version":"3.15.0"}' if is_meta METH_GET`,
+  `  http-request return status 200 content-type application/json string '{"installed_version":"3.21.0"}' if is_meta METH_GET`,
 ];
 
 export function githubConfigLines(github = {}, keys) {

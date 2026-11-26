@@ -38,7 +38,7 @@ test("github route: GET /api/v3/meta is answered by the proxy after the denies a
   assert.ok(ret > cfg.lastIndexOf("deny deny_status 403 if !is_api is_write !METH_POST"));
   assert.ok(ret < cfg.indexOf("use_backend gh_api"));
   assert.match(cfg, /acl is_meta path \/api\/v3\/meta\n/);
-  assert.ok(cfg.includes(`string '{"installed_version":"3.15.0"}' if is_meta METH_GET`));
+  assert.ok(cfg.includes(`string '{"installed_version":"3.21.0"}' if is_meta METH_GET`));
 });
 
 test("github route: refuses without the read-only token", () => {
