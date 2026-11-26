@@ -31,7 +31,7 @@ test("proxy options default to the sidecar image, its command and a per-run log 
   const o = proxyDefaults({ home: "/h", runId: "r1", mkdir: (p) => made.push(p) });
   assert.equal(o.image, PROXY_IMAGE);
   assert.deepEqual(o.command, ["node", "src/vitoproxy/vitoproxy-main.mjs"]);
-  assert.equal(o.logDir, "/h/.cache/run-pi-in-colima/proxy-logs/r1");
+  assert.equal(o.logDir, "/h/.cache/run-pi-in-colima/logs/vito-proxy/r1");
   assert.deepEqual(made, [o.logDir]);
   assert.throws(() => requireProxyImage({ docker: () => { throw new Error("no"); } }), /docker build -t vito-proxy/);
 });
