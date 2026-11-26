@@ -9,7 +9,7 @@ function rig({ wip = "" } = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "clone-home-"));
   const gitCalls = [];
   const dockerCalls = [];
-  const git = (args, opts) => { gitCalls.push({ args, cwd: opts.cwd }); return args[0] === "stash" ? wip : args[0] === "symbolic-ref" ? "main\n" : ""; };
+  const git = (args, opts) => { gitCalls.push({ args, cwd: opts.cwd }); return args[0] === "status" ? (wip ? " M file\n" : "") : args[0] === "stash" ? wip : args[0] === "symbolic-ref" ? "main\n" : ""; };
   const docker = (args) => {
     dockerCalls.push(args);
     const work = args[args.indexOf(args.find((a) => a.endsWith(":/work:rw")))].split(":")[0];
@@ -32,6 +32,21 @@ test("the clone is created under ~/cezar-work and seeded through a bundle and th
   assert.ok(r.dockerCalls[0].some((a) => a.endsWith(":/seed:ro")));
   assert.ok(r.gitCalls.some((c) => c.args[0] === "bundle"));
   assert.ok(r.gitCalls.some((c) => c.args[0] === "update-ref" && c.args[1] === "-d"));
+});
+
+test("a clean tracked tree skips git stash create, so a git that exits 1 on nothing to stash cannot fail the seed", () => {
+  const r = rig();
+  ensureClone({ ...r, tag: "img:1", fs });
+  const status = r.gitCalls.find((c) => c.args[0] === "status");
+  assert.deepEqual(status.args, ["status", "--porcelain", "--untracked-files=no"]);
+  assert.ok(!r.gitCalls.some((c) => c.args[0] === "stash"));
+});
+
+test("tracked changes are stashed once and the dirty check ignores untracked files", () => {
+  const r = rig({ wip: "d".repeat(40) });
+  const out = ensureClone({ ...r, tag: "img:1", fs });
+  assert.equal(out.carriedWip, true);
+  assert.equal(r.gitCalls.filter((c) => c.args[0] === "stash").length, 1);
 });
 
 test("no Mac-side git ever runs inside the clone folder", () => {

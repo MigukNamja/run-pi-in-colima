@@ -30,7 +30,8 @@ export function seedArgs({ tag, bundleDir, workDir, branch = "" }) {
 }
 
 function makeBundle({ repo, git, bundlePath }) {
-  const wip = git(["stash", "create"], { cwd: repo }).trim();
+  const dirty = git(["status", "--porcelain", "--untracked-files=no"], { cwd: repo }).trim() !== "";
+  const wip = dirty ? git(["stash", "create"], { cwd: repo }).trim() : "";
   if (wip) git(["update-ref", WIP_REF, wip], { cwd: repo });
   try {
     git(["bundle", "create", bundlePath, "--branches", "--tags", "HEAD", ...(wip ? [WIP_REF] : [])], { cwd: repo });
