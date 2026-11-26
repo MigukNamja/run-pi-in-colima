@@ -5,7 +5,7 @@ import { launch } from "../src/cezarlaunch/cezarlaunch-launch.mjs";
 const SHA = "c".repeat(40);
 const CIPHER = "ciphertext-body-xyz";
 
-function rig({ label = SHA, failOn, failOnConnect, running = "true\n", leftovers = "", nets = "" } = {}) {
+function rig({ label = SHA, failOn, failOnConnect, running = "true\n", leftovers = "", nets = "", started = "0", members = "0" } = {}) {
   const calls = [];
   const inputs = [];
   const order = [];
@@ -19,7 +19,9 @@ function rig({ label = SHA, failOn, failOnConnect, running = "true\n", leftovers
     if (args[0] === "ps") return leftovers;
     if (args[0] === "network" && args[1] === "ls") return nets;
     if (args[0] === "create") return "cid\n";
-    if (args[0] === "inspect") return running;
+    if (args[0] === "inspect" && String(args.at(-1)).includes("State.Running")) return running;
+    if (args[0] === "inspect" && String(args.at(-1)).includes("publish-start")) return `${started}\n`;
+    if (args[0] === "network" && args[1] === "inspect") return `${members}\n`;
     return "";
   };
   const withProxyCa = async (opts, fn) => {
@@ -141,13 +143,28 @@ test("a failure at start still removes the container, the publish network and th
   assert.equal(r.order.at(-1), "proxy-down");
 });
 
-test("a leftover publish container and network from a killed run are swept before the fixed port is taken", async () => {
-  const r = rig({ leftovers: "dead1\ndead2\n", nets: "vito-pub-old\nvito-pub-r1\n" });
+test("a stopped publish container past the reaper's age is swept, and an empty labelled network with it", async () => {
+  const r = rig({ leftovers: "dead1|exited\ndead2|exited\n", nets: "vito-pub-old\nvito-pub-r1\n" });
   await r.run();
   const swept = r.calls.slice(0, r.calls.findIndex((a) => a[0] === "network" && a[1] === "create"));
-  assert.deepEqual(swept.filter((a) => a[0] === "rm"), [["rm", "-f", "dead1"], ["rm", "-f", "dead2"]]);
+  assert.deepEqual(swept.filter((a) => a[0] === "rm" && a[1] === "-f" && a[2] !== "vito-cezar-r1" && a[2] !== "vito-cezar-pub-r1"), [["rm", "-f", "dead1"], ["rm", "-f", "dead2"]]);
   assert.deepEqual(swept.filter((a) => a[0] === "network" && a[1] === "rm"), [["network", "rm", "vito-pub-old"]]);
   assert.ok(r.calls.some((a) => a[0] === "network" && a[1] === "create" && a.includes("runpi.vito-launch.publish=r1")));
+});
+
+test("a live publish container from another launch is never swept: the start refuses and names the command", async () => {
+  const r = rig({ leftovers: "alive1|running\nalive2|running\n" });
+  await assert.rejects(r.run(), /still held by alive1, alive2.*docker rm -f alive1 alive2/);
+  assert.ok(!r.calls.some((a) => a[0] === "rm" && a[1] === "-f" && a[2] === "alive1"));
+  assert.ok(!r.calls.some((a) => a[0] === "create"));
+  assert.ok(!r.calls.some((a) => a[0] === "network" && a[1] === "create"));
+});
+
+test("a young stopped publish container is left for a later reap, not removed mid-sequence", async () => {
+  const r = rig({ leftovers: "young|exited\n", started: String(Date.now()) });
+  await r.run();
+  assert.ok(!r.calls.some((a) => a[0] === "rm" && a[1] === "-f" && a[2] === "young"));
+  assert.ok(r.calls.some((a) => a[0] === "attach"));
 });
 
 test("a publish container that dies on a stale image refuses the launch and names the rebuild", async () => {

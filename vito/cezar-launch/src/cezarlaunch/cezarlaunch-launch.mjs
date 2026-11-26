@@ -5,14 +5,25 @@ import { runExport } from "./cezarlaunch-export.mjs";
 import { decideMode } from "./cezarlaunch-mode.mjs";
 import { runRepoSetup } from "./cezarlaunch-setup.mjs";
 import { COCKPIT_PORT } from "../../../cezar-image/src/cezarimage/cezarimage-shared.mjs";
-import { CezarLaunchError, PUBLISH_LABEL } from "./cezarlaunch-shared.mjs";
+import { CezarLaunchError, PUBLISH_LABEL, PUBLISH_LABEL_START, PUBLISH_MIN_AGE_MS } from "./cezarlaunch-shared.mjs";
 
-function sweepPublish({ docker, network }) {
-  const containers = docker(["ps", "-aq", "--filter", `label=${PUBLISH_LABEL}`]).trim();
-  for (const id of containers ? containers.split(/\s+/) : []) docker(["rm", "-f", id]);
-  const networks = docker(["network", "ls", "--filter", `label=${PUBLISH_LABEL}`, "--format", "{{.Name}}"]).trim();
-  for (const name of networks ? networks.split(/\s+/) : []) {
-    if (name === network) continue;
+function prunePublish({ docker, pubNetwork, port, now = Date.now() }) {
+  const listed = docker(["ps", "-a", "--filter", `label=${PUBLISH_LABEL}`, "--format", "{{.ID}}|{{.State}}"]).trim();
+  const running = [];
+  for (const line of listed.split("\n").filter(Boolean)) {
+    const [id, state] = line.split("|");
+    if (state === "running") { running.push(id); continue; }
+    const started = Number(docker(["inspect", id, "--format", `{{index .Config.Labels "${PUBLISH_LABEL_START}"}}`]).trim());
+    if (!Number.isFinite(started) || now - started < PUBLISH_MIN_AGE_MS) continue;
+    docker(["rm", "-f", id]);
+  }
+  if (running.length) {
+    throw new CezarLaunchError(`127.0.0.1:${port} is still held by ${running.join(", ")} from an earlier launch: remove it with docker rm -f ${running.join(" ")}`);
+  }
+  const nets = docker(["network", "ls", "--filter", `label=${PUBLISH_LABEL}`, "--format", "{{.Name}}"]).trim();
+  for (const name of nets.split("\n").filter(Boolean)) {
+    if (name === pubNetwork) continue;
+    if (docker(["network", "inspect", name, "--format", "{{len .Containers}}"]).trim() !== "0") continue;
     try { docker(["network", "rm", name]); } catch (e) { if (!/in use|not found/i.test(e.message)) throw e; }
   }
 }
@@ -37,7 +48,7 @@ export async function launchContainer({ sha, argv, runId, docker, withProxyCa, p
     const name = `vito-cezar-${runId}`;
     const publishName = `vito-cezar-pub-${runId}`;
     if (cloneDir) runRepoSetup({ docker, tag, handle, vitoRoot, cloneDir });
-    sweepPublish({ docker, network: pubNetwork });
+    prunePublish({ docker, pubNetwork, port });
     docker(["network", "create", "--label", `${PUBLISH_LABEL}=${runId}`, pubNetwork]);
     try {
       const id = docker(createArgs({ name, tag, network, proxyEnv: env, caMount: sandboxMount, dataMounts: mounts, argv })).trim();
