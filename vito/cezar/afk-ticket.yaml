@@ -8,7 +8,7 @@ nodes:
   - id: deps
     name: Install
     type: check
-    command: 'npm ci --prefer-offline --no-audit --no-fund && mkdir -p tmp && b=$(git merge-base "$CEZ_BASE" HEAD 2>/dev/null || git merge-base "origin/$CEZ_BASE" HEAD 2>/dev/null) && [ -n "$b" ] && echo "$b" > tmp/fork.sha && rm -rf tmp/trusted && mkdir -p tmp/trusted && git archive "$b" afk-run/src | tar -x -C tmp/trusted && git show "$b:.github/scripts/humanonlygate.mjs" > tmp/humanonlygate.base.mjs && git show "$b:.github/scripts/human-only-paths.json" > tmp/human-only-paths.json && git show "$b:.github/scripts/dependency-surface.json" > tmp/dependency-surface.json || { echo "no fork point or install failed"; exit 2; }'
+    command: 'export npm_config_cache="$PWD/tmp/npm-cache" && mkdir -p "$npm_config_cache" && npm ci --prefer-offline --no-audit --no-fund && mkdir -p tmp && b=$(git merge-base "$CEZ_BASE" HEAD 2>/dev/null || git merge-base "origin/$CEZ_BASE" HEAD 2>/dev/null) && [ -n "$b" ] && echo "$b" > tmp/fork.sha && rm -rf tmp/trusted && mkdir -p tmp/trusted && git archive "$b" afk-run/src | tar -x -C tmp/trusted && git show "$b:.github/scripts/humanonlygate.mjs" > tmp/humanonlygate.base.mjs && git show "$b:.github/scripts/human-only-paths.json" > tmp/human-only-paths.json && git show "$b:.github/scripts/dependency-surface.json" > tmp/dependency-surface.json || { echo "no fork point or install failed"; exit 2; }'
 
   - id: baseline
     name: Suite baseline (failing titles only)
