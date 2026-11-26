@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { resolveSha, resolveGrants, pickNames, proxyDefaults, requireProxyImage, forkTree, PROXY_IMAGE } from "../../src/cezarlaunch/cezarlaunch-inputs.mjs";
+import { resolveSha, resolveGrants, pickNames, proxyDefaults, requireProxyImage, forkTree, PROXY_IMAGE, proxySourcesDigest } from "../../src/cezarlaunch/cezarlaunch-inputs.mjs";
 import { startMain } from "../../src/cezarlaunch/cezarlaunch-startcli.mjs";
 import { sourcesDigest } from "../../../cezar-image/src/cezarimage/cezarimage-sources.mjs";
 
@@ -70,6 +70,8 @@ test("a resolve failure carries the store's own diagnostic and never the resolve
   assert.ok(!message.includes(SECRET));
 });
 
+const proxyInspect = (args) => (args[0] === "image" && args.at(-1) === "vito-proxy" ? `${proxySourcesDigest()}\n` : "");
+
 function startRig() {
   const dockerCalls = [];
   const hostCalls = [];
@@ -77,6 +79,8 @@ function startRig() {
   rig.docker = (args, opts = {}) => {
     dockerCalls.push({ args, input: opts.input });
     if (args[0] === "image" && String(args.at(-1)).startsWith("vito-cezar")) return String(args[3] ?? "").includes("sources") ? `${sourcesDigest()}\n` : `${SHA}\n`;
+    const proxy = proxyInspect(args);
+    if (proxy) return proxy;
     if (args[0] === "create") return "cid\n";
     return args[0] === "inspect" ? "true\n" : "";
   };

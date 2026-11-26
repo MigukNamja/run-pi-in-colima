@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { acquireStartLock, ensureImage, ensureProxyImage, imageLabel, lockDir, requireCleanFork, sweepWorkDirs } from "../../src/cezarlaunch/cezarlaunch-guard.mjs";
-import { PROXY_BUILD_ARGS } from "../../src/cezarlaunch/cezarlaunch-inputs.mjs";
+import { proxyBuildArgs, proxySourcesDigest } from "../../src/cezarlaunch/cezarlaunch-inputs.mjs";
 
 const SHA = "e".repeat(40);
 const TAG = `vito-cezar:${SHA.slice(0, 12)}`;
@@ -123,22 +125,46 @@ test("a build that fails names the build, not a missing image", () => {
   assert.throws(() => ensureImage({ docker: () => { throw new Error("no"); }, sha: SHA, tree: "/t", build: () => { throw new Error("make failed"); } }), /cockpit image build failed: make failed/);
 });
 
-test("the proxy sidecar is used when present, built with the documented docker line when absent", () => {
-  const present = ensureProxyImage({ docker: () => "sha256:1\n", dockerAt: () => { throw new Error("must not build"); } });
-  assert.equal(present, "vito-proxy");
+const D1 = "aaaa";
+const D2 = "bbbb";
 
-  const built = [];
-  const { lines, log } = fakeLog();
-  let inspections = 0;
-  const docker = () => { inspections += 1; if (inspections === 1) throw new Error("no"); return "sha256:2\n"; };
-  assert.equal(ensureProxyImage({ docker, dockerAt: (args) => built.push(args), log }), "vito-proxy");
-  assert.deepEqual(built, [PROXY_BUILD_ARGS]);
-  assert.match(lines[0], /proxy image vito-proxy is absent; building it/);
+test("a proxy image whose sources label matches is left alone", () => {
+  const docker = (args) => (args.join(" ").includes("sources") ? `${D1}\n` : "x");
+  assert.equal(ensureProxyImage({ docker, sources: D1, dockerAt: () => { throw new Error("must not build"); } }), "vito-proxy");
 });
 
-test("a proxy build that leaves no image is refused with the docker line", () => {
-  const docker = () => { throw new Error("no"); };
-  assert.throws(() => ensureProxyImage({ docker, dockerAt: () => {} }), /left no vito-proxy[\s\S]*docker build -t vito-proxy/);
+test("an absent, unlabelled or stale proxy image is rebuilt with the digest as a label, logging both digests", () => {
+  for (const [before, shown] of [[null, "absent"], ["", "unlabelled"], [D1, D1]]) {
+    const built = [];
+    const { lines, log } = fakeLog();
+    let label = before;
+    const docker = () => { if (label === null) throw new Error("no"); return `${label}\n`; };
+    ensureProxyImage({ docker, sources: D2, dockerAt: (args) => { built.push(args); label = D2; }, log });
+    assert.deepEqual(built, [proxyBuildArgs(D2)]);
+    assert.ok(built[0].includes(`runpi.vito-proxy.sources=${D2}`));
+    assert.match(lines[0], new RegExp(`sources ${shown} -> ${D2}; building`));
+  }
+});
+
+test("a failed proxy build or a wrong label after it is refused with the build command", () => {
+  const stale = () => `${D1}\n`;
+  assert.throws(() => ensureProxyImage({ docker: stale, sources: D2, dockerAt: () => { throw new Error("boom"); } }), /build failed: boom[\s\S]*docker build -t vito-proxy --label/);
+  assert.throws(() => ensureProxyImage({ docker: stale, sources: D2, dockerAt: () => {} }), /sources label "aaaa", not bbbb[\s\S]*docker build -t vito-proxy/);
+  const gone = () => { throw new Error("no"); };
+  assert.throws(() => ensureProxyImage({ docker: gone, sources: D2, dockerAt: () => {} }), /sources label ""[\s\S]*docker build/);
+});
+
+test("the proxy digest follows the src tree and the Dockerfile", () => {
+  const root = mkdtempSync(join(tmpdir(), "px-"));
+  mkdirSync(join(root, "src/a"), { recursive: true });
+  mkdirSync(join(root, "image"));
+  writeFileSync(join(root, "image/Dockerfile"), "F");
+  writeFileSync(join(root, "src/a/x.mjs"), "1");
+  const d = proxySourcesDigest({ root });
+  assert.equal(proxySourcesDigest({ root }), d);
+  writeFileSync(join(root, "src/a/x.mjs"), "2");
+  assert.notEqual(proxySourcesDigest({ root }), d);
+  assert.match(proxySourcesDigest(), /^[0-9a-f]{16}$/);
 });
 
 test("imageLabel reads the sha label and treats a missing image as absent", () => {

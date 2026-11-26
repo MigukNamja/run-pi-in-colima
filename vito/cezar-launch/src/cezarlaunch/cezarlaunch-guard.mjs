@@ -3,7 +3,7 @@ import * as nodeFs from "node:fs";
 import { SHA_LABEL } from "../../../cezar-image/src/cezarimage/cezarimage-shared.mjs";
 import { imageTag } from "./cezarlaunch-image.mjs";
 import { cloneDir } from "./cezarlaunch-clone.mjs";
-import { PROXY_BUILD_ARGS, PROXY_IMAGE } from "./cezarlaunch-inputs.mjs";
+import { PROXY_IMAGE, PROXY_SOURCES_LABEL, proxyBuildArgs, proxySourcesDigest } from "./cezarlaunch-inputs.mjs";
 import { CezarLaunchError } from "./cezarlaunch-shared.mjs";
 
 export const LOCK_NAME = "start.lock";
@@ -85,23 +85,27 @@ export function ensureImage({ docker, sha, tree, build, log = () => {} }) {
   return tag;
 }
 
-export function ensureProxyImage({ docker, dockerAt = docker, image = PROXY_IMAGE, log = () => {} }) {
-  try {
-    docker(["image", "inspect", "--format", "{{.Id}}", image]);
-    return image;
-  } catch {
-    log(`proxy image ${image} is absent; building it`);
+export function ensureProxyImage({ docker, dockerAt = docker, image = PROXY_IMAGE, sources = proxySourcesDigest(), log = () => {} }) {
+  const label = () => {
     try {
-      dockerAt(PROXY_BUILD_ARGS);
-    } catch (err) {
-      throw new CezarLaunchError(`proxy image build failed: ${err.message}`);
-    }
-    try {
-      docker(["image", "inspect", "--format", "{{.Id}}", image]);
+      return docker(["image", "inspect", "--format", `{{index .Config.Labels "${PROXY_SOURCES_LABEL}"}}`, image]).trim();
     } catch {
-      throw new CezarLaunchError(`proxy image build left no ${image}; build it with\ndocker ${PROXY_BUILD_ARGS.join(" ")}`);
+      return null;
     }
-    log(`proxy image ${image} built`);
-    return image;
+  };
+  const have = label();
+  if (have === sources) return image;
+  const args = proxyBuildArgs(sources);
+  log(`proxy image ${image}: sources ${have === null ? "absent" : have || "unlabelled"} -> ${sources}; building`);
+  try {
+    dockerAt(args);
+  } catch (err) {
+    throw new CezarLaunchError(`proxy image build failed: ${err.message}\nbuild it with\ndocker ${args.join(" ")}`);
   }
+  const now = label();
+  if (now !== sources) {
+    throw new CezarLaunchError(`proxy image build left ${image} with sources label ${JSON.stringify(now ?? "")}, not ${sources}; build it with\ndocker ${args.join(" ")}`);
+  }
+  log(`proxy image ${image}: sources ${now}`);
+  return image;
 }

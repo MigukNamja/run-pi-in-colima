@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { FORK_BRANCH } from "../../../cezar-image/src/cezarimage/cezarimage-shared.mjs";
 import { requirePinnedSha } from "../../../cezar-image/src/cezarimage/cezarimage-plan.mjs";
@@ -5,8 +7,24 @@ import { CezarLaunchError } from "./cezarlaunch-shared.mjs";
 
 export const PROXY_IMAGE = "vito-proxy";
 export const PROXY_COMMAND = ["node", "src/vitoproxy/vitoproxy-main.mjs"];
-export const PROXY_BUILD_ARGS = ["build", "-t", PROXY_IMAGE, "-f", "vito/credential-proxy/image/Dockerfile", "vito/credential-proxy"];
-export const PROXY_BUILD = `docker ${PROXY_BUILD_ARGS.join(" ")}`;
+export const PROXY_SOURCES_LABEL = "runpi.vito-proxy.sources";
+export const PROXY_ROOT = resolve(import.meta.dirname, "../../../credential-proxy");
+export const proxyBuildArgs = (digest) => ["build", "-t", PROXY_IMAGE, "--label", `${PROXY_SOURCES_LABEL}=${digest}`, "-f", "vito/credential-proxy/image/Dockerfile", "vito/credential-proxy"];
+export const proxyBuildCommand = (digest) => `docker ${proxyBuildArgs(digest).join(" ")}`;
+
+function proxyFiles(root, dir = "src") {
+  return readdirSync(join(root, dir), { withFileTypes: true })
+    .flatMap((e) => (e.isDirectory() ? proxyFiles(root, join(dir, e.name)) : [join(dir, e.name)]))
+    .sort();
+}
+
+export function proxySourcesDigest({ root = PROXY_ROOT } = {}) {
+  const hash = createHash("sha256");
+  for (const name of ["image/Dockerfile", ...proxyFiles(root)]) {
+    hash.update(name).update("\0").update(readFileSync(join(root, name))).update("\0");
+  }
+  return hash.digest("hex").slice(0, 16);
+}
 
 const SCHEMES = { bearer: "Bearer", basic: "Basic", raw: "" };
 
@@ -32,7 +50,7 @@ export function requireProxyImage({ docker }) {
   try {
     docker(["image", "inspect", "--format", "{{.Id}}", PROXY_IMAGE]);
   } catch {
-    throw new CezarLaunchError(`image ${PROXY_IMAGE} does not exist: build it with\n${PROXY_BUILD}`);
+    throw new CezarLaunchError(`image ${PROXY_IMAGE} does not exist: build it with\n${proxyBuildCommand(proxySourcesDigest())}`);
   }
 }
 
