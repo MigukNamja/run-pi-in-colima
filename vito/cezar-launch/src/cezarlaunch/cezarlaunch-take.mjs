@@ -47,7 +47,7 @@ function safeCopy({ fs, from, to }) {
 export function takeCommits({ repo, home, tag, docker, git, fs, tmp = tmpdir() }) {
   const root = cloneDir({ home, repo });
   if (!fs.existsSync(join(root, "clone", ".git"))) throw new CezarLaunchError(`no agent clone at ${join(root, "clone")}`);
-  const outDir = fs.mkdtempSync(join(tmp, "vito-take-"));
+  const outDir = fs.mkdtempSync(join(root, ".take-"));
   const safeDir = fs.mkdtempSync(join(tmp, "vito-take-safe-"));
   try {
     docker(bundleArgs({ tag, cloneRoot: root, outDir }));
