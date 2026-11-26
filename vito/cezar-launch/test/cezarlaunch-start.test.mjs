@@ -80,7 +80,7 @@ test("startMain refuses inside a sandbox and wires the loaded proxy options", as
   const r = rig();
   let seen;
   const out = await startMain({
-    argv: ["/Users/m/proj", "--sha", SHA, "--proxy-options", "p.json"], platform: "darwin", env: {}, exists: () => false,
+    argv: ["/Users/m/proj", "--sha", SHA, "--proxy-options", "p.json"], platform: "darwin", arch: "arm64", keyringResolves: () => true, env: {}, exists: () => false,
     fs: r.base.fs, home: "/Users/m", vitoRoot: "/root", docker: r.base.docker, git: r.base.git, now: () => 7,
     loadProxy: ({ file }) => { seen = file; return {}; }, withProxyCa: r.base.withProxyCa,
   });
@@ -117,7 +117,7 @@ test("startMain takes the lock, sweeps work leftovers, rebuilds a stale image an
   const git = (args) => (args[0] === "-C" ? "" : r.base.git(args));
   const lock = () => { order.push("lock"); return () => order.push("unlock"); };
   await startMain({
-    argv: ["/Users/m/proj", "--sha", SHA, "--proxy-options", "p.json"], platform: "darwin", env: {}, exists: () => false,
+    argv: ["/Users/m/proj", "--sha", SHA, "--proxy-options", "p.json"], platform: "darwin", arch: "arm64", keyringResolves: () => true, env: {}, exists: () => false,
     fs, home: "/Users/m", vitoRoot: "/root", docker, git, withProxyCa: r.base.withProxyCa, now: () => 3,
     loadProxy: () => ({}), lock, build: (d) => builds.push(d), log: (m) => logs.push(m),
   });
@@ -135,7 +135,7 @@ test("startMain refuses a dirty fork before touching docker and still releases t
   const git = (args) => (args.includes("status") ? " M vito/x.mjs\n" : r.base.git(args));
   const lock = () => { order.push("lock"); return () => order.push("unlock"); };
   await assert.rejects(startMain({
-    argv: ["/Users/m/proj", "--sha", SHA], platform: "darwin", env: {}, exists: () => false,
+    argv: ["/Users/m/proj", "--sha", SHA], platform: "darwin", arch: "arm64", keyringResolves: () => true, env: {}, exists: () => false,
     fs: r.base.fs, home: "/Users/m", vitoRoot: "/root", docker, git, withProxyCa: r.base.withProxyCa,
     loadProxy: () => ({}), lock, log: () => {},
   }), /refusing a dirty fork tree \/root\/.scratch\/cezar/);
