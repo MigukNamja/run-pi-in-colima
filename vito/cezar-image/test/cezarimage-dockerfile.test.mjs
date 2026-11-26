@@ -17,7 +17,7 @@ test("only the pinned checkout and the entry sources are copied in", () => {
     "COPY cezar/ ./",
     "COPY image/ /opt/image/",
     "COPY --from=build /src /opt/cezar",
-    "COPY src/cezarimage/cezarimage-entry.mjs src/cezarimage/cezarimage-shared.mjs /opt/entry/",
+    "COPY src/cezarimage/cezarimage-entry.mjs src/cezarimage/cezarimage-forward.mjs src/cezarimage/cezarimage-shared.mjs /opt/entry/",
   ]);
 });
 
@@ -38,6 +38,7 @@ test("the src folder ships exactly the files the Dockerfile copies plus host-sid
     "cezarimage-build.mjs",
     "cezarimage-cli.mjs",
     "cezarimage-entry.mjs",
+    "cezarimage-forward.mjs",
     "cezarimage-pins.mjs",
     "cezarimage-plan.mjs",
     "cezarimage-shared.mjs",

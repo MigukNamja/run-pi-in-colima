@@ -14,7 +14,13 @@ export const REFUSED_ENV = ["CEZ_HANDOFF_FILE"];
 
 export const COCKPIT_ENTRY = "/opt/cezar/packages/cezar/dist/index.js";
 
-export const COCKPIT_FLAGS = ["--no-open", "--port", "4321", "--bind-host", "127.0.0.1"];
+export const COCKPIT_PORT = 4321;
+
+export const COCKPIT_HOST = "127.0.0.1";
+
+export const FORWARD_INTERFACE = "eth0";
+
+export const COCKPIT_FLAGS = ["--no-open", "--port", String(COCKPIT_PORT), "--bind-host", COCKPIT_HOST];
 
 export const KEY_ENV_PATTERN = /KEY|TOKEN|SECRET|PASSWORD/i;
 

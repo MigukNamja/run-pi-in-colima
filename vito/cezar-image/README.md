@@ -15,11 +15,13 @@ The Cezar image is the one way Cezar (the cezar-fork, branch `vito`) runs on the
 - `cezarimage-plan.mjs`: `requirePinnedSha(sha)`, `requireCleanTree({head, porcelain, sha})`, `buildArgs({sha, contextDir, tag})` returns the `docker build` argv (build arg, label, tag).
 - `cezarimage-build.mjs`: `prepareContext` and `buildImage({tree, sha, tag, docker, git, run})`; docker, git and the archive step are injected, and the context is removed in a `finally`.
 - `cezarimage-entry.mjs`: `checkEnv` and `startCockpit`, the container entrypoint: it refuses an env var named like a key, token, secret or password (except `CEZ_SECRETS_EXPORT`, a path) and `CEZ_HANDOFF_FILE`, refuses to start without `CEZ_SECRETS_EXPORT`, then starts `cezar serve` with the env unchanged.
+- `cezarimage-forward.mjs`: `forwardAddress` (the IPv4 on `eth0`, refused when absent) and `startForwarder`, a pure TCP pipe from `eth0:4321` to `127.0.0.1:4321`. Host and every byte pass unchanged, so Cezar's own Host allowlist (kept on by the loopback bind) answers 403 to a rebinding Host such as `evil.com`; a no-Origin write with a loopback Host is accepted. The entry starts it beside the cockpit and exits 1 if it cannot listen.
 - `cezarimage-pins.mjs`: `readPins({repoRoot, run})` reads the pi package, gitleaks version and digests, and repowise version from the repo's own pin files (`bin/lib/gitleakspin.sh`, `repowisepin.sh`, `pimirror.sh`); `requirePins` refuses an empty pin or a `PI_CLI_PKG` without `@<version>`. They reach docker as `--build-arg`s, and the Dockerfile carries no literal.
 - `Dockerfile`: two stages, copying only the pinned checkout, the entry sources and `image/` (`vito/cezar/image-install.sh` + `vito/cezar/lib/tools.sh`, the image-build half of the old `install.sh`); the build is not run offline. `vito/cezar/install.sh` is now the repo-setup half only (workflow, libraries, `--check`) and the one T9 runs.
 
 ## Invariants
 
+- The forwarder listens on the `eth0` address only, never `0.0.0.0`, and never rewrites Host. Nothing besides the cockpit, the forwarder and the proxy sidecar may join the per-run network: a sibling that forges a loopback Host would be trusted, so the network is the perimeter.
 - No `COPY`, `ADD`, `ENV` or `ARG` names `~/.cezar`, a key, a token or a secret (pinned in `test/cezarimage-dockerfile.test.mjs`).
 - The image runs as a non-root user.
 - An unpinned sha, a dirty tree or a HEAD that is not the pinned sha never reaches `docker build`.
