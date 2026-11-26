@@ -47,7 +47,7 @@ function startPublish({ docker, tag, name, runId, pubNetwork, runNetwork, target
   docker(["network", "connect", runNetwork, name]);
 }
 
-export async function launchContainer({ sha, argv, runId, docker, withProxyCa, proxyOptions, home, forbidden, readdir, readFile, vitoRoot, cloneDir, port = COCKPIT_PORT }) {
+export async function launchContainer({ sha, argv, runId, docker, withProxyCa, proxyOptions, home, forbidden, readdir, readFile, vitoRoot, cloneDir, gitConfig, port = COCKPIT_PORT }) {
   const tag = requireImage({ docker, sha });
   const mounts = dataMounts({ home, forbidden });
   runExport({ docker, tag, home, readdir, readFile });
@@ -63,7 +63,7 @@ export async function launchContainer({ sha, argv, runId, docker, withProxyCa, p
     prunePublish({ docker, pubNetwork, port });
     docker(["network", "create", "--label", `${PUBLISH_LABEL}=${runId}`, pubNetwork]);
     try {
-      const id = docker(createArgs({ name, tag, network, proxyEnv: env, caMount: sandboxMount, dataMounts: mounts, cloneDir, argv })).trim();
+      const id = docker(createArgs({ name, tag, network, proxyEnv: env, caMount: sandboxMount, dataMounts: mounts, cloneDir, gitConfig, argv })).trim();
       try {
         docker(["start", id]);
         startPublish({ docker, tag, name: publishName, runId, pubNetwork, runNetwork: network, target: name, port });

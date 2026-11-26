@@ -31,7 +31,7 @@ function rig({ label = SHA } = {}) {
     order.push(tagOf(args));
     return answer(table, args);
   };
-  const git = (args) => { order.push(`git-${args[0]}`); return args[0] === "symbolic-ref" ? "main\n" : ""; };
+  const git = (args) => { order.push(`git-${args[0]}`); if (args[0] === "remote") return "git@github.com:o/r.git\n"; return args[0] === "symbolic-ref" ? "main\n" : ""; };
   const fs = { existsSync: () => false, mkdirSync() {}, mkdtempSync: (p) => `${p}x`, rmSync() {}, writeFileSync() {}, readFileSync: () => "", readdirSync: () => [] };
   const withProxyCa = async (o, fn) => {
     order.push("proxy-up");
@@ -51,6 +51,18 @@ test("start runs the clone, then repo setup, then the cockpit, in that order", a
   assert.equal(res.clone.dir, "/Users/m/cezar-work/proj/clone");
   const setup = r.calls.find((a) => a[0] === "run" && a.includes("--user") && a.includes("/Users/m/cezar-work/proj/clone:/work/clone:rw"));
   assert.ok(setup);
+});
+
+test("the cockpit gets the clone's git config from the host repo's GitHub identity, on an existing clone too", async () => {
+  for (const exists of [false, true]) {
+    const r = rig();
+    r.base.fs.existsSync = () => exists;
+    await startCockpit(r.base);
+    const cockpit = r.calls.find((a) => a[0] === "create" && a.some((x) => String(x).startsWith("GIT_CONFIG_PARAMETERS=")));
+    assert.ok(cockpit);
+    const v = cockpit.find((x) => x.startsWith("GIT_CONFIG_PARAMETERS="));
+    assert.ok(v.includes("'safe.directory'='/work/clone'") && v.includes("url.https://github.com/o/r.git.insteadOf"));
+  }
 });
 
 test("a missing image refuses before any clone or git runs", async () => {
