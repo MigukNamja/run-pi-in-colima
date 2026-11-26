@@ -48,9 +48,22 @@ test("grants take bindings from the store file and the value from cezar secrets 
   const runCezar = (a) => { argvs.push(a); return `OPENAI ${SECRET}\n`; };
   const grants = resolveGrants({ requested: ["OPENAI"], readFile: () => store, runCezar });
   assert.deepEqual(grants, [{ name: "OPENAI", value: SECRET, hosts: ["api.openai.com"], header: "Authorization", scheme: "Bearer" }]);
-  assert.deepEqual(argvs, [["secrets", "resolve", "OPENAI"]]);
+  assert.deepEqual(argvs, [["secrets", "resolve", "--allow-file-key", "OPENAI"]]);
   assert.throws(() => resolveGrants({ requested: ["GH"], readFile: () => store, runCezar: () => "" }), /no value/);
-  assert.throws(() => resolveGrants({ requested: ["GH"], readFile: () => store, runCezar: () => { throw new Error("k"); } }), /Keychain/);
+  assert.throws(() => resolveGrants({ requested: ["GH"], readFile: () => store, runCezar: () => { throw new Error("k"); } }), /cezar secrets resolve failed/);
+});
+
+test("a resolve failure carries the store's own diagnostic and never the resolved value", () => {
+  const runCezar = () => {
+    const err = new Error("exit 1");
+    err.stdout = `GH ${SECRET}\n`;
+    err.stderr = "node warning\ncezar secrets: the data key is a private file, not the OS keychain — pass --allow-file-key to accept that for resolve.\n";
+    throw err;
+  };
+  let message = "";
+  try { resolveGrants({ requested: ["GH"], readFile: () => store, runCezar }); } catch (err) { message = err.message; }
+  assert.match(message, /private file, not the OS keychain/);
+  assert.ok(!message.includes(SECRET));
 });
 
 function startRig() {
@@ -89,6 +102,6 @@ test("vito start with no flag resolves sha and grants, and no secret reaches any
   assert.match(r.logs[0], /vito-cezar:eeeeeeeeeeee/);
   assert.equal(r.seen.image, PROXY_IMAGE);
   assert.equal(r.seen.grants[0].value, SECRET);
-  assert.deepEqual(r.hostCalls[0].slice(1), ["secrets", "resolve", "OPENAI"]);
+  assert.deepEqual(r.hostCalls[0].slice(1), ["secrets", "resolve", "--allow-file-key", "OPENAI"]);
   assertNoLeak(r);
 });

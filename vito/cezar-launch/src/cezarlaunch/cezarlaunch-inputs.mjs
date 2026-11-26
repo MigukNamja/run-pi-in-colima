@@ -72,9 +72,10 @@ export function resolveGrants({ requested = [], readFile, runCezar }) {
   const names = pickNames({ bindings, requested });
   let text;
   try {
-    text = runCezar(["secrets", "resolve", ...names]);
-  } catch {
-    throw new CezarLaunchError("cezar secrets resolve failed: a Keychain data key is required, the file key is refused");
+    text = runCezar(["secrets", "resolve", "--allow-file-key", ...names]);
+  } catch (err) {
+    const said = String(err?.stderr ?? "").split("\n").filter((line) => line.startsWith("cezar secrets:")).join(" ").trim();
+    throw new CezarLaunchError(`cezar secrets resolve failed${said ? `: ${said}` : ""} — \`cezar secrets list\` names the store's backend`);
   }
   const values = parseResolved(text, names);
   return names.map((name) => {
