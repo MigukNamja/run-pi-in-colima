@@ -21,7 +21,7 @@ export function prepareContext({ tree, sha, git, run, makeDir = () => mkdtempSyn
   mkdirSync(join(dir, "image", "lib"), { recursive: true });
   run("sh", ["-c", `git -C "$1" archive "$2" | tar -x -C "$3"`, "sh", tree, sha, join(dir, "cezar")]);
   copyFileSync(join(IMAGE_ROOT, "Dockerfile"), join(dir, "Dockerfile"));
-  for (const f of ["cezarimage-entry.mjs", "cezarimage-shared.mjs"]) {
+  for (const f of ["cezarimage-entry.mjs", "cezarimage-forward.mjs", "cezarimage-shared.mjs"]) {
     copyFileSync(join(HERE, f), join(dir, "src", "cezarimage", f));
   }
   copyFileSync(join(REPO_ROOT, IMAGE_TOOLS[0]), join(dir, "image", "image-install.sh"));
