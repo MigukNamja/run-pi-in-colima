@@ -144,6 +144,14 @@ The split into single-purpose modules (#408) moved no contract: the tool surface
 
 **Failure modes:** invalid `n` → a usage warning; no block, or n beyond the block count → a warning naming how many blocks exist; a clipboard write failure → an error notify. This file is in no provisioning list — it ships only in this repo's payload. Pinned by `payload/copycode.test.mjs`.
 
+## `.sandcastle/.pi/extensions/only-my-models.js` — the only-my-models filter (#1128)
+
+**What it hooks:** the factory reads `$PI_CODING_AGENT_DIR/models.json` (default `~/.pi/agent`) and calls `pi.registerProvider(name, {...})` for every provider that lists at least one model, passing the file's `name`, `baseUrl`, `apiKey`, `api`, `headers`, `authHeader`, `compat` and exactly its models. Supplying `models` replaces the provider's built-ins, so `--list-models`, `/model` and `/advisor-models` show only the file's models; `enabledModels` never did that. CommonJS on purpose: pi's loader takes a `.js` file in `extensions/` but ignores `.mjs`.
+
+**Defaults:** a model's omitted fields become `reasoning: false`, `input: ["text"]`, zero `cost`, `contextWindow: 128000`, `maxTokens: 16384`; every field the file sets (`thinkingLevelMap`, `cost`, `contextWindow`) is kept.
+
+**Failure modes:** no `models.json`, or a provider with no models, registers nothing and leaves pi's built-ins; malformed JSON throws at load. Not in a provision list; the launcher ticket installs it. Pinned by `payload/onlymymodels.test.mjs`.
+
 ## `.sandcastle/.pi/extensions/prompt-history.ts` — the prompt-history fork (68 LOC)
 
 **What it hooks:** two pi events — `input` (persist) and `session_start` (inject). Repo-owned per #374: `provision_repo_extensions` copies it only-when-absent, because a host mirror would overwrite repo edits on every provisioning run.
@@ -214,5 +222,5 @@ The split into single-purpose modules (#408) moved no contract: the tool surface
 - **Map**: `docs/architecture/domain-map.md` — the scaffold-tree row (where these files run) and seam 1 (the interactive boundary the payload rides).
 - **Provisioners**: `bin/lib/slice/interactiveslicelib/provision.sh` — `provision_herdr_fork`, `provision_skill_tool`, `provision_repo_extensions`; the loose-extension staging and symlink refusal sit in `bin/lib/slice/interactiveslicelib/stage.sh`; `render_entrypoint` stays in `bin/lib/slice/render.sh`.
 - **Consumers**: `bin/lib/slice/tpl/Dockerfile.tpl` and `bin/lib/slice/tpl/Dockerfile.afk.tpl` (the COPY steps), `tui-run/src/tui.mts.tpl` (the start-hook re-sync).
-- **Tests**: `guards/scaffoldjs.test.mjs` (this page's lockstep pin, plus the payload's `node --check` render surface), `guards/npmpackagecensus.test.mjs` (the census above vs `NPM_EXTENSIONS`), `bin/lib/image/test/interactivebuild.test.mjs` (the in-image extension probe), `tui-run/test/agentsregistry.test.mjs` (the registry mount and warning), `payload/askuserquestion.test.mjs`, `payload/advisortool.test.mjs`, `payload/skilltool.test.mjs`, `payload/copycode.test.mjs`, `bin/lib/test/tsname.test.mjs` (the entrypoint's naming twin).
+- **Tests**: `guards/scaffoldjs.test.mjs` (this page's lockstep pin, plus the payload's `node --check` render surface), `guards/npmpackagecensus.test.mjs` (the census above vs `NPM_EXTENSIONS`), `bin/lib/image/test/interactivebuild.test.mjs` (the in-image extension probe), `tui-run/test/agentsregistry.test.mjs` (the registry mount and warning), `payload/askuserquestion.test.mjs`, `payload/advisortool.test.mjs`, `payload/skilltool.test.mjs`, `payload/copycode.test.mjs`, `payload/onlymymodels.test.mjs`, `bin/lib/test/tsname.test.mjs` (the entrypoint's naming twin).
 - **Excluded on purpose**: `.sandcastle/.pi/extensions/herdr-agent-state.ts` → [`herdr/README.md`](../../herdr/README.md).
