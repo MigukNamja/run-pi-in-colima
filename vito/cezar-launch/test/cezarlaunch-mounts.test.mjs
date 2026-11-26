@@ -33,3 +33,12 @@ test("pi's agent directory is named explicitly on the data mount, never derived 
   assert.ok(args.includes("PI_CODING_AGENT_DIR=/state/pi-agent"));
   assert.ok(!args.some((a) => a.startsWith("/home/")));
 });
+
+test("the agent's clone is the cockpit's writable workdir, at the path repo setup used", () => {
+  const args = createArgs({
+    name: "n", tag: "t", network: "net", proxyEnv: {},
+    caMount: "/tmp/ca:/ca:ro", dataMounts: dataMounts({ home: "/Users/m" }), cloneDir: "/Users/m/cezar-work/r/clone",
+  });
+  assert.ok(args.includes("/Users/m/cezar-work/r/clone:/work/clone:rw"));
+  assert.equal(args[args.indexOf("-w") + 1], "/work/clone");
+});

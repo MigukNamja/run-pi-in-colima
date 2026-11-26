@@ -1,7 +1,9 @@
+import { resolve } from "node:path";
+import { SETUP_CLONE } from "./cezarlaunch-setup.mjs";
 import { COCKPIT_PORT, EXPORT_ENV, EXPORT_PATH, FORWARDER_ENTRY } from "../../../cezar-image/src/cezarimage/cezarimage-shared.mjs";
 import { CONTAINER_UID, DATA_TARGET, PI_AGENT_DIR, PUBLISH_LABEL, PUBLISH_LABEL_START } from "./cezarlaunch-shared.mjs";
 
-export function createArgs({ name, tag, network, proxyEnv, caMount, dataMounts, argv = [] }) {
+export function createArgs({ name, tag, network, proxyEnv, caMount, dataMounts, cloneDir, argv = [] }) {
   const env = Object.entries({ ...proxyEnv, CEZ_HOME: DATA_TARGET, PI_CODING_AGENT_DIR: PI_AGENT_DIR, [EXPORT_ENV]: EXPORT_PATH }).flatMap(([k, v]) => ["-e", `${k}=${v}`]);
   return [
     "create", "--name", name, "--network", network,
@@ -11,6 +13,7 @@ export function createArgs({ name, tag, network, proxyEnv, caMount, dataMounts, 
     ...env,
     "-v", caMount,
     ...dataMounts.flatMap((m) => ["-v", m]),
+    ...(cloneDir ? ["-v", `${resolve(cloneDir)}:${SETUP_CLONE}:rw`, "-w", SETUP_CLONE] : []),
     tag, ...argv,
   ];
 }
