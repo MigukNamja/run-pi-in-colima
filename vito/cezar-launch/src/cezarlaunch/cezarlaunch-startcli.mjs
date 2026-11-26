@@ -9,6 +9,7 @@ import { startCockpit } from "./cezarlaunch-start.mjs";
 import { forkTree, resolveSha, resolveGrants, proxyDefaults } from "./cezarlaunch-inputs.mjs";
 import { decideMode, detectSandbox } from "./cezarlaunch-mode.mjs";
 import { acquireStartLock, ensureImage, ensureProxyImage, requireCleanFork, sweepWorkDirs } from "./cezarlaunch-guard.mjs";
+import { clearStaleLeases } from "./cezarlaunch-lease.mjs";
 import { requireKeyringPackage } from "./cezarlaunch-keyring.mjs";
 import { buildImage } from "../../../cezar-image/src/cezarimage/cezarimage-build.mjs";
 
@@ -59,6 +60,7 @@ export async function startMain({ argv, platform = process.platform, env = proce
   const release = lock({ home, fs, log });
   try {
     sweepWorkDirs({ home, repo, fs, log });
+    clearStaleLeases({ home, docker, fs, log });
     requireCleanFork({ tree, git });
     requireKeyringPackage({ tree, platform, arch, resolves: keyringResolves });
     const tag = ensureImage({ docker, sha, tree, build: buildCockpit, log });
