@@ -47,6 +47,12 @@ function startPublish({ docker, tag, name, runId, pubNetwork, runNetwork, target
   docker(["network", "connect", runNetwork, name]);
 }
 
+function removeQuietly({ docker, names }) {
+  for (const n of names) {
+    try { docker(["rm", "-f", n]); } catch { continue; }
+  }
+}
+
 export async function launchContainer({ sha, argv, runId, docker, withProxyCa, proxyOptions, home, forbidden, readdir, readFile, vitoRoot, cloneDir, gitConfig, port = COCKPIT_PORT }) {
   const tag = requireImage({ docker, sha });
   const mounts = dataMounts({ home, forbidden });
@@ -67,12 +73,18 @@ export async function launchContainer({ sha, argv, runId, docker, withProxyCa, p
       try {
         docker(["start", id]);
         startPublish({ docker, tag, name: publishName, runId, pubNetwork, runNetwork: network, target: name, port });
+        const onSignal = () => removeQuietly({ docker, names: [id, publishName] });
+        process.on("SIGINT", onSignal);
+        process.on("SIGTERM", onSignal);
         try {
           return docker(["attach", id]);
         } catch (err) {
           let tail = "";
           try { tail = docker(["logs", "--tail", "40", id]); } catch { tail = "(no logs)"; }
           throw new CezarLaunchError(`the cockpit ${name} stopped: ${err.message}\n${tail}`);
+        } finally {
+          process.off("SIGINT", onSignal);
+          process.off("SIGTERM", onSignal);
         }
       } finally {
         docker(["rm", "-f", id]);

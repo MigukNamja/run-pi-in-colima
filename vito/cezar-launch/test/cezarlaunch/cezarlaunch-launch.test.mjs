@@ -29,6 +29,7 @@ function rig(opts = {}) {
     calls.push(args);
     inputs.push(extra.input);
     order.push(args[0] === "run" ? "export" : args[0]);
+    if (args[0] === "attach" && o.onAttach) o.onAttach();
     if (args[0] === o.failOn) throw new Error("boom");
     if (o.failOnConnect && is(args, "network", "connect")) throw new Error("connect-boom");
     return answer(table, args);
@@ -205,4 +206,11 @@ test("a cockpit that stops before attach reports its own last log lines", async 
   const r = rig({ failOn: "attach" });
   await assert.rejects(r.run(), /the cockpit vito-cezar-r1 stopped: boom/);
   assert.ok(r.order.includes("logs"));
+});
+
+test("an interrupt while attached removes the cockpit and the publish container", async () => {
+  let seen;
+  const r = rig({ onAttach: () => { process.emit("SIGINT"); seen = r.calls.filter((a) => is(a, "rm", "-f")).map((a) => a[2]); } });
+  await r.run();
+  assert.deepEqual(seen, ["cid", "vito-cezar-pub-r1"]);
 });
