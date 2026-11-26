@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dataMounts } from "../../src/cezarlaunch/cezarlaunch-mounts.mjs";
+import { dataMounts, skillsMounts } from "../../src/cezarlaunch/cezarlaunch-mounts.mjs";
 import { createArgs } from "../../src/cezarlaunch/cezarlaunch-args.mjs";
 import { DATA_TARGET } from "../../src/cezarlaunch/cezarlaunch-shared.mjs";
 
@@ -49,4 +49,17 @@ test("gh's config directory is named explicitly on the data mount, never derived
     caMount: "/tmp/ca:/ca:ro", dataMounts: dataMounts({ home: "/Users/m" }),
   });
   assert.ok(args.includes("GH_CONFIG_DIR=/state/gh"));
+});
+
+test("the host's ~/.agents/skills is mounted read-only at the cockpit user's home, live", () => {
+  const m = skillsMounts({ home: "/Users/m", isDir: () => true });
+  assert.deepEqual(m, ["/Users/m/.agents/skills:/home/cezar/.agents/skills:ro"]);
+  const args = createArgs({ name: "n", tag: "t", network: "net", proxyEnv: {}, caMount: "/tmp/ca:/ca:ro", dataMounts: [...dataMounts({ home: "/Users/m" }), ...m] });
+  const vs = args.flatMap((a, i) => (args[i - 1] === "-v" ? [a] : []));
+  assert.deepEqual(vs, ["/tmp/ca:/ca:ro", `/Users/m/.cezar/cockpit:${DATA_TARGET}:rw`, ...m]);
+});
+
+test("no host skills directory means no skills mount, and one overlapping a forbidden root is refused", () => {
+  assert.deepEqual(skillsMounts({ home: "/Users/m", isDir: () => false }), []);
+  assert.throws(() => skillsMounts({ home: "/Users/m", isDir: () => true, forbidden: ["/Users/m/.agents"] }), /overlaps/);
 });

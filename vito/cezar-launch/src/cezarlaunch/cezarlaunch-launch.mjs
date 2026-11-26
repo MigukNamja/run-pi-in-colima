@@ -1,6 +1,6 @@
 import { requireImage } from "./cezarlaunch-image.mjs";
 import { createArgs, publishArgs } from "./cezarlaunch-args.mjs";
-import { dataMounts } from "./cezarlaunch-mounts.mjs";
+import { dataMounts, skillsMounts } from "./cezarlaunch-mounts.mjs";
 import { runExport } from "./cezarlaunch-export.mjs";
 import { decideMode } from "./cezarlaunch-mode.mjs";
 import { runRepoSetup } from "./cezarlaunch-setup.mjs";
@@ -55,7 +55,7 @@ function removeQuietly({ docker, names }) {
 
 export async function launchContainer({ sha, argv, runId, docker, withProxyCa, proxyOptions, home, forbidden, readdir, readFile, vitoRoot, cloneDir, gitConfig, port = COCKPIT_PORT }) {
   const tag = requireImage({ docker, sha });
-  const mounts = dataMounts({ home, forbidden });
+  const mounts = [...dataMounts({ home, forbidden }), ...skillsMounts({ home, forbidden })];
   runExport({ docker, tag, home, readdir, readFile });
   const resolved = typeof proxyOptions === "function" ? await proxyOptions() : proxyOptions;
   writePiAuth({ home, grants: resolved.grants });

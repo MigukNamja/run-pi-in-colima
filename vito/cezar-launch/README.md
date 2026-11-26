@@ -7,6 +7,7 @@ The host launcher decides how Cezar starts: bare inside a sandbox (`tui.sh`, `af
 - **Environment → mode**: platform plus a sandbox marker (`/.dockerenv` or `SANDCASTLE_SANDBOX=1`) → `bare` or `container`. A bare request on the host is refused with the launcher command.
 - **Secrets store → export → cockpit**: the cockpit gets no key, no handoff dir and no `secrets/` mount. Before every cockpit start the launcher reads the plain `*.json` files of `~/.cezar/secrets/` (names, audiences, bindings, ciphertext; never the Keychain or a key), pipes them as JSON on stdin to a one-shot container from the same image (`--network none`, read-only root, no env, only `~/.cezar/cockpit` mounted) which writes them to a tmpfs and runs `cezar secrets export --out /state/secrets-export.json` key-absent. A failed export, or an unreadable store, refuses the launch rather than starting on a stale file. The cockpit then runs with `CEZ_SECRETS_EXPORT` set and `CEZ_HOME=/state`, so the Secrets page lists names, hosts and headers and `PUT`/`DELETE` answer 403.
 - **Proxy → container**: the container joins the run's per-run network from `withProxyCa` with its `env` (`HTTPS_PROXY`, CA variables) and the CA directory read-only.
+- **Host → skills**: `~/.agents/skills`, when it is a directory, is mounted read-only at `/home/cezar/.agents/skills` (`skillsMounts`), so pi and Cezar's global scan see skill edits live, with no restart. A symlink inside it resolves in the container, not on the Mac, so it dangles rather than leaking a host path.
 - **Host → data**: only `~/.cezar/cockpit` is mounted (rw, at `/state`); `~/.cezar/secrets` is never a mount and the dataMounts rule refuses an overlap with it.
 
 ## Interface
@@ -30,7 +31,7 @@ The host launcher decides how Cezar starts: bare inside a sandbox (`tui.sh`, `af
 ## Invariants
 
 - The mode rule is pinned in `test/cezarlaunch/cezarlaunch-mode.test.mjs`.
-- The rendered `-v` list is exactly the CA and the data volume (`test/cezarlaunch/cezarlaunch-mounts.test.mjs`).
+- The rendered `-v` list is exactly the CA, the data volume and the read-only skills mount (`test/cezarlaunch/cezarlaunch-mounts.test.mjs`).
 - The cockpit's create args carry no key, handoff, `secrets/` mount or secret-named env except `CEZ_SECRETS_EXPORT`; the export runs on every launch before the proxy and the cockpit (`test/cezarlaunch/cezarlaunch-launch.test.mjs`).
 - The start guards are pinned in `test/cezarlaunch/cezarlaunch-guard.test.mjs`: a live lock holder refuses a second start, a dead holder is taken over, only `.seed-*`/`.take-*` are swept, a dirty fork is refused before docker is touched, and a missing or stale image is built with the old and new sha printed.
 
