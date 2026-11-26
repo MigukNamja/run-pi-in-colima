@@ -63,3 +63,20 @@ test("vito take refuses a missing repo or sha", () => {
   assert.throws(() => parseTake(["--sha", SHA]), CezarLaunchError);
   assert.throws(() => parseTake(["app"]), CezarLaunchError);
 });
+
+test("vito take by bare name works from inside the repo and from a subdirectory", () => {
+  const r = rig({ withClone: true });
+  fs.mkdirSync(path.join(r.repo, "sub"));
+  for (const cwd of [r.repo, path.join(r.repo, "sub")]) {
+    const refs = dispatch({ argv: ["take", "app", "--sha", SHA], home: r.home, docker: r.docker, git: r.git, out: () => {}, cwd });
+    assert.ok(refs.some((l) => l.startsWith("refs/vito/agent/heads/main ")));
+  }
+});
+
+test("vito take by bare name outside the repo names the missing host repo", () => {
+  const r = rig({ withClone: true });
+  assert.throws(
+    () => dispatch({ argv: ["take", "app", "--sha", SHA], home: r.home, docker: r.docker, git: r.git, out: () => {}, cwd: r.home }),
+    (e) => e instanceof CezarLaunchError && /no host repo/.test(e.message),
+  );
+});
