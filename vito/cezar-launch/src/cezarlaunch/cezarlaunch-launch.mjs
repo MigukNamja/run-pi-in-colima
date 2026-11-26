@@ -7,7 +7,7 @@ import { runRepoSetup } from "./cezarlaunch-setup.mjs";
 import { COCKPIT_PORT } from "../../../cezar-image/src/cezarimage/cezarimage-shared.mjs";
 import { CezarLaunchError, PUBLISH_LABEL, PUBLISH_LABEL_START, PUBLISH_MIN_AGE_MS } from "./cezarlaunch-shared.mjs";
 
-function prunePublish({ docker, pubNetwork, port, now = Date.now() }) {
+function removeStalePublishers({ docker, now }) {
   const listed = docker(["ps", "-a", "--filter", `label=${PUBLISH_LABEL}`, "--format", "{{.ID}}|{{.State}}"]).trim();
   const running = [];
   for (const line of listed.split("\n").filter(Boolean)) {
@@ -17,15 +17,24 @@ function prunePublish({ docker, pubNetwork, port, now = Date.now() }) {
     if (!Number.isFinite(started) || now - started < PUBLISH_MIN_AGE_MS) continue;
     docker(["rm", "-f", id]);
   }
-  if (running.length) {
-    throw new CezarLaunchError(`127.0.0.1:${port} is still held by ${running.join(", ")} from an earlier launch: remove it with docker rm -f ${running.join(" ")}`);
-  }
+  return running;
+}
+
+function removeEmptyNetworks({ docker, pubNetwork }) {
   const nets = docker(["network", "ls", "--filter", `label=${PUBLISH_LABEL}`, "--format", "{{.Name}}"]).trim();
   for (const name of nets.split("\n").filter(Boolean)) {
     if (name === pubNetwork) continue;
     if (docker(["network", "inspect", name, "--format", "{{len .Containers}}"]).trim() !== "0") continue;
     try { docker(["network", "rm", name]); } catch (e) { if (!/in use|not found/i.test(e.message)) throw e; }
   }
+}
+
+function prunePublish({ docker, pubNetwork, port, now = Date.now() }) {
+  const running = removeStalePublishers({ docker, now });
+  if (running.length) {
+    throw new CezarLaunchError(`127.0.0.1:${port} is still held by ${running.join(", ")} from an earlier launch: remove it with docker rm -f ${running.join(" ")}`);
+  }
+  removeEmptyNetworks({ docker, pubNetwork });
 }
 
 function startPublish({ docker, tag, name, runId, pubNetwork, runNetwork, target, port }) {

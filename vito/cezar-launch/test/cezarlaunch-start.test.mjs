@@ -2,21 +2,34 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { startCockpit } from "../src/cezarlaunch/cezarlaunch-start.mjs";
 import { parseStart, startMain, loadProxyFile } from "../src/cezarlaunch/cezarlaunch-startcli.mjs";
+import { imageReply, answer } from "./dockerstub.mjs";
 import { sourcesDigest } from "../../cezar-image/src/cezarimage/cezarimage-sources.mjs";
 
 const SHA = "d".repeat(40);
 
+const startRules = (label) => [
+  [(a) => a[0] === "image", (a) => imageReply(a, label)],
+  [(a) => a[0] === "create", () => "cid\n"],
+  [(a) => a[0] === "inspect", () => "true\n"],
+];
+
+const isSeed = (a) => a[0] === "run" && a[a.indexOf("--network") + 1] === "none" && a.some((x) => String(x).includes("seed.bundle"));
+
+function tagOf(args) {
+  if (args[0] === "image") return "image";
+  if (isSeed(args)) return "seed";
+  if (args[0] === "run") return args.includes("-i") ? "export" : "setup";
+  return args[0] === "network" ? `net-${args[1]}` : args[0];
+}
+
 function rig({ label = SHA } = {}) {
   const order = [];
   const calls = [];
+  const table = startRules(label);
   const docker = (args) => {
     calls.push(args);
-    if (args[0] === "image") { order.push("image"); return String(args[3] ?? "").includes("sources") ? `${sourcesDigest()}\n` : `${label}\n`; }
-    if (args[0] === "run" && args.includes("--network") && args[args.indexOf("--network") + 1] === "none" && args.some((a) => String(a).includes("seed.bundle"))) { order.push("seed"); return ""; }
-    if (args[0] === "run") order.push(args.includes("-i") ? "export" : "setup");
-    else order.push(args[0] === "network" ? `net-${args[1]}` : args[0]);
-    if (args[0] === "create") return "cid\n";
-    return args[0] === "inspect" ? "true\n" : "";
+    order.push(tagOf(args));
+    return answer(table, args);
   };
   const git = (args) => { order.push(`git-${args[0]}`); return args[0] === "symbolic-ref" ? "main\n" : ""; };
   const fs = { existsSync: () => false, mkdirSync() {}, mkdtempSync: (p) => `${p}x`, rmSync() {}, writeFileSync() {}, readFileSync: () => "", readdirSync: () => [] };

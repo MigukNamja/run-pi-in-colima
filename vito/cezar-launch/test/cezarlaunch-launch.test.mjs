@@ -1,29 +1,36 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { launch } from "../src/cezarlaunch/cezarlaunch-launch.mjs";
-import { sourcesDigest } from "../../cezar-image/src/cezarimage/cezarimage-sources.mjs";
+import { imageReply, is, inspects, answer } from "./dockerstub.mjs";
 
 const SHA = "c".repeat(40);
 const CIPHER = "ciphertext-body-xyz";
 
-function rig({ label = SHA, failOn, failOnConnect, running = "true\n", leftovers = "", nets = "", started = "0", members = "0" } = {}) {
+function rules(o) {
+  return [
+    [(a) => a[0] === "image", (a) => imageReply(a, o.label)],
+    [(a) => a[0] === "ps", () => o.leftovers],
+    [(a) => is(a, "network", "ls"), () => o.nets],
+    [(a) => a[0] === "create", () => "cid\n"],
+    [(a) => inspects(a, "State.Running"), () => o.running],
+    [(a) => inspects(a, "publish-start"), () => `${o.started}\n`],
+    [(a) => is(a, "network", "inspect"), () => `${o.members}\n`],
+  ];
+}
+
+function rig(opts = {}) {
+  const o = { label: SHA, running: "true\n", leftovers: "", nets: "", started: "0", members: "0", ...opts };
+  const table = rules(o);
   const calls = [];
   const inputs = [];
   const order = [];
-  const docker = (args, opts = {}) => {
+  const docker = (args, extra = {}) => {
     calls.push(args);
-    inputs.push(opts.input);
+    inputs.push(extra.input);
     order.push(args[0] === "run" ? "export" : args[0]);
-    if (args[0] === failOn) throw new Error("boom");
-    if (failOnConnect && args[0] === "network" && args[1] === "connect") throw new Error("connect-boom");
-    if (args[0] === "image") return String(args[3] ?? "").includes("sources") ? `${sourcesDigest()}\n` : `${label}\n`;
-    if (args[0] === "ps") return leftovers;
-    if (args[0] === "network" && args[1] === "ls") return nets;
-    if (args[0] === "create") return "cid\n";
-    if (args[0] === "inspect" && String(args.at(-1)).includes("State.Running")) return running;
-    if (args[0] === "inspect" && String(args.at(-1)).includes("publish-start")) return `${started}\n`;
-    if (args[0] === "network" && args[1] === "inspect") return `${members}\n`;
-    return "";
+    if (args[0] === o.failOn) throw new Error("boom");
+    if (o.failOnConnect && is(args, "network", "connect")) throw new Error("connect-boom");
+    return answer(table, args);
   };
   const withProxyCa = async (opts, fn) => {
     order.push("proxy-up");
