@@ -23,7 +23,7 @@ test("with no pi provider granted nothing is written", () => {
 
 import { ghHostsYml, writeGhConfig } from "../src/cezarlaunch/cezarlaunch-piauth.mjs";
 
-const ghGrant = { name: "GH_RO", hosts: ["api.github.com"] };
+const ghGrant = { name: "GH_RO", hosts: ["api.github.com"], scheme: "Bearer" };
 
 test("a grant bound to api.github.com yields a placeholder hosts.yml with no token-valid content", () => {
   const yml = ghHostsYml([ghGrant]);
@@ -44,4 +44,12 @@ test("hosts.yml lands in the data mount's gh directory, owner-only", () => {
   assert.equal(calls[0][1], "/Users/m/.cezar/cockpit/gh");
   assert.equal(calls[1][1], "/Users/m/.cezar/cockpit/gh/hosts.yml");
   assert.equal(calls[1][3].mode, 0o600);
+});
+
+test("a basic grant on both GitHub hosts is not enough: no config, and a notice says why", () => {
+  const notes = [];
+  const fs = { mkdirSync: () => assert.fail("mkdir"), writeFileSync: () => assert.fail("write") };
+  writeGhConfig({ home: "/Users/m", grants: [{ name: "GH_TOKEN", hosts: ["api.github.com", "github.com"], scheme: "Basic" }], fs, notice: (m) => notes.push(m) });
+  assert.equal(notes.length, 1);
+  assert.match(notes[0], /api\.github\.com/);
 });

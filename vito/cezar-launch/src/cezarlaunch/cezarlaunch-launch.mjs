@@ -53,7 +53,7 @@ export async function launchContainer({ sha, argv, runId, docker, withProxyCa, p
   runExport({ docker, tag, home, readdir, readFile });
   const resolved = typeof proxyOptions === "function" ? await proxyOptions() : proxyOptions;
   writePiAuth({ home, grants: resolved.grants });
-  writeGhConfig({ home, grants: resolved.grants });
+  writeGhConfig({ home, grants: resolved.grants, notice: (m) => process.stderr.write(`vito: ${m}\n`) });
   return withProxyCa({ runId, ...resolved }, async (handle) => {
     const { network, env, sandboxMount } = handle;
     const pubNetwork = `vito-pub-${runId}`;
