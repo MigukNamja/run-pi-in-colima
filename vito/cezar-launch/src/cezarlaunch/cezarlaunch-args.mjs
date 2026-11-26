@@ -28,3 +28,7 @@ export function publishArgs({ name, tag, network, target, runId, port = COCKPIT_
     tag, FORWARDER_ENTRY, "--listen", "0.0.0.0", "--target", `${target}:${port}`,
   ];
 }
+
+export function placeholderEnv(grants = []) {
+  return Object.fromEntries(grants.filter((g) => /_API_KEY$/.test(g.name)).map((g) => [g.name, "placeholder"]));
+}

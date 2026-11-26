@@ -33,3 +33,10 @@ test("pi's agent directory is named explicitly under the writable /tmp, never de
   assert.ok(args.includes("PI_CODING_AGENT_DIR=/tmp/pi-agent"));
   assert.ok(!args.some((a) => a.startsWith("/home/")));
 });
+
+test("each granted *_API_KEY gets a placeholder value in the cockpit env, so pi sees a provider while the proxy holds the real key", async () => {
+  const { placeholderEnv } = await import("../src/cezarlaunch/cezarlaunch-args.mjs");
+  const env = placeholderEnv([{ name: "ANTHROPIC_API_KEY" }, { name: "GH_TOKEN" }]);
+  assert.deepEqual(env, { ANTHROPIC_API_KEY: "placeholder" });
+  assert.deepEqual(placeholderEnv(), {});
+});

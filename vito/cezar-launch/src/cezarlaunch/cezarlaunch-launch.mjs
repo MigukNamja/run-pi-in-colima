@@ -1,5 +1,5 @@
 import { requireImage } from "./cezarlaunch-image.mjs";
-import { createArgs, publishArgs } from "./cezarlaunch-args.mjs";
+import { createArgs, publishArgs, placeholderEnv } from "./cezarlaunch-args.mjs";
 import { dataMounts } from "./cezarlaunch-mounts.mjs";
 import { runExport } from "./cezarlaunch-export.mjs";
 import { decideMode } from "./cezarlaunch-mode.mjs";
@@ -60,7 +60,7 @@ export async function launchContainer({ sha, argv, runId, docker, withProxyCa, p
     prunePublish({ docker, pubNetwork, port });
     docker(["network", "create", "--label", `${PUBLISH_LABEL}=${runId}`, pubNetwork]);
     try {
-      const id = docker(createArgs({ name, tag, network, proxyEnv: env, caMount: sandboxMount, dataMounts: mounts, argv })).trim();
+      const id = docker(createArgs({ name, tag, network, proxyEnv: { ...env, ...placeholderEnv(resolved.grants) }, caMount: sandboxMount, dataMounts: mounts, argv })).trim();
       try {
         docker(["start", id]);
         startPublish({ docker, tag, name: publishName, runId, pubNetwork, runNetwork: network, target: name, port });
