@@ -1,0 +1,58 @@
+import { join, resolve, basename } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { CezarLaunchError, CONTAINER_UID } from "./cezarlaunch-shared.mjs";
+
+export const WORK_DIRNAME = "cezar-work";
+export const WIP_REF = "refs/vito/wip";
+export const SEED_TARGET = "/seed";
+export const WORK_TARGET = "/work";
+
+const SEED_SCRIPT = [
+  "set -euo pipefail",
+  `git clone --quiet --no-hardlinks \${VITO_SEED_BRANCH:+--branch "$VITO_SEED_BRANCH"} ${SEED_TARGET}/seed.bundle ${WORK_TARGET}/clone`,
+  `git -C ${WORK_TARGET}/clone fetch --quiet ${SEED_TARGET}/seed.bundle '+refs/vito/*:refs/heads/vito/*'`,
+].join("\n");
+
+export function cloneDir({ home = homedir(), repo }) {
+  const name = basename(resolve(repo));
+  if (!/^[A-Za-z0-9._-]+$/.test(name) || name === "." || name === "..") throw new CezarLaunchError(`repo name ${JSON.stringify(name)} is not usable as a clone folder`);
+  return join(resolve(home), WORK_DIRNAME, name);
+}
+
+export function seedArgs({ tag, bundleDir, workDir, branch = "" }) {
+  return [
+    "run", "--rm", "--network", "none", "--user", String(CONTAINER_UID),
+    "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+    "--tmpfs", "/tmp:mode=1777,size=16m", "-e", "HOME=/tmp", "-e", `VITO_SEED_BRANCH=${branch}`,
+    "-v", `${bundleDir}:${SEED_TARGET}:ro`, "-v", `${workDir}:${WORK_TARGET}:rw`,
+    "--entrypoint", "bash", tag, "-c", SEED_SCRIPT,
+  ];
+}
+
+function makeBundle({ repo, git, bundlePath }) {
+  const wip = git(["stash", "create"], { cwd: repo }).trim();
+  if (wip) git(["update-ref", WIP_REF, wip], { cwd: repo });
+  try {
+    git(["bundle", "create", bundlePath, "--branches", "--tags", "HEAD", ...(wip ? [WIP_REF] : [])], { cwd: repo });
+  } finally {
+    if (wip) git(["update-ref", "-d", WIP_REF], { cwd: repo });
+  }
+  let branch = "";
+  try { branch = git(["symbolic-ref", "--short", "HEAD"], { cwd: repo }).trim(); } catch {}
+  return { carriedWip: Boolean(wip), branch };
+}
+
+export function ensureClone({ repo, home, tag, docker, git, fs, tmp = tmpdir() }) {
+  const dir = cloneDir({ home, repo });
+  const clone = join(dir, "clone");
+  if (fs.existsSync(join(clone, ".git"))) return { created: false, dir: clone, carriedWip: false };
+  fs.mkdirSync(dir, { recursive: true, mode: 0o755 });
+  const bundleDir = fs.mkdtempSync(join(tmp, "vito-seed-"));
+  try {
+    const { carriedWip, branch } = makeBundle({ repo: resolve(repo), git, bundlePath: join(bundleDir, "seed.bundle") });
+    docker(seedArgs({ tag, bundleDir, workDir: dir, branch }));
+    return { created: true, dir: clone, carriedWip };
+  } finally {
+    fs.rmSync(bundleDir, { recursive: true, force: true });
+  }
+}
