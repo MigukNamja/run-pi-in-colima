@@ -4,9 +4,13 @@ export const SHA_LABEL = "runpi.cezar-image.sha";
 
 export const FORK_BRANCH = "vito";
 
-export const HANDOFF_PATH = "/run/vito-handoff/data-key";
+export const STATE_DIR = "/state";
 
-export const HANDOFF_ENV = "CEZ_HANDOFF_FILE";
+export const EXPORT_ENV = "CEZ_SECRETS_EXPORT";
+
+export const EXPORT_PATH = `${STATE_DIR}/secrets-export.json`;
+
+export const REFUSED_ENV = ["CEZ_HANDOFF_FILE"];
 
 export const COCKPIT_ENTRY = "/opt/cezar/packages/cezar/dist/index.js";
 

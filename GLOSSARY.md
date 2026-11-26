@@ -406,11 +406,11 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 
 <a name="vito-cezar-image-1067"></a>
 
-**vito cezar image (#1067)** — The Docker image Cezar (the cezar-fork, branch `vito`) runs from on the Mac host, never bare. It is built from one pinned fork commit: the build script refuses an unpinned sha, a dirty tree or a HEAD that is not that sha, exports the commit with `git archive`, and labels the image `runpi.cezar-image.sha`. The image runs non-root, and its entry reads the data key only from the launcher's mode-0600 handoff file, never env or a file in the image. Source: #1067; contract in `vito/cezar-image/README.md`.
+**vito cezar image (#1067)** — The Docker image Cezar (the cezar-fork, branch `vito`) runs from on the Mac host, never bare. It is built from one pinned fork commit: the build script refuses an unpinned sha, a dirty tree or a HEAD that is not that sha, exports the commit with `git archive`, and labels the image `runpi.cezar-image.sha`. The image runs non-root, and its entry holds no data key: it refuses key-shaped env and starts only with `CEZ_SECRETS_EXPORT` set (#1090). Source: #1067; contract in `vito/cezar-image/README.md`.
 
 <a name="vito-cezar-launcher-1068"></a>
 
-**vito cezar launcher (#1068)** — The host-side start rule for Cezar: bare inside a sandbox (`tui.sh`, `afk.sh`), always the built image on the macOS host, where a bare request is refused naming the launcher command. The launcher reads the data key from the Keychain, hands it to the container as a mode-0600 file deleted after start (never env or argv), mounts only `~/.cezar` and the run CA, and joins the run's proxy network. Source: #1068; contract in `vito/cezar-launch/README.md`.
+**vito cezar launcher (#1068)** — The host-side start rule for Cezar: bare inside a sandbox (`tui.sh`, `afk.sh`), always the built image on the macOS host, where a bare request is refused naming the launcher command. Before every start it runs a key-free metadata export in a no-network one-shot container (#1090), mounts only `~/.cezar/cockpit` and the run CA, gives the cockpit no key, and joins the run's proxy network. Source: #1068; contract in `vito/cezar-launch/README.md`.
 
 ## herdr
 
