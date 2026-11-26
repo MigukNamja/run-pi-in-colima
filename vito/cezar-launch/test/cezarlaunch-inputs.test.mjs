@@ -86,7 +86,7 @@ function startRig() {
     rig.docker(["exec", "-i", "p"], { input: JSON.stringify(o.grants) });
     return fn({ network: "n", env: {}, sandboxMount: "/ca:/ca:ro", npmRoute: { env: { npm_config_registry: "http://p" } } });
   };
-  rig.fs = { existsSync: () => false, mkdirSync() {}, mkdtempSync: (p) => `${p}x`, rmSync() {}, readFileSync: () => store };
+  rig.fs = { existsSync: () => false, mkdirSync() {}, mkdtempSync: (p) => `${p}x`, rmSync() {}, readFileSync: () => store, writeFileSync() {}, readdirSync: () => [] };
   return rig;
 }
 

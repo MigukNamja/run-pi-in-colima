@@ -5,7 +5,8 @@ import { CezarLaunchError } from "./cezarlaunch-shared.mjs";
 
 export const PROXY_IMAGE = "vito-proxy";
 export const PROXY_COMMAND = ["node", "src/vitoproxy/vitoproxy-main.mjs"];
-export const PROXY_BUILD = `docker build -t ${PROXY_IMAGE} -f vito/credential-proxy/image/Dockerfile vito/credential-proxy`;
+export const PROXY_BUILD_ARGS = ["build", "-t", PROXY_IMAGE, "-f", "vito/credential-proxy/image/Dockerfile", "vito/credential-proxy"];
+export const PROXY_BUILD = `docker ${PROXY_BUILD_ARGS.join(" ")}`;
 
 const SCHEMES = { bearer: "Bearer", basic: "Basic", raw: "" };
 

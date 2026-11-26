@@ -6,10 +6,10 @@ import { CezarLaunchError } from "./cezarlaunch-shared.mjs";
 import { withProxyCa as realWithProxyCa } from "../../../credential-proxy/src/vitoproxy/vitoproxy-run.mjs";
 import { parseGrants } from "../../../credential-proxy/src/vitoproxy/vitoproxy-policy.mjs";
 import { startCockpit } from "./cezarlaunch-start.mjs";
-import { imageTag } from "./cezarlaunch-image.mjs";
-import { FORK_BRANCH } from "../../../cezar-image/src/cezarimage/cezarimage-shared.mjs";
-import { forkTree, resolveSha, resolveGrants, proxyDefaults, requireProxyImage } from "./cezarlaunch-inputs.mjs";
+import { forkTree, resolveSha, resolveGrants, proxyDefaults } from "./cezarlaunch-inputs.mjs";
 import { decideMode, detectSandbox } from "./cezarlaunch-mode.mjs";
+import { acquireStartLock, ensureImage, ensureProxyImage, requireCleanFork, sweepWorkDirs } from "./cezarlaunch-guard.mjs";
+import { buildImage } from "../../../cezar-image/src/cezarimage/cezarimage-build.mjs";
 
 const USAGE = "usage: launch.sh start <repo> [--sha <fork-sha>] [--proxy-options <file>] [--grant <secret>]...";
 
@@ -35,9 +35,9 @@ export function loadProxyFile({ file, docker, read = (p) => nodeFs.readFileSync(
 
 const run = (cmd) => (args, opts = {}) => execFileSync(cmd, args, { encoding: "utf8", input: opts.input, cwd: opts.cwd, stdio: ["pipe", "pipe", "inherit"] });
 
-export function defaultProxyOptions({ docker, home, runId, tree, grants, fs, hostRun }) {
+export function defaultProxyOptions({ docker, dockerAt, log, home, runId, tree, grants, fs, hostRun }) {
   return () => {
-    requireProxyImage({ docker });
+    ensureProxyImage({ docker, dockerAt, log });
     const entry = join(tree, "packages", "cezar", "dist", "index.js");
     const resolved = resolveGrants({
       requested: grants,
@@ -48,13 +48,22 @@ export function defaultProxyOptions({ docker, home, runId, tree, grants, fs, hos
   };
 }
 
-export async function startMain({ argv, platform = process.platform, env = process.env, exists = nodeFs.existsSync, fs = nodeFs, home = homedir(), vitoRoot = resolve(import.meta.dirname, "../../../.."), loadProxy = loadProxyFile, withProxyCa = realWithProxyCa, docker = run("docker"), git = run("git"), hostRun = run("node"), now = Date.now, log = (m) => process.stderr.write(`${m}\n`) }) {
+export async function startMain({ argv, platform = process.platform, env = process.env, exists = nodeFs.existsSync, fs = nodeFs, home = homedir(), vitoRoot = resolve(import.meta.dirname, "../../../.."), loadProxy = loadProxyFile, withProxyCa = realWithProxyCa, docker = run("docker"), git = run("git"), hostRun = run("node"), now = Date.now, log = (m) => process.stderr.write(`${m}\n`), build, dockerAt, lock = acquireStartLock }) {
   decideMode({ platform, inSandbox: detectSandbox({ env, exists }), requested: "container" });
   const { repo, sha: given, proxyFile, grants } = parseStart(argv, env);
   const tree = forkTree({ env, vitoRoot });
   const sha = given ?? resolveSha({ tree, git });
-  log(`cockpit image ${imageTag(sha)} (fork ${FORK_BRANCH} ${sha})`);
-  const runId = `r${now()}`;
-  const proxyOptions = proxyFile ? () => loadProxy({ file: resolve(proxyFile), docker }) : defaultProxyOptions({ docker, home, runId, tree, grants, fs, hostRun });
-  return startCockpit({ repo, sha, home, vitoRoot, docker, git, fs, withProxyCa, proxyOptions, runId });
+  const buildCockpit = build ?? ((deps) => buildImage({ ...deps, docker, git: (dir, args) => git(["-C", dir, ...args]), run: (cmd, args) => run(cmd)(args) }));
+  const buildProxy = dockerAt ?? ((args) => execFileSync("docker", args, { encoding: "utf8", cwd: vitoRoot, stdio: ["pipe", "pipe", "inherit"] }));
+  const release = lock({ home, fs, log });
+  try {
+    sweepWorkDirs({ home, repo, fs, log });
+    requireCleanFork({ tree, git });
+    const tag = ensureImage({ docker, sha, tree, build: buildCockpit, log });
+    const runId = `r${now()}`;
+    const proxyOptions = proxyFile ? () => loadProxy({ file: resolve(proxyFile), docker }) : defaultProxyOptions({ docker, dockerAt: buildProxy, log, home, runId, tree, grants, fs, hostRun });
+    return await startCockpit({ repo, sha, tag, home, vitoRoot, docker, git, fs, withProxyCa, proxyOptions, runId });
+  } finally {
+    release();
+  }
 }

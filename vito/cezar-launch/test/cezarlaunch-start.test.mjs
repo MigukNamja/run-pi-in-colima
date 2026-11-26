@@ -17,7 +17,7 @@ function rig({ label = SHA } = {}) {
     return args[0] === "create" ? "cid\n" : "";
   };
   const git = (args) => { order.push(`git-${args[0]}`); return args[0] === "symbolic-ref" ? "main\n" : ""; };
-  const fs = { existsSync: () => false, mkdirSync() {}, mkdtempSync: (p) => `${p}x`, rmSync() {} };
+  const fs = { existsSync: () => false, mkdirSync() {}, mkdtempSync: (p) => `${p}x`, rmSync() {}, writeFileSync() {}, readFileSync: () => "", readdirSync: () => [] };
   const withProxyCa = async (o, fn) => {
     order.push("proxy-up");
     try {
@@ -81,4 +81,48 @@ test("proxy options come from the file with grants parsed and docker injected", 
   assert.equal(o.docker, "D");
   assert.equal(o.grants.length, 1);
   assert.throws(() => loadProxyFile({ file: "f", docker: "D", read: () => "{" }), /cannot read proxy options/);
+});
+
+test("startMain takes the lock, sweeps work leftovers, rebuilds a stale image and releases the lock", async () => {
+  const r = rig();
+  const order = [];
+  const swept = [];
+  const builds = [];
+  const logs = [];
+  let inspections = 0;
+  const docker = (args) => {
+    if (args[0] === "image" && String(args.at(-1)).startsWith("vito-cezar")) {
+      inspections += 1;
+      return inspections === 1 ? "" : `${SHA}\n`;
+    }
+    return r.base.docker(args);
+  };
+  const fs = { ...r.base.fs, existsSync: (p) => p === "/Users/m/cezar-work/proj", readdirSync: () => ["clone", ".seed-dead"], rmSync: (p) => swept.push(p) };
+  const git = (args) => (args[0] === "-C" ? "" : r.base.git(args));
+  const lock = () => { order.push("lock"); return () => order.push("unlock"); };
+  await startMain({
+    argv: ["/Users/m/proj", "--sha", SHA, "--proxy-options", "p.json"], platform: "darwin", env: {}, exists: () => false,
+    fs, home: "/Users/m", vitoRoot: "/root", docker, git, withProxyCa: r.base.withProxyCa, now: () => 3,
+    loadProxy: () => ({}), lock, build: (d) => builds.push(d), log: (m) => logs.push(m),
+  });
+  assert.deepEqual(order, ["lock", "unlock"]);
+  assert.equal(swept[0], "/Users/m/cezar-work/proj/.seed-dead");
+  assert.deepEqual(builds, [{ tree: "/root/.scratch/cezar", sha: SHA, tag: `vito-cezar:${SHA.slice(0, 12)}` }]);
+  assert.ok(logs.some((line) => line.includes(`absent -> ${SHA}; building`)));
+});
+
+test("startMain refuses a dirty fork before touching docker and still releases the lock", async () => {
+  const r = rig();
+  const order = [];
+  const dockerCalls = [];
+  const docker = (args) => { dockerCalls.push(args); return r.base.docker(args); };
+  const git = (args) => (args.includes("status") ? " M vito/x.mjs\n" : r.base.git(args));
+  const lock = () => { order.push("lock"); return () => order.push("unlock"); };
+  await assert.rejects(startMain({
+    argv: ["/Users/m/proj", "--sha", SHA], platform: "darwin", env: {}, exists: () => false,
+    fs: r.base.fs, home: "/Users/m", vitoRoot: "/root", docker, git, withProxyCa: r.base.withProxyCa,
+    loadProxy: () => ({}), lock, log: () => {},
+  }), /refusing a dirty fork tree \/root\/.scratch\/cezar/);
+  assert.deepEqual(order, ["lock", "unlock"]);
+  assert.deepEqual(dockerCalls, []);
 });
