@@ -1,6 +1,12 @@
 import { existsSync } from "node:fs";
 import { CezarLaunchError } from "./cezarlaunch-shared.mjs";
 import { decideMode, detectSandbox } from "./cezarlaunch-mode.mjs";
+import { runTake, realDocker, realGit } from "./cezarlaunch-takecli.mjs";
+
+export function dispatch({ argv, ...rest }) {
+  if (argv[0] === "take") return runTake({ argv: argv.slice(1), docker: realDocker, git: realGit, ...rest });
+  return main({ argv, ...rest });
+}
 
 export function main({ argv, platform = process.platform, exists = existsSync, env = process.env, out = (s) => process.stdout.write(s) }) {
   const flag = argv.indexOf("--mode");
@@ -12,7 +18,7 @@ export function main({ argv, platform = process.platform, exists = existsSync, e
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   try {
-    main({ argv: process.argv.slice(2) });
+    dispatch({ argv: process.argv.slice(2) });
   } catch (err) {
     if (!(err instanceof CezarLaunchError)) throw err;
     process.stderr.write(`${err.message}\n`);
