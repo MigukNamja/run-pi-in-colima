@@ -67,3 +67,21 @@ test("a dead cockpit closes the client instead of hanging it", async () => {
     fwd.close();
   }
 });
+
+test("a sibling on the run network is trusted: a write from a foreign source address with a forged loopback Host, no Origin and no cookie is accepted", { skip: process.platform !== "linux" }, async () => {
+  const backend = cockpitStub();
+  const backPort = await listening(backend);
+  const fwd = await startForwarder({ listen: "0.0.0.0", port: 0, target: { host: "127.0.0.1", port: backPort } });
+  try {
+    const sock = net.connect({ port: fwd.address().port, host: "127.0.0.1", localAddress: "127.0.0.2" });
+    let out = "";
+    sock.on("data", (d) => { out += d; });
+    sock.write("POST /api/x HTTP/1.1\r\nHost: 127.0.0.1:4321\r\nContent-Length: 0\r\n\r\n");
+    await new Promise((r) => sock.on("close", r));
+    assert.match(out, /^HTTP\/1.1 204/);
+    assert.match(out, /x-seen-host: 127\.0\.0\.1:4321\r\n/);
+  } finally {
+    fwd.close();
+    backend.close();
+  }
+});
