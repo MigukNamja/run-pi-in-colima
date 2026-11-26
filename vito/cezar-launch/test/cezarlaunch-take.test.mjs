@@ -70,3 +70,39 @@ test("a missing clone is refused", () => {
   const r = rig();
   assert.throws(() => takeCommits({ ...r, home: path.join(r.root, "nohome"), tag: "t", fs }), /no agent clone/);
 });
+
+test("a directory holding a hooked repo in place of the bundle is refused and never fetched", () => {
+  const r = rig();
+  const docker = (args) => {
+    const out = args.find((a) => a.endsWith(":/out:rw")).split(":")[0];
+    fs.cpSync(r.clone, path.join(out, "take.bundle"), { recursive: true });
+    return "";
+  };
+  assert.throws(() => takeCommits({ ...r, docker, tag: "t", fs }), /not a regular file/);
+  assert.equal(fs.existsSync(r.planted), false);
+});
+
+test("a symlink to a repo or to a non-bundle file in place of the bundle is refused", () => {
+  const r = rig();
+  const docker = (args) => {
+    const out = args.find((a) => a.endsWith(":/out:rw")).split(":")[0];
+    fs.symlinkSync(r.clone, path.join(out, "take.bundle"));
+    return "";
+  };
+  assert.throws(() => takeCommits({ ...r, docker, tag: "t", fs }), /not a regular file/);
+  const plain = (args) => {
+    const out = args.find((a) => a.endsWith(":/out:rw")).split(":")[0];
+    fs.writeFileSync(path.join(out, "take.bundle"), "not a bundle at all, just text\n");
+    return "";
+  };
+  assert.throws(() => takeCommits({ ...r, docker: plain, tag: "t", fs }), /not a git bundle/);
+});
+
+test("the user's own branches and tags are left untouched by the take", () => {
+  const r = rig();
+  run(["tag", "v1"], r.clone);
+  const before = run(["for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", "refs/tags"], r.repo);
+  takeCommits({ ...r, tag: "img:1", fs });
+  assert.equal(run(["for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", "refs/tags"], r.repo), before);
+  assert.ok(run(["for-each-ref", TAKE_NAMESPACE], r.repo).includes("refs/vito/agent/tags/v1"));
+});
