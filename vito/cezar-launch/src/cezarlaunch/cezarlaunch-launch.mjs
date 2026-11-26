@@ -47,13 +47,15 @@ function startPublish({ docker, tag, name, runId, pubNetwork, runNetwork, target
   docker(["network", "connect", runNetwork, name]);
 }
 
+const CLEANUP_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"];
+
 function removeQuietly({ docker, names }) {
   for (const n of names) {
     try { docker(["rm", "-f", n]); } catch { continue; }
   }
 }
 
-export async function launchContainer({ sha, argv, runId, docker, withProxyCa, proxyOptions, home, forbidden, readdir, readFile, vitoRoot, cloneDir, gitConfig, port = COCKPIT_PORT }) {
+export async function launchContainer({ sha, argv, runId, docker, withProxyCa, proxyOptions, home, forbidden, readdir, readFile, vitoRoot, cloneDir, gitConfig, port = COCKPIT_PORT, attach }) {
   const tag = requireImage({ docker, sha });
   const mounts = [...dataMounts({ home, forbidden }), ...skillsMounts({ home, forbidden })];
   runExport({ docker, tag, home, readdir, readFile });
@@ -74,17 +76,15 @@ export async function launchContainer({ sha, argv, runId, docker, withProxyCa, p
         docker(["start", id]);
         startPublish({ docker, tag, name: publishName, runId, pubNetwork, runNetwork: network, target: name, port });
         const onSignal = () => removeQuietly({ docker, names: [id, publishName] });
-        process.on("SIGINT", onSignal);
-        process.on("SIGTERM", onSignal);
+        for (const sig of CLEANUP_SIGNALS) process.on(sig, onSignal);
         try {
-          return docker(["attach", id]);
+          return await (attach ? attach(id) : docker(["attach", id]));
         } catch (err) {
           let tail = "";
           try { tail = docker(["logs", "--tail", "40", id]); } catch { tail = "(no logs)"; }
           throw new CezarLaunchError(`the cockpit ${name} stopped: ${err.message}\n${tail}`);
         } finally {
-          process.off("SIGINT", onSignal);
-          process.off("SIGTERM", onSignal);
+          for (const sig of CLEANUP_SIGNALS) process.off(sig, onSignal);
         }
       } finally {
         docker(["rm", "-f", id]);

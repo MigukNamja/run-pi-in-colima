@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import * as nodeFs from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -37,6 +37,16 @@ export function loadProxyFile({ file, docker, read = (p) => nodeFs.readFileSync(
 
 const run = (cmd) => (args, opts = {}) => execFileSync(cmd, args, { encoding: "utf8", input: opts.input, cwd: opts.cwd, stdio: ["pipe", "pipe", "inherit"] });
 
+const realDocker = run("docker");
+
+export const spawnAttach = (id) => new Promise((resolveAttach, reject) => {
+  const child = spawn("docker", ["attach", id], { stdio: ["pipe", "pipe", "inherit"] });
+  let out = "";
+  child.stdout.on("data", (d) => { out += d; });
+  child.on("error", reject);
+  child.on("close", (code) => (code === 0 ? resolveAttach(out) : reject(new Error(`docker attach exited ${code}`))));
+});
+
 export function defaultProxyOptions({ docker, dockerAt, log, home, runId, tree, grants, fs, hostRun }) {
   return () => {
     ensureProxyImage({ docker, dockerAt, log });
@@ -50,7 +60,7 @@ export function defaultProxyOptions({ docker, dockerAt, log, home, runId, tree, 
   };
 }
 
-export async function startMain({ argv, platform = process.platform, env = process.env, exists = nodeFs.existsSync, fs = nodeFs, home = homedir(), vitoRoot = resolve(import.meta.dirname, "../../../.."), loadProxy = loadProxyFile, withProxyCa = realWithProxyCa, docker = run("docker"), git = run("git"), hostRun = run("node"), now = Date.now, log = (m) => process.stderr.write(`${m}\n`), build, dockerAt, lock = acquireStartLock, arch = process.arch, keyringResolves }) {
+export async function startMain({ argv, platform = process.platform, env = process.env, exists = nodeFs.existsSync, fs = nodeFs, home = homedir(), vitoRoot = resolve(import.meta.dirname, "../../../.."), loadProxy = loadProxyFile, withProxyCa = realWithProxyCa, docker = realDocker, git = run("git"), hostRun = run("node"), now = Date.now, log = (m) => process.stderr.write(`${m}\n`), build, dockerAt, lock = acquireStartLock, arch = process.arch, keyringResolves, attach = docker === realDocker ? spawnAttach : undefined }) {
   decideMode({ platform, inSandbox: detectSandbox({ env, exists }), requested: "container" });
   const { repo, sha: given, proxyFile, grants } = parseStart(argv, env);
   const tree = forkTree({ env, vitoRoot });
@@ -66,7 +76,7 @@ export async function startMain({ argv, platform = process.platform, env = proce
     const tag = ensureImage({ docker, sha, tree, build: buildCockpit, log });
     const runId = `r${now()}`;
     const proxyOptions = proxyFile ? () => loadProxy({ file: resolve(proxyFile), docker }) : defaultProxyOptions({ docker, dockerAt: buildProxy, log, home, runId, tree, grants, fs, hostRun });
-    return await startCockpit({ repo, sha, tag, home, vitoRoot, docker, git, fs, withProxyCa, proxyOptions, runId });
+    return await startCockpit({ repo, sha, tag, home, vitoRoot, docker, git, fs, withProxyCa, proxyOptions, runId, attach });
   } finally {
     release();
   }

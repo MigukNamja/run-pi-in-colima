@@ -44,7 +44,7 @@ function rig(opts = {}) {
   };
   const readdir = () => ["workspace.json", ".keychain-account"];
   const readFile = () => CIPHER;
-  const run = () => launch({ platform: "darwin", inSandbox: false, sha: SHA, argv: [], runId: "r1", docker, withProxyCa, proxyOptions: {}, home: "/Users/m", readdir, readFile });
+  const run = (extra = {}) => launch({ ...extra, platform: "darwin", inSandbox: false, sha: SHA, argv: [], runId: "r1", docker, withProxyCa, proxyOptions: {}, home: "/Users/m", readdir, readFile });
   return { calls, inputs, order, run };
 }
 
@@ -213,4 +213,22 @@ test("an interrupt while attached removes the cockpit and the publish container"
   const r = rig({ onAttach: () => { process.emit("SIGINT"); seen = r.calls.filter((a) => is(a, "rm", "-f")).map((a) => a[2]); } });
   await r.run();
   assert.deepEqual(seen, ["cid", "vito-cezar-pub-r1"]);
+});
+
+test("a hangup or terminate while attached removes both containers too", async () => {
+  for (const sig of ["SIGHUP", "SIGTERM"]) {
+    let seen;
+    const r = rig({ onAttach: () => { process.emit(sig); seen = r.calls.filter((a) => is(a, "rm", "-f")).map((a) => a[2]); } });
+    await r.run();
+    assert.deepEqual(seen, ["cid", "vito-cezar-pub-r1"], sig);
+  }
+});
+
+test("an async attach is awaited while a signal arrives mid-attach", async () => {
+  let seen;
+  const r = rig();
+  const attach = async () => { await new Promise((ok) => setImmediate(ok)); process.emit("SIGHUP"); seen = r.calls.filter((a) => is(a, "rm", "-f")).length; return "done"; };
+  const res = await r.run({ attach });
+  assert.equal(seen, 2);
+  assert.equal(res.out, "done");
 });
