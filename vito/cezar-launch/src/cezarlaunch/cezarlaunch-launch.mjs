@@ -9,7 +9,8 @@ export async function launchContainer({ sha, argv, runId, docker, withProxyCa, p
   const tag = requireImage({ docker, sha });
   const mounts = dataMounts({ home, forbidden });
   runExport({ docker, tag, home, readdir, readFile });
-  return withProxyCa({ runId, ...proxyOptions }, async (handle) => {
+  const resolved = typeof proxyOptions === "function" ? await proxyOptions() : proxyOptions;
+  return withProxyCa({ runId, ...resolved }, async (handle) => {
     const { network, env, sandboxMount } = handle;
     if (cloneDir) runRepoSetup({ docker, tag, handle, vitoRoot, cloneDir });
     const name = `vito-cezar-${runId}`;
