@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startCockpit } from "../src/cezarlaunch/cezarlaunch-start.mjs";
-import { parseStart, startMain, loadProxyFile } from "../src/cezarlaunch/cezarlaunch-startcli.mjs";
+import { startCockpit } from "../../src/cezarlaunch/cezarlaunch-start.mjs";
+import { parseStart, startMain, loadProxyFile } from "../../src/cezarlaunch/cezarlaunch-startcli.mjs";
 
 const SHA = "d".repeat(40);
 

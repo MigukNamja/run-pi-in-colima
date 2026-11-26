@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { resolveSha, resolveGrants, pickNames, proxyDefaults, requireProxyImage, forkTree, PROXY_IMAGE } from "../src/cezarlaunch/cezarlaunch-inputs.mjs";
-import { startMain } from "../src/cezarlaunch/cezarlaunch-startcli.mjs";
+import { resolveSha, resolveGrants, pickNames, proxyDefaults, requireProxyImage, forkTree, PROXY_IMAGE } from "../../src/cezarlaunch/cezarlaunch-inputs.mjs";
+import { startMain } from "../../src/cezarlaunch/cezarlaunch-startcli.mjs";
 
 const SHA = "e".repeat(40);
 const SECRET = "canary-value-for-argv-pin";

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { launch } from "../src/cezarlaunch/cezarlaunch-launch.mjs";
+import { launch } from "../../src/cezarlaunch/cezarlaunch-launch.mjs";
 
 const SHA = "c".repeat(40);
 const CIPHER = "ciphertext-body-xyz";

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { setupArgs, runRepoSetup, SETUP_SCRIPT } from "../src/cezarlaunch/cezarlaunch-setup.mjs";
-import { launch } from "../src/cezarlaunch/cezarlaunch-launch.mjs";
+import { setupArgs, runRepoSetup, SETUP_SCRIPT } from "../../src/cezarlaunch/cezarlaunch-setup.mjs";
+import { launch } from "../../src/cezarlaunch/cezarlaunch-launch.mjs";
 
 const NPM = { npm_config_registry: "https://vitoproxy:8444/", npm_config_cafile: "/ca/ca.crt" };
 const handle = (npmRoute = { env: NPM }) => ({ network: "vito-net-r1", env: { HTTPS_PROXY: "http://vitoproxy:3128" }, sandboxMount: "/tmp/ca:/ca:ro", npmRoute });

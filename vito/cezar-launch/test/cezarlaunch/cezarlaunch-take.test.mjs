@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { takeCommits, bundleArgs, fetchArgs, TAKE_NAMESPACE } from "../src/cezarlaunch/cezarlaunch-take.mjs";
+import { takeCommits, bundleArgs, fetchArgs, TAKE_NAMESPACE } from "../../src/cezarlaunch/cezarlaunch-take.mjs";
 
 const run = (args, cwd, env = {}) => execFileSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", ...env } });
 
