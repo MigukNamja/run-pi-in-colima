@@ -29,6 +29,12 @@ export function parseStart(argv, env = {}) {
   return { repo: rest[0], sha: opts.sha, proxyFile: opts.proxyFile, grants };
 }
 
+export function requireRepoDir({ repo, isDir = (p) => nodeFs.statSync(p, { throwIfNoEntry: false })?.isDirectory() === true }) {
+  const abs = resolve(repo);
+  if (!isDir(abs)) throw new CezarLaunchError(`repo path ${abs} is not an existing directory (argument "${repo}"); run from the repo root and pass "."`);
+  return abs;
+}
+
 export function loadProxyFile({ file, docker, read = (p) => nodeFs.readFileSync(p, "utf8") }) {
   let json;
   try { json = JSON.parse(read(file)); } catch (err) { throw new CezarLaunchError(`cannot read proxy options ${file}: ${err.message}`); }
@@ -60,9 +66,11 @@ export function defaultProxyOptions({ docker, dockerAt, log, home, runId, tree, 
   };
 }
 
-export async function startMain({ argv, platform = process.platform, env = process.env, exists = nodeFs.existsSync, fs = nodeFs, home = homedir(), vitoRoot = resolve(import.meta.dirname, "../../../.."), loadProxy = loadProxyFile, withProxyCa = realWithProxyCa, docker = realDocker, git = run("git"), hostRun = run("node"), now = Date.now, log = (m) => process.stderr.write(`${m}\n`), build, dockerAt, lock = acquireStartLock, arch = process.arch, keyringResolves, attach = docker === realDocker ? spawnAttach : undefined }) {
+export async function startMain({ argv, platform = process.platform, env = process.env, exists = nodeFs.existsSync, fs = nodeFs, home = homedir(), vitoRoot = resolve(import.meta.dirname, "../../../.."), loadProxy = loadProxyFile, withProxyCa = realWithProxyCa, docker = realDocker, git = run("git"), hostRun = run("node"), now = Date.now, log = (m) => process.stderr.write(`${m}\n`), build, dockerAt, lock = acquireStartLock, arch = process.arch, keyringResolves, isDir, attach = docker === realDocker ? spawnAttach : undefined }) {
   decideMode({ platform, inSandbox: detectSandbox({ env, exists }), requested: "container" });
-  const { repo, sha: given, proxyFile, grants } = parseStart(argv, env);
+  const parsed = parseStart(argv, env);
+  const { sha: given, proxyFile, grants } = parsed;
+  const repo = requireRepoDir({ repo: parsed.repo, isDir });
   const tree = forkTree({ env, vitoRoot });
   const sha = given ?? resolveSha({ tree, git });
   const buildCockpit = build ?? ((deps) => buildImage({ ...deps, docker, git: (dir, args) => git(["-C", dir, ...args]), run: (cmd, args) => run(cmd)(args) }));
@@ -76,7 +84,7 @@ export async function startMain({ argv, platform = process.platform, env = proce
     const tag = ensureImage({ docker, sha, tree, build: buildCockpit, log });
     const runId = `r${now()}`;
     const proxyOptions = proxyFile ? () => loadProxy({ file: resolve(proxyFile), docker }) : defaultProxyOptions({ docker, dockerAt: buildProxy, log, home, runId, tree, grants, fs, hostRun });
-    return await startCockpit({ repo, sha, tag, home, vitoRoot, docker, git, fs, withProxyCa, proxyOptions, runId, attach });
+    return await startCockpit({ repo, sha, tag, home, vitoRoot, docker, git, fs, withProxyCa, proxyOptions, runId, attach, log });
   } finally {
     release();
   }

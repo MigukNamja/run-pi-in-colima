@@ -33,7 +33,7 @@ test("start refuses a wrong-OS tree before any docker or export work", async () 
   const calls = [];
   const docker = (args) => { calls.push(args); return ""; };
   await assert.rejects(startMain({
-    argv: ["/Users/m/proj", "--sha", "a".repeat(40)], platform: "darwin", arch: "arm64", env: {}, exists: () => false,
+    argv: ["/Users/m/proj", "--sha", "a".repeat(40)], platform: "darwin", arch: "arm64", env: {}, exists: () => false, isDir: () => true,
     fs: { mkdirSync() {}, writeFileSync() {}, readFileSync: () => "", rmSync() {}, existsSync: () => false },
     home: "/Users/m", vitoRoot: "/root", docker, git: () => "", keyringResolves: () => false, lock: () => () => {}, log: () => {},
   }), /keyring-darwin-arm64.*npm ci/s);

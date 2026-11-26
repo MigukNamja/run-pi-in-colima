@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { startCockpit } from "../../src/cezarlaunch/cezarlaunch-start.mjs";
-import { parseStart, startMain, loadProxyFile } from "../../src/cezarlaunch/cezarlaunch-startcli.mjs";
+import { parseStart, startMain, requireRepoDir, loadProxyFile } from "../../src/cezarlaunch/cezarlaunch-startcli.mjs";
 import { imageReply, answer } from "../dockerstub.mjs";
 import { sourcesDigest } from "../../../cezar-image/src/cezarimage/cezarimage-sources.mjs";
 
@@ -92,7 +92,7 @@ test("startMain refuses inside a sandbox and wires the loaded proxy options", as
   const r = rig();
   let seen;
   const out = await startMain({
-    argv: ["/Users/m/proj", "--sha", SHA, "--proxy-options", "p.json"], platform: "darwin", arch: "arm64", keyringResolves: () => true, env: {}, exists: () => false,
+    argv: ["/Users/m/proj", "--sha", SHA, "--proxy-options", "p.json"], platform: "darwin", arch: "arm64", keyringResolves: () => true, env: {}, exists: () => false, isDir: () => true,
     fs: r.base.fs, home: "/Users/m", vitoRoot: "/root", docker: r.base.docker, git: r.base.git, now: () => 7,
     loadProxy: ({ file }) => { seen = file; return {}; }, withProxyCa: r.base.withProxyCa,
   });
@@ -129,7 +129,7 @@ test("startMain takes the lock, sweeps work leftovers, rebuilds a stale image an
   const git = (args) => (args[0] === "-C" ? "" : r.base.git(args));
   const lock = () => { order.push("lock"); return () => order.push("unlock"); };
   await startMain({
-    argv: ["/Users/m/proj", "--sha", SHA, "--proxy-options", "p.json"], platform: "darwin", arch: "arm64", keyringResolves: () => true, env: {}, exists: () => false,
+    argv: ["/Users/m/proj", "--sha", SHA, "--proxy-options", "p.json"], platform: "darwin", arch: "arm64", keyringResolves: () => true, env: {}, exists: () => false, isDir: () => true,
     fs, home: "/Users/m", vitoRoot: "/root", docker, git, withProxyCa: r.base.withProxyCa, now: () => 3,
     loadProxy: () => ({}), lock, build: (d) => builds.push(d), log: (m) => logs.push(m),
   });
@@ -147,10 +147,48 @@ test("startMain refuses a dirty fork before touching docker and still releases t
   const git = (args) => (args.includes("status") ? " M vito/x.mjs\n" : r.base.git(args));
   const lock = () => { order.push("lock"); return () => order.push("unlock"); };
   await assert.rejects(startMain({
-    argv: ["/Users/m/proj", "--sha", SHA], platform: "darwin", arch: "arm64", keyringResolves: () => true, env: {}, exists: () => false,
+    argv: ["/Users/m/proj", "--sha", SHA], platform: "darwin", arch: "arm64", keyringResolves: () => true, env: {}, exists: () => false, isDir: () => true,
     fs: r.base.fs, home: "/Users/m", vitoRoot: "/root", docker, git, withProxyCa: r.base.withProxyCa,
     loadProxy: () => ({}), lock, log: () => {},
   }), /refusing a dirty fork tree \/root\/.scratch\/cezar/);
   assert.deepEqual(order, ["lock", "unlock"]);
   assert.deepEqual(dockerCalls, []);
+});
+
+test("startMain refuses a nonexistent repo path before any docker or lock work, naming the resolved path and '.'", async () => {
+  const r = rig();
+  const dockerCalls = [];
+  let locked = false;
+  await assert.rejects(startMain({
+    argv: ["no-such-repo-dir"], platform: "darwin", arch: "arm64", keyringResolves: () => true, env: {}, exists: () => false, isDir: () => false,
+    fs: r.base.fs, home: "/Users/m", vitoRoot: "/root", docker: (a) => { dockerCalls.push(a); return ""; }, git: r.base.git,
+    lock: () => { locked = true; return () => {}; }, log: () => {},
+  }), (err) => err.message.includes(`${process.cwd()}/no-such-repo-dir`) && err.message.includes('"."'));
+  assert.deepEqual(dockerCalls, []);
+  assert.equal(locked, false);
+});
+
+test("an existing repo without a readable or GitHub origin starts and logs one notice; a GitHub origin logs none", async () => {
+  const cases = [
+    [() => { throw new Error("no such remote 'origin'"); }, /no GitHub origin.*cannot read origin.*no such remote/],
+    [() => "/srv/local.git\n", /no GitHub origin.*not a GitHub URL/],
+  ];
+  for (const [remote, expect] of cases) {
+    const r = rig();
+    const logs = [];
+    const git = (args) => (args[0] === "remote" ? remote() : r.base.git(args));
+    const res = await startCockpit({ ...r.base, git, log: (m) => logs.push(m) });
+    assert.ok(res.out !== undefined);
+    assert.equal(logs.length, 1);
+    assert.match(logs[0], expect);
+  }
+  const r = rig();
+  const logs = [];
+  await startCockpit({ ...r.base, log: (m) => logs.push(m) });
+  assert.deepEqual(logs, []);
+});
+
+test("the default directory check accepts a real directory and refuses a missing one", () => {
+  assert.equal(requireRepoDir({ repo: "." }), process.cwd());
+  assert.throws(() => requireRepoDir({ repo: "definitely-missing-dir-1118" }), /not an existing directory/);
 });

@@ -107,7 +107,7 @@ function assertNoLeak({ dockerCalls, hostCalls }) {
 
 test("vito start with no flag resolves sha and grants, and no secret reaches any argv or env", async () => {
   const r = startRig();
-  await startMain({ argv: ["/Users/m/proj", "--grant", "OPENAI"], platform: "darwin", arch: "arm64", keyringResolves: () => true, env: {}, exists: () => false, fs: r.fs, home: "/Users/m", vitoRoot: "/root", docker: r.docker, git: r.git, hostRun: r.hostRun, withProxyCa: r.withProxyCa, now: () => 5, log: (m) => r.logs.push(m) });
+  await startMain({ argv: ["/Users/m/proj", "--grant", "OPENAI"], platform: "darwin", arch: "arm64", keyringResolves: () => true, env: {}, exists: () => false, isDir: () => true, fs: r.fs, home: "/Users/m", vitoRoot: "/root", docker: r.docker, git: r.git, hostRun: r.hostRun, withProxyCa: r.withProxyCa, now: () => 5, log: (m) => r.logs.push(m) });
   assert.match(r.logs[0], /vito-cezar:eeeeeeeeeeee/);
   assert.equal(r.seen.image, PROXY_IMAGE);
   assert.equal(r.seen.grants[0].value, SECRET);
