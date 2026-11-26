@@ -103,6 +103,7 @@
     "wire": 30,
     "wiring": 10,
     "tui-secrets-probe": 0,
-    "worktree-rm": 0
+    "worktree-rm": 0,
+    "modelsrender": 70
   }
 }

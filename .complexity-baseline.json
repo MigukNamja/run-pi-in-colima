@@ -143,6 +143,9 @@
       "modelsfile": {
         "loc_per_fn": 13
       },
+      "modelsrender": {
+        "loc_per_fn": 23
+      },
       "nodedeps": {
         "loc_per_fn": 11
       },
