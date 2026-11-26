@@ -64,7 +64,13 @@ export async function launchContainer({ sha, argv, runId, docker, withProxyCa, p
       try {
         docker(["start", id]);
         startPublish({ docker, tag, name: publishName, runId, pubNetwork, runNetwork: network, target: name, port });
-        return docker(["attach", id]);
+        try {
+          return docker(["attach", id]);
+        } catch (err) {
+          let tail = "";
+          try { tail = docker(["logs", "--tail", "40", id]); } catch { tail = "(no logs)"; }
+          throw new CezarLaunchError(`the cockpit ${name} stopped: ${err.message}\n${tail}`);
+        }
       } finally {
         docker(["rm", "-f", id]);
         docker(["rm", "-f", publishName]);

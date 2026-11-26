@@ -12,6 +12,7 @@ function rules(o) {
     [(a) => a[0] === "ps", () => o.leftovers],
     [(a) => is(a, "network", "ls"), () => o.nets],
     [(a) => a[0] === "create", () => "cid\n"],
+    [(a) => a[0] === "logs", () => "entry: refusing to start\n"],
     [(a) => inspects(a, "State.Running"), () => o.running],
     [(a) => inspects(a, "publish-start"), () => `${o.started}\n`],
     [(a) => is(a, "network", "inspect"), () => `${o.members}\n`],
@@ -198,4 +199,10 @@ test("a host bare request never touches docker", async () => {
   await assert.rejects(launch({ platform: "darwin", inSandbox: false, requested: "bare", docker: (a) => calls.push(a) }), /refusing a bare/);
   assert.equal(calls.length, 0);
   assert.deepEqual(await launch({ platform: "linux", inSandbox: true }), { mode: "bare" });
+});
+
+test("a cockpit that stops before attach reports its own last log lines", async () => {
+  const r = rig({ failOn: "attach" });
+  await assert.rejects(r.run(), /the cockpit vito-cezar-r1 stopped: boom/);
+  assert.ok(r.order.includes("logs"));
 });
