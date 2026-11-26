@@ -3,7 +3,7 @@ import { STATE_DIR } from "../../../cezar-image/src/cezarimage/cezarimage-shared
 export const LAUNCHER_COMMAND = "bash vito/cezar-launch/launch.sh";
 
 export const DATA_TARGET = STATE_DIR;
-export const PI_AGENT_DIR = "/tmp/pi-agent";
+export const PI_AGENT_DIR = `${STATE_DIR}/pi-agent`;
 
 export const CONTAINER_UID = 10001;
 

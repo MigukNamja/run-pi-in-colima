@@ -1,9 +1,10 @@
 import { requireImage } from "./cezarlaunch-image.mjs";
-import { createArgs, publishArgs, placeholderEnv } from "./cezarlaunch-args.mjs";
+import { createArgs, publishArgs } from "./cezarlaunch-args.mjs";
 import { dataMounts } from "./cezarlaunch-mounts.mjs";
 import { runExport } from "./cezarlaunch-export.mjs";
 import { decideMode } from "./cezarlaunch-mode.mjs";
 import { runRepoSetup } from "./cezarlaunch-setup.mjs";
+import { writePiAuth } from "./cezarlaunch-piauth.mjs";
 import { COCKPIT_PORT } from "../../../cezar-image/src/cezarimage/cezarimage-shared.mjs";
 import { CezarLaunchError, PUBLISH_LABEL, PUBLISH_LABEL_START, PUBLISH_MIN_AGE_MS } from "./cezarlaunch-shared.mjs";
 
@@ -51,6 +52,7 @@ export async function launchContainer({ sha, argv, runId, docker, withProxyCa, p
   const mounts = dataMounts({ home, forbidden });
   runExport({ docker, tag, home, readdir, readFile });
   const resolved = typeof proxyOptions === "function" ? await proxyOptions() : proxyOptions;
+  writePiAuth({ home, grants: resolved.grants });
   return withProxyCa({ runId, ...resolved }, async (handle) => {
     const { network, env, sandboxMount } = handle;
     const pubNetwork = `vito-pub-${runId}`;
@@ -60,7 +62,7 @@ export async function launchContainer({ sha, argv, runId, docker, withProxyCa, p
     prunePublish({ docker, pubNetwork, port });
     docker(["network", "create", "--label", `${PUBLISH_LABEL}=${runId}`, pubNetwork]);
     try {
-      const id = docker(createArgs({ name, tag, network, proxyEnv: { ...env, ...placeholderEnv(resolved.grants) }, caMount: sandboxMount, dataMounts: mounts, argv })).trim();
+      const id = docker(createArgs({ name, tag, network, proxyEnv: env, caMount: sandboxMount, dataMounts: mounts, argv })).trim();
       try {
         docker(["start", id]);
         startPublish({ docker, tag, name: publishName, runId, pubNetwork, runNetwork: network, target: name, port });

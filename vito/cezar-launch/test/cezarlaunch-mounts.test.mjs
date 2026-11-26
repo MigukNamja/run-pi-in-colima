@@ -25,18 +25,11 @@ test("a data volume that overlaps a forbidden root is refused", () => {
   assert.throws(() => dataMounts({ home: "/Users/m", forbidden: ["/Users/m"] }), /overlaps/);
 });
 
-test("pi's agent directory is named explicitly under the writable /tmp, never derived from HOME", () => {
+test("pi's agent directory is named explicitly on the data mount, never derived from HOME", () => {
   const args = createArgs({
     name: "n", tag: "t", network: "net", proxyEnv: {},
     caMount: "/tmp/ca:/ca:ro", dataMounts: dataMounts({ home: "/Users/m" }),
   });
-  assert.ok(args.includes("PI_CODING_AGENT_DIR=/tmp/pi-agent"));
+  assert.ok(args.includes("PI_CODING_AGENT_DIR=/state/pi-agent"));
   assert.ok(!args.some((a) => a.startsWith("/home/")));
-});
-
-test("each granted *_API_KEY gets a placeholder value in the cockpit env, so pi sees a provider while the proxy holds the real key", async () => {
-  const { placeholderEnv } = await import("../src/cezarlaunch/cezarlaunch-args.mjs");
-  const env = placeholderEnv([{ name: "ANTHROPIC_API_KEY" }, { name: "GH_TOKEN" }]);
-  assert.deepEqual(env, { ANTHROPIC_API_KEY: "placeholder" });
-  assert.deepEqual(placeholderEnv(), {});
 });
