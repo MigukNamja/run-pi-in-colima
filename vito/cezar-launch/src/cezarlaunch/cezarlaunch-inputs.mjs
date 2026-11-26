@@ -26,6 +26,7 @@ export function proxySourcesDigest({ root = PROXY_ROOT } = {}) {
   return hash.digest("hex").slice(0, 16);
 }
 
+export const BASIC_USERNAME = "x-access-token";
 const SCHEMES = { bearer: "Bearer", basic: "Basic", raw: "" };
 
 export const forkTree = ({ env = {}, vitoRoot }) => resolve(env.VITO_CEZAR_TREE || join(vitoRoot, ".scratch", "cezar"));
@@ -100,6 +101,7 @@ export function resolveGrants({ requested = [], readFile, runCezar }) {
   const values = parseResolved(text, names);
   return names.map((name) => {
     const { hosts, header, scheme } = bindings[name];
-    return { name, value: values[name], hosts, header, scheme: SCHEMES[scheme] ?? "" };
+    const grant = { name, value: values[name], hosts, header, scheme: SCHEMES[scheme] ?? "" };
+    return grant.scheme === "Basic" ? { ...grant, username: BASIC_USERNAME } : grant;
   });
 }

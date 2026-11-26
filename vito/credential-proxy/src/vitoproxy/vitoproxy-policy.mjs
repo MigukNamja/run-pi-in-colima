@@ -21,15 +21,22 @@ function parseHosts(name, hosts) {
   return bound;
 }
 
+function parseUsername(name, scheme, username) {
+  if (scheme === "Basic" && (typeof username !== "string" || username === "" || username.includes(":"))) throw new VitoProxyError(`secret ${name} uses Basic and needs a username without a colon`);
+  if (scheme !== "Basic" && username !== undefined) throw new VitoProxyError(`secret ${name} has a username but is not Basic`);
+  return username;
+}
+
 function parseGrant(raw, index) {
   if (!raw || typeof raw !== "object") throw new VitoProxyError(`grant ${index} is not an object`);
-  const { name, value, hosts, header, scheme = "" } = raw;
+  const { name, value, hosts, header, scheme = "", username } = raw;
   requireText(name, `grant ${index} has no name`);
   requireText(value, `secret ${name} has no value`);
   const bound = parseHosts(name, hosts);
   if (typeof header !== "string" || !HEADER_TOKEN.test(header)) throw new VitoProxyError(`secret ${name} has no usable header`);
   if (typeof scheme !== "string" || /\s/.test(scheme)) throw new VitoProxyError(`secret ${name} has an unusable scheme`);
-  return Object.freeze({ name, value, hosts: bound, header: header.toLowerCase(), scheme });
+  const user = parseUsername(name, scheme, username);
+  return Object.freeze({ name, value, hosts: bound, header: header.toLowerCase(), scheme, ...(user && { username: user }) });
 }
 
 export function parseGrants(list) {
@@ -45,6 +52,7 @@ function presented(grant, headers) {
 }
 
 function injected(grant) {
+  if (grant.username) return `Basic ${Buffer.from(`${grant.username}:${grant.value}`).toString("base64")}`;
   return grant.scheme === "" ? grant.value : `${grant.scheme} ${grant.value}`;
 }
 
