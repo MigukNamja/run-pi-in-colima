@@ -1,0 +1,85 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { startCockpit } from "../src/cezarlaunch/cezarlaunch-start.mjs";
+import { parseStart, startMain, loadProxyFile } from "../src/cezarlaunch/cezarlaunch-startcli.mjs";
+
+const SHA = "d".repeat(40);
+
+function rig({ label = SHA } = {}) {
+  const order = [];
+  const calls = [];
+  const docker = (args) => {
+    calls.push(args);
+    if (args[0] === "image") { order.push("image"); return `${label}\n`; }
+    if (args[0] === "run" && args.includes("--network") && args[args.indexOf("--network") + 1] === "none" && args.some((a) => String(a).includes("seed.bundle"))) { order.push("seed"); return ""; }
+    if (args[0] === "run") order.push(args.includes("-i") ? "export" : "setup");
+    else order.push(args[0]);
+    return args[0] === "create" ? "cid\n" : "";
+  };
+  const git = (args) => { order.push(`git-${args[0]}`); return args[0] === "symbolic-ref" ? "main\n" : ""; };
+  const fs = { existsSync: () => false, mkdirSync() {}, mkdtempSync: (p) => `${p}x`, rmSync() {} };
+  const withProxyCa = async (o, fn) => {
+    order.push("proxy-up");
+    try {
+      return await fn({ network: "n", env: {}, sandboxMount: "/ca:/ca:ro", npmRoute: { env: { npm_config_registry: "http://p" } } });
+    } finally { order.push("proxy-down"); }
+  };
+  const base = { repo: "/Users/m/proj", sha: SHA, home: "/Users/m", vitoRoot: "/root", docker, git, fs, withProxyCa, proxyOptions: {}, runId: "r1", argv: [], readdir: () => [], readFile: () => "", forbidden: [] };
+  return { order, calls, base };
+}
+
+test("start runs the clone, then repo setup, then the cockpit, in that order", async () => {
+  const r = rig();
+  const res = await startCockpit(r.base);
+  const seq = r.order.filter((o) => ["seed", "export", "proxy-up", "setup", "create", "start", "attach"].includes(o));
+  assert.deepEqual(seq, ["seed", "export", "proxy-up", "setup", "create", "start", "attach"]);
+  assert.equal(res.clone.dir, "/Users/m/cezar-work/proj/clone");
+  const setup = r.calls.find((a) => a[0] === "run" && a.includes("--user") && a.includes("/Users/m/cezar-work/proj/clone:/work/clone:rw"));
+  assert.ok(setup);
+});
+
+test("a missing image refuses before any clone or git runs", async () => {
+  const r = rig({ label: "other" });
+  await assert.rejects(startCockpit(r.base), /sha label/);
+  assert.deepEqual(r.order, ["image"]);
+});
+
+test("an existing clone is reused and setup still runs", async () => {
+  const r = rig();
+  r.base.fs.existsSync = () => true;
+  const res = await startCockpit(r.base);
+  assert.equal(res.clone.created, false);
+  assert.ok(!r.order.includes("seed"));
+  assert.ok(r.order.includes("setup"));
+});
+
+test("parseStart needs one repo, a sha and proxy options", () => {
+  assert.deepEqual(parseStart(["r", "--sha", SHA, "--proxy-options", "p.json"]), { repo: "r", sha: SHA, proxyFile: "p.json" });
+  assert.deepEqual(parseStart(["r"], { VITO_CEZAR_SHA: SHA, VITO_PROXY_OPTIONS: "p" }), { repo: "r", sha: SHA, proxyFile: "p" });
+  assert.throws(() => parseStart([]), /usage/);
+  assert.throws(() => parseStart(["r"]), /no pinned fork sha/);
+  assert.throws(() => parseStart(["r", "--sha", SHA]), /no proxy options/);
+});
+
+test("startMain refuses inside a sandbox and wires the loaded proxy options", async () => {
+  await assert.rejects(startMain({ argv: ["r"], platform: "linux", env: { SANDCASTLE_SANDBOX: "1" } }), /no docker/);
+  const r = rig();
+  let seen;
+  const out = await startMain({
+    argv: ["/Users/m/proj", "--sha", SHA, "--proxy-options", "p.json"], platform: "darwin", env: {}, exists: () => false,
+    fs: r.base.fs, home: "/Users/m", vitoRoot: "/root", docker: r.base.docker, git: r.base.git, now: () => 7,
+    loadProxy: ({ file }) => { seen = file; return {}; }, withProxyCa: r.base.withProxyCa,
+  });
+  assert.ok(seen.endsWith("p.json"));
+  assert.equal(out.clone.created, true);
+  assert.ok(r.calls.some((a) => a.includes("vito-cezar-r7") || a.includes("--name")));
+});
+
+test("proxy options come from the file with grants parsed and docker injected", () => {
+  const read = () => JSON.stringify({ image: "i", command: ["x"], logDir: "/l", grants: [{ name: "K", value: "v", hosts: ["api.example.com"], header: "authorization", scheme: "Bearer" }] });
+  const o = loadProxyFile({ file: "f", docker: "D", read });
+  assert.equal(o.image, "i");
+  assert.equal(o.docker, "D");
+  assert.equal(o.grants.length, 1);
+  assert.throws(() => loadProxyFile({ file: "f", docker: "D", read: () => "{" }), /cannot read proxy options/);
+});
