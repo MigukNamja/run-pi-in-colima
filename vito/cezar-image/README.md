@@ -21,7 +21,7 @@ The Cezar image is the one way Cezar (the cezar-fork, branch `vito`) runs on the
 
 ## Invariants
 
-- The forwarder listens on the `eth0` address only, never `0.0.0.0`, and never rewrites Host. Nothing besides the cockpit, the forwarder and the proxy sidecar may join the per-run network: a sibling that forges a loopback Host would be trusted, so the network is the perimeter.
+- The forwarder listens on the `eth0` address only, never `0.0.0.0`, and never rewrites Host. The per-run network is the perimeter: a container already attached to it can reach the forwarder, forge a loopback Host and be trusted, and binding the published port to the Mac's loopback does not change that. Joining a network needs Docker daemon access, which an agent in this design does not have (no socket), so Docker-daemon-level access sits outside the threat model rather than being defended against.
 - No `COPY`, `ADD`, `ENV` or `ARG` names `~/.cezar`, a key, a token or a secret (pinned in `test/cezarimage-dockerfile.test.mjs`).
 - The image runs as a non-root user.
 - An unpinned sha, a dirty tree or a HEAD that is not the pinned sha never reaches `docker build`.
