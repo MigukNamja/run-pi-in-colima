@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
 import { readdirSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { IN_CLONE_ENV, isRepoRoot, runInClone } from "../.github/scripts/suiteclone.mjs";
 import { startSuiteHeartbeat } from "../.github/scripts/suite-heartbeat.mjs";
 import { deadlineFlag, guardNodeOptions, NODE_OPTIONS_REPORTER_RE } from "../.github/scripts/suite-guard.mjs";
@@ -77,8 +78,9 @@ if (shardA.length === 0 || shardB.length === 0) {
   shardB.push(...shardA.splice(Math.ceil(shardA.length / 2)));
 }
 
+const shardConcurrency = Math.max(1, Math.min(10, Math.floor(availableParallelism() / 2)));
 const telemetry = telemetryDir();
-const recorder = startRecorder(telemetry, { shardA: shardA.length, shardB: shardB.length, concurrency: 10, deadline: deadlineFlag(), watchdogMs: watchdogMs() });
+const recorder = startRecorder(telemetry, { shardA: shardA.length, shardB: shardB.length, concurrency: shardConcurrency, deadline: deadlineFlag(), watchdogMs: watchdogMs() });
 
 const runShard = (g, name) => {
   const env = { ...process.env };
@@ -86,7 +88,7 @@ const runShard = (g, name) => {
   delete env.NODE_V8_COVERAGE;
   env.NODE_OPTIONS = withFileTrace(guardNodeOptions((env.NODE_OPTIONS || "").replace(NODE_OPTIONS_REPORTER_RE, "").trim()), telemetry);
   const plan = suiteDenyPlan();
-  const wrapped = wrapArgv([process.execPath, "--test", deadlineFlag(), "--test-concurrency=10", ...(telemetry ? reporterArgs(telemetry, name) : ["--test-reporter=tap"]), ...extra.filter((a) => a !== "--test-reporter=tap"), ...g], plan, env);
+  const wrapped = wrapArgv([process.execPath, "--test", deadlineFlag(), `--test-concurrency=${shardConcurrency}`, ...(telemetry ? reporterArgs(telemetry, name) : ["--test-reporter=tap"]), ...extra.filter((a) => a !== "--test-reporter=tap"), ...g], plan, env);
   return spawn(wrapped[0], wrapped.slice(1), { stdio: ["ignore", "pipe", "pipe"], env: denyChildEnv(plan, env) });
 };
 

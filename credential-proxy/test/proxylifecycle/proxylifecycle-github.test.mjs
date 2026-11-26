@@ -32,6 +32,15 @@ test("github route: rendered shape — TLS and plain binds, stripped client auth
   assert.match(cfg, /server upstream api\.github\.com:443 ssl verify required/);
 });
 
+test("github route: GET /api/v3/meta is answered by the proxy after the denies and before the upstream", () => {
+  const cfg = haproxyConfig(store(), KEYS, { github: {} });
+  const ret = cfg.indexOf("http-request return status 200");
+  assert.ok(ret > cfg.lastIndexOf("deny deny_status 403 if !is_api is_write !METH_POST"));
+  assert.ok(ret < cfg.indexOf("use_backend gh_api"));
+  assert.match(cfg, /acl is_meta path \/api\/v3\/meta\n/);
+  assert.ok(cfg.includes(`string '{"installed_version":"3.21.0"}' if is_meta METH_GET`));
+});
+
 test("github route: refuses without the read-only token", () => {
   assert.throws(() => haproxyConfig(store(), { GREENPT_API_KEY: "sk-greenpt-real" }, { github: {} }), /needs a non-empty GH_READONLY_TOKEN/);
 });

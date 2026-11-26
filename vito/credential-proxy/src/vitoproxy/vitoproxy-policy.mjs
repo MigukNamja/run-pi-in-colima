@@ -2,6 +2,8 @@ import { VitoProxyError } from "./vitoproxy-shared.mjs";
 
 export const UNBOUND_DEFAULT = "refuse";
 
+const ALIASES = { Bearer: ["token"] };
+
 const HEADER_TOKEN = /^[A-Za-z0-9-]+$/;
 
 export function normalizeHost(host) {
@@ -39,7 +41,7 @@ function presented(grant, headers) {
   const got = headers[grant.header];
   if (typeof got !== "string") return false;
   if (grant.scheme === "") return got !== "";
-  return got.startsWith(`${grant.scheme} `) && got.length > grant.scheme.length + 1;
+  return [grant.scheme, ...(ALIASES[grant.scheme] ?? [])].some((s) => got.startsWith(`${s} `) && got.length > s.length + 1);
 }
 
 function injected(grant) {

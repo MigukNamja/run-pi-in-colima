@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildImage } from "../src/cezarimage/cezarimage-build.mjs";
+import { buildImage } from "../../src/cezarimage/cezarimage-build.mjs";
 
 const SHA = "c".repeat(40);
 const PINS = {
@@ -25,6 +25,12 @@ function fakes({ head = SHA, porcelain = "" } = {}) {
   };
 }
 
+const dockerfileEntryFiles = () => {
+  const df = readFileSync(new URL("../../Dockerfile", import.meta.url), "utf8");
+  const line = df.split("\n").find((l) => l.startsWith("COPY src/cezarimage/"));
+  return line.split(/\s+/).slice(1, -1).map((p) => p.split("/").pop());
+};
+
 test("a pinned clean tree builds with the pinned args and removes the context", () => {
   const f = fakes();
   let ctxSeen;
@@ -32,6 +38,7 @@ test("a pinned clean tree builds with the pinned args and removes the context", 
     ctxSeen = a.at(-1);
     assert.ok(existsSync(join(ctxSeen, "Dockerfile")));
     assert.ok(existsSync(join(ctxSeen, "src", "cezarimage", "cezarimage-entry.mjs")));
+    for (const f of dockerfileEntryFiles()) assert.ok(existsSync(join(ctxSeen, "src", "cezarimage", f)), f);
     assert.ok(existsSync(join(ctxSeen, "image", "image-install.sh")));
     assert.ok(existsSync(join(ctxSeen, "image", "lib", "tools.sh")));
     f.docker(a);
@@ -53,7 +60,7 @@ test("an unpinned sha, a dirty tree and a moved HEAD never reach docker", () => 
 });
 
 test("the shell wrapper only delegates to the cli", () => {
-  const sh = readFileSync(new URL("../build.sh", import.meta.url), "utf8");
+  const sh = readFileSync(new URL("../../build.sh", import.meta.url), "utf8");
   assert.match(sh, /cezarimage-cli\.mjs/);
 });
 

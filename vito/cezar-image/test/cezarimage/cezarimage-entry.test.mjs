@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkEnv, startCockpit } from "../src/cezarimage/cezarimage-entry.mjs";
-import { COCKPIT_ENTRY, COCKPIT_FLAGS, EXPORT_ENV, EXPORT_PATH } from "../src/cezarimage/cezarimage-shared.mjs";
+import { checkEnv, startCockpit } from "../../src/cezarimage/cezarimage-entry.mjs";
+import { COCKPIT_ENTRY, COCKPIT_FLAGS, EXPORT_ENV, EXPORT_PATH } from "../../src/cezarimage/cezarimage-shared.mjs";
 
 const idle = async () => ({});
 
@@ -42,7 +42,7 @@ test("CEZ_REMOTE never reaches the cockpit", () => {
   assert.equal(launched[0].PATH, "/bin");
 });
 
-test("the forwarder starts beside the cockpit and its failure is returned, not thrown", async () => {
+test("the cockpit keeps its own eth0 forwarder: it binds loopback and the publish container connects to eth0", async () => {
   let started = 0;
   const { child, forwarding } = startCockpit({ argv: [], env: base, launch: () => ({ id: "c" }), forward: () => { started++; return Promise.reject(new Error("in use")); } });
   assert.equal(started, 1);

@@ -1,6 +1,7 @@
 export const IMAGE_NAME = "vito-cezar";
 
 export const SHA_LABEL = "runpi.cezar-image.sha";
+export const SOURCES_LABEL = "runpi.cezar-image.sources";
 
 export const FORK_BRANCH = "vito";
 
@@ -13,6 +14,8 @@ export const EXPORT_PATH = `${STATE_DIR}/secrets-export.json`;
 export const REFUSED_ENV = ["CEZ_HANDOFF_FILE"];
 
 export const COCKPIT_ENTRY = "/opt/cezar/packages/cezar/dist/index.js";
+
+export const FORWARDER_ENTRY = "/opt/entry/cezarimage-forward.mjs";
 
 export const COCKPIT_PORT = 4321;
 

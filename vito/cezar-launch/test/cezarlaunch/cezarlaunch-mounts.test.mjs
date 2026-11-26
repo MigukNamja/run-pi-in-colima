@@ -1,0 +1,66 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { dataMounts, skillsMounts } from "../../src/cezarlaunch/cezarlaunch-mounts.mjs";
+import { createArgs } from "../../src/cezarlaunch/cezarlaunch-args.mjs";
+import { DATA_TARGET } from "../../src/cezarlaunch/cezarlaunch-shared.mjs";
+
+const FORBIDDEN = [".colima", "Library/Keychains", ".sandcastle-secrets", "/ca-key", "/proxy-log"];
+
+test("the data volume is the only -v source Cezar owns, and names nothing wider", () => {
+  assert.deepEqual(dataMounts({ home: "/Users/m" }), [`/Users/m/.cezar/cockpit:${DATA_TARGET}:rw`]);
+});
+
+test("the rendered -v list is exactly the CA and the data volume", () => {
+  const args = createArgs({
+    name: "n", tag: "t", network: "net", proxyEnv: { HTTPS_PROXY: "http://vitoproxy:3128" },
+    caMount: "/tmp/ca:/ca:ro", dataMounts: dataMounts({ home: "/Users/m" }), 
+  });
+  const vs = args.flatMap((a, i) => (args[i - 1] === "-v" ? [a] : []));
+  assert.deepEqual(vs, ["/tmp/ca:/ca:ro", `/Users/m/.cezar/cockpit:${DATA_TARGET}:rw`]);
+  for (const v of vs) for (const f of FORBIDDEN) assert.ok(!v.includes(f), `${v} names ${f}`);
+});
+
+test("a data volume that overlaps a forbidden root is refused", () => {
+  assert.throws(() => dataMounts({ home: "/Users/m", forbidden: ["/Users/m/.cezar/cockpit/sub"] }), /overlaps/);
+  assert.throws(() => dataMounts({ home: "/Users/m", forbidden: ["/Users/m"] }), /overlaps/);
+});
+
+test("pi's agent directory is named explicitly on the data mount, never derived from HOME", () => {
+  const args = createArgs({
+    name: "n", tag: "t", network: "net", proxyEnv: {},
+    caMount: "/tmp/ca:/ca:ro", dataMounts: dataMounts({ home: "/Users/m" }),
+  });
+  assert.ok(args.includes("PI_CODING_AGENT_DIR=/state/pi-agent"));
+  assert.ok(!args.some((a) => a.startsWith("/home/")));
+});
+
+test("the agent's clone is the cockpit's writable workdir, at the path repo setup used", () => {
+  const args = createArgs({
+    name: "n", tag: "t", network: "net", proxyEnv: {},
+    caMount: "/tmp/ca:/ca:ro", dataMounts: dataMounts({ home: "/Users/m" }), cloneDir: "/Users/m/cezar-work/r/clone",
+  });
+  assert.ok(args.includes("/Users/m/cezar-work/r/clone:/work/clone:rw"));
+  assert.equal(args[args.indexOf("-w") + 1], "/work/clone");
+});
+
+test("gh's config directory is named explicitly on the data mount, never derived from HOME", () => {
+  const args = createArgs({
+    name: "n", tag: "t", network: "net", proxyEnv: {},
+    caMount: "/tmp/ca:/ca:ro", dataMounts: dataMounts({ home: "/Users/m" }),
+  });
+  assert.ok(args.includes("GH_CONFIG_DIR=/state/gh"));
+});
+
+test("the host's ~/.agents/skills is mounted read-only at the cockpit user's home, live", () => {
+  const m = skillsMounts({ home: "/Users/m", isDir: () => true, real: (p) => p });
+  assert.deepEqual(m, ["/Users/m/.agents/skills:/home/cezar/.agents/skills:ro"]);
+  const args = createArgs({ name: "n", tag: "t", network: "net", proxyEnv: {}, caMount: "/tmp/ca:/ca:ro", dataMounts: [...dataMounts({ home: "/Users/m" }), ...m] });
+  const vs = args.flatMap((a, i) => (args[i - 1] === "-v" ? [a] : []));
+  assert.deepEqual(vs, ["/tmp/ca:/ca:ro", `/Users/m/.cezar/cockpit:${DATA_TARGET}:rw`, ...m]);
+});
+
+test("no host skills directory means no skills mount, and one overlapping a forbidden root is refused", () => {
+  assert.deepEqual(skillsMounts({ home: "/Users/m", isDir: () => false }), []);
+  assert.throws(() => skillsMounts({ home: "/Users/m", isDir: () => true, real: (p) => p, forbidden: ["/Users/m/.agents"] }), /overlaps/);
+  assert.throws(() => skillsMounts({ home: "/Users/m", isDir: () => true, real: (p) => (p.endsWith(".agents/skills") ? "/Users/m/.cezar/secrets" : p) }), /overlaps/);
+});

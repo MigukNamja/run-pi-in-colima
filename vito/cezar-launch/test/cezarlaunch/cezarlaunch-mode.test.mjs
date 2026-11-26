@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decideMode, detectSandbox } from "../src/cezarlaunch/cezarlaunch-mode.mjs";
-import { main } from "../src/cezarlaunch/cezarlaunch-cli.mjs";
-import { LAUNCHER_COMMAND } from "../src/cezarlaunch/cezarlaunch-shared.mjs";
+import { decideMode, detectSandbox } from "../../src/cezarlaunch/cezarlaunch-mode.mjs";
+import { main } from "../../src/cezarlaunch/cezarlaunch-cli.mjs";
+import { LAUNCHER_COMMAND } from "../../src/cezarlaunch/cezarlaunch-shared.mjs";
 
 test("inside a sandbox the mode is bare; on the macOS host it is container", () => {
   assert.equal(decideMode({ platform: "linux", inSandbox: true }), "bare");

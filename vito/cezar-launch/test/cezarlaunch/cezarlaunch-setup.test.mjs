@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { setupArgs, runRepoSetup, SETUP_SCRIPT } from "../src/cezarlaunch/cezarlaunch-setup.mjs";
-import { launch } from "../src/cezarlaunch/cezarlaunch-launch.mjs";
+import { setupArgs, runRepoSetup, SETUP_SCRIPT } from "../../src/cezarlaunch/cezarlaunch-setup.mjs";
+import { launch } from "../../src/cezarlaunch/cezarlaunch-launch.mjs";
+import { imageReply, answer } from "../dockerstub.mjs";
 
 const NPM = { npm_config_registry: "https://vitoproxy:8444/", npm_config_cafile: "/ca/ca.crt" };
 const handle = (npmRoute = { env: NPM }) => ({ network: "vito-net-r1", env: { HTTPS_PROXY: "http://vitoproxy:3128" }, sandboxMount: "/tmp/ca:/ca:ro", npmRoute });
@@ -47,10 +48,16 @@ test("a failing setup is reported as a refusal", () => {
 
 test("launch runs the setup after the proxy is up and before the cockpit is created, and aborts if it fails", async () => {
   const order = [];
+  const table = [
+    [(a) => a[0] === "inspect", () => "true\n"],
+    [(a) => a[0] === "image", (a) => imageReply(a, "c".repeat(40))],
+    [(a) => a[0] === "create", () => "cid\n"],
+  ];
+  const isSetup = (a) => a[0] === "run" && a.includes("--entrypoint") && a.includes("bash");
   const mk = (fail) => (args) => {
-    order.push(args[0] === "run" && args.includes("--entrypoint") && args.includes("bash") ? "setup" : args[0]);
-    if (fail && order.at(-1) === "setup") throw new Error("boom");
-    return args[0] === "image" ? `${"c".repeat(40)}\n` : args[0] === "create" ? "cid\n" : "";
+    order.push(isSetup(args) ? "setup" : args[0]);
+    if (fail && isSetup(args)) throw new Error("boom");
+    return answer(table, args);
   };
   const withProxyCa = async (_o, fn) => { order.push("proxy-up"); return fn(handle()); };
   const run = (fail) => launch({ platform: "darwin", inSandbox: false, sha: "c".repeat(40), argv: [], runId: "r1", docker: mk(fail), withProxyCa, proxyOptions: {}, home: "/Users/m", readdir: () => [], readFile: () => "", ...base });

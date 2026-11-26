@@ -1,5 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { reapStale, sandboxEnv, sandboxNetwork, startProxy, stopProxy, withProxy } from "../../src/vitoproxy/vitoproxy-lifecycle.mjs";
 import { parseGrants } from "../../src/vitoproxy/vitoproxy-policy.mjs";
 
@@ -34,7 +37,7 @@ test("secret values reach the container by exec stdin only, never argv or env", 
     assert.ok(!c.args.join(" ").includes("sekret-value"));
     assert.ok(!c.args.includes("-e") && !c.args.includes("--env"));
   }
-  const exec = calls.find((c) => c.args[0] === "exec");
+  const exec = calls.find((c) => c.args[0] === "exec" && c.input);
   assert.match(exec.input, /sekret-value/);
   assert.match(exec.args.join(" "), /umask 077/);
   assert.ok(calls.find((c) => c.args[0] === "run").args.includes("/run/vitoproxy:mode=0700,size=1m"));
@@ -55,6 +58,7 @@ test("the CA is mounted read-only and the log directory is not given to the sand
 test("every client in the sandbox is told to use the proxy and trust the per-run CA", () => {
   const env = sandboxEnv();
   assert.equal(env.NODE_USE_ENV_PROXY, "1");
+  assert.equal(env.NODE_OPTIONS, "--disable-warning=UNDICI-EHPA");
   for (const k of ["NO_PROXY", "no_proxy"]) {
     assert.equal(env[k], "127.0.0.1,localhost,::1");
     assert.ok(!env[k].includes("vitoproxy"));
@@ -118,4 +122,24 @@ test("an npm-routed start tells the container, returns the registry env, and nev
   assert.equal(handle.npmRoute.env.npm_config_registry, "https://vitoproxy:8444/");
   assert.ok(calls.find((c) => c.args[0] === "run").args.join(" ").includes("-e VITO_NPM_ROUTE=1"));
   assert.equal(startProxy({ ...base, docker: fakeDocker().docker }).npmRoute, null);
+});
+
+test("the proxy start refuses when the log directory is not visible in the container, and leaves no sentinel", () => {
+  const logDir = mkdtempSync(join(tmpdir(), "vito-log-"));
+  const failing = fakeDocker({ exec: (args) => { if (args.includes("test")) throw new Error("no such file"); return ""; } });
+  assert.throws(() => startProxy({ ...base, logDir, docker: failing.docker }), (e) => e.message.includes(logDir) && /Colima/.test(e.message));
+  assert.deepEqual(readdirSync(logDir), []);
+  assert.deepEqual(failing.calls.slice(-2).map((c) => c.args.slice(0, 2)), [["rm", "-f"], ["network", "rm"]]);
+  assert.ok(!failing.calls.some((c) => c.input));
+  rmSync(logDir, { recursive: true });
+});
+
+test("the passing case probes the sentinel inside the container and leaves none behind", () => {
+  const logDir = mkdtempSync(join(tmpdir(), "vito-log-"));
+  let seen;
+  const ok = fakeDocker({ exec: (args) => { if (args.includes("test")) seen = readdirSync(logDir); return ""; } });
+  startProxy({ ...base, logDir, docker: ok.docker });
+  assert.equal(seen.length, 1);
+  assert.deepEqual(readdirSync(logDir), []);
+  rmSync(logDir, { recursive: true });
 });

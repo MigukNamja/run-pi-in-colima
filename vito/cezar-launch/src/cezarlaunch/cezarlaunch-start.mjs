@@ -1,10 +1,18 @@
 import { requireImage } from "./cezarlaunch-image.mjs";
 import { ensureClone } from "./cezarlaunch-clone.mjs";
+import { gitConfigParameters, githubUrlOf } from "./cezarlaunch-gitenv.mjs";
+import { SETUP_CLONE } from "./cezarlaunch-setup.mjs";
 import { launchContainer } from "./cezarlaunch-launch.mjs";
 
-export async function startCockpit({ repo, sha, home, vitoRoot, docker, git, fs, tmp, ...launchDeps }) {
-  const tag = requireImage({ docker, sha });
-  const clone = ensureClone({ repo, home, tag, docker, git, fs, tmp });
-  const out = await launchContainer({ sha, docker, home, vitoRoot, cloneDir: clone.dir, ...launchDeps });
+export async function startCockpit({ repo, sha, tag, home, vitoRoot, docker, git, fs, tmp, log = () => {}, ...launchDeps }) {
+  const image = tag ?? requireImage({ docker, sha });
+  const clone = ensureClone({ repo, home, tag: image, docker, git, fs, tmp });
+  let remote = "";
+  let why = "";
+  try { remote = git(["remote", "get-url", "origin"], { cwd: repo }); } catch (err) { why = `cannot read origin of ${repo}: ${String(err.message ?? err).trim().split("\n")[0]}`; }
+  if (!why && !githubUrlOf(remote)) why = `origin of ${repo} is not a GitHub URL: ${String(remote).trim()}`;
+  if (why) log(`no GitHub origin for the cockpit: ${why}`);
+  const gitConfig = gitConfigParameters({ cloneTarget: SETUP_CLONE, remote });
+  const out = await launchContainer({ sha, docker, home, vitoRoot, cloneDir: clone.dir, gitConfig, ...launchDeps });
   return { clone, out };
 }

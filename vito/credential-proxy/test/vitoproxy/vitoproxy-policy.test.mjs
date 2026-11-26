@@ -57,3 +57,9 @@ test("a malformed grant refuses without echoing the value", () => {
   for (const g of bad) assert.throws(() => parseGrants([g]), (e) => e.name === "VitoProxyError" && !e.message.includes("topsecret"));
   assert.throws(() => parseGrants("nope"), /list/);
 });
+
+test("gh's 'token' scheme on a placeholder is injected as the grant's Bearer value", () => {
+  const d = decide(grants, { host: "api.github.com", headers: { authorization: "token placeholder" } });
+  assert.deepEqual(d, { action: "inject", secret: "GH_TOKEN", header: "authorization", value: "Bearer real-gh" });
+  assert.equal(decide(grants, { host: "api.github.com", headers: { authorization: "token" } }).action, "refuse");
+});

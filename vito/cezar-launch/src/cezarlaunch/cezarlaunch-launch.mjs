@@ -1,25 +1,99 @@
 import { requireImage } from "./cezarlaunch-image.mjs";
-import { createArgs } from "./cezarlaunch-args.mjs";
-import { dataMounts } from "./cezarlaunch-mounts.mjs";
+import { createArgs, publishArgs } from "./cezarlaunch-args.mjs";
+import { dataMounts, skillsMounts } from "./cezarlaunch-mounts.mjs";
 import { runExport } from "./cezarlaunch-export.mjs";
 import { decideMode } from "./cezarlaunch-mode.mjs";
 import { runRepoSetup } from "./cezarlaunch-setup.mjs";
+import { writeGhConfig, writePiAuth } from "./cezarlaunch-piauth.mjs";
+import { renderPiAgent } from "./cezarlaunch-models.mjs";
+import { COCKPIT_PORT } from "../../../cezar-image/src/cezarimage/cezarimage-shared.mjs";
+import { CezarLaunchError, PUBLISH_LABEL, PUBLISH_LABEL_START, PUBLISH_MIN_AGE_MS } from "./cezarlaunch-shared.mjs";
 
-export async function launchContainer({ sha, argv, runId, docker, withProxyCa, proxyOptions, home, forbidden, readdir, readFile, vitoRoot, cloneDir }) {
+function removeStalePublishers({ docker, now }) {
+  const listed = docker(["ps", "-a", "--filter", `label=${PUBLISH_LABEL}`, "--format", "{{.ID}}|{{.State}}"]).trim();
+  const running = [];
+  for (const line of listed.split("\n").filter(Boolean)) {
+    const [id, state] = line.split("|");
+    if (state === "running") { running.push(id); continue; }
+    const started = Number(docker(["inspect", id, "--format", `{{index .Config.Labels "${PUBLISH_LABEL_START}"}}`]).trim());
+    if (!Number.isFinite(started) || now - started < PUBLISH_MIN_AGE_MS) continue;
+    docker(["rm", "-f", id]);
+  }
+  return running;
+}
+
+function removeEmptyNetworks({ docker, pubNetwork }) {
+  const nets = docker(["network", "ls", "--filter", `label=${PUBLISH_LABEL}`, "--format", "{{.Name}}"]).trim();
+  for (const name of nets.split("\n").filter(Boolean)) {
+    if (name === pubNetwork) continue;
+    if (docker(["network", "inspect", name, "--format", "{{len .Containers}}"]).trim() !== "0") continue;
+    try { docker(["network", "rm", name]); } catch (e) { if (!/in use|not found/i.test(e.message)) throw e; }
+  }
+}
+
+function prunePublish({ docker, pubNetwork, port, now = Date.now() }) {
+  const running = removeStalePublishers({ docker, now });
+  if (running.length) {
+    throw new CezarLaunchError(`127.0.0.1:${port} is still held by ${running.join(", ")} from an earlier launch: remove it with docker rm -f ${running.join(" ")}`);
+  }
+  removeEmptyNetworks({ docker, pubNetwork });
+}
+
+function startPublish({ docker, tag, name, runId, pubNetwork, runNetwork, target, port }) {
+  docker(publishArgs({ name, tag, network: pubNetwork, target, runId, port }));
+  docker(["start", name]);
+  if (docker(["inspect", name, "--format", "{{.State.Running}}"]).trim() !== "true") {
+    throw new CezarLaunchError(`the publish container ${name} is not running: the image ${tag} predates ${COCKPIT_PORT}'s forwarder, so rebuild it before the cockpit can be opened`);
+  }
+  docker(["network", "connect", runNetwork, name]);
+}
+
+const CLEANUP_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"];
+
+function removeQuietly({ docker, names }) {
+  for (const n of names) {
+    try { docker(["rm", "-f", n]); } catch { continue; }
+  }
+}
+
+export async function launchContainer({ sha, argv, runId, docker, withProxyCa, proxyOptions, home, forbidden, readdir, readFile, vitoRoot, cloneDir, gitConfig, port = COCKPIT_PORT, attach, renderModels = renderPiAgent }) {
   const tag = requireImage({ docker, sha });
-  const mounts = dataMounts({ home, forbidden });
+  const mounts = [...dataMounts({ home, forbidden }), ...skillsMounts({ home, forbidden })];
   runExport({ docker, tag, home, readdir, readFile });
   const resolved = typeof proxyOptions === "function" ? await proxyOptions() : proxyOptions;
+  writePiAuth({ home, grants: resolved.grants });
+  renderModels({ home, vitoRoot, grants: resolved.grants, notice: (m) => process.stderr.write(`vito: ${m}\n`) });
+  writeGhConfig({ home, grants: resolved.grants, notice: (m) => process.stderr.write(`vito: ${m}\n`) });
   return withProxyCa({ runId, ...resolved }, async (handle) => {
     const { network, env, sandboxMount } = handle;
-    if (cloneDir) runRepoSetup({ docker, tag, handle, vitoRoot, cloneDir });
+    const pubNetwork = `vito-pub-${runId}`;
     const name = `vito-cezar-${runId}`;
-    const id = docker(createArgs({ name, tag, network, proxyEnv: env, caMount: sandboxMount, dataMounts: mounts, argv })).trim();
+    const publishName = `vito-cezar-pub-${runId}`;
+    if (cloneDir) runRepoSetup({ docker, tag, handle, vitoRoot, cloneDir });
+    prunePublish({ docker, pubNetwork, port });
+    docker(["network", "create", "--label", `${PUBLISH_LABEL}=${runId}`, pubNetwork]);
     try {
-      docker(["start", id]);
-      return docker(["attach", id]);
+      const id = docker(createArgs({ name, tag, network, proxyEnv: env, caMount: sandboxMount, dataMounts: mounts, cloneDir, gitConfig, argv })).trim();
+      try {
+        docker(["start", id]);
+        startPublish({ docker, tag, name: publishName, runId, pubNetwork, runNetwork: network, target: name, port });
+        const onSignal = () => removeQuietly({ docker, names: [id, publishName] });
+        for (const sig of CLEANUP_SIGNALS) process.on(sig, onSignal);
+        try {
+          return await (attach ? attach(id) : docker(["attach", id]));
+        } catch (err) {
+          let tail = "";
+          try { tail = docker(["logs", "--tail", "40", id]); } catch { tail = "(no logs)"; }
+          throw new CezarLaunchError(`the cockpit ${name} stopped: ${err.message}\n${tail}`);
+        } finally {
+          for (const sig of CLEANUP_SIGNALS) process.off(sig, onSignal);
+        }
+      } finally {
+        docker(["rm", "-f", id]);
+        docker(["rm", "-f", publishName]);
+      }
     } finally {
-      docker(["rm", "-f", id]);
+      docker(["network", "rm", pubNetwork]);
     }
   });
 }

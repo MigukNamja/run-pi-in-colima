@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildArgs, requireCleanTree, requirePinnedSha } from "../src/cezarimage/cezarimage-plan.mjs";
-import { CezarImageError, SHA_LABEL } from "../src/cezarimage/cezarimage-shared.mjs";
+import { buildArgs, requireCleanTree, requirePinnedSha } from "../../src/cezarimage/cezarimage-plan.mjs";
+import { CezarImageError, SHA_LABEL } from "../../src/cezarimage/cezarimage-shared.mjs";
 
 const SHA = "a".repeat(40);
 const PINS = { PI_CLI_PKG: "@earendil-works/pi-coding-agent@1.6.1", GITLEAKS_VERSION: "8.30.1", GITLEAKS_SHA256_X64: "x", GITLEAKS_SHA256_ARM64: "y", RW_VERSION: "9.9.9" };
@@ -20,7 +20,7 @@ test("a dirty tree and a HEAD that is not the pinned sha are refused", () => {
 });
 
 test("build args carry the sha as build arg, label and tag", () => {
-  const args = buildArgs({ sha: SHA, contextDir: "/ctx", pins: PINS });
+  const args = buildArgs({ sha: SHA, contextDir: "/ctx", pins: PINS, sources: "abc123def456" });
   assert.deepEqual(args, [
     "build",
     "--build-arg", `CEZAR_SHA=${SHA}`,
@@ -30,10 +30,12 @@ test("build args carry the sha as build arg, label and tag", () => {
     "--build-arg", `GITLEAKS_SHA256_ARM64=${PINS.GITLEAKS_SHA256_ARM64}`,
     "--build-arg", `RW_VERSION=${PINS.RW_VERSION}`,
     "--label", `${SHA_LABEL}=${SHA}`,
+    "--label", `runpi.cezar-image.sources=abc123def456`,
     "--tag", `vito-cezar:${"a".repeat(12)}`,
     "/ctx",
   ]);
-  assert.equal(buildArgs({ sha: SHA, contextDir: "/c", tag: "t:1", pins: PINS }).includes("t:1"), true);
+  assert.equal(buildArgs({ sha: SHA, contextDir: "/c", tag: "t:1", pins: PINS, sources: "s" }).includes("t:1"), true);
+  assert.ok(buildArgs({ sha: SHA, contextDir: "/c", pins: PINS, sources: "s" }).includes("runpi.cezar-image.sources=s"));
 });
 
 test("build args refuse an unpinned sha", () => {
