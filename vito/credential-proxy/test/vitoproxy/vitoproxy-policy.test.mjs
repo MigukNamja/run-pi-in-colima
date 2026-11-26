@@ -57,3 +57,17 @@ test("a malformed grant refuses without echoing the value", () => {
   for (const g of bad) assert.throws(() => parseGrants([g]), (e) => e.name === "VitoProxyError" && !e.message.includes("topsecret"));
   assert.throws(() => parseGrants("nope"), /list/);
 });
+
+test("a Basic grant with a username injects base64(user:secret) and never the bare secret", () => {
+  const g = parseGrants([{ name: "GH", value: "pat", hosts: ["github.com"], header: "Authorization", scheme: "Basic", username: "x-access-token" }]);
+  const d = decide(g, { host: "github.com", headers: { authorization: "Basic placeholder" } });
+  assert.equal(d.value, `Basic ${Buffer.from("x-access-token:pat").toString("base64")}`);
+  assert.equal(decide(g, { host: "github.com", headers: { authorization: "Bearer p" } }).action, "refuse");
+});
+
+test("a Basic grant needs a colon-free username and only Basic may carry one", () => {
+  const base = { name: "GH", value: "pat", hosts: ["github.com"], header: "Authorization" };
+  for (const bad of [{ scheme: "Basic" }, { scheme: "Basic", username: "a:b" }, { scheme: "Bearer", username: "u" }]) {
+    assert.throws(() => parseGrants([{ ...base, ...bad }]), /username/);
+  }
+});

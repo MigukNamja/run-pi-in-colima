@@ -53,6 +53,15 @@ test("grants take bindings from the store file and the value from cezar secrets 
   assert.throws(() => resolveGrants({ requested: ["GH"], readFile: () => store, runCezar: () => { throw new Error("k"); } }), /Keychain/);
 });
 
+test("one secret with a binding list yields one grant per binding, carrying the Basic username", () => {
+  const doc = JSON.stringify({ secrets: { GH: { audiences: ["proxy"], binding: [
+    { hosts: ["api.github.com"], header: "Authorization", scheme: "bearer" },
+    { hosts: ["github.com"], header: "Authorization", scheme: "basic", username: "x-access-token" },
+  ] } } });
+  const grants = resolveGrants({ requested: ["GH"], readFile: () => doc, runCezar: () => "GH pat\n" });
+  assert.deepEqual(grants.map((g) => [g.hosts[0], g.scheme, g.username]), [["api.github.com", "Bearer", undefined], ["github.com", "Basic", "x-access-token"]]);
+});
+
 function startRig() {
   const dockerCalls = [];
   const hostCalls = [];

@@ -77,8 +77,6 @@ export function resolveGrants({ requested = [], readFile, runCezar }) {
     throw new CezarLaunchError("cezar secrets resolve failed: a Keychain data key is required, the file key is refused");
   }
   const values = parseResolved(text, names);
-  return names.map((name) => {
-    const { hosts, header, scheme } = bindings[name];
-    return { name, value: values[name], hosts, header, scheme: SCHEMES[scheme] ?? "" };
-  });
+  return names.flatMap((name) => [bindings[name]].flat().map(({ hosts, header, scheme, username }) => (
+    { name, value: values[name], hosts, header, scheme: SCHEMES[scheme] ?? "", ...(username && { username }) })));
 }

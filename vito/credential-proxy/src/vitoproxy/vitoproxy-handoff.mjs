@@ -30,5 +30,5 @@ export function loadHandoff({ channel, stdinText, path }) {
 }
 
 export function renderHandoff(grants) {
-  return JSON.stringify({ grants: grants.map(({ name, value, hosts, header, scheme }) => ({ name, value, hosts, header, scheme })) });
+  return JSON.stringify({ grants: grants.map(({ name, value, hosts, header, scheme, username }) => ({ name, value, hosts, header, scheme, ...(username && { username }) })) });
 }
