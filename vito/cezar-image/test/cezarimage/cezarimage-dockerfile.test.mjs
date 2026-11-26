@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 
-const text = readFileSync(new URL("../Dockerfile", import.meta.url), "utf8");
+const text = readFileSync(new URL("../../Dockerfile", import.meta.url), "utf8");
 const lines = text.split("\n").filter((l) => /^\s*(COPY|ENV|ARG|ADD)\b/i.test(l));
 
 test("no COPY, ADD, ENV or ARG names the cezar store, a key or a token", () => {
@@ -33,7 +33,7 @@ test("the image is labelled with the pinned sha", () => {
 });
 
 test("the src folder ships exactly the files the Dockerfile copies plus host-side build code", () => {
-  const files = readdirSync(new URL("../src/cezarimage/", import.meta.url)).sort();
+  const files = readdirSync(new URL("../../src/cezarimage/", import.meta.url)).sort();
   assert.deepEqual(files, [
     "cezarimage-build.mjs",
     "cezarimage-cli.mjs",

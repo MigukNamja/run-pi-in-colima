@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildImage } from "../src/cezarimage/cezarimage-build.mjs";
+import { buildImage } from "../../src/cezarimage/cezarimage-build.mjs";
 
 const SHA = "c".repeat(40);
 const PINS = {
@@ -26,7 +26,7 @@ function fakes({ head = SHA, porcelain = "" } = {}) {
 }
 
 const dockerfileEntryFiles = () => {
-  const df = readFileSync(new URL("../Dockerfile", import.meta.url), "utf8");
+  const df = readFileSync(new URL("../../Dockerfile", import.meta.url), "utf8");
   const line = df.split("\n").find((l) => l.startsWith("COPY src/cezarimage/"));
   return line.split(/\s+/).slice(1, -1).map((p) => p.split("/").pop());
 };
@@ -60,7 +60,7 @@ test("an unpinned sha, a dirty tree and a moved HEAD never reach docker", () => 
 });
 
 test("the shell wrapper only delegates to the cli", () => {
-  const sh = readFileSync(new URL("../build.sh", import.meta.url), "utf8");
+  const sh = readFileSync(new URL("../../build.sh", import.meta.url), "utf8");
   assert.match(sh, /cezarimage-cli\.mjs/);
 });
 

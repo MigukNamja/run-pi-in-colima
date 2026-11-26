@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dirname } from "node:path";
-import { acquireStartLock, ensureImage, ensureProxyImage, imageLabel, lockDir, requireCleanFork, sweepWorkDirs } from "../src/cezarlaunch/cezarlaunch-guard.mjs";
-import { PROXY_BUILD_ARGS } from "../src/cezarlaunch/cezarlaunch-inputs.mjs";
+import { acquireStartLock, ensureImage, ensureProxyImage, imageLabel, lockDir, requireCleanFork, sweepWorkDirs } from "../../src/cezarlaunch/cezarlaunch-guard.mjs";
+import { PROXY_BUILD_ARGS } from "../../src/cezarlaunch/cezarlaunch-inputs.mjs";
 
 const SHA = "e".repeat(40);
 const TAG = `vito-cezar:${SHA.slice(0, 12)}`;

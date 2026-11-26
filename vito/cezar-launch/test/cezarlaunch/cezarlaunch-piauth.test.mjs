@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { piAuthJson, writePiAuth } from "../src/cezarlaunch/cezarlaunch-piauth.mjs";
+import { piAuthJson, writePiAuth } from "../../src/cezarlaunch/cezarlaunch-piauth.mjs";
 
 test("a granted provider key becomes a placeholder entry in pi's auth.json; other grants are left out", () => {
   assert.deepEqual(piAuthJson([{ name: "ANTHROPIC_API_KEY" }, { name: "GH_TOKEN" }]), { anthropic: { type: "api_key", key: "placeholder" } });
@@ -21,7 +21,7 @@ test("with no pi provider granted nothing is written", () => {
   writePiAuth({ home: "/Users/m", grants: [{ name: "GH_TOKEN" }], fs });
 });
 
-import { ghHostsYml, writeGhConfig } from "../src/cezarlaunch/cezarlaunch-piauth.mjs";
+import { ghHostsYml, writeGhConfig } from "../../src/cezarlaunch/cezarlaunch-piauth.mjs";
 
 const ghGrant = { name: "GH_RO", hosts: ["api.github.com"], scheme: "Bearer" };
 

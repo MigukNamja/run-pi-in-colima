@@ -5,7 +5,7 @@ import { mkdtempSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const INSTALL = new URL("../../cezar/install.sh", import.meta.url).pathname;
+const INSTALL = new URL("../../../cezar/install.sh", import.meta.url).pathname;
 
 test("install.sh refuses a target that is not a clone of this repo and writes nothing", () => {
   const dir = mkdtempSync(join(tmpdir(), "cezar-scope-"));

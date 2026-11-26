@@ -4,10 +4,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { dispatch } from "../src/cezarlaunch/cezarlaunch-cli.mjs";
-import { parseTake } from "../src/cezarlaunch/cezarlaunch-takecli.mjs";
-import { CezarLaunchError } from "../src/cezarlaunch/cezarlaunch-shared.mjs";
-import { sourcesDigest } from "../../cezar-image/src/cezarimage/cezarimage-sources.mjs";
+import { dispatch } from "../../src/cezarlaunch/cezarlaunch-cli.mjs";
+import { parseTake } from "../../src/cezarlaunch/cezarlaunch-takecli.mjs";
+import { CezarLaunchError } from "../../src/cezarlaunch/cezarlaunch-shared.mjs";
+import { sourcesDigest } from "../../../cezar-image/src/cezarimage/cezarimage-sources.mjs";
 
 const SHA = "a".repeat(40);
 const run = (args, cwd) => execFileSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });

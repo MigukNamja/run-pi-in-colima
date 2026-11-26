@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EXPORT_SCRIPT, snapshotSecrets } from "../src/cezarlaunch/cezarlaunch-export.mjs";
+import { EXPORT_SCRIPT, snapshotSecrets } from "../../src/cezarlaunch/cezarlaunch-export.mjs";
 
 test("the snapshot carries only the store's json files", () => {
   const out = snapshotSecrets({ home: "/h", readdir: () => ["workspace.json", "p1.json", ".keychain-account", ".backend", "data.key", "../x.json"], readFile: (p) => `body:${p}` });

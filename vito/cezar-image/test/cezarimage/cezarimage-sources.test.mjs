@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sourcesDigest, SOURCE_FILES } from "../src/cezarimage/cezarimage-sources.mjs";
+import { sourcesDigest, SOURCE_FILES } from "../../src/cezarimage/cezarimage-sources.mjs";
 
 const files = (over = {}) => Object.fromEntries(SOURCE_FILES.map((n) => [n, over[n] ?? `contents of ${n}`]));
 const digest = (over) => sourcesDigest({ root: "/r", read: (p) => files(over)[String(p).replace("/r/", "")] });

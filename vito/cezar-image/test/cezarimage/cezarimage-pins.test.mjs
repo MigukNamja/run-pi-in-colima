@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
-import { PIN_NAMES, parsePins, readPins, requirePins } from "../src/cezarimage/cezarimage-pins.mjs";
+import { PIN_NAMES, parsePins, readPins, requirePins } from "../../src/cezarimage/cezarimage-pins.mjs";
 
-const ROOT = resolve(import.meta.dirname, "../../..");
+const ROOT = resolve(import.meta.dirname, "../../../..");
 
 test("the repo's pin files yield every pin the Dockerfile takes", () => {
   const run = (cmd, a) => {

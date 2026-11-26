@@ -4,8 +4,8 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { githubUrlOf, gitConfigParameters } from "../src/cezarlaunch/cezarlaunch-gitenv.mjs";
-import { createArgs } from "../src/cezarlaunch/cezarlaunch-args.mjs";
+import { githubUrlOf, gitConfigParameters } from "../../src/cezarlaunch/cezarlaunch-gitenv.mjs";
+import { createArgs } from "../../src/cezarlaunch/cezarlaunch-args.mjs";
 
 test("a GitHub remote becomes the canonical https URL and credentials and proxies are dropped", () => {
   const want = "https://github.com/o/r.git";

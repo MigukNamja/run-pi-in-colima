@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clearStaleLeases, leaseRoot } from "../src/cezarlaunch/cezarlaunch-lease.mjs";
+import { clearStaleLeases, leaseRoot } from "../../src/cezarlaunch/cezarlaunch-lease.mjs";
 
 const TOKEN = "11111111-1111-1111-1111-111111111111";
 const ID = "a1b2c3d4e5f6";

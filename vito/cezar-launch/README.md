@@ -29,10 +29,10 @@ The host launcher decides how Cezar starts: bare inside a sandbox (`tui.sh`, `af
 
 ## Invariants
 
-- The mode rule is pinned in `test/cezarlaunch-mode.test.mjs`.
-- The rendered `-v` list is exactly the CA and the data volume (`test/cezarlaunch-mounts.test.mjs`).
-- The cockpit's create args carry no key, handoff, `secrets/` mount or secret-named env except `CEZ_SECRETS_EXPORT`; the export runs on every launch before the proxy and the cockpit (`test/cezarlaunch-launch.test.mjs`).
-- The start guards are pinned in `test/cezarlaunch-guard.test.mjs`: a live lock holder refuses a second start, a dead holder is taken over, only `.seed-*`/`.take-*` are swept, a dirty fork is refused before docker is touched, and a missing or stale image is built with the old and new sha printed.
+- The mode rule is pinned in `test/cezarlaunch/cezarlaunch-mode.test.mjs`.
+- The rendered `-v` list is exactly the CA and the data volume (`test/cezarlaunch/cezarlaunch-mounts.test.mjs`).
+- The cockpit's create args carry no key, handoff, `secrets/` mount or secret-named env except `CEZ_SECRETS_EXPORT`; the export runs on every launch before the proxy and the cockpit (`test/cezarlaunch/cezarlaunch-launch.test.mjs`).
+- The start guards are pinned in `test/cezarlaunch/cezarlaunch-guard.test.mjs`: a live lock holder refuses a second start, a dead holder is taken over, only `.seed-*`/`.take-*` are swept, a dirty fork is refused before docker is touched, and a missing or stale image is built with the old and new sha printed.
 
 ## Error modes
 
@@ -43,5 +43,5 @@ The host launcher decides how Cezar starts: bare inside a sandbox (`tui.sh`, `af
 ## Index
 
 - **Story**: MigukNamja/run-pi-in-colima#1068; image in `vito/cezar-image/`, mounts rule from #1066.
-- **Tests**: `test/cezarlaunch-*.test.mjs`, offline only.
+- **Tests**: `test/cezarlaunch/cezarlaunch-*.test.mjs`, offline only.
 - **Not built**: a live start (the published port is pinned offline only). The grant must include a GitHub-bound secret for the npm route (`wantsNpmRoute`), else repo setup refuses.

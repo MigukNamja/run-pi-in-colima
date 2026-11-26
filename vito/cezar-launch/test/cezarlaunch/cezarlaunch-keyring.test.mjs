@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { keyringPackage, packageResolves, requireKeyringPackage } from "../src/cezarlaunch/cezarlaunch-keyring.mjs";
-import { startMain } from "../src/cezarlaunch/cezarlaunch-startcli.mjs";
+import { keyringPackage, packageResolves, requireKeyringPackage } from "../../src/cezarlaunch/cezarlaunch-keyring.mjs";
+import { startMain } from "../../src/cezarlaunch/cezarlaunch-startcli.mjs";
 
 test("the platform package name follows the napi-rs naming", () => {
   assert.equal(keyringPackage({ platform: "darwin", arch: "arm64" }), "@napi-rs/keyring-darwin-arm64");
