@@ -64,6 +64,11 @@ export const READ_ONLY_DENIES = [
   "  http-request deny deny_status 403 if !is_api is_write !METH_POST",
 ];
 
+export const META_ANSWER = [
+  "  acl is_meta path /api/v3/meta",
+  `  http-request return status 200 content-type application/json string '{"installed_version":"3.15.0"}' if is_meta METH_GET`,
+];
+
 export function githubConfigLines(github = {}, keys) {
   const { tokenName = GITHUB_TOKEN_NAME, denies = READ_ONLY_DENIES, ...upstream } = github;
   requireToken(keys, tokenName);
@@ -88,6 +93,7 @@ export function githubConfigLines(github = {}, keys) {
     "  acl has_mutation req.body -m sub -i mutation",
     "  acl is_write method POST PUT PATCH DELETE",
     ...denies,
+    ...META_ANSWER,
     "  http-request del-header Authorization",
     "  http-request del-header X-Forwarded- -m beg",
     "  http-request del-header Forwarded",

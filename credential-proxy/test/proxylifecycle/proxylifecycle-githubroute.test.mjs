@@ -27,11 +27,12 @@ function freePort() {
   });
 }
 
-function call(method, path, { body, headers = {} } = {}) {
+function call(method, path, { body, headers = {}, full = false } = {}) {
   return new Promise((resolve, reject) => {
     const req = https.request({ host: "localhost", port: ports.tls, method, path, ca, headers }, (res) => {
-      res.resume();
-      res.on("end", () => resolve(res.statusCode));
+      const chunks = [];
+      res.on("data", (c) => chunks.push(c));
+      res.on("end", () => resolve(full ? { status: res.statusCode, body: Buffer.concat(chunks).toString() } : res.statusCode));
     });
     req.on("error", reject);
     req.end(body);
@@ -93,6 +94,16 @@ test("github route e2e: reads pass with the proxy's credential, the client's is 
   const api = seen.find((s) => s.url.startsWith("/repos/"));
   assert.equal(api.auth, `Bearer ${FAKE_TOKEN}`);
   assert.equal(api.host, "localhost");
+});
+
+test("github route e2e: /api/v3/meta is answered locally with installed_version and never reaches the upstream", async () => {
+  if (!haveTools) return;
+  const before = seen.length;
+  const res = await call("GET", "/api/v3/meta", { full: true });
+  assert.equal(res.status, 200);
+  assert.match(JSON.parse(res.body).installed_version, /^\d+\.\d+\.\d+$/);
+  assert.equal(seen.length, before);
+  assert.equal(await call("POST", "/api/v3/meta"), 403);
 });
 
 test("github route e2e: every denied shape is a 403 and never reaches the upstream", async () => {
