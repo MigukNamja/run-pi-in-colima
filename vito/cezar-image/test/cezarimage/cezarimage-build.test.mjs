@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildImage } from "../src/cezarimage/cezarimage-build.mjs";
+import { buildImage } from "../../src/cezarimage/cezarimage-build.mjs";
 
 const SHA = "c".repeat(40);
 const PINS = {
@@ -34,6 +34,7 @@ test("a pinned clean tree builds with the pinned args and removes the context", 
     assert.ok(existsSync(join(ctxSeen, "src", "cezarimage", "cezarimage-entry.mjs")));
     assert.ok(existsSync(join(ctxSeen, "image", "image-install.sh")));
     assert.ok(existsSync(join(ctxSeen, "image", "lib", "tools.sh")));
+    assert.ok(existsSync(join(ctxSeen, "image", "lib", "tools.list")));
     f.docker(a);
   };
   const r = buildImage({ tree: "/t", sha: SHA, docker, git: f.git, run: f.run, makeDir: f.makeDir, pins: PINS });
@@ -53,7 +54,7 @@ test("an unpinned sha, a dirty tree and a moved HEAD never reach docker", () => 
 });
 
 test("the shell wrapper only delegates to the cli", () => {
-  const sh = readFileSync(new URL("../build.sh", import.meta.url), "utf8");
+  const sh = readFileSync(new URL("../../build.sh", import.meta.url), "utf8");
   assert.match(sh, /cezarimage-cli\.mjs/);
 });
 

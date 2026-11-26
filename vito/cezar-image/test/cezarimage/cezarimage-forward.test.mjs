@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as net from "node:net";
-import { forwardAddress, startForwarder } from "../src/cezarimage/cezarimage-forward.mjs";
+import { forwardAddress, startForwarder } from "../../src/cezarimage/cezarimage-forward.mjs";
 
 const loopback = (host) => /^(127\.\d+\.\d+\.\d+|localhost|\[::1\])(:\d+)?$/.test(host ?? "");
 

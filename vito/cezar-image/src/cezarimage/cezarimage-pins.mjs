@@ -1,6 +1,12 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { CezarImageError } from "./cezarimage-shared.mjs";
 
 export const PIN_NAMES = ["PI_CLI_PKG", "GITLEAKS_VERSION", "GITLEAKS_SHA256_X64", "GITLEAKS_SHA256_ARM64", "RW_VERSION"];
+
+export const TOOL_KINDS = ["apt", "release", "custom", "external"];
+
+export const TOOL_COLUMNS = ["name", "kind", "version", "tag", "repo", "asset", "binpath", "sha_x64", "sha_arm64", "check"];
 
 const READ_SCRIPT = [
   'cd "$1"',
@@ -35,4 +41,57 @@ export function requirePins(pins) {
 
 export function readPins({ repoRoot, run }) {
   return requirePins(parsePins(run("bash", ["-c", READ_SCRIPT, "bash", repoRoot])));
+}
+
+export function parseTools(text) {
+  const rows = [];
+  for (const line of text.split("\n")) {
+    if (/^\s*(#|$)/.test(line)) continue;
+    const f = line.split("|");
+    if (f.length !== TOOL_COLUMNS.length) {
+      throw new CezarImageError(`refusing to build: tools.list row ${JSON.stringify(line)} has ${f.length} fields, want ${TOOL_COLUMNS.length}`);
+    }
+    const row = {};
+    TOOL_COLUMNS.forEach((c, i) => { row[c] = f[i]; });
+    rows.push(row);
+  }
+  return rows;
+}
+
+export function requireTools(rows) {
+  for (const r of rows) {
+    if (!r.name) throw new CezarImageError("refusing to build: tools.list row without a name");
+    if (!TOOL_KINDS.includes(r.kind)) throw new CezarImageError(`refusing to build: ${r.name} has unknown kind ${r.kind}`);
+    if (r.kind === "release") {
+      requireReleaseRow(r);
+    } else if (r.kind === "custom" || r.kind === "external") {
+      if (!/^[A-Z][A-Z0-9_]*$/.test(r.version)) {
+        throw new CezarImageError(`refusing to build: ${r.name} version must be an env var name, got ${JSON.stringify(r.version)}`);
+      }
+    } else if (!r.asset || r.asset === "-") {
+      throw new CezarImageError(`refusing to build: ${r.name} apt row carries no package name`);
+    }
+  }
+  return rows;
+}
+
+function requireReleaseRow(r) {
+  if (!/^\d+\.\d+\.\d+$/.test(r.version)) {
+    throw new CezarImageError(`refusing to build: ${r.name} must pin an exact version, got ${JSON.stringify(r.version)}`);
+  }
+  if (!/^[\w.-]+\/[\w.-]+$/.test(r.repo) || !r.tag || r.tag === "-") {
+    throw new CezarImageError(`refusing to build: ${r.name} needs a repo and a release tag`);
+  }
+  for (const k of ["sha_x64", "sha_arm64"]) {
+    if (!/^[0-9a-f]{64}$/.test(r[k])) throw new CezarImageError(`refusing to build: ${r.name} is missing a 64-hex ${k}`);
+  }
+  for (const k of ["asset", "binpath"]) {
+    if (!r[k].includes("{v}") || !r[k].includes("{arch}")) {
+      throw new CezarImageError(`refusing to build: ${r.name} ${k} must carry {v} and {arch}`);
+    }
+  }
+}
+
+export function readTools({ repoRoot }) {
+  return requireTools(parseTools(readFileSync(join(repoRoot, "vito/cezar/lib/tools.list"), "utf8")));
 }

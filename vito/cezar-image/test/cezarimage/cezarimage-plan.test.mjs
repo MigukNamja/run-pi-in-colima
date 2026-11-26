@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildArgs, requireCleanTree, requirePinnedSha } from "../src/cezarimage/cezarimage-plan.mjs";
-import { CezarImageError, SHA_LABEL } from "../src/cezarimage/cezarimage-shared.mjs";
+import { buildArgs, requireCleanTree, requirePinnedSha } from "../../src/cezarimage/cezarimage-plan.mjs";
+import { CezarImageError, SHA_LABEL } from "../../src/cezarimage/cezarimage-shared.mjs";
 
 const SHA = "a".repeat(40);
 const PINS = { PI_CLI_PKG: "@earendil-works/pi-coding-agent@1.6.1", GITLEAKS_VERSION: "8.30.1", GITLEAKS_SHA256_X64: "x", GITLEAKS_SHA256_ARM64: "y", RW_VERSION: "9.9.9" };

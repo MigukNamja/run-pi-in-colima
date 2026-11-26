@@ -41,10 +41,11 @@ done
 
 export PATH="${CEZAR_BIN_DIR:-$HOME/.local/bin}:$PATH"
 
+RW_VERSION="$(repowise_pin)"
+
 run_checks() {
   check_workflow
-  check_pinned gitleaks "$GITLEAKS_VERSION" version
-  check_pinned repowise "$(repowise_pin)"
+  tools_host_checks
   check_plain gh
   check_plain jq
   check_git

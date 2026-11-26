@@ -12,6 +12,73 @@ tool_has() {
   return 1
 }
 
+TOOLS_LIST="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/tools.list"
+
+tools_rows() {
+  grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$TOOLS_LIST"
+}
+
+tool_row_version() {
+  local kind="$1" version="$2" v=""
+  case "$kind" in
+    release) v="$version" ;;
+    custom) v="${!version:-}" ;;
+    external) v="${!version:-}"; v="${v##*@}" ;;
+  esac
+  printf '%s' "$v"
+}
+
+tool_row_present() {
+  local name="$1" kind="$2" asset="$3" ver="$4" check="$5" got
+  [ "$check" = "-" ] && check=""
+  if [ "$kind" = apt ]; then
+    got="$(dpkg-query -W -f='${Status}' "$asset" 2>/dev/null)" || return 1
+    case "$got" in *"install ok installed"*) return 0 ;; *) return 1 ;; esac
+  fi
+  [ -n "$ver" ] || { printf 'census: %s resolves no version\n' "$name" >&2; return 1; }
+  if [ -n "$check" ]; then
+    tool_has "$name" "$ver" "$check"
+  else
+    tool_has "$name" "$ver"
+  fi
+}
+
+tools_census() {
+  local name kind version tag repo asset binpath sx sa check
+  while IFS='|' read -r name kind version tag repo asset binpath sx sa check; do
+    tool_row_present "$name" "$kind" "$asset" "$(tool_row_version "$kind" "$version")" "$check" \
+      || { printf 'census: %s is missing from the image\n' "$name" >&2; return 1; }
+  done < <(tools_rows)
+}
+
+tools_install_all() {
+  local name kind version tag repo asset binpath sx sa check fn
+  while IFS='|' read -r name kind version tag repo asset binpath sx sa check; do
+    case "$kind" in
+      release)
+        install_release "$name" "$version" "$tag" "$repo" "$asset" "$binpath" "$sx" "$sa" || return 1
+        ;;
+      custom)
+        fn="install_$name"
+        command -v "$fn" >/dev/null 2>&1 || { printf 'install: no %s for the %s row\n' "$fn" "$name" >&2; return 1; }
+        "$fn" || return 1
+        ;;
+      *) continue ;;
+    esac
+    tool_row_present "$name" "$kind" "$asset" "$(tool_row_version "$kind" "$version")" "$check" \
+      || { printf 'install: %s did not install\n' "$name" >&2; return 1; }
+  done < <(tools_rows)
+}
+
+tools_host_checks() {
+  local name kind version tag repo asset binpath sx sa check
+  while IFS='|' read -r name kind version tag repo asset binpath sx sa check; do
+    [ "$kind" = custom ] || continue
+    [ "$check" = "-" ] && check=""
+    check_pinned "$name" "$(tool_row_version custom "$version")" "$check"
+  done < <(tools_rows)
+}
+
 gitleaks_asset() {
   case "$(uname -s)/$(uname -m)" in
     Linux/x86_64) GL_ARCH=x64; GL_SHA="$GITLEAKS_SHA256_X64" ;;

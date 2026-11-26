@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkEnv, startCockpit } from "../src/cezarimage/cezarimage-entry.mjs";
-import { COCKPIT_ENTRY, COCKPIT_FLAGS, EXPORT_ENV, EXPORT_PATH } from "../src/cezarimage/cezarimage-shared.mjs";
+import { checkEnv, startCockpit } from "../../src/cezarimage/cezarimage-entry.mjs";
+import { COCKPIT_ENTRY, COCKPIT_FLAGS, EXPORT_ENV, EXPORT_PATH } from "../../src/cezarimage/cezarimage-shared.mjs";
 
 const idle = async () => ({});
 
