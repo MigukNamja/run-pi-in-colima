@@ -47,7 +47,7 @@ export function ensureClone({ repo, home, tag, docker, git, fs, tmp = tmpdir() }
   const clone = join(dir, "clone");
   if (fs.existsSync(join(clone, ".git"))) return { created: false, dir: clone, carriedWip: false };
   fs.mkdirSync(dir, { recursive: true, mode: 0o755 });
-  const bundleDir = fs.mkdtempSync(join(tmp, "vito-seed-"));
+  const bundleDir = fs.mkdtempSync(join(dir, ".seed-"));
   try {
     const { carriedWip, branch } = makeBundle({ repo: resolve(repo), git, bundlePath: join(bundleDir, "seed.bundle") });
     docker(seedArgs({ tag, bundleDir, workDir: dir, branch }));
