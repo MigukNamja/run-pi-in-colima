@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
 import { renderPiAgent } from "../../src/cezarlaunch/cezarlaunch-models.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..", "..");
@@ -93,4 +94,10 @@ test("without a host models.json nothing is rendered and a notice says so", () =
   renderPiAgent({ home, vitoRoot: ROOT, grants: GRANTS, notice: (m) => notes.push(m) });
   assert.equal(notes.length, 1);
   assert.ok(!existsSync(join(home, ".cezar")));
+});
+
+test("modelsrender.sh run without arguments prints its usage and exits 2", () => {
+  const res = spawnSync("bash", [join(ROOT, "bin", "lib", "modelsrender.sh")], { encoding: "utf8" });
+  assert.equal(res.status, 2);
+  assert.match(res.stderr, /usage: modelsrender\.sh/);
 });
