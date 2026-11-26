@@ -94,6 +94,7 @@ test("startMain takes the lock, sweeps work leftovers, rebuilds a stale image an
   let inspections = 0;
   const docker = (args) => {
     if (args[0] === "image" && String(args.at(-1)).startsWith("vito-cezar")) {
+      if (String(args[3]).includes("sources")) return `${sourcesDigest()}\n`;
       inspections += 1;
       return inspections === 1 ? "" : `${SHA}\n`;
     }
