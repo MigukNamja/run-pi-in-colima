@@ -1,4 +1,5 @@
 import { NETWORK_ALIAS, PROXY_LABEL, PROXY_LABEL_START, PROXY_PORT, VitoProxyError } from "./vitoproxy-shared.mjs";
+import { npmClientEnv } from "./vitoproxy-npm.mjs";
 import { renderHandoff } from "./vitoproxy-handoff.mjs";
 
 export const HANDOFF_DIR = "/run/vitoproxy";
@@ -13,13 +14,14 @@ function labels(now) {
   return ["--label", `${PROXY_LABEL}=1`, "--label", `${PROXY_LABEL_START}=${Math.floor(now / 1000)}`];
 }
 
-function runArgs({ runId, image, command, caDir, logDir, now }) {
+function runArgs({ runId, image, command, caDir, logDir, now, npm }) {
   const { container } = names(runId);
   return [
     "run", "-d", "--name", container, ...labels(now),
     "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
     "--tmpfs", `${HANDOFF_DIR}:mode=0700,size=1m`,
     "--tmpfs", "/tmp:mode=1777,size=16m",
+    ...(npm ? ["-e", "VITO_NPM_ROUTE=1"] : []),
     "-v", `${caDir}:${CA_DIR}:ro`,
     "-v", `${logDir}:${LOG_DIR}`,
     image, ...command,
@@ -43,16 +45,16 @@ export function sandboxNetwork(runId) {
   return names(runId).network;
 }
 
-export function startProxy({ docker, runId, image, command, caDir, logDir, grants, now = Date.now() }) {
+export function startProxy({ docker, runId, image, command, caDir, logDir, grants, npm = false, now = Date.now() }) {
   if (!Array.isArray(command) || command.length === 0) throw new VitoProxyError("no proxy command");
   if (grants.length === 0) throw new VitoProxyError("no granted secrets");
   const { network, container } = names(runId);
   docker(["network", "create", "--internal", ...labels(now), network]);
-  docker(runArgs({ runId, image, command, caDir, logDir, now }));
+  docker(runArgs({ runId, image, command, caDir, logDir, now, npm }));
   docker(["network", "connect", "--alias", NETWORK_ALIAS, network, container]);
   const write = `umask 077 && cat > ${HANDOFF_FILE}.tmp && mv ${HANDOFF_FILE}.tmp ${HANDOFF_FILE}`;
   docker(["exec", "-i", container, "sh", "-c", write], { input: renderHandoff(grants) });
-  return { network, container };
+  return { network, container, npmRoute: npm ? { env: npmClientEnv(`${CA_DIR}/ca.crt`) } : null };
 }
 
 export function stopProxy({ docker, runId }) {

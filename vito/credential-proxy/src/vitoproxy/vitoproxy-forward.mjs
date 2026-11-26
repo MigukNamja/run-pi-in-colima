@@ -20,7 +20,7 @@ function outbound(headers, host, port, secure, injection) {
   return out;
 }
 
-function relay(req, res, target, injection, done) {
+export function relay(req, res, target, injection, done) {
   const { host, port, secure, upstream } = target;
   const up = upstream(host, port, secure);
   const send = up.secure ? https.request : http.request;

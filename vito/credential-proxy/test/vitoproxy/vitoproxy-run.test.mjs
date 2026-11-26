@@ -97,3 +97,13 @@ test("the sandbox env trusts the run CA for Node and for curl, git and python cl
   const env = sandboxEnv();
   for (const k of ["NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "CURL_CA_BUNDLE", "GIT_SSL_CAINFO", "REQUESTS_CA_BUNDLE"]) assert.equal(env[k], "/ca/ca.crt");
 });
+
+test("withProxyCa hands the npm route when a grant binds github.com, else null", opts, async () => {
+  const gh = parseGrants([{ name: "GH", value: "v", hosts: ["github.com"], header: "authorization" }]);
+  const withGh = run({ grants: gh }, (h) => h.npmRoute);
+  const without = run({}, (h) => h.npmRoute);
+  const [on, off] = [await withGh.result, await without.result];
+  assert.match(on.env.npm_config_registry, /^https:\/\/vitoproxy:8444\/$/);
+  assert.equal(off, null);
+  assert.ok(withGh.rec.calls.find((a) => a[0] === "run").includes("VITO_NPM_ROUTE=1"));
+});

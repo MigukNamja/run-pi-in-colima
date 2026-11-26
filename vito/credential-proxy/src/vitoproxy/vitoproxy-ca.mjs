@@ -10,8 +10,8 @@ export const defaultRunDir = (env = process.env) => env.VITO_RUN_DIR || join(hom
 
 export const defaultOpenssl = (args) => execFileSync("openssl", args, { stdio: ["ignore", "pipe", "pipe"] });
 
-export function caHosts(grants) {
-  const hosts = [...new Set(grants.flatMap((g) => g.hosts))];
+export function caHosts(grants, extraHosts = []) {
+  const hosts = [...new Set([...grants.flatMap((g) => g.hosts), ...extraHosts])];
   if (hosts.length === 0) throw new VitoProxyError("no granted hosts to constrain the CA to");
   for (const h of hosts) {
     if (!h.split(".").every((l) => HOST_LABEL.test(l))) throw new VitoProxyError(`host ${h} cannot be a CA name constraint`);
@@ -54,8 +54,8 @@ function private700(path) {
   chmodSync(path, 0o700);
 }
 
-export function generateRunCa({ runId, grants, baseDir = defaultRunDir(), forbiddenRoots = [], openssl = defaultOpenssl, days = 1 }) {
-  const hosts = caHosts(grants);
+export function generateRunCa({ runId, grants, baseDir = defaultRunDir(), forbiddenRoots = [], openssl = defaultOpenssl, days = 1, extraHosts = [] }) {
+  const hosts = caHosts(grants, extraHosts);
   assertOutside(baseDir, forbiddenRoots);
   mkdirSync(baseDir, { recursive: true, mode: 0o700 });
   const root = mkdtempSync(join(baseDir, `vito-ca-${runId}-`));
