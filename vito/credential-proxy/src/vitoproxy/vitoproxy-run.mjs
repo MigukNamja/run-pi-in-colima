@@ -24,7 +24,7 @@ export async function withProxyCa(options, fn) {
     return await fn({
       ...handle,
       network: sandboxNetwork(options.runId),
-      env: sandboxEnv(),
+      env: { ...sandboxEnv(), ...(handle.npmRoute?.env ?? {}) },
       sandboxMount: `${ca.sandboxDir}:${CA_DIR}:ro`,
       sandboxCaDir: ca.sandboxDir,
       ca,

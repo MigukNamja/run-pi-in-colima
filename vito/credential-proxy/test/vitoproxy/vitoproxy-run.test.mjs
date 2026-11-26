@@ -107,3 +107,14 @@ test("withProxyCa hands the npm route when a grant binds github.com, else null",
   assert.equal(off, null);
   assert.ok(withGh.rec.calls.find((a) => a[0] === "run").includes("VITO_NPM_ROUTE=1"));
 });
+
+test("withProxyCa env carries the npm route env when granted, merged over the base env", opts, async () => {
+  const gh = parseGrants([{ name: "GH", value: "v", hosts: ["github.com"], header: "authorization" }]);
+  const [on, off] = [await run({ grants: gh }, (h) => h.env).result, await run({}, (h) => h.env).result];
+  assert.equal(on.npm_config_registry, "https://vitoproxy:8444/");
+  assert.equal(on.NO_PROXY, "127.0.0.1,localhost,::1,vitoproxy");
+  assert.equal(on.NODE_USE_ENV_PROXY, "1");
+  assert.equal(on.HTTPS_PROXY, sandboxEnv().HTTPS_PROXY);
+  assert.equal(off.npm_config_registry, undefined);
+  assert.deepEqual(off, sandboxEnv());
+});
