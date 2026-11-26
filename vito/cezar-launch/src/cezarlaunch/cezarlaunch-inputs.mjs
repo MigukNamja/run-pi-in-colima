@@ -23,7 +23,7 @@ export function resolveSha({ tree, git }) {
 }
 
 export function proxyDefaults({ home, runId, baseDir, mkdir }) {
-  const logDir = join(baseDir ?? join(home, ".cache", "run-pi-in-colima", "proxy-logs"), runId);
+  const logDir = join(baseDir ?? join(home, ".cache", "run-pi-in-colima", "logs", "vito-proxy"), runId);
   mkdir(logDir, { recursive: true, mode: 0o700 });
   return { image: PROXY_IMAGE, command: PROXY_COMMAND, logDir };
 }
