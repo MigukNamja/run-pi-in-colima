@@ -53,34 +53,42 @@ test("grants take bindings from the store file and the value from cezar secrets 
   assert.throws(() => resolveGrants({ requested: ["GH"], readFile: () => store, runCezar: () => { throw new Error("k"); } }), /Keychain/);
 });
 
-test("vito start with no flag resolves sha and grants, and no secret reaches any argv or env", async () => {
+function startRig() {
   const dockerCalls = [];
   const hostCalls = [];
-  const docker = (args, opts = {}) => {
+  const rig = { dockerCalls, hostCalls, logs: [], seen: null };
+  rig.docker = (args, opts = {}) => {
     dockerCalls.push({ args, input: opts.input });
-    if (args[0] === "image" && args.includes("--format") && args[3] !== undefined && String(args.at(-1)).startsWith("vito-cezar")) return `${SHA}\n`;
+    if (args[0] === "image" && String(args.at(-1)).startsWith("vito-cezar")) return `${SHA}\n`;
     return args[0] === "create" ? "cid\n" : "";
   };
-  const git = (args) => (args.includes("rev-parse") ? `${SHA}\n` : args[0] === "symbolic-ref" ? "main\n" : "");
-  const hostRun = (args) => { hostCalls.push(args); return `OPENAI ${SECRET}\n`; };
-  let seen;
-  const withProxyCa = async (o, fn) => {
-    seen = o;
-    docker(["run", "-d", "vito-proxy"]);
-    docker(["exec", "-i", "p"], { input: JSON.stringify(o.grants) });
+  rig.git = (args) => (args.includes("rev-parse") ? `${SHA}\n` : args[0] === "symbolic-ref" ? "main\n" : "");
+  rig.hostRun = (args) => { hostCalls.push(args); return `OPENAI ${SECRET}\n`; };
+  rig.withProxyCa = async (o, fn) => {
+    rig.seen = o;
+    rig.docker(["run", "-d", "vito-proxy"]);
+    rig.docker(["exec", "-i", "p"], { input: JSON.stringify(o.grants) });
     return fn({ network: "n", env: {}, sandboxMount: "/ca:/ca:ro", npmRoute: { env: { npm_config_registry: "http://p" } } });
   };
-  const fs = { existsSync: () => false, mkdirSync() {}, mkdtempSync: (p) => `${p}x`, rmSync() {}, readFileSync: () => store };
-  const logs = [];
-  await startMain({ argv: ["/Users/m/proj", "--grant", "OPENAI"], platform: "darwin", env: {}, exists: () => false, fs, home: "/Users/m", vitoRoot: "/root", docker, git, hostRun, withProxyCa, now: () => 5, log: (m) => logs.push(m) });
-  assert.match(logs[0], /vito-cezar:eeeeeeeeeeee/);
-  assert.equal(seen.image, PROXY_IMAGE);
-  assert.equal(seen.grants[0].value, SECRET);
-  assert.deepEqual(hostCalls[0].slice(1), ["secrets", "resolve", "OPENAI"]);
+  rig.fs = { existsSync: () => false, mkdirSync() {}, mkdtempSync: (p) => `${p}x`, rmSync() {}, readFileSync: () => store };
+  return rig;
+}
+
+function assertNoLeak({ dockerCalls, hostCalls }) {
   for (const { args, input } of dockerCalls) {
     assert.ok(!args.join("\0").includes(SECRET), `argv leaks: ${args[0]}`);
-    if (input && args[0] !== "exec") assert.ok(!input.includes(SECRET));
+    assert.ok(args[0] === "exec" || !String(input ?? "").includes(SECRET));
   }
   assert.ok(!hostCalls.flat().join("\0").includes(SECRET));
   assert.deepEqual(dockerCalls.filter((c) => c.input?.includes(SECRET)).map((c) => c.args[0]), ["exec"]);
+}
+
+test("vito start with no flag resolves sha and grants, and no secret reaches any argv or env", async () => {
+  const r = startRig();
+  await startMain({ argv: ["/Users/m/proj", "--grant", "OPENAI"], platform: "darwin", env: {}, exists: () => false, fs: r.fs, home: "/Users/m", vitoRoot: "/root", docker: r.docker, git: r.git, hostRun: r.hostRun, withProxyCa: r.withProxyCa, now: () => 5, log: (m) => r.logs.push(m) });
+  assert.match(r.logs[0], /vito-cezar:eeeeeeeeeeee/);
+  assert.equal(r.seen.image, PROXY_IMAGE);
+  assert.equal(r.seen.grants[0].value, SECRET);
+  assert.deepEqual(r.hostCalls[0].slice(1), ["secrets", "resolve", "OPENAI"]);
+  assertNoLeak(r);
 });
