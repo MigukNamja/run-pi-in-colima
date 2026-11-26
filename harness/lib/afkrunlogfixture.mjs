@@ -53,6 +53,7 @@ export function makeSandbox() {
 export function run(dir, script, extraEnv = {}) {
   const env = {
     ...process.env,
+    AFKRUNLOG_DRAIN_TRIES: "100",
     ...extraEnv,
     TMPDIR: join(dir, "tmp"),
     AFKRUNLOG_POLL: "0.05",
