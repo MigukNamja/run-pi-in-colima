@@ -1,8 +1,8 @@
-import { HANDOFF_PATH } from "../../../cezar-image/src/cezarimage/cezarimage-shared.mjs";
-import { CONTAINER_UID } from "./cezarlaunch-shared.mjs";
+import { EXPORT_ENV, EXPORT_PATH } from "../../../cezar-image/src/cezarimage/cezarimage-shared.mjs";
+import { CONTAINER_UID, DATA_TARGET } from "./cezarlaunch-shared.mjs";
 
-export function createArgs({ name, tag, network, proxyEnv, caMount, dataMounts, keyFile, argv = [] }) {
-  const env = Object.entries(proxyEnv).flatMap(([k, v]) => ["-e", `${k}=${v}`]);
+export function createArgs({ name, tag, network, proxyEnv, caMount, dataMounts, argv = [] }) {
+  const env = Object.entries({ ...proxyEnv, CEZ_HOME: DATA_TARGET, [EXPORT_ENV]: EXPORT_PATH }).flatMap(([k, v]) => ["-e", `${k}=${v}`]);
   return [
     "create", "--name", name, "--network", network,
     "--user", String(CONTAINER_UID),
@@ -11,7 +11,6 @@ export function createArgs({ name, tag, network, proxyEnv, caMount, dataMounts, 
     ...env,
     "-v", caMount,
     ...dataMounts.flatMap((m) => ["-v", m]),
-    "--mount", `type=bind,source=${keyFile},target=${HANDOFF_PATH},readonly`,
     tag, ...argv,
   ];
 }

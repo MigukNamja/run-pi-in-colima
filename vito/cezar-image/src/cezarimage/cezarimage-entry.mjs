@@ -1,35 +1,21 @@
-import { statSync, readFileSync } from "node:fs";
 import { spawn } from "node:child_process";
-import { COCKPIT_ENTRY, COCKPIT_FLAGS, CezarImageError, HANDOFF_ENV, HANDOFF_PATH, KEY_ENV_PATTERN } from "./cezarimage-shared.mjs";
+import { COCKPIT_ENTRY, COCKPIT_FLAGS, CezarImageError, EXPORT_ENV, KEY_ENV_PATTERN, REFUSED_ENV } from "./cezarimage-shared.mjs";
 
-export function checkHandoff({ env, stat, read, path = HANDOFF_PATH }) {
-  const offending = Object.keys(env).filter((k) => KEY_ENV_PATTERN.test(k));
+export function checkEnv({ env }) {
+  const offending = Object.keys(env).filter((k) => k !== EXPORT_ENV && (KEY_ENV_PATTERN.test(k) || REFUSED_ENV.includes(k)));
   if (offending.length) {
     throw new CezarImageError(`refusing key material in env: ${offending.join(", ")}`);
   }
-  let st;
-  try {
-    st = stat(path);
-  } catch {
-    throw new CezarImageError(`no data-key handoff at ${path}: the launcher must provide it`);
+  if (!env[EXPORT_ENV]) {
+    throw new CezarImageError(`${EXPORT_ENV} is not set: the cockpit starts only in read-only secrets mode, from the launcher's export`);
   }
-  if ((st.mode & 0o077) !== 0) {
-    throw new CezarImageError(`data-key handoff ${path} must be mode 0600`);
-  }
-  const text = read(path).trim();
-  if (text === "") {
-    throw new CezarImageError(`data-key handoff ${path} is empty`);
-  }
-  if (Buffer.from(text, "base64").length !== 32) {
-    throw new CezarImageError(`data-key handoff ${path} is not a 32-byte key`);
-  }
-  return path;
+  return env[EXPORT_ENV];
 }
 
-export function startCockpit({ argv, env, stat = statSync, read = (p) => readFileSync(p, "utf8"), launch = spawn }) {
-  const path = checkHandoff({ env, stat, read });
+export function startCockpit({ argv, env, launch = spawn }) {
+  checkEnv({ env });
   const { CEZ_REMOTE: _remote, ...rest } = env;
-  return launch("node", [COCKPIT_ENTRY, "serve", ...argv, ...COCKPIT_FLAGS], { stdio: "inherit", env: { ...rest, [HANDOFF_ENV]: path } });
+  return launch("node", [COCKPIT_ENTRY, "serve", ...argv, ...COCKPIT_FLAGS], { stdio: "inherit", env: rest });
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

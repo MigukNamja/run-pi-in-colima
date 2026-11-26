@@ -7,20 +7,20 @@ import { DATA_TARGET } from "../src/cezarlaunch/cezarlaunch-shared.mjs";
 const FORBIDDEN = [".colima", "Library/Keychains", ".sandcastle-secrets", "/ca-key", "/proxy-log"];
 
 test("the data volume is the only -v source Cezar owns, and names nothing wider", () => {
-  assert.deepEqual(dataMounts({ home: "/Users/m" }), [`/Users/m/.cezar:${DATA_TARGET}:rw`]);
+  assert.deepEqual(dataMounts({ home: "/Users/m" }), [`/Users/m/.cezar/cockpit:${DATA_TARGET}:rw`]);
 });
 
 test("the rendered -v list is exactly the CA and the data volume", () => {
   const args = createArgs({
     name: "n", tag: "t", network: "net", proxyEnv: { HTTPS_PROXY: "http://vitoproxy:3128" },
-    caMount: "/tmp/ca:/ca:ro", dataMounts: dataMounts({ home: "/Users/m" }), keyFile: "/tmp/k/data-key",
+    caMount: "/tmp/ca:/ca:ro", dataMounts: dataMounts({ home: "/Users/m" }), 
   });
   const vs = args.flatMap((a, i) => (args[i - 1] === "-v" ? [a] : []));
-  assert.deepEqual(vs, ["/tmp/ca:/ca:ro", `/Users/m/.cezar:${DATA_TARGET}:rw`]);
+  assert.deepEqual(vs, ["/tmp/ca:/ca:ro", `/Users/m/.cezar/cockpit:${DATA_TARGET}:rw`]);
   for (const v of vs) for (const f of FORBIDDEN) assert.ok(!v.includes(f), `${v} names ${f}`);
 });
 
 test("a data volume that overlaps a forbidden root is refused", () => {
-  assert.throws(() => dataMounts({ home: "/Users/m", forbidden: ["/Users/m/.cezar/sub"] }), /overlaps/);
+  assert.throws(() => dataMounts({ home: "/Users/m", forbidden: ["/Users/m/.cezar/cockpit/sub"] }), /overlaps/);
   assert.throws(() => dataMounts({ home: "/Users/m", forbidden: ["/Users/m"] }), /overlaps/);
 });
