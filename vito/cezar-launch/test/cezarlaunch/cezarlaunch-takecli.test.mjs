@@ -66,7 +66,7 @@ test("vito take refuses a missing repo or sha", () => {
 
 test("vito take by bare name works from inside the repo and from a subdirectory", () => {
   const r = rig({ withClone: true });
-  fs.mkdirSync(path.join(r.repo, "sub"));
+  fs.mkdirSync(path.join(r.repo, "sub", "app"), { recursive: true });
   for (const cwd of [r.repo, path.join(r.repo, "sub")]) {
     const refs = dispatch({ argv: ["take", "app", "--sha", SHA], home: r.home, docker: r.docker, git: r.git, out: () => {}, cwd });
     assert.ok(refs.some((l) => l.startsWith("refs/vito/agent/heads/main ")));

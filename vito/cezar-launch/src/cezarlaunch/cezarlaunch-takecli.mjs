@@ -29,19 +29,18 @@ export function renderTake({ repo, refs }) {
   ].join("\n");
 }
 
-export function hostRepo({ repo, cwd }) {
+function hostRepo({ repo, cwd }) {
+  for (let dir = resolve(cwd); dirname(dir) !== dir; dir = dirname(dir)) {
+    if (basename(dir) === repo && fs.existsSync(resolve(dir, ".git"))) return dir;
+  }
   const direct = resolve(cwd, repo);
   if (fs.existsSync(direct)) return direct;
-  for (let dir = resolve(cwd); dirname(dir) !== dir; dir = dirname(dir)) {
-    if (basename(dir) === repo) return dir;
-  }
   throw new CezarLaunchError(`no host repo ${JSON.stringify(repo)} here or above ${resolve(cwd)}`);
 }
 
 export function runTake({ argv, home = homedir(), docker, git, out = (s) => process.stdout.write(s), tmp, cwd = process.cwd() }) {
-  const parsed = parseTake(argv);
-  const { sha } = parsed;
-  const repo = hostRepo({ repo: parsed.repo, cwd });
+  const { repo: name, sha } = parseTake(argv);
+  const repo = hostRepo({ repo: name, cwd });
   const tag = requireImage({ docker, sha });
   takeCommits({ repo, home, tag, docker, git, fs, ...(tmp ? { tmp } : {}) });
   const refs = git(["for-each-ref", "--format=%(refname) %(objectname:short)", TAKE_NAMESPACE], { cwd: resolve(repo) })
