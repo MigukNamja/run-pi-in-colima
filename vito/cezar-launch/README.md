@@ -19,6 +19,7 @@ The host launcher decides how Cezar starts: bare inside a sandbox (`tui.sh`, `af
 - `cezarlaunch-export.mjs`: `snapshotSecrets`, `exportArgs`, `runExport`, `EXPORT_SCRIPT`.
 - `cezarlaunch-args.mjs`: `createArgs(...)` renders `docker create` (non-root, read-only root, no capabilities, network, proxy env, `CEZ_HOME`, `CEZ_SECRETS_EXPORT`, CA and data mounts; no key mount).
 - `cezarlaunch-clone.mjs`: `cloneDir`, `seedArgs`, `ensureClone` give the agent its own clone at `~/cezar-work/<repo>/clone`. The Mac runs git only in the user's repo (`stash create`, a temporary `refs/vito/wip`, `bundle create`); the clone is written by a no-network container from the bundle, so the Mac never runs git inside it. Carried over: local branches, tags, the checked-out branch, tracked uncommitted changes as branch `vito/wip`. Not carried: untracked and ignored files, stashes, remotes, hooks, git config. An existing clone is left untouched.
+- `cezarlaunch-take.mjs`: `bundleArgs`, `fetchArgs`, `takeCommits` bring the agent's commits out. A no-network container (clone mounted read-only) writes `take.bundle`; the Mac runs `bundle verify` and a `fetch.fsckObjects` fetch into the user's own repo under `refs/vito/agent/{heads,tags}/*`, never inside the clone. A bundle carries no hooks or config.
 - `cezarlaunch-launch.mjs`: `launch` and `launchContainer`; docker (called as `docker(args, {input})`) and `withProxyCa` are injected. Order: image check, export one-shot, proxy up, create, start, attach; the container and proxy are removed on any exit.
 
 ## Invariants
