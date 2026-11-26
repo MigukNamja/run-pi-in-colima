@@ -1,7 +1,7 @@
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 
-export const PI_PROVIDERS = Object.freeze({ ANTHROPIC_API_KEY: "anthropic" });
+export const PI_PROVIDERS = Object.freeze({ ANTHROPIC_API_KEY: "anthropic", GREENPT_API_KEY: "greenpt", TENSORX_API_KEY: "tensorx" });
 export const PLACEHOLDER = "placeholder";
 
 export function piAuthJson(grants = []) {
