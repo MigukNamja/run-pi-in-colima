@@ -5,11 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import { ensureClone, cloneDir, seedArgs } from "../src/cezarlaunch/cezarlaunch-clone.mjs";
 
-function rig({ wip = "" } = {}) {
+function rig({ wip = "", origin = "" } = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "clone-home-"));
   const gitCalls = [];
   const dockerCalls = [];
-  const git = (args, opts) => { gitCalls.push({ args, cwd: opts.cwd }); return args[0] === "status" ? (wip ? " M file\n" : "") : args[0] === "stash" ? wip : args[0] === "symbolic-ref" ? "main\n" : ""; };
+  const git = (args, opts) => { gitCalls.push({ args, cwd: opts.cwd }); return args[0] === "status" ? (wip ? " M file\n" : "") : args[0] === "stash" ? wip : args[0] === "symbolic-ref" ? "main\n" : args[0] === "remote" ? (origin ? `${origin}\n` : (() => { throw new Error("No such remote"); })()) : ""; };
   const docker = (args) => {
     dockerCalls.push(args);
     const work = args[args.indexOf(args.find((a) => a.endsWith(":/work:rw")))].split(":")[0];
@@ -88,4 +88,31 @@ test("unusable repo names are refused and the seed container has no network or e
   const args = seedArgs({ tag: "t", bundleDir: "/b", workDir: "/w" });
   const vs = args.flatMap((a, i) => (args[i - 1] === "-v" ? [a] : []));
   assert.deepEqual(vs, ["/b:/seed:ro", "/w:/work:rw"]);
+});
+
+const envOf = (args, name) => args.flatMap((a, i) => (args[i - 1] === "-e" && a.startsWith(`${name}=`) ? [a.slice(name.length + 1)] : []))[0];
+
+test("the seed hands the host's origin to the container, so the clone's origin is the forge and not the deleted bundle", () => {
+  const r = rig({ origin: "https://github.com/o/app.git" });
+  ensureClone({ ...r, tag: "img:1", fs });
+  assert.deepEqual(r.gitCalls.find((c) => c.args[0] === "remote").args, ["remote", "get-url", "origin"]);
+  assert.equal(envOf(r.dockerCalls[0], "VITO_SEED_ORIGIN"), "https://github.com/o/app.git");
+});
+
+test("credentials in the host's origin URL never reach the clone", () => {
+  const r = rig({ origin: "https://user:tok@github.com/o/app.git" });
+  ensureClone({ ...r, tag: "img:1", fs });
+  assert.equal(envOf(r.dockerCalls[0], "VITO_SEED_ORIGIN"), "https://github.com/o/app.git");
+});
+
+test("a host repo without origin seeds a clone without origin", () => {
+  const r = rig();
+  ensureClone({ ...r, tag: "img:1", fs });
+  assert.equal(envOf(r.dockerCalls[0], "VITO_SEED_ORIGIN"), "");
+});
+
+test("the seed script repoints origin at the handed URL, or removes the bundle origin when none was handed", () => {
+  const script = seedArgs({ tag: "t", bundleDir: "/b", workDir: "/w", origin: "git@github.com:o/app.git" }).at(-1);
+  assert.match(script, /remote set-url origin "\$VITO_SEED_ORIGIN"/);
+  assert.match(script, /remote remove origin/);
 });
