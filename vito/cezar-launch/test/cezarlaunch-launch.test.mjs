@@ -5,7 +5,7 @@ import { launch } from "../src/cezarlaunch/cezarlaunch-launch.mjs";
 const SHA = "c".repeat(40);
 const CIPHER = "ciphertext-body-xyz";
 
-function rig({ label = SHA, failOn } = {}) {
+function rig({ label = SHA, failOn, address = "172.30.0.9\n" } = {}) {
   const calls = [];
   const inputs = [];
   const order = [];
@@ -16,6 +16,7 @@ function rig({ label = SHA, failOn } = {}) {
     if (args[0] === failOn) throw new Error("boom");
     if (args[0] === "image") return `${label}\n`;
     if (args[0] === "create") return "cid\n";
+    if (args[0] === "inspect") return address;
     return "";
   };
   const withProxyCa = async (opts, fn) => {
@@ -44,13 +45,36 @@ test("the cockpit joins the run's proxy network with the CA read-only and the ex
   assert.ok(create.includes("CEZ_HOME=/state"));
 });
 
-test("the only published port is the cockpit's, on the Mac's loopback", async () => {
+const publishes = (args) => args.flatMap((a, i) => (a === "-p" || a === "--publish" || a === "-P" || a.startsWith("--publish=") ? [args[i + 1] ?? a] : []));
+
+test("the cockpit publishes nothing on its own: an --internal network drops its port", async () => {
   const r = rig();
   await r.run();
-  const create = r.calls.find((a) => a[0] === "create");
-  const published = create.flatMap((a, i) => (a === "-p" || a === "--publish" || a === "-P" || a.startsWith("--publish=") ? [create[i + 1] ?? a] : []));
-  assert.deepEqual(published, ["127.0.0.1:4321:4321"]);
-  assert.ok(!create.includes("--network=host") && create[create.indexOf("--network") + 1] === "vito-net-r1");
+  const cockpit = r.calls.find((a) => a[0] === "create" && a.includes("vito-cezar-r1"));
+  assert.deepEqual(publishes(cockpit), []);
+  assert.equal(cockpit[cockpit.indexOf("--network") + 1], "vito-net-r1");
+});
+
+test("the publish forwarder is the only published port and it is the Mac's loopback", async () => {
+  const r = rig();
+  await r.run();
+  const publish = r.calls.find((a) => a[0] === "create" && a.includes("vito-cezar-pub-r1"));
+  assert.deepEqual(publishes(publish), ["127.0.0.1:4321:4321"]);
+  assert.equal(publish[publish.indexOf("--network") + 1], "vito-pub-r1");
+  assert.equal(publish[publish.indexOf("--entrypoint") + 1], "node");
+  assert.ok(publish.includes("--listen") && publish.includes("0.0.0.0"));
+  assert.equal(publish[publish.indexOf("--target") + 1], "172.30.0.9:4321");
+  assert.deepEqual(r.calls.flatMap((a) => publishes(a)), ["127.0.0.1:4321:4321"]);
+});
+
+test("the forwarder joins the run network only after it starts, and the cockpit is attached last", async () => {
+  const r = rig();
+  await r.run();
+  const startPub = r.calls.findIndex((a) => a[0] === "start" && a[1] === "vito-cezar-pub-r1");
+  const connect = r.calls.findIndex((a) => a[0] === "network" && a[1] === "connect");
+  const attach = r.calls.findIndex((a) => a[0] === "attach");
+  assert.ok(startPub > -1 && connect > startPub && attach > connect);
+  assert.deepEqual(r.calls[connect], ["network", "connect", "vito-net-r1", "vito-cezar-pub-r1"]);
 });
 
 test("the export runs after the image check and before the proxy and the cockpit, on every launch", async () => {
@@ -61,7 +85,7 @@ test("the export runs after the image check and before the proxy and the cockpit
   assert.deepEqual(first.slice(0, 3), ["image", "export", "proxy-up"]);
   assert.ok(first.indexOf("export") < first.indexOf("create"));
   assert.equal(r.order.filter((o) => o === "export").length, 2);
-  assert.equal(r.order.filter((o) => o === "create").length, 2);
+  assert.equal(r.order.filter((o) => o === "create").length, 4);
 });
 
 test("the cockpit has no key, handoff dir or secrets mount by any channel", async () => {
@@ -104,11 +128,18 @@ test("a bad image never reaches the export or the proxy", async () => {
   assert.ok(!r.order.includes("export") && !r.order.includes("proxy-up"));
 });
 
-test("a failure at start still removes the container and the proxy", async () => {
+test("a failure at start still removes the container, the publish network and the proxy", async () => {
   const r = rig({ failOn: "start" });
   await assert.rejects(r.run(), /boom/);
   assert.ok(r.calls.some((a) => a[0] === "rm"));
+  assert.ok(r.calls.some((a) => a[0] === "network" && a[1] === "rm"));
   assert.equal(r.order.at(-1), "proxy-down");
+});
+
+test("an empty cockpit address refuses the launch instead of publishing to nowhere", async () => {
+  const r = rig({ address: "\n" });
+  await assert.rejects(r.run(), /no address on vito-net-r1/);
+  assert.ok(!r.calls.some((a) => a[0] === "create" && a.includes("vito-cezar-pub-r1")));
 });
 
 test("a host bare request never touches docker", async () => {

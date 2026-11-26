@@ -76,7 +76,8 @@ function startRig() {
   rig.docker = (args, opts = {}) => {
     dockerCalls.push({ args, input: opts.input });
     if (args[0] === "image" && String(args.at(-1)).startsWith("vito-cezar")) return `${SHA}\n`;
-    return args[0] === "create" ? "cid\n" : "";
+    if (args[0] === "create") return "cid\n";
+    return args[0] === "inspect" ? "172.30.0.9\n" : "";
   };
   rig.git = (args) => (args.includes("rev-parse") ? `${SHA}\n` : args[0] === "symbolic-ref" ? "main\n" : "");
   rig.hostRun = (args) => { hostCalls.push(args); return `OPENAI ${SECRET}\n`; };

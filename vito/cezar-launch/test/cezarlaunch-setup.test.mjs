@@ -50,6 +50,7 @@ test("launch runs the setup after the proxy is up and before the cockpit is crea
   const mk = (fail) => (args) => {
     order.push(args[0] === "run" && args.includes("--entrypoint") && args.includes("bash") ? "setup" : args[0]);
     if (fail && order.at(-1) === "setup") throw new Error("boom");
+    if (args[0] === "inspect") return "172.30.0.9\n";
     return args[0] === "image" ? `${"c".repeat(40)}\n` : args[0] === "create" ? "cid\n" : "";
   };
   const withProxyCa = async (_o, fn) => { order.push("proxy-up"); return fn(handle()); };

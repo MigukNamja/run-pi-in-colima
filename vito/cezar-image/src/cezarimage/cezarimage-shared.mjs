@@ -14,6 +14,8 @@ export const REFUSED_ENV = ["CEZ_HANDOFF_FILE"];
 
 export const COCKPIT_ENTRY = "/opt/cezar/packages/cezar/dist/index.js";
 
+export const FORWARDER_ENTRY = "/opt/entry/cezarimage-forward.mjs";
+
 export const COCKPIT_PORT = 4321;
 
 export const COCKPIT_HOST = "127.0.0.1";

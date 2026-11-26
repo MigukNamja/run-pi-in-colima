@@ -13,8 +13,9 @@ function rig({ label = SHA } = {}) {
     if (args[0] === "image") { order.push("image"); return `${label}\n`; }
     if (args[0] === "run" && args.includes("--network") && args[args.indexOf("--network") + 1] === "none" && args.some((a) => String(a).includes("seed.bundle"))) { order.push("seed"); return ""; }
     if (args[0] === "run") order.push(args.includes("-i") ? "export" : "setup");
-    else order.push(args[0]);
-    return args[0] === "create" ? "cid\n" : "";
+    else order.push(args[0] === "network" ? `net-${args[1]}` : args[0]);
+    if (args[0] === "create") return "cid\n";
+    return args[0] === "inspect" ? "172.30.0.9\n" : "";
   };
   const git = (args) => { order.push(`git-${args[0]}`); return args[0] === "symbolic-ref" ? "main\n" : ""; };
   const fs = { existsSync: () => false, mkdirSync() {}, mkdtempSync: (p) => `${p}x`, rmSync() {}, writeFileSync() {}, readFileSync: () => "", readdirSync: () => [] };
@@ -31,8 +32,8 @@ function rig({ label = SHA } = {}) {
 test("start runs the clone, then repo setup, then the cockpit, in that order", async () => {
   const r = rig();
   const res = await startCockpit(r.base);
-  const seq = r.order.filter((o) => ["seed", "export", "proxy-up", "setup", "create", "start", "attach"].includes(o));
-  assert.deepEqual(seq, ["seed", "export", "proxy-up", "setup", "create", "start", "attach"]);
+  const seq = r.order.filter((o) => ["seed", "export", "proxy-up", "setup", "net-create", "create", "start", "net-connect", "attach"].includes(o));
+  assert.deepEqual(seq, ["seed", "export", "proxy-up", "setup", "net-create", "create", "start", "create", "start", "net-connect", "attach"]);
   assert.equal(res.clone.dir, "/Users/m/cezar-work/proj/clone");
   const setup = r.calls.find((a) => a[0] === "run" && a.includes("--user") && a.includes("/Users/m/cezar-work/proj/clone:/work/clone:rw"));
   assert.ok(setup);
