@@ -1,4 +1,6 @@
 import { NETWORK_ALIAS, PROXY_LABEL, PROXY_LABEL_START, PROXY_PORT, VitoProxyError } from "./vitoproxy-shared.mjs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { npmClientEnv } from "./vitoproxy-npm.mjs";
 import { renderHandoff } from "./vitoproxy-handoff.mjs";
 
@@ -45,6 +47,20 @@ export function sandboxNetwork(runId) {
   return names(runId).network;
 }
 
+function assertLogDirShared({ docker, container, runId, logDir }) {
+  const name = `.vito-sentinel-${runId}`;
+  const host = join(logDir, name);
+  mkdirSync(logDir, { recursive: true });
+  writeFileSync(host, "");
+  try {
+    docker(["exec", container, "test", "-f", `${LOG_DIR}/${name}`]);
+  } catch {
+    throw new VitoProxyError(`proxy log directory ${logDir} is not visible inside the proxy container; share it into the Colima VM (check the Colima mounts) or choose a logDir under a shared path`);
+  } finally {
+    rmSync(host, { force: true });
+  }
+}
+
 export function startProxy({ docker, runId, image, command, caDir, logDir, grants, npm = false, now = Date.now() }) {
   if (!Array.isArray(command) || command.length === 0) throw new VitoProxyError("no proxy command");
   if (grants.length === 0) throw new VitoProxyError("no granted secrets");
@@ -52,6 +68,12 @@ export function startProxy({ docker, runId, image, command, caDir, logDir, grant
   docker(["network", "create", "--internal", ...labels(now), network]);
   docker(runArgs({ runId, image, command, caDir, logDir, now, npm }));
   docker(["network", "connect", "--alias", NETWORK_ALIAS, network, container]);
+  try {
+    assertLogDirShared({ docker, container, runId, logDir });
+  } catch (e) {
+    stopProxy({ docker, runId });
+    throw e;
+  }
   const write = `umask 077 && cat > ${HANDOFF_FILE}.tmp && mv ${HANDOFF_FILE}.tmp ${HANDOFF_FILE}`;
   docker(["exec", "-i", container, "sh", "-c", write], { input: renderHandoff(grants) });
   return { network, container, npmRoute: npm ? { env: npmClientEnv(`${CA_DIR}/ca.crt`) } : null };
