@@ -53,12 +53,11 @@ test("an existing clone is reused and setup still runs", async () => {
   assert.ok(r.order.includes("setup"));
 });
 
-test("parseStart needs one repo, a sha and proxy options", () => {
-  assert.deepEqual(parseStart(["r", "--sha", SHA, "--proxy-options", "p.json"]), { repo: "r", sha: SHA, proxyFile: "p.json" });
-  assert.deepEqual(parseStart(["r"], { VITO_CEZAR_SHA: SHA, VITO_PROXY_OPTIONS: "p" }), { repo: "r", sha: SHA, proxyFile: "p" });
+test("parseStart needs only the repo; sha, proxy file and grants are overrides", () => {
+  assert.deepEqual(parseStart(["r", "--sha", SHA, "--proxy-options", "p.json", "--grant", "A"], { VITO_GRANTS: "B" }), { repo: "r", sha: SHA, proxyFile: "p.json", grants: ["B", "A"] });
+  assert.deepEqual(parseStart(["r"], { VITO_CEZAR_SHA: SHA, VITO_PROXY_OPTIONS: "p" }), { repo: "r", sha: SHA, proxyFile: "p", grants: [] });
+  assert.deepEqual(parseStart(["r"]), { repo: "r", sha: undefined, proxyFile: undefined, grants: [] });
   assert.throws(() => parseStart([]), /usage/);
-  assert.throws(() => parseStart(["r"]), /no pinned fork sha/);
-  assert.throws(() => parseStart(["r", "--sha", SHA]), /no proxy options/);
 });
 
 test("startMain refuses inside a sandbox and wires the loaded proxy options", async () => {

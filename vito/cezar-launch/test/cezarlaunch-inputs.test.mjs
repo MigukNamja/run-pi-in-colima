@@ -1,0 +1,86 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { resolveSha, resolveGrants, pickNames, proxyDefaults, requireProxyImage, forkTree, PROXY_IMAGE } from "../src/cezarlaunch/cezarlaunch-inputs.mjs";
+import { startMain } from "../src/cezarlaunch/cezarlaunch-startcli.mjs";
+
+const SHA = "e".repeat(40);
+const SECRET = "canary-value-for-argv-pin";
+const store = JSON.stringify({ version: 1, secrets: {
+  OPENAI: { audiences: ["proxy"], binding: { hosts: ["api.openai.com"], header: "Authorization", scheme: "bearer" } },
+  GH: { audiences: ["proxy"], binding: { hosts: ["github.com"], header: "Authorization", scheme: "bearer" } },
+  PLAIN: { audiences: ["checks"] },
+} });
+
+test("the sha comes from the fork's vito branch HEAD, never a flag", () => {
+  const calls = [];
+  const git = (a) => { calls.push(a); return `${SHA}\n`; };
+  assert.equal(resolveSha({ tree: "/t", git }), SHA);
+  assert.deepEqual(calls[0], ["-C", "/t", "rev-parse", "refs/heads/vito"]);
+  assert.throws(() => resolveSha({ tree: "/t", git: () => { throw new Error("x"); } }), /fork branch vito/);
+  assert.throws(() => resolveSha({ tree: "/t", git: () => "abc" }), /unpinned/);
+});
+
+test("the fork tree defaults to .scratch/cezar and VITO_CEZAR_TREE overrides it", () => {
+  assert.equal(forkTree({ vitoRoot: "/r" }), "/r/.scratch/cezar");
+  assert.equal(forkTree({ env: { VITO_CEZAR_TREE: "/x" }, vitoRoot: "/r" }), "/x");
+});
+
+test("proxy options default to the sidecar image, its command and a per-run log dir", () => {
+  const made = [];
+  const o = proxyDefaults({ home: "/h", runId: "r1", mkdir: (p) => made.push(p) });
+  assert.equal(o.image, PROXY_IMAGE);
+  assert.deepEqual(o.command, ["node", "src/vitoproxy/vitoproxy-main.mjs"]);
+  assert.equal(o.logDir, "/h/.cache/run-pi-in-colima/proxy-logs/r1");
+  assert.deepEqual(made, [o.logDir]);
+  assert.throws(() => requireProxyImage({ docker: () => { throw new Error("no"); } }), /docker build -t vito-proxy/);
+});
+
+test("the sole proxy secret is granted by default; several need --grant; non-proxy names are refused", () => {
+  const b = { A: {}, B: {} };
+  assert.deepEqual(pickNames({ bindings: { A: {} }, requested: [] }), ["A"]);
+  assert.throws(() => pickNames({ bindings: b, requested: [] }), /--grant/);
+  assert.throws(() => pickNames({ bindings: {}, requested: [] }), /no proxy secret/);
+  assert.throws(() => pickNames({ bindings: b, requested: ["C"] }), /not a proxy secret: C/);
+});
+
+test("grants take bindings from the store file and the value from cezar secrets resolve", () => {
+  const argvs = [];
+  const runCezar = (a) => { argvs.push(a); return `OPENAI ${SECRET}\n`; };
+  const grants = resolveGrants({ requested: ["OPENAI"], readFile: () => store, runCezar });
+  assert.deepEqual(grants, [{ name: "OPENAI", value: SECRET, hosts: ["api.openai.com"], header: "Authorization", scheme: "Bearer" }]);
+  assert.deepEqual(argvs, [["secrets", "resolve", "OPENAI"]]);
+  assert.throws(() => resolveGrants({ requested: ["GH"], readFile: () => store, runCezar: () => "" }), /no value/);
+  assert.throws(() => resolveGrants({ requested: ["GH"], readFile: () => store, runCezar: () => { throw new Error("k"); } }), /Keychain/);
+});
+
+test("vito start with no flag resolves sha and grants, and no secret reaches any argv or env", async () => {
+  const dockerCalls = [];
+  const hostCalls = [];
+  const docker = (args, opts = {}) => {
+    dockerCalls.push({ args, input: opts.input });
+    if (args[0] === "image" && args.includes("--format") && args[3] !== undefined && String(args.at(-1)).startsWith("vito-cezar")) return `${SHA}\n`;
+    return args[0] === "create" ? "cid\n" : "";
+  };
+  const git = (args) => (args.includes("rev-parse") ? `${SHA}\n` : args[0] === "symbolic-ref" ? "main\n" : "");
+  const hostRun = (args) => { hostCalls.push(args); return `OPENAI ${SECRET}\n`; };
+  let seen;
+  const withProxyCa = async (o, fn) => {
+    seen = o;
+    docker(["run", "-d", "vito-proxy"]);
+    docker(["exec", "-i", "p"], { input: JSON.stringify(o.grants) });
+    return fn({ network: "n", env: {}, sandboxMount: "/ca:/ca:ro", npmRoute: { env: { npm_config_registry: "http://p" } } });
+  };
+  const fs = { existsSync: () => false, mkdirSync() {}, mkdtempSync: (p) => `${p}x`, rmSync() {}, readFileSync: () => store };
+  const logs = [];
+  await startMain({ argv: ["/Users/m/proj", "--grant", "OPENAI"], platform: "darwin", env: {}, exists: () => false, fs, home: "/Users/m", vitoRoot: "/root", docker, git, hostRun, withProxyCa, now: () => 5, log: (m) => logs.push(m) });
+  assert.match(logs[0], /vito-cezar:eeeeeeeeeeee/);
+  assert.equal(seen.image, PROXY_IMAGE);
+  assert.equal(seen.grants[0].value, SECRET);
+  assert.deepEqual(hostCalls[0].slice(1), ["secrets", "resolve", "OPENAI"]);
+  for (const { args, input } of dockerCalls) {
+    assert.ok(!args.join("\0").includes(SECRET), `argv leaks: ${args[0]}`);
+    if (input && args[0] !== "exec") assert.ok(!input.includes(SECRET));
+  }
+  assert.ok(!hostCalls.flat().join("\0").includes(SECRET));
+  assert.deepEqual(dockerCalls.filter((c) => c.input?.includes(SECRET)).map((c) => c.args[0]), ["exec"]);
+});
