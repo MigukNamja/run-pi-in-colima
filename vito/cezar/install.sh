@@ -23,6 +23,13 @@ done
 [ -d "$TARGET" ] || { printf '%s\n' "install: $TARGET is not a directory" >&2; exit 2; }
 TARGET="$(cd "$TARGET" && pwd -P)"
 
+for gate in vito/cezar/cezar-gate.sh .github/scripts/verify-local.sh; do
+  [ -f "$TARGET/$gate" ] || {
+    printf '%s\n' "install: $TARGET is not a clone of this repo ($gate is absent); vito start supports only clones of this repo" >&2
+    exit 2
+  }
+done
+
 . "$VITO_ROOT/bin/lib/platform.sh"
 . "$VITO_ROOT/bin/lib/gitleakspin.sh"
 . "$VITO_ROOT/bin/lib/repowisepin.sh"
