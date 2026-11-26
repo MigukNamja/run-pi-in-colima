@@ -102,3 +102,11 @@ test("the reaper removes only stopped, aged proxies and networks", () => {
   assert.ok(calls.some((c) => c.args.join(" ") === "rm -f old"));
   assert.ok(!calls.some((c) => c.args.join(" ") === "rm -f live"));
 });
+
+test("an npm-routed start tells the container, returns the registry env, and never leaks a value", () => {
+  const { docker, calls } = fakeDocker();
+  const handle = startProxy({ ...base, docker, npm: true });
+  assert.equal(handle.npmRoute.env.npm_config_registry, "https://vitoproxy:8444/");
+  assert.ok(calls.find((c) => c.args[0] === "run").args.join(" ").includes("-e VITO_NPM_ROUTE=1"));
+  assert.equal(startProxy({ ...base, docker: fakeDocker().docker }).npmRoute, null);
+});
