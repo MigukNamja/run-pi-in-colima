@@ -5,6 +5,7 @@ import { runExport } from "./cezarlaunch-export.mjs";
 import { decideMode } from "./cezarlaunch-mode.mjs";
 import { runRepoSetup } from "./cezarlaunch-setup.mjs";
 import { writeGhConfig, writePiAuth } from "./cezarlaunch-piauth.mjs";
+import { renderPiAgent } from "./cezarlaunch-models.mjs";
 import { COCKPIT_PORT } from "../../../cezar-image/src/cezarimage/cezarimage-shared.mjs";
 import { CezarLaunchError, PUBLISH_LABEL, PUBLISH_LABEL_START, PUBLISH_MIN_AGE_MS } from "./cezarlaunch-shared.mjs";
 
@@ -55,12 +56,13 @@ function removeQuietly({ docker, names }) {
   }
 }
 
-export async function launchContainer({ sha, argv, runId, docker, withProxyCa, proxyOptions, home, forbidden, readdir, readFile, vitoRoot, cloneDir, gitConfig, port = COCKPIT_PORT, attach }) {
+export async function launchContainer({ sha, argv, runId, docker, withProxyCa, proxyOptions, home, forbidden, readdir, readFile, vitoRoot, cloneDir, gitConfig, port = COCKPIT_PORT, attach, renderModels = renderPiAgent }) {
   const tag = requireImage({ docker, sha });
   const mounts = [...dataMounts({ home, forbidden }), ...skillsMounts({ home, forbidden })];
   runExport({ docker, tag, home, readdir, readFile });
   const resolved = typeof proxyOptions === "function" ? await proxyOptions() : proxyOptions;
   writePiAuth({ home, grants: resolved.grants });
+  renderModels({ home, vitoRoot, grants: resolved.grants, notice: (m) => process.stderr.write(`vito: ${m}\n`) });
   writeGhConfig({ home, grants: resolved.grants, notice: (m) => process.stderr.write(`vito: ${m}\n`) });
   return withProxyCa({ runId, ...resolved }, async (handle) => {
     const { network, env, sandboxMount } = handle;
