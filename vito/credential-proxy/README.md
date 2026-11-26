@@ -41,7 +41,7 @@ The sandbox mount table (`test/fixtures/sandbox-mounts.txt`, from `mount | grep 
 ## Error modes
 
 - Keychain unavailable → the run refuses before any sandbox exists (`VitoProxyError`).
-- A `Basic` grant carries a required `username` (no colon); the proxy injects `Basic base64(username:secret)`, so one token can serve `github.com` git (`x-access-token`) beside `api.github.com` (Bearer). A binding may be a list: one grant per entry, the same secret. The sandbox sends `git -c http.extraHeader="Authorization: Basic placeholder"`.
+- A `Basic` grant carries a required `username` (no colon); the proxy injects `Basic base64(username:secret)`, so one token can serve `github.com` git (`x-access-token`) beside `api.github.com` (Bearer). The launcher gives every `basic` binding the username `x-access-token`. The sandbox sends `git -c http.extraHeader="Authorization: Basic placeholder"`.
 - A granted secret with no binding, or a request to a bound host with the wrong header or scheme → refused.
 
 ## Index

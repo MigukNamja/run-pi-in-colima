@@ -7,6 +7,7 @@ export const PROXY_IMAGE = "vito-proxy";
 export const PROXY_COMMAND = ["node", "src/vitoproxy/vitoproxy-main.mjs"];
 export const PROXY_BUILD = `docker build -t ${PROXY_IMAGE} -f vito/credential-proxy/image/Dockerfile vito/credential-proxy`;
 
+export const BASIC_USERNAME = "x-access-token";
 const SCHEMES = { bearer: "Bearer", basic: "Basic", raw: "" };
 
 export const forkTree = ({ env = {}, vitoRoot }) => resolve(env.VITO_CEZAR_TREE || join(vitoRoot, ".scratch", "cezar"));
@@ -77,6 +78,9 @@ export function resolveGrants({ requested = [], readFile, runCezar }) {
     throw new CezarLaunchError("cezar secrets resolve failed: a Keychain data key is required, the file key is refused");
   }
   const values = parseResolved(text, names);
-  return names.flatMap((name) => [bindings[name]].flat().map(({ hosts, header, scheme, username }) => (
-    { name, value: values[name], hosts, header, scheme: SCHEMES[scheme] ?? "", ...(username && { username }) })));
+  return names.map((name) => {
+    const { hosts, header, scheme } = bindings[name];
+    const grant = { name, value: values[name], hosts, header, scheme: SCHEMES[scheme] ?? "" };
+    return grant.scheme === "Basic" ? { ...grant, username: BASIC_USERNAME } : grant;
+  });
 }

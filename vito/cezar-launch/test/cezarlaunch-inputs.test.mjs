@@ -53,13 +53,13 @@ test("grants take bindings from the store file and the value from cezar secrets 
   assert.throws(() => resolveGrants({ requested: ["GH"], readFile: () => store, runCezar: () => { throw new Error("k"); } }), /Keychain/);
 });
 
-test("one secret with a binding list yields one grant per binding, carrying the Basic username", () => {
-  const doc = JSON.stringify({ secrets: { GH: { audiences: ["proxy"], binding: [
-    { hosts: ["api.github.com"], header: "Authorization", scheme: "bearer" },
-    { hosts: ["github.com"], header: "Authorization", scheme: "basic", username: "x-access-token" },
-  ] } } });
-  const grants = resolveGrants({ requested: ["GH"], readFile: () => doc, runCezar: () => "GH pat\n" });
-  assert.deepEqual(grants.map((g) => [g.hosts[0], g.scheme, g.username]), [["api.github.com", "Bearer", undefined], ["github.com", "Basic", "x-access-token"]]);
+test("a basic binding gets the x-access-token username, others get none", () => {
+  const doc = JSON.stringify({ secrets: {
+    API: { audiences: ["proxy"], binding: { hosts: ["api.github.com"], header: "Authorization", scheme: "bearer" } },
+    GIT: { audiences: ["proxy"], binding: { hosts: ["github.com"], header: "Authorization", scheme: "basic" } },
+  } });
+  const grants = resolveGrants({ requested: ["API", "GIT"], readFile: () => doc, runCezar: () => "API a\nGIT b\n" });
+  assert.deepEqual(grants.map((g) => [g.scheme, g.username]), [["Bearer", undefined], ["Basic", "x-access-token"]]);
 });
 
 function startRig() {
