@@ -26,12 +26,16 @@ function runArgs({ runId, image, command, caDir, logDir, now }) {
   ];
 }
 
+const LOOPBACK = "127.0.0.1,localhost,::1";
+
 export function sandboxEnv() {
   const url = `http://${NETWORK_ALIAS}:${PROXY_PORT}`;
   const ca = `${CA_DIR}/ca.crt`;
   return {
     HTTPS_PROXY: url, HTTP_PROXY: url, https_proxy: url, http_proxy: url,
+    NODE_USE_ENV_PROXY: "1", NO_PROXY: LOOPBACK, no_proxy: LOOPBACK,
     NODE_EXTRA_CA_CERTS: ca, SSL_CERT_FILE: ca, CURL_CA_BUNDLE: ca, GIT_SSL_CAINFO: ca, REQUESTS_CA_BUNDLE: ca,
+    npm_config_cafile: ca, NPM_CONFIG_CAFILE: ca,
   };
 }
 

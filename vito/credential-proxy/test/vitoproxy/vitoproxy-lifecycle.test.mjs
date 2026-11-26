@@ -52,6 +52,19 @@ test("the CA is mounted read-only and the log directory is not given to the sand
   assert.equal(sandboxEnv().HTTPS_PROXY, "http://vitoproxy:3128");
 });
 
+test("every client in the sandbox is told to use the proxy and trust the per-run CA", () => {
+  const env = sandboxEnv();
+  assert.equal(env.NODE_USE_ENV_PROXY, "1");
+  for (const k of ["NO_PROXY", "no_proxy"]) {
+    assert.equal(env[k], "127.0.0.1,localhost,::1");
+    assert.ok(!env[k].includes("vitoproxy"));
+  }
+  for (const k of ["NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "GIT_SSL_CAINFO", "npm_config_cafile", "NPM_CONFIG_CAFILE"]) {
+    assert.equal(env[k], env.SSL_CERT_FILE, k);
+  }
+  assert.equal(env.SSL_CERT_FILE, "/ca/ca.crt");
+});
+
 test("a run without a command or without granted secrets refuses before touching docker", () => {
   const { docker, calls } = fakeDocker();
   assert.throws(() => startProxy({ ...base, docker, command: [] }), /command/);

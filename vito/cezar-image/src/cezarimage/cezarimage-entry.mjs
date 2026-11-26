@@ -1,6 +1,6 @@
 import { statSync, readFileSync } from "node:fs";
 import { spawn } from "node:child_process";
-import { COCKPIT_ENTRY, CezarImageError, HANDOFF_ENV, HANDOFF_PATH, KEY_ENV_PATTERN } from "./cezarimage-shared.mjs";
+import { COCKPIT_ENTRY, COCKPIT_FLAGS, CezarImageError, HANDOFF_ENV, HANDOFF_PATH, KEY_ENV_PATTERN } from "./cezarimage-shared.mjs";
 
 export function checkHandoff({ env, stat, read, path = HANDOFF_PATH }) {
   const offending = Object.keys(env).filter((k) => KEY_ENV_PATTERN.test(k));
@@ -28,7 +28,8 @@ export function checkHandoff({ env, stat, read, path = HANDOFF_PATH }) {
 
 export function startCockpit({ argv, env, stat = statSync, read = (p) => readFileSync(p, "utf8"), launch = spawn }) {
   const path = checkHandoff({ env, stat, read });
-  return launch("node", [COCKPIT_ENTRY, "serve", ...argv], { stdio: "inherit", env: { ...env, [HANDOFF_ENV]: path } });
+  const { CEZ_REMOTE: _remote, ...rest } = env;
+  return launch("node", [COCKPIT_ENTRY, "serve", ...argv, ...COCKPIT_FLAGS], { stdio: "inherit", env: { ...rest, [HANDOFF_ENV]: path } });
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
