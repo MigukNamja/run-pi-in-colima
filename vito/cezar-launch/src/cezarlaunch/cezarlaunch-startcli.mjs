@@ -9,6 +9,7 @@ import { startCockpit } from "./cezarlaunch-start.mjs";
 import { forkTree, resolveSha, resolveGrants, proxyDefaults } from "./cezarlaunch-inputs.mjs";
 import { decideMode, detectSandbox } from "./cezarlaunch-mode.mjs";
 import { acquireStartLock, ensureImage, ensureProxyImage, requireCleanFork, sweepWorkDirs } from "./cezarlaunch-guard.mjs";
+import { requireKeyringPackage } from "./cezarlaunch-keyring.mjs";
 import { buildImage } from "../../../cezar-image/src/cezarimage/cezarimage-build.mjs";
 
 const USAGE = "usage: launch.sh start <repo> [--sha <fork-sha>] [--proxy-options <file>] [--grant <secret>]...";
@@ -48,7 +49,7 @@ export function defaultProxyOptions({ docker, dockerAt, log, home, runId, tree, 
   };
 }
 
-export async function startMain({ argv, platform = process.platform, env = process.env, exists = nodeFs.existsSync, fs = nodeFs, home = homedir(), vitoRoot = resolve(import.meta.dirname, "../../../.."), loadProxy = loadProxyFile, withProxyCa = realWithProxyCa, docker = run("docker"), git = run("git"), hostRun = run("node"), now = Date.now, log = (m) => process.stderr.write(`${m}\n`), build, dockerAt, lock = acquireStartLock }) {
+export async function startMain({ argv, platform = process.platform, env = process.env, exists = nodeFs.existsSync, fs = nodeFs, home = homedir(), vitoRoot = resolve(import.meta.dirname, "../../../.."), loadProxy = loadProxyFile, withProxyCa = realWithProxyCa, docker = run("docker"), git = run("git"), hostRun = run("node"), now = Date.now, log = (m) => process.stderr.write(`${m}\n`), build, dockerAt, lock = acquireStartLock, arch = process.arch, keyringResolves }) {
   decideMode({ platform, inSandbox: detectSandbox({ env, exists }), requested: "container" });
   const { repo, sha: given, proxyFile, grants } = parseStart(argv, env);
   const tree = forkTree({ env, vitoRoot });
@@ -59,6 +60,7 @@ export async function startMain({ argv, platform = process.platform, env = proce
   try {
     sweepWorkDirs({ home, repo, fs, log });
     requireCleanFork({ tree, git });
+    requireKeyringPackage({ tree, platform, arch, resolves: keyringResolves });
     const tag = ensureImage({ docker, sha, tree, build: buildCockpit, log });
     const runId = `r${now()}`;
     const proxyOptions = proxyFile ? () => loadProxy({ file: resolve(proxyFile), docker }) : defaultProxyOptions({ docker, dockerAt: buildProxy, log, home, runId, tree, grants, fs, hostRun });
