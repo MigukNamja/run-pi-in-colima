@@ -5,6 +5,8 @@ export const LAUNCHER_COMMAND = "bash vito/cezar-launch/launch.sh";
 export const DATA_TARGET = STATE_DIR;
 export const PI_AGENT_DIR = `${STATE_DIR}/pi-agent`;
 
+export const GH_CONFIG_DIR = `${STATE_DIR}/gh`;
+
 export const CONTAINER_UID = 10001;
 
 export const PUBLISH_LABEL = "runpi.vito-launch.publish";

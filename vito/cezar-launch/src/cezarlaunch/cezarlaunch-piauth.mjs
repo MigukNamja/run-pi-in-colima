@@ -15,3 +15,18 @@ export function writePiAuth({ home, grants, fs = nodeFs }) {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   fs.writeFileSync(join(dir, "auth.json"), `${JSON.stringify(auth, null, 2)}\n`, { mode: 0o600 });
 }
+
+export const GH_API_HOST = "api.github.com";
+
+export function ghHostsYml(grants = []) {
+  if (!grants.some((g) => g.hosts?.includes(GH_API_HOST))) return null;
+  return `github.com:\n    oauth_token: ${PLACEHOLDER}\n    user: vito\n    git_protocol: https\n`;
+}
+
+export function writeGhConfig({ home, grants, fs = nodeFs }) {
+  const yml = ghHostsYml(grants);
+  if (yml === null) return;
+  const dir = join(home, ".cezar", "cockpit", "gh");
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(join(dir, "hosts.yml"), yml, { mode: 0o600 });
+}

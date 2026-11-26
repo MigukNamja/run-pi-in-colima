@@ -20,3 +20,28 @@ test("with no pi provider granted nothing is written", () => {
   const fs = { mkdirSync: () => assert.fail("mkdir"), writeFileSync: () => assert.fail("write") };
   writePiAuth({ home: "/Users/m", grants: [{ name: "GH_TOKEN" }], fs });
 });
+
+import { ghHostsYml, writeGhConfig } from "../src/cezarlaunch/cezarlaunch-piauth.mjs";
+
+const ghGrant = { name: "GH_RO", hosts: ["api.github.com"] };
+
+test("a grant bound to api.github.com yields a placeholder hosts.yml with no token-valid content", () => {
+  const yml = ghHostsYml([ghGrant]);
+  assert.match(yml, /oauth_token: placeholder/);
+  assert.ok(!/ghp_|github_pat_|gho_/.test(yml));
+});
+
+test("no api.github.com binding, no gh config", () => {
+  assert.equal(ghHostsYml([{ name: "X", hosts: ["github.com"] }]), null);
+  const fs = { mkdirSync: () => assert.fail("mkdir"), writeFileSync: () => assert.fail("write") };
+  writeGhConfig({ home: "/Users/m", grants: [{ name: "X", hosts: ["example.com"] }], fs });
+});
+
+test("hosts.yml lands in the data mount's gh directory, owner-only", () => {
+  const calls = [];
+  const fs = { mkdirSync: (...a) => calls.push(["mkdir", ...a]), writeFileSync: (...a) => calls.push(["write", ...a]) };
+  writeGhConfig({ home: "/Users/m", grants: [ghGrant], fs });
+  assert.equal(calls[0][1], "/Users/m/.cezar/cockpit/gh");
+  assert.equal(calls[1][1], "/Users/m/.cezar/cockpit/gh/hosts.yml");
+  assert.equal(calls[1][3].mode, 0o600);
+});

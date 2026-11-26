@@ -4,7 +4,7 @@ import { dataMounts } from "./cezarlaunch-mounts.mjs";
 import { runExport } from "./cezarlaunch-export.mjs";
 import { decideMode } from "./cezarlaunch-mode.mjs";
 import { runRepoSetup } from "./cezarlaunch-setup.mjs";
-import { writePiAuth } from "./cezarlaunch-piauth.mjs";
+import { writeGhConfig, writePiAuth } from "./cezarlaunch-piauth.mjs";
 import { COCKPIT_PORT } from "../../../cezar-image/src/cezarimage/cezarimage-shared.mjs";
 import { CezarLaunchError, PUBLISH_LABEL, PUBLISH_LABEL_START, PUBLISH_MIN_AGE_MS } from "./cezarlaunch-shared.mjs";
 
@@ -53,6 +53,7 @@ export async function launchContainer({ sha, argv, runId, docker, withProxyCa, p
   runExport({ docker, tag, home, readdir, readFile });
   const resolved = typeof proxyOptions === "function" ? await proxyOptions() : proxyOptions;
   writePiAuth({ home, grants: resolved.grants });
+  writeGhConfig({ home, grants: resolved.grants });
   return withProxyCa({ runId, ...resolved }, async (handle) => {
     const { network, env, sandboxMount } = handle;
     const pubNetwork = `vito-pub-${runId}`;

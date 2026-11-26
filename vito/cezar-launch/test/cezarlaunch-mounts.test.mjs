@@ -42,3 +42,11 @@ test("the agent's clone is the cockpit's writable workdir, at the path repo setu
   assert.ok(args.includes("/Users/m/cezar-work/r/clone:/work/clone:rw"));
   assert.equal(args[args.indexOf("-w") + 1], "/work/clone");
 });
+
+test("gh's config directory is named explicitly on the data mount, never derived from HOME", () => {
+  const args = createArgs({
+    name: "n", tag: "t", network: "net", proxyEnv: {},
+    caMount: "/tmp/ca:/ca:ro", dataMounts: dataMounts({ home: "/Users/m" }),
+  });
+  assert.ok(args.includes("GH_CONFIG_DIR=/state/gh"));
+});
