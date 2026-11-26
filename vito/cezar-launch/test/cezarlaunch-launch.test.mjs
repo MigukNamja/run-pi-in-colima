@@ -44,6 +44,15 @@ test("the cockpit joins the run's proxy network with the CA read-only and the ex
   assert.ok(create.includes("CEZ_HOME=/state"));
 });
 
+test("the only published port is the cockpit's, on the Mac's loopback", async () => {
+  const r = rig();
+  await r.run();
+  const create = r.calls.find((a) => a[0] === "create");
+  const published = create.flatMap((a, i) => (a === "-p" || a === "--publish" || a === "-P" || a.startsWith("--publish=") ? [create[i + 1] ?? a] : []));
+  assert.deepEqual(published, ["127.0.0.1:4321:4321"]);
+  assert.ok(!create.includes("--network=host") && create[create.indexOf("--network") + 1] === "vito-net-r1");
+});
+
 test("the export runs after the image check and before the proxy and the cockpit, on every launch", async () => {
   const r = rig();
   await r.run();

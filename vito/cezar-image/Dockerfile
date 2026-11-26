@@ -22,7 +22,7 @@ RUN case "$PI_CLI_PKG" in @*/*@[0-9]*) ;; *) echo "PI_CLI_PKG must pin a version
   && npm install -g --no-audit --no-fund "$PI_CLI_PKG" \
   && bash /opt/image/image-install.sh
 COPY --from=build /src /opt/cezar
-COPY src/cezarimage/cezarimage-entry.mjs src/cezarimage/cezarimage-shared.mjs /opt/entry/
+COPY src/cezarimage/cezarimage-entry.mjs src/cezarimage/cezarimage-forward.mjs src/cezarimage/cezarimage-shared.mjs /opt/entry/
 RUN useradd -m -u 10001 cezar && mkdir -p /work && chown cezar /work
 USER cezar
 WORKDIR /work

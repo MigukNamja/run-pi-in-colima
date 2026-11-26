@@ -17,7 +17,7 @@ The host launcher decides how Cezar starts: bare inside a sandbox (`tui.sh`, `af
 - `cezarlaunch-mounts.mjs`: `dataMounts({home, forbidden})` renders the single `-v` string and refuses an overlap with `~/.colima`, `~/Library/Keychains` or a caller-named root.
 - `cezarlaunch-image.mjs`: `imageTag(sha)`, `requireImage({docker, sha})` refuses an absent image or a label other than the pinned sha; it never builds.
 - `cezarlaunch-export.mjs`: `snapshotSecrets`, `exportArgs`, `runExport`, `EXPORT_SCRIPT`.
-- `cezarlaunch-args.mjs`: `createArgs(...)` renders `docker create` (non-root, read-only root, no capabilities, network, proxy env, `CEZ_HOME`, `CEZ_SECRETS_EXPORT`, CA and data mounts; no key mount).
+- `cezarlaunch-args.mjs`: `createArgs(...)` renders `docker create` (non-root, read-only root, no capabilities, network, proxy env, `CEZ_HOME`, `CEZ_SECRETS_EXPORT`, CA and data mounts, and the one published port `-p 127.0.0.1:4321:4321`; no key mount).
 - `cezarlaunch-clone.mjs`: `cloneDir`, `seedArgs`, `ensureClone` give the agent its own clone at `~/cezar-work/<repo>/clone`. The Mac runs git only in the user's repo (`stash create`, a temporary `refs/vito/wip`, `bundle create`); the clone is written by a no-network container from the bundle, so the Mac never runs git inside it. Carried over: local branches, tags, the checked-out branch, tracked uncommitted changes as branch `vito/wip`. Not carried: untracked and ignored files, stashes, remotes, hooks, git config. An existing clone is left untouched.
 - `cezarlaunch-take.mjs`: `bundleArgs`, `fetchArgs`, `takeCommits` bring the agent's commits out. A no-network container (clone mounted read-only) writes `take.bundle`; the Mac runs `bundle verify` and a `fetch.fsckObjects` fetch into the user's own repo under `refs/vito/agent/{heads,tags}/*`, never inside the clone. A bundle carries no hooks or config.
 - `cezarlaunch-takecli.mjs`: `launch.sh take <repo> --sha <image sha>` runs `takeCommits` with the real docker and git, prints the `refs/vito/agent/*` refs fetched and the inspect/merge commands; refused (exit 1) when `~/cezar-work/<repo>/clone` does not exist.
@@ -41,4 +41,4 @@ The host launcher decides how Cezar starts: bare inside a sandbox (`tui.sh`, `af
 
 - **Story**: MigukNamja/run-pi-in-colima#1068; image in `vito/cezar-image/`, mounts rule from #1066.
 - **Tests**: `test/cezarlaunch-*.test.mjs`, offline only.
-- **Not built**: a live start and publishing the cockpit port. The grant must include a GitHub-bound secret for the npm route (`wantsNpmRoute`), else repo setup refuses.
+- **Not built**: a live start (the published port is pinned offline only). The grant must include a GitHub-bound secret for the npm route (`wantsNpmRoute`), else repo setup refuses.
