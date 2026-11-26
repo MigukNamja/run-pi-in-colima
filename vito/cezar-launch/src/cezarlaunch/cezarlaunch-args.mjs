@@ -1,8 +1,8 @@
 import { COCKPIT_PORT, EXPORT_ENV, EXPORT_PATH, FORWARDER_ENTRY } from "../../../cezar-image/src/cezarimage/cezarimage-shared.mjs";
-import { CONTAINER_UID, DATA_TARGET, PUBLISH_LABEL, PUBLISH_LABEL_START } from "./cezarlaunch-shared.mjs";
+import { CONTAINER_UID, DATA_TARGET, PI_AGENT_DIR, PUBLISH_LABEL, PUBLISH_LABEL_START } from "./cezarlaunch-shared.mjs";
 
 export function createArgs({ name, tag, network, proxyEnv, caMount, dataMounts, argv = [] }) {
-  const env = Object.entries({ ...proxyEnv, CEZ_HOME: DATA_TARGET, [EXPORT_ENV]: EXPORT_PATH }).flatMap(([k, v]) => ["-e", `${k}=${v}`]);
+  const env = Object.entries({ ...proxyEnv, CEZ_HOME: DATA_TARGET, PI_CODING_AGENT_DIR: PI_AGENT_DIR, [EXPORT_ENV]: EXPORT_PATH }).flatMap(([k, v]) => ["-e", `${k}=${v}`]);
   return [
     "create", "--name", name, "--network", network,
     "--user", String(CONTAINER_UID),

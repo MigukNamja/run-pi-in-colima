@@ -24,3 +24,12 @@ test("a data volume that overlaps a forbidden root is refused", () => {
   assert.throws(() => dataMounts({ home: "/Users/m", forbidden: ["/Users/m/.cezar/cockpit/sub"] }), /overlaps/);
   assert.throws(() => dataMounts({ home: "/Users/m", forbidden: ["/Users/m"] }), /overlaps/);
 });
+
+test("pi's agent directory is named explicitly under the writable /tmp, never derived from HOME", () => {
+  const args = createArgs({
+    name: "n", tag: "t", network: "net", proxyEnv: {},
+    caMount: "/tmp/ca:/ca:ro", dataMounts: dataMounts({ home: "/Users/m" }),
+  });
+  assert.ok(args.includes("PI_CODING_AGENT_DIR=/tmp/pi-agent"));
+  assert.ok(!args.some((a) => a.startsWith("/home/")));
+});
