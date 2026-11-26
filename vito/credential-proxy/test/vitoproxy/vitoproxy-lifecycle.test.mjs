@@ -55,6 +55,7 @@ test("the CA is mounted read-only and the log directory is not given to the sand
 test("every client in the sandbox is told to use the proxy and trust the per-run CA", () => {
   const env = sandboxEnv();
   assert.equal(env.NODE_USE_ENV_PROXY, "1");
+  assert.equal(env.NODE_OPTIONS, "--disable-warning=UNDICI-EHPA");
   for (const k of ["NO_PROXY", "no_proxy"]) {
     assert.equal(env[k], "127.0.0.1,localhost,::1");
     assert.ok(!env[k].includes("vitoproxy"));

@@ -35,7 +35,7 @@ export function sandboxEnv() {
   const ca = `${CA_DIR}/ca.crt`;
   return {
     HTTPS_PROXY: url, HTTP_PROXY: url, https_proxy: url, http_proxy: url,
-    NODE_USE_ENV_PROXY: "1", NO_PROXY: LOOPBACK, no_proxy: LOOPBACK,
+    NODE_USE_ENV_PROXY: "1", NODE_OPTIONS: "--disable-warning=UNDICI-EHPA", NO_PROXY: LOOPBACK, no_proxy: LOOPBACK,
     NODE_EXTRA_CA_CERTS: ca, SSL_CERT_FILE: ca, CURL_CA_BUNDLE: ca, GIT_SSL_CAINFO: ca, REQUESTS_CA_BUNDLE: ca,
     npm_config_cafile: ca, NPM_CONFIG_CAFILE: ca,
   };
