@@ -52,7 +52,7 @@ test("gh's config directory is named explicitly on the data mount, never derived
 });
 
 test("the host's ~/.agents/skills is mounted read-only at the cockpit user's home, live", () => {
-  const m = skillsMounts({ home: "/Users/m", isDir: () => true });
+  const m = skillsMounts({ home: "/Users/m", isDir: () => true, real: (p) => p });
   assert.deepEqual(m, ["/Users/m/.agents/skills:/home/cezar/.agents/skills:ro"]);
   const args = createArgs({ name: "n", tag: "t", network: "net", proxyEnv: {}, caMount: "/tmp/ca:/ca:ro", dataMounts: [...dataMounts({ home: "/Users/m" }), ...m] });
   const vs = args.flatMap((a, i) => (args[i - 1] === "-v" ? [a] : []));
@@ -61,5 +61,6 @@ test("the host's ~/.agents/skills is mounted read-only at the cockpit user's hom
 
 test("no host skills directory means no skills mount, and one overlapping a forbidden root is refused", () => {
   assert.deepEqual(skillsMounts({ home: "/Users/m", isDir: () => false }), []);
-  assert.throws(() => skillsMounts({ home: "/Users/m", isDir: () => true, forbidden: ["/Users/m/.agents"] }), /overlaps/);
+  assert.throws(() => skillsMounts({ home: "/Users/m", isDir: () => true, real: (p) => p, forbidden: ["/Users/m/.agents"] }), /overlaps/);
+  assert.throws(() => skillsMounts({ home: "/Users/m", isDir: () => true, real: (p) => (p.endsWith(".agents/skills") ? "/Users/m/.cezar/secrets" : p) }), /overlaps/);
 });
