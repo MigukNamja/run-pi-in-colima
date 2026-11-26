@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 
 export const ROOT = resolve(import.meta.dirname, "..");
 export const INSTALL = join(ROOT, "vito/cezar/install.sh");
+export const IMAGE_INSTALL = join(ROOT, "vito/cezar/image-install.sh");
 
 const read = (p) => readFileSync(join(ROOT, p), "utf8");
 export const PINS = {

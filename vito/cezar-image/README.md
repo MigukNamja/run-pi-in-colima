@@ -5,7 +5,7 @@ The Cezar image is the one way Cezar (the cezar-fork, branch `vito`) runs on the
 ## What crosses the seam
 
 - **Fork → build**: a full 40-hex commit sha on `vito` and a clean checkout whose HEAD is that sha. The build exports exactly that commit with `git archive` into a temp context, so no `.git`, no untracked file and no working-tree edit can enter a layer.
-- **Build → image**: the fork's own `npm run build` runs in a build stage; the runtime stage holds the built tree under `/opt/cezar`, a non-root user (`cezar`, uid 10001) and the entry. The image is labelled `runpi.cezar-image.sha=<sha>` and tagged `vito-cezar:<sha12>`.
+- **Build → image**: both stages are `node:22-bookworm` (glibc; Alpine was dropped because repowise's native wheels and the glibc-only gitleaks/gh packages are proven on Debian, not musl). The fork's own `npm run build` runs in the build stage; the runtime stage adds `bash`, `git`, `jq`, `gh` (the official apt repo), `pi` (`npm install -g`, version-pinned) and, through `vito/cezar/image-install.sh`, `gitleaks` and `repowise`; it holds the built tree under `/opt/cezar`, a non-root user (`cezar`, uid 10001) and the entry. The image is labelled `runpi.cezar-image.sha=<sha>` and tagged `vito-cezar:<sha12>`.
 - **Launcher → container**: the data key arrives only as a mode-0600 file at `/run/vito-handoff/data-key` that the launcher mounts at run time. Never env, argv or a file in the image. The launcher is #1068.
 
 ## Interface
@@ -15,7 +15,8 @@ The Cezar image is the one way Cezar (the cezar-fork, branch `vito`) runs on the
 - `cezarimage-plan.mjs`: `requirePinnedSha(sha)`, `requireCleanTree({head, porcelain, sha})`, `buildArgs({sha, contextDir, tag})` returns the `docker build` argv (build arg, label, tag).
 - `cezarimage-build.mjs`: `prepareContext` and `buildImage({tree, sha, tag, docker, git, run})`; docker, git and the archive step are injected, and the context is removed in a `finally`.
 - `cezarimage-entry.mjs`: `checkHandoff` and `startCockpit`, the container entrypoint: it refuses an env var named like a key, token, secret or password, then a missing, loose or empty handoff, then a handoff that is not a 32-byte base64 key, then starts `cezar serve` with `CEZ_HANDOFF_FILE` naming the handoff path (a path, never the key); the fork's cockpit reads it once into memory and drops the variable.
-- `Dockerfile`: two stages, copying only the pinned checkout and the two entry sources; the build is not run offline.
+- `cezarimage-pins.mjs`: `readPins({repoRoot, run})` reads the pi package, gitleaks version and digests, and repowise version from the repo's own pin files (`bin/lib/gitleakspin.sh`, `repowisepin.sh`, `pimirror.sh`); `requirePins` refuses an empty pin or a `PI_CLI_PKG` without `@<version>`. They reach docker as `--build-arg`s, and the Dockerfile carries no literal.
+- `Dockerfile`: two stages, copying only the pinned checkout, the entry sources and `image/` (`vito/cezar/image-install.sh` + `vito/cezar/lib/tools.sh`, the image-build half of the old `install.sh`); the build is not run offline. `vito/cezar/install.sh` is now the repo-setup half only (workflow, libraries, `--check`) and the one T9 runs.
 
 ## Invariants
 

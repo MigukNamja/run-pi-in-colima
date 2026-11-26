@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isolatedPath, makeFixture, run, stub } from "./cezarinstall-fixture.mjs";
+import { spawnSync } from "node:child_process";
+import { IMAGE_INSTALL, INSTALL, PINS, ROOT, isolatedPath, makeFixture, run, stub } from "./cezarinstall-fixture.mjs";
 
 function withNpm(fx) {
   const log = join(fx.base, "npm.log");
@@ -54,14 +55,59 @@ test("--check never writes: no workflow copy, no npm", () => {
   assert.ok(!existsSync(log));
 });
 
-test("a missing gitleaks is fetched, sha256-checked, and a bad digest installs nothing", () => {
+test("install never fetches tools: a missing gitleaks stays a gap and curl is not called", () => {
   const fx = makeFixture();
   withNpm(fx);
   rmSync(join(fx.bin, "gitleaks"));
-  stub(fx.bin, "curl", 'while [ "$#" -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done; echo not-a-tarball > "$out"');
+  const log = join(fx.base, "curl.log");
+  stub(fx.bin, "curl", `echo "$@" >> "${log}"`);
   const r = run(fx, [], { PATH: isolatedPath(fx) });
   assert.equal(r.status, 1);
-  assert.match(r.err, /gitleaks download or sha256 check failed/);
-  assert.ok(!existsSync(join(fx.bin, "gitleaks")));
+  assert.ok(!existsSync(log));
   assert.match(r.out, /missing\s+gitleaks/);
+});
+
+function imageRun(fx, env = {}) {
+  const clean = { ...process.env };
+  return spawnSync("/bin/bash", [IMAGE_INSTALL], {
+    encoding: "utf8",
+    env: { ...clean, PATH: isolatedPath(fx), CEZAR_BIN_DIR: fx.bin, GITLEAKS_VERSION: PINS.gitleaks, GITLEAKS_SHA256_X64: "0".repeat(64), GITLEAKS_SHA256_ARM64: "0".repeat(64), RW_VERSION: PINS.repowise, ...env },
+  });
+}
+
+test("image-install fetches gitleaks sha256-checked and a bad digest installs nothing", () => {
+  const fx = makeFixture();
+  rmSync(join(fx.bin, "gitleaks"));
+  rmSync(join(fx.bin, "repowise"));
+  stub(fx.bin, "curl", 'while [ "$#" -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done; echo not-a-tarball > "$out"');
+  const r = imageRun(fx);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /gitleaks download or sha256 check failed/);
+  assert.ok(!existsSync(join(fx.bin, "gitleaks")));
+});
+
+test("image-install refuses to run without its pins", () => {
+  const fx = makeFixture();
+  const r = imageRun(fx, { RW_VERSION: "" });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /RW_VERSION is not set/);
+});
+
+test("image-install passes when the tools already carry the pins", () => {
+  const fx = makeFixture();
+  const r = imageRun(fx);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /image tools ok/);
+});
+
+test("the split: install.sh holds no tool installer and image-install.sh holds no repo-setup", () => {
+  const install = readFileSync(INSTALL, "utf8");
+  const image = readFileSync(IMAGE_INSTALL, "utf8");
+  assert.doesNotMatch(install, /install_gitleaks|install_repowise/);
+  assert.doesNotMatch(readFileSync(join(ROOT, "vito/cezar/lib/setup.sh"), "utf8"), /install_gitleaks|install_repowise/);
+  assert.match(install, /install_workflow/);
+  assert.match(install, /install_libs/);
+  assert.match(image, /install_gitleaks/);
+  assert.match(image, /install_repowise/);
+  assert.doesNotMatch(image, /install_workflow|install_libs|TARGET/);
 });

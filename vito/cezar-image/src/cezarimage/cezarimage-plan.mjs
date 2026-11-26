@@ -1,3 +1,4 @@
+import { PIN_NAMES, requirePins } from "./cezarimage-pins.mjs";
 import { CezarImageError, IMAGE_NAME, SHA_LABEL } from "./cezarimage-shared.mjs";
 
 const FULL_SHA = /^[0-9a-f]{40}$/;
@@ -18,11 +19,13 @@ export function requireCleanTree({ head, porcelain, sha }) {
   }
 }
 
-export function buildArgs({ sha, contextDir, tag }) {
+export function buildArgs({ sha, contextDir, tag, pins }) {
   requirePinnedSha(sha);
+  requirePins(pins ?? {});
   return [
     "build",
     "--build-arg", `CEZAR_SHA=${sha}`,
+    ...PIN_NAMES.flatMap((name) => ["--build-arg", `${name}=${pins[name]}`]),
     "--label", `${SHA_LABEL}=${sha}`,
     "--tag", tag ?? `${IMAGE_NAME}:${sha.slice(0, 12)}`,
     contextDir,

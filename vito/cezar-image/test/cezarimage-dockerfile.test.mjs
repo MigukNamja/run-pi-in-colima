@@ -15,6 +15,7 @@ test("only the pinned checkout and the entry sources are copied in", () => {
   const copies = lines.filter((l) => /^COPY/.test(l)).map((l) => l.trim());
   assert.deepEqual(copies, [
     "COPY cezar/ ./",
+    "COPY image/ /opt/image/",
     "COPY --from=build /src /opt/cezar",
     "COPY src/cezarimage/cezarimage-entry.mjs src/cezarimage/cezarimage-shared.mjs /opt/entry/",
   ]);
@@ -22,7 +23,7 @@ test("only the pinned checkout and the entry sources are copied in", () => {
 
 test("the image runs as a non-root user through the entry", () => {
   assert.match(text, /^USER cezar$/m);
-  assert.match(text, /adduser -D -u 10001 cezar/);
+  assert.match(text, /useradd -m -u 10001 cezar/);
   assert.match(text, /^ENTRYPOINT \["node", "\/opt\/entry\/cezarimage-entry\.mjs"\]$/m);
 });
 
@@ -37,7 +38,28 @@ test("the src folder ships exactly the files the Dockerfile copies plus host-sid
     "cezarimage-build.mjs",
     "cezarimage-cli.mjs",
     "cezarimage-entry.mjs",
+    "cezarimage-pins.mjs",
     "cezarimage-plan.mjs",
     "cezarimage-shared.mjs",
   ]);
+});
+
+test("both stages share one glibc base and no stage is alpine", () => {
+  const froms = [...text.matchAll(/^FROM (\S+)/gm)].map((m) => m[1]);
+  assert.equal(froms.length, 2);
+  assert.equal(froms[0], froms[1]);
+  assert.doesNotMatch(text, /alpine|apk /);
+});
+
+test("the image installs bash, git, jq, gh, pi and runs the image-build part of the installer", () => {
+  for (const tool of ["bash", "git", "jq", "gh"]) assert.match(text, new RegExp(`\\b${tool}\\b`));
+  assert.match(text, /npm install -g .*"\$PI_CLI_PKG"/);
+  assert.match(text, /bash \/opt\/image\/image-install\.sh/);
+  assert.match(text, /PI_CLI_PKG must pin a version/);
+});
+
+test("the pins arrive as build args, never as literals", () => {
+  for (const name of ["PI_CLI_PKG", "GITLEAKS_VERSION", "GITLEAKS_SHA256_X64", "GITLEAKS_SHA256_ARM64", "RW_VERSION"]) {
+    assert.match(text, new RegExp(`^ARG ${name}$`, "m"));
+  }
 });
