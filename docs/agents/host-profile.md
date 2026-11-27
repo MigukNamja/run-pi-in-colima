@@ -1,5 +1,9 @@
 # The Mac host profile
 
+**In the Cezar sandbox (you are user `cezar`, workspace `/work/clone`): read only `/state/host-profile-cezar.md` and `/state/host-profile-cezar.json`, then stop reading this file.** The `.scratch/` folder does not exist there. If they are missing, say so and ask the human to run on the Mac: `HP_OUT="$HOME/.cezar/cockpit" zsh -f ~/.host-profile/host-profile.sh cezar /`. Write for zsh or bash 3.2.
+
+---
+
 Before writing any script the human will run on the Mac, or doing anything that touches the macOS host (paths, tools, versions, mounts, file exchange), read `.scratch/host-profile-tui.md` first. Use `host-profile-afk.md` or `host-profile-cezar.md` for those sandboxes, when present.
 
 It lists the Mac's OS, toolchains, Colima VM size, every mount with its mode, and the script and output handoff folders.
