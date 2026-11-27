@@ -22,6 +22,7 @@ When work requires steps only the human can run, hand over a **script**: **consu
 - State preconditions up front (directory, tools, credentials); create the bash script in `.scratch/` and have its output land in a logfile in `tmp/` the agent reads back.
 - **Prove the step is theirs, then fingerprint both machines** — the workspace is the host tree mounted rw (one git dir), so a step "on their Mac" is often already done here: `git log -1` first.
 - **Budget every handoff: ≤2 steps, ~1 minute of human time.** Longer procedures split into sequential handoffs (the next lands when the results come back) or become a `wizard` script. Completed steps are recorded on the ticket, never re-listed; the paste-back list is ≤6 items.
+- **Mac host:** before any script for the Mac, read `docs/agents/host-profile.md`.
 
 ## Merging in interactive sessions
 
@@ -52,10 +53,10 @@ Lead with a **plain-language framing** before any options: name the situation in
 
 ## Agent skills
 
-- **Issue tracker** — GitHub Issues on `MigukNamja/run-pi-in-colima`, via the `gh` CLI. A ticket's commits carry `#<n>: <what changed>` subjects and the launcher's closure parses them. Use `gh issue view #<n> --json title,body,comments` to read an issue. See `docs/agents/issue-tracker.md` for the straggler check and the triage labels.
-- **Domain docs** — single-context: one `GLOSSARY.md` at the repo root. See `docs/agents/domain.md`.
-- **Prompt prefix cost** — what one session's prompt prefix costs and what each lever would save: [`docs/agents/prefill.md`](docs/agents/prefill.md#the-lever-table).
-- **Architecture map** — `docs/architecture/domain-map.md` is the entry point. A service folder's `README.md` is authoritative over the map's summary; [`docs/architecture/host-tree.md`](docs/architecture/host-tree.md) and [`docs/architecture/scaffold-payload.md`](docs/architecture/scaffold-payload.md) carry the one-line purposes.
+- **Issue tracker** — GitHub Issues on `MigukNamja/run-pi-in-colima`, via the `gh` CLI. A ticket's commits carry `#<n>: <what changed>` subjects and the launcher's closure parses them. Use `gh issue view #<n> --json title,body,comments` to read. See `docs/agents/issue-tracker.md` for the straggler check and the triage labels.
+- **Domain docs** — `docs/agents/domain.md`
+- **Prompt prefix cost** — [`docs/agents/prefill.md`](docs/agents/prefill.md#the-lever-table).
+- **Architecture map** — `docs/architecture/domain-map.md` is the entry point. A service folder's `README.md` is authoritative over the map's summary.
 
 ## Exploratory work lives in `.scratch/`
 
@@ -66,7 +67,7 @@ Probes, recon scripts and throwaway experiments go in `.scratch/` (gitignored) �
 An AFK run may be in flight at any moment, so an interactive session must **not leave uncommitted tracked edits in the host main tree** when it idles or ends its turn: commit the work to a side branch, or `git stash push -m "<session> <what>"` before stepping away. The end-of-run sync (#188) merges into exactly this tree; git refuses a dirty one, and the run's commits stay stranded on `afk/staging` until a human repairs it.
 
 - **Never export `GIT_*` or run `.githooks/*` by hand**; rehearse a push only in a throwaway clone under `tmp/` ([`docs/agents/git-env.md`](docs/agents/git-env.md)).
-- **Self-check before stepping away**: `git status --porcelain --untracked-files=no` — empty output means launch-safe. Untracked or ignored scratch (`.scratch/`, `docs/research/`, `tmp/`) is exempt: the preflight and git's refusal trigger on **tracked** files only.
+- **Self-check before stepping away**: `git status --porcelain --untracked-files=no` — empty output means launch-safe. Untracked or ignored scratch (`.scratch/`, `/state/docs/research`, `docs/research/`, `/state/tmp/`, `tmp/`) is exempt: the preflight and git's refusal trigger on **tracked** files only.
 - **Never prune worktrees.** `git worktree prune` silently drops the registration of any worktree that will not stat (a sandbox restart does this), and its strand with it. Repair instead: `git worktree repair <path>`; `bash bin/afk-doctor.sh check worktrees` lists them.
 - **Create every side worktree with `bin/side-worktree.sh <name> [base]`** — it registers the worktree locked, on `work/<name>`, so no prune can drop it; a bare `git worktree add` needs `--lock`. Every worktree stays locked until `bin/worktree-rm.sh <path>` removes it.
 - **Prefer `git clone --local` into `.scratch/` to a linked worktree** (#995): nothing to prune; new tests use clones.
