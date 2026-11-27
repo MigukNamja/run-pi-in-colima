@@ -10,6 +10,11 @@ nodes:
     type: check
     command: 'export npm_config_cache="$PWD/tmp/npm-cache" && mkdir -p "$npm_config_cache" && npm ci --prefer-offline --no-audit --no-fund && mkdir -p tmp && b=$(git merge-base "$CEZ_BASE" HEAD 2>/dev/null || git merge-base "origin/$CEZ_BASE" HEAD 2>/dev/null) && [ -n "$b" ] && echo "$b" > tmp/fork.sha && rm -rf tmp/trusted && mkdir -p tmp/trusted && git archive "$b" afk-run/src | tar -x -C tmp/trusted && git show "$b:.github/scripts/humanonlygate.mjs" > tmp/humanonlygate.base.mjs && git show "$b:.github/scripts/human-only-paths.json" > tmp/human-only-paths.json && git show "$b:.github/scripts/dependency-surface.json" > tmp/dependency-surface.json || { echo "no fork point or install failed"; exit 2; }'
 
+  - id: ticket
+    name: Fetch the ticket text to tmp/ticket.md
+    type: check
+    command: 'n="${CEZ_GITHUB_NUMBER:-}"; mkdir -p tmp && [ -n "$n" ] && gh issue view "$n" --json title,body,comments --jq ''"# " + .title + "\n\n" + .body + ([.comments[].body | "\n\n---\n\n" + .] | join(""))'' > tmp/ticket.md && [ -s tmp/ticket.md ] || { rm -f tmp/ticket.md; echo "ticket ${n:-unknown}: could not fetch its text, refusing to run on nothing"; exit 2; }'
+
   - id: baseline
     name: Suite baseline (failing titles only)
     type: check
@@ -21,6 +26,7 @@ nodes:
     prompt: |
       {{task}}
 
+      The ticket text is the spec and lives in tmp/ticket.md; read it first.
       Read AGENTS.md, GLOSSARY.md and docs/agents/ first. Keep the change as small as the ticket allows.
       One ticket, one commit later; do not bundle. Never run gh. Never write code comments or TODOs.
       Verify on the ladder: the ticket's own tests, then `npm run verify` (change-scoped, never --all).
@@ -51,7 +57,7 @@ nodes:
     skill: code-review
     session: { continue: implement }
     prompt: |
-      Advisory review of the change against the ticket text as the spec, range = the run's fork point.
+      Advisory review of the change against the ticket text in tmp/ticket.md as the spec (pass its content to code-review as the supplied spec), range = the run's fork point.
       Its findings are input to you, not a verdict. Fix what it finds, re-run `npm run verify`, then leave exactly one commit on the branch (amend if one exists) with a subject starting `#<ticket number>: `. The fork point is in tmp/fork.sha.
 
   - id: committed
@@ -129,7 +135,9 @@ nodes:
 
 edges:
   - { from: start.next, to: deps }
-  - { from: deps.pass, to: baseline }
+  - { from: deps.pass, to: ticket }
+  - { from: ticket.pass, to: baseline }
+  - { from: ticket.fail, to: abandoned }
   - { from: deps.fail, to: abandoned }
   - { from: baseline.pass, to: implement }
   - { from: baseline.fail, to: abandoned }
