@@ -22,7 +22,7 @@ When work requires steps only the human can run, hand over a **script**: **consu
 - State preconditions up front (directory, tools, credentials); create the bash script in `.scratch/` and have its output land in a logfile in `tmp/` the agent reads back.
 - **Prove the step is theirs, then fingerprint both machines** — the workspace is the host tree mounted rw (one git dir), so a step "on their Mac" is often already done here: `git log -1` first.
 - **Budget every handoff: ≤2 steps, ~1 minute of human time.** Longer procedures split into sequential handoffs (the next lands when the results come back) or become a `wizard` script. Completed steps are recorded on the ticket, never re-listed; the paste-back list is ≤6 items.
-- **Mac host:** before any script for the Mac, read `docs/agents/host-profile.md`. In the Cezar sandbox the profile is `/state/host-profile-cezar.md` and `.json`, never `host-profile-tui`.
+- **Mac host:** in the Cezar sandbox, before any script for the Mac or any step touching the macOS host, read `/state/host-profile-cezar.md` and `/state/host-profile-cezar.json` and nothing else about the host; if absent, ask the human to run `HP_OUT="$HOME/.cezar/cockpit" zsh -f ~/.host-profile/host-profile.sh cezar /` on the Mac. Everywhere else, read `docs/agents/host-profile.md`.
 
 ## Merging in interactive sessions
 
