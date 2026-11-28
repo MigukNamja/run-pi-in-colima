@@ -8,7 +8,7 @@ nodes:
   - id: ticket
     name: Fetch the ticket text to tmp/ticket.md
     type: check
-    command: 'n="${CEZ_GITHUB_NUMBER:-}"; [ -n "$n" ] || { echo "ticket: no ticket number (CEZ_GITHUB_NUMBER is unset), this run has no linked GitHub issue (a goal typed as #<n> is not linked); relaunch it from the issue in the cockpit's GitHub tab, refusing to run on nothing"; exit 2; }; mkdir -p tmp && gh issue view "$n" --json title,body,comments --jq ''"# " + .title + "\n\n" + .body + ([.comments[].body | "\n\n---\n\n" + .] | join(""))'' > tmp/ticket.md 2> tmp/ticket.err || { echo "ticket $n: gh issue view failed:"; tail -n 40 tmp/ticket.err; rm -f tmp/ticket.md; exit 2; }; [ -s tmp/ticket.md ] || { rm -f tmp/ticket.md; echo "ticket $n: could not fetch its text, refusing to run on nothing"; exit 2; }'
+    command: 'n="${CEZ_GITHUB_NUMBER:-}"; [ -n "$n" ] || { echo "ticket: no ticket number (CEZ_GITHUB_NUMBER is unset), this run has no linked GitHub issue (a goal typed as #<n> is not linked); relaunch it from the issue in the GitHub tab of the cockpit, refusing to run on nothing"; exit 2; }; mkdir -p tmp && gh issue view "$n" --json title,body,comments --jq ''"# " + .title + "\n\n" + .body + ([.comments[].body | "\n\n---\n\n" + .] | join(""))'' > tmp/ticket.md 2> tmp/ticket.err || { echo "ticket $n: gh issue view failed:"; tail -n 40 tmp/ticket.err; rm -f tmp/ticket.md; exit 2; }; [ -s tmp/ticket.md ] || { rm -f tmp/ticket.md; echo "ticket $n: could not fetch its text, refusing to run on nothing"; exit 2; }'
 
   - id: deps
     name: Install

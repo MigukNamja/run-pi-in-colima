@@ -46,9 +46,18 @@ test("afk-ticket.yaml fetches the ticket to tmp/ticket.md before implement and b
   assert.match(node("ticket"), /gh issue view "\$n"[^\n]*> tmp\/ticket\.md/);
   assert.match(node("ticket"), /refusing to run on nothing/);
   assert.match(node("ticket"), /no ticket number \(CEZ_GITHUB_NUMBER is unset\)/);
-  assert.match(node("ticket"), /a goal typed as #<n> is not linked\); relaunch it from the issue in the cockpit's GitHub tab/);
+  assert.match(node("ticket"), /a goal typed as #<n> is not linked\); relaunch it from the issue in the GitHub tab of the cockpit/);
   assert.match(node("ticket"), /gh issue view failed:"; tail -n 40 tmp\/ticket\.err/);
   assert.doesNotMatch(node("ticket"), /npm ci/);
   assert.match(node("implement"), /tmp\/ticket\.md/);
   assert.match(node("review"), /tmp\/ticket\.md/);
+});
+
+test("every single-quoted scalar in afk-ticket.yaml closes only at its line end", () => {
+  for (const [i, line] of yaml.split("\n").entries()) {
+    const m = line.match(/^\s*(?:- )?[\w]+: '(.*)$/);
+    if (!m) continue;
+    const body = m[1].replace(/''/g, "");
+    assert.equal(body.indexOf("'"), body.length - 1, `line ${i + 1}: a bare ' ends the string early`);
+  }
 });
