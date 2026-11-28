@@ -27,7 +27,7 @@ test("dry-run start on a ready host passes and changes nothing", () => {
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /ok {3}docker reachable/);
   assert.match(r.stdout, /would run: bash .*start \./);
-  assert.match(r.stdout, /not checked: image, keychain and secrets, clean fork tree, lease, port/);
+  assert.match(r.stdout, /not checked: image, keychain and secrets/);
   assert.match(r.stdout, /a live start is not proven/);
   assert.ok(!existsSync(join(f.dir, "launch.args")));
   assert.ok(!existsSync(join(f.dir, "state")));
@@ -128,7 +128,7 @@ test("dry-run status reports the exit codes it would give and writes nothing", (
   const f = fixture();
   const r = f.run("status --dry-run");
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /exit 0 if running, 3 if stopped/);
+  assert.match(r.stdout, /exit 0 running, 3 stopped, 1 inconsistent/);
   assert.ok(!existsSync(join(f.dir, "state")));
   f.cleanup();
 });
@@ -139,6 +139,7 @@ test("dry-run attach fails when stopped and passes with a cockpit container", ()
   assert.equal(stopped.status, 4);
   assert.match(stopped.stdout, /attach would exit 3/);
   f.run("start");
+  writeFileSync(join(f.dir, "running"), "");
   assert.equal(f.run("attach --dry-run").status, 4);
   writeFileSync(join(f.dir, "running"), "vito-cezar-r123\n");
   const ready = f.run("attach --dry-run");

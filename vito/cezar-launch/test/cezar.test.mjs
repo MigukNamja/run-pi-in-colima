@@ -22,8 +22,8 @@ test("status is 0 while running, 3 after stop", () => {
   f.run("start");
   const up = f.run("status");
   assert.equal(up.status, 0);
-  assert.match(up.stdout, /running pid \d+/);
-  assert.match(up.stdout, /port 127\.0\.0\.1:4321/);
+  assert.match(up.stdout, /launcher running pid \d+/);
+  assert.match(up.stdout, /port 127\.0\.0\.1:\d+ answering/);
   assert.equal(f.run("stop").status, 0);
   assert.equal(f.run("status").status, 3);
   f.cleanup();

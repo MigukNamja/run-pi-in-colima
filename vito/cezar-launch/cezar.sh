@@ -10,11 +10,12 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 LAUNCH="${CEZAR_LAUNCH:-$ROOT/vito/cezar-launch/launch.sh}"
 PROC_PATTERN="${CEZAR_PROC_PATTERN:-cezarlaunch-cli}"
 STOP_WAIT="${CEZAR_STOP_WAIT:-60}"
-START_WAIT="${CEZAR_START_WAIT:-2}"
 PORT="${CEZAR_PORT:-4321}"
 LEASE_DIR="${CEZAR_LEASE_DIR:-$HOME/.cezar/cockpit/runtime/cockpits}"
 DEFAULT_GRANTS="GH_GIT_COLIMA ANTHROPIC_API_KEY GH_API GREENPT_API_KEY TENSORX_API_KEY SPLASH_API_KEY"
 
+. "$HERE/cezar-preflight.sh"
+. "$HERE/cezar-ready.sh"
 . "$HERE/cezar-help.sh"
 . "$HERE/cezar-dry.sh"
 
@@ -83,6 +84,11 @@ cmd_start() {
     return 0
   fi
   rm -f "$PIDFILE"
+  local refusal
+  if ! refusal="$(preflight_failure)"; then
+    echo "cezar start refused: $refusal" >&2
+    return 1
+  fi
   mkdir -p "$STATE_DIR"
   all_vito | sort > "$BASELINE"
   local args=()
@@ -92,14 +98,13 @@ cmd_start() {
   local pid=$!
   echo "$pid" >"$PIDFILE"
   disown "$pid" 2>/dev/null || true
-  sleep "$START_WAIT"
-  if ! proc_alive "$pid"; then
-    rm -f "$PIDFILE"
-    echo "cezar exited during start; last log lines:" >&2
-    tail -n 40 "$LOGFILE" >&2
+  wait_ready "$pid"
+  local rc=$?
+  if [ "$rc" != 0 ]; then
+    start_failed "$rc" "$pid"
     return 1
   fi
-  echo "cezar started (pid $pid, log $LOGFILE)"
+  echo "cezar started (pid $pid, port $PORT, log $LOGFILE)"
 }
 
 wait_gone() {
@@ -111,53 +116,49 @@ wait_gone() {
   done
 }
 
+wait_containers_gone() {
+  local waited=0
+  while [ -n "$(cockpit_containers)" ]; do
+    [ "$waited" -ge "$STOP_WAIT" ] && return 1
+    sleep 1
+    waited=$((waited + 1))
+  done
+}
+
 cmd_stop() {
-  local pid
-  if ! is_running; then
-    rm -f "$PIDFILE"
+  local pid failed=0 left
+  if is_running; then
+    pid="$(read_pid)"
+    kill -TERM "$pid" 2>/dev/null || true
+    if ! wait_gone "$pid"; then
+      echo "cezar pid $pid still running after ${STOP_WAIT}s; not forcing" >&2
+      failed=1
+    fi
+  else
     echo "cezar not running"
-    return 0
   fi
-  pid="$(read_pid)"
-  kill -TERM "$pid" 2>/dev/null || true
-  if ! wait_gone "$pid"; then
-    echo "cezar pid $pid still running after ${STOP_WAIT}s; not forcing" >&2
-    return 1
+  [ "$failed" = 0 ] && rm -f "$PIDFILE"
+  [ -f "$BASELINE" ] || return "$failed"
+  if ! wait_containers_gone; then
+    echo "cockpit container still running after ${STOP_WAIT}s; not forcing" >&2
+    failed=1
   fi
-  rm -f "$PIDFILE"
-  local left
   left="$(leftovers)"
   if [ -n "$left" ]; then
-    echo "cezar stopped but left:" >&2
+    echo "cezar stop left:" >&2
     printf '%s\n' "$left" >&2
-    return 1
+    failed=1
   fi
+  [ "$failed" = 0 ] || return 1
   rm -f "$BASELINE"
   echo "cezar stopped"
 }
 
-cmd_status() {
-  if ! is_running; then
-    if [ -f "$PIDFILE" ]; then
-      echo "stopped (stale pidfile $PIDFILE)"
-    else
-      echo "stopped"
-    fi
-    return 3
-  fi
-  echo "running pid $(read_pid)"
-  echo "log $LOGFILE"
-  echo "port 127.0.0.1:$PORT"
-  local c
-  c="$(cockpit_containers)"
-  echo "container ${c:-none}"
-  local lease
-  lease="$(ls "$LEASE_DIR"/*/owner.lock 2>/dev/null | tr '\n' ' ')"
-  echo "lease ${lease:-none}"
-}
-
 cmd_restart() {
-  cmd_stop || return 1
+  if ! cmd_stop; then
+    echo "cezar restart refused: stop left something; fix it, then run $SELF start" >&2
+    return 1
+  fi
   cmd_start
 }
 
