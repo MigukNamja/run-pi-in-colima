@@ -1,4 +1,5 @@
 import { SEED_TARGET } from "./cezarlaunch-clone.mjs";
+import { PLACEHOLDER } from "./cezarlaunch-piauth.mjs";
 
 export const PUSH_BLOCK_URL = "pushblocked://cockpit/";
 
@@ -17,7 +18,7 @@ export function gitConfigParameters({ cloneTarget, remote }) {
   const url = githubUrlOf(remote);
   const pairs = [["safe.directory", cloneTarget]];
   if (url) pairs.push([`url.${url}.insteadOf`, bundle]);
-  pairs.push([`url.${PUSH_BLOCK_URL}.pushInsteadOf`, bundle]);
-  if (url) pairs.push([`url.${PUSH_BLOCK_URL}.pushInsteadOf`, "https://github.com/"]);
+  if (url) pairs.push(["http.https://github.com/.extraHeader", `Authorization: Basic ${PLACEHOLDER}`]);
+  else pairs.push([`url.${PUSH_BLOCK_URL}.pushInsteadOf`, bundle]);
   return pairs.map(([k, v]) => `${quote(k)}=${quote(v)}`).join(" ");
 }
