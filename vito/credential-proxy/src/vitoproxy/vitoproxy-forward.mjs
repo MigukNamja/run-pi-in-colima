@@ -2,6 +2,7 @@ import http from "node:http";
 import https from "node:https";
 import { decide } from "./vitoproxy-policy.mjs";
 import { logRecord } from "./vitoproxy-egresslog.mjs";
+import { makeAncestry } from "./vitoproxy-compare.mjs";
 import { isReceivePack, inspectPush } from "./vitoproxy-recvpack.mjs";
 
 const HOP = ["connection", "keep-alive", "proxy-connection", "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade"];
@@ -60,5 +61,5 @@ export function forward({ grants, unbound, record }, req, res, target) {
     if (!held.refuse) return finish(held);
     req.resume();
     log(403, refuse(res, held.refuse, host), verdict.secret);
-  });
+  }, makeAncestry(target, injection));
 }

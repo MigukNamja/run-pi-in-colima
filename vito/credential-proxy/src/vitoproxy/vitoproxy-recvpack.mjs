@@ -33,33 +33,45 @@ export function parseHead(buf) {
 
 export function judge(repo, cmds) {
   const rule = POLICY[normalizeRepo(repo ?? "")];
-  if (!rule) return null;
-  const hit = cmds.find((c) => rule.protect.includes(c.ref) && c.new === ZERO);
-  return hit ? `delete of ${hit.ref}` : null;
+  if (!rule) return {};
+  const guarded = cmds.filter((c) => rule.protect.includes(c.ref));
+  const hit = guarded.find((c) => c.new === ZERO);
+  if (hit) return { refuse: `delete of ${hit.ref}` };
+  return { check: guarded.filter((c) => c.old !== ZERO) };
 }
 
 function verdictOf(held, repo, final) {
   const head = parseHead(held);
   if (head.error) return { refuse: `unparseable push: ${head.error}` };
   if (head.more) return final ? { refuse: "unparseable push: truncated head" } : null;
-  if (head.cmds.length > 0) {
-    const why = judge(repo, head.cmds);
-    return why ? { refuse: why } : {};
-  }
+  if (head.cmds.length > 0) return judge(repo, head.cmds);
   if (held.length > head.headLen) return { refuse: "unparseable push: no commands" };
   return final ? { ended: true } : null;
 }
 
-export function inspectPush(req, path, onVerdict) {
+export async function ancestryVerdict(repo, checks, isAncestor) {
+  for (const c of checks) {
+    try {
+      if (!(await isAncestor(repo, c.old, c.new))) return { refuse: `force-push of ${c.ref}` };
+    } catch (e) {
+      return { refuse: `compare failed (${e.message}) for ${c.ref}` };
+    }
+  }
+  return {};
+}
+
+export function inspectPush(req, path, onVerdict, isAncestor) {
   const repo = repoOfPath(path);
   const chunks = [];
   let size = 0;
   let ended = false;
   let off = null;
-  const finish = (verdict) => {
+  const finish = async (verdict) => {
     off();
     req.pause();
-    onVerdict({ ...verdict, held: Buffer.concat(chunks), ended: ended || Boolean(verdict.ended) });
+    const checks = verdict.check ?? [];
+    const final = checks.length > 0 ? await ancestryVerdict(repo, checks, isAncestor) : verdict;
+    onVerdict({ ...final, held: Buffer.concat(chunks), ended: ended || Boolean(verdict.ended) });
   };
   const step = (final) => {
     const verdict = size > MAX_HEAD ? { refuse: "unparseable push: oversized head" } : verdictOf(Buffer.concat(chunks), repo, final);
