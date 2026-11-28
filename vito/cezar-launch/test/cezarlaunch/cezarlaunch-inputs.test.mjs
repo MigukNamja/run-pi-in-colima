@@ -15,6 +15,7 @@ const listing = [
 ];
 const REPO = "/Users/m/run-pi-in-colima";
 const cezarFor = (entries, value = SECRET) => (args) => (args[1] === "list" ? JSON.stringify(entries) : `${args.at(-1)} ${value}\n`);
+const oldDist = (args) => { if (args.includes("--json")) throw Object.assign(new Error("usage"), { status: 1 }); return ""; };
 
 test("the sha comes from the fork's vito branch HEAD, never a flag", () => {
   const calls = [];
@@ -53,13 +54,17 @@ test("grants take bindings from the merged listing and the value from cezar secr
   const runCezar = (a) => { argvs.push(a); return cezarFor(listing)(a); };
   const grants = resolveGrants({ requested: ["OPENAI"], repo: REPO, runCezar });
   assert.deepEqual(grants, [{ name: "OPENAI", value: SECRET, hosts: ["api.openai.com"], header: "Authorization", scheme: "Bearer" }]);
-  assert.deepEqual(argvs, [["secrets", "list", "--json", "--repo", REPO], ["secrets", "resolve", "--allow-file-key", "--repo", REPO, "OPENAI"]]);
+  assert.deepEqual(argvs.slice(1), [["secrets", "list", "--json", "--repo", REPO], ["secrets", "resolve", "--allow-file-key", "--repo", REPO, "OPENAI"]]);
   assert.throws(() => resolveGrants({ requested: ["GH"], repo: REPO, runCezar: (a) => (a[1] === "list" ? JSON.stringify(listing) : "") }), /no value/);
-  assert.throws(() => resolveGrants({ requested: ["GH"], repo: REPO, runCezar: () => { throw new Error("k"); } }), /list failed \(no status\).*cezar projects add/);
+  assert.throws(() => resolveGrants({ requested: ["GH"], repo: REPO, runCezar: (a) => { if (a.includes("--repo")) throw new Error("k"); return ""; } }), /list failed \(no status\).*cezar projects add/);
   const exitOnly = new Error("k");
   exitOnly.status = 1;
   const failResolve = (a) => { if (a[1] === "list") return JSON.stringify(listing); throw exitOnly; };
   assert.throws(() => resolveGrants({ requested: ["GH"], repo: REPO, runCezar: failResolve }), /resolve failed \(exit 1\)/);
+});
+
+test("a fork dist that predates secrets list --json is named with the rebuild command, before any registration hint", () => {
+  assert.throws(() => resolveGrants({ requested: ["GH"], repo: REPO, tree: "/t/cezar", runCezar: oldDist }), /dist predates fork #11.*npm run build:server. in \/t\/cezar/);
 });
 
 test("a project GH_GIT beats the workspace GH_GIT_COLIMA and a project binding reaches the grant unchanged", () => {
@@ -69,7 +74,7 @@ test("a project GH_GIT beats the workspace GH_GIT_COLIMA and a project binding r
   const runCezar = (a) => { argvs.push(a); return cezarFor(entries, "project-value")(a); };
   const grants = resolveGrants({ requested: ["GH_GIT"], repo: REPO, runCezar, log: (m) => logs.push(m) });
   assert.deepEqual(grants, [{ name: "GH_GIT", value: "project-value", hosts: ["github.com"], header: "Authorization", scheme: "Basic" }]);
-  assert.deepEqual(argvs[1].slice(-2), [REPO, "GH_GIT"]);
+  assert.deepEqual(argvs.at(-1).slice(-2), [REPO, "GH_GIT"]);
   assert.deepEqual(logs, []);
 });
 
@@ -142,6 +147,6 @@ test("vito start with no flag resolves sha and grants, and no secret reaches any
   assert.match(r.logs[0], /vito-cezar:eeeeeeeeeeee/);
   assert.equal(r.seen.image, PROXY_IMAGE);
   assert.equal(r.seen.grants[0].value, SECRET);
-  assert.deepEqual(r.hostCalls[1].slice(1), ["secrets", "resolve", "--allow-file-key", "--repo", "/Users/m/proj", "OPENAI"]);
+  assert.deepEqual(r.hostCalls.at(-1).slice(1), ["secrets", "resolve", "--allow-file-key", "--repo", "/Users/m/proj", "OPENAI"]);
   assertNoLeak(r);
 });

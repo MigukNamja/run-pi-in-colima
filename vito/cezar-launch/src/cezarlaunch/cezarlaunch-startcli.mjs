@@ -60,6 +60,7 @@ export function defaultProxyOptions({ docker, dockerAt, log, home, runId, tree, 
     const resolved = resolveGrants({
       requested: grants,
       repo,
+      tree,
       log,
       runCezar: (args) => hostRun([entry, ...args]),
     });
