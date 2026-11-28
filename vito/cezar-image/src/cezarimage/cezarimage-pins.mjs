@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CezarImageError } from "./cezarimage-shared.mjs";
 
-export const PIN_NAMES = ["PI_CLI_PKG", "GITLEAKS_VERSION", "GITLEAKS_SHA256_X64", "GITLEAKS_SHA256_ARM64", "RW_VERSION"];
+export const PIN_NAMES = ["PI_CLI_PKG", "GITLEAKS_VERSION", "GITLEAKS_SHA256_X64", "GITLEAKS_SHA256_ARM64", "RW_VERSION", "NPM_VERSION"];
 
 export const TOOL_KINDS = ["apt", "release", "custom", "external"];
 
@@ -13,11 +13,13 @@ const READ_SCRIPT = [
   ". bin/lib/gitleakspin.sh",
   ". bin/lib/repowisepin.sh",
   ". bin/lib/image/pimirror.sh",
+  ". bin/lib/npmpin.sh",
   'printf "PI_CLI_PKG=%s\\n" "$(pimirror_cli_pkg 2>/dev/null)"',
   'printf "GITLEAKS_VERSION=%s\\n" "$GITLEAKS_VERSION"',
   'printf "GITLEAKS_SHA256_X64=%s\\n" "$GITLEAKS_SHA256_X64"',
   'printf "GITLEAKS_SHA256_ARM64=%s\\n" "$GITLEAKS_SHA256_ARM64"',
   'printf "RW_VERSION=%s\\n" "$(repowise_pin)"',
+  'printf "NPM_VERSION=%s\\n" "$NPM_VERSION"',
 ].join("\n");
 
 export function parsePins(text) {
@@ -35,6 +37,9 @@ export function requirePins(pins) {
   }
   if (!/^@[^/@]+\/[^@]+@\d/.test(pins.PI_CLI_PKG)) {
     throw new CezarImageError(`refusing to build: PI_CLI_PKG must pin a version, got ${JSON.stringify(pins.PI_CLI_PKG)}`);
+  }
+  if (!/^\d+\.\d+\.\d+$/.test(pins.NPM_VERSION)) {
+    throw new CezarImageError(`refusing to build: NPM_VERSION must be MAJOR.MINOR.PATCH, got ${JSON.stringify(pins.NPM_VERSION)}`);
   }
   return pins;
 }

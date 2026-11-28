@@ -149,6 +149,9 @@
       "nodedeps": {
         "loc_per_fn": 11
       },
+      "npmpin": {
+        "loc": 1
+      },
       "parsewire": {
         "loc_per_fn": 13
       },

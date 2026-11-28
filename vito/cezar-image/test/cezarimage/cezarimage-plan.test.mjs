@@ -4,7 +4,7 @@ import { buildArgs, requireCleanTree, requirePinnedSha } from "../../src/cezarim
 import { CezarImageError, SHA_LABEL } from "../../src/cezarimage/cezarimage-shared.mjs";
 
 const SHA = "a".repeat(40);
-const PINS = { PI_CLI_PKG: "@earendil-works/pi-coding-agent@1.6.1", GITLEAKS_VERSION: "8.30.1", GITLEAKS_SHA256_X64: "x", GITLEAKS_SHA256_ARM64: "y", RW_VERSION: "9.9.9" };
+const PINS = { PI_CLI_PKG: "@earendil-works/pi-coding-agent@1.6.1", GITLEAKS_VERSION: "8.30.1", GITLEAKS_SHA256_X64: "x", GITLEAKS_SHA256_ARM64: "y", RW_VERSION: "9.9.9", NPM_VERSION: "12.2.3" };
 
 test("an unpinned sha is refused", () => {
   for (const bad of ["", "vito", "HEAD", "abc123", "A".repeat(40), undefined]) {
@@ -29,6 +29,7 @@ test("build args carry the sha as build arg, label and tag", () => {
     "--build-arg", `GITLEAKS_SHA256_X64=${PINS.GITLEAKS_SHA256_X64}`,
     "--build-arg", `GITLEAKS_SHA256_ARM64=${PINS.GITLEAKS_SHA256_ARM64}`,
     "--build-arg", `RW_VERSION=${PINS.RW_VERSION}`,
+    "--build-arg", `NPM_VERSION=${PINS.NPM_VERSION}`,
     "--label", `${SHA_LABEL}=${SHA}`,
     "--label", `runpi.cezar-image.sources=abc123def456`,
     "--tag", `vito-cezar:${"a".repeat(12)}`,

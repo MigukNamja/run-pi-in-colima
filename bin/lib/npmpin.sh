@@ -1,0 +1,1 @@
+NPM_VERSION=12.2.3
