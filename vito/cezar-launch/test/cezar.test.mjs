@@ -13,7 +13,7 @@ test("start twice launches one instance", () => {
   assert.match(second.stdout, /already running/);
   const launches = readFileSync(join(f.dir, "launch.args"), "utf8").trim().split("\n");
   assert.equal(launches.length, 1);
-  assert.match(launches[0], /^start \. --grant GH_TOKEN /);
+  assert.match(launches[0], /^start \. --grant GH_GIT_COLIMA /);
   f.cleanup();
 });
 
