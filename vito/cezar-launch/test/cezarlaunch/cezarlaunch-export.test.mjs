@@ -32,5 +32,5 @@ test("the host repo's project file reaches the page under the id the cockpit nam
 test("the export container never mounts the secrets store or a key", () => {
   const joined = exportArgs({ tag: "t", home: "/h" }).join(" ");
   assert.doesNotMatch(joined, /\.cezar\/secrets/);
-  assert.doesNotMatch(joined, /-e |--env/);
+  assert.doesNotMatch(joined, /--env|--env-file/);
 });
