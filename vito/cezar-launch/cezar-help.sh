@@ -15,7 +15,7 @@ commands:
             that was not there when start ran (never SIGKILL)
   restart   stop, then start; refuses to start if stop left anything
   status    print launcher, container, port, lease and stray vito resources
-  attach    docker attach to the running cockpit container
+  attach    docker attach to the running cockpit container (Ctrl-C detaches, the cockpit keeps running)
 
 options:
   -h, --help   print this help and exit 0

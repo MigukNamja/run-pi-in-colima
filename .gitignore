@@ -60,3 +60,6 @@ __pycache__
 .repowise-workspace
 .repowise-workspace.yaml
 bin/lib/image/pimirrorlib/stampvalues.sh
+
+# Stray agent logs at the root must not reach the push planner (#1174).
+/*.log

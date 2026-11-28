@@ -48,6 +48,16 @@ start_failed() {
     echo "cezar exited during start; last log lines:" >&2
   fi
   tail -n 40 "$LOGFILE" >&2
+  [ "$rc" = 2 ] || start_leftovers
+}
+
+start_leftovers() {
+  local left
+  left="$(leftovers)"
+  rm -f "$BASELINE"
+  [ -n "$left" ] || return 0
+  echo "cezar start left:" >&2
+  printf '%s\n' "$left" >&2
 }
 
 cmd_status() {

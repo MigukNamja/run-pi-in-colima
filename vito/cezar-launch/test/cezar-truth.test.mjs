@@ -93,6 +93,16 @@ test("start reports the log tail when the launcher dies", () => {
   f.cleanup();
 });
 
+test("a launcher that dies names what it left and removes the baseline", () => {
+  const f = fixture();
+  writeFileSync(join(f.dir, "dies.sh"), "#!/usr/bin/env bash\necho vito-cezar-rDead > \"$STUB/leftover\"\nexit 1\n");
+  const r = f.run("start", { CEZAR_LAUNCH: join(f.dir, "dies.sh") });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /cezar start left:[\s\S]*vito-cezar-rDead/);
+  assert.ok(!existsSync(join(f.dir, "state", "cezar.baseline")));
+  f.cleanup();
+});
+
 test("status is non-zero when the launcher lives but the container is gone", () => {
   const f = fixture();
   f.run("start");

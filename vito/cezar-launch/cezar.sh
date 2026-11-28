@@ -173,7 +173,8 @@ cmd_attach() {
     echo "no cockpit container yet; see $LOGFILE" >&2
     return 1
   fi
-  exec docker attach "$c"
+  echo "attached to $c; Ctrl-C detaches and leaves the cockpit running" >&2
+  exec docker attach --sig-proxy=false "$c"
 }
 
 DRY=0

@@ -22,7 +22,7 @@ case "$1" in
   ps) if [ "$2" = "--no-trunc" ]; then cat "$STUB/ids" 2>/dev/null; elif [ "$2" = "-a" ]; then cat "$STUB/preexisting" "$STUB/leftover" 2>/dev/null | sed 's/^/container /'; else cat "$STUB/running" 2>/dev/null | sed 's/^/container /'; fi ;;
   network) exit 0 ;;
   info) [ -z "$DOCKER_DOWN" ] ;;
-  attach) echo "attached $2" ;;
+  attach) echo "$@" > "$STUB/attach.args"; for last; do :; done; echo "attached $last" ;;
 esac
 `;
 
