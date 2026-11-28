@@ -1,48 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-
-const SCRIPT = resolve(import.meta.dirname, "..", "cezar.sh");
-
-const LAUNCHER = `#!/usr/bin/env bash
-echo "$@" >> "$STUB/launch.args"
-echo vito-cezar-rX > "$STUB/leftover"
-trap 'if [ -z "$KEEP_LEFTOVER" ]; then : > "$STUB/leftover"; fi; exit 0' TERM
-while true; do sleep 0.1; done
-`;
-
-const DOCKER = `#!/usr/bin/env bash
-case "$1" in
-  ps) if [ "$2" = "-a" ]; then sed 's/^/container /' "$STUB/leftover"; else cat "$STUB/running" 2>/dev/null; fi ;;
-  network) exit 0 ;;
-  attach) echo "attached $2" ;;
-esac
-`;
-
-function fixture() {
-  const dir = mkdtempSync(join(tmpdir(), "cezar-"));
-  const bin = join(dir, "bin");
-  mkdirSync(bin);
-  writeFileSync(join(dir, "fake-cezarlaunch-cli.sh"), LAUNCHER);
-  writeFileSync(join(bin, "docker"), DOCKER);
-  chmodSync(join(bin, "docker"), 0o755);
-  writeFileSync(join(dir, "leftover"), "");
-  const env = {
-    ...process.env,
-    PATH: `${bin}:${process.env.PATH}`,
-    STUB: dir,
-    CEZAR_STATE_DIR: join(dir, "state"),
-    CEZAR_LAUNCH: join(dir, "fake-cezarlaunch-cli.sh"),
-    CEZAR_LEASE_DIR: join(dir, "leases"),
-    CEZAR_START_WAIT: "1",
-    CEZAR_STOP_WAIT: "5",
-  };
-  const run = (cmd, extra = {}) => spawnSync("bash", [SCRIPT, cmd], { encoding: "utf8", env: { ...env, ...extra } });
-  return { dir, env, run, cleanup: () => { run("stop"); rmSync(dir, { recursive: true, force: true }); } };
-}
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fixture } from "./cezar-fixture.mjs";
 
 test("start twice launches one instance", () => {
   const f = fixture();
@@ -131,3 +91,4 @@ test("an unknown command exits 2", () => {
   assert.equal(f.run("bogus").status, 2);
   f.cleanup();
 });
+

@@ -5,6 +5,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 STATE_DIR="${CEZAR_STATE_DIR:-$ROOT/tmp}"
 PIDFILE="$STATE_DIR/cezar.pid"
 LOGFILE="$STATE_DIR/cezar.log"
+HERE="$(cd "$(dirname "$0")" && pwd)"
 LAUNCH="${CEZAR_LAUNCH:-$ROOT/vito/cezar-launch/launch.sh}"
 PROC_PATTERN="${CEZAR_PROC_PATTERN:-cezarlaunch-cli}"
 STOP_WAIT="${CEZAR_STOP_WAIT:-60}"
@@ -13,8 +14,12 @@ PORT="${CEZAR_PORT:-4321}"
 LEASE_DIR="${CEZAR_LEASE_DIR:-$HOME/.cezar/cockpit/runtime/cockpits}"
 DEFAULT_GRANTS="GH_TOKEN ANTHROPIC_API_KEY GH_API_TOKEN GREENPT_API_KEY TENSORX_API_KEY SPLASH_API_KEY"
 
+. "$HERE/cezar-help.sh"
+. "$HERE/cezar-dry.sh"
+
 usage() {
-  echo "usage: bash vito/cezar-launch/cezar.sh {start|stop|restart|status|attach}" >&2
+  echo "usage: bash vito/cezar-launch/cezar.sh [--dry-run] {start|stop|restart|status|attach}" >&2
+  echo "       bash vito/cezar-launch/cezar.sh --help" >&2
   exit 2
 }
 
@@ -148,11 +153,27 @@ cmd_attach() {
   exec docker attach "$c"
 }
 
-case "${1:-}" in
+DRY=0
+CMD=""
+for a in "$@"; do
+  case "$a" in
+    -h|--help) help_text; exit 0 ;;
+    --dry-run) DRY=1 ;;
+    start|stop|restart|status|attach) [ -z "$CMD" ] && CMD="$a" || usage ;;
+    *) usage ;;
+  esac
+done
+[ -n "$CMD" ] || usage
+
+if [ "$DRY" = 1 ]; then
+  cmd_dry_run "$CMD"
+  exit $?
+fi
+
+case "$CMD" in
   start) cmd_start ;;
   stop) cmd_stop ;;
   restart) cmd_restart ;;
   status) cmd_status ;;
   attach) cmd_attach ;;
-  *) usage ;;
 esac
