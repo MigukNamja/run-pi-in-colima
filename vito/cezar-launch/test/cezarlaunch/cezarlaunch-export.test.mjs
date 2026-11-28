@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EXPORT_SCRIPT, snapshotSecrets } from "../../src/cezarlaunch/cezarlaunch-export.mjs";
+import { EXPORT_SCRIPT, exportArgs, snapshotSecrets } from "../../src/cezarlaunch/cezarlaunch-export.mjs";
+import { workPath } from "../../src/cezarlaunch/cezarlaunch-setup.mjs";
 
 test("the snapshot carries only the store's json files", () => {
   const out = snapshotSecrets({ home: "/h", readdir: () => ["workspace.json", "p1.json", ".keychain-account", ".backend", "data.key", "../x.json"], readFile: (p) => `body:${p}` });
@@ -18,4 +19,18 @@ test("the in-container script runs the export key-absent and names no keychain v
   assert.match(EXPORT_SCRIPT, /"secrets", "export", "--out", "\/state\/secrets-export\.json"/);
   assert.match(EXPORT_SCRIPT, /CEZ_SECRETS_KEYCHAIN: "0"/);
   assert.doesNotMatch(EXPORT_SCRIPT, /HANDOFF/);
+});
+
+test("the host repo's project file reaches the page under the id the cockpit names the project (basename of /work/<repo>)", () => {
+  const repo = "/Users/m/run-pi-in-colima";
+  const slug = workPath(repo).split("/").at(-1);
+  assert.equal(slug, "run-pi-in-colima");
+  const out = snapshotSecrets({ home: "/h", readdir: () => [`${slug}.json`, "workspace.json"], readFile: (p) => `body:${p}` });
+  assert.deepEqual(Object.keys(out), [`${slug}.json`, "workspace.json"]);
+});
+
+test("the export container never mounts the secrets store or a key", () => {
+  const joined = exportArgs({ tag: "t", home: "/h" }).join(" ");
+  assert.doesNotMatch(joined, /\.cezar\/secrets/);
+  assert.doesNotMatch(joined, /-e |--env/);
 });

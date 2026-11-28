@@ -54,16 +54,35 @@ export function requireProxyImage({ docker }) {
   }
 }
 
-export function proxyBindings({ readFile }) {
-  let doc;
+export const GIT_GRANT = "GH_GIT";
+export const LEGACY_GIT_GRANT = "GH_GIT_COLIMA";
+
+function cezarFailure(what, err, hint) {
+  const said = String(err?.stderr ?? "").split("\n").filter((line) => line.startsWith("cezar secrets:")).join(" ").trim();
+  const how = err?.status != null ? `exit ${err.status}` : err?.signal ? `signal ${err.signal}` : "no status";
+  return new CezarLaunchError(`cezar secrets ${what} failed (${how})${said ? `: ${said}` : ` — ${hint}`}`);
+}
+
+export function proxyBindings({ listing }) {
+  return Object.fromEntries(listing
+    .filter((s) => s?.audiences?.includes("proxy") && s.binding)
+    .map((s) => [s.name, s.binding]));
+}
+
+export function listSecrets({ repo, runCezar }) {
   try {
-    doc = JSON.parse(readFile("workspace.json"));
-  } catch {
-    throw new CezarLaunchError("no workspace secrets store: add a proxy secret in the Cezar Secrets page first");
+    const parsed = JSON.parse(runCezar(["secrets", "list", "--json", "--repo", repo]));
+    if (!Array.isArray(parsed)) throw new Error("not a list");
+    return parsed;
+  } catch (err) {
+    throw cezarFailure("list", err, `register the repo with \`cezar projects add ${repo}\` and check \`cezar secrets list --repo ${repo}\``);
   }
-  return Object.fromEntries(Object.entries(doc.secrets ?? {})
-    .filter(([, s]) => s?.audiences?.includes("proxy") && s.binding)
-    .map(([name, s]) => [name, s.binding]));
+}
+
+export function withGitFallback({ names, bindings, listing, log }) {
+  if (!names.includes(GIT_GRANT) || listing.some((s) => s.name === GIT_GRANT) || !bindings[LEGACY_GIT_GRANT]) return names;
+  log(`no ${GIT_GRANT} in the project or the workspace: granting the workspace ${LEGACY_GIT_GRANT} instead; set ${GIT_GRANT} on the project to retire it`);
+  return names.map((n) => (n === GIT_GRANT ? LEGACY_GIT_GRANT : n));
 }
 
 export function pickNames({ bindings, requested }) {
@@ -86,20 +105,19 @@ export function parseResolved(text, names) {
   return values;
 }
 
-export function resolveGrants({ requested = [], readFile, runCezar }) {
-  const bindings = proxyBindings({ readFile });
-  const names = pickNames({ bindings, requested });
+export function resolveGrants({ requested = [], repo, runCezar, log = () => {} }) {
+  const listing = listSecrets({ repo, runCezar });
+  const bindings = proxyBindings({ listing });
+  const names = pickNames({ bindings, requested: withGitFallback({ names: requested, bindings, listing, log }) });
   let text;
   try {
-    text = runCezar(["secrets", "resolve", "--allow-file-key", "--workspace", ...names]);
+    text = runCezar(["secrets", "resolve", "--allow-file-key", "--repo", repo, ...names]);
   } catch (err) {
-    const said = String(err?.stderr ?? "").split("\n").filter((line) => line.startsWith("cezar secrets:")).join(" ").trim();
-    const how = err?.status != null ? `exit ${err.status}` : err?.signal ? `signal ${err.signal}` : "no status";
-    throw new CezarLaunchError(`cezar secrets resolve failed (${how})${said ? `: ${said}` : " — run \`cezar secrets list --workspace` for the workspace store"}`);
+    throw cezarFailure("resolve", err, `run \`cezar secrets list --repo ${repo}\` for the merged store`);
   }
   const values = parseResolved(text, names);
   return names.map((name) => {
-    const { hosts, header, scheme, repo } = bindings[name];
-    return { name, value: values[name], hosts, header, scheme: SCHEMES[scheme] ?? "", ...(repo === undefined ? {} : { repo }) };
+    const { hosts, header, scheme, repo: bound } = bindings[name];
+    return { name, value: values[name], hosts, header, scheme: SCHEMES[scheme] ?? "", ...(bound === undefined ? {} : { repo: bound }) };
   });
 }

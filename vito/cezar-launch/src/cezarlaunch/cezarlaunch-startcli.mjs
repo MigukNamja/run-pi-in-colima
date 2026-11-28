@@ -53,13 +53,14 @@ export const spawnAttach = (id) => new Promise((resolveAttach, reject) => {
   child.on("close", (code) => (code === 0 ? resolveAttach(out) : reject(new Error(`docker attach exited ${code}`))));
 });
 
-export function defaultProxyOptions({ docker, dockerAt, log, home, runId, tree, grants, fs, hostRun }) {
+export function defaultProxyOptions({ docker, dockerAt, log, home, runId, tree, grants, repo, fs, hostRun }) {
   return () => {
     ensureProxyImage({ docker, dockerAt, log });
     const entry = join(tree, "packages", "cezar", "dist", "index.js");
     const resolved = resolveGrants({
       requested: grants,
-      readFile: (n) => fs.readFileSync(join(home, ".cezar", "secrets", n), "utf8"),
+      repo,
+      log,
       runCezar: (args) => hostRun([entry, ...args]),
     });
     return { ...proxyDefaults({ home, runId, mkdir: fs.mkdirSync }), grants: parseGrants(resolved), docker };
@@ -83,7 +84,7 @@ export async function startMain({ argv, platform = process.platform, env = proce
     requireKeyringPackage({ tree, platform, arch, resolves: keyringResolves });
     const tag = ensureImage({ docker, sha, tree, build: buildCockpit, log });
     const runId = `r${now()}`;
-    const proxyOptions = proxyFile ? () => loadProxy({ file: resolve(proxyFile), docker }) : defaultProxyOptions({ docker, dockerAt: buildProxy, log, home, runId, tree, grants, fs, hostRun });
+    const proxyOptions = proxyFile ? () => loadProxy({ file: resolve(proxyFile), docker }) : defaultProxyOptions({ docker, dockerAt: buildProxy, log, home, runId, tree, grants, repo, fs, hostRun });
     return await startCockpit({ repo, sha, tag, home, vitoRoot, docker, git, fs, withProxyCa, proxyOptions, runId, attach, log });
   } finally {
     release();

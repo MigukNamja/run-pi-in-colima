@@ -6,11 +6,15 @@ import { sourcesDigest } from "../../../cezar-image/src/cezarimage/cezarimage-so
 
 const SHA = "e".repeat(40);
 const SECRET = "canary-value-for-argv-pin";
-const store = JSON.stringify({ version: 1, secrets: {
-  OPENAI: { audiences: ["proxy"], binding: { hosts: ["api.openai.com"], header: "Authorization", scheme: "bearer" } },
-  GH: { audiences: ["proxy"], binding: { hosts: ["github.com"], header: "Authorization", scheme: "bearer" } },
-  PLAIN: { audiences: ["checks"] },
-} });
+const bind = (host) => ({ hosts: [host], header: "Authorization", scheme: "bearer" });
+const entry = (name, scope, binding, audiences = ["proxy"]) => ({ name, scope, audiences, binding });
+const listing = [
+  entry("OPENAI", "workspace", bind("api.openai.com")),
+  entry("GH", "workspace", bind("github.com")),
+  entry("PLAIN", "workspace", null, ["checks"]),
+];
+const REPO = "/Users/m/run-pi-in-colima";
+const cezarFor = (entries, value = SECRET) => (args) => (args[1] === "list" ? JSON.stringify(entries) : `${args.at(-1)} ${value}\n`);
 
 test("the sha comes from the fork's vito branch HEAD, never a flag", () => {
   const calls = [];
@@ -44,17 +48,44 @@ test("the sole proxy secret is granted by default; several need --grant; non-pro
   assert.throws(() => pickNames({ bindings: b, requested: ["C"] }), /not a proxy secret: C/);
 });
 
-test("grants take bindings from the store file and the value from cezar secrets resolve", () => {
+test("grants take bindings from the merged listing and the value from cezar secrets resolve --repo", () => {
   const argvs = [];
-  const runCezar = (a) => { argvs.push(a); return `OPENAI ${SECRET}\n`; };
-  const grants = resolveGrants({ requested: ["OPENAI"], readFile: () => store, runCezar });
+  const runCezar = (a) => { argvs.push(a); return cezarFor(listing)(a); };
+  const grants = resolveGrants({ requested: ["OPENAI"], repo: REPO, runCezar });
   assert.deepEqual(grants, [{ name: "OPENAI", value: SECRET, hosts: ["api.openai.com"], header: "Authorization", scheme: "Bearer" }]);
-  assert.deepEqual(argvs, [["secrets", "resolve", "--allow-file-key", "--workspace", "OPENAI"]]);
-  assert.throws(() => resolveGrants({ requested: ["GH"], readFile: () => store, runCezar: () => "" }), /no value/);
-  assert.throws(() => resolveGrants({ requested: ["GH"], readFile: () => store, runCezar: () => { throw new Error("k"); } }), /resolve failed \(no status\).*workspace store/);
+  assert.deepEqual(argvs, [["secrets", "list", "--json", "--repo", REPO], ["secrets", "resolve", "--allow-file-key", "--repo", REPO, "OPENAI"]]);
+  assert.throws(() => resolveGrants({ requested: ["GH"], repo: REPO, runCezar: (a) => (a[1] === "list" ? JSON.stringify(listing) : "") }), /no value/);
+  assert.throws(() => resolveGrants({ requested: ["GH"], repo: REPO, runCezar: () => { throw new Error("k"); } }), /list failed \(no status\).*cezar projects add/);
   const exitOnly = new Error("k");
   exitOnly.status = 1;
-  assert.throws(() => resolveGrants({ requested: ["GH"], readFile: () => store, runCezar: () => { throw exitOnly; } }), /\(exit 1\)/);
+  const failResolve = (a) => { if (a[1] === "list") return JSON.stringify(listing); throw exitOnly; };
+  assert.throws(() => resolveGrants({ requested: ["GH"], repo: REPO, runCezar: failResolve }), /resolve failed \(exit 1\)/);
+});
+
+test("a project GH_GIT beats the workspace GH_GIT_COLIMA and a project binding reaches the grant unchanged", () => {
+  const entries = [entry("GH_GIT", "project", { hosts: ["github.com"], header: "Authorization", scheme: "basic" }), entry("GH_GIT_COLIMA", "workspace", bind("github.com"))];
+  const argvs = [];
+  const logs = [];
+  const runCezar = (a) => { argvs.push(a); return cezarFor(entries, "project-value")(a); };
+  const grants = resolveGrants({ requested: ["GH_GIT"], repo: REPO, runCezar, log: (m) => logs.push(m) });
+  assert.deepEqual(grants, [{ name: "GH_GIT", value: "project-value", hosts: ["github.com"], header: "Authorization", scheme: "Basic" }]);
+  assert.deepEqual(argvs[1].slice(-2), [REPO, "GH_GIT"]);
+  assert.deepEqual(logs, []);
+});
+
+test("with no GH_GIT anywhere the workspace GH_GIT_COLIMA is granted and a notice names the fallback", () => {
+  const entries = [entry("GH_GIT_COLIMA", "workspace", bind("github.com"))];
+  const logs = [];
+  const grants = resolveGrants({ requested: ["GH_GIT"], repo: REPO, runCezar: cezarFor(entries, "ws-value"), log: (m) => logs.push(m) });
+  assert.deepEqual(grants.map((g) => [g.name, g.value]), [["GH_GIT_COLIMA", "ws-value"]]);
+  assert.equal(logs.length, 1);
+  assert.match(logs[0], /GH_GIT_COLIMA instead/);
+  assert.ok(!logs[0].includes("ws-value"));
+});
+
+test("a project GH_GIT that is not a proxy secret is refused by name, even over a workspace proxy GH_GIT", () => {
+  const entries = [entry("GH_GIT", "project", null, ["checks"]), entry("GH_GIT_COLIMA", "workspace", bind("github.com"))];
+  assert.throws(() => resolveGrants({ requested: ["GH_GIT"], repo: REPO, runCezar: cezarFor(entries) }), /not a proxy secret: GH_GIT/);
 });
 
 test("a resolve failure carries the store's own diagnostic and never the resolved value", () => {
@@ -65,7 +96,7 @@ test("a resolve failure carries the store's own diagnostic and never the resolve
     throw err;
   };
   let message = "";
-  try { resolveGrants({ requested: ["GH"], readFile: () => store, runCezar }); } catch (err) { message = err.message; }
+  try { resolveGrants({ requested: ["GH"], repo: REPO, runCezar: (a) => (a[1] === "list" ? JSON.stringify(listing) : runCezar(a)) }); } catch (err) { message = err.message; }
   assert.match(message, /private file, not the OS keychain/);
   assert.ok(!message.includes(SECRET));
 });
@@ -85,14 +116,14 @@ function startRig() {
     return args[0] === "inspect" ? "true\n" : "";
   };
   rig.git = (args) => (args.includes("rev-parse") ? `${SHA}\n` : args[0] === "symbolic-ref" ? "main\n" : "");
-  rig.hostRun = (args) => { hostCalls.push(args); return `OPENAI ${SECRET}\n`; };
+  rig.hostRun = (args) => { hostCalls.push(args); return cezarFor(listing)(args.slice(1)); };
   rig.withProxyCa = async (o, fn) => {
     rig.seen = o;
     rig.docker(["run", "-d", "vito-proxy"]);
     rig.docker(["exec", "-i", "p"], { input: JSON.stringify(o.grants) });
     return fn({ network: "n", env: {}, sandboxMount: "/ca:/ca:ro", npmRoute: { env: { npm_config_registry: "http://p" } } });
   };
-  rig.fs = { existsSync: () => false, mkdirSync() {}, mkdtempSync: (p) => `${p}x`, rmSync() {}, readFileSync: () => store, writeFileSync() {}, readdirSync: () => [] };
+  rig.fs = { existsSync: () => false, mkdirSync() {}, mkdtempSync: (p) => `${p}x`, rmSync() {}, readFileSync: () => "", writeFileSync() {}, readdirSync: () => [] };
   return rig;
 }
 
@@ -111,6 +142,6 @@ test("vito start with no flag resolves sha and grants, and no secret reaches any
   assert.match(r.logs[0], /vito-cezar:eeeeeeeeeeee/);
   assert.equal(r.seen.image, PROXY_IMAGE);
   assert.equal(r.seen.grants[0].value, SECRET);
-  assert.deepEqual(r.hostCalls[0].slice(1), ["secrets", "resolve", "--allow-file-key", "--workspace", "OPENAI"]);
+  assert.deepEqual(r.hostCalls[1].slice(1), ["secrets", "resolve", "--allow-file-key", "--repo", "/Users/m/proj", "OPENAI"]);
   assertNoLeak(r);
 });
