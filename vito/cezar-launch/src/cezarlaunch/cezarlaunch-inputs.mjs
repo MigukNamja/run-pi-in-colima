@@ -69,6 +69,14 @@ export function proxyBindings({ listing }) {
     .map((s) => [s.name, s.binding]));
 }
 
+export function requireJsonListing({ tree, runCezar }) {
+  try {
+    runCezar(["secrets", "list", "--json", "--workspace"]);
+  } catch {
+    throw new CezarLaunchError(`the fork build in ${tree} cannot run \`cezar secrets list --json --workspace\`: its dist predates fork #11 or the workspace store is unreadable; rebuild with \`npm run build:server\` in ${tree}, then retry`);
+  }
+}
+
 export function listSecrets({ repo, runCezar }) {
   try {
     const parsed = JSON.parse(runCezar(["secrets", "list", "--json", "--repo", repo]));
@@ -105,7 +113,8 @@ export function parseResolved(text, names) {
   return values;
 }
 
-export function resolveGrants({ requested = [], repo, runCezar, log = () => {} }) {
+export function resolveGrants({ requested = [], repo, tree, runCezar, log = () => {} }) {
+  requireJsonListing({ tree, runCezar });
   const listing = listSecrets({ repo, runCezar });
   const bindings = proxyBindings({ listing });
   const names = pickNames({ bindings, requested: withGitFallback({ names: requested, bindings, listing, log }) });
