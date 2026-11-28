@@ -8,7 +8,8 @@ usage: bash vito/cezar-launch/cezar.sh [--dry-run] <command>
 commands:
   start     launch Cezar in the background (a second start keeps one instance)
   stop      SIGTERM the launcher, wait for its cleanup, then fail if any
-            vito-* container or network is left (never SIGKILL)
+            vito-* container or network is left that was not there when
+            start ran (never SIGKILL)
   restart   stop, then start
   status    print pid, log, port, container and lease
   attach    docker attach to the running cockpit container

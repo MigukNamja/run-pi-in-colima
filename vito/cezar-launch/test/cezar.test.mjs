@@ -92,3 +92,34 @@ test("an unknown command exits 2", () => {
   f.cleanup();
 });
 
+
+test("stop ignores vito containers that existed before start", () => {
+  const f = fixture();
+  writeFileSync(join(f.dir, "preexisting"), "vito-cezar-rOld\nvito-proxy-rOld\n");
+  assert.equal(f.run("start").status, 0);
+  const r = f.run("stop");
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(!existsSync(join(f.dir, "state", "cezar.baseline")));
+  f.cleanup();
+});
+
+test("stop still names a leftover that was not there before start", () => {
+  const f = fixture();
+  writeFileSync(join(f.dir, "preexisting"), "vito-cezar-rOld\n");
+  f.run("start", { KEEP_LEFTOVER: "1" });
+  const r = f.run("stop", { KEEP_LEFTOVER: "1" });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /vito-cezar-rX/);
+  assert.ok(!r.stderr.includes("rOld"));
+  f.cleanup();
+});
+
+test("attach picks the cockpit this start created, not a pre-existing one", () => {
+  const f = fixture();
+  writeFileSync(join(f.dir, "preexisting"), "vito-cezar-rOld\n");
+  f.run("start");
+  writeFileSync(join(f.dir, "running"), "vito-cezar-rOld\nvito-cezar-r123\n");
+  const r = f.run("attach");
+  assert.match(r.stdout, /attached vito-cezar-r123/);
+  f.cleanup();
+});

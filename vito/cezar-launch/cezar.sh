@@ -4,6 +4,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 STATE_DIR="${CEZAR_STATE_DIR:-$ROOT/tmp}"
 PIDFILE="$STATE_DIR/cezar.pid"
+BASELINE="$STATE_DIR/cezar.baseline"
 LOGFILE="$STATE_DIR/cezar.log"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 LAUNCH="${CEZAR_LAUNCH:-$ROOT/vito/cezar-launch/launch.sh}"
@@ -39,14 +40,22 @@ is_running() {
   ps -p "$pid" -o command= 2>/dev/null | grep -q -- "$PROC_PATTERN"
 }
 
-leftovers() {
+not_baseline() {
+  if [ -s "$BASELINE" ]; then grep -vxFf "$BASELINE" || true; else cat; fi
+}
+
+all_vito() {
   command -v docker >/dev/null 2>&1 || return 0
   docker ps -a --filter name='^vito-' --format 'container {{.Names}}' 2>/dev/null
   docker network ls --filter name='^vito-' --format 'network {{.Name}}' 2>/dev/null
 }
 
+leftovers() {
+  all_vito | not_baseline
+}
+
 cockpit_containers() {
-  docker ps --filter name='^vito-cezar-r' --format '{{.Names}}' 2>/dev/null
+  docker ps --filter name='^vito-cezar-r' --format 'container {{.Names}}' 2>/dev/null | not_baseline | sed 's/^container //'
 }
 
 grant_args() {
@@ -64,6 +73,7 @@ cmd_start() {
   fi
   rm -f "$PIDFILE"
   mkdir -p "$STATE_DIR"
+  all_vito | sort > "$BASELINE"
   local args=()
   while IFS= read -r line; do args+=("$line"); done < <(grant_args)
   cd "$ROOT" || return 1
@@ -111,6 +121,7 @@ cmd_stop() {
     printf '%s\n' "$left" >&2
     return 1
   fi
+  rm -f "$BASELINE"
   echo "cezar stopped"
 }
 
