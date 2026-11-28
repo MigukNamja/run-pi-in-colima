@@ -8,13 +8,18 @@ export const SCRIPT = resolve(import.meta.dirname, "..", "cezar.sh");
 const LAUNCHER = `#!/usr/bin/env bash
 echo "$@" >> "$STUB/launch.args"
 echo vito-cezar-rX > "$STUB/leftover"
-trap 'if [ -z "$KEEP_LEFTOVER" ]; then : > "$STUB/leftover"; fi; exit 0' TERM
+if [ -z "$NO_COCKPIT" ]; then
+  echo vito-cezar-rX > "$STUB/running"
+  node -e 'require("net").createServer().listen(Number(process.env.CEZAR_PORT),"127.0.0.1");setTimeout(()=>process.exit(),30000)' &
+  LP=$!
+fi
+trap 'kill $LP 2>/dev/null; [ -n "$KEEP_RUNNING" ] || : > "$STUB/running"; if [ -z "$KEEP_LEFTOVER" ]; then : > "$STUB/leftover"; fi; exit 0' TERM
 while true; do sleep 0.1; done
 `;
 
 const DOCKER = `#!/usr/bin/env bash
 case "$1" in
-  ps) if [ "$2" = "-a" ]; then cat "$STUB/preexisting" "$STUB/leftover" 2>/dev/null | sed 's/^/container /'; else cat "$STUB/running" 2>/dev/null | sed 's/^/container /'; fi ;;
+  ps) if [ "$2" = "--no-trunc" ]; then cat "$STUB/ids" 2>/dev/null; elif [ "$2" = "-a" ]; then cat "$STUB/preexisting" "$STUB/leftover" 2>/dev/null | sed 's/^/container /'; else cat "$STUB/running" 2>/dev/null | sed 's/^/container /'; fi ;;
   network) exit 0 ;;
   info) [ -z "$DOCKER_DOWN" ] ;;
   attach) echo "attached $2" ;;
@@ -29,6 +34,13 @@ export function fixture() {
   writeFileSync(join(bin, "docker"), DOCKER);
   chmodSync(join(bin, "docker"), 0o755);
   writeFileSync(join(dir, "leftover"), "");
+  const tree = join(dir, "fork");
+  const pkg = spawnSync("node", ["-p", "process.platform + '-' + process.arch + (process.platform === 'linux' ? '-gnu' : '')"], { encoding: "utf8" }).stdout.trim();
+  mkdirSync(join(tree, "node_modules", "@napi-rs", `keyring-${pkg}`), { recursive: true });
+  writeFileSync(join(tree, "node_modules", "@napi-rs", `keyring-${pkg}`, "package.json"), "{}");
+  writeFileSync(join(tree, ".gitignore"), "node_modules\n");
+  for (const args of [["init", "-q"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]]) spawnSync("git", ["-C", tree, ...args]);
+  const port = spawnSync("node", ["-e", "const s=require('net').createServer().listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})"], { encoding: "utf8" }).stdout.trim();
   const env = {
     ...process.env,
     PATH: `${bin}:${process.env.PATH}`,
@@ -36,10 +48,13 @@ export function fixture() {
     CEZAR_STATE_DIR: join(dir, "state"),
     CEZAR_LAUNCH: join(dir, "fake-cezarlaunch-cli.sh"),
     CEZAR_LEASE_DIR: join(dir, "leases"),
-    CEZAR_START_WAIT: "1",
+    CEZAR_START_TIMEOUT: "10",
+    CEZAR_POLL: "0.1",
+    CEZAR_PORT: port,
+    VITO_CEZAR_TREE: tree,
     CEZAR_STOP_WAIT: "5",
   };
   const run = (cmd, extra = {}) => spawnSync("bash", [SCRIPT, ...cmd.split(" ")], { encoding: "utf8", env: { ...env, ...extra } });
-  return { dir, env, run, cleanup: () => { run("stop"); rmSync(dir, { recursive: true, force: true }); } };
+  return { dir, env, run, tree, cleanup: () => { run("stop"); rmSync(dir, { recursive: true, force: true }); } };
 }
 

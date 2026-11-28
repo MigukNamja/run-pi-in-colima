@@ -24,8 +24,8 @@ dry_common() {
 }
 
 dry_docker() {
-  if ! command -v docker >/dev/null 2>&1; then dry_fail "docker CLI not on PATH"; return; fi
-  if docker info >/dev/null 2>&1; then dry_ok "docker reachable"; else dry_fail "docker daemon not reachable"; fi
+  if ! command -v docker >/dev/null 2>&1; then dry_fail "docker CLI not on PATH"; return 1; fi
+  if docker info >/dev/null 2>&1; then dry_ok "docker reachable"; else dry_fail "docker daemon not reachable"; return 1; fi
 }
 
 dry_start() {
@@ -33,7 +33,10 @@ dry_start() {
     dry_info "would not start: already running (pid $(read_pid))"
     return
   fi
-  dry_docker
+  local refusal
+  if dry_docker; then
+    if refusal="$(preflight_failure)"; then dry_ok "preflight: keyring, fork tree, port, lease"; else dry_fail "preflight: $refusal"; fi
+  fi
   if [ -n "${VITO_GRANTS:-}" ]; then dry_info "grants from VITO_GRANTS: $VITO_GRANTS"; else dry_info "grants default: $DEFAULT_GRANTS"; fi
   dry_info "would run: bash $LAUNCH start . (detached, log $LOGFILE)"
 }
@@ -66,10 +69,10 @@ cmd_dry_run() {
     start) dry_start ;;
     stop) dry_stop ;;
     restart) dry_stop; dry_docker; dry_info "would then start (grants and launcher as for start)" ;;
-    status) dry_info "would report; exit 0 if running, 3 if stopped" ;;
+    status) dry_info "would report launcher, container, port, lease, stray; exit 0 running, 3 stopped, 1 inconsistent" ;;
     attach) dry_attach ;;
   esac
-  echo "not checked: image, keychain and secrets, clean fork tree, lease, port"
+  echo "not checked: image, keychain and secrets"
   if [ "$DRY_FAILS" -gt 0 ]; then
     echo "dry run: $DRY_FAILS check(s) failed"
     return 4

@@ -1,0 +1,173 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { fixture } from "./cezar-fixture.mjs";
+
+const noLaunch = (f) => assert.ok(!existsSync(join(f.dir, "launch.args")), "launcher was run");
+
+test("start refuses on a dirty fork tree before running the launcher", () => {
+  const f = fixture();
+  writeFileSync(join(f.tree, "dirty.txt"), "x");
+  const r = f.run("start");
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /^cezar start refused: fork tree .* is dirty; fix: git -C .* stash/);
+  assert.equal(r.stderr.trim().split("\n").length, 1);
+  noLaunch(f);
+  f.cleanup();
+});
+
+test("start refuses when the keyring package is absent", () => {
+  const f = fixture();
+  spawnSync("rm", ["-rf", join(f.tree, "node_modules")]);
+  const r = f.run("start");
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /has no @napi-rs\/keyring-.*fix: npm ci/);
+  noLaunch(f);
+  f.cleanup();
+});
+
+test("start refuses when docker is unreachable", () => {
+  const f = fixture();
+  const r = f.run("start", { DOCKER_DOWN: "1" });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /docker daemon not reachable; fix: colima start/);
+  noLaunch(f);
+  f.cleanup();
+});
+
+test("start refuses when the port already answers", async () => {
+  const f = fixture();
+  const srv = createServer().listen(Number(f.env.CEZAR_PORT), "127.0.0.1");
+  await new Promise((ok) => srv.once("listening", ok));
+  const r = await new Promise((ok) => { import("node:child_process").then(({ spawn }) => { const c = spawn("bash", [join(import.meta.dirname, "..", "cezar.sh"), "start"], { env: f.env }); let err = ""; c.stderr.on("data", (d) => (err += d)); c.on("close", (code) => ok({ code, err })); }); });
+  srv.close();
+  assert.equal(r.code, 1);
+  assert.match(r.err, /port \d+ is already answering; fix:/);
+  noLaunch(f);
+  f.cleanup();
+});
+
+test("start refuses when a live cockpit holds the lease, and ignores a stale one", () => {
+  const f = fixture();
+  const slot = join(f.dir, "leases", "a");
+  mkdirSync(slot, { recursive: true });
+  writeFileSync(join(slot, "owner.lock"), JSON.stringify({ host: "0123456789ab" }));
+  writeFileSync(join(f.dir, "ids"), "0123456789abcdef\n");
+  const held = f.run("start");
+  assert.equal(held.status, 1);
+  assert.match(held.stderr, /lease .* is held; fix:/);
+  noLaunch(f);
+  writeFileSync(join(f.dir, "ids"), "");
+  assert.equal(f.run("start").status, 0);
+  f.cleanup();
+});
+
+test("start waits for the container and the port, then reports the port", () => {
+  const f = fixture();
+  const r = f.run("start");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /cezar started \(pid \d+, port \d+/);
+  f.cleanup();
+});
+
+test("start times out with the log tail when the container never appears", () => {
+  const f = fixture();
+  const r = f.run("start", { NO_COCKPIT: "1", CEZAR_START_TIMEOUT: "1" });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /not ready after 1s/);
+  assert.match(r.stderr, /last log lines/);
+  f.cleanup();
+});
+
+test("start reports the log tail when the launcher dies", () => {
+  const f = fixture();
+  writeFileSync(join(f.dir, "dies.sh"), "#!/usr/bin/env bash\necho boom-from-launcher\nexit 1\n");
+  const r = f.run("start", { CEZAR_LAUNCH: join(f.dir, "dies.sh") });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /exited during start/);
+  assert.match(r.stderr, /boom-from-launcher/);
+  assert.ok(!existsSync(join(f.dir, "state", "cezar.pid")));
+  f.cleanup();
+});
+
+test("status is non-zero when the launcher lives but the container is gone", () => {
+  const f = fixture();
+  f.run("start");
+  writeFileSync(join(f.dir, "running"), "");
+  const r = f.run("status");
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /container none/);
+  assert.match(r.stderr, /verdict inconsistent: launcher up=1 container=none/);
+  assert.doesNotMatch(r.stdout, /verdict running/);
+  f.cleanup();
+});
+
+test("status is non-zero when the container outlives a stopped launcher", () => {
+  const f = fixture();
+  mkdirSync(join(f.dir, "state"));
+  writeFileSync(join(f.dir, "running"), "vito-cezar-r9\n");
+  const r = f.run("status");
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /launcher stopped/);
+  assert.match(r.stdout, /container vito-cezar-r9/);
+  f.cleanup();
+});
+
+test("status names a stale lease and is non-zero", () => {
+  const f = fixture();
+  f.run("start");
+  const slot = join(f.dir, "leases", "a");
+  mkdirSync(slot, { recursive: true });
+  writeFileSync(join(slot, "owner.lock"), JSON.stringify({ host: "0123456789ab" }));
+  const r = f.run("status");
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /lease stale .*leases\/a/);
+  f.cleanup();
+});
+
+test("status reports stray vito resources after the launcher is gone", () => {
+  const f = fixture();
+  f.run("start", { KEEP_LEFTOVER: "1" });
+  spawnSync("kill", ["-9", readFileSync(join(f.dir, "state", "cezar.pid"), "utf8").trim()]);
+  writeFileSync(join(f.dir, "running"), "");
+  const r = f.run("status");
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /stray container vito-cezar-rX/);
+  f.cleanup();
+});
+
+test("stop with a baseline but a dead launcher still runs the leftover check", () => {
+  const f = fixture();
+  mkdirSync(join(f.dir, "state"));
+  writeFileSync(join(f.dir, "state", "cezar.baseline"), "");
+  writeFileSync(join(f.dir, "leftover"), "vito-cezar-rZ\n");
+  const r = f.run("stop");
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /not running/);
+  assert.match(r.stderr, /container vito-cezar-rZ/);
+  f.cleanup();
+});
+
+test("stop waits for a lingering container to exit before the leftover check", () => {
+  const f = fixture();
+  f.run("start", { KEEP_RUNNING: "1" });
+  const t0 = Date.now();
+  const bg = spawnSync("bash", ["-c", `(sleep 1; : > "${f.dir}/running") & bash "${join(import.meta.dirname, "..", "cezar.sh")}" stop`], { env: f.env, encoding: "utf8" });
+  assert.equal(bg.status, 0, bg.stderr);
+  assert.match(bg.stdout, /cezar stopped/);
+  assert.ok(Date.now() - t0 >= 900, "stop did not wait for the container");
+  f.cleanup();
+});
+
+test("restart refuses to start when stop left something", () => {
+  const f = fixture();
+  f.run("start", { KEEP_LEFTOVER: "1" });
+  const r = f.run("restart", { KEEP_LEFTOVER: "1" });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /restart refused: stop left something/);
+  assert.equal(readFileSync(join(f.dir, "launch.args"), "utf8").trim().split("\n").length, 1);
+  f.cleanup();
+});
