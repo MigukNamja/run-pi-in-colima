@@ -4,7 +4,6 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 STATE_DIR="${CEZAR_STATE_DIR:-$ROOT/tmp}"
 PIDFILE="$STATE_DIR/cezar.pid"
-BASELINE="$STATE_DIR/cezar.baseline"
 LOGFILE="$STATE_DIR/cezar.log"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 LAUNCH="${CEZAR_LAUNCH:-$ROOT/vito/cezar-launch/launch.sh}"
@@ -15,6 +14,7 @@ LEASE_DIR="${CEZAR_LEASE_DIR:-$HOME/.cezar/cockpit/runtime/cockpits}"
 DEFAULT_GRANTS="GH_GIT ANTHROPIC_API_KEY GH_API GREENPT_API_KEY TENSORX_API_KEY SPLASH_API_KEY"
 
 . "$HERE/cezar-preflight.sh"
+. "$HERE/cezar-sweep.sh"
 . "$HERE/cezar-ready.sh"
 . "$HERE/cezar-help.sh"
 . "$HERE/cezar-dry.sh"
@@ -52,22 +52,8 @@ is_running() {
   ps -p "$pid" -o command= 2>/dev/null | grep -q -- "$PROC_PATTERN"
 }
 
-not_baseline() {
-  if [ -s "$BASELINE" ]; then grep -vxFf "$BASELINE" || true; else cat; fi
-}
-
-all_vito() {
-  command -v docker >/dev/null 2>&1 || return 0
-  docker ps -a --filter name='^vito-' --format 'container {{.Names}}' 2>/dev/null
-  docker network ls --filter name='^vito-' --format 'network {{.Name}}' 2>/dev/null
-}
-
-leftovers() {
-  all_vito | not_baseline
-}
-
 cockpit_containers() {
-  docker ps --filter name='^vito-cezar-r' --format 'container {{.Names}}' 2>/dev/null | not_baseline | sed 's/^container //'
+  docker ps --filter name='^vito-cezar-r' --format '{{.Names}}' 2>/dev/null
 }
 
 grant_args() {
@@ -83,6 +69,12 @@ cmd_start() {
     echo "cezar already running (pid $(read_pid))"
     return 0
   fi
+  local up
+  up="$(sweep_running | head -n 1)"
+  if [ -n "$up" ]; then
+    echo "cezar already running (container $up); nothing removed; $SELF stop to clean up"
+    return 0
+  fi
   rm -f "$PIDFILE"
   local refusal
   if ! refusal="$(preflight_failure)"; then
@@ -90,7 +82,10 @@ cmd_start() {
     return 1
   fi
   mkdir -p "$STATE_DIR"
-  all_vito | sort > "$BASELINE"
+  if ! sweep_run; then
+    echo "cezar start refused: leftovers could not be removed" >&2
+    return 1
+  fi
   local args=()
   while IFS= read -r line; do args+=("$line"); done < <(grant_args)
   cd "$ROOT" || return 1
@@ -126,37 +121,28 @@ wait_containers_gone() {
 }
 
 cmd_stop() {
-  local pid failed=0 left
+  local pid failed=0 waited=0
   if is_running; then
     pid="$(read_pid)"
+    waited=1
     kill -TERM "$pid" 2>/dev/null || true
     if ! wait_gone "$pid"; then
       echo "cezar pid $pid still running after ${STOP_WAIT}s; not forcing" >&2
-      failed=1
+      return 1
     fi
   else
     echo "cezar not running"
   fi
-  [ "$failed" = 0 ] && rm -f "$PIDFILE"
-  [ -f "$BASELINE" ] || return "$failed"
-  if ! wait_containers_gone; then
-    echo "cockpit container still running after ${STOP_WAIT}s; not forcing" >&2
-    failed=1
-  fi
-  left="$(leftovers)"
-  if [ -n "$left" ]; then
-    echo "cezar stop left:" >&2
-    printf '%s\n' "$left" >&2
-    failed=1
-  fi
+  rm -f "$PIDFILE"
+  [ "$waited" = 0 ] || wait_containers_gone || true
+  sweep_run || failed=1
   [ "$failed" = 0 ] || return 1
-  rm -f "$BASELINE"
   echo "cezar stopped"
 }
 
 cmd_restart() {
   if ! cmd_stop; then
-    echo "cezar restart refused: stop left something; fix it, then run $SELF start" >&2
+    echo "cezar restart refused: stop left something; fix it, then run $SELF stop" >&2
     return 1
   fi
   cmd_start

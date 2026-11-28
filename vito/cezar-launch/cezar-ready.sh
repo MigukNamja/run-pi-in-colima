@@ -67,7 +67,6 @@ start_failed() {
 start_leftovers() {
   local left
   left="$(leftovers)"
-  rm -f "$BASELINE"
   [ -n "$left" ] || return 0
   echo "cezar start left:" >&2
   printf '%s\n' "$left" >&2
@@ -79,7 +78,7 @@ cmd_status() {
   c="$(cockpit_containers | head -n 1)"
   lease="$(lease_state)"
   stray=""
-  [ "$up" = 0 ] && [ -f "$BASELINE" ] && stray="$(leftovers)"
+  [ "$up" = 0 ] && stray="$(leftovers)"
   if [ "$up" = 1 ]; then echo "launcher running pid $pid"
   elif [ -f "$PIDFILE" ]; then echo "launcher stopped (stale pidfile $PIDFILE)"
   else echo "launcher stopped"; fi

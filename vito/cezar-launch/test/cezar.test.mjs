@@ -51,12 +51,13 @@ test("stop with a recycled pid does not signal an unrelated process", () => {
   f.cleanup();
 });
 
-test("stop fails and names leftover vito containers", () => {
+test("stop fails and names a container the sweep cannot remove", () => {
   const f = fixture();
   f.run("start", { KEEP_LEFTOVER: "1" });
+  writeFileSync(join(f.dir, "stuck-container"), "");
   const r = f.run("stop", { KEEP_LEFTOVER: "1" });
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /container vito-cezar-rX/);
+  assert.match(r.stderr, /could not remove container vito-cezar-r7/);
   f.cleanup();
 });
 
@@ -95,34 +96,16 @@ test("an unknown command exits 2", () => {
 });
 
 
-test("stop ignores vito containers that existed before start", () => {
+test("start removes pre-existing launcher resources, one line each, and writes no baseline", () => {
   const f = fixture();
-  writeFileSync(join(f.dir, "preexisting"), "vito-cezar-rOld\nvito-proxy-rOld\n");
-  assert.equal(f.run("start").status, 0);
-  const r = f.run("stop");
+  writeFileSync(join(f.dir, "preexisting"), "vito-cezar-r8\nvito-proxy-r8\n");
+  const r = f.run("start");
   assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^removed container vito-cezar-r8$/m);
+  assert.match(r.stdout, /^removed container vito-proxy-r8$/m);
   assert.ok(!existsSync(join(f.dir, "state", "cezar.baseline")));
-  f.cleanup();
-});
-
-test("stop still names a leftover that was not there before start", () => {
-  const f = fixture();
-  writeFileSync(join(f.dir, "preexisting"), "vito-cezar-rOld\n");
-  f.run("start", { KEEP_LEFTOVER: "1" });
-  const r = f.run("stop", { KEEP_LEFTOVER: "1" });
-  assert.equal(r.status, 1);
-  assert.match(r.stderr, /vito-cezar-rX/);
-  assert.ok(!r.stderr.includes("rOld"));
-  f.cleanup();
-});
-
-test("attach picks the cockpit this start created, not a pre-existing one", () => {
-  const f = fixture();
-  writeFileSync(join(f.dir, "preexisting"), "vito-cezar-rOld\n");
-  f.run("start");
-  writeFileSync(join(f.dir, "running"), "vito-cezar-rOld\nvito-cezar-r123\n");
-  const r = f.run("attach");
-  assert.match(r.stdout, /attached vito-cezar-r123/);
+  assert.equal(f.run("stop").status, 0);
+  assert.ok(!existsSync(join(f.dir, "state", "cezar.baseline")));
   f.cleanup();
 });
 
