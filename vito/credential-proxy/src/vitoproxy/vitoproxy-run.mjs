@@ -1,9 +1,9 @@
 import { generateRunCa, removeRunCa } from "./vitoproxy-ca.mjs";
 import { wantsNpmRoute } from "./vitoproxy-npm.mjs";
 import { NETWORK_ALIAS } from "./vitoproxy-shared.mjs";
-import { startProxy, stopProxy, sandboxEnv, sandboxNetwork, CA_DIR } from "./vitoproxy-lifecycle.mjs";
+import { startProxy, stopProxy, reapStale, sandboxEnv, sandboxNetwork, CA_DIR } from "./vitoproxy-lifecycle.mjs";
 
-const SIGNALS = ["SIGINT", "SIGTERM"];
+const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"];
 
 export async function withProxyCa(options, fn) {
   const { proc = process, baseDir, forbiddenRoots, openssl, days, ...proxyOptions } = options;
@@ -20,6 +20,7 @@ export async function withProxyCa(options, fn) {
   const detach = () => handlers.forEach(([sig, h]) => proc.removeListener(sig, h));
   handlers.forEach(([sig, h]) => proc.on(sig, h));
   try {
+    reapStale({ docker: options.docker });
     const handle = startProxy({ ...proxyOptions, caDir: ca.proxyDir, npm });
     return await fn({
       ...handle,

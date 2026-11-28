@@ -232,3 +232,12 @@ test("an async attach is awaited while a signal arrives mid-attach", async () =>
   assert.equal(seen, 2);
   assert.equal(res.out, "done");
 });
+
+test("a signal while attached also removes the publish and run networks", async () => {
+  for (const sig of ["SIGINT", "SIGHUP", "SIGTERM"]) {
+    let seen;
+    const r = rig({ onAttach: () => { process.emit(sig); seen = r.calls.filter((a) => is(a, "network", "rm")).map((a) => a[2]); } });
+    await r.run();
+    assert.deepEqual(seen, ["vito-pub-r1", "vito-net-r1"], sig);
+  }
+});

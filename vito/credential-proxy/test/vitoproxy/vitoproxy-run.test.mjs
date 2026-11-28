@@ -118,3 +118,32 @@ test("withProxyCa env carries the npm route env when granted, merged over the ba
   assert.equal(off.npm_config_registry, undefined);
   assert.deepEqual(off, sandboxEnv());
 });
+
+test("SIGHUP removes the proxy and its network, then re-raises the signal", opts, async () => {
+  const proc = fakeProc();
+  let release;
+  const { rec, baseDir, result } = run({ proc }, () => new Promise((r) => { release = r; }));
+  await new Promise((r) => setTimeout(r, 20));
+  proc.emit("SIGHUP");
+  assert.deepEqual(readdirSync(baseDir), []);
+  assert.ok(rec.calls.some((a) => a[0] === "network" && a[1] === "rm" && a[2] === "vito-net-r1"));
+  assert.deepEqual(proc.killed, [[4242, "SIGHUP"]]);
+  assert.equal(proc.listenerCount("SIGHUP"), 0);
+  release();
+  await result;
+});
+
+test("a launch first sweeps stale proxy networks left by an earlier crash", opts, async () => {
+  const calls = [];
+  const old = String(Math.floor(Date.now() / 1000) - 3600);
+  const docker = (args) => {
+    calls.push(args);
+    if (args[0] === "network" && args[1] === "ls") return "vito-net-dead\n";
+    if (args[0] === "network" && args[1] === "inspect") return `${old}\n`;
+    return "";
+  };
+  await withProxyCa({ docker, runId: "r2", image: "img", command: ["x"], logDir: "/tmp/l", grants, baseDir: base() }, async () => {});
+  const rm = calls.findIndex((a) => a[0] === "network" && a[1] === "rm" && a[2] === "vito-net-dead");
+  const create = calls.findIndex((a) => a[0] === "network" && a[1] === "create");
+  assert.ok(rm >= 0 && rm < create);
+});
