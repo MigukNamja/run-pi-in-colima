@@ -23,8 +23,21 @@ clear_line() {
   return 0
 }
 
+show_wait() {
+  local tty="$1" i="$2" state="$3"
+  if [ "$tty" = 1 ]; then
+    spin "$i" "starting up (${state#waiting: })"
+    sleep "$FRAME_DELAY"
+    return 0
+  fi
+  [ "$state" = "$LAST_WAIT" ] || echo "$state"
+  LAST_WAIT="$state"
+  sleep "$POLL"
+}
+
 wait_ready() {
-  local pid="$1" start state="" last="" i=0 tty=0
+  local pid="$1" start state="" i=0 tty=0
+  LAST_WAIT=""
   [ -t 1 ] && tty=1
   start="$(date +%s)"
   while :; do
@@ -34,10 +47,8 @@ wait_ready() {
       dead) clear_line "$tty"; return 1 ;;
     esac
     if [ $(($(date +%s) - start)) -ge "$READY_TIMEOUT" ]; then clear_line "$tty"; return 2; fi
-    if [ "$tty" = 1 ]; then spin "$i" "starting up (${state#waiting: })"
-    elif [ "$state" != "$last" ]; then echo "$state"; last="$state"; fi
+    show_wait "$tty" "$i" "$state"
     i=$((i + 1))
-    if [ "$tty" = 1 ]; then sleep "$FRAME_DELAY"; else sleep "$POLL"; fi
   done
 }
 
