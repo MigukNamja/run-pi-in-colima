@@ -78,7 +78,7 @@ export async function launchContainer({ sha, argv, runId, docker, withProxyCa, p
       try {
         docker(["start", id]);
         startPublish({ docker, tag, name: publishName, runId, pubNetwork, runNetwork: network, target: name, port });
-        const onSignal = () => removeQuietly({ docker, names: [id, publishName], networks: [pubNetwork, network] });
+        const onSignal = () => removeQuietly({ docker, names: [id, publishName] });
         for (const sig of CLEANUP_SIGNALS) process.on(sig, onSignal);
         try {
           return await (attach ? attach(id) : docker(["attach", id]));

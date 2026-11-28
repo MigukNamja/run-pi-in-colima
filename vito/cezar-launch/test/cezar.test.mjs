@@ -78,6 +78,7 @@ test("attach runs docker attach on the cockpit container", () => {
   const r = f.run("attach");
   assert.equal(r.status, 0);
   assert.match(r.stdout, /attached vito-cezar-r123/);
+  assert.match(readFileSync(join(f.dir, "attach.args"), "utf8"), /--sig-proxy=false/);
   f.cleanup();
 });
 
