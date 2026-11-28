@@ -12,6 +12,7 @@ const REPO_ROOT = dirname(dirname(IMAGE_ROOT));
 const IMAGE_TOOLS = [
   ["vito/cezar/image-install.sh", "image/image-install.sh"],
   ["vito/cezar/lib/tools.sh", "image/lib/tools.sh"],
+  ["vito/cezar/lib/release.sh", "image/lib/release.sh"],
   ["vito/cezar/lib/tools.list", "image/lib/tools.list"],
 ];
 

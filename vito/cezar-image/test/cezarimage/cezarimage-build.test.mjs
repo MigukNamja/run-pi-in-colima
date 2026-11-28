@@ -43,6 +43,7 @@ test("a pinned clean tree builds with the pinned args and removes the context", 
     assert.ok(existsSync(join(ctxSeen, "image", "image-install.sh")));
     assert.ok(existsSync(join(ctxSeen, "image", "lib", "tools.sh")));
     assert.ok(existsSync(join(ctxSeen, "image", "lib", "tools.list")));
+    assert.ok(existsSync(join(ctxSeen, "image", "lib", "release.sh")));
     f.docker(a);
   };
   const r = buildImage({ tree: "/t", sha: SHA, docker, git: f.git, run: f.run, makeDir: f.makeDir, pins: PINS });
