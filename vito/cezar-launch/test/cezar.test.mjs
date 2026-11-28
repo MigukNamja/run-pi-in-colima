@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { spawn, spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -121,5 +122,20 @@ test("attach picks the cockpit this start created, not a pre-existing one", () =
   writeFileSync(join(f.dir, "running"), "vito-cezar-rOld\nvito-cezar-r123\n");
   const r = f.run("attach");
   assert.match(r.stdout, /attached vito-cezar-r123/);
+  f.cleanup();
+});
+
+test("stop returns promptly when the launcher becomes an unreaped zombie", () => {
+  const f = fixture();
+  mkdirSync(join(f.dir, "state"));
+  const parent = spawn("sh", ["-c", `bash "${f.dir}/fake-cezarlaunch-cli.sh" start . & echo $! > "${f.dir}/state/cezar.pid"; exec sleep 60`], { env: f.env, stdio: "ignore" });
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline && !existsSync(join(f.dir, "state", "cezar.pid"))) spawnSync("sleep", ["0.1"]);
+  spawnSync("sleep", ["0.5"]);
+  const t0 = Date.now();
+  const r = f.run("stop");
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(Date.now() - t0 < 3000, "stop did not wait out the full timeout");
+  parent.kill();
   f.cleanup();
 });
