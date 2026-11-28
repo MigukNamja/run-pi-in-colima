@@ -56,6 +56,7 @@ tools_install_all() {
   while IFS='|' read -r name kind version tag repo asset binpath sx sa check; do
     case "$kind" in
       release)
+        tool_row_present "$name" "$kind" "$asset" "$(tool_row_version "$kind" "$version")" "$check" && continue
         install_release "$name" "$version" "$tag" "$repo" "$asset" "$binpath" "$sx" "$sa" || return 1
         ;;
       custom)

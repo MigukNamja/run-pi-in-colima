@@ -192,6 +192,7 @@ const FROZEN_TERMS = [
   "vito cezar launcher (#1068)",
   "vito proxy grant (#1062)",
   "vito proxy unbound default (#1062)",
+  "vito tools manifest (`tools.list`)",
   "waiver (container-only, #602)",
   "wayfinder label",
   "wayfinder map",

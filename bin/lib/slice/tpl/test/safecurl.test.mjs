@@ -67,6 +67,7 @@ const CURL_ALLOWED = {
   "bin/lib/slice/tpl/Dockerfile.manager.tpl": "runs inside the Linux image build",
   "bin/lib/slice/tpl/ghfetch.sh.tpl": "runs inside the Linux image build",
   "vito/cezar/lib/tools.sh": "runs inside the Linux image build",
+  "vito/cezar/lib/release.sh": "runs inside the Linux image build",
 };
 
 test("no tracked script outside the wrapper runs a bare curl, and the exemptions stay live", () => {

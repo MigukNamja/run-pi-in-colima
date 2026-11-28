@@ -71,7 +71,7 @@ function imageRun(fx, env = {}) {
   const clean = { ...process.env };
   return spawnSync("/bin/bash", [IMAGE_INSTALL], {
     encoding: "utf8",
-    env: { ...clean, PATH: isolatedPath(fx), CEZAR_BIN_DIR: fx.bin, GITLEAKS_VERSION: PINS.gitleaks, GITLEAKS_SHA256_X64: "0".repeat(64), GITLEAKS_SHA256_ARM64: "0".repeat(64), RW_VERSION: PINS.repowise, ...env },
+    env: { ...clean, PATH: isolatedPath(fx), CEZAR_BIN_DIR: fx.bin, GITLEAKS_VERSION: PINS.gitleaks, GITLEAKS_SHA256_X64: "0".repeat(64), GITLEAKS_SHA256_ARM64: "0".repeat(64), RW_VERSION: PINS.repowise, PI_CLI_PKG: "pkg@0.0.0", ...env },
   });
 }
 
@@ -107,7 +107,10 @@ test("the split: install.sh holds no tool installer and image-install.sh holds n
   assert.doesNotMatch(readFileSync(join(ROOT, "vito/cezar/lib/setup.sh"), "utf8"), /install_gitleaks|install_repowise/);
   assert.match(install, /install_workflow/);
   assert.match(install, /install_libs/);
-  assert.match(image, /install_gitleaks/);
-  assert.match(image, /install_repowise/);
+  const tools = readFileSync(join(ROOT, "vito/cezar/lib/tools.sh"), "utf8");
+  assert.match(tools, /install_gitleaks/);
+  assert.match(tools, /install_repowise/);
+  assert.match(image, /tools_install_all/);
+  assert.match(image, /tools_census/);
   assert.doesNotMatch(image, /install_workflow|install_libs|TARGET/);
 });
