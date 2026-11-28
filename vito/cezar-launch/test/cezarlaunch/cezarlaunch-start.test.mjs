@@ -10,6 +10,7 @@ const SHA = "d".repeat(40);
 const startRules = (label) => [
   [(a) => a[0] === "image", (a) => imageReply(a, label)],
   [(a) => a[0] === "create", () => "cid\n"],
+  [(a) => a[0] === "inspect" && a.at(-1) === "{{.Id}}", () => ""],
   [(a) => a[0] === "inspect", () => "true\n"],
 ];
 
