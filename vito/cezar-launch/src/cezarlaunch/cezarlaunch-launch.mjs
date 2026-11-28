@@ -1,3 +1,4 @@
+import { removeContainers, removeNetwork } from "../../../credential-proxy/src/vitoproxy/vitoproxy-teardown.mjs";
 import { requireImage } from "./cezarlaunch-image.mjs";
 import { createArgs, publishArgs } from "./cezarlaunch-args.mjs";
 import { dataMounts, skillsMounts } from "./cezarlaunch-mounts.mjs";
@@ -51,10 +52,8 @@ function startPublish({ docker, tag, name, runId, pubNetwork, runNetwork, target
 const CLEANUP_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"];
 
 function removeQuietly({ docker, names, networks = [] }) {
-  const steps = [...names.map((n) => ["rm", "-f", n]), ...networks.map((n) => ["network", "rm", n])];
-  for (const args of steps) {
-    try { docker(args); } catch { continue; }
-  }
+  removeContainers({ docker, names });
+  for (const network of networks) removeNetwork({ docker, network });
 }
 
 export async function launchContainer({ sha, argv, runId, docker, withProxyCa, proxyOptions, home, forbidden, readdir, readFile, vitoRoot, cloneDir, cloneTarget, gitConfig, port = COCKPIT_PORT, attach, renderModels = renderPiAgent }) {
@@ -90,8 +89,7 @@ export async function launchContainer({ sha, argv, runId, docker, withProxyCa, p
           for (const sig of CLEANUP_SIGNALS) process.off(sig, onSignal);
         }
       } finally {
-        docker(["rm", "-f", id]);
-        docker(["rm", "-f", publishName]);
+        removeContainers({ docker, names: [id, publishName] });
       }
     } finally {
       removeQuietly({ docker, names: [], networks: [pubNetwork] });
