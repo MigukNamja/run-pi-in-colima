@@ -7,9 +7,9 @@ export const SCRIPT = resolve(import.meta.dirname, "..", "cezar.sh");
 
 const LAUNCHER = `#!/usr/bin/env bash
 echo "$@" >> "$STUB/launch.args"
-echo vito-cezar-rX > "$STUB/leftover"
+echo vito-cezar-r7 > "$STUB/leftover"
 if [ -z "$NO_COCKPIT" ]; then
-  echo vito-cezar-rX > "$STUB/running"
+  echo vito-cezar-r7 > "$STUB/running"
   node -e 'require("net").createServer().listen(Number(process.env.CEZAR_PORT),"127.0.0.1");setTimeout(()=>process.exit(),30000)' &
   LP=$!
 fi
@@ -18,9 +18,43 @@ while true; do sleep 0.1; done
 `;
 
 const DOCKER = `#!/usr/bin/env bash
+echo "$@" >> "$STUB/docker.log"
+names() {
+  local all="$1" filt="" f="" prev="" a
+  for a in "\${@:2}"; do
+    [ "$prev" = "--filter" ] && filt="\${a#name=}"
+    [ "$prev" = "--format" ] && f="$a"
+    prev="$a"
+  done
+  { if [ "$all" = 1 ]; then cat "$STUB/preexisting" "$STUB/leftover" "$STUB/running" 2>/dev/null; else cat "$STUB/running" 2>/dev/null; fi; } | sort -u | grep -E "\${filt:-.}" | while read -r n; do [ -n "$n" ] && echo "\${f//\\{\\{.Names\\}\\}/$n}"; done
+}
+netnames() {
+  local filt="" f="" prev="" a
+  for a in "$@"; do
+    [ "$prev" = "--filter" ] && filt="\${a#name=}"
+    [ "$prev" = "--format" ] && f="$a"
+    prev="$a"
+  done
+  grep -E "\${filt:-.}" "$STUB/networks" 2>/dev/null | while read -r n; do [ -n "$n" ] && echo "\${f//\\{\\{.Name\\}\\}/$n}"; done
+}
+drop() { for file in preexisting leftover running; do [ -f "$STUB/$file" ] && grep -vxF "$1" "$STUB/$file" > "$STUB/$file.tmp"; [ -f "$STUB/$file.tmp" ] && mv "$STUB/$file.tmp" "$STUB/$file"; done; true; }
 case "$1" in
-  ps) if [ "$2" = "--no-trunc" ]; then cat "$STUB/ids" 2>/dev/null; elif [ "$2" = "-a" ]; then cat "$STUB/preexisting" "$STUB/leftover" 2>/dev/null | sed 's/^/container /'; else cat "$STUB/running" 2>/dev/null | sed 's/^/container /'; fi ;;
-  network) exit 0 ;;
+  ps) if [ "$2" = "--no-trunc" ]; then cat "$STUB/ids" 2>/dev/null; elif [ "$2" = "-a" ]; then names 1 "$@"; else names 0 "$@"; fi ;;
+  rm) for last; do :; done; [ -e "$STUB/stuck-container" ] && exit 1; drop "$last" ;;
+  network)
+    case "$2" in
+      ls) netnames "$@" ;;
+      rm)
+        if [ -e "$STUB/unremovable/$3" ]; then echo "Error: network $3 has active endpoints" >&2; exit 1; fi
+        if [ -e "$STUB/needs-disconnect/$3" ] && [ ! -e "$STUB/disconnected-$3" ]; then echo "Error: network $3 has active endpoints" >&2; exit 1; fi
+        if [ -e "$STUB/stuck/$3" ]; then
+          n=$(cat "$STUB/stuck/$3")
+          if [ "$n" -gt 0 ]; then echo $((n - 1)) > "$STUB/stuck/$3"; echo "Error: network $3 has active endpoints" >&2; exit 1; fi
+        fi
+        grep -vxF "$3" "$STUB/networks" > "$STUB/networks.tmp"; mv "$STUB/networks.tmp" "$STUB/networks" ;;
+      inspect) echo "vito-cezar-r1 " ;;
+      disconnect) touch "$STUB/disconnected-$4" ;;
+    esac ;;
   info) [ -z "$DOCKER_DOWN" ] ;;
   attach) echo "$@" > "$STUB/attach.args"; for last; do :; done; echo "attached $last" ;;
 esac
@@ -34,6 +68,10 @@ export function fixture() {
   writeFileSync(join(bin, "docker"), DOCKER);
   chmodSync(join(bin, "docker"), 0o755);
   writeFileSync(join(dir, "leftover"), "");
+  writeFileSync(join(dir, "networks"), "");
+  mkdirSync(join(dir, "stuck"));
+  mkdirSync(join(dir, "needs-disconnect"));
+  mkdirSync(join(dir, "unremovable"));
   const tree = join(dir, "fork");
   const pkg = spawnSync("node", ["-p", "process.platform + '-' + process.arch + (process.platform === 'linux' ? '-gnu' : '')"], { encoding: "utf8" }).stdout.trim();
   mkdirSync(join(tree, "node_modules", "@napi-rs", `keyring-${pkg}`), { recursive: true });
@@ -53,6 +91,7 @@ export function fixture() {
     CEZAR_PORT: port,
     VITO_CEZAR_TREE: tree,
     CEZAR_STOP_WAIT: "5",
+    CEZAR_NET_RETRY_WAIT: "0.05",
   };
   const run = (cmd, extra = {}) => spawnSync("bash", [SCRIPT, ...cmd.split(" ")], { encoding: "utf8", env: { ...env, ...extra } });
   return { dir, env, run, tree, cleanup: () => { run("stop"); rmSync(dir, { recursive: true, force: true }); } };

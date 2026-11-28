@@ -96,12 +96,12 @@ test("dry-run stop when stopped says it would do nothing and leaves a stale pidf
   f.cleanup();
 });
 
-test("dry-run stop surfaces current vito leftovers as information", () => {
+test("dry-run stop lists what the sweep would remove", () => {
   const f = fixture();
-  writeFileSync(join(f.dir, "leftover"), "vito-cezar-rOld\n");
+  writeFileSync(join(f.dir, "leftover"), "vito-cezar-r8\n");
   const r = f.run("stop --dry-run");
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /vito leftovers present now: container vito-cezar-rOld/);
+  assert.match(r.stdout, /would remove container vito-cezar-r8/);
   f.cleanup();
 });
 

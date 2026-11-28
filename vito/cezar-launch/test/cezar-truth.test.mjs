@@ -93,12 +93,12 @@ test("start reports the log tail when the launcher dies", () => {
   f.cleanup();
 });
 
-test("a launcher that dies names what it left and removes the baseline", () => {
+test("a launcher that dies names what it left and writes no baseline", () => {
   const f = fixture();
-  writeFileSync(join(f.dir, "dies.sh"), "#!/usr/bin/env bash\necho vito-cezar-rDead > \"$STUB/leftover\"\nexit 1\n");
+  writeFileSync(join(f.dir, "dies.sh"), "#!/usr/bin/env bash\necho vito-cezar-r5 > \"$STUB/leftover\"\nexit 1\n");
   const r = f.run("start", { CEZAR_LAUNCH: join(f.dir, "dies.sh") });
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /cezar start left:[\s\S]*vito-cezar-rDead/);
+  assert.match(r.stderr, /cezar start left:[\s\S]*vito-cezar-r5/);
   assert.ok(!existsSync(join(f.dir, "state", "cezar.baseline")));
   f.cleanup();
 });
@@ -145,19 +145,19 @@ test("status reports stray vito resources after the launcher is gone", () => {
   writeFileSync(join(f.dir, "running"), "");
   const r = f.run("status");
   assert.equal(r.status, 1);
-  assert.match(r.stdout, /stray container vito-cezar-rX/);
+  assert.match(r.stdout, /stray container vito-cezar-r7/);
   f.cleanup();
 });
 
-test("stop with a baseline but a dead launcher still runs the leftover check", () => {
+test("stop with a dead launcher still sweeps and exits 0", () => {
   const f = fixture();
   mkdirSync(join(f.dir, "state"));
-  writeFileSync(join(f.dir, "state", "cezar.baseline"), "");
-  writeFileSync(join(f.dir, "leftover"), "vito-cezar-rZ\n");
+  writeFileSync(join(f.dir, "leftover"), "vito-cezar-r4\n");
   const r = f.run("stop");
-  assert.equal(r.status, 1);
+  assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /not running/);
-  assert.match(r.stderr, /container vito-cezar-rZ/);
+  assert.match(r.stdout, /removed container vito-cezar-r4/);
+  assert.ok(!existsSync(join(f.dir, "state", "cezar.baseline")));
   f.cleanup();
 });
 
@@ -175,6 +175,7 @@ test("stop waits for a lingering container to exit before the leftover check", (
 test("restart refuses to start when stop left something", () => {
   const f = fixture();
   f.run("start", { KEEP_LEFTOVER: "1" });
+  writeFileSync(join(f.dir, "stuck-container"), "");
   const r = f.run("restart", { KEEP_LEFTOVER: "1" });
   assert.equal(r.status, 1);
   assert.match(r.stderr, /restart refused: stop left something/);

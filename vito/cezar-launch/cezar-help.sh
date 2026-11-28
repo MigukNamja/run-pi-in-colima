@@ -9,17 +9,22 @@ commands:
   start     preflight (docker, keyring package, clean fork tree, free port,
             lease), then launch Cezar in the background and wait until the
             container exists and the port answers (spinner on a TTY, plain
-            lines otherwise); a second start keeps one instance
+            lines otherwise); a second start keeps one instance. Before
+            launching it removes leftover launcher containers and networks
+            (vito-cezar-rN, vito-cezar-pub-rN, vito-proxy-rN, vito-net-rN),
+            one log line each; with a launcher or such a container running it
+            removes nothing and says so
   stop      SIGTERM the launcher, wait for it and for the cockpit container to
-            exit, then always fail if any vito-* container or network is left
-            that was not there when start ran (never SIGKILL)
+            exit (never SIGKILL), then remove every leftover launcher container and
+            network (same names as start), also when the launcher was already
+            dead; exit 1 only naming a resource that survives
   restart   stop, then start; refuses to start if stop left anything
-  status    print launcher, container, port, lease and stray vito resources
+  status    print launcher, container, port, lease and stray launcher resources (read-only)
   attach    docker attach to the running cockpit container (Ctrl-C detaches, the cockpit keeps running)
 
 options:
   -h, --help   print this help and exit 0
-  --dry-run    read-only preflight for the command: reports what it would do and
+  --dry-run    read-only preflight for the command: reports what it would do (including what the sweep would remove) and
                checks the script's own preconditions (launcher file, node,
                writable state dir, pidfile state, docker reachable). It starts,
                signals and removes nothing. It does NOT check the image, the
@@ -28,7 +33,7 @@ options:
 
 exit codes:
   0  done (status: running); dry run: every check passed
-  1  the command failed (start refused, died or timed out; stop left leftovers
+  1  the command failed (start refused, died or timed out; stop could not remove a leftover
      or timed out; status: launcher, container, port and lease disagree)
   2  usage error
   3  not running (status: everything agrees it is stopped; attach)

@@ -35,10 +35,17 @@ dry_start() {
   fi
   local refusal
   if dry_docker; then
+    dry_sweep
     if refusal="$(preflight_failure)"; then dry_ok "preflight: keyring, fork tree, port, lease"; else dry_fail "preflight: $refusal"; fi
   fi
   if [ -n "${VITO_GRANTS:-}" ]; then dry_info "grants from VITO_GRANTS: $VITO_GRANTS"; else dry_info "grants default: $DEFAULT_GRANTS"; fi
   dry_info "would run: bash $LAUNCH start . (detached, log $LOGFILE)"
+}
+
+dry_sweep() {
+  local plan
+  plan="$(sweep_plan)"
+  if [ -n "$plan" ]; then printf '%s\n' "$plan" | sed 's/^/info /'; else dry_info "sweep: nothing to remove"; fi
 }
 
 dry_stop() {
@@ -47,9 +54,7 @@ dry_stop() {
   else
     dry_info "would do nothing: not running"
   fi
-  local left
-  left="$(leftovers)"
-  if [ -n "$left" ]; then dry_info "vito leftovers present now: $(printf '%s' "$left" | tr '\n' ';')"; else dry_info "no vito leftovers now"; fi
+  dry_sweep
 }
 
 dry_attach() {
