@@ -27,14 +27,24 @@ export function bashVersionOf(candidate) {
   }
 }
 
+function bashCandidates(env) {
+  return [env?.BASHCOV_BASH, "/opt/homebrew/bin/bash", "/usr/local/bin/bash", "bash"].filter(Boolean);
+}
+
+function isRunnable(candidate) {
+  return !candidate.includes("/") || existsSync(candidate);
+}
+
+function qualifies(version) {
+  return Boolean(version) && versionAtLeast(version, SUITE_MIN_BASH);
+}
+
 export function findBash42(env = process.env) {
-  const candidates = [env?.BASHCOV_BASH, "/opt/homebrew/bin/bash", "/usr/local/bin/bash", "bash"].filter(Boolean);
   let firstVersion = "";
-  for (const candidate of candidates) {
-    if (candidate.includes("/") && !existsSync(candidate)) continue;
+  for (const candidate of bashCandidates(env).filter(isRunnable)) {
     const version = bashVersionOf(candidate);
-    if (!firstVersion && version) firstVersion = version;
-    if (version && versionAtLeast(version, SUITE_MIN_BASH)) return { path: candidate, version };
+    firstVersion ||= version;
+    if (qualifies(version)) return { path: candidate, version };
   }
   return { path: null, version: firstVersion };
 }
