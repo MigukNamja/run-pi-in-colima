@@ -74,13 +74,14 @@ start_leftovers() {
 
 cmd_status() {
   local pid="" up=0 c lease stray bad=0
-  if is_running; then pid="$(read_pid)"; up=1; fi
+  local note=""
+  if is_running; then pid="$(read_pid)"; up=1; else note="$(reconcile_pidfile)"; fi
   c="$(cockpit_containers | head -n 1)"
   lease="$(lease_state)"
   stray=""
   [ "$up" = 0 ] && stray="$(leftovers)"
   if [ "$up" = 1 ]; then echo "launcher running pid $pid"
-  elif [ -f "$PIDFILE" ]; then echo "launcher stopped (stale pidfile $PIDFILE)"
+  elif [ -n "$note" ]; then echo "launcher stopped; $note"
   else echo "launcher stopped"; fi
   echo "log $LOGFILE"
   echo "container ${c:-none}"

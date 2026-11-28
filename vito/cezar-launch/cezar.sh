@@ -18,6 +18,7 @@ DEFAULT_GRANTS="GH_GIT ANTHROPIC_API_KEY GH_API GREENPT_API_KEY TENSORX_API_KEY 
 . "$HERE/cezar-ready.sh"
 . "$HERE/cezar-help.sh"
 . "$HERE/cezar-dry.sh"
+. "$HERE/cezar-pidfile.sh"
 
 usage() {
   echo "usage: bash vito/cezar-launch/cezar.sh [--dry-run] {start|stop|restart|status|attach}" >&2
@@ -131,7 +132,7 @@ cmd_stop() {
       return 1
     fi
   else
-    echo "cezar not running"
+    reconcile_pidfile | sed 's/^/cezar not running; /' | grep . || echo "cezar not running"
   fi
   rm -f "$PIDFILE"
   [ "$waited" = 0 ] || wait_containers_gone || true
