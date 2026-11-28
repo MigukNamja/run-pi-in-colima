@@ -13,7 +13,7 @@ ready_state() {
 
 spin() {
   local i="$1" msg="$2"
-  printf '\r\033[K%s %s' "${FRAMES[$((i % ${#FRAMES[@]}))]}" "$msg"
+  printf '\r\033[K\033[38;5;27m%s\033[0m %s' "${FRAMES[$((i % ${#FRAMES[@]}))]}" "$msg"
 }
 
 clear_line() {
