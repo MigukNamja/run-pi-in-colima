@@ -33,10 +33,21 @@ read_pid() {
   printf '%s\n' "$pid"
 }
 
+proc_alive() {
+  local pid="$1" state
+  kill -0 "$pid" 2>/dev/null || return 1
+  if [ -r "/proc/$pid/stat" ]; then
+    state="$(sed 's/^[^)]*) //' "/proc/$pid/stat" 2>/dev/null | cut -c1)"
+  else
+    state="$(ps -p "$pid" -o stat= 2>/dev/null | cut -c1)"
+  fi
+  [ "$state" != "Z" ]
+}
+
 is_running() {
   local pid
   pid="$(read_pid)" || return 1
-  kill -0 "$pid" 2>/dev/null || return 1
+  proc_alive "$pid" || return 1
   ps -p "$pid" -o command= 2>/dev/null | grep -q -- "$PROC_PATTERN"
 }
 
@@ -82,7 +93,7 @@ cmd_start() {
   echo "$pid" >"$PIDFILE"
   disown "$pid" 2>/dev/null || true
   sleep "$START_WAIT"
-  if ! kill -0 "$pid" 2>/dev/null; then
+  if ! proc_alive "$pid"; then
     rm -f "$PIDFILE"
     echo "cezar exited during start; last log lines:" >&2
     tail -n 40 "$LOGFILE" >&2
@@ -93,7 +104,7 @@ cmd_start() {
 
 wait_gone() {
   local pid="$1" waited=0
-  while kill -0 "$pid" 2>/dev/null; do
+  while proc_alive "$pid"; do
     [ "$waited" -ge "$STOP_WAIT" ] && return 1
     sleep 1
     waited=$((waited + 1))
