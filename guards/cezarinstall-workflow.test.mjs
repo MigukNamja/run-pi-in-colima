@@ -8,7 +8,7 @@ const yaml = readFileSync(join(ROOT, "vito/cezar/afk-ticket.yaml"), "utf8");
 const ids = [...yaml.matchAll(/^ {2}- id: (\w+)$/gm)].map((m) => m[1]);
 const edges = [...yaml.matchAll(/^ {2}- \{ from: (\w+)\.(\w+), to: (\w+) \}$/gm)].map((m) => `${m[1]}.${m[2]}>${m[3]}`);
 
-const IDS = ["start", "deps", "baseline", "implement", "iterations", "scopedfix", "retries", "review", "committed", "scoped", "repairs", "ownership", "shape", "wholetree", "covcapture", "covscore", "freeids", "fix", "fixiters", "landed", "abandoned"];
+const IDS = ["start", "deps", "ticket", "baseline", "implement", "iterations", "scopedfix", "retries", "review", "committed", "scoped", "repairs", "ownership", "shape", "wholetree", "covcapture", "covscore", "freeids", "fix", "fixiters", "landed", "abandoned"];
 
 test("afk-ticket.yaml pins its node ids", () => {
   assert.deepEqual(ids, IDS);
@@ -22,7 +22,7 @@ test("afk-ticket.yaml pins its edges: every endpoint is a node and the gate chai
   assert.equal(new Set(edges).size, edges.length);
   const chain = ["scoped.pass>ownership", "ownership.pass>shape", "shape.pass>wholetree", "wholetree.pass>covcapture", "covcapture.pass>covscore", "covscore.pass>freeids", "freeids.pass>landed"];
   for (const e of chain) assert.ok(edges.includes(e), e);
-  assert.equal(edges.length, 39);
+  assert.equal(edges.length, 41);
 });
 
 test("every check node that calls the gate script names a mode the script serves", () => {
@@ -37,4 +37,14 @@ test("the gate script reads the coverage globs from afksync-suitecfg.mjs and hol
   assert.match(gate, /afksync\/afksync-suitecfg\.mjs/);
   assert.match(cfg, /export const COVERAGE_CAPTURE_GLOBS/);
   assert.doesNotMatch(gate, /\*\*\/\*\.test\.mjs/);
+});
+
+test("afk-ticket.yaml fetches the ticket to tmp/ticket.md before implement and both prompts read it", () => {
+  assert.ok(ids.indexOf("ticket") > ids.indexOf("deps") && ids.indexOf("ticket") < ids.indexOf("implement"));
+  assert.ok(edges.includes("deps.pass>ticket") && edges.includes("ticket.pass>baseline") && edges.includes("ticket.fail>abandoned"));
+  const node = (id) => yaml.split(/^ {2}- id: /m).find((b) => b.startsWith(id + "\n"));
+  assert.match(node("ticket"), /gh issue view "\$n"[^\n]*> tmp\/ticket\.md/);
+  assert.match(node("ticket"), /refusing to run on nothing/);
+  assert.match(node("implement"), /tmp\/ticket\.md/);
+  assert.match(node("review"), /tmp\/ticket\.md/);
 });
