@@ -14,10 +14,14 @@ const SEED_SCRIPT = [
   `if [ -n "$VITO_SEED_ORIGIN" ]; then git -C ${WORK_TARGET}/clone remote set-url origin "$VITO_SEED_ORIGIN"; else git -C ${WORK_TARGET}/clone remote remove origin; fi`,
 ].join("\n");
 
-export function cloneDir({ home = homedir(), repo }) {
+export function repoName(repo) {
   const name = basename(resolve(repo));
   if (!/^[A-Za-z0-9._-]+$/.test(name) || name === "." || name === "..") throw new CezarLaunchError(`repo name ${JSON.stringify(name)} is not usable as a clone folder`);
-  return join(resolve(home), WORK_DIRNAME, name);
+  return name;
+}
+
+export function cloneDir({ home = homedir(), repo }) {
+  return join(resolve(home), WORK_DIRNAME, repoName(repo));
 }
 
 export function seedArgs({ tag, bundleDir, workDir, branch = "", origin = "" }) {

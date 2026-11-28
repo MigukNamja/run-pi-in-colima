@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { setupArgs, runRepoSetup, SETUP_SCRIPT } from "../../src/cezarlaunch/cezarlaunch-setup.mjs";
+import { setupArgs, runRepoSetup, setupScript, workPath } from "../../src/cezarlaunch/cezarlaunch-setup.mjs";
 import { launch } from "../../src/cezarlaunch/cezarlaunch-launch.mjs";
 import { imageReply, answer } from "../dockerstub.mjs";
 
 const NPM = { npm_config_registry: "https://vitoproxy:8444/", npm_config_cafile: "/ca/ca.crt" };
 const handle = (npmRoute = { env: NPM }) => ({ network: "vito-net-r1", env: { HTTPS_PROXY: "http://vitoproxy:3128" }, sandboxMount: "/tmp/ca:/ca:ro", npmRoute });
-const base = { tag: "img:1", vitoRoot: "/Users/m/run-pi", cloneDir: "/Users/m/cezar-work/app/clone" };
+const base = { tag: "img:1", vitoRoot: "/Users/m/run-pi", cloneDir: "/Users/m/cezar-work/app/clone", cloneTarget: "/work/app" };
 
 test("setup runs as the container uid on the proxy network with the npm registry and no audit", () => {
   const a = setupArgs({ ...base, network: "n", proxyEnv: { HTTPS_PROXY: "p" }, npmEnv: NPM, caMount: "/c:/ca:ro" });
@@ -25,15 +25,15 @@ test("setup mounts only the named sources read-only plus the clone, never the wh
     "/Users/m/run-pi/vito/cezar:/vito/vito/cezar:ro",
     "/Users/m/run-pi/bin/lib:/vito/bin/lib:ro",
     "/Users/m/run-pi/afk-run/src/afksync/afksync-base.mjs:/vito/afk-run/src/afksync/afksync-base.mjs:ro",
-    "/Users/m/cezar-work/app/clone:/work/clone:rw",
+    "/Users/m/cezar-work/app/clone:/work/app:rw",
   ]);
   assert.ok(!mounts.some((m) => /secrets|\.cezar|\.colima/.test(m)));
 });
 
 test("the script makes the files readable by the cockpit and keeps install's exit status", () => {
-  assert.match(SETUP_SCRIPT, /umask 022/);
-  assert.match(SETUP_SCRIPT, /chmod -R u\+rwX,go\+rX/);
-  assert.match(SETUP_SCRIPT, /exit \$rc/);
+  assert.match(setupScript("/work/app"), /umask 022/);
+  assert.match(setupScript("/work/app"), /chmod -R u\+rwX,go\+rX/);
+  assert.match(setupScript("/work/app"), /exit \$rc/);
 });
 
 test("without the npm route the step refuses before any docker call", () => {
@@ -66,4 +66,12 @@ test("launch runs the setup after the proxy is up and before the cockpit is crea
   order.length = 0;
   await assert.rejects(run(true), /repo setup failed/);
   assert.ok(!order.includes("create"));
+});
+
+test("the cockpit path is /work/<repo folder name>, and a reserved or unusable name is refused", () => {
+  assert.equal(workPath("/Users/m/run-pi-in-colima"), "/work/run-pi-in-colima");
+  for (const name of ["work", "Work", "default", "new", "settings", "api", "p", "assets"]) {
+    assert.throws(() => workPath(`/Users/m/${name}`), /reserved/);
+  }
+  assert.throws(() => workPath("/"), /not usable/);
 });

@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, chmodSync, existsS
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { WORK_DIRNAME, WORK_TARGET, SEED_TARGET } from "../vito/cezar-launch/src/cezarlaunch/cezarlaunch-clone.mjs";
-import { SETUP_CLONE } from "../vito/cezar-launch/src/cezarlaunch/cezarlaunch-setup.mjs";
+import { workPath } from "../vito/cezar-launch/src/cezarlaunch/cezarlaunch-setup.mjs";
 import { LAUNCHER_COMMAND } from "../vito/cezar-launch/src/cezarlaunch/cezarlaunch-shared.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -63,8 +63,8 @@ test("the static section answers what clone is, where, and what refers to it", (
   const s = out.stdout;
   assert.match(s, /What `clone` is/);
   assert.ok(s.includes(`~/${WORK_DIRNAME}/<repo name>/clone`));
-  assert.ok(s.includes(SETUP_CLONE));
-  assert.equal(SETUP_CLONE, `${WORK_TARGET}/clone`);
+  assert.ok(s.includes(`${WORK_TARGET}/<repo name>`));
+  assert.equal(workPath("/Users/m/app"), `${WORK_TARGET}/app`);
   for (const lit of [WORK_DIRNAME, WORK_TARGET, SEED_TARGET, "refs/vito/*", "refs/vito/wip", "refs/vito/agent/*", "cloneDir", "basename(resolve(<repo arg>))"]) {
     assert.ok(s.includes(lit), `static section names ${lit}`);
   }

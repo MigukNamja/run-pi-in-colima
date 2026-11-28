@@ -49,7 +49,7 @@ test("start runs the clone, then repo setup, then the cockpit, in that order", a
   const seq = r.order.filter((o) => ["seed", "export", "proxy-up", "setup", "net-create", "create", "start", "net-connect", "attach"].includes(o));
   assert.deepEqual(seq, ["seed", "export", "proxy-up", "setup", "net-create", "create", "start", "create", "start", "net-connect", "attach"]);
   assert.equal(res.clone.dir, "/Users/m/cezar-work/proj/clone");
-  const setup = r.calls.find((a) => a[0] === "run" && a.includes("--user") && a.includes("/Users/m/cezar-work/proj/clone:/work/clone:rw"));
+  const setup = r.calls.find((a) => a[0] === "run" && a.includes("--user") && a.includes("/Users/m/cezar-work/proj/clone:/work/proj:rw"));
   assert.ok(setup);
 });
 
@@ -61,7 +61,7 @@ test("the cockpit gets the clone's git config from the host repo's GitHub identi
     const cockpit = r.calls.find((a) => a[0] === "create" && a.some((x) => String(x).startsWith("GIT_CONFIG_PARAMETERS=")));
     assert.ok(cockpit);
     const v = cockpit.find((x) => x.startsWith("GIT_CONFIG_PARAMETERS="));
-    assert.ok(v.includes("'safe.directory'='/work/clone'") && v.includes("url.https://github.com/o/r.git.insteadOf"));
+    assert.ok(v.includes("'safe.directory'='/work/proj'") && v.includes("url.https://github.com/o/r.git.insteadOf"));
   }
 });
 
@@ -191,4 +191,10 @@ test("an existing repo without a readable or GitHub origin starts and logs one n
 test("the default directory check accepts a real directory and refuses a missing one", () => {
   assert.equal(requireRepoDir({ repo: "." }), process.cwd());
   assert.throws(() => requireRepoDir({ repo: "definitely-missing-dir-1118" }), /not an existing directory/);
+});
+
+test("a reserved repo name is refused before any docker or git call", async () => {
+  const r = rig();
+  await assert.rejects(startCockpit({ ...r.base, repo: "/Users/m/work" }), /reserved/);
+  assert.equal(r.calls.length, 0);
 });

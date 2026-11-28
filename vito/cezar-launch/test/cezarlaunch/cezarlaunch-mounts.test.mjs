@@ -37,10 +37,11 @@ test("pi's agent directory is named explicitly on the data mount, never derived 
 test("the agent's clone is the cockpit's writable workdir, at the path repo setup used", () => {
   const args = createArgs({
     name: "n", tag: "t", network: "net", proxyEnv: {},
-    caMount: "/tmp/ca:/ca:ro", dataMounts: dataMounts({ home: "/Users/m" }), cloneDir: "/Users/m/cezar-work/r/clone",
+    caMount: "/tmp/ca:/ca:ro", dataMounts: dataMounts({ home: "/Users/m" }), cloneDir: "/Users/m/cezar-work/r/clone", cloneTarget: "/work/r",
   });
-  assert.ok(args.includes("/Users/m/cezar-work/r/clone:/work/clone:rw"));
-  assert.equal(args[args.indexOf("-w") + 1], "/work/clone");
+  assert.ok(args.includes("/Users/m/cezar-work/r/clone:/work/r:rw"));
+  assert.equal(args[args.indexOf("-w") + 1], "/work/r");
+  assert.ok(args.includes("VITO_WORK_DIR=/work/r"));
 });
 
 test("gh's config directory is named explicitly on the data mount, never derived from HOME", () => {

@@ -1,6 +1,6 @@
 # The Mac host profile
 
-**In the Cezar sandbox (you are user `cezar`, workspace `/work/clone`): read only `/state/host-profile-cezar.md` and `/state/host-profile-cezar.json`, then stop reading this file.** Its `## Vito/Cezar` section answers what `clone` is, where it lives on the Mac and in the container, how `<repo name>` is derived, the hardcoded path literals, the launcher entry points and the live `~/cezar-work` and `vito-*` state. The `.scratch/` folder does not exist there. If they are missing, say so and ask the human to run on the Mac: `HP_OUT="$HOME/.cezar/cockpit" zsh -f ~/.host-profile/host-profile.sh cezar /`. Write for zsh or bash 3.2.
+**In the Cezar sandbox (you are user `cezar`, workspace `/work/<repo name>`, also in `$VITO_WORK_DIR`): read only `/state/host-profile-cezar.md` and `/state/host-profile-cezar.json`, then stop reading this file.** Its `## Vito/Cezar` section answers what `clone` is, where it lives on the Mac and in the container, how `<repo name>` is derived, the hardcoded path literals, the launcher entry points and the live `~/cezar-work` and `vito-*` state. The `.scratch/` folder does not exist there. If they are missing, say so and ask the human to run on the Mac: `HP_OUT="$HOME/.cezar/cockpit" zsh -f ~/.host-profile/host-profile.sh cezar /`. Write for zsh or bash 3.2.
 
 ---
 
