@@ -52,7 +52,7 @@ check_keyring() {
   local name
   name="$(keyring_name)" || { echo "no keyring package is known for this OS; fix: run start on macOS or Linux"; return 1; }
   [ -f "$TREE/node_modules/$name/package.json" ] && return 0
-  echo "fork tree $TREE has no $name (installed on another OS); fix: npm ci --prefix $TREE"
+  echo "fork tree $TREE has no $name (installed on another OS); fix: cd $TREE && bash $ROOT/bin/lib/safeinstall.sh host ci"
   return 1
 }
 
