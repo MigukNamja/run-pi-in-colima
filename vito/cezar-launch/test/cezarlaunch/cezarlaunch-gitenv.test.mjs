@@ -22,7 +22,7 @@ test("safe.directory names exactly the clone target, never a wildcard", () => {
   assert.ok(!p.includes("'*'"));
 });
 
-test("without a GitHub remote only safe.directory and the push block are set", () => {
+test("without a GitHub remote only safe.directory and the seed push block are set", () => {
   const p = gitConfigParameters({ cloneTarget: "/work/clone", remote: "" });
   assert.ok(!p.includes("insteadOf'='/seed") && !p.includes("https://github.com"));
   assert.ok(p.includes("pushInsteadOf'='/seed/seed.bundle'"));
@@ -35,7 +35,7 @@ test("the variable reaches the cockpit container and carries no key-shaped name"
   assert.ok(!/KEY|TOKEN|SECRET|PASSWORD/i.test("GIT_CONFIG_PARAMETERS"));
 });
 
-test("real git: origin reads as GitHub, the clone is trusted, and a push fails without any network", () => {
+test("real git: origin reads as GitHub, the clone is trusted, and a push has no local block", () => {
   const dir = mkdtempSync(join(tmpdir(), "gitenv-"));
   const g = (cwd, args, env = {}) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", ...env } });
   const src = join(dir, "src");
@@ -49,6 +49,8 @@ test("real git: origin reads as GitHub, the clone is trusted, and a push fails w
   const params = gitConfigParameters({ cloneTarget: clone, remote: "https://github.com/o/r" }).replaceAll("/seed/seed.bundle", bundle);
   const env = { GIT_CONFIG_PARAMETERS: params, HTTPS_PROXY: "http://127.0.0.1:1" };
   assert.equal(g(clone, ["remote", "get-url", "origin"], env).trim(), "https://github.com/o/r.git");
-  assert.throws(() => g(clone, ["push", "origin", "HEAD"], env), /pushblocked/);
-  assert.throws(() => g(clone, ["push", "https://github.com/o/r.git", "HEAD"], env), /pushblocked/);
+  assert.ok(params.includes("'http.https://github.com/.extraHeader'='Authorization: Basic placeholder'"));
+  assert.ok(!params.includes("pushblocked"));
+  const noRemote = gitConfigParameters({ cloneTarget: clone, remote: "" }).replaceAll("/seed/seed.bundle", bundle);
+  assert.throws(() => g(clone, ["push", "origin", "HEAD"], { GIT_CONFIG_PARAMETERS: noRemote }), /pushblocked/);
 });
