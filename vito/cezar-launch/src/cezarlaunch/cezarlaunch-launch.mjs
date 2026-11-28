@@ -50,9 +50,10 @@ function startPublish({ docker, tag, name, runId, pubNetwork, runNetwork, target
 
 const CLEANUP_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"];
 
-function removeQuietly({ docker, names }) {
-  for (const n of names) {
-    try { docker(["rm", "-f", n]); } catch { continue; }
+function removeQuietly({ docker, names, networks = [] }) {
+  const steps = [...names.map((n) => ["rm", "-f", n]), ...networks.map((n) => ["network", "rm", n])];
+  for (const args of steps) {
+    try { docker(args); } catch { continue; }
   }
 }
 
@@ -77,7 +78,7 @@ export async function launchContainer({ sha, argv, runId, docker, withProxyCa, p
       try {
         docker(["start", id]);
         startPublish({ docker, tag, name: publishName, runId, pubNetwork, runNetwork: network, target: name, port });
-        const onSignal = () => removeQuietly({ docker, names: [id, publishName] });
+        const onSignal = () => removeQuietly({ docker, names: [id, publishName], networks: [pubNetwork, network] });
         for (const sig of CLEANUP_SIGNALS) process.on(sig, onSignal);
         try {
           return await (attach ? attach(id) : docker(["attach", id]));
@@ -93,7 +94,7 @@ export async function launchContainer({ sha, argv, runId, docker, withProxyCa, p
         docker(["rm", "-f", publishName]);
       }
     } finally {
-      docker(["network", "rm", pubNetwork]);
+      removeQuietly({ docker, names: [], networks: [pubNetwork] });
     }
   });
 }
