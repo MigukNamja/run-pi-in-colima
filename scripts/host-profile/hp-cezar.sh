@@ -3,7 +3,7 @@ cezar_static_lines() {
 What `clone` is: the launcher-owned git clone the Cezar agent works in. Mac path ~/cezar-work/<repo name>/clone, container path /work/clone (rw in the running cockpit and repo-setup step, ro in the bundle-take step; the seed step mounts the parent at /work rw).
 <repo name> is basename(resolve(<repo arg>)), the folder name of the host repo given to launch.sh; it must match [A-Za-z0-9._-]+ and not be . or .. (cloneDir in vito/cezar-launch/src/cezarlaunch/cezarlaunch-clone.mjs).
 Path literals hardcoded in the code: WORK_DIRNAME cezar-work and WORK_TARGET /work and SEED_TARGET /seed (cezarlaunch-clone.mjs), SETUP_CLONE /work/clone (cezarlaunch-setup.mjs, imported by cezarlaunch-args.mjs), clone refs refs/vito/* and temporary refs/vito/wip, agent commits fetched to refs/vito/agent/* on the Mac repo by take.
-How the clone is made: ensureClone seeds it from a git bundle of the host repo (branches, tags, HEAD, plus a stash-create commit of tracked edits as refs/vito/wip) in a no-network container; the clone's origin is set to the host repo origin URL or removed.
+How the clone is made: ensureClone seeds it from a git bundle of the host repo (branches, tags, HEAD, plus a stash-create commit of tracked edits as refs/vito/wip, which the seed fetches into the clone as branches refs/heads/vito/*) in a no-network container; the clone's origin is set to the host repo origin URL or removed.
 Launcher entry points: bash vito/cezar-launch/launch.sh start <repo> [--sha <fork-sha>] [--proxy-options <file>] [--grant <secret>]..., bash vito/cezar-launch/launch.sh take <repo> --sha <image sha>, bash vito/cezar-launch/cezar.sh {start|stop|restart|status|attach} (pidfile tmp/cezar.pid, log tmp/cezar.log in the repo).
 Parts of a run: image check (vito-cezar:<12-char fork sha>), export one-shot, credential proxy container vito-proxy-<run id> on network vito-net-<run id>, repo-setup one-shot, publish network vito-pub-<run id>, cockpit container vito-cezar-<run id>, publish container vito-cezar-pub-<run id>.
 Data on the Mac: ~/.cezar/cockpit (mounted rw at /state), ~/.cezar/secrets (never mounted; grant values are never listed), ~/cezar-work/<repo name>/ (clone plus temporary .seed-XXXXXX and .take-XXXXXX).
@@ -20,7 +20,7 @@ cezar_clone_line() {
   br=$(with_timeout git -C "$d/clone" rev-parse --abbrev-ref HEAD 2>/dev/null | head -n 1 | clean)
   dirty=$(with_timeout git -C "$d/clone" status --porcelain --untracked-files=no 2>/dev/null | wc -l | tr -d ' ')
   [ "$dirty" = 0 ] && dirty=no || dirty=yes
-  refs=$(with_timeout git -C "$d/clone" for-each-ref --format='%(refname)' refs/vito 2>/dev/null | head -n 20 | clean | tr '\n' ' ')
+  refs=$(with_timeout git -C "$d/clone" for-each-ref --format='%(refname)' refs/vito refs/heads/vito 2>/dev/null | head -n 20 | clean | tr '\n' ' ')
   printf '%s\n' "~/cezar-work/$name: clone exists, branch $br, tracked edits: $dirty, refs/vito: ${refs:-none}"
 }
 cezar_work_lines() {
