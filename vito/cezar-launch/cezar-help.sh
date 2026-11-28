@@ -39,7 +39,7 @@ files:
 
 environment:
   VITO_GRANTS        comma-separated grant names; replaces the default grants
-                     (GH_GIT_COLIMA ANTHROPIC_API_KEY GH_API GREENPT_API_KEY
+                     (GH_GIT ANTHROPIC_API_KEY GH_API GREENPT_API_KEY
                      TENSORX_API_KEY SPLASH_API_KEY)
   CEZAR_STOP_WAIT    seconds stop waits for the launcher to exit (default 60)
   CEZAR_START_TIMEOUT  seconds start waits for container and port (default 900)
