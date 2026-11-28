@@ -2,6 +2,7 @@ import { NETWORK_ALIAS, PROXY_LABEL, PROXY_LABEL_START, PROXY_PORT, VitoProxyErr
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { npmClientEnv } from "./vitoproxy-npm.mjs";
+import { removeContainers, removeNetwork } from "./vitoproxy-teardown.mjs";
 import { renderHandoff } from "./vitoproxy-handoff.mjs";
 
 export const HANDOFF_DIR = "/run/vitoproxy";
@@ -80,14 +81,10 @@ export function startProxy({ docker, runId, image, command, caDir, logDir, grant
   return { network, container, npmRoute: npm ? { env: npmClientEnv(`${CA_DIR}/ca.crt`) } : null };
 }
 
-export function stopProxy({ docker, runId }) {
+export function stopProxy({ docker, runId, sleep, log }) {
   const { network, container } = names(runId);
-  for (const args of [["rm", "-f", container], ["network", "rm", network]]) {
-    try {
-      docker(args);
-    } catch {
-    }
-  }
+  removeContainers({ docker, names: [container], sleep });
+  removeNetwork({ docker, network, sleep, log });
 }
 
 export function withProxy(options, fn) {

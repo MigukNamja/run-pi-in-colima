@@ -1,0 +1,74 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { GONE_POLL_MS, GONE_TIMEOUT_MS, NETWORK_RETRY_MS, NETWORK_RM_ATTEMPTS, TEARDOWN_MAX_WAIT_MS, removeContainers, removeNetwork } from "../../src/vitoproxy/vitoproxy-teardown.mjs";
+import { stopProxy } from "../../src/vitoproxy/vitoproxy-lifecycle.mjs";
+
+const verb = (a) => (a[0] === "network" ? `network ${a[1]}` : a[0]);
+
+function rig({ stillThere = 0, rmReply } = {}) {
+  const calls = [];
+  const slept = [];
+  let polls = 0;
+  let rms = 0;
+  const docker = (args) => {
+    calls.push(args);
+    if (verb(args) === "inspect") {
+      if (polls++ < stillThere) return "abc\n";
+      throw new Error("No such object");
+    }
+    if (verb(args) === "network inspect") return "ep1 ep2 ";
+    if (verb(args) === "network rm") return rmReply ? rmReply(++rms) : "";
+    return "";
+  };
+  return { docker, calls, slept, sleep: (ms) => slept.push(ms), logged: [] };
+}
+
+const active = new Error("error while removing network: network vito-net-r1 has active endpoints");
+const idx = (calls, v, from = 0) => calls.findIndex((a, i) => i >= from && verb(a) === v);
+
+test("containers are removed and confirmed gone by inspect before any network rm", () => {
+  const r = rig({ stillThere: 2 });
+  stopProxy({ docker: r.docker, runId: "r1", sleep: r.sleep, log: (l) => r.logged.push(l) });
+  assert.ok(idx(r.calls, "rm") < idx(r.calls, "inspect"));
+  assert.ok(r.calls.filter((a) => verb(a) === "inspect").length === 3);
+  assert.ok(idx(r.calls, "inspect") < idx(r.calls, "network rm"));
+  assert.deepEqual(r.slept, [GONE_POLL_MS, GONE_POLL_MS]);
+});
+
+test("a first network rm with active endpoints is retried and then succeeds", () => {
+  const r = rig({ rmReply: (n) => { if (n === 1) throw active; return ""; } });
+  assert.equal(removeNetwork({ docker: r.docker, network: "vito-net-r1", sleep: r.sleep, log: (l) => r.logged.push(l) }), true);
+  assert.equal(r.calls.filter((a) => verb(a) === "network rm").length, 2);
+  assert.deepEqual(r.slept, [NETWORK_RETRY_MS]);
+  assert.deepEqual(r.logged, []);
+});
+
+test("endpoints that never release are force-disconnected, then removed once more", () => {
+  const r = rig({ rmReply: (n) => { if (n < NETWORK_RM_ATTEMPTS) throw active; return ""; } });
+  assert.equal(removeNetwork({ docker: r.docker, network: "vito-net-r1", sleep: r.sleep, log: (l) => r.logged.push(l) }), true);
+  const disc = r.calls.filter((a) => verb(a) === "network disconnect");
+  assert.deepEqual(disc, [["network", "disconnect", "-f", "vito-net-r1", "ep1"], ["network", "disconnect", "-f", "vito-net-r1", "ep2"]]);
+  assert.ok(idx(r.calls, "network disconnect") < r.calls.findLastIndex((a) => verb(a) === "network rm"));
+  assert.equal(r.calls.filter((a) => verb(a) === "network rm").length, NETWORK_RM_ATTEMPTS);
+});
+
+test("a network that still resists logs exactly one line naming it and the cause, and teardown completes", () => {
+  const r = rig({ rmReply: () => { throw active; } });
+  stopProxy({ docker: r.docker, runId: "r1", sleep: r.sleep, log: (l) => r.logged.push(l) });
+  assert.equal(r.logged.length, 1);
+  assert.match(r.logged[0], /vito-net-r1.*active endpoints/);
+});
+
+test("the wait is bounded by named constants", () => {
+  const r = rig({ stillThere: Infinity });
+  removeContainers({ docker: r.docker, names: ["c"], sleep: r.sleep });
+  assert.equal(r.slept.reduce((a, b) => a + b, 0), GONE_TIMEOUT_MS);
+  assert.equal(TEARDOWN_MAX_WAIT_MS, GONE_TIMEOUT_MS + NETWORK_RM_ATTEMPTS * NETWORK_RETRY_MS);
+});
+
+test("no docker call names a resource outside the run", () => {
+  const r = rig({ rmReply: () => { throw active; } });
+  stopProxy({ docker: r.docker, runId: "r1", sleep: r.sleep, log: () => {} });
+  const named = r.calls.flatMap((a) => a.filter((x) => /^vito-|^ep\d$/.test(x)));
+  assert.ok(named.every((x) => x.endsWith("-r1") || /^ep\d$/.test(x)));
+});

@@ -9,6 +9,8 @@ import { parseGrants } from "../../src/vitoproxy/vitoproxy-policy.mjs";
 const grants = parseGrants([{ name: "T", value: "sekret-value", hosts: ["h.test"], header: "x-t" }]);
 const base = { runId: "r1", image: "vito-proxy:dev", command: ["node", "/app/server.mjs"], caDir: "/tmp/run/ca", logDir: "/tmp/run/log", grants, now: 1_000_000 };
 
+const teardownVerbs = (calls) => calls.map((c) => c.args.slice(0, 2)).filter((v) => v[0] === "rm" || (v[0] === "network" && v[1] === "rm")).slice(-2);
+
 function fakeDocker(overrides = {}) {
   const calls = [];
   const docker = (args, opts) => {
@@ -88,16 +90,16 @@ test("a run without a command or without granted secrets refuses before touching
 test("teardown runs when the body throws, and when it resolves", async () => {
   const a = fakeDocker();
   assert.throws(() => withProxy({ ...base, docker: a.docker }, () => { throw new Error("boom"); }), /boom/);
-  assert.deepEqual(a.calls.slice(-2).map((c) => c.args.slice(0, 2)), [["rm", "-f"], ["network", "rm"]]);
+  assert.deepEqual(teardownVerbs(a.calls), [["rm", "-f"], ["network", "rm"]]);
   const b = fakeDocker();
   await withProxy({ ...base, docker: b.docker }, async () => "ok");
-  assert.deepEqual(b.calls.slice(-2).map((c) => c.args.slice(0, 2)), [["rm", "-f"], ["network", "rm"]]);
+  assert.deepEqual(teardownVerbs(b.calls), [["rm", "-f"], ["network", "rm"]]);
 });
 
 test("teardown keeps going when the container is already gone", () => {
   const { docker, calls } = fakeDocker({ rm: () => { throw new Error("no such container"); } });
   stopProxy({ docker, runId: "r1" });
-  assert.equal(calls.length, 2);
+  assert.deepEqual(calls.map((c) => c.args[0]), ["rm", "inspect", "network"]);
 });
 
 test("the reaper removes only stopped, aged proxies and networks", () => {
@@ -129,7 +131,7 @@ test("the proxy start refuses when the log directory is not visible in the conta
   const failing = fakeDocker({ exec: (args) => { if (args.includes("test")) throw new Error("no such file"); return ""; } });
   assert.throws(() => startProxy({ ...base, logDir, docker: failing.docker }), (e) => e.message.includes(logDir) && /Colima/.test(e.message));
   assert.deepEqual(readdirSync(logDir), []);
-  assert.deepEqual(failing.calls.slice(-2).map((c) => c.args.slice(0, 2)), [["rm", "-f"], ["network", "rm"]]);
+  assert.deepEqual(teardownVerbs(failing.calls), [["rm", "-f"], ["network", "rm"]]);
   assert.ok(!failing.calls.some((c) => c.input));
   rmSync(logDir, { recursive: true });
 });
