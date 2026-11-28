@@ -99,7 +99,7 @@ export function resolveGrants({ requested = [], readFile, runCezar }) {
   }
   const values = parseResolved(text, names);
   return names.map((name) => {
-    const { hosts, header, scheme } = bindings[name];
-    return { name, value: values[name], hosts, header, scheme: SCHEMES[scheme] ?? "" };
+    const { hosts, header, scheme, repo } = bindings[name];
+    return { name, value: values[name], hosts, header, scheme: SCHEMES[scheme] ?? "", ...(repo === undefined ? {} : { repo }) };
   });
 }

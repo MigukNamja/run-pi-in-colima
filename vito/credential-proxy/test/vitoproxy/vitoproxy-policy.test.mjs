@@ -63,3 +63,40 @@ test("gh's 'token' scheme on a placeholder is injected as the grant's Bearer val
   assert.deepEqual(d, { action: "inject", secret: "GH_TOKEN", header: "authorization", value: "Bearer real-gh" });
   assert.equal(decide(grants, { host: "api.github.com", headers: { authorization: "token" } }).action, "refuse");
 });
+
+const twoRepos = parseGrants([
+  { name: "GIT_A", value: "tok-a", hosts: ["github.com"], header: "authorization", scheme: "Basic", repo: "MigukNamja/Run-Pi-In-Colima" },
+  { name: "GIT_B", value: "tok-b", hosts: ["github.com"], header: "authorization", scheme: "Basic", repo: "migukNamja/cezar-fork.git" },
+  { name: "API", value: "tok-api", hosts: ["api.github.com"], header: "authorization", scheme: "Bearer", repo: "MigukNamja/cezar-fork" },
+]);
+const auth = { authorization: "Basic p" };
+
+test("two repos on one host each get their own token, case-insensitively", () => {
+  const a = decide(twoRepos, { host: "github.com", path: "/miguknamja/RUN-PI-IN-COLIMA.git/info/refs?service=git-receive-pack", headers: auth });
+  const b = decide(twoRepos, { host: "github.com", path: "/MigukNamja/cezar-fork.git/git-upload-pack", headers: auth });
+  assert.deepEqual([a.secret, a.value], ["GIT_A", "Basic tok-a"]);
+  assert.deepEqual([b.secret, b.value], ["GIT_B", "Basic tok-b"]);
+});
+
+test("a repo no grant lists is refused, as is a path naming no repo", () => {
+  for (const path of ["/Other/repo.git/info/refs", "/", "/MigukNamja", undefined]) {
+    assert.deepEqual(decide(twoRepos, { host: "github.com", path, headers: auth }), { action: "refuse", reason: "unbound-repo", secret: null });
+  }
+});
+
+test("the API form /repos/<owner>/<repo>/ matches its repo only", () => {
+  const ok = decide(twoRepos, { host: "api.github.com", path: "/repos/MigukNamja/Cezar-Fork/pulls", headers: { authorization: "Bearer p" } });
+  assert.equal(ok.secret, "API");
+  const no = decide(twoRepos, { host: "api.github.com", path: "/repos/MigukNamja/run-pi-in-colima/pulls", headers: { authorization: "Bearer p" } });
+  assert.equal(no.reason, "unbound-repo");
+});
+
+test("a grant without a repo binding still matches any path on its host", () => {
+  assert.equal(decide(grants, { host: "api.github.com", path: "/anything", headers: { authorization: "Bearer p" } }).action, "inject");
+});
+
+test("an unusable repo binding is refused at parse", () => {
+  for (const repo of ["", "noslash", "a/b/c", 5]) {
+    assert.throws(() => parseGrants([{ name: "X", value: "v", hosts: ["h"], header: "a", repo }]), /repo binding/);
+  }
+});

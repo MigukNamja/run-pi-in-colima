@@ -4,7 +4,7 @@ The Vito credential proxy is one proxy per run: it injects each secret into requ
 
 ## What crosses the seam
 
-- **Cezar store → host**: secrets and their bindings (hosts, header, scheme, optional placeholder env var) live in Cezar's store under `~/.cezar/secrets/`, with the data key in the macOS Keychain. The host resolves them with `cezar secrets resolve`, which refuses a terminal; Vito never passes `--allow-file-key`, and a run refuses to start without a Keychain data key.
+- **Cezar store → host**: secrets and their bindings (hosts, header, scheme, optional repo, optional placeholder env var) live in Cezar's store under `~/.cezar/secrets/`, with the data key in the macOS Keychain. The host resolves them with `cezar secrets resolve`, which refuses a terminal; Vito never passes `--allow-file-key`, and a run refuses to start without a Keychain data key.
 - **Host → proxy**: values reach the proxy by stdin or a mode-0600 tmpfs file deleted after load. Never by container env var or argv, which `docker inspect` and `/proc` expose.
 - **Sandbox → proxy**: the sandbox sees only the proxy alias and placeholder values; the proxy terminates TLS with a per-run CA mounted read-only.
 - **Proxy → upstream**: only a request whose host matches a granted secret's binding receives that secret.

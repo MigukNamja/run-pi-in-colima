@@ -21,15 +21,34 @@ function parseHosts(name, hosts) {
   return bound;
 }
 
+const REPO = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
+
+export function normalizeRepo(repo) {
+  return String(repo).trim().toLowerCase().replace(/\.git$/, "");
+}
+
+function parseRepo(name, repo) {
+  if (repo === undefined) return null;
+  if (typeof repo !== "string" || !REPO.test(repo)) throw new VitoProxyError(`secret ${name} has an unusable repo binding`);
+  return normalizeRepo(repo);
+}
+
+export function repoOfPath(path) {
+  const parts = String(path ?? "").split("?")[0].split("/").filter(Boolean);
+  const at = parts[0] === "repos" ? 1 : 0;
+  if (parts.length < at + 2) return null;
+  return normalizeRepo(`${parts[at]}/${parts[at + 1]}`);
+}
+
 function parseGrant(raw, index) {
   if (!raw || typeof raw !== "object") throw new VitoProxyError(`grant ${index} is not an object`);
-  const { name, value, hosts, header, scheme = "" } = raw;
+  const { name, value, hosts, header, scheme = "", repo } = raw;
   requireText(name, `grant ${index} has no name`);
   requireText(value, `secret ${name} has no value`);
   const bound = parseHosts(name, hosts);
   if (typeof header !== "string" || !HEADER_TOKEN.test(header)) throw new VitoProxyError(`secret ${name} has no usable header`);
   if (typeof scheme !== "string" || /\s/.test(scheme)) throw new VitoProxyError(`secret ${name} has an unusable scheme`);
-  return Object.freeze({ name, value, hosts: bound, header: header.toLowerCase(), scheme });
+  return Object.freeze({ name, value, hosts: bound, header: header.toLowerCase(), scheme, repo: parseRepo(name, repo) });
 }
 
 export function parseGrants(list) {
@@ -55,7 +74,10 @@ export function decide(grants, request, unbound = UNBOUND_DEFAULT) {
   if (bound.length === 0) {
     return unbound === "pass" ? { action: "pass", secret: null } : { action: "refuse", reason: "unbound-host", secret: null };
   }
-  const match = bound.find((g) => presented(g, headers));
-  if (!match) return { action: "refuse", reason: "wrong-header-or-scheme", secret: bound[0].name };
+  const asked = repoOfPath(request.path);
+  const eligible = bound.filter((g) => g.repo === null || g.repo === asked);
+  if (eligible.length === 0) return { action: "refuse", reason: "unbound-repo", secret: null };
+  const match = eligible.find((g) => presented(g, headers));
+  if (!match) return { action: "refuse", reason: "wrong-header-or-scheme", secret: eligible[0].name };
   return { action: "inject", secret: match.name, header: match.header, value: injected(match) };
 }
