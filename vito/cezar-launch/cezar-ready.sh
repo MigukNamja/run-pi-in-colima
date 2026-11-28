@@ -16,24 +16,24 @@ spin() {
   printf '\r\033[K%s %s' "${FRAMES[$((i % ${#FRAMES[@]}))]}" "$msg"
 }
 
+clear_line() {
+  [ "$1" = 1 ] && printf '\r\033[K'
+  return 0
+}
+
 wait_ready() {
-  local pid="$1" start now state last="" i=0 tty=0
+  local pid="$1" start state last="" i=0 tty=0
   [ -t 1 ] && tty=1
   start="$(date +%s)"
   while :; do
     state="$(ready_state "$pid")"
     case "$state" in
-      ready) [ "$tty" = 1 ] && printf '\r\033[K'; return 0 ;;
-      dead) [ "$tty" = 1 ] && printf '\r\033[K'; return 1 ;;
+      ready) clear_line "$tty"; return 0 ;;
+      dead) clear_line "$tty"; return 1 ;;
     esac
-    now="$(date +%s)"
-    if [ $((now - start)) -ge "$READY_TIMEOUT" ]; then [ "$tty" = 1 ] && printf '\r\033[K'; return 2; fi
-    if [ "$tty" = 1 ]; then
-      spin "$i" "starting up (${state#waiting: })"
-    elif [ "$state" != "$last" ]; then
-      echo "$state"
-      last="$state"
-    fi
+    if [ $(($(date +%s) - start)) -ge "$READY_TIMEOUT" ]; then clear_line "$tty"; return 2; fi
+    if [ "$tty" = 1 ]; then spin "$i" "starting up (${state#waiting: })"
+    elif [ "$state" != "$last" ]; then echo "$state"; last="$state"; fi
     i=$((i + 1))
     sleep "$POLL"
   done
@@ -68,14 +68,19 @@ cmd_status() {
   status_verdict "$up" "$c" "$lease" "$stray"
 }
 
+lease_stale() {
+  printf '%s\n' "$1" | grep -q '^stale '
+}
+
 status_verdict() {
-  local up="$1" c="$2" lease="$3" stray="$4" port=0
+  local up="$1" c="$2" lease="$3" stray="$4" port=0 stale=0
   port_answers && port=1
-  if [ "$up" = 1 ] && [ -n "$c" ] && [ "$port" = 1 ] && ! printf '%s\n' "$lease" | grep -q '^stale '; then
+  lease_stale "$lease" && stale=1
+  if [ "$up$port$stale" = 110 ] && [ -n "$c" ]; then
     echo "verdict running"
     return 0
   fi
-  if [ "$up" = 0 ] && [ -z "$c" ] && [ "$port" = 0 ] && [ -z "$stray" ] && ! printf '%s\n' "$lease" | grep -q '^stale '; then
+  if [ "$up$port$stale" = 000 ] && [ -z "$c$stray" ]; then
     echo "verdict stopped"
     return 3
   fi

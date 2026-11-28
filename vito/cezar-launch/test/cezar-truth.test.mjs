@@ -24,7 +24,7 @@ test("start refuses when the keyring package is absent", () => {
   spawnSync("rm", ["-rf", join(f.tree, "node_modules")]);
   const r = f.run("start");
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /has no @napi-rs\/keyring-.*fix: npm ci/);
+  assert.match(r.stderr, /has no @napi-rs\/keyring-.*fix: cd .*safeinstall\.sh host ci/);
   noLaunch(f);
   f.cleanup();
 });
