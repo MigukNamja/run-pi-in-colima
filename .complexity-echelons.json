@@ -104,6 +104,7 @@
     "wiring": 10,
     "tui-secrets-probe": 0,
     "worktree-rm": 0,
-    "modelsrender": 70
+    "modelsrender": 70,
+    "cezar": 0
   }
 }
