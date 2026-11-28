@@ -1,5 +1,7 @@
 READY_TIMEOUT="${CEZAR_START_TIMEOUT:-900}"
 POLL="${CEZAR_POLL:-0.25}"
+FRAME_DELAY="${CEZAR_FRAME_DELAY:-0.08}"
+POLL_FRAMES=4
 FRAMES=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏)
 
 ready_state() {
@@ -22,11 +24,11 @@ clear_line() {
 }
 
 wait_ready() {
-  local pid="$1" start state last="" i=0 tty=0
+  local pid="$1" start state="" last="" i=0 tty=0
   [ -t 1 ] && tty=1
   start="$(date +%s)"
   while :; do
-    state="$(ready_state "$pid")"
+    if [ "$tty" = 0 ] || [ $((i % POLL_FRAMES)) = 0 ]; then state="$(ready_state "$pid")"; fi
     case "$state" in
       ready) clear_line "$tty"; return 0 ;;
       dead) clear_line "$tty"; return 1 ;;
@@ -35,7 +37,7 @@ wait_ready() {
     if [ "$tty" = 1 ]; then spin "$i" "starting up (${state#waiting: })"
     elif [ "$state" != "$last" ]; then echo "$state"; last="$state"; fi
     i=$((i + 1))
-    sleep "$POLL"
+    if [ "$tty" = 1 ]; then sleep "$FRAME_DELAY"; else sleep "$POLL"; fi
   done
 }
 
