@@ -1,5 +1,5 @@
 READY_TIMEOUT="${CEZAR_START_TIMEOUT:-900}"
-POLL="${CEZAR_POLL:-0.5}"
+POLL="${CEZAR_POLL:-0.25}"
 FRAMES=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏)
 
 ready_state() {
