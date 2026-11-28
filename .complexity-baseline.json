@@ -44,9 +44,6 @@
       "build": {
         "loc_per_fn": 8
       },
-      "cezar": {
-        "loc_per_fn": 16
-      },
       "check": {
         "loc_per_fn": 11
       },

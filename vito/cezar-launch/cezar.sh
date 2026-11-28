@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 STATE_DIR="${CEZAR_STATE_DIR:-$ROOT/tmp}"
 PIDFILE="$STATE_DIR/cezar.pid"
 LOGFILE="$STATE_DIR/cezar.log"
@@ -14,7 +14,7 @@ LEASE_DIR="${CEZAR_LEASE_DIR:-$HOME/.cezar/cockpit/runtime/cockpits}"
 DEFAULT_GRANTS="GH_TOKEN ANTHROPIC_API_KEY GH_API_TOKEN GREENPT_API_KEY TENSORX_API_KEY SPLASH_API_KEY"
 
 usage() {
-  echo "usage: bash bin/cezar.sh {start|stop|restart|status|attach}" >&2
+  echo "usage: bash vito/cezar-launch/cezar.sh {start|stop|restart|status|attach}" >&2
   exit 2
 }
 
