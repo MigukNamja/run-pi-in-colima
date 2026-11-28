@@ -57,7 +57,7 @@ function removeQuietly({ docker, names, networks = [] }) {
   }
 }
 
-export async function launchContainer({ sha, argv, runId, docker, withProxyCa, proxyOptions, home, forbidden, readdir, readFile, vitoRoot, cloneDir, gitConfig, port = COCKPIT_PORT, attach, renderModels = renderPiAgent }) {
+export async function launchContainer({ sha, argv, runId, docker, withProxyCa, proxyOptions, home, forbidden, readdir, readFile, vitoRoot, cloneDir, cloneTarget, gitConfig, port = COCKPIT_PORT, attach, renderModels = renderPiAgent }) {
   const tag = requireImage({ docker, sha });
   const mounts = [...dataMounts({ home, forbidden }), ...skillsMounts({ home, forbidden })];
   runExport({ docker, tag, home, readdir, readFile });
@@ -70,11 +70,11 @@ export async function launchContainer({ sha, argv, runId, docker, withProxyCa, p
     const pubNetwork = `vito-pub-${runId}`;
     const name = `vito-cezar-${runId}`;
     const publishName = `vito-cezar-pub-${runId}`;
-    if (cloneDir) runRepoSetup({ docker, tag, handle, vitoRoot, cloneDir });
+    if (cloneDir) runRepoSetup({ docker, tag, handle, vitoRoot, cloneDir, cloneTarget });
     prunePublish({ docker, pubNetwork, port });
     docker(["network", "create", "--label", `${PUBLISH_LABEL}=${runId}`, pubNetwork]);
     try {
-      const id = docker(createArgs({ name, tag, network, proxyEnv: env, caMount: sandboxMount, dataMounts: mounts, cloneDir, gitConfig, argv })).trim();
+      const id = docker(createArgs({ name, tag, network, proxyEnv: env, caMount: sandboxMount, dataMounts: mounts, cloneDir, cloneTarget, gitConfig, argv })).trim();
       try {
         docker(["start", id]);
         startPublish({ docker, tag, name: publishName, runId, pubNetwork, runNetwork: network, target: name, port });

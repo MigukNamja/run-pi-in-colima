@@ -17,20 +17,20 @@ test("anything that is not a plain github.com repo yields no URL", () => {
 });
 
 test("safe.directory names exactly the clone target, never a wildcard", () => {
-  const p = gitConfigParameters({ cloneTarget: "/work/clone", remote: "https://github.com/o/r.git" });
-  assert.ok(p.startsWith("'safe.directory'='/work/clone' "));
+  const p = gitConfigParameters({ cloneTarget: "/work/r", remote: "https://github.com/o/r.git" });
+  assert.ok(p.startsWith("'safe.directory'='/work/r' "));
   assert.ok(!p.includes("'*'"));
 });
 
 test("without a GitHub remote only safe.directory and the seed push block are set", () => {
-  const p = gitConfigParameters({ cloneTarget: "/work/clone", remote: "" });
+  const p = gitConfigParameters({ cloneTarget: "/work/r", remote: "" });
   assert.ok(!p.includes("insteadOf'='/seed") && !p.includes("https://github.com"));
   assert.ok(p.includes("pushInsteadOf'='/seed/seed.bundle'"));
 });
 
 test("the variable reaches the cockpit container and carries no key-shaped name", () => {
-  const gitConfig = gitConfigParameters({ cloneTarget: "/work/clone", remote: "git@github.com:o/r.git" });
-  const a = createArgs({ name: "n", tag: "t", network: "net", proxyEnv: {}, caMount: "/c:/ca:ro", dataMounts: [], cloneDir: "/h/clone", gitConfig });
+  const gitConfig = gitConfigParameters({ cloneTarget: "/work/r", remote: "git@github.com:o/r.git" });
+  const a = createArgs({ name: "n", tag: "t", network: "net", proxyEnv: {}, caMount: "/c:/ca:ro", dataMounts: [], cloneDir: "/h/clone", cloneTarget: "/work/r", gitConfig });
   assert.ok(a.includes(`GIT_CONFIG_PARAMETERS=${gitConfig}`));
   assert.ok(!/KEY|TOKEN|SECRET|PASSWORD/i.test("GIT_CONFIG_PARAMETERS"));
 });

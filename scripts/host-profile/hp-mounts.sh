@@ -23,7 +23,7 @@ T
     cezar) cat <<'T'
 ~/.cezar/cockpit|/state|rw|The cockpit data volume: cezar state, pi-agent config and gh config rendered by the launcher. Names only are listed here; auth files exist but are never listed.|vito/cezar-launch/src/cezarlaunch/cezarlaunch-mounts.mjs|config
 ~/.agents/skills|/home/cezar/.agents/skills|ro|The human's skill library. Mounted only if it exists.|vito/cezar-launch/src/cezarlaunch/cezarlaunch-mounts.mjs|config
-~/cezar-work/<repo name>/clone|/work/clone|varies|Launcher-owned clone of the repo (<repo name> is the repo folder name). rw in the running container and the repo-setup step, ro in the bundle-take step, rw at /work in the seed step.|vito/cezar-launch/src/cezarlaunch/cezarlaunch-setup.mjs|launcher
+~/cezar-work/<repo name>/clone|/work/<repo name>|varies|Launcher-owned clone of the repo (<repo name> is the repo folder name). rw in the running container and the repo-setup step, ro in the bundle-take step, rw at /work in the seed step.|vito/cezar-launch/src/cezarlaunch/cezarlaunch-setup.mjs|launcher
 ~/cezar-work/<repo name>/.seed-XXXXXX|/seed|ro|Seed step only: temporary folder holding seed.bundle, a git bundle of the host repo used to create the clone. Removed afterwards. Container has no network.|vito/cezar-launch/src/cezarlaunch/cezarlaunch-clone.mjs|launcher
 ~/cezar-work/<repo name>/.take-XXXXXX|/out|rw|Take step only: temporary folder where the container writes take.bundle for the launcher to fetch. Removed afterwards. No network.|vito/cezar-launch/src/cezarlaunch/cezarlaunch-take.mjs|launcher
 <repo>/vito/cezar|/vito/vito/cezar|ro|Repo-setup step only: launcher sources the setup script reads.|vito/cezar-launch/src/cezarlaunch/cezarlaunch-setup.mjs|launcher
@@ -69,7 +69,7 @@ handoff_lines() {
       ;;
     cezar)
       print -r -- "No dedicated script-handoff folder is mounted for human-run scripts. Cockpit state at /state (Mac: the .cezar/cockpit folder in the human home) is read-write but holds rendered credentials config, so do not use it as a drop box."
-      print -r -- "Code leaves the container as a git bundle written to /out by the launcher take step, or through the launcher-owned clone at /work/clone (Mac: the cezar-work folder in the human home)."
+      print -r -- "Code leaves the container as a git bundle written to /out by the launcher take step, or through the launcher-owned clone at /work/<repo name> (Mac: the cezar-work folder in the human home)."
       print -r -- "The agent cannot run host scripts. Ask the human, who runs them on the Mac with zsh."
       ;;
   esac
