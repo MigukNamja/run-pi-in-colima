@@ -12,6 +12,7 @@ const PINS = {
   GITLEAKS_SHA256_X64: "a".repeat(64),
   GITLEAKS_SHA256_ARM64: "b".repeat(64),
   RW_VERSION: "9.9.9",
+  NPM_VERSION: "12.2.3",
 };
 
 function fakes({ head = SHA, porcelain = "" } = {}) {
@@ -84,4 +85,5 @@ test("pins are read from the repo's own pin files when none are given", () => {
   const run = (cmd, a) => { f.calls.run.push([cmd, a]); return cmd === "bash" ? Object.entries(PINS).map(([k, v]) => `${k}=${v}`).join("\n") : ""; };
   const r = buildImage({ tree: "/t", sha: SHA, docker: f.docker, git: f.git, run, makeDir: f.makeDir });
   assert.ok(r.args.includes(`RW_VERSION=${PINS.RW_VERSION}`));
+  assert.ok(r.args.includes(`NPM_VERSION=${PINS.NPM_VERSION}`));
 });

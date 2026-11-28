@@ -1,4 +1,7 @@
 FROM node:22-bookworm AS build
+ARG NPM_VERSION
+RUN node -e 'const [a,b,c]=process.versions.node.split(".").map(Number);const ok=a>=26||(a===24&&(b>15||(b===15&&c>=0)))||(a===22&&(b>22||(b===22&&c>=2)));if(!ok){console.error("npm needs node ^22.22.2 || ^24.15.0 || >=26.0.0, got "+process.versions.node);process.exit(1)}' \
+  && npm install -g --no-audit --no-fund "npm@$NPM_VERSION"
 WORKDIR /src
 COPY cezar/ ./
 RUN npm ci --no-audit --no-fund && npm run build && npm prune --omit=dev
@@ -10,6 +13,7 @@ ARG GITLEAKS_VERSION
 ARG GITLEAKS_SHA256_X64
 ARG GITLEAKS_SHA256_ARM64
 ARG RW_VERSION
+ARG NPM_VERSION
 LABEL runpi.cezar-image.sha=$CEZAR_SHA
 RUN apt-get update \
   && apt-get install -y --no-install-recommends bash git jq curl ca-certificates gnupg gcc libc6-dev python3 python3-dev python3-venv \
@@ -17,6 +21,8 @@ RUN apt-get update \
   && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
   && apt-get update && apt-get install -y --no-install-recommends gh \
   && rm -rf /var/lib/apt/lists/*
+RUN node -e 'const [a,b,c]=process.versions.node.split(".").map(Number);const ok=a>=26||(a===24&&(b>15||(b===15&&c>=0)))||(a===22&&(b>22||(b===22&&c>=2)));if(!ok){console.error("npm needs node ^22.22.2 || ^24.15.0 || >=26.0.0, got "+process.versions.node);process.exit(1)}' \
+  && npm install -g --no-audit --no-fund "npm@$NPM_VERSION"
 COPY image/ /opt/image/
 RUN case "$PI_CLI_PKG" in @*/*@[0-9]*) ;; *) echo "PI_CLI_PKG must pin a version, got '$PI_CLI_PKG'" >&2; exit 1 ;; esac \
   && npm install -g --no-audit --no-fund "$PI_CLI_PKG" \

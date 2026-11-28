@@ -65,7 +65,26 @@ test("the image disables pi's runtime tool downloads", () => {
 });
 
 test("the pins arrive as build args, never as literals", () => {
-  for (const name of ["PI_CLI_PKG", "GITLEAKS_VERSION", "GITLEAKS_SHA256_X64", "GITLEAKS_SHA256_ARM64", "RW_VERSION"]) {
+  for (const name of ["PI_CLI_PKG", "GITLEAKS_VERSION", "GITLEAKS_SHA256_X64", "GITLEAKS_SHA256_ARM64", "RW_VERSION", "NPM_VERSION"]) {
     assert.match(text, new RegExp(`^ARG ${name}$`, "m"));
   }
+});
+
+test("each stage installs the pinned npm behind the node floor guard, before any other npm use", () => {
+  const stages = text.split(/^FROM /m).slice(1);
+  assert.equal(stages.length, 2);
+  for (const stage of stages) {
+    assert.match(stage, /^ARG NPM_VERSION$/m);
+    const guard = stage.indexOf("npm install -g --no-audit --no-fund \"npm@$NPM_VERSION\"");
+    assert.ok(guard > 0, "stage installs npm@$NPM_VERSION");
+    assert.ok(stage.indexOf("node -e") > 0 && stage.indexOf("node -e") < guard, "node check precedes the install");
+    assert.match(stage, /npm needs node \^22\.22\.2 \|\| \^24\.15\.0 \|\| >=26\.0\.0/);
+    const first = stage.search(/npm (ci|install -g .*PI_CLI_PKG)/);
+    assert.ok(guard < first, "npm is replaced before ci or the pi install");
+  }
+});
+
+test("no literal npm version, no pull, no notifier switch, no allow-scripts", () => {
+  assert.doesNotMatch(text, /npm@\d/);
+  assert.doesNotMatch(text, /UPDATE_NOTIFIER|allow-scripts|--pull/i);
 });
