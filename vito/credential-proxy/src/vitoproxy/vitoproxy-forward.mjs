@@ -46,7 +46,7 @@ export function relay(req, res, target, injection, done) {
 export function forward({ grants, unbound, record }, req, res, target) {
   const { host, port, secure } = target;
   const log = (status, bytes, secret) => record(logRecord({ host, port, method: req.method, status, bytes, secret }));
-  const verdict = decide(grants, { host, headers: req.headers }, unbound);
+  const verdict = decide(grants, { host, path: target.path, headers: req.headers }, unbound);
   if (verdict.action === "refuse") return log(403, refuse(res, verdict.reason, host), verdict.secret);
   if (verdict.action === "inject" && !secure) return log(403, refuse(res, "cleartext-injection", host), verdict.secret);
   const injection = verdict.action === "inject" ? verdict : null;
