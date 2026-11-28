@@ -5,15 +5,15 @@ nodes:
   - id: start
     type: start
 
+  - id: ticket
+    name: Fetch the ticket text to tmp/ticket.md
+    type: check
+    command: 'n="${CEZ_GITHUB_NUMBER:-}"; [ -n "$n" ] || { echo "ticket: no ticket number (CEZ_GITHUB_NUMBER is unset), this run has no linked GitHub issue, refusing to run on nothing"; exit 2; }; mkdir -p tmp && gh issue view "$n" --json title,body,comments --jq ''"# " + .title + "\n\n" + .body + ([.comments[].body | "\n\n---\n\n" + .] | join(""))'' > tmp/ticket.md 2> tmp/ticket.err || { echo "ticket $n: gh issue view failed:"; tail -n 40 tmp/ticket.err; rm -f tmp/ticket.md; exit 2; }; [ -s tmp/ticket.md ] || { rm -f tmp/ticket.md; echo "ticket $n: could not fetch its text, refusing to run on nothing"; exit 2; }'
+
   - id: deps
     name: Install
     type: check
     command: 'export npm_config_cache="$PWD/tmp/npm-cache" && mkdir -p "$npm_config_cache" && npm ci --prefer-offline --no-audit --no-fund && mkdir -p tmp && b=$(git merge-base "$CEZ_BASE" HEAD 2>/dev/null || git merge-base "origin/$CEZ_BASE" HEAD 2>/dev/null) && [ -n "$b" ] && echo "$b" > tmp/fork.sha && rm -rf tmp/trusted && mkdir -p tmp/trusted && git archive "$b" afk-run/src | tar -x -C tmp/trusted && git show "$b:.github/scripts/humanonlygate.mjs" > tmp/humanonlygate.base.mjs && git show "$b:.github/scripts/human-only-paths.json" > tmp/human-only-paths.json && git show "$b:.github/scripts/dependency-surface.json" > tmp/dependency-surface.json || { echo "no fork point or install failed"; exit 2; }'
-
-  - id: ticket
-    name: Fetch the ticket text to tmp/ticket.md
-    type: check
-    command: 'n="${CEZ_GITHUB_NUMBER:-}"; mkdir -p tmp && [ -n "$n" ] && gh issue view "$n" --json title,body,comments --jq ''"# " + .title + "\n\n" + .body + ([.comments[].body | "\n\n---\n\n" + .] | join(""))'' > tmp/ticket.md && [ -s tmp/ticket.md ] || { rm -f tmp/ticket.md; echo "ticket ${n:-unknown}: could not fetch its text, refusing to run on nothing"; exit 2; }'
 
   - id: baseline
     name: Suite baseline (failing titles only)
@@ -134,9 +134,9 @@ nodes:
     status: failed
 
 edges:
-  - { from: start.next, to: deps }
-  - { from: deps.pass, to: ticket }
-  - { from: ticket.pass, to: baseline }
+  - { from: start.next, to: ticket }
+  - { from: ticket.pass, to: deps }
+  - { from: deps.pass, to: baseline }
   - { from: ticket.fail, to: abandoned }
   - { from: deps.fail, to: abandoned }
   - { from: baseline.pass, to: implement }

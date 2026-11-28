@@ -8,7 +8,7 @@ const yaml = readFileSync(join(ROOT, "vito/cezar/afk-ticket.yaml"), "utf8");
 const ids = [...yaml.matchAll(/^ {2}- id: (\w+)$/gm)].map((m) => m[1]);
 const edges = [...yaml.matchAll(/^ {2}- \{ from: (\w+)\.(\w+), to: (\w+) \}$/gm)].map((m) => `${m[1]}.${m[2]}>${m[3]}`);
 
-const IDS = ["start", "deps", "ticket", "baseline", "implement", "iterations", "scopedfix", "retries", "review", "committed", "scoped", "repairs", "ownership", "shape", "wholetree", "covcapture", "covscore", "freeids", "fix", "fixiters", "landed", "abandoned"];
+const IDS = ["start", "ticket", "deps", "baseline", "implement", "iterations", "scopedfix", "retries", "review", "committed", "scoped", "repairs", "ownership", "shape", "wholetree", "covcapture", "covscore", "freeids", "fix", "fixiters", "landed", "abandoned"];
 
 test("afk-ticket.yaml pins its node ids", () => {
   assert.deepEqual(ids, IDS);
@@ -40,11 +40,14 @@ test("the gate script reads the coverage globs from afksync-suitecfg.mjs and hol
 });
 
 test("afk-ticket.yaml fetches the ticket to tmp/ticket.md before implement and both prompts read it", () => {
-  assert.ok(ids.indexOf("ticket") > ids.indexOf("deps") && ids.indexOf("ticket") < ids.indexOf("implement"));
-  assert.ok(edges.includes("deps.pass>ticket") && edges.includes("ticket.pass>baseline") && edges.includes("ticket.fail>abandoned"));
+  assert.ok(ids.indexOf("ticket") < ids.indexOf("deps") && ids.indexOf("ticket") < ids.indexOf("implement"));
+  assert.ok(edges.includes("start.next>ticket") && edges.includes("ticket.pass>deps") && edges.includes("deps.pass>baseline") && edges.includes("ticket.fail>abandoned"));
   const node = (id) => yaml.split(/^ {2}- id: /m).find((b) => b.startsWith(id + "\n"));
   assert.match(node("ticket"), /gh issue view "\$n"[^\n]*> tmp\/ticket\.md/);
   assert.match(node("ticket"), /refusing to run on nothing/);
+  assert.match(node("ticket"), /no ticket number \(CEZ_GITHUB_NUMBER is unset\)/);
+  assert.match(node("ticket"), /gh issue view failed:"; tail -n 40 tmp\/ticket\.err/);
+  assert.doesNotMatch(node("ticket"), /npm ci/);
   assert.match(node("implement"), /tmp\/ticket\.md/);
   assert.match(node("review"), /tmp\/ticket\.md/);
 });
