@@ -60,6 +60,10 @@ test("the image installs bash, git, jq, gh, pi and runs the image-build part of 
   assert.match(text, /PI_CLI_PKG must pin a version/);
 });
 
+test("the image disables pi's runtime tool downloads", () => {
+  assert.match(text, /^ENV PI_OFFLINE=1$/m);
+});
+
 test("the pins arrive as build args, never as literals", () => {
   for (const name of ["PI_CLI_PKG", "GITLEAKS_VERSION", "GITLEAKS_SHA256_X64", "GITLEAKS_SHA256_ARM64", "RW_VERSION"]) {
     assert.match(text, new RegExp(`^ARG ${name}$`, "m"));

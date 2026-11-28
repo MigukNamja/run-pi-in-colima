@@ -2,14 +2,18 @@ import { mkdtempSync, mkdirSync, copyFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readPins } from "./cezarimage-pins.mjs";
+import { readPins, readTools } from "./cezarimage-pins.mjs";
 import { buildArgs, requireCleanTree, requirePinnedSha } from "./cezarimage-plan.mjs";
 import { sourcesDigest } from "./cezarimage-sources.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const IMAGE_ROOT = dirname(dirname(HERE));
 const REPO_ROOT = dirname(dirname(IMAGE_ROOT));
-const IMAGE_TOOLS = ["vito/cezar/image-install.sh", "vito/cezar/lib/tools.sh"];
+const IMAGE_TOOLS = [
+  ["vito/cezar/image-install.sh", "image/image-install.sh"],
+  ["vito/cezar/lib/tools.sh", "image/lib/tools.sh"],
+  ["vito/cezar/lib/tools.list", "image/lib/tools.list"],
+];
 
 export function prepareContext({ tree, sha, git, run, makeDir = () => mkdtempSync(join(tmpdir(), "cezarimage-")) }) {
   requirePinnedSha(sha);
@@ -25,13 +29,15 @@ export function prepareContext({ tree, sha, git, run, makeDir = () => mkdtempSyn
   for (const f of ["cezarimage-entry.mjs", "cezarimage-forward.mjs", "cezarimage-shared.mjs"]) {
     copyFileSync(join(HERE, f), join(dir, "src", "cezarimage", f));
   }
-  copyFileSync(join(REPO_ROOT, IMAGE_TOOLS[0]), join(dir, "image", "image-install.sh"));
-  copyFileSync(join(REPO_ROOT, IMAGE_TOOLS[1]), join(dir, "image", "lib", "tools.sh"));
+  for (const [src, dst] of IMAGE_TOOLS) {
+    copyFileSync(join(REPO_ROOT, src), join(dir, dst));
+  }
   return dir;
 }
 
 export function buildImage({ tree, sha, tag, docker, git, run, makeDir, pins }) {
   const resolved = pins ?? readPins({ repoRoot: REPO_ROOT, run });
+  readTools({ repoRoot: REPO_ROOT });
   const dir = prepareContext({ tree, sha, git, run, makeDir });
   try {
     const args = buildArgs({ sha, contextDir: dir, tag, pins: resolved, sources: sourcesDigest({ root: dir }) });
