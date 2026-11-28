@@ -38,46 +38,51 @@ export function judge(repo, cmds) {
   return hit ? `delete of ${hit.ref}` : null;
 }
 
+function verdictOf(held, repo, final) {
+  const head = parseHead(held);
+  if (head.error) return { refuse: `unparseable push: ${head.error}` };
+  if (head.more) return final ? { refuse: "unparseable push: truncated head" } : null;
+  if (head.cmds.length > 0) {
+    const why = judge(repo, head.cmds);
+    return why ? { refuse: why } : {};
+  }
+  if (held.length > head.headLen) return { refuse: "unparseable push: no commands" };
+  return final ? { ended: true } : null;
+}
+
 export function inspectPush(req, path, onVerdict) {
   const repo = repoOfPath(path);
   const chunks = [];
-  let held = Buffer.alloc(0);
-  let settled = false;
+  let size = 0;
   let ended = false;
+  let off = null;
   const finish = (verdict) => {
-    if (settled) return;
-    settled = true;
-    req.off("data", onData);
-    req.off("end", onEnd);
-    req.off("error", onError);
+    off();
     req.pause();
     onVerdict({ ...verdict, held: Buffer.concat(chunks), ended: ended || Boolean(verdict.ended) });
   };
-  const decideHead = (final) => {
-    const head = parseHead(held);
-    if (head.error) return finish({ refuse: `unparseable push: ${head.error}` });
-    if (head.more) return final ? finish({ refuse: "unparseable push: truncated head" }) : false;
-    if (head.cmds.length === 0) {
-      if (held.length > head.headLen) return finish({ refuse: "unparseable push: no commands" });
-      return final ? finish({ ended: true }) : false;
-    }
-    const why = judge(repo, head.cmds);
-    return finish(why ? { refuse: why } : {});
+  const step = (final) => {
+    const verdict = size > MAX_HEAD ? { refuse: "unparseable push: oversized head" } : verdictOf(Buffer.concat(chunks), repo, final);
+    if (verdict) finish(verdict);
   };
   const onData = (chunk) => {
     chunks.push(chunk);
-    held = Buffer.concat(chunks);
-    if (held.length > MAX_HEAD) return finish({ refuse: "unparseable push: oversized head" });
-    decideHead(false);
+    size += chunk.length;
+    step(false);
   };
   const onEnd = () => {
     ended = true;
-    decideHead(true);
+    step(true);
   };
   const onError = () => finish({ refuse: "unparseable push: request error" });
-  if (req.headers["content-encoding"]) {
-    return queueMicrotask(() => finish({ refuse: `unparseable push: content-encoding ${req.headers["content-encoding"]}` }));
-  }
+  off = () => {
+    req.off("data", onData);
+    req.off("end", onEnd);
+    req.off("error", onError);
+    off = () => {};
+  };
+  const encoding = req.headers["content-encoding"];
+  if (encoding) return queueMicrotask(() => finish({ refuse: `unparseable push: content-encoding ${encoding}` }));
   req.on("data", onData);
   req.on("end", onEnd);
   req.on("error", onError);
