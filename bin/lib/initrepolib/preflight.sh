@@ -8,6 +8,8 @@ case "$REPO" in
   *) warn "$REPO is outside /Users — colima does not share it by default."
      warn "The sandbox bind mount will be EMPTY. Move the repo under /Users (or add a colima mount)." ;;
 esac
+source "$SCRIPT_DIR/lib/hookwire.sh"
+hookwire_wire "$REPO"
 git -C "$REPO" config user.name >/dev/null 2>&1 || git config --global user.name >/dev/null 2>&1 \
   || warn "No git user.name on host — pi cannot commit inside the sandbox until one exists."
 }
