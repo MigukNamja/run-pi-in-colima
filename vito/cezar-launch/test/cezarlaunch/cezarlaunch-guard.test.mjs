@@ -82,47 +82,68 @@ test("a dirty fork tree is refused before any image is inspected", () => {
   assert.equal(requireCleanFork({ tree: "/t", git: () => "" }), "/t");
 });
 
-test("an image whose label is the fork sha is used without building", () => {
+const SRC = "5".repeat(16);
+const OLD_SRC = "4".repeat(16);
+
+function labelDocker({ shift: current }) {
+  return (args) => {
+    const state = current();
+    if (state === undefined) throw new Error("no such image");
+    return `${args.find((a) => a.startsWith("{{index")).includes("sources") ? state[1] : state[0]}\n`;
+  };
+}
+
+test("an image whose labels are the fork sha and these sources is used without building", () => {
   const built = [];
   const { lines, log } = fakeLog();
-  const tag = ensureImage({ docker: () => `${SHA}\n`, sha: SHA, tree: "/t", build: (d) => built.push(d), log });
+  const docker = labelDocker({ shift: () => [SHA, SRC] });
+  const tag = ensureImage({ docker, sha: SHA, sources: SRC, tree: "/t", build: (d) => built.push(d), log });
   assert.equal(tag, TAG);
   assert.deepEqual(built, []);
   assert.deepEqual(lines, [`cockpit image ${TAG}: sha ${SHA}`]);
 });
 
-test("a missing or stale image is built and both shas are printed", () => {
+test("a missing or behind image is built and both shas are printed", () => {
+  const cases = [
+    { before: undefined, line: `sha absent -> ${SHA}` },
+    { before: ["c".repeat(40), SRC], line: `sha ${"c".repeat(40)} -> ${SHA}` },
+  ];
+  for (const { before, line } of cases) {
+    const built = [];
+    const { lines, log } = fakeLog();
+    let state = before;
+    const docker = labelDocker({ shift: () => state });
+    const build = (d) => { built.push(d); state = [SHA, SRC]; };
+    assert.equal(ensureImage({ docker, sha: SHA, sources: SRC, tree: "/t", build, log }), TAG);
+    assert.deepEqual(built, [{ tree: "/t", sha: SHA, tag: TAG }]);
+    assert.deepEqual(lines, [`cockpit image ${TAG}: ${line}; building`, `cockpit image ${TAG}: sha ${SHA}`]);
+  }
+});
+
+test("an image with the right sha but other cezar-image sources is rebuilt by the launcher", () => {
   const built = [];
   const { lines, log } = fakeLog();
-  let inspections = 0;
-  const docker = () => {
-    inspections += 1;
-    if (inspections === 1) throw new Error("no such image");
-    return `${SHA}\n`;
-  };
-  assert.equal(ensureImage({ docker, sha: SHA, tree: "/t", build: (d) => built.push(d), log }), TAG);
+  let state = [SHA, OLD_SRC];
+  const docker = labelDocker({ shift: () => state });
+  const build = (d) => { built.push(d); state = [SHA, SRC]; };
+  assert.equal(ensureImage({ docker, sha: SHA, sources: SRC, tree: "/t", build, log }), TAG);
   assert.deepEqual(built, [{ tree: "/t", sha: SHA, tag: TAG }]);
-  assert.deepEqual(lines, [
-    `cockpit image ${TAG}: sha absent -> ${SHA}; building`,
-    `cockpit image ${TAG}: sha ${SHA}`,
-  ]);
+  assert.deepEqual(lines, [`cockpit image ${TAG}: sources ${OLD_SRC} -> ${SRC}; building`, `cockpit image ${TAG}: sha ${SHA}`]);
+});
 
-  const stale = fakeLog();
-  let seen = 0;
-  const old = "c".repeat(40);
-  const docker2 = () => { seen += 1; return seen === 1 ? `${old}\n` : `${SHA}\n`; };
-  ensureImage({ docker: docker2, sha: SHA, tree: "/t", build: () => {}, log: stale.log });
-  assert.match(stale.lines[0], new RegExp(`sha ${old} -> ${SHA}; building`));
+test("a rebuild that leaves the old sources label is refused naming both", () => {
+  const docker = labelDocker({ shift: () => [SHA, OLD_SRC] });
+  assert.throws(() => ensureImage({ docker, sha: SHA, sources: SRC, tree: "/t", build: () => {} }), new RegExp(`sources label "${OLD_SRC}", not ${SRC}`));
 });
 
 test("a build that leaves the wrong label is refused", () => {
-  let inspections = 0;
-  const docker = () => { inspections += 1; return inspections === 1 ? "" : "f".repeat(40); };
-  assert.throws(() => ensureImage({ docker, sha: SHA, tree: "/t", build: () => {} }), /sha label/);
+  let state;
+  const docker = labelDocker({ shift: () => state });
+  assert.throws(() => ensureImage({ docker, sha: SHA, sources: SRC, tree: "/t", build: () => { state = ["f".repeat(40), SRC]; } }), /sha label/);
 });
 
 test("a build that fails names the build, not a missing image", () => {
-  assert.throws(() => ensureImage({ docker: () => { throw new Error("no"); }, sha: SHA, tree: "/t", build: () => { throw new Error("make failed"); } }), /cockpit image build failed: make failed/);
+  assert.throws(() => ensureImage({ docker: () => { throw new Error("no"); }, sha: SHA, sources: SRC, tree: "/t", build: () => { throw new Error("make failed"); } }), /cockpit image build failed: make failed/);
 });
 
 const D1 = "aaaa";
