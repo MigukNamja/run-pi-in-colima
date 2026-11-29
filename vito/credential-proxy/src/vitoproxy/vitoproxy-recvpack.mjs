@@ -29,8 +29,8 @@ export function parseHead(buf) {
   }
 }
 
-export function judge(repo, cmds) {
-  const rule = POLICY[normalizeRepo(repo ?? "")];
+export function judge(repo, cmds, policy = POLICY) {
+  const rule = policy[normalizeRepo(repo ?? "")];
   if (!rule) return {};
   const guarded = cmds.filter((c) => rule.protect.includes(c.ref));
   const hit = guarded.find((c) => c.new === ZERO);
@@ -38,11 +38,11 @@ export function judge(repo, cmds) {
   return { check: guarded.filter((c) => c.old !== ZERO) };
 }
 
-function verdictOf(held, repo, final) {
+function verdictOf(held, repo, final, policy) {
   const head = parseHead(held);
   if (head.error) return { refuse: `unparseable push: ${head.error}` };
   if (head.more) return final ? { refuse: "unparseable push: truncated head" } : null;
-  if (head.cmds.length > 0) return judge(repo, head.cmds);
+  if (head.cmds.length > 0) return judge(repo, head.cmds, policy);
   if (held.length > head.headLen) return { refuse: "unparseable push: no commands" };
   return final ? { ended: true } : null;
 }
@@ -58,7 +58,7 @@ export async function ancestryVerdict(repo, checks, isAncestor) {
   return {};
 }
 
-export function inspectPush(req, path, onVerdict, isAncestor) {
+export function inspectPush(req, path, onVerdict, isAncestor, policy = POLICY) {
   const repo = repoOfPath(path);
   const chunks = [];
   let size = 0;
@@ -72,7 +72,7 @@ export function inspectPush(req, path, onVerdict, isAncestor) {
     onVerdict({ ...final, held: Buffer.concat(chunks), ended: ended || Boolean(verdict.ended) });
   };
   const step = (final) => {
-    const verdict = size > MAX_HEAD ? { refuse: "unparseable push: oversized head" } : verdictOf(Buffer.concat(chunks), repo, final);
+    const verdict = size > MAX_HEAD ? { refuse: "unparseable push: oversized head" } : verdictOf(Buffer.concat(chunks), repo, final, policy);
     if (verdict) finish(verdict);
   };
   const onData = (chunk) => {

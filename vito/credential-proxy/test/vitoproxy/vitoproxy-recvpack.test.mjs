@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createProxy } from "../../src/vitoproxy/vitoproxy-server.mjs";
 import { parseGrants } from "../../src/vitoproxy/vitoproxy-policy.mjs";
-import { parseHead, judge } from "../../src/vitoproxy/vitoproxy-recvpack.mjs";
+import { EventEmitter } from "node:events";
+import { parseHead, judge, inspectPush } from "../../src/vitoproxy/vitoproxy-recvpack.mjs";
 import { makeAncestry } from "../../src/vitoproxy/vitoproxy-compare.mjs";
 import { HAS_OPENSSL, makeCa } from "./vitoproxy-fixture.mjs";
 
@@ -65,17 +66,83 @@ async function verdict(path, buf, { size = buf.length, headers, compare } = {}) 
   return { asked: r.asked, status: res.status, forwarded: r.got.length, bytes: r.got[0], text: res.text };
 }
 
-test("main is unprotected: a delete, an update and a mixed push all forward intact and are never compared", opts, async () => {
-  const compare = () => ({ status: 500 });
-  for (const buf of [body([A, Z, "refs/heads/main"]), body([A, B, "refs/heads/main"]), body([A, B, "refs/heads/vito"], [A, Z, "refs/heads/main"])]) {
-    const v = await verdict(MAIN, buf, { size: 7, compare });
-    assert.deepEqual([v.status, v.forwarded, v.bytes.equals(buf), v.asked], [200, 1, true, []]);
+const PROTECT = { "miguknamja/run-pi-in-colima": { protect: ["refs/heads/main"] } };
+
+function inspect(path, buf, { size = buf.length, compare = async () => true, policy = PROTECT, headers = {} } = {}) {
+  const req = Object.assign(new EventEmitter(), { headers, pause() {} });
+  const asked = [];
+  return new Promise((resolve) => {
+    inspectPush(req, path, (v) => resolve({ ...v, asked }), async (repo, o, n) => { asked.push([repo, o, n]); return compare(); }, policy);
+    setImmediate(() => {
+      for (const c of split(buf, size)) req.emit("data", c);
+      req.emit("end");
+    });
+  });
+}
+
+const forwarded = (v) => !v.refuse;
+
+test("delete of main on a protected repo is refused and never forwarded", async () => {
+  const v = await inspect(MAIN, body([A, Z, "refs/heads/main"]));
+  assert.equal(forwarded(v), false);
+  assert.match(v.refuse, /delete of refs\/heads\/main/);
+});
+
+test("a mixed push of vito and a deleted main is refused, even split into tiny chunks", async () => {
+  const v = await inspect(MAIN, body([A, B, "refs/heads/vito"], [A, Z, "refs/heads/main"]), { size: 7 });
+  assert.match(v.refuse, /delete of refs\/heads\/main/);
+});
+
+test("deleting vito and updating main pass, with the body held intact across chunks", async () => {
+  const del = body([A, Z, "refs/heads/vito"]);
+  const a = await inspect(MAIN, del, { size: 13 });
+  assert.deepEqual([forwarded(a), a.held.equals(del), a.asked], [true, true, []]);
+  const upd = body([A, B, "refs/heads/main"]);
+  const b = await inspect(MAIN, upd, { size: 13 });
+  assert.deepEqual([forwarded(b), b.held.equals(upd)], [true, true]);
+  assert.deepEqual(b.asked, [["miguknamja/run-pi-in-colima", A, B]]);
+});
+
+test("a fast-forward of main passes the compare check", async () => {
+  assert.equal(forwarded(await inspect(MAIN, body([A, B, "refs/heads/main"]))), true);
+});
+
+test("a forced push of main (diverged or behind) is refused", async () => {
+  const v = await inspect(MAIN, body([A, B, "refs/heads/main"]), { compare: async () => false });
+  assert.match(v.refuse, /force-push of refs\/heads\/main/);
+});
+
+test("a compare error refuses the push", async () => {
+  const v = await inspect(MAIN, body([A, B, "refs/heads/main"]), { compare: async () => { throw new Error("timed out"); } });
+  assert.match(v.refuse, /compare failed \(timed out\)/);
+});
+
+test("creating main skips the compare check", async () => {
+  const v = await inspect(MAIN, body([Z, B, "refs/heads/main"]), { compare: async () => { throw new Error("x"); } });
+  assert.deepEqual([forwarded(v), v.asked], [true, []]);
+});
+
+test("a forced push of another branch is not compared", async () => {
+  const v = await inspect(MAIN, body([A, B, "refs/heads/vito"]));
+  assert.deepEqual([forwarded(v), v.asked], [true, []]);
+});
+
+test("the repo name matches case-insensitively and without .git", async () => {
+  for (const path of ["/migukNamja/RUN-pi-in-colima/git-receive-pack", "/MigukNamja/run-pi-in-colima.git/git-receive-pack"]) {
+    assert.match((await inspect(path, body([A, Z, "refs/heads/main"]))).refuse, /delete of/);
   }
 });
 
-test("any repo's main and the repo name casing pass the same way", opts, async () => {
-  for (const path of ["/migukNamja/RUN-pi-in-colima/git-receive-pack", "/MigukNamja/cezar-fork.git/git-receive-pack"]) {
-    assert.equal((await verdict(path, body([A, Z, "refs/heads/main"]))).status, 200);
+test("another repo's main may be deleted by the proxy (the ruleset's job)", async () => {
+  const v = await inspect("/MigukNamja/cezar-fork.git/git-receive-pack", body([A, Z, "refs/heads/main"]));
+  assert.equal(forwarded(v), true);
+});
+
+test("the shipped POLICY leaves main unprotected end to end", opts, async () => {
+  const compare = () => ({ status: 500 });
+  for (const buf of [body([A, Z, "refs/heads/main"]), body([A, B, "refs/heads/main"])]) {
+    const v = await verdict(MAIN, buf, { size: 7, compare });
+    assert.deepEqual([v.status, v.forwarded, v.bytes.equals(buf), v.asked], [200, 1, true, []]);
   }
 });
 
@@ -100,6 +167,7 @@ test("parseHead and judge unit edges", () => {
   assert.deepEqual(parseHead(Buffer.from("00")), { more: true });
   assert.equal(parseHead(body([A, B, "refs/heads/x"])).cmds.length, 1);
   assert.deepEqual(judge("miguknamja/run-pi-in-colima", [{ old: A, new: B, ref: "refs/heads/main" }]), {});
+  assert.deepEqual(judge("miguknamja/run-pi-in-colima", [{ old: Z, new: B, ref: "refs/heads/main" }], PROTECT), { check: [] });
 });
 
 test("makeAncestry sends the injected credential and rejects on a hung upstream", opts, async () => {
@@ -116,4 +184,20 @@ test("makeAncestry sends the injected credential and rejects on a hung upstream"
   assert.deepEqual(seen, ["Basic xyz"]);
   hang = true;
   await assert.rejects(makeAncestry(target, null, 100)("o/r", A, B), /timed out|socket hang up/);
+});
+
+test("makeAncestry accepts ahead and identical, and refuses diverged, behind, an error status or a bad body", opts, async () => {
+  let out = { status: 200, json: {} };
+  const api = http.createServer((req, res) => { res.writeHead(out.status); res.end(JSON.stringify(out.json)); });
+  const port = await listen(api);
+  closers.push(api);
+  const isAncestor = makeAncestry({ upstream: () => ({ host: "127.0.0.1", port, secure: false }) }, null, 500);
+  for (const [o, want] of [[{ status: 200, json: { status: "ahead" } }, true], [{ status: 200, json: { status: "identical" } }, true], [{ status: 200, json: { status: "diverged" } }, false], [{ status: 200, json: { status: "behind" } }, false]]) {
+    out = o;
+    assert.equal(await isAncestor("o/r", A, B), want);
+  }
+  for (const o of [{ status: 404, json: {} }, { status: 500, json: {} }, { status: 200, json: {} }]) {
+    out = o;
+    await assert.rejects(isAncestor("o/r", A, B));
+  }
 });
