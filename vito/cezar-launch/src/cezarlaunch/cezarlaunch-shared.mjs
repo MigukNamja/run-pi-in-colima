@@ -4,6 +4,7 @@ export const LAUNCHER_COMMAND = "bash vito/cezar-launch/launch.sh";
 
 export const DATA_TARGET = STATE_DIR;
 export const PI_AGENT_DIR = `${STATE_DIR}/pi-agent`;
+export const PI_EXTRA_TOOLS = "ask_advisor,record_advisor_outcome,subagent";
 
 export const SKILLS_TARGET = "/home/cezar/.agents/skills";
 
