@@ -10,8 +10,6 @@
   "bin/lib/test/afklog.test.mjs": 457,
   "bin/lib/test/afkreport.test.mjs": 650,
   "bin/lib/test/afksync.test.mjs": 741,
-  "bin/lib/test/keygate.test.mjs": 644,
-  "bin/lib/test/launcherexit.test.mjs": 472,
   "bin/lib/test/nodedeps.test.mjs": 317,
   "bin/lib/test/providerkeys.test.mjs": 682,
   "bin/lib/test/secretgate.test.mjs": 304,
