@@ -1,4 +1,4 @@
-import { HOLD_LABELS, MAX_DEPTH, UMBRELLA_LABEL, judgeUmbrella, closeEvidence, handOffBody } from "./afkq-umbrella.mjs";
+import { HOLD_LABELS, MAX_DEPTH, UMBRELLA_LABEL, childrenOf, judgeUmbrella, closeEvidence, handOffBody } from "./afkq-umbrella.mjs";
 
 const PART_OF = /^Part of #(\d+)(?!\d)(.*)$/;
 const names = (labels) => (labels ?? []).map((l) => l.name ?? l);
@@ -84,5 +84,12 @@ export async function settleParentsOf({ gh, root, n, errOut = process.stderr }) 
     if (next === null) return;
     child = next.parent;
     childOpen = next.open;
+  }
+}
+
+export async function sweepUmbrellas({ gh, root, errOut = process.stderr }) {
+  const rows = JSON.parse(await gh(["issue", "list", "--state", "all", "--label", UMBRELLA_LABEL, "--limit", "100", "--json", "number"]));
+  for (const { number } of rows) {
+    for (const child of await childrenOf(gh, number)) await settleParentsOf({ gh, root, n: child.number, errOut });
   }
 }
