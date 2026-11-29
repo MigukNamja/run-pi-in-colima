@@ -135,6 +135,19 @@ The orchestrator invents exactly one convention and otherwise propagates:
 
 Each gate implementation keeps its own codes (the comment gate's `0/1/2`, gitleaks' own non-zero, the verdict script's `1`). verify-local only ever reads `0`, `1` and `3`.
 
+## What `git push` runs, here and in the cezar fork
+
+In this repo, `git push` runs `.githooks/pre-push` (layer 4) locally, before anything leaves the machine:
+
+- It skips, runs nothing and lets the push through when there is no `origin/main` (or `origin/master`) to gate against, when the pushed ref is not `HEAD` (a branch delete or a tag push), or when `HEAD` has no commits ahead of that base.
+- Otherwise it asks the planner (`domains.mjs plan --fallback-all`) whether the suite is scoped or `--all`, then runs `verify-local.sh --strict` over `comments secrets assertions docscope ccn filelength depgraph complexity suite runpath soft`. The suite runs `--all` when a global trigger moved, or when the planner cannot answer.
+- It then runs the repowise health ratchet only if repowise is installed; with no tool it prints the install line and the push proceeds.
+- `git push --no-verify` skips all of it (see the accepted residuals).
+
+In the cezar fork (`.scratch/cezar`, branch `vito`, `MigukNamja/cezar-fork`), `git push` runs nothing locally: `core.hooksPath` is unset, `.git/hooks` holds only `*.sample`, and there is no `.githooks/` or `.husky/`. Its checks are server-side GitHub Actions only (the `ci` and `codeql` workflows in that repo and others). This repo's gates do not run on that clone.
+
+Porting a pre-push gate to the cezar fork is out of scope here; it is a separate decision and happens in that repo.
+
 ## Accepted residuals
 
 Documented, not fixed — the same class as the unreachable hosted layer, plus the ones each gate's own header names:
