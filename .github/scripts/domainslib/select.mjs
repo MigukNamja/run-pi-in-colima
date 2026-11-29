@@ -1,6 +1,8 @@
-import { MANIFEST, PUSH_HARNESS_TRIGGERS, fail, git, matches, readManifest } from "./manifest.mjs";
+import { MANIFEST, SCOPED_BASELINES, PUSH_HARNESS_TRIGGERS, fail, git, matches, readManifest } from "./manifest.mjs";
 
 export function classify(manifest, path) {
+  const baselineDomains = SCOPED_BASELINES[path];
+  if (baselineDomains && manifest.globalTriggers.includes(path)) return { kind: "baseline", domains: baselineDomains };
   const trigger = manifest.globalTriggers.find((t) => matches(t, path));
   if (trigger) return { kind: "global", trigger };
   let owner = null;
@@ -54,6 +56,9 @@ function mapAdd(selected, name, because) {
 function domainHitsAdd(selected, classifications) {
   for (const hit of classifications) {
     if (hit.kind === "domain") mapAdd(selected, hit.domain.name, `touched ${hit.path}`);
+    if (hit.kind === "baseline") {
+      for (const name of hit.domains) mapAdd(selected, name, `pins ${hit.path}`);
+    }
   }
 }
 

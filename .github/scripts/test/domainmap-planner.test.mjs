@@ -126,3 +126,20 @@ test("#644 the fallback's harness list is the suite runner's own machinery, cove
     assert.ok(existsSync(join(ROOT, entry)), `${entry} is named in the harness list but does not exist at that path`);
   }
 });
+
+test("the file-length baseline scopes to the scanners domain, and escalates only beside another global trigger", () => {
+  const baseline = tempRepo();
+  baseline.commit(".filelength-baseline.json");
+  const scoped = plan(baseline.dir);
+  assert.equal(scoped.status, 0, scoped.stderr);
+  assert.deepEqual(names(scoped.json), ["scanners"]);
+  assert.equal(fallback(baseline.dir).stdout, "scoped\n");
+  rmSync(baseline.dir, { recursive: true, force: true });
+
+  const both = tempRepo();
+  both.commit(".filelength-baseline.json");
+  both.commit("domains.json", JSON.stringify(fixtureMap(), null, 2) + "\n");
+  const range = spawnSync(process.execPath, [RUNNER, "plan", "--root", both.dir, "--base", both.base, "--fallback-all"], { cwd: both.dir, encoding: "utf8" });
+  assert.equal(range.stdout, "all\n");
+  rmSync(both.dir, { recursive: true, force: true });
+});
