@@ -1,8 +1,9 @@
 import { renderPipatchAssembly } from "../../../harness/lib/pipatchrender.mjs";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { cpTree } from "../../../harness/lib/cptree.mjs";
 
 export const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 export const SOURCE = join(ROOT, "tui-run", "src", "pipatch-cli.mjs");
@@ -30,7 +31,7 @@ export function renderAssembled() {
 
 export function tree(t) {
 	const dir = mkdtempSync(join(tmpdir(), "pipatch-"));
-	cpSync(FIXTURE, dir, { recursive: true });
+	cpTree(FIXTURE, dir, { recursive: true });
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	return dir;
 }

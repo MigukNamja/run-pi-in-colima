@@ -29,20 +29,44 @@ verify_steps() {
   bash .github/scripts/verify-local.sh --list 2>/dev/null | awk '{print $1}'
 }
 
+gate_tmp_usable() {
+  mkdir -p "$1" 2>/dev/null && [ -w "$1" ]
+}
+
 gate_tmp() {
-  local dir="${CEZAR_GATE_TMP:-${HOME:-/tmp}/.cache/cezar-gate/$(basename "$PWD")}"
-  mkdir -p "$dir" && printf '%s\n' "$dir"
+  [ -n "${CEZAR_GATE_TMP_RESOLVED:-}" ] && { printf '%s\n' "$CEZAR_GATE_TMP_RESOLVED"; return 0; }
+  local name cand
+  name="$(basename "$PWD")"
+  if [ -n "${CEZAR_GATE_TMP:-}" ]; then
+    gate_tmp_usable "$CEZAR_GATE_TMP" || { printf '%s\n' "cezar-gate: CEZAR_GATE_TMP=$CEZAR_GATE_TMP is not writable" >&2; return 2; }
+    printf '%s\n' "$CEZAR_GATE_TMP"
+    return 0
+  fi
+  for cand in "${XDG_CACHE_HOME:+$XDG_CACHE_HOME/cezar-gate/$name}" "${HOME:+$HOME/.cache/cezar-gate/$name}" "${TMPDIR:+$TMPDIR/cezar-gate/$name}"; do
+    [ -n "$cand" ] || continue
+    case "$cand/" in "$PWD"/*) continue ;; esac
+    gate_tmp_usable "$cand" && { printf '%s\n' "$cand"; return 0; }
+  done
+  cand="$(mktemp -d 2>/dev/null)" && gate_tmp_usable "$cand" && { printf '%s\n' "$cand"; return 0; }
+  printf '%s\n' "cezar-gate: no writable scratch directory outside the worktree (tried XDG_CACHE_HOME, \$HOME/.cache, TMPDIR, mktemp); set CEZAR_GATE_TMP" >&2
+  return 2
+}
+
+require_gate_tmp() {
+  CEZAR_GATE_TMP_RESOLVED="$(gate_tmp)" || exit 2
+  export CEZAR_GATE_TMP_RESOLVED
 }
 
 run_step() {
   local step="$1" base="$2" strict=""
   gate_steps | grep -qx "$step" && strict="--strict"
-  gate_tmp > /dev/null
+  require_gate_tmp
   TMPDIR="$(gate_tmp)" VERIFY_LOG="$(gate_tmp)/verify-$step.log" VERIFY_BASE="$base" VERIFY_HEAD=HEAD bash .github/scripts/verify-local.sh --only "$step" $strict
 }
 
 scoped_baseline() {
   local step
+  require_gate_tmp
   : > tmp/step-baseline.txt
   for step in $(verify_steps); do
     case "$step" in runpath|suite|deps) continue ;; esac
@@ -80,6 +104,7 @@ abort_on_enospc() {
 scoped() {
   local base step out rc failed=0
   arm_marker
+  require_gate_tmp
   base="$(fork_point)"
   [ -f tmp/step-baseline.txt ] || { printf '%s\n' "cezar-gate: tmp/step-baseline.txt is missing; the baseline check writes it" >&2; exit 2; }
   for step in $(verify_steps); do

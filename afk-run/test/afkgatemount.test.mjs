@@ -1,12 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { mountedTreeRefusal } from "../src/afkgatemount.mjs";
 import { readEgressDenyPlan } from "../src/afksync.mjs";
 import { hostEnvironmentalRefusal } from "../src/afkparkflow.mjs";
+import { cpTree } from "../../harness/lib/cptree.mjs";
 
 const REPO = join(import.meta.dirname, "..", "..");
 
@@ -61,7 +62,7 @@ test("#838 the plan probe resolves the gate worktree as the mount root even when
   mkdirSync(other);
   gitTree(other);
   try {
-    cpSync(join(REPO, ".github", "scripts"), join(f.wt, ".github", "scripts"), { recursive: true });
+    cpTree(join(REPO, ".github", "scripts"), join(f.wt, ".github", "scripts"), { recursive: true });
     const deny = withEnv({ PATH: `${stubDocker(f.dir)}:${process.env.PATH}`, PWD: other, RPI_EGRESS_DENIED_NS: "", RPI_TEST_EGRESS: "" }, () => readEgressDenyPlan(f.wt));
     assert.equal(deny.plan?.mode, "docker", `the stubbed docker rung is chosen: ${JSON.stringify(deny)}`);
     assert.equal(deny.plan.root, f.wt, "the container mounts the worktree being judged, never the runner's own tree");

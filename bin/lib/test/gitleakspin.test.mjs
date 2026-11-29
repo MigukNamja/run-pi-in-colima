@@ -21,12 +21,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { BASH, CACHE_REL, MODULE, NOTICE_LINE, NOW, ROOT, moduleHarnessStandalone } from "./gitleakspin-helpers.mjs";
 import { AFK_SH, TUI_SH } from "./gitleakspin-launchers.mjs";
 import { writeStampValues } from "../../../harness/lib/stampvalues.mjs";
+import { cpTree } from "../../../harness/lib/cptree.mjs";
 
 const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
 
@@ -38,7 +39,7 @@ function copyLibTree(tree) {
   readdirSync(resolve(ROOT, "bin", "lib", "image"), { withFileTypes: true })
     .filter((f) => f.isFile())
     .forEach((f) => copyFileSync(resolve(ROOT, "bin", "lib", "image", f.name), join(tree, "lib", "image", f.name)));
-  for (const lib of ["envchecklib", "image/pimirrorlib", "afkreportlib", "image/imagebuildlib"]) cpSync(resolve(ROOT, "bin", "lib", lib), join(tree, "lib", lib), { recursive: true });
+  for (const lib of ["envchecklib", "image/pimirrorlib", "afkreportlib", "image/imagebuildlib"]) cpTree(resolve(ROOT, "bin", "lib", lib), join(tree, "lib", lib), { recursive: true });
   writeStampValues(join(tree, "lib", "image", "pimirrorlib"));
   ["Dockerfile.tpl", "Dockerfile.afk.tpl"].forEach((f) => {
     copyFileSync(resolve(ROOT, "bin", "lib", "slice", "tpl", f), join(tree, "lib", "slice", "tpl", f));
@@ -79,7 +80,7 @@ test("#498 the provisioned repo: the module ships byte-identical, the launchers 
     const workdir = join(dir, "work");
     mkdirSync(join(workdir, "bin", "lib", "slice"), { recursive: true });
     copyFileSync(resolve(ROOT, "bin", "lib", "slice", "shipmanifest.sh"), join(workdir, "bin", "lib", "slice", "shipmanifest.sh"));
-    cpSync(resolve(ROOT, "bin", "lib", "slice", "shipmanifestlib"), join(workdir, "bin", "lib", "slice", "shipmanifestlib"), { recursive: true });
+    cpTree(resolve(ROOT, "bin", "lib", "slice", "shipmanifestlib"), join(workdir, "bin", "lib", "slice", "shipmanifestlib"), { recursive: true });
     writeFileSync(join(workdir, "bin", "lib", "gitleakspin.sh"), "GITLEAKS_VERSION=drifted\n");
     const repair = spawnSync(BASH, ["-c", `set -euo pipefail; source bin/lib/slice/shipmanifest.sh; shipmanifest_ship ${JSON.stringify(tree)}`], { cwd: workdir, encoding: "utf8" });
     assert.equal(repair.status, 0, `ship failed: ${repair.stderr}`);

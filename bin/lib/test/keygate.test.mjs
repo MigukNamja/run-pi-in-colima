@@ -2,14 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, closeSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { renderableModelsFiles } from "../../../harness/lib/modelsmodes.mjs";
 import { tplSha } from "../../../harness/lib/tplsha.mjs";
 import { copyProxyFamily } from "../../../harness/lib/proxymodules.mjs";
 import { writeStampValues, seedTsx } from "../../../harness/lib/stampvalues.mjs";
-
+import { cpTree } from "../../../harness/lib/cptree.mjs";
 const TUI_SH = resolve(import.meta.dirname, "..", "..", "tui.sh");
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 
@@ -77,15 +77,15 @@ function sandbox(envContent, storeOpts = {}) {
   chmodSync(join(dir, "bin", "tui.sh"), 0o755);
   chmodSync(join(dir, "bin", "afk.sh"), 0o755);
   copyFileSync(ENVCHECK, join(dir, "bin", "lib", "envcheck.sh"));
-  cpSync(ENVLIB, join(dir, "bin", "lib", "envchecklib"), { recursive: true });
+  cpTree(ENVLIB, join(dir, "bin", "lib", "envchecklib"), { recursive: true });
   copyFileSync(HERDRRELEASE, join(dir, "bin", "lib", "herdrrelease.sh"));
   mkdirSync(join(dir, "bin", "lib", "image"), { recursive: true }); copyFileSync(IMAGEBUILD, join(dir, "bin", "lib", "image", "imagebuild.sh")); copyFileSync(resolve(import.meta.dirname, "..", "repowisepin.sh"), join(dir, "bin", "lib", "repowisepin.sh"));
-  copyFileSync(PIMIRROR, join(dir, "bin", "lib", "image", "pimirror.sh")); cpSync(join(import.meta.dirname, "..", "image", "pimirrorlib"), join(dir, "bin", "lib", "image", "pimirrorlib"), { recursive: true }); writeStampValues(join(dir, "bin", "lib", "image", "pimirrorlib")); cpSync(join(import.meta.dirname, "..", "image", "imagebuildlib"), join(dir, "bin", "lib", "image", "imagebuildlib"), { recursive: true });
+  copyFileSync(PIMIRROR, join(dir, "bin", "lib", "image", "pimirror.sh")); cpTree(join(import.meta.dirname, "..", "image", "pimirrorlib"), join(dir, "bin", "lib", "image", "pimirrorlib"), { recursive: true }); writeStampValues(join(dir, "bin", "lib", "image", "pimirrorlib")); cpTree(join(import.meta.dirname, "..", "image", "imagebuildlib"), join(dir, "bin", "lib", "image", "imagebuildlib"), { recursive: true });
   copyFileSync(NODEDEPS, join(dir, "bin", "lib", "nodedeps.sh")); copyFileSync(resolve(import.meta.dirname, "..", "platform.sh"), join(dir, "bin", "lib", "platform.sh"));
   copyFileSync(TSNAME, join(dir, "bin", "lib", "tsname.sh"));
   copyFileSync(AFKSYNC, join(dir, "bin", "lib", "afksync.sh"));
   copyFileSync(AFKLOG, join(dir, "bin", "lib", "afklog.awk"));
-  copyFileSync(AFKREPORT, join(dir, "bin", "lib", "afkreport.sh")); cpSync(join(import.meta.dirname, "..", "afkreportlib"), join(dir, "bin", "lib", "afkreportlib"), { recursive: true });
+  copyFileSync(AFKREPORT, join(dir, "bin", "lib", "afkreport.sh")); cpTree(join(import.meta.dirname, "..", "afkreportlib"), join(dir, "bin", "lib", "afkreportlib"), { recursive: true });
   copyFileSync(AFKLOGROTATE, join(dir, "bin", "lib", "afklogrotate.sh"));
   copyFileSync(RUNLOG, join(dir, "bin", "lib", "afkrunlog.sh"));
   copyFileSync(ADVISORSTAGE, join(dir, "bin", "lib", "advisorstage.sh"));

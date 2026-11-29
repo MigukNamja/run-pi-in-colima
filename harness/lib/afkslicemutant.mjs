@@ -1,7 +1,8 @@
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ROOT } from "./afkslicefixture.mjs";
+import { cpTree } from "./cptree.mjs";
 
 const link = (from, to, skip) => {
   mkdirSync(to, { recursive: true });
@@ -15,7 +16,7 @@ export function mutantRoot(key) {
   link(join(ROOT, "bin", "lib"), join(root, "bin", "lib"), "slice");
   link(join(ROOT, "bin", "lib", "slice"), join(root, "bin", "lib", "slice"), "afkslicelib");
   const lib = join(root, "bin", "lib", "slice", "afkslicelib");
-  cpSync(join(ROOT, "bin", "lib", "slice", "afkslicelib"), lib, { recursive: true });
+  cpTree(join(ROOT, "bin", "lib", "slice", "afkslicelib"), lib, { recursive: true });
   const wiring = join(lib, "wiring.sh");
   const lines = readFileSync(wiring, "utf8").split("\n");
   const kept = lines.filter((l) => l.trim() !== `print L("${key}")`);

@@ -16,10 +16,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-
+import { cpTree } from "../../../harness/lib/cptree.mjs";
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 const GATE = join(ROOT, ".github", "scripts", "reachability-gate.mjs");
 const SCRIPT = join(ROOT, ".github", "scripts", "verify-local.sh");
@@ -115,9 +115,9 @@ function runGate(dir, base, stubPath, stubEnv = {}) {
 function runMirror(dir, args, env = {}) {
   mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
   const scriptCopy = join(dir, ".github", "scripts", "mirror-verify-local.sh");
-  cpSync(SCRIPT, scriptCopy); cpSync(join(ROOT, ".github", "scripts", "verifylocallib"), join(dir, ".github", "scripts", "verifylocallib"), { recursive: true });
-  mkdirSync(join(dir, "bin", "lib", "slice", "tpl"), { recursive: true }); for (const f of ["repowisepin.sh", "slice/tpl/Dockerfile.afk.tpl"]) cpSync(join(ROOT, "bin", "lib", f), join(dir, "bin", "lib", f));
-  cpSync(GATE, join(dir, ".github", "scripts", "reachability-gate.mjs"));
+  cpTree(SCRIPT, scriptCopy); cpTree(join(ROOT, ".github", "scripts", "verifylocallib"), join(dir, ".github", "scripts", "verifylocallib"), { recursive: true });
+  mkdirSync(join(dir, "bin", "lib", "slice", "tpl"), { recursive: true }); for (const f of ["repowisepin.sh", "slice/tpl/Dockerfile.afk.tpl"]) cpTree(join(ROOT, "bin", "lib", f), join(dir, "bin", "lib", f));
+  cpTree(GATE, join(dir, ".github", "scripts", "reachability-gate.mjs"));
   const r = spawnSync(BASH, [scriptCopy, ...args], {
     encoding: "utf8",
     cwd: dir,

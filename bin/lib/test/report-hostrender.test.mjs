@@ -7,10 +7,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync, cpSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT, fixture, green, run } from "./report-helpers.mjs";
 import { writeStampValues } from "../../../harness/lib/stampvalues.mjs";
+import { cpTree } from "../../../harness/lib/cptree.mjs";
 
 const HOST_STAMP = (sha) => `FROM scratch\n# render stamp: tpl Dockerfile.tpl sha256:${sha} — template changed? run bin/init-repo.sh\n`;
 const HOST_NOTE = (f) => `- **NOTE** \`host render\` — .sandcastle/${f} host render stale — ./bin/init-repo.sh . --skip-build`;
@@ -39,7 +40,7 @@ function hostState(opts = {}) {
   mkdirSync(join(repo, "bin", "lib", "image"), { recursive: true });
   mkdirSync(join(repo, ".sandcastle"), { recursive: true });
   copyFileSync(join(ROOT, "bin", "lib", "image", "pimirror.sh"), join(repo, "bin", "lib", "image", "pimirror.sh"));
-  cpSync(join(ROOT, "bin", "lib", "image", "pimirrorlib"), join(repo, "bin", "lib", "image", "pimirrorlib"), { recursive: true });
+  cpTree(join(ROOT, "bin", "lib", "image", "pimirrorlib"), join(repo, "bin", "lib", "image", "pimirrorlib"), { recursive: true });
   writeStampValues(join(repo, "bin", "lib", "image", "pimirrorlib"));
   Object.entries(opts.host ?? {}).forEach(([name, content]) => {
     writeFileSync(join(repo, ".sandcastle", name), content);

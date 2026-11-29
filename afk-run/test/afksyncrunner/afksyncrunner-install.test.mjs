@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ROOT, BRANCH, fixture, runSync, syncedSuiteGate } from "./afksyncrunner-kit.mjs";
 import { requiresFixture } from "./afksyncrunner-kit2.mjs";
+import { cpTree } from "../../../harness/lib/cptree.mjs";
 
 test("#573 the whole-tree gate's install phase provisions every declared requires path through the mirror's deps step, each hint once, in manifest order", async () => {
   const marksDir = mkdtempSync(join(tmpdir(), "afkmarks-"));
@@ -103,7 +104,7 @@ test("#586 a held index.lock refuses the reconcile merge, git's real output nami
   const h = fixture();
   mkdirSync(join(h.dir, ".github", "scripts"), { recursive: true });
   copyFileSync(resolve(ROOT, ".github", "scripts", "verify-local.sh"), join(h.dir, ".github", "scripts", "verify-local.sh"));
-  cpSync(resolve(ROOT, ".github", "scripts", "verifylocallib"), join(h.dir, ".github", "scripts", "verifylocallib"), { recursive: true });
+  cpTree(resolve(ROOT, ".github", "scripts", "verifylocallib"), join(h.dir, ".github", "scripts", "verifylocallib"), { recursive: true });
   h.git(["add", ".github/scripts/verify-local.sh", ".github/scripts/verifylocallib"]);
   h.git(["commit", "-q", "-m", "ship the mirror"]);
   try {

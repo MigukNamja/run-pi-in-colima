@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { cpTree } from "../harness/lib/cptree.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const LIB = join(ROOT, ".github", "scripts", "verifylocallib");
@@ -16,12 +17,12 @@ function sh(cwd, cmd, args, env = {}) {
 function repo() {
   const dir = mkdtempSync(join(tmpdir(), "prefixgate-"));
   mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
-  cpSync(LIB, join(dir, ".github", "scripts", "verifylocallib"), { recursive: true });
-  cpSync(join(ROOT, ".github", "scripts", "verify-local.sh"), join(dir, ".github", "scripts", "verify-local.sh"));
+  cpTree(LIB, join(dir, ".github", "scripts", "verifylocallib"), { recursive: true });
+  cpTree(join(ROOT, ".github", "scripts", "verify-local.sh"), join(dir, ".github", "scripts", "verify-local.sh"));
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
-  cpSync(join(ROOT, "scanners", "src", "prefixscan.py"), join(dir, "scanners", "src", "prefixscan.py"));
-  cpSync(join(ROOT, "scanners", "src", "prefixscanlib"), join(dir, "scanners", "src", "prefixscanlib"), { recursive: true });
-  cpSync(join(ROOT, "scanners", "src", "ccnscanlib"), join(dir, "scanners", "src", "ccnscanlib"), { recursive: true, filter: (s) => !s.includes("test") });
+  cpTree(join(ROOT, "scanners", "src", "prefixscan.py"), join(dir, "scanners", "src", "prefixscan.py"));
+  cpTree(join(ROOT, "scanners", "src", "prefixscanlib"), join(dir, "scanners", "src", "prefixscanlib"), { recursive: true });
+  cpTree(join(ROOT, "scanners", "src", "ccnscanlib"), join(dir, "scanners", "src", "ccnscanlib"), { recursive: true, filter: (s) => !s.includes("test") });
   writeFileSync(join(dir, ".prefixgroup-baseline.json"), JSON.stringify({ entries: [] }));
   mkdirSync(join(dir, "svc", "src"), { recursive: true });
   for (let i = 0; i < 4; i++) writeFileSync(join(dir, "svc", "src", `grp-f${i}.mjs`), "");

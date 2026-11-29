@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-
 import { KEYLESS_SENTINEL } from "../../../credential-proxy/src/proxylifecycle/proxylifecycle.mjs";
+import { cpTree } from "../../../harness/lib/cptree.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const LIB = join(ROOT, "bin", "lib", "storebootstrap.sh");
@@ -28,11 +28,11 @@ function fixtureRepo(models = MODELS) {
   const root = mkdtempSync(join(tmpdir(), "sb-repo-"));
   mkdirSync(join(root, ".sandcastle"), { recursive: true });
   mkdirSync(join(root, "bin", "lib"), { recursive: true });
-  for (const f of ["forwards.mjs", "proxylifecycle"]) cpSync(join(ROOT, ".sandcastle", f), join(root, ".sandcastle", f), { recursive: true });
+  for (const f of ["forwards.mjs", "proxylifecycle"]) cpTree(join(ROOT, ".sandcastle", f), join(root, ".sandcastle", f), { recursive: true });
   copyFileSync(join(ROOT, "bin", "bootstrap-store.sh"), join(root, "bin", "bootstrap-store.sh"));
   copyFileSync(LIB, join(root, "bin", "lib", "storebootstrap.sh"));
   copyFileSync(join(ROOT, "bin", "lib", "envcheck.sh"), join(root, "bin", "lib", "envcheck.sh"));
-  cpSync(join(ROOT, "bin", "lib", "envchecklib"), join(root, "bin", "lib", "envchecklib"), { recursive: true });
+  cpTree(join(ROOT, "bin", "lib", "envchecklib"), join(root, "bin", "lib", "envchecklib"), { recursive: true });
   writeFileSync(join(root, ".sandcastle", "models.json"), JSON.stringify(models, null, 2) + "\n");
   return root;
 }
@@ -234,7 +234,7 @@ test("#528 sb_bootstrap_guards refuses a provision-less repo, naming the first m
     assert.notEqual(noLifecycle.status, 0, "a repo without proxylifecycle.mjs must refuse");
     assert.match(noLifecycle.stderr, /proxylifecycle\.mjs not found/, "the refusal names the missing lifecycle module");
 
-    cpSync(join(ROOT, ".sandcastle", "proxylifecycle"), join(root, ".sandcastle", "proxylifecycle"), { recursive: true });
+    cpTree(join(ROOT, ".sandcastle", "proxylifecycle"), join(root, ".sandcastle", "proxylifecycle"), { recursive: true });
     const noForwards = run();
     assert.notEqual(noForwards.status, 0, "a repo without forwards.mjs must refuse");
     assert.match(noForwards.stderr, /forwards\.mjs not found/, "the refusal names the missing forwards module");

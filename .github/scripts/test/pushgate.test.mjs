@@ -23,10 +23,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-
+import { cpTree } from "../../../harness/lib/cptree.mjs";
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 const HOOK = join(ROOT, ".githooks", "pre-push");
 const VERIFY = join(ROOT, ".github", "scripts", "verify-local.sh");
@@ -113,26 +113,26 @@ function withRepo(fn, opts = {}) {
     g("config", "commit.gpgsign", "false");
     g("config", "core.hooksPath", ".githooks");
 
-    cpSync(HOOK, join(dir, ".githooks", "pre-push"));
+    cpTree(HOOK, join(dir, ".githooks", "pre-push"));
     chmodSync(join(dir, ".githooks", "pre-push"), 0o755);
     mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
-    cpSync(VERIFY, join(dir, ".github", "scripts", "verify-local.sh"));
-    for (const script of DOMAIN_SCRIPTS) cpSync(join(ROOT, ".github", "scripts", script), join(dir, ".github", "scripts", script)); writeFileSync(join(dir, ".github", "scripts", "doc-scope.json"), JSON.stringify({ paths: [], adrCitations: 1000000 }));
-    cpSync(join(ROOT, ".github", "scripts", "assertionslib"), join(dir, ".github", "scripts", "assertionslib"), { recursive: true });
-    cpSync(join(ROOT, ".github", "scripts", "domainslib"), join(dir, ".github", "scripts", "domainslib"), { recursive: true });
-    cpSync(join(ROOT, ".github", "scripts", "egresslib"), join(dir, ".github", "scripts", "egresslib"), { recursive: true });
-    cpSync(join(ROOT, ".github", "scripts", "verifylocallib"), join(dir, ".github", "scripts", "verifylocallib"), { recursive: true }); appendFileSync(join(dir, ".github", "scripts", "verifylocallib", "steps.sh"), "\nstep_runpath() { printf '   runpath stubbed\\n'; }\nstep_depgraph() { printf '   depgraph stubbed\\n'; }\n");
+    cpTree(VERIFY, join(dir, ".github", "scripts", "verify-local.sh"));
+    for (const script of DOMAIN_SCRIPTS) cpTree(join(ROOT, ".github", "scripts", script), join(dir, ".github", "scripts", script)); writeFileSync(join(dir, ".github", "scripts", "doc-scope.json"), JSON.stringify({ paths: [], adrCitations: 1000000 }));
+    cpTree(join(ROOT, ".github", "scripts", "assertionslib"), join(dir, ".github", "scripts", "assertionslib"), { recursive: true });
+    cpTree(join(ROOT, ".github", "scripts", "domainslib"), join(dir, ".github", "scripts", "domainslib"), { recursive: true });
+    cpTree(join(ROOT, ".github", "scripts", "egresslib"), join(dir, ".github", "scripts", "egresslib"), { recursive: true });
+    cpTree(join(ROOT, ".github", "scripts", "verifylocallib"), join(dir, ".github", "scripts", "verifylocallib"), { recursive: true }); appendFileSync(join(dir, ".github", "scripts", "verifylocallib", "steps.sh"), "\nstep_runpath() { printf '   runpath stubbed\\n'; }\nstep_depgraph() { printf '   depgraph stubbed\\n'; }\n");
     writeFileSync(join(dir, ".github", "scripts", "suite-stub.sh"), STUB_SUITE);
     chmodSync(join(dir, ".github", "scripts", "suite-stub.sh"), 0o755);
     mkdirSync(join(dir, "harness", "lib"), { recursive: true }); mkdirSync(join(dir, "test"), { recursive: true });
-    cpSync(join(ROOT, "harness", "lib", "netguard.cjs"), join(dir, "harness", "lib", "netguard.cjs"));
-    cpSync(join(ROOT, "scanners", "src", "ccnscan.py"), join(dir, "scanners", "src", "ccnscan.py"));
+    cpTree(join(ROOT, "harness", "lib", "netguard.cjs"), join(dir, "harness", "lib", "netguard.cjs"));
+    cpTree(join(ROOT, "scanners", "src", "ccnscan.py"), join(dir, "scanners", "src", "ccnscan.py"));
     for (const name of readdirSync(join(ROOT, "scanners", "src", "ccnscanlib")).filter((n) => n.endsWith(".py")))
-      cpSync(join(ROOT, "scanners", "src", "ccnscanlib", name), join(dir, "scanners", "src", "ccnscanlib", name));
+      cpTree(join(ROOT, "scanners", "src", "ccnscanlib", name), join(dir, "scanners", "src", "ccnscanlib", name));
     writeFileSync(join(dir, "test", "contract-pin.test.mjs"), 'import { test } from "node:test";\ntest("contract pin", () => {});\n');
     mkdirSync(join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
-    cpSync(join(ROOT, "comment-gate", "src", "nocomments.mjs"), join(dir, "comment-gate", "src", "nocomments.mjs"));
-    cpSync(join(ROOT, "comment-gate", "src", "nocomments"), join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
+    cpTree(join(ROOT, "comment-gate", "src", "nocomments.mjs"), join(dir, "comment-gate", "src", "nocomments.mjs"));
+    cpTree(join(ROOT, "comment-gate", "src", "nocomments"), join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
     writeFileSync(join(dir, "domains.json"), `${JSON.stringify(opts.manifest ?? FIXTURE_MANIFEST, null, 2)}\n`);
 
     writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\n");

@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { endOfRunSync } from "../../src/afksync.mjs";
 import { ROOT, BRANCH, fixture, REAL_GIT } from "./afksyncrunner-kit.mjs";
+import { cpTree } from "../../../harness/lib/cptree.mjs";
 
 export function runSyncInChildWithGitShim(h, gate, failLine, deepGate = null) {
   const shimDir = join(h.dir, "shim-bin");
@@ -88,7 +89,7 @@ export function requiresFixture(requiresByDomain) {
   const h = fixture();
   mkdirSync(join(h.dir, ".github", "scripts"), { recursive: true });
   copyFileSync(resolve(ROOT, ".github", "scripts", "verify-local.sh"), join(h.dir, ".github", "scripts", "verify-local.sh"));
-  cpSync(resolve(ROOT, ".github", "scripts", "verifylocallib"), join(h.dir, ".github", "scripts", "verifylocallib"), { recursive: true });
+  cpTree(resolve(ROOT, ".github", "scripts", "verifylocallib"), join(h.dir, ".github", "scripts", "verifylocallib"), { recursive: true });
   writeFileSync(
     join(h.dir, "domains.json"),
     JSON.stringify({ version: 1, domains: requiresByDomain.map((requires, i) => ({ name: `d${i}`, requires })) }),
