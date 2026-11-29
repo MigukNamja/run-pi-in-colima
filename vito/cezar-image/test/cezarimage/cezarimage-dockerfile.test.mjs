@@ -88,3 +88,7 @@ test("no literal npm version, no pull, no notifier switch, no allow-scripts", ()
   assert.doesNotMatch(text, /npm@\d/);
   assert.doesNotMatch(text, /UPDATE_NOTIFIER|allow-scripts|--pull/i);
 });
+
+test("the image carries the github placeholder header in the system gitconfig, because a task's scrubbed environment drops the launcher's GIT_CONFIG_PARAMETERS", () => {
+  assert.match(text, /^RUN git config --system http\.https:\/\/github\.com\/\.extraHeader 'Authorization: Basic placeholder'$/m);
+});
