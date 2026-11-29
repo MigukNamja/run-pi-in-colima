@@ -72,3 +72,14 @@ test("no docker call names a resource outside the run", () => {
   const named = r.calls.flatMap((a) => a.filter((x) => /^vito-|^ep\d$/.test(x)));
   assert.ok(named.every((x) => x.endsWith("-r1") || /^ep\d$/.test(x)));
 });
+
+test("removing a container that is already gone is quiet and not an error", () => {
+  const seen = [];
+  const docker = (args, opts) => {
+    seen.push(opts);
+    throw new Error("No such object: vito-proxy-r1");
+  };
+  removeContainers({ docker, names: ["vito-proxy-r1"], sleep: () => {} });
+  assert.ok(seen.length >= 2);
+  assert.ok(seen.every((o) => o?.quiet === true));
+});

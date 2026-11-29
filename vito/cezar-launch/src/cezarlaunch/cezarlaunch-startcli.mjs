@@ -41,7 +41,7 @@ export function loadProxyFile({ file, docker, read = (p) => nodeFs.readFileSync(
   return { ...json, grants: parseGrants(json.grants ?? []), docker };
 }
 
-const run = (cmd) => (args, opts = {}) => execFileSync(cmd, args, { encoding: "utf8", input: opts.input, cwd: opts.cwd, stdio: ["pipe", "pipe", "inherit"] });
+export const run = (cmd) => (args, opts = {}) => execFileSync(cmd, args, { encoding: "utf8", input: opts.input, cwd: opts.cwd, stdio: ["pipe", "pipe", opts.quiet ? "pipe" : "inherit"] });
 
 const realDocker = run("docker");
 

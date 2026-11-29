@@ -44,7 +44,7 @@ function rig(opts = {}) {
   };
   const readdir = () => ["workspace.json", ".keychain-account"];
   const readFile = () => CIPHER;
-  const run = (extra = {}) => launch({ ...extra, platform: "darwin", inSandbox: false, sha: SHA, argv: [], runId: "r1", docker, withProxyCa, proxyOptions: {}, home: "/Users/m", readdir, readFile });
+  const run = (extra = {}) => launch({ platform: "darwin", inSandbox: false, sha: SHA, argv: [], runId: "r1", docker, withProxyCa, proxyOptions: {}, home: "/Users/m", readdir, readFile, ...extra });
   return { calls, inputs, order, run };
 }
 
@@ -212,7 +212,7 @@ test("an interrupt while attached removes the cockpit and the publish container"
   let seen;
   const r = rig({ onAttach: () => { process.emit("SIGINT"); seen = r.calls.filter((a) => is(a, "rm", "-f")).map((a) => a[2]); } });
   await r.run();
-  assert.deepEqual(seen, ["cid", "vito-cezar-pub-r1"]);
+  assert.deepEqual(seen, ["vito-cezar-r1", "vito-cezar-pub-r1"]);
 });
 
 test("a hangup or terminate while attached removes both containers too", async () => {
@@ -220,7 +220,7 @@ test("a hangup or terminate while attached removes both containers too", async (
     let seen;
     const r = rig({ onAttach: () => { process.emit(sig); seen = r.calls.filter((a) => is(a, "rm", "-f")).map((a) => a[2]); } });
     await r.run();
-    assert.deepEqual(seen, ["cid", "vito-cezar-pub-r1"], sig);
+    assert.deepEqual(seen, ["vito-cezar-r1", "vito-cezar-pub-r1"], sig);
   }
 });
 
@@ -233,11 +233,29 @@ test("an async attach is awaited while a signal arrives mid-attach", async () =>
   assert.equal(res.out, "done");
 });
 
-test("a signal while attached leaves the networks to the teardown that follows the containers", async () => {
+test("a signal removes the containers before the proxy's own handler takes the run network down", async () => {
+  const r = rig({ onAttach: () => process.emit("SIGTERM") });
+  const withProxyCa = async (opts, fn) => {
+    const onTerm = () => r.order.push("proxy-handler");
+    process.on("SIGTERM", onTerm);
+    try {
+      return await fn({ network: "vito-net-r1", env: {}, sandboxMount: "/tmp/ca:/ca:ro" });
+    } finally {
+      process.removeListener("SIGTERM", onTerm);
+    }
+  };
+  const before = process.listenerCount("SIGTERM");
+  await r.run({ withProxyCa });
+  const rmAt = r.order.indexOf("rm");
+  assert.ok(rmAt >= 0 && rmAt < r.order.indexOf("proxy-handler"), r.order.join(","));
+  assert.equal(process.listenerCount("SIGTERM"), before);
+});
+
+test("a signal while attached removes only the publish network, never the run network", async () => {
   for (const sig of ["SIGINT", "SIGHUP", "SIGTERM"]) {
     let seen;
     const r = rig({ onAttach: () => { process.emit(sig); seen = r.calls.filter((a) => is(a, "network", "rm")).map((a) => a[2]); } });
     await r.run();
-    assert.deepEqual(seen, [], sig);
+    assert.deepEqual(seen, ["vito-pub-r1"], sig);
   }
 });

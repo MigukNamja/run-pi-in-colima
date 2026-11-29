@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { startCockpit } from "../../src/cezarlaunch/cezarlaunch-start.mjs";
-import { parseStart, startMain, requireRepoDir, loadProxyFile } from "../../src/cezarlaunch/cezarlaunch-startcli.mjs";
+import { parseStart, startMain, requireRepoDir, loadProxyFile, run } from "../../src/cezarlaunch/cezarlaunch-startcli.mjs";
 import { imageReply, answer } from "../dockerstub.mjs";
 import { sourcesDigest } from "../../../cezar-image/src/cezarimage/cezarimage-sources.mjs";
 
@@ -198,4 +198,9 @@ test("a reserved repo name is refused before any docker or git call", async () =
   const r = rig();
   await assert.rejects(startCockpit({ ...r.base, repo: "/Users/m/work" }), /reserved/);
   assert.equal(r.calls.length, 0);
+});
+
+test("a quiet docker call carries the daemon's stderr in its error so the network retry can match it", () => {
+  const probe = ["-e", "console.error('Error response from daemon: network n has active endpoints');process.exit(1)"];
+  assert.throws(() => run("node")(probe, { quiet: true }), /active endpoints/);
 });
