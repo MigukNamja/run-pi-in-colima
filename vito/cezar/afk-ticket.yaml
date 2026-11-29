@@ -70,6 +70,11 @@ nodes:
     type: check
     command: 'bash vito/cezar/cezar-gate.sh scoped'
 
+  - id: envfail
+    name: Environment failure marker (ENOSPC at scoped)
+    type: check
+    command: 'test -f tmp/environment-failure && echo "environment failure: scoped ran out of disk space; not a code failure"'
+
   - id: repairs
     name: Repair budget (REPAIR_BUDGET = 2)
     type: loop
@@ -128,6 +133,10 @@ nodes:
   - id: landed
     type: end
     status: success
+  - id: environment
+    name: Environment failure (disk full), not a repair failure
+    type: end
+    status: failed
   - id: abandoned
     name: Not landable (AFK would park)
     type: end
@@ -153,7 +162,9 @@ edges:
   - { from: retries.repeat, to: implement }
   - { from: retries.exhausted, to: abandoned }
   - { from: scoped.pass, to: ownership }
-  - { from: scoped.fail, to: scopedfix }
+  - { from: scoped.fail, to: envfail }
+  - { from: envfail.pass, to: environment }
+  - { from: envfail.fail, to: scopedfix }
   - { from: scopedfix.repeat, to: implement }
   - { from: scopedfix.exhausted, to: abandoned }
   - { from: ownership.pass, to: shape }

@@ -46,14 +46,35 @@ scoped_baseline() {
   printf '%s\n' "steps already failing at the fork point: $(tr '\n' ' ' < tmp/step-baseline.txt)"
 }
 
+ENV_MARKER=tmp/environment-failure
+
+arm_marker() {
+  mkdir -p tmp && : > "$ENV_MARKER" || { printf '%s\n' "cezar-gate: cannot create $ENV_MARKER" >&2; exit 2; }
+  trap disarm_marker EXIT
+}
+
+disarm_marker() {
+  [ "${ENV_KEEP:-0}" = 1 ] || rm -f "$ENV_MARKER"
+}
+
+gate_disk_full() {
+  local probe="${CEZAR_GATE_PROBE:-$PWD/tmp/gate-tmp/.probe}"
+  head -c 65536 /dev/zero > "$probe" 2>/dev/null && { rm -f "$probe"; return 1; }
+  rm -f "$probe" 2>/dev/null
+  return 0
+}
+
 abort_on_enospc() {
   printf '%s\n' "$2" | grep -qaiE 'ENOSPC|no space left on device' || return 0
+  gate_disk_full || return 0
+  ENV_KEEP=1
   printf '%s\n' "cezar-gate: ENVIRONMENT FAILURE: step $1 ran out of disk space (ENOSPC); not a code failure, do not repair" >&2
   exit 75
 }
 
 scoped() {
   local base step out rc failed=0
+  arm_marker
   base="$(fork_point)"
   [ -f tmp/step-baseline.txt ] || { printf '%s\n' "cezar-gate: tmp/step-baseline.txt is missing; the baseline check writes it" >&2; exit 2; }
   for step in $(verify_steps); do
