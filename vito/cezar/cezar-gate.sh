@@ -46,6 +46,12 @@ scoped_baseline() {
   printf '%s\n' "steps already failing at the fork point: $(tr '\n' ' ' < tmp/step-baseline.txt)"
 }
 
+abort_on_enospc() {
+  printf '%s\n' "$2" | grep -qaiE 'ENOSPC|no space left on device' || return 0
+  printf '%s\n' "cezar-gate: ENVIRONMENT FAILURE: step $1 ran out of disk space (ENOSPC); not a code failure, do not repair" >&2
+  exit 75
+}
+
 scoped() {
   local base step out rc failed=0
   base="$(fork_point)"
@@ -56,10 +62,7 @@ scoped() {
     out="$(run_step "$step" "$base" 2>&1)" || rc=$?
     printf '%s\n' "$out" | tail -n 15
     [ "$rc" -ne 0 ] || continue
-    if printf '%s\n' "$out" | grep -qaiE 'ENOSPC|no space left on device'; then
-      printf '%s\n' "cezar-gate: ENVIRONMENT FAILURE: step $step ran out of disk space (ENOSPC); not a code failure, do not repair" >&2
-      exit 75
-    fi
+    abort_on_enospc "$step" "$out"
     if [ "$step" = suite ]; then
       printf '%s\n' "$out" > tmp/scoped-suite-out.txt
       [ -n "$(titles tmp/scoped-suite-out.txt)" ] && new_failures tmp/scoped-suite-out.txt && continue
