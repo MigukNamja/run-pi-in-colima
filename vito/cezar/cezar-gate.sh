@@ -183,9 +183,11 @@ steps_new_failing() {
 
 wholetree() {
   local rc=0 bad
+  arm_marker
   CI=true npm run verify -- --all --strict > tmp/wholetree-out.txt 2>&1 || rc=$?
   tail -n 60 tmp/wholetree-out.txt
   [ "$rc" -ne 0 ] || return 0
+  abort_on_enospc wholetree "$(cat tmp/wholetree-out.txt)"
   bad="$(steps_new_failing)"
   [ -z "$bad" ] || { printf '%s\n' "steps failed:$bad"; return 1; }
   grep -aq '^   failed:.*\bsuite\b' tmp/wholetree-out.txt || return 0
@@ -195,6 +197,7 @@ wholetree() {
 
 coverage_capture() {
   local src globs=() g
+  arm_marker
   src="$(trusted_src)"
   local mod="$src/afksync/afksync-suitecfg.mjs"
   [ -f "$mod" ] || { printf '%s\n' "cezar-gate: gate imports $mod, absent from the fork-point tree $src" >&2; exit 2; }
@@ -208,6 +211,7 @@ coverage_capture() {
   NODE_V8_COVERAGE=coverage/v8 node .github/scripts/suite-guard.mjs "${globs[@]}" > tmp/capture-out.txt 2>&1 || rc=$?
   tail -n 20 tmp/capture-out.txt
   if [ "$rc" -ne 0 ]; then
+    abort_on_enospc coverage-capture "$(cat tmp/capture-out.txt)"
     [ -n "$(titles tmp/capture-out.txt)" ] || { printf '%s\n' "capture failed with no failing test titles"; exit 1; }
     new_failures tmp/capture-out.txt || exit 1
   fi
