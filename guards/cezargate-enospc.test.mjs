@@ -84,10 +84,20 @@ test("an ordinary step failure still exits 1", () => {
   assert.match(r.stdout, /step suite failed/);
 });
 
-test("the gate points TMPDIR and VERIFY_LOG under the workspace tmp/", () => {
+test("the gate points TMPDIR and VERIFY_LOG at one directory outside the worktree", () => {
   const root = fixture(LIST + 'echo "$TMPDIR $VERIFY_LOG" > "$PWD/tmp/seen.txt"; exit 0\n');
-  const r = scoped(root);
+  const gateTmp = mkdtempSync(join(tmpdir(), "cezargate-tmp-"));
+  const r = scoped(root, { CEZAR_GATE_TMP: gateTmp });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const seen = readFileSync(join(root, "tmp/seen.txt"), "utf8");
-  assert.ok(seen.split(" ").every((p) => p.trim().startsWith(join(root, "tmp/gate-tmp"))), seen);
+  assert.ok(seen.split(" ").every((p) => p.trim().startsWith(gateTmp)), seen);
+});
+
+test("the verify TMPDIR lives outside the worktree, so recursive cpSync and tracked-path remapping never see it", () => {
+  const root = fixture('if [ "$1" = --list ]; then echo suite; exit 0; fi\nprintf "%s\\n" "$TMPDIR" > "$PWD/seen-tmpdir"; exit 0\n');
+  const gateTmp = mkdtempSync(join(tmpdir(), "cezargate-tmp-"));
+  const r = scoped(root, { CEZAR_GATE_TMP: gateTmp });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(readFileSync(join(root, "seen-tmpdir"), "utf8").trim(), gateTmp);
+  assert.ok(!existsSync(join(root, "tmp/gate-tmp")));
 });
