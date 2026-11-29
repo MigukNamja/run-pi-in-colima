@@ -1,18 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { readAllFiles } from "../../../harness/lib/readall.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const VERDICT = join(ROOT, ".github", "scripts", "suite-log-verdict.sh");
-const WORKFLOWS = join(ROOT, ".github", "workflows");
-const ACTION = join(ROOT, ".github", "actions", "install-gitleaks", "action.yml");
-const TEST_YML = join(WORKFLOWS, "test.yml");
-const SECRET_YML = join(WORKFLOWS, "secret-scan.yml");
-const MACOS_YML = join(WORKFLOWS, "macos.yml");
 const HOOK = join(ROOT, ".githooks", "pre-commit");
 const GITLEAKSPIN = join(ROOT, "bin", "lib", "gitleakspin.sh");
 
@@ -204,58 +198,9 @@ ok 1 - a domain test
   assert.equal(r.status, 0, `a one-test --no-bite suite must pass, got ${r.status}: ${r.stderr}`);
 });
 
-test("test.yml installs gitleaks before the suite and refuses a skip afterwards", () => {
-  const yml = readFileSync(TEST_YML, "utf8");
-  const install = yml.indexOf("./.github/actions/install-gitleaks");
-  const suite = yml.indexOf("npm test -- --test-reporter=tap");
-  const verdictAt = yml.indexOf("suite-log-verdict.sh");
-  assert.ok(install > -1, "the job must install the pinned gitleaks (#139)");
-  assert.ok(suite > install, "the install must come BEFORE the suite runs");
-  assert.ok(verdictAt > suite, "the job must read the suite log after the suite runs");
-  assert.match(yml, /--test-reporter=tap/, "the log this verdict parses must be pinned to TAP, not left to the default reporter");
-});
-
-test("macos.yml runs the same suite under the same no-skip verdict on the host the product ships to (#366)", () => {
-  const yml = readFileSync(MACOS_YML, "utf8");
-  assert.match(yml, /runs-on: macos-latest/, "the job must run on macOS — ubuntu alone never executes the BSD toolchain, bash 3.2, or Homebrew's PATH that #366 spent eight waves discovering");
-  assert.match(yml, /npm test -- --test-reporter=tap/, "the same TAP-pinned suite invocation as test.yml — the verdict parses the log, so the format is part of the contract");
-  assert.match(yml, /suite-log-verdict\.sh "\$RUNNER_TEMP\/suite\.log"/, "the same verdict, unrelaxed: a macOS-only skip is a test not measuring the host, exactly the shape #366 closed out");
-  assert.match(yml, /brew install bash gitleaks/, "the runner installs the host toolchain (bash >= 4.2 for the tracer, gitleaks for the #119 bite test) — without it the verdict refuses the bashcov and bite-test skips, and a relaxed verdict would hide a host that measures less than the human's");
-  const suite = yml.indexOf("npm test -- --test-reporter=tap");
-  assert.ok(yml.indexOf("brew install") < suite, "the toolchain installs before the suite runs");
-  assert.ok(yml.indexOf("run: npm ci") < suite, "dependencies install before the suite runs");
-  assert.ok(yml.indexOf("suite-log-verdict.sh") > suite, "the verdict reads the log after the suite runs");
-  assert.doesNotMatch(yml, /issues:\s*write/, "read-only: the escalation stays scoped to the tripwire's workflow");
-});
-
-test("the gitleaks pin lives once under .github/, and exactly the gitleaks workflows install it", () => {
-  const asset = /gitleaks_(\d+\.\d+\.\d+)_linux_x64\.tar\.gz/;
-  const sha = /\b([0-9a-f]{64})\b/g;
-  const action = readFileSync(ACTION, "utf8");
-  assert.ok(asset.test(action) && sha.test(action), `the composite action must carry the version and sha256 (${ACTION})`);
-  const names = readdirSync(WORKFLOWS).sort();
-  const texts = readAllFiles(ROOT, names.map((wf) => join(".github", "workflows", wf)));
-  const textOf = (wf) => texts.get(join(".github", "workflows", wf)).toString("utf8");
-  for (const wf of names) {
-    assert.ok(!asset.test(textOf(wf)), `${wf} must not carry its own copy of the pin — use ./.github/actions/install-gitleaks`);
-  }
-  const GITLEAKS_USERS = ["secret-scan.yml", "test.yml"];
-  const installing = names
-    .filter((wf) => textOf(wf).includes("./.github/actions/install-gitleaks"))
-    .sort();
-  assert.deepEqual(
-    installing,
-    GITLEAKS_USERS,
-    "exactly test.yml and secret-scan.yml must install gitleaks — a workflow silently dropping the install (or an unneeded one adding it) must fail here",
-  );
-});
-
 test("the pin agrees with the install hint the local gate prints, from the canonical pin (#498)", () => {
   const pin = readPin();
   const hook = readFileSync(HOOK, "utf8");
-  const action = readFileSync(ACTION, "utf8");
-  assert.ok(action.includes(`gitleaks_${pin.version}_linux_x64.tar.gz`), `action.yml must carry the canonical version ${pin.version}`);
-  assert.ok(action.includes(pin.x64), "action.yml must carry the canonical x64 sha256");
   assert.match(hook, new RegExp(`v${pin.version.replace(/\./g, "\\.")}`), `.githooks/pre-commit must name v${pin.version}`);
   assert.match(hook, new RegExp(`gitleaks_${pin.version.replace(/\./g, "\\.")}_linux_x64`), ".githooks/pre-commit must name the same asset");
   assert.ok(hook.includes(pin.x64), ".githooks/pre-commit must carry the same sha256 as CI");
@@ -281,7 +226,6 @@ test("both Dockerfiles bake the same gitleaks pin the canonical module pins (#49
 test("every literal site equals the canonical pin — a bump that misses one fails naming that site (#498)", () => {
   const pin = readPin();
   const sites = [
-    ["action.yml", readFileSync(ACTION, "utf8"), ["version", "x64"]],
     [".githooks/pre-commit", readFileSync(HOOK, "utf8"), ["version", "x64", "arm64"]],
     ["gitleaks.tpl", readFileSync(join(ROOT, "bin", "lib", "slice", "tpl", "gitleaks.tpl"), "utf8"), ["version", "x64", "arm64"]],
     ["Dockerfile.afk.tpl", readFileSync(join(ROOT, "bin", "lib", "slice", "tpl", "Dockerfile.afk.tpl"), "utf8"), ["version", "x64", "arm64"]],

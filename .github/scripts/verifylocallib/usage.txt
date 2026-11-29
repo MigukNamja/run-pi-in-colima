@@ -1,6 +1,6 @@
 usage: bash .github/scripts/verify-local.sh [--only <step>]... [--list] [--strict] [--all]
 
-Runs, locally, the checks the .github/workflows/ definitions carry. Exit 0 only when every
+Runs, locally, the checks the pre-commit and pre-push hooks carry. Exit 0 only when every
 step that ran passed; a missing tool skips loudly with its install line.
 
 steps:
@@ -15,7 +15,6 @@ steps:
               refused (#648)
   docscope    test.yml             — every tracked .md is in .github/scripts/doc-scope.json and
               the ADR-NNNN citation count stays at or under its shrink-only ceiling (#688)
-  workflows   workflow-lint.yml    — actionlint over .github/workflows
   health      quality-gate.yml     — repowise ratchet, origin/main...HEAD, then the
               touched-file floor: every file the range touches must
               carry no introduced finding at medium severity or above;
@@ -69,6 +68,6 @@ env:
                 means probe BASHCOV_BASH, /opt/homebrew/bin/bash,
                 /usr/local/bin/bash, then bash; the step refuses without 4.2+
 
-This is not independent verification: it is the same commands the workflows define, on your
-machine. The macOS job's purpose — catching GNU-vs-BSD divergence — is only
+This is not independent verification: it is the same commands the hooks run, on your
+machine. Catching GNU-vs-BSD divergence is only
 served by running it on a Mac.

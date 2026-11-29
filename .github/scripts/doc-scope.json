@@ -1,9 +1,8 @@
 {
   "ruling": "#688: behaviour is described by code and tests, and prose is limited to four jobs — GLOSSARY.md vocabulary, docs/architecture/*.md maps, docs/agents/*.md process, and service README.md Interface contracts.",
-  "note": "The closed inventory of the repo's Markdown. Consumed by .github/scripts/docscopegate.mjs (verify-local step docscope, .githooks/pre-push, .github/workflows/test.yml) and pinned to the tree both ways by .github/scripts/test/docscope.test.mjs: every tracked .md must be listed and every listed path must exist. adrCitations is the shrink-only ceiling on ADR-NNNN strings across tracked files; the test fails when the live count is below it and names the number to lower it to. One tree is exempt from the count: harness/fixtures/compatroundtrip/ is a captured historical scaffold payload with its own PROVENANCE.md, so its ADR-NNNN strings are fixture data, not citations. A new document is a deliberate edit to this file, never an accident.",
+  "note": "The closed inventory of the repo's Markdown. Consumed by .github/scripts/docscopegate.mjs (verify-local step docscope, .githooks/pre-push) and pinned to the tree both ways by .github/scripts/test/docscope.test.mjs: every tracked .md must be listed and every listed path must exist. adrCitations is the shrink-only ceiling on ADR-NNNN strings across tracked files; the test fails when the live count is below it and names the number to lower it to. One tree is exempt from the count: harness/fixtures/compatroundtrip/ is a captured historical scaffold payload with its own PROVENANCE.md, so its ADR-NNNN strings are fixture data, not citations. A new document is a deliberate edit to this file, never an accident.",
   "adrCitations": 0,
   "paths": [
-    ".github/workflows/README.md",
     ".sandcastle/.pi/agent/AGENTS.md",
     ".sandcastle/.pi/agent/APPEND_SYSTEM.md",
     ".sandcastle/SETUP_ISSUE_TRACKER.md",

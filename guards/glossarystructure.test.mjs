@@ -131,7 +131,6 @@ const FROZEN_TERMS = [
   "model reference",
   "model-traffic plane separation",
   "narrow broker",
-  "near-miss",
   "Obsidian sidecar (#1012)",
   "parameterization pass", "parked strand (#710)",
   "peerapi listener",

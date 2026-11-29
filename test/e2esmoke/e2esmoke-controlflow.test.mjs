@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ROOT, SMOKE, TEST_YML, smoke, wizard, workflow } from "../../harness/lib/e2esmokepaths.mjs";
+import { ROOT, SMOKE, smoke, wizard } from "../../harness/lib/e2esmokepaths.mjs";
 
 test("the #334 refusal probe's control flow survives the exit-based refusal — executed, not grep-pinned", () => {
   const s = smoke();
@@ -64,23 +64,6 @@ test("the wizard walks the colima steps, states duration and output, and runs th
   assert.match(w, /! -t 0/, "the non-interactive branch exists");
   const nb = w.slice(w.indexOf("if [[ ! -t 0 ]]"), w.indexOf("ask() {"));
   assert.match(nb, /exit 0/, "the runbook branch is informational (exit 0)");
-});
-
-test("the workflow keeps the manual trigger plus a nightly schedule and never leaks into the offline contract", () => {
-  const w = workflow();
-  const t = readFileSync(TEST_YML, "utf8");
-  assert.match(w, /^on:\n  workflow_dispatch:\n/m, "manual trigger present");
-  assert.match(w, /^  schedule:\n    - cron: "17 3 \* \* \*"$/m, "nightly cron present — the real-docker smoke runs unattended (reverses the #195 dispatch-only choice)");
-  assert.ok(!/pull_request/.test(w), "no pull_request trigger — a new file must not re-shape CI");
-  assert.ok(!/^  push:/m.test(w), "no push trigger");
-  assert.ok(!/secrets\./.test(w), "no secrets consumed — the smoke generates its own key material");
-  assert.match(w, /permissions:\n  contents: read\n/, "read-only permissions");
-  assert.match(w, /bash test\/e2e\/smoke\.sh/, "the job runs the smoke");
-  assert.match(w, /timeout-minutes: 45/, "image builds get a generous but bounded timeout");
-  const pin = t.match(/actions\/checkout@([0-9a-f]+)/)?.[1];
-  assert.ok(pin, "test.yml's checkout pin is discoverable");
-  assert.ok(w.includes(`actions/checkout@${pin}`), "the same pinned checkout sha as test.yml");
-  assert.ok(!t.includes("e2e"), "test.yml stays byte-for-byte the offline contract — no e2e references");
 });
 
 test("isolation: the npm-test glob cannot pick up the e2e tree, and no .test.mjs lives there", () => {

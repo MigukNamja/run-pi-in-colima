@@ -67,13 +67,13 @@ test("the shipped tree parses: every tracked first-party source is scanned and #
   );
 });
 
-test("#653: the wiring — the mirror's step, the hook's step list, test.yml, npm run gate and the gates row all carry the census", () => {
+test("#653: the wiring — the mirror's step, the hook's step list, npm run gate and the gates row all carry the census", () => {
   const verify = readFileSync(resolve(REPO, ".github", "scripts", "verify-local.sh"), "utf8");
   const step = readFileSync(resolve(REPO, ".github", "scripts", "verifylocallib", "steps.sh"), "utf8");
   const hints = readFileSync(resolve(REPO, ".github", "scripts", "verifylocallib", "hints.sh"), "utf8");
   assert.match(
     verify,
-    /STEPS=\(deps comments secrets assertions docscope workflows health ccn filelength prefixgroup depgraph reachability complexity suite runpath soft\)/,
+    /STEPS=\(deps comments secrets assertions docscope health ccn filelength prefixgroup depgraph reachability complexity suite runpath soft\)/,
     "the census sits with the other whole-tree shape steps, after the ratchet",
   );
   assert.match(verify, /ccn\) step_ccn ;;/, "the dispatch arm exists");
@@ -85,8 +85,6 @@ test("#653: the wiring — the mirror's step, the hook's step list, test.yml, np
   assert.match(hints, /ccn\) printf '%s\\n' "install python3 \(the census is python3 and its standard library only\)"/, "the hint names the missing interpreter");
   const hook = readFileSync(resolve(REPO, ".githooks", "pre-push"), "utf8");
   assert.match(hook, /GATE_STEPS=\(comments secrets assertions docscope ccn filelength depgraph complexity suite runpath soft\)/, "the push gate runs the census for every committer");
-  const workflow = readFileSync(resolve(REPO, ".github", "workflows", "test.yml"), "utf8");
-  assert.match(workflow, /verify-local\.sh --only ccn --strict/, "test.yml runs the step fail-fast and strictly");
   const pkg = JSON.parse(readFileSync(resolve(REPO, "package.json"), "utf8"));
   assert.match(pkg.scripts.gate, /--only ccn/, "npm run gate is the push gate's command");
   const gates = readFileSync(resolve(REPO, "docs", "architecture", "gates.md"), "utf8");

@@ -1,7 +1,7 @@
 /**
  * Seam: .github/scripts/test/verifylocal-steps.test.mjs — one contract per mirror step: the assertions
  * floor passes a block that asserts and refuses one that asserts nothing (#648), the
- * workflows step's flags fit the pinned actionlint 1.7.7 (#470), and a VERIFY_LOG whose
+ * a VERIFY_LOG whose
  * directory does not exist is created (#594).
  */
 
@@ -32,27 +32,6 @@ test("#648: the assertions step passes a block that asserts and refuses a block 
     assert.match(red.stdout, /asserts nothing/);
     assert.ok(!/PASS assertions/.test(red.stdout), "a refusing step must never be reported as passing");
   });
-});
-
-test("#470: the workflows step passes flags the pinned actionlint 1.7.7 accepts", () => {
-  const home = mkdtempSync(join(tmpdir(), "verifylocal-home-"));
-  const bin = join(home, ".local", "bin");
-  mkdirSync(bin, { recursive: true });
-  const argsFile = join(home, "args.txt");
-  writeFileSync(
-    join(bin, "actionlint"),
-    `#!/bin/sh\nprintf '%s\\n' "$@" > ${JSON.stringify(argsFile)}\nexit 0\n`,
-    { mode: 0o755 },
-  );
-  try {
-    const r = run(["--only", "workflows"], { env: { PATH: "/usr/bin:/bin", HOME: home } });
-    assert.equal(r.status, 0, `the workflows step must run, got:\n${r.out}`);
-    const args = readFileSync(argsFile, "utf8").trim().split("\n");
-    assert.ok(!args.some((a) => a.startsWith("-color=never")), `pinned actionlint 1.7.7 reads -color as a boolean: ${args.join(" ")}`);
-    assert.ok(args.includes("-color=false"), `-color=false is the form 1.7.7 parses: ${args.join(" ")}`);
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-  }
 });
 
 test("#594: a VERIFY_LOG whose directory does not exist is created — a step's sidecar log never fails the run", () => {

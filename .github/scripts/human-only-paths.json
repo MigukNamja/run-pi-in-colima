@@ -13,7 +13,7 @@
     { "path": "bin/lib/slice/tpl/gitleaks.tpl", "reason": "rendered into the interactive Dockerfile's GITLEAKS_RUN — the gitleaks install RUN block's bytes are part of the baked image definition itself" },
     { "path": "bin/lib/image/imagebuild.sh", "reason": "the AFK image's build machinery and its smoke battery (image_smoke_afk) — the verdict that authorizes the image; editable alongside the definition it would be self-signed" },
     { "path": "bin/lib/image/imagebuildlib/build.sh", "reason": "the #666 split of imagebuild.sh — the build executor and hash gate (image_hash_compute, image_build_maybe_forced); the same verdict machinery, declared with its entry" },
-    { "path": "bin/lib/image/imagebuildlib/smoke.sh", "reason": "the #666 split of imagebuild.sh — the smoke dispatcher (image_ensure_smoke) and the actionlint battery; the same verdict machinery, declared with its entry" },
+    { "path": "bin/lib/image/imagebuildlib/smoke.sh", "reason": "the #666 split of imagebuild.sh — the smoke dispatcher (image_ensure_smoke); the same verdict machinery, declared with its entry" },
     { "path": "bin/lib/image/imagebuildlib/pistate.sh", "reason": "the #666 split of imagebuild.sh — the pi-state freshness inputs (pi_state_manifest, pi_state_fresh); the verdict's inputs, declared with the verdict" },
     { "path": "bin/lib/image/interactivebuild.sh", "reason": "the interactive image's build machinery and smoke battery (smoke_interactive) — the same trust shape as imagebuild.sh" },
     { "path": "bin/lib/launcherlib.sh", "reason": "the launcher's image-ensure path — the call site that turns a landed definition edit into a host build at the next launch" },

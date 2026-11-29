@@ -11,7 +11,6 @@ const PIN_LIB = join(ROOT, "bin", "lib", "repowisepin.sh");
 const IMAGEBUILD = join(ROOT, "bin", "lib", "image", "imagebuild.sh");
 const GOLDEN = join(ROOT, "harness", "fixtures", "templates", "Dockerfile.afk.golden");
 const RENDERED = join(ROOT, ".sandcastle", "Dockerfile.afk");
-const WORKFLOW = join(ROOT, ".github", "workflows", "quality-gate.yml");
 const SEMVER = "[0-9]+\\.[0-9]+\\.[0-9]+";
 const ARG_LINE = new RegExp(`^ARG RW_VERSION=(${SEMVER})$`, "gm");
 const LITERALS = [new RegExp(`repowise==${SEMVER}`), new RegExp(`RW_VERSION=${SEMVER}`)];
@@ -112,13 +111,6 @@ test("repowise_ci_pin delegates to the extractor and the smoke verifies the pin 
   assert.match(smoke, /case "\$\(repowise --version 2>&1\)" in \*"version \$REPOWISE_EXPECT"\*\)/, "the smoke refuses a repowise whose version drifts from the pin");
   assert.match(smoke, /repowise init/, "the smoke proves repowise init works offline (the report ingest's prerequisite)");
   assert.match(smoke, /test -f \.repowise\/config\.yaml/, "the smoke checks the init marker the report keys on");
-});
-
-test("the workflow derives its install pin from the template instead of declaring one", () => {
-  const yml = readFileSync(WORKFLOW, "utf8");
-  assert.doesNotMatch(yml, /REPOWISE_VERSION/);
-  assert.match(yml, /source bin\/lib\/repowisepin\.sh/);
-  assert.match(yml, /"repowise==\$RW"/);
 });
 
 test("generated copies carry the template's pin", () => {

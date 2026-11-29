@@ -13,12 +13,6 @@ step_assertions() {
   node .github/scripts/assertions-gate.mjs --base "$BASE"
 }
 
-step_workflows() {
-  local a
-  a="$(find_actionlint)" || return 3
-  "$a" -color=false
-}
-
 VERIFY_HEALTH_BATCH=300
 
 step_health() {
