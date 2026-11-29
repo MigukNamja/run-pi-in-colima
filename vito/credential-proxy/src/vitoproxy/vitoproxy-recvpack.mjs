@@ -66,6 +66,17 @@ export async function ancestryVerdict(repo, checks, pack, isAncestor) {
   return {};
 }
 
+async function settle(repo, verdict, held, isAncestor) {
+  const checks = verdict.check ?? [];
+  if (checks.length === 0) return verdict;
+  return ancestryVerdict(repo, checks, held.subarray(verdict.headLen), isAncestor);
+}
+
+function headVerdict(chunks, size, repo, final, policy) {
+  if (size > MAX_HEAD) return { refuse: "unparseable push: oversized head" };
+  return verdictOf(Buffer.concat(chunks), repo, final, policy);
+}
+
 export function inspectPush(req, path, onVerdict, isAncestor, policy = POLICY) {
   const repo = repoOfPath(path);
   const chunks = [];
@@ -76,13 +87,12 @@ export function inspectPush(req, path, onVerdict, isAncestor, policy = POLICY) {
   const finish = async (verdict) => {
     off();
     req.pause();
-    const checks = verdict.check ?? [];
     const held = Buffer.concat(chunks);
-    const final = checks.length > 0 ? await ancestryVerdict(repo, checks, held.subarray(verdict.headLen), isAncestor) : verdict;
+    const final = await settle(repo, verdict, held, isAncestor);
     onVerdict({ ...final, held, ended: ended || Boolean(verdict.ended) });
   };
   const step = (final) => {
-    const verdict = size > MAX_HEAD ? { refuse: "unparseable push: oversized head" } : verdictOf(Buffer.concat(chunks), repo, final, policy);
+    const verdict = headVerdict(chunks, size, repo, final, policy);
     if (!verdict) return;
     if (verdict.check?.length > 0 && !final) pending = verdict;
     else finish(verdict);
