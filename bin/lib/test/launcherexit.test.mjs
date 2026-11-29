@@ -2,10 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, closeSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 
 function rmFixtureSync(p) {
@@ -24,6 +23,7 @@ const MAIN_MTS = 'const AFK_AGENT = pi("greenpt/glm-5.3-flash:medium");\nrun({ d
 import { tplSha } from "../../../harness/lib/tplsha.mjs";
 import { copyProxyFamily } from "../../../harness/lib/proxymodules.mjs";
 import { writeStampValues, seedTsx } from "../../../harness/lib/stampvalues.mjs";
+import { cpTree } from "../../../harness/lib/cptree.mjs";
 const stamp = (tpl) => `# render stamp: tpl ${tpl} sha256:${tplSha(tpl)} — template changed? run bin/init-repo.sh\n`;
 const DF =
   "FROM scratch\n" +
@@ -54,7 +54,7 @@ function sandbox() {
   for (const m of ["envcheck", "gitleakspin", "herdrrelease", "repowisepin", "image/imagebuild", "image/pimirror", "nodedeps", "tsname", "launcherlib", "afksync", "afkreport", "afklogrotate", "afkrunlog", "advisorstage", "secretgate", "seamcontract"]) {
     copyFileSync(resolve(ROOT, "bin", "lib", `${m}.sh`), join(dir, "bin", "lib", `${m}.sh`));
   }
-  for (const lib of ["envchecklib", "image/pimirrorlib", "afkreportlib", "image/imagebuildlib"]) cpSync(resolve(ROOT, "bin", "lib", lib), join(dir, "bin", "lib", lib), { recursive: true });
+  for (const lib of ["envchecklib", "image/pimirrorlib", "afkreportlib", "image/imagebuildlib"]) cpTree(resolve(ROOT, "bin", "lib", lib), join(dir, "bin", "lib", lib), { recursive: true });
   writeStampValues(join(dir, "bin", "lib", "image", "pimirrorlib"));
   copyFileSync(resolve(ROOT, "bin", "lib", "afklog.awk"), join(dir, "bin", "lib", "afklog.awk"));
   copyFileSync(TUI_SH, join(dir, "bin", "tui.sh"));

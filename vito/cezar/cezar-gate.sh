@@ -29,14 +29,44 @@ verify_steps() {
   bash .github/scripts/verify-local.sh --list 2>/dev/null | awk '{print $1}'
 }
 
+gate_tmp_usable() {
+  mkdir -p "$1" 2>/dev/null && [ -w "$1" ]
+}
+
+gate_tmp() {
+  [ -n "${CEZAR_GATE_TMP_RESOLVED:-}" ] && { printf '%s\n' "$CEZAR_GATE_TMP_RESOLVED"; return 0; }
+  local name cand
+  name="$(basename "$PWD")"
+  if [ -n "${CEZAR_GATE_TMP:-}" ]; then
+    gate_tmp_usable "$CEZAR_GATE_TMP" || { printf '%s\n' "cezar-gate: CEZAR_GATE_TMP=$CEZAR_GATE_TMP is not writable" >&2; return 2; }
+    printf '%s\n' "$CEZAR_GATE_TMP"
+    return 0
+  fi
+  for cand in "${XDG_CACHE_HOME:+$XDG_CACHE_HOME/cezar-gate/$name}" "${HOME:+$HOME/.cache/cezar-gate/$name}" "${TMPDIR:+$TMPDIR/cezar-gate/$name}"; do
+    [ -n "$cand" ] || continue
+    case "$cand/" in "$PWD"/*) continue ;; esac
+    gate_tmp_usable "$cand" && { printf '%s\n' "$cand"; return 0; }
+  done
+  cand="$(mktemp -d 2>/dev/null)" && gate_tmp_usable "$cand" && { printf '%s\n' "$cand"; return 0; }
+  printf '%s\n' "cezar-gate: no writable scratch directory outside the worktree (tried XDG_CACHE_HOME, \$HOME/.cache, TMPDIR, mktemp); set CEZAR_GATE_TMP" >&2
+  return 2
+}
+
+require_gate_tmp() {
+  CEZAR_GATE_TMP_RESOLVED="$(gate_tmp)" || exit 2
+  export CEZAR_GATE_TMP_RESOLVED
+}
+
 run_step() {
   local step="$1" base="$2" strict=""
   gate_steps | grep -qx "$step" && strict="--strict"
-  VERIFY_BASE="$base" VERIFY_HEAD=HEAD bash .github/scripts/verify-local.sh --only "$step" $strict
+  require_gate_tmp
+  TMPDIR="$(gate_tmp)" VERIFY_LOG="$(gate_tmp)/verify-$step.log" VERIFY_BASE="$base" VERIFY_HEAD=HEAD bash .github/scripts/verify-local.sh --only "$step" $strict
 }
 
 scoped_baseline() {
   local step
+  require_gate_tmp
   : > tmp/step-baseline.txt
   for step in $(verify_steps); do
     case "$step" in runpath|suite|deps) continue ;; esac
@@ -45,8 +75,36 @@ scoped_baseline() {
   printf '%s\n' "steps already failing at the fork point: $(tr '\n' ' ' < tmp/step-baseline.txt)"
 }
 
+ENV_MARKER=tmp/environment-failure
+
+arm_marker() {
+  mkdir -p tmp && : > "$ENV_MARKER" || { printf '%s\n' "cezar-gate: cannot create $ENV_MARKER" >&2; exit 2; }
+  trap disarm_marker EXIT
+}
+
+disarm_marker() {
+  [ "${ENV_KEEP:-0}" = 1 ] || rm -f "$ENV_MARKER"
+}
+
+gate_disk_full() {
+  local probe="${CEZAR_GATE_PROBE:-$(gate_tmp)/.probe}"
+  head -c 65536 /dev/zero > "$probe" 2>/dev/null && { rm -f "$probe"; return 1; }
+  rm -f "$probe" 2>/dev/null
+  return 0
+}
+
+abort_on_enospc() {
+  printf '%s\n' "$2" | grep -qaiE 'ENOSPC|no space left on device' || return 0
+  gate_disk_full || return 0
+  ENV_KEEP=1
+  printf '%s\n' "cezar-gate: ENVIRONMENT FAILURE: step $1 ran out of disk space (ENOSPC); not a code failure, do not repair" >&2
+  exit 75
+}
+
 scoped() {
   local base step out rc failed=0
+  arm_marker
+  require_gate_tmp
   base="$(fork_point)"
   [ -f tmp/step-baseline.txt ] || { printf '%s\n' "cezar-gate: tmp/step-baseline.txt is missing; the baseline check writes it" >&2; exit 2; }
   for step in $(verify_steps); do
@@ -55,6 +113,7 @@ scoped() {
     out="$(run_step "$step" "$base" 2>&1)" || rc=$?
     printf '%s\n' "$out" | tail -n 15
     [ "$rc" -ne 0 ] || continue
+    abort_on_enospc "$step" "$out"
     if [ "$step" = suite ]; then
       printf '%s\n' "$out" > tmp/scoped-suite-out.txt
       [ -n "$(titles tmp/scoped-suite-out.txt)" ] && new_failures tmp/scoped-suite-out.txt && continue

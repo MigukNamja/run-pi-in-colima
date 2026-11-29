@@ -1,7 +1,9 @@
 import { repoOfPath, normalizeRepo } from "./vitoproxy-policy.mjs";
+import { descends } from "./vitoproxy-packwalk.mjs";
 
 const ZERO = "0".repeat(40);
 export const MAX_HEAD = 64 * 1024;
+export const MAX_PACK = 64 * 1024 * 1024;
 
 export const POLICY = Object.freeze({
   "miguknamja/run-pi-in-colima": Object.freeze({ protect: Object.freeze(["refs/heads/main"]) }),
@@ -31,8 +33,8 @@ export function parseHead(buf) {
   }
 }
 
-export function judge(repo, cmds) {
-  const rule = POLICY[normalizeRepo(repo ?? "")];
+export function judge(repo, cmds, policy = POLICY) {
+  const rule = policy[normalizeRepo(repo ?? "")];
   if (!rule) return {};
   const guarded = cmds.filter((c) => rule.protect.includes(c.ref));
   const hit = guarded.find((c) => c.new === ZERO);
@@ -40,51 +42,71 @@ export function judge(repo, cmds) {
   return { check: guarded.filter((c) => c.old !== ZERO) };
 }
 
-function verdictOf(held, repo, final) {
+function withHeadLen(verdict, headLen) {
+  return verdict.check?.length > 0 ? { ...verdict, headLen } : verdict;
+}
+
+function verdictOf(held, repo, final, policy) {
   const head = parseHead(held);
   if (head.error) return { refuse: `unparseable push: ${head.error}` };
   if (head.more) return final ? { refuse: "unparseable push: truncated head" } : null;
-  if (head.cmds.length > 0) return judge(repo, head.cmds);
+  if (head.cmds.length > 0) return withHeadLen(judge(repo, head.cmds, policy), head.headLen);
   if (held.length > head.headLen) return { refuse: "unparseable push: no commands" };
   return final ? { ended: true } : null;
 }
 
-export async function ancestryVerdict(repo, checks, isAncestor) {
+export async function ancestryVerdict(repo, checks, pack, isAncestor) {
   for (const c of checks) {
     try {
-      if (!(await isAncestor(repo, c.old, c.new))) return { refuse: `force-push of ${c.ref}` };
+      if (!(await descends(pack, c.old, c.new, repo, isAncestor))) return { refuse: `force-push of ${c.ref}` };
     } catch (e) {
-      return { refuse: `compare failed (${e.message}) for ${c.ref}` };
+      return { refuse: `ancestry check failed (${e.message}) for ${c.ref}` };
     }
   }
   return {};
 }
 
-export function inspectPush(req, path, onVerdict, isAncestor) {
+async function settle(repo, verdict, held, isAncestor) {
+  const checks = verdict.check ?? [];
+  if (checks.length === 0) return verdict;
+  return ancestryVerdict(repo, checks, held.subarray(verdict.headLen), isAncestor);
+}
+
+function headVerdict(chunks, size, repo, final, policy) {
+  if (size > MAX_HEAD) return { refuse: "unparseable push: oversized head" };
+  return verdictOf(Buffer.concat(chunks), repo, final, policy);
+}
+
+export function inspectPush(req, path, onVerdict, isAncestor, policy = POLICY) {
   const repo = repoOfPath(path);
   const chunks = [];
   let size = 0;
   let ended = false;
   let off = null;
+  let pending = null;
   const finish = async (verdict) => {
     off();
     req.pause();
-    const checks = verdict.check ?? [];
-    const final = checks.length > 0 ? await ancestryVerdict(repo, checks, isAncestor) : verdict;
-    onVerdict({ ...final, held: Buffer.concat(chunks), ended: ended || Boolean(verdict.ended) });
+    const held = Buffer.concat(chunks);
+    const final = await settle(repo, verdict, held, isAncestor);
+    onVerdict({ ...final, held, ended: ended || Boolean(verdict.ended) });
   };
   const step = (final) => {
-    const verdict = size > MAX_HEAD ? { refuse: "unparseable push: oversized head" } : verdictOf(Buffer.concat(chunks), repo, final);
-    if (verdict) finish(verdict);
+    const verdict = headVerdict(chunks, size, repo, final, policy);
+    if (!verdict) return;
+    if (verdict.check?.length > 0 && !final) pending = verdict;
+    else finish(verdict);
   };
   const onData = (chunk) => {
     chunks.push(chunk);
     size += chunk.length;
-    step(false);
+    if (!pending) return step(false);
+    if (size > MAX_PACK) finish({ refuse: "push too large to check against a protected ref" });
   };
   const onEnd = () => {
     ended = true;
-    step(true);
+    if (pending) finish(pending);
+    else step(true);
   };
   const onError = () => finish({ refuse: "unparseable push: request error" });
   off = () => {

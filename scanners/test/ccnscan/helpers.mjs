@@ -7,9 +7,10 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
+import { cpTree } from "../../../harness/lib/cptree.mjs";
 
 export const REPO = resolve(import.meta.dirname, "..", "..", "..");
 export const SCANNER = resolve(REPO, "scanners", "src", "ccnscan.py");
@@ -80,9 +81,9 @@ export const runFn = (args) => spawnSync("python3", [SCANNER, ...args], { cwd: R
 export const runFiles = (args) => spawnSync("python3", [SCANNER, ...args], { cwd: REPO, encoding: "utf8" });
 
 export function copyScanner(dir) {
-  cpSync(SCANNER, join(dir, "scanners", "src", "ccnscan.py"));
+  cpTree(SCANNER, join(dir, "scanners", "src", "ccnscan.py"));
   for (const name of readdirSync(join(REPO, "scanners", "src", "ccnscanlib")).filter((n) => n.endsWith(".py")))
-    cpSync(join(REPO, "scanners", "src", "ccnscanlib", name), join(dir, "scanners", "src", "ccnscanlib", name));
+    cpTree(join(REPO, "scanners", "src", "ccnscanlib", name), join(dir, "scanners", "src", "ccnscanlib", name));
 }
 
 export function tempMirror(files, opts = {}) {

@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { cpTree } from "./cptree.mjs";
 
 export const ROOT = resolve(import.meta.dirname, "..", "..");
 export const MODULE = resolve(ROOT, "bin", "lib", "slice", "interactiveslice.sh");
@@ -63,13 +64,13 @@ export const tuiSrcName = (name) => (existsSync(join(TUI_RUN_SRC, `${name}.tpl`)
 export function fixtureInstallerSkeleton({ dropSrc, dropTui } = {}) {
   const sdir = mkdtempSync(join(tmpdir(), "intslice-inst-")), bin = join(sdir, "bin");
   mkdirSync(join(bin, "lib"), { recursive: true });
-  cpSync(join(TPL_DIR), join(bin, "lib", "slice", "tpl"), { recursive: true });
-  for (const name of HERDR_SRC_NAMES) cpSync(join(ROOT, "herdr", "src", name), join(sdir, "herdr", "src", name));
+  cpTree(join(TPL_DIR), join(bin, "lib", "slice", "tpl"), { recursive: true });
+  for (const name of HERDR_SRC_NAMES) cpTree(join(ROOT, "herdr", "src", name), join(sdir, "herdr", "src", name));
   if (dropSrc) rmSync(join(sdir, "herdr", "src", dropSrc));
-  for (const name of ["tui.mts.tpl", ...TUI_SIBLING_NAMES]) cpSync(join(TUI_RUN_SRC, tuiSrcName(name)), join(sdir, "tui-run", "src", name));
+  for (const name of ["tui.mts.tpl", ...TUI_SIBLING_NAMES]) cpTree(join(TUI_RUN_SRC, tuiSrcName(name)), join(sdir, "tui-run", "src", name));
   if (dropTui) rmSync(join(sdir, "tui-run", "src", dropTui));
   mkdirSync(join(sdir, ".sandcastle", ".pi", "extensions"), { recursive: true });
-  cpSync(FORK_SRC, join(sdir, ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts"));
+  cpTree(FORK_SRC, join(sdir, ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts"));
   return sdir;
 }
 

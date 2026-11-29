@@ -56,6 +56,20 @@ function removeQuietly({ docker, names, networks = [] }) {
   for (const network of networks) removeNetwork({ docker, network });
 }
 
+function armSignalCleanup({ docker, names, networks }) {
+  let done = false;
+  const handler = (sig) => {
+    if (done) return;
+    done = true;
+    disarm();
+    removeQuietly({ docker, names, networks });
+    if (typeof sig === "string" && process.listenerCount(sig) === 0) process.kill(process.pid, sig);
+  };
+  const disarm = () => CLEANUP_SIGNALS.forEach((sig) => process.removeListener(sig, handler));
+  CLEANUP_SIGNALS.forEach((sig) => process.on(sig, handler));
+  return disarm;
+}
+
 export async function launchContainer({ sha, argv, runId, docker, withProxyCa, proxyOptions, home, forbidden, readdir, readFile, vitoRoot, cloneDir, cloneTarget, gitConfig, port = COCKPIT_PORT, attach, renderModels = renderPiAgent }) {
   const tag = requireImage({ docker, sha });
   const mounts = [...dataMounts({ home, forbidden }), ...skillsMounts({ home, forbidden })];
@@ -64,11 +78,12 @@ export async function launchContainer({ sha, argv, runId, docker, withProxyCa, p
   writePiAuth({ home, grants: resolved.grants });
   renderModels({ home, vitoRoot, grants: resolved.grants, notice: (m) => process.stderr.write(`vito: ${m}\n`) });
   writeGhConfig({ home, grants: resolved.grants, notice: (m) => process.stderr.write(`vito: ${m}\n`) });
+  const pubNetwork = `vito-pub-${runId}`;
+  const name = `vito-cezar-${runId}`;
+  const publishName = `vito-cezar-pub-${runId}`;
+  const disarm = armSignalCleanup({ docker, names: [name, publishName], networks: [pubNetwork] });
   return withProxyCa({ runId, ...resolved }, async (handle) => {
     const { network, env, sandboxMount } = handle;
-    const pubNetwork = `vito-pub-${runId}`;
-    const name = `vito-cezar-${runId}`;
-    const publishName = `vito-cezar-pub-${runId}`;
     if (cloneDir) runRepoSetup({ docker, tag, handle, vitoRoot, cloneDir, cloneTarget });
     prunePublish({ docker, pubNetwork, port });
     docker(["network", "create", "--label", `${PUBLISH_LABEL}=${runId}`, pubNetwork]);
@@ -77,16 +92,12 @@ export async function launchContainer({ sha, argv, runId, docker, withProxyCa, p
       try {
         docker(["start", id]);
         startPublish({ docker, tag, name: publishName, runId, pubNetwork, runNetwork: network, target: name, port });
-        const onSignal = () => removeQuietly({ docker, names: [id, publishName] });
-        for (const sig of CLEANUP_SIGNALS) process.on(sig, onSignal);
         try {
           return await (attach ? attach(id) : docker(["attach", id]));
         } catch (err) {
           let tail = "";
           try { tail = docker(["logs", "--tail", "40", id]); } catch { tail = "(no logs)"; }
           throw new CezarLaunchError(`the cockpit ${name} stopped: ${err.message}\n${tail}`);
-        } finally {
-          for (const sig of CLEANUP_SIGNALS) process.off(sig, onSignal);
         }
       } finally {
         removeContainers({ docker, names: [id, publishName] });
@@ -94,7 +105,7 @@ export async function launchContainer({ sha, argv, runId, docker, withProxyCa, p
     } finally {
       removeQuietly({ docker, names: [], networks: [pubNetwork] });
     }
-  });
+  }).finally(disarm);
 }
 
 export async function launch({ platform, inSandbox, requested, ...rest }) {

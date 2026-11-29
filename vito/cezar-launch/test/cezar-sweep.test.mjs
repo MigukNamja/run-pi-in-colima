@@ -112,6 +112,31 @@ test("a surviving network is named and fails stop, restart and start", () => {
   }
 });
 
+test("the sweep separates what it repaired from what it could not", () => {
+  const f = fixture();
+  plant(f, { containers: "vito-cezar-r1\n", networks: "vito-net-r1\nvito-net-r3\n" });
+  writeFileSync(join(f.dir, "unremovable", "vito-net-r3"), "");
+  const r = f.run("stop");
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /repaired 2 leftover\(s\)/);
+  assert.match(r.stderr, /could not repair; see the lines above/);
+  f.cleanup();
+});
+
+test("restart twice in a row on a dirty state ends running both times", () => {
+  const f = fixture();
+  plant(f, { containers: "vito-cezar-pub-r1\nvito-proxy-r1\n", networks: "vito-net-r1\n" });
+  writeFileSync(join(f.dir, "needs-disconnect", "vito-net-r1"), "");
+  for (let i = 0; i < 2; i++) {
+    const r = f.run("restart");
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /cezar started/);
+    assert.equal(f.run("status").status, 0);
+    plant(f, { containers: "vito-proxy-r2\n", networks: "vito-net-r2\n" });
+  }
+  f.cleanup();
+});
+
 test("status and --dry-run make no mutating docker call and still name strays", () => {
   const f = fixture();
   plant(f, { containers: "vito-cezar-r1\n", networks: "vito-net-r1\n" });

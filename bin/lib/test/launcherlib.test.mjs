@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { writeStampValues } from "../../../harness/lib/stampvalues.mjs";
+import { cpTree } from "../../../harness/lib/cptree.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const LIB = resolve(ROOT, "bin", "lib", "launcherlib.sh");
@@ -26,7 +27,7 @@ const copyModules = (dir) => {
   for (const m of ["launcherlib", "envcheck", "nodedeps", "tsname", "repowisepin", "image/imagebuild", "image/pimirror"]) {
     copyFileSync(resolve(ROOT, "bin", "lib", `${m}.sh`), join(libdir, `${m}.sh`));
   }
-  for (const lib of ["envchecklib", "image/pimirrorlib", "image/imagebuildlib"]) cpSync(resolve(ROOT, "bin", "lib", lib), join(libdir, lib), { recursive: true });
+  for (const lib of ["envchecklib", "image/pimirrorlib", "image/imagebuildlib"]) cpTree(resolve(ROOT, "bin", "lib", lib), join(libdir, lib), { recursive: true });
   writeStampValues(join(libdir, "image/pimirrorlib"));
 };
 

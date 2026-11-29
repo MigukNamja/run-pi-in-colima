@@ -1,14 +1,14 @@
 import { resolve } from "node:path";
 import { COCKPIT_PORT, EXPORT_ENV, EXPORT_PATH, FORWARDER_ENTRY } from "../../../cezar-image/src/cezarimage/cezarimage-shared.mjs";
-import { CONTAINER_UID, DATA_TARGET, GH_CONFIG_DIR, PI_AGENT_DIR, PUBLISH_LABEL, PUBLISH_LABEL_START } from "./cezarlaunch-shared.mjs";
+import { CONTAINER_UID, DATA_TARGET, GH_CONFIG_DIR, PI_AGENT_DIR, PI_EXTRA_TOOLS, PUBLISH_LABEL, PUBLISH_LABEL_START } from "./cezarlaunch-shared.mjs";
 
 export function createArgs({ name, tag, network, proxyEnv, caMount, dataMounts, cloneDir, cloneTarget, gitConfig, argv = [] }) {
-  const env = Object.entries({ ...proxyEnv, ...(gitConfig ? { GIT_CONFIG_PARAMETERS: gitConfig } : {}), CEZ_HOME: DATA_TARGET, ...(cloneDir ? { VITO_WORK_DIR: cloneTarget } : {}), PI_CODING_AGENT_DIR: PI_AGENT_DIR, GH_CONFIG_DIR, [EXPORT_ENV]: EXPORT_PATH }).flatMap(([k, v]) => ["-e", `${k}=${v}`]);
+  const env = Object.entries({ ...proxyEnv, ...(gitConfig ? { GIT_CONFIG_PARAMETERS: gitConfig } : {}), CEZ_HOME: DATA_TARGET, ...(cloneDir ? { VITO_WORK_DIR: cloneTarget } : {}), PI_CODING_AGENT_DIR: PI_AGENT_DIR, CEZ_PI_EXTRA_TOOLS: PI_EXTRA_TOOLS, GH_CONFIG_DIR, [EXPORT_ENV]: EXPORT_PATH }).flatMap(([k, v]) => ["-e", `${k}=${v}`]);
   return [
     "create", "--name", name, "--network", network,
     "--user", String(CONTAINER_UID),
     "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-    "--tmpfs", "/tmp:mode=1777,size=16m",
+    "--tmpfs", "/tmp:mode=1777,size=256m",
     ...env,
     "-v", caMount,
     ...dataMounts.flatMap((m) => ["-v", m]),

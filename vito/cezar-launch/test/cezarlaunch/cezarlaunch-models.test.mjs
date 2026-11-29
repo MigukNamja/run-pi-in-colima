@@ -101,3 +101,23 @@ test("modelsrender.sh run without arguments prints its usage and exits 2", () =>
   assert.equal(res.status, 2);
   assert.match(res.stderr, /usage: modelsrender\.sh/);
 });
+
+test("the advisor and subagent extensions and the user's agent definitions are staged, and a later start replaces them", () => {
+  const { home, out } = fixture();
+  mkdirSync(join(home, ".pi", "agent", "agents"));
+  writeFileSync(join(home, ".pi", "agent", "agents", "scout.md"), "one");
+  render(home);
+  assert.ok(existsSync(join(out, "extensions", "advisor", "index.ts")));
+  assert.ok(existsSync(join(out, "extensions", "subagent", "index.ts")));
+  assert.equal(readFileSync(join(out, "agents", "scout.md"), "utf8"), "one");
+  writeFileSync(join(home, ".pi", "agent", "agents", "scout.md"), "two");
+  render(home);
+  assert.equal(readFileSync(join(out, "agents", "scout.md"), "utf8"), "two");
+  assert.deepEqual(cockpitEntries(home), ["pi-agent"]);
+});
+
+test("no agents folder on the host means no staged agents", () => {
+  const { home, out } = fixture();
+  render(home);
+  assert.equal(existsSync(join(out, "agents")), false);
+});

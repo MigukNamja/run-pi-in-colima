@@ -598,4 +598,6 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 
 **wayfinder map** — The single issue that anchors a multi-ticket initiative: labelled `wayfinder:map`, its body holds the map's Notes / Decisions-so-far / Fog, and its work is tracked as **child tickets** (below). Agent sessions resolve fog and record decisions on the map rather than re-deriving them per ticket. Owning doc: `docs/agents/issue-tracker.md` § Wayfinding operations. Live exemplar: #252. Source: docs/agents/issue-tracker.md.
 
+<a name="nightly-main-red-check-1200"></a>
+
 **nightly main-red check (#1200)** — `.github/scripts/main-red-check.sh` replaces the deleted main-red tripwire: a scheduled run of `verify-local.sh --all --strict` against a clean clone of `main`, with no `GITHUB_*` input. Red opens or comments on the single deduplicated tracker issue `[main] nightly verify is red` (duplicates are consolidated into the oldest); green closes it; a failed issue listing changes nothing. Fail-soft: always exits 0. Pinned by `.github/scripts/test/mainredcheck.test.mjs`. Source: #1200.

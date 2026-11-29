@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-
+import { cpTree } from "../harness/lib/cptree.mjs";
 const ROOT = resolve(import.meta.dirname, "..");
 const PKG = resolve(ROOT, ".sandcastle", ".pi", "extensions", "subagent");
 const stripSkip = process.features.typescript === "strip" ? false : "node has no native type stripping";
@@ -23,7 +23,7 @@ function writePackage(name, source) {
 
 writeFileSync(join(box, "package.json"), JSON.stringify({ type: "module" }));
 mkdirSync(cwd, { recursive: true });
-cpSync(PKG, pkg, { recursive: true });
+cpTree(PKG, pkg, { recursive: true });
 mkdirSync(join(home, "agents"), { recursive: true });
 writeFileSync(
   join(home, "agents", "pinned.md"),

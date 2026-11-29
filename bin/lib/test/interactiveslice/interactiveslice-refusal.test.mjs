@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { MODULE, MODEL_REF, THINKING, IMAGE, KEYS, fixtureRepo, HERDR_SRC_NAMES, fixtureInstallerSkeleton } from "../../../../harness/lib/interactiveslicekit.mjs";
+import { cpTree } from "../../../../harness/lib/cptree.mjs";
 
 test("#128: a broken template render dies (fail-closed refusal)", () => {
   const drops = [...HERDR_SRC_NAMES.map((name) => ({ dropSrc: name, what: `the herdr module ${name}` })), { dropTui: "tui.mts.tpl", what: "the runner folder source" }];
@@ -16,8 +17,8 @@ test("#128: a broken template render dies (fail-closed refusal)", () => {
       const dir = join(tmpdir(), `intslice-die-${tag}`), sdir = join(tmpdir(), `intslice-die-inst-${tag}`);
       rmSync(dir, { recursive: true, force: true });
       rmSync(sdir, { recursive: true, force: true });
-      cpSync(base.dir, dir, { recursive: true });
-      cpSync(baseSkeleton, sdir, { recursive: true });
+      cpTree(base.dir, dir, { recursive: true });
+      cpTree(baseSkeleton, sdir, { recursive: true });
       if (drop.dropSrc) rmSync(join(sdir, "herdr", "src", drop.dropSrc));
       if (drop.dropTui) rmSync(join(sdir, "tui-run", "src", drop.dropTui));
       return { ...drop, tag, dir, sdir, home: join(dir, "home") };

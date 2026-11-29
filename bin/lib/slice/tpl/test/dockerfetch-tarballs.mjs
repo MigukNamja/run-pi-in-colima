@@ -9,11 +9,12 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import { GITLEAKS_VERSION } from "./dockerfetch-render.mjs";
+import { cpTree } from "../../../../../harness/lib/cptree.mjs";
 
 export function hostArch() {
   const m = spawnSync("uname", ["-m"], { encoding: "utf8" }).stdout.trim();
@@ -58,7 +59,7 @@ export function registerAssets(payloads, specs) {
   specs.forEach(([name, file]) => {
     const id = 101 + assets.length;
     assets.push({ name, id });
-    cpSync(file, join(payloads, `asset-${id}`));
+    cpTree(file, join(payloads, `asset-${id}`));
   });
   return assets;
 }

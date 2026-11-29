@@ -8,7 +8,7 @@ nodes:
   - id: ticket
     name: Fetch the ticket text to tmp/ticket.md
     type: check
-    command: 'n="${CEZ_GITHUB_NUMBER:-}"; [ -n "$n" ] || { echo "ticket: no ticket number (CEZ_GITHUB_NUMBER is unset), this run has no linked GitHub issue (a goal typed as #<n> is not linked); relaunch it from the issue in the cockpit's GitHub tab, refusing to run on nothing"; exit 2; }; mkdir -p tmp && gh issue view "$n" --json title,body,comments --jq ''"# " + .title + "\n\n" + .body + ([.comments[].body | "\n\n---\n\n" + .] | join(""))'' > tmp/ticket.md 2> tmp/ticket.err || { echo "ticket $n: gh issue view failed:"; tail -n 40 tmp/ticket.err; rm -f tmp/ticket.md; exit 2; }; [ -s tmp/ticket.md ] || { rm -f tmp/ticket.md; echo "ticket $n: could not fetch its text, refusing to run on nothing"; exit 2; }'
+    command: 'n="${CEZ_GITHUB_NUMBER:-}"; [ -n "$n" ] || n=$(awk "/^## Goal/{f=1;next} f&&/^##/{exit} f&&NF{print;exit}" "$CEZ_WORKTREE/../../runs/$CEZ_RUN_ID.handoff.md" 2>/dev/null | tr -d "[:space:]" | grep -xE "#?[0-9]+|.*/issues/[0-9]+" | grep -oE "[0-9]+$"); [ -n "$n" ] || { echo "ticket: no ticket number (CEZ_GITHUB_NUMBER is unset and the task goal is not #<n>, <n> or an issue URL), refusing to run on nothing"; exit 2; }; mkdir -p tmp && gh issue view "$n" --json title,body,comments --jq ''"# " + .title + "\n\n" + .body + ([.comments[].body | "\n\n---\n\n" + .] | join(""))'' > tmp/ticket.md 2> tmp/ticket.err || { echo "ticket $n: gh issue view failed:"; tail -n 40 tmp/ticket.err; rm -f tmp/ticket.md; exit 2; }; [ -s tmp/ticket.md ] || { rm -f tmp/ticket.md; echo "ticket $n: could not fetch its text, refusing to run on nothing"; exit 2; }'
 
   - id: deps
     name: Install
@@ -70,6 +70,11 @@ nodes:
     type: check
     command: 'bash vito/cezar/cezar-gate.sh scoped'
 
+  - id: envfail
+    name: Environment failure marker (ENOSPC at scoped)
+    type: check
+    command: 'test -f tmp/environment-failure && echo "environment failure: scoped ran out of disk space; not a code failure"'
+
   - id: repairs
     name: Repair budget (REPAIR_BUDGET = 2)
     type: loop
@@ -128,6 +133,10 @@ nodes:
   - id: landed
     type: end
     status: success
+  - id: environment
+    name: Environment failure (disk full), not a repair failure
+    type: end
+    status: failed
   - id: abandoned
     name: Not landable (AFK would park)
     type: end
@@ -153,7 +162,9 @@ edges:
   - { from: retries.repeat, to: implement }
   - { from: retries.exhausted, to: abandoned }
   - { from: scoped.pass, to: ownership }
-  - { from: scoped.fail, to: scopedfix }
+  - { from: scoped.fail, to: envfail }
+  - { from: envfail.pass, to: environment }
+  - { from: envfail.fail, to: scopedfix }
   - { from: scopedfix.repeat, to: implement }
   - { from: scopedfix.exhausted, to: abandoned }
   - { from: ownership.pass, to: shape }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +8,7 @@ import { humanOnlySandbox, imagePathsTouched } from "../../src/humanonlymounts.m
 import { buildTicketPrompt } from "../../src/afkq/afkq-prompt.mjs";
 import { ghCloseOnMerge } from "../../src/afkq/afkq-close.mjs";
 import { imagePathLines } from "../../src/afkq/afkq-nightreport.mjs";
+import { cpTree } from "../../../harness/lib/cptree.mjs";
 
 const GATE_SRC = join(import.meta.dirname, "..", "..", "..", ".github", "scripts");
 const PATH_ONE = "lib/one.sh";
@@ -15,7 +16,7 @@ const PATH_ONE = "lib/one.sh";
 function gateRepo() {
   const dir = mkdtempSync(join(tmpdir(), "humanonlyoff-"));
   mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
-  cpSync(join(GATE_SRC, "humanonlygate.mjs"), join(dir, ".github", "scripts", "humanonlygate.mjs"));
+  cpTree(join(GATE_SRC, "humanonlygate.mjs"), join(dir, ".github", "scripts", "humanonlygate.mjs"));
   writeFileSync(join(dir, ".github", "scripts", "dependency-surface.json"), JSON.stringify({ ruling: "r", remedy: "m", paths: [{ path: "package-lock.json", reason: "lockfile" }], manifests: [{ path: "package.json", keys: ["dependencies"], reason: "manifest" }] }));
   writeFileSync(join(dir, ".github", "scripts", "human-only-paths.json"), JSON.stringify({ paths: [{ path: PATH_ONE, reason: "image" }] }));
   const git = (...a) => spawnSync("git", a, { cwd: dir, encoding: "utf8" });

@@ -12,7 +12,7 @@ const stderrLog = (line) => process.stderr.write(`vito: ${line}\n`);
 
 function attempt(docker, args) {
   try {
-    return { out: docker(args) };
+    return { out: docker(args, { quiet: true }) };
   } catch (e) {
     return { error: e };
   }

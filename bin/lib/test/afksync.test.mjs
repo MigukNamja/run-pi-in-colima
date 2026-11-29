@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";;
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";;
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-
+import { cpTree } from "../../../harness/lib/cptree.mjs";
 const LIB = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afksync.sh");
 const AWKLOG = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afklog.awk");
 const REPORT = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afkreport.sh");
@@ -327,7 +327,7 @@ function failureHarness({ wall, code, fd = 2, midMerge = false }) {
   mkdirSync(join(dir, "tmp"), { recursive: true });
   copyFileSync(LIB, join(dir, "bin", "lib", "afksync.sh"));
   copyFileSync(AWKLOG, join(dir, "bin", "lib", "afklog.awk"));
-  copyFileSync(REPORT, join(dir, "bin", "lib", "afkreport.sh")); cpSync(join(import.meta.dirname, "..", "..", "..", "bin", "lib", "afkreportlib"), join(dir, "bin", "lib", "afkreportlib"), { recursive: true });
+  copyFileSync(REPORT, join(dir, "bin", "lib", "afkreport.sh")); cpTree(join(import.meta.dirname, "..", "..", "..", "bin", "lib", "afkreportlib"), join(dir, "bin", "lib", "afkreportlib"), { recursive: true });
   copyFileSync(AFKLOGROTATE, join(dir, "bin", "lib", "afklogrotate.sh"));
   copyFileSync(RUNLOG, join(dir, "bin", "lib", "afkrunlog.sh"));
   execSync("git init -q -b main && git -c user.email=t@t -c user.name=t commit --allow-empty -q -m init", { cwd: dir, stdio: "ignore" });

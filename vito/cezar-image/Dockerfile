@@ -30,6 +30,7 @@ RUN case "$PI_CLI_PKG" in @*/*@[0-9]*) ;; *) echo "PI_CLI_PKG must pin a version
 COPY --from=build /src /opt/cezar
 COPY src/cezarimage/cezarimage-entry.mjs src/cezarimage/cezarimage-forward.mjs src/cezarimage/cezarimage-shared.mjs /opt/entry/
 ENV PI_OFFLINE=1
+RUN git config --system http.https://github.com/.extraHeader 'Authorization: Basic placeholder'
 RUN useradd -m -u 10001 cezar && mkdir -p /work && chown cezar /work
 USER cezar
 WORKDIR /work

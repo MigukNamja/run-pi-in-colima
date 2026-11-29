@@ -1,7 +1,8 @@
-import { chmodSync, cpSync, symlinkSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, symlinkSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { scratchDir } from "../harness/lib/tmpsweep.mjs";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
+import { cpTree } from "../harness/lib/cptree.mjs";
 
 export const ROOT = resolve(import.meta.dirname, "..");
 export const INSTALL = join(ROOT, "vito/cezar/install.sh");
@@ -22,12 +23,12 @@ function stub(dir, name, body) {
 }
 
 export function makeFixture() {
-  const base = mkdtempSync(join(tmpdir(), "cezarinstall-"));
+  const base = scratchDir("cezarinstall-");
   const target = join(base, "repo");
   const bin = join(base, "bin");
   mkdirSync(bin);
   mkdirSync(target);
-  for (const rel of COPIED) cpSync(join(ROOT, rel), join(target, rel), { recursive: true });
+  for (const rel of COPIED) cpTree(join(ROOT, rel), join(target, rel), { recursive: true });
   writeFileSync(join(target, "package-lock.json"), "{}\n");
   mkdirSync(join(target, "node_modules/.bin"), { recursive: true });
   writeFileSync(join(target, "node_modules/.package-lock.json"), "{}\n");

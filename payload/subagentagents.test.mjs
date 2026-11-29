@@ -7,10 +7,11 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { cpTree } from "../harness/lib/cptree.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const SRC = resolve(ROOT, ".sandcastle", ".pi", "extensions", "subagent", "agents.ts");
@@ -23,7 +24,7 @@ const pkg = join(box, "subagent");
 
 writeFileSync(join(box, "package.json"), JSON.stringify({ type: "module" }));
 mkdirSync(pkg, { recursive: true });
-cpSync(SRC, join(pkg, "agents.ts"));
+cpTree(SRC, join(pkg, "agents.ts"));
 
 const STUB = `export const CONFIG_DIR_NAME = ".pi";
 export function getAgentDir() { return process.env.SUBAGENT_AGENTS_HOME; }

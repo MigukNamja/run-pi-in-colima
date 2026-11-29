@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { copyProxyFamily, PROXY_FAMILY } from "../harness/lib/proxymodules.mjs";
+import { cpTree } from "../harness/lib/cptree.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const FLIP = join(ROOT, "test", "e2e", "flip-wizard.sh");
@@ -187,9 +188,9 @@ test("a successful run reaches the summary with BACKUP_DIR non-empty", () => {
     mkdirSync(join(fix, "bin", "lib"), { recursive: true });
     mkdirSync(join(fix, ".sandcastle"), { recursive: true });
     mkdirSync(join(home, ".pi", "agent"), { recursive: true });
-    cpSync(join(ROOT, "bin", "migrate-proxy-stage1.sh"), join(fix, "bin", "migrate-proxy-stage1.sh"));
-    cpSync(join(ROOT, "bin", "lib", "envcheck.sh"), join(fix, "bin", "lib", "envcheck.sh"));
-    cpSync(join(ROOT, "bin", "lib", "envchecklib"), join(fix, "bin", "lib", "envchecklib"), { recursive: true });
+    cpTree(join(ROOT, "bin", "migrate-proxy-stage1.sh"), join(fix, "bin", "migrate-proxy-stage1.sh"));
+    cpTree(join(ROOT, "bin", "lib", "envcheck.sh"), join(fix, "bin", "lib", "envcheck.sh"));
+    cpTree(join(ROOT, "bin", "lib", "envchecklib"), join(fix, "bin", "lib", "envchecklib"), { recursive: true });
     copyProxyFamily(join(fix, ".sandcastle"));
     const models = JSON.stringify({
       providers: {

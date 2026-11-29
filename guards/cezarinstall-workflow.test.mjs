@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, mkdirSync, writeFileSync, mkdtempSync, chmodSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ROOT } from "./cezarinstall-fixture.mjs";
 
@@ -8,7 +10,7 @@ const yaml = readFileSync(join(ROOT, "vito/cezar/afk-ticket.yaml"), "utf8");
 const ids = [...yaml.matchAll(/^ {2}- id: (\w+)$/gm)].map((m) => m[1]);
 const edges = [...yaml.matchAll(/^ {2}- \{ from: (\w+)\.(\w+), to: (\w+) \}$/gm)].map((m) => `${m[1]}.${m[2]}>${m[3]}`);
 
-const IDS = ["start", "ticket", "deps", "baseline", "implement", "iterations", "scopedfix", "retries", "review", "committed", "scoped", "repairs", "ownership", "shape", "wholetree", "covcapture", "covscore", "freeids", "fix", "fixiters", "landed", "abandoned"];
+const IDS = ["start", "ticket", "deps", "baseline", "implement", "iterations", "scopedfix", "retries", "review", "committed", "scoped", "envfail", "repairs", "ownership", "shape", "wholetree", "covcapture", "covscore", "freeids", "fix", "fixiters", "landed", "environment", "abandoned"];
 
 test("afk-ticket.yaml pins its node ids", () => {
   assert.deepEqual(ids, IDS);
@@ -22,7 +24,7 @@ test("afk-ticket.yaml pins its edges: every endpoint is a node and the gate chai
   assert.equal(new Set(edges).size, edges.length);
   const chain = ["scoped.pass>ownership", "ownership.pass>shape", "shape.pass>wholetree", "wholetree.pass>covcapture", "covcapture.pass>covscore", "covscore.pass>freeids", "freeids.pass>landed"];
   for (const e of chain) assert.ok(edges.includes(e), e);
-  assert.equal(edges.length, 41);
+  assert.equal(edges.length, 43);
 });
 
 test("every check node that calls the gate script names a mode the script serves", () => {
@@ -45,10 +47,47 @@ test("afk-ticket.yaml fetches the ticket to tmp/ticket.md before implement and b
   const node = (id) => yaml.split(/^ {2}- id: /m).find((b) => b.startsWith(id + "\n"));
   assert.match(node("ticket"), /gh issue view "\$n"[^\n]*> tmp\/ticket\.md/);
   assert.match(node("ticket"), /refusing to run on nothing/);
-  assert.match(node("ticket"), /no ticket number \(CEZ_GITHUB_NUMBER is unset\)/);
-  assert.match(node("ticket"), /a goal typed as #<n> is not linked\); relaunch it from the issue in the cockpit's GitHub tab/);
+  assert.match(node("ticket"), /no ticket number \(CEZ_GITHUB_NUMBER is unset and/);
+  assert.match(node("ticket"), /the task goal is not #<n>, <n> or an issue URL/);
   assert.match(node("ticket"), /gh issue view failed:"; tail -n 40 tmp\/ticket\.err/);
   assert.doesNotMatch(node("ticket"), /npm ci/);
   assert.match(node("implement"), /tmp\/ticket\.md/);
   assert.match(node("review"), /tmp\/ticket\.md/);
+});
+
+test("every single-quoted scalar in afk-ticket.yaml closes only at its line end", () => {
+  for (const [i, line] of yaml.split("\n").entries()) {
+    const m = line.match(/^\s*(?:- )?[\w]+: '(.*)$/);
+    if (!m) continue;
+    const body = m[1].replace(/''/g, "");
+    assert.equal(body.indexOf("'"), body.length - 1, `line ${i + 1}: a bare ' ends the string early`);
+  }
+});
+
+const ticketCommand = () => yaml.match(/^ {4}command: '(.*)'$/m)[1].replace(/''/g, "'");
+
+function runTicket({ number, goal }) {
+  const base = mkdtempSync(join(tmpdir(), "ticket-"));
+  const wt = join(base, "x", "wt");
+  mkdirSync(wt, { recursive: true });
+  mkdirSync(join(base, "runs"));
+  mkdirSync(join(base, "bin"));
+  writeFileSync(join(base, "runs", "r1.handoff.md"), `# Handoff\n\n## Goal\n\n${goal}\n\n## Steps\n`);
+  writeFileSync(join(base, "bin", "gh"), '#!/bin/sh\necho "ticket text for $3"\n');
+  chmodSync(join(base, "bin", "gh"), 0o755);
+  const env = { PATH: `${join(base, "bin")}:${process.env.PATH}`, CEZ_WORKTREE: wt, CEZ_RUN_ID: "r1" };
+  if (number) env.CEZ_GITHUB_NUMBER = number;
+  const r = spawnSync("bash", ["-c", ticketCommand()], { cwd: wt, env, encoding: "utf8" });
+  return { ...r, text: r.status === 0 ? readFileSync(join(wt, "tmp/ticket.md"), "utf8") : "" };
+}
+
+test("the ticket step resolves the number from CEZ_GITHUB_NUMBER first, then from the handoff goal", () => {
+  assert.match(runTicket({ number: "7", goal: "#9" }).text, /ticket text for 7/);
+  for (const goal of ["#1182", "1182", "https://github.com/o/r/issues/1182"]) assert.match(runTicket({ goal }).text, /ticket text for 1182/, goal);
+});
+
+test("the ticket step refuses with exit 2 when neither source yields a number", () => {
+  const r = runTicket({ goal: "fix the gate" });
+  assert.equal(r.status, 2);
+  assert.match(r.stdout, /no ticket number/);
 });

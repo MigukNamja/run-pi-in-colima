@@ -7,6 +7,8 @@ import { CezarLaunchError } from "./cezarlaunch-shared.mjs";
 export const RENDER_SCRIPT = ["bin", "lib", "modelsrender.sh"];
 export const EXTENSION_SOURCE = [".sandcastle", ".pi", "extensions", "only-my-models.js"];
 export const RENDERED = ["models.json", "advisor.json", join("extensions", "only-my-models.js")];
+export const EXTENSION_DIRS = ["advisor", "subagent"];
+export const STAGED_DIRS = [...EXTENSION_DIRS.map((d) => join("extensions", d)), "agents"];
 const ADVISOR_KEYS = ["advisor", "executor", "advisorFallbackModel"];
 const LEVEL_TAIL = /:(off|minimal|low|medium|high|xhigh|max)$/;
 
@@ -57,6 +59,12 @@ function stageAll({ fs, run, vitoRoot, srcDir, stage, grants }) {
   if (!fs.existsSync(ext)) throw new CezarLaunchError(`the only-my-models extension is missing at ${ext}`);
   fs.mkdirSync(join(stage, "extensions"));
   fs.copyFileSync(ext, join(stage, "extensions", "only-my-models.js"));
+  for (const d of EXTENSION_DIRS) {
+    const from = join(vitoRoot, ".sandcastle", ".pi", "extensions", d);
+    if (!fs.existsSync(from)) throw new CezarLaunchError(`the ${d} extension is missing at ${from}`);
+    fs.cpSync(from, join(stage, "extensions", d), { recursive: true });
+  }
+  if (fs.existsSync(join(srcDir, "agents"))) fs.cpSync(join(srcDir, "agents"), join(stage, "agents"), { recursive: true });
 }
 
 export function renderPiAgent({ home, vitoRoot, grants = [], fs = nodeFs, run = bashRun, notice = () => {} }) {
@@ -64,7 +72,7 @@ export function renderPiAgent({ home, vitoRoot, grants = [], fs = nodeFs, run = 
   const cockpit = join(home, ".cezar", "cockpit");
   const dest = join(cockpit, "pi-agent");
   if (!fs.existsSync(join(srcDir, "models.json"))) {
-    for (const f of RENDERED) fs.rmSync(join(dest, f), { force: true });
+    for (const f of [...RENDERED, ...STAGED_DIRS]) fs.rmSync(join(dest, f), { force: true, recursive: true });
     return notice(`no ${join(srcDir, "models.json")}: the cockpit's pi keeps its built-in model list`);
   }
   fs.mkdirSync(cockpit, { recursive: true, mode: 0o700 });
@@ -73,7 +81,8 @@ export function renderPiAgent({ home, vitoRoot, grants = [], fs = nodeFs, run = 
     stageAll({ fs, run, vitoRoot, srcDir, stage, grants });
     fs.mkdirSync(join(dest, "extensions"), { recursive: true, mode: 0o700 });
     fs.rmSync(join(dest, "advisor.json"), { force: true });
-    for (const f of RENDERED) if (fs.existsSync(join(stage, f))) fs.renameSync(join(stage, f), join(dest, f));
+    for (const f of STAGED_DIRS) fs.rmSync(join(dest, f), { force: true, recursive: true });
+    for (const f of [...RENDERED, ...STAGED_DIRS]) if (fs.existsSync(join(stage, f))) fs.renameSync(join(stage, f), join(dest, f));
     for (const f of RENDERED) if (fs.existsSync(join(dest, f))) fs.chmodSync(join(dest, f), 0o444);
   } finally {
     fs.rmSync(stage, { recursive: true, force: true });

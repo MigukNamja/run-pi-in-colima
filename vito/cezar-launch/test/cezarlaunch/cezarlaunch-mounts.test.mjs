@@ -31,6 +31,7 @@ test("pi's agent directory is named explicitly on the data mount, never derived 
     caMount: "/tmp/ca:/ca:ro", dataMounts: dataMounts({ home: "/Users/m" }),
   });
   assert.ok(args.includes("PI_CODING_AGENT_DIR=/state/pi-agent"));
+  assert.ok(args.includes("CEZ_PI_EXTRA_TOOLS=ask_advisor,record_advisor_outcome,subagent"));
   assert.ok(!args.some((a) => a.startsWith("/home/")));
 });
 
@@ -64,4 +65,9 @@ test("no host skills directory means no skills mount, and one overlapping a forb
   assert.deepEqual(skillsMounts({ home: "/Users/m", isDir: () => false }), []);
   assert.throws(() => skillsMounts({ home: "/Users/m", isDir: () => true, real: (p) => p, forbidden: ["/Users/m/.agents"] }), /overlaps/);
   assert.throws(() => skillsMounts({ home: "/Users/m", isDir: () => true, real: (p) => (p.endsWith(".agents/skills") ? "/Users/m/.cezar/secrets" : p) }), /overlaps/);
+});
+
+test("the cockpit's /tmp is a 256m tmpfs", () => {
+  const args = createArgs({ name: "n", tag: "t", network: "net", proxyEnv: {}, caMount: "/tmp/ca:/ca:ro", dataMounts: [] });
+  assert.equal(args[args.indexOf("--tmpfs") + 1], "/tmp:mode=1777,size=256m");
 });

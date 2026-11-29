@@ -1,9 +1,10 @@
 import { dirname, join } from "node:path";
 import * as nodeFs from "node:fs";
-import { SHA_LABEL } from "../../../cezar-image/src/cezarimage/cezarimage-shared.mjs";
-import { imageTag } from "./cezarlaunch-image.mjs";
+import { SHA_LABEL, SOURCES_LABEL } from "../../../cezar-image/src/cezarimage/cezarimage-shared.mjs";
+import { imageRoot, imageTag } from "./cezarlaunch-image.mjs";
 import { cloneDir } from "./cezarlaunch-clone.mjs";
 import { PROXY_IMAGE, PROXY_SOURCES_LABEL, proxyBuildArgs, proxySourcesDigest } from "./cezarlaunch-inputs.mjs";
+import { sourcesDigest } from "../../../cezar-image/src/cezarimage/cezarimage-sources.mjs";
 import { CezarLaunchError } from "./cezarlaunch-shared.mjs";
 
 export const LOCK_NAME = "start.lock";
@@ -58,22 +59,28 @@ export function requireCleanFork({ tree, git }) {
   return tree;
 }
 
-export function imageLabel({ docker, tag }) {
+export function imageLabel({ docker, tag, label = SHA_LABEL }) {
   try {
-    return docker(["image", "inspect", "--format", `{{index .Config.Labels "${SHA_LABEL}"}}`, tag]).trim();
+    return docker(["image", "inspect", "--format", `{{index .Config.Labels "${label}"}}`, tag]).trim();
   } catch {
     return "";
   }
 }
 
-export function ensureImage({ docker, sha, tree, build, log = () => {} }) {
+function describeStale({ have, haveSources, sha, sources }) {
+  if (have !== sha) return `sha ${have || "absent"} -> ${sha}`;
+  return `sources ${haveSources || "unlabelled"} -> ${sources}`;
+}
+
+export function ensureImage({ docker, sha, tree, build, sources = sourcesDigest({ root: imageRoot() }), log = () => {} }) {
   const tag = imageTag(sha);
   const have = imageLabel({ docker, tag });
-  if (have === sha) {
+  const haveSources = have === sha ? imageLabel({ docker, tag, label: SOURCES_LABEL }) : "";
+  if (have === sha && haveSources === sources) {
     log(`cockpit image ${tag}: sha ${sha}`);
     return tag;
   }
-  log(`cockpit image ${tag}: sha ${have || "absent"} -> ${sha}; building`);
+  log(`cockpit image ${tag}: ${describeStale({ have, haveSources, sha, sources })}; building`);
   try {
     build({ tree, sha, tag });
   } catch (err) {
@@ -81,6 +88,8 @@ export function ensureImage({ docker, sha, tree, build, log = () => {} }) {
   }
   const now = imageLabel({ docker, tag });
   if (now !== sha) throw new CezarLaunchError(`built image ${tag} carries sha label ${JSON.stringify(now)}, not ${sha}`);
+  const nowSources = imageLabel({ docker, tag, label: SOURCES_LABEL });
+  if (nowSources !== sources) throw new CezarLaunchError(`built image ${tag} carries sources label ${JSON.stringify(nowSources)}, not ${sources}; the cockpit image sources changed during the build`);
   log(`cockpit image ${tag}: sha ${now}`);
   return tag;
 }

@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { cpTree } from "../../../harness/lib/cptree.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const DIR_REL = ".github/scripts/depgraph";
@@ -12,7 +13,7 @@ const WRAPPER = join(ROOT, DIR_REL, "depgraph.mjs");
 function scratch(files, { baseline = [], tool = true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "depgraph-"));
   mkdirSync(join(dir, DIR_REL), { recursive: true });
-  cpSync(join(ROOT, DIR_REL, "depcruise.config.cjs"), join(dir, DIR_REL, "depcruise.config.cjs"));
+  cpTree(join(ROOT, DIR_REL, "depcruise.config.cjs"), join(dir, DIR_REL, "depcruise.config.cjs"));
   writeFileSync(join(dir, DIR_REL, "baseline.json"), JSON.stringify({ edges: baseline }));
   if (tool) symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"));
   for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
