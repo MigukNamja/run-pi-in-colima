@@ -7,6 +7,7 @@ import { startSuiteHeartbeat } from "../.github/scripts/suite-heartbeat.mjs";
 import { deadlineFlag, guardNodeOptions, NODE_OPTIONS_REPORTER_RE } from "../.github/scripts/suite-guard.mjs";
 import { reporterArgs, startRecorder, telemetryDir, withFileTrace } from "../.github/scripts/suite-telemetry.mjs";
 import { driftRefusal, drift, snapshot } from "../.github/scripts/domainslib/repodrift.mjs";
+import { leakLine, makeSuiteTmp, reapSuiteTmp } from "../.github/scripts/suite-tmpdir.mjs";
 import { denyChildEnv, denyPlan, droppedKeysLine, unavailableLine, wrapArgv } from "../.github/scripts/egress-deny.mjs";
 
 let denyMemo = null;
@@ -82,8 +83,10 @@ const shardConcurrency = Math.max(1, Math.min(10, Math.floor(availableParallelis
 const telemetry = telemetryDir();
 const recorder = startRecorder(telemetry, { shardA: shardA.length, shardB: shardB.length, concurrency: shardConcurrency, deadline: deadlineFlag(), watchdogMs: watchdogMs() });
 
+const suiteTmp = makeSuiteTmp();
+
 const runShard = (g, name) => {
-  const env = { ...process.env };
+  const env = { ...process.env, TMPDIR: suiteTmp };
   delete env.NODE_TEST_CONTEXT;
   delete env.NODE_V8_COVERAGE;
   env.NODE_OPTIONS = withFileTrace(guardNodeOptions((env.NODE_OPTIONS || "").replace(NODE_OPTIONS_REPORTER_RE, "").trim()), telemetry);
@@ -148,6 +151,8 @@ let done = 0;
 const notRun = [];
 const finish = () => {
   heartbeat.stop();
+  const leak = leakLine(reapSuiteTmp(suiteTmp));
+  if (leak) process.stderr.write(`${leak}\n`);
   for (const s of shards) {
     if (s.out.length) process.stdout.write(s.out.join(""));
     if (s.err.length) process.stderr.write(s.err.join(""));
