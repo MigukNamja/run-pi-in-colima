@@ -44,10 +44,8 @@ Lead with a **plain-language framing** before any options: name the situation in
 
 ## No GitHub Actions
 
-- The repo runs no GitHub Actions and no hosted CI; the local hooks and `npm run verify` are the floor.
-- Never create `.github/workflows/` or `.github/actions/`, add `uses:` or `runs-on:` YAML, a CI badge, or a "run this in CI" step — not to fix a gate, not to schedule a job.
-- A gate that needs a scheduler is wired to a local or AFK mechanism (#1198, #1199, #1200), and the user is told.
-- Only an explicit human instruction in a ticket overrules this. `guards/noactions.test.mjs` pins it.
+- No workflows, no workflows or actions directories, no `uses:`/`runs-on:` YAML, no "run in CI" step; the local hooks and `npm run verify` are the floor. Schedule gates locally (#1198-#1200).
+- Only an explicit human instruction in a ticket overrules this; `guards/noactions.test.mjs` pins it.
 
 ## Gates and comments — the pointers
 
