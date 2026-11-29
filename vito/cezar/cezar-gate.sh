@@ -32,7 +32,8 @@ verify_steps() {
 run_step() {
   local step="$1" base="$2" strict=""
   gate_steps | grep -qx "$step" && strict="--strict"
-  VERIFY_BASE="$base" VERIFY_HEAD=HEAD bash .github/scripts/verify-local.sh --only "$step" $strict
+  mkdir -p "$PWD/tmp/gate-tmp"
+  TMPDIR="$PWD/tmp/gate-tmp" VERIFY_LOG="$PWD/tmp/gate-tmp/verify-$step.log" VERIFY_BASE="$base" VERIFY_HEAD=HEAD bash .github/scripts/verify-local.sh --only "$step" $strict
 }
 
 scoped_baseline() {
@@ -55,6 +56,10 @@ scoped() {
     out="$(run_step "$step" "$base" 2>&1)" || rc=$?
     printf '%s\n' "$out" | tail -n 15
     [ "$rc" -ne 0 ] || continue
+    if printf '%s\n' "$out" | grep -qaiE 'ENOSPC|no space left on device'; then
+      printf '%s\n' "cezar-gate: ENVIRONMENT FAILURE: step $step ran out of disk space (ENOSPC); not a code failure, do not repair" >&2
+      exit 75
+    fi
     if [ "$step" = suite ]; then
       printf '%s\n' "$out" > tmp/scoped-suite-out.txt
       [ -n "$(titles tmp/scoped-suite-out.txt)" ] && new_failures tmp/scoped-suite-out.txt && continue
