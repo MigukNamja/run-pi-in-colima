@@ -39,7 +39,7 @@ T
 image_note() {
   case "$target" in
     tui) echo "Documentation, not probed. Built from bin/lib/slice/tpl/Dockerfile.tpl: node:22-bookworm, apt tools, gh, tmux, gitleaks, repowise, the pi CLI, extensions baked from .pi/extensions and .pi/agent into /home/agent/.pi/agent. Runs as the agent user, WORKDIR /home/agent, entrypoint sandcastle-entrypoint.sh. Image files are not editable host files." ;;
-    afk) echo "Documentation, not probed. Built from bin/lib/slice/tpl/Dockerfile.afk.tpl: node:22-bookworm, apt tools, gh, gitleaks, actionlint, repowise, the pi CLI, and the repo npm dependencies baked in. Runs as the agent user, WORKDIR /home/agent, entrypoint sandcastle-entrypoint.sh." ;;
+    afk) echo "Documentation, not probed. Built from bin/lib/slice/tpl/Dockerfile.afk.tpl: node:22-bookworm, apt tools, gh, gitleaks, repowise, the pi CLI, and the repo npm dependencies baked in. Runs as the agent user, WORKDIR /home/agent, entrypoint sandcastle-entrypoint.sh." ;;
     cezar) echo "Documentation, not probed. Built from vito/cezar-image/Dockerfile: node:22-bookworm, bash git jq curl gh python3, the pi CLI, gitleaks, cezar built into /opt/cezar, entrypoint /opt/entry/cezarimage-entry.mjs, runs as user cezar (uid 10001), WORKDIR /work. Short-lived steps run read-only root fs with all capabilities dropped and a tmpfs /tmp." ;;
   esac
 }

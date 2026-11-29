@@ -37,12 +37,6 @@ find_gitleaks() {
   return 1
 }
 
-find_actionlint() {
-  if command -v actionlint >/dev/null 2>&1; then command -v actionlint; return 0; fi
-  if [ -x "$HOME/.local/bin/actionlint" ]; then printf '%s\n' "$HOME/.local/bin/actionlint"; return 0; fi
-  return 1
-}
-
 find_repowise() {
   if [ -n "${REPOWISE_BIN:-}" ]; then
     if [ -x "$REPOWISE_BIN" ]; then printf '%s\n' "$REPOWISE_BIN"; return 0; fi

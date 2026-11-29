@@ -1,6 +1,6 @@
 /**
  * Seam: the no-comments policy gate, comment-gate/src/nocomments.mjs (issue #277). The hook (.githooks/pre-commit, behind the PI_CODING_AGENT
- * marker) and the CI backstop (.github/workflows/comment-gate.yml) both call
+ * marker) and the pre-push gate both call
  * this module's check --staged; this suite family is its owner test and the
  * spec — this file carries the bash and awk differential fixtures, and the
  * nocomments-* siblings carry the rest (js, py, yaml, Dockerfile, scoping,

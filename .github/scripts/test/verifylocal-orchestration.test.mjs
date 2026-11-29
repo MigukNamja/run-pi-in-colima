@@ -48,9 +48,9 @@ test("#413: a missing tool skips loudly with its install line and does not fail 
       const found = spawnSync("bash", ["-c", `command -v ${tool}`], { encoding: "utf8" }).stdout.trim();
       if (found) symlinkSync(found, join(bin, tool));
     }
-    const r = run(["--only", "workflows"], { env: { PATH: bin, HOME: home } });
-    assert.equal(r.status, 0, `a missing actionlint must not fail the run, got:\n${r.out}`);
-    assert.match(r.stdout, /SKIP workflows — install actionlint/);
+    const r = run(["--only", "secrets"], { env: { PATH: bin, HOME: home } });
+    assert.equal(r.status, 0, `a missing gitleaks must not fail the run, got:\n${r.out}`);
+    assert.match(r.stdout, /SKIP secrets — install gitleaks/);
     assert.match(r.stdout, /0 passed, 0 failed, 1 skipped/);
   } finally {
     rmSync(home, { recursive: true, force: true });
@@ -66,10 +66,10 @@ test("#416: --strict turns a missing tool into a FAILED step — the pre-push ga
       const found = spawnSync("bash", ["-c", `command -v ${tool}`], { encoding: "utf8" }).stdout.trim();
       if (found) symlinkSync(found, join(bin, tool));
     }
-    const r = run(["--only", "workflows", "--strict"], { env: { PATH: bin, HOME: home } });
+    const r = run(["--only", "secrets", "--strict"], { env: { PATH: bin, HOME: home } });
     assert.equal(r.status, 1, `strict must refuse an unverifiable step, got:\n${r.out}`);
-    assert.match(r.out, /FAIL workflows — the step cannot run here: install actionlint/);
-    assert.ok(!/SKIP workflows/.test(r.out), "strict never reports the step as skipped");
+    assert.match(r.out, /FAIL secrets — the step cannot run here: install gitleaks/);
+    assert.ok(!/SKIP secrets/.test(r.out), "strict never reports the step as skipped");
     assert.match(r.out, /0 passed, 1 failed, 0 skipped/);
   } finally {
     rmSync(home, { recursive: true, force: true });

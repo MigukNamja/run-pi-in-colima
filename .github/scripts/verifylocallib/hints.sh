@@ -31,7 +31,6 @@ hint_for() {
     deps) deps_hint ;;
     secrets) printf '%s\n' "install gitleaks: a checksummed release from https://github.com/gitleaks/gitleaks/releases (or brew install gitleaks)" ;;
     assertions) printf '%s\n' "install node (the assertion floor's runtime)" ;;
-    workflows) printf '%s\n' "install actionlint: brew install actionlint (the workflow pins a checksummed release)" ;;
     health|reachability) printf '%s\n' "install repowise: $(repowise_hint) (the arm64 parser.h + CPATH recipe is in docs/architecture/gates.md)" ;;
     ccn) printf '%s\n' "install python3 (the census is python3 and its standard library only)" ;;
     filelength) printf '%s\n' "install python3 (the file census is python3 and its standard library only)" ;;

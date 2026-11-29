@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 # The push is this repo's enforcement boundary (#416).
 #
-# GitHub Actions is usage-blocked on this private repo, so the checks that used
-# to run on a runner run here instead — for every committer, agent or human,
+# The checks run here — for every committer, agent or human,
 # over exactly the commits being pushed: the comment gate, the
 # gitleaks scan, the assertion floor, the ccn census, the file-length ceiling,
 # the complexity baseline and the change-scoped suite. The executor is
-# .github/scripts/verify-local.sh --strict, the same commands the workflows'
-# jobs carried; --strict turns "no tool here" into a failed step, because with
+# .github/scripts/verify-local.sh --strict, --strict turns
+# "no tool here" into a failed step, because with
 # no runner there is no second chance at an unrecoverable leak.
 #
 # The repowise health ratchet stays advisory about ENVIRONMENT only:

@@ -115,7 +115,7 @@ test("#657: a missing scanner is a failed step under --strict, never a skip; a m
   }
 });
 
-test("#657: the wiring — the mirror's step, the hook's step list, test.yml, npm run gate and the gates row all carry the file ceiling", () => {
+test("#657: the wiring — the mirror's step, the hook's step list, npm run gate and the gates row all carry the file ceiling", () => {
   const verify = readFileSync(resolve(REPO, ".github", "scripts", "verify-local.sh"), "utf8");
   const step = readFileSync(resolve(REPO, ".github", "scripts", "verifylocallib", "steps.sh"), "utf8");
   const hints = readFileSync(resolve(REPO, ".github", "scripts", "verifylocallib", "hints.sh"), "utf8");
@@ -125,8 +125,6 @@ test("#657: the wiring — the mirror's step, the hook's step list, test.yml, np
   const hook = readFileSync(resolve(REPO, ".githooks", "pre-push"), "utf8");
   assert.match(hook, /GATE_STEPS=\(comments secrets assertions docscope ccn filelength depgraph complexity suite runpath soft\)/, "the push gate runs the ceiling for every committer");
   assert.match(hook, /the seven blocking gates above already ran/, "the hook's fallback prose counts the gate it ran");
-  const workflow = readFileSync(resolve(REPO, ".github", "workflows", "test.yml"), "utf8");
-  assert.match(workflow, /verify-local\.sh --only filelength --strict/, "test.yml runs the step fail-fast and strictly");
   const pkg = JSON.parse(readFileSync(resolve(REPO, "package.json"), "utf8"));
   assert.match(pkg.scripts.gate, /--only filelength/, "npm run gate is the push gate's command");
   const gates = readFileSync(resolve(REPO, "docs", "architecture", "gates.md"), "utf8");

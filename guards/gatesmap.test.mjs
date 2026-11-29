@@ -1,14 +1,14 @@
 /**
  * Seam: docs/architecture/gates.md — the enforcement model's inventory, pinned
- * to the live wiring in both directions. A hook, workflow, verify-local step,
+ * to the live wiring in both directions. A hook, verify-local step,
  * npm gate script or landing gate that joins the repo without a row here fails
  * this suite, and so does a row whose wiring, implementation path or owning
  * suite no longer exists. The derivations read the wiring files themselves
- * (verify-local's --list, the .githooks and .github/workflows directories,
+ * (verify-local's --list, the .githooks directory,
  * package.json) and afk-run/src/afksync.mjs's LANDING_GATES registry — the same
  * table endOfRunSync dispatches the landing gates from — so the doc cannot
- * ratify its own drift. The floor column speaks the five-token vocabulary
- * (hook, human act, workflow only, launcher,
+ * ratify its own drift. The floor column speaks the four-token vocabulary
+ * (hook, human act, launcher,
  * none) and the pin derives the hooks' actual invocations from the .githooks
  * files and the landing rows from the registry, so a floor cell whose claim no
  * wiring file backs fails too.
@@ -23,7 +23,6 @@ import { LANDING_GATES, mergeBlockedLabel } from "../afk-run/src/afksync.mjs";
 const ROOT = resolve(import.meta.dirname, "..");
 const DOC = join(ROOT, "docs", "architecture", "gates.md");
 const VERIFY = join(ROOT, ".github", "scripts", "verify-local.sh");
-const WORKFLOWS = join(ROOT, ".github", "workflows");
 const HOOKS = join(ROOT, ".githooks");
 const PKG = join(ROOT, "package.json");
 
@@ -89,7 +88,7 @@ test("every verify-local step has exactly one gate row, and every row naming ver
   assert.equal(new Set(rowSteps).size, rowSteps.length, "each verify-local step owns one row (a duplicated step row drifts)");
 });
 
-const FLOOR_VOCAB = ["hook", "human act", "workflow only", "launcher", "none"];
+const FLOOR_VOCAB = ["hook", "human act", "launcher", "none"];
 
 function floorTokens(cells) {
   const cell = cells[4];
@@ -196,7 +195,7 @@ function hookBackedSteps(rows) {
   return backed;
 }
 
-test("every gate row's floor cell uses the floor vocabulary — hook, human act, workflow only, launcher, none — and the doc defines each token", () => {
+test("every gate row's floor cell uses the floor vocabulary — hook, human act, launcher, none — and the doc defines each token", () => {
   const text = doc();
   const vocabStart = text.indexOf("## The vocabulary, once");
   const vocabEnd = text.indexOf("## The layers");
@@ -255,42 +254,15 @@ test("a human act floor names npm run verify or verify-local.sh and no hook invo
   }
 });
 
-test("a workflow-only floor names at least one tracked workflow", () => {
-  const workflowRows = gateRows()
-    .map((cells) => [cells[0].replaceAll("`", ""), cells])
-    .filter(([, cells]) => floorTokens(cells).includes("workflow only"));
-  const tracked = trackedCounts(
-    workflowRows.flatMap(([, cells]) => [...cells[3].matchAll(/([a-z0-9-]+\.yml)/g)].map((m) => `.github/workflows/${m[1]}`)),
-  );
-  workflowRows.forEach(([step, cells]) => {
-    const workflows = [...new Set([...cells[3].matchAll(/([a-z0-9-]+\.yml)/g)].map((m) => m[1]))];
-    assert.ok(workflows.length >= 1, `the "${step}" row claims a workflow-only floor but its wiring cell names no workflow`);
-    workflows.forEach((workflow) => {
-      assert.equal(tracked.get(`.github/workflows/${workflow}`), 1, `the "${step}" row's workflow-only floor names ${workflow}, which is not tracked`);
-    });
-  });
-});
-
 function assertHooksAndWorkflowsNamed(text) {
   for (const hook of readdirSync(HOOKS)) {
     assert.ok(text.includes(`.githooks/${hook}`), `.githooks/${hook} is not named in docs/architecture/gates.md`);
   }
-  for (const workflow of readdirSync(WORKFLOWS).filter((f) => f.endsWith(".yml"))) {
-    assert.ok(text.includes(workflow), `.github/workflows/${workflow} is not named in docs/architecture/gates.md`);
-  }
 }
 
 function assertBacktickedWiringTracked(text) {
-  const workflowTokens = [...new Set(backticked(text, "[a-z0-9-]+\\.yml"))];
   const hookTokens = [...new Set(backticked(text, "\\.githooks/[A-Za-z0-9._-]+"))];
-  const tracked = trackedCounts([...workflowTokens.map((t) => `.github/workflows/${t}`), ...hookTokens]);
-  for (const token of workflowTokens) {
-    assert.equal(
-      tracked.get(`.github/workflows/${token}`),
-      1,
-      `docs/architecture/gates.md names ${token}, which is not a tracked workflow file`,
-    );
-  }
+  const tracked = trackedCounts(hookTokens);
   for (const token of hookTokens) {
     assert.equal(tracked.get(token), 1, `docs/architecture/gates.md names ${token}, which is not tracked`);
   }
@@ -314,7 +286,7 @@ function assertGateScriptsNamed(text) {
   }
 }
 
-test("every hook, workflow and npm gate script is named, and every name resolves", () => {
+test("every hook and npm gate script is named, and every name resolves", () => {
   const text = doc();
   assertHooksAndWorkflowsNamed(text);
   assertBacktickedWiringTracked(text);
