@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { HASH_FILE, RUNNER } from "./launcherfixture.mjs";
+import { HASH_FILE, RUNNER } from "../launcherfixture.mjs";
 import { dockerLog, launch, npxLog, refusalLine, rmFixtureSync, sandbox, scrubbed } from "./keygate-helpers.mjs";
 
 const SCRIPTS = ["afk.sh", "tui.sh"];

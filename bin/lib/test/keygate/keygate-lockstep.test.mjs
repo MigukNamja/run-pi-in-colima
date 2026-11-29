@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { renderableModelsFiles } from "../../../harness/lib/modelsmodes.mjs";
-import { tplSha } from "../../../harness/lib/tplsha.mjs";
-import { DF, ROOT, stamp } from "./launcherfixture.mjs";
+import { renderableModelsFiles } from "../../../../harness/lib/modelsmodes.mjs";
+import { tplSha } from "../../../../harness/lib/tplsha.mjs";
+import { DF, ROOT, stamp } from "../launcherfixture.mjs";
 import { launch, npxLog, sandbox } from "./keygate-helpers.mjs";
 
 const TUI_SH = resolve(ROOT, "bin", "tui.sh");

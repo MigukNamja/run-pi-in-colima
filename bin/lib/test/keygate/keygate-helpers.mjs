@@ -1,6 +1,6 @@
 import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { launch, makeSandbox, npxLog, refusalLine, rmFixtureSync } from "./launcherfixture.mjs";
+import { launch, makeSandbox, npxLog, refusalLine, rmFixtureSync } from "../launcherfixture.mjs";
 
 export { launch, npxLog, refusalLine, rmFixtureSync };
 
