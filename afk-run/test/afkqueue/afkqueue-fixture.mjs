@@ -5,9 +5,9 @@
  * this kit only through afkqueue-helpers.mjs, the barrel every sibling imports.
  */
 import { spawnSync } from "node:child_process";
+import { scratchDir } from "../../../harness/lib/tmpsweep.mjs";
 import assert from "node:assert/strict";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { STAGING_BRANCH } from "../../src/afksync.mjs";
 
@@ -65,7 +65,7 @@ function seedRepo(dir, git) {
 }
 
 function fixture() {
-  const dir = mkdtempSync(join(tmpdir(), "afkqueue-"));
+  const dir = scratchDir("afkqueue-");
   const git = gitRunner(dir);
   seedRepo(dir, git);
   let n = 0;

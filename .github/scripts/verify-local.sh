@@ -68,6 +68,7 @@ cd "$ROOT" || exit 1
 
 BASE="${VERIFY_BASE:-origin/main}"
 HEAD_REF="${VERIFY_HEAD:-HEAD}"
+find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'verify-local-*' -mmin +60 -exec rm -rf {} + 2>/dev/null || true
 LOG="${VERIFY_LOG:-$(mktemp -t verify-local-XXXXXX.log)}"
 mkdir -p "$(dirname "$LOG")"
 FAILED=()
