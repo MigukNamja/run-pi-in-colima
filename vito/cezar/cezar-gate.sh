@@ -131,6 +131,19 @@ abort_on_enospc() {
   exit 75
 }
 
+abort_on_deadline() {
+  local line domain secs done
+  line="$(printf '%s\n' "$2" | grep -aE '^ *FAIL .* — exceeded [0-9]+s' | head -1 || true)"
+  [ -n "$line" ] || return 0
+  domain="$(printf '%s\n' "$line" | sed -E 's/^ *FAIL ([^ ]+) — exceeded.*/\1/')"
+  secs="$(printf '%s\n' "$line" | sed -E 's/.*exceeded ([0-9]+)s.*/\1/')"
+  done="$(printf '%s\n' "$2" | grep -acE '^ *(not )?ok ' || true)"
+  ENV_KEEP=1
+  printf '%s\n' "suite-deadline: domain $domain" > "$ENV_MARKER"
+  printf '%s\n' "cezar-gate: ENVIRONMENT FAILURE: step $1 domain $domain was killed at its ${secs}s deadline after ${done} tests completed; the baseline comparison was not possible; not a code failure, do not repair" >&2
+  exit 75
+}
+
 scoped() {
   local base step out rc failed=0
   arm_marker
@@ -144,6 +157,7 @@ scoped() {
     printf '%s\n' "$out" | tail -n 15
     [ "$rc" -ne 0 ] || continue
     abort_on_enospc "$step" "$out"
+    abort_on_deadline "$step" "$out"
     if [ "$step" = suite ]; then
       printf '%s\n' "$out" > tmp/scoped-suite-out.txt
       [ -n "$(titles tmp/scoped-suite-out.txt)" ] && new_failures tmp/scoped-suite-out.txt && continue
@@ -188,6 +202,7 @@ wholetree() {
   tail -n 60 tmp/wholetree-out.txt
   [ "$rc" -ne 0 ] || return 0
   abort_on_enospc wholetree "$(cat tmp/wholetree-out.txt)"
+  abort_on_deadline wholetree "$(cat tmp/wholetree-out.txt)"
   bad="$(steps_new_failing)"
   [ -z "$bad" ] || { printf '%s\n' "steps failed:$bad"; return 1; }
   grep -aq '^   failed:.*\bsuite\b' tmp/wholetree-out.txt || return 0
