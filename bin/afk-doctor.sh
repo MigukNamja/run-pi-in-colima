@@ -54,7 +54,6 @@ usage:
   bin/afk-doctor.sh check            resolve the scheduler, run the launch preflight probe,
                                      print exactly one stdout line; exit 0 OK, 1 DOWN or
                                      BLOCKED, 2 not a scheduler host
-  bin/afk-doctor.sh check hooks      exit 1 UNWIRED when core.hooksPath does not resolve to .githooks
   bin/afk-doctor.sh wire             interactive wizard: pin the discovered scheduler, offer the
                                      zsh prompt hook, print the evidence runbook
   bin/afk-doctor.sh wire --unwire    remove the hook block this wizard added (backup is kept)

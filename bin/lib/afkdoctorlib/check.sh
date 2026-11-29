@@ -46,7 +46,7 @@ afkdoctor_check_report() {
 }
 
 afkdoctor_cmd_check() {
-  [[ "${1:-}" != hooks ]] || { afkdoctor_cmd_hooks; exit $?; }
+  [[ "${1:-}" != hooks ]] || { source "$REPO_ROOT/bin/lib/hookwire.sh"; hookwire_report "$REPO_ROOT"; exit $?; }
   [[ "${1:-}" != worktrees ]] || { afkdoctor_cmd_worktrees; exit $?; }
   afkdoctor_host_guard
   afkdoctor_check_args "$@"
@@ -72,13 +72,4 @@ afkdoctor_cmd_worktrees() {
   done < <(git worktree list --porcelain 2>/dev/null)
   [[ $rc -ne 0 ]] || printf '%s\n' "AFK doctor: OK — every registered worktree resolves."
   return "$rc"
-}
-afkdoctor_cmd_hooks() {
-  source "$REPO_ROOT/bin/lib/hookwire.sh"
-  if hookwire_wired "$REPO_ROOT"; then
-    printf '%s\n' "AFK doctor: OK — core.hooksPath resolves to .githooks, so pre-push runs."
-    return 0
-  fi
-  printf '%s\n' "AFK doctor: UNWIRED — core.hooksPath does not resolve to .githooks here, so no .githooks hook (pre-commit, pre-push) runs and pushes go ungated; run: git config core.hooksPath .githooks"
-  return 1
 }
