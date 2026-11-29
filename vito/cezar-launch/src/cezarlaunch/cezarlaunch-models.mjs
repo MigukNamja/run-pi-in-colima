@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { PLACEHOLDER } from "./cezarlaunch-piauth.mjs";
 import { CezarLaunchError } from "./cezarlaunch-shared.mjs";
+import { copyTree } from "./cezarlaunch-copytree.mjs";
 
 export const RENDER_SCRIPT = ["bin", "lib", "modelsrender.sh"];
 export const EXTENSION_SOURCE = [".sandcastle", ".pi", "extensions", "only-my-models.js"];
@@ -62,9 +63,9 @@ function stageAll({ fs, run, vitoRoot, srcDir, stage, grants }) {
   for (const d of EXTENSION_DIRS) {
     const from = join(vitoRoot, ".sandcastle", ".pi", "extensions", d);
     if (!fs.existsSync(from)) throw new CezarLaunchError(`the ${d} extension is missing at ${from}`);
-    fs.cpSync(from, join(stage, "extensions", d), { recursive: true });
+    copyTree(from, join(stage, "extensions", d));
   }
-  if (fs.existsSync(join(srcDir, "agents"))) fs.cpSync(join(srcDir, "agents"), join(stage, "agents"), { recursive: true });
+  if (fs.existsSync(join(srcDir, "agents"))) copyTree(join(srcDir, "agents"), join(stage, "agents"));
 }
 
 export function renderPiAgent({ home, vitoRoot, grants = [], fs = nodeFs, run = bashRun, notice = () => {} }) {

@@ -98,6 +98,9 @@
       "hook": {
         "loc_per_fn": 14
       },
+      "hookwire": {
+        "loc_per_fn": 7
+      },
       "hostrender": {
         "loc_per_fn": 14
       },
@@ -180,7 +183,7 @@
         "loc_per_fn": 8
       },
       "preflight": {
-        "loc_per_fn": 13
+        "loc_per_fn": 10
       },
       "probe": {
         "loc_per_fn": 11
@@ -258,7 +261,7 @@
         "loc": 8
       },
       "side-worktree": {
-        "loc": 12
+        "loc": 11
       },
       "smoke": {
         "loc_per_fn": 6

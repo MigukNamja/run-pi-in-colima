@@ -46,6 +46,7 @@ afkdoctor_check_report() {
 }
 
 afkdoctor_cmd_check() {
+  [[ "${1:-}" != hooks ]] || { source "$REPO_ROOT/bin/lib/hookwire.sh"; hookwire_report "$REPO_ROOT"; exit $?; }
   [[ "${1:-}" != worktrees ]] || { afkdoctor_cmd_worktrees; exit $?; }
   afkdoctor_host_guard
   afkdoctor_check_args "$@"

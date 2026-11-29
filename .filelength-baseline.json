@@ -1,5 +1,5 @@
 {
-  "total": 12287,
+  "total": 11171,
   ".github/scripts/test/assertions.test.mjs": 401,
   ".github/scripts/test/citestjob.test.mjs": 314,
   ".github/scripts/test/pushgate.test.mjs": 500,
@@ -10,8 +10,6 @@
   "bin/lib/test/afklog.test.mjs": 457,
   "bin/lib/test/afkreport.test.mjs": 650,
   "bin/lib/test/afksync.test.mjs": 741,
-  "bin/lib/test/keygate.test.mjs": 644,
-  "bin/lib/test/launcherexit.test.mjs": 472,
   "bin/lib/test/nodedeps.test.mjs": 317,
   "bin/lib/test/providerkeys.test.mjs": 682,
   "bin/lib/test/secretgate.test.mjs": 304,

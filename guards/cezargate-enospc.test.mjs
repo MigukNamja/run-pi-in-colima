@@ -139,11 +139,19 @@ test("no writable candidate refuses with exit 2 and runs no step", () => {
   assert.ok(!existsSync(join(root, "tmp/step-ran")));
 });
 
-test("a candidate with too little free space is skipped and the refusal names the minimum", () => {
+test("with no writable cache and a /tmp below the free-space floor the gate refuses naming CEZAR_GATE_TMP", () => {
   const root = fixture(LIST + 'touch "$PWD/tmp/step-ran"; exit 0\n');
-  const scratch = mkdtempSync(join(tmpdir(), "cezargate-small-"));
-  const r = scoped(root, { CEZAR_GATE_TMP: "", XDG_CACHE_HOME: "", HOME: join(root, "blocker"), TMPDIR: scratch, CEZAR_GATE_MIN_KB: "999999999999" });
+  writeFileSync(join(root, "blocker"), "");
+  const r = scoped(root, { CEZAR_GATE_TMP: "", XDG_CACHE_HOME: "", HOME: join(root, "blocker"), TMPDIR: "", CEZAR_GATE_MIN_KB: "999999999999" });
   assert.equal(r.status, 2, r.stdout + r.stderr);
-  assert.match(r.stderr, /at least 999999999999KB free/);
+  assert.match(r.stderr, /CEZAR_GATE_TMP/);
   assert.ok(!existsSync(join(root, "tmp/step-ran")));
+});
+
+test("an automatically chosen scratch directory is removed on exit", () => {
+  const root = fixture(LIST + "exit 0\n");
+  const cache = mkdtempSync(join(tmpdir(), "cezargate-xdg-"));
+  const r = scoped(root, { CEZAR_GATE_TMP: "", XDG_CACHE_HOME: cache });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(!existsSync(join(cache, "cezar-gate", root.split("/").pop())));
 });

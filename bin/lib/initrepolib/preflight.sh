@@ -10,4 +10,10 @@ case "$REPO" in
 esac
 git -C "$REPO" config user.name >/dev/null 2>&1 || git config --global user.name >/dev/null 2>&1 \
   || warn "No git user.name on host — pi cannot commit inside the sandbox until one exists."
+phase_hookwire
+}
+
+source "$SCRIPT_DIR/lib/hookwire.sh"
+phase_hookwire() {
+  hookwire_ensure "$REPO"
 }

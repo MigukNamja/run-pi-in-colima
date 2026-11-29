@@ -32,6 +32,7 @@
     "health": 30,
     "herdrrelease": 0,
     "hook": 20,
+    "hookwire": 0,
     "hostrender": 20,
     "humantmp": 0,
     "imagebuild": 50,
