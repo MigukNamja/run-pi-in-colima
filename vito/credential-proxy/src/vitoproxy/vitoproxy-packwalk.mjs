@@ -19,6 +19,13 @@ function sizeVarint(buf, at) {
   return [n, at];
 }
 
+function copyOp(base, delta, op, at) {
+  let off = 0, len = 0;
+  for (let i = 0; i < 4; i++) if (op & (1 << i)) off += delta[at++] * 2 ** (8 * i);
+  for (let i = 0; i < 3; i++) if (op & (0x10 << i)) len += delta[at++] * 2 ** (8 * i);
+  return { piece: base.subarray(off, off + (len || 0x10000)), at };
+}
+
 export function applyDelta(base, delta) {
   let [srcSize, at] = sizeVarint(delta, 0);
   let dstSize;
@@ -28,10 +35,9 @@ export function applyDelta(base, delta) {
   while (at < delta.length) {
     const op = delta[at++];
     if (op & 0x80) {
-      let off = 0, len = 0;
-      for (let i = 0; i < 4; i++) if (op & (1 << i)) off += delta[at++] * 2 ** (8 * i);
-      for (let i = 0; i < 3; i++) if (op & (0x10 << i)) len += delta[at++] * 2 ** (8 * i);
-      out.push(base.subarray(off, off + (len || 0x10000)));
+      const copy = copyOp(base, delta, op, at);
+      out.push(copy.piece);
+      at = copy.at;
     } else if (op) {
       out.push(delta.subarray(at, at + op));
       at += op;
