@@ -65,66 +65,18 @@ async function verdict(path, buf, { size = buf.length, headers, compare } = {}) 
   return { asked: r.asked, status: res.status, forwarded: r.got.length, bytes: r.got[0], text: res.text };
 }
 
-test("delete of main on run-pi-in-colima is refused and never forwarded", opts, async () => {
-  const v = await verdict(MAIN, body([A, Z, "refs/heads/main"]));
-  assert.deepEqual([v.status, v.forwarded], [403, 0]);
-  assert.match(v.text, /delete of refs\/heads\/main/);
-});
-
-test("a mixed push of vito and a deleted main is refused, even split into tiny chunks", opts, async () => {
-  const v = await verdict(MAIN, body([A, B, "refs/heads/vito"], [A, Z, "refs/heads/main"]), { size: 7 });
-  assert.deepEqual([v.status, v.forwarded], [403, 0]);
-});
-
-test("deleting vito and updating main pass, with the body forwarded intact across chunks", opts, async () => {
-  const del = body([A, Z, "refs/heads/vito"]);
-  const a = await verdict(MAIN, del, { size: 13 });
-  assert.deepEqual([a.status, a.forwarded, a.bytes.equals(del)], [200, 1, true]);
-  const upd = body([A, B, "refs/heads/main"]);
-  assert.deepEqual(a.asked, []);
-  const b = await verdict(MAIN, upd);
-  assert.deepEqual([b.status, b.bytes.equals(upd)], [200, true]);
-  assert.deepEqual(b.asked, [`/repos/miguknamja/run-pi-in-colima/compare/${A}...${B}`]);
-});
-
-test("a fast-forward of main (ahead or identical) passes the compare check", opts, async () => {
-  const same = await verdict(MAIN, body([A, B, "refs/heads/main"]), { compare: () => ({ status: 200, json: { status: "identical" } }) });
-  assert.equal(same.status, 200);
-});
-
-test("a forced push of main (diverged or behind) is refused and never forwarded", opts, async () => {
-  for (const status of ["diverged", "behind"]) {
-    const v = await verdict(MAIN, body([A, B, "refs/heads/main"]), { compare: () => ({ status: 200, json: { status } }) });
-    assert.deepEqual([v.status, v.forwarded], [403, 0]);
-    assert.match(v.text, /force-push of refs\/heads\/main/);
+test("main is unprotected: a delete, an update and a mixed push all forward intact and are never compared", opts, async () => {
+  const compare = () => ({ status: 500 });
+  for (const buf of [body([A, Z, "refs/heads/main"]), body([A, B, "refs/heads/main"]), body([A, B, "refs/heads/vito"], [A, Z, "refs/heads/main"])]) {
+    const v = await verdict(MAIN, buf, { size: 7, compare });
+    assert.deepEqual([v.status, v.forwarded, v.bytes.equals(buf), v.asked], [200, 1, true, []]);
   }
 });
 
-test("a compare error, bad body or timeout refuses the push", opts, async () => {
-  for (const compare of [() => ({ status: 404 }), () => ({ status: 500 }), () => ({ status: 200, json: {} })]) {
-    const v = await verdict(MAIN, body([A, B, "refs/heads/main"]), { compare });
-    assert.deepEqual([v.status, v.forwarded], [403, 0]);
+test("any repo's main and the repo name casing pass the same way", opts, async () => {
+  for (const path of ["/migukNamja/RUN-pi-in-colima/git-receive-pack", "/MigukNamja/cezar-fork.git/git-receive-pack"]) {
+    assert.equal((await verdict(path, body([A, Z, "refs/heads/main"]))).status, 200);
   }
-});
-
-test("creating main skips the compare check", opts, async () => {
-  const v = await verdict(MAIN, body([Z, B, "refs/heads/main"]), { compare: () => ({ status: 500 }) });
-  assert.deepEqual([v.status, v.asked], [200, []]);
-});
-
-test("a forced push of another branch is not compared", opts, async () => {
-  const v = await verdict(MAIN, body([A, B, "refs/heads/vito"]), { compare: () => ({ status: 500 }) });
-  assert.deepEqual([v.status, v.asked], [200, []]);
-});
-
-test("the repo name matches case-insensitively and without .git", opts, async () => {
-  const v = await verdict("/migukNamja/RUN-pi-in-colima/git-receive-pack", body([A, Z, "refs/heads/main"]));
-  assert.equal(v.status, 403);
-});
-
-test("another repo's main may be deleted by the proxy (the ruleset's job)", opts, async () => {
-  const v = await verdict("/MigukNamja/cezar-fork.git/git-receive-pack", body([A, Z, "refs/heads/main"]));
-  assert.equal(v.status, 200);
 });
 
 test("garbage, truncated, gzip, oversized and empty-with-pack heads are refused", opts, async () => {
@@ -147,7 +99,7 @@ test("the git auth probe body 0000 is forwarded", opts, async () => {
 test("parseHead and judge unit edges", () => {
   assert.deepEqual(parseHead(Buffer.from("00")), { more: true });
   assert.equal(parseHead(body([A, B, "refs/heads/x"])).cmds.length, 1);
-  assert.deepEqual(judge("miguknamja/run-pi-in-colima", [{ old: Z, new: B, ref: "refs/heads/main" }]), { check: [] });
+  assert.deepEqual(judge("miguknamja/run-pi-in-colima", [{ old: A, new: B, ref: "refs/heads/main" }]), {});
 });
 
 test("makeAncestry sends the injected credential and rejects on a hung upstream", opts, async () => {

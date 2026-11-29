@@ -3,9 +3,7 @@ import { repoOfPath, normalizeRepo } from "./vitoproxy-policy.mjs";
 const ZERO = "0".repeat(40);
 export const MAX_HEAD = 64 * 1024;
 
-export const POLICY = Object.freeze({
-  "miguknamja/run-pi-in-colima": Object.freeze({ protect: Object.freeze(["refs/heads/main"]) }),
-});
+export const POLICY = Object.freeze({});
 
 export function isReceivePack(method, path) {
   return method === "POST" && String(path ?? "").split("?")[0].endsWith("/git-receive-pack");
