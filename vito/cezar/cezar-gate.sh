@@ -33,6 +33,12 @@ gate_tmp_usable() {
   mkdir -p "$1" 2>/dev/null && [ -w "$1" ]
 }
 
+gate_tmp_roomy() {
+  local free
+  free="$(df -Pk "$1" 2>/dev/null | awk 'NR==2 {print $4}')"
+  [ -n "$free" ] && [ "$free" -ge "${CEZAR_GATE_MIN_KB:-2097152}" ]
+}
+
 gate_tmp() {
   [ -n "${CEZAR_GATE_TMP_RESOLVED:-}" ] && { printf '%s\n' "$CEZAR_GATE_TMP_RESOLVED"; return 0; }
   local name cand
@@ -42,13 +48,13 @@ gate_tmp() {
     printf '%s\n' "$CEZAR_GATE_TMP"
     return 0
   fi
-  for cand in "${XDG_CACHE_HOME:+$XDG_CACHE_HOME/cezar-gate/$name}" "${HOME:+$HOME/.cache/cezar-gate/$name}" "${TMPDIR:+$TMPDIR/cezar-gate/$name}"; do
+  for cand in "${XDG_CACHE_HOME:+$XDG_CACHE_HOME/cezar-gate/$name}" "${HOME:+$HOME/.cache/cezar-gate/$name}" "${TMPDIR:+$TMPDIR/cezar-gate/$name}" "/state/tmp/cezar-gate/$name"; do
     [ -n "$cand" ] || continue
     case "$cand/" in "$PWD"/*) continue ;; esac
-    gate_tmp_usable "$cand" && { printf '%s\n' "$cand"; return 0; }
+    gate_tmp_usable "$cand" && gate_tmp_roomy "$cand" && { printf '%s\n' "$cand"; return 0; }
   done
-  cand="$(mktemp -d 2>/dev/null)" && gate_tmp_usable "$cand" && { printf '%s\n' "$cand"; return 0; }
-  printf '%s\n' "cezar-gate: no writable scratch directory outside the worktree (tried XDG_CACHE_HOME, \$HOME/.cache, TMPDIR, mktemp); set CEZAR_GATE_TMP" >&2
+  cand="$(mktemp -d 2>/dev/null)" && gate_tmp_usable "$cand" && gate_tmp_roomy "$cand" && { printf '%s\n' "$cand"; return 0; }
+  printf '%s\n' "cezar-gate: no writable scratch directory with at least ${CEZAR_GATE_MIN_KB:-2097152}KB free outside the worktree (tried XDG_CACHE_HOME, \$HOME/.cache, TMPDIR, /state/tmp, mktemp); set CEZAR_GATE_TMP" >&2
   return 2
 }
 

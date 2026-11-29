@@ -138,3 +138,12 @@ test("no writable candidate refuses with exit 2 and runs no step", () => {
   assert.match(r.stderr, /no writable scratch directory/);
   assert.ok(!existsSync(join(root, "tmp/step-ran")));
 });
+
+test("a candidate with too little free space is skipped and the refusal names the minimum", () => {
+  const root = fixture(LIST + 'touch "$PWD/tmp/step-ran"; exit 0\n');
+  const scratch = mkdtempSync(join(tmpdir(), "cezargate-small-"));
+  const r = scoped(root, { CEZAR_GATE_TMP: "", XDG_CACHE_HOME: "", HOME: join(root, "blocker"), TMPDIR: scratch, CEZAR_GATE_MIN_KB: "999999999999" });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /at least 999999999999KB free/);
+  assert.ok(!existsSync(join(root, "tmp/step-ran")));
+});
