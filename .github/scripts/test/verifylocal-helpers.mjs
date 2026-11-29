@@ -18,7 +18,9 @@ const STEPS = ["deps", "comments", "secrets", "assertions", "docscope", "health"
 const BASH = spawnSync("bash", ["-c", "command -v bash"], { encoding: "utf8" }).stdout.trim();
 
 function run(args, opts = {}) {
-  const env = { ...process.env, ...(opts.env || {}) };
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) if (key.startsWith("VERIFY_")) delete env[key];
+  Object.assign(env, opts.env || {});
   for (const key of opts.dropEnv || []) delete env[key];
   return capture(spawnSync(BASH, [opts.script || SCRIPT, ...args], { encoding: "utf8", cwd: opts.cwd || ROOT, env }));
 }

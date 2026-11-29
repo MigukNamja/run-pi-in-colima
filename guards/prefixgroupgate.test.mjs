@@ -10,7 +10,7 @@ const LIB = join(ROOT, ".github", "scripts", "verifylocallib");
 const read = (...p) => readFileSync(join(ROOT, ...p), "utf8");
 
 function sh(cwd, cmd, args, env = {}) {
-  return spawnSync(cmd, args, { cwd, encoding: "utf8", env: { ...process.env, ...env } });
+  return spawnSync(cmd, args, { cwd, encoding: "utf8", env: { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("VERIFY_"))), ...env } });
 }
 
 function repo() {

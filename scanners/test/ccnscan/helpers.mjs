@@ -102,5 +102,7 @@ export function tempMirror(files, opts = {}) {
   return dir;
 }
 
+const withoutVerifyEnv = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("VERIFY_")));
+
 export const runMirror = (dir, args, env = {}) =>
-  spawnSync("bash", [".github/scripts/verify-local.sh", ...args], { cwd: dir, encoding: "utf8", env: { ...process.env, VERIFY_SOFT_FILE: "", ...env } });
+  spawnSync("bash", [".github/scripts/verify-local.sh", ...args], { cwd: dir, encoding: "utf8", env: { ...withoutVerifyEnv(), VERIFY_SOFT_FILE: "", ...env } });
