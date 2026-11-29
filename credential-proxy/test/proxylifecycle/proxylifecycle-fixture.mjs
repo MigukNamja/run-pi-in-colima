@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { KEYLESS_SENTINEL, haproxyConfig, loadKeys, loadStore } from "../../src/proxylifecycle/proxylifecycle.mjs";
 
+process.env.HOME = mkdtempSync(join(tmpdir(), "pl-home-"));
+
 export const MODULE = resolve(import.meta.dirname, "..", "..", "src", "proxylifecycle", "proxylifecycle.mjs");
 export const SRC_DIR = resolve(import.meta.dirname, "..", "..", "src", "proxylifecycle");
 

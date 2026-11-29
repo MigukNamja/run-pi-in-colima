@@ -26,7 +26,7 @@ const sideWorktree = () => {
 };
 
 const run = (cwd, script) => {
-  const env = { ...process.env, NODE_OPTIONS: guardNodeOptions("") };
+  const env = { ...process.env, NODE_OPTIONS: guardNodeOptions(process.env.NODE_OPTIONS) };
   return spawnSync(process.execPath, ["-e", script], { cwd, encoding: "utf8", env });
 };
 

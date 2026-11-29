@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { RECONCILE_MIN_GIT, hostToolGap, hostToolGapRefusal, git } from "./afksync-base.mjs";
 import { runGateCommand } from "./afksync-bounded.mjs";
 import { failingStepSections, tailOf } from "./afksync-gatelog.mjs";
 import { failingTestsFrom, nonFfRepair } from "./afksync-refusal.mjs";
 import { versionAtLeast } from "./afksync-suitecfg.mjs";
+import { copyTree } from "./afksync-copytree.mjs";
 
 export function checkCapability({ root, gate }) {
   const version = (gate.gitVersion ?? git(["--version"], root).stdout ?? "").trim();
@@ -137,7 +138,7 @@ export function cacheMissRefusal({ cache }) {
 async function seedFromCache({ wt, gate, logPath, cache }) {
   if (!existsSync(join(cache, "node_modules"))) return false;
   try {
-    cpSync(join(cache, "node_modules"), join(wt, "node_modules"), { recursive: true });
+    copyTree(join(cache, "node_modules"), join(wt, "node_modules"));
   } catch {
     rmSync(join(wt, "node_modules"), { recursive: true, force: true });
     rmSync(cache, { recursive: true, force: true });
