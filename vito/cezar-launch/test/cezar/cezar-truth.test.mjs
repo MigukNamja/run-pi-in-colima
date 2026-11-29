@@ -42,7 +42,7 @@ test("start refuses when the port already answers", async () => {
   const f = fixture();
   const srv = createServer().listen(Number(f.env.CEZAR_PORT), "127.0.0.1");
   await new Promise((ok) => srv.once("listening", ok));
-  const r = await new Promise((ok) => { import("node:child_process").then(({ spawn }) => { const c = spawn("bash", [join(import.meta.dirname, "..", "cezar.sh"), "start"], { env: f.env }); let err = ""; c.stderr.on("data", (d) => (err += d)); c.on("close", (code) => ok({ code, err })); }); });
+  const r = await new Promise((ok) => { import("node:child_process").then(({ spawn }) => { const c = spawn("bash", [join(import.meta.dirname, "..", "..", "cezar.sh"), "start"], { env: f.env }); let err = ""; c.stderr.on("data", (d) => (err += d)); c.on("close", (code) => ok({ code, err })); }); });
   srv.close();
   assert.equal(r.code, 1);
   assert.match(r.err, /port \d+ is already answering; fix:/);
@@ -165,7 +165,7 @@ test("stop waits for a lingering container to exit before the leftover check", (
   const f = fixture();
   f.run("start", { KEEP_RUNNING: "1" });
   const t0 = Date.now();
-  const bg = spawnSync("bash", ["-c", `(sleep 1; : > "${f.dir}/running") & bash "${join(import.meta.dirname, "..", "cezar.sh")}" stop`], { env: f.env, encoding: "utf8" });
+  const bg = spawnSync("bash", ["-c", `(sleep 1; : > "${f.dir}/running") & bash "${join(import.meta.dirname, "..", "..", "cezar.sh")}" stop`], { env: f.env, encoding: "utf8" });
   assert.equal(bg.status, 0, bg.stderr);
   assert.match(bg.stdout, /cezar stopped/);
   assert.ok(Date.now() - t0 >= 900, "stop did not wait for the container");

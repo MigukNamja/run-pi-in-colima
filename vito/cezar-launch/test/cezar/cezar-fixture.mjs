@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-export const SCRIPT = resolve(import.meta.dirname, "..", "cezar.sh");
+export const SCRIPT = resolve(import.meta.dirname, "..", "..", "cezar.sh");
 
 const LAUNCHER = `#!/usr/bin/env bash
 echo "$@" >> "$STUB/launch.args"

@@ -106,7 +106,7 @@ The herdr pane service's host-side reporting plane (the narrow broker, the degra
 
 #### Index
 
-Tests: `bin/lib/test/keygate-refusal.test.mjs`, `bin/lib/test/keygate-models.test.mjs`, `bin/lib/test/keygate-launch.test.mjs`, `bin/lib/test/keygate-lockstep.test.mjs`, `bin/test/keygatephase.test.mjs`, `bin/lib/test/keygatescope.test.mjs`, `afk-run/test/afkqueue.test.mjs` (outbox + closure), `test/e2e/smoke.sh` (the live credential-matrix probes). Code sides: images `bin/lib/slice/tpl/Dockerfile.tpl` + `bin/lib/slice/tpl/Dockerfile.afk.tpl` (baked helper + rewrites); env `.sandcastle/forwards.mjs`; host `bin/lib/keygate.sh` + `.sandcastle/afkqueue.mjs` (outbox post, closure) + `.github/scripts/straggler-close.sh` (CI complement).
+Tests: `bin/lib/test/keygate/keygate-refusal.test.mjs`, `bin/lib/test/keygate/keygate-models.test.mjs`, `bin/lib/test/keygate/keygate-launch.test.mjs`, `bin/lib/test/keygate/keygate-lockstep.test.mjs`, `bin/test/keygatephase.test.mjs`, `bin/lib/test/keygatescope.test.mjs`, `afk-run/test/afkqueue.test.mjs` (outbox + closure), `test/e2e/smoke.sh` (the live credential-matrix probes). Code sides: images `bin/lib/slice/tpl/Dockerfile.tpl` + `bin/lib/slice/tpl/Dockerfile.afk.tpl` (baked helper + rewrites); env `.sandcastle/forwards.mjs`; host `bin/lib/keygate.sh` + `.sandcastle/afkqueue.mjs` (outbox post, closure) + `.github/scripts/straggler-close.sh` (CI complement).
 
 ### 6. Provisioning and image build
 

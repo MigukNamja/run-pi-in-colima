@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { HASH_FILE, HASH_OK, MODELS_EMPTY_GREENPT, MODELS_EMPTY_ZETA, MODELS_SOFT_SHAPES, RUNNER } from "./launcherfixture.mjs";
+import { HASH_FILE, HASH_OK, MODELS_EMPTY_GREENPT, MODELS_EMPTY_ZETA, MODELS_SOFT_SHAPES, RUNNER } from "../launcherfixture.mjs";
 import { dockerLog, launch, npxLog, refusalLine, rmFixtureSync, sandbox } from "./keygate-helpers.mjs";
 
 const BUILD = { "afk.sh": /^build /m, "tui.sh": /build/ };
