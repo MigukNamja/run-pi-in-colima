@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, cpSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, chmodSync } from "node:fs";
+import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ROOT, SMOKE, smoke, wizard } from "../../harness/lib/e2esmokepaths.mjs";
+import { cpTree } from "../../harness/lib/cptree.mjs";
 
 test("the #334 refusal probe's control flow survives the exit-based refusal — executed, not grep-pinned", () => {
   const s = smoke();
@@ -23,7 +24,7 @@ test("the #334 refusal probe's control flow survives the exit-based refusal — 
       mkdirSync(join(dir, "bin/lib"), { recursive: true });
       mkdirSync(join(dir, ".sandcastle"), { recursive: true });
       copyFileSync(join(ROOT, "bin", "lib", "envcheck.sh"), join(dir, "bin", "lib", "envcheck.sh"));
-      cpSync(join(ROOT, "bin", "lib", "envchecklib"), join(dir, "bin", "lib", "envchecklib"), { recursive: true, filter: () => true });
+      cpTree(join(ROOT, "bin", "lib", "envchecklib"), join(dir, "bin", "lib", "envchecklib"), { recursive: true, filter: () => true });
       writeFileSync(join(dir, "bin", "lib", "launcherlib.sh"), `source "$(dirname "\${BASH_SOURCE[0]}")/envcheck.sh"\n${stub}\n`);
       writeFileSync(join(dir, ".sandcastle", ".env"), "GH_TOKEN=e2e-hex\n");
       chmodSync(join(dir, ".sandcastle", ".env"), 0o600);

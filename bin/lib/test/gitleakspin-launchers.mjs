@@ -7,7 +7,7 @@
 
 import { execSync, spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
-import { chmodSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { copyProxyFamily } from "../../../harness/lib/proxymodules.mjs";
@@ -15,6 +15,7 @@ import { BASH, ROOT } from "./gitleakspin-helpers.mjs";
 import { CURL_STUB, GH_STUB, sha256, TUI_MTS, MAIN_MTS, stamp, DF, DF_AFK, EPI, MODELS } from "./gitleakspin-stubs.mjs";
 import { writeStampValues } from "../../../harness/lib/stampvalues.mjs";
 import { seedTsx } from "../../../harness/lib/tsxstub.mjs";
+import { cpTree } from "../../../harness/lib/cptree.mjs";
 
 const AFK_SH = resolve(ROOT, "bin", "afk.sh");
 const TUI_SH = resolve(ROOT, "bin", "tui.sh");
@@ -33,7 +34,7 @@ function installLauncherModules(dir) {
   LAUNCHER_MODULES.forEach((m) => {
     copyFileSync(resolve(ROOT, "bin", "lib", `${m}.sh`), join(dir, "bin", "lib", `${m}.sh`));
   });
-  for (const lib of ["envchecklib", "image/pimirrorlib", "afkreportlib", "image/imagebuildlib"]) cpSync(resolve(ROOT, "bin", "lib", lib), join(dir, "bin", "lib", lib), { recursive: true });
+  for (const lib of ["envchecklib", "image/pimirrorlib", "afkreportlib", "image/imagebuildlib"]) cpTree(resolve(ROOT, "bin", "lib", lib), join(dir, "bin", "lib", lib), { recursive: true });
   writeStampValues(join(dir, "bin", "lib", "image", "pimirrorlib"));
   copyFileSync(resolve(ROOT, "bin", "lib", "afklog.awk"), join(dir, "bin", "lib", "afklog.awk"));
   copyFileSync(resolve(ROOT, "bin", "lib", "afkmark.mjs"), join(dir, "bin", "lib", "afkmark.mjs"));

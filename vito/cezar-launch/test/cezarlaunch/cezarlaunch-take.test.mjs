@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { takeCommits, bundleArgs, fetchArgs, TAKE_NAMESPACE } from "../../src/cezarlaunch/cezarlaunch-take.mjs";
+import { cpTree } from "../../../../harness/lib/cptree.mjs";
 
 const run = (args, cwd, env = {}) => execFileSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", ...env } });
 
@@ -75,7 +76,7 @@ test("a directory holding a hooked repo in place of the bundle is refused and ne
   const r = rig();
   const docker = (args) => {
     const out = args.find((a) => a.endsWith(":/out:rw")).split(":")[0];
-    fs.cpSync(r.clone, path.join(out, "take.bundle"), { recursive: true });
+    cpTree(r.clone, path.join(out, "take.bundle"), { recursive: true });
     return "";
   };
   assert.throws(() => takeCommits({ ...r, docker, tag: "t", fs }), /not a regular file/);

@@ -1,8 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, rmSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
+import { cpTree } from "./cptree.mjs";
 
 const PIMIRROR = resolve(import.meta.dirname, "..", "..", "bin", "lib", "image", "pimirror.sh");
 
@@ -38,13 +39,13 @@ export function sandboxRoot() {
   const files = new Set(Object.values(INPUTS).flat());
   for (const f of files) {
     mkdirSync(dirname(join(dir, f)), { recursive: true });
-    cpSync(join(ROOT, f), join(dir, f));
+    cpTree(join(ROOT, f), join(dir, f));
   }
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
-  cpSync(join(ROOT, "bin", "lib", "image", "pimirror.sh"), join(dir, "bin", "lib", "image", "pimirror.sh"));
+  cpTree(join(ROOT, "bin", "lib", "image", "pimirror.sh"), join(dir, "bin", "lib", "image", "pimirror.sh"));
   const lib = join(dir, "bin", "lib", "image", "pimirrorlib");
   rmSync(lib, { recursive: true, force: true });
-  cpSync(join(ROOT, "bin", "lib", "image", "pimirrorlib"), lib, { recursive: true, filter: () => true });
+  cpTree(join(ROOT, "bin", "lib", "image", "pimirrorlib"), lib, { recursive: true, filter: () => true });
   return dir;
 }
 

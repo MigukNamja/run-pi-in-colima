@@ -20,11 +20,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { maskJs, extractBlocks, assertBalanced, hasAssertionToken, helperAsserts, helperCallsIn, parseHunks, blockInScope, UnparsableError } from "../../../.github/scripts/assertions-gate.mjs";
-
+import { cpTree } from "../../../harness/lib/cptree.mjs";
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 const GATE = join(ROOT, ".github", "scripts", "assertions-gate.mjs");
 const VERIFY = join(ROOT, ".github", "scripts", "verify-local.sh");
@@ -51,8 +51,8 @@ function withRepo(fn) {
     g("config", "commit.gpgsign", "false");
     writeFileSync(join(dir, "covered.test.mjs"), 'import { test } from "node:test";\nimport assert from "node:assert/strict";\ntest("a covered block", () => {\n  assert.equal(1, 1);\n});\n');
     mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
-    cpSync(join(ROOT, ".github", "scripts", "assertions-vetted.json"), join(dir, ".github", "scripts", "assertions-vetted.json"));
-    cpSync(join(ROOT, ".github", "scripts", "assertions-allowlist.json"), join(dir, ".github", "scripts", "assertions-allowlist.json"));
+    cpTree(join(ROOT, ".github", "scripts", "assertions-vetted.json"), join(dir, ".github", "scripts", "assertions-vetted.json"));
+    cpTree(join(ROOT, ".github", "scripts", "assertions-allowlist.json"), join(dir, ".github", "scripts", "assertions-allowlist.json"));
     g("add", "-A");
     g("commit", "-q", "-m", "base");
     g("checkout", "-q", "-b", "feature");

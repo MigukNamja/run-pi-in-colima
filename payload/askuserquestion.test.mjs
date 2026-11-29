@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { cpTree } from "../harness/lib/cptree.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const SHIPPED = join(ROOT, ".sandcastle", ".pi", "extensions", "ask-user-question.ts");
@@ -34,7 +35,7 @@ writePackage(
 `,
 );
 
-cpSync(SHIPPED, copy);
+cpTree(SHIPPED, copy);
 
 let mod = null;
 const modules = async () => {

@@ -23,7 +23,7 @@
   "herdr/test/callerhandles.test.mjs": 333,
   "payload/subagenttool.test.mjs": 449,
   "test/bashcov.test.mjs": 327,
-  "test/compatroundtrip.test.mjs": 464,
+  "test/compatroundtrip.test.mjs": 453,
   "test/e2e/flip-wizard.sh": 394,
   "test/e2e/smoke.sh": 335,
   "test/reconcilelisting.test.mjs": 319,

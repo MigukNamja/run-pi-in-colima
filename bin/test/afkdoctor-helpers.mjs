@@ -8,11 +8,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { copyProxyFamily } from "../../harness/lib/proxymodules.mjs";
 import { writeStampValues } from "../../harness/lib/stampvalues.mjs";
+import { cpTree } from "../../harness/lib/cptree.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const DOCTOR_SRC = join(ROOT, "bin", "afk-doctor.sh");
@@ -80,7 +81,7 @@ export function fixtureRepo({ probe = "ok", real = false, mechanisms = ["launchc
     for (const m of ["envcheck", "herdrrelease", "repowisepin", "image/imagebuild", "image/pimirror", "nodedeps", "tsname", "launcherlib", "afksync"]) {
       copyFileSync(join(ROOT, "bin", "lib", `${m}.sh`), join(dir, "bin", "lib", `${m}.sh`));
     }
-    for (const lib of ["envchecklib", "image/pimirrorlib", "image/imagebuildlib"]) cpSync(join(ROOT, "bin", "lib", lib), join(dir, "bin", "lib", lib), { recursive: true });
+    for (const lib of ["envchecklib", "image/pimirrorlib", "image/imagebuildlib"]) cpTree(join(ROOT, "bin", "lib", lib), join(dir, "bin", "lib", lib), { recursive: true });
     writeStampValues(join(dir, "bin", "lib", "image", "pimirrorlib"));
     copyFileSync(AFK_SH, join(dir, "bin", "afk.sh"));
     copyFileSync(TUI_SH, join(dir, "bin", "tui.sh"));

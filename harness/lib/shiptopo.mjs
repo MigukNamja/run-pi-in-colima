@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { cpTree } from "./cptree.mjs";
 
 export const ROOT = resolve(import.meta.dirname, "..", "..");
 export const STAMP = "bin/lib/image/pimirrorlib/stampvalues.sh";
@@ -11,10 +12,10 @@ export const STALE = `PIMIRROR_TPL_SHA_DOCKERFILE="${HEX_A}"\nPIMIRROR_TPL_SHA_D
 
 export function sourceTree() {
   const dir = mkdtempSync(join(tmpdir(), "shiptopo-src-"));
-  cpSync(join(ROOT, "bin"), join(dir, "bin"), { recursive: true });
+  cpTree(join(ROOT, "bin"), join(dir, "bin"), { recursive: true });
   rmSync(join(dir, STAMP), { force: true });
   mkdirSync(join(dir, "tui-run", "src"), { recursive: true });
-  cpSync(join(ROOT, "tui-run", "src", "pipatch-cli.mjs"), join(dir, "tui-run", "src", "pipatch-cli.mjs"));
+  cpTree(join(ROOT, "tui-run", "src", "pipatch-cli.mjs"), join(dir, "tui-run", "src", "pipatch-cli.mjs"));
   spawnSync("git", ["init", "-q", dir]);
   return dir;
 }

@@ -1,16 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { cpTree } from "../harness/lib/cptree.mjs";
 
 function fixture(verifyBody) {
   const root = mkdtempSync(join(tmpdir(), "cezargate-"));
   mkdirSync(join(root, "vito/cezar"), { recursive: true });
   mkdirSync(join(root, ".github/scripts"), { recursive: true });
   mkdirSync(join(root, "tmp"));
-  cpSync("vito/cezar/cezar-gate.sh", join(root, "vito/cezar/cezar-gate.sh"));
+  cpTree("vito/cezar/cezar-gate.sh", join(root, "vito/cezar/cezar-gate.sh"));
   writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { gate: "x" } }));
   writeFileSync(join(root, "tmp/fork.sha"), "abc\n");
   writeFileSync(join(root, "tmp/step-baseline.txt"), "");

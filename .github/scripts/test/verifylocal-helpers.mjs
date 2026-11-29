@@ -8,9 +8,10 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { cpTree } from "../../../harness/lib/cptree.mjs";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 const SCRIPT = join(ROOT, ".github", "scripts", "verify-local.sh");
@@ -39,23 +40,23 @@ function withTempRepo(fn) {
   g("config", "user.name", "Test");
   g("config", "commit.gpgsign", "false");
   mkdirSync(join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
-  cpSync(join(ROOT, "comment-gate", "src", "nocomments.mjs"), join(dir, "comment-gate", "src", "nocomments.mjs"));
-  cpSync(join(ROOT, "comment-gate", "src", "nocomments"), join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
+  cpTree(join(ROOT, "comment-gate", "src", "nocomments.mjs"), join(dir, "comment-gate", "src", "nocomments.mjs"));
+  cpTree(join(ROOT, "comment-gate", "src", "nocomments"), join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
   mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
-  cpSync(SCRIPT, join(dir, ".github", "scripts", "verify-local.sh"));
+  cpTree(SCRIPT, join(dir, ".github", "scripts", "verify-local.sh"));
   mkdirSync(join(dir, "bin", "lib", "slice", "tpl"), { recursive: true });
-  cpSync(join(ROOT, "bin", "lib", "repowisepin.sh"), join(dir, "bin", "lib", "repowisepin.sh"));
-  cpSync(join(ROOT, "bin", "lib", "slice", "tpl", "Dockerfile.afk.tpl"), join(dir, "bin", "lib", "slice", "tpl", "Dockerfile.afk.tpl"));
+  cpTree(join(ROOT, "bin", "lib", "repowisepin.sh"), join(dir, "bin", "lib", "repowisepin.sh"));
+  cpTree(join(ROOT, "bin", "lib", "slice", "tpl", "Dockerfile.afk.tpl"), join(dir, "bin", "lib", "slice", "tpl", "Dockerfile.afk.tpl"));
   for (const sibling of ["domains.mjs", "suite-guard.mjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "deps-satisfied.mjs", "egress-deny.mjs", "assertions-gate.mjs", "docscopegate.mjs", "assertions-vetted.json", "assertions-allowlist.json"]) {
-    cpSync(join(ROOT, ".github", "scripts", sibling), join(dir, ".github", "scripts", sibling));
+    cpTree(join(ROOT, ".github", "scripts", sibling), join(dir, ".github", "scripts", sibling));
   }
   writeFileSync(join(dir, ".github", "scripts", "doc-scope.json"), JSON.stringify({ paths: [], adrCitations: 1000000 }));
-  cpSync(join(ROOT, ".github", "scripts", "assertionslib"), join(dir, ".github", "scripts", "assertionslib"), { recursive: true });
-  cpSync(join(ROOT, ".github", "scripts", "domainslib"), join(dir, ".github", "scripts", "domainslib"), { recursive: true });
-  cpSync(join(ROOT, ".github", "scripts", "egresslib"), join(dir, ".github", "scripts", "egresslib"), { recursive: true });
-  cpSync(join(ROOT, ".github", "scripts", "verifylocallib"), join(dir, ".github", "scripts", "verifylocallib"), { recursive: true });
+  cpTree(join(ROOT, ".github", "scripts", "assertionslib"), join(dir, ".github", "scripts", "assertionslib"), { recursive: true });
+  cpTree(join(ROOT, ".github", "scripts", "domainslib"), join(dir, ".github", "scripts", "domainslib"), { recursive: true });
+  cpTree(join(ROOT, ".github", "scripts", "egresslib"), join(dir, ".github", "scripts", "egresslib"), { recursive: true });
+  cpTree(join(ROOT, ".github", "scripts", "verifylocallib"), join(dir, ".github", "scripts", "verifylocallib"), { recursive: true });
   mkdirSync(join(dir, "harness", "lib"), { recursive: true });
-  cpSync(join(ROOT, "harness", "lib", "netguard.cjs"), join(dir, "harness", "lib", "netguard.cjs"));
+  cpTree(join(ROOT, "harness", "lib", "netguard.cjs"), join(dir, "harness", "lib", "netguard.cjs"));
   writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\n");
   g("add", "-A");
   g("commit", "-q", "-m", "base");

@@ -7,10 +7,11 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { bashcovStubLines, npmStubLines, repowiseStubLines, skipProbeSource, v8EmitLines } from "./report-stubs.mjs";
+import { cpTree } from "../../../harness/lib/cptree.mjs";
 
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
@@ -82,7 +83,7 @@ function scopingFixture(opts = {}) {
   const f = gitFixture(opts);
   mkdirSync(join(f.dir, "bin", "lib", "slice"), { recursive: true });
   copyFileSync(join(ROOT, "bin", "lib", "slice", "shipmanifest.sh"), join(f.dir, "bin", "lib", "slice", "shipmanifest.sh"));
-  cpSync(join(ROOT, "bin", "lib", "slice", "shipmanifestlib"), join(f.dir, "bin", "lib", "slice", "shipmanifestlib"), { recursive: true });
+  cpTree(join(ROOT, "bin", "lib", "slice", "shipmanifestlib"), join(f.dir, "bin", "lib", "slice", "shipmanifestlib"), { recursive: true });
   if (opts.renderedModule) {
     const manifest = join(f.dir, "bin", "lib", "slice", "shipmanifest.sh");
     writeFileSync(manifest, readFileSync(manifest, "utf8").replace('"vmguard-docker.mjs"\n)', `"vmguard-docker.mjs"\n  "${opts.renderedModule}"\n)`));

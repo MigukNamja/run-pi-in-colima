@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { cpTree } from "../../harness/lib/cptree.mjs";
 
 export const REPO = resolve(import.meta.dirname, "..", "..");
 export const SCANNER = join(REPO, "scanners", "src", "graphscan.py");
@@ -53,8 +54,8 @@ export function commitOn(dir, files, remove = []) {
 
 export function copyChecker(dir) {
   mkdirSync(join(dir, "scanners", "src"), { recursive: true });
-  cpSync(join(REPO, "scanners", "src", "graphscan.py"), join(dir, "scanners", "src", "graphscan.py"));
-  cpSync(join(REPO, "scanners", "src", "graphscanlib"), join(dir, "scanners", "src", "graphscanlib"), { recursive: true, filter: (s) => !s.includes("__pycache__") });
+  cpTree(join(REPO, "scanners", "src", "graphscan.py"), join(dir, "scanners", "src", "graphscan.py"));
+  cpTree(join(REPO, "scanners", "src", "graphscanlib"), join(dir, "scanners", "src", "graphscanlib"), { recursive: true, filter: (s) => !s.includes("__pycache__") });
 }
 
 export function gate(dir, base = "main") {

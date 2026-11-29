@@ -1,23 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import {
-  appendFileSync,
-  chmodSync,
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { readAllFiles } from "../harness/lib/readall.mjs";
 import { fakeBinary } from "../harness/lib/fakebinary.mjs";
+import { cpTree } from "../harness/lib/cptree.mjs";
 
 /**
  * Seam: ticket #316 — offline backward-compatibility contract. The checked-in
@@ -134,11 +123,11 @@ function stubPlatformPackage(dir, plat, version) {
 
 function materialize(work, { modelRefMutation = "" } = {}) {
   const repo = join(work, "repo");
-  cpSync(SCAFFOLD, repo, { recursive: true });
-  cpSync(join(HOST_STATE, "sandcastle.env"), join(repo, ".sandcastle", ".env"));
+  cpTree(SCAFFOLD, repo, { recursive: true });
+  cpTree(join(HOST_STATE, "sandcastle.env"), join(repo, ".sandcastle", ".env"));
   chmodSync(join(repo, ".sandcastle", ".env"), 0o600);
   for (const name of ["image-build-hash", "image-build-hash-afk"]) {
-    cpSync(join(HOST_STATE, name), join(repo, ".sandcastle", `.${name}`));
+    cpTree(join(HOST_STATE, name), join(repo, ".sandcastle", `.${name}`));
   }
   appendFileSync(join(repo, ".sandcastle", ".env"), `${CANARY}\n`);
   if (modelRefMutation) {
@@ -161,7 +150,7 @@ function materialize(work, { modelRefMutation = "" } = {}) {
 
   const home = join(work, "home");
   mkdirSync(join(home, ".pi", "agent", "npm", "node_modules"), { recursive: true });
-  cpSync(join(SCAFFOLD, ".sandcastle", "models.json"), join(home, ".pi", "agent", "models.json"));
+  cpTree(join(SCAFFOLD, ".sandcastle", "models.json"), join(home, ".pi", "agent", "models.json"));
   const writes = NPM_EXTENSIONS.map((pkg) => {
     const pkgDir = join(home, ".pi", "agent", "npm", "node_modules", pkg);
     return `mkdir -p ${JSON.stringify(pkgDir)} && printf '%s\\n' ${JSON.stringify(JSON.stringify({ name: pkg, version: "9.9.9" }) + "\\n")} > ${JSON.stringify(join(pkgDir, "package.json"))}`;
