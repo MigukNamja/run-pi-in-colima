@@ -8,12 +8,14 @@ import { createProxy } from "../../src/vitoproxy/vitoproxy-server.mjs";
 import { parseGrants } from "../../src/vitoproxy/vitoproxy-policy.mjs";
 import { parseHead, judge } from "../../src/vitoproxy/vitoproxy-recvpack.mjs";
 import { makeAncestry } from "../../src/vitoproxy/vitoproxy-compare.mjs";
+import { commit, pack, ofsDelta, deltaOf } from "./vitoproxy-packfixture.mjs";
 import { HAS_OPENSSL, makeCa } from "./vitoproxy-fixture.mjs";
 
 const opts = { skip: !HAS_OPENSSL && "openssl absent" };
 const Z = "0".repeat(40), A = "a".repeat(40), B = "b".repeat(40);
 const pkt = (t) => (t.length + 4).toString(16).padStart(4, "0") + t;
 const body = (...c) => Buffer.from(c.map(([o, n, r], i) => pkt(`${o} ${n} ${r}${i ? "" : "\0report-status"}\n`)).join("") + "0000PACK", "latin1");
+const withPack = (p, ...c) => Buffer.concat([body(...c).subarray(0, -4), p]);
 const MAIN = "/MigukNamja/run-pi-in-colima.git/git-receive-pack";
 const closers = [];
 after(() => closers.forEach((c) => c.close()));
@@ -112,7 +114,8 @@ test("the git auth probe body 0000 is forwarded", opts, async () => {
 test("parseHead and judge unit edges", () => {
   assert.deepEqual(parseHead(Buffer.from("00")), { more: true });
   assert.equal(parseHead(body([A, B, "refs/heads/x"])).cmds.length, 1);
-  assert.deepEqual(judge("miguknamja/run-pi-in-colima", [{ old: A, new: B, ref: "refs/heads/main" }]), {});
+  assert.deepEqual(judge("miguknamja/run-pi-in-colima", [{ old: A, new: B, ref: "refs/heads/main" }]), { check: [{ old: A, new: B, ref: "refs/heads/main" }] });
+  assert.deepEqual(judge("miguknamja/run-pi-in-colima", [{ old: Z, new: B, ref: "refs/heads/main" }]), { check: [] });
 });
 
 test("makeAncestry sends the injected credential and rejects on a hung upstream", opts, async () => {
@@ -129,4 +132,68 @@ test("makeAncestry sends the injected credential and rejects on a hung upstream"
   assert.deepEqual(seen, ["Basic xyz"]);
   hang = true;
   await assert.rejects(makeAncestry(target, null, 100)("o/r", A, B), /timed out|socket hang up/);
+});
+
+const OLD = commit([], "old");
+const ahead = () => ({ status: 200, json: { status: "ahead" } });
+const refMain = (o, n) => [o, n, "refs/heads/main"];
+
+test("a fast-forward of unpushed commits passes without a compare call, even in tiny chunks", opts, async () => {
+  const c1 = commit([OLD.sha], "one"), c2 = commit([c1.sha], "two");
+  const buf = withPack(pack([c1, c2]), refMain(OLD.sha, c2.sha));
+  const v = await verdict(MAIN, buf, { size: 9, compare: () => ({ status: 404 }) });
+  assert.deepEqual([v.status, v.forwarded, v.bytes.equals(buf), v.asked], [200, 1, true, []]);
+});
+
+test("a fast-forward through a deltified commit passes", opts, async () => {
+  const c1 = commit([OLD.sha], "one"), c2 = commit([c1.sha], "two two two");
+  const buf = withPack(pack([c1, ofsDelta(0, deltaOf(c1.data, c2.data, 50), c2.data)]), refMain(OLD.sha, c2.sha));
+  assert.equal((await verdict(MAIN, buf)).status, 200);
+});
+
+test("a force-push of unrelated history is refused and never forwarded", opts, async () => {
+  const other = commit([], "other"), c1 = commit([other.sha], "one");
+  const v = await verdict(MAIN, withPack(pack([c1]), refMain(OLD.sha, c1.sha)), { compare: () => ({ status: 200, json: { status: "diverged" } }) });
+  assert.deepEqual([v.status, v.forwarded], [403, 0]);
+  assert.match(v.text, /force-push of refs\/heads\/main/);
+});
+
+test("a rewind onto an older pushed commit is refused", opts, async () => {
+  const older = commit([], "older");
+  const v = await verdict(MAIN, withPack(pack([]), refMain(OLD.sha, older.sha)), { compare: () => ({ status: 200, json: { status: "behind" } }) });
+  assert.deepEqual([v.status, v.forwarded], [403, 0]);
+});
+
+test("a commit whose parent is already on GitHub is compared once from that parent", opts, async () => {
+  const known = "c".repeat(40), c1 = commit([known], "one");
+  const v = await verdict(MAIN, withPack(pack([c1]), refMain(OLD.sha, c1.sha)), { compare: ahead });
+  assert.deepEqual([v.status, v.asked], [200, [`/repos/miguknamja/run-pi-in-colima/compare/${OLD.sha}...${known}`]]);
+});
+
+test("a push of an already pushed commit is compared as given", opts, async () => {
+  const v = await verdict(MAIN, withPack(pack([]), refMain(OLD.sha, B)), { compare: ahead });
+  assert.deepEqual([v.status, v.asked.length], [200, 1]);
+});
+
+test("a compare error or an unreadable pack refuses the push", opts, async () => {
+  const c1 = commit(["c".repeat(40)], "one");
+  for (const compare of [() => ({ status: 404 }), () => ({ status: 500 }), () => ({ status: 200, json: {} })]) {
+    const v = await verdict(MAIN, withPack(pack([c1]), refMain(OLD.sha, c1.sha)), { compare });
+    assert.deepEqual([v.status, v.forwarded], [403, 0]);
+  }
+  const bad = await verdict(MAIN, body(refMain(OLD.sha, B)));
+  assert.deepEqual([bad.status, bad.forwarded], [403, 0]);
+  assert.match(bad.text, /ancestry check failed/);
+});
+
+test("creating main and updating another branch skip the check", opts, async () => {
+  const compare = () => ({ status: 500 });
+  const create = await verdict(MAIN, body([Z, B, "refs/heads/main"]), { compare });
+  const other = await verdict(MAIN, body([A, B, "refs/heads/vito"]), { compare });
+  assert.deepEqual([create.status, create.asked, other.status, other.asked], [200, [], 200, []]);
+});
+
+test("the same force-push on another repo passes", opts, async () => {
+  const v = await verdict("/MigukNamja/cezar-fork.git/git-receive-pack", body(refMain(A, B)), { compare: () => ({ status: 500 }) });
+  assert.deepEqual([v.status, v.asked], [200, []]);
 });
