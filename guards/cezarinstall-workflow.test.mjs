@@ -10,7 +10,7 @@ const yaml = readFileSync(join(ROOT, "vito/cezar/afk-ticket.yaml"), "utf8");
 const ids = [...yaml.matchAll(/^ {2}- id: (\w+)$/gm)].map((m) => m[1]);
 const edges = [...yaml.matchAll(/^ {2}- \{ from: (\w+)\.(\w+), to: (\w+) \}$/gm)].map((m) => `${m[1]}.${m[2]}>${m[3]}`);
 
-const IDS = ["start", "ticket", "deps", "baseline", "implement", "iterations", "scopedfix", "retries", "review", "committed", "scoped", "envfail", "gateenv", "repairs", "ownership", "shape", "wholetree", "covcapture", "covscore", "freeids", "fix", "fixiters", "landed", "environment", "abandoned"];
+const IDS = ["start", "identity", "ticket", "deps", "baseline", "implement", "iterations", "scopedfix", "retries", "review", "committed", "scoped", "envfail", "gateenv", "repairs", "ownership", "shape", "wholetree", "covcapture", "covscore", "freeids", "fix", "fixiters", "landed", "environment", "abandoned"];
 
 test("afk-ticket.yaml pins its node ids", () => {
   assert.deepEqual(ids, IDS);
@@ -24,7 +24,7 @@ test("afk-ticket.yaml pins its edges: every endpoint is a node and the gate chai
   assert.equal(new Set(edges).size, edges.length);
   const chain = ["scoped.pass>ownership", "ownership.pass>shape", "shape.pass>wholetree", "wholetree.pass>covcapture", "covcapture.pass>covscore", "covscore.pass>freeids", "freeids.pass>landed"];
   for (const e of chain) assert.ok(edges.includes(e), e);
-  assert.equal(edges.length, 45);
+  assert.equal(edges.length, 47);
 });
 
 test("every check node that calls the gate script names a mode the script serves", () => {
@@ -43,7 +43,7 @@ test("the gate script reads the coverage globs from afksync-suitecfg.mjs and hol
 
 test("afk-ticket.yaml fetches the ticket to tmp/ticket.md before implement and both prompts read it", () => {
   assert.ok(ids.indexOf("ticket") < ids.indexOf("deps") && ids.indexOf("ticket") < ids.indexOf("implement"));
-  assert.ok(edges.includes("start.next>ticket") && edges.includes("ticket.pass>deps") && edges.includes("deps.pass>baseline") && edges.includes("ticket.fail>abandoned"));
+  assert.ok(edges.includes("start.next>identity") && edges.includes("identity.pass>ticket") && edges.includes("ticket.pass>deps") && edges.includes("deps.pass>baseline") && edges.includes("ticket.fail>abandoned"));
   const node = (id) => yaml.split(/^ {2}- id: /m).find((b) => b.startsWith(id + "\n"));
   assert.match(node("ticket"), /gh issue view "\$n"[^\n]*> tmp\/ticket\.md/);
   assert.match(node("ticket"), /refusing to run on nothing/);
@@ -64,7 +64,8 @@ test("every single-quoted scalar in afk-ticket.yaml closes only at its line end"
   }
 });
 
-const ticketCommand = () => yaml.match(/^ {4}command: '(.*)'$/m)[1].replace(/''/g, "'");
+const nodeBlock = (id) => yaml.split(/^ {2}- id: /m).find((b) => b.startsWith(id + "\n"));
+const ticketCommand = () => nodeBlock("ticket").match(/^ {4}command: '(.*)'$/m)[1].replace(/''/g, "'");
 
 function runTicket({ number, goal }) {
   const base = mkdtempSync(join(tmpdir(), "ticket-"));
@@ -90,4 +91,21 @@ test("the ticket step refuses with exit 2 when neither source yields a number", 
   const r = runTicket({ goal: "fix the gate" });
   assert.equal(r.status, 2);
   assert.match(r.stdout, /no ticket number/);
+});
+
+test("afk-ticket.yaml sets a local committer identity first, touching no global config", () => {
+  const node = nodeBlock("identity");
+  assert.match(node, /git config --local user\.name/);
+  assert.match(node, /git config --local user\.email/);
+  assert.doesNotMatch(node, /--global|--system|credential|GIT_CONFIG/);
+  const fix = mkdtempSync(join(tmpdir(), "ident-"));
+  const home = mkdtempSync(join(tmpdir(), "ident-home-"));
+  const env = { PATH: process.env.PATH, HOME: home, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
+  const sh = (c) => spawnSync("bash", ["-c", c], { cwd: fix, env, encoding: "utf8" });
+  sh("git init -q");
+  const cmd = node.match(/command: '(.*)'\n/)[1];
+  assert.equal(sh(cmd).status, 0);
+  const r = sh("git commit -q --allow-empty -m a && git commit -q --amend --no-edit --allow-empty && git log -1 --format=%ae");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /cezar-agent@/);
 });

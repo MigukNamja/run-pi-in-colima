@@ -5,6 +5,11 @@ nodes:
   - id: start
     type: start
 
+  - id: identity
+    name: Set a local committer identity for the worktree
+    type: check
+    command: 'git config --local --get user.name >/dev/null || git config --local user.name "${CEZ_AGENT_NAME:-cezar-agent}"; git config --local --get user.email >/dev/null || git config --local user.email "${CEZ_AGENT_NAME:-cezar-agent}@users.noreply.invalid"'
+
   - id: ticket
     name: Fetch the ticket text to tmp/ticket.md
     type: check
@@ -148,7 +153,9 @@ nodes:
     status: failed
 
 edges:
-  - { from: start.next, to: ticket }
+  - { from: start.next, to: identity }
+  - { from: identity.pass, to: ticket }
+  - { from: identity.fail, to: abandoned }
   - { from: ticket.pass, to: deps }
   - { from: deps.pass, to: baseline }
   - { from: ticket.fail, to: abandoned }
