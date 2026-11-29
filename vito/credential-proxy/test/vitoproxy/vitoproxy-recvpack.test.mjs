@@ -186,7 +186,7 @@ test("makeAncestry sends the injected credential and rejects on a hung upstream"
   await assert.rejects(makeAncestry(target, null, 100)("o/r", A, B), /timed out|socket hang up/);
 });
 
-test("makeAncestry accepts ahead and identical, and refuses diverged, behind, an error status or a bad body", opts, async () => {
+test("makeAncestry accepts ahead and identical, and refuses diverged, behind, an empty body or an error status", opts, async () => {
   let out = { status: 200, json: {} };
   const api = http.createServer((req, res) => { res.writeHead(out.status); res.end(JSON.stringify(out.json)); });
   const port = await listen(api);
@@ -196,8 +196,10 @@ test("makeAncestry accepts ahead and identical, and refuses diverged, behind, an
     out = o;
     assert.equal(await isAncestor("o/r", A, B), want);
   }
-  for (const o of [{ status: 404, json: {} }, { status: 500, json: {} }, { status: 200, json: {} }]) {
+  for (const o of [{ status: 404, json: {} }, { status: 500, json: {} }]) {
     out = o;
     await assert.rejects(isAncestor("o/r", A, B));
   }
+  out = { status: 200, json: {} };
+  assert.equal(await isAncestor("o/r", A, B), false);
 });
