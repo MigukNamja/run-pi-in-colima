@@ -29,11 +29,16 @@ verify_steps() {
   bash .github/scripts/verify-local.sh --list 2>/dev/null | awk '{print $1}'
 }
 
+gate_tmp() {
+  local dir="${CEZAR_GATE_TMP:-${HOME:-/tmp}/.cache/cezar-gate/$(basename "$PWD")}"
+  mkdir -p "$dir" && printf '%s\n' "$dir"
+}
+
 run_step() {
   local step="$1" base="$2" strict=""
   gate_steps | grep -qx "$step" && strict="--strict"
-  mkdir -p "$PWD/tmp/gate-tmp"
-  TMPDIR="$PWD/tmp/gate-tmp" VERIFY_LOG="$PWD/tmp/gate-tmp/verify-$step.log" VERIFY_BASE="$base" VERIFY_HEAD=HEAD bash .github/scripts/verify-local.sh --only "$step" $strict
+  gate_tmp > /dev/null
+  TMPDIR="$(gate_tmp)" VERIFY_LOG="$(gate_tmp)/verify-$step.log" VERIFY_BASE="$base" VERIFY_HEAD=HEAD bash .github/scripts/verify-local.sh --only "$step" $strict
 }
 
 scoped_baseline() {
@@ -58,7 +63,7 @@ disarm_marker() {
 }
 
 gate_disk_full() {
-  local probe="${CEZAR_GATE_PROBE:-$PWD/tmp/gate-tmp/.probe}"
+  local probe="${CEZAR_GATE_PROBE:-$(gate_tmp)/.probe}"
   head -c 65536 /dev/zero > "$probe" 2>/dev/null && { rm -f "$probe"; return 1; }
   rm -f "$probe" 2>/dev/null
   return 0
