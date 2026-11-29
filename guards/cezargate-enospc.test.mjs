@@ -157,3 +157,12 @@ test("an automatically chosen scratch directory is removed on exit", () => {
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.ok(!existsSync(join(cache, "cezar-gate", root.split("/").pop())));
 });
+
+test("the gate logs the df of every scratch candidate and the chosen directory to tmp/gate-scratch.log", () => {
+  const root = fixture(LIST + "exit 0\n");
+  scoped(root);
+  const log = readFileSync(join(root, "tmp/gate-scratch.log"), "utf8");
+  assert.match(log, /gate scratch chose/);
+  assert.match(log, /chosen=.*gate-scratch/);
+  assert.match(log, /TMPDIR=.*HOME=/);
+});

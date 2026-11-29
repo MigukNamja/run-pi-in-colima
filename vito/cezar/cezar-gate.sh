@@ -62,8 +62,21 @@ gate_tmp() {
   return 2
 }
 
+gate_tmp_report() {
+  local name="$(basename "$PWD")" out="${1:-chose}"
+  mkdir -p tmp 2>/dev/null || return 0
+  {
+    echo "== gate scratch $out =="
+    df -Pk /tmp ${TMPDIR:+"$TMPDIR"} /state/tmp "${XDG_CACHE_HOME:-/dev/null}" "${HOME:-/dev/null}/.cache" 2>&1 || true
+    echo "TMPDIR=${TMPDIR:-} HOME=${HOME:-} XDG_CACHE_HOME=${XDG_CACHE_HOME:-} CEZAR_GATE_TMP=${CEZAR_GATE_TMP:-} MIN_KB=${CEZAR_GATE_MIN_KB:-2097152} name=$name"
+    [ -n "${CEZAR_GATE_TMP_RESOLVED:-}" ] && { echo "chosen=$CEZAR_GATE_TMP_RESOLVED"; df -Pk "$CEZAR_GATE_TMP_RESOLVED" 2>&1 || true; }
+  } >> tmp/gate-scratch.log 2>&1
+  return 0
+}
+
 require_gate_tmp() {
-  CEZAR_GATE_TMP_RESOLVED="$(gate_tmp)" || { ENV_KEEP=1; exit 2; }
+  CEZAR_GATE_TMP_RESOLVED="$(gate_tmp)" || { gate_tmp_report refused; ENV_KEEP=1; exit 2; }
+  gate_tmp_report chose
   export CEZAR_GATE_TMP_RESOLVED
   trap -p EXIT | grep -q disarm_marker || trap gate_cleanup EXIT
 }
