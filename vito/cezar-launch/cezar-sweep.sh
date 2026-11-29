@@ -48,6 +48,7 @@ remove_network() {
   while [ "$try" -lt "$NET_RETRIES" ]; do
     if docker network rm "$net" >/dev/null 2>&1 || ! network_present "$net"; then
       echo "removed network $net"
+      SWEEP_REPAIRED=$((SWEEP_REPAIRED + 1))
       return 0
     fi
     try=$((try + 1))
@@ -56,6 +57,7 @@ remove_network() {
   disconnect_endpoints "$net"
   if docker network rm "$net" >/dev/null 2>&1 || ! network_present "$net"; then
     echo "removed network $net (after disconnect -f)"
+    SWEEP_REPAIRED=$((SWEEP_REPAIRED + 1))
     return 0
   fi
   return 1
@@ -70,17 +72,21 @@ sweep_remove_containers() {
       SWEEP_FAILED=1
     else
       echo "removed container $c"
+      SWEEP_REPAIRED=$((SWEEP_REPAIRED + 1))
     fi
   done
 }
 
 sweep_run() {
   SWEEP_FAILED=0
+  SWEEP_REPAIRED=0
   have_docker || return 0
   sweep_remove_containers
   local n
   for n in $(sweep_networks); do
     remove_network "$n" || { echo "cezar sweep could not remove network $n" >&2; SWEEP_FAILED=1; }
   done
+  [ "$SWEEP_REPAIRED" = 0 ] || echo "repaired $SWEEP_REPAIRED leftover(s)"
+  [ "$SWEEP_FAILED" = 0 ] || echo "could not repair; see the lines above" >&2
   [ "$SWEEP_FAILED" = 0 ]
 }
