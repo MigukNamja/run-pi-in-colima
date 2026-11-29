@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { leakLine, makeSuiteTmp, reapSuiteTmp } from "../.github/scripts/suite-tmpdir.mjs";
+import { canExec, execBase, leakLine, makeSuiteTmp, reapSuiteTmp } from "../.github/scripts/suite-tmpdir.mjs";
 
 test("reapSuiteTmp removes the private dir and names what tests left in it", () => {
   const base = mkdtempSync(join(tmpdir(), "suitetmp-base-"));
@@ -36,5 +36,23 @@ test("a suite run leaves no litter in the parent TMPDIR", () => {
   } finally {
     rmSync(base, { recursive: true, force: true });
     rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("execBase skips a base that cannot run programs and keeps the first that can", () => {
+  const probe = (dir) => dir !== "/noexec";
+  assert.equal(execBase({ candidates: ["/noexec", undefined, "/repo/tmp", "/other"], probe }), "/repo/tmp");
+  assert.equal(execBase({ candidates: ["/ok", "/repo/tmp"], probe }), "/ok");
+});
+
+test("canExec is true for a real writable folder and false for a missing parent", () => {
+  const base = mkdtempSync(join(tmpdir(), "suitetmp-exec-"));
+  try {
+    canExec(base);
+    assert.deepEqual(readdirSync(base), []);
+    writeFileSync(join(base, "f"), "x");
+    assert.equal(canExec(join(base, "f", "sub")), false);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
   }
 });

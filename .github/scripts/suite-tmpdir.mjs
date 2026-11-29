@@ -1,8 +1,30 @@
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { spawnSync } from "node:child_process";
 
-export const makeSuiteTmp = (base = tmpdir()) => mkdtempSync(join(base, "suite-tmp-"));
+const repoTmp = join(import.meta.dirname, "..", "..", "tmp");
+
+export const canExec = (dir) => {
+  let probe;
+  try {
+    mkdirSync(dir, { recursive: true });
+    probe = mkdtempSync(join(dir, "exec-probe-"));
+    const file = join(probe, "p.sh");
+    writeFileSync(file, "#!/bin/sh\nexit 0\n");
+    chmodSync(file, 0o755);
+    return spawnSync(file).status === 0;
+  } catch {
+    return false;
+  } finally {
+    if (probe) rmSync(probe, { recursive: true, force: true });
+  }
+};
+
+export const execBase = ({ candidates = [tmpdir(), process.env.CEZAR_GATE_SCRATCH, repoTmp, "/state/tmp"], probe = canExec } = {}) =>
+  candidates.filter(Boolean).find((dir) => probe(dir)) ?? tmpdir();
+
+export const makeSuiteTmp = (base = execBase()) => mkdtempSync(join(base, "suite-tmp-"));
 
 export const reapSuiteTmp = (dir) => {
   let left = [];
