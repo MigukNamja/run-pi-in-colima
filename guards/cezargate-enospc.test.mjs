@@ -208,3 +208,30 @@ test("the whole-tree and coverage nodes keep the head of long failure output", (
     assert.match(cmd, /head -n/);
   }
 });
+
+const DEADLINE = 'echo "ok 1 - a"; echo "ok 2 - b"; echo "   FAIL host — exceeded 180s — node --test"; exit 1\n';
+
+test("a domain killed at its deadline exits 75, names the domain and the missing baseline comparison, and keeps the marker", () => {
+  const root = fixture(LIST + DEADLINE);
+  const r = scoped(root);
+  assert.equal(r.status, 75, r.stdout + r.stderr);
+  assert.match(r.stderr, /ENVIRONMENT FAILURE/);
+  assert.match(r.stderr, /domain host was killed at its 180s deadline after 2 tests completed/);
+  assert.match(r.stderr, /baseline comparison was not possible/);
+  assert.match(readFileSync(join(root, "tmp/environment-failure"), "utf8"), /suite-deadline/);
+});
+
+test("a deadline kill is not repaired even when partial failing titles are in the baseline", () => {
+  const root = fixture(LIST + 'echo "not ok 1 - known"; ' + DEADLINE);
+  writeFileSync(join(root, "tmp/suite-baseline.txt"), "not ok 1 - known\n");
+  assert.equal(scoped(root).status, 75);
+  assert.ok(marker(root));
+});
+
+test("a whole-tree deadline kill exits 75 with the marker set", () => {
+  const root = fixture(LIST);
+  npmStub(root, 'echo "   FAIL host — exceeded 180s — node --test"; exit 1');
+  const r = wholetree(root);
+  assert.equal(r.status, 75, r.stdout + r.stderr);
+  assert.ok(marker(root));
+});
