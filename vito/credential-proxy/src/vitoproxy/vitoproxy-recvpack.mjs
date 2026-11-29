@@ -3,7 +3,9 @@ import { repoOfPath, normalizeRepo } from "./vitoproxy-policy.mjs";
 const ZERO = "0".repeat(40);
 export const MAX_HEAD = 64 * 1024;
 
-export const POLICY = Object.freeze({});
+export const POLICY = Object.freeze({
+  "miguknamja/run-pi-in-colima": Object.freeze({ protect: Object.freeze(["refs/heads/main"]) }),
+});
 
 export function isReceivePack(method, path) {
   return method === "POST" && String(path ?? "").split("?")[0].endsWith("/git-receive-pack");
@@ -35,7 +37,7 @@ export function judge(repo, cmds) {
   const guarded = cmds.filter((c) => rule.protect.includes(c.ref));
   const hit = guarded.find((c) => c.new === ZERO);
   if (hit) return { refuse: `delete of ${hit.ref}` };
-  return { check: guarded.filter((c) => c.old !== ZERO) };
+  return {};
 }
 
 function verdictOf(held, repo, final) {

@@ -65,18 +65,31 @@ async function verdict(path, buf, { size = buf.length, headers, compare } = {}) 
   return { asked: r.asked, status: res.status, forwarded: r.got.length, bytes: r.got[0], text: res.text };
 }
 
-test("main is unprotected: a delete, an update and a mixed push all forward intact and are never compared", opts, async () => {
-  const compare = () => ({ status: 500 });
-  for (const buf of [body([A, Z, "refs/heads/main"]), body([A, B, "refs/heads/main"]), body([A, B, "refs/heads/vito"], [A, Z, "refs/heads/main"])]) {
-    const v = await verdict(MAIN, buf, { size: 7, compare });
-    assert.deepEqual([v.status, v.forwarded, v.bytes.equals(buf), v.asked], [200, 1, true, []]);
-  }
+test("delete of main on run-pi-in-colima is refused and never forwarded", opts, async () => {
+  const v = await verdict(MAIN, body([A, Z, "refs/heads/main"]));
+  assert.deepEqual([v.status, v.forwarded], [403, 0]);
+  assert.match(v.text, /delete of refs\/heads\/main/);
 });
 
-test("any repo's main and the repo name casing pass the same way", opts, async () => {
-  for (const path of ["/migukNamja/RUN-pi-in-colima/git-receive-pack", "/MigukNamja/cezar-fork.git/git-receive-pack"]) {
-    assert.equal((await verdict(path, body([A, Z, "refs/heads/main"]))).status, 200);
-  }
+test("a mixed push of vito and a deleted main is refused, even split into tiny chunks", opts, async () => {
+  const v = await verdict(MAIN, body([A, B, "refs/heads/vito"], [A, Z, "refs/heads/main"]), { size: 7 });
+  assert.deepEqual([v.status, v.forwarded], [403, 0]);
+});
+
+test("deleting vito passes, with the body forwarded intact across chunks", opts, async () => {
+  const del = body([A, Z, "refs/heads/vito"]);
+  const a = await verdict(MAIN, del, { size: 13 });
+  assert.deepEqual([a.status, a.forwarded, a.bytes.equals(del)], [200, 1, true]);
+});
+
+test("the repo name matches case-insensitively and without .git for a delete of main", opts, async () => {
+  const v = await verdict("/migukNamja/RUN-pi-in-colima/git-receive-pack", body([A, Z, "refs/heads/main"]));
+  assert.equal(v.status, 403);
+});
+
+test("another repo's main may be deleted by the proxy (the ruleset's job)", opts, async () => {
+  const v = await verdict("/MigukNamja/cezar-fork.git/git-receive-pack", body([A, Z, "refs/heads/main"]));
+  assert.equal(v.status, 200);
 });
 
 test("garbage, truncated, gzip, oversized and empty-with-pack heads are refused", opts, async () => {
