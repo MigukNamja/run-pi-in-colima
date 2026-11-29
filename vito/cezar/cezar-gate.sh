@@ -63,7 +63,7 @@ gate_tmp() {
 }
 
 require_gate_tmp() {
-  CEZAR_GATE_TMP_RESOLVED="$(gate_tmp)" || exit 2
+  CEZAR_GATE_TMP_RESOLVED="$(gate_tmp)" || { ENV_KEEP=1; exit 2; }
   export CEZAR_GATE_TMP_RESOLVED
   trap -p EXIT | grep -q disarm_marker || trap gate_cleanup EXIT
 }

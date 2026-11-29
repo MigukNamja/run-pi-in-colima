@@ -73,7 +73,7 @@ nodes:
   - id: envfail
     name: Environment failure marker (ENOSPC at scoped)
     type: check
-    command: 'test -f tmp/environment-failure && echo "environment failure: scoped ran out of disk space; not a code failure"'
+    command: 'test -f tmp/environment-failure && echo "environment failure: scoped ran out of disk space or found no scratch space; not a code failure"'
 
   - id: repairs
     name: Repair budget (REPAIR_BUDGET = 2)

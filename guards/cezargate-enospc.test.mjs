@@ -110,7 +110,7 @@ test("an unwritable gate directory refuses loudly with exit 2 and runs no step",
   assert.equal(r.status, 2, r.stdout + r.stderr);
   assert.match(r.stderr, /CEZAR_GATE_TMP=.* is not writable/);
   assert.ok(!existsSync(join(root, "tmp/step-ran")));
-  assert.ok(!marker(root));
+  assert.ok(marker(root));
 });
 
 test("an unwritable HOME falls back to TMPDIR outside the worktree and runs the steps there", () => {
@@ -137,6 +137,7 @@ test("no writable candidate refuses with exit 2 and runs no step", () => {
   assert.equal(r.status, 2, r.stdout + r.stderr);
   assert.match(r.stderr, /no writable scratch directory/);
   assert.ok(!existsSync(join(root, "tmp/step-ran")));
+  assert.ok(marker(root));
 });
 
 test("with no writable cache and a /tmp below the free-space floor the gate refuses naming CEZAR_GATE_TMP", () => {
@@ -146,6 +147,7 @@ test("with no writable cache and a /tmp below the free-space floor the gate refu
   assert.equal(r.status, 2, r.stdout + r.stderr);
   assert.match(r.stderr, /CEZAR_GATE_TMP/);
   assert.ok(!existsSync(join(root, "tmp/step-ran")));
+  assert.ok(marker(root));
 });
 
 test("an automatically chosen scratch directory is removed on exit", () => {
