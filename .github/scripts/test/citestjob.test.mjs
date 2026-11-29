@@ -35,7 +35,7 @@ ${biteLine}
 const PASSED =
   "ok 371 - \\#119: the fixture-file allowlist tolerates only the dummy token literals";
 const SKIPPED =
-  "ok 371 - \\#119: the fixture-file allowlist tolerates only the dummy token literals # SKIP gitleaks not installed — the secret-scan CI workflow runs this check for real";
+  "ok 371 - \\#119: the fixture-file allowlist tolerates only the dummy token literals # SKIP gitleaks not installed — the local hooks run this check where gitleaks is installed";
 const AFKDOCTOR_STANZA =
   "ok 372 - the opt-in E2E stanza skips with a named reason and exit 0 # SKIP skip: launchctl unavailable — the E2E stanza needs a real scheduler host with a running docker (colima)";
 

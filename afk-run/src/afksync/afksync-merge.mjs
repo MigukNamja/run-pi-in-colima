@@ -16,7 +16,7 @@ export function performMerge({ root, branch, hostBranch, commits }) {
       kind: "hook",
       repair:
         "the reconcile merge was refused after it started (a pre-merge-commit gate failed — most likely the gitleaks scan) and was aborted; git's real output is below. " +
-        "Never bypass the gate (--no-verify): the secret-scan CI workflow remains the floor.",
+        "Never bypass the gate (--no-verify): the local hooks remain the floor.",
       mergeErr: real.stderr + (stillMid.status === 0 ? "\nWARNING: MERGE_HEAD survived the abort — finish or undo the merge by hand." : ""),
       detail: real.stderr.trim(),
     };

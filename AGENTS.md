@@ -42,6 +42,13 @@ Lead with a **plain-language framing** before any options: name the situation in
 
 - **Diagnostic output floors at `tail -n 40`**; a tail inside `$( )` keeps its own N.
 
+## No GitHub Actions
+
+- The repo runs no GitHub Actions and no hosted CI; the local hooks and `npm run verify` are the floor.
+- Never create `.github/workflows/` or `.github/actions/`, add `uses:` or `runs-on:` YAML, a CI badge, or a "run this in CI" step — not to fix a gate, not to schedule a job.
+- A gate that needs a scheduler is wired to a local or AFK mechanism (#1198, #1199, #1200), and the user is told.
+- Only an explicit human instruction in a ticket overrules this. `guards/noactions.test.mjs` pins it.
+
 ## Gates and comments — the pointers
 
 [`docs/architecture/gates.md`](docs/architecture/gates.md) is the enforcement inventory — one row per gate: what it judges, its executor command, every wiring site, the floor layer, its exit codes; the suites that pin each row are the rulings; [`comment-gate/README.md`](comment-gate/README.md) holds the comment policy and its allowlist. Read `docs/architecture/gates.md` before changing a hook, a workflow, a `verify-local` step or a gate script.

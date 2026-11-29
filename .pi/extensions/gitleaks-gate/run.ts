@@ -8,7 +8,7 @@
  * and cherry-pick — which fires no git hook — scans its incoming revs
  * directly. The pre-scan sees the index at tool-call time; the real hooks
  * remain the authoritative content gate for self-staging commands, and the
- * secret-scan CI workflow backstops what lands. The tables live here; the
+ * pre-commit and pre-push hooks gate what lands. The tables live here; the
  * verdict vocabulary and the hook-failure classifier live in ./classify.ts.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -24,7 +24,7 @@ export const CREATES_COMMIT = [
 ];
 
 /** Known ways to skip the hook layer entirely. Not exhaustive by design —
- *  CI (secret-scan workflow) is the enforcement floor; these catch the common
+ *  The local hooks are the enforcement floor; these catch the common
  *  cases, including git's unambiguous long-option abbreviations and the
  *  marker-stripping evasions that would otherwise reach the exempt path. */
 export const BYPASSES = [
