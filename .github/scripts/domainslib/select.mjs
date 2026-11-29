@@ -1,10 +1,6 @@
 import { MANIFEST, SCOPED_BASELINES, PUSH_HARNESS_TRIGGERS, fail, git, matches, readManifest } from "./manifest.mjs";
 
-export function classify(manifest, path) {
-  const baselineDomains = SCOPED_BASELINES[path];
-  if (baselineDomains && manifest.globalTriggers.includes(path)) return { kind: "baseline", domains: baselineDomains };
-  const trigger = manifest.globalTriggers.find((t) => matches(t, path));
-  if (trigger) return { kind: "global", trigger };
+function owningDomain(manifest, path) {
   let owner = null;
   for (const domain of manifest.domains) {
     for (const owned of domain.paths) {
@@ -12,6 +8,15 @@ export function classify(manifest, path) {
       if (!owner || owned.length > owner.owned.length) owner = { domain, owned };
     }
   }
+  return owner;
+}
+
+export function classify(manifest, path) {
+  const baselineDomains = SCOPED_BASELINES[path];
+  if (baselineDomains && manifest.globalTriggers.includes(path)) return { kind: "baseline", domains: baselineDomains };
+  const trigger = manifest.globalTriggers.find((t) => matches(t, path));
+  if (trigger) return { kind: "global", trigger };
+  const owner = owningDomain(manifest, path);
   if (owner) return { kind: "domain", domain: owner.domain };
   const exempt = (manifest.exempt || []).find((e) => matches(e.path, path));
   if (exempt) return { kind: "exempt", exempt };
