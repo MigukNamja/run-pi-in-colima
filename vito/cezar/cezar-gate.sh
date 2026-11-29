@@ -144,6 +144,18 @@ abort_on_deadline() {
   exit 75
 }
 
+keep_suite_logs() {
+  local f dest=tmp/gate-logs
+  mkdir -p "$dest" || return 0
+  for f in "$(gate_tmp)"/verify-suite.log*; do
+    [ -f "$f" ] && cp "$f" "$dest/"
+  done
+  printf '%s\n' "suite logs kept at $dest/ (the scratch path printed above is reaped)"
+  printf '%s\n' "failing tests (first ${CEZAR_GATE_TITLES_MAX:-20}):"
+  { cat "$dest"/verify-suite.log* "$2" 2>/dev/null; } | grep -aE '^ *not ok ' | sed -E 's/^ *not ok [0-9]+ - /  /' | sort -u | head -n "${CEZAR_GATE_TITLES_MAX:-20}" || true
+  return 0
+}
+
 scoped() {
   local base step out rc failed=0
   arm_marker
@@ -160,6 +172,7 @@ scoped() {
     abort_on_deadline "$step" "$out"
     if [ "$step" = suite ]; then
       printf '%s\n' "$out" > tmp/scoped-suite-out.txt
+      keep_suite_logs "$step" tmp/scoped-suite-out.txt
       [ -n "$(titles tmp/scoped-suite-out.txt)" ] && new_failures tmp/scoped-suite-out.txt && continue
     elif grep -qx "$step" tmp/step-baseline.txt; then
       printf '%s\n' "step $step was already failing at the fork point; not counted"
