@@ -66,3 +66,8 @@ test("no host skills directory means no skills mount, and one overlapping a forb
   assert.throws(() => skillsMounts({ home: "/Users/m", isDir: () => true, real: (p) => p, forbidden: ["/Users/m/.agents"] }), /overlaps/);
   assert.throws(() => skillsMounts({ home: "/Users/m", isDir: () => true, real: (p) => (p.endsWith(".agents/skills") ? "/Users/m/.cezar/secrets" : p) }), /overlaps/);
 });
+
+test("the cockpit's /tmp is a 256m tmpfs", () => {
+  const args = createArgs({ name: "n", tag: "t", network: "net", proxyEnv: {}, caMount: "/tmp/ca:/ca:ro", dataMounts: [] });
+  assert.equal(args[args.indexOf("--tmpfs") + 1], "/tmp:mode=1777,size=256m");
+});
