@@ -1,0 +1,21 @@
+import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { launch, makeSandbox, npxLog, refusalLine, rmFixtureSync } from "./launcherfixture.mjs";
+
+export { launch, npxLog, refusalLine, rmFixtureSync };
+
+export function setEnv(dir, envContent) {
+  const f = join(dir, ".sandcastle", ".env");
+  if (envContent === null) rmSync(f, { force: true });
+  else if (envContent !== undefined) writeFileSync(f, envContent);
+  if (existsSync(f)) chmodSync(f, 0o600);
+}
+
+export function sandbox(envContent, store = {}) {
+  const dir = makeSandbox({ prefix: "keygate", store });
+  setEnv(dir, envContent);
+  return dir;
+}
+
+export const scrubbed = (s) => s.replace(/\x1b\[[0-9;]*m/g, "");
+export const dockerLog = (dir) => (existsSync(join(dir, "docker.log")) ? readFileSync(join(dir, "docker.log"), "utf8") : "");
