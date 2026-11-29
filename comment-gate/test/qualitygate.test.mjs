@@ -4,10 +4,8 @@
  * since #682 it also carries the touched-file floor). The
  * threshold flags live in the mirror's step and in the pre-push hook, which runs
  * the ratchet directly (advisory about environment only, advisory that the floor
- * does not ride it); package.json's `quality` script is the human's one-liner and
- * the CI workflow definition (inert: Actions is usage-blocked)
- * delegates to the mirror instead of restating the argv. This suite holds them to
- * the pinned version and the delegation shape so they cannot drift apart, and
+ * does not ride it); package.json's `quality` script is the human's one-liner. This suite holds them to
+ * the same threshold so they cannot drift apart, and
  * pins the properties the hook's skip path promises.
  */
 import { test } from "node:test";
@@ -16,7 +14,6 @@ import { readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
-const WORKFLOW = join(ROOT, ".github", "workflows", "quality-gate.yml");
 const HOOK = join(ROOT, ".githooks", "pre-push");
 const PACKAGE = join(ROOT, "package.json");
 const MIRROR = join(ROOT, ".github", "scripts", "verify-local.sh");
@@ -27,8 +24,7 @@ const BOUNDARY = join(ROOT, "afk-run", "src", "afksync", "afksync-shape.mjs");
 const read = (path) => readFileSync(path, "utf8");
 const FLAGS = ["--fail-on worsened", "--fail-at high"];
 
-test("#682: the invocations carry the same threshold, and CI delegates to the mirror instead of restating it", () => {
-  const workflow = read(WORKFLOW);
+test("#682: the hook and the quality script carry the same threshold", () => {
   const hook = read(HOOK);
   const script = JSON.parse(read(PACKAGE)).scripts.quality;
   assert.ok(script, "package.json must carry a `quality` script");
@@ -40,26 +36,6 @@ test("#682: the invocations carry the same threshold, and CI delegates to the mi
       assert.ok(text.includes(flag.split(" ")[1]) && text.includes(flag.split(" ")[0]), `${where} must carry ${flag}`);
     }
   }
-  assert.ok(!/--fail-on/.test(workflow), "quality-gate.yml must not restate the threshold — the flags live in the mirror's health step, so CI and the local gate cannot drift");
-  assert.match(workflow, /bash \.github\/scripts\/verify-local\.sh --only health --strict/, "CI runs the mirror's health step strict — one executor for the ratchet and the touched-file floor");
-  assert.match(workflow, /VERIFY_BASE:\s*\$\{\{ steps\.range\.outputs\.base \}\}/, "CI hands the resolved range's base to the mirror");
-  assert.match(workflow, /VERIFY_HEAD: HEAD/, "and its head is the checked-out push");
-});
-
-test("the workflow carries no repowise version literal and derives it from the image template", () => {
-  const workflow = read(WORKFLOW);
-  assert.doesNotMatch(workflow, /REPOWISE_VERSION/, "the workflow must not declare a second pin");
-  assert.doesNotMatch(workflow, /repowise==\d/, "the workflow must carry no version literal for the tool");
-  assert.match(workflow, /source bin\/lib\/repowisepin\.sh/, "the install step derives the pin through the extractor");
-  assert.match(workflow, /\[\[ "\$RW" =~ \^\[0-9\]\+/, "a garbled derivation must fail the step before pip runs");
-});
-
-test("CI installs the pinned tool and gates pull requests and pushes", () => {
-  const workflow = read(WORKFLOW);
-  assert.match(workflow, /^on:\n  pull_request:/m, "pull requests are the primary gate");
-  assert.match(workflow, /python -m pip install[^\n]*"repowise==\$RW"/, "the pinned install must be the only way repowise enters CI");
-  assert.ok(workflow.includes("fetch-depth: 0"), "the base revision must be fetchable for the range comparison");
-  assert.match(workflow, /verify-local\.sh --only health --strict/, "CI's verdict is the mirror's verdict — the GitHub-annotation format was dropped with the delegation (#682), the findings land in the run log");
 });
 
 test("a skipped local gate is never silent, and a red one blocks", () => {

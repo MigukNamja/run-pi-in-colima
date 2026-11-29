@@ -37,15 +37,11 @@ export const SHELL_EXEMPT = new Map([
   ],
   [
     ".github/scripts/suite-log-verdict.sh",
-    "the suite log verdict the mirror and the CI job both read; executed by test/suitelogverdict paths across citestjob, citripwire, domainmap, pushgate and verifylocal",
-  ],
-  [
-    ".github/scripts/main-red-tripwire.sh",
-    "the main-red tripwire the mirror runs; executed by .github/scripts/test/citripwire.test.mjs",
+    "the suite log verdict the mirror reads; executed by test/suitelogverdict paths across citestjob, domainmap, pushgate and verifylocal",
   ],
   [
     ".github/scripts/straggler-close.sh",
-    "the straggler closer the boundary's close path runs; executed by .github/scripts/test/straggler.test.mjs, citripwire and commitmsg",
+    "the straggler closer the boundary's close path runs; executed by .github/scripts/test/straggler.test.mjs and commitmsg",
   ],
 ]);
 

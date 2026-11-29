@@ -71,9 +71,9 @@ fi
 
 # nocomments gate: banned comment syntax on lines this commit adds.
 # Same marker discipline as the gitleaks gate — manual terminal commits are
-# exempt; .github/workflows/comment-gate.yml is the CI floor. Runs after the
+# exempt; the pre-push gate is the floor. Runs after the
 # gitleaks missing-binary branch above (environment errors surface first;
-# a machine without gitleaks gets comment enforcement from CI, not this
+# a machine without gitleaks gets comment enforcement from the pre-push gate, not this
 # hook) and before the exec below (that line replaces this process).
 # Fail-closed: a missing node or script blocks the commit rather than
 # passing it.

@@ -5,7 +5,7 @@ VL_DIR="${BASH_SOURCE[0]%/*}"
 [ "$VL_DIR" = "${BASH_SOURCE[0]}" ] && VL_DIR=.
 VL_DIR="$(cd "$VL_DIR" && pwd)"
 
-STEPS=(deps comments secrets assertions docscope workflows health ccn filelength prefixgroup depgraph reachability complexity suite runpath soft)
+STEPS=(deps comments secrets assertions docscope health ccn filelength prefixgroup depgraph reachability complexity suite runpath soft)
 ONLY=()
 LIST=0
 STRICT=0
@@ -94,7 +94,6 @@ dispatch() {
     secrets) step_secrets ;;
     assertions) step_assertions ;;
     docscope) step_docscope ;;
-    workflows) step_workflows ;;
     *) dispatch_shape "$1" ;;
   esac
 }
@@ -201,5 +200,5 @@ fi
 if [ "${#SKIPPED[@]}" -gt 0 ]; then
   printf '   skipped: %s (install the tool to cover them)\n' "${SKIPPED[*]}"
 fi
-printf '   local only — GitHub Actions is usage-blocked here, so this IS the executor; the macOS divergences still need a Mac\n'
+printf '   local only — the hooks and this script are the executor; the macOS divergences still need a Mac\n'
 exit 0

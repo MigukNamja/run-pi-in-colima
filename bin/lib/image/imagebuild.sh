@@ -44,7 +44,6 @@ image_smoke_afk() {
     test -f .repowise/config.yaml || exit 8
   ' || { printf 'ERROR: repowise smoke failed in %s (version mismatch=6, offline init=8) — inspect: docker run --rm --network none --entrypoint sh %s\n' "$img" "$img" >&2; exit 1; }
   printf '==> repowise smoke passed (pinned repowise on PATH, init builds its index with no network).\n'
-  smoke_actionlint "$img"
 }
 
 image_refuse_build() {

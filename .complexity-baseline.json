@@ -105,7 +105,7 @@
         "loc_per_fn": 9
       },
       "imagebuild": {
-        "loc_per_fn": 20
+        "loc_per_fn": 19
       },
       "init-repo": {
         "loc_per_fn": 149
@@ -261,7 +261,7 @@
         "loc": 12
       },
       "smoke": {
-        "loc_per_fn": 8
+        "loc_per_fn": 6
       },
       "stage": {
         "loc_per_fn": 21

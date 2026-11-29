@@ -135,25 +135,8 @@ RUN set -e; \
     RW_ACTUAL="$(repowise --version 2>&1)"; \
     case "$RW_ACTUAL" in *"version ${RW_VERSION}"*) ;; *) echo "repowise version mismatch: expected ${RW_VERSION}, got ${RW_ACTUAL}" >&2; exit 1 ;; esac
 
-RUN set -e; \
-    case "$(uname -m)" in \
-      x86_64) AL_ARCH=amd64; AL_SHA256=023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757 ;; \
-      aarch64|arm64) AL_ARCH=arm64; AL_SHA256=401942f9c24ed71e4fe71b76c7d638f66d8633575c4016efd2977ce7c28317d0 ;; \
-      *) echo "unsupported architecture for the actionlint install: $(uname -m)" >&2; exit 1 ;; \
-    esac; \
-    AL_VERSION=1.7.7; \
-    AL_ASSET="actionlint_${AL_VERSION}_linux_${AL_ARCH}.tar.gz"; \
-    curl -fsSL -o /tmp/actionlint.tgz \
-      "https://github.com/rhysd/actionlint/releases/download/v${AL_VERSION}/${AL_ASSET}"; \
-    printf '%s  %s\n' "$AL_SHA256" /tmp/actionlint.tgz | sha256sum -c -; \
-    tar -xzf /tmp/actionlint.tgz -C /tmp actionlint; \
-    install -m 0755 /tmp/actionlint /usr/local/bin/actionlint; \
-    rm -f /tmp/actionlint.tgz /tmp/actionlint; \
-    AL_ACTUAL="$(actionlint --version 2>&1)"; \
-    case "$AL_ACTUAL" in *"${AL_VERSION}"*) ;; *) echo "actionlint version mismatch: expected ${AL_VERSION}, got ${AL_ACTUAL}" >&2; exit 1 ;; esac
-
-RUN command -v gitleaks actionlint repowise >/dev/null \
-  || { echo "image tool census broken: gitleaks, actionlint and repowise must all resolve on PATH" >&2; exit 1; }
+RUN command -v gitleaks repowise >/dev/null \
+  || { echo "image tool census broken: gitleaks and repowise must all resolve on PATH" >&2; exit 1; }
 
 ARG AGENT_UID=1000
 ARG AGENT_GID=1000

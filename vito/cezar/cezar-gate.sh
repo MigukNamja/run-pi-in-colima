@@ -85,7 +85,7 @@ new_failures() {
 steps_new_failing() {
   local step bad=""
   for step in $(grep -a '^   failed:' tmp/wholetree-out.txt | head -1 | cut -d: -f2); do
-    case "$step" in suite|runpath) continue ;; workflows) command -v actionlint > /dev/null 2>&1 || continue ;; esac
+    case "$step" in suite|runpath) continue ;; esac
     grep -qx "$step" tmp/step-baseline.txt 2>/dev/null && continue
     bad="$bad $step"
   done

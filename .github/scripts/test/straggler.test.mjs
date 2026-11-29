@@ -7,7 +7,6 @@ import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const SCRIPT = join(ROOT, ".github", "scripts", "straggler-close.sh");
-const WORKFLOWS = join(ROOT, ".github", "workflows");
 
 function makeRepo() {
   const dir = mkdtempSync(join(tmpdir(), "straggler-"));
@@ -291,16 +290,4 @@ test("#631 straggler: a list the gate refuses never attributes — a bare entry 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test("#260 straggler workflow: push-to-main trigger, issues:write on the default token, never fails the run", () => {
-  const names = readdirSync(WORKFLOWS).sort();
-  assert.ok(names.includes("straggler-close.yml"), "the workflow file exists");
-  const yml = readFileSync(join(WORKFLOWS, "straggler-close.yml"), "utf8");
-  assert.match(yml, /^on:\s*\n\s+push:\s*\n\s+branches: \[main\]/m, "the trigger is a push to main only");
-  assert.match(yml, /issues: write/, "closing issues needs issues:write");
-  assert.match(yml, /continue-on-error: true/, "bookkeeping must never redden a green push (the #196 rule)");
-  assert.match(yml, /GH_TOKEN: \$\{\{ github\.token \}\}/, "the default token — no PAT, no new secrets (the tripwire's token posture)");
-  assert.match(yml, /straggler-close\.sh "\$\{\{ github\.event\.before \}\}" "\$\{\{ github\.sha \}\}"/, "the scan range is wired from the push event");
-  assert.match(yml, /fetch-depth: 0/, "the range must resolve for a many-commit push");
 });

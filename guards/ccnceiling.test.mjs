@@ -22,7 +22,7 @@ const git = (args, cwd = ROOT) => spawnSync("git", args, { cwd, encoding: "utf8"
 
 test("every prose statement of the CCN ceiling names the constant's value", () => {
   const { ccn } = ceilings();
-  for (const file of ["docs/architecture/gates.md", ".github/workflows/test.yml", ".github/scripts/verifylocallib/usage.txt"]) {
+  for (const file of ["docs/architecture/gates.md", ".github/scripts/verifylocallib/usage.txt"]) {
     const text = file.endsWith("gates.md") ? read(file).split("\n").find((l) => l.startsWith("| `ccn` |")) : read(file);
     const found = [...text.matchAll(/CCN (\d+)/g)].map((m) => Number(m[1]));
     assert.ok(found.length > 0, `${file} no longer states the ceiling — the pin has nothing to hold`);

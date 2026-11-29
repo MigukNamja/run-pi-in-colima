@@ -1,5 +1,5 @@
 /**
- * Seam: with GitHub Actions usage-blocked (#413, #416) the push is the repo's
+ * Seam: with no hosted CI (#413, #416, #1197) the push is the repo's
  * enforcement boundary. .githooks/pre-push delegates to
  * .github/scripts/verify-local.sh --strict for the comment gate, the secret
  * scan, the complexity baseline and the change-scoped suite, for every
