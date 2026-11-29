@@ -33,6 +33,16 @@ gate_tmp_usable() {
   mkdir -p "$1" 2>/dev/null && [ -w "$1" ]
 }
 
+gate_tmp_roomy() {
+  local free
+  gate_tmp_usable "$1" || return 1
+  free="$(df -Pk "$1" 2>/dev/null | awk 'NR==2{print $4}')"
+  case "$free" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$free" -ge "${CEZAR_GATE_MIN_KB:-1048576}" ] && return 0
+  rmdir "$1" 2>/dev/null
+  return 1
+}
+
 gate_tmp() {
   [ -n "${CEZAR_GATE_TMP_RESOLVED:-}" ] && { printf '%s\n' "$CEZAR_GATE_TMP_RESOLVED"; return 0; }
   local name cand
@@ -45,16 +55,22 @@ gate_tmp() {
   for cand in "${XDG_CACHE_HOME:+$XDG_CACHE_HOME/cezar-gate/$name}" "${HOME:+$HOME/.cache/cezar-gate/$name}" "${TMPDIR:+$TMPDIR/cezar-gate/$name}"; do
     [ -n "$cand" ] || continue
     case "$cand/" in "$PWD"/*) continue ;; esac
-    gate_tmp_usable "$cand" && { printf '%s\n' "$cand"; return 0; }
+    gate_tmp_roomy "$cand" && { printf '%s\n' "$cand"; return 0; }
   done
-  cand="$(mktemp -d 2>/dev/null)" && gate_tmp_usable "$cand" && { printf '%s\n' "$cand"; return 0; }
-  printf '%s\n' "cezar-gate: no writable scratch directory outside the worktree (tried XDG_CACHE_HOME, \$HOME/.cache, TMPDIR, mktemp); set CEZAR_GATE_TMP" >&2
+  cand="$(mktemp -d 2>/dev/null)" && gate_tmp_roomy "$cand" && { printf '%s\n' "$cand"; return 0; }
+  printf '%s\n' "cezar-gate: no writable scratch directory with at least ${CEZAR_GATE_MIN_KB:-1048576}KB free outside the worktree (tried XDG_CACHE_HOME, \$HOME/.cache, TMPDIR, mktemp); set CEZAR_GATE_TMP" >&2
   return 2
 }
 
 require_gate_tmp() {
   CEZAR_GATE_TMP_RESOLVED="$(gate_tmp)" || exit 2
   export CEZAR_GATE_TMP_RESOLVED
+  trap -p EXIT | grep -q disarm_marker || trap gate_cleanup EXIT
+}
+
+gate_cleanup() {
+  [ -z "${CEZAR_GATE_TMP:-}" ] && [ -n "${CEZAR_GATE_TMP_RESOLVED:-}" ] && rm -rf "$CEZAR_GATE_TMP_RESOLVED"
+  return 0
 }
 
 run_step() {
@@ -83,6 +99,7 @@ arm_marker() {
 }
 
 disarm_marker() {
+  gate_cleanup
   [ "${ENV_KEEP:-0}" = 1 ] || rm -f "$ENV_MARKER"
 }
 
