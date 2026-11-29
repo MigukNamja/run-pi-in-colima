@@ -196,9 +196,11 @@ wholetree() {
 coverage_capture() {
   local src globs=() g
   src="$(trusted_src)"
+  local mod="$src/afksync/afksync-suitecfg.mjs"
+  [ -f "$mod" ] || { printf '%s\n' "cezar-gate: gate imports $mod, absent from the fork-point tree $src" >&2; exit 2; }
   while IFS= read -r g; do
     globs+=("$g")
-  done < <(node --input-type=module -e 'import { COVERAGE_CAPTURE_GLOBS as g } from "./'"$src"'/afksync/afksync-suitecfg.mjs"; console.log(g.join("\n"))')
+  done < <(node --input-type=module -e 'import { COVERAGE_CAPTURE_GLOBS as g } from "./'"$mod"'"; console.log(g.join("\n"))')
   [ "${#globs[@]}" -gt 0 ] || { printf '%s\n' "cezar-gate: no suite globs read from $src" >&2; exit 2; }
   rm -rf coverage
   mkdir -p coverage/v8
