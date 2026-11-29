@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, rmSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
@@ -42,7 +42,9 @@ export function sandboxRoot() {
   }
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
   cpSync(join(ROOT, "bin", "lib", "image", "pimirror.sh"), join(dir, "bin", "lib", "image", "pimirror.sh"));
-  cpSync(join(ROOT, "bin", "lib", "image", "pimirrorlib"), join(dir, "bin", "lib", "image", "pimirrorlib"), { recursive: true });
+  const lib = join(dir, "bin", "lib", "image", "pimirrorlib");
+  rmSync(lib, { recursive: true, force: true });
+  cpSync(join(ROOT, "bin", "lib", "image", "pimirrorlib"), lib, { recursive: true, filter: () => true });
   return dir;
 }
 

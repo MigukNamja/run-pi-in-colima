@@ -19,7 +19,7 @@ function fixture(verifyBody) {
 }
 
 function scoped(root, env = {}) {
-  return spawnSync("bash", ["vito/cezar/cezar-gate.sh", "scoped"], { cwd: root, encoding: "utf8", env: { ...process.env, ...env } });
+  return spawnSync("bash", ["vito/cezar/cezar-gate.sh", "scoped"], { cwd: root, encoding: "utf8", env: { ...process.env, CEZAR_GATE_TMP: join(root, "gate-scratch"), CEZAR_GATE_TMP_RESOLVED: "", ...env } });
 }
 
 function fullDisk(root) {
@@ -100,4 +100,40 @@ test("the verify TMPDIR lives outside the worktree, so recursive cpSync and trac
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(readFileSync(join(root, "seen-tmpdir"), "utf8").trim(), gateTmp);
   assert.ok(!existsSync(join(root, "tmp/gate-tmp")));
+});
+
+test("an unwritable gate directory refuses loudly with exit 2 and runs no step", () => {
+  const root = fixture(LIST + 'touch "$PWD/tmp/step-ran"; exit 0\n');
+  writeFileSync(join(root, "blocker"), "");
+  const r = scoped(root, { CEZAR_GATE_TMP: join(root, "blocker/dir") });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /CEZAR_GATE_TMP=.* is not writable/);
+  assert.ok(!existsSync(join(root, "tmp/step-ran")));
+  assert.ok(!marker(root));
+});
+
+test("an unwritable HOME falls back to TMPDIR outside the worktree and runs the steps there", () => {
+  const root = fixture(LIST + 'echo "$TMPDIR" > "$PWD/tmp/seen.txt"; exit 0\n');
+  writeFileSync(join(root, "blocker"), "");
+  const scratch = mkdtempSync(join(tmpdir(), "cezargate-fb-"));
+  const r = scoped(root, { CEZAR_GATE_TMP: "", XDG_CACHE_HOME: "", HOME: join(root, "blocker"), TMPDIR: scratch });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(readFileSync(join(root, "tmp/seen.txt"), "utf8").startsWith(scratch));
+});
+
+test("a TMPDIR inside the worktree is never chosen as the gate directory", () => {
+  const root = fixture(LIST + 'echo "$TMPDIR" > "$PWD/tmp/seen.txt"; exit 0\n');
+  const inside = join(root, "tmp/gate-tmp");
+  const r = scoped(root, { CEZAR_GATE_TMP: "", XDG_CACHE_HOME: "", HOME: join(root, "blocker"), TMPDIR: inside });
+  assert.ok(!existsSync(join(inside, "cezar-gate")), r.stdout + r.stderr);
+});
+
+test("no writable candidate refuses with exit 2 and runs no step", () => {
+  const root = fixture(LIST + 'touch "$PWD/tmp/step-ran"; exit 0\n');
+  writeFileSync(join(root, "blocker"), "");
+  const bad = join(root, "blocker");
+  const r = scoped(root, { CEZAR_GATE_TMP: "", XDG_CACHE_HOME: "", HOME: bad, TMPDIR: bad });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /no writable scratch directory/);
+  assert.ok(!existsSync(join(root, "tmp/step-ran")));
 });
