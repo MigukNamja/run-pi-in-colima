@@ -39,21 +39,30 @@ gate_tmp_roomy() {
   [ -n "$free" ] && [ "$free" -ge "${CEZAR_GATE_MIN_KB:-2097152}" ]
 }
 
+gate_tmp_pinned() {
+  gate_tmp_usable "$CEZAR_GATE_TMP" || { printf '%s\n' "cezar-gate: CEZAR_GATE_TMP=$CEZAR_GATE_TMP is not writable" >&2; return 2; }
+  printf '%s\n' "$CEZAR_GATE_TMP"
+}
+
+gate_tmp_candidate() {
+  [ -n "$1" ] || return 1
+  case "$1/" in "$PWD"/*) return 1 ;; esac
+  gate_tmp_usable "$1" && gate_tmp_roomy "$1"
+}
+
+gate_tmp_search() {
+  local name="$1" cand
+  for cand in "${XDG_CACHE_HOME:+$XDG_CACHE_HOME/cezar-gate/$name}" "${HOME:+$HOME/.cache/cezar-gate/$name}" "${TMPDIR:+$TMPDIR/cezar-gate/$name}" "/state/tmp/cezar-gate/$name"; do
+    gate_tmp_candidate "$cand" && { printf '%s\n' "$cand"; return 0; }
+  done
+  cand="$(mktemp -d 2>/dev/null)" && gate_tmp_candidate "$cand" && { printf '%s\n' "$cand"; return 0; }
+  return 1
+}
+
 gate_tmp() {
   [ -n "${CEZAR_GATE_TMP_RESOLVED:-}" ] && { printf '%s\n' "$CEZAR_GATE_TMP_RESOLVED"; return 0; }
-  local name cand
-  name="$(basename "$PWD")"
-  if [ -n "${CEZAR_GATE_TMP:-}" ]; then
-    gate_tmp_usable "$CEZAR_GATE_TMP" || { printf '%s\n' "cezar-gate: CEZAR_GATE_TMP=$CEZAR_GATE_TMP is not writable" >&2; return 2; }
-    printf '%s\n' "$CEZAR_GATE_TMP"
-    return 0
-  fi
-  for cand in "${XDG_CACHE_HOME:+$XDG_CACHE_HOME/cezar-gate/$name}" "${HOME:+$HOME/.cache/cezar-gate/$name}" "${TMPDIR:+$TMPDIR/cezar-gate/$name}" "/state/tmp/cezar-gate/$name"; do
-    [ -n "$cand" ] || continue
-    case "$cand/" in "$PWD"/*) continue ;; esac
-    gate_tmp_usable "$cand" && gate_tmp_roomy "$cand" && { printf '%s\n' "$cand"; return 0; }
-  done
-  cand="$(mktemp -d 2>/dev/null)" && gate_tmp_usable "$cand" && gate_tmp_roomy "$cand" && { printf '%s\n' "$cand"; return 0; }
+  [ -z "${CEZAR_GATE_TMP:-}" ] || { gate_tmp_pinned; return; }
+  gate_tmp_search "$(basename "$PWD")" && return 0
   printf '%s\n' "cezar-gate: no writable scratch directory with at least ${CEZAR_GATE_MIN_KB:-2097152}KB free outside the worktree (tried XDG_CACHE_HOME, \$HOME/.cache, TMPDIR, /state/tmp, mktemp); set CEZAR_GATE_TMP" >&2
   return 2
 }
