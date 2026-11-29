@@ -144,7 +144,7 @@ In this repo, `git push` runs `.githooks/pre-push` (layer 4) locally, before any
 - It then runs the repowise health ratchet only if repowise is installed; with no tool it prints the install line and the push proceeds.
 - `git push --no-verify` skips all of it (see the accepted residuals).
 
-In the cezar fork (`.scratch/cezar`, branch `vito`, `MigukNamja/cezar-fork`), `git push` runs nothing locally: `core.hooksPath` is unset, `.git/hooks` holds only `*.sample`, and there is no `.githooks/` or `.husky/`. Its checks are server-side GitHub Actions only (`.github/workflows/ci.yml`, `codeql.yml` and others). This repo's gates do not run on that clone.
+In the cezar fork (`.scratch/cezar`, branch `vito`, `MigukNamja/cezar-fork`), `git push` runs nothing locally: `core.hooksPath` is unset, `.git/hooks` holds only `*.sample`, and there is no `.githooks/` or `.husky/`. Its checks are server-side GitHub Actions only (the `ci` and `codeql` workflows in that repo and others). This repo's gates do not run on that clone.
 
 Porting a pre-push gate to the cezar fork is out of scope here; it is a separate decision and happens in that repo.
 
