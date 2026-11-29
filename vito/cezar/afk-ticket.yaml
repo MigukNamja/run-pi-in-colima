@@ -75,6 +75,11 @@ nodes:
     type: check
     command: 'test -f tmp/environment-failure && echo "environment failure: scoped ran out of disk space or found no scratch space; not a code failure"'
 
+  - id: gateenv
+    name: Environment failure marker (ENOSPC at wholetree or covcapture)
+    type: check
+    command: 'test -f tmp/environment-failure && echo "environment failure: the gate ran out of disk space; not a code failure"'
+
   - id: repairs
     name: Repair budget (REPAIR_BUDGET = 2)
     type: loop
@@ -93,12 +98,12 @@ nodes:
   - id: wholetree
     name: Whole-tree gate
     type: check
-    command: 'out=$(bash vito/cezar/cezar-gate.sh wholetree 2>&1); rc=$?; printf "%s\n" "$out" | tail -n 60; [ $rc -eq 0 ] || echo GATE-FAILED; exit $rc'
+    command: 'out=$(bash vito/cezar/cezar-gate.sh wholetree 2>&1); rc=$?; n=$(printf "%s\n" "$out" | wc -l); if [ $n -le 90 ]; then printf "%s\n" "$out"; else printf "%s\n" "$out" | head -n 30; echo "[... $((n-90)) lines elided ...]"; printf "%s\n" "$out" | tail -n 60; fi; [ $rc -eq 0 ] || echo GATE-FAILED; exit $rc'
 
   - id: covcapture
     name: Coverage capture (suite under V8 coverage, to lcov)
     type: check
-    command: 'out=$(bash vito/cezar/cezar-gate.sh coverage-capture 2>&1); rc=$?; printf "%s\n" "$out" | tail -n 60; [ $rc -eq 0 ] || echo GATE-FAILED; exit $rc'
+    command: 'out=$(bash vito/cezar/cezar-gate.sh coverage-capture 2>&1); rc=$?; n=$(printf "%s\n" "$out" | wc -l); if [ $n -le 90 ]; then printf "%s\n" "$out"; else printf "%s\n" "$out" | head -n 30; echo "[... $((n-90)) lines elided ...]"; printf "%s\n" "$out" | tail -n 60; fi; [ $rc -eq 0 ] || echo GATE-FAILED; exit $rc'
 
   - id: covscore
     name: Changed-line coverage gate
@@ -173,10 +178,12 @@ edges:
   - { from: shape.fail, to: repairs }
   - { from: wholetree.pass, to: covcapture }
   - { from: covcapture.pass, to: covscore }
-  - { from: covcapture.fail, to: repairs }
+  - { from: covcapture.fail, to: gateenv }
   - { from: covscore.pass, to: freeids }
   - { from: covscore.fail, to: repairs }
-  - { from: wholetree.fail, to: repairs }
+  - { from: wholetree.fail, to: gateenv }
+  - { from: gateenv.pass, to: environment }
+  - { from: gateenv.fail, to: repairs }
   - { from: freeids.pass, to: landed }
   - { from: freeids.fail, to: repairs }
   - { from: repairs.repeat, to: fix }

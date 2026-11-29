@@ -166,3 +166,45 @@ test("the gate logs the df of every scratch candidate and the chosen directory t
   assert.match(log, /chosen=.*gate-scratch/);
   assert.match(log, /TMPDIR=.*HOME=/);
 });
+
+function wholetree(root, env = {}) {
+  return spawnSync("bash", ["vito/cezar/cezar-gate.sh", "wholetree"], { cwd: root, encoding: "utf8", env: { ...process.env, CEZAR_GATE_TMP: join(root, "gate-scratch"), CEZAR_GATE_TMP_RESOLVED: "", PATH: `${join(root, "bin")}:${process.env.PATH}`, ...env } });
+}
+
+function npmStub(root, body) {
+  mkdirSync(join(root, "bin"));
+  writeFileSync(join(root, "bin/npm"), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 });
+}
+
+test("an ENOSPC whole-tree failure exits 75 with the marker set", () => {
+  const root = fixture(LIST);
+  npmStub(root, 'echo "ENOSPC: no space left on device, write"; exit 1');
+  const r = wholetree(root, fullDisk(root));
+  assert.equal(r.status, 75, r.stdout + r.stderr);
+  assert.match(r.stderr, /ENVIRONMENT FAILURE/);
+  assert.ok(marker(root));
+});
+
+test("a whole-tree failure on a healthy disk is not an environment failure", () => {
+  const root = fixture(LIST);
+  npmStub(root, 'echo "ENOSPC: no space left on device, write"; exit 1');
+  const r = wholetree(root);
+  assert.notEqual(r.status, 75, r.stdout + r.stderr);
+  assert.ok(!marker(root));
+});
+
+test("afk-ticket sends wholetree.fail and covcapture.fail through the marker check before repairs", () => {
+  const y = readFileSync("vito/cezar/afk-ticket.yaml", "utf8");
+  assert.match(y, /from: wholetree\.fail, to: gateenv/);
+  assert.match(y, /from: covcapture\.fail, to: gateenv/);
+  assert.match(y, /from: gateenv\.pass, to: environment/);
+  assert.match(y, /from: gateenv\.fail, to: repairs/);
+});
+
+test("the whole-tree and coverage nodes keep the head of long failure output", () => {
+  const y = readFileSync("vito/cezar/afk-ticket.yaml", "utf8");
+  for (const id of ["wholetree", "covcapture"]) {
+    const cmd = y.split(`  - id: ${id}\n`)[1].split("\n  - id:")[0];
+    assert.match(cmd, /head -n/);
+  }
+});
