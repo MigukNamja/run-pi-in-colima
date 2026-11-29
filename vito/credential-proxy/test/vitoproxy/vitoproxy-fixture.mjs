@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { scratchDir } from "../../../../harness/lib/tmpsweep.mjs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import https from "node:https";
 import { mintLeaf } from "../../src/vitoproxy/vitoproxy-leaf.mjs";
@@ -8,7 +8,7 @@ import { mintLeaf } from "../../src/vitoproxy/vitoproxy-leaf.mjs";
 export const HAS_OPENSSL = spawnSync("openssl", ["version"]).status === 0;
 
 export function makeCa() {
-  const dir = mkdtempSync(join(tmpdir(), "vitoca-"));
+  const dir = scratchDir("vitoca-");
   const run = (args) => spawnSync("openssl", args, { cwd: dir, encoding: "utf8" });
   run(["ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", "ca.key"]);
   run(["req", "-new", "-x509", "-key", "ca.key", "-subj", "/CN=vito-test-ca", "-days", "2", "-out", "ca.crt"]);

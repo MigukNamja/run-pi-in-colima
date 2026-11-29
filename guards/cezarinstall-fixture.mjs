@@ -1,5 +1,5 @@
-import { chmodSync, cpSync, symlinkSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, cpSync, symlinkSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { scratchDir } from "../harness/lib/tmpsweep.mjs";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
@@ -22,7 +22,7 @@ function stub(dir, name, body) {
 }
 
 export function makeFixture() {
-  const base = mkdtempSync(join(tmpdir(), "cezarinstall-"));
+  const base = scratchDir("cezarinstall-");
   const target = join(base, "repo");
   const bin = join(base, "bin");
   mkdirSync(bin);
