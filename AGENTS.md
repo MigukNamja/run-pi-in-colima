@@ -59,6 +59,7 @@ Lead with a **plain-language framing** before any options: name the situation in
 ## Agent skills
 
 - **Issue tracker** — GitHub Issues on `MigukNamja/run-pi-in-colima`, via the `gh` CLI. A ticket's commits carry `#<n>: <what changed>` subjects and the launcher's closure parses them. Use `gh issue view #<n> --json title,body,comments` to read. See `docs/agents/issue-tracker.md` for the straggler check and the triage labels.
+- **`GH_HOST` is the proxy route** — never unset or set it; on a remote mismatch pass `-R <repo>`.
 - **Domain docs** — `docs/agents/domain.md`
 - **Prompt prefix cost** — [`docs/agents/prefill.md`](docs/agents/prefill.md#the-lever-table).
 - **Architecture map** — `docs/architecture/domain-map.md` is the entry point. A service folder's `README.md` is authoritative over the map's summary.
