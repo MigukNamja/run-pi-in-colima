@@ -3,15 +3,9 @@
 .github/scripts/test/suiteguard.test.mjs
 .github/scripts/test/suiteheartbeat.test.mjs
 .github/scripts/verify-local.sh
-.github/scripts/verifylocallib/deps.sh
 afk-run/test/humanonly/humanonlywitness.mjs
 afk-run/test/humanonlymounts-docker.acceptance.mjs
 bin/afk.sh
-bin/lib/afkdoctorlib/probe.sh
-bin/lib/afkreportlib/tracker.sh
-bin/lib/afkrunlog.sh
-bin/lib/gitleakspin.sh
-bin/lib/nodedeps.sh
 bin/tui.sh
 harness/fixtures/compatroundtrip/scaffold/.sandcastle/herdr-broker.mjs
 harness/lib/afklivestub.mjs
