@@ -1,0 +1,97 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { cleanFixtureEnv } from "../.github/scripts/suiteclone.mjs";
+
+const SCRIPT = resolve(import.meta.dirname, "..", "scripts", "test-parallel.mjs");
+const SUPERVISOR = resolve(import.meta.dirname, "..", "scripts", "suite-supervisor.py");
+
+const LEAKER = [
+  'import { test } from "node:test";',
+  'import { spawn } from "node:child_process";',
+  'test("leaves a writer", () => {',
+  '  const c = spawn("sh", ["-c", "sleep 1; echo late > $TMPDIR/late.txt"], { detached: true, stdio: "ignore" });',
+  "  c.unref();",
+  "});",
+].join("\n");
+
+const fixture = (files) => {
+  const dir = mkdtempSync(join(tmpdir(), "supervisor-fx-"));
+  mkdirSync(join(dir, "t"));
+  for (const [n, body] of Object.entries(files)) writeFileSync(join(dir, "t", n), body);
+  return dir;
+};
+
+const run = (dir, base) => {
+  const env = cleanFixtureEnv();
+  delete env.NODE_TEST_CONTEXT;
+  return spawnSync(process.execPath, [SCRIPT, "t/*.test.mjs"], { cwd: dir, env: { ...env, TMPDIR: base, SUITE_IN_CLONE: "1" }, encoding: "utf8", timeout: 120000 });
+};
+
+test("a shard that leaves a detached writer fails the run naming it, keeps the results and reaps only after the join", () => {
+  const dir = fixture({ "a.test.mjs": LEAKER, "b.test.mjs": 'import { test } from "node:test";\ntest("y", () => {});\n' });
+  const base = mkdtempSync(join(tmpdir(), "supervisor-base-"));
+  try {
+    const r = run(dir, base);
+    assert.notEqual(r.status, 0, r.stderr);
+    assert.match(r.stderr, /ORPHAN pid=\d+ start=\d+ cmd=sh -c sleep 1; echo late/);
+    assert.match(r.stdout, /^ok 1 - leaves a writer$/m);
+    assert.match(r.stdout, /^ok 1 - y$/m);
+    assert.deepEqual(readdirSync(base), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("a clean run passes and leaves no entry behind", () => {
+  const dir = fixture({ "a.test.mjs": 'import { test } from "node:test";\ntest("x", () => {});\n', "b.test.mjs": 'import { test } from "node:test";\ntest("y", () => {});\n' });
+  const base = mkdtempSync(join(tmpdir(), "supervisor-base-"));
+  try {
+    const r = run(dir, base);
+    assert.equal(r.status, 0, r.stderr);
+    assert.doesNotMatch(r.stderr, /ORPHAN/);
+    assert.deepEqual(readdirSync(base), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("the supervisor keeps the runner's exit status, not the last reaped process's", () => {
+  const r = spawnSync("python3", [SUPERVISOR, "sh", "-c", "(sleep 0.3 &) ; exit 7"], { encoding: "utf8", timeout: 60000 });
+  assert.equal(r.status, 7);
+  assert.match(r.stderr, /ORPHAN pid=\d+/);
+});
+
+test("the supervisor deletes a registered dir only after every descendant is gone", () => {
+  const base = mkdtempSync(join(tmpdir(), "supervisor-reap-"));
+  const probe = join(base, "dir");
+  try {
+    const script = `mkdir ${probe}; echo ${probe} >> "$SUITE_SUPERVISOR_MANIFEST"; exit 0`;
+    const r = spawnSync("python3", [SUPERVISOR, "sh", "-c", script], { encoding: "utf8", timeout: 60000 });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(existsSync(probe), false);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("without python3 the runner refuses, and the opt-out labels the run unsupervised", () => {
+  const dir = fixture({ "a.test.mjs": 'import { test } from "node:test";\ntest("x", () => {});\n', "b.test.mjs": 'import { test } from "node:test";\ntest("y", () => {});\n' });
+  try {
+    const env = { ...cleanFixtureEnv(), PATH: "", SUITE_IN_CLONE: "1" };
+    delete env.NODE_TEST_CONTEXT;
+    const refused = spawnSync(process.execPath, [SCRIPT, "t/*.test.mjs"], { cwd: dir, env, encoding: "utf8", timeout: 60000 });
+    assert.equal(refused.status, 3);
+    assert.match(refused.stderr, /refusing to run the suite without a process supervisor/);
+    const optOut = spawnSync(process.execPath, [SCRIPT, "t/*.test.mjs"], { cwd: dir, env: { ...env, SUITE_UNSUPERVISED: "1" }, encoding: "utf8", timeout: 60000 });
+    assert.equal(optOut.status, 0, optOut.stderr);
+    assert.match(optOut.stderr, /UNSUPERVISED run/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

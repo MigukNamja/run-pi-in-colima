@@ -10,6 +10,7 @@ import { killGroups, reapOnSignals } from "../.github/scripts/suite-procgroup.mj
 import { makeSockRoot, SOCK_ROOT_ENV } from "../harness/lib/sockroot.mjs";
 import { driftRefusal, drift, snapshot } from "../.github/scripts/domainslib/repodrift.mjs";
 import { leakLine, makeSuiteTmp, reapSuiteTmp } from "../.github/scripts/suite-tmpdir.mjs";
+import { childEnv, isSupervised, register, superviseOrContinue } from "../.github/scripts/suite-supervise.mjs";
 import { denyChildEnv, denyPlan, droppedKeysLine, unavailableLine, wrapArgv } from "../.github/scripts/egress-deny.mjs";
 
 let denyMemo = null;
@@ -31,6 +32,10 @@ const watchdogMs = () => {
   const raw = Number(process.env.SUITE_WATCHDOG_MS);
   return Number.isInteger(raw) && raw > 0 ? raw : WATCHDOG_MS;
 };
+
+const supervisedRc = await superviseOrContinue([process.argv[1], ...process.argv.slice(2)]);
+if (supervisedRc !== null) process.exit(supervisedRc);
+const supervised = isSupervised();
 
 if (!process.env[IN_CLONE_ENV] && isRepoRoot(process.cwd())) {
   process.exit(await runInClone(process.cwd(), process.argv.slice(1)));
@@ -88,15 +93,19 @@ const recorder = startRecorder(telemetry, { shardA: shardA.length, shardB: shard
 const suiteTmp = makeSuiteTmp();
 const ownsSockRoot = !process.env[SOCK_ROOT_ENV];
 const sockRoot = ownsSockRoot ? makeSockRoot() : process.env[SOCK_ROOT_ENV];
+if (supervised) {
+  register(suiteTmp);
+  if (ownsSockRoot) register(sockRoot);
+}
 
 const runShard = (g, name) => {
-  const env = { ...process.env, TMPDIR: suiteTmp, [SOCK_ROOT_ENV]: sockRoot };
+  const env = { ...childEnv(process.env), TMPDIR: suiteTmp, [SOCK_ROOT_ENV]: sockRoot };
   delete env.NODE_TEST_CONTEXT;
   delete env.NODE_V8_COVERAGE;
   env.NODE_OPTIONS = withFileTrace(guardNodeOptions((env.NODE_OPTIONS || "").replace(NODE_OPTIONS_REPORTER_RE, "").trim()), telemetry);
   const plan = suiteDenyPlan();
   const wrapped = wrapArgv([process.execPath, "--test", deadlineFlag(), `--test-concurrency=${shardConcurrency}`, ...(telemetry ? reporterArgs(telemetry, name) : ["--test-reporter=tap"]), ...extra.filter((a) => a !== "--test-reporter=tap"), ...g], plan, env);
-  return spawn(wrapped[0], wrapped.slice(1), { stdio: ["ignore", "pipe", "pipe"], env: denyChildEnv(plan, env), detached: true });
+  return spawn(wrapped[0], wrapped.slice(1), { stdio: ["ignore", "pipe", "pipe"], env: denyChildEnv(plan, env) });
 };
 
 const driftBefore = snapshot(process.cwd());
@@ -154,7 +163,7 @@ const watchdog = setTimeout(() => {
 watchdog.unref();
 
 const reapRoots = () =>
-  [suiteTmp, ownsSockRoot ? sockRoot : null]
+  supervised ? "" : [suiteTmp, ownsSockRoot ? sockRoot : null]
     .filter(Boolean)
     .map((dir) => leakLine(reapSuiteTmp(dir)))
     .filter(Boolean)
