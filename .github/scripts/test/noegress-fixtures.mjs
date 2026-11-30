@@ -10,14 +10,16 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { sockDir } from "../../../harness/lib/sockroot.mjs";
 import { guardHookPath } from "../../../.github/scripts/suite-guard.mjs";
 
 const runFixture = (name, source, envExtra = {}) => {
   const dir = mkdtempSync(join(tmpdir(), "noegress-"));
+  const socks = sockDir("egsock-");
   try {
     const file = join(dir, name);
     writeFileSync(file, source);
-    const env = { ...process.env, ...envExtra };
+    const env = { ...process.env, EGRESS_SOCK_DIR: socks, ...envExtra };
     delete env.NODE_OPTIONS;
     env.NODE_OPTIONS = `--require ${guardHookPath()}`;
     const started = Date.now();
@@ -25,6 +27,7 @@ const runFixture = (name, source, envExtra = {}) => {
     return { status: r.status, signal: r.signal, stdout: r.stdout ?? "", stderr: r.stderr ?? "", elapsedMs: Date.now() - started };
   } finally {
     rmSync(dir, { recursive: true, force: true });
+    rmSync(socks, { recursive: true, force: true });
   }
 };
 
@@ -63,8 +66,6 @@ const LOOPBACK_FIXTURE = `
 const net = require("node:net");
 const dns = require("node:dns");
 const http = require("node:http");
-const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const listenPort = (server, options) => new Promise((resolve, reject) => {
   server.once("error", reject);
@@ -105,10 +106,10 @@ const main = async () => {
     dns.lookup("localhost", (err, address) => (err ? reject(err) : resolve(address)));
   }));
   await step("unix-socket", async () => {
-    const sockPath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "egsock-")), "guard.sock");
+    const sockPath = path.join(process.env.EGRESS_SOCK_DIR, "guard.sock");
     const u = rawServer(httpHello);
     await new Promise((resolve, reject) => { u.once("error", reject); u.listen(sockPath, resolve); });
-    try { await dial({ path: sockPath }); } finally { u.close(); fs.rmSync(path.dirname(sockPath), { recursive: true, force: true }); }
+    try { await dial({ path: sockPath }); } finally { u.close(); }
   });
   tcpServer.close();
   tcpServer6.close();
