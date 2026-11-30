@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$SCRIPT_DIR/lib/gate-common.sh"
+cd "${CEZAR_ROOT:-$SCRIPT_DIR/../..}"
 
 usage() {
   printf '%s\n' "usage: bash vito/cezar/cezar-repair.sh snapshot|progress|context" >&2
@@ -44,12 +46,14 @@ buckets() {
   for f in tmp/wholetree-out.txt tmp/capture-out.txt; do
     [ -f "$f" ] || continue
     grep -aE '^ *(not ok|FAIL)|^   failed:|Error|EACCES|EPERM|ENOSPC|noexec|Permission denied' "$f" || true
-  done | sed -E 's#(/[^ /:]+){2,}#<path>#g; s/[0-9]+/N/g' | sort | uniq -c | sort -rn | head -n 15
+  done | grep -avE "^ *(FAIL|failed:) +($(tolerated_pattern))( |$)" | sed -E 's#(/[^ /:]+){2,}#<path>#g; s/[0-9]+/N/g' | sort | uniq -c | sort -rn | head -n 15
 }
 
 context() {
   echo "environment fingerprint:"
   fingerprint
+  echo "gate failure records (the gate's own account of why it refused):"
+  cat tmp/gate-failure.*.txt 2>/dev/null || echo "(none)"
   echo "failure signatures (count, signature):"
   buckets
 }

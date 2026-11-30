@@ -40,6 +40,9 @@ check_scripts() {
   local f
   check_file "$TARGET/vito/cezar/cezar-gate.sh" exec
   check_file "$TARGET/vito/cezar/cezar-repair.sh" exec
+  check_file "$TARGET/vito/cezar/lib/gate-common.sh"
+  check_file "$TARGET/vito/cezar/lib/gate-preflight.sh"
+  check_file "$TARGET/vito/cezar/lib/gate-env.sh"
   if [ -d "$TARGET/.github/scripts" ]; then
     rep ok script ".github/scripts/"
   else

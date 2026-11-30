@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$SCRIPT_DIR/lib/gate-common.sh"
+. "$SCRIPT_DIR/lib/gate-preflight.sh"
+. "$SCRIPT_DIR/lib/gate-env.sh"
+cd "${CEZAR_ROOT:-$SCRIPT_DIR/../..}"
 
 usage() {
-  printf '%s\n' "usage: bash vito/cezar/cezar-gate.sh scoped|scoped-baseline|suite-baseline|wholetree|coverage-capture|coverage-score" >&2
+  printf '%s\n' "usage: bash vito/cezar/cezar-gate.sh scoped|scoped-baseline|suite-baseline|wholetree|coverage-capture|coverage-score|preflight|errored" >&2
   exit 2
 }
 
@@ -17,7 +21,7 @@ trusted_src() {
 }
 
 fork_point() {
-  [ -s tmp/fork.sha ] || { printf '%s\n' "cezar-gate: tmp/fork.sha is missing; the deps check writes it" >&2; exit 2; }
+  [ -s tmp/fork.sha ] || gate_die 2 "cezar-gate: tmp/fork.sha is missing; the deps check writes it"
   cat tmp/fork.sha
 }
 
@@ -76,13 +80,14 @@ gate_tmp_report() {
 
 require_gate_tmp() {
   [ -z "${CEZAR_GATE_TMP_RESOLVED:-}" ] && GATE_OWNS_TMP=1
-  CEZAR_GATE_TMP_RESOLVED="$(gate_tmp)" || { gate_tmp_report refused; ENV_KEEP=1; exit 2; }
+  CEZAR_GATE_TMP_RESOLVED="$(gate_tmp)" || { gate_tmp_report refused; ENV_KEEP=1; GATE_REASON="no writable scratch directory with enough free space (see tmp/gate-scratch.log)"; exit 2; }
   gate_tmp_report chose
   export CEZAR_GATE_TMP_RESOLVED
   trap -p EXIT | grep -q disarm_marker || trap gate_cleanup EXIT
 }
 
 gate_cleanup() {
+  gate_failure_record "$?"
   [ "${GATE_OWNS_TMP:-0}" = 1 ] && [ -z "${CEZAR_GATE_TMP:-}" ] && [ -n "${CEZAR_GATE_TMP_RESOLVED:-}" ] && rm -rf "$CEZAR_GATE_TMP_RESOLVED"
   return 0
 }
@@ -108,57 +113,13 @@ scoped_baseline() {
 ENV_MARKER=tmp/environment-failure
 
 arm_marker() {
-  mkdir -p tmp && : > "$ENV_MARKER" || { printf '%s\n' "cezar-gate: cannot create $ENV_MARKER" >&2; exit 2; }
+  mkdir -p tmp && : > "$ENV_MARKER" || gate_die 2 "cezar-gate: cannot create $ENV_MARKER"
   trap disarm_marker EXIT
 }
 
 disarm_marker() {
   gate_cleanup
   [ "${ENV_KEEP:-0}" = 1 ] || rm -f "$ENV_MARKER"
-}
-
-probe_full() {
-  head -c 65536 /dev/zero > "$1" 2>/dev/null && { rm -f "$1"; return 1; }
-  rm -f "$1" 2>/dev/null
-  return 0
-}
-
-gate_disk_full() {
-  local dir
-  [ -n "${CEZAR_GATE_PROBE:-}" ] && { probe_full "$CEZAR_GATE_PROBE"; return; }
-  for dir in "$(gate_tmp)" "${TMPDIR:-}" "$(node -p 'require("os").tmpdir()' 2>/dev/null)"; do
-    [ -n "$dir" ] && [ -d "$dir" ] || continue
-    probe_full "$dir/.probe.$$" && return 0
-  done
-  return 1
-}
-
-abort_on_env_exit() {
-  [ "$2" -eq 75 ] || return 0
-  ENV_KEEP=1
-  printf '%s\n' "cezar-gate: ENVIRONMENT FAILURE: step $1 reported no usable temp directory (exit 75); not a code failure, do not repair" >&2
-  exit 75
-}
-
-abort_on_enospc() {
-  printf '%s\n' "$2" | grep -qaiE 'ENOSPC|no space left on device' || return 0
-  gate_disk_full || return 0
-  ENV_KEEP=1
-  printf '%s\n' "cezar-gate: ENVIRONMENT FAILURE: step $1 ran out of disk space (ENOSPC); not a code failure, do not repair" >&2
-  exit 75
-}
-
-abort_on_deadline() {
-  local line domain secs done
-  line="$(printf '%s\n' "$2" | grep -aE '^ *FAIL .* — exceeded [0-9]+s' | head -1 || true)"
-  [ -n "$line" ] || return 0
-  domain="$(printf '%s\n' "$line" | sed -E 's/^ *FAIL ([^ ]+) — exceeded.*/\1/')"
-  secs="$(printf '%s\n' "$line" | sed -E 's/.*exceeded ([0-9]+)s.*/\1/')"
-  done="$(printf '%s\n' "$2" | grep -acE '^ *(not )?ok ' || true)"
-  ENV_KEEP=1
-  printf '%s\n' "suite-deadline: domain $domain" > "$ENV_MARKER"
-  printf '%s\n' "cezar-gate: ENVIRONMENT FAILURE: step $1 domain $domain was killed at its ${secs}s deadline after ${done} tests completed; the baseline comparison was not possible; not a code failure, do not repair" >&2
-  exit 75
 }
 
 keep_suite_logs() {
@@ -177,8 +138,9 @@ scoped() {
   local base step out rc failed=0
   arm_marker
   require_gate_tmp
+  preflight
   base="$(fork_point)"
-  [ -f tmp/step-baseline.txt ] || { printf '%s\n' "cezar-gate: tmp/step-baseline.txt is missing; the baseline check writes it" >&2; exit 2; }
+  [ -f tmp/step-baseline.txt ] || gate_die 2 "cezar-gate: tmp/step-baseline.txt is missing; the baseline check writes it"
   for step in $(verify_steps); do
     [ "$step" = runpath ] && continue
     rc=0
@@ -196,7 +158,7 @@ scoped() {
       printf '%s\n' "step $step was already failing at the fork point; not counted"
       continue
     fi
-    printf '%s\n' "step $step failed"
+    gate_finding "step $step failed" || true
     failed=1
   done
   return "$failed"
@@ -207,11 +169,12 @@ titles() {
 }
 
 new_failures() {
-  [ -f tmp/suite-baseline.txt ] || { printf '%s\n' "cezar-gate: tmp/suite-baseline.txt is missing; the baseline check writes it" >&2; exit 2; }
+  [ -f tmp/suite-baseline.txt ] || gate_die 2 "cezar-gate: tmp/suite-baseline.txt is missing; the baseline check writes it"
   local fresh
   fresh="$(comm -23 <(titles "$1") <(titles tmp/suite-baseline.txt))"
   if [ -n "$fresh" ]; then
-    printf '%s\n' "new failing tests since the baseline:" "$fresh"
+    gate_finding "new failing tests since the baseline: $(printf '%s' "$fresh" | tr '\n' ';')" || true
+    printf '%s\n' "$fresh"
     return 1
   fi
 }
@@ -219,7 +182,7 @@ new_failures() {
 steps_new_failing() {
   local step bad=""
   for step in $(grep -a '^   failed:' tmp/wholetree-out.txt | head -1 | cut -d: -f2); do
-    case "$step" in suite|runpath) continue ;; esac
+    is_tolerated_step "$step" && continue
     grep -qx "$step" tmp/step-baseline.txt 2>/dev/null && continue
     bad="$bad $step"
   done
@@ -234,7 +197,7 @@ suite_baseline() {
   arm_marker
   require_gate_tmp
   run_whole tmp/baseline-out.txt || true
-  grep -aE '^ *(ok|not ok) ' tmp/baseline-out.txt | grep -q . || { printf '%s\n' "suite runner produced no TAP lines"; tail -n 40 tmp/baseline-out.txt; exit 2; }
+  grep -aE '^ *(ok|not ok) ' tmp/baseline-out.txt | grep -q . || { tail -n 40 tmp/baseline-out.txt; gate_die 2 "suite runner produced no TAP lines"; }
   grep -aE '^ *not ok ' tmp/baseline-out.txt > tmp/suite-baseline.txt || true
   printf '%s\n' "baseline failures: $(wc -l < tmp/suite-baseline.txt)"
 }
@@ -250,9 +213,9 @@ wholetree() {
   abort_on_enospc wholetree "$(cat tmp/wholetree-out.txt)"
   abort_on_deadline wholetree "$(cat tmp/wholetree-out.txt)"
   bad="$(steps_new_failing)"
-  [ -z "$bad" ] || { printf '%s\n' "steps failed:$bad"; return 1; }
+  [ -z "$bad" ] || { gate_finding "steps failed:$bad"; return 1; }
   grep -aq '^   failed:.*\bsuite\b' tmp/wholetree-out.txt || return 0
-  [ -n "$(titles tmp/wholetree-out.txt)" ] || { printf '%s\n' "suite failed with no failing test titles"; return 1; }
+  [ -n "$(titles tmp/wholetree-out.txt)" ] || { gate_finding "suite failed with no failing test titles"; return 1; }
   new_failures tmp/wholetree-out.txt
 }
 
@@ -261,11 +224,11 @@ coverage_capture() {
   arm_marker
   src="$(trusted_src)"
   local mod="$src/afksync/afksync-suitecfg.mjs"
-  [ -f "$mod" ] || { printf '%s\n' "cezar-gate: gate imports $mod, absent from the fork-point tree $src" >&2; exit 2; }
+  [ -f "$mod" ] || gate_die 2 "cezar-gate: gate imports $mod, absent from the fork-point tree $src"
   while IFS= read -r g; do
     globs+=("$g")
   done < <(node --input-type=module -e 'import { COVERAGE_CAPTURE_GLOBS as g } from "./'"$mod"'"; console.log(g.join("\n"))')
-  [ "${#globs[@]}" -gt 0 ] || { printf '%s\n' "cezar-gate: no suite globs read from $src" >&2; exit 2; }
+  [ "${#globs[@]}" -gt 0 ] || gate_die 2 "cezar-gate: no suite globs read from $src"
   rm -rf coverage
   mkdir -p coverage/v8
   local rc=0
@@ -273,21 +236,23 @@ coverage_capture() {
   tail -n 20 tmp/capture-out.txt
   if [ "$rc" -ne 0 ]; then
     abort_on_enospc coverage-capture "$(cat tmp/capture-out.txt)"
-    [ -n "$(titles tmp/capture-out.txt)" ] || { printf '%s\n' "capture failed with no failing test titles"; exit 1; }
+    [ -n "$(titles tmp/capture-out.txt)" ] || gate_die 1 "capture failed with no failing test titles"
     new_failures tmp/capture-out.txt || exit 1
   fi
   node --max-old-space-size=8192 harness/lib/v8tolcov.mjs --v8 coverage/v8 --out coverage --min-files 40 --strict
-  [ -s coverage/js-lcov.info ] || { printf '%s\n' "cezar-gate: capture exited 0 but wrote no coverage/js-lcov.info" >&2; exit 1; }
+  [ -s coverage/js-lcov.info ] || gate_die 1 "cezar-gate: capture exited 0 but wrote no coverage/js-lcov.info"
 }
 
 coverage_score() {
   local src
   src="$(trusted_src)"
-  [ -s coverage/js-lcov.info ] || { printf '%s\n' "cezar-gate: no coverage/js-lcov.info; run coverage-capture first" >&2; exit 2; }
+  [ -s coverage/js-lcov.info ] || gate_die 2 "cezar-gate: no coverage/js-lcov.info; run coverage-capture first"
   mkdir -p tmp
   node "$src/diffcov.mjs" --root . --base "$(fork_point)" --head HEAD --lcov coverage/js-lcov.info --json tmp/diffcov.json
 }
 
+trap gate_cleanup EXIT
+case "${1:-}" in preflight|errored|"") ;; *) gate_failure_begin "$1" ;; esac
 case "${1:-}" in
   scoped) scoped ;;
   scoped-baseline) scoped_baseline ;;
@@ -295,5 +260,7 @@ case "${1:-}" in
   wholetree) wholetree ;;
   coverage-capture) coverage_capture ;;
   coverage-score) coverage_score ;;
+  preflight) preflight ;;
+  errored) gate_errored ;;
   *) usage ;;
 esac
