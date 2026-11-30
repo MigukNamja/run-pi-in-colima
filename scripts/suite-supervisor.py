@@ -135,23 +135,28 @@ def sole_candidate(windows, start):
     return live[0] if len(live) == 1 else ""
 
 
-def load_baseline():
-    path = os.environ.get("SUITE_ORPHAN_BASELINE", "")
+ANON_CEILING = "*anonymous* max="
+
+
+def load_lines():
     try:
-        with open(path) as f:
-            return {line.strip() for line in f if line.strip()}
+        with open(os.environ.get("SUITE_ORPHAN_BASELINE", "")) as f:
+            return [line.strip() for line in f if line.strip()]
     except OSError:
-        return set()
+        return []
+
+
+def load_baseline():
+    return {line for line in load_lines() if not line.startswith(ANON_CEILING)}
+
+
+def load_anon_ceiling():
+    nums = [line[len(ANON_CEILING):] for line in load_lines() if line.startswith(ANON_CEILING)]
+    return int(nums[0]) if nums and nums[0].isdigit() else 0
 
 
 def matching(baseline, owner):
-    if not owner:
-        return {"*anonymous*"} & baseline
-    return {b for b in baseline if owner == b or owner.endswith("/" + b)}
-
-
-def tolerated(baseline, owner):
-    return bool(matching(baseline, owner))
+    return {b for b in baseline if owner and (owner == b or owner.endswith("/" + b))}
 
 
 class Watch:
@@ -163,6 +168,8 @@ class Watch:
         self.windows = {}
         self.mine = set()
         self.baseline = load_baseline()
+        self.ceiling = load_anon_ceiling()
+        self.anonymous = 0
         self.fired = set()
         self.violations = 0
 
@@ -173,7 +180,9 @@ class Watch:
         owner = owning_test(self.memory, pid) or sole_candidate(self.windows, start)
         hit = matching(self.baseline, owner)
         self.fired |= hit
-        known = bool(hit)
+        if not owner:
+            self.anonymous += 1
+        known = bool(hit) or (not owner and self.anonymous <= self.ceiling)
         self.orphans[pid] = (start, cmd, known)
         self.violations += 0 if known else 1
         label = "KNOWN-ORPHAN (baseline, burn it down)" if known else "ORPHAN"
@@ -259,7 +268,8 @@ def settle(watch, manifest):
         left = sorted(direct_children())
         sys.stderr.write(f"suite-supervisor: no ECHILD within {JOIN_BOUND_S}s; nothing was deleted; leaked pids: {left}\n")
         code = code or EXIT_LEAKED
-    for entry in sorted(watch.baseline - watch.fired - {"*anonymous*"}):
+    sys.stderr.write(f"suite-supervisor: {watch.anonymous} unattributed orphans, ceiling {watch.ceiling}\n")
+    for entry in sorted(watch.baseline - watch.fired):
         sys.stderr.write(f"suite-supervisor: baseline entry {entry} produced no orphan this run\n")
     if watch.violations:
         code = code or 1

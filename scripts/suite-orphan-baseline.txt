@@ -38,7 +38,7 @@ vito/cezar-launch/test/cezar/cezar-dry.test.mjs
 vito/cezar-launch/test/cezar/cezar-sweep.test.mjs
 vito/cezar-launch/test/cezar/cezar-truth.test.mjs
 vito/cezar-launch/test/cezar/cezar.test.mjs
-*anonymous*
+*anonymous* max=175
 .github/scripts/test/verifylocal-deps.test.mjs
 bin/lib/test/afkslicemainpins.test.mjs
 tui-run/test/attachgate.test.mjs

@@ -15,7 +15,7 @@ export const problems = (list, tracked) => {
   for (const e of list) {
     if (seen.has(e)) out.push(`duplicate: ${e}`);
     seen.add(e);
-    if (e !== "*anonymous*" && !set.has(e)) out.push(`not exactly one tracked file: ${e}`);
+    if (!/^\*anonymous\* max=\d+$/.test(e) && !set.has(e)) out.push(`not exactly one tracked file: ${e}`);
   }
   return out;
 };
@@ -28,7 +28,7 @@ test("every baseline entry is one tracked test file by path equality, with no du
 
 test("the check rejects a nonexistent, suffix-only or duplicated entry", () => {
   const tracked = ["a/b/x.test.mjs", "c/x.test.mjs"];
-  assert.deepEqual(problems(["a/b/x.test.mjs", "*anonymous*"], tracked), []);
+  assert.deepEqual(problems(["a/b/x.test.mjs", "*anonymous* max=60"], tracked), []);
   assert.deepEqual(problems(["a/b/gone.test.mjs"], tracked), ["not exactly one tracked file: a/b/gone.test.mjs"]);
   assert.deepEqual(problems(["x.test.mjs"], tracked), ["not exactly one tracked file: x.test.mjs"]);
   assert.deepEqual(problems(["c/x.test.mjs", "c/x.test.mjs"], tracked), ["duplicate: c/x.test.mjs"]);
