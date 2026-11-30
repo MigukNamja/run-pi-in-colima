@@ -89,11 +89,10 @@ test("a successful gate run clears its own earlier failure record", () => {
 
 test("repair context omits the by-design tolerated steps and prints the gate's own failure record", () => {
   const root = repo();
-  writeFileSync(join(root, "tmp/wholetree-out.txt"), "   FAIL runpath — no deny rung\n   failed: runpath\n   FAIL suite — x\nnot ok 2 - real\n");
+  writeFileSync(join(root, "tmp/wholetree-out.txt"), "   FAIL suite — x\nnot ok 2 - real\n");
   writeFileSync(join(root, "tmp/gate-failure.coverage-capture.txt"), "step=coverage-capture\nexit=2\nkind=error\nreason=gate imports a missing module\n");
   const r = sh(root, `bash ${REPAIR} context`);
   assert.equal(r.status, 0, r.stderr);
-  assert.doesNotMatch(r.stdout, /runpath/);
   assert.doesNotMatch(r.stdout, /FAIL suite/);
   assert.match(r.stdout, /not ok N - real/);
   assert.match(r.stdout, /reason=gate imports a missing module/);

@@ -54,6 +54,7 @@ Lead with a **plain-language framing** before any options: name the situation in
 
 - Do not bypass the gate: benign findings get a scoped `[[allowlists]]` entry in `.gitleaks.toml`; a restored comment gets an allowlist entry — never a bypass.
 - Manual terminal commits are exempt **by design**.
+- Never add runpath back (`guards/norunpath.test.mjs`).
 - Never write code comments: the why goes in the commit message, vocabulary in `GLOSSARY.md`.
 - No decision records exist; behaviour is described by code and tests, the `why` by commit messages, vocabulary by `GLOSSARY.md`, enforcement by `docs/architecture/gates.md`.
 
@@ -67,7 +68,7 @@ Lead with a **plain-language framing** before any options: name the situation in
 
 ## Exploratory work lives in `.scratch/`
 
-Probes, recon scripts and throwaway experiments go in `.scratch/` (gitignored) — never a tracked `spike/` folder beside source. Keep what it proves as a note beside the service `README.md` or a ticket comment; delete the instrument when the ticket closes (`git show <sha>:<path>` recovers it).
+Probes, recon scripts and throwaway experiments go in `.scratch/` (gitignored) — never a tracked `spike/` folder beside source. Keep what it proves as a note beside the service `README.md` or a ticket comment; delete the instrument when the ticket closes.
 
 ## Host-tree hygiene
 
@@ -80,7 +81,7 @@ An AFK run may be in flight at any moment, so an interactive session must **not 
 - **Prefer `git clone --local` into `.scratch/` to a linked worktree** (#995): nothing to prune; new tests use clones.
 - **Side worktrees live inside the workspace mount**, under `.scratch/` or `tmp/` — never beside it (`/home/agent/ws-<n>`) nor under .sandcastle/worktrees/. Only the workspace is a virtiofs mount; an overlay worktree is wiped by a restart, then pruned by sandcastle.
 - If the preflight refuses, follow the repair it names on stderr (`bash bin/lib/afksync.sh --preflight`): commit, stash, or discard — never mid-merge, never force.
-- Pi session transcripts land in `.sandcastle/pi-sessions/`, machine-local and gitignored — read them to reconstruct a session, quote findings into ticket comments.
+- Pi session transcripts land in `.sandcastle/pi-sessions/`, machine-local and gitignored — read them to reconstruct a session.
 
 ## Related repositories
 

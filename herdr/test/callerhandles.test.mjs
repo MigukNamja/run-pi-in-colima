@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import { startHerdrBroker, buildResumeArgv, sessionPaths, resumeArgvRejection, RESUME_HINT } from "../src/herdr-broker/herdr-broker.mjs";
 import { startHerdrLadder, BROKER_SOURCE, FALLBACK_SOURCE } from "../src/herdr/herdr-ladder.mjs";
 import { runQueue } from "../../afk-run/src/afkqueue.mjs";
-import { endOfRunSync } from "../../afk-run/src/afksync.mjs"; process.env.AFK_RUNPATH_GATE_ARGV ??= JSON.stringify(["true"]);
+import { endOfRunSync } from "../../afk-run/src/afksync.mjs";
 import { planEnv } from "../../credential-proxy/src/forwards.mjs";
 import { ProxyConfigError } from "../../credential-proxy/src/proxylifecycle/proxylifecycle.mjs";
 

@@ -81,14 +81,6 @@ test("memory, node major and the proxy warning are probed", () => {
   assert.match(run(fx, ["--check"]).out, /missing\s+node-proxy/);
 });
 
-test("a denied unshare is a warning and does not fail --check", () => {
-  const fx = installed();
-  stub(fx.bin, "unshare", "exit 1");
-  const r = run(fx, ["--check"]);
-  assert.equal(r.status, 0, r.out + r.err);
-  assert.match(r.out, /warn\s+unshare/);
-});
-
 test("an unknown flag is a usage error", () => {
   const fx = makeFixture();
   assert.equal(run(fx, ["--bogus"]).status, 2);

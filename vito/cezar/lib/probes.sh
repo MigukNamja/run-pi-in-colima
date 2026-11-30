@@ -88,14 +88,6 @@ check_proxy_warning() {
   esac
 }
 
-check_unshare() {
-  if unshare -rn true >/dev/null 2>&1; then
-    rep ok unshare "user+net namespaces allowed"
-  else
-    rep warn unshare "denied; runpath is outside the Cezar flow, so not fatal"
-  fi
-}
-
 check_libs() {
   if [ -f "$TARGET/node_modules/.package-lock.json" ]; then
     rep ok libs "node_modules installed in this sandbox"

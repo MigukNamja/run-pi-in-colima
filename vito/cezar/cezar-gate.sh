@@ -104,7 +104,7 @@ scoped_baseline() {
   require_gate_tmp
   : > tmp/step-baseline.txt
   for step in $(verify_steps); do
-    case "$step" in runpath|suite|deps) continue ;; esac
+    case "$step" in suite|deps) continue ;; esac
     run_step "$step" "$(git rev-parse HEAD)" > /dev/null 2>&1 || echo "$step" >> tmp/step-baseline.txt
   done
   printf '%s\n' "steps already failing at the fork point: $(tr '\n' ' ' < tmp/step-baseline.txt)"
@@ -162,7 +162,6 @@ scoped() {
   base="$(fork_point)"
   [ -f tmp/step-baseline.txt ] || gate_die 2 "cezar-gate: tmp/step-baseline.txt is missing; the baseline check writes it"
   for step in $(verify_steps); do
-    [ "$step" = runpath ] && continue
     scoped_step "$step" "$base" || failed=1
   done
   return "$failed"

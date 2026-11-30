@@ -5,7 +5,7 @@ VL_DIR="${BASH_SOURCE[0]%/*}"
 [ "$VL_DIR" = "${BASH_SOURCE[0]}" ] && VL_DIR=.
 VL_DIR="$(cd "$VL_DIR" && pwd)"
 
-STEPS=(deps comments secrets assertions docscope health ccn filelength prefixgroup depgraph reachability complexity suite runpath soft)
+STEPS=(deps comments secrets assertions docscope health ccn filelength prefixgroup depgraph reachability complexity suite soft)
 ONLY=()
 LIST=0
 STRICT=0
@@ -118,7 +118,6 @@ dispatch_tail() {
   case "$1" in
     depgraph) step_depgraph ;;
     suite) step_suite ;;
-    runpath) step_runpath ;;
     soft) step_soft ;;
   esac
 }

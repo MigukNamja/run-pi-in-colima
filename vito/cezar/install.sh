@@ -55,7 +55,6 @@ run_checks() {
   check_esbuild
   check_memory
   check_proxy_warning
-  check_unshare
   check_scripts
 }
 
