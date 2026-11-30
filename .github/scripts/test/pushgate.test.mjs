@@ -90,60 +90,73 @@ const FIXTURE_MANIFEST = {
   ],
 };
 
+const gitIn = (dir) => (...args) => {
+  const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+  assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
+  return r.stdout;
+};
+
+let BASE_TREE = null;
+function baseTree() {
+  if (!BASE_TREE) {
+    BASE_TREE = mkdtempSync(join(tmpdir(), "pushgate-base-"));
+    buildTree(BASE_TREE, {});
+    process.on("exit", () => rmSync(BASE_TREE, { recursive: true, force: true }));
+  }
+  return BASE_TREE;
+}
+
+function buildTree(dir, opts) {
+  const g = gitIn(dir);
+  g("init", "-q", "-b", "main");
+  g("config", "user.email", "test@example.com");
+  g("config", "user.name", "Test");
+  g("config", "commit.gpgsign", "false");
+  g("config", "core.hooksPath", ".githooks");
+
+  cpTree(HOOK, join(dir, ".githooks", "pre-push"));
+  chmodSync(join(dir, ".githooks", "pre-push"), 0o755);
+  mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
+  cpTree(VERIFY, join(dir, ".github", "scripts", "verify-local.sh"));
+  for (const script of DOMAIN_SCRIPTS) cpTree(join(ROOT, ".github", "scripts", script), join(dir, ".github", "scripts", script)); writeFileSync(join(dir, ".github", "scripts", "doc-scope.json"), JSON.stringify({ paths: [], adrCitations: 1000000 }));
+  cpTree(join(ROOT, ".github", "scripts", "assertionslib"), join(dir, ".github", "scripts", "assertionslib"), { recursive: true });
+  cpTree(join(ROOT, ".github", "scripts", "domainslib"), join(dir, ".github", "scripts", "domainslib"), { recursive: true });
+  cpTree(join(ROOT, ".github", "scripts", "egresslib"), join(dir, ".github", "scripts", "egresslib"), { recursive: true });
+  cpTree(join(ROOT, ".github", "scripts", "verifylocallib"), join(dir, ".github", "scripts", "verifylocallib"), { recursive: true }); appendFileSync(join(dir, ".github", "scripts", "verifylocallib", "steps.sh"), "\nstep_runpath() { printf '   runpath stubbed\\n'; }\nstep_depgraph() { printf '   depgraph stubbed\\n'; }\n");
+  writeFileSync(join(dir, ".github", "scripts", "suite-stub.sh"), STUB_SUITE);
+  chmodSync(join(dir, ".github", "scripts", "suite-stub.sh"), 0o755);
+  mkdirSync(join(dir, "harness", "lib"), { recursive: true }); mkdirSync(join(dir, "test"), { recursive: true });
+  cpTree(join(ROOT, "harness", "lib", "netguard.cjs"), join(dir, "harness", "lib", "netguard.cjs"));
+  cpTree(join(ROOT, "scanners", "src", "ccnscan.py"), join(dir, "scanners", "src", "ccnscan.py"));
+  for (const name of readdirSync(join(ROOT, "scanners", "src", "ccnscanlib")).filter((n) => n.endsWith(".py")))
+    cpTree(join(ROOT, "scanners", "src", "ccnscanlib", name), join(dir, "scanners", "src", "ccnscanlib", name));
+  writeFileSync(join(dir, "test", "contract-pin.test.mjs"), 'import { test } from "node:test";\ntest("contract pin", () => {});\n');
+  mkdirSync(join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
+  cpTree(join(ROOT, "comment-gate", "src", "nocomments.mjs"), join(dir, "comment-gate", "src", "nocomments.mjs"));
+  cpTree(join(ROOT, "comment-gate", "src", "nocomments"), join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
+  writeFileSync(join(dir, "domains.json"), `${JSON.stringify(opts.manifest ?? FIXTURE_MANIFEST, null, 2)}\n`);
+
+  writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\n");
+  const seeded = spawnSync("python3", [join(ROOT, "scanners", "src", "ccnscan.py"), dir, "--rebaseline", "--reset", "--grew-because", "the fixture's first baseline"], { encoding: "utf8" });
+  assert.equal(seeded.status, 0, `the fixture tree's ratchet baseline: ${seeded.stderr}`);
+  const seededFunctions = spawnSync("python3", [join(ROOT, "scanners", "src", "ccnscan.py"), dir, "--rebaseline-functions", "--reset", "--grew-because", "the fixture's first function ratchet"], { encoding: "utf8" });
+  assert.equal(seededFunctions.status, 0, `the fixture tree's function ratchet: ${seededFunctions.stderr}`);
+  g("add", "-A");
+  g("commit", "-q", "-m", "base");
+  g("update-ref", "refs/remotes/origin/main", g("rev-parse", "HEAD").trim());
+}
+
 function withRepo(fn, opts = {}) {
   const dir = mkdtempSync(join(tmpdir(), "pushgate-"));
   const bin = mkdtempSync(join(tmpdir(), "pushgate-bin-"));
   const home = mkdtempSync(join(tmpdir(), "pushgate-home-"));
   const calls = join(home, "fake-calls");
   const suiteCalls = join(home, "suite-calls");
-  const g = (...args) => {
-    const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
-    assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
-    return r.stdout;
-  };
+  const g = gitIn(dir);
   try {
-    writeFileSync(join(bin, "gitleaks"), STUB_GITLEAKS);
-    chmodSync(join(bin, "gitleaks"), 0o755);
-    writeFileSync(join(bin, "npm"), STUB_NPM);
-    chmodSync(join(bin, "npm"), 0o755);
-
-    g("init", "-q", "-b", "main");
-    g("config", "user.email", "test@example.com");
-    g("config", "user.name", "Test");
-    g("config", "commit.gpgsign", "false");
-    g("config", "core.hooksPath", ".githooks");
-
-    cpTree(HOOK, join(dir, ".githooks", "pre-push"));
-    chmodSync(join(dir, ".githooks", "pre-push"), 0o755);
-    mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
-    cpTree(VERIFY, join(dir, ".github", "scripts", "verify-local.sh"));
-    for (const script of DOMAIN_SCRIPTS) cpTree(join(ROOT, ".github", "scripts", script), join(dir, ".github", "scripts", script)); writeFileSync(join(dir, ".github", "scripts", "doc-scope.json"), JSON.stringify({ paths: [], adrCitations: 1000000 }));
-    cpTree(join(ROOT, ".github", "scripts", "assertionslib"), join(dir, ".github", "scripts", "assertionslib"), { recursive: true });
-    cpTree(join(ROOT, ".github", "scripts", "domainslib"), join(dir, ".github", "scripts", "domainslib"), { recursive: true });
-    cpTree(join(ROOT, ".github", "scripts", "egresslib"), join(dir, ".github", "scripts", "egresslib"), { recursive: true });
-    cpTree(join(ROOT, ".github", "scripts", "verifylocallib"), join(dir, ".github", "scripts", "verifylocallib"), { recursive: true }); appendFileSync(join(dir, ".github", "scripts", "verifylocallib", "steps.sh"), "\nstep_runpath() { printf '   runpath stubbed\\n'; }\nstep_depgraph() { printf '   depgraph stubbed\\n'; }\n");
-    writeFileSync(join(dir, ".github", "scripts", "suite-stub.sh"), STUB_SUITE);
-    chmodSync(join(dir, ".github", "scripts", "suite-stub.sh"), 0o755);
-    mkdirSync(join(dir, "harness", "lib"), { recursive: true }); mkdirSync(join(dir, "test"), { recursive: true });
-    cpTree(join(ROOT, "harness", "lib", "netguard.cjs"), join(dir, "harness", "lib", "netguard.cjs"));
-    cpTree(join(ROOT, "scanners", "src", "ccnscan.py"), join(dir, "scanners", "src", "ccnscan.py"));
-    for (const name of readdirSync(join(ROOT, "scanners", "src", "ccnscanlib")).filter((n) => n.endsWith(".py")))
-      cpTree(join(ROOT, "scanners", "src", "ccnscanlib", name), join(dir, "scanners", "src", "ccnscanlib", name));
-    writeFileSync(join(dir, "test", "contract-pin.test.mjs"), 'import { test } from "node:test";\ntest("contract pin", () => {});\n');
-    mkdirSync(join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
-    cpTree(join(ROOT, "comment-gate", "src", "nocomments.mjs"), join(dir, "comment-gate", "src", "nocomments.mjs"));
-    cpTree(join(ROOT, "comment-gate", "src", "nocomments"), join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
-    writeFileSync(join(dir, "domains.json"), `${JSON.stringify(opts.manifest ?? FIXTURE_MANIFEST, null, 2)}\n`);
-
-    writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\n");
-    const seeded = spawnSync("python3", [join(ROOT, "scanners", "src", "ccnscan.py"), dir, "--rebaseline", "--reset", "--grew-because", "the fixture's first baseline"], { encoding: "utf8" });
-    assert.equal(seeded.status, 0, `the fixture tree's ratchet baseline: ${seeded.stderr}`);
-    const seededFunctions = spawnSync("python3", [join(ROOT, "scanners", "src", "ccnscan.py"), dir, "--rebaseline-functions", "--reset", "--grew-because", "the fixture's first function ratchet"], { encoding: "utf8" });
-    assert.equal(seededFunctions.status, 0, `the fixture tree's function ratchet: ${seededFunctions.stderr}`);
-    g("add", "-A");
-    g("commit", "-q", "-m", "base");
-    g("update-ref", "refs/remotes/origin/main", g("rev-parse", "HEAD").trim());
-
+    for (const [name, body] of [["gitleaks", STUB_GITLEAKS], ["npm", STUB_NPM]]) { writeFileSync(join(bin, name), body); chmodSync(join(bin, name), 0o755); }
+    if (opts.manifest) buildTree(dir, opts);
+    else cpTree(baseTree(), dir, { recursive: true });
     return fn({ dir, bin, home, calls, suiteCalls, g, commit: (msg, files) => {
       const shq = (s) => `'${s.replaceAll("'", `'\\''`)}'`;
       const writes = Object.entries(files)
@@ -185,21 +198,8 @@ function push(repo, stdin = "", env = {}) {
     env: pushEnv(repo, env),
   });
   const out = `${r.stdout || ""}${r.stderr || ""}`;
-  const calls = (() => {
-    try {
-      return readFileSync(repo.calls, "utf8");
-    } catch {
-      return "";
-    }
-  })();
-  const suiteCalls = (() => {
-    try {
-      return readFileSync(repo.suiteCalls, "utf8");
-    } catch {
-      return "";
-    }
-  })();
-  return { status: r.status, out, calls, suiteCalls };
+  const readOrEmpty = (f) => { try { return readFileSync(f, "utf8"); } catch { return ""; } };
+  return { status: r.status, out, calls: readOrEmpty(repo.calls), suiteCalls: readOrEmpty(repo.suiteCalls) };
 }
 
 function stubPlanner(repo) {
