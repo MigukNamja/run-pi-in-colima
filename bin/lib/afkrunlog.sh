@@ -174,8 +174,20 @@ afkrunlog_follower_launch() {
   fi
 }
 
+afkrunlog_chain() {
+  tee -a "$AFKRUNLOG_ERRCAP" | awk $AFKRUNLOG_AWK_W -v titlemap="$titlemap" -f "$awkawk" | tee "/dev/fd/$AFKRUNLOG_LOGFD" | awk $AFKRUNLOG_AWK_W -v mode=console -f "$awkawk"
+}
+
 afkrunlog_exec() {
-  "$@" > >(tee -a "$AFKRUNLOG_ERRCAP" | awk $AFKRUNLOG_AWK_W -v titlemap="$titlemap" -f "$awkawk" | tee "/dev/fd/$AFKRUNLOG_LOGFD" | awk $AFKRUNLOG_AWK_W -v mode=console -f "$awkawk"; touch "$outdone") 2> >(tee -a "$AFKRUNLOG_ERRCAP" | awk $AFKRUNLOG_AWK_W -v titlemap="$titlemap" -f "$awkawk" | tee "/dev/fd/$AFKRUNLOG_LOGFD" | awk $AFKRUNLOG_AWK_W -v mode=console -f "$awkawk" >&2; touch "$donef") {AFKRUNLOG_LOGFD}>&-
+  local ofd efd opid epid rc=0
+  exec {ofd}> >(afkrunlog_chain; touch "$outdone")
+  opid=$!
+  exec {efd}> >(afkrunlog_chain >&2; touch "$donef")
+  epid=$!
+  "$@" >&$ofd 2>&$efd {AFKRUNLOG_LOGFD}>&- {ofd}>&- {efd}>&- || rc=$?
+  exec {ofd}>&- {efd}>&-
+  wait "$opid" "$epid" 2>/dev/null || true
+  return "$rc"
 }
 
 afk_run_logged() {
@@ -196,6 +208,7 @@ afk_run_logged() {
   _naps="$(afkrunlog_nap_slice "$AFKRUNLOG_POLL" "$AFKRUNLOG_DRAIN_TICK")" || _naps="1 0.100000"
   local logdone="$AFKRUNLOG_WORK/log-written"
   exec {AFKRUNLOG_LOGFD}> >(tee -a "$logfile" >/dev/null; touch "$logdone")
+  local sink_pid=$!
   afkrunlog_follower_launch 2>>"$logfile" &
   watch_pid=$!
   rc=0
@@ -203,6 +216,7 @@ afk_run_logged() {
   afkrunlog_stop_follower
   exec {AFKRUNLOG_LOGFD}>&-
   afkrunlog_drain_wait "$logdone"
+  wait "$sink_pid" 2>/dev/null || true
   return "$rc"
 }
 
@@ -228,8 +242,9 @@ afkrunlog_stop_follower() {
   if [[ -e "$tailpid" ]]; then
     afkrunlog_stop_tail
   fi
+  for (( _i=0; _i<AFKRUNLOG_DRAIN_TRIES; _i++ )); do kill -0 "$watch_pid" 2>/dev/null || break; sleep "$AFKRUNLOG_DRAIN_TICK"; done
   if kill -0 "$watch_pid" 2>/dev/null; then
     kill "$watch_pid" 2>/dev/null || true
   fi
-  ( wait "$watch_pid" 2>/dev/null ) || true
+  wait "$watch_pid" 2>/dev/null || true
 }
