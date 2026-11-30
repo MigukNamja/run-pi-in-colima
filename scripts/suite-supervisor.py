@@ -38,28 +38,39 @@ def now_ticks():
         return int(float(f.read().split()[0]) * os.sysconf("SC_CLK_TCK"))
 
 
-def snapshot_procs(memory, windows):
+def read_ppid(name):
+    try:
+        with open(f"/proc/{name}/stat") as f:
+            return f.read().rsplit(")", 1)[1].split()[1]
+    except OSError:
+        return "?"
+
+
+def remember(memory, name):
+    start, cmd = describe(int(name))
+    if start == "?":
+        return
+    ppid = read_ppid(name)
+    owner = test_file(name)
+    if not owner and ppid.isdigit() and int(ppid) in memory:
+        owner = memory[int(ppid)][3]
+    memory[int(name)] = (start, cmd, ppid, owner)
+
+
+def snapshot_procs(memory, windows, mine):
     now = now_ticks()
     for name in sorted((n for n in os.listdir("/proc") if n.isdigit()), key=int):
-        if int(name) in memory:
-            owner = memory[int(name)][3]
-            if owner and owner in windows:
-                windows[owner][1] = now
+        pid = int(name)
+        if pid not in memory:
+            remember(memory, name)
+        entry = memory.get(pid)
+        if not entry:
             continue
-        start, cmd = describe(int(name))
-        ppid = "?"
-        try:
-            with open(f"/proc/{name}/stat") as f:
-                ppid = f.read().rsplit(")", 1)[1].split()[1]
-        except OSError:
-            pass
-        if start != "?":
-            owner = test_file(name)
-            if not owner and ppid.isdigit() and int(ppid) in memory:
-                owner = memory[int(ppid)][3]
-            memory[int(name)] = (start, cmd, ppid, owner)
-            if owner:
-                windows.setdefault(owner, [int(start), now])[1] = now
+        ppid = int(entry[2]) if entry[2].isdigit() else 0
+        if ppid == os.getpid() or ppid in mine:
+            mine.add(pid)
+        if pid in mine and entry[3]:
+            windows.setdefault(entry[3], [int(entry[0]), now])[1] = now
 
 
 def test_file(pid):
@@ -149,6 +160,7 @@ class Watch:
         self.runner_status = None
         self.memory = {}
         self.windows = {}
+        self.mine = set()
         self.baseline = load_baseline()
         self.fired = set()
         self.violations = 0
@@ -168,7 +180,7 @@ class Watch:
         sys.stderr.write(f"suite-supervisor: {label} pid={pid} start={start} parent={ppid}{seen} reparented to the supervisor\n")
 
     def sweep(self):
-        snapshot_procs(self.memory, self.windows)
+        snapshot_procs(self.memory, self.windows, self.mine)
         for pid in direct_children() - {self.runner}:
             self.note(pid, True)
             if self.runner_status is None and self.orphans[pid][2]:
