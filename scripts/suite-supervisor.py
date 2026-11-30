@@ -57,20 +57,21 @@ def remember(memory, name):
     memory[int(name)] = (start, cmd, ppid, owner)
 
 
+def track_window(entry, pid, windows, mine, now):
+    ppid = int(entry[2]) if entry[2].isdigit() else 0
+    if ppid == os.getpid() or ppid in mine:
+        mine.add(pid)
+    if pid in mine and entry[3]:
+        windows.setdefault(entry[3], [int(entry[0]), now])[1] = now
+
+
 def snapshot_procs(memory, windows, mine):
     now = now_ticks()
     for name in sorted((n for n in os.listdir("/proc") if n.isdigit()), key=int):
-        pid = int(name)
-        if pid not in memory:
+        if int(name) not in memory:
             remember(memory, name)
-        entry = memory.get(pid)
-        if not entry:
-            continue
-        ppid = int(entry[2]) if entry[2].isdigit() else 0
-        if ppid == os.getpid() or ppid in mine:
-            mine.add(pid)
-        if pid in mine and entry[3]:
-            windows.setdefault(entry[3], [int(entry[0]), now])[1] = now
+        if int(name) in memory:
+            track_window(memory[int(name)], int(name), windows, mine, now)
 
 
 def test_file(pid):
