@@ -1,5 +1,5 @@
 trusted_modules() {
-  grep -ohE '\$\{?src\}?/[A-Za-z0-9_./-]+\.mjs' "$1" | sed -E 's#^\$\{?src\}?/##' | sort -u
+  grep -ohE '(\$\{?src\}?|tmp/trusted/afk-run/src)/[A-Za-z0-9_./-]+\.mjs' "$1" | sed -E 's#^(\$\{?src\}?|tmp/trusted/afk-run/src)/##' | sort -u
 }
 
 preflight_running_gate() {
@@ -17,6 +17,17 @@ preflight_tree_gate() {
   [ -z "$missing" ] || gate_die 1 "cezar-gate: this tree's vito/cezar/cezar-gate.sh imports afk-run/src modules the tree does not have:$missing; add them in the same commit"
 }
 
+preflight_two_phase() {
+  local src="$1" f m missing=""
+  for f in vito/cezar/cezar-gate.sh vito/cezar/cezar-repair.sh vito/cezar/afk-ticket.yaml; do
+    [ -f "$f" ] || continue
+    for m in $(trusted_modules "$f"); do
+      [ -f "$src/$m" ] || missing="$missing $f:$m"
+    done
+  done
+  [ -z "$missing" ] || gate_die 1 "cezar-gate: the change names trusted modules absent at the fork point:$missing; the gate reads them from the fork-point tree, so land the new module first and repoint the gate in a second change (two-phase landing)"
+}
+
 preflight_note() {
   [ -d tmp/trusted/vito/cezar ] && [ -s tmp/fork.sha ] || return 0
   git diff --quiet "$(cat tmp/fork.sha)" HEAD -- vito/cezar && return 0
@@ -30,5 +41,6 @@ preflight() {
   preflight_running_gate "$src"
   [ -f vito/cezar/cezar-gate.sh ] || return 0
   preflight_tree_gate
+  preflight_two_phase "$src"
   preflight_note
 }

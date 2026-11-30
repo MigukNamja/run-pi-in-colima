@@ -32,13 +32,13 @@ function stage(root) {
 
 const trusted = (root, mode) => sh(root, `CEZAR_ROOT="$PWD" bash tmp/trusted/${GATE} ${mode}`);
 
-test("a commit that adds a gate-imported module and repoints the gate at it passes preflight under the fork-point gate", () => {
+test("a commit that adds a gate-imported module and repoints the gate at it is refused with the two-phase message", () => {
   const root = repo();
   stage(root);
   sh(root, "cp afk-run/src/afksync/old.mjs afk-run/src/afksync/afksync-captureglobs.mjs && sed -i 's#afksync/old.mjs#afksync/afksync-captureglobs.mjs#' vito/cezar/cezar-gate.sh && git add -A && git commit -qm change");
   const r = trusted(root, "preflight");
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /fork-point copy in tmp\/trusted/);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /afksync\/afksync-captureglobs\.mjs.*two-phase/s);
 });
 
 test("preflight refuses a tree whose gate imports an afk-run/src module the tree lacks", () => {
