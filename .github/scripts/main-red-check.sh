@@ -20,6 +20,7 @@ LOG="$WORK/verify.log"
 
 git clone --quiet --local --no-hardlinks "$ROOT" "$WORK/tree" && git -C "$WORK/tree" checkout --quiet "$SHA" \
   || soft_fail "cannot check out $SHA into a clean tree"
+[ -d "$ROOT/node_modules" ] && { cp -a "$ROOT/node_modules" "$WORK/tree/node_modules" || soft_fail "cannot copy node_modules into the clean tree"; }
 (cd "$WORK/tree" && bash -c "$VERIFY_CMD") >"$LOG" 2>&1
 STATUS=$?
 log "verify exited $STATUS at $SHA"
