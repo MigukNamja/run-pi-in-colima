@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { sockDir } from "../sockdir.mjs";
+import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("§4.4 dual-path mapping: host ref for the metadata, in-container path for the argv", async () => {

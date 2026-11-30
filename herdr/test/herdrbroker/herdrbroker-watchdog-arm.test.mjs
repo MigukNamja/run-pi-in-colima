@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { sleep, waitFor, startBroker, WD_A, WD_B, WD_C, WD_EXISTS, wdRemoved, fakeInspect, removalFixture } from "./herdrbroker-fixture.mjs";
-import { sockDir } from "../sockdir.mjs";
+import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("#329 watchdog: no valid container id — missing file, junk file, or no path configured — never arms a probe", async () => {

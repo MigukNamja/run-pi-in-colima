@@ -6,6 +6,7 @@ import { IN_CLONE_ENV, isRepoRoot, runInClone } from "../.github/scripts/suitecl
 import { startSuiteHeartbeat } from "../.github/scripts/suite-heartbeat.mjs";
 import { deadlineFlag, guardNodeOptions, NODE_OPTIONS_REPORTER_RE } from "../.github/scripts/suite-guard.mjs";
 import { reporterArgs, startRecorder, telemetryDir, withFileTrace } from "../.github/scripts/suite-telemetry.mjs";
+import { makeSockRoot, SOCK_ROOT_ENV } from "../harness/lib/sockroot.mjs";
 import { driftRefusal, drift, snapshot } from "../.github/scripts/domainslib/repodrift.mjs";
 import { leakLine, makeSuiteTmp, reapSuiteTmp } from "../.github/scripts/suite-tmpdir.mjs";
 import { denyChildEnv, denyPlan, droppedKeysLine, unavailableLine, wrapArgv } from "../.github/scripts/egress-deny.mjs";
@@ -84,9 +85,11 @@ const telemetry = telemetryDir();
 const recorder = startRecorder(telemetry, { shardA: shardA.length, shardB: shardB.length, concurrency: shardConcurrency, deadline: deadlineFlag(), watchdogMs: watchdogMs() });
 
 const suiteTmp = makeSuiteTmp();
+const ownsSockRoot = !process.env[SOCK_ROOT_ENV];
+const sockRoot = ownsSockRoot ? makeSockRoot() : process.env[SOCK_ROOT_ENV];
 
 const runShard = (g, name) => {
-  const env = { ...process.env, TMPDIR: suiteTmp };
+  const env = { ...process.env, TMPDIR: suiteTmp, [SOCK_ROOT_ENV]: sockRoot };
   delete env.NODE_TEST_CONTEXT;
   delete env.NODE_V8_COVERAGE;
   env.NODE_OPTIONS = withFileTrace(guardNodeOptions((env.NODE_OPTIONS || "").replace(NODE_OPTIONS_REPORTER_RE, "").trim()), telemetry);
@@ -147,11 +150,18 @@ const watchdog = setTimeout(() => {
 }, watchdogMs());
 watchdog.unref();
 
+const reapRoots = () =>
+  [suiteTmp, ownsSockRoot ? sockRoot : null]
+    .filter(Boolean)
+    .map((dir) => leakLine(reapSuiteTmp(dir)))
+    .filter(Boolean)
+    .join("\n");
+
 let done = 0;
 const notRun = [];
 const finish = () => {
   heartbeat.stop();
-  const leak = leakLine(reapSuiteTmp(suiteTmp));
+  const leak = reapRoots();
   if (leak) process.stderr.write(`${leak}\n`);
   for (const s of shards) {
     if (s.out.length) process.stdout.write(s.out.join(""));

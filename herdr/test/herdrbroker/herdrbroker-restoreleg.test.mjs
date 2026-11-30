@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { PANE, sleep, talk, startBroker, hello, report, awaitUpstream } from "./herdrbroker-fixture.mjs";
-import { sockDir } from "../sockdir.mjs";
+import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("tier controls: pause drops the restore leg's authority — after resume the metadata re-reports only after the next ACCEPTED state report", async () => {

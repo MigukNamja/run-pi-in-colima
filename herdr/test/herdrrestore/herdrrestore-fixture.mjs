@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import net from "node:net";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sockDir } from "../sockdir.mjs";
+import { sockDir } from "../../../harness/lib/sockroot.mjs";
 
 export const PANE = "pane-test";
 export const SOURCE = "custom:pi-colima";

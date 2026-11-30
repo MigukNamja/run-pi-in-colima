@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { PANE, SOURCE, AGENT, waitFor, talk, startBroker, hello, report, awaitUpstream } from "./herdrbroker-fixture.mjs";
-import { sockDir } from "../sockdir.mjs";
+import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("end-to-end over loopback: hello admits the connection, the forged report reaches herdr.sock rewritten, the ack is relayed", async () => {

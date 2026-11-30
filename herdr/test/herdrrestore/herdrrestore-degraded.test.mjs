@@ -4,7 +4,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import net from "node:net";
 import { PANE, CONTAINER, sleep, fakeUpstream, awaitFrames, startBroker, hello, report, isSessionFrame, connectAndReport } from "./herdrrestore-fixture.mjs";
-import { sockDir } from "../sockdir.mjs";
+import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("§4.4 degraded: missing sandbox id defers with a log line, then heals when the hook writes it", async () => {

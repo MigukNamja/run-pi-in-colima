@@ -1,6 +1,6 @@
 import net from "node:net";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { sockDir } from "../../harness/lib/sockroot.mjs";
 import { join, resolve } from "node:path";
 
 export const LADDER_SRC = resolve(import.meta.dirname, "..", "src", "herdr", "herdr-ladder.mjs");
@@ -39,7 +39,7 @@ export function fakeBroker(events) {
 }
 
 export function harness({ marker = null } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "herdrladder-"));
+  const dir = sockDir("herdrladder-");
   const markerPath = join(dir, "channel-state");
   if (marker !== null) writeFileSync(markerPath, marker);
   const events = [];

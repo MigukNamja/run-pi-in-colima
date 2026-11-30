@@ -4,7 +4,7 @@ import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import net from "node:net";
 import { PANE, SOURCE, AGENT, waitFor, talk, startBroker, hello, report } from "./herdrbroker-fixture.mjs";
-import { sockDir } from "../sockdir.mjs";
+import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("negatives: wrong token → unauthorized + close; a rogue greeting (no hello first) gets the same frame", async () => {
