@@ -63,6 +63,7 @@ export function runRequiresGate(root, name, requires, opts, notRun) {
 }
 
 export function runVerdictOutcome(root, name, entry, logBase, ran) {
+  process.stdout.write(`   duration ${name} — ${ran.elapsedSecs}s\n`);
   if (ran.exceeded) {
     process.stdout.write(`   FAIL ${name} — exceeded ${ran.exceeded.timeoutSecs}s — ${entry.command}\n`);
     process.stdout.write(`   log  ${publishLog(root, ran.logPath)}\n`);

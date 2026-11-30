@@ -119,7 +119,7 @@ export function superviseSuiteChild({ root, command, tap, cap, heartbeat, timeou
       for (const sink of Object.values(sinks)) sink.flush();
       heartbeat.stop();
       cap.close();
-      done({ logPath: cap.logPath, status, exceeded: state.exceeded });
+      done({ logPath: cap.logPath, status, exceeded: state.exceeded, elapsedSecs: Math.round((Date.now() - startedAt) / 1000) });
     };
     const { timers, drainThenFinish, killAtDeadline } = suiteDeadlineLadder({ state, timeoutSecs, drainSecs, at, record, finish, killGroup, destroyStreams });
     wireSuiteChild({ child, sinks, record, at, finish, drainThenFinish });

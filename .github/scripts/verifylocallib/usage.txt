@@ -54,7 +54,7 @@ env:
                 pins it to afk/staging over the merge-base, so only the branch's own
                 changes are judged
   VERIFY_LOG    where the suite's TAP log lands (default a temp file)
-  VERIFY_DOMAIN_TIMEOUT_SECS  each domain suite entry's deadline (default 180s);
+  VERIFY_DOMAIN_TIMEOUT_SECS  each domain suite entry's deadline (default 420s);
                 the deadline kills the domain's whole process group and records
                 FAIL <name> — exceeded <n>s with the partial TAP it produced
   VERIFY_DOMAIN_DRAIN_SECS    how long an exited suite waits for close before
