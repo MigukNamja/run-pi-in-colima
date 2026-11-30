@@ -33,9 +33,18 @@ def direct_children():
     return out
 
 
-def snapshot_procs(memory):
+def now_ticks():
+    with open("/proc/uptime") as f:
+        return int(float(f.read().split()[0]) * os.sysconf("SC_CLK_TCK"))
+
+
+def snapshot_procs(memory, windows):
+    now = now_ticks()
     for name in sorted((n for n in os.listdir("/proc") if n.isdigit()), key=int):
         if int(name) in memory:
+            owner = memory[int(name)][3]
+            if owner and owner in windows:
+                windows[owner][1] = now
             continue
         start, cmd = describe(int(name))
         ppid = "?"
@@ -49,6 +58,8 @@ def snapshot_procs(memory):
             if not owner and ppid.isdigit() and int(ppid) in memory:
                 owner = memory[int(ppid)][3]
             memory[int(name)] = (start, cmd, ppid, owner)
+            if owner:
+                windows.setdefault(owner, [int(start), now])[1] = now
 
 
 def test_file(pid):
@@ -105,6 +116,13 @@ def owning_test(memory, pid):
     return ""
 
 
+def sole_candidate(windows, start):
+    if not start.isdigit():
+        return ""
+    live = [o for o, (lo, hi) in windows.items() if lo <= int(start) <= hi]
+    return live[0] if len(live) == 1 else ""
+
+
 def load_baseline():
     path = os.environ.get("SUITE_ORPHAN_BASELINE", "")
     try:
@@ -130,6 +148,7 @@ class Watch:
         self.orphans = {}
         self.runner_status = None
         self.memory = {}
+        self.windows = {}
         self.baseline = load_baseline()
         self.fired = set()
         self.violations = 0
@@ -138,7 +157,7 @@ class Watch:
         if pid == self.runner or pid in self.orphans:
             return
         start, cmd, ppid, _t = self.memory.get(pid, (*describe(pid), "?", test_file(pid)))
-        owner = owning_test(self.memory, pid)
+        owner = owning_test(self.memory, pid) or sole_candidate(self.windows, start)
         hit = matching(self.baseline, owner)
         self.fired |= hit
         known = bool(hit)
@@ -149,7 +168,7 @@ class Watch:
         sys.stderr.write(f"suite-supervisor: {label} pid={pid} start={start} parent={ppid}{seen} reparented to the supervisor\n")
 
     def sweep(self):
-        snapshot_procs(self.memory)
+        snapshot_procs(self.memory, self.windows)
         for pid in direct_children() - {self.runner}:
             self.note(pid, True)
             if self.runner_status is None and self.orphans[pid][2]:
