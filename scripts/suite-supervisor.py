@@ -34,8 +34,8 @@ def direct_children():
 
 
 def snapshot_procs(memory):
-    for name in os.listdir("/proc"):
-        if not name.isdigit() or int(name) in memory:
+    for name in sorted((n for n in os.listdir("/proc") if n.isdigit()), key=int):
+        if int(name) in memory:
             continue
         start, cmd = describe(int(name))
         ppid = "?"
@@ -45,7 +45,10 @@ def snapshot_procs(memory):
         except OSError:
             pass
         if start != "?":
-            memory[int(name)] = (start, cmd, ppid, test_file(name))
+            owner = test_file(name)
+            if not owner and ppid.isdigit() and int(ppid) in memory:
+                owner = memory[int(ppid)][3]
+            memory[int(name)] = (start, cmd, ppid, owner)
 
 
 def test_file(pid):
@@ -60,15 +63,17 @@ def test_file(pid):
 
 
 def describe(pid):
-    start, cmd = "?", ""
+    start, cmd, comm = "?", "", ""
     try:
         with open(f"/proc/{pid}/stat") as f:
-            start = f.read().rsplit(")", 1)[1].split()[19]
+            raw = f.read()
+            start = raw.rsplit(")", 1)[1].split()[19]
+            comm = raw.split("(", 1)[1].rsplit(")", 1)[0]
         with open(f"/proc/{pid}/cmdline", "rb") as f:
             cmd = f.read().replace(b"\0", b" ").decode("utf8", "replace").strip()[:200]
     except OSError:
         pass
-    return start, cmd
+    return start, cmd or (f"({comm})" if comm else "")
 
 
 def exit_code(status):

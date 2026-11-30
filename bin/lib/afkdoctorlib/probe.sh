@@ -27,17 +27,17 @@ afkdoctor_probe_limits() {
 }
 
 afkdoctor_probe_watchdog() {
-  ( sleep "$2" && printf 'timeout\n' > "$3"; kill "$1" 2>/dev/null ) </dev/null >/dev/null 2>&1 &
-  printf '%s\n' "$!"
+  ( sleep "$2" & nap=$!; trap 'kill "$nap" 2>/dev/null; exit 0' TERM; wait "$nap" && printf 'timeout\n' > "$3"; kill "$1" 2>/dev/null ) </dev/null >/dev/null 2>&1 &
+  PROBE_WATCHDOG_PID=$!
 }
 
 afkdoctor_probe_supervise() {
   local pid kpid rc=0
   "$REPO_ROOT/$PROBE" --preflight > "$1" 2> "$2" &
   pid=$!
-  kpid="$(afkdoctor_probe_watchdog "$pid" "$PROBE_TIMEOUT_S" "$3")"
+  afkdoctor_probe_watchdog "$pid" "$PROBE_TIMEOUT_S" "$3"
+  kpid="$PROBE_WATCHDOG_PID"
   wait "$pid" || rc=$?
-  pkill -P "$kpid" 2>/dev/null || true
   kill "$kpid" 2>/dev/null || true
   wait "$kpid" 2>/dev/null || true
   if [[ $rc -ne 0 ]]; then
