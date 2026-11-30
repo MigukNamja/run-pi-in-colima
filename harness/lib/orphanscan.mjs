@@ -21,11 +21,11 @@ const waitsFor = (lines, from, name) => {
 };
 
 const joinedJob = (lines, i) => {
+  if (SUBSHELL.test(lines[i])) return false;
   const next = lines.slice(i + 1).find((l) => l.trim() !== "");
   const name = next && CAPTURE.exec(next)?.[1];
   if (name) return waitsFor(lines, i + 2, name);
-  if (next && /^\s*(?:printf\s+'%s\\n'|echo)\s+"\$!"\s*$/.test(next)) return lines.some((l) => /(?:^|[;&|({])\s*wait\s+["']?\$/.test(l));
-  return !SUBSHELL.test(lines[i]) && waitsFor(lines, i + 1, null);
+  return waitsFor(lines, i + 1, null);
 };
 
 export const scanText = (text, file = "") => {

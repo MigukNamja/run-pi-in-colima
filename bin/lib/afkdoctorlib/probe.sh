@@ -37,6 +37,7 @@ afkdoctor_probe_supervise() {
   pid=$!
   kpid="$(afkdoctor_probe_watchdog "$pid" "$PROBE_TIMEOUT_S" "$3")"
   wait "$pid" || rc=$?
+  pkill -P "$kpid" 2>/dev/null || true
   kill "$kpid" 2>/dev/null || true
   wait "$kpid" 2>/dev/null || true
   if [[ $rc -ne 0 ]]; then

@@ -39,13 +39,14 @@ test("a shell & whose pid is waited for is not a finding", () => {
   assert.deepEqual(shellHits("run_it &\npid=$!\nwait \"$pid\"\n"), []);
   assert.deepEqual(shellHits("a &\nb &\nwait\n"), []);
   assert.deepEqual(shellHits("  local p\n  cmd >\"$o\" &\n  p=$!\n  ( wait \"$p\" ) || true\n"), []);
-  assert.deepEqual(shellHits("w() {\n  ( sleep 1; kill \"$1\" ) &\n  printf '%s\\n' \"$!\"\n}\nk=\"$(w 5)\"\nwait \"$k\"\n"), []);
 });
 
 test("a shell & with no wait for it is still a finding", () => {
   assert.equal(shellHits("sleep 5 &\n").length, 1);
   assert.equal(shellHits("# wait for it\nsleep 5 &\n").length, 1);
   assert.equal(shellHits("sleep 5 &\npid=$!\nwait \"$other\"\n").length, 1);
+  assert.equal(shellHits("w() {\n  ( sleep 1; kill \"$1\" ) &\n  printf '%s\\n' \"$!\"\n}\nk=\"$(w 5)\"\nwait \"$k\"\n").length, 1);
+  assert.equal(shellHits("( sleep 1 && kill \"$g\" ) >/dev/null 2>&1 &\nk=$!\nwait \"$k\"\n").length, 1);
   assert.equal(shellHits("( refresh ) </dev/null >/dev/null 2>&1 &\n").length, 1);
   assert.equal(shellHits("( refresh ) </dev/null >/dev/null 2>&1 &\nwait\n").length, 1);
   assert.equal(scanText("sleep 5 &\nwait\n", "x.mjs").length, 1);
