@@ -1,12 +1,27 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { after } from "node:test";
 
-const ROOT = resolve(import.meta.dirname, "..", "..", "..");
+const REAL_SCRIPT = resolve(import.meta.dirname, "..", "main-red-check.sh");
+const IDENT = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+
+const HOST = mkdtempSync(join(tmpdir(), "mainred-host-"));
+const ROOT = join(HOST, "repo");
 const SCRIPT = join(ROOT, ".github", "scripts", "main-red-check.sh");
+mkdirSync(join(ROOT, ".github", "scripts"), { recursive: true });
+copyFileSync(REAL_SCRIPT, SCRIPT);
+writeFileSync(join(ROOT, "tracked.txt"), "x\n");
+mkdirSync(join(ROOT, "node_modules", "dep"), { recursive: true });
+writeFileSync(join(ROOT, "node_modules", "dep", "marker"), "m\n");
+writeFileSync(join(ROOT, ".gitignore"), "node_modules\n");
+spawnSync("git", ["-C", ROOT, "init", "-q"]);
+spawnSync("git", ["-C", ROOT, "add", "-A"]);
+spawnSync("git", ["-C", ROOT, "commit", "-q", "-m", "fixture"], { env: { ...process.env, ...IDENT } });
+after(() => rmSync(HOST, { recursive: true, force: true }));
 const TITLE = "[main] nightly verify is red";
 
 const SHIM = `#!/usr/bin/env node
@@ -88,8 +103,7 @@ test("a failed listing never creates a possible duplicate", () => {
 });
 
 test("the clean tree carries the host's node_modules, so suites that need installed deps judge main, not the missing install", () => {
-  const has = existsSync(join(ROOT, "node_modules"));
-  const r = run(has ? "[ -d node_modules ]" : "[ ! -d node_modules ]", { open: [4] });
+  const r = run("[ -f node_modules/dep/marker ]", { open: [4] });
   assert.equal(r.status, 0);
   assert.equal(r.writes.length, 1);
   assert.equal(r.writes[0][1], "close");
