@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import net from "node:net";
 import { sleep, waitFor, talk, startBroker, hello, report, awaitUpstream } from "./herdrbroker-fixture.mjs";
+import { sockDir } from "../sockdir.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 function collectClient(port) {
@@ -24,7 +24,7 @@ function collectClient(port) {
 }
 
 test("per-connection frame cap: excess frames get cap_exceeded and the connection is closed", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const { broker, upstream, logLines, cleanup } = await startBroker(mod, { maxFramesPerConnection: 3 });
@@ -50,7 +50,7 @@ test("per-connection frame cap: excess frames get cap_exceeded and the connectio
 });
 
 test("concurrent-connection cap: the overflow socket gets a cap_exceeded frame before the close", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const { broker, logLines, cleanup } = await startBroker(mod, { maxConnections: 2 });
@@ -79,7 +79,7 @@ test("concurrent-connection cap: the overflow socket gets a cap_exceeded frame b
 });
 
 test("concurrent-connection cap: closing a client frees its slot for the next connection", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const { broker, cleanup } = await startBroker(mod, { maxConnections: 2 });

@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { hello } from "./herdrbroker-fixture.mjs";
+import { sockDir } from "../sockdir.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", "..", ".sandcastle", "herdr-broker", "herdr-broker.mjs");
 
@@ -13,7 +13,7 @@ test("shipped module exists live, byte-identical to the herdr folder source", ()
 });
 
 test("#409: the public surface is frozen — the split may move code, never rename or drop an export", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const surface = Object.fromEntries(Object.keys(mod).sort().map((k) => [k, typeof mod[k]]));
@@ -58,7 +58,7 @@ test("#409: the public surface is frozen — the split may move code, never rena
 });
 
 test("#409: a broker that skips a factory fails loudly at start, never at the first frame", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const siblings = dirname(BROKER_SRC);
     const { createContext, assertWired, WIRED_SLOTS } = await import(pathToFileURL(join(siblings, "herdr-broker-context.mjs")).href);

@@ -1,14 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import net from "node:net";
 import { PANE, SOURCE, AGENT, waitFor, talk, startBroker, hello, report } from "./herdrbroker-fixture.mjs";
+import { sockDir } from "../sockdir.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("negatives: wrong token → unauthorized + close; a rogue greeting (no hello first) gets the same frame", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const { broker, upstream, logLines, cleanup } = await startBroker(mod);
@@ -32,7 +32,7 @@ test("negatives: wrong token → unauthorized + close; a rogue greeting (no hell
 });
 
 test("negatives: disallowed method → method_not_allowed, the connection survives and later allowed frames still forward", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const { broker, upstream, logLines, cleanup } = await startBroker(mod);
@@ -75,7 +75,7 @@ test("negatives: disallowed method → method_not_allowed, the connection surviv
 });
 
 test("negatives: bad state and missing state → invalid, rejected reports never reach herdr.sock", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const { broker, upstream, logLines, cleanup } = await startBroker(mod);
@@ -102,7 +102,7 @@ test("negatives: bad state and missing state → invalid, rejected reports never
 });
 
 test("#298: errorFrameLine is the one error-frame constructor — id passthrough, optional message, one wire line", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     assert.deepEqual(JSON.parse(mod.errorFrameLine("m9", "cap_exceeded")), { id: "m9", error: { code: "cap_exceeded" } });

@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import net from "node:net";
 import { talk, startBroker, hello, report } from "./herdrbroker-fixture.mjs";
+import { sockDir } from "../sockdir.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 function lineExchange(port, payload) {
@@ -40,7 +40,7 @@ function lineExchange(port, payload) {
 }
 
 test("#118: an unparseable hello logs its rejection and relays an error frame before the destroy", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   const mod = await import(BROKER_SRC);
   const { broker, upstream, logLines, cleanup } = await startBroker(mod, {});
   try {
@@ -65,7 +65,7 @@ test("#118: an unparseable hello logs its rejection and relays an error frame be
 });
 
 test("#530: an unparseable request frame after auth logs its own rejection class, answers invalid and closes the connection", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   const mod = await import(BROKER_SRC);
   const { broker, upstream, logLines, cleanup } = await startBroker(mod, {});
   try {

@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { sleep, talk, startBroker, hello, report, awaitUpstream } from "./herdrbroker-fixture.mjs";
+import { sockDir } from "../sockdir.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("tier controls: pause holds allowed frames (hello still authenticates — the fork's redial must succeed), resume forwards the LATEST held frame with a fresh seq", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const { broker, upstream, logLines, cleanup } = await startBroker(mod);
@@ -40,7 +40,7 @@ test("tier controls: pause holds allowed frames (hello still authenticates — t
 });
 
 test("#303: a displaced held frame is refused explicitly (superseded) — the displaced client gets an error frame, never silence", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const { broker, upstream, logLines, cleanup } = await startBroker(mod);
@@ -75,7 +75,7 @@ test("#303: a displaced held frame is refused explicitly (superseded) — the di
 });
 
 test("#303: pausing with a held frame outstanding refuses that client (paused) — the hold never outlives the pause", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const { broker, upstream, logLines, cleanup } = await startBroker(mod);

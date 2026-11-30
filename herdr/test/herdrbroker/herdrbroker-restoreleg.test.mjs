@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { PANE, sleep, talk, startBroker, hello, report, awaitUpstream } from "./herdrbroker-fixture.mjs";
+import { sockDir } from "../sockdir.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("tier controls: pause drops the restore leg's authority — after resume the metadata re-reports only after the next ACCEPTED state report", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const sessionsDir = join(dir, "repo", ".sandcastle", "pi-sessions");
@@ -49,7 +49,7 @@ test("tier controls: pause drops the restore leg's authority — after resume th
 });
 
 test("restore leg: an accepted release clears the paneHeld latch — no metadata for a new session until the next accepted state report (#420)", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const sessionsDir = join(dir, "repo", ".sandcastle", "pi-sessions");
@@ -96,7 +96,7 @@ test("restore leg: an accepted release clears the paneHeld latch — no metadata
 });
 
 test("#530: a session poll over an unreadable sessions dir returns null every tick — the leg survives, and a dir created later is observed", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   const sessionsDir = join(dir, "never-created", ".sandcastle", "pi-sessions");
   const logLines = [];
   const mod = await import(BROKER_SRC);

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import net from "node:net";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { PANE, sleep, talk, hello, report } from "./herdrbroker-fixture.mjs";
+import { sockDir } from "../sockdir.mjs";
 
 export const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
@@ -41,7 +41,7 @@ export function restoreLegFixture(dir) {
 }
 
 export async function holdAckScenario() {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   const upstream = holdAckUpstream(join(dir, "herdr.sock"));
   try {
     await upstream.listen();

@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { PANE, SOURCE, AGENT, waitFor, talk, startBroker, hello, report, awaitUpstream } from "./herdrbroker-fixture.mjs";
+import { sockDir } from "../sockdir.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("end-to-end over loopback: hello admits the connection, the forged report reaches herdr.sock rewritten, the ack is relayed", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const { broker, upstream, logLines, cleanup } = await startBroker(mod);
@@ -45,7 +45,7 @@ test("end-to-end over loopback: hello admits the connection, the forged report r
 });
 
 test("audit trail (spec §7, #68): every forward — state reports AND the restore leg's pane.report_agent_session — emits one line with method/state/seq/pane post-rewrite; every rejection emits kind+method; held frames emit", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const sessionsDir = join(dir, "repo", ".sandcastle", "pi-sessions");
@@ -95,7 +95,7 @@ test("audit trail (spec §7, #68): every forward — state reports AND the resto
 });
 
 test("seq gate: consecutive forwards get strictly increasing ms-scale seqs (fork's *1000 seqs never survive)", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const { broker, upstream, cleanup } = await startBroker(mod);

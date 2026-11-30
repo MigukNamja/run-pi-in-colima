@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { sockDir } from "../sockdir.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("§4.4 dual-path mapping: host ref for the metadata, in-container path for the argv", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrrestore-"));
+  const dir = sockDir("herdrrestore-");
   try {
     const mod = await import(BROKER_SRC);
     assert.equal(mod.CONTAINER_SESSION_DIR, "/home/agent/workspace/.sandcastle/pi-sessions", "fixed by the scaffold's PI_CODING_AGENT_SESSION_DIR + bind mount");
@@ -20,7 +20,7 @@ test("§4.4 dual-path mapping: host ref for the metadata, in-container path for 
 });
 
 test("§4.4 prefix assertion: the bind-mount twin check and its refusal", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrrestore-"));
+  const dir = sockDir("herdrrestore-");
   try {
     const mod = await import(BROKER_SRC);
     assert.equal(mod.sessionPrefixHolds("/x/.sandcastle/pi-sessions"), true);
@@ -36,7 +36,7 @@ test("§4.4 prefix assertion: the bind-mount twin check and its refusal", async 
 });
 
 test("§4.4 unsafe session file names are refused (the basename lands in a host-typed command)", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrrestore-"));
+  const dir = sockDir("herdrrestore-");
   try {
     const mod = await import(BROKER_SRC);
     const host = "/Users/mac/proj/.sandcastle/pi-sessions";

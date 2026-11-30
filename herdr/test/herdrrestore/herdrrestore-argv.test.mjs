@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { CONTAINER } from "./herdrrestore-fixture.mjs";
+import { sockDir } from "../sockdir.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("§4.2 argv: sh -c wrapper, docker start → exec -it with baked TERM/COLORTERM → pi --session, echo fallback, admissible", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrrestore-"));
+  const dir = sockDir("herdrrestore-");
   try {
     const mod = await import(BROKER_SRC);
     const r = mod.buildResumeArgv({
@@ -38,7 +38,7 @@ test("§4.2 argv: sh -c wrapper, docker start → exec -it with baked TERM/COLOR
 });
 
 test("§4.2 unsafe TERM/COLORTERM values are dropped (container defaults apply), never widened into the script", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrrestore-"));
+  const dir = sockDir("herdrrestore-");
   try {
     const mod = await import(BROKER_SRC);
     const base = { containerId: CONTAINER, containerPath: "/home/agent/workspace/.sandcastle/pi-sessions/a.jsonl" };
@@ -55,7 +55,7 @@ test("§4.2 unsafe TERM/COLORTERM values are dropped (container defaults apply),
 });
 
 test("§4.2 loud failures: bad container id, relative path, apostrophed path", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrrestore-"));
+  const dir = sockDir("herdrrestore-");
   try {
     const mod = await import(BROKER_SRC);
     const base = { containerPath: "/home/agent/workspace/.sandcastle/pi-sessions/a.jsonl", term: "xterm", colorterm: "truecolor" };
@@ -76,7 +76,7 @@ test("§4.2 loud failures: bad container id, relative path, apostrophed path", a
 });
 
 test("§4.2 admissibility mirror: herdr's validate_resume_argv rules, each with its own reason", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrrestore-"));
+  const dir = sockDir("herdrrestore-");
   try {
     const mod = await import(BROKER_SRC);
     const reject = (argv, pattern) => {

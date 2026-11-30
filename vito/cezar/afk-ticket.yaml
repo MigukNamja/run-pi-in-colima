@@ -23,7 +23,7 @@ nodes:
   - id: baseline
     name: Suite baseline (failing titles only)
     type: check
-    command: 'bash vito/cezar/cezar-gate.sh scoped-baseline; npm test > tmp/suite-out.txt 2>&1; grep -E "^(ok|not ok) " tmp/suite-out.txt | grep -q . || { echo "suite runner produced no TAP lines"; tail -n 40 tmp/suite-out.txt; exit 2; }; grep -aE "^ *not ok " tmp/suite-out.txt > tmp/suite-baseline.txt; echo "baseline failures: $(wc -l < tmp/suite-baseline.txt)"; exit 0'
+    command: 'bash vito/cezar/cezar-gate.sh scoped-baseline; SUITE_WATCHDOG_MS=900000 npm test > tmp/suite-out.txt 2>&1; grep -E "^(ok|not ok) " tmp/suite-out.txt | grep -q . || { echo "suite runner produced no TAP lines"; tail -n 40 tmp/suite-out.txt; exit 2; }; grep -aE "^ *not ok " tmp/suite-out.txt > tmp/suite-baseline.txt; echo "baseline failures: $(wc -l < tmp/suite-baseline.txt)"; exit 0'
 
   - id: implement
     name: Explore and implement

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import net from "node:net";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { sockDir } from "../sockdir.mjs";
 
 export const PANE = "pane-test";
 export const SOURCE = "custom:pi-colima";
@@ -65,7 +65,7 @@ export function talk(port, frames, { timeoutMs = 1500, expect = 0 } = {}) {
 }
 
 export async function startBroker(mod, overrides = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   const sockPath = join(dir, "herdr.sock");
   const upstream = await fakeUpstream(sockPath);
   const logLines = [];

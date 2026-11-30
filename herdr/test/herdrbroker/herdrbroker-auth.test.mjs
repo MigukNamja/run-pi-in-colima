@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { PANE, SOURCE, AGENT, report } from "./herdrbroker-fixture.mjs";
+import { sockDir } from "../sockdir.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("token: 256 random bits per call, never reused", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const t1 = mod.generateToken();
@@ -20,7 +20,7 @@ test("token: 256 random bits per call, never reused", async () => {
 });
 
 test("constant-time compare: equal passes, mismatch fails, length skew burns the same work and fails", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     assert.equal(mod.constantTimeEqual("abc", "abc"), true);
@@ -33,7 +33,7 @@ test("constant-time compare: equal passes, mismatch fails, length skew burns the
 });
 
 test("sanitizer: forced rewrite of pane/source/agent/seq regardless of frame contents", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const r = mod.sanitizeReport(report({ message: "hi" }).params, {
@@ -56,7 +56,7 @@ test("sanitizer: forced rewrite of pane/source/agent/seq regardless of frame con
 });
 
 test("sanitizer: double strip — session/resume metadata cannot cross the broker (broker side)", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const r = mod.sanitizeReport(
@@ -77,7 +77,7 @@ test("sanitizer: double strip — session/resume metadata cannot cross the broke
 });
 
 test("sanitizer: state-enum validation — every enum state passes, junk is refused, report frames require state", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const ctx = { paneId: PANE, source: SOURCE, agent: AGENT, nextSeq: () => 1, requireState: true };
@@ -100,7 +100,7 @@ test("sanitizer: state-enum validation — every enum state passes, junk is refu
 });
 
 test("allowlist: exactly pane.report_agent + pane.release_agent", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     assert.deepEqual([...mod.ALLOWED_METHODS].sort(), ["pane.release_agent", "pane.report_agent"]);
@@ -110,7 +110,7 @@ test("allowlist: exactly pane.report_agent + pane.release_agent", async () => {
 });
 
 test("fail-closed: missing socket path or pane id → no broker, nothing listening", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const logs = [];
