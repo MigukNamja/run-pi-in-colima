@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import net from "node:net";
 import { sleep, startBroker, hello, report, awaitUpstream } from "./herdrbroker-fixture.mjs";
+import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 function flood(port, totalBytes, { chunkSize = 16 * 1024, timeoutMs = 3000 } = {}) {
@@ -48,7 +48,7 @@ function flood(port, totalBytes, { chunkSize = 16 * 1024, timeoutMs = 3000 } = {
 }
 
 test("#302: inbound buffer cap — a huge newline-less record is refused pre-auth with the cap named, before any frame or token exists", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const { broker, upstream, logLines, cleanup } = await startBroker(mod, { maxBufferBytes: 64 * 1024 });
@@ -72,7 +72,7 @@ test("#302: inbound buffer cap — a huge newline-less record is refused pre-aut
 });
 
 test("#302: inbound buffer cap bounds the unconsumed buffer, not total traffic — complete frames consumed as they arrive never trip it", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const { broker, upstream, cleanup } = await startBroker(mod, { maxBufferBytes: 1024 });
@@ -111,7 +111,7 @@ test("#302: inbound buffer cap bounds the unconsumed buffer, not total traffic �
 });
 
 test("#302: the inbound buffer cap default stays pinned — the broker ships 1 MiB pre-auth inbound buffering", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     assert.equal(mod.DEFAULT_MAX_BUFFER_BYTES, 1024 * 1024, "the broker's default cap on pre-auth inbound buffering is 1 MiB");

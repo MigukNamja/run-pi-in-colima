@@ -99,11 +99,11 @@ test("suiteGateMisconfigRefusal passes a gate with a test command and refuses on
   }
 });
 
-test("defaultSuiteGate reads AFK_TEST_TIMEOUT_SECS and defaults to 600", () => {
+test("defaultSuiteGate reads AFK_TEST_TIMEOUT_SECS and defaults to 900", () => {
   assert.equal(defaultSuiteGate({ AFK_TEST_TIMEOUT_SECS: "90" }).timeoutSecs, 90);
   for (const bad of ["0", "-5", "soon", ""]) {
-    assert.equal(defaultSuiteGate({ AFK_TEST_TIMEOUT_SECS: bad }).timeoutSecs, 600);
+    assert.equal(defaultSuiteGate({ AFK_TEST_TIMEOUT_SECS: bad }).timeoutSecs, 900);
   }
-  assert.equal(defaultSuiteGate({}).timeoutSecs, 600);
+  assert.equal(defaultSuiteGate({}).timeoutSecs, 900);
   assert.deepEqual(defaultSuiteGate({}).testArgv, ["npm", "run", "verify", "--", "--all", "--strict"]);
 });

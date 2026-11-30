@@ -1,14 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { sleep, waitFor, startBroker, WD_A, WD_EXISTS, WD_DAEMON_DOWN, wdRemoved, fakeInspect, removalFixture } from "./herdrbroker-fixture.mjs";
+import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("classifyInspectOutcome: exit 0 is exists, No-such-object stderr is removed, everything else (daemon down, spawn failure, timeout, junk) is error", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     assert.equal(mod.classifyInspectOutcome({ code: 0, stderr: "" }), "exists");
@@ -24,7 +24,7 @@ test("classifyInspectOutcome: exit 0 is exists, No-such-object stderr is removed
 });
 
 test("#329 watchdog: two consecutive No-such-object inspections stop the broker once, then quiet (timer cleared, no further probes)", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const idPath = removalFixture(dir, WD_A);
@@ -52,7 +52,7 @@ test("#329 watchdog: two consecutive No-such-object inspections stop the broker 
 });
 
 test("#329 watchdog: removed then daemon-unreachable stays kept after one strike — only consecutive removals count", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const idPath = removalFixture(dir, WD_A);
@@ -78,7 +78,7 @@ test("#329 watchdog: removed then daemon-unreachable stays kept after one strike
 });
 
 test("#329 watchdog: an existing container keeps the broker and the polling alive", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const idPath = removalFixture(dir, WD_A);
@@ -102,7 +102,7 @@ test("#329 watchdog: an existing container keeps the broker and the polling aliv
 });
 
 test("#329 watchdog: daemon-unreachable keeps the broker (absence of proof is not removal — a stopped container stays resumable)", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const idPath = removalFixture(dir, WD_A);

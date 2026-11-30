@@ -1,14 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import net from "node:net";
 import { PANE, sleep, talk, startBroker, hello, report, awaitUpstream } from "./herdrbroker-fixture.mjs";
+import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("engage signal #1 wiring: the onUpstreamFailure hook fires with the dial error when a forward fails", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const failures = [];
@@ -36,7 +36,7 @@ test("engage signal #1 wiring: the onUpstreamFailure hook fires with the dial er
 });
 
 test("recovery rebind (§5.4): isListening tracks the listener; rebind restores the EXACT port the fork dials and serves again", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const { broker, upstream, cleanup } = await startBroker(mod);
@@ -81,7 +81,7 @@ test("recovery rebind (§5.4): isListening tracks the listener; rebind restores 
 });
 
 test("bind is always 127.0.0.1 ephemeral; stop() releases the listener", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const { broker, cleanup } = await startBroker(mod);

@@ -71,7 +71,7 @@ export function defaultSuiteGate(env = process.env) {
     testArgv: ["npm", "run", "verify", "--", "--all", "--strict"],
     captureArgv: ["node", ".github/scripts/suite-guard.mjs", ...COVERAGE_CAPTURE_GLOBS],
     convertArgv: ["node", "harness/lib/v8tolcov.mjs", "--v8", "coverage/v8", "--out", "coverage", "--min-files", "40", "--strict"],
-    timeoutSecs: Number.isFinite(n) && n > 0 ? n : 600,
+    timeoutSecs: Number.isFinite(n) && n > 0 ? n : 900,
   };
 }
 

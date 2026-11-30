@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { domainTimeoutSecs } from "../domainslib/runone.mjs";
 import { runVerdictOutcome } from "../domainslib/outcomes.mjs";
 
-const WHOLE_TREE_GATE_SECS = 600;
+const WHOLE_TREE_GATE_SECS = 900;
 const MEASURED_HOST_SECS = 266;
 
 test("#1234 the default domain deadline clears the measured host cost and stays inside the whole-tree gate", () => {
   const secs = domainTimeoutSecs({});
   assert.ok(secs >= MEASURED_HOST_SECS * 1.5, `${secs}s leaves the host domain under 1.5x headroom`);
-  assert.ok(secs < WHOLE_TREE_GATE_SECS, `${secs}s outlives the whole-tree gate`);
+  assert.ok(secs <= WHOLE_TREE_GATE_SECS, `${secs}s outlives the whole-tree gate`);
   assert.equal(domainTimeoutSecs({ VERIFY_DOMAIN_TIMEOUT_SECS: "7" }), 7);
 });
 

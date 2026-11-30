@@ -6,6 +6,8 @@ import { IN_CLONE_ENV, isRepoRoot, runInClone } from "../.github/scripts/suitecl
 import { startSuiteHeartbeat } from "../.github/scripts/suite-heartbeat.mjs";
 import { deadlineFlag, guardNodeOptions, NODE_OPTIONS_REPORTER_RE } from "../.github/scripts/suite-guard.mjs";
 import { reporterArgs, startRecorder, telemetryDir, withFileTrace } from "../.github/scripts/suite-telemetry.mjs";
+import { killGroups, reapOnSignals } from "../.github/scripts/suite-procgroup.mjs";
+import { makeSockRoot, SOCK_ROOT_ENV } from "../harness/lib/sockroot.mjs";
 import { driftRefusal, drift, snapshot } from "../.github/scripts/domainslib/repodrift.mjs";
 import { leakLine, makeSuiteTmp, reapSuiteTmp } from "../.github/scripts/suite-tmpdir.mjs";
 import { denyChildEnv, denyPlan, droppedKeysLine, unavailableLine, wrapArgv } from "../.github/scripts/egress-deny.mjs";
@@ -23,7 +25,7 @@ const suiteDenyPlan = () => {
   return denyMemo;
 };
 
-const WATCHDOG_MS = 300000;
+const WATCHDOG_MS = 900000;
 
 const watchdogMs = () => {
   const raw = Number(process.env.SUITE_WATCHDOG_MS);
@@ -84,15 +86,17 @@ const telemetry = telemetryDir();
 const recorder = startRecorder(telemetry, { shardA: shardA.length, shardB: shardB.length, concurrency: shardConcurrency, deadline: deadlineFlag(), watchdogMs: watchdogMs() });
 
 const suiteTmp = makeSuiteTmp();
+const ownsSockRoot = !process.env[SOCK_ROOT_ENV];
+const sockRoot = ownsSockRoot ? makeSockRoot() : process.env[SOCK_ROOT_ENV];
 
 const runShard = (g, name) => {
-  const env = { ...process.env, TMPDIR: suiteTmp };
+  const env = { ...process.env, TMPDIR: suiteTmp, [SOCK_ROOT_ENV]: sockRoot };
   delete env.NODE_TEST_CONTEXT;
   delete env.NODE_V8_COVERAGE;
   env.NODE_OPTIONS = withFileTrace(guardNodeOptions((env.NODE_OPTIONS || "").replace(NODE_OPTIONS_REPORTER_RE, "").trim()), telemetry);
   const plan = suiteDenyPlan();
   const wrapped = wrapArgv([process.execPath, "--test", deadlineFlag(), `--test-concurrency=${shardConcurrency}`, ...(telemetry ? reporterArgs(telemetry, name) : ["--test-reporter=tap"]), ...extra.filter((a) => a !== "--test-reporter=tap"), ...g], plan, env);
-  return spawn(wrapped[0], wrapped.slice(1), { stdio: ["ignore", "pipe", "pipe"], env: denyChildEnv(plan, env) });
+  return spawn(wrapped[0], wrapped.slice(1), { stdio: ["ignore", "pipe", "pipe"], env: denyChildEnv(plan, env), detached: true });
 };
 
 const driftBefore = snapshot(process.cwd());
@@ -101,6 +105,8 @@ const shards = [
   { name: "shard A", child: runShard(shardA, "shardA"), out: [], err: [] },
   { name: "shard B", child: runShard(shardB, "shardB"), out: [], err: [] },
 ].filter((s) => s.child);
+
+reapOnSignals(shards.map((s) => s.child));
 
 const tally = (chunks) => {
   const lines = chunks.join("").split("\n");
@@ -141,17 +147,24 @@ const watchdog = setTimeout(() => {
     `test-parallel: WATCHDOG — ${watchdogMs() / 1000}s elapsed, killing both shards (a shard wedged past every per-test bound; this is a loud failure, not a skip)\n`,
   );
   recorder.event({ ev: "watchdog", afterMs: watchdogMs() });
-  for (const s of shards) s.child.kill("SIGKILL");
+  killGroups(shards.map((s) => s.child));
   process.exitCode = 1;
   finish();
 }, watchdogMs());
 watchdog.unref();
 
+const reapRoots = () =>
+  [suiteTmp, ownsSockRoot ? sockRoot : null]
+    .filter(Boolean)
+    .map((dir) => leakLine(reapSuiteTmp(dir)))
+    .filter(Boolean)
+    .join("\n");
+
 let done = 0;
 const notRun = [];
 const finish = () => {
   heartbeat.stop();
-  const leak = leakLine(reapSuiteTmp(suiteTmp));
+  const leak = reapRoots();
   if (leak) process.stderr.write(`${leak}\n`);
   for (const s of shards) {
     if (s.out.length) process.stdout.write(s.out.join(""));

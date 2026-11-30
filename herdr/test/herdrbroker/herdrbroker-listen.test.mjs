@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import net from "node:net";
 import { PANE } from "./herdrbroker-fixture.mjs";
+import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 function stubSlots(ctx) {
@@ -16,7 +16,7 @@ function stubSlots(ctx) {
 }
 
 test("#530: listener onError — a bind failure before the first listening fails closed (no broker handle)", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const siblings = dirname(BROKER_SRC);
     const { createContext } = await import(pathToFileURL(join(siblings, "herdr-broker-context.mjs")).href);
@@ -47,7 +47,7 @@ test("#530: listener onError — a bind failure before the first listening fails
 });
 
 test("#530: listener onError — after resolution it marks the listener down and a ladder rebind onto a squatted port re-runs it with its close refusal swallowed", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const siblings = dirname(BROKER_SRC);
     const { createContext } = await import(pathToFileURL(join(siblings, "herdr-broker-context.mjs")).href);

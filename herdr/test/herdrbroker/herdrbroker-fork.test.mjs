@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { tsxSkipOption } from "../../../harness/lib/tsx-runtime.mjs";
 import { PANE, startBroker, report } from "./herdrbroker-fixture.mjs";
+import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const tsxSkip = tsxSkipOption();
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 const FORK = resolve(import.meta.dirname, "..", "..", "..", ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts");
@@ -72,7 +72,7 @@ async function driveFork(broker, { token, markerPath, debugPath }) {
 }
 
 test("#115: a rejected dial (unauthorized) resolves as FAILED — retry runs, marker goes dead", { skip: tsxSkip }, async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   const mod = await import(BROKER_SRC);
   const { broker, upstream, cleanup } = await startBroker(mod, {});
   const markerPath = join(dir, "channel.marker");
@@ -94,7 +94,7 @@ test("#115: a rejected dial (unauthorized) resolves as FAILED — retry runs, ma
 });
 
 test("#115: an accepted report still resolves first-try — happy path unchanged", { skip: tsxSkip }, async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   const mod = await import(BROKER_SRC);
   const { broker, upstream, cleanup, logLines } = await startBroker(mod, {});
   const markerPath = join(dir, "channel.marker");

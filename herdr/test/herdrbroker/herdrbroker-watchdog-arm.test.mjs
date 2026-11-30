@@ -6,10 +6,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { sleep, waitFor, startBroker, WD_A, WD_B, WD_C, WD_EXISTS, wdRemoved, fakeInspect, removalFixture } from "./herdrbroker-fixture.mjs";
+import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("#329 watchdog: no valid container id — missing file, junk file, or no path configured — never arms a probe", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const fake = fakeInspect(() => WD_EXISTS);
@@ -49,7 +50,7 @@ test("#329 watchdog: no valid container id — missing file, junk file, or no pa
 });
 
 test("#329 watchdog: a stale capture re-captures when the id file moves before any confirmation — the current session's own id arriving never stops a fresh broker; after confirmation a change is a replacement", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const idPath = removalFixture(dir, WD_A);
@@ -79,7 +80,7 @@ test("#329 watchdog: a stale capture re-captures when the id file moves before a
 });
 
 test("#329 watchdog: the poll timer is unref'd — a bare process holding a started broker with an armed watchdog exits promptly", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const modPath = BROKER_SRC;
     const script = `

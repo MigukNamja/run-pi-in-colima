@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { sleep, waitFor, startBroker, WD_A, WD_B, WD_EXISTS, fakeInspect, removalFixture } from "./herdrbroker-fixture.mjs";
+import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("#329 watchdog: the sandbox id file naming a different container stops a confirmed broker (replacement, faster than two strikes)", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const idPath = removalFixture(dir, WD_A);
@@ -33,7 +33,7 @@ test("#329 watchdog: the sandbox id file naming a different container stops a co
 });
 
 test("#329 watchdog: an unreadable id file keeps probing the captured id", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const idPath = removalFixture(dir, WD_A);
@@ -60,7 +60,7 @@ test("#329 watchdog: an unreadable id file keeps probing the captured id", async
 });
 
 test("#329 watchdog: containerRemovalPollMs 0 disables the poll — zero probes with a valid id on file", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const idPath = removalFixture(dir, WD_A);

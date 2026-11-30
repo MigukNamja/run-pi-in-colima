@@ -1,14 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import net from "node:net";
 import { PANE, CONTAINER, sleep, fakeUpstream, awaitFrames, startBroker, hello, report, isSessionFrame, connectAndReport } from "./herdrrestore-fixture.mjs";
+import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("§4.4 degraded: missing sandbox id defers with a log line, then heals when the hook writes it", async () => {
-  const modDir = mkdtempSync(join(tmpdir(), "herdrrestore-"));
+  const modDir = sockDir("herdrrestore-");
   const mod = await import(BROKER_SRC);
   const ctx = await startBroker(mod, { hostDir: undefined });
   try {
@@ -31,7 +31,7 @@ test("§4.4 degraded: missing sandbox id defers with a log line, then heals when
 
 test("§4.4 degraded: a broken prefix rewrite disables the leg at startup, log line, relay unaffected", async () => {
   const mod = await import(BROKER_SRC);
-  const dir = mkdtempSync(join(tmpdir(), "herdrrestore-"));
+  const dir = sockDir("herdrrestore-");
   const sockPath = join(dir, "herdr.sock");
   const upstream = await fakeUpstream(sockPath);
   const logLines = [];
@@ -72,7 +72,7 @@ test("§4.4 degraded: a broken prefix rewrite disables the leg at startup, log l
 
 test("§4.5 posture: the resume leg is off without metadata (herdr restores a plain shell), never a crash", async () => {
   const mod = await import(BROKER_SRC);
-  const dir = mkdtempSync(join(tmpdir(), "herdrrestore-"));
+  const dir = sockDir("herdrrestore-");
   const sockPath = join(dir, "herdr.sock");
   const upstream = await fakeUpstream(sockPath);
   const logLines = [];

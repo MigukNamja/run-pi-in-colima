@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import net from "node:net";
 import { PANE, talk, hello, report } from "./herdrbroker-fixture.mjs";
+import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 function silentUpstream(sockPath) {
@@ -24,7 +24,7 @@ function eofUpstream(sockPath) {
 }
 
 test("upstream failure: a dead herdr.sock yields a synthesized upstream_failed frame, and the broker keeps serving", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const logLines = [];
@@ -51,7 +51,7 @@ test("upstream failure: a dead herdr.sock yields a synthesized upstream_failed f
 });
 
 test("#298: a hung upstream times out into an upstream_timeout error frame — the client degrades promptly and the report counts as not accepted", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const server = await silentUpstream(join(dir, "hung.sock"));
@@ -86,7 +86,7 @@ test("#298: a hung upstream times out into an upstream_timeout error frame — t
 });
 
 test("#298: a clean upstream end-of-stream yields an upstream_failed error frame, same shape as the dial-failure path", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const server = await eofUpstream(join(dir, "eof.sock"));

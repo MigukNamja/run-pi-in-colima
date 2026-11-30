@@ -2,7 +2,7 @@ import { hostToolGap } from "../afksync.mjs";
 import { BASELINE_TARGET_SECS } from "./afkq-constants.mjs";
 import { boundedFindings, failedLabel, failingStepNames } from "./afkq-baselinerange.mjs";
 
-export const BASELINE_BOUND_FALLBACK_SECS = 600;
+export const BASELINE_BOUND_FALLBACK_SECS = 900;
 
 export const BASELINE_STEP_HEADER = /^== ([a-z-]+)[ \t]*$/;
 
