@@ -121,6 +121,12 @@ test("canary: a run with the orphan check disabled fails, so a silenced check ca
   assert.equal(on.status, 0, on.stderr);
 });
 
+test("an orphan with no environment and no live parent is attributed to the one test alive when it started", () => {
+  const env = { ...process.env, SUITE_ORPHAN_BASELINE: "", SUITE_TEST_FILE: "/clone/guards/sole.test.mjs" };
+  const r = spawnSync("python3", [SUPERVISOR, "sh", "-c", "(env -i sleep 1 &); sleep 0.4; exit 0"], { encoding: "utf8", timeout: 60000, env });
+  assert.match(r.stderr, /ORPHAN pid=\d+ .*test=\/clone\/guards\/sole\.test\.mjs/);
+});
+
 test("a run reports every baseline entry that produced no orphan and still exits by the orphans alone", () => {
   const base = mkdtempSync(join(tmpdir(), "supervisor-unused-"));
   try {
