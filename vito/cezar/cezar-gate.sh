@@ -96,7 +96,7 @@ run_step() {
   local step="$1" base="$2" strict=""
   gate_steps | grep -qx "$step" && strict="--strict"
   require_gate_tmp
-  TMPDIR="$(gate_tmp)" VERIFY_LOG="$(gate_tmp)/verify-$step.log" VERIFY_BASE="$base" VERIFY_HEAD=HEAD bash .github/scripts/verify-local.sh --only "$step" $strict
+  env -u CEZAR_ROOT TMPDIR="$(gate_tmp)" VERIFY_LOG="$(gate_tmp)/verify-$step.log" VERIFY_BASE="$base" VERIFY_HEAD=HEAD bash .github/scripts/verify-local.sh --only "$step" $strict
 }
 
 scoped_baseline() {
@@ -193,7 +193,7 @@ steps_new_failing() {
 }
 
 run_whole() {
-  TMPDIR="$(gate_tmp)" CI=true npm run verify -- --all --strict > "$1" 2>&1
+  env -u CEZAR_ROOT TMPDIR="$(gate_tmp)" CI=true npm run verify -- --all --strict > "$1" 2>&1
 }
 
 suite_baseline() {
@@ -235,7 +235,7 @@ coverage_capture() {
   rm -rf coverage
   mkdir -p coverage/v8
   local rc=0
-  NODE_V8_COVERAGE=coverage/v8 node .github/scripts/suite-guard.mjs "${globs[@]}" > tmp/capture-out.txt 2>&1 || rc=$?
+  env -u CEZAR_ROOT NODE_V8_COVERAGE=coverage/v8 node .github/scripts/suite-guard.mjs "${globs[@]}" > tmp/capture-out.txt 2>&1 || rc=$?
   tail -n 20 tmp/capture-out.txt
   if [ "$rc" -ne 0 ]; then
     abort_on_enospc coverage-capture "$(cat tmp/capture-out.txt)"

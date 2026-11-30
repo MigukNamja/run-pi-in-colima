@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { cleanEnv } from "./cezarenv.mjs";
 import { cpTree } from "../harness/lib/cptree.mjs";
 import { resolveExecBase } from "../.github/scripts/suite-tmpdir.mjs";
 
@@ -52,7 +53,7 @@ function gateFixture() {
   return root;
 }
 
-const gateEnv = (root, extra = {}) => ({ ...process.env, CEZAR_GATE_TMP: join(root, "scratch"), CEZAR_GATE_TMP_RESOLVED: "", PATH: `${join(root, "bin")}:${process.env.PATH}`, ...extra });
+const gateEnv = (root, extra = {}) => ({ ...cleanEnv(), CEZAR_GATE_TMP: join(root, "scratch"), CEZAR_GATE_TMP_RESOLVED: "", PATH: `${join(root, "bin")}:${process.env.PATH}`, ...extra });
 
 test("wholetree hands the verify run a TMPDIR and turns its exit 75 into the marker", () => {
   const root = gateFixture();

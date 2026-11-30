@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, existsSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { cleanEnv } from "./cezarenv.mjs";
 import { cpTree } from "../harness/lib/cptree.mjs";
 
 const GATE = "vito/cezar/cezar-gate.sh";
@@ -12,7 +13,7 @@ const LIBS = ["lib/gate-common.sh", "lib/gate-preflight.sh", "lib/gate-env.sh"];
 const yaml = readFileSync("vito/cezar/afk-ticket.yaml", "utf8");
 
 function sh(root, cmd, env = {}) {
-  return spawnSync("bash", ["-c", cmd], { cwd: root, encoding: "utf8", env: { ...process.env, CEZAR_GATE_TMP: join(root, "scratch"), CEZAR_GATE_TMP_RESOLVED: "", ...env } });
+  return spawnSync("bash", ["-c", cmd], { cwd: root, encoding: "utf8", env: { ...cleanEnv(), CEZAR_GATE_TMP: join(root, "scratch"), CEZAR_GATE_TMP_RESOLVED: "", ...env } });
 }
 
 function repo() {

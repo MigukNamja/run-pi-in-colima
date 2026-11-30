@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { cleanEnv } from "./cezarenv.mjs";
 import { cpTree } from "../harness/lib/cptree.mjs";
 
 function fixture(verifyBody) {
@@ -21,7 +22,7 @@ function fixture(verifyBody) {
 }
 
 function scoped(root, env = {}) {
-  return spawnSync("bash", ["vito/cezar/cezar-gate.sh", "scoped"], { cwd: root, encoding: "utf8", env: { ...process.env, CEZAR_GATE_TMP: join(root, "gate-scratch"), CEZAR_GATE_TMP_RESOLVED: "", ...env } });
+  return spawnSync("bash", ["vito/cezar/cezar-gate.sh", "scoped"], { cwd: root, encoding: "utf8", env: { ...cleanEnv(), CEZAR_GATE_TMP: join(root, "gate-scratch"), CEZAR_GATE_TMP_RESOLVED: "", ...env } });
 }
 
 function fullDisk(root) {
@@ -188,7 +189,7 @@ test("the gate logs the df of every scratch candidate and the chosen directory t
 });
 
 function wholetree(root, env = {}) {
-  return spawnSync("bash", ["vito/cezar/cezar-gate.sh", "wholetree"], { cwd: root, encoding: "utf8", env: { ...process.env, CEZAR_GATE_TMP: join(root, "gate-scratch"), CEZAR_GATE_TMP_RESOLVED: "", PATH: `${join(root, "bin")}:${process.env.PATH}`, ...env } });
+  return spawnSync("bash", ["vito/cezar/cezar-gate.sh", "wholetree"], { cwd: root, encoding: "utf8", env: { ...cleanEnv(), CEZAR_GATE_TMP: join(root, "gate-scratch"), CEZAR_GATE_TMP_RESOLVED: "", PATH: `${join(root, "bin")}:${process.env.PATH}`, ...env } });
 }
 
 function npmStub(root, body) {

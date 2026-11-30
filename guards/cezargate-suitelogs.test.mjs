@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { cleanEnv } from "./cezarenv.mjs";
 import { cpTree } from "../harness/lib/cptree.mjs";
 
 const VERIFY = `if [ "$1" = --list ]; then echo suite; exit 0; fi
@@ -23,7 +24,7 @@ function run() {
   writeFileSync(join(root, "tmp/fork.sha"), "abc\n");
   writeFileSync(join(root, "tmp/step-baseline.txt"), "");
   writeFileSync(join(root, ".github/scripts/verify-local.sh"), VERIFY);
-  const env = { ...process.env, CEZAR_GATE_TMP: join(root, "scratch"), CEZAR_GATE_TMP_RESOLVED: "" };
+  const env = { ...cleanEnv(), CEZAR_GATE_TMP: join(root, "scratch"), CEZAR_GATE_TMP_RESOLVED: "" };
   const r = spawnSync("bash", ["vito/cezar/cezar-gate.sh", "scoped"], { cwd: root, encoding: "utf8", env });
   return { root, r };
 }

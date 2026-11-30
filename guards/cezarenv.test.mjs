@@ -1,0 +1,31 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { cleanEnv } from "./cezarenv.mjs";
+
+const SUITES = ["cezargate-enospc", "cezargate-suitelogs", "cezargate-trustedgate", "cezargate-trustedsrc", "cezarrepair"];
+
+test("cleanEnv drops every CEZAR_ variable and keeps the rest and the extras", () => {
+  process.env.CEZAR_ROOT = "/x";
+  process.env.CEZAR_GATE_TMP_RESOLVED = "/y";
+  const env = cleanEnv({ CEZAR_ROOT: "/fixture" });
+  assert.equal(env.CEZAR_ROOT, "/fixture");
+  assert.equal(env.CEZAR_GATE_TMP_RESOLVED, undefined);
+  assert.equal(env.PATH, process.env.PATH);
+});
+
+test("the gate and repair suites pass with the gate's variables exported", () => {
+  const leaked = { CEZAR_ROOT: process.cwd(), CEZAR_GATE_TMP: "/nonexistent/leak", CEZAR_GATE_STATE_TMP: "/nonexistent/leak", CEZAR_GATE_TMP_RESOLVED: "/nonexistent/leak" };
+  const r = spawnSync("node", ["--test", ...SUITES.map((s) => `guards/${s}.test.mjs`)], { encoding: "utf8", env: { ...cleanEnv(leaked), NODE_TEST_CONTEXT: undefined } });
+  assert.match(r.stdout, /# tests [1-9]/);
+  assert.equal(r.status, 0, r.stdout.split("\n").filter((l) => /not ok/.test(l)).slice(0, 20).join("\n"));
+});
+
+test("the gate launches the suite and verify without CEZAR_ROOT", () => {
+  const src = readFileSync("vito/cezar/cezar-gate.sh", "utf8");
+  for (const cmd of ["verify-local.sh --only", "npm run verify", "suite-guard.mjs"]) {
+    const line = src.split("\n").find((l) => l.includes(cmd));
+    assert.match(line, /env -u CEZAR_ROOT/, cmd);
+  }
+});

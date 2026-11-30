@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { cleanEnv } from "./cezarenv.mjs";
 import { cpTree } from "../harness/lib/cptree.mjs";
 
 function repo() {
@@ -11,12 +12,12 @@ function repo() {
   mkdirSync(join(root, "vito/cezar"), { recursive: true });
   mkdirSync(join(root, "tmp"));
   for (const f of ["cezar-repair.sh", "cezar-gate.sh", "lib/gate-common.sh", "lib/gate-preflight.sh", "lib/gate-env.sh"]) cpTree(`vito/cezar/${f}`, join(root, "vito/cezar", f));
-  const sh = (c) => spawnSync("bash", ["-c", c], { cwd: root, encoding: "utf8" });
+  const sh = (c) => spawnSync("bash", ["-c", c], { cwd: root, encoding: "utf8", env: cleanEnv() });
   sh("git init -q && git config user.email a@b && git config user.name n && echo a > f && git add f && git commit -qm one");
   return { root, sh };
 }
 
-const repair = (root, mode) => spawnSync("bash", ["vito/cezar/cezar-repair.sh", mode], { cwd: root, encoding: "utf8" });
+const repair = (root, mode) => spawnSync("bash", ["vito/cezar/cezar-repair.sh", mode], { cwd: root, encoding: "utf8", env: cleanEnv() });
 
 test("a repair that changes nothing fails the progress check", () => {
   const { root } = repo();
@@ -47,7 +48,7 @@ test("suite-baseline runs the whole-tree command and records its failing titles"
   const { root, sh } = repo();
   mkdirSync(join(root, "bin"));
   writeFileSync(join(root, "bin/npm"), '#!/bin/sh\necho "CI=$CI args=$*"\necho "ok 1 - a"\necho "not ok 2 - b"\nexit 1\n', { mode: 0o755 });
-  const r = spawnSync("bash", ["vito/cezar/cezar-gate.sh", "suite-baseline"], { cwd: root, encoding: "utf8", env: { ...process.env, PATH: `${join(root, "bin")}:${process.env.PATH}`, CEZAR_GATE_TMP: join(root, "scratch"), CEZAR_GATE_TMP_RESOLVED: "" } });
+  const r = spawnSync("bash", ["vito/cezar/cezar-gate.sh", "suite-baseline"], { cwd: root, encoding: "utf8", env: { ...cleanEnv(), PATH: `${join(root, "bin")}:${process.env.PATH}`, CEZAR_GATE_TMP: join(root, "scratch"), CEZAR_GATE_TMP_RESOLVED: "" } });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(readFileSync(join(root, "tmp/baseline-out.txt"), "utf8"), /CI=true args=run verify -- --all --strict/);
   assert.equal(readFileSync(join(root, "tmp/suite-baseline.txt"), "utf8"), "not ok 2 - b\n");
@@ -58,6 +59,6 @@ test("suite-baseline exits 2 when the runner printed no TAP lines", () => {
   const { root } = repo();
   mkdirSync(join(root, "bin"));
   writeFileSync(join(root, "bin/npm"), "#!/bin/sh\necho boom\nexit 1\n", { mode: 0o755 });
-  const r = spawnSync("bash", ["vito/cezar/cezar-gate.sh", "suite-baseline"], { cwd: root, encoding: "utf8", env: { ...process.env, PATH: `${join(root, "bin")}:${process.env.PATH}`, CEZAR_GATE_TMP: join(root, "scratch"), CEZAR_GATE_TMP_RESOLVED: "" } });
+  const r = spawnSync("bash", ["vito/cezar/cezar-gate.sh", "suite-baseline"], { cwd: root, encoding: "utf8", env: { ...cleanEnv(), PATH: `${join(root, "bin")}:${process.env.PATH}`, CEZAR_GATE_TMP: join(root, "scratch"), CEZAR_GATE_TMP_RESOLVED: "" } });
   assert.equal(r.status, 2);
 });

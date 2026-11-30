@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { cleanEnv } from "./cezarenv.mjs";
 import { cpTree } from "../harness/lib/cptree.mjs";
 
 const GATE = "vito/cezar/cezar-gate.sh";
@@ -24,7 +25,7 @@ test("coverage-capture names the cause when the fork-point tree lacks the module
   cpTree(GATE, join(root, GATE));
   for (const l of ["gate-common.sh", "gate-preflight.sh", "gate-env.sh"]) cpTree(`vito/cezar/lib/${l}`, join(root, "vito/cezar/lib", l));
   writeFileSync(join(root, "tmp/fork.sha"), "abc\n");
-  const r = spawnSync("bash", [GATE, "coverage-capture"], { cwd: root, encoding: "utf8" });
+  const r = spawnSync("bash", [GATE, "coverage-capture"], { cwd: root, encoding: "utf8", env: cleanEnv() });
   assert.equal(r.status, 2, r.stdout + r.stderr);
   assert.match(r.stderr, /absent from the fork-point tree/);
 });
