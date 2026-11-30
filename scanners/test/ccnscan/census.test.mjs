@@ -20,6 +20,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -119,6 +120,43 @@ test("#658: a source under a directory named test is judged — decision 4's str
     const refused = runFn([root, "--fail"]);
     assert.equal(refused.status, 1, `stdout: ${refused.stdout}\nstderr: ${refused.stderr}`);
     assert.match(refused.stdout, /test\/double\.mjs:1 long ccn=1 lines=122/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+function gitTree() {
+  const root = mkdtempSync(join(tmpdir(), "ccnscan-git-"));
+  const fn = (dir, name) => {
+    mkdirSync(join(root, dir), { recursive: true });
+    writeFileSync(join(root, dir, name), "function f(a) {\n  return a;\n}\n");
+  };
+  fn(".", "keep.mjs");
+  fn("src", "tracked.mjs");
+  fn("othertool", "stray.mjs");
+  fn("plain", "plain.mjs");
+  writeFileSync(join(root, ".gitignore"), "othertool/\n");
+  const git = spawnSync("git", ["init", "-q"], { cwd: root });
+  assert.equal(git.status, 0, String(git.stderr));
+  return { root, fn };
+}
+
+test("#1243: a gitignored directory off the skip list is not scanned in a git tree", () => {
+  const { root } = gitTree();
+  try {
+    const paths = scanJson(root).functions.map((f) => f.path).sort();
+    assert.deepEqual(paths, ["keep.mjs", "plain/plain.mjs", "src/tracked.mjs"], "othertool/ is gitignored, so it is not the repo's");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("#1243: a root that is not a git tree still scans every directory off the skip list", () => {
+  const { root } = gitTree();
+  try {
+    rmSync(join(root, ".git"), { recursive: true, force: true });
+    const paths = scanJson(root).functions.map((f) => f.path).sort();
+    assert.deepEqual(paths, ["keep.mjs", "othertool/stray.mjs", "plain/plain.mjs", "src/tracked.mjs"]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
