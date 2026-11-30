@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -24,6 +24,20 @@ export const canExec = (dir) => {
 export const execBase = ({ candidates = [tmpdir(), process.env.CEZAR_GATE_SCRATCH, repoTmp, "/state/tmp"], probe = canExec } = {}) =>
   candidates.filter(Boolean).find((dir) => probe(dir)) ?? tmpdir();
 
+export const freeKb = (dir) => {
+  try {
+    const s = statfsSync(dir);
+    return Math.floor((s.bavail * s.bsize) / 1024);
+  } catch {
+    return 0;
+  }
+};
+
+export const minFreeKb = () => Number(process.env.VERIFY_TMP_MIN_KB) || 1048576;
+
+export const resolveExecBase = ({ candidates = [tmpdir(), process.env.CEZAR_GATE_SCRATCH, repoTmp, "/state/tmp"], probe = canExec, free = freeKb, minKb = minFreeKb() } = {}) =>
+  candidates.filter(Boolean).find((dir) => probe(dir) && free(dir) >= minKb) ?? null;
+
 export const makeSuiteTmp = (base = execBase()) => mkdtempSync(join(base, "suite-tmp-"));
 
 export const reapSuiteTmp = (dir, remove = rmSync) => {
@@ -47,3 +61,12 @@ export const leakLine = (left) => {
   const more = left.length > 10 ? `, +${left.length - 10} more` : "";
   return `test-parallel: ${left.length} temp entries left behind by tests (removed): ${shown}${more}`;
 };
+
+if (process.argv[1] === import.meta.filename && process.argv[2] === "--resolve") {
+  const dir = resolveExecBase();
+  if (!dir) {
+    process.stderr.write(`suite-tmpdir: no temp directory can execute files with ${minFreeKb()}KB free (tried TMPDIR/os.tmpdir(), CEZAR_GATE_SCRATCH, repo tmp/, /state/tmp)\n`);
+    process.exit(75);
+  }
+  process.stdout.write(`${dir}\n`);
+}
