@@ -14,7 +14,7 @@ from pathlib import Path, PurePosixPath
 
 from ccnscanlib.baseline import BASELINE_NAME
 from ccnscanlib.common import die
-from ccnscanlib.walk import skip_entry
+from ccnscanlib.walk import walk_skip
 
 FILE_LINES_CEILING = 300
 DATA_LINES_CEILING = 400
@@ -37,9 +37,10 @@ def file_kind(rel, file_ceiling, data_ceiling):
 
 def file_targets(root, file_ceiling, data_ceiling):
     out = []
+    skip = walk_skip(root)
     for dirpath, dirnames, filenames in os.walk(root):
         rel_dir = Path(dirpath).relative_to(root).as_posix()
-        dirnames[:] = sorted(name for name in dirnames if not skip_entry(rel_dir, name))
+        dirnames[:] = sorted(name for name in dirnames if not skip(rel_dir, name))
         for name in sorted(filenames):
             rel = name if rel_dir == "." else f"{rel_dir}/{name}"
             if file_kind(rel, file_ceiling, data_ceiling) is not None:

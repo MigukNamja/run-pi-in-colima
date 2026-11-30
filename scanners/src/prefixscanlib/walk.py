@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 
-from ccnscanlib.walk import skip_entry
+from ccnscanlib.walk import walk_skip
 from prefixscanlib.group import clash_for, group_names, list_dir
 from prefixscanlib.humanonly import is_human_only, load_human_only
 
@@ -35,6 +35,7 @@ def scan_tree(root):
     declared = load_human_only(root)
     out = []
     stack = [("", False)]
+    skip = walk_skip(root)
     while stack:
         rel_dir, inside = stack.pop()
         directory = root / rel_dir if rel_dir else root
@@ -42,7 +43,7 @@ def scan_tree(root):
         found, subdirs = dir_violations(rel_dir or ".", directory, inside, declared)
         out.extend(found)
         for name in subdirs:
-            if not skip_entry(rel_dir, name) and not os.path.islink(directory / name):
+            if not skip(rel_dir, name) and not os.path.islink(directory / name):
                 stack.append((join_rel(rel_dir, name), inside))
     out.sort(key=lambda v: (v["dir"], v["prefix"]))
     return out

@@ -1,5 +1,8 @@
 """The census walk and its exclusions.
 
+In a git work tree whose root is the scan root, a directory holding no tracked
+or unignored file is also skipped; a plain directory scans by the list below.
+
 EXCLUSIONS, pinned in scanners/test/ccnscan/census.test.mjs:
   .ai/ (the Cezar sandbox state: its nested worktrees are whole repo copies) ·
   node_modules/ · tmp/ · coverage/ · .git/ · .scratch/ · dist/ ·
@@ -12,7 +15,8 @@ EXCLUSIONS, pinned in scanners/test/ccnscan/census.test.mjs:
 """
 
 import os
-from pathlib import Path
+import subprocess
+from pathlib import Path, PurePosixPath
 
 from ccnscanlib.jsfun import js_functions
 from ccnscanlib.bashdef import bash_functions
@@ -47,6 +51,35 @@ def skip_entry(rel_dir, name):
     return any(rel == prefix or rel.startswith(prefix + "/") for prefix in SKIP_PREFIXES)
 
 
+def git_toplevel_is(root):
+    done = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False)
+    return done.returncode == 0 and os.path.realpath(done.stdout.strip()) == os.path.realpath(root)
+
+
+def tracked_dirs(root):
+    if not git_toplevel_is(root):
+        return None
+    done = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"], capture_output=True, check=False)
+    if done.returncode != 0:
+        return None
+    dirs = {""}
+    for path in done.stdout.decode("utf-8", "replace").split("\0"):
+        dirs.update("/".join(parent.parts) for parent in PurePosixPath(path).parents if parent.parts)
+    return dirs
+
+
+def walk_skip(root):
+    dirs = tracked_dirs(root)
+
+    def skip(rel_dir, name):
+        if skip_entry(rel_dir, name):
+            return True
+        rel = name if rel_dir in ("", ".") else f"{rel_dir}/{name}"
+        return dirs is not None and rel not in dirs
+
+    return skip
+
+
 def is_source(name):
     return Path(name).suffix in JS_SUFFIXES or name.endswith((".sh", ".py"))
 
@@ -58,9 +91,10 @@ def dir_sources(rel_dir, filenames):
 
 def source_files(root):
     out = []
+    skip = walk_skip(root)
     for dirpath, dirnames, filenames in os.walk(root):
         rel_dir = Path(dirpath).relative_to(root).as_posix()
-        dirnames[:] = sorted(name for name in dirnames if not skip_entry(rel_dir, name))
+        dirnames[:] = sorted(name for name in dirnames if not skip(rel_dir, name))
         out.extend(dir_sources(rel_dir, filenames))
     return out
 
