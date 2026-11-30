@@ -33,6 +33,7 @@ gitleakspin_bounded() {
   ( sleep "$tmo" && kill "$gpid" 2>/dev/null ) >/dev/null 2>&1 &
   kpid=$!
   wait "$gpid" || rc=$?
+  pkill -P "$kpid" 2>/dev/null || true
   kill "$kpid" 2>/dev/null || true
   wait "$kpid" 2>/dev/null || true
   return "$rc"
