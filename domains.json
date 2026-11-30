@@ -135,7 +135,7 @@
     },
     {
       "name": "scanners",
-      "purpose": "the dev-tooling code scanners the CI gate invokes: per-function complexity census, shell module graph, prefix grouping",
+      "purpose": "the dev-tooling code scanners the push gate invokes: per-function complexity census, shell module graph, prefix grouping",
       "paths": [
         "scanners/"
       ],

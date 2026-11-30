@@ -26,7 +26,7 @@ runbook() {
   say "     Any other outcome prints an ERROR line naming the failed probe and"
   say "     the docker command to inspect it — paste that output back."
   say "  6. The smoke is networked by design (image pulls + npm); it is never"
-  say "     part of push/PR CI. It cleans up after itself (images rmi'd,"
+  say "     part of the push gate. It cleans up after itself (images rmi'd,"
   say "     fixture + throwaway HOME removed)."
 }
 

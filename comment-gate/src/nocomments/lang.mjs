@@ -1,7 +1,7 @@
 /**
  * lang.mjs — the comment gate's single owner for language resolution and
  * gate scope: the extension map, the exclusion lists, `resolveLang`, and the
- * binary-content probe. The hook, the CI workflow, and `scope` mode all read
+ * binary-content probe. The hook, the push gate, and `scope` mode all read
  * the language through here; nothing else re-derives the list (the #152
  * one-list lesson).
  */

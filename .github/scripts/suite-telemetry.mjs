@@ -41,6 +41,6 @@ export function startRecorder(dir, header) {
       return;
     }
   };
-  event({ ev: "run", node: process.version, arch: arch(), cpus: cpus().length, runId: process.env.GITHUB_RUN_ID ?? null, ...header });
+  event({ ev: "run", node: process.version, arch: arch(), cpus: cpus().length, ...header });
   return { event };
 }

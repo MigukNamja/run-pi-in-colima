@@ -118,7 +118,7 @@ test("attachgate: tagged ⟺ the test drives the tsx spawn path — the byte-ide
   assert.doesNotMatch(byteIdentity.split("\n")[0], /skip: tsxSkip/, "the byte-identity test runs without tsx");
 });
 
-test("CI: the probe must report the runtime available — skips would mask a broken canonical env (#272)", { skip: process.env.CI === "true" || process.env.GITHUB_ACTIONS === "true" ? undefined : "skip: CI-only — a local environment may legitimately skip" }, () => {
+test("CI: the probe must report the runtime available — skips would mask a broken canonical env (#272)", { skip: process.env.CI === "true" ? undefined : "skip: CI-only — a local environment may legitimately skip" }, () => {
   resetTsxProbeForTests();
   assert.equal(
     tsxRuntimeAvailable(),

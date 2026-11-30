@@ -4,11 +4,11 @@ Runs, locally, the checks the pre-commit and pre-push hooks carry. Exit 0 only w
 step that ran passed; a missing tool skips loudly with its install line.
 
 steps:
-  deps        test.yml + macos.yml — probe every requires[].path domains.json declares;
+  deps        probe every requires[].path domains.json declares;
               run the absent ones' hints (npm ci per prefix), re-probe, and exit 3
               with `install <hint>` when a path is still missing
-  comments    comment-gate.yml     — banned comments on the lines this branch adds
-  secrets     secret-scan.yml      — gitleaks over the commits this branch adds
+  comments    pre-commit + pre-push — banned comments on the lines this branch adds
+  secrets     pre-commit + pre-push — gitleaks over the commits this branch adds
   assertions  pre-push (hook floor) — a test()/it() block this branch's diff touches
               whose body carries no assertion — direct, through a same-file
               helper that asserts, a vetted helper or an allowlist entry — is

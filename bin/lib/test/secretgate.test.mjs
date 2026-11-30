@@ -277,7 +277,7 @@ test("#366 gitleaks is found through PATH (an explicit GITLEAKS_BIN still wins)"
 test("#119: the fixture-file allowlist tolerates only the dummy token literals", (t) => {
   const GITLEAKS = resolveGitleaks();
   if (!GITLEAKS) {
-    t.skip("gitleaks not installed — the secret-scan CI workflow runs this check for real");
+    t.skip("gitleaks not installed — the local hooks run this check where gitleaks is installed");
     return;
   }
   const dir = mkdtempSync(join(tmpdir(), "gitleaks-scope-"));

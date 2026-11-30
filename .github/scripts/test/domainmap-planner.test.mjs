@@ -38,7 +38,7 @@ test("a service contract edit escalates to its consumers, and a rendered source 
 
 test("a global trigger selects every domain, and a docs-only diff selects none but still plans the contract group", () => {
   const global = tempRepo();
-  global.commit(".github/workflows/test.yml");
+  global.commit(".github/scripts/example.mjs");
   const globalPlan = plan(global.dir);
   assert.equal(globalPlan.status, 0, globalPlan.stderr);
   assert.deepEqual(names(globalPlan.json), fixtureMap().domains.map((d) => d.name).sort());
