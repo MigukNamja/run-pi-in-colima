@@ -56,7 +56,7 @@ function withTempRepo(fn) {
   cpTree(join(ROOT, ".github", "scripts", "assertionslib"), join(dir, ".github", "scripts", "assertionslib"), { recursive: true });
   cpTree(join(ROOT, ".github", "scripts", "domainslib"), join(dir, ".github", "scripts", "domainslib"), { recursive: true });
   cpTree(join(ROOT, ".github", "scripts", "egresslib"), join(dir, ".github", "scripts", "egresslib"), { recursive: true });
-  cpTree(join(ROOT, ".github", "scripts", "verifylocallib"), join(dir, ".github", "scripts", "verifylocallib"), { recursive: true });
+  cpTree(join(ROOT, ".github", "scripts", "verifylocallib"), join(dir, ".github", "scripts", "verifylocallib"), { recursive: true }); cpTree(join(ROOT, ".github", "scripts", "suite-tmpdir.mjs"), join(dir, ".github", "scripts", "suite-tmpdir.mjs"));
   mkdirSync(join(dir, "harness", "lib"), { recursive: true });
   cpTree(join(ROOT, "harness", "lib", "netguard.cjs"), join(dir, "harness", "lib", "netguard.cjs"));
   writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\n");

@@ -1,5 +1,7 @@
 resolve_tmpdir() {
   local dir rc=0
+  command -v node >/dev/null 2>&1 || return 0
+  [ -f "$VL_DIR/suite-tmpdir.mjs" ] || return 0
   dir="$(node "$VL_DIR/suite-tmpdir.mjs" --resolve)" || rc=$?
   if [ "$rc" -ne 0 ]; then
     mkdir -p "$ROOT/tmp" 2>/dev/null

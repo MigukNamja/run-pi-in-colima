@@ -115,7 +115,7 @@ function runGate(dir, base, stubPath, stubEnv = {}) {
 function runMirror(dir, args, env = {}) {
   mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
   const scriptCopy = join(dir, ".github", "scripts", "mirror-verify-local.sh");
-  cpTree(SCRIPT, scriptCopy); cpTree(join(ROOT, ".github", "scripts", "verifylocallib"), join(dir, ".github", "scripts", "verifylocallib"), { recursive: true });
+  cpTree(SCRIPT, scriptCopy); cpTree(join(ROOT, ".github", "scripts", "verifylocallib"), join(dir, ".github", "scripts", "verifylocallib"), { recursive: true }); cpTree(join(ROOT, ".github", "scripts", "suite-tmpdir.mjs"), join(dir, ".github", "scripts", "suite-tmpdir.mjs"));
   mkdirSync(join(dir, "bin", "lib", "slice", "tpl"), { recursive: true }); for (const f of ["repowisepin.sh", "slice/tpl/Dockerfile.afk.tpl"]) cpTree(join(ROOT, "bin", "lib", f), join(dir, "bin", "lib", f));
   cpTree(GATE, join(dir, ".github", "scripts", "reachability-gate.mjs"));
   const r = spawnSync(BASH, [scriptCopy, ...args], {
