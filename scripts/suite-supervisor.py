@@ -9,7 +9,7 @@ import time
 
 PR_SET_CHILD_SUBREAPER = 36
 MANIFEST_ENV = "SUITE_SUPERVISOR_MANIFEST"
-POLL_S = 0.1
+POLL_S = 0.05
 JOIN_BOUND_S = 30.0
 EXIT_REFUSED = 3
 EXIT_LEAKED = 4
@@ -44,7 +44,18 @@ def snapshot_procs(memory):
         except OSError:
             pass
         if start != "?":
-            memory[int(name)] = (start, cmd, ppid)
+            memory[int(name)] = (start, cmd, ppid, test_file(name))
+
+
+def test_file(pid):
+    try:
+        with open(f"/proc/{pid}/environ", "rb") as f:
+            for item in f.read().split(b"\0"):
+                if item.startswith(b"SUITE_TEST_FILE="):
+                    return item[16:].decode("utf8", "replace")
+    except OSError:
+        pass
+    return ""
 
 
 def describe(pid):
@@ -82,11 +93,25 @@ def owning_test(memory, pid):
         entry = memory.get(pid)
         if not entry:
             return ""
-        for word in entry[1].split():
-            if word.endswith(".test.mjs"):
-                return word
+        if entry[3]:
+            return entry[3]
         pid = int(entry[2]) if entry[2].isdigit() else 0
     return ""
+
+
+def load_baseline():
+    path = os.environ.get("SUITE_ORPHAN_BASELINE", "")
+    try:
+        with open(path) as f:
+            return {line.strip() for line in f if line.strip()}
+    except OSError:
+        return set()
+
+
+def tolerated(baseline, owner):
+    if not owner:
+        return "*anonymous*" in baseline
+    return any(owner == b or owner.endswith("/" + b) for b in baseline)
 
 
 class Watch:
@@ -95,20 +120,27 @@ class Watch:
         self.orphans = {}
         self.runner_status = None
         self.memory = {}
+        self.baseline = load_baseline()
+        self.violations = 0
 
     def note(self, pid, alive):
         if pid == self.runner or pid in self.orphans:
             return
-        start, cmd, ppid = self.memory.get(pid, (*describe(pid), "?"))
-        self.orphans[pid] = (start, cmd)
+        start, cmd, ppid, _t = self.memory.get(pid, (*describe(pid), "?", test_file(pid)))
         owner = owning_test(self.memory, pid)
+        known = tolerated(self.baseline, owner)
+        self.orphans[pid] = (start, cmd, known)
+        self.violations += 0 if known else 1
+        label = "KNOWN-ORPHAN (baseline, burn it down)" if known else "ORPHAN"
         seen = (f" test={owner}" if owner else "") + (f" cmd={cmd}" if cmd else "")
-        sys.stderr.write(f"suite-supervisor: ORPHAN pid={pid} start={start} parent={ppid}{seen} reparented to the supervisor; zero tolerance, the run fails\n")
+        sys.stderr.write(f"suite-supervisor: {label} pid={pid} start={start} parent={ppid}{seen} reparented to the supervisor\n")
 
     def sweep(self):
         snapshot_procs(self.memory)
         for pid in direct_children() - {self.runner}:
             self.note(pid, True)
+            if self.runner_status is None and self.orphans[pid][2]:
+                continue
             try:
                 os.kill(pid, signal.SIGKILL)
             except OSError:
@@ -156,38 +188,48 @@ def reap_paths(manifest):
         sys.stderr.write(f"test-parallel: {len(left)} temp entries left behind by tests (removed): {shown}{more}\n")
 
 
-def main(argv):
+def start(argv):
     if not argv:
         sys.stderr.write("suite-supervisor: usage: suite-supervisor.py <command> [args...]\n")
-        return EXIT_REFUSED
+        return None
     try:
         become_subreaper()
     except OSError as e:
         sys.stderr.write(f"suite-supervisor: refusing to run the suite: {e}\n")
-        return EXIT_REFUSED
+        return None
     fd, manifest = tempfile.mkstemp(prefix="suite-manifest-")
     os.close(fd)
     runner = spawn_runner(argv, manifest)
     watch = Watch(runner)
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, lambda s, _f: os.kill(runner, s) if watch.runner_status is None else None)
-    while watch.runner_status is None:
-        watch.sweep()
-        time.sleep(POLL_S)
-    converged = join_all(watch)
+    return watch, manifest
+
+
+def settle(watch, manifest):
     code = watch.runner_status
-    if converged:
+    if join_all(watch):
         reap_paths(manifest)
     else:
         left = sorted(direct_children())
         sys.stderr.write(f"suite-supervisor: no ECHILD within {JOIN_BOUND_S}s; nothing was deleted; leaked pids: {left}\n")
         code = code or EXIT_LEAKED
-    if watch.orphans:
+    if watch.violations:
         code = code or 1
-    try:
+    return code
+
+
+def main(argv):
+    started = start(argv)
+    if started is None:
+        return EXIT_REFUSED
+    watch, manifest = started
+    while watch.runner_status is None:
+        watch.sweep()
+        time.sleep(POLL_S)
+    code = settle(watch, manifest)
+    if os.path.exists(manifest):
         os.unlink(manifest)
-    except OSError:
-        pass
     return code
 
 

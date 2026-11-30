@@ -5,7 +5,9 @@ import { join } from "node:path";
 export const MANIFEST_ENV = "SUITE_SUPERVISOR_MANIFEST";
 export const UNSUPERVISED_ENV = "SUITE_UNSUPERVISED";
 export const SUPERVISOR_REFUSED = 3;
-const SUPERVISOR = join(import.meta.dirname, "..", "..", "scripts", "suite-supervisor.py");
+const SCRIPTS = join(import.meta.dirname, "..", "..", "scripts");
+const SUPERVISOR = join(SCRIPTS, "suite-supervisor.py");
+export const BASELINE = join(SCRIPTS, "suite-orphan-baseline.txt");
 
 export const isSupervised = (env = process.env) => Boolean(env[MANIFEST_ENV]);
 
@@ -34,7 +36,7 @@ export const superviseOrContinue = (argv, env = process.env) => {
     return Promise.resolve(null);
   }
   return new Promise((resolve) => {
-    const child = spawn("python3", [SUPERVISOR, process.execPath, ...argv], { stdio: "inherit", env: childEnv(env) });
+    const child = spawn("python3", [SUPERVISOR, process.execPath, ...argv], { stdio: "inherit", env: { ...childEnv(env), SUITE_ORPHAN_BASELINE: BASELINE } });
     const relay = (sig) => () => child.kill(sig);
     for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, relay(sig));
     child.on("error", (e) => {

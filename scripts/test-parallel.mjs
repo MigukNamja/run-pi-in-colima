@@ -10,6 +10,7 @@ import { killGroups, reapOnSignals } from "../.github/scripts/suite-procgroup.mj
 import { makeSockRoot, SOCK_ROOT_ENV } from "../harness/lib/sockroot.mjs";
 import { driftRefusal, drift, snapshot } from "../.github/scripts/domainslib/repodrift.mjs";
 import { leakLine, makeSuiteTmp, reapSuiteTmp } from "../.github/scripts/suite-tmpdir.mjs";
+import { withOwner } from "../.github/scripts/suite-owner.mjs";
 import { childEnv, isSupervised, register, superviseOrContinue } from "../.github/scripts/suite-supervise.mjs";
 import { denyChildEnv, denyPlan, droppedKeysLine, unavailableLine, wrapArgv } from "../.github/scripts/egress-deny.mjs";
 
@@ -102,7 +103,7 @@ const runShard = (g, name) => {
   const env = { ...childEnv(process.env), TMPDIR: suiteTmp, [SOCK_ROOT_ENV]: sockRoot };
   delete env.NODE_TEST_CONTEXT;
   delete env.NODE_V8_COVERAGE;
-  env.NODE_OPTIONS = withFileTrace(guardNodeOptions((env.NODE_OPTIONS || "").replace(NODE_OPTIONS_REPORTER_RE, "").trim()), telemetry);
+  env.NODE_OPTIONS = withOwner(withFileTrace(guardNodeOptions((env.NODE_OPTIONS || "").replace(NODE_OPTIONS_REPORTER_RE, "").trim()), telemetry));
   const plan = suiteDenyPlan();
   const wrapped = wrapArgv([process.execPath, "--test", deadlineFlag(), `--test-concurrency=${shardConcurrency}`, ...(telemetry ? reporterArgs(telemetry, name) : ["--test-reporter=tap"]), ...extra.filter((a) => a !== "--test-reporter=tap"), ...g], plan, env);
   return spawn(wrapped[0], wrapped.slice(1), { stdio: ["ignore", "pipe", "pipe"], env: denyChildEnv(plan, env) });

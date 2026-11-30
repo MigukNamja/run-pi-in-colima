@@ -37,7 +37,7 @@ test("a shard that leaves a detached writer fails the run naming it, keeps the r
   try {
     const r = run(dir, base);
     assert.notEqual(r.status, 0, r.stderr);
-    assert.match(r.stderr, /ORPHAN pid=\d+ start=\d+ parent=\d+ cmd=sh -c sleep 1; echo late/);
+    assert.match(r.stderr, /ORPHAN pid=\d+ start=\d+ parent=\S+ test=\S+\/t\/a\.test\.mjs cmd=sh -c sleep 1; echo late/);
     assert.match(r.stdout, /^ok 1 - leaves a writer$/m);
     assert.match(r.stdout, /^ok 1 - y$/m);
     assert.deepEqual(readdirSync(base), []);
@@ -93,5 +93,22 @@ test("without python3 the runner refuses, and the opt-out labels the run unsuper
     assert.match(optOut.stderr, /UNSUPERVISED run/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an orphan owned by a baselined test is named but does not fail the run; an unlisted owner does", () => {
+  const base = mkdtempSync(join(tmpdir(), "supervisor-baseline-"));
+  try {
+    const list = join(base, "baseline.txt");
+    writeFileSync(list, "guards/known.test.mjs\n");
+    const go = (owner) => spawnSync("python3", [SUPERVISOR, "sh", "-c", "(sleep 0.3 &); exit 0"], { encoding: "utf8", timeout: 60000, env: { ...process.env, SUITE_ORPHAN_BASELINE: list, SUITE_TEST_FILE: owner } });
+    const known = go("/clone/guards/known.test.mjs");
+    assert.equal(known.status, 0, known.stderr);
+    assert.match(known.stderr, /KNOWN-ORPHAN/);
+    const unknown = go("/clone/guards/other.test.mjs");
+    assert.equal(unknown.status, 1);
+    assert.doesNotMatch(unknown.stderr, /KNOWN-ORPHAN/);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
   }
 });
