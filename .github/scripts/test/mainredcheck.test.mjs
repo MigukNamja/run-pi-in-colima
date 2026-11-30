@@ -86,3 +86,11 @@ test("a failed listing never creates a possible duplicate", () => {
   assert.equal(r.status, 0);
   assert.equal(r.writes.length, 0);
 });
+
+test("the clean tree carries the host's node_modules, so suites that need installed deps judge main, not the missing install", () => {
+  const has = existsSync(join(ROOT, "node_modules"));
+  const r = run(has ? "[ -d node_modules ]" : "[ ! -d node_modules ]", { open: [4] });
+  assert.equal(r.status, 0);
+  assert.equal(r.writes.length, 1);
+  assert.equal(r.writes[0][1], "close");
+});
