@@ -6,7 +6,6 @@ import { gateDeepTest } from "./afksync-deepgate.mjs";
 import { defaultFreeIdsGate, runFreeIdsGate } from "./afksync-freeids.mjs";
 import { defaultDeepGate } from "./afksync-deeprecord.mjs";
 import { defaultImageOwnershipGate, runImageOwnershipGate } from "./afksync-imageown.mjs";
-import { defaultRunpathGate, runRunpathGate } from "./afksync-runpath.mjs";
 import { defaultShapeGate, runShapeGate } from "./afksync-shape.mjs";
 import { defaultSuiteGate } from "./afksync-suitecfg.mjs";
 import { gateWholeTree } from "./afksync-wholetree.mjs";
@@ -22,17 +21,6 @@ export const LANDING_GATES = [
     refusalKind: "capability",
     defaults: () => defaultImageOwnershipGate(),
     run: runImageOwnershipGate,
-  },
-  {
-    id: "runpath",
-    option: "runpathGate",
-    phase: "pre-ff",
-    judges: "the AFK run path — bin/afk.sh --preflight, then the sandbox setup — under the kernel egress deny (unshare netns, docker --network none), which must succeed with nothing reachable but loopback; the named endpoints are data in .github/scripts/runpath-egress-allowlist.json (#894)",
-    executor: "node .github/scripts/egress-deny.mjs runpath --strict --root <repo>",
-    boundSecs: 300,
-    refusalKind: "capability",
-    defaults: () => defaultRunpathGate(),
-    run: runRunpathGate,
   },
   {
     id: "shape",

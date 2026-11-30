@@ -4,7 +4,6 @@
  * consumes, and the record readers for the artifacts the loop writes.
  */
 import { writeFileSync, readFileSync } from "node:fs";
-process.env.AFK_RUNPATH_GATE_ARGV ??= JSON.stringify(["true"]);
 import { join } from "node:path";
 import { collector, writeNote } from "./afkqueue-fixture.mjs";
 import { agentSession, HEALTHY_SESSION } from "./afkqueue-fakes.mjs";

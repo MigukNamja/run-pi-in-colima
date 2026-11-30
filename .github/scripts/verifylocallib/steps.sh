@@ -204,8 +204,3 @@ step_suite() {
   printf '   suite log: %s\n' "$LOG"
   return "$rc"
 }
-
-step_runpath() {
-  command -v node >/dev/null 2>&1 || return 3
-  node .github/scripts/egress-deny.mjs runpath --root "$ROOT"
-}

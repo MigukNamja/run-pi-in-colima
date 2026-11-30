@@ -17,7 +17,6 @@ repowise_hint() {
 
 hint_extra() {
   case "$1" in
-    runpath) printf '%s\n' "install unshare (util-linux + iproute2) or docker with the repo's image: the run path is proved offline under a kernel deny rung only" ;;
     depgraph) printf '%s\n' "install node and provision node_modules/.bin/depcruise: bash bin/lib/safeinstall.sh host ci (the cycle gate never fetches)" ;;
     complexity) printf '%s\n' "INFRA ERROR in the echelon gate — no merge-base for VERIFY_BASE; fetch the base ref (an environment fault: it spends no iteration)" ;;
     docscope) printf '%s\n' "install node (the inventory gate's runtime)" ;;

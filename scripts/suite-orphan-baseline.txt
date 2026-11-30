@@ -1,5 +1,4 @@
 .github/scripts/test/ghhostguard.test.mjs
-.github/scripts/test/prepush-norung.test.mjs
 .github/scripts/test/suiteheartbeat.test.mjs
 .github/scripts/test/tailfloor.test.mjs
 .github/scripts/test/verifylocal-depsguards.test.mjs

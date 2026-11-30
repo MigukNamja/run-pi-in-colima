@@ -54,6 +54,7 @@ Lead with a **plain-language framing** before any options: name the situation in
 
 - Do not bypass the gate: benign findings get a scoped `[[allowlists]]` entry in `.gitleaks.toml`; a restored comment gets an allowlist entry — never a bypass.
 - Manual terminal commits are exempt **by design**.
+- Never reintroduce runpath, the removed kernel-netns gate (`guards/norunpath.test.mjs`).
 - Never write code comments: the why goes in the commit message, vocabulary in `GLOSSARY.md`.
 - No decision records exist; behaviour is described by code and tests, the `why` by commit messages, vocabulary by `GLOSSARY.md`, enforcement by `docs/architecture/gates.md`.
 

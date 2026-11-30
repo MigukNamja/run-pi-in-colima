@@ -1,4 +1,4 @@
-CEZAR_TOLERATED_STEPS="suite runpath"
+CEZAR_TOLERATED_STEPS="suite"
 
 is_tolerated_step() {
   case " $CEZAR_TOLERATED_STEPS " in *" $1 "*) return 0 ;; esac

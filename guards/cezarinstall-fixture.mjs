@@ -41,7 +41,6 @@ export function makeFixture() {
   stub(bin, "pi", 'echo "0.0.0"');
   stub(bin, "dpkg-query", 'echo "install ok installed"');
   stub(bin, "jq", 'echo "jq-0"');
-  stub(bin, "unshare", "exit 0");
   stub(bin, "node", `case "$1" in -p) echo ${PINS.node}.0.0 ;; esac`);
   writeFileSync(join(base, "meminfo"), "MemAvailable:   16000000 kB\n");
   return { base, target, bin };

@@ -156,7 +156,6 @@ const FROZEN_TERMS = [
   "resolve (ticket)",
   "restore argv",
   "run-capture pipeline (afkrunlog.sh, #287)",
-  "run-path egress probe (#894)",
   "sandbox credential, repo-scoped",
   "sandbox-id file",
   "scaffold",

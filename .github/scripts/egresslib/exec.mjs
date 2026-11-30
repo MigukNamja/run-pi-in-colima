@@ -106,14 +106,8 @@ export function cliMain(argv) {
     planMain(argv.includes("--json"));
   } else if (command === "exec") {
     execMain(argv.slice(1));
-  } else if (command === "runpath") {
-    import("./runpath.mjs").then(({ runRunpath }) => {
-      const rootAt = argv.indexOf("--root");
-      const root = rootAt > 0 ? argv[rootAt + 1] : process.cwd();
-      process.exit(runRunpath({ root, strict: argv.includes("--strict") }));
-    });
   } else {
-    process.stderr.write(`egress-deny: usage: egress-deny.mjs plan [--json] | runpath [--strict] [--root <dir>] | exec [--plan <json>] -- <command> [args...]\n`);
+    process.stderr.write(`egress-deny: usage: egress-deny.mjs plan [--json] | exec [--plan <json>] -- <command> [args...]\n`);
     process.exit(2);
   }
 }
