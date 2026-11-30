@@ -134,8 +134,28 @@ keep_suite_logs() {
   return 0
 }
 
+scoped_step() {
+  local step="$1" base="$2" rc=0 out
+  out="$(run_step "$step" "$base" 2>&1)" || rc=$?
+  printf '%s\n' "$out" | tail -n 15
+  [ "$rc" -ne 0 ] || return 0
+  abort_on_env_exit "$step" "$rc"
+  abort_on_enospc "$step" "$out"
+  abort_on_deadline "$step" "$out"
+  if [ "$step" = suite ]; then
+    printf '%s\n' "$out" > tmp/scoped-suite-out.txt
+    keep_suite_logs "$step" tmp/scoped-suite-out.txt
+    [ -n "$(titles tmp/scoped-suite-out.txt)" ] && new_failures tmp/scoped-suite-out.txt && return 0
+  elif grep -qx "$step" tmp/step-baseline.txt; then
+    printf '%s\n' "step $step was already failing at the fork point; not counted"
+    return 0
+  fi
+  gate_finding "step $step failed" || true
+  return 1
+}
+
 scoped() {
-  local base step out rc failed=0
+  local base step failed=0
   arm_marker
   require_gate_tmp
   preflight
@@ -143,23 +163,7 @@ scoped() {
   [ -f tmp/step-baseline.txt ] || gate_die 2 "cezar-gate: tmp/step-baseline.txt is missing; the baseline check writes it"
   for step in $(verify_steps); do
     [ "$step" = runpath ] && continue
-    rc=0
-    out="$(run_step "$step" "$base" 2>&1)" || rc=$?
-    printf '%s\n' "$out" | tail -n 15
-    [ "$rc" -ne 0 ] || continue
-    abort_on_env_exit "$step" "$rc"
-    abort_on_enospc "$step" "$out"
-    abort_on_deadline "$step" "$out"
-    if [ "$step" = suite ]; then
-      printf '%s\n' "$out" > tmp/scoped-suite-out.txt
-      keep_suite_logs "$step" tmp/scoped-suite-out.txt
-      [ -n "$(titles tmp/scoped-suite-out.txt)" ] && new_failures tmp/scoped-suite-out.txt && continue
-    elif grep -qx "$step" tmp/step-baseline.txt; then
-      printf '%s\n' "step $step was already failing at the fork point; not counted"
-      continue
-    fi
-    gate_finding "step $step failed" || true
-    failed=1
+    scoped_step "$step" "$base" || failed=1
   done
   return "$failed"
 }
