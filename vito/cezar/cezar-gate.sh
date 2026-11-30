@@ -75,6 +75,7 @@ gate_tmp_report() {
 }
 
 require_gate_tmp() {
+  [ -z "${CEZAR_GATE_TMP_RESOLVED:-}" ] && GATE_OWNS_TMP=1
   CEZAR_GATE_TMP_RESOLVED="$(gate_tmp)" || { gate_tmp_report refused; ENV_KEEP=1; exit 2; }
   gate_tmp_report chose
   export CEZAR_GATE_TMP_RESOLVED
@@ -82,7 +83,7 @@ require_gate_tmp() {
 }
 
 gate_cleanup() {
-  [ -z "${CEZAR_GATE_TMP:-}" ] && [ -n "${CEZAR_GATE_TMP_RESOLVED:-}" ] && rm -rf "$CEZAR_GATE_TMP_RESOLVED"
+  [ "${GATE_OWNS_TMP:-0}" = 1 ] && [ -z "${CEZAR_GATE_TMP:-}" ] && [ -n "${CEZAR_GATE_TMP_RESOLVED:-}" ] && rm -rf "$CEZAR_GATE_TMP_RESOLVED"
   return 0
 }
 
@@ -116,11 +117,27 @@ disarm_marker() {
   [ "${ENV_KEEP:-0}" = 1 ] || rm -f "$ENV_MARKER"
 }
 
-gate_disk_full() {
-  local probe="${CEZAR_GATE_PROBE:-$(gate_tmp)/.probe}"
-  head -c 65536 /dev/zero > "$probe" 2>/dev/null && { rm -f "$probe"; return 1; }
-  rm -f "$probe" 2>/dev/null
+probe_full() {
+  head -c 65536 /dev/zero > "$1" 2>/dev/null && { rm -f "$1"; return 1; }
+  rm -f "$1" 2>/dev/null
   return 0
+}
+
+gate_disk_full() {
+  local dir
+  [ -n "${CEZAR_GATE_PROBE:-}" ] && { probe_full "$CEZAR_GATE_PROBE"; return; }
+  for dir in "$(gate_tmp)" "${TMPDIR:-}" "$(node -p 'require("os").tmpdir()' 2>/dev/null)"; do
+    [ -n "$dir" ] && [ -d "$dir" ] || continue
+    probe_full "$dir/.probe.$$" && return 0
+  done
+  return 1
+}
+
+abort_on_env_exit() {
+  [ "$2" -eq 75 ] || return 0
+  ENV_KEEP=1
+  printf '%s\n' "cezar-gate: ENVIRONMENT FAILURE: step $1 reported no usable temp directory (exit 75); not a code failure, do not repair" >&2
+  exit 75
 }
 
 abort_on_enospc() {
@@ -168,6 +185,7 @@ scoped() {
     out="$(run_step "$step" "$base" 2>&1)" || rc=$?
     printf '%s\n' "$out" | tail -n 15
     [ "$rc" -ne 0 ] || continue
+    abort_on_env_exit "$step" "$rc"
     abort_on_enospc "$step" "$out"
     abort_on_deadline "$step" "$out"
     if [ "$step" = suite ]; then
@@ -211,9 +229,11 @@ steps_new_failing() {
 wholetree() {
   local rc=0 bad
   arm_marker
-  CI=true npm run verify -- --all --strict > tmp/wholetree-out.txt 2>&1 || rc=$?
+  require_gate_tmp
+  TMPDIR="$(gate_tmp)" CI=true npm run verify -- --all --strict > tmp/wholetree-out.txt 2>&1 || rc=$?
   tail -n 60 tmp/wholetree-out.txt
   [ "$rc" -ne 0 ] || return 0
+  abort_on_env_exit wholetree "$rc"
   abort_on_enospc wholetree "$(cat tmp/wholetree-out.txt)"
   abort_on_deadline wholetree "$(cat tmp/wholetree-out.txt)"
   bad="$(steps_new_failing)"

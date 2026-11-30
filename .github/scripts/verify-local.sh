@@ -66,6 +66,9 @@ fi
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { printf 'verify-local: not inside a git worktree\n' >&2; exit 1; }
 cd "$ROOT" || exit 1
 
+source "$VL_DIR/verifylocallib/tmpdir.sh"
+resolve_tmpdir || exit 75
+
 BASE="${VERIFY_BASE:-origin/main}"
 HEAD_REF="${VERIFY_HEAD:-HEAD}"
 find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'verify-local-*' -mmin +60 -exec rm -rf {} + 2>/dev/null || true
