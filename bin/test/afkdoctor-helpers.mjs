@@ -54,7 +54,7 @@ const PROBE_STUBS = {
   ok: `${PROBE_PRELUDE}exit 0`,
   die: `${PROBE_PRELUDE}printf '%s\\n' "some early noise" >&2\nprintf '%s\\n' "ERROR: alpha refused because X" >&2\nprintf '%s\\n' "second line ZEDMARKER" >&2\nprintf '%s\\n' "third" >&2\nexit 1`,
   msg: `${PROBE_PRELUDE}printf '%s\\n' "$PROBE_MSG" >&2\nexit 1`,
-  slow: `${PROBE_PRELUDE}sleep 30 </dev/null >/dev/null 2>&1`,
+  slow: `${PROBE_PRELUDE}exec sleep 30 </dev/null >/dev/null 2>&1`,
   signal: `${PROBE_PRELUDE}kill -TERM $$`,
 };
 
