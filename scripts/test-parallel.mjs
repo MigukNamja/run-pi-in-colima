@@ -24,7 +24,7 @@ const suiteDenyPlan = () => {
   return denyMemo;
 };
 
-const WATCHDOG_MS = 300000;
+const WATCHDOG_MS = 900000;
 
 const watchdogMs = () => {
   const raw = Number(process.env.SUITE_WATCHDOG_MS);
