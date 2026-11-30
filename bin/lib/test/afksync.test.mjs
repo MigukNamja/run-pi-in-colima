@@ -235,8 +235,8 @@ test("launcher wiring: the run is delegated to the modules — the decorated run
 
 test("launcher wiring: both chains tee their fd to the capture file and run the run-log decorator", () => {
   const { runlog } = launcherSrc();
-  assert.match(runlog, /2> >\(tee -a "\$AFKRUNLOG_ERRCAP"/, "stderr is teed to the capture file (the decorator may follow in the chain — #179)");
-  assert.match(runlog, /> >\(tee -a "\$AFKRUNLOG_ERRCAP"/, "stdout is captured too — the incident transcript never established which fd the wall lands on");
+  assert.match(runlog, /afkrunlog_chain\(\) \{\n  tee -a "\$AFKRUNLOG_ERRCAP"/, "the shared chain tees to the capture file (the decorator may follow in the chain — #179)");
+  assert.match(runlog, /exec \{ofd\}> >\(afkrunlog_chain;[^]*exec \{efd\}> >\(afkrunlog_chain >&2/, "stdout and stderr both run the shared chain from process substitutions the launcher shell owns and waits — stdout is captured too, the incident transcript never established which fd the wall lands on");
   assert.match(runlog, /awk \$AFKRUNLOG_AWK_W -v titlemap="\$titlemap" -f "\$awkawk"/, "both chains run the run-log decorator with the tracker title map (#179, #193) — raw capture first, decorated terminal/log last; the -W resolution keeps the chains live on mawk (#253)");
   assert.match(runlog, /awk \$AFKRUNLOG_AWK_W -v mode=select -v titlemap="\$titlemap" -f "\$awkawk"/, "the select-mode tail loads the map too (#193) — same flush resolution (#253)");
 });
@@ -244,7 +244,7 @@ test("launcher wiring: both chains tee their fd to the capture file and run the 
 test("launcher wiring: exactly four console stages, wired with the awk flush resolution resolved at source", () => {
   const { runlog } = launcherSrc();
   assert.match(runlog, /awk \$AFKRUNLOG_AWK_W -v mode=console -f "\$awkawk"/, "the console filter stage (#263) is wired with the same flush resolution");
-  assert.equal((runlog.match(/-v mode=console/g) ?? []).length, 4, "exactly four console stages: stdout chain, stderr chain, per-run-log tail, sink echo");
+  assert.equal((runlog.match(/-v mode=console/g) ?? []).length, 3, "exactly three console stages: the shared stdout/stderr chain, per-run-log tail, sink echo");
   assert.match(runlog, /AFKRUNLOG_AWK_W="\$\{AFKRUNLOG_AWK_W-\}"\nif \[\[ -z "\$AFKRUNLOG_AWK_W" \]\] && _rl_probe_err="\$\(awk -W interactive 'BEGIN\{exit 0\}' <\/dev\/null 2>&1\)" && \[\[ -z "\$_rl_probe_err" \]\]; then/, "the module resolves the awk flush behavior at source (env-overridable) — mawk holds pipe output until EOF even with fflush() (#253); the flag is adopted only when the probe is silent AND exits 0 — gawk warns on the mawk-style flag yet exits 0, and that warning must never reach the launcher's stderr (#322)");
 });
 
