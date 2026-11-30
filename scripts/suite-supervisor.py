@@ -32,6 +32,21 @@ def direct_children():
     return out
 
 
+def snapshot_procs(memory):
+    for name in os.listdir("/proc"):
+        if not name.isdigit() or int(name) in memory:
+            continue
+        start, cmd = describe(int(name))
+        ppid = "?"
+        try:
+            with open(f"/proc/{name}/stat") as f:
+                ppid = f.read().rsplit(")", 1)[1].split()[1]
+        except OSError:
+            pass
+        if start != "?":
+            memory[int(name)] = (start, cmd, ppid)
+
+
 def describe(pid):
     start, cmd = "?", ""
     try:
@@ -62,21 +77,36 @@ def spawn_runner(argv, manifest):
     return pid
 
 
+def owning_test(memory, pid):
+    for _ in range(40):
+        entry = memory.get(pid)
+        if not entry:
+            return ""
+        for word in entry[1].split():
+            if word.endswith(".test.mjs"):
+                return word
+        pid = int(entry[2]) if entry[2].isdigit() else 0
+    return ""
+
+
 class Watch:
     def __init__(self, runner):
         self.runner = runner
         self.orphans = {}
         self.runner_status = None
+        self.memory = {}
 
     def note(self, pid, alive):
         if pid == self.runner or pid in self.orphans:
             return
-        start, cmd = describe(pid) if alive else ("?", "")
+        start, cmd, ppid = self.memory.get(pid, (*describe(pid), "?"))
         self.orphans[pid] = (start, cmd)
-        seen = f" cmd={cmd}" if cmd else ""
-        sys.stderr.write(f"suite-supervisor: ORPHAN pid={pid} start={start}{seen} reparented to the supervisor; zero tolerance, the run fails\n")
+        owner = owning_test(self.memory, pid)
+        seen = (f" test={owner}" if owner else "") + (f" cmd={cmd}" if cmd else "")
+        sys.stderr.write(f"suite-supervisor: ORPHAN pid={pid} start={start} parent={ppid}{seen} reparented to the supervisor; zero tolerance, the run fails\n")
 
     def sweep(self):
+        snapshot_procs(self.memory)
         for pid in direct_children() - {self.runner}:
             self.note(pid, True)
             try:
