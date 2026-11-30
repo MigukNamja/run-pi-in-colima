@@ -28,7 +28,11 @@ run_hint_bounded() {
   sh -c "$hint" >"$log" 2>&1 </dev/null &
   pid=$!
   (
-    sleep "$secs"
+    sleep "$secs" &
+    local sleeper=$!
+    trap 'kill "$sleeper" 2>/dev/null; exit 0' TERM
+    wait "$sleeper"
+    trap - TERM
     : > "$fired"
     kill -TERM "$pid" 2>/dev/null
     sleep 10
