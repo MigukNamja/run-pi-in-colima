@@ -42,3 +42,4 @@ vito/cezar-launch/test/cezar/cezar.test.mjs
 .github/scripts/test/verifylocal-deps.test.mjs
 bin/lib/test/afkslicemainpins.test.mjs
 tui-run/test/attachgate.test.mjs
+test/reprovision.test.mjs

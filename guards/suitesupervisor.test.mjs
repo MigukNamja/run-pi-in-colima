@@ -112,3 +112,11 @@ test("an orphan owned by a baselined test is named but does not fail the run; an
     rmSync(base, { recursive: true, force: true });
   }
 });
+
+test("canary: a run with the orphan check disabled fails, so a silenced check cannot pass green", () => {
+  const r = spawnSync("python3", [SUPERVISOR, "true"], { encoding: "utf8", timeout: 60000, env: { ...process.env, SUITE_ORPHAN_CHECK: "off" } });
+  assert.equal(r.status, 5);
+  assert.match(r.stderr, /orphan check DISABLED/);
+  const on = spawnSync("python3", [SUPERVISOR, "true"], { encoding: "utf8", timeout: 60000, env: { ...process.env, SUITE_ORPHAN_CHECK: "" } });
+  assert.equal(on.status, 0, on.stderr);
+});

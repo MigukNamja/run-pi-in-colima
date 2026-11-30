@@ -13,6 +13,7 @@ POLL_S = 0.05
 JOIN_BOUND_S = 30.0
 EXIT_REFUSED = 3
 EXIT_LEAKED = 4
+EXIT_CHECK_OFF = 5
 
 
 def become_subreaper():
@@ -216,6 +217,9 @@ def settle(watch, manifest):
         code = code or EXIT_LEAKED
     if watch.violations:
         code = code or 1
+    if os.environ.get("SUITE_ORPHAN_CHECK") == "off":
+        sys.stderr.write("suite-supervisor: orphan check DISABLED; a run that cannot see orphans is not green\n")
+        code = code or EXIT_CHECK_OFF
     return code
 
 
