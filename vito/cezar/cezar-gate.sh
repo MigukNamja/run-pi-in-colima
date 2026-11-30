@@ -193,15 +193,38 @@ steps_new_failing() {
 }
 
 run_whole() {
-  env -u CEZAR_ROOT TMPDIR="$(gate_tmp)" CI=true npm run verify -- --all --strict > "$1" 2>&1
+  local log
+  log="$(gate_tmp)/verify-whole-$(basename "$1" .txt).log"
+  rm -f "$log" "$log".host-*.log
+  env -u CEZAR_ROOT TMPDIR="$(gate_tmp)" VERIFY_LOG="$log" CI=true npm run verify -- --all --strict > "$1" 2>&1 || {
+    collect_tap "$log" "$1"
+    return 1
+  }
+  collect_tap "$log" "$1"
+}
+
+collect_tap() {
+  local f dest=tmp/gate-logs tap="${2%-out.txt}-tap.txt"
+  mkdir -p "$dest"
+  : > "$tap"
+  for f in "$1" "$1".host-*.log; do
+    [ -f "$f" ] || continue
+    cp "$f" "$dest/"
+    cat "$f" >> "$tap"
+  done
+  cat "$2" >> "$tap"
+}
+
+has_domain_summary() {
+  grep -aEq '[0-9]+ domain suites passed, 0 failed, 0 could not run' "$1"
 }
 
 suite_baseline() {
   arm_marker
   require_gate_tmp
   run_whole tmp/baseline-out.txt || true
-  grep -aE '^ *(ok|not ok) ' tmp/baseline-out.txt | grep -q . || { tail -n 40 tmp/baseline-out.txt; gate_die 2 "suite runner produced no TAP lines"; }
-  grep -aE '^ *not ok ' tmp/baseline-out.txt > tmp/suite-baseline.txt || true
+  grep -aE '^ *(ok|not ok) ' tmp/baseline-tap.txt | grep -q . || has_domain_summary tmp/baseline-tap.txt || { tail -n 40 tmp/baseline-out.txt; gate_die 2 "suite runner produced no TAP lines"; }
+  grep -aE '^ *not ok ' tmp/baseline-tap.txt > tmp/suite-baseline.txt || true
   printf '%s\n' "baseline failures: $(wc -l < tmp/suite-baseline.txt)"
 }
 
@@ -218,8 +241,8 @@ wholetree() {
   bad="$(steps_new_failing)"
   [ -z "$bad" ] || { gate_finding "steps failed:$bad"; return 1; }
   grep -aq '^   failed:.*\bsuite\b' tmp/wholetree-out.txt || return 0
-  [ -n "$(titles tmp/wholetree-out.txt)" ] || { gate_finding "suite failed with no failing test titles"; return 1; }
-  new_failures tmp/wholetree-out.txt
+  [ -n "$(titles tmp/wholetree-tap.txt)" ] || { gate_finding "suite failed with no failing test titles"; return 1; }
+  new_failures tmp/wholetree-tap.txt
 }
 
 coverage_capture() {
