@@ -10,7 +10,7 @@ const yaml = readFileSync(join(ROOT, "vito/cezar/afk-ticket.yaml"), "utf8");
 const ids = [...yaml.matchAll(/^ {2}- id: (\w+)$/gm)].map((m) => m[1]);
 const edges = [...yaml.matchAll(/^ {2}- \{ from: (\w+)\.(\w+), to: (\w+) \}$/gm)].map((m) => `${m[1]}.${m[2]}>${m[3]}`);
 
-const IDS = ["start", "identity", "ticket", "deps", "baseline", "implement", "iterations", "scopedfix", "retries", "review", "committed", "scoped", "envfail", "gateenv", "repairs", "ownership", "shape", "wholetree", "covcapture", "covscore", "freeids", "fix", "fixiters", "landed", "environment", "abandoned"];
+const IDS = ["start", "identity", "ticket", "deps", "baseline", "implement", "iterations", "scopedfix", "retries", "review", "committed", "scoped", "envfail", "gateenv", "repairs", "ownership", "shape", "wholetree", "covcapture", "covscore", "freeids", "repairctx", "progress", "fix", "fixiters", "landed", "environment", "abandoned"];
 
 test("afk-ticket.yaml pins its node ids", () => {
   assert.deepEqual(ids, IDS);
@@ -24,7 +24,7 @@ test("afk-ticket.yaml pins its edges: every endpoint is a node and the gate chai
   assert.equal(new Set(edges).size, edges.length);
   const chain = ["scoped.pass>ownership", "ownership.pass>shape", "shape.pass>wholetree", "wholetree.pass>covcapture", "covcapture.pass>covscore", "covscore.pass>freeids", "freeids.pass>landed"];
   for (const e of chain) assert.ok(edges.includes(e), e);
-  assert.equal(edges.length, 47);
+  assert.equal(edges.length, 51);
 });
 
 test("every check node that calls the gate script names a mode the script serves", () => {

@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+
+usage() {
+  printf '%s\n' "usage: bash vito/cezar/cezar-repair.sh snapshot|progress|context" >&2
+  exit 2
+}
+
+state() {
+  { git rev-parse 'HEAD^{tree}'; git status --porcelain --untracked-files=no; } | cksum
+}
+
+snapshot() {
+  mkdir -p tmp
+  state > tmp/repair-state.txt
+}
+
+progress() {
+  [ -f tmp/repair-state.txt ] || { printf '%s\n' "cezar-repair: tmp/repair-state.txt is missing; snapshot writes it" >&2; exit 2; }
+  if [ "$(state)" = "$(cat tmp/repair-state.txt)" ]; then
+    printf '%s\n' "the repair session ended with no diff; re-running the same gates would fail the same way"
+    return 1
+  fi
+}
+
+chosen_scratch() {
+  grep -a '^chosen=' tmp/gate-scratch.log 2>/dev/null | tail -n 1 | cut -d= -f2 || true
+}
+
+fingerprint() {
+  local dir
+  for dir in "${TMPDIR:-/tmp}" "$(chosen_scratch)"; do
+    [ -n "$dir" ] && [ -d "$dir" ] || continue
+    echo "-- $dir"
+    findmnt -T "$dir" 2>&1 | tail -n 2 || true
+    df -Pk "$dir" 2>&1 | tail -n 1 || true
+  done
+}
+
+buckets() {
+  local f
+  for f in tmp/wholetree-out.txt tmp/capture-out.txt; do
+    [ -f "$f" ] || continue
+    grep -aE '^ *(not ok|FAIL)|^   failed:|Error|EACCES|EPERM|ENOSPC|noexec|Permission denied' "$f" || true
+  done | sed -E 's#(/[^ /:]+){2,}#<path>#g; s/[0-9]+/N/g' | sort | uniq -c | sort -rn | head -n 15
+}
+
+context() {
+  echo "environment fingerprint:"
+  fingerprint
+  echo "failure signatures (count, signature):"
+  buckets
+}
+
+case "${1:-}" in
+  snapshot) snapshot ;;
+  progress) progress ;;
+  context) context ;;
+  *) usage ;;
+esac
