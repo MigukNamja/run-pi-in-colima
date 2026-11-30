@@ -193,14 +193,12 @@ steps_new_failing() {
 }
 
 run_whole() {
-  local log
+  local log rc=0
   log="$(gate_tmp)/verify-whole-$(basename "$1" .txt).log"
   rm -f "$log" "$log".host-*.log
-  env -u CEZAR_ROOT TMPDIR="$(gate_tmp)" VERIFY_LOG="$log" CI=true npm run verify -- --all --strict > "$1" 2>&1 || {
-    collect_tap "$log" "$1"
-    return 1
-  }
+  env -u CEZAR_ROOT TMPDIR="$(gate_tmp)" VERIFY_LOG="$log" CI=true npm run verify -- --all --strict > "$1" 2>&1 || rc=$?
   collect_tap "$log" "$1"
+  return "$rc"
 }
 
 collect_tap() {
