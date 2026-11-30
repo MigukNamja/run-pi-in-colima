@@ -11,15 +11,16 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { ROOT, SCRIPT, fixture, green, run } from "./report-helpers.mjs";
 
 test("#423 bin/report.sh is an executable entrypoint that refuses outside a worktree", () => {
   assert.ok(statSync(SCRIPT).mode & 0o111, "bin/report.sh must be executable");
   const f = fixture();
   try {
-    const r = run(["--out", join(f.dir, "reports")], {}, f.dir);
+    const ceiling = realpathSync(dirname(f.dir));
+    const r = run(["--out", join(f.dir, "reports")], green(f, { GIT_CEILING_DIRECTORIES: ceiling }), f.dir);
     assert.equal(r.status, 1, r.stdout + r.stderr);
     assert.match(r.stderr, /not inside a git worktree/);
   } finally {
