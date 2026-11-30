@@ -109,10 +109,14 @@ def load_baseline():
         return set()
 
 
-def tolerated(baseline, owner):
+def matching(baseline, owner):
     if not owner:
-        return "*anonymous*" in baseline
-    return any(owner == b or owner.endswith("/" + b) for b in baseline)
+        return {"*anonymous*"} & baseline
+    return {b for b in baseline if owner == b or owner.endswith("/" + b)}
+
+
+def tolerated(baseline, owner):
+    return bool(matching(baseline, owner))
 
 
 class Watch:
@@ -122,6 +126,7 @@ class Watch:
         self.runner_status = None
         self.memory = {}
         self.baseline = load_baseline()
+        self.fired = set()
         self.violations = 0
 
     def note(self, pid, alive):
@@ -129,7 +134,9 @@ class Watch:
             return
         start, cmd, ppid, _t = self.memory.get(pid, (*describe(pid), "?", test_file(pid)))
         owner = owning_test(self.memory, pid)
-        known = tolerated(self.baseline, owner)
+        hit = matching(self.baseline, owner)
+        self.fired |= hit
+        known = bool(hit)
         self.orphans[pid] = (start, cmd, known)
         self.violations += 0 if known else 1
         label = "KNOWN-ORPHAN (baseline, burn it down)" if known else "ORPHAN"
@@ -215,6 +222,8 @@ def settle(watch, manifest):
         left = sorted(direct_children())
         sys.stderr.write(f"suite-supervisor: no ECHILD within {JOIN_BOUND_S}s; nothing was deleted; leaked pids: {left}\n")
         code = code or EXIT_LEAKED
+    for entry in sorted(watch.baseline - watch.fired - {"*anonymous*"}):
+        sys.stderr.write(f"suite-supervisor: baseline entry {entry} produced no orphan this run\n")
     if watch.violations:
         code = code or 1
     if os.environ.get("SUITE_ORPHAN_CHECK") == "off":

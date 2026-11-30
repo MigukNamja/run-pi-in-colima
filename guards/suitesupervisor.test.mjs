@@ -101,7 +101,7 @@ test("an orphan owned by a baselined test is named but does not fail the run; an
   try {
     const list = join(base, "baseline.txt");
     writeFileSync(list, "guards/known.test.mjs\n");
-    const go = (owner) => spawnSync("python3", [SUPERVISOR, "sh", "-c", "(sleep 0.3 &); exit 0"], { encoding: "utf8", timeout: 60000, env: { ...process.env, SUITE_ORPHAN_BASELINE: list, SUITE_TEST_FILE: owner } });
+    const go = (owner) => spawnSync("python3", [SUPERVISOR, "sh", "-c", "sleep 1 & sleep 0.3; exit 0"], { encoding: "utf8", timeout: 60000, env: { ...process.env, SUITE_ORPHAN_BASELINE: list, SUITE_TEST_FILE: owner } });
     const known = go("/clone/guards/known.test.mjs");
     assert.equal(known.status, 0, known.stderr);
     assert.match(known.stderr, /KNOWN-ORPHAN/);
@@ -119,4 +119,23 @@ test("canary: a run with the orphan check disabled fails, so a silenced check ca
   assert.match(r.stderr, /orphan check DISABLED/);
   const on = spawnSync("python3", [SUPERVISOR, "true"], { encoding: "utf8", timeout: 60000, env: { ...process.env, SUITE_ORPHAN_CHECK: "" } });
   assert.equal(on.status, 0, on.stderr);
+});
+
+test("a run reports every baseline entry that produced no orphan and still exits by the orphans alone", () => {
+  const base = mkdtempSync(join(tmpdir(), "supervisor-unused-"));
+  try {
+    const list = join(base, "baseline.txt");
+    writeFileSync(list, "guards/known.test.mjs\nguards/unused.test.mjs\n*anonymous*\n");
+    const env = { ...process.env, SUITE_ORPHAN_BASELINE: list, SUITE_TEST_FILE: "/clone/guards/known.test.mjs" };
+    const r = spawnSync("python3", [SUPERVISOR, "sh", "-c", "sleep 1 & sleep 0.3; exit 0"], { encoding: "utf8", timeout: 60000, env });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stderr, /suite-supervisor: baseline entry guards\/unused\.test\.mjs produced no orphan this run/);
+    assert.doesNotMatch(r.stderr, /baseline entry guards\/known\.test\.mjs produced no orphan/);
+    assert.doesNotMatch(r.stderr, /baseline entry \*anonymous\*/);
+    const idle = spawnSync("python3", [SUPERVISOR, "true"], { encoding: "utf8", timeout: 60000, env });
+    assert.equal(idle.status, 0, idle.stderr);
+    assert.match(idle.stderr, /baseline entry guards\/known\.test\.mjs produced no orphan this run/);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
 });
