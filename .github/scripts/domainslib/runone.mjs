@@ -8,7 +8,7 @@ import { openSuiteLog } from "./suitelog.mjs";
 
 const VERDICT = join(import.meta.dirname, "..", "suite-log-verdict.sh");
 
-const DEFAULT_DOMAIN_TIMEOUT_SECS = 420;
+const DEFAULT_DOMAIN_TIMEOUT_SECS = 900;
 const DEFAULT_DOMAIN_DRAIN_SECS = 10;
 
 export function domainTimeoutSecs(env = process.env) {

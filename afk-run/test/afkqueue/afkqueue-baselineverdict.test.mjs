@@ -93,10 +93,10 @@ test("#601 a misconfigured baseline gate fails closed as red-suite, and a crashe
 test("#601 the default baseline gate is the whole-tree gate's executor under the same bound", () => {
   const gate = defaultBaselineGate({});
   assert.deepEqual(gate.argv, ["npm", "run", "verify", "--", "--all", "--strict"]);
-  assert.equal(gate.timeoutSecs, 600);
+  assert.equal(gate.timeoutSecs, 900);
   assert.equal(gate.targetSecs, 300);
   const tuned = defaultBaselineGate({ AFK_TEST_TIMEOUT_SECS: "900" });
   assert.equal(tuned.timeoutSecs, 900, "the baseline shares the boundary's AFK_TEST_TIMEOUT_SECS bound");
   const bad = defaultBaselineGate({ AFK_TEST_TIMEOUT_SECS: "gibberish" });
-  assert.equal(bad.timeoutSecs, 600, "an unparsable bound falls back to the boundary's default");
+  assert.equal(bad.timeoutSecs, 900, "an unparsable bound falls back to the boundary's default");
 });
