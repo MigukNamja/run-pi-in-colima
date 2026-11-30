@@ -395,7 +395,7 @@ test("#648: the wiring — the mirror's step list, dispatch arm, hint and the pu
   assert.match(step, /step_assertions\(\) \{\n  command -v node >\/dev\/null 2>&1 \|\| return 3\n  node \.github\/scripts\/assertions-gate\.mjs --base "\$BASE"\n\}/, "the step runs the scanner over the pinned base; a missing node is a loud skip the --strict hinge turns into a FAIL");
   assert.match(hints, /assertions\) printf '%s\\n' "install node \(the assertion floor's runtime\)"/, "the hint names the missing tool");
   const hook = readFileSync(HOOK, "utf8");
-  assert.match(hook, /GATE_STEPS=\(comments secrets assertions docscope ccn filelength depgraph complexity suite runpath soft\)/, "the push gate runs the floor after secrets");
+  assert.match(hook, /GATE_STEPS=\(comments secrets assertions docscope ccn filelength depgraph complexity suite soft\)/, "the push gate runs the floor after secrets");
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   assert.match(pkg.scripts.gate, /--only assertions/, "npm run gate is the push gate's command");
 });
