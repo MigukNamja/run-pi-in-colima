@@ -26,14 +26,18 @@ export const execBase = ({ candidates = [tmpdir(), process.env.CEZAR_GATE_SCRATC
 
 export const makeSuiteTmp = (base = execBase()) => mkdtempSync(join(base, "suite-tmp-"));
 
-export const reapSuiteTmp = (dir) => {
+export const reapSuiteTmp = (dir, remove = rmSync) => {
   let left = [];
   try {
     left = readdirSync(dir);
   } catch {
     return left;
   }
-  rmSync(dir, { recursive: true, force: true });
+  try {
+    remove(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  } catch (err) {
+    left = [...left, `(reap failed: ${err.code ?? err.message})`];
+  }
   return left;
 };
 

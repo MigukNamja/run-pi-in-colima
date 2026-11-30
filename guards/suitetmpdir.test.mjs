@@ -56,3 +56,16 @@ test("canExec is true for a real writable folder and false for a missing parent"
     rmSync(base, { recursive: true, force: true });
   }
 });
+
+test("reapSuiteTmp never throws when the delete fails and says so", () => {
+  const base = mkdtempSync(join(tmpdir(), "suitetmp-fail-"));
+  try {
+    const dir = makeSuiteTmp(base);
+    const left = reapSuiteTmp(dir, () => {
+      throw Object.assign(new Error("busy"), { code: "ENOTEMPTY" });
+    });
+    assert.match(leakLine(left), /reap failed: ENOTEMPTY/);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});

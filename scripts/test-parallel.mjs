@@ -164,12 +164,12 @@ let done = 0;
 const notRun = [];
 const finish = () => {
   heartbeat.stop();
-  const leak = reapRoots();
-  if (leak) process.stderr.write(`${leak}\n`);
   for (const s of shards) {
     if (s.out.length) process.stdout.write(s.out.join(""));
     if (s.err.length) process.stderr.write(s.err.join(""));
   }
+  const leak = reapRoots();
+  if (leak) process.stderr.write(`${leak}\n`);
   if (notRun.length) {
     const total = notRun.reduce((n, s) => n + s.files, 0);
     process.stderr.write(
