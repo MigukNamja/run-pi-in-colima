@@ -12,7 +12,7 @@ const EXEMPT = new Set(["AGENTS.md", "guards/norunpath.test.mjs"]);
 const tracked = spawnSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8" }).stdout.split("\0").filter(Boolean);
 
 test("no tracked path names the removed run-path egress gate", () => {
-  assert.deepEqual(tracked.filter((f) => TOKEN.test(f)), []);
+  assert.deepEqual(tracked.filter((f) => !EXEMPT.has(f) && TOKEN.test(f)), []);
 });
 
 test("no tracked file reintroduces the removed run-path egress gate, its env knobs or its verify step", () => {
