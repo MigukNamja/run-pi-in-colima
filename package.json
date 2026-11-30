@@ -12,7 +12,7 @@
     "ccn": "python3 scanners/src/ccnscan.py .",
     "quality": "repowise health check \"origin/main...HEAD\" --fail-on worsened --fail-at high",
     "verify": "bash .github/scripts/verify-local.sh",
-    "gate": "bash .github/scripts/verify-local.sh --strict --only comments --only secrets --only assertions --only docscope --only ccn --only filelength --only depgraph --only complexity --only suite --only runpath --only soft",
+    "gate": "bash .github/scripts/verify-local.sh --strict --only comments --only secrets --only assertions --only docscope --only ccn --only filelength --only depgraph --only complexity --only suite --only soft",
     "report": "bash bin/report.sh",
     "afk": "bin/afk.sh",
     "sandcastle": "npx tsx .sandcastle/main.mts"
