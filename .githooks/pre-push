@@ -96,8 +96,16 @@ VERIFY=".github/scripts/verify-local.sh"
 
 MERGE_BASE="$(git merge-base "$BASE" HEAD 2>/dev/null)" || MERGE_BASE=""
 
+no_deny_rung() {
+  node .github/scripts/egress-deny.mjs plan --json 2>/dev/null | grep -q '"mode":"none"'
+}
+
 ONLY=()
 for step in "${GATE_STEPS[@]}"; do
+  if [ "$step" = runpath ] && no_deny_rung; then
+    echo "pre-push: runpath skipped — no deny rung here (needs unshare or docker); the landing gate on the host runs it" >&2
+    continue
+  fi
   ONLY+=(--only "$step")
 done
 
