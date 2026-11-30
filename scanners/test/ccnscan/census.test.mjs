@@ -73,6 +73,7 @@ const SKIPPED = [
   ".venv",
   "__pycache__",
   ".repowise",
+  ".ai/cezar/worktrees/run-1",
   ".scratch",
 ];
 

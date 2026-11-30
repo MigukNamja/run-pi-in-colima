@@ -1,6 +1,7 @@
 """The census walk and its exclusions.
 
 EXCLUSIONS, pinned in scanners/test/ccnscan/census.test.mjs:
+  .ai/ (the Cezar sandbox state: its nested worktrees are whole repo copies) ·
   node_modules/ · tmp/ · coverage/ · .git/ · .scratch/ · dist/ ·
   .venv/ · __pycache__/ · harness/fixtures/ ·
   .sandcastle/ (provisioned output — it carries rendered copies of
@@ -27,6 +28,7 @@ SKIP_DIR_NAMES = frozenset(
         "tmp",
         "coverage",
         ".scratch",
+        ".ai",
         ".sandcastle",
         "dist",
         ".venv",
