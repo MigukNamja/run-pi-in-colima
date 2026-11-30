@@ -62,7 +62,7 @@ test("a clean run passes and leaves no entry behind", () => {
 });
 
 test("the supervisor keeps the runner's exit status, not the last reaped process's", () => {
-  const r = spawnSync("python3", [SUPERVISOR, "sh", "-c", "(sleep 0.3 &) ; exit 7"], { encoding: "utf8", timeout: 60000 });
+  const r = spawnSync("python3", [SUPERVISOR, "sh", "-c", "(sleep 0.3 &) ; exit 7"], { encoding: "utf8", timeout: 60000, env: { ...process.env, SUITE_ORPHAN_BASELINE: "" } });
   assert.equal(r.status, 7);
   assert.match(r.stderr, /ORPHAN pid=\d+/);
 });
