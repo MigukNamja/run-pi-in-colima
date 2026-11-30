@@ -131,16 +131,37 @@ test("a run reports every baseline entry that produced no orphan and still exits
   const base = mkdtempSync(join(tmpdir(), "supervisor-unused-"));
   try {
     const list = join(base, "baseline.txt");
-    writeFileSync(list, "guards/known.test.mjs\nguards/unused.test.mjs\n*anonymous*\n");
+    writeFileSync(list, "guards/known.test.mjs\nguards/unused.test.mjs\n*anonymous* max=5\n");
     const env = { ...process.env, SUITE_ORPHAN_BASELINE: list, SUITE_TEST_FILE: "/clone/guards/known.test.mjs" };
     const r = spawnSync("python3", [SUPERVISOR, "sh", "-c", "sleep 1 & sleep 0.3; exit 0"], { encoding: "utf8", timeout: 60000, env });
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stderr, /suite-supervisor: baseline entry guards\/unused\.test\.mjs produced no orphan this run/);
     assert.doesNotMatch(r.stderr, /baseline entry guards\/known\.test\.mjs produced no orphan/);
-    assert.doesNotMatch(r.stderr, /baseline entry \*anonymous\*/);
     const idle = spawnSync("python3", [SUPERVISOR, "true"], { encoding: "utf8", timeout: 60000, env });
     assert.equal(idle.status, 0, idle.stderr);
     assert.match(idle.stderr, /baseline entry guards\/known\.test\.mjs produced no orphan this run/);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("unattributed orphans are tolerated up to the baseline ceiling and the first one over it fails the run", () => {
+  const base = mkdtempSync(join(tmpdir(), "supervisor-ceiling-"));
+  try {
+    const go = (max) => {
+      const list = join(base, `ceiling-${max}.txt`);
+      writeFileSync(list, `*anonymous* max=${max}\n`);
+      const env = { ...process.env, SUITE_ORPHAN_BASELINE: list };
+      delete env.SUITE_TEST_FILE;
+      return spawnSync("python3", [SUPERVISOR, "sh", "-c", "(env -i sleep 1 &); (env -i sleep 1 &); sleep 0.4; exit 0"], { encoding: "utf8", timeout: 60000, env });
+    };
+    const within = go(2);
+    assert.equal(within.status, 0, within.stderr);
+    assert.match(within.stderr, /2 unattributed orphans, ceiling 2/);
+    const over = go(1);
+    assert.equal(over.status, 1, over.stderr);
+    assert.match(over.stderr, /2 unattributed orphans, ceiling 1/);
+    assert.equal((over.stderr.match(/KNOWN-ORPHAN/g) ?? []).length, 1);
   } finally {
     rmSync(base, { recursive: true, force: true });
   }
