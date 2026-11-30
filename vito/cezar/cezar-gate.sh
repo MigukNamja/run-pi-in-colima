@@ -52,13 +52,13 @@ gate_tmp() {
     printf '%s\n' "$CEZAR_GATE_TMP"
     return 0
   fi
-  for cand in "${XDG_CACHE_HOME:+$XDG_CACHE_HOME/cezar-gate/$name}" "${HOME:+$HOME/.cache/cezar-gate/$name}" "${TMPDIR:+$TMPDIR/cezar-gate/$name}" "/state/tmp/cezar-gate/$name"; do
+  for cand in "${XDG_CACHE_HOME:+$XDG_CACHE_HOME/cezar-gate/$name}" "${HOME:+$HOME/.cache/cezar-gate/$name}" "${TMPDIR:+$TMPDIR/cezar-gate/$name}" "${CEZAR_GATE_STATE_TMP:-/state/tmp}/cezar-gate/$name"; do
     [ -n "$cand" ] || continue
     case "$cand/" in "$PWD"/*) continue ;; esac
     gate_tmp_roomy "$cand" && { printf '%s\n' "$cand"; return 0; }
   done
   cand="$(mktemp -d 2>/dev/null)" && gate_tmp_roomy "$cand" && { printf '%s\n' "$cand"; return 0; }
-  printf '%s\n' "cezar-gate: no writable scratch directory with at least ${CEZAR_GATE_MIN_KB:-2097152}KB free outside the worktree (tried XDG_CACHE_HOME, \$HOME/.cache, TMPDIR, /state/tmp, mktemp); set CEZAR_GATE_TMP" >&2
+  printf '%s\n' "cezar-gate: no writable scratch directory with at least ${CEZAR_GATE_MIN_KB:-2097152}KB free outside the worktree (tried XDG_CACHE_HOME, \$HOME/.cache, TMPDIR, ${CEZAR_GATE_STATE_TMP:-/state/tmp}, mktemp); set CEZAR_GATE_TMP" >&2
   return 2
 }
 

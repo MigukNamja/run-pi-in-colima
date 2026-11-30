@@ -133,11 +133,30 @@ test("no writable candidate refuses with exit 2 and runs no step", () => {
   const root = fixture(LIST + 'touch "$PWD/tmp/step-ran"; exit 0\n');
   writeFileSync(join(root, "blocker"), "");
   const bad = join(root, "blocker");
-  const r = scoped(root, { CEZAR_GATE_TMP: "", XDG_CACHE_HOME: "", HOME: bad, TMPDIR: bad });
+  const r = scoped(root, { CEZAR_GATE_TMP: "", XDG_CACHE_HOME: "", HOME: bad, TMPDIR: bad, CEZAR_GATE_STATE_TMP: bad });
   assert.equal(r.status, 2, r.stdout + r.stderr);
   assert.match(r.stderr, /no writable scratch directory/);
+  assert.match(r.stderr, /blocker/);
   assert.ok(!existsSync(join(root, "tmp/step-ran")));
   assert.ok(marker(root));
+});
+
+test("CEZAR_GATE_STATE_TMP is the last candidate and CEZAR_GATE_TMP still wins over it", () => {
+  const root = fixture(LIST + 'echo "$TMPDIR" > "$PWD/tmp/seen.txt"; exit 0\n');
+  writeFileSync(join(root, "blocker"), "");
+  const bad = join(root, "blocker");
+  const state = mkdtempSync(join(tmpdir(), "cezargate-state-"));
+  const off = { CEZAR_GATE_TMP: "", XDG_CACHE_HOME: "", HOME: bad, TMPDIR: bad, CEZAR_GATE_STATE_TMP: state };
+  assert.equal(scoped(root, off).status, 0);
+  assert.ok(readFileSync(join(root, "tmp/seen.txt"), "utf8").startsWith(state));
+  const win = mkdtempSync(join(tmpdir(), "cezargate-win-"));
+  assert.equal(scoped(root, { ...off, CEZAR_GATE_TMP: win }).status, 0);
+  assert.ok(readFileSync(join(root, "tmp/seen.txt"), "utf8").startsWith(win));
+});
+
+test("with nothing set the last candidate is still /state/tmp", () => {
+  const src = readFileSync("vito/cezar/cezar-gate.sh", "utf8");
+  assert.ok(src.includes('"${CEZAR_GATE_STATE_TMP:-/state/tmp}/cezar-gate/$name"; do'));
 });
 
 test("with no writable cache and a /tmp below the free-space floor the gate refuses naming CEZAR_GATE_TMP", () => {
