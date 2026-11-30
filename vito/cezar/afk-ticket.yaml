@@ -23,7 +23,7 @@ nodes:
   - id: baseline
     name: Suite baseline (failing titles only)
     type: check
-    command: 'bash vito/cezar/cezar-gate.sh scoped-baseline; npm test > tmp/suite-out.txt 2>&1; grep -E "^(ok|not ok) " tmp/suite-out.txt | grep -q . || { echo "suite runner produced no TAP lines"; tail -n 40 tmp/suite-out.txt; exit 2; }; grep -aE "^ *not ok " tmp/suite-out.txt > tmp/suite-baseline.txt; echo "baseline failures: $(wc -l < tmp/suite-baseline.txt)"; exit 0'
+    command: 'bash vito/cezar/cezar-gate.sh scoped-baseline; bash vito/cezar/cezar-gate.sh suite-baseline'
 
   - id: implement
     name: Explore and implement
@@ -120,6 +120,16 @@ nodes:
     type: check
     command: 'out=$(node --expose-internals tmp/trusted/afk-run/src/freeids.mjs --root . --head HEAD --json tmp/freeids.json 2>&1); rc=$?; printf "%s\n" "$out" | tail -n 60; [ $rc -eq 0 ] || echo GATE-FAILED; exit $rc'
 
+  - id: repairctx
+    name: Repair context (state snapshot, environment fingerprint, failure signatures)
+    type: check
+    command: 'bash vito/cezar/cezar-repair.sh snapshot && bash vito/cezar/cezar-repair.sh context'
+
+  - id: progress
+    name: Repair progress (a repair with no diff stops)
+    type: check
+    command: 'bash vito/cezar/cezar-repair.sh progress'
+
   - id: fix
     name: Repair session
     type: agent
@@ -127,11 +137,10 @@ nodes:
     verdicts: [complete, continue]
     prompt: |
       Repair attempt {{nodes.repairs.iteration}} of {{nodes.repairs.max}}. A landing gate refused this ticket's commit.
-      Below are the latest outputs of the repairable gates. An empty section never ran; the failing gate is the one whose output ends with GATE-FAILED. Fix only that cause.
+      Below are the latest outputs of the repairable gates; the whole-tree and coverage failures arrive as signature buckets, the full logs are tmp/wholetree-out.txt and tmp/capture-out.txt. An empty section never ran; the failing gate is the one whose output ends with GATE-FAILED. Fix only that cause.
       Amend the single commit (never add a second), re-run `npm run verify`. End complete when repaired, continue if you need another pass.
       shape: {{nodes.shape.output}}
-      wholetree: {{nodes.wholetree.output}}
-      covcapture: {{nodes.covcapture.output}}
+      environment and failure signatures: {{nodes.repairctx.output}}
       covscore: {{nodes.covscore.output}}
       freeids: {{nodes.freeids.output}}
 
@@ -193,10 +202,14 @@ edges:
   - { from: gateenv.fail, to: repairs }
   - { from: freeids.pass, to: landed }
   - { from: freeids.fail, to: repairs }
-  - { from: repairs.repeat, to: fix }
+  - { from: repairs.repeat, to: repairctx }
+  - { from: repairctx.pass, to: fix }
+  - { from: repairctx.fail, to: fix }
   - { from: repairs.exhausted, to: abandoned }
-  - { from: fix.complete, to: committed }
+  - { from: fix.complete, to: progress }
   - { from: fix.continue, to: fixiters }
   - { from: fixiters.repeat, to: fix }
-  - { from: fixiters.exhausted, to: committed }
+  - { from: fixiters.exhausted, to: progress }
+  - { from: progress.pass, to: committed }
+  - { from: progress.fail, to: abandoned }
   - { from: fix.failed, to: abandoned }

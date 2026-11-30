@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 usage() {
-  printf '%s\n' "usage: bash vito/cezar/cezar-gate.sh scoped|scoped-baseline|wholetree|coverage-capture|coverage-score" >&2
+  printf '%s\n' "usage: bash vito/cezar/cezar-gate.sh scoped|scoped-baseline|suite-baseline|wholetree|coverage-capture|coverage-score" >&2
   exit 2
 }
 
@@ -226,11 +226,24 @@ steps_new_failing() {
   printf '%s' "$bad"
 }
 
+run_whole() {
+  TMPDIR="$(gate_tmp)" CI=true npm run verify -- --all --strict > "$1" 2>&1
+}
+
+suite_baseline() {
+  arm_marker
+  require_gate_tmp
+  run_whole tmp/baseline-out.txt || true
+  grep -aE '^ *(ok|not ok) ' tmp/baseline-out.txt | grep -q . || { printf '%s\n' "suite runner produced no TAP lines"; tail -n 40 tmp/baseline-out.txt; exit 2; }
+  grep -aE '^ *not ok ' tmp/baseline-out.txt > tmp/suite-baseline.txt || true
+  printf '%s\n' "baseline failures: $(wc -l < tmp/suite-baseline.txt)"
+}
+
 wholetree() {
   local rc=0 bad
   arm_marker
   require_gate_tmp
-  TMPDIR="$(gate_tmp)" CI=true npm run verify -- --all --strict > tmp/wholetree-out.txt 2>&1 || rc=$?
+  run_whole tmp/wholetree-out.txt || rc=$?
   tail -n 60 tmp/wholetree-out.txt
   [ "$rc" -ne 0 ] || return 0
   abort_on_env_exit wholetree "$rc"
@@ -278,6 +291,7 @@ coverage_score() {
 case "${1:-}" in
   scoped) scoped ;;
   scoped-baseline) scoped_baseline ;;
+  suite-baseline) suite_baseline ;;
   wholetree) wholetree ;;
   coverage-capture) coverage_capture ;;
   coverage-score) coverage_score ;;

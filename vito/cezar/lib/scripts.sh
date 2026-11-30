@@ -39,6 +39,7 @@ check_closure() {
 check_scripts() {
   local f
   check_file "$TARGET/vito/cezar/cezar-gate.sh" exec
+  check_file "$TARGET/vito/cezar/cezar-repair.sh" exec
   if [ -d "$TARGET/.github/scripts" ]; then
     rep ok script ".github/scripts/"
   else
