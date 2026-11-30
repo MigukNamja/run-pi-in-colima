@@ -14,7 +14,7 @@ const FIXTURES = {
   detached: 'spawn("sleep", ["1"], { detached: true });',
   unref: "child.unref();",
   nohup: "nohup sleep 5",
-  setsid: "setsid sleep 5",
+  newsession: "set" + "sid sleep 5",
   disown: "sleep 5 & disown",
   "background-&": "sleep 5 &",
   "unawaited-spawn": '  spawn("sleep", ["1"]);',

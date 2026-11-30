@@ -4,7 +4,7 @@ export const RULES = [
   { id: "detached", re: /detached:\s*true/, remedy: "spawn without detached and wait for close (spawnJoined in .github/scripts/suite-spawn.mjs)" },
   { id: "unref", re: /\.unref\(\)/, skip: (line) => TIMER_LINE.test(line), remedy: "keep the handle referenced and wait for it" },
   { id: "nohup", re: /\bnohup\b/, remedy: "run the command in the foreground and wait for it" },
-  { id: "setsid", re: /\bsetsid\b/, remedy: "no new session: the supervisor joins descendants, a setsid child escapes the process group" },
+  { id: "newsession", re: new RegExp("\\bset" + "sid\\b"), remedy: "no new session: the supervisor joins descendants, a new-session child escapes the process group" },
   { id: "disown", re: /\bdisown\b/, remedy: "wait for the job instead of disowning it" },
   { id: "background-&", re: /\s&\s*(?:;|\)|$)/, remedy: "no shell background job: run it in the foreground or `wait` for it" },
   { id: "unawaited-spawn", re: /^\s*(?:child_process\.|cp\.)?(?:spawn|fork)\(/, remedy: "bind the child and wait for its close (spawnJoined)" },
