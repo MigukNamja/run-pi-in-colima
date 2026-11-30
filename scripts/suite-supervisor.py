@@ -173,16 +173,20 @@ class Watch:
         self.fired = set()
         self.violations = 0
 
+    def tolerate(self, owner):
+        if not owner:
+            self.anonymous += 1
+            return self.anonymous <= self.ceiling
+        hit = matching(self.baseline, owner)
+        self.fired |= hit
+        return bool(hit)
+
     def note(self, pid, alive):
         if pid == self.runner or pid in self.orphans:
             return
         start, cmd, ppid, _t = self.memory.get(pid, (*describe(pid), "?", test_file(pid)))
         owner = owning_test(self.memory, pid) or sole_candidate(self.windows, start)
-        hit = matching(self.baseline, owner)
-        self.fired |= hit
-        if not owner:
-            self.anonymous += 1
-        known = bool(hit) or (not owner and self.anonymous <= self.ceiling)
+        known = self.tolerate(owner)
         self.orphans[pid] = (start, cmd, known)
         self.violations += 0 if known else 1
         label = "KNOWN-ORPHAN (baseline, burn it down)" if known else "ORPHAN"
@@ -265,8 +269,7 @@ def settle(watch, manifest):
     if join_all(watch):
         reap_paths(manifest)
     else:
-        left = sorted(direct_children())
-        sys.stderr.write(f"suite-supervisor: no ECHILD within {JOIN_BOUND_S}s; nothing was deleted; leaked pids: {left}\n")
+        sys.stderr.write(f"suite-supervisor: no ECHILD within {JOIN_BOUND_S}s; nothing was deleted; leaked pids: {sorted(direct_children())}\n")
         code = code or EXIT_LEAKED
     sys.stderr.write(f"suite-supervisor: {watch.anonymous} unattributed orphans, ceiling {watch.ceiling}\n")
     for entry in sorted(watch.baseline - watch.fired):
