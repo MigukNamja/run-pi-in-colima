@@ -18,12 +18,12 @@ nodes:
   - id: deps
     name: Install
     type: check
-    command: 'export npm_config_cache="$PWD/tmp/npm-cache" && mkdir -p "$npm_config_cache" && npm ci --prefer-offline --no-audit --no-fund && mkdir -p tmp && b=$(git merge-base "$CEZ_BASE" HEAD 2>/dev/null || git merge-base "origin/$CEZ_BASE" HEAD 2>/dev/null) && [ -n "$b" ] && echo "$b" > tmp/fork.sha && rm -rf tmp/trusted && mkdir -p tmp/trusted && git archive "$b" afk-run/src | tar -x -C tmp/trusted && git show "$b:.github/scripts/humanonlygate.mjs" > tmp/humanonlygate.base.mjs && git show "$b:.github/scripts/human-only-paths.json" > tmp/human-only-paths.json && git show "$b:.github/scripts/dependency-surface.json" > tmp/dependency-surface.json || { echo "no fork point or install failed"; exit 2; }'
+    command: 'export npm_config_cache="$PWD/tmp/npm-cache" && mkdir -p "$npm_config_cache" && npm ci --prefer-offline --no-audit --no-fund && mkdir -p tmp && b=$(git merge-base "$CEZ_BASE" HEAD 2>/dev/null || git merge-base "origin/$CEZ_BASE" HEAD 2>/dev/null) && [ -n "$b" ] && echo "$b" > tmp/fork.sha && rm -rf tmp/trusted && mkdir -p tmp/trusted && git archive "$b" afk-run/src vito/cezar | tar -x -C tmp/trusted && git show "$b:.github/scripts/humanonlygate.mjs" > tmp/humanonlygate.base.mjs && git show "$b:.github/scripts/human-only-paths.json" > tmp/human-only-paths.json && git show "$b:.github/scripts/dependency-surface.json" > tmp/dependency-surface.json || { echo "no fork point or install failed"; exit 2; }'
 
   - id: baseline
     name: Suite baseline (failing titles only)
     type: check
-    command: 'bash vito/cezar/cezar-gate.sh scoped-baseline; bash vito/cezar/cezar-gate.sh suite-baseline'
+    command: 'CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh scoped-baseline; CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh suite-baseline'
 
   - id: implement
     name: Explore and implement
@@ -73,17 +73,17 @@ nodes:
   - id: scoped
     name: Change-scoped verify and push gate
     type: check
-    command: 'bash vito/cezar/cezar-gate.sh scoped'
+    command: 'CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh scoped'
 
   - id: envfail
-    name: Environment failure marker (ENOSPC at scoped)
+    name: Gate error or environment failure at scoped (not a finding)
     type: check
-    command: 'test -f tmp/environment-failure && echo "environment failure: scoped ran out of disk space or found no scratch space; not a code failure"'
+    command: 'CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh errored'
 
   - id: gateenv
-    name: Environment failure marker (ENOSPC at wholetree or covcapture)
+    name: Gate error or environment failure at wholetree, covcapture or covscore (not a finding)
     type: check
-    command: 'test -f tmp/environment-failure && echo "environment failure: the gate ran out of disk space; not a code failure"'
+    command: 'CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh errored'
 
   - id: repairs
     name: Repair budget (REPAIR_BUDGET = 2)
@@ -103,17 +103,17 @@ nodes:
   - id: wholetree
     name: Whole-tree gate
     type: check
-    command: 'out=$(bash vito/cezar/cezar-gate.sh wholetree 2>&1); rc=$?; n=$(printf "%s\n" "$out" | wc -l); if [ $n -le 90 ]; then printf "%s\n" "$out"; else printf "%s\n" "$out" | head -n 30; echo "[... $((n-90)) lines elided ...]"; printf "%s\n" "$out" | tail -n 60; fi; [ $rc -eq 0 ] || echo GATE-FAILED; exit $rc'
+    command: 'out=$(CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh wholetree 2>&1); rc=$?; n=$(printf "%s\n" "$out" | wc -l); if [ $n -le 90 ]; then printf "%s\n" "$out"; else printf "%s\n" "$out" | head -n 30; echo "[... $((n-90)) lines elided ...]"; printf "%s\n" "$out" | tail -n 60; fi; [ $rc -eq 0 ] || echo GATE-FAILED; exit $rc'
 
   - id: covcapture
     name: Coverage capture (suite under V8 coverage, to lcov)
     type: check
-    command: 'out=$(bash vito/cezar/cezar-gate.sh coverage-capture 2>&1); rc=$?; n=$(printf "%s\n" "$out" | wc -l); if [ $n -le 90 ]; then printf "%s\n" "$out"; else printf "%s\n" "$out" | head -n 30; echo "[... $((n-90)) lines elided ...]"; printf "%s\n" "$out" | tail -n 60; fi; [ $rc -eq 0 ] || echo GATE-FAILED; exit $rc'
+    command: 'out=$(CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh coverage-capture 2>&1); rc=$?; n=$(printf "%s\n" "$out" | wc -l); if [ $n -le 90 ]; then printf "%s\n" "$out"; else printf "%s\n" "$out" | head -n 30; echo "[... $((n-90)) lines elided ...]"; printf "%s\n" "$out" | tail -n 60; fi; [ $rc -eq 0 ] || echo GATE-FAILED; exit $rc'
 
   - id: covscore
     name: Changed-line coverage gate
     type: check
-    command: 'out=$(bash vito/cezar/cezar-gate.sh coverage-score 2>&1); rc=$?; printf "%s\n" "$out" | tail -n 60; [ $rc -eq 0 ] || echo GATE-FAILED; exit $rc'
+    command: 'out=$(CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh coverage-score 2>&1); rc=$?; printf "%s\n" "$out" | tail -n 60; [ $rc -eq 0 ] || echo GATE-FAILED; exit $rc'
 
   - id: freeids
     name: Free-identifier gate
@@ -123,12 +123,12 @@ nodes:
   - id: repairctx
     name: Repair context (state snapshot, environment fingerprint, failure signatures)
     type: check
-    command: 'bash vito/cezar/cezar-repair.sh snapshot && bash vito/cezar/cezar-repair.sh context'
+    command: 'CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-repair.sh snapshot && CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-repair.sh context'
 
   - id: progress
     name: Repair progress (a repair with no diff stops)
     type: check
-    command: 'bash vito/cezar/cezar-repair.sh progress'
+    command: 'CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-repair.sh progress'
 
   - id: fix
     name: Repair session
@@ -141,6 +141,7 @@ nodes:
       Amend the single commit (never add a second), re-run `npm run verify`. End complete when repaired, continue if you need another pass.
       shape: {{nodes.shape.output}}
       environment and failure signatures: {{nodes.repairctx.output}}
+      covcapture: {{nodes.covcapture.output}}
       covscore: {{nodes.covscore.output}}
       freeids: {{nodes.freeids.output}}
 
@@ -153,7 +154,7 @@ nodes:
     type: end
     status: success
   - id: environment
-    name: Environment failure (disk full), not a repair failure
+    name: Gate error or environment failure, not a repair failure
     type: end
     status: failed
   - id: abandoned
@@ -196,7 +197,7 @@ edges:
   - { from: covcapture.pass, to: covscore }
   - { from: covcapture.fail, to: gateenv }
   - { from: covscore.pass, to: freeids }
-  - { from: covscore.fail, to: repairs }
+  - { from: covscore.fail, to: gateenv }
   - { from: wholetree.fail, to: gateenv }
   - { from: gateenv.pass, to: environment }
   - { from: gateenv.fail, to: repairs }

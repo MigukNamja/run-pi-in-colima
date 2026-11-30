@@ -47,6 +47,7 @@ function gateFixture() {
   mkdirSync(join(root, "tmp"));
   mkdirSync(join(root, "bin"));
   cpTree(GATE, join(root, GATE));
+  for (const l of ["gate-common.sh", "gate-preflight.sh", "gate-env.sh"]) cpTree(`vito/cezar/lib/${l}`, join(root, "vito/cezar/lib", l));
   writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { gate: "x" } }));
   return root;
 }
