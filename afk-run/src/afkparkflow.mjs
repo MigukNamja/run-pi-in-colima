@@ -15,27 +15,31 @@ async function announce({ gh, root, rec, file, errOut }) {
   errOut.write(`AFK queue: #${rec.ticket}'s own commits are unlandable (${rec.kind}) — parked on ${rec.ref} (start ${String(rec.startTip).slice(0, 7)}, tip ${rec.parkedTip.slice(0, 7)}); ${filed?.number ? `bug #${filed.number} ${filed.status}` : "bug not filed"}; afk/staging is back at its pre-session tip.\n`);
 }
 
-function noteSpentDecline({ budgetSpent, errOut, line }) {
-  if (budgetSpent) errOut.write(declineLine(line));
-  return null;
+function attemptPark({ root, ticket, sync, startTip, errOut, budgetSpent }) {
+  const out = { rec: null, breach: null, declinedReason: null };
+  try {
+    const blame = refusalBlame({ root, startTip, refusal: sync });
+    if (!parkable({ verdict: blame.verdict, kind: sync.kind, budgetSpent })) {
+      const declined = {};
+      if (budgetSpent) errOut.write(declineLine({ ticket, kind: sync.kind, blame, startTip, declined }));
+      return { ...out, declinedReason: declined.reason ?? null };
+    }
+    const r = parkStrand({ root, ticket, kind: sync.kind, startTip, detail: sync.detail });
+    if (!r.parked) errOut.write(`AFK queue: parking #${ticket} refused (${r.why}) — fail closed, the strand stays on afk/staging.\n`);
+    if (r.why === PARKED_REF_EXISTS) return { ...out, breach: { breach: true, ticket, ref: parkedRef(ticket) } };
+    return r.parked ? { ...out, rec: r } : { ...out, declinedReason: `parking refused: ${r.why}` };
+  } catch (e) {
+    errOut.write(`AFK queue: classifying the refusal for parking failed (${e?.message ?? e}) — fail closed, nothing moved.\n`);
+    return { ...out, declinedReason: `classifying the refusal failed: ${e?.message ?? e}` };
+  }
 }
 
 export async function parkOwnStrand({ gh, root, ticket, sync, startTip, file, errOut, budgetSpent = false, declined = {} }) {
-  let rec = null;
-  try {
-    const blame = refusalBlame({ root, startTip, refusal: sync });
-    if (!parkable({ verdict: blame.verdict, kind: sync.kind, budgetSpent })) return noteSpentDecline({ budgetSpent, errOut, line: { ticket, kind: sync.kind, blame, startTip, declined } });
-    const r = parkStrand({ root, ticket, kind: sync.kind, startTip, detail: sync.detail });
-    if (!r.parked) errOut.write(`AFK queue: parking #${ticket} refused (${r.why}) — fail closed, the strand stays on afk/staging.\n`);
-    if (r.why === PARKED_REF_EXISTS) return { breach: true, ticket, ref: parkedRef(ticket) };
-    rec = r.parked ? r : null;
-    if (!rec) declined.reason = `parking refused: ${r.why}`;
-  } catch (e) {
-    declined.reason = `classifying the refusal failed: ${e?.message ?? e}`;
-    errOut.write(`AFK queue: classifying the refusal for parking failed (${e?.message ?? e}) — fail closed, nothing moved.\n`);
-  }
-  if (rec) await announce({ gh, root, rec, file, errOut });
-  return rec;
+  const res = attemptPark({ root, ticket, sync, startTip, errOut, budgetSpent });
+  if (res.declinedReason) declined.reason = res.declinedReason;
+  if (res.breach) return res.breach;
+  if (res.rec) await announce({ gh, root, rec: res.rec, file, errOut });
+  return res.rec;
 }
 
 export async function reconcileParkedStartup({ gh, root, file, errOut }) {

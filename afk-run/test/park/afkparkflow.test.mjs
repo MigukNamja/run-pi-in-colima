@@ -108,3 +108,45 @@ test("parkedOutcome stops when the parked ref already exists", async () => {
     h.cleanup();
   }
 });
+
+test("parkOwnStrand returns a breach when the parked ref exists", async () => {
+  const { h, errOut, gh, file } = setup();
+  try {
+    await parkOwnStrand({ gh, root: h.dir, ticket: 710, sync: SYNC, startTip: null, file, errOut });
+    h.commitStagingAt(SHELL, "#710: again", "echo2\n");
+    const res = await parkOwnStrand({ gh, root: h.dir, ticket: 710, sync: SYNC, startTip: null, file, errOut });
+    assert.deepEqual(res, { breach: true, ticket: 710, ref: "afk/parked/710" });
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("parkOwnStrand records and logs a spent-budget decline, silent when the budget is not spent", async () => {
+  const { h, out, errOut, gh, file } = setup();
+  try {
+    const sync = { outcome: "refused", kind: "plumbing", detail: "x" };
+    const quiet = {};
+    assert.equal(await parkOwnStrand({ gh, root: h.dir, ticket: 710, sync, startTip: null, file, errOut, declined: quiet }), null);
+    assert.equal(quiet.reason, undefined);
+    assert.equal(out.length, 0);
+    const declined = {};
+    assert.equal(await parkOwnStrand({ gh, root: h.dir, ticket: 710, sync, startTip: null, file, errOut, budgetSpent: true, declined }), null);
+    assert.match(declined.reason, /not a kind that parks|blame verdict/);
+    assert.match(out.join(""), /not parked — repair budget spent/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("parkSpentStrand returns a decline carrying its reason", async () => {
+  const { h, errOut, gh, file } = setup();
+  try {
+    const state = { strand: { ticket: 710, startTip: null } };
+    const res = await parkSpentStrand({ gh, root: h.dir, state, sync: { ...SYNC, detail: undefined }, budgetSpent: true, file, errOut });
+    assert.equal(res.decline.ticket, 710);
+    assert.equal(typeof res.decline.reason, "string");
+    assert.notEqual(res.decline.reason, "");
+  } finally {
+    h.cleanup();
+  }
+});
