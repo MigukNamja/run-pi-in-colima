@@ -75,3 +75,20 @@ test("coverage-capture runs the suite with CI=true, as the whole-tree run did, s
   capture(root, { CEZAR_GATE_TMP: mkdtempSync(join(tmpdir(), "cezargate-capscratch-")) });
   assert.equal(readFileSync(join(root, "seen-ci.txt"), "utf8"), "true");
 });
+
+test("coverage-capture refuses a killed run whose truncated TAP shows no new failing test", () => {
+  const root = verdictFixture('process.stdout.write("ok 1 - a\\nnot ok 2 - old\\n");\nprocess.exit(1);\n', "exit 0\n");
+  mkdirSync(join(root, "tmp"), { recursive: true });
+  writeFileSync(join(root, "tmp/suite-baseline.txt"), "not ok 2 - old\n");
+  const r = capture(root, { CEZAR_GATE_TMP: mkdtempSync(join(tmpdir(), "cezargate-capscratch-")) });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /did not complete/);
+});
+
+test("coverage-capture tolerates a complete run whose only failures are in the baseline", () => {
+  const root = verdictFixture('process.stdout.write("not ok 1 - old\\n1..1\\n# tests 1\\n# pass 0\\n# fail 1\\n# cancelled 0\\n");\nprocess.exit(1);\n', "exit 0\n");
+  mkdirSync(join(root, "tmp"), { recursive: true });
+  writeFileSync(join(root, "tmp/suite-baseline.txt"), "not ok 1 - old\n");
+  const r = capture(root, { CEZAR_GATE_TMP: mkdtempSync(join(tmpdir(), "cezargate-capscratch-")) });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});

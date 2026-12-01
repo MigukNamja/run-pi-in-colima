@@ -259,6 +259,7 @@ coverage_capture() {
     abort_on_enospc coverage-capture "$(cat tmp/capture-out.txt)"
     abort_on_noexec coverage-capture "$(cat tmp/capture-out.txt)"
     [ -n "$(titles tmp/capture-out.txt)" ] || gate_die 1 "capture failed with no failing test titles"
+    grep -aqE '^# tests [0-9]+$' tmp/capture-out.txt && grep -aqE '^# cancelled 0$' tmp/capture-out.txt || { gate_finding "the coverage run did not complete: no TAP summary or cancelled tests, so the failing titles are not the whole picture"; exit 1; }
     new_failures tmp/capture-out.txt || exit 1
   else
     bash .github/scripts/suite-log-verdict.sh tmp/capture-out.txt || { gate_finding "suite log verdict refused the coverage run"; exit 1; }
