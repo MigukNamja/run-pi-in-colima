@@ -159,12 +159,13 @@ steps_new_failing() {
 }
 
 run_whole() {
-  local log rc=0
+  local log rc=0 out="$1"
+  shift
   slot_acquire
-  log="$(gate_tmp)/verify-whole-$(basename "$1" .txt).log"
+  log="$(gate_tmp)/verify-whole-$(basename "$out" .txt).log"
   rm -f "$log" "$log".host-*.log
-  gate_suite_env VERIFY_LOG="$log" CI=true npm run verify -- --all --strict > "$1" 2>&1 || rc=$?
-  collect_tap "$log" "$1"
+  gate_suite_env VERIFY_LOG="$log" CI=true npm run verify -- --all --strict "$@" > "$out" 2>&1 || rc=$?
+  collect_tap "$log" "$out"
   return "$rc"
 }
 
@@ -199,10 +200,14 @@ suite_baseline() {
 }
 
 wholetree() {
-  local rc=0 bad
+  local rc=0 bad step args=()
   arm_marker
   require_gate_tmp
-  run_whole tmp/wholetree-out.txt || rc=$?
+  for step in $(verify_steps); do
+    [ "$step" = suite ] || args+=(--only "$step")
+  done
+  [ "${#args[@]}" -gt 0 ] || return 0
+  run_whole tmp/wholetree-out.txt "${args[@]}" || rc=$?
   tail -n 60 tmp/wholetree-out.txt
   [ "$rc" -ne 0 ] || return 0
   abort_on_env_exit wholetree "$rc"
@@ -211,9 +216,14 @@ wholetree() {
   abort_on_deadline wholetree "$(cat tmp/wholetree-out.txt)"
   bad="$(steps_new_failing)"
   [ -z "$bad" ] || { gate_finding "steps failed:$bad"; return 1; }
-  grep -aq '^   failed:.*\bsuite\b' tmp/wholetree-out.txt || return 0
-  [ -n "$(titles tmp/wholetree-tap.txt)" ] || { gate_finding "suite failed with no failing test titles"; return 1; }
-  new_failures tmp/wholetree-tap.txt
+  return 0
+}
+
+repo_state() {
+  git config --get core.bare || true
+  git config --get core.worktree || true
+  git rev-parse HEAD || true
+  git symbolic-ref -q HEAD || true
 }
 
 coverage_capture() {
@@ -229,15 +239,20 @@ coverage_capture() {
   slot_acquire
   rm -rf coverage
   mkdir -p coverage/v8
-  local rc=0
-  gate_suite_env NODE_V8_COVERAGE=coverage/v8 node .github/scripts/suite-guard.mjs "${globs[@]}" > tmp/capture-out.txt 2>&1 || rc=$?
+  local rc=0 before
+  before="$(repo_state)"
+  gate_suite_env CI=true NODE_V8_COVERAGE=coverage/v8 node .github/scripts/suite-guard.mjs "${globs[@]}" > tmp/capture-out.txt 2>&1 || rc=$?
   tail -n 20 tmp/capture-out.txt
   if [ "$rc" -ne 0 ]; then
     abort_on_enospc coverage-capture "$(cat tmp/capture-out.txt)"
     abort_on_noexec coverage-capture "$(cat tmp/capture-out.txt)"
     [ -n "$(titles tmp/capture-out.txt)" ] || gate_die 1 "capture failed with no failing test titles"
+    grep -aqE '^# tests [0-9]+$' tmp/capture-out.txt && grep -aqE '^# cancelled 0$' tmp/capture-out.txt || { gate_finding "the coverage run did not complete: no TAP summary or cancelled tests, so the failing titles are not the whole picture"; exit 1; }
     new_failures tmp/capture-out.txt || exit 1
+  else
+    bash .github/scripts/suite-log-verdict.sh tmp/capture-out.txt || { gate_finding "suite log verdict refused the coverage run"; exit 1; }
   fi
+  [ "$before" = "$(repo_state)" ] || { gate_finding "the suite changed the repo it ran in (core.bare, core.worktree, HEAD or branch moved)"; exit 1; }
   node --max-old-space-size=8192 harness/lib/v8tolcov.mjs --v8 coverage/v8 --out coverage --min-files 40 --strict
   [ -s coverage/js-lcov.info ] || gate_die 1 "cezar-gate: capture exited 0 but wrote no coverage/js-lcov.info"
 }

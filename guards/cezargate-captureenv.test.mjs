@@ -34,3 +34,61 @@ test("coverage-capture, run_step and run_whole all take their env from gate_suit
   assert.equal(src.split("gate_suite_env ").length - 1, 3);
   assert.ok(!/env -u CEZAR_ROOT/.test(src.replace(/gate_suite_env\(\) \{[^}]*\}/, "")));
 });
+
+const CAP_FIXTURE_TAP = (extra) => `process.stdout.write(${JSON.stringify("ok 1 - a\n1..1\n# tests 1\n# pass 1\n# fail 0\n# skipped 0\n" + extra)});\n`;
+
+function fakeLcov(root) {
+  mkdirSync(join(root, "harness/lib"), { recursive: true });
+  writeFileSync(join(root, "harness/lib/v8tolcov.mjs"), 'import { writeFileSync } from "node:fs";\nwriteFileSync("coverage/js-lcov.info", "TN:\\n");\n');
+}
+
+function verdictFixture(suiteGuard, verdict) {
+  const root = fixture(suiteGuard);
+  writeFileSync(join(root, ".github/scripts/suite-log-verdict.sh"), verdict);
+  fakeLcov(root);
+  return root;
+}
+
+test("coverage-capture refuses a green run the suite verdict refuses (a skipped test)", () => {
+  const root = verdictFixture(CAP_FIXTURE_TAP(""), "echo 'suite-log-verdict: a test skipped' >&2; exit 1\n");
+  const r = capture(root, { CEZAR_GATE_TMP: mkdtempSync(join(tmpdir(), "cezargate-capscratch-")) });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /suite log verdict refused/);
+});
+
+test("coverage-capture passes a green run the verdict accepts and writes the lcov", () => {
+  const root = verdictFixture(CAP_FIXTURE_TAP(""), "exit 0\n");
+  const r = capture(root, { CEZAR_GATE_TMP: mkdtempSync(join(tmpdir(), "cezargate-capscratch-")) });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test("coverage-capture refuses a suite that moved the repo's HEAD", () => {
+  const root = verdictFixture('import { execSync } from "node:child_process";\nexecSync("git config core.bare true");\n' + CAP_FIXTURE_TAP(""), "exit 0\n");
+  spawnSync("git", ["init", "-q"], { cwd: root });
+  const r = capture(root, { CEZAR_GATE_TMP: mkdtempSync(join(tmpdir(), "cezargate-capscratch-")) });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /changed the repo it ran in/);
+});
+
+test("coverage-capture runs the suite with CI=true, as the whole-tree run did, so the CI-only tests execute rather than skip", () => {
+  const root = verdictFixture('import { writeFileSync } from "node:fs";\nwriteFileSync("seen-ci.txt", process.env.CI ?? "UNSET");\n' + CAP_FIXTURE_TAP(""), "exit 0\n");
+  capture(root, { CEZAR_GATE_TMP: mkdtempSync(join(tmpdir(), "cezargate-capscratch-")) });
+  assert.equal(readFileSync(join(root, "seen-ci.txt"), "utf8"), "true");
+});
+
+test("coverage-capture refuses a killed run whose truncated TAP shows no new failing test", () => {
+  const root = verdictFixture('process.stdout.write("ok 1 - a\\nnot ok 2 - old\\n");\nprocess.exit(1);\n', "exit 0\n");
+  mkdirSync(join(root, "tmp"), { recursive: true });
+  writeFileSync(join(root, "tmp/suite-baseline.txt"), "not ok 2 - old\n");
+  const r = capture(root, { CEZAR_GATE_TMP: mkdtempSync(join(tmpdir(), "cezargate-capscratch-")) });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /did not complete/);
+});
+
+test("coverage-capture tolerates a complete run whose only failures are in the baseline", () => {
+  const root = verdictFixture('process.stdout.write("not ok 1 - old\\n1..1\\n# tests 1\\n# pass 0\\n# fail 1\\n# cancelled 0\\n");\nprocess.exit(1);\n', "exit 0\n");
+  mkdirSync(join(root, "tmp"), { recursive: true });
+  writeFileSync(join(root, "tmp/suite-baseline.txt"), "not ok 1 - old\n");
+  const r = capture(root, { CEZAR_GATE_TMP: mkdtempSync(join(tmpdir(), "cezargate-capscratch-")) });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});

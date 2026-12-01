@@ -44,15 +44,28 @@ test("suite-baseline dies with exit 2 on neither TAP nor summary", () => {
   assert.equal(r.status, 2, r.stdout + r.stderr);
 });
 
-test("baseline titles come from the logs and wholetree reports only new ones", () => {
+test("baseline titles come from the logs", () => {
   const old = "'not ok 1 - old breaks'";
   const { root, r } = whole("suite-baseline", WHOLE(old, true), { FAIL: "1" });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(readFileSync(join(root, "tmp/suite-baseline.txt"), "utf8"), /old breaks/);
-  const same = whole("wholetree", WHOLE(old, false), { FAIL: "1" }, root);
-  assert.equal(same.r.status, 0, same.r.stdout + same.r.stderr);
-  const more = whole("wholetree", WHOLE(`${old} 'not ok 2 - fresh breaks'`, false), { FAIL: "1" }, root);
-  assert.notEqual(more.r.status, 0);
-  assert.match(more.r.stdout, /fresh breaks/);
-  assert.doesNotMatch(more.r.stdout, /old breaks;/);
+});
+
+const STEPS = `if [ "$1" = --list ]; then printf '%s\\n' deps suite health; exit 0; fi
+echo "$*" > "$PWD/tmp/verify-args"
+[ -z "$FAIL" ] || { echo '   failed: health'; exit 1; }
+`;
+
+test("wholetree names every verify step but suite, so the suite runs once under coverage", () => {
+  const { root, r } = whole("wholetree", STEPS);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const args = readFileSync(join(root, "tmp/verify-args"), "utf8");
+  assert.match(args, /--all --strict --only deps --only health/);
+  assert.doesNotMatch(args, /suite/);
+});
+
+test("wholetree still fails on a non-suite step that was green at the fork point", () => {
+  const { r } = whole("wholetree", STEPS, { FAIL: "1" });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stdout, /steps failed: health/);
 });

@@ -188,7 +188,10 @@ test("the gate logs the df of every scratch candidate and the chosen directory t
   assert.match(log, /TMPDIR=.*HOME=/);
 });
 
+const WHOLE_LIST = 'if [ "$1" = --list ]; then echo suite; echo health; exit 0; fi\n';
+
 function wholetree(root, env = {}) {
+  writeFileSync(join(root, ".github/scripts/verify-local.sh"), WHOLE_LIST);
   return spawnSync("bash", ["vito/cezar/cezar-gate.sh", "wholetree"], { cwd: root, encoding: "utf8", env: { ...cleanEnv(), CEZAR_GATE_TMP: join(root, "gate-scratch"), CEZAR_GATE_TMP_RESOLVED: "", PATH: `${join(root, "bin")}:${process.env.PATH}`, ...env } });
 }
 
