@@ -87,7 +87,8 @@ if (shardA.length === 0 || shardB.length === 0) {
   shardB.push(...shardA.splice(Math.ceil(shardA.length / 2)));
 }
 
-const shardConcurrency = Math.max(1, Math.min(10, Math.floor(availableParallelism() / 2)));
+const slotConcurrency = Number(process.env.SUITE_TEST_CONCURRENCY);
+const shardConcurrency = Number.isInteger(slotConcurrency) && slotConcurrency > 0 ? slotConcurrency : Math.max(1, Math.min(10, Math.floor(availableParallelism() / 2)));
 const telemetry = telemetryDir();
 const recorder = startRecorder(telemetry, { shardA: shardA.length, shardB: shardB.length, concurrency: shardConcurrency, deadline: deadlineFlag(), watchdogMs: watchdogMs() });
 
