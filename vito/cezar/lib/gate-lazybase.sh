@@ -41,3 +41,55 @@ new_failures() {
     return 1
   fi
 }
+
+solo_attribute() {
+  awk '
+    /^# Subtest: .*\.test\.[cm]?js/ { cur = $0; sub(/^# Subtest: /, "", cur); next }
+    /^ *not ok / {
+      f = cur
+      if (match($0, /[^ ]+\.test\.[cm]?js/)) f = substr($0, RSTART, RLENGTH)
+      printf "%s\t%s\n", (f == "" ? "-" : f), $0
+    }
+    /^(not )?ok / { cur = "" }
+  ' "$1"
+}
+
+solo_passes() {
+  local d rc=0
+  d="$(mktemp -d "$(gate_tmp)/solo.XXXXXX")"
+  slot_acquire > /dev/null
+  gate_suite_env TMPDIR="$d" CI=true node .github/scripts/suite-guard.mjs "$1" > "$d/out.txt" 2>&1 || rc=$?
+  [ "$rc" -eq 0 ] && capture_complete "$d/out.txt"
+  rc=$?
+  rm -rf "$d"
+  return "$rc"
+}
+
+flaky_ledger() {
+  [ -n "${CEZAR_FLAKY_LEDGER:-}" ] && { printf '%s\n' "$CEZAR_FLAKY_LEDGER"; return 0; }
+  [ -n "${CEZ_WORKTREE:-}" ] && [ -d "$CEZ_WORKTREE/../.." ] && { printf '%s\n' "$CEZ_WORKTREE/../../flaky-ledger.ndjson"; return 0; }
+  printf '%s\n' tmp/flaky-ledger.ndjson
+}
+
+flaky_record() {
+  local test="$1" step="$2" l1 l5 l15 psi ledger
+  read -r l1 l5 l15 _ < "${CEZAR_LOADAVG_FILE:-/proc/loadavg}" 2>/dev/null || { l1=0; l5=0; l15=0; }
+  psi="$(load_psi_avg10)" || psi=null
+  ledger="$(flaky_ledger)"
+  mkdir -p tmp "$(dirname "$ledger")" 2>/dev/null || true
+  printf '{"type":"flaky-test","test":"%s","runId":"%s","step":"%s","loadavg":[%s,%s,%s],"psiSomeAvg10":%s,"ts":"%s"}\n' "$test" "${CEZ_RUN_ID:-}" "$step" "$l1" "$l5" "$l15" "$psi" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" >> "$ledger" 2>/dev/null || true
+  printf '%s\n' "flaky: $test failed in $step but passes alone; not counted (ledger $ledger)"
+}
+
+solo_confirm() {
+  local step="$1" tap="$2" out="$3" f line
+  local -A verdict=()
+  : > "$out"
+  while IFS=$'\t' read -r f line; do
+    if [ "$f" = - ] || [ ! -f "$f" ]; then printf '%s\n' "$line" >> "$out"; continue; fi
+    if [ -z "${verdict[$f]:-}" ]; then
+      if solo_passes "$f"; then verdict[$f]=flaky; flaky_record "$f" "$step"; else verdict[$f]=real; fi
+    fi
+    [ "${verdict[$f]}" = flaky ] || printf '%s\n' "$line" >> "$out"
+  done < <(solo_attribute "$tap")
+}

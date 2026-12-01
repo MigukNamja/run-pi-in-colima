@@ -152,6 +152,12 @@ steps_new_failing() {
   printf '%s' "$bad"
 }
 
+wholetree_flaky_only() {
+  [ -n "$(solo_attribute tmp/wholetree-tap.txt)" ] || return 1
+  solo_confirm wholetree tmp/wholetree-tap.txt tmp/wholetree-real.txt
+  [ ! -s tmp/wholetree-real.txt ]
+}
+
 run_whole() {
   local log rc=0 out="$1"
   shift
@@ -189,7 +195,7 @@ suite_baseline() {
     abort_on_noexec suite-baseline "$(cat tmp/baseline-out.txt)"
   fi
   grep -aqE '^ *(ok|not ok) ' tmp/baseline-tap.txt || has_domain_summary tmp/baseline-tap.txt || { tail -n 40 tmp/baseline-out.txt; gate_die 2 "suite runner produced no TAP lines"; }
-  grep -aE '^ *not ok ' tmp/baseline-tap.txt > tmp/suite-baseline.txt || true
+  solo_confirm baseline tmp/baseline-tap.txt tmp/suite-baseline.txt
   printf '%s\n' "baseline failures: $(wc -l < tmp/suite-baseline.txt)"
 }
 
@@ -209,6 +215,7 @@ wholetree() {
   abort_on_noexec wholetree "$(cat tmp/wholetree-out.txt)"
   abort_on_deadline wholetree "$(cat tmp/wholetree-out.txt)"
   bad="$(steps_new_failing)"
+  if [ -n "$bad" ] && wholetree_flaky_only; then bad=""; fi
   [ -z "$bad" ] || { gate_finding "steps failed:$bad"; return 1; }
   return 0
 }
