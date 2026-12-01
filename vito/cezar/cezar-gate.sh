@@ -6,6 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SCRIPT_DIR/lib/gate-preflight.sh"
 . "$SCRIPT_DIR/lib/gate-env.sh"
 . "$SCRIPT_DIR/lib/gate-slots.sh"
+. "$SCRIPT_DIR/lib/gate-lazybase.sh"
 cd "${CEZAR_ROOT:-$SCRIPT_DIR/../..}"
 
 usage() {
@@ -138,17 +139,6 @@ titles() {
   grep -aE '^ *not ok ' "$1" | sed -E 's/^ *not ok [0-9]+ - //' | sort -u
 }
 
-new_failures() {
-  [ -f tmp/suite-baseline.txt ] || gate_die 2 "cezar-gate: tmp/suite-baseline.txt is missing; the baseline check writes it"
-  local fresh
-  fresh="$(comm -23 <(titles "$1") <(titles tmp/suite-baseline.txt))"
-  if [ -n "$fresh" ]; then
-    gate_finding "new failing tests since the baseline: $(printf '%s' "$fresh" | tr '\n' ';')" || true
-    printf '%s\n' "$fresh"
-    return 1
-  fi
-}
-
 steps_new_failing() {
   local step bad=""
   for step in $(grep -a -m1 '^   failed:' tmp/wholetree-out.txt | cut -d: -f2); do
@@ -250,6 +240,7 @@ coverage_capture() {
     globs+=("$g")
   done < <(node --input-type=module -e 'import { COVERAGE_CAPTURE_GLOBS as g } from "./'"$mod"'"; console.log(g.join("\n"))')
   [ "${#globs[@]}" -gt 0 ] || gate_die 2 "cezar-gate: no suite globs read from $src"
+  CAP_GLOBS=("${globs[@]}")
   slot_acquire
   rm -rf coverage
   mkdir -p coverage/v8

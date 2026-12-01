@@ -11,7 +11,7 @@ function repo() {
   const root = mkdtempSync(join(tmpdir(), "cezarrepair-"));
   mkdirSync(join(root, "vito/cezar"), { recursive: true });
   mkdirSync(join(root, "tmp"));
-  for (const f of ["cezar-repair.sh", "cezar-gate.sh", "lib/gate-common.sh", "lib/gate-preflight.sh", "lib/gate-env.sh", "lib/gate-slots.sh"]) cpTree(`vito/cezar/${f}`, join(root, "vito/cezar", f));
+  for (const f of ["cezar-repair.sh", "cezar-gate.sh", "lib/gate-common.sh", "lib/gate-preflight.sh", "lib/gate-env.sh", "lib/gate-slots.sh", "lib/gate-lazybase.sh"]) cpTree(`vito/cezar/${f}`, join(root, "vito/cezar", f));
   const sh = (c) => spawnSync("bash", ["-c", c], { cwd: root, encoding: "utf8", env: cleanEnv() });
   sh("git init -q && git config user.email a@b && git config user.name n && echo a > f && git add f && git commit -qm one");
   return { root, sh };
