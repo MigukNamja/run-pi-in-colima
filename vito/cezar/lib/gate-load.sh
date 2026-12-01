@@ -34,3 +34,54 @@ load_sample() {
   json="$(printf '{"type":"load-sample","step":"%s","phase":"%s","loadavg":[%s,%s,%s],"cpus":%s,"psiSomeAvg10":%s,"source":"%s","contended":%s,"ts":"%s"}' "$step" "$phase" "$l1" "$l5" "$l15" "$cpus" "$psi" "$source" "$contended" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)")"
   printf '%s\n' "$json" >> "$log" 2>/dev/null || true
 }
+
+INFRA_MARKER=tmp/infra-abandoned
+
+infra_signature() {
+  printf '%s\n' "$1" | grep -aqE '^ *FAIL .* — exceeded [0-9]+s|test timed out after [0-9]+ms'
+}
+
+infra_event() {
+  local log
+  log="$(load_run_log)" || return 0
+  [ -w "$log" ] || [ -w "$(dirname "$log")" ] || return 0
+  printf '{"type":"%s","step":"%s","attempt":%s,"retries":%s,"ts":"%s"}\n' "$1" "$2" "$3" "${CEZAR_INFRA_RETRIES:-2}" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" >> "$log" 2>/dev/null || true
+}
+
+infra_run() {
+  local step="$1" textfile="$2" attempt=0 text cap="${CEZAR_INFRA_RETRIES:-2}" wait="${CEZAR_INFRA_BACKOFF_SECS:-30}"
+  shift 2
+  INFRA_ABANDONED=0
+  while :; do
+    INFRA_RC=0
+    INFRA_OUT="$("$@" 2>&1)" || INFRA_RC=$?
+    [ "$INFRA_RC" -ne 0 ] || return 0
+    text="$INFRA_OUT"
+    [ "$textfile" = - ] || text="$text"$'\n'"$(cat "$textfile" 2>/dev/null)"
+    infra_signature "$text" || return 0
+    load_sample "$step" retry | grep -q 'contended=true' || return 0
+    if [ "$attempt" -ge "$cap" ]; then
+      INFRA_ABANDONED=1
+      return 0
+    fi
+    attempt=$((attempt + 1))
+    printf '%s\n' "cezar-gate: infra-retry: step $step hit a timeout under CPU contention; requeue $attempt of $cap after ${wait}s" >&2
+    infra_event infra-retry "$step" "$attempt"
+    sleep "$wait"
+    wait=$((wait * 2))
+  done
+}
+
+abort_on_infra() {
+  [ "${INFRA_ABANDONED:-0}" = 1 ] || return 0
+  mkdir -p tmp
+  printf 'step=%s\nretries=%s\n' "$1" "${CEZAR_INFRA_RETRIES:-2}" > "$INFRA_MARKER"
+  infra_event infra-abandoned "$1" "${CEZAR_INFRA_RETRIES:-2}"
+  gate_die 76 "cezar-gate: INFRA-ABANDONED: step $1 timed out under CPU contention on every one of ${CEZAR_INFRA_RETRIES:-2} requeues; not a code failure, do not repair"
+}
+
+gate_infra_abandoned() {
+  [ -f "$INFRA_MARKER" ] || return 1
+  echo "infra-abandoned, not a code failure the repair agent can fix:"
+  cat "$INFRA_MARKER"
+}

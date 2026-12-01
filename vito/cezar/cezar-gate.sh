@@ -11,7 +11,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "${CEZAR_ROOT:-$SCRIPT_DIR/../..}"
 
 usage() {
-  printf '%s\n' "usage: bash vito/cezar/cezar-gate.sh scoped|scoped-baseline|suite-baseline|wholetree|coverage-capture|coverage-score|preflight|errored|load <step> start|end" >&2
+  printf '%s\n' "usage: bash vito/cezar/cezar-gate.sh scoped|scoped-baseline|suite-baseline|wholetree|coverage-capture|coverage-score|preflight|errored|infra|load <step> start|end" >&2
   exit 2
 }
 
@@ -109,9 +109,11 @@ disarm_marker() {
 
 scoped_step() {
   local step="$1" base="$2" rc=0 out
-  out="$(run_step "$step" "$base" 2>&1)" || rc=$?
+  infra_run "$step" - run_step "$step" "$base"
+  out="$INFRA_OUT" rc="$INFRA_RC"
   printf '%s\n' "$out" | tail -n 15
   [ "$rc" -ne 0 ] || return 0
+  abort_on_infra "$step"
   abort_on_env_exit "$step" "$rc"
   abort_on_enospc "$step" "$out"
   abort_on_noexec "$step" "$out"
@@ -201,9 +203,12 @@ wholetree() {
     [ "$step" = suite ] || args+=(--only "$step")
   done
   [ "${#args[@]}" -gt 0 ] || return 0
-  run_whole tmp/wholetree-out.txt "${args[@]}" || rc=$?
+  slot_acquire
+  infra_run wholetree tmp/wholetree-out.txt run_whole tmp/wholetree-out.txt "${args[@]}"
+  rc="$INFRA_RC"
   tail -n 60 tmp/wholetree-out.txt
   [ "$rc" -ne 0 ] || return 0
+  abort_on_infra wholetree
   abort_on_env_exit wholetree "$rc"
   abort_on_enospc wholetree "$(cat tmp/wholetree-out.txt)"
   abort_on_noexec wholetree "$(cat tmp/wholetree-out.txt)"
@@ -233,6 +238,12 @@ capture_judge() {
   fi
 }
 
+capture_once() {
+  rm -rf coverage
+  mkdir -p coverage/v8
+  gate_suite_env CI=true NODE_V8_COVERAGE=coverage/v8 node .github/scripts/suite-guard.mjs "${CAP_GLOBS[@]}" > tmp/capture-out.txt 2>&1
+}
+
 coverage_capture() {
   local src globs=() g
   arm_marker
@@ -245,12 +256,12 @@ coverage_capture() {
   [ "${#globs[@]}" -gt 0 ] || gate_die 2 "cezar-gate: no suite globs read from $src"
   CAP_GLOBS=("${globs[@]}")
   slot_acquire
-  rm -rf coverage
-  mkdir -p coverage/v8
-  local rc=0 before
+  local rc before
   before="$(repo_state)"
-  gate_suite_env CI=true NODE_V8_COVERAGE=coverage/v8 node .github/scripts/suite-guard.mjs "${globs[@]}" > tmp/capture-out.txt 2>&1 || rc=$?
+  infra_run coverage-capture tmp/capture-out.txt capture_once
+  rc="$INFRA_RC"
   tail -n 20 tmp/capture-out.txt
+  abort_on_infra coverage-capture
   capture_judge "$rc"
   [ "$before" = "$(repo_state)" ] || { gate_finding "the suite changed the repo it ran in (core.bare, core.worktree, HEAD or branch moved)"; exit 1; }
   node --max-old-space-size=8192 harness/lib/v8tolcov.mjs --v8 coverage/v8 --out coverage --min-files 40 --strict
@@ -266,7 +277,7 @@ coverage_score() {
 }
 
 trap gate_cleanup EXIT
-case "${1:-}" in preflight|errored|load|"") ;; *) gate_failure_begin "$1"; LOAD_STEP="$1"; load_sample "$1" start || true ;; esac
+case "${1:-}" in preflight|errored|infra|load|"") ;; *) gate_failure_begin "$1"; LOAD_STEP="$1"; load_sample "$1" start || true ;; esac
 case "${1:-}" in
   load) [ "$#" -eq 3 ] || usage; load_sample "$2" "$3" ;;
   scoped) scoped ;;
@@ -277,5 +288,6 @@ case "${1:-}" in
   coverage-score) coverage_score ;;
   preflight) preflight ;;
   errored) gate_errored ;;
+  infra) gate_infra_abandoned ;;
   *) usage ;;
 esac

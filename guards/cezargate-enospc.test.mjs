@@ -74,7 +74,8 @@ test("a passing run leaves no marker", () => {
 
 test("afk-ticket routes scoped.fail through envfail to a distinct end, then scopedfix", () => {
   const y = readFileSync("vito/cezar/afk-ticket.yaml", "utf8");
-  assert.match(y, /from: scoped\.fail, to: envfail/);
+  assert.match(y, /from: scoped\.fail, to: infrascoped/);
+  assert.match(y, /from: infrascoped\.fail, to: envfail/);
   assert.match(y, /from: envfail\.pass, to: environment/);
   assert.match(y, /from: envfail\.fail, to: scopedfix/);
   assert.match(y, /id: environment\n(?:.*\n)*?    type: end\n    status: failed/);
@@ -219,8 +220,8 @@ test("a whole-tree failure on a healthy disk is not an environment failure", () 
 
 test("afk-ticket sends wholetree.fail and covcapture.fail through the marker check before repairs", () => {
   const y = readFileSync("vito/cezar/afk-ticket.yaml", "utf8");
-  assert.match(y, /from: wholetree\.fail, to: gateenv/);
-  assert.match(y, /from: covcapture\.fail, to: gateenv/);
+  assert.match(y, /from: wholetree\.fail, to: infragate/);
+  assert.match(y, /from: covcapture\.fail, to: infragate/);
   assert.match(y, /from: gateenv\.pass, to: environment/);
   assert.match(y, /from: gateenv\.fail, to: repairs/);
 });
