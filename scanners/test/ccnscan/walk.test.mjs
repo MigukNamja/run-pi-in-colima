@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { REPO, writeTree } from "./helpers.mjs";
 
-const SRC = join(REPO, "scanners", "src");
+const SRC = resolve(dirname(resolve(import.meta.dirname, "../../src/ccnscanlib/walk.py")), "..");
 
 function py(expr, ...args) {
   const code = `import json, sys\nfrom pathlib import Path\nfrom ccnscanlib import walk\nargs = sys.argv[1:]\nr = ${expr}\nprint(json.dumps(sorted(r) if isinstance(r, (set, frozenset)) else r))`;
