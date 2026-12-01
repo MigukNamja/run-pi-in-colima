@@ -22,5 +22,7 @@ export function sweepStale(prefix, { dir = tmpdir(), maxAgeMs = STALE_MS, now = 
 
 export function scratchDir(prefix, opts = {}) {
   sweepStale(prefix, opts);
-  return mkdtempSync(join(opts.dir ?? tmpdir(), prefix));
+  const path = mkdtempSync(join(opts.dir ?? tmpdir(), prefix));
+  if (opts.cleanup) process.on("exit", () => rmSync(path, { recursive: true, force: true }));
+  return path;
 }

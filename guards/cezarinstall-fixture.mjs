@@ -23,7 +23,7 @@ function stub(dir, name, body) {
 }
 
 export function makeFixture() {
-  const base = scratchDir("cezarinstall-");
+  const base = scratchDir("cezarinstall-", { cleanup: true });
   const target = join(base, "repo");
   const bin = join(base, "bin");
   mkdirSync(bin);

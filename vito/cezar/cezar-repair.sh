@@ -21,10 +21,22 @@ snapshot() {
 
 progress() {
   [ -f tmp/repair-state.txt ] || { printf '%s\n' "cezar-repair: tmp/repair-state.txt is missing; snapshot writes it" >&2; exit 2; }
-  if [ "$(state)" = "$(cat tmp/repair-state.txt)" ]; then
-    printf '%s\n' "the repair session ended with no diff; re-running the same gates would fail the same way"
-    return 1
-  fi
+  [ "$(state)" = "$(cat tmp/repair-state.txt)" ] || return 0
+  rerun_failed_gates && return 0
+  printf '%s\n' "the repair session ended with no diff and the failed gate still fails"
+  return 1
+}
+
+rerun_failed_gates() {
+  local f step found=1
+  for f in tmp/gate-failure.*.txt; do
+    [ -f "$f" ] || continue
+    step="$(sed -n 's/^step=//p' "$f" | head -1)"
+    [ -n "$step" ] || continue
+    found=0
+    CEZAR_ROOT="$PWD" bash "${CEZAR_REPAIR_GATE:-$SCRIPT_DIR/cezar-gate.sh}" "$step" > /dev/null 2>&1 || return 1
+  done
+  return "$found"
 }
 
 chosen_scratch() {
