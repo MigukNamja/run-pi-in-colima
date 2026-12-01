@@ -34,9 +34,9 @@ nodes:
       The ticket text is the spec and lives in tmp/ticket.md; read it first.
       Read AGENTS.md, GLOSSARY.md and docs/agents/ first. Keep the change as small as the ticket allows.
       One ticket, one commit later; do not bundle. Never run gh. Never write code comments or TODOs.
-      Verify on the ladder: the ticket's own tests, then `npm run verify` (change-scoped, never --all).
+      Verify with targeted `node --test <file>` runs of the suites your change touches. Never run `npm run verify`, `npm test` or any full suite; the landing gates run them on the commit.
       A failing title not in tmp/suite-baseline.txt is yours; fix it. Do not commit yet; if a commit already exists on this branch (a retry), amend it, so the branch keeps exactly one commit.
-      If this is a re-run after a refusal, the last change-scoped verify said (empty means it never ran):
+      If this is a re-run after a refusal, the last scoped gate said (empty means it never ran):
       {{nodes.scoped.output}}
       Trusted gate scripts under `vito/cezar/` read modules from the fork-point tree. Never make one import, source or name a file that your own change adds. Land the new module first, keep the old path working (for example a re-export), and repoint the gate in a follow-up change.
       Finish with a short what-was-done and how-to-verify note.
@@ -64,7 +64,7 @@ nodes:
     session: { continue: implement }
     prompt: |
       Advisory review of the change against the ticket text in tmp/ticket.md as the spec (pass its content to code-review as the supplied spec), range = the run's fork point.
-      Its findings are input to you, not a verdict. Fix what it finds, re-run `npm run verify`, then leave exactly one commit on the branch (amend if one exists) with a subject starting `#<ticket number>: `. The fork point is in tmp/fork.sha.
+      Its findings are input to you, not a verdict. Fix what it finds, re-run only the targeted `node --test <file>` suites it affects (never `npm run verify` or a full suite), then leave exactly one commit on the branch (amend if one exists) with a subject starting `#<ticket number>: `. The fork point is in tmp/fork.sha.
 
   - id: committed
     name: Committed once with the ticket number subject
@@ -139,7 +139,7 @@ nodes:
     prompt: |
       Repair attempt {{nodes.repairs.iteration}} of {{nodes.repairs.max}}. A landing gate refused this ticket's commit.
       Below are the latest outputs of the repairable gates; the whole-tree and coverage failures arrive as signature buckets, the full logs are tmp/wholetree-out.txt and tmp/capture-out.txt. An empty section never ran; the failing gate is the one whose output ends with GATE-FAILED. Fix only that cause.
-      Amend the single commit (never add a second), re-run `npm run verify`. End complete when repaired, continue if you need another pass.
+      Amend the single commit (never add a second), re-run only the targeted `node --test <file>` suites for the failing cause (never `npm run verify` or a full suite). End complete when repaired, continue if you need another pass.
       shape: {{nodes.shape.output}}
       environment and failure signatures: {{nodes.repairctx.output}}
       covcapture: {{nodes.covcapture.output}}
