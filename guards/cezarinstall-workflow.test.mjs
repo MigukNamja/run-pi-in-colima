@@ -34,7 +34,7 @@ test("every check node that calls the gate script names a mode the script serves
 
 test("the gate script reads the coverage globs from afksync-suitecfg.mjs and holds none itself", () => {
   const gate = readFileSync(join(ROOT, "vito/cezar/cezar-gate.sh"), "utf8");
-  const cfg = readFileSync(join(ROOT, "afk-run/src/afksync/afksync-suitecfg.mjs"), "utf8");
+  const cfg = readFileSync(join(ROOT, "afk-run/src/afksync/afksync-captureglobs.mjs"), "utf8");
   assert.match(gate, /COVERAGE_CAPTURE_GLOBS/);
   assert.match(gate, /afksync\/afksync-suitecfg\.mjs/);
   assert.match(cfg, /export const COVERAGE_CAPTURE_GLOBS/);

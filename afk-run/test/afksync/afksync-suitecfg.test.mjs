@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -67,6 +67,23 @@ test("findBash42 with no qualifying candidate returns path null and the first ve
   t.after(() => { process.env.PATH = prior; });
   process.env.PATH = dir;
   assert.deepEqual(findBash42({ BASHCOV_BASH: old }), { path: null, version: "3.2" });
+});
+
+test("findBash42 probes a candidate listed twice only once", (t) => {
+  if (existsSync("/opt/homebrew/bin/bash") || existsSync("/usr/local/bin/bash")) {
+    t.skip("a host bash candidate exists");
+    return;
+  }
+  const dir = tmp(t);
+  const log = join(dir, "calls");
+  const path = join(dir, "bash");
+  writeFileSync(path, `#!/bin/sh\necho x >> ${log}\nprintf %s 3.2\n`);
+  chmodSync(path, 0o755);
+  const prior = process.env.PATH;
+  t.after(() => { process.env.PATH = prior; });
+  process.env.PATH = dir;
+  assert.deepEqual(findBash42({ BASHCOV_BASH: "bash" }), { path: null, version: "3.2" });
+  assert.equal(readFileSync(log, "utf8").trim().split("\n").length, 1);
 });
 
 test("suiteBashRefusal accepts a qualifying override and refuses an old one", () => {

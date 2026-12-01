@@ -1,7 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { COVERAGE_CAPTURE_GLOBS } from "./afksync-captureglobs.mjs";
 import { RECONCILE_MIN_GIT, SUITE_MIN_BASH, BASH_INSTALL_HINT } from "./afksync-base.mjs";
+export { COVERAGE_CAPTURE_GLOBS };
 
 export function parseGitVersion(v) {
   const m = String(v ?? "").match(/(\d+)\.(\d+)(?:\.(\d+))?/);
@@ -41,7 +43,7 @@ function qualifies(version) {
 
 export function findBash42(env = process.env) {
   let firstVersion = "";
-  for (const candidate of bashCandidates(env).filter(isRunnable)) {
+  for (const candidate of new Set(bashCandidates(env).filter(isRunnable))) {
     const version = bashVersionOf(candidate);
     firstVersion ||= version;
     if (qualifies(version)) return { path: candidate, version };
@@ -74,27 +76,6 @@ export function defaultSuiteGate(env = process.env) {
     timeoutSecs: Number.isFinite(n) && n > 0 ? n : 900,
   };
 }
-
-/**
- * The suite globs whose node --test execution produces the boundary's only V8
- * capture (#654): the same nine node-globs the coverage script in
- * package.json runs, mirrored here so a glob change that loses one side fails
- * afk-run/test/diffcov/diffcov.test.mjs's drift pin instead of silently unmeasuring a
- * domain.
- */
-
-export const COVERAGE_CAPTURE_GLOBS = [
-  "test/**/*.test.mjs", "payload/**/*.test.mjs", "guards/**/*.test.mjs", ".github/scripts/test/**/*.test.mjs", "bin/test/**/*.test.mjs", "scanners/test/**/*.test.mjs", "bin/lib/slice/tpl/test/**/*.test.mjs", "bin/lib/image/test/**/*.test.mjs", "bin/lib/test/**/*.test.mjs",
-  "credential-proxy/test/**/*.test.mjs",
-  "afk-run/test/**/*.test.mjs",
-  "herdr/test/**/*.test.mjs",
-  "tui-run/test/**/*.test.mjs",
-  "vmguard/test/**/*.test.mjs",
-  "vito/credential-proxy/test/**/*.test.mjs",
-  "vito/cezar-image/test/**/*.test.mjs",
-  "vito/cezar-launch/test/**/*.test.mjs",
-  "comment-gate/test/**/*.test.mjs",
-];
 
 export function suitePassPath(root) {
   return join(root, ".sandcastle", "last-suite-pass.json");

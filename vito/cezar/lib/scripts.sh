@@ -50,7 +50,7 @@ check_scripts() {
   fi
   for f in verify-local.sh; do check_file "$TARGET/.github/scripts/$f" exec; done
   for f in suite-guard.mjs humanonlygate.mjs; do check_file "$TARGET/.github/scripts/$f"; done
-  for f in afk-run/src/freeids.mjs harness/lib/v8tolcov.mjs afk-run/src/diffcov.mjs afk-run/src/afksync/afksync-suitecfg.mjs; do
+  for f in afk-run/src/freeids.mjs harness/lib/v8tolcov.mjs afk-run/src/diffcov.mjs afk-run/src/afksync/afksync-suitecfg.mjs afk-run/src/afksync/afksync-captureglobs.mjs; do
     check_closure "$f"
   done
 }
