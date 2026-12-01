@@ -82,14 +82,14 @@ flaky_record() {
 }
 
 solo_confirm() {
-  local step="$1" tap="$2" out="$3" f line
-  local -A verdict=()
+  local step="$1" tap="$2" out="$3" f line flaky=$'\n' real=$'\n'
   : > "$out"
   while IFS=$'\t' read -r f line; do
     if [ "$f" = - ] || [ ! -f "$f" ]; then printf '%s\n' "$line" >> "$out"; continue; fi
-    if [ -z "${verdict[$f]:-}" ]; then
-      if solo_passes "$f"; then verdict[$f]=flaky; flaky_record "$f" "$step"; else verdict[$f]=real; fi
-    fi
-    [ "${verdict[$f]}" = flaky ] || printf '%s\n' "$line" >> "$out"
+    case "$flaky$real" in
+      *$'\n'"$f"$'\n'*) ;;
+      *) if solo_passes "$f"; then flaky="$flaky$f"$'\n'; flaky_record "$f" "$step"; else real="$real$f"$'\n'; fi ;;
+    esac
+    case "$flaky" in *$'\n'"$f"$'\n'*) ;; *) printf '%s\n' "$line" >> "$out" ;; esac
   done < <(solo_attribute "$tap")
 }
