@@ -1,3 +1,5 @@
+source "${BASH_SOURCE[0]%/*}/die.sh"
+source "${BASH_SOURCE[0]%/*}/value.sh"
 env_forwardable_names() {
   local mjs="$1" out rc=0
   command -v node >/dev/null 2>&1 \

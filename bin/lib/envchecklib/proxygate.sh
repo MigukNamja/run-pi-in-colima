@@ -1,3 +1,7 @@
+source "${BASH_SOURCE[0]%/*}/die.sh"
+source "${BASH_SOURCE[0]%/*}/forward.sh"
+source "${BASH_SOURCE[0]%/*}/providerdoc.sh"
+source "${BASH_SOURCE[0]%/*}/value.sh"
 env_valued_nonprovider_name() {
   local envf="$1" excluded="$2" name="$3" val
   [[ -n "$name" ]] || return 1
