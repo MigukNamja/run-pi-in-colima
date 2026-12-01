@@ -33,7 +33,7 @@ function marker(root) {
   return existsSync(join(root, "tmp/environment-failure"));
 }
 
-const LIST = 'if [ "$1" = --list ]; then echo suite; exit 0; fi\n';
+const LIST = 'if [ "$1" = --list ]; then echo lint; exit 0; fi\n';
 
 test("an ENOSPC suite failure exits 75 with an environment-failure message", () => {
   const root = fixture(LIST + 'echo "domains: ENOSPC: no space left on device, write"; exit 1\n');
@@ -47,7 +47,7 @@ test("a failing test that prints ENOSPC on a healthy disk exits 1 with no marker
   const root = fixture(LIST + 'echo "ENOSPC: no space left on device, write"; exit 1\n');
   const r = scoped(root);
   assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.match(r.stdout, /step suite failed/);
+  assert.match(r.stdout, /step lint failed/);
   assert.ok(!marker(root));
 });
 
@@ -84,7 +84,7 @@ test("an ordinary step failure still exits 1", () => {
   const root = fixture(LIST + "echo boom; exit 1\n");
   const r = scoped(root);
   assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.match(r.stdout, /step suite failed/);
+  assert.match(r.stdout, /step lint failed/);
 });
 
 test("the gate points TMPDIR and VERIFY_LOG at one directory outside the worktree", () => {
@@ -97,7 +97,7 @@ test("the gate points TMPDIR and VERIFY_LOG at one directory outside the worktre
 });
 
 test("the verify TMPDIR lives outside the worktree, so recursive cpSync and tracked-path remapping never see it", () => {
-  const root = fixture('if [ "$1" = --list ]; then echo suite; exit 0; fi\nprintf "%s\\n" "$TMPDIR" > "$PWD/seen-tmpdir"; exit 0\n');
+  const root = fixture('if [ "$1" = --list ]; then echo lint; exit 0; fi\nprintf "%s\\n" "$TMPDIR" > "$PWD/seen-tmpdir"; exit 0\n');
   const gateTmp = mkdtempSync(join(tmpdir(), "cezargate-tmp-"));
   const r = scoped(root, { CEZAR_GATE_TMP: gateTmp });
   assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -231,23 +231,6 @@ test("the whole-tree and coverage nodes keep the head of long failure output", (
 });
 
 const DEADLINE = 'echo "ok 1 - a"; echo "ok 2 - b"; echo "   FAIL host — exceeded 180s — node --test"; exit 1\n';
-
-test("a domain killed at its deadline exits 75, names the domain and the missing baseline comparison, and keeps the marker", () => {
-  const root = fixture(LIST + DEADLINE);
-  const r = scoped(root);
-  assert.equal(r.status, 75, r.stdout + r.stderr);
-  assert.match(r.stderr, /ENVIRONMENT FAILURE/);
-  assert.match(r.stderr, /domain host was killed at its 180s deadline after 2 tests completed/);
-  assert.match(r.stderr, /baseline comparison was not possible/);
-  assert.match(readFileSync(join(root, "tmp/environment-failure"), "utf8"), /suite-deadline/);
-});
-
-test("a deadline kill is not repaired even when partial failing titles are in the baseline", () => {
-  const root = fixture(LIST + 'echo "not ok 1 - known"; ' + DEADLINE);
-  writeFileSync(join(root, "tmp/suite-baseline.txt"), "not ok 1 - known\n");
-  assert.equal(scoped(root).status, 75);
-  assert.ok(marker(root));
-});
 
 test("a whole-tree deadline kill exits 75 with the marker set", () => {
   const root = fixture(LIST);

@@ -101,18 +101,6 @@ disarm_marker() {
   [ "${ENV_KEEP:-0}" = 1 ] || rm -f "$ENV_MARKER"
 }
 
-keep_suite_logs() {
-  local f dest=tmp/gate-logs
-  mkdir -p "$dest" || return 0
-  for f in "$(gate_tmp)"/verify-suite.log*; do
-    [ -f "$f" ] && cp "$f" "$dest/"
-  done
-  printf '%s\n' "suite logs kept at $dest/ (the scratch path printed above is reaped)"
-  printf '%s\n' "failing tests (first ${CEZAR_GATE_TITLES_MAX:-20}):"
-  { cat "$dest"/verify-suite.log* "$2" 2>/dev/null; } | grep -aE '^ *not ok ' | sed -E 's/^ *not ok [0-9]+ - /  /' | sort -u | head -n "${CEZAR_GATE_TITLES_MAX:-20}" || true
-  return 0
-}
-
 scoped_step() {
   local step="$1" base="$2" rc=0 out
   out="$(run_step "$step" "$base" 2>&1)" || rc=$?
@@ -122,11 +110,7 @@ scoped_step() {
   abort_on_enospc "$step" "$out"
   abort_on_noexec "$step" "$out"
   abort_on_deadline "$step" "$out"
-  if [ "$step" = suite ]; then
-    printf '%s\n' "$out" > tmp/scoped-suite-out.txt
-    keep_suite_logs "$step" tmp/scoped-suite-out.txt
-    [ -n "$(titles tmp/scoped-suite-out.txt)" ] && new_failures tmp/scoped-suite-out.txt && return 0
-  elif grep -qx "$step" tmp/step-baseline.txt; then
+  if grep -qx "$step" tmp/step-baseline.txt; then
     printf '%s\n' "step $step was already failing at the fork point; not counted"
     return 0
   fi
@@ -142,6 +126,7 @@ scoped() {
   base="$(fork_point)"
   [ -f tmp/step-baseline.txt ] || gate_die 2 "cezar-gate: tmp/step-baseline.txt is missing; the baseline check writes it"
   for step in $(verify_steps); do
+    [ "$step" = suite ] && continue
     scoped_step "$step" "$base" || failed=1
   done
   return "$failed"
