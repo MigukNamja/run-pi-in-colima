@@ -27,7 +27,7 @@ function marker(root) {
   return existsSync(join(root, "tmp/environment-failure"));
 }
 
-const LIST = 'if [ "$1" = --list ]; then echo suite; exit 0; fi\n';
+const LIST = 'if [ "$1" = --list ]; then echo lint; exit 0; fi\n';
 
 const flood = (n) => `for i in $(seq ${n}); do echo "Error: ENOSPC: no space left on device, write /x/$i"; done; exit 1\n`;
 
@@ -66,7 +66,7 @@ test("Permission denied under a scratch path with a noexec scratch exits 75 with
 test("Permission denied under an exec-capable scratch stays a finding", () => {
   const r = scoped(fixture(DENIED));
   assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.match(r.stdout, /step suite failed/);
+  assert.match(r.stdout, /step lint failed/);
 });
 
 test("a noexec scratch is refused up front with exit 75 and the marker, running no step", () => {
@@ -83,4 +83,12 @@ test("gate_errored matches a noexec abort so no repair session starts", () => {
   scoped(root, { CEZAR_GATE_EXEC_FAILFILE: join(root, "noexec-now") });
   const r = spawnSync("bash", ["vito/cezar/cezar-gate.sh", "errored"], { cwd: root, encoding: "utf8", env: cleanEnv() });
   assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test("scoped never runs the suite step; wholetree runs the one full suite", () => {
+  const root = fixture('if [ "$1" = --list ]; then echo suite; echo lint; exit 0; fi\necho "$@" >> "$PWD/ran"; exit 0\n');
+  assert.equal(scoped(root).status, 0);
+  const ran = readFileSync(join(root, "ran"), "utf8");
+  assert.match(ran, /--only lint/);
+  assert.doesNotMatch(ran, /--only suite/);
 });
