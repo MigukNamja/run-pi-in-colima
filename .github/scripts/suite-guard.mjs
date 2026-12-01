@@ -40,8 +40,12 @@ export function guardHookPath() {
   return resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "harness", "lib", "netguard.cjs");
 }
 
+export function stallDumpPath() {
+  return resolve(dirname(fileURLToPath(import.meta.url)), "suite-stalldump.cjs");
+}
+
 export function guardNodeOptions(current) {
-  const requireFlag = `--require ${guardHookPath()}`;
+  const requireFlag = `--require ${guardHookPath()} --require ${stallDumpPath()}`;
   const rest = (current ?? "").trim();
   return rest ? `${rest} ${requireFlag}` : requireFlag;
 }
