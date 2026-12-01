@@ -28,7 +28,7 @@ const fixture = (files) => {
 const run = (dir, base) => {
   const env = cleanFixtureEnv();
   delete env.NODE_TEST_CONTEXT;
-  return spawnSync(process.execPath, [SCRIPT, "t/*.test.mjs"], { cwd: dir, env: { ...env, TMPDIR: base, SUITE_IN_CLONE: "1" }, encoding: "utf8", timeout: 120000 });
+  return spawnSync("python3", [SUPERVISOR, process.execPath, SCRIPT, "t/*.test.mjs"], { cwd: dir, env: { ...env, TMPDIR: base, SUITE_IN_CLONE: "1", SUITE_ORPHAN_BASELINE: "" }, encoding: "utf8", timeout: 120000 });
 };
 
 test("a shard that leaves a detached writer fails the run naming it, keeps the results and reaps only after the join", () => {
@@ -37,7 +37,7 @@ test("a shard that leaves a detached writer fails the run naming it, keeps the r
   try {
     const r = run(dir, base);
     assert.notEqual(r.status, 0, r.stderr);
-    assert.match(r.stderr, /ORPHAN pid=\d+ start=\d+ parent=\S+ test=\S+\/t\/a\.test\.mjs cmd=sh -c sleep 1; echo late/);
+    assert.match(r.stderr, /ORPHAN pid=\d+ start=\d+ parent=\S+ test=\S+\/t\/a\.test\.mjs cmd=sleep 1/);
     assert.match(r.stdout, /^ok 1 - leaves a writer$/m);
     assert.match(r.stdout, /^ok 1 - y$/m);
     assert.deepEqual(readdirSync(base), []);
