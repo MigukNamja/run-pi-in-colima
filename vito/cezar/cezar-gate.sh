@@ -33,20 +33,6 @@ verify_steps() {
   bash .github/scripts/verify-local.sh --list 2>/dev/null | awk '{print $1}'
 }
 
-gate_tmp_usable() {
-  mkdir -p "$1" 2>/dev/null && [ -w "$1" ]
-}
-
-gate_tmp_roomy() {
-  local free
-  gate_tmp_usable "$1" || return 1
-  free="$(df -Pk "$1" 2>/dev/null | awk 'NR==2{print $4}')"
-  case "$free" in ''|*[!0-9]*) return 1 ;; esac
-  [ "$free" -ge "${CEZAR_GATE_MIN_KB:-2097152}" ] && return 0
-  rmdir "$1" 2>/dev/null
-  return 1
-}
-
 gate_tmp() {
   [ -n "${CEZAR_GATE_TMP_RESOLVED:-}" ] && { printf '%s\n' "$CEZAR_GATE_TMP_RESOLVED"; return 0; }
   local name cand
@@ -66,23 +52,12 @@ gate_tmp() {
   return 2
 }
 
-gate_tmp_report() {
-  local name="$(basename "$PWD")" out="${1:-chose}"
-  mkdir -p tmp 2>/dev/null || return 0
-  {
-    echo "== gate scratch $out =="
-    df -Pk /tmp ${TMPDIR:+"$TMPDIR"} /state/tmp "${XDG_CACHE_HOME:-/dev/null}" "${HOME:-/dev/null}/.cache" 2>&1 || true
-    echo "TMPDIR=${TMPDIR:-} HOME=${HOME:-} XDG_CACHE_HOME=${XDG_CACHE_HOME:-} CEZAR_GATE_TMP=${CEZAR_GATE_TMP:-} MIN_KB=${CEZAR_GATE_MIN_KB:-2097152} name=$name"
-    [ -n "${CEZAR_GATE_TMP_RESOLVED:-}" ] && { echo "chosen=$CEZAR_GATE_TMP_RESOLVED"; df -Pk "$CEZAR_GATE_TMP_RESOLVED" 2>&1 || true; }
-  } >> tmp/gate-scratch.log 2>&1
-  return 0
-}
-
 require_gate_tmp() {
   [ -z "${CEZAR_GATE_TMP_RESOLVED:-}" ] && GATE_OWNS_TMP=1
   CEZAR_GATE_TMP_RESOLVED="$(gate_tmp)" || { gate_tmp_report refused; ENV_KEEP=1; GATE_REASON="no writable scratch directory with enough free space (see tmp/gate-scratch.log)"; exit 2; }
   gate_tmp_report chose
   export CEZAR_GATE_TMP_RESOLVED
+  gate_exec_probe "$CEZAR_GATE_TMP_RESOLVED" || { ENV_KEEP=1; gate_die 75 "cezar-gate: ENVIRONMENT FAILURE: scratch directory $CEZAR_GATE_TMP_RESOLVED cannot execute files (noexec); not a code failure, do not repair"; }
   trap -p EXIT | grep -q disarm_marker || trap gate_cleanup EXIT
 }
 
@@ -145,6 +120,7 @@ scoped_step() {
   [ "$rc" -ne 0 ] || return 0
   abort_on_env_exit "$step" "$rc"
   abort_on_enospc "$step" "$out"
+  abort_on_noexec "$step" "$out"
   abort_on_deadline "$step" "$out"
   if [ "$step" = suite ]; then
     printf '%s\n' "$out" > tmp/scoped-suite-out.txt
@@ -224,7 +200,12 @@ has_domain_summary() {
 suite_baseline() {
   arm_marker
   require_gate_tmp
-  run_whole tmp/baseline-out.txt || true
+  local rc=0
+  run_whole tmp/baseline-out.txt || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    abort_on_enospc suite-baseline "$(cat tmp/baseline-out.txt)"
+    abort_on_noexec suite-baseline "$(cat tmp/baseline-out.txt)"
+  fi
   grep -aE '^ *(ok|not ok) ' tmp/baseline-tap.txt | grep -q . || has_domain_summary tmp/baseline-tap.txt || { tail -n 40 tmp/baseline-out.txt; gate_die 2 "suite runner produced no TAP lines"; }
   grep -aE '^ *not ok ' tmp/baseline-tap.txt > tmp/suite-baseline.txt || true
   printf '%s\n' "baseline failures: $(wc -l < tmp/suite-baseline.txt)"
@@ -239,6 +220,7 @@ wholetree() {
   [ "$rc" -ne 0 ] || return 0
   abort_on_env_exit wholetree "$rc"
   abort_on_enospc wholetree "$(cat tmp/wholetree-out.txt)"
+  abort_on_noexec wholetree "$(cat tmp/wholetree-out.txt)"
   abort_on_deadline wholetree "$(cat tmp/wholetree-out.txt)"
   bad="$(steps_new_failing)"
   [ -z "$bad" ] || { gate_finding "steps failed:$bad"; return 1; }
@@ -264,6 +246,7 @@ coverage_capture() {
   tail -n 20 tmp/capture-out.txt
   if [ "$rc" -ne 0 ]; then
     abort_on_enospc coverage-capture "$(cat tmp/capture-out.txt)"
+    abort_on_noexec coverage-capture "$(cat tmp/capture-out.txt)"
     [ -n "$(titles tmp/capture-out.txt)" ] || gate_die 1 "capture failed with no failing test titles"
     new_failures tmp/capture-out.txt || exit 1
   fi
