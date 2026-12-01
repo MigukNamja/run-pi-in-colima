@@ -64,6 +64,13 @@ test("every single-quoted scalar in afk-ticket.yaml closes only at its line end"
   }
 });
 
+test("no plain scalar in afk-ticket.yaml holds a colon-space, which fails the parse and hides the workflow", () => {
+  for (const [i, line] of yaml.split("\n").entries()) {
+    const m = line.match(/^\s*(?:- )?[\w]+: ([^'"|>{\[#\s].*)$/);
+    if (m) assert.ok(!m[1].includes(": "), `line ${i + 1}: a colon-space inside a plain scalar`);
+  }
+});
+
 const nodeBlock = (id) => yaml.split(/^ {2}- id: /m).find((b) => b.startsWith(id + "\n"));
 const ticketCommand = () => nodeBlock("ticket").match(/^ {4}command: '(.*)'$/m)[1].replace(/''/g, "'");
 
