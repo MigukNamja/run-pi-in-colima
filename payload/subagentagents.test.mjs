@@ -10,8 +10,8 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { register } from "node:module";
 import { pathToFileURL } from "node:url";
-import { cpTree } from "../harness/lib/cptree.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const SRC = resolve(ROOT, ".sandcastle", ".pi", "extensions", "subagent", "agents.ts");
@@ -20,11 +20,6 @@ const rootSkip =
   typeof process.getuid === "function" && process.getuid() === 0 ? "permission bits do not deny root a read" : false;
 
 const box = mkdtempSync(join(tmpdir(), "subagent-agents-"));
-const pkg = join(box, "subagent");
-
-writeFileSync(join(box, "package.json"), JSON.stringify({ type: "module" }));
-mkdirSync(pkg, { recursive: true });
-cpTree(SRC, join(pkg, "agents.ts"));
 
 const STUB = `export const CONFIG_DIR_NAME = ".pi";
 export function getAgentDir() { return process.env.SUBAGENT_AGENTS_HOME; }
@@ -47,13 +42,17 @@ export function parseFrontmatter(text) {
 }
 `;
 
-const stubDir = join(box, "node_modules", "@earendil-works", "pi-coding-agent");
-mkdirSync(stubDir, { recursive: true });
-writeFileSync(
-  join(stubDir, "package.json"),
-  JSON.stringify({ type: "module", main: "index.mjs", exports: { ".": "./index.mjs" } }),
-);
-writeFileSync(join(stubDir, "index.mjs"), STUB);
+const stubFile = join(box, "pi-coding-agent-stub.mjs");
+writeFileSync(stubFile, STUB);
+
+const HOOK = `export async function resolve(specifier, context, next) {
+  if (specifier === "@earendil-works/pi-coding-agent") return { url: ${JSON.stringify(pathToFileURL(stubFile).href)}, shortCircuit: true };
+  return next(specifier, context);
+}
+export async function load(url, context, next) {
+  if (url.endsWith("/subagent/agents.ts")) return next(url, { ...context, format: "module-typescript" });
+  return next(url, context);
+}`;
 
 let seq = 0;
 function sandbox(label) {
@@ -73,7 +72,10 @@ function writeAgent(dir, file, frontmatter, body = "a body\n") {
 
 let loaded = null;
 async function agentsModule() {
-  loaded ??= await import(pathToFileURL(join(pkg, "agents.ts")).href);
+  if (!loaded) {
+    register(`data:text/javascript,${encodeURIComponent(HOOK)}`);
+    loaded = await import("../.sandcastle/.pi/extensions/subagent/agents.ts");
+  }
   return loaded;
 }
 
@@ -82,11 +84,7 @@ async function discover(cwd, scope) {
   return discoverAgents(cwd, scope);
 }
 
-test("surface: the box copy is the shipped module byte for byte, and its exports are pinned", { skip: stripSkip }, async () => {
-  assert.ok(
-    readFileSync(join(pkg, "agents.ts")).equals(readFileSync(SRC)),
-    "the fixture must be a copy of the repo module made at test time, or the suite certifies a staging artifact",
-  );
+test("surface: its exports are pinned", { skip: stripSkip }, async () => {
   const source = readFileSync(SRC, "utf8");
   const exported = [...source.matchAll(/^export (?:function|interface|type) (\w+)/gm)].map((m) => m[1]).sort();
   assert.deepEqual(
