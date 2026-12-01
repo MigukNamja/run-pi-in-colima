@@ -50,7 +50,7 @@ function gateFixture() {
   mkdirSync(join(root, ".github/scripts"), { recursive: true });
   writeFileSync(join(root, ".github/scripts/verify-local.sh"), 'if [ "$1" = --list ]; then echo suite; echo health; exit 0; fi\n');
   cpTree(GATE, join(root, GATE));
-  for (const l of ["gate-common.sh", "gate-preflight.sh", "gate-env.sh", "gate-slots.sh"]) cpTree(`vito/cezar/lib/${l}`, join(root, "vito/cezar/lib", l));
+  for (const l of ["gate-common.sh", "gate-preflight.sh", "gate-env.sh", "gate-slots.sh", "gate-load.sh"]) cpTree(`vito/cezar/lib/${l}`, join(root, "vito/cezar/lib", l));
   writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { gate: "x" } }));
   return root;
 }

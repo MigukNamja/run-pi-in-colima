@@ -23,7 +23,7 @@ test("coverage-capture names the cause when the fork-point tree lacks the module
   mkdirSync(join(root, "vito/cezar"), { recursive: true });
   mkdirSync(join(root, "tmp/trusted/afk-run/src/afksync"), { recursive: true });
   cpTree(GATE, join(root, GATE));
-  for (const l of ["gate-common.sh", "gate-preflight.sh", "gate-env.sh", "gate-slots.sh"]) cpTree(`vito/cezar/lib/${l}`, join(root, "vito/cezar/lib", l));
+  for (const l of ["gate-common.sh", "gate-preflight.sh", "gate-env.sh", "gate-slots.sh", "gate-load.sh"]) cpTree(`vito/cezar/lib/${l}`, join(root, "vito/cezar/lib", l));
   writeFileSync(join(root, "tmp/fork.sha"), "abc\n");
   const r = spawnSync("bash", [GATE, "coverage-capture"], { cwd: root, encoding: "utf8", env: cleanEnv() });
   assert.equal(r.status, 2, r.stdout + r.stderr);
