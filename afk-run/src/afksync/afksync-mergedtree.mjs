@@ -51,35 +51,49 @@ export function probeMergedTree({ root, branch, hostBranch }) {
   return { tree: (mt.stdout || "").split("\n")[0].trim(), refusal: null };
 }
 
-export function keepGateLog({ root, wt, logPath, refusal, verifyLog = null }) {
-  if (!refusal) return refusal;
-  let kept = null;
-  let text = "";
+function copyGateLog({ root, logPath }) {
   try {
     const dir = join(root, ".sandcastle", "logs");
     const path = join(dir, `gate-${logPath.split("/").pop()}`);
     mkdirSync(dir, { recursive: true });
-    text = readFileSync(logPath, "utf8");
+    const text = readFileSync(logPath, "utf8");
     writeFileSync(path, text);
-    kept = path.split("/").pop();
+    return { kept: path.split("/").pop(), text };
   } catch {
-    return refusal;
+    return null;
   }
-  refusal.repair = `${refusal.repair}\nThe whole captured gate output is kept at .sandcastle/logs/${kept} on the host — a repair session's sandbox does not mount it, so the failing steps' own output is carried with this refusal.`;
+}
+
+function annotateFailures(refusal, text) {
   const failing = failingStepSections(text);
   if (failing) refusal.failing = failing;
   const reds = failingTestsFrom(text);
   if (reds.length > 0) refusal.reds = reds;
-  const durable = verifyLog ? existsSync(verifyLog) : false;
-  if (durable) {
-    refusal.repair =
-      `${refusal.repair}\nEvery domain's own TAP log — passing domains included — is kept under .sandcastle/logs/${basename(dirname(verifyLog))}/ ` +
-      `(${basename(verifyLog)} there is the domains runner's merged TAP stream).`;
+}
+
+function durableLogNote(verifyLog) {
+  return (
+    `\nEvery domain's own TAP log — passing domains included — is kept under .sandcastle/logs/${basename(dirname(verifyLog))}/ ` +
+    `(${basename(verifyLog)} there is the domains runner's merged TAP stream).`
+  );
+}
+
+function domainLogsNote(domains) {
+  return `\nEvery domain suite's own TAP log is kept under .sandcastle/logs/${domains}/ — the failing domain's per-test assertion text (the per-test assertion, the error, the timing) lives there, not in the captured tail above.`;
+}
+
+export function keepGateLog({ root, wt, logPath, refusal, verifyLog = null }) {
+  if (!refusal) return refusal;
+  const copy = copyGateLog({ root, logPath });
+  if (!copy) return refusal;
+  refusal.repair = `${refusal.repair}\nThe whole captured gate output is kept at .sandcastle/logs/${copy.kept} on the host — a repair session's sandbox does not mount it, so the failing steps' own output is carried with this refusal.`;
+  annotateFailures(refusal, copy.text);
+  if (verifyLog && existsSync(verifyLog)) {
+    refusal.repair += durableLogNote(verifyLog);
+    return refusal;
   }
-  const domains = durable ? null : keepDomainLogs({ root, wt, stamp: logPath.split("/").pop().replace(/\.log$/, "") });
-  if (domains) {
-    refusal.repair = `${refusal.repair}\nEvery domain suite's own TAP log is kept under .sandcastle/logs/${domains}/ — the failing domain's per-test assertion text (the per-test assertion, the error, the timing) lives there, not in the captured tail above.`;
-  }
+  const domains = keepDomainLogs({ root, wt, stamp: logPath.split("/").pop().replace(/\.log$/, "") });
+  if (domains) refusal.repair += domainLogsNote(domains);
   return refusal;
 }
 
