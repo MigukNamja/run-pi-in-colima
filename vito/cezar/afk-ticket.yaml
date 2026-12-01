@@ -117,7 +117,7 @@ nodes:
     command: 'out=$(CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh wholetree 2>&1); rc=$?; n=$(printf "%s\n" "$out" | wc -l); if [ $n -le 90 ]; then printf "%s\n" "$out"; else printf "%s\n" "$out" | head -n 30; echo "[... $((n-90)) lines elided ...]"; printf "%s\n" "$out" | tail -n 60; fi; [ $rc -eq 0 ] || echo GATE-FAILED; exit $rc'
 
   - id: covcapture
-    name: Coverage capture (the one full-suite run on the commit, with V8 coverage, suite verdict, repo drift, to lcov)
+    name: Coverage capture (the one full-suite run on the commit, V8 coverage, suite verdict, repo drift, to lcov)
     type: check
     command: 'out=$(CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh coverage-capture 2>&1); rc=$?; n=$(printf "%s\n" "$out" | wc -l); if [ $n -le 90 ]; then printf "%s\n" "$out"; else printf "%s\n" "$out" | head -n 30; echo "[... $((n-90)) lines elided ...]"; printf "%s\n" "$out" | tail -n 60; fi; [ $rc -eq 0 ] || echo GATE-FAILED; exit $rc'
 
