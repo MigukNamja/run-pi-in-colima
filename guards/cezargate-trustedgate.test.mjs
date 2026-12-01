@@ -9,7 +9,7 @@ import { cpTree } from "../harness/lib/cptree.mjs";
 
 const GATE = "vito/cezar/cezar-gate.sh";
 const REPAIR = "vito/cezar/cezar-repair.sh";
-const LIBS = ["lib/gate-common.sh", "lib/gate-preflight.sh", "lib/gate-env.sh", "lib/gate-slots.sh"];
+const LIBS = ["lib/gate-common.sh", "lib/gate-preflight.sh", "lib/gate-env.sh", "lib/gate-slots.sh", "lib/gate-lazybase.sh"];
 const yaml = readFileSync("vito/cezar/afk-ticket.yaml", "utf8");
 
 function sh(root, cmd, env = {}) {
