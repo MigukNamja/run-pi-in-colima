@@ -94,12 +94,12 @@ nodes:
   - id: ownership
     name: Image-ownership gate
     type: check
-    command: 'node tmp/humanonlygate.base.mjs check --base "$(cat tmp/fork.sha)" --head HEAD'
+    command: 'L() { CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh load "$@"; }; L ownership start; node tmp/humanonlygate.base.mjs check --base "$(cat tmp/fork.sha)" --head HEAD; rc=$?; L ownership end; exit $rc'
 
   - id: shape
     name: Shape gate (health ratchet)
     type: check
-    command: 'out=$(VERIFY_BASE="$(cat tmp/fork.sha)" VERIFY_HEAD=HEAD bash .github/scripts/verify-local.sh --only health --strict 2>&1); rc=$?; printf "%s\n" "$out" | tail -n 60; [ $rc -eq 0 ] || echo GATE-FAILED; exit $rc'
+    command: 'L() { CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh load "$@"; }; L shape start; out=$(VERIFY_BASE="$(cat tmp/fork.sha)" VERIFY_HEAD=HEAD bash .github/scripts/verify-local.sh --only health --strict 2>&1); rc=$?; printf "%s\n" "$out" | tail -n 60; [ $rc -eq 0 ] || echo GATE-FAILED; L shape end; exit $rc'
 
   - id: wholetree
     name: Whole-tree gate (every verify step except suite; the suite runs once, under covcapture)
@@ -119,7 +119,7 @@ nodes:
   - id: freeids
     name: Free-identifier gate
     type: check
-    command: 'out=$(node --expose-internals tmp/trusted/afk-run/src/freeids.mjs --root . --head HEAD --json tmp/freeids.json 2>&1); rc=$?; printf "%s\n" "$out" | tail -n 60; [ $rc -eq 0 ] || echo GATE-FAILED; exit $rc'
+    command: 'L() { CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh load "$@"; }; L freeids start; out=$(node --expose-internals tmp/trusted/afk-run/src/freeids.mjs --root . --head HEAD --json tmp/freeids.json 2>&1); rc=$?; printf "%s\n" "$out" | tail -n 60; [ $rc -eq 0 ] || echo GATE-FAILED; L freeids end; exit $rc'
 
   - id: repairctx
     name: Repair context (state snapshot, environment fingerprint, failure signatures)

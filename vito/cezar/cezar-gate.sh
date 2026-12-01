@@ -7,10 +7,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SCRIPT_DIR/lib/gate-env.sh"
 . "$SCRIPT_DIR/lib/gate-slots.sh"
 . "$SCRIPT_DIR/lib/gate-lazybase.sh"
+. "$SCRIPT_DIR/lib/gate-load.sh"
 cd "${CEZAR_ROOT:-$SCRIPT_DIR/../..}"
 
 usage() {
-  printf '%s\n' "usage: bash vito/cezar/cezar-gate.sh scoped|scoped-baseline|suite-baseline|wholetree|coverage-capture|coverage-score|preflight|errored" >&2
+  printf '%s\n' "usage: bash vito/cezar/cezar-gate.sh scoped|scoped-baseline|suite-baseline|wholetree|coverage-capture|coverage-score|preflight|errored|load <step> start|end" >&2
   exit 2
 }
 
@@ -65,6 +66,8 @@ require_gate_tmp() {
 
 gate_cleanup() {
   gate_failure_record "$?"
+  [ -z "${LOAD_STEP:-}" ] || load_sample "$LOAD_STEP" end || true
+  LOAD_STEP=""
   [ "${GATE_OWNS_TMP:-0}" = 1 ] && [ -z "${CEZAR_GATE_TMP:-}" ] && [ -n "${CEZAR_GATE_TMP_RESOLVED:-}" ] && rm -rf "$CEZAR_GATE_TMP_RESOLVED"
   return 0
 }
@@ -263,8 +266,9 @@ coverage_score() {
 }
 
 trap gate_cleanup EXIT
-case "${1:-}" in preflight|errored|"") ;; *) gate_failure_begin "$1" ;; esac
+case "${1:-}" in preflight|errored|load|"") ;; *) gate_failure_begin "$1"; LOAD_STEP="$1"; load_sample "$1" start || true ;; esac
 case "${1:-}" in
+  load) [ "$#" -eq 3 ] || usage; load_sample "$2" "$3" ;;
   scoped) scoped ;;
   scoped-baseline) scoped_baseline ;;
   suite-baseline) suite_baseline ;;
