@@ -11,6 +11,7 @@ import {
   deadlineFlag,
   guardHookPath,
   guardNodeOptions,
+  stallDumpPath,
   isNodeTestCommand,
   renderSuiteCommand,
   suiteTestTimeoutMs,
@@ -43,9 +44,10 @@ test("the seam's preload path exists and composes into NODE_OPTIONS", () => {
   const hook = guardHookPath();
   assert.ok(existsSync(hook), `the guard hook must exist: ${hook}`);
   assert.match(hook, /harness[\\/]lib[\\/]netguard\.cjs$/);
-  assert.equal(guardNodeOptions(""), `--require ${hook}`);
-  assert.equal(guardNodeOptions(undefined), `--require ${hook}`);
-  assert.equal(guardNodeOptions("--keep-me"), `--keep-me --require ${hook}`);
+  const both = `--require ${hook} --require ${stallDumpPath()}`;
+  assert.equal(guardNodeOptions(""), both);
+  assert.equal(guardNodeOptions(undefined), both);
+  assert.equal(guardNodeOptions("--keep-me"), `--keep-me ${both}`);
 });
 
 test("renderSuiteCommand inserts the deadline after node --test and nowhere else", () => {
