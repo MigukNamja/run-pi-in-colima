@@ -71,7 +71,7 @@ The surface is held in lockstep by the coverage census: `guards/libcoveragemap.t
 
 | Module | What it does | How it runs | Owning suite |
 |---|---|---|---|
-| `bin/lib/afksync.sh` | The sync engine: the shared launch preflight (dirty tracked tree, branch, in-progress-merge refusals) and the sync-failure recovery guide. | sourced by `bin/afk.sh`; the preflight is also invoked standalone (`--preflight`) | [`bin/lib/test/afksync.test.mjs`](../../bin/lib/test/afksync.test.mjs) |
+| `bin/lib/afksync.sh` | The sync engine: the shared launch preflight (dirty tracked tree, branch, in-progress-merge refusals) and the sync-failure recovery guide. | sourced by `bin/afk.sh`; the preflight is also invoked standalone (`--preflight`) | [`bin/lib/test/afksync-preflight.test.mjs`](../../bin/lib/test/afksync.test.mjs) |
 
 ## The credential store
 

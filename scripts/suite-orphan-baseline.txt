@@ -10,7 +10,6 @@ bin/lib/test/afkrunlogawk.test.mjs
 bin/lib/test/afkrunlogdrain.test.mjs
 bin/lib/test/afkslicedockerfile.test.mjs
 bin/lib/test/afkslicemainmts.test.mjs
-bin/lib/test/afksync.test.mjs
 bin/lib/test/gitleakspin-bounds.test.mjs
 bin/lib/test/gitleakspin-hygiene.test.mjs
 bin/lib/test/gitleakspin-launch.test.mjs

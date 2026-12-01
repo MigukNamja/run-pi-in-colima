@@ -5,7 +5,7 @@ export const MAP = {
   "bin/lib/afkrunlog.sh": { mode: "direct", owner: "afkrunlog", note: "#287: composition tests of the decorated-run pipeline (child rc passthrough, tee-chain drain ordering, watcher lifecycle, tunables, cleanup)" },
   "bin/lib/afkreport.sh": { mode: "direct", owner: "afkreport", note: "executes the run-end report against fixture runs" }, "bin/lib/afkreportlib": { mode: "direct", owner: "afkreport", note: "#666: the run-end report owner's topic modules (banner, tracker, attribution, reconcile, staged) — the entry sources them from its own dir; every suite sources the repo entry, so the tracer scores them directly" },
   "bin/lib/slice/afkslice.sh": { mode: "direct", owner: "afkslice", note: "executes phase_afk_slice with a faked sandcastle CLI + docker" }, "bin/lib/slice/afkslicelib": { mode: "direct", owner: "afkslice", note: "#666: the AFK-scaffold owner's topic modules (wiring, shipgate, renderbuild, stageextras) behind the 25-line entry — every suite sources the repo entry, so the tracer scores the modules directly" },
-  "bin/lib/afksync.sh": { mode: "direct", owner: "afksync", note: "executes the sync engine (apply/dry-run refusals) on fixture trees" },
+  "bin/lib/afksync.sh": { mode: "direct", owner: "bin/lib/test/afksync-preflight", note: "executes the sync engine (apply/dry-run refusals) on fixture trees" },
   "bin/lib/clean.sh": { mode: "direct", owner: "clean-seams", note: "executes phase_clean against fixture repos; removal order pinned" },
   "bin/lib/image/dockerignore.sh": { mode: "direct", owner: "dockerignore", note: "executes ensure_dockerignore/clean_dockerignore merge logic" },
   "bin/lib/envcheck.sh": { mode: "direct", owner: "envcheck", note: "executes the validation matrix over fixture .env files" },
