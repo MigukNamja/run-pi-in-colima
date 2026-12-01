@@ -5,6 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SCRIPT_DIR/lib/gate-common.sh"
 . "$SCRIPT_DIR/lib/gate-preflight.sh"
 . "$SCRIPT_DIR/lib/gate-env.sh"
+. "$SCRIPT_DIR/lib/gate-slots.sh"
 cd "${CEZAR_ROOT:-$SCRIPT_DIR/../..}"
 
 usage() {
@@ -159,6 +160,7 @@ steps_new_failing() {
 
 run_whole() {
   local log rc=0
+  slot_acquire
   log="$(gate_tmp)/verify-whole-$(basename "$1" .txt).log"
   rm -f "$log" "$log".host-*.log
   gate_suite_env VERIFY_LOG="$log" CI=true npm run verify -- --all --strict > "$1" 2>&1 || rc=$?
@@ -224,6 +226,7 @@ coverage_capture() {
     globs+=("$g")
   done < <(node --input-type=module -e 'import { COVERAGE_CAPTURE_GLOBS as g } from "./'"$mod"'"; console.log(g.join("\n"))')
   [ "${#globs[@]}" -gt 0 ] || gate_die 2 "cezar-gate: no suite globs read from $src"
+  slot_acquire
   rm -rf coverage
   mkdir -p coverage/v8
   local rc=0

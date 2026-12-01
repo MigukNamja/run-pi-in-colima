@@ -19,7 +19,7 @@ function whole(cmd, verify, extra = {}, keep) {
   mkdirSync(join(root, ".github/scripts"), { recursive: true });
   mkdirSync(join(root, "tmp"), { recursive: true });
   cpTree("vito/cezar/cezar-gate.sh", join(root, "vito/cezar/cezar-gate.sh"));
-  for (const l of ["gate-common.sh", "gate-preflight.sh", "gate-env.sh"]) cpTree(`vito/cezar/lib/${l}`, join(root, "vito/cezar/lib", l));
+  for (const l of ["gate-common.sh", "gate-preflight.sh", "gate-env.sh", "gate-slots.sh"]) cpTree(`vito/cezar/lib/${l}`, join(root, "vito/cezar/lib", l));
   writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { gate: "x", verify: "bash .github/scripts/verify-local.sh" } }));
   writeFileSync(join(root, "tmp/step-baseline.txt"), "");
   writeFileSync(join(root, ".github/scripts/verify-local.sh"), verify);
