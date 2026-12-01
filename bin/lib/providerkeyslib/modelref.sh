@@ -1,3 +1,4 @@
+source "$PROVIDERKEYS_DIR/providerkeyslib/modelindex.sh"
 pk_model_ref() {
   PK_MODEL_REF=""; PK_MODEL_ERR=""
   local file="$1" model="$2"

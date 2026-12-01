@@ -1,3 +1,4 @@
+source "$PROVIDERKEYS_DIR/providerkeyslib/stale.sh"
 pk_report_set() {
   PK_REPORT_KIND="$1" PK_REPORT_TEXT="$2" PK_REPORT_WRITE="${3:-1}" PK_REPORT_CHANGED="${4:-0}"
 }

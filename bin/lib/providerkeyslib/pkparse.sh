@@ -1,3 +1,5 @@
+source "$PROVIDERKEYS_DIR/providerkeyslib/refuse.sh"
+source "$PROVIDERKEYS_DIR/providerkeyslib/parsewire.sh"
 pk_parse_no_credential() {
   PK_NO_CREDENTIAL+="$1"$'\n'
   PK_NOTES+="provider '$1' declares NO credential — copied verbatim (no credential declared: either it needs no key, or you forgot to declare one; pi fails at request time if it needs auth)."$'\n'

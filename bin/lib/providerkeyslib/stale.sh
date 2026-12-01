@@ -1,3 +1,4 @@
+source "$PROVIDERKEYS_DIR/providerkeyslib/pkparse.sh"
 pk_provider_names() {
   local rc=0 name
   providerdoc_load "$1" || rc=$?

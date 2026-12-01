@@ -141,7 +141,7 @@
         "loc_per_fn": 8
       },
       "modelref": {
-        "loc_per_fn": 13
+        "loc_per_fn": 14
       },
       "modelsfile": {
         "loc_per_fn": 13
@@ -177,7 +177,7 @@
         "loc_per_fn": 12
       },
       "pkparse": {
-        "loc_per_fn": 16
+        "loc_per_fn": 17
       },
       "platform": {
         "loc_per_fn": 8
@@ -192,7 +192,7 @@
         "loc_per_fn": 16
       },
       "providerkeys": {
-        "loc": 20
+        "loc": 15
       },
       "provision": {
         "loc_per_fn": 20
