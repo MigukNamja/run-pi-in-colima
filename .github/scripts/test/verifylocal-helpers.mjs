@@ -49,7 +49,7 @@ function withTempRepo(fn) {
   mkdirSync(join(dir, "bin", "lib", "slice", "tpl"), { recursive: true });
   cpTree(join(ROOT, "bin", "lib", "repowisepin.sh"), join(dir, "bin", "lib", "repowisepin.sh"));
   cpTree(join(ROOT, "bin", "lib", "slice", "tpl", "Dockerfile.afk.tpl"), join(dir, "bin", "lib", "slice", "tpl", "Dockerfile.afk.tpl"));
-  for (const sibling of ["domains.mjs", "suite-guard.mjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "deps-satisfied.mjs", "egress-deny.mjs", "assertions-gate.mjs", "docscopegate.mjs", "assertions-vetted.json", "assertions-allowlist.json"]) {
+  for (const sibling of ["domains.mjs", "suite-guard.mjs", "suite-stalldump.cjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "deps-satisfied.mjs", "egress-deny.mjs", "assertions-gate.mjs", "docscopegate.mjs", "assertions-vetted.json", "assertions-allowlist.json"]) {
     cpTree(join(ROOT, ".github", "scripts", sibling), join(dir, ".github", "scripts", sibling));
   }
   writeFileSync(join(dir, ".github", "scripts", "doc-scope.json"), JSON.stringify({ paths: [], adrCitations: 1000000 }));

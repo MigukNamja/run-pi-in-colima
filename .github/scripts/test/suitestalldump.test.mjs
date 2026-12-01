@@ -10,7 +10,8 @@ import { guardNodeOptions } from "../suite-guard.mjs";
 const HANG = `import { test } from "node:test";
 import { spawn } from "node:child_process";
 test("hangs on a sleeper", async () => {
-  spawn(process.execPath, ["-e", "setTimeout(()=>{},30000)"]);
+  const sleeper = spawn(process.execPath, ["-e", "setTimeout(()=>{},6000)"]);
+  sleeper.on("error", () => {});
   await new Promise((r) => setTimeout(r, 30000));
 });
 `;
