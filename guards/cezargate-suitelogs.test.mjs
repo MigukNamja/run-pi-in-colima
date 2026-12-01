@@ -69,3 +69,11 @@ test("wholetree still fails on a non-suite step that was green at the fork point
   assert.notEqual(r.status, 0);
   assert.match(r.stdout, /steps failed: health/);
 });
+
+test("suite-baseline records an early failure followed by output past the pipe buffer", () => {
+  const tap = "'not ok 1 - early'; yes 'ok 2 - filler line for the pipe buffer' | head -n 4000";
+  const verify = WHOLE(tap, false).replace("printf '%s\\n' 'not ok 1 - early'; yes", "{ printf '%s\\n' 'not ok 1 - early'; yes").replace("head -n 4000", "head -n 4000; }");
+  const { root, r } = whole("suite-baseline", verify);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(readFileSync(join(root, "tmp/suite-baseline.txt"), "utf8"), /early/);
+});

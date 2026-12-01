@@ -75,7 +75,8 @@ gate_suite_env() {
 
 run_step() {
   local step="$1" base="$2" strict=""
-  gate_steps | grep -qx "$step" && strict="--strict"
+  local listed; listed="$(gate_steps)"
+  grep -qx "$step" <<<"$listed" && strict="--strict"
   gate_suite_env VERIFY_LOG="$(gate_tmp)/verify-$step.log" VERIFY_BASE="$base" VERIFY_HEAD=HEAD bash .github/scripts/verify-local.sh --only "$step" $strict
 }
 
@@ -150,7 +151,7 @@ new_failures() {
 
 steps_new_failing() {
   local step bad=""
-  for step in $(grep -a '^   failed:' tmp/wholetree-out.txt | head -1 | cut -d: -f2); do
+  for step in $(grep -a -m1 '^   failed:' tmp/wholetree-out.txt | cut -d: -f2); do
     is_tolerated_step "$step" && continue
     grep -qx "$step" tmp/step-baseline.txt 2>/dev/null && continue
     bad="$bad $step"
@@ -194,7 +195,7 @@ suite_baseline() {
     abort_on_enospc suite-baseline "$(cat tmp/baseline-out.txt)"
     abort_on_noexec suite-baseline "$(cat tmp/baseline-out.txt)"
   fi
-  grep -aE '^ *(ok|not ok) ' tmp/baseline-tap.txt | grep -q . || has_domain_summary tmp/baseline-tap.txt || { tail -n 40 tmp/baseline-out.txt; gate_die 2 "suite runner produced no TAP lines"; }
+  grep -aqE '^ *(ok|not ok) ' tmp/baseline-tap.txt || has_domain_summary tmp/baseline-tap.txt || { tail -n 40 tmp/baseline-out.txt; gate_die 2 "suite runner produced no TAP lines"; }
   grep -aE '^ *not ok ' tmp/baseline-tap.txt > tmp/suite-baseline.txt || true
   printf '%s\n' "baseline failures: $(wc -l < tmp/suite-baseline.txt)"
 }
