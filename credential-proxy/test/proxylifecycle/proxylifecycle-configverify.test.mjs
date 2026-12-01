@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { startProxyLifecycle } from "../../src/proxylifecycle/proxylifecycle.mjs";
+import { haproxyConfig, gatewayConfigLines, GATEWAY_PORT } from "../../src/proxylifecycle/proxylifecycle-config.mjs";
 import { fakeDockerFor, lifeFixture, tarOfWithPax } from "./proxylifecycle-lifecycle-cases.mjs";
 
 test("verifyCopiedConfig: a pax-extended archive (GNU tar) still yields the exact config bytes", async () => {
@@ -55,4 +56,33 @@ test("verifyCopiedConfig: a 0644 copy (other-readable, non-writable) passes the 
   } finally {
     f.dispose();
   }
+});
+
+test("haproxyConfig: an https keyed provider and a local http provider render their listeners", () => {
+  const store = { providers: {
+    "a b": { port: 4001, upstream: "https://api.example.com/v1", apiKeyEnv: "A_KEY" },
+    local: { port: 4002, upstream: "http://127.0.0.1:8080" },
+  } };
+  const cfg = haproxyConfig(store, { A_KEY: "k" });
+  assert.match(cfg, /listen p_a_b\n {2}bind \*:4001/);
+  assert.match(cfg, /server upstream api\.example\.com:443 ssl verify required/);
+  assert.match(cfg, /set-header Authorization "Bearer \$\{A_KEY\}"/);
+  assert.match(cfg, /listen p_local\n[\s\S]*set-header Host 127\.0\.0\.1:8080[\s\S]*server upstream 127\.0\.0\.1:8080\n/);
+  assert.match(cfg, /METH_GET !\{ path_reg \^\/v1\/models\$ \} !\{ path_reg \^\/health\$ \} !\{ path_reg \^\/props\$ \}/);
+  assert.equal(cfg.endsWith("\n"), true);
+});
+
+test("haproxyConfig: a missing key, a non-http upstream and a bad subnet or port are refused", () => {
+  const keyed = { providers: { p: { port: 1, upstream: "https://x.test", apiKeyEnv: "K" } } };
+  assert.throws(() => haproxyConfig(keyed, {}), /needs a non-empty K/);
+  assert.throws(() => haproxyConfig({ providers: { p: { port: 1, upstream: "ftp://x.test" } } }, {}), /must be an http/);
+  assert.throws(() => gatewayConfigLines("nope", 80), /needs the run network's IPv4 subnet/);
+  assert.throws(() => gatewayConfigLines("10.0.0.0/24", 0), /needs the agent gateway's port/);
+});
+
+test("haproxyConfig: the steward and gateway listeners are appended when enabled", () => {
+  const cfg = haproxyConfig({ providers: {} }, {}, { steward: true, stewardSubnet: "10.1.0.0/24", gateway: { port: 4999 }, gatewaySubnet: "10.2.0.0/24" });
+  assert.match(cfg, /listen steward[\s\S]*src 10\.1\.0\.0\/24/);
+  assert.match(cfg, /listen gateway[\s\S]*src 10\.2\.0\.0\/24[\s\S]*server gateway host\.docker\.internal:4999/);
+  assert.match(gatewayConfigLines("10.2.0.0/24", 4999).join("\n"), new RegExp(`bind \\*:${GATEWAY_PORT}`));
 });
