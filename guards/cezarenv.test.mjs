@@ -24,8 +24,9 @@ test("the gate and repair suites pass with the gate's variables exported", () =>
 
 test("the gate launches the suite and verify without CEZAR_ROOT", () => {
   const src = readFileSync("vito/cezar/cezar-gate.sh", "utf8");
+  assert.match(src, /gate_suite_env\(\) \{[^}]*env -u CEZAR_ROOT/);
   for (const cmd of ["verify-local.sh --only", "npm run verify", "suite-guard.mjs"]) {
     const line = src.split("\n").find((l) => l.includes(cmd));
-    assert.match(line, /env -u CEZAR_ROOT/, cmd);
+    assert.match(line, /gate_suite_env /, cmd);
   }
 });
