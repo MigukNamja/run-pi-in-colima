@@ -1,3 +1,7 @@
+source "${BASH_SOURCE[0]%/*}/die.sh"
+source "${BASH_SOURCE[0]%/*}/providerdoc.sh"
+source "${BASH_SOURCE[0]%/*}/store.sh"
+source "${BASH_SOURCE[0]%/*}/value.sh"
 env_agreement_wire() {
   local wiref rc=0 i kind
   wiref="$(mktemp "${TMPDIR:-/tmp}/envagree.XXXXXX")" || env_die "cannot create a temp file — refusing."

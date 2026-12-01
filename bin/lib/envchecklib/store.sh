@@ -1,3 +1,6 @@
+source "${BASH_SOURCE[0]%/*}/die.sh"
+source "${BASH_SOURCE[0]%/*}/providerdoc.sh"
+source "${BASH_SOURCE[0]%/*}/value.sh"
 env_proxy_store_dir() {
   printf '%s\n' "${RPI_PROXY_STORE_DIR:-$HOME/.sandcastle-secrets}"
 }
