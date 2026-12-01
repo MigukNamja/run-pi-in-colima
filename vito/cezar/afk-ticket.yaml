@@ -38,6 +38,7 @@ nodes:
       A failing title not in tmp/suite-baseline.txt is yours; fix it. Do not commit yet; if a commit already exists on this branch (a retry), amend it, so the branch keeps exactly one commit.
       If this is a re-run after a refusal, the last change-scoped verify said (empty means it never ran):
       {{nodes.scoped.output}}
+      Trusted gate scripts under `vito/cezar/` read modules from the fork-point tree. Never make one import, source or name a file that your own change adds. Land the new module first, keep the old path working (for example a re-export), and repoint the gate in a follow-up change.
       Finish with a short what-was-done and how-to-verify note.
     verdicts: [complete, continue]
 
@@ -126,7 +127,7 @@ nodes:
     command: 'CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-repair.sh snapshot && CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-repair.sh context'
 
   - id: progress
-    name: Repair progress (a repair with no diff stops)
+    name: Repair progress (a repair with no diff passes only if the failed gate re-runs green)
     type: check
     command: 'CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-repair.sh progress'
 
