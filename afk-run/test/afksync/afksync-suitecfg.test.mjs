@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   parseGitVersion,
+  versionAtLeast,
   findBash42,
   suiteBashRefusal,
   readSuitePass,
@@ -32,6 +33,18 @@ test("parseGitVersion reads three-part, two-part, garbage and null", () => {
   assert.deepEqual(parseGitVersion("4.2"), [4, 2, 0]);
   assert.equal(parseGitVersion("garbage"), null);
   assert.equal(parseGitVersion(null), null);
+});
+
+test("versionAtLeast compares each component, treats equal as passing and unparseable as refusing", () => {
+  assert.equal(versionAtLeast("2.38.0", "2.38.0"), true);
+  assert.equal(versionAtLeast("2.38.1", "2.38.0"), true);
+  assert.equal(versionAtLeast("2.37.9", "2.38.0"), false);
+  assert.equal(versionAtLeast("3.0", "2.99.9"), true);
+  assert.equal(versionAtLeast("4.1", "4.2"), false);
+  assert.equal(versionAtLeast("git version 2.39.5"), true);
+  assert.equal(versionAtLeast("junk", "2.0"), false);
+  assert.equal(versionAtLeast("2.0", "junk"), false);
+  assert.equal(versionAtLeast(undefined), false);
 });
 
 test("findBash42 returns a qualifying BASHCOV_BASH candidate with its version", (t) => {
@@ -92,6 +105,22 @@ test("suiteBashRefusal accepts a qualifying override and refuses an old one", ()
   assert.equal(refusal.kind, "capability");
   assert.match(refusal.detail, /3\.2/);
   assert.match(refusal.repair, /first candidate reports 3\.2/);
+});
+
+test("suiteBashRefusal without an override reports none found, or passes on a qualifying BASHCOV_BASH", (t) => {
+  const path = fakeBash(tmp(t), "newbash", "5.2");
+  assert.equal(suiteBashRefusal({}, { BASHCOV_BASH: path }), null);
+  assert.equal(suiteBashRefusal(undefined, { BASHCOV_BASH: path }), null);
+  if (existsSync("/opt/homebrew/bin/bash") || existsSync("/usr/local/bin/bash")) {
+    t.skip("a host bash candidate exists");
+    return;
+  }
+  const prior = process.env.PATH;
+  t.after(() => { process.env.PATH = prior; });
+  process.env.PATH = tmp(t);
+  const refusal = suiteBashRefusal({}, {});
+  assert.equal(refusal.detail, "bash too old for the suite gate: none found");
+  assert.doesNotMatch(refusal.repair, /first candidate reports/);
 });
 
 test("suitePass round-trips, leaves no tmp file, and reads null when missing or corrupt", (t) => {
