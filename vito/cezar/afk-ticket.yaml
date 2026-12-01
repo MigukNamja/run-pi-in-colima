@@ -81,6 +81,16 @@ nodes:
     type: check
     command: 'CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh errored'
 
+  - id: infrascoped
+    name: Infra-abandoned at scoped (timeouts under CPU contention exhausted the requeues)
+    type: check
+    command: 'CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh infra'
+
+  - id: infragate
+    name: Infra-abandoned at wholetree, covcapture or covscore (timeouts under CPU contention exhausted the requeues)
+    type: check
+    command: 'CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh infra'
+
   - id: gateenv
     name: Gate error or environment failure at wholetree, covcapture or covscore (not a finding)
     type: check
@@ -158,6 +168,10 @@ nodes:
     name: Gate error or environment failure, not a repair failure
     type: end
     status: failed
+  - id: infraabandoned
+    name: Infra-abandoned, the machine was starved, not a code failure (relaunch when load drops)
+    type: end
+    status: failed
   - id: abandoned
     name: Not landable (AFK would park)
     type: end
@@ -185,7 +199,9 @@ edges:
   - { from: retries.repeat, to: implement }
   - { from: retries.exhausted, to: abandoned }
   - { from: scoped.pass, to: ownership }
-  - { from: scoped.fail, to: envfail }
+  - { from: scoped.fail, to: infrascoped }
+  - { from: infrascoped.pass, to: infraabandoned }
+  - { from: infrascoped.fail, to: envfail }
   - { from: envfail.pass, to: environment }
   - { from: envfail.fail, to: scopedfix }
   - { from: scopedfix.repeat, to: implement }
@@ -196,10 +212,12 @@ edges:
   - { from: shape.fail, to: repairs }
   - { from: wholetree.pass, to: covcapture }
   - { from: covcapture.pass, to: covscore }
-  - { from: covcapture.fail, to: gateenv }
+  - { from: covcapture.fail, to: infragate }
   - { from: covscore.pass, to: freeids }
-  - { from: covscore.fail, to: gateenv }
-  - { from: wholetree.fail, to: gateenv }
+  - { from: covscore.fail, to: infragate }
+  - { from: wholetree.fail, to: infragate }
+  - { from: infragate.pass, to: infraabandoned }
+  - { from: infragate.fail, to: gateenv }
   - { from: gateenv.pass, to: environment }
   - { from: gateenv.fail, to: repairs }
   - { from: freeids.pass, to: landed }

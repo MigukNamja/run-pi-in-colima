@@ -102,7 +102,7 @@ test("repair context omits the by-design tolerated steps and prints the gate's o
 test("the workflow runs the gate and repair scripts from the fork-point tree and routes gate errors away from repair", () => {
   assert.doesNotMatch(yaml, /bash vito\/cezar\/cezar-(gate|repair)\.sh/);
   assert.match(yaml, /git archive "\$b" afk-run\/src vito\/cezar/);
-  assert.match(yaml, /from: covscore\.fail, to: gateenv/);
+  assert.match(yaml, /from: covscore\.fail, to: infragate/);
   assert.match(yaml, /covcapture: \{\{nodes\.covcapture\.output\}\}/);
   assert.equal([...yaml.matchAll(/cezar-gate\.sh errored/g)].length, 2);
 });

@@ -17,14 +17,14 @@ gate_failure_begin() {
   GATE_STEP="$1"
   GATE_REASON=""
   mkdir -p tmp 2>/dev/null || return 0
-  rm -f "$(gate_failure_file "$1")"
+  rm -f "$(gate_failure_file "$1")" tmp/infra-abandoned
 }
 
 gate_failure_record() {
   local rc="$1" kind=finding reason
   [ "$rc" -ne 0 ] || return 0
   [ -n "${GATE_STEP:-}" ] || return 0
-  case "$rc" in 2|75) kind=error ;; esac
+  case "$rc" in 2|75) kind=error ;; 76) kind=infra-abandoned ;; esac
   reason="${GATE_REASON:-exited $rc without naming a reason}"
   mkdir -p tmp 2>/dev/null || return 0
   printf 'step=%s\nexit=%s\nkind=%s\nreason=%s\n' "$GATE_STEP" "$rc" "$kind" "$reason" > "$(gate_failure_file "$GATE_STEP")" 2>/dev/null || true
