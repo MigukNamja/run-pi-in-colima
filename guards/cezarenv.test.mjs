@@ -15,6 +15,13 @@ test("cleanEnv drops every CEZAR_ variable and keeps the rest and the extras", (
   assert.equal(env.PATH, process.env.PATH);
 });
 
+test("cleanEnv points the slot queue at a private directory, so a suite never queues behind the host's real runs", () => {
+  const env = cleanEnv();
+  assert.ok(env.CEZAR_SLOT_DIR && !env.CEZAR_SLOT_DIR.endsWith("/cezar-slots"));
+  assert.equal(cleanEnv().CEZAR_SLOT_DIR, env.CEZAR_SLOT_DIR);
+  assert.equal(cleanEnv({ CEZAR_SLOT_DIR: "/d" }).CEZAR_SLOT_DIR, "/d");
+});
+
 test("the gate and repair suites pass with the gate's variables exported", () => {
   const leaked = { CEZAR_ROOT: process.cwd(), CEZAR_GATE_TMP: "/nonexistent/leak", CEZAR_GATE_STATE_TMP: "/nonexistent/leak", CEZAR_GATE_TMP_RESOLVED: "/nonexistent/leak" };
   const r = spawnSync("node", ["--test", ...SUITES.map((s) => `guards/${s}.test.mjs`)], { encoding: "utf8", env: { ...cleanEnv(leaked), NODE_TEST_CONTEXT: undefined } });
