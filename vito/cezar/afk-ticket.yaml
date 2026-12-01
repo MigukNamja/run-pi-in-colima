@@ -102,12 +102,12 @@ nodes:
     command: 'out=$(VERIFY_BASE="$(cat tmp/fork.sha)" VERIFY_HEAD=HEAD bash .github/scripts/verify-local.sh --only health --strict 2>&1); rc=$?; printf "%s\n" "$out" | tail -n 60; [ $rc -eq 0 ] || echo GATE-FAILED; exit $rc'
 
   - id: wholetree
-    name: Whole-tree gate
+    name: Whole-tree gate (every verify step except suite; the suite runs once, under covcapture)
     type: check
     command: 'out=$(CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh wholetree 2>&1); rc=$?; n=$(printf "%s\n" "$out" | wc -l); if [ $n -le 90 ]; then printf "%s\n" "$out"; else printf "%s\n" "$out" | head -n 30; echo "[... $((n-90)) lines elided ...]"; printf "%s\n" "$out" | tail -n 60; fi; [ $rc -eq 0 ] || echo GATE-FAILED; exit $rc'
 
   - id: covcapture
-    name: Coverage capture (suite under V8 coverage, to lcov)
+    name: Coverage capture (the one full-suite run on the commit: V8 coverage, suite verdict, repo drift, to lcov)
     type: check
     command: 'out=$(CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh coverage-capture 2>&1); rc=$?; n=$(printf "%s\n" "$out" | wc -l); if [ $n -le 90 ]; then printf "%s\n" "$out"; else printf "%s\n" "$out" | head -n 30; echo "[... $((n-90)) lines elided ...]"; printf "%s\n" "$out" | tail -n 60; fi; [ $rc -eq 0 ] || echo GATE-FAILED; exit $rc'
 
@@ -138,7 +138,7 @@ nodes:
     verdicts: [complete, continue]
     prompt: |
       Repair attempt {{nodes.repairs.iteration}} of {{nodes.repairs.max}}. A landing gate refused this ticket's commit.
-      Below are the latest outputs of the repairable gates; the whole-tree and coverage failures arrive as signature buckets, the full logs are tmp/wholetree-out.txt and tmp/capture-out.txt. An empty section never ran; the failing gate is the one whose output ends with GATE-FAILED. Fix only that cause.
+      Below are the latest outputs of the repairable gates; the whole-tree and coverage failures arrive as signature buckets, the full logs are tmp/wholetree-out.txt (the non-suite verify steps) and tmp/capture-out.txt (the whole suite). An empty section never ran; the failing gate is the one whose output ends with GATE-FAILED. Fix only that cause.
       Amend the single commit (never add a second), re-run `npm run verify`. End complete when repaired, continue if you need another pass.
       shape: {{nodes.shape.output}}
       environment and failure signatures: {{nodes.repairctx.output}}
