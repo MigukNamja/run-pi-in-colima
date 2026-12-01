@@ -253,7 +253,7 @@ coverage_capture() {
   mkdir -p coverage/v8
   local rc=0 before
   before="$(repo_state)"
-  gate_suite_env NODE_V8_COVERAGE=coverage/v8 node .github/scripts/suite-guard.mjs "${globs[@]}" > tmp/capture-out.txt 2>&1 || rc=$?
+  gate_suite_env CI=true NODE_V8_COVERAGE=coverage/v8 node .github/scripts/suite-guard.mjs "${globs[@]}" > tmp/capture-out.txt 2>&1 || rc=$?
   tail -n 20 tmp/capture-out.txt
   if [ "$rc" -ne 0 ]; then
     abort_on_enospc coverage-capture "$(cat tmp/capture-out.txt)"

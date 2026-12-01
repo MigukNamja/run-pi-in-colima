@@ -69,3 +69,9 @@ test("coverage-capture refuses a suite that moved the repo's HEAD", () => {
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /changed the repo it ran in/);
 });
+
+test("coverage-capture runs the suite with CI=true, as the whole-tree run did, so the CI-only tests execute rather than skip", () => {
+  const root = verdictFixture('import { writeFileSync } from "node:fs";\nwriteFileSync("seen-ci.txt", process.env.CI ?? "UNSET");\n' + CAP_FIXTURE_TAP(""), "exit 0\n");
+  capture(root, { CEZAR_GATE_TMP: mkdtempSync(join(tmpdir(), "cezargate-capscratch-")) });
+  assert.equal(readFileSync(join(root, "seen-ci.txt"), "utf8"), "true");
+});
