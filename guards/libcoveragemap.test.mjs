@@ -6,6 +6,7 @@ import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
 import { readAllFiles } from "../harness/lib/readall.mjs"; import { MAP } from "../harness/lib/coveragemap-shell.mjs"; import { JS_MAP } from "../harness/lib/coveragemap-js.mjs";
 import { repoFiles, unaccounted } from "../harness/lib/repofiles.mjs";
+import { nonRepoDir } from "../harness/lib/nonrepodir.mjs";
 const ROOT = resolve(import.meta.dirname, "..");
 const LIB = resolve(ROOT, "bin", "lib");
 const BIN = resolve(ROOT, "bin");
@@ -184,8 +185,8 @@ test("#590 the tmpdir-copy→origin mapping is pinned: v8tolcov attributes delet
     return off;
   };
   const fn = (url, ranges) => ({ url, functions: [{ functionName: "", ranges, isBlockCoverage: true }] });
-  const v8dir = mkdtempSync(join(tmpdir(), "v8copypin-"));
-  const outdir = mkdtempSync(join(tmpdir(), "v8copypin-out-"));
+  const v8dir = nonRepoDir("v8copypin-");
+  const outdir = nonRepoDir("v8copypin-out-");
   try {
     const stillHere = join(v8dir, "renamed-copy.mjs");
     writeFileSync(stillHere, readFileSync(inspect));

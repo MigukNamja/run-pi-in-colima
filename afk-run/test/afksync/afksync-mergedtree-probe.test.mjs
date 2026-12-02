@@ -5,6 +5,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkCapability, probeMergedTree } from "../../src/afksync/afksync-mergedtree.mjs";
+import { nonRepoDir } from "../../../harness/lib/nonrepodir.mjs";
 
 const run = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
@@ -68,7 +69,7 @@ test("probeMergedTree refuses a conflict as non-ff", () => {
 });
 
 test("probeMergedTree fails closed with plumbing on any other git failure", () => {
-  const root = mkdtempSync(join(tmpdir(), "mtplumb-"));
+  const root = nonRepoDir("mtplumb-");
   const out = probeMergedTree({ root, branch: "feat", hostBranch: "main" });
   assert.equal(out.tree, null);
   assert.equal(out.refusal.kind, "plumbing");

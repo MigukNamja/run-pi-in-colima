@@ -6,11 +6,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { readAllFiles } from "../harness/lib/readall.mjs";
+import { nonRepoDir } from "../harness/lib/nonrepodir.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const LIST = join(ROOT, "test", "e2e", "reconcile-listing.sh");
 const listing = () => readFileSync(LIST, "utf8");
-
 const LABELS = [
   "TREE:", "STORE:", "PROVIDERS:", "KEYS(store):", "KEYS(vs .env):",
   "ENV(.env):", "ENV(sweep):", "FORWARDS:", "MODELS(staged):",
@@ -295,7 +295,7 @@ rehearsal(
 );
 
 test("a non-git checkout still produces the full store-side listing (degrade, not abort)", () => {
-  const repo = mkdtempSync(join(tmpdir(), "rclist-nogit-"));
+  const repo = nonRepoDir("rclist-nogit-");
   mkdirSync(join(repo, "test", "e2e"), { recursive: true });
   copyFileSync(LIST, join(repo, "test", "e2e", "reconcile-listing.sh"));
   const home = fixtureHome([V, V, V]);
