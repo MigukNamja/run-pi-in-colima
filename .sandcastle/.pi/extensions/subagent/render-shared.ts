@@ -1,6 +1,8 @@
-import { Container, Text } from "@earendil-works/pi-tui";
+import { Container, Spacer, Text } from "@earendil-works/pi-tui";
 import { formatToolCall } from "./format-tool-call.ts";
-import type { DisplayItem } from "./types.ts";
+import { formatUsageStats } from "./format.ts";
+import { aggregateUsage } from "./output.ts";
+import type { DisplayItem, SingleResult } from "./types.ts";
 
 export interface RenderTheme {
 	fg(color: any, text: string): string;
@@ -36,4 +38,16 @@ export function renderDisplayItems(
 		}
 	}
 	return text.trimEnd();
+}
+
+export function usageTotalText(results: SingleResult[], theme: RenderTheme): string {
+	const usageStr = formatUsageStats(aggregateUsage(results));
+	return usageStr ? theme.fg("dim", `Total: ${usageStr}`) : "";
+}
+
+export function addUsageTotal(container: Container, results: SingleResult[], theme: RenderTheme): void {
+	const total = usageTotalText(results, theme);
+	if (!total) return;
+	container.addChild(new Spacer(1));
+	container.addChild(new Text(total, 0, 0));
 }
