@@ -5,7 +5,7 @@ step_comments() {
 step_secrets() {
   local g
   g="$(find_gitleaks)" || return 3
-  "$g" git --redact --log-opts "$BASE..HEAD" .
+  "$g" git --redact --log-opts "$BASE..$HEAD_REF" .
 }
 
 step_assertions() {
