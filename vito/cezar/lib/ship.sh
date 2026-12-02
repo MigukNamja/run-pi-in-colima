@@ -11,43 +11,41 @@ ticket_number() {
 }
 
 where_found() {
-  local n="$1" cur ref
-  cur="$(git rev-parse --abbrev-ref HEAD)"
-  git fetch origin --quiet 2>/dev/null || echo "ship: fetch failed, remote checks may be stale"
-  while read -r ref; do
-    case "$ref" in
-      "refs/heads/$cur" | "refs/remotes/origin/$cur" | refs/remotes/origin/HEAD) continue ;;
-    esac
-    git log "$ref" --format=%s 2>/dev/null | grep -q "^#$n: " || continue
-    case "$ref" in
-      "refs/heads/$base") echo "in local $base" ;;
-      "refs/remotes/origin/$base") echo "in remote $base" ;;
-      refs/heads/*) echo "in local branch ${ref#refs/heads/}" ;;
-      *) echo "in remote branch ${ref#refs/remotes/}" ;;
-    esac
+  local n="$1" prs
+  git fetch origin --quiet 2>/dev/null || { echo "ship: fetch failed, cannot tell whether #$n is on origin/$base" >&2; return 2; }
+  if git log "refs/remotes/origin/$base" --format=%s 2>/dev/null | grep -q "^#$n: "; then
+    echo "merged into origin/$base"
     return 0
-  done < <(git for-each-ref --format='%(refname)' refs/heads refs/remotes)
-  gh pr list --state open --limit 200 --json number,title,headRefName \
-    --jq ".[] | select((.title | startswith(\"#$n: \")) or (.headRefName | test(\"(^|[/-])$n([/-]|\$)\"))) | \"in open PR #\\(.number)\"" 2>/dev/null | head -n 1 | grep .
+  fi
+  prs="$(gh pr list --state open --limit 1000 --base "$base" --json number,title \
+    --jq ".[] | select(.title | startswith(\"#$n: \")) | \"in open PR #\\(.number) against $base\"")" \
+    || { echo "ship: gh pr list failed" >&2; return 2; }
+  printf '%s\n' "$prs" | head -n 1 | grep .
 }
 
 done_check() {
   local n found
   n="$(ticket_number)" || exit 2
-  if found="$(where_found "$n")" && [ -n "$found" ]; then
-    echo "ship: ticket #$n already done, $found; nothing to do"
-    exit 0
-  fi
-  echo "ship: ticket #$n not found in any branch, base or open PR"
+  found="$(where_found "$n")"
+  case $? in
+    0) echo "ship: ticket #$n already done, $found; nothing to do"; exit 0 ;;
+    2) exit 2 ;;
+  esac
+  echo "ship: ticket #$n is neither merged into origin/$base nor in an open PR against $base"
   exit 1
 }
 
 no_change() {
-  local b
+  local b proof
   b="$(cat tmp/fork.sha)"
   [ "$(git rev-list --count "$b"..HEAD)" = 0 ] && [ -z "$(git status --porcelain --untracked-files=no)" ] \
     || { echo "ship: the tree differs from the fork point, not a no-change run"; exit 1; }
-  echo "ship: no change required"
+  proof="$(sed -n 's/^commit \([0-9a-f]\{7,40\}\)$/\1/p' tmp/nochange.proof 2>/dev/null | head -n 1)"
+  [ -n "$proof" ] || { echo "ship: no tmp/nochange.proof line 'commit <sha>', a no-change run must cite the commit that satisfies the ticket"; exit 1; }
+  git fetch origin --quiet 2>/dev/null || { echo "ship: fetch failed, cannot verify the proof commit"; exit 1; }
+  git merge-base --is-ancestor "$proof" "refs/remotes/origin/$base" 2>/dev/null \
+    || { echo "ship: proof commit $proof is not on origin/$base, not a no-change run"; exit 1; }
+  echo "ship: no change required, satisfied by $proof on origin/$base"
 }
 
 push_class() {
