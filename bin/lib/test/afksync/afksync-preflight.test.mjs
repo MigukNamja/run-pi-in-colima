@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { LIB, TPL, cliPreflight, preflightRun, run, withRepo } from "./afksync-helpers.mjs";
+import { nonRepoDir } from "../../../../harness/lib/nonrepodir.mjs";
 
 test("preflight passes a clean clone (rc 0, silent)", () => {
   const h = withRepo("clean");
@@ -99,7 +99,7 @@ test("preflight refuses an unmerged index carrying AUTO_MERGE (a --squash confli
 });
 
 test("preflight refuses a non-repository directory", () => {
-  const dir = mkdtempSync(join(tmpdir(), "afksync-pf-norepo-"));
+  const dir = nonRepoDir("afksync-pf-norepo-");
   try {
     const r = preflightRun(dir);
     assert.equal(r.status, 9);
@@ -154,7 +154,7 @@ for (const c of CLI_CASES) {
 }
 
 test("cli --preflight (non-repo): exit 1 with the named repair", () => {
-  const dir = mkdtempSync(join(tmpdir(), "afksync-cli-norepo-"));
+  const dir = nonRepoDir("afksync-cli-norepo-");
   try {
     const r = cliPreflight(dir);
     assert.equal(r.status, 1);
