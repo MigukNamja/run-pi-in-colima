@@ -55,7 +55,7 @@ function run(work, cmd, env = {}) {
   return spawnSync("bash", [ship, cmd], { cwd: work, encoding: "utf8", env: { ...process.env, CEZ_BASE: "vito", CEZ_GITHUB_NUMBER: "7", PATH: `${join(work, "bin")}:${process.env.PATH}`, ...env } });
 }
 
-test("done-check finds a ticket commit on a remote branch and misses an unknown ticket", () => {
+test("done-check finds a ticket commit on the base, not on a bare branch, and misses an unknown ticket", () => {
   const work = repo();
   git(work, "checkout", "-b", "other");
   writeFileSync(join(work, "b"), "2");
@@ -67,8 +67,11 @@ test("done-check finds a ticket commit on a remote branch and misses an unknown 
   mkdirSync(join(work, "bin"));
   writeFileSync(join(work, "bin", "gh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   const hit = run(work, "done-check");
-  assert.equal(hit.status, 0, hit.stdout);
-  assert.match(hit.stdout, /remote branch origin\/other/);
+  assert.equal(hit.status, 1, "a bare branch is not done");
+  git(work, "push", "origin", "origin/other:refs/heads/vito");
+  const base = run(work, "done-check");
+  assert.equal(base.status, 0, base.stdout);
+  assert.match(base.stdout, /merged into origin\/vito/);
   const miss = run(work, "done-check", { CEZ_GITHUB_NUMBER: "8" });
   assert.equal(miss.status, 1, miss.stdout);
 });
@@ -77,6 +80,10 @@ test("no-change passes on a clean tree at the fork point and fails after a commi
   const work = repo();
   const sha = spawnSync("git", ["rev-parse", "HEAD"], { cwd: work, encoding: "utf8" }).stdout.trim();
   writeFileSync(join(work, "tmp", "fork.sha"), sha);
+  assert.equal(run(work, "no-change").status, 1, "no proof, not done");
+  writeFileSync(join(work, "tmp", "nochange.proof"), "commit deadbeef\n");
+  assert.equal(run(work, "no-change").status, 1, "unknown proof commit, not done");
+  writeFileSync(join(work, "tmp", "nochange.proof"), `commit ${sha}\n`);
   assert.equal(run(work, "no-change").status, 0);
   writeFileSync(join(work, "c"), "3");
   git(work, "add", "c");

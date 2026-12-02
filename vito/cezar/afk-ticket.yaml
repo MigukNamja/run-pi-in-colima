@@ -16,7 +16,7 @@ nodes:
     command: 'n="${CEZ_GITHUB_NUMBER:-}"; [ -n "$n" ] || n=$(awk "/^## Goal/{f=1;next} f&&/^##/{exit} f&&NF{print;exit}" "$CEZ_WORKTREE/../../runs/$CEZ_RUN_ID.handoff.md" 2>/dev/null | tr -d "[:space:]" | grep -xE "#?[0-9]+|.*/issues/[0-9]+" | grep -oE "[0-9]+$"); [ -n "$n" ] || { echo "ticket: no ticket number (CEZ_GITHUB_NUMBER is unset and the task goal is not #<n>, <n> or an issue URL), refusing to run on nothing"; exit 2; }; mkdir -p tmp && gh issue view "$n" --json title,body,comments --jq ''"# " + .title + "\n\n" + .body + ([.comments[].body | "\n\n---\n\n" + .] | join(""))'' > tmp/ticket.md 2> tmp/ticket.err || { echo "ticket $n: gh issue view failed:"; tail -n 40 tmp/ticket.err; rm -f tmp/ticket.md; exit 2; }; [ -s tmp/ticket.md ] || { rm -f tmp/ticket.md; echo "ticket $n: could not fetch its text, refusing to run on nothing"; exit 2; }; echo "$n" > tmp/ticket.n'
 
   - id: alreadydone
-    name: Ticket already done (open PR, local or remote branch, local or remote base) - success, nothing to do
+    name: Ticket already done (merged into origin base, or open PR against base) - success, nothing to do
     type: check
     command: 'bash "$PWD/vito/cezar/lib/ship.sh" done-check'
 
@@ -44,7 +44,7 @@ nodes:
       If this is a re-run after a refusal, the last scoped gate said (empty means it never ran):
       {{nodes.scoped.output}}
       Trusted gate scripts under `vito/cezar/` read modules from the fork-point tree. Never make one import, source or name a file that your own change adds. Land the new module first, keep the old path working (for example a re-export), and repoint the gate in a follow-up change.
-      If the ticket needs no change at all, make no edits and end with the nochange verdict. Finish with a short what-was-done and how-to-verify note.
+      If the ticket needs no change at all, make no edits, write one line `commit <sha>` to tmp/nochange.proof naming a commit already on origin/main that satisfies the ticket, and end with the nochange verdict. Without that proof the verdict is refused. Finish with a short what-was-done and how-to-verify note.
     verdicts: [complete, continue, nochange]
 
   - id: iterations
@@ -63,7 +63,7 @@ nodes:
     max: 2
 
   - id: nochange
-    name: No change required (clean tree, no commit) - success, no PR
+    name: No change required (clean tree, no commit, proof commit on origin base) - success, no PR
     type: check
     command: 'bash tmp/trusted/vito/cezar/lib/ship.sh no-change'
 
