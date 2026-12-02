@@ -158,13 +158,14 @@ nodes:
     verdicts: [complete, continue]
     prompt: |
       Repair attempt {{nodes.repairs.iteration}} of {{nodes.repairs.max}}. A landing gate refused this ticket's commit.
-      Below are the latest outputs of the repairable gates; the whole-tree and coverage failures arrive as signature buckets, the full logs are tmp/wholetree-out.txt (the non-suite verify steps) and tmp/capture-out.txt (the whole suite). An empty section never ran; the failing gate is the one whose output ends with GATE-FAILED. Fix only that cause.
+      Below are the latest outputs of the repairable gates; the whole-tree and coverage failures arrive as signature buckets, the full logs are tmp/wholetree-out.txt (the non-suite verify steps) and tmp/capture-out.txt (the whole suite). An empty section never ran; the failing gate is the one whose output ends with GATE-FAILED. If the publish output below names a refused push, the pre-push gates refused the commit: fix the gate it names (the full log is tmp/push-out.txt; ignore an empty or older publish section). Fix only that cause.
       Amend the single commit (never add a second), re-run only the targeted `node --test <file>` suites for the failing cause (never `npm run verify` or a full suite). End complete when repaired, continue if you need another pass.
       shape: {{nodes.shape.output}}
       environment and failure signatures: {{nodes.repairctx.output}}
       covcapture: {{nodes.covcapture.output}}
       covscore: {{nodes.covscore.output}}
       freeids: {{nodes.freeids.output}}
+      publish: {{nodes.publish.output}}
 
   - id: fixiters
     name: Repair session iterations (1 run + 9 repeats)
@@ -175,6 +176,11 @@ nodes:
     name: Push the work branch and open a PR against the base unless one exists (never lands on base)
     type: check
     command: 'bash tmp/trusted/vito/cezar/lib/ship.sh publish'
+
+  - id: pushrepair
+    name: Push refused by the pre-push gates (the one push failure a repair session can fix)
+    type: check
+    command: 'bash tmp/trusted/vito/cezar/lib/ship.sh push-repairable'
 
   - id: landed
     type: end
@@ -246,7 +252,9 @@ edges:
   - { from: gateenv.fail, to: repairs }
   - { from: freeids.pass, to: publish }
   - { from: publish.pass, to: landed }
-  - { from: publish.fail, to: unpublished }
+  - { from: publish.fail, to: pushrepair }
+  - { from: pushrepair.pass, to: repairs }
+  - { from: pushrepair.fail, to: unpublished }
   - { from: freeids.fail, to: repairs }
   - { from: repairs.repeat, to: repairctx }
   - { from: repairctx.pass, to: fix }
