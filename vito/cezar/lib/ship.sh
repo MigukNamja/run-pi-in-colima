@@ -6,7 +6,7 @@ base="${base#origin/}"
 ticket_number() {
   local n="${CEZ_GITHUB_NUMBER:-}"
   [ -n "$n" ] || n="$(cat tmp/ticket.n 2>/dev/null)"
-  [ -n "$n" ] || { echo "ship: no ticket number"; exit 2; }
+  case "$n" in '' | 0 | *[!0-9]*) echo "ship: no valid ticket number"; exit 2 ;; esac
   printf '%s' "$n"
 }
 
@@ -16,9 +16,9 @@ where_found() {
   git fetch origin --quiet 2>/dev/null || echo "ship: fetch failed, remote checks may be stale"
   while read -r ref; do
     case "$ref" in
-      "refs/heads/$cur" | refs/remotes/origin/HEAD) continue ;;
+      "refs/heads/$cur" | "refs/remotes/origin/$cur" | refs/remotes/origin/HEAD) continue ;;
     esac
-    [ -n "$(git log "$ref" -n 1 --format=%h --grep="^#$n: " 2>/dev/null)" ] || continue
+    git log "$ref" --format=%s 2>/dev/null | grep -q "^#$n: " || continue
     case "$ref" in
       "refs/heads/$base") echo "in local $base" ;;
       "refs/remotes/origin/$base") echo "in remote $base" ;;
@@ -28,7 +28,7 @@ where_found() {
     return 0
   done < <(git for-each-ref --format='%(refname)' refs/heads refs/remotes)
   gh pr list --state open --limit 200 --json number,title,headRefName \
-    --jq ".[] | select((.title | startswith(\"#$n: \")) or (.headRefName | test(\"(^|[/-])$n\$\"))) | \"in open PR #\\(.number)\"" 2>/dev/null | head -n 1 | grep .
+    --jq ".[] | select((.title | startswith(\"#$n: \")) or (.headRefName | test(\"(^|[/-])$n([/-]|\$)\"))) | \"in open PR #\\(.number)\"" 2>/dev/null | head -n 1 | grep .
 }
 
 done_check() {
@@ -55,7 +55,7 @@ publish() {
   n="$(ticket_number)" || exit 2
   branch="$(git rev-parse --abbrev-ref HEAD)"
   [ "$(git rev-parse "origin/$branch" 2>/dev/null)" = "$(git rev-parse HEAD)" ] \
-    || git push -u origin "HEAD:refs/heads/$branch" || { echo "ship: push failed"; exit 1; }
+    || git push -u --force-with-lease="refs/heads/$branch" origin "HEAD:refs/heads/$branch" || { echo "ship: push failed"; exit 1; }
   open="$(gh pr list --state open --head "$branch" --json number --jq '.[0].number // empty')" \
     || { echo "ship: gh pr list failed"; exit 1; }
   if [ -n "$open" ]; then
