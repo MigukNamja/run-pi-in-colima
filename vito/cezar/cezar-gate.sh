@@ -11,7 +11,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "${CEZAR_ROOT:-$SCRIPT_DIR/../..}"
 
 usage() {
-  printf '%s\n' "usage: bash vito/cezar/cezar-gate.sh scoped|scoped-baseline|suite-baseline|wholetree|coverage-capture|coverage-score|preflight|errored|infra|load <step> start|end" >&2
+  printf '%s\n' "usage: bash vito/cezar/cezar-gate.sh cheap|scoped|scoped-baseline|suite-baseline|wholetree|coverage-capture|coverage-score|preflight|errored|infra|load <step> start|end" >&2
   exit 2
 }
 
@@ -26,14 +26,6 @@ trusted_src() {
 fork_point() {
   [ -s tmp/fork.sha ] || gate_die 2 "cezar-gate: tmp/fork.sha is missing; the deps check writes it"
   cat tmp/fork.sha
-}
-
-gate_steps() {
-  node -p 'JSON.parse(require("fs").readFileSync("package.json","utf8")).scripts.gate.split(/ --only /).slice(1).map((x) => x.split(" ")[0]).join("\n")' 2>/dev/null
-}
-
-verify_steps() {
-  bash .github/scripts/verify-local.sh --list 2>/dev/null | awk '{print $1}'
 }
 
 gate_tmp() {
@@ -65,9 +57,10 @@ require_gate_tmp() {
 }
 
 gate_cleanup() {
-  gate_failure_record "$?"
+  local rc="$?"
   [ -z "${LOAD_STEP:-}" ] || load_sample "$LOAD_STEP" end || true
   LOAD_STEP=""
+  gate_failure_record "$rc"
   [ "${GATE_OWNS_TMP:-0}" = 1 ] && [ -z "${CEZAR_GATE_TMP:-}" ] && [ -n "${CEZAR_GATE_TMP_RESOLVED:-}" ] && rm -rf "$CEZAR_GATE_TMP_RESOLVED"
   return 0
 }
@@ -122,26 +115,29 @@ scoped_step() {
     printf '%s\n' "step $step was already failing at the fork point; not counted"
     return 0
   fi
-  gate_finding "step $step failed" || true
+  gate_finding "step $step failed: $(first_reason_line "$out")" || true
   return 1
 }
 
-scoped() {
+run_scoped_steps() {
   local base step failed=0
   arm_marker
   require_gate_tmp
   preflight
   base="$(fork_point)"
   [ -f tmp/step-baseline.txt ] || gate_die 2 "cezar-gate: tmp/step-baseline.txt is missing; the baseline check writes it"
-  for step in $(verify_steps); do
-    [ "$step" = suite ] && continue
+  for step in "$@"; do
     scoped_step "$step" "$base" || failed=1
   done
   return "$failed"
 }
 
-titles() {
-  grep -aE '^ *not ok ' "$1" | sed -E 's/^ *not ok [0-9]+ - //' | sort -u
+cheap() {
+  run_scoped_steps $CEZAR_CHEAP_STEPS
+}
+
+scoped() {
+  run_scoped_steps $(verify_steps | grep -vx suite)
 }
 
 steps_new_failing() {
@@ -183,10 +179,6 @@ collect_tap() {
   cat "$2" >> "$tap"
 }
 
-has_domain_summary() {
-  grep -aEq '[0-9]+ domain suites passed, 0 failed, 0 could not run' "$1"
-}
-
 suite_baseline() {
   arm_marker
   require_gate_tmp
@@ -221,15 +213,8 @@ wholetree() {
   abort_on_deadline wholetree "$(cat tmp/wholetree-out.txt)"
   bad="$(steps_new_failing)"
   if [ -n "$bad" ] && wholetree_flaky_only; then bad=""; fi
-  [ -z "$bad" ] || { gate_finding "steps failed:$bad"; return 1; }
+  [ -z "$bad" ] || { gate_finding "steps failed:$bad: $(first_reason_line "$(cat tmp/wholetree-out.txt)")"; return 1; }
   return 0
-}
-
-repo_state() {
-  git config --get core.bare || true
-  git config --get core.worktree || true
-  git rev-parse HEAD || true
-  git symbolic-ref -q HEAD || true
 }
 
 capture_judge() {
@@ -287,6 +272,7 @@ trap gate_cleanup EXIT
 case "${1:-}" in preflight|errored|infra|load|"") ;; *) gate_failure_begin "$1"; LOAD_STEP="$1"; load_sample "$1" start || true ;; esac
 case "${1:-}" in
   load) [ "$#" -eq 3 ] || usage; load_sample "$2" "$3" ;;
+  cheap) cheap ;;
   scoped) scoped ;;
   scoped-baseline) scoped_baseline ;;
   suite-baseline) suite_baseline ;;
