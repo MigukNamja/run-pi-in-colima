@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { scratchBase } from "../harness/lib/nonrepodir.mjs";
 import { candidateList, canExec, chooseScratch, execBase, inRepo, leakLine, makeSuiteTmp, reapSuiteTmp } from "../.github/scripts/suite-tmpdir.mjs";
 
 test("reapSuiteTmp removes the private dir and names what tests left in it", () => {
@@ -49,7 +50,7 @@ test("execBase skips a base that cannot run programs and keeps the first that ca
 });
 
 test("inRepo rejects a .git directory and a worktree .git file alike", () => {
-  const root = mkdtempSync(join(tmpdir(), "suitetmp-inrepo-"));
+  const root = mkdtempSync(join(scratchBase(), "suitetmp-inrepo-"));
   try {
     mkdirSync(join(root, "a", ".git"), { recursive: true });
     mkdirSync(join(root, "a", "deep"), { recursive: true });
