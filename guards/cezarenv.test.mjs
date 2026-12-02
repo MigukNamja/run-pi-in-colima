@@ -15,6 +15,14 @@ test("cleanEnv drops every CEZAR_ variable and keeps the rest and the extras", (
   assert.equal(env.PATH, process.env.PATH);
 });
 
+test("cleanEnv drops the run's CEZ_ variables, so a gate under test never writes into the real run log", () => {
+  process.env.CEZ_WORKTREE = "/w";
+  process.env.CEZ_RUN_ID = "r";
+  const env = cleanEnv();
+  assert.equal(env.CEZ_WORKTREE, undefined);
+  assert.equal(env.CEZ_RUN_ID, undefined);
+});
+
 test("cleanEnv points the slot queue at a private directory, so a suite never queues behind the host's real runs", () => {
   const env = cleanEnv();
   assert.ok(env.CEZAR_SLOT_DIR && !env.CEZAR_SLOT_DIR.endsWith("/cezar-slots"));

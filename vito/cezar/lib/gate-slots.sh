@@ -43,6 +43,7 @@ slot_try() {
     exec {fd}>>"$dir/slot.$i" || continue
     if flock -n "$fd"; then
       SLOT_INDEX="$i"
+      export CEZAR_SLOT_HELD="$dir:$i:$$"
       printf '%s\n' "$$" > "$dir/slot.$i"
       return 0
     fi
@@ -51,9 +52,33 @@ slot_try() {
   return 1
 }
 
+slot_nap() {
+  read -r -t "${CEZAR_SLOT_POLL:-2}" <> <(:) || true
+}
+
+slot_holder_pids() {
+  local f
+  for f in "$1"/slot.*; do
+    [ -s "$f" ] && printf '%s ' "$(head -n 1 "$f")"
+  done
+}
+
+slot_held_by_ancestor() {
+  local held="${CEZAR_SLOT_HELD:-}" pid
+  [ -n "$held" ] || return 1
+  pid="${held##*:}"
+  case "$pid" in ''|*[!0-9]*) return 1 ;; esac
+  kill -0 "$pid" 2>/dev/null
+}
+
 slot_acquire() {
   [ -z "${SLOT_INDEX:-}" ] || return 0
-  local dir count start now announced=0
+  if slot_held_by_ancestor; then
+    printf '%s\n' "slot: running inside the slot held by ${CEZAR_SLOT_HELD}"
+    return 0
+  fi
+  local dir count start now announced=0 max
+  max="${CEZAR_SLOT_MAX_WAIT:-3600}"
   dir="$(slot_dir)" || { printf '%s\n' "slot: no writable slot directory; running without admission" >&2; return 0; }
   start="$(date +%s)"
   while :; do
@@ -63,7 +88,11 @@ slot_acquire() {
       printf '%s\n' "slot: queued, all $count suite slots busy (dir $dir)"
       announced=1
     fi
-    sleep "${CEZAR_SLOT_POLL:-2}"
+    if [ "$(( $(date +%s) - start ))" -ge "$max" ]; then
+      printf '%s\n' "slot: gave up after ${max}s waiting; all $count slots busy in $dir, held by pid $(slot_holder_pids "$dir")" >&2
+      exit 75
+    fi
+    slot_nap
   done
   now="$(date +%s)"
   SLOT_COUNT="$count"
