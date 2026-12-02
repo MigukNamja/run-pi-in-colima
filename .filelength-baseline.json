@@ -1,5 +1,5 @@
 {
-  "total": 9930,
+  "total": 9248,
   ".github/scripts/test/assertions.test.mjs": 401,
   ".github/scripts/test/citestjob.test.mjs": 314,
   ".github/scripts/test/reachability.test.mjs": 331,
@@ -9,7 +9,6 @@
   "bin/lib/test/afklog.test.mjs": 457,
   "bin/lib/test/afkreport.test.mjs": 650,
   "bin/lib/test/nodedeps.test.mjs": 317,
-  "bin/lib/test/providerkeys.test.mjs": 682,
   "bin/lib/test/secretgate.test.mjs": 304,
   "bin/lib/test/storebootstrap.test.mjs": 314,
   "guards/gatesmap.test.mjs": 354,
