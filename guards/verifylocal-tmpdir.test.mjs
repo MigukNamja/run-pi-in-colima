@@ -5,19 +5,37 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { cleanEnv } from "./cezarenv.mjs";
+import { inRepo } from "../.github/scripts/suite-tmpdir.mjs";
 import { cpTree } from "../harness/lib/cptree.mjs";
-import { resolveExecBase } from "../.github/scripts/suite-tmpdir.mjs";
 
 const GATE = "vito/cezar/cezar-gate.sh";
-const noexecTmp = (dir) => !dir.startsWith("/tmp");
 
-test("resolveExecBase skips a candidate that cannot execute and one that is too small", () => {
-  const got = resolveExecBase({ candidates: ["/tmp", "/small", "/good"], probe: noexecTmp, free: (d) => (d === "/small" ? 1 : 1e9), minKb: 100 });
-  assert.equal(got, "/good");
+const resolveFrom = (env) => spawnSync(process.execPath, [".github/scripts/suite-tmpdir.mjs", "--resolve"], { encoding: "utf8", env });
+
+test("the resolver CLI with TMPDIR unset prints a directory outside every repo and logs its choice", () => {
+  const env = { ...process.env };
+  delete env.TMPDIR;
+  const r = resolveFrom(env);
+  assert.equal(r.status, 0, r.stderr);
+  const dir = r.stdout.split("\n")[0];
+  assert.ok(existsSync(dir));
+  assert.equal(inRepo(dir), false, dir);
+  assert.match(r.stderr, /suite-tmpdir: chosen /);
 });
 
-test("resolveExecBase fails closed with null when nothing passes", () => {
-  assert.equal(resolveExecBase({ candidates: ["/tmp", "/x"], probe: () => false }), null);
+test("resolve_tmpdir appends the decision log to tmp/gate-scratch.log", () => {
+  const root = mkdtempSync(join(tmpdir(), "vltmp-log-"));
+  try {
+    const env = { ...process.env };
+    delete env.TMPDIR;
+    const sh = `source .github/scripts/verifylocallib/tmpdir.sh; VL_DIR=$PWD/.github/scripts; ROOT=${root}; resolve_tmpdir; echo "$TMPDIR|$GIT_CEILING_DIRECTORIES"`;
+    const r = spawnSync("bash", ["-c", sh], { encoding: "utf8", env });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(readFileSync(join(root, "tmp/gate-scratch.log"), "utf8"), /suite-tmpdir: chosen /);
+    assert.match(r.stdout, /^[^|]+\|\n$/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("verify-local with TMPDIR unset exports an executable roomy TMPDIR to its steps", () => {
@@ -28,12 +46,13 @@ test("verify-local with TMPDIR unset exports an executable roomy TMPDIR to its s
   assert.ok(existsSync(r.stdout.trim()), r.stdout);
 });
 
-test("verify-local with no usable temp directory exits 75 and writes the marker", () => {
+test("verify-local exits 75 and writes the marker when the resolver finds nowhere that can run programs and writes the marker", () => {
   const root = mkdtempSync(join(tmpdir(), "vltmp-"));
   try {
     spawnSync("git", ["init", "-q"], { cwd: root });
     cpTree(".github/scripts", join(root, ".github/scripts"));
-    const r = spawnSync("bash", [".github/scripts/verify-local.sh", "--only", "soft"], { cwd: root, encoding: "utf8", env: { ...process.env, VERIFY_TMP_MIN_KB: "999999999999999" } });
+    writeFileSync(join(root, ".github/scripts/suite-tmpdir.mjs"), "process.exit(75);\n");
+    const r = spawnSync("bash", [".github/scripts/verify-local.sh", "--only", "soft"], { cwd: root, encoding: "utf8", env: process.env });
     assert.equal(r.status, 75, r.stdout + r.stderr);
     assert.match(r.stderr, /ENVIRONMENT FAILURE/);
     assert.ok(existsSync(join(root, "tmp/environment-failure")));
@@ -74,4 +93,19 @@ test("a nested gate never removes the outer gate's scratch directory", () => {
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.ok(existsSync(outer));
   rmSync(outer, { recursive: true, force: true });
+});
+
+test("resolve_tmpdir exports GIT_CEILING_DIRECTORIES only when the resolver reports it, and netguard keeps it", () => {
+  const root = mkdtempSync(join(tmpdir(), "vltmp-ceil-"));
+  try {
+    mkdirSync(join(root, "s"));
+    writeFileSync(join(root, "s/suite-tmpdir.mjs"), 'console.log("/x/tmp");console.log("GIT_CEILING_DIRECTORIES=/the/repo");\n');
+    const sh = `source .github/scripts/verifylocallib/tmpdir.sh; VL_DIR=${root}/s; ROOT=${root}; resolve_tmpdir; echo "$TMPDIR|$GIT_CEILING_DIRECTORIES"`;
+    const r = spawnSync("bash", ["-c", sh], { encoding: "utf8", env: process.env });
+    assert.equal(r.stdout.trim(), "/x/tmp|/the/repo");
+    const g = spawnSync(process.execPath, ["-r", "./harness/lib/netguard.cjs", "-p", "process.env.GIT_CEILING_DIRECTORIES"], { encoding: "utf8", env: { ...process.env, GIT_CEILING_DIRECTORIES: "/the/repo" } });
+    assert.equal(g.stdout.trim(), "/the/repo", g.stderr);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

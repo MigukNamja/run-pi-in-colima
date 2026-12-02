@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { canExec, execBase, leakLine, makeSuiteTmp, reapSuiteTmp } from "../.github/scripts/suite-tmpdir.mjs";
+import { candidateList, canExec, chooseScratch, execBase, inRepo, leakLine, makeSuiteTmp, reapSuiteTmp } from "../.github/scripts/suite-tmpdir.mjs";
 
 test("reapSuiteTmp removes the private dir and names what tests left in it", () => {
   const base = mkdtempSync(join(tmpdir(), "suitetmp-base-"));
@@ -39,10 +39,68 @@ test("a suite run leaves no litter in the parent TMPDIR", () => {
   }
 });
 
+const pick = (over = {}) => chooseScratch({ candidates: ["/a", "/b"], probe: () => true, free: () => 1e9, minKb: 100, inside: () => false, exists: () => true, repoTmp: "/repo/tmp", repoRoot: "/repo", ...over });
+
 test("execBase skips a base that cannot run programs and keeps the first that can", () => {
   const probe = (dir) => dir !== "/noexec";
-  assert.equal(execBase({ candidates: ["/noexec", undefined, "/repo/tmp", "/other"], probe }), "/repo/tmp");
-  assert.equal(execBase({ candidates: ["/ok", "/repo/tmp"], probe }), "/ok");
+  const base = { inside: () => false, probe };
+  assert.equal(execBase({ ...base, candidates: ["/noexec", "/other", "/last"] }), "/other");
+  assert.equal(execBase({ ...base, candidates: ["/ok", "/other"] }), "/ok");
+});
+
+test("inRepo rejects a .git directory and a worktree .git file alike", () => {
+  const root = mkdtempSync(join(tmpdir(), "suitetmp-inrepo-"));
+  try {
+    mkdirSync(join(root, "a", ".git"), { recursive: true });
+    mkdirSync(join(root, "a", "deep"), { recursive: true });
+    mkdirSync(join(root, "b", "deep"), { recursive: true });
+    writeFileSync(join(root, "b", ".git"), "gitdir: /x\n");
+    mkdirSync(join(root, "c"));
+    assert.equal(inRepo(join(root, "a", "deep")), true);
+    assert.equal(inRepo(join(root, "b", "deep", "missing")), true);
+    assert.equal(inRepo(join(root, "c")), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("candidateList keeps the documented order and drops blanks and duplicates", () => {
+  const env = { TMPDIR: "/t", CEZAR_GATE_SCRATCH: "/g", XDG_CACHE_HOME: "/x", HOME: "/h" };
+  assert.deepEqual(candidateList({ env, home: "/h", osTmp: "/t", name: "n" }), ["/t", "/g", "/x/cezar-gate/n", "/h/.cache/cezar-gate/n", "/state/tmp", "/h/tmp/cezar-gate/n"]);
+  assert.deepEqual(candidateList({ env: {}, home: undefined, osTmp: "/o", name: "n" }), ["/o", "/state/tmp"]);
+});
+
+test("chooseScratch skips in-repo, noexec, missing and low-space candidates with their reasons", () => {
+  const got = pick({
+    candidates: ["/inrepo", "/noexec", "/gone", "/small", "/good"],
+    inside: (d) => d === "/inrepo",
+    probe: (d) => d === "/small" || d === "/good",
+    exists: (d) => d !== "/gone",
+    free: (d) => (d === "/small" ? 5 : 1e9),
+  });
+  assert.equal(got.dir, "/good");
+  assert.equal(got.ceiling, null);
+  assert.deepEqual(got.log, ["skip /inrepo: in-repo", "skip /noexec: noexec", "skip /gone: missing", "skip /small: low-space (5KB < 100KB)", "chosen /good"]);
+});
+
+test("chooseScratch takes the largest roomy-enough executable candidate and warns when none has the space", () => {
+  const got = pick({ free: (d) => ({ "/a": 10, "/b": 50 })[d] });
+  assert.equal(got.dir, "/b");
+  assert.match(got.warn, /no candidate has 100KB free/);
+});
+
+test("chooseScratch falls to the repo tmp and reports the ceiling only when nothing outside a repo can run programs", () => {
+  const got = pick({ inside: () => true });
+  assert.equal(got.dir, "/repo/tmp");
+  assert.equal(got.ceiling, "/repo");
+  assert.match(got.warn, /GIT_CEILING_DIRECTORIES must be \/repo/);
+  assert.equal(pick().ceiling, null);
+});
+
+test("chooseScratch fails with no directory only when nothing at all can run programs", () => {
+  const got = pick({ probe: () => false });
+  assert.equal(got.dir, null);
+  assert.equal(execBase({ candidates: ["/a"], probe: () => false, inside: () => false, repoTmp: "/r" }), tmpdir());
 });
 
 test("canExec is true for a real writable folder and false for a missing parent", () => {
