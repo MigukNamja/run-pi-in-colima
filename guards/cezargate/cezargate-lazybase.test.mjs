@@ -40,8 +40,10 @@ function fixture(suiteGuard) {
   return root;
 }
 
-function capture(root) {
-  const env = { ...cleanEnv(), CEZAR_GATE_TMP: join(root, "scratch"), CEZAR_GATE_TMP_RESOLVED: "" };
+function capture(root, extra = {}) {
+  const busy = join(root, "busy-loadavg");
+  writeFileSync(busy, "9.00 9.00 9.00 1/100 1\n");
+  const env = { ...cleanEnv({ CEZAR_SLOTS: "1", CEZAR_LOADAVG_FILE: busy, CEZAR_SLOT_MAX_WAIT: "20", CEZAR_SLOT_POLL: "0.1", ...extra }), CEZAR_GATE_TMP: join(root, "scratch"), CEZAR_GATE_TMP_RESOLVED: "" };
   return spawnSync("bash", ["vito/cezar/cezar-gate.sh", "coverage-capture"], { cwd: root, encoding: "utf8", env });
 }
 
@@ -79,4 +81,21 @@ test("attribution: a failure that repeats and is absent at the fork point, inclu
 test("the workflow no longer runs the suite baseline up front", () => {
   const yaml = readFileSync("vito/cezar/afk-ticket.yaml", "utf8");
   assert.ok(!/cezar-gate\.sh suite-baseline/.test(yaml));
+});
+
+test("one slot: the lazy baseline runs inside the slot its parent gate holds instead of queueing for it", () => {
+  const root = fixture(FAILING("old"));
+  const r = capture(root);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(readFileSync(join(root, "tmp/lazy-baseline-out.txt"), "utf8"), /running inside the slot held by/);
+  assert.doesNotMatch(r.stdout + r.stderr, /gave up after/);
+});
+
+test("a starved slot queue exits 75 within CEZAR_SLOT_MAX_WAIT naming the slot dir and the holder", () => {
+  const root = fixture(FAILING("old"));
+  const dir = join(root, "held-slots");
+  mkdirSync(dir);
+  const holder = spawnSync("bash", ["-c", `. vito/cezar/lib/gate-slots.sh; CEZAR_SLOT_DIR="${dir}" slot_acquire >/dev/null; env -u CEZAR_SLOT_HELD bash -c 'CEZAR_SLOT_MAX_WAIT=1 CEZAR_SLOT_DIR="${dir}" bash vito/cezar/cezar-gate.sh coverage-capture; echo rc=$?'`], { cwd: root, encoding: "utf8", env: cleanEnv({ CEZAR_SLOTS: "1", CEZAR_SLOT_POLL: "0.1" }) });
+  assert.match(holder.stdout + holder.stderr, /rc=75/);
+  assert.match(holder.stdout + holder.stderr, new RegExp(`gave up after 1s.*${dir}`));
 });

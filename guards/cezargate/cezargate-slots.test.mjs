@@ -64,3 +64,34 @@ test("the slot count follows the load average, not the cpu count alone", () => {
   assert.equal(at(idle), "3");
   assert.equal(at(busy), "1");
 });
+
+test("a child inside a held slot does not queue for it, even at a count of 1", () => {
+  const dir = mkdtempSync(join(tmpdir(), "slots-"));
+  const r = run(dir, 'slot_acquire >/dev/null; bash -c ". \"' + LIB + '\"; slot_acquire; echo rc=$?"', { CEZAR_SLOTS: "1", CEZAR_SLOT_MAX_WAIT: "3" });
+  assert.match(r.stdout, /running inside the slot held by .*:0:\d+/);
+  assert.match(r.stdout, /rc=0/);
+});
+
+test("a dead holder's marker does not bypass the queue", () => {
+  const dir = mkdtempSync(join(tmpdir(), "slots-"));
+  const r = run(dir, "slot_acquire", { CEZAR_SLOTS: "1", CEZAR_SLOT_HELD: `${dir}:0:999999` });
+  assert.match(r.stdout, /acquired slot 0 of 1/);
+});
+
+test("a wait past CEZAR_SLOT_MAX_WAIT exits 75 naming the slot dir and the holder pid", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "slots-"));
+  const held = runAsync(dir, "slot_acquire; sleep 5", { CEZAR_SLOTS: "1" });
+  await new Promise((r) => setTimeout(r, 500));
+  const t = Date.now();
+  const r = run(dir, "slot_acquire", { CEZAR_SLOTS: "1", CEZAR_SLOT_MAX_WAIT: "1" });
+  held.p.kill("SIGKILL");
+  assert.equal(r.status, 75);
+  assert.ok(Date.now() - t < 4000);
+  assert.match(r.stderr, new RegExp(`gave up after 1s.*${dir}.*pid \\d+`));
+});
+
+test("the poll spawns no sleep process", () => {
+  const dir = mkdtempSync(join(tmpdir(), "slots-"));
+  const r = run(dir, "PATH=/nonexistent; slot_nap", { CEZAR_SLOT_POLL: "0.1" });
+  assert.equal(r.status, 0, r.stderr);
+});
