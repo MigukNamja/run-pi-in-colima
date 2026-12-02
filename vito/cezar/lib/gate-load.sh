@@ -81,7 +81,7 @@ abort_on_infra() {
 }
 
 gate_infra_abandoned() {
-  [ -f "$INFRA_MARKER" ] || return 1
+  [ -f "$INFRA_MARKER" ] || { echo "not infra: no infra-abandoned marker, the gate did not exhaust its requeues"; return 1; }
   echo "infra-abandoned, not a code failure the repair agent can fix:"
   cat "$INFRA_MARKER"
 }

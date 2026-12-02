@@ -19,6 +19,7 @@ nodes:
     name: Ticket already done (merged into origin base, or open PR against base) - success, nothing to do
     type: check
     command: 'bash "$PWD/vito/cezar/lib/ship.sh" done-check'
+    decision: true
 
   - id: deps
     name: Install
@@ -43,6 +44,8 @@ nodes:
       A failing suite title is yours unless it also fails at the fork point; the gate checks that lazily, only after a failure, so run the suites you touch and fix what fails. Do not commit yet; if a commit already exists on this branch (a retry), amend it, so the branch keeps exactly one commit.
       If this is a re-run after a refusal, the last scoped gate said (empty means it never ran):
       {{nodes.scoped.output}}
+      The cheap pre-review gate said (empty means it passed or never ran):
+      {{nodes.cheap.output}}
       Trusted gate scripts under `vito/cezar/` read modules from the fork-point tree. Never make one import, source or name a file that your own change adds. Land the new module first, keep the old path working (for example a re-export), and repoint the gate in a follow-up change.
       If the ticket needs no change at all, make no edits, write one line `commit <sha>` to tmp/nochange.proof naming a commit already on origin/main that satisfies the ticket, and end with the nochange verdict. Without that proof the verdict is refused. Finish with a short what-was-done and how-to-verify note.
     verdicts: [complete, continue, nochange]
@@ -67,6 +70,11 @@ nodes:
     type: check
     command: 'bash tmp/trusted/vito/cezar/lib/ship.sh no-change'
 
+  - id: cheap
+    name: Deterministic cheap gates on the working tree before review and commit (the same list scoped runs)
+    type: check
+    command: 'CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh cheap'
+
   - id: review
     name: code-review skill (advisor, not a gate)
     type: agent
@@ -90,21 +98,25 @@ nodes:
     name: Gate error or environment failure at scoped (not a finding)
     type: check
     command: 'CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh errored'
+    decision: true
 
   - id: infrascoped
     name: Infra-abandoned at scoped (timeouts under CPU contention exhausted the requeues)
     type: check
     command: 'CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh infra'
+    decision: true
 
   - id: infragate
     name: Infra-abandoned at wholetree, covcapture or covscore (timeouts under CPU contention exhausted the requeues)
     type: check
     command: 'CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh infra'
+    decision: true
 
   - id: gateenv
     name: Gate error or environment failure at wholetree, covcapture or covscore (not a finding)
     type: check
     command: 'CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh errored'
+    decision: true
 
   - id: repairs
     name: Repair budget (REPAIR_BUDGET = 2)
@@ -214,7 +226,9 @@ edges:
   - { from: deps.fail, to: abandoned }
   - { from: baseline.pass, to: implement }
   - { from: baseline.fail, to: abandoned }
-  - { from: implement.complete, to: review }
+  - { from: implement.complete, to: cheap }
+  - { from: cheap.pass, to: review }
+  - { from: cheap.fail, to: envfail }
   - { from: implement.continue, to: iterations }
   - { from: implement.nochange, to: nochange }
   - { from: nochange.pass, to: landed }

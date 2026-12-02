@@ -31,7 +31,7 @@ done_check() {
     0) echo "ship: ticket #$n already done, $found; nothing to do"; exit 0 ;;
     2) exit 2 ;;
   esac
-  echo "ship: ticket #$n is neither merged into origin/$base nor in an open PR against $base"
+  echo "not done: no merge into origin/$base and no open PR against $base for #$n"
   exit 1
 }
 
