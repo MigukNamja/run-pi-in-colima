@@ -4,8 +4,8 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { cleanEnv } from "./cezarenv.mjs";
-import { cpTree } from "../harness/lib/cptree.mjs";
+import { cleanEnv } from "../cezarenv.mjs";
+import { cpTree } from "../../harness/lib/cptree.mjs";
 
 function fixture(verifyBody, loadavg) {
   const root = mkdtempSync(join(tmpdir(), "cezargate-infra-"));

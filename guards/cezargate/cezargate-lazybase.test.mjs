@@ -4,8 +4,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { cleanEnv } from "./cezarenv.mjs";
-import { cpTree } from "../harness/lib/cptree.mjs";
+import { cleanEnv } from "../cezarenv.mjs";
+import { cpTree } from "../../harness/lib/cptree.mjs";
 
 const TAP = (title) => `ok 1 - a\\nnot ok 2 - ${title}\\n1..2\\n# tests 2\\n# pass 1\\n# fail 1\\n# cancelled 0\\n`;
 const FAILING = (title) => `process.stdout.write("${TAP(title)}");\nprocess.exit(1);\n`;

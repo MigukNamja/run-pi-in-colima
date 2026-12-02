@@ -4,8 +4,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { cleanEnv } from "./cezarenv.mjs";
-import { cpTree } from "../harness/lib/cptree.mjs";
+import { cleanEnv } from "../cezarenv.mjs";
+import { cpTree } from "../../harness/lib/cptree.mjs";
 
 const OK = "ok 1 - x\\n1..1\\n# tests 1\\n# pass 1\\n# fail 0\\n# cancelled 0\\n";
 const GUARD = `import { appendFileSync } from "node:fs";

@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { cpTree } from "../../../harness/lib/cptree.mjs";
+import { cpTree } from "../../../../harness/lib/cptree.mjs";
 
-export const repoPath = (...parts) => resolve(import.meta.dirname, "..", "..", "..", ...parts);
+export const repoPath = (...parts) => resolve(import.meta.dirname, "..", "..", "..", "..", ...parts);
 export const LIB = repoPath("bin", "lib", "afksync.sh");
 export const AWKLOG = repoPath("bin", "lib", "afklog.awk");
 export const REPORT = repoPath("bin", "lib", "afkreport.sh");
