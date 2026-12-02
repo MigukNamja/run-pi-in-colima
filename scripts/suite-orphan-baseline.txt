@@ -4,7 +4,7 @@
 .github/scripts/test/verifylocal-depsguards.test.mjs
 afk-run/test/afkqueue/afkqueue-baselineunknown.test.mjs
 bin/lib/slice/tpl/test/holdscript.test.mjs
-bin/lib/test/afkreport.test.mjs
+bin/lib/test/afkreport/afkreport-banner.test.mjs
 bin/lib/test/afkrunlog.test.mjs
 bin/lib/test/afkrunlogawk.test.mjs
 bin/lib/test/afkrunlogdrain.test.mjs
