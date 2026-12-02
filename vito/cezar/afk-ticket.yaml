@@ -1,6 +1,6 @@
 version: 2
 name: afk-ticket
-description: One AFK ticket - baseline, implement, scoped verify, code-review, commit, landing gates, bounded repair. Merge is Cezar's.
+description: One AFK ticket - baseline, implement, scoped verify, code-review, commit, landing gates, bounded repair, PR. Stops short of landing on the base.
 nodes:
   - id: start
     type: start
@@ -13,7 +13,12 @@ nodes:
   - id: ticket
     name: Fetch the ticket text to tmp/ticket.md
     type: check
-    command: 'n="${CEZ_GITHUB_NUMBER:-}"; [ -n "$n" ] || n=$(awk "/^## Goal/{f=1;next} f&&/^##/{exit} f&&NF{print;exit}" "$CEZ_WORKTREE/../../runs/$CEZ_RUN_ID.handoff.md" 2>/dev/null | tr -d "[:space:]" | grep -xE "#?[0-9]+|.*/issues/[0-9]+" | grep -oE "[0-9]+$"); [ -n "$n" ] || { echo "ticket: no ticket number (CEZ_GITHUB_NUMBER is unset and the task goal is not #<n>, <n> or an issue URL), refusing to run on nothing"; exit 2; }; mkdir -p tmp && gh issue view "$n" --json title,body,comments --jq ''"# " + .title + "\n\n" + .body + ([.comments[].body | "\n\n---\n\n" + .] | join(""))'' > tmp/ticket.md 2> tmp/ticket.err || { echo "ticket $n: gh issue view failed:"; tail -n 40 tmp/ticket.err; rm -f tmp/ticket.md; exit 2; }; [ -s tmp/ticket.md ] || { rm -f tmp/ticket.md; echo "ticket $n: could not fetch its text, refusing to run on nothing"; exit 2; }'
+    command: 'n="${CEZ_GITHUB_NUMBER:-}"; [ -n "$n" ] || n=$(awk "/^## Goal/{f=1;next} f&&/^##/{exit} f&&NF{print;exit}" "$CEZ_WORKTREE/../../runs/$CEZ_RUN_ID.handoff.md" 2>/dev/null | tr -d "[:space:]" | grep -xE "#?[0-9]+|.*/issues/[0-9]+" | grep -oE "[0-9]+$"); [ -n "$n" ] || { echo "ticket: no ticket number (CEZ_GITHUB_NUMBER is unset and the task goal is not #<n>, <n> or an issue URL), refusing to run on nothing"; exit 2; }; mkdir -p tmp && gh issue view "$n" --json title,body,comments --jq ''"# " + .title + "\n\n" + .body + ([.comments[].body | "\n\n---\n\n" + .] | join(""))'' > tmp/ticket.md 2> tmp/ticket.err || { echo "ticket $n: gh issue view failed:"; tail -n 40 tmp/ticket.err; rm -f tmp/ticket.md; exit 2; }; [ -s tmp/ticket.md ] || { rm -f tmp/ticket.md; echo "ticket $n: could not fetch its text, refusing to run on nothing"; exit 2; }; echo "$n" > tmp/ticket.n'
+
+  - id: alreadydone
+    name: Ticket already done (open PR, local or remote branch, local or remote base) - success, nothing to do
+    type: check
+    command: 'bash "$PWD/vito/cezar/lib/ship.sh" done-check'
 
   - id: deps
     name: Install
@@ -39,8 +44,8 @@ nodes:
       If this is a re-run after a refusal, the last scoped gate said (empty means it never ran):
       {{nodes.scoped.output}}
       Trusted gate scripts under `vito/cezar/` read modules from the fork-point tree. Never make one import, source or name a file that your own change adds. Land the new module first, keep the old path working (for example a re-export), and repoint the gate in a follow-up change.
-      Finish with a short what-was-done and how-to-verify note.
-    verdicts: [complete, continue]
+      If the ticket needs no change at all, make no edits and end with the nochange verdict. Finish with a short what-was-done and how-to-verify note.
+    verdicts: [complete, continue, nochange]
 
   - id: iterations
     name: Session iterations (maxIterations = 10, so 1 run + 9 repeats)
@@ -56,6 +61,11 @@ nodes:
     name: Session retries
     type: loop
     max: 2
+
+  - id: nochange
+    name: No change required (clean tree, no commit) - success, no PR
+    type: check
+    command: 'bash tmp/trusted/vito/cezar/lib/ship.sh no-change'
 
   - id: review
     name: code-review skill (advisor, not a gate)
@@ -161,9 +171,18 @@ nodes:
     type: loop
     max: 9
 
+  - id: publish
+    name: Push the work branch and open a PR against the base unless one exists (never lands on base)
+    type: check
+    command: 'bash tmp/trusted/vito/cezar/lib/ship.sh publish'
+
   - id: landed
     type: end
     status: success
+  - id: unpublished
+    name: Gates green but the push or PR creation failed (relaunch finds the branch or PR)
+    type: end
+    status: failed
   - id: environment
     name: Gate error or environment failure, not a repair failure
     type: end
@@ -181,7 +200,9 @@ edges:
   - { from: start.next, to: identity }
   - { from: identity.pass, to: ticket }
   - { from: identity.fail, to: abandoned }
-  - { from: ticket.pass, to: deps }
+  - { from: ticket.pass, to: alreadydone }
+  - { from: alreadydone.pass, to: landed }
+  - { from: alreadydone.fail, to: deps }
   - { from: deps.pass, to: baseline }
   - { from: ticket.fail, to: abandoned }
   - { from: deps.fail, to: abandoned }
@@ -189,6 +210,9 @@ edges:
   - { from: baseline.fail, to: abandoned }
   - { from: implement.complete, to: review }
   - { from: implement.continue, to: iterations }
+  - { from: implement.nochange, to: nochange }
+  - { from: nochange.pass, to: landed }
+  - { from: nochange.fail, to: review }
   - { from: iterations.repeat, to: implement }
   - { from: iterations.exhausted, to: review }
   - { from: implement.failed, to: retries }
@@ -220,7 +244,9 @@ edges:
   - { from: infragate.fail, to: gateenv }
   - { from: gateenv.pass, to: environment }
   - { from: gateenv.fail, to: repairs }
-  - { from: freeids.pass, to: landed }
+  - { from: freeids.pass, to: publish }
+  - { from: publish.pass, to: landed }
+  - { from: publish.fail, to: unpublished }
   - { from: freeids.fail, to: repairs }
   - { from: repairs.repeat, to: repairctx }
   - { from: repairctx.pass, to: fix }
