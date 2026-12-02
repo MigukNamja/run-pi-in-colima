@@ -4,8 +4,8 @@ import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { cleanEnv } from "./cezarenv.mjs";
-import { parseRun, table, total } from "../vito/cezar/steptimes.mjs";
+import { cleanEnv } from "../cezarenv.mjs";
+import { parseRun, table, total } from "../../vito/cezar/steptimes.mjs";
 
 const LIB = join(process.cwd(), "vito/cezar/lib/gate-load.sh");
 const GATE = join(process.cwd(), "vito/cezar/cezar-gate.sh");

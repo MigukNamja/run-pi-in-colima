@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
-import { cleanEnv } from "./cezarenv.mjs";
+import { cleanEnv } from "../cezarenv.mjs";
 
 const LIB = join(process.cwd(), "vito/cezar/lib/gate-slots.sh");
 

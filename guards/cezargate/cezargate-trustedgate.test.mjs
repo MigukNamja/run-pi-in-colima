@@ -4,8 +4,8 @@ import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, existsSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { cleanEnv } from "./cezarenv.mjs";
-import { cpTree } from "../harness/lib/cptree.mjs";
+import { cleanEnv } from "../cezarenv.mjs";
+import { cpTree } from "../../harness/lib/cptree.mjs";
 
 const GATE = "vito/cezar/cezar-gate.sh";
 const REPAIR = "vito/cezar/cezar-repair.sh";

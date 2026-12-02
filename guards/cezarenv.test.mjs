@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { cleanEnv } from "./cezarenv.mjs";
 
-const SUITES = ["cezargate-enospc", "cezargate-suitelogs", "cezargate-trustedgate", "cezargate-trustedsrc", "cezarrepair"];
+const SUITES = ["cezargate/cezargate-enospc", "cezargate/cezargate-suitelogs", "cezargate/cezargate-trustedgate", "cezargate/cezargate-trustedsrc", "cezarrepair"];
 
 test("cleanEnv drops every CEZAR_ variable and keeps the rest and the extras", () => {
   process.env.CEZAR_ROOT = "/x";
