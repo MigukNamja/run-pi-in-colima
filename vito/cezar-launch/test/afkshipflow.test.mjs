@@ -22,10 +22,11 @@ test("a no-change verdict ends in success without a PR", () => {
   has("nochange.fail>review");
 });
 
-test("a PR is published between freeids and landed, and a publish failure is its own failed end", () => {
+test("a PR is published between freeids and landed, and a publish failure is classified before it ends", () => {
   has("freeids.pass>publish");
   has("publish.pass>landed");
-  has("publish.fail>unpublished");
+  has("publish.fail>pushrepair");
+  has("pushrepair.fail>unpublished");
   assert.ok(!edges.includes("freeids.pass>landed"));
 });
 

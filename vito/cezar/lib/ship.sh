@@ -50,12 +50,52 @@ no_change() {
   echo "ship: no change required"
 }
 
+push_class() {
+  local out="$1"
+  if grep -q 'pre-push: push blocked' "$out"; then echo hook
+  elif grep -qiE 'Authentication failed|could not read Username|returned error: 40[13]|Permission to .* denied|protected branch|hook declined' "$out"; then echo auth
+  elif grep -qE 'stale info|fetch first|non-fast-forward|\[rejected\]' "$out"; then echo lease
+  elif grep -qiE 'Could not resolve host|unable to access|Connection (timed out|reset|refused)|early EOF|RPC failed|returned error: 5[0-9][0-9]|Operation timed out' "$out"; then echo transport
+  else echo unknown
+  fi
+}
+
+already_pushed() {
+  [ "$(git ls-remote origin "refs/heads/$1" 2>/dev/null | cut -f1)" = "$(git rev-parse HEAD)" ]
+}
+
+push_branch() {
+  local branch="$1" out=tmp/push-out.txt attempt class
+  mkdir -p tmp
+  rm -f tmp/push.class
+  for attempt in 1 2 3; do
+    git push -u --force-with-lease="refs/heads/$branch" origin "HEAD:refs/heads/$branch" > "$out" 2>&1 && return 0
+    already_pushed "$branch" && return 0
+    class="$(push_class "$out")"
+    echo "$class" > tmp/push.class
+    [ "$class" = transport ] || break
+    echo "ship: push attempt $attempt failed on transport, retrying"
+    sleep $((attempt * ${SHIP_PUSH_BACKOFF:-5}))
+  done
+  tail -n 60 "$out"
+  case "$class" in
+    hook) echo "ship: push refused by the pre-push gates"; exit 3 ;;
+    lease) echo "ship: push rejected, another writer changed $branch; not overwriting"; exit 4 ;;
+    auth) echo "ship: push refused by the remote (auth or protection)"; exit 5 ;;
+  esac
+  echo "ship: push failed ($class)"
+  exit 1
+}
+
+push_repairable() {
+  [ "$(cat tmp/push.class 2>/dev/null)" = hook ]
+}
+
 publish() {
   local n branch subject open
   n="$(ticket_number)" || exit 2
   branch="$(git rev-parse --abbrev-ref HEAD)"
-  [ "$(git rev-parse "origin/$branch" 2>/dev/null)" = "$(git rev-parse HEAD)" ] \
-    || git push -u --force-with-lease="refs/heads/$branch" origin "HEAD:refs/heads/$branch" || { echo "ship: push failed"; exit 1; }
+  [ "$(git rev-parse "origin/$branch" 2>/dev/null)" = "$(git rev-parse HEAD)" ] || push_branch "$branch"
   open="$(gh pr list --state open --head "$branch" --json number --jq '.[0].number // empty')" \
     || { echo "ship: gh pr list failed"; exit 1; }
   if [ -n "$open" ]; then
@@ -71,5 +111,6 @@ case "${1:-}" in
   done-check) done_check ;;
   no-change) no_change ;;
   publish) publish ;;
-  *) echo "usage: ship.sh done-check|no-change|publish"; exit 2 ;;
+  push-repairable) push_repairable ;;
+  *) echo "usage: ship.sh done-check|no-change|publish|push-repairable"; exit 2 ;;
 esac
