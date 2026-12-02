@@ -53,7 +53,7 @@ no_change() {
 push_class() {
   local out="$1"
   if grep -q 'pre-push: push blocked' "$out"; then echo hook
-  elif grep -qiE 'Authentication failed|could not read Username|returned error: 40[13]|Permission to .* denied|protected branch|hook declined' "$out"; then echo auth
+  elif grep -qiE 'Authentication failed|could not read Username|returned error: 40[0-9]|Permission to .* denied|protected branch|hook declined' "$out"; then echo auth
   elif grep -qE 'stale info|fetch first|non-fast-forward|\[rejected\]' "$out"; then echo lease
   elif grep -qiE 'Could not resolve host|unable to access|Connection (timed out|reset|refused)|early EOF|RPC failed|returned error: 5[0-9][0-9]|Operation timed out' "$out"; then echo transport
   else echo unknown
@@ -67,7 +67,6 @@ already_pushed() {
 push_branch() {
   local branch="$1" out=tmp/push-out.txt attempt class
   mkdir -p tmp
-  rm -f tmp/push.class
   for attempt in 1 2 3; do
     git push -u --force-with-lease="refs/heads/$branch" origin "HEAD:refs/heads/$branch" > "$out" 2>&1 && return 0
     already_pushed "$branch" && return 0
@@ -95,6 +94,8 @@ publish() {
   local n branch subject open
   n="$(ticket_number)" || exit 2
   branch="$(git rev-parse --abbrev-ref HEAD)"
+  mkdir -p tmp
+  rm -f tmp/push.class
   [ "$(git rev-parse "origin/$branch" 2>/dev/null)" = "$(git rev-parse HEAD)" ] || push_branch "$branch"
   open="$(gh pr list --state open --head "$branch" --json number --jq '.[0].number // empty')" \
     || { echo "ship: gh pr list failed"; exit 1; }

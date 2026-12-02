@@ -136,3 +136,18 @@ test("an unrecognised push failure exits 1 and is not repairable", () => {
   assert.equal(pushes(work), 1);
   assert.equal(run(work, "push-repairable").status, 1);
 });
+
+test("the classifier's hook marker is the text the pre-push hook prints", () => {
+  assert.ok(readFileSync(".githooks/pre-push", "utf8").includes("pre-push: push blocked"));
+});
+
+test("a 404 from the remote exits 5 and a stale class file never survives a skipped push", () => {
+  const { work } = repo();
+  shim(work, "echo \"fatal: unable to access 'x': The requested URL returned error: 404\" >&2; exit 1");
+  assert.equal(run(work).status, 5);
+  writeFileSync(join(work, "tmp", "push.class"), "hook");
+  git(work, "push", "origin", "HEAD:refs/heads/cez/run");
+  git(work, "fetch", "origin");
+  assert.equal(run(work).status, 0);
+  assert.equal(run(work, "push-repairable").status, 1);
+});
