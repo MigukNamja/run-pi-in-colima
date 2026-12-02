@@ -69,7 +69,7 @@ export function reviewVerdict({ ledger, mode, owedCommits, ownCommits, changedFi
   if (owedCommits === 0) return { verdict: "not-needed", reason: "the ticket has no commits since its start tip, so there is nothing to review" };
   if (proseOnly(changedFiles)) return { verdict: "not-needed", reason: `the ticket's ${changedFiles.length} changed file(s) are all Markdown prose — no code to review, so a skipped review is a valid skip, not a failure` };
   if (!streamObserved(ledger)) return { verdict: "unobserved", reason: "the tool stream carried no raw events, so the review gate cannot judge it" };
-  const carried = ownCommits === 0 ? `; this session added no commits, but ${owedCommits} commit(s) from an earlier attempt are still unreviewed` : "";
+  const carried = ownCommits === 0 && owedCommits !== null ? `; this session added no commits, but ${owedCommits} commit(s) from an earlier attempt are still unreviewed` : "";
   if (ledger.failed.length > 0) return { verdict: "call-failed", reason: `a \`${REVIEW_SKILL}\` skill call was made but ${ledger.failed.at(-1)} — fix the call and run it again${carried}` };
   if (ledger.subagentCalls > 0) return { verdict: "subagent-instead", reason: `a subagent was used but a subagent does not count — call the \`${REVIEW_SKILL}\` skill itself${carried}` };
   return { verdict: "not-called", reason: `no \`${REVIEW_SKILL}\` skill call was observed — call the skill${carried}` };

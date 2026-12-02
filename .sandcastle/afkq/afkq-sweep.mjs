@@ -3,9 +3,11 @@ import { gitOut, gitStatus, stagingAhead } from "../afkgit.mjs";
 import { findOpenMergeBlockedBugs, isAgentActionable, mergeBlockedFailures, mergeBlockedRefs, mergeBlockedTips } from "../afkbugbody.mjs";
 import { ghIssueState } from "./afkq-gh.mjs";
 
+export const UNOBSERVED = Symbol("unobserved");
+
 export function stagingCommitsAfterSession(root) {
   if (!stagingTip(root)) return null;
-  return gitOut(["rev-list", "--count", `HEAD..${STAGING_BRANCH}`], root);
+  return gitOut(["rev-list", "--count", `HEAD..${STAGING_BRANCH}`], root) ?? UNOBSERVED;
 }
 
 export function stagingTip(root) {

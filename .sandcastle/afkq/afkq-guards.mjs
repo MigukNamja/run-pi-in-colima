@@ -1,8 +1,9 @@
 import { blockedLine, unreviewedOutcome } from "../sessionrecord.mjs";
+import { STAGING_BRANCH } from "../afksync.mjs";
 import { postWatchdogNote } from "../watchdogcapture.mjs";
 import { summarySkip } from "./afkq-closeticket.mjs";
 import { finalTurnError } from "./afkq-settings.mjs";
-import { stagingCommitsAfterSession } from "./afkq-sweep.mjs";
+import { stagingCommitsAfterSession, UNOBSERVED } from "./afkq-sweep.mjs";
 import { fitLine, indented } from "./afkq-consoleline.mjs";
 
 export function rejectedLines(why) {
@@ -56,6 +57,7 @@ export async function guardCommits({ runResult, mode, ticket, review, agent, roo
     return { next: "failed", stopReason: "errored final turn", detail: `final model turn errored: ${turnError}` };
   }
   const aheadCount = stagingCommitsAfterSession(root);
+  if (aheadCount === UNOBSERVED) return { next: "failed", stopReason: "unobserved commits", detail: `git could not count the commits on ${STAGING_BRANCH} after the session for #${ticket}, so whether it committed is unobserved` };
   if (aheadCount === null || aheadCount === "0") return noCommits({ blocked, mode, state, summary, errOut, escalate });
   return unreviewedOutcome({ review, ticket, root, state, summary, errOut }) ?? { next: "sync" };
 }
