@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dataMounts, skillsMounts } from "../../src/cezarlaunch/cezarlaunch-mounts.mjs";
+import { dataMounts, reposMounts, skillsMounts } from "../../src/cezarlaunch/cezarlaunch-mounts.mjs";
 import { createArgs } from "../../src/cezarlaunch/cezarlaunch-args.mjs";
 import { DATA_TARGET } from "../../src/cezarlaunch/cezarlaunch-shared.mjs";
 
@@ -70,4 +70,17 @@ test("no host skills directory means no skills mount, and one overlapping a forb
 test("the cockpit's /tmp is a 256m tmpfs", () => {
   const args = createArgs({ name: "n", tag: "t", network: "net", proxyEnv: {}, caMount: "/tmp/ca:/ca:ro", dataMounts: [] });
   assert.equal(args[args.indexOf("--tmpfs") + 1], "/tmp:mode=1777,size=256m");
+});
+
+test("the repos volume is ~/.cezar/repos at /repos, rw, created on demand", () => {
+  const made = [];
+  assert.deepEqual(reposMounts({ home: "/Users/m", fs: { mkdirSync: (p) => made.push(p) } }), ["/Users/m/.cezar/repos:/repos:rw"]);
+  assert.deepEqual(made, ["/Users/m/.cezar/repos"]);
+});
+
+test("a repos volume that overlaps secrets, the cockpit or a forbidden root is refused before any directory is made", () => {
+  const fs = { mkdirSync: () => assert.fail("must not create") };
+  for (const forbidden of [["/Users/m/.cezar"], ["/Users/m/.cezar/repos/sub"], ["/Users/m"]]) {
+    assert.throws(() => reposMounts({ home: "/Users/m", forbidden, fs }), /overlaps/);
+  }
 });

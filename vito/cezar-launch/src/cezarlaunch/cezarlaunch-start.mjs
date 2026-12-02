@@ -14,6 +14,6 @@ export async function startCockpit({ repo, sha, tag, home, vitoRoot, docker, git
   if (!why && !githubUrlOf(remote)) why = `origin of ${repo} is not a GitHub URL: ${String(remote).trim()}`;
   if (why) log(`no GitHub origin for the cockpit: ${why}`);
   const gitConfig = gitConfigParameters({ cloneTarget, remote });
-  const out = await launchContainer({ sha, docker, home, vitoRoot, cloneDir: clone.dir, cloneTarget, gitConfig, ...launchDeps });
+  const out = await launchContainer({ sha, docker, home, vitoRoot, cloneDir: clone.dir, cloneTarget, gitConfig, fs, ...launchDeps });
   return { clone, out };
 }

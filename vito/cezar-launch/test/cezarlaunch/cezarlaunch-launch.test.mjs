@@ -44,7 +44,7 @@ function rig(opts = {}) {
   };
   const readdir = () => ["workspace.json", ".keychain-account"];
   const readFile = () => CIPHER;
-  const run = (extra = {}) => launch({ platform: "darwin", inSandbox: false, sha: SHA, argv: [], runId: "r1", docker, withProxyCa, proxyOptions: {}, home: "/Users/m", readdir, readFile, ...extra });
+  const run = (extra = {}) => launch({ platform: "darwin", inSandbox: false, sha: SHA, argv: [], runId: "r1", docker, withProxyCa, proxyOptions: {}, home: "/Users/m", fs: { mkdirSync() {} }, readdir, readFile, ...extra });
   return { calls, inputs, order, run };
 }
 
@@ -110,7 +110,7 @@ test("the cockpit has no key, handoff dir or secrets mount by any channel", asyn
   await r.run();
   const create = r.calls.find((a) => a[0] === "create");
   const mounts = create.flatMap((a, i) => (create[i - 1] === "-v" || create[i - 1] === "--mount" ? [a] : []));
-  assert.deepEqual(mounts, ["/tmp/ca:/ca:ro", "/Users/m/.cezar/cockpit:/state:rw"]);
+  assert.deepEqual(mounts, ["/tmp/ca:/ca:ro", "/Users/m/.cezar/cockpit:/state:rw", "/Users/m/.cezar/repos:/repos:rw"]);
   assert.ok(!create.includes("--mount"));
   const text = JSON.stringify(create);
   assert.doesNotMatch(text, /handoff|data-key|\.cezar\/secrets|CEZ_HANDOFF_FILE|keychain/i);

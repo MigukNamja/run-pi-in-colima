@@ -1,7 +1,7 @@
 import { removeContainers, removeNetwork } from "../../../credential-proxy/src/vitoproxy/vitoproxy-teardown.mjs";
 import { requireImage } from "./cezarlaunch-image.mjs";
 import { createArgs, publishArgs } from "./cezarlaunch-args.mjs";
-import { dataMounts, skillsMounts } from "./cezarlaunch-mounts.mjs";
+import { dataMounts, reposMounts, skillsMounts } from "./cezarlaunch-mounts.mjs";
 import { runExport } from "./cezarlaunch-export.mjs";
 import { decideMode } from "./cezarlaunch-mode.mjs";
 import { runRepoSetup } from "./cezarlaunch-setup.mjs";
@@ -70,9 +70,9 @@ function armSignalCleanup({ docker, names, networks }) {
   return disarm;
 }
 
-export async function launchContainer({ sha, argv, runId, docker, withProxyCa, proxyOptions, home, forbidden, readdir, readFile, vitoRoot, cloneDir, cloneTarget, gitConfig, port = COCKPIT_PORT, attach, renderModels = renderPiAgent }) {
+export async function launchContainer({ sha, argv, runId, docker, withProxyCa, proxyOptions, home, forbidden, readdir, readFile, vitoRoot, cloneDir, cloneTarget, gitConfig, port = COCKPIT_PORT, attach, renderModels = renderPiAgent, fs }) {
   const tag = requireImage({ docker, sha });
-  const mounts = [...dataMounts({ home, forbidden }), ...skillsMounts({ home, forbidden })];
+  const mounts = [...dataMounts({ home, forbidden }), ...reposMounts({ home, forbidden, ...(fs ? { fs } : {}) }), ...skillsMounts({ home, forbidden })];
   runExport({ docker, tag, home, readdir, readFile });
   const resolved = typeof proxyOptions === "function" ? await proxyOptions() : proxyOptions;
   writePiAuth({ home, grants: resolved.grants });
