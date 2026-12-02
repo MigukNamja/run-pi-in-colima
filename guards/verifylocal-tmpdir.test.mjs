@@ -23,9 +23,11 @@ test("the resolver CLI with TMPDIR unset prints a directory outside every repo a
   assert.match(r.stderr, /suite-tmpdir: chosen /);
 });
 
-test("resolve_tmpdir appends the decision log to tmp/gate-scratch.log", () => {
+test("resolve_tmpdir appends the decision log to the ignored tmp/gate-scratch.log and leaves a repo without that ignore untouched", () => {
   const root = mkdtempSync(join(tmpdir(), "vltmp-log-"));
   try {
+    spawnSync("git", ["init", "-q"], { cwd: root });
+    writeFileSync(join(root, ".gitignore"), "tmp/\n");
     const env = { ...process.env };
     delete env.TMPDIR;
     const sh = `source .github/scripts/verifylocallib/tmpdir.sh; VL_DIR=$PWD/.github/scripts; ROOT=${root}; resolve_tmpdir; echo "$TMPDIR|$GIT_CEILING_DIRECTORIES"`;
@@ -33,6 +35,13 @@ test("resolve_tmpdir appends the decision log to tmp/gate-scratch.log", () => {
     assert.equal(r.status, 0, r.stderr);
     assert.match(readFileSync(join(root, "tmp/gate-scratch.log"), "utf8"), /suite-tmpdir: chosen /);
     assert.match(r.stdout, /^[^|]+\|\n$/);
+    const bare = mkdtempSync(join(tmpdir(), "vltmp-bare-"));
+    spawnSync("git", ["init", "-q"], { cwd: bare });
+    const r2 = spawnSync("bash", ["-c", sh.replace(root, bare)], { encoding: "utf8", env });
+    assert.equal(r2.status, 0, r2.stderr);
+    assert.equal(existsSync(join(bare, "tmp")), false);
+    assert.match(r2.stderr, /suite-tmpdir: chosen /);
+    rmSync(bare, { recursive: true, force: true });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
