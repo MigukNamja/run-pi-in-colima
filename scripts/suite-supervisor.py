@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import contextlib
 import ctypes
 import os
 import shutil
@@ -14,6 +15,7 @@ JOIN_BOUND_S = 30.0
 EXIT_REFUSED = 3
 EXIT_LEAKED = 4
 EXIT_CHECK_OFF = 5
+GONE = (FileNotFoundError, ProcessLookupError, PermissionError)
 
 
 def become_subreaper():
@@ -24,12 +26,10 @@ def become_subreaper():
 
 def direct_children():
     out = set()
-    try:
+    with contextlib.suppress(*GONE):
         for tid in os.listdir("/proc/self/task"):
             with open(f"/proc/self/task/{tid}/children") as f:
                 out.update(int(p) for p in f.read().split())
-    except OSError:
-        pass
     return out
 
 
@@ -42,7 +42,7 @@ def read_ppid(name):
     try:
         with open(f"/proc/{name}/stat") as f:
             return f.read().rsplit(")", 1)[1].split()[1]
-    except OSError:
+    except GONE:
         return "?"
 
 
@@ -57,8 +57,8 @@ def remember(memory, name):
     memory[int(name)] = (start, cmd, ppid, owner)
 
 
-def track_window(entry, pid, windows, mine, now):
-    ppid = int(entry[2]) if entry[2].isdigit() else 0
+def track_window(entry, pid, tracked, now):
+    (windows, mine), ppid = tracked, int(entry[2]) if entry[2].isdigit() else 0
     if ppid == os.getpid() or ppid in mine:
         mine.add(pid)
     if pid in mine and entry[3]:
@@ -71,7 +71,7 @@ def snapshot_procs(memory, windows, mine):
         if int(name) not in memory:
             remember(memory, name)
         if int(name) in memory:
-            track_window(memory[int(name)], int(name), windows, mine, now)
+            track_window(memory[int(name)], int(name), (windows, mine), now)
 
 
 def test_file(pid):
@@ -80,7 +80,7 @@ def test_file(pid):
             for item in f.read().split(b"\0"):
                 if item.startswith(b"SUITE_TEST_FILE="):
                     return item[16:].decode("utf8", "replace")
-    except OSError:
+    except GONE:
         pass
     return ""
 
@@ -94,7 +94,7 @@ def describe(pid):
             comm = raw.split("(", 1)[1].rsplit(")", 1)[0]
         with open(f"/proc/{pid}/cmdline", "rb") as f:
             cmd = f.read().replace(b"\0", b" ").decode("utf8", "replace").strip()[:200]
-    except OSError:
+    except GONE:
         pass
     return start, cmd or (f"({comm})" if comm else "")
 
@@ -201,7 +201,7 @@ class Watch:
                 continue
             try:
                 os.kill(pid, signal.SIGKILL)
-            except OSError:
+            except ProcessLookupError:
                 pass
         while True:
             try:
