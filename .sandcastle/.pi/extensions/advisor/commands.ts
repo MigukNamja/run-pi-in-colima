@@ -67,93 +67,118 @@ const pick = async (ctx: ExtensionContext, title: string, options: string[]): Pr
 	return choice || undefined;
 };
 
+type Picks = {
+	executor: string;
+	executorEffort?: string;
+	advisor: string;
+	advisorEffort?: string;
+	fallback: string;
+};
+
+const collectExecutor = async (ctx: ExtensionContext, config: AdvisorModelsConfig, refs: string[]) => {
+	const executor = await pick(ctx, "Select Executor Model", executorOptions(config.executor, refs));
+	if (executor === undefined) return undefined;
+	if (executor === FOLLOW_SESSION) return { executor };
+	const choice = await pick(ctx, "Select Executor Reasoning/Thinking Level", effortChoices(config.executorEffort));
+	if (choice === undefined) return undefined;
+	return { executor, executorEffort: effortOf(choice) };
+};
+
+const collectAdvisor = async (ctx: ExtensionContext, config: AdvisorModelsConfig, refs: string[]) => {
+	const advisor = await pick(ctx, "Select Advisor Model", modelOptions(config.advisor, refs));
+	if (advisor === undefined) return undefined;
+	const choice = await pick(ctx, "Select Advisor Reasoning/Thinking Level", effortChoices(config.advisorEffort));
+	if (choice === undefined) return undefined;
+	return { advisor, advisorEffort: effortOf(choice) };
+};
+
+const collectPicks = async (ctx: ExtensionContext, config: AdvisorModelsConfig, refs: string[]): Promise<Picks | undefined> => {
+	const executor = await collectExecutor(ctx, config, refs);
+	if (executor === undefined) return undefined;
+	const advisor = await collectAdvisor(ctx, config, refs);
+	if (advisor === undefined) return undefined;
+	const fallback = await pick(ctx, "Select Fallback Advisor Model (optional)", fallbackOptions(config.advisorFallbackModel, refs));
+	if (fallback === undefined) return undefined;
+	return { ...executor, ...advisor, fallback };
+};
+
+const setOrDelete = (target: AdvisorModelsConfig, key: string, value: string | undefined) => {
+	if (value === undefined) delete target[key];
+	else target[key] = value;
+};
+
+const buildNext = (config: AdvisorModelsConfig, picks: Picks): AdvisorModelsConfig => {
+	const next: AdvisorModelsConfig = { ...config };
+	const follows = picks.executor === FOLLOW_SESSION;
+	setOrDelete(next, "executor", follows ? undefined : picks.executor);
+	setOrDelete(next, "executorEffort", follows ? undefined : picks.executorEffort);
+	next.advisor = picks.advisor;
+	setOrDelete(next, "advisorEffort", picks.advisorEffort);
+	setOrDelete(next, "advisorFallbackModel", picks.fallback === NO_FALLBACK ? undefined : picks.fallback);
+	return next;
+};
+
+const persist = (next: AdvisorModelsConfig) => {
+	const json = `${JSON.stringify(next, null, 2)}\n`;
+	const livePath = advisorConfigPath();
+	writeFileSync(livePath, json);
+	const savedPaths = [livePath];
+	const sandcastle = pickDir();
+	if (sandcastle === undefined) {
+		return { savedPaths, durableNote: " (no workspace session dir found; only the live copy was written)" };
+	}
+	const pickPath = join(sandcastle, PICK_FILE);
+	try {
+		writeFileSync(pickPath, json);
+		savedPaths.push(pickPath);
+		return { savedPaths, durableNote: "" };
+	} catch {
+		return { savedPaths, durableNote: " (the workspace pick could not be written; the live copy reverts at the next container start)" };
+	}
+};
+
+const summarize = async (pi: ExtensionAPI, ctx: ExtensionContext, config: AdvisorModelsConfig, picks: Picks) => {
+	if (picks.executor === FOLLOW_SESSION) {
+		const removed = config.executor ? `the configured Executor ${config.executor} was removed; ` : "";
+		return { summary: `${removed}the Executor follows the session model; ask_advisor and record_advisor_outcome are enabled`, severity: "info" as const };
+	}
+	const applied = await applyExecutor(pi, ctx, picks.executor, picks.executorEffort);
+	if (applied.switched) {
+		return { summary: `${applied.message}; ask_advisor and record_advisor_outcome are enabled`, severity: "info" as const };
+	}
+	return { summary: `${applied.message}; this session keeps its current model`, severity: "warning" as const };
+};
+
+const PERSISTENCE = "ask_advisor reads them on its next call; the next bin/tui.sh start promotes the pick to the host config and the container picks it up at boot";
+
+const report = (ctx: ExtensionContext, saved: ReturnType<typeof persist>, outcome: Awaited<ReturnType<typeof summarize>>) => {
+	const savedTo = saved.savedPaths.join(" and ");
+	const { summary, severity } = outcome;
+	if (severity === "warning") {
+		ctx.ui.notify(`${summary}. The pick is still saved to ${savedTo}${saved.durableNote}; ${PERSISTENCE}.`, severity);
+		return;
+	}
+	ctx.ui.notify(`Saved Executor + Advisor configurations to ${savedTo}${saved.durableNote} — ${summary}; ${PERSISTENCE}.`, severity);
+};
+
+const runAdvisorModels = async (pi: ExtensionAPI, ctx: ExtensionContext) => {
+	if (!ctx.hasUI) return;
+	const config = readConfig();
+	const refs = availableRefs(ctx);
+	if (refs.length === 0) {
+		ctx.ui.notify("No selectable models are available. Configure a provider with /login or models.json, then retry.", "error");
+		return;
+	}
+	const picks = await collectPicks(ctx, config, refs);
+	if (picks === undefined) return;
+	const saved = persist(buildNext(config, picks));
+	activateAdvisorTools(pi);
+	report(ctx, saved, await summarize(pi, ctx, config, picks));
+};
+
 export const registerAdvisorModelsCommand = (pi: ExtensionAPI) => {
 	pi.registerCommand("advisor-models", {
 		description: "Select and persist the Executor, Advisor, and optional fallback models with reasoning levels",
-		handler: async (_args: string, ctx: ExtensionContext) => {
-			if (!ctx.hasUI) return;
-			const config = readConfig();
-			const refs = availableRefs(ctx);
-			if (refs.length === 0) {
-				ctx.ui.notify("No selectable models are available. Configure a provider with /login or models.json, then retry.", "error");
-				return;
-			}
-
-			const executorChoice = await pick(ctx, "Select Executor Model", executorOptions(config.executor, refs));
-			if (executorChoice === undefined) return;
-			let executorEffort: string | undefined;
-			if (executorChoice !== FOLLOW_SESSION) {
-				const choice = await pick(ctx, "Select Executor Reasoning/Thinking Level", effortChoices(config.executorEffort));
-				if (choice === undefined) return;
-				executorEffort = effortOf(choice);
-			}
-
-			const advisorChoice = await pick(ctx, "Select Advisor Model", modelOptions(config.advisor, refs));
-			if (advisorChoice === undefined) return;
-			const advisorEffortChoice = await pick(ctx, "Select Advisor Reasoning/Thinking Level", effortChoices(config.advisorEffort));
-			if (advisorEffortChoice === undefined) return;
-
-			const fallbackChoice = await pick(ctx, "Select Fallback Advisor Model (optional)", fallbackOptions(config.advisorFallbackModel, refs));
-			if (fallbackChoice === undefined) return;
-
-			const next: AdvisorModelsConfig = { ...config };
-			if (executorChoice === FOLLOW_SESSION) {
-				delete next.executor;
-				delete next.executorEffort;
-			} else {
-				next.executor = executorChoice;
-				if (executorEffort === undefined) delete next.executorEffort;
-				else next.executorEffort = executorEffort;
-			}
-			next.advisor = advisorChoice;
-			const advisorEffort = effortOf(advisorEffortChoice);
-			if (advisorEffort === undefined) delete next.advisorEffort;
-			else next.advisorEffort = advisorEffort;
-			if (fallbackChoice === NO_FALLBACK) delete next.advisorFallbackModel;
-			else next.advisorFallbackModel = fallbackChoice;
-
-			const json = `${JSON.stringify(next, null, 2)}\n`;
-			const livePath = advisorConfigPath();
-			writeFileSync(livePath, json);
-			const savedPaths = [livePath];
-			let durableNote = "";
-			const sandcastle = pickDir();
-			if (sandcastle === undefined) {
-				durableNote = " (no workspace session dir found; only the live copy was written)";
-			} else {
-				const pickPath = join(sandcastle, PICK_FILE);
-				try {
-					writeFileSync(pickPath, json);
-					savedPaths.push(pickPath);
-				} catch {
-					durableNote = " (the workspace pick could not be written; the live copy reverts at the next container start)";
-				}
-			}
-			activateAdvisorTools(pi);
-			let summary: string;
-			let severity: "info" | "warning" = "info";
-			if (executorChoice === FOLLOW_SESSION) {
-				const removed = config.executor ? `the configured Executor ${config.executor} was removed; ` : "";
-				summary = `${removed}the Executor follows the session model; ask_advisor and record_advisor_outcome are enabled`;
-			} else {
-				const applied = await applyExecutor(pi, ctx, executorChoice, executorEffort);
-				if (applied.switched) {
-					summary = `${applied.message}; ask_advisor and record_advisor_outcome are enabled`;
-				} else {
-					summary = `${applied.message}; this session keeps its current model`;
-					severity = "warning";
-				}
-			}
-			const savedTo = savedPaths.join(" and ");
-			const persistence = "ask_advisor reads them on its next call; the next bin/tui.sh start promotes the pick to the host config and the container picks it up at boot";
-			if (severity === "warning") {
-				ctx.ui.notify(`${summary}. The pick is still saved to ${savedTo}${durableNote}; ${persistence}.`, severity);
-			} else {
-				ctx.ui.notify(
-					`Saved Executor + Advisor configurations to ${savedTo}${durableNote} — ${summary}; ${persistence}.`,
-					severity,
-				);
-			}
-		},
+		handler: (_args: string, ctx: ExtensionContext) => runAdvisorModels(pi, ctx),
 	});
 };
