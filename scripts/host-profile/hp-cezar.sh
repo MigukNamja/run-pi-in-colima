@@ -6,7 +6,7 @@ Path literals hardcoded in the code: WORK_DIRNAME cezar-work and WORK_TARGET /wo
 How the clone is made: ensureClone seeds it from a git bundle of the host repo (branches, tags, HEAD, plus a stash-create commit of tracked edits as refs/vito/wip, which the seed fetches into the clone as branches refs/heads/vito/*) in a no-network container; the clone's origin is set to the host repo origin URL or removed.
 Launcher entry points: bash vito/cezar-launch/launch.sh start <repo> [--sha <fork-sha>] [--proxy-options <file>] [--grant <secret>]..., bash vito/cezar-launch/launch.sh take <repo> --sha <image sha>, bash vito/cezar-launch/cezar.sh {start|stop|restart|status|attach} (pidfile tmp/cezar.pid, log tmp/cezar.log in the repo).
 Parts of a run: image check (vito-cezar:<12-char fork sha>), export one-shot, credential proxy container vito-proxy-<run id> on network vito-net-<run id>, repo-setup one-shot, publish network vito-pub-<run id>, cockpit container vito-cezar-<run id>, publish container vito-cezar-pub-<run id>.
-Data on the Mac: ~/.cezar/cockpit (mounted rw at /state), ~/.cezar/secrets (never mounted; grant values are never listed), ~/cezar-work/<repo name>/ (clone plus temporary .seed-XXXXXX and .take-XXXXXX).
+Data on the Mac: ~/.cezar/cockpit (mounted rw at /state), ~/.cezar/repos (mounted rw at /repos, shared with the container), ~/.cezar/secrets (never mounted; grant values are never listed), ~/cezar-work/<repo name>/ (clone plus temporary .seed-XXXXXX and .take-XXXXXX).
 Fork tree: VITO_CEZAR_TREE, else <repo>/.scratch/cezar; the cockpit image sha is git rev-parse refs/heads/vito there.
 Authoritative description: vito/cezar-launch/README.md in the repo. Read it rather than trusting this summary.
 T
