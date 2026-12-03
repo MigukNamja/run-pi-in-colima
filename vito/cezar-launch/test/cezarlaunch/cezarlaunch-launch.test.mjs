@@ -19,6 +19,16 @@ function rules(o) {
   ];
 }
 
+const isProbe = (a) => a.some((x) => String(x).includes(":/probe:ro"));
+
+const orderTag = (args, probe) => (args[0] !== "run" ? args[0] : probe ? "share" : "export");
+
+function failure(o, args, probe) {
+  if (args[0] === o.failOn && !probe) throw new Error("boom");
+  if (o.failShare && probe) throw new Error("not found");
+  if (o.failOnConnect && is(args, "network", "connect")) throw new Error("connect-boom");
+}
+
 function rig(opts = {}) {
   const o = { label: SHA, running: "true\n", leftovers: "", nets: "", started: "0", members: "0", ...opts };
   const table = rules(o);
@@ -28,11 +38,10 @@ function rig(opts = {}) {
   const docker = (args, extra = {}) => {
     calls.push(args);
     inputs.push(extra.input);
-    order.push(args[0] === "run" ? (args.some((x) => String(x).includes(":/probe:ro")) ? "share" : "export") : args[0]);
+    const probe = isProbe(args);
+    order.push(orderTag(args, probe));
     if (args[0] === "attach" && o.onAttach) o.onAttach();
-    if (args[0] === o.failOn && !args.some((x) => String(x).includes(":/probe:ro"))) throw new Error("boom");
-    if (o.failShare && args.some((x) => String(x).includes(":/probe:ro"))) throw new Error("not found");
-    if (o.failOnConnect && is(args, "network", "connect")) throw new Error("connect-boom");
+    failure(o, args, probe);
     return answer(table, args);
   };
   const withProxyCa = async (opts, fn) => {
@@ -122,7 +131,7 @@ test("the cockpit has no key, handoff dir or secrets mount by any channel", asyn
 test("the export one-shot has no network, no key and no secrets mount, and receives the store files on stdin", async () => {
   const r = rig();
   await r.run();
-  const exp = r.calls.find((a) => a[0] === "run" && !a.some((x) => String(x).includes(":/probe:ro")));
+  const exp = r.calls.find((a) => a[0] === "run" && !isProbe(a));
   assert.equal(exp[exp.indexOf("--network") + 1], "none");
   assert.ok(exp.includes("--read-only") && exp.includes("--rm"));
   const mounts = exp.filter((a, i) => exp[i - 1] === "-v");
@@ -273,7 +282,7 @@ test("the share probe bind-mounts ~/.cezar/repos read-only and looks for a host-
   const removed = [];
   const r = rig();
   await r.run({ fs: { mkdirSync() {}, writeFileSync: (p) => written.push(p), rmSync: (p) => removed.push(p) } });
-  const probe = r.calls.find((a) => a.some((x) => String(x).includes(":/probe:ro")));
+  const probe = r.calls.find(isProbe);
   assert.ok(probe.includes("/Users/m/.cezar/repos:/probe:ro"));
   assert.equal(`/probe/${written[0].split("/").pop()}`, probe.at(-1));
   assert.deepEqual(removed, written);
