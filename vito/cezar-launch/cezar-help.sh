@@ -45,7 +45,9 @@ files:
 environment:
   VITO_GRANTS        comma-separated grant names; replaces the default grants
                      (GH_GIT ANTHROPIC_API_KEY GH_API GREENPT_API_KEY
-                     TENSORX_API_KEY SPLASH_API_KEY)
+                     TENSORX_API_KEY SPLASH_API_KEY, plus BRAVE_API_KEY while web is on);
+                     with web on, a replacement list must name BRAVE_API_KEY
+  CEZAR_WEB          0 starts without --web (Brave web search is on by default)
   CEZAR_STOP_WAIT    seconds stop waits for the launcher to exit (default 60)
   CEZAR_START_TIMEOUT  seconds start waits for container and port (default 900)
   CEZAR_PORT         port start waits on and status probes (default 4321)
