@@ -92,3 +92,10 @@ test("no literal npm version, no pull, no notifier switch, no allow-scripts", ()
 test("the image carries the github placeholder header in the system gitconfig, because a task's scrubbed environment drops the launcher's GIT_CONFIG_PARAMETERS", () => {
   assert.match(text, /^RUN git config --system http\.https:\/\/github\.com\/\.extraHeader 'Authorization: Basic placeholder'$/m);
 });
+
+test("the image installs a pinned pi-web-access outside the read-only state dir and checks its entry", () => {
+  assert.match(text, /^ARG WEB_ACCESS_PKG$/m);
+  assert.match(text, /WEB_ACCESS_PKG must pin a version/);
+  assert.match(text, /npm install .*--legacy-peer-deps --prefix \/opt\/web-access "\$WEB_ACCESS_PKG"/);
+  assert.match(text, /test -f \/opt\/web-access\/node_modules\/pi-web-access\/dist\/index\.js/);
+});

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { PLACEHOLDER } from "./cezarlaunch-piauth.mjs";
 import { CezarLaunchError } from "./cezarlaunch-shared.mjs";
 import { copyTree } from "./cezarlaunch-copytree.mjs";
+import { clearWeb, writeWeb, requireBraveGrant } from "./cezarlaunch-web.mjs";
 
 export const RENDER_SCRIPT = ["bin", "lib", "modelsrender.sh"];
 export const EXTENSION_SOURCE = [".sandcastle", ".pi", "extensions", "only-my-models.js"];
@@ -68,12 +69,14 @@ function stageAll({ fs, run, vitoRoot, srcDir, stage, grants }) {
   if (fs.existsSync(join(srcDir, "agents"))) copyTree(join(srcDir, "agents"), join(stage, "agents"));
 }
 
-export function renderPiAgent({ home, vitoRoot, grants = [], fs = nodeFs, run = bashRun, notice = () => {} }) {
+export function renderPiAgent({ home, vitoRoot, grants = [], web = false, fs = nodeFs, run = bashRun, notice = () => {} }) {
   const srcDir = join(home, ".pi", "agent");
   const cockpit = join(home, ".cezar", "cockpit");
   const dest = join(cockpit, "pi-agent");
+  if (web) requireBraveGrant({ grants });
   if (!fs.existsSync(join(srcDir, "models.json"))) {
     for (const f of [...RENDERED, ...STAGED_DIRS]) fs.rmSync(join(dest, f), { force: true, recursive: true });
+    if (web) { fs.mkdirSync(dest, { recursive: true, mode: 0o700 }); writeWeb({ dest, fs }); } else clearWeb({ dest, fs });
     return notice(`no ${join(srcDir, "models.json")}: the cockpit's pi keeps its built-in model list`);
   }
   fs.mkdirSync(cockpit, { recursive: true, mode: 0o700 });
@@ -85,6 +88,7 @@ export function renderPiAgent({ home, vitoRoot, grants = [], fs = nodeFs, run = 
     for (const f of STAGED_DIRS) fs.rmSync(join(dest, f), { force: true, recursive: true });
     for (const f of [...RENDERED, ...STAGED_DIRS]) if (fs.existsSync(join(stage, f))) fs.renameSync(join(stage, f), join(dest, f));
     for (const f of RENDERED) if (fs.existsSync(join(dest, f))) fs.chmodSync(join(dest, f), 0o444);
+    if (web) writeWeb({ dest, fs }); else clearWeb({ dest, fs });
   } finally {
     fs.rmSync(stage, { recursive: true, force: true });
   }
