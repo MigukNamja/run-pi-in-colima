@@ -39,3 +39,8 @@ export function writeWeb({ dest, fs = nodeFs }) {
     fs.writeFileSync(join(dest, f), text, { mode: 0o444 });
   }
 }
+
+export function applyWeb({ web, dest, fs = nodeFs }) {
+  if (web) writeWeb({ dest, fs });
+  else clearWeb({ dest, fs });
+}
