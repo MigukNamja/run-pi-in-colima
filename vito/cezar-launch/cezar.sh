@@ -57,10 +57,19 @@ cockpit_containers() {
   docker ps --filter name='^vito-cezar-r' --format '{{.Names}}' 2>/dev/null
 }
 
+web_enabled() {
+  [ "${CEZAR_WEB:-1}" != "0" ]
+}
+
+default_grants() {
+  if web_enabled; then printf '%s BRAVE_API_KEY' "$DEFAULT_GRANTS"; else printf '%s' "$DEFAULT_GRANTS"; fi
+}
+
 grant_args() {
+  web_enabled && printf '%s\n' --web
   [ -n "${VITO_GRANTS:-}" ] && return 0
   local g
-  for g in $DEFAULT_GRANTS; do
+  for g in $(default_grants); do
     printf '%s\n' --grant "$g"
   done
 }
