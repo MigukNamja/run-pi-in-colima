@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
 import { readdirSync } from "node:fs";
-import { availableParallelism } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { IN_CLONE_ENV, isRepoRoot, runInClone } from "../.github/scripts/suiteclone.mjs";
 import { startSuiteHeartbeat } from "../.github/scripts/suite-heartbeat.mjs";
 import { deadlineFlag, guardNodeOptions, NODE_OPTIONS_REPORTER_RE } from "../.github/scripts/suite-guard.mjs";
@@ -9,7 +9,7 @@ import { reporterArgs, startRecorder, telemetryDir, withFileTrace } from "../.gi
 import { killGroups, reapOnSignals } from "../.github/scripts/suite-procgroup.mjs";
 import { makeSockRoot, SOCK_ROOT_ENV } from "../harness/lib/sockroot.mjs";
 import { driftRefusal, drift, snapshot } from "../.github/scripts/domainslib/repodrift.mjs";
-import { leakLine, makeSuiteTmp, reapSuiteTmp } from "../.github/scripts/suite-tmpdir.mjs";
+import { chooseScratch, leakLine, makeSuiteTmp, reapSuiteTmp } from "../.github/scripts/suite-tmpdir.mjs";
 import { withOwner } from "../.github/scripts/suite-owner.mjs";
 import { childEnv, isSupervised, register, superviseOrContinue } from "../.github/scripts/suite-supervise.mjs";
 import { denyChildEnv, denyPlan, droppedKeysLine, unavailableLine, wrapArgv } from "../.github/scripts/egress-deny.mjs";
@@ -92,7 +92,8 @@ const shardConcurrency = Number.isInteger(slotConcurrency) && slotConcurrency > 
 const telemetry = telemetryDir();
 const recorder = startRecorder(telemetry, { shardA: shardA.length, shardB: shardB.length, concurrency: shardConcurrency, deadline: deadlineFlag(), watchdogMs: watchdogMs() });
 
-const suiteTmp = makeSuiteTmp();
+const scratch = chooseScratch({ minKb: 0 });
+const suiteTmp = makeSuiteTmp(scratch.dir ?? tmpdir());
 const ownsSockRoot = !process.env[SOCK_ROOT_ENV];
 const sockRoot = ownsSockRoot ? makeSockRoot() : process.env[SOCK_ROOT_ENV];
 if (supervised) {
@@ -101,7 +102,7 @@ if (supervised) {
 }
 
 const runShard = (g, name) => {
-  const env = { ...childEnv(process.env), TMPDIR: suiteTmp, [SOCK_ROOT_ENV]: sockRoot };
+  const env = { ...childEnv(process.env), TMPDIR: suiteTmp, [SOCK_ROOT_ENV]: sockRoot, ...(scratch.ceiling ? { GIT_CEILING_DIRECTORIES: scratch.ceiling } : {}) };
   delete env.NODE_TEST_CONTEXT;
   delete env.NODE_V8_COVERAGE;
   env.NODE_OPTIONS = withOwner(withFileTrace(guardNodeOptions((env.NODE_OPTIONS || "").replace(NODE_OPTIONS_REPORTER_RE, "").trim()), telemetry));

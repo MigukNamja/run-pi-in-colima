@@ -1,7 +1,8 @@
 import { removeContainers, removeNetwork } from "../../../credential-proxy/src/vitoproxy/vitoproxy-teardown.mjs";
 import { requireImage } from "./cezarlaunch-image.mjs";
 import { createArgs, publishArgs } from "./cezarlaunch-args.mjs";
-import { dataMounts, skillsMounts } from "./cezarlaunch-mounts.mjs";
+import { dataMounts, reposDir, reposMounts, skillsMounts } from "./cezarlaunch-mounts.mjs";
+import { verifyShared } from "./cezarlaunch-share.mjs";
 import { runExport } from "./cezarlaunch-export.mjs";
 import { decideMode } from "./cezarlaunch-mode.mjs";
 import { runRepoSetup } from "./cezarlaunch-setup.mjs";
@@ -70,13 +71,14 @@ function armSignalCleanup({ docker, names, networks }) {
   return disarm;
 }
 
-export async function launchContainer({ sha, argv, runId, docker, withProxyCa, proxyOptions, home, forbidden, readdir, readFile, vitoRoot, cloneDir, cloneTarget, gitConfig, port = COCKPIT_PORT, attach, renderModels = renderPiAgent }) {
+export async function launchContainer({ sha, argv, runId, docker, withProxyCa, proxyOptions, home, forbidden, readdir, readFile, vitoRoot, cloneDir, cloneTarget, gitConfig, web = false, port = COCKPIT_PORT, attach, renderModels = renderPiAgent, fs }) {
   const tag = requireImage({ docker, sha });
-  const mounts = [...dataMounts({ home, forbidden }), ...skillsMounts({ home, forbidden })];
+  const mounts = [...dataMounts({ home, forbidden }), ...reposMounts({ home, forbidden, ...(fs ? { fs } : {}) }), ...skillsMounts({ home, forbidden })];
+  verifyShared({ docker, tag, dir: reposDir(home), ...(fs ? { fs } : {}) });
   runExport({ docker, tag, home, readdir, readFile });
   const resolved = typeof proxyOptions === "function" ? await proxyOptions() : proxyOptions;
   writePiAuth({ home, grants: resolved.grants });
-  renderModels({ home, vitoRoot, grants: resolved.grants, notice: (m) => process.stderr.write(`vito: ${m}\n`) });
+  renderModels({ home, vitoRoot, grants: resolved.grants, web, notice: (m) => process.stderr.write(`vito: ${m}\n`) });
   writeGhConfig({ home, grants: resolved.grants, notice: (m) => process.stderr.write(`vito: ${m}\n`) });
   const pubNetwork = `vito-pub-${runId}`;
   const name = `vito-cezar-${runId}`;
@@ -88,7 +90,7 @@ export async function launchContainer({ sha, argv, runId, docker, withProxyCa, p
     prunePublish({ docker, pubNetwork, port });
     docker(["network", "create", "--label", `${PUBLISH_LABEL}=${runId}`, pubNetwork]);
     try {
-      const id = docker(createArgs({ name, tag, network, proxyEnv: env, caMount: sandboxMount, dataMounts: mounts, cloneDir, cloneTarget, gitConfig, argv })).trim();
+      const id = docker(createArgs({ name, tag, network, proxyEnv: env, caMount: sandboxMount, dataMounts: mounts, cloneDir, cloneTarget, gitConfig, web, argv })).trim();
       try {
         docker(["start", id]);
         startPublish({ docker, tag, name: publishName, runId, pubNetwork, runNetwork: network, target: name, port });

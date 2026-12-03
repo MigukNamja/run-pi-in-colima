@@ -9,6 +9,7 @@ RUN npm ci --no-audit --no-fund && npm run build && npm prune --omit=dev
 FROM node:22-bookworm
 ARG CEZAR_SHA
 ARG PI_CLI_PKG
+ARG WEB_ACCESS_PKG
 ARG GITLEAKS_VERSION
 ARG GITLEAKS_SHA256_X64
 ARG GITLEAKS_SHA256_ARM64
@@ -27,6 +28,9 @@ COPY image/ /opt/image/
 RUN case "$PI_CLI_PKG" in @*/*@[0-9]*) ;; *) echo "PI_CLI_PKG must pin a version, got '$PI_CLI_PKG'" >&2; exit 1 ;; esac \
   && npm install -g --no-audit --no-fund "$PI_CLI_PKG" \
   && bash /opt/image/image-install.sh
+RUN case "$WEB_ACCESS_PKG" in pi-web-access@[0-9]*) ;; *) echo "WEB_ACCESS_PKG must pin a version, got '$WEB_ACCESS_PKG'" >&2; exit 1 ;; esac \
+  && npm install --no-audit --no-fund --omit=dev --legacy-peer-deps --prefix /opt/web-access "$WEB_ACCESS_PKG" \
+  && test -f /opt/web-access/node_modules/pi-web-access/dist/index.js
 COPY --from=build /src /opt/cezar
 COPY src/cezarimage/cezarimage-entry.mjs src/cezarimage/cezarimage-forward.mjs src/cezarimage/cezarimage-shared.mjs /opt/entry/
 ENV PI_OFFLINE=1

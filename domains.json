@@ -95,7 +95,8 @@
         "README.md",
         "push.config.sh",
         ".dockerignore",
-        ".gitignore"
+        ".gitignore",
+        "zanity.toml"
       ],
       "suite": [
         { "command": "node --test \"test/**/*.test.mjs\" \"guards/**/*.test.mjs\" \"payload/**/*.test.mjs\" \"bin/lib/test/**/*.test.mjs\" \"bin/lib/slice/tpl/test/**/*.test.mjs\" \"bin/lib/image/test/**/*.test.mjs\" \"bin/test/**/*.test.mjs\" \".github/scripts/test/**/*.test.mjs\"", "tap": true, "bite": true, "rootGlobs": ["test/**/*.test.mjs", "guards/**/*.test.mjs", "payload/**/*.test.mjs", "bin/lib/test/**/*.test.mjs", "bin/lib/slice/tpl/test/**/*.test.mjs", "bin/lib/image/test/**/*.test.mjs", "bin/test/**/*.test.mjs", ".github/scripts/test/**/*.test.mjs"] }

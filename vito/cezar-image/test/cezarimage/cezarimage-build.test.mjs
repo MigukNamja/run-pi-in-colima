@@ -8,6 +8,7 @@ import { buildImage } from "../../src/cezarimage/cezarimage-build.mjs";
 const SHA = "c".repeat(40);
 const PINS = {
   PI_CLI_PKG: "@earendil-works/pi-coding-agent@1.6.1",
+  WEB_ACCESS_PKG: "pi-web-access@0.48.0",
   GITLEAKS_VERSION: "8.30.1",
   GITLEAKS_SHA256_X64: "a".repeat(64),
   GITLEAKS_SHA256_ARM64: "b".repeat(64),
@@ -74,7 +75,7 @@ test("every pin crosses to docker as a build arg", () => {
 });
 
 test("an unversioned pi package or an empty pin never reaches docker", () => {
-  for (const bad of [{ PI_CLI_PKG: "@earendil-works/pi-coding-agent" }, { RW_VERSION: "" }]) {
+  for (const bad of [{ PI_CLI_PKG: "@earendil-works/pi-coding-agent" }, { WEB_ACCESS_PKG: "pi-web-access" }, { RW_VERSION: "" }]) {
     const f = fakes();
     assert.throws(() => buildImage({ tree: "/t", sha: SHA, docker: f.docker, git: f.git, run: f.run, makeDir: f.makeDir, pins: { ...PINS, ...bad } }));
     assert.equal(f.calls.docker.length, 0);

@@ -17,8 +17,11 @@ import { boundaryViaFor, postNoteFor, runSession } from "./afkq-session.mjs";
 import { setupStatusLine, strandedCommitsSinceLastBoundary } from "./afkq-setup.mjs";
 
 function commitsBetween(root, from, to) {
-  const n = Number(gitOut(["rev-list", "--count", `${from}..${to}`], root));
-  return Number.isInteger(n) ? n : 0;
+  if (gitOut(["rev-parse", "--verify", "--quiet", to], root) === null) return 0;
+  const out = gitOut(["rev-list", "--count", `${from}..${to}`], root);
+  if (out === null || out.trim() === "") return null;
+  const n = Number(out);
+  return Number.isInteger(n) ? n : null;
 }
 
 function changedFilesBetween(root, from, to) {

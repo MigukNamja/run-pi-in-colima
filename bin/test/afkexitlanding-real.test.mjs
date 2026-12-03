@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { exitLanding, humanOnlyConflict } from "../../afk-run/src/afkq/afkq-exitlanding.mjs";
 import { STAGING_BRANCH } from "../../afk-run/src/afksync.mjs";
+import { nonRepoDir } from "../../harness/lib/nonrepodir.mjs";
 
 const sink = () => ({ text: "", write(s) { this.text += s; } });
 
@@ -57,7 +58,7 @@ test("the default tip reader names the host HEAD", async () => {
   const state = {};
   await exitLanding({ syncArgs: { repoRoot: dir }, state, errOut: sink(), land: async () => ({ outcome: "refused", kind: "untraceable", detail: "x" }) });
   assert.match(state.lastRefusal.detail, new RegExp(tip));
-  const bare = mkdtempSync(join(tmpdir(), "exitlanding-bare-"));
+  const bare = nonRepoDir("exitlanding-bare-");
   await exitLanding({ syncArgs: { repoRoot: bare }, state, errOut: sink(), land: async () => ({ outcome: "refused", kind: "untraceable" }) });
   assert.match(state.lastRefusal.detail, /unknown/);
 });

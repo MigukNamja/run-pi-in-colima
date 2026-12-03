@@ -38,7 +38,8 @@ dry_start() {
     dry_sweep
     if refusal="$(preflight_failure)"; then dry_ok "preflight: keyring, fork tree, port, lease"; else dry_fail "preflight: $refusal"; fi
   fi
-  if [ -n "${VITO_GRANTS:-}" ]; then dry_info "grants from VITO_GRANTS: $VITO_GRANTS"; else dry_info "grants default: $DEFAULT_GRANTS"; fi
+  if [ -n "${VITO_GRANTS:-}" ]; then dry_info "grants from VITO_GRANTS: $VITO_GRANTS"; else dry_info "grants default: $(default_grants)"; fi
+  if web_enabled; then dry_info "web search on (--web; CEZAR_WEB=0 turns it off)"; else dry_info "web search off (CEZAR_WEB=0)"; fi
   dry_info "would run: bash $LAUNCH start . (detached, log $LOGFILE)"
 }
 

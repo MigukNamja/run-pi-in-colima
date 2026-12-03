@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { deriveStoreFromModels, haproxyConfig, loadKeys, loadStore, startProxyLifecycle, GITHUB_SENTINEL, GITHUB_TOKEN_NAME, githubClientEnv } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { writeGithubCa } from "../../src/proxylifecycle/proxylifecycle-github.mjs";
+import * as twin from "../../../.sandcastle/proxylifecycle/proxylifecycle-github.mjs";
+import * as source from "../../src/proxylifecycle/proxylifecycle-github.mjs";
 import { FIXTURE_MODELS, fakeDockerFor, tempDir, writeStoreDir } from "./proxylifecycle-fixture.mjs";
 
 const FAKE_TOKEN = "ghfake-readonly-token-0000";
@@ -85,4 +87,10 @@ test("writeGithubCa: leaf verifies against the CA and carries the SAN names", ()
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("github route: the .sandcastle twin exports the source surface and renders the same lines", () => {
+  assert.deepEqual(Object.keys(twin).sort(), Object.keys(source).sort());
+  assert.deepEqual(twin.githubConfigLines({}, KEYS), source.githubConfigLines({}, KEYS));
+  assert.deepEqual(twin.githubClientEnv("/ca.crt"), source.githubClientEnv("/ca.crt"));
 });

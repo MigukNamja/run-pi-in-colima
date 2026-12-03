@@ -1,8 +1,9 @@
 import { test, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { register } from "node:module";
 import { pathToFileURL } from "node:url";
 
 const SRC = resolve(import.meta.dirname, "..", "src", "tui-launch.mts");
@@ -41,7 +42,20 @@ export function planEnv(a) { globalThis.__t.calls.push("planEnv"); return global
   t.vmOpts = o;
   return { stop() { t.calls.push("vmGuard.stop"); } };
 }`);
-  copyFileSync(SRC, join(box, "tui-launch.mts"));
+  const map = {
+    "@ai-hero/sandcastle": "node_modules/@ai-hero/sandcastle/index.mjs",
+    "@ai-hero/sandcastle/sandboxes/docker": "node_modules/@ai-hero/sandcastle/docker.mjs",
+    "./proxylifecycle/proxylifecycle.mjs": "proxylifecycle/proxylifecycle.mjs",
+    "./forwards.mjs": "forwards.mjs",
+    "./vmguard.mjs": "vmguard.mjs",
+  };
+  const urls = Object.fromEntries(Object.entries(map).map(([k, v]) => [k, pathToFileURL(join(box, v)).href]));
+  const hook = `const urls = ${JSON.stringify(urls)};
+export async function resolve(spec, ctx, next) {
+  if (urls[spec] && ctx.parentURL?.endsWith("/tui-launch.mts")) return { url: urls[spec], shortCircuit: true };
+  return next(spec, ctx);
+}`;
+  register("data:text/javascript," + encodeURIComponent(hook), import.meta.url);
 }
 
 let mod;
@@ -68,7 +82,7 @@ function restoreAmbient() {
 async function run(extra = {}) {
   if (!mod) {
     stubs();
-    mod = await import(pathToFileURL(join(box, "tui-launch.mts")).href);
+    mod = await import("../src/tui-launch.mts");
   }
   const args = { agent: "ag", imageName: "img", mounts: ["m1"], passthroughEnv: { P: "1" }, hooks: "hk", initialPrompt: "go", ...extra };
   const { onDone, ...rest } = args;

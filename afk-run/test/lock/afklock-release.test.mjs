@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { acquireLock, currentHead, formatDuration, readHolder, refusalMessage } from "../../src/afklock.mjs";
 import { fixture, lockPath } from "./afklock-kit.mjs";
+import { nonRepoDir } from "../../../harness/lib/nonrepodir.mjs";
 
 test("release never deletes a lock that was stolen out from under its (stale) owner", () => {
   const h = fixture();
@@ -59,7 +59,7 @@ test("currentHead reads the repo's HEAD; a non-repo reads empty (evidence, not a
   const h = fixture();
   try {
     assert.equal(currentHead(h.dir), h.head);
-    const bare = mkdtempSync(join(tmpdir(), "afklock-bare-"));
+    const bare = nonRepoDir("afklock-bare-");
     try {
       assert.equal(currentHead(bare), "");
     } finally {

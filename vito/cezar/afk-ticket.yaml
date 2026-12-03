@@ -1,6 +1,6 @@
 version: 2
 name: afk-ticket
-description: One AFK ticket - baseline, implement, scoped verify, code-review, commit, landing gates, bounded repair. Merge is Cezar's.
+description: One AFK ticket - baseline, implement, scoped verify, code-review, commit, landing gates, bounded repair, PR. Stops short of landing on the base.
 nodes:
   - id: start
     type: start
@@ -13,7 +13,13 @@ nodes:
   - id: ticket
     name: Fetch the ticket text to tmp/ticket.md
     type: check
-    command: 'n="${CEZ_GITHUB_NUMBER:-}"; [ -n "$n" ] || n=$(awk "/^## Goal/{f=1;next} f&&/^##/{exit} f&&NF{print;exit}" "$CEZ_WORKTREE/../../runs/$CEZ_RUN_ID.handoff.md" 2>/dev/null | tr -d "[:space:]" | grep -xE "#?[0-9]+|.*/issues/[0-9]+" | grep -oE "[0-9]+$"); [ -n "$n" ] || { echo "ticket: no ticket number (CEZ_GITHUB_NUMBER is unset and the task goal is not #<n>, <n> or an issue URL), refusing to run on nothing"; exit 2; }; mkdir -p tmp && gh issue view "$n" --json title,body,comments --jq ''"# " + .title + "\n\n" + .body + ([.comments[].body | "\n\n---\n\n" + .] | join(""))'' > tmp/ticket.md 2> tmp/ticket.err || { echo "ticket $n: gh issue view failed:"; tail -n 40 tmp/ticket.err; rm -f tmp/ticket.md; exit 2; }; [ -s tmp/ticket.md ] || { rm -f tmp/ticket.md; echo "ticket $n: could not fetch its text, refusing to run on nothing"; exit 2; }'
+    command: 'n="${CEZ_GITHUB_NUMBER:-}"; [ -n "$n" ] || n=$(awk "/^## Goal/{f=1;next} f&&/^##/{exit} f&&NF{print;exit}" "$CEZ_WORKTREE/../../runs/$CEZ_RUN_ID.handoff.md" 2>/dev/null | tr -d "[:space:]" | grep -xE "#?[0-9]+|.*/issues/[0-9]+" | grep -oE "[0-9]+$"); [ -n "$n" ] || { echo "ticket: no ticket number (CEZ_GITHUB_NUMBER is unset and the task goal is not #<n>, <n> or an issue URL), refusing to run on nothing"; exit 2; }; mkdir -p tmp && gh issue view "$n" --json title,body,comments --jq ''"# " + .title + "\n\n" + .body + ([.comments[].body | "\n\n---\n\n" + .] | join(""))'' > tmp/ticket.md 2> tmp/ticket.err || { echo "ticket $n: gh issue view failed:"; tail -n 40 tmp/ticket.err; rm -f tmp/ticket.md; exit 2; }; [ -s tmp/ticket.md ] || { rm -f tmp/ticket.md; echo "ticket $n: could not fetch its text, refusing to run on nothing"; exit 2; }; echo "$n" > tmp/ticket.n'
+
+  - id: alreadydone
+    name: Ticket already done (merged into origin base, or open PR against base) - success, nothing to do
+    type: check
+    command: 'bash "$PWD/vito/cezar/lib/ship.sh" done-check'
+    decision: true
 
   - id: deps
     name: Install
@@ -38,9 +44,11 @@ nodes:
       A failing suite title is yours unless it also fails at the fork point; the gate checks that lazily, only after a failure, so run the suites you touch and fix what fails. Do not commit yet; if a commit already exists on this branch (a retry), amend it, so the branch keeps exactly one commit.
       If this is a re-run after a refusal, the last scoped gate said (empty means it never ran):
       {{nodes.scoped.output}}
+      The cheap pre-review gate said (empty means it passed or never ran):
+      {{nodes.cheap.output}}
       Trusted gate scripts under `vito/cezar/` read modules from the fork-point tree. Never make one import, source or name a file that your own change adds. Land the new module first, keep the old path working (for example a re-export), and repoint the gate in a follow-up change.
-      Finish with a short what-was-done and how-to-verify note.
-    verdicts: [complete, continue]
+      If the ticket needs no change at all, make no edits, write one line `commit <sha>` to tmp/nochange.proof naming a commit already on origin/main that satisfies the ticket, and end with the nochange verdict. Without that proof the verdict is refused. Finish with a short what-was-done and how-to-verify note.
+    verdicts: [complete, continue, nochange]
 
   - id: iterations
     name: Session iterations (maxIterations = 10, so 1 run + 9 repeats)
@@ -56,6 +64,16 @@ nodes:
     name: Session retries
     type: loop
     max: 2
+
+  - id: nochange
+    name: No change required (clean tree, no commit, proof commit on origin base) - success, no PR
+    type: check
+    command: 'bash tmp/trusted/vito/cezar/lib/ship.sh no-change'
+
+  - id: cheap
+    name: Deterministic cheap gates on the working tree before review and commit (the same list scoped runs)
+    type: check
+    command: 'CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh cheap'
 
   - id: review
     name: code-review skill (advisor, not a gate)
@@ -80,21 +98,25 @@ nodes:
     name: Gate error or environment failure at scoped (not a finding)
     type: check
     command: 'CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh errored'
+    decision: true
 
   - id: infrascoped
     name: Infra-abandoned at scoped (timeouts under CPU contention exhausted the requeues)
     type: check
     command: 'CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh infra'
+    decision: true
 
   - id: infragate
     name: Infra-abandoned at wholetree, covcapture or covscore (timeouts under CPU contention exhausted the requeues)
     type: check
     command: 'CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh infra'
+    decision: true
 
   - id: gateenv
     name: Gate error or environment failure at wholetree, covcapture or covscore (not a finding)
     type: check
     command: 'CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh errored'
+    decision: true
 
   - id: repairs
     name: Repair budget (REPAIR_BUDGET = 2)
@@ -148,22 +170,37 @@ nodes:
     verdicts: [complete, continue]
     prompt: |
       Repair attempt {{nodes.repairs.iteration}} of {{nodes.repairs.max}}. A landing gate refused this ticket's commit.
-      Below are the latest outputs of the repairable gates; the whole-tree and coverage failures arrive as signature buckets, the full logs are tmp/wholetree-out.txt (the non-suite verify steps) and tmp/capture-out.txt (the whole suite). An empty section never ran; the failing gate is the one whose output ends with GATE-FAILED. Fix only that cause.
+      Below are the latest outputs of the repairable gates; the whole-tree and coverage failures arrive as signature buckets, the full logs are tmp/wholetree-out.txt (the non-suite verify steps) and tmp/capture-out.txt (the whole suite). An empty section never ran; the failing gate is the one whose output ends with GATE-FAILED. If the publish output below names a refused push, the pre-push gates refused the commit: fix the gate it names (the full log is tmp/push-out.txt; ignore an empty or older publish section). Fix only that cause.
       Amend the single commit (never add a second), re-run only the targeted `node --test <file>` suites for the failing cause (never `npm run verify` or a full suite). End complete when repaired, continue if you need another pass.
       shape: {{nodes.shape.output}}
       environment and failure signatures: {{nodes.repairctx.output}}
       covcapture: {{nodes.covcapture.output}}
       covscore: {{nodes.covscore.output}}
       freeids: {{nodes.freeids.output}}
+      publish: {{nodes.publish.output}}
 
   - id: fixiters
     name: Repair session iterations (1 run + 9 repeats)
     type: loop
     max: 9
 
+  - id: publish
+    name: Push the work branch and open a PR against the base unless one exists (never lands on base)
+    type: check
+    command: 'bash tmp/trusted/vito/cezar/lib/ship.sh publish'
+
+  - id: pushrepair
+    name: Push refused by the pre-push gates (the one push failure a repair session can fix)
+    type: check
+    command: 'bash tmp/trusted/vito/cezar/lib/ship.sh push-repairable'
+
   - id: landed
     type: end
     status: success
+  - id: unpublished
+    name: Gates green but the push or PR creation failed (relaunch finds the branch or PR)
+    type: end
+    status: failed
   - id: environment
     name: Gate error or environment failure, not a repair failure
     type: end
@@ -181,14 +218,21 @@ edges:
   - { from: start.next, to: identity }
   - { from: identity.pass, to: ticket }
   - { from: identity.fail, to: abandoned }
-  - { from: ticket.pass, to: deps }
+  - { from: ticket.pass, to: alreadydone }
+  - { from: alreadydone.pass, to: landed }
+  - { from: alreadydone.fail, to: deps }
   - { from: deps.pass, to: baseline }
   - { from: ticket.fail, to: abandoned }
   - { from: deps.fail, to: abandoned }
   - { from: baseline.pass, to: implement }
   - { from: baseline.fail, to: abandoned }
-  - { from: implement.complete, to: review }
+  - { from: implement.complete, to: cheap }
+  - { from: cheap.pass, to: review }
+  - { from: cheap.fail, to: envfail }
   - { from: implement.continue, to: iterations }
+  - { from: implement.nochange, to: nochange }
+  - { from: nochange.pass, to: landed }
+  - { from: nochange.fail, to: review }
   - { from: iterations.repeat, to: implement }
   - { from: iterations.exhausted, to: review }
   - { from: implement.failed, to: retries }
@@ -220,7 +264,11 @@ edges:
   - { from: infragate.fail, to: gateenv }
   - { from: gateenv.pass, to: environment }
   - { from: gateenv.fail, to: repairs }
-  - { from: freeids.pass, to: landed }
+  - { from: freeids.pass, to: publish }
+  - { from: publish.pass, to: landed }
+  - { from: publish.fail, to: pushrepair }
+  - { from: pushrepair.pass, to: repairs }
+  - { from: pushrepair.fail, to: unpublished }
   - { from: freeids.fail, to: repairs }
   - { from: repairs.repeat, to: repairctx }
   - { from: repairctx.pass, to: fix }

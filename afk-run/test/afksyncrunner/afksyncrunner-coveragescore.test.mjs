@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pruneCoverageCapturesBestEffort, runCoverageGate, tryReadJsonFile } from "../../src/afksync.mjs";
 import { BRANCH, fixture, runSync, plantCapture, greenGate } from "./afksyncrunner-kit.mjs";
+import { holdCeiling, nonRepoDir } from "../../../harness/lib/nonrepodir.mjs";
 
 test("#654 an unresolvable base refuses before any scoring — the gate never scores a diff it cannot name", async () => {
   const h = fixture();
@@ -12,6 +12,7 @@ test("#654 an unresolvable base refuses before any scoring — the gate never sc
     h.commitOn();
     const tree = h.git(["rev-parse", "HEAD^{tree}"]).stdout.trim();
     plantCapture(h, tree);
+    holdCeiling(h.dir);
     renameSync(join(h.dir, ".git"), join(h.dir, ".git-away"));
     try {
       const refusal = await runCoverageGate({ root: h.dir, tree, gateKeys: null, gate: { timeoutSecs: 5 }, out: { write: () => {} } });
@@ -26,7 +27,7 @@ test("#654 an unresolvable base refuses before any scoring — the gate never sc
 });
 
 test("#654 the capture directory keeps the four newest captures plus the judged tree's", () => {
-  const dir = mkdtempSync(join(tmpdir(), "covprune-"));
+  const dir = nonRepoDir("covprune-");
   try {
     const keepTree = "k".repeat(40);
     for (let i = 0; i < 7; i++) {
@@ -46,7 +47,7 @@ test("#654 the capture directory keeps the four newest captures plus the judged 
 });
 
 test("#654 pruning is best-effort: an unreadable capture directory is left alone", () => {
-  const dir = mkdtempSync(join(tmpdir(), "covprune2-"));
+  const dir = nonRepoDir("covprune2-");
   try {
     const blocker = join(dir, "not-a-dir");
     writeFileSync(blocker, "x");
@@ -57,7 +58,7 @@ test("#654 pruning is best-effort: an unreadable capture directory is left alone
 });
 
 test("#654 the verdict reader returns null on a missing or corrupt verdict file", () => {
-  const dir = mkdtempSync(join(tmpdir(), "covread-"));
+  const dir = nonRepoDir("covread-");
   try {
     assert.equal(tryReadJsonFile(join(dir, "absent.json")), null);
     writeFileSync(join(dir, "bad.json"), "{not json");

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CezarImageError } from "./cezarimage-shared.mjs";
 
-export const PIN_NAMES = ["PI_CLI_PKG", "GITLEAKS_VERSION", "GITLEAKS_SHA256_X64", "GITLEAKS_SHA256_ARM64", "RW_VERSION", "NPM_VERSION"];
+export const PIN_NAMES = ["PI_CLI_PKG", "WEB_ACCESS_PKG", "GITLEAKS_VERSION", "GITLEAKS_SHA256_X64", "GITLEAKS_SHA256_ARM64", "RW_VERSION", "NPM_VERSION"];
 
 export const TOOL_KINDS = ["apt", "release", "custom", "external"];
 
@@ -15,6 +15,7 @@ const READ_SCRIPT = [
   ". bin/lib/image/pimirror.sh",
   ". bin/lib/npmpin.sh",
   'printf "PI_CLI_PKG=%s\\n" "$(pimirror_cli_pkg 2>/dev/null)"',
+  'printf "WEB_ACCESS_PKG=pi-web-access@%s\\n" "$(pimirror_pkg_version pi-web-access | grep . || echo 0.48.0)"',
   'printf "GITLEAKS_VERSION=%s\\n" "$GITLEAKS_VERSION"',
   'printf "GITLEAKS_SHA256_X64=%s\\n" "$GITLEAKS_SHA256_X64"',
   'printf "GITLEAKS_SHA256_ARM64=%s\\n" "$GITLEAKS_SHA256_ARM64"',
@@ -37,6 +38,9 @@ export function requirePins(pins) {
   }
   if (!/^@[^/@]+\/[^@]+@\d/.test(pins.PI_CLI_PKG)) {
     throw new CezarImageError(`refusing to build: PI_CLI_PKG must pin a version, got ${JSON.stringify(pins.PI_CLI_PKG)}`);
+  }
+  if (!/^pi-web-access@\d+\.\d+\.\d+$/.test(pins.WEB_ACCESS_PKG)) {
+    throw new CezarImageError(`refusing to build: WEB_ACCESS_PKG must pin a version, got ${JSON.stringify(pins.WEB_ACCESS_PKG)}`);
   }
   if (!/^\d+\.\d+\.\d+$/.test(pins.NPM_VERSION)) {
     throw new CezarImageError(`refusing to build: NPM_VERSION must be MAJOR.MINOR.PATCH, got ${JSON.stringify(pins.NPM_VERSION)}`);

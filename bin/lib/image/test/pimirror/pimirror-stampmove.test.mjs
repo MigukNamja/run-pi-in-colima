@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
-import { probe, sandboxRoot } from "../../../../harness/lib/stampvalues.mjs";
+import { probe, sandboxRoot } from "../../../../../harness/lib/stampvalues.mjs";
 
 const OLD_AFK_STAMP = "ad25ab8f87f5f04c9bd713a8d9c6e69aef21b31afbd5e7bebc1e5bacd0b93c37";
-const PIMIRROR = resolve(import.meta.dirname, "..", "pimirror.sh");
+const PIMIRROR = resolve(import.meta.dirname, "..", "..", "pimirror.sh");
 
 test("a consumer rendered before the image modules moved is told to re-run bin/init-repo.sh", () => {
   const root = sandboxRoot();

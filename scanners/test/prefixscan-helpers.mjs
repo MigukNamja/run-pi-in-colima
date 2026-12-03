@@ -4,15 +4,15 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { nonRepoDir } from "../../harness/lib/nonrepodir.mjs";
 
 const SCANNER = resolve(import.meta.dirname, "..", "src", "prefixscan.py");
 export const BASELINE = ".prefixgroup-baseline.json";
 
 export function tree(spec) {
-  const root = mkdtempSync(join(tmpdir(), "prefixscan-"));
+  const root = nonRepoDir("prefixscan-");
   for (const [path, body] of Object.entries(spec)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), body ?? "");

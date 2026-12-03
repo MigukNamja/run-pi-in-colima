@@ -1,8 +1,8 @@
 import { getMarkdownTheme } from "@earendil-works/pi-coding-agent";
 import { Container, Markdown, Spacer, Text } from "@earendil-works/pi-tui";
 import { formatUsageStats } from "./format.ts";
-import { aggregateUsage, getDisplayItems, getFinalOutput } from "./output.ts";
-import { addToolCallLines, type RenderTheme, renderDisplayItems } from "./render-shared.ts";
+import { getDisplayItems, getFinalOutput } from "./output.ts";
+import { addToolCallLines, addUsageTotal, type RenderTheme, renderDisplayItems, usageTotalText } from "./render-shared.ts";
 import type { SingleResult, SubagentDetails } from "./types.ts";
 
 function stepTitle(r: SingleResult, theme: RenderTheme): string {
@@ -42,11 +42,7 @@ function expandedChain(details: SubagentDetails, theme: RenderTheme, icon: strin
 		if (stepUsage) container.addChild(new Text(theme.fg("dim", stepUsage), 0, 0));
 	}
 
-	const usageStr = formatUsageStats(aggregateUsage(details.results));
-	if (usageStr) {
-		container.addChild(new Spacer(1));
-		container.addChild(new Text(theme.fg("dim", `Total: ${usageStr}`), 0, 0));
-	}
+	addUsageTotal(container, details.results, theme);
 	return container;
 }
 
@@ -61,8 +57,8 @@ function collapsedChain(details: SubagentDetails, theme: RenderTheme, icon: stri
 		else text += `\n${renderDisplayItems(displayItems, false, theme, 5)}`;
 	}
 
-	const usageStr = formatUsageStats(aggregateUsage(details.results));
-	if (usageStr) text += `\n\n${theme.fg("dim", `Total: ${usageStr}`)}`;
+	const total = usageTotalText(details.results, theme);
+	if (total) text += `\n\n${total}`;
 	text += `\n${theme.fg("muted", "(Ctrl+O to expand)")}`;
 	return new Text(text, 0, 0);
 }

@@ -7,16 +7,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TOOL, PKG, fix } from "./lib/gate-harness.mjs";
 import { bannedSpans } from "../src/nocomments/scan.mjs";
 import { buildFixed, esbuildVerdict, verifyStripped } from "../src/nocomments/fix.mjs";
+import { scratchBase } from "../../harness/lib/nonrepodir.mjs";
 
 /** ----- fix: ts/tsx parser verdicts (issue #588) ----- */
 
 function withFixSandbox(fn) {
-  const dir = join(tmpdir(), `nocomments-fix-${process.pid}-${Math.random().toString(36).slice(2)}`);
+  const dir = join(scratchBase(), `nocomments-fix-${process.pid}-${Math.random().toString(36).slice(2)}`);
   spawnSync("git", ["init", "-q", dir]);
   mkdirSync(join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
   copyFileSync(TOOL, join(dir, "comment-gate", "src", "nocomments.mjs"));

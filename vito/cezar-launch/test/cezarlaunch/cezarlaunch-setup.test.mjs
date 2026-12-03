@@ -60,7 +60,7 @@ test("launch runs the setup after the proxy is up and before the cockpit is crea
     return answer(table, args);
   };
   const withProxyCa = async (_o, fn) => { order.push("proxy-up"); return fn(handle()); };
-  const run = (fail) => launch({ platform: "darwin", inSandbox: false, sha: "c".repeat(40), argv: [], runId: "r1", docker: mk(fail), withProxyCa, proxyOptions: {}, home: "/Users/m", readdir: () => [], readFile: () => "", ...base });
+  const run = (fail) => launch({ platform: "darwin", inSandbox: false, sha: "c".repeat(40), argv: [], runId: "r1", docker: mk(fail), withProxyCa, proxyOptions: {}, home: "/Users/m", fs: { mkdirSync() {}, writeFileSync() {}, rmSync() {} }, readdir: () => [], readFile: () => "", ...base });
   await run(false);
   assert.ok(order.indexOf("proxy-up") < order.indexOf("setup") && order.indexOf("setup") < order.indexOf("create"));
   order.length = 0;
