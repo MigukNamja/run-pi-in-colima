@@ -28,9 +28,10 @@ function rig(opts = {}) {
   const docker = (args, extra = {}) => {
     calls.push(args);
     inputs.push(extra.input);
-    order.push(args[0] === "run" ? "export" : args[0]);
+    order.push(args[0] === "run" ? (args.some((x) => String(x).includes(":/probe:ro")) ? "share" : "export") : args[0]);
     if (args[0] === "attach" && o.onAttach) o.onAttach();
-    if (args[0] === o.failOn) throw new Error("boom");
+    if (args[0] === o.failOn && !args.some((x) => String(x).includes(":/probe:ro"))) throw new Error("boom");
+    if (o.failShare && args.some((x) => String(x).includes(":/probe:ro"))) throw new Error("not found");
     if (o.failOnConnect && is(args, "network", "connect")) throw new Error("connect-boom");
     return answer(table, args);
   };
@@ -44,7 +45,7 @@ function rig(opts = {}) {
   };
   const readdir = () => ["workspace.json", ".keychain-account"];
   const readFile = () => CIPHER;
-  const run = (extra = {}) => launch({ platform: "darwin", inSandbox: false, sha: SHA, argv: [], runId: "r1", docker, withProxyCa, proxyOptions: {}, home: "/Users/m", fs: { mkdirSync() {} }, readdir, readFile, ...extra });
+  const run = (extra = {}) => launch({ platform: "darwin", inSandbox: false, sha: SHA, argv: [], runId: "r1", docker, withProxyCa, proxyOptions: {}, home: "/Users/m", fs: { mkdirSync() {}, writeFileSync() {}, rmSync() {} }, readdir, readFile, ...extra });
   return { calls, inputs, order, run };
 }
 
@@ -99,7 +100,7 @@ test("the export runs after the image check and before the proxy and the cockpit
   await r.run();
   await r.run();
   const first = r.order.slice(0, r.order.indexOf("proxy-down") + 1);
-  assert.deepEqual(first.slice(0, 4), ["image", "image", "export", "proxy-up"]);
+  assert.deepEqual(first.slice(0, 5), ["image", "image", "share", "export", "proxy-up"]);
   assert.ok(first.indexOf("export") < first.indexOf("create"));
   assert.equal(r.order.filter((o) => o === "export").length, 2);
   assert.equal(r.order.filter((o) => o === "create").length, 4);
@@ -121,7 +122,7 @@ test("the cockpit has no key, handoff dir or secrets mount by any channel", asyn
 test("the export one-shot has no network, no key and no secrets mount, and receives the store files on stdin", async () => {
   const r = rig();
   await r.run();
-  const exp = r.calls.find((a) => a[0] === "run");
+  const exp = r.calls.find((a) => a[0] === "run" && !a.some((x) => String(x).includes(":/probe:ro")));
   assert.equal(exp[exp.indexOf("--network") + 1], "none");
   assert.ok(exp.includes("--read-only") && exp.includes("--rm"));
   const mounts = exp.filter((a, i) => exp[i - 1] === "-v");
@@ -258,4 +259,22 @@ test("a signal while attached removes only the publish network, never the run ne
     await r.run();
     assert.deepEqual(seen, ["vito-pub-r1"], sig);
   }
+});
+
+test("an unshared repos dir refuses the launch with the colima fix, before the export and the proxy", async () => {
+  const r = rig({ failShare: true });
+  await assert.rejects(r.run(), /colima\.yaml.*colima restart/);
+  assert.ok(!r.order.includes("export"));
+  assert.ok(!r.order.includes("proxy-up"));
+});
+
+test("the share probe bind-mounts ~/.cezar/repos read-only and looks for a host-written sentinel it then removes", async () => {
+  const written = [];
+  const removed = [];
+  const r = rig();
+  await r.run({ fs: { mkdirSync() {}, writeFileSync: (p) => written.push(p), rmSync: (p) => removed.push(p) } });
+  const probe = r.calls.find((a) => a.some((x) => String(x).includes(":/probe:ro")));
+  assert.ok(probe.includes("/Users/m/.cezar/repos:/probe:ro"));
+  assert.equal(`/probe/${written[0].split("/").pop()}`, probe.at(-1));
+  assert.deepEqual(removed, written);
 });

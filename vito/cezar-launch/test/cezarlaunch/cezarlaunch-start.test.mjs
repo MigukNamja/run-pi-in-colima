@@ -19,7 +19,7 @@ const isSeed = (a) => a[0] === "run" && a[a.indexOf("--network") + 1] === "none"
 function tagOf(args) {
   if (args[0] === "image") return "image";
   if (isSeed(args)) return "seed";
-  if (args[0] === "run") return args.includes("-i") ? "export" : "setup";
+  if (args[0] === "run") return args.some((x) => String(x).includes(":/probe:ro")) ? "share" : args.includes("-i") ? "export" : "setup";
   return args[0] === "network" ? `net-${args[1]}` : args[0];
 }
 
