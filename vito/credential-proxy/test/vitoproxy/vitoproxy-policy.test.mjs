@@ -100,3 +100,12 @@ test("an unusable repo binding is refused at parse", () => {
     assert.throws(() => parseGrants([{ name: "X", value: "v", hosts: ["h"], header: "a", repo }]), /repo binding/);
   }
 });
+
+test("the Brave search grant injects X-Subscription-Token for api.search.brave.com only", () => {
+  const brave = parseGrants([{ name: "BRAVE_API_KEY", value: "real-brave", hosts: ["api.search.brave.com"], header: "X-Subscription-Token", scheme: "" }]);
+  const ok = decide(brave, { host: "api.search.brave.com", port: 443, path: "/res/v1/web/search?q=x", headers: { Accept: "application/json", "X-Subscription-Token": "placeholder" } });
+  assert.deepEqual(ok, { action: "inject", secret: "BRAVE_API_KEY", header: "x-subscription-token", value: "real-brave" });
+  for (const host of ["search.brave.com", "api.search.brave.com.evil.test", "duckduckgo.com", "example.com"]) {
+    assert.deepEqual(decide(brave, { host, port: 443, headers: { "X-Subscription-Token": "placeholder" } }), { action: "refuse", reason: "unbound-host", secret: null }, host);
+  }
+});

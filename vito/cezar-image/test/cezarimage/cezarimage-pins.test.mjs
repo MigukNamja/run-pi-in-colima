@@ -23,7 +23,7 @@ test("readPins returns the repo's npm pin", () => {
 });
 
 test("requirePins refuses an empty or malformed npm pin", () => {
-  const ok = Object.fromEntries(PIN_NAMES.map((n) => [n, n === "PI_CLI_PKG" ? "@a/b@1.0.0" : "x"]));
+  const ok = Object.fromEntries(PIN_NAMES.map((n) => [n, n === "PI_CLI_PKG" ? "@a/b@1.0.0" : n === "WEB_ACCESS_PKG" ? "pi-web-access@0.48.0" : "x"]));
   assert.throws(() => requirePins({ ...ok, NPM_VERSION: "" }), /NPM_VERSION is empty/);
   for (const bad of ["12", "12.2", "latest", "^12.2.3", "12.2.3-rc.1"]) {
     assert.throws(() => requirePins({ ...ok, NPM_VERSION: bad }), /NPM_VERSION must be MAJOR\.MINOR\.PATCH/, bad);
@@ -38,4 +38,16 @@ test("readPins refuses an unversioned pi package", () => {
 
 test("requirePins names the empty pin", () => {
   assert.throws(() => requirePins({}), /PI_CLI_PKG is empty/);
+});
+
+test("requirePins refuses an unversioned or foreign web access package", () => {
+  const ok = Object.fromEntries(PIN_NAMES.map((n) => [n, n === "PI_CLI_PKG" ? "@a/b@1.0.0" : n === "WEB_ACCESS_PKG" ? "pi-web-access@0.48.0" : "12.2.3"]));
+  for (const bad of ["pi-web-access", "pi-web-access@", "pi-web-access@^0.48.0", "evil@0.48.0"]) {
+    assert.throws(() => requirePins({ ...ok, WEB_ACCESS_PKG: bad }), /WEB_ACCESS_PKG must pin a version/, bad);
+  }
+});
+
+test("the host without pi-web-access still pins the default version", () => {
+  const run = (cmd, a) => spawnSync(cmd, a, { encoding: "utf8", env: { ...process.env, HOME: "/nonexistent" } }).stdout;
+  assert.equal(readPins({ repoRoot: ROOT, run }).WEB_ACCESS_PKG, "pi-web-access@0.48.0");
 });
