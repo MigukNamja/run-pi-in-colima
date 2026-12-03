@@ -47,12 +47,15 @@ export const applyExecutor = async (
 	};
 };
 
+export const modelPinnedByLauncher = (argv: readonly string[] = process.argv): boolean =>
+	argv.some((arg) => arg === "--model" || arg.startsWith("--model="));
+
 export const registerSessionStart = (pi: ExtensionAPI) => {
 	pi.on("session_start", async (event: { reason?: string }, ctx: ExtensionContext) => {
 		if (event.reason !== undefined && !RESTORED_REASONS.has(event.reason)) return;
 		activateAdvisorTools(pi);
 		const config = readAdvisorConfig();
-		if (!config.executor) return;
+		if (!config.executor || modelPinnedByLauncher()) return;
 		if (modelRef(ctx.model as ModelLike | undefined) === config.executor) {
 			if (config.executorEffort !== undefined) pi.setThinkingLevel(config.executorEffort as Effort);
 			return;

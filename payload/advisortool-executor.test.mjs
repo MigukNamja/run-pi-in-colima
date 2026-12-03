@@ -62,5 +62,21 @@ test("#608 an Executor with no credentials warns and leaves the session model al
 	assert.deepEqual(followUi.notifications, []);
 });
 
+test("a session launched with an explicit --model keeps it; the Executor does not override", { skip: stripSkip }, async () => {
+	freshAgentDir({ ...fullConfig, executor: "greenpt/glm-5.3-flash", executorEffort: "medium" });
+	const saved = process.argv;
+	process.argv = [...saved, "--model", "splash/unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M"];
+	try {
+		const { events, calls } = await registered();
+		const ui = commandContext({ model: { provider: "splash", id: "unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M" } });
+		await runSessionStart(events, ui.ctx, "new");
+		assert.deepEqual(calls.models, [], "the launcher's model is not replaced");
+		assert.deepEqual(ui.notifications, []);
+		assert.deepEqual(calls.tools, [["ask_advisor", "record_advisor_outcome"]], "the advisor tools still come on");
+	} finally {
+		process.argv = saved;
+	}
+});
+
 after(() => cleanup());
 
