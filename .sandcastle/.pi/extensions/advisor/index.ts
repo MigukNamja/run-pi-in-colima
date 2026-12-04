@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Type } from "typebox";
 import type { ExtensionAPI, ExtensionToolContext } from "@earendil-works/pi-coding-agent";
-import { registerAdvisorModelsCommand } from "./commands.ts";
+import { registerAdvisorModelsCommand, registerExecutorSync } from "./commands.ts";
 import {
 	ADVISOR_SYSTEM,
 	buildUserMessage,
@@ -150,6 +150,7 @@ export default function (pi: ExtensionAPI) {
 	pi.registerTool(recordOutcomeTool());
 	registerAdvisorModelsCommand(pi);
 	registerSessionStart(pi);
+	registerExecutorSync(pi);
 	pi.on("before_agent_start", (event) => {
 		const sections = (event as { systemPromptOptions?: { sections?: Record<string, string> } }).systemPromptOptions?.sections;
 		if (!sections) return;

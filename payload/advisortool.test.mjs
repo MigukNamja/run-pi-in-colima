@@ -18,7 +18,7 @@ import { registered } from "./advisortool-drivers.mjs";
 test("#557 registration — the two advisor tools, the session_start Executor restore, and the before_agent_start section hook", { skip: stripSkip }, async () => {
 	const { tools, events } = await registered();
 	assert.deepEqual(tools.map((tool) => tool.name), ["ask_advisor", "record_advisor_outcome"]);
-	assert.deepEqual(events.map(([event]) => event), ["session_start", "before_agent_start"]);
+	assert.deepEqual(events.map(([event]) => event), ["session_start", "model_select", "thinking_level_select", "before_agent_start"]);
 	const ask = tools[0];
 	assert.deepEqual(Object.keys(ask.parameters.properties).sort(), ["draft", "followUpTo", "gitContext", "question"]);
 	assert.deepEqual(ask.parameters.properties.gitContext.enum, ["none", "summary", "full"]);
@@ -31,7 +31,7 @@ test("#595 registration — /advisor-models is the one command; the bare /adviso
 	const { commands, events } = await registered();
 	assert.deepEqual([...commands.keys()], ["advisor-models"]);
 	assert.match(commands.get("advisor-models").description, /Executor, Advisor, and optional fallback/);
-	assert.deepEqual(events.map(([event]) => event), ["session_start", "before_agent_start"]);
+	assert.deepEqual(events.map(([event]) => event), ["session_start", "model_select", "thinking_level_select", "before_agent_start"]);
 });
 
 after(() => cleanup());

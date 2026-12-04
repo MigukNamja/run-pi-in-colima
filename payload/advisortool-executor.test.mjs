@@ -8,6 +8,8 @@
 
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { cleanup, freshAgentDir, fullConfig, stripSkip } from "./advisortool-helpers.mjs";
 import { commandContext, registered, runSessionStart } from "./advisortool-drivers.mjs";
 
@@ -80,3 +82,19 @@ test("a session launched with an explicit --model keeps it; the Executor does no
 
 after(() => cleanup());
 
+
+test("a model or thinking level the user selects becomes the saved Executor, only when an Executor is configured", { skip: stripSkip }, async () => {
+	const dir = freshAgentDir({ ...fullConfig, executor: "greenpt/glm-5.3-flash", executorEffort: "medium" });
+	const { events } = await registered();
+	const fire = (name, event) => events.filter(([n]) => n === name).forEach(([, handler]) => handler(event, {}));
+	fire("model_select", { model: { provider: "anthropic", id: "claude-opus-5-5" } });
+	fire("thinking_level_select", { level: "off" });
+	fire("thinking_level_select", { level: "low" });
+	const saved = JSON.parse(readFileSync(join(dir, "advisor.json"), "utf8"));
+	assert.equal(saved.executor, "anthropic/claude-opus-5-5");
+	assert.equal(saved.executorEffort, "low");
+
+	const follow = freshAgentDir({ advisor: "greenpt/kimi-k3" });
+	fire("model_select", { model: { provider: "anthropic", id: "claude-opus-5-5" } });
+	assert.equal(JSON.parse(readFileSync(join(follow, "advisor.json"), "utf8")).executor, undefined);
+});

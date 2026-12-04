@@ -4,7 +4,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { advisorConfigPath } from "./model.ts";
 import { activateAdvisorTools, applyExecutor } from "./session.ts";
 
-type AdvisorModelsConfig = {
+export type AdvisorModelsConfig = {
 	advisor?: string;
 	advisorEffort?: string;
 	advisorFallbackModel?: string;
@@ -20,7 +20,7 @@ const SELECTED = "✓ ";
 const EFFORT_LEVELS = ["minimal", "low", "medium", "high", "xhigh", "max"];
 const PICK_FILE = "advisor.pick.json";
 
-const readConfig = (): AdvisorModelsConfig => {
+export const readConfig = (): AdvisorModelsConfig => {
 	try {
 		const parsed = JSON.parse(readFileSync(advisorConfigPath(), "utf8"));
 		return parsed && typeof parsed === "object" ? (parsed as AdvisorModelsConfig) : {};
@@ -118,7 +118,7 @@ const buildNext = (config: AdvisorModelsConfig, picks: Picks): AdvisorModelsConf
 	return next;
 };
 
-const persist = (next: AdvisorModelsConfig) => {
+export const persist = (next: AdvisorModelsConfig) => {
 	const json = `${JSON.stringify(next, null, 2)}\n`;
 	const livePath = advisorConfigPath();
 	writeFileSync(livePath, json);
@@ -174,6 +174,22 @@ const runAdvisorModels = async (pi: ExtensionAPI, ctx: ExtensionContext) => {
 	const saved = persist(buildNext(config, picks));
 	activateAdvisorTools(pi);
 	report(ctx, saved, await summarize(pi, ctx, config, picks));
+};
+
+const SYNC_LEVELS = new Set(EFFORT_LEVELS);
+
+export const registerExecutorSync = (pi: ExtensionAPI) => {
+	pi.on("model_select", (event: { model?: { provider?: string; id?: string } }) => {
+		const config = readConfig();
+		const ref = event.model?.provider && event.model.id ? `${event.model.provider}/${event.model.id}` : undefined;
+		if (!config.executor || !ref || config.executor === ref) return;
+		persist({ ...config, executor: ref });
+	});
+	pi.on("thinking_level_select", (event: { level?: string }) => {
+		const config = readConfig();
+		if (!config.executor || !event.level || !SYNC_LEVELS.has(event.level) || config.executorEffort === event.level) return;
+		persist({ ...config, executorEffort: event.level });
+	});
 };
 
 export const registerAdvisorModelsCommand = (pi: ExtensionAPI) => {
