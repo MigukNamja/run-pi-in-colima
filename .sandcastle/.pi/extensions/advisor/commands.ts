@@ -176,6 +176,22 @@ const runAdvisorModels = async (pi: ExtensionAPI, ctx: ExtensionContext) => {
 	report(ctx, saved, await summarize(pi, ctx, config, picks));
 };
 
+const SYNC_LEVELS = new Set(EFFORT_LEVELS);
+
+export const registerExecutorSync = (pi: ExtensionAPI) => {
+	pi.on("model_select", (event: { model?: { provider?: string; id?: string } }) => {
+		const config = readConfig();
+		const ref = event.model?.provider && event.model.id ? `${event.model.provider}/${event.model.id}` : undefined;
+		if (!config.executor || !ref || config.executor === ref) return;
+		persist({ ...config, executor: ref });
+	});
+	pi.on("thinking_level_select", (event: { level?: string }) => {
+		const config = readConfig();
+		if (!config.executor || !event.level || !SYNC_LEVELS.has(event.level) || config.executorEffort === event.level) return;
+		persist({ ...config, executorEffort: event.level });
+	});
+};
+
 export const registerAdvisorModelsCommand = (pi: ExtensionAPI) => {
 	pi.registerCommand("advisor-models", {
 		description: "Select and persist the Executor, Advisor, and optional fallback models with reasoning levels",

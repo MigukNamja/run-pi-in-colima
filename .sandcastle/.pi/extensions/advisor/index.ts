@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Type } from "typebox";
 import type { ExtensionAPI, ExtensionToolContext } from "@earendil-works/pi-coding-agent";
-import { registerAdvisorModelsCommand } from "./commands.ts";
+import { registerAdvisorModelsCommand, registerExecutorSync } from "./commands.ts";
 import {
 	ADVISOR_SYSTEM,
 	buildUserMessage,
@@ -11,7 +11,6 @@ import {
 import { consult, readAdvisorConfig } from "./model.ts";
 import { appendOutcome, describeLogPath } from "./outcomes.ts";
 import { registerSessionStart } from "./session.ts";
-import { registerExecutorSync } from "./executor-sync.ts";
 
 type CachedConsultation = {
 	messages: Array<{ role: "user"; content: string }>;
