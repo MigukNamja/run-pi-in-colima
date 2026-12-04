@@ -11,6 +11,7 @@ import {
 import { consult, readAdvisorConfig } from "./model.ts";
 import { appendOutcome, describeLogPath } from "./outcomes.ts";
 import { registerSessionStart } from "./session.ts";
+import { registerExecutorSync } from "./executor-sync.ts";
 
 type CachedConsultation = {
 	messages: Array<{ role: "user"; content: string }>;
@@ -150,6 +151,7 @@ export default function (pi: ExtensionAPI) {
 	pi.registerTool(recordOutcomeTool());
 	registerAdvisorModelsCommand(pi);
 	registerSessionStart(pi);
+	registerExecutorSync(pi);
 	pi.on("before_agent_start", (event) => {
 		const sections = (event as { systemPromptOptions?: { sections?: Record<string, string> } }).systemPromptOptions?.sections;
 		if (!sections) return;

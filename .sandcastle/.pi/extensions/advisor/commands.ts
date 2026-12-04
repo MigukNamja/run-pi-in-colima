@@ -4,7 +4,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { advisorConfigPath } from "./model.ts";
 import { activateAdvisorTools, applyExecutor } from "./session.ts";
 
-type AdvisorModelsConfig = {
+export type AdvisorModelsConfig = {
 	advisor?: string;
 	advisorEffort?: string;
 	advisorFallbackModel?: string;
@@ -20,7 +20,7 @@ const SELECTED = "✓ ";
 const EFFORT_LEVELS = ["minimal", "low", "medium", "high", "xhigh", "max"];
 const PICK_FILE = "advisor.pick.json";
 
-const readConfig = (): AdvisorModelsConfig => {
+export const readConfig = (): AdvisorModelsConfig => {
 	try {
 		const parsed = JSON.parse(readFileSync(advisorConfigPath(), "utf8"));
 		return parsed && typeof parsed === "object" ? (parsed as AdvisorModelsConfig) : {};
@@ -118,7 +118,7 @@ const buildNext = (config: AdvisorModelsConfig, picks: Picks): AdvisorModelsConf
 	return next;
 };
 
-const persist = (next: AdvisorModelsConfig) => {
+export const persist = (next: AdvisorModelsConfig) => {
 	const json = `${JSON.stringify(next, null, 2)}\n`;
 	const livePath = advisorConfigPath();
 	writeFileSync(livePath, json);
