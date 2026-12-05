@@ -240,7 +240,7 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 
 <a name="model-traffic-plane-separation"></a>
 
-**model-traffic plane separation** — pi's model API connections ride the container's plain default route (bridge → public API IP) and never touch the tailscale proxy; Tailscale in the sandbox is management plane only (Tailscale SSH for remote reach). Source: #325.
+**model-traffic plane separation** — pi's model API connections ride the container's plain default route (bridge → the public API IP); since #1332 the sandbox holds no Tailscale interface at all — the Mac is the tailnet's only node — so the separation is structural, and tailnet-only model upstreams are reachable only because the host proxy resolves them through the Mac's route (the resolveTo pin, carried as `--add-host` flags at launch). Source: #325, amended by #1332.
 
 ## Interactive sandbox container
 
@@ -255,10 +255,6 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 <a name="interactive-slice"></a>
 
 **interactive slice** — The installer-authored part of a provisioning, used at run time via the TUI launcher (`bin/tui.sh` → `tui.mts`): a human drives pi inside the container. Full QoL image: gh, extensions, context files, fd/rg/uv.
-
-<a name="peerapi-listener"></a>
-
-**peerapi listener** — tailscaled additionally binds a wildcard TCP peerapi listener on a random high port — the door tailnet peers knock on. Unauthenticated plain-TCP connects are rejected in daemon logs ("peerapi: unknown peer"). The wildcard bind address in userspace mode is by-design: the kernel-level listener exists to serve the local host, while tailnet peer traffic is terminated in netstack and never reaches it. The bridge-handshake exposure was Linux's weak-host model letting a same-bridge container complete a TCP handshake — fixed upstream in Tailscale v1.104.0 (PR #21420) by scoping the listener socket to the tunnel device (loopback in userspace mode); the scoping applies unprivileged on kernels ≥ 5.7, and on older kernels it fails silently, regressing to the unscoped bind. Images pull latest stable at build (no pin), so the posture rides rebuilds with the floor recorded here; end-to-end bridge verification tracked on #329. Source: #325, #329.
 
 <a name="pi-work-conditional-unset-334"></a>
 
@@ -282,19 +278,11 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 
 <a name="stop-path-holder"></a>
 
-**stop-path holder** — The interactive image's CMD (`/usr/local/bin/sandcastle-hold.sh`, printf-baked like the entrypoint wrapper): PID 1 that holds the container open (`sleep infinity & wait "$!"` — `wait` so a trapped signal interrupts the hold; a foreground sleep would defer the trap) and, on SIGTERM/SIGINT, runs `timeout 6 ts-trial teardown` — command-guarded, `|| true`, exits 0 — so a graceful `docker stop` logs the tailnet node out immediately instead of riding the coordination server's ~30–60 min passive window. The 6s bound sits under the runner's bare `docker stop` (no `-t`: 10s grace, SIGKILL backstop); every degradation (missing ts-trial, missing timeout, hung teardown) lands on the passive window, never on a hung stop — D6. Deaths no signal reaches (`docker kill`, OOM, VM poweroff) also ride the passive window. The AFK image keeps `sleep infinity` (D5: no tailnet identity, nothing to log out).
+**stop-path holder** — The interactive image's CMD (`/usr/local/bin/sandcastle-hold.sh`, printf-baked like the entrypoint wrapper): PID 1 that holds the container open (`sleep infinity & wait "$!"` — `wait` so a trapped signal interrupts the hold; a foreground sleep would defer the trap). Until #1332 the hold's signal path also ran the ts-trial teardown; with the sandbox's tailnet membership retired there is no node to tear down, and the hold is just the holder. The AFK image keeps a bare `sleep infinity` CMD.
 
 <a name="tailnet-name-label-242"></a>
 
-**tailnet name label (#242)** — The optional `--name <label>` segment both launchers accept to name the sandbox's tailnet node: the node joins as `pi-tui-<label>-<container id>` instead of `pi-tui-<container id>`, with the container short ID kept in the name for collision safety and the container hostname (the docker exec handle) never touched. One sanitizer rule, two implementations by necessity: `bin/lib/tsname.sh` (bash, sourced by BOTH launchers — the owner) and the entrypoint's `ts_name_label()` (POSIX sh, baked into the image — the enforcement floor for a direct `npx tsx .sandcastle/tui.mts` launch), kept drift-free by the differential matrix in `bin/lib/test/tsname.test.mjs`. The rule is **sanitize-don't-refuse**: lowercased, every run of characters outside `[a-z0-9]` becomes one hyphen, edge hyphens trimmed, first 4 characters kept, a trailing hyphen the cut leaves re-trimmed — and the sanitized label is ECHOED before any image work so the user always sees what will be used; refusal is reserved for input that cleans to empty and for the `--attach` combination (the name is minted at container creation — silently ignoring `--name` there is the #82 class). `bin/afk.sh --name` accepts the same contract for surface uniformity but is inert end-to-end: the AFK image ships no tailscale binaries (#219), the flag is stripped from main.mts's argv, and the entrypoint block never reads `TUI_NAME` there. `TUI_NAME` rides the runner as an explicit transport-only mirror (the TERM/TMUX_HOLD_SECS posture — never a guard-delete). Source: #242.
-
-<a name="tailscale-ephemeral-node"></a>
-
-**tailscale ephemeral node** — Every sandbox container joins the tailnet under a fresh node identity (a new MagicDNS name + address); the previous container's node is gone from the network. Graceful teardown (SIGTERM → the PID-1 **stop-path holder**) removes the node immediately, well under the runner's 10s stop grace; kill -9/OOM/host poweroff ride passive key expiry instead. Source: #325.
-
-<a name="tailscaled-userspace-networking"></a>
-
-**tailscaled userspace networking** — Sandbox containers run tailscaled without a tun device: name resolution and peer traffic ride a loopback-only SOCKS5 proxy on tailscaled's local default port. Whether that listener also serves an HTTP proxy was **not verified** — the uncertainty is recorded here, not resolved by assumption. Model/API traffic does not ride this proxy (see **model-traffic plane separation**). Source: #325.
+**tailnet name label (#242)** — Retired by #1332: `--name <label>` is refused by both launchers ("--name is no longer supported — the sandbox has no tailnet node; drop the flag and re-run"), because the sandbox joins no tailnet and a node name has nothing left to name. While the flag lived, one sanitize rule had two implementations — `bin/lib/tsname.sh` (bash, sourced by BOTH launchers) and the entrypoint's `ts_name_label()` (POSIX sh, baked into the image) — held drift-free by `bin/lib/test/tsname.test.mjs`; the bash sanitizer is gone and the model-argument verify functions remain in the same file. The launch path's one remaining tailnet line is the launcher's Mac tailnet state report (warn-only, never a refusal). Source: #242, retired by #1332.
 
 <a name="token-scope-class"></a>
 
@@ -346,7 +334,7 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 
 <a name="credential-proxy-network-boundary-credential-injection"></a>
 
-**credential proxy (network-boundary credential injection)** — The secrets architecture the #326 roadmap targets: the real credential lives host-side; a host proxy attaches it to the request at the network boundary; the sandbox holds a **sentinel** or nothing. The precise name matters: bare "credential injection" is standard for the OPPOSITE operation (Vault Agent Injector, CSI secret drivers, GitHub Actions place the secret INTO the workload's env/files — the container holds it), and bare "broker" collides with vault-style issuance products. Earlier #326 comments say "credential broker" — read that as this term. Honest claim, for the record: no path to the secret itself; paths to its use remain, bounded by the proxy's allowlist, listener scoping, and vendor-side limits — scoped per credential, weakest for Tailscale whose token is in-container by necessity at `tailscale up`. Source: #326.
+**credential proxy (network-boundary credential injection)** — The secrets architecture the #326 roadmap targets: the real credential lives host-side; a host proxy attaches it to the request at the network boundary; the sandbox holds a **sentinel** or nothing. The precise name matters: bare "credential injection" is standard for the OPPOSITE operation (Vault Agent Injector, CSI secret drivers, GitHub Actions place the secret INTO the workload's env/files — the container holds it), and bare "broker" collides with vault-style issuance products. Earlier #326 comments say "credential broker" — read that as this term. Honest claim, for the record: no path to the secret itself; paths to its use remain, bounded by the proxy's allowlist, listener scoping, and vendor-side limits — scoped per credential; the Tailscale in-container case ended with #1332 (the key is retired from the forwards vocabulary and the sandbox joins no tailnet — the Mac is the tailnet's only node). Source: #326.
 
 <a name="credential-proxy-store-stage-1"></a>
 

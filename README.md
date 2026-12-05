@@ -125,9 +125,6 @@ flowchart TD
                          # bound to your working tree — ALWAYS a fresh session (#236)
   bin/tui.sh "prompt"    # with an initial prompt; -c / -r resume sessions (fresh container)
   bin/tui.sh --attach    # opt in to reattaching to the still-live sandbox pane (#234/#236)
-  bin/tui.sh --name work # join the tailnet as pi-tui-work-<container id> (#242): the label is
-                         # sanitized (max 4 chars, see Tailscale naming below), echoed, then
-                         # exported; refuses --name + --attach and labels that clean to empty
   bin/tui.sh --rebuild   # force a TRUE rebuild even if up to date: defeats the layer
                          # cache (rmi + builder prune — prune alone reclaims 0B against a
                          # tagged image, #153) and verifies the image ID changed
@@ -160,23 +157,11 @@ session; only `bin/tui.sh --attach` reattaches to a live pane:
   initial prompt are ignored — the running TUI wins. `--attach` combines
   with them: if nothing is live, the run falls through to a fresh session
   and the flags/prompt apply as usual.
-- **Second client over SSH** (e.g. your phone on the tailnet):
-  `ssh <sandbox-host> -l agent` (the sandbox host's Tailscale name; ACL
-  `ssh` rules permitting — tailnet-admin console, doc-only), then
-  `tmux -L pi-work attach -t pi-work`. Same pane, same session — type from
-  either side.
-- **Naming the sandbox on the tailnet** (#242): pass `bin/tui.sh --name work`
-  and the node joins as `pi-tui-work-<container id>` — the container short ID
-  stays in the name for collision safety. The label is sanitized, not
-  validated: lowercased, every run of non-alphanumerics becomes one hyphen,
-  truncated to the first 4 characters (`orchestrator` → `orch`, `a b c` →
-  `a-b`); the sanitized label is echoed before the build so you always see
-  what will be used. Only labels that clean to empty refuse. `--name` cannot
-  combine with `--attach` (the name is minted at container creation), and
-  `bin/afk.sh --name` accepts the same flag for surface parity — inert today,
-  since the AFK image ships no tailscale binaries (#219). Two sandboxes with
-  the same label still differ by their container IDs; the container hostname
-  (the docker exec handle) is never touched.
+- **Tailnet reach, Mac-only** (#1332): the sandbox container joins no tailnet — the Mac is
+  the only Tailscale node, and `bin/tui.sh` needs no `TAILSCALE_AUTHKEY`. Each launch (and
+  `--preflight`) prints one line naming the Mac's tailnet state (warn-only: a non-Running
+  Mac makes tailnet-only model upstreams unreachable through the proxy, but never blocks
+  the launch).
 
 Detach with `Ctrl-b d` (not ctrl+c — that kills pi): the detaching client
 returns to its shell while the session — and every other client's pane —
@@ -395,8 +380,6 @@ section):
 
 ## AFK mode (unattended overnight) — launcher: bin/afk.sh
   bin/afk.sh             # build-if-needed (hash-gated) + headless queue run
-  bin/afk.sh --name work # same label contract as bin/tui.sh (#242) — inert today: the AFK
-                         # image ships no tailscale binaries (#219), the flag never reaches main.mts
   npm run afk            # alias
 Reads this repo's GitHub Issues, works them one at a time (stock
 github-issues tracker; label filter lives in .sandcastle/prompt.md), closes
