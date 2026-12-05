@@ -13,7 +13,7 @@ import {
 } from "./proxylifecycle-shared.mjs";
 import { dockerCli, dockerOut, waitUntilRunning } from "./proxylifecycle-docker.mjs";
 import { runEgressProbe } from "./proxylifecycle-egress.mjs";
-import { loadStoreWithKeys } from "./proxylifecycle-store.mjs";
+import { loadStoreWithKeys, resolveToHostFlags } from "./proxylifecycle-store.mjs";
 import { npmClientEnv } from "./proxylifecycle-npm.mjs";
 import { GITHUB_PEM_PATH, GITHUB_TOKEN_NAME, githubClientEnv, writeGithubCa } from "./proxylifecycle-github.mjs";
 import { haproxyConfig } from "./proxylifecycle-config.mjs";
@@ -69,10 +69,6 @@ function makeTeardown(runDocker, { containerName, networkName, configDir }) {
     }
     removeConfigDir(configDir);
   };
-}
-
-function resolveToHostFlags(store) {
-  return Object.values(store.providers).filter((e) => e.resolveTo).flatMap((e) => ["--add-host", `${new URL(e.upstream).hostname}:${e.resolveTo}`]);
 }
 
 async function startSidecar(runDocker, { storeDir, store, containerName, networkName, started, cfgPath, cfgText, configDir, internal, github }) {

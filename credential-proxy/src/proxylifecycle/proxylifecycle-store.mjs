@@ -142,3 +142,7 @@ export function loadStoreWithKeys(storeDir) {
 export function storeEnvKeyNames(store) {
   return Object.values(store.providers).map((entry) => entry.apiKeyEnv).filter(Boolean);
 }
+
+export function resolveToHostFlags(store) {
+  return Object.values(store.providers).filter((e) => e.resolveTo).flatMap((e) => ["--add-host", `${new URL(e.upstream).hostname}:${e.resolveTo}`]);
+}

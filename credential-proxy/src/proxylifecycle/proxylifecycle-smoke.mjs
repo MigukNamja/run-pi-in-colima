@@ -6,7 +6,7 @@ import {
   resolveStoreDir,
 } from "./proxylifecycle-shared.mjs";
 import { dockerCli, dockerOut } from "./proxylifecycle-docker.mjs";
-import { loadStore, loadKeys } from "./proxylifecycle-store.mjs";
+import { loadStore, loadKeys, resolveToHostFlags } from "./proxylifecycle-store.mjs";
 import { haproxyConfig } from "./proxylifecycle-config.mjs";
 import { haproxyValidate } from "./proxylifecycle-validate.mjs";
 import { startProxyLifecycle } from "./proxylifecycle-lifecycle.mjs";
@@ -29,7 +29,7 @@ export async function proxySmoke(opts = {}) {
   const store = loadStore(storeDir);
   const keys = loadKeys(storeDir);
   const envFile = opts.envFile ?? join(storeDir, "provider-keys.env");
-  const validateFn = opts.validateFn ?? ((s, k) => haproxyValidate(haproxyConfig(s, k), { envFile }));
+  const validateFn = opts.validateFn ?? ((s, k) => haproxyValidate(haproxyConfig(s, k), { envFile, addHostFlags: resolveToHostFlags(s) }));
   const cert = validateFn(store, keys);
   const runDocker = opts.docker ?? dockerCli;
   const life = await startProxyLifecycle({ storeDir, docker: opts.docker, noSignalHandlers: opts.noSignalHandlers });
