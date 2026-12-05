@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ProxyConfigError, parseEnvText, resolveStoreDir } from "./proxylifecycle-shared.mjs";
 import { deriveStoreFromModels } from "./proxylifecycle-derive.mjs";
-import { loadStore, loadKeys } from "./proxylifecycle-store.mjs";
+import { loadStore, loadKeys, resolveToHostFlags } from "./proxylifecycle-store.mjs";
 import { haproxyConfig } from "./proxylifecycle-config.mjs";
 import { haproxyValidate } from "./proxylifecycle-validate.mjs";
 import { reapOrphans } from "./proxylifecycle-docker.mjs";
@@ -79,7 +79,7 @@ function cliValidateInputs(flag) {
 
 function cliValidate(rest, flag) {
   const { store, keys, modelsPath } = cliValidateInputs(flag);
-  const res = haproxyValidate(haproxyConfig(store, keys), { envFile: flag("env-file") ?? (modelsPath ? undefined : join(resolveStoreDir(flag("store-dir")), "provider-keys.env")) });
+  const res = haproxyValidate(haproxyConfig(store, keys), { addHostFlags: resolveToHostFlags(store), envFile: flag("env-file") ?? (modelsPath ? undefined : join(resolveStoreDir(flag("store-dir")), "provider-keys.env")) });
   process.stdout.write(`validate OK via ${res.tool} (HAProxy ${res.version}${flag("env-file") || !modelsPath ? ", env-file expansion exercised" : ""}): ${Object.keys(store.providers).length} listener(s) parse clean\n`);
   return 0;
 }

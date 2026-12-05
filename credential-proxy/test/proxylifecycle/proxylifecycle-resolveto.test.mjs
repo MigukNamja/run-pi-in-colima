@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { haproxyConfig, loadKeys, loadStore, startProxyLifecycle } from "../../src/proxylifecycle/proxylifecycle.mjs";
+import { haproxyConfig, haproxyValidate, loadKeys, loadStore, startProxyLifecycle } from "../../src/proxylifecycle/proxylifecycle.mjs";
+import { resolveToHostFlags } from "../../src/proxylifecycle/proxylifecycle-store.mjs";
 import { fakeDockerFor, tempDir, writeStoreDir } from "./proxylifecycle-fixture.mjs";
 
 const UPSTREAM = "https://studio.example.ts.net/v1";
@@ -61,5 +62,21 @@ test("resolveTo: a non-IPv4 value is refused at store load", () => {
     } finally {
       f.dispose();
     }
+  }
+});
+
+test("resolveTo: the certifying docker run carries the same --add-host pin", () => {
+  const f = fixture("100.90.93.1");
+  const stubDir = tempDir("pl-resolve-stub-");
+  const argsFile = join(stubDir, "args");
+  try {
+    writeFileSync(join(stubDir, "docker"), `#!/bin/sh\nif [ "$3" = "-i" ]; then echo "$@" > ${argsFile}; exit 0; fi\necho "HAProxy version 3.4.7 stub"\n`, { mode: 0o755 });
+    const store = loadStore(f.storeDir);
+    const config = haproxyConfig(store, loadKeys(f.storeDir));
+    haproxyValidate(config, { path: stubDir, addHostFlags: resolveToHostFlags(store) });
+    assert.match(readFileSync(argsFile, "utf8"), /--add-host studio\.example\.ts\.net:100\.90\.93\.1/);
+  } finally {
+    f.dispose();
+    rmSync(stubDir, { recursive: true, force: true });
   }
 });

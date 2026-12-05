@@ -63,7 +63,7 @@ function validateWithDocker(configText, opts, dockerVersion) {
   if (haproxyVersionAtLeast(dockerVersion) !== true) {
     throw new ProxyConfigError(`${HAPROXY_IMAGE} version unreadable or below the ${HAPROXY_MIN_VERSION} floor — pull a newer image or pin a newer tag; reported: ${dockerVersion.trim().split("\n")[0]}`);
   }
-  const runArgs = ["run", "--rm", "-i", "--add-host", "host.docker.internal:host-gateway"];
+  const runArgs = ["run", "--rm", "-i", "--add-host", "host.docker.internal:host-gateway", ...(opts.addHostFlags ?? [])];
   if (opts.envFile) runArgs.push("--env-file", opts.envFile);
   runArgs.push(HAPROXY_IMAGE, "haproxy", "-c", "-f", "/dev/stdin");
   const r = spawnSync("docker", runArgs, { encoding: "utf8", input: configText, env: envWithOptionalPath(opts.path) });
