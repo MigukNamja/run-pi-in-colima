@@ -6,7 +6,7 @@ import { CezarLaunchError } from "./cezarlaunch-shared.mjs";
 import { withProxyCa as realWithProxyCa } from "../../../credential-proxy/src/vitoproxy/vitoproxy-run.mjs";
 import { parseGrants } from "../../../credential-proxy/src/vitoproxy/vitoproxy-policy.mjs";
 import { startCockpit } from "./cezarlaunch-start.mjs";
-import { forkTree, resolveSha, resolveGrants, proxyDefaults } from "./cezarlaunch-inputs.mjs";
+import { forkTree, resolveSha, resolveGrants, proxyDefaults, storePins } from "./cezarlaunch-inputs.mjs";
 import { decideMode, detectSandbox } from "./cezarlaunch-mode.mjs";
 import { acquireStartLock, ensureImage, ensureProxyImage, requireCleanFork, sweepWorkDirs } from "./cezarlaunch-guard.mjs";
 import { clearStaleLeases } from "./cezarlaunch-lease.mjs";
@@ -65,7 +65,7 @@ export function defaultProxyOptions({ docker, dockerAt, log, home, runId, tree, 
       log,
       runCezar: (args) => hostRun([entry, ...args]),
     });
-    return { ...proxyDefaults({ home, runId, mkdir: fs.mkdirSync }), grants: parseGrants(resolved), docker };
+    return { ...proxyDefaults({ home, runId, mkdir: fs.mkdirSync }), grants: parseGrants(resolved), addHosts: storePins({ home, env: process.env }), docker };
   };
 }
 

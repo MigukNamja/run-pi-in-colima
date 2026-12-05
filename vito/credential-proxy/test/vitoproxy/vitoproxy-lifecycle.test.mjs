@@ -145,3 +145,13 @@ test("the passing case probes the sentinel inside the container and leaves none 
   assert.deepEqual(readdirSync(logDir), []);
   rmSync(logDir, { recursive: true });
 });
+
+test("addHosts pin upstream names on the proxy container; absent adds none", () => {
+  const withPins = fakeDocker();
+  startProxy({ ...base, docker: withPins.docker, addHosts: ["studio.example.ts.net:100.1.2.3"] });
+  const run = withPins.calls.find((c) => c.args[0] === "run").args;
+  assert.equal(run[run.indexOf("--add-host") + 1], "studio.example.ts.net:100.1.2.3");
+  const none = fakeDocker();
+  startProxy({ ...base, docker: none.docker });
+  assert.ok(!none.calls.find((c) => c.args[0] === "run").args.includes("--add-host"));
+});
