@@ -4,9 +4,6 @@
 #   ./bin/afk.sh            build the image if needed, then run the queue
 #   ./bin/afk.sh --rebuild  force a TRUE rebuild: defeats the layer cache,
 #                           ID-verified (#153)
-#   ./bin/afk.sh --name w   # label the tailnet name (inert today: the AFK
-#                           #   image ships no tailscale binaries, #219 —
-#                           #   same contract as bin/tui.sh, #242)
 #   npm run afk             alias for ./bin/afk.sh
 #
 # Environment variables:
@@ -34,17 +31,18 @@ source bin/lib/launcherlib.sh 2>/dev/null \
 
 launcher_parse_args "help probe model" "$@"
 
+if [[ $NAME_GIVEN -eq 1 ]]; then
+  die "--name is no longer supported — the sandbox has no tailnet node"
+fi
+
 if [[ $PROBE -eq 1 ]]; then
   if [[ ${#ARGS[@]} -eq 0 && $NAME_GIVEN -eq 0 && $REBUILD -eq 0 ]]; then
-    launcher_stage_name inert
     launcher_preflight
     printf '%s\n' "AFK preflight: OK"
     exit 0
   fi
-  die "the preflight probe combines with nothing — re-run ./bin/afk.sh --preflight alone; --name and --rebuild belong to a real launch."
+  die "the preflight probe combines with nothing — re-run ./bin/afk.sh --preflight alone; --rebuild belongs to a real launch."
 fi
-
-launcher_stage_name inert
 
 launcher_preflight
 [[ ! -f .sandcastle/humanonlymounts.mjs ]] || node .sandcastle/humanonlymounts.mjs --check-review-chain . || die "the AFK run needs the code-review chain (skill tool, code-review skill, subagent extension, reviewer agent) — the error above names the missing piece; run bin/init-repo.sh to provision the shipped parts, then relaunch."
