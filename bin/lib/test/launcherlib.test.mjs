@@ -43,33 +43,39 @@ test("launcher_parse_args: flags, values, sep and fallthrough across the two lau
     const r = bashProbe(
       `source bin/lib/launcherlib.sh
 launcher_parse_args ${JSON.stringify(spec)} ${args}
-printf 'R=%s A=%s G=%s N=<%s> ARGS=<%s>\\n' "$REBUILD" "$ATTACH" "$NAME_GIVEN" "$NAME_RAW" "${"$"}{ARGS[*]}"`,
+printf 'R=%s A=%s G=%s ARGS=<%s>\\n' "$REBUILD" "$ATTACH" "$NAME_GIVEN" "${"$"}{ARGS[*]}"`,
     );
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim();
   };
-  assert.equal(probe("attach sep", "--rebuild --attach --name work -c"), "R=1 A=1 G=1 N=<work> ARGS=<-c>");
-  assert.equal(probe("attach sep", "--name=orch --rebuild"), "R=1 A=0 G=1 N=<orch> ARGS=<>");
-  assert.equal(probe("attach sep", "-c --attach -- -a"), "R=0 A=1 G=0 N=<> ARGS=<-c -a>");
-  assert.equal(probe("help", "--rebuild -c"), "R=1 A=0 G=0 N=<> ARGS=<-c>");
-  assert.equal(probe("help", "--"), "R=0 A=0 G=0 N=<> ARGS=<-->");
-  assert.equal(probe("attach sep", "--attach -h"), "R=0 A=1 G=0 N=<> ARGS=<-h>");
+  assert.equal(probe("attach sep", "--rebuild --attach --name work -c"), "R=1 A=1 G=1 ARGS=<-c>");
+  assert.equal(probe("attach sep", "--name=orch --rebuild"), "R=1 A=0 G=1 ARGS=<>");
+  assert.equal(probe("attach sep", "-c --attach -- -a"), "R=0 A=1 G=0 ARGS=<-c -a>");
+  assert.equal(probe("help", "--rebuild -c"), "R=1 A=0 G=0 ARGS=<-c>");
+  assert.equal(probe("help", "--"), "R=0 A=0 G=0 ARGS=<-->");
+  assert.equal(probe("attach sep", "--attach -h"), "R=0 A=1 G=0 ARGS=<-h>");
   const helpOut = bashProbe("bash bin/afk.sh -h");
   assert.equal(helpOut.status, 0, helpOut.stderr);
   assert.ok(helpOut.stdout.includes("--rebuild"), "afk -h prints the launcher's own header (usage arm reads $0)");
-  assert.equal(probe("attach sep", "--attach -h"), "R=0 A=1 G=0 N=<> ARGS=<-h>");
-  assert.equal(probe("attach sep", "--rebuild --rebuild"), "R=1 A=0 G=0 N=<> ARGS=<>");
+  assert.equal(probe("attach sep", "--attach -h"), "R=0 A=1 G=0 ARGS=<-h>");
+  assert.equal(probe("attach sep", "--rebuild --rebuild"), "R=1 A=0 G=0 ARGS=<>");
 });
 
-test("launcher_parse_args: --name value contract (missing value, flag-looking value)", () => {
-  const refuse = (spec, args) => {
-    const r = bashProbe(`source bin/lib/launcherlib.sh; launcher_parse_args ${JSON.stringify(spec)} ${args}`);
-    assert.equal(r.status, 1, r.stderr);
-    assert.match(r.stderr, /--name requires a value — pass the label as the next argument \(e\.g\. --name work\) or use --name=<label>\./);
+test("launcher_parse_args: --name swallows its next token as the value, the flag form is inert (#1332: the value never reaches the container)", () => {
+  const probe = (spec, args) => {
+    const r = bashProbe(
+      `source bin/lib/launcherlib.sh
+launcher_parse_args ${JSON.stringify(spec)} ${args}
+printf 'G=%s ARGS=<%s>\\n' "$NAME_GIVEN" "${"$"}{ARGS[*]}"`,
+    );
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
   };
-  refuse("attach sep", "--name");
-  refuse("attach sep", "--name --attach");
-  refuse("help", "--name --rebuild");
+  assert.equal(probe("attach sep", "--name work -c"), "G=1 ARGS=<-c>");
+  assert.equal(probe("attach sep", "--name work"), "G=1 ARGS=<>");
+  assert.equal(probe("attach sep", "--name -c --attach"), "G=1 ARGS=<>");
+  assert.equal(probe("attach sep", "--name=orch"), "G=1 ARGS=<>");
+  assert.equal(probe("help", "--name"), "G=1 ARGS=<>");
 });
 
 test("launcher_parse_args: unknown SPEC token refuses launcher-side (authoring bug, never user-facing)", () => {
@@ -163,6 +169,15 @@ test("launcher_ensure_image: per-kind shape (stamp, pi-state, smoke battery) and
     const staleStamp = run('PIMIRROR_TPL_SHA_DOCKERFILE=deadbeef launcher_ensure_image .sandcastle/tui.mts .sandcastle/Dockerfile tui');
     assert.equal(staleStamp.status, 1);
     assert.match(staleStamp.stderr, /\.sandcastle\/Dockerfile was rendered from an older template — run bin\/init-repo\.sh to re-render, then relaunch\./);
+
+    writeFileSync(join(dir, ".sandcastle", "tui.mts"), 'import { x } from "./tui-tailscale.mts";\nexport const runner = "x";\n');
+    const staleImport = run('launcher_ensure_image .sandcastle/tui.mts .sandcastle/Dockerfile tui');
+    assert.equal(staleImport.status, 1);
+    assert.match(staleImport.stderr, /\.sandcastle\/tui\.mts imports \.\/tui-tailscale\.mts, which is missing — the render is stale \(a sibling module was renamed or retired since it was rendered\)\. Re-run bin\/init-repo\.sh to re-render, then relaunch\./);
+    writeFileSync(join(dir, ".sandcastle", "tui-setup.mts"), "export const x = 1;\n");
+    writeFileSync(join(dir, ".sandcastle", "tui.mts"), 'import { x } from "./tui-setup.mts";\nexport const runner = "x";\n');
+    const freshImport = run('launcher_render_fresh .sandcastle/tui.mts');
+    assert.equal(freshImport.status, 0, freshImport.stderr);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
