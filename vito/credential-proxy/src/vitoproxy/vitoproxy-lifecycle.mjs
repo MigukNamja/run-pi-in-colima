@@ -17,13 +17,14 @@ function labels(now) {
   return ["--label", `${PROXY_LABEL}=1`, "--label", `${PROXY_LABEL_START}=${Math.floor(now / 1000)}`];
 }
 
-function runArgs({ runId, image, command, caDir, logDir, now, npm }) {
+function runArgs({ runId, image, command, caDir, logDir, now, npm, addHosts }) {
   const { container } = names(runId);
   return [
     "run", "-d", "--name", container, ...labels(now),
     "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
     "--tmpfs", `${HANDOFF_DIR}:mode=0700,size=1m`,
     "--tmpfs", "/tmp:mode=1777,size=16m",
+    ...addHosts.flatMap((h) => ["--add-host", h]),
     ...(npm ? ["-e", "VITO_NPM_ROUTE=1"] : []),
     "-v", `${caDir}:${CA_DIR}:ro`,
     "-v", `${logDir}:${LOG_DIR}`,
@@ -63,12 +64,12 @@ function assertLogDirShared({ docker, container, runId, logDir }) {
   }
 }
 
-export function startProxy({ docker, runId, image, command, caDir, logDir, grants, npm = false, now = Date.now() }) {
+export function startProxy({ docker, runId, image, command, caDir, logDir, grants, npm = false, addHosts = [], now = Date.now() }) {
   if (!Array.isArray(command) || command.length === 0) throw new VitoProxyError("no proxy command");
   if (grants.length === 0) throw new VitoProxyError("no granted secrets");
   const { network, container } = names(runId);
   docker(["network", "create", "--internal", ...labels(now), network]);
-  docker(runArgs({ runId, image, command, caDir, logDir, now, npm }));
+  docker(runArgs({ runId, image, command, caDir, logDir, now, npm, addHosts }));
   docker(["network", "connect", "--alias", NETWORK_ALIAS, network, container]);
   try {
     assertLogDirShared({ docker, container, runId, logDir });

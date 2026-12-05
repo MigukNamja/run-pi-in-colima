@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { resolveSha, resolveGrants, pickNames, proxyDefaults, requireProxyImage, forkTree, PROXY_IMAGE, proxySourcesDigest } from "../../src/cezarlaunch/cezarlaunch-inputs.mjs";
+import { resolveSha, resolveGrants, pickNames, proxyDefaults, storePins, requireProxyImage, forkTree, PROXY_IMAGE, proxySourcesDigest } from "../../src/cezarlaunch/cezarlaunch-inputs.mjs";
 import { startMain } from "../../src/cezarlaunch/cezarlaunch-startcli.mjs";
 import { sourcesDigest } from "../../../cezar-image/src/cezarimage/cezarimage-sources.mjs";
 
@@ -149,4 +149,15 @@ test("vito start with no flag resolves sha and grants, and no secret reaches any
   assert.equal(r.seen.grants[0].value, SECRET);
   assert.deepEqual(r.hostCalls.at(-1).slice(1), ["secrets", "resolve", "--allow-file-key", "--repo", "/Users/m/proj", "OPENAI"]);
   assertNoLeak(r);
+});
+
+test("store pins turn a provider's resolveTo into an add-host entry; none or a missing store gives none", () => {
+  const doc = { providers: { a: { upstream: "https://studio.example.ts.net/v1", resolveTo: "100.1.2.3" }, b: { upstream: "https://x.test/v1", resolveTo: null }, c: { upstream: "not a url", resolveTo: "1.2.3.4" } } };
+  let seen;
+  const readFile = (p) => { seen = p; return JSON.stringify(doc); };
+  assert.deepEqual(storePins({ home: "/h", readFile }), ["studio.example.ts.net:100.1.2.3"]);
+  assert.equal(seen, "/h/.sandcastle-secrets/providers.json");
+  storePins({ home: "/h", env: { RPI_PROXY_STORE_DIR: "/s" }, readFile });
+  assert.equal(seen, "/s/providers.json");
+  assert.deepEqual(storePins({ home: "/h", readFile: () => { throw new Error("no"); } }), []);
 });
