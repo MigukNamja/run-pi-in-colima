@@ -1,7 +1,8 @@
 /**
- * env_require_launch_credential's custody order (#219/#357): the store's
- * forwards.env when live, the .env demand only without a store, and the
- * launcher-scoped TAILSCALE requirement.
+ * The store-aware launch-credential gate's custody order (#219/#357): the
+ * store's forwards.env when live, the .env demand only without a store — and
+ * no launcher declares a Tailscale credential any more (#1332: the sandbox no
+ * longer joins the tailnet; the Tailscale name is retired from the vocabulary).
  */
 
 import { test } from "node:test";
@@ -16,10 +17,10 @@ test("#219/#357: env_require_launch_credential reads the store's forwards.env wh
   const dir = mkdtempSync(join(tmpdir(), "envcheck-lcred-"));
   try {
     const fwd = join(dir, "forwards.env");
-    writeFileSync(fwd, "TAILSCALE_AUTHKEY=tskey-auth-sandbox-realvalue\n");
+    writeFileSync(fwd, "OBSIDIAN_API_KEY=obsidian-real-value\n");
     chmodSync(fwd, 0o600);
     writeFileSync(join(dir, "providers.json"), JSON.stringify({ version: 1, providers: {} }));
-    const r = spawnSync("bash", ["-c", `cd "${resolve(import.meta.dirname, "..", "..", "..")}" || exit 8\nsource "$LAUNCHERLIB" || exit 9\nRPI_PROXY_STORE_DIR="$1" env_require_launch_credential "${join(dir, "nope.env")}" TAILSCALE_AUTHKEY`, "run", dir], {
+    const r = spawnSync("bash", ["-c", `cd "${resolve(import.meta.dirname, "..", "..", "..")}" || exit 8\nsource "$LAUNCHERLIB" || exit 9\nRPI_PROXY_STORE_DIR="$1" env_require_launch_credential "${join(dir, "nope.env")}" OBSIDIAN_API_KEY`, "run", dir], {
       encoding: "utf8", env: { ...process.env, LAUNCHERLIB, LIB },
     });
     assert.equal(r.status, 0, r.stderr);
@@ -33,29 +34,26 @@ test("#219/#357: env_require_launch_credential falls back to the .env demand onl
     chmodSync(f, 0o600);
     const dir = mkdtempSync(join(tmpdir(), "envcheck-lcred-"));
     try {
-      const r = spawnSync("bash", ["-c", `cd "${resolve(import.meta.dirname, "..", "..", "..")}" || exit 8\nsource "$LAUNCHERLIB" || exit 9\nRPI_PROXY_STORE_DIR="$1" env_require_launch_credential "$2" TAILSCALE_AUTHKEY`, "run", dir, f], {
+      const r = spawnSync("bash", ["-c", `cd "${resolve(import.meta.dirname, "..", "..", "..")}" || exit 8\nsource "$LAUNCHERLIB" || exit 9\nRPI_PROXY_STORE_DIR="$1" env_require_launch_credential "$2" OBSIDIAN_API_KEY`, "run", dir, f], {
         encoding: "utf8", env: { ...process.env, LAUNCHERLIB, LIB },
       });
       assert.equal(r.status, 1, "no store + no .env value must refuse");
-      assert.match(r.stderr, /TAILSCALE_AUTHKEY is missing from/);
+      assert.match(r.stderr, /OBSIDIAN_API_KEY is missing from/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
 });
 
-test("#219/#357: launcher-scoped by construction — tui requires TAILSCALE_AUTHKEY via the store-aware gate, afk never names it", () => {
-  const tuiTpl = readFileSync(TPL_TUI, "utf8");
-  const tuiLive = readFileSync(resolve(import.meta.dirname, "..", "..", "..", "bin", "tui.sh"), "utf8");
+test("#1332: no launcher declares a Tailscale credential — the retired name is gone from every launcher file", () => {
+  const tui = resolve(import.meta.dirname, "..", "..", "..", "bin", "tui.sh");
   const afkTpl = readFileSync(TPL_AFK, "utf8");
   const afkLive = readFileSync(AFK, "utf8");
-  for (const [name, src] of [["tui.sh.tpl", tuiTpl], ["bin/tui.sh", tuiLive]]) {
-    assert.match(src, /env_require_launch_credential "\$ENVF" TAILSCALE_AUTHKEY/, `${name} must declare the launcher-scoped credential (store-supplied forwards.env value since #357; the .env fallback covers a legacy file)`);
-    assert.ok(!src.includes("env_require_launcher_keys"), `${name} must not use the deleted legacy-only launcher gate (#357)`);
-  }
-  for (const [name, src] of [["afk.sh.tpl", afkTpl], ["bin/afk.sh", afkLive]]) {
-    assert.ok(!src.includes("TAILSCALE_AUTHKEY"),
-      `${name} must not name the tui-scoped key at all (#357: FORWARD_EXCLUDE is gone; the runner's planEnv exclude owns the afk boundary)`);
+  const tuiLive = readFileSync(tui, "utf8");
+  const tuiTpl = readFileSync(TPL_TUI, "utf8");
+  for (const [name, src] of [["tui.sh.tpl", tuiTpl], ["bin/tui.sh", tuiLive], ["afk.sh.tpl", afkTpl], ["bin/afk.sh", afkLive]]) {
+    assert.ok(!src.includes("TAILSCALE_AUTHKEY"), `${name} must not name the retired Tailscale credential at all (#1332)`);
+    assert.ok(!src.includes("env_require_launch_credential"), `${name} must not gate a launcher-scoped credential at launch time any more (#1332 — the store's forwards only, gated by the proxy planEnv)`);
     for (const gate of ["env_require_launcher_keys", "env_require_launch_credential", "env_require_forward", "env_require_key"]) {
       assert.ok(!src.includes(gate), `${name} must not call ${gate} — the credential requirement lives in launcher_preflight`);
     }

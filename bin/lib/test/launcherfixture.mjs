@@ -68,6 +68,7 @@ function writeStubs(dir, dockerBody) {
   seedTsx(dir);
   stub(dir, "curl", "#!/usr/bin/env bash\nexit 22\n");
   stub(dir, "gh", '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$GH_LOG"\nexit 0\n');
+  stub(dir, "tailscale", '#!/usr/bin/env bash\nprintf \'%s\\n\' \'{"BackendState": "Running"}\'\n');
 }
 
 function writeSandcastle(dir) {
@@ -88,7 +89,7 @@ function writeSandcastle(dir) {
 }
 
 const KEYS = { greenpt: "GREENPT_API_KEY", kapitsa: "KAPITSA_API_KEY", tensorx: "TENSORX_API_KEY" };
-const FORWARDS = "GH_TOKEN=ghp_valid_token\nTAILSCALE_AUTHKEY=tskey-auth-sandbox-fixture-value\n";
+const FORWARDS = "GH_TOKEN=ghp_valid_token\n";
 
 function writeStore(home, forwards) {
   const store = join(home, ".sandcastle-secrets");

@@ -242,7 +242,7 @@ test("#131/#357: a missing provider key refuses via the store gate — one messa
 });
 
 test("#131/#357: GH_TOKEN keeps its separate refusal, store-shaped — the forwards.env demand fires when the value is absent", () => {
-  const repo = fixtureRepo({ store: { forwards: "TAILSCALE_AUTHKEY=tskey-auth-x\n" } });
+  const repo = fixtureRepo({ store: { forwards: "OBSIDIAN_API_KEY=obs-fixture\n" } });
   try {
     const { r } = runPhase(repo);
     assert.notEqual(r.status, 0, "a store without the GH_TOKEN forward must refuse (every provisioning ships the AFK slice)");

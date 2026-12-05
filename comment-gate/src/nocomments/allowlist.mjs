@@ -19,7 +19,7 @@ import { normText } from "./spans.mjs";
 const ALLOWLIST = [
   { file: ".sandcastle/.pi/extensions/herdr-agent-state.ts", kind: "leading-header", lines: 66, sha256: "01f0118033515256813b0e7b1be34af32c50bff4cb4e89ee89fee5f837585896" },
   { file: ".sandcastle/.pi/extensions/skill-tool.ts", kind: "text", text: "// REPO-OWNED SKILL-TOOL SHIM — source of truth is this repo; host copies are provisioned, never mirrored." },
-  { file: "bin/afk.sh", kind: "leading-header", lines: 22, sha256: "533d181aa506a5a192d000512d6847463183858ac5f0506128aab32005e98160" },
+  { file: "bin/afk.sh", kind: "leading-header", lines: 19, sha256: "5d01bcc468b2f75e0ec79b71e48dd6a8f646bde2e35b7b56a0dac077b0f8f189" },
   { file: "bin/afk.sh", kind: "text", text: "#" },
   { file: "bin/init-repo.sh", kind: "text", text: "#" },
   { file: "bin/lib/initrepolib/payload.sh", kind: "text", text: "# fork-less (#184): the installer now PROVISIONS the fork into" },
@@ -59,7 +59,7 @@ const ALLOWLIST = [
   { file: "bin/lib/launchers.sh", kind: "text", text: "# committed artifacts. bin/afk.sh was gated at its old render site; the" },
   { file: "bin/lib/launchers.sh", kind: "text", text: "# render moved here, and the gate follows it (bin/tui.sh joins — strict" },
   { file: "bin/lib/launchers.sh", kind: "text", text: "# coverage growth)." },
-  { file: "bin/lib/slice/tpl/afk.sh.tpl", kind: "leading-header", lines: 22, sha256: "533d181aa506a5a192d000512d6847463183858ac5f0506128aab32005e98160" },
+  { file: "bin/lib/slice/tpl/afk.sh.tpl", kind: "leading-header", lines: 19, sha256: "5d01bcc468b2f75e0ec79b71e48dd6a8f646bde2e35b7b56a0dac077b0f8f189" },
   { file: "bin/lib/slice/tpl/afk.sh.tpl", kind: "text", text: "#" },
   { file: "bin/lib/slice/tpl/tui.sh.tpl", kind: "text", text: "# #157: list-MEMBERSHIP drift — the re-pin above re-versions only packages" },
   { file: "bin/lib/slice/tpl/tui.sh.tpl", kind: "text", text: "# already in the rendered list; the list itself is repo-owned (NPM_EXTENSIONS" },

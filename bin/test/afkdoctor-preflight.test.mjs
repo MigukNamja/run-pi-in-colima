@@ -1,15 +1,16 @@
 /**
  * The real launcher preflight family over the fully provisioned fixture: the
- * AFK and TUI launchers' --preflight OK lines, the tailscale credential gate,
- * the probe refusal's byte-identity with a direct launcher_preflight, the
- * combines-with-nothing refusals, help staying help, and the doctor wrap.
+ * AFK and TUI launchers' --preflight OK lines, the retired Tailscale credential
+ * gate gone (#1332), the probe refusal's byte-identity with a direct
+ * launcher_preflight, the combines-with-nothing refusals, help staying help,
+ * and the doctor wrap.
  */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fixtureRepo } from "./afkdoctor-helpers.mjs";
 
 function runLauncher(dir, launcher, args, extra = {}) {
@@ -61,14 +62,18 @@ test("the real TUI launcher's --preflight adds the tailscale credential gate and
   rmSync(dir, { recursive: true, force: true });
 });
 
-test("the TUI probe refuses when the tailscale credential is missing from the store forwards", () => {
+test("#1332: no launcher names a Tailscale credential — the TUI probe passes on GH_TOKEN-only forwards", () => {
   const dir = fixtureRepo({ real: true });
   writeFileSync(join(dir, "home", ".sandcastle-secrets", "forwards.env"), "GH_TOKEN=github_pat_fixture\n");
   chmodSync(join(dir, "home", ".sandcastle-secrets", "forwards.env"), 0o600);
   const r = runLauncher(dir, "tui.sh", ["--preflight"]);
-  assert.notEqual(r.status, 0, "the TUI probe must fail without TAILSCALE_AUTHKEY");
-  assert.match(firstError(r), /TAILSCALE_AUTHKEY/);
-  assert.ok(!r.stdout.includes("TUI preflight: OK"), "no OK line is printed on refusal");
+  assert.equal(r.status, 0, `the TUI probe must pass without any Tailscale credential: ${r.stderr}`);
+  assert.ok(!r.stderr.includes("TAILSCALE_AUTHKEY") && !r.stdout.includes("TAILSCALE_AUTHKEY"), "the probe must not mention the retired Tailscale credential");
+  assert.equal(r.stdout.trimEnd().split("\n").pop(), "TUI preflight: OK", "the last stdout line is the probe's OK line");
+  const tui = readFileSync(resolve(import.meta.dirname, "..", "..", "bin", "tui.sh"), "utf8");
+  const afk = readFileSync(resolve(import.meta.dirname, "..", "..", "bin", "afk.sh"), "utf8");
+  assert.ok(!tui.includes("TAILSCALE_AUTHKEY"), "bin/tui.sh must not name the retired Tailscale credential");
+  assert.ok(!afk.includes("TAILSCALE_AUTHKEY"), "bin/afk.sh must not name the retired Tailscale credential");
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -80,7 +85,7 @@ test("the AFK probe's refusal is byte-identical to a direct launcher_preflight i
   const viaLauncher = runLauncher(dir, "afk.sh", ["--preflight"]);
   const direct = spawnSync(
     "bash",
-    ["-c", 'source bin/lib/launcherlib.sh && FORWARD_EXCLUDE="TAILSCALE_AUTHKEY" && launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY'],
+    ["-c", "source bin/lib/launcherlib.sh && launcher_preflight"],
     {
       encoding: "utf8",
       cwd: dir,
@@ -102,8 +107,21 @@ test("the AFK probe's refusal is byte-identical to a direct launcher_preflight i
   rmSync(dir, { recursive: true, force: true });
 });
 
-test("--preflight combines with nothing: --rebuild, --name, positionals, and --attach each refuse with the contract line", () => {
-  const refusesCombo = (launcher, args) => {
+test("--preflight combines with nothing: --rebuild, positionals, and --attach each refuse with the contract line; --name refuses as retired", () => {
+  const comboCases = [
+    ["afk.sh", ["--preflight", "--rebuild"], /--rebuild belongs to a real launch\./],
+    ["afk.sh", ["--preflight", "extra"], /--rebuild belongs to a real launch\./],
+    ["afk.sh", ["--rebuild", "--preflight"], /--rebuild belongs to a real launch\./],
+    ["tui.sh", ["--preflight", "--attach"], /--attach belongs to a real launch\./],
+    ["tui.sh", ["--preflight", "extra"], /--attach belongs to a real launch\./],
+  ];
+  const nameCases = [
+    ["afk.sh", ["--preflight", "--name", "w"]],
+    ["afk.sh", ["--preflight", "--name=w"]],
+    ["tui.sh", ["--preflight", "--name", "w"]],
+    ["tui.sh", ["--preflight", "--name=w"]],
+  ];
+  for (const [launcher, args, needle] of comboCases) {
     const dir = fixtureRepo({ real: true });
     const r = runLauncher(dir, launcher, args);
     const label = `${launcher} ${args.join(" ")}`;
@@ -111,18 +129,21 @@ test("--preflight combines with nothing: --rebuild, --name, positionals, and --a
     assert.ok(!r.stdout.includes("preflight: OK"), `${label} must not print the OK line`);
     assert.match(
       r.stderr,
-      /combines with nothing — re-run \.\/bin\/(afk|tui)\.sh --preflight alone; --(name|attach) and --(rebuild|attach) belong to a real launch\./,
+      /combines with nothing — re-run \.\/bin\/(afk|tui)\.sh --preflight alone/,
       `${label} names the probe's contract`,
     );
+    assert.match(r.stderr, needle, `${label} names the tier's real-launch flag`);
     rmSync(dir, { recursive: true, force: true });
-  };
-  refusesCombo("afk.sh", ["--preflight", "--rebuild"]);
-  refusesCombo("afk.sh", ["--preflight", "--name", "w"]);
-  refusesCombo("afk.sh", ["--preflight", "extra"]);
-  refusesCombo("afk.sh", ["--rebuild", "--preflight"]);
-  refusesCombo("afk.sh", ["--preflight", "--name=w"]);
-  refusesCombo("tui.sh", ["--preflight", "--attach"]);
-  refusesCombo("tui.sh", ["--preflight", "extra"]);
+  }
+  for (const [launcher, args] of nameCases) {
+    const dir = fixtureRepo({ real: true });
+    const r = runLauncher(dir, launcher, args);
+    const label = `${launcher} ${args.join(" ")}`;
+    assert.notEqual(r.status, 0, `${label} must refuse`);
+    assert.match(r.stderr, /--name is no longer supported — the sandbox has no tailnet node/, `${label} refuses with the retirement line`);
+    assert.ok(!r.stdout.includes("preflight: OK"), `${label} must not print the OK line`);
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("help stays help: --preflight --help and -h render the usage header, never the probe; tui --preflight --help refuses", () => {
