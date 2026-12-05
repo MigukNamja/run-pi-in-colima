@@ -81,6 +81,17 @@ test("bin/afk.sh --model: the model verdict refuses at the parse boundary, befor
   assert.ok(r.stderr.includes(DOCKER_REFUSAL), `a well-formed model must proceed to the docker checks\nstderr: ${r.stderr}`);
 });
 
+test("bin/lib/tsname.sh: the module owns the --model verdict the launchers consume — a direct probe settles a well-formed model and defaults when unset", () => {
+  const { env } = stubEnv();
+  const probe = (script) => spawnSync("bash", ["-c", script], { cwd: ROOT, encoding: "utf8", env });
+  const accepts = probe('source bin/lib/tsname.sh; tsname_arg_model "help model" --model a/b:high; tsname_model_verify "help model" exit 3; printf "AFK_MODEL=<%s>" "$AFK_MODEL"');
+  assert.equal(accepts.status, 0, accepts.stderr);
+  assert.ok(accepts.stdout.includes("AFK_MODEL=<a/b:high>"), accepts.stdout);
+  const defaults = probe('source bin/lib/tsname.sh; unset AFK_MODEL; tsname_model_verify "help model" exit 3; printf "AFK_MODEL=<%s>" "$AFK_MODEL"');
+  assert.equal(defaults.status, 0, defaults.stderr);
+  assert.ok(/AFK_MODEL=<[^ ]+:[a-z]+>/.test(defaults.stdout), defaults.stdout);
+});
+
 const extractTailnetState = () => {
   const lines = readFileSync(TUI, "utf8").split("\n");
   const start = lines.indexOf("mac_tailnet_state() {");

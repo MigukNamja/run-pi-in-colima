@@ -107,17 +107,19 @@ test("#364: the contract's forward names are in the forwardable vocabulary (forw
   const m = src.match(/FORWARDABLE_NAMES = \[([^\]]*)\]/);
   assert.ok(m, ".sandcastle/forwards.mjs lost the FORWARDABLE_NAMES export — re-run bin/init-repo.sh");
   const names = m[1].split(",").map((s) => s.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
-  for (const fwd of ["TAILSCALE_AUTHKEY", "OBSIDIAN_API_KEY"]) {
+  for (const fwd of ["OBSIDIAN_API_KEY"]) {
     assert.ok(names.includes(fwd),
       `the contract's forward name ${fwd} is not in FORWARDABLE_NAMES (${names.join(", ")}) — the AFK exclude list must only name forwardable env vars`);
   }
+  assert.ok(!names.includes("TAILSCALE_AUTHKEY"), "TAILSCALE_AUTHKEY is a retired name (#1332) — it may not re-enter FORWARDABLE_NAMES");
+  assert.ok(seam("seam_afk_excluded_forwards").includes("TAILSCALE_AUTHKEY"), "the AFK exclude list keeps the retired name until the key is revoked — an ambient host-shell TAILSCALE_AUTHKEY must not reach the AFK sandbox");
 });
 
 test("#952: every forwardable name is excluded from the AFK sandbox or carries a stated reason", async () => {
-  const { FORWARDABLE_NAMES } = await import("../../../credential-proxy/src/forwards.mjs");
+  const { FORWARDABLE_NAMES, RETIRED_NAMES } = await import("../../../credential-proxy/src/forwards.mjs");
   const excluded = seam("seam_afk_excluded_forwards").split(" ");
   const reasons = { GH_TOKEN: "tracked by #937, removed when the ghproxy route lands" };
-  for (const name of ["TAILSCALE_AUTHKEY", "OBSIDIAN_API_KEY"]) {
+  for (const name of ["OBSIDIAN_API_KEY", ...RETIRED_NAMES]) {
     assert.ok(excluded.includes(name), `${name} reaches the AFK sandbox — no key goes directly into it`);
   }
   for (const name of FORWARDABLE_NAMES) {
