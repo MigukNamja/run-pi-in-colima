@@ -46,6 +46,10 @@ launcher_arg_help() {
   ARGS+=("$2")
 }
 
+launcher_arg_name_value() {
+  if [[ $# -ge 2 && "$2" != --* ]]; then ARG_CONSUMED=2; fi
+}
+
 launcher_parse_args() {
   local spec="$1"
   shift
@@ -57,7 +61,7 @@ launcher_parse_args() {
       --rebuild) REBUILD=1 ;;
       --preflight) launcher_arg_preflight "$spec" "$1" ;;
       --attach) launcher_arg_attach "$spec" "$1" ;;
-      --name) NAME_GIVEN=1; if [[ $# -ge 2 && "$2" != --* ]]; then ARG_CONSUMED=2; fi ;;
+      --name) NAME_GIVEN=1; launcher_arg_name_value "$@" ;;
       --name=*) NAME_GIVEN=1 ;;
       --) launcher_arg_separator "$spec" "$@" ;;
       -h|--help) launcher_arg_help "$spec" "$1" ;;
