@@ -71,6 +71,10 @@ function makeTeardown(runDocker, { containerName, networkName, configDir }) {
   };
 }
 
+function resolveToHostFlags(store) {
+  return Object.values(store.providers).filter((e) => e.resolveTo).flatMap((e) => ["--add-host", `${new URL(e.upstream).hostname}:${e.resolveTo}`]);
+}
+
 async function startSidecar(runDocker, { storeDir, store, containerName, networkName, started, cfgPath, cfgText, configDir, internal, github }) {
   runDocker([
     "create",
@@ -80,6 +84,7 @@ async function startSidecar(runDocker, { storeDir, store, containerName, network
     "--label", `${PROXY_LABEL}=${PROXY_LABEL_STAGE}`,
     "--label", `${PROXY_LABEL_START}=${started}`,
     "--add-host", "host.docker.internal:host-gateway",
+    ...resolveToHostFlags(store),
     "--env-file", join(storeDir, "provider-keys.env"),
     "--entrypoint", "haproxy",
     store.image ?? HAPROXY_IMAGE,

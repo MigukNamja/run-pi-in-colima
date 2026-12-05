@@ -63,6 +63,15 @@ function refuseProviderApiKeyEnv(file, name, entry) {
   }
 }
 
+const IPV4_RE = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
+
+function refuseProviderResolveTo(file, name, entry) {
+  if (entry.resolveTo === undefined || entry.resolveTo === null) return;
+  if (typeof entry.resolveTo !== "string" || !IPV4_RE.test(entry.resolveTo)) {
+    throw new ProxyConfigError(`${file}: provider '${name}' resolveTo must be an IPv4 address or null (got ${JSON.stringify(entry.resolveTo)}) — it pins the upstream hostname to that address inside the sidecar (docker --add-host)`);
+  }
+}
+
 function refuseProviderShape(file, name, entry) {
   if (typeof entry?.upstream !== "string" || !entry.upstream) {
     throw new ProxyConfigError(`${file}: provider '${name}' has no upstream`);
@@ -71,6 +80,7 @@ function refuseProviderShape(file, name, entry) {
   refuseProviderPort(file, name, entry);
   refuseProviderLocalFlag(file, name, entry);
   refuseProviderApiKeyEnv(file, name, entry);
+  refuseProviderResolveTo(file, name, entry);
 }
 
 export function loadStore(storeDir) {
