@@ -42,4 +42,8 @@ if grep -q '^\.cache/$' .sandcastle/.gitignore 2>/dev/null; then
   grep -v '^\.cache/$' .sandcastle/.gitignore > "$GITIGNORE_TMP" || true
   mv "$GITIGNORE_TMP" .sandcastle/.gitignore
 fi
+if [[ -f .sandcastle/tui-tailscale.mts ]]; then
+  rm -f .sandcastle/tui-tailscale.mts
+  info "removed .sandcastle/tui-tailscale.mts (retired with the tailnet sandbox, #1332)"
+fi
 }

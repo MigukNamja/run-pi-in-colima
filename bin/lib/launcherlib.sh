@@ -28,15 +28,6 @@ launcher_arg_attach() {
   if [[ " $1 " == *" attach "* ]]; then ATTACH=1; else ARGS+=("$2"); fi
 }
 
-launcher_arg_named() {
-  NAME_GIVEN=1
-  if [[ $# -lt 2 || "$2" == --* ]]; then
-    launcher_die "--name requires a value — pass the label as the next argument (e.g. --name work) or use --name=<label>."
-  fi
-  NAME_RAW="$2"
-  ARG_CONSUMED=2
-}
-
 launcher_arg_separator() {
   if [[ " $1 " == *" sep "* ]]; then
     shift 2
@@ -59,15 +50,15 @@ launcher_parse_args() {
   local spec="$1"
   shift
   launcher_spec_verify "$spec"
-  REBUILD=0; ATTACH=0; PROBE=0; NAME_GIVEN=0; NAME_RAW=""; ARGS=()
+  REBUILD=0; ATTACH=0; PROBE=0; NAME_GIVEN=0; ARGS=()
   while [[ $# -gt 0 ]]; do
     ARG_CONSUMED=1
     case "$1" in
       --rebuild) REBUILD=1 ;;
       --preflight) launcher_arg_preflight "$spec" "$1" ;;
       --attach) launcher_arg_attach "$spec" "$1" ;;
-      --name) launcher_arg_named "$@" ;;
-      --name=*) NAME_GIVEN=1; NAME_RAW="${1#--name=}" ;;
+      --name) NAME_GIVEN=1; if [[ $# -ge 2 && "$2" != --* ]]; then ARG_CONSUMED=2; fi ;;
+      --name=*) NAME_GIVEN=1 ;;
       --) launcher_arg_separator "$spec" "$@" ;;
       -h|--help) launcher_arg_help "$spec" "$1" ;;
       *) tsname_arg_model "$spec" "$@" ;;
@@ -75,22 +66,6 @@ launcher_parse_args() {
     shift "$ARG_CONSUMED"
   done
   tsname_model_verify "$spec" launcher_die "the AFK model must be <provider>/<model-id>:<thinking> — pass --model or set AFK_MODEL, then re-run (e.g. anthropic/claude-sonnet-5-5:medium; thinking: off, minimal, low, medium, high, xhigh or max)."
-}
-
-launcher_stage_name() {
-  local mode="$1"
-  [[ $NAME_GIVEN -eq 1 ]] || return 0
-  if [[ $ATTACH -eq 1 ]]; then
-    launcher_die "--name cannot combine with --attach — the tailnet name is minted at container creation. Re-run without --name to attach to the live sandbox as-is, or without --attach to launch a fresh sandbox under the name."
-  fi
-  TS_LABEL="$(tsname_sanitize "$NAME_RAW")" \
-    || launcher_die "--name \"$NAME_RAW\" sanitizes to an empty tailnet label — pass 1-4 letters/digits (separators map to hyphens), e.g. work or orch."
-  case "$mode" in
-    join)  printf '%s\n' "==> Tailnet name label: $TS_LABEL (node joins as pi-tui-$TS_LABEL-<container id>)" ;;
-    inert) printf '%s\n' "==> Tailnet name label: $TS_LABEL (inert: the AFK image ships no tailscale binaries)" ;;
-    *) launcher_die "launcher_stage_name: unknown label mode '$mode' — fix the launcher (bin/lib/launcherlib.sh knows join, inert)." ;;
-  esac
-  export TUI_NAME="$TS_LABEL"
 }
 
 launcher_lock_worktrees() {
@@ -156,10 +131,21 @@ launcher_image_kind_config() {
 launcher_image_inputs_verify() {
   local runner="$1" df="$2" epi="$3" models="$4" label="$5"
   [[ -f $runner ]] || launcher_die "$runner missing — run bin/init-repo.sh to provision."
+  launcher_render_fresh "$runner"
   [[ -f $df && -f $epi ]] || launcher_die "$label image inputs missing ($df / $epi) — run bin/init-repo.sh to provision."
   [[ -f $models ]] || launcher_die "$models missing — run bin/init-repo.sh to provision (it copies your host ~/.pi/agent/models.json into the repo)."
   pimirror_stamp_ok "$df" "$LAUNCHER_IMG_STAMP" \
     || launcher_die "$df was rendered from an older template — run bin/init-repo.sh to re-render, then relaunch."
+}
+
+launcher_render_fresh() {
+  local runner="$1" dir imp spec target
+  dir="$(dirname "$runner")"
+  while read -r imp; do
+    spec="${imp#./}"
+    target="$dir/${spec%%[?#]*}"
+    [[ -e "$target" ]] || launcher_die "$runner imports ./$spec, which is missing — the render is stale (a sibling module was renamed or retired since it was rendered). Re-run bin/init-repo.sh to re-render, then relaunch."
+  done < <(grep -hoE 'from "\./[^"]+"' "$runner" | sed -E 's/^from "\.\///; s/"$//')
 }
 
 launcher_refuse_absent_base() {

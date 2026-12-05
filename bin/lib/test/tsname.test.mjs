@@ -11,7 +11,6 @@ const TUI = resolve(ROOT, "bin", "tui.sh");
 const AFK = resolve(ROOT, "bin", "afk.sh");
 
 const RETIREMENT = "--name is no longer supported — the sandbox has no tailnet node";
-const VALUE_REQUIRED = "--name requires a value — pass the label as the next argument";
 const DOCKER_REFUSAL = "docker daemon unreachable — is colima running? (colima start)";
 
 const TAILSCALE_STUB = `#!/usr/bin/env bash
@@ -42,15 +41,15 @@ const refuse = (script, env, args, needle) => {
   assert.ok(!r.stderr.includes(DOCKER_REFUSAL), `args ${JSON.stringify(args)}: refused too late (docker checks ran)`);
 };
 
-test("bin/tui.sh --name: the retirement refusal fires before docker checks, in every valued form", () => {
+test("bin/tui.sh --name: the retirement refusal fires before docker checks, in every form (#1332b: no value required)", () => {
   const { env } = stubEnv();
   refuse("tui", env, ["--name", "work"], RETIREMENT);
   refuse("tui", env, ["--name=orch"], RETIREMENT);
   refuse("tui", env, ["--name", "work", "--attach"], RETIREMENT);
   refuse("tui", env, ["--attach", "--name", "work"], RETIREMENT);
-  refuse("tui", env, ["--name"], VALUE_REQUIRED);
-  refuse("tui", env, ["--name", "--attach"], VALUE_REQUIRED);
-  refuse("tui", env, ["--name", "--"], VALUE_REQUIRED);
+  refuse("tui", env, ["--name"], RETIREMENT);
+  refuse("tui", env, ["--name", "--attach"], RETIREMENT);
+  refuse("tui", env, ["--name", "--"], RETIREMENT);
 });
 
 test("bin/tui.sh: -- after the boundary is prompt text — --name there is never parsed", () => {
@@ -65,7 +64,7 @@ test("bin/afk.sh --name: the same retirement refusal, and the usage header no lo
   const { env } = stubEnv();
   refuse("afk", env, ["--name", "work"], RETIREMENT);
   refuse("afk", env, ["--name=w"], RETIREMENT);
-  refuse("afk", env, ["--name"], VALUE_REQUIRED);
+  refuse("afk", env, ["--name"], RETIREMENT);
   const help = spawnSync(AFK, ["-h"], { cwd: ROOT, encoding: "utf8", env });
   assert.equal(help.status, 0, help.stderr);
   assert.ok(!help.stdout.includes("--name"), "afk.sh usage still documents the retired --name flag");

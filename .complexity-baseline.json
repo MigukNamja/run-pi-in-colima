@@ -216,7 +216,7 @@
         "loc_per_fn": 16
       },
       "renderdocker": {
-        "loc_per_fn": 15
+        "loc_per_fn": 17
       },
       "renderherdr": {
         "loc_per_fn": 9
