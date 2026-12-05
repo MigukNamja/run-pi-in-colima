@@ -2,7 +2,9 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { ProxyConfigError, parseEnvText, resolveStoreDir } from "./proxylifecycle/proxylifecycle-shared.mjs";
 
-export const FORWARDABLE_NAMES = ["GH_TOKEN", "TAILSCALE_AUTHKEY", "OBSIDIAN_API_KEY"];
+export const FORWARDABLE_NAMES = ["GH_TOKEN", "OBSIDIAN_API_KEY"];
+
+export const RETIRED_NAMES = ["TAILSCALE_AUTHKEY"];
 
 const AMBIENT_DENYLIST = new Set([
   "PATH", "HOME", "SHELL", "USER", "LOGNAME", "PWD", "OLDPWD", "SHLVL",
@@ -99,9 +101,9 @@ export function loadForwards(opts = {}) {
   const file = join(storeDir, "forwards.env");
   if (!existsSync(file)) return {};
   const forwards = readForwardsFile(file);
-  refuseEmptyForwards(file, forwards);
   deleteExcludedForwards(forwards, opts.exclude);
   dropOffAllowlistForwards(file, forwards);
+  refuseEmptyForwards(file, forwards);
   return forwards;
 }
 
@@ -121,6 +123,13 @@ export function checkForwards(opts = {}) {
   const forwards = parseEnvText(readFileSync(file, "utf8"));
   const allow = new Set(FORWARDABLE_NAMES);
   const offList = Object.keys(forwards).filter((k) => !allow.has(k));
+  const retired = offList.filter((k) => RETIRED_NAMES.includes(k));
+  if (retired.length) {
+    const names = retired.join(", ");
+    throw new ProxyConfigError(
+      `${names} is a retired forward (the sandbox no longer joins the tailnet) — delete the ${names}= line from ${file}, then re-run`,
+    );
+  }
   if (offList.length) {
     throw new ProxyConfigError(
       `${file}: ${offList.join(", ")} not on the forwardable allowlist (${FORWARDABLE_NAMES.join(", ")}) — provider keys belong in provider-keys.env (the per-run sidecar alone holds them); any other forward needs a deliberate allowlist change in .sandcastle/forwards.mjs`,

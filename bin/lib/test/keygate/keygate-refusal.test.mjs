@@ -11,7 +11,7 @@ const CASES = [
   },
   {
     name: "GH_TOKEN missing from the store's forwards.env",
-    store: { forwards: "TAILSCALE_AUTHKEY=tskey-auth-sandbox-fixture-value\n" },
+    store: { forwards: "OBSIDIAN_API_KEY=tskey-auth-sandbox-fixture-value\n" },
     key: "GH_TOKEN", reason: "not supplied by", extra: ["add GH_TOKEN=value to", "the one source of the value in proxy mode"],
   },
   {
@@ -21,7 +21,7 @@ const CASES = [
   },
   {
     name: "provider key value pasted into forwards.env (#343)",
-    store: { forwards: "GH_TOKEN=ghp_valid_token\nTAILSCALE_AUTHKEY=tskey-auth-sandbox-fixture-value\nGREENPT_API_KEY=sk_valid_key\n" },
+    store: { forwards: "GH_TOKEN=ghp_valid_token\nOBSIDIAN_API_KEY=tskey-auth-sandbox-fixture-value\nGREENPT_API_KEY=sk_valid_key\n" },
     key: "GREENPT_API_KEY", reason: "provider key line(s) for [GREENPT_API_KEY] in", extra: ["nothing that names a provider key may ride the declared-name forward list", "provider keys never forward"],
   },
 ];

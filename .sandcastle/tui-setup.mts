@@ -27,7 +27,6 @@ export function buildPassthroughEnv(): Record<string, string> {
   if (process.env.TERM) passthroughEnv.TERM = process.env.TERM;
   if (process.env.COLORTERM) passthroughEnv.COLORTERM = process.env.COLORTERM;
   if (process.env.TMUX_HOLD_SECS) passthroughEnv.TMUX_HOLD_SECS = process.env.TMUX_HOLD_SECS;
-  if (process.env.TUI_NAME) passthroughEnv.TUI_NAME = process.env.TUI_NAME;
   return passthroughEnv;
 }
 

@@ -75,8 +75,8 @@ test("#337: env_check_forward_names refuses when no forward list exists at all",
   });
 });
 
-test("#337: env_check_forward_names skips excluded names (afk never carries TAILSCALE, #219 D5)", () => {
-  withEnvFile("GH_TOKEN=\nTAILSCALE_AUTHKEY=\n", (f) => {
+test("#337: env_check_forward_names skips excluded names — the exclusion stays something a launcher may scope", () => {
+  withEnvFile("GH_TOKEN=\nOBSIDIAN_API_KEY=\n", (f) => {
     chmodSync(f, 0o600);
     copyProxyFamily(join(f, ".."));
     const dir = mkdtempSync(join(tmpdir(), "envcheck-fwd-"));
@@ -84,11 +84,11 @@ test("#337: env_check_forward_names skips excluded names (afk never carries TAIL
     writeFileSync(fwd, "GH_TOKEN=gho_test_value\n");
     chmodSync(fwd, 0o600);
     try {
-      const r = runLib(`env_check_forward_names "${f}" "${fwd}" TAILSCALE_AUTHKEY`);
+      const r = runLib(`env_check_forward_names "${f}" "${fwd}" OBSIDIAN_API_KEY`);
       assert.equal(r.status, 0, r.stderr);
       const r2 = runLib(`env_check_forward_names "${f}" "${fwd}"`);
-      assert.equal(r2.status, 1, "without the exclusion the empty TAILSCALE name still refuses");
-      assert.match(r2.stderr, /TAILSCALE_AUTHKEY/);
+      assert.equal(r2.status, 1, "without the exclusion the empty name still refuses");
+      assert.match(r2.stderr, /OBSIDIAN_API_KEY/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -96,12 +96,12 @@ test("#337: env_check_forward_names skips excluded names (afk never carries TAIL
 });
 
 test("#337: env_check_forward_names treats quoted-empty and whitespace-only as empty", () => {
-  withEnvFile('GH_TOKEN=""\nTAILSCALE_AUTHKEY=\'\'\nSOME_NAME=   \n', (f) => {
+  withEnvFile('GH_TOKEN=""\nOBSIDIAN_API_KEY=\'\'\nSOME_NAME=   \n', (f) => {
     chmodSync(f, 0o600);
     const r = runLib(`env_check_forward_names "${f}" "${join(tmpdir(), "envcheck-fwd-none2", "forwards.env")}"`);
     assert.equal(r.status, 1);
     assert.match(r.stderr, /GH_TOKEN/);
-    assert.match(r.stderr, /TAILSCALE_AUTHKEY/);
+    assert.match(r.stderr, /OBSIDIAN_API_KEY/);
     assert.match(r.stderr, /SOME_NAME/);
   });
 });
@@ -114,9 +114,9 @@ test("#337: env_require_forward requires the launcher credential from the store 
   try {
     const ok = runLib(`env_require_forward "${fwd}" GH_TOKEN`);
     assert.equal(ok.status, 0, ok.stderr);
-    const no = runLib(`env_require_forward "${fwd}" TAILSCALE_AUTHKEY`);
+    const no = runLib(`env_require_forward "${fwd}" OBSIDIAN_API_KEY`);
     assert.equal(no.status, 1, "missing required forward refuses");
-    assert.match(no.stderr, /TAILSCALE_AUTHKEY/);
+    assert.match(no.stderr, /OBSIDIAN_API_KEY/);
     assert.match(no.stderr, /forwards\.env/);
   } finally {
     rmSync(dir, { recursive: true, force: true });

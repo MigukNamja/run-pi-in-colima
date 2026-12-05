@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { HASH_FILE, RUNNER } from "../launcherfixture.mjs";
-import { dockerLog, launch, npxLog, refusalLine, rmFixtureSync, sandbox, scrubbed } from "./keygate-helpers.mjs";
+import { RUNNER } from "../launcherfixture.mjs";
+import { launch, npxLog, refusalLine, rmFixtureSync, sandbox, scrubbed } from "./keygate-helpers.mjs";
 
 const SCRIPTS = ["afk.sh", "tui.sh"];
 
@@ -51,7 +51,7 @@ for (const script of SCRIPTS) {
 }
 
 test("#357: a stray .env from the pre-#357 era is the user's file — names-only lines pass", () => {
-  const dir = sandbox("GH_TOKEN=\nTAILSCALE_AUTHKEY=\n");
+  const dir = sandbox("GH_TOKEN=\n");
   try {
     const r = launch(dir, "afk.sh");
     assert.equal(r.status, 0, `a names-only .env must not refuse the launch: ${r.stderr}`);
@@ -78,31 +78,25 @@ test("#126: the two launchers' 0600 refusals are word-identical (module-owned, c
   assert.equal(wa.trim(), wt.trim(), "the wording lives only in the module");
 });
 
-test("#219/#357: missing TAILSCALE_AUTHKEY from the store's forwards.env refuses bin/tui.sh BEFORE any build — value never echoed", () => {
+test("#1332: GH_TOKEN-only forwards launch bin/tui.sh — no Tailscale credential is required or named", () => {
   const dir = sandbox(null, { forwards: "GH_TOKEN=ghp_valid_token\n" });
   try {
-    writeFileSync(join(dir, ".sandcastle", HASH_FILE["tui.sh"]), "stale\n");
     const r = launch(dir, "tui.sh");
-    assert.equal(r.status, 1, `expected refusal, got rc=${r.status}; stderr: ${r.stderr}`);
-    const line = refusalLine(r);
-    assert.ok(line, "refusal must go to stderr as an ERROR line");
-    assert.match(line, /TAILSCALE_AUTHKEY is required for this launch but not supplied by .*forwards\.env/);
-    assert.match(line, /add TAILSCALE_AUTHKEY=value to/);
-    assert.match(line, /the one source of the value in proxy mode/);
-    assert.match(line, /re-run/, "refusal must state the fix");
-    assert.ok(!/^build /m.test(dockerLog(dir)), `the image build must never be invoked on a missing launcher key: ${dockerLog(dir)}`);
-    assert.deepEqual(npxLog(dir), [], "the runner must never exec");
+    assert.equal(r.status, 0, `tui.sh must launch on GH_TOKEN-only forwards: ${r.stderr}`);
+    assert.ok(!refusalLine(r), "no refusal once the retired Tailscale gate is gone");
+    assert.ok(!r.stderr.includes("TAILSCALE_AUTHKEY") && !r.stdout.includes("TAILSCALE_AUTHKEY"), "the launch must not mention the retired Tailscale credential");
+    assert.deepEqual(npxLog(dir), RUNNER["tui.sh"], "the runner is exec'd; the build is never invoked");
   } finally {
     rmFixtureSync(dir);
   }
 });
 
-test("#219/#357: the SAME forwards.env (GH_TOKEN only) launches bin/afk.sh — the key is required by the tui launcher alone (D5)", () => {
+test("#1332: the SAME forwards.env (GH_TOKEN only) launches bin/afk.sh, and neither launcher names a Tailscale credential", () => {
   const dir = sandbox(null, { forwards: "GH_TOKEN=ghp_valid_token\n" });
   try {
     const r = launch(dir, "afk.sh");
-    assert.equal(r.status, 0, `afk.sh must launch without TAILSCALE_AUTHKEY: ${r.stderr}`);
-    assert.ok(!r.stderr.includes("TAILSCALE_AUTHKEY"), "afk.sh must not mention the tui-scoped key");
+    assert.equal(r.status, 0, `afk.sh must launch on GH_TOKEN-only forwards: ${r.stderr}`);
+    assert.ok(!r.stderr.includes("TAILSCALE_AUTHKEY") && !r.stdout.includes("TAILSCALE_AUTHKEY"), "afk.sh must not mention the retired Tailscale credential");
     assert.deepEqual(npxLog(dir), RUNNER["afk.sh"], "the runner is exec'd; no refusal");
   } finally {
     rmFixtureSync(dir);

@@ -102,13 +102,11 @@ sb_bootstrap_collect_keys() {
 
 sb_bootstrap_sidecar() {
   local store_dir="$1" forwards_mjs="$2"
-  local SB_GH_TOKEN SB_TAILSCALE_AUTHKEY SB_OBSIDIAN_API_KEY
+  local SB_GH_TOKEN SB_OBSIDIAN_API_KEY
   local lines=""
   sb_prompt_secret "GH_TOKEN (required — the sandbox git/API credential): " SB_GH_TOKEN required
-  sb_prompt_secret "TAILSCALE_AUTHKEY (optional — Enter to skip): " SB_TAILSCALE_AUTHKEY optional
   sb_prompt_secret "OBSIDIAN_API_KEY (optional — Enter to skip): " SB_OBSIDIAN_API_KEY optional
   lines+="GH_TOKEN=${SB_GH_TOKEN}"$'\n'
-  [[ -n "$SB_TAILSCALE_AUTHKEY" ]] && lines+="TAILSCALE_AUTHKEY=${SB_TAILSCALE_AUTHKEY}"$'\n'
   [[ -n "$SB_OBSIDIAN_API_KEY" ]] && lines+="OBSIDIAN_API_KEY=${SB_OBSIDIAN_API_KEY}"$'\n'
   SB_FORWARD_LINES="$lines"
   sb_write_forwards "$store_dir/forwards.env" "$forwards_mjs"

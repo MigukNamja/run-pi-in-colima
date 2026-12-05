@@ -118,13 +118,13 @@ test("#337/#357: the key-gate phase has no legacy .env GH_TOKEN demand — the s
 test("#337 stage 2: phase_key_gate passes in proxy mode with the names-only manifest — the conditioned demand never fires", () => {
   withProxyFixture(({ repo, envf, home, staged }) => {
     const before = readFileSync(staged, "utf8");
-    writeFileSync(envf, "GH_TOKEN=\nTAILSCALE_AUTHKEY=\n");
+    writeFileSync(envf, "GH_TOKEN=\nOBSIDIAN_API_KEY=\n");
     chmodSync(envf, 0o600);
     const rNameOnly = runKeyGatePhase(repo, home);
     assert.equal(rNameOnly.status, 0, `a names-only manifest must pass the installer in proxy mode: ${rNameOnly.stderr}`);
     assert.match(rNameOnly.stdout, /key check OK/);
     assert.ok(!rNameOnly.stderr.includes("WARNING"), "no stale-copy warning on the de-keyed state");
-    writeFileSync(envf, "TAILSCALE_AUTHKEY=\n");
+    writeFileSync(envf, "OBSIDIAN_API_KEY=\n");
     chmodSync(envf, 0o600);
     const rAbsent = runKeyGatePhase(repo, home);
     assert.equal(rAbsent.status, 0, `an absent GH_TOKEN line must pass in proxy mode — the demand is store-custody-conditioned: ${rAbsent.stderr}`);

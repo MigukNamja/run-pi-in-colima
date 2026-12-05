@@ -73,6 +73,6 @@ test("stage1 migration: a refused run leaves the tree untouched — no store, no
 
 test("stage1 migration: FIXTURE_ENV carries the forward names the store must not swallow", () => {
   assert.ok(FIXTURE_ENV.includes("GH_TOKEN=gho-github-token"), "the fixture env carries the github forward");
-  assert.ok(FIXTURE_ENV.includes("TAILSCALE_AUTHKEY=tskey-auth-real"), "the fixture env carries the tailscale forward");
+  assert.ok(!FIXTURE_ENV.includes("TAILSCALE_AUTHKEY"), "the retired forward name stays out of the fixture env");
   assert.ok(FIXTURE_ENV.endsWith("\n"));
 });

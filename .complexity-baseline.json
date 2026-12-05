@@ -6,7 +6,7 @@
         "loc_per_fn": 15
       },
       "afk": {
-        "loc_per_fn": 130
+        "loc_per_fn": 128
       },
       "afk-doctor": {
         "loc_per_fn": 85
@@ -135,7 +135,7 @@
         "loc_per_fn": 5
       },
       "migrate-proxy-stage1": {
-        "loc": 56
+        "loc": 60
       },
       "modelindex": {
         "loc_per_fn": 8
@@ -300,10 +300,10 @@
         "loc_per_fn": 21
       },
       "tsname": {
-        "loc_per_fn": 9
+        "loc_per_fn": 8
       },
       "tui": {
-        "loc": 70
+        "loc_per_fn": 106
       },
       "tui-secrets-probe": {
         "loc_per_fn": 22

@@ -40,7 +40,8 @@ describe(".env value-destination guard (#354/#357)", () => {
     const tolerated = [
       "if .sandcastle/.env still carries a valued GH_TOKEN= line, move the value to the store's forwards.env and leave the name-only line",
       "add GH_TOKEN=value to ~/.sandcastle-secrets/forwards.env (0600), or delete the line from .env, then run bin/tui.sh --preflight",
-      "add a real TAILSCALE_AUTHKEY=<key> line to the store's forwards.env on the host (~/.sandcastle-secrets/forwards.env, 0600), then relaunch bin/tui.sh",
+      "add a real GH_TOKEN=<token> line to the store's forwards.env on the host (~/.sandcastle-secrets/forwards.env, 0600), then run bin/tui.sh --preflight",
+      "TAILSCALE_AUTHKEY: retired — delete the line from .env, then run bin/tui.sh --preflight (#1332 the store's vocabulary no longer carries it)",
       "delete the line(s) from .sandcastle/.env (the store owns the values), or re-run bin/migrate-proxy-stage1.sh",
       "Host with an old .sandcastle/.env: run bin/migrate-proxy-stage1.sh. Then re-run.",
     ];

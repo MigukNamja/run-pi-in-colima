@@ -51,6 +51,10 @@ fi
 
 node "$REPO_ROOT/.sandcastle/proxylifecycle/proxylifecycle.mjs" check --store-dir "$STORE_DIR"
 
+if grep -qE '^TAILSCALE_AUTHKEY=' "$STORE_DIR/forwards.env" 2>/dev/null; then
+  echo "note: TAILSCALE_AUTHKEY is a retired forward (the sandbox no longer joins the tailnet) — delete the TAILSCALE_AUTHKEY= line from $STORE_DIR/forwards.env, then re-run."
+fi
+
 echo
 echo "stage 1 migration done. Real keys now live in $STORE_DIR (0600, outside the repo)."
 echo "Next launch in this checkout routes LLM traffic through the per-run proxy sidecar."

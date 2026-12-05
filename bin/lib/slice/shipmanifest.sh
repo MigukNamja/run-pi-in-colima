@@ -76,7 +76,6 @@ RENDERED_SERVICE_MODULES=(
   "tui-setup.mts"
   "tui-attachgate.mts"
   "tui-herdr.mts"
-  "tui-tailscale.mts"
   "tui-launch.mts"
   "vmguard.mjs"
   "vmguard-docker.mjs"

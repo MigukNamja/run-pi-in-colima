@@ -70,6 +70,7 @@ export function fixtureRepo({ probe = "ok", real = false, mechanisms = ["launchc
   if (mechanisms.includes("launchctl")) stubScript(dir, "launchctl", LAUNCHCTL_STUB);
   if (mechanisms.includes("crontab")) stubScript(dir, "crontab", CRONTAB_STUB);
   stubScript(dir, "docker", DOCKER_STUB);
+  stubScript(dir, "tailscale", "printf '%s\\n' '{\"BackendState\": \"Running\"}'");
   copyFileSync(DOCTOR_SRC, join(dir, "bin", "afk-doctor.sh"));
   chmodSync(join(dir, "bin", "afk-doctor.sh"), 0o755);
   mkdirSync(join(dir, "bin", "lib", "afkdoctorlib"), { recursive: true });
@@ -96,7 +97,7 @@ export function fixtureRepo({ probe = "ok", real = false, mechanisms = ["launchc
     writeFileSync(join(store, "providers.json"), JSON.stringify({ version: 1, providers: { greenpt: { upstream: "https://api.greenpt.invalid/v1", port: 18434, apiKeyEnv: "GREENPT_API_KEY" } } }));
     writeFileSync(join(store, "provider-keys.env"), "GREENPT_API_KEY=sk-store-fixture\n");
     chmodSync(join(store, "provider-keys.env"), 0o600);
-    writeFileSync(join(store, "forwards.env"), "GH_TOKEN=github_pat_fixture\nTAILSCALE_AUTHKEY=tskey-auth-fixture\n");
+    writeFileSync(join(store, "forwards.env"), "GH_TOKEN=github_pat_fixture\n");
     chmodSync(join(store, "forwards.env"), 0o600);
   } else {
     const probeBody = PROBE_STUBS[probe] ?? PROBE_STUBS.ok;

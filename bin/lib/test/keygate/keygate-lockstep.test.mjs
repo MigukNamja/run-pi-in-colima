@@ -55,7 +55,8 @@ test("template + committed launcher: the no-arg shared preflight gates via the m
   assert.ok(!body.includes("launcher_preflight GREENPT_API_KEY"), "the template must not hardcode the credential-name list");
   assert.match(lib, /env_assert_key_agreement "\$MODELS"/, "the shared preflight calls the module-owned agreement check (#126)");
   assert.match(live, /^launcher_preflight$/m, "the committed launcher must call the no-arg shared preflight");
-  assert.match(live, /env_require_launch_credential "\$ENVF" TAILSCALE_AUTHKEY/, "the committed launcher must declare the launcher-scoped TAILSCALE_AUTHKEY gate, store-supplied since #357");
+  assert.ok(!body.includes("TAILSCALE_AUTHKEY"), "the template must not name the retired Tailscale credential — the sandbox no longer joins the tailnet (#1332)");
+  assert.ok(!live.includes("TAILSCALE_AUTHKEY"), "the committed launcher must not name the retired Tailscale credential (#1332)");
   assert.match(lib, /source bin\/lib\/envcheck\.sh/, "the shared preflight must source the gate module");
   assert.match(lib, /env_check_permissions "\$ENVF"/, "the shared preflight must gate permissions via the module (#126)");
   assert.match(lib, /env_require_forward "\$FWD" GH_TOKEN/, "the shared preflight keeps GH_TOKEN's separate byte-identical refusal, store-shaped (#357)");

@@ -61,7 +61,7 @@ function modelProviders(modelsRefs, extraRef) {
   return providers;
 }
 
-function stageRepo(repo, home, { envKeys, gh, modelsRefs, forwards, stagedExtraRef, spareInEnv }) {
+function stageRepo(repo, home, { envKeys, gh, ts = true, modelsRefs, forwards, stagedExtraRef, spareInEnv }) {
   const sc = join(repo, ".sandcastle");
   mkdirSync(sc, { recursive: true });
   mkdirSync(join(home, ".pi", "agent"), { recursive: true });
@@ -71,7 +71,7 @@ function stageRepo(repo, home, { envKeys, gh, modelsRefs, forwards, stagedExtraR
     if (spareInEnv) lines.push(`${SPARE}=${V}`);
     if (stagedExtraRef) lines.push(`${stagedExtraRef}=${V}`);
   }
-  if (gh !== undefined) lines.push(`GH_TOKEN=${gh}`, `TAILSCALE_AUTHKEY=${V}`);
+  if (gh !== undefined) lines.push(`GH_TOKEN=${gh}`, ...(ts ? [`TAILSCALE_AUTHKEY=${V}`] : []));
   writeFileSync(join(sc, ".env"), lines.join("\n") + "\n");
   writeFileSync(join(sc, "models.json"), JSON.stringify({ providers: modelProviders(modelsRefs, stagedExtraRef) }, null, 2) + "\n");
   writeFileSync(join(home, ".pi", "agent", "models.json"), JSON.stringify({ providers: modelProviders(modelsRefs, null) }, null, 2) + "\n");
@@ -207,7 +207,7 @@ rehearsal(
     assert.match(out, /spare:https:\/\/spare\.fixture\.invalid:18999->SPARE_API_KEY/);
     assert.match(out, /KEYS\(store\): WIDGET_API_KEY GADGET_API_KEY DOODAD_API_KEY\| mode 600 \| newer-than-\.env: (no|equal)/);
     assert.match(out, /KEYS\(vs \.env\): WIDGET_API_KEY:same GADGET_API_KEY:same DOODAD_API_KEY:same/);
-    assert.match(out, /ENV\(\.env\): provider-keys DOODAD_API_KEY GADGET_API_KEY SPARE_API_KEY WIDGET_API_KEY\| GH_TOKEN: present \| TAILSCALE_AUTHKEY: present/);
+    assert.match(out, /ENV\(\.env\): provider-keys DOODAD_API_KEY GADGET_API_KEY SPARE_API_KEY WIDGET_API_KEY\| GH_TOKEN: present \| TAILSCALE_AUTHKEY: retired — delete the line from \.env/);
     assert.match(out, /ENV\(sweep\): WIDGET_API_KEY GADGET_API_KEY DOODAD_API_KEY SPARE_API_KEY/);
     assert.match(out, /FORWARDS: exists GH_TOKEN\| mode 600 \| gh-token same/);
     assert.match(out, /MODELS\(staged\): dollar-refs 3 sentinels 0 \| unresolved: none \| staged-newer-than-store: (yes|equal|no)/);
@@ -220,11 +220,11 @@ rehearsal(
   "migrated state — de-keyed .env reads as MISSING-FROM-ENV with sentinels staged",
   {
     home: () => fixtureHome([V, V, V]),
-    opts: { envKeys: null, gh: GH, modelsRefs: false },
+    opts: { envKeys: null, gh: GH, ts: false, modelsRefs: false },
   },
   (out) => {
     assert.match(out, /KEYS\(vs \.env\): WIDGET_API_KEY:MISSING-FROM-ENV GADGET_API_KEY:MISSING-FROM-ENV DOODAD_API_KEY:MISSING-FROM-ENV/);
-    assert.match(out, /ENV\(\.env\): provider-keys none\| GH_TOKEN: present \| TAILSCALE_AUTHKEY: present/);
+    assert.match(out, /ENV\(\.env\): provider-keys none\| GH_TOKEN: present \| TAILSCALE_AUTHKEY: none \(retired\)/);
     assert.match(out, /MODELS\(staged\): dollar-refs 0 sentinels 3 \| unresolved: none/);
     assert.match(out, /LISTING-COMPLETE/);
   },
@@ -272,7 +272,7 @@ rehearsal(
     opts: { envKeys: [V, V, V], gh: "", modelsRefs: true },
   },
   (out) => {
-    assert.match(out, /GH_TOKEN: MISSING \| TAILSCALE_AUTHKEY: present/);
+    assert.match(out, /GH_TOKEN: MISSING \| TAILSCALE_AUTHKEY: retired — delete the line from \.env/);
     assert.match(out, /LISTING-COMPLETE/);
   },
 );

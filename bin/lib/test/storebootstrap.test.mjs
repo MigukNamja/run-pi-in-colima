@@ -19,10 +19,9 @@ const MODELS = {
 
 const KEY_VALUE = "sk-greenpt-fresh-host-secret";
 const GH_VALUE = "gho-fresh-host-secret";
-const TS_VALUE = "tskey-fresh-host-secret";
 const OBS_VALUE = "obs-fresh-host-secret";
-const INPUT = [KEY_VALUE, GH_VALUE, TS_VALUE, OBS_VALUE].join("\n") + "\n";
-const SECRETS = [KEY_VALUE, GH_VALUE, TS_VALUE, OBS_VALUE];
+const INPUT = [KEY_VALUE, GH_VALUE, OBS_VALUE].join("\n") + "\n";
+const SECRETS = [KEY_VALUE, GH_VALUE, OBS_VALUE];
 
 function fixtureRepo(models = MODELS) {
   const root = mkdtempSync(join(tmpdir(), "sb-repo-"));
@@ -78,12 +77,12 @@ test("#359 fresh bootstrap: no store, no .env — the wrapper derives the store,
   assert.equal(fwd.status, 0, `check-forwards refused the bootstrapped store: ${fwd.stderr}`);
   const forwards = readFileSync(join(store, "forwards.env"), "utf8");
   assert.ok(forwards.includes(`GH_TOKEN=${GH_VALUE}`), "GH_TOKEN lands in forwards.env");
-  assert.ok(forwards.includes(`TAILSCALE_AUTHKEY=${TS_VALUE}`), "the optional TAILSCALE_AUTHKEY forward is carried");
+  assert.ok(!forwards.includes("TAILSCALE_AUTHKEY="), "the retired forward name is never prompted or written");
   assert.ok(forwards.includes(`OBSIDIAN_API_KEY=${OBS_VALUE}`), "the optional OBSIDIAN_API_KEY forward is carried");
   assert.ok(!forwards.includes("GREENPT_API_KEY"), "a provider key name never lands in forwards.env");
   const keys = readFileSync(join(store, "provider-keys.env"), "utf8");
   assert.ok(keys.includes(`GREENPT_API_KEY=${KEY_VALUE}`), "the provider key lands in provider-keys.env");
-  assert.ok(!keys.includes(GH_VALUE) && !keys.includes(TS_VALUE), "forward values stay out of provider-keys.env");
+  assert.ok(!keys.includes(GH_VALUE) && !keys.includes(OBS_VALUE), "forward values stay out of provider-keys.env");
   const after = readFileSync(modelsPath, "utf8");
   assert.notEqual(after, before, "models.json is rewritten");
   assert.ok(after.includes("llmproxy"), "models.json now points at the proxy alias");

@@ -66,7 +66,7 @@ test("verification: store check, per-key presence, non-provider credentials byte
   const s = flip();
   assert.match(s, /proxylifecycle\.mjs check --store-dir "\$STORE_DIR"/, "the store is checked with the shipped tool");
   assert.match(s, /provider-keys\.env/, "per-key presence is asserted in the store");
-  assert.match(s, /non-provider credentials byte-identical in \.env/, "GH_TOKEN\/TAILSCALE_AUTHKEY lines are hash-compared against the backup");
+  assert.match(s, /non-provider credentials byte-identical in \.env/, "GH_TOKEN lines are hash-compared against the backup");
   assert.match(s, /env_forwardable_names \.sandcastle\/forwards\.mjs/, "the de-key move reads the shipped forwardable vocabulary (never a hardcoded name list)");
   assert.match(s, /sed "s\/\^\[\[:space:\]\]\*\$\{k\}=\.\*\/\$\{k\}=\/"/, "the stage-2 move empties the .env copy in place (name-only marker stays; leading-whitespace valued lines the parser sees are covered too)");
   assert.match(s, /trap 'rm -f "\$FORWARDS\.fwtmp"' EXIT/, "the fwtmp staging file is removed on every exit path — no half-written secrets file survives a mid-run failure");
@@ -99,7 +99,7 @@ test("forwards.env bootstrap: vocabulary-scoped, per-name extend, atomic 0600 fw
   const s = flip();
   assert.match(s, /FORWARDS="\$STORE_DIR\/forwards\.env"/, "the forwards path is the store's forwards.env");
   assert.match(s, /\[\[ ! -f "\$FORWARDS" \]\]/, "create-only-when-missing is still expressed (the extend path appends missing names)");
-  assert.match(s, /no valued GH_TOKEN\/TAILSCALE_AUTHKEY in \$ENVF to source the forwards from/, "a named refusal when .env cannot source the forwards — the remedy pastes into forwards.env directly (the wizard cannot re-run post-migrate)");
+  assert.match(s, /no valued GH_TOKEN in \$ENVF to source the forwards from/, "a named refusal when .env cannot source the forwards — the remedy pastes into forwards.env directly (the wizard cannot re-run post-migrate)");
   assert.match(s, /run bin\/tui\.sh --preflight to verify/, "the refusal's remedy ends at the launcher's own gate, not a wizard re-run");
   assert.match(s, /\( umask 077; : > "\$FORWARDS\.fwtmp" \)/, "the write is atomic-shaped: 0600 from birth (umask 077), staged in fwtmp");
   assert.match(s, /mv "\$FORWARDS\.fwtmp" "\$FORWARDS"/, "tmp-then-rename inside the 0700 store dir — no window where a token sits world-readable");
@@ -199,7 +199,7 @@ test("a successful run reaches the summary with BACKUP_DIR non-empty", () => {
     });
     writeFileSync(join(home, ".pi", "agent", "models.json"), models + "\n");
     writeFileSync(join(fix, ".sandcastle", "models.json"), models + "\n");
-    writeFileSync(join(fix, ".sandcastle", ".env"), "FIXTURE_PROVIDER_API_KEY=fixture-key-value-1234567890\nGH_TOKEN=fixture-gh-token-value\nTAILSCALE_AUTHKEY=fixture-ts-token-value\n");
+    writeFileSync(join(fix, ".sandcastle", ".env"), "FIXTURE_PROVIDER_API_KEY=fixture-key-value-1234567890\nGH_TOKEN=fixture-gh-token-value\n");
     chmodSync(join(fix, ".sandcastle", ".env"), 0o600);
     chmodSync(join(fix, ".sandcastle", "models.json"), 0o600);
     const git = (...args) => {

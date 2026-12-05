@@ -22,7 +22,6 @@ export const FIXTURE_ENV = [
   "KAPITSA_API_KEY=sk-kapitsa-real",
   "TENSORX_API_KEY=sk-tensorx-real",
   "GH_TOKEN=gho-github-token",
-  "TAILSCALE_AUTHKEY=tskey-auth-real",
   "",
 ].join("\n");
 

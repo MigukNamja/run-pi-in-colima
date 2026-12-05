@@ -136,7 +136,7 @@ else
     if grep -qE "^${k}=" "$ENVF" 2>/dev/null; then found="$found $k"; fi
   done
   gh="MISSING"; grep -qE '^GH_TOKEN=..' "$ENVF" 2>/dev/null && gh="present"
-  ts="MISSING"; grep -qE '^TAILSCALE_AUTHKEY=..' "$ENVF" 2>/dev/null && ts="present"
+  ts="none (retired)"; grep -qE '^TAILSCALE_AUTHKEY=..' "$ENVF" 2>/dev/null && ts="retired — delete the line from .env"
   say "ENV(.env): provider-keys${found:- none}| GH_TOKEN: ${gh} | TAILSCALE_AUTHKEY: ${ts}"
   sweep="$(grep -E '^[A-Za-z_][A-Za-z0-9_]*_API_KEY=' "$ENVF" 2>/dev/null | cut -d= -f1 | tr '\n' ' ' | sed 's/ $//')"
   say "ENV(sweep): ${sweep:-none}"

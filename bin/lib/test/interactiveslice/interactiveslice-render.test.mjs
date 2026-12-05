@@ -44,7 +44,7 @@ const uncovered = (names, rendered) => names.filter((n) => !rendered.includes(n)
 
 test("#704: the renderers take their names from the authority — a matching addition renders, a non-matching one fails coverage", () => {
   const real = realNames();
-  assert.equal(real.length, 28);
+  assert.equal(real.length, 27);
   const names = [...real, "herdr-broker/herdr-broker-fake.mjs", "zzz-unmapped.mjs"];
   const rendered = renderedBy(names);
   assert.ok(rendered.includes("herdr-broker/herdr-broker-fake.mjs"), "a module matching a selector is rendered");

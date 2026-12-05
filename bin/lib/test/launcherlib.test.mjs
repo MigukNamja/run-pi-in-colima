@@ -56,7 +56,7 @@ printf 'R=%s A=%s G=%s N=<%s> ARGS=<%s>\\n' "$REBUILD" "$ATTACH" "$NAME_GIVEN" "
   assert.equal(probe("attach sep", "--attach -h"), "R=0 A=1 G=0 N=<> ARGS=<-h>");
   const helpOut = bashProbe("bash bin/afk.sh -h");
   assert.equal(helpOut.status, 0, helpOut.stderr);
-  assert.ok(helpOut.stdout.includes("--rebuild") && helpOut.stdout.includes("--name"), "afk -h prints the launcher's own header (usage arm reads $0)");
+  assert.ok(helpOut.stdout.includes("--rebuild"), "afk -h prints the launcher's own header (usage arm reads $0)");
   assert.equal(probe("attach sep", "--attach -h"), "R=0 A=1 G=0 N=<> ARGS=<-h>");
   assert.equal(probe("attach sep", "--rebuild --rebuild"), "R=1 A=0 G=0 N=<> ARGS=<>");
 });
@@ -89,39 +89,6 @@ launcher_parse_args "help" --preflight
 printf 'P=%s ARGS=<%s>\\n' "$PROBE" "${"$"}{ARGS[*]}"`);
   assert.equal(off.status, 0, off.stderr);
   assert.match(off.stdout, /P=0 ARGS=<--preflight>/);
-});
-
-test("launcher_stage_name: join/inert echoes, export, conflict/empty/mode refusals", () => {
-  const withName = (mode, args, script = "") =>
-    bashProbe(
-      `source bin/lib/launcherlib.sh
-${script}
-launcher_parse_args "attach sep" ${args}
-launcher_stage_name ${mode}
-printf 'exported=<%s>\\n' "${"$"}{TUI_NAME-}"`,
-    );
-  const join = withName("join", "--name work");
-  assert.equal(join.status, 0, join.stderr);
-  assert.ok(join.stdout.includes("==> Tailnet name label: work (node joins as pi-tui-work-<container id>)"), join.stdout);
-  assert.ok(join.stdout.includes("exported=<work>"), join.stdout);
-  const inert = withName("inert", "--name=orch");
-  assert.ok(inert.stdout.includes("==> Tailnet name label: orch (inert: the AFK image ships no tailscale binaries)"), inert.stdout);
-
-  const conflict = bashProbe('source bin/lib/launcherlib.sh; launcher_parse_args "attach sep" --name work --attach; launcher_stage_name join');
-  assert.equal(conflict.status, 1);
-  assert.match(conflict.stderr, /--name cannot combine with --attach — the tailnet name is minted at container creation\./);
-
-  const empty = bashProbe('source bin/lib/launcherlib.sh; launcher_parse_args "attach sep" --name "!!!"; launcher_stage_name join');
-  assert.equal(empty.status, 1);
-  assert.match(empty.stderr, /sanitizes to an empty tailnet label — pass 1-4 letters\/digits \(separators map to hyphens\), e\.g\. work or orch\./);
-
-  const badMode = bashProbe('source bin/lib/launcherlib.sh; launcher_parse_args "attach sep" --name work; launcher_stage_name sideways');
-  assert.equal(badMode.status, 1);
-  assert.match(badMode.stderr, /unknown label mode 'sideways' — fix the launcher \(bin\/lib\/launcherlib\.sh knows join, inert\)\./);
-
-  const noName = bashProbe('source bin/lib/launcherlib.sh; launcher_parse_args "attach sep"; launcher_stage_name join');
-  assert.equal(noName.status, 0, noName.stderr);
-  assert.ok(!noName.stdout.includes("Tailnet name label"), "no --name → no staging");
 });
 
 test("launcher_preflight: docker CLI then daemon, then the module checks in order", () => {

@@ -59,6 +59,7 @@ function writeLauncherStubs(dir) {
   );
   writeFileSync(join(dir, "stub", "gh"), GH_STUB, { mode: 0o755 });
   writeFileSync(join(dir, "stub", "curl"), CURL_STUB, { mode: 0o755 });
+  writeFileSync(join(dir, "stub", "tailscale"), '#!/usr/bin/env bash\nprintf \'%s\\n\' \'{"BackendState": "Running"}\'\n', { mode: 0o755 });
 }
 
 function writeSandboxAssets(dir) {
@@ -89,7 +90,7 @@ function writeSecretsStore(home) {
     },
   }));
   writeFileSync(join(store, "provider-keys.env"), "GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\n", { mode: 0o600 });
-  writeFileSync(join(store, "forwards.env"), "GH_TOKEN=ghp_valid_token\nTAILSCALE_AUTHKEY=tskey-auth-sandbox-fixture-value\n", { mode: 0o600 });
+  writeFileSync(join(store, "forwards.env"), "GH_TOKEN=ghp_valid_token\n", { mode: 0o600 });
 }
 
 function seedPiState(dir, home) {

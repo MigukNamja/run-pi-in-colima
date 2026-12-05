@@ -17,7 +17,7 @@ export function launcherPreflightScript(m) {
       `source bin/lib/launcherlib.sh`,
       `launcher_parse_args "${spec}" run`,
       `launcher_preflight`,
-      `env_require_launch_credential .sandcastle/.env TAILSCALE_AUTHKEY`,
+      `env_require_launch_credential .sandcastle/.env GH_TOKEN`,
       `plat=\$(node -p "process.platform + '-' + process.arch")`,
       `nd_require_host_platform node_modules "\$plat" bin/tui.sh`,
     ].join("\n"),
@@ -35,7 +35,7 @@ export function liveStoreFixture(m) {
     },
   }, null, 2) + "\n");
   writeFileSync(join(storeDir, "provider-keys.env"), "GREENPT_API_KEY=dummy\nTENSORX_API_KEY=dummy\n", { mode: 0o600 });
-  writeFileSync(join(storeDir, "forwards.env"), "GH_TOKEN=dummy\nTAILSCALE_AUTHKEY=dummy\n", { mode: 0o600 });
+  writeFileSync(join(storeDir, "forwards.env"), "GH_TOKEN=dummy\n", { mode: 0o600 });
 }
 
 export function runMatrixScript(work, m, script) {

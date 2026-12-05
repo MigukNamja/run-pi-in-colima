@@ -12,8 +12,8 @@ This map is the navigator's entry point into the architecture: every service and
 |---|---------|------------|------|
 | 1 | **Mac host** | The trusted machine. Launchers (`bin/afk.sh`, `bin/tui.sh`), the installer (`bin/init-repo.sh`), the launch gates (`bin/lib/envcheck.sh`, `bin/lib/keygate.sh`, `bin/lib/launcherlib.sh`), image build/freshness (`bin/lib/image/imagebuild.sh`, `bin/lib/image/pimirror.sh`), the AFK doctor (`bin/afk-doctor.sh`), the store writers (`bin/bootstrap-store.sh`, `bin/migrate-proxy-stage1.sh`), the credential-proxy store at `~/.sandcastle-secrets/` (machine-local, 0600, outside the repo), and the runner processes the launchers execute (`.sandcastle/main.mts` headless; the interactive TUI runner, rendered from `tui-run/src/tui.mts.tpl` — folder `tui-run/` — with the herdr narrow broker and degraded ladder in-process, and the container resource guard `vmguard/src/vmguard.mjs` — folder `vmguard/`). | Every credential at rest; all orchestration; all git merges land here. |
 | 2 | **Colima VM / docker** | The Linux VM and docker daemon hosting every container: both sandbox images, the per-run `llmproxy` sidecar, the per-run docker networks. The real trust boundary is the VM, not any single container. | Container lifetimes, networks, volumes; the Lima user-mode gateway (GLOSSARY) that NATs container dials to host loopback. |
-| 3 | **Interactive sandbox container** | The TUI slice: image `sandcastle:<repo>` rendered from `bin/lib/slice/tpl/Dockerfile.tpl`. Full QoL image — pi, gh, the baked npm extensions, the scaffold's `.pi/` payload, tailscale (userspace), the baked credential helper. Driven by a human through `bin/tui.sh`. | The interactive pi session; its ephemeral tailnet node. |
-| 4 | **AFK sandbox container** | The headless slice: image `sandcastle:<repo>-afk` rendered from `bin/lib/slice/tpl/Dockerfile.afk.tpl`. pi, gh, the credential helper, nothing else; no tailscale, no extensions; CMD `sleep infinity`. Driven by `bin/afk.sh`'s queue loop. | One ticket per session; the `afk/staging` branch inside the rw-mounted host tree. |
+| 3 | **Interactive sandbox container** | The TUI slice: image `sandcastle:<repo>` rendered from `bin/lib/slice/tpl/Dockerfile.tpl`. Full QoL image — pi, gh, the baked npm extensions, the scaffold's `.pi/` payload, the baked credential helper. Driven by a human through `bin/tui.sh`. | The interactive pi session; tailnet reach rides the Mac (the only Tailscale node). |
+| 4 | **AFK sandbox container** | The headless slice: image `sandcastle:<repo>-afk` rendered from `bin/lib/slice/tpl/Dockerfile.afk.tpl`. pi, gh, the credential helper, nothing else; no extensions; CMD `sleep infinity`. Driven by `bin/afk.sh`'s queue loop. | One ticket per session; the `afk/staging` branch inside the rw-mounted host tree. |
 | 5 | **Model proxy (llmproxy)** | The per-run HAProxy sidecar (`.sandcastle/proxylifecycle/proxylifecycle.mjs` + `forwards.mjs`, tracked sources in `credential-proxy/src/`) plus the host-side store. Injects the host's copied provider set so provider keys never enter a sandbox. | Model-vendor egress for every sandbox run; the store's forwards chain. |
 | 6 | **herdr** | The Mac-side TUI pane supervisor. Its in-container client is the repo-owned fork extension (`.sandcastle/.pi/extensions/herdr-agent-state.ts`, transport-only diff vs official); host-side, the narrow broker accepts its reports. | Pane lifecycle, agent rows, restore semantics; folder `herdr/` — `src/` (broker, ladder, bridge), `test/`, the seam-4 contract README. |
 | 7 | **GitHub** | Issues API and git over HTTPS — the only outbound services besides the model vendors (which sandboxes reach only through the model proxy). | The tracker and the remote history. |
@@ -48,9 +48,9 @@ The seam's host-side runner — the interactive TUI wrapper (`.sandcastle/tui.mt
 
 - **rw bind mount:** the host main tree (the run commits to `afk/staging` inside it — which is why host-tree hygiene exists, and why a commit the agent makes is already in the human's tree).
 - **rw outbox mount:** `.sandcastle/outbox/` → `/home/agent/outbox`: the agent's only outbound channel.
-- **env:** the store's forwards minus `TAILSCALE_AUTHKEY` (`main.mts` excludes it); `GH_TOKEN` is captured-then-deleted on the runner for the host-side `gh` subprocess (the #260/#337 order).
+- **env:** the store's forwards minus `TAILSCALE_AUTHKEY` (a retired name — the guard-delete still scrubs it as an ambient leftover); `GH_TOKEN` is captured-then-deleted on the runner for the host-side `gh` subprocess (the #260/#337 order).
 - **the prompt:** the ticket body, labels and comments embedded in the generated session prompt; the queue state; the run-marker contract (`.sandcastle/prompt.md`).
-- **the image:** `sandcastle:<repo>-afk`: no tailscale, no extensions, CMD `sleep infinity` (no stop-path holder; no tailnet identity to log out — D5).
+- **the image:** `sandcastle:<repo>-afk`: no extensions, CMD `sleep infinity` (no stop-path holder).
 - **the boundary:** the end-of-run sync — `--ff-only`, the gated reconcile merge for a clean non-ff, close-implies-merged closure, `branch -d` only after landing.
 - **scheduling:** launchd/cron fire `bin/afk.sh`; `bin/afk-doctor.sh` answers "will it fire, and would it pass" using the launcher's own `--preflight`.
 
@@ -58,7 +58,7 @@ The seam's host-side runner — the interactive TUI wrapper (`.sandcastle/tui.mt
 
 - One ticket per session; the launcher owns both tracker directions — the session never reads or writes the tracker (agent outbox, #356).
 - The sync never stashes, resets, rebases or force-pushes; `afk/staging` is host-local and never reaches origin.
-- No ambient env; the image bakes no extensions and ships no tailscale binaries (D5, #219 — no tailnet identity at all).
+- No ambient env; the image bakes no extensions (D5, #219).
 - A dirty tracked host tree refuses the launch (the shared preflight, `bin/lib/afksync.sh --preflight`).
 - The agent never closes its own issue (close-implies-merged, #260).
 
