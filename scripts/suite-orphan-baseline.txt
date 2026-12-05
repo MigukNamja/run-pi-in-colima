@@ -30,7 +30,6 @@ test/afklive-failure.test.mjs
 test/afklive-inflight.test.mjs
 test/afklive-titles.test.mjs
 test/afklive.test.mjs
-tui-run/test/tailscalepoll.test.mjs
 tui-run/test/tmuxwrap.test.mjs
 vito/cezar-launch/test/cezar/cezar-dry.test.mjs
 vito/cezar-launch/test/cezar/cezar-sweep.test.mjs

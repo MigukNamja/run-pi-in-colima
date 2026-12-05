@@ -137,7 +137,7 @@ test("#476 the JS map covers exactly the JS surface — service sources, rendere
       "tui-run/src/*.tpl",
       "vmguard/src/*.mjs",
       ".sandcastle/*.mjs",
-      "tui-run/src/tui-tailscale.mts", "tui-run/src/tui-launch.mts",
+      "tui-run/src/tui-launch.mts",
       ".sandcastle/.pi/extensions/*.ts",
       ".sandcastle/.pi/extensions/subagent/*.ts",
       ".sandcastle/.pi/extensions/advisor/*.ts",

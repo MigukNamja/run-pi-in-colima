@@ -13,7 +13,7 @@ source bin/lib/launcherlib.sh 2>/dev/null \
 launcher_parse_args "attach sep probe" "$@"
 
 if [[ $NAME_GIVEN -eq 1 ]]; then
-  { printf '%s\n' "ERROR: --name is no longer supported — the sandbox has no tailnet node." >&2; exit 1; }
+  { printf '%s\n' "ERROR: --name is no longer supported — the sandbox has no tailnet node; drop the flag and re-run." >&2; exit 1; }
 fi
 
 mac_tailnet_state() {
@@ -32,7 +32,7 @@ mac_tailnet_state() {
   done
   if kill -0 "$pid" 2>/dev/null; then
     kill "$pid" 2>/dev/null
-    wait "$pid" 2>/dev/null
+    wait "$pid" 2>/dev/null || true
     rm -f "$tmp"
     printf '%s\n' "==> Mac tailnet state: cannot tell (status call did not return within 3s)"
     return 0

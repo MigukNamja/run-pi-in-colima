@@ -32,7 +32,7 @@ source bin/lib/launcherlib.sh 2>/dev/null \
 launcher_parse_args "help probe model" "$@"
 
 if [[ $NAME_GIVEN -eq 1 ]]; then
-  die "--name is no longer supported — the sandbox has no tailnet node"
+  die "--name is no longer supported — the sandbox has no tailnet node; drop the flag and re-run"
 fi
 
 if [[ $PROBE -eq 1 ]]; then

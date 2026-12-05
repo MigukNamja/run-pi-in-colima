@@ -58,7 +58,7 @@ export const HERDR_SRC_NAMES = [
   "herdr/herdr-ladder.mjs",
 ];
 export const TUI_RUN_SRC = resolve(ROOT, "tui-run", "src");
-export const TUI_SIBLING_NAMES = ["tui-setup.mts", "tui-attachgate.mts", "tui-herdr.mts", "tui-tailscale.mts", "tui-launch.mts"];
+export const TUI_SIBLING_NAMES = ["tui-setup.mts", "tui-attachgate.mts", "tui-herdr.mts", "tui-launch.mts"];
 export const tuiSrcName = (name) => (existsSync(join(TUI_RUN_SRC, `${name}.tpl`)) ? `${name}.tpl` : name);
 
 export function fixtureInstallerSkeleton({ dropSrc, dropTui } = {}) {
