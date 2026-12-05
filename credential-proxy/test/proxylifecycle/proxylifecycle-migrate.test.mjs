@@ -32,7 +32,7 @@ test("migrate: fresh migration moves keys into the store, proxies models.json, s
     assert.ok(!envAfter.includes("GREENPT_API_KEY"));
     assert.ok(!envAfter.includes("TENSORX_API_KEY"));
     assert.ok(envAfter.includes("GH_TOKEN=gho-github-token"));
-    assert.ok(envAfter.includes("TAILSCALE_AUTHKEY=tskey-auth-real"));
+    assert.ok(!envAfter.includes("TAILSCALE_AUTHKEY"), "the retired forward name is not in the fixture env, and none appears after the migrate");
     const backup = readFileSync(join(storeDir, ".env.pre-proxy.bak"), "utf8");
     assert.ok(backup.includes("GREENPT_API_KEY=sk-greenpt-real"));
     const plan2 = migrate({ modelsPath, envPath, storeDir });

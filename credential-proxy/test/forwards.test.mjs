@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadForwards, planEnv } from "../src/forwards.mjs";
 import { parseEnvText } from "../src/proxylifecycle/proxylifecycle.mjs";
-import { FORWARDABLE_NAMES } from "../src/forwards.mjs";
+import { FORWARDABLE_NAMES, RETIRED_NAMES } from "../src/forwards.mjs";
 import { captureStderr, disposeStore, storeFixture } from "./forwards-fixture.mjs";
 
 test("the .sandcastle twin stays byte-identical to the source module", () => {
@@ -19,8 +19,9 @@ test("the public surface stays pinned: loadForwards, planEnv and the FORWARDABLE
   assert.ok(Array.isArray(FORWARDABLE_NAMES) && FORWARDABLE_NAMES.length > 0, "the export must exist for bin/lib/envcheck.sh to extract");
 });
 
-test("#347: the module exports FORWARDABLE_NAMES — the supply gate's vocabulary and loadForwards' allowlist are one literal", () => {
-  assert.deepEqual(FORWARDABLE_NAMES, ["GH_TOKEN", "TAILSCALE_AUTHKEY", "OBSIDIAN_API_KEY"]);
+test("#1332: the module exports FORWARDABLE_NAMES — the supply gate's vocabulary and loadForwards' allowlist are one literal, without the retired name", () => {
+  assert.deepEqual(FORWARDABLE_NAMES, ["GH_TOKEN", "OBSIDIAN_API_KEY"]);
+  assert.deepEqual(RETIRED_NAMES, ["TAILSCALE_AUTHKEY"]);
   for (const n of FORWARDABLE_NAMES) {
     assert.match(n, /^[A-Za-z_][A-Za-z0-9_]*$/, "every vocabulary entry is a plain NAME the bash gate can pattern-match");
   }

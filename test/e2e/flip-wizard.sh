@@ -16,7 +16,7 @@ STORE_DIR="${RPI_PROXY_STORE_DIR:-$HOME/.sandcastle-secrets}"
 HOST_MODELS="$HOME/.pi/agent/models.json"
 ENVF=.sandcastle/.env
 MODELSF=.sandcastle/models.json
-KEEP_NAMES="GH_TOKEN TAILSCALE_AUTHKEY"
+KEEP_NAMES="GH_TOKEN"
 
 _clear() {
   [[ -t 1 ]] || return 0
@@ -264,7 +264,7 @@ wizard_source_forwards() {
     [[ -z "$k_val" ]] || valued="$valued $k"
   done
   if [[ -z "$valued" ]] && [[ ! -f "$FORWARDS" ]]; then
-    die "no valued GH_TOKEN/TAILSCALE_AUTHKEY in $ENVF to source the forwards from — paste the value(s) directly into $FORWARDS as NAME=value (0600), then run bin/tui.sh --preflight to verify. Evidence: $ENVF declares no valued line from: $VOCAB."
+    die "no valued GH_TOKEN in $ENVF to source the forwards from — paste the value(s) directly into $FORWARDS as NAME=value (0600), then run bin/tui.sh --preflight to verify. Evidence: $ENVF declares no valued line from: $VOCAB."
   fi
   wizard_forwards_extend
   wizard_forwards_supply_notes

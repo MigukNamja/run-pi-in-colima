@@ -63,7 +63,7 @@ test("#343: env_refuse_proxy_provider_forward_entries names every offending prov
 test("#343: env_refuse_proxy_provider_forward_entries passes the stage-1 forward list and a missing file alike", () => {
   const dir = mkdtempSync(join(tmpdir(), "envcheck-343-"));
   const fwd = join(dir, "forwards.env");
-  writeFileSync(fwd, "GH_TOKEN=gho_ok\nTAILSCALE_AUTHKEY=tskey_ok\nOBSIDIAN_API_KEY=obs_ok\n");
+  writeFileSync(fwd, "GH_TOKEN=gho_ok\nOBSIDIAN_API_KEY=obs_ok\n");
   chmodSync(fwd, 0o600);
   try {
     const r = runLib(`env_refuse_proxy_provider_forward_entries "${fwd}" GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY`);

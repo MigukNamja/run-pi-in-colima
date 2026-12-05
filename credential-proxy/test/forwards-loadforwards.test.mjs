@@ -17,11 +17,11 @@ test("loadForwards: no forwards.env means nothing is forwarded", () => {
 });
 
 test("loadForwards: a 0600 forwards.env yields its name/value map", () => {
-  const dir = storeFixture("GH_TOKEN=gho_test_value\nTAILSCALE_AUTHKEY=tskey_test\n");
+  const dir = storeFixture("GH_TOKEN=gho_test_value\nOBSIDIAN_API_KEY=obs_test\n");
   try {
     assert.deepEqual(loadForwards({ storeDir: dir }), {
       GH_TOKEN: "gho_test_value",
-      TAILSCALE_AUTHKEY: "tskey_test",
+      OBSIDIAN_API_KEY: "obs_test",
     });
   } finally {
     disposeStore(dir);
@@ -52,11 +52,11 @@ test("loadForwards: a loose forwards.env refuses (fail-closed, loadKeys posture)
 });
 
 test("loadForwards: an empty value is a declared-but-unsupplied name — refuses naming both", () => {
-  const dir = storeFixture("GH_TOKEN=gho_ok\nTAILSCALE_AUTHKEY=\n");
+  const dir = storeFixture("GH_TOKEN=gho_ok\nOBSIDIAN_API_KEY=\n");
   try {
     assert.throws(() => loadForwards({ storeDir: dir }), (e) => {
       assert.ok(e instanceof ProxyConfigError);
-      assert.match(e.message, /TAILSCALE_AUTHKEY/);
+      assert.match(e.message, /OBSIDIAN_API_KEY/);
       assert.match(e.message, /forwards\.env/);
       return true;
     });
@@ -65,10 +65,10 @@ test("loadForwards: an empty value is a declared-but-unsupplied name — refuses
   }
 });
 
-test("loadForwards: the exclude list drops launcher-scoped names (afk never carries TAILSCALE)", () => {
-  const dir = storeFixture("GH_TOKEN=gho_test_value\nTAILSCALE_AUTHKEY=tskey_test\n");
+test("loadForwards: the exclude list drops launcher-scoped names before the empty check", () => {
+  const dir = storeFixture("GH_TOKEN=gho_test_value\nOBSIDIAN_API_KEY=obs_test\n");
   try {
-    assert.deepEqual(loadForwards({ storeDir: dir, exclude: ["TAILSCALE_AUTHKEY"] }), {
+    assert.deepEqual(loadForwards({ storeDir: dir, exclude: ["OBSIDIAN_API_KEY"] }), {
       GH_TOKEN: "gho_test_value",
     });
   } finally {
@@ -93,7 +93,7 @@ test("#343: a provider name in forwards.env is dropped from the map and warned a
   assert.match(warned, /provider-keys\.env/, "the warning must point at the only legitimate supply path for provider keys");
 });
 
-test("#343: default-deny — an unlisted non-provider name is dropped too; the three stage-1 forwardable names survive", () => {
+test("#343: default-deny — an unlisted non-provider name is dropped too; the two stage-1 forwardable names survive and the retired name rides the drop", () => {
   const dir = storeFixture("GH_TOKEN=gho_ok\nTAILSCALE_AUTHKEY=tskey_ok\nOBSIDIAN_API_KEY=obs_ok\nMYSERVICE_TOKEN=tok_unknown\n");
   const err = captureStderr();
   let map;
@@ -105,23 +105,24 @@ test("#343: default-deny — an unlisted non-provider name is dropped too; the t
   }
   assert.deepEqual(map, {
     GH_TOKEN: "gho_ok",
-    TAILSCALE_AUTHKEY: "tskey_ok",
     OBSIDIAN_API_KEY: "obs_ok",
   });
   assert.match(err.text(), /MYSERVICE_TOKEN/);
+  assert.match(err.text(), /TAILSCALE_AUTHKEY/);
 });
 
-test("#343: an empty-valued provider name in forwards.env still refuses (declared-but-unsupplied outranks the drop)", () => {
+test("#343/#1332: an empty-valued off-allowlist name is dropped before the empty check — only a declared empty name refuses", () => {
   const dir = storeFixture("GH_TOKEN=gho_ok\nGREENPT_API_KEY=\n");
+  const err = captureStderr();
+  let map;
   try {
-    assert.throws(() => loadForwards({ storeDir: dir }), (e) => {
-      assert.ok(e instanceof ProxyConfigError);
-      assert.match(e.message, /GREENPT_API_KEY/);
-      return true;
-    });
+    map = loadForwards({ storeDir: dir });
   } finally {
+    err.restore();
     disposeStore(dir);
   }
+  assert.deepEqual(map, { GH_TOKEN: "gho_ok" }, "the unknown empty name is dropped, never thrown over");
+  assert.match(err.text(), /GREENPT_API_KEY/, "the drop is still observable by name");
 });
 
 test("loadForwards: an excluded name is removed before the allowlist drop — the drop note never names it", () => {

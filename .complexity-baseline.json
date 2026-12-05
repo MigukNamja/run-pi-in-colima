@@ -135,7 +135,7 @@
         "loc_per_fn": 5
       },
       "migrate-proxy-stage1": {
-        "loc": 56
+        "loc": 60
       },
       "modelindex": {
         "loc_per_fn": 8
@@ -300,7 +300,7 @@
         "loc_per_fn": 21
       },
       "tsname": {
-        "loc_per_fn": 9
+        "loc_per_fn": 8
       },
       "tui": {
         "loc_per_fn": 106

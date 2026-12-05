@@ -32,7 +32,7 @@ test("#347: a name-only declared name supplied OFF the vocabulary dies and names
     assert.match(r.stderr, /not on the forwardable vocabulary/);
     assert.match(r.stderr, /FORWARDABLE_NAMES/);
     assert.match(r.stderr, /or remove both lines/);
-    assert.match(r.stderr, /GH_TOKEN TAILSCALE_AUTHKEY OBSIDIAN_API_KEY/, "the refusal lists the current vocabulary");
+    assert.match(r.stderr, /GH_TOKEN OBSIDIAN_API_KEY/, "the refusal lists the current vocabulary, the retired name absent");
   }, { env: "GH_TOKEN=\n" });
 });
 
@@ -76,7 +76,7 @@ test("#347: the supply gate never scans ambient-only names — a host that decla
 test("#347: a valued non-provider line with no forward supply dies in proxy mode and names the migration", () => {
   withForwardsFixture(({ envf, fwd }) => {
     writeFileSync(envf, "GH_TOKEN=github_pat_e2e\n");
-    writeFileSync(fwd, "TAILSCALE_AUTHKEY=tskey-e2e\n");
+    writeFileSync(fwd, "GH_TOKEN=github_pat_e2e\nOBSIDIAN_API_KEY=obs-e2e\n");
     chmodSync(fwd, 0o600);
     const r = runLib(`env_refuse_proxy_valued_nonprovider_entries "${envf}" "${fwd}"`);
     assert.equal(r.status, 1, "a valued line is a second source for a store value — names-only proxy mode refuses it");
@@ -104,7 +104,7 @@ test("#337 stage 2: the both-copies posture is refused — valued on-vocabulary 
 test("#347: a valued on-vocabulary line NOT supplied by forwards.env still dies (a stray shadow value, supply never rescues it)", () => {
   withForwardsFixture(({ envf, fwd }) => {
     writeFileSync(envf, "GH_TOKEN=shadow-value\n");
-    writeFileSync(fwd, "TAILSCALE_AUTHKEY=tskey-e2e\n");
+    writeFileSync(fwd, "OBSIDIAN_API_KEY=obs-e2e\n");
     chmodSync(fwd, 0o600);
     const r = runLib(`env_refuse_proxy_valued_nonprovider_entries "${envf}" "${fwd}"`);
     assert.equal(r.status, 1, "a valued vocabulary name without a forward supply is exactly the re-paste drift — refuse");
@@ -126,7 +126,7 @@ test("#347: a valued OFF-vocabulary line dies even when supplied — the remedy 
 
 test("#347: a names-only .env passes the valued gate — the manifest is the only surface, ambient vars are invisible", () => {
   withForwardsFixture(({ envf, fwd }) => {
-    writeFileSync(envf, "GH_TOKEN=\nTAILSCALE_AUTHKEY=\n");
+    writeFileSync(envf, "GH_TOKEN=\nOBSIDIAN_API_KEY=\n");
     writeFileSync(fwd, "GH_TOKEN=github_pat_e2e\n");
     chmodSync(fwd, 0o600);
     const r = spawnSync("bash", ["-c", `source "$LIB" || exit 9\nZZAMBIENT=ambient env_refuse_proxy_valued_nonprovider_entries "${envf}" "${fwd}"`, "run"], {
