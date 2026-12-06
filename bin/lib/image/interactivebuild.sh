@@ -162,31 +162,6 @@ smoke_interactive_extensions() {
   fi
 }
 
-smoke_interactive_tailscale() {
-  if docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE" \
-      -c '
-        set -e
-        for b in tailscale tailscaled ts-trial; do
-          test -x "/usr/local/bin/$b" || { echo "MISSING tailscale binary: $b" >&2; exit 1; }
-        done
-        ts-trial start >/dev/null
-        ts-trial start >/dev/null
-        n=0
-        for d in /proc/[0-9]*; do
-          if [ "$(cat "$d/comm" 2>/dev/null)" = "tailscaled" ]; then n=$((n+1)); fi
-        done
-        [ "$n" = 1 ] || { echo "expected exactly one tailscaled after a double start, found $n" >&2; exit 1; }
-        ts-trial status >/dev/null
-        ts-trial stop >/dev/null
-      '; then
-    info "tailscale verified in image (binaries + pidfile-guarded single daemon)."
-  else
-    die "Tailscale smoke test failed — inspect with: docker run --rm --entrypoint sh $IMAGE -c 'ts-trial status; tail -n 40 /home/agent/.tailscale/tailscaled.log'
-  Steps: 1) read the smoke-test output above; 2) fix the tailscale block it names in the Dockerfile; 3) re-run bin/init-repo.sh.
-  Evidence: the smoke test's output is printed above."
-  fi
-}
-
 smoke_interactive_pi_list() {
   local pi_list_out
   pi_list_out="$(mktemp "${TMPDIR:-/tmp}/init-pi-list.XXXXXX")" || die "mktemp failed — cannot probe the image. Check TMPDIR and disk space, then re-run bin/init-repo.sh."
@@ -208,7 +183,6 @@ smoke_interactive() {
   smoke_interactive_repowise
   smoke_interactive_lists
   smoke_interactive_extensions
-  smoke_interactive_tailscale
   smoke_stop_path
   smoke_interactive_pi_list
   info "Egress note: the image reaches the copied providers' endpoints at run time using the env keys in $ENV_FILE (loopback addresses were translated to host.docker.internal — see the README's Host prerequisites)."

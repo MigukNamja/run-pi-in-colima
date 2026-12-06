@@ -9,6 +9,8 @@ export const STATE_DIR = "/state";
 
 export const EXPORT_ENV = "CEZ_SECRETS_EXPORT";
 
+export const HOSTED_MARKER_ENV = "CEZ_HOSTED";
+
 export const EXPORT_PATH = `${STATE_DIR}/secrets-export.json`;
 
 export const REFUSED_ENV = ["CEZ_HANDOFF_FILE"];

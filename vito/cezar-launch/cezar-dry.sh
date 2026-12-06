@@ -40,6 +40,7 @@ dry_start() {
   fi
   if [ -n "${VITO_GRANTS:-}" ]; then dry_info "grants from VITO_GRANTS: $VITO_GRANTS"; else dry_info "grants default: $(default_grants)"; fi
   if web_enabled; then dry_info "web search on (--web; CEZAR_WEB=0 turns it off)"; else dry_info "web search off (CEZAR_WEB=0)"; fi
+  if tailnet_enabled; then dry_info "tailnet on: hosted mode (CEZ_HOSTED=1, CEZ_REMOTE=1, CEZ_TERMINAL=1); needs a Serve rule: tailscale serve --bg --https=8443 $PORT"; else dry_info "tailnet off (loopback only)"; fi
   dry_info "would run: bash $LAUNCH start . (detached, log $LOGFILE)"
 }
 

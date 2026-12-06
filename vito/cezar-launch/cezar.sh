@@ -74,6 +74,17 @@ grant_args() {
   done
 }
 
+spawn_cockpit() {
+  local args=()
+  while IFS= read -r line; do args+=("$line"); done < <(grant_args)
+  if tailnet_enabled; then args+=(--tailnet); fi
+  nohup bash "$LAUNCH" start . ${args[@]+"${args[@]}"} </dev/null >>"$LOGFILE" 2>&1 &
+  COCKPIT_PID=$!
+  echo "$COCKPIT_PID" >"$PIDFILE"
+  disown "$COCKPIT_PID" 2>/dev/null || true
+  wait_ready "$COCKPIT_PID"
+}
+
 cmd_start() {
   if is_running; then
     echo "cezar already running (pid $(read_pid))"
@@ -96,20 +107,15 @@ cmd_start() {
     echo "cezar start refused: leftovers could not be removed" >&2
     return 1
   fi
-  local args=()
-  while IFS= read -r line; do args+=("$line"); done < <(grant_args)
   cd "$ROOT" || return 1
-  nohup bash "$LAUNCH" start . ${args[@]+"${args[@]}"} </dev/null >>"$LOGFILE" 2>&1 &
-  local pid=$!
-  echo "$pid" >"$PIDFILE"
-  disown "$pid" 2>/dev/null || true
-  wait_ready "$pid"
+  spawn_cockpit
   local rc=$?
   if [ "$rc" != 0 ]; then
-    start_failed "$rc" "$pid"
+    start_failed "$rc" "$COCKPIT_PID"
     return 1
   fi
-  echo "cezar started (pid $pid, port $PORT, log $LOGFILE)"
+  echo "cezar started (pid $COCKPIT_PID, port $PORT, log $LOGFILE)"
+  if tailnet_enabled; then tailnet_opened; fi
 }
 
 wait_gone() {

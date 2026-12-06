@@ -86,7 +86,6 @@ function bakedValues() {
       `printf '%s\\0' "RW_VERSION=$(source ${JSON.stringify(resolve(import.meta.dirname, "..", "bin", "lib", "repowisepin.sh"))} && repowise_pin)"`,
       `printf '%s\\0' "GHFETCH_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(join(TPL_DIR, "ghfetch.sh.tpl"))})"`,
       `printf '%s\\0' "GITCRED_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(join(TPL_DIR, "gitcred.sh.tpl"))})"`,
-      `printf '%s\\0' "TSTRIAL_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(join(TPL_DIR, "tstrial.sh.tpl"))})"`,
       `printf '%s\\0' "HOLD_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(join(TPL_DIR, "hold.sh.tpl"))})"`,
       `printf '%s\\0' "PIWORK_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(join(TPL_DIR, "piwork.sh.tpl"))})"`,
     ].join("\n")],

@@ -49,26 +49,6 @@ RUN set -e; \
 RUN command -v repowise >/dev/null \
   || { echo "image tool census broken: repowise must resolve on PATH" >&2; exit 1; }
 
-RUN set -e; \
-    case "$(uname -m)" in \
-      x86_64) TS_ARCH=amd64 ;; \
-      aarch64|arm64) TS_ARCH=arm64 ;; \
-      *) echo "unsupported architecture for Tailscale: $(uname -m)" >&2; exit 1 ;; \
-    esac; \
-    TS_TARBALL="$(curl -fsSL "https://pkgs.tailscale.com/stable/?mode=json" | jq -r ".Tarballs.$TS_ARCH")"; \
-    [ -n "$TS_TARBALL" ] || { echo "could not resolve the stable Tailscale tarball for $TS_ARCH" >&2; exit 1; }; \
-    echo "==> Tailscale ${TS_TARBALL} (latest stable, sha256-verified)"; \
-    curl -fsSL -o "/tmp/$TS_TARBALL" "https://pkgs.tailscale.com/stable/$TS_TARBALL"; \
-    curl -fsSL -o "/tmp/$TS_TARBALL.sha256" "https://pkgs.tailscale.com/stable/$TS_TARBALL.sha256"; \
-    cd /tmp && printf "%s  %s\n" "$(cat "$TS_TARBALL.sha256")" "$TS_TARBALL" | sha256sum -c -; \
-    tar xzf "/tmp/$TS_TARBALL"; \
-    install -m 0755 "${TS_TARBALL%.tgz}/tailscale" "${TS_TARBALL%.tgz}/tailscaled" /usr/local/bin/; \
-    printf "%s\n" \
-__TSTRIAL_PRINTF_ARGS__
-      > /usr/local/bin/ts-trial; \
-    chmod 0755 /usr/local/bin/ts-trial; \
-    cd /tmp && rm -rf "$TS_TARBALL" "$TS_TARBALL.sha256" "${TS_TARBALL%.tgz}"
-
 RUN printf '%s\n' \
 __HOLD_PRINTF_ARGS__
       > /usr/local/bin/sandcastle-hold.sh; \
