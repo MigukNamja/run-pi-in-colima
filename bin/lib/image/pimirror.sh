@@ -1,5 +1,5 @@
 PIMIRROR_DOCKERFILE_PAYLOAD="tui-run/src/pipatch-cli.mjs" PIMIRROR_DOCKERFILE_PAYLOAD_GITLEAKS="bin/lib/slice/tpl/ghfetch.sh.tpl" PIMIRROR_DOCKERFILE_PAYLOAD_GITCRED="bin/lib/slice/tpl/gitcred.sh.tpl"
-PIMIRROR_DOCKERFILE_PAYLOAD_TS_TRIAL="bin/lib/slice/tpl/tstrial.sh.tpl" PIMIRROR_DOCKERFILE_PAYLOAD_HOLD="bin/lib/slice/tpl/hold.sh.tpl" PIMIRROR_DOCKERFILE_PAYLOAD_PIWORK="bin/lib/slice/tpl/piwork.sh.tpl" PIMIRROR_DOCKERFILE_PAYLOAD_GITLEAKS_RUN="bin/lib/slice/tpl/gitleaks.tpl"
+PIMIRROR_DOCKERFILE_PAYLOAD_HOLD="bin/lib/slice/tpl/hold.sh.tpl" PIMIRROR_DOCKERFILE_PAYLOAD_PIWORK="bin/lib/slice/tpl/piwork.sh.tpl" PIMIRROR_DOCKERFILE_PAYLOAD_GITLEAKS_RUN="bin/lib/slice/tpl/gitleaks.tpl"
 
 PIMIRROR_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$PIMIRROR_DIR/pimirrorlib/stamp.sh" || return 1

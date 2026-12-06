@@ -7,7 +7,6 @@
     { "path": "bin/lib/slice/tpl/entrypoint.sh.tpl", "reason": "rendered to .sandcastle/entrypoint.sh, COPY'd into both images and hashed into the build's freshness gate — it runs at every container start as part of the image" },
     { "path": "bin/lib/slice/tpl/ghfetch.sh.tpl", "reason": "rendered into both Dockerfiles' GHFETCH_PRINTF_ARGS — its bytes are part of the baked image definition itself" },
     { "path": "bin/lib/slice/tpl/gitcred.sh.tpl", "reason": "rendered into both Dockerfiles' GITCRED_PRINTF_ARGS — the git-credential helper's bytes are part of the baked image definition itself" },
-    { "path": "bin/lib/slice/tpl/tstrial.sh.tpl", "reason": "rendered into the interactive Dockerfile's TSTRIAL_PRINTF_ARGS — the ts-trial installer's bytes are part of the baked image definition itself" },
     { "path": "bin/lib/slice/tpl/hold.sh.tpl", "reason": "rendered into the interactive Dockerfile's HOLD_PRINTF_ARGS — the container CMD holder's bytes are part of the baked image definition itself" },
     { "path": "bin/lib/slice/tpl/piwork.sh.tpl", "reason": "rendered into the interactive Dockerfile's PIWORK_PRINTF_ARGS — the pi-work spawner's bytes are part of the baked image definition itself" },
     { "path": "bin/lib/slice/tpl/gitleaks.tpl", "reason": "rendered into the interactive Dockerfile's GITLEAKS_RUN — the gitleaks install RUN block's bytes are part of the baked image definition itself" },
