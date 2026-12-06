@@ -98,6 +98,7 @@ cmd_start() {
   fi
   local args=()
   while IFS= read -r line; do args+=("$line"); done < <(grant_args)
+  if tailnet_enabled; then args+=(--tailnet); fi
   cd "$ROOT" || return 1
   nohup bash "$LAUNCH" start . ${args[@]+"${args[@]}"} </dev/null >>"$LOGFILE" 2>&1 &
   local pid=$!
@@ -110,6 +111,7 @@ cmd_start() {
     return 1
   fi
   echo "cezar started (pid $pid, port $PORT, log $LOGFILE)"
+  if tailnet_enabled; then tailnet_opened; fi
 }
 
 wait_gone() {

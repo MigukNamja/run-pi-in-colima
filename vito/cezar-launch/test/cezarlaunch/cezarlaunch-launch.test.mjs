@@ -84,6 +84,20 @@ test("the cockpit publishes nothing on its own: an --internal network drops its 
   assert.equal(cockpit[cockpit.indexOf("--network") + 1], "vito-net-r1");
 });
 
+test("tailnet renders CEZ_REMOTE and CEZ_TERMINAL into the cockpit and never an agent-account flag", async () => {
+  const r = rig();
+  await r.run({ tailnet: true });
+  const create = r.calls.find((a) => a[0] === "create" && a.includes("vito-cezar-r1"));
+  assert.ok(create.includes("CEZ_REMOTE=1"));
+  assert.ok(create.includes("CEZ_TERMINAL=1"));
+  assert.ok(!JSON.stringify(create).includes("CEZ_REMOTE_AGENT_ACCOUNTS"));
+  assert.deepEqual(r.calls.flatMap((a) => publishes(a)), ["127.0.0.1:4321:4321"]);
+  const plain = rig();
+  await plain.run();
+  const plainCreate = plain.calls.find((a) => a[0] === "create" && a.includes("vito-cezar-r1"));
+  assert.ok(!plainCreate.includes("CEZ_REMOTE=1") && !plainCreate.includes("CEZ_TERMINAL=1"));
+});
+
 test("the publish forwarder is the only published port and it is the Mac's loopback", async () => {
   const r = rig();
   await r.run();
