@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
@@ -195,6 +195,27 @@ test("#1384 the suite clone copies a staged new file, which a clone command neve
   const dir = createSuiteClone(src);
   try {
     assert.equal(readFileSync(join(dir, "newstaged.test.mjs"), "utf8"), "throw");
+  } finally {
+    removeSuiteClone(dir);
+  }
+});
+
+test("#1384 a worktree typechange lands as a file, and the clone does not write through a symlinked path", () => {
+  const src = victim();
+  writeFileSync(join(src, "a.test.mjs"), "export const v = 'target';\n");
+  sh(src, "add", "-A");
+  sh(src, "commit", "-q", "-m", "base");
+  symlinkSync("a.test.mjs", join(src, "link.test.mjs"));
+  sh(src, "add", "-A");
+  sh(src, "commit", "-q", "-m", "link");
+  rmSync(join(src, "link.test.mjs"));
+  writeFileSync(join(src, "link.test.mjs"), "export const v = 'worktree';\n");
+  const dir = createSuiteClone(src);
+  try {
+    const link = join(dir, "link.test.mjs");
+    assert.equal(lstatSync(link).isSymbolicLink(), false, "the overlay must replace the symlink, not write through it");
+    assert.equal(readFileSync(link, "utf8"), "export const v = 'worktree';\n");
+    assert.equal(readFileSync(join(dir, "a.test.mjs"), "utf8"), "export const v = 'target';\n", "the symlink target must stay untouched");
   } finally {
     removeSuiteClone(dir);
   }
