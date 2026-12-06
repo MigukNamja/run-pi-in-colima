@@ -1,3 +1,4 @@
+import assert from "node:assert";
 import { NETWORK_ALIAS } from "./proxylifecycle-shared.mjs";
 import { GITHUB_SENTINEL, GITHUB_TLS_PORT } from "./proxylifecycle-github.mjs";
 import { STEWARD_PORT } from "./proxylifecycle-config.mjs";
@@ -35,19 +36,30 @@ const MANAGER_REACHABLE = [
 
 export function managerAllowlist() {
   const base = loadEgressAllowlist();
-  return {
+  assert(Array.isArray(base.blocked), "the reused blocked destination list arrives as an array");
+  const allowlist = {
     version: 1,
     note: "What the manager container may reach on its internal run network. The blocked list is the #936 list reused as data, so a destination blocked for the AFK sandbox stays blocked here.",
     reachable: MANAGER_REACHABLE.map((e) => ({ ...e })),
     blocked: base.blocked,
   };
+  assert(
+    allowlist.reachable.every((e) => e.id.length > 0 && e.host === NETWORK_ALIAS && e.reason.length > 0),
+    "every reachable destination names an id, the network alias and a reason",
+  );
+  return allowlist;
 }
 
 export function managerContainerName(runId) {
-  return `${MANAGER_NAME_PREFIX}${runId}`;
+  assert(typeof runId === "string" && runId.length > 0, "the manager container name hangs off a non-empty run id");
+  const name = `${MANAGER_NAME_PREFIX}${runId}`;
+  assert(name.startsWith(MANAGER_NAME_PREFIX), "the manager container name keeps the shared manager prefix");
+  assert(name.endsWith(runId), "the manager container name ends with its run id");
+  return name;
 }
 
 export function managerEnv(extra = {}) {
+  assert(typeof extra === "object" && extra !== null, "the manager env overrides arrive as an object");
   const env = {
     SSL_CERT_FILE: MANAGER_CA_PATH,
     NODE_EXTRA_CA_CERTS: MANAGER_CA_PATH,
@@ -58,22 +70,33 @@ export function managerEnv(extra = {}) {
   for (const [name, value] of Object.entries(env)) {
     if (SECRET_NAME.test(name) && value !== GITHUB_SENTINEL) throw new Error(`manager env ${name} would carry a credential; only the sentinel placeholder may be named like one`);
   }
+  assert(
+    Object.entries(env).every(([name, value]) => !SECRET_NAME.test(name) || value === GITHUB_SENTINEL),
+    "a surviving manager env carries no credential-shaped name outside the sentinel",
+  );
   return env;
 }
 
 export function managerNetworkArgs(network) {
-  return ["network", "create", "--internal", "--label", `${MANAGER_LABEL}=1`, network];
+  assert(typeof network === "string" && network.length > 0 && network !== "host", "the manager network is a named network, never the host network");
+  const args = ["network", "create", "--internal", "--label", `${MANAGER_LABEL}=1`, network];
+  assert(args.includes("--internal"), "the manager network is created internal");
+  assert(args[args.length - 1] === network, "the created network carries the requested name");
+  return args;
 }
 
 export function managerRunArgs({ network, image, runId, caFile, forwarderDir, command = [], env = {} }) {
   if (!network || network === "host") throw new Error("the manager container runs on a named internal network, never the host network");
   if (!caFile || !forwarderDir) throw new Error("the manager container needs the CA certificate file and the forwarder directory to mount");
   const envArgs = Object.entries(managerEnv(env)).flatMap(([k, v]) => ["--env", `${k}=${v}`]);
-  return [
+  const args = [
     "run", "--rm", "--name", managerContainerName(runId), "--label", `${MANAGER_LABEL}=1`,
     "--network", network, "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
     "-v", `${caFile}:${MANAGER_CA_PATH}:ro`,
     "-v", `${forwarderDir}:${MANAGER_FORWARDER_PATH}:ro`,
     ...envArgs, image, ...command,
   ];
+  assert(args.includes("--cap-drop") && args.includes("ALL"), "the manager run drops all capabilities");
+  assert(args[args.length - 1] === (command.length ? command[command.length - 1] : image), "the run args end with the command or the pinned image");
+  return args;
 }
