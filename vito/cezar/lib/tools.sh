@@ -21,7 +21,7 @@ tools_rows() {
 tool_row_version() {
   local kind="$1" version="$2" v=""
   case "$kind" in
-    release) v="$version" ;;
+    release|binary) v="$version" ;;
     custom) v="${!version:-}" ;;
     external) v="${!version:-}"; v="${v##*@}" ;;
   esac
@@ -51,23 +51,34 @@ tools_census() {
   done < <(tools_rows)
 }
 
+tools_install_custom() {
+  local fn="install_$1"
+  command -v "$fn" >/dev/null 2>&1 || { printf 'install: no %s for the %s row\n' "$fn" "$1" >&2; return 1; }
+  "$fn"
+}
+
+tool_row_fetch() {
+  local name="$1" kind="$2" version="$3" tag="$4" repo="$5" asset="$6" binpath="$7" sx="$8" sa="$9"
+  case "$kind" in
+    release) install_release "$name" "$version" "$tag" "$repo" "$asset" "$binpath" "$sx" "$sa" ;;
+    binary) install_binary "$name" "$version" "$tag" "$repo" "$asset" "$sx" "$sa" ;;
+    custom) tools_install_custom "$name" ;;
+  esac
+}
+
+tool_row_install() {
+  local name="$1" kind="$2" version="$3" tag="$4" repo="$5" asset="$6" binpath="$7" sx="$8" sa="$9" check="${10}" ver
+  ver="$(tool_row_version "$kind" "$version")"
+  tool_row_present "$name" "$kind" "$asset" "$ver" "$check" && return 0
+  tool_row_fetch "$name" "$kind" "$version" "$tag" "$repo" "$asset" "$binpath" "$sx" "$sa" || return 1
+  tool_row_present "$name" "$kind" "$asset" "$ver" "$check" || { printf 'install: %s did not install\n' "$name" >&2; return 1; }
+}
+
 tools_install_all() {
-  local name kind version tag repo asset binpath sx sa check fn
+  local name kind version tag repo asset binpath sx sa check
   while IFS='|' read -r name kind version tag repo asset binpath sx sa check; do
-    case "$kind" in
-      release)
-        tool_row_present "$name" "$kind" "$asset" "$(tool_row_version "$kind" "$version")" "$check" && continue
-        install_release "$name" "$version" "$tag" "$repo" "$asset" "$binpath" "$sx" "$sa" || return 1
-        ;;
-      custom)
-        fn="install_$name"
-        command -v "$fn" >/dev/null 2>&1 || { printf 'install: no %s for the %s row\n' "$fn" "$name" >&2; return 1; }
-        "$fn" || return 1
-        ;;
-      *) continue ;;
-    esac
-    tool_row_present "$name" "$kind" "$asset" "$(tool_row_version "$kind" "$version")" "$check" \
-      || { printf 'install: %s did not install\n' "$name" >&2; return 1; }
+    [ "$kind" = apt ] && continue
+    tool_row_install "$name" "$kind" "$version" "$tag" "$repo" "$asset" "$binpath" "$sx" "$sa" "$check" || return 1
   done < <(tools_rows)
 }
 
