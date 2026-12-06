@@ -56,6 +56,7 @@ case "$1" in
       disconnect) touch "$STUB/disconnected-$4" ;;
     esac ;;
   info) [ -z "$DOCKER_DOWN" ] ;;
+  inspect) if [ -e "$STUB/tailnet-on" ]; then printf 'CEZ_HOME=/state\nCEZ_REMOTE=1\nCEZ_TERMINAL=1\n'; else printf 'CEZ_HOME=/state\n'; fi ;;
   attach) echo "$@" > "$STUB/attach.args"; for last; do :; done; echo "attached $last" ;;
 esac
 `;

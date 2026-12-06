@@ -73,7 +73,7 @@ start_leftovers() {
 }
 
 cmd_status() {
-  local pid="" up=0 c lease stray bad=0
+  local pid="" up=0 c lease stray bad=0 dns=""
   local note=""
   if is_running; then pid="$(read_pid)"; up=1; else note="$(reconcile_pidfile)"; fi
   c="$(cockpit_containers | head -n 1)"
@@ -88,6 +88,12 @@ cmd_status() {
   if port_answers; then echo "port 127.0.0.1:$PORT answering"; else echo "port 127.0.0.1:$PORT closed"; fi
   echo "lease ${lease:-none}"
   echo "stray ${stray:-none}" | tr '\n' ' '; echo
+  if tailnet_container "$c"; then
+    if dns="$(tailscale_dnsname 2>/dev/null)"; then echo "tailnet https://$dns:8443"
+    else echo "tailnet on (hosted); cannot read the Tailscale DNS name; open http://127.0.0.1:$PORT on this Mac"; fi
+  else
+    echo "tailnet off (loopback only: http://127.0.0.1:$PORT)"
+  fi
   status_verdict "$up" "$c" "$lease" "$stray"
 }
 
