@@ -74,6 +74,13 @@ test("the cockpit joins the run's proxy network with the CA read-only and the ex
   assert.ok(create.includes("CEZ_HOME=/state"));
 });
 
+test("the cockpit container gets a reaping init, because node as PID 1 never collects a reparented orphan", async () => {
+  const r = rig();
+  await r.run();
+  const cockpit = r.calls.find((a) => a[0] === "create" && a.includes("vito-cezar-r1"));
+  assert.ok(cockpit.includes("--init"), "the cockpit must be created with --init");
+});
+
 const publishes = (args) => args.flatMap((a, i) => (a === "-p" || a === "--publish" || a === "-P" || a.startsWith("--publish=") ? [args[i + 1] ?? a] : []));
 
 test("the cockpit publishes nothing on its own: an --internal network drops its port", async () => {
