@@ -99,6 +99,7 @@ test("the validator refuses broken manifests", () => {
     "binary with a floating version": single.replace("|0.7.1|", "|latest|"),
     "binary asset without an arch": single.replace("{arch}", "x86_64"),
     "binary row with a binpath": single.replace("|-|a", "|zanity|a"),
+    "binary asset that is an archive": single.replace("zanity-linux-{arch}", "zanity-{arch}.tar.gz"),
   };
   for (const [why, text] of Object.entries(bads)) {
     assert.throws(() => requireTools(parseTools(text)), CezarImageErrorShape, why);
