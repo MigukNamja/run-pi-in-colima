@@ -9,7 +9,6 @@
     "bin/test/afkdoctor",
     "comment-gate/test/nocomments",
     "guards/servicefolder",
-    "payload/advisortool",
-    "tui-run/src/tui"
+    "payload/advisortool"
   ]
 }
