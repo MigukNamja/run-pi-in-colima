@@ -133,7 +133,7 @@ const IPV4_CIDR = /^(\d{1,3}\.){3}\d{1,3}\/\d{1,2}$/;
 
 export function stewardConfigLines(subnet) {
   if (!IPV4_CIDR.test(String(subnet))) throw new ProxyConfigError(`the steward listener needs the run network's IPv4 subnet to refuse other sources (got '${subnet}')`);
-  return [
+  const lines = [
     "",
     "listen steward",
     `  bind *:${STEWARD_PORT}`,
@@ -164,7 +164,7 @@ export function stewardConfigLines(subnet) {
 export function gatewayConfigLines(subnet, upstreamPort) {
   if (!IPV4_CIDR.test(String(subnet))) throw new ProxyConfigError(`the gateway listener needs the run network's IPv4 subnet to refuse other sources (got '${subnet}')`);
   if (!Number.isInteger(upstreamPort) || upstreamPort < 1 || upstreamPort > 65535) throw new ProxyConfigError(`the gateway listener needs the agent gateway's port (got '${upstreamPort}')`);
-  return [
+  const lines = [
     "",
     "listen gateway",
     `  bind *:${GATEWAY_PORT}`,
