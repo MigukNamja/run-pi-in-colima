@@ -38,19 +38,10 @@ def now_ticks():
         return int(float(f.read().split()[0]) * os.sysconf("SC_CLK_TCK"))
 
 
-def read_ppid(name):
-    try:
-        with open(f"/proc/{name}/stat") as f:
-            return f.read().rsplit(")", 1)[1].split()[1]
-    except GONE:
-        return "?"
-
-
 def remember(memory, name):
-    start, cmd = describe(int(name))
+    _state, start, cmd, ppid = describe(int(name))
     if start == "?":
         return
-    ppid = read_ppid(name)
     owner = test_file(name)
     if not owner and ppid.isdigit() and int(ppid) in memory:
         owner = memory[int(ppid)][3]
@@ -86,17 +77,18 @@ def test_file(pid):
 
 
 def describe(pid):
-    start, cmd, comm = "?", "", ""
+    state, start, ppid, cmd, comm = "?", "?", "?", "", ""
     try:
         with open(f"/proc/{pid}/stat") as f:
             raw = f.read()
-            start = raw.rsplit(")", 1)[1].split()[19]
+            fields = raw.rsplit(")", 1)[1].split()
+            state, ppid, start = fields[0], fields[1], fields[19]
             comm = raw.split("(", 1)[1].rsplit(")", 1)[0]
         with open(f"/proc/{pid}/cmdline", "rb") as f:
             cmd = f.read().replace(b"\0", b" ").decode("utf8", "replace").strip()[:200]
     except GONE:
         pass
-    return start, cmd or (f"({comm})" if comm else "")
+    return state, start, cmd or (f"({comm})" if comm else ""), ppid
 
 
 def exit_code(status):
@@ -160,13 +152,13 @@ def matching(baseline, owner):
 
 
 class Watch:
-    def __init__(self, runner):
+    def __init__(self, runner, memory):
         self.runner = runner
         self.orphans = {}
         self.runner_status = None
-        self.memory = {}
         self.windows = {}
         self.mine = set()
+        self.memory = memory
         self.baseline = load_baseline()
         self.ceiling = load_anon_ceiling()
         self.anonymous = 0
@@ -181,10 +173,10 @@ class Watch:
         self.fired |= hit
         return bool(hit)
 
-    def note(self, pid, alive):
+    def note(self, pid):
         if pid == self.runner or pid in self.orphans:
             return
-        start, cmd, ppid, _t = self.memory.get(pid, (*describe(pid), "?", test_file(pid)))
+        start, cmd, ppid, _t = self.memory.get(pid, (*describe(pid)[1:], test_file(pid)))
         owner = owning_test(self.memory, pid) or sole_candidate(self.windows, start)
         known = self.tolerate(owner)
         self.orphans[pid] = (start, cmd, known)
@@ -196,7 +188,9 @@ class Watch:
     def sweep(self):
         snapshot_procs(self.memory, self.windows, self.mine)
         for pid in direct_children() - {self.runner}:
-            self.note(pid, True)
+            if describe(pid)[0] == "Z":
+                continue
+            self.note(pid)
             if self.runner_status is None and self.orphans[pid][2]:
                 continue
             try:
@@ -212,8 +206,6 @@ class Watch:
                 return False
             if pid == self.runner:
                 self.runner_status = exit_code(status)
-            else:
-                self.note(pid, False)
 
 
 def join_all(watch):
@@ -257,8 +249,10 @@ def start(argv):
         return None
     fd, manifest = tempfile.mkstemp(prefix="suite-manifest-")
     os.close(fd)
+    memory = {}
+    snapshot_procs(memory, {}, set())
     runner = spawn_runner(argv, manifest)
-    watch = Watch(runner)
+    watch = Watch(runner, memory)
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, lambda s, _f: os.kill(runner, s) if watch.runner_status is None else None)
     return watch, manifest
