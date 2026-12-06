@@ -1,16 +1,20 @@
 import { randomBytes } from "node:crypto";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import * as nodeFs from "node:fs";
 import { CezarLaunchError } from "./cezarlaunch-shared.mjs";
 
-export function verifyShared({ docker, tag, dir, fs = nodeFs, token = () => randomBytes(8).toString("hex") }) {
-  const name = `.share-probe-${token()}`;
-  fs.writeFileSync(join(dir, name), "");
+const PROBE = "/probe";
+
+export function verifyShared({ docker, tag, probes, fs = nodeFs, token = () => randomBytes(8).toString("hex") }) {
+  const entries = probes.map(({ dir, loss }) => ({ dir: resolve(dir), loss, name: `.share-probe-${token()}` }));
+  for (const e of entries) fs.writeFileSync(join(e.dir, e.name), "");
+  const bind = (e, i) => ["-v", `${e.dir}:${PROBE}${i}:ro`];
+  const args = ["run", "--rm", "--entrypoint", "sh", ...entries.flatMap(bind), tag, "-c", entries.map((e, i) => `test -f ${PROBE}${i}/${e.name}`).join(" && ")];
   try {
-    docker(["run", "--rm", "--entrypoint", "test", "-v", `${dir}:/probe:ro`, tag, "-f", `/probe/${name}`]);
+    docker(args);
   } catch {
-    throw new CezarLaunchError(`${dir} is not visible inside the Colima VM, so clones under /repos would be lost with the VM: add ${dir} with writable: true to mounts: in ~/.colima/default/colima.yaml, then run colima restart`);
+    throw new CezarLaunchError(`${entries.map((e) => `${e.dir} is not proven visible inside the Colima VM, so ${e.loss} would be lost with the VM`).join("; ")}: add ${entries.map((e) => e.dir).join(" and ")} with writable: true to mounts: in ~/.colima/default/colima.yaml, then run colima restart`);
   } finally {
-    try { fs.rmSync(join(dir, name), { force: true }); } catch {}
+    for (const e of entries) { try { fs.rmSync(join(e.dir, e.name), { force: true }); } catch {} }
   }
 }

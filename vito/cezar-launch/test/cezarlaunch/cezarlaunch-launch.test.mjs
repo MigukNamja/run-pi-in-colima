@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { launch } from "../../src/cezarlaunch/cezarlaunch-launch.mjs";
+import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { imageReply, is, inspects, answer } from "../dockerstub.mjs";
 
 const SHA = "c".repeat(40);
@@ -19,7 +22,7 @@ function rules(o) {
   ];
 }
 
-const isProbe = (a) => a.some((x) => String(x).includes(":/probe:ro"));
+const isProbe = (a) => a.some((x) => String(x).includes(":/probe"));
 
 const orderTag = (args, probe) => (args[0] !== "run" ? args[0] : probe ? "share" : "export");
 
@@ -277,13 +280,32 @@ test("an unshared repos dir refuses the launch with the colima fix, before the e
   assert.ok(!r.order.includes("proxy-up"));
 });
 
-test("the share probe bind-mounts ~/.cezar/repos read-only and looks for a host-written sentinel it then removes", async () => {
+test("the share probe bind-mounts every shared folder read-only in one run and looks for a host-written sentinel it then removes", async () => {
   const written = [];
   const removed = [];
   const r = rig();
   await r.run({ fs: { mkdirSync() {}, writeFileSync: (p) => written.push(p), rmSync: (p) => removed.push(p) } });
-  const probe = r.calls.find(isProbe);
-  assert.ok(probe.includes("/Users/m/.cezar/repos:/probe:ro"));
-  assert.equal(`/probe/${written[0].split("/").pop()}`, probe.at(-1));
+  const probes = r.calls.filter(isProbe);
+  assert.equal(probes.length, 1);
+  assert.ok(probes[0].includes("/Users/m/.cezar/repos:/probe0:ro"));
+  assert.ok(probes[0].includes(`test -f /probe0/${written[0].split("/").pop()}`));
   assert.deepEqual(removed, written);
+});
+
+test("a host scratch folder joins the cockpit's mounts and the share probe, and an absent one joins neither", async () => {
+  const home = mkdtempSync(join(tmpdir(), "cez-home-"));
+  const scratch = join(home, ".cezar", "scratch");
+  const r = rig();
+  await r.run({ home });
+  const absent = r.calls.find((a) => a[0] === "create");
+  const binds = (args) => args.flatMap((a, i) => (args[i - 1] === "-v" ? [a] : []));
+  assert.ok(!binds(absent).some((v) => v.includes("/scratch")));
+  assert.ok(!r.calls.filter(isProbe).flatMap(binds).some((v) => v.includes("/scratch")));
+  mkdirSync(scratch, { recursive: true });
+  const second = rig();
+  await second.run({ home });
+  const cockpit = second.calls.find((a) => a[0] === "create");
+  assert.ok(binds(cockpit).includes(`${scratch}:/scratch:rw`));
+  assert.ok(second.calls.filter(isProbe).at(-1).includes(`${scratch}:/probe1:ro`));
+  rmSync(home, { recursive: true, force: true });
 });

@@ -1,7 +1,7 @@
 import { removeContainers, removeNetwork } from "../../../credential-proxy/src/vitoproxy/vitoproxy-teardown.mjs";
 import { requireImage } from "./cezarlaunch-image.mjs";
 import { createArgs, publishArgs } from "./cezarlaunch-args.mjs";
-import { dataMounts, reposDir, reposMounts, skillsMounts } from "./cezarlaunch-mounts.mjs";
+import { dataMounts, reposDir, reposMounts, scratchDir, scratchMounts, scratchPresent, skillsMounts } from "./cezarlaunch-mounts.mjs";
 import { verifyShared } from "./cezarlaunch-share.mjs";
 import { runExport } from "./cezarlaunch-export.mjs";
 import { decideMode } from "./cezarlaunch-mode.mjs";
@@ -9,7 +9,9 @@ import { runRepoSetup } from "./cezarlaunch-setup.mjs";
 import { writeGhConfig, writePiAuth } from "./cezarlaunch-piauth.mjs";
 import { renderPiAgent } from "./cezarlaunch-models.mjs";
 import { COCKPIT_PORT } from "../../../cezar-image/src/cezarimage/cezarimage-shared.mjs";
-import { CezarLaunchError, PUBLISH_LABEL, PUBLISH_LABEL_START, PUBLISH_MIN_AGE_MS } from "./cezarlaunch-shared.mjs";
+import { CezarLaunchError, PUBLISH_LABEL, PUBLISH_LABEL_START, PUBLISH_MIN_AGE_MS, REPOS_TARGET, SCRATCH_TARGET } from "./cezarlaunch-shared.mjs";
+
+const sharedProbes = ({ home }) => [{ dir: reposDir(home), loss: `clones under ${REPOS_TARGET}` }, ...(scratchPresent({ home }) ? [{ dir: scratchDir(home), loss: `handoffs under ${SCRATCH_TARGET}` }] : [])];
 
 function removeStalePublishers({ docker, now }) {
   const listed = docker(["ps", "-a", "--filter", `label=${PUBLISH_LABEL}`, "--format", "{{.ID}}|{{.State}}"]).trim();
@@ -73,8 +75,8 @@ function armSignalCleanup({ docker, names, networks }) {
 
 export async function launchContainer({ sha, argv, runId, docker, withProxyCa, proxyOptions, home, forbidden, readdir, readFile, vitoRoot, cloneDir, cloneTarget, gitConfig, web = false, port = COCKPIT_PORT, attach, renderModels = renderPiAgent, fs }) {
   const tag = requireImage({ docker, sha });
-  const mounts = [...dataMounts({ home, forbidden }), ...reposMounts({ home, forbidden, ...(fs ? { fs } : {}) }), ...skillsMounts({ home, forbidden })];
-  verifyShared({ docker, tag, dir: reposDir(home), ...(fs ? { fs } : {}) });
+  const mounts = [...dataMounts({ home, forbidden }), ...reposMounts({ home, forbidden, ...(fs ? { fs } : {}) }), ...scratchMounts({ home, forbidden }), ...skillsMounts({ home, forbidden })];
+  verifyShared({ docker, tag, probes: sharedProbes({ home }), ...(fs ? { fs } : {}) });
   runExport({ docker, tag, home, readdir, readFile });
   const resolved = typeof proxyOptions === "function" ? await proxyOptions() : proxyOptions;
   writePiAuth({ home, grants: resolved.grants });

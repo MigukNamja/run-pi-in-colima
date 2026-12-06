@@ -12,6 +12,8 @@ export const WEB_ACCESS_ENTRY = "/opt/web-access/node_modules/pi-web-access/dist
 
 export const REPOS_TARGET = "/repos";
 
+export const SCRATCH_TARGET = "/scratch";
+
 export const SKILLS_TARGET = "/home/cezar/.agents/skills";
 
 export const GH_CONFIG_DIR = `${STATE_DIR}/gh`;
