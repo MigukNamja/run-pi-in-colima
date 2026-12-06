@@ -107,6 +107,13 @@
     "worktree-rm": 0,
     "modelsrender": 70,
     "npmpin": 0,
-    "zanitynotice": 0
+    "zanitynotice": 0,
+    "child": 0,
+    "env": 0,
+    "healthprobe": 0,
+    "modelsup": 0,
+    "policy": 0,
+    "state": 0,
+    "supervise": 0
   }
 }
