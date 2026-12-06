@@ -10,7 +10,7 @@
 import { join } from "node:path";
 import { box } from "./advisortool-helpers.mjs";
 
-export const fakeEvents = (deltas, { stopReason = "stop", errorMessage } = {}) => {
+export const fakeEvents = (deltas, { stopReason = "stop", errorMessage, usage, provider, model, responseModel } = {}) => {
 	let index = 0;
 	const iterable = {
 		async next() {
@@ -20,16 +20,16 @@ export const fakeEvents = (deltas, { stopReason = "stop", errorMessage } = {}) =
 		[Symbol.asyncIterator]() {
 			return iterable;
 		},
-		result: async () => ({
-			stopReason,
-			errorMessage,
-			content: deltas.map((text) => ({ type: "text", text })),
-		}),
+		result: async () => {
+			const reply = { stopReason, errorMessage, content: deltas.map((text) => ({ type: "text", text })) };
+			if (usage !== undefined) Object.assign(reply, { usage, provider, model, responseModel });
+			return reply;
+		},
 	};
 	return iterable;
 };
 
-export const streamRegistry = ({ failRefs = [], byRef = {} } = {}) => {
+export const streamRegistry = ({ failRefs = [], byRef = {}, usageByRef = {}, stopReasonByRef = {} } = {}) => {
 	const streams = [];
 	return {
 		streams,
@@ -38,7 +38,10 @@ export const streamRegistry = ({ failRefs = [], byRef = {} } = {}) => {
 			const ref = `${model.provider}/${model.modelId}`;
 			streams.push({ ref, context, options });
 			if (failRefs.includes(ref)) throw new Error(`stream ${ref} exploded`);
-			return fakeEvents(byRef[ref] ?? ["Advice: the draft is sound."]);
+			return fakeEvents(byRef[ref] ?? ["Advice: the draft is sound."], {
+				...usageByRef[ref],
+				stopReason: stopReasonByRef[ref] ?? "stop",
+			});
 		},
 	};
 };

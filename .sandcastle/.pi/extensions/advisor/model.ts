@@ -1,6 +1,25 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+
+export type AdvisorUsage = {
+	input: number;
+	output: number;
+	cacheRead: number;
+	cacheWrite: number;
+	totalTokens: number;
+	cost: { input: number; output: number; cacheRead: number; cacheWrite: number; total: number; totalFromProvider?: boolean };
+};
+
+export type AdvisorCall = {
+	fellBack: boolean;
+	provider: string;
+	model: string;
+	usage: AdvisorUsage | undefined;
+};
+
+export type AdvisorConsultError = Error & { advisorCalls?: AdvisorCall[] };
 
 export type AdvisorConfig = {
 	advisor?: string;
@@ -33,9 +52,19 @@ const toReasoning = (effort?: string): "minimal" | "low" | "medium" | "high" | "
 	return undefined;
 };
 
+type StreamReply = {
+	stopReason?: string;
+	errorMessage?: string;
+	content?: Array<{ type: string; text?: string }>;
+	provider?: string;
+	model?: string;
+	responseModel?: string;
+	usage?: AdvisorUsage;
+};
+
 type StreamFn = (context: { messages: Array<{ role: string; content: string }>; systemPrompt: string }, options: Record<string, unknown>) => {
 	[Symbol.asyncIterator](): AsyncIterator<{ type: string; delta?: string }>;
-	result: () => Promise<{ stopReason?: string; errorMessage?: string; content?: Array<{ type: string; text?: string }> }>;
+	result: () => Promise<StreamReply>;
 };
 
 const resolveStreams = async (ctx, ref): Promise<StreamFn> => {
@@ -60,21 +89,48 @@ const resolveStreams = async (ctx, ref): Promise<StreamFn> => {
 		}) as unknown as ReturnType<StreamFn>;
 };
 
-const collectText = async (events): Promise<string> => {
+const collectReply = async (events): Promise<{ text: string; reply: StreamReply }> => {
 	let text = "";
 	for await (const event of events) {
 		if (event.type === "text_delta" && typeof event.delta === "string") text += event.delta;
 	}
-	const response = await events.result();
-	if (response?.stopReason === "aborted") throw new Error("Advisor operation cancelled.");
-	if (response?.stopReason === "error") throw new Error(response.errorMessage || "Advisor stream failed.");
-	if (!text.trim() && Array.isArray(response?.content)) {
-		text = response.content
+	const reply = await events.result();
+	if (!text.trim() && Array.isArray(reply?.content)) {
+		text = reply.content
 			.filter((part) => part.type === "text" && typeof part.text === "string")
 			.map((part) => part.text)
 			.join("");
 	}
-	return text;
+	return { text, reply };
+};
+
+const advisorCall = (attempt: { ref: string; fellBack: boolean }, reply: StreamReply | undefined): AdvisorCall => {
+	const [provider, modelId] = splitModelRef(attempt.ref);
+	return {
+		fellBack: attempt.fellBack,
+		provider: reply?.provider ?? provider,
+		model: reply?.responseModel ?? reply?.model ?? modelId,
+		usage: reply?.usage,
+	};
+};
+
+const recordUsageEntry = (pi: ExtensionAPI, call: AdvisorCall): void => {
+	if (!call.usage || typeof pi.appendUsage !== "function") return;
+	try {
+		pi.appendUsage({
+			kind: "advisor",
+			provider: call.provider,
+			model: call.model,
+			usage: call.usage,
+			...(call.fellBack ? { note: "fallback" } : {}),
+		});
+	} catch {
+		return;
+	}
+};
+
+export const recordAdvisorUsage = (pi: ExtensionAPI, calls: AdvisorCall[]): void => {
+	for (const call of calls) recordUsageEntry(pi, call);
 };
 
 type ConsultInput = {
@@ -82,7 +138,9 @@ type ConsultInput = {
 	systemPrompt: string;
 };
 
-export const consult = async (ctx, input: ConsultInput): Promise<{ text: string; advisor: string; fellBack: boolean }> => {
+export type ConsultOutcome = { text: string; advisor: string; fellBack: boolean; calls: AdvisorCall[] };
+
+export const consult = async (ctx, input: ConsultInput): Promise<ConsultOutcome> => {
 	const config = readAdvisorConfig();
 	if (!config.advisor) throw new Error('No advisor model configured. Set "advisor" in ~/.pi/agent/advisor.json.');
 	const reasoning = toReasoning(config.advisorEffort);
@@ -92,15 +150,22 @@ export const consult = async (ctx, input: ConsultInput): Promise<{ text: string;
 		...(config.advisorFallbackModel ? [{ ref: config.advisorFallbackModel, fellBack: true }] : []),
 	];
 	const failures: string[] = [];
+	const calls: AdvisorCall[] = [];
 	for (const attempt of attempts) {
 		try {
 			const stream = await resolveStreams(ctx, attempt.ref);
-			const text = (await collectText(stream({ messages: input.messages, systemPrompt: input.systemPrompt }, options))).trim();
-			if (!text) throw new Error("Advisor returned no advice.");
-			return { text, advisor: attempt.ref, fellBack: attempt.fellBack };
+			const { text, reply } = await collectReply(stream({ messages: input.messages, systemPrompt: input.systemPrompt }, options));
+			calls.push(advisorCall(attempt, reply));
+			if (reply?.stopReason === "aborted") throw new Error("Advisor operation cancelled.");
+			if (reply?.stopReason === "error") throw new Error(reply.errorMessage || "Advisor stream failed.");
+			const advice = text.trim();
+			if (!advice) throw new Error("Advisor returned no advice.");
+			return { text: advice, advisor: attempt.ref, fellBack: attempt.fellBack, calls };
 		} catch (error) {
 			failures.push(`${attempt.ref}: ${error instanceof Error ? error.message : String(error)}`);
 		}
 	}
-	throw new Error(failures.join("; "));
+	const failure = new Error(failures.join("; ")) as AdvisorConsultError;
+	failure.advisorCalls = calls;
+	throw failure;
 };

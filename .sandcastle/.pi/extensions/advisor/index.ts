@@ -8,7 +8,7 @@ import {
 	followUpUserMessage,
 	type ConsultationParams,
 } from "./context.ts";
-import { consult, readAdvisorConfig } from "./model.ts";
+import { consult, readAdvisorConfig, recordAdvisorUsage } from "./model.ts";
 import { appendOutcome, describeLogPath } from "./outcomes.ts";
 import { registerSessionStart } from "./session.ts";
 
@@ -58,7 +58,18 @@ const advisorSection = (): string => {
 	].join("\n");
 };
 
-const askAdvisorTool = () => ({
+const advise = async (pi: ExtensionAPI, ctx: ExtensionToolContext, messages: Array<{ role: "user"; content: string }>) => {
+	try {
+		const outcome = await consult(ctx, { messages, systemPrompt: ADVISOR_SYSTEM });
+		recordAdvisorUsage(pi, outcome.calls);
+		return outcome;
+	} catch (error) {
+		recordAdvisorUsage(pi, error?.advisorCalls ?? []);
+		throw error;
+	}
+};
+
+const askAdvisorTool = (pi: ExtensionAPI) => ({
 	name: "ask_advisor",
 	label: "Ask Advisor",
 	description:
@@ -89,14 +100,14 @@ const askAdvisorTool = () => ({
 				return asText("followUpTo requires a non-empty question.", { adviceId: params.followUpTo }, true);
 			}
 			const messages = [{ role: "user" as const, content: followUpUserMessage(cached.messages[0].content, params.question) }];
-			const { text, advisor, fellBack } = await consult(ctx, { messages, systemPrompt: ADVISOR_SYSTEM });
+			const { text, advisor, fellBack } = await advise(pi, ctx, messages);
 			cacheConsultation(params.followUpTo, messages, text);
 			const prefix = fellBack ? `Advisor (${advisor}, fallback)` : `Advisor (${advisor})`;
 			return asText(`${prefix}\n\n${text}`, { adviceId: params.followUpTo, advisor, followUp: true });
 		}
 		const userMessage = buildUserMessage(ctx, params);
 		const messages = [{ role: "user" as const, content: userMessage }];
-		const { text, advisor, fellBack } = await consult(ctx, { messages, systemPrompt: ADVISOR_SYSTEM });
+		const { text, advisor, fellBack } = await advise(pi, ctx, messages);
 		const adviceId = randomUUID();
 		cacheConsultation(adviceId, messages, text);
 		const prefix = fellBack ? `Advisor (${advisor}, fallback)` : `Advisor (${advisor})`;
@@ -146,7 +157,7 @@ const recordOutcomeTool = () => ({
 });
 
 export default function (pi: ExtensionAPI) {
-	pi.registerTool(askAdvisorTool());
+	pi.registerTool(askAdvisorTool(pi));
 	pi.registerTool(recordOutcomeTool());
 	registerAdvisorModelsCommand(pi);
 	registerSessionStart(pi);
