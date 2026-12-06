@@ -1,13 +1,18 @@
+import assert from "node:assert";
 import { createHash } from "node:crypto";
 import { ProxyConfigError } from "./proxylifecycle-shared.mjs";
 import { dockerOut } from "./proxylifecycle-docker.mjs";
 
 function tarOctalField(header, start, end) {
-  return parseInt(header.toString("ascii", start, end).replace(/\0.*$/, "").trim() || "0", 8);
+  assert(Buffer.isBuffer(header) && start >= 0 && end <= header.length, "an octal field is read inside a header block");
+  const value = parseInt(header.toString("ascii", start, end).replace(/\0.*$/, "").trim() || "0", 8);
+  assert(Number.isNaN(value) || (Number.isInteger(value) && value >= 0), "an octal field parses to a non-negative whole number or to unreadable");
+  return value;
 }
 
 function tarHeaderFields(header) {
-  return {
+  assert(Buffer.isBuffer(header) && header.length >= 512, "a tar header is a full 512-byte block");
+  const fields = {
     size: parseInt(header.toString("ascii", 124, 136).replace(/\0.*$/, "").trim(), 8),
     type: header.toString("ascii", 156, 157),
     name: header.toString("utf8", 0, 100).replace(/\0.*$/, ""),
@@ -15,25 +20,41 @@ function tarHeaderFields(header) {
     uid: tarOctalField(header, 108, 116),
     gid: tarOctalField(header, 116, 124),
   };
+  assert(fields.mode >= 0 && fields.uid >= 0 && fields.gid >= 0, "the owner fields of a header parse as non-negative octal values");
+  assert(Number.isNaN(fields.size) || fields.size >= 0, "a header's size field is a non-negative byte count or unreadable");
+  return fields;
 }
 
 function tarSizeIsUsable(size) {
-  return Number.isFinite(size) && size >= 0;
+  const usable = Number.isFinite(size) && size >= 0;
+  assert(!usable || Number.isInteger(size), "a usable tar size is a whole byte count");
+  assert(!usable || size <= Number.MAX_SAFE_INTEGER, "a usable tar size fits an exact byte count the walker can step over");
+  return usable;
 }
 
 function isTarFileTypeEntry(type) {
-  return type === "0" || type === "\0";
+  assert(typeof type === "string" && type.length <= 1, "the tar type flag arrives as one header byte");
+  const regular = type === "0" || type === "\0";
+  assert(!regular || type.charCodeAt(0) === 48 || type.charCodeAt(0) === 0, "a regular-file verdict rests on the ASCII zero or the NUL flag, never on another entry type");
+  return regular;
 }
 
 function isTarConfigEntryName(name) {
-  return name === "haproxy.cfg" || name.endsWith("/haproxy.cfg");
+  assert(name.length > 0, "a tar entry name arrives as a path, not an empty header field");
+  const match = name === "haproxy.cfg" || name.endsWith("/haproxy.cfg");
+  assert(!match || name.split("/").at(-1) === "haproxy.cfg", "a matching entry is the basename haproxy.cfg, not a longer name that merely ends with it");
+  return match;
 }
 
 function isTarConfigEntry(type, name) {
-  return isTarFileTypeEntry(type) && isTarConfigEntryName(name);
+  const isConfig = isTarFileTypeEntry(type) && isTarConfigEntryName(name);
+  assert(!isConfig || type.charCodeAt(0) === 48 || type.charCodeAt(0) === 0, "a config entry is a regular file, never a symlink, a directory or a device");
+  assert(!isConfig || name.split("/").at(-1) === "haproxy.cfg", "a config entry is the haproxy config itself, not a longer name that merely ends with it");
+  return isConfig;
 }
 
 function tarEntrySha256(buf) {
+  assert(Buffer.isBuffer(buf), "the tar stream arrives as a buffer the walker can slice");
   let off = 0;
   let result;
   while (off + 512 <= buf.length) {
@@ -52,6 +73,7 @@ function tarEntrySha256(buf) {
         gid: fields.gid,
         sha: createHash("sha256").update(buf.subarray(off + 512, dataEnd)).digest("hex"),
       };
+      assert(result.bytes >= 0 && result.sha.length === 64, "a found config entry carries its byte count and a sha256 hex digest");
     }
     off = dataEnd + ((512 - (fields.size % 512)) % 512);
   }
@@ -59,6 +81,7 @@ function tarEntrySha256(buf) {
 }
 
 export function verifyCopiedConfig(runDocker, containerName, cfgText) {
+  assert(containerName.length > 0 && cfgText.length > 0, "the verification copies a named container's config against generated text");
   const tarText = runDocker(["cp", `${containerName}:/usr/local/etc/haproxy/haproxy.cfg`, "-"]);
   const entry = tarEntrySha256(Buffer.from(tarText, "latin1"));
   if (!entry || entry.sha !== createHash("sha256").update(cfgText).digest("hex")) {
@@ -67,15 +90,22 @@ export function verifyCopiedConfig(runDocker, containerName, cfgText) {
   if ((entry.mode & 0o004) !== 0o004) {
     throw new ProxyConfigError(`config copy inside ${containerName} is not other-readable (mode ${entry.mode ? entry.mode.toString(8) : "?"}, uid ${entry.uid}, gid ${entry.gid}) — the image runs haproxy as a non-root user; regenerate rather than hand-patch`);
   }
+  assert(entry.sha === createHash("sha256").update(cfgText).digest("hex"), "a surviving verification proves the bytes inside the container equal the generated config");
+  assert((entry.mode & 0o004) === 0o004, "a surviving config copy is other-readable for the non-root haproxy user");
 }
 
 export async function describeFailedStart(runDocker, containerName, configDir, verdict, imageRef) {
+  assert(containerName.length > 0, "the post-mortem describes a named container");
   const probe = (label, fn) => {
+    assert(label.length > 0, "a probe line names what it probed");
+    let out;
     try {
-      return fn();
+      out = fn();
     } catch (e) {
       return `${label}: UNREADABLE (${String(e.message).split("\n")[0]})`;
     }
+    assert(typeof out === "string", "a probe yields text for the post-mortem even when the probe ran");
+    return out;
   };
   const cfgProof = probe("config inside container", () => {
     const tarText = runDocker(["cp", `${containerName}:/usr/local/etc/haproxy/haproxy.cfg`, "-"]);
@@ -86,5 +116,7 @@ export async function describeFailedStart(runDocker, containerName, configDir, v
   const argvProof = probe("container argv", () => dockerOut(runDocker, ["inspect", "-f", "entrypoint={{json .Config.Entrypoint}} cmd={{json .Config.Cmd}}", containerName]).trim());
   const imageUser = probe("image", () => dockerOut(runDocker, ["inspect", "-f", "image={{.RepoTags}} user='{{.Config.User}}' entrypoint={{json .Config.Entrypoint}}", imageRef]).trim());
   const events = probe("docker events", () => dockerOut(runDocker, ["events", "--filter", `container=${containerName}`, "--since", `${Math.floor(Date.now() / 1000) - 600}`, "--until", `${Math.floor(Date.now() / 1000)}`]));
-  return `sidecar ${containerName} did not stay up (state: ${verdict.state || "unknown"}) — haproxy logs:\n${verdict.logs}\n${cfgProof}\n${argvProof}\n${imageUser}\ndocker events:\n${events}\ncontainer and network left in place for post-mortem — the age-gated reaper (node .sandcastle/proxylifecycle.mjs reap) collects them`;
+  const report = `sidecar ${containerName} did not stay up (state: ${verdict.state || "unknown"}) — haproxy logs:\n${verdict.logs}\n${cfgProof}\n${argvProof}\n${imageUser}\ndocker events:\n${events}\ncontainer and network left in place for post-mortem — the age-gated reaper (node .sandcastle/proxylifecycle.mjs reap) collects them`;
+  assert(report.includes(containerName) && report.includes(String(verdict.logs)), "the post-mortem names the container and carries the logs it failed with");
+  return report;
 }

@@ -1,3 +1,5 @@
+import assert from "node:assert";
+
 const EGRESS_ALLOWLIST = {
   "version": 1,
   "note": "What the AFK sandbox may reach on its internal run network (#936), and the destinations the session-start probe proves it cannot. proxylifecycle-egress.test.mjs fails when either list grows without a reason.",
@@ -21,53 +23,87 @@ const EGRESS_ALLOWLIST = {
 };
 
 export function loadEgressAllowlist() {
-  return structuredClone(EGRESS_ALLOWLIST);
+  const copy = structuredClone(EGRESS_ALLOWLIST);
+  assert(copy.reachable !== EGRESS_ALLOWLIST.reachable && copy.blocked !== EGRESS_ALLOWLIST.blocked, "a caller cannot mutate the shipped allowlist through the copy");
+  assert([...copy.reachable, ...copy.blocked].every((e) => e.reason.length > 0), "every allowlist entry carries a reason");
+  return copy;
 }
 
 function tcpTest(host, port) {
-  return `timeout 5 bash -c 'exec 3<>/dev/tcp/${host}/${port}'`;
+  assert(typeof host === "string" && host.length > 0 && !/[\s'"<>|;&]/.test(host), "a dial target host carries no shell metacharacters");
+  assert(Number.isInteger(port) && port > 0 && port < 65536, "a dial target port is a real TCP port");
+  const test = `timeout 5 bash -c 'exec 3<>/dev/tcp/${host}/${port}'`;
+  assert(test.includes(`/${port}'`), "the dial script aims at the host and port it was given");
+  return test;
 }
 
 function expandReachable(allow, ports) {
-  return allow.reachable.flatMap((e) => (e.ports === "proxy" ? ports : [e.ports]).map((p) => ({ id: `${e.id}:${p}`, test: tcpTest(e.host, p), expect: "reachable" })));
+  assert(Array.isArray(ports) && ports.every((p) => Number.isInteger(p) && p > 0 && p < 65536), "the reachable expansion is given real proxy ports");
+  const entries = allow.reachable.flatMap((e) => (e.ports === "proxy" ? ports : [e.ports]).map((p) => ({ id: `${e.id}:${p}`, test: tcpTest(e.host, p), expect: "reachable" })));
+  assert(entries.every((e) => e.expect === "reachable" && e.id.length > 0), "every reachable probe is named and expects to be reachable");
+  return entries;
 }
 
 function expandBlocked(allow, gateway) {
-  return allow.blocked.map((e) => ({
+  assert(typeof gateway === "string" && gateway.length > 0, "the gateway probes are aimed at a real run-network address");
+  const entries = allow.blocked.map((e) => ({
     id: e.id,
     test: e.kind === "dns" ? `getent hosts ${e.host}` : tcpTest(e.host === "@gateway@" ? gateway : e.host, e.port),
     expect: "blocked",
   }));
+  assert(entries.every((e) => e.expect === "blocked"), "every blocked probe expects to stay blocked");
+  assert(entries.every((e) => !e.test.includes("@gateway@")), "no probe script keeps an unsubstituted gateway placeholder");
+  return entries;
 }
 
 export function probeEntries(allow, ports, gateway) {
-  return [...expandReachable(allow, ports), ...expandBlocked(allow, gateway)];
+  assert(Array.isArray(allow.reachable) && Array.isArray(allow.blocked), "the probe plan is given both halves of the allowlist");
+  const entries = [...expandReachable(allow, ports), ...expandBlocked(allow, gateway)];
+  assert(new Set(entries.map((e) => e.id)).size === entries.length, "no two probes share an id");
+  assert(entries.every((e) => e.expect === "reachable" || e.expect === "blocked"), "every probe expects one of the two verdicts parseProbe can judge");
+  return entries;
 }
 
 const PROBE_ENV = 'echo "env uid=$(id -u) tools=$(command -v timeout bash | tr \'\\n\' \' \') llmproxy=$(getent hosts llmproxy | head -n 1) resolv=$(grep -m1 nameserver /etc/resolv.conf)"';
 
 function probeLine(e, i) {
+  assert(Number.isInteger(i) && i >= 0, "a probe verdict line is numbered from zero");
+  assert(typeof e.test === "string" && e.test.length > 0, "a probe entry carries the command it runs");
   const tries = e.expect === "reachable" ? 120 : 1;
-  return `rc=1; for t in $(seq 1 ${tries}); do out=$(${e.test} 2>&1 >/dev/null); rc=$?; [ $rc -eq 0 ] && break; [ $t -lt ${tries} ] && sleep 0.5; done; if [ $rc -eq 0 ]; then echo "${i} reachable"; else echo "${i} blocked"; echo "${i} detail rc=$rc $(echo "$out" | head -n 1)"; fi`;
+  const line = `rc=1; for t in $(seq 1 ${tries}); do out=$(${e.test} 2>&1 >/dev/null); rc=$?; [ $rc -eq 0 ] && break; [ $t -lt ${tries} ] && sleep 0.5; done; if [ $rc -eq 0 ]; then echo "${i} reachable"; else echo "${i} blocked"; echo "${i} detail rc=$rc $(echo "$out" | head -n 1)"; fi`;
+  assert(line.includes(`echo "${i} reachable"`) && line.includes(e.test), "the verdict line runs its entry and reports its own index");
+  return line;
 }
 
 export function probeScript(entries) {
-  return [PROBE_ENV, ...entries.map(probeLine)].join("\n");
+  const script = [PROBE_ENV, ...entries.map(probeLine)].join("\n");
+  assert(script.startsWith(PROBE_ENV), "the probe script opens with the environment probe");
+  assert(script.split("\n").length === entries.length + 1, "the probe script carries one verdict line per entry");
+  return script;
 }
 
 export function parseProbe(entries, out) {
   const seen = new Map(String(out).split("\n").map((l) => l.trim().split(" ")).filter((p) => p.length === 2).map(([i, v]) => [Number(i), v]));
-  return entries.map((e, i) => {
+  const results = entries.map((e, i) => {
     const got = seen.get(i) ?? "unknown";
     return { id: e.id, expect: e.expect, got, ok: got === e.expect };
   });
+  assert(results.every((r, i) => r.id === entries[i].id && r.expect === entries[i].expect), "each verdict keeps the id and expectation of the entry it answers");
+  assert(results.every((r) => r.ok === (r.got === r.expect)), "a verdict passes exactly when its observation matches its expectation");
+  return results;
 }
 
 export function egressLine(r) {
-  return `AFK egress: ${r.id} ${r.got}${r.ok ? "" : ` (expected ${r.expect})`}`;
+  assert(typeof r.id === "string" && r.id.length > 0, "a verdict line names the probe it reports");
+  const line = `AFK egress: ${r.id} ${r.got}${r.ok ? "" : ` (expected ${r.expect})`}`;
+  assert(line.includes(r.id) && line.includes(String(r.got)), "the verdict line carries the probe id and its observation");
+  assert(r.ok || line.includes(String(r.expect)), "a failed verdict names what was expected");
+  return line;
 }
 
 export function runEgressProbe({ runDocker, network, image, ports, log, gateway, allow = loadEgressAllowlist() }) {
+  assert(typeof log === "function", "the probe reports every verdict through a log function");
+  assert(network.length > 0 && image.length > 0, "the probe runs in a named network from a named image");
   const entries = probeEntries(allow, ports, gateway);
   const out = runDocker(["run", "--rm", "--network", network, "--entrypoint", "bash", image, "-c", probeScript(entries)]);
   const results = parseProbe(entries, out);
@@ -77,5 +113,6 @@ export function runEgressProbe({ runDocker, network, image, ports, log, gateway,
     log(egressLine(r));
     if (!r.ok) for (const d of detail.filter((l) => l.startsWith(`${entries.indexOf(entries.find((x) => x.id === r.id))} detail `))) log(`AFK egress:   ${d.replace(/^\d+ /, "")}`);
   }
+  assert(results.every((r, i) => r.id === entries[i].id), "the probe reports the entries in the order it ran them");
   return { ok: results.every((r) => r.ok), results };
 }
