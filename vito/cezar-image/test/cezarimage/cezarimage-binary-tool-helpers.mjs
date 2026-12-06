@@ -35,15 +35,18 @@ export function makeFixture({ machine = "x86_64", payload = PAYLOAD, row = null 
   const base = scratchDir("cezarimage-binary-", { cleanup: true });
   const bin = join(base, "stubs");
   const bindir = join(base, "bindir");
+  const decoy = join(base, "decoy");
   mkdirSync(bin);
   mkdirSync(bindir);
+  mkdirSync(decoy);
   const asset = join(base, "asset");
   const curlLog = join(base, "curl.log");
   writeFileSync(asset, payload);
   stub(bin, "curl", CURL);
   stub(bin, "uname", UNAME);
+  stub(decoy, "zanity", 'echo "zanity 0.0.0"');
   writeFileSync(join(base, "tools.list"), `${row ?? binaryRow(digestOf(payload))}\n`);
-  return { base, bin, bindir, asset, curlLog, machine, env: { CURL_LOG: curlLog, ASSET_FILE: asset, FAKE_MACHINE: machine } };
+  return { base, bin, bindir, decoy, asset, curlLog, machine, env: { CURL_LOG: curlLog, ASSET_FILE: asset, FAKE_MACHINE: machine } };
 }
 
 export function addTool(fx, name, version) {
@@ -62,7 +65,7 @@ export function runTools(fx, step = "install") {
   for (const k of Object.keys(clean)) if (/proxy/i.test(k)) delete clean[k];
   const r = spawnSync("/bin/bash", ["-c", DRIVER, "bash", ROOT, join(fx.base, "tools.list"), step], {
     encoding: "utf8",
-    env: { ...clean, PATH: `${fx.bin}:${fx.bindir}:${clean.PATH}`, CEZAR_BIN_DIR: fx.bindir, HOME: fx.base, ...fx.env },
+    env: { ...clean, PATH: `${fx.bin}:${fx.bindir}:${fx.decoy}:${clean.PATH}`, CEZAR_BIN_DIR: fx.bindir, HOME: fx.base, ...fx.env },
   });
   if (r.status === null) throw new Error("the tool run died on a signal, so its output cannot be trusted");
   return { status: r.status, out: r.stdout ?? "", err: r.stderr ?? "" };
