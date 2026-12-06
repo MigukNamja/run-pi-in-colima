@@ -5,7 +5,7 @@ import { CONTAINER_UID, DATA_TARGET, GH_CONFIG_DIR, PI_AGENT_DIR, PI_EXTRA_TOOLS
 export function createArgs({ name, tag, network, proxyEnv, caMount, dataMounts, cloneDir, cloneTarget, gitConfig, web = false, tailnet = false, argv = [] }) {
   const env = Object.entries({ ...proxyEnv, ...(gitConfig ? { GIT_CONFIG_PARAMETERS: gitConfig } : {}), CEZ_HOME: DATA_TARGET, ...(cloneDir ? { VITO_WORK_DIR: cloneTarget } : {}), PI_CODING_AGENT_DIR: PI_AGENT_DIR, CEZ_PI_EXTRA_TOOLS: web ? `${PI_EXTRA_TOOLS},${WEB_EXTRA_TOOLS}` : PI_EXTRA_TOOLS, GH_CONFIG_DIR, [EXPORT_ENV]: EXPORT_PATH, ...(tailnet ? { [HOSTED_MARKER_ENV]: "1", CEZ_REMOTE: "1", CEZ_TERMINAL: "1" } : {}) }).flatMap(([k, v]) => ["-e", `${k}=${v}`]);
   return [
-    "create", "--name", name, "--network", network,
+    "create", "--name", name, "--network", network, "--init",
     "--user", String(CONTAINER_UID),
     "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
     "--tmpfs", "/tmp:mode=1777,size=256m",
