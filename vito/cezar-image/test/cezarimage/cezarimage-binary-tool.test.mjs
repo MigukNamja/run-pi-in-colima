@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { statSync } from "node:fs";
-import { addTool, binaryRow, digestOf, fetchedUrls, installed, installedIs, makeFixture, PAYLOAD, runTools } from "./cezarimage-binary-tool-helpers.mjs";
+import { chmodSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { addTool, binaryRow, digestOf, fetchedUrls, installed, installedIs, makeFixture, PAYLOAD, PINNED, runTools } from "./cezarimage-binary-tool-helpers.mjs";
+import { scratchDir } from "../../../../harness/lib/tmpsweep.mjs";
 
 const URL_X64 = "https://github.com/benomahony/zanity/releases/download/v0.7.1/zanity-linux-x86_64";
 
@@ -67,6 +69,27 @@ test("the census passes only for a zanity that reports the pinned version", () =
   const missing = runTools(absent, "census");
   assert.equal(missing.status, 1);
   assert.match(missing.err, /census: zanity is missing from the image/);
+});
+
+test("the child PATH is an allowlist: a zanity on the host PATH cannot satisfy the row", () => {
+  const dir = scratchDir("cezarimage-poison-", { cleanup: true });
+  writeFileSync(join(dir, "zanity"), `#!/bin/sh\necho "zanity ${PINNED.version}"\n`);
+  chmodSync(join(dir, "zanity"), 0o755);
+  const saved = process.env.PATH;
+  process.env.PATH = `${dir}:${saved}`;
+  try {
+    const fx = makeFixture();
+    const r = runTools(fx);
+    assert.equal(r.status, 0, r.err);
+    assert.deepEqual(fetchedUrls(fx), [URL_X64], "a poisoned host zanity must not make the install skip the fetch");
+    assert.ok(installedIs(fx));
+
+    const census = runTools(makeFixture(), "census");
+    assert.equal(census.status, 1, "a poisoned host zanity must not appear in the image census");
+    assert.match(census.err, /census: zanity is missing from the image/);
+  } finally {
+    process.env.PATH = saved;
+  }
 });
 
 test("each host uses its own pinned digest, not the other arch's", () => {
