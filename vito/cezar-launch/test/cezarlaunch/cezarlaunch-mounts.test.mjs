@@ -1,8 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dataMounts, reposMounts, skillsMounts } from "../../src/cezarlaunch/cezarlaunch-mounts.mjs";
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { dataMounts, reposDir, reposMounts, scratchDir, scratchMounts, scratchPresent, skillsMounts } from "../../src/cezarlaunch/cezarlaunch-mounts.mjs";
 import { createArgs } from "../../src/cezarlaunch/cezarlaunch-args.mjs";
-import { DATA_TARGET } from "../../src/cezarlaunch/cezarlaunch-shared.mjs";
+import { DATA_TARGET, SCRATCH_TARGET } from "../../src/cezarlaunch/cezarlaunch-shared.mjs";
 
 const FORBIDDEN = [".colima", "Library/Keychains", ".sandcastle-secrets", "/ca-key", "/proxy-log"];
 
@@ -78,9 +81,57 @@ test("the repos volume is ~/.cezar/repos at /repos, rw, created on demand", () =
   assert.deepEqual(made, ["/Users/m/.cezar/repos"]);
 });
 
-test("a repos volume that overlaps secrets, the cockpit or a forbidden root is refused before any directory is made", () => {
+test("a repos volume that overlaps secrets, the cockpit, a forbidden root or its own subfolder is refused before any directory is made", () => {
   const fs = { mkdirSync: () => assert.fail("must not create") };
-  for (const forbidden of [["/Users/m/.cezar"], ["/Users/m/.cezar/repos/sub"], ["/Users/m"]]) {
+  for (const forbidden of [["/Users/m/.cezar"], ["/Users/m/.cezar/repos/sub"], ["/Users/m"], ["/Users/m/.cezar/repos/scratch"]]) {
     assert.throws(() => reposMounts({ home: "/Users/m", forbidden, fs }), /overlaps/);
   }
+});
+
+test("a repos or scratch volume that is a symlink into another owned folder is refused through the link", () => {
+  hosted((home) => {
+    mkdirSync(join(home, ".cezar", "cockpit"), { recursive: true });
+    symlinkSync(join(home, ".cezar", "cockpit"), reposDir(home));
+    assert.throws(() => reposMounts({ home, fs: { mkdirSync() {} } }), /overlaps/);
+    rmSync(reposDir(home));
+    mkdirSync(join(home, ".cezar", "repos"), { recursive: true });
+    symlinkSync(join(home, ".cezar", "repos"), scratchDir(home));
+    assert.throws(() => scratchMounts({ home }), /overlaps/);
+  });
+});
+
+const hosted = (fn) => {
+  const home = mkdtempSync(join(tmpdir(), "cez-mounts-"));
+  try { return fn(home); } finally { rmSync(home, { recursive: true, force: true }); }
+};
+
+test("the scratch volume is ~/.cezar/scratch at /scratch, rw, and only when the host folder exists", () => {
+  hosted((home) => {
+    assert.equal(scratchPresent({ home }), false);
+    assert.deepEqual(scratchMounts({ home }), []);
+    mkdirSync(scratchDir(home), { recursive: true });
+    assert.equal(scratchPresent({ home }), true);
+    assert.deepEqual(scratchMounts({ home }), [`${scratchDir(home)}:${SCRATCH_TARGET}:rw`]);
+    const args = createArgs({ name: "n", tag: "t", network: "net", proxyEnv: {}, caMount: "/tmp/ca:/ca:ro", dataMounts: [...dataMounts({ home }), ...scratchMounts({ home })] });
+    const vs = args.flatMap((a, i) => (args[i - 1] === "-v" ? [a] : []));
+    assert.deepEqual(vs, ["/tmp/ca:/ca:ro", `${join(home, ".cezar", "cockpit")}:${DATA_TARGET}:rw`, `${scratchDir(home)}:${SCRATCH_TARGET}:rw`]);
+  });
+});
+
+test("a scratch folder that overlaps the cockpit, the repos dir, secrets or a forbidden root is refused", () => {
+  hosted((home) => {
+    mkdirSync(scratchDir(home), { recursive: true });
+    for (const forbidden of [[join(home, ".cezar")], [`${scratchDir(home)}/sub`], [home]]) {
+      assert.throws(() => scratchMounts({ home, forbidden }), /overlaps/, `refuses ${forbidden[0]}`);
+    }
+  });
+});
+
+test("a scratch folder that is a symlink into secrets is refused through the link, not by its own path", () => {
+  hosted((home) => {
+    mkdirSync(join(home, ".cezar", "secrets"), { recursive: true });
+    symlinkSync(join(home, ".cezar", "secrets"), scratchDir(home));
+    assert.equal(scratchPresent({ home }), true);
+    assert.throws(() => scratchMounts({ home }), /overlaps/);
+  });
 });
