@@ -106,6 +106,7 @@
     "tui-secrets-probe": 0,
     "worktree-rm": 0,
     "modelsrender": 70,
-    "npmpin": 0
+    "npmpin": 0,
+    "zanitynotice": 0
   }
 }

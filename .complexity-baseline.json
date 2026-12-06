@@ -6,7 +6,7 @@
         "loc_per_fn": 15
       },
       "afk": {
-        "loc_per_fn": 128
+        "loc_per_fn": 134
       },
       "afk-doctor": {
         "loc_per_fn": 85
@@ -303,7 +303,7 @@
         "loc_per_fn": 8
       },
       "tui": {
-        "loc_per_fn": 106
+        "loc_per_fn": 112
       },
       "tui-secrets-probe": {
         "loc_per_fn": 22
@@ -322,6 +322,9 @@
       },
       "worktree-rm": {
         "loc": 9
+      },
+      "zanitynotice": {
+        "loc_per_fn": 11
       }
     },
     "A4_upward_edges": [
