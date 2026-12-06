@@ -95,6 +95,8 @@ export function requireTools(rows) {
   return rows;
 }
 
+const ARCHIVE_ASSET = /\.(tar|tgz|txz|tbz2|gz|xz|zst|bz2|zip|7z)$/i;
+
 function requireBinaryRow(r) {
   if (!/^\d+\.\d+\.\d+$/.test(r.version)) {
     throw new CezarImageError(`refusing to build: ${r.name} must pin an exact version, got ${JSON.stringify(r.version)}`);
@@ -107,6 +109,9 @@ function requireBinaryRow(r) {
   }
   if (!r.asset.includes("{arch}")) {
     throw new CezarImageError(`refusing to build: ${r.name} asset must carry {arch}, got ${JSON.stringify(r.asset)}`);
+  }
+  if (ARCHIVE_ASSET.test(r.asset)) {
+    throw new CezarImageError(`refusing to build: ${r.name} is a single-file row, so its asset must not be an archive, got ${JSON.stringify(r.asset)}`);
   }
   if (r.binpath !== "-") {
     throw new CezarImageError(`refusing to build: ${r.name} is a single-file asset, so its binpath column must be -, got ${JSON.stringify(r.binpath)}`);
