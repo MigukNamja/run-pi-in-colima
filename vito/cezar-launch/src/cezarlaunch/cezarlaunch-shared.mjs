@@ -4,7 +4,7 @@ export const LAUNCHER_COMMAND = "bash vito/cezar-launch/launch.sh";
 
 export const DATA_TARGET = STATE_DIR;
 export const PI_AGENT_DIR = `${STATE_DIR}/pi-agent`;
-export const PI_EXTRA_TOOLS = "ask_advisor,record_advisor_outcome,subagent";
+export const PI_EXTRA_TOOLS = "ask_advisor,record_advisor_outcome,subagent,codemode";
 export const WEB_EXTRA_TOOLS = "web_search,source_check,get_search_content";
 export const BRAVE_GRANT = "BRAVE_API_KEY";
 export const BRAVE_HOST = "api.search.brave.com";
