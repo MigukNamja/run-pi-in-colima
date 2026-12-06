@@ -13,7 +13,7 @@ import { box, cleanup, freshAgentDir, fullConfig, stripSkip } from "./advisortoo
 import { commandContext, registered, runCommand, runSessionStart, withSessionDir } from "./advisortool-drivers.mjs";
 import { DEFAULT_EFFORT, FOLLOW, NO_FALLBACK } from "./advisortool-registries.mjs";
 
-test("/new keeps the launcher default; only the deliberate /advisor-models pick moves the model", { skip: stripSkip }, async () => {
+test("#1335 /new reopens on the Executor; a follow-session pick removes it and the launcher default stands again", { skip: stripSkip }, async () => {
 	const agentDir = freshAgentDir({ ...fullConfig, executor: "greenpt/deepseek-v4.1-flash-1017", executorEffort: "high" });
 	const sandcastle = join(box, "e2e", ".sandcastle");
 	mkdirSync(sandcastle, { recursive: true });
@@ -22,7 +22,8 @@ test("/new keeps the launcher default; only the deliberate /advisor-models pick 
 
 	const opened = commandContext({ model: launcherDefault });
 	await runSessionStart(events, opened.ctx, "new");
-	assert.deepEqual(calls.models, [], "a /new with the Executor saved still opens on the launcher default");
+	assert.deepEqual(calls.models, ["greenpt/deepseek-v4.1-flash-1017"], "a pinned launcher never wins a /new: the Executor reopens");
+	assert.deepEqual(calls.thinking, ["high"]);
 	assert.deepEqual(opened.notifications, []);
 
 	const keep = commandContext({ picks: ["greenpt/deepseek-v4.1-flash-1017", DEFAULT_EFFORT, "greenpt/kimi-k3", "high", NO_FALLBACK] });
@@ -32,7 +33,6 @@ test("/new keeps the launcher default; only the deliberate /advisor-models pick 
 	for (const path of [join(agentDir, "advisor.json"), join(sandcastle, "advisor.pick.json")]) {
 		assert.equal(JSON.parse(readFileSync(path, "utf8")).executor, "greenpt/deepseek-v4.1-flash-1017", "the pick keeps the Executor in both files");
 	}
-	assert.deepEqual(calls.models, ["greenpt/deepseek-v4.1-flash-1017"], "only the deliberate pick switched the model");
 
 	const follow = commandContext({ picks: [FOLLOW, "greenpt/kimi-k3", DEFAULT_EFFORT, NO_FALLBACK] });
 	await withSessionDir(sandcastle, () => runCommand(commands, follow.ctx));
@@ -41,7 +41,7 @@ test("/new keeps the launcher default; only the deliberate /advisor-models pick 
 
 	const next = commandContext({ model: launcherDefault });
 	await runSessionStart(events, next.ctx, "new");
-	assert.deepEqual(calls.models, ["greenpt/deepseek-v4.1-flash-1017"], "no executor key: the launcher default stands, nothing else moves");
+	assert.deepEqual(calls.models, ["greenpt/deepseek-v4.1-flash-1017", "greenpt/deepseek-v4.1-flash-1017"], "no executor key: the launcher default stands, nothing else moves");
 	assert.deepEqual(next.notifications, [], "no error, no noise");
 });
 

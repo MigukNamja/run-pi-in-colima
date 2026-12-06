@@ -1,9 +1,9 @@
 /**
- * The session model is the user's (#fix): session_start only turns the
- * advisor tools on — a /new keeps the default model, an Executor key
- * never force-switches the session, and resume/fork are untouched.
- * The Executor governs ask_advisor only; the deliberate switch lives in
- * /advisor-models.
+ * The Executor is the standing main model (#1335): session_start re-applies
+ * the advisor.json Executor on startup/new/reload (a pinned launcher never
+ * wins a /new), leaves resume/fork alone, and a plain /model pick is
+ * temporary — the sync that rewrote the saved Executor is gone, so only a
+ * deliberate /advisor-models pick changes it.
  */
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -50,27 +50,41 @@ test("a failed switch never touches settings.json; follow-session leaves the mai
 	assert.equal(readFileSync(join(agentDir, "settings.json"), "utf8"), before, "follow-session leaves the main model alone");
 });
 
-test("a new session keeps its model; the session_start hook only turns the advisor tools on", { skip: stripSkip }, async () => {
+test("#1335 a pinned launcher never wins a /new: startup/new/reload reopen on the Executor; resume/fork are untouched", { skip: stripSkip }, async () => {
 	freshAgentDir({ ...fullConfig, executor: "greenpt/glm-5.3-flash", executorEffort: "medium" });
-	for (const reason of ["startup", "new", "reload", "resume", "fork"]) {
+	for (const reason of ["startup", "new", "reload"]) {
 		const { events, calls } = await registered();
 		const ui = commandContext({ model: { provider: "greenpt", id: "deepseek-v4.1-flash-1017" } });
 		await runSessionStart(events, ui.ctx, reason);
-		assert.deepEqual(calls.models, [], `${reason}: the session model is never force-switched`);
-		assert.deepEqual(calls.thinking, [], `${reason}: the thinking level is never touched`);
+		assert.deepEqual(calls.models, ["greenpt/glm-5.3-flash"], `${reason}: the session reopens on the Executor`);
+		assert.deepEqual(calls.thinking, ["medium"], `${reason}: the Executor effort rides along`);
 		assert.deepEqual(calls.tools, [["ask_advisor", "record_advisor_outcome"]], `${reason}: the advisor tools are on`);
-		assert.deepEqual(ui.notifications, [], `${reason}: the hook is silent`);
+		assert.deepEqual(ui.notifications, [], `${reason}: a successful switch is silent`);
+	}
+	for (const reason of ["resume", "fork"]) {
+		const { events, calls } = await registered();
+		const ui = commandContext({ model: { provider: "greenpt", id: "deepseek-v4.1-flash-1017" } });
+		await runSessionStart(events, ui.ctx, reason);
+		assert.deepEqual(calls.models, [], `${reason}: the restored session keeps its model`);
+		assert.deepEqual(calls.thinking, []);
+		assert.deepEqual(calls.tools, [["ask_advisor", "record_advisor_outcome"]], `${reason}: the advisor tools are on`);
+		assert.deepEqual(ui.notifications, []);
 	}
 });
 
-test("an unresolvable or keyless Executor never reaches the session; only /advisor-models switches", { skip: stripSkip }, async () => {
+test("#1335 already on the Executor, follow-session, and a failed switch: no switch, a warning only when it fails", { skip: stripSkip }, async () => {
 	freshAgentDir({ ...fullConfig, executor: "greenpt/glm-5.3-flash", executorEffort: "medium" });
+	const aligned = await registered();
+	const alignedUi = commandContext({ model: { provider: "greenpt", id: "glm-5.3-flash" } });
+	await runSessionStart(aligned.events, alignedUi.ctx, "new");
+	assert.deepEqual(aligned.calls.models, [], "the session already sits on the Executor");
+	assert.deepEqual(aligned.calls.thinking, [], "the effort is not re-applied when no switch happens");
+
 	const denied = await registered({ setModelOk: false });
-	const ui = commandContext({ model: { provider: "greenpt", id: "deepseek-v4.1-flash-1017" } });
-	await runSessionStart(denied.events, ui.ctx, "new");
-	assert.deepEqual(denied.calls.models, [], "session_start never attempts a switch");
-	assert.deepEqual(denied.calls.thinking, []);
-	assert.deepEqual(ui.notifications, [], "session_start never warns about the Executor");
+	const deniedUi = commandContext({ model: { provider: "greenpt", id: "deepseek-v4.1-flash-1017" } });
+	await runSessionStart(denied.events, deniedUi.ctx, "new");
+	assert.equal(deniedUi.notifications[0].type, "warning");
+	assert.match(deniedUi.notifications[0].message, /^the Executor was not switched/);
 
 	freshAgentDir({ advisor: "greenpt/kimi-k3", advisorEffort: "high" });
 	const follow = await registered();
@@ -83,19 +97,14 @@ test("an unresolvable or keyless Executor never reaches the session; only /advis
 
 after(() => cleanup());
 
-
-test("a model or thinking level the user selects becomes the saved Executor, only when an Executor is configured", { skip: stripSkip }, async () => {
+test("#1335 a plain /model pick is temporary: no sync rewrites the saved Executor", { skip: stripSkip }, async () => {
 	const dir = freshAgentDir({ ...fullConfig, executor: "greenpt/glm-5.3-flash", executorEffort: "medium" });
+	const before = readFileSync(join(dir, "advisor.json"), "utf8");
 	const { events } = await registered();
-	const fire = (name, event) => events.filter(([n]) => n === name).forEach(([, handler]) => handler(event, {}));
-	fire("model_select", { model: { provider: "anthropic", id: "claude-opus-5-5" } });
-	fire("thinking_level_select", { level: "off" });
-	fire("thinking_level_select", { level: "low" });
-	const saved = JSON.parse(readFileSync(join(dir, "advisor.json"), "utf8"));
-	assert.equal(saved.executor, "anthropic/claude-opus-5-5");
-	assert.equal(saved.executorEffort, "low");
-
-	const follow = freshAgentDir({ advisor: "greenpt/kimi-k3" });
-	fire("model_select", { model: { provider: "anthropic", id: "claude-opus-5-5" } });
-	assert.equal(JSON.parse(readFileSync(join(follow, "advisor.json"), "utf8")).executor, undefined);
+	assert.deepEqual(
+		events.map(([event]) => event).filter((event) => event === "model_select" || event === "thinking_level_select"),
+		[],
+		"the extension registers no model_select/thinking_level_select sync",
+	);
+	assert.equal(readFileSync(join(dir, "advisor.json"), "utf8"), before);
 });

@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { splitModelRef } from "./model.ts";
+import { readAdvisorConfig, splitModelRef } from "./model.ts";
 
 export const ADVISOR_TOOLS = ["ask_advisor", "record_advisor_outcome"];
 
@@ -40,9 +40,22 @@ export const applyExecutor = async (
 	};
 };
 
+const EXECUTOR_REASONS = new Set(["startup", "new", "reload"]);
+
+const currentRef = (model: { provider?: string; id?: string; modelId?: string } | undefined): string | undefined => {
+	if (!model?.provider) return undefined;
+	const id = model.id ?? model.modelId;
+	return id ? `${model.provider}/${id}` : undefined;
+};
+
 export const registerSessionStart = (pi: ExtensionAPI) => {
-	pi.on("session_start", async () => {
+	pi.on("session_start", async (event: { reason?: string }, ctx: ExtensionContext) => {
 		activateAdvisorTools(pi);
+		if (event.reason === undefined || !EXECUTOR_REASONS.has(event.reason)) return;
+		const config = readAdvisorConfig();
+		if (!config.executor || currentRef(ctx.model as { provider?: string; id?: string; modelId?: string } | undefined) === config.executor) return;
+		const applied = await applyExecutor(pi, ctx, config.executor, config.executorEffort);
+		if (!applied.switched) ctx.ui.notify(applied.message, "warning");
 	});
 };
 
