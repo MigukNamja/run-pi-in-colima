@@ -1,3 +1,4 @@
+import assert from "node:assert";
 import { existsSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { NETWORK_ALIAS, ProxyConfigError, parseEnvText, resolveStoreDir } from "./proxylifecycle-shared.mjs";
@@ -5,14 +6,18 @@ import { deriveStoreFromModels, proxyModelsDoc } from "./proxylifecycle-derive.m
 import { writeStore, storeEnvKeyNames } from "./proxylifecycle-store.mjs";
 
 function proxyShapeHost(baseUrl) {
+  assert(typeof baseUrl === "string" || baseUrl === undefined || baseUrl === null, "the shape probe judges a base URL string or an absent one");
   try {
-    return new URL(baseUrl ?? "").hostname;
+    const host = new URL(baseUrl ?? "").hostname;
+    assert(host === host.toLowerCase(), "a parsed proxy-shape host is lower-cased");
+    return host;
   } catch {
     return "";
   }
 }
 
 function resolveBootstrapInputs(opts) {
+  assert(typeof opts === "object" && opts !== null, "bootstrap needs an options object");
   const modelsPath = opts.modelsPath;
   const storeDir = resolveStoreDir(opts.storeDir);
   if (!modelsPath) throw new ProxyConfigError("bootstrap needs --models <path> (it derives the provider set from a pre-proxy models.json)");
@@ -21,7 +26,7 @@ function resolveBootstrapInputs(opts) {
   if (!providers || typeof providers !== "object" || Array.isArray(providers)) {
     throw new ProxyConfigError(`${modelsPath} has no providers object — bootstrap derives the store from it; run bin/init-repo.sh once so models.json exists, then re-run`);
   }
-  return {
+  const inputs = {
     modelsPath,
     storeDir,
     rederive: !!opts.rederive,
@@ -30,9 +35,13 @@ function resolveBootstrapInputs(opts) {
     providers,
     storeFile: join(storeDir, "providers.json"),
   };
+  assert(inputs.providers && typeof inputs.providers === "object" && !Array.isArray(inputs.providers), "the bootstrap resolves a providers map, never an array");
+  return inputs;
 }
 
 function refuseExistingStore({ storeFile, modelsPath, providers, rederive }) {
+  assert(typeof storeFile === "string" && storeFile.length > 0, "the existing-store refusal names a real store file");
+  assert(providers && typeof providers === "object" && !Array.isArray(providers), "the existing-store refusal judges a providers map");
   if (!existsSync(storeFile) || rederive) return;
   const proxyShaped = Object.values(providers).some((p) => proxyShapeHost(p?.baseUrl) === NETWORK_ALIAS);
   if (proxyShaped) {
@@ -42,13 +51,19 @@ function refuseExistingStore({ storeFile, modelsPath, providers, rederive }) {
 }
 
 function refuseProxyShapedProviders({ modelsPath, providers }) {
+  assert(typeof modelsPath === "string" && modelsPath.length > 0, "the proxy-shape refusal names the models file it inspected");
   for (const [name, p] of Object.entries(providers)) {
     if (proxyShapeHost(p?.baseUrl) !== NETWORK_ALIAS) continue;
     throw new ProxyConfigError(`${modelsPath} is already proxy-shaped (provider '${name}' baseUrl points at ${NETWORK_ALIAS}) — the real upstreams are unrecoverable from the repo once stage 1 has run. Copy the pre-migration provider baseUrls back from your host pi config (~/.pi/agent/models.json — a re-provision re-copies it while no store is live) or re-paste the upstreams into ${modelsPath}, then re-run; bootstrap never guesses an upstream`);
   }
+  assert(
+    Object.values(providers).every((p) => proxyShapeHost(p?.baseUrl) !== NETWORK_ALIAS),
+    "a surviving provider set carries no proxy-shaped base URL",
+  );
 }
 
 function collectBootstrapKeys(required) {
+  assert(Array.isArray(required), "the key collection walks the required key list as an array");
   const supplied = process.stdin.isTTY ? {} : parseEnvText(readFileSync(0, "utf8"));
   const missing = required.filter((k) => !supplied[k]);
   if (missing.length) {
@@ -60,10 +75,12 @@ function collectBootstrapKeys(required) {
   if (unexpected.length) {
     throw new ProxyConfigError(`stdin carried name(s) the derived store does not require: ${unexpected.join(", ")} — expected exactly ${required.join(", ") || "(every provider is keyless)"}. Forward names (GH_TOKEN and friends) go to forwards.env, never here`);
   }
+  assert(Object.keys(keys).every((k) => required.includes(k)), "the collected keys are exactly the required ones");
   return keys;
 }
 
 export function bootstrap(opts = {}) {
+  assert(typeof opts === "object" && opts !== null, "bootstrap needs an options object");
   const ctx = resolveBootstrapInputs(opts);
   refuseExistingStore(ctx);
   refuseProxyShapedProviders(ctx);
@@ -77,5 +94,7 @@ export function bootstrap(opts = {}) {
   writeStore(ctx.storeDir, store, keys);
   const proxiedModels = proxyModelsDoc(ctx.modelsDoc, store);
   writeFileSync(ctx.modelsPath, JSON.stringify(proxiedModels, null, 2) + "\n", { mode: statSync(ctx.modelsPath).mode & 0o777 });
+  assert(existsSync(join(ctx.storeDir, "providers.json")), "a written bootstrap leaves the store file behind");
+  assert(JSON.parse(readFileSync(ctx.modelsPath, "utf8")).providers !== undefined, "the rewritten models doc still carries its providers");
   return { storeDir: ctx.storeDir, providers: Object.keys(store.providers), requiredKeys: required, rederived: ctx.rederive, modelsRewritten: true };
 }

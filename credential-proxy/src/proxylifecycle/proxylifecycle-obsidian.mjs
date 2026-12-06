@@ -1,3 +1,4 @@
+import assert from "node:assert";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,6 +23,7 @@ export const OBSIDIAN_PORT = 27123;
 export const OBSIDIAN_UPSTREAM = { host: "host.docker.internal", port: 27124 };
 
 export function loadObsidianKeys(storeDir) {
+  assert(typeof storeDir === "string" && storeDir.length > 0, "the Obsidian keys are looked up in a real store dir");
   const file = join(storeDir, OBSIDIAN_ENV_FILE);
   if (!existsSync(file)) return null;
   const mode = statSync(file).mode & 0o777;
@@ -31,13 +33,18 @@ export function loadObsidianKeys(storeDir) {
   if (names.length !== 1 || names[0] !== OBSIDIAN_KEY_NAME || !keys[OBSIDIAN_KEY_NAME].trim()) {
     throw new ProxyConfigError(`${file} must hold exactly one non-empty ${OBSIDIAN_KEY_NAME} line (found: ${names.join(", ") || "nothing"})`);
   }
+  assert(
+    Object.keys(keys).length === 1 && keys[OBSIDIAN_KEY_NAME].trim().length > 0,
+    "a surviving Obsidian key file holds exactly one non-empty key",
+  );
   return keys;
 }
 
 export function obsidianConfig(keys, upstream = {}) {
+  assert(keys && typeof keys === "object", "the Obsidian config is built from a key map");
   if (!String(keys?.[OBSIDIAN_KEY_NAME] ?? "").trim()) throw new ProxyConfigError(`the Obsidian route needs a non-empty ${OBSIDIAN_KEY_NAME} in its key file`);
   const { host, port } = { ...OBSIDIAN_UPSTREAM, ...upstream };
-  return [
+  const config = [
     ...CONFIG_HEADER_LINES,
     "",
     "frontend obsidian",
@@ -68,37 +75,51 @@ export function obsidianConfig(keys, upstream = {}) {
     `  server upstream ${host}:${port} ssl verify none sni str(${host})`,
     "",
   ].join("\n");
+  assert(config.includes(`server upstream ${host}:${port}`), "the Obsidian backend dials the merged upstream host and port");
+  assert(config.includes("del-header Authorization"), "the Obsidian config strips caller credentials before forwarding");
+  return config;
 }
 
 export function obsidianClientEnv() {
-  return { OBSIDIAN_API_URL: `http://${OBSIDIAN_ALIAS}:${OBSIDIAN_PORT}` };
+  const env = { OBSIDIAN_API_URL: `http://${OBSIDIAN_ALIAS}:${OBSIDIAN_PORT}` };
+  const url = new URL(env.OBSIDIAN_API_URL);
+  assert(url.hostname === OBSIDIAN_ALIAS, "the Obsidian client URL points at the sidecar's network alias");
+  assert(url.port === String(OBSIDIAN_PORT), "the Obsidian client URL points at the sidecar's port");
+  return env;
 }
 
 export function assertObsidianMembership(runDocker, container, expected) {
+  assert(typeof runDocker === "function" && typeof container === "string" && container.length > 0, "the membership check needs a docker runner and a sidecar container name");
   const out = dockerOut(runDocker, ["inspect", "-f", "{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}", container]);
   const got = String(out).split(/\s+/).filter(Boolean).sort();
   const want = [...expected].sort();
   if (got.join(" ") !== want.join(" ")) {
     throw new ProxyConfigError(`the Obsidian sidecar ${container} is on networks [${got.join(", ")}], expected exactly [${want.join(", ")}] — its per-run network membership is the line between the interactive session and the AFK sandbox`);
   }
+  assert(got.length === want.length && got.every((n, i) => n === want[i]), "the sidecar's network membership is exactly the expected set");
 }
 
 export function assertNoObsidianRoute(runDocker, network) {
+  assert(typeof runDocker === "function" && typeof network === "string" && network.length > 0, "the route check needs a docker runner and a named network");
   const out = String(dockerOut(runDocker, ["ps", "-a", "--filter", `network=${network}`, "--filter", `label=${OBSIDIAN_LABEL}`, "--format", "{{.Names}}"])).trim();
   if (out) throw new ProxyConfigError(`network ${network} has a route to the Obsidian sidecar (${out.split("\n").join(", ")}) — only the interactive session's run network may`);
+  assert(out === "", "no Obsidian-labeled container shares the checked network");
 }
 
 export async function startObsidianSidecar(runDocker, { storeDir, keys, network, runId, started, internal, image }) {
+  assert(typeof runDocker === "function" && typeof network === "string" && network.length > 0, "the sidecar starts on a named network through a docker runner");
   const name = `${OBSIDIAN_NAME_PREFIX}${runId}`;
   const configDir = mkdtempSync(join(tmpdir(), "rpi-obsidian-"));
   chmodSync(configDir, 0o700);
   const teardown = async () => {
+    assert(existsSync(configDir), "the sidecar teardown finds the temp config dir it must remove");
     try {
       runDocker(["rm", "-f", name]);
     } catch (e) {
       process.stderr.write(`credproxy: Obsidian sidecar removal failed (${e.message}) — the reaper collects it\n`);
     }
     rmSync(configDir, { recursive: true, force: true });
+    assert(!existsSync(configDir), "the sidecar teardown removes its temp config dir");
   };
   try {
     const cfgText = obsidianConfig(keys);
@@ -116,7 +137,9 @@ export async function startObsidianSidecar(runDocker, { storeDir, keys, network,
     const verdict = await waitUntilRunning(runDocker, name);
     if (verdict) throw new ProxyConfigError(await describeFailedStart(runDocker, name, configDir, verdict, image ?? HAPROXY_IMAGE));
     assertObsidianMembership(runDocker, name, internal ? [network, "bridge"] : [network]);
-    return { container: name, env: obsidianClientEnv(), teardown };
+    const result = { container: name, env: obsidianClientEnv(), teardown };
+    assert(result.container.endsWith(runId), "the started sidecar container carries its run id");
+    return result;
   } catch (e) {
     await teardown();
     throw e;
