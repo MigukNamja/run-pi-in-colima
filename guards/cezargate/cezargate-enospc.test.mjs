@@ -239,7 +239,8 @@ const DEADLINE = 'echo "ok 1 - a"; echo "ok 2 - b"; echo "   FAIL host — excee
 test("a whole-tree deadline kill exits 75 with the marker set", () => {
   const root = fixture(LIST);
   npmStub(root, 'echo "   FAIL host — exceeded 180s — node --test"; exit 1');
-  const r = wholetree(root);
+  writeFileSync(join(root, "loadavg"), "0.10 0.10 0.10 1/100 1\n");
+  const r = wholetree(root, { CEZAR_LOADAVG_FILE: join(root, "loadavg"), CEZAR_PSI_FILE: "/nonexistent", CEZAR_SLOT_CPUS_TOTAL: "2" });
   assert.equal(r.status, 75, r.stdout + r.stderr);
   assert.ok(marker(root));
 });
