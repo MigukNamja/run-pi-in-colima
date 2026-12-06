@@ -46,7 +46,7 @@ function scene() {
 const probe = `for p in /proc/[0-9]*; do
   if tr '\\0' '\\n' < $p/environ 2>/dev/null | grep -q "tskey-auth-""PROBE0123"; then echo "ENV $p"; fi
   if tr '\\0' ' ' < $p/cmdline 2>/dev/null | grep -q "tskey-auth-""PROBE0123"; then echo "CMD $p"; fi
-done`;
+done 2>/dev/null`;
 
 test("#1013 after startup no process environ or command line holds the join key, and tailscale up reads it from a deleted file", { skip: !existsSync("/proc/self/environ") }, () => {
   const s = scene();

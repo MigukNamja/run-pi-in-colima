@@ -18,11 +18,16 @@ function fixture(verifyBody) {
   writeFileSync(join(root, "tmp/fork.sha"), "abc\n");
   writeFileSync(join(root, "tmp/step-baseline.txt"), "");
   writeFileSync(join(root, ".github/scripts/verify-local.sh"), verifyBody);
+  writeFileSync(join(root, "loadavg"), QUIET_LOAD);
   return root;
 }
 
+const QUIET_LOAD = "0.10 0.10 0.10 1/100 1\n";
+
+const quietLoad = (root) => ({ CEZAR_LOADAVG_FILE: join(root, "loadavg"), CEZAR_PSI_FILE: "/nonexistent" });
+
 function scoped(root, env = {}) {
-  return spawnSync("bash", ["vito/cezar/cezar-gate.sh", "scoped"], { cwd: root, encoding: "utf8", env: { ...cleanEnv(), CEZAR_GATE_TMP: join(root, "gate-scratch"), CEZAR_GATE_TMP_RESOLVED: "", ...env } });
+  return spawnSync("bash", ["vito/cezar/cezar-gate.sh", "scoped"], { cwd: root, encoding: "utf8", env: { ...cleanEnv(), CEZAR_GATE_TMP: join(root, "gate-scratch"), CEZAR_GATE_TMP_RESOLVED: "", ...quietLoad(root), ...env } });
 }
 
 function fullDisk(root) {
@@ -193,7 +198,7 @@ const WHOLE_LIST = 'if [ "$1" = --list ]; then echo suite; echo health; exit 0; 
 
 function wholetree(root, env = {}) {
   writeFileSync(join(root, ".github/scripts/verify-local.sh"), WHOLE_LIST);
-  return spawnSync("bash", ["vito/cezar/cezar-gate.sh", "wholetree"], { cwd: root, encoding: "utf8", env: { ...cleanEnv(), CEZAR_GATE_TMP: join(root, "gate-scratch"), CEZAR_GATE_TMP_RESOLVED: "", PATH: `${join(root, "bin")}:${process.env.PATH}`, ...env } });
+  return spawnSync("bash", ["vito/cezar/cezar-gate.sh", "wholetree"], { cwd: root, encoding: "utf8", env: { ...cleanEnv(), CEZAR_GATE_TMP: join(root, "gate-scratch"), CEZAR_GATE_TMP_RESOLVED: "", ...quietLoad(root), PATH: `${join(root, "bin")}:${process.env.PATH}`, ...env } });
 }
 
 function npmStub(root, body) {
