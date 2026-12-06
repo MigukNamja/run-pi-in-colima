@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -121,10 +121,26 @@ test("canary: a run with the orphan check disabled fails, so a silenced check ca
   assert.equal(on.status, 0, on.stderr);
 });
 
+const pollWhile = (cond, tries, step = 0.02) => `i=0; while [ "$i" -lt ${tries} ] && ${cond}; do sleep ${step}; i=$((i + 1)); done`;
+
 test("an orphan with no environment and no live parent is attributed to the one test alive when it started", () => {
+  const base = mkdtempSync(join(tmpdir(), "supervisor-sole-"));
+  const stamp = join(base, "orphan.pid");
   const env = { ...process.env, SUITE_ORPHAN_BASELINE: "", SUITE_TEST_FILE: "/clone/guards/sole.test.mjs" };
-  const r = spawnSync("python3", [SUPERVISOR, "sh", "-c", "(env -i sleep 1 &); sleep 0.4; exit 0"], { encoding: "utf8", timeout: 60000, env });
-  assert.match(r.stderr, /ORPHAN pid=\d+ .*test=\/clone\/guards\/sole\.test\.mjs/);
+  const alive = `kill -0 "$(cat "${stamp}")" 2>/dev/null`;
+  const pidWritten = pollWhile(`[ ! -s "${stamp}" ]`, 250);
+  const sweepHold = pollWhile(alive, 10, 0.05);
+  const cmd = [`env -i sleep 5 & echo $! > "${stamp}"`, pidWritten, sweepHold, "exit 0"].join("; ");
+  try {
+    const r = spawnSync("python3", [SUPERVISOR, "sh", "-c", cmd], { encoding: "utf8", timeout: 60000, env });
+    assert.match(r.stderr, /ORPHAN pid=\d+ .*test=\/clone\/guards\/sole\.test\.mjs/, r.stderr);
+  } finally {
+    const orphan = Number(readFileSync(stamp, "utf8").trim());
+    if (Number.isInteger(orphan) && orphan > 0) {
+      try { process.kill(orphan, "SIGKILL"); } catch {}
+    }
+    rmSync(base, { recursive: true, force: true });
+  }
 });
 
 test("a run reports every baseline entry that produced no orphan and still exits by the orphans alone", () => {
