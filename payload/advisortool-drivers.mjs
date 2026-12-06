@@ -1,8 +1,9 @@
 /**
  * pi/event/command drivers for the advisortool family: registered() (the
- * extension registered against a recording pi), callTool, the
- * before_agent_start section pump, commandContext (the ui.select/notify
- * recorder), runCommand, the session_start pump, and withSessionDir.
+ * extension registered against a recording pi, usage entries included),
+ * callTool, the before_agent_start section pump, commandContext (the
+ * ui.select/notify recorder), runCommand, the session_start pump, and
+ * withSessionDir.
  */
 
 import { join } from "node:path";
@@ -17,6 +18,7 @@ export const registered = async (piOverrides = {}) => {
 	const commands = new Map();
 	const events = [];
 	const calls = { models: [], thinking: [], tools: [] };
+	const usage = [];
 	let active = [...(piOverrides.active ?? [])];
 	const pi = {
 		registerTool: (definition) => tools.push(definition),
@@ -33,9 +35,10 @@ export const registered = async (piOverrides = {}) => {
 			return switched;
 		},
 		setThinkingLevel: (level) => calls.thinking.push(level),
+		appendUsage: piOverrides.appendUsage ?? ((record) => usage.push(record)),
 	};
 	m.default(pi);
-	return { tools, commands, events, pi, calls, m };
+	return { tools, commands, events, pi, calls, usage, m };
 };
 
 export const callTool = async (tool, params, ctx) => tool.execute("call-1", params, undefined, undefined, ctx);
