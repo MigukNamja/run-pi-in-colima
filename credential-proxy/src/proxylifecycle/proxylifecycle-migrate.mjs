@@ -89,13 +89,11 @@ function scopedEnvLines(envText, envKeyNames) {
   const sourceComments = envText.split("\n").filter((l) => !l.trim() || l.trim().startsWith("#")).length;
   const keptComments = lines.join("\n").split("\n").filter((l) => !l.trim() || l.trim().startsWith("#")).length;
   assert(sourceComments === keptComments, "comment and blank lines survive the scoping");
-  assert(
-    lines.every((line) => {
-      const eq = line.trim().indexOf("=");
-      return eq <= 0 || !envKeyNames.includes(line.trim().slice(0, eq).trim());
-    }),
-    "no scoped-away key name survives a surviving line",
-  );
+  const scopedAwaySurvivors = lines.filter((line) => {
+    const eq = line.trim().indexOf("=");
+    return eq > 0 && envKeyNames.includes(line.trim().slice(0, eq).trim());
+  });
+  assert(scopedAwaySurvivors.length === 0, "no scoped-away key name survives a surviving line");
   return lines;
 }
 
@@ -151,12 +149,11 @@ export function migrate(opts = {}) {
   if (ctx.dryRun) return plan;
   writeMigration({ storeDir: ctx.storeDir, store, keys, updatedKeys, fresh, envPath: ctx.envPath, modelsPath: ctx.modelsPath, proxiedModels, envText: ctx.envText, scopedLines });
   assert(existsSync(ctx.storeFile), "a non-dry-run migrate leaves the provider store on disk");
-  assert(
-    readFileSync(ctx.envPath, "utf8").split("\n").every((line) => {
-      const eq = line.trim().indexOf("=");
-      return eq <= 0 || !storeEnvKeyNames(store).includes(line.trim().slice(0, eq).trim());
-    }),
-    "the written env file carries none of the store's key names",
-  );
+  const writtenKeyNames = storeEnvKeyNames(store);
+  const scopedAwayWritten = readFileSync(ctx.envPath, "utf8").split("\n").filter((line) => {
+    const eq = line.trim().indexOf("=");
+    return eq > 0 && writtenKeyNames.includes(line.trim().slice(0, eq).trim());
+  });
+  assert(scopedAwayWritten.length === 0, "the written env file carries none of the store's key names");
   return plan;
 }
