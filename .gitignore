@@ -63,3 +63,14 @@ bin/lib/image/pimirrorlib/stampvalues.sh
 
 # Stray agent logs at the root must not reach the push planner (#1174).
 /*.log
+
+# Process crash dumps (#1398): the sandbox's core_pattern is the bare name
+# `core` with unlimited size, so any core signal drops a full memory image
+# into the working directory — and cezar's autosave stages with `git add -A`,
+# making the ignore file the only layer that can refuse it. Slashless, so a
+# dump at any depth is caught; core.[0-9]* covers a core_pattern of
+# core.%p. The negation is required, not decorative: slashless `core` would
+# also hide a source directory named core (src/core/ is common enough).
+core
+core.[0-9]*
+!core/
