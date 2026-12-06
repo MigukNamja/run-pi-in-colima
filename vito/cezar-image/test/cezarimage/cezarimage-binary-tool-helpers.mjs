@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { scratchDir } from "../../../../harness/lib/tmpsweep.mjs";
@@ -31,22 +31,46 @@ const CURL = [
 
 const UNAME = 'case "$*" in -s) echo Linux ;; -m) echo "$FAKE_MACHINE" ;; *) echo "Linux $FAKE_MACHINE" ;; esac';
 
+const HOST_PATH = process.env.PATH ?? "";
+const HASHERS = ["sha256sum", "shasum"];
+const REQUIRED = ["awk", "cp", "dirname", "grep", "install", "mkdir", "mktemp", "rm"];
+const SYSTEM_TOOLS = [...REQUIRED, ...HASHERS, "tar"];
+const RESOLVED = new Map();
+
+function resolveTool(name) {
+  if (!RESOLVED.has(name)) {
+    const found = spawnSync("sh", ["-c", 'command -v "$1"', "sh", name], { encoding: "utf8", env: { PATH: HOST_PATH } }).stdout.trim();
+    RESOLVED.set(name, found.startsWith("/") ? found : null);
+  }
+  return RESOLVED.get(name);
+}
+
+function sysBin(base) {
+  const dir = join(base, "sys");
+  mkdirSync(dir);
+  for (const name of SYSTEM_TOOLS) {
+    const found = resolveTool(name);
+    if (found) symlinkSync(found, join(dir, name));
+  }
+  const missing = REQUIRED.filter((name) => !existsSync(join(dir, name)));
+  if (!HASHERS.some((name) => existsSync(join(dir, name)))) missing.push(HASHERS.join(" or "));
+  if (missing.length) throw new Error(`${missing.join(", ")} did not resolve on this host, so the fixture would run the install without the tools it calls`);
+  return dir;
+}
+
 export function makeFixture({ machine = "x86_64", payload = PAYLOAD, row = null } = {}) {
   const base = scratchDir("cezarimage-binary-", { cleanup: true });
   const bin = join(base, "stubs");
   const bindir = join(base, "bindir");
-  const decoy = join(base, "decoy");
   mkdirSync(bin);
   mkdirSync(bindir);
-  mkdirSync(decoy);
   const asset = join(base, "asset");
   const curlLog = join(base, "curl.log");
   writeFileSync(asset, payload);
   stub(bin, "curl", CURL);
   stub(bin, "uname", UNAME);
-  stub(decoy, "zanity", 'echo "zanity 0.0.0"');
   writeFileSync(join(base, "tools.list"), `${row ?? binaryRow(digestOf(payload))}\n`);
-  return { base, bin, bindir, decoy, asset, curlLog, machine, env: { CURL_LOG: curlLog, ASSET_FILE: asset, FAKE_MACHINE: machine } };
+  return { base, bin, bindir, sys: sysBin(base), asset, curlLog, machine, env: { CURL_LOG: curlLog, ASSET_FILE: asset, FAKE_MACHINE: machine } };
 }
 
 export function addTool(fx, name, version) {
@@ -65,7 +89,7 @@ export function runTools(fx, step = "install") {
   for (const k of Object.keys(clean)) if (/proxy/i.test(k)) delete clean[k];
   const r = spawnSync("/bin/bash", ["-c", DRIVER, "bash", ROOT, join(fx.base, "tools.list"), step], {
     encoding: "utf8",
-    env: { ...clean, PATH: `${fx.bin}:${fx.bindir}:${fx.decoy}:${clean.PATH}`, CEZAR_BIN_DIR: fx.bindir, HOME: fx.base, ...fx.env },
+    env: { ...clean, PATH: `${fx.bin}:${fx.bindir}:${fx.sys}`, CEZAR_BIN_DIR: fx.bindir, HOME: fx.base, ...fx.env },
   });
   if (r.status === null) throw new Error("the tool run died on a signal, so its output cannot be trusted");
   return { status: r.status, out: r.stdout ?? "", err: r.stderr ?? "" };
