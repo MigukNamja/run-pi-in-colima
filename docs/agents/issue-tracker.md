@@ -54,6 +54,10 @@ An issue is closed only when its work is reachable from `main`. The AFK launcher
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
+### The stranded-branch check (#1385)
+
+The three closers above all key off a commit reaching the host branch, so a `cez/*` branch whose `#<n>:` work never reached `main` is invisible to them: its ticket looks unworked and the queue picks it again from `main`. `.github/scripts/stranded-branch-check.mjs` names that work instead of losing it. It scans local `cez/*` branches for `#<n>:` commits unreachable from `origin/main`, and calls a branch stranded when its run is demonstrably not alive — the cockpit's run registry (`.ai/cezar/runs.json`, overridable with `--registry`) names the run `done` or `cancelled` — or, when liveness cannot be determined, its tip is older than `--threshold` hours (default 24); a branch whose run may still be alive is never named. Each stranded finding relabels its ticket `ready-for-human` and posts one handoff comment naming the branch, its tip and the idle duration (the #873 pattern; the `stranded-branch-check: <branch>` marker line in the comment keeps it idempotent across nights), then leaves the branch untouched. It never deletes or force-pushes a branch, never opens a PR, never closes an issue, and fails soft on tracker errors. Documented invocation for the daily schedule (the Cezar automation is registered in the cockpit, after the command lands): `node .github/scripts/stranded-branch-check.mjs --dry-run` — same findings, zero tracker writes.
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
