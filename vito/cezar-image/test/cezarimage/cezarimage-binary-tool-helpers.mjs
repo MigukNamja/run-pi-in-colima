@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { scratchDir } from "../../../../harness/lib/tmpsweep.mjs";
@@ -31,19 +31,33 @@ const CURL = [
 
 const UNAME = 'case "$*" in -s) echo Linux ;; -m) echo "$FAKE_MACHINE" ;; *) echo "Linux $FAKE_MACHINE" ;; esac';
 
+const SYSTEM = ["grep", "awk", "sed", "cat", "cp", "dirname", "basename", "mkdir", "rm", "mktemp", "install", "sha256sum", "shasum", "tar"];
+
+function isolatedSysbin(base) {
+  const dir = join(base, "sys");
+  mkdirSync(dir, { recursive: true });
+  for (const name of SYSTEM) {
+    const r = spawnSync("sh", ["-c", `command -v ${name}`], { encoding: "utf8" });
+    const found = r.stdout.trim();
+    if (found.startsWith("/")) symlinkSync(found, join(dir, name));
+  }
+  return dir;
+}
+
 export function makeFixture({ machine = "x86_64", payload = PAYLOAD, row = null } = {}) {
   const base = scratchDir("cezarimage-binary-", { cleanup: true });
   const bin = join(base, "stubs");
   const bindir = join(base, "bindir");
   mkdirSync(bin);
   mkdirSync(bindir);
+  const sys = isolatedSysbin(base);
   const asset = join(base, "asset");
   const curlLog = join(base, "curl.log");
   writeFileSync(asset, payload);
   stub(bin, "curl", CURL);
   stub(bin, "uname", UNAME);
   writeFileSync(join(base, "tools.list"), `${row ?? binaryRow(digestOf(payload))}\n`);
-  return { base, bin, bindir, asset, curlLog, machine, env: { CURL_LOG: curlLog, ASSET_FILE: asset, FAKE_MACHINE: machine } };
+  return { base, bin, bindir, sys, asset, curlLog, machine, env: { CURL_LOG: curlLog, ASSET_FILE: asset, FAKE_MACHINE: machine } };
 }
 
 export function addTool(fx, name, version) {
@@ -62,7 +76,7 @@ export function runTools(fx, step = "install") {
   for (const k of Object.keys(clean)) if (/proxy/i.test(k)) delete clean[k];
   const r = spawnSync("/bin/bash", ["-c", DRIVER, "bash", ROOT, join(fx.base, "tools.list"), step], {
     encoding: "utf8",
-    env: { ...clean, PATH: `${fx.bin}:${fx.bindir}:${clean.PATH}`, CEZAR_BIN_DIR: fx.bindir, HOME: fx.base, ...fx.env },
+    env: { ...clean, PATH: `${fx.bin}:${fx.bindir}:${fx.sys}`, CEZAR_BIN_DIR: fx.bindir, HOME: fx.base, ...fx.env },
   });
   if (r.status === null) throw new Error("the tool run died on a signal, so its output cannot be trusted");
   return { status: r.status, out: r.stdout ?? "", err: r.stderr ?? "" };

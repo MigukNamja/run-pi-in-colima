@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { statSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { addTool, binaryRow, digestOf, fetchedUrls, installed, installedIs, makeFixture, PAYLOAD, runTools } from "./cezarimage-binary-tool-helpers.mjs";
 
 const URL_X64 = "https://github.com/benomahony/zanity/releases/download/v0.7.1/zanity-linux-x86_64";
@@ -67,6 +69,29 @@ test("the census passes only for a zanity that reports the pinned version", () =
   const missing = runTools(absent, "census");
   assert.equal(missing.status, 1);
   assert.match(missing.err, /census: zanity is missing from the image/);
+});
+
+test("the fixture PATH never inherits the host's: a poisoned host zanity is invisible", () => {
+  const poison = mkdtempSync(join(tmpdir(), "zanity-poison-"));
+  const fake = join(poison, "zanity");
+  writeFileSync(fake, '#!/bin/sh\necho "zanity 0.7.1"\n');
+  chmodSync(fake, 0o755);
+  const saved = process.env.PATH;
+  process.env.PATH = `${poison}:${saved}`;
+  try {
+    const fx = makeFixture();
+    const r = runTools(fx);
+    assert.equal(r.status, 0, r.err);
+    assert.deepEqual(fetchedUrls(fx), [URL_X64], "install must fetch even with a zanity on the host PATH");
+
+    const censusFx = makeFixture();
+    const census = runTools(censusFx, "census");
+    assert.equal(census.status, 1);
+    assert.match(census.err, /census: zanity is missing from the image/);
+  } finally {
+    process.env.PATH = saved;
+    rmSync(poison, { recursive: true, force: true });
+  }
 });
 
 test("each host uses its own pinned digest, not the other arch's", () => {
