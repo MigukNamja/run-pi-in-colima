@@ -47,6 +47,9 @@
       "check": {
         "loc_per_fn": 11
       },
+      "child": {
+        "loc_per_fn": 8
+      },
       "clean": {
         "loc_per_fn": 13
       },
@@ -74,6 +77,9 @@
       "drift": {
         "loc_per_fn": 19
       },
+      "env": {
+        "loc_per_fn": 10
+      },
       "envcheck": {
         "loc": 10
       },
@@ -91,6 +97,9 @@
       },
       "health": {
         "loc_per_fn": 15
+      },
+      "healthprobe": {
+        "loc_per_fn": 9
       },
       "herdrrelease": {
         "loc_per_fn": 12
@@ -149,6 +158,9 @@
       "modelsrender": {
         "loc_per_fn": 23
       },
+      "modelsup": {
+        "loc_per_fn": 61
+      },
       "nodedeps": {
         "loc_per_fn": 11
       },
@@ -180,6 +192,9 @@
         "loc_per_fn": 17
       },
       "platform": {
+        "loc_per_fn": 8
+      },
+      "policy": {
         "loc_per_fn": 8
       },
       "preflight": {
@@ -281,6 +296,9 @@
       "stamp": {
         "loc_per_fn": 14
       },
+      "state": {
+        "loc_per_fn": 11
+      },
       "statsize": {
         "loc_per_fn": 7
       },
@@ -292,6 +310,9 @@
       },
       "summary": {
         "loc_per_fn": 18
+      },
+      "supervise": {
+        "loc_per_fn": 9
       },
       "tracker": {
         "loc_per_fn": 14

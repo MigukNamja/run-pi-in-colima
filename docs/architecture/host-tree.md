@@ -19,6 +19,8 @@ The surface is held in lockstep by the coverage census: `guards/libcoveragemap.t
 | `bin/tui-secrets-probe.sh` | Probes a launched TUI container for banned credential names, sidecar reach and an egress log line (#1016); the live form of the shimmed suite. |
 | `bin/worktree-rm.sh` | The explicit removal of a worktree: unlocks it, then removes it; nothing else removes a locked worktree. |
 | `bin/lib/gitshim` | A `git` shim the launchers put on PATH for the sandcastle run only: it upgrades sandcastle's single-force `worktree remove` to a double force so its own cleanup works on locked worktrees. |
+| `bin/modelsup.sh` | The local-model-server supervisor (#1355): three-state preflight (adopt a hand-run instance, hold a port conflict without counting a crash, or spawn), readiness grace separate from liveness, kill on liveness only, a persisted failure ledger with a 10-minute healthy reset, notify-once give-up and recovery, TERM forwarding with KILL escalation, and an output cap. The entry sources the topic modules in `bin/lib/modelsuplib` (env, state, healthprobe, policy, child, supervise). | invoked as `bin/modelsup.sh <service>` under launchd (companion #1356 owns the plists) | [`bin/lib/test/modelsup/modelsup-preflight.test.mjs`](../../bin/lib/test/modelsup/modelsup-preflight.test.mjs) and its siblings `modelsup-lifecycle`, `modelsup-giveup`, `modelsup-restart` |
+| `bin/lib/modelsuplib` | The supervisor's topic modules: environment loading and validation, the state-file ledger, the health probe, the give-up/reset policy, the child lifecycle, and the supervise cycle. | sourced by `bin/modelsup.sh` | [`bin/lib/test/modelsup/modelsup-preflight.test.mjs`](../../bin/lib/test/modelsup/modelsup-preflight.test.mjs) and its siblings |
 
 ## The launch gates
 

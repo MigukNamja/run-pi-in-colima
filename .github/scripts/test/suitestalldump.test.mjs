@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cleanFixtureEnv } from "../suiteclone.mjs";
@@ -10,7 +10,7 @@ import { guardNodeOptions } from "../suite-guard.mjs";
 const HANG = `import { test } from "node:test";
 import { spawn } from "node:child_process";
 test("hangs on a sleeper", async () => {
-  const sleeper = spawn(process.execPath, ["-e", "setTimeout(()=>{},6000)"]);
+  const sleeper = spawn(process.execPath, ["-e", "setTimeout(()=>{},30000)"]);
   sleeper.on("error", () => {});
   await new Promise((r) => setTimeout(r, 30000));
 });
@@ -27,9 +27,11 @@ test("a file killed by the deadline leaves its process tree in the suite log bef
   const dir = mkdtempSync(join(tmpdir(), "suite-stalldump-"));
   try {
     writeFileSync(join(dir, "hang.test.mjs"), HANG);
-    const r = runFixture(dir, "hang.test.mjs", { SUITE_STALLDUMP_MS: "1000", SUITE_TEST_TIMEOUT_MS: "15000" });
-    assert.match(r.stdout, /suite-stalldump: hang\.test\.mjs .* still running after 1s/);
-    assert.match(r.stdout, /suite-stalldump: process tree:\n#\s+pid \d+ up \S+ .*setTimeout/);
+    mkdirSync(join(dir, "tel"));
+    const r = runFixture(dir, "hang.test.mjs", { SUITE_STALLDUMP_MS: "1000", SUITE_TELEMETRY_DIR: join(dir, "tel"), SUITE_TEST_TIMEOUT_MS: "10000" });
+    const log = readFileSync(join(dir, "tel", "stalldump.log"), "utf8");
+    assert.match(log, /suite-stalldump: hang\.test\.mjs .* still running after 1s/);
+    assert.match(log, /suite-stalldump: process tree:\n\s+pid \d+ up \S+ .*setTimeout/);
     assert.match(r.stdout, /testTimeoutFailure/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
