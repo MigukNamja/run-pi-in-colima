@@ -87,31 +87,6 @@ const DENYLIST = [
 
 const ALLOWANCES = [
   {
-    file: "bin/lib/slice/tpl/hold.sh.tpl",
-    match: "timeout 6 ts-trial teardown",
-    why: "container-side image build: the Dockerfile RUN executes inside the Linux image, where GNU timeout exists by construction — never on the macOS host",
-  },
-  {
-    file: "bin/lib/slice/tpl/entrypoint.sh.tpl",
-    match: "if timeout 15 tailscale",
-    why: "container-side entrypoint: executes inside the Linux image (GNU coreutils baked), never on the macOS host",
-  },
-  {
-    file: "harness/fixtures/templates/Dockerfile.golden",
-    match: "timeout 6 ts-trial teardown",
-    why: "byte-pin of the rendered Dockerfile template (regeneration parity) — mirrors the container-side tpl allowance",
-  },
-  {
-    file: "harness/fixtures/templates/entrypoint.sh.golden",
-    match: "if timeout 15 tailscale",
-    why: "byte-pin of the rendered entrypoint template — mirrors the container-side tpl allowance",
-  },
-  {
-    file: "bin/lib/slice/tpl/test/holdscript.test.mjs",
-    match: "/timeout 6 ts-trial teardown",
-    why: "the assertion PINS the container-side tpl's bounded teardown — it matches template text, it invokes nothing",
-  },
-  {
     file: "bin/lib/image/interactivebuild.sh",
     match: "owner=$(stat -c %U /home/agent/.pi/agent/extensions",
     why: "container-side smoke (docker run sh -c): runs inside the Linux image, GNU stat guaranteed",
@@ -232,7 +207,7 @@ test("the guard is not vacuous — every denylist row fires on its canonical vio
       "setsid",
       ['return `setsid bash -c ${shq(script)} </dev/null & lpid=$!; rc=0; wait $lpid || rc=$?; kill -- -$lpid 2>/dev/null || true; exit $rc`;'],
     ],
-    ["timeout(1)", ['if timeout 15 tailscale --socket "$TS_DIR/tailscaled.sock" up; then']],
+    ["timeout(1)", ['if timeout 15 somecommand --socket "$SOCK" up; then']],
     ["readlink -f", ['HERE="$(readlink -f "$0")"']],
     ["stat -c", ["owner=$(stat -c %U /home/agent/.pi/agent/extensions 2>/dev/null)"]],
     ["date -d", ["day=$(date -d yesterday +%F)"]],

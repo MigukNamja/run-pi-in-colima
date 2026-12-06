@@ -21,8 +21,13 @@ function listed(root, flag) {
   return r.status === 0 ? r.stdout.split("\0").filter(Boolean) : [];
 }
 
+function deleted(root) {
+  const r = spawnSync("git", ["diff", "--no-ext-diff", "--no-renames", "-z", "--name-only", "--diff-filter=D", "HEAD"], { cwd: root, encoding: "utf8" });
+  return r.status === 0 ? r.stdout.split("\0").filter(Boolean) : [];
+}
+
 function overlayWorkingTree(root, dir) {
-  for (const rel of listed(root, "-d")) rmSync(join(dir, rel), { force: true });
+  for (const rel of [...listed(root, "-d"), ...deleted(root)]) rmSync(join(dir, rel), { force: true, recursive: true });
   for (const rel of [...listed(root, "-m"), ...listed(root, "-o")]) {
     const src = join(root, rel);
     if (!existsSync(src) || !lstatSync(src).isFile()) continue;
