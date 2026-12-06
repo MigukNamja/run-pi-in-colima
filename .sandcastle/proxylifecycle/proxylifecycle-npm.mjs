@@ -1,3 +1,4 @@
+import assert from "node:assert";
 import { GITHUB_PEM_PATH, SYSTEM_CA_FILE } from "./proxylifecycle-github.mjs";
 import { NETWORK_ALIAS } from "./proxylifecycle-shared.mjs";
 
@@ -6,16 +7,21 @@ export const NPM_TLS_PORT = 8444;
 const DEFAULT_UPSTREAM = { host: "registry.npmjs.org", port: "443", caFile: SYSTEM_CA_FILE, tlsPort: NPM_TLS_PORT, pemPath: GITHUB_PEM_PATH };
 
 export function npmClientEnv(caFile, alias = NETWORK_ALIAS) {
-  return {
+  assert(typeof caFile === "string" && caFile.length > 0, "the npm client needs a real CA bundle path");
+  const env = {
     npm_config_registry: `https://${alias}:${NPM_TLS_PORT}/`,
     NODE_EXTRA_CA_CERTS: caFile,
     npm_config_cafile: caFile,
   };
+  assert(env.npm_config_registry.includes(`${alias}:${NPM_TLS_PORT}`), "the npm registry routes through the alias and its TLS port");
+  assert(env.NODE_EXTRA_CA_CERTS === caFile && env.npm_config_cafile === caFile, "node and npm both trust the same CA bundle");
+  return env;
 }
 
 export function npmConfigLines(route = {}) {
+  assert(typeof route === "object" && route !== null, "the npm route overrides arrive as an object");
   const u = { ...DEFAULT_UPSTREAM, ...route };
-  return [
+  const lines = [
     "",
     "frontend npm",
     `  bind *:${u.tlsPort} ssl crt ${u.pemPath}`,
@@ -34,4 +40,7 @@ export function npmConfigLines(route = {}) {
     `  http-request set-header Host ${u.host}`,
     `  server upstream ${u.host}:${u.port} ssl verify required ca-file ${u.caFile} sni str(${u.host})`,
   ];
+  assert(lines.includes("frontend npm") && lines.includes("backend npm_registry"), "the generated config declares both the npm frontend and its backend");
+  assert(lines.some((l) => l.includes(`server upstream ${u.host}:${u.port}`)), "the npm backend dials the routed upstream host and port");
+  return lines;
 }

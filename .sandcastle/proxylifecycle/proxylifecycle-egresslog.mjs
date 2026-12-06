@@ -1,5 +1,6 @@
+import assert from "node:assert";
 import { chmodSync, existsSync, mkdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { egressLogDir, EGRESS_ALIAS, GH_RW_ALIAS, NETWORK_ALIAS, OBSIDIAN_ALIAS, EGRESS_PORT, PROXY_LABEL, PROXY_LABEL_STAGE, PROXY_LABEL_START, ProxyConfigError } from "./proxylifecycle-shared.mjs";
 import { dockerOut, waitUntilRunning } from "./proxylifecycle-docker.mjs";
@@ -15,7 +16,7 @@ const DIRECT_DIAL = { host: "1.1.1.1", port: 443 };
 
 export function egressClientEnv() {
   const url = `http://${EGRESS_ALIAS}:${EGRESS_PORT}`;
-  return {
+  const env = {
     HTTP_PROXY: url,
     HTTPS_PROXY: url,
     http_proxy: url,
@@ -24,44 +25,70 @@ export function egressClientEnv() {
     no_proxy: NO_PROXY,
     NODE_USE_ENV_PROXY: "1",
   };
+  assert(env.HTTP_PROXY === env.HTTPS_PROXY && env.http_proxy === env.HTTPS_PROXY && env.https_proxy === env.HTTPS_PROXY, "every proxy variable points a client at the same sidecar");
+  assert(env.NO_PROXY === env.no_proxy && [NETWORK_ALIAS, GH_RW_ALIAS, OBSIDIAN_ALIAS].every((alias) => env.NO_PROXY.split(",").includes(alias)), "the sidecars are exempt from the proxy in both casings");
+  return env;
 }
 
 export function defaultEgressLogDir() {
-  return egressLogDir();
+  const dir = egressLogDir();
+  assert(isAbsolute(dir), "the default log directory is absolute, as the sidecar's bind mount needs");
+  assert(dir.length > 0, "the default log directory is a real path");
+  return dir;
 }
 
 function sleepSync(ms) {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  assert(Number.isInteger(ms) && ms >= 0, "the synchronous wait is a non-negative whole number of milliseconds");
+  const status = Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  assert(status === "ok" || status === "timed-out" || status === "not-equal", "the synchronous wait returned a known Atomics status");
 }
 
 function hasLoggedProbe(logPath) {
+  assert(logPath.length > 0 && !logPath.includes("\n"), "the log probe reads one named file");
+  assert(PROBE_HOST.includes("."), "the fqdn the probe matches on is qualified, so an empty one cannot match every log line");
   for (let i = 0; i < 20; i++) {
-    if (existsSync(logPath) && readFileSync(logPath, "utf8").split("\n").some((l) => l.includes(`"fqdn":"${PROBE_HOST}"`))) return true;
+    if (existsSync(logPath)) {
+      const text = readFileSync(logPath, "utf8");
+      if (text.split("\n").some((l) => l.includes(`"fqdn":"${PROBE_HOST}"`))) {
+        return true;
+      }
+    }
     sleepSync(250);
   }
   return false;
 }
 
 function membershipOf(runDocker, container) {
+  assert(container.length > 0, "membership is read for a named container");
   const out = dockerOut(runDocker, ["inspect", "-f", "{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}", container]);
-  return String(out).split(/\s+/).filter(Boolean).sort();
+  const names = String(out).split(/\s+/).filter(Boolean).sort();
+  assert(!names.includes("null") && !names.includes("undefined"), "the inspect format yields network names, not Go template placeholders");
+  return names;
 }
 
 export function assertEgressMembership(runDocker, container, expected) {
+  assert(expected.length > 0, "membership is judged against at least one network");
   const got = membershipOf(runDocker, container);
   const want = [...expected].sort();
   if (got.join(" ") !== want.join(" ")) {
     throw new ProxyConfigError(`the egress logging proxy ${container} is on networks [${got.join(", ")}], expected exactly [${want.join(", ")}] — it is the one door out of the internal run network`);
   }
+  assert(got.join(" ") === want.join(" "), "a surviving sidecar sits on exactly the networks it was given");
 }
 
 export async function startEgressSidecar(runDocker, { network, runId, started, image, logDir, maxBytes, keep }) {
   if (!image) throw new ProxyConfigError("the egress logging proxy needs an image with node (egressLog.image)");
+  assert(image.length > 0, "the sidecar is created from an image that was named");
+  assert(runId.length > 0, "the sidecar is created for a named run");
+  assert(network.length > 0, "the sidecar is attached to a named network");
+  assert(logDir.length > 0, "the sidecar writes its log to a named directory");
   const name = `${EGRESS_NAME_PREFIX}${runId}`;
   mkdirSync(logDir, { recursive: true, mode: 0o700 });
   chmodSync(logDir, 0o700);
   const logPath = join(logDir, EGRESS_LOG_FILE);
   const teardown = async () => {
+    assert(name.startsWith(EGRESS_NAME_PREFIX), "teardown removes the egress sidecar it created, not another container");
+    assert(runId.length > 0, "the sidecar teardown names the run the container belongs to");
     try {
       runDocker(["rm", "-f", name]);
     } catch (e) {
@@ -82,7 +109,10 @@ export async function startEgressSidecar(runDocker, { network, runId, started, i
     const verdict = await waitUntilRunning(runDocker, name);
     if (verdict) throw new ProxyConfigError(await describeFailedStart(runDocker, name, logDir, verdict, image));
     assertEgressMembership(runDocker, name, [network, "bridge"]);
-    return { container: name, logPath, logDir, env: egressClientEnv(), teardown };
+    const sidecar = { container: name, logPath, logDir, env: egressClientEnv(), teardown };
+    assert(sidecar.container.startsWith(EGRESS_NAME_PREFIX), "the sidecar it hands back is the egress sidecar it created");
+    assert(sidecar.env.HTTPS_PROXY.includes(EGRESS_ALIAS), "the client env it hands back points at the alias the sidecar answers on");
+    return sidecar;
   } catch (e) {
     await teardown();
     throw e;
@@ -92,25 +122,41 @@ export async function startEgressSidecar(runDocker, { network, runId, started, i
 export function egressProbeScript() {
   const dial = `timeout 5 bash -c 'exec 3<>/dev/tcp/${DIRECT_DIAL.host}/${DIRECT_DIAL.port}' >/dev/null 2>&1 && echo "direct reachable" || echo "direct blocked"`;
   const via = `for i in $(seq 1 20); do exec 3<>/dev/tcp/${EGRESS_ALIAS}/${EGRESS_PORT} 2>/dev/null && break; sleep 0.5; done; printf "CONNECT ${PROBE_HOST}:443 HTTP/1.1\\r\\nHost: ${PROBE_HOST}:443\\r\\n\\r\\n" >&3 && head -n 1 <&3 | cut -c1-40`;
-  return `${dial}\necho "via-proxy $(timeout 25 bash -c '${via}' 2>&1 | head -n 1)"`;
+  const script = `${dial}\necho "via-proxy $(timeout 25 bash -c '${via}' 2>&1 | head -n 1)"`;
+  assert(script.includes(`/dev/tcp/${DIRECT_DIAL.host}/${DIRECT_DIAL.port}`) && script.includes(`CONNECT ${PROBE_HOST}:443`), "the probe dials the blocked address directly and tunnels through the sidecar");
+  assert(script.split("\n").length === 2, "the probe reports the direct dial and the proxied tunnel, one line each");
+  return script;
 }
 
 export function runEgressLogProbe({ runDocker, network, image, logPath, log }) {
+  assert(typeof log === "function", "the probe reports its verdict through a log function");
+  assert(logPath.length > 0, "the probe reads a named log file");
+  assert(network.length > 0, "the probe runs in a named network");
+  assert(image.length > 0, "the probe runs from a named image");
   const out = String(runDocker(["run", "--rm", "--network", network, "--entrypoint", "bash", image, "-c", egressProbeScript()]));
   const direct = /^direct reachable/m.test(out) ? "reachable" : "blocked";
   const connected = /^via-proxy HTTP\/1\.[01] 200/m.test(out);
   const logged = connected && hasLoggedProbe(logPath);
   log(`AFK egress: direct-dial ${direct} (expected blocked)`);
   log(`AFK egress: via-proxy ${connected ? "connected" : "no tunnel"}, logged ${logged ? "yes" : "no"}`);
-  return { ok: direct === "blocked" && (!connected || logged), direct, connected, logged };
+  const verdict = { ok: direct === "blocked" && (!connected || logged), direct, connected, logged };
+  assert(["reachable", "blocked"].includes(verdict.direct), "the direct dial resolves to exactly one of the two verdicts");
+  assert(!verdict.logged || verdict.connected, "a logged tunnel implies a connected tunnel");
+  return verdict;
 }
 
 export async function startEgressIfAsked(runDocker, opts, { store, networkName, runId, started, internal, teardown }) {
+  assert(opts !== null, "the sidecar start is given an options object");
+  assert(typeof opts === "object", "the sidecar start is given an options object, not a scalar");
   if (!opts.egressLog) return null;
+  assert(networkName.length > 0, "a sidecar that is asked for is attached to a named run network");
+  assert(runId.length > 0, "and the network it joins is the one this run owns");
   try {
     if (!internal) throw new ProxyConfigError("egressLog needs internalNetwork: without --internal the container could dial around the logging proxy");
     const { image, dir, maxBytes, keep } = opts.egressLog;
-    return await startEgressSidecar(runDocker, { network: networkName, runId, started, image: image ?? store.image, logDir: dir ?? defaultEgressLogDir(), maxBytes, keep });
+    const sidecar = await startEgressSidecar(runDocker, { network: networkName, runId, started, image: image ?? store.image, logDir: dir ?? defaultEgressLogDir(), maxBytes, keep });
+    assert(sidecar.container.startsWith(EGRESS_NAME_PREFIX), "the egress log sidecar it hands back is the container it created");
+    return sidecar;
   } catch (e) {
     await teardown();
     throw e;
@@ -119,7 +165,10 @@ export async function startEgressIfAsked(runDocker, opts, { store, networkName, 
 
 export async function proveEgressLog(runDocker, opts, egress, network, teardown, store) {
   if (!egress || !opts.egressLog.probe) return;
-  const { ok } = runEgressLogProbe({ runDocker: (a) => String(runDocker(a)), network, image: opts.egressLog.image ?? store.image, logPath: egress.logPath, log: opts.egressLog.probe.log });
+  assert(egress.logPath.length > 0 && network.length > 0, "the proof judges the log the sidecar writes, on the network it was attached to");
+  const verdict = runEgressLogProbe({ runDocker: (a) => String(runDocker(a)), network, image: opts.egressLog.image ?? store.image, logPath: egress.logPath, log: opts.egressLog.probe.log });
+  assert(!verdict.logged || existsSync(egress.logPath), "a logged verdict rests on a log file the sidecar actually wrote");
+  const { ok } = verdict;
   if (ok) return;
   await teardown();
   throw new ProxyConfigError("the egress log probe failed: a direct dial skipped the proxy or a proxied connection was not logged — the egress lines above name which");

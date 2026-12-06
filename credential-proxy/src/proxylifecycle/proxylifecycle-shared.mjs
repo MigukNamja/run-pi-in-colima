@@ -1,9 +1,26 @@
+import assert from "node:assert";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-export const cacheRoot = (home = homedir()) => join(home, ".cache", "run-pi-in-colima");
-export const proxyTlsDir = (home) => join(cacheRoot(home), "proxy-tls");
-export const egressLogDir = (home) => join(cacheRoot(home), "logs", "egress");
+export const cacheRoot = (home = homedir()) => {
+  assert(typeof home === "string" && home.length > 0, "the cache root hangs off a non-empty home directory");
+  const root = join(home, ".cache", "run-pi-in-colima");
+  assert(root.startsWith(home), "the cache root stays inside the given home directory");
+  assert(root.endsWith(join(".cache", "run-pi-in-colima")), "the cache root keeps its .cache path segments");
+  return root;
+};
+export const proxyTlsDir = (home) => {
+  const dir = join(cacheRoot(home), "proxy-tls");
+  assert(dir.startsWith(cacheRoot(home)), "the proxy TLS dir stays under the cache root");
+  assert(dir.endsWith("proxy-tls"), "the proxy TLS dir keeps its proxy-tls segment");
+  return dir;
+};
+export const egressLogDir = (home) => {
+  const dir = join(cacheRoot(home), "logs", "egress");
+  assert(dir.startsWith(cacheRoot(home)), "the egress log dir stays under the cache root");
+  assert(dir.endsWith(join("logs", "egress")), "the egress log dir keeps its logs/egress segments");
+  return dir;
+};
 
 export const PROXY_LABEL = "runpi.credproxy";
 export const PROXY_LABEL_STAGE = "stage1";
@@ -28,25 +45,37 @@ const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "::1", "host.docker.i
 export class ProxyConfigError extends Error {}
 
 export function resolveStoreDir(explicit) {
-  return explicit || process.env.RPI_PROXY_STORE_DIR || DEFAULT_STORE_DIR;
+  assert(explicit === undefined || (typeof explicit === "string" && explicit.length > 0), "an explicit store dir is a non-empty string or absent");
+  const dir = explicit || process.env.RPI_PROXY_STORE_DIR || DEFAULT_STORE_DIR;
+  assert(dir.length > 0, "the resolved store dir is never empty");
+  return dir;
 }
 
 function isQuotedEnvValue(value) {
+  assert(typeof value === "string", "the env candidate arrives as a string");
   if (value.length < 2) return false;
   const first = value[0];
-  return (first === '"' || first === "'") && first === value[value.length - 1];
+  const quoted = (first === '"' || first === "'") && first === value[value.length - 1];
+  assert(!quoted || value.slice(1, -1) !== value, "a quoted env value is judged on more than its own wrap");
+  return quoted;
 }
 
 function unquoteEnvValue(value) {
-  if (!isQuotedEnvValue(value)) return value;
-  return value.slice(1, -1);
+  assert(typeof value === "string", "the env value candidate arrives as a string");
+  const unquoted = isQuotedEnvValue(value) ? value.slice(1, -1) : value;
+  assert(!isQuotedEnvValue(value) || unquoted === value.slice(1, -1), "a quoted env value loses exactly its wrapping quotes");
+  assert(isQuotedEnvValue(value) || unquoted === value, "an unquoted env value passes through untouched");
+  return unquoted;
 }
 
 function parseEnvLine(line) {
+  assert(typeof line === "string", "the config line arrives as a string");
   const eq = line.indexOf("=");
   if (eq <= 0) return null;
   const key = line.slice(0, eq).trim();
   if (!key) return null;
+  assert(key.length > 0, "a parsed env line carries a non-empty key");
+  assert(!key.includes("="), "a parsed env key carries no embedded equals sign");
   return { key, value: unquoteEnvValue(line.slice(eq + 1).trim()) };
 }
 
@@ -58,6 +87,8 @@ export function parseEnvText(text) {
     const entry = parseEnvLine(line);
     if (entry) out[entry.key] = entry.value;
   }
+  assert(Object.keys(out).every((k) => k.length > 0), "no parsed env key is empty");
+  assert(Object.keys(out).every((k) => !k.startsWith("#")), "no parsed env key survives from a comment line");
   return out;
 }
 
@@ -68,16 +99,21 @@ export function isLocalUpstream(upstreamUrl) {
   } catch {
     throw new ProxyConfigError(`upstream '${upstreamUrl}' is not a valid URL`);
   }
-  if (LOCAL_HOSTNAMES.has(host)) return true;
-  return /^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) || /^169\.254\./.test(host);
+  const named = LOCAL_HOSTNAMES.has(host);
+  const privateRange = /^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) || /^169\.254\./.test(host);
+  assert(!(named && privateRange), "a host is never both a named loopback host and a private-range address");
+  assert(!privateRange || /^\d+\.\d+\.\d+\.\d+$/.test(host), "a private-range verdict only comes from a dotted-quad host");
+  return named || privateRange;
 }
 
 export function assignPorts(providerNames, portBase = DEFAULT_PORT_BASE) {
+  assert(Array.isArray(providerNames), "the port assignment walks the provider names as an array");
   const sorted = [...providerNames].sort();
   const ports = {};
   sorted.forEach((name, i) => {
     ports[name] = portBase + i;
   });
+  assert(Object.keys(ports).length === new Set(providerNames).size, "every provider gets exactly one port");
   return ports;
 }
 

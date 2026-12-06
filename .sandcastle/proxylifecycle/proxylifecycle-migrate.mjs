@@ -1,3 +1,4 @@
+import assert from "node:assert";
 import { existsSync, readFileSync, writeFileSync, chmodSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { ProxyConfigError, parseEnvText, resolveStoreDir } from "./proxylifecycle-shared.mjs";
@@ -5,12 +6,18 @@ import { deriveStoreFromModels, proxyModelsDoc } from "./proxylifecycle-derive.m
 import { loadStore, loadKeys, writeStore, writeKeysFile, storeEnvKeyNames } from "./proxylifecycle-store.mjs";
 
 function resolveMigrateInputs(opts) {
+  assert(typeof opts === "object" && opts !== null, "migrate resolves its inputs from an options object");
   const modelsPath = opts.modelsPath;
   const envPath = opts.envPath;
   const storeDir = resolveStoreDir(opts.storeDir);
   if (!modelsPath || !envPath) throw new ProxyConfigError("migrate needs --models and --env paths");
   const modelsDoc = JSON.parse(readFileSync(modelsPath, "utf8"));
   const envText = readFileSync(envPath, "utf8");
+  const envMap = parseEnvText(envText);
+  assert(
+    Object.keys(envMap).every((k) => envText.includes(`${k}=`)),
+    "every parsed env key is declared in the env text",
+  );
   return {
     modelsPath,
     envPath,
@@ -18,12 +25,13 @@ function resolveMigrateInputs(opts) {
     dryRun: !!opts.dryRun,
     modelsDoc,
     envText,
-    envMap: parseEnvText(envText),
+    envMap,
     storeFile: join(storeDir, "providers.json"),
   };
 }
 
 function migrateExistingStore({ storeDir, storeFile, modelsDoc, envMap }) {
+  assert(typeof envMap === "object" && envMap !== null, "the existing-store path maps env names to values");
   const store = loadStore(storeDir);
   const keys = loadKeys(storeDir);
   chmodSync(storeFile, 0o600);
@@ -41,6 +49,12 @@ function migrateExistingStore({ storeDir, storeFile, modelsDoc, envMap }) {
     keys[entry.apiKeyEnv] = envValue;
     updatedKeys.push(entry.apiKeyEnv);
   }
+  const keyless = Object.values(store.providers).filter((e) => !e.apiKeyEnv);
+  assert(keyless.every((e) => !updatedKeys.some((k) => k === e.apiKeyEnv)), "a keyless provider is never given an updated key");
+  assert(
+    updatedKeys.every((k) => keys[k] === envMap[k] && Object.values(store.providers).some((e) => e.apiKeyEnv === k)),
+    "every updated key belongs to a provider and carries the env file's value",
+  );
   return { store, keys, updatedKeys, fresh: false };
 }
 
@@ -53,22 +67,41 @@ function deriveMigratedStore({ modelsDoc, envMap, envPath, opts }) {
     }
     if (entry.apiKeyEnv) keys[entry.apiKeyEnv] = envMap[entry.apiKeyEnv];
   }
+  const requiredNames = Object.values(store.providers).map((e) => e.apiKeyEnv).filter(Boolean);
+  assert(requiredNames.every((k) => Boolean(keys[k])), "every derived provider's key arrives non-empty");
+  assert(
+    Object.keys(keys).every((k) => requiredNames.includes(k)),
+    "no key outside the derived providers' apiKeyEnv names reaches the store",
+  );
   return { store, keys, updatedKeys: [], fresh: true };
 }
 
 function scopedEnvLines(envText, envKeyNames) {
-  return envText.split("\n").filter((line) => {
+  assert(typeof envText === "string", "the scoping judges the env file's text");
+  assert(Array.isArray(envKeyNames), "the scoping drops a list of env key names");
+  const lines = envText.split("\n").filter((line) => {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith("#")) return true;
     const eq = trimmed.indexOf("=");
     if (eq <= 0) return true;
     return !envKeyNames.includes(trimmed.slice(0, eq).trim());
   });
+  const sourceComments = envText.split("\n").filter((l) => !l.trim() || l.trim().startsWith("#")).length;
+  const keptComments = lines.join("\n").split("\n").filter((l) => !l.trim() || l.trim().startsWith("#")).length;
+  assert(sourceComments === keptComments, "comment and blank lines survive the scoping");
+  const scopedAwaySurvivors = lines.filter((line) => {
+    const eq = line.trim().indexOf("=");
+    return eq > 0 && envKeyNames.includes(line.trim().slice(0, eq).trim());
+  });
+  assert(scopedAwaySurvivors.length === 0, "no scoped-away key name survives a surviving line");
+  return lines;
 }
 
 function migratePlan({ storeDir, dryRun, store, envMap, updatedKeys, fresh, proxiedModels, modelsDoc }) {
+  const ports = Object.values(store.providers).map((e) => e.port);
+  assert(new Set(ports).size === ports.length, "no two providers in a planned store share a listener port");
   const envKeyNames = storeEnvKeyNames(store);
-  return {
+  const plan = {
     storeDir,
     fresh,
     dryRun,
@@ -77,13 +110,20 @@ function migratePlan({ storeDir, dryRun, store, envMap, updatedKeys, fresh, prox
     updatedKeys,
     modelsRewritten: JSON.stringify(proxiedModels) !== JSON.stringify(modelsDoc),
   };
+  assert(
+    plan.removedEnvKeys.every((k) => envKeyNames.includes(k) && Boolean(envMap[k])),
+    "a removed env key is one the store declares and the env file supplies",
+  );
+  assert(plan.providers.every((name) => Boolean(store.providers[name])), "every planned provider name resolves in the store");
+  return plan;
 }
 
 function writeMigration({ storeDir, store, keys, updatedKeys, fresh, envPath, modelsPath, proxiedModels, envText, scopedLines }) {
+  assert(typeof envText === "string" && envText.length > 0, "the migration writes over a non-empty env text");
+  assert(Array.isArray(scopedLines), "the migration writes the env file from an array of surviving lines");
   if (fresh) {
     writeStore(storeDir, store, keys);
-  } else if (updatedKeys.length) {
-    writeKeysFile(storeDir, keys);
+  } else if (updatedKeys.length) {    writeKeysFile(storeDir, keys);
   }
   if (scopedLines.join("\n") !== envText) {
     const envBackup = join(storeDir, ".env.pre-proxy.bak");
@@ -92,6 +132,10 @@ function writeMigration({ storeDir, store, keys, updatedKeys, fresh, envPath, mo
   }
   writeFileSync(modelsPath, JSON.stringify(proxiedModels, null, 2) + "\n", { mode: statSync(modelsPath).mode & 0o777 });
   writeFileSync(envPath, scopedLines.join("\n"), { mode: statSync(envPath).mode & 0o777 });
+  assert(
+    readFileSync(envPath, "utf8") === scopedLines.join("\n"),
+    "the env file on disk carries exactly the scoped lines",
+  );
 }
 
 export function migrate(opts = {}) {
@@ -104,5 +148,12 @@ export function migrate(opts = {}) {
   const plan = migratePlan({ storeDir: ctx.storeDir, dryRun: ctx.dryRun, store, envMap: ctx.envMap, updatedKeys, fresh, proxiedModels, modelsDoc: ctx.modelsDoc });
   if (ctx.dryRun) return plan;
   writeMigration({ storeDir: ctx.storeDir, store, keys, updatedKeys, fresh, envPath: ctx.envPath, modelsPath: ctx.modelsPath, proxiedModels, envText: ctx.envText, scopedLines });
+  assert(existsSync(ctx.storeFile), "a non-dry-run migrate leaves the provider store on disk");
+  const writtenKeyNames = storeEnvKeyNames(store);
+  const scopedAwayWritten = readFileSync(ctx.envPath, "utf8").split("\n").filter((line) => {
+    const eq = line.trim().indexOf("=");
+    return eq > 0 && writtenKeyNames.includes(line.trim().slice(0, eq).trim());
+  });
+  assert(scopedAwayWritten.length === 0, "the written env file carries none of the store's key names");
   return plan;
 }
