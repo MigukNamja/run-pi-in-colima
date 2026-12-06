@@ -17,7 +17,6 @@ const INSTALL = join(ROOT, "vito/cezar/install.sh");
 const PINNED = /^zanity\|binary\|([^|]+)\|/m.exec(readFileSync(join(ROOT, "vito/cezar/lib/tools.list"), "utf8"))[1];
 const GITLEAKS = /^GITLEAKS_VERSION=(\S+)$/m.exec(readFileSync(join(ROOT, "bin/lib/gitleakspin.sh"), "utf8"))[1];
 const noticeLines = (out) => out.split("\n").filter((l) => l.startsWith("zanity update available"));
-const report = (out) => out.split("\n").filter((l) => !/^ok\s+memory\s/.test(l)).join("\n");
 const noticeLine = (latest) => `zanity update available: ${PINNED} -> ${latest.replace(/^v/, "")} (pinned in tools.list)`;
 
 function stub(dir, name, body) {
@@ -74,7 +73,7 @@ test("#1351 a cockpit start prints the notice beside the report, and the start's
     assert.equal(loud.status, quiet.status, `the notice changes the exit status: ${loud.status} vs ${quiet.status}`);
     assert.deepEqual(noticeLines(quiet.stdout), [], `an up-to-date pin prints no notice; got:\n${quiet.stdout}`);
     assert.deepEqual(noticeLines(loud.stdout), [noticeLine("v9.9.9")], `the newer release prints exactly one line; got:\n${loud.stdout}`);
-    assert.equal(report(loud.stdout.replace(`${noticeLine("v9.9.9")}\n`, "")), report(quiet.stdout), "the notice is the only difference in the report");
+    assert.equal(loud.stdout.replace(`${noticeLine("v9.9.9")}\n`, ""), quiet.stdout, "the notice is the only difference in the report");
   } finally {
     quiet.cleanup();
     loud.cleanup();

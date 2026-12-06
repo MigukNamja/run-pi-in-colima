@@ -120,6 +120,12 @@ def owning_test(memory, pid):
     return ""
 
 
+def described(memory, pid):
+    _state, start, cmd, parent = describe(pid)
+    old = memory.get(pid) or (start, "", parent, "")
+    return (old[0], old[1], old[2]) if start == "?" else (start, cmd or old[1], old[2])
+
+
 def sole_candidate(windows, start):
     if not start.isdigit():
         return ""
@@ -176,7 +182,7 @@ class Watch:
     def note(self, pid):
         if pid == self.runner or pid in self.orphans:
             return
-        start, cmd, ppid, _t = self.memory.get(pid, (*describe(pid)[1:], test_file(pid)))
+        start, cmd, ppid = described(self.memory, pid)
         owner = owning_test(self.memory, pid) or sole_candidate(self.windows, start)
         known = self.tolerate(owner)
         self.orphans[pid] = (start, cmd, known)
@@ -193,10 +199,8 @@ class Watch:
             self.note(pid)
             if self.runner_status is None and self.orphans[pid][2]:
                 continue
-            try:
+            with contextlib.suppress(ProcessLookupError):
                 os.kill(pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
         while True:
             try:
                 pid, status = os.waitpid(-1, os.WNOHANG)

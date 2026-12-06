@@ -13,7 +13,7 @@ const LEAKER = [
   'import { test } from "node:test";',
   'import { spawn } from "node:child_process";',
   'test("leaves a writer", () => {',
-  '  const c = spawn("sh", ["-c", "sleep 1; echo late > $TMPDIR/late.txt"], { detached: true, stdio: "ignore" });',
+  '  const c = spawn("sh", ["-c", "sleep 30; echo late > $TMPDIR/late.txt"], { detached: true, stdio: "ignore" });',
   "  c.unref();",
   "});",
 ].join("\n");
@@ -37,7 +37,9 @@ test("a shard that leaves a detached writer fails the run naming it, keeps the r
   try {
     const r = run(dir, base);
     assert.notEqual(r.status, 0, r.stderr);
-    assert.match(r.stderr, /ORPHAN pid=\d+ start=\d+ parent=\S+ test=\S+\/t\/a\.test\.mjs cmd=sleep 1/);
+    const named = r.stderr.match(/ORPHAN pid=(\d+) start=\d+ parent=\S+ test=\S+\/t\/a\.test\.mjs cmd=sleep 30/);
+    assert.ok(named, r.stderr);
+    assert.throws(() => process.kill(Number(named[1]), 0), /ESRCH/, "the named writer was not killed");
     assert.match(r.stdout, /^ok 1 - leaves a writer$/m);
     assert.match(r.stdout, /^ok 1 - y$/m);
     assert.deepEqual(readdirSync(base), []);
