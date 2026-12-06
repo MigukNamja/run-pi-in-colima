@@ -40,6 +40,7 @@ function overlayWorkingTree(root, dir) {
     const src = join(root, rel);
     if (!existsSync(src) || !lstatSync(src).isFile()) continue;
     mkdirSync(dirname(join(dir, rel)), { recursive: true });
+    rmSync(join(dir, rel), { force: true, recursive: true });
     copyFileSync(src, join(dir, rel));
   }
 }
