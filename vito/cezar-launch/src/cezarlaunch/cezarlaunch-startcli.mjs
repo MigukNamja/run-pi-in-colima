@@ -13,21 +13,22 @@ import { clearStaleLeases } from "./cezarlaunch-lease.mjs";
 import { requireKeyringPackage } from "./cezarlaunch-keyring.mjs";
 import { buildImage } from "../../../cezar-image/src/cezarimage/cezarimage-build.mjs";
 
-const USAGE = "usage: launch.sh start <repo> [--sha <fork-sha>] [--proxy-options <file>] [--grant <secret>]... [--web]";
+const USAGE = "usage: launch.sh start <repo> [--sha <fork-sha>] [--proxy-options <file>] [--grant <secret>]... [--web] [--tailnet]";
 
 export function parseStart(argv, env = {}) {
   const rest = [];
   const grants = (env.VITO_GRANTS ?? "").split(",").filter(Boolean);
-  const opts = { sha: env.VITO_CEZAR_SHA, proxyFile: env.VITO_PROXY_OPTIONS, web: env.VITO_WEB === "1" };
+  const opts = { sha: env.VITO_CEZAR_SHA, proxyFile: env.VITO_PROXY_OPTIONS, web: env.VITO_WEB === "1", tailnet: env.VITO_TAILNET === "1" };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--sha") opts.sha = argv[++i];
     else if (argv[i] === "--proxy-options") opts.proxyFile = argv[++i];
     else if (argv[i] === "--grant") grants.push(argv[++i]);
     else if (argv[i] === "--web") opts.web = true;
+    else if (argv[i] === "--tailnet") opts.tailnet = true;
     else rest.push(argv[i]);
   }
   if (rest.length !== 1) throw new CezarLaunchError(USAGE);
-  return { repo: rest[0], sha: opts.sha, proxyFile: opts.proxyFile, grants, web: opts.web };
+  return { repo: rest[0], sha: opts.sha, proxyFile: opts.proxyFile, grants, web: opts.web, tailnet: opts.tailnet };
 }
 
 export function requireRepoDir({ repo, isDir = (p) => nodeFs.statSync(p, { throwIfNoEntry: false })?.isDirectory() === true }) {
@@ -72,7 +73,7 @@ export function defaultProxyOptions({ docker, dockerAt, log, home, runId, tree, 
 export async function startMain({ argv, platform = process.platform, env = process.env, exists = nodeFs.existsSync, fs = nodeFs, home = homedir(), vitoRoot = resolve(import.meta.dirname, "../../../.."), loadProxy = loadProxyFile, withProxyCa = realWithProxyCa, docker = realDocker, git = run("git"), hostRun = run("node"), now = Date.now, log = (m) => process.stderr.write(`${m}\n`), build, dockerAt, lock = acquireStartLock, arch = process.arch, keyringResolves, isDir, attach = docker === realDocker ? spawnAttach : undefined }) {
   decideMode({ platform, inSandbox: detectSandbox({ env, exists }), requested: "container" });
   const parsed = parseStart(argv, env);
-  const { sha: given, proxyFile, grants, web } = parsed;
+  const { sha: given, proxyFile, grants, web, tailnet } = parsed;
   const repo = requireRepoDir({ repo: parsed.repo, isDir });
   const tree = forkTree({ env, vitoRoot });
   const sha = given ?? resolveSha({ tree, git });
@@ -87,7 +88,7 @@ export async function startMain({ argv, platform = process.platform, env = proce
     const tag = ensureImage({ docker, sha, tree, build: buildCockpit, log });
     const runId = `r${now()}`;
     const proxyOptions = proxyFile ? () => loadProxy({ file: resolve(proxyFile), docker }) : defaultProxyOptions({ docker, dockerAt: buildProxy, log, home, runId, tree, grants, repo, fs, hostRun });
-    return await startCockpit({ repo, sha, tag, home, vitoRoot, docker, git, fs, withProxyCa, proxyOptions, runId, attach, log, web });
+    return await startCockpit({ repo, sha, tag, home, vitoRoot, docker, git, fs, withProxyCa, proxyOptions, runId, attach, log, web, tailnet });
   } finally {
     release();
   }
