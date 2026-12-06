@@ -149,6 +149,22 @@ In the cezar fork (`.scratch/cezar`, branch `vito`, `MigukNamja/cezar-fork`), `g
 
 Porting a pre-push gate to the cezar fork is out of scope here; it is a separate decision and happens in that repo.
 
+## The ready-to-merge verify, and what it shares with the push layer
+
+An interactive session merges on the strength of one command, documented in [AGENTS.md](../../AGENTS.md#merging-in-interactive-sessions) (`verify-local.sh --strict` over the range `merge-base main HEAD`…`HEAD`). A green merge verdict is worth nothing unless it predicts the push verdict, so its step list is defined against the layer above and every step is accounted for in exactly one of the three groups:
+
+| Step | In the merge verify | In the push layer | Why |
+|------|--------------------|-------------------|-----|
+| `comments`, `secrets`, `assertions`, `docscope`, `ccn`, `depgraph`, `filelength`, `complexity` | yes | yes — `GATE_STEPS` in `.githooks/pre-push` | **shared**: one executor, one judgement, so a merge that passes all eight cannot be refused by them at push |
+| `suite`, `soft` | no | yes | **left out**: `suite` is the minutes-long change-scoped battery the planner answers, not a static verdict a merge check can copy cheaply, and `soft` is advisory — it never refuses a push |
+| `health`, `reachability` | yes | not by that name | **merge-side extras**: no `GATE_STEPS` entry carries them. The push layer does run the repowise ratchet (`repowise health check BASE...HEAD`, after `GATE_STEPS`, and skipped only when the tool is absent) but unconditionally, while the mirror's `health` step bounds the two-sided ratchet at `VERIFY_HEALTH_BATCH` changed files and judges a larger range through the touched-file floor — a real difference, not the same call; `reachability` the hook never invokes at all (the AFK boundary's range steps do, `afk-run/src/afkq/afkq-baselinerange.mjs`'s `RANGE_STEPS`) |
+
+`deps` and `prefixgroup` sit in neither list: `deps` is provisioning, a one-time act on a machine, and `prefixgroup` is a baseline step the push layer does not carry — and carried neither before this change.
+
+The merge command passes `--strict`, so a step whose tool is missing is a FAIL, not a SKIP: on a machine without gitleaks, or without `node_modules/.bin/depcruise`, the merge check is red for a missing tool and its install line, never for a code finding. Add the tools the steps name before reading a red verdict as a defect.
+
+The relationship is pinned in **both directions** by [`guards/mergesteps.test.mjs`](../../guards/mergesteps.test.mjs), which reads the merge command out of `AGENTS.md` and the push list out of `GATE_STEPS` in `.githooks/pre-push`: a merge-time step that is in neither `GATE_STEPS` nor a named merge-side exception fails the pin, a `GATE_STEPS` step that is in neither the merge command nor a named push-only exception (`suite`, `soft`) fails it too, and an exception that later joins the other list fails until it is deleted. #1323 is the incident — a merge that passed four steps and was refused at push by `ccn`; #1324 is the ticket that asks for this pin.
+
 ## Accepted residuals
 
 Documented, not fixed — the same class as the unreachable hosted layer, plus the ones each gate's own header names:
