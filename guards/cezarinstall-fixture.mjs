@@ -1,4 +1,5 @@
-import { chmodSync, symlinkSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import assert from "node:assert";
+import { chmodSync, existsSync, statSync, symlinkSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { scratchDir } from "../harness/lib/tmpsweep.mjs";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -8,7 +9,15 @@ export const ROOT = resolve(import.meta.dirname, "..");
 export const INSTALL = join(ROOT, "vito/cezar/install.sh");
 export const IMAGE_INSTALL = join(ROOT, "vito/cezar/image-install.sh");
 
-const read = (p) => readFileSync(join(ROOT, p), "utf8");
+const read = (p) => {
+  const text = readFileSync(join(ROOT, p), "utf8");
+  assert(text.length > 0, `${p} is empty, so the pins read from it would match nothing`);
+  assert(!text.includes("\uFFFD"), `${p} is not valid UTF-8, so its pins would come through as mojibake`);
+  return text;
+};
+const lock = JSON.parse(read("package-lock.json"));
+export const DEPCRUISER_PIN = lock.packages["node_modules/dependency-cruiser"].version;
+export const TARGET_LOCK = `${JSON.stringify({ lockfileVersion: 3, packages: { "node_modules/dependency-cruiser": { version: DEPCRUISER_PIN } } }, null, 2)}\n`;
 export const PINS = {
   gitleaks: /^GITLEAKS_VERSION=(\S+)$/m.exec(read("bin/lib/gitleakspin.sh"))[1],
   repowise: /^ARG RW_VERSION=(\S+)$/m.exec(read("bin/lib/slice/tpl/Dockerfile.afk.tpl"))[1],
@@ -18,21 +27,26 @@ export const PINS = {
 const COPIED = ["vito/cezar", ".github/scripts", "afk-run/src", "harness/lib"];
 
 function stub(dir, name, body) {
-  writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`);
-  chmodSync(join(dir, name), 0o755);
+  const file = join(dir, name);
+  writeFileSync(file, `#!/bin/sh\n${body}\n`);
+  chmodSync(file, 0o755);
+  assert((statSync(file).mode & 0o111) !== 0, `${name} is not executable, so PATH lookups would skip it and run the host tool`);
+  assert(readFileSync(file, "utf8").startsWith("#!/bin/sh"), `${name} lost its shebang, so the shell would run it with the wrong interpreter`);
 }
 
 export function makeFixture() {
   const base = scratchDir("cezarinstall-", { cleanup: true });
   const target = join(base, "repo");
   const bin = join(base, "bin");
+  const targetBin = join(target, "node_modules/.bin");
   mkdirSync(bin);
   mkdirSync(target);
   for (const rel of COPIED) cpTree(join(ROOT, rel), join(target, rel), { recursive: true });
-  writeFileSync(join(target, "package-lock.json"), "{}\n");
-  mkdirSync(join(target, "node_modules/.bin"), { recursive: true });
+  writeFileSync(join(target, "package-lock.json"), TARGET_LOCK);
+  mkdirSync(targetBin, { recursive: true });
   writeFileSync(join(target, "node_modules/.package-lock.json"), "{}\n");
-  stub(join(target, "node_modules/.bin"), "esbuild", 'echo 0.0.0');
+  stub(targetBin, "esbuild", 'echo 0.0.0');
+  stub(targetBin, "depcruise", `echo ${DEPCRUISER_PIN}`);
   stub(bin, "gitleaks", `echo ${PINS.gitleaks}`);
   stub(bin, "repowise", `echo "repowise, version ${PINS.repowise}"`);
   stub(bin, "gh", 'echo "gh version 0"');
@@ -41,8 +55,13 @@ export function makeFixture() {
   stub(bin, "pi", 'echo "0.0.0"');
   stub(bin, "dpkg-query", 'echo "install ok installed"');
   stub(bin, "jq", 'echo "jq-0"');
+  stub(bin, "npm", `mkdir -p node_modules; echo '{}' > node_modules/.package-lock.json`);
   stub(bin, "node", `case "$1" in -p) echo ${PINS.node}.0.0 ;; esac`);
   writeFileSync(join(base, "meminfo"), "MemAvailable:   16000000 kB\n");
+  const installer = join(target, "vito/cezar/install.sh");
+  const depcruise = join(targetBin, "depcruise");
+  assert(existsSync(installer), `${installer} is missing from the copied tree, so every run() would fail before testing anything`);
+  assert(existsSync(depcruise), `${depcruise} is missing, so --check would read the host dependency-cruiser instead`);
   return { base, target, bin };
 }
 
@@ -53,10 +72,12 @@ export function run(fx, args, env = {}) {
     encoding: "utf8",
     env: { ...clean, PATH: `${fx.bin}:${process.env.PATH}`, CEZAR_BIN_DIR: fx.bin, CEZAR_MEMINFO: join(fx.base, "meminfo"), ...env },
   });
+  assert(r.status !== null, "install.sh died on a signal rather than exiting, so its output cannot be trusted");
+  assert(r.stdout !== null, "spawnSync produced no stdout, so install.sh never started inside the fixture");
   return { status: r.status, out: r.stdout, err: r.stderr };
 }
 
-const SYSTEM = ["git", "sed", "grep", "head", "tr", "sort", "cat", "dirname", "basename", "cp", "cmp", "mkdir", "awk", "mktemp", "rm", "uname", "tail", "sha256sum", "tar", "install", "curl", "env", "sh"];
+const SYSTEM = ["git", "sed", "grep", "head", "tr", "sort", "cat", "dirname", "basename", "cp", "cmp", "mkdir", "awk", "mktemp", "rm", "uname", "tail", "sha256sum", "tar", "install", "curl", "env", "sh", "bash"];
 
 export function isolatedPath(fx) {
   const dir = join(fx.base, "sys");
@@ -66,6 +87,8 @@ export function isolatedPath(fx) {
     const found = r.stdout.trim();
     if (found.startsWith("/")) symlinkSync(found, join(dir, name));
   }
+  assert(existsSync(dir), `${dir} was not created, so stub lookups would fall through to the host PATH`);
+  assert(statSync(dir).isDirectory(), `${dir} is not a directory, so nothing in it can resolve`);
   return `${fx.bin}:${dir}`;
 }
 

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { INSTALL, PINS, ROOT, isolatedPath, makeFixture, run, stub } from "./cezarinstall-fixture.mjs";
+import { DEPCRUISER_PIN, INSTALL, PINS, ROOT, isolatedPath, makeFixture, run, stub } from "./cezarinstall-fixture.mjs";
 
 function installed() {
   const fx = makeFixture();
@@ -28,7 +28,6 @@ test("--check names every piece removed from the fixture and exits non-zero", ()
     ["harness/lib/capturedefect.mjs", /missing\s+script\s+harness\/lib\/capturedefect\.mjs/],
     [".github/scripts", /missing\s+script\s+\.github\/scripts\//],
     ["node_modules/.bin/esbuild", /missing\s+esbuild/],
-    ["node_modules/.package-lock.json", /missing\s+libs/],
     [".ai/cezar/workflows/afk-ticket.yaml", /missing\s+workflow/],
   ];
   for (const [path, expected] of cases) {
@@ -45,6 +44,32 @@ test("--check names every piece removed from the fixture and exits non-zero", ()
     assert.equal(r.status, 1, name);
     assert.match(r.out, new RegExp(`missing\\s+${name}\\b`), name);
   }
+});
+
+test("a node_modules without depcruise is reported missing by name", () => {
+  const bare = installed();
+  rmSync(join(bare.target, "node_modules/.bin/depcruise"));
+  const absent = run(bare, ["--check"]);
+  assert.equal(absent.status, 1);
+  assert.match(absent.out, /missing\s+libs.*node_modules\/\.bin\/depcruise/);
+  assert.doesNotMatch(absent.out, /^ok\s+libs\b/m);
+});
+
+test("a lockfile that names no dependency-cruiser version is a gap, not an ok", () => {
+  const fx = installed();
+  writeFileSync(join(fx.target, "package-lock.json"), '{"changed":true}\n');
+  const r = run(fx, ["--check"]);
+  assert.equal(r.status, 1);
+  assert.match(r.out, /missing\s+libs.*names no dependency-cruiser version/);
+  assert.doesNotMatch(r.out, /^ok\s+libs\b/m);
+});
+
+test("a node_modules whose dependency-cruiser differs from the lockfile pin is a gap", () => {
+  const fx = installed();
+  stub(join(fx.target, "node_modules/.bin"), "depcruise", "echo 0.0.1");
+  const r = run(fx, ["--check"]);
+  assert.equal(r.status, 1);
+  assert.match(r.out, new RegExp(`missing\\s+libs.*'0\\.0\\.1'.*pins ${DEPCRUISER_PIN.replaceAll(".", "\\.")}`));
 });
 
 test("a tool whose version differs from the pin read from Dockerfile.afk.tpl is a gap", () => {

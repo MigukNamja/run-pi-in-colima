@@ -14,7 +14,7 @@ function withNpm(fx) {
 test("install copies the workflow into .ai/cezar/workflows and runs npm ci in the target", () => {
   const fx = makeFixture();
   const log = withNpm(fx);
-  rmSync(join(fx.target, "node_modules"), { recursive: true });
+  rmSync(join(fx.target, "node_modules/.package-lock.json"));
   const r = run(fx, []);
   const dest = join(fx.target, ".ai/cezar/workflows/afk-ticket.yaml");
   assert.equal(readFileSync(dest, "utf8"), readFileSync(join(fx.target, "vito/cezar/afk-ticket.yaml"), "utf8"));
@@ -44,6 +44,19 @@ test("a changed lockfile re-runs npm ci", () => {
   writeFileSync(join(fx.target, "package-lock.json"), '{"changed":true}\n');
   run(fx, []);
   assert.equal(readFileSync(log, "utf8").trim().split("\n").length, 2);
+});
+
+test("a failed library install names its command and output tail, and the launch is not ready", () => {
+  const fx = makeFixture();
+  stub(fx.bin, "npm", 'echo "npm error simulated registry failure" >&2; exit 3');
+  rmSync(join(fx.target, "node_modules/.package-lock.json"));
+  const r = run(fx, []);
+  assert.equal(r.status, 1);
+  assert.match(r.err, /^install: the library install failed, exit 3: bash .*safeinstall\.sh host ci --no-audit --no-fund/);
+  assert.match(r.err, /npm error simulated registry failure/);
+  assert.match(r.err, new RegExp(`install: fix: cd ${fx.target} && bash .*safeinstall\\.sh host ci`));
+  assert.ok(!existsSync(join(fx.target, "node_modules/.cezar-install-stamp")));
+  assert.doesNotMatch(r.out, /all ok/);
 });
 
 test("--check never writes: no workflow copy, no npm", () => {

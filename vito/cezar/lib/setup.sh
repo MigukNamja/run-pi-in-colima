@@ -1,11 +1,19 @@
 install_libs() {
-  local want have
+  local -a cmd
+  local want have out rc=0
+  cmd=(bash "$VITO_ROOT/bin/lib/safeinstall.sh" host ci --no-audit --no-fund)
   want="$(sha256_of "$TARGET/package-lock.json")"
   have="$(cat "$TARGET/node_modules/.cezar-install-stamp" 2>/dev/null || true)"
   if [ -f "$TARGET/node_modules/.package-lock.json" ] && [ "$want" = "$have" ]; then
     return 0
   fi
-  (cd "$TARGET" && bash "$VITO_ROOT/bin/lib/safeinstall.sh" host ci --no-audit --no-fund) || { printf '%s\n' "install: the library install failed" >&2; return 0; }
+  out="$(cd "$TARGET" && "${cmd[@]}" 2>&1)" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    printf '%s\n' "install: the library install failed, exit $rc: ${cmd[*]}" >&2
+    printf '%s\n' "$out" | tail -n 40 >&2
+    printf '%s\n' "install: fix: cd $TARGET && ${cmd[*]}" >&2
+    return 1
+  fi
   printf '%s\n' "$want" > "$TARGET/node_modules/.cezar-install-stamp"
 }
 

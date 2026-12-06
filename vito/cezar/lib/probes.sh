@@ -88,10 +88,25 @@ check_proxy_warning() {
   esac
 }
 
+dep_cruiser_pin() {
+  awk -F'"' '/"node_modules\/dependency-cruiser": \{/{hit=1; next} hit && /"version":/ {print $4; exit}' "$TARGET/package-lock.json"
+}
+
 check_libs() {
-  if [ -f "$TARGET/node_modules/.package-lock.json" ]; then
-    rep ok libs "node_modules installed in this sandbox"
+  local bin="$TARGET/node_modules/.bin/depcruise" want got
+  want="$(dep_cruiser_pin)"
+  if [ ! -x "$bin" ]; then
+    rep missing libs "no node_modules/.bin/depcruise (library install incomplete; fix: bash bin/lib/safeinstall.sh host ci)"
+    return 0
+  fi
+  if [ -z "$want" ]; then
+    rep missing libs "package-lock.json names no dependency-cruiser version"
+    return 0
+  fi
+  got="$("$bin" --version 2>&1 | head -n 1)"
+  if [ "$got" = "$want" ]; then
+    rep ok libs "dependency-cruiser $got, the version package-lock.json pins"
   else
-    rep missing libs "no node_modules/.package-lock.json (library install)"
+    rep missing libs "dependency-cruiser is '$got', package-lock.json pins $want"
   fi
 }
