@@ -1,3 +1,4 @@
+import assert from "node:assert";
 import {
   DEFAULT_PORT_BASE,
   HAPROXY_IMAGE,
@@ -13,18 +14,24 @@ function requireProvidersMap(modelsDoc) {
   if (providers === null || typeof providers !== "object" || Array.isArray(providers)) {
     throw new ProxyConfigError("models.json has no providers object");
   }
+  assert(providers !== null && typeof providers === "object", "a surviving providers map is a non-null object");
+  assert(!Array.isArray(providers), "a surviving providers map is not an array");
   return providers;
 }
 
 function requireProviderBaseUrl(name, p) {
   const baseUrl = p?.baseUrl;
+  assert(typeof name === "string" && name.length > 0, "the baseUrl requirement names a provider");
   if (typeof baseUrl !== "string" || !baseUrl) {
     throw new ProxyConfigError(`provider '${name}' has no baseUrl — cannot pin an upstream`);
   }
+  assert(typeof baseUrl === "string" && baseUrl.length > 0, "a surviving provider baseUrl is a non-empty string");
   return baseUrl;
 }
 
 function providerUpstreamHost(name, baseUrl) {
+  assert(typeof name === "string" && name.length > 0, "the host extraction names a provider");
+  assert(typeof baseUrl === "string" && baseUrl.length > 0, "the host extraction parses a non-empty baseUrl");
   try {
     return new URL(baseUrl).hostname;
   } catch {
@@ -33,30 +40,38 @@ function providerUpstreamHost(name, baseUrl) {
 }
 
 function refuseProxyAliasHost(name, host) {
+  assert(typeof name === "string" && name.length > 0, "the alias refusal names a provider");
+  assert(typeof host === "string", "the alias refusal compares a string hostname");
   if (host !== NETWORK_ALIAS) return;
   throw new ProxyConfigError(`provider '${name}' baseUrl already points at the proxy (${NETWORK_ALIAS}) — models.json is already migrated; restore the original baseUrl or delete the store and re-derive from a pre-migration models.json`);
 }
 
 function providerApiKeyEnv(name, p) {
+  assert(typeof name === "string" && name.length > 0, "the apiKey derivation names a provider");
+  assert(p !== null && typeof p === "object", "the apiKey derivation reads a provider entry");
   const apiKey = typeof p.apiKey === "string" ? p.apiKey : "";
   if (!apiKey || apiKey === KEYLESS_SENTINEL) return null;
   const m = /^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$/.exec(apiKey);
   if (!m) {
     throw new ProxyConfigError(`provider '${name}' apiKey is neither an env reference nor the keyless sentinel — refusing (literal keys must never be copied)`);
   }
+  assert(/^[A-Za-z_][A-Za-z0-9_]*$/.test(m[1]), "a derived apiKeyEnv is a NAME-shaped identifier");
   return m[1];
 }
 
 function deriveProviderEntry(name, p, port) {
+  assert(Number.isInteger(port) && port >= 1024 && port <= 65535, "the derived entry gets a routable port");
   const baseUrl = requireProviderBaseUrl(name, p);
   const host = providerUpstreamHost(name, baseUrl);
   refuseProxyAliasHost(name, host);
-  return {
+  const entry = {
     port,
     upstream: baseUrl,
     apiKeyEnv: providerApiKeyEnv(name, p),
     local: isLocalUpstream(baseUrl),
   };
+  assert(entry.upstream === baseUrl && entry.port === port, "the derived entry pins the provider's own upstream and port");
+  return entry;
 }
 
 export function deriveStoreFromModels(modelsDoc, opts = {}) {
@@ -69,6 +84,8 @@ export function deriveStoreFromModels(modelsDoc, opts = {}) {
   for (const name of names) {
     entries[name] = deriveProviderEntry(name, providers[name] ?? {}, ports[name]);
   }
+  assert(Object.keys(entries).length === names.length, "every declared provider gets exactly one derived entry");
+  assert(names.every((name) => entries[name]?.upstream === providers[name]?.baseUrl), "every derived entry pins its provider's baseUrl");
   return {
     version: 1,
     image: opts.image ?? HAPROXY_IMAGE,
@@ -82,10 +99,14 @@ const PROXY_BASE_SUFFIX = {
 };
 
 function proxyBaseUrl(port, api) {
-  return `http://${NETWORK_ALIAS}:${port}${PROXY_BASE_SUFFIX[api] ?? "/v1"}`;
+  assert(Number.isInteger(port) && port >= 1024 && port <= 65535, "the proxy base URL embeds a routable port");
+  const url = `http://${NETWORK_ALIAS}:${port}${PROXY_BASE_SUFFIX[api] ?? "/v1"}`;
+  assert(new URL(url).port === String(port), "the proxy base URL parses back to the entry port");
+  return url;
 }
 
 export function proxyModelsDoc(modelsDoc, store) {
+  assert(store !== null && typeof store === "object" && store.providers !== null && typeof store.providers === "object", "the rewrite routes through a store with a providers object");
   const out = JSON.parse(JSON.stringify(modelsDoc));
   for (const [name, p] of Object.entries(out.providers)) {
     const entry = store.providers[name];
@@ -95,5 +116,9 @@ export function proxyModelsDoc(modelsDoc, store) {
     p.baseUrl = proxyBaseUrl(entry.port, p.api);
     if (entry.apiKeyEnv) p.apiKey = KEYLESS_SENTINEL;
   }
+  assert(
+    Object.values(out.providers).every((p) => p.baseUrl.startsWith(`http://${NETWORK_ALIAS}:`)),
+    "every rewritten provider points at the proxy alias",
+  );
   return out;
 }

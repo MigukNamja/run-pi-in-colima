@@ -1,3 +1,4 @@
+import assert from "node:assert";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync, chmodSync } from "node:fs";
 import { join } from "node:path";
 import { GH_RW_ENV_FILE, GH_RW_TOKEN_NAME, ProxyConfigError, parseEnvText, resolveStoreDir } from "./proxylifecycle-shared.mjs";
@@ -5,22 +6,32 @@ import { GH_RW_ENV_FILE, GH_RW_TOKEN_NAME, ProxyConfigError, parseEnvText, resol
 const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 function parseStoreJson(file) {
+  assert(typeof file === "string" && file.length > 0, "the store path is a non-empty string");
   try {
-    return JSON.parse(readFileSync(file, "utf8"));
+    const doc = JSON.parse(readFileSync(file, "utf8"));
+    assert(doc !== undefined, "a surviving store document is a parsed value");
+    return doc;
   } catch (e) {
     throw new ProxyConfigError(`${file} is not valid JSON (${e.message})`);
   }
 }
 
 function hasProvidersObject(doc) {
-  return doc !== null && typeof doc === "object" && doc.providers !== null && typeof doc.providers === "object";
+  const verdict = doc !== null && typeof doc === "object" && doc.providers !== null && typeof doc.providers === "object";
+  assert(!verdict || (doc !== null && typeof doc === "object"), "a true providers verdict rests on an object document");
+  assert(!verdict || (doc.providers !== null && typeof doc.providers === "object"), "a true providers verdict rests on a non-null providers object");
+  return verdict;
 }
 
 function isVersion1StoreDoc(doc) {
-  return hasProvidersObject(doc) && doc.version === 1;
+  const verdict = hasProvidersObject(doc) && doc.version === 1;
+  assert(!verdict || doc.version === 1, "a true version verdict rests on version 1");
+  assert(!verdict || hasProvidersObject(doc), "a true version verdict rests on a providers object");
+  return verdict;
 }
 
 function readStoreDoc(file) {
+  assert(typeof file === "string" && file.length > 0, "the store path is a non-empty string");
   if (!existsSync(file)) {
     throw new ProxyConfigError(`no provider store at ${file} — run bin/bootstrap-store.sh once (fresh host: it prompts for the provider keys and GH_TOKEN and writes the store) or bin/migrate-proxy-stage1.sh (a host with an old .sandcastle/.env: it moves the provider keys into the store and pins the upstreams)`);
   }
@@ -29,10 +40,13 @@ function readStoreDoc(file) {
     throw new ProxyConfigError(`${file} is not a version-1 provider store — re-derive it with bin/migrate-proxy-stage1.sh`);
   }
   if (Object.keys(doc.providers).length === 0) throw new ProxyConfigError(`${file} declares zero providers`);
+  assert(isVersion1StoreDoc(doc), "a surviving store document is a version-1 store with a providers object");
+  assert(Object.keys(doc.providers).length > 0, "a surviving store declares at least one provider");
   return doc;
 }
 
 function refuseProviderUpstream(file, name, entry) {
+  assert(typeof file === "string" && file.length > 0, "the upstream refusal names a non-empty file path");
   let upstreamUrl;
   try {
     upstreamUrl = new URL(entry.upstream);
@@ -42,45 +56,57 @@ function refuseProviderUpstream(file, name, entry) {
   if (upstreamUrl.protocol !== "https:" && upstreamUrl.protocol !== "http:") {
     throw new ProxyConfigError(`${file}: provider '${name}' upstream must be an http:// or https:// URL (got '${upstreamUrl.protocol}')`);
   }
+  assert(upstreamUrl.protocol === "https:" || upstreamUrl.protocol === "http:", "a surviving upstream is an http(s) URL");
 }
 
 function refuseProviderPort(file, name, entry) {
+  assert(typeof file === "string" && file.length > 0, "the port refusal names a non-empty file path");
   if (!Number.isInteger(entry?.port) || entry.port < 1024 || entry.port > 65535) {
     throw new ProxyConfigError(`${file}: provider '${name}' has an invalid port`);
   }
+  assert(Number.isInteger(entry.port) && entry.port >= 1024 && entry.port <= 65535, "a surviving provider port is an integer in 1024..65535");
 }
 
 function refuseProviderLocalFlag(file, name, entry) {
+  assert(typeof file === "string" && file.length > 0, "the local-flag refusal names a non-empty file path");
   if (entry.local !== undefined && typeof entry.local !== "boolean") {
     throw new ProxyConfigError(`${file}: provider '${name}' local must be true or false (got ${JSON.stringify(entry.local)}) — bare booleans in providers.json; the upstream scheme chooses TLS, this flag does not`);
   }
+  assert(entry.local === undefined || typeof entry.local === "boolean", "a surviving local flag is absent or a bare boolean");
 }
 
 function refuseProviderApiKeyEnv(file, name, entry) {
+  assert(typeof file === "string" && file.length > 0, "the apiKeyEnv refusal names a non-empty file path");
   if (entry.apiKeyEnv === undefined || entry.apiKeyEnv === null) return;
   if (typeof entry.apiKeyEnv !== "string" || !ENV_NAME_RE.test(entry.apiKeyEnv)) {
     throw new ProxyConfigError(`${file}: provider '${name}' apiKeyEnv must be a NAME-shaped env identifier or null (got ${JSON.stringify(entry.apiKeyEnv)}) — it becomes a \${NAME} placeholder in the generated config and an --env-file variable name`);
   }
+  assert(typeof entry.apiKeyEnv === "string" && ENV_NAME_RE.test(entry.apiKeyEnv), "a surviving apiKeyEnv is a NAME-shaped identifier");
 }
 
 const IPV4_RE = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 
 function refuseProviderResolveTo(file, name, entry) {
+  assert(typeof file === "string" && file.length > 0, "the resolveTo refusal names a non-empty file path");
   if (entry.resolveTo === undefined || entry.resolveTo === null) return;
   if (typeof entry.resolveTo !== "string" || !IPV4_RE.test(entry.resolveTo)) {
     throw new ProxyConfigError(`${file}: provider '${name}' resolveTo must be an IPv4 address or null (got ${JSON.stringify(entry.resolveTo)}) — it pins the upstream hostname to that address inside the sidecar (docker --add-host)`);
   }
+  assert(typeof entry.resolveTo === "string" && IPV4_RE.test(entry.resolveTo), "a surviving resolveTo is an IPv4 address");
 }
 
 function refuseProviderShape(file, name, entry) {
+  assert(typeof file === "string" && file.length > 0, "the shape check names a non-empty file path");
   if (typeof entry?.upstream !== "string" || !entry.upstream) {
     throw new ProxyConfigError(`${file}: provider '${name}' has no upstream`);
   }
+  assert(typeof entry.upstream === "string" && entry.upstream.length > 0, "a surviving provider entry carries a non-empty upstream");
   refuseProviderUpstream(file, name, entry);
   refuseProviderPort(file, name, entry);
   refuseProviderLocalFlag(file, name, entry);
   refuseProviderApiKeyEnv(file, name, entry);
   refuseProviderResolveTo(file, name, entry);
+  assert(Number.isInteger(entry.port) && entry.port >= 1024 && entry.port <= 65535, "a fully validated entry keeps a routable port");
 }
 
 export function loadStore(storeDir) {
@@ -89,6 +115,11 @@ export function loadStore(storeDir) {
   for (const [name, entry] of Object.entries(doc.providers)) {
     refuseProviderShape(file, name, entry);
   }
+  assert(isVersion1StoreDoc(doc), "a loaded store is a version-1 store with a providers object");
+  assert(
+    Object.values(doc.providers).every((e) => typeof e.upstream === "string" && e.upstream && Number.isInteger(e.port) && e.port >= 1024 && e.port <= 65535),
+    "every loaded provider entry carries an upstream and a routable port",
+  );
   return doc;
 }
 
@@ -109,23 +140,33 @@ export function loadKeys(storeDir) {
   if (GH_RW_TOKEN_NAME in keys) {
     throw new ProxyConfigError(`${file} carries ${GH_RW_TOKEN_NAME} — the read-write GitHub token belongs only in ${join(storeDir, GH_RW_ENV_FILE)}, which the AFK sidecar's --env-file never loads; move the line there`);
   }
+  assert(mode === 0o600, "a surviving keys file is 0600");
+  assert(
+    Object.values(keys).every((v) => v) && !(GH_RW_TOKEN_NAME in keys),
+    "a surviving keys map holds only non-empty values and no GH_READWRITE_TOKEN",
+  );
   return keys;
 }
 
 export function writeStore(storeDir, store, keys) {
+  assert(store !== null && typeof store === "object" && store.providers !== null && typeof store.providers === "object", "writeStore persists a store carrying a providers object");
+  assert(keys !== null && typeof keys === "object", "writeStore persists a keys map");
   mkdirSync(storeDir, { recursive: true });
   chmodSync(storeDir, 0o700);
   const storeFile = join(storeDir, "providers.json");
   writeFileSync(storeFile, JSON.stringify(store, null, 2) + "\n", { mode: 0o600 });
   chmodSync(storeFile, 0o600);
+  assert((statSync(storeFile).mode & 0o777) === 0o600, "the written providers.json is 0600");
   writeKeysFile(storeDir, keys);
 }
 
 export function writeKeysFile(storeDir, keys) {
+  assert(keys !== null && typeof keys === "object", "the keys file is written from a keys map");
   const keysFile = join(storeDir, "provider-keys.env");
   const keyLines = Object.entries(keys).map(([k, v]) => `${k}=${v}`);
   writeFileSync(keysFile, keyLines.join("\n") + "\n", { mode: 0o600 });
   chmodSync(keysFile, 0o600);
+  assert((statSync(keysFile).mode & 0o777) === 0o600, "the written provider-keys.env is 0600");
 }
 
 export function loadStoreWithKeys(storeDir) {
@@ -136,13 +177,27 @@ export function loadStoreWithKeys(storeDir) {
       throw new ProxyConfigError(`provider '${name}' needs ${entry.apiKeyEnv} in ${join(storeDir, "provider-keys.env")} — re-run bin/migrate-proxy-stage1.sh`);
     }
   }
+  assert(store.providers !== null && typeof store.providers === "object", "the paired load carries a providers object");
+  assert(
+    Object.entries(store.providers).every(([, entry]) => !entry.apiKeyEnv || keys[entry.apiKeyEnv]),
+    "every provider apiKeyEnv resolves to a loaded key",
+  );
   return { store, keys };
 }
 
 export function storeEnvKeyNames(store) {
-  return Object.values(store.providers).map((entry) => entry.apiKeyEnv).filter(Boolean);
+  assert(store !== null && typeof store === "object" && store.providers !== null && typeof store.providers === "object", "the key-name scan reads a store with a providers object");
+  const names = Object.values(store.providers).map((entry) => entry.apiKeyEnv).filter(Boolean);
+  assert(names.every((n) => ENV_NAME_RE.test(n)), "every collected key name is a NAME-shaped env identifier");
+  return names;
 }
 
 export function resolveToHostFlags(store) {
-  return Object.values(store.providers).filter((e) => e.resolveTo).flatMap((e) => ["--add-host", `${new URL(e.upstream).hostname}:${e.resolveTo}`]);
+  assert(store !== null && typeof store === "object" && store.providers !== null && typeof store.providers === "object", "the host-flag scan reads a store with a providers object");
+  const flags = Object.values(store.providers).filter((e) => e.resolveTo).flatMap((e) => ["--add-host", `${new URL(e.upstream).hostname}:${e.resolveTo}`]);
+  assert(
+    flags.every((f, i) => (i % 2 === 0 ? f === "--add-host" : f.includes(":"))),
+    "host flags alternate --add-host markers with host:address pairs",
+  );
+  return flags;
 }
