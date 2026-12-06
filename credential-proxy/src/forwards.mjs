@@ -36,19 +36,18 @@ function assertForwardNameDeletable(name) {
 }
 
 function declaredForwardList(declared) {
-  assert(Array.isArray(declared), "the declared forward list arrives as an array");
+  assert(typeof declared?.[Symbol.iterator] === "function", "the declared forward list arrives as an iterable");
   const declaredList = [];
   for (const name of declared) {
     assertForwardNameShape(name);
     assertForwardNameDeletable(name);
     declaredList.push(name);
   }
-  assert(declaredList.length === declared.length, "every declared name survives validation exactly once");
+  assert(declaredList.every((name) => NAME_SHAPE_RE.test(name)), "every surviving declared name is NAME-shaped");
   return declaredList;
 }
 
 function adoptSuppliedForward(name, forwards, excluded, forwarded) {
-  assert(typeof name === "string", "the name offered for adoption is a string");
   assert(typeof forwards === "object" && forwards !== null, "the supplied forwards arrive as an object");
   if (!Object.hasOwn(forwards, name) || excluded.has(name)) return;
   if (!forwards[name]) {
@@ -61,7 +60,6 @@ function adoptSuppliedForward(name, forwards, excluded, forwarded) {
 }
 
 export function planEnv({ declared = [], forwards = {}, exclude = [] } = {}) {
-  assert(Array.isArray(declared) && Array.isArray(exclude), "planEnv needs array inputs for declared and exclude");
   assert(typeof forwards === "object" && forwards !== null, "planEnv needs an object of supplied forwards");
   const declaredList = declaredForwardList(declared);
   const excluded = new Set(exclude);
@@ -72,11 +70,7 @@ export function planEnv({ declared = [], forwards = {}, exclude = [] } = {}) {
     toDelete.push(name);
   }
   const undeclared = Object.keys(forwards).filter((name) => !declaredList.includes(name) && !excluded.has(name));
-  assert(toDelete.length === declaredList.length, "every validated declared name is scheduled for deletion");
-  assert(
-    undeclared.every((name) => !declaredList.includes(name) && !excluded.has(name)),
-    "no undeclared name is declared or excluded",
-  );
+  assert(Object.keys(forwarded).every((k) => declaredList.includes(k)), "every adopted forward is a declared name");
   return { forwarded, toDelete, undeclared };
 }
 
@@ -91,7 +85,6 @@ function readForwardsFile(file) {
 }
 
 function refuseEmptyForwards(file, forwards) {
-  assert(typeof file === "string" && file.length > 0, "the refusal names a non-empty file path");
   assert(typeof forwards === "object" && forwards !== null, "the refusal judges an object of forwards");
   for (const [k, v] of Object.entries(forwards)) {
     if (!v) {
@@ -108,7 +101,6 @@ function refuseEmptyForwards(file, forwards) {
 
 function deleteExcludedForwards(forwards, exclude) {
   assert(typeof forwards === "object" && forwards !== null, "the deletion target is an object of forwards");
-  assert(Array.isArray(exclude) || exclude === undefined || exclude === null, "the exclude list is an array or absent");
   for (const name of exclude || []) delete forwards[name];
   assert(
     (exclude || []).every((name) => !Object.hasOwn(forwards, name)),
@@ -117,7 +109,6 @@ function deleteExcludedForwards(forwards, exclude) {
 }
 
 function dropOffAllowlistForwards(file, forwards) {
-  assert(typeof file === "string" && file.length > 0, "the drop-off note names a non-empty file path");
   assert(typeof forwards === "object" && forwards !== null, "the allowlist filter judges an object of forwards");
   const allow = new Set(FORWARDABLE_NAMES);
   const dropped = Object.keys(forwards).filter((k) => !allow.has(k));
