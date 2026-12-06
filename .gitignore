@@ -63,3 +63,19 @@ bin/lib/image/pimirrorlib/stampvalues.sh
 
 # Stray agent logs at the root must not reach the push planner (#1174).
 /*.log
+
+# Crash artifacts (#1398): the sandbox sets core_pattern to the bare name `core`
+# with `ulimit -c` unlimited, so any process dying by signal writes a full,
+# unbounded memory image into its own working directory — the worktree root for
+# the suite and the gates — and autosaveCommit stages with a plain `git add -A`
+# under `commit --no-verify`, so no other layer stands between that file and a
+# commit. Two ~51 MiB node cores landed that way. Written slashless so a dump
+# reached at any depth is caught, and `core.[0-9]*` covers a `core.%p`
+# core_pattern on hosts that set one. The negation is load-bearing: slashless
+# `core` also matches a SOURCE directory named `core`, and hiding `src/core/`
+# from `git add -A` is a worse failure than the dump. The trailing slash sits on
+# a re-inclusion, not on a directory-ignore entry, so it does not reopen the
+# #351 trap above. Pinned by guards/gitignore-core.test.mjs.
+core
+core.[0-9]*
+!core/
