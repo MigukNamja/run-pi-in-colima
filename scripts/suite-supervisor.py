@@ -54,7 +54,7 @@ def remember(memory, name):
     owner = test_file(name)
     if not owner and ppid.isdigit() and int(ppid) in memory:
         owner = memory[int(ppid)][3]
-    memory[int(name)] = (start, cmd, ppid, owner)
+    return memory.setdefault(int(name), (start, cmd, ppid, owner))
 
 
 def track_window(entry, pid, tracked, now):
@@ -184,7 +184,7 @@ class Watch:
     def note(self, pid, alive):
         if pid == self.runner or pid in self.orphans:
             return
-        start, cmd, ppid, _t = self.memory.get(pid, (*describe(pid), "?", test_file(pid)))
+        start, cmd, ppid, _t = self.memory.get(pid) or remember(self.memory, pid) or (*describe(pid), "?", "")
         owner = owning_test(self.memory, pid) or sole_candidate(self.windows, start)
         known = self.tolerate(owner)
         self.orphans[pid] = (start, cmd, known)
