@@ -30,6 +30,63 @@ test("a PR is published between freeids and landed, and a publish failure is cla
   assert.ok(!edges.includes("freeids.pass>landed"));
 });
 
+const PROHIBITION = /\b(never|do not|don'?t|dont|no|avoid|forbid(?:den)?|must not|not allowed)\b/i;
+
+const MENTIONS_GH = /\bgh\b/i;
+
+const bannedClauses = (text) =>
+  text
+    .replace(/\s+/g, " ")
+    .split(/(?<=[.;])\s+/)
+    .map((clause) => clause.replace(/gh\s+issue\s+close/gi, ""))
+    .filter((clause) => MENTIONS_GH.test(clause) && PROHIBITION.test(clause));
+
+const nodePrompt = (block) => {
+  const lines = block.split("\n");
+  const at = lines.findIndex((l) => /^ {4}prompt:/.test(l));
+  if (at < 0) return "";
+  const inline = lines[at].replace(/^ {4}prompt:\s*(?:[|>][-+]?\s*)?/, "").trim();
+  const body = [];
+  for (let i = at + 1; i < lines.length && (/^ {6,}/.test(lines[i]) || lines[i].trim() === ""); i += 1) body.push(lines[i]);
+  return [inline, ...body].join("\n").trim();
+};
+
+const CONTRACT = [
+  [/gh issue close/, "the ban must name gh issue close, not gh"],
+  [/comment/i, "reading and commenting on the ticket must stay allowed"],
+  [
+    /\bpublish\b[^.]*landable|landable[^.]*\bpublish\b/i,
+    "the prompt must tie publish to the landing and say a finished ticket is landable",
+  ],
+];
+
+const agentPrompts = () =>
+  yaml
+    .split(/^  - id: /m)
+    .slice(1)
+    .map((block) => ({ id: block.split("\n")[0], text: nodePrompt(block) }))
+    .filter((p) => p.text);
+
+test("an agent-node prompt never bans gh outright and always names publish as the lander", () => {
+  const prompts = agentPrompts();
+  assert.deepEqual(prompts.map((p) => p.id), ["implement", "review", "fix"], "the agent prompts read were not implement, review and fix");
+  for (const { id, text } of prompts) {
+    assert.deepEqual(bannedClauses(text), [], `${id} carries a blanket gh ban`);
+    for (const [pattern, why] of CONTRACT) {
+      assert.match(text, pattern, `${id} is missing the landing contract: ${why}`);
+    }
+  }
+});
+
+test("the pin reads a ban wrapped across two prompt lines, and reads none in the contract sentences it must accept", () => {
+  assert.deepEqual(bannedClauses("Do not\nrun gh."), ["Do not run gh."], "a ban wrapped over a line break passed");
+  assert.deepEqual(
+    bannedClauses("`gh issue close` is forbidden — the launcher owns closure. Reading the ticket and commenting on it are allowed."),
+    [],
+    "the contract itself reads as a ban",
+  );
+});
+
 function git(cwd, ...a) {
   const r = spawnSync("git", a, { cwd, encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
