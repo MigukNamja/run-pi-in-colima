@@ -72,3 +72,13 @@ test("#1351 the module writes its cache where the launchers' gitignore already c
     h.cleanup();
   }
 });
+
+test("#1351 the cache is machine-local: the tracked gitignore and both slice generators cover it", () => {
+  const lines = read(rel(".sandcastle/.gitignore")).split("\n");
+  for (const line of [".zanity-release-check", ".zanity-release-check.tmp.*"]) {
+    assert.ok(lines.includes(line), `the tracked .sandcastle/.gitignore ignores ${line} — an untracked cache dirties every tree`);
+  }
+  for (const gen of ["bin/lib/slice/afkslicelib/stageextras.sh", "bin/lib/slice/interactiveslicelib/renderdocker.sh"]) {
+    assert.ok(read(rel(gen)).includes("'.zanity-release-check'"), `${gen} appends the cache to generated .gitignores`);
+  }
+});
