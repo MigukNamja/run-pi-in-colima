@@ -48,6 +48,29 @@ check_docker() {
   return 1
 }
 
+vm_probe() {
+  perl -e '$p=fork; die "fork failed\n" unless defined $p; if(!$p){setpgrp(0,0); exec @ARGV or exit 127} $SIG{ALRM}=sub{kill "TERM",-$p; kill "KILL",-$p; exit 124}; $t=$ENV{CEZAR_VM_SIZE_TIMEOUT}; $t=10 unless defined $t && $t=~/^[1-9][0-9]*$/; alarm($t); waitpid($p,0); exit($?>>8)' "$@"
+}
+
+check_vm_size() {
+  local expect_cpus="${CEZAR_EXPECT_CPUS:-6}" expect_gib="${CEZAR_EXPECT_MEMORY_GIB:-18}"
+  local out cpus mem gib bad=""
+  if ! out="$(vm_probe docker info --format '{{.NCPU}} {{.MemTotal}}' 2>/dev/null)" || ! read -r cpus mem <<<"$out"; then
+    echo "vm-size: advisory: could not read the VM size from docker info; fix: colima start" >&2
+    return 0
+  fi
+  case "$cpus" in "" | *[!0-9]*) bad=1 ;; esac
+  case "$mem" in "" | *[!0-9]*) bad=1 ;; esac
+  if [ -n "$bad" ]; then
+    echo "vm-size: advisory: unreadable VM size from docker info; fix: colima start" >&2
+    return 0
+  fi
+  gib=$((mem / 1073741824))
+  [ "$cpus" -ge "$expect_cpus" ] && [ "$gib" -ge "$expect_gib" ] && return 0
+  echo "vm-size: advisory: the VM has $cpus cpus and ${gib} GiB, expected $expect_cpus cpus and $expect_gib GiB; fix: colima stop && colima start --cpu $expect_cpus --memory $expect_gib (add -p <profile> for a non-default profile; adjust with CEZAR_EXPECT_CPUS / CEZAR_EXPECT_MEMORY_GIB)" >&2
+  return 0
+}
+
 check_keyring() {
   local name
   name="$(keyring_name)" || { echo "no keyring package is known for this OS; fix: run start on macOS or Linux"; return 1; }
@@ -136,4 +159,6 @@ preflight_failure() {
     printf '%s\n' "$msg" | tail -n 1
     return 1
   done
+  check_vm_size
+  return 0
 }
