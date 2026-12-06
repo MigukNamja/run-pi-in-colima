@@ -21,14 +21,22 @@ function listed(root, flag) {
   return r.status === 0 ? r.stdout.split("\0").filter(Boolean) : [];
 }
 
-function deleted(root) {
-  const r = spawnSync("git", ["diff", "--no-ext-diff", "--no-renames", "-z", "--name-only", "--diff-filter=D", "HEAD"], { cwd: root, encoding: "utf8" });
-  return r.status === 0 ? r.stdout.split("\0").filter(Boolean) : [];
+const HEAD_DIFF = ["diff", "--no-ext-diff", "--no-renames", "-z", "--name-status", "HEAD"];
+
+function changedAgainstHead(root) {
+  const r = spawnSync("git", HEAD_DIFF, { cwd: root, encoding: "utf8" });
+  const kept = [];
+  const gone = [];
+  if (r.status !== 0) return { kept, gone };
+  const parts = r.stdout.split("\0");
+  for (let i = 0; i < parts.length - 1; i += 2) (parts[i][0] === "D" ? gone : kept).push(parts[i + 1]);
+  return { kept, gone };
 }
 
 function overlayWorkingTree(root, dir) {
-  for (const rel of [...listed(root, "-d"), ...deleted(root)]) rmSync(join(dir, rel), { force: true, recursive: true });
-  for (const rel of [...listed(root, "-m"), ...listed(root, "-o")]) {
+  const { kept, gone } = changedAgainstHead(root);
+  for (const rel of [...listed(root, "-d"), ...gone]) rmSync(join(dir, rel), { force: true, recursive: true });
+  for (const rel of [...kept, ...listed(root, "-o")]) {
     const src = join(root, rel);
     if (!existsSync(src) || !lstatSync(src).isFile()) continue;
     mkdirSync(dirname(join(dir, rel)), { recursive: true });

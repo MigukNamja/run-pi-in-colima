@@ -173,6 +173,33 @@ test("#1357 the suite clone removes a deleted gitlink, a directory the clone doe
   }
 });
 
+test("#1384 the suite clone carries a staged-only modification, not the version HEAD holds", () => {
+  const src = victim();
+  writeFileSync(join(src, "base.test.mjs"), "export const v = 'head';\n");
+  sh(src, "add", "-A");
+  sh(src, "commit", "-q", "-m", "base");
+  writeFileSync(join(src, "base.test.mjs"), "export const v = 'staged';\n");
+  sh(src, "add", "base.test.mjs");
+  const dir = createSuiteClone(src);
+  try {
+    assert.equal(readFileSync(join(dir, "base.test.mjs"), "utf8"), "export const v = 'staged';\n");
+  } finally {
+    removeSuiteClone(dir);
+  }
+});
+
+test("#1384 the suite clone copies a staged new file, which a clone command never carries", () => {
+  const src = victim();
+  writeFileSync(join(src, "newstaged.test.mjs"), "throw");
+  sh(src, "add", "newstaged.test.mjs");
+  const dir = createSuiteClone(src);
+  try {
+    assert.equal(readFileSync(join(dir, "newstaged.test.mjs"), "utf8"), "throw");
+  } finally {
+    removeSuiteClone(dir);
+  }
+});
+
 test("the suite clone sits on the root's HEAD commit, stale clones are swept, fixture env is scrubbed", () => {
   const dir = createSuiteClone(ROOT);
   try {
