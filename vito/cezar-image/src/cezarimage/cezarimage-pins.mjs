@@ -4,7 +4,7 @@ import { CezarImageError } from "./cezarimage-shared.mjs";
 
 export const PIN_NAMES = ["PI_CLI_PKG", "WEB_ACCESS_PKG", "GITLEAKS_VERSION", "GITLEAKS_SHA256_X64", "GITLEAKS_SHA256_ARM64", "RW_VERSION", "NPM_VERSION"];
 
-export const TOOL_KINDS = ["apt", "release", "custom", "external"];
+export const TOOL_KINDS = ["apt", "release", "binary", "custom", "external"];
 
 export const TOOL_COLUMNS = ["name", "kind", "version", "tag", "repo", "asset", "binpath", "sha_x64", "sha_arm64", "check"];
 
@@ -73,6 +73,8 @@ export function requireTools(rows) {
     if (!TOOL_KINDS.includes(r.kind)) throw new CezarImageError(`refusing to build: ${r.name} has unknown kind ${r.kind}`);
     if (r.kind === "release") {
       requireReleaseRow(r);
+    } else if (r.kind === "binary") {
+      requireBinaryRow(r);
     } else if (r.kind === "custom" || r.kind === "external") {
       if (!/^[A-Z][A-Z0-9_]*$/.test(r.version)) {
         throw new CezarImageError(`refusing to build: ${r.name} version must be an env var name, got ${JSON.stringify(r.version)}`);
@@ -82,6 +84,24 @@ export function requireTools(rows) {
     }
   }
   return rows;
+}
+
+function requireBinaryRow(r) {
+  if (!/^\d+\.\d+\.\d+$/.test(r.version)) {
+    throw new CezarImageError(`refusing to build: ${r.name} must pin an exact version, got ${JSON.stringify(r.version)}`);
+  }
+  if (!/^[\w.-]+\/[\w.-]+$/.test(r.repo) || !r.tag || r.tag === "-") {
+    throw new CezarImageError(`refusing to build: ${r.name} needs a repo and a release tag`);
+  }
+  for (const k of ["sha_x64", "sha_arm64"]) {
+    if (!/^[0-9a-f]{64}$/.test(r[k])) throw new CezarImageError(`refusing to build: ${r.name} is missing a 64-hex ${k}`);
+  }
+  if (!r.asset.includes("{arch}")) {
+    throw new CezarImageError(`refusing to build: ${r.name} asset must carry {arch}, got ${JSON.stringify(r.asset)}`);
+  }
+  if (r.binpath !== "-") {
+    throw new CezarImageError(`refusing to build: ${r.name} is a single-file asset, so its binpath column must be -, got ${JSON.stringify(r.binpath)}`);
+  }
 }
 
 function requireReleaseRow(r) {

@@ -21,7 +21,7 @@ tools_rows() {
 tool_row_version() {
   local kind="$1" version="$2" v=""
   case "$kind" in
-    release) v="$version" ;;
+    release|binary) v="$version" ;;
     custom) v="${!version:-}" ;;
     external) v="${!version:-}"; v="${v##*@}" ;;
   esac
@@ -58,6 +58,10 @@ tools_install_all() {
       release)
         tool_row_present "$name" "$kind" "$asset" "$(tool_row_version "$kind" "$version")" "$check" && continue
         install_release "$name" "$version" "$tag" "$repo" "$asset" "$binpath" "$sx" "$sa" || return 1
+        ;;
+      binary)
+        tool_row_present "$name" "$kind" "$asset" "$(tool_row_version "$kind" "$version")" "$check" && continue
+        install_binary "$name" "$version" "$tag" "$repo" "$asset" "$sx" "$sa" || return 1
         ;;
       custom)
         fn="install_$name"
