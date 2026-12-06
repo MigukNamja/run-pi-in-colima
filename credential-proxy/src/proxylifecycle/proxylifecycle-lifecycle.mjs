@@ -35,8 +35,12 @@ function createRunIdentity() {
 }
 
 function writeGeneratedConfig(store, keys, stewardSubnet = null, gateway = null) {
-  assert(store !== null && typeof store === "object" && store.providers !== null && typeof store.providers === "object", "config generation reads a store with a providers object");
-  assert(keys !== null && typeof keys === "object", "config generation reads a keys map");
+  assert(store !== null, "config generation reads a non-null store");
+  assert(typeof store === "object", "config generation reads a store object");
+  assert(store.providers !== null, "config generation reads a store with a providers object");
+  assert(typeof store.providers === "object", "the providers value is an object");
+  assert(keys !== null, "config generation reads a non-null keys map");
+  assert(typeof keys === "object", "config generation reads a keys object");
   const configDir = mkdtempSync(join(tmpdir(), "rpi-proxy-"));
   chmodSync(configDir, 0o700);
   const cfgPath = join(configDir, "haproxy.cfg");
@@ -45,7 +49,8 @@ function writeGeneratedConfig(store, keys, stewardSubnet = null, gateway = null)
     const cfgText = haproxyConfig(store, keys, { ...(github ? { github: {}, npm: {} } : {}), ...(stewardSubnet ? { steward: true, stewardSubnet } : {}), ...(gateway ? { gateway, gatewaySubnet: gateway.subnet } : {}) });
     writeFileSync(cfgPath, cfgText, { mode: 0o644 });
     chmodSync(cfgPath, 0o644);
-    assert(typeof cfgText === "string" && cfgText.length > 0, "the generated haproxy config is non-empty text");
+    assert(typeof cfgText === "string", "the generated haproxy config is text");
+    assert(cfgText.length > 0, "the generated haproxy config is non-empty");
     assert(existsSync(cfgPath), "the generated config file exists on disk");
     return { configDir, cfgPath, cfgText, github };
   } catch (e) {
@@ -123,7 +128,9 @@ function installSignalTeardown(teardown, opts) {
 }
 
 function proxyHandle({ store, runId, networkName, containerName, configDir, teardown, github, githubRw, obsidian, egress }) {
-  assert(store !== null && typeof store === "object" && store.providers !== null && typeof store.providers === "object", "the handle reports ports from a store with a providers object");
+  assert(store !== null, "the handle reports ports from a non-null store");
+  assert(store.providers !== null, "the handle reports ports from a store with a providers object");
+  assert(typeof store.providers === "object", "the providers value is an object");
   const handle = {
     obsidian: obsidian ? { env: obsidian.env, container: obsidian.container } : null,
     egressLog: egress ? { env: egress.env, container: egress.container, logPath: egress.logPath } : null,
@@ -142,7 +149,7 @@ function proxyHandle({ store, runId, networkName, containerName, configDir, tear
     },
     teardown,
   };
-  assert(handle.ports && Object.keys(handle.ports).length === Object.keys(store.providers).length, "the handle maps every provider to its port");
+  assert(Object.keys(handle.ports).length === Object.keys(store.providers).length, "the handle maps every provider to its port");
   return handle;
 }
 
@@ -179,11 +186,15 @@ async function proveEgress(runDocker, probe, { network, store, teardown, contain
 }
 
 function createNetworkAndConfig(runDocker, opts, { store, keys, internal, started, networkName }) {
-  assert(typeof networkName === "string" && networkName.length > 0, "the run creates a named network");
-  assert(store !== null && typeof store === "object" && store.providers !== null && typeof store.providers === "object", "the config is generated from a store with a providers object");
+  assert(typeof networkName === "string", "the run creates a network named by a string");
+  assert(networkName.length > 0, "the run creates a named network, never an empty one");
+  assert(store !== null, "the config is generated from a non-null store");
+  assert(store.providers !== null, "the config is generated from a store with a providers object");
+  assert(typeof store.providers === "object", "the providers value is an object");
   const createNetwork = () => {
     assert(typeof runDocker === "function", "the network is created through the docker runner");
-    assert(typeof started === "string" && started.length > 0, "the network carries its start stamp label");
+    assert(typeof started === "string", "the start stamp label is a string");
+    assert(started.length > 0, "the network carries its non-empty start stamp label");
     return runDocker(["network", "create", ...(internal ? INTERNAL_NETWORK_FLAGS : []), "--label", `${PROXY_LABEL}=${PROXY_LABEL_STAGE}`, "--label", `${PROXY_LABEL_START}=${started}`, networkName]);
   };
   if (!opts.steward && !opts.gateway) {
