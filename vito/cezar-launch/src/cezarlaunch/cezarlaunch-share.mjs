@@ -13,7 +13,7 @@ export function verifyShared({ docker, tag, probes, fs = nodeFs, token = () => r
   try {
     docker(args);
   } catch {
-    throw new CezarLaunchError(`${entries.map((e) => `${e.dir} is not proven visible inside the Colima VM, so ${e.loss} would be lost with the VM`).join("; ")}: check ${entries.map((e) => e.dir).join(" and ")} ${entries.length > 1 ? "are" : "is"} under mounts: (writable: true) in ~/.colima/default/colima.yaml, then run colima restart`);
+    throw new CezarLaunchError(`${entries.map((e) => `${e.dir} is not proven visible inside the Colima VM, so ${e.loss} would be lost with the VM`).join("; ")}: ${entries.map((e) => e.dir).join(" and ")} ${entries.length > 1 ? "are" : "is"} outside the home directory Colima shares read-write by default, so add ${entries.length > 1 ? "them" : "it"} under mounts: (writable: true) in ~/.colima/default/colima.yaml, then run colima restart`);
   } finally {
     for (const e of entries) { try { fs.rmSync(join(e.dir, e.name), { force: true }); } catch {} }
   }
