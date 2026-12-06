@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { advisorConfigPath } from "./model.ts";
-import { activateAdvisorTools, applyExecutor } from "./session.ts";
+import { activateAdvisorTools, applyExecutor, makeDefaultModel } from "./session.ts";
 
 export type AdvisorModelsConfig = {
 	advisor?: string;
@@ -144,7 +144,9 @@ const summarize = async (pi: ExtensionAPI, ctx: ExtensionContext, config: Adviso
 	}
 	const applied = await applyExecutor(pi, ctx, picks.executor, picks.executorEffort);
 	if (applied.switched) {
-		return { summary: `${applied.message}; ask_advisor and record_advisor_outcome are enabled`, severity: "info" as const };
+		const defaulted = makeDefaultModel(picks.executor, picks.executorEffort);
+		const note = defaulted ? `; ${defaulted}` : "; the main model could not be written to settings.json";
+		return { summary: `${applied.message}${note}; ask_advisor and record_advisor_outcome are enabled`, severity: "info" as const };
 	}
 	return { summary: `${applied.message}; this session keeps its current model`, severity: "warning" as const };
 };

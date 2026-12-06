@@ -6,12 +6,49 @@
  * /advisor-models.
  */
 
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanup, freshAgentDir, fullConfig, stripSkip } from "./advisortool-helpers.mjs";
-import { commandContext, registered, runSessionStart } from "./advisortool-drivers.mjs";
+import { box, cleanup, freshAgentDir, fullConfig, stripSkip } from "./advisortool-helpers.mjs";
+import { commandContext, registered, runCommand, runSessionStart } from "./advisortool-drivers.mjs";
+import { DEFAULT_EFFORT, NO_FALLBACK } from "./advisortool-registries.mjs";
+
+const settingsOf = (agentDir) => JSON.parse(readFileSync(join(agentDir, "settings.json"), "utf8"));
+
+test("a deliberate Executor pick also becomes the main model: settings.json gains defaultProvider/defaultModel and the effort", { skip: stripSkip }, async () => {
+	const agentDir = freshAgentDir({ ...fullConfig });
+	writeFileSync(
+		join(agentDir, "settings.json"),
+		JSON.stringify({ $schema: "https://pi.dev/schemas/settings.schema.json", outputPad: 0, modelThinkingLevels: { "greenpt/other": "high" } }, null, 2),
+	);
+	const { commands } = await registered();
+	const ui = commandContext({ picks: ["greenpt/glm-5.3-flash", "medium", "greenpt/kimi-k3", DEFAULT_EFFORT, NO_FALLBACK] });
+	await runCommand(commands, ui.ctx);
+	const settings = settingsOf(agentDir);
+	assert.equal(settings.defaultProvider, "greenpt", "the pick becomes the default provider");
+	assert.equal(settings.defaultModel, "glm-5.3-flash", "the pick becomes the default model");
+	assert.equal(settings.modelThinkingLevels["greenpt/glm-5.3-flash"], "medium", "the effort rides along as the per-model level");
+	assert.equal(settings.modelThinkingLevels["greenpt/other"], "high", "unrelated per-model levels survive");
+	assert.equal(settings.outputPad, 0, "unrelated settings survive");
+	assert.match(ui.notifications[0].message, /the main model is now greenpt\/glm-5\.3-flash \(settings\.json\), thinking: medium/);
+});
+
+test("a failed switch never touches settings.json; follow-session leaves the main model alone", { skip: stripSkip }, async () => {
+	const agentDir = freshAgentDir({ ...fullConfig });
+	writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ defaultProvider: "greenpt", defaultModel: "kimi-k3" }, null, 2));
+	const before = readFileSync(join(agentDir, "settings.json"), "utf8");
+
+	const denied = await registered({ setModelOk: false });
+	const denyUi = commandContext({ picks: ["greenpt/glm-5.3-flash", DEFAULT_EFFORT, "greenpt/kimi-k3", DEFAULT_EFFORT, NO_FALLBACK] });
+	await runCommand(denied.commands, denyUi.ctx);
+	assert.equal(readFileSync(join(agentDir, "settings.json"), "utf8"), before, "a failed switch leaves settings.json untouched");
+
+	const follow = await registered();
+	const followUi = commandContext({ picks: ["(follow the session model)", "greenpt/kimi-k3", DEFAULT_EFFORT, NO_FALLBACK] });
+	await runCommand(follow.commands, followUi.ctx);
+	assert.equal(readFileSync(join(agentDir, "settings.json"), "utf8"), before, "follow-session leaves the main model alone");
+});
 
 test("a new session keeps its model; the session_start hook only turns the advisor tools on", { skip: stripSkip }, async () => {
 	freshAgentDir({ ...fullConfig, executor: "greenpt/glm-5.3-flash", executorEffort: "medium" });
