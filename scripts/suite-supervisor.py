@@ -184,7 +184,9 @@ class Watch:
     def note(self, pid, alive):
         if pid == self.runner or pid in self.orphans:
             return
-        start, cmd, ppid, _t = self.memory.get(pid, (*describe(pid), "?", test_file(pid)))
+        start, cmd = describe(pid)
+        cached = self.memory.get(pid) or ("?", "", "?")
+        start, cmd, ppid = cached if start == "?" else (start, cmd, cached[2])
         owner = owning_test(self.memory, pid) or sole_candidate(self.windows, start)
         known = self.tolerate(owner)
         self.orphans[pid] = (start, cmd, known)
@@ -199,10 +201,8 @@ class Watch:
             self.note(pid, True)
             if self.runner_status is None and self.orphans[pid][2]:
                 continue
-            try:
+            with contextlib.suppress(ProcessLookupError):
                 os.kill(pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
         while True:
             try:
                 pid, status = os.waitpid(-1, os.WNOHANG)
