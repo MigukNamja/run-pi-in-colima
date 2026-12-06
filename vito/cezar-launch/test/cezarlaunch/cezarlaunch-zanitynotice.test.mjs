@@ -53,13 +53,15 @@ function start({ tag = "v9.9.9", age = 0, cached = true, stubs = [["gh", GH], ["
     if (!stubs.some(([n]) => n === t)) stub(bin, t, `echo ${t} 0.0.0`);
   }
   const cache = join(base, "zanity-check");
+  const meminfo = join(base, "meminfo");
+  writeFileSync(meminfo, "MemAvailable:    5000000 kB\n");
   mkdirSync(join(base, ".sandcastle"), { recursive: true });
   const attempt = `attempt=${Math.floor(Date.now() / 1000) - age}\n`;
   writeFileSync(cache, attempt + (cached ? `latest=${tag}\n` : ""));
   const r = spawnSync("/bin/bash", [INSTALL, "--check", ROOT], {
     encoding: "utf8",
     cwd: base,
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, CEZAR_BIN_DIR: bin, ZANITY_PIN_CACHE: cache, ZC_TAG: tag, ...env },
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, CEZAR_BIN_DIR: bin, ZANITY_PIN_CACHE: cache, CEZAR_MEMINFO: meminfo, ZC_TAG: tag, ...env },
     timeout: 120000,
   });
   return { ...r, base, cleanup: () => rmSync(base, { recursive: true, force: true }) };

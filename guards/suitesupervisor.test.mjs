@@ -182,3 +182,19 @@ test("unattributed orphans are tolerated up to the baseline ceiling and the firs
     rmSync(base, { recursive: true, force: true });
   }
 });
+
+const ZOMBIE_PARENT = [
+  "import os, time",
+  "pid = os.fork()",
+  "if pid == 0:",
+  "    os._exit(0)",
+  "time.sleep(0.5)",
+  "os._exit(0)",
+].join("\n");
+
+test("a descendant that exited before the sweep saw it is reaped, never failed as a leak", () => {
+  const env = { ...cleanFixtureEnv(), SUITE_ORPHAN_BASELINE: "" };
+  const r = spawnSync("python3", [SUPERVISOR, "python3", "-c", ZOMBIE_PARENT], { encoding: "utf8", timeout: 60000, env });
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stderr, /ORPHAN/);
+});
