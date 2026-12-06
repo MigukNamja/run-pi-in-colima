@@ -101,13 +101,13 @@ nodes:
     decision: true
 
   - id: infrascoped
-    name: Infra-abandoned at scoped (timeouts under CPU contention exhausted the requeues)
+    name: Infra-abandoned at scoped (timeouts under CPU contention — the load never cleared)
     type: check
     command: 'CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh infra'
     decision: true
 
   - id: infragate
-    name: Infra-abandoned at wholetree, covcapture or covscore (timeouts under CPU contention exhausted the requeues)
+    name: Infra-abandoned at wholetree, covcapture or covscore (timeouts under CPU contention — the load never cleared)
     type: check
     command: 'CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh infra'
     decision: true
