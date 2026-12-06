@@ -17,7 +17,6 @@ const INSTALL = join(ROOT, "vito/cezar/install.sh");
 const PINNED = /^zanity\|binary\|([^|]+)\|/m.exec(readFileSync(join(ROOT, "vito/cezar/lib/tools.list"), "utf8"))[1];
 const GITLEAKS = /^GITLEAKS_VERSION=(\S+)$/m.exec(readFileSync(join(ROOT, "bin/lib/gitleakspin.sh"), "utf8"))[1];
 const noticeLines = (out) => out.split("\n").filter((l) => l.startsWith("zanity update available"));
-const report = (out) => out.split("\n").filter((l) => !/^ok\s+memory\s/.test(l)).join("\n");
 const noticeLine = (latest) => `zanity update available: ${PINNED} -> ${latest.replace(/^v/, "")} (pinned in tools.list)`;
 
 function stub(dir, name, body) {
@@ -53,13 +52,15 @@ function start({ tag = "v9.9.9", age = 0, cached = true, stubs = [["gh", GH], ["
     if (!stubs.some(([n]) => n === t)) stub(bin, t, `echo ${t} 0.0.0`);
   }
   const cache = join(base, "zanity-check");
+  const meminfo = join(base, "meminfo");
+  writeFileSync(meminfo, "MemTotal:       16384000 kB\nMemAvailable:  12000000 kB\n");
   mkdirSync(join(base, ".sandcastle"), { recursive: true });
   const attempt = `attempt=${Math.floor(Date.now() / 1000) - age}\n`;
   writeFileSync(cache, attempt + (cached ? `latest=${tag}\n` : ""));
   const r = spawnSync("/bin/bash", [INSTALL, "--check", ROOT], {
     encoding: "utf8",
     cwd: base,
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, CEZAR_BIN_DIR: bin, ZANITY_PIN_CACHE: cache, ZC_TAG: tag, ...env },
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, CEZAR_BIN_DIR: bin, CEZAR_MEMINFO: meminfo, ZANITY_PIN_CACHE: cache, ZC_TAG: tag, ...env },
     timeout: 120000,
   });
   return { ...r, base, cleanup: () => rmSync(base, { recursive: true, force: true }) };
@@ -72,7 +73,7 @@ test("#1351 a cockpit start prints the notice beside the report, and the start's
     assert.equal(loud.status, quiet.status, `the notice changes the exit status: ${loud.status} vs ${quiet.status}`);
     assert.deepEqual(noticeLines(quiet.stdout), [], `an up-to-date pin prints no notice; got:\n${quiet.stdout}`);
     assert.deepEqual(noticeLines(loud.stdout), [noticeLine("v9.9.9")], `the newer release prints exactly one line; got:\n${loud.stdout}`);
-    assert.equal(report(loud.stdout.replace(`${noticeLine("v9.9.9")}\n`, "")), report(quiet.stdout), "the notice is the only difference in the report");
+    assert.equal(loud.stdout.replace(`${noticeLine("v9.9.9")}\n`, ""), quiet.stdout, "the notice is the only difference in the report");
   } finally {
     quiet.cleanup();
     loud.cleanup();
