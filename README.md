@@ -502,6 +502,18 @@ finding or a red suite exits 1.
   unattended run.
 - Revisit colima sizing before multi-agent nights:
   colima stop && colima start --cpu 6 --memory 18
+  What the resize buys is gate slot headroom under load, not faster tests:
+  the gate caps parallel suites at CEZAR_SLOTS_MAX=4 and derives per-slot
+  test concurrency from the VM's live nproc (vito/cezar/lib/gate-slots.sh,
+  override CEZAR_SLOT_CPUS_TOTAL), so the slot math follows the VM with no
+  manual edit — at 6 cpus a busy host collapses the gate to one suite
+  slot (per-slot concurrency 3, so the suites queue behind each other),
+  at 15 it holds three or four slots at concurrency 1-2. Only ungated
+  runs widen: scripts/test-parallel.mjs then falls back to
+  min(10, availableParallelism()/2). The launcher preflight reads the VM's
+  real size through docker info and prints an advisory — never a refusal —
+  when it is below CEZAR_EXPECT_CPUS / CEZAR_EXPECT_MEMORY_GIB (defaults
+  6 / 18, the sizing above; vito/cezar-launch/cezar-preflight.sh).
 
 ## Wake-up ping (optional, ntfy.sh — topic names are public, make it unguessable)
   npx tsx .sandcastle/main.mts; curl -d "AFK done - check runs" ntfy.sh/<unguessable-topic>
