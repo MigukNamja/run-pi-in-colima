@@ -182,6 +182,7 @@ on it:
 | `project_context` — `AGENTS.md` | 9,277 chars ≈ 2,085 tokens ≈ 58% of the standing prefix | **this repo** — budget-capped at 8,200 chars by `guards/promptbudget.test.mjs` | #550 landed the first trim (duplicated prose → pointers block); #551 trimmed further and pinned the budget; #677 trimmed the restatements and added the command block (6,773 chars, ≈1,522 tokens ≈2,000 chars under the cap) |
 | `docs` — pi's documentation pointer block | 1,230 chars ≈ 276 tokens | pi harness — out of scope for this repo | — |
 | tool schemas — built-in `read`/`bash`/`edit`/`write` | 4,461 chars ≈ 1,003 tokens | pi harness — out of scope for this repo | — |
+| tool schema — `codemode`, enabled by `.pi/settings.json` | +1,957 chars ≈ 440 tokens (1,819-char declaration + 138-char guidance line), measured in a fresh session transcript | **this repo** — drop the `+codemode` entry from `.pi/settings.json` to remove | #1340 |
 | `rules` — per-tool guidelines | 589 chars ≈ 132 tokens | pi harness (extensions can append) — out of scope for this repo | — |
 | `tools` snippets + `preamble` + `cwd` | 434 chars ≈ 98 tokens | pi harness — out of scope for this repo | — |
 | `skills` — `SKILL.md` frontmatter | 0 in this sandbox; each installed skill adds name, description and path | **human's host config** (`~/.agents/skills/*/SKILL.md`) — out of scope for this repo | — |
