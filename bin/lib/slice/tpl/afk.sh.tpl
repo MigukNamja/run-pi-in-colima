@@ -59,6 +59,12 @@ if command -v gitleakspin_notice >/dev/null 2>&1; then
   ( gitleakspin_refresh ) </dev/null >/dev/null 2>&1 &
 fi
 
+source bin/lib/zanitynotice.sh 2>/dev/null || true
+if command -v zanitynotice >/dev/null 2>&1; then
+  zanitynotice
+  ( ZANITY_PIN_ALLOW_FETCH=1 zanitynotice_refresh ) </dev/null >/dev/null 2>&1 &
+fi
+
 MAIN=.sandcastle/main.mts DF=.sandcastle/Dockerfile.afk
 [[ -f .sandcastle/afklock.mjs && -f .sandcastle/afksync.mjs ]] || die "AFK runtime modules missing (.sandcastle/afklock.mjs / .sandcastle/afksync.mjs) — __SENT_RUN_TO_PROVISION__"
 

@@ -9,6 +9,7 @@ bin/afk.sh
 bin/lib/afkdoctorlib/probe.sh
 bin/lib/afkreportlib/tracker.sh
 bin/lib/gitleakspin.sh
+bin/lib/zanitynotice.sh
 bin/tui.sh
 harness/fixtures/compatroundtrip/scaffold/.sandcastle/herdr-broker.mjs
 harness/lib/afklivestub.mjs

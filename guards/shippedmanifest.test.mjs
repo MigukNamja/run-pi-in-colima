@@ -38,7 +38,7 @@ const EXPECTED_SHIPPED = [
   "bin/lib/platform.sh",
   "bin/lib/safeinstall.sh",
   "bin/lib/tsname.sh",
-  "bin/lib/gitleakspin.sh",
+  "bin/lib/gitleakspin.sh", "bin/lib/zanitynotice.sh",
   "bin/lib/afksync.sh",
   "bin/lib/afklog.awk",
   "bin/lib/afkmark.mjs",

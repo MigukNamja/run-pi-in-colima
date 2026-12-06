@@ -62,6 +62,7 @@ test("si_curl refuses when curl is not on PATH", () => {
 
 const CURL_ALLOWED = {
   "bin/lib/gitleakspin.sh": "best-effort silent release probe, never a refusal",
+  "bin/lib/zanitynotice.sh": "best-effort silent release probe, never a refusal",
   "bin/lib/slice/tpl/Dockerfile.tpl": "runs inside the Linux image build",
   "bin/lib/slice/tpl/Dockerfile.afk.tpl": "runs inside the Linux image build",
   "bin/lib/slice/tpl/Dockerfile.manager.tpl": "runs inside the Linux image build",

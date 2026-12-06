@@ -33,6 +33,7 @@ done
 . "$VITO_ROOT/bin/lib/platform.sh"
 . "$VITO_ROOT/bin/lib/gitleakspin.sh"
 . "$VITO_ROOT/bin/lib/repowisepin.sh"
+. "$VITO_ROOT/bin/lib/zanitynotice.sh"
 . "$HERE/lib/report.sh"
 . "$HERE/lib/probes.sh"
 . "$HERE/lib/scripts.sh"
@@ -46,6 +47,7 @@ RW_VERSION="$(repowise_pin)"
 run_checks() {
   check_workflow
   tools_host_checks
+  ZANITY_MANIFEST="$TARGET/vito/cezar/lib/tools.list" zanitynotice_report || true
   check_plain gh
   check_plain jq
   check_git
