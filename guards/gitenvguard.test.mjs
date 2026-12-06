@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
@@ -120,6 +120,57 @@ test("the suite clone carries uncommitted edits, and a non-repo directory is not
   }
   assert.equal(isRepoRoot(ROOT), true);
   assert.equal(isRepoRoot(mkdtempSync(join(tmpdir(), "norepo-"))), false);
+});
+
+test("#1357 the suite clone drops a staged deletion, so the run never executes a file the change deleted", () => {
+  const src = victim();
+  const names = ["kept.test.mjs", "staged.test.mjs", "unstaged.test.mjs", "moved.test.mjs"];
+  for (const name of names) writeFileSync(join(src, name), "throw");
+  sh(src, "add", "-A");
+  sh(src, "commit", "-q", "-m", "four");
+  sh(src, "mv", "moved.test.mjs", "renamed.test.mjs");
+  rmSync(join(src, "staged.test.mjs"));
+  sh(src, "add", "-A");
+  rmSync(join(src, "unstaged.test.mjs"));
+  const dir = createSuiteClone(src);
+  try {
+    assert.ok(existsSync(join(dir, "kept.test.mjs")));
+    assert.equal(existsSync(join(dir, "staged.test.mjs")), false, "a staged deletion must not survive into the clone");
+    assert.equal(existsSync(join(dir, "unstaged.test.mjs")), false);
+    assert.equal(existsSync(join(dir, "moved.test.mjs")), false, "a staged rename must not keep its deleted side");
+  } finally {
+    removeSuiteClone(dir);
+  }
+});
+
+test("#1357 the suite clone drops an assume-unchanged worktree deletion, the one case only ls-files -d sees", () => {
+  const src = victim();
+  writeFileSync(join(src, "hidden.test.mjs"), "throw");
+  sh(src, "add", "-A");
+  sh(src, "commit", "-q", "-m", "hidden");
+  sh(src, "update-index", "--assume-unchanged", "hidden.test.mjs");
+  rmSync(join(src, "hidden.test.mjs"));
+  const dir = createSuiteClone(src);
+  try {
+    assert.equal(existsSync(join(dir, "hidden.test.mjs")), false);
+  } finally {
+    removeSuiteClone(dir);
+  }
+});
+
+test("#1357 the suite clone removes a deleted gitlink, a directory the clone does carry", () => {
+  const inner = victim();
+  const sha = sh(inner, "rev-parse", "HEAD").stdout.trim();
+  const src = victim();
+  sh(src, "update-index", "--add", "--cacheinfo", `160000,${sha},sub`);
+  sh(src, "commit", "-q", "-m", "gitlink");
+  sh(src, "rm", "-q", "--cached", "sub");
+  const dir = createSuiteClone(src);
+  try {
+    assert.equal(existsSync(join(dir, "sub")), false);
+  } finally {
+    removeSuiteClone(dir);
+  }
 });
 
 test("the suite clone sits on the root's HEAD commit, stale clones are swept, fixture env is scrubbed", () => {
