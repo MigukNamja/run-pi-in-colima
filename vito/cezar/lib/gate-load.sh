@@ -45,13 +45,59 @@ infra_event() {
   local log
   log="$(load_run_log)" || return 0
   [ -w "$log" ] || [ -w "$(dirname "$log")" ] || return 0
-  printf '{"type":"%s","step":"%s","attempt":%s,"retries":%s,"ts":"%s"}\n' "$1" "$2" "$3" "${CEZAR_INFRA_RETRIES:-2}" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" >> "$log" 2>/dev/null || true
+  printf '{"type":"%s","step":"%s","attempt":%s,"waited":%s,"ts":"%s"}\n' "$1" "$2" "$3" "${4:-0}" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" >> "$log" 2>/dev/null || true
+}
+
+load_contended() {
+  local line
+  line="$(load_sample "${1:-gate}" "${2:-poll}")"
+  case "$line" in *contended=true*) return 0 ;; esac
+  return 1
+}
+
+load_delay() {
+  local d=$(( $1 * (75 + RANDOM % 51) / 100 )) left="$2"
+  if [ "$d" -ge "$left" ]; then d="$left"; fi
+  [ "$d" -ge 1 ] || d=1
+  printf '%s\n' "$d"
+}
+
+load_wait_idle() {
+  local step="$1" phase="$2" ceiling="$3" wait="$4" slept="$5" delay
+  while load_contended "$step" "$phase"; do
+    [ "$slept" -lt "$ceiling" ] || { printf '%s\n' "$slept"; return 1; }
+    delay="$(load_delay "$wait" "$((ceiling - slept))")"
+    printf '%s\n' "cezar-gate: $phase: step $step is contended; waiting ${delay}s (waited ${slept}s of ${ceiling}s)" >&2
+    sleep "$delay"
+    slept=$((slept + delay))
+    wait=$((wait * 2))
+  done
+  printf '%s\n' "$slept"
+}
+
+infra_wait_idle() {
+  load_wait_idle "$1" infra-wait "${CEZAR_INFRA_WAIT_CEILING_SECS:-1800}" "${CEZAR_INFRA_BACKOFF_SECS:-30}" "${INFRA_WAITED:-0}"
+}
+
+admission_wait() {
+  local step="$1" waited waited_rc=0
+  waited="$(load_wait_idle "$step" admission "${CEZAR_GATE_ADMISSION_WAIT_SECS:-900}" "${CEZAR_GATE_ADMISSION_BACKOFF_SECS:-30}" 0)" || waited_rc=$?
+  [ -n "$waited" ] && [ "$waited" -gt 0 ] || return 0
+  if [ "$waited_rc" -eq 0 ]; then
+    printf '%s\n' "cezar-gate: admission: step $step started after ${waited}s of deferral" >&2
+  else
+    printf '%s\n' "cezar-gate: admission: step $step is still contended after ${waited}s of deferral; starting anyway" >&2
+  fi
+  return 0
 }
 
 infra_run() {
-  local step="$1" textfile="$2" attempt=0 text cap="${CEZAR_INFRA_RETRIES:-2}" wait="${CEZAR_INFRA_BACKOFF_SECS:-30}"
+  local step="$1" textfile="$2" attempt=0 text cap="${CEZAR_INFRA_RETRIES:-2}" waited
   shift 2
   INFRA_ABANDONED=0
+  INFRA_WAITED=0
+  INFRA_ATTEMPTS=0
+  INFRA_WHY=""
   while :; do
     INFRA_RC=0
     INFRA_OUT="$("$@" 2>&1)" || INFRA_RC=$?
@@ -59,29 +105,31 @@ infra_run() {
     text="$INFRA_OUT"
     [ "$textfile" = - ] || text="$text"$'\n'"$(cat "$textfile" 2>/dev/null)"
     infra_signature "$text" || return 0
-    load_sample "$step" retry | grep -q 'contended=true' || return 0
+    load_contended "$step" retry || return 0
     if [ "$attempt" -ge "$cap" ]; then
       INFRA_ABANDONED=1
+      INFRA_WHY="spent its ${cap} requeues"
       return 0
     fi
     attempt=$((attempt + 1))
-    printf '%s\n' "cezar-gate: infra-retry: step $step hit a timeout under CPU contention; requeue $attempt of $cap after ${wait}s" >&2
-    infra_event infra-retry "$step" "$attempt"
-    sleep "$wait"
-    wait=$((wait * 2))
+    INFRA_ATTEMPTS=$attempt
+    waited="$(infra_wait_idle "$step")" || { INFRA_ABANDONED=1; INFRA_WAITED="$waited"; INFRA_WHY="waited past its ${CEZAR_INFRA_WAIT_CEILING_SECS:-1800}s ceiling"; return 0; }
+    INFRA_WAITED="$waited"
+    printf '%s\n' "cezar-gate: infra-retry: step $step hit a timeout under CPU contention; requeue $attempt of $cap, ${INFRA_WAITED}s waited for the load to clear" >&2
+    infra_event infra-retry "$step" "$attempt" "$INFRA_WAITED"
   done
 }
 
 abort_on_infra() {
   [ "${INFRA_ABANDONED:-0}" = 1 ] || return 0
   mkdir -p tmp
-  printf 'step=%s\nretries=%s\n' "$1" "${CEZAR_INFRA_RETRIES:-2}" > "$INFRA_MARKER"
-  infra_event infra-abandoned "$1" "${CEZAR_INFRA_RETRIES:-2}"
-  gate_die 76 "cezar-gate: INFRA-ABANDONED: step $1 timed out under CPU contention on every one of ${CEZAR_INFRA_RETRIES:-2} requeues; not a code failure, do not repair"
+  printf 'step=%s\nwaited=%s\nceiling=%s\nwhy=%s\n' "$1" "${INFRA_WAITED:-0}" "${CEZAR_INFRA_WAIT_CEILING_SECS:-1800}" "${INFRA_WHY:-}" > "$INFRA_MARKER"
+  infra_event infra-abandoned "$1" "${INFRA_ATTEMPTS:-0}" "${INFRA_WAITED:-0}"
+  gate_die 76 "cezar-gate: INFRA-ABANDONED: step $1 timed out under CPU contention, waited ${INFRA_WAITED:-0}s for the load to clear and ${INFRA_WHY:-gave up}; not a code failure, do not repair"
 }
 
 gate_infra_abandoned() {
-  [ -f "$INFRA_MARKER" ] || { echo "not infra: no infra-abandoned marker, the gate did not exhaust its requeues"; return 1; }
+  [ -f "$INFRA_MARKER" ] || { echo "not infra: no infra-abandoned marker, the gate gave up waiting for the load to clear"; return 1; }
   echo "infra-abandoned, not a code failure the repair agent can fix:"
   cat "$INFRA_MARKER"
 }

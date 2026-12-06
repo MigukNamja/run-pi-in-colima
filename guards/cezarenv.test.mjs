@@ -30,6 +30,13 @@ test("cleanEnv points the slot queue at a private directory, so a suite never qu
   assert.equal(cleanEnv({ CEZAR_SLOT_DIR: "/d" }).CEZAR_SLOT_DIR, "/d");
 });
 
+test("cleanEnv pins an idle load so a fixture's result never depends on the host it runs on", () => {
+  const env = cleanEnv();
+  assert.ok(readFileSync(env.CEZAR_PSI_FILE, "utf8").startsWith("some avg10=0.00"));
+  assert.equal(readFileSync(env.CEZAR_LOADAVG_FILE, "utf8").trim(), "0.00 0.00 0.00 1/1 1");
+  assert.equal(cleanEnv().CEZAR_PSI_FILE, env.CEZAR_PSI_FILE);
+});
+
 test("the gate and repair suites pass with the gate's variables exported", () => {
   const leaked = { CEZAR_ROOT: process.cwd(), CEZAR_GATE_TMP: "/nonexistent/leak", CEZAR_GATE_STATE_TMP: "/nonexistent/leak", CEZAR_GATE_TMP_RESOLVED: "/nonexistent/leak" };
   const r = spawnSync("node", ["--test", ...SUITES.map((s) => `guards/${s}.test.mjs`)], { encoding: "utf8", env: { ...cleanEnv(leaked), NODE_TEST_CONTEXT: undefined } });

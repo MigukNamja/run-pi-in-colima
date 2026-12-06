@@ -33,7 +33,9 @@ test/afklive.test.mjs
 tui-run/test/tmuxwrap.test.mjs
 vito/cezar-launch/test/cezar/cezar-dry.test.mjs
 vito/cezar-launch/test/cezar/cezar-sweep.test.mjs
+vito/cezar-launch/test/cezar/cezar-tailnet.test.mjs
 vito/cezar-launch/test/cezar/cezar-truth.test.mjs
+vito/cezar-launch/test/cezar/cezar-web.test.mjs
 vito/cezar-launch/test/cezar/cezar.test.mjs
 *anonymous* max=230
 .github/scripts/test/verifylocal-deps.test.mjs

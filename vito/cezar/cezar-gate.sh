@@ -102,6 +102,7 @@ disarm_marker() {
 
 scoped_step() {
   local step="$1" base="$2" rc=0 out
+  admission_wait "$step"
   infra_run "$step" - run_step "$step" "$base"
   out="$INFRA_OUT" rc="$INFRA_RC"
   printf '%s\n' "$out" | tail -n 15
@@ -201,6 +202,7 @@ wholetree() {
     [ "$step" = suite ] || args+=(--only "$step")
   done
   [ "${#args[@]}" -gt 0 ] || return 0
+  admission_wait wholetree
   slot_acquire
   infra_run wholetree tmp/wholetree-out.txt run_whole tmp/wholetree-out.txt "${args[@]}"
   rc="$INFRA_RC"
@@ -247,6 +249,7 @@ coverage_capture() {
   done < <(node --input-type=module -e 'import { COVERAGE_CAPTURE_GLOBS as g } from "./'"$mod"'"; console.log(g.join("\n"))')
   [ "${#globs[@]}" -gt 0 ] || gate_die 2 "cezar-gate: no suite globs read from $src"
   CAP_GLOBS=("${globs[@]}")
+  admission_wait coverage-capture
   slot_acquire
   local rc before
   before="$(repo_state)"
