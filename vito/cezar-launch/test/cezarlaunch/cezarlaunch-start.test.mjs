@@ -82,9 +82,9 @@ test("an existing clone is reused and setup still runs", async () => {
 });
 
 test("parseStart needs only the repo; sha, proxy file and grants are overrides", () => {
-  assert.deepEqual(parseStart(["r", "--sha", SHA, "--proxy-options", "p.json", "--grant", "A"], { VITO_GRANTS: "B" }), { repo: "r", sha: SHA, proxyFile: "p.json", grants: ["B", "A"], web: false });
-  assert.deepEqual(parseStart(["r"], { VITO_CEZAR_SHA: SHA, VITO_PROXY_OPTIONS: "p" }), { repo: "r", sha: SHA, proxyFile: "p", grants: [], web: false });
-  assert.deepEqual(parseStart(["r"]), { repo: "r", sha: undefined, proxyFile: undefined, grants: [], web: false });
+  assert.deepEqual(parseStart(["r", "--sha", SHA, "--proxy-options", "p.json", "--grant", "A"], { VITO_GRANTS: "B" }), { repo: "r", sha: SHA, proxyFile: "p.json", grants: ["B", "A"], web: false, tailnet: false });
+  assert.deepEqual(parseStart(["r"], { VITO_CEZAR_SHA: SHA, VITO_PROXY_OPTIONS: "p" }), { repo: "r", sha: SHA, proxyFile: "p", grants: [], web: false, tailnet: false });
+  assert.deepEqual(parseStart(["r"]), { repo: "r", sha: undefined, proxyFile: undefined, grants: [], web: false, tailnet: false });
   assert.throws(() => parseStart([]), /usage/);
 });
 
@@ -92,6 +92,12 @@ test("parseStart reads --web and VITO_WEB=1 and nothing else turns it on", () =>
   assert.equal(parseStart(["r", "--web"]).web, true);
   assert.equal(parseStart(["r"], { VITO_WEB: "1" }).web, true);
   for (const v of ["0", "", "true", undefined]) assert.equal(parseStart(["r"], { VITO_WEB: v }).web, false);
+});
+
+test("parseStart reads --tailnet and VITO_TAILNET=1 and nothing else turns it on", () => {
+  assert.equal(parseStart(["r", "--tailnet"]).tailnet, true);
+  assert.equal(parseStart(["r"], { VITO_TAILNET: "1" }).tailnet, true);
+  for (const v of ["0", "", "true", undefined]) assert.equal(parseStart(["r"], { VITO_TAILNET: v }).tailnet, false);
 });
 
 test("startMain refuses inside a sandbox and wires the loaded proxy options", async () => {

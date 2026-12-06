@@ -5,6 +5,7 @@ import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { imageReply, is, inspects, answer } from "../dockerstub.mjs";
+import { imageTag } from "../../src/cezarlaunch/cezarlaunch-image.mjs";
 
 const SHA = "c".repeat(40);
 const CIPHER = "ciphertext-body-xyz";
@@ -72,6 +73,7 @@ test("the cockpit joins the run's proxy network with the CA read-only and the ex
   assert.ok(create.includes("/tmp/ca:/ca:ro"));
   assert.ok(create.includes("CEZ_SECRETS_EXPORT=/state/secrets-export.json"));
   assert.ok(create.includes("CEZ_HOME=/state"));
+  assert.ok(create.indexOf("--init") < create.indexOf(imageTag(SHA)), "--init is a create flag: after the image it would reach the entry as an argument and reap nothing");
 });
 
 const publishes = (args) => args.flatMap((a, i) => (a === "-p" || a === "--publish" || a === "-P" || a.startsWith("--publish=") ? [args[i + 1] ?? a] : []));

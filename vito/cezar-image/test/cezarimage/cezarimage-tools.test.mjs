@@ -9,6 +9,7 @@ const ROOT = resolve(import.meta.dirname, "../../../../");
 const tools = readTools({ repoRoot: ROOT });
 const toolsSh = readFileSync(new URL("../../../cezar/lib/tools.sh", import.meta.url), "utf8");
 const installSh = readFileSync(new URL("../../../cezar/image-install.sh", import.meta.url), "utf8");
+const releaseSh = readFileSync(new URL("../../../cezar/lib/release.sh", import.meta.url), "utf8");
 const dockerfile = readFileSync(new URL("../../Dockerfile", import.meta.url), "utf8");
 
 const byKind = (k) => tools.filter((r) => r.kind === k);
@@ -18,7 +19,7 @@ test("the manifest is the full tool inventory of the image", () => {
   const names = tools.map((r) => r.name);
   assert.equal(new Set(names).size, names.length, "row names are unique");
   for (const r of tools) assert.ok(TOOL_KINDS.includes(r.kind), `${r.name}: kind ${r.kind}`);
-  for (const name of ["rg", "fd", "gitleaks", "repowise", "pi"]) assert.ok(names.includes(name), name);
+  for (const name of ["rg", "fd", "zanity", "gitleaks", "repowise", "pi"]) assert.ok(names.includes(name), name);
 });
 
 test("every apt row is installed by the Dockerfile's apt layer and is unpinned", () => {
@@ -48,6 +49,22 @@ test("the release rows pin the versions the cockpit trusts", () => {
   assert.equal(by.fd.tag, "v10.5.0");
 });
 
+test("the single-file rows pin the release digests GitHub publishes for the asset", () => {
+  const [zanity] = byKind("binary");
+  assert.equal(zanity.repo, "benomahony/zanity");
+  assert.equal(zanity.version, "0.7.1");
+  assert.equal(zanity.tag, "v0.7.1");
+  assert.equal(zanity.asset, "zanity-linux-{arch}");
+  assert.equal(zanity.binpath, "-", "a single-file asset carries nothing to extract");
+  assert.equal(zanity.sha_x64, "32d338592f1fc5da81f30295cb1d8c453ca9bac651f540079c2816bacbc92ac6");
+  assert.equal(zanity.sha_arm64, "c35f535f4cf2e6d5c7257b2881a35271ee66d30a843c60c327c9f6e7e5b39556");
+});
+
+test("a binary row is installed by install_binary and judged by the same census", () => {
+  assert.match(toolsSh, /\bbinary\)/);
+  assert.match(releaseSh, /^install_binary\(\) \{/m);
+});
+
 test("every custom row's install function exists and the image runs install plus census", () => {
   for (const r of byKind("custom")) {
     assert.match(toolsSh, new RegExp(`^install_${r.name}\\(\\) \\{`, "m"), r.name);
@@ -69,6 +86,7 @@ test("the external row resolves pi's version from PI_CLI_PKG", () => {
 test("the validator refuses broken manifests", () => {
   const shas = `${"a".repeat(64)}|${"b".repeat(64)}`;
   const good = `rg|release|15.2.0|15.2.0|BurntSushi/ripgrep|ripgrep-{v}-{arch}.tar.gz|ripgrep-{v}-{arch}/rg|${shas}|-`;
+  const single = `zanity|binary|0.7.1|v0.7.1|benomahony/zanity|zanity-linux-{arch}|-|${shas}|-`;
   const bads = {
     "missing digest": good.replace("a".repeat(64), ""),
     "floating version": good.replace("15.2.0|15.2.0", "15.x|15.x"),
@@ -77,9 +95,14 @@ test("the validator refuses broken manifests", () => {
     "empty name": good.replace(/^rg\|/, "|"),
     "apt without package": "jq|apt|-|-|-|-|-|-|-|-",
     "custom without env var": "gitleaks|custom|8.30.1|-|-|-|-|-|-|version",
+    "binary without a digest": single.replace("a".repeat(64), ""),
+    "binary with a floating version": single.replace("|0.7.1|", "|latest|"),
+    "binary asset without an arch": single.replace("{arch}", "x86_64"),
+    "binary row with a binpath": single.replace("|-|a", "|zanity|a"),
   };
   for (const [why, text] of Object.entries(bads)) {
     assert.throws(() => requireTools(parseTools(text)), CezarImageErrorShape, why);
   }
   assert.deepEqual(requireTools(parseTools(good)).map((r) => r.name), ["rg"]);
+  assert.doesNotThrow(() => requireTools(parseTools(single)));
 });

@@ -73,7 +73,7 @@ function armSignalCleanup({ docker, names, networks }) {
   return disarm;
 }
 
-export async function launchContainer({ sha, argv, runId, docker, withProxyCa, proxyOptions, home, forbidden, readdir, readFile, vitoRoot, cloneDir, cloneTarget, gitConfig, web = false, port = COCKPIT_PORT, attach, renderModels = renderPiAgent, fs }) {
+export async function launchContainer({ sha, argv, runId, docker, withProxyCa, proxyOptions, home, forbidden, readdir, readFile, vitoRoot, cloneDir, cloneTarget, gitConfig, web = false, tailnet = false, port = COCKPIT_PORT, attach, renderModels = renderPiAgent, fs }) {
   const tag = requireImage({ docker, sha });
   const mounts = [...dataMounts({ home, forbidden }), ...reposMounts({ home, forbidden, ...(fs ? { fs } : {}) }), ...scratchMounts({ home, forbidden }), ...skillsMounts({ home, forbidden })];
   verifyShared({ docker, tag, probes: sharedProbes({ home }), ...(fs ? { fs } : {}) });
@@ -92,7 +92,7 @@ export async function launchContainer({ sha, argv, runId, docker, withProxyCa, p
     prunePublish({ docker, pubNetwork, port });
     docker(["network", "create", "--label", `${PUBLISH_LABEL}=${runId}`, pubNetwork]);
     try {
-      const id = docker(createArgs({ name, tag, network, proxyEnv: env, caMount: sandboxMount, dataMounts: mounts, cloneDir, cloneTarget, gitConfig, web, argv })).trim();
+      const id = docker(createArgs({ name, tag, network, proxyEnv: env, caMount: sandboxMount, dataMounts: mounts, cloneDir, cloneTarget, gitConfig, web, tailnet, argv })).trim();
       try {
         docker(["start", id]);
         startPublish({ docker, tag, name: publishName, runId, pubNetwork, runNetwork: network, target: name, port });

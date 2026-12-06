@@ -35,11 +35,21 @@ test("the cockpit always serves loopback on 4321 without the browser, and the la
   assert.deepEqual(launched[0].slice(-COCKPIT_FLAGS.length), COCKPIT_FLAGS);
 });
 
-test("CEZ_REMOTE never reaches the cockpit", () => {
+test("CEZ_REMOTE never reaches the cockpit unless the hosted marker is exactly 1", () => {
   const launched = [];
   startCockpit({ argv: [], env: { ...base, CEZ_REMOTE: "1", PATH: "/bin" }, launch: (c, a, o) => { launched.push(o.env); return {}; }, forward: idle });
   assert.ok(!("CEZ_REMOTE" in launched[0]));
   assert.equal(launched[0].PATH, "/bin");
+  startCockpit({ argv: [], env: { ...base, CEZ_HOSTED: "0", CEZ_REMOTE: "1" }, launch: (c, a, o) => { launched.push(o.env); return {}; }, forward: idle });
+  assert.ok(!("CEZ_REMOTE" in launched[1]));
+});
+
+test("the hosted marker is the one way CEZ_REMOTE and the hosted flags reach the cockpit", () => {
+  const launched = [];
+  startCockpit({ argv: [], env: { ...base, CEZ_HOSTED: "1", CEZ_REMOTE: "1", CEZ_TERMINAL: "1", PATH: "/bin" }, launch: (c, a, o) => { launched.push(o.env); return {}; }, forward: idle });
+  assert.equal(launched[0].CEZ_HOSTED, "1");
+  assert.equal(launched[0].CEZ_REMOTE, "1");
+  assert.equal(launched[0].CEZ_TERMINAL, "1");
 });
 
 test("the cockpit keeps its own eth0 forwarder: it binds loopback and the publish container connects to eth0", async () => {

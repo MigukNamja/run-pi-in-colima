@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { startForwarder as realForwarder } from "./cezarimage-forward.mjs";
-import { COCKPIT_ENTRY, COCKPIT_FLAGS, CezarImageError, EXPORT_ENV, KEY_ENV_PATTERN, REFUSED_ENV } from "./cezarimage-shared.mjs";
+import { COCKPIT_ENTRY, COCKPIT_FLAGS, CezarImageError, EXPORT_ENV, HOSTED_MARKER_ENV, KEY_ENV_PATTERN, REFUSED_ENV } from "./cezarimage-shared.mjs";
 
 export function checkEnv({ env }) {
   const offending = Object.keys(env).filter((k) => k !== EXPORT_ENV && (KEY_ENV_PATTERN.test(k) || REFUSED_ENV.includes(k)));
@@ -16,7 +16,7 @@ export function checkEnv({ env }) {
 export function startCockpit({ argv, env, launch = spawn, forward = realForwarder }) {
   checkEnv({ env });
   const { CEZ_REMOTE: _remote, ...rest } = env;
-  const child = launch("node", [COCKPIT_ENTRY, "serve", ...argv, ...COCKPIT_FLAGS], { stdio: "inherit", env: rest });
+  const child = launch("node", [COCKPIT_ENTRY, "serve", ...argv, ...COCKPIT_FLAGS], { stdio: "inherit", env: env[HOSTED_MARKER_ENV] === "1" ? env : rest });
   const forwarding = forward();
   return { child, forwarding };
 }

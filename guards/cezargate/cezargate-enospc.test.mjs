@@ -18,16 +18,11 @@ function fixture(verifyBody) {
   writeFileSync(join(root, "tmp/fork.sha"), "abc\n");
   writeFileSync(join(root, "tmp/step-baseline.txt"), "");
   writeFileSync(join(root, ".github/scripts/verify-local.sh"), verifyBody);
-  writeFileSync(join(root, "loadavg"), QUIET_LOAD);
   return root;
 }
 
-const QUIET_LOAD = "0.10 0.10 0.10 1/100 1\n";
-
-const quietLoad = (root) => ({ CEZAR_LOADAVG_FILE: join(root, "loadavg"), CEZAR_PSI_FILE: "/nonexistent" });
-
 function scoped(root, env = {}) {
-  return spawnSync("bash", ["vito/cezar/cezar-gate.sh", "scoped"], { cwd: root, encoding: "utf8", env: { ...cleanEnv(), CEZAR_GATE_TMP: join(root, "gate-scratch"), CEZAR_GATE_TMP_RESOLVED: "", ...quietLoad(root), ...env } });
+  return spawnSync("bash", ["vito/cezar/cezar-gate.sh", "scoped"], { cwd: root, encoding: "utf8", env: { ...cleanEnv(), CEZAR_GATE_TMP: join(root, "gate-scratch"), CEZAR_GATE_TMP_RESOLVED: "", ...env } });
 }
 
 function fullDisk(root) {
@@ -198,7 +193,8 @@ const WHOLE_LIST = 'if [ "$1" = --list ]; then echo suite; echo health; exit 0; 
 
 function wholetree(root, env = {}) {
   writeFileSync(join(root, ".github/scripts/verify-local.sh"), WHOLE_LIST);
-  return spawnSync("bash", ["vito/cezar/cezar-gate.sh", "wholetree"], { cwd: root, encoding: "utf8", env: { ...cleanEnv(), CEZAR_GATE_TMP: join(root, "gate-scratch"), CEZAR_GATE_TMP_RESOLVED: "", ...quietLoad(root), PATH: `${join(root, "bin")}:${process.env.PATH}`, ...env } });
+  writeFileSync(join(root, "loadavg"), "0.10 0.10 0.10 1/100 1\n");
+  return spawnSync("bash", ["vito/cezar/cezar-gate.sh", "wholetree"], { cwd: root, encoding: "utf8", env: { ...cleanEnv(), CEZAR_GATE_TMP: join(root, "gate-scratch"), CEZAR_GATE_TMP_RESOLVED: "", CEZAR_LOADAVG_FILE: join(root, "loadavg"), CEZAR_PSI_FILE: "/nonexistent", CEZAR_SLOT_CPUS_TOTAL: "2", PATH: `${join(root, "bin")}:${process.env.PATH}`, ...env } });
 }
 
 function npmStub(root, body) {
@@ -244,7 +240,8 @@ const DEADLINE = 'echo "ok 1 - a"; echo "ok 2 - b"; echo "   FAIL host — excee
 test("a whole-tree deadline kill exits 75 with the marker set", () => {
   const root = fixture(LIST);
   npmStub(root, 'echo "   FAIL host — exceeded 180s — node --test"; exit 1');
-  const r = wholetree(root);
+  writeFileSync(join(root, "loadavg"), "0.10 0.10 0.10 1/100 1\n");
+  const r = wholetree(root, { CEZAR_LOADAVG_FILE: join(root, "loadavg"), CEZAR_PSI_FILE: "/nonexistent", CEZAR_SLOT_CPUS_TOTAL: "2" });
   assert.equal(r.status, 75, r.stdout + r.stderr);
   assert.ok(marker(root));
 });

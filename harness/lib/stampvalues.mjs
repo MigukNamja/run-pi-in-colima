@@ -20,7 +20,6 @@ export const INPUTS = {
     "tui-run/src/pipatch-cli.mjs",
     "bin/lib/slice/tpl/ghfetch.sh.tpl",
     "bin/lib/slice/tpl/gitcred.sh.tpl",
-    "bin/lib/slice/tpl/tstrial.sh.tpl",
     "bin/lib/slice/tpl/hold.sh.tpl",
     "bin/lib/slice/tpl/piwork.sh.tpl",
     "bin/lib/slice/tpl/gitleaks.tpl",
