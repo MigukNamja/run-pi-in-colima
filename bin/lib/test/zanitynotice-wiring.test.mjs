@@ -1,0 +1,74 @@
+/**
+ * Seam: bin/lib/test/zanitynotice-wiring.test.mjs — the four starts (#1351): bare bin/afk.sh and
+ * bin/tui.sh, and their rendered slice templates, all source the notice module and print from the
+ * cache without waiting on a network; the sandbox ship manifest carries the module; and the
+ * cockpit's repo-setup half reports beside the tool census.
+ */
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { CACHE_REL, GH_STUB, MODULE, NOW, harness, logLines, noticeLine, seedCache } from "./zanitynotice-helpers.mjs";
+import { BASH, ROOT } from "./gitleakspin-helpers.mjs";
+import { spawnSync } from "node:child_process";
+
+const rel = (...p) => resolve(ROOT, ...p);
+const read = (p) => readFileSync(p, "utf8");
+const BLOCK = [
+  "source bin/lib/zanitynotice.sh 2>/dev/null || true",
+  "if command -v zanitynotice >/dev/null 2>&1; then",
+  "  zanitynotice",
+  "  ( ZANITY_PIN_ALLOW_FETCH=1 zanitynotice_refresh ) </dev/null >/dev/null 2>&1 &",
+  "fi",
+];
+
+test("#1351 every start sources the module, prints the notice and refreshes off the critical path", () => {
+  const starts = ["bin/afk.sh", "bin/tui.sh", "bin/lib/slice/tpl/afk.sh.tpl", "bin/lib/slice/tpl/tui.sh.tpl"];
+  for (const start of starts) {
+    const src = read(rel(start));
+    for (const line of BLOCK) {
+      assert.ok(src.includes(line), `${start} is missing \`${line}\``);
+    }
+    const at = src.indexOf("source bin/lib/zanitynotice.sh");
+    const refresh = src.indexOf("zanitynotice_refresh ) </dev/null >/dev/null 2>&1 &", at);
+    assert.ok(refresh > at, `${start} must background the refresh instead of running it inline`);
+    assert.doesNotMatch(src, /zanitynotice_report|zanitynotice_refresh\n/, `${start} refreshes in the background, so a start is never held for the network`);
+  }
+});
+
+test("#1351 the module ships to the sandboxes, so a built slice can print the notice too", () => {
+  const manifest = read(rel("bin/lib/slice/shipmanifest.sh"));
+  assert.ok(manifest.includes('"bin/lib/zanitynotice.sh"'), "the ship manifest does not carry bin/lib/zanitynotice.sh");
+  assert.equal(existsSync(MODULE), true, "the shipped module is missing from bin/lib");
+});
+
+test("#1351 the cockpit's repo setup reports beside the tool census, and never fails the setup", () => {
+  const install = read(rel("vito/cezar/install.sh"));
+  assert.ok(install.includes('. "$VITO_ROOT/bin/lib/zanitynotice.sh"'), "install.sh never sources the notice module");
+  const checks = install.slice(install.indexOf("run_checks() {"), install.indexOf("run_checks() {") + 400);
+  assert.match(checks, /ZANITY_MANIFEST="\$TARGET\/vito\/cezar\/lib\/tools\.list" zanitynotice_report \|\| true/, "the report must read the target's manifest and tolerate its failure");
+});
+
+test("#1351 a start whose cache says newer prints one line and touches no socket", () => {
+  const h = harness({ stubs: [["gh", GH_STUB]], cache: { attempt: NOW(), latest: "v0.8.0" } });
+  try {
+    const block = BLOCK.join("\n");
+    const r = spawnSync(BASH, ["-c", block], { encoding: "utf8", cwd: h.dir, env: h.env(), timeout: 30000 });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, `${noticeLine("0.7.1", "v0.8.0")}\n`, `the start's own stdout carries the one line; got:\n${r.stdout}`);
+    assert.deepEqual(logLines(h.ghLog, "releases/latest"), [], "a start with a fresh cache makes no call");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#1351 the module writes its cache where the launchers' gitignore already covers it", () => {
+  const h = harness();
+  try {
+    seedCache(h.cachePath, NOW(), "v0.8.0");
+    assert.equal(h.run("zanitynotice_cache_file; echo").stdout.trim(), CACHE_REL);
+  } finally {
+    h.cleanup();
+  }
+});

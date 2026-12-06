@@ -76,6 +76,12 @@ if command -v gitleakspin_notice >/dev/null 2>&1; then
   ( gitleakspin_refresh ) </dev/null >/dev/null 2>&1 &
 fi
 
+source bin/lib/zanitynotice.sh 2>/dev/null || true
+if command -v zanitynotice >/dev/null 2>&1; then
+  zanitynotice
+  ( ZANITY_PIN_ALLOW_FETCH=1 zanitynotice_refresh ) </dev/null >/dev/null 2>&1 &
+fi
+
 TUI=.sandcastle/tui.mts DF=.sandcastle/Dockerfile
 # #157: list-MEMBERSHIP drift — the re-pin above re-versions only packages
 # already in the rendered list; the list itself is repo-owned (NPM_EXTENSIONS
