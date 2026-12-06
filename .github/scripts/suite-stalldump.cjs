@@ -17,7 +17,7 @@ const stallMs = () => {
 };
 
 const processTree = () => {
-  const ps = spawnSync("ps", ["-A", "-o", "pid=,ppid=,etime=,args="], { encoding: "utf8", timeout: 5000 });
+  const ps = spawnSync("ps", ["-A", "-o", "pid=,ppid=,etime=,args="], { encoding: "utf8", timeout: 5000, maxBuffer: 32 * 1024 * 1024 });
   if (ps.status !== 0) return "(ps unavailable)";
   const rows = ps.stdout.split("\n").filter(Boolean).map((l) => l.trim().match(/^(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/)).filter(Boolean);
   const kids = new Map();

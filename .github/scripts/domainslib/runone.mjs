@@ -10,15 +10,28 @@ const VERDICT = join(import.meta.dirname, "..", "suite-log-verdict.sh");
 
 const DEFAULT_DOMAIN_TIMEOUT_SECS = 900;
 const DEFAULT_DOMAIN_DRAIN_SECS = 10;
+const DEFAULT_PROGRESS_WINDOW_SECS = 300;
+const DEFAULT_HARD_CEILING_SECS = 3600;
+
+function positiveSecs(env, key, fallback) {
+  const raw = Number(env?.[key]);
+  return Number.isFinite(raw) && raw > 0 ? raw : fallback;
+}
 
 export function domainTimeoutSecs(env = process.env) {
-  const raw = Number(env?.VERIFY_DOMAIN_TIMEOUT_SECS);
-  return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_DOMAIN_TIMEOUT_SECS;
+  return positiveSecs(env, "VERIFY_DOMAIN_TIMEOUT_SECS", DEFAULT_DOMAIN_TIMEOUT_SECS);
 }
 
 export function domainDrainSecs(env = process.env) {
-  const raw = Number(env?.VERIFY_DOMAIN_DRAIN_SECS);
-  return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_DOMAIN_DRAIN_SECS;
+  return positiveSecs(env, "VERIFY_DOMAIN_DRAIN_SECS", DEFAULT_DOMAIN_DRAIN_SECS);
+}
+
+export function domainProgressWindowSecs(env = process.env) {
+  return positiveSecs(env, "CEZAR_DOMAIN_PROGRESS_WINDOW_SECS", DEFAULT_PROGRESS_WINDOW_SECS);
+}
+
+export function domainHardCeilingSecs(env = process.env) {
+  return positiveSecs(env, "CEZAR_DOMAIN_HARD_CEILING_SECS", DEFAULT_HARD_CEILING_SECS);
 }
 
 export function safeName(name) {
@@ -39,6 +52,8 @@ export async function runCommand(root, name, entry, index, logBase) {
   const logPath = `${logBase}.${safeName(name)}-${index}.log`;
   const timeoutSecs = domainTimeoutSecs();
   const drainSecs = domainDrainSecs();
+  const progressWindowSecs = domainProgressWindowSecs();
+  const ceilingSecs = domainHardCeilingSecs();
   const startedAt = Date.now();
   const cap = openSuiteLog(
     logPath,
@@ -46,6 +61,7 @@ export async function runCommand(root, name, entry, index, logBase) {
       `# domain: ${name} (entry ${index})`,
       `# command: ${command}`,
       `# deadline: ${timeoutSecs}s (VERIFY_DOMAIN_TIMEOUT_SECS), drain: ${drainSecs}s (VERIFY_DOMAIN_DRAIN_SECS)`,
+      `# progress: hung after ${progressWindowSecs}s with no output and no CPU (CEZAR_DOMAIN_PROGRESS_WINDOW_SECS), hard ceiling ${ceilingSecs}s (CEZAR_DOMAIN_HARD_CEILING_SECS)`,
       `# started: ${new Date(startedAt).toISOString()}`,
       "",
     ].join("\n") + "\n",
@@ -56,7 +72,7 @@ export async function runCommand(root, name, entry, index, logBase) {
       `domains: ${name} progressing — ${elapsed}s elapsed, ${pending} B captured since the previous line`,
     composeQuiet: (elapsed, quiet) => `domains: ${name} still running — ${elapsed}s elapsed, no output for ${quiet}s`,
   });
-  const result = await superviseSuiteChild({ root, command, tap: entry.tap, cap, heartbeat, timeoutSecs, drainSecs, startedAt });
+  const result = await superviseSuiteChild({ root, command, tap: entry.tap, cap, heartbeat, timeoutSecs, drainSecs, startedAt, progressWindowSecs, ceilingSecs });
   if (entry.tap && logBase) appendFileSync(logBase, `# ${name}: ${command}\n${cap.body.join("")}\n`);
   return result;
 }
