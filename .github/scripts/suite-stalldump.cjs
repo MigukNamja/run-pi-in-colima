@@ -65,18 +65,18 @@ const processTree = () => {
 
 const dump = (file, ms) => {
   const resources = process.getActiveResourcesInfo ? process.getActiveResourcesInfo().join(",") : "n/a";
-  const text = [
+  const head = [
     `suite-stalldump: ${file} (pid ${process.pid}) still running after ${Math.round(ms / 1000)}s, deadline ${Math.round(deadlineMs() / 1000)}s`,
     `suite-stalldump: active resources: ${resources}`,
     "suite-stalldump: process tree:",
-    processTree(),
-    "",
-  ].join("\n");
-  process.stderr.write(text);
+  ].join("\n") + "\n";
+  process.stderr.write(head);
+  const tree = `${processTree()}\n`;
+  process.stderr.write(tree);
   const dir = process.env.SUITE_TELEMETRY_DIR;
   if (dir) {
     try {
-      appendFileSync(join(dir, "stalldump.log"), text);
+      appendFileSync(join(dir, "stalldump.log"), head + tree);
     } catch {
       return;
     }

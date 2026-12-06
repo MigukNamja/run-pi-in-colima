@@ -16,14 +16,19 @@ test("hangs on a sleeper", async () => {
 });
 `;
 
+const runFixture = (dir, file, env) => {
+  const e = { ...cleanFixtureEnv(), ...env, NODE_OPTIONS: guardNodeOptions("") };
+  delete e.NODE_TEST_CONTEXT;
+  const budget = e.SUITE_TEST_TIMEOUT_MS ? [`--test-timeout=${e.SUITE_TEST_TIMEOUT_MS}`] : [];
+  return spawnSync(process.execPath, ["--test", ...budget, file], { cwd: dir, env: e, encoding: "utf8", timeout: 90000 });
+};
+
 test("a file killed by the deadline leaves its process tree in the suite log before the kill", () => {
   const dir = mkdtempSync(join(tmpdir(), "suite-stalldump-"));
   try {
     writeFileSync(join(dir, "hang.test.mjs"), HANG);
     mkdirSync(join(dir, "tel"));
-    const env = { ...cleanFixtureEnv(), SUITE_STALLDUMP_MS: "1000", SUITE_TELEMETRY_DIR: join(dir, "tel"), NODE_OPTIONS: guardNodeOptions("") };
-    delete env.NODE_TEST_CONTEXT;
-    const r = spawnSync(process.execPath, ["--test", "--test-timeout=10000", "hang.test.mjs"], { cwd: dir, env, encoding: "utf8", timeout: 60000 });
+    const r = runFixture(dir, "hang.test.mjs", { SUITE_STALLDUMP_MS: "1000", SUITE_TELEMETRY_DIR: join(dir, "tel"), SUITE_TEST_TIMEOUT_MS: "10000" });
     const log = readFileSync(join(dir, "tel", "stalldump.log"), "utf8");
     assert.match(log, /suite-stalldump: hang\.test\.mjs .* still running after 1s/);
     assert.match(log, /suite-stalldump: process tree:\n\s+pid \d+ up \S+ .*setTimeout/);
@@ -37,9 +42,7 @@ test("a file that finishes before the threshold prints nothing", () => {
   const dir = mkdtempSync(join(tmpdir(), "suite-stalldump-"));
   try {
     writeFileSync(join(dir, "ok.test.mjs"), `import { test } from "node:test";\ntest("fast", () => {});\n`);
-    const env = { ...cleanFixtureEnv(), SUITE_STALLDUMP_MS: "20000", NODE_OPTIONS: guardNodeOptions("") };
-    delete env.NODE_TEST_CONTEXT;
-    const r = spawnSync(process.execPath, ["--test", "ok.test.mjs"], { cwd: dir, env, encoding: "utf8", timeout: 60000 });
+    const r = runFixture(dir, "ok.test.mjs", { SUITE_STALLDUMP_MS: "20000" });
     assert.equal(r.status, 0, r.stdout);
     assert.doesNotMatch(r.stdout + r.stderr, /suite-stalldump/);
   } finally {
