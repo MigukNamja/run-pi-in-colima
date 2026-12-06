@@ -73,7 +73,7 @@ Probes, recon scripts and throwaway experiments go in `.scratch/` (gitignored), 
 
 An AFK run may be in flight at any moment, so an interactive session must **not leave uncommitted tracked edits in the host main tree** when it idles or ends its turn: commit to a side branch, or `git stash push -m "<session> <what>"`. The end-of-run sync (#188) merges into this tree; git refuses a dirty one and the run's commits stay stranded on `afk/staging`.
 
-- **Never export `GIT_*` or run `.githooks/*` by hand**; rehearse a push only in a throwaway clone under `tmp/` ([`docs/agents/git-env.md`](docs/agents/git-env.md)).
+- **Never export `GIT_*`, never run `.githooks/*` by hand**; rehearse a push only in a throwaway clone under `tmp/` ([`docs/agents/git-env.md`](docs/agents/git-env.md)). What is banned is the `GIT_*` environment and a hook run by hand, not pushing your own task branch.
 - **Self-check before stepping away**: `git status --porcelain --untracked-files=no` — empty means launch-safe. Untracked or ignored scratch (`.scratch/`, `docs/research/`, `tmp/`) is exempt.
 - **Never prune worktrees.** `git worktree prune` silently drops the registration of any worktree that will not stat (a sandbox restart does this), and its strand with it. Repair instead: `git worktree repair <path>`; `bash bin/afk-doctor.sh check worktrees` lists them.
 - **Create every side worktree with `bin/side-worktree.sh <name> [base]`** — it registers the worktree locked, on `work/<name>`, so no prune can drop it; a bare `git worktree add` needs `--lock`. Every worktree stays locked until `bin/worktree-rm.sh <path>` removes it.

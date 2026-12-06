@@ -13,6 +13,7 @@ A suite run with `GIT_DIR`, `GIT_WORK_TREE` or `GIT_INDEX_FILE` in the environme
 - Never export a `GIT_*` variable. Git sets that environment itself for a hook, which is why a hook is never run by hand. The one carve-out is `GIT_CEILING_DIRECTORIES`: `resolve_tmpdir` (`.github/scripts/verifylocallib/tmpdir.sh`) exports it, set to the repo root, only when no directory outside a repo can run programs and the suite scratch falls back to the repo's `tmp/` (#1302). `netguard.cjs` leaves it alone.
 - Non-repo test fixtures come from `nonRepoDir` in `harness/lib/nonrepodir.mjs`: a directory outside any repo, with `GIT_CEILING_DIRECTORIES` set to its parent.
 - Rehearse a push in a throwaway clone, never in the host tree or one of its worktrees: `git clone --no-hardlinks . tmp/rehearse-<n>`, then `npm ci && npm run gate` there, then delete the clone.
+- Nothing here bans a push: pushing your own `cez/<run>` or `work/<name>` branch with the hooks running is ordinary. What is banned is the `GIT_*` environment and a hook script run by hand.
 - Before a command that runs the suite or a hook, save `git config --local --list` and `git for-each-ref` to `tmp/`, and diff them afterwards.
 
 ## Repair

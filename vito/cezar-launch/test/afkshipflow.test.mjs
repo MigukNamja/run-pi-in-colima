@@ -30,6 +30,46 @@ test("a PR is published between freeids and landed, and a publish failure is cla
   assert.ok(!edges.includes("freeids.pass>landed"));
 });
 
+const agentNodes = () =>
+  yaml
+    .split(/^  - id: /m)
+    .slice(1)
+    .map((block) => ({
+      id: block.slice(0, block.indexOf("\n")),
+      isAgent: /^ {4}type: agent$/m.test(block),
+      continues: block.match(/^ {4}session: \{ continue: (\w+) \}/m)?.[1],
+      lines: block.split("\n"),
+    }))
+    .map((n) => ({ ...n, prompt: promptOf(n.lines) }));
+
+function promptOf(lines) {
+  const start = lines.findIndex((l) => l.startsWith("    prompt: |"));
+  const out = [];
+  for (const l of lines.slice(start + 1)) {
+    if (l.trim() === "" || l.startsWith("      ")) out.push(l.trim());
+    else break;
+  }
+  return out.join(" ");
+}
+
+const GH_CONTRACT = [
+  ["forbid closing only", /never `gh issue close`/i],
+  ["permit reading and commenting", /`gh` is for reading and commenting/i],
+  ["name publish as the owner of the push and the PR", /`publish` node owns the push and the PR/i],
+];
+
+test("an agent prompt states the gh and publish contract, never a blanket gh ban", () => {
+  const nodes = agentNodes();
+  const agents = nodes.filter((n) => n.isAgent);
+  assert.ok(agents.length > 0, "the workflow must carry at least one agent node");
+  for (const n of agents) {
+    const seen = n.continues ? `${nodes.find((m) => m.id === n.continues)?.prompt ?? ""} ${n.prompt}` : n.prompt;
+    assert.ok(seen.length > 0, `node ${n.id} has no prompt to check`);
+    assert.doesNotMatch(seen, /never run gh/i, `node ${n.id} regressed to a blanket gh ban`);
+    for (const [what, re] of GH_CONTRACT) assert.match(seen, re, `node ${n.id} dropped the contract line that does ${what}`);
+  }
+});
+
 function git(cwd, ...a) {
   const r = spawnSync("git", a, { cwd, encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
