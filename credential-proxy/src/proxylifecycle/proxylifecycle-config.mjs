@@ -1,3 +1,4 @@
+import assert from "node:assert";
 import { ProxyConfigError, isLocalUpstream } from "./proxylifecycle-shared.mjs";
 import { githubConfigLines } from "./proxylifecycle-github.mjs";
 import { npmConfigLines } from "./proxylifecycle-npm.mjs";
@@ -31,26 +32,32 @@ export const CONFIG_HEADER_LINES = [
 ];
 
 function listenerUpstream(name, entry) {
+  assert(typeof name === "string" && name.length > 0, "the upstream check names the provider it judges");
   const upstream = new URL(entry.upstream);
   if (upstream.protocol !== "https:" && upstream.protocol !== "http:") {
     throw new ProxyConfigError(`provider '${name}' upstream must be an http:// or https:// URL (got '${upstream.protocol}')`);
   }
+  assert(upstream.protocol === "https:" || upstream.protocol === "http:", "a surviving provider upstream speaks http or https");
+  assert(upstream.hostname.length > 0, "a surviving provider upstream carries a hostname");
   return upstream;
 }
 
 function listenerAuth(name, entry, keys) {
+  assert(typeof name === "string" && name.length > 0, "the auth check names the provider it judges");
   if (!entry.apiKeyEnv) return null;
   const value = keys?.[entry.apiKeyEnv];
   if (!value || !String(value).trim()) {
     throw new ProxyConfigError(`provider '${name}' needs a non-empty ${entry.apiKeyEnv} in the provider key file — re-run bin/migrate-proxy-stage1.sh`);
   }
+  assert(Boolean(String(value).trim()), "a surviving listener auth key is non-empty");
+  assert(Object.hasOwn(keys ?? {}, entry.apiKeyEnv), "the listener's auth name is one the key file supplies");
   return entry.apiKeyEnv;
 }
 
 function listenerPlan(name, entry, keys) {
   const upstream = listenerUpstream(name, entry);
   const tls = upstream.protocol === "https:";
-  return {
+  const plan = {
     name,
     port: entry.port,
     listenName: `p_${name.replace(/[^A-Za-z0-9_-]/g, "_")}`,
@@ -61,22 +68,36 @@ function listenerPlan(name, entry, keys) {
     getPaths: isLocalUpstream(entry.upstream) ? [...ALLOWED_GET_PATHS, ...ALLOWED_GET_PATHS_LOCAL] : ALLOWED_GET_PATHS,
     apiKeyEnv: listenerAuth(name, entry, keys),
   };
+  assert(Number.isInteger(plan.port) && plan.port > 0, "a listener plan carries a real port");
+  assert(plan.getPaths.includes("/v1/models"), "every listener plan allows GET /v1/models");
+  assert(
+    plan.getPaths.every((p) => !ALLOWED_POST_PATHS.includes(p)),
+    "a GET allowlist never carries a POST path",
+  );
+  return plan;
 }
 
 function renderListenerAuthLines(lines, plan) {
+  assert(Array.isArray(lines), "the auth renderer appends to a list of config lines");
   if (!plan.apiKeyEnv) {
     lines.push("  http-request del-header Authorization");
     lines.push("  http-request del-header x-api-key");
-    return;
+  } else {
+    lines.push(`  http-request set-header Authorization "Bearer \${${plan.apiKeyEnv}}"`);
+    lines.push("  http-request del-header x-api-key");
   }
-  lines.push(`  http-request set-header Authorization "Bearer \${${plan.apiKeyEnv}}"`);
-  lines.push("  http-request del-header x-api-key");
+  assert(lines.filter((l) => l.includes("Authorization")).length === 1, "the auth pass touches Authorization exactly once");
+  assert(lines.includes("  http-request del-header x-api-key"), "the auth pass drops the client-supplied x-api-key");
 }
 
 function renderServerLine(plan) {
   const target = `${plan.upstream.hostname}:${plan.upstreamPort}`;
-  if (!plan.tls) return `  server upstream ${target}`;
-  return `  server upstream ${target} ssl verify required ca-file /etc/ssl/certs/ca-certificates.crt sni str(${plan.upstream.hostname})`;
+  const line = plan.tls
+    ? `  server upstream ${target} ssl verify required ca-file /etc/ssl/certs/ca-certificates.crt sni str(${plan.upstream.hostname})`
+    : `  server upstream ${target}`;
+  assert(line.includes(`server upstream ${target}`), "the server line dials the planned upstream host and port");
+  assert(plan.tls === line.includes("ssl verify required"), "only a TLS upstream is dialed with ssl verify");
+  return line;
 }
 
 function renderListenerLines(plan) {
@@ -99,6 +120,12 @@ function renderListenerLines(plan) {
   ];
   renderListenerAuthLines(lines, plan);
   lines.push(renderServerLine(plan));
+  assert(lines.includes(`listen ${plan.listenName}`), "the rendered block opens on the plan's own listen line");
+  assert(
+    lines.includes("  http-request deny deny_status 403 if !METH_POST !METH_GET"),
+    "the listener refuses every method but POST and GET",
+  );
+  assert(lines[lines.length - 1].startsWith("  server upstream "), "the listener block ends on its upstream server line");
   return lines;
 }
 
@@ -126,6 +153,12 @@ export function stewardConfigLines(subnet) {
     `  http-request set-header Host 127.0.0.1:${STEWARD_PORT}`,
     `  server steward ${STEWARD_UPSTREAM}`,
   ];
+  assert(
+    lines.includes(`  tcp-request connection reject unless { src ${subnet} }`),
+    "the steward listener refuses sources outside the run network",
+  );
+  assert(lines.some((l) => l.includes(STEWARD_PATH)), "the steward listener admits only the steward API paths");
+  return lines;
 }
 
 export function gatewayConfigLines(subnet, upstreamPort) {
@@ -152,9 +185,19 @@ export function gatewayConfigLines(subnet, upstreamPort) {
     `  http-request set-header Host 127.0.0.1:${upstreamPort}`,
     `  server gateway host.docker.internal:${upstreamPort}`,
   ];
+  assert(
+    lines.includes(`  tcp-request connection reject unless { src ${subnet} }`),
+    "the gateway listener refuses sources outside the run network",
+  );
+  assert(
+    lines.includes(`  server gateway host.docker.internal:${upstreamPort}`),
+    "the gateway listener forwards to the agent gateway's own port",
+  );
+  return lines;
 }
 
 export function haproxyConfig(store, keys, opts = {}) {
+  assert(typeof store?.providers === "object" && store.providers !== null, "the config renders from a store carrying providers");
   const plans = Object.entries(store.providers).map(([name, entry]) => listenerPlan(name, entry, keys));
   const lines = [...CONFIG_HEADER_LINES];
   for (const plan of plans) lines.push(...renderListenerLines(plan));
@@ -163,5 +206,15 @@ export function haproxyConfig(store, keys, opts = {}) {
   if (opts.steward) lines.push(...stewardConfigLines(opts.stewardSubnet));
   if (opts.gateway) lines.push(...gatewayConfigLines(opts.gatewaySubnet, opts.gateway.port));
   lines.push("");
-  return lines.join("\n");
+  const config = lines.join("\n");
+  assert(!config.includes("undefined"), "no rendered line carries an undefined substitution");
+  assert(
+    Object.keys(store.providers).every((name) => config.includes(`listen p_${name.replace(/[^A-Za-z0-9_-]/g, "_")}`)),
+    "every stored provider gets its own listen block",
+  );
+  assert(
+    Boolean(opts.steward) === config.includes("listen steward") && Boolean(opts.gateway) === config.includes("listen gateway"),
+    "the steward and gateway blocks render only when asked for",
+  );
+  return config;
 }

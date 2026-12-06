@@ -1,3 +1,4 @@
+import assert from "node:assert";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
@@ -38,6 +39,7 @@ export const GH_RW_DENIES = [
 ];
 
 export function loadGhRwKeys(storeDir) {
+  assert(typeof storeDir === "string" && storeDir.length > 0, "the read-write key load names a store directory");
   const file = join(storeDir, GH_RW_ENV_FILE);
   if (!existsSync(file)) return null;
   const mode = statSync(file).mode & 0o777;
@@ -47,24 +49,38 @@ export function loadGhRwKeys(storeDir) {
   if (names.length !== 1 || names[0] !== GH_RW_TOKEN_NAME || !keys[GH_RW_TOKEN_NAME].trim()) {
     throw new ProxyConfigError(`${file} must hold exactly one non-empty ${GH_RW_TOKEN_NAME} line (found: ${names.join(", ") || "nothing"})`);
   }
+  assert(mode === 0o600, "a surviving read-write key file is 0600");
+  assert(names[0] === GH_RW_TOKEN_NAME, "the read-write token is the only name in its key file");
   return keys;
 }
 
 export function ghrwConfig(keys, upstream = {}) {
-  return haproxyConfig({ providers: {} }, keys, { github: { ...upstream, tokenName: GH_RW_TOKEN_NAME, denies: GH_RW_DENIES } });
+  assert(typeof keys === "object" && keys !== null, "the read-write config renders from a key map");
+  const config = haproxyConfig({ providers: {} }, keys, { github: { ...upstream, tokenName: GH_RW_TOKEN_NAME, denies: GH_RW_DENIES } });
+  assert(config.includes(`env(${GH_RW_TOKEN_NAME})`), "the read-write config reads its token from the read-write key name");
+  assert(GH_RW_DENIES.every((d) => config.includes(d)), "every read-write deny rule reaches the rendered config");
+  return config;
 }
 
 export function repoSlugFromRemote(url) {
   const m = /^(?:https?:\/\/[^/]+\/|ssh:\/\/[^/]+\/|[^@/\s]+@[^:/\s]+:)([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/.exec(String(url ?? "").trim());
-  return m ? m[1] : "";
+  const slug = m ? m[1] : "";
+  assert(slug === "" || slug.includes("/"), "a parsed slug is owner/name or empty");
+  assert(slug === "" || !slug.includes("@"), "a parsed slug carries no userinfo from the remote URL");
+  return slug;
 }
 
 export function currentRepoSlug(cwd = process.cwd()) {
+  assert(typeof cwd === "string" && cwd.length > 0, "the repo slug is read from a named directory");
   const r = spawnSync("git", ["-C", cwd, "remote", "get-url", "origin"], { encoding: "utf8" });
-  return r.status === 0 ? repoSlugFromRemote(r.stdout) : "";
+  const slug = r.status === 0 ? repoSlugFromRemote(r.stdout) : "";
+  assert(r.status === 0 || slug === "", "a failed git remote lookup yields no slug");
+  assert(slug === "" || slug.includes("/"), "the slug read from origin is owner/name or empty");
+  return slug;
 }
 
 export function ghrwClientEnv(caPath = GH_RW_CA_SANDBOX_PATH, repo = "") {
+  assert(typeof caPath === "string" && caPath.length > 0, "the read-write client env pins a CA path inside the sidecar");
   const entries = [
     ...GITHUB_URL_FORMS.map((from) => [`url.${GH_RW_ORIGIN}.insteadOf`, from]),
     [`http.${GH_RW_ORIGIN}.sslCAInfo`, caPath],
@@ -83,39 +99,67 @@ export function ghrwClientEnv(caPath = GH_RW_CA_SANDBOX_PATH, repo = "") {
     env[`GIT_CONFIG_KEY_${i}`] = k;
     env[`GIT_CONFIG_VALUE_${i}`] = v;
   });
+  assert(
+    Object.keys(env).filter((k) => /^GIT_CONFIG_KEY_\d+$/.test(k)).length === entries.length,
+    "every rewritten git config entry reaches the client env",
+  );
+  assert(
+    entries.every((_, i) => Object.hasOwn(env, `GIT_CONFIG_VALUE_${i}`)),
+    "every declared git config index carries its value",
+  );
+  assert(
+    entries.filter(([k]) => k.endsWith(".insteadOf")).length === GITHUB_URL_FORMS.length,
+    "every known GitHub URL form is rewritten through the sidecar",
+  );
   return env;
 }
 
 export function ghrwMounts(caFile) {
+  assert(typeof caFile === "string" && caFile.length > 0, "the read-write sidecar mounts a named CA file");
+  assert(caFile.startsWith("/"), "the mounted CA path is an absolute host path");
   return [{ hostPath: caFile, sandboxPath: GH_RW_CA_SANDBOX_PATH, readonly: true }];
 }
 
 function networksOf(runDocker, container) {
+  assert(typeof container === "string" && container.length > 0, "the network lookup names a container");
   const out = dockerOut(runDocker, ["inspect", "-f", "{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}", container]);
-  return String(out).split(/\s+/).filter(Boolean).sort();
+  const nets = String(out).split(/\s+/).filter(Boolean).sort();
+  assert(
+    nets.every((n) => /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(n)),
+    "every inspected name is a usable docker network name",
+  );
+  assert(new Set(nets).size === nets.length, "a container is listed on each of its networks once");
+  return nets;
 }
 
 export function assertGhRwMembership(runDocker, container, expected) {
+  assert(Array.isArray(expected) && expected.length > 0, "the membership check expects at least one network");
   const got = networksOf(runDocker, container);
   const want = [...expected].sort();
   if (got.join(" ") !== want.join(" ")) {
     throw new ProxyConfigError(`the read-write GitHub sidecar ${container} is on networks [${got.join(", ")}], expected exactly [${want.join(", ")}] — its per-run network membership is the line between the interactive session and the AFK sandbox`);
   }
+  assert(got.join(" ") === want.join(" "), "a surviving sidecar sits on exactly the expected networks");
 }
 
 export function assertNoGhRwRoute(runDocker, network) {
+  assert(typeof network === "string" && network.length > 0, "the route check names a network to inspect");
   const out = String(dockerOut(runDocker, ["ps", "-a", "--filter", `network=${network}`, "--filter", `label=${GH_RW_LABEL}`, "--format", "{{.Names}}"])).trim();
   if (out) throw new ProxyConfigError(`network ${network} has a route to the read-write GitHub sidecar (${out.split("\n").join(", ")}) — only the interactive session's run network may`);
+  assert(out === "", "a surviving network carries no route to the read-write sidecar");
 }
 
 function rmDir(dir) {
+  assert(typeof dir === "string" && dir.length > 0, "the removal names a directory to take down");
   try {
     rmSync(dir, { recursive: true, force: true });
   } catch {
   }
+  assert(!existsSync(dir), "the sidecar's temporary directory is gone after removal");
 }
 
 export async function startGhRwSidecar(runDocker, { storeDir, keys, network, runId, started, internal, image }) {
+  assert(typeof runId === "string" && runId.length > 0, "the sidecar's name is built from a run id");
   const name = `${GH_RW_NAME_PREFIX}${runId}`;
   const baseDir = proxyTlsDir();
   mkdirSync(baseDir, { recursive: true, mode: 0o700 });
@@ -128,6 +172,8 @@ export async function startGhRwSidecar(runDocker, { storeDir, keys, network, run
       process.stderr.write(`credproxy: read-write GitHub sidecar removal failed (${e.message}) — the reaper collects it\n`);
     }
     rmDir(configDir);
+    assert(configDir.startsWith(baseDir), "the teardown removes a directory this run created for itself");
+    assert(!existsSync(configDir), "the teardown leaves no sidecar CA material on disk");
   };
   try {
     const { caFile, pemFile } = writeGithubCa(configDir, GH_RW_ALIAS);
@@ -146,7 +192,12 @@ export async function startGhRwSidecar(runDocker, { storeDir, keys, network, run
     const verdict = await waitUntilRunning(runDocker, name);
     if (verdict) throw new ProxyConfigError(await describeFailedStart(runDocker, name, configDir, verdict, image ?? HAPROXY_IMAGE));
     assertGhRwMembership(runDocker, name, internal ? [network, "bridge"] : [network]);
-    return { container: name, caFile, env: ghrwClientEnv(GH_RW_CA_SANDBOX_PATH, currentRepoSlug()), mounts: ghrwMounts(caFile), teardown };
+    const handedBack = { container: name, caFile, env: ghrwClientEnv(GH_RW_CA_SANDBOX_PATH, currentRepoSlug()), mounts: ghrwMounts(caFile), teardown };
+    assert(handedBack.env.GH_HOST.startsWith(`${GH_RW_ALIAS}:`), "the handed-back client env points at the sidecar's listener");
+    const rwToken = keys?.[GH_RW_TOKEN_NAME];
+    assert(!rwToken || !Object.values(handedBack.env).some((v) => String(v).includes(rwToken)), "the handed-back client env carries no read-write token");
+    assert(existsSync(handedBack.caFile), "the sidecar hands back a CA file that exists");
+    return handedBack;
   } catch (e) {
     await teardown();
     throw e;
