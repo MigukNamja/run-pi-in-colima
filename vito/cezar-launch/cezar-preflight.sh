@@ -79,9 +79,59 @@ check_lease() {
   return 1
 }
 
+tailnet_enabled() {
+  [ "${CEZAR_TAILNET:-0}" = 1 ]
+}
+
+tailscale_dnsname() {
+  tailscale status --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",(d)=>(s+=d));process.stdin.on("end",()=>{let j;try{j=JSON.parse(s)}catch{process.exit(1)};const d=j.Self&&j.Self.DNSName;if(j.BackendState!=="Running"||!d)process.exit(1);process.stdout.write(String(d).replace(/\.$/,""))})'
+}
+
+tailnet_container() {
+  local c="$1" env
+  [ -n "$c" ] || return 1
+  env="$(docker inspect "$c" --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null)" || return 1
+  printf '%s\n' "$env" | grep -qx 'CEZ_REMOTE=1'
+}
+
+serve_rule_present() {
+  node -e 'let s="";process.stdin.on("data",(d)=>(s+=d));process.stdin.on("end",()=>{let j;try{j=JSON.parse(s)}catch{process.exit(1)};const w=(j&&j.Web)||{};const port=String(process.argv[1]);const ok=Object.entries(w).some(([k,v])=>String(k).endsWith(":8443")&&v&&v.Handlers&&Object.values(v.Handlers).some((h)=>h&&new RegExp("127[.]0[.]0[.]1:"+port+"(?:/|$)").test(h.Proxy||"")));process.exit(ok?0:1)})' "$PORT"
+}
+
+check_tailscale() {
+  tailnet_enabled || return 0
+  if ! command -v tailscale >/dev/null 2>&1; then
+    echo "CEZAR_TAILNET=1: cannot check Tailscale Serve, no tailscale binary on PATH; fix: install and sign in to Tailscale, then $SELF start"
+    return 1
+  fi
+  if ! tailscale_dnsname >/dev/null; then
+    echo "CEZAR_TAILNET=1: cannot check Tailscale Serve, Tailscale is not signed in or not running; fix: open Tailscale and sign in, then $SELF start"
+    return 1
+  fi
+  local serve
+  if ! serve="$(tailscale serve status --json 2>/dev/null)"; then
+    echo "CEZAR_TAILNET=1: cannot read tailscale serve status; fix: tailscale serve --bg --https=8443 $PORT"
+    return 1
+  fi
+  if ! printf '%s' "$serve" | serve_rule_present; then
+    echo "CEZAR_TAILNET=1: no Tailscale Serve rule on 8443 to $PORT; fix: tailscale serve --bg --https=8443 $PORT"
+    return 1
+  fi
+  return 0
+}
+
+tailnet_opened() {
+  local dns
+  if dns="$(tailscale_dnsname 2>/dev/null)"; then
+    echo "tailnet on: open https://$dns:8443 from any tailnet device"
+  else
+    echo "tailnet on: cannot read the Tailscale DNS name; open http://127.0.0.1:$PORT on this Mac"
+  fi
+}
+
 preflight_failure() {
   local check msg
-  for check in check_docker check_keyring check_tree check_port check_lease; do
+  for check in check_docker check_keyring check_tree check_port check_lease check_tailscale; do
     msg="$($check)" && continue
     printf '%s\n' "$msg" | tail -n 1
     return 1
