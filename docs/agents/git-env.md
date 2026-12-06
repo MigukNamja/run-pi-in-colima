@@ -2,6 +2,8 @@
 
 A suite run with `GIT_DIR`, `GIT_WORK_TREE` or `GIT_INDEX_FILE` in the environment aims every fixture's `git` at the real repository (#910). The first incident set `core.bare=true`, moved `main`, `afk/staging`, `origin/main` and a feature branch to fixture commits, and overwrote the working-tree `.gitignore`.
 
+This bans the environment and hand-running a hook, not pushing: an interactive session pushes its own branch with the pre-push hook running normally. An AFK session does not push — its workflow's `publish` node pushes after the gates.
+
 ## What stops it
 
 - The suite preload (`harness/lib/netguard.cjs`) deletes the repo-location variables from every test process and every subprocess it spawns.
