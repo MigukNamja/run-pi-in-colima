@@ -23,6 +23,7 @@ T
     cezar) cat <<'T'
 ~/.cezar/cockpit|/state|rw|The cockpit data volume: cezar state, pi-agent config and gh config rendered by the launcher. Names only are listed here; auth files exist but are never listed.|vito/cezar-launch/src/cezarlaunch/cezarlaunch-mounts.mjs|config
 ~/.cezar/repos|/repos|rw|Shared repos folder, created by the launcher if absent. Repos cloned here are also on the Mac. Needs ~/.cezar/repos under mounts: (writable: true) in ~/.colima/default/colima.yaml plus colima restart; the launcher refuses to start otherwise. The agent can write it, including .git/hooks and .git/config, so the human reviews before committing or running hooks there.|vito/cezar-launch/src/cezarlaunch/cezarlaunch-mounts.mjs|exchange
+~/.cezar/scratch|/scratch|rw|The two-way drop box between the agent and the human: a script the agent wrote for the human to run on the Mac, and the log that script writes back. Mounted only when the folder exists on the Mac; the launcher never creates it. Needs ~/.cezar/scratch under mounts: (writable: true) in ~/.colima/default/colima.yaml plus colima restart; when the folder exists but is not shared the launcher refuses to start. Treat what lands there as untrusted until the human has read it.|vito/cezar-launch/src/cezarlaunch/cezarlaunch-mounts.mjs|exchange
 ~/.agents/skills|/home/cezar/.agents/skills|ro|The human's skill library. Mounted only if it exists.|vito/cezar-launch/src/cezarlaunch/cezarlaunch-mounts.mjs|config
 ~/cezar-work/<repo name>/clone|/work/<repo name>|varies|Launcher-owned clone of the repo (<repo name> is the repo folder name). rw in the running container and the repo-setup step, ro in the bundle-take step, rw at /work in the seed step.|vito/cezar-launch/src/cezarlaunch/cezarlaunch-setup.mjs|launcher
 ~/cezar-work/<repo name>/.seed-XXXXXX|/seed|ro|Seed step only: temporary folder holding seed.bundle, a git bundle of the host repo used to create the clone. Removed afterwards. Container has no network.|vito/cezar-launch/src/cezarlaunch/cezarlaunch-clone.mjs|launcher
@@ -69,7 +70,8 @@ handoff_lines() {
       print -r -- "The agent cannot run host scripts. Anything that needs the Mac must be written as a ticket comment or outbox file for the human."
       ;;
     cezar)
-      print -r -- "No dedicated script-handoff folder is mounted for human-run scripts. Cockpit state at /state (Mac: the .cezar/cockpit folder in the human home) is read-write but holds rendered credentials config, so do not use it as a drop box."
+      print -r -- "Script handoff folder: /scratch (Mac: the .cezar/scratch folder in the human home). It is mounted only when that folder exists on the Mac, so check it before relying on it: a script written there is a file the human runs on the Mac, and the log the script writes belongs in the same folder for the agent to read back."
+      print -r -- "Cockpit state at /state (Mac: the .cezar/cockpit folder in the human home) is read-write but holds rendered credentials config, so never use it as a drop box. The repository .scratch and tmp folders are gitignored scratch that the Mac does not see."
       print -r -- "Code leaves the container as a git bundle written to /out by the launcher take step, or through the launcher-owned clone at /work/<repo name> (Mac: the cezar-work folder in the human home)."
       print -r -- "The agent cannot run host scripts. Ask the human, who runs them on the Mac with zsh."
       ;;
