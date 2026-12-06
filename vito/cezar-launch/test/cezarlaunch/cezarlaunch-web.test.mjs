@@ -71,8 +71,8 @@ test("--web without a Brave grant, or with one bound elsewhere, refuses and rend
 test("create args: web admits the search tools and adds no key env; without web they are unchanged", () => {
   const off = createArgs(base);
   const on = createArgs({ ...base, web: true });
-  assert.ok(off.includes("CEZ_PI_EXTRA_TOOLS=ask_advisor,record_advisor_outcome,subagent"));
-  assert.ok(on.includes("CEZ_PI_EXTRA_TOOLS=ask_advisor,record_advisor_outcome,subagent,web_search,source_check,get_search_content"));
+  assert.ok(off.includes("CEZ_PI_EXTRA_TOOLS=ask_advisor,record_advisor_outcome,subagent,codemode"));
+  assert.ok(on.includes("CEZ_PI_EXTRA_TOOLS=ask_advisor,record_advisor_outcome,subagent,codemode,web_search,source_check,get_search_content"));
   assert.deepEqual(createArgs({ ...base, web: false }), off);
   assert.ok(!on.some((a) => /KEY|TOKEN|brave/i.test(a)));
   assert.ok(!on.join(" ").includes("fetch_content"));
