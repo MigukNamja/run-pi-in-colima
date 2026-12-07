@@ -209,6 +209,7 @@ export function installTrapCleanup(release) {
   };
   process.on("SIGINT", () => onSignal(130));
   process.on("SIGTERM", () => onSignal(143));
+  process.on("SIGHUP", () => onSignal(129));
 }
 
 export async function startupGuard({ repoRoot, lockDir, afksyncPath, heartbeatMs, staleMs } = {}) {
