@@ -72,6 +72,23 @@ test("a node_modules whose dependency-cruiser differs from the lockfile pin is a
   assert.match(r.out, new RegExp(`missing\\s+libs.*'0\\.0\\.1'.*pins ${DEPCRUISER_PIN.replaceAll(".", "\\.")}`));
 });
 
+test("a pinned tool reporting a version that merely extends the pin is a gap", () => {
+  const fx = installed();
+  stub(fx.bin, "gitleaks", `echo ${PINS.gitleaks}9`);
+  const r = run(fx, ["--check"]);
+  assert.equal(r.status, 1);
+  assert.match(r.out, new RegExp(`missing\\s+gitleaks.*pin ${PINS.gitleaks.replaceAll(".", "\\.")}`));
+  assert.doesNotMatch(r.out, /^ok\s+gitleaks\b/m);
+});
+
+test("the host probe reads the pin from the whole version output, not its first line", () => {
+  const fx = installed();
+  stub(fx.bin, "repowise", `printf 'notice: repowise is unmaintained\\nrepowise, version ${PINS.repowise}\\n'`);
+  const r = run(fx, ["--check"]);
+  assert.equal(r.status, 0, r.out + r.err);
+  assert.match(r.out, new RegExp(`ok\\s+repowise\\s.*pin ${PINS.repowise.replaceAll(".", "\\.")}`));
+});
+
 test("a tool whose version differs from the pin read from Dockerfile.afk.tpl is a gap", () => {
   const fx = installed();
   stub(fx.bin, "gitleaks", "echo 0.0.1");
