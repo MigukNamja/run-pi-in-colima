@@ -18,6 +18,8 @@ const KEYS = new Set(["pin", "source", "assets", "constraint", "reason", "upstre
 const VERSION = /\d+\.\d+/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ASSET_KEYS = new Set(["x86_64", "aarch64", "tarball", "parser.h"]);
+const SHA256 = /^[0-9a-f]{64}$/;
+const MANIFEST = "vito/cezar/lib/tools.list";
 const INVENTORIED = [
   "zanity", "ripgrep", "fd", "gitleaks", "tree-sitter-parser.h", "repowise", "npm",
   "@earendil-works/pi-coding-agent", "pi-web-access", "playwright",
@@ -88,6 +90,7 @@ test("#1444 every row's locator resolves against the tracked tree — a dangling
 });
 
 test("#1444 no row restates a version it does not locate: the pin, the digests and the name are the only literals", () => {
+  const stale = [];
   for (const row of rows) {
     const found = hit(row);
     const named = row.name.match(VERSION);
@@ -103,9 +106,34 @@ test("#1444 no row restates a version it does not locate: the pin, the digests a
     const keyed = row.fields.assets.split(",").map((a) => a.split(":")[1]);
     assert.equal(new Set(keyed).size, keyed.length, `deps.list:${row.at} (${row.name}): two assets key the same digest`);
     for (const digest of keyed) {
-      assert.ok(source.includes(digest), `deps.list:${row.at} (${row.name}): the keyed digest ${digest.slice(0, 12)}… is not a literal in ${rel} — the manifest keyed a stale copy`);
+      if (!source.includes(digest)) {
+        stale.push(`deps.list:${row.at} (${row.name}): the keyed digest ${digest.slice(0, 12)}… is not a literal in ${rel} — the manifest keyed a stale copy`);
+      }
     }
   }
+  assert.deepEqual(stale, [], `the manifest keyed ${stale.length} digest(s) the tree no longer carries`);
+});
+
+test("#1465 a manifest row's digests and the deps.list row keying them are the same set, in both directions", () => {
+  const keying = new Map();
+  for (const row of rows) {
+    if (!row.fields.assets) continue;
+    if (row.fields.pin.slice(0, row.fields.pin.indexOf(":")) !== MANIFEST) continue;
+    const line = hit(row);
+    assert.ok(!keying.has(line), `deps.list:${row.at} (${row.name}) and another row locate the same ${MANIFEST} line`);
+    keying.set(line, row);
+  }
+  const disagreements = [];
+  readFileSync(resolve(ROOT, MANIFEST), "utf8").split("\n").forEach((text, i) => {
+    if (!text.trim() || text.trimStart().startsWith("#")) return;
+    const digests = text.split("|").filter((field) => SHA256.test(field)).sort();
+    const row = keying.get(text);
+    const keyed = (row ? row.fields.assets.split(",").map((pair) => pair.split(":")[1]) : []).sort();
+    if (digests.length === keyed.length && digests.every((digest, n) => digest === keyed[n])) return;
+    const owner = row ? `deps.list:${row.at} (${row.name}) keys ${keyed.length}` : "no deps.list row keys them";
+    disagreements.push(`${MANIFEST}:${i + 1} (${text.split("|")[0]}) carries ${digests.length} digest(s), but ${owner}`);
+  });
+  assert.deepEqual(disagreements, [], "a pin bump must carry its deps.list row with it, and no row keys another row's digests");
 });
 
 test("#1444 every constraint is an exclusion carrying a reason, an upstream ref and a recheck date", () => {
