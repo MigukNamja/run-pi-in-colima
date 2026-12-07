@@ -1,11 +1,86 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PROXY_LABEL, PROXY_LABEL_STAGE, reapOrphans } from "../../src/proxylifecycle/proxylifecycle.mjs";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PROXY_LABEL, PROXY_LABEL_STAGE, PROXY_LABEL_START, REAP_MIN_AGE_MS, reapOrphans, startProxyLifecycle } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { fakeDocker } from "./proxylifecycle-fixture.mjs";
+import { fakeDockerFor, lifeFixture } from "./proxylifecycle-lifecycle-cases.mjs";
+import { REAP_MIN_AGE_MS as VITO_MIN_AGE, reapStale, startProxy } from "../../../vito/credential-proxy/src/vitoproxy/vitoproxy-lifecycle.mjs";
+import { parseGrants } from "../../../vito/credential-proxy/src/vitoproxy/vitoproxy-policy.mjs";
+import { PROXY_LABEL_START as VITO_LABEL_START } from "../../../vito/credential-proxy/src/vitoproxy/vitoproxy-shared.mjs";
+import { PUBLISH_LABEL_START, PUBLISH_MIN_AGE_MS } from "../../../vito/cezar-launch/src/cezarlaunch/cezarlaunch-shared.mjs";
+import { publishArgs } from "../../../vito/cezar-launch/src/cezarlaunch/cezarlaunch-args.mjs";
 
 const MIN_AGE = 3_600_000;
+const MINUTE = 60_000;
 const OLD = Math.floor(Date.now() / 1000) - 7_200;
 const RECENT = Math.floor(Date.now() / 1000) - 60;
+const VITO_GRANTS = parseGrants([{ name: "T", value: "sekret-value", hosts: ["h.test"], header: "x-t" }]);
+
+function stampedLabel(text, key) {
+  const token = text.split(" ").find((part) => part.startsWith(`${key}=`));
+  assert.ok(token !== undefined, `the writer stamped the ${key} label`);
+  return token.slice(key.length + 1);
+}
+
+async function hostStamp() {
+  const fixture = lifeFixture();
+  try {
+    const docker = fakeDockerFor(fixture.cfgText);
+    await startProxyLifecycle({ storeDir: fixture.storeDir, docker, noSignalHandlers: true });
+    return stampedLabel(docker.calls.map((c) => c.join(" ")).join(" "), PROXY_LABEL_START);
+  } finally {
+    fixture.dispose();
+  }
+}
+
+function vitoproxyStamp(now) {
+  const logDir = mkdtempSync(join(tmpdir(), "pl-reap-log-"));
+  const calls = [];
+  try {
+    startProxy({ runId: "r1", image: "vito-proxy:dev", command: ["node", "/app/server.mjs"], caDir: "/tmp/ca", logDir, grants: VITO_GRANTS, now, docker: (args) => calls.push(args) });
+    return stampedLabel(calls.map((c) => c.join(" ")).join(" "), VITO_LABEL_START);
+  } finally {
+    rmSync(logDir, { recursive: true, force: true });
+  }
+}
+
+function publishStamp() {
+  const args = publishArgs({ name: "vito-cezar-pub-r1", tag: "vito-launch:dev", network: "vito-pub-r1", target: "vito-cezar-r1", runId: "r1" });
+  return stampedLabel(args.join(" "), PUBLISH_LABEL_START);
+}
+
+const reaperRig = (stamp) => fakeDocker([
+  ["{{len", "0\n"],
+  ["{{index", `${stamp}\n`],
+  ["ps -a", "old|exited\n"],
+  ["network ls", "net-old\n"],
+]);
+
+async function everyStamp() {
+  return [await hostStamp(), vitoproxyStamp(Date.now() - MINUTE), publishStamp()];
+}
+
+test("every writer stamps the start label in the one unit the reapers read", async () => {
+  const ceiling = Math.floor(Date.now() / 1000) + 60;
+  for (const stamp of await everyStamp()) {
+    assert.match(stamp, /^\d+$/, `the ${stamp} start stamp is decimal`);
+    assert.ok(Number(stamp) <= ceiling, `the ${stamp} start stamp is unix seconds, not a wider unit that reads as the distant past`);
+  }
+});
+
+test("every reaper spares a container a writer just stamped a minute ago", async () => {
+  for (const stamp of await everyStamp()) {
+    const host = reaperRig(stamp);
+    assert.deepEqual(reapOrphans({ docker: host, minAgeMs: REAP_MIN_AGE_MS }), { containers: [], networks: [] }, `the host reaper spares the ${stamp} stamp`);
+    assert.deepEqual(reapStale({ docker: reaperRig(stamp), now: Date.now(), minAgeMs: VITO_MIN_AGE }), [], `the vitoproxy reaper spares the ${stamp} stamp`);
+  }
+});
+
+test("the three reapers agree on one minimum age", () => {
+  assert.deepEqual([VITO_MIN_AGE, PUBLISH_MIN_AGE_MS], [REAP_MIN_AGE_MS, REAP_MIN_AGE_MS], "the other two reapers wait the host reaper's 15 minutes");
+});
 
 test("reapOrphans: stage-labelled, non-running, age-passed containers are force-removed", () => {
   const docker = fakeDocker([

@@ -187,10 +187,12 @@ test("a live publish container from another launch is never swept: the start ref
 });
 
 test("a young stopped publish container is left for a later reap, not removed mid-sequence", async () => {
-  const r = rig({ leftovers: "young|exited\n", started: String(Date.now()) });
-  await r.run();
-  assert.ok(!r.calls.some((a) => a[0] === "rm" && a[1] === "-f" && a[2] === "young"));
-  assert.ok(r.calls.some((a) => a[0] === "attach"));
+  for (const started of [String(Math.floor((Date.now() - 60_000) / 1000)), String(Date.now())]) {
+    const r = rig({ leftovers: "young|exited\n", started });
+    await r.run();
+    assert.ok(!r.calls.some((a) => a[0] === "rm" && a[1] === "-f" && a[2] === "young"), `the ${started} stamp is not an age the reaper may act on`);
+    assert.ok(r.calls.some((a) => a[0] === "attach"), "the launch still ran");
+  }
 });
 
 test("a publish container that dies on a stale image refuses the launch and names the rebuild", async () => {
