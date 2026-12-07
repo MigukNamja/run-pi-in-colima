@@ -21,7 +21,7 @@ export const TARGET_LOCK = `${JSON.stringify({ lockfileVersion: 3, packages: { "
 export const PINS = {
   gitleaks: /^GITLEAKS_VERSION=(\S+)$/m.exec(read("bin/lib/gitleakspin.sh"))[1],
   repowise: /^ARG RW_VERSION=(\S+)$/m.exec(read("bin/lib/slice/tpl/Dockerfile.afk.tpl"))[1],
-  zanity: /^zanity\|binary\|(\S+)\|/m.exec(read("vito/cezar/lib/tools.list"))[1],
+  zanity: /^zanity\|binary\|([^|]+)\|/m.exec(read("vito/cezar/lib/tools.list"))[1],
   node: /^FROM node:(\d+)/m.exec(read("bin/lib/slice/tpl/Dockerfile.afk.tpl"))[1],
 };
 
