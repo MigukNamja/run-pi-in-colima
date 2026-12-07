@@ -237,7 +237,7 @@
         "loc_per_fn": 17
       },
       "renderherdr": {
-        "loc_per_fn": 9
+        "loc_per_fn": 10
       },
       "repodeps": {
         "loc_per_fn": 17
@@ -270,7 +270,7 @@
         "loc_per_fn": 13
       },
       "shipmanifest": {
-        "loc_per_fn": 13
+        "loc_per_fn": 14
       },
       "shipmanifest_test": {
         "loc": 8

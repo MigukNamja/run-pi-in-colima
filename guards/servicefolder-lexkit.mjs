@@ -28,7 +28,7 @@ function strictImportRe(module) {
 }
 
 function looseImportRe(module) {
-  return new RegExp("\\bimport\\b[^;\\n]{0,300}?\\bfrom\\b\\s*\\\\?[\"'][^\"'\\\\]*\\/?" + escapeRegExp(module) + "\\\\?[\"']");
+  return new RegExp("\\bimport\\b[^;\\n]{0,300}?\\bfrom\\b\\s*\\\\?[\"'](?:[^\"'\\\\]*/)?" + escapeRegExp(module) + "\\\\?[\"']");
 }
 
 function importClauseSymbols(clause) {

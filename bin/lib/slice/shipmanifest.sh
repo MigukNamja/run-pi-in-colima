@@ -40,7 +40,7 @@ SHIPMANIFEST_GENERATED=(
 )
 
 AFK_MODULES_SHIPPED=(
-  "afklock.mjs" "afksync.mjs" "afkqueue.mjs" "proxylifecycle/proxylifecycle.mjs" "proxylifecycle/proxylifecycle-shared.mjs" "proxylifecycle/proxylifecycle-derive.mjs"
+  "afklock.mjs" "signalpolicy.mjs" "afksync.mjs" "afkqueue.mjs" "proxylifecycle/proxylifecycle.mjs" "proxylifecycle/proxylifecycle-signalpolicy.mjs" "proxylifecycle/proxylifecycle-shared.mjs" "proxylifecycle/proxylifecycle-derive.mjs"
   "proxylifecycle/proxylifecycle-store.mjs" "proxylifecycle/proxylifecycle-config.mjs" "proxylifecycle/proxylifecycle-validate.mjs" "proxylifecycle/proxylifecycle-docker.mjs" "proxylifecycle/proxylifecycle-postmortem.mjs"
   "proxylifecycle/proxylifecycle-lifecycle.mjs" "proxylifecycle/proxylifecycle-migrate.mjs" "proxylifecycle/proxylifecycle-bootstrap.mjs" "proxylifecycle/proxylifecycle-smoke.mjs" "proxylifecycle/proxylifecycle-egress.mjs" "proxylifecycle/proxylifecycle-github.mjs" "proxylifecycle/proxylifecycle-npm.mjs" "proxylifecycle/proxylifecycle-ghrw.mjs"  "proxylifecycle/proxylifecycle-obsidian.mjs" "proxylifecycle/proxylifecycle-egresslog.mjs" "proxylifecycle/proxylifecycle-egressproxy.mjs" "proxylifecycle/proxylifecycle-cli.mjs"
   "forwards.mjs" "vmguard.mjs" "vmguard-docker.mjs" "diffcov.mjs" "diffcovscope.mjs" "diffcovdiff.mjs" "diffcovjudge.mjs" "diffcovpass.mjs" "diffcovmoved.mjs" "diffcovremoved.mjs" "diffcovtrailers.mjs" "diffcovmovedscope.mjs" "diffcovrefuse.mjs" "freeids.mjs" "freeidsglobals.mjs" "freeidsparse.mjs" "freeidsscope.mjs" "humanonlymounts.mjs" "humanonlydenial.mjs" "sessionrecord.mjs"
@@ -72,6 +72,7 @@ RENDERED_SERVICE_MODULES=(
   "herdr/herdr-ladder-tier.mjs"
   "herdr/herdr-ladder-wire.mjs"
   "herdr/herdr-ladder.mjs"
+  "herdr/herdr-signalpolicy.mjs"
   "herdr/herdr-working.mjs"
   "pipatch.mjs"
   "tui.mts"
@@ -103,7 +104,7 @@ shipmanifest_host_only_folders() {
 shipmanifest_service_source() {
   case "$1" in
     proxylifecycle/proxylifecycle*.mjs|forwards.mjs) printf 'credential-proxy\n' ;;
-    afkqueue.mjs|afkq/afkq-*.mjs|afksync.mjs|afksync/afksync-*.mjs|afklock.mjs|diffcov.mjs|diffcovscope.mjs|diffcovdiff.mjs|diffcovjudge.mjs|diffcovpass.mjs|diffcovrefuse.mjs|diffcovmoved.mjs|diffcovremoved.mjs|diffcovtrailers.mjs|diffcovmovedscope.mjs|freeids.mjs|freeidsglobals.mjs|freeidsparse.mjs|freeidsscope.mjs|humanonlymounts.mjs|humanonlydenial.mjs|sessionrecord.mjs|watchdogcapture.mjs|watchdog-sample.mjs|watchdogproc.mjs|watchdogtree.mjs|watchdogevidence.mjs|watchdogreport.mjs|afkblame.mjs|afkparked.mjs|afkparked-lib.mjs|afkred.mjs|afkparkrelabel.mjs|afkparkdecline.mjs|afkparkflow.mjs|afkepilogue.mjs|afkgit.mjs|afkgatemount.mjs|afkbugbody.mjs|afkmergebug.mjs|afkoutcome.mjs|afkpick.mjs|afkdeepgate.mjs) printf 'afk-run\n' ;;
+    afkqueue.mjs|afkq/afkq-*.mjs|afksync.mjs|afksync/afksync-*.mjs|afklock.mjs|signalpolicy.mjs|diffcov.mjs|diffcovscope.mjs|diffcovdiff.mjs|diffcovjudge.mjs|diffcovpass.mjs|diffcovrefuse.mjs|diffcovmoved.mjs|diffcovremoved.mjs|diffcovtrailers.mjs|diffcovmovedscope.mjs|freeids.mjs|freeidsglobals.mjs|freeidsparse.mjs|freeidsscope.mjs|humanonlymounts.mjs|humanonlydenial.mjs|sessionrecord.mjs|watchdogcapture.mjs|watchdog-sample.mjs|watchdogproc.mjs|watchdogtree.mjs|watchdogevidence.mjs|watchdogreport.mjs|afkblame.mjs|afkparked.mjs|afkparked-lib.mjs|afkred.mjs|afkparkrelabel.mjs|afkparkdecline.mjs|afkparkflow.mjs|afkepilogue.mjs|afkgit.mjs|afkgatemount.mjs|afkbugbody.mjs|afkmergebug.mjs|afkoutcome.mjs|afkpick.mjs|afkdeepgate.mjs) printf 'afk-run\n' ;;
     herdr/herdr-*.mjs|herdr-broker/herdr-broker*.mjs) printf 'herdr\n' ;;
     tui.mts|tui-*.mts|pipatch.mjs) printf 'tui-run\n' ;;
     vmguard*.mjs) printf 'vmguard\n' ;;
