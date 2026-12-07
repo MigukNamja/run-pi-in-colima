@@ -69,6 +69,7 @@ function harness({ stubs = [], manifest = MANIFEST, writeManifest = true, cache 
   linkBoringTools(join(dir, "tools"));
   for (const [name, body] of stubs) writeFileSync(join(dir, "tools", name), body, { mode: 0o755 });
   copyFileSync(MODULE, join(dir, "bin", "lib", "zanitynotice.sh"));
+  copyFileSync(resolve(ROOT, "bin", "lib", "boundedrun.sh"), join(dir, "bin", "lib", "boundedrun.sh"));
   if (writeManifest) writeFileSync(join(dir, "vito", "cezar", "lib", "tools.list"), manifest);
   const cachePath = join(dir, CACHE_REL);
   if (cache !== null) seedCache(cachePath, cache.attempt, cache.latest);

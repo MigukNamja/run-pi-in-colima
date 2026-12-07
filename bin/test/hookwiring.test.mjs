@@ -20,6 +20,7 @@ function clone() {
   cpTree(join(ROOT, "bin", "side-worktree.sh"), join(dir, "bin", "side-worktree.sh"));
   cpTree(join(ROOT, "bin", "afk-doctor.sh"), join(dir, "bin", "afk-doctor.sh"));
   cpTree(join(ROOT, "bin", "lib", "hookwire.sh"), join(dir, "bin", "lib", "hookwire.sh"));
+  cpTree(join(ROOT, "bin", "lib", "boundedrun.sh"), join(dir, "bin", "lib", "boundedrun.sh"));
   cpTree(join(ROOT, "bin", "lib", "afkdoctorlib"), join(dir, "bin", "lib", "afkdoctorlib"), { recursive: true });
   const marker = join(base, "pre-push-ran");
   writeFileSync(join(dir, ".githooks", "pre-push"), `#!/bin/sh\ntouch '${marker}'\n`);

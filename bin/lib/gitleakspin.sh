@@ -1,3 +1,6 @@
+GITLEAKSPIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$GITLEAKSPIN_DIR/boundedrun.sh" || return 1
+
 GITLEAKS_VERSION=8.30.1
 GITLEAKS_SHA256_X64=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 GITLEAKS_SHA256_ARM64=e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080
@@ -25,29 +28,16 @@ gitleakspin_write_cache() {
   return 0
 }
 
-gitleakspin_bounded() {
-  local out="$1" tmo="$2" rc=0 gpid kpid
-  shift 2
-  "$@" >"$out" 2>/dev/null &
-  gpid=$!
-  ( sleep "$tmo" & nap=$!; trap 'kill "$nap" 2>/dev/null; exit 0' TERM; wait "$nap" && kill "$gpid" 2>/dev/null ) >/dev/null 2>&1 &
-  kpid=$!
-  wait "$gpid" || rc=$?
-  kill "$kpid" 2>/dev/null || true
-  wait "$kpid" 2>/dev/null || true
-  return "$rc"
-}
-
 gitleakspin_fetch_body() {
   local out tmo
   tmo="${GITLEAKS_PIN_FETCH_TIMEOUT:-8}"
   case "$tmo" in ''|*[!0-9]*) tmo=8 ;; esac
   out="$(mktemp "${TMPDIR:-/tmp}/gitleakspin.XXXXXX")" || return 1
-  if command -v gh >/dev/null 2>&1 && gitleakspin_bounded "$out" "$tmo" gh auth status; then
-    gitleakspin_bounded "$out" "$tmo" \
+  if command -v gh >/dev/null 2>&1 && bounded_run "$out" "$tmo" gh auth status; then
+    bounded_run "$out" "$tmo" \
       gh api repos/gitleaks/gitleaks/releases/latest --jq .tag_name
   elif command -v curl >/dev/null 2>&1; then
-    gitleakspin_bounded "$out" "$tmo" \
+    bounded_run "$out" "$tmo" \
       curl -fsS --connect-timeout 3 --max-time 5 https://api.github.com/repos/gitleaks/gitleaks/releases/latest
   else
     rm -f "$out" 2>/dev/null

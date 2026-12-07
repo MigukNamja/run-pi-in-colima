@@ -12,6 +12,7 @@ function repo() {
   const dir = mkdtempSync(join(tmpdir(), "doctor-wt-"));
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
   cpTree(join(ROOT, "bin", "afk-doctor.sh"), join(dir, "bin", "afk-doctor.sh"));
+  cpTree(join(ROOT, "bin", "lib", "boundedrun.sh"), join(dir, "bin", "lib", "boundedrun.sh"));
   cpTree(join(ROOT, "bin", "lib", "afkdoctorlib"), join(dir, "bin", "lib", "afkdoctorlib"), { recursive: true });
   const git = (...a) => spawnSync("git", a, { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
   git("init", "-q");

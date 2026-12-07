@@ -74,6 +74,7 @@ export function fixtureRepo({ probe = "ok", real = false, mechanisms = ["launchc
   copyFileSync(DOCTOR_SRC, join(dir, "bin", "afk-doctor.sh"));
   chmodSync(join(dir, "bin", "afk-doctor.sh"), 0o755);
   mkdirSync(join(dir, "bin", "lib", "afkdoctorlib"), { recursive: true });
+  copyFileSync(join(ROOT, "bin", "lib", "boundedrun.sh"), join(dir, "bin", "lib", "boundedrun.sh"));
   for (const part of ["common", "pin", "launchd", "cron", "age", "resolve", "probe", "check", "hook", "wire"]) {
     copyFileSync(join(ROOT, "bin", "lib", "afkdoctorlib", `${part}.sh`), join(dir, "bin", "lib", "afkdoctorlib", `${part}.sh`));
   }

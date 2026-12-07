@@ -1,3 +1,5 @@
+source "$(dirname "${BASH_SOURCE[0]}")/../boundedrun.sh" || return 1
+
 afkdoctor_probe_detail() {
   local detail first esc
   esc="$(printf '\033')"
@@ -26,17 +28,12 @@ afkdoctor_probe_limits() {
   PROBE_TIMEOUT_S="$tmo"
 }
 
-afkdoctor_probe_watchdog() {
-  ( sleep "$2" & nap=$!; trap 'kill "$nap" 2>/dev/null; exit 0' TERM; wait "$nap" && printf 'timeout\n' > "$3"; kill "$1" 2>/dev/null ) </dev/null >/dev/null 2>&1 &
-  PROBE_WATCHDOG_PID=$!
-}
-
 afkdoctor_probe_supervise() {
   local pid kpid rc=0
   "$REPO_ROOT/$PROBE" --preflight > "$1" 2> "$2" &
   pid=$!
-  afkdoctor_probe_watchdog "$pid" "$PROBE_TIMEOUT_S" "$3"
-  kpid="$PROBE_WATCHDOG_PID"
+  bounded_watchdog "$pid" "$PROBE_TIMEOUT_S" "$3"
+  kpid="$BOUNDED_WATCHDOG_PID"
   wait "$pid" || rc=$?
   kill "$kpid" 2>/dev/null || true
   wait "$kpid" 2>/dev/null || true

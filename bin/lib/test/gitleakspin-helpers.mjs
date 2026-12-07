@@ -104,6 +104,7 @@ function moduleHarness({ stubs = [], env = {} } = {}) {
     writeFileSync(join(binDir, name), body, { mode: 0o755 });
   });
   copyFileSync(MODULE, join(dir, "bin", "lib", "gitleakspin.sh"));
+  copyFileSync(resolve(ROOT, "bin", "lib", "boundedrun.sh"), join(dir, "bin", "lib", "boundedrun.sh"));
   const h = {
     dir,
     ghLog: join(dir, "gh.log"),

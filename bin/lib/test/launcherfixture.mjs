@@ -39,7 +39,7 @@ export const MODELS_EMPTY_GREENPT = JSON.stringify({
 });
 export const MODELS_SOFT_SHAPES = modelsJson({ zeta: provider("no key required"), omega: provider(undefined) });
 
-const LIB_FILES = ["envcheck", "gitleakspin", "herdrrelease", "repowisepin", "image/imagebuild", "image/pimirror", "nodedeps", "tsname", "launcherlib", "afksync", "afkreport", "afklogrotate", "afkrunlog", "advisorstage", "secretgate", "seamcontract", "platform"];
+const LIB_FILES = ["envcheck", "gitleakspin", "herdrrelease", "repowisepin", "image/imagebuild", "image/pimirror", "nodedeps", "tsname", "launcherlib", "afksync", "afkreport", "afklogrotate", "afkrunlog", "advisorstage", "secretgate", "seamcontract", "platform", "boundedrun"];
 const LIB_TREES = ["envchecklib", "image/pimirrorlib", "afkreportlib", "image/imagebuildlib"];
 
 function stub(dir, name, body) {

@@ -179,3 +179,36 @@ test("#1351 the shipped module never runs anything it fetched", () => {
   assert.doesNotMatch(src, /\bchmod\b|\beval\b/, "nothing fetched is made executable or evaluated");
   assert.doesNotMatch(src, /zanity[^\n]*install(?!l)/, "the check never installs anything");
 });
+
+test("#1407 a never-answering public API is bounded: the refresh returns near its fetch timeout, attempt-only, and no timeout(1) is on PATH", () => {
+  const h = harness({ stubs: [["curl", CURL_STUB]], env: { ZANITY_PIN_ALLOW_FETCH: "1", ZC_MODE: "hang", ZANITY_PIN_FETCH_TIMEOUT: "1" } });
+  try {
+    seedCache(h.cachePath, String(Math.floor(Date.now() / 1000) - 200000), null);
+    const started = Date.now();
+    const r = h.run("zanitynotice_refresh");
+    const took = Date.now() - started;
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, "", "silence");
+    assert.ok(took >= 1000, `the bound must hold the hanging fetch open for its window — took ${took}ms`);
+    assert.ok(took < 15000, `the watchdog must kill the hanging fetch near its 1s bound — took ${took}ms`);
+    assert.match(cacheBody(h.cachePath), /^attempt=\d+\n$/, "a killed fetch leaves attempt only");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#1407 a wedged gh auth status is bounded and falls through to the bounded curl arm inside the same bound", () => {
+  const h = harness({ stubs: [["gh", GH_STUB], ["curl", CURL_STUB]], env: { ZANITY_PIN_ALLOW_FETCH: "1", ZC_GH_MODE: "hang", ZC_TAG: "v9.9.9", ZANITY_PIN_FETCH_TIMEOUT: "1" } });
+  try {
+    seedCache(h.cachePath, String(Math.floor(Date.now() / 1000) - 200000), null);
+    const started = Date.now();
+    const r = h.run("zanitynotice_refresh");
+    const took = Date.now() - started;
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(took >= 1000, `the bound must hold the wedged guard open for its window — took ${took}ms`);
+    assert.ok(took < 20000, `the wedged guard plus the curl arm must stay inside their bounds — took ${took}ms`);
+    assert.match(cacheBody(h.cachePath), /^attempt=\d+\nlatest=v9\.9\.9\n$/, "the curl arm still records the tag the wedged guard cost");
+  } finally {
+    h.cleanup();
+  }
+});

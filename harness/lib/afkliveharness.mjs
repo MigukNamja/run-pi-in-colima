@@ -78,6 +78,7 @@ function seedFixture(dir) {
   mkdirSync(join(dir, "tmp"), { recursive: true });
   copyFileSync(AFKSYNC, join(dir, "bin", "lib", "afksync.sh"));
   copyFileSync(AFKREPORT, join(dir, "bin", "lib", "afkreport.sh")); cpTree(join(ROOT, "bin", "lib", "afkreportlib"), join(dir, "bin", "lib", "afkreportlib"), { recursive: true });
+  copyFileSync(resolve(ROOT, "bin", "lib", "boundedrun.sh"), join(dir, "bin", "lib", "boundedrun.sh"));
   copyFileSync(AWKLOG, join(dir, "bin", "lib", "afklog.awk"));
   copyFileSync(AFKLOGROTATE, join(dir, "bin", "lib", "afklogrotate.sh"));
   copyFileSync(resolve(ROOT, "bin", "lib", "afkrunlog.sh"), join(dir, "bin", "lib", "afkrunlog.sh"));
