@@ -44,6 +44,48 @@ threshold = 0.8
 # [contexts.billing.synonyms]
 # invoice = ["bill", "statement"]
 
+# Rules that don't report in some files, one table per pattern (.gitignore syntax, relative
+# to this file). For example, end-to-end tests are meant to start processes and read files:
+# [paths."tests/e2e/"]
+# disable = ["process-in-test", "filesystem-in-test", "network-in-test"]
+
+# #1442: the image build definition and the golden that pins its render each carry one
+# build-time-only `USER root` — the template re-symlinks the tool binpaths and drops back to the
+# agent uid on the next lines — and both paths are human-only
+# (.github/scripts/human-only-paths.json, #651), so no session may edit them. The finding is
+# settled here, scoped to the two files, instead of re-litigated at every check; the rest of the
+# tree keeps the rule on.
+[paths."bin/lib/slice/tpl/Dockerfile.tpl"]
+disable = ["privileged-container"]
+
+[paths."harness/fixtures/templates/Dockerfile.golden"]
+disable = ["privileged-container"]
+
+# #1442: the fixture corpus names its temp directories and fixtures by hand —
+# `mkdtemp`-style names where collision is the only risk, never secrecy. Each entry is one file
+# that builds such a name; the rule stays on everywhere else. The production side of it is real:
+# afklock's aside name now takes 8 bytes from crypto.randomBytes.
+[paths."afk-run/test/afksyncrunner/afksyncrunner-boundary.test.mjs"]
+disable = ["weak-random"]
+
+[paths."afk-run/test/afksyncrunner/afksyncrunner-kit.mjs"]
+disable = ["weak-random"]
+
+[paths."comment-gate/test/lib/gate-harness.mjs"]
+disable = ["weak-random"]
+
+[paths."comment-gate/test/nocomments-fix-ts.test.mjs"]
+disable = ["weak-random"]
+
+[paths."comment-gate/test/nocomments-hook.test.mjs"]
+disable = ["weak-random"]
+
+[paths."credential-proxy/test/forwards-fixture.mjs"]
+disable = ["weak-random"]
+
+[paths."guards/scaffoldjs.test.mjs"]
+disable = ["weak-random"]
+
 [rules]
 # Which rules run. "all" is every rule, as `zanity check --production` runs; leave `select` out
 # to run only the defaults. `zanity check --rules a,b` overrides it for one run.

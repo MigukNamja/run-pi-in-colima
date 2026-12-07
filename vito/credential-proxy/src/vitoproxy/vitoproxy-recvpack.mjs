@@ -67,9 +67,13 @@ export async function ancestryVerdict(repo, checks, pack, isAncestor) {
 }
 
 async function settle(repo, verdict, held, isAncestor) {
-  const checks = verdict.check ?? [];
-  if (checks.length === 0) return verdict;
-  return ancestryVerdict(repo, checks, held.subarray(verdict.headLen), isAncestor);
+  try {
+    const checks = verdict.check ?? [];
+    if (checks.length === 0) return verdict;
+    return await ancestryVerdict(repo, checks, held.subarray(verdict.headLen), isAncestor);
+  } catch {
+    return { refuse: "push check failed" };
+  }
 }
 
 function headVerdict(chunks, size, repo, final, policy) {
@@ -84,12 +88,21 @@ export function inspectPush(req, path, onVerdict, isAncestor, policy = POLICY) {
   let ended = false;
   let off = null;
   let pending = null;
-  const finish = async (verdict) => {
+  const decide = async (verdict) => {
+    const held = Buffer.concat(chunks);
+    const shape = { held, ended: ended || Boolean(verdict.ended) };
+    let final;
+    try {
+      final = await settle(repo, verdict, held, isAncestor);
+    } catch {
+      final = { refuse: "push check failed" };
+    }
+    onVerdict({ ...final, ...shape });
+  };
+  const finish = (verdict) => {
     off();
     req.pause();
-    const held = Buffer.concat(chunks);
-    const final = await settle(repo, verdict, held, isAncestor);
-    onVerdict({ ...final, held, ended: ended || Boolean(verdict.ended) });
+    void decide(verdict);
   };
   const step = (final) => {
     const verdict = headVerdict(chunks, size, repo, final, policy);

@@ -104,4 +104,4 @@ export async function main(env = process.env) {
   if (results.length !== PROBE_CHECKS.length || results.some(([, ok]) => !ok)) process.exitCode = 1;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main();
+if (import.meta.url === `file://${process.argv[1]}`) main().catch((e) => { console.error(`probe aborted before a verdict: ${String(e?.message ?? e).split("\n")[0]}`); process.exit(1); });
