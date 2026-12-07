@@ -14,6 +14,7 @@ import { withOwner } from "../.github/scripts/suite-owner.mjs";
 import { childEnv, isSupervised, register, superviseOrContinue } from "../.github/scripts/suite-supervise.mjs";
 import { denyChildEnv, denyPlan, droppedKeysLine, unavailableLine, wrapArgv } from "../.github/scripts/egress-deny.mjs";
 import { installRefusal } from "../.github/scripts/suite-installcheck.mjs";
+import { failingFiles, soloRerun, flakyVerdictLine, FLAKY_EXIT } from "../.github/scripts/suite-solo.mjs";
 
 let denyMemo = null;
 let denyAnnounced = false;
@@ -160,7 +161,9 @@ for (const s of shards) {
 }
 
 let rc = 0;
+let watchdogFired = false;
 const watchdog = setTimeout(() => {
+  watchdogFired = true;
   process.stderr.write(
     `test-parallel: WATCHDOG — ${watchdogMs() / 1000}s elapsed, killing both shards (a shard wedged past every per-test bound; this is a loud failure, not a skip)\n`,
   );
@@ -177,6 +180,29 @@ const reapRoots = () =>
     .map((dir) => leakLine(reapSuiteTmp(dir)))
     .filter(Boolean)
     .join("\n");
+
+const soloVerdict = () => {
+  const unique = new Set();
+  let unattributed = 0;
+  for (const s of shards) {
+    const found = failingFiles(s.out.join(""));
+    found.files.forEach((f) => unique.add(f));
+    unattributed += found.unattributed;
+  }
+  if (unique.size === 0) return null;
+  const { flaky, real } = soloRerun([...unique]);
+  if (real.length || unattributed) return 1;
+  if (flaky.length === 0) return null;
+  process.stdout.write(`${flakyVerdictLine(flaky)}\n`);
+  return FLAKY_EXIT;
+};
+
+const soloGate = () => {
+  if (watchdogFired || notRun.length) return;
+  const verdict = soloVerdict();
+  if (verdict === FLAKY_EXIT) rc = FLAKY_EXIT;
+  else if (verdict !== null) rc = rc || 1;
+};
 
 let done = 0;
 const notRun = [];
@@ -196,6 +222,7 @@ const finish = () => {
     process.stdout.write(`# INCOMPLETE: ${total} files not run — the totals above are partial\n`);
     rc = rc || 1;
   }
+  soloGate();
   const changes = drift(driftBefore, snapshot(process.cwd()));
   if (changes.length) {
     process.stderr.write(`${driftRefusal(changes)}\n`);
