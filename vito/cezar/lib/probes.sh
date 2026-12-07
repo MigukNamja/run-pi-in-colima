@@ -7,13 +7,15 @@ need_cmd() {
 }
 
 check_pinned() {
-  local name="$1" pin="$2" got
+  local name="$1" pin="$2" out first
   need_cmd "$name" "pin $pin" || return 0
-  got="$("$name" "${3:---version}" 2>&1 | head -n 1)"
-  case "$got" in
-    *"$pin"*) rep ok "$name" "$got (pin $pin)" ;;
-    *) rep missing "$name" "got '$got', pin $pin" ;;
-  esac
+  out="$("$name" "${3:---version}" 2>&1)"
+  first="${out%%$'\n'*}"
+  if version_reports "$pin" "$out"; then
+    rep ok "$name" "$first (pin $pin)"
+  else
+    rep missing "$name" "got '$first', pin $pin"
+  fi
 }
 
 check_plain() {
