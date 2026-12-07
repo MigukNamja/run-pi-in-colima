@@ -9,6 +9,7 @@ import { runRepoSetup } from "./cezarlaunch-setup.mjs";
 import { writeGhConfig, writePiAuth } from "./cezarlaunch-piauth.mjs";
 import { renderPiAgent } from "./cezarlaunch-models.mjs";
 import { COCKPIT_PORT } from "../../../cezar-image/src/cezarimage/cezarimage-shared.mjs";
+import { armSignalPolicy } from "../../../../afk-run/src/signalpolicy.mjs";
 import { CezarLaunchError, PUBLISH_LABEL, PUBLISH_LABEL_START, PUBLISH_MIN_AGE_MS, REPOS_TARGET, SCRATCH_TARGET } from "./cezarlaunch-shared.mjs";
 
 const sharedProbes = ({ home }) => [{ dir: reposDir(home), loss: `clones under ${REPOS_TARGET}` }, ...(scratchPresent({ home }) ? [{ dir: scratchDir(home), loss: `handoffs under ${SCRATCH_TARGET}` }] : [])];
@@ -52,7 +53,18 @@ function startPublish({ docker, tag, name, runId, pubNetwork, runNetwork, target
   docker(["network", "connect", runNetwork, name]);
 }
 
-const CLEANUP_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"];
+export const LAUNCH_SIGNAL_POLICY = Object.freeze({
+  signals: Object.freeze(["SIGINT", "SIGTERM", "SIGHUP"]),
+  once: true,
+  disarm: true,
+  deferred: false,
+  reraise: "last",
+  exitCodes: Object.freeze({}),
+});
+
+function armSignalCleanup({ docker, names, networks }) {
+  return armSignalPolicy({ ...LAUNCH_SIGNAL_POLICY, steps: [() => requestTeardown({ docker, names, networks })] });
+}
 
 function removeQuietly({ docker, names, networks = [] }) {
   removeContainers({ docker, names });
@@ -65,20 +77,6 @@ function requestTeardown({ docker, names, networks }) {
   const gone = removeContainers({ docker, names, timeoutMs: 0 });
   for (const network of networks) removeNetwork({ docker, network, sleep: noWait });
   if (!gone) process.stderr.write(`vito: ${names.join(", ")} may still be going: docker was asked to remove them, and this handler is not waiting for them\n`);
-}
-
-function armSignalCleanup({ docker, names, networks }) {
-  let done = false;
-  const handler = (sig) => {
-    if (done) return;
-    done = true;
-    disarm();
-    requestTeardown({ docker, names, networks });
-    if (typeof sig === "string" && process.listenerCount(sig) === 0) process.kill(process.pid, sig);
-  };
-  const disarm = () => CLEANUP_SIGNALS.forEach((sig) => process.removeListener(sig, handler));
-  CLEANUP_SIGNALS.forEach((sig) => process.on(sig, handler));
-  return disarm;
 }
 
 export async function launchContainer({ sha, argv, runId, docker, withProxyCa, proxyOptions, home, forbidden, readdir, readFile, vitoRoot, cloneDir, cloneTarget, gitConfig, web = false, tailnet = false, port = COCKPIT_PORT, attach, renderModels = renderPiAgent, fs }) {

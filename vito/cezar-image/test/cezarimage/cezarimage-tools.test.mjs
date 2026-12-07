@@ -1,12 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { parseTools, readTools, requireTools, TOOL_KINDS } from "../../src/cezarimage/cezarimage-pins.mjs";
+import { parseTools, readPins, readTools, requireTools, TOOL_KINDS } from "../../src/cezarimage/cezarimage-pins.mjs";
 
 const CezarImageErrorShape = { name: "CezarImageError" };
 const ROOT = resolve(import.meta.dirname, "../../../../");
+const run = (cmd, a) => spawnSync(cmd, a, { encoding: "utf8" }).stdout;
 const tools = readTools({ repoRoot: ROOT });
+const pins = readPins({ repoRoot: ROOT, run });
 const toolsSh = readFileSync(new URL("../../../cezar/lib/tools.sh", import.meta.url), "utf8");
 const installSh = readFileSync(new URL("../../../cezar/image-install.sh", import.meta.url), "utf8");
 const releaseSh = readFileSync(new URL("../../../cezar/lib/release.sh", import.meta.url), "utf8");
@@ -81,6 +84,46 @@ test("the external row resolves pi's version from PI_CLI_PKG", () => {
   const [pi] = byKind("external");
   assert.equal(pi.name, "pi");
   assert.equal(pi.version, "PI_CLI_PKG");
+});
+
+const PIN_OF = {
+  release: (r) => r.version,
+  binary: (r) => r.version,
+  custom: (r) => pins[r.version],
+  external: (r) => pins.PI_CLI_PKG.slice(pins.PI_CLI_PKG.lastIndexOf("@") + 1),
+};
+
+const VERSION_ECHO = {
+  rg: (v) => `ripgrep ${v} (rev 0123456)\n\nfeatures:+pcre2`,
+  fd: (v) => `fd ${v}`,
+  gitleaks: (v) => v,
+  repowise: (v) => `repowise, version ${v}`,
+  zanity: (v) => `zanity ${v}`,
+  pi: (v) => v,
+};
+
+test("the census reads the pin as one whole field of every row's version output, and nothing longer", () => {
+  const rows = tools.filter((r) => r.kind !== "apt");
+  for (const r of rows) assert.ok(VERSION_ECHO[r.name], `${r.name} names no version output`);
+  const script = [
+    '. "$1/vito/cezar/lib/tools.sh"',
+    'probe() { printf "%s\\n" "$PROBE_OUT"; }',
+    'check() {',
+    '  PROBE_OUT="$3"',
+    '  tool_has probe "$2" || { printf "the census refused %s at its pin %s\\n" "$1" "$2" >&2; exit 1; }',
+    '  PROBE_OUT="$4"',
+    '  tool_has probe "$2" && { printf "the census read a version beyond %s pin %s\\n" "$1" "$2" >&2; exit 1; }',
+    '  return 0',
+    '}',
+    ...rows.map((r) => {
+      const v = PIN_OF[r.kind](r);
+      return `check ${r.name} '${v}' '${VERSION_ECHO[r.name](v)}' '${VERSION_ECHO[r.name](`${v}9`)}'`;
+    }),
+    'PROBE_OUT="ripgrep 15.2.0 (rev 0123456)"',
+    '! tool_has probe "*" || { printf "the census matched a glob-shaped pin against a version output\\n" >&2; exit 1; }',
+  ].join("\n");
+  const r = spawnSync("bash", ["-c", script, "bash", ROOT], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
 });
 
 test("the validator refuses broken manifests", () => {

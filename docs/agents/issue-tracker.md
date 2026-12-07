@@ -58,6 +58,27 @@ Infer the repo from `git remote -v`; `gh` does this automatically when run insid
 
 The three closers above all key off a commit reaching the host branch, so a `cez/*` branch whose `#<n>:` work never reached `main` is invisible to them: its ticket looks unworked and the queue picks it again from `main`. `.github/scripts/stranded-branch-check.mjs` names that work instead of losing it. It scans local `cez/*` branches for `#<n>:` commits unreachable from `origin/main`, and calls a branch stranded when its run is demonstrably not alive — the cockpit's run registry (`.ai/cezar/runs.json`, overridable with `--registry`) names the run `done` or `cancelled` — or, when liveness cannot be determined, its tip is older than `--threshold` hours (default 24); a branch whose run may still be alive is never named. Each stranded finding relabels its ticket `ready-for-human` and posts one handoff comment naming the branch, its tip and the idle duration (the #873 pattern; the `stranded-branch-check: <branch>` marker line in the comment keeps it idempotent across nights), then leaves the branch untouched. It never deletes or force-pushes a branch, never opens a PR, never closes an issue, and fails soft on tracker errors. Documented invocation for the daily schedule (the Cezar automation is registered in the cockpit, after the command lands): `node .github/scripts/stranded-branch-check.mjs --dry-run` — same findings, zero tracker writes.
 
+### The security advisories check (#1403)
+
+The nightly advisories automation used to prompt an agent to run `npm audit`. Inside the sandbox that POST (`/-/npm/v1/security/advisories/bulk`) is refused by the credential proxy — its npm route is read-only — so the check saw no advisory and its "nothing to do" was a refusal indistinguishable from a clean tree. The check is now `.github/scripts/dependabot-alerts.mjs`, which reads GitHub's own Dependabot alert list: GitHub matches the lockfile server-side, and the endpoint is an ordinary authenticated read.
+
+It files one `ready-for-agent` ticket per open high or critical alert. The body carries a marker line `dependabot-alerts: <alert number>:<CVE or GHSA id>`; the alert number is what makes a close decidable, the advisory id is what makes filing idempotent, so a standing ticket is never filed twice across nights and a returning advisory reopens its ticket instead of duplicating it.
+
+**A close needs a positive read.** A ticket closes only when this check reads that alert back and it says `fixed`, `dismissed` or `auto_dismissed` — the API's three non-open states. Absence from the open list is *not* evidence: Dependabot alerts disabled, a token that cannot see them, and a proxy answering `[]` are all indistinguishable from "nothing is open", so an alert this read cannot settle leaves its ticket open. Open issues carrying no marker are not this check's business and are never touched.
+
+A refused read, a payload that is not a list, or a failed tracker write exits `1` — never a silent pass; an empty alert list is data and exits `0`. `--dry-run` prints what it would do and writes nothing.
+
+**"Zero alerts" and "cannot see alerts" look alike on this endpoint**, and telling them apart is the failure this check exists to fix. What is *proven* is that the script refuses loudly rather than reading a refusal as a clean tree: the alert list unreadable (a 403 from the proxy or GitHub, an unreadable payload) exits `1`, and an alert read that 404s is unknown, never settled, so no ticket closes on it.
+
+On 2026-12-07 the REST list and the GraphQL `vulnerabilityAlerts` count both read zero with `hasVulnerabilityAlertsEnabled: true`, and a human reading the repository's Security → Dependabot tab confirmed Open 0 / Closed 0 with "Dependency files checked yesterday". Those three agreeing is what makes the zero trustworthy — and the tab is the load-bearing one, because the two API reads came from the same token against the same backend and would agree on a wrong answer. No known-non-empty alert list was ever returned by this token as a positive control, so **do not treat the two API reads alone as proof**: when a zero matters, read the tab.
+
+```
+gh api 'repos/OWNER/REPO/dependabot/alerts?state=all&per_page=100'
+gh api graphql -f query='{ repository(owner:"OWNER", name:"REPO") { hasVulnerabilityAlertsEnabled vulnerabilityAlerts(first:1){ totalCount } } }'
+```
+
+Dependabot alerts also pause on repositories GitHub considers inactive (a 2026-11-10 changelog, rolling out from 2026-12-08), another way a quiet endpoint is not a clean one.
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_

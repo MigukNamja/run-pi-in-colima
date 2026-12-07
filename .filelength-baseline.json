@@ -10,7 +10,7 @@
   "bin/lib/test/secretgate.test.mjs": 304,
   "bin/lib/test/storebootstrap.test.mjs": 313,
   "guards/gatesmap.test.mjs": 354,
-  "guards/shippedmanifest.test.mjs": 482,
+  "guards/shippedmanifest.test.mjs": 483,
   "guards/templategolden.test.mjs": 463,
   "harness/lib/doctrace.mjs": 311,
   "herdr/test/callerhandles.test.mjs": 333,

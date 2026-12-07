@@ -70,6 +70,14 @@ test("the census passes only for a zanity that reports the pinned version", () =
   assert.match(missing.err, /census: zanity is missing from the image/);
 });
 
+test("the census refuses a zanity whose version merely starts with the pin", () => {
+  const fx = makeFixture();
+  addTool(fx, "zanity", "0.7.19");
+  const r = runTools(fx, "census");
+  assert.equal(r.status, 1);
+  assert.match(r.err, /census: zanity is missing from the image/);
+});
+
 test("a zanity already on the host PATH is invisible to the fixture", (t) => {
   const fx = makeFixture();
   const poison = join(fx.base, "poison");
