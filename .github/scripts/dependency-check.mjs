@@ -45,6 +45,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { json, run } from "./dependency-io.mjs";
@@ -165,6 +166,11 @@ export function manifest({ root }) {
   return [...toolRows(readFileSync(join(root, "vito/cezar/lib/tools.list"), "utf8")), ...npmRows(read("package.json"), read("package-lock.json"))];
 }
 
+export function childEnv(env = process.env) {
+  if (env.npm_config_cache) return { ...env };
+  return { ...env, npm_config_cache: join(tmpdir(), "dependency-check-npm-cache") };
+}
+
 function readNpm(opts, row, root, env) {
   const listing = run(opts, opts.npm, ["view", row.name, "version"], root, env);
   if (!listing.ok) return listing;
@@ -218,12 +224,12 @@ function reportRow(row, verdict, read, opts) {
 
 const SKIP_SYNC = ["unreadable", "held", "unchecked"];
 
-function judgeRow(row, opts, root, now, soakMs) {
-  const read = row.kind === "unchecked" ? { ok: true } : readLatest(opts, row, root);
+function judgeRow(row, opts, root, now, soakMs, env) {
+  const read = row.kind === "unchecked" ? { ok: true } : readLatest(opts, row, root, env);
   return { read, verdict: judge(row, read, now, soakMs) };
 }
 
-export function check({ root, opts, now = Date.now() }) {
+export function check({ root, opts, now = Date.now(), env = childEnv() }) {
   const rows = manifest({ root });
   const tickets = standingTickets(opts, root, opts.repo);
   const blind = tickets === null;
@@ -232,7 +238,7 @@ export function check({ root, opts, now = Date.now() }) {
   let refused = blind;
   const soakMs = opts.soakHours * 3600_000;
   for (const row of rows) {
-    const { read, verdict } = judgeRow(row, opts, root, now, soakMs);
+    const { read, verdict } = judgeRow(row, opts, root, now, soakMs, env);
     tally[verdict.state] += 1;
     reportRow(row, verdict, read, opts);
     if (verdict.state === "unreadable") refused = true;

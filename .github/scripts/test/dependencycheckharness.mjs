@@ -67,6 +67,7 @@ process.exit(2);
 `, { mode: 0o755 });
   writeFileSync(join(dir, "npm"), `#!/usr/bin/env node
 const fs = require("fs");
+if (!process.env.npm_config_cache) { process.stderr.write("npm error code ENOENT npm error syscall mkdir '/home/cezar/.npm'\\n"); process.exit(1); }
 const world = JSON.parse(fs.readFileSync(process.env.DC_WORLD, "utf8"));
 const pkg = process.argv[3];
 fs.appendFileSync(process.env.DC_RECORD, JSON.stringify(["npm", ...process.argv.slice(2)]) + "\\n");
@@ -79,11 +80,11 @@ process.exit(2);
   return dir;
 }
 
-const stubEnv = (dir) => ({ ...process.env, DC_WORLD: join(dir, "world.json"), DC_RECORD: join(dir, "calls.jsonl") });
+export const stubEnv = (dir) => ({ ...process.env, DC_WORLD: join(dir, "world.json"), DC_RECORD: join(dir, "calls.jsonl") });
 
-export function run(dir, world, extra = []) {
+export function run(dir, world, extra = [], env = stubEnv(dir)) {
   writeFileSync(join(dir, "world.json"), JSON.stringify(world));
-  const r = spawnSync(process.execPath, [SCRIPT, "--root", dir, "--repo", REPO, "--gh", join(dir, "gh"), "--npm", join(dir, "npm"), ...extra], { cwd: dir, encoding: "utf8", env: stubEnv(dir) });
+  const r = spawnSync(process.execPath, [SCRIPT, "--root", dir, "--repo", REPO, "--gh", join(dir, "gh"), "--npm", join(dir, "npm"), ...extra], { cwd: dir, encoding: "utf8", env });
   return { ...r, verdict: `status=${r.status}\n${r.stderr}${r.stdout}` };
 }
 
