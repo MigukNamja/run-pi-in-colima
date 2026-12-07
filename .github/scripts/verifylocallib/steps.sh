@@ -145,6 +145,12 @@ step_docscope() {
   return "${PIPESTATUS[0]}"
 }
 
+step_zanityledger() {
+  command -v node >/dev/null 2>&1 || return 3
+  node .github/scripts/zanityledger.mjs 2>&1 | sed 's/^/   /'
+  return "${PIPESTATUS[0]}"
+}
+
 step_filelength() {
   command -v python3 >/dev/null 2>&1 || return 3
   local out="$LOG.filelength" rc

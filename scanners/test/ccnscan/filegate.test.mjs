@@ -123,7 +123,7 @@ test("#657: the wiring — the mirror's step, the hook's step list, npm run gate
   assert.match(step, /python3 scanners\/src\/ccnscan\.py \. --files --baseline \.filelength-baseline\.json --fail/, "the step judges files against the committed ratchet and refuses with --fail");
   assert.match(hints, /filelength\) printf '%s\\n' "install python3 \(the file census is python3 and its standard library only\)"/, "the hint names the missing interpreter");
   const hook = readFileSync(resolve(REPO, ".githooks", "pre-push"), "utf8");
-  assert.match(hook, /GATE_STEPS=\(comments secrets assertions docscope ccn filelength depgraph complexity suite soft\)/, "the push gate runs the ceiling for every committer");
+  assert.match(hook, /GATE_STEPS=\(comments secrets assertions docscope zanityledger ccn filelength depgraph complexity suite soft\)/, "the push gate runs the ceiling for every committer");
   assert.match(hook, /the seven blocking gates above already ran/, "the hook's fallback prose counts the gate it ran");
   const pkg = JSON.parse(readFileSync(resolve(REPO, "package.json"), "utf8"));
   assert.match(pkg.scripts.gate, /--only filelength/, "npm run gate is the push gate's command");
