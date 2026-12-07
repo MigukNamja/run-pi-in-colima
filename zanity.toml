@@ -295,3 +295,6 @@ disable = [
   # "oversized-file",                  # error, on by default. Split it into modules of a few hundred lines, or add it to exclude in zanity.toml if it is generated, vendored or copied.
   # ...and 325 catalogue questions, named for their family such as "cwe-89" or "ext-distributed-001", that --infer asks about each function, file or the project's build files; select or disable them by name like any rule.
 ]
+
+[paths."afk-run/test/diffcov/diffcov.test.mjs"]
+disable = ["filesystem-in-test", "process-in-test", "long-file"]
