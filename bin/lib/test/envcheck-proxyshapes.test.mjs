@@ -10,6 +10,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { loadDistParser } from "./envcheck-distparser.mjs";
 import { runLib } from "./envcheck-helpers.mjs";
 
 const PARSER_SHAPES_334 = [
@@ -70,18 +71,8 @@ test("#334: the refusal matcher mirrors the runner's parseEnvFile semantics (whi
 test("#334: semantic cross-pin — the shell matcher's verdict equals the INSTALLED parseEnvFile's verdict on every shape", async () => {
   const distPath = resolve(import.meta.dirname, "..", "..", "..", "node_modules", "@ai-hero", "sandcastle", "dist", "index.js");
   const dist = readFileSync(distPath, "utf8");
-  const m = dist.match(/var parseEnvFile = \(filePath\) => Effect_exports\.gen\(function\* \(\) \{([\s\S]*?)\n\}\);/);
-  assert.ok(m, "parseEnvFile source not found in the installed dist — re-derive this cross-pin against the new source (the textual canary alone cannot catch a semantics change)");
-  const body = m[1]
-    .replace(/^\s*const fs = yield\* FileSystem_exports\.FileSystem;\s*$/m, "")
-    .replace(/const content = yield\* fs\.readFileString\(filePath\)\.pipe\(Effect_exports\.catchAll\(\(\) => Effect_exports\.succeed\(null\)\)\);/, "const content = existsSync(filePath) ? readFileSync(filePath, 'utf8') : null;");
-  assert.ok(body.includes("existsSync(filePath)"), "the Effect-to-fs adaptation did not apply — the dist shape changed; re-derive the cross-pin");
-  const adapted = new Function("existsSync", "readFileSync", `"use strict";\nreturn async function* (filePath) {${body}};`)(existsSync, readFileSync);
-  const runGen = async (gen) => {
-    let r = await gen.next();
-    while (!r.done) r = await gen.next();
-    return r.value;
-  };
+  const parseDist = loadDistParser(dist);
+  assert.ok(parseDist, "parseEnvFile source not found in the installed dist in a known layout — re-derive this cross-pin against the new source (the textual canary alone cannot catch a semantics change)");
   const dir = mkdtempSync(join(tmpdir(), "envcheck-334-crosspin-"));
   const refuser = makeProxyRefuser(dir);
   const shapeFiles = PARSER_SHAPES_334.map((s, i) => join(dir, `shape-${i}.env`));
@@ -94,7 +85,7 @@ test("#334: semantic cross-pin — the shell matcher's verdict equals the INSTAL
   assert.equal(wr.status, 0, wr.stderr);
   try {
     for (const [i, { label, content, expect }] of PARSER_SHAPES_334.entries()) {
-      const vars = await runGen(adapted(shapeFiles[i]));
+      const vars = await parseDist(shapeFiles[i]);
       const distClass = !("GREENPT_API_KEY" in vars) ? "pass" : (vars.GREENPT_API_KEY === "" ? "ambient" : "valued");
       assert.equal(distClass, expect, `the installed parser itself must classify ${label} as ${expect} — the shape list's expectation drifted from the real parser`);
       const shell = shellVerdict334(refuser(content));

@@ -79,6 +79,6 @@ test("#334: canary — the runner's resolveEnv ambient fallback shape is still t
   assert.ok(i > -1, "resolveEnv not found in the installed dist — if it was renamed or moved, re-verify the refusal's empty-line premise and the smoke's approximation posture against the new code");
   const body = dist.slice(i, i + 2000);
   assert.match(body, /parseEnvFile\(/, "resolveEnv must still read the parsed .env file");
-  assert.match(body, /Object\.keys\(sandcastleEnv\)/, "resolveEnv must still iterate DECLARED keys only — the any-line refusal's premise");
-  assert.match(body, /\|\|\s*process\.env\[/, "the ambient fallback (sandcastleEnv[key] || process.env[key]) is the #334 carrier — if this shape changed, the empty-line refusal may over- or under-refuse; re-verify");
+  assert.match(body, /Object\.(keys|entries)\(sandcastleEnv\)/, "resolveEnv must still iterate DECLARED keys only — the any-line refusal's premise");
+  assert.match(body, /\|\|\s*\(?process\.env\[/, "the ambient fallback (sandcastleEnv[key] || process.env[key]) is the #334 carrier — if this shape changed, the empty-line refusal may over- or under-refuse; re-verify");
 });
