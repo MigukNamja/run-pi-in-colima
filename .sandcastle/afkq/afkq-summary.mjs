@@ -1,5 +1,4 @@
 import { pickState } from "../afkpick.mjs";
-import { retryAction } from "./afkq-actions.mjs";
 
 export function parseNonNegative(v, fallback) {
   const s = String(v ?? "").trim();
@@ -36,6 +35,14 @@ export function phasesPiece(night) {
 
 export function hostOnlyRefusal(kind) {
   return ["capability", "capture"].includes(kind ?? "unknown");
+}
+
+export function crashRefusal(detail, watchdog = null) {
+  return { kind: "unknown", detail, watchdog };
+}
+
+export function refusalKind(refusal) {
+  return refusal?.kind ?? "unknown";
 }
 
 export function loopState(startedAt) {

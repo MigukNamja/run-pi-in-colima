@@ -6,6 +6,7 @@ import { declaredRedBaseline, declaredRedCheck, defaultProbeGate, defaultProbeSa
 import { runMainRedRepair } from "./afkq-mainred.mjs";
 import { runProbeRedRepair } from "./afkq-probered.mjs";
 import { phaseFacts } from "./afkq-reporttext.mjs";
+import { crashRefusal } from "./afkq-summary.mjs";
 
 export async function baselinePhase({ root, baselineGate, ghFn, turn, state, summary, night, now, errOut, out, stop }) {
   let baseline = null;
@@ -23,7 +24,7 @@ export async function baselinePhase({ root, baselineGate, ghFn, turn, state, sum
     }
   } catch (e) {
     errOut.write(`AFK queue: the host baseline phase crashed (${e?.message ?? e}) — the tree is unchecked, so the night stops rather than writing on it.\n`);
-    state.lastRefusal = { kind: "unknown", detail: `host baseline phase crashed: ${e?.message ?? e}` };
+    state.lastRefusal = crashRefusal(`host baseline phase crashed: ${e?.message ?? e}`);
     night.baseline = { crashed: String(e?.message ?? e) };
     return { stopped: true, exit: stop("host baseline crashed — no ticket session starts", 1) };
   }
@@ -90,7 +91,7 @@ export async function probePhase({ root, sandbox, hooks, probeGate, probeSandbox
     probe = await runProbe();
   } catch (e) {
     errOut.write(`AFK queue: the container probe phase crashed (${e?.message ?? e}) — the container is unchecked, so the night stops rather than writing in it.\n`);
-    state.lastRefusal = { kind: "unknown", detail: `container probe phase crashed: ${e?.message ?? e}` };
+    state.lastRefusal = crashRefusal(`container probe phase crashed: ${e?.message ?? e}`);
     night.probe = { crashed: String(e?.message ?? e) };
     return { stopped: true, exit: stop("container probe crashed — no ticket session starts", 1) };
   }

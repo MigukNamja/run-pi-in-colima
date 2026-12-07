@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { exitLanding } from "../../afk-run/src/afkq/afkq-exitlanding.mjs";
+import { endLanding } from "../../afk-run/src/afkq/afkq-exit.mjs";
 
 const sink = () => ({ text: "", write(s) { this.text += s; } });
 const nonFf = { outcome: "refused", kind: "non-ff", detail: "conflict" };
@@ -99,4 +100,19 @@ test("a spent wall-clock budget strands before another attempt", async () => {
   assert.equal(out.outcome, "refused");
   assert.equal(calls.land, 1);
   assert.match(state.lastRefusal.detail, /wall-clock budget/);
+});
+
+test("an end landing that crashes refuses the night instead of throwing out of the funnel", async () => {
+  const state = {};
+  const errOut = sink();
+  await endLanding({
+    syncArgs: { repoRoot: "/x", gateStaging: true },
+    state,
+    errOut,
+    land: async () => { throw new Error("boom"); },
+  });
+  assert.match(errOut.text, /the end-of-run landing crashed \(boom\) — treating it as a refusal/);
+  assert.equal(state.lastRefusal.kind, "unknown");
+  assert.equal(state.lastRefusal.detail, "end landing crashed: boom");
+  assert.equal(state.lastRefusal.watchdog, null);
 });

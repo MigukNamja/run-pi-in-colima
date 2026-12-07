@@ -15,6 +15,7 @@ import { clearOutboxFor } from "./afkq-session.mjs";
 import { humanOnlySetting, maxMinutesSetting, maxTicketsSetting } from "./afkq-settings.mjs";
 import { beginTicket, failOpen, settleSessionBanner } from "./afkq-banner.mjs";
 import { clearSetupStatus } from "./afkq-setup.mjs";
+import { crashRefusal } from "./afkq-summary.mjs";
 
 export function queueBudgets({ maxTickets, maxMinutes, errOut }) {
   const tickets = maxTickets !== undefined ? { value: maxTickets, warning: null } : maxTicketsSetting(process.env.AFK_MAX_TICKETS);
@@ -171,7 +172,7 @@ export async function guardedTicketLoop(args) {
   } catch (e) {
     args.errOut.write(`AFK queue: the loop crashed — ${e?.stack ?? e?.message ?? e}\n`);
     failOpen({ state: args.state, errOut: args.errOut, detail: `the queue loop crashed (${e?.message ?? e})` });
-    args.state.lastRefusal = { kind: "unknown", detail: `loop crashed: ${e?.message ?? e}` };
+    args.state.lastRefusal = crashRefusal(`loop crashed: ${e?.message ?? e}`);
     args.summary.failed++;
     return args.stop("queue loop crashed", 1);
   }

@@ -1,7 +1,7 @@
 import { endOfRunSync, STAGING_BRANCH } from "../afksync.mjs";
 import { seedStartupStrand } from "../afkparkflow.mjs";
 import { stagingStranded } from "./afkq-setup.mjs";
-import { hostOnlyRefusal } from "./afkq-summary.mjs";
+import { crashRefusal, hostOnlyRefusal, refusalKind } from "./afkq-summary.mjs";
 import { sweepMergeBlockedBugs } from "./afkq-sweep.mjs";
 
 export async function sweepStartupBugs({ gh, root, errOut }) {
@@ -26,7 +26,7 @@ export async function startupBoundarySync({ syncArgs, state, errOut }) {
     startup = await endOfRunSync({ ...syncArgs, deleteOnSuccess: true });
   } catch (e) {
     errOut.write(`AFK queue: the startup boundary sync crashed (${e?.message ?? e}) — treating it as a refusal; the exit hook files the merge-blocked bug.\n`);
-    state.lastRefusal = { kind: "unknown", detail: `startup sync crashed: ${e?.message ?? e}` };
+    state.lastRefusal = crashRefusal(`startup sync crashed: ${e?.message ?? e}`);
   }
   return startup;
 }
@@ -57,8 +57,8 @@ function landedAtStartup({ state, summary, errOut }) {
 }
 
 function absorbRefusal({ startup, state, summary, errOut }) {
-  if (startup?.outcome === "refused") state.lastRefusal = { kind: startup.kind ?? "unknown", detail: startup.detail ?? startup.kind };
-  const kind = state.lastRefusal?.kind ?? "unknown";
+  if (startup?.outcome === "refused") state.lastRefusal = { kind: refusalKind(startup), detail: startup.detail ?? startup.kind };
+  const kind = refusalKind(state.lastRefusal);
   if (stopOnHostOnly({ kind, state, summary, errOut })) return;
   state.pendingAbsorb = true;
   errOut.write(

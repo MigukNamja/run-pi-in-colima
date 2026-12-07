@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { endOfRunSync, STAGING_BRANCH } from "../afksync.mjs";
 import { gitOut } from "../afkgit.mjs";
 import { SET_REL } from "../humanonlymounts.mjs";
+import { refusalKind } from "./afkq-summary.mjs";
 
 export const EXIT_LANDING_ATTEMPTS = 3;
 
@@ -118,6 +119,6 @@ export async function exitLanding({ syncArgs, state, errOut, runAbsorb, ...injec
     ended = budgetGate({ ended, now, deadline, budgetMs, rungs });
   }
   if (!ended) rungs.push("attempt bound reached");
-  state.lastRefusal = { kind: last.kind ?? "unknown", detail: refusalDetail({ rungs, tips, final: last }) };
+  state.lastRefusal = { kind: refusalKind(last), detail: refusalDetail({ rungs, tips, final: last }) };
   return last;
 }

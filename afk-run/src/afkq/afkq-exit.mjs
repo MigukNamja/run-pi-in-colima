@@ -7,14 +7,14 @@ import { stagingAhead } from "../afkgit.mjs";
 import { fileOrUpdateMergeBlockedBug } from "../afkmergebug.mjs";
 import { runEpilogue } from "../afkepilogue.mjs";
 import { writeNightReport } from "./afkq-nightreport.mjs";
-import { phasesPiece, summaryLine } from "./afkq-summary.mjs";
+import { crashRefusal, phasesPiece, refusalKind, summaryLine } from "./afkq-summary.mjs";
 import { sweepMergeBlockedBugs } from "./afkq-sweep.mjs";
 
 export async function strandedBugPiece({ gh, root, state, errOut, count }) {
   const filed = await fileOrUpdateMergeBlockedBug({
     gh,
     root,
-    kind: state.lastRefusal?.kind ?? "unknown",
+    kind: refusalKind(state.lastRefusal),
     detail: state.lastRefusal?.detail ?? "(no refusal captured this invocation — the strand predates it)",
     rejected: state.lastRefusal?.rejected ?? null,
     watchdog: state.lastRefusal?.watchdog ?? state.lastWatchdog,
@@ -35,13 +35,13 @@ export async function sweepExitBugs({ gh, root, errOut }) {
   }
 }
 
-export async function endLanding({ syncArgs, state, errOut, runAbsorb = null }) {
+export async function endLanding({ syncArgs, state, errOut, runAbsorb = null, ...inject }) {
   if (!syncArgs?.gateStaging) return;
   try {
-    await exitLanding({ syncArgs, state, errOut, runAbsorb });
+    await exitLanding({ syncArgs, state, errOut, runAbsorb, ...inject });
   } catch (e) {
     errOut.write(`AFK queue: the end-of-run landing crashed (${e?.message ?? e}) — treating it as a refusal; afk/staging is untouched.\n`);
-    state.lastRefusal = { kind: "unknown", detail: `end landing crashed: ${e?.message ?? e}` };
+    state.lastRefusal = crashRefusal(`end landing crashed: ${e?.message ?? e}`);
   }
 }
 
