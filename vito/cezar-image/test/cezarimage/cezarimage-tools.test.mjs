@@ -46,8 +46,8 @@ test("every release row pins an exact version with both arch digests and templat
 
 test("the release rows pin the versions the cockpit trusts", () => {
   const by = Object.fromEntries(tools.map((r) => [r.name, r]));
-  assert.equal(by.rg.version, "15.2.0");
-  assert.equal(by.rg.tag, "15.2.0");
+  assert.equal(by.rg.version, "16.0.0");
+  assert.equal(by.rg.tag, "16.0.0");
   assert.equal(by.fd.version, "10.5.0");
   assert.equal(by.fd.tag, "v10.5.0");
 });

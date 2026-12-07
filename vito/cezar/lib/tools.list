@@ -11,7 +11,7 @@ python3-dev|apt|-|-|-|python3-dev|-|-|-|-
 python3-venv|apt|-|-|-|python3-venv|-|-|-|-
 gh|apt|-|-|-|gh|-|-|-|-
 pi|external|PI_CLI_PKG|-|-|-|-|-|-|-
-rg|release|15.2.0|15.2.0|BurntSushi/ripgrep|ripgrep-{v}-{arch}-unknown-linux-musl.tar.gz|ripgrep-{v}-{arch}-unknown-linux-musl/rg|33e15bcf1624b25cdd2a55813a47a2f95dbe126268203e76aa6a585d1e7b149c|800b1e7206afe799dfb5a6901f23147cfaabe0e52210538100f61e86e1740915|-
+rg|release|16.0.0|16.0.0|BurntSushi/ripgrep|ripgrep-{v}-{arch}-unknown-linux-musl.tar.gz|ripgrep-{v}-{arch}-unknown-linux-musl/rg|54268ab4643c00a290a29b0086066d64b3f56236dd805ec64629a86f9bd29fd0|374f1886be881e8e8683d7107278f7af1b6017fda75eb97de71f5783f42b0110|-
 fd|release|10.5.0|v10.5.0|sharkdp/fd|fd-v{v}-{arch}-unknown-linux-musl.tar.gz|fd-v{v}-{arch}-unknown-linux-musl/fd|761c72dc8e120d85b22292063be8a796e2eeb20eb3e4f38b8fa2343ccf3514a7|d76c4317f7d5dba69f8a2a15856c90c777e7f0dd4e85f0de8c76de6992c374d4|-
 gitleaks|custom|GITLEAKS_VERSION|-|-|-|-|-|-|version
 repowise|custom|RW_VERSION|-|-|-|-|-|-|-
