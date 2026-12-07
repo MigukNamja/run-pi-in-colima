@@ -5,6 +5,8 @@ import { ghIssueState } from "./afkq-gh.mjs";
 
 export const UNOBSERVED = Symbol("unobserved");
 
+export const CLOSE_ERROR = Symbol("close-error");
+
 export function stagingCommitsAfterSession(root) {
   if (!stagingTip(root)) return null;
   return gitOut(["rev-list", "--count", `HEAD..${STAGING_BRANCH}`], root) ?? UNOBSERVED;
@@ -51,6 +53,7 @@ export async function closeMergedTipBug({ gh, bug, tips, facts, errOut }) {
       return bug.number;
     } catch (e) {
       errOut.write(`AFK queue: closing the merge-blocked bug #${bug.number} failed — ${e?.message ?? e}; it stays open and retries at the next startup/pre-pick.\n`);
+      return CLOSE_ERROR;
     }
     return null;
   }
@@ -68,6 +71,7 @@ export async function closeDrainedRefsBug({ gh, bug, refs, facts, errOut }) {
     return bug.number;
   } catch (e) {
     errOut.write(`AFK queue: closing the merge-blocked bug #${bug.number} failed — ${e?.message ?? e}; it stays open and retries at the next startup/pre-pick.\n`);
+    return CLOSE_ERROR;
   }
   return null;
 }
@@ -95,7 +99,9 @@ export function sweepGitFacts(root) {
 export async function sweepOneMergeBlockedBug(gh, bug, facts, errOut) {
   const tips = mergeBlockedTips(bug.body);
   const refs = mergeBlockedRefs(bug.body);
-  return (await closeMergedTipBug({ gh, bug, tips, facts, errOut })) ?? (await closeDrainedRefsBug({ gh, bug, refs, facts, errOut }));
+  const merged = await closeMergedTipBug({ gh, bug, tips, facts, errOut });
+  if (merged != null) return merged;
+  return closeDrainedRefsBug({ gh, bug, refs, facts, errOut });
 }
 
 export async function escalateMergeBlockedBug(gh, bug, errOut) {
@@ -121,6 +127,7 @@ export async function sweepMergeBlockedBugs({ gh, root, errOut }) {
   const closed = [];
   for (const bug of bugs) {
     const n = await sweepOneMergeBlockedBug(gh, bug, facts, errOut);
+    if (n === CLOSE_ERROR) continue;
     if (n != null) {
       closed.push(n);
       errOut.write(`AFK queue: merge-blocked bug #${n} closed — its strand has landed.\n`);
