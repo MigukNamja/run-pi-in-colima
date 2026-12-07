@@ -16,21 +16,6 @@ export const MANIFEST = repoPath("bin", "lib", "slice", "shipmanifest.sh");
 export const AFK_SHIPGATE = repoPath("bin", "lib", "slice", "afkslicelib", "shipgate.sh");
 export const COMMITTED_LAUNCHER = repoPath("bin", "afk.sh");
 
-export const SENTENCE_VALUES = (() => {
-  const r = spawnSync(
-    "bash",
-    ["-c", 'set -eu\nsource "$1"\nshift\nfor kv in "${SENTENCE_ARGS[@]}"; do printf \'%s\\n\' "$kv"; done', "table", repoPath("bin", "lib", "sentences.sh")],
-    { encoding: "utf8" },
-  );
-  assert.equal(r.status, 0, `sourcing bin/lib/sentences.sh failed: ${r.stderr}`);
-  const m = {};
-  for (const kv of r.stdout.split("\n").filter(Boolean)) {
-    const eq = kv.indexOf("=");
-    m[kv.slice(0, eq)] = kv.slice(eq + 1);
-  }
-  return m;
-})();
-
 export const INCIDENT_WALL = [
   "Worktree removed (no uncommitted changes)",
   "node:internal/modules/run_main:107",

@@ -24,7 +24,6 @@ export const INTERFACE_SECTION = "## Interface";
 export const CONTRACT_SECTIONS = ["## What crosses the seam", INTERFACE_SECTION, "## Invariants", "## Error modes", "## Index"];
 
 export const RENDER = join(ROOT, "bin", "lib", "slice", "render.sh");
-export const SENTENCES = join(ROOT, "bin", "lib", "sentences.sh");
 
 export const shipMemo = new Map();
 export function ship(expression) {

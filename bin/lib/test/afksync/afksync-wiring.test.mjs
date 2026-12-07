@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { AFK_SHIPGATE, COMMITTED_LAUNCHER, LIB, MANIFEST, RUNLOG, SENTENCE_VALUES, TPL } from "./afksync-helpers.mjs";
+import { AFK_SHIPGATE, COMMITTED_LAUNCHER, LIB, MANIFEST, RUNLOG, TPL } from "./afksync-helpers.mjs";
 
 test("#676 the pre-night landing notice is advisory on the launch path: guarded, fail-soft, and never a refusal", () => {
   const src = readFileSync(LIB, "utf8");
@@ -101,12 +101,12 @@ test("launcher wiring: the reconciliation note is wired best-effort, ordered aft
   assert.ok(tpl.indexOf("afkreport_reconcile") < tpl.indexOf("AFK run starting"), "the note precedes the start line — it is about the prior run (#262)");
 });
 
-test("launcher wiring: the #218 runtime-module die is pinned in the tpl (placeholder form)", () => {
+test("launcher wiring: the #218 runtime-module die is pinned in the shipped file (literal form)", () => {
   const { tpl } = launcherSrc();
   assert.match(
     tpl,
-    /\[\[ -f \.sandcastle\/afklock\.mjs && -f \.sandcastle\/afksync\.mjs \]\] \|\| die "AFK runtime modules missing \(\.sandcastle\/afklock\.mjs \/ \.sandcastle\/afksync\.mjs\) — __SENT_RUN_TO_PROVISION__"/,
-    "the #218 runtime-module die must be pinned in the tpl (placeholder form)",
+    /\[\[ -f \.sandcastle\/afklock\.mjs && -f \.sandcastle\/afksync\.mjs \]\] \|\| die "AFK runtime modules missing \(\.sandcastle\/afklock\.mjs \/ \.sandcastle\/afksync\.mjs\) — run bin\/init-repo\.sh to provision\."/,
+    "the #218 runtime-module die must be pinned in the shipped file (the sentence is a literal since #1405 — the launcher is a copied shipped file, not a render)",
   );
 });
 
@@ -115,13 +115,11 @@ test("committed launcher carries the same tail (regenerated, not hand-edited)", 
   const tpl = readFileSync(TPL, "utf8");
   const tplTail = tpl.slice(tpl.indexOf("source bin/lib/afksync.sh"));
   const committedTail = committed.slice(committed.indexOf("source bin/lib/afksync.sh"));
-  const rendered = tplTail
-    .replaceAll("__PROVIDER_KEY_NAMES__", "GREENPT_API_KEY TENSORX_API_KEY")
-    .replace(/__(SENT_[A-Z0-9_]+)__/g, (_, n) => SENTENCE_VALUES[n]);
+  const rendered = tplTail.replaceAll("__PROVIDER_KEY_NAMES__", "GREENPT_API_KEY TENSORX_API_KEY");
   assert.equal(committedTail, rendered);
   assert.ok(
-    committed.includes(`[[ -f .sandcastle/afklock.mjs && -f .sandcastle/afksync.mjs ]] || die "AFK runtime modules missing (.sandcastle/afklock.mjs / .sandcastle/afksync.mjs) — ${SENTENCE_VALUES.SENT_RUN_TO_PROVISION}"`),
-    "the committed launcher must carry the #218 runtime-module die (expanded sentence)",
+    committed.includes(`[[ -f .sandcastle/afklock.mjs && -f .sandcastle/afksync.mjs ]] || die "AFK runtime modules missing (.sandcastle/afklock.mjs / .sandcastle/afksync.mjs) — run bin/init-repo.sh to provision."`),
+    "the committed launcher must carry the #218 runtime-module die (literal sentence)",
   );
 });
 

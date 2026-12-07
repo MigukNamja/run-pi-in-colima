@@ -30,14 +30,13 @@ test("bin/tui.sh (live + template, in lockstep) wires the seam; plain exec path 
       'set -euo pipefail\n' +
       'cd "$1"; shift\n' +
       'source bin/lib/slice/render.sh\n' +
-      'source bin/lib/sentences.sh\n' +
       'source bin/lib/providerkeys.sh\n' +
       'tpl="$1"; mark="$2"; shift 2\n' +
       'for models in "$@"; do\n' +
       '  pk_parse "$models"\n' +
       '  [[ -z "$PK_REFUSAL_TEXT" && -n "$PK_REQUIRED_LIST" ]] || { echo "$models is not provisionable: $PK_REFUSAL_TEXT" >&2; exit 1; }\n' +
       '  tmp="$(mktemp)"\n' +
-      '  render_template "$tmp" "$tpl" "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" "${SENTENCE_ARGS[@]}"\n' +
+      '  render_template "$tmp" "$tpl"\n' +
       '  printf \'%s\\n\' "$mark"\n' +
       '  cat "$tmp"; rm -f "$tmp"\n' +
       'done\n',

@@ -1,6 +1,9 @@
 
 launcher_die() { printf '%s\n' "ERROR: $*" >&2; exit 1; }
 
+SENT_REINIT_SHIPS_LIBS='re-run bin/init-repo.sh (the installer ships it next to the launchers).'
+SENT_RUN_TO_PROVISION='run bin/init-repo.sh to provision.'
+
 source bin/lib/envcheck.sh 2>/dev/null \
   || launcher_die "bin/lib/envcheck.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
 source bin/lib/nodedeps.sh 2>/dev/null \

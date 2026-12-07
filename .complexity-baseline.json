@@ -138,7 +138,7 @@
         "loc_per_fn": 12
       },
       "launchers": {
-        "loc_per_fn": 40
+        "loc_per_fn": 36
       },
       "markers": {
         "loc_per_fn": 5
@@ -262,9 +262,6 @@
       },
       "secretgate": {
         "loc_per_fn": 7
-      },
-      "sentences": {
-        "loc": 8
       },
       "shipgate": {
         "loc_per_fn": 13

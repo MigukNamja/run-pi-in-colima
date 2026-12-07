@@ -2,10 +2,8 @@
 if shopt -u patsub_replacement 2>/dev/null; then :; fi
 
 LAUNCHERS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$LAUNCHERS_DIR/slice/render.sh" || return 1
 source "$LAUNCHERS_DIR/secretgate.sh" || return 1
 source "$LAUNCHERS_DIR/slice/shipmanifest.sh" || return 1
-source "$LAUNCHERS_DIR/sentences.sh" || return 1
 
 phase_launchers() {
   info "Writing bin/tui.sh (launcher)…"
@@ -14,9 +12,8 @@ phase_launchers() {
     rm -f .sandcastle/pi-tui.sh
     info "removed legacy .sandcastle/pi-tui.sh (launcher moved to bin/tui.sh — commit the deletion)"
   fi
-  render_template bin/tui.sh "$SCRIPT_DIR/lib/slice/tpl/tui.sh.tpl" \
-    "${SENTENCE_ARGS[@]}" \
-    || die "template render failed: bin/tui.sh (bin/lib/slice/tpl/tui.sh.tpl missing or corrupt?) — re-run bin/init-repo.sh to re-render."
+  cp "$SCRIPT_DIR/lib/slice/tpl/tui.sh.tpl" bin/tui.sh \
+    || die "launcher copy failed: bin/tui.sh (bin/lib/slice/tpl/tui.sh.tpl missing?) — re-run bin/init-repo.sh to re-provision."
   chmod +x bin/tui.sh
 
   info "Writing bin/afk.sh (launcher)…"
@@ -24,9 +21,8 @@ phase_launchers() {
     rm -f .sandcastle/afk.sh
     info "removed legacy .sandcastle/afk.sh (launcher moved to bin/afk.sh — commit the deletion)"
   fi
-  render_template bin/afk.sh "$SCRIPT_DIR/lib/slice/tpl/afk.sh.tpl" \
-    "${SENTENCE_ARGS[@]}" \
-    || die "template render failed: bin/afk.sh (bin/lib/slice/tpl/afk.sh.tpl missing or corrupt?) — re-run bin/init-repo.sh to re-render."
+  cp "$SCRIPT_DIR/lib/slice/tpl/afk.sh.tpl" bin/afk.sh \
+    || die "launcher copy failed: bin/afk.sh (bin/lib/slice/tpl/afk.sh.tpl missing?) — re-run bin/init-repo.sh to re-provision."
   chmod +x bin/afk.sh
 
   # Secret-literal gate over the generated launchers (spec §8): generated

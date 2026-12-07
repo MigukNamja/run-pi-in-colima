@@ -7,7 +7,6 @@ import assert from "node:assert/strict";
 export const ROOT = resolve(import.meta.dirname, "..", "..");
 export const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
 export const RENDER = resolve(ROOT, "bin", "lib", "slice", "render.sh");
-export const SENTENCES = resolve(ROOT, "bin", "lib", "sentences.sh");
 export const SHIPMANIFEST = resolve(ROOT, "bin", "lib", "slice", "shipmanifest.sh");
 export const PROVIDERKEYS = resolve(ROOT, "bin", "lib", "providerkeys.sh");
 export const PIMIRROR = resolve(ROOT, "bin", "lib", "image", "pimirror.sh");
