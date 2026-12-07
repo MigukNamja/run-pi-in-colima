@@ -3,6 +3,7 @@ import { execFile as execFileCb, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import { hostname } from "node:os";
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import { join, resolve } from "node:path";
 import { armSignalPolicy } from "./signalpolicy.mjs";
 import { Worker } from "node:worker_threads";
@@ -14,7 +15,7 @@ export const STALE_MS_DEFAULT = 30_000;
 
 const HOLDER_FILE = "holder.json";
 const NOTE_SUFFIX = ".stale-note.json";
-const TAKE_RANDOM_BYTES = 4;
+const TAKE_SALT_BYTES = 8;
 
 const WORKER_SRC = `
 const { utimesSync } = await import("node:fs");
@@ -48,7 +49,7 @@ export function currentHead(repoDir) {
 }
 
 function takeDir(lockDir, tag) {
-  const aside = `${lockDir}.${tag}-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 2 + TAKE_RANDOM_BYTES)}`;
+  const aside = `${lockDir}.${tag}-${process.pid}-${Date.now()}-${randomBytes(TAKE_SALT_BYTES).toString("hex")}`;
   try {
     renameSync(lockDir, aside);
     return aside;

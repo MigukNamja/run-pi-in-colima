@@ -35,4 +35,4 @@ export async function main(env = process.env) {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main();
+if (import.meta.url === `file://${process.argv[1]}`) main().catch((e) => { process.stderr.write(`vitoproxy: refusing to serve: ${String(e?.message ?? e)}\n`); process.exit(1); });

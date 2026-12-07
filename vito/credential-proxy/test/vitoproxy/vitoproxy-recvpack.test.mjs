@@ -208,6 +208,12 @@ test("makeAncestry accepts ahead and identical, and refuses diverged, behind, an
   assert.equal(await isAncestor("o/r", A, B), false);
 });
 
+test("a refused force-push whose ancestry verdict is itself refused answers once, with no leak of the cause", async () => {
+  const v = await inspect(MAIN, body(refMain(A, B)), { compare: async () => { throw new Error("connect EHOSTUNREACH https://user:***@api.github.com"); } });
+  assert.match(v.refuse, /ancestry check failed/);
+  assert.doesNotMatch(v.refuse, /EHOSTUNREACH|ghp_|token/);
+});
+
 const OLD = commit([], "old");
 const ahead = () => ({ status: 200, json: { status: "ahead" } });
 const refMain = (o, n) => [o, n, "refs/heads/main"];
