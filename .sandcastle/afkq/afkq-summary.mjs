@@ -1,5 +1,4 @@
 import { pickState } from "../afkpick.mjs";
-import { retryAction } from "./afkq-actions.mjs";
 
 export function parseNonNegative(v, fallback) {
   const s = String(v ?? "").trim();
@@ -70,4 +69,14 @@ export function loopState(startedAt) {
     consecutiveRefusals: 0,
     refusalStopReason: null,
   };
+}
+
+const COUNTER_FIELDS = ["consecutiveFailures", "consecutiveRefusals", "repairFailures", "refusalStopReason", "retryAttempts", "pendingAbsorb"];
+
+export function settled() {
+  return { repairFailures: 0, strand: null, lastRefusal: null, repairSessions: 0, repairPending: false, repairBugNumber: null, resyncPending: false, pendingAbsorb: false, absorbUsed: false, retryAction: null, retryAttempts: 0, lastRejection: null, consecutiveFailures: 0, consecutiveRefusals: 0, refusalStopReason: null };
+}
+
+export function counters(state) {
+  return Object.fromEntries(COUNTER_FIELDS.map((k) => [k, state[k]]));
 }
