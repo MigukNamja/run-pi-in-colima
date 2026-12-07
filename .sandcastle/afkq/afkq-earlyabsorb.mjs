@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { STAGING_BRANCH } from "../afksync.mjs";
 import { gitOut } from "../afkgit.mjs";
+import { counters } from "./afkq-summary.mjs";
 import { humanOnlyConflict } from "./afkq-exitlanding.mjs";
 
 export const EARLY_ABSORB_SESSIONS = 1;
@@ -37,11 +38,9 @@ export function earlyAbsorbAction({ state, root, errOut, moved = mainMoved, bloc
   return { mode: "absorb", pick: null, repairBug: null, early: true };
 }
 
-const COUNTERS = ["consecutiveFailures", "consecutiveRefusals", "repairFailures", "refusalStopReason", "retryAttempts", "pendingAbsorb"];
-
 export function earlyAbsorbSnapshot(state, summary, root = null) {
   const stagingTip = root ? gitOut(["rev-parse", "--verify", "--quiet", STAGING_BRANCH], root) : null;
-  return { failed: summary.failed, root, stagingTip, fields: Object.fromEntries(COUNTERS.map((k) => [k, state[k]])) };
+  return { failed: summary.failed, root, stagingTip, fields: counters(state) };
 }
 
 function restoreStaging({ root, stagingTip }) {
@@ -57,6 +56,6 @@ export function settleEarlyAbsorb({ outcome, snapshot, state, summary, errOut })
   summary.failed = snapshot.failed;
   Object.assign(state, snapshot.fields);
   const restored = restoreStaging(snapshot);
-  errOut.write(`AFK queue: the early absorb did not land (${state.lastRefusal?.kind ?? "no refusal captured"}) — ${restored ? `${STAGING_BRANCH} is back at ${snapshot.stagingTip.slice(0, 12)}` : `${STAGING_BRANCH} is left as the session left it`}; the queue continues and the exit landing retries.\n`);
+  errOut.write(`AFK queue: the early absorb did not land (${state.lastRefusal?.kind ?? "unknown"}) — ${restored ? `${STAGING_BRANCH} is back at ${snapshot.stagingTip.slice(0, 12)}` : `${STAGING_BRANCH} is left as the session left it`}; the queue continues and the exit landing retries.\n`);
   return { next: "continue" };
 }

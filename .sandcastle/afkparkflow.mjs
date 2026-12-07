@@ -1,6 +1,7 @@
 import { refusalBlame, refusalNamedPaths } from "./afkblame.mjs";
 import { relabelParkedTickets } from "./afkparkrelabel.mjs";
 import { declineLine, parkDeclineStop } from "./afkparkdecline.mjs";
+import { settled } from "./afkq/afkq-summary.mjs";
 import { MAX_CONSECUTIVE_PARKS, PARKED_REF_EXISTS, landParked, parkCandidateKind, parkable, parkedBranches, parkedRef, parkStrand, reconcileParking, strandTickets } from "./afkparked-lib.mjs";
 
 async function announce({ gh, root, rec, file, errOut }) {
@@ -83,7 +84,7 @@ export function startupStrandOwner(root) {
   return tickets.length === 1 && allPrefixed ? { ticket: tickets[0], startTip: null } : null;
 }
 
-export const SETTLED = { repairFailures: 0, strand: null, lastRefusal: null, repairSessions: 0, repairPending: false, repairBugNumber: null, resyncPending: false, pendingAbsorb: false, absorbUsed: false, retryAction: null, retryAttempts: 0, lastRejection: null, consecutiveFailures: 0, consecutiveRefusals: 0, refusalStopReason: null };
+export const SETTLED = settled();
 
 export async function parkSpentStrand({ gh, root, state, sync, budgetSpent, file, errOut }) {
   if (!budgetSpent || !parkCandidateKind(sync.kind)) return null;
