@@ -62,7 +62,11 @@ The three closers above all key off a commit reaching the host branch, so a `cez
 
 The nightly advisories automation used to prompt an agent to run `npm audit`. Inside the sandbox that POST (`/-/npm/v1/security/advisories/bulk`) is refused by the credential proxy — its npm route is read-only — so the check saw no advisory and its "nothing to do" was a refusal indistinguishable from a clean tree. The check is now `.github/scripts/dependabot-alerts.mjs`, which reads GitHub's own Dependabot alert list: GitHub matches the lockfile server-side, and the endpoint is an ordinary authenticated read.
 
-It files one `ready-for-agent` ticket per open high or critical alert (the marker line `dependabot-alerts: <CVE>` in the body makes it idempotent across nights), reopens a ticket whose advisory came back, and closes one whose advisory is no longer open. A refused read, a payload that is not a list, or a failed tracker write exits `1` — never a silent pass. `--dry-run` prints what it would do and writes nothing.
+It files one `ready-for-agent` ticket per open high or critical alert. The body carries a marker line `dependabot-alerts: <alert number>:<CVE or GHSA id>`; the alert number is what makes a close decidable, the advisory id is what makes filing idempotent, so a standing ticket is never filed twice across nights and a returning advisory reopens its ticket instead of duplicating it.
+
+**A close needs a positive read.** A ticket closes only when this check reads that alert back and it says `fixed` or `dismissed`. Absence from the open list is *not* evidence: Dependabot alerts disabled, a token that cannot see them, and a proxy answering `[]` are all indistinguishable from "nothing is open", so an alert this read cannot settle leaves its ticket open. Open issues carrying no marker are not this check's business and are never touched.
+
+A refused read, a payload that is not a list, or a failed tracker write exits `1` — never a silent pass; an empty alert list is data and exits `0`. `--dry-run` prints what it would do and writes nothing.
 
 ## Pull requests as a triage surface
 

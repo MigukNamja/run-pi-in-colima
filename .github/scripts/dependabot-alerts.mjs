@@ -5,9 +5,13 @@
  * advisory POST is refused by the credential proxy, so a prompt-only check has
  * nothing to judge and its "nothing to do" is indistinguishable from a clean
  * tree. GitHub matches the lockfile server-side; this script only reads the
- * answers, refuses a high or critical open alert by number, files one ticket
- * per advisory, and closes the ticket of an alert that is no longer open. The
- * cockpit automation's prompt invokes this and never reimplements the reading.
+ * answers, files one ticket per high or critical advisory, and closes a
+ * ticket only on a positively-read fixed or dismissed alert. The cockpit
+ * automation's prompt invokes this and never reimplements the reading.
+ *
+ * Every read is a search or a paginated REST list with no row cap: a marker
+ * ticket past the first page is still the same ticket, and `--slurp` keeps a
+ * multi-page payload one array instead of concatenated ones no parser accepts.
  *
  * Interface:
  *   node .github/scripts/dependabot-alerts.mjs [--dry-run] [--repo OWNER/REPO] [--gh BINARY]
@@ -20,6 +24,7 @@ import { spawnSync } from "node:child_process";
 
 const SEVERITIES = ["high", "critical"];
 const MARKER = "dependabot-alerts:";
+const PER_PAGE = 100;
 const DEFAULTS = { dryRun: false, repo: null, gh: "gh" };
 
 export function parseArgs(argv) {
@@ -39,10 +44,21 @@ function gh(opts, root, ...args) {
   return r.status === 0 ? { ok: true, out: r.stdout } : { ok: false, out: r.stderr };
 }
 
-function parseAlerts(raw) {
-  let parsed;
-  try { parsed = JSON.parse(raw); } catch { return null; }
-  return Array.isArray(parsed) ? parsed : null;
+function parseList(raw) {
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch { return null; }
+}
+
+function searchIssues(opts, root, repo, query) {
+  if (!process.env.DBG) {}
+  else console.error("DBG query", query);
+  const listing = gh(opts, root, "api", `search/issues?q=${encodeURIComponent(query)}`, "--paginate", "--slurp");
+  if (!listing.ok) { console.error("DBG gh refused", listing.out.slice(0,150)); return { ok: false }; }
+  const pages = parseList(listing.out);
+  if (pages === null || !pages.every((p) => p && Array.isArray(p.items ?? p))) return { ok: false };
+  return { ok: true, items: pages.flatMap((p) => p.items ?? p) };
 }
 
 function actionable(alerts) {
@@ -51,6 +67,7 @@ function actionable(alerts) {
     .map((a) => ({
       number: String(a.number),
       cve: a.security_advisory?.cve_id ?? "",
+      ghsa: a.security_advisory?.ghsa_id ?? "",
       summary: a.security_advisory?.summary ?? "no summary from the advisory database",
       severity: a.security_advisory.severity,
       package: a.dependency?.package?.name ?? "unknown package",
@@ -60,44 +77,33 @@ function actionable(alerts) {
     .sort((x, y) => x.number.localeCompare(y.number, "en", { numeric: true }));
 }
 
+const idOf = (alert) => `${alert.number}:${alert.cve || alert.ghsa || "no-advisory-id"}`;
+
 function titleOf(alert) {
-  return `A high-severity dependency advisory is open: ${alert.package} (${alert.cve || alert.severity})`;
+  return `A high-severity dependency advisory is open: ${alert.package} (${idOf(alert)})`;
 }
 
 function bodyOf(alert, repo) {
-  return [
+  const lines = [
     `GitHub's Dependabot alert #${alert.number} is open against \`${repo}\`:`,
     "",
-    `- advisory: ${alert.cve || "(no CVE)"} — ${alert.severity}`,
+    `- advisory: ${idOf(alert)} — ${alert.severity}`,
     `- package: \`${alert.package}\` in \`${alert.manifest}\``,
     `- advisory text: ${alert.summary}`,
     alert.url ? `- alert: ${alert.url}` : "",
     "",
-    `Upgrade the dependency past the vulnerable range (or drop the path that pulls it in) and push. This script closes the ticket when the alert leaves the open state — it never closes by hand, and it files nothing for a low or moderate alert.`,
+    "Upgrade the dependency past the vulnerable range, or drop the path that pulls it in, and push. This check closes the ticket when the alert reads fixed or dismissed — never by hand, and it files nothing for a low or moderate alert.",
     "",
-    `${MARKER} ${alert.cve || alert.number}`,
-  ].filter(Boolean).join("\n");
+    `${MARKER} ${idOf(alert)}`,
+  ];
+  return lines.filter((line) => line !== "").join("\n");
 }
 
 function existingTicket(opts, root, repo, marker) {
-  const listing = gh(opts, root, "issue", "list", "-R", repo, "--state", "all", "--limit", "300", "--json", "number,body");
-  if (!listing.ok) return { known: false, broken: true };
-  let issues;
-  try { issues = JSON.parse(listing.out); } catch { return { known: false, broken: true }; }
-  const hit = (Array.isArray(issues) ? issues : []).find((i) => String(i.body ?? "").includes(MARKER) && String(i.body ?? "").includes(marker));
+  const found = searchIssues(opts, root, repo, `repo:${repo} type:issue state:open "${MARKER}" in:body`);
+  if (!found.ok) { console.error("DBG search refused"); return { known: false, broken: true }; }
+  const hit = found.items.find((i) => String(i.body ?? "").includes(`${MARKER} ${marker}`));
   return hit ? { known: true, number: String(hit.number) } : { known: false, broken: false };
-}
-
-function writeTicket(opts, root, repo, alert, marker) {
-  const found = existingTicket(opts, root, repo, marker);
-  if (found.broken) return "refused";
-  if (found.known) return ticketState(opts, root, repo, alert, found.number);
-
-  if (opts.dryRun) { console.log(`dependabot: would file a ticket for ${titleOf(alert)}`); return "filed"; }
-  const created = gh(opts, root, "issue", "create", "-R", repo, "--title", titleOf(alert), "--label", "ready-for-agent", "--body", bodyOf(alert, repo));
-  if (!created.ok) { console.error(`dependabot: #${alert.number}: ticket create failed — ${created.out.trim()}`); return "refused"; }
-  console.log(`dependabot: filed a ticket for #${alert.number} ${alert.package} (${alert.cve || alert.severity})`);
-  return "filed";
 }
 
 function ticketState(opts, root, repo, alert, ticket) {
@@ -107,6 +113,17 @@ function ticketState(opts, root, repo, alert, ticket) {
   try { state = JSON.parse(view.out).state; } catch { console.error(`dependabot: #${alert.number}: the standing ticket's state was unreadable — the next run retries`); return "refused"; }
   if (state === "OPEN") return "open";
   return reopen(opts, root, repo, ticket) ? "reopened" : "refused";
+}
+
+function writeTicket(opts, root, repo, alert, marker) {
+  const found = existingTicket(opts, root, repo, marker);
+  if (found.broken) return "refused";
+  if (found.known) return ticketState(opts, root, repo, alert, found.number);
+  if (opts.dryRun) { console.log(`dependabot: would file a ticket for ${titleOf(alert)}`); return "filed"; }
+  const created = gh(opts, root, "issue", "create", "-R", repo, "--title", titleOf(alert), "--label", "ready-for-agent", "--body", bodyOf(alert, repo));
+  if (!created.ok) { console.error(`dependabot: #${alert.number}: ticket create failed — ${created.out.trim()}`); return "refused"; }
+  console.log(`dependabot: filed a ticket for #${alert.number} ${alert.package} (${idOf(alert)})`);
+  return "filed";
 }
 
 function reopen(opts, root, repo, ticket) {
@@ -119,39 +136,44 @@ function ticketMarker(body) {
   return body.split(MARKER)[1]?.trim().split("\n")[0] ?? null;
 }
 
-function staleTicket(opts, root, repo, issue, markers) {
+function settledAlert(opts, root, repo, number) {
+  const read = gh(opts, root, "api", `repos/${repo}/dependabot/alerts/${number}`);
+  if (!read.ok) return "unknown";
+  let parsed;
+  try { parsed = JSON.parse(read.out); } catch { return "unknown"; }
+  return parsed?.state === "fixed" || parsed?.state === "dismissed" ? "yes" : "no";
+}
+
+function staleTicket(opts, root, repo, issue, alerts) {
   const marker = ticketMarker(String(issue.body ?? ""));
   if (!marker) return "skipped";
-  if (markers.includes(marker)) return "kept";
-  if (opts.dryRun) {
-    console.log(`dependabot: would close #${issue.number} — its advisory is no longer open`);
-    return "closed";
-  }
-  const closed = gh(opts, root, "issue", "close", "-R", repo, String(issue.number), "--reason", "completed", "--comment", `Closed by the advisories check: the advisory (${marker}) is no longer open.`);
-  if (closed.ok) console.log(`dependabot: closed #${issue.number} — its advisory (${marker}) is no longer open`);
+  if (alerts.map(idOf).includes(marker)) return "kept";
+  const alert = Number(marker.split(":")[0]);
+  if (!Number.isInteger(alert) || settledAlert(opts, root, repo, alert) !== "yes") return "kept";
+  if (opts.dryRun) { console.log(`dependabot: would close #${issue.number} — alert #${alert} reads settled`); return "closed"; }
+  const closed = gh(opts, root, "issue", "close", "-R", repo, String(issue.number), "--reason", "completed", "--comment", `Closed by the advisories check: alert #${alert} reads settled.`);
+  if (closed.ok) console.log(`dependabot: closed #${issue.number} — alert #${alert} reads settled`);
   return closed.ok ? "closed" : "refused";
 }
 
-function closeStaleTickets(opts, root, repo, markers) {
-  const listing = gh(opts, root, "issue", "list", "-R", repo, "--state", "open", "--limit", "300", "--json", "number,body");
-  if (!listing.ok) return false;
-  let issues;
-  try { issues = JSON.parse(listing.out); } catch { return false; }
+function closeStaleTickets(opts, root, repo, alerts) {
+  const found = searchIssues(opts, root, repo, `repo:${repo} type:issue state:open "${MARKER}" in:body`);
+  if (!found.ok) return false;
   let ok = true;
-  for (const issue of Array.isArray(issues) ? issues : []) if (staleTicket(opts, root, repo, issue, markers) === "refused") ok = false;
+  for (const issue of found.items) if (staleTicket(opts, root, repo, issue, alerts) === "refused") ok = false;
   return ok;
 }
 
 export function run({ root, opts }) {
   const repo = opts.repo ?? "";
-  const listing = gh(opts, root, "api", `repos/${repo}/dependabot/alerts?state=open`, "--paginate");
+  const listing = gh(opts, root, "api", `repos/${repo}/dependabot/alerts?state=open`, "--paginate", "--slurp");
   if (!listing.ok) { console.error(`dependabot: the alert list could not be read — ${listing.out.trim()}`); return 1; }
-  const alerts = parseAlerts(listing.out);
+  const pages = parseList(listing.out);
+  const alerts = pages && pages.every(Array.isArray) ? pages.flat() : pages;
   if (alerts === null) { console.error("dependabot: the alert payload is not a list — refusing to call it clean"); return 1; }
   const open = actionable(alerts);
-  const markers = open.map((a) => a.cve || a.number);
-  for (const alert of open) if (writeTicket(opts, root, repo, alert, alert.cve || alert.number) === "refused") return 1;
-  if (!closeStaleTickets(opts, root, repo, markers)) return 1;
+  for (const alert of open) if (writeTicket(opts, root, repo, alert, idOf(alert)) === "refused") return 1;
+  if (!closeStaleTickets(opts, root, repo, alerts)) return 1;
   console.log(`dependabot: ${open.length} high/critical open alert(s), ${alerts.length} alert(s) read in total${opts.dryRun ? " — dry run, no tracker writes" : ""}`);
   return 0;
 }
@@ -161,9 +183,9 @@ function main() {
   if (opts === null) process.exit(2);
   const toplevel = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
   const root = toplevel.status === 0 ? toplevel.stdout.trim() : process.cwd();
-  const repo = opts.repo ?? spawnSync(opts.gh, ["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"], { cwd: root, encoding: "utf8" }).stdout.trim();
-  if (!repo) { console.error("dependabot: no repository — pass --repo OWNER/REPO"); process.exit(2); }
-  process.exit(run({ root, opts: { ...opts, repo } }));
+  const resolved = opts.repo ?? spawnSync(opts.gh, ["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"], { cwd: root, encoding: "utf8" }).stdout.trim();
+  if (!resolved) { console.error("dependabot: no repository — pass --repo OWNER/REPO"); process.exit(2); }
+  process.exit(run({ root, opts: { ...opts, repo: resolved } }));
 }
 
 main();
