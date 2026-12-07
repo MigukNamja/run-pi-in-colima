@@ -59,7 +59,7 @@ export const STUB_SUITE = [
   "printf '# fail 0\\n'",
   "",
 ].join("\n");
-export const DOMAIN_SCRIPTS = ["domains.mjs", "suite-guard.mjs", "suite-stalldump.cjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "deps-satisfied.mjs", "egress-deny.mjs", "assertions-gate.mjs", "docscopegate.mjs", "assertions-vetted.json", "assertions-allowlist.json"];
+export const DOMAIN_SCRIPTS = ["domains.mjs", "suite-guard.mjs", "suite-stalldump.cjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "deps-satisfied.mjs", "egress-deny.mjs", "assertions-gate.mjs", "docscopegate.mjs", "agentsbudgetgate.mjs", "agents-budget.json", "assertions-vetted.json", "assertions-allowlist.json"];
 export const FIXTURE_MANIFEST = {
   version: 1,
   globalTriggers: ["domains.json", "package.json", ".githooks/", ".github/"],
@@ -118,7 +118,7 @@ export function buildTree(dir, opts) {
   chmodSync(join(dir, ".githooks", "pre-push"), 0o755);
   mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
   cpTree(VERIFY, join(dir, ".github", "scripts", "verify-local.sh"));
-  for (const script of DOMAIN_SCRIPTS) cpTree(join(ROOT, ".github", "scripts", script), join(dir, ".github", "scripts", script)); writeFileSync(join(dir, ".github", "scripts", "doc-scope.json"), JSON.stringify({ paths: [], adrCitations: 1000000 }));
+  for (const script of DOMAIN_SCRIPTS) cpTree(join(ROOT, ".github", "scripts", script), join(dir, ".github", "scripts", script)); writeFileSync(join(dir, ".github", "scripts", "doc-scope.json"), JSON.stringify({ paths: ["AGENTS.md"], adrCitations: 1000000 })); writeFileSync(join(dir, "AGENTS.md"), "fixture\n");
   cpTree(join(ROOT, ".github", "scripts", "assertionslib"), join(dir, ".github", "scripts", "assertionslib"), { recursive: true });
   cpTree(join(ROOT, ".github", "scripts", "domainslib"), join(dir, ".github", "scripts", "domainslib"), { recursive: true });
   cpTree(join(ROOT, ".github", "scripts", "egresslib"), join(dir, ".github", "scripts", "egresslib"), { recursive: true });
