@@ -104,6 +104,7 @@ function moduleHarness({ stubs = [], env = {} } = {}) {
     writeFileSync(join(binDir, name), body, { mode: 0o755 });
   });
   copyFileSync(MODULE, join(dir, "bin", "lib", "gitleakspin.sh"));
+  copyFileSync(resolve(ROOT, "bin", "lib", "boundedrun.sh"), join(dir, "bin", "lib", "boundedrun.sh"));
   const h = {
     dir,
     ghLog: join(dir, "gh.log"),
@@ -123,12 +124,24 @@ function moduleHarness({ stubs = [], env = {} } = {}) {
         encoding: "utf8",
         env: h.env(),
       }),
-    cleanup: () => rmSync(dir, { recursive: true, force: true }),
+    cleanup: () => removeTree(dir),
   };
   return h;
 }
 
+function removeTree(dir, attempts = 40) {
+  for (let i = 0; ; i += 1) {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+      return;
+    } catch (err) {
+      if (i >= attempts || (err.code !== "ENOTEMPTY" && err.code !== "ENOENT")) throw err;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+    }
+  }
+}
+
 export {
   ROOT, MODULE, BASH, CACHE_REL, NOW, NOTICE_LINE, resolveCmd, BORING_TOOLS, linkTool, linkBoringTools,
-  moduleHarnessStandalone, seedCache, cacheBody, logLines, moduleHarness,
+  moduleHarnessStandalone, seedCache, cacheBody, logLines, moduleHarness, removeTree,
 };

@@ -1,3 +1,5 @@
+source "${BASH_SOURCE[0]%/*}/boundedrun.sh" || return 1
+
 ZANITY_REPO=benomahony/zanity
 
 zanitynotice_manifest() {
@@ -47,19 +49,6 @@ zanitynotice_read_field() {
   return 0
 }
 
-zanitynotice_bounded() {
-  local out="$1" tmo="$2" rc=0 gpid kpid
-  shift 2
-  "$@" >"$out" 2>/dev/null &
-  gpid=$!
-  ( sleep "$tmo" & nap=$!; trap 'kill "$nap" 2>/dev/null; exit 0' TERM; wait "$nap" && kill "$gpid" 2>/dev/null ) >/dev/null 2>&1 &
-  kpid=$!
-  wait "$gpid" || rc=$?
-  kill "$kpid" 2>/dev/null || true
-  wait "$kpid" 2>/dev/null || true
-  return "$rc"
-}
-
 zanitynotice_fetch_timeout() {
   local tmo="${ZANITY_PIN_FETCH_TIMEOUT:-8}"
   case "$tmo" in ''|*[!0-9]*) tmo=8 ;; esac
@@ -69,10 +58,10 @@ zanitynotice_fetch_timeout() {
 zanitynotice_fetch_body() {
   local out="$1" tmo
   tmo="$(zanitynotice_fetch_timeout)"
-  if command -v gh >/dev/null 2>&1 && zanitynotice_bounded "$out" "$tmo" gh auth status; then
-    zanitynotice_bounded "$out" "$tmo" gh api "repos/$ZANITY_REPO/releases/latest" --jq .tag_name && return 0
+  if command -v gh >/dev/null 2>&1 && bounded_run "$out" "$tmo" gh auth status; then
+    bounded_run "$out" "$tmo" gh api "repos/$ZANITY_REPO/releases/latest" --jq .tag_name && return 0
   elif command -v curl >/dev/null 2>&1; then
-    zanitynotice_bounded "$out" "$tmo" \
+    bounded_run "$out" "$tmo" \
       curl -fsS --connect-timeout 3 --max-time 5 "https://api.github.com/repos/$ZANITY_REPO/releases/latest" && return 0
   fi
   return 1

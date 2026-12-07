@@ -24,6 +24,7 @@ SHIPMANIFEST_ENTRIES=(
   "bin/lib/platform.sh"
   "bin/lib/safeinstall.sh"
   "bin/lib/tsname.sh"
+  "bin/lib/boundedrun.sh"
   "bin/lib/gitleakspin.sh"
   "bin/lib/zanitynotice.sh"
   "bin/lib/afksync.sh"

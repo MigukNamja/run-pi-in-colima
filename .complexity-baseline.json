@@ -41,6 +41,9 @@
       "bootstrap-store": {
         "loc": 6
       },
+      "boundedrun": {
+        "loc_per_fn": 12
+      },
       "build": {
         "loc_per_fn": 8
       },
@@ -315,7 +318,7 @@
         "loc_per_fn": 9
       },
       "tracker": {
-        "loc_per_fn": 14
+        "loc_per_fn": 11
       },
       "translate": {
         "loc_per_fn": 21
