@@ -8,7 +8,12 @@ sha256_of() {
 
 tool_has() {
   command -v "$1" >/dev/null 2>&1 || return 1
-  case "$("$1" "${3:---version}" 2>&1)" in *"$2"*) return 0 ;; esac
+  local out field
+  out="$("$1" "${3:---version}" 2>&1)"
+  read -ra field <<<"${out//[[:space:]]/ }"
+  for field in "${field[@]}"; do
+    [ "$field" = "$2" ] && return 0
+  done
   return 1
 }
 
