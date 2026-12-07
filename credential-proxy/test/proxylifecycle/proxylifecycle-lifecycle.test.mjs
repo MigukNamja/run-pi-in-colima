@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { spawn } from "node:child_process";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { startProxyLifecycle } from "../../src/proxylifecycle/proxylifecycle.mjs";
+import { MODULE } from "./proxylifecycle-fixture.mjs";
 import { fakeDockerFor, lifeFixture, tarOf } from "./proxylifecycle-lifecycle-cases.mjs";
 
 test("startProxyLifecycle: store-driven start renders the config, starts the sidecar, hands back a teardown", async () => {
@@ -179,3 +181,71 @@ test("startProxyLifecycle: a blocked destination that connects refuses the start
     f.dispose();
   }
 });
+
+const CASES_SRC = resolve(import.meta.dirname, "proxylifecycle-lifecycle-cases.mjs");
+const HANGUP_ROWS = [
+  { name: "the removal succeeds", fails: [] },
+  { name: "the removal fails and the stderr is dead", fails: ["rm"] },
+  { name: "the network removal fails and the stderr is dead", fails: ["network", "rm"] },
+];
+
+function hangupChild(f, fails) {
+  const cfgFile = join(f.dir, "hangup-cfg.txt");
+  const callsFile = join(f.dir, "hangup-calls.log");
+  const metaFile = join(f.dir, "hangup-meta.json");
+  writeFileSync(cfgFile, f.cfgText);
+  const script = [
+    `import { appendFileSync, closeSync, readFileSync, writeFileSync } from "node:fs";`,
+    `import { startProxyLifecycle } from ${JSON.stringify(MODULE)};`,
+    `import { fakeDockerFor } from ${JSON.stringify(CASES_SRC)};`,
+    `const base = fakeDockerFor(readFileSync(${JSON.stringify(cfgFile)}, "utf8"));`,
+    `const docker = (args) => {`,
+    `  appendFileSync(${JSON.stringify(callsFile)}, JSON.stringify(args) + "\\n");`,
+    fails.length
+      ? `  if (args.slice(0, ${fails.length}).join(" ") === ${JSON.stringify(fails.join(" "))}) throw new Error("docker daemon gone");`
+      : ``,
+    `  return base(args);`,
+    `};`,
+    `const life = await startProxyLifecycle({ storeDir: ${JSON.stringify(f.storeDir)}, docker });`,
+    `writeFileSync(${JSON.stringify(metaFile)}, JSON.stringify({ container: life.container, network: life.network, configDir: life.configDir }));`,
+    `closeSync(2);`,
+    `writeFileSync(${JSON.stringify(join(f.dir, "hangup-ready"))}, "ready");`,
+    `setInterval(() => {}, 500);`,
+  ].join("\n");
+  const { RPI_PROXY_NO_SIGNAL_TEARDOWN, ...env } = process.env;
+  return spawn("node", ["--input-type=module", "-e", script], { encoding: "utf8", env });
+}
+
+function exitOf(child) {
+  return new Promise((res) => child.on("exit", (code, signal) => res({ code, signal })));
+}
+
+const untilReady = async (path) => {
+  for (let i = 0; i < 200; i++) {
+    if (existsSync(path)) return true;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  return false;
+};
+
+for (const row of HANGUP_ROWS) {
+  test(`startProxyLifecycle: a hangup with a dead stderr tears the run down and exits 129 — ${row.name}`, async () => {
+    const f = lifeFixture();
+    const child = hangupChild(f, row.fails);
+    try {
+      const ready = join(f.dir, "hangup-ready");
+      assert.ok(await untilReady(ready), `hangup: the child never finished starting the sidecar and arming the teardown`);
+      await new Promise((r) => setTimeout(r, 50));
+      const meta = JSON.parse(readFileSync(join(f.dir, "hangup-meta.json"), "utf8"));
+      child.kill("SIGHUP");
+      const r = await exitOf(child);
+      assert.equal(r.code, 129, `hangup: a hangup exits 128 + SIGHUP explicitly, not signal death (${r.signal})`);
+      const calls = readFileSync(join(f.dir, "hangup-calls.log"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+      assert.ok(calls.some((c) => c[0] === "rm"), `hangup: the sidecar is removed on hangup — saw ${calls.map((c) => c.join(" ")).join(" | ")}`);
+      assert.ok(calls.some((c) => c[0] === "network" && c[1] === "rm"), "hangup: the run network removal is attempted even when an earlier removal threw into a dead stderr");
+      assert.ok(!existsSync(meta.configDir), "hangup: the run config dir is removed");
+    } finally {
+      f.dispose();
+    }
+  });
+}

@@ -1,5 +1,5 @@
 import assert from "node:assert";
-import { existsSync, mkdtempSync, rmSync, writeFileSync, chmodSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync, chmodSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -68,6 +68,13 @@ function removeConfigDir(configDir) {
   }
 }
 
+function warnTeardown(what, e) {
+  try {
+    writeSync(2, `credproxy: ${what} failed (${e.message}) — the reaper collects it\n`);
+  } catch {
+  }
+}
+
 function makeTeardown(runDocker, { containerName, networkName, configDir }) {
   assert(typeof containerName === "string" && containerName.length > 0, "the teardown names the container to remove");
   assert(typeof networkName === "string" && networkName.length > 0, "the teardown names the network to remove");
@@ -78,12 +85,12 @@ function makeTeardown(runDocker, { containerName, networkName, configDir }) {
     try {
       runDocker(["rm", "-f", containerName]);
     } catch (e) {
-      process.stderr.write(`credproxy: sidecar removal failed (${e.message}) — the reaper collects it\n`);
+      warnTeardown("sidecar removal", e);
     }
     try {
       runDocker(["network", "rm", networkName]);
     } catch (e) {
-      process.stderr.write(`credproxy: network removal failed (${e.message}) — the reaper collects it\n`);
+      warnTeardown("network removal", e);
     }
     removeConfigDir(configDir);
   };
@@ -116,6 +123,9 @@ async function startSidecar(runDocker, { storeDir, store, containerName, network
   assert(!verdict, "a surviving sidecar reports it is running");
 }
 
+const HANGUP_EXIT_CODE = 129;
+const hangupTeardown = (teardown) => teardown().catch(() => {}).finally(() => process.exit(HANGUP_EXIT_CODE));
+
 function installSignalTeardown(teardown, opts) {
   assert(typeof teardown === "function", "signal handlers drive a teardown function");
   assert(typeof opts === "object" && opts !== null, "signal teardown reads an options object");
@@ -125,6 +135,7 @@ function installSignalTeardown(teardown, opts) {
       void teardown();
     });
   }
+  process.on("SIGHUP", () => void hangupTeardown(teardown));
 }
 
 function proxyHandle({ store, runId, networkName, containerName, configDir, teardown, github, githubRw, obsidian, egress }) {

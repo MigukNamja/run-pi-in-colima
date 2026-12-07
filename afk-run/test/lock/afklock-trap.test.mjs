@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { existsSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { acquireLock } from "../../src/afklock.mjs";
-import { fixture, lockPath, until, lockChild, awaitExit } from "./afklock-kit.mjs";
+import { fixture, lockPath, MOD, sleep, until, lockChild, awaitExit } from "./afklock-kit.mjs";
 
 const TRAP_MODES = [
   { mode: "normal", code: 0, lockGone: true },
@@ -44,3 +45,40 @@ for (const row of TRAP_MODES) {
     }
   });
 }
+
+function hangupChild(dir, ready) {
+  const script = [
+    `import { closeSync, writeFileSync } from "node:fs";`,
+    `import { acquireLock, installTrapCleanup } from ${JSON.stringify(MOD)};`,
+    `const r = acquireLock({`,
+    `  lockDir: ${JSON.stringify(lockPath(dir))},`,
+    `  repoDir: ${JSON.stringify(dir)},`,
+    `  heartbeatMs: 60000, staleMs: 600000,`,
+    `});`,
+    `if (!r.acquired) process.exit(9);`,
+    `installTrapCleanup(r.release);`,
+    `writeFileSync(${JSON.stringify(ready)}, "ready");`,
+    `closeSync(2);`,
+    `setInterval(() => {}, 500);`,
+  ].join("\n");
+  return spawn("node", ["--input-type=module", "-e", script], { encoding: "utf8" });
+}
+
+test("trap cleanup: sighup — a hangup with a dead stderr releases the lock and exits 129", async () => {
+  const h = fixture();
+  try {
+    const ready = join(h.dir, "child-ready");
+    const child = hangupChild(h.dir, ready);
+    assert.ok(
+      until(() => existsSync(ready)),
+      "sighup: the child never acquired the lock AND armed the trap — a signal delivered before installTrapCleanup runs measures the gap, not the fix",
+    );
+    await sleep(50);
+    child.kill("SIGHUP");
+    const r = await awaitExit(child);
+    assert.equal(r.code, 129, `sighup: a hangup exits 128 + SIGHUP explicitly (stderr: ${r.stderr})`);
+    assert.equal(existsSync(lockPath(h.dir)), false, "sighup: the lock must be released by the trap, even with the tty gone");
+  } finally {
+    h.cleanup();
+  }
+});
