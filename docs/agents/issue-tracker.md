@@ -64,9 +64,18 @@ The nightly advisories automation used to prompt an agent to run `npm audit`. In
 
 It files one `ready-for-agent` ticket per open high or critical alert. The body carries a marker line `dependabot-alerts: <alert number>:<CVE or GHSA id>`; the alert number is what makes a close decidable, the advisory id is what makes filing idempotent, so a standing ticket is never filed twice across nights and a returning advisory reopens its ticket instead of duplicating it.
 
-**A close needs a positive read.** A ticket closes only when this check reads that alert back and it says `fixed` or `dismissed`. Absence from the open list is *not* evidence: Dependabot alerts disabled, a token that cannot see them, and a proxy answering `[]` are all indistinguishable from "nothing is open", so an alert this read cannot settle leaves its ticket open. Open issues carrying no marker are not this check's business and are never touched.
+**A close needs a positive read.** A ticket closes only when this check reads that alert back and it says `fixed`, `dismissed` or `auto_dismissed` — the API's three non-open states. Absence from the open list is *not* evidence: Dependabot alerts disabled, a token that cannot see them, and a proxy answering `[]` are all indistinguishable from "nothing is open", so an alert this read cannot settle leaves its ticket open. Open issues carrying no marker are not this check's business and are never touched.
 
 A refused read, a payload that is not a list, or a failed tracker write exits `1` — never a silent pass; an empty alert list is data and exits `0`. `--dry-run` prints what it would do and writes nothing.
+
+**"Zero alerts" and "cannot see alerts" look alike on this endpoint**, and a security check that cannot tell them apart is the failure this one exists to fix. Both the REST list and the GraphQL `vulnerabilityAlerts` count were read on 2026-12-07 and agreed at zero, with `hasVulnerabilityAlertsEnabled: true` and the dependency graph readable, so the empty answer here is a real zero. Re-run that three-way read before believing a future zero:
+
+```
+gh api 'repos/OWNER/REPO/dependabot/alerts?state=all&per_page=100'
+gh api graphql -f query='{ repository(owner:"OWNER", name:"REPO") { hasVulnerabilityAlertsEnabled vulnerabilityAlerts(first:1){ totalCount } } }'
+```
+
+Dependabot alerts also pause on repositories GitHub considers inactive (a 2026-11-10 changelog, rolling out from 2026-12-08), which is another way a quiet endpoint is not a clean one.
 
 ## Pull requests as a triage surface
 

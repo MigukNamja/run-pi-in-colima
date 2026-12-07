@@ -26,7 +26,7 @@ const ticket = (number, marker, state = "OPEN") => ({ number: String(number), st
  * really returns: one JSON array per page.
  */
 function ghStub(dir, { alerts = [], tickets = [], alertsByNumber = {}, fail = [], record = join(dir, "gh-calls.jsonl") } = {}) {
-  writeFileSync(join(dir, "alerts.json"), JSON.stringify([alerts]));
+  writeFileSync(join(dir, "alerts.json"), JSON.stringify(alerts));
   writeFileSync(join(dir, "tickets.json"), JSON.stringify(tickets));
   writeFileSync(join(dir, "by-number.json"), JSON.stringify(alertsByNumber));
   writeFileSync(join(dir, "gh"), `#!/usr/bin/env node
@@ -53,7 +53,11 @@ if (args[0] === "api") {
     process.stdout.write(JSON.stringify([wanted ? all.filter((i) => String(i.body ?? "").includes(wanted)) : all]) + "\\n");
     process.exit(0);
   }
-  if (url.includes("dependabot/alerts")) { process.stdout.write(fs.readFileSync(process.env.DEPENDABOT_ALERTS, "utf8")); process.exit(0); }
+  if (url.includes("dependabot/alerts")) {
+    const payload = JSON.parse(fs.readFileSync(process.env.DEPENDABOT_ALERTS, "utf8"));
+    process.stdout.write(JSON.stringify([payload]) + "\\n");
+    process.exit(0);
+  }
 }
 if (args[0] === "issue" && args[1] === "view") {
   const all = JSON.parse(fs.readFileSync(process.env.DEPENDABOT_TICKETS, "utf8"));
@@ -78,10 +82,10 @@ function run(dir, gh, extra = []) {
 const calls = (gh) => readFileSync(gh.record, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
 const acts = (gh, sub) => calls(gh).filter((c) => c[0] === "issue" && c[1] === sub);
 
-test("#1403: a high alert files one ready-for-agent ticket carrying the advisory's CVE as its idempotency marker", () => {
+test("#1403: a high alert files one ready-for-agent ticket keyed on the alert and its advisory id", () => {
   const dir = mkdtempSync(join(tmpdir(), "dependabot-"));
   try {
-    const gh = ghStub(dir, { alerts: [alert(7)] });
+    const gh = ghStub(dir, { alerts: [alert(7)], record: join(dir, "gh.jsonl") })
     const r = run(dir, gh);
     assert.equal(r.status, 0, r.verdict);
     const created = acts(gh, "create");
@@ -98,7 +102,7 @@ test("#1403: a GHSA-only advisory files under its GHSA id, since it has no CVE",
   const dir = mkdtempSync(join(tmpdir(), "dependabot-"));
   try {
     const noCve = { ...alert(11), security_advisory: { severity: "high", cve_id: null, ghsa_id: "GHSA-2026-9", summary: "x" } };
-    const gh = ghStub(dir, { alerts: [noCve] });
+    const gh = ghStub(dir, { alerts: [noCve], record: join(dir, "gh.jsonl") })
     const r = run(dir, gh);
     assert.equal(r.status, 0, r.verdict);
     assert.ok(acts(gh, "create")[0].at(-1).includes(`${MARKER} 11:GHSA-2026-9`), "the marker falls back to the GHSA id");
@@ -110,7 +114,7 @@ test("#1403: a GHSA-only advisory files under its GHSA id, since it has no CVE",
 test("#1403: a low or moderate alert, and an already-closed alert, file nothing — the check judges open high/critical only", () => {
   const dir = mkdtempSync(join(tmpdir(), "dependabot-"));
   try {
-    const gh = ghStub(dir, { alerts: [alert(8, { severity: "low", cve: "CVE-2026-0002" }), alert(9, { severity: "medium", cve: "CVE-2026-0003" }), alert(10, { state: "closed", cve: "CVE-2026-0004" })] });
+    const gh = ghStub(dir, { alerts: [alert(8, { severity: "low", cve: "CVE-2026-0002" }), alert(9, { severity: "medium", cve: "CVE-2026-0003" }), alert(10, { state: "closed", cve: "CVE-2026-0004" })], record: join(dir, "gh.jsonl") });
     const r = run(dir, gh);
     assert.equal(r.status, 0, r.verdict);
     assert.equal(acts(gh, "create").length, 0, "a low, moderate or closed alert never files");
@@ -123,7 +127,7 @@ test("#1403: a low or moderate alert, and an already-closed alert, file nothing 
 test("#1403: the data source is the Dependabot alert endpoint, never npm audit — the refusal this check replaces", () => {
   const dir = mkdtempSync(join(tmpdir(), "dependabot-"));
   try {
-    const gh = ghStub(dir, { alerts: [] });
+    const gh = ghStub(dir, { alerts: [], record: join(dir, "gh.jsonl") })
     const r = run(dir, gh);
     assert.equal(r.status, 0, r.verdict);
     const read = calls(gh).find((c) => c[0] === "api" && c[1].includes("/dependabot/alerts?"));
@@ -138,18 +142,18 @@ test("#1403: the data source is the Dependabot alert endpoint, never npm audit �
 test("#1403: an unreadable alert list, or a payload that is not a list, refuses — an empty list is data and passes", () => {
   const dir = mkdtempSync(join(tmpdir(), "dependabot-"));
   try {
-    const broken = ghStub(dir, { alerts: [], fail: ["dependabot/alerts?"] });
+    const broken = ghStub(dir, { alerts: [], fail: ["dependabot/alerts?"], record: join(dir, "broken.jsonl") })
     const r1 = run(dir, broken);
     assert.equal(r1.status, 1, "a refused read must never read as a clean tree");
     assert.match(r1.stderr, /could not be read/);
 
-    const junk = ghStub(dir, { alerts: [] });
-    writeFileSync(join(dir, "alerts.json"), "[]\nnot json at all\n");
+    const junk = ghStub(dir, { alerts: [], record: join(dir, "junk.jsonl") })
+    writeFileSync(join(dir, "alerts.json"), JSON.stringify({ message: "Not Found" }));
     const r2 = run(dir, junk);
     assert.equal(r2.status, 1, r2.verdict);
     assert.match(r2.stderr, /not a list/);
 
-    const empty = ghStub(dir, { alerts: [] });
+    const empty = ghStub(dir, { alerts: [], record: join(dir, "empty.jsonl") })
     assert.equal(run(dir, empty).status, 0, "an empty alert list is data, not a refusal");
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -159,7 +163,7 @@ test("#1403: an unreadable alert list, or a payload that is not a list, refuses 
 test("#1403: the marker search paginates whole, so a ticket past the first page is never filed twice", () => {
   const dir = mkdtempSync(join(tmpdir(), "dependabot-"));
   try {
-    const gh = ghStub(dir, { alerts: [alert(7)], tickets: [ticket(41, "7:CVE-2026-0001")] });
+    const gh = ghStub(dir, { alerts: [alert(7)], tickets: [ticket(41, "7:CVE-2026-0001")], record: join(dir, "gh.jsonl") })
     const r = run(dir, gh);
     assert.equal(r.status, 0, r.verdict);
     assert.equal(acts(gh, "create").length, 0, "the standing ticket absorbs the alert");
@@ -177,7 +181,7 @@ test("#1403: open issues this check never filed are left alone, not read as a re
   const dir = mkdtempSync(join(tmpdir(), "dependabot-"));
   try {
     const others = [1421, 1417, 1403].map((n) => ({ number: String(n), state: "OPEN", body: "## What someone sees\nA normal ticket, no advisories marker.\n" }));
-    const gh = ghStub(dir, { alerts: [], tickets: others });
+    const gh = ghStub(dir, { alerts: [], tickets: others, record: join(dir, "gh.jsonl") })
     const r = run(dir, gh);
     assert.equal(r.status, 0, r.verdict);
     assert.equal(acts(gh, "close").length, 0, "an unmarked issue is never closed by this check");
@@ -197,6 +201,15 @@ test("#1403: a ticket closes only on an alert that positively reads settled — 
     assert.match(r1.stdout, /closed #41/);
     assert.equal(calls(settled).some((c) => c[0] === "api" && c[1].endsWith("/dependabot/alerts/1999")), true, "the close is decided by reading that alert, not by its absence");
 
+    const autoDismissed = ghStub(dir, { alerts: [], tickets: [ticket(43, "2000:GHSA-2000")], alertsByNumber: { 2000: { state: "auto_dismissed" } }, record: join(dir, "auto.jsonl") });
+    const rAuto = run(dir, autoDismissed);
+    assert.equal(rAuto.status, 0, rAuto.verdict);
+    assert.equal(acts(autoDismissed, "close").length, 1, `an auto-dismissed alert is settled too, not a ticket left open forever: ${JSON.stringify(acts(autoDismissed).map((c) => c[1]))}`);
+
+    const stillOpen = ghStub(dir, { alerts: [], tickets: [ticket(44, "2001:GHSA-2001")], alertsByNumber: { 2001: { state: "open" } }, record: join(dir, "open.jsonl") });
+    const rOpen = run(dir, stillOpen);
+    assert.equal(acts(stillOpen, "close").length, 0, "an alert still reading open is never closed");
+
     const blind = ghStub(dir, { alerts: [], tickets: [ticket(41, "1999:CVE-1999-0001")], alertsByNumber: {}, record: join(dir, "blind.jsonl") });
     const r2 = run(dir, blind);
     assert.equal(r2.status, 0, r2.verdict);
@@ -209,7 +222,7 @@ test("#1403: a ticket closes only on an alert that positively reads settled — 
 test("#1403: a ticket whose alert returned reopens instead of filing a duplicate", () => {
   const dir = mkdtempSync(join(tmpdir(), "dependabot-"));
   try {
-    const gh = ghStub(dir, { alerts: [alert(7)], tickets: [ticket(42, "7:CVE-2026-0001", "CLOSED")] });
+    const gh = ghStub(dir, { alerts: [alert(7)], tickets: [ticket(42, "7:CVE-2026-0001", "CLOSED")], record: join(dir, "gh.jsonl") })
     const r = run(dir, gh);
     assert.equal(r.status, 0, r.verdict);
     assert.equal(acts(gh, "reopen").length, 1, "a returning advisory reopens its ticket");
@@ -222,7 +235,7 @@ test("#1403: a ticket whose alert returned reopens instead of filing a duplicate
 test("#1403: --dry-run names what it would do and writes nothing to the tracker", () => {
   const dir = mkdtempSync(join(tmpdir(), "dependabot-"));
   try {
-    const gh = ghStub(dir, { alerts: [alert(7)] });
+    const gh = ghStub(dir, { alerts: [alert(7)], record: join(dir, "gh.jsonl") })
     const r = run(dir, gh, ["--dry-run"]);
     assert.equal(r.status, 0, r.verdict);
     assert.match(r.stdout, /dry run/);
@@ -236,7 +249,7 @@ test("#1403: --dry-run names what it would do and writes nothing to the tracker"
 test("#1403: a failed tracker write is a refusal, never a silent skip; usage exits 2", () => {
   const dir = mkdtempSync(join(tmpdir(), "dependabot-"));
   try {
-    const gh = ghStub(dir, { alerts: [alert(7)], fail: ["issue create"] });
+    const gh = ghStub(dir, { alerts: [alert(7)], fail: ["issue create"], record: join(dir, "gh.jsonl") })
     const r = run(dir, gh);
     assert.equal(r.status, 1, "a ticket that could not be filed must say so");
     assert.match(r.stderr, /ticket create failed/);

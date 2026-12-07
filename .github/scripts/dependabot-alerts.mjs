@@ -6,7 +6,8 @@
  * nothing to judge and its "nothing to do" is indistinguishable from a clean
  * tree. GitHub matches the lockfile server-side; this script only reads the
  * answers, files one ticket per high or critical advisory, and closes a
- * ticket only on a positively-read fixed or dismissed alert. The cockpit
+ * ticket only on a positively-read settled alert (fixed, dismissed or
+ * auto_dismissed — the API's three non-open states). The cockpit
  * automation's prompt invokes this and never reimplements the reading.
  *
  * Every read is a search or a paginated REST list with no row cap: a marker
@@ -23,6 +24,7 @@
 import { spawnSync } from "node:child_process";
 
 const SEVERITIES = ["high", "critical"];
+const SETTLED_STATES = ["fixed", "dismissed", "auto_dismissed"];
 const MARKER = "dependabot-alerts:";
 const PER_PAGE = 100;
 const DEFAULTS = { dryRun: false, repo: null, gh: "gh" };
@@ -52,10 +54,8 @@ function parseList(raw) {
 }
 
 function searchIssues(opts, root, repo, query) {
-  if (!process.env.DBG) {}
-  else console.error("DBG query", query);
   const listing = gh(opts, root, "api", `search/issues?q=${encodeURIComponent(query)}`, "--paginate", "--slurp");
-  if (!listing.ok) { console.error("DBG gh refused", listing.out.slice(0,150)); return { ok: false }; }
+  if (!listing.ok) return { ok: false };
   const pages = parseList(listing.out);
   if (pages === null || !pages.every((p) => p && Array.isArray(p.items ?? p))) return { ok: false };
   return { ok: true, items: pages.flatMap((p) => p.items ?? p) };
@@ -92,7 +92,7 @@ function bodyOf(alert, repo) {
     `- advisory text: ${alert.summary}`,
     alert.url ? `- alert: ${alert.url}` : "",
     "",
-    "Upgrade the dependency past the vulnerable range, or drop the path that pulls it in, and push. This check closes the ticket when the alert reads fixed or dismissed — never by hand, and it files nothing for a low or moderate alert.",
+    "Upgrade the dependency past the vulnerable range, or drop the path that pulls it in, and push. This check closes the ticket when the alert reads fixed, dismissed or auto-dismissed — never by hand, and it files nothing for a low or moderate alert.",
     "",
     `${MARKER} ${idOf(alert)}`,
   ];
@@ -101,7 +101,7 @@ function bodyOf(alert, repo) {
 
 function existingTicket(opts, root, repo, marker) {
   const found = searchIssues(opts, root, repo, `repo:${repo} type:issue state:open "${MARKER}" in:body`);
-  if (!found.ok) { console.error("DBG search refused"); return { known: false, broken: true }; }
+  if (!found.ok) return { known: false, broken: true };
   const hit = found.items.find((i) => String(i.body ?? "").includes(`${MARKER} ${marker}`));
   return hit ? { known: true, number: String(hit.number) } : { known: false, broken: false };
 }
@@ -141,7 +141,7 @@ function settledAlert(opts, root, repo, number) {
   if (!read.ok) return "unknown";
   let parsed;
   try { parsed = JSON.parse(read.out); } catch { return "unknown"; }
-  return parsed?.state === "fixed" || parsed?.state === "dismissed" ? "yes" : "no";
+  return SETTLED_STATES.includes(parsed?.state) ? "yes" : "no";
 }
 
 function staleTicket(opts, root, repo, issue, alerts) {
@@ -169,8 +169,8 @@ export function run({ root, opts }) {
   const listing = gh(opts, root, "api", `repos/${repo}/dependabot/alerts?state=open`, "--paginate", "--slurp");
   if (!listing.ok) { console.error(`dependabot: the alert list could not be read — ${listing.out.trim()}`); return 1; }
   const pages = parseList(listing.out);
-  const alerts = pages && pages.every(Array.isArray) ? pages.flat() : pages;
-  if (alerts === null) { console.error("dependabot: the alert payload is not a list — refusing to call it clean"); return 1; }
+  if (pages === null || !pages.every(Array.isArray)) { console.error("dependabot: the alert payload is not a list — refusing to call it clean"); return 1; }
+  const alerts = pages.flat();
   const open = actionable(alerts);
   for (const alert of open) if (writeTicket(opts, root, repo, alert, idOf(alert)) === "refused") return 1;
   if (!closeStaleTickets(opts, root, repo, alerts)) return 1;
