@@ -20,7 +20,7 @@ function removeStalePublishers({ docker, now }) {
     const [id, state] = line.split("|");
     if (state === "running") { running.push(id); continue; }
     const started = Number(docker(["inspect", id, "--format", `{{index .Config.Labels "${PUBLISH_LABEL_START}"}}`]).trim());
-    if (!Number.isFinite(started) || now - started < PUBLISH_MIN_AGE_MS) continue;
+    if (!Number.isFinite(started) || now / 1000 - started < PUBLISH_MIN_AGE_MS / 1000) continue;
     docker(["rm", "-f", id]);
   }
   return running;

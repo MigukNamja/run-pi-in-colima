@@ -17,7 +17,7 @@ export function createArgs({ name, tag, network, proxyEnv, caMount, dataMounts, 
   ];
 }
 
-export function publishArgs({ name, tag, network, target, runId, port = COCKPIT_PORT, started = Date.now() }) {
+export function publishArgs({ name, tag, network, target, runId, port = COCKPIT_PORT, started = Math.floor(Date.now() / 1000) }) {
   return [
     "create", "--name", name, "--network", network,
     "-p", `127.0.0.1:${port}:${port}`,

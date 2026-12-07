@@ -9,7 +9,7 @@ export const HANDOFF_DIR = "/run/vitoproxy";
 export const HANDOFF_FILE = `${HANDOFF_DIR}/handoff.json`;
 export const LOG_DIR = "/var/log/vitoproxy";
 export const CA_DIR = "/ca";
-export const REAP_MIN_AGE_MS = 10 * 60 * 1000;
+export const REAP_MIN_AGE_MS = 15 * 60_000;
 
 export const names = (runId) => ({ network: `vito-net-${runId}`, container: `vito-proxy-${runId}` });
 
