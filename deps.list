@@ -12,7 +12,7 @@
 # judges it is guards/depsmanifest.test.mjs.
 
 zanity pin=vito/cezar/lib/tools.list:^zanity\|binary\| source=gh-release assets=x86_64:30f1eff4b3ee0fba1d41b16441f619c7d1a44dcfc6c73adb22f3aa07d4b3ef68,aarch64:3b2c0cc55710546d3fcc943f0e21334cfab7c64d46903d01c8cd6b04d42e5e0e state=checked
-ripgrep pin=vito/cezar/lib/tools.list:^rg\|release\| source=gh-release assets=x86_64:33e15bcf1624b25cdd2a55813a47a2f95dbe126268203e76aa6a585d1e7b149c,aarch64:800b1e7206afe799dfb5a6901f23147cfaabe0e52210538100f61e86e1740915 state=checked
+ripgrep pin=vito/cezar/lib/tools.list:^rg\|release\| source=gh-release x86_64:54268ab4643c00a290a29b0086066d64b3f56236dd805ec64629a86f9bd29fd0,aarch64:374f1886be881e8e8683d7107278f7af1b6017fda75eb97de71f5783f42b0110 state=checked
 fd pin=vito/cezar/lib/tools.list:^fd\|release\| source=gh-release assets=x86_64:7e2d07fa2b8807642aaec67b7e2972a9fbe4db26fcb340a7372392db42b26694,aarch64:63ea52cb31586e6d98efa2f06d73d542f16c7d0c4af0f07b579aaf9714cf907a constraint=!=10.5.1 reason="pi's find tool records that fd release as broken" upstream=sharkdp/fd#2067 recheck=2027-01-07 state=checked
 gitleaks pin=bin/lib/gitleakspin.sh:^GITLEAKS_VERSION= source=gh-release assets=x86_64:551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb,aarch64:e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080 state=checked
 tree-sitter-parser.h pin=bin/lib/slice/tpl/Dockerfile.tpl:raw.githubusercontent.com/tree-sitter/tree-sitter/ source=gh-release assets=parser.h:a1f6ef161fbaf48a0e10fca90ef5290a062462b307b3898aa562993853b9f80a state=checked
