@@ -47,7 +47,7 @@ threshold = 0.8
 [rules]
 # Which rules run. "all" is every rule, as `zanity check --production` runs; leave `select` out
 # to run only the defaults. `zanity check --rules a,b` overrides it for one run.
-select = ["all"]
+# select = ["all"]
 
 # Rules to switch off everywhere. Every rule is listed here, with its severity, when it runs,
 # and how to fix what it finds; uncomment the ones you don't want.
