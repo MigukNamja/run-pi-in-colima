@@ -79,7 +79,7 @@ test("#657: the mirror's filelength step passes a clean tree and prints the cens
     const green = runMirror(dir, ["--only", "filelength"]);
     assert.equal(green.status, 0, `stdout: ${green.stdout}\nstderr: ${green.stderr}`);
     assert.match(green.stdout, /PASS filelength/);
-    assert.match(green.stdout, /files=28 over=0 baselined=0/, "the copied gate script now fits its own ceiling, so the mirror's clean tree carries no entries and the census says so; the tree is still green");
+    assert.match(green.stdout, /files=29 over=0 baselined=0/, "the copied gate script now fits its own ceiling, so the mirror's clean tree carries no entries and the census says so; the tree is still green");
     writeFileSync(join(dir, "canary.mjs"), codeLines(301));
     const red = runMirror(dir, ["--only", "filelength", "--strict"]);
     assert.equal(red.status, 1, `stdout: ${red.stdout}\nstderr: ${red.stderr}`);
@@ -123,7 +123,7 @@ test("#657: the wiring — the mirror's step, the hook's step list, npm run gate
   assert.match(step, /python3 scanners\/src\/ccnscan\.py \. --files --baseline \.filelength-baseline\.json --fail/, "the step judges files against the committed ratchet and refuses with --fail");
   assert.match(hints, /filelength\) printf '%s\\n' "install python3 \(the file census is python3 and its standard library only\)"/, "the hint names the missing interpreter");
   const hook = readFileSync(resolve(REPO, ".githooks", "pre-push"), "utf8");
-  assert.match(hook, /GATE_STEPS=\(comments secrets assertions docscope ccn filelength depgraph complexity suite soft\)/, "the push gate runs the ceiling for every committer");
+  assert.match(hook, /GATE_STEPS=\(comments secrets assertions docscope ccn filelength zanity depgraph complexity suite soft\)/, "the push gate runs the ceiling for every committer");
   assert.match(hook, /the seven blocking gates above already ran/, "the hook's fallback prose counts the gate it ran");
   const pkg = JSON.parse(readFileSync(resolve(REPO, "package.json"), "utf8"));
   assert.match(pkg.scripts.gate, /--only filelength/, "npm run gate is the push gate's command");

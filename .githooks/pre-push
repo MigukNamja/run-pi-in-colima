@@ -3,7 +3,7 @@
 #
 # The checks run here — for every committer, agent or human,
 # over exactly the commits being pushed: the comment gate, the
-# gitleaks scan, the assertion floor, the ccn census, the file-length ceiling,
+# gitleaks scan, the assertion floor, the ccn census, the file-length ceiling, the zanity new-finding gate,
 # the complexity baseline and the change-scoped suite. The executor is
 # .github/scripts/verify-local.sh --strict, --strict turns
 # "no tool here" into a failed step, because with
@@ -20,7 +20,7 @@
 
 set -u
 
-GATE_STEPS=(comments secrets assertions docscope ccn filelength depgraph complexity suite soft)
+GATE_STEPS=(comments secrets assertions docscope ccn filelength zanity depgraph complexity suite soft)
 
 skip() {
   echo "pre-push: skipped — $1" >&2

@@ -33,6 +33,7 @@ hint_for() {
     health|reachability) printf '%s\n' "install repowise: $(repowise_hint) (the arm64 parser.h + CPATH recipe is in docs/architecture/gates.md)" ;;
     ccn) printf '%s\n' "install python3 (the census is python3 and its standard library only)" ;;
     filelength) printf '%s\n' "install python3 (the file census is python3 and its standard library only)" ;;
+    zanity) printf '%s\n' "install zanity $(zanity_pinned): the release asset benomahony/zanity v$(zanity_pinned) (zanity-macos-aarch64 on a Mac), checksummed, onto PATH" ;;
     suite) printf '%s\n' "install node (the suite's runtime) and bash 4.2+: brew install bash (macOS ships 3.2 at /bin/bash; the tracer needs BASH_XTRACEFD); a domain's own toolchain is named on its SKIP line" ;;
     *) hint_extra "$1" ;;
   esac

@@ -26,6 +26,9 @@ steps:
   filelength  test.yml             — every judged file at most 300 code lines,
               JSON at 400; new files absolutely, baselined ones against the
               shrink-only ratchet in .filelength-baseline.json
+  zanity      pre-push             — zanity check over the whole working tree against
+              .zanity-baseline.json: a new warning fails, the inherited backlog
+              passes, and the baseline may only shrink against the merge-base (#1477)
   prefixgroup mirror only          — five or more same-prefix files in one src or test
               folder fail with the scanner's move lines and fix command; the default
               run judges only folders the diff touches (src/, test/); --only and --all, the whole tree
