@@ -13,6 +13,7 @@ import { chooseScratch, leakLine, makeSuiteTmp, reapSuiteTmp } from "../.github/
 import { withOwner } from "../.github/scripts/suite-owner.mjs";
 import { childEnv, isSupervised, register, superviseOrContinue } from "../.github/scripts/suite-supervise.mjs";
 import { denyChildEnv, denyPlan, droppedKeysLine, unavailableLine, wrapArgv } from "../.github/scripts/egress-deny.mjs";
+import { installRefusal } from "../.github/scripts/suite-installcheck.mjs";
 
 let denyMemo = null;
 let denyAnnounced = false;
@@ -39,6 +40,11 @@ if (supervisedRc !== null) process.exit(supervisedRc);
 const supervised = isSupervised();
 
 if (!process.env[IN_CLONE_ENV] && isRepoRoot(process.cwd())) {
+  const refusal = installRefusal(process.cwd());
+  if (refusal) {
+    process.stderr.write(`${refusal}\n`);
+    process.exit(1);
+  }
   process.exit(await runInClone(process.cwd(), process.argv.slice(1)));
 }
 
