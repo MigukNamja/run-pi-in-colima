@@ -1,0 +1,89 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import { baseWorld, calls, cleanUp, release, run, sandbox, ticket, writes, MARKER } from "./dependencycheckharness.mjs";
+
+const staleFd = () => { const w = baseWorld(); w.reads["repos/sharkdp/fd/releases/latest"] = release("v10.5.2"); return w; };
+
+test("#1445: one ticket per dependency keyed on its name, so ten releases in a day stay one ticket", () => {
+  const dir = sandbox();
+  try {
+    const world = baseWorld();
+    world.reads["repos/benomahony/zanity/releases/latest"] = release("v0.7.20");
+    const filed = run(dir, world);
+    assert.equal(filed.status, 0, filed.verdict);
+    const created = writes(dir, "create");
+    assert.equal(created.length, 1, `exactly one ticket, for the one stale dependency: ${JSON.stringify(created)}`);
+    assert.ok(created[0].includes("ready-for-agent"), "the ticket is agent-ready");
+    assert.ok(created[0].at(-1).includes(`${MARKER} zanity`), "the marker names the dependency and not the version");
+    assert.equal(created[0].some((a) => typeof a === "string" && a.startsWith("--title") && a.includes("0.7")), false, "the title carries no version");
+
+    const again = baseWorld();
+    again.reads["repos/benomahony/zanity/releases/latest"] = release("v0.7.21");
+    again.tickets = [ticket(41, "zanity", { version: "0.7.20" })];
+    const updated = run(dir, again);
+    assert.equal(updated.status, 0, updated.verdict);
+    assert.equal(writes(dir, "create").length, 1, "the newer release updates the standing ticket, it does not open a second");
+    assert.equal(writes(dir, "edit").length, 1, `the body is rewritten to the new version: ${JSON.stringify(writes(dir, "edit"))}`);
+  } finally {
+    cleanUp(dir);
+  }
+});
+
+test("#1445: a ticket closes only on a positive read that the pin is current — a failed read closes nothing", () => {
+  const dir = sandbox();
+  try {
+    const current = baseWorld();
+    current.tickets = [ticket(41, "zanity", { version: "0.7.18" })];
+    const r = run(dir, current);
+    assert.equal(r.status, 0, r.verdict);
+    assert.equal(writes(dir, "close").length, 1, "the pin reads current, so the standing ticket closes");
+    assert.ok(writes(dir, "close")[0].includes("41"));
+
+    const blind = baseWorld();
+    blind.tickets = [ticket(42, "zanity", { version: "0.7.18" })];
+    blind.reads["repos/benomahony/zanity/releases/latest"] = { status: 1, stderr: "gh: Forbidden (HTTP 403)\n" };
+    assert.equal(run(dir, blind).status, 1, "the unreadable row exits 1");
+    assert.equal(writes(dir, "close").length, 1, "the unreadable row's ticket is left open — absence is not evidence");
+
+    const untouched = baseWorld();
+    untouched.tickets = [ticket(43, "somebody-elses-ticket")];
+    assert.equal(run(dir, untouched).status, 0, "a ticket this check never filed is never touched");
+    assert.equal(writes(dir, "close").length + writes(dir, "edit").length, 1, "one close, and nothing else");
+
+    const reopened = baseWorld();
+    reopened.tickets = [ticket(44, "zanity", { state: "CLOSED", version: "0.7.19" })];
+    reopened.reads["repos/benomahony/zanity/releases/latest"] = release("v0.7.20");
+    assert.equal(run(dir, reopened).status, 0, "a closed ticket whose dependency fell behind again reopens");
+    assert.equal(writes(dir, "reopen").length, 1, `the reopen is the whole write: ${JSON.stringify(writes(dir, "reopen"))}`);
+    assert.equal(writes(dir, "create").length, 0, "a reopen never becomes a second ticket");
+  } finally {
+    cleanUp(dir);
+  }
+});
+
+test("#1445: a tracker outage files nothing and exits 1 — a run that cannot read the standing tickets cannot know what is new", () => {
+  const dir = sandbox();
+  try {
+    const world = staleFd();
+    world.searchOk = false;
+    const r = run(dir, world);
+    assert.equal(r.status, 1, r.verdict);
+    assert.match(r.stderr, /the standing tickets could not be read — no write at all this run/);
+    assert.match(r.stdout, /stale fd/, "the finding is still reported, it is only not filed");
+    assert.equal(calls(dir).filter((c) => c[0] === "issue").length, 0, "no create, no edit, no close while the search is blind — a duplicate per run is the failure this prevents");
+
+    const refused = staleFd();
+    refused.writesOk = false;
+    const r2 = run(dir, refused);
+    assert.equal(r2.status, 1, "a refused write exits 1, it is never a quiet pass");
+    assert.match(r2.stderr, /the tracker write failed/);
+
+    const dry = staleFd();
+    const r3 = run(dir, dry, ["--dry-run"]);
+    assert.equal(r3.status, 0, r3.verdict);
+    assert.match(r3.stdout, /stale fd/, "a dry run still reports what it would file");
+  } finally {
+    cleanUp(dir);
+  }
+});
