@@ -27,7 +27,7 @@ die()  { printf '%s\n' "${R}ERROR:${O} $*" >&2; exit 1; }
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 source bin/lib/launcherlib.sh 2>/dev/null \
-  || die "bin/lib/launcherlib.sh missing — __SENT_REINIT_SHIPS_LIBS__"
+  || die "bin/lib/launcherlib.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
 
 launcher_parse_args "help probe model" "$@"
 
@@ -50,7 +50,7 @@ grep -q '^# Task' .sandcastle/prompt.md 2>/dev/null \
   || warn ".sandcastle/prompt.md has no '# Task' section (blank template?) — the run would start with an empty task."
 
 source bin/lib/advisorstage.sh 2>/dev/null \
-  || die "bin/lib/advisorstage.sh missing — __SENT_REINIT_SHIPS_LIBS__"
+  || die "bin/lib/advisorstage.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
 advisorstage_promote || warn "advisor config promotion failed — the launch continues with the config already staged."
 
 source bin/lib/gitleakspin.sh 2>/dev/null || true
@@ -66,24 +66,24 @@ if command -v zanitynotice >/dev/null 2>&1; then
 fi
 
 MAIN=.sandcastle/main.mts DF=.sandcastle/Dockerfile.afk
-[[ -f .sandcastle/afklock.mjs && -f .sandcastle/afksync.mjs ]] || die "AFK runtime modules missing (.sandcastle/afklock.mjs / .sandcastle/afksync.mjs) — __SENT_RUN_TO_PROVISION__"
+[[ -f .sandcastle/afklock.mjs && -f .sandcastle/afksync.mjs ]] || die "AFK runtime modules missing (.sandcastle/afklock.mjs / .sandcastle/afksync.mjs) — run bin/init-repo.sh to provision."
 
 launcher_ensure_image "$MAIN" "$DF" afk
 
 source bin/lib/afksync.sh \
-  || die "bin/lib/afksync.sh missing — __SENT_REINIT_SHIPS_LIBS__"
+  || die "bin/lib/afksync.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
 source bin/lib/afkreport.sh \
-  || die "bin/lib/afkreport.sh missing — __SENT_REINIT_SHIPS_LIBS__"
+  || die "bin/lib/afkreport.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
 source bin/lib/afklogrotate.sh \
-  || die "bin/lib/afklogrotate.sh missing — __SENT_REINIT_SHIPS_LIBS__"
+  || die "bin/lib/afklogrotate.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
 source bin/lib/afkrunlog.sh \
-  || die "bin/lib/afkrunlog.sh missing — __SENT_REINIT_SHIPS_LIBS__"
+  || die "bin/lib/afkrunlog.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
 afksync_preflight
 afkreport_pin_base
 export AFKREPORT_BASE
 AFKLOG=.sandcastle/logs/afk.log
 AFKLOG_AWK=bin/lib/afklog.awk
-[[ -f $AFKLOG_AWK ]] || die "bin/lib/afklog.awk missing — __SENT_REINIT_SHIPS_LIBS__"
+[[ -f $AFKLOG_AWK ]] || die "bin/lib/afklog.awk missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
 AFKLOG_TITLEMAP=.sandcastle/logs/titles.tsv
 afklog_fetch_titles() {
   rm -f "$1"

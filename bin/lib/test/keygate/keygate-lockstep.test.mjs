@@ -27,11 +27,10 @@ test("committed bin/tui.sh stays byte-identical to the RENDERED installer templa
     'SCRATCH="$(mktemp -d)"\n' +
     'trap \'rm -rf "$SCRATCH"\' EXIT\n' +
     'source bin/lib/slice/render.sh\n' +
-    'source bin/lib/sentences.sh\n' +
     'source bin/lib/providerkeys.sh\n' +
     'pk_parse "$2"\n' +
     '[[ -z "$PK_REFUSAL_TEXT" && -n "$PK_REQUIRED_LIST" ]] || { echo "$2 is not provisionable: $PK_REFUSAL_TEXT" >&2; exit 1; }\n' +
-    'render_template "$SCRATCH/tui.sh.rendered" bin/lib/slice/tpl/tui.sh.tpl "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" "${SENTENCE_ARGS[@]}"\n' +
+    'render_template "$SCRATCH/tui.sh.rendered" bin/lib/slice/tpl/tui.sh.tpl\n' +
     'cmp "$SCRATCH/tui.sh.rendered" bin/tui.sh\n';
   const driver = [
     "set -u",

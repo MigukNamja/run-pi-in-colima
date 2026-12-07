@@ -5,10 +5,10 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
 source bin/lib/herdrrelease.sh 2>/dev/null \
-  || { echo "ERROR: bin/lib/herdrrelease.sh missing — __SENT_REINIT_SHIPS_LIBS__" >&2; exit 1; }
+  || { echo "ERROR: bin/lib/herdrrelease.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
 
 source bin/lib/launcherlib.sh 2>/dev/null \
-  || { echo "ERROR: bin/lib/launcherlib.sh missing — __SENT_REINIT_SHIPS_LIBS__" >&2; exit 1; }
+  || { echo "ERROR: bin/lib/launcherlib.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
 
 launcher_parse_args "attach sep probe" "$@"
 
@@ -65,7 +65,7 @@ launcher_preflight
 mac_tailnet_state
 
 source bin/lib/advisorstage.sh 2>/dev/null \
-  || { echo "ERROR: bin/lib/advisorstage.sh missing — __SENT_REINIT_SHIPS_LIBS__" >&2; exit 1; }
+  || { echo "ERROR: bin/lib/advisorstage.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
 info() { printf '%s\n' "==> $*"; }
 warn() { printf '%s\n' "WARNING: $*" >&2; }
 advisorstage_promote || warn "advisor config promotion failed — the launch continues with the config already staged."

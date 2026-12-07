@@ -169,12 +169,11 @@ test("the owner over a models.json renders the committed launchers byte-identica
       'SCRATCH="$(mktemp -d)"\n' +
       'trap \'rm -rf "$SCRATCH"\' EXIT\n' +
       'source bin/lib/slice/render.sh\n' +
-      'source bin/lib/sentences.sh\n' +
       'source bin/lib/providerkeys.sh\n' +
       'pk_parse "$FIX"\n' +
       '[[ -z "$PK_REFUSAL_TEXT" && -n "$PK_REQUIRED_LIST" ]] || { echo "fixture models.json is not provisionable: $PK_REFUSAL_TEXT" >&2; exit 1; }\n' +
-      'render_template "$SCRATCH/afk.sh.rendered" bin/lib/slice/tpl/afk.sh.tpl "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" "${SENTENCE_ARGS[@]}"\n' +
-      'render_template "$SCRATCH/tui.sh.rendered" bin/lib/slice/tpl/tui.sh.tpl "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" "${SENTENCE_ARGS[@]}"\n' +
+      'render_template "$SCRATCH/afk.sh.rendered" bin/lib/slice/tpl/afk.sh.tpl\n' +
+      'render_template "$SCRATCH/tui.sh.rendered" bin/lib/slice/tpl/tui.sh.tpl\n' +
       'cmp "$SCRATCH/afk.sh.rendered" bin/afk.sh && cmp "$SCRATCH/tui.sh.rendered" bin/tui.sh\n',
       "selfhost", ROOT, fixFile,
     ],

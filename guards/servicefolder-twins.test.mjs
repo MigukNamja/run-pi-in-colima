@@ -24,7 +24,7 @@ import { readAllFiles } from "../harness/lib/readall.mjs";
 
 import { renderPipatchAssembly } from "../harness/lib/pipatchrender.mjs";
 
-import { ROOT, GUIDE, RENDER, SENTENCES, modules, moduleFolders, trackedCounts } from "./servicefolder-helpers.mjs";
+import { ROOT, GUIDE, RENDER, modules, moduleFolders, trackedCounts } from "./servicefolder-helpers.mjs";
 
 const TEMPLATES_FIXTURES = join(ROOT, "harness", "fixtures", "templates");
 
@@ -41,8 +41,8 @@ function renderFolderSources(pairs, values) {
   const dir = mkdtempSync(join(tmpdir(), "servicefolder-render-"));
   try {
     const script = [
-      `source ${JSON.stringify(RENDER)} && source ${JSON.stringify(SENTENCES)}`,
-      ...pairs.map((p) => `render_template ${JSON.stringify(join(dir, p.tag))} ${JSON.stringify(p.source)} "$@" "\${SENTENCE_ARGS[@]}" || exit 1`),
+      `source ${JSON.stringify(RENDER)}`,
+      ...pairs.map((p) => `render_template ${JSON.stringify(join(dir, p.tag))} ${JSON.stringify(p.source)} "$@" || exit 1`),
     ].join("\n");
     const r = spawnSync("bash", ["-c", script, "render_template", ...values], { encoding: "utf8" });
     assert.equal(r.status, 0, `renders of ${pairs.map((p) => p.source).join(", ")} failed: ${r.stderr}`);

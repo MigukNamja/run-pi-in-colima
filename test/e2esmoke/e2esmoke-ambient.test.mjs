@@ -25,12 +25,11 @@ test("the #334 ambient-net probe runs the REAL baked pi-work with a stubbed pi b
   const RENDER = resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "render.sh");
   const IMAGEBUILD = resolve(import.meta.dirname, "..", "..", "bin", "lib", "image", "imagebuild.sh");
   const HELPER_TPL = resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "tpl", "ghfetch.sh.tpl");
-  const SENTENCES = resolve(import.meta.dirname, "..", "..", "bin", "lib", "sentences.sh");
   const dir = mkdtempSync(join(tmpdir(), "ambient-unset-"));
   try {
     const dst = join(dir, "rendered");
     const r = spawnSync("bash", ["-c",
-      `source ${JSON.stringify(RENDER)} && source ${JSON.stringify(SENTENCES)} && source ${JSON.stringify(IMAGEBUILD)} && source ${JSON.stringify(resolve(ROOT, "bin", "lib", "seamcontract.sh"))} && render_template ${JSON.stringify(dst)} ${JSON.stringify(join(ROOT, "bin", "lib", "slice", "tpl", "Dockerfile.tpl"))} "GITLEAKS_RUN=$(cat ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "gitleaks.tpl"))})" "RW_VERSION=$(repowise_pin)" "GHFETCH_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(HELPER_TPL)})" "GITCRED_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "gitcred.sh.tpl"))})" "HOLD_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "hold.sh.tpl"))})" "PIWORK_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "piwork.sh.tpl"))})"  "$@" "\${SENTENCE_ARGS[@]}"  $(seam_dockerfile_render_values)`,
+      `source ${JSON.stringify(RENDER)} && source ${JSON.stringify(IMAGEBUILD)} && source ${JSON.stringify(resolve(ROOT, "bin", "lib", "seamcontract.sh"))} && render_template ${JSON.stringify(dst)} ${JSON.stringify(join(ROOT, "bin", "lib", "slice", "tpl", "Dockerfile.tpl"))} "GITLEAKS_RUN=$(cat ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "gitleaks.tpl"))})" "RW_VERSION=$(repowise_pin)" "GHFETCH_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(HELPER_TPL)})" "GITCRED_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "gitcred.sh.tpl"))})" "HOLD_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "hold.sh.tpl"))})" "PIWORK_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "piwork.sh.tpl"))})"  "$@" $(seam_dockerfile_render_values)`,
       "render_template",
       'NPM_EXTENSIONS="synthetic-pkg@1.0.0" ',
       "PI_CLI_PKG=@earendil-works/pi-coding-agent@9.9.9",
@@ -47,7 +46,6 @@ test("the ambient-unset cross-pin's key list is the PRODUCTION derivation — pk
   const RENDER = resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "render.sh");
   const IMAGEBUILD = resolve(import.meta.dirname, "..", "..", "bin", "lib", "image", "imagebuild.sh");
   const HELPER_TPL = resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "tpl", "ghfetch.sh.tpl");
-  const SENTENCES = resolve(import.meta.dirname, "..", "..", "bin", "lib", "sentences.sh");
   const PROVIDERKEYS = resolve(import.meta.dirname, "..", "..", "bin", "lib", "providerkeys.sh");
   const MODELS_SRC = resolve(import.meta.dirname, "..", "..", "harness", "fixtures", "models.json");
   const dir = mkdtempSync(join(tmpdir(), "ambient-unset-derived-"));
@@ -56,7 +54,6 @@ test("the ambient-unset cross-pin's key list is the PRODUCTION derivation — pk
     const r = spawnSync("bash", ["-c",
       `set -euo pipefail
 source ${JSON.stringify(RENDER)} || exit 2
-source ${JSON.stringify(SENTENCES)} || exit 2
 source ${JSON.stringify(IMAGEBUILD)} || exit 2
 source ${JSON.stringify(resolve(ROOT, "bin", "lib", "seamcontract.sh"))} || exit 2
 source ${JSON.stringify(PROVIDERKEYS)} || exit 2
@@ -64,7 +61,7 @@ pk_parse ${JSON.stringify(MODELS_SRC)} || exit 3
 [[ -z "$PK_REFUSAL_TEXT" ]] || { printf '%s\\n' "$PK_REFUSAL_TEXT" >&2; exit 4; }
 [[ -n "$PK_REQUIRED_LIST" ]] || { echo "pk_parse derived an EMPTY PK_REQUIRED_LIST from the installable fixture" >&2; exit 5; }
 printf 'KEYS=%s\\n' "$PK_REQUIRED_LIST"
-render_template ${JSON.stringify(dst)} ${JSON.stringify(join(ROOT, "bin", "lib", "slice", "tpl", "Dockerfile.tpl"))} "GITLEAKS_RUN=$(cat ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "gitleaks.tpl"))})" "RW_VERSION=$(repowise_pin)" "GHFETCH_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(HELPER_TPL)})" "GITCRED_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "gitcred.sh.tpl"))})" "HOLD_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "hold.sh.tpl"))})" "PIWORK_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "piwork.sh.tpl"))})" "$@" "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" \${SENTENCE_ARGS[@]+"\${SENTENCE_ARGS[@]}"} $(seam_dockerfile_render_values)`,
+render_template ${JSON.stringify(dst)} ${JSON.stringify(join(ROOT, "bin", "lib", "slice", "tpl", "Dockerfile.tpl"))} "GITLEAKS_RUN=$(cat ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "gitleaks.tpl"))})" "RW_VERSION=$(repowise_pin)" "GHFETCH_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(HELPER_TPL)})" "GITCRED_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "gitcred.sh.tpl"))})" "HOLD_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "hold.sh.tpl"))})" "PIWORK_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "piwork.sh.tpl"))})" "$@" "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" $(seam_dockerfile_render_values)`,
       "render_template",
       'NPM_EXTENSIONS="synthetic-pkg@1.0.0" ',
       "PI_CLI_PKG=@earendil-works/pi-coding-agent@9.9.9",

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { NPM_EXTENSIONS, PIMIRROR, PROVIDERKEYS, RENDER, ROOT, SENTENCES, TPL_DIR, sh } from "./compatenv.mjs";
+import { NPM_EXTENSIONS, PIMIRROR, PROVIDERKEYS, RENDER, ROOT, TPL_DIR, sh } from "./compatenv.mjs";
 
 export function launcherPreflightScript(m) {
   const tuiSh = readFileSync(join(m.repo, "bin", "tui.sh"), "utf8");
@@ -50,7 +50,6 @@ export function renderDockerfile(work, tplName, m) {
   const script = [
     "set -euo pipefail",
     `source ${JSON.stringify(RENDER)}`,
-    `source ${JSON.stringify(SENTENCES)}`,
     `source ${JSON.stringify(PIMIRROR)}`,
     `source ${JSON.stringify(PROVIDERKEYS)}`,
     `source ${JSON.stringify(resolve(ROOT, "bin", "lib", "image", "imagebuild.sh"))}`,

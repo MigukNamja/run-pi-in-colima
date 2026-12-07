@@ -9,7 +9,7 @@ import { dirname, join, resolve } from "node:path";
 const ROOT = resolve(import.meta.dirname, "..");
 const TOOL = resolve(ROOT, "harness", "lib", "bashcov.sh");
 const SELECT = resolve(ROOT, "harness", "lib", "bashcov-select.sh");
-const SENTENCES = resolve(ROOT, "bin", "lib", "sentences.sh");
+const SAMPLE = resolve(ROOT, "bin", "lib", "errtrap.sh");
 const DOCTOR = resolve(ROOT, "bin", "afk-doctor.sh");
 
 function bashVersionAtLeast42(version) {
@@ -84,21 +84,21 @@ function lineSet(out, rel) {
 test("#194 the tracer measures sourcing a bin/lib module end-to-end", NO_TRACER, () => {
   const out = mkdtempSync(join(tmpdir(), "bashcov-"));
   try {
-    const r = run(out, ["bash", "-c", `source ${JSON.stringify(SENTENCES)}`]);
-    assert.match(r.stdout, /bin\/lib\/sentences\.sh\s+\d+\/\d+\s+\d/, "per-file row in the summary");
+    const r = run(out, ["bash", "-c", `source ${JSON.stringify(SAMPLE)}`]);
+    assert.match(r.stdout, /bin\/lib\/errtrap\.sh\s+\d+\/\d+\s+\d/, "per-file row in the summary");
     assert.match(r.stdout, /TOTAL\s+\d+\/\d+/, "TOTAL row in the summary");
     assert.ok(existsSync(join(out, "summary.txt")), "summary.txt artifact");
-    const row = r.stdout.split("\n").find((l) => l.includes("bin/lib/sentences.sh"));
+    const row = r.stdout.split("\n").find((l) => l.includes("bin/lib/errtrap.sh"));
     const cov = Number(row.trim().split(/\s+/)[1].split("/")[0]);
     assert.ok(cov >= 2, `sourcing must cover the assignments (got ${cov})`);
-    const lines = readFileSync(join(out, "lines", "bin_lib_sentences.sh.lines"), "utf8")
+    const lines = readFileSync(join(out, "lines", "bin_lib_errtrap.sh.lines"), "utf8")
       .split("\n")
       .filter(Boolean)
       .map(Number);
-    const physical = readFileSync(SENTENCES, "utf8").split("\n").length;
+    const physical = readFileSync(SAMPLE, "utf8").split("\n").length;
     assert.ok(lines.length > 0, "lines artifact is populated");
     assert.ok(lines.every((n) => n >= 1 && n <= physical), "line numbers within file bounds");
-    assert.ok(!lines.includes(1), "line 1 (comment) must not count as executed");
+    assert.ok(!lines.includes(1), "line 1 (blank) must not count as executed");
     const total = Number(row.trim().split(/\s+/)[1].split("/")[1]);
     assert.ok(total <= physical, `candidates (${total}) must not exceed physical lines (${physical})`);
   } finally {
@@ -109,7 +109,7 @@ test("#194 the tracer measures sourcing a bin/lib module end-to-end", NO_TRACER,
 test("#512 the tracer writes an lcov artifact: repo-relative SF, per-candidate DA, LF == the table's total", NO_TRACER, () => {
   const out = mkdtempSync(join(tmpdir(), "bashcov-"));
   try {
-    run(out, ["bash", "-c", `source ${JSON.stringify(SENTENCES)}`]);
+    run(out, ["bash", "-c", `source ${JSON.stringify(SAMPLE)}`]);
     const lcovPath = join(out, "bashcov-lcov.info");
     assert.ok(existsSync(lcovPath), "bashcov-lcov.info artifact beside the table");
     const lcov = readFileSync(lcovPath, "utf8");
@@ -137,14 +137,14 @@ test("#512 the tracer writes an lcov artifact: repo-relative SF, per-candidate D
         assert.ok(p.hitLines.every((n) => executedByRel.get(p.rel).has(n)), `${p.rel}: a hit DA line must be an executed line`);
       }
     });
-    assert.ok(records.some((r) => r.includes("SF:bin/lib/sentences.sh")), "the sourced module has a record");
+    assert.ok(records.some((r) => r.includes("SF:bin/lib/errtrap.sh")), "the sourced module has a record");
     assert.ok(sawZeroHitRecord, "at least one measured bin/ file is unhit in this run — its 0% must be measured (all DA:0), not absent");
-    const sentencesRec = records.find((r) => r.includes("SF:bin/lib/sentences.sh"));
-    const sentencesExecuted = new Set(readFileSync(join(out, "lines", "bin_lib_sentences.sh.lines"), "utf8")
+    const sampleRec = records.find((r) => r.includes("SF:bin/lib/errtrap.sh"));
+    const sampleExecuted = new Set(readFileSync(join(out, "lines", "bin_lib_errtrap.sh.lines"), "utf8")
       .split("\n").filter(Boolean).map(Number));
-    const sentencesHits = [...sentencesRec.matchAll(/^DA:(\d+),1$/gm)].map((m) => Number(m[1]));
-    assert.ok(sentencesHits.length >= 2, `sourcing covers the assignments (got ${sentencesHits.length})`);
-    assert.ok(sentencesHits.every((n) => sentencesExecuted.has(n)), "hit DA lines match the executed set");
+    const sampleHits = [...sampleRec.matchAll(/^DA:(\d+),1$/gm)].map((m) => Number(m[1]));
+    assert.ok(sampleHits.length >= 2, `sourcing covers the assignments (got ${sampleHits.length})`);
+    assert.ok(sampleHits.every((n) => sampleExecuted.has(n)), "hit DA lines match the executed set");
   } finally {
     rmSync(out, { recursive: true, force: true });
   }
@@ -164,7 +164,7 @@ test("#194 the tracer is observationally inert: traced stdout/stderr are byte-id
   const out = mkdtempSync(join(tmpdir(), "bashcov-"));
   try {
     const r = run(out, [
-      "bash", "-c", `source ${JSON.stringify(SENTENCES)}; echo OUT-LINE; echo ERR-LINE >&2`,
+      "bash", "-c", `source ${JSON.stringify(SAMPLE)}; echo OUT-LINE; echo ERR-LINE >&2`,
     ]);
     assert.match(r.stdout, /OUT-LINE/, "stdout passes through");
     assert.match(r.stdout, /bashcov/, "the coverage table is on stdout");
@@ -179,7 +179,7 @@ test("#194 set -u safety: a bash -u -c body traces without unbound-variable deat
   try {
     const r = spawnSync(
       BASH,
-      [TOOL, "--out", out, "--", "bash", "-u", "-c", `source ${JSON.stringify(SENTENCES)}; echo U-OK`],
+      [TOOL, "--out", out, "--", "bash", "-u", "-c", `source ${JSON.stringify(SAMPLE)}; echo U-OK`],
       { encoding: "utf8", cwd: ROOT, env: { ...process.env, ...TRACED } },
     );
     assert.equal(r.status, 0, `stderr: ${r.stderr}`);
@@ -291,7 +291,7 @@ test("#366 the tracer picks bash by version, not by path order — macOS /bin/ba
 test("#317 tracer-blind rows carry the marker and the legend; unlisted 0% rows stay unmarked", NO_TRACER, () => {
   const out = mkdtempSync(join(tmpdir(), "bashcov-"));
   try {
-    const r = run(out, ["bash", "-c", `source ${JSON.stringify(SENTENCES)}`]);
+    const r = run(out, ["bash", "-c", `source ${JSON.stringify(SAMPLE)}`]);
     const lines = r.stdout.split("\n");
     const totalIdx = lines.findIndex((l) => l.startsWith("TOTAL"));
     const legendIdx = lines.findIndex((l) => l.startsWith("* "));

@@ -220,13 +220,13 @@ test("manifest is defined exactly once and matches the shipped set (#59, #152 C1
   }
 });
 
-test("#152 C1 the writer IS the manifest — the launchers stay rendered, not copied", () => {
+test("#152 C1 the writer IS the manifest — the launchers are written by the phase as copied shipped files (#1405)", () => {
   const src = readFileSync(PHASE, "utf8");
   for (const f of EXPECTED_SHIPPED) {
     if (f.startsWith("bin/lib/")) continue;
     assert.ok(
-      src.includes(`render_template ${f} `),
-      `${f} is in the manifest but no phase renders it`,
+      new RegExp(`cp [^\n]*${f.replace(/\./g, "\\.")}\\b`).test(src),
+      `${f} is in the manifest but no phase writes it`,
     );
   }
 });

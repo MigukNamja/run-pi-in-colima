@@ -6,7 +6,6 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const RENDER = resolve(import.meta.dirname, "..", "bin", "lib", "slice", "render.sh");
-const SENTENCES = resolve(import.meta.dirname, "..", "bin", "lib", "sentences.sh");
 const TPL_DIR = resolve(import.meta.dirname, "..", "bin", "lib", "slice", "tpl");
 const FIXTURES = resolve(import.meta.dirname, "..", "harness", "fixtures", "templates");
 const LIVE = resolve(import.meta.dirname, "..", ".sandcastle");
@@ -102,7 +101,7 @@ function render(tpl, values = []) {
     "bash",
     [
       "-c",
-      `source ${JSON.stringify(RENDER)} && source ${JSON.stringify(SENTENCES)} && render_template ${JSON.stringify(dst)} ${JSON.stringify(tpl)} "$@" \"\${SENTENCE_ARGS[@]}\"`,
+      `source ${JSON.stringify(RENDER)} && render_template ${JSON.stringify(dst)} ${JSON.stringify(tpl)} "$@"`,
       "render_template",
       ...values,
     ],
