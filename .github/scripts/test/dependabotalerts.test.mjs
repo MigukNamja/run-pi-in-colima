@@ -140,6 +140,20 @@ test("#1403: an unreadable alert list, or a payload that is not a list, refuses 
   }
 });
 
+test("#1403: open issues this check never filed are left alone, not read as a refusal", () => {
+  const dir = mkdtempSync(join(tmpdir(), "dependabot-"));
+  try {
+    const others = [1421, 1417, 1403].map((n) => ({ number: n, state: "OPEN", body: "## What someone sees\nA normal ticket, no advisories marker.\n" }));
+    const gh = ghStub(dir, { alerts: [], tickets: [], openTickets: others });
+    const r = run(dir, gh);
+    assert.equal(r.status, 0, `${r.stderr}${r.stdout}`);
+    assert.equal(writes(gh).length, 0, "an unmarked issue is never closed by this check");
+    assert.match(r.stdout, /0 high\/critical open alert\(s\), 0 alert\(s\) read in total/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("#1403: a ticket whose advisory is still open is never filed twice across nights", () => {
   const dir = mkdtempSync(join(tmpdir(), "dependabot-"));
   try {

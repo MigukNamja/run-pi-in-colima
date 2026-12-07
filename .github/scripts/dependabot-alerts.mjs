@@ -121,14 +121,15 @@ function ticketMarker(body) {
 
 function staleTicket(opts, root, repo, issue, markers) {
   const marker = ticketMarker(String(issue.body ?? ""));
-  if (!marker || markers.includes(marker)) return false;
+  if (!marker) return "skipped";
+  if (markers.includes(marker)) return "kept";
   if (opts.dryRun) {
     console.log(`dependabot: would close #${issue.number} — its advisory is no longer open`);
-    return true;
+    return "closed";
   }
   const closed = gh(opts, root, "issue", "close", "-R", repo, String(issue.number), "--reason", "completed", "--comment", `Closed by the advisories check: the advisory (${marker}) is no longer open.`);
   if (closed.ok) console.log(`dependabot: closed #${issue.number} — its advisory (${marker}) is no longer open`);
-  return closed.ok;
+  return closed.ok ? "closed" : "refused";
 }
 
 function closeStaleTickets(opts, root, repo, markers) {
@@ -137,7 +138,7 @@ function closeStaleTickets(opts, root, repo, markers) {
   let issues;
   try { issues = JSON.parse(listing.out); } catch { return false; }
   let ok = true;
-  for (const issue of Array.isArray(issues) ? issues : []) ok = staleTicket(opts, root, repo, issue, markers) && ok;
+  for (const issue of Array.isArray(issues) ? issues : []) if (staleTicket(opts, root, repo, issue, markers) === "refused") ok = false;
   return ok;
 }
 
