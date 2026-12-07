@@ -100,9 +100,10 @@ function bodyOf(alert, repo) {
 }
 
 function existingTicket(opts, root, repo, marker) {
-  const found = searchIssues(opts, root, repo, `repo:${repo} type:issue state:open "${MARKER}" in:body`);
+  const found = searchIssues(opts, root, repo, `repo:${repo} type:issue "${MARKER}" in:body`);
   if (!found.ok) return { known: false, broken: true };
-  const hit = found.items.find((i) => String(i.body ?? "").includes(`${MARKER} ${marker}`));
+  const hits = found.items.filter((i) => String(i.body ?? "").includes(`${MARKER} ${marker}`));
+  const hit = hits.find((i) => i.state === "OPEN") ?? hits[hits.length - 1];
   return hit ? { known: true, number: String(hit.number) } : { known: false, broken: false };
 }
 

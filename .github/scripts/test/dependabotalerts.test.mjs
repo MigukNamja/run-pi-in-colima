@@ -48,9 +48,11 @@ if (args[0] === "api") {
   }
   if (url.startsWith("search/")) {
     const query = decodeURIComponent(url.split("q=")[1].split("&")[0]);
+    const openOnly = query.includes("state:open");
     const wanted = (query.match(/"(dependabot-alerts: [^"]+)"/) || [])[1];
     const all = JSON.parse(fs.readFileSync(process.env.DEPENDABOT_TICKETS, "utf8"));
-    process.stdout.write(JSON.stringify([wanted ? all.filter((i) => String(i.body ?? "").includes(wanted)) : all]) + "\\n");
+    const matched = wanted ? all.filter((i) => String(i.body ?? "").includes(wanted)) : all;
+    process.stdout.write(JSON.stringify([openOnly ? matched.filter((i) => i.state === "OPEN") : matched]) + "\\n");
     process.exit(0);
   }
   if (url.includes("dependabot/alerts")) {
@@ -206,6 +208,11 @@ test("#1403: a ticket closes only on an alert that positively reads settled — 
     assert.equal(rAuto.status, 0, rAuto.verdict);
     assert.equal(acts(autoDismissed, "close").length, 1, `an auto-dismissed alert is settled too, not a ticket left open forever: ${JSON.stringify(acts(autoDismissed).map((c) => c[1]))}`);
 
+    const gone = ghStub(dir, { alerts: [], tickets: [ticket(45, "9999:GHSA-9999")], alertsByNumber: {}, record: join(dir, "gone.jsonl"), fail: ["/dependabot/alerts/9999"] });
+    const rGone = run(dir, gone);
+    assert.equal(rGone.status, 0, rGone.verdict);
+    assert.equal(acts(gone, "close").length, 0, "an alert read that 404s — gone, or not visible — is unknown, never settled");
+
     const stillOpen = ghStub(dir, { alerts: [], tickets: [ticket(44, "2001:GHSA-2001")], alertsByNumber: { 2001: { state: "open" } }, record: join(dir, "open.jsonl") });
     const rOpen = run(dir, stillOpen);
     assert.equal(acts(stillOpen, "close").length, 0, "an alert still reading open is never closed");
@@ -227,6 +234,19 @@ test("#1403: a ticket whose alert returned reopens instead of filing a duplicate
     assert.equal(r.status, 0, r.verdict);
     assert.equal(acts(gh, "reopen").length, 1, "a returning advisory reopens its ticket");
     assert.equal(acts(gh, "create").length, 0, "and files no duplicate");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#1403: a closed ticket whose alert returned is reopened, never filed a second time", () => {
+  const dir = mkdtempSync(join(tmpdir(), "dependabot-"));
+  try {
+    const gh = ghStub(dir, { alerts: [alert(7)], tickets: [ticket(42, "7:CVE-2026-0001", "CLOSED")], record: join(dir, "closed.jsonl") });
+    const r = run(dir, gh);
+    assert.equal(r.status, 0, r.verdict);
+    assert.deepEqual(acts(gh, "reopen").map((c) => c.at(-1)), ["42"], "the closed ticket comes back");
+    assert.equal(acts(gh, "create").length, 0, "and no second ticket is filed for the same alert");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
