@@ -11,8 +11,8 @@
 # failure, not a skip. This file changes no build behaviour; the suite that
 # judges it is guards/depsmanifest.test.mjs.
 
-zanity pin=vito/cezar/lib/tools.list:^zanity\|binary\| source=gh-release x86_64:aaa8388e9e70fac5470439c3e3ee777e0f9f62d49b8dbd08e0a5a9083778532d,aarch64:8b433b7639e9b920a37dc098720845aa6cc2a8163547677c88f6031440e2a8d0 state=checked
-ripgrep pin=vito/cezar/lib/tools.list:^rg\|release\| source=gh-release x86_64:54268ab4643c00a290a29b0086066d64b3f56236dd805ec64629a86f9bd29fd0,aarch64:374f1886be881e8e8683d7107278f7af1b6017fda75eb97de71f5783f42b0110 state=checked
+zanity pin=vito/cezar/lib/tools.list:^zanity\|binary\| source=gh-release assets=x86_64:aaa8388e9e70fac5470439c3e3ee777e0f9f62d49b8dbd08e0a5a9083778532d,aarch64:8b433b7639e9b920a37dc098720845aa6cc2a8163547677c88f6031440e2a8d0 state=checked
+ripgrep pin=vito/cezar/lib/tools.list:^rg\|release\| source=gh-release assets=x86_64:54268ab4643c00a290a29b0086066d64b3f56236dd805ec64629a86f9bd29fd0,aarch64:374f1886be881e8e8683d7107278f7af1b6017fda75eb97de71f5783f42b0110 state=checked
 fd pin=vito/cezar/lib/tools.list:^fd\|release\| source=gh-release assets=x86_64:7e2d07fa2b8807642aaec67b7e2972a9fbe4db26fcb340a7372392db42b26694,aarch64:63ea52cb31586e6d98efa2f06d73d542f16c7d0c4af0f07b579aaf9714cf907a constraint=!=10.5.1 reason="pi's find tool records that fd release as broken" upstream=sharkdp/fd#2067 recheck=2027-01-07 state=checked
 gitleaks pin=bin/lib/gitleakspin.sh:^GITLEAKS_VERSION= source=gh-release assets=x86_64:551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb,aarch64:e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080 state=checked
 tree-sitter-parser.h pin=bin/lib/slice/tpl/Dockerfile.tpl:raw.githubusercontent.com/tree-sitter/tree-sitter/ source=gh-release assets=parser.h:a1f6ef161fbaf48a0e10fca90ef5290a062462b307b3898aa562993853b9f80a state=checked
@@ -22,7 +22,7 @@ chrome-headless-shell pin=bin/lib/slice/tpl/Dockerfile.tpl:CHROME_VERSION= sourc
 repowise pin=bin/lib/slice/tpl/Dockerfile.afk.tpl:RW_VERSION= source=unchecked state=checked
 npm pin=bin/lib/npmpin.sh:^NPM_VERSION= source=npm-latest state=checked
 @earendil-works/pi-coding-agent pin=bin/lib/image/pimirrorlib/pkg.sh:pimirror_cli_pkg source=npm-latest state=declared-uncheckable reason="PI_CLI_PKG is computed from the host's installed pi at render time, so the repo holds no version literal to compare"
-pi-web-access pin=.sandcastle/.pi/agent/settings.json:npm:pi-web-access@ source=npm-latest state=checked
+pi-web-access pin=vito/cezar-image/src/cezarimage/cezarimage-pins.mjs:WEB_ACCESS_PKG=pi-web-access@ source=npm-latest state=checked
 @shuhaowu/pi-tps-report pin=.sandcastle/.pi/agent/settings.json:npm:@shuhaowu/pi-tps-report@ source=npm-latest state=checked
 pi-agentsmd pin=.sandcastle/.pi/agent/settings.json:npm:pi-agentsmd@ source=npm-latest state=checked
 pi-context-tools pin=.sandcastle/.pi/agent/settings.json:npm:pi-context-tools@ source=npm-latest state=checked
@@ -37,8 +37,8 @@ node-modules-tree pin=package-lock.json:"packages": source=npm-lock state=declar
 node-base-image pin=bin/lib/slice/tpl/Dockerfile.tpl:^FROM source=unchecked state=image-only reason="the tag floats: the repo records no digest, so a build can move node without any literal moving"
 node-base-image-alpine pin=vito/credential-proxy/image/Dockerfile:^FROM source=unchecked state=image-only reason="the credential-proxy image floats on its own tag and the repo records no digest"
 gh pin=bin/lib/slice/tpl/Dockerfile.tpl:cli.github.com/packages source=gh-release state=checked
-cezar-fork pin=vito/cezar-image/README.md:cezar-fork source=gh-branch state=declared-uncheckable reason="consumed by commit sha at image build (CEZAR_SHA); the repo carries no literal and the branch head is the fork's to move"
-earendil-works/pi pin=docs/agents/triage-labels.md:earendil-works/pi source=gh-branch state=declared-uncheckable reason="upstream of the pi CLI, consumed through its npm package and never as a repository pin"
+cezar-fork pin=vito/scripts/build-image.sh:MigukNamja/cezar-fork source=gh-branch state=declared-uncheckable reason="cloned by branch at image build and its head recorded, so the repo carries no literal and the branch head is the fork's to move"
+earendil-works/pi pin=bin/lib/image/pimirrorlib/pkg.sh:pimirror_cli_version source=gh-branch state=declared-uncheckable reason="upstream of the pi CLI: pimirror reads the version off the host's installed pi and consumes it as an npm package, so the repo holds no git ref"
 bash pin=vito/cezar/lib/tools.list:^bash\|apt\| source=unchecked state=declared-uncheckable reason="unpinned by design: the Debian apt layer is trusted, not version-pinned"
 git pin=vito/cezar/lib/tools.list:^git\|apt\| source=unchecked state=declared-uncheckable reason="unpinned by design: the Debian apt layer is trusted, not version-pinned"
 jq pin=vito/cezar/lib/tools.list:^jq\|apt\| source=unchecked state=declared-uncheckable reason="unpinned by design: the Debian apt layer is trusted, not version-pinned"
