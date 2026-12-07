@@ -137,6 +137,7 @@ RUN command -v repowise >/dev/null \
 
 RUN printf '%s\n' \
       '#!/bin/sh' \
+      'trap "exit 0" TERM' \
       'sleep infinity &' \
       'wait "$!"' \
       > /usr/local/bin/sandcastle-hold.sh; \
@@ -287,4 +288,4 @@ WORKDIR /home/agent
 
 ENTRYPOINT ["/usr/local/bin/sandcastle-entrypoint.sh"]
 CMD ["/usr/local/bin/sandcastle-hold.sh"]
-# render stamp: tpl Dockerfile.tpl sha256:0b3fbaee7f0913ba8bb4f4e0b662ddf1b5383b803530602f772bf9385dabd068 — template changed? run bin/init-repo.sh
+# render stamp: tpl Dockerfile.tpl sha256:e3cf50db588ab7a9158b118bf194d027e68ea284b2322b6dc8e9bf3ddac875b0 — template changed? run bin/init-repo.sh
