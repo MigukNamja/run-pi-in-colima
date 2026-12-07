@@ -59,13 +59,21 @@ function removeQuietly({ docker, names, networks = [] }) {
   for (const network of networks) removeNetwork({ docker, network });
 }
 
+const noWait = () => {};
+
+function requestTeardown({ docker, names, networks }) {
+  const gone = removeContainers({ docker, names, timeoutMs: 0 });
+  for (const network of networks) removeNetwork({ docker, network, sleep: noWait });
+  if (!gone) process.stderr.write(`vito: ${names.join(", ")} may still be going: docker was asked to remove them, and this handler is not waiting for them\n`);
+}
+
 function armSignalCleanup({ docker, names, networks }) {
   let done = false;
   const handler = (sig) => {
     if (done) return;
     done = true;
     disarm();
-    removeQuietly({ docker, names, networks });
+    requestTeardown({ docker, names, networks });
     if (typeof sig === "string" && process.listenerCount(sig) === 0) process.kill(process.pid, sig);
   };
   const disarm = () => CLEANUP_SIGNALS.forEach((sig) => process.removeListener(sig, handler));

@@ -4,64 +4,10 @@ import { launch } from "../../src/cezarlaunch/cezarlaunch-launch.mjs";
 import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { imageReply, is, inspects, answer } from "../dockerstub.mjs";
+import { is, rig, removals, SHA, binds, isProbe, CIPHER } from "../dockerstub.mjs";
 import { imageTag } from "../../src/cezarlaunch/cezarlaunch-image.mjs";
+import { TEARDOWN_MAX_WAIT_MS } from "../../../credential-proxy/src/vitoproxy/vitoproxy-teardown.mjs";
 
-const SHA = "c".repeat(40);
-const CIPHER = "ciphertext-body-xyz";
-
-function rules(o) {
-  return [
-    [(a) => a[0] === "image", (a) => imageReply(a, o.label)],
-    [(a) => a[0] === "ps", () => o.leftovers],
-    [(a) => is(a, "network", "ls"), () => o.nets],
-    [(a) => a[0] === "create", () => "cid\n"],
-    [(a) => a[0] === "logs", () => "entry: refusing to start\n"],
-    [(a) => inspects(a, "State.Running"), () => o.running],
-    [(a) => inspects(a, "publish-start"), () => `${o.started}\n`],
-    [(a) => is(a, "network", "inspect"), () => `${o.members}\n`],
-  ];
-}
-
-const isProbe = (a) => a.some((x) => String(x).includes(":/probe"));
-const binds = (args) => args.flatMap((a, i) => (args[i - 1] === "-v" || args[i - 1] === "--mount" ? [a] : []));
-
-const orderTag = (args, probe) => (args[0] !== "run" ? args[0] : probe ? "share" : "export");
-
-function failure(o, args, probe) {
-  if (args[0] === o.failOn && !probe) throw new Error("boom");
-  if (o.failShare && probe) throw new Error("not found");
-  if (o.failOnConnect && is(args, "network", "connect")) throw new Error("connect-boom");
-}
-
-function rig(opts = {}) {
-  const o = { label: SHA, running: "true\n", leftovers: "", nets: "", started: "0", members: "0", ...opts };
-  const table = rules(o);
-  const calls = [];
-  const inputs = [];
-  const order = [];
-  const docker = (args, extra = {}) => {
-    calls.push(args);
-    inputs.push(extra.input);
-    const probe = isProbe(args);
-    order.push(orderTag(args, probe));
-    if (args[0] === "attach" && o.onAttach) o.onAttach();
-    failure(o, args, probe);
-    return answer(table, args);
-  };
-  const withProxyCa = async (opts, fn) => {
-    order.push("proxy-up");
-    try {
-      return await fn({ network: "vito-net-r1", env: { HTTPS_PROXY: "http://vitoproxy:3128", NODE_EXTRA_CA_CERTS: "/ca/ca.crt" }, sandboxMount: "/tmp/ca:/ca:ro" });
-    } finally {
-      order.push("proxy-down");
-    }
-  };
-  const readdir = () => ["workspace.json", ".keychain-account"];
-  const readFile = () => CIPHER;
-  const run = (extra = {}) => launch({ platform: "darwin", inSandbox: false, sha: SHA, argv: [], runId: "r1", docker, withProxyCa, proxyOptions: {}, home: "/Users/m", fs: { mkdirSync() {}, writeFileSync() {}, rmSync() {} }, readdir, readFile, ...extra });
-  return { calls, inputs, order, run };
-}
 
 test("the cockpit joins the run's proxy network with the CA read-only and the export variable set", async () => {
   const r = rig();
@@ -274,6 +220,36 @@ test("a signal while attached removes only the publish network, never the run ne
     await r.run();
     assert.deepEqual(seen, ["vito-pub-r1"], sig);
   }
+});
+
+const captureStderr = async (fn) => {
+  const lines = [];
+  const real = process.stderr.write.bind(process.stderr);
+  process.stderr.write = (chunk) => { lines.push(String(chunk)); return true; };
+  try { return await fn(lines); } finally { process.stderr.write = real; }
+};
+
+test("a signal handler asks docker to remove and returns without waiting out the teardown budget", async () => {
+  let waitedMs = -1;
+  const r = rig({ stuck: "vito-cezar-r1", onAttach: () => {
+    const started = process.hrtime.bigint();
+    process.emit("SIGINT");
+    waitedMs = Number(process.hrtime.bigint() - started) / 1e6;
+  } });
+  await captureStderr(async (lines) => {
+    await r.run();
+    assert.ok(waitedMs >= 0 && waitedMs < TEARDOWN_MAX_WAIT_MS / 10, `the handler blocked for ${waitedMs}ms`);
+    assert.ok(lines.join("").includes("not waiting for them"), lines.join(""));
+  });
+  assert.equal(removals(r.calls, "vito-cezar-r1"), 1);
+});
+
+test("the handler disarms before it asks docker, so a second interrupt meets the default disposition and not a spent one", async () => {
+  let armed = -1;
+  const r = rig({ stuck: "vito-cezar-r1", onStuck: () => { armed = process.listenerCount("SIGINT"); }, onAttach: () => process.emit("SIGINT") });
+  await captureStderr(async () => { await r.run(); });
+  assert.equal(armed, 0);
+  assert.equal(removals(r.calls, "vito-cezar-r1"), 1);
 });
 
 test("an unshared repos dir refuses the launch with the colima fix, before the export and the proxy", async () => {
