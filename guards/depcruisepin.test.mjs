@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const PINNED = "18.8.0";
+const PINNED = "18.9.0";
 const read = (rel) => readFileSync(join(ROOT, rel), "utf8");
 
 test("#916 dependency-cruiser is pinned to the exact version in package.json", () => {
