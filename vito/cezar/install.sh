@@ -35,9 +35,9 @@ done
 . "$VITO_ROOT/bin/lib/repowisepin.sh"
 . "$VITO_ROOT/bin/lib/zanitynotice.sh"
 . "$HERE/lib/report.sh"
+. "$HERE/lib/tools.sh"
 . "$HERE/lib/probes.sh"
 . "$HERE/lib/scripts.sh"
-. "$HERE/lib/tools.sh"
 . "$HERE/lib/setup.sh"
 
 export PATH="${CEZAR_BIN_DIR:-$HOME/.local/bin}:$PATH"

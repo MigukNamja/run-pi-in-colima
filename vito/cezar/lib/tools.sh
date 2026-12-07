@@ -6,15 +6,20 @@ sha256_of() {
   fi
 }
 
-tool_has() {
-  command -v "$1" >/dev/null 2>&1 || return 1
-  local out field
-  out="$("$1" "${3:---version}" 2>&1)"
-  read -ra field <<<"${out//[[:space:]]/ }"
+version_reports() {
+  local field
+  read -ra field <<<"${2//[[:space:]]/ }"
   for field in "${field[@]}"; do
-    [ "$field" = "$2" ] && return 0
+    if [ "$field" = "$1" ]; then return 0; fi
   done
   return 1
+}
+
+tool_has() {
+  command -v "$1" >/dev/null 2>&1 || return 1
+  local out
+  out="$("$1" "${3:---version}" 2>&1)"
+  version_reports "$2" "$out"
 }
 
 TOOLS_LIST="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/tools.list"

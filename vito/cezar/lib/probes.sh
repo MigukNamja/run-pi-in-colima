@@ -7,15 +7,11 @@ need_cmd() {
 }
 
 check_pinned() {
-  local name="$1" pin="$2" out first field matched=
+  local name="$1" pin="$2" out first
   need_cmd "$name" "pin $pin" || return 0
   out="$("$name" "${3:---version}" 2>&1)"
   first="${out%%$'\n'*}"
-  read -ra field <<<"${out//[[:space:]]/ }"
-  for field in "${field[@]}"; do
-    if [ "$field" = "$pin" ]; then matched=yes; break; fi
-  done
-  if [ -n "$matched" ]; then
+  if version_reports "$pin" "$out"; then
     rep ok "$name" "$first (pin $pin)"
   else
     rep missing "$name" "got '$first', pin $pin"
