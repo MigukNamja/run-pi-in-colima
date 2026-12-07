@@ -49,14 +49,13 @@ function withTempRepo(fn) {
   mkdirSync(join(dir, "bin", "lib", "slice", "tpl"), { recursive: true });
   cpTree(join(ROOT, "bin", "lib", "repowisepin.sh"), join(dir, "bin", "lib", "repowisepin.sh"));
   cpTree(join(ROOT, "bin", "lib", "slice", "tpl", "Dockerfile.afk.tpl"), join(dir, "bin", "lib", "slice", "tpl", "Dockerfile.afk.tpl"));
-  for (const sibling of ["domains.mjs", "suite-guard.mjs", "suite-stalldump.cjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "deps-satisfied.mjs", "egress-deny.mjs", "assertions-gate.mjs", "docscopegate.mjs", "agentsbudgetgate.mjs", "agents-budget.json", "assertions-vetted.json", "assertions-allowlist.json"]) {
+  for (const sibling of ["domains.mjs", "suite-guard.mjs", "suite-stalldump.cjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "deps-satisfied.mjs", "assertions-gate.mjs", "docscopegate.mjs", "agentsbudgetgate.mjs", "agents-budget.json", "assertions-vetted.json", "assertions-allowlist.json"]) {
     cpTree(join(ROOT, ".github", "scripts", sibling), join(dir, ".github", "scripts", sibling));
   }
   writeFileSync(join(dir, ".github", "scripts", "doc-scope.json"), JSON.stringify({ paths: ["AGENTS.md"], adrCitations: 1000000 }));
   writeFileSync(join(dir, "AGENTS.md"), "fixture\n");
   cpTree(join(ROOT, ".github", "scripts", "assertionslib"), join(dir, ".github", "scripts", "assertionslib"), { recursive: true });
   cpTree(join(ROOT, ".github", "scripts", "domainslib"), join(dir, ".github", "scripts", "domainslib"), { recursive: true });
-  cpTree(join(ROOT, ".github", "scripts", "egresslib"), join(dir, ".github", "scripts", "egresslib"), { recursive: true });
   cpTree(join(ROOT, ".github", "scripts", "verifylocallib"), join(dir, ".github", "scripts", "verifylocallib"), { recursive: true }); cpTree(join(ROOT, ".github", "scripts", "suite-tmpdir.mjs"), join(dir, ".github", "scripts", "suite-tmpdir.mjs"));
   mkdirSync(join(dir, "harness", "lib"), { recursive: true });
   cpTree(join(ROOT, "harness", "lib", "netguard.cjs"), join(dir, "harness", "lib", "netguard.cjs"));

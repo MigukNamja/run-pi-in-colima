@@ -1,8 +1,7 @@
 /**
  * Seam: .github/scripts/test/verifylocal-suitehost.test.mjs — the suite step's host contract: a bash
  * reporting 3.2 skips loudly with the install line (FAIL under --strict), 5.2 runs the
- * suite to green (#559), and a failing hint under the active egress deny names the deny
- * beside its install line (#568).
+ * suite to green (#559).
  */
 
 import { test } from "node:test";
@@ -94,29 +93,5 @@ test("#559: a suite host whose bash reports 5.2 runs the suite to green", () => 
     assert.match(r.stdout, /PASS suite/);
     assert.match(r.out, /PASS app/);
     assert.match(r.out, /1 passed, 0 failed, 0 skipped/);
-  });
-});
-
-test("#568: a failing hint under the active egress deny names the deny beside the install line — the refusal names the mechanism", () => {
-  withTempRepo((dir, g, script) => {
-    writeFileSync(
-      join(dir, "domains.json"),
-      JSON.stringify({
-        version: 1,
-        domains: [
-          { name: "app", paths: ["app.mjs"], suite: [], contracts: [], requires: [{ path: "vendor/tool/node_modules", hint: "exit 7" }] },
-        ],
-      }),
-    );
-    g("add", "-A");
-    g("commit", "-q", "-m", "declare a dependency that cannot provision");
-    const denied = run(["--only", "deps", "--strict"], { cwd: dir, script, env: { VERIFY_BASE: "main", RPI_EGRESS_DENIED_NS: "docker" } });
-    assert.equal(denied.status, 1, denied.out);
-    assert.match(denied.stdout, /FAIL deps — the step cannot run here: install exit 7/);
-    assert.match(denied.stdout, /the egress deny is active \(docker\)/);
-    assert.match(denied.stdout, /provisioning cannot download inside the denied phase; run the install outside the denied phase, then re-run the gate/);
-    const open = run(["--only", "deps", "--strict"], { cwd: dir, script, env: { VERIFY_BASE: "main" }, dropEnv: ["RPI_EGRESS_DENIED_NS"] });
-    assert.equal(open.status, 1, open.out);
-    assert.doesNotMatch(open.stdout, /egress deny is active/, "without the marker the install line stands alone — the fixture drops the marker rather than inheriting the one an active deny wrap forces into the whole suite (#613)");
   });
 });

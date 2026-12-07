@@ -54,6 +54,7 @@ Lead with a **plain-language framing** before any options: name the situation in
 
 - Never bypass the gate: benign findings get a scoped `[[allowlists]]` entry in `.gitleaks.toml`, a restored comment an allowlist entry. Manual terminal commits are exempt **by design**.
 - Never add runpath back (`guards/norunpath.test.mjs`).
+- The egress deny (unshare and docker rungs) was removed on purpose; never add a kernel network-closure layer back; the in-process guard (`harness/lib/netguard.cjs`) is the test phase's closure (`guards/noegressdeny.test.mjs`, #1472).
 - Never write code comments: the why goes in the commit message, vocabulary in `GLOSSARY.md`.
 - No decision records exist; behaviour is described by code and tests, the `why` by commit messages, vocabulary by `GLOSSARY.md`, enforcement by `docs/architecture/gates.md`.
 

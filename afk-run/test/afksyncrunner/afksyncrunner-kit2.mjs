@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { endOfRunSync } from "../../src/afksync.mjs";
 import { ROOT, BRANCH, fixture, REAL_GIT } from "./afksyncrunner-kit.mjs";
@@ -97,47 +96,4 @@ export function requiresFixture(requiresByDomain) {
   h.git(["add", "domains.json", ".github/scripts/verify-local.sh", ".github/scripts/verifylocallib"]);
   h.git(["commit", "-q", "-m", "declare dependencies"]);
   return h;
-}
-
-export const EGRESS_STUB_PLAN = {
-  mode: "docker",
-  mechanism: "docker",
-  image: "sandcastle:run-pi-in-colima-afk",
-  root: "/repo",
-  cwd: "/repo/tmp/wt",
-  aliasMount: true,
-  workdir: "/home/agent/workspace",
-  extraMount: null,
-  shadows: [],
-  containerName: "sandcastle-egress-9-ab",
-  probe: {},
-};
-
-export function writeEgressStub(dir, planJson) {
-  mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
-  writeFileSync(
-    join(dir, ".github", "scripts", "egress-deny.mjs"),
-    [
-      "import { appendFileSync } from 'node:fs';",
-      "import { execFileSync } from 'node:child_process';",
-      `const trace = ${JSON.stringify(join(dir, "egress-trace.jsonl"))};`,
-      `const plan = ${JSON.stringify(planJson)};`,
-      "if (process.argv[2] === 'plan') { process.stdout.write(JSON.stringify(plan) + '\\n'); process.exit(0); }",
-      "if (process.argv[2] === 'exec' && process.argv.includes('rev-parse')) { process.stdout.write(execFileSync('git', ['rev-parse', 'HEAD^{tree}'], { encoding: 'utf8' })); process.exit(0); }",
-      "if (process.argv[2] === 'exec') { appendFileSync(trace, JSON.stringify(process.argv.slice(2)) + '\\n'); process.exit(0); }",
-      "process.exit(2);",
-      "",
-    ].join("\n"),
-  );
-}
-
-export function egressProbeFixture(scriptBody = null) {
-  const dir = mkdtempSync(join(tmpdir(), "egress-probe-"));
-  const wt = join(dir, "tmp", "afk-reconcile-652-probe");
-  mkdirSync(wt, { recursive: true });
-  if (scriptBody != null) {
-    mkdirSync(join(wt, ".github", "scripts"), { recursive: true });
-    writeFileSync(join(wt, ".github", "scripts", "egress-deny.mjs"), scriptBody);
-  }
-  return { dir, wt, done: () => rmSync(dir, { recursive: true, force: true }) };
 }

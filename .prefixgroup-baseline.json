@@ -1,6 +1,5 @@
 {
   "entries": [
-    ".github/scripts/test/noegress",
     ".github/scripts/test/verifylocal",
     "bin/lib/test/envcheck",
     "bin/lib/test/gitleakspin",

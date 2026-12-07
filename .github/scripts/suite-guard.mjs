@@ -10,7 +10,7 @@
  * the reporters strip so the #535 TAP pins stay green. A deadline kill reports
  * failureType testTimeoutFailure and `# cancelled` with `# fail 0` — the `not ok`
  * line still reds suite-log-verdict.sh. Pins: .github/scripts/test/suiteguard.test.mjs,
- * test/noegress.test.mjs.
+ * test/netguard.test.mjs.
  */
 import { spawn } from "node:child_process";
 import { realpathSync } from "node:fs";

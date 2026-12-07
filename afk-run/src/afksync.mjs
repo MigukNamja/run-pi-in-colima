@@ -7,7 +7,6 @@ export { domainStatusRows, domainStatusTable } from "./afksync/afksync-domains.m
 export { defaultShapeGate } from "./afksync/afksync-shape.mjs";
 export { defaultImageOwnershipGate } from "./afksync/afksync-imageown.mjs";
 export { reconcileSubject, MAX_REDS_SHOWN, failingTestsFrom, printRefusal, nonFfRepair } from "./afksync/afksync-refusal.mjs";
-export { readEgressDenyPlan } from "./afksync/afksync-egress.mjs";
 export { coverageCapturePaths, pruneCoverageCapturesBestEffort } from "./afksync/afksync-capturefiles.mjs";
 export { defaultCoverageGate, coverageVerdictRefusal } from "./afksync/afksync-coveragerefusal.mjs";
 export { tryReadJsonFile, runCoverageGate } from "./afksync/afksync-coveragegate.mjs";

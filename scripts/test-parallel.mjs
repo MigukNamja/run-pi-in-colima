@@ -12,22 +12,8 @@ import { driftRefusal, drift, snapshot } from "../.github/scripts/domainslib/rep
 import { chooseScratch, leakLine, makeSuiteTmp, reapSuiteTmp } from "../.github/scripts/suite-tmpdir.mjs";
 import { withOwner } from "../.github/scripts/suite-owner.mjs";
 import { childEnv, isSupervised, register, superviseOrContinue } from "../.github/scripts/suite-supervise.mjs";
-import { denyChildEnv, denyPlan, droppedKeysLine, unavailableLine, wrapArgv } from "../.github/scripts/egress-deny.mjs";
 import { installRefusal } from "../.github/scripts/suite-installcheck.mjs";
 import { failingFiles, soloRerun, flakyVerdictLine, FLAKY_EXIT } from "../.github/scripts/suite-solo.mjs";
-
-let denyMemo = null;
-let denyAnnounced = false;
-const suiteDenyPlan = () => {
-  if (!denyMemo) denyMemo = denyPlan();
-  if (!denyAnnounced) {
-    denyAnnounced = true;
-    if (denyMemo.mode === "none") process.stderr.write(`${unavailableLine(denyMemo)}\n`);
-    const dropped = droppedKeysLine(denyMemo);
-    if (dropped) process.stderr.write(`${dropped}\n`);
-  }
-  return denyMemo;
-};
 
 const WATCHDOG_MS = 900000;
 
@@ -113,9 +99,8 @@ const runShard = (g, name) => {
   delete env.NODE_TEST_CONTEXT;
   delete env.NODE_V8_COVERAGE;
   env.NODE_OPTIONS = withOwner(withFileTrace(guardNodeOptions((env.NODE_OPTIONS || "").replace(NODE_OPTIONS_REPORTER_RE, "").trim()), telemetry));
-  const plan = suiteDenyPlan();
-  const wrapped = wrapArgv([process.execPath, "--test", deadlineFlag(), `--test-concurrency=${shardConcurrency}`, ...(telemetry ? reporterArgs(telemetry, name) : ["--test-reporter=tap"]), ...extra.filter((a) => a !== "--test-reporter=tap"), ...g], plan, env);
-  return spawn(wrapped[0], wrapped.slice(1), { stdio: ["ignore", "pipe", "pipe"], env: denyChildEnv(plan, env) });
+  const argv = [process.execPath, "--test", deadlineFlag(), `--test-concurrency=${shardConcurrency}`, ...(telemetry ? reporterArgs(telemetry, name) : ["--test-reporter=tap"]), ...extra.filter((a) => a !== "--test-reporter=tap"), ...g];
+  return spawn(argv[0], argv.slice(1), { stdio: ["ignore", "pipe", "pipe"], env });
 };
 
 const driftBefore = snapshot(process.cwd());
