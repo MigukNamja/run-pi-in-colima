@@ -70,14 +70,14 @@ A refused read, a payload that is not a list, or a failed tracker write exits `1
 
 **"Zero alerts" and "cannot see alerts" look alike on this endpoint**, and telling them apart is the failure this check exists to fix. What is *proven* is that the script refuses loudly rather than reading a refusal as a clean tree: the alert list unreadable (a 403 from the proxy or GitHub, an unreadable payload) exits `1`, and an alert read that 404s is unknown, never settled, so no ticket closes on it.
 
-What is *not* proven is that this repo's `[]` is complete. On 2026-12-07 the REST list and the GraphQL `vulnerabilityAlerts` count both read zero with `hasVulnerabilityAlertsEnabled: true` and the dependency graph readable — **consistent with a clean tree, not proof of one**: both reads came from the same token against the same backend, and no known-non-empty alert list was ever returned by it as a positive control. Read all three before believing a zero:
+On 2026-12-07 the REST list and the GraphQL `vulnerabilityAlerts` count both read zero with `hasVulnerabilityAlertsEnabled: true`, and a human reading the repository's Security → Dependabot tab confirmed Open 0 / Closed 0 with "Dependency files checked yesterday". Those three agreeing is what makes the zero trustworthy — and the tab is the load-bearing one, because the two API reads came from the same token against the same backend and would agree on a wrong answer. No known-non-empty alert list was ever returned by this token as a positive control, so **do not treat the two API reads alone as proof**: when a zero matters, read the tab.
 
 ```
 gh api 'repos/OWNER/REPO/dependabot/alerts?state=all&per_page=100'
 gh api graphql -f query='{ repository(owner:"OWNER", name:"REPO") { hasVulnerabilityAlertsEnabled vulnerabilityAlerts(first:1){ totalCount } } }'
 ```
 
-…or have a human open the repository's Security → Dependabot tab, which is the only reading independent of the token. Dependabot alerts also pause on repositories GitHub considers inactive (a 2026-11-10 changelog, rolling out from 2026-12-08), another way a quiet endpoint is not a clean one.
+Dependabot alerts also pause on repositories GitHub considers inactive (a 2026-11-10 changelog, rolling out from 2026-12-08), another way a quiet endpoint is not a clean one.
 
 ## Pull requests as a triage surface
 
