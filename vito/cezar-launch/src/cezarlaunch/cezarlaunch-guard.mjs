@@ -1,7 +1,7 @@
 import { dirname, join } from "node:path";
 import * as nodeFs from "node:fs";
 import { SHA_LABEL, SOURCES_LABEL } from "../../../cezar-image/src/cezarimage/cezarimage-shared.mjs";
-import { imageRoot, imageTag } from "./cezarlaunch-image.mjs";
+import { imageTag } from "./cezarlaunch-image.mjs";
 import { cloneDir } from "./cezarlaunch-clone.mjs";
 import { PROXY_IMAGE, PROXY_SOURCES_LABEL, proxyBuildArgs, proxySourcesDigest } from "./cezarlaunch-inputs.mjs";
 import { sourcesDigest } from "../../../cezar-image/src/cezarimage/cezarimage-sources.mjs";
@@ -72,7 +72,7 @@ function describeStale({ have, haveSources, sha, sources }) {
   return `sources ${haveSources || "unlabelled"} -> ${sources}`;
 }
 
-export function ensureImage({ docker, sha, tree, build, sources = sourcesDigest({ root: imageRoot() }), log = () => {} }) {
+export function ensureImage({ docker, sha, tree, build, sources = sourcesDigest(), log = () => {} }) {
   const tag = imageTag(sha);
   const have = imageLabel({ docker, tag });
   const haveSources = have === sha ? imageLabel({ docker, tag, label: SOURCES_LABEL }) : "";

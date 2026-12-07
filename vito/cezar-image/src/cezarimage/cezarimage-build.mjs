@@ -9,7 +9,12 @@ import { sourcesDigest } from "./cezarimage-sources.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const IMAGE_ROOT = dirname(dirname(HERE));
 const REPO_ROOT = dirname(dirname(IMAGE_ROOT));
-const IMAGE_TOOLS = [
+
+export const contextCopies = () => [
+  ["vito/cezar-image/Dockerfile", "Dockerfile"],
+  ["vito/cezar-image/src/cezarimage/cezarimage-entry.mjs", "src/cezarimage/cezarimage-entry.mjs"],
+  ["vito/cezar-image/src/cezarimage/cezarimage-forward.mjs", "src/cezarimage/cezarimage-forward.mjs"],
+  ["vito/cezar-image/src/cezarimage/cezarimage-shared.mjs", "src/cezarimage/cezarimage-shared.mjs"],
   ["vito/cezar/image-install.sh", "image/image-install.sh"],
   ["vito/cezar/lib/tools.sh", "image/lib/tools.sh"],
   ["vito/cezar/lib/release.sh", "image/lib/release.sh"],
@@ -23,16 +28,9 @@ export function prepareContext({ tree, sha, git, run, makeDir = () => mkdtempSyn
   requireCleanTree({ head, porcelain, sha });
   const dir = makeDir();
   mkdirSync(join(dir, "cezar"), { recursive: true });
-  mkdirSync(join(dir, "src", "cezarimage"), { recursive: true });
-  mkdirSync(join(dir, "image", "lib"), { recursive: true });
+  for (const [, dst] of contextCopies()) mkdirSync(dirname(join(dir, dst)), { recursive: true });
   run("sh", ["-c", `git -C "$1" archive "$2" | tar -x -C "$3"`, "sh", tree, sha, join(dir, "cezar")]);
-  copyFileSync(join(IMAGE_ROOT, "Dockerfile"), join(dir, "Dockerfile"));
-  for (const f of ["cezarimage-entry.mjs", "cezarimage-forward.mjs", "cezarimage-shared.mjs"]) {
-    copyFileSync(join(HERE, f), join(dir, "src", "cezarimage", f));
-  }
-  for (const [src, dst] of IMAGE_TOOLS) {
-    copyFileSync(join(REPO_ROOT, src), join(dir, dst));
-  }
+  for (const [src, dst] of contextCopies()) copyFileSync(join(REPO_ROOT, src), join(dir, dst));
   return dir;
 }
 
@@ -41,7 +39,7 @@ export function buildImage({ tree, sha, tag, docker, git, run, makeDir, pins }) 
   readTools({ repoRoot: REPO_ROOT });
   const dir = prepareContext({ tree, sha, git, run, makeDir });
   try {
-    const args = buildArgs({ sha, contextDir: dir, tag, pins: resolved, sources: sourcesDigest({ root: dir }) });
+    const args = buildArgs({ sha, contextDir: dir, tag, pins: resolved, sources: sourcesDigest() });
     docker(args);
     return { args, contextDir: dir };
   } finally {
