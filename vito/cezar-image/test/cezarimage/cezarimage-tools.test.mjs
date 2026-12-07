@@ -48,8 +48,8 @@ test("the release rows pin the versions the cockpit trusts", () => {
   const by = Object.fromEntries(tools.map((r) => [r.name, r]));
   assert.equal(by.rg.version, "16.0.0");
   assert.equal(by.rg.tag, "16.0.0");
-  assert.equal(by.fd.version, "10.5.0");
-  assert.equal(by.fd.tag, "v10.5.0");
+  assert.equal(by.fd.version, "10.5.2");
+  assert.equal(by.fd.tag, "v10.5.2");
 });
 
 test("the single-file rows pin the release digests GitHub publishes for the asset", () => {

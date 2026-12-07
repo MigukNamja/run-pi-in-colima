@@ -23,6 +23,7 @@ export const PINS = {
   repowise: /^ARG RW_VERSION=(\S+)$/m.exec(read("bin/lib/slice/tpl/Dockerfile.afk.tpl"))[1],
   rg: /^rg\|release\|([^|]+)\|/m.exec(read("vito/cezar/lib/tools.list"))[1],
   zanity: /^zanity\|binary\|([^|]+)\|/m.exec(read("vito/cezar/lib/tools.list"))[1],
+  fd: /^fd\|release\|([^|]+)\|/m.exec(read("vito/cezar/lib/tools.list"))[1],
   node: /^FROM node:(\d+)/m.exec(read("bin/lib/slice/tpl/Dockerfile.afk.tpl"))[1],
 };
 
@@ -53,7 +54,7 @@ export function makeFixture() {
   stub(bin, "repowise", `echo "repowise, version ${PINS.repowise}"`);
   stub(bin, "gh", 'echo "gh version 0"');
   stub(bin, "rg", `echo "ripgrep ${PINS.rg}"`);
-  stub(bin, "fd", 'echo "fd 10.5.0"');
+  stub(bin, "fd", `echo "fd ${PINS.fd}"`);
   stub(bin, "zanity", `echo "zanity ${PINS.zanity}"`);
   stub(bin, "pi", 'echo "0.0.0"');
   stub(bin, "dpkg-query", 'echo "install ok installed"');
