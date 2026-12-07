@@ -108,7 +108,7 @@ The domain table:
 
 | Domain | Paths it owns | Contracts it publishes → consumers |
 |--------|---------------|-----------------------------------|
-| `host` | `bin/`, `scripts/`, `test/`, `harness/`, `guards/`, `payload/`, `.sandcastle/`, `.pi/`, `AGENTS.md`, `GLOSSARY.md`, `README.md`, `push.config.sh`, `.dockerignore`, `.gitignore`, `zanity.toml` | none — the host consumes every service contract |
+| `host` | `bin/`, `scripts/`, `test/`, `harness/`, `guards/`, `payload/`, `.sandcastle/`, `.pi/`, `AGENTS.md`, `GLOSSARY.md`, `README.md`, `push.config.sh`, `.dockerignore`, `.gitignore`, `zanity.toml`, `deps.list` | none — the host consumes every service contract |
 | `comment-gate` | `comment-gate/` | `comment-gate/README.md` → `host` |
 | `scanners` | `scanners/` | `scanners/README.md` → `host` |
 | `credential-proxy` | `credential-proxy/` | `credential-proxy/README.md` → `host` |

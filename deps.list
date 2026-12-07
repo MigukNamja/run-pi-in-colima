@@ -1,0 +1,58 @@
+# deps.list — the index over every dependency this repo carries (#1444).
+#
+# One row per dependency. The first field is the dependency name; the rest are
+# key=value fields, values quoted when they carry a space. The fields are
+# pin, source, assets, constraint, reason, upstream, recheck, state; their
+# meanings are in GLOSSARY.md under "dependency manifest".
+#
+# pin is a locator, never a copy of the pin: <path>:<line> or <path>:<regex>,
+# a digits-only suffix being a line number and anything else a regex matched
+# against that file's text. A row whose locator resolves to nothing is a
+# failure, not a skip. This file changes no build behaviour; the suite that
+# judges it is guards/depsmanifest.test.mjs.
+
+zanity pin=vito/cezar/lib/tools.list:^zanity\|binary\| source=gh-release assets=x86_64:30f1eff4b3ee0fba1d41b16441f619c7d1a44dcfc6c73adb22f3aa07d4b3ef68,aarch64:3b2c0cc55710546d3fcc943f0e21334cfab7c64d46903d01c8cd6b04d42e5e0e state=checked
+ripgrep pin=vito/cezar/lib/tools.list:^rg\|release\| source=gh-release assets=x86_64:33e15bcf1624b25cdd2a55813a47a2f95dbe126268203e76aa6a585d1e7b149c,aarch64:800b1e7206afe799dfb5a6901f23147cfaabe0e52210538100f61e86e1740915 state=checked
+fd pin=vito/cezar/lib/tools.list:^fd\|release\| source=gh-release assets=x86_64:7e2d07fa2b8807642aaec67b7e2972a9fbe4db26fcb340a7372392db42b26694,aarch64:63ea52cb31586e6d98efa2f06d73d542f16c7d0c4af0f07b579aaf9714cf907a constraint=!=10.5.1 reason="pi's find tool records that fd release as broken" upstream=sharkdp/fd#2067 recheck=2027-01-07 state=checked
+gitleaks pin=bin/lib/gitleakspin.sh:^GITLEAKS_VERSION= source=gh-release assets=x86_64:551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb,aarch64:e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080 state=checked
+tree-sitter-parser.h pin=bin/lib/slice/tpl/Dockerfile.tpl:raw.githubusercontent.com/tree-sitter/tree-sitter/ source=gh-release assets=parser.h:a1f6ef161fbaf48a0e10fca90ef5290a062462b307b3898aa562993853b9f80a state=checked
+tmux pin=bin/lib/slice/tpl/Dockerfile.tpl:TMUX_VER= source=gh-release assets=tarball:e79c699c7e949dccd0a4a125e17b8d1261e311b16979dbc8eb34542f3966d82e state=checked
+uv pin=bin/lib/slice/tpl/Dockerfile.tpl:astral-sh/uv source=gh-release state=checked
+chrome-headless-shell pin=bin/lib/slice/tpl/Dockerfile.tpl:CHROME_VERSION= source=unchecked assets=x86_64:77a6442fd3c8acd3bef9e1067fc26f5ef464277d22f0e8cb58dc3e4077a3e458,aarch64:e1262e9f4f244c441dcb54aa0e9abe4cf7b266ab02dc666fd975bd55aba9b3dc state=checked
+repowise pin=bin/lib/slice/tpl/Dockerfile.afk.tpl:RW_VERSION= source=unchecked state=checked
+npm pin=bin/lib/npmpin.sh:^NPM_VERSION= source=npm-latest state=checked
+@earendil-works/pi-coding-agent pin=bin/lib/image/pimirrorlib/pkg.sh:pimirror_cli_pkg source=npm-latest state=declared-uncheckable reason="PI_CLI_PKG is computed from the host's installed pi at render time, so the repo holds no version literal to compare"
+pi-web-access pin=.sandcastle/.pi/agent/settings.json:npm:pi-web-access@ source=npm-latest state=checked
+@shuhaowu/pi-tps-report pin=.sandcastle/.pi/agent/settings.json:npm:@shuhaowu/pi-tps-report@ source=npm-latest state=checked
+pi-agentsmd pin=.sandcastle/.pi/agent/settings.json:npm:pi-agentsmd@ source=npm-latest state=checked
+pi-context-tools pin=.sandcastle/.pi/agent/settings.json:npm:pi-context-tools@ source=npm-latest state=checked
+playwright pin=bin/lib/slice/tpl/Dockerfile.tpl:PW_VERSION= source=npm-latest state=checked
+@ai-hero/sandcastle pin=package.json:34 source=npm-lock state=checked
+dependency-cruiser pin=package.json:35 source=npm-lock state=checked
+tsx pin=package.json:36 source=npm-lock state=checked
+typebox pin=package.json:37 source=npm-lock state=checked
+yaml pin=package.json:38 source=npm-lock state=checked
+zod pin=package.json:39 source=npm-lock state=checked
+node-modules-tree pin=package-lock.json:"packages": source=npm-lock state=declared-uncheckable reason="npm resolves the transitive tree; the repo holds the lockfile, not a version to compare against a channel"
+node-base-image pin=bin/lib/slice/tpl/Dockerfile.tpl:^FROM source=unchecked state=image-only reason="the tag floats: the repo records no digest, so a build can move node without any literal moving"
+node-base-image-alpine pin=vito/credential-proxy/image/Dockerfile:^FROM source=unchecked state=image-only reason="the credential-proxy image floats on its own tag and the repo records no digest"
+gh pin=bin/lib/slice/tpl/Dockerfile.tpl:cli.github.com/packages source=gh-release state=checked
+cezar-fork pin=vito/cezar-image/README.md:cezar-fork source=gh-branch state=declared-uncheckable reason="consumed by commit sha at image build (CEZAR_SHA); the repo carries no literal and the branch head is the fork's to move"
+earendil-works/pi pin=docs/agents/triage-labels.md:earendil-works/pi source=gh-branch state=declared-uncheckable reason="upstream of the pi CLI, consumed through its npm package and never as a repository pin"
+bash pin=vito/cezar/lib/tools.list:^bash\|apt\| source=unchecked state=declared-uncheckable reason="unpinned by design: the Debian apt layer is trusted, not version-pinned"
+git pin=vito/cezar/lib/tools.list:^git\|apt\| source=unchecked state=declared-uncheckable reason="unpinned by design: the Debian apt layer is trusted, not version-pinned"
+jq pin=vito/cezar/lib/tools.list:^jq\|apt\| source=unchecked state=declared-uncheckable reason="unpinned by design: the Debian apt layer is trusted, not version-pinned"
+curl pin=vito/cezar/lib/tools.list:^curl\|apt\| source=unchecked state=declared-uncheckable reason="unpinned by design: the Debian apt layer is trusted, not version-pinned"
+ca-certificates pin=vito/cezar/lib/tools.list:^ca-certificates\|apt\| source=unchecked state=declared-uncheckable reason="unpinned by design: the Debian apt layer is trusted, not version-pinned"
+gnupg pin=vito/cezar/lib/tools.list:^gnupg\|apt\| source=unchecked state=declared-uncheckable reason="unpinned by design: the Debian apt layer is trusted, not version-pinned"
+gcc pin=vito/cezar/lib/tools.list:^gcc\|apt\| source=unchecked state=declared-uncheckable reason="unpinned by design: the Debian apt layer is trusted, not version-pinned"
+libc6-dev pin=vito/cezar/lib/tools.list:^libc6-dev\|apt\| source=unchecked state=declared-uncheckable reason="unpinned by design: the Debian apt layer is trusted, not version-pinned"
+python3 pin=vito/cezar/lib/tools.list:^python3\|apt\| source=unchecked state=declared-uncheckable reason="unpinned by design: the Debian apt layer is trusted, not version-pinned"
+python3-dev pin=vito/cezar/lib/tools.list:^python3-dev\|apt\| source=unchecked state=declared-uncheckable reason="unpinned by design: the Debian apt layer is trusted, not version-pinned"
+python3-venv pin=vito/cezar/lib/tools.list:^python3-venv\|apt\| source=unchecked state=declared-uncheckable reason="unpinned by design: the Debian apt layer is trusted, not version-pinned"
+build-essential pin=bin/lib/slice/tpl/Dockerfile.tpl:build-essential source=unchecked state=declared-uncheckable reason="a transient apt build dependency of the tmux source build, unpinned by design"
+libevent-dev pin=bin/lib/slice/tpl/Dockerfile.tpl:libevent-dev source=unchecked state=declared-uncheckable reason="a transient apt build dependency of the tmux source build, unpinned by design"
+libevent-core-2.1-7 pin=bin/lib/slice/tpl/Dockerfile.tpl:libevent-core- source=unchecked state=declared-uncheckable reason="a transient apt build dependency of the tmux source build, unpinned by design"
+libncurses-dev pin=bin/lib/slice/tpl/Dockerfile.tpl:libncurses-dev source=unchecked state=declared-uncheckable reason="a transient apt build dependency of the tmux source build, unpinned by design"
+pkg-config pin=bin/lib/slice/tpl/Dockerfile.tpl:pkg-config source=unchecked state=declared-uncheckable reason="a transient apt build dependency of the tmux source build, unpinned by design"
+byacc pin=bin/lib/slice/tpl/Dockerfile.tpl:byacc source=unchecked state=declared-uncheckable reason="a transient apt build dependency of the tmux source build, unpinned by design"

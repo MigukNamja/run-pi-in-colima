@@ -85,6 +85,7 @@ const FROZEN_TERMS = [
   "declared-red launch (#627)",
   "decorated AFK log",
   "degraded-mode ladder",
+  "dependency manifest (`deps.list`)",
   "deploy-key asset set",
   "deploy-key rotation",
   "domain",
