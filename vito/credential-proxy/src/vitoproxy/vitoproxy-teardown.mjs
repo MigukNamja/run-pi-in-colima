@@ -23,11 +23,19 @@ function isGone(docker, name) {
   return r.error !== undefined || String(r.out ?? "").trim() === "";
 }
 
-export function removeContainers({ docker, names, sleep = realSleep }) {
+export function removeContainers({ docker, names, sleep = realSleep, timeoutMs = GONE_TIMEOUT_MS }) {
   for (const name of names) attempt(docker, ["rm", "-f", name]);
+  let gone = true;
   for (const name of names) {
-    for (let waited = 0; !isGone(docker, name) && waited < GONE_TIMEOUT_MS; waited += GONE_POLL_MS) sleep(GONE_POLL_MS);
+    let missing = false;
+    for (let waited = 0; ; waited += GONE_POLL_MS) {
+      missing = isGone(docker, name);
+      if (missing || waited >= timeoutMs) break;
+      sleep(GONE_POLL_MS);
+    }
+    gone = gone && missing;
   }
+  return gone;
 }
 
 function detachEndpoints(docker, network) {

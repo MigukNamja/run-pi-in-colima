@@ -59,6 +59,14 @@ test("a network that still resists logs exactly one line naming it and the cause
   assert.match(r.logged[0], /vito-net-r1.*active endpoints/);
 });
 
+test("a zero timeout asks docker once and reports the container as not confirmed gone, without sleeping", () => {
+  const r = rig({ stillThere: Infinity });
+  assert.equal(removeContainers({ docker: r.docker, names: ["c"], sleep: r.sleep, timeoutMs: 0 }), false);
+  assert.equal(r.calls.filter((a) => verb(a) === "inspect").length, 1);
+  assert.deepEqual(r.slept, []);
+  assert.equal(removeContainers({ docker: rig({ stillThere: 0 }).docker, names: ["c"], sleep: () => {}, timeoutMs: 0 }), true);
+});
+
 test("the wait is bounded by named constants", () => {
   const r = rig({ stillThere: Infinity });
   removeContainers({ docker: r.docker, names: ["c"], sleep: r.sleep });
