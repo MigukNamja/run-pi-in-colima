@@ -2,8 +2,16 @@ import { generateRunCa, removeRunCa } from "./vitoproxy-ca.mjs";
 import { wantsNpmRoute } from "./vitoproxy-npm.mjs";
 import { NETWORK_ALIAS } from "./vitoproxy-shared.mjs";
 import { startProxy, stopProxy, reapStale, sandboxEnv, sandboxNetwork, CA_DIR } from "./vitoproxy-lifecycle.mjs";
+import { armSignalPolicy } from "../../../../afk-run/src/signalpolicy.mjs";
 
-const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"];
+export const RUN_SIGNAL_POLICY = Object.freeze({
+  signals: Object.freeze(["SIGINT", "SIGTERM", "SIGHUP"]),
+  once: true,
+  disarm: true,
+  deferred: false,
+  reraise: "always",
+  exitCodes: Object.freeze({}),
+});
 
 export async function withProxyCa(options, fn) {
   const { proc = process, baseDir, forbiddenRoots, openssl, days, ...proxyOptions } = options;
@@ -16,9 +24,7 @@ export async function withProxyCa(options, fn) {
     stopProxy(options);
     removeRunCa(ca);
   };
-  const handlers = SIGNALS.map((sig) => [sig, () => { cleanup(); detach(); proc.kill(proc.pid, sig); }]);
-  const detach = () => handlers.forEach(([sig, h]) => proc.removeListener(sig, h));
-  handlers.forEach(([sig, h]) => proc.on(sig, h));
+  const detach = armSignalPolicy({ ...RUN_SIGNAL_POLICY, steps: [cleanup], target: proc });
   try {
     reapStale({ docker: options.docker });
     const handle = startProxy({ ...proxyOptions, caDir: ca.proxyDir, npm });

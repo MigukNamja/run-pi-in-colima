@@ -13,6 +13,7 @@ import {
   resolveStoreDir,
 } from "./proxylifecycle-shared.mjs";
 import { dockerCli, dockerOut, waitUntilRunning } from "./proxylifecycle-docker.mjs";
+import { armSignalPolicy } from "./proxylifecycle-signalpolicy.mjs";
 import { runEgressProbe } from "./proxylifecycle-egress.mjs";
 import { loadStoreWithKeys, resolveToHostFlags } from "./proxylifecycle-store.mjs";
 import { npmClientEnv } from "./proxylifecycle-npm.mjs";
@@ -124,18 +125,20 @@ async function startSidecar(runDocker, { storeDir, store, containerName, network
 }
 
 const HANGUP_EXIT_CODE = 129;
-const hangupTeardown = (teardown) => teardown().catch(() => {}).finally(() => process.exit(HANGUP_EXIT_CODE));
+export const LIFECYCLE_SIGNAL_POLICY = Object.freeze({
+  signals: Object.freeze(["SIGINT", "SIGTERM", "SIGHUP"]),
+  once: "per-signal",
+  disarm: false,
+  deferred: true,
+  reraise: "none",
+  exitCodes: Object.freeze({ SIGHUP: HANGUP_EXIT_CODE }),
+});
 
-function installSignalTeardown(teardown, opts) {
+export function installSignalTeardown(teardown, opts) {
   assert(typeof teardown === "function", "signal handlers drive a teardown function");
   assert(typeof opts === "object" && opts !== null, "signal teardown reads an options object");
   if (opts.noSignalHandlers || process.env.RPI_PROXY_NO_SIGNAL_TEARDOWN) return;
-  for (const sig of ["SIGINT", "SIGTERM"]) {
-    process.on(sig, () => {
-      void teardown();
-    });
-  }
-  process.on("SIGHUP", () => void hangupTeardown(teardown));
+  armSignalPolicy({ ...LIFECYCLE_SIGNAL_POLICY, steps: [teardown] });
 }
 
 function proxyHandle({ store, runId, networkName, containerName, configDir, teardown, github, githubRw, obsidian, egress }) {

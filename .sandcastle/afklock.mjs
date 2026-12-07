@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 import { hostname } from "node:os";
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { armSignalPolicy } from "./signalpolicy.mjs";
 import { Worker } from "node:worker_threads";
 
 const execFileP = promisify(execFileCb);
@@ -201,15 +202,17 @@ export function acquireLock({ lockDir, repoDir, heartbeatMs = HEARTBEAT_MS_DEFAU
   return refusalFromSnapshot(lockSnapshot(lockDir, startedAt.getTime()), staleMs);
 }
 
+export const TRAP_SIGNAL_POLICY = Object.freeze({
+  signals: Object.freeze(["SIGINT", "SIGTERM", "SIGHUP"]),
+  once: true,
+  disarm: false,
+  deferred: false,
+  reraise: "none",
+  exitCodes: Object.freeze({ SIGINT: 130, SIGTERM: 143, SIGHUP: 129 }),
+});
+
 export function installTrapCleanup(release) {
-  process.on("exit", release);
-  const onSignal = (code) => {
-    release();
-    process.exit(code);
-  };
-  process.on("SIGINT", () => onSignal(130));
-  process.on("SIGTERM", () => onSignal(143));
-  process.on("SIGHUP", () => onSignal(129));
+  armSignalPolicy({ ...TRAP_SIGNAL_POLICY, steps: [release], onExit: release });
 }
 
 export async function startupGuard({ repoRoot, lockDir, afksyncPath, heartbeatMs, staleMs } = {}) {
