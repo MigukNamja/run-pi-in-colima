@@ -36,13 +36,16 @@ export function createLogWriter({ path, maxBytes = DEFAULT_MAX_BYTES, keep = DEF
   };
 }
 
+function validPort(port) {
+  return Number.isInteger(port) && port > 0 && port < 65536;
+}
+
 function splitTarget(target) {
-  assert(target.length > 0, "a CONNECT target arrives as a non-empty host:port string");
   const m = /^\[?([^\]]+?)\]?:(\d+)$/.exec(target);
-  const parsed = m ? { host: m[1], port: Number(m[2]) } : null;
-  assert(parsed === null || parsed.host.length > 0, "a parsed CONNECT target names a host");
-  assert(parsed === null || (Number.isInteger(parsed.port) && parsed.port > 0 && parsed.port < 65536), "a parsed CONNECT target names a real TCP port");
-  return parsed;
+  if (!m) return null;
+  const port = Number(m[2]);
+  if (!validPort(port)) return null;
+  return { host: m[1], port };
 }
 
 function record(base, fields) {
@@ -54,8 +57,6 @@ function record(base, fields) {
 }
 
 function handleConnect(log, req, client, head) {
-  assert(typeof req.url === "string", "a CONNECT request carries the target it wants tunneled");
-  assert(req.url.length > 0, "the CONNECT target is a non-empty string");
   const target = splitTarget(req.url);
   if (!target) {
     client.end("HTTP/1.1 400 Bad Request\r\n\r\n");
@@ -95,22 +96,31 @@ function handleConnect(log, req, client, head) {
   client.on("close", () => finish());
 }
 
-function handlePlain(log, req, res) {
+function splitAbsolute(req) {
   let url;
   try {
     url = new URL(req.url);
   } catch {
+    return null;
+  }
+  const port = Number(url.port || 80);
+  if (url.hostname.length === 0 || !validPort(port)) return null;
+  return { url, port };
+}
+
+function handlePlain(log, req, res) {
+  const target = splitAbsolute(req);
+  if (!target) {
     res.writeHead(400).end("absolute-form request target required\n");
     return;
   }
-  const upstreamPort = Number(url.port || 80);
-  assert(url.hostname.length > 0, "a plain proxy request names the host it proxies to");
-  assert(upstreamPort > 0, "a plain proxy request names an upstream port the socket layer accepts");
+  const { url } = target;
+  const upstreamPort = target.port;
   assert(typeof req.method === "string", "a plain proxy request carries the method it forwards");
   assert(req.method.length > 0, "the method it forwards is a non-empty string");
   const stats = { bytesUp: 0, bytesDown: 0, status: "ok" };
   let ip = null;
-  const out = http.request({ host: url.hostname, port: url.port || 80, path: `${url.pathname}${url.search}`, method: req.method, headers: req.headers });
+  const out = http.request({ host: url.hostname, port: upstreamPort, path: `${url.pathname}${url.search}`, method: req.method, headers: req.headers });
   out.on("socket", (s) => s.once("connect", () => (ip = s.remoteAddress)));
   out.on("response", (r) => {
     res.writeHead(r.statusCode, r.headers);
@@ -123,7 +133,7 @@ function handlePlain(log, req, res) {
     res.end();
   });
   req.on("data", (d) => (stats.bytesUp += d.length));
-  res.on("close", () => log(record({ fqdn: url.hostname, ip, port: Number(url.port || 80), proto: "http" }, stats)));
+  res.on("close", () => log(record({ fqdn: url.hostname, ip, port: upstreamPort, proto: "http" }, stats)));
   req.pipe(out);
 }
 

@@ -47,6 +47,25 @@ test("a plain request with a relative target is answered 400, a dead upstream 50
   proxy.closeAllConnections();
 });
 
+test("a malformed CONNECT or absolute-form target is answered 4xx and the proxy still serves a well-formed tunnel", async () => {
+  const proxy = await startEgressProxy({ port: 0, host: "127.0.0.1", logPath: join(tempDir("eg-"), "e.log") });
+  const p = proxy.address().port;
+  for (const target of ["h:0", "h:99999", "h:99999999999999999999"]) {
+    assert.match(await rawExchange(p, `CONNECT ${target} HTTP/1.1\r\n\r\n`), /400 Bad Request/, `CONNECT ${target} is refused as a bad target`);
+    assert.equal(proxy.listening, true, `the proxy is still listening after CONNECT ${target}`);
+  }
+  assert.match(await rawExchange(p, "GET http://h:0/ HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\n"), /400/, "an absolute-form target with a refused port is a bad request");
+  assert.equal(proxy.listening, true, "the proxy is still listening after the absolute-form refusal");
+  const echo = net.createServer((s) => s.end("tunneled\n"));
+  await new Promise((r) => echo.listen(0, "127.0.0.1", r));
+  const got = await rawExchange(p, `CONNECT 127.0.0.1:${echo.address().port} HTTP/1.1\r\n\r\n`);
+  assert.match(got, /200 Connection Established/, "the proxy still tunnels a well-formed CONNECT");
+  assert.match(got, /tunneled/, "the tunnel carries the upstream's bytes");
+  echo.close();
+  proxy.close();
+  proxy.closeAllConnections();
+});
+
 test("a log write failure is reported on stderr and does not throw", () => {
   const write = createLogWriter({ path: join(tempDir("eg-"), "missing", "e.log") });
   const orig = process.stderr.write;
