@@ -55,12 +55,12 @@ test("the release rows pin the versions the cockpit trusts", () => {
 test("the single-file rows pin the release digests GitHub publishes for the asset", () => {
   const [zanity] = byKind("binary");
   assert.equal(zanity.repo, "benomahony/zanity");
-  assert.equal(zanity.version, "0.7.19");
-  assert.equal(zanity.tag, "v0.7.19");
+  assert.equal(zanity.version, "0.7.22");
+  assert.equal(zanity.tag, "v0.7.22");
   assert.equal(zanity.asset, "zanity-linux-{arch}");
   assert.equal(zanity.binpath, "-", "a single-file asset carries nothing to extract");
-  assert.equal(zanity.sha_x64, "30f1eff4b3ee0fba1d41b16441f619c7d1a44dcfc6c73adb22f3aa07d4b3ef68");
-  assert.equal(zanity.sha_arm64, "3b2c0cc55710546d3fcc943f0e21334cfab7c64d46903d01c8cd6b04d42e5e0e");
+  assert.equal(zanity.sha_x64, "aaa8388e9e70fac5470439c3e3ee777e0f9f62d49b8dbd08e0a5a9083778532d");
+  assert.equal(zanity.sha_arm64, "8b433b7639e9b920a37dc098720845aa6cc2a8163547677c88f6031440e2a8d0");
 });
 
 test("a binary row is installed by install_binary and judged by the same census", () => {
