@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { compareVersions, allows, readLatest, judge } from "../../../.github/scripts/dependency-check.mjs";
-import { SCRIPT, baseWorld, calls, cleanUp, envFor, run, sandbox, ticket, writes } from "./dependencycheckharness.mjs";
+import { compareVersions, allows, readLatest, judge, childEnv } from "../../../.github/scripts/dependency-check.mjs";
+import { SCRIPT, baseWorld, calls, cleanUp, envFor, run, sandbox, stubEnv, ticket, writes } from "./dependencycheckharness.mjs";
 
 test("#1445: a GitHub release read decides current or stale, tag prefix and all", () => {
   const dir = sandbox();
@@ -104,6 +105,29 @@ test("#1445: a 403, a proxy refusal, an empty payload and a malformed one are un
       assert.match(r.stdout, /stale pkg-ranged/, `npm: ${label} does not suppress the rows after it`);
     }
   } finally {
+    cleanUp(dir);
+  }
+});
+
+test("#1464: the npm rows carry a writable cache, so a read-only $HOME never blanks them into unreadable", () => {
+  const dir = sandbox();
+  try {
+    const world = baseWorld();
+    world.npm["pkg-exact"] = { body: "1.2.0\n" };
+    const roHome = join(dir, "ro-home");
+    mkdirSync(roHome, { recursive: true });
+    chmodSync(roHome, 0o555);
+    const env = { ...stubEnv(dir), HOME: roHome };
+    delete env.npm_config_cache;
+    const r = run(dir, world, ["--dry-run"], env);
+    assert.equal(r.status, 0, r.verdict);
+    assert.match(r.stdout, /8 row\(s\) — 4 current, 1 stale, 0 in soak, 3 declared uncheckable, 0 unreadable/);
+    assert.match(r.stdout, /stale pkg-exact/, "the npm row is a real read even with $HOME read-only");
+    assert.doesNotMatch(r.stdout, /dependency-check: unreadable/);
+    assert.equal(childEnv({}).npm_config_cache, join(tmpdir(), "dependency-check-npm-cache"), "the checker names the cache it hands npm");
+    assert.equal(childEnv({ npm_config_cache: "/kept" }).npm_config_cache, "/kept", "a cache the environment already set is honored");
+  } finally {
+    chmodSync(join(dir, "ro-home"), 0o755);
     cleanUp(dir);
   }
 });
