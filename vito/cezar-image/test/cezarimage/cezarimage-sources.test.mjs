@@ -1,7 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sourcesDigest, SOURCE_FILES } from "../../src/cezarimage/cezarimage-sources.mjs";
-import { contextCopies } from "../../src/cezarimage/cezarimage-build.mjs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { sourcesDigest, SOURCE_FILES, REPO_ROOT } from "../../src/cezarimage/cezarimage-sources.mjs";
+import { contextCopies, prepareContext } from "../../src/cezarimage/cezarimage-build.mjs";
 
 const files = (over = {}) => Object.fromEntries(SOURCE_FILES.map((n) => [n, over[n] ?? `contents of ${n}`]));
 const digest = (over) => sourcesDigest({ root: "/r", read: (p) => files(over)[String(p).replace("/r/", "")] });
@@ -30,3 +33,20 @@ test("the tools manifest is an image input, so a pin bump invalidates the image"
 test("the default digest reads the real tree, so a tracked source that goes missing is an error, never a blank", () => {
   assert.match(sourcesDigest(), /^[0-9a-f]{16}$/);
 });
+
+test("the build context carries exactly the tracked files, byte for byte, so the stamped label is the launcher's digest", () => {
+  const dir = prepareContext({ tree: "/t", sha: "c".repeat(40), git: (d, a) => (a[0] === "rev-parse" ? "c".repeat(40) : ""), run: () => "", makeDir: () => mkdtempSync(join(tmpdir(), "sources-ctx-")) });
+  try {
+    const present = contextFiles(dir).sort();
+    assert.deepEqual(present, contextCopies().map(([, dst]) => dst).sort());
+    for (const [src, dst] of contextCopies()) assert.equal(readFileSync(join(dir, dst), "utf8"), readFileSync(join(REPO_ROOT, src), "utf8"), src);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const contextFiles = (dir, base = "") =>
+  readdirSync(join(dir, base)).flatMap((name) => {
+    const rel = join(base, name);
+    return statSync(join(dir, rel)).isDirectory() ? (rel === "cezar" ? [] : contextFiles(dir, rel)) : [rel];
+  });

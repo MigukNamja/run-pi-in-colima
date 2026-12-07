@@ -1,14 +1,9 @@
 import { mkdtempSync, mkdirSync, copyFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { readPins, readTools } from "./cezarimage-pins.mjs";
 import { buildArgs, requireCleanTree, requirePinnedSha } from "./cezarimage-plan.mjs";
-import { sourcesDigest } from "./cezarimage-sources.mjs";
-
-const HERE = dirname(fileURLToPath(import.meta.url));
-const IMAGE_ROOT = dirname(dirname(HERE));
-const REPO_ROOT = dirname(dirname(IMAGE_ROOT));
+import { REPO_ROOT, sourcesDigest } from "./cezarimage-sources.mjs";
 
 export const contextCopies = () => [
   ["vito/cezar-image/Dockerfile", "Dockerfile"],
