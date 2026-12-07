@@ -1,4 +1,3 @@
-import { resolve } from "node:path";
 import { IMAGE_NAME, SHA_LABEL, SOURCES_LABEL } from "../../../cezar-image/src/cezarimage/cezarimage-shared.mjs";
 import { sourcesDigest } from "../../../cezar-image/src/cezarimage/cezarimage-sources.mjs";
 import { requirePinnedSha } from "../../../cezar-image/src/cezarimage/cezarimage-plan.mjs";
@@ -6,9 +5,7 @@ import { CezarLaunchError } from "./cezarlaunch-shared.mjs";
 
 export const imageTag = (sha) => `${IMAGE_NAME}:${requirePinnedSha(sha).slice(0, 12)}`;
 
-export const imageRoot = () => resolve(import.meta.dirname, "../../../cezar-image");
-
-export function requireImage({ docker, sha, sources = sourcesDigest({ root: imageRoot() }) }) {
+export function requireImage({ docker, sha, sources = sourcesDigest() }) {
   const tag = imageTag(sha);
   let label;
   try {
