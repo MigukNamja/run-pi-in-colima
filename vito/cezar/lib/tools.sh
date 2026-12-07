@@ -131,8 +131,8 @@ install_repowise() {
   tool_has repowise "$RW_VERSION" && return 0
   hdr="$(mktemp -d "${TMPDIR:-/tmp}/cezar-headers.XXXXXX")"
   mkdir -p "$hdr/tree_sitter"
-  curl -fsSL -o "$hdr/tree_sitter/parser.h" https://raw.githubusercontent.com/tree-sitter/tree-sitter/v0.27.2/lib/src/parser.h
-  [ "$(sha256_of "$hdr/tree_sitter/parser.h")" = 180b893c8734778fd32f372dfbc27bd6ad1cd2221f26150b31256ff6716320d2 ] \
+  curl -fsSL -o "$hdr/tree_sitter/parser.h" https://raw.githubusercontent.com/tree-sitter/tree-sitter/v0.24.7/lib/src/parser.h
+  [ "$(sha256_of "$hdr/tree_sitter/parser.h")" = a1f6ef161fbaf48a0e10fca90ef5290a062462b307b3898aa562993853b9f80a ] \
     || { printf '%s\n' "install: tree-sitter parser.h sha256 check failed" >&2; rm -rf "$hdr"; return 1; }
   python3 -m venv "$venv"
   CPATH="$hdr" "$venv/bin/pip" install --quiet --no-cache-dir --disable-pip-version-check "repowise==$RW_VERSION" \
