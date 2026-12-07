@@ -8,6 +8,10 @@ import {
   runQ, redGate, PROBE_RED_OUTPUT, greenProbeSandbox,
   probeRecordOf, probeArtifactOf, probeLines,
 } from "./afkqueue-helpers.mjs";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { probePhase } from "../../src/afkq/afkq-phases-baseline.mjs";
 
 test("#602 the container probe runs after the green baseline and before the first pick: one line, one artifact with both verdicts and both durations, and the night proceeds", async () => {
   const h = fixture();
@@ -116,5 +120,35 @@ test("#602/#627 a container-only failure is red: the night files the probe-red r
     assert.match(bug.body, /\.sandcastle\/outbox\/probe\.md/, "the bug names the outbox artifact");
   } finally {
     h.cleanup();
+  }
+});
+
+test("#1411 a container probe that crashes refuses the night with an unknown kind before any session starts", async () => {
+  const root = mkdtempSync(join(tmpdir(), "afkqueue-probephase-"));
+  try {
+    const state = {};
+    const night = {};
+    const errOut = { text: "", write(s) { this.text += s; } };
+    const res = await probePhase({
+      root,
+      outboxDir: join(root, "outbox"),
+      baseline: {},
+      night,
+      now: () => { throw new Error("boom"); },
+      errOut,
+      out: { write() {} },
+      state,
+      stop: (why, code) => ({ why, code }),
+    });
+    assert.equal(res.stopped, true);
+    assert.equal(res.exit.why, "container probe crashed — no ticket session starts");
+    assert.equal(res.exit.code, 1);
+    assert.deepEqual(night.probe, { crashed: "boom" });
+    assert.equal(state.lastRefusal.kind, "unknown");
+    assert.equal(state.lastRefusal.detail, "container probe phase crashed: boom");
+    assert.equal(state.lastRefusal.watchdog, null, "a crashed probe carries no watchdog, and the key says so");
+    assert.match(errOut.text, /the container probe phase crashed \(boom\)/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });

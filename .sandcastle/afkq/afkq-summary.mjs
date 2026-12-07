@@ -37,6 +37,14 @@ export function hostOnlyRefusal(kind) {
   return ["capability", "capture"].includes(kind ?? "unknown");
 }
 
+export function crashRefusal(detail, watchdog = null) {
+  return { kind: "unknown", detail, watchdog };
+}
+
+export function refusalKind(refusal) {
+  return refusal?.kind ?? "unknown";
+}
+
 export function loopState(startedAt) {
   return {
     startedAt,

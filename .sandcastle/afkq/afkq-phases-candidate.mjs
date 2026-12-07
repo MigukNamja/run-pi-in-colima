@@ -3,6 +3,7 @@ import { MS_PER_MINUTE } from "./afkq-constants.mjs";
 import { defaultProbeGate, defaultProbeSandbox } from "./afkq-declaredred.mjs";
 import { runLandingCandidate } from "./afkq-landingcandidate.mjs";
 import { boundaryFloorSecs, candidateWholeTreeMeasurement } from "./afkq-settings.mjs";
+import { crashRefusal } from "./afkq-summary.mjs";
 
 export function candidateRemainingSecs({ minutesValue, startedAt, now }) {
   return minutesValue > 0 ? Math.max(0, Math.round((minutesValue * MS_PER_MINUTE - (now() - startedAt)) / 1000)) : null;
@@ -27,7 +28,7 @@ export function candidatePhaseFacts(candidate) {
 
 export function candidateCrash({ e, state, night, errOut, stop }) {
   errOut.write(`AFK queue: the landing-candidate phase crashed (${e?.message ?? e}) — the candidate tree is unchecked, so the night stops rather than writing on it.\n`);
-  state.lastRefusal = { kind: "unknown", detail: `landing-candidate phase crashed: ${e?.message ?? e}` };
+  state.lastRefusal = crashRefusal(`landing-candidate phase crashed: ${e?.message ?? e}`);
   night.candidate = { crashed: String(e?.message ?? e) };
   return { stopped: true, exit: stop("landing candidate crashed — no ticket session starts", 1) };
 }

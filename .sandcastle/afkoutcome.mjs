@@ -4,6 +4,7 @@ import { fileOrUpdateMergeBlockedBug } from "./afkmergebug.mjs";
 import { hasRepairText, refusalCarry } from "./afkq/afkq-prompt.mjs";
 import { earlyRefusalOutcome, noteStrand, strandBase } from "./afkparkflow.mjs";
 import { endOfRunSync, gateStaging, mergeBlockedLabel, sessionBoundary, STAGING_BRANCH } from "./afksync.mjs";
+import { crashRefusal, refusalKind } from "./afkq/afkq-summary.mjs";
 
 export const MAX_CONSECUTIVE_FAILURES = 3;
 const MAX_CONSECUTIVE_REFUSALS = 3;
@@ -42,7 +43,7 @@ export function refusalStop(state) {
 }
 
 async function cleanupRefusedOutcome({ action, mode, state, summary, syncArgs, errOut, cleanup, detail, startTip, watchdog, turn }) {
-  const refusal = { kind: cleanup.kind ?? "unknown", detail: cleanup.detail ?? cleanup.kind, rejected: detail, watchdog };
+  const refusal = { kind: refusalKind(cleanup), detail: cleanup.detail ?? cleanup.kind, rejected: detail, watchdog };
   state.lastRefusal = refusal;
   const base = mode === "ticket" ? strandBase(state, startTip) : startTip;
   if (mode === "ticket") noteStrand(state, action.pick?.issue?.number, base, errOut);
@@ -69,7 +70,7 @@ async function cleanupRefusedOutcome({ action, mode, state, summary, syncArgs, e
 }
 
 export async function landFailedSessionWork({ action, mode, state, summary, syncArgs, errOut, stopReason, detail, startTip, watchdog = null, turn }) {
-  state.lastRefusal = { kind: "unknown", detail, watchdog };
+  state.lastRefusal = crashRefusal(detail, watchdog);
   const cleanup = syncArgs.gateStaging ? await gateStaging({ ...syncArgs, deleteOnSuccess: false }) : await endOfRunSync({ ...syncArgs, deleteOnSuccess: false });
   if (cleanup.outcome === "refused") {
     if (mode !== "ticket") state.repairFailures++;

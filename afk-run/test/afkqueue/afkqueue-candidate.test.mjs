@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import {
   candidateDifferential, selectLandingCandidate, BRANCH, fixture,
 } from "./afkqueue-helpers.mjs";
+import { candidateCrash } from "../../src/afkq/afkq-phases-candidate.mjs";
 
 test("#604 candidateDifferential names the domain buckets over the two candidate censuses", () => {
   const d = candidateDifferential(
@@ -51,4 +52,19 @@ test("#604 selectLandingCandidate: the staging tip verbatim when main hasn't mov
     assert.equal(conflict.candidate, null);
     assert.match(conflict.why, /conflicts/, "a conflicting rebase skips the phase — never a merge fight to force a candidate");
   } finally { h.cleanup(); }
+});
+
+test("#1411 a crashed landing-candidate phase refuses the night with an unknown kind and starts no session", () => {
+  const state = {};
+  const night = {};
+  const errOut = { text: "", write(s) { this.text += s; } };
+  const res = candidateCrash({ e: new Error("boom"), state, night, errOut, stop: (why, code) => ({ why, code }) });
+  assert.equal(res.stopped, true);
+  assert.equal(res.exit.why, "landing candidate crashed — no ticket session starts");
+  assert.equal(res.exit.code, 1);
+  assert.deepEqual(night.candidate, { crashed: "boom" });
+  assert.equal(state.lastRefusal.kind, "unknown");
+  assert.equal(state.lastRefusal.detail, "landing-candidate phase crashed: boom");
+  assert.equal(state.lastRefusal.watchdog, null, "a crashed candidate carries no watchdog, and the key says so");
+  assert.match(errOut.text, /the landing-candidate phase crashed \(boom\)/);
 });
