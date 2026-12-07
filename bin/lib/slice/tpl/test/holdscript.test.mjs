@@ -28,6 +28,11 @@ test("the baked CMD holder is just the holder: a backgrounded sleep it waits on"
   }
 });
 
+test("the holder traps SIGTERM so docker stop exits clean (#1421)", () => {
+  const script = holdScript();
+  assert.match(script, /^trap "exit 0" TERM$/m, "PID 1 gets no default signal action: with no TERM trap the signal is discarded, wait never returns, and docker SIGKILLs after the grace period (#1421)");
+});
+
 test("the image CMD is the holder, not sleep", () => {
   const src = readFileSync(join(repoRoot, "bin/lib/slice/tpl/Dockerfile.tpl"), "utf8");
   assert.match(src, /^CMD \["\/usr\/local\/bin\/sandcastle-hold\.sh"\]$/m, "CMD must be the #225 holder");
