@@ -123,8 +123,8 @@ RUN set -e; \
     && rm -rf /var/lib/apt/lists/*; \
     mkdir -p /opt/tree-sitter-headers/tree_sitter; \
     curl -fsSL -o /opt/tree-sitter-headers/tree_sitter/parser.h \
-      https://raw.githubusercontent.com/tree-sitter/tree-sitter/v0.24.7/lib/src/parser.h; \
-    printf '%s  %s\n' a1f6ef161fbaf48a0e10fca90ef5290a062462b307b3898aa562993853b9f80a \
+      https://raw.githubusercontent.com/tree-sitter/tree-sitter/v0.27.2/lib/src/parser.h; \
+    printf '%s  %s\n' 180b893c8734778fd32f372dfbc27bd6ad1cd2221f26150b31256ff6716320d2 \
       /opt/tree-sitter-headers/tree_sitter/parser.h | sha256sum -c -; \
     python3 -m venv /opt/repowise; \
     CPATH=/opt/tree-sitter-headers /opt/repowise/bin/pip install --quiet --no-cache-dir --disable-pip-version-check "repowise==${RW_VERSION}"; \
@@ -288,4 +288,4 @@ WORKDIR /home/agent
 
 ENTRYPOINT ["/usr/local/bin/sandcastle-entrypoint.sh"]
 CMD ["/usr/local/bin/sandcastle-hold.sh"]
-# render stamp: tpl Dockerfile.tpl sha256:e3cf50db588ab7a9158b118bf194d027e68ea284b2322b6dc8e9bf3ddac875b0 — template changed? run bin/init-repo.sh
+# render stamp: tpl Dockerfile.tpl sha256:351e5c7b661805ef92ea76dbfbaf7a35754b2150d44ebc44a96d83db3d568ffe — template changed? run bin/init-repo.sh
