@@ -179,3 +179,39 @@ test("#1351 the shipped module never runs anything it fetched", () => {
   assert.doesNotMatch(src, /\bchmod\b|\beval\b/, "nothing fetched is made executable or evaluated");
   assert.doesNotMatch(src, /zanity[^\n]*install(?!l)/, "the check never installs anything");
 });
+
+test("#1407 a hung authenticated arm is bounded: refresh returns inside the fetch timeout and falls through to the bounded curl arm", () => {
+  const h = harness({ stubs: [["gh", GH_STUB], ["curl", CURL_STUB]], env: { ZANITY_PIN_ALLOW_FETCH: "1", ZC_GH_MODE: "hang", ZANITY_PIN_FETCH_TIMEOUT: "1" } });
+  try {
+    const started = Date.now();
+    const r = h.run("zanitynotice_refresh && zanitynotice");
+    const took = Date.now() - started;
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(took >= 900, `the bounded fetch must wait out its timeout (took ${took}ms)`);
+    assert.ok(took < 15000, `the hung gh must be killed at the timeout, not run on (took ${took}ms)`);
+    assert.deepEqual(logLines(h.ghLog, "auth status").length, 1, "the authenticated arm is attempted");
+    assert.deepEqual(logLines(h.ghLog, "releases/latest"), [], "a hung gh auth never reaches the release endpoint");
+    assert.equal(logLines(h.curlLog, "repos/benomahony/zanity/releases/latest").length, 1, "the bounded fall-through reaches the curl arm");
+    assert.equal(r.stdout, `${noticeLine(PINNED, "v0.8.0")}\n`, "the curl arm's tag still drives the one notice line");
+    assert.match(cacheBody(h.cachePath), /latest=v0\.8\.0/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#1407 a never-responding network is bounded: refresh returns inside the fetch timeout, silent, attempt-only", () => {
+  const h = harness({ stubs: [["curl", CURL_STUB]], env: { ZANITY_PIN_ALLOW_FETCH: "1", ZC_MODE: "hang", ZANITY_PIN_FETCH_TIMEOUT: "1" } });
+  try {
+    const started = Date.now();
+    const r = h.run("zanitynotice_report");
+    const took = Date.now() - started;
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(took >= 900, `the bounded fetch must wait out its timeout (took ${took}ms)`);
+    assert.ok(took < 15000, `the hung network must be bounded, not waited out (took ${took}ms)`);
+    assert.equal(r.stdout, "", "a silent probe is a contract: nothing on stdout");
+    assert.equal(r.stderr, "", "and nothing on stderr");
+    assert.match(cacheBody(h.cachePath), /^attempt=\d+\n$/, "a bounded failure leaves an attempt-only cache");
+  } finally {
+    h.cleanup();
+  }
+});

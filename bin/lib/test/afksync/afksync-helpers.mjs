@@ -63,6 +63,7 @@ function seedHarnessDir(dir, midMerge) {
   copyFileSync(AWKLOG, join(dir, "bin", "lib", "afklog.awk"));
   copyFileSync(REPORT, join(dir, "bin", "lib", "afkreport.sh"));
   cpTree(repoPath("bin", "lib", "afkreportlib"), join(dir, "bin", "lib", "afkreportlib"), { recursive: true });
+  copyFileSync(repoPath("bin", "lib", "boundedrun.sh"), join(dir, "bin", "lib", "boundedrun.sh"));
   copyFileSync(AFKLOGROTATE, join(dir, "bin", "lib", "afklogrotate.sh"));
   copyFileSync(RUNLOG, join(dir, "bin", "lib", "afkrunlog.sh"));
   execSync("git init -q -b main && git -c user.email=t@t -c user.name=t commit --allow-empty -q -m init", { cwd: dir, stdio: "ignore" });
