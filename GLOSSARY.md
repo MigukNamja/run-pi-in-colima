@@ -1,4 +1,4 @@
-# GLOSSARY
+# GLOSSARY 
 
 Canonical vocabulary for the single-provisioning sandbox install. Source: wayfinder map [#1](docs/specs/install-refactor.md), amended by #24.
 
