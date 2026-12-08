@@ -339,6 +339,9 @@ disable = ["filesystem-in-test", "process-in-test"]
 [paths."afk-run/src/freeidsscope.mjs"]
 disable = ["dead-symbol"]
 
+[paths."afk-run/test/diffcov/diffcov.test.mjs"]
+disable = ["filesystem-in-test", "process-in-test", "long-file"]
+
 # #1487: secretgate.test.mjs is the end-to-end pin of the bash secret gate. It exists to start the
 # real gate in a subprocess against throwaway files under the OS tmpdir, to scan a temp git repo
 # with the real gitleaks, and to chdir (restored in a finally) to make the relative-path bug
