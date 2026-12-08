@@ -61,8 +61,6 @@ export function watchShards({ shards, limits, onKill, now = Date.now }) {
     clearInterval(timer);
     clearTimeout(ceiling);
   };
-  timer.unref();
-  ceiling.unref();
   return {
     stop,
     touch: (name) => {

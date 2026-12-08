@@ -96,7 +96,7 @@ const runShard = (g, name) => {
   delete env.NODE_V8_COVERAGE;
   env.NODE_OPTIONS = withOwner(withFileTrace(guardNodeOptions((env.NODE_OPTIONS || "").replace(NODE_OPTIONS_REPORTER_RE, "").trim()), telemetry));
   const argv = [process.execPath, "--test", deadlineFlag(), `--test-concurrency=${shardConcurrency}`, ...(telemetry ? reporterArgs(telemetry, name) : ["--test-reporter=tap"]), ...extra.filter((a) => a !== "--test-reporter=tap"), ...g];
-  return spawn(argv[0], argv.slice(1), { stdio: ["ignore", "pipe", "pipe"], env, detached: true });
+  return spawn(argv[0], argv.slice(1), { stdio: ["ignore", "pipe", "pipe"], env });
 };
 
 const driftBefore = snapshot(process.cwd());

@@ -25,8 +25,8 @@ import { writeFileSync } from "node:fs";
 test("fixture", async () => {
   const gc = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore" });
   writeFileSync(${JSON.stringify(pidFile)}, String(gc.pid));
-  gc.unref();
   ${body}
+  gc.kill();
 });
 `,
   );
