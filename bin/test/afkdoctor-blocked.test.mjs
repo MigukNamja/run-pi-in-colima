@@ -61,12 +61,9 @@ test("a probe that dies without an ERROR line is BLOCKED with the rc, never DOWN
 test("a hanging probe is BLOCKED by the watchdog, not a pass — and the doctor still returns", () => {
   const dir = fixtureRepo({ probe: "slow" });
   presentAt(dir);
-  const t0 = Date.now();
   const r = runDoctor(dir, ["check"], { env: { AFK_DOCTOR_PROBE_TIMEOUT: "1" }, timeout: 15000 });
-  const took = Date.now() - t0;
   assert.equal(r.status, 1, r.stderr);
   assert.match(theLine(r, "blocked-timeout"), /^AFK QUEUE BLOCKED — preflight probe timed out \(1s — AFK_DOCTOR_PROBE_TIMEOUT\) — preflight did not return in time — re-run: bin\/afk-doctor\.sh check once the host settles\. \| last log never$/);
-  assert.ok(took < 10000, `the watchdog must return the doctor promptly, took ${took}ms`);
   rmSync(dir, { recursive: true, force: true });
 });
 

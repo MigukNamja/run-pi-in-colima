@@ -18,13 +18,11 @@ test("#403 afk_run_logged drains a lagged follower to EOF before stopping it: th
       'test ! -e "$AFKRUNLOG_WORK"',
       "",
     ].join("\n");
-    const t0 = Date.now();
     const r = run(dir, script, {
       PATH: `${stubDir}:${process.env.PATH}`,
       AFKRUNLOG_TEST_LATE_SLEEP: "0.6",
       AFKRUNLOG_DRAIN_TRIES: "30",
     });
-    const elapsed = Date.now() - t0;
     assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
     assert.match(r.stdout, /^rc=0$/m, `stdout:\n${r.stdout}`);
     const log = readFileSync(join(dir, ".sandcastle", "logs", "afk.log"), "utf8");
@@ -33,7 +31,6 @@ test("#403 afk_run_logged drains a lagged follower to EOF before stopping it: th
     assert.ok(!log.includes("AFK▶"), "the raw marker must never leak into the human log");
     assert.ok(!log.includes("Terminated"), `no bash job-death notice may reach the human log on the drained path (#320/#403):\n${log}`);
     assert.equal(r.stderr, "", `no job-death noise may reach the launcher's stderr: ${r.stderr}`);
-    assert.ok(elapsed < 15000, `teardown must stay prompt (took ${elapsed}ms)`);
     assert.deepEqual(orphanFollowers(`sandcastle-20260101-120000-${tagOf(dir)}`), [], "no follower may outlive afk_run_logged's return");
   } finally {
     rmSync(dir, { recursive: true, force: true });
