@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { IN_CLONE_ENV, isRepoRoot, runInClone } from "../.github/scripts/suiteclone.mjs";
+import { capVerdict, capWrap, startDiskCap } from "../.github/scripts/suite-caps.mjs";
 import { startSuiteHeartbeat } from "../.github/scripts/suite-heartbeat.mjs";
 import { deadlineFlag, guardNodeOptions, NODE_OPTIONS_REPORTER_RE } from "../.github/scripts/suite-guard.mjs";
 import { reporterArgs, startRecorder, telemetryDir, withFileTrace } from "../.github/scripts/suite-telemetry.mjs";
@@ -100,7 +101,9 @@ const runShard = (g, name) => {
   delete env.NODE_V8_COVERAGE;
   env.NODE_OPTIONS = withOwner(withFileTrace(guardNodeOptions((env.NODE_OPTIONS || "").replace(NODE_OPTIONS_REPORTER_RE, "").trim()), telemetry));
   const argv = [process.execPath, "--test", deadlineFlag(), `--test-concurrency=${shardConcurrency}`, ...(telemetry ? reporterArgs(telemetry, name) : ["--test-reporter=tap"]), ...extra.filter((a) => a !== "--test-reporter=tap"), ...g];
-  return spawn(argv[0], argv.slice(1), { stdio: ["ignore", "pipe", "pipe"], env });
+  const capped = capWrap(argv);
+  capped.notes.forEach((n) => process.stderr.write(`${n}\n`));
+  return spawn(capped.argv[0], capped.argv.slice(1), { stdio: ["ignore", "pipe", "pipe"], env });
 };
 
 const driftBefore = snapshot(process.cwd());
@@ -147,17 +150,24 @@ for (const s of shards) {
 
 let rc = 0;
 let watchdogFired = false;
-const watchdog = setTimeout(() => {
+const killAll = (line, ev) => {
   watchdogFired = true;
-  process.stderr.write(
-    `test-parallel: WATCHDOG — ${watchdogMs() / 1000}s elapsed, killing both shards (a shard wedged past every per-test bound; this is a loud failure, not a skip)\n`,
-  );
-  recorder.event({ ev: "watchdog", afterMs: watchdogMs() });
+  process.stderr.write(`${line}\n`);
+  recorder.event(ev);
   killGroups(shards.map((s) => s.child));
   process.exitCode = 1;
   finish();
-}, watchdogMs());
+};
+const watchdog = setTimeout(
+  () =>
+    killAll(
+      `test-parallel: WATCHDOG — ${watchdogMs() / 1000}s elapsed, killing both shards (a shard wedged past every per-test bound; this is a loud failure, not a skip)`,
+      { ev: "watchdog", afterMs: watchdogMs() },
+    ),
+  watchdogMs(),
+);
 watchdog.unref();
+const diskCap = startDiskCap({ dir: suiteTmp, onBreach: (line) => killAll(line, { ev: "disk-cap" }) });
 
 const reapRoots = () =>
   supervised ? "" : [suiteTmp, ownsSockRoot ? sockRoot : null]
@@ -193,6 +203,7 @@ let done = 0;
 const notRun = [];
 const finish = () => {
   heartbeat.stop();
+  diskCap.stop();
   for (const s of shards) {
     if (s.out.length) process.stdout.write(s.out.join(""));
     if (s.err.length) process.stderr.write(s.err.join(""));
@@ -224,6 +235,11 @@ for (const s of shards) {
         `test-parallel: ${s.name} exited rc=${code ?? "signal:" + signal} (files: ${s.child.spawnargs.filter((a) => a.endsWith(".test.mjs")).join(" ")})\n`,
       );
       rc = code ?? 1;
+      const capLine = capVerdict({ output: s.out.join("") + s.err.join("") });
+      if (capLine) {
+        process.stderr.write(`${capLine}\n`);
+        recorder.event({ ev: "cap-kill", shard: s.name });
+      }
       const t = tally(s.out);
       if (t.ok + t.notOk === 0) {
         notRun.push({ name: s.name, files: s.child.spawnargs.filter((a) => a.endsWith(".test.mjs")).length });
