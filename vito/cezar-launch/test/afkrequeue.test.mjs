@@ -7,11 +7,13 @@ import { spawnSync } from "node:child_process";
 
 const script = resolve("vito/cezar/lib/requeue.sh");
 
-const run = (id, n, end, createdAt, status = "done") => ({
-  id, workflow: "afk-ticket", status, createdAt, title: `${n}: x`,
+const run = (id, n, end, createdAt) => ({
+  id, workflow: "afk-ticket", status: "done", createdAt, title: `${n}: x`,
   task: `ready-for-agent https://github.com/o/r/issues/${n}`,
   graphState: { taken: [`publish.pass->${end}`] },
 });
+
+const running = (...args) => ({ ...run(...args), status: "running" });
 
 function fixture(runs, attempts = {}) {
   const root = mkdtempSync(join(tmpdir(), "requeue-"));
@@ -32,13 +34,13 @@ test("only a ticket whose latest run ended infra-abandoned is a candidate", () =
     run("d", "4", "infraabandoned", "2026-01-01T00:00"),
     run("e", "4", "landed", "2026-01-02T00:00"),
     run("f", "5", "infraabandoned", "2026-01-01T00:00"),
-    run("g", "5", "environment", "2026-01-02T00:00", "running"),
+    running("g", "5", "environment", "2026-01-02T00:00"),
   ]);
   assert.deepEqual(candidates(root), ["1"]);
 });
 
 test("a ticket with an active run is never a candidate", () => {
-  const root = fixture([run("a", "1", "infraabandoned", "2026-01-01T00:00", "running")]);
+  const root = fixture([running("a", "1", "infraabandoned", "2026-01-01T00:00")]);
   assert.deepEqual(candidates(root), []);
 });
 

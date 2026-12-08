@@ -367,3 +367,10 @@ disable = ["process-in-test", "filesystem-in-test", "shared-state-in-test"]
 
 [paths."bin/lib/test/humantmp.test.mjs"]
 disable = ["process-in-test", "filesystem-in-test", "structural-twins"]
+
+# #1470: the npm-cache suite points TMPDIR at a private directory because withNpmCache reads
+# tmpdir() from the process environment, and restores it in a finally; its `was` is read before
+# the assignment that replaces it, so it cannot move into the block that uses it. Settled for
+# this one file.
+[paths.".github/scripts/test/dependencycheck.test.mjs"]
+disable = ["shared-state-in-test", "wide-scope"]
