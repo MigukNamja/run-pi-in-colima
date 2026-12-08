@@ -56,3 +56,9 @@ test("without budgetMs the wait is bounded by the per-test backstop", async () =
     else process.env.SUITE_TEST_TIMEOUT_MS = prior;
   }
 });
+
+test("an async check is awaited", async () => {
+  let n = 0;
+  assert.equal(await awaitCond("async", async () => (n += 1) >= 3, { budgetMs: 1000, intervalMs: 1 }), true);
+  assert.equal(n, 3);
+});

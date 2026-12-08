@@ -8,6 +8,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { haproxyConfig } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { GITHUB_TOKEN_NAME, writeGithubCa } from "../../src/proxylifecycle/proxylifecycle-github.mjs";
 import { tempDir } from "./proxylifecycle-fixture.mjs";
+import { awaitCond } from "../../../harness/lib/awaitcond.mjs";
 
 const FAKE_TOKEN = "ghfake-readonly-token-0000";
 const haveTools = spawnSync("haproxy", ["-v"]).status === 0 && spawnSync("openssl", ["version"]).status === 0;
@@ -40,12 +41,7 @@ function call(method, path, { body, headers = {}, full = false } = {}) {
 }
 
 async function waitListening(port) {
-  for (let i = 0; i < 50; i++) {
-    const ok = await new Promise((r) => net.connect(port, "127.0.0.1").on("connect", function () { this.destroy(); r(true); }).on("error", () => r(false)));
-    if (ok) return;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  throw new Error("haproxy did not listen");
+  await awaitCond("haproxy to accept connections", () => new Promise((r) => net.connect(port, "127.0.0.1").on("connect", function () { this.destroy(); r(true); }).on("error", () => r(false))), {});
 }
 
 before(async () => {
