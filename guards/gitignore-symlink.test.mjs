@@ -10,7 +10,7 @@ import { join, resolve, dirname } from "node:path";
  * and git records symlinks as leaf 120000 entries without traversing them, so
  * a symlink named node_modules escaped `node_modules/` and `git add -A` in an
  * offline-validation worktree staged the link into a commit. These pins run
- * the repo's REAL ignore files in throwaway repos: every directory entry (all
+ * the repo's REAL ignore files in throwaway repos: every literal entry (all
  * slashless since #353) must ignore a symlink of its name — live or dangling
  * target, the pattern test is name-based — real directories must stay ignored
  * at depth with anchoring preserved, and the ignore machinery must stay live
@@ -21,27 +21,25 @@ import { join, resolve, dirname } from "node:path";
  */
 const ROOT = resolve(import.meta.dirname, "..");
 
-const ENTRIES = new Map([
-  [".gitignore", [
-    "node_modules",
-    ".venv",
-    ".vscode",
-    ".scratch",
-    "tmp",
-    "afk.lock",
-    "docs/research",
-    "/.pi/agents",
-    "/coverage",
-  ]],
-  [join(".sandcastle", ".gitignore"), [
-    "node_modules",
-    "logs",
-    "worktrees",
-    "outbox",
-    "pi-sessions",
-    "ssh",
-  ]],
-]);
+const GUARDED = [".gitignore", join(".sandcastle", ".gitignore")];
+const SLASH_EXEMPT = new Set(["!core/"]);
+
+function ignoreLines(ignoreFile) {
+  return readFileSync(join(ROOT, ignoreFile), "utf8")
+    .split("\n")
+    .map((l) => l.trimEnd())
+    .filter((l) => l !== "" && !l.startsWith("#"));
+}
+
+function literalEntries(ignoreFile) {
+  return ignoreLines(ignoreFile).filter((l) => !l.startsWith("!"));
+}
+
+const ENTRIES = new Map(GUARDED.map((f) => [f, literalEntries(f)]));
+
+function reincluded(ignoreFile) {
+  return new Set(ignoreLines(ignoreFile).filter((l) => l.startsWith("!") && l.endsWith("/")).map((l) => l.slice(1, -1)));
+}
 
 function materialize(gitignoreSource) {
   const dir = mkdtempSync(join(tmpdir(), "gitignore-symlink-"));
@@ -64,7 +62,7 @@ function git(args, cwd) {
 }
 
 function worktreePath(entry) {
-  return entry.startsWith("/") ? entry.slice(1) : entry;
+  return (entry.startsWith("/") ? entry.slice(1) : entry).replace(/\[0-9\]/g, "0").replace(/[*?]/g, "x");
 }
 
 function anchored(entry) {
@@ -81,6 +79,11 @@ function reportedPattern(probe) {
 }
 
 for (const [ignoreFile, entries] of ENTRIES) {
+  test(`${ignoreFile}: no non-negated entry ends in a slash (exempt: ${[...SLASH_EXEMPT].join(", ")})`, () => {
+    const slashed = ignoreLines(ignoreFile).filter((l) => l.endsWith("/") && !SLASH_EXEMPT.has(l));
+    assert.deepEqual(slashed, [], "a trailing slash cannot match a symlink — the #351 trap");
+  });
+
   test(`${ignoreFile}: a symlink named node_modules is ignored (the #351 incident, live target)`, () => {
     const dir = materialize(join(ROOT, ignoreFile));
     try {
@@ -98,7 +101,7 @@ for (const [ignoreFile, entries] of ENTRIES) {
     }
   });
 
-  test(`${ignoreFile}: every directory entry (#353 sweep) ignores a symlink of its name — live and dangling`, () => {
+  test(`${ignoreFile}: every literal entry (#353 sweep; globs instantiated, [0-9] as 0 and other wildcards as x, negations skipped) ignores a symlink of its name — live and dangling`, () => {
     const dir = materialize(join(ROOT, ignoreFile));
     try {
       const liveTarget = join(tmpdir(), "gitignore-symlink-353-live-target");
@@ -142,7 +145,8 @@ for (const [ignoreFile, entries] of ENTRIES) {
       const mustIgnore = [];
       const mustPropose = [];
       const probes = [];
-      entries.forEach((entry) => {
+      const skipDirs = reincluded(ignoreFile);
+      entries.filter((entry) => !skipDirs.has(entry)).forEach((entry) => {
         const path = worktreePath(entry);
         makeParents(dir, path);
         mkdirSync(join(dir, path), { recursive: true });

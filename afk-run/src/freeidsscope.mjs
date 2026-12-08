@@ -160,9 +160,11 @@ function visitExport(n, s, c) {
   else if (!n.source) n.specifiers.forEach((sp) => c.visit(sp.local, s));
 }
 
+const startLine = ({ start }) => start.line;
+
 function visitReference(n, s, c) {
   if (s.resolves(n.name) || KNOWN_GLOBALS.has(n.name)) return;
-  c.free.push({ name: n.name, line: n.loc.start.line });
+  c.free.push({ name: n.name, line: startLine(n.loc) });
 }
 
 function visitStaticBlock(n, s, c) {

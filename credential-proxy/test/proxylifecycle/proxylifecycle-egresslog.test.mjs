@@ -124,6 +124,17 @@ test("probe: a reachable direct dial or an unlogged tunnel fails it", () => {
   assert.equal(run("direct reachable\nvia-proxy HTTP/1.1 200 Connection").ok, false);
   assert.equal(run("direct blocked\nvia-proxy ").ok, true);
   assert.match(out.join("\n"), /direct-dial blocked/);
+  assert.equal(run("direct blocked\nvia-proxy HTTP/1.1 200 Connection").ok, false);
+});
+
+test("probe: empty or unrecognisable output is a failed proof", () => {
+  const logPath = join(tempDir("egress-"), "egress.log");
+  const run = (stdout) => runEgressLogProbe({ runDocker: () => stdout, network: "n", image: "i", logPath, log: () => {} });
+  for (const stdout of ["", "via-proxy \n", "some error occurred\n", "direct blocked\n"]) {
+    const v = run(stdout);
+    assert.equal(v.ok, false, JSON.stringify(stdout));
+    assert.equal(v.readable, false);
+  }
 });
 
 import { haproxyConfig, loadKeys, deriveStoreFromModels, startProxyLifecycle } from "../../src/proxylifecycle/proxylifecycle.mjs";

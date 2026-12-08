@@ -25,7 +25,7 @@ if git ls-files --error-unmatch "$df" >/dev/null 2>&1; then
   git rm --cached --quiet "$df"
   info "$df untracked (re-rendered from your host pi versions every provision/launch) — commit the untracking."
 fi
-for gl in 'Dockerfile' 'Dockerfile.afk' '.gitleaks-release-check' '.gitleaks-release-check.lock' '.gitleaks-release-check.tmp.*' '.zanity-release-check' '.zanity-release-check.tmp.*' 'esbuild-cache/'; do
+for gl in 'Dockerfile' 'Dockerfile.afk' '.gitleaks-release-check' '.gitleaks-release-check.lock' '.gitleaks-release-check.tmp.*' '.zanity-release-check' '.zanity-release-check.tmp.*' 'esbuild-cache'; do
   grep -qxF "$gl" .sandcastle/.gitignore 2>/dev/null || printf '%s\n' "$gl" >> .sandcastle/.gitignore
 done
 }
