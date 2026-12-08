@@ -7,12 +7,6 @@ import { join } from "node:path";
 import { MODULE, tempDir, writeEnv, writeModels } from "./proxylifecycle-fixture.mjs";
 
 
-function cliEnv(dir, envText) {
-  const envPath = join(dir, "cli.env");
-  writeFileSync(envPath, envText, { mode: 0o600 });
-  return envPath;
-}
-
 function runCli(sub, args, opts = {}) {
   return spawnSync("node", [MODULE, sub, ...args], { ...opts, encoding: "utf8" });
 }
