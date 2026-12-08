@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 
 const yaml = readFileSync("vito/cezar/afk-ticket.yaml", "utf8");
 const ship = resolve("vito/cezar/lib/ship.sh");
@@ -158,4 +158,27 @@ test("a push that reports success but never reached the remote cannot end as pub
   const r = run(work);
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /verify failed, origin has no cez\/run/);
+});
+
+test("a restarted publish whose earlier push already reached the remote pushes nothing again", () => {
+  const { work } = repo();
+  git(work, "push", "origin", "HEAD:refs/heads/cez/run");
+  shim(work, "exit 1");
+  const r = run(work);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(existsSync(join(work, "tmp", "pushes")), false);
+});
+
+test("a restarted publish stops the earlier publish and its hook still running in the same worktree", () => {
+  const { work } = repo();
+  const fake = join(work, "bin", "ship.sh");
+  writeFileSync(fake, "#!/bin/sh\nsleep 60 &\nwait\n", { mode: 0o755 });
+  const old = spawn("sh", [fake], { cwd: work, stdio: "ignore", detached: true });
+  old.unref();
+  writeFileSync(join(work, "tmp", "publish.pid"), String(old.pid));
+  const r = run(work);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, new RegExp(`earlier run \\(pid ${old.pid}\\)`));
+  const state = spawnSync("sh", ["-c", `sed -n "s/^State:\\s*\\(.\\).*/\\1/p" /proc/${old.pid}/status`], { encoding: "utf8" }).stdout.trim();
+  assert.ok(state === "" || state === "Z", `earlier publish state ${state}`);
 });

@@ -19,8 +19,9 @@ function repo() {
 
 const repair = (root, mode) => spawnSync("bash", ["vito/cezar/cezar-repair.sh", mode], { cwd: root, encoding: "utf8", env: cleanEnv() });
 
-test("a repair that changes nothing fails the progress check", () => {
+test("a repair that changes nothing and has a failing gate on record fails the progress check", () => {
   const { root } = repo();
+  writeFileSync(join(root, "tmp/gate-failure.suite.txt"), "step=suite\nexit=1\nkind=finding\nreason=x\n");
   assert.equal(repair(root, "snapshot").status, 0);
   const r = repair(root, "progress");
   assert.equal(r.status, 1);

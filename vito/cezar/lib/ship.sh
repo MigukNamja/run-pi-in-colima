@@ -96,13 +96,41 @@ verify_published() {
   [ -n "$pr" ] || { echo "ship: verify failed, no open PR for $branch"; exit 1; }
 }
 
+descendants() {
+  local c
+  for c in $(pgrep -P "$1" 2>/dev/null); do
+    descendants "$c"
+    echo "$c"
+  done
+}
+
+reap_stale_publisher() {
+  local old cwd pid
+  old="$(cat tmp/publish.pid 2>/dev/null)"
+  case "$old" in '' | *[!0-9]*) return 0 ;; esac
+  [ "$old" != "$$" ] || return 0
+  cwd="$(readlink "/proc/$old/cwd" 2>/dev/null)" || return 0
+  [ "$cwd" = "$PWD" ] && tr '\0' ' ' < "/proc/$old/cmdline" 2>/dev/null | grep -q 'ship.sh' || return 0
+  echo "ship: a publish from an earlier run (pid $old) is still alive in this worktree; stopping it and its hook so two suites never share one tree"
+  for pid in $(descendants "$old") "$old"; do kill -TERM "$pid" 2>/dev/null || true; done
+  sleep 2
+  for pid in $(descendants "$old") "$old"; do kill -KILL "$pid" 2>/dev/null || true; done
+}
+
+remote_has_head() {
+  [ "$(git ls-remote origin "refs/heads/$1" 2>/dev/null | cut -f1)" = "$(git rev-parse HEAD)" ]
+}
+
 publish() {
   local n branch subject open
   n="$(ticket_number)" || exit 2
   branch="$(git rev-parse --abbrev-ref HEAD)"
   mkdir -p tmp
+  reap_stale_publisher
+  echo "$$" > tmp/publish.pid
+  trap 'rm -f tmp/publish.pid' EXIT
   rm -f tmp/push.class
-  [ "$(git rev-parse "origin/$branch" 2>/dev/null)" = "$(git rev-parse HEAD)" ] || push_branch "$branch"
+  remote_has_head "$branch" || push_branch "$branch"
   open="$(gh pr list --state open --head "$branch" --json number --jq '.[0].number // empty')" \
     || { echo "ship: gh pr list failed"; exit 1; }
   if [ -n "$open" ]; then
