@@ -37,6 +37,12 @@ find_gitleaks() {
   return 1
 }
 
+find_zanity() {
+  if command -v zanity >/dev/null 2>&1; then command -v zanity; return 0; fi
+  if [ -x "$HOME/.local/bin/zanity" ]; then printf '%s\n' "$HOME/.local/bin/zanity"; return 0; fi
+  return 1
+}
+
 find_repowise() {
   if [ -n "${REPOWISE_BIN:-}" ]; then
     if [ -x "$REPOWISE_BIN" ]; then printf '%s\n' "$REPOWISE_BIN"; return 0; fi

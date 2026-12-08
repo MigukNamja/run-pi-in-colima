@@ -31,6 +31,7 @@ test("#657: the ceilings are per kind — code at 300, JSON data at 400, and the
     "data-ok.json": jsonLines(400),
     "package-lock.json": jsonLines(500),
     ".complexity-baseline.json": jsonLines(500),
+    ".zanity-baseline.json": jsonLines(500),
   });
   try {
     const r = runFiles([root, "--files", "--fail"]);
@@ -39,6 +40,7 @@ test("#657: the ceilings are per kind — code at 300, JSON data at 400, and the
     assert.ok(!r.stdout.includes("data-ok.json"), "400 lines is within the data ceiling");
     assert.ok(!r.stdout.includes("package-lock.json"), "the generated lockfile is never judged — nobody edits it by hand");
     assert.ok(!r.stdout.includes(".complexity-baseline.json"), "the complexity baseline is never judged by this pass");
+    assert.ok(!r.stdout.includes(".zanity-baseline.json"), "the zanity baseline is zanity's own output, never judged by this pass");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
