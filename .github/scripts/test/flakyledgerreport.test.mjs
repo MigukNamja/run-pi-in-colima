@@ -8,9 +8,8 @@ import { join, resolve } from "node:path";
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const SCRIPT = join(ROOT, ".github", "scripts", "flaky-ledger-report.mjs");
 const REPO = "MigukNamja/run-pi-in-colima";
-const DAY = 86400000;
 
-const entry = (name, daysAgo) => JSON.stringify({ type: "flaky-test", test: name, runId: "r", step: "npm-test", ts: new Date(Date.now() - daysAgo * DAY).toISOString() });
+const entry = (name, daysAgo) => JSON.stringify({ type: "flaky-test", test: name, runId: "r", step: "npm-test", ts: new Date(new Date().setUTCDate(new Date().getUTCDate() - daysAgo)).toISOString() });
 
 function setup(lines, tickets = []) {
   const dir = mkdtempSync(join(tmpdir(), "flakyledger-"));
