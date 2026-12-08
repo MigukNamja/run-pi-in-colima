@@ -187,6 +187,12 @@ nodes:
     type: check
     command: 'CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-repair.sh progress'
 
+  - id: repairstarved
+    name: Repairs exhausted on a refused push that only timed out and that no session could change (starved machine, not a code failure)
+    type: check
+    command: 'CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-repair.sh indeterminate'
+    decision: true
+
   - id: fix
     name: Repair session
     type: agent
@@ -310,7 +316,9 @@ edges:
   - { from: repairs.repeat, to: repairctx }
   - { from: repairctx.pass, to: fix }
   - { from: repairctx.fail, to: fix }
-  - { from: repairs.exhausted, to: abandoned }
+  - { from: repairs.exhausted, to: repairstarved }
+  - { from: repairstarved.pass, to: infraabandoned }
+  - { from: repairstarved.fail, to: abandoned }
   - { from: fix.complete, to: progress }
   - { from: fix.continue, to: fixiters }
   - { from: fixiters.repeat, to: fix }

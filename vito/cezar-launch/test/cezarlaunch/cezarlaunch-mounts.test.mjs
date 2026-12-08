@@ -75,6 +75,11 @@ test("the cockpit's /tmp is a 256m tmpfs", () => {
   assert.equal(args[args.indexOf("--tmpfs") + 1], "/tmp:mode=1777,size=256m");
 });
 
+test("agent scratch is a tmpfs over the state mount, off virtiofs", () => {
+  const args = createArgs({ name: "n", tag: "t", network: "net", proxyEnv: {}, caMount: "/tmp/ca:/ca:ro", dataMounts: [] });
+  assert.ok(args.includes("/state/tmp/agent:exec,mode=0700,uid=10001,size=8g"));
+});
+
 test("the repos volume is ~/.cezar/repos at /repos, rw, created on demand", () => {
   const made = [];
   assert.deepEqual(reposMounts({ home: "/Users/m", fs: { mkdirSync: (p) => made.push(p) } }), ["/Users/m/.cezar/repos:/repos:rw"]);
