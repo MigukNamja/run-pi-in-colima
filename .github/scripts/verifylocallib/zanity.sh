@@ -2,6 +2,22 @@ zanity_pinned() {
   sed -n 's/^zanity|binary|\([0-9][0-9.]*\)|.*/\1/p' vito/cezar/lib/tools.list 2>/dev/null | head -n 1
 }
 
+zanity_report_path() {
+  local z="$1" pinned="$2" dir c v seen=":$1:" rest="$PATH:"
+  printf '   ran %s\n' "$z"
+  while [ -n "$rest" ]; do
+    dir="${rest%%:*}"
+    rest="${rest#*:}"
+    c="${dir:-.}/zanity"
+    [ -f "$c" ] && [ -x "$c" ] || continue
+    case "$seen" in *":$c:"*) continue ;; esac
+    seen="$seen$c:"
+    v="$("$c" --version 2>/dev/null | sed -n 's/^zanity \([0-9][0-9.]*\).*/\1/p' | head -n 1)"
+    printf '   also on PATH: %s (%s)\n' "$c" "${v:-unknown}"
+    [ -n "$pinned" ] && [ "$v" = "$pinned" ] && printf '   %s has the pin %s and %s shadows it earlier on PATH\n' "$c" "$pinned" "$z"
+  done
+}
+
 step_zanity() {
   local z pinned have rc
   z="$(find_zanity)" || return 3
@@ -9,6 +25,7 @@ step_zanity() {
   have="$("$z" --version 2>/dev/null | sed -n 's/^zanity \([0-9][0-9.]*\).*/\1/p' | head -n 1)"
   if [ -z "$pinned" ] || [ "$have" != "$pinned" ]; then
     printf '   zanity version is %s but vito/cezar/lib/tools.list pins %s; a different zanity can turn the whole backlog new\n' "${have:-unknown}" "${pinned:-nothing}"
+    zanity_report_path "$z" "$pinned"
     return 1
   fi
   "$z" check . --baseline .zanity-baseline.json --new-only --fail-on warning
