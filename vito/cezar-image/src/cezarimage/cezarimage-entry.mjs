@@ -13,7 +13,7 @@ export function checkEnv({ env }) {
   return env[EXPORT_ENV];
 }
 
-export function startCockpit({ argv, env, launch = spawn, forward = realForwarder, embedForward = startEmbedForward }) {
+export function startImageCockpit({ argv, env, launch = spawn, forward = realForwarder, embedForward = startEmbedForward }) {
   checkEnv({ env });
   const { CEZ_REMOTE: _remote, ...rest } = env;
   const child = launch("node", [COCKPIT_ENTRY, "serve", ...argv, ...COCKPIT_FLAGS], { stdio: "inherit", env: env[HOSTED_MARKER_ENV] === "1" ? env : rest });
@@ -24,7 +24,7 @@ export function startCockpit({ argv, env, launch = spawn, forward = realForwarde
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   try {
-    const { child, forwarding, embedForwarding } = startCockpit({ argv: process.argv.slice(2), env: process.env });
+    const { child, forwarding, embedForwarding } = startImageCockpit({ argv: process.argv.slice(2), env: process.env });
     forwarding.catch((err) => {
       process.stderr.write(`forwarder failed: ${err.message}\n`);
       child.kill();

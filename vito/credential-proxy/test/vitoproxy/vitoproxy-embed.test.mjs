@@ -34,7 +34,7 @@ async function rig() {
   return { port: server.embedRoute.address().port, seen, log };
 }
 
-const send = ({ port }, method, path, headers = {}, body = "") => new Promise((resolve, reject) => {
+const send = ({ port }, method, path, { headers = {}, body = "" } = {}) => new Promise((resolve, reject) => {
   const req = http.request({ host: "127.0.0.1", port, method, path, headers: { ...(method === "POST" ? { "content-length": Buffer.byteLength(body) } : {}), ...headers } }, (res) => {
     let out = "";
     res.on("data", (c) => { out += c; });
@@ -51,7 +51,7 @@ test("the embed target parses host:port only", () => {
 
 test("POST /v1/embeddings is relayed to the target with credentials stripped and the host rewritten", async () => {
   const r = await rig();
-  const out = await send(r, "POST", "/v1/embeddings", { authorization: "Bearer x", cookie: "c", "x-api-key": "k", "x-forwarded-for": "1.2.3.4", "content-type": "application/json" }, '{"input":["a"]}');
+  const out = await send(r, "POST", "/v1/embeddings", { headers: { authorization: "Bearer x", cookie: "c", "x-api-key": "k", "x-forwarded-for": "1.2.3.4", "content-type": "application/json" }, body: '{"input":["a"]}' });
   assert.equal(out.status, 200);
   assert.equal(r.seen.length, 1);
   assert.equal(r.seen[0].body, '{"input":["a"]}');
@@ -63,14 +63,14 @@ test("POST /v1/embeddings is relayed to the target with credentials stripped and
 test("every other method, path and query is refused and never reaches the model", async () => {
   const r = await rig();
   for (const [m, p] of [["GET", "/v1/embeddings"], ["POST", "/v1/chat/completions"], ["POST", "/v1/embeddings?x=1"], ["POST", "/v1/embeddings/"], ["POST", "/props"], ["DELETE", "/v1/embeddings"], ["GET", "/health"]]) {
-    assert.equal((await send(r, m, p, {}, m === "POST" ? "{}" : "")).status, 403, `${m} ${p}`);
+    assert.equal((await send(r, m, p, { body: m === "POST" ? "{}" : "" })).status, 403, `${m} ${p}`);
   }
   assert.equal(r.seen.length, 0);
 });
 
 test("a body without a length or over the bound is refused", async () => {
   const r = await rig();
-  const over = await send(r, "POST", "/v1/embeddings", { "content-length": String(EMBED_MAX_BYTES + 1) }, "x");
+  const over = await send(r, "POST", "/v1/embeddings", { headers: { "content-length": String(EMBED_MAX_BYTES + 1) }, body: "x" });
   assert.equal(over.status, 403);
   assert.match(over.body, /embed-route-body-bound/);
   assert.equal(r.seen.length, 0);

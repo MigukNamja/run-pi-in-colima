@@ -27,8 +27,9 @@ export function embedForwardTarget(env) {
   const raw = env[EMBED_FORWARD_ENV];
   if (raw === undefined || raw === "") return null;
   const m = TARGET_SHAPE.exec(raw);
-  if (!m || Number(m[2]) < 1 || Number(m[2]) > 65535) throw new CezarImageError(`${EMBED_FORWARD_ENV} must be host:port, got '${raw}'`);
-  return { host: m[1], port: Number(m[2]) };
+  const port = m ? Number(m[2]) : 0;
+  if (port < 1 || port > 65535) throw new CezarImageError(`${EMBED_FORWARD_ENV} must be host:port, got '${raw}'`);
+  return { host: m[1], port };
 }
 
 export function startEmbedForward({ env, forward = startForwarder }) {
