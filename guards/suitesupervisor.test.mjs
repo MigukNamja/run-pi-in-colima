@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { cleanFixtureEnv } from "../.github/scripts/suiteclone.mjs";
+import { spawnBackstopMs } from "../harness/lib/spawnbackstop.mjs";
 
 const SCRIPT = resolve(import.meta.dirname, "..", "scripts", "test-parallel.mjs");
 const SUPERVISOR = resolve(import.meta.dirname, "..", "scripts", "suite-supervisor.py");
@@ -28,7 +29,7 @@ const fixture = (files) => {
 const run = (dir, base) => {
   const env = cleanFixtureEnv();
   delete env.NODE_TEST_CONTEXT;
-  return spawnSync("python3", [SUPERVISOR, process.execPath, SCRIPT, "t/*.test.mjs"], { cwd: dir, env: { ...env, TMPDIR: base, SUITE_IN_CLONE: "1", SUITE_ORPHAN_BASELINE: "" }, encoding: "utf8", timeout: 120000 });
+  return spawnSync("python3", [SUPERVISOR, process.execPath, SCRIPT, "t/*.test.mjs"], { cwd: dir, env: { ...env, TMPDIR: base, SUITE_IN_CLONE: "1", SUITE_ORPHAN_BASELINE: "" }, encoding: "utf8", timeout: spawnBackstopMs() });
 };
 
 test("a shard that leaves a detached writer fails the run naming it, keeps the results and reaps only after the join", () => {
@@ -73,7 +74,7 @@ const orphanScript = (dir, count, { bare = false } = {}) => {
 test("the supervisor keeps the runner's exit status, not the last reaped process's", () => {
   const dir = mkdtempSync(join(tmpdir(), "supervisor-status-"));
   try {
-    const r = spawnSync("python3", [SUPERVISOR, "sh", "-c", orphanScript(dir, 1).replace(/exit 0$/, "exit 7")], { encoding: "utf8", timeout: 60000, env: { ...process.env, SUITE_ORPHAN_BASELINE: "" } });
+    const r = spawnSync("python3", [SUPERVISOR, "sh", "-c", orphanScript(dir, 1).replace(/exit 0$/, "exit 7")], { encoding: "utf8", timeout: spawnBackstopMs(), env: { ...process.env, SUITE_ORPHAN_BASELINE: "" } });
     assert.equal(r.status, 7);
     assert.match(r.stderr, /ORPHAN pid=\d+/);
   } finally {
@@ -86,7 +87,7 @@ test("the supervisor deletes a registered dir only after every descendant is gon
   const probe = join(base, "dir");
   try {
     const script = `mkdir ${probe}; echo ${probe} >> "$SUITE_SUPERVISOR_MANIFEST"; exit 0`;
-    const r = spawnSync("python3", [SUPERVISOR, "sh", "-c", script], { encoding: "utf8", timeout: 60000 });
+    const r = spawnSync("python3", [SUPERVISOR, "sh", "-c", script], { encoding: "utf8", timeout: spawnBackstopMs() });
     assert.equal(r.status, 0, r.stderr);
     assert.equal(existsSync(probe), false);
   } finally {
@@ -99,10 +100,10 @@ test("without python3 the runner refuses, and the opt-out labels the run unsuper
   try {
     const env = { ...cleanFixtureEnv(), PATH: "", SUITE_IN_CLONE: "1" };
     delete env.NODE_TEST_CONTEXT;
-    const refused = spawnSync(process.execPath, [SCRIPT, "t/*.test.mjs"], { cwd: dir, env, encoding: "utf8", timeout: 60000 });
+    const refused = spawnSync(process.execPath, [SCRIPT, "t/*.test.mjs"], { cwd: dir, env, encoding: "utf8", timeout: spawnBackstopMs() });
     assert.equal(refused.status, 3);
     assert.match(refused.stderr, /refusing to run the suite without a process supervisor/);
-    const optOut = spawnSync(process.execPath, [SCRIPT, "t/*.test.mjs"], { cwd: dir, env: { ...env, SUITE_UNSUPERVISED: "1" }, encoding: "utf8", timeout: 60000 });
+    const optOut = spawnSync(process.execPath, [SCRIPT, "t/*.test.mjs"], { cwd: dir, env: { ...env, SUITE_UNSUPERVISED: "1" }, encoding: "utf8", timeout: spawnBackstopMs() });
     assert.equal(optOut.status, 0, optOut.stderr);
     assert.match(optOut.stderr, /UNSUPERVISED run/);
   } finally {
@@ -115,7 +116,7 @@ test("an orphan owned by a baselined test is named but does not fail the run; an
   try {
     const list = join(base, "baseline.txt");
     writeFileSync(list, "guards/known.test.mjs\n");
-    const go = (owner) => spawnSync("python3", [SUPERVISOR, "sh", "-c", orphanScript(base, 1)], { encoding: "utf8", timeout: 60000, env: { ...process.env, SUITE_ORPHAN_BASELINE: list, SUITE_TEST_FILE: owner } });
+    const go = (owner) => spawnSync("python3", [SUPERVISOR, "sh", "-c", orphanScript(base, 1)], { encoding: "utf8", timeout: spawnBackstopMs(), env: { ...process.env, SUITE_ORPHAN_BASELINE: list, SUITE_TEST_FILE: owner } });
     const known = go("/clone/guards/known.test.mjs");
     assert.equal(known.status, 0, known.stderr);
     assert.match(known.stderr, /KNOWN-ORPHAN/);
@@ -128,10 +129,10 @@ test("an orphan owned by a baselined test is named but does not fail the run; an
 });
 
 test("canary: a run with the orphan check disabled fails, so a silenced check cannot pass green", () => {
-  const r = spawnSync("python3", [SUPERVISOR, "true"], { encoding: "utf8", timeout: 60000, env: { ...process.env, SUITE_ORPHAN_CHECK: "off" } });
+  const r = spawnSync("python3", [SUPERVISOR, "true"], { encoding: "utf8", timeout: spawnBackstopMs(), env: { ...process.env, SUITE_ORPHAN_CHECK: "off" } });
   assert.equal(r.status, 5);
   assert.match(r.stderr, /orphan check DISABLED/);
-  const on = spawnSync("python3", [SUPERVISOR, "true"], { encoding: "utf8", timeout: 60000, env: { ...process.env, SUITE_ORPHAN_CHECK: "" } });
+  const on = spawnSync("python3", [SUPERVISOR, "true"], { encoding: "utf8", timeout: spawnBackstopMs(), env: { ...process.env, SUITE_ORPHAN_CHECK: "" } });
   assert.equal(on.status, 0, on.stderr);
 });
 
@@ -146,7 +147,7 @@ test("an orphan with no environment and no live parent is attributed to the one 
   const sweepHold = pollWhile(alive, 10, 0.05);
   const cmd = [`env -i sleep 5 & echo $! > "${stamp}"`, pidWritten, sweepHold, "exit 0"].join("; ");
   try {
-    const r = spawnSync("python3", [SUPERVISOR, "sh", "-c", cmd], { encoding: "utf8", timeout: 60000, env });
+    const r = spawnSync("python3", [SUPERVISOR, "sh", "-c", cmd], { encoding: "utf8", timeout: spawnBackstopMs(), env });
     assert.match(r.stderr, /ORPHAN pid=\d+ .*test=\/clone\/guards\/sole\.test\.mjs/, r.stderr);
   } finally {
     const orphan = Number(readFileSync(stamp, "utf8").trim());
@@ -163,11 +164,11 @@ test("a run reports every baseline entry that produced no orphan and still exits
     const list = join(base, "baseline.txt");
     writeFileSync(list, "guards/known.test.mjs\nguards/unused.test.mjs\n*anonymous* max=5\n");
     const env = { ...process.env, SUITE_ORPHAN_BASELINE: list, SUITE_TEST_FILE: "/clone/guards/known.test.mjs" };
-    const r = spawnSync("python3", [SUPERVISOR, "sh", "-c", orphanScript(base, 1)], { encoding: "utf8", timeout: 60000, env });
+    const r = spawnSync("python3", [SUPERVISOR, "sh", "-c", orphanScript(base, 1)], { encoding: "utf8", timeout: spawnBackstopMs(), env });
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stderr, /suite-supervisor: baseline entry guards\/unused\.test\.mjs produced no orphan this run/);
     assert.doesNotMatch(r.stderr, /baseline entry guards\/known\.test\.mjs produced no orphan/);
-    const idle = spawnSync("python3", [SUPERVISOR, "true"], { encoding: "utf8", timeout: 60000, env });
+    const idle = spawnSync("python3", [SUPERVISOR, "true"], { encoding: "utf8", timeout: spawnBackstopMs(), env });
     assert.equal(idle.status, 0, idle.stderr);
     assert.match(idle.stderr, /baseline entry guards\/known\.test\.mjs produced no orphan this run/);
   } finally {
@@ -184,7 +185,7 @@ test("unattributed orphans are tolerated up to the baseline ceiling and the firs
       writeFileSync(list, `*anonymous* max=${max}\n`);
       const env = { ...process.env, SUITE_ORPHAN_BASELINE: list };
       delete env.SUITE_TEST_FILE;
-      return spawnSync("python3", [SUPERVISOR, "sh", "-c", orphanScript(join(base, `n${max}`), 2, { bare: true })], { encoding: "utf8", timeout: 60000, env });
+      return spawnSync("python3", [SUPERVISOR, "sh", "-c", orphanScript(join(base, `n${max}`), 2, { bare: true })], { encoding: "utf8", timeout: spawnBackstopMs(), env });
     };
     const within = go(2);
     assert.equal(within.status, 0, within.stderr);
@@ -209,7 +210,7 @@ const ZOMBIE_PARENT = [
 
 test("a descendant that exited before the sweep saw it is reaped, never failed as a leak", () => {
   const env = { ...cleanFixtureEnv(), SUITE_ORPHAN_BASELINE: "" };
-  const r = spawnSync("python3", [SUPERVISOR, "python3", "-c", ZOMBIE_PARENT], { encoding: "utf8", timeout: 60000, env });
+  const r = spawnSync("python3", [SUPERVISOR, "python3", "-c", ZOMBIE_PARENT], { encoding: "utf8", timeout: spawnBackstopMs(), env });
   assert.equal(r.status, 0, r.stderr);
   assert.doesNotMatch(r.stderr, /ORPHAN/);
 });

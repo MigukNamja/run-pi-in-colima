@@ -11,6 +11,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { spawnBackstopMs } from "../../../../harness/lib/spawnbackstop.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..", "..");
 const INSTALL = join(ROOT, "vito/cezar/install.sh");
@@ -61,7 +62,7 @@ function start({ tag = "v9.9.9", age = 0, cached = true, stubs = [["gh", GH], ["
     encoding: "utf8",
     cwd: base,
     env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, CEZAR_BIN_DIR: bin, ZANITY_PIN_CACHE: cache, CEZAR_MEMINFO: meminfo, ZC_TAG: tag, ...env },
-    timeout: 120000,
+    timeout: spawnBackstopMs(),
   });
   return { ...r, base, cleanup: () => rmSync(base, { recursive: true, force: true }) };
 }

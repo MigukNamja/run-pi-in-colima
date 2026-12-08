@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { INSTALLER } from "./cleankit.mjs";
+import { spawnBackstopMs } from "./spawnbackstop.mjs";
 
 export const PTY_DRIVER = `
 import os, pty, sys
@@ -33,7 +34,7 @@ export function runCleanOnTty(fixture, reply) {
   const r = spawnSync("python3", ["-c", PTY_DRIVER, reply, INSTALLER, "--clean", fixture], {
     encoding: "utf8",
     cwd: fixture,
-    timeout: 60000,
+    timeout: spawnBackstopMs(),
   });
   const out = r.stdout ?? "";
   const m = out.match(/EXIT:(\d+)\s*$/);

@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-
+import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 const MODULE = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afklogrotate.sh");
 
 const RUN_CONTENT = [
@@ -282,7 +282,7 @@ test("#233 acceptance: a tail -F held across a rotation shows the pointer line a
     const errFd = openSync(errPath, "w");
     let r;
     try {
-      r = spawnSync("bash", ["-c", TAIL_HELD_SCRIPT], { cwd: dir, encoding: "utf8", timeout: 20000, stdio: ["ignore", outFd, errFd] });
+      r = spawnSync("bash", ["-c", TAIL_HELD_SCRIPT], { cwd: dir, encoding: "utf8", timeout: spawnBackstopMs(), stdio: ["ignore", outFd, errFd] });
     } finally {
       closeSync(outFd);
       closeSync(errFd);

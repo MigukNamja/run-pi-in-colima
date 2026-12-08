@@ -5,6 +5,7 @@ import { cleanFixtureEnv } from "../suiteclone.mjs";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const TEST_PARALLEL = join(ROOT, "scripts", "test-parallel.mjs");
@@ -71,7 +72,7 @@ function spawnTestParallel(dir, env) {
   return spawnSync(process.execPath, [TEST_PARALLEL, join(dir, "*.test.mjs")], {
     cwd: dir,
     encoding: "utf8",
-    timeout: 60000,
+    timeout: spawnBackstopMs(),
     env: { ...cleanFixtureEnv(), ...env },
   });
 }
@@ -260,7 +261,7 @@ test("run mode kills a wedged domain, reports FAIL exceeded, and still runs the 
       [DOMAINS, "run", "--root", dir, "--all", "--log", join(dir, "run.log")],
       {
         encoding: "utf8",
-        timeout: 150000,
+        timeout: spawnBackstopMs(),
         env: { ...process.env, VERIFY_DOMAIN_TIMEOUT_SECS: "30", CEZAR_DOMAIN_PROGRESS_WINDOW_SECS: "1", SUITE_HEARTBEAT_SECS: "0.2" },
       },
     );

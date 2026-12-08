@@ -8,6 +8,7 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 const READ_ONLY = /(^|,)ro(,|$)/;
 
@@ -46,7 +47,7 @@ export async function assertReadOnlyMounts({ mounts, t, root, rels }) {
 export function rawBindProbe({ image, file, t }) {
   const r = spawnSync("docker", ["run", "--rm", "--entrypoint", "cat", "-v", `${file}:/probe-698:ro`, image, "/probe-698"], {
     encoding: "utf8",
-    timeout: 180_000,
+    timeout: spawnBackstopMs(),
   });
   const out = (r.stdout ?? "").trim().slice(0, 60);
   const err = (r.stderr ?? "").trim().slice(0, 400);

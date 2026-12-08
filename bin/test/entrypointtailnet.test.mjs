@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { spawnBackstopMs } from "../../harness/lib/spawnbackstop.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const TPL = resolve(ROOT, "bin", "lib", "slice", "tpl", "entrypoint.sh.tpl");
@@ -44,7 +45,7 @@ test("#1332 an ambient TAILSCALE_AUTHKEY on the host changes nothing the entrypo
   try {
     const r = spawnSync("sh", [s.rendered, "sh", "-c", "exit 0"], {
       encoding: "utf8",
-      timeout: 60000,
+      timeout: spawnBackstopMs(),
       cwd: s.dir,
       env: { PATH: `${s.bin}:${process.env.PATH}`, TAILSCALE_AUTHKEY: KEY, HOME: s.home },
     });

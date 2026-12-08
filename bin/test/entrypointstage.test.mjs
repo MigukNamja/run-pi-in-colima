@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { spawnBackstopMs } from "../../harness/lib/spawnbackstop.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const TPL = resolve(ROOT, "bin", "lib", "slice", "tpl", "entrypoint.sh.tpl");
@@ -44,7 +45,7 @@ function bootScene({ pick, staged, live }) {
     dir,
     livePath: join(home, ".pi", "agent", "advisor.json"),
     render: () =>
-      spawnSync("sh", [rendered, "true"], { encoding: "utf8", cwd: dir, timeout: 30000 }),
+      spawnSync("sh", [rendered, "true"], { encoding: "utf8", cwd: dir, timeout: spawnBackstopMs() }),
     cleanup: () => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }),
   };
 }

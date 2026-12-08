@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { activityBetween } from "../../src/watchdogtree.mjs";
 import { parseStat } from "../../src/watchdogproc.mjs";
 import { sampleTree } from "../../src/watchdog-sample.mjs";
+import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 
@@ -113,7 +114,7 @@ test("#700: the sampler CLI answers one JSON record and needs no docker", () => 
     const r = spawnSync(
       process.execPath,
       [join(ROOT, "src", "watchdog-sample.mjs"), "--proc-root", proc, "--worktree", work, "--sample-ms", "0", "--hz", "100"],
-      { encoding: "utf8", timeout: 20_000 },
+      { encoding: "utf8", timeout: spawnBackstopMs() },
     );
     assert.equal(r.status, 0, r.stderr);
     const record = JSON.parse(r.stdout.trim());

@@ -11,6 +11,7 @@ import { existsSync, mkdtempSync, readlinkSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
+import { spawnBackstopMs } from "../../../../../harness/lib/spawnbackstop.mjs";
 
 export function assertInstalls(fx, which) {
   for (const tool of which) {
@@ -21,7 +22,7 @@ export function assertInstalls(fx, which) {
     assert.ok(existsSync(uvx), "BIN/uvx must be symlinked");
     assert.equal(readlinkSync(uvx), "uv");
   }
-  const r = spawnSync("sh", ["-c", which.map((tool) => `"${join(fx.bin, tool)}" || exit 1`).join("\n")], { encoding: "utf8", timeout: 30000 });
+  const r = spawnSync("sh", ["-c", which.map((tool) => `"${join(fx.bin, tool)}" || exit 1`).join("\n")], { encoding: "utf8", timeout: spawnBackstopMs() });
   assert.equal(r.status, 0, `every installed tool must be executable: ${r.stderr}`);
   for (const tool of which) {
     assert.match(r.stdout, new RegExp(`${tool}-test-binary`), `BIN/${tool} must be the served payload's bytes`);

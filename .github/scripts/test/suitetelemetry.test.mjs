@@ -5,6 +5,7 @@ import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { cleanFixtureEnv } from "../suiteclone.mjs";
+import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 const SCRIPT = resolve(import.meta.dirname, "..", "..", "..", "scripts", "test-parallel.mjs");
 const CANARY = "hunter2-canary-value";
@@ -19,7 +20,7 @@ const fixture = (files) => {
 const run = (dir, extraEnv, args = []) => {
   const env = { ...cleanFixtureEnv(), ...extraEnv };
   delete env.NODE_TEST_CONTEXT;
-  return spawnSync(process.execPath, [SCRIPT, ...args, "test/*.test.mjs"], { cwd: dir, env, encoding: "utf8", timeout: 120000 });
+  return spawnSync(process.execPath, [SCRIPT, ...args, "test/*.test.mjs"], { cwd: dir, env, encoding: "utf8", timeout: spawnBackstopMs() });
 };
 
 const lines = (file) => readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));

@@ -17,6 +17,7 @@ import { specializeGitleaks } from "./dockerfetch-render.mjs";
 import { makeFixture } from "./dockerfetch-sandbox.mjs";
 import { sha256 } from "./dockerfetch-tarballs.mjs";
 import { assertInstalls } from "./dockerfetch-assertkit.mjs";
+import { spawnBackstopMs } from "../../../../../harness/lib/spawnbackstop.mjs";
 
 test("the gitleaks layer installs the pinned release, verifies the digest and asserts the version (#497)", (t) => {
   const fx = makeFixture(t);
@@ -25,7 +26,7 @@ test("the gitleaks layer installs the pinned release, verifies the digest and as
   assert.equal(r.status, 0, `the gitleaks step must install the pinned release: ${r.stderr}`);
   const gl = join(fx.bin, "gitleaks");
   assert.ok(existsSync(gl), "BIN/gitleaks must be installed");
-  const out = spawnSync(gl, ["version"], { encoding: "utf8", timeout: 30000 });
+  const out = spawnSync(gl, ["version"], { encoding: "utf8", timeout: spawnBackstopMs() });
   assert.equal(out.status, 0, "the installed gitleaks must be executable");
   assert.match(out.stdout, /v8\.30\.1/, "the installed binary must be the served payload's bytes");
   assert.equal(existsSync(join(fx.stage, "tmp", "gitleaks.tgz")), false, "the tarball must be cleaned up");

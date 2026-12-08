@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { extractHelper } from "./dockerfetch-render.mjs";
 import { writeStubs } from "./dockerfetch-stubs.mjs";
 import { buildGitleaksTarball, buildTarball, hostArch, registerAssets, sha256, writeShaFiles } from "./dockerfetch-tarballs.mjs";
+import { spawnBackstopMs } from "../../../../../harness/lib/spawnbackstop.mjs";
 
 function writeStageHelper(stage) {
   mkdirSync(join(stage, "bin"), { recursive: true });
@@ -30,7 +31,7 @@ function fixtureRunner(dir, stubBin, payloads, log) {
     const r = spawnSync("sh", [fragPath], {
       cwd: dir,
       encoding: "utf8",
-      timeout: 120000,
+      timeout: spawnBackstopMs(),
       env: {
         PATH: `${stubBin}:${process.env.PATH ?? "/usr/bin:/bin"}`,
         GHFETCH_CURL_LOG: log,
@@ -48,7 +49,7 @@ function fixtureRunner(dir, stubBin, payloads, log) {
     return spawnSync("sh", [helperPath, ...args], {
       cwd: dir,
       encoding: "utf8",
-      timeout: 120000,
+      timeout: spawnBackstopMs(),
       env: {
         PATH: `${stubBin}:${process.env.PATH ?? "/usr/bin:/bin"}`,
         GHFETCH_CURL_LOG: log,

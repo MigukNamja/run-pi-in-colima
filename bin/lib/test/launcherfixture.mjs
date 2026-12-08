@@ -8,6 +8,7 @@ import { tplSha } from "../../../harness/lib/tplsha.mjs";
 import { copyProxyFamily } from "../../../harness/lib/proxymodules.mjs";
 import { writeStampValues, seedTsx } from "../../../harness/lib/stampvalues.mjs";
 import { cpTree } from "../../../harness/lib/cptree.mjs";
+import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 export const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const BIN_LIB = resolve(ROOT, "bin", "lib");
@@ -134,7 +135,7 @@ export function launch(dir, script, extraEnv = {}, extraArgs = []) {
   let r;
   try {
     r = spawnSync("bash", [join(dir, "bin", script), ...extraArgs], {
-      encoding: "utf8", cwd: dir, timeout: 60000, stdio: ["ignore", outFd, errFd],
+      encoding: "utf8", cwd: dir, timeout: spawnBackstopMs(), stdio: ["ignore", outFd, errFd],
       env: { ...process.env, HOME: join(dir, "home"), PATH: `${join(dir, "stub")}:${process.env.PATH}`, DOCKER_LOG: join(dir, "docker.log"), NPX_LOG: join(dir, "npx.log"), GH_LOG: join(dir, "gh.log"), HERDR_PANE_ID: "", HERDR_ENV: "", ...extraEnv },
     });
   } finally {

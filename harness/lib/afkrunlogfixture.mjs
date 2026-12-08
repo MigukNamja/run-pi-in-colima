@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
+import { spawnBackstopMs } from "./spawnbackstop.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 export const MODULE = join(ROOT, "bin", "lib", "afkrunlog.sh");
@@ -66,7 +67,7 @@ export function run(dir, script, extraEnv = {}) {
     const r = spawnSync(
       "bash",
       ["-c", `set -euo pipefail\nsource ${JSON.stringify(MODULE)}\n${script.replaceAll("abcdef", tagOf(dir))}`],
-      { cwd: dir, encoding: "utf8", env, timeout: 30000, stdio: ["ignore", outFd, errFd] },
+      { cwd: dir, encoding: "utf8", env, timeout: spawnBackstopMs(), stdio: ["ignore", outFd, errFd] },
     );
     return {
       status: r.status,

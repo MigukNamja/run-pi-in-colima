@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import { BASH, linkBoringTools } from "./gitleakspin-helpers.mjs";
+import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const MODULE = resolve(ROOT, "bin", "lib", "boundedrun.sh");
@@ -18,7 +19,7 @@ const run = (script) => {
   try {
     const file = join(dir, "probe.sh");
     writeFileSync(file, script);
-    return spawnSync(BASH, [file], { cwd: dir, encoding: "utf8", timeout: 30000, env: { PATH: tools } });
+    return spawnSync(BASH, [file], { cwd: dir, encoding: "utf8", timeout: spawnBackstopMs(), env: { PATH: tools } });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

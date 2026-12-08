@@ -3,6 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
+import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 export const SANDBOX_ID = "deadbeef1234";
 
@@ -58,7 +59,7 @@ export function run(h, tpl, simulateTTY, env = {}) {
   return spawnSync(h.tsx, [join(h.dir, "probe.mts")], {
     encoding: "utf8",
     cwd: h.dir,
-    timeout: 30000,
+    timeout: spawnBackstopMs(),
     env: { ...hostEnv, PATH: `${h.shim}:${process.env.PATH}`, DOCKER_SHIM_LOG: join(h.dir, "docker.log"), ...env },
   });
 }

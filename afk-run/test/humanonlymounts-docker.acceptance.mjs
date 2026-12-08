@@ -31,14 +31,15 @@ import { dirname, join, resolve } from "node:path";
 import { assertClassifies } from "./humanonly/humanonlyclassify.mjs";
 import { assertNothingLanded, refusalsOf } from "./humanonly/humanonlydocker-helpers.mjs";
 import { assertReadOnlyMounts, diagnoseLiveSandbox, rawBindProbe, sandboxIdentity } from "./humanonly/humanonlywitness.mjs";
+import { spawnBackstopMs } from "../../harness/lib/spawnbackstop.mjs";
 
 const IMAGE = process.env.AFK_ACCEPTANCE_IMAGE ?? "";
 
 function dockerReady() {
-  const info = spawnSync("docker", ["info"], { encoding: "utf8", timeout: 60_000 });
+  const info = spawnSync("docker", ["info"], { encoding: "utf8", timeout: spawnBackstopMs() });
   if (info.status !== 0) return "docker daemon unavailable on this host — the nested read-only bind cannot be exercised (skip is named, never a pass)";
   if (!IMAGE) return "AFK_ACCEPTANCE_IMAGE is unset — no image to create the sandbox in (skip is named, never a pass)";
-  const have = spawnSync("docker", ["image", "inspect", IMAGE], { encoding: "utf8", timeout: 60_000 });
+  const have = spawnSync("docker", ["image", "inspect", IMAGE], { encoding: "utf8", timeout: spawnBackstopMs() });
   if (have.status !== 0) return `image ${IMAGE} is not present on this host — pull or build it first (skip is named, never a pass)`;
   return false;
 }

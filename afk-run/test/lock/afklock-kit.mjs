@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { renderedEntryPath } from "../../../harness/lib/renderedentry.mjs";
+import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 export const MOD = resolve(import.meta.dirname, "..", "..", "src", "afklock.mjs");
 export const MAIN = renderedEntryPath("main.mts");
@@ -86,7 +87,7 @@ export function guardChild(dir) {
   const script = GUARD_CHILD_PREAMBLE.join("\n")
     .replace("${REPO}", dir)
     .replace("${LOCK}", lockPath(dir));
-  return spawnSync("node", ["--input-type=module", "-e", script], { encoding: "utf8", timeout: 30000 });
+  return spawnSync("node", ["--input-type=module", "-e", script], { encoding: "utf8", timeout: spawnBackstopMs() });
 }
 
 const NOPID_GUARD = `if (!r.acquired) { console.error(r.message); process.exit(9); }`;

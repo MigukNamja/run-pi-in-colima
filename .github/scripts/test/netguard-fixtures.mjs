@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 import { guardHookPath } from "../../../.github/scripts/suite-guard.mjs";
+import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 const runFixture = (name, source, envExtra = {}) => {
   const dir = mkdtempSync(join(tmpdir(), "netguard-"));
@@ -23,7 +24,7 @@ const runFixture = (name, source, envExtra = {}) => {
     delete env.NODE_OPTIONS;
     env.NODE_OPTIONS = `--require ${guardHookPath()}`;
     const started = Date.now();
-    const r = spawnSync(process.execPath, [file], { encoding: "utf8", timeout: 20000, env });
+    const r = spawnSync(process.execPath, [file], { encoding: "utf8", timeout: spawnBackstopMs(), env });
     return { status: r.status, signal: r.signal, stdout: r.stdout ?? "", stderr: r.stderr ?? "", elapsedMs: Date.now() - started };
   } finally {
     rmSync(dir, { recursive: true, force: true });

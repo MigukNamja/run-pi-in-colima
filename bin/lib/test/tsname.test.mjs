@@ -5,6 +5,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseFlagSets } from "../../../harness/lib/doctrace.mjs";
+import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const TUI = resolve(ROOT, "bin", "tui.sh");
@@ -103,7 +104,7 @@ const extractTailnetState = () => {
 const tailnetStateRun = (fnFile, mode, stubPath) =>
   spawnSync("bash", ["-c", '. "$1" && mac_tailnet_state', "tsstate", fnFile], {
     encoding: "utf8",
-    timeout: 30000,
+    timeout: spawnBackstopMs(),
     env: { ...process.env, TS_STUB_MODE: mode, PATH: `${stubPath}:${process.env.PATH}` },
   });
 

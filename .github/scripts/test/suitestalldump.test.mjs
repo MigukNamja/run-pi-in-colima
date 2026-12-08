@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cleanFixtureEnv } from "../suiteclone.mjs";
 import { guardNodeOptions } from "../suite-guard.mjs";
+import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 const HANG = `import { test } from "node:test";
 import { spawn } from "node:child_process";
@@ -20,7 +21,7 @@ const runFixture = (dir, file, env) => {
   const e = { ...cleanFixtureEnv(), ...env, NODE_OPTIONS: guardNodeOptions("") };
   delete e.NODE_TEST_CONTEXT;
   const budget = e.SUITE_TEST_TIMEOUT_MS ? [`--test-timeout=${e.SUITE_TEST_TIMEOUT_MS}`] : [];
-  return spawnSync(process.execPath, ["--test", ...budget, file], { cwd: dir, env: e, encoding: "utf8", timeout: 90000 });
+  return spawnSync(process.execPath, ["--test", ...budget, file], { cwd: dir, env: e, encoding: "utf8", timeout: spawnBackstopMs() });
 };
 
 test("a file killed by the deadline leaves its process tree in the suite log before the kill", () => {

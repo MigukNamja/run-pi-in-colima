@@ -9,6 +9,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFi
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { BASH, ROOT, linkBoringTools, removeTree } from "./gitleakspin-helpers.mjs";
+import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 const SHA = "32d338592f1fc5da81f30295cb1d8c453ca9bac651f540079c2816bacbc92ac6";
 
@@ -85,7 +86,7 @@ function harness({ stubs = [], manifest = MANIFEST, writeManifest = true, cache 
         cwd: dir,
         encoding: "utf8",
         env: h.env(),
-        timeout: 60000,
+        timeout: spawnBackstopMs(),
       }),
     cleanup: () => removeTree(dir),
   };

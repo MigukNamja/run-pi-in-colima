@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { cleanFixtureEnv } from "../suiteclone.mjs";
 import { directDependencies, installGaps, installRefusal } from "../suite-installcheck.mjs";
+import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const TEST_PARALLEL = join(ROOT, "scripts", "test-parallel.mjs");
@@ -34,7 +35,7 @@ function spawnTestParallel(dir) {
   return spawnSync(process.execPath, [TEST_PARALLEL, join(dir, "*.test.mjs")], {
     cwd: dir,
     encoding: "utf8",
-    timeout: 60000,
+    timeout: spawnBackstopMs(),
     env: cleanFixtureEnv(),
   });
 }

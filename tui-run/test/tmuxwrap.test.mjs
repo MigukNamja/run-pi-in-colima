@@ -8,6 +8,7 @@ const ROOT = join(import.meta.dirname, "..", "..");
 
 import { extractBlock, harness, run } from "./lib/tmuxwrap-harness.mjs";
 import { renderedEntryPath } from "../../harness/lib/renderedentry.mjs";
+import { spawnBackstopMs } from "../../harness/lib/spawnbackstop.mjs";
 
 test("template and rendered tui.mts carry the byte-identical TMUX_WRAP_SH block", () => {
   const tpl = extractBlock(readFileSync(join(ROOT, "tui-run/src/tui.mts.tpl"), "utf8"));
@@ -17,7 +18,7 @@ test("template and rendered tui.mts carry the byte-identical TMUX_WRAP_SH block"
 
 test("wrap script is valid POSIX sh on this platform", (t) => {
   const h = harness(t);
-  const r = spawnSync("sh", ["-n", h.script], { timeout: 15000 });
+  const r = spawnSync("sh", ["-n", h.script], { timeout: spawnBackstopMs() });
   assert.equal(r.status, 0, `sh -n failed: ${r.stderr}`);
 });
 
@@ -33,7 +34,7 @@ test("fresh create quotes the payload into one command string that survives sh -
   const rr = spawnSync("sh", ["-c", cmd], {
     env: { ...process.env, PATH: `${h.shim}:${process.env.PATH}`, PI_SHIM_ARGS: join(h.dir, "pi-args.txt") },
     encoding: "utf8",
-    timeout: 15000,
+    timeout: spawnBackstopMs(),
   });
   assert.equal(rr.status, 0, `roundtrip failed: ${rr.stderr}`);
   const got = readFileSync(join(h.dir, "pi-args.txt"), "utf8").split("\n").filter((s) => s !== "");
