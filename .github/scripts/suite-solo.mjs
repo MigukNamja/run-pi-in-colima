@@ -11,6 +11,7 @@ const NOT_OK_RE = /^\s*not ok \d/;
 const LOCATION_RE = /^\s*location: '([^']+):\d+:\d+'\s*$/;
 const BLOCK_END_RE = /^\s*\.\.\.\s*$/;
 const INLINE_FILE_RE = /\S+\.test\.[cm]?js/;
+const BLOCK_SCALAR_RE = /^(\s*)[\w-]+: [|>][-+]?\s*$/;
 const LOOKAHEAD = 40;
 const SOLO_GRACE_MS = 60000;
 
@@ -23,26 +24,39 @@ const locationOf = (lines, i) => {
   return null;
 };
 
+const indentOf = (line) => line.match(/^\s*/)[0].length;
+
+const scalarStep = (line, indent) => {
+  if (indent >= 0 && (!line.trim() || indentOf(line) > indent)) return { indent, skip: true };
+  const scalar = line.match(BLOCK_SCALAR_RE);
+  return { indent: scalar ? scalar[1].length : -1, skip: Boolean(scalar) };
+};
+
+const attribute = (lines, i, { exists, resolvePath }) => {
+  const located = locationOf(lines, i);
+  const inline = lines[i].match(INLINE_FILE_RE);
+  const raw = located || (inline ? inline[0] : null);
+  if (!raw) return null;
+  const file = resolvePath(isAbsolute(raw) ? raw : join(process.cwd(), raw));
+  return { file, found: exists(file) };
+};
+
 export function failingFiles(tapText, { exists = existsSync, resolvePath = resolve } = {}) {
   const lines = tapText.split("\n");
   const files = [];
   const seen = new Set();
   let unattributed = 0;
+  let scalarIndent = -1;
   for (let i = 0; i < lines.length; i += 1) {
-    if (!NOT_OK_RE.test(lines[i])) continue;
-    const located = locationOf(lines, i);
-    const inline = lines[i].match(INLINE_FILE_RE);
-    const raw = located || (inline ? inline[0] : null);
-    if (raw) {
-      const file = resolvePath(isAbsolute(raw) ? raw : join(process.cwd(), raw));
-      if (seen.has(file)) continue;
-      if (exists(file)) {
-        seen.add(file);
-        files.push(file);
-        continue;
-      }
-    }
-    unattributed += 1;
+    const step = scalarStep(lines[i], scalarIndent);
+    scalarIndent = step.indent;
+    if (step.skip || !NOT_OK_RE.test(lines[i])) continue;
+    const hit = attribute(lines, i, { exists, resolvePath });
+    if (hit && seen.has(hit.file)) continue;
+    if (hit?.found) {
+      seen.add(hit.file);
+      files.push(hit.file);
+    } else unattributed += 1;
   }
   return { files, unattributed };
 }
