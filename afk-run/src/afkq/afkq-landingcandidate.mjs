@@ -10,6 +10,14 @@ import { probeVerdict } from "./afkq-probeverdict.mjs";
 
 export const CANDIDATE_BUDGET_CAP = 3;
 
+function writeSkippedCandidate({ sel, state, budget, baselinePtr, probePtr, now, root, outboxDir, errOut }) {
+  const record = skippedCandidateRecord({ sel, state, budget, baselinePtr, probePtr, now });
+  writeRecordFile(join(root, ".sandcastle", CANDIDATE_RECORD), record);
+  writeFileSync(join(outboxDir, CANDIDATE_ARTIFACT), candidateArtifact({ record }));
+  errOut.write(`AFK queue: no landing candidate — ${sel.why}; the launch phases already judged the tree the sessions share.\n`);
+  return { refusal: null, record };
+}
+
 export async function runLandingCandidate({ root, sandbox, hooks, gate, createSandbox, hostGate, baseline, probe, turn, state, now, errOut, outboxDir }) {
   const recordPath = join(root, ".sandcastle", CANDIDATE_RECORD);
   const artifactPath = join(outboxDir, CANDIDATE_ARTIFACT);
@@ -21,13 +29,7 @@ export async function runLandingCandidate({ root, sandbox, hooks, gate, createSa
   const probePtr = probe?.record ? { verdict: probe.record.verdict, record: `.sandcastle/${PROBE_RECORD}` } : null;
   const launchFailed = launchFailedSteps({ baseline, probe });
   const sel = selectLandingCandidate(root);
-  if (!sel.candidate) {
-    const record = skippedCandidateRecord({ sel, state, budget, baselinePtr, probePtr, now });
-    writeRecordFile(recordPath, record);
-    writeFileSync(artifactPath, candidateArtifact({ record }));
-    errOut.write(`AFK queue: no landing candidate — ${sel.why}; the launch phases already judged the tree the sessions share.\n`);
-    return { refusal: null, record };
-  }
+  if (!sel.candidate) return writeSkippedCandidate({ sel, state, budget, baselinePtr, probePtr, now, root, outboxDir, errOut });
   const cand = sel.candidate;
   const { waivers, refusals } = candidateWaivers({ root, now, baselineCensus: baseline?.record?.census ?? {}, errOut });
   const { attempts, last } = await runCandidateContainer({ root, cand, sandbox, hooks, gate, createSandbox, stamp, budget, now, errOut });
