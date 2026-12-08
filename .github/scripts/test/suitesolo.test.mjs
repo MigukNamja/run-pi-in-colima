@@ -130,8 +130,10 @@ test("flakyRecord writes one ndjson line and survives an unwritable ledger by re
   }
 });
 
+const unshardedTmpdir = () => tmpdir().replace(/\/suite-tmp-[^/]*(\/.*)?$/, "") || "/tmp";
+
 const spawnTestParallel = (dir, env) =>
-  spawnSync(process.execPath, [TEST_PARALLEL, join(dir, "*.test.mjs")], { cwd: dir, encoding: "utf8", timeout: 120000, env: { ...cleanFixtureEnv(), ...env } });
+  spawnSync(process.execPath, [TEST_PARALLEL, join(dir, "*.test.mjs")], { cwd: dir, encoding: "utf8", timeout: 120000, env: { ...cleanFixtureEnv(), TMPDIR: unshardedTmpdir(), ...env } });
 
 test("a file that times out in a shard but passes solo ends FLAKY (exit 7) with the ledger line visible, not red", () => {
   const dir = mkdtempSync(join(tmpdir(), "solo-flaky-"));
