@@ -15,6 +15,12 @@ nodes:
     type: check
     command: 'n="${CEZ_GITHUB_NUMBER:-}"; [ -n "$n" ] || n=$(awk "/^## Goal/{f=1;next} f&&/^##/{exit} f&&NF{print;exit}" "$CEZ_WORKTREE/../../runs/$CEZ_RUN_ID.handoff.md" 2>/dev/null | tr -d "[:space:]" | grep -xE "#?[0-9]+|.*/issues/[0-9]+" | grep -oE "[0-9]+$"); [ -n "$n" ] || { echo "ticket: no ticket number (CEZ_GITHUB_NUMBER is unset and the task goal is not #<n>, <n> or an issue URL), refusing to run on nothing"; exit 2; }; mkdir -p tmp && gh issue view "$n" --json title,body,comments --jq ''"# " + .title + "\n\n" + .body + ([.comments[].body | "\n\n---\n\n" + .] | join(""))'' > tmp/ticket.md 2> tmp/ticket.err || { echo "ticket $n: gh issue view failed:"; tail -n 40 tmp/ticket.err; rm -f tmp/ticket.md; exit 2; }; [ -s tmp/ticket.md ] || { rm -f tmp/ticket.md; echo "ticket $n: could not fetch its text, refusing to run on nothing"; exit 2; }; echo "$n" > tmp/ticket.n'
 
+  - id: claim
+    name: Claim the ticket (one active run per ticket; a second run for it ends here)
+    type: check
+    command: 'bash "$PWD/vito/cezar/lib/claim.sh" claim'
+    decision: true
+
   - id: alreadydone
     name: Ticket already done (merged into origin base, or open PR against base) - success, nothing to do
     type: check
@@ -39,7 +45,8 @@ nodes:
 
       The ticket text is the spec and lives in tmp/ticket.md; read it first.
       Read AGENTS.md, GLOSSARY.md and docs/agents/ first. Keep the change as small as the ticket allows.
-      One ticket, one commit later; do not bundle. Never run gh. Never write code comments or TODOs.
+      One ticket, one commit later; do not bundle. Never write code comments or TODOs.
+      `gh issue close` is forbidden — the launcher owns closure. Reading the ticket and commenting on it are allowed, and a what-was-done note on the ticket is wanted whenever you have one (AGENTS.md, *Merging in interactive sessions*). Pushing the branch and opening the PR is the `publish` node's job, which the workflow runs after the gates: you must not push, and that does not make a finished ticket unlandable.
       Verify with targeted `node --test <file>` runs of the suites your change touches. Never run `npm run verify`, `npm test` or any full suite; the landing gates run them on the commit.
       A failing suite title is yours unless it also fails at the fork point; the gate checks that lazily, only after a failure, so run the suites you touch and fix what fails. Do not commit yet; if a commit already exists on this branch (a retry), amend it, so the branch keeps exactly one commit.
       If this is a re-run after a refusal, the last scoped gate said (empty means it never ran):
@@ -65,6 +72,22 @@ nodes:
     type: loop
     max: 2
 
+  - id: transient
+    name: The failed session hit a transient provider error (502, 503, server shutting down) - not the silence watchdog, not a code failure
+    type: check
+    command: 'bash "$PWD/vito/cezar/lib/backoff.sh" classify'
+    decision: true
+
+  - id: infraretries
+    name: Provider-outage retries (separate from the session retries, each waits first)
+    type: loop
+    max: 3
+
+  - id: backoff
+    name: Wait out a provider outage before the session restarts (30s, then 2m)
+    type: check
+    command: 'bash "$PWD/vito/cezar/lib/backoff.sh" wait'
+
   - id: nochange
     name: No change required (clean tree, no commit, proof commit on origin base) - success, no PR
     type: check
@@ -82,6 +105,7 @@ nodes:
     session: { continue: implement }
     prompt: |
       Advisory review of the change against the ticket text in tmp/ticket.md as the spec (pass its content to code-review as the supplied spec), range = the run's fork point.
+      `gh issue close` is forbidden here too — the launcher owns closure — while reading and commenting on the ticket stay allowed. The `publish` node owns the push and the PR, so a ticket you finish in this session is landable; never report it as unlandable because this session may not push.
       Its findings are input to you, not a verdict. Fix what it finds, re-run only the targeted `node --test <file>` suites it affects (never `npm run verify` or a full suite), then leave exactly one commit on the branch (amend if one exists) with a subject starting `#<ticket number>: `. The fork point is in tmp/fork.sha.
 
   - id: committed
@@ -101,13 +125,13 @@ nodes:
     decision: true
 
   - id: infrascoped
-    name: Infra-abandoned at scoped (timeouts under CPU contention exhausted the requeues)
+    name: Infra-abandoned at scoped (timeouts under CPU contention — the load never cleared)
     type: check
     command: 'CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh infra'
     decision: true
 
   - id: infragate
-    name: Infra-abandoned at wholetree, covcapture or covscore (timeouts under CPU contention exhausted the requeues)
+    name: Infra-abandoned at wholetree, covcapture or covscore (timeouts under CPU contention — the load never cleared)
     type: check
     command: 'CEZAR_ROOT="$PWD" bash tmp/trusted/vito/cezar/cezar-gate.sh infra'
     decision: true
@@ -172,6 +196,7 @@ nodes:
       Repair attempt {{nodes.repairs.iteration}} of {{nodes.repairs.max}}. A landing gate refused this ticket's commit.
       Below are the latest outputs of the repairable gates; the whole-tree and coverage failures arrive as signature buckets, the full logs are tmp/wholetree-out.txt (the non-suite verify steps) and tmp/capture-out.txt (the whole suite). An empty section never ran; the failing gate is the one whose output ends with GATE-FAILED. If the publish output below names a refused push, the pre-push gates refused the commit: fix the gate it names (the full log is tmp/push-out.txt; ignore an empty or older publish section). Fix only that cause.
       Amend the single commit (never add a second), re-run only the targeted `node --test <file>` suites for the failing cause (never `npm run verify` or a full suite). End complete when repaired, continue if you need another pass.
+      `gh issue close` is forbidden here too — the launcher owns closure — while reading and commenting on the ticket stay allowed. The `publish` node owns the push and the PR, so a ticket you finish in this session is landable; never report it as unlandable because this session may not push.
       shape: {{nodes.shape.output}}
       environment and failure signatures: {{nodes.repairctx.output}}
       covcapture: {{nodes.covcapture.output}}
@@ -209,6 +234,10 @@ nodes:
     name: Infra-abandoned, the machine was starved, not a code failure (relaunch when load drops)
     type: end
     status: failed
+  - id: claimed
+    name: Another active run holds this ticket, or the claim could not be proven free (nothing done here, not a code failure)
+    type: end
+    status: failed
   - id: abandoned
     name: Not landable (AFK would park)
     type: end
@@ -218,7 +247,9 @@ edges:
   - { from: start.next, to: identity }
   - { from: identity.pass, to: ticket }
   - { from: identity.fail, to: abandoned }
-  - { from: ticket.pass, to: alreadydone }
+  - { from: ticket.pass, to: claim }
+  - { from: claim.pass, to: alreadydone }
+  - { from: claim.fail, to: claimed }
   - { from: alreadydone.pass, to: landed }
   - { from: alreadydone.fail, to: deps }
   - { from: deps.pass, to: baseline }
@@ -235,9 +266,15 @@ edges:
   - { from: nochange.fail, to: review }
   - { from: iterations.repeat, to: implement }
   - { from: iterations.exhausted, to: review }
-  - { from: implement.failed, to: retries }
+  - { from: implement.failed, to: transient }
+  - { from: transient.pass, to: infraretries }
+  - { from: transient.fail, to: retries }
+  - { from: infraretries.repeat, to: backoff }
+  - { from: infraretries.exhausted, to: retries }
+  - { from: backoff.pass, to: implement }
+  - { from: backoff.fail, to: implement }
   - { from: review.done, to: committed }
-  - { from: review.failed, to: retries }
+  - { from: review.failed, to: transient }
   - { from: committed.pass, to: scoped }
   - { from: committed.fail, to: retries }
   - { from: retries.repeat, to: implement }
