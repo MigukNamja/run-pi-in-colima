@@ -86,6 +86,19 @@ disable = ["weak-random"]
 [paths."guards/scaffoldjs.test.mjs"]
 disable = ["weak-random"]
 
+# #1477: the end-to-end suites (`test/`, the repo pins under `guards/`, the extension pins under
+# `payload/`) exist to touch files, start processes and reach sockets. These three rules go quiet
+# on those paths only; `nondeterministic-test`, `eager-test`, `sleep-in-test` and the rest stay on
+# there, and the three stay on everywhere else.
+[paths."**/test/**"]
+disable = ["filesystem-in-test", "process-in-test", "network-in-test"]
+
+[paths."guards/**"]
+disable = ["filesystem-in-test", "process-in-test", "network-in-test"]
+
+[paths."payload/**"]
+disable = ["filesystem-in-test", "process-in-test", "network-in-test"]
+
 [rules]
 # Which rules run. "all" is every rule, as `zanity check --production` runs; leave `select` out
 # to run only the defaults. `zanity check --rules a,b` overrides it for one run.
