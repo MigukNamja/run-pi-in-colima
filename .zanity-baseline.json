@@ -16,7 +16,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "c104455fd9f4c1f315209225ea3cbdcef7a5b09cc82bef2b309ccb94412fda72",
-      "classification": "new"
+      "classification": "existing"
     },
     {
       "path": ".github/scripts/agentsbudgetgate.mjs",
@@ -32,7 +32,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "2621ff48a8316c30b83b94e208ed0a8526385ba143455e521bf53a7b2d6ba94a",
-      "classification": "new"
+      "classification": "existing"
     },
     {
       "path": ".github/scripts/agentsbudgetgate.mjs",
@@ -48,7 +48,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "9336bf96fa54b5985cb349c463d1c9c7d542fe30058944b486fae58dfc474b11",
-      "classification": "new"
+      "classification": "existing"
     },
     {
       "path": ".github/scripts/apply-binary-dep.mjs",
@@ -2915,6 +2915,22 @@
       "classification": "existing"
     },
     {
+      "path": ".github/scripts/test/zanityledger.test.mjs",
+      "line": 57,
+      "column": 9,
+      "severity": "warning",
+      "rule": "wide-scope",
+      "message": "'url' is only used inside the block on line 58, yet in scope before it, where a reader has to track it and code can misuse it.",
+      "fix": "Move this declaration to the top of the block on line 58, unless its initializer has to run before the code in between.",
+      "matching_total": null,
+      "next_offset": null,
+      "edit_start": null,
+      "edit_end": null,
+      "edit_text": null,
+      "id": "101be7242fe59fe2013e3e13b3f894dd38312d313570cae0697d9b737142cef7",
+      "classification": "new"
+    },
+    {
       "path": ".github/scripts/verify-local.sh",
       "line": 75,
       "column": 1,
@@ -2929,6 +2945,22 @@
       "edit_text": null,
       "id": "d47002fbdfdf88852c40fead485183492df35b4fa0ab71d5ec6535e21c9c2505",
       "classification": "existing"
+    },
+    {
+      "path": ".github/scripts/zanityledger.mjs",
+      "line": 77,
+      "column": 17,
+      "severity": "warning",
+      "rule": "parameter-network-target",
+      "message": "Function parameter 'url' flows directly into a server-side network target, so a caller can choose the scheme, host or port.",
+      "fix": "Parse the target and allow only expected schemes, hosts and ports before making the server-side request.",
+      "matching_total": null,
+      "next_offset": null,
+      "edit_start": null,
+      "edit_end": null,
+      "edit_text": null,
+      "id": "06ea0e994030fa6f316236168f627712b82e50409929c5fe623ad31284b97ae1",
+      "classification": "new"
     },
     {
       "path": "afk-run/src/afkblame.mjs",
