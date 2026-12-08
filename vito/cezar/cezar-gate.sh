@@ -221,11 +221,12 @@ wholetree() {
 
 capture_judge() {
   local rc="$1"
+  capture_diagnose tmp/capture-out.txt
   if [ "$rc" -ne 0 ]; then
     abort_on_enospc coverage-capture "$(cat tmp/capture-out.txt)"
     abort_on_noexec coverage-capture "$(cat tmp/capture-out.txt)"
     [ -n "$(titles tmp/capture-out.txt)" ] || gate_die 1 "capture failed with no failing test titles"
-    grep -aqE '^# tests [0-9]+$' tmp/capture-out.txt && grep -aqE '^# cancelled 0$' tmp/capture-out.txt || { gate_finding "the coverage run did not complete: no TAP summary or cancelled tests, so the failing titles are not the whole picture"; exit 1; }
+    grep -aqE '^# tests [0-9]+$' tmp/capture-out.txt && grep -aqE '^# cancelled 0$' tmp/capture-out.txt || { gate_finding "the coverage run did not complete: no TAP summary or cancelled tests, so the failing titles are not the whole picture ($(sed -n 1p "$CAPTURE_DIAG"); $(sed -n 5p "$CAPTURE_DIAG"))"; exit 1; }
     new_failures tmp/capture-out.txt || exit 1
   else
     bash .github/scripts/suite-log-verdict.sh tmp/capture-out.txt || { gate_finding "suite log verdict refused the coverage run"; exit 1; }
@@ -235,7 +236,15 @@ capture_judge() {
 capture_once() {
   rm -rf coverage
   mkdir -p coverage/v8
-  gate_suite_env CI=true NODE_V8_COVERAGE=coverage/v8 node .github/scripts/suite-guard.mjs "${CAP_GLOBS[@]}" > tmp/capture-out.txt 2>&1
+  capture_run gate_suite_env CI=true NODE_V8_COVERAGE=coverage/v8 node .github/scripts/suite-guard.mjs "${CAP_GLOBS[@]}" > tmp/capture-out.txt 2>&1
+}
+
+capture_flaky_note() {
+  local prior; prior="$(gate_failure_file coverage-capture).prev"
+  [ -f "$prior" ] || return 0
+  printf 'coverage-capture: FLAKY: passed after an earlier failure (%s); not a clean pass\n' "$(sed -n 's/^reason=//p' "$prior" | head -n 1)"
+  capture_event "flaky: passed after an earlier failure"
+  rm -f "$prior"
 }
 
 coverage_capture() {
@@ -261,6 +270,7 @@ coverage_capture() {
   [ "$before" = "$(repo_state)" ] || { gate_finding "the suite changed the repo it ran in (core.bare, core.worktree, HEAD or branch moved)"; exit 1; }
   node --max-old-space-size=8192 harness/lib/v8tolcov.mjs --v8 coverage/v8 --out coverage --min-files 40 --strict
   [ -s coverage/js-lcov.info ] || gate_die 1 "cezar-gate: capture exited 0 but wrote no coverage/js-lcov.info"
+  capture_flaky_note
 }
 
 coverage_score() {
