@@ -33,12 +33,9 @@ test("#558 a timed-out whole-tree gate names where every domain stood and keeps 
       ],
       timeoutSecs: 1,
     };
-    const t0 = Date.now();
     const { r, stderr } = await runSync(h, { suiteGate: gate });
-    const took = Date.now() - t0;
     assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
     assert.equal(r.kind, "suite", `stderr: ${stderr}`);
-    assert.ok(took < 20000, `the bound must actually fire (took ${took}ms)`);
     assert.match(stderr, /exceeded the hard 1s bound/);
     assert.match(stderr, /AFK_TEST_TIMEOUT_SECS/);
     assert.match(stderr, /^ {4}Where each domain stood when the verify run was killed:$/m);

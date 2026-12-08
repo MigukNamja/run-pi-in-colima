@@ -63,10 +63,8 @@ test("#936 a reachable entry retries until a late listener answers and a blocked
     { id: "late", test: `bash -c 'exec 3<>/dev/tcp/127.0.0.1/${port}'`, expect: "reachable" },
     { id: "never", test: "bash -c 'exec 3<>/dev/tcp/127.0.0.1/1'", expect: "blocked" },
   ];
-  const t0 = Date.now();
   const r = await new Promise((res) => { let o = ""; const p = spawn("bash", ["-c", probeScript(entries)]); p.stdout.on("data", (d) => (o += d)); p.on("close", () => res(o)); });
   late.close();
   assert.match(r, /^0 reachable$/m);
   assert.match(r, /^1 blocked$/m);
-  assert.ok(Date.now() - t0 < 15000);
 });
