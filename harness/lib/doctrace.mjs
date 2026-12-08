@@ -179,8 +179,9 @@ export function buildCtxFromRepo(repoRoot, files) {
     extraFlagSources: ["bin/lib/afksync.sh"].map((file) => ({ file, src: rd(file) })),
   });
   const parsed = parseFlagSets(rd("bin/lib/launcherlib.sh"));
-  for (const f of parsed.accepted) ctx.flagSets.accepted.add(f);
-  for (const f of parsed.removed) ctx.flagSets.removed.add(f);
+  const { accepted, removed } = ctx.flagSets;
+  for (const f of parsed.accepted) accepted.add(f);
+  for (const f of parsed.removed) removed.add(f);
   return ctx;
 }
 
@@ -232,9 +233,8 @@ function tracePaths(text, ctx, targets, skips) {
 
 function classifyLongFlag(flag, ctx) {
   const bare = flag.slice(2);
-  if (ctx.flagSets.accepted.has(flag) || ctx.flagSets.removed.has(flag)) {
-    return { kind: "flag", token: flag, ok: true, how: ctx.flagSets.removed.has(flag) ? "removed-of-record" : "installer-accepted" };
-  }
+  const { accepted, removed } = ctx.flagSets;
+  if (accepted.has(flag) || removed.has(flag)) return { kind: "flag", token: flag, ok: true, how: removed.has(flag) ? "removed-of-record" : "installer-accepted" };
   if (EXTERNAL_LONG_FLAGS.has(bare)) return { skip: { kind: "flag-external", token: flag } };
   return { kind: "flag", token: flag, ok: false, how: "long flag is neither installer-accepted, removed-of-record, nor known external surface" };
 }

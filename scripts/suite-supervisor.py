@@ -42,7 +42,7 @@ def remember(memory, name):
     _state, start, cmd, ppid = describe(int(name))
     if start == "?":
         return
-    owner = test_file(name)
+    owner = environ_owner(name)
     if not owner and ppid.isdigit() and int(ppid) in memory:
         owner = memory[int(ppid)][3]
     memory[int(name)] = (start, cmd, ppid, owner)
@@ -59,13 +59,14 @@ def track_window(entry, pid, tracked, now):
 def snapshot_procs(memory, windows, mine):
     now = now_ticks()
     for name in sorted((n for n in os.listdir("/proc") if n.isdigit()), key=int):
-        if int(name) not in memory:
+        pid = int(name)
+        if pid not in memory:
             remember(memory, name)
-        if int(name) in memory:
-            track_window(memory[int(name)], int(name), (windows, mine), now)
+        if pid in memory:
+            track_window(memory[pid], pid, (windows, mine), now)
 
 
-def test_file(pid):
+def environ_owner(pid):
     try:
         with open(f"/proc/{pid}/environ", "rb") as f:
             for item in f.read().split(b"\0"):
@@ -236,10 +237,11 @@ def reap_paths(manifest):
         shutil.rmtree(p, ignore_errors=True)
         if os.path.exists(p):
             left.append(f"(reap failed: {p})")
-    if left:
+    count = len(left)
+    if count:
         shown = ", ".join(left[:10])
-        more = f", +{len(left) - 10} more" if len(left) > 10 else ""
-        sys.stderr.write(f"test-parallel: {len(left)} temp entries left behind by tests (removed): {shown}{more}\n")
+        more = f", +{count - 10} more" if count > 10 else ""
+        sys.stderr.write(f"test-parallel: {count} temp entries left behind by tests (removed): {shown}{more}\n")
 
 
 def start(argv):
