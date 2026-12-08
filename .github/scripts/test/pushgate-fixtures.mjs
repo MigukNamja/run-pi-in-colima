@@ -41,6 +41,7 @@ export function fixtureNodeBin() {
   return FIXTURE_NODE_BIN;
 }
 export const STUB_GITLEAKS = `#!/usr/bin/env bash\nprintf 'gitleaks %s\\n' "$*" >> "$FAKE_CALLS"\nexit "\${FAKE_GITLEAKS_RC:-0}"\n`;
+export const STUB_ZANITY = `#!/usr/bin/env bash\nif [ "$1" = "--version" ]; then echo "zanity 0.0.0"; exit 0; fi\nprintf '[]\\n'\nexit 0\n`;
 export const STUB_NPM = `#!/usr/bin/env bash\nprintf 'npm %s\\n' "$*" >> "$FAKE_CALLS"\nprintf 'stub complexity\\n'\nexit "\${FAKE_NPM_RC:-0}"\n`;
 export const STUB_SUITE = [
   "#!/usr/bin/env bash",
@@ -154,7 +155,7 @@ export function withRepo(fn, opts = {}) {
   const suiteCalls = join(home, "suite-calls");
   const g = gitIn(dir);
   try {
-    for (const [name, body] of [["gitleaks", STUB_GITLEAKS], ["npm", STUB_NPM]]) { writeFileSync(join(bin, name), body); chmodSync(join(bin, name), 0o755); }
+    for (const [name, body] of [["gitleaks", STUB_GITLEAKS], ["npm", STUB_NPM], ["zanity", STUB_ZANITY]]) { writeFileSync(join(bin, name), body); chmodSync(join(bin, name), 0o755); }
     if (opts.manifest) buildTree(dir, opts);
     else cpTree(baseTree(), dir, { recursive: true });
     return fn({ dir, bin, home, calls, suiteCalls, g, commit: (msg, files) => {
