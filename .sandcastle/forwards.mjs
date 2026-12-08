@@ -16,23 +16,23 @@ const AMBIENT_DENYLIST = new Set([
 const NAME_SHAPE_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 function assertForwardNameShape(name) {
+  assert(arguments.length === 1, `the name shape check takes exactly the name (got ${arguments.length} arguments)`);
+  assert(NAME_SHAPE_RE instanceof RegExp, "the name shape is a pattern");
   if (typeof name !== "string" || !NAME_SHAPE_RE.test(name)) {
     throw new ProxyConfigError(
       `the declared forward list carries an unparsable name (${JSON.stringify(name)}) — each declared name is a NAME-shaped env identifier; fix the name or remove it`,
     );
   }
-  assert(typeof name === "string", "a surviving declared name is a string");
-  assert(NAME_SHAPE_RE.test(name), `a surviving declared name is a NAME-shaped env identifier (got ${JSON.stringify(name)})`);
 }
 
 function assertForwardNameDeletable(name) {
+  assert(arguments.length === 1, "the deletable check takes exactly the name");
   if (AMBIENT_DENYLIST.has(name)) {
     throw new ProxyConfigError(
       `the declared forward list carries ${name} — a process-critical name the runner refuses to delete from its own environment or forward; remove it from the declared list`,
     );
   }
   assert(typeof name === "string", `a deletable name reaches the caller as a string (got ${typeof name})`);
-  assert(!AMBIENT_DENYLIST.has(name), `a surviving name is not a process-critical ambient name (got ${name})`);
 }
 
 function declaredForwardList(declared) {
@@ -75,12 +75,12 @@ export function planEnv({ declared = [], forwards = {}, exclude = [] } = {}) {
 }
 
 function readForwardsFile(file) {
+  assert(arguments.length === 1, "the forwards reader takes exactly the file path");
   assert(typeof file === "string" && file.length > 0, `the forwards file path is a non-empty string (got ${typeof file})`);
   const mode = statSync(file).mode & 0o777;
   if (mode !== 0o600) {
     throw new ProxyConfigError(`${file} is not 0600 (got ${mode.toString(8)}) — chmod 600 ${file}, then re-run`);
   }
-  assert(mode === 0o600, "a surviving forwards file is 0600");
   return parseEnvText(readFileSync(file, "utf8"));
 }
 
