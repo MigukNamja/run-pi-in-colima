@@ -335,3 +335,6 @@ disable = ["filesystem-in-test", "process-in-test"]
 # dead-symbol rule cannot see. The finding is settled here, scoped to this one file.
 [paths."afk-run/src/freeidsscope.mjs"]
 disable = ["dead-symbol"]
+
+[paths."bin/lib/test/humantmp.test.mjs"]
+disable = ["process-in-test", "filesystem-in-test", "structural-twins"]
