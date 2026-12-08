@@ -390,12 +390,12 @@ test("#648: the wiring — the mirror's step list, dispatch arm, hint and the pu
   const verify = readFileSync(VERIFY, "utf8");
   const step = readFileSync(join(ROOT, ".github", "scripts", "verifylocallib", "steps.sh"), "utf8");
   const hints = readFileSync(join(ROOT, ".github", "scripts", "verifylocallib", "hints.sh"), "utf8");
-  assert.match(verify, /STEPS=\(deps comments secrets assertions docscope agentsbudget health ccn filelength prefixgroup depgraph reachability complexity suite soft\)/, "the step sits with the other static analyzers, after secrets");
+  assert.match(verify, /STEPS=\(deps comments secrets assertions docscope zanityledger agentsbudget health ccn filelength zanity prefixgroup depgraph reachability complexity suite soft\)/, "the step sits with the other static analyzers, after secrets");
   assert.match(verify, /assertions\) step_assertions ;;/, "the dispatch arm exists");
   assert.match(step, /step_assertions\(\) \{\n  command -v node >\/dev\/null 2>&1 \|\| return 3\n  node \.github\/scripts\/assertions-gate\.mjs --base "\$BASE"\n\}/, "the step runs the scanner over the pinned base; a missing node is a loud skip the --strict hinge turns into a FAIL");
   assert.match(hints, /assertions\) printf '%s\\n' "install node \(the assertion floor's runtime\)"/, "the hint names the missing tool");
   const hook = readFileSync(HOOK, "utf8");
-  assert.match(hook, /GATE_STEPS=\(comments secrets assertions docscope agentsbudget ccn filelength depgraph complexity suite soft\)/, "the push gate runs the floor after secrets");
+  assert.match(hook, /GATE_STEPS=\(comments secrets assertions docscope zanityledger agentsbudget ccn filelength zanity depgraph complexity suite soft\)/, "the push gate runs the floor after secrets");
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   assert.match(pkg.scripts.gate, /--only assertions/, "npm run gate is the push gate's command");
 });
