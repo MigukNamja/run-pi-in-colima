@@ -22,7 +22,7 @@ function assertForwardNameShape(name) {
     );
   }
   assert(typeof name === "string", "a surviving declared name is a string");
-  assert(NAME_SHAPE_RE.test(name), "a surviving declared name is a NAME-shaped env identifier");
+  assert(NAME_SHAPE_RE.test(name), `a surviving declared name is a NAME-shaped env identifier (got ${JSON.stringify(name)})`);
 }
 
 function assertForwardNameDeletable(name) {
@@ -31,8 +31,8 @@ function assertForwardNameDeletable(name) {
       `the declared forward list carries ${name} — a process-critical name the runner refuses to delete from its own environment or forward; remove it from the declared list`,
     );
   }
-  assert(typeof name === "string", "a deletable name reaches the caller as a string");
-  assert(!AMBIENT_DENYLIST.has(name), "a surviving name is not a process-critical ambient name");
+  assert(typeof name === "string", `a deletable name reaches the caller as a string (got ${typeof name})`);
+  assert(!AMBIENT_DENYLIST.has(name), `a surviving name is not a process-critical ambient name (got ${name})`);
 }
 
 function declaredForwardList(declared) {
@@ -48,7 +48,7 @@ function declaredForwardList(declared) {
 }
 
 function adoptSuppliedForward(name, forwards, excluded, forwarded) {
-  assert(typeof forwards === "object" && forwards !== null, "the supplied forwards arrive as an object");
+  assert(typeof forwards === "object" && forwards !== null, `the supplied forwards for ${name} arrive as an object (got ${typeof forwards})`);
   if (!Object.hasOwn(forwards, name) || excluded.has(name)) return;
   if (!forwards[name]) {
     throw new ProxyConfigError(
@@ -60,7 +60,7 @@ function adoptSuppliedForward(name, forwards, excluded, forwarded) {
 }
 
 export function planEnv({ declared = [], forwards = {}, exclude = [] } = {}) {
-  assert(typeof forwards === "object" && forwards !== null, "planEnv needs an object of supplied forwards");
+  assert(typeof forwards === "object" && forwards !== null, `planEnv needs an object of supplied forwards (got ${typeof forwards})`);
   const declaredList = declaredForwardList(declared);
   const excluded = new Set(exclude);
   const forwarded = {};
@@ -75,7 +75,7 @@ export function planEnv({ declared = [], forwards = {}, exclude = [] } = {}) {
 }
 
 function readForwardsFile(file) {
-  assert(typeof file === "string" && file.length > 0, "the forwards file path is a non-empty string");
+  assert(typeof file === "string" && file.length > 0, `the forwards file path is a non-empty string (got ${typeof file})`);
   const mode = statSync(file).mode & 0o777;
   if (mode !== 0o600) {
     throw new ProxyConfigError(`${file} is not 0600 (got ${mode.toString(8)}) — chmod 600 ${file}, then re-run`);
@@ -85,7 +85,7 @@ function readForwardsFile(file) {
 }
 
 function refuseEmptyForwards(file, forwards) {
-  assert(typeof forwards === "object" && forwards !== null, "the refusal judges an object of forwards");
+  assert(typeof forwards === "object" && forwards !== null, `the refusal judges an object of forwards for ${file} (got ${typeof forwards})`);
   for (const [k, v] of Object.entries(forwards)) {
     if (!v) {
       throw new ProxyConfigError(
@@ -100,16 +100,16 @@ function refuseEmptyForwards(file, forwards) {
 }
 
 function deleteExcludedForwards(forwards, exclude) {
-  assert(typeof forwards === "object" && forwards !== null, "the deletion target is an object of forwards");
+  assert(typeof forwards === "object" && forwards !== null, `the deletion target is an object of forwards (got ${typeof forwards})`);
   for (const name of exclude || []) delete forwards[name];
   assert(
     (exclude || []).every((name) => !Object.hasOwn(forwards, name)),
-    "no excluded name survives the deletion",
+    `no excluded name survives the deletion (excluded: ${(exclude || []).join(", ")})`,
   );
 }
 
 function dropOffAllowlistForwards(file, forwards) {
-  assert(typeof forwards === "object" && forwards !== null, "the allowlist filter judges an object of forwards");
+  assert(typeof forwards === "object" && forwards !== null, `the allowlist filter judges an object of forwards for ${file} (got ${typeof forwards})`);
   const allow = new Set(FORWARDABLE_NAMES);
   const dropped = Object.keys(forwards).filter((k) => !allow.has(k));
   for (const k of dropped) delete forwards[k];
@@ -125,7 +125,7 @@ function dropOffAllowlistForwards(file, forwards) {
 }
 
 export function loadForwards(opts = {}) {
-  assert(typeof opts === "object" && opts !== null, "loadForwards needs an options object");
+  assert(typeof opts === "object" && opts !== null, `loadForwards needs an options object (got ${typeof opts})`);
   const storeDir = resolveStoreDir(opts.storeDir);
   const file = join(storeDir, "forwards.env");
   if (!existsSync(file)) return {};
@@ -141,11 +141,11 @@ export function loadForwards(opts = {}) {
 }
 
 export function checkForwards(opts = {}) {
-  assert(typeof opts === "object" && opts !== null, "checkForwards needs an options object");
+  assert(typeof opts === "object" && opts !== null, `checkForwards needs an options object (got ${typeof opts})`);
   const storeDir = resolveStoreDir(opts.storeDir);
   const file = join(storeDir, "forwards.env");
   const required = opts.require ?? ["GH_TOKEN"];
-  assert(Array.isArray(required), "the required-forward list is an array");
+  assert(Array.isArray(required), `the required-forward list is an array (got ${typeof required})`);
   if (!existsSync(file)) {
     throw new ProxyConfigError(
       `no forwards file at ${file} — create it 0600 with NAME=value lines for the names you forward (required here: ${required.join(", ")}); bin/bootstrap-store.sh writes it as part of the store bootstrap`,
@@ -182,7 +182,7 @@ export function checkForwards(opts = {}) {
   }
   assert(
     required.every((k) => forwards[k]),
-    "a surviving forwards map carries every required forward",
+    `a surviving forwards map carries every required forward (required: ${required.join(", ")})`,
   );
   return forwards;
 }
