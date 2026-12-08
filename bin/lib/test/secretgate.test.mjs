@@ -22,12 +22,12 @@ function resolveGitleaks(env = process.env) {
   return [onPath, ...fixed].filter(Boolean).find((p) => existsSync(p));
 }
 
-function literalIn(content) {
-  const dir = mkdirSync(join(tmpdir(), "secretgate-"), { recursive: true });
-  const f = join(dir, "generated.mts");
+function matcherOn(prefix, file, fn, content) {
+  const dir = mkdirSync(join(tmpdir(), prefix), { recursive: true });
+  const f = join(dir, file);
   writeFileSync(f, content);
   try {
-    return spawnSync("bash", ["-c", 'source "$LIB" && secret_literal_in "$1"', "x", f], {
+    return spawnSync("bash", ["-c", `source "$LIB" && ${fn} "$1"`, "x", f], {
       encoding: "utf8",
       env: { ...process.env, LIB },
     });
@@ -35,6 +35,9 @@ function literalIn(content) {
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+const literalIn = (content) => matcherOn("secretgate-", "generated.mts", "secret_literal_in", content);
+const jsonLiteralIn = (content) => matcherOn("secretgate-json-", "config.json", "json_apikey_literal_in", content);
 
 
 test("negative: the reported fragment 'risk-12345678' does not trip the gate", () => {
@@ -117,12 +120,12 @@ test("installer sources the lib, drops the inline unanchored grep, keeps the die
 });
 
 test("#142: a phase module provides the gate it calls, with no installer and no shim", () => {
-  const DUMMY = `ghp_${"0123456789abcdef"}`;
   const dir = mkdtempSync(join(tmpdir(), "secretgate-phase-"));
   try {
     const clean = join(dir, "clean.mts");
     const dirty = join(dir, "dirty.mts");
     writeFileSync(clean, 'const provenance = "https://example.invalid";\n');
+    const DUMMY = `ghp_${"0123456789abcdef"}`;
     writeFileSync(dirty, `token: "${DUMMY}"\n`);
     for (const [name, module] of [["afkslice", PHASE], ["launchers", LAUNCHERS]]) {
       const script = [
@@ -162,20 +165,6 @@ test("the gate still scans both generated-file sets (AFK + interactive call site
   assert.match(launchers, /secret_literal_gate bin\/afk\.sh bin\/tui\.sh/, "the launchers phase must gate both generated launchers");
   assert.match(ibuild, /secret_literal_gate "\$DF" \.sandcastle\/tui\.mts/, "interactive slice gate call site must remain (now in the interactive build phase module)");
 });
-
-function jsonLiteralIn(content) {
-  const dir = mkdirSync(join(tmpdir(), "secretgate-json-"), { recursive: true });
-  const f = join(dir, "config.json");
-  writeFileSync(f, content);
-  try {
-    return spawnSync("bash", ["-c", 'source "$LIB" && json_apikey_literal_in "$1"', "x", f], {
-      encoding: "utf8",
-      env: { ...process.env, LIB },
-    });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
 
 test("json: a pasted literal apiKey trips the matcher", () => {
   const r = jsonLiteralIn('{"providers":{"greenpt":{"apiKey":"sk-realkey12345678","models":[]}}}');
@@ -285,9 +274,9 @@ test("#119: the fixture-file allowlist tolerates only the dummy token literals",
   writeFileSync(join(dir, ".gitleaks.toml"), readFileSync(GITLEAKS_CONFIG));
   const fixtureCopy = join(dir, "bin", "lib", "test", "secretgate.test.mjs");
   writeFileSync(fixtureCopy, readFileSync(import.meta.filename));
-  const git = (...args) => spawnSync("git", args, { encoding: "utf8", cwd: dir });
-  const scan = (...args) => spawnSync(GITLEAKS, ["git", ...args], { encoding: "utf8", cwd: dir });
   try {
+    const git = (...args) => spawnSync("git", args, { encoding: "utf8", cwd: dir });
+    const scan = (...args) => spawnSync(GITLEAKS, ["git", ...args], { encoding: "utf8", cwd: dir });
     git("init", "-q", "-b", "main");
     git("add", "-A");
     git("-c", "user.email=scope-test@local", "-c", "user.name=scope-test", "commit", "-qm", "pristine fixtures");
