@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 import { capVerdict, capWrap, diskVerdict, memoryNote, startDiskCap, dirSizeMb } from "../suite-caps.mjs";
 
 const runWrapped = (script, env, platform = "linux") => {
@@ -13,7 +14,8 @@ const runWrapped = (script, env, platform = "linux") => {
   const { argv } = capWrap([process.execPath, "--test", "--test-reporter=tap", file], env, platform);
   const clean = { ...process.env };
   delete clean.NODE_TEST_CONTEXT;
-  const r = spawnSync(argv[0], argv.slice(1), { encoding: "utf8", timeout: 60000, env: clean });
+  delete clean.NODE_OPTIONS;
+  const r = spawnSync(argv[0], argv.slice(1), { encoding: "utf8", timeout: spawnBackstopMs(), env: clean });
   rmSync(dir, { recursive: true, force: true });
   return { r, output: r.stdout + r.stderr };
 };
