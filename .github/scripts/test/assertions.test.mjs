@@ -39,12 +39,12 @@ function gate(args, cwd, env = {}) {
 
 function withRepo(fn) {
   const dir = mkdtempSync(join(tmpdir(), "assertions-"));
-  const g = (...args) => {
-    const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
-    assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
-    return r.stdout;
-  };
   try {
+    const g = (...args) => {
+      const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+      assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
+      return r.stdout;
+    };
     g("init", "-q", "-b", "main");
     g("config", "user.email", "test@example.com");
     g("config", "user.name", "Test");
