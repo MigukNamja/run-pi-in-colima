@@ -317,6 +317,13 @@ disable = [
   # ...and 325 catalogue questions, named for their family such as "cwe-89" or "ext-distributed-001", that --infer asks about each function, file or the project's build files; select or disable them by name like any rule.
 ]
 
+# #1493: the assertions gate's suite is an end-to-end test of a script that reads a real git
+# history, so it must build throwaway repos on disk and run git and the gate as real processes;
+# a fake of either would pin nothing. Scoped to this one file; the rest of the tree keeps both
+# rules on.
+[paths.".github/scripts/test/assertions.test.mjs"]
+disable = ["filesystem-in-test", "process-in-test"]
+
 # #1494: the scope walker dispatches through name-keyed handler tables (HANDLERS, PATTERN_NAMES,
 # PATTERN_EXPRS), so each entry is reached by a computed lookup on the AST node type that the
 # dead-symbol rule cannot see. The finding is settled here, scoped to this one file.
