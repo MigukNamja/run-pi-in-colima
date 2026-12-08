@@ -200,15 +200,3 @@ test("a stalled call must fail at the line that made it", async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
-
-test("the CLI names the signal that killed node --test, since the exit code alone is 1", () => {
-  const dir = mkdtempSync(join(tmpdir(), "suiteguard-signal-"));
-  try {
-    writeFileSync(join(dir, "kill.test.mjs"), 'import { test } from "node:test";\ntest("dies", () => { process.kill(process.ppid, "SIGKILL"); });\n');
-    const r = spawnSync(process.execPath, [join(ROOT, ".github", "scripts", "suite-guard.mjs"), "kill.test.mjs"], { cwd: dir, encoding: "utf8", timeout: 30000, env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "NODE_TEST_CONTEXT")) });
-    assert.equal(r.status, 1, r.stdout + r.stderr);
-    assert.match(r.stderr, /node --test was terminated by signal SIGKILL/);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});

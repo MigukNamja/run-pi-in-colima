@@ -30,7 +30,7 @@ lifecycle_config() {
 }
 
 lifecycle_command() {
-  printf 'bash %q' "$TARGET/bin/lib/worktreeprovision.sh"
+  printf 'bash bin/lib/worktreeprovision.sh'
 }
 
 lifecycle_registered() {

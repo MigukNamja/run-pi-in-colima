@@ -1,5 +1,5 @@
 {
-  "total": 7219,
+  "total": 7217,
   ".github/scripts/test/assertions.test.mjs": 401,
   ".github/scripts/test/citestjob.test.mjs": 314,
   ".github/scripts/test/reachability.test.mjs": 331,

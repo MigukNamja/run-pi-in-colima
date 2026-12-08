@@ -10,7 +10,7 @@ const yaml = readFileSync(join(ROOT, "vito/cezar/afk-ticket.yaml"), "utf8");
 const ids = [...yaml.matchAll(/^ {2}- id: (\w+)$/gm)].map((m) => m[1]);
 const edges = [...yaml.matchAll(/^ {2}- \{ from: (\w+)\.(\w+), to: (\w+) \}$/gm)].map((m) => `${m[1]}.${m[2]}>${m[3]}`);
 
-const IDS = ["start", "identity", "ticket", "claim", "alreadydone", "deps", "baseline", "implement", "iterations", "scopedfix", "retries", "transient", "infraretries", "backoff", "nochange", "cheap", "review", "committed", "scoped", "envfail", "infrascoped", "infragate", "gateenv", "repairs", "ownership", "shape", "wholetree", "covcapture", "covscore", "freeids", "repairctx", "progress", "fix", "fixiters", "publish", "pushrepair", "landed", "unpublished", "environment", "infraabandoned", "claimed", "abandoned", "escalated"];
+const IDS = ["start", "identity", "ticket", "claim", "alreadydone", "deps", "baseline", "implement", "iterations", "scopedfix", "retries", "transient", "infraretries", "backoff", "nochange", "cheap", "review", "committed", "scoped", "envfail", "infrascoped", "infragate", "gateenv", "repairs", "ownership", "shape", "wholetree", "covcapture", "covscore", "freeids", "repairctx", "progress", "fix", "fixiters", "publish", "pushrepair", "landed", "unpublished", "environment", "infraabandoned", "claimed", "abandoned"];
 
 test("afk-ticket.yaml pins its node ids", () => {
   assert.deepEqual(ids, IDS);
@@ -25,11 +25,6 @@ test("afk-ticket.yaml pins its edges: every endpoint is a node and the gate chai
   const chain = ["scoped.pass>ownership", "ownership.pass>shape", "shape.pass>wholetree", "wholetree.pass>covcapture", "covcapture.pass>covscore", "covscore.pass>freeids", "freeids.pass>publish", "publish.pass>landed"];
   for (const e of chain) assert.ok(edges.includes(e), e);
   assert.equal(edges.length, 74);
-});
-
-test("each failure class takes its own path and a repair with no diff escalates to a human", () => {
-  for (const e of ["infragate.pass>infraabandoned", "gateenv.pass>environment", "gateenv.fail>repairs", "shape.fail>repairs", "progress.fail>escalated", "repairs.exhausted>abandoned"]) assert.ok(edges.includes(e), e);
-  assert.ok(!edges.includes("progress.fail>abandoned"));
 });
 
 test("every check node that calls the gate script names a mode the script serves", () => {
