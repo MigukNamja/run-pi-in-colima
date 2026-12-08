@@ -17,7 +17,7 @@ repowise_hint() {
 
 hint_extra() {
   case "$1" in
-    depgraph) printf '%s\n' "install node and provision node_modules/.bin/depcruise: bash bin/lib/safeinstall.sh host ci (the cycle gate never fetches)" ;;
+    depgraph) printf '%s\n' "node_modules/.bin/depcruise is absent: this worktree was meant to be provisioned by bin/lib/worktreeprovision.sh, run it; install only when this ticket changes package-lock.json (the cycle gate never fetches)" ;;
     complexity) printf '%s\n' "INFRA ERROR in the echelon gate — no merge-base for VERIFY_BASE; fetch the base ref (an environment fault: it spends no iteration)" ;;
     agentsbudget) printf '%s\n' "install node (the AGENTS.md budget gate's runtime)" ;;
     docscope) printf '%s\n' "install node (the inventory gate's runtime)" ;;

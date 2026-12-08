@@ -60,7 +60,7 @@ export function makeFixture() {
   stub(bin, "dpkg-query", 'echo "install ok installed"');
   stub(bin, "jq", 'echo "jq-0"');
   stub(bin, "npm", `mkdir -p node_modules; echo '{}' > node_modules/.package-lock.json`);
-  stub(bin, "node", `case "$1" in -p) echo ${PINS.node}.0.0 ;; esac`);
+  stub(bin, "node", `case "$1" in -p) echo ${PINS.node}.0.0 ;; -e) exec "${process.execPath}" "$@" ;; esac`);
   writeFileSync(join(base, "meminfo"), "MemAvailable:   16000000 kB\n");
   const installer = join(target, "vito/cezar/install.sh");
   const depcruise = join(targetBin, "depcruise");
