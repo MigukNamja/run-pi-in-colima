@@ -89,10 +89,9 @@ function defaultedStoreEnv(root, env) {
   return { ...env, ZANITY_STORE: join(dir, "store") };
 }
 
-function runLayer(root, layer, rawEnv) {
-  const env = defaultedStoreEnv(root, rawEnv);
+function runLayer(root, layer, env) {
   const bin = env.ZANITY_BIN || "zanity";
-  const r = spawnSync(bin, ["check", `--${layer}`, "--json", "."], { cwd: root, env, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  const r = spawnSync(bin, ["check", `--${layer}`, "--json", "."], { cwd: root, env: defaultedStoreEnv(root, env), encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
   if (r.error || (r.status !== 0 && r.status !== 1)) {
     return { error: `zanity check --${layer} exited ${r.status ?? "without running"}: ${(r.stderr || r.error?.message || "").trim().split("\n").pop()}` };
   }
