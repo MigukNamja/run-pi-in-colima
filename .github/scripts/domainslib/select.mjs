@@ -23,6 +23,11 @@ export function classify(manifest, path) {
   return { kind: "unclassified" };
 }
 
+function requireRead(label, result) {
+  const { status, stderr } = result;
+  if (status !== 0) fail(`cannot read the ${label} changes (${stderr.trim() || `git exited ${status}`})`);
+}
+
 export function touchedPaths(root, base) {
   const range = git(root, ["diff", "--name-only", "--no-renames", `${base}...HEAD`]);
   if (range.status !== 0) {
@@ -30,9 +35,8 @@ export function touchedPaths(root, base) {
   }
   const worktree = git(root, ["diff", "--name-only", "--no-renames", "HEAD"]);
   const untracked = git(root, ["ls-files", "--others", "--exclude-standard"]);
-  for (const [label, result] of [["worktree", worktree], ["untracked", untracked]]) {
-    if (result.status !== 0) fail(`cannot read the ${label} changes (${result.stderr.trim() || `git exited ${result.status}`})`);
-  }
+  requireRead("worktree", worktree);
+  requireRead("untracked", untracked);
   const lines = [range.stdout, worktree.stdout, untracked.stdout]
     .flatMap((out) => out.split("\n"))
     .map((line) => line.trim())
@@ -46,7 +50,10 @@ function classificationBuckets(classifications) {
   const unknown = [];
   for (const hit of classifications) {
     if (hit.kind === "unclassified") unknown.push(hit.path);
-    if (hit.kind === "exempt") exemptHits.push({ path: hit.path, because: hit.exempt.because });
+    if (hit.kind === "exempt") {
+      const { because } = hit.exempt;
+      exemptHits.push({ path: hit.path, because });
+    }
     if (hit.kind === "global") globalHits.push({ path: hit.path, trigger: hit.trigger });
   }
   return { exemptHits, globalHits, unknown };
@@ -60,7 +67,10 @@ function mapAdd(selected, name, because) {
 
 function domainHitsAdd(selected, classifications) {
   for (const hit of classifications) {
-    if (hit.kind === "domain") mapAdd(selected, hit.domain.name, `touched ${hit.path}`);
+    if (hit.kind === "domain") {
+      const { name } = hit.domain;
+      mapAdd(selected, name, `touched ${hit.path}`);
+    }
     if (hit.kind === "baseline") {
       for (const name of hit.domains) mapAdd(selected, name, `pins ${hit.path}`);
     }
