@@ -19,9 +19,8 @@ import { join } from "node:path";
 const THRESHOLD = 3;
 const WINDOW_DAYS = 14;
 const MARKER = "flaky-ledger:";
-const DAY_MS = 86400000;
 
-export function parseArgs(argv) {
+export function parseLedgerArgs(argv) {
   const opts = { dryRun: false, repo: null, ledger: null, gh: "gh" };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -34,14 +33,17 @@ export function parseArgs(argv) {
   return opts;
 }
 
-export function recentCounts(text, now = Date.now()) {
+export function recentCounts(text, now = new Date()) {
+  const cutoff = new Date(now);
+  cutoff.setUTCDate(cutoff.getUTCDate() - WINDOW_DAYS);
+  const floor = cutoff.getTime();
   const counts = new Map();
   for (const line of text.split("\n")) {
     let entry;
     try { entry = JSON.parse(line); } catch { continue; }
     const at = Date.parse(entry?.ts);
     if (entry?.type !== "flaky-test" || typeof entry.test !== "string" || !entry.test) continue;
-    if (!Number.isFinite(at) || now - at > WINDOW_DAYS * DAY_MS || at > now + DAY_MS) continue;
+    if (!Number.isFinite(at) || at < floor) continue;
     const row = counts.get(entry.test) ?? { count: 0, last: 0 };
     counts.set(entry.test, { count: row.count + 1, last: Math.max(row.last, at) });
   }
@@ -89,7 +91,7 @@ function report(opts, root, repo, row) {
   return true;
 }
 
-export function run({ root, opts }) {
+export function reportLedger({ root, opts }) {
   const path = opts.ledger ?? process.env.CEZAR_FLAKY_LEDGER ?? join(root, "tmp", "flaky-ledger.ndjson");
   const rows = recentCounts(existsSync(path) ? readFileSync(path, "utf8") : "");
   let ok = true;
@@ -99,13 +101,13 @@ export function run({ root, opts }) {
 }
 
 function main() {
-  const opts = parseArgs(process.argv.slice(2));
+  const opts = parseLedgerArgs(process.argv.slice(2));
   if (opts === null) process.exit(2);
   const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
   const root = top.status === 0 ? top.stdout.trim() : process.cwd();
   const repo = opts.repo ?? spawnSync(opts.gh, ["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"], { cwd: root, encoding: "utf8" }).stdout.trim();
   if (!repo) { console.error("flaky-ledger: no repository — pass --repo OWNER/REPO"); process.exit(2); }
-  process.exit(run({ root, opts: { ...opts, repo } }));
+  process.exit(reportLedger({ root, opts: { ...opts, repo } }));
 }
 
 main();
