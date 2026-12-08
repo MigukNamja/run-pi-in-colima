@@ -332,3 +332,12 @@ disable = ["filesystem-in-test", "process-in-test"]
 # dead-symbol rule cannot see. The finding is settled here, scoped to this one file.
 [paths."afk-run/src/freeidsscope.mjs"]
 disable = ["dead-symbol"]
+
+# #1498: afklock.mjs is the single-instance AFK lock. Its empty handlers are best-effort cleanup
+# (releasing, restoring or removing a lock directory that a racing process may already have taken),
+# where failing loudly would turn a lost race into a crash; its process.exit calls are the CLI
+# entry refusing a run that must not start; and `aside`/`previous` are read before the rename or
+# removal that invalidates them, so they cannot move into the block that uses them. Settled for
+# this one file.
+[paths."afk-run/src/afklock.mjs"]
+disable = ["swallowed-error", "process-exit", "wide-scope"]
