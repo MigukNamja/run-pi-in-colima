@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
 import { BRANCH, fixture, runSync, plantCapture, stderrOf, syncedSuiteGate } from "./afksyncrunner-kit.mjs";
 
 test("#586 a publish gate that throws refuses as unknown: the host branch is untouched and the repair says so", async () => {
@@ -35,15 +36,17 @@ test("#1472 the landing spawns no kernel closure process and prints no closure-r
       writeFileSync(p, `#!/bin/sh\nprintf '%s %s\\n' "${tool}" "$@" >> ${JSON.stringify(log)}\nexit 97\n`);
       chmodSync(p, 0o755);
     }
-    const savedPath = process.env.PATH;
-    process.env.PATH = `${bin}:${savedPath}`;
-    let r;
-    let stderr;
-    try {
-      ({ r, stderr } = await runSync(h, { suiteGate: { installArgv: [], testArgv: ["true"], captureArgv: [], timeoutSecs: 7 } }));
-    } finally {
-      process.env.PATH = savedPath;
-    }
+    const f = join(h.dir, "closure-child.mjs");
+    const gate = { bashVersion: "5.2.15", installArgv: [], testArgv: ["true"], captureArgv: ["node", "fake-capture.cjs"], timeoutSecs: 7 };
+    writeFileSync(f, `import { endOfRunSync } from ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "src", "afksync.mjs"))};
+import { greenShapeGate } from ${JSON.stringify(resolve(import.meta.dirname, "afksyncrunner-kit.mjs"))};
+const r = await endOfRunSync({ repoRoot: process.argv[2], shapeGate: greenShapeGate, suiteGate: ${JSON.stringify(gate)} });
+process.stdout.write(JSON.stringify(r));
+`);
+    const c = spawnSync(process.execPath, [f, h.dir], { cwd: h.dir, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+    assert.equal(c.status, 0, `child failed: ${c.stderr}`);
+    const r = JSON.parse(c.stdout);
+    const stderr = c.stderr;
     assert.equal(r.outcome, "synced", stderrOf(r));
     assert.equal(existsSync(log), false, `the landing spawned a kernel-closure process: ${existsSync(log) ? readFileSync(log, "utf8") : ""}`);
     assert.doesNotMatch(stderr, /egress deny/, "no run states a closure rung — the in-process guard is the closure");
