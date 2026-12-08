@@ -138,6 +138,12 @@ The orchestrator invents exactly one convention and otherwise propagates:
 - `1` — the step ran and refused
 - `3` — the step's tool is missing. This is the `--strict` hinge: a plain `npm run verify` records a **SKIP** with the tool's install line and stays green; `.githooks/pre-push` passes `--strict`, which turns the same condition into a **FAIL** — because with no hosted run there is no second chance at the other steps
 - `2` — usage error (`--only` naming an unknown step, a bad argument)
+- `4` — the step ran and reported a **skip** verdict (`zanityledger` when its model servers do not answer): recorded under SKIPPED, never PASS, and allowed by that gate's policy, so the exit stays green
+
+## The verdict contract
+
+Every gate that hands a result to a repair agent emits one machine-readable line, `gate-verdict: <json>`, built by [`.github/scripts/gateverdict.mjs`](../../.github/scripts/gateverdict.mjs): `status` (`pass`, `fail`, `skip` with a reason, or `infra-error` with a reason), `items` (only the actionable findings), and `failureClass` (`code`, `infra`, `unknown`). A `skip` is not a pass unless the gate's policy names it as allowed. `zanity check --json` ignores `--new-only` (it lists every finding, `classification` `existing` and `new` alike), so the `zanity` step filters `classification == "new"` itself and the repair agent sees only those; `zanityledger` reports `skip` when the infer or semantic server did not answer. A run whose push or PR is absent on the remote cannot end as done: `ship.sh publish` re-reads the remote branch SHA and the open PR after publishing and fails when either is missing. Pinned by [`.github/scripts/test/gateverdict.test.mjs`](../../.github/scripts/test/gateverdict.test.mjs) and [`vito/cezar-launch/test/afkshippush.test.mjs`](../../vito/cezar-launch/test/afkshippush.test.mjs).
+
 
 Each gate implementation keeps its own codes (the comment gate's `0/1/2`, gitleaks' own non-zero, the verdict script's `1`). verify-local only ever reads `0`, `1` and `3`.
 

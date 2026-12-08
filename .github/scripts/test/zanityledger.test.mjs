@@ -72,6 +72,7 @@ test("unreachable servers with an empty ledger pass with one loud skip per layer
   const out = gate(r);
   assert.equal(out.status, 0);
   assert.equal(out.stderr.match(/SKIP/g).length, 2);
+  assert.match(out.stderr, /gate-verdict: .*"status":"skip"/);
 });
 
 test("an answering server with a broken store fails instead of skipping", async () => {

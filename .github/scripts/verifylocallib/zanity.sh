@@ -15,6 +15,7 @@ step_zanity() {
   rc=$?
   if [ "$rc" -ne 0 ]; then
     [ "$rc" -eq 1 ] || printf '   zanity exited %s, which is a failure and never a pass\n' "$rc"
+    "$z" check . --baseline .zanity-baseline.json --json 2>/dev/null | node .github/scripts/gateverdict.mjs zanity | sed 's/^/   /'
     return 1
   fi
   local strict=()

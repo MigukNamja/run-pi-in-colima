@@ -147,8 +147,12 @@ step_docscope() {
 
 step_zanityledger() {
   command -v node >/dev/null 2>&1 || return 3
-  node .github/scripts/zanityledger.mjs 2>&1 | sed 's/^/   /'
-  return "${PIPESTATUS[0]}"
+  local out="$LOG.zanityledger" rc
+  node .github/scripts/zanityledger.mjs > "$out" 2>&1
+  rc=$?
+  sed 's/^/   /' "$out"
+  [ "$rc" -eq 0 ] && grep -q '^gate-verdict: .*"status":"skip"' "$out" && return 4
+  return "$rc"
 }
 
 step_agentsbudget() {

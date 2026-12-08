@@ -88,6 +88,14 @@ push_repairable() {
   [ "$(cat tmp/push.class 2>/dev/null)" = hook ]
 }
 
+verify_published() {
+  local branch="$1" remote pr
+  remote="$(git ls-remote origin "refs/heads/$branch" 2>/dev/null | cut -f1)"
+  [ "$remote" = "$(git rev-parse HEAD)" ] || { echo "ship: verify failed, origin has ${remote:-no} $branch, expected $(git rev-parse HEAD)"; exit 1; }
+  pr="$(gh pr list --state open --head "$branch" --json number --jq '.[0].number // empty')" || { echo "ship: verify failed, gh pr list failed"; exit 1; }
+  [ -n "$pr" ] || { echo "ship: verify failed, no open PR for $branch"; exit 1; }
+}
+
 publish() {
   local n branch subject open
   n="$(ticket_number)" || exit 2
@@ -98,12 +106,14 @@ publish() {
   open="$(gh pr list --state open --head "$branch" --json number --jq '.[0].number // empty')" \
     || { echo "ship: gh pr list failed"; exit 1; }
   if [ -n "$open" ]; then
+    verify_published "$branch"
     echo "ship: PR #$open already open for $branch"
     exit 0
   fi
   subject="$(git log -1 --format=%s)"
   gh pr create --base "$base" --head "$branch" --title "$subject" --body "Closes #$n" \
     || { echo "ship: gh pr create failed"; exit 1; }
+  verify_published "$branch"
 }
 
 case "${1:-}" in
