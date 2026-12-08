@@ -246,12 +246,8 @@ test("#1578 a hook's GIT_DIR/GIT_WORK_TREE reach neither the suite clone's git n
   const leaked = { GIT_DIR: "/nonexistent/.git", GIT_WORK_TREE: "/nonexistent", GIT_INDEX_FILE: "/nonexistent/index", GIT_COMMON_DIR: "/nonexistent/.git", GIT_CONFIG_COUNT: "0", KEEP: "1" };
   const out = withoutRepoLocation({ ...leaked });
   assert.deepEqual(Object.keys(out).sort(), ["GIT_CONFIG_COUNT", "KEEP"]);
-  const saved = Object.fromEntries(Object.keys(leaked).map((k) => [k, process.env[k]]));
-  Object.assign(process.env, leaked);
-  try {
-    const probe = 'process.exit(process.env.GIT_DIR || process.env.GIT_WORK_TREE || process.env.GIT_INDEX_FILE || process.env.KEEP !== "1" ? 3 : 0)';
-    assert.equal(await runInClone(ROOT, ["-e", probe]), 0);
-  } finally {
-    for (const [k, v] of Object.entries(saved)) v === undefined ? delete process.env[k] : (process.env[k] = v);
-  }
+  const probe = 'process.exit(process.env.GIT_DIR || process.env.GIT_WORK_TREE || process.env.GIT_INDEX_FILE || process.env.KEEP !== "1" ? 3 : 0)';
+  const driver = `import { runInClone } from ${JSON.stringify(join(ROOT, ".github/scripts/suiteclone.mjs"))}; process.exit(await runInClone(${JSON.stringify(ROOT)}, ["-e", ${JSON.stringify(probe)}]));`;
+  const r = spawnSync(process.execPath, ["--input-type=module", "-e", driver], { env: { ...process.env, ...leaked }, stdio: "inherit" });
+  assert.equal(r.status, 0);
 });
