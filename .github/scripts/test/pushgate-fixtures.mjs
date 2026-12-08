@@ -59,7 +59,7 @@ export const STUB_SUITE = [
   "printf '# fail 0\\n'",
   "",
 ].join("\n");
-export const DOMAIN_SCRIPTS = ["domains.mjs", "suite-guard.mjs", "suite-stalldump.cjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "deps-satisfied.mjs", "egress-deny.mjs", "assertions-gate.mjs", "docscopegate.mjs", "agentsbudgetgate.mjs", "agents-budget.json", "assertions-vetted.json", "assertions-allowlist.json"];
+export const DOMAIN_SCRIPTS = ["domains.mjs", "suite-guard.mjs", "suite-stalldump.cjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "deps-satisfied.mjs", "egress-deny.mjs", "assertions-gate.mjs", "docscopegate.mjs", "zanityledger.mjs", "agentsbudgetgate.mjs", "agents-budget.json", "assertions-vetted.json", "assertions-allowlist.json"];
 export const FIXTURE_MANIFEST = {
   version: 1,
   globalTriggers: ["domains.json", "package.json", ".githooks/", ".github/"],
@@ -123,6 +123,7 @@ export function buildTree(dir, opts) {
   cpTree(join(ROOT, ".github", "scripts", "domainslib"), join(dir, ".github", "scripts", "domainslib"), { recursive: true });
   cpTree(join(ROOT, ".github", "scripts", "egresslib"), join(dir, ".github", "scripts", "egresslib"), { recursive: true });
   cpTree(join(ROOT, ".github", "scripts", "verifylocallib"), join(dir, ".github", "scripts", "verifylocallib"), { recursive: true }); cpTree(join(ROOT, ".github", "scripts", "suite-tmpdir.mjs"), join(dir, ".github", "scripts", "suite-tmpdir.mjs")); appendFileSync(join(dir, ".github", "scripts", "verifylocallib", "steps.sh"), "\nstep_depgraph() { printf '   depgraph stubbed\\n'; }\n");
+  appendFileSync(join(dir, ".github", "scripts", "verifylocallib", "zanity.sh"), "\nstep_zanity() { printf '   zanity stubbed\\n'; }\n");
   writeFileSync(join(dir, ".github", "scripts", "suite-stub.sh"), STUB_SUITE);
   chmodSync(join(dir, ".github", "scripts", "suite-stub.sh"), 0o755);
   mkdirSync(join(dir, "harness", "lib"), { recursive: true }); mkdirSync(join(dir, "test"), { recursive: true });
