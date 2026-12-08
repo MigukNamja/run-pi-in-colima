@@ -15,7 +15,7 @@ import { cpTree } from "../../../harness/lib/cptree.mjs";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 const SCRIPT = join(ROOT, ".github", "scripts", "verify-local.sh");
-const STEPS = ["deps", "comments", "secrets", "assertions", "docscope", "zanityledger", "agentsbudget", "health", "ccn", "filelength", "prefixgroup", "depgraph", "reachability", "complexity", "suite", "soft"];
+const STEPS = ["deps", "comments", "secrets", "assertions", "docscope", "zanityledger", "agentsbudget", "health", "ccn", "filelength", "zanity", "prefixgroup", "depgraph", "reachability", "complexity", "suite", "soft"];
 const BASH = spawnSync("bash", ["-c", "command -v bash"], { encoding: "utf8" }).stdout.trim();
 
 function run(args, opts = {}) {
