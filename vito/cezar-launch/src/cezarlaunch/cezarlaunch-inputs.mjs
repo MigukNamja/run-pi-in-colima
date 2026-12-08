@@ -47,9 +47,8 @@ export function proxyDefaults({ home, runId, baseDir, mkdir }) {
 }
 
 export function storePins({ home, env = {}, readFile = readFileSync }) {
-  const dir = env.RPI_PROXY_STORE_DIR || join(home, ".sandcastle-secrets");
   let providers;
-  try { providers = JSON.parse(readFile(join(dir, "providers.json"), "utf8")).providers ?? {}; } catch { return []; }
+  try { providers = JSON.parse(readFile(join(env.RPI_PROXY_STORE_DIR || join(home, ".sandcastle-secrets"), "providers.json"), "utf8")).providers ?? {}; } catch { return []; }
   return Object.values(providers).flatMap((e) => {
     try { return e.resolveTo ? [`${new URL(e.upstream).hostname}:${e.resolveTo}`] : []; } catch { return []; }
   });
