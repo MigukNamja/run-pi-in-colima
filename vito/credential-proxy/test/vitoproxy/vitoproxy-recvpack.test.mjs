@@ -54,7 +54,7 @@ function push(port, path, chunks, headers = {}) {
     });
     req.on("error", reject);
     (async () => {
-      for (const c of chunks) { req.write(c); await new Promise((r) => setTimeout(r, 15)); }
+      for (const c of chunks) { await new Promise((r) => req.write(c, r)); await new Promise((r) => setImmediate(r)); }
       req.end();
     })();
   });
