@@ -128,10 +128,8 @@ function resolveRhs(rhs, map, stack) {
 
 function classifyResolved(value, ctx) {
   let v = value.replace(/^\$HOME/, "~");
-  for (;;) {
-    const stripped = v.replace(/^\$[A-Z0-9_]+\//, "");
-    if (stripped === v) break;
-    v = stripped;
+  for (let guard = v.length; guard > 0 && /^\$[A-Z0-9_]+\//.test(v); guard--) {
+    v = v.replace(/^\$[A-Z0-9_]+\//, "");
   }
   if (/^\.(?:sandcastle|git)\b/.test(v)) return { ok: true, how: "namespace exemption" };
   if (/^~\//.test(v)) {

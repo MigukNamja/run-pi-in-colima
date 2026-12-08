@@ -11,7 +11,7 @@
   "guards/gatesmap.test.mjs": 354,
   "guards/shippedmanifest.test.mjs": 483,
   "guards/templategolden.test.mjs": 463,
-  "harness/lib/doctrace.mjs": 311,
+  "harness/lib/doctrace.mjs": 309,
   "herdr/test/callerhandles.test.mjs": 333,
   "payload/subagenttool.test.mjs": 449,
   "test/bashcov.test.mjs": 327,
