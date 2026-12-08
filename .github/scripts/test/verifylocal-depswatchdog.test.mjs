@@ -6,17 +6,23 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { awaitCond } from "../../../harness/lib/awaitcond.mjs";
 import { join } from "node:path";
 
 const deps = join(import.meta.dirname, "..", "verifylocallib", "deps.sh");
 
-test("#1233: run_hint_bounded leaves no child process after a fast hint", () => {
+test("#1233: run_hint_bounded leaves no child process after a fast hint", async () => {
   const secs = String(7000 + (process.pid % 1000));
   const r = spawnSync(
     "bash",
-    ["-c", `. "${deps}"; run_hint_bounded true ${secs} "$(mktemp)"; echo "rc=$?"; sleep 0.3; pgrep -xf "sleep ${secs}" || echo none`],
+    ["-c", `. "${deps}"; run_hint_bounded true ${secs} "$(mktemp)"; echo "rc=$?"`],
     { encoding: "utf8" },
   );
   assert.match(r.stdout, /rc=0/);
-  assert.match(r.stdout, /none\s*$/, `watchdog sleep leaked:\n${r.stdout}`);
+  const leaked = () => spawnSync("pgrep", ["-xf", `sleep ${secs}`], { encoding: "utf8" }).stdout.trim();
+  try {
+    await awaitCond("the watchdog sleep to be gone", () => leaked() === "", { observe: leaked });
+  } finally {
+    for (const pid of leaked().split("\n").filter(Boolean)) process.kill(Number(pid), "SIGKILL");
+  }
 });

@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { awaitCond } from "../../../../harness/lib/awaitcond.mjs";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { existsSync, mkdtempSync, readdirSync } from "node:fs";
@@ -83,7 +84,7 @@ test("SIGINT removes the CA and the proxy, then re-raises the signal", opts, asy
   const proc = fakeProc();
   let release;
   const { rec, baseDir, result } = run({ proc }, () => new Promise((r) => { release = r; }));
-  await new Promise((r) => setTimeout(r, 20));
+  await awaitCond("the work to run with SIGINT armed", () => release && proc.listenerCount("SIGINT") > 0, {});
   proc.emit("SIGINT");
   assert.deepEqual(readdirSync(baseDir), []);
   assert.ok(rec.calls.some((a) => a[0] === "rm"));
@@ -123,7 +124,7 @@ test("SIGHUP removes the proxy and its network, then re-raises the signal", opts
   const proc = fakeProc();
   let release;
   const { rec, baseDir, result } = run({ proc }, () => new Promise((r) => { release = r; }));
-  await new Promise((r) => setTimeout(r, 20));
+  await awaitCond("the work to run with SIGHUP armed", () => release && proc.listenerCount("SIGHUP") > 0, {});
   proc.emit("SIGHUP");
   assert.deepEqual(readdirSync(baseDir), []);
   assert.ok(rec.calls.some((a) => a[0] === "network" && a[1] === "rm" && a[2] === "vito-net-r1"));

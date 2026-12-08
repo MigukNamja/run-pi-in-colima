@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { chmodSync, existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { LIB, sandbox, runRelease, releaseCalls, exitStub } from "./herdrrelease-fixture.mjs";
+import { awaitCond } from "../../harness/lib/awaitcond.mjs";
 
 test("non-zero TUI exit still triggers the release call (M2)", () => {
   const dir = sandbox();
@@ -85,8 +86,7 @@ test("real ctrl+c: SIGINT to the launcher's process group still releases (rc 130
     };
     const child = spawn("bash", ["-c", driver], { detached: true, env, stdio: "ignore" });
     try {
-      for (let i = 0; i < 100 && !existsSync(ready); i++) await new Promise((r) => setTimeout(r, 50));
-      assert.ok(existsSync(ready), "runner stub never became ready");
+      await awaitCond("the runner stub to become ready", () => existsSync(ready), {});
       process.kill(-child.pid, "SIGINT");
       const code = await new Promise((res, rej) => {
         const t = setTimeout(() => rej(new Error("driver did not exit after SIGINT")), 15_000);

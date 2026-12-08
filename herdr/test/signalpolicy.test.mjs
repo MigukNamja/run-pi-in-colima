@@ -91,12 +91,14 @@ test("#1410 SIGHUP is not in the ladder's signal set — a hangup leaves the lad
   });
 });
 
-test("#1410 a SIGTERM trap stops the ladder without a report after it", async () => {
+test("#1410 a SIGTERM trap stops the ladder without a report after it", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
   await withLadder(async (h, ladder) => {
     assert.ok(await reportsFor(h.events, mod.FALLBACK_SOURCE).length >= 1, "the fallback reports from t0");
     process.emit("SIGTERM", "SIGTERM");
     assert.equal(h.events.filter((e) => isRelease(e, mod.FALLBACK_SOURCE)).length, 1);
-    await new Promise((r) => setTimeout(r, 60));
+    t.mock.timers.tick(10_000);
+    await settle();
     assert.equal(h.events.filter((e) => isRelease(e, mod.FALLBACK_SOURCE)).length, 1, "no release after the trap fired once");
   });
 });

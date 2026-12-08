@@ -8,15 +8,10 @@ import { join } from "node:path";
 import { createLogWriter, startEgressProxy } from "../../src/proxylifecycle/proxylifecycle-egressproxy.mjs";
 import { egressClientEnv, egressProbeScript, runEgressLogProbe } from "../../src/proxylifecycle/proxylifecycle-egresslog.mjs";
 import { tempDir } from "./proxylifecycle-fixture.mjs";
+import { awaitCond } from "../../../harness/lib/awaitcond.mjs";
 
 const lines = (p) => readFileSync(p, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
-const until = async (fn) => {
-  for (let i = 0; i < 50; i++) {
-    if (fn()) return;
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  assert.fail("condition not met");
-};
+const until = (fn) => awaitCond("the egress log condition", fn, {});
 
 async function echoServer() {
   const s = net.createServer((c) => c.on("data", (d) => c.end(`echo:${d}`)));

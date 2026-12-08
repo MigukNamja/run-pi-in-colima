@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { domainProgressWindowSecs, domainHardCeilingSecs } from "../domainslib/runone.mjs";
 
-const ticking = (secs) => `end=$((SECONDS + ${secs})); while [ "$SECONDS" -lt "$end" ]; do printf 'tick\\n'; sleep 0.3; done`;
+const TICK_SECS = 0.3;
+const ticking = (secs) => `end=$((SECONDS + ${secs})); while [ "$SECONDS" -lt "$end" ]; do printf 'tick\\n'; sleep ${TICK_SECS}; done`;
 const BURNING = "node -e 'const e = Date.now() + 8000; while (Date.now() < e) {}'";
 
 test("a busy host's ceiling and window bounds are configurable and fall back to the defaults", () => {

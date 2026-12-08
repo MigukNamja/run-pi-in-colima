@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { startProxyLifecycle } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { MODULE } from "./proxylifecycle-fixture.mjs";
 import { fakeDockerFor, lifeFixture, tarOf } from "./proxylifecycle-lifecycle-cases.mjs";
+import { awaitCond } from "../../../harness/lib/awaitcond.mjs";
 
 test("startProxyLifecycle: store-driven start renders the config, starts the sidecar, hands back a teardown", async () => {
   const f = lifeFixture();
@@ -220,13 +221,7 @@ function exitOf(child) {
   return new Promise((res) => child.on("exit", (code, signal) => res({ code, signal })));
 }
 
-const untilReady = async (path) => {
-  for (let i = 0; i < 200; i++) {
-    if (existsSync(path)) return true;
-    await new Promise((r) => setTimeout(r, 25));
-  }
-  return false;
-};
+const untilReady = (path) => awaitCond(`${path} to exist`, () => existsSync(path), {});
 
 for (const row of HANGUP_ROWS) {
   test(`startProxyLifecycle: a hangup with a dead stderr tears the run down and exits 129 — ${row.name}`, async () => {
@@ -234,8 +229,7 @@ for (const row of HANGUP_ROWS) {
     const child = hangupChild(f, row.fails);
     try {
       const ready = join(f.dir, "hangup-ready");
-      assert.ok(await untilReady(ready), `hangup: the child never finished starting the sidecar and arming the teardown`);
-      await new Promise((r) => setTimeout(r, 50));
+      await untilReady(ready);
       const meta = JSON.parse(readFileSync(join(f.dir, "hangup-meta.json"), "utf8"));
       child.kill("SIGHUP");
       const r = await exitOf(child);
