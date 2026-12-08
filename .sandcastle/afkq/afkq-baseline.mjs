@@ -17,7 +17,9 @@ export async function runBaselineAttempt({ root, gate, attempt, stamp, now, rang
   let output = "";
   try {
     output = readFileSync(join(root, log), "utf8");
-  } catch {}
+  } catch (e) {
+    if (e?.code !== "ENOENT") throw e;
+  }
   return { log, startedAt, finishedAt: new Date(now()).toISOString(), durationSecs, status: r.status, timedOut: r.timedOut, error: r.error, output };
 }
 
