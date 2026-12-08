@@ -1,6 +1,6 @@
 import * as nodeNet from "node:net";
 import { networkInterfaces } from "node:os";
-import { COCKPIT_HOST, COCKPIT_PORT, FORWARD_INTERFACE, CezarImageError } from "./cezarimage-shared.mjs";
+import { COCKPIT_HOST, COCKPIT_PORT, EMBED_FORWARD_ENV, EMBED_LOOPBACK, FORWARD_INTERFACE, CezarImageError } from "./cezarimage-shared.mjs";
 
 const TARGET_SHAPE = /^([^:\s]+):(\d+)$/;
 
@@ -21,6 +21,20 @@ export function parseForwardArgs(argv) {
   if (!m) throw new CezarImageError("--target host:port is required");
   if (!out.listen) throw new CezarImageError("--listen address is required");
   return { listen: out.listen, port: COCKPIT_PORT, target: { host: m[1], port: Number(m[2]) } };
+}
+
+export function embedForwardTarget(env) {
+  const raw = env[EMBED_FORWARD_ENV];
+  if (raw === undefined || raw === "") return null;
+  const m = TARGET_SHAPE.exec(raw);
+  if (!m || Number(m[2]) < 1 || Number(m[2]) > 65535) throw new CezarImageError(`${EMBED_FORWARD_ENV} must be host:port, got '${raw}'`);
+  return { host: m[1], port: Number(m[2]) };
+}
+
+export function startEmbedForward({ env, forward = startForwarder }) {
+  const target = embedForwardTarget(env);
+  if (!target) return null;
+  return forward({ listen: EMBED_LOOPBACK.listen, port: EMBED_LOOPBACK.port, target });
 }
 
 export function startForwarder({ listen = forwardAddress(), port = COCKPIT_PORT, target = { host: COCKPIT_HOST, port: COCKPIT_PORT }, net = nodeNet } = {}) {

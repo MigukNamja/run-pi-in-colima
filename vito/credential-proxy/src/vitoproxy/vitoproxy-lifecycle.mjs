@@ -3,6 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { npmClientEnv } from "./vitoproxy-npm.mjs";
 import { removeContainers, removeNetwork } from "./vitoproxy-teardown.mjs";
+import { EMBED_PATH, EMBED_PORT, parseEmbedTarget } from "./vitoproxy-embed.mjs";
 import { renderHandoff } from "./vitoproxy-handoff.mjs";
 
 export const HANDOFF_DIR = "/run/vitoproxy";
@@ -17,7 +18,7 @@ function labels(now) {
   return ["--label", `${PROXY_LABEL}=1`, "--label", `${PROXY_LABEL_START}=${Math.floor(now / 1000)}`];
 }
 
-function runArgs({ runId, image, command, caDir, logDir, now, npm, addHosts }) {
+function runArgs({ runId, image, command, caDir, logDir, now, npm, addHosts, embed }) {
   const { container } = names(runId);
   return [
     "run", "-d", "--name", container, ...labels(now),
@@ -26,6 +27,7 @@ function runArgs({ runId, image, command, caDir, logDir, now, npm, addHosts }) {
     "--tmpfs", "/tmp:mode=1777,size=16m",
     ...addHosts.flatMap((h) => ["--add-host", h]),
     ...(npm ? ["-e", "VITO_NPM_ROUTE=1"] : []),
+    ...(embed ? ["-e", `VITO_EMBED_ROUTE=${embed}`] : []),
     "-v", `${caDir}:${CA_DIR}:ro`,
     "-v", `${logDir}:${LOG_DIR}`,
     image, ...command,
@@ -64,12 +66,13 @@ function assertLogDirShared({ docker, container, runId, logDir }) {
   }
 }
 
-export function startProxy({ docker, runId, image, command, caDir, logDir, grants, npm = false, addHosts = [], now = Date.now() }) {
+export function startProxy({ docker, runId, image, command, caDir, logDir, grants, npm = false, addHosts = [], embed = null, now = Date.now() }) {
+  if (embed && !parseEmbedTarget(embed)) throw new VitoProxyError(`embed route target '${embed}' is not host:port`);
   if (!Array.isArray(command) || command.length === 0) throw new VitoProxyError("no proxy command");
   if (grants.length === 0) throw new VitoProxyError("no granted secrets");
   const { network, container } = names(runId);
   docker(["network", "create", "--internal", ...labels(now), network]);
-  docker(runArgs({ runId, image, command, caDir, logDir, now, npm, addHosts }));
+  docker(runArgs({ runId, image, command, caDir, logDir, now, npm, addHosts, embed }));
   docker(["network", "connect", "--alias", NETWORK_ALIAS, network, container]);
   try {
     assertLogDirShared({ docker, container, runId, logDir });
@@ -79,7 +82,7 @@ export function startProxy({ docker, runId, image, command, caDir, logDir, grant
   }
   const write = `umask 077 && cat > ${HANDOFF_FILE}.tmp && mv ${HANDOFF_FILE}.tmp ${HANDOFF_FILE}`;
   docker(["exec", "-i", container, "sh", "-c", write], { input: renderHandoff(grants) });
-  return { network, container, npmRoute: npm ? { env: npmClientEnv(`${CA_DIR}/ca.crt`) } : null };
+  return { network, container, npmRoute: npm ? { env: npmClientEnv(`${CA_DIR}/ca.crt`) } : null, embedRoute: embed ? { forward: `${NETWORK_ALIAS}:${EMBED_PORT}`, path: EMBED_PATH } : null };
 }
 
 export function stopProxy({ docker, runId, sleep, log }) {

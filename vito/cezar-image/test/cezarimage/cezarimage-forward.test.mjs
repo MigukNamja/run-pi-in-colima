@@ -85,3 +85,15 @@ test("a sibling on the run network is trusted: a write from a foreign source add
     backend.close();
   }
 });
+
+test("the embeddings forward is opt-in, parses host:port, and listens on loopback 8080 only", async () => {
+  const { embedForwardTarget, startEmbedForward } = await import("../../src/cezarimage/cezarimage-forward.mjs");
+  assert.equal(embedForwardTarget({}), null);
+  assert.equal(embedForwardTarget({ CEZ_EMBED_FORWARD: "" }), null);
+  assert.deepEqual(embedForwardTarget({ CEZ_EMBED_FORWARD: "vitoproxy:8445" }), { host: "vitoproxy", port: 8445 });
+  for (const bad of ["vitoproxy", "vitoproxy:0", "vitoproxy:99999", "http://x:1"]) assert.throws(() => embedForwardTarget({ CEZ_EMBED_FORWARD: bad }), /host:port/, bad);
+  assert.equal(startEmbedForward({ env: {}, forward: () => assert.fail("must not start") }), null);
+  let seen;
+  startEmbedForward({ env: { CEZ_EMBED_FORWARD: "vitoproxy:8445" }, forward: (o) => { seen = o; return Promise.resolve(); } });
+  assert.deepEqual(seen, { listen: "127.0.0.1", port: 8080, target: { host: "vitoproxy", port: 8445 } });
+});

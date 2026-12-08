@@ -34,6 +34,7 @@ RUN case "$WEB_ACCESS_PKG" in pi-web-access@[0-9]*) ;; *) echo "WEB_ACCESS_PKG m
 COPY --from=build /src /opt/cezar
 COPY src/cezarimage/cezarimage-entry.mjs src/cezarimage/cezarimage-forward.mjs src/cezarimage/cezarimage-shared.mjs /opt/entry/
 ENV PI_OFFLINE=1
+ENV ZANITY_STORE=/tmp/zanity-vectors.db
 RUN git config --system http.https://github.com/.extraHeader 'Authorization: Basic placeholder'
 RUN useradd -m -u 10001 cezar && mkdir -p /work && chown cezar /work
 USER cezar
