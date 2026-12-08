@@ -22,7 +22,7 @@ When work requires steps only the human can run, hand over a **script**: **consu
 
 - State preconditions up front (directory, tools, credentials); put the bash script in `.scratch/`, its output in a `tmp/` logfile the agent reads back.
 - **Prove the step is theirs, fingerprint both machines** — the workspace is the host tree, mounted rw, so a step "on their Mac" is often already done here: `git log -1` first.
-- **Budget every handoff: ≤2 steps, ~1 minute of human time.** Longer ones split into sequential handoffs or a `wizard` script. Completed steps go on the ticket, never re-listed; the paste-back list is ≤6 items.
+- **Budget every handoff: ≤2 steps, ~1 minute of human time.** Longer ones split or use a `wizard` script. Completed steps go on the ticket; the paste-back list is ≤6 items.
 - **Mac host:** before any script for the Mac, read `docs/agents/host-profile.md`.
 
 ## Merging in interactive sessions
@@ -33,13 +33,13 @@ When work requires steps only the human can run, hand over a **script**: **consu
 
 ## The advisor trigger counts failure density
 
-**Consult the advisor when one evidence bundle shows more than one distinct root cause** — a human paste-back, a CI run read in full, a test log under analysis. Two consecutive materially equivalent failed attempts, or a fix that recreates an earlier failure, still trigger it.
+**Consult the advisor when one evidence bundle shows more than one distinct root cause** — a human paste-back, a CI run, a test log. Two equivalent failed attempts, or a fix that recreates an earlier failure, still trigger it.
 
 - **Equivalence is not the count.** Failures tracing to two distinct roots trip the trigger even when no two are equivalent; distinct symptoms of a single root never fire it.
 
 ## HITL decision prompts
 
-Lead with a **plain-language framing** before any options: name the situation in domain terms, show the collision concretely, state what the decision changes, and word each option as the change the user will observe. Compose it before the options, never after the user replies. Round format: the `grilling` skill.
+Lead with a **plain-language framing** before any options: name the situation in domain terms, show the collision concretely, state what the decision changes, and word each option as the change the user will observe. Round format: the `grilling` skill.
 
 - **Diagnostic output floors at `tail -n 40`**; a tail inside `$( )` keeps its own N.
 
@@ -50,7 +50,7 @@ Lead with a **plain-language framing** before any options: name the situation in
 
 ## Gates and comments — the pointers
 
-[`docs/architecture/gates.md`](docs/architecture/gates.md) is the enforcement inventory — a row per gate: what it judges, its executor, wiring sites, floor layer and exit codes; the suites pinning each row are the rulings; [`comment-gate/README.md`](comment-gate/README.md) holds the comment policy and its allowlist. Read `docs/architecture/gates.md` before changing a hook, a workflow, a `verify-local` step or a gate script.
+[`docs/architecture/gates.md`](docs/architecture/gates.md) is the enforcement inventory — a row per gate (judgement, executor, wiring, floor layer, exit codes); the pinning suites are the rulings; [`comment-gate/README.md`](comment-gate/README.md) holds the comment policy and its allowlist. Read `docs/architecture/gates.md` before changing a hook, a workflow, a `verify-local` step or a gate script.
 
 - Never bypass the gate: benign findings get a scoped `[[allowlists]]` entry in `.gitleaks.toml`, a restored comment an allowlist entry. Manual terminal commits are exempt **by design**.
 - Never add runpath back (`guards/norunpath.test.mjs`).
@@ -68,7 +68,7 @@ Lead with a **plain-language framing** before any options: name the situation in
 
 ## Exploratory work lives in `.scratch/`
 
-Probes and throwaway experiments go in `.scratch/` (gitignored), never a tracked `spike/` folder. Keep what it proves as a note beside the service `README.md` or a ticket comment; delete the instrument at close.
+Probes and throwaway experiments go in `.scratch/` (gitignored), never a tracked `spike/` folder. Keep what it proves as a note beside the service `README.md` or a ticket comment.
 
 ## Host-tree hygiene
 
