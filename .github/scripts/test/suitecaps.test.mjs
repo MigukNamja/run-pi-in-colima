@@ -52,8 +52,11 @@ test("the disk cap fires once suite tmp passes SUITE_TMP_CEILING_MB, naming it",
   writeFileSync(join(dir, "big"), Buffer.alloc(3 * 1024 * 1024, 1));
   assert.ok(dirSizeMb(dir) >= 3);
   const hit = await new Promise((resolve) => {
-    startDiskCap({ dir, env, intervalSecs: 0.05, onBreach: resolve });
-    setTimeout(() => resolve(null), 5000);
+    const keepAlive = setInterval(() => {}, 1000);
+    startDiskCap({ dir, env, intervalSecs: 0.05, onBreach: (line) => {
+      clearInterval(keepAlive);
+      resolve(line);
+    } });
   });
   rmSync(dir, { recursive: true, force: true });
   assert.match(hit, /DISK CAP/);

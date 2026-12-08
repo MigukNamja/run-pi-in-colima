@@ -26,7 +26,7 @@ export const capWrap = (argv, env = process.env, platform = process.platform) =>
   const lines = [`ulimit -S -t ${cpu}`, `ulimit -H -t ${cpu + 5}`];
   if (mem) lines.push(`ulimit -v ${mem * 1024}`);
   lines.push('exec "$@"');
-  return { argv: ["sh", "-c", lines.join("; "), "sh", ...argv], notes: [memoryNote(env, platform)].filter(Boolean) };
+  return { argv: ["/bin/sh", "-c", lines.join("; "), "sh", ...argv], notes: [memoryNote(env, platform)].filter(Boolean) };
 };
 
 export const capVerdict = ({ output, env = process.env, platform = process.platform }) => {
