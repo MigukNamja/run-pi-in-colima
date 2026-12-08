@@ -295,3 +295,9 @@ disable = [
   # "oversized-file",                  # error, on by default. Split it into modules of a few hundred lines, or add it to exclude in zanity.toml if it is generated, vendored or copied.
   # ...and 325 catalogue questions, named for their family such as "cwe-89" or "ext-distributed-001", that --infer asks about each function, file or the project's build files; select or disable them by name like any rule.
 ]
+
+# #1494: the scope walker dispatches through name-keyed handler tables (HANDLERS, PATTERN_NAMES,
+# PATTERN_EXPRS), so each entry is reached by a computed lookup on the AST node type that the
+# dead-symbol rule cannot see. The finding is settled here, scoped to this one file.
+[paths."afk-run/src/freeidsscope.mjs"]
+disable = ["dead-symbol"]
