@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const PROVISION = "bash bin/lib/safeinstall.sh host ci";
+const PROVISION = "bash bin/lib/worktreeprovision.sh";
 
 export function directDependencies(root) {
   let pkg;

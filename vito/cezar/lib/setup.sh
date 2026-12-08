@@ -29,34 +29,30 @@ lifecycle_config() {
   printf '%s\n' "$TARGET/.ai/cezar/config.json"
 }
 
-lifecycle_command() {
-  printf 'bash bin/lib/worktreeprovision.sh'
-}
-
 lifecycle_registered() {
   [ -f "$(lifecycle_config)" ] && node -e '
 const c=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));
 const e=((c.worktreeLifecycle||{}).afterCreate||[]).find((x)=>x.name==="provision-node-modules");
-process.exit(e&&e.command===process.argv[2]?0:1)' "$(lifecycle_config)" "$(lifecycle_command)"
+process.exit(e?0:1)' "$(lifecycle_config)"
 }
 
 install_lifecycle() {
-  lifecycle_registered && return 0
-  mkdir -p "$(dirname "$(lifecycle_config)")"
+  lifecycle_registered || return 0
   node -e '
 const fs=require("fs");const f=process.argv[1];
-let c={};try{c=JSON.parse(fs.readFileSync(f,"utf8"))}catch{}
+const c=JSON.parse(fs.readFileSync(f,"utf8"));
 const w=c.worktreeLifecycle||{};
 const rest=(w.afterCreate||[]).filter((x)=>x.name!=="provision-node-modules");
-c.worktreeLifecycle={afterCreate:[...rest,{id:"6f1d6c1e-5a1b-4c64-9d0e-3f2b7a9c4e10",name:"provision-node-modules",command:process.argv[2],timeoutSeconds:600}],beforeRemove:w.beforeRemove||[]};
-fs.writeFileSync(f,JSON.stringify(c,null,2)+"\n")' "$(lifecycle_config)" "$(lifecycle_command)"
+w.afterCreate=rest;
+c.worktreeLifecycle=w;
+fs.writeFileSync(f,JSON.stringify(c,null,2)+"\n")' "$(lifecycle_config)"
 }
 
 check_lifecycle() {
   if lifecycle_registered; then
-    rep ok lifecycle "afterCreate provision-node-modules is registered in .ai/cezar/config.json"
+    rep missing lifecycle "afterCreate provision-node-modules is still registered; worktrees provision lazily now (fix: bash vito/cezar/install.sh <target>)"
   else
-    rep missing lifecycle "afterCreate provision-node-modules is not registered (fix: bash vito/cezar/install.sh <target>)"
+    rep ok lifecycle "no eager afterCreate node_modules provisioning; npm test, afk-ticket and work-ticket provision on demand"
   fi
 }
 
