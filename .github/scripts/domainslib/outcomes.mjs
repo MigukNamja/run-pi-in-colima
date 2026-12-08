@@ -4,13 +4,13 @@ import { requiresState } from "../deps-satisfied.mjs";
 import { timeoutDiagnosis } from "./hostprint.mjs";
 import { verdictOf } from "./runone.mjs";
 
-const readLog = (path) => {
+function logTextOf(ran) {
   try {
-    return readFileSync(path, "utf8");
+    return readFileSync(ran.logPath, "utf8");
   } catch {
     return "";
   }
-};
+}
 
 export function publishLog(root, logPath) {
   try {
@@ -71,7 +71,7 @@ export function runVerdictOutcome(root, name, entry, logBase, ran) {
     return "pass";
   }
   process.stdout.write(`   FAIL ${name} — ${entry.command} exited ${ran.status}${verdict === null ? "" : ` (verdict ${verdict})`}\n`);
-  const why = timeoutDiagnosis(readLog(ran.logPath));
+  const why = timeoutDiagnosis(logTextOf(ran));
   if (why) process.stdout.write(`   cause ${name} — ${why}\n`);
   process.stdout.write(`   log  ${publishLog(root, ran.logPath)}\n`);
   return "fail";
