@@ -1,0 +1,131 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync, chmodSync, rmSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { createServer } from "node:http";
+import { spawnSync, spawn } from "node:child_process";
+import { DatabaseSync } from "node:sqlite";
+
+const ROOT = resolve(import.meta.dirname, "../../..");
+const GATE = join(ROOT, ".github/scripts/zanityledger.mjs");
+const EXPORT = join(ROOT, "scripts/zanityexport.mjs");
+const ENTRY = { rule: "vague-error", path: "a.py", unit_name: "f", unit_hash: "h1", message: "m", labelled_at: "t" };
+const SRC = "def f():\n    raise ValueError('x')\n";
+
+const git = (cwd, ...a) => spawnSync("git", a, { cwd, encoding: "utf8" });
+
+function fakeZanity(dir, { status = 0, findings = [] } = {}) {
+  const bin = join(dir, "fakezanity.mjs");
+  writeFileSync(bin, `#!/usr/bin/env node\nif (${status} === 74) process.stderr.write("could not use its answer store\\n");\nprocess.stdout.write(${JSON.stringify(JSON.stringify(findings))});\nprocess.exit(${status});\n`);
+  chmodSync(bin, 0o755);
+  return bin;
+}
+
+function makeRepo(ledgerBase, ledgerHead, { urls = "" } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "zledger-"));
+  git(dir, "init", "-q");
+  git(dir, "config", "user.email", "t@t");
+  git(dir, "config", "user.name", "t");
+  writeFileSync(join(dir, "a.py"), SRC);
+  writeFileSync(join(dir, "zanity.toml"), urls);
+  if (ledgerBase) writeFileSync(join(dir, ".zanity-confirmed.json"), JSON.stringify(ledgerBase));
+  git(dir, "add", "-A");
+  git(dir, "commit", "-qm", "base");
+  const base = git(dir, "rev-parse", "HEAD").stdout.trim();
+  if (ledgerHead) writeFileSync(join(dir, ".zanity-confirmed.json"), JSON.stringify(ledgerHead));
+  else if (ledgerBase) rmSync(join(dir, ".zanity-confirmed.json"));
+  return { dir, base };
+}
+
+const gate = (r, env = {}) =>
+  spawnSync("node", [GATE], { cwd: r.dir, encoding: "utf8", env: { ...process.env, VERIFY_BASE: r.base, ...env } });
+
+const gateAsync = (r, env = {}) =>
+  new Promise((ok) => {
+    const c = spawn("node", [GATE], { cwd: r.dir, env: { ...process.env, VERIFY_BASE: r.base, ...env } });
+    let stderr = "";
+    c.stderr.on("data", (d) => { stderr += d; });
+    c.on("close", (status) => ok({ status, stderr }));
+  });
+
+const deadUrls = '[infer]\nurl = "http://127.0.0.1:1"\n[semantic]\nurl = "http://127.0.0.1:1"\n';
+
+async function withServer(fn) {
+  const srv = createServer((q, s) => s.end("ok"));
+  await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
+  const url = `http://127.0.0.1:${srv.address().port}`;
+  try { return await fn(`[infer]\nurl = "${url}"\n[semantic]\nurl = "${url}"\n`); } finally { srv.close(); }
+}
+
+
+test("an open entry refuses a push that never touches its file and names rule, path and function", () => {
+  const r = makeRepo([ENTRY], [ENTRY], { urls: deadUrls });
+  writeFileSync(join(r.dir, "other.txt"), "x");
+  const out = gate(r);
+  assert.equal(out.status, 1);
+  assert.match(out.stderr, /vague-error at a\.py in f/);
+});
+
+test("unreachable servers with an empty ledger pass with one loud skip per layer", () => {
+  const r = makeRepo(null, null, { urls: deadUrls });
+  const out = gate(r);
+  assert.equal(out.status, 0);
+  assert.equal(out.stderr.match(/SKIP/g).length, 2);
+});
+
+test("an answering server with a broken store fails instead of skipping", async () => {
+  await withServer(async (urls) => {
+    const r = makeRepo(null, null, { urls });
+    const out = await gateAsync(r, { ZANITY_BIN: fakeZanity(r.dir, { status: 74 }) });
+    assert.equal(out.status, 1);
+    assert.match(out.stderr, /model re-run failed/);
+  });
+});
+
+test("a removal is refused when the function was only edited and the server is down", () => {
+  const r = makeRepo([ENTRY], [], { urls: deadUrls });
+  writeFileSync(join(r.dir, "a.py"), "def f():\n    raise ValueError('y')\n");
+  const out = gate(r);
+  assert.equal(out.status, 1);
+  assert.match(out.stderr, /no model server answered/);
+});
+
+test("a removal is accepted when the function is gone", () => {
+  const r = makeRepo([ENTRY], [], { urls: deadUrls });
+  writeFileSync(join(r.dir, "a.py"), "def g():\n    return 1\n");
+  assert.equal(gate(r).status, 0);
+});
+
+test("a removal is accepted when the server is up and the rule no longer fires", async () => {
+  await withServer(async (urls) => {
+    const r = makeRepo([ENTRY], [], { urls });
+    const out = await gateAsync(r, { ZANITY_BIN: fakeZanity(r.dir, { findings: [] }) });
+    assert.equal(out.status, 0, out.stderr);
+  });
+});
+
+test("a removal is refused when the server is up and the rule still fires", async () => {
+  await withServer(async (urls) => {
+    const r = makeRepo([ENTRY], [], { urls });
+    const findings = [{ rule: "vague-error", path: "a.py", line: 2 }];
+    const out = await gateAsync(r, { ZANITY_BIN: fakeZanity(r.dir, { findings }) });
+    assert.equal(out.status, 1);
+    assert.match(out.stderr, /still fires/);
+  });
+});
+
+test("the export keeps confirmed labels only and is byte-identical on a rerun", () => {
+  const dir = mkdtempSync(join(tmpdir(), "zexport-"));
+  const store = join(dir, "z.db");
+  const db = new DatabaseSync(store);
+  db.exec("CREATE TABLE observations (path TEXT, rule TEXT, unit_hash TEXT, unit_name TEXT, line INTEGER);CREATE TABLE labels (rule TEXT, unit_hash TEXT, real INTEGER, labelled_at TEXT);");
+  db.exec("INSERT INTO observations VALUES ('b.py','r','h2','g',1),('a.py','r','h1','f',1),('c.py','r','h3','k',1);");
+  db.exec("INSERT INTO labels VALUES ('r','h2',1,'t2'),('r','h1',1,'t1'),('r','h3',0,'t3');");
+  db.close();
+  const exp = () => spawnSync("node", [EXPORT], { encoding: "utf8", env: { ...process.env, ZANITY_STORE: store } });
+  const a = exp();
+  assert.equal(a.status, 0, a.stderr);
+  assert.deepEqual(JSON.parse(a.stdout).map((e) => e.unit_name), ["f", "g"]);
+  assert.equal(exp().stdout, a.stdout);
+});
