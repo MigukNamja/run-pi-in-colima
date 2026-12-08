@@ -109,3 +109,20 @@ test("#700: the note states provenance and redacts secret-shaped arguments", () 
   assert.match(note, /same `onLine` reset/);
   assert.match(note, /\.sandcastle\/logs\/watchdog-x\.json/);
 });
+
+test("#1553: a throwing onLine callback is recorded on the watch and the exec still runs", async () => {
+  const watch = streamWatch();
+  const fake = fakeProvider();
+  const wrapped = watchdogSandbox({ provider: fake.provider, watch, sample: async () => snapshot() });
+  const handle = wrapped.create({});
+  const pending = handle.exec("agent", {
+    onLine: () => {
+      throw new Error("callback exploded");
+    },
+  });
+  await Promise.resolve();
+  assert.equal(watch.lineError, "callback exploded");
+  assert.ok(watch.lastStreamAt !== null);
+  fake.finish();
+  assert.deepEqual(await pending, { exitCode: 0 });
+});
