@@ -173,12 +173,12 @@ test("a restarted publish stops the earlier publish and its hook still running i
   const { work } = repo();
   const fake = join(work, "bin", "ship.sh");
   writeFileSync(fake, "#!/bin/sh\nsleep 60 &\nwait\n", { mode: 0o755 });
-  const old = spawn("sh", [fake], { cwd: work, stdio: "ignore", detached: true });
-  old.unref();
+  const old = spawn("sh", [fake], { cwd: work, stdio: "ignore" });
   writeFileSync(join(work, "tmp", "publish.pid"), String(old.pid));
   const r = run(work);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, new RegExp(`earlier run \\(pid ${old.pid}\\)`));
   const state = spawnSync("sh", ["-c", `sed -n "s/^State:\\s*\\(.\\).*/\\1/p" /proc/${old.pid}/status`], { encoding: "utf8" }).stdout.trim();
   assert.ok(state === "" || state === "Z", `earlier publish state ${state}`);
+  old.kill("SIGKILL");
 });
