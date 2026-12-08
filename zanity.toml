@@ -99,6 +99,14 @@ disable = ["filesystem-in-test", "process-in-test", "network-in-test"]
 [paths."payload/**"]
 disable = ["filesystem-in-test", "process-in-test", "network-in-test"]
 
+# #1490: test/reprovision.test.mjs is an end-to-end suite for the reprovision shell libraries
+# (providerkeys.sh, modelsfile.sh, keygate.sh): it sources them under bash and drives them over
+# real temp-dir fixtures, so process and filesystem use are its subject, and its write-verdict
+# scenarios are sequential stages of one pipeline kept whole. Settled for this one file; the
+# rest of the tree keeps the rules on.
+[paths."test/reprovision.test.mjs"]
+disable = ["process-in-test", "filesystem-in-test", "long-test", "eager-test", "long-file"]
+
 [rules]
 # Which rules run. "all" is every rule, as `zanity check --production` runs; leave `select` out
 # to run only the defaults. `zanity check --rules a,b` overrides it for one run.
