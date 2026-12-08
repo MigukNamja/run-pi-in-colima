@@ -71,6 +71,9 @@ disable = ["weak-random"]
 [paths."afk-run/test/afksyncrunner/afksyncrunner-kit.mjs"]
 disable = ["weak-random"]
 
+[paths."bin/lib/test/launcherexit-advisor.test.mjs"]
+disable = ["filesystem-in-test", "process-in-test"]
+
 [paths."comment-gate/test/lib/gate-harness.mjs"]
 disable = ["weak-random"]
 
@@ -317,6 +320,19 @@ disable = [
   # ...and 325 catalogue questions, named for their family such as "cwe-89" or "ext-distributed-001", that --infer asks about each function, file or the project's build files; select or disable them by name like any rule.
 ]
 
+[paths."credential-proxy/src/proxylifecycle/proxylifecycle-egresslog.mjs"]
+disable = ["parameter-file-path", "long-parameter-list"]
+
+[paths."bin/lib/test/afklogrotate.test.mjs"]
+disable = ["filesystem-in-test", "process-in-test"]
+
+# #1493: the assertions gate's suite is an end-to-end test of a script that reads a real git
+# history, so it must build throwaway repos on disk and run git and the gate as real processes;
+# a fake of either would pin nothing. Scoped to this one file; the rest of the tree keeps both
+# rules on.
+[paths.".github/scripts/test/assertions.test.mjs"]
+disable = ["filesystem-in-test", "process-in-test"]
+
 # #1494: the scope walker dispatches through name-keyed handler tables (HANDLERS, PATTERN_NAMES,
 # PATTERN_EXPRS), so each entry is reached by a computed lookup on the AST node type that the
 # dead-symbol rule cannot see. The finding is settled here, scoped to this one file.
@@ -325,3 +341,13 @@ disable = ["dead-symbol"]
 
 [paths."afk-run/test/diffcov/diffcov.test.mjs"]
 disable = ["filesystem-in-test", "process-in-test", "long-file"]
+
+# #1487: secretgate.test.mjs is the end-to-end pin of the bash secret gate. It exists to start the
+# real gate in a subprocess against throwaway files under the OS tmpdir, to scan a temp git repo
+# with the real gitleaks, and to chdir (restored in a finally) to make the relative-path bug
+# observable. Those three rules are its subject; the rest of the tree keeps them on.
+[paths."bin/lib/test/secretgate.test.mjs"]
+disable = ["process-in-test", "filesystem-in-test", "shared-state-in-test"]
+
+[paths."bin/lib/test/humantmp.test.mjs"]
+disable = ["process-in-test", "filesystem-in-test", "structural-twins"]
