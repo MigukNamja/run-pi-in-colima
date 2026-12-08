@@ -82,7 +82,7 @@ async function answers(url) {
   }
 }
 
-function withStore(root, env) {
+function defaultedStoreEnv(root, env) {
   if (env.ZANITY_STORE) return env;
   const dir = join(root, "tmp", "zanity");
   mkdirSync(dir, { recursive: true });
@@ -91,7 +91,7 @@ function withStore(root, env) {
 
 function runLayer(root, layer, env) {
   const bin = env.ZANITY_BIN || "zanity";
-  const r = spawnSync(bin, ["check", `--${layer}`, "--json", "."], { cwd: root, env: withStore(root, env), encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  const r = spawnSync(bin, ["check", `--${layer}`, "--json", "."], { cwd: root, env: defaultedStoreEnv(root, env), encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
   if (r.error || (r.status !== 0 && r.status !== 1)) {
     return { error: `zanity check --${layer} exited ${r.status ?? "without running"}: ${(r.stderr || r.error?.message || "").trim().split("\n").pop()}` };
   }
