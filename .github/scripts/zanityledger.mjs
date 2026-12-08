@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync, execFileSync } from "node:child_process";
 import { skipVerdict, render } from "./gateverdict.mjs";
@@ -82,7 +82,15 @@ async function answers(url) {
   }
 }
 
-function runLayer(root, layer, env) {
+function defaultedStoreEnv(root, env) {
+  if (env.ZANITY_STORE) return env;
+  const dir = join(root, "tmp", "zanity");
+  mkdirSync(dir, { recursive: true });
+  return { ...env, ZANITY_STORE: join(dir, "store") };
+}
+
+function runLayer(root, layer, rawEnv) {
+  const env = defaultedStoreEnv(root, rawEnv);
   const bin = env.ZANITY_BIN || "zanity";
   const r = spawnSync(bin, ["check", `--${layer}`, "--json", "."], { cwd: root, env, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
   if (r.error || (r.status !== 0 && r.status !== 1)) {
