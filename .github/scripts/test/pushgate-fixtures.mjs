@@ -59,7 +59,7 @@ export const STUB_SUITE = [
   "printf '# fail 0\\n'",
   "",
 ].join("\n");
-export const DOMAIN_SCRIPTS = ["domains.mjs", "suite-guard.mjs", "suite-stalldump.cjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "deps-satisfied.mjs", "egress-deny.mjs", "assertions-gate.mjs", "docscopegate.mjs", "agentsbudgetgate.mjs", "agents-budget.json", "assertions-vetted.json", "assertions-allowlist.json"];
+export const DOMAIN_SCRIPTS = ["domains.mjs", "suite-guard.mjs", "suite-stalldump.cjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "deps-satisfied.mjs", "egress-deny.mjs", "assertions-gate.mjs", "docscopegate.mjs", "zanityledger.mjs", "agentsbudgetgate.mjs", "agents-budget.json", "assertions-vetted.json", "assertions-allowlist.json"];
 export const FIXTURE_MANIFEST = {
   version: 1,
   globalTriggers: ["domains.json", "package.json", ".githooks/", ".github/"],
