@@ -3,10 +3,15 @@ import { closeSync, openSync, writeSync } from "node:fs";
 export function openSuiteLog(logPath, header) {
   const body = [];
   const fd = openSync(logPath, "w");
+  let warned = false;
   const toLog = (block) => {
     try {
       writeSync(fd, block);
-    } catch {}
+    } catch (err) {
+      if (warned) return;
+      warned = true;
+      process.stderr.write(`suite log write failed (${logPath}): ${err.message}\n`);
+    }
   };
   toLog(header);
   return {
