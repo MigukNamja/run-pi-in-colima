@@ -15,6 +15,12 @@ nodes:
     type: check
     command: 'n="${CEZ_GITHUB_NUMBER:-}"; [ -n "$n" ] || n=$(awk "/^## Goal/{f=1;next} f&&/^##/{exit} f&&NF{print;exit}" "$CEZ_WORKTREE/../../runs/$CEZ_RUN_ID.handoff.md" 2>/dev/null | tr -d "[:space:]" | grep -xE "#?[0-9]+|.*/issues/[0-9]+" | grep -oE "[0-9]+$"); [ -n "$n" ] || { echo "ticket: no ticket number (CEZ_GITHUB_NUMBER is unset and the task goal is not #<n>, <n> or an issue URL), refusing to run on nothing"; exit 2; }; mkdir -p tmp && gh issue view "$n" --json title,body,comments --jq ''"# " + .title + "\n\n" + .body + ([.comments[].body | "\n\n---\n\n" + .] | join(""))'' > tmp/ticket.md 2> tmp/ticket.err || { echo "ticket $n: gh issue view failed:"; tail -n 40 tmp/ticket.err; rm -f tmp/ticket.md; exit 2; }; [ -s tmp/ticket.md ] || { rm -f tmp/ticket.md; echo "ticket $n: could not fetch its text, refusing to run on nothing"; exit 2; }; echo "$n" > tmp/ticket.n'
 
+  - id: claim
+    name: Claim the ticket (one active run per ticket; a second run for it ends here)
+    type: check
+    command: 'bash "$PWD/vito/cezar/lib/claim.sh" claim'
+    decision: true
+
   - id: alreadydone
     name: Ticket already done (merged into origin base, or open PR against base) - success, nothing to do
     type: check
@@ -65,6 +71,22 @@ nodes:
     name: Session retries
     type: loop
     max: 2
+
+  - id: transient
+    name: The failed session hit a transient provider error (502, 503, server shutting down) - not the silence watchdog, not a code failure
+    type: check
+    command: 'bash "$PWD/vito/cezar/lib/backoff.sh" classify'
+    decision: true
+
+  - id: infraretries
+    name: Provider-outage retries (separate from the session retries, each waits first)
+    type: loop
+    max: 3
+
+  - id: backoff
+    name: Wait out a provider outage before the session restarts (30s, then 2m)
+    type: check
+    command: 'bash "$PWD/vito/cezar/lib/backoff.sh" wait'
 
   - id: nochange
     name: No change required (clean tree, no commit, proof commit on origin base) - success, no PR
@@ -212,6 +234,10 @@ nodes:
     name: Infra-abandoned, the machine was starved, not a code failure (relaunch when load drops)
     type: end
     status: failed
+  - id: claimed
+    name: Another active run holds this ticket, or the claim could not be proven free (nothing done here, not a code failure)
+    type: end
+    status: failed
   - id: abandoned
     name: Not landable (AFK would park)
     type: end
@@ -221,7 +247,9 @@ edges:
   - { from: start.next, to: identity }
   - { from: identity.pass, to: ticket }
   - { from: identity.fail, to: abandoned }
-  - { from: ticket.pass, to: alreadydone }
+  - { from: ticket.pass, to: claim }
+  - { from: claim.pass, to: alreadydone }
+  - { from: claim.fail, to: claimed }
   - { from: alreadydone.pass, to: landed }
   - { from: alreadydone.fail, to: deps }
   - { from: deps.pass, to: baseline }
@@ -238,9 +266,15 @@ edges:
   - { from: nochange.fail, to: review }
   - { from: iterations.repeat, to: implement }
   - { from: iterations.exhausted, to: review }
-  - { from: implement.failed, to: retries }
+  - { from: implement.failed, to: transient }
+  - { from: transient.pass, to: infraretries }
+  - { from: transient.fail, to: retries }
+  - { from: infraretries.repeat, to: backoff }
+  - { from: infraretries.exhausted, to: retries }
+  - { from: backoff.pass, to: implement }
+  - { from: backoff.fail, to: implement }
   - { from: review.done, to: committed }
-  - { from: review.failed, to: retries }
+  - { from: review.failed, to: transient }
   - { from: committed.pass, to: scoped }
   - { from: committed.fail, to: retries }
   - { from: retries.repeat, to: implement }

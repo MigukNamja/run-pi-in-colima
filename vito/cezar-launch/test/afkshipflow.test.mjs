@@ -11,7 +11,9 @@ const edges = [...yaml.matchAll(/^\s*- \{ from: (\S+), to: (\S+) \}/gm)].map((m)
 const has = (e) => assert.ok(edges.includes(e), `missing edge ${e}`);
 
 test("the already-done check sits between ticket and deps", () => {
-  has("ticket.pass>alreadydone");
+  has("ticket.pass>claim");
+  has("claim.pass>alreadydone");
+  has("claim.fail>claimed");
   has("alreadydone.pass>landed");
   has("alreadydone.fail>deps");
 });
