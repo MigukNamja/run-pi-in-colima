@@ -2,11 +2,14 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { loadavg } from "node:os";
 import { join } from "node:path";
 import { telemetryDir } from "../../.github/scripts/suite-telemetry.mjs";
+import { suiteTestTimeoutMs } from "../../.github/scripts/suite-guard.mjs";
 
 export const SAMPLE_EVERY = 10;
 export const FAST_FRACTION = 0.1;
 export const SUCCESS_CAP = 50;
 export const RECORD_CAP = 500;
+export const POLL_START_MS = 5;
+export const POLL_MAX_MS = 200;
 
 const state = { fast: 0, written: 0, kept: 0 };
 
@@ -35,22 +38,24 @@ function record(entry) {
   }
 }
 
-export async function awaitCond(what, check, { budgetMs, intervalMs, observe }) {
+export async function awaitCond(what, check, { budgetMs = suiteTestTimeoutMs(), intervalMs, observe }) {
   const start = Date.now();
   const deadline = start + budgetMs;
   let polls = 0;
+  let delay = POLL_START_MS;
   let lastObserved;
-  const poll = () => {
+  const poll = async () => {
     polls += 1;
-    const got = check();
-    lastObserved = observe ? observe() : got;
+    const got = await check();
+    lastObserved = observe ? await observe() : got;
     return got;
   };
   while (Date.now() < deadline) {
-    if (poll()) return finish("ok");
-    await sleep(intervalMs);
+    if (await poll()) return finish("ok");
+    await sleep(intervalMs ?? delay);
+    delay = Math.min(delay * 2, POLL_MAX_MS);
   }
-  if (poll()) return finish("ok");
+  if (await poll()) return finish("ok");
   finish("timeout");
   throw new Error(`timed out after ${Date.now() - start}ms of ${budgetMs}ms waiting for ${what}; last observed: ${JSON.stringify(lastObserved)}`);
 

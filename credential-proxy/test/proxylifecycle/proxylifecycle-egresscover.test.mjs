@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { createLogWriter, startEgressProxy } from "../../src/proxylifecycle/proxylifecycle-egressproxy.mjs";
 import { assertEgressMembership, startEgressSidecar, proveEgressLog } from "../../src/proxylifecycle/proxylifecycle-egresslog.mjs";
 import { tempDir } from "./proxylifecycle-fixture.mjs";
+import { awaitCond } from "../../../harness/lib/awaitcond.mjs";
 
 const SCRIPT = fileURLToPath(new URL("../../src/proxylifecycle/proxylifecycle-egressproxy.mjs", import.meta.url));
 
@@ -83,10 +84,10 @@ test("run as a script, the proxy listens on EGRESS_PORT and logs to EGRESS_LOG",
   const port = await freePort();
   const child = spawn(process.execPath, [SCRIPT], { env: { ...process.env, EGRESS_HOST: "127.0.0.1", EGRESS_PORT: String(port), EGRESS_LOG: join(tempDir("eg-"), "e.log") }, stdio: "ignore" });
   let got = "";
-  for (let i = 0; i < 200 && !got; i++) {
+  await awaitCond("the egress script to answer a CONNECT", async () => {
     got = await rawExchange(port, "CONNECT nohostport HTTP/1.1\r\n\r\n").catch(() => "");
-    if (!got) await new Promise((r) => setTimeout(r, 100));
-  }
+    return got;
+  }, { observe: () => got });
   child.kill();
   assert.match(got, /400/);
 });

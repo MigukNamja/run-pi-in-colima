@@ -37,3 +37,20 @@ test("telemetry unset writes nothing", async () => {
   assert.equal(await awaitCond("x", () => true, { budgetMs: 10, intervalMs: 1 }), true);
   assert.deepEqual(readdirSync(tmpdir()).filter((f) => f.startsWith("waits.")), []);
 });
+
+test("without intervalMs the poll backs off from 5 ms and caps at 200 ms", async () => {
+  let polls = 0;
+  await assert.rejects(awaitCond("never", () => { polls += 1; return false; }, { budgetMs: 700 }), /never/);
+  assert.ok(polls >= 6 && polls <= 16, `polls ${polls}`);
+});
+
+test("without budgetMs the wait is bounded by the per-test backstop", async (t) => {
+  t.mock.property(process, "env", { ...process.env, SUITE_TEST_TIMEOUT_MS: "60" });
+  await assert.rejects(awaitCond("never", () => false, {}), /of 60ms waiting for never/);
+});
+
+test("an async check is awaited", async () => {
+  let n = 0;
+  assert.equal(await awaitCond("async", async () => (n += 1) >= 3, { budgetMs: 1000, intervalMs: 1 }), true);
+  assert.equal(n, 3);
+});
