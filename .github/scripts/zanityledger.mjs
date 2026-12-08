@@ -1,0 +1,145 @@
+#!/usr/bin/env node
+import { readFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { spawnSync, execFileSync } from "node:child_process";
+
+const LEDGER = ".zanity-confirmed.json";
+
+const entryKey = (e) => `${e.rule}\t${e.path}\t${e.unit_name}`;
+
+const parseLedger = (text) => {
+  const rows = JSON.parse(text);
+  if (!Array.isArray(rows)) throw new Error(`${LEDGER} is not an array`);
+  return rows;
+};
+
+function readHead(root) {
+  const file = join(root, LEDGER);
+  return existsSync(file) ? parseLedger(readFileSync(file, "utf8")) : [];
+}
+
+function readBase(root, env) {
+  let base = env.VERIFY_BASE;
+  if (!base) {
+    const mb = spawnSync("git", ["merge-base", "origin/main", "HEAD"], { cwd: root, encoding: "utf8" });
+    base = mb.status === 0 ? mb.stdout.trim() : "";
+  }
+  if (!base) return [];
+  const show = spawnSync("git", ["show", `${base}:${LEDGER}`], { cwd: root, encoding: "utf8" });
+  return show.status === 0 ? parseLedger(show.stdout) : [];
+}
+
+function removedEntries(base, head) {
+  const kept = new Set(head.map(entryKey));
+  return base.filter((e) => !kept.has(entryKey(e)));
+}
+
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const DECL = /^\s*(?:export\s+)?(?:async\s+)?(?:def|function\*?|fn|func|class)\s+\w+|^\s*(?:export\s+)?(?:const|let|var)\s+\w+\s*=\s*(?:async\s*)?(?:function|\()|^\s*(?:async\s+)?\w+\s*\([^)]*\)\s*\{\s*$/;
+
+const declares = (line, name) => {
+  const n = escape(name);
+  const head = new RegExp(`^\\s*(?:export\\s+)?(?:async\\s+)?(?:def|function\\*?|fn|func|class)\\s+${n}\\b`);
+  const bound = new RegExp(`^\\s*(?:export\\s+)?(?:const|let|var)\\s+${n}\\s*=\\s*(?:async\\s*)?(?:function|\\()`);
+  const method = new RegExp(`^\\s*(?:async\\s+)?${n}\\s*\\([^)]*\\)\\s*\\{\\s*$`);
+  return head.test(line) || bound.test(line) || method.test(line);
+};
+
+function functionSpan(root, path, name) {
+  const file = join(root, path);
+  if (!existsSync(file)) return null;
+  const lines = readFileSync(file, "utf8").split("\n");
+  const start = lines.findIndex((l) => declares(l, name));
+  if (start < 0) return null;
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i += 1) {
+    if (DECL.test(lines[i])) { end = i; break; }
+  }
+  return { from: start + 1, to: end };
+}
+
+const DEFAULT_URL = { infer: "", semantic: "http://127.0.0.1:8080" };
+
+function configuredUrl(root, layer, env) {
+  const file = join(root, "zanity.toml");
+  const text = existsSync(file) ? readFileSync(file, "utf8") : "";
+  const section = text.split(/^\[/m).find((s) => s.startsWith(`${layer}]`)) ?? "";
+  const m = section.match(/^\s*url\s*=\s*"([^"]+)"/m);
+  if (m) return m[1];
+  if (layer === "infer" && env.TYPESAFE_BASE_URL) return env.TYPESAFE_BASE_URL;
+  return DEFAULT_URL[layer];
+}
+
+async function answers(url) {
+  if (!url) return false;
+  try {
+    await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(2000) });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function runLayer(root, layer, env) {
+  const bin = env.ZANITY_BIN || "zanity";
+  const r = spawnSync(bin, ["check", `--${layer}`, "--json", "."], { cwd: root, env, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  if (r.error || (r.status !== 0 && r.status !== 1)) {
+    return { error: `zanity check --${layer} exited ${r.status ?? "without running"}: ${(r.stderr || r.error?.message || "").trim().split("\n").pop()}` };
+  }
+  try {
+    return { findings: JSON.parse(r.stdout || "[]") };
+  } catch {
+    return { error: `zanity check --${layer} printed no readable JSON` };
+  }
+}
+
+async function modelRun(root, env, log) {
+  const out = { ran: [], findings: [], errors: [] };
+  for (const layer of ["infer", "semantic"]) {
+    const url = configuredUrl(root, layer, env);
+    if (!(await answers(url))) {
+      log(url ? `zanity-ledger: SKIP ${layer} — ${url} does not answer; the model re-run was not performed` : `zanity-ledger: SKIP ${layer} — no url is configured; the model re-run was not performed`);
+      continue;
+    }
+    const r = runLayer(root, layer, env);
+    if (r.error) { out.errors.push(r.error); continue; }
+    out.ran.push(layer);
+    out.findings.push(...r.findings);
+  }
+  return out;
+}
+
+const where = (e) => `${e.rule} at ${e.path} in ${e.unit_name}`;
+
+function judgeRemoval(root, entry, model) {
+  const span = functionSpan(root, entry.path, entry.unit_name);
+  if (!span) return null;
+  if (model.ran.length === 0) return `${where(entry)} was edited, not removed, and no model server answered to verify the fix`;
+  const fires = model.findings.some((f) => f.rule === entry.rule && f.path === entry.path && f.line >= span.from && f.line <= span.to);
+  return fires ? `${where(entry)} still fires on the edited function` : null;
+}
+
+async function runGate(root, env, log) {
+  const head = readHead(root);
+  const failures = head.map((e) => `open confirmed finding: ${where(e)} — stop the line; it refuses every push until a verified fix is landed from a machine whose model server answers`);
+  const model = await modelRun(root, env, log);
+  failures.push(...model.errors.map((e) => `model re-run failed: ${e}`));
+  for (const entry of removedEntries(readBase(root, env), head)) {
+    const why = judgeRemoval(root, entry, model);
+    if (why) failures.push(`ledger entry removed without a verified fix: ${why}`);
+  }
+  return failures;
+}
+
+const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
+const log = (m) => process.stderr.write(`${m}\n`);
+
+try {
+  const failures = await runGate(root, process.env, log);
+  failures.forEach((f) => log(`zanity-ledger: FAIL — ${f}`));
+  process.exit(failures.length ? 1 : 0);
+} catch (e) {
+  log(`zanity-ledger: FAIL — ${e.message}`);
+  process.exit(1);
+}
