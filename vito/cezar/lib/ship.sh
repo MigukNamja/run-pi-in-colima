@@ -112,9 +112,9 @@ reap_stale_publisher() {
   cwd="$(readlink "/proc/$old/cwd" 2>/dev/null)" || return 0
   [ "$cwd" = "$PWD" ] && tr '\0' ' ' < "/proc/$old/cmdline" 2>/dev/null | grep -q 'ship.sh' || return 0
   echo "ship: a publish from an earlier run (pid $old) is still alive in this worktree; stopping it and its hook so two suites never share one tree"
-  for pid in $(descendants "$old") "$old"; do kill -TERM "$pid" 2>/dev/null || true; done
+  for pid in $(descendants "$old") "$old"; do kill -TERM "$pid" 2>/dev/null; done
   sleep 2
-  for pid in $(descendants "$old") "$old"; do kill -KILL "$pid" 2>/dev/null || true; done
+  for pid in $(descendants "$old") "$old"; do kill -KILL "$pid" 2>/dev/null; done
 }
 
 remote_has_head() {
