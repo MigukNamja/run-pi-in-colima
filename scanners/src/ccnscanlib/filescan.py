@@ -19,7 +19,7 @@ from ccnscanlib.walk import walk_skip
 FILE_LINES_CEILING = 300
 DATA_LINES_CEILING = 400
 FILE_CODE_SUFFIXES = (".mjs", ".cjs", ".js", ".ts", ".mts", ".sh", ".py", ".awk", ".tpl")
-EXCLUDED_DATA_NAMES = frozenset({"package-lock.json", ".complexity-baseline.json"})
+EXCLUDED_DATA_NAMES = frozenset({"package-lock.json", ".complexity-baseline.json", ".zanity-baseline.json"})
 
 
 def file_kind(rel, file_ceiling, data_ceiling):

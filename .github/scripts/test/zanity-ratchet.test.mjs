@@ -1,0 +1,111 @@
+/**
+ * Seam: .github/scripts/zanity-ratchet.mjs — the baseline may only shrink by finding id against the
+ * merge-base: growth is refused, a pure rename passes, a rename plus a new finding is refused, and a
+ * changed tools.list pin exempts nothing (#1477).
+ */
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+
+const SCRIPT = join(import.meta.dirname, "..", "zanity-ratchet.mjs");
+
+function finding(path, rule, id) {
+  return { path, line: 1, column: 1, severity: "warning", rule, message: `m ${id}`, id };
+}
+
+function withRepo(initial, fn) {
+  const dir = mkdtempSync(join(tmpdir(), "zanity-ratchet-"));
+  const git = (...a) => {
+    const r = spawnSync("git", a, { cwd: dir, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+  };
+  const put = (list) => writeFileSync(join(dir, ".zanity-baseline.json"), JSON.stringify({ schema_version: 1, findings: list }));
+  git("init", "-q", "-b", "main");
+  git("config", "user.email", "t@example.com");
+  git("config", "user.name", "T");
+  git("config", "commit.gpgsign", "false");
+  mkdirSync(join(dir, "src"));
+  writeFileSync(join(dir, "src", "a.mjs"), "export const a = 1;\n");
+  put(initial);
+  git("add", "-A");
+  git("commit", "-q", "-m", "base");
+  git("checkout", "-q", "-b", "feature");
+  try {
+    const check = (extra = []) => spawnSync("node", [SCRIPT, "--base", "main", "--head", "HEAD", ...extra], { cwd: dir, encoding: "utf8" });
+    return fn({ dir, git, put, check });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const OLD = [finding("src/a.mjs", "vague-error", "1"), finding("src/a.mjs", "wide-scope", "2")];
+
+test("#1477: an unchanged baseline and a shrunk one pass", () => {
+  withRepo(OLD, ({ put, check }) => {
+    assert.equal(check().status, 0);
+    put([OLD[0]]);
+    assert.equal(check().status, 0);
+  });
+});
+
+test("#1477: a baseline that gains an id is refused and names it", () => {
+  withRepo(OLD, ({ put, check }) => {
+    put([...OLD, finding("src/a.mjs", "vague-error", "3")]);
+    const r = check();
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /src\/a\.mjs:1 vague-error 3/);
+  });
+});
+
+test("#1477: a pure rename re-baselined in the same commit passes", () => {
+  withRepo(OLD, ({ dir, git, put, check }) => {
+    git("mv", "src/a.mjs", "src/b.mjs");
+    put(OLD.map((e, i) => finding("src/b.mjs", e.rule, `n${i}`)));
+    assert.equal(check().status, 0, check().stderr);
+  });
+});
+
+test("#1477: a rename plus a genuinely new finding is refused even when the counts match", () => {
+  withRepo(OLD, ({ git, put, check }) => {
+    git("mv", "src/a.mjs", "src/b.mjs");
+    put([finding("src/b.mjs", "vague-error", "n0"), finding("src/b.mjs", "vague-error", "n1")]);
+    const r = check();
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /vague-error/);
+  });
+});
+
+test("#1477: a changed zanity pin in tools.list exempts no growth", () => {
+  withRepo(OLD, ({ dir, git, put, check }) => {
+    mkdirSync(join(dir, "vito", "cezar", "lib"), { recursive: true });
+    writeFileSync(join(dir, "vito", "cezar", "lib", "tools.list"), "zanity|binary|0.7.23|v0.7.23|x|y|-|a|b|-\n");
+    put([...OLD, finding("src/a.mjs", "vague-error", "9")]);
+    git("add", "-A");
+    assert.equal(check().status, 1);
+  });
+});
+
+test("#1477: no resolvable merge-base fails under --strict and warns otherwise; a base without a baseline is the introducing range", () => {
+  withRepo(OLD, ({ dir, check }) => {
+    const bad = (extra) => spawnSync("node", [SCRIPT, "--base", "nope", "--head", "HEAD", ...extra], { cwd: dir, encoding: "utf8" });
+    assert.equal(bad(["--strict"]).status, 1);
+    assert.equal(bad([]).status, 0);
+    assert.match(readFileSync(join(dir, ".zanity-baseline.json"), "utf8"), /findings/);
+    assert.equal(check().status, 0);
+  });
+  const dir = mkdtempSync(join(tmpdir(), "zanity-ratchet-"));
+  try {
+    const git = (...a) => spawnSync("git", a, { cwd: dir, encoding: "utf8" });
+    git("init", "-q", "-b", "main");
+    git("-c", "user.email=t@e.c", "-c", "user.name=T", "commit", "-q", "--allow-empty", "-m", "base");
+    writeFileSync(join(dir, ".zanity-baseline.json"), JSON.stringify({ findings: OLD }));
+    const r = spawnSync("node", [SCRIPT, "--base", "main", "--head", "HEAD", "--strict"], { cwd: dir, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
