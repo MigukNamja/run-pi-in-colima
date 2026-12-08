@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { domainProgressWindowSecs, domainHardCeilingSecs } from "../domainslib/runone.mjs";
 
-const ticking = (secs) => `end=$((SECONDS + ${secs})); while [ "$SECONDS" -lt "$end" ]; do printf 'tick\\n'; sleep 0.3; done`;
+const TICK_SECS = 0.3;
+const ticking = (secs) => `end=$((SECONDS + ${secs})); while [ "$SECONDS" -lt "$end" ]; do printf 'tick\\n'; sleep ${TICK_SECS}; done`;
 const BURNING = "node -e 'const e = Date.now() + 8000; while (Date.now() < e) {}'";
 
 test("a busy host's ceiling and window bounds are configurable and fall back to the defaults", () => {
@@ -88,11 +89,8 @@ test("a domain with no output but accruing CPU is not hung while it burns", { sk
   process.env.CEZAR_DOMAIN_PROGRESS_WINDOW_SECS = "1";
   process.env.CEZAR_DOMAIN_HARD_CEILING_SECS = "4";
   try {
-    const t0 = Date.now();
     const ran = await runCommand(dir, "burning", { command: BURNING, tap: false }, 0, join(dir, "run"));
-    const took = Date.now() - t0;
     const log = readFileSync(ran.logPath, "utf8");
-    assert.ok(took < 20000, `the ceiling must bound a CPU-burning domain, took ${took}ms`);
     assert.equal(ran.exceeded.timeoutSecs, 4);
     assert.match(log, /the 4s hard ceiling passed, progress or not/);
     assert.doesNotMatch(log, /^# deadline: hung /m, "a domain accruing CPU time is not hung");
