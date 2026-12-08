@@ -2,10 +2,10 @@
  * Seam: the AGENTS.md prompt budget (#551).
  *
  * Three checks, deliberately not more:
- *   1. total cap — AGENTS.md measures ≤ 8,200 characters (code points, python
+ *   1. total cap — AGENTS.md measures within the cap in .github/scripts/agents-budget.json (the one place the number lives) (code points, python
  *      len() semantics; bytes are not the unit). Failure carries the measured
- *      count and the overage. Raising the cap is a deliberate edit: change CAP
- *      here and amend the budget together, with the reason on the ticket.
+ *      count and the overage. The cap only shrinks: agentsbudgetgate.mjs
+ *      refuses a rise against the base.
  *   2. pointer targets — every backticked repo path exists and is tracked, and
  *      every docs/…#anchor / cross-file reference resolves. A pointer is only
  *      as good as its target. NOT_A_PATH holds backticked tokens that are not
@@ -34,7 +34,7 @@ import { resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const AGENTS = "AGENTS.md";
-const CAP = 8200;
+const CAP = JSON.parse(readFileSync(resolve(ROOT, ".github/scripts/agents-budget.json"), "utf8")).cap;
 
 const chars = (text) => [...text].length;
 const live = () => readFileSync(resolve(ROOT, AGENTS), "utf8");
@@ -159,7 +159,7 @@ test("#551 AGENTS.md fits its character budget — the failure carries the measu
   assert.equal(
     over,
     false,
-    `AGENTS.md measures ${measured} chars against the ${CAP}-char budget — ${overage} over (trim the file, or raise the budget as a deliberate edit with a stated reason)`,
+    `AGENTS.md measures ${measured} chars against the ${CAP}-char budget — ${overage} over (trim the file — the cap does not rise)`,
   );
 });
 
