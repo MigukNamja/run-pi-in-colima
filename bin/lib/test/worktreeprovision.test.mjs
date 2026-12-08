@@ -85,13 +85,63 @@ test("#1583 a source whose only esbuild flavor is foreign refuses", () => {
   } finally { rmSync(f.base, { recursive: true, force: true }); }
 });
 
-test("#1583 a lockfile mismatch refuses naming both hashes and installs nothing", () => {
+function stubInstall(f, exit) {
+  const bin = join(f.base, "stub");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, "npm"), `#!/usr/bin/env bash\necho "$@" > "${f.base}/npm.log"\nmkdir -p node_modules/installed\nexit ${exit}\n`, { mode: 0o755 });
+  return { PATH: `${bin}:${process.env.PATH}` };
+}
+
+test("#1583 a lockfile mismatch falls back to the worktree's own install", () => {
   const f = fixture({ stamp: "deadbeef" });
   try {
+    const r = run("bash", [SCRIPT], f.wt, { ...stubInstall(f, 0), HOME: join(f.base, "nohome-file") });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stderr, /lockfile mismatch.*[0-9a-f]{64}.*deadbeef/);
+    assert.match(readFileSync(join(f.base, "npm.log"), "utf8"), /ci/);
+    assert.equal(existsSync(join(f.wt, "node_modules", "installed")), true);
+    assert.equal(existsSync(join(f.wt, "node_modules", "left-pad")), false);
+  } finally { rmSync(f.base, { recursive: true, force: true }); }
+});
+
+test("#1583 a missing main node_modules falls back to the worktree's own install", () => {
+  const f = fixture();
+  try {
+    rmSync(f.nm, { recursive: true, force: true });
+    const r = run("bash", [SCRIPT], f.wt, stubInstall(f, 0));
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(existsSync(join(f.wt, "node_modules", "installed")), true);
+  } finally { rmSync(f.base, { recursive: true, force: true }); }
+});
+
+test("#1583 a failing own install fails the hook", () => {
+  const f = fixture({ stamp: "deadbeef" });
+  try {
+    const r = run("bash", [SCRIPT], f.wt, stubInstall(f, 1));
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /own install failed/);
+    assert.equal(existsSync(join(f.wt, "node_modules")), false);
+  } finally { rmSync(f.base, { recursive: true, force: true }); }
+});
+
+test("#1583 a copy missing a locked package refuses and installs nothing", () => {
+  const f = fixture();
+  try {
+    writeFileSync(join(f.nm, ".package-lock.json"), JSON.stringify({ packages: { "node_modules/left-pad": {}, "node_modules/gone": {} } }));
     const r = provision(f);
     assert.notEqual(r.status, 0);
-    assert.match(r.stderr, /lockfile mismatch.*[0-9a-f]{64}.*deadbeef/);
+    assert.match(r.stderr, /incomplete/);
+    assert.match(r.stderr, /node_modules\/gone/);
     assert.equal(existsSync(join(f.wt, "node_modules")), false);
+  } finally { rmSync(f.base, { recursive: true, force: true }); }
+});
+
+test("#1583 a complete copy passes the locked-package check", () => {
+  const f = fixture();
+  try {
+    writeFileSync(join(f.nm, ".package-lock.json"), JSON.stringify({ packages: { "node_modules/left-pad": {}, [`node_modules/@esbuild/${FOREIGN}`]: {} } }));
+    const r = provision(f);
+    assert.equal(r.status, 0, r.stderr);
   } finally { rmSync(f.base, { recursive: true, force: true }); }
 });
 
@@ -141,6 +191,23 @@ test("#1583 install_lifecycle is idempotent and keeps unrelated keys", () => {
     const c = JSON.parse(readFileSync(cfg, "utf8"));
     assert.equal(c.defaultRunner, "pi");
     assert.equal(c.worktreeLifecycle.afterCreate.length, 1);
+    assert.equal(c.worktreeLifecycle.afterCreate[0].command, "bash bin/lib/worktreeprovision.sh");
     assert.deepEqual(c.worktreeLifecycle.beforeRemove, []);
+  } finally { rmSync(target, { recursive: true, force: true }); }
+});
+
+test("#1583 install_lifecycle replaces a stale absolute command in place", () => {
+  const target = mkdtempSync(join(tmpdir(), "wprov-setup-"));
+  try {
+    mkdirSync(join(target, ".ai", "cezar"), { recursive: true });
+    const cfg = join(target, ".ai", "cezar", "config.json");
+    const other = { id: "x", name: "other", command: "true", timeoutSeconds: 5 };
+    const stale = { id: "6f1d6c1e-5a1b-4c64-9d0e-3f2b7a9c4e10", name: "provision-node-modules", command: `bash ${target}/bin/lib/worktreeprovision.sh`, timeoutSeconds: 600 };
+    writeFileSync(cfg, JSON.stringify({ worktreeLifecycle: { afterCreate: [stale, other], beforeRemove: [] } }));
+    const r = run("bash", ["-c", `TARGET=${target}; . ${SETUP}; install_lifecycle; lifecycle_registered`], target);
+    assert.equal(r.status, 0, r.stderr);
+    const list = JSON.parse(readFileSync(cfg, "utf8")).worktreeLifecycle.afterCreate;
+    assert.deepEqual(list.map((e) => e.name).sort(), ["other", "provision-node-modules"]);
+    assert.equal(list.find((e) => e.name === "provision-node-modules").command, "bash bin/lib/worktreeprovision.sh");
   } finally { rmSync(target, { recursive: true, force: true }); }
 });
