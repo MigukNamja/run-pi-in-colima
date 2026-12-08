@@ -83,7 +83,7 @@ function tipRefusal({ root, ticket, startTip, tip }) {
   return null;
 }
 
-function stateRefusal({ root, ticket, startTip }) {
+function stateRefusal({ root, ticket }) {
   if (stagingCheckedOut(root)) return `${STAGING_BRANCH} is checked out in a worktree`;
   if (rev(root, parkedRef(ticket))) return PARKED_REF_EXISTS;
   if (readJournal(root)) return "a parking for this ticket is already recorded";
