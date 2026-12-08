@@ -33,7 +33,7 @@ function repo() {
   git(work, "commit", "-m", "#7: change");
   mkdirSync(join(work, "bin"));
   mkdirSync(join(work, "tmp"));
-  writeFileSync(join(work, "bin", "gh"), `#!/bin/sh\n[ "$2" = create ] && echo created > "${work}/tmp/pr.created"\nexit 0\n`, { mode: 0o755 });
+  writeFileSync(join(work, "bin", "gh"), `#!/bin/sh\n[ "$2" = create ] && echo created > "${work}/tmp/pr.created"\n[ "$2" = list ] && [ -f "${work}/tmp/pr.created" ] && echo 7\nexit 0\n`, { mode: 0o755 });
   return { root, origin, work };
 }
 
@@ -150,4 +150,12 @@ test("a 404 from the remote exits 5 and a stale class file never survives a skip
   git(work, "fetch", "origin");
   assert.equal(run(work).status, 0);
   assert.equal(run(work, "push-repairable").status, 1);
+});
+
+test("a push that reports success but never reached the remote cannot end as published", () => {
+  const { work } = repo();
+  writeFileSync(join(work, "bin", "git"), `#!/bin/sh\nif [ "$1" = push ]; then exit 0; fi\nexec ${realGit} "$@"\n`, { mode: 0o755 });
+  const r = run(work);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /verify failed, origin has no cez\/run/);
 });

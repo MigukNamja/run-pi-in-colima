@@ -191,6 +191,9 @@ for step in "${STEPS[@]}"; do
   elif [ "$rc" -eq 3 ]; then
     SKIPPED+=("$step")
     printf '   SKIP %s — %s\n' "$step" "$(hint_for "$step")"
+  elif [ "$rc" -eq 4 ]; then
+    SKIPPED+=("$step")
+    printf '   SKIP %s — the gate reported a skip verdict (policy: allowed, never a pass)\n' "$step"
   elif [ "$rc" -eq 0 ]; then
     pass "$step"
   else

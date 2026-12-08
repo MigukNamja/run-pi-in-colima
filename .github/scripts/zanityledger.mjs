@@ -2,6 +2,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync, execFileSync } from "node:child_process";
+import { skipVerdict, render } from "./gateverdict.mjs";
 
 const LEDGER = ".zanity-confirmed.json";
 
@@ -95,11 +96,12 @@ function runLayer(root, layer, env) {
 }
 
 async function modelRun(root, env, log) {
-  const out = { ran: [], findings: [], errors: [] };
+  const out = { ran: [], findings: [], errors: [], skipped: [] };
   for (const layer of ["infer", "semantic"]) {
     const url = configuredUrl(root, layer, env);
     if (!(await answers(url))) {
       log(url ? `zanity-ledger: SKIP ${layer} — ${url} does not answer; the model re-run was not performed` : `zanity-ledger: SKIP ${layer} — no url is configured; the model re-run was not performed`);
+      out.skipped.push(`${layer}: ${url || "no url configured"} does not answer`);
       continue;
     }
     const r = runLayer(root, layer, env);
@@ -129,15 +131,16 @@ async function runGate(root, env, log) {
     const why = judgeRemoval(root, entry, model);
     if (why) failures.push(`ledger entry removed without a verified fix: ${why}`);
   }
-  return failures;
+  return { failures, skipped: model.skipped };
 }
 
 const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
 const log = (m) => process.stderr.write(`${m}\n`);
 
 try {
-  const failures = await runGate(root, process.env, log);
+  const { failures, skipped } = await runGate(root, process.env, log);
   failures.forEach((f) => log(`zanity-ledger: FAIL — ${f}`));
+  if (!failures.length && skipped.length) log(render(skipVerdict("zanityledger", skipped)));
   process.exit(failures.length ? 1 : 0);
 } catch (e) {
   log(`zanity-ledger: FAIL — ${e.message}`);
