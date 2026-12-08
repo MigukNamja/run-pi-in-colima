@@ -9,12 +9,14 @@ import { PANE, startBroker, report } from "./herdrbroker-fixture.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const tsxSkip = tsxSkipOption();
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
+const AWAIT = resolve(import.meta.dirname, "..", "..", "..", "harness", "lib", "awaitcond.mjs");
 const FORK = resolve(import.meta.dirname, "..", "..", "..", ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts");
 
 
 function forkProbeScript({ markerPath, debugPath }) {
   return `
     import { existsSync, readFileSync } from "node:fs";
+    import { awaitCond } from ${JSON.stringify(pathToFileURL(AWAIT).href)};
     // tsx's ESM-TS interop wraps the module: the factory is .default.default
     const m = await import(${JSON.stringify(pathToFileURL(FORK).href)});
     const fork = m.default?.default ?? m.default;
@@ -23,18 +25,8 @@ function forkProbeScript({ markerPath, debugPath }) {
     const pi = { on: (ev, h) => { (handlers[ev] ??= []).push(h); }, events: { on: () => {} } };
     fork(pi);
     await handlers.session_start[0]({}, { mode: "tui", isIdle: () => false });
-    // Settle: the marker appears on the second consecutive failed dial
-    // (~2.1s with the fork's two-strike timings); a happy dial resolves in
-    // one strike with no marker write. Poll for either, then let both
-    // strikes play out before reading the surfaces.
-    const deadline = Date.now() + 8000;
-    while (Date.now() < deadline) {
-      const d = existsSync(${JSON.stringify(debugPath)}) ? readFileSync(${JSON.stringify(debugPath)}, "utf8") : "";
-      if (existsSync(${JSON.stringify(markerPath)}) || (d.match(/dial /g) || []).length >= 2) break;
-      if (/ dial \\S+ ok$/m.test(d)) break;
-      await new Promise((r) => setTimeout(r, 25));
-    }
-    await new Promise((r) => setTimeout(r, 150));
+    const read = () => (existsSync(${JSON.stringify(debugPath)}) ? readFileSync(${JSON.stringify(debugPath)}, "utf8") : "");
+    await awaitCond("the dead marker or an accepted dial", () => existsSync(${JSON.stringify(markerPath)}) || / dial \\S+ ok$/m.test(read()), { observe: read });
     const debug = existsSync(${JSON.stringify(debugPath)}) ? readFileSync(${JSON.stringify(debugPath)}, "utf8") : "";
     const marker = existsSync(${JSON.stringify(markerPath)}) ? readFileSync(${JSON.stringify(markerPath)}, "utf8") : null;
     console.log(JSON.stringify({ marker, debug }));

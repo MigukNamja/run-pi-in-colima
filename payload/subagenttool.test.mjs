@@ -437,7 +437,7 @@ test("concurrency: the parallel worker pool preserves order and never exceeds it
   const out = await concurrency.mapWithConcurrencyLimit([1, 2, 3, 4, 5, 6], 2, async (n) => {
     inFlight += 1;
     peak = Math.max(peak, inFlight);
-    await new Promise((r) => setTimeout(r, 5));
+    await new Promise((r) => setImmediate(r));
     inFlight -= 1;
     return n * 2;
   });

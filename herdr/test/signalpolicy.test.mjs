@@ -6,6 +6,7 @@ import { armSignalPolicy } from "../src/herdr/herdr-signalpolicy.mjs";
 
 const mod = await import(LADDER_SRC);
 
+const QUIET_WINDOW_MS = 4 * 15;
 const settle = () => new Promise((r) => setImmediate(r));
 
 test("#1410 the ladder row composes through this folder's copy of signalpolicy.mjs: a trap stops the ladder without an exit", async () => {
@@ -96,7 +97,7 @@ test("#1410 a SIGTERM trap stops the ladder without a report after it", async ()
     assert.ok(await reportsFor(h.events, mod.FALLBACK_SOURCE).length >= 1, "the fallback reports from t0");
     process.emit("SIGTERM", "SIGTERM");
     assert.equal(h.events.filter((e) => isRelease(e, mod.FALLBACK_SOURCE)).length, 1);
-    await new Promise((r) => setTimeout(r, 60));
+    await new Promise((r) => setTimeout(r, QUIET_WINDOW_MS));
     assert.equal(h.events.filter((e) => isRelease(e, mod.FALLBACK_SOURCE)).length, 1, "no release after the trap fired once");
   });
 });
