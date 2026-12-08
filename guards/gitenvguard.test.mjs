@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { after, test } from "node:test";
 import { guardNodeOptions } from "../.github/scripts/suite-guard.mjs";
 import { cleanFixtureEnv, createSuiteClone, isRepoRoot, removeSuiteClone, runInClone, sweepStaleClones, withoutRepoLocation } from "../.github/scripts/suiteclone.mjs";
@@ -247,7 +248,7 @@ test("#1578 a hook's GIT_DIR/GIT_WORK_TREE reach neither the suite clone's git n
   const out = withoutRepoLocation({ ...leaked });
   assert.deepEqual(Object.keys(out).sort(), ["GIT_CONFIG_COUNT", "KEEP"]);
   const probe = 'process.exit(process.env.GIT_DIR || process.env.GIT_WORK_TREE || process.env.GIT_INDEX_FILE || process.env.KEEP !== "1" ? 3 : 0)';
-  const driver = `import { runInClone } from ${JSON.stringify(join(ROOT, ".github/scripts/suiteclone.mjs"))}; process.exit(await runInClone(${JSON.stringify(ROOT)}, ["-e", ${JSON.stringify(probe)}]));`;
-  const r = spawnSync(process.execPath, ["--input-type=module", "-e", driver], { env: { ...process.env, ...leaked }, stdio: "inherit" });
-  assert.equal(r.status, 0);
+  const driver = `import { runInClone } from ${JSON.stringify(pathToFileURL(join(ROOT, ".github/scripts/suiteclone.mjs")).href)}; process.exit(await runInClone(${JSON.stringify(ROOT)}, ["-e", ${JSON.stringify(probe)}]));`;
+  const child = spawnSync(process.execPath, ["--input-type=module", "-e", driver], { env: { ...process.env, ...leaked }, stdio: "inherit" });
+  assert.equal(child.status, 0);
 });

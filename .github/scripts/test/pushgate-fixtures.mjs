@@ -124,6 +124,7 @@ export function buildTree(dir, opts) {
   cpTree(join(ROOT, ".github", "scripts", "domainslib"), join(dir, ".github", "scripts", "domainslib"), { recursive: true });
   cpTree(join(ROOT, ".github", "scripts", "verifylocallib"), join(dir, ".github", "scripts", "verifylocallib"), { recursive: true }); cpTree(join(ROOT, ".github", "scripts", "suite-tmpdir.mjs"), join(dir, ".github", "scripts", "suite-tmpdir.mjs")); appendFileSync(join(dir, ".github", "scripts", "verifylocallib", "steps.sh"), "\nstep_depgraph() { printf '   depgraph stubbed\\n'; }\n");
   appendFileSync(join(dir, ".github", "scripts", "verifylocallib", "zanity.sh"), "\nstep_zanity() { printf '   zanity stubbed\\n'; }\n");
+  writeFileSync(join(dir, "zanity.toml"), '[infer]\nurl = "http://127.0.0.1:1"\n[semantic]\nurl = "http://127.0.0.1:1"\n');
   writeFileSync(join(dir, ".github", "scripts", "suite-stub.sh"), STUB_SUITE);
   chmodSync(join(dir, ".github", "scripts", "suite-stub.sh"), 0o755);
   mkdirSync(join(dir, "harness", "lib"), { recursive: true }); mkdirSync(join(dir, "test"), { recursive: true });

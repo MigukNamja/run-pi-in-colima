@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, mkdirSync, accessSync, constants } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync, execFileSync } from "node:child_process";
 import { skipVerdict, render } from "./gateverdict.mjs";
@@ -82,9 +83,25 @@ async function answers(url) {
   }
 }
 
+function defaultedStoreEnv(root, env) {
+  if (env.ZANITY_STORE) return env;
+  const uid = typeof process.getuid === "function" ? process.getuid() : "u";
+  const candidates = [join(root, "tmp", "zanity"), join(tmpdir(), `zanity-ledger-${uid}`)];
+  for (const dir of candidates) {
+    try {
+      mkdirSync(dir, { recursive: true });
+      accessSync(dir, constants.W_OK);
+      return { ...env, ZANITY_STORE: join(dir, "store.db") };
+    } catch {
+      continue;
+    }
+  }
+  return env;
+}
+
 function runLayer(root, layer, env) {
   const bin = env.ZANITY_BIN || "zanity";
-  const r = spawnSync(bin, ["check", `--${layer}`, "--json", "."], { cwd: root, env, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  const r = spawnSync(bin, ["check", `--${layer}`, "--json", "."], { cwd: root, env: defaultedStoreEnv(root, env), encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
   if (r.error || (r.status !== 0 && r.status !== 1)) {
     return { error: `zanity check --${layer} exited ${r.status ?? "without running"}: ${(r.stderr || r.error?.message || "").trim().split("\n").pop()}` };
   }
