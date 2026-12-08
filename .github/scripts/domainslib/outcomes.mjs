@@ -1,9 +1,6 @@
-import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { CANARY_STEP, canaryRefusalLine, denyChildEnv, runCanary } from "../egress-deny.mjs";
 import { requiresState } from "../deps-satisfied.mjs";
-import { childEnv, suiteDenyPlan } from "./child.mjs";
 import { verdictOf } from "./runone.mjs";
 
 export function publishLog(root, logPath) {
@@ -15,16 +12,6 @@ export function publishLog(root, logPath) {
   } catch {
     return logPath;
   }
-}
-
-export function canaryRefusalExit(plan, result) {
-  if (plan.mode !== "docker") return null;
-  const runnerCommand = result.selected[0]?.domain.suite[0]?.command ?? result.contract.command;
-  const runner = (runnerCommand ?? "node").trim().split(/\s+/)[0] || "node";
-  const said = runCanary(plan, denyChildEnv(plan, childEnv(false, runnerCommand)), runner, { spawnSync });
-  if (!said) return null;
-  process.stdout.write(`== ${CANARY_STEP}\n   ${canaryRefusalLine(said)}\n`);
-  return 3;
 }
 
 function requiresOutcome(root, requires) {

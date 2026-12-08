@@ -58,8 +58,7 @@ export function pruneCoverageCapturesBestEffort(dir, keepTree) {
 
 /**
  * The capture half of the whole-tree gate (#654): re-runs the suite in the
- * same throwaway worktree under a workdir-relative NODE_V8_COVERAGE (the
- * value crosses the egress rung's env allowlist unchanged) — via suite-guard,
+ * same throwaway worktree under a workdir-relative NODE_V8_COVERAGE — via suite-guard,
  * which drives the nine suite globs' node --test children — then converts the V8
  * dumps to lcov with harness/lib/v8tolcov.mjs (whose twin remap already
  * attributes .sandcastle/ twins to their source twins), and records both

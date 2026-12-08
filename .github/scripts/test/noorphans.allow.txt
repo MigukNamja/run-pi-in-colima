@@ -1,5 +1,4 @@
 .github/scripts/domainslib/child.mjs
-.github/scripts/egresslib/exec.mjs
 .github/scripts/test/suiteguard.test.mjs
 .github/scripts/test/suiteheartbeat.test.mjs
 .github/scripts/verify-local.sh

@@ -60,3 +60,10 @@ export async function runGateCommand({ cwd, argv, timeoutSecs, logPath, env = un
 export function skipLineOf(text, matches) {
   return text.split("\n").find(matches) ?? null;
 }
+
+export function suiteEnv({ verifyLog, verifyBase = null }) {
+  const env = { ...process.env, CI: "true" };
+  if (verifyBase) env.VERIFY_BASE = verifyBase;
+  if (verifyLog) env.VERIFY_LOG = verifyLog;
+  return env;
+}

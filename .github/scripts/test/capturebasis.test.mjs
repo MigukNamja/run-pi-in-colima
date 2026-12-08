@@ -1,47 +1,20 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import assert from "node:assert/strict";
 
-const ROOT = resolve(import.meta.dirname, "..", "..", "..");
-const denyUrl = new URL("../../../.github/scripts/egress-deny.mjs", import.meta.url);
-const { planForTree, wrapArgv, FORWARDED_ENV, CONTAINER_ALIAS } = await import(denyUrl.href);
-
+const ROOT = join(import.meta.dirname, "..", "..", "..");
 const SYNC_DIR = join(ROOT, "afk-run", "src");
 const afksyncFiles = [join(SYNC_DIR, "afksync.mjs"), ...readdirSync(join(SYNC_DIR, "afksync")).map((f) => join(SYNC_DIR, "afksync", f))];
 const afksyncSrc = afksyncFiles.map((f) => readFileSync(f, "utf8")).join("\n");
 const convSrc = readFileSync(join(ROOT, "harness", "lib", "v8tolcov.mjs"), "utf8");
+const DUMP_ALIAS = convSrc.match(/const DUMP_ALIAS = "([^"]+)"/)[1];
 
-function fakeDeps(handlers) {
-  return {
-    spawnSync: (cmd, args) => {
-      for (const h of handlers) {
-        const r = h(cmd, args);
-        if (r) return r;
-      }
-      return { status: 0, stdout: "", stderr: "" };
-    },
-  };
-}
-const unshareEperm = (cmd, args) =>
-  cmd === "unshare" && args[0] === "-n" ? { status: 1, stdout: "", stderr: "unshare: unshare failed: Operation not permitted" } : null;
-const dockerOk = (cmd, args) => (cmd === "docker" && args[0] === "version" ? { status: 0, stdout: "27.3.1", stderr: "" } : null);
-const imageOk = (cmd, args) => (cmd === "docker" && args[0] === "image" ? { status: 0, stdout: "[]", stderr: "" } : null);
-const gitTop = (cmd) => (cmd === "git" ? { status: 0, stdout: "/tmp/repo\n", stderr: "" } : null);
-
-test("the egress rung carries the capture's dump path verbatim — no rewrite, one-line reason", () => {
-  const entry = FORWARDED_ENV.find((e) => e.key === "NODE_V8_COVERAGE");
-  assert.ok(entry, "without this entry the docker rung drops NODE_V8_COVERAGE and the boundary records a degenerate 1-file capture (the #663 strand)");
-  assert.equal(entry.rewrite, undefined, "the value is workdir-relative — it must cross the boundary unchanged, never rewritten");
-  assert.match(entry.because, /workdir/, "the reason names why a relative path is safe to carry");
-});
-
-test("the container alias is one constant, pinned across the wrapper and the converter", () => {
+test("the converter's dump alias is one constant, and the strip is guarded", () => {
   const m = convSrc.match(/const DUMP_ALIAS = "([^"]+)"/);
   assert.ok(m, "v8tolcov names the alias");
-  assert.equal(m[1], CONTAINER_ALIAS, "the converter's alias must equal the wrapper's CONTAINER_ALIAS — dumps carry the alias prefix only inside the rung");
   assert.match(convSrc, /!absPath\.startsWith\(ROOT \+ sep\) && absPath\.startsWith\(DUMP_ALIAS \+ sep\)/, "the strip is guarded: a path already under ROOT (sandbox and worktree runs sit under the alias) must attribute directly, never re-prefixed");
 });
 
@@ -49,15 +22,6 @@ test("afksync sets the capture env workdir-relative and bounds the conversion", 
   assert.match(afksyncSrc, /NODE_V8_COVERAGE = "coverage\/v8"/, "relative value: resolves against the worktree cwd in every rung");
   assert.doesNotMatch(afksyncSrc, /join\(wt, "coverage", "v8"\)/, "the absolute worktree join is gone — it never survived the docker env allowlist");
   assert.match(afksyncSrc, /"--min-files", "\d+"/, "the boundary's conversion carries a degenerate-capture floor");
-});
-
-test("the docker rung forwards the relative value unchanged", () => {
-  const plan = planForTree("/tmp/repo-tree", { PWD: "/tmp/repo-tree" }, fakeDeps([unshareEperm, dockerOk, imageOk, gitTop]));
-  assert.equal(plan.mode, "docker");
-  const argv = wrapArgv(["node", "suite-guard.mjs"], plan, { NODE_V8_COVERAGE: "coverage/v8" });
-  const i = argv.indexOf("NODE_V8_COVERAGE=coverage/v8");
-  assert.ok(i > 0, `the container env must carry the relative value verbatim, got: ${argv.filter((a) => a.includes("NODE_V8_COVERAGE")).join(" ")}`);
-  assert.equal(argv[i - 1], "-e", "the value rides a -e docker flag, never a rewrite");
 });
 
 function fixtureTree() {
@@ -72,7 +36,7 @@ function fixtureTree() {
     JSON.stringify({
       result: [
         {
-          url: `file://${CONTAINER_ALIAS}/herdr/src/tiny.mjs`,
+          url: `file://${DUMP_ALIAS}/herdr/src/tiny.mjs`,
           functions: [{ functionName: "", ranges: [{ startOffset: 0, endOffset: src.length, count: 1 }], isBlockCoverage: false }],
         },
       ],
@@ -81,7 +45,7 @@ function fixtureTree() {
   return { root, v8 };
 }
 
-test("dumps written inside the rung attribute to the tree through the alias prefix", () => {
+test("dumps written inside the container attribute to the tree through the alias prefix", () => {
   const { root, v8 } = fixtureTree();
   const out = join(root, "coverage", "out");
   mkdirSync(out, { recursive: true });

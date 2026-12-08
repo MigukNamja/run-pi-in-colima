@@ -1,8 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { runGateCommand } from "./afksync-bounded.mjs";
+import { runGateCommand, suiteEnv } from "./afksync-bounded.mjs";
 import { coverageCapturePaths, coverageCaptureFailRefusal, pruneCoverageCapturesBestEffort } from "./afksync-capturefiles.mjs";
-import { egressWrappedArgv, suiteEnv } from "./afksync-egress.mjs";
 import { hasArgv } from "./afksync-freshness.mjs";
 
 export async function runCaptureStep({ cwd, argv, gate, logPath, env = undefined }) {
@@ -45,17 +44,16 @@ export async function runConvertStep({ wt, gate, logPath }) {
   return coverageCaptureFailRefusal({ gate, phase: "the lcov conversion (node harness/lib/v8tolcov.mjs)", tail: conv.tail, why, kind: refused ? "capture" : "suite" });
 }
 
-export async function runCapturePhases({ wt, gate, logPath, deny, env }) {
-  const argv = deny.absent ? gate.captureArgv : egressWrappedArgv(deny, gate.captureArgv);
-  const cap = await runCaptureStep({ cwd: wt, argv, gate, logPath, env });
+export async function runCapturePhases({ wt, gate, logPath, env }) {
+  const cap = await runCaptureStep({ cwd: wt, argv: gate.captureArgv, gate, logPath, env });
   if (cap.r.status !== 0) return { refusal: captureStepRefusal({ gate, cap }), cap };
   return { refusal: hasArgv(gate.convertArgv) ? await runConvertStep({ wt, gate, logPath }) : null, cap };
 }
 
-export async function runCoverageCapture({ root, wt, gate, logPath, keys, deny }) {
+export async function runCoverageCapture({ root, wt, gate, logPath, keys }) {
   const suiteEnvCapture = suiteEnv({ verifyLog: null });
   suiteEnvCapture.NODE_V8_COVERAGE = "coverage/v8";
-  const { refusal, cap } = await runCapturePhases({ wt, gate, logPath, deny, env: suiteEnvCapture });
+  const { refusal, cap } = await runCapturePhases({ wt, gate, logPath, env: suiteEnvCapture });
   if (refusal) return refusal;
   const produced = join(wt, "coverage", "js-lcov.info");
   if (!existsSync(produced)) {

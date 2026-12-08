@@ -54,7 +54,6 @@ test("the shipped tree parses: every tracked first-party source is scanned and #
   );
   for (const fixed of [
     ".github/scripts/domainslib/select.mjs:select",
-    ".github/scripts/egresslib/denyplan.mjs:denyPlan",
     "afk-run/test/afkqueue/afkqueue-fakes.mjs:fakeGh",
     "afk-run/test/afkqueue/afkqueue-fakes.mjs:gh",
     "afk-run/test/afkqueue/afkqueue-runq.mjs:runQ",

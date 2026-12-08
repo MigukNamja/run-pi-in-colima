@@ -22,10 +22,10 @@ export async function runWholeTreeSteps({ root, tree, branch, hostBranch, gate, 
   out.write(gateProgressLine({ branch, hostBranch, gate, ff: commit != null, rebase }));
   const prep = await prepareGateWorktree({ root, wt, gate, logPath, verifyLog, out });
   if (prep.refusal) return prep;
-  const suite = await runMergedSuite({ wt, gate, logPath, verifyLog, verifyBase: hostMergeBase({ wt, hostBranch }), deny: prep.deny });
+  const suite = await runMergedSuite({ wt, gate, logPath, verifyLog, verifyBase: hostMergeBase({ wt, hostBranch }) });
   if (suite) return { refusal: keepGateLog({ root, wt, logPath, refusal: suite, verifyLog }) };
   if (hasArgv(gate.captureArgv)) {
-    const capture = await runCoverageCapture({ root, wt, gate, logPath, keys, deny: prep.deny });
+    const capture = await runCoverageCapture({ root, wt, gate, logPath, keys });
     if (capture) return { refusal: keepGateLog({ root, wt, logPath, refusal: capture, verifyLog }) };
   }
   recordPassBestEffort({ root, keys, out });
@@ -65,7 +65,7 @@ export async function reuseCaptureTopUp({ root, tree, branch, hostBranch, gate, 
     if (added.refusal) return added.refusal;
     const prep = await prepareGateWorktree({ root, wt, gate, logPath, out });
     if (prep.refusal) return prep.refusal;
-    const capture = await runCoverageCapture({ root, wt, gate, logPath, keys, deny: prep.deny });
+    const capture = await runCoverageCapture({ root, wt, gate, logPath, keys });
     if (capture) return keepGateLog({ root, wt, logPath, refusal: capture });
     return null;
   } finally {

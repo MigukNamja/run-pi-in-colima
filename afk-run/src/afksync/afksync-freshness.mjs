@@ -1,7 +1,6 @@
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { git } from "./afksync-base.mjs";
-import { readEgressDenyPlan, egressProbeRefusal } from "./afksync-egress.mjs";
 import { keepGateLog, installMergedDeps } from "./afksync-mergedtree.mjs";
 import { readSuitePass, writeSuitePass } from "./afksync-suitecfg.mjs";
 import { suiteReuseLine } from "./afksync-suiterun.mjs";
@@ -63,7 +62,5 @@ export async function prepareGateWorktree({ root, wt, gate, logPath, verifyLog =
   const keep = (refusal) => ({ refusal: keepGateLog({ root, wt, logPath, refusal, verifyLog }) });
   const installed = await installMergedDeps({ wt, gate, logPath, root, out });
   if (installed) return keep(installed);
-  const deny = readEgressDenyPlan(wt);
-  const probe = deny.absent ? null : egressProbeRefusal({ deny, logPath, wt });
-  return probe ? keep(probe) : { deny };
+  return {};
 }

@@ -18,9 +18,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pushGateAnswer } from "./domainslib/select.mjs";
 import { jsonPlan, plan, printPlan } from "./domainslib/plan.mjs";
-import { suiteDenyPlan } from "./domainslib/child.mjs";
 import { domainDrainSecs, domainTimeoutSecs, runCommand, runSelectedSuites } from "./domainslib/runone.mjs";
-import { canaryRefusalExit, executionExitCode, runRequiresGate, runVerdictOutcome } from "./domainslib/outcomes.mjs";
+import { executionExitCode, runRequiresGate, runVerdictOutcome } from "./domainslib/outcomes.mjs";
 
 const BOOL_FLAGS = { "--all": "all", "--strict": "strict", "--json": "json", "--fallback-all": "fallbackAll" };
 
@@ -83,8 +82,6 @@ async function main() {
     process.exit(0);
   }
   printPlan(result);
-  const canaryExit = canaryRefusalExit(suiteDenyPlan(opts.root), result);
-  if (canaryExit !== null) process.exit(canaryExit);
   const logBase = resolve(opts.root, opts.log || join(".scratch", "domains-run"));
   mkdirSync(dirname(logBase), { recursive: true });
   writeFileSync(logBase, "");

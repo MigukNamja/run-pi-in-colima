@@ -1,8 +1,7 @@
 import { hostToolGap, hostToolGapRefusal } from "./afksync-base.mjs";
-import { runGateCommand } from "./afksync-bounded.mjs";
+import { runGateCommand, suiteEnv } from "./afksync-bounded.mjs";
 import { domainStatusTable } from "./afksync-domains.mjs";
 import { fitBlock } from "../afkq/afkq-consoleline.mjs";
-import { egressPlanArgv, suiteEnv } from "./afksync-egress.mjs";
 
 export function suiteFailRefusal({ r, gate, logPath, full, tail }) {
   const gap = r.timedOut ? null : hostToolGap(full);
@@ -19,9 +18,8 @@ export function suiteFailRefusal({ r, gate, logPath, full, tail }) {
   };
 }
 
-export async function runMergedSuite({ wt, gate, logPath, verifyLog = null, verifyBase = null, deny }) {
-  const argv = deny.absent ? gate.testArgv : egressPlanArgv({ deny, gate });
-  const step = await runGateCommand({ cwd: wt, argv, timeoutSecs: gate.timeoutSecs, logPath, env: suiteEnv({ verifyLog, verifyBase }) });
+export async function runMergedSuite({ wt, gate, logPath, verifyLog = null, verifyBase = null }) {
+  const step = await runGateCommand({ cwd: wt, argv: gate.testArgv, timeoutSecs: gate.timeoutSecs, logPath, env: suiteEnv({ verifyLog, verifyBase }) });
   if (step.r.status === 0) return null;
   return suiteFailRefusal({ r: step.r, gate, logPath, full: step.full, tail: step.tail });
 }

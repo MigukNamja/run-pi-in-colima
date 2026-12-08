@@ -1,22 +1,7 @@
 import { spawn } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
-import { planForTree, rungLine, droppedKeysLine, wrapCommandString, denyChildEnv } from "../egress-deny.mjs";
 import { guardNodeOptions, isNodeTestCommand, NODE_OPTIONS_REPORTER_RE } from "../suite-guard.mjs";
 import { streamSink } from "./suitelog.mjs";
-
-let denyMemo = null;
-let denyAnnounced = false;
-
-export function suiteDenyPlan(root) {
-  if (!denyMemo) denyMemo = planForTree(root);
-  if (!denyAnnounced) {
-    denyAnnounced = true;
-    process.stderr.write(`${rungLine(denyMemo)}\n`);
-    const dropped = droppedKeysLine(denyMemo);
-    if (dropped) process.stderr.write(`${dropped}\n`);
-  }
-  return denyMemo;
-}
 
 export function childEnv(tap, command) {
   const env = { ...process.env };
@@ -176,10 +161,8 @@ export function superviseSuiteChild({
     if (!state.settled) cap.append(`${line}\n`);
   };
   return new Promise((done) => {
-    const plan = suiteDenyPlan(root);
     const env = childEnv(tap, command);
-    const composed = wrapCommandString(command, plan, env);
-    const child = spawn("bash", ["-c", composed], { cwd: root, env: denyChildEnv(plan, env), detached: true });
+    const child = spawn("bash", ["-c", command], { cwd: root, env, detached: true });
     const killGroup = (signal) => {
       try {
         process.kill(-child.pid, signal);

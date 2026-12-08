@@ -7,7 +7,7 @@
  * green/red/skip/strict semantics), -steps (one contract per step), -deps + -depsguards
  * (the requires provisioning), -suite (the change-scoped suite cell), -health +
  * -healthbin (the repowise boundary), -healthfloor (the touched-file floor, #682),
- * -suitehost (the bash gate and the egress-deny line).
+ * -suitehost (the bash gate).
  */
 
 import { test } from "node:test";

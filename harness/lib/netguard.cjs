@@ -7,14 +7,15 @@
  * spawns. It refuses non-loopback egress at the call site with
  * ERR_TEST_EGRESS_DENIED (the message names the host and the remedy) and lets
  * loopback (127.0.0.1, ::1, localhost) and unix sockets through, because
- * the contract tests dial servers they start themselves. RPI_TEST_EGRESS=1 is
- * the integration-suite opt-out; a subprocess (curl, gh, git) escapes the
- * in-process hook — that boundary is #568's. Pin: test/noegress.test.mjs.
+ * the contract tests dial servers they start themselves. A subprocess (curl,
+ * gh, git) escapes the in-process hook; the kernel-level layer that once
+ * covered that boundary was removed on purpose (#1472). Pin:
+ * .github/scripts/test/netguard.test.mjs.
  */
 
 const CODE = "ERR_TEST_EGRESS_DENIED";
 const REMEDY =
-  "the default test suite denies non-loopback egress at the call site; dial a loopback address (127.0.0.1, ::1, localhost) or a unix socket, or set RPI_TEST_EGRESS=1 in a marked integration suite";
+  "the default test suite denies non-loopback egress at the call site; dial a loopback address (127.0.0.1, ::1, localhost) or a unix socket";
 
 function refused(what, where) {
   const err = new Error(`${CODE}: ${what} to ${where} is refused — ${REMEDY}`);
@@ -193,7 +194,6 @@ function guardDgram(dgram) {
 })();
 
 (() => {
-  if (process.env.RPI_TEST_EGRESS === "1") return;
   const installed = Symbol.for("rpi.test.egressGuard.installed");
   if (globalThis[installed]) return;
   globalThis[installed] = true;
