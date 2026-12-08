@@ -45,7 +45,7 @@ test("#644: a missing declared dependency blocks with the hint and the one-time 
 test("#644, #653, #657: package.json's gate script, the hook's re-run line and GATE_STEPS agree on the eleven-step push command", () => {
   const src = readFileSync(HOOK, "utf8");
   const steps = src.match(/GATE_STEPS=\(([^)]*)\)/)[1].trim().split(/\s+/);
-  assert.deepEqual(steps, ["comments", "secrets", "assertions", "docscope", "agentsbudget", "ccn", "filelength", "zanity", "depgraph", "complexity", "suite", "soft"], "the hook's step list is the eleven-step push command");
+  assert.deepEqual(steps, ["comments", "secrets", "assertions", "docscope", "zanityledger", "agentsbudget", "ccn", "filelength", "zanity", "depgraph", "complexity", "suite", "soft"], "the hook's step list is the eleven-step push command");
   assert.ok(!steps.includes("deps"), "deps stays out of the push gate: provisioning is a one-time act, not a per-push gate");
   const gate = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).scripts.gate;
   const flags = (s) => s.match(/--only [a-z]+/g) ?? [];
@@ -82,7 +82,7 @@ test("#416: a banned comment on a pushed commit blocks the push and names the fi
     const r = push(repo);
     assert.equal(r.status, 1, r.out);
     assert.match(r.out, /FAIL comments/);
-    assert.match(r.out, /pre-push: push blocked — one of: comments secrets assertions docscope agentsbudget ccn filelength zanity depgraph complexity suite soft refused these commits/);
+    assert.match(r.out, /pre-push: push blocked — one of: comments secrets assertions docscope zanityledger agentsbudget ccn filelength zanity depgraph complexity suite soft refused these commits/);
     assert.match(r.out, /npm run verify -- --strict --only comments/, "the human is handed the same command the hook ran");
   });
 });
