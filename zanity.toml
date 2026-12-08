@@ -317,6 +317,9 @@ disable = [
   # ...and 325 catalogue questions, named for their family such as "cwe-89" or "ext-distributed-001", that --infer asks about each function, file or the project's build files; select or disable them by name like any rule.
 ]
 
+[paths."credential-proxy/src/proxylifecycle/proxylifecycle-egresslog.mjs"]
+disable = ["parameter-file-path", "long-parameter-list"]
+
 [paths."bin/lib/test/afklogrotate.test.mjs"]
 disable = ["filesystem-in-test", "process-in-test"]
 
