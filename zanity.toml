@@ -71,6 +71,9 @@ disable = ["weak-random"]
 [paths."afk-run/test/afksyncrunner/afksyncrunner-kit.mjs"]
 disable = ["weak-random"]
 
+[paths."bin/lib/test/launcherexit-advisor.test.mjs"]
+disable = ["filesystem-in-test", "process-in-test"]
+
 [paths."comment-gate/test/lib/gate-harness.mjs"]
 disable = ["weak-random"]
 
