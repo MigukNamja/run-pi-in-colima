@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -42,10 +42,39 @@ test("a no-diff repair whose failed gate still fails stops", () => {
   assert.equal(run(root, "progress").status, 1);
 });
 
-test("a no-diff repair with no failure record stops without re-running anything", () => {
+test("a no-diff repair with no failure record is indeterminate, not failed, and re-runs nothing", () => {
   const root = fixture('touch "$PWD/tmp/reran"; exit 0\n');
   run(root, "snapshot");
-  assert.equal(run(root, "progress").status, 1);
+  const r = run(root, "progress");
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /no gate recorded a failure/);
+  assert.ok(existsSync(join(root, "tmp/repair-indeterminate")));
+  assert.ok(!existsSync(join(root, "tmp/reran")));
+});
+
+test("indeterminate holds only for a timeout-only refusal after an evidence-free no-diff repair", () => {
+  const root = fixture("exit 0\n");
+  assert.equal(run(root, "indeterminate").status, 1);
+  run(root, "snapshot");
+  run(root, "progress");
+  assert.equal(run(root, "indeterminate").status, 1);
+  writeFileSync(join(root, "tmp/push-out.txt"), "not ok 1\n  failureType: 'testTimeoutFailure'\n  error: 'test timed out after 120000ms'\n");
+  assert.equal(run(root, "indeterminate").status, 0);
+  writeFileSync(join(root, "tmp/push-out.txt"), "test timed out after 120000ms\n  failureType: 'testCodeFailure'\n");
+  assert.equal(run(root, "indeterminate").status, 1);
+});
+
+test("a snapshot clears an earlier indeterminate marker", () => {
+  const root = fixture("exit 0\n");
+  run(root, "snapshot");
+  run(root, "progress");
+  run(root, "snapshot");
+  assert.ok(!existsSync(join(root, "tmp/repair-indeterminate")));
+});
+
+test("exhausted repairs route through the indeterminate check to infraabandoned", () => {
+  const y = readFileSync("vito/cezar/afk-ticket.yaml", "utf8");
+  for (const e of ["repairs.exhausted, to: repairstarved", "repairstarved.pass, to: infraabandoned", "repairstarved.fail, to: abandoned"]) assert.ok(y.includes(e), e);
 });
 
 test("the implement prompt states the trusted-gate two-phase rule", () => {

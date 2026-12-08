@@ -6,7 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "${CEZAR_ROOT:-$SCRIPT_DIR/../..}"
 
 usage() {
-  printf '%s\n' "usage: bash vito/cezar/cezar-repair.sh snapshot|progress|context" >&2
+  printf '%s\n' "usage: bash vito/cezar/cezar-repair.sh snapshot|progress|context|indeterminate" >&2
   exit 2
 }
 
@@ -17,18 +17,34 @@ state() {
 snapshot() {
   mkdir -p tmp
   state > tmp/repair-state.txt
+  rm -f tmp/repair-indeterminate
 }
 
 progress() {
   [ -f tmp/repair-state.txt ] || { printf '%s\n' "cezar-repair: tmp/repair-state.txt is missing; snapshot writes it" >&2; exit 2; }
-  [ "$(state)" = "$(cat tmp/repair-state.txt)" ] || return 0
+  [ "$(state)" = "$(cat tmp/repair-state.txt)" ] || { rm -f tmp/repair-indeterminate; return 0; }
   rerun_failed_gates && return 0
+  case $? in
+    2)
+      : > tmp/repair-indeterminate
+      printf '%s\n' "the repair session ended with no diff and no gate recorded a failure to re-run; nothing shows the refusal persists, so the pipeline re-runs every gate and the push"
+      return 0
+      ;;
+  esac
   printf '%s\n' "the repair session ended with no diff and the failed gate still fails"
   return 1
 }
 
+indeterminate() {
+  [ -f tmp/repair-indeterminate ] || { echo "not indeterminate: the last repair did not end without a diff and without evidence"; return 1; }
+  [ -s tmp/push-out.txt ] || { echo "not indeterminate: no refused push output to classify"; return 1; }
+  grep -aq 'test timed out after [0-9]*ms\|exceeded [0-9]*s' tmp/push-out.txt || { echo "not indeterminate: the refusal names no timeout"; return 1; }
+  ! grep -aq "failureType: 'testCodeFailure'" tmp/push-out.txt || { echo "not indeterminate: the refusal carries an assertion failure"; return 1; }
+  echo "indeterminate, not a code failure: the refused push timed out under load and the repair session found nothing to change"
+}
+
 rerun_failed_gates() {
-  local f step found=1
+  local f step found=2
   for f in tmp/gate-failure.*.txt; do
     [ -f "$f" ] || continue
     step="$(sed -n 's/^step=//p' "$f" | head -1)"
@@ -74,5 +90,6 @@ case "${1:-}" in
   snapshot) snapshot ;;
   progress) progress ;;
   context) context ;;
+  indeterminate) indeterminate ;;
   *) usage ;;
 esac
