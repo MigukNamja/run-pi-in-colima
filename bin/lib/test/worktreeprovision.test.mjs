@@ -179,35 +179,31 @@ test("#1583 a re-run is a no-op and a stale half copy is cleaned up", () => {
   } finally { rmSync(f.base, { recursive: true, force: true }); }
 });
 
-test("#1583 install_lifecycle is idempotent and keeps unrelated keys", () => {
-  const target = mkdtempSync(join(tmpdir(), "wprov-setup-"));
-  try {
-    mkdirSync(join(target, ".ai", "cezar"), { recursive: true });
-    const cfg = join(target, ".ai", "cezar", "config.json");
-    writeFileSync(cfg, JSON.stringify({ defaultRunner: "pi" }));
-    const sh = `TARGET=${target}; . ${SETUP}; install_lifecycle; install_lifecycle; lifecycle_registered`;
-    const r = run("bash", ["-c", sh], target);
-    assert.equal(r.status, 0, r.stderr);
-    const c = JSON.parse(readFileSync(cfg, "utf8"));
-    assert.equal(c.defaultRunner, "pi");
-    assert.equal(c.worktreeLifecycle.afterCreate.length, 1);
-    assert.equal(c.worktreeLifecycle.afterCreate[0].command, "bash bin/lib/worktreeprovision.sh");
-    assert.deepEqual(c.worktreeLifecycle.beforeRemove, []);
-  } finally { rmSync(target, { recursive: true, force: true }); }
-});
-
-test("#1583 install_lifecycle replaces a stale absolute command in place", () => {
+test("install_lifecycle removes the eager hook, keeps unrelated entries and keys, and is idempotent", () => {
   const target = mkdtempSync(join(tmpdir(), "wprov-setup-"));
   try {
     mkdirSync(join(target, ".ai", "cezar"), { recursive: true });
     const cfg = join(target, ".ai", "cezar", "config.json");
     const other = { id: "x", name: "other", command: "true", timeoutSeconds: 5 };
-    const stale = { id: "6f1d6c1e-5a1b-4c64-9d0e-3f2b7a9c4e10", name: "provision-node-modules", command: `bash ${target}/bin/lib/worktreeprovision.sh`, timeoutSeconds: 600 };
-    writeFileSync(cfg, JSON.stringify({ worktreeLifecycle: { afterCreate: [stale, other], beforeRemove: [] } }));
-    const r = run("bash", ["-c", `TARGET=${target}; . ${SETUP}; install_lifecycle; lifecycle_registered`], target);
+    const old = { id: "6f1d6c1e-5a1b-4c64-9d0e-3f2b7a9c4e10", name: "provision-node-modules", command: "bash bin/lib/worktreeprovision.sh", timeoutSeconds: 600 };
+    writeFileSync(cfg, JSON.stringify({ defaultRunner: "pi", worktreeLifecycle: { afterCreate: [old, other], beforeRemove: [] } }));
+    const sh = `TARGET=${target}; . ${SETUP}; lifecycle_registered && echo before; install_lifecycle; install_lifecycle; lifecycle_registered || echo after`;
+    const r = run("bash", ["-c", sh], target);
     assert.equal(r.status, 0, r.stderr);
-    const list = JSON.parse(readFileSync(cfg, "utf8")).worktreeLifecycle.afterCreate;
-    assert.deepEqual(list.map((e) => e.name).sort(), ["other", "provision-node-modules"]);
-    assert.equal(list.find((e) => e.name === "provision-node-modules").command, "bash bin/lib/worktreeprovision.sh");
+    assert.match(r.stdout, /before\nafter/);
+    const c = JSON.parse(readFileSync(cfg, "utf8"));
+    assert.equal(c.defaultRunner, "pi");
+    assert.deepEqual(c.worktreeLifecycle.afterCreate.map((e) => e.name), ["other"]);
+  } finally { rmSync(target, { recursive: true, force: true }); }
+});
+
+test("install_lifecycle on a target with no config creates nothing, and check_lifecycle passes", () => {
+  const target = mkdtempSync(join(tmpdir(), "wprov-setup-"));
+  try {
+    const sh = `TARGET=${target}; rep() { echo "$1 $2"; }; . ${SETUP}; install_lifecycle; check_lifecycle`;
+    const r = run("bash", ["-c", sh], target);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^ok lifecycle/);
+    assert.equal(existsSync(join(target, ".ai", "cezar", "config.json")), false);
   } finally { rmSync(target, { recursive: true, force: true }); }
 });
