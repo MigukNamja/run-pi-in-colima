@@ -93,7 +93,7 @@ function growth({ baseline, main, alive }) {
 
 function run(root, argv) {
   if (!existsSync(join(root, "node_modules", ".bin", "depcruise"))) {
-    process.stderr.write("depgraph: node_modules/.bin/depcruise is absent — provision with `bash bin/lib/safeinstall.sh host ci`; the gate never fetches\n");
+    process.stderr.write("depgraph: node_modules/.bin/depcruise is absent — the worktree was meant to be provisioned by `bash bin/lib/worktreeprovision.sh`, run it; install only when this ticket changes package-lock.json; the gate never fetches\n");
     return 3;
   }
   const files = trackedModules(root);

@@ -344,6 +344,9 @@
       "worktree-rm": {
         "loc": 9
       },
+      "worktreeprovision": {
+        "loc_per_fn": 12
+      },
       "zanitynotice": {
         "loc_per_fn": 11
       }

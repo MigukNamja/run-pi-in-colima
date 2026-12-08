@@ -100,7 +100,8 @@ test("#916 a missing depcruise exits 3 and never fetches", () => {
   withDir(scratch(cycle, { tool: false }), (d) => {
     const r = depgraph(d);
     assert.equal(r.status, 3);
-    assert.match(r.stderr, /safeinstall\.sh host ci/);
+    assert.match(r.stderr, /worktreeprovision\.sh/);
+    assert.doesNotMatch(r.stderr, /safeinstall/);
   });
 });
 

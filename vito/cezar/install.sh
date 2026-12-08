@@ -54,6 +54,7 @@ run_checks() {
   check_node
   check_bash
   check_libs
+  check_lifecycle
   check_esbuild
   check_memory
   check_proxy_warning
@@ -63,6 +64,7 @@ run_checks() {
 if [ "$mode" = install ]; then
   install_workflow
   install_libs
+  install_lifecycle
 fi
 
 run_checks

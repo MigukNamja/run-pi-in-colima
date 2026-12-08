@@ -114,6 +114,7 @@
     "policy": 0,
     "state": 0,
     "supervise": 0,
-    "boundedrun": 0
+    "boundedrun": 0,
+    "worktreeprovision": 10
   }
 }
