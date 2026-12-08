@@ -71,6 +71,9 @@ disable = ["weak-random"]
 [paths."afk-run/test/afksyncrunner/afksyncrunner-kit.mjs"]
 disable = ["weak-random"]
 
+[paths."bin/lib/test/launcherexit-advisor.test.mjs"]
+disable = ["filesystem-in-test", "process-in-test"]
+
 [paths."comment-gate/test/lib/gate-harness.mjs"]
 disable = ["weak-random"]
 
@@ -317,6 +320,9 @@ disable = [
   # ...and 325 catalogue questions, named for their family such as "cwe-89" or "ext-distributed-001", that --infer asks about each function, file or the project's build files; select or disable them by name like any rule.
 ]
 
+[paths."credential-proxy/src/proxylifecycle/proxylifecycle-egresslog.mjs"]
+disable = ["parameter-file-path", "long-parameter-list"]
+
 [paths."bin/lib/test/afklogrotate.test.mjs"]
 disable = ["filesystem-in-test", "process-in-test"]
 
@@ -341,3 +347,23 @@ disable = ["dead-symbol"]
 # this one file.
 [paths."afk-run/src/afklock.mjs"]
 disable = ["swallowed-error", "process-exit", "wide-scope"]
+# #1484: the suite-heartbeat suite is an end-to-end pin of real behaviour — it spawns the real
+# test-parallel and domains runners, writes fixture trees under tmpdir, sets the heartbeat and
+# deadline env knobs the runners read, and bounds wall-clock durations of kills and drains — so
+# the isolation rules cannot hold without making it pin nothing. Scoped to this one file; the
+# rest of the tree keeps every rule on.
+[paths.".github/scripts/test/suiteheartbeat.test.mjs"]
+disable = ["filesystem-in-test", "nondeterministic-test", "shared-state-in-test", "wide-scope", "wall-clock-duration", "sleep-in-test", "eager-test", "long-test", "process-in-test", "dead-symbol"]
+
+[paths."afk-run/test/diffcov/diffcov.test.mjs"]
+disable = ["filesystem-in-test", "process-in-test", "long-file"]
+
+# #1487: secretgate.test.mjs is the end-to-end pin of the bash secret gate. It exists to start the
+# real gate in a subprocess against throwaway files under the OS tmpdir, to scan a temp git repo
+# with the real gitleaks, and to chdir (restored in a finally) to make the relative-path bug
+# observable. Those three rules are its subject; the rest of the tree keeps them on.
+[paths."bin/lib/test/secretgate.test.mjs"]
+disable = ["process-in-test", "filesystem-in-test", "shared-state-in-test"]
+
+[paths."bin/lib/test/humantmp.test.mjs"]
+disable = ["process-in-test", "filesystem-in-test", "structural-twins"]
