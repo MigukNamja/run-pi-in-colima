@@ -4,7 +4,7 @@ import { clearInterval, setInterval } from "node:timers";
 const CPU_CAP_SECS = 1800;
 const TMP_CEILING_MB = 4096;
 const DISK_POLL_SECS = 15;
-const OOM_RE = /JavaScript heap out of memory|Allocation failed|std::bad_alloc|Cannot allocate memory/;
+const OOM_RE = /JavaScript heap out of memory|[Aa]llocation failed|std::bad_alloc|Cannot allocate memory/;
 
 const posInt = (raw, fallback) => {
   const n = Number(raw);

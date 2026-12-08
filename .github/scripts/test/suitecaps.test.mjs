@@ -30,7 +30,7 @@ test("a CPU busy loop is killed by SIGXCPU and the verdict names SUITE_CPU_CAP_S
 
 test("a heap blowup under SUITE_MEM_CAP_MB is named as the memory cap", { skip: process.platform !== "linux" }, () => {
   const env = { SUITE_MEM_CAP_MB: "2048" };
-  const { r, output } = runWrapped("const a=[];while(true)a.push(Buffer.alloc(1<<20,1));", env);
+  const { r, output } = runWrapped("const a=[];while(true)a.push(new ArrayBuffer(1<<26));", env);
   assert.notEqual(r.status, 0);
   assert.match(capVerdict({ output, env }) ?? "", /MEMORY CAP.*SUITE_MEM_CAP_MB=2048/);
 });
