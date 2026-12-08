@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { judge } from "../agentsbudgetgate.mjs";
+import { judge, loadBudget } from "../agentsbudgetgate.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const GATE = join(ROOT, ".github/scripts/agentsbudgetgate.mjs");
@@ -61,4 +61,10 @@ test("judge reports nothing for a clean budget and the live tree's cap file is w
   assert.deepEqual(judge({ budget: { cap: 5, file: "A" }, measured: 5, baseCap: null }), []);
   const live = JSON.parse(readFileSync(join(ROOT, BUDGET), "utf8"));
   assert.ok(Number.isInteger(live.cap) && live.cap > 0);
+});
+
+test("a malformed budget file is refused as undecided", () => {
+  assert.throws(() => loadBudget('{"cap":"big","file":"AGENTS.md"}'), /needs an integer cap and a file/);
+  assert.throws(() => loadBudget('{"cap":0,"file":"AGENTS.md"}'), /needs an integer cap and a file/);
+  assert.deepEqual(loadBudget('{"cap":5,"file":"A"}'), { cap: 5, file: "A" });
 });

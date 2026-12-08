@@ -3,9 +3,10 @@ import { loadHandoff } from "./vitoproxy-handoff.mjs";
 import { createProxy, LOG_FILE } from "./vitoproxy-server.mjs";
 import { CA_DIR, HANDOFF_FILE, LOG_DIR } from "./vitoproxy-lifecycle.mjs";
 import { createNpmRoute, NPM_PORT } from "./vitoproxy-npm.mjs";
+import { createEmbedRoute, EMBED_PORT, parseEmbedTarget } from "./vitoproxy-embed.mjs";
 import { PROXY_PORT, VitoProxyError } from "./vitoproxy-shared.mjs";
 
-export async function startServer({ handoffPath = HANDOFF_FILE, caDir = CA_DIR, logDir = LOG_DIR, port = PROXY_PORT, host = "0.0.0.0", upstream, unbound, npm = false, npmPort = NPM_PORT, npmUpstream } = {}) {
+export async function startServer({ handoffPath = HANDOFF_FILE, caDir = CA_DIR, logDir = LOG_DIR, port = PROXY_PORT, host = "0.0.0.0", upstream, unbound, npm = false, npmPort = NPM_PORT, npmUpstream, embed = null, embedPort = EMBED_PORT, embedUpstream } = {}) {
   if (!existsSync(handoffPath)) throw new VitoProxyError(`handoff file ${handoffPath} is absent`);
   const grants = loadHandoff({ channel: "tmpfs-0600", path: handoffPath });
   const server = createProxy({ grants, caCert: `${caDir}/ca.crt`, caKey: `${caDir}/ca.key`, logDir, upstream, unbound });
@@ -15,6 +16,14 @@ export async function startServer({ handoffPath = HANDOFF_FILE, caDir = CA_DIR, 
     server.on("close", () => route.close());
     server.npmRoute = route;
     await listen(route, npmPort);
+  }
+  const target = parseEmbedTarget(embed);
+  if (embed && !target) throw new VitoProxyError(`embed route target '${embed}' is not host:port`);
+  if (target) {
+    const route = createEmbedRoute({ target, logDir, logFile: LOG_FILE, upstream: embedUpstream });
+    server.on("close", () => route.close());
+    server.embedRoute = route;
+    await listen(route, embedPort);
   }
   await listen(server, port);
   return server;
@@ -28,7 +37,7 @@ export async function waitForHandoff(path, { timeoutMs = 30000, stepMs = 100 } =
 export async function main(env = process.env) {
   try {
     await waitForHandoff(HANDOFF_FILE);
-    await startServer({ port: Number(env.PROXY_PORT ?? PROXY_PORT), npm: env.VITO_NPM_ROUTE === "1" });
+    await startServer({ port: Number(env.PROXY_PORT ?? PROXY_PORT), npm: env.VITO_NPM_ROUTE === "1", embed: env.VITO_EMBED_ROUTE || null });
   } catch (e) {
     process.stderr.write(`vitoproxy: refusing to serve: ${e.message}\n`);
     process.exit(1);

@@ -21,25 +21,25 @@ New files aim for at most 200 lines and functions at most 50, the hard fail is 3
 When work requires steps only the human can run, hand over a **script**: **consult the advisor first**, and if there is another way, take it rather than waiting.
 
 - State preconditions up front (directory, tools, credentials); put the bash script in `.scratch/`, its output in a `tmp/` logfile the agent reads back.
-- **Prove the step is theirs, fingerprint both machines** — the workspace is the host tree, so a step "on their Mac" is often already done: `git log -1` first.
-- **Budget every handoff: ≤2 steps, ~1 minute of human time.** Longer ones split or use a `wizard` script. Completed steps go on the ticket, never re-listed; the paste-back list is ≤6 items.
+- **Prove the step is theirs, fingerprint both machines** — the workspace is the host tree, mounted rw, so a step "on their Mac" is often already done here: `git log -1` first.
+- **Budget every handoff: ≤2 steps, ~1 minute of human time.** Longer ones split into sequential handoffs or a `wizard` script. Completed steps go on the ticket, never re-listed; the paste-back list is ≤6 items.
 - **Mac host:** before any script for the Mac, read `docs/agents/host-profile.md`.
 
 ## Merging in interactive sessions
 
-- **Ready to merge:** run `VERIFY_BASE=$(git merge-base main HEAD) VERIFY_HEAD=HEAD bash .github/scripts/verify-local.sh --only comments --only secrets --only assertions --only docscope --only agentsbudget --only ccn --only depgraph --only filelength --only complexity --only health --only reachability --strict` once and report the verdict; editing stays lenient. The list is the push layer's less `suite` and `soft`, plus the merge-side exceptions in `docs/architecture/gates.md`.
+- **Ready to merge:** run `VERIFY_BASE=$(git merge-base main HEAD) VERIFY_HEAD=HEAD bash .github/scripts/verify-local.sh --only comments --only secrets --only assertions --only docscope --only zanityledger --only agentsbudget --only ccn --only depgraph --only filelength --only zanity --only complexity --only health --only reachability --strict`; report the verdict; editing stays lenient. The list is the push layer's minus `suite`, `soft`, plus merge extras in `docs/architecture/gates.md`.
 
 - **The brief is a handoff, not a farewell.** Post it as a ticket comment: what landed (shas), what to run, what "green" means.
 
 ## The advisor trigger counts failure density
 
-**Consult the advisor when one evidence bundle shows more than one distinct root cause** — a human paste-back, a CI run, a test log. Two consecutive materially equivalent failed attempts, or a fix that recreates an earlier failure, still trigger it.
+**Consult the advisor when one evidence bundle shows more than one distinct root cause** — a human paste-back, a CI run read in full, a test log under analysis. Two consecutive materially equivalent failed attempts, or a fix that recreates an earlier failure, still trigger it.
 
 - **Equivalence is not the count.** Failures tracing to two distinct roots trip the trigger even when no two are equivalent; distinct symptoms of a single root never fire it.
 
 ## HITL decision prompts
 
-Lead with a **plain-language framing** before any options: name the situation in domain terms, show the collision concretely, state what the decision changes, and word each option as the change the user will observe. Round format: the `grilling` skill.
+Lead with a **plain-language framing** before any options: name the situation in domain terms, show the collision concretely, state what the decision changes, and word each option as the change the user will observe. Compose it before the options, never after the user replies. Round format: the `grilling` skill.
 
 - **Diagnostic output floors at `tail -n 40`**; a tail inside `$( )` keeps its own N.
 
@@ -50,7 +50,7 @@ Lead with a **plain-language framing** before any options: name the situation in
 
 ## Gates and comments — the pointers
 
-[`docs/architecture/gates.md`](docs/architecture/gates.md) is the enforcement inventory — a row per gate (judgement, executor, wiring, floor layer, exit codes); the pinning suites are the rulings; [`comment-gate/README.md`](comment-gate/README.md) holds the comment policy and its allowlist. Read `docs/architecture/gates.md` before changing a hook, a workflow, a `verify-local` step or a gate script.
+[`docs/architecture/gates.md`](docs/architecture/gates.md) is the enforcement inventory — a row per gate: what it judges, its executor, wiring sites, floor layer and exit codes; the suites pinning each row are the rulings; [`comment-gate/README.md`](comment-gate/README.md) holds the comment policy and its allowlist. Read `docs/architecture/gates.md` before changing a hook, a workflow, a `verify-local` step or a gate script.
 
 - Never bypass the gate: benign findings get a scoped `[[allowlists]]` entry in `.gitleaks.toml`, a restored comment an allowlist entry. Manual terminal commits are exempt **by design**.
 - Never add runpath back (`guards/norunpath.test.mjs`).

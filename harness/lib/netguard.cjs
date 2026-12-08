@@ -60,8 +60,9 @@ function connectTarget(args) {
 }
 
 function guardSocketConnect(net) {
-  const socketConnect = net.Socket.prototype.connect;
-  net.Socket.prototype.connect = function (...args) {
+  const proto = net.Socket.prototype;
+  const socketConnect = proto.connect;
+  proto.connect = function (...args) {
     const target = connectTarget(args);
     if (target && !target.unix && !isLoopbackHost(target.host)) throw refused("connect", target.host);
     return socketConnect.apply(this, args);
@@ -147,7 +148,8 @@ function guardDnsNamespace(obj) {
 function guardDns(dns) {
   guardDnsNamespace(dns);
   guardDnsNamespace(dns.promises);
-  for (const proto of [dns.Resolver?.prototype, dns.promises?.Resolver?.prototype]) {
+  const promiseResolver = dns.promises?.Resolver;
+  for (const proto of [dns.Resolver?.prototype, promiseResolver?.prototype]) {
     if (!proto) continue;
     for (const key of Object.getOwnPropertyNames(proto)) {
       if ((key === "lookup" || key.startsWith("resolve")) && typeof proto[key] === "function") wrapNameFn(proto, key);
@@ -162,14 +164,15 @@ function dgramAddress(args) {
 }
 
 function guardDgram(dgram) {
-  const dgramSend = dgram.Socket.prototype.send;
-  dgram.Socket.prototype.send = function (...args) {
+  const proto = dgram.Socket.prototype;
+  const dgramSend = proto.send;
+  proto.send = function (...args) {
     const address = dgramAddress(args);
     if (address !== undefined && !isLoopbackHost(address)) throw refused("dgram send", address);
     return dgramSend.apply(this, args);
   };
-  const dgramConnect = dgram.Socket.prototype.connect;
-  dgram.Socket.prototype.connect = function (port, address, ...rest) {
+  const dgramConnect = proto.connect;
+  proto.connect = function (port, address, ...rest) {
     if (!isLoopbackHost(address)) throw refused("dgram connect", address);
     return dgramConnect.call(this, port, address, ...rest);
   };
@@ -205,9 +208,9 @@ function guardDgram(dgram) {
 
 (() => {
   const fs = require("node:fs");
-  const path = require("node:path");
   let admin;
   try {
+    const path = require("node:path");
     const dotGit = path.join(process.cwd(), ".git");
     if (!fs.statSync(dotGit).isFile()) return;
     const match = /^gitdir:\s*(.+)$/m.exec(fs.readFileSync(dotGit, "utf8"));

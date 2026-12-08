@@ -35,3 +35,7 @@ export class CezarImageError extends Error {
     this.name = "CezarImageError";
   }
 }
+
+export const EMBED_FORWARD_ENV = "CEZ_EMBED_FORWARD";
+
+export const EMBED_LOOPBACK = Object.freeze({ listen: "127.0.0.1", port: 8080 });

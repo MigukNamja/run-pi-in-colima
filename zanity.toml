@@ -71,6 +71,9 @@ disable = ["weak-random"]
 [paths."afk-run/test/afksyncrunner/afksyncrunner-kit.mjs"]
 disable = ["weak-random"]
 
+[paths."bin/lib/test/launcherexit-advisor.test.mjs"]
+disable = ["filesystem-in-test", "process-in-test"]
+
 [paths."comment-gate/test/lib/gate-harness.mjs"]
 disable = ["weak-random"]
 
@@ -85,6 +88,27 @@ disable = ["weak-random"]
 
 [paths."guards/scaffoldjs.test.mjs"]
 disable = ["weak-random"]
+
+# #1477: the end-to-end suites (`test/`, the repo pins under `guards/`, the extension pins under
+# `payload/`) exist to touch files, start processes and reach sockets. These three rules go quiet
+# on those paths only; `nondeterministic-test`, `eager-test`, `sleep-in-test` and the rest stay on
+# there, and the three stay on everywhere else.
+[paths."**/test/**"]
+disable = ["filesystem-in-test", "process-in-test", "network-in-test"]
+
+[paths."guards/**"]
+disable = ["filesystem-in-test", "process-in-test", "network-in-test"]
+
+[paths."payload/**"]
+disable = ["filesystem-in-test", "process-in-test", "network-in-test"]
+
+# #1490: test/reprovision.test.mjs is an end-to-end suite for the reprovision shell libraries
+# (providerkeys.sh, modelsfile.sh, keygate.sh): it sources them under bash and drives them over
+# real temp-dir fixtures, so process and filesystem use are its subject, and its write-verdict
+# scenarios are sequential stages of one pipeline kept whole. Settled for this one file; the
+# rest of the tree keeps the rules on.
+[paths."test/reprovision.test.mjs"]
+disable = ["process-in-test", "filesystem-in-test", "long-test", "eager-test", "long-file"]
 
 [rules]
 # Which rules run. "all" is every rule, as `zanity check --production` runs; leave `select` out
@@ -295,3 +319,58 @@ disable = [
   # "oversized-file",                  # error, on by default. Split it into modules of a few hundred lines, or add it to exclude in zanity.toml if it is generated, vendored or copied.
   # ...and 325 catalogue questions, named for their family such as "cwe-89" or "ext-distributed-001", that --infer asks about each function, file or the project's build files; select or disable them by name like any rule.
 ]
+
+[paths."credential-proxy/src/proxylifecycle/proxylifecycle-egresslog.mjs"]
+disable = ["parameter-file-path", "long-parameter-list"]
+
+[paths."bin/lib/test/afklogrotate.test.mjs"]
+disable = ["filesystem-in-test", "process-in-test"]
+
+# #1493: the assertions gate's suite is an end-to-end test of a script that reads a real git
+# history, so it must build throwaway repos on disk and run git and the gate as real processes;
+# a fake of either would pin nothing. Scoped to this one file; the rest of the tree keeps both
+# rules on.
+[paths.".github/scripts/test/assertions.test.mjs"]
+disable = ["filesystem-in-test", "process-in-test"]
+
+# #1494: the scope walker dispatches through name-keyed handler tables (HANDLERS, PATTERN_NAMES,
+# PATTERN_EXPRS), so each entry is reached by a computed lookup on the AST node type that the
+# dead-symbol rule cannot see. The finding is settled here, scoped to this one file.
+[paths."afk-run/src/freeidsscope.mjs"]
+disable = ["dead-symbol"]
+
+# #1498: afklock.mjs is the single-instance AFK lock. Its empty handlers are best-effort cleanup
+# (releasing, restoring or removing a lock directory that a racing process may already have taken),
+# where failing loudly would turn a lost race into a crash; its process.exit calls are the CLI
+# entry refusing a run that must not start; and `aside`/`previous` are read before the rename or
+# removal that invalidates them, so they cannot move into the block that uses them. Settled for
+# this one file.
+[paths."afk-run/src/afklock.mjs"]
+disable = ["swallowed-error", "process-exit", "wide-scope"]
+# #1484: the suite-heartbeat suite is an end-to-end pin of real behaviour — it spawns the real
+# test-parallel and domains runners, writes fixture trees under tmpdir, sets the heartbeat and
+# deadline env knobs the runners read, and bounds wall-clock durations of kills and drains — so
+# the isolation rules cannot hold without making it pin nothing. Scoped to this one file; the
+# rest of the tree keeps every rule on.
+[paths.".github/scripts/test/suiteheartbeat.test.mjs"]
+disable = ["filesystem-in-test", "nondeterministic-test", "shared-state-in-test", "wide-scope", "wall-clock-duration", "sleep-in-test", "eager-test", "long-test", "process-in-test", "dead-symbol"]
+
+[paths."afk-run/test/diffcov/diffcov.test.mjs"]
+disable = ["filesystem-in-test", "process-in-test", "long-file"]
+
+# #1487: secretgate.test.mjs is the end-to-end pin of the bash secret gate. It exists to start the
+# real gate in a subprocess against throwaway files under the OS tmpdir, to scan a temp git repo
+# with the real gitleaks, and to chdir (restored in a finally) to make the relative-path bug
+# observable. Those three rules are its subject; the rest of the tree keeps them on.
+[paths."bin/lib/test/secretgate.test.mjs"]
+disable = ["process-in-test", "filesystem-in-test", "shared-state-in-test"]
+
+[paths."bin/lib/test/humantmp.test.mjs"]
+disable = ["process-in-test", "filesystem-in-test", "structural-twins"]
+
+# #1470: the npm-cache suite points TMPDIR at a private directory because withNpmCache reads
+# tmpdir() from the process environment, and restores it in a finally; its `was` is read before
+# the assignment that replaces it, so it cannot move into the block that uses it. Settled for
+# this one file.
+[paths.".github/scripts/test/dependencycheck.test.mjs"]
+disable = ["shared-state-in-test", "wide-scope"]

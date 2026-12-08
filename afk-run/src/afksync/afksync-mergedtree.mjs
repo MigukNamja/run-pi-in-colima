@@ -24,14 +24,15 @@ export function checkCapability({ root, gate }) {
 
 export function probeMergedTree({ root, branch, hostBranch }) {
   const mt = git(["merge-tree", "--write-tree", "HEAD", branch], root);
+  const stderr = mt.stderr.trim();
   if (mt.status === 1) {
     return {
       tree: null,
       refusal: {
         kind: "non-ff",
         repair: nonFfRepair(hostBranch, branch),
-        mergeErr: mt.stderr.trim() || "merge-tree reported a conflict between the two sides.",
-        detail: mt.stderr.trim() || "merge-tree conflict",
+        mergeErr: stderr || "merge-tree reported a conflict between the two sides.",
+        detail: stderr || "merge-tree conflict",
       },
     };
   }
@@ -44,7 +45,7 @@ export function probeMergedTree({ root, branch, hostBranch }) {
           "the read-only merge pre-check (git merge-tree) failed — git's real output below is the diagnosis; " +
           "the runner will not attempt a real merge without a clean pre-check (fail closed).",
         mergeErr: mt.stderr,
-        detail: mt.stderr.trim(),
+        detail: stderr,
       },
     };
   }
@@ -106,8 +107,8 @@ export function keepDomainLogs({ root, wt, stamp }) {
     return null;
   }
   if (names.length === 0) return null;
-  const dir = join(root, ".sandcastle", "logs", `gate-${stamp}.domains`);
   try {
+    const dir = join(root, ".sandcastle", "logs", `gate-${stamp}.domains`);
     mkdirSync(dir, { recursive: true });
     for (const n of names) copyFileSync(join(from, n), join(dir, n));
   } catch {
@@ -150,17 +151,18 @@ export function cacheMissRefusal({ cache }) {
 }
 
 async function seedFromCache({ wt, gate, logPath, cache }) {
+  const target = join(wt, "node_modules");
   if (!existsSync(join(cache, "node_modules"))) return false;
   try {
-    copyTree(join(cache, "node_modules"), join(wt, "node_modules"));
+    copyTree(join(cache, "node_modules"), target);
   } catch {
-    rmSync(join(wt, "node_modules"), { recursive: true, force: true });
+    rmSync(target, { recursive: true, force: true });
     rmSync(cache, { recursive: true, force: true });
     return false;
   }
   const deps = await runGateCommand({ cwd: wt, argv: depsArgv, timeoutSecs: gate.timeoutSecs, logPath });
   if (deps.r.status === 0) return true;
-  rmSync(join(wt, "node_modules"), { recursive: true, force: true });
+  rmSync(target, { recursive: true, force: true });
   rmSync(cache, { recursive: true, force: true });
   return false;
 }

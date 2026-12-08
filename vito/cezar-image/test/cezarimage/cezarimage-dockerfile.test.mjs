@@ -64,6 +64,10 @@ test("the image disables pi's runtime tool downloads", () => {
   assert.match(text, /^ENV PI_OFFLINE=1$/m);
 });
 
+test("the image points zanity's vector store at the always-present tmpfs, because $HOME is read-only and has no .cache", () => {
+  assert.match(text, /^ENV ZANITY_STORE=\/tmp\/zanity-vectors\.db$/m);
+});
+
 test("the pins arrive as build args, never as literals", () => {
   for (const name of ["PI_CLI_PKG", "GITLEAKS_VERSION", "GITLEAKS_SHA256_X64", "GITLEAKS_SHA256_ARM64", "RW_VERSION", "NPM_VERSION"]) {
     assert.match(text, new RegExp(`^ARG ${name}$`, "m"));

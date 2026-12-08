@@ -44,7 +44,7 @@
  *   2 — usage
  */
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -166,9 +166,14 @@ export function manifest({ root }) {
   return [...toolRows(readFileSync(join(root, "vito/cezar/lib/tools.list"), "utf8")), ...npmRows(read("package.json"), read("package-lock.json"))];
 }
 
-export function childEnv(env = process.env) {
-  if (env.npm_config_cache) return { ...env };
-  return { ...env, npm_config_cache: join(tmpdir(), "dependency-check-npm-cache") };
+export function withNpmCache(env, body) {
+  if (env.npm_config_cache) return body({ ...env });
+  const cache = mkdtempSync(join(tmpdir(), "dependency-check-npm-cache-"));
+  try {
+    return body({ ...env, npm_config_cache: cache });
+  } finally {
+    rmSync(cache, { recursive: true, force: true });
+  }
 }
 
 function readNpm(opts, row, root, env) {
@@ -229,16 +234,19 @@ function judgeRow(row, opts, root, now, soakMs, env) {
   return { read, verdict: judge(row, read, now, soakMs) };
 }
 
-export function check({ root, opts, now = Date.now(), env = childEnv() }) {
+export function checkDependencies({ root, opts, now = Date.now(), env = process.env }) {
+  return withNpmCache(env, (child) => judgeAll({ root, opts, now, env: child }));
+}
+
+function judgeAll({ root, opts, now, env }) {
   const rows = manifest({ root });
   const tickets = standingTickets(opts, root, opts.repo);
   const blind = tickets === null;
   if (blind) console.error("dependency-check: the standing tickets could not be read — no write at all this run, the next one retries");
   const tally = { current: 0, stale: 0, held: 0, unchecked: 0, unreadable: 0 };
   let refused = blind;
-  const soakMs = opts.soakHours * 3600_000;
   for (const row of rows) {
-    const { read, verdict } = judgeRow(row, opts, root, now, soakMs, env);
+    const { read, verdict } = judgeRow(row, opts, root, now, opts.soakHours * 3600_000, env);
     tally[verdict.state] += 1;
     reportRow(row, verdict, read, opts);
     if (verdict.state === "unreadable") refused = true;
@@ -256,7 +264,7 @@ function main() {
   const root = opts.root ?? (toplevel.status === 0 ? toplevel.stdout.trim() : process.cwd());
   const resolved = opts.repo ?? spawnSync(opts.gh, ["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"], { cwd: root, encoding: "utf8" }).stdout?.trim();
   if (!resolved) { console.error("dependency-check: no repository — pass --repo OWNER/REPO"); process.exit(2); }
-  try { process.exit(check({ root, opts: { ...opts, repo: resolved } })); } catch (e) { console.error(`dependency-check: the manifest could not be read — ${e.message}`); process.exit(1); }
+  try { process.exit(checkDependencies({ root, opts: { ...opts, repo: resolved } })); } catch (e) { console.error(`dependency-check: the manifest could not be read — ${e.message}`); process.exit(1); }
 }
 
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1]);
