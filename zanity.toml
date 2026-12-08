@@ -317,6 +317,9 @@ disable = [
   # ...and 325 catalogue questions, named for their family such as "cwe-89" or "ext-distributed-001", that --infer asks about each function, file or the project's build files; select or disable them by name like any rule.
 ]
 
+[paths."bin/lib/test/afklogrotate.test.mjs"]
+disable = ["filesystem-in-test", "process-in-test"]
+
 # #1493: the assertions gate's suite is an end-to-end test of a script that reads a real git
 # history, so it must build throwaway repos on disk and run git and the gate as real processes;
 # a fake of either would pin nothing. Scoped to this one file; the rest of the tree keeps both
