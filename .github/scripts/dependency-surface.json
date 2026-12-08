@@ -7,6 +7,7 @@
     { "path": ".github/scripts/run-download-allowlist.json", "reason": "the run-download allowlist — a session that can add an entry excuses its own fetch" },
     { "path": "guards/rundownloads.test.mjs", "reason": "the guard over the run-download allowlist — the anchor outside the edit surface" },
     { "path": ".github/scripts/dependency-surface.json", "reason": "this set — a session that can delete an entry can then edit the path it protected" },
+    { "path": "vito/cezar/lib/tools.list", "reason": "the Cezar image's pinned tool versions and sha256 — every row is an install" },
     { "path": ".github/scripts/humanonlygate.mjs", "reason": "the enforcer of this set — whoever can edit the gate can disable it" }
   ],
   "manifests": [

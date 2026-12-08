@@ -108,10 +108,11 @@ async function closeUmbrella({ gh, root, state, issue, n, children, errOut }) {
 }
 
 async function handOffUmbrella({ gh, state, issue, n, children, problems, errOut }) {
+  const num = String(n);
   const body = handOffBody("The AFK pick found this umbrella ticket with every child closed, but did not close it", children, problems);
-  await gh(["issue", "comment", String(n), "--body", body]);
-  await gh(["issue", "edit", String(n), "--add-label", "ready-for-human", "--remove-label", "ready-for-agent"]);
-  if ((issue.labels ?? []).some((l) => (l.name ?? l) === UMBRELLA_LABEL)) await gh(["issue", "edit", String(n), "--remove-label", UMBRELLA_LABEL]);
+  await gh(["issue", "comment", num, "--body", body]);
+  await gh(["issue", "edit", num, "--add-label", "ready-for-human", "--remove-label", "ready-for-agent"]);
+  if ((issue.labels ?? []).some((l) => (l.name ?? l) === UMBRELLA_LABEL)) await gh(["issue", "edit", num, "--remove-label", UMBRELLA_LABEL]);
   settledAtPick({ state, errOut, n, title: issue.title, glyph: "⏸", detail: `relabeled ready-for-human (${problems.join("; ")})` });
   errOut.write(`AFK queue: umbrella #${n} — children ${numbers(children)} closed but ${problems.join("; ")} — relabeled ready-for-human, not closed.\n`);
 }
