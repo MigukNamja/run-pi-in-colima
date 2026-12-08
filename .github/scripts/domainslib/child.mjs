@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
 import { guardNodeOptions, isNodeTestCommand, NODE_OPTIONS_REPORTER_RE } from "../suite-guard.mjs";
+import { groupCpuTicks } from "./procsample.mjs";
 import { streamSink } from "./suitelog.mjs";
 
 export function childEnv(tap, command) {
@@ -22,36 +22,6 @@ export function exitStatus(code, signal) {
 
 const KILL_GRACE_MS = 2000;
 const PROGRESS_CHECK_SECS = 5;
-
-function statCpuTicks(pid) {
-  const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
-  const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
-  return { pgrp: Number(fields[2]), ticks: Number(fields[11]) + Number(fields[12]) };
-}
-
-function groupCpuTicks(pgid) {
-  let entries;
-  try {
-    entries = readdirSync("/proc");
-  } catch {
-    return null;
-  }
-  let total = 0;
-  let found = false;
-  for (const entry of entries) {
-    if (!/^\d+$/.test(entry)) continue;
-    let read;
-    try {
-      read = statCpuTicks(Number(entry));
-    } catch {
-      continue;
-    }
-    if (read.pgrp !== pgid) continue;
-    found = true;
-    total += read.ticks;
-  }
-  return found ? total : null;
-}
 
 function quietSecs(pid, progress) {
   const now = Date.now();

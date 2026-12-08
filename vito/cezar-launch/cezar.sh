@@ -12,6 +12,8 @@ STOP_WAIT="${CEZAR_STOP_WAIT:-60}"
 PORT="${CEZAR_PORT:-4321}"
 LEASE_DIR="${CEZAR_LEASE_DIR:-$HOME/.cezar/cockpit/runtime/cockpits}"
 DEFAULT_GRANTS="GH_GIT ANTHROPIC_API_KEY GH_API GREENPT_API_KEY TENSORX_API_KEY SPLASH_API_KEY"
+export CEZAR_TAILNET="${CEZAR_TAILNET-1}"
+export VITO_EMBED="${VITO_EMBED-host.docker.internal:8080}"
 
 . "$HERE/cezar-preflight.sh"
 . "$HERE/cezar-sweep.sh"

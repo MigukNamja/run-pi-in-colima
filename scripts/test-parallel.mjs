@@ -14,14 +14,10 @@ import { chooseScratch, leakLine, makeSuiteTmp, reapSuiteTmp } from "../.github/
 import { withOwner } from "../.github/scripts/suite-owner.mjs";
 import { childEnv, isSupervised, register, superviseOrContinue } from "../.github/scripts/suite-supervise.mjs";
 import { installRefusal } from "../.github/scripts/suite-installcheck.mjs";
+import { shardWatchLimits, watchShards } from "../.github/scripts/suite-shardwatch.mjs";
 import { failingFiles, soloRerun, flakyVerdictLine, FLAKY_EXIT } from "../.github/scripts/suite-solo.mjs";
 
-const WATCHDOG_MS = 900000;
-
-const watchdogMs = () => {
-  const raw = Number(process.env.SUITE_WATCHDOG_MS);
-  return Number.isInteger(raw) && raw > 0 ? raw : WATCHDOG_MS;
-};
+const limits = shardWatchLimits();
 
 const supervisedRc = await superviseOrContinue([process.argv[1], ...process.argv.slice(2)]);
 if (supervisedRc !== null) process.exit(supervisedRc);
@@ -84,7 +80,7 @@ if (shardA.length === 0 || shardB.length === 0) {
 const slotConcurrency = Number(process.env.SUITE_TEST_CONCURRENCY);
 const shardConcurrency = Number.isInteger(slotConcurrency) && slotConcurrency > 0 ? slotConcurrency : Math.max(1, Math.min(10, Math.floor(availableParallelism() / 2)));
 const telemetry = telemetryDir();
-const recorder = startRecorder(telemetry, { shardA: shardA.length, shardB: shardB.length, concurrency: shardConcurrency, deadline: deadlineFlag(), watchdogMs: watchdogMs() });
+const recorder = startRecorder(telemetry, { shardA: shardA.length, shardB: shardB.length, concurrency: shardConcurrency, deadline: deadlineFlag(), watchdogMs: limits.ceilingMs, progressWindowMs: limits.windowMs });
 
 const scratch = chooseScratch({ minKb: 0 });
 const suiteTmp = makeSuiteTmp(scratch.dir ?? tmpdir());
@@ -141,33 +137,40 @@ for (const s of shards) {
   s.child.stdout.on("data", (d) => {
     s.out.push(d);
     heartbeat.observe(d.length);
+    watch.touch(s.name);
   });
   s.child.stderr.on("data", (d) => {
     s.err.push(d);
     heartbeat.observe(d.length);
+    watch.touch(s.name);
   });
 }
 
 let rc = 0;
 let watchdogFired = false;
-const killAll = (line, ev) => {
-  watchdogFired = true;
-  process.stderr.write(`${line}\n`);
-  recorder.event(ev);
-  killGroups(shards.map((s) => s.child));
-  process.exitCode = 1;
-  finish();
-};
-const watchdog = setTimeout(
-  () =>
-    killAll(
-      `test-parallel: WATCHDOG — ${watchdogMs() / 1000}s elapsed, killing both shards (a shard wedged past every per-test bound; this is a loud failure, not a skip)`,
-      { ev: "watchdog", afterMs: watchdogMs() },
-    ),
-  watchdogMs(),
-);
-watchdog.unref();
-const diskCap = startDiskCap({ dir: suiteTmp, onBreach: (line) => killAll(line, { ev: "disk-cap" }) });
+const watch = watchShards({
+  shards,
+  limits,
+  onKill: (rule, line) => {
+    watchdogFired = true;
+    process.stderr.write(`${line}\n`);
+    recorder.event({ ev: "watchdog", rule, afterMs: rule === "silence" ? limits.windowMs : limits.ceilingMs });
+    killGroups(shards.map((s) => s.child));
+    process.exitCode = 1;
+    finish();
+  },
+});
+const diskCap = startDiskCap({
+  dir: suiteTmp,
+  onBreach: (line) => {
+    watchdogFired = true;
+    process.stderr.write(`${line}\n`);
+    recorder.event({ ev: "disk-cap" });
+    killGroups(shards.map((s) => s.child));
+    process.exitCode = 1;
+    finish();
+  },
+});
 
 const reapRoots = () =>
   supervised ? "" : [suiteTmp, ownsSockRoot ? sockRoot : null]
@@ -204,6 +207,7 @@ const notRun = [];
 const finish = () => {
   heartbeat.stop();
   diskCap.stop();
+  watch.stop();
   for (const s of shards) {
     if (s.out.length) process.stdout.write(s.out.join(""));
     if (s.err.length) process.stderr.write(s.err.join(""));

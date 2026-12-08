@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
 import { guardNodeOptions } from "../.github/scripts/suite-guard.mjs";
-import { cleanFixtureEnv, createSuiteClone, isRepoRoot, removeSuiteClone, sweepStaleClones } from "../.github/scripts/suiteclone.mjs";
+import { cleanFixtureEnv, createSuiteClone, isRepoRoot, removeSuiteClone, runInClone, sweepStaleClones, withoutRepoLocation } from "../.github/scripts/suiteclone.mjs";
 import { drift, driftRefusal, snapshot } from "../.github/scripts/domainslib/repodrift.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -240,4 +240,18 @@ test("the suite clone sits on the root's HEAD commit, stale clones are swept, fi
   assert.equal(env.GIT_DIR, undefined);
   assert.equal(env.SUITE_IN_CLONE, "");
   assert.equal(env.KEEP, "y");
+});
+
+test("#1578 a hook's GIT_DIR/GIT_WORK_TREE reach neither the suite clone's git nor the suite child, so a linked-worktree push cannot run fixtures against the host repo", async () => {
+  const leaked = { GIT_DIR: "/nonexistent/.git", GIT_WORK_TREE: "/nonexistent", GIT_INDEX_FILE: "/nonexistent/index", GIT_COMMON_DIR: "/nonexistent/.git", GIT_CONFIG_COUNT: "0", KEEP: "1" };
+  const out = withoutRepoLocation({ ...leaked });
+  assert.deepEqual(Object.keys(out).sort(), ["GIT_CONFIG_COUNT", "KEEP"]);
+  const saved = Object.fromEntries(Object.keys(leaked).map((k) => [k, process.env[k]]));
+  Object.assign(process.env, leaked);
+  try {
+    const probe = 'process.exit(process.env.GIT_DIR || process.env.GIT_WORK_TREE || process.env.GIT_INDEX_FILE || process.env.KEEP !== "1" ? 3 : 0)';
+    assert.equal(await runInClone(ROOT, ["-e", probe]), 0);
+  } finally {
+    for (const [k, v] of Object.entries(saved)) v === undefined ? delete process.env[k] : (process.env[k] = v);
+  }
 });

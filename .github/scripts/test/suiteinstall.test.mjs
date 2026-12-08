@@ -68,7 +68,7 @@ test("test-parallel refuses up front when node_modules is absent and runs no tes
     const r = spawnTestParallel(dir);
     assert.equal(r.status, 1, `expected refusal exit 1, got ${r.status}: ${r.stdout}${r.stderr}`);
     assert.match(r.stderr, /refusing to run — node_modules is absent/);
-    assert.match(r.stderr, /bash bin\/lib\/safeinstall\.sh host ci/);
+    assert.match(r.stderr, /bash bin\/lib\/worktreeprovision\.sh/);
     assert.match(r.stderr, /dep-a, dep-b/);
     assert.doesNotMatch(r.stdout, /# tests/, "no test may run before the install exists");
   } finally {
@@ -83,7 +83,7 @@ test("test-parallel refuses up front when the install is partially populated", (
     assert.equal(r.status, 1, `expected refusal exit 1, got ${r.status}: ${r.stdout}${r.stderr}`);
     assert.match(r.stderr, /refusing to run — node_modules is incomplete/);
     assert.match(r.stderr, /1 of 2 direct dependencies do not resolve \(dep-b/);
-    assert.match(r.stderr, /bash bin\/lib\/safeinstall\.sh host ci/);
+    assert.match(r.stderr, /bash bin\/lib\/worktreeprovision\.sh/);
     assert.doesNotMatch(r.stdout, /# tests/, "no test may run against a partial install");
   } finally {
     rmSync(dir, { recursive: true, force: true });
