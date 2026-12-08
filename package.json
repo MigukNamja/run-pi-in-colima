@@ -12,7 +12,7 @@
     "ccn": "python3 scanners/src/ccnscan.py .",
     "quality": "repowise health check \"origin/main...HEAD\" --fail-on worsened --fail-at high",
     "verify": "bash .github/scripts/verify-local.sh",
-    "gate": "bash .github/scripts/verify-local.sh --strict --only comments --only secrets --only assertions --only docscope --only ccn --only filelength --only depgraph --only complexity --only suite --only soft",
+    "gate": "bash .github/scripts/verify-local.sh --strict --only comments --only secrets --only assertions --only docscope --only zanityledger --only agentsbudget --only ccn --only filelength --only zanity --only depgraph --only complexity --only suite --only soft",
     "report": "bash bin/report.sh",
     "afk": "bin/afk.sh",
     "sandcastle": "npx tsx .sandcastle/main.mts"
@@ -31,11 +31,11 @@
   "homepage": "https://github.com/MigukNamja/run-pi-in-colima#readme",
   "private": true,
   "devDependencies": {
-    "@ai-hero/sandcastle": "^0.12.0",
-    "dependency-cruiser": "18.8.0",
+    "@ai-hero/sandcastle": "0.19.0",
+    "dependency-cruiser": "18.9.0",
     "tsx": "^4.23.15",
-    "typebox": "^1.4.3",
-    "yaml": "2.9.0",
+    "typebox": "1.4.8",
+    "yaml": "2.9.1",
     "zod": "^4.6.7"
   },
   "allowScripts": {

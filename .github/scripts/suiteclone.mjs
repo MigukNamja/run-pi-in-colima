@@ -102,7 +102,7 @@ export function runInClone(root, argv) {
   sweepStaleClones(root);
   const dir = createSuiteClone(root);
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, argv, { cwd: dir, stdio: "inherit", env: { ...process.env, [IN_CLONE_ENV]: "1" } });
+    const child = spawn(process.execPath, argv, { cwd: dir, stdio: "inherit", env: { CEZAR_FLAKY_LEDGER: join(root, "tmp", "flaky-ledger.ndjson"), ...process.env, [IN_CLONE_ENV]: "1" } });
     const forward = (sig) => () => child.kill(sig);
     const handlers = { SIGINT: forward("SIGINT"), SIGTERM: forward("SIGTERM"), SIGHUP: forward("SIGHUP") };
     for (const [sig, h] of Object.entries(handlers)) process.on(sig, h);
