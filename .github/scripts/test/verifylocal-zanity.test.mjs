@@ -102,6 +102,28 @@ test("#1477: a version off the tools.list pin is refused naming both versions, a
   });
 });
 
+test("#1560: a shadowing zanity is named with every other zanity on PATH and the one that has the pin", () => {
+  withTempRepo((dir, g) => {
+    provision(dir, g);
+    const first = fakeZanity("0.7.21", 0);
+    const second = fakeZanity("0.7.22", 0);
+    try {
+      const env = { VERIFY_BASE: "main", PATH: `${first.dir}:${second.dir}:${process.env.PATH}` };
+      const both = run(["--only", "zanity"], { cwd: dir, script: join(dir, ".github", "scripts", "verify-local.sh"), env });
+      assert.equal(both.status, 1, both.out);
+      assert.match(both.out, /zanity version is 0\.7\.21 but .* pins 0\.7\.22/);
+      assert.ok(both.out.includes(`ran ${first.dir}/zanity`), both.out);
+      assert.ok(both.out.includes(`${second.dir}/zanity (0.7.22)`), both.out);
+      assert.ok(both.out.includes(`${second.dir}/zanity has the pin 0.7.22 and ${first.dir}/zanity shadows it`), both.out);
+      assert.throws(() => readFileSync(first.log, "utf8"));
+      assert.throws(() => readFileSync(second.log, "utf8"));
+    } finally {
+      rmSync(first.dir, { recursive: true, force: true });
+      rmSync(second.dir, { recursive: true, force: true });
+    }
+  });
+});
+
 test("#1477: a missing binary is a SKIP, and under --strict a FAIL whose hint line starts with install", () => {
   withTempRepo((dir, g) => {
     provision(dir, g);
