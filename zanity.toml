@@ -86,6 +86,19 @@ disable = ["weak-random"]
 [paths."guards/scaffoldjs.test.mjs"]
 disable = ["weak-random"]
 
+# #1477: the end-to-end suites (`test/`, the repo pins under `guards/`, the extension pins under
+# `payload/`) exist to touch files, start processes and reach sockets. These three rules go quiet
+# on those paths only; `nondeterministic-test`, `eager-test`, `sleep-in-test` and the rest stay on
+# there, and the three stay on everywhere else.
+[paths."**/test/**"]
+disable = ["filesystem-in-test", "process-in-test", "network-in-test"]
+
+[paths."guards/**"]
+disable = ["filesystem-in-test", "process-in-test", "network-in-test"]
+
+[paths."payload/**"]
+disable = ["filesystem-in-test", "process-in-test", "network-in-test"]
+
 # #1490: test/reprovision.test.mjs is an end-to-end suite for the reprovision shell libraries
 # (providerkeys.sh, modelsfile.sh, keygate.sh): it sources them under bash and drives them over
 # real temp-dir fixtures, so process and filesystem use are its subject, and its write-verdict
