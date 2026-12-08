@@ -229,7 +229,7 @@ test("the guard is not vacuous — every denylist row fires on its canonical vio
     'sed -i.bak -E \'/^[A-Za-z_][A-Za-z0-9_]*_API_KEY=/d\' "$ENVF" && rm -f "$ENVF.bak"',
     'mode="$(stat -c \'%a\' "$1" 2>/dev/null || stat -f \'%Lp\' "$1" 2>/dev/null)"',
     'stat -f%Lp "$1" 2>/dev/null || stat -c %a "$1" 2>/dev/null || echo unknown',
-    'spawnSync("bash", ["-c", script], { timeout: 20000 })',
+    'spawnSync("bash", ["-c", script], { timeout: TIMEOUT_MS })',
     'tailpid="$(pgrep -P $$ -x tail || true)"',
     "command -v setsid >/dev/null 2>&1",
     'DEFAULT_GROUP_LAUNCH = HAS_SETSID ? "setsid" : PERL_SETPGRP',

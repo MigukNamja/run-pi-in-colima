@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { spawnBackstopMs } from "../../harness/lib/spawnbackstop.mjs";
 
 const PROBE = resolve(import.meta.dirname, "..", "tui-secrets-probe.sh");
 
@@ -44,7 +45,7 @@ function fixture({ environ = "PATH=/bin\\0HERDR_BROKER_TOKEN=x\\0", cmdline = "p
 function probe(f, env = {}) {
   return spawnSync("bash", [PROBE, "tui", f.log], {
     encoding: "utf8",
-    timeout: 30000,
+    timeout: spawnBackstopMs(),
     env: { ...process.env, PATH: `${f.bin}:${process.env.PATH}`, PROBE_PROC: f.proc, PROBE_ROOT: f.root, SHIM_LOG: f.log, ...env },
   });
 }

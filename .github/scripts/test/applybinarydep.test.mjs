@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const SCRIPT = join(ROOT, ".github", "scripts", "apply-binary-dep.mjs");
@@ -91,7 +92,7 @@ function setup(bodies = { x86_64: "body-x86_64", aarch64: "body-aarch64" }, gh =
 
 function run(f, extra = [], env = {}) {
   return spawnSync(process.execPath, [SCRIPT, "--root", f.dir, "--build", join(f.dir, "bin", "build-fake.sh"), ...extra],
-    { encoding: "utf8", env: { ...f.env, ...env }, timeout: 60000 });
+    { encoding: "utf8", env: { ...f.env, ...env }, timeout: spawnBackstopMs() });
 }
 const calls = (f) => (existsSync(f.record) ? readFileSync(f.record, "utf8") : "");
 const manifest = (f) => readFileSync(join(f.dir, MANIFEST_REL), "utf8");

@@ -5,13 +5,14 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync, chmodSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SMOKE, REPROVISION } from "../../harness/lib/e2esmokepaths.mjs";
+import { spawnBackstopMs } from "../../harness/lib/spawnbackstop.mjs";
 
 test("the docker-absent skip path is real: scrubbed PATH → named reason, exit 0 — on every host", () => {
   const empty = mkdtempSync(join(tmpdir(), "e2esmoke-nodocker-"));
   try {
     const r = spawnSync("/bin/bash", [SMOKE], {
       encoding: "utf8",
-      timeout: 10_000,
+      timeout: spawnBackstopMs(),
       env: { PATH: empty, HOME: tmpdir() },
     });
     assert.equal(r.status, 0, `the skip path must exit 0; stderr: ${r.stderr}`);
@@ -26,7 +27,7 @@ test("the gate's docker-absent path is a named failure: scrubbed PATH + RPI_E2E=
   try {
     const r = spawnSync("/bin/bash", [SMOKE], {
       encoding: "utf8",
-      timeout: 10_000,
+      timeout: spawnBackstopMs(),
       env: { PATH: empty, HOME: tmpdir(), RPI_E2E: "1" },
     });
     assert.equal(r.status, 1, `the gate path must fail, not skip; stderr: ${r.stderr}`);
@@ -43,7 +44,7 @@ test("the re-provision scenario's docker-absent path: chain env present + scrubb
   try {
     const r = spawnSync("/bin/bash", [REPROVISION], {
       encoding: "utf8",
-      timeout: 10_000,
+      timeout: spawnBackstopMs(),
       env: {
         PATH: empty,
         HOME: tmpdir(),
@@ -66,7 +67,7 @@ test("the re-provision scenario without the chain env is a named failure, exit 1
   try {
     const r = spawnSync("/bin/bash", [REPROVISION], {
       encoding: "utf8",
-      timeout: 10_000,
+      timeout: spawnBackstopMs(),
       env: { PATH: empty, HOME: tmpdir() },
     });
     assert.equal(r.status, 1, `a missing chain variable is a failure, exit 1; stderr: ${r.stderr}`);

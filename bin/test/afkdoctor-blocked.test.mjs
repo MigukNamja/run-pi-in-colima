@@ -11,6 +11,7 @@ import { chmodSync, existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureRepo, runDoctor, theLine } from "./afkdoctor-helpers.mjs";
 import { presentAt, seedCache, launchctlLists, plistFor, CACHE } from "./afkdoctor-state.mjs";
+import { spawnBackstopMs } from "../../harness/lib/spawnbackstop.mjs";
 
 test("BLOCKED surfaces the probe's first ERROR line, collapsed and without the pre-ERROR noise", () => {
   const dir = fixtureRepo({ probe: "die" });
@@ -62,7 +63,7 @@ test("a hanging probe is BLOCKED by the watchdog, not a pass — and the doctor 
   const dir = fixtureRepo({ probe: "slow" });
   presentAt(dir);
   const t0 = Date.now();
-  const r = runDoctor(dir, ["check"], { env: { AFK_DOCTOR_PROBE_TIMEOUT: "1" }, timeout: 15000 });
+  const r = runDoctor(dir, ["check"], { env: { AFK_DOCTOR_PROBE_TIMEOUT: "1" }, timeout: spawnBackstopMs() });
   const took = Date.now() - t0;
   assert.equal(r.status, 1, r.stderr);
   assert.match(theLine(r, "blocked-timeout"), /^AFK QUEUE BLOCKED — preflight probe timed out \(1s — AFK_DOCTOR_PROBE_TIMEOUT\) — preflight did not return in time — re-run: bin\/afk-doctor\.sh check once the host settles\. \| last log never$/);

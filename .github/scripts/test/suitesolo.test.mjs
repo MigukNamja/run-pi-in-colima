@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { cleanFixtureEnv } from "../suiteclone.mjs";
 import { failingFiles, soloRerun, flakyRecord, FLAKY_EXIT } from "../suite-solo.mjs";
+import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const TEST_PARALLEL = join(ROOT, "scripts", "test-parallel.mjs");
@@ -133,7 +134,7 @@ test("flakyRecord writes one ndjson line and survives an unwritable ledger by re
 const unshardedTmpdir = () => tmpdir().replace(/\/suite-tmp-[^/]*(\/.*)?$/, "") || "/tmp";
 
 const spawnTestParallel = (dir, env) =>
-  spawnSync(process.execPath, [TEST_PARALLEL, join(dir, "*.test.mjs")], { cwd: dir, encoding: "utf8", timeout: 120000, env: { ...cleanFixtureEnv(), TMPDIR: unshardedTmpdir(), ...env } });
+  spawnSync(process.execPath, [TEST_PARALLEL, join(dir, "*.test.mjs")], { cwd: dir, encoding: "utf8", timeout: spawnBackstopMs(), env: { ...cleanFixtureEnv(), TMPDIR: unshardedTmpdir(), ...env } });
 
 test("a file that times out in a shard but passes solo ends FLAKY (exit 7) with the ledger line visible, not red", () => {
   const dir = mkdtempSync(join(tmpdir(), "solo-flaky-"));

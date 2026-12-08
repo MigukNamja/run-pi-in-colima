@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
@@ -89,5 +90,5 @@ export const run = (h, payload, env = {}) => {
     PI_SHIM_ARGS: join(h.dir, "pi-args.txt"),
     ...env,
   };
-  return spawnSync("sh", [h.script, ...payload], { env: e, encoding: "utf8", timeout: 15000 });
+  return spawnSync("sh", [h.script, ...payload], { env: e, encoding: "utf8", timeout: spawnBackstopMs() });
 };

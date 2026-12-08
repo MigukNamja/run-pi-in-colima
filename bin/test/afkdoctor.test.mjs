@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import { execSync, spawnSync } from "node:child_process";
 import { statSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { spawnBackstopMs } from "../../harness/lib/spawnbackstop.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const DOCTOR_SRC = join(ROOT, "bin", "afk-doctor.sh");
@@ -48,7 +49,7 @@ const E2E_SKIP = (() => {
   const r = spawnSync("bash", [DOCTOR_SRC, "check"], {
     encoding: "utf8",
     cwd: ROOT,
-    timeout: 60000,
+    timeout: spawnBackstopMs(),
     env: { ...process.env, AFK_DOCTOR_E2E: undefined },
   });
   const lines = r.stdout.split("\n").filter((l) => l.trim() !== "");

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { copyProxyFamily, PROXY_FAMILY } from "../harness/lib/proxymodules.mjs";
 import { cpTree } from "../harness/lib/cptree.mjs";
+import { spawnBackstopMs } from "../harness/lib/spawnbackstop.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const FLIP = join(ROOT, "test", "e2e", "flip-wizard.sh");
@@ -215,7 +216,7 @@ test("a successful run reaches the summary with BACKUP_DIR non-empty", () => {
       cwd: fix,
       input: "y\ny\ny\ny\n",
       encoding: "utf8",
-      timeout: 120_000,
+      timeout: spawnBackstopMs(),
       env: { ...process.env, HOME: home, FLIP_WIZARD_HEAD_PIN: head, FLIP_WIZARD_SKIP_DOCKER: "1" },
     });
     assert.equal(r.status, 0, `the wizard must run to the summary:\n${r.stdout}\n${r.stderr}`);

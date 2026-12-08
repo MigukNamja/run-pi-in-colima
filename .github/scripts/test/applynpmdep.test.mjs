@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const SCRIPT = join(ROOT, ".github", "scripts", "apply-npm-dep.mjs");
@@ -49,7 +50,7 @@ process.exit(2);
 }
 
 function run(f, args = [], env = {}) {
-  return spawnSync(process.execPath, [SCRIPT, ...args], { cwd: f.dir, encoding: "utf8", env: { ...f.env, ...env }, timeout: 60000 });
+  return spawnSync(process.execPath, [SCRIPT, ...args], { cwd: f.dir, encoding: "utf8", env: { ...f.env, ...env }, timeout: spawnBackstopMs() });
 }
 const calls = (f) => readFileSync(f.record, "utf8");
 
@@ -100,7 +101,7 @@ test("#1446 usage refuses a bare name and prints the preconditions", () => {
   const bare = run(f, ["dependency-cruiser"]);
   assert.equal(bare.status, 2);
   assert.match(bare.stderr, /preconditions, up front/);
-  const help = spawnSync(process.execPath, [SCRIPT, "--help"], { encoding: "utf8", timeout: 30000 });
+  const help = spawnSync(process.execPath, [SCRIPT, "--help"], { encoding: "utf8", timeout: spawnBackstopMs() });
   assert.equal(help.status, 0);
   assert.match(help.stdout, /GET-only/);
 });

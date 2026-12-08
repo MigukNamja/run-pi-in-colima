@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tsxSkipOption } from "../harness/lib/tsx-runtime.mjs";
+import { spawnBackstopMs } from "../harness/lib/spawnbackstop.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const EXT = join(ROOT, ".sandcastle", ".pi", "extensions", "copy-code.ts");
@@ -74,7 +75,7 @@ test("parser + handler + snapshot matrix against the real extension bytes", { sk
 			...process.env,
 			NODE_PATH: join(ROOT, "harness", "fixtures", "copycode-stub-node-modules"),
 		},
-		timeout: 60_000,
+		timeout: spawnBackstopMs(),
 	});
 	assert.equal(r.status, 0, `child failed (${r.status}):\n${r.stderr}`);
 	assert.match(r.stdout, /COPYCODE-CHILD-OK/, "the harness ran to completion");

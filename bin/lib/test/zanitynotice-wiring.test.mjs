@@ -12,6 +12,7 @@ import { join, resolve } from "node:path";
 import { CACHE_REL, GH_STUB, MODULE, NOW, harness, logLines, noticeLine, seedCache } from "./zanitynotice-helpers.mjs";
 import { BASH, ROOT } from "./gitleakspin-helpers.mjs";
 import { spawnSync } from "node:child_process";
+import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 const rel = (...p) => resolve(ROOT, ...p);
 const read = (p) => readFileSync(p, "utf8");
@@ -54,7 +55,7 @@ test("#1351 a start whose cache says newer prints one line and touches no socket
   const h = harness({ stubs: [["gh", GH_STUB]], cache: { attempt: NOW(), latest: "v0.8.0" } });
   try {
     const block = BLOCK.join("\n");
-    const r = spawnSync(BASH, ["-c", block], { encoding: "utf8", cwd: h.dir, env: h.env(), timeout: 30000 });
+    const r = spawnSync(BASH, ["-c", block], { encoding: "utf8", cwd: h.dir, env: h.env(), timeout: spawnBackstopMs() });
     assert.equal(r.status, 0, r.stderr);
     assert.equal(r.stdout, `${noticeLine("0.7.1", "v0.8.0")}\n`, `the start's own stdout carries the one line; got:\n${r.stdout}`);
     assert.deepEqual(logLines(h.ghLog, "releases/latest"), [], "a start with a fresh cache makes no call");

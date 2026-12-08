@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 import { join } from "node:path";
 import {
   DEFAULT_TEST_TIMEOUT_MS,
@@ -171,7 +172,7 @@ test("a stalled call must fail at the line that made it", async () => {
     const r = spawnSync(
       process.execPath,
       [join(ROOT, ".github", "scripts", "domains.mjs"), "run", "--base", "main", "--log", logBase],
-      { cwd: dir, encoding: "utf8", timeout: 30000, env: { ...process.env, SUITE_TEST_TIMEOUT_MS: "3000" } },
+      { cwd: dir, encoding: "utf8", timeout: spawnBackstopMs(), env: { ...process.env, SUITE_TEST_TIMEOUT_MS: "3000" } },
     );
     const elapsedMs = Date.now() - started;
     assert.ok(

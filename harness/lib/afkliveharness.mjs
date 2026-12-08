@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { seedTsx } from "./tsxstub.mjs";
 import { AFK_SH, AFKSYNC, AFKREPORT, AWKLOG, AFKMARK, AFKLOGROTATE, ROOT, STUB_NPX, groupLaunch } from "./afklivestub.mjs";
 import { cpTree } from "./cptree.mjs";
+import { spawnBackstopMs } from "./spawnbackstop.mjs";
 
 function rmFixtureSync(p) {
   try {
@@ -60,7 +61,7 @@ function runGuarded(dir, h) {
       encoding: "utf8",
       cwd: dir,
       env: h.env(),
-      timeout: 120000,
+      timeout: spawnBackstopMs(),
       stdio: ["ignore", outFd, errFd],
     });
   } finally {
