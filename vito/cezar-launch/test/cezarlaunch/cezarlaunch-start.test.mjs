@@ -83,8 +83,8 @@ test("an existing clone is reused and setup still runs", async () => {
 
 test("parseStart needs only the repo; sha, proxy file and grants are overrides", () => {
   assert.deepEqual(parseStart(["r", "--sha", SHA, "--proxy-options", "p.json", "--grant", "A"], { VITO_GRANTS: "B" }), { repo: "r", sha: SHA, proxyFile: "p.json", grants: ["B", "A"], web: false, tailnet: false, embed: undefined });
-  assert.deepEqual(parseStart(["r"], { VITO_CEZAR_SHA: SHA, VITO_PROXY_OPTIONS: "p" }), { repo: "r", sha: SHA, proxyFile: "p", grants: [], web: false, tailnet: false });
-  assert.deepEqual(parseStart(["r"]), { repo: "r", sha: undefined, proxyFile: undefined, grants: [], web: false, tailnet: false });
+  assert.deepEqual(parseStart(["r"], { VITO_CEZAR_SHA: SHA, VITO_PROXY_OPTIONS: "p" }), { repo: "r", sha: SHA, proxyFile: "p", grants: [], web: false, tailnet: false, embed: undefined });
+  assert.deepEqual(parseStart(["r"]), { repo: "r", sha: undefined, proxyFile: undefined, grants: [], web: false, tailnet: false, embed: undefined });
   assert.throws(() => parseStart([]), /usage/);
 });
 
