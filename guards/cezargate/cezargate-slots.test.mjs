@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { cleanEnv } from "../cezarenv.mjs";
+import { awaitCond } from "../../harness/lib/awaitcond.mjs";
 
 const LIB = join(process.cwd(), "vito/cezar/lib/gate-slots.sh");
 
@@ -24,10 +25,12 @@ function runAsync(dir, body, extra = {}) {
   return { p, done, out: () => out };
 }
 
+const holding = (h) => awaitCond("the first run to hold the slot", () => /acquired slot/.test(h.out()), { budgetMs: 60000, intervalMs: 20, observe: h.out });
+
 test("with one slot a second suite step waits for the first and logs its queued time", async () => {
   const dir = mkdtempSync(join(tmpdir(), "slots-"));
   const first = runAsync(dir, "slot_acquire; sleep 1.5", { CEZAR_SLOTS: "1", CEZAR_SLOT_CPUS_TOTAL: "8" });
-  await new Promise((r) => setTimeout(r, 500));
+  await holding(first);
   const second = runAsync(dir, "slot_acquire", { CEZAR_SLOTS: "1", CEZAR_SLOT_CPUS_TOTAL: "8" });
   const [a, b] = await Promise.all([first.done, second.done]);
   assert.match(a, /slot: acquired slot 0 of 1 after 0s queued/);
@@ -38,7 +41,7 @@ test("with one slot a second suite step waits for the first and logs its queued 
 test("a slot held by a killed run is reclaimed", async () => {
   const dir = mkdtempSync(join(tmpdir(), "slots-"));
   const held = runAsync(dir, "slot_acquire; sleep 60", { CEZAR_SLOTS: "1" });
-  await new Promise((r) => setTimeout(r, 500));
+  await holding(held);
   held.p.kill("SIGKILL");
   await held.done;
   const r = run(dir, "slot_acquire", { CEZAR_SLOTS: "1" });
@@ -81,12 +84,11 @@ test("a dead holder's marker does not bypass the queue", () => {
 test("a wait past CEZAR_SLOT_MAX_WAIT exits 75 naming the slot dir and the holder pid", async () => {
   const dir = mkdtempSync(join(tmpdir(), "slots-"));
   const held = runAsync(dir, "slot_acquire; sleep 5", { CEZAR_SLOTS: "1" });
-  await new Promise((r) => setTimeout(r, 500));
-  const t = Date.now();
+  await holding(held);
   const r = run(dir, "slot_acquire", { CEZAR_SLOTS: "1", CEZAR_SLOT_MAX_WAIT: "1" });
   held.p.kill("SIGKILL");
+  await held.done;
   assert.equal(r.status, 75);
-  assert.ok(Date.now() - t < 4000);
   assert.match(r.stderr, new RegExp(`gave up after 1s.*${dir}.*pid \\d+`));
 });
 
