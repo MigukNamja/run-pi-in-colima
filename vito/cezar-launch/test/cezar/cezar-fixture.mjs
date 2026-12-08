@@ -7,6 +7,7 @@ export const SCRIPT = resolve(import.meta.dirname, "..", "..", "cezar.sh");
 
 const LAUNCHER = `#!/usr/bin/env bash
 echo "$@" >> "$STUB/launch.args"
+echo "\${VITO_EMBED-unset}" >> "$STUB/launch.embed"
 echo vito-cezar-r7 > "$STUB/leftover"
 if [ -z "$NO_COCKPIT" ]; then
   echo vito-cezar-r7 > "$STUB/running"
@@ -90,6 +91,8 @@ export function fixture() {
     CEZAR_START_TIMEOUT: "10",
     CEZAR_POLL: "0.1",
     CEZAR_PORT: port,
+    CEZAR_TAILNET: "0",
+    VITO_EMBED: "",
     VITO_CEZAR_TREE: tree,
     CEZAR_STOP_WAIT: "5",
     CEZAR_NET_RETRY_WAIT: "0.05",
