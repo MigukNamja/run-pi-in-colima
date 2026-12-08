@@ -242,6 +242,10 @@ nodes:
     name: Not landable (AFK would park)
     type: end
     status: failed
+  - id: escalated
+    name: A repair that changed nothing while the gate still fails, handed to a human (not a code failure the agent can fix)
+    type: end
+    status: failed
 
 edges:
   - { from: start.next, to: identity }
@@ -316,5 +320,5 @@ edges:
   - { from: fixiters.repeat, to: fix }
   - { from: fixiters.exhausted, to: progress }
   - { from: progress.pass, to: committed }
-  - { from: progress.fail, to: abandoned }
+  - { from: progress.fail, to: escalated }
   - { from: fix.failed, to: abandoned }
