@@ -242,46 +242,47 @@ test("#233 run: the launcher entry never fails — rotate/prune failures degrade
   }
 });
 
+const TAIL_HELD_SCRIPT = [
+  "set -u",
+  "cd logs",
+  "AW=''",
+  "[[ -z \"$(awk -W interactive 'BEGIN{exit 0}' </dev/null 2>&1)\" ]] && AW='-W interactive'",
+  "SB=''",
+  "command -v stdbuf >/dev/null 2>&1 && SB=stdbuf || { command -v gstdbuf >/dev/null 2>&1 && SB=gstdbuf; }",
+  "if [[ -n \"$SB\" ]]; then",
+  "  $SB -o0 tail -F -n +1 -- afk.log 2>&1 | awk $AW '{ print; fflush() }' > tail.out 2>&1 &",
+  "else",
+  "  tail -F -n +1 -- afk.log 2>&1 | awk $AW '{ print; fflush() }' > tail.out 2>&1 &",
+  "fi",
+  "tpid=$!",
+  "sleep 0.4",
+  `source ${JSON.stringify(MODULE)}`,
+  "warn() { printf '%s\\n' \"WARNING: $*\" >&2; }",
+  "afklogrotate_rotate afk.log >/dev/null",
+  "for i in $(seq 1 30); do",
+  '  grep -q "◀ previous run archived" tail.out && break',
+  "  sleep 0.2",
+  "done",
+  'kill "$tpid" 2>/dev/null || true',
+  'tailpid="$(pgrep -P $$ -x tail || true)"',
+  '[[ -z "$tailpid" ]] || kill "$tailpid" 2>/dev/null || true',
+  'tailpid2="$(pgrep -P $$ -x stdbuf || true)"',
+  '[[ -z "$tailpid2" ]] || kill "$tailpid2" 2>/dev/null || true',
+  "wait 2>/dev/null || true",
+  "cat tail.out",
+].join("\n");
+
 test("#233 acceptance: a tail -F held across a rotation shows the pointer line appear, without re-pointing", () => {
   const { dir, logs } = makeDir();
   try {
     writeFileSync(join(logs, "afk.log"), RUN_CONTENT);
-    const script = [
-      "set -u",
-      "cd logs",
-      "AW=''",
-      "[[ -z \"$(awk -W interactive 'BEGIN{exit 0}' </dev/null 2>&1)\" ]] && AW='-W interactive'",
-      "SB=''",
-      "command -v stdbuf >/dev/null 2>&1 && SB=stdbuf || { command -v gstdbuf >/dev/null 2>&1 && SB=gstdbuf; }",
-      "if [[ -n \"$SB\" ]]; then",
-      "  $SB -o0 tail -F -n +1 -- afk.log 2>&1 | awk $AW '{ print; fflush() }' > tail.out 2>&1 &",
-      "else",
-      "  tail -F -n +1 -- afk.log 2>&1 | awk $AW '{ print; fflush() }' > tail.out 2>&1 &",
-      "fi",
-      "tpid=$!",
-      "sleep 0.4",
-      `source ${JSON.stringify(MODULE)}`,
-      "warn() { printf '%s\\n' \"WARNING: $*\" >&2; }",
-      "afklogrotate_rotate afk.log >/dev/null",
-      "for i in $(seq 1 30); do",
-      '  grep -q "◀ previous run archived" tail.out && break',
-      "  sleep 0.2",
-      "done",
-      'kill "$tpid" 2>/dev/null || true',
-      'tailpid="$(pgrep -P $$ -x tail || true)"',
-      '[[ -z "$tailpid" ]] || kill "$tailpid" 2>/dev/null || true',
-      'tailpid2="$(pgrep -P $$ -x stdbuf || true)"',
-      '[[ -z "$tailpid2" ]] || kill "$tailpid2" 2>/dev/null || true',
-      "wait 2>/dev/null || true",
-      "cat tail.out",
-    ].join("\n");
     const outPath = join(dir, "spawn-stdout.txt");
     const errPath = join(dir, "spawn-stderr.txt");
     const outFd = openSync(outPath, "w");
     const errFd = openSync(errPath, "w");
     let r;
     try {
-      r = spawnSync("bash", ["-c", script], { cwd: dir, encoding: "utf8", timeout: 20000, stdio: ["ignore", outFd, errFd] });
+      r = spawnSync("bash", ["-c", TAIL_HELD_SCRIPT], { cwd: dir, encoding: "utf8", timeout: 20000, stdio: ["ignore", outFd, errFd] });
     } finally {
       closeSync(outFd);
       closeSync(errFd);
