@@ -95,3 +95,10 @@ test("the poll spawns no sleep process", () => {
   const r = run(dir, "PATH=/nonexistent; slot_nap", { CEZAR_SLOT_POLL: "0.1" });
   assert.equal(r.status, 0, r.stderr);
 });
+
+test("a missing flock fails fast with a named message instead of waiting out the slot window", () => {
+  const dir = mkdtempSync(join(tmpdir(), "slots-"));
+  const r = run(dir, "command() { [ \"$2\" = flock ] && return 1; builtin command \"$@\"; }; slot_acquire");
+  assert.equal(r.status, 69);
+  assert.match(r.stderr, /slot: flock is not installed/);
+});

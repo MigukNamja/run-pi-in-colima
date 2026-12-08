@@ -78,6 +78,7 @@ slot_acquire() {
     return 0
   fi
   local dir count start now announced=0 max
+  command -v flock >/dev/null 2>&1 || { printf '%s\n' "slot: flock is not installed; install it (macOS: brew install flock) and rerun" >&2; exit 69; }
   max="${CEZAR_SLOT_MAX_WAIT:-3600}"
   dir="$(slot_dir)" || { printf '%s\n' "slot: no writable slot directory; running without admission" >&2; return 0; }
   start="$(date +%s)"

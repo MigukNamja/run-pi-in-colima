@@ -11,7 +11,7 @@
 # failure, not a skip. This file changes no build behaviour; the suite that
 # judges it is guards/depsmanifest.test.mjs.
 
-zanity pin=vito/cezar/lib/tools.list:^zanity\|binary\| source=gh-release assets=x86_64:aaa8388e9e70fac5470439c3e3ee777e0f9f62d49b8dbd08e0a5a9083778532d,aarch64:8b433b7639e9b920a37dc098720845aa6cc2a8163547677c88f6031440e2a8d0 state=checked
+zanity pin=vito/cezar/lib/tools.list:^zanity\|binary\| source=gh-release assets=x86_64:7fb69379953c6075b6a203c70e16b9e311f7a9b710f988ec1e27b32f2bc7736f,aarch64:bacc3d1245c84f9ffb31e7c5661b1f166125660e60746a358e858b8f0dd2694d state=checked
 ripgrep pin=vito/cezar/lib/tools.list:^rg\|release\| source=gh-release assets=x86_64:54268ab4643c00a290a29b0086066d64b3f56236dd805ec64629a86f9bd29fd0,aarch64:374f1886be881e8e8683d7107278f7af1b6017fda75eb97de71f5783f42b0110 state=checked
 fd pin=vito/cezar/lib/tools.list:^fd\|release\| source=gh-release assets=x86_64:7e2d07fa2b8807642aaec67b7e2972a9fbe4db26fcb340a7372392db42b26694,aarch64:63ea52cb31586e6d98efa2f06d73d542f16c7d0c4af0f07b579aaf9714cf907a constraint=!=10.5.1 reason="pi's find tool records that fd release as broken" upstream=sharkdp/fd#2067 recheck=2027-01-07 state=checked
 gitleaks pin=bin/lib/gitleakspin.sh:^GITLEAKS_VERSION= source=gh-release assets=x86_64:551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb,aarch64:e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080 state=checked
