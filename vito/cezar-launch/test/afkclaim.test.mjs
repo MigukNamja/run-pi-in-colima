@@ -73,7 +73,8 @@ test("two simultaneous claims leave exactly one winner", async () => {
   const root = fixture([{ id: "a", status: "running" }, { id: "b", status: "running" }]);
   const start = (id) => new Promise((done) => {
     const env = { ...process.env, CEZ_CLAIM_ROOT: root, CEZ_RUN_ID: id, CEZ_GITHUB_NUMBER: "7", CEZ_GITHUB_REPO: "o/r" };
-    spawn("bash", [claim, "claim"], { env, stdio: "ignore" }).on("close", done);
+    const child = spawn("bash", [claim, "claim"], { env, stdio: "ignore" });
+    child.on("close", done);
   });
   const codes = await Promise.all([start("a"), start("b")]);
   assert.deepEqual(codes.sort(), [0, 1]);
