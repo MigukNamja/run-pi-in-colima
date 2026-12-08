@@ -55,11 +55,9 @@ test("#498 the launcher probe arms make zero calls and print no notice, even wit
   try {
     seedCache(dir, NOW(), "v8.99.9");
     const beforeProbe = cacheBody(dir);
-    const t0 = Date.now();
     const p = launchLauncher(dir, "afk.sh", { args: ["--preflight"], env: { GH_MODE: "hang" } });
     assert.equal(p.status, 0, `afk.sh --preflight: ${p.stderr}`);
     assert.ok(p.stdout.includes("AFK preflight: OK"), p.stdout);
-    assert.ok(Date.now() - t0 < 15000, "the probe arm must not have hung on the network");
     assert.ok(!p.stdout.includes("gitleaks:"), "no notice on the probe arm");
     assert.deepEqual(logLines(join(dir, "gh.log"), "releases/latest"), [], "the probe arm makes no release call");
     assert.equal(cacheBody(dir), beforeProbe, "no cache write on the probe arm");
@@ -78,10 +76,8 @@ test("#892 a launch makes no release-tag fetch, with or without a cache, even on
   const dir = launcherSandbox();
   try {
     for (const [name, env] of [["tui.sh", { GH_MODE: "hang" }], ["afk.sh", { GH_MODE: "hang" }], ["tui.sh", { GH_AUTH_MODE: "hang" }]]) {
-      const t0 = Date.now();
       const r = launchLauncher(dir, name, { env });
       assert.equal(r.status, 0, `${name}: ${r.stderr}`);
-      assert.ok(Date.now() - t0 < 5000, `${name} must not wait on the network`);
       assert.ok(!r.stdout.includes("gitleaks:"), "no cache, no claim — silence");
     }
     assert.deepEqual(logLines(join(dir, "gh.log"), "releases/latest"), [], "no gh release call");

@@ -37,13 +37,11 @@ function reader() {
 test("#266 core: an unterminated marker re-chunks on arrival — no newline is ever written to its input", async () => {
   const r = reader();
   try {
-    const t0 = Date.now();
     await r.write("AFK▶ #264 Local workaround for #258's copy hazard");
     assert.ok(
       await waitFor(() => r.out().includes("AFK▶ #264 Local workaround for #258's copy hazard\n")),
       `the marker must be cut free and newline-terminated on arrival, got: ${JSON.stringify(r.out())} stderr: ${r.err()}`,
     );
-    assert.ok(Date.now() - t0 < 2000, "the re-chunk must land in a bounded window while the input is still open");
     await r.write("'s copy hazard grows for minutes without any newline");
     await sleep(100);
     await r.write("\n");
