@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { startSuiteHeartbeat } from "../suite-heartbeat.mjs";
 import { renderSuiteCommand } from "../suite-guard.mjs";
 import { superviseSuiteChild } from "./child.mjs";
+import { hostPrint } from "./hostprint.mjs";
 import { openSuiteLog } from "./suitelog.mjs";
 
 const VERDICT = join(import.meta.dirname, "..", "suite-log-verdict.sh");
@@ -63,6 +64,7 @@ export async function runCommand(root, name, entry, index, logBase) {
       `# deadline: ${timeoutSecs}s (VERIFY_DOMAIN_TIMEOUT_SECS), drain: ${drainSecs}s (VERIFY_DOMAIN_DRAIN_SECS)`,
       `# progress: hung after ${progressWindowSecs}s with no output and no CPU (CEZAR_DOMAIN_PROGRESS_WINDOW_SECS), hard ceiling ${ceilingSecs}s (CEZAR_DOMAIN_HARD_CEILING_SECS)`,
       `# started: ${new Date(startedAt).toISOString()}`,
+      ...hostPrint(root),
       "",
     ].join("\n") + "\n",
   );
