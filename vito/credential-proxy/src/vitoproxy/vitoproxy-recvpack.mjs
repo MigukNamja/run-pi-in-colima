@@ -76,12 +76,13 @@ async function settle(repo, verdict, held, isAncestor) {
   }
 }
 
-function headVerdict(chunks, size, repo, final, policy) {
+function headVerdict(chunks, size, ctx) {
   if (size > MAX_HEAD) return { refuse: "unparseable push: oversized head" };
-  return verdictOf(Buffer.concat(chunks), repo, final, policy);
+  return verdictOf(Buffer.concat(chunks), ctx.repo, ctx.final, ctx.policy);
 }
 
-export function inspectPush(req, path, onVerdict, isAncestor, policy = POLICY) {
+export function inspectPush(req, path, onVerdict, ...checks) {
+  const [isAncestor, policy = POLICY] = checks;
   const repo = repoOfPath(path);
   const chunks = [];
   let size = 0;
@@ -105,7 +106,7 @@ export function inspectPush(req, path, onVerdict, isAncestor, policy = POLICY) {
     void decide(verdict);
   };
   const step = (final) => {
-    const verdict = headVerdict(chunks, size, repo, final, policy);
+    const verdict = headVerdict(chunks, size, { repo, final, policy });
     if (!verdict) return;
     if (verdict.check?.length > 0 && !final) pending = verdict;
     else finish(verdict);
