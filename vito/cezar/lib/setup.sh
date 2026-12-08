@@ -1,3 +1,10 @@
+npm_cache_env() {
+  local home="${HOME:-/nonexistent}"
+  [ -n "${npm_config_cache:-}" ] && return 0
+  mkdir -p "$home/.npm" 2>/dev/null && [ -w "$home/.npm" ] && return 0
+  mkdir -p "${TMPDIR:-/tmp}/cezar-npm-cache" && export npm_config_cache="${TMPDIR:-/tmp}/cezar-npm-cache"
+}
+
 install_libs() {
   local -a cmd
   local want have out rc=0
@@ -7,6 +14,7 @@ install_libs() {
   if [ -f "$TARGET/node_modules/.package-lock.json" ] && [ "$want" = "$have" ]; then
     return 0
   fi
+  npm_cache_env
   out="$(cd "$TARGET" && "${cmd[@]}" 2>&1)" || rc=$?
   if [ "$rc" -ne 0 ]; then
     printf '%s\n' "install: the library install failed, exit $rc: ${cmd[*]}" >&2
