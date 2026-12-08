@@ -130,8 +130,10 @@ test("flakyRecord writes one ndjson line and survives an unwritable ledger by re
   }
 });
 
+const unshardedTmpdir = () => tmpdir().replace(/\/suite-tmp-[^/]*(\/.*)?$/, "") || "/tmp";
+
 const spawnTestParallel = (dir, env) =>
-  spawnSync(process.execPath, [TEST_PARALLEL, join(dir, "*.test.mjs")], { cwd: dir, encoding: "utf8", timeout: 120000, env: { ...cleanFixtureEnv(), ...env } });
+  spawnSync(process.execPath, [TEST_PARALLEL, join(dir, "*.test.mjs")], { cwd: dir, encoding: "utf8", timeout: 120000, env: { ...cleanFixtureEnv(), TMPDIR: unshardedTmpdir(), ...env } });
 
 test("a file that times out in a shard but passes solo ends FLAKY (exit 7) with the ledger line visible, not red", () => {
   const dir = mkdtempSync(join(tmpdir(), "solo-flaky-"));
@@ -174,5 +176,13 @@ test("a file that fails in the shard and solo stays a failure at exit 1, never F
     assert.doesNotMatch(r.stderr, /flaky: /);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a not ok quoted inside another failure's error block is not a shard result", () => {
+  const tap = `not ok 96 - outer\n  ---\n  location: '/r/real.test.mjs:1:1'\n  error: |-\n    not ok 1 - /r/gone.test.mjs\n      location: '/r/gone.test.mjs:1:1'\n  code: 'x'\n  ...\n`;
+  for (const present of [false, true]) {
+    const found = failingFiles(tap, { exists: (f) => f === "/r/real.test.mjs" || (present && f === "/r/gone.test.mjs") });
+    assert.deepEqual(found, { files: ["/r/real.test.mjs"], unattributed: 0 });
   }
 });

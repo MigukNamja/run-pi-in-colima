@@ -40,6 +40,10 @@ export const SHELL_EXEMPT = new Map([
     "the prefixgroup step the mirror's entry sources; executed by guards/prefixgroupgate.test.mjs against a throwaway repo",
   ],
   [
+    ".github/scripts/verifylocallib/zanity.sh",
+    "the zanity step the mirror's entry sources; executed by .github/scripts/test/verifylocal-zanity.test.mjs against fake binaries",
+  ],
+  [
     ".github/scripts/suite-log-verdict.sh",
     "the suite log verdict the mirror reads; executed by test/suitelogverdict paths across citestjob, domainmap, pushgate and verifylocal",
   ],
