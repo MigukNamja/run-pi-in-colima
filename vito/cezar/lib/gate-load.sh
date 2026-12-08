@@ -45,7 +45,7 @@ infra_event() {
   local log
   log="$(load_run_log)" || return 0
   [ -w "$log" ] || [ -w "$(dirname "$log")" ] || return 0
-  printf '{"type":"%s","step":"%s","attempt":%s,"waited":%s,"ts":"%s"}\n' "$1" "$2" "$3" "${4:-0}" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" >> "$log" 2>/dev/null || true
+  printf '{"type":"%s","step":"%s","attempt":%s,"waited":%s,"ts":"%s"}\n' "$1" "$2" "$3" "${4:-0}" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" >> "$log"
 }
 
 load_contended() {
@@ -132,4 +132,88 @@ gate_infra_abandoned() {
   [ -f "$INFRA_MARKER" ] || { echo "not infra: no infra-abandoned marker, the gate gave up waiting for the load to clear"; return 1; }
   echo "infra-abandoned, not a code failure the repair agent can fix:"
   cat "$INFRA_MARKER"
+}
+
+CAPTURE_DIAG=tmp/capture-diagnosis.txt
+
+capture_tree_rss() {
+  ps -eo pid=,ppid=,rss= 2>/dev/null | awk -v root="$1" '{ kid[$1] = $2; rss[$1] = $3 } END { for (p in kid) { q = p; while (q != "" && q != 0 && q != root) q = kid[q]; if (q == root) sum += rss[p] } print sum + 0 }'
+}
+
+capture_sample_peak() {
+  local pid="$1" out="$2" peak=0 now
+  while kill -0 "$pid" 2>/dev/null; do
+    now="$(capture_tree_rss "$pid")"
+    [ "$now" -le "$peak" ] || { peak="$now"; printf '%s\n' "$peak" > "$out"; }
+    sleep 1
+  done
+  return 0
+}
+
+capture_oom_kills() {
+  awk '$1 == "oom_kill" { print $2; found = 1 } END { exit !found }' "${CEZAR_CGROUP_EVENTS:-/sys/fs/cgroup/memory.events}" 2>/dev/null
+}
+
+capture_run() {
+  local pid sampler rc=0 started="$SECONDS" oom_before oom_after=""
+  mkdir -p tmp
+  rm -f tmp/capture-peak-kb tmp/capture-run.txt
+  oom_before="$(capture_oom_kills)" || oom_before=""
+  "$@" &
+  pid=$!
+  capture_sample_peak "$pid" tmp/capture-peak-kb &
+  sampler=$!
+  wait "$pid" || rc=$?
+  wait "$sampler" 2>/dev/null
+  oom_after="$(capture_oom_kills)" || oom_after=""
+  printf 'rc=%s\nseconds=%s\noom_before=%s\noom_after=%s\n' "$rc" "$((SECONDS - started))" "$oom_before" "$oom_after" > tmp/capture-run.txt
+  return "$rc"
+}
+
+capture_cancelled_titles() {
+  awk '/^ *not ok [0-9]+ - / { t = $0; sub(/^ *not ok [0-9]+ - /, "", t) } /failureType: .(cancelledByParent|testTimeoutFailure|testCancelled)/ { print t }' "$1" | sort -u
+}
+
+capture_timeout_ms() {
+  local timeout_ms="${SUITE_TEST_TIMEOUT_MS:-}"
+  case "$timeout_ms" in ''|0*|*[!0-9]*) timeout_ms=120000 ;; esac
+  printf '%s' "$timeout_ms"
+}
+
+capture_diagnose() {
+  local out="$1" sig rc seconds oom_before oom_after peak signal="none" timeout_ms fired cancelled last tests
+  rc="$(sed -n 's/^rc=//p' tmp/capture-run.txt 2>/dev/null)"; rc="${rc:-unknown}"
+  seconds="$(sed -n 's/^seconds=//p' tmp/capture-run.txt 2>/dev/null)"
+  oom_before="$(sed -n 's/^oom_before=//p' tmp/capture-run.txt 2>/dev/null)"
+  oom_after="$(sed -n 's/^oom_after=//p' tmp/capture-run.txt 2>/dev/null)"
+  case "$rc" in ''|*[!0-9]*) ;; *) [ "$rc" -le 128 ] || signal="$(kill -l "$((rc - 128))" 2>/dev/null || echo "$((rc - 128))")" ;; esac
+  sig="$(awk '/terminated by signal [A-Z0-9]+/ { print $NF; exit }' "$out")"
+  [ -z "$sig" ] || signal="$sig"
+  timeout_ms="$(capture_timeout_ms)"
+  fired="$(awk 'match($0, /test timed out after [0-9]+ms|exceeded [0-9]+s/) { c[substr($0, RSTART, RLENGTH)]++ } END { for (k in c) { printf "%s%dx %s", sep, c[k], k; sep = "," } }' "$out")"
+  [ -n "$fired" ] || fired="none seen in the output"
+  cancelled="$(capture_cancelled_titles "$out" | paste -sd';' -)"
+  [ -n "$cancelled" ] || cancelled="none"
+  last="$(awk '/^ *# Subtest: / { t = $0 } END { sub(/^ *# Subtest: /, "", t); print t }' "$out")"
+  [ -n "$last" ] || last="unavailable (the TAP stream names no started test)"
+  peak="$(cat tmp/capture-peak-kb 2>/dev/null)"
+  [ -n "$peak" ] && peak="${peak}KB" || peak="unavailable (no ps sample)"
+  tests="$(awk '/^# tests [0-9]+$/ { n = $3 } END { print n }' "$out")"
+  {
+    printf 'capture-diagnosis: exit=%s signal=%s duration=%ss tap_summary=%s tests=%s\n' "$rc" "$signal" "${seconds:-unknown}" "$(grep -aqE '^# tests [0-9]+$' "$out" && echo present || echo missing)" "${tests:-unavailable}"
+    printf 'capture-diagnosis: per_test_timeout=%sms timeouts_fired=%s\n' "$timeout_ms" "$fired"
+    printf 'capture-diagnosis: peak_tree_rss=%s oom_kills=%s\n' "$peak" "$( [ -n "$oom_before" ] && [ -n "$oom_after" ] && echo "$((oom_after - oom_before))" || echo 'unavailable (no cgroup memory.events)')"
+    printf 'capture-diagnosis: last_started=%s\n' "$last"
+    printf 'capture-diagnosis: cancelled=%s\n' "$cancelled"
+  } > "$CAPTURE_DIAG"
+  cat "$CAPTURE_DIAG"
+  capture_event "$(paste -sd'|' "$CAPTURE_DIAG")"
+}
+
+capture_event() {
+  local log text="$1"
+  log="$(load_run_log)" || return 0
+  [ -w "$log" ] || [ -w "$(dirname "$log")" ] || return 0
+  text="$(printf '%s' "$text" | sed 's/\\/\\\\/g; s/"/\\"/g')"
+  printf '{"type":"capture-diagnosis","detail":"%s","ts":"%s"}\n' "$text" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" >> "$log"
 }

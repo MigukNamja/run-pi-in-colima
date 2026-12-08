@@ -75,6 +75,7 @@ if (isMain) {
   const env = { ...process.env };
   const rest = (env.NODE_OPTIONS ?? "").replace(NODE_OPTIONS_REPORTER_RE, "").trim();
   env.NODE_OPTIONS = guardNodeOptions(rest);
-  const [code] = await once(spawn(process.execPath, ["--test", deadlineFlag(), ...process.argv.slice(2)], { stdio: "inherit", env }), "close");
+  const [code, signal] = await once(spawn(process.execPath, ["--test", deadlineFlag(), ...process.argv.slice(2)], { stdio: "inherit", env }), "close");
+  if (signal) process.stderr.write(`suite-guard: node --test was terminated by signal ${signal}\n`);
   process.exit(code ?? 1);
 }
