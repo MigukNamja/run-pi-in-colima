@@ -15,4 +15,4 @@ rg|release|16.0.0|16.0.0|BurntSushi/ripgrep|ripgrep-{v}-{arch}-unknown-linux-mus
 fd|release|10.5.2|v10.5.2|sharkdp/fd|fd-v{v}-{arch}-unknown-linux-musl.tar.gz|fd-v{v}-{arch}-unknown-linux-musl/fd|7e2d07fa2b8807642aaec67b7e2972a9fbe4db26fcb340a7372392db42b26694|63ea52cb31586e6d98efa2f06d73d542f16c7d0c4af0f07b579aaf9714cf907a|-
 gitleaks|custom|GITLEAKS_VERSION|-|-|-|-|-|-|version
 repowise|custom|RW_VERSION|-|-|-|-|-|-|-
-zanity|binary|0.7.22|v0.7.22|benomahony/zanity|zanity-linux-{arch}|-|aaa8388e9e70fac5470439c3e3ee777e0f9f62d49b8dbd08e0a5a9083778532d|8b433b7639e9b920a37dc098720845aa6cc2a8163547677c88f6031440e2a8d0|-
+zanity|binary|0.7.31|v0.7.31|benomahony/zanity|zanity-linux-{arch}|-|7fb69379953c6075b6a203c70e16b9e311f7a9b710f988ec1e27b32f2bc7736f|bacc3d1245c84f9ffb31e7c5661b1f166125660e60746a358e858b8f0dd2694d|-
