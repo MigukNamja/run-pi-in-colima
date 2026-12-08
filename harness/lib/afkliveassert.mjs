@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { spawnSync, execSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { LOGPATH } from "./afklivestub.mjs";
 
@@ -8,8 +8,9 @@ export function keptCapture(dir) {
   const tmp = join(dir, "tmp");
   if (!existsSync(tmp)) return null;
   const hits = [];
-  for (const e of execSync(`find ${JSON.stringify(tmp)} -maxdepth 2 -name capture`, { encoding: "utf8" }).trim().split("\n")) {
-    if (e) hits.push(e);
+  for (const e of readdirSync(tmp, { withFileTypes: true })) {
+    if (e.name === "capture") hits.push(join(tmp, e.name));
+    else if (e.isDirectory() && existsSync(join(tmp, e.name, "capture"))) hits.push(join(tmp, e.name, "capture"));
   }
   return hits.length === 1 ? readFileSync(hits[0], "utf8") : null;
 }
