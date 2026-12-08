@@ -14,7 +14,7 @@
     ".gitleaks.toml",
     ".complexity-baseline.json", ".complexity-echelons.json",
     ".filelength-baseline.json", ".prefixgroup-baseline.json",
-    ".functionlength-baseline.json", ".repowise/health-rules.json",
+    ".functionlength-baseline.json", ".zanity-baseline.json", ".repowise/health-rules.json",
     ".githooks/",
     ".github/"
   ],
