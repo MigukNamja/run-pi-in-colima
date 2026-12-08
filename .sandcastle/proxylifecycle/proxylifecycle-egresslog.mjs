@@ -134,12 +134,13 @@ export function runEgressLogProbe({ runDocker, network, image, logPath, log }) {
   assert(network.length > 0, "the probe runs in a named network");
   assert(image.length > 0, "the probe runs from a named image");
   const out = String(runDocker(["run", "--rm", "--network", network, "--entrypoint", "bash", image, "-c", egressProbeScript()]));
+  const readable = /^direct (reachable|blocked)/m.test(out) && /^via-proxy/m.test(out);
   const direct = /^direct reachable/m.test(out) ? "reachable" : "blocked";
   const connected = /^via-proxy HTTP\/1\.[01] 200/m.test(out);
   const logged = connected && hasLoggedProbe(logPath);
   log(`AFK egress: direct-dial ${direct} (expected blocked)`);
   log(`AFK egress: via-proxy ${connected ? "connected" : "no tunnel"}, logged ${logged ? "yes" : "no"}`);
-  const verdict = { ok: direct === "blocked" && (!connected || logged), direct, connected, logged };
+  const verdict = { ok: readable && direct === "blocked" && (!connected || logged), readable, direct, connected, logged };
   assert(["reachable", "blocked"].includes(verdict.direct), "the direct dial resolves to exactly one of the two verdicts");
   assert(!verdict.logged || verdict.connected, "a logged tunnel implies a connected tunnel");
   return verdict;
@@ -171,5 +172,6 @@ export async function proveEgressLog(runDocker, opts, egress, network, teardown,
   const { ok } = verdict;
   if (ok) return;
   await teardown();
+  if (!verdict.readable) throw new ProxyConfigError("the egress log probe failed: the probe produced no readable output, so neither blocking nor logging was proved");
   throw new ProxyConfigError("the egress log probe failed: a direct dial skipped the proxy or a proxied connection was not logged — the egress lines above name which");
 }
