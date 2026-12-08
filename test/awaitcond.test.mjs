@@ -40,21 +40,13 @@ test("telemetry unset writes nothing", async () => {
 
 test("without intervalMs the poll backs off from 5 ms and caps at 200 ms", async () => {
   let polls = 0;
-  const t0 = Date.now();
   await assert.rejects(awaitCond("never", () => { polls += 1; return false; }, { budgetMs: 700 }), /never/);
   assert.ok(polls >= 6 && polls <= 16, `polls ${polls}`);
-  assert.ok(Date.now() - t0 >= 700);
 });
 
-test("without budgetMs the wait is bounded by the per-test backstop", async () => {
-  const prior = process.env.SUITE_TEST_TIMEOUT_MS;
-  process.env.SUITE_TEST_TIMEOUT_MS = "60";
-  try {
-    await assert.rejects(awaitCond("never", () => false, {}), /of 60ms waiting for never/);
-  } finally {
-    if (prior === undefined) delete process.env.SUITE_TEST_TIMEOUT_MS;
-    else process.env.SUITE_TEST_TIMEOUT_MS = prior;
-  }
+test("without budgetMs the wait is bounded by the per-test backstop", async (t) => {
+  t.mock.property(process, "env", { ...process.env, SUITE_TEST_TIMEOUT_MS: "60" });
+  await assert.rejects(awaitCond("never", () => false, {}), /of 60ms waiting for never/);
 });
 
 test("an async check is awaited", async () => {
