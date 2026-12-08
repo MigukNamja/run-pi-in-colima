@@ -339,6 +339,14 @@ disable = ["filesystem-in-test", "process-in-test"]
 [paths."afk-run/src/freeidsscope.mjs"]
 disable = ["dead-symbol"]
 
+# #1484: the suite-heartbeat suite is an end-to-end pin of real behaviour — it spawns the real
+# test-parallel and domains runners, writes fixture trees under tmpdir, sets the heartbeat and
+# deadline env knobs the runners read, and bounds wall-clock durations of kills and drains — so
+# the isolation rules cannot hold without making it pin nothing. Scoped to this one file; the
+# rest of the tree keeps every rule on.
+[paths.".github/scripts/test/suiteheartbeat.test.mjs"]
+disable = ["filesystem-in-test", "nondeterministic-test", "shared-state-in-test", "wide-scope", "wall-clock-duration", "sleep-in-test", "eager-test", "long-test", "process-in-test", "dead-symbol"]
+
 [paths."afk-run/test/diffcov/diffcov.test.mjs"]
 disable = ["filesystem-in-test", "process-in-test", "long-file"]
 
