@@ -4,6 +4,7 @@ import { githubConfigLines } from "./proxylifecycle-github.mjs";
 import { npmConfigLines } from "./proxylifecycle-npm.mjs";
 
 const ALLOWED_POST_PATHS = ["/v1/chat/completions", "/v1/completions", "/v1/messages"];
+const ALLOWED_POST_PATHS_LOCAL = ["/v1/embeddings"];
 const ALLOWED_GET_PATHS = ["/v1/models"];
 const ALLOWED_GET_PATHS_LOCAL = ["/health", "/props"];
 
@@ -65,6 +66,7 @@ function listenerPlan(name, entry, keys) {
     tls,
     upstreamPort: upstream.port || (tls ? "443" : "80"),
     hostHeaderValue: upstream.port ? `${upstream.hostname}:${upstream.port}` : upstream.hostname,
+    postPaths: isLocalUpstream(entry.upstream) ? [...ALLOWED_POST_PATHS, ...ALLOWED_POST_PATHS_LOCAL] : ALLOWED_POST_PATHS,
     getPaths: isLocalUpstream(entry.upstream) ? [...ALLOWED_GET_PATHS, ...ALLOWED_GET_PATHS_LOCAL] : ALLOWED_GET_PATHS,
     apiKeyEnv: listenerAuth(name, entry, keys),
   };
@@ -112,7 +114,7 @@ function renderListenerLines(plan) {
     "  http-request normalize-uri path-strip-dotdot full",
     "  http-request deny deny_status 403 if { path_reg -i (%2f|%5c) }",
     "  http-request deny deny_status 403 if !METH_POST !METH_GET",
-    `  http-request deny deny_status 403 if METH_POST ${ALLOWED_POST_PATHS.map((p) => `!{ path_reg ^${p}$ }`).join(" ")}`,
+    `  http-request deny deny_status 403 if METH_POST ${plan.postPaths.map((p) => `!{ path_reg ^${p}$ }`).join(" ")}`,
     `  http-request deny deny_status 403 if METH_GET ${plan.getPaths.map((p) => `!{ path_reg ^${p}$ }`).join(" ")}`,
     "  http-request del-header X-Forwarded- -m beg",
     "  http-request del-header Forwarded",

@@ -63,6 +63,9 @@ test("haproxyConfig: keyed vs keyless and local vs remote listeners", () => {
   assert.ok(splash.includes("http-request del-header Authorization"));
   assert.ok(splash.includes("http-request del-header x-api-key"));
   assert.ok(!splash.includes("set-header Authorization"));
+  assert.ok(splash.includes("!{ path_reg ^/v1/embeddings$ }"), "a local upstream admits POST /v1/embeddings for zanity's semantic server");
+  assert.ok(blocks.p_kapitsa.includes("!{ path_reg ^/v1/embeddings$ }"));
+  for (const remote of ["p_greenpt", "p_tensorx"]) assert.ok(!blocks[remote].includes("embeddings"), `${remote} is a remote keyed upstream and never admits embeddings`);
   assert.ok(!/^#|^\s+#/m.test(cfg), "generated config must be comment-free");
   const defaults = cfg.split("\n\n").find((b) => b.startsWith("defaults"));
   assert.ok(defaults.includes("timeout client 10m") && defaults.includes("timeout server 10m") && defaults.includes("timeout connect 10s"));

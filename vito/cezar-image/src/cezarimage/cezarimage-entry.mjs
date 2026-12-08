@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { startForwarder as realForwarder } from "./cezarimage-forward.mjs";
+import { startEmbedForward, startForwarder as realForwarder } from "./cezarimage-forward.mjs";
 import { COCKPIT_ENTRY, COCKPIT_FLAGS, CezarImageError, EXPORT_ENV, HOSTED_MARKER_ENV, KEY_ENV_PATTERN, REFUSED_ENV } from "./cezarimage-shared.mjs";
 
 export function checkEnv({ env }) {
@@ -13,22 +13,24 @@ export function checkEnv({ env }) {
   return env[EXPORT_ENV];
 }
 
-export function startCockpit({ argv, env, launch = spawn, forward = realForwarder }) {
+export function startImageCockpit({ argv, env, launch = spawn, forward = realForwarder, embedForward = startEmbedForward }) {
   checkEnv({ env });
   const { CEZ_REMOTE: _remote, ...rest } = env;
   const child = launch("node", [COCKPIT_ENTRY, "serve", ...argv, ...COCKPIT_FLAGS], { stdio: "inherit", env: env[HOSTED_MARKER_ENV] === "1" ? env : rest });
   const forwarding = forward();
-  return { child, forwarding };
+  const embedForwarding = embedForward({ env });
+  return { child, forwarding, embedForwarding };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   try {
-    const { child, forwarding } = startCockpit({ argv: process.argv.slice(2), env: process.env });
+    const { child, forwarding, embedForwarding } = startImageCockpit({ argv: process.argv.slice(2), env: process.env });
     forwarding.catch((err) => {
       process.stderr.write(`forwarder failed: ${err.message}\n`);
       child.kill();
       process.exit(1);
     });
+    embedForwarding?.catch((err) => process.stderr.write(`embeddings forwarder unavailable: ${err.message}\n`));
     child.on("exit", (code) => process.exit(code ?? 1));
   } catch (err) {
     if (!(err instanceof CezarImageError)) throw err;
