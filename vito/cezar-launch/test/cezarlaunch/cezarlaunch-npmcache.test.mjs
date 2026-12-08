@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -29,4 +29,12 @@ test("a writable HOME keeps npm's default cache", () => {
   const r = run(mkdtempSync(join(tmpdir(), "cezar-home-")));
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /cache=unset/);
+});
+
+test("an existing HOME that is not writable also gets the temp npm cache", { skip: process.getuid?.() === 0 }, () => {
+  const home = mkdtempSync(join(tmpdir(), "cezar-rohome-"));
+  chmodSync(home, 0o555);
+  const r = run(home);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /cache=\S+cezar-npm-cache/);
 });
