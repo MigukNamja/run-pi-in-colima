@@ -16,8 +16,6 @@ import {
 test("#260 pick failure: queue state is unknowable → the invocation stops non-zero with the diagnosis", async () => {
   const h = fixture();
   try {
-    const gh = fakeGh({ issues: [] });
-    gh.calls;
     const breaking = async (args) => {
       if (args[0] === "issue" && args[1] === "list") throw new Error("gh: api flake");
       return fakeGh({})(args);
