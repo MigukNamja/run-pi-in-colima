@@ -53,12 +53,14 @@ export function treeCpuTicks(rootPid, procs = readProcs()) {
   return members.length ? members.reduce((n, p) => n + p.ticks, 0) : null;
 }
 
+const isTestFile = (a) => a.endsWith(".test.mjs");
+
 export function testFilesIn(members) {
   const files = [];
   for (const p of members) {
     try {
       const args = readFileSync(`/proc/${p.pid}/cmdline`, "utf8").split("\0");
-      args.filter((a) => a.endsWith(".test.mjs")).forEach((a) => files.push(a));
+      args.filter(isTestFile).forEach((a) => files.push(a));
     } catch {
       continue;
     }
