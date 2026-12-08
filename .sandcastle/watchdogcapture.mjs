@@ -58,7 +58,9 @@ function optionsWithLine(watch, execOptions) {
       watch.line();
       try {
         execOptions.onLine(line);
-      } catch {}
+      } catch (e) {
+        watch.lineError = bounded(e?.message ?? e, 300);
+      }
     },
   };
 }
