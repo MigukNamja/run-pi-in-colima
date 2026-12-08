@@ -40,7 +40,6 @@ function readStoreDoc(file) {
     throw new ProxyConfigError(`${file} is not a version-1 provider store — re-derive it with bin/migrate-proxy-stage1.sh`);
   }
   if (Object.keys(doc.providers).length === 0) throw new ProxyConfigError(`${file} declares zero providers`);
-  assert(isVersion1StoreDoc(doc), `a surviving store document is a version-1 store with a providers object (got ${JSON.stringify(doc)})`);
   assert(Object.keys(doc.providers).length > 0, `a surviving store declares at least one provider (got ${Object.keys(doc.providers).length})`);
   return doc;
 }
@@ -77,22 +76,22 @@ function refuseProviderLocalFlag(file, name, entry) {
 
 function refuseProviderApiKeyEnv(file, name, entry) {
   assert(typeof file === "string" && file.length > 0, `the apiKeyEnv refusal names a non-empty file path (got ${JSON.stringify(file)})`);
+  assert(typeof entry === "object" && entry !== null, `the apiKeyEnv refusal reads an entry object (got ${JSON.stringify(entry)})`);
   if (entry.apiKeyEnv === undefined || entry.apiKeyEnv === null) return;
   if (typeof entry.apiKeyEnv !== "string" || !ENV_NAME_RE.test(entry.apiKeyEnv)) {
     throw new ProxyConfigError(`${file}: provider '${name}' apiKeyEnv must be a NAME-shaped env identifier or null (got ${JSON.stringify(entry.apiKeyEnv)}) — it becomes a \${NAME} placeholder in the generated config and an --env-file variable name`);
   }
-  assert(typeof entry.apiKeyEnv === "string" && ENV_NAME_RE.test(entry.apiKeyEnv), `a surviving apiKeyEnv is a NAME-shaped identifier (got ${JSON.stringify(entry.apiKeyEnv)})`);
 }
 
 const IPV4_RE = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 
 function refuseProviderResolveTo(file, name, entry) {
   assert(typeof file === "string" && file.length > 0, `the resolveTo refusal names a non-empty file path (got ${JSON.stringify(file)})`);
+  assert(typeof entry === "object" && entry !== null, `the resolveTo refusal reads an entry object (got ${JSON.stringify(entry)})`);
   if (entry.resolveTo === undefined || entry.resolveTo === null) return;
   if (typeof entry.resolveTo !== "string" || !IPV4_RE.test(entry.resolveTo)) {
     throw new ProxyConfigError(`${file}: provider '${name}' resolveTo must be an IPv4 address or null (got ${JSON.stringify(entry.resolveTo)}) — it pins the upstream hostname to that address inside the sidecar (docker --add-host)`);
   }
-  assert(typeof entry.resolveTo === "string" && IPV4_RE.test(entry.resolveTo), `a surviving resolveTo is an IPv4 address (got ${JSON.stringify(entry.resolveTo)})`);
 }
 
 function refuseProviderShape(file, name, entry) {
