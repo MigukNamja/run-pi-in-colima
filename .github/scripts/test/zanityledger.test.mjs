@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, chmodSync, rmSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, realpathSync, chmodSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { createServer } from "node:http";
@@ -81,6 +81,35 @@ test("an answering server with a broken store fails instead of skipping", async 
     const out = await gateAsync(r, { ZANITY_BIN: fakeZanity(r.dir, { status: 74 }) });
     assert.equal(out.status, 1);
     assert.match(out.stderr, /model re-run failed/);
+  });
+});
+
+test("an unset ZANITY_STORE defaults to a writable path under the repo tmp", async () => {
+  await withServer(async (urls) => {
+    const r = makeRepo(null, null, { urls });
+    const seen = join(r.dir, "seen.txt");
+    const bin = join(r.dir, "storeprobe.mjs");
+    writeFileSync(bin, `#!/usr/bin/env node\nimport { writeFileSync, existsSync } from "node:fs";\nimport { dirname } from "node:path";\nconst s = process.env.ZANITY_STORE;\nwriteFileSync(${JSON.stringify(seen)}, s + "\\n" + existsSync(dirname(s)));\nprocess.stdout.write("[]");\n`);
+    chmodSync(bin, 0o755);
+    const env = { ZANITY_BIN: bin };
+    const out = await gateAsync(r, { ...env, ZANITY_STORE: "" });
+    assert.equal(out.status, 0);
+    const [store, exists] = readFileSync(seen, "utf8").split("\n");
+    assert.ok(store.startsWith(join(realpathSync(r.dir), "tmp")), store);
+    assert.equal(exists, "true");
+  });
+});
+
+test("an explicit ZANITY_STORE is kept", async () => {
+  await withServer(async (urls) => {
+    const r = makeRepo(null, null, { urls });
+    const seen = join(r.dir, "seen.txt");
+    const bin = join(r.dir, "storeprobe.mjs");
+    writeFileSync(bin, `#!/usr/bin/env node\nimport { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(seen)}, process.env.ZANITY_STORE);\nprocess.stdout.write("[]");\n`);
+    chmodSync(bin, 0o755);
+    const out = await gateAsync(r, { ZANITY_BIN: bin, ZANITY_STORE: "/tmp/mine.db" });
+    assert.equal(out.status, 0);
+    assert.equal(readFileSync(seen, "utf8"), "/tmp/mine.db");
   });
 });
 
