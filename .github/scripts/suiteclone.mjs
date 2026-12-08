@@ -6,8 +6,18 @@ const LINKED = ["node_modules", "vito/front-end/node_modules"];
 
 export const IN_CLONE_ENV = "SUITE_IN_CLONE";
 
+const REPO_LOCATION = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_PREFIX", "GIT_NAMESPACE", "GIT_QUARANTINE_PATH"];
+
+export function withoutRepoLocation(env = process.env) {
+  const out = { ...env };
+  for (const k of REPO_LOCATION) delete out[k];
+  return out;
+}
+
+const git = (args, opts = {}) => spawnSync("git", args, { ...opts, env: withoutRepoLocation() });
+
 export function isRepoRoot(dir) {
-  const r = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd: dir, encoding: "utf8" });
+  const r = git(["rev-parse", "--show-toplevel"], { cwd: dir, encoding: "utf8" });
   if (r.status !== 0) return false;
   try {
     return realpathSync(r.stdout.trim()) === realpathSync(dir);
@@ -17,14 +27,14 @@ export function isRepoRoot(dir) {
 }
 
 function listed(root, flag) {
-  const r = spawnSync("git", ["ls-files", "-z", flag, "--exclude-standard"], { cwd: root, encoding: "utf8" });
+  const r = git(["ls-files", "-z", flag, "--exclude-standard"], { cwd: root, encoding: "utf8" });
   return r.status === 0 ? r.stdout.split("\0").filter(Boolean) : [];
 }
 
 const HEAD_DIFF = ["diff", "--no-ext-diff", "--no-renames", "-z", "--name-status", "HEAD"];
 
 function changedAgainstHead(root) {
-  const r = spawnSync("git", HEAD_DIFF, { cwd: root, encoding: "utf8" });
+  const r = git(HEAD_DIFF, { cwd: root, encoding: "utf8" });
   const kept = [];
   const gone = [];
   if (r.status !== 0) return { kept, gone };
@@ -49,18 +59,18 @@ export function createSuiteClone(root) {
   const parent = join(root, "tmp");
   mkdirSync(parent, { recursive: true });
   const dir = mkdtempSync(join(parent, "suite-clone-"));
-  let r = spawnSync("git", ["clone", "-q", "--local", root, dir], { encoding: "utf8" });
+  let r = git(["clone", "-q", "--local", root, dir], { encoding: "utf8" });
   if (r.status !== 0) {
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
-    r = spawnSync("git", ["clone", "-q", "--no-hardlinks", root, dir], { encoding: "utf8" });
+    r = git(["clone", "-q", "--no-hardlinks", root, dir], { encoding: "utf8" });
   }
   if (r.status !== 0) {
     rmSync(dir, { recursive: true, force: true });
     throw new Error(`suite clone failed: ${(r.stderr || "").trim()}`);
   }
-  const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).stdout.trim();
-  const co = spawnSync("git", ["checkout", "-q", "--detach", head], { cwd: dir, encoding: "utf8" });
+  const head = git(["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).stdout.trim();
+  const co = git(["checkout", "-q", "--detach", head], { cwd: dir, encoding: "utf8" });
   if (co.status !== 0) {
     rmSync(dir, { recursive: true, force: true });
     throw new Error(`suite clone checkout failed: ${(co.stderr || "").trim()}`);
@@ -102,7 +112,7 @@ export function runInClone(root, argv) {
   sweepStaleClones(root);
   const dir = createSuiteClone(root);
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, argv, { cwd: dir, stdio: "inherit", env: { CEZAR_FLAKY_LEDGER: join(root, "tmp", "flaky-ledger.ndjson"), ...process.env, [IN_CLONE_ENV]: "1" } });
+    const child = spawn(process.execPath, argv, { cwd: dir, stdio: "inherit", env: { CEZAR_FLAKY_LEDGER: join(root, "tmp", "flaky-ledger.ndjson"), ...withoutRepoLocation(), [IN_CLONE_ENV]: "1" } });
     const forward = (sig) => () => child.kill(sig);
     const handlers = { SIGINT: forward("SIGINT"), SIGTERM: forward("SIGTERM"), SIGHUP: forward("SIGHUP") };
     for (const [sig, h] of Object.entries(handlers)) process.on(sig, h);
