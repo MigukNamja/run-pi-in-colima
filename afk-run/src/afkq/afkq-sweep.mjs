@@ -1,3 +1,4 @@
+import { strict as assert } from "node:assert";
 import { STAGING_BRANCH } from "../afksync.mjs";
 import { gitOut, gitStatus, stagingAhead } from "../afkgit.mjs";
 import { findOpenMergeBlockedBugs, isAgentActionable, mergeBlockedFailures, mergeBlockedRefs, mergeBlockedTips } from "../afkbugbody.mjs";
@@ -8,12 +9,19 @@ export const UNOBSERVED = Symbol("unobserved");
 export const CLOSE_ERROR = Symbol("close-error");
 
 export function stagingCommitsAfterSession(root) {
-  if (!stagingTip(root)) return null;
-  return gitOut(["rev-list", "--count", `HEAD..${STAGING_BRANCH}`], root) ?? UNOBSERVED;
+  assert(typeof root === "string" && root.length > 0, `the staging commit count needs a repo path, got ${typeof root} "${root}"`);
+  const tip = stagingTip(root);
+  if (!tip) return null;
+  const count = gitOut(["rev-list", "--count", `HEAD..${STAGING_BRANCH}`], root);
+  assert(count === null || typeof count === "string", `the staging rev-list answered ${typeof count}; gitOut gives a string or null`);
+  return count ?? UNOBSERVED;
 }
 
 export function stagingTip(root) {
-  return gitOut(["rev-parse", "--verify", "--quiet", STAGING_BRANCH], root);
+  assert(typeof root === "string" && root.length > 0, `the staging tip read needs a repo path, got ${typeof root} "${root}"`);
+  const tip = gitOut(["rev-parse", "--verify", "--quiet", STAGING_BRANCH], root);
+  assert(tip === null || typeof tip === "string", `the staging rev-parse answered ${typeof tip}; gitOut gives a string or null`);
+  return tip;
 }
 
 export const REPAIR_RUNBOOK = [
@@ -30,37 +38,48 @@ export const REPAIR_RUNBOOK = [
 ].join("\n");
 
 export function tipIsAncestor(tip, root) {
+  assert(typeof tip === "string" && tip.length > 0, `the ancestry check needs a commit sha, got ${typeof tip} "${tip}"`);
+  assert(typeof root === "string" && root.length > 0, `the ancestry check needs a repo path, got ${typeof root} "${root}"`);
   return gitStatus(["merge-base", "--is-ancestor", tip, "HEAD"], root) === 0;
 }
 
 export function stagingVanished(st) {
+  assert(st !== null && typeof st === "object", `the vanished check needs the staging state, got ${st}`);
+  assert(typeof st.exists === "boolean" && typeof st.count === "number", `the staging state carries exists=${st.exists} and count=${st.count}`);
   return !st.exists || st.count === 0;
 }
 
 export function allRefsClosed(states) {
-  return states.length > 0 && states.every((s) => s === "CLOSED");
+  assert(Array.isArray(states), `the closure check needs the ref states array, got ${typeof states}`);
+  assert(states.every((st) => typeof st === "string"), `the ref states are gh issue-state strings, got one that is a ${typeof states.find((st) => typeof st !== "string")}`);
+  return states.length > 0 && states.every((st) => st === "CLOSED");
+}
+
+function landedTip(tips, facts) {
+  assert(Array.isArray(tips), `the tip scan needs the recorded tips array, got ${typeof tips}`);
+  assert(typeof facts.ancestor === "function", `the tip scan needs the sweep's git facts, ancestor is ${typeof facts.ancestor}`);
+  return tips.find((tip) => facts.ancestor(tip)) ?? null;
 }
 
 export async function closeMergedTipBug({ gh, bug, tips, facts, errOut }) {
-  for (const tip of tips) {
-    if (!facts.ancestor(tip)) continue;
-    const landing = facts.landing();
-    const comment =
-      `Landed on main in ${landing}: recorded stranded tip ${tip.slice(0, 7)} is now an ancestor of the host branch — the merge-blocked bug closes (the launcher's sweep, #267). ` +
-      `Staging cleanup is the boundary's own (\`git branch -d\` after a landing; stale-but-merged tips are cleaned at the next startup).`;
-    try {
-      await gh(["issue", "close", String(bug.number), "--comment", comment]);
-      return bug.number;
-    } catch (e) {
-      errOut.write(`AFK queue: closing the merge-blocked bug #${bug.number} failed — ${e?.message ?? e}; it stays open and retries at the next startup/pre-pick.\n`);
-      return CLOSE_ERROR;
-    }
-    return null;
+  const tip = landedTip(tips, facts);
+  assert(tip === null || typeof tip === "string", `the tip scan answered ${typeof tip}; a recorded tip is a sha string or nothing`);
+  assert(typeof gh === "function" && typeof errOut.write === "function", `the tip close needs a gh (${typeof gh}) and an errOut writer (${typeof errOut.write})`);
+  if (tip === null) return null;
+  try {
+    await gh(["issue", "close", String(bug.number), "--comment",
+      `Landed on main in ${facts.landing()}: recorded stranded tip ${tip.slice(0, 7)} is now an ancestor of the host branch — the merge-blocked bug closes (the launcher's sweep, #267). ` +
+        `Staging cleanup is the boundary's own (\`git branch -d\` after a landing; stale-but-merged tips are cleaned at the next startup).`]);
+    return bug.number;
+  } catch (e) {
+    errOut.write(`AFK queue: closing the merge-blocked bug #${bug.number} failed — ${e?.message ?? e}; it stays open and retries at the next startup/pre-pick.\n`);
+    return CLOSE_ERROR;
   }
-  return null;
 }
 
 export async function closeDrainedRefsBug({ gh, bug, refs, facts, errOut }) {
+  assert(Array.isArray(refs), `the drained check needs the recorded refs array, got ${typeof refs}`);
+  assert(typeof gh === "function" && typeof errOut.write === "function", `the refs close needs a gh (${typeof gh}) and an errOut writer (${typeof errOut.write})`);
   if (refs.length === 0) return null;
   const st = facts.staging();
   if (!stagingVanished(st)) return null;
@@ -77,10 +96,11 @@ export async function closeDrainedRefsBug({ gh, bug, refs, facts, errOut }) {
 }
 
 export function sweepGitFacts(root) {
+  assert(typeof root === "string" && root.length > 0, `the sweep's git facts need a repo path, got ${typeof root} "${root}"`);
   let landingSha = null;
   let stagingState = null;
   const ancestors = new Map();
-  return {
+  const facts = {
     landing: () => {
       if (landingSha === null) landingSha = (gitOut(["rev-parse", "--short", "HEAD"], root) ?? "HEAD").slice(0, 7);
       return landingSha;
@@ -94,17 +114,23 @@ export function sweepGitFacts(root) {
       return ancestors.get(tip);
     },
   };
+  assert(typeof facts.landing === "function" && typeof facts.ancestor === "function", `the sweep's git facts must answer landing (${typeof facts.landing}) and ancestor (${typeof facts.ancestor}), the two the close paths call`);
+  return facts;
 }
 
 export async function sweepOneMergeBlockedBug(gh, bug, facts, errOut) {
+  assert(typeof gh === "function", `the per-bug sweep needs a gh, got ${typeof gh}`);
   const tips = mergeBlockedTips(bug.body);
   const refs = mergeBlockedRefs(bug.body);
+  assert(Array.isArray(tips) && Array.isArray(refs), `the bug body parses to tips (${typeof tips}) and refs (${typeof refs})`);
   const merged = await closeMergedTipBug({ gh, bug, tips, facts, errOut });
   if (merged != null) return merged;
   return closeDrainedRefsBug({ gh, bug, refs, facts, errOut });
 }
 
 export async function escalateMergeBlockedBug(gh, bug, errOut) {
+  assert(typeof gh === "function", `the escalation needs a gh, got ${typeof gh}`);
+  assert(typeof errOut.write === "function", `the escalation needs an errOut writer, got ${typeof errOut.write}`);
   if (mergeBlockedFailures(bug.body) < 2 || !isAgentActionable(bug)) return;
   try {
     await gh(["issue", "edit", String(bug.number), "--add-label", "ready-for-human", "--remove-label", "ready-for-agent"]);
@@ -116,6 +142,8 @@ export async function escalateMergeBlockedBug(gh, bug, errOut) {
 }
 
 export async function sweepMergeBlockedBugs({ gh, root, errOut }) {
+  assert(typeof root === "string" && root.length > 0, `the merge-blocked sweep needs a repo path, got ${typeof root} "${root}"`);
+  assert(typeof gh === "function", `the merge-blocked sweep needs a gh, got ${typeof gh}`);
   let bugs = [];
   try {
     bugs = await findOpenMergeBlockedBugs(gh);
