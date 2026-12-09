@@ -1,8 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
+import { resolve } from "node:path";
 import { LADDER_SRC, harness, isRelease, reportsFor } from "./herdrladder-fixture.mjs";
 import { armSignalPolicy } from "../src/herdr/herdr-signalpolicy.mjs";
+
+const SIGNALPOLICY_SRC = resolve(import.meta.dirname, "..", "src", "herdr", "herdr-signalpolicy.mjs");
 
 const mod = await import(LADDER_SRC);
 
@@ -101,4 +105,17 @@ test("#1410 a SIGTERM trap stops the ladder without a report after it", async (t
     await settle();
     assert.equal(h.events.filter((e) => isRelease(e, mod.FALLBACK_SOURCE)).length, 1, "no release after the trap fired once");
   });
+});
+
+test("#1745 ensureStderrSink reopens a closed fd 2 onto /dev/null so a trapped signal exits by code, never SIGABRT", () => {
+  const script = [
+    `import { closeSync, fstatSync, writeSync } from "node:fs";`,
+    `import { ensureStderrSink } from ${JSON.stringify(SIGNALPOLICY_SRC)};`,
+    `closeSync(2);`,
+    `ensureStderrSink();`,
+    `fstatSync(2);`,
+    `writeSync(2, "test\\n");`,
+  ].join("\n");
+  const child = spawnSync("node", ["--input-type=module", "-e", script], { encoding: "utf8" });
+  assert.equal(child.status, 0, `the child must exit 0 after ensureStderrSink reopens fd 2 (got status ${child.status})`);
 });

@@ -350,6 +350,20 @@ disable = ["dead-symbol"]
 # this one file.
 [paths."afk-run/src/afklock.mjs"]
 disable = ["swallowed-error", "process-exit", "wide-scope"]
+
+# #1745: signalpolicy.mjs is kept as byte-identical copies across domains (pinned by the #1410
+# hash test, afk-run/src owns the definition), so ensureStderrSink must carry the same name and
+# body in every copy — cross-copy duplicate-name and structural-twins are inherent to that design,
+# and its fstat/open handlers are best-effort: a failed /dev/null reopen must not change the exit
+# code the trap owes the supervisor. Settled for these files; the rest of the tree keeps the rules on.
+[paths."afk-run/src/signalpolicy.mjs"]
+disable = ["duplicate-name", "structural-twins", "swallowed-error"]
+
+[paths."credential-proxy/src/proxylifecycle/proxylifecycle-signalpolicy.mjs"]
+disable = ["duplicate-name", "structural-twins", "swallowed-error"]
+
+[paths."herdr/src/herdr/herdr-signalpolicy.mjs"]
+disable = ["duplicate-name", "structural-twins", "swallowed-error"]
 # #1484: the suite-heartbeat suite is an end-to-end pin of real behaviour — it spawns the real
 # test-parallel and domains runners, writes fixture trees under tmpdir, sets the heartbeat and
 # deadline env knobs the runners read, and bounds wall-clock durations of kills and drains — so

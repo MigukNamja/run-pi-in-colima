@@ -1,3 +1,5 @@
+import { closeSync, fstatSync, openSync } from "node:fs";
+
 const NO_RERAISE = "none";
 const PER_SIGNAL = "per-signal";
 
@@ -24,10 +26,25 @@ export function armSignalPolicy(policy) {
 
 function exitAfter(code, { deferred, results, target }) {
   if (!deferred) {
+    ensureStderrSink();
     target.exit(code);
     return;
   }
-  Promise.all(results).catch(() => {}).finally(() => target.exit(code));
+  Promise.all(results).catch(() => {}).finally(() => {
+    ensureStderrSink();
+    target.exit(code);
+  });
+}
+
+export function ensureStderrSink() {
+  try {
+    fstatSync(2);
+    return;
+  } catch {}
+  try {
+    const fd = openSync("/dev/null", "w");
+    if (fd !== 2) closeSync(fd);
+  } catch {}
 }
 
 function raiseAfter(sig, eventSig, { reraise, target }) {
