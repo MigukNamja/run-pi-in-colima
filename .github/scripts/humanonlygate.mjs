@@ -42,12 +42,14 @@ function declaredPaths(parsed) {
   const seen = new Set();
   const paths = [];
   for (const entry of parsed.paths) {
-    if (typeof entry?.path !== "string" || entry.path.length === 0 || typeof entry?.reason !== "string" || entry.reason.length === 0) {
+    const path = entry?.path;
+    const reason = entry?.reason;
+    if (typeof path !== "string" || path === "" || typeof reason !== "string" || reason === "") {
       failUndecided(`${DATA} carries an entry without a path or without a reason — the set declares the why per path`);
     }
-    if (seen.has(entry.path)) failUndecided(`${DATA} names ${entry.path} twice`);
-    seen.add(entry.path);
-    paths.push(entry.path);
+    if (seen.has(path)) failUndecided(`${DATA} names ${path} twice`);
+    seen.add(path);
+    paths.push(path);
   }
   return paths;
 }
