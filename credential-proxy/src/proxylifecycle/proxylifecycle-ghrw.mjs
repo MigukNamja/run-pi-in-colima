@@ -132,6 +132,7 @@ function networksOf(runDocker, container) {
 }
 
 export function assertGhRwMembership(runDocker, container, expected) {
+  assert(typeof container === "string" && container.length > 0, "the membership check names a container");
   assert(Array.isArray(expected) && expected.length > 0, "the membership check expects at least one network");
   const got = networksOf(runDocker, container);
   const want = [...expected].sort();
