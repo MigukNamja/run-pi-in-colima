@@ -103,7 +103,7 @@ function existingTicket(opts, root, repo, marker) {
   const found = searchIssues(opts, root, repo, `repo:${repo} type:issue "${MARKER}" in:body`);
   if (!found.ok) return { known: false, broken: true };
   const hits = found.items.filter((i) => String(i.body ?? "").includes(`${MARKER} ${marker}`));
-  const hit = hits.find((i) => i.state === "OPEN") ?? hits[hits.length - 1];
+  const hit = hits.find((i) => String(i.state).toUpperCase() === "OPEN") ?? hits[hits.length - 1];
   return hit ? { known: true, number: String(hit.number) } : { known: false, broken: false };
 }
 

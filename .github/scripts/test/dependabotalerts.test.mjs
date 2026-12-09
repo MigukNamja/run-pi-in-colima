@@ -52,7 +52,7 @@ if (args[0] === "api") {
     const wanted = (query.match(/"(dependabot-alerts: [^"]+)"/) || [])[1];
     const all = JSON.parse(fs.readFileSync(process.env.DEPENDABOT_TICKETS, "utf8"));
     const matched = wanted ? all.filter((i) => String(i.body ?? "").includes(wanted)) : all;
-    process.stdout.write(JSON.stringify([openOnly ? matched.filter((i) => i.state === "OPEN") : matched]) + "\\n");
+    process.stdout.write(JSON.stringify([(openOnly ? matched.filter((i) => i.state === "OPEN") : matched).map((i) => ({ ...i, state: i.state.toLowerCase() }))]) + "\\n");
     process.exit(0);
   }
   if (url.includes("dependabot/alerts")) {
@@ -247,6 +247,19 @@ test("#1403: a closed ticket whose alert returned is reopened, never filed a sec
     assert.equal(r.status, 0, r.verdict);
     assert.deepEqual(acts(gh, "reopen").map((c) => c.at(-1)), ["42"], "the closed ticket comes back");
     assert.equal(acts(gh, "create").length, 0, "and no second ticket is filed for the same alert");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#1693: an open standing ticket is preferred over a closed one carrying the same marker", () => {
+  const dir = mkdtempSync(join(tmpdir(), "dependabot-"));
+  try {
+    const gh = ghStub(dir, { alerts: [alert(7)], tickets: [ticket(40, "7:CVE-2026-0001", "OPEN"), ticket(42, "7:CVE-2026-0001", "CLOSED")], record: join(dir, "both.jsonl") });
+    const r = run(dir, gh);
+    assert.equal(r.status, 0, r.verdict);
+    assert.equal(acts(gh, "reopen").length, 0, "the open ticket is the live one, nothing is reopened");
+    assert.equal(acts(gh, "create").length, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
