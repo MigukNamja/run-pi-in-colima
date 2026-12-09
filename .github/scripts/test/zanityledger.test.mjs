@@ -127,6 +127,28 @@ test("a removal is accepted when the function is gone", () => {
   assert.equal(gate(r).status, 0);
 });
 
+test("a removal is refused when the unit is still in the file as a default export", () => {
+  const r = makeRepo([ENTRY], [], { urls: deadUrls });
+  writeFileSync(join(r.dir, "a.py"), "export default function f() {\n  return 1;\n}\n");
+  const out = gate(r);
+  assert.equal(out.status, 1);
+  assert.match(out.stderr, /vague-error at a\.py in f/);
+});
+
+test("a removal is refused when the unit is still in the file in a form the locator cannot parse", () => {
+  const r = makeRepo([ENTRY], [], { urls: deadUrls });
+  writeFileSync(join(r.dir, "a.py"), "f = make(\n  1)\n");
+  const out = gate(r);
+  assert.equal(out.status, 1);
+  assert.match(out.stderr, /could not be located/);
+});
+
+test("a removal is accepted when a default-export unit is gone", () => {
+  const r = makeRepo([ENTRY], [], { urls: deadUrls });
+  writeFileSync(join(r.dir, "a.py"), "export default function g() {\n  return 1;\n}\n");
+  assert.equal(gate(r).status, 0);
+});
+
 test("a removal is accepted when the server is up and the rule no longer fires", async () => {
   await withServer(async (urls) => {
     const r = makeRepo([ENTRY], [], { urls });
