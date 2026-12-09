@@ -70,14 +70,14 @@ test("no host skills directory means no skills mount, and one overlapping a forb
   assert.throws(() => skillsMounts({ home: "/Users/m", isDir: () => true, real: (p) => (p.endsWith(".agents/skills") ? "/Users/m/.cezar/secrets" : p) }), /overlaps/);
 });
 
-test("the cockpit's /tmp is a 256m tmpfs", () => {
+test("the cockpit's /tmp is a 1g tmpfs", () => {
   const args = createArgs({ name: "n", tag: "t", network: "net", proxyEnv: {}, caMount: "/tmp/ca:/ca:ro", dataMounts: [] });
-  assert.equal(args[args.indexOf("--tmpfs") + 1], "/tmp:mode=1777,size=256m");
+  assert.equal(args[args.indexOf("--tmpfs") + 1], "/tmp:mode=1777,size=1g");
 });
 
-test("agent scratch is a tmpfs over the state mount, off virtiofs", () => {
+test("scratch is a tmpfs over /state/tmp, off virtiofs", () => {
   const args = createArgs({ name: "n", tag: "t", network: "net", proxyEnv: {}, caMount: "/tmp/ca:/ca:ro", dataMounts: [] });
-  assert.ok(args.includes("/state/tmp/agent:exec,mode=0700,uid=10001,size=8g"));
+  assert.ok(args.includes("/state/tmp:exec,mode=0700,uid=10001,size=16g"));
 });
 
 test("the repos volume is ~/.cezar/repos at /repos, rw, created on demand", () => {
