@@ -53,8 +53,8 @@ test("#644, #653, #657: package.json's gate script, the hook's re-run line and G
   assert.match(src, /RERUN="npm run verify -- --strict"/, "the hook seeds the re-run command it hands a blocked pusher");
   assert.match(
     src,
-    /for step in "\$\{GATE_STEPS\[@\]\}"; do\n  RERUN="\$RERUN --only \$step"\ndone/,
-    "the re-run command is derived from GATE_STEPS — a step list that grows must grow the re-run line with it",
+    /for step in "\$\{GATE_STEPS\[@\]\}"; do\n(.*\n)*?  RUN_STEPS\+=\("\$step"\)\ndone\n(.*\n)*?for step in "\$\{RUN_STEPS\[@\]\}"; do\n  ONLY\+=\(--only "\$step"\)\n  RERUN="\$RERUN --only \$step"\ndone/,
+    "the re-run command is derived from GATE_STEPS through RUN_STEPS — a step list that grows must grow the re-run line with it",
   );
   assert.match(src, /echo "    \$RERUN"/, "the blocked pusher is shown the command the hook ran");
   assert.match(src, /VERIFY_BASE=/, "the hook pins one merge base for every step that reads a base");
