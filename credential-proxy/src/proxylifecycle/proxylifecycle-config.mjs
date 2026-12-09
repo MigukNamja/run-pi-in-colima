@@ -4,7 +4,7 @@ import { githubConfigLines } from "./proxylifecycle-github.mjs";
 import { npmConfigLines } from "./proxylifecycle-npm.mjs";
 
 const ALLOWED_POST_PATHS = ["/v1/chat/completions", "/v1/completions", "/v1/messages"];
-const ALLOWED_POST_PATHS_LOCAL = ["/v1/embeddings"];
+const ALLOWED_POST_PATHS_LOCAL = ["/v1/embeddings", "/v1/systemone"];
 const ALLOWED_GET_PATHS = ["/v1/models"];
 const ALLOWED_GET_PATHS_LOCAL = ["/health", "/props"];
 

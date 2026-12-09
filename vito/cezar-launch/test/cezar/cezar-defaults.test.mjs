@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fixture } from "./cezar-fixture.mjs";
 
 const embed = (f) => readFileSync(join(f.dir, "launch.embed"), "utf8").replace(/\n$/, "");
+const systemOne = (f) => readFileSync(join(f.dir, "launch.systemone"), "utf8").replace(/\n$/, "");
 
 test("start hands the launcher VITO_EMBED=host.docker.internal:8080 when the variable is unset", () => {
   const f = fixture();
@@ -20,6 +21,16 @@ test("an explicit VITO_EMBED wins and an empty one turns the route off", () => {
   f.run("stop");
   assert.equal(f.run("start", { VITO_EMBED: "" }).status, 0);
   assert.equal(embed(f).split("\n").pop(), "");
+  f.cleanup();
+});
+
+test("start hands the launcher VITO_SYSTEMONE=host.docker.internal:8009 when the variable is unset, and an empty one turns the route off", () => {
+  const f = fixture();
+  assert.equal(f.run("start", { VITO_SYSTEMONE: undefined }).status, 0);
+  assert.equal(systemOne(f), "host.docker.internal:8009");
+  f.run("stop");
+  assert.equal(f.run("start", { VITO_SYSTEMONE: "" }).status, 0);
+  assert.equal(systemOne(f).split("\n").pop(), "");
   f.cleanup();
 });
 

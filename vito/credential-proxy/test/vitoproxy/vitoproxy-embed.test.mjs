@@ -10,6 +10,7 @@ import { renderHandoff } from "../../src/vitoproxy/vitoproxy-handoff.mjs";
 import { parseGrants } from "../../src/vitoproxy/vitoproxy-policy.mjs";
 import { parseEmbedTarget, EMBED_MAX_BYTES } from "../../src/vitoproxy/vitoproxy-embed.mjs";
 import { startProxy } from "../../src/vitoproxy/vitoproxy-lifecycle.mjs";
+import { send } from "./vitoproxy-routesend.mjs";
 
 const grants = parseGrants([{ name: "T", value: "v", hosts: ["api.one.test"], header: "x-a" }]);
 const closers = [];
@@ -33,16 +34,6 @@ async function rig() {
   const log = () => readFileSync(join(logDir, LOG_FILE), "utf8").trim().split("\n").map((l) => JSON.parse(l));
   return { port: server.embedRoute.address().port, seen, log };
 }
-
-const send = ({ port }, method, path, { headers = {}, body = "" } = {}) => new Promise((resolve, reject) => {
-  const req = http.request({ host: "127.0.0.1", port, method, path, headers: { ...(method === "POST" ? { "content-length": Buffer.byteLength(body) } : {}), ...headers } }, (res) => {
-    let out = "";
-    res.on("data", (c) => { out += c; });
-    res.on("end", () => resolve({ status: res.statusCode, body: out }));
-  });
-  req.on("error", reject);
-  req.end(body);
-});
 
 test("the embed target parses host:port only", () => {
   assert.deepEqual(parseEmbedTarget("host.docker.internal:8080"), { host: "host.docker.internal", port: 8080 });
