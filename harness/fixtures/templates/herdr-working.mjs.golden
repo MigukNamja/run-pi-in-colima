@@ -5,7 +5,7 @@ import { dirname, join, resolve } from "node:path";
 export const QUIET_MS = 8000;
 
 export function sessionsDir(fromUrl = import.meta.url) {
-  return resolve(dirname(fileURLToPath(fromUrl)), "pi-sessions");
+  return resolve(dirname(fileURLToPath(fromUrl)), "..", "pi-sessions");
 }
 
 export function newestSessionMtimeMs(dir) {
