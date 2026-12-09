@@ -1,8 +1,15 @@
+import { strict as assert } from "node:assert";
 import { readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 
+const CAPTURE_SUBPATH = join(".sandcastle", "logs", "coverage-capture");
+const INFO_SUFFIX_RE = /\.info$/;
+
 export function coverageCaptureDir(root) {
-  return join(root, ".sandcastle", "logs", "coverage-capture");
+  assert(typeof root === "string" && root !== "", `the capture directory was asked under root ${JSON.stringify(root)}; it names the judged tree`);
+  const dir = join(root, CAPTURE_SUBPATH);
+  assert(dir === join(root, CAPTURE_SUBPATH) && dir.endsWith("coverage-capture"), `coverageCaptureDir resolved ${JSON.stringify(root)} to ${JSON.stringify(dir)}; it is the capture directory beneath the root`);
+  return dir;
 }
 
 /**
@@ -13,15 +20,23 @@ export function coverageCaptureDir(root) {
  */
 
 export function coverageCapturePaths(root, tree) {
-  return {
-    dir: coverageCaptureDir(root),
-    lcov: join(coverageCaptureDir(root), `${tree}.info`),
-    record: join(coverageCaptureDir(root), `${tree}.json`),
+  assert(typeof root === "string" && root !== "", `the capture paths were asked under root ${JSON.stringify(root)}; it names the judged tree`);
+  assert(typeof tree === "string" && tree !== "", `the capture paths were asked for tree ${JSON.stringify(tree)}; the capture is keyed by the judged tree oid`);
+  const dir = coverageCaptureDir(root);
+  const paths = {
+    dir,
+    lcov: join(dir, `${tree}.info`),
+    record: join(dir, `${tree}.json`),
   };
+  assert(paths.dir === dir && paths.lcov === join(dir, `${tree}.info`) && paths.record === join(dir, `${tree}.json`), `the capture paths named ${JSON.stringify(paths)}; the lcov and the record sit beside the capture dir keyed by the tree`);
+  return paths;
 }
 
 export function coverageCaptureFailRefusal({ gate, phase, tail, why = null, kind = "suite" }) {
-  return {
+  assert(typeof phase === "string" && phase !== "", `the capture refusal was built for phase ${JSON.stringify(phase)}; it names the gate step whose capture failed`);
+  assert(typeof tail === "string", `the capture refusal carries tail ${JSON.stringify(tail)}; the captured output rides the refusal as text`);
+  assert(kind === "suite" || kind === "capture", `the capture refusal was built as kind ${JSON.stringify(kind)}; the refusal is a suite failure or a converter refusal`);
+  const refusal = {
     kind,
     repair:
       `the whole-tree gate's coverage capture (${phase}) did not produce a usable basis for the #654 changed-line gate — ` +
@@ -31,14 +46,26 @@ export function coverageCaptureFailRefusal({ gate, phase, tail, why = null, kind
     mergeErr: tail,
     detail: `${why ?? "coverage capture failed"}${gate ? ` (bound ${gate.timeoutSecs}s per step)` : ""}`.trim(),
   };
+  assert(refusal.mergeErr === tail && refusal.kind === kind, `the built refusal echoes ${JSON.stringify(refusal.mergeErr)} / ${JSON.stringify(refusal.kind)} instead of the ${JSON.stringify(tail)} / ${JSON.stringify(kind)} it was handed`);
+  return refusal;
 }
 
 export const COVERAGE_CAPTURE_KEEP = 4;
 
 export function pruneCoverageCapturesBestEffort(dir, keepTree) {
+  assert(typeof dir === "string" && dir !== "", `the capture prune was asked over dir ${JSON.stringify(dir)}; it is the tree's coverage-capture directory`);
+  assert(typeof keepTree === "string" && keepTree !== "", `the capture prune was told to keep tree ${JSON.stringify(keepTree)}; the judged tree's capture always survives`);
+  const pruned = prune(dir, keepTree);
+  assert(pruned === undefined, `the best-effort prune of ${JSON.stringify(dir)} answered ${JSON.stringify(pruned)}; it prunes, swallows or says nothing`);
+  return pruned;
+}
+
+function prune(dir, keepTree) {
+  assert(typeof dir === "string" && dir !== "", `the prune body walks dir ${JSON.stringify(dir)}; it is the coverage-capture directory`);
+  assert(typeof keepTree === "string" && keepTree !== "", `the prune body spares ${JSON.stringify(keepTree)}; the judged tree's capture is never pruned`);
   try {
     const infos = readdirSync(dir).filter((f) => f.endsWith(".info"));
-    if (infos.length <= COVERAGE_CAPTURE_KEEP + 1) return;
+    if (infos.length <= COVERAGE_CAPTURE_KEEP + 1) return undefined;
     const keep = new Set([`${keepTree}.info`]);
     for (const { f } of infos
       .map((f) => ({ f, m: statSync(join(dir, f)).mtimeMs }))
@@ -49,10 +76,11 @@ export function pruneCoverageCapturesBestEffort(dir, keepTree) {
     for (const f of infos) {
       if (keep.has(f)) continue;
       rmSync(join(dir, f), { force: true });
-      rmSync(join(dir, `${f.slice(0, -".info".length)}.json`), { force: true });
+      rmSync(join(dir, `${f.replace(INFO_SUFFIX_RE, "")}.json`), { force: true });
     }
+    return undefined;
   } catch {
-    return;
+    return undefined;
   }
 }
 

@@ -46,6 +46,29 @@ test("#654 the capture directory keeps the four newest captures plus the judged 
   }
 });
 
+test("#654 the prune removes each pruned capture's .json record beside its .info", () => {
+  const dir = nonRepoDir("covprunejson-");
+  try {
+    const keepTree = "k".repeat(40);
+    for (let i = 0; i < 5; i++) {
+      const oid = String(i).padStart(40, "0");
+      const when = new Date(2026, 0, 1, 0, 0, i);
+      writeFileSync(join(dir, `${oid}.info`), "");
+      writeFileSync(join(dir, `${oid}.json`), "{}");
+      utimesSync(join(dir, `${oid}.info`), when, when);
+    }
+    writeFileSync(join(dir, `${keepTree}.info`), "");
+    writeFileSync(join(dir, `${keepTree}.json`), "{}");
+    pruneCoverageCapturesBestEffort(dir, keepTree);
+    const left = readdirSync(dir).sort();
+    const newest = [2, 3, 4].map((i) => String(i).padStart(40, "0"));
+    const expected = newest.flatMap((oid) => [`${oid}.info`, `${oid}.json`]).concat([`${keepTree}.info`, `${keepTree}.json`]).sort();
+    assert.deepEqual(left, expected, `the four newest trees plus the judged tree survive, each with its .json record: ${left.join(", ")}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("#654 pruning is best-effort: an unreadable capture directory is left alone", () => {
   const dir = nonRepoDir("covprune2-");
   try {
