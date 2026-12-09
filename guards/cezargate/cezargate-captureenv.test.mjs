@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -102,4 +102,14 @@ test("coverage-capture tolerates a complete run whose only failures are in the b
   writeFileSync(join(root, "tmp/suite-baseline.txt"), "not ok 1 - old\n");
   const r = capture(root, { CEZAR_GATE_TMP: mkdtempSync(join(tmpdir(), "cezargate-capscratch-")) });
   assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test("coverage-capture removes the scratch directory it chose, on a green run and on a failed one", () => {
+  for (const [guard, status] of [[CAP_FIXTURE_TAP(""), 0], ["process.exit(1);\n", 1]]) {
+    const root = verdictFixture(guard, "exit 0\n");
+    const state = mkdtempSync(join(tmpdir(), "cezargate-state-"));
+    const r = capture(root, { CEZAR_GATE_STATE_TMP: state, CEZAR_GATE_MIN_KB: "1", HOME: "", XDG_CACHE_HOME: "", TMPDIR: "" });
+    assert.equal(r.status, status, r.stdout + r.stderr);
+    assert.deepEqual(readdirSync(join(state, "cezar-gate")), [], `a capture that exits ${status} left its scratch behind`);
+  }
 });
