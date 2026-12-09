@@ -19,7 +19,6 @@
     "docs/agents/git-env.md",
     "docs/agents/host-profile.md",
     "docs/agents/issue-tracker.md",
-    "docs/agents/task-triage.md",
     "docs/agents/prefill.md",
     "docs/agents/triage-labels.md",
     "docs/architecture/563-native-dependency-observation-note.md",
