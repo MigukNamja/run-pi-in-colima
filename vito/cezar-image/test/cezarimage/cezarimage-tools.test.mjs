@@ -90,7 +90,7 @@ const PIN_OF = {
   release: (r) => r.version,
   binary: (r) => r.version,
   custom: (r) => pins[r.version],
-  external: (r) => pins.PI_CLI_PKG.slice(pins.PI_CLI_PKG.lastIndexOf("@") + 1),
+  external: (r) => pins[r.version].slice(pins[r.version].lastIndexOf("@") + 1),
 };
 
 const VERSION_ECHO = {
@@ -100,6 +100,7 @@ const VERSION_ECHO = {
   repowise: (v) => `repowise, version ${v}`,
   zanity: (v) => `zanity ${v}`,
   pi: (v) => v,
+  "md2html": (v) => `markdown ${v}`,
 };
 
 test("the census reads the pin as one whole field of every row's version output, and nothing longer", () => {

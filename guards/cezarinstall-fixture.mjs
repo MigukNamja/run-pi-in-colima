@@ -22,6 +22,7 @@ export const PINS = {
   gitleaks: /^GITLEAKS_VERSION=(\S+)$/m.exec(read("bin/lib/gitleakspin.sh"))[1],
   repowise: /^ARG RW_VERSION=(\S+)$/m.exec(read("bin/lib/slice/tpl/Dockerfile.afk.tpl"))[1],
   rg: /^rg\|release\|([^|]+)\|/m.exec(read("vito/cezar/lib/tools.list"))[1],
+  markdown: /^MARKDOWN_VERSION=(\S+)$/m.exec(read("bin/lib/markdownpin.sh"))[1],
   zanity: /^zanity\|binary\|([^|]+)\|/m.exec(read("vito/cezar/lib/tools.list"))[1],
   fd: /^fd\|release\|([^|]+)\|/m.exec(read("vito/cezar/lib/tools.list"))[1],
   node: /^FROM node:(\d+)/m.exec(read("bin/lib/slice/tpl/Dockerfile.afk.tpl"))[1],
@@ -57,6 +58,7 @@ export function makeFixture() {
   stub(bin, "fd", `echo "fd ${PINS.fd}"`);
   stub(bin, "zanity", `echo "zanity ${PINS.zanity}"`);
   stub(bin, "pi", 'echo "0.0.0"');
+  stub(bin, "md2html", `echo "markdown ${PINS.markdown}"`);
   stub(bin, "dpkg-query", 'echo "install ok installed"');
   stub(bin, "jq", 'echo "jq-0"');
   stub(bin, "npm", `mkdir -p node_modules; echo '{}' > node_modules/.package-lock.json`);

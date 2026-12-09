@@ -43,6 +43,7 @@
     "launchd": 10,
     "launcherlib": 60,
     "launchers": 50,
+    "markdownpin": 0,
     "markers": 10,
     "migrate-proxy-stage1": 70,
     "modelindex": 20,

@@ -14,6 +14,7 @@ export const contextCopies = () => [
   ["vito/cezar/lib/tools.sh", "image/lib/tools.sh"],
   ["vito/cezar/lib/release.sh", "image/lib/release.sh"],
   ["vito/cezar/lib/tools.list", "image/lib/tools.list"],
+  ["vito/cezar/md2html.sh", "image/md2html.sh"],
 ];
 
 export function prepareContext({ tree, sha, git, run, makeDir = () => mkdtempSync(join(tmpdir(), "cezarimage-")) }) {

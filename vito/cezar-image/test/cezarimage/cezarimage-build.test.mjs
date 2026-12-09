@@ -14,6 +14,7 @@ const PINS = {
   GITLEAKS_SHA256_ARM64: "b".repeat(64),
   RW_VERSION: "9.9.9",
   NPM_VERSION: "12.2.3",
+  MARKDOWN_VERSION: "3.10.2",
 };
 
 function fakes({ head = SHA, porcelain = "" } = {}) {

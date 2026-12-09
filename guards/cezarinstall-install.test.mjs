@@ -84,7 +84,7 @@ function imageRun(fx, env = {}) {
   const clean = { ...process.env };
   return spawnSync("/bin/bash", [IMAGE_INSTALL], {
     encoding: "utf8",
-    env: { ...clean, PATH: isolatedPath(fx), CEZAR_BIN_DIR: fx.bin, GITLEAKS_VERSION: PINS.gitleaks, GITLEAKS_SHA256_X64: "0".repeat(64), GITLEAKS_SHA256_ARM64: "0".repeat(64), RW_VERSION: PINS.repowise, PI_CLI_PKG: "pkg@0.0.0", ...env },
+    env: { ...clean, PATH: isolatedPath(fx), CEZAR_BIN_DIR: fx.bin, GITLEAKS_VERSION: PINS.gitleaks, GITLEAKS_SHA256_X64: "0".repeat(64), GITLEAKS_SHA256_ARM64: "0".repeat(64), RW_VERSION: PINS.repowise, MARKDOWN_VERSION: PINS.markdown, PI_CLI_PKG: "pkg@0.0.0", ...env },
   });
 }
 

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CezarImageError } from "./cezarimage-shared.mjs";
 
-export const PIN_NAMES = ["PI_CLI_PKG", "WEB_ACCESS_PKG", "GITLEAKS_VERSION", "GITLEAKS_SHA256_X64", "GITLEAKS_SHA256_ARM64", "RW_VERSION", "NPM_VERSION"];
+export const PIN_NAMES = ["PI_CLI_PKG", "WEB_ACCESS_PKG", "GITLEAKS_VERSION", "GITLEAKS_SHA256_X64", "GITLEAKS_SHA256_ARM64", "RW_VERSION", "NPM_VERSION", "MARKDOWN_VERSION"];
 
 export const TOOL_COLUMNS = ["name", "kind", "version", "tag", "repo", "asset", "binpath", "sha_x64", "sha_arm64", "check"];
 
@@ -12,6 +12,7 @@ const READ_SCRIPT = [
   ". bin/lib/repowisepin.sh",
   ". bin/lib/image/pimirror.sh",
   ". bin/lib/npmpin.sh",
+  ". bin/lib/markdownpin.sh",
   'printf "PI_CLI_PKG=%s\\n" "$(pimirror_cli_pkg 2>/dev/null)"',
   'printf "WEB_ACCESS_PKG=pi-web-access@%s\\n" "$(pimirror_pkg_version pi-web-access | grep . || echo 0.48.0)"',
   'printf "GITLEAKS_VERSION=%s\\n" "$GITLEAKS_VERSION"',
@@ -19,6 +20,7 @@ const READ_SCRIPT = [
   'printf "GITLEAKS_SHA256_ARM64=%s\\n" "$GITLEAKS_SHA256_ARM64"',
   'printf "RW_VERSION=%s\\n" "$(repowise_pin)"',
   'printf "NPM_VERSION=%s\\n" "$NPM_VERSION"',
+  'printf "MARKDOWN_VERSION=%s\\n" "$MARKDOWN_VERSION"',
 ].join("\n");
 
 export function parsePins(text) {
@@ -40,8 +42,11 @@ export function requirePins(pins) {
   if (!/^pi-web-access@\d+\.\d+\.\d+$/.test(pins.WEB_ACCESS_PKG)) {
     throw new CezarImageError(`refusing to build: WEB_ACCESS_PKG must pin a version, got ${JSON.stringify(pins.WEB_ACCESS_PKG)}`);
   }
-  if (!/^\d+\.\d+\.\d+$/.test(pins.NPM_VERSION)) {
-    throw new CezarImageError(`refusing to build: NPM_VERSION must be MAJOR.MINOR.PATCH, got ${JSON.stringify(pins.NPM_VERSION)}`);
+  for (const name of ["NPM_VERSION", "MARKDOWN_VERSION"]) {
+    const pin = pins[name];
+    if (!/^\d+\.\d+\.\d+$/.test(pin)) {
+      throw new CezarImageError(`refusing to build: ${name} must be MAJOR.MINOR.PATCH, got ${JSON.stringify(pin)}`);
+    }
   }
   return pins;
 }

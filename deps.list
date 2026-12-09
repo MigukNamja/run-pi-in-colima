@@ -21,6 +21,7 @@ uv pin=bin/lib/slice/tpl/Dockerfile.tpl:astral-sh/uv source=gh-release state=che
 chrome-headless-shell pin=bin/lib/slice/tpl/Dockerfile.tpl:CHROME_VERSION= source=unchecked assets=x86_64:77a6442fd3c8acd3bef9e1067fc26f5ef464277d22f0e8cb58dc3e4077a3e458,aarch64:e1262e9f4f244c441dcb54aa0e9abe4cf7b266ab02dc666fd975bd55aba9b3dc state=checked
 repowise pin=bin/lib/slice/tpl/Dockerfile.afk.tpl:RW_VERSION= source=unchecked state=checked
 npm pin=bin/lib/npmpin.sh:^NPM_VERSION= source=npm-latest state=checked
+python-markdown pin=bin/lib/markdownpin.sh:^MARKDOWN_VERSION= source=unchecked state=declared-uncheckable reason="a PyPI pin for the md2html venv in the cezar image; PyPI is unreachable from the sandbox by design (#1403)"
 @earendil-works/pi-coding-agent pin=bin/lib/image/pimirrorlib/pkg.sh:pimirror_cli_pkg source=npm-latest state=declared-uncheckable reason="PI_CLI_PKG is computed from the host's installed pi at render time, so the repo holds no version literal to compare"
 pi-web-access pin=vito/cezar-image/src/cezarimage/cezarimage-pins.mjs:WEB_ACCESS_PKG=pi-web-access@ source=npm-latest state=checked
 @shuhaowu/pi-tps-report pin=.sandcastle/.pi/agent/settings.json:npm:@shuhaowu/pi-tps-report@ source=npm-latest state=checked
