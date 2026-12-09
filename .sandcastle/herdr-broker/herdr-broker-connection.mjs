@@ -27,14 +27,14 @@ function handleChunk(ctx, client, state, chunk) {
     overflow(ctx, client);
     return;
   }
-  state.buf += chunk.toString();
-  let nl;
-  while ((nl = state.buf.indexOf("\n")) >= 0) {
-    const line = state.buf.slice(0, nl);
-    state.buf = state.buf.slice(nl + 1);
-    if (!line.trim()) continue;
-    if (!dispatch(ctx, client, state, line)) return;
+  const parts = (state.buf + chunk.toString()).split("\n");
+  const last = parts.length - 1;
+  let i = 0;
+  while (i < last) {
+    const line = parts[i++];
+    if (line.trim() && !dispatch(ctx, client, state, line)) break;
   }
+  state.buf = parts.slice(i).join("\n");
 }
 
 function onConnection(ctx, client) {
