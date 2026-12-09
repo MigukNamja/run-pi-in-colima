@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture, fakeGh, fakeRun, pickNext, runQ } from "./afkqueue-helpers.mjs";
-import { revokeStaged, stageTicket } from "../../src/afkpick.mjs";
+import { revokeStaged, stageTicket, pickVerdict } from "../../src/afkpick.mjs";
 
 const issues = [{ number: 1, title: "base" }, { number: 2, title: "child" }, { number: 3, title: "grandchild" }];
 const tracker = () => fakeGh({
@@ -76,4 +76,23 @@ test("#822: the loop reads parked refs from earlier nights at startup — their 
   } finally {
     h.cleanup();
   }
+});
+
+test("#1646: the blocker walk is bounded — a 1001-ticket open cycle stops at the bound instead of walking forever", async () => {
+  const blockers = {};
+  for (let n = 1; n <= 1001; n++) blockers[n] = [{ number: n === 1001 ? 1 : n + 1, state: "open" }];
+  const gh = fakeGh({ blockers });
+  const verdict = await pickVerdict(gh, 1, { blockedBy: 1, staged: new Set([424242]), parked: new Set() });
+  assert.equal(verdict.pickable, false, "a blocker cycle leaves the ticket unmet, never pickable");
+  assert.equal(verdict.parkedRoot, null, "no ticket in the cycle is parked, so the verdict names no parked root");
+});
+
+test("#1646: the bound is the fixed 1000 steps — a 1002-ticket open chain that would resolve pickable stops unmet at the bound", async () => {
+  const blockers = {};
+  for (let n = 1; n <= 1001; n++) blockers[n] = [{ number: n + 1, state: "open" }];
+  blockers[1002] = [];
+  const gh = fakeGh({ blockers });
+  const verdict = await pickVerdict(gh, 1, { blockedBy: 1, staged: new Set([424242]), parked: new Set() });
+  assert.equal(verdict.pickable, false, "the walk stops at 1000 steps, one ticket short of the chain's clean end");
+  assert.equal(verdict.parkedRoot, null, "the bound is not a parked root, so the verdict names none");
 });

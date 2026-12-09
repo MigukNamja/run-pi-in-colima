@@ -381,3 +381,11 @@ disable = ["shared-state-in-test", "wide-scope"]
 # the children running and the exit code wrong. Settled for this one file.
 [paths."scripts/test-parallel.mjs"]
 disable = ["process-exit"]
+
+# #1646: pickState and stageTicket are the queue's pick-state surface — afkq-summary.mjs builds
+# the run's state through pickState and the staged-pick suite stages tickets through stageTicket —
+# but a single-file zanity check cannot see references from other files, so dead-symbol flags both
+# exports; tree-wide, the rule resolves both references and reports nothing. Settled for this one
+# file; the rest of the tree keeps the rule on.
+[paths."afk-run/src/afkpick.mjs"]
+disable = ["dead-symbol"]
