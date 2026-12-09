@@ -50,7 +50,6 @@ export function loadGhRwKeys(storeDir) {
     throw new ProxyConfigError(`${file} must hold exactly one non-empty ${GH_RW_TOKEN_NAME} line (found: ${names.join(", ") || "nothing"})`);
   }
   assert(mode === 0o600, "a surviving read-write key file is 0600");
-  assert(names[0] === GH_RW_TOKEN_NAME, "the read-write token is the only name in its key file");
   return keys;
 }
 
@@ -133,13 +132,13 @@ function networksOf(runDocker, container) {
 }
 
 export function assertGhRwMembership(runDocker, container, expected) {
+  assert(typeof container === "string" && container.length > 0, `the membership check names a container, got ${typeof container}`);
   assert(Array.isArray(expected) && expected.length > 0, "the membership check expects at least one network");
   const got = networksOf(runDocker, container);
   const want = [...expected].sort();
   if (got.join(" ") !== want.join(" ")) {
     throw new ProxyConfigError(`the read-write GitHub sidecar ${container} is on networks [${got.join(", ")}], expected exactly [${want.join(", ")}] — its per-run network membership is the line between the interactive session and the AFK sandbox`);
   }
-  assert(got.join(" ") === want.join(" "), "a surviving sidecar sits on exactly the expected networks");
 }
 
 export function assertNoGhRwRoute(runDocker, network) {
