@@ -61,6 +61,7 @@ gate_cleanup() {
   [ -z "${LOAD_STEP:-}" ] || load_sample "$LOAD_STEP" end || true
   LOAD_STEP=""
   gate_failure_record "$rc"
+  [ -z "${V8DIR:-}" ] || rm -rf "$V8DIR"
   [ "${GATE_OWNS_TMP:-0}" = 1 ] && [ -z "${CEZAR_GATE_TMP:-}" ] && [ -n "${CEZAR_GATE_TMP_RESOLVED:-}" ] && rm -rf "$CEZAR_GATE_TMP_RESOLVED"
   return 0
 }
@@ -252,7 +253,8 @@ coverage_capture() {
   admission_wait coverage-capture
   slot_acquire
   local rc before
-  V8DIR="${TMPDIR:-/tmp}/v8cov.$$"
+  require_gate_tmp
+  V8DIR="$CEZAR_GATE_TMP_RESOLVED/v8cov.$$"
   before="$(repo_state)"
   infra_run coverage-capture tmp/capture-out.txt capture_once
   rc="$INFRA_RC"
