@@ -38,33 +38,32 @@ class JsLexer(JsScan):
     body and a `?` inside one cannot count as a decision."""
 
     def run(self):
-        self.code(stop_at_brace=False)
+        self.code()
         return self.toks
 
-    def code(self, stop_at_brace):
-        depth = 0
+    def code(self):
+        braces = []
         while self.i < self.n:
             ch = self.text[self.i]
-            if ch in "{}" and stop_at_brace:
-                depth = self.nested_brace(ch, depth)
-                if depth is None:
-                    return
-                continue
-            self.lexeme(ch)
-        if stop_at_brace:
+            if braces and ch in "{}":
+                self.nested_brace(ch, braces)
+            elif self.lexeme(ch):
+                braces.append(0)
+        if braces:
             self.fail("unterminated `${` expression inside a template literal")
 
-    def nested_brace(self, ch, depth):
+    def nested_brace(self, ch, braces):
+        self.i += 1
         if ch == "{":
             self.emit("punct", "{")
-            self.i += 1
-            return depth + 1
-        if depth == 0:
-            self.i += 1
-            return None
-        self.emit("punct", "}")
-        self.i += 1
-        return depth - 1
+            braces[-1] += 1
+        elif braces[-1] == 0:
+            braces.pop()
+            if self.template_resume(self.i):
+                braces.append(0)
+        else:
+            self.emit("punct", "}")
+            braces[-1] -= 1
 
     def lexeme(self, ch):
         if ch == "\n":
@@ -79,11 +78,12 @@ class JsLexer(JsScan):
         elif ch in "'\"":
             self.string(ch)
         elif ch == "`":
-            self.template()
+            return self.template()
         elif ch == "/" and self.regex_allowed():
             self.regex()
         else:
             self.word_or_op()
+        return False
 
     def regex_allowed(self):
         if self.prev is None:
