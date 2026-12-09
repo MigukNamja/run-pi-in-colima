@@ -23,10 +23,10 @@ const pi = {
   exec: (command, args, o = {}) => new Promise((done, fail) => {
     spawned.push(command);
     const child = spawn(command, args, { cwd: o.cwd, signal: o.signal });
-    let stdout = "";
-    child.stdout.on("data", (d) => { stdout += d; });
+    let stdout = "", stderr = "";
+    child.stdout.on("data", (d) => { stdout += d; }); child.stderr.on("data", (d) => { stderr += d; });
     child.on("error", fail);
-    child.on("close", (code) => done({ stdout, code }));
+    child.on("close", (code) => done({ stdout, stderr, code }));
   }),
 };
 const hang = { name: "hang", run: () => new Promise(() => {}) };
@@ -108,4 +108,80 @@ test("a hung checker is cut off at the bound and the result is unchanged", tsxSk
   const out = drive("hang");
   assert.equal(out.result, undefined);
   assert.ok(out.ms < 3000, `took ${out.ms} ms`);
+});
+
+const SETTLE_DRIVER = `
+import { spawn } from "node:child_process";
+import { writeFileSync, appendFileSync } from "node:fs";
+import { join } from "node:path";
+const m = await import(${JSON.stringify(EXTENSION)});
+const [cwd, scenario, script] = process.argv.slice(1);
+const handlers = {};
+let steps = 0;
+const pi = {
+  on: (name, fn) => { handlers[name] = fn; },
+  exec: (command, args, o = {}) => new Promise((done, fail) => {
+    if (args.includes("--only")) steps++;
+    const child = spawn(command, args, { cwd: o.cwd, signal: o.signal });
+    let stdout = "", stderr = "";
+    child.stdout.on("data", (d) => { stdout += d; }); child.stderr.on("data", (d) => { stderr += d; });
+    child.on("error", fail);
+    child.on("close", (code) => done({ stdout, stderr, code }));
+  }),
+};
+m.createOnedit(pi, { settle: { script, steps: ["depgraph", "health"], enabled: scenario !== "off" } });
+const ctx = { cwd, signal: undefined };
+const settle = () => handlers.agent_before_settle({ entries: [] }, ctx);
+const results = [];
+if (scenario !== "clean") {
+  writeFileSync(join(cwd, "a.mjs"), "import './b.mjs';\\n");
+  writeFileSync(join(cwd, "b.mjs"), "import './a.mjs';\\n");
+}
+results.push(await settle());
+if (scenario === "three") {
+  for (const n of [1, 2]) { appendFileSync(join(cwd, "a.mjs"), "export const n" + n + " = 1;\\n"); results.push(await settle()); }
+}
+console.log(JSON.stringify({ results, steps }));
+process.exit(0);
+`;
+
+function driveSettle(scenario) {
+  freshRepo();
+  const script = join(mkdtempSync(join(tmpdir(), "onedit-stub-")), "stub.sh");
+  writeFileSync(script, `#!/usr/bin/env bash
+step="$2"
+if [ "$step" = depgraph ] && git show "$VERIFY_HEAD:b.mjs" 2>/dev/null | grep -q a.mjs; then echo "   FAIL depgraph: cycle a.mjs -> b.mjs -> a.mjs"; exit 1; fi
+if [ "$step" = health ]; then exit 3; fi
+exit 0
+`);
+  const r = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", SETTLE_DRIVER, "--", repo, scenario, script], { encoding: "utf8", cwd: ROOT });
+  assert.equal(r.status, 0, `driver failed: ${r.stderr}`);
+  return JSON.parse(r.stdout.trim().split("\n").pop());
+}
+
+test("an uncommitted import cycle continues the agent with the depgraph finding", tsxSkip, () => {
+  const { results } = driveSettle("cycle");
+  assert.equal(results[0].continue, true);
+  assert.match(results[0].entries[0].content, /\[depgraph\][\s\S]*cycle a\.mjs/);
+  assert.doesNotMatch(results[0].entries[0].content, /\[health\]/);
+});
+
+test("a clean tree yields nothing and runs no step", tsxSkip, () => {
+  const { results, steps } = driveSettle("clean");
+  assert.equal(results[0], null);
+  assert.equal(steps, 0);
+});
+
+test("the third settle with findings appends them without continuing", tsxSkip, () => {
+  const { results } = driveSettle("three");
+  assert.equal(results[0].continue, true);
+  assert.equal(results[1].continue, true);
+  assert.equal(results[2].continue, undefined);
+  assert.match(results[2].entries[0].content, /\[depgraph\]/);
+});
+
+test("with the flag off the turn-end check does nothing", tsxSkip, () => {
+  const { results, steps } = driveSettle("off");
+  assert.equal(results[0], null);
+  assert.equal(steps, 0);
 });
