@@ -115,6 +115,7 @@
     "state": 0,
     "supervise": 0,
     "boundedrun": 0,
-    "worktreeprovision": 10
+    "worktreeprovision": 10,
+    "autolock": 20
   }
 }

@@ -42,6 +42,7 @@ source "$AFKDOCTOR_LIB/cron.sh"
 source "$AFKDOCTOR_LIB/age.sh"
 source "$AFKDOCTOR_LIB/resolve.sh"
 source "$AFKDOCTOR_LIB/probe.sh"
+source "$AFKDOCTOR_LIB/autolock.sh"
 source "$AFKDOCTOR_LIB/check.sh"
 source "$AFKDOCTOR_LIB/hook.sh"
 source "$AFKDOCTOR_LIB/wire.sh"
@@ -54,6 +55,9 @@ usage:
   bin/afk-doctor.sh check            resolve the scheduler, run the launch preflight probe,
                                      print exactly one stdout line; exit 0 OK, 1 DOWN or
                                      BLOCKED, 2 not a scheduler host
+  bin/afk-doctor.sh check automation-lock [--state-dir <dir>]
+                                     read-only: OK, UNKNOWN (exit 0) or WEDGED (exit 1) when the
+                                     cockpit poller's lease is stale (#1717); also folded into check
   bin/afk-doctor.sh wire             interactive wizard: pin the discovered scheduler, offer the
                                      zsh prompt hook, print the evidence runbook
   bin/afk-doctor.sh wire --unwire    remove the hook block this wizard added (backup is kept)
