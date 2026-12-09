@@ -233,9 +233,9 @@ capture_judge() {
 }
 
 capture_once() {
-  rm -rf coverage
-  mkdir -p coverage/v8
-  gate_suite_env CI=true NODE_V8_COVERAGE=coverage/v8 node .github/scripts/suite-guard.mjs "${CAP_GLOBS[@]}" > tmp/capture-out.txt 2>&1
+  rm -rf coverage "$V8DIR"
+  mkdir -p coverage "$V8DIR"
+  gate_suite_env CI=true NODE_V8_COVERAGE="$V8DIR" node .github/scripts/suite-guard.mjs "${CAP_GLOBS[@]}" > tmp/capture-out.txt 2>&1
 }
 
 coverage_capture() {
@@ -252,6 +252,7 @@ coverage_capture() {
   admission_wait coverage-capture
   slot_acquire
   local rc before
+  V8DIR="${TMPDIR:-/tmp}/v8cov.$$"
   before="$(repo_state)"
   infra_run coverage-capture tmp/capture-out.txt capture_once
   rc="$INFRA_RC"
@@ -259,7 +260,8 @@ coverage_capture() {
   abort_on_infra coverage-capture
   capture_judge "$rc"
   [ "$before" = "$(repo_state)" ] || { gate_finding "the suite changed the repo it ran in (core.bare, core.worktree, HEAD or branch moved)"; exit 1; }
-  node --max-old-space-size=8192 harness/lib/v8tolcov.mjs --v8 coverage/v8 --out coverage --min-files 40 --strict
+  node --max-old-space-size=8192 harness/lib/v8tolcov.mjs --v8 "$V8DIR" --out coverage --min-files 40 --strict
+  rm -rf "$V8DIR"
   [ -s coverage/js-lcov.info ] || gate_die 1 "cezar-gate: capture exited 0 but wrote no coverage/js-lcov.info"
 }
 
