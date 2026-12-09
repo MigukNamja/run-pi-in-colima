@@ -33,16 +33,24 @@ function excludedRel(rel) {
   return false;
 }
 
-function walkMeasuredFiles(dir, out) {
+function listMeasured(dir) {
+  const files = [], dirs = [];
   for (const e of readdirSync(dir, { withFileTypes: true })) {
-    if (e.name.startsWith(".")) continue;
-    const p = join(dir, e.name);
-    if (e.isDirectory()) {
-      if (MEASURED_SKIP_DIRS.has(e.name)) continue;
-      walkMeasuredFiles(p, out);
-    } else if (e.isFile() && e.name.endsWith(MEASURED_EXT)) {
-      out.push(p);
-    }
+    const name = e.name;
+    if (name.startsWith(".")) continue;
+    const p = join(dir, name);
+    if (e.isDirectory() && !MEASURED_SKIP_DIRS.has(name)) dirs.push(p);
+    else if (e.isFile() && name.endsWith(MEASURED_EXT)) files.push(p);
+  }
+  return { files, dirs };
+}
+
+function walkMeasuredFiles(root, out) {
+  const stack = [root];
+  while (stack.length > 0) {
+    const { files, dirs } = listMeasured(stack.pop());
+    out.push(...files);
+    stack.push(...dirs.reverse());
   }
 }
 
