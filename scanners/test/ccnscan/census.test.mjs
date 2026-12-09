@@ -64,6 +64,25 @@ test("a body the scanner cannot close is refused with path:line and exit 2 — n
   assert.doesNotMatch(r.stdout, /broken/, "a refused scan prints no census — a partial census is a wrong census");
 });
 
+test("#1623: a bash quote or substitution the tokenizer cannot close is refused with path:line — never a guess at where it ended", () => {
+  const REFUSED = [
+    ['echo "oops\n', "broken.sh:2: unterminated double-quoted string"],
+    ["echo `oops\n", "broken.sh:2: unterminated backtick substitution"],
+    ["echo $(oops\n", "broken.sh:2: unterminated `${` or `$(` — no closing `)`"],
+  ];
+  for (const [body, needle] of REFUSED) {
+    const root = mkdtempSync(join(tmpdir(), "ccnscan-unterminated-"));
+    writeFileSync(join(root, "broken.sh"), `f() {\n  ${body}}\n`);
+    try {
+      const r = run([root]);
+      assert.equal(r.status, 2, `${body}: exit ${r.status}, expected 2 — ${r.stdout}${r.stderr}`);
+      assert.ok(r.stderr.includes(needle), `${body}: stderr never named ${JSON.stringify(needle)} — got ${JSON.stringify(r.stderr)}`);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
 const SKIPPED = [
   "node_modules",
   ".sandcastle",
