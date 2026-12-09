@@ -90,8 +90,6 @@ export function verifyCopiedConfig(runDocker, containerName, cfgText) {
   if ((entry.mode & 0o004) !== 0o004) {
     throw new ProxyConfigError(`config copy inside ${containerName} is not other-readable (mode ${entry.mode ? entry.mode.toString(8) : "?"}, uid ${entry.uid}, gid ${entry.gid}) — the image runs haproxy as a non-root user; regenerate rather than hand-patch`);
   }
-  assert(entry.sha === createHash("sha256").update(cfgText).digest("hex"), "a surviving verification proves the bytes inside the container equal the generated config");
-  assert((entry.mode & 0o004) === 0o004, "a surviving config copy is other-readable for the non-root haproxy user");
 }
 
 export async function describeFailedStart(runDocker, containerName, configDir, verdict, imageRef) {
