@@ -14,6 +14,8 @@ function fixture(suiteGuard) {
   for (const l of ["gate-common.sh", "gate-preflight.sh", "gate-env.sh", "gate-slots.sh", "gate-lazybase.sh", "gate-load.sh"]) cpTree(`vito/cezar/lib/${l}`, join(root, "vito/cezar/lib", l));
   writeFileSync(join(root, "afk-run/src/afksync/afksync-suitecfg.mjs"), 'export const COVERAGE_CAPTURE_GLOBS = ["x.test.mjs"];\n');
   writeFileSync(join(root, ".github/scripts/suite-guard.mjs"), suiteGuard);
+  spawnSync("git", ["init", "-q"], { cwd: root });
+  spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "c"], { cwd: root });
   return root;
 }
 

@@ -242,6 +242,7 @@ capture_once() {
 coverage_capture() {
   local src globs=() g
   arm_marker
+  rm -f tmp/covcapture.tree
   src="$(trusted_src)"
   local mod="$src/afksync/afksync-suitecfg.mjs"
   [ -f "$mod" ] || gate_die 2 "cezar-gate: gate imports $mod, absent from the fork-point tree $src"
@@ -265,6 +266,7 @@ coverage_capture() {
   node --max-old-space-size=8192 harness/lib/v8tolcov.mjs --v8 "$V8DIR" --out coverage --min-files 40 --strict
   rm -rf "$V8DIR"
   [ -s coverage/js-lcov.info ] || gate_die 1 "cezar-gate: capture exited 0 but wrote no coverage/js-lcov.info"
+  git rev-parse 'HEAD^{tree}' > tmp/covcapture.tree
 }
 
 coverage_score() {

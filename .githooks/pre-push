@@ -96,13 +96,23 @@ VERIFY=".github/scripts/verify-local.sh"
 
 MERGE_BASE="$(git merge-base "$BASE" HEAD 2>/dev/null)" || MERGE_BASE=""
 
-ONLY=()
+HEAD_TREE="$(git rev-parse 'HEAD^{tree}' 2>/dev/null)"
+SUITE_JUDGED=0
+if [ -n "${PREPUSH_SUITE_JUDGED_TREE:-}" ] && [ "$PREPUSH_SUITE_JUDGED_TREE" = "$HEAD_TREE" ]; then
+  SUITE_JUDGED=1
+  echo "pre-push: suite skipped — covcapture judged tree $HEAD_TREE" >&2
+fi
+
+RUN_STEPS=()
 for step in "${GATE_STEPS[@]}"; do
-  ONLY+=(--only "$step")
+  [ "$SUITE_JUDGED" = 1 ] && [ "$step" = suite ] && continue
+  RUN_STEPS+=("$step")
 done
 
+ONLY=()
 RERUN="npm run verify -- --strict"
-for step in "${GATE_STEPS[@]}"; do
+for step in "${RUN_STEPS[@]}"; do
+  ONLY+=(--only "$step")
   RERUN="$RERUN --only $step"
 done
 
@@ -132,11 +142,11 @@ fi
 ALL_FLAG=()
 [ "$SUITE_ALL" -eq 1 ] && ALL_FLAG=(--all)
 
-echo "pre-push: gating $BASE..HEAD ($AHEAD commit(s)) — ${GATE_STEPS[*]}" >&2
+echo "pre-push: gating $BASE..HEAD ($AHEAD commit(s)) — ${RUN_STEPS[*]}" >&2
 VERIFY_BASE="${MERGE_BASE:-$BASE}" bash "$VERIFY" --strict "${ONLY[@]}" ${ALL_FLAG[@]+"${ALL_FLAG[@]}"} >&2 || {
   {
     echo
-    echo "pre-push: push blocked — one of: ${GATE_STEPS[*]} refused these commits."
+    echo "pre-push: push blocked — one of: ${RUN_STEPS[*]} refused these commits."
     echo "  Re-run it yourself, same command the hook ran:"
     echo "    $RERUN"
     echo "  A banned comment is rewritten out of the change; a secret finding gets a scoped"
@@ -145,7 +155,7 @@ VERIFY_BASE="${MERGE_BASE:-$BASE}" bash "$VERIFY" --strict "${ONLY[@]}" ${ALL_FL
     echo "  A suite failure is a refusal, full stop: the refusing domain, its TAP log path and the"
     echo "  re-run command above name the repair — fix the change and push again; a planning"
     echo "  escalation never retries a red run."
-    if [ "$SUITE_ALL" -eq 1 ]; then
+    if [ "$SUITE_ALL" -eq 1 ] && [ "$SUITE_JUDGED" = 0 ]; then
       echo "  The suite ran the whole tree (--all — $PLAN_WHY) and still refused: the failure is real."
     fi
     echo "  A declared dependency missing under --strict is provisioned once, by hand:"

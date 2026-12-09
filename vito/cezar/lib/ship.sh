@@ -62,11 +62,19 @@ already_pushed() {
   [ "$(git ls-remote origin "refs/heads/$1" 2>/dev/null | cut -f1)" = "$(git rev-parse HEAD)" ]
 }
 
+judged_tree() {
+  local judged
+  judged="$(cat tmp/covcapture.tree 2>/dev/null)"
+  [ -n "$judged" ] && [ "$judged" = "$(git rev-parse 'HEAD^{tree}')" ] && printf '%s' "$judged"
+  return 0
+}
+
 push_branch() {
-  local branch="$1" out=tmp/push-out.txt attempt class
+  local branch="$1" out=tmp/push-out.txt attempt class judged
   mkdir -p tmp
+  judged="$(judged_tree)"
   for attempt in 1 2 3; do
-    git push -u --force-with-lease="refs/heads/$branch" origin "HEAD:refs/heads/$branch" > "$out" 2>&1 && return 0
+    PREPUSH_SUITE_JUDGED_TREE="$judged" git push -u --force-with-lease="refs/heads/$branch" origin "HEAD:refs/heads/$branch" > "$out" 2>&1 && return 0
     already_pushed "$branch" && return 0
     class="$(push_class "$out")"
     echo "$class" > tmp/push.class
