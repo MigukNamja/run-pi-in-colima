@@ -9,7 +9,7 @@
         "loc_per_fn": 134
       },
       "afk-doctor": {
-        "loc_per_fn": 85
+        "loc_per_fn": 89
       },
       "afklogrotate": {
         "loc_per_fn": 15
@@ -33,6 +33,9 @@
         "loc_per_fn": 10
       },
       "attribution": {
+        "loc_per_fn": 19
+      },
+      "autolock": {
         "loc_per_fn": 19
       },
       "banner": {

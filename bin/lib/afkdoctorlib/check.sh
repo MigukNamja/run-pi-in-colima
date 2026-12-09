@@ -45,7 +45,7 @@ afkdoctor_check_report() {
   return 1
 }
 
-afkdoctor_cmd_check() {
+afkdoctor_cmd_check_queue() {
   [[ "${1:-}" != hooks ]] || { source "$REPO_ROOT/bin/lib/hookwire.sh"; hookwire_report "$REPO_ROOT"; exit $?; }
   [[ "${1:-}" != worktrees ]] || { afkdoctor_cmd_worktrees; exit $?; }
   afkdoctor_host_guard
@@ -71,5 +71,14 @@ afkdoctor_cmd_worktrees() {
     [[ "$line" != "worktree "* ]] || stat "$path" >/dev/null 2>&1 || { rc=1; printf '%s\n' "AFK doctor: REPAIR — worktree $path is registered but cannot be statted; run: git worktree repair $path (or restore the directory). Never prune the worktree list: pruning deletes the registration and the strand it carried."; }
   done < <(git worktree list --porcelain 2>/dev/null)
   [[ $rc -ne 0 ]] || printf '%s\n' "AFK doctor: OK — every registered worktree resolves."
+  return "$rc"
+}
+
+afkdoctor_cmd_check() {
+  [[ "${1:-}" != automation-lock ]] || { afkdoctor_cmd_autolock "${@:2}"; exit $?; }
+  local rc=0
+  afkdoctor_cmd_check_queue "$@" || rc=$?
+  [[ $rc -ne 2 ]] || return "$rc"
+  afkdoctor_autolock_fold || rc=1
   return "$rc"
 }
