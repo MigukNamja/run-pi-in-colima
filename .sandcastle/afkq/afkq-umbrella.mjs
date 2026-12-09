@@ -50,23 +50,44 @@ export function stepGap(children) {
   return missing.length > 0 ? `step ${missing.join(", ")} of ${[...totals][0]} not found among the children` : null;
 }
 
-async function childDone({ gh, landedSet, child, depth }) {
+function quickVerdict(child, landedSet) {
   if (child.state !== "CLOSED") return false;
   if (WONT.has(child.reason)) return true;
   if (child.reason !== "COMPLETED") return false;
-  if (landedSet.has(child.number)) return true;
-  if (depth >= MAX_DEPTH) return false;
-  const grand = await childrenOf(gh, child.number);
-  const done = await Promise.all(grand.map((g) => childDone({ gh, landedSet, child: g, depth: depth + 1 })));
-  return grand.length > 0 && done.every(Boolean);
+  return landedSet.has(child.number) ? true : null;
 }
+
+function settleNode(node) {
+  node.verdict ??= node.kids.length > 0 && node.kids.every((k) => k.verdict === true);
+}
+
+async function childDone({ gh, landedSet, child }) {
+  const root = { child, kids: [], verdict: quickVerdict(child, landedSet) };
+  const levels = [[root]];
+  for (let depth = 1; depth < MAX_DEPTH; depth++) {
+    const pending = levels[depth - 1].filter((node) => node.verdict === null);
+    const lists = await Promise.all(pending.map((node) => childrenOf(gh, node.child.number)));
+    const next = [];
+    pending.forEach((node, i) => {
+      node.kids = lists[i].map((g) => ({ child: g, kids: [], verdict: quickVerdict(g, landedSet) }));
+      next.push(...node.kids);
+    });
+    levels.push(next);
+  }
+  for (const level of levels.reverse()) {
+    level.forEach(settleNode);
+  }
+  return root.verdict;
+}
+
+const reasonText = (reason) => (reason ? reason.toLowerCase().replace("_", " ") : "unknown");
 
 async function problemsOf({ gh, landedSet, children, body }) {
   const found = [];
   for (const c of children) {
     if (WONT.has(c.reason)) continue;
-    if (c.reason !== "COMPLETED") found.push(`#${c.number} is closed as ${c.reason ? c.reason.toLowerCase().replace("_", " ") : "unknown"}, not completed`);
-    else if (!(await childDone({ gh, landedSet, child: c, depth: 1 }))) found.push(`#${c.number} has no \`#${c.number}:\` commit on the host branch`);
+    if (c.reason !== "COMPLETED") found.push(`#${c.number} is closed as ${reasonText(c.reason)}, not completed`);
+    else if (!(await childDone({ gh, landedSet, child: c }))) found.push(`#${c.number} has no \`#${c.number}:\` commit on the host branch`);
   }
   const gap = stepGap(children);
   if (gap) found.push(gap);
