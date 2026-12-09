@@ -63,7 +63,9 @@ class JsScan:
         self.fail("unterminated string literal")
 
     def template(self):
-        i = self.i + 1
+        return self.template_resume(self.i + 1)
+
+    def template_resume(self, i):
         while i < self.n:
             ch = self.text[i]
             if ch == "\\":
@@ -72,16 +74,12 @@ class JsScan:
             if ch == "`":
                 self.i = i + 1
                 self.emit("template", "`")
-                return
+                return False
             if ch == "\n":
                 self.line += 1
-                i += 1
-                continue
-            if ch == "$" and i + 1 < self.n and self.text[i + 1] == "{":
+            if ch == "$" and self.text.startswith("{", i + 1):
                 self.i = i + 2
-                self.code(stop_at_brace=True)
-                i = self.i
-                continue
+                return True
             i += 1
         self.i = self.n
         self.fail("unterminated template literal")
