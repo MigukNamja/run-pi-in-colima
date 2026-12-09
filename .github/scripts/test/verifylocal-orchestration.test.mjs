@@ -7,7 +7,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -110,3 +110,18 @@ for (const step of ["health", "reachability"]) {
     }
   });
 }
+
+test("#1689: a step in STEPS with no routing arm fails the run and is named, never PASS", () => {
+  withTempRepo((dir, g, script) => {
+    const src = readFileSync(script, "utf8");
+    const edited = src.replace(/^STEPS=\(([^)]*)\)/m, "STEPS=($1 bogusstep)");
+    assert.notEqual(edited, src, "the STEPS line must be rewritten in the copy");
+    writeFileSync(script, edited);
+    for (const extra of [[], ["--strict"]]) {
+      const r = run(["--only", "bogusstep", ...extra], { cwd: dir, script });
+      assert.notEqual(r.status, 0, `an unrouted step must not exit 0, got:\n${r.out}`);
+      assert.match(r.out, /bogusstep has no routing arm/);
+      assert.ok(!/PASS bogusstep/.test(r.out), "an unrouted step must never be reported as passing");
+    }
+  });
+});
