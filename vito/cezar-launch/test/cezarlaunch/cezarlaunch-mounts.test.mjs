@@ -77,7 +77,7 @@ test("the cockpit's /tmp is a 1g tmpfs", () => {
 
 test("scratch is a tmpfs over /state/tmp, off virtiofs", () => {
   const args = createArgs({ name: "n", tag: "t", network: "net", proxyEnv: {}, caMount: "/tmp/ca:/ca:ro", dataMounts: [] });
-  assert.ok(args.includes("/state/tmp:exec,mode=0700,uid=10001,size=16g"));
+  assert.ok(args.includes("/state/tmp:exec,mode=0700,uid=10001,size=24g"));
 });
 
 test("the repos volume is ~/.cezar/repos at /repos, rw, created on demand", () => {

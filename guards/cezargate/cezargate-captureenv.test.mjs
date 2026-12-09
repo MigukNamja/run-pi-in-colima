@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -27,6 +27,15 @@ test("coverage-capture hands the suite the gate's TMPDIR even when TMPDIR is uns
   const env = { CEZAR_GATE_TMP: scratch };
   capture(root, { ...env, TMPDIR: "" });
   assert.equal(readFileSync(join(root, "seen.txt"), "utf8"), scratch);
+});
+
+test("coverage-capture writes its v8 files under the gate's scratch, not TMPDIR or /tmp, and removes them when the run fails", () => {
+  const root = fixture('import { writeFileSync } from "node:fs";\nwriteFileSync("seen-v8.txt", process.env.NODE_V8_COVERAGE ?? "UNSET");\nprocess.exit(1);\n');
+  const scratch = mkdtempSync(join(tmpdir(), "cezargate-capscratch-"));
+  capture(root, { CEZAR_GATE_TMP: scratch, TMPDIR: "" });
+  const v8 = readFileSync(join(root, "seen-v8.txt"), "utf8");
+  assert.ok(v8.startsWith(`${scratch}/`), v8);
+  assert.equal(existsSync(v8), false, `${v8} survived the failed capture`);
 });
 
 test("coverage-capture, run_step and run_whole all take their env from gate_suite_env", () => {
