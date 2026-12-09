@@ -122,6 +122,21 @@ test("test-parallel still kills a wedged shard at its watchdog bound and fails l
   }
 });
 
+test("test-parallel kills the run at the disk cap when suite tmp overflows its ceiling and says why", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hb-diskcap-"));
+  try {
+    writeFileSync(
+      join(dir, "flood.test.mjs"),
+      `import { test } from "node:test";\nimport { writeFileSync } from "node:fs";\nimport { join } from "node:path";\ntest("flood", async () => { writeFileSync(join(process.env.TMPDIR, "flood.bin"), Buffer.alloc(2 * 1024 * 1024)); await new Promise((r) => setTimeout(r, 60000)); });\n`,
+    );
+    const r = spawnTestParallel(dir, { SUITE_TMP_CEILING_MB: "1", SUITE_PROGRESS_WINDOW_MS: "120000", SUITE_WATCHDOG_MS: "120000" });
+    assert.equal(r.status, 1, `expected the disk cap to fail the run, got status ${r.status}: ${r.stderr}`);
+    assert.match(r.stderr, /test-parallel: DISK CAP — suite tmp grew to \d+ MB, over SUITE_TMP_CEILING_MB=1/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("domains runCommand streams progress lines and preserves log content and status", async () => {
   const { runCommand } = await import("../../../.github/scripts/domains.mjs");
   const dir = mkdtempSync(join(tmpdir(), "hb-domains-"));

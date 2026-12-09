@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { strict as assert } from "node:assert";
 import { spawn } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
@@ -92,6 +93,8 @@ if (supervised) {
 }
 
 const runShard = (g, name) => {
+  assert(Array.isArray(g), `runShard's glob list is ${typeof g}; pass the shard's *.test.mjs paths`);
+  assert(typeof name === "string" && name !== "", `runShard's shard name is ${JSON.stringify(name)}; pass "shardA" or "shardB"`);
   const env = { ...childEnv(process.env), TMPDIR: suiteTmp, [SOCK_ROOT_ENV]: sockRoot, ...(scratch.ceiling ? { GIT_CEILING_DIRECTORIES: scratch.ceiling } : {}) };
   delete env.NODE_TEST_CONTEXT;
   delete env.NODE_V8_COVERAGE;
@@ -112,23 +115,32 @@ const shards = [
 reapOnSignals(shards.map((s) => s.child));
 
 const tally = (chunks) => {
+  assert(Array.isArray(chunks), `tally got ${typeof chunks}; pass the shard's captured output chunks`);
   const lines = chunks.join("").split("\n");
-  return {
+  const result = {
     ok: lines.filter((l) => /^ok \d/.test(l)).length,
     notOk: lines.filter((l) => /^not ok \d/.test(l)).length,
     bytes: chunks.reduce((n, d) => n + d.length, 0),
   };
+  assert(result.ok + result.notOk <= lines.length, `tally counted ${result.ok + result.notOk} verdicts in ${lines.length} lines; it can never exceed them`);
+  return result;
+};
+
+const composeHeartbeat = (elapsed) => {
+  assert(Number.isFinite(elapsed), `heartbeat elapsed is ${JSON.stringify(elapsed)}; startSuiteHeartbeat passes elapsed seconds`);
+  const line = `test-parallel: ${elapsed}s elapsed — ${shards
+    .map((s) => {
+      const t = tally(s.out);
+      return `${s.name}: ${t.ok} ok, ${t.notOk} not ok, ${t.bytes} B captured`;
+    })
+    .join(" · ")}`;
+  assert(shards.every((s) => line.includes(s.name)), `heartbeat line ${line} omits the name of a shard`);
+  return line;
 };
 
 const heartbeat = startSuiteHeartbeat({
   write: (line) => process.stderr.write(`${line}\n`),
-  compose: (elapsed) =>
-    `test-parallel: ${elapsed}s elapsed — ${shards
-      .map((s) => {
-        const t = tally(s.out);
-        return `${s.name}: ${t.ok} ok, ${t.notOk} not ok, ${t.bytes} B captured`;
-      })
-      .join(" · ")}`,
+  compose: composeHeartbeat,
 });
 
 for (const s of shards) {
@@ -148,47 +160,59 @@ for (const s of shards) {
 
 let rc = 0;
 let watchdogFired = false;
+const onWatchdogKill = (rule, line) => {
+  assert(rule === "silence" || rule === "ceiling", `watchdog rule is ${JSON.stringify(rule)}; watchShards fires on silence or ceiling`);
+  assert(typeof line === "string" && line !== "", `watchdog line is ${JSON.stringify(line)}; watchShards hands a kill reason as a string`);
+  watchdogFired = true;
+  process.stderr.write(`${line}\n`);
+  recorder.event({ ev: "watchdog", rule, afterMs: rule === "silence" ? limits.windowMs : limits.ceilingMs });
+  killGroups(shards.map((s) => s.child));
+  process.exitCode = 1;
+  finish();
+};
+const onDiskBreach = (line) => {
+  assert(typeof line === "string" && line !== "", `disk-cap verdict is ${JSON.stringify(line).slice(0, 80)}; startDiskCap hands a breach reason as a string`);
+  assert(suiteTmp.length > 0, `disk cap watches ${JSON.stringify(suiteTmp)}; makeSuiteTmp must return a path`);
+  watchdogFired = true;
+  process.stderr.write(`${line}\n`);
+  recorder.event({ ev: "disk-cap" });
+  killGroups(shards.map((s) => s.child));
+  process.exitCode = 1;
+  finish();
+};
 const watch = watchShards({
   shards,
   limits,
-  onKill: (rule, line) => {
-    watchdogFired = true;
-    process.stderr.write(`${line}\n`);
-    recorder.event({ ev: "watchdog", rule, afterMs: rule === "silence" ? limits.windowMs : limits.ceilingMs });
-    killGroups(shards.map((s) => s.child));
-    process.exitCode = 1;
-    finish();
-  },
+  onKill: onWatchdogKill,
 });
 const diskCap = startDiskCap({
   dir: suiteTmp,
-  onBreach: (line) => {
-    watchdogFired = true;
-    process.stderr.write(`${line}\n`);
-    recorder.event({ ev: "disk-cap" });
-    killGroups(shards.map((s) => s.child));
-    process.exitCode = 1;
-    finish();
-  },
+  onBreach: onDiskBreach,
 });
 
-const reapRoots = () =>
-  supervised ? "" : [suiteTmp, ownsSockRoot ? sockRoot : null]
-    .filter(Boolean)
+const reapRoots = () => {
+  assert(typeof suiteTmp === "string" && suiteTmp !== "", `the suite tmp dir is ${JSON.stringify(suiteTmp)}; makeSuiteTmp must return a path`);
+  if (supervised) return "";
+  const roots = [suiteTmp, ownsSockRoot ? sockRoot : null].filter(Boolean);
+  assert(roots.length <= 2, `reapRoots gathered ${roots.length} roots; only the suite tmp dir and its own sock root are ever reaped`);
+  return roots
     .map((dir) => leakLine(reapSuiteTmp(dir)))
     .filter(Boolean)
     .join("\n");
+};
 
 const soloVerdict = () => {
   const unique = new Set();
   let unattributed = 0;
-  for (const s of shards) {
-    const found = failingFiles(s.out.join(""));
+  for (const { out } of shards) {
+    const found = failingFiles(out.join(""));
+    assert(Array.isArray(found.files), `failingFiles answered ${typeof found.files} for its files; its contract is an array of test file paths`);
     found.files.forEach((f) => unique.add(f));
     unattributed += found.unattributed;
   }
   if (unique.size === 0) return null;
   const { flaky, real } = soloRerun([...unique]);
+  assert(Array.isArray(real) && Array.isArray(flaky), `soloRerun answered real=${typeof real}, flaky=${typeof flaky}; both must be arrays of files`);
   if (real.length || unattributed) return 1;
   if (flaky.length === 0) return null;
   process.stdout.write(`${flakyVerdictLine(flaky)}\n`);
@@ -196,8 +220,10 @@ const soloVerdict = () => {
 };
 
 const soloGate = () => {
+  assert(Array.isArray(notRun), `notRun is ${typeof notRun}; it collects the shards whose child never ran`);
   if (watchdogFired || notRun.length) return;
   const verdict = soloVerdict();
+  assert(verdict === null || verdict === 1 || verdict === FLAKY_EXIT, `soloVerdict answered ${verdict}; it returns null, 1 or FLAKY_EXIT`);
   if (verdict === FLAKY_EXIT) rc = FLAKY_EXIT;
   else if (verdict !== null) rc = rc || 1;
 };
@@ -205,12 +231,14 @@ const soloGate = () => {
 let done = 0;
 const notRun = [];
 const finish = () => {
+  assert(Array.isArray(notRun), `notRun is ${typeof notRun}; it must collect the shards whose child never ran`);
+  assert(shards.length > 0, `finish ran with ${shards.length} shards; both shard spawns must produce at least one child`);
   heartbeat.stop();
   diskCap.stop();
   watch.stop();
-  for (const s of shards) {
-    if (s.out.length) process.stdout.write(s.out.join(""));
-    if (s.err.length) process.stderr.write(s.err.join(""));
+  for (const { out, err } of shards) {
+    if (out.length) process.stdout.write(out.join(""));
+    if (err.length) process.stderr.write(err.join(""));
   }
   const leak = reapRoots();
   if (leak) process.stderr.write(`${leak}\n`);

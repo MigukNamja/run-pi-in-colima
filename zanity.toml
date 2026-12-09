@@ -374,3 +374,10 @@ disable = ["process-in-test", "filesystem-in-test", "structural-twins"]
 # this one file.
 [paths.".github/scripts/test/dependencycheck.test.mjs"]
 disable = ["shared-state-in-test", "wide-scope"]
+
+# #1616: test-parallel.mjs is the suite executor. Its two process.exit calls are the run's terminal
+# exits — the drift refusal and the final exit code — and finish() also runs from the watchdog and
+# disk-cap kills while shard children are still alive, so returning to a caller instead would leave
+# the children running and the exit code wrong. Settled for this one file.
+[paths."scripts/test-parallel.mjs"]
+disable = ["process-exit"]
