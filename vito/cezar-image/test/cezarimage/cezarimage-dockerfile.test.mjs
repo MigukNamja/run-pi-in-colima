@@ -69,7 +69,7 @@ test("the image points zanity's vector store at the always-present tmpfs, becaus
 });
 
 test("the pins arrive as build args, never as literals", () => {
-  for (const name of ["PI_CLI_PKG", "GITLEAKS_VERSION", "GITLEAKS_SHA256_X64", "GITLEAKS_SHA256_ARM64", "RW_VERSION", "NPM_VERSION"]) {
+  for (const name of ["PI_CLI_PKG", "GITLEAKS_VERSION", "GITLEAKS_SHA256_X64", "GITLEAKS_SHA256_ARM64", "RW_VERSION", "NPM_VERSION", "MARKDOWN_VERSION"]) {
     assert.match(text, new RegExp(`^ARG ${name}$`, "m"));
   }
 });

@@ -146,6 +146,9 @@
       "launchers": {
         "loc_per_fn": 36
       },
+      "markdownpin": {
+        "loc": 1
+      },
       "markers": {
         "loc_per_fn": 5
       },

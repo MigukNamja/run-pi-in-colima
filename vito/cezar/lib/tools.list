@@ -16,3 +16,4 @@ fd|release|10.5.2|v10.5.2|sharkdp/fd|fd-v{v}-{arch}-unknown-linux-musl.tar.gz|fd
 gitleaks|custom|GITLEAKS_VERSION|-|-|-|-|-|-|version
 repowise|custom|RW_VERSION|-|-|-|-|-|-|-
 zanity|binary|0.7.31|v0.7.31|benomahony/zanity|zanity-linux-{arch}|-|7fb69379953c6075b6a203c70e16b9e311f7a9b710f988ec1e27b32f2bc7736f|bacc3d1245c84f9ffb31e7c5661b1f166125660e60746a358e858b8f0dd2694d|-
+md2html|external|MARKDOWN_VERSION|-|-|-|-|-|-|--markdown-version

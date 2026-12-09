@@ -18,6 +18,7 @@ export const SOURCE_FILES = [
   "vito/cezar/lib/tools.sh",
   "vito/cezar/lib/release.sh",
   "vito/cezar/lib/tools.list",
+  "vito/cezar/md2html.sh",
 ];
 
 export function sourcesDigest({ root = REPO_ROOT, read = (p) => readFileSync(p, "utf8") } = {}) {
