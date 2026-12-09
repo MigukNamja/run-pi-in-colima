@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { npmClientEnv } from "./vitoproxy-npm.mjs";
 import { removeContainers, removeNetwork } from "./vitoproxy-teardown.mjs";
 import { EMBED_PATH, EMBED_PORT, parseEmbedTarget } from "./vitoproxy-embed.mjs";
+import { SYSTEMONE_PATH, SYSTEMONE_PORT, parseSystemOneTarget } from "./vitoproxy-systemone.mjs";
 import { renderHandoff } from "./vitoproxy-handoff.mjs";
 
 export const HANDOFF_DIR = "/run/vitoproxy";
@@ -18,7 +19,7 @@ function labels(now) {
   return ["--label", `${PROXY_LABEL}=1`, "--label", `${PROXY_LABEL_START}=${Math.floor(now / 1000)}`];
 }
 
-function runArgs({ runId, image, command, caDir, logDir, now, npm, addHosts, embed }) {
+function runArgs({ runId, image, command, caDir, logDir, now, npm, addHosts, embed, systemOne }) {
   const { container } = names(runId);
   return [
     "run", "-d", "--name", container, ...labels(now),
@@ -28,6 +29,7 @@ function runArgs({ runId, image, command, caDir, logDir, now, npm, addHosts, emb
     ...addHosts.flatMap((h) => ["--add-host", h]),
     ...(npm ? ["-e", "VITO_NPM_ROUTE=1"] : []),
     ...(embed ? ["-e", `VITO_EMBED_ROUTE=${embed}`] : []),
+    ...(systemOne ? ["-e", `VITO_SYSTEMONE_ROUTE=${systemOne}`] : []),
     "-v", `${caDir}:${CA_DIR}:ro`,
     "-v", `${logDir}:${LOG_DIR}`,
     image, ...command,
@@ -35,6 +37,10 @@ function runArgs({ runId, image, command, caDir, logDir, now, npm, addHosts, emb
 }
 
 const LOOPBACK = "127.0.0.1,localhost,::1";
+
+function assertRouteTarget(name, spec, parse) {
+  if (spec && !parse(spec)) throw new VitoProxyError(`${name} route target '${spec}' is not host:port`);
+}
 
 export function sandboxEnv() {
   const url = `http://${NETWORK_ALIAS}:${PROXY_PORT}`;
@@ -66,13 +72,14 @@ function assertLogDirShared({ docker, container, runId, logDir }) {
   }
 }
 
-export function startProxy({ docker, runId, image, command, caDir, logDir, grants, npm = false, addHosts = [], embed = null, now = Date.now() }) {
-  if (embed && !parseEmbedTarget(embed)) throw new VitoProxyError(`embed route target '${embed}' is not host:port`);
+export function startProxy({ docker, runId, image, command, caDir, logDir, grants, npm = false, addHosts = [], embed = null, systemOne = null, now = Date.now() }) {
+  assertRouteTarget("embed", embed, parseEmbedTarget);
+  assertRouteTarget("systemone", systemOne, parseSystemOneTarget);
   if (!Array.isArray(command) || command.length === 0) throw new VitoProxyError("no proxy command");
   if (grants.length === 0) throw new VitoProxyError("no granted secrets");
   const { network, container } = names(runId);
   docker(["network", "create", "--internal", ...labels(now), network]);
-  docker(runArgs({ runId, image, command, caDir, logDir, now, npm, addHosts, embed }));
+  docker(runArgs({ runId, image, command, caDir, logDir, now, npm, addHosts, embed, systemOne }));
   docker(["network", "connect", "--alias", NETWORK_ALIAS, network, container]);
   try {
     assertLogDirShared({ docker, container, runId, logDir });
@@ -82,7 +89,7 @@ export function startProxy({ docker, runId, image, command, caDir, logDir, grant
   }
   const write = `umask 077 && cat > ${HANDOFF_FILE}.tmp && mv ${HANDOFF_FILE}.tmp ${HANDOFF_FILE}`;
   docker(["exec", "-i", container, "sh", "-c", write], { input: renderHandoff(grants) });
-  return { network, container, npmRoute: npm ? { env: npmClientEnv(`${CA_DIR}/ca.crt`) } : null, embedRoute: embed ? { forward: `${NETWORK_ALIAS}:${EMBED_PORT}`, path: EMBED_PATH } : null };
+  return { network, container, npmRoute: npm ? { env: npmClientEnv(`${CA_DIR}/ca.crt`) } : null, embedRoute: embed ? { forward: `${NETWORK_ALIAS}:${EMBED_PORT}`, path: EMBED_PATH } : null, systemOneRoute: systemOne ? { forward: `${NETWORK_ALIAS}:${SYSTEMONE_PORT}`, path: SYSTEMONE_PATH } : null };
 }
 
 export function stopProxy({ docker, runId, sleep, log }) {
