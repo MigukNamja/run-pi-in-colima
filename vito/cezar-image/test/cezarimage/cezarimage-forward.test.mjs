@@ -97,3 +97,12 @@ test("the embeddings forward is opt-in, parses host:port, and listens on loopbac
   startEmbedForward({ env: { CEZ_EMBED_FORWARD: "vitoproxy:8445" }, forward: (o) => { seen = o; return Promise.resolve(); } });
   assert.deepEqual(seen, { listen: "127.0.0.1", port: 8080, target: { host: "vitoproxy", port: 8445 } });
 });
+
+test("the decision-model forward is opt-in too, and listens on loopback 8009", async () => {
+  const { startSystemOneForward, forwardTarget } = await import("../../src/cezarimage/cezarimage-forward.mjs");
+  assert.equal(startSystemOneForward({ env: {}, forward: () => assert.fail("must not start") }), null);
+  let seen;
+  startSystemOneForward({ env: { CEZ_SYSTEMONE_FORWARD: "vitoproxy:8446" }, forward: (o) => { seen = o; return Promise.resolve(); } });
+  assert.deepEqual(seen, { listen: "127.0.0.1", port: 8009, target: { host: "vitoproxy", port: 8446 } });
+  assert.throws(() => forwardTarget({ CEZ_SYSTEMONE_FORWARD: "vitoproxy" }, "CEZ_SYSTEMONE_FORWARD"), /CEZ_SYSTEMONE_FORWARD must be host:port/);
+});

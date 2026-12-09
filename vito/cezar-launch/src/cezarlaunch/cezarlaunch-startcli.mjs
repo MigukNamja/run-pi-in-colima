@@ -13,23 +13,33 @@ import { clearStaleLeases } from "./cezarlaunch-lease.mjs";
 import { requireKeyringPackage } from "./cezarlaunch-keyring.mjs";
 import { buildImage } from "../../../cezar-image/src/cezarimage/cezarimage-build.mjs";
 
-const USAGE = "usage: launch.sh start <repo> [--sha <fork-sha>] [--proxy-options <file>] [--grant <secret>]... [--web] [--tailnet] [--embed <host:port>]";
+const USAGE = "usage: launch.sh start <repo> [--sha <fork-sha>] [--proxy-options <file>] [--grant <secret>]... [--web] [--tailnet] [--embed <host:port>] [--systemone <host:port>]";
+
+const VALUE_FLAGS = { "--sha": "sha", "--proxy-options": "proxyFile", "--embed": "embed", "--systemone": "systemOne" };
+const SWITCH_FLAGS = { "--web": "web", "--tailnet": "tailnet" };
+
+function takeFlags(argv, opts, grants, rest) {
+  for (let i = 0; i < argv.length; i++) {
+    const flag = argv[i];
+    if (flag === "--grant") grants.push(argv[++i]);
+    else if (SWITCH_FLAGS[flag]) opts[SWITCH_FLAGS[flag]] = true;
+    else if (VALUE_FLAGS[flag]) opts[VALUE_FLAGS[flag]] = argv[++i];
+    else rest.push(flag);
+  }
+  return rest;
+}
 
 export function parseStart(argv, env = {}) {
-  const rest = [];
+  const opts = { sha: env.VITO_CEZAR_SHA, proxyFile: env.VITO_PROXY_OPTIONS, web: env.VITO_WEB === "1", tailnet: env.VITO_TAILNET === "1", embed: env.VITO_EMBED, systemOne: env.VITO_SYSTEMONE };
   const grants = (env.VITO_GRANTS ?? "").split(",").filter(Boolean);
-  const opts = { sha: env.VITO_CEZAR_SHA, proxyFile: env.VITO_PROXY_OPTIONS, web: env.VITO_WEB === "1", tailnet: env.VITO_TAILNET === "1", embed: env.VITO_EMBED };
-  for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === "--sha") opts.sha = argv[++i];
-    else if (argv[i] === "--proxy-options") opts.proxyFile = argv[++i];
-    else if (argv[i] === "--grant") grants.push(argv[++i]);
-    else if (argv[i] === "--web") opts.web = true;
-    else if (argv[i] === "--tailnet") opts.tailnet = true;
-    else if (argv[i] === "--embed") opts.embed = argv[++i];
-    else rest.push(argv[i]);
-  }
+  const rest = takeFlags(argv, opts, grants, []);
   if (rest.length !== 1) throw new CezarLaunchError(USAGE);
-  return { repo: rest[0], sha: opts.sha, proxyFile: opts.proxyFile, grants, web: opts.web, tailnet: opts.tailnet, embed: opts.embed };
+  return { repo: rest[0], ...opts, grants };
+}
+
+export function routeOptions({ embed, systemOne }) {
+  const routes = { ...(embed ? { embed } : {}), ...(systemOne ? { systemOne } : {}) };
+  return Object.keys(routes).length > 0 ? routes : null;
 }
 
 export function requireRepoDir({ repo, isDir = (p) => nodeFs.statSync(p, { throwIfNoEntry: false })?.isDirectory() === true }) {
@@ -74,7 +84,7 @@ export function defaultProxyOptions({ docker, dockerAt, log, home, runId, tree, 
 export async function startMain({ argv, platform = process.platform, env = process.env, exists = nodeFs.existsSync, fs = nodeFs, home = homedir(), vitoRoot = resolve(import.meta.dirname, "../../../.."), loadProxy = loadProxyFile, withProxyCa = realWithProxyCa, docker = realDocker, git = run("git"), hostRun = run("node"), now = Date.now, log = (m) => process.stderr.write(`${m}\n`), build, dockerAt, lock = acquireStartLock, arch = process.arch, keyringResolves, isDir, attach = docker === realDocker ? spawnAttach : undefined }) {
   decideMode({ platform, inSandbox: detectSandbox({ env, exists }), requested: "container" });
   const parsed = parseStart(argv, env);
-  const { sha: given, proxyFile, grants, web, tailnet, embed } = parsed;
+  const { sha: given, proxyFile, grants, web, tailnet, embed, systemOne } = parsed;
   const repo = requireRepoDir({ repo: parsed.repo, isDir });
   const tree = forkTree({ env, vitoRoot });
   const sha = given ?? resolveSha({ tree, git });
@@ -89,7 +99,8 @@ export async function startMain({ argv, platform = process.platform, env = proce
     const tag = ensureImage({ docker, sha, tree, build: buildCockpit, log });
     const runId = `r${now()}`;
     const baseOptions = proxyFile ? () => loadProxy({ file: resolve(proxyFile), docker }) : defaultProxyOptions({ docker, dockerAt: buildProxy, log, home, runId, tree, grants, repo, fs, hostRun });
-    const proxyOptions = embed ? async () => ({ ...(await baseOptions()), embed }) : baseOptions;
+    const routes = routeOptions({ embed, systemOne });
+    const proxyOptions = routes ? async () => ({ ...(await baseOptions()), ...routes }) : baseOptions;
     return await startCockpit({ repo, sha, tag, home, vitoRoot, docker, git, fs, withProxyCa, proxyOptions, runId, attach, log, web, tailnet });
   } finally {
     release();

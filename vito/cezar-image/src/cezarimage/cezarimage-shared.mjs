@@ -39,3 +39,7 @@ export class CezarImageError extends Error {
 export const EMBED_FORWARD_ENV = "CEZ_EMBED_FORWARD";
 
 export const EMBED_LOOPBACK = Object.freeze({ listen: "127.0.0.1", port: 8080 });
+
+export const SYSTEMONE_FORWARD_ENV = "CEZ_SYSTEMONE_FORWARD";
+
+export const SYSTEMONE_LOOPBACK = Object.freeze({ listen: "127.0.0.1", port: 8009 });

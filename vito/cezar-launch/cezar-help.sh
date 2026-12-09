@@ -49,6 +49,8 @@ environment:
                      with web on, a replacement list must name BRAVE_API_KEY
   VITO_EMBED         host:port of the host embeddings server (default
                      host.docker.internal:8080); empty turns the route off
+  VITO_SYSTEMONE     host:port of the host decision-model server (default
+                     host.docker.internal:8009); empty turns the route off
   CEZAR_WEB          0 starts without --web (Brave web search is on by default)
   CEZAR_TAILNET      1 (the default; 0 or empty turns it off) starts the cockpit in tailnet hosted mode: renders
                      CEZ_HOSTED=1, CEZ_REMOTE=1 and CEZ_TERMINAL=1 into the
