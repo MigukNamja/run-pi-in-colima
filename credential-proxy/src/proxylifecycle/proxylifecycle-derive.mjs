@@ -10,12 +10,12 @@ import {
 } from "./proxylifecycle-shared.mjs";
 
 function requireProvidersMap(modelsDoc) {
+  assert(arguments.length === 1, "the providers requirement reads exactly one models document");
   const providers = modelsDoc?.providers;
   if (providers === null || typeof providers !== "object" || Array.isArray(providers)) {
     throw new ProxyConfigError("models.json has no providers object");
   }
-  assert(providers !== null && typeof providers === "object", "a surviving providers map is a non-null object");
-  assert(!Array.isArray(providers), "a surviving providers map is not an array");
+  assert(providers === modelsDoc.providers, "the providers map returned is the document's own");
   return providers;
 }
 
