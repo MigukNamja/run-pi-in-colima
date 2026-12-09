@@ -62,6 +62,27 @@ test("#1445: a ticket closes only on a positive read that the pin is current —
   }
 });
 
+test("#1445: the search API answers state in lower case, and a ticket is judged on that answer", () => {
+  const dir = sandbox();
+  try {
+    const closed = baseWorld();
+    closed.tickets = [ticket(41, "zanity", { state: "CLOSED", version: "0.7.18" })];
+    assert.equal(closed.tickets[0].state, "closed", "the fixture speaks what the search API speaks");
+    closed.reads["repos/benomahony/zanity/releases/latest"] = release("v0.7.20");
+    assert.equal(run(dir, closed).status, 0, "a lower-case closed ticket whose dependency fell behind reopens");
+    assert.equal(writes(dir, "reopen").length, 1, `the reopen happens: ${JSON.stringify(writes(dir, "reopen"))}`);
+    assert.equal(writes(dir, "create").length, 0, "and it is a reopen, never a second ticket");
+
+    const open = baseWorld();
+    open.tickets = [ticket(42, "zanity", { state: "OPEN", version: "0.7.18" })];
+    assert.equal(open.tickets[0].state, "open", "the fixture speaks what the search API speaks");
+    assert.equal(run(dir, open).status, 0, "a lower-case open ticket whose pin reads current closes");
+    assert.equal(writes(dir, "close").length, 1, `the close happens: ${JSON.stringify(writes(dir, "close"))}`);
+  } finally {
+    cleanUp(dir);
+  }
+});
+
 test("#1445: a tracker outage files nothing and exits 1 — a run that cannot read the standing tickets cannot know what is new", () => {
   const dir = sandbox();
   try {
