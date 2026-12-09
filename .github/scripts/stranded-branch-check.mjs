@@ -51,9 +51,8 @@ function scanBranch(cwd, ref, branch) {
   if (tip === null) return null;
   const [tipSha, tipEpoch] = tip.split(" ");
   const tickets = [];
-  for (const line of log.split("\n").filter(Boolean)) {
-    const n = /^#(\d+):/.exec(line.slice(41))?.[1];
-    if (n && !tickets.includes(n)) tickets.push(n);
+  for (const m of log.matchAll(/^\S{40} #(\d+):/gm)) {
+    if (!tickets.includes(m[1])) tickets.push(m[1]);
   }
   return { tipSha: tipSha.slice(0, 7), tipEpoch: Number(tipEpoch), tickets };
 }
