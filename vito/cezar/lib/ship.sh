@@ -104,13 +104,21 @@ descendants() {
   done
 }
 
+proc_cwd() {
+  readlink "/proc/$1/cwd" 2>/dev/null || lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p'
+}
+
+proc_cmdline() {
+  if [ -r "/proc/$1/cmdline" ]; then tr '\0' ' ' < "/proc/$1/cmdline"; else ps -o command= -p "$1" 2>/dev/null; fi
+}
+
 reap_stale_publisher() {
   local old cwd pid
   old="$(cat tmp/publish.pid 2>/dev/null)"
   case "$old" in '' | *[!0-9]*) return 0 ;; esac
   [ "$old" != "$$" ] || return 0
-  cwd="$(readlink "/proc/$old/cwd" 2>/dev/null)" || return 0
-  [ "$cwd" = "$PWD" ] && tr '\0' ' ' < "/proc/$old/cmdline" 2>/dev/null | grep -q 'ship.sh' || return 0
+  cwd="$(proc_cwd "$old")"
+  [ -n "$cwd" ] && [ "$cwd" = "$PWD" ] && proc_cmdline "$old" | grep -q 'ship.sh' || return 0
   echo "ship: a publish from an earlier run (pid $old) is still alive in this worktree; stopping it and its hook so two suites never share one tree"
   for pid in $(descendants "$old") "$old"; do kill -TERM "$pid" 2>/dev/null; done
   sleep 2
