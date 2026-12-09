@@ -42,23 +42,24 @@ const DECL = /^\s*(?:export\s+)?(?:async\s+)?(?:def|function\*?|fn|func|class)\s
 
 const declares = (line, name) => {
   const n = escape(name);
-  const head = new RegExp(`^\\s*(?:export\\s+)?(?:async\\s+)?(?:def|function\\*?|fn|func|class)\\s+${n}\\b`);
-  const bound = new RegExp(`^\\s*(?:export\\s+)?(?:const|let|var)\\s+${n}\\s*=\\s*(?:async\\s*)?(?:function|\\()`);
+  const head = new RegExp(`^\\s*(?:export\\s+)?(?:default\\s+)?(?:async\\s+)?(?:def|function\\*?|fn|func|class)\\s+${n}\\b`);
+  const bound = new RegExp(`^\\s*(?:export\\s+)?(?:const|let|var)\\s+${n}\\s*(?::[^=]+)?=\\s*(?:async\\s*)?(?:function|\\()`);
   const method = new RegExp(`^\\s*(?:async\\s+)?${n}\\s*\\([^)]*\\)\\s*\\{\\s*$`);
   return head.test(line) || bound.test(line) || method.test(line);
 };
 
-function functionSpan(root, path, name) {
+function locateUnit(root, path, name) {
   const file = join(root, path);
-  if (!existsSync(file)) return null;
-  const lines = readFileSync(file, "utf8").split("\n");
+  if (!existsSync(file)) return { gone: true };
+  const text = readFileSync(file, "utf8");
+  const lines = text.split("\n");
   const start = lines.findIndex((l) => declares(l, name));
-  if (start < 0) return null;
+  if (start < 0) return new RegExp(`\\b${escape(name)}\\b`).test(text) ? { unlocatable: true } : { gone: true };
   let end = lines.length;
   for (let i = start + 1; i < lines.length; i += 1) {
     if (DECL.test(lines[i])) { end = i; break; }
   }
-  return { from: start + 1, to: end };
+  return { span: { from: start + 1, to: end } };
 }
 
 const DEFAULT_URL = { infer: "", semantic: "http://127.0.0.1:8080" };
@@ -132,11 +133,14 @@ async function modelRun(root, env, log) {
 const where = (e) => `${e.rule} at ${e.path} in ${e.unit_name}`;
 
 function judgeRemoval(root, entry, model) {
-  const span = functionSpan(root, entry.path, entry.unit_name);
-  if (!span) return null;
-  if (model.ran.length === 0) return `${where(entry)} was edited, not removed, and no model server answered to verify the fix`;
+  const at = where(entry);
+  const found = locateUnit(root, entry.path, entry.unit_name);
+  if (found.gone) return null;
+  if (found.unlocatable) return `${at} still appears in the file but its declaration could not be located, so the fix cannot be verified`;
+  const { span } = found;
+  if (model.ran.length === 0) return `${at} was edited, not removed, and no model server answered to verify the fix`;
   const fires = model.findings.some((f) => f.rule === entry.rule && f.path === entry.path && f.line >= span.from && f.line <= span.to);
-  return fires ? `${where(entry)} still fires on the edited function` : null;
+  return fires ? `${at} still fires on the edited function` : null;
 }
 
 async function runGate(root, env, log) {
