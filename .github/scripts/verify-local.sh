@@ -123,6 +123,7 @@ dispatch_tail() {
     depgraph) step_depgraph ;;
     suite) step_suite ;;
     soft) step_soft ;;
+    *) printf 'verify-local: step %s has no routing arm\n' "$1" >&2; return 1 ;;
   esac
 }
 
