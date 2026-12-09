@@ -65,6 +65,16 @@ test("inRepo rejects a .git directory and a worktree .git file alike", () => {
   }
 });
 
+test("inRepo stops walking ancestors at the depth limit and reports false", () => {
+  let calls = 0;
+  const got = inRepo("/one/two/three/four", () => {
+    calls += 1;
+    return false;
+  }, 2);
+  assert.equal(got, false);
+  assert.equal(calls, 2);
+});
+
 test("candidateList keeps the documented order and drops blanks and duplicates", () => {
   const env = { TMPDIR: "/t", CEZAR_GATE_SCRATCH: "/g", XDG_CACHE_HOME: "/x", HOME: "/h" };
   assert.deepEqual(candidateList({ env, home: "/h", osTmp: "/t", name: "n" }), ["/t", "/g", "/x/cezar-gate/n", "/h/.cache/cezar-gate/n", "/state/tmp", "/h/tmp/cezar-gate/n"]);
