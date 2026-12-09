@@ -19,7 +19,7 @@ case "\${TS_STUB_MODE:-running}" in
   running) printf '%s\\n' '{"BackendState": "Running"}' ;;
   idle) printf '%s\\n' '{"BackendState": "Idle"}' ;;
   empty) : ;;
-  hang) sleep 30 ;;
+  hang) exec sleep 30 ;;
 esac
 `;
 
