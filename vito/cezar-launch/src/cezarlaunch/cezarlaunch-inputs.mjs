@@ -12,10 +12,18 @@ export const PROXY_ROOT = resolve(import.meta.dirname, "../../../credential-prox
 export const proxyBuildArgs = (digest) => ["build", "-t", PROXY_IMAGE, "--label", `${PROXY_SOURCES_LABEL}=${digest}`, "-f", "vito/credential-proxy/image/Dockerfile", "vito/credential-proxy"];
 export const proxyBuildCommand = (digest) => `docker ${proxyBuildArgs(digest).join(" ")}`;
 
-function proxyFiles(root, dir = "src") {
-  return readdirSync(join(root, dir), { withFileTypes: true })
-    .flatMap((e) => (e.isDirectory() ? proxyFiles(root, join(dir, e.name)) : [join(dir, e.name)]))
-    .sort();
+const PROXY_WALK_LIMIT = 10000;
+
+function proxyFiles(root) {
+  const files = [];
+  const pending = ["src"];
+  for (let i = 0; i < PROXY_WALK_LIMIT && pending.length; i++) {
+    const dir = pending.pop();
+    for (const e of readdirSync(join(root, dir), { withFileTypes: true })) {
+      (e.isDirectory() ? pending : files).push(join(dir, e.name));
+    }
+  }
+  return files.sort();
 }
 
 export function proxySourcesDigest({ root = PROXY_ROOT } = {}) {
@@ -111,11 +119,7 @@ export function pickNames({ bindings, requested }) {
 }
 
 export function parseResolved(text, names) {
-  const values = {};
-  for (const line of text.split("\n").filter(Boolean)) {
-    const at = line.indexOf(" ");
-    if (at > 0) values[line.slice(0, at)] = line.slice(at + 1);
-  }
+  const values = Object.fromEntries(Array.from(text.matchAll(/^([^ \n]+) ([^\n]*)$/gm), (m) => [m[1], m[2]]));
   const missing = names.filter((n) => !values[n]);
   if (missing.length) throw new CezarLaunchError(`resolve returned no value for ${missing.join(", ")}`);
   return values;
