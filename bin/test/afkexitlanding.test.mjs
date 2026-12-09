@@ -69,6 +69,14 @@ test("a human-only conflict strands with no session", async () => {
   assert.match(h.state.lastRefusal.detail, /human-only/);
 });
 
+test("every attempt banner names the attempt and truncates the main tip", async () => {
+  const h = harness({ results: [nonFf, synced], tips: ["abcdef0123456789"] });
+  await h.run();
+  assert.equal((h.errOut.text.match(/against main /g) ?? []).length, 2);
+  assert.match(h.errOut.text, /attempt 1 of 3 against main abcdef012345 — fast-forward, gated rebase, gated reconcile\./);
+  assert.doesNotMatch(h.errOut.text, /abcdef0123456789/);
+});
+
 test("a non non-ff refusal is not routed to an absorb session", async () => {
   const h = harness({ results: [{ outcome: "refused", kind: "untraceable", detail: "shell" }] });
   await h.run();
