@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { resolveRhs } from "./doctraceresolve.mjs";
 
 export const README_HEADING = "Host prerequisites";
 
@@ -108,24 +109,6 @@ export function buildVarMap(sources) {
   return map;
 }
 
-function resolveRhs(rhs, map, stack) {
-  let out = rhs;
-  for (const m of [...out.matchAll(/\$([A-Z][A-Z0-9_]*)/g)]) {
-    const name = m[1];
-    if (stack.has(name)) return null;
-    const entries = map.get(name);
-    if (!entries) continue;
-    for (const e of entries) {
-      stack.add(name);
-      const inner = resolveRhs(e.rhs, map, stack);
-      stack.delete(name);
-      if (inner === null) return null;
-      if (inner !== undefined) out = out.split(m[0]).join(inner);
-    }
-  }
-  return out;
-}
-
 function classifyResolved(value, ctx) {
   let v = value.replace(/^\$HOME/, "~");
   for (let guard = v.length; guard > 0 && /^\$[A-Z0-9_]+\//.test(v); guard--) {
@@ -217,9 +200,13 @@ function traceVars(text, ctx, targets, skips) {
   for (const m of text.matchAll(VAR_SHELL)) skips.push({ kind: "var-shell", token: `$${m[1]}` });
 }
 
+function hostPathTarget(token, ctx) {
+  return { kind: "host-path", token, ok: ctx.prereqText.includes(token.slice(1)), how: "host path must be documented in README " + README_HEADING };
+}
+
 function tracePaths(text, ctx, targets, skips) {
   for (const m of text.matchAll(HOST_PATH)) {
-    targets.push({ kind: "host-path", token: m[1], ok: ctx.prereqText.includes(m[1].slice(1)), how: "host path must be documented in README " + README_HEADING });
+    targets.push(hostPathTarget(m[1], ctx));
   }
   for (const m of text.matchAll(NAMESPACE)) skips.push({ kind: "namespace", token: m[1] });
   for (const m of text.matchAll(REPO_PATH)) {
