@@ -46,10 +46,7 @@ export function moduleFolders(names) {
   );
   assert.equal(r.status, 0, `shipmanifest_service_source over ${names.length} modules: ${r.stderr}`);
   const map = new Map();
-  for (const seg of r.stdout.split("\0").filter(Boolean)) {
-    const eq = seg.indexOf("=");
-    map.set(seg.slice(0, eq), seg.slice(eq + 1));
-  }
+  for (const m of r.stdout.matchAll(/([^=\0]*)=([^\0]*)/g)) map.set(m[1], m[2]);
   return map;
 }
 
@@ -92,7 +89,7 @@ export function srcEntries(folders) {
   const byFolder = new Map(folders.map((f) => [f, []]));
   for (const p of r.stdout.split("\0").filter(Boolean)) {
     const f = folders.find((name) => p.startsWith(`${name}/src/`));
-    if (f) byFolder.get(f).push(p.slice(f.length + 5));
+    if (f) byFolder.get(f).push(p.replace(`${f}/src/`, ""));
   }
   return byFolder;
 }
