@@ -27,6 +27,7 @@ const FIELDS = 10;
 const VERSION_RE = /^\d+\.\d+\.\d+$/;
 const DIGEST_RE = /^sha256:([0-9a-f]{64})$/;
 const VALUE_FLAGS = ["--gh", "--curl", "--docker", "--build", "--root"];
+const FLAG_KEYS = new Map(VALUE_FLAGS.map((f) => [f, f.slice(2)]));
 const ARCHES = [{ key: "x64", platform: "x86_64" }, { key: "arm64", platform: "aarch64" }];
 const say = (line) => console.log(`apply-binary: ${line}`);
 const refuse = (line) => { console.error(`apply-binary: ${line}`); return 1; };
@@ -48,7 +49,7 @@ export function parseArgs(argv) {
     const a = argv[i];
     if (a === "--help" || a === "-h") { console.log(usage); return { usage: true }; }
     if (a === "--dry-run") { opts.dryRun = true; continue; }
-    if (VALUE_FLAGS.includes(a)) { opts[a.slice(2)] = argv[++i] ?? ""; continue; }
+    if (FLAG_KEYS.has(a)) { opts[FLAG_KEYS.get(a)] = argv[++i] ?? ""; continue; }
     if (a.startsWith("--") || pos.length > 1) return bad();
     pos.push(a);
   }
