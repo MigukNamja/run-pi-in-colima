@@ -31,7 +31,7 @@ const GH = [
   '  "auth status") exit "${GH_AUTH_EXIT:-0}" ;;',
   '  *"releases/latest"*)',
   '    case "${ZC_MODE:-answer}" in',
-  "      hang) sleep 30 ;;",
+  "      hang) exec sleep 30 ;;",
   "      fail) exit 1 ;;",
   '      *) printf \'%s\\n\' "${ZC_TAG:-v9.9.9}" ;;',
   "    esac ;;",

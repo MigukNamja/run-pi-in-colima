@@ -1,3 +1,4 @@
+.github/scripts/test/domainprogress.test.mjs
 .github/scripts/test/ghhostguard.test.mjs
 .github/scripts/test/suiteheartbeat.test.mjs
 .github/scripts/test/tailfloor.test.mjs
@@ -31,6 +32,7 @@ test/afklive-inflight.test.mjs
 test/afklive-titles.test.mjs
 test/afklive.test.mjs
 tui-run/test/tmuxwrap.test.mjs
+vito/cezar-launch/test/cezar/cezar-defaults.test.mjs
 vito/cezar-launch/test/cezar/cezar-dry.test.mjs
 vito/cezar-launch/test/cezar/cezar-sweep.test.mjs
 vito/cezar-launch/test/cezar/cezar-tailnet.test.mjs
