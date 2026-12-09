@@ -46,57 +46,76 @@ class BashScan:
 
     def skip_quotes(self, start):
         if self.text[start] == "'":
-            end = self.text.find("'", start + 1)
-            if end < 0:
-                self.fail("unterminated single-quoted string")
-            return end + 1
-        return self.skip_double(start)
+            return self.skip_single(start)
+        return self.skip_span(start, ['"', None])
 
-    def skip_double(self, start):
-        i = start + 1
-        while i < self.n:
-            ch = self.text[i]
-            if ch == "\\":
-                i += 2
-            elif ch == '"':
-                return i + 1
-            elif ch == "`":
-                i = self.skip_backticks(i)
-            elif self.text.startswith("$(", i) or self.text.startswith("${", i):
-                i = self.skip_dollar(i)
-            else:
-                i += 1
-        self.fail("unterminated double-quoted string")
+    def skip_single(self, start):
+        end = self.text.find("'", start + 1)
+        if end < 0:
+            self.fail("unterminated single-quoted string")
+        return end + 1
 
     def skip_backticks(self, start):
-        i = start + 1
-        while i < self.n:
-            if self.text[i] == "\\":
-                i += 2
-            elif self.text[i] == "`":
-                return i + 1
-            else:
-                i += 1
-        self.fail("unterminated backtick substitution")
+        return self.skip_span(start, ["`", None])
 
     def skip_dollar(self, start):
-        closer = "}" if self.text[start + 1] == "{" else ")"
-        depth = 1
-        i = start + 2
-        while i < self.n:
-            ch = self.text[i]
-            if ch == "\\":
-                i += 2
-            elif ch in "'\"":
-                i = self.skip_quotes(i)
-            elif ch == self.text[start + 1]:
-                depth += 1
-                i += 1
-            elif ch == closer:
-                depth -= 1
-                i += 1
-                if depth == 0:
-                    return i
-            else:
-                i += 1
-        self.fail(f"unterminated `${{` or `$(` — no closing `{closer}`")
+        return self.skip_span(start, ["$", self.text[start + 1], 1])
+
+    def skip_span(self, start, frame):
+        stack = [frame]
+        i = start + 2 if frame[0] == "$" else start + 1
+        for _ in range(self.n + 2):
+            if i >= self.n:
+                break
+            i = self.STEPS[stack[-1][0]](self, i, stack)
+            if not stack:
+                return i
+        self.fail(self.unterminated(stack[-1]))
+
+    def unterminated(self, frame):
+        if frame[0] == '"':
+            return "unterminated double-quoted string"
+        if frame[0] == "`":
+            return "unterminated backtick substitution"
+        closer = "}" if frame[1] == "{" else ")"
+        return f"unterminated `${{` or `$(` — no closing `{closer}`"
+
+    def step_double(self, i, stack):
+        ch = self.text[i]
+        if ch == "\\":
+            return i + 2
+        if ch == '"':
+            stack.pop()
+        elif ch == "`":
+            stack.append(["`", None])
+        elif self.text.startswith("$(", i) or self.text.startswith("${", i):
+            stack.append(["$", self.text[i + 1], 1])
+            return i + 2
+        return i + 1
+
+    def step_backtick(self, i, stack):
+        ch = self.text[i]
+        if ch == "\\":
+            return i + 2
+        if ch == "`":
+            stack.pop()
+        return i + 1
+
+    def step_dollar(self, i, stack):
+        ch = self.text[i]
+        frame = stack[-1]
+        if ch == "\\":
+            return i + 2
+        if ch == "'":
+            return self.skip_single(i)
+        if ch == '"':
+            stack.append(['"', None])
+        elif ch == frame[1]:
+            frame[2] += 1
+        elif ch == (")" if frame[1] == "(" else "}"):
+            frame[2] -= 1
+            if frame[2] == 0:
+                stack.pop()
+        return i + 1
+
+    STEPS = {'"': step_double, "`": step_backtick, "$": step_dollar}
