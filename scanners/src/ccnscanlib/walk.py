@@ -99,14 +99,17 @@ def source_files(root):
     return out
 
 
-def scan_file(root, rel):
-    text = (root / rel).read_text(errors="strict")
+def scan_file_text(rel, text):
     suffix = Path(rel).suffix
     if suffix in JS_SUFFIXES:
         return js_functions(rel, text)
     if suffix == ".sh":
         return bash_functions(rel, text)
     return python_functions(rel, text)
+
+
+def scan_file(root, rel):
+    return scan_file_text(rel, (root / rel).read_text(errors="strict"))
 
 
 def census(root):
