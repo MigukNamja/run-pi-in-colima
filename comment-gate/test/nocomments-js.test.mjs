@@ -58,6 +58,7 @@ const BRACE_BANNED = [
   { name: "slashes inside an interpolation regex stay literal", code: "const q = `${p.replace(/\\/\\//g, '-')}`;\n// nope\n", lines: [2] },
   { name: "a postfix-increment division is not a regex", code: "const t = `x ${a++ / 2} y`;\n// nope\n", lines: [2] },
   { name: "nested template inside interpolation", code: "const t = `a ${`inner ${x}`} b`;\n// nope\n", lines: [2] },
+  { name: "braces and division inside a nested template inside interpolation", code: "const t = `a ${ {k: `x${y / 2}`} } b`;\n// nope\n", lines: [2] },
 ];
 
 for (const f of BRACE_BANNED) {
