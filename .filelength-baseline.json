@@ -1,5 +1,5 @@
 {
-  "total": 7217,
+  "total": 6908,
   ".github/scripts/test/assertions.test.mjs": 401,
   ".github/scripts/test/citestjob.test.mjs": 314,
   ".github/scripts/test/reachability.test.mjs": 331,
@@ -11,7 +11,6 @@
   "guards/gatesmap.test.mjs": 354,
   "guards/shippedmanifest.test.mjs": 483,
   "guards/templategolden.test.mjs": 463,
-  "harness/lib/doctrace.mjs": 309,
   "herdr/test/callerhandles.test.mjs": 333,
   "payload/subagenttool.test.mjs": 449,
   "test/bashcov.test.mjs": 327,
