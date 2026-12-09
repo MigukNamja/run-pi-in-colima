@@ -9,13 +9,15 @@ function ticketName(issue) {
   return line ? line.slice(MARKER.length).trim() : null;
 }
 
+const canonicalState = (issue) => ({ ...issue, state: String(issue.state ?? "").toUpperCase() });
+
 export function standingTickets(opts, root, repo, env = process.env) {
   const query = `repo:${repo} type:issue "${MARKER}" in:body`;
   const listing = run(opts, opts.gh, ["api", `search/issues?q=${encodeURIComponent(query)}`, "--paginate", "--slurp"], root, env);
   const pages = json(listing);
   if (!pages.ok || !Array.isArray(pages.payload) || !pages.payload.every((p) => p && Array.isArray(p.items ?? p))) return null;
   const byName = new Map();
-  for (const issue of pages.payload.flatMap((p) => p.items ?? p)) { const name = ticketName(issue); if (name) byName.set(name, issue); }
+  for (const issue of pages.payload.flatMap((p) => p.items ?? p)) { const name = ticketName(issue); if (name) byName.set(name, canonicalState(issue)); }
   return byName;
 }
 

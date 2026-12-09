@@ -92,6 +92,6 @@ export const envFor = (dir) => stubEnv(dir);
 export const calls = (dir) => readFileSync(join(dir, "calls.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
 export const writes = (dir, sub) => calls(dir).filter((c) => c[0] === "issue" && c[1] === sub);
 export const ticket = (number, name, { state = "OPEN", version = "" } = {}) => ({
-  number: String(number), state, body: `a ticket for \`${version}\`\n\n${MARKER} ${name}\n`,
+  number: String(number), state: state.toLowerCase(), body: `a ticket for \`${version}\`\n\n${MARKER} ${name}\n`,
 });
 export const cleanUp = (dir) => rmSync(dir, { recursive: true, force: true });
