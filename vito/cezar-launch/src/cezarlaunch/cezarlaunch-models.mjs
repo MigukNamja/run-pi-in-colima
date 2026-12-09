@@ -30,14 +30,19 @@ export function requireGrantedHosts({ providers, grants }) {
   }
 }
 
+function offersModel(providers, bare) {
+  const slash = bare.indexOf("/");
+  if (slash < 0) return false;
+  const models = providers[bare.slice(0, slash)]?.models ?? [];
+  return models.some((m) => m.id === bare.slice(slash + 1));
+}
+
 export function requireAdvisorModels({ advisor, providers }) {
   for (const field of ADVISOR_KEYS) {
     const ref = advisor[field];
     if (typeof ref !== "string" || ref === "") continue;
     const bare = ref.replace(LEVEL_TAIL, "");
-    const slash = bare.indexOf("/");
-    const ids = (providers[bare.slice(0, slash)]?.models ?? []).map((m) => m.id);
-    if (slash < 0 || !ids.includes(bare.slice(slash + 1))) {
+    if (!offersModel(providers, bare)) {
       throw new CezarLaunchError(`advisor.json ${field} names '${ref}', which models.json does not offer: add it to ~/.pi/agent/models.json or change ${field}`);
     }
   }
