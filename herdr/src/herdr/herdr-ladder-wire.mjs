@@ -9,7 +9,7 @@ export const DEFAULT_STABILIZE_MS = 5000;
 export const PROBE_TIMEOUT_MS = 1500;
 
 export function defaultMarkerPath(fromUrl = import.meta.url) {
-  return join(dirname(fileURLToPath(fromUrl)), "channel-state");
+  return join(dirname(fileURLToPath(fromUrl)), "..", "channel-state");
 }
 
 export function ladderReadMarker(markerPath) {

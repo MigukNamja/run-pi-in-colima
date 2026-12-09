@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { sessionPrefixHolds } from "../src/herdr-broker/herdr-broker-resume.mjs";
 import { renderedEntryPath } from "../../harness/lib/renderedentry.mjs";
 
 const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", ".sandcastle", "herdr", "herdr-working.mjs");
@@ -64,11 +65,13 @@ test("M12: detection works from a non-repo-root cwd (module resolves its own dir
   const dir = mkdtempSync(join(tmpdir(), "herdrworking-"));
   const elsewhere = mkdtempSync(join(tmpdir(), "elsewhere-"));
   try {
-    writeFileSync(join(dir, "herdr-working.mjs"), readFileSync(TPL_HERDR_WORKING));
-    sessionFixture(dir, { "live.jsonl": 0 });
+    const moduleDir = join(dir, ".sandcastle", "herdr");
+    mkdirSync(moduleDir, { recursive: true });
+    writeFileSync(join(moduleDir, "herdr-working.mjs"), readFileSync(TPL_HERDR_WORKING));
+    sessionFixture(join(dir, ".sandcastle"), { "live.jsonl": 0 });
     const r = spawnSync(
       "node",
-      ["-e", `import(${JSON.stringify(join(dir, "herdr-working.mjs"))}).then((m) => console.log(m.isSessionWorking() ? "working" : "idle"))`],
+      ["-e", `import(${JSON.stringify(join(moduleDir, "herdr-working.mjs"))}).then((m) => console.log(m.isSessionWorking() ? "working" : "idle"))`],
       { encoding: "utf8", cwd: elsewhere },
     );
     assert.equal(r.status, 0, `invocation failed: ${r.stderr}`);
@@ -87,5 +90,23 @@ test("tui.mts (live + folder source) uses the module; the buggy inline logic is 
     assert.match(src, /isSessionWorking\(\)/, `${name} must detect through the module`);
     assert.ok(!src.includes("Date.now() - newest < QUIET_MS"), `${name} must drop the signed-difference freshness check (M11)`);
     assert.ok(!src.includes('readdirSync(".sandcastle/pi-sessions")'), `${name} must drop the cwd-relative session dir (M12)`);
+  }
+});
+
+test("rendered layout: both defaults resolve beside .sandcastle/herdr, not inside it", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrdefaults-"));
+  try {
+    const moduleDir = join(dir, ".sandcastle", "herdr");
+    mkdirSync(moduleDir, { recursive: true });
+    const wire = resolve(import.meta.dirname, "..", "src", "herdr", "herdr-ladder-wire.mjs");
+    writeFileSync(join(moduleDir, "herdr-working.mjs"), readFileSync(TPL_HERDR_WORKING));
+    writeFileSync(join(moduleDir, "herdr-ladder-wire.mjs"), readFileSync(wire));
+    const working = await import(join(moduleDir, "herdr-working.mjs"));
+    const ladder = await import(join(moduleDir, "herdr-ladder-wire.mjs"));
+    assert.equal(working.sessionsDir(), join(dir, ".sandcastle", "pi-sessions"));
+    assert.equal(ladder.defaultMarkerPath(), join(dir, ".sandcastle", "channel-state"));
+    assert.equal(sessionPrefixHolds(working.sessionsDir()), true, "the resume leg's prefix rewrite holds for the rendered default");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
