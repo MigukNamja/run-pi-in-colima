@@ -28,16 +28,17 @@ const joinedJob = (lines, i) => {
   return waitsFor(lines, i + 1, null);
 };
 
+const hits = (line) => RULES.filter((rule) => rule.re.test(line) && !(rule.skip && rule.skip(line)));
+
+const finding = (rule, i, line) => ({ line: i + 1, rule: rule.id, remedy: rule.remedy, text: line.trim().slice(0, 120) });
+
+const scanLine = (lines, i, shell) =>
+  hits(lines[i])
+    .filter((rule) => !(rule.id === "background-&" && shell && joinedJob(lines, i)))
+    .map((rule) => finding(rule, i, lines[i]));
+
 export const scanText = (text, file = "") => {
-  const found = [];
   const lines = text.split("\n");
   const shell = file.endsWith(".sh");
-  lines.forEach((line, i) => {
-    for (const rule of RULES) {
-      if (!rule.re.test(line) || (rule.skip && rule.skip(line))) continue;
-      if (rule.id === "background-&" && shell && joinedJob(lines, i)) continue;
-      found.push({ line: i + 1, rule: rule.id, remedy: rule.remedy, text: line.trim().slice(0, 120) });
-    }
-  });
-  return found;
+  return lines.flatMap((_, i) => scanLine(lines, i, shell));
 };
