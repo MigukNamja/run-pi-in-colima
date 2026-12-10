@@ -45,6 +45,6 @@ export function createNpmRoute({ caCert, caKey, logDir, logFile, upstream = (hos
     const log = (status, bytes) => record(logRecord({ host, port, method: req.method, status, bytes, secret: null }));
     if (req.method !== "GET") return log(403, refuse(res, "npm-route-read-only", host));
     req.headers = clean(req.headers);
-    relay(req, res, { host, port, secure: true, path: req.url, upstream }, null, log);
+    relay(req, res, { host, port, secure: true, path: req.url, upstream }, { done: log });
   });
 }
