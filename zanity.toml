@@ -19,7 +19,7 @@
 # Both model layers are OFF (#1757, #1478, #1479). The url below is commented out, so the zanityledger
 # gate probes nothing and asks nothing. It stays off until a whole-tree --infer baseline exists (#1478),
 # which is blocked on the decision server's packing budget, not on the model's window: it allows 16384
-# packed tokens, an eighth of the model's 131072, and charges each question the unit's source again
+# packed tokens, and charges each question the unit's source again
 # plus a ~162-token envelope, so a page of q questions costs q * (source + 162). At the 64 questions
 # zanity pages, the envelopes alone cost 10368 tokens and leave ~94 per question: a unit is judged
 # only under ~320 bytes of source, and a 26KB file-scope unit is refused from four questions up. A
