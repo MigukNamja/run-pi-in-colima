@@ -141,7 +141,7 @@ export function render(r) {
     "",
     "## What this is not",
     "",
-    "- A cold, throwaway store every run: `zanity mark` labels a developer keeps are not applied, so counts differ from a warm local run.",
+    "- A run against a developer's own store: this one keeps its own under --store-dir, so `zanity mark` labels a developer made are not applied and the counts differ from a warm local run.",
     "- Not a gate: a measurement is not a failure, and nothing here refuses a push.",
   ];
   return [...head, "", ...r.layers.map(layerBlock), ...tail].join("\n");
