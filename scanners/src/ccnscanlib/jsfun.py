@@ -14,6 +14,7 @@ from ccnscanlib.jslex import JS_RESERVED, JsLexer
 JS_DECISIONS_WORD = frozenset({"if", "for", "while", "catch", "case"})
 JS_DECISIONS_OP = frozenset({"&&", "||", "??", "?"})
 JS_METHOD_PREV = frozenset({"{", ",", ";", "}", "async", "static", "get", "set"})
+JS_VALUE_AFTER = frozenset({";", ")", "]", ",", ":", "}"})
 
 
 def js_decisions(toks):
@@ -28,23 +29,19 @@ def js_decisions(toks):
     return out
 
 
-def js_function_head(toks, index):
+def js_value_reference(toks, index):
     j = index + 1
     if j < len(toks) and toks[j][1] == "*":
         j += 1
-    if j >= len(toks):
-        return None
-    if toks[j][1] == "(":
-        return j
-    if toks[j][0] == "word" and toks[j][1] not in JS_RESERVED:
-        return j
-    return None
+    return j < len(toks) and toks[j][1] in JS_VALUE_AFTER
 
 
 def js_decl(path, toks, index, pairs):
-    j = js_function_head(toks, index)
-    if j is None:
+    if js_value_reference(toks, index):
         return None
+    j = index + 1
+    if j < len(toks) and toks[j][1] == "*":
+        j += 1
     name, j = js_decl_name(toks, index, j)
     if j >= len(toks) or toks[j][1] != "(":
         die(f"{path}:{toks[index][2]}: 'function' is not followed by a parameter list — refusing to guess")
