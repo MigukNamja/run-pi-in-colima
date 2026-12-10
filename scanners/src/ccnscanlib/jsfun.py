@@ -3,8 +3,10 @@
 A function is a `function` declaration, a method shorthand (a word followed by
 a parameter list, preceded by a brace, comma, semicolon, closing brace or an
 `async`/`static`/`get`/`set` modifier), or an arrow — the arrows live in
-jsarrow. Decisions are the word set (if/for/while/catch/case) plus the
-operator set (&&/||/??/ternary); every other token is 0.
+jsarrow. A `function` in property position names a property, not a signature —
+after a `.` or `?.`, or as an object or class key before a `:` or `=` — and is
+skipped. Decisions are the word set (if/for/while/catch/case) plus the operator
+set (&&/||/??/ternary); every other token is 0.
 """
 
 from ccnscanlib.common import brace_map, die, match_paren, prefix_sums, record
@@ -14,6 +16,8 @@ from ccnscanlib.jslex import JS_RESERVED, JsLexer
 JS_DECISIONS_WORD = frozenset({"if", "for", "while", "catch", "case"})
 JS_DECISIONS_OP = frozenset({"&&", "||", "??", "?"})
 JS_METHOD_PREV = frozenset({"{", ",", ";", "}", "async", "static", "get", "set"})
+JS_MEMBER_ACCESS = frozenset({".", "?."})
+JS_KEY_FOLLOWERS = frozenset({":", "="})
 
 
 def js_decisions(toks):
@@ -28,10 +32,18 @@ def js_decisions(toks):
     return out
 
 
+def js_property_reference(toks, index, j):
+    if index > 0 and toks[index - 1][1] in JS_MEMBER_ACCESS:
+        return True
+    return j < len(toks) and toks[j][1] in JS_KEY_FOLLOWERS
+
+
 def js_decl(path, toks, index, pairs):
     j = index + 1
     if j < len(toks) and toks[j][1] == "*":
         j += 1
+    if js_property_reference(toks, index, j):
+        return None
     name, j = js_decl_name(toks, index, j)
     if j >= len(toks) or toks[j][1] != "(":
         die(f"{path}:{toks[index][2]}: 'function' is not followed by a parameter list — refusing to guess")
