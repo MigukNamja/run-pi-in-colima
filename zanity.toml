@@ -424,3 +424,11 @@ disable = ["process-exit"]
 # file; the rest of the tree keeps the rule on.
 [paths."afk-run/src/afkpick.mjs"]
 disable = ["dead-symbol"]
+
+# #1654: diffcovjudge's one file access is the capture diffcov.mjs hands it, and the CLI passes
+# the operator's --lcov through as given: an absolute path, a path under the judged tree, or a
+# temp-dir capture in the scorer's own suites. Reading it beneath a fixed root would change what
+# the caller may pass rather than close a path, and the capture is the operator's own file.
+# Settled for this one file; the rest of the tree keeps the rule on.
+[paths."afk-run/src/diffcovjudge.mjs"]
+disable = ["parameter-file-path"]
