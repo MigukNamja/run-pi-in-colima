@@ -3,25 +3,80 @@ import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import net from "node:net";
-import { PANE, talk, hello, report } from "./herdrbroker-fixture.mjs";
+import { PANE, talk, hello, report, waitFor } from "./herdrbroker-fixture.mjs";
+import { frameAccepted } from "../../src/herdr-broker/herdr-broker-wire.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
-function silentUpstream(sockPath) {
+function upstreamOn(sockPath, onLine) {
   const server = net.createServer((client) => {
-    client.on("data", () => {});
+    client.on("data", (d) => onLine(client, d.toString()));
     client.on("error", () => {});
   });
   return new Promise((resolveUp) => server.listen(sockPath, () => resolveUp(server)));
 }
 
-function eofUpstream(sockPath) {
-  const server = net.createServer((client) => {
-    client.on("data", () => client.end());
-    client.on("error", () => {});
+const silentUpstream = (sockPath) => upstreamOn(sockPath, () => {});
+
+const eofUpstream = (sockPath) => upstreamOn(sockPath, (client) => client.end());
+
+const replyEachLine = (sockPath) =>
+  upstreamOn(sockPath, (client, text) => {
+    for (const line of text.split("\n").filter(Boolean)) {
+      client.write(`${JSON.stringify({ id: JSON.parse(line).id })}\n`);
+    }
   });
-  return new Promise((resolveUp) => server.listen(sockPath, () => resolveUp(server)));
-}
+
+test("#1753: an ack is a JSON object carrying a result and no error key — the two keys the in-container client reads", () => {
+  assert.equal(frameAccepted('{"id":"a1","result":{"ok":true}}'), true, "the conforming ack is accepted");
+  assert.equal(frameAccepted('{"result":{"ok":true}}'), true, "the request id is not the gate — the carried result is");
+  assert.equal(frameAccepted('{"result":null}'), true, "the gate is the carried result key, not its value");
+  assert.equal(frameAccepted('{"id":"a1","error":{"code":"invalid"}}'), false, "an error frame is never accepted");
+  assert.equal(
+    frameAccepted('{"result":{"ok":true},"error":null}'),
+    false,
+    "an error key at all refuses the frame — the client reads it the same way",
+  );
+  for (const bad of ["null", "false", "0", "[]", '"ok"', "{}", '{"id":"a1"}', "not json"]) {
+    assert.equal(frameAccepted(bad), false, `${bad} is not an ack`);
+  }
+});
+
+test("#1753: a shapeless reply installs no authority — the report is refused and the restore leg stays silent", async () => {
+  const dir = sockDir("herdrbroker-");
+  try {
+    const upstream = await replyEachLine(join(dir, "shapeless.sock"));
+    try {
+      const mod = await import(BROKER_SRC);
+      const logLines = [];
+      const broker = await mod.startHerdrBroker({
+        socketPath: join(dir, "shapeless.sock"),
+        paneId: PANE,
+        sessionPollMs: 20,
+        log: (l) => logLines.push(l),
+      });
+      try {
+        await talk(broker.port, [hello(broker.token), report({ id: "s1" })], { expect: 2 });
+        assert.ok(
+          await waitFor(() => logLines.some((l) => l.includes("state report NOT accepted upstream"))),
+          "a shapeless reply is not an ack — resume reporting stays gated",
+        );
+        assert.ok(
+          !logLines.some((l) => l.includes("RESUME session reported")),
+          "no authority was installed, so the restore leg never fires",
+        );
+      } finally {
+        broker.stop();
+      }
+    } finally {
+      upstream.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+});
 
 test("upstream failure: a dead herdr.sock yields a synthesized upstream_failed frame, and the broker keeps serving", async () => {
   const dir = sockDir("herdrbroker-");
