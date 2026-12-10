@@ -18,9 +18,11 @@
 #
 # Both model layers are OFF (#1757, #1478, #1479). The url below is commented out, so the zanityledger
 # gate probes nothing and asks nothing. It stays off until a whole-tree --infer baseline exists (#1478),
-# which is blocked on the decision model's packed-request limit refusing any file over about five
-# questions (#1757). A model layer cannot refuse a push even when it is on, so turning it back on is a
-# cost decision, never a gating one.
+# which is blocked on the decision model's packed-request limit: measured at request level (#1757),
+# zanity pages 64 catalogue questions per request, so a unit whose source is more than a few hundred
+# bytes is refused, and a file-scope unit's whole source is refused at any question count. A model
+# layer cannot refuse a push even when it is on, so turning it back on is a cost decision, never a
+# gating one.
 [infer]
 # enabled = true                 # DO NOT UNCOMMENT: this makes *every* zanity check ask the model,
                                  # including the deterministic `zanity` gate step, which gates.md
