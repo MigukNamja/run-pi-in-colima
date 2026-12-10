@@ -20,8 +20,10 @@
 url = "http://127.0.0.1:8009"
 model = "drex-max-v1"
 # api_key_env = "KEV_API_KEY"      # default: TYPESAFE_API_KEY; optional except for TypeSafe
-# Requests sent to the model at once, 1 to 64.
-concurrency = 8
+# Requests sent to the model at once, 1 to 64. One: a kapitsa-systemone server answers one
+# request at a time, so a higher number only queues work nobody can see, and every queued
+# request outlives a Ctrl-C on this side.
+concurrency = 1
 # How sure the model must be for a judgement to become a finding, above 0 and at most 1: 0.9
 # reports only what it is at least 90% sure of, and a lower value reports more.
 threshold = 0.8
