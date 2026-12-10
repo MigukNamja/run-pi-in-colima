@@ -109,10 +109,10 @@ function layerError(layer, r, secs) {
   return `zanity check --${layer} exited ${r.status ?? "without running"}: ${tail}`;
 }
 
-function runLayer(root, layer, env) {
+function runLayer(root, layer, paths, env) {
   const bin = env.ZANITY_BIN || "zanity";
   const opts = { cwd: root, env: defaultedStoreEnv(root, env), encoding: "utf8", maxBuffer: 256 * 1024 * 1024, timeout: timeoutSecs(env) * 1000, killSignal: "SIGKILL" };
-  const r = spawnSync(bin, ["check", `--${layer}`, "--json", "."], opts);
+  const r = spawnSync(bin, ["check", `--${layer}`, "--json", ...paths], opts);
   if (r.error || (r.status !== 0 && r.status !== 1)) return { error: layerError(layer, r, timeoutSecs(env)) };
   try {
     return { findings: JSON.parse(r.stdout || "[]") };
@@ -121,7 +121,13 @@ function runLayer(root, layer, env) {
   }
 }
 
-async function modelRun(root, env, log) {
+function removalScope(root, removals) {
+  const paths = new Set();
+  for (const e of removals) if (existsSync(join(root, e.path))) paths.add(e.path);
+  return [...paths];
+}
+
+async function modelRun(root, env, log, scope) {
   const out = { ran: [], findings: [], errors: [], skipped: [] };
   for (const layer of ["infer", "semantic"]) {
     const url = configuredUrl(root, layer);
@@ -130,7 +136,11 @@ async function modelRun(root, env, log) {
       out.skipped.push(`${layer}: ${url || "no url configured"} does not answer`);
       continue;
     }
-    const r = runLayer(root, layer, env);
+    if (!scope.length) {
+      log(`zanity-ledger: ${layer} — no ledger entry was removed, so the model had nothing to verify`);
+      continue;
+    }
+    const r = runLayer(root, layer, scope, env);
     if (r.error) { out.errors.push(`${layer}: ${r.error}`); continue; }
     out.ran.push(layer);
     out.findings.push(...r.findings);
@@ -154,9 +164,10 @@ function judgeRemoval(root, entry, model) {
 async function runGate(root, env, log) {
   const head = readHead(root);
   const failures = head.map((e) => `open confirmed finding: ${where(e)} — stop the line; it refuses every push until a verified fix is landed from a machine whose model server answers`);
-  const model = await modelRun(root, env, log);
+  const removals = removedEntries(readBase(root, env), head);
+  const model = await modelRun(root, env, log, removalScope(root, removals));
   model.errors.forEach((e) => log(`zanity-ledger: SKIP ${e}; a model layer never refuses a push`));
-  for (const entry of removedEntries(readBase(root, env), head)) {
+  for (const entry of removals) {
     const why = judgeRemoval(root, entry, model);
     if (why) failures.push(`ledger entry removed without a verified fix: ${why}`);
   }

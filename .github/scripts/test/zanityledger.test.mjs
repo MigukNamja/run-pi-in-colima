@@ -12,6 +12,8 @@ const GATE = join(ROOT, ".github/scripts/zanityledger.mjs");
 const EXPORT = join(ROOT, "scripts/zanityexport.mjs");
 const ENTRY = { rule: "vague-error", path: "a.py", unit_name: "f", unit_hash: "h1", message: "m", labelled_at: "t" };
 const SRC = "def f():\n    raise ValueError('x')\n";
+const REMOVED = [ENTRY];
+const SRC_WITHOUT_UNIT = "def g():\n    pass\n";
 
 const git = (cwd, ...a) => spawnSync("git", a, { cwd, encoding: "utf8" });
 
@@ -88,7 +90,8 @@ test("a tree that names no url asks neither layer, and no default url stands in 
 
 test("an answering server with a broken store skips loudly instead of refusing a push", async () => {
   await withServer(async (urls) => {
-    const r = makeRepo(null, null, { urls });
+    const r = makeRepo(REMOVED, [], { urls });
+    writeFileSync(join(r.dir, "a.py"), SRC_WITHOUT_UNIT);
     const out = await gateAsync(r, { ZANITY_BIN: fakeZanity(r.dir, { status: 74 }) });
     assert.equal(out.status, 0, out.stderr);
     assert.match(out.stderr, /SKIP infer: .*could not use its answer store/);
@@ -100,7 +103,8 @@ test("an answering server with a broken store skips loudly instead of refusing a
 
 test("a model layer that hangs is killed at the timeout and skips instead of wedging the push", async () => {
   await withServer(async (urls) => {
-    const r = makeRepo(null, null, { urls });
+    const r = makeRepo([ENTRY], [], { urls });
+    writeFileSync(join(r.dir, "a.py"), "def g():\n    raise ValueError('x')\n");
     const bin = join(r.dir, "hang.mjs");
     writeFileSync(bin, "#!/usr/bin/env node\nsetInterval(() => {}, 1000);\n");
     chmodSync(bin, 0o755);
@@ -109,6 +113,35 @@ test("a model layer that hangs is killed at the timeout and skips instead of wed
     assert.match(out.stderr, /did not finish within 1s and was killed/);
     assert.match(out.stderr, /a model layer never refuses a push/);
     assert.match(out.stderr, /gate-verdict: .*"status":"skip"/);
+  });
+});
+
+test("an answering server is never asked when no ledger entry was removed", async () => {
+  await withServer(async (urls) => {
+    const r = makeRepo(null, null, { urls });
+    const bin = join(r.dir, "asked.mjs");
+    writeFileSync(bin, `#!/usr/bin/env node\nimport { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(join(r.dir, "asked.txt"))}, "asked\\n");\nprocess.stdout.write("[]");\n`);
+    chmodSync(bin, 0o755);
+    const out = await gateAsync(r, { ZANITY_BIN: bin });
+    assert.equal(out.status, 0, out.stderr);
+    assert.equal(existsSync(join(r.dir, "asked.txt")), false);
+    assert.match(out.stderr, /no ledger entry was removed/);
+  });
+});
+
+test("the model is asked only about the files a removed entry names", async () => {
+  await withServer(async (urls) => {
+    const r = makeRepo([ENTRY], [], { urls });
+    writeFileSync(join(r.dir, "a.py"), "def g():\n    raise ValueError('y')\n");
+    writeFileSync(join(r.dir, "untouched.py"), "def h():\n    pass\n");
+    const bin = join(r.dir, "argvzanity.mjs");
+    writeFileSync(bin, `#!/usr/bin/env node\nimport { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(join(r.dir, "argv.txt"))}, process.argv.slice(2).join(" ") + "\\n");\nprocess.stdout.write("[]");\n`);
+    chmodSync(bin, 0o755);
+    const out = await gateAsync(r, { ZANITY_BIN: bin });
+    assert.equal(out.status, 0, out.stderr);
+    const asked = readFileSync(join(r.dir, "argv.txt"), "utf8").trim().split("\n");
+    assert.ok(asked.every((a) => !a.includes("untouched.py")), `untouched file was asked about: ${asked.join(" | ")}`);
+    assert.ok(asked.every((a) => !a.split(" ").includes(".")), `the whole tree was asked about: ${asked.join(" | ")}`);
   });
 });
 
@@ -125,7 +158,8 @@ test("an errored model layer still refuses a removal it could not verify", async
 
 test("an unset ZANITY_STORE defaults to a writable path under the repo tmp", async () => {
   await withServer(async (urls) => {
-    const r = makeRepo(null, null, { urls });
+    const r = makeRepo(REMOVED, [], { urls });
+    writeFileSync(join(r.dir, "a.py"), SRC_WITHOUT_UNIT);
     const seen = join(r.dir, "seen.txt");
     const bin = join(r.dir, "storeprobe.mjs");
     writeFileSync(bin, `#!/usr/bin/env node\nimport { writeFileSync, existsSync } from "node:fs";\nimport { dirname } from "node:path";\nconst s = process.env.ZANITY_STORE;\nwriteFileSync(${JSON.stringify(seen)}, s + "\\n" + existsSync(dirname(s)));\nprocess.stdout.write("[]");\n`);
@@ -141,7 +175,8 @@ test("an unset ZANITY_STORE defaults to a writable path under the repo tmp", asy
 
 test("an explicit ZANITY_STORE is kept", async () => {
   await withServer(async (urls) => {
-    const r = makeRepo(null, null, { urls });
+    const r = makeRepo(REMOVED, [], { urls });
+    writeFileSync(join(r.dir, "a.py"), SRC_WITHOUT_UNIT);
     const seen = join(r.dir, "seen.txt");
     const bin = join(r.dir, "storeprobe.mjs");
     writeFileSync(bin, `#!/usr/bin/env node\nimport { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(seen)}, process.env.ZANITY_STORE);\nprocess.stdout.write("[]");\n`);
