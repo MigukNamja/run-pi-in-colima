@@ -131,3 +131,32 @@ test("#698: a rejected session's attempted write still names the path it was den
   assert.equal(humanOnlyDenial({ surface: SURFACE, attempts: [{ name: "bash", args: "npm test" }] }), null);
   assert.equal(humanOnlyDenial({ surface: SURFACE, attempts: [] }), null);
 });
+
+test("#1656: a transcript the evidence pass reads loosely is not a new failure", () => {
+  const root = "/home/agent/workspace";
+  const denied = `${root}/bin/lib/image/imagebuildlib/extra.sh`;
+  const entry = (message) => JSON.stringify({ type: "message", message });
+  const pair = (id, name, text) => [
+    entry({ role: "assistant", content: [{ type: "toolCall", id, name, arguments: { command: "rm bin/lib/image/imagebuildlib/extra.sh" } }] }),
+    entry({ role: "toolResult", toolCallId: id, isError: true, content: [{ type: "text", text }] }),
+  ];
+  assert.equal(
+    humanOnlyDenial({ surface: SURFACE, transcripts: pair(7, "bash", `rm: cannot remove ${denied}: Device or resource busy`) }),
+    "bin/lib/image/imagebuildlib/extra.sh",
+    "a numeric call id correlates on both sides exactly as a string one does",
+  );
+  assert.equal(humanOnlyDenial({ surface: SURFACE, transcripts: pair({ v: 1 }, "bash", `rm: cannot remove ${denied}`) }), null);
+  assert.equal(
+    humanOnlyDenial({ surface: SURFACE, transcripts: pair("7", "bash", `rm: cannot remove ${denied}`) }),
+    null,
+    "a result whose call id differs in type from the call that produced it is not correlated",
+  );
+  assert.equal(
+    humanOnlyDenial({ surface: SURFACE, transcripts: pair("c1", "bash", `rm: cannot remove ${root}/${denied}`) }),
+    null,
+    "a denial text that repeats the sandbox root names no locked path",
+  );
+  assert.equal(humanOnlyDenial({ surface: { dirs: [""], files: [] }, attempts: [{ name: "write", args: "" }] }), null);
+  assert.equal(humanOnlyDenial({ surface: { dirs: [], files: [""] }, attempts: [{ name: "write", args: "" }] }), "");
+  assert.equal(humanOnlyDenial({ surface: SURFACE, attempts: [{ name: 7, args: "bin/lib/image/imagebuildlib/extra.sh" }] }), null);
+});
