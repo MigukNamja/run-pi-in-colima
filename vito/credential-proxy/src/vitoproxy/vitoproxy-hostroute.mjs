@@ -2,7 +2,7 @@ import http from "node:http";
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { logRecord } from "./vitoproxy-egresslog.mjs";
-import { refuse, relay } from "./vitoproxy-forward.mjs";
+import { refuse, relay, RELAY_IDLE_MS } from "./vitoproxy-forward.mjs";
 
 const TARGET = /^[A-Za-z0-9.-]+:[0-9]{1,5}$/;
 const STRIPPED = ["authorization", "cookie", "forwarded", "x-api-key"];
@@ -18,7 +18,7 @@ function clean(headers) {
   return Object.fromEntries(Object.entries(headers).filter(([k]) => !STRIPPED.includes(k) && !k.startsWith("x-forwarded-")));
 }
 
-export function createHostRoute({ name, path, onlyReason, maxBytes, target, logDir, logFile, upstream = (host, port) => ({ host, port, secure: false }) }) {
+export function createHostRoute({ name, path, onlyReason, maxBytes, target, logDir, logFile, idleMs = RELAY_IDLE_MS, upstream = (host, port) => ({ host, port, secure: false }) }) {
   const { host, port } = target;
   const record = (line) => appendFileSync(join(logDir, logFile), `${line}\n`);
   return http.createServer((req, res) => {
@@ -28,6 +28,6 @@ export function createHostRoute({ name, path, onlyReason, maxBytes, target, logD
     const length = Number(req.headers["content-length"]);
     if (!Number.isInteger(length) || length < 0 || length > maxBytes) return deny(`${name}-route-body-bound`);
     req.headers = clean(req.headers);
-    relay(req, res, { host, port, secure: false, path, upstream }, null, log);
+    relay(req, res, { host, port, secure: false, path, upstream }, { done: log, idleMs });
   });
 }
