@@ -15,9 +15,17 @@
 #
 # #1478: this project asks its own machine. The decision model runs on the host and reaches the
 # sandbox through the launcher's systemone route, so no source is sent to a hosted service.
+#
+# Both model layers are OFF (#1757, #1478, #1479). The url below is commented out, so the zanityledger
+# gate probes nothing and asks nothing. It stays off until a whole-tree --infer baseline exists (#1478),
+# which is blocked on the decision model's packed-request limit refusing any file over about five
+# questions (#1757). A model layer cannot refuse a push even when it is on, so turning it back on is a
+# cost decision, never a gating one.
 [infer]
-# enabled = true                 # every check asks the model, as if run with --infer
-url = "http://127.0.0.1:8009"
+# enabled = true                 # DO NOT UNCOMMENT: this makes *every* zanity check ask the model,
+                                 # including the deterministic `zanity` gate step, which gates.md
+                                 # promises runs with no --production, --infer or --semantic.
+# url = "http://127.0.0.1:8009"  # no url means the layer never probes (#1757)
 model = "drex-max-v1"
 # api_key_env = "KEV_API_KEY"      # default: TYPESAFE_API_KEY; optional except for TypeSafe
 # Requests sent to the model at once, 1 to 64. One: a kapitsa-systemone server answers one
