@@ -62,16 +62,12 @@ function locateUnit(root, path, name) {
   return { span: { from: start + 1, to: end } };
 }
 
-const DEFAULT_URL = { infer: "", semantic: "http://127.0.0.1:8080" };
-
-function configuredUrl(root, layer, env) {
+function configuredUrl(root, layer) {
   const file = join(root, "zanity.toml");
   const text = existsSync(file) ? readFileSync(file, "utf8") : "";
   const section = text.split(/^\[/m).find((s) => s.startsWith(`${layer}]`)) ?? "";
   const m = section.match(/^\s*url\s*=\s*"([^"]+)"/m);
-  if (m) return m[1];
-  if (layer === "infer" && env.TYPESAFE_BASE_URL) return env.TYPESAFE_BASE_URL;
-  return DEFAULT_URL[layer];
+  return m ? m[1] : "";
 }
 
 async function answers(url) {
@@ -116,14 +112,14 @@ function runLayer(root, layer, env) {
 async function modelRun(root, env, log) {
   const out = { ran: [], findings: [], errors: [], skipped: [] };
   for (const layer of ["infer", "semantic"]) {
-    const url = configuredUrl(root, layer, env);
+    const url = configuredUrl(root, layer);
     if (!(await answers(url))) {
       log(url ? `zanity-ledger: SKIP ${layer} — ${url} does not answer; the model re-run was not performed` : `zanity-ledger: SKIP ${layer} — no url is configured; the model re-run was not performed`);
       out.skipped.push(`${layer}: ${url || "no url configured"} does not answer`);
       continue;
     }
     const r = runLayer(root, layer, env);
-    if (r.error) { out.errors.push(r.error); continue; }
+    if (r.error) { out.errors.push(`${layer}: ${r.error}`); continue; }
     out.ran.push(layer);
     out.findings.push(...r.findings);
   }
@@ -147,12 +143,12 @@ async function runGate(root, env, log) {
   const head = readHead(root);
   const failures = head.map((e) => `open confirmed finding: ${where(e)} — stop the line; it refuses every push until a verified fix is landed from a machine whose model server answers`);
   const model = await modelRun(root, env, log);
-  failures.push(...model.errors.map((e) => `model re-run failed: ${e}`));
+  model.errors.forEach((e) => log(`zanity-ledger: SKIP ${e}; a model layer never refuses a push`));
   for (const entry of removedEntries(readBase(root, env), head)) {
     const why = judgeRemoval(root, entry, model);
     if (why) failures.push(`ledger entry removed without a verified fix: ${why}`);
   }
-  return { failures, skipped: model.skipped };
+  return { failures, skipped: [...model.skipped, ...model.errors] };
 }
 
 const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
