@@ -98,6 +98,20 @@ test("an answering server with a broken store skips loudly instead of refusing a
   });
 });
 
+test("a model layer that hangs is killed at the timeout and skips instead of wedging the push", async () => {
+  await withServer(async (urls) => {
+    const r = makeRepo(null, null, { urls });
+    const bin = join(r.dir, "hang.mjs");
+    writeFileSync(bin, "#!/usr/bin/env node\nsetInterval(() => {}, 1000);\n");
+    chmodSync(bin, 0o755);
+    const out = await gateAsync(r, { ZANITY_BIN: bin, ZANITY_TIMEOUT_SECS: "1" });
+    assert.equal(out.status, 0, out.stderr);
+    assert.match(out.stderr, /did not finish within 1s and was killed/);
+    assert.match(out.stderr, /a model layer never refuses a push/);
+    assert.match(out.stderr, /gate-verdict: .*"status":"skip"/);
+  });
+});
+
 test("an errored model layer still refuses a removal it could not verify", async () => {
   await withServer(async (urls) => {
     const r = makeRepo([ENTRY], [], { urls });

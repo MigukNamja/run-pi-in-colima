@@ -96,12 +96,24 @@ function defaultedStoreEnv(root, env) {
   return env;
 }
 
+const TIMEOUT_FALLBACK_SECS = 600;
+
+function timeoutSecs(env) {
+  const raw = String(env.ZANITY_TIMEOUT_SECS ?? "").trim();
+  return /^\d+$/.test(raw) && Number(raw) > 0 ? Number(raw) : TIMEOUT_FALLBACK_SECS;
+}
+
+function layerError(layer, r, secs) {
+  if (r.error?.code === "ETIMEDOUT") return `zanity check --${layer} did not finish within ${secs}s and was killed`;
+  const tail = (r.stderr || r.error?.message || "").trim().split("\n").pop();
+  return `zanity check --${layer} exited ${r.status ?? "without running"}: ${tail}`;
+}
+
 function runLayer(root, layer, env) {
   const bin = env.ZANITY_BIN || "zanity";
-  const r = spawnSync(bin, ["check", `--${layer}`, "--json", "."], { cwd: root, env: defaultedStoreEnv(root, env), encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
-  if (r.error || (r.status !== 0 && r.status !== 1)) {
-    return { error: `zanity check --${layer} exited ${r.status ?? "without running"}: ${(r.stderr || r.error?.message || "").trim().split("\n").pop()}` };
-  }
+  const opts = { cwd: root, env: defaultedStoreEnv(root, env), encoding: "utf8", maxBuffer: 256 * 1024 * 1024, timeout: timeoutSecs(env) * 1000, killSignal: "SIGKILL" };
+  const r = spawnSync(bin, ["check", `--${layer}`, "--json", "."], opts);
+  if (r.error || (r.status !== 0 && r.status !== 1)) return { error: layerError(layer, r, timeoutSecs(env)) };
   try {
     return { findings: JSON.parse(r.stdout || "[]") };
   } catch {
