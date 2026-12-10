@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, readFileSync, realpathSync, chmodSync, rmSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, realpathSync, chmodSync, rmSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { createServer } from "node:http";
@@ -75,12 +75,37 @@ test("unreachable servers with an empty ledger pass with one loud skip per layer
   assert.match(out.stderr, /gate-verdict: .*"status":"skip"/);
 });
 
-test("an answering server with a broken store fails instead of skipping", async () => {
+test("a tree that names no url asks neither layer, and no default url stands in for one", async () => {
+  const r = makeRepo(null, null, { urls: "" });
+  const bin = join(r.dir, "probenone.mjs");
+  writeFileSync(bin, `#!/usr/bin/env node\nimport { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(join(r.dir, "asked.txt"))}, "asked\\n");\nprocess.stdout.write("[]");\n`);
+  chmodSync(bin, 0o755);
+  const out = await gateAsync(r, { ZANITY_BIN: bin });
+  assert.equal(out.status, 0, out.stderr);
+  assert.equal(existsSync(join(r.dir, "asked.txt")), false);
+  assert.equal(out.stderr.match(/no url is configured/g).length, 2);
+});
+
+test("an answering server with a broken store skips loudly instead of refusing a push", async () => {
   await withServer(async (urls) => {
     const r = makeRepo(null, null, { urls });
     const out = await gateAsync(r, { ZANITY_BIN: fakeZanity(r.dir, { status: 74 }) });
+    assert.equal(out.status, 0, out.stderr);
+    assert.match(out.stderr, /SKIP infer: .*could not use its answer store/);
+    assert.match(out.stderr, /SKIP semantic: .*could not use its answer store/);
+    assert.match(out.stderr, /a model layer never refuses a push/);
+    assert.match(out.stderr, /gate-verdict: .*"status":"skip"/);
+  });
+});
+
+test("an errored model layer still refuses a removal it could not verify", async () => {
+  await withServer(async (urls) => {
+    const r = makeRepo([ENTRY], [], { urls });
+    writeFileSync(join(r.dir, "a.py"), "def f():\n    raise ValueError('y')\n");
+    const out = await gateAsync(r, { ZANITY_BIN: fakeZanity(r.dir, { status: 74 }) });
     assert.equal(out.status, 1);
-    assert.match(out.stderr, /model re-run failed/);
+    assert.match(out.stderr, /no model server answered to verify the fix/);
+    assert.match(out.stderr, /SKIP infer:/);
   });
 });
 
