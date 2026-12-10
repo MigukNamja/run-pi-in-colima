@@ -113,7 +113,7 @@ def spawn_runner(argv, manifest):
 def owning_test(memory, pid):
     for _ in range(40):
         entry = memory.get(pid)
-        if not entry:
+        if not entry or describe(pid)[1] != entry[0]:
             return ""
         if entry[3]:
             return entry[3]
