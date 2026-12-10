@@ -4,26 +4,26 @@ import { mkdtempSync, writeFileSync, readFileSync, existsSync, chmodSync, mkdirS
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
-import { plan, modelFindings, classify, worst, countAnswers, baseUrl, EXIT, STATE, MARKER } from "../zanitymodel.mjs";
+import { layerUrls, modelFindings, outcome, worst, countAnswers, baseUrl, EXIT, STATE, MARKER } from "../zanitymodel.mjs";
 
 const SCRIPT = resolve(import.meta.dirname, "..", "zanity-model-check.mjs");
 
 const f = (path, line, rule) => ({ path, line, rule, severity: "warning", message: "m" });
 
 test("an unset infer url is refused before zanity is asked, and semantic falls back to loopback", () => {
-  const bare = plan({ layers: ["infer", "semantic"], treeConfigured: "" });
+  const bare = layerUrls({ layers: ["infer", "semantic"], treeConfigured: "" });
   assert.match(bare[0].problem, /api\.typesafe\.ai/);
   assert.equal(bare[1].problem, "");
   assert.equal(bare[1].url, "http://127.0.0.1:8080");
   assert.equal(bare[1].source, "zanity's own default");
-  const off = plan({ layers: ["infer"], treeConfigured: '[infer]\nurl = "https://kev.example.test"\n' });
+  const off = layerUrls({ layers: ["infer"], treeConfigured: '[infer]\nurl = "https://kev.example.test"\n' });
   assert.match(off[0].problem, /not a loopback address/);
-  assert.equal(plan({ layers: ["infer"], treeConfigured: '[infer]\nurl = "http://127.0.0.1:8009"\n' })[0].problem, "");
+  assert.equal(layerUrls({ layers: ["infer"], treeConfigured: '[infer]\nurl = "http://127.0.0.1:8009"\n' })[0].problem, "");
 });
 
 test("a semantic url that already names the embed path is trimmed to the base", () => {
   assert.equal(baseUrl("http://127.0.0.1:8080/v1/embeddings"), "http://127.0.0.1:8080");
-  const [semantic] = plan({ layers: ["semantic"], treeConfigured: '[semantic]\nurl = "http://127.0.0.1:8080/v1/embeddings"\n' });
+  const [semantic] = layerUrls({ layers: ["semantic"], treeConfigured: '[semantic]\nurl = "http://127.0.0.1:8080/v1/embeddings"\n' });
   assert.equal(semantic.url, "http://127.0.0.1:8080");
 });
 
@@ -35,12 +35,12 @@ test("model findings are the flagged run minus the deterministic run, keyed on p
 
 test("a failed layer is a skip when nothing landed and a partial when something did", () => {
   const dead = { status: 74, findings: null, stderr: "x\nNothing answered at that address", budgetSecs: 60, answers: 0 };
-  assert.equal(classify({ ...dead, timedOut: false }).state, STATE.skipped);
-  assert.match(classify({ ...dead, timedOut: false }).cause, /Nothing answered/);
-  assert.equal(classify({ ...dead, timedOut: false, answers: 4 }).state, STATE.partial);
-  assert.equal(classify({ status: 0, findings: [], stderr: "", timedOut: false, answers: 0, budgetSecs: 60 }).state, STATE.measured);
-  assert.match(classify({ ...dead, timedOut: true, answers: 9 }).cause, /budget cut the run off/);
-  assert.equal(classify({ ...dead, timedOut: true }).state, STATE.skipped);
+  assert.equal(outcome({ ...dead, timedOut: false }).state, STATE.skipped);
+  assert.match(outcome({ ...dead, timedOut: false }).cause, /Nothing answered/);
+  assert.equal(outcome({ ...dead, timedOut: false, answers: 4 }).state, STATE.partial);
+  assert.equal(outcome({ status: 0, findings: [], stderr: "", timedOut: false, answers: 0, budgetSecs: 60 }).state, STATE.measured);
+  assert.match(outcome({ ...dead, timedOut: true, answers: 9 }).cause, /budget cut the run off/);
+  assert.equal(outcome({ ...dead, timedOut: true }).state, STATE.skipped);
 });
 
 test("the worst layer outcome decides the exit, and a refusal outranks a partial", () => {

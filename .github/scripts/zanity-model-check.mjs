@@ -2,7 +2,7 @@
 import { spawnSync, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
-import { EXIT, LAYERS, STATE, worst, plan, key, modelFindings, progress, countAnswers, classify, agreement, reportBody } from "./zanitymodel.mjs";
+import { EXIT, LAYERS, STATE, worst, layerUrls, key, modelFindings, progress, countAnswers, outcome, agreement, reportBody } from "./zanitymodel.mjs";
 
 const TITLE = "[zanity] nightly model-layer report";
 const DEFAULT_BUDGET = 1800;
@@ -32,7 +32,7 @@ const argValue = (argv, name, fallback) => {
   return i < 0 || argv[i + 1] === undefined ? fallback : argv[i + 1];
 };
 
-export function parseArgs(argv) {
+export function readOptions(argv) {
   if (argv.includes("--help") || argv.includes("-h")) return { help: true };
   const layers = String(argValue(argv, "--layers", DEFAULT_LAYERS)).split(",").map((s) => s.trim()).filter(Boolean);
   const unknown = layers.filter((l) => !LAYERS.includes(l));
@@ -84,11 +84,11 @@ function storedAnswers(env, { cwd, store }) {
 export function measureLayer(env, ctx, entry, deterministic) {
   const { layer, url } = entry;
   const store = join(ctx.storeDir, `${layer}.db`);
-  const started = Date.now();
+  const started = performance.now();
   const r = runZanity(env, { ...ctx, args: [`--${layer}`, ...ctx.scope], store });
-  const secs = Math.round((Date.now() - started) / 1000);
+  const secs = Math.round((performance.now() - started) / 1000);
   const answers = layer === "infer" ? storedAnswers(env, { cwd: ctx.cwd, store }) : UNKNOWN;
-  const verdict = classify({ status: r.status, findings: r.findings, timedOut: r.timedOut, budgetSecs: ctx.budget, answers, stderr: r.stderr });
+  const verdict = outcome({ status: r.status, findings: r.findings, timedOut: r.timedOut, budgetSecs: ctx.budget, answers, stderr: r.stderr });
   return {
     layer, url, source: entry.source, secs, state: verdict.state, cause: verdict.cause, progress: progress(r.stderr, layer),
     model: verdict.state === STATE.measured ? modelFindings(r.findings, deterministic) : [],
@@ -135,11 +135,11 @@ export function buildRecord({ cwd, opts, env }) {
   const treeSha = git(cwd, "rev-parse", "HEAD");
   const version = spawnSync(bin(env), ["--version"], { cwd, encoding: "utf8" }).stdout.trim();
   const treeConfigured = existsSync(join(cwd, "zanity.toml")) ? readFileSync(join(cwd, "zanity.toml"), "utf8") : "";
-  const started = Date.now();
+  const started = performance.now();
   const base = runZanity(env, { ...ctx, args: ctx.scope, store: join(storeDir, "deterministic.db") });
-  const deterministicSecs = Math.round((Date.now() - started) / 1000);
+  const deterministicSecs = Math.round((performance.now() - started) / 1000);
   const deterministic = base.findings ?? [];
-  const layers = plan({ overrides: opts.overrides, layers: opts.layers, treeConfigured }).map((entry) =>
+  const layers = layerUrls({ overrides: opts.overrides, layers: opts.layers, treeConfigured }).map((entry) =>
     entry.problem
       ? { layer: entry.layer, url: entry.url, source: entry.source, secs: 0, state: STATE.skipped, cause: entry.problem, progress: null, model: [], measured: false }
       : measureLayer(env, ctx, entry, deterministic),
@@ -171,7 +171,7 @@ function reportToTracker(cwd, opts, body) {
 }
 
 function main(argv, env) {
-  const opts = parseArgs(argv);
+  const opts = readOptions(argv);
   if (opts.help) return process.stdout.write(`${USAGE}\n`) ?? EXIT.ok;
   if (opts.error) return process.stderr.write(`zanity-model-check: ${opts.error}\n\n${USAGE}\n`) ?? EXIT.usage;
   const cwd = git(process.cwd(), "rev-parse", "--show-toplevel");

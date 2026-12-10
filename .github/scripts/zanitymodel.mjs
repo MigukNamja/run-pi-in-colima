@@ -10,7 +10,7 @@ export const STATE = { measured: "measured", skipped: "skipped", partial: "parti
 
 const LOOPBACK = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/.*)?$/;
 
-export const isLoopback = (url) => LOOPBACK.test(url);
+
 
 export const EMBED_PATH = "/v1/embeddings";
 
@@ -30,13 +30,13 @@ const unsetReason = (layer) =>
 
 const DEFAULTS = { semantic: "http://127.0.0.1:8080" };
 
-export function plan({ overrides = {}, layers, treeConfigured = "" }) {
+export function layerUrls({ overrides = {}, layers, treeConfigured = "" }) {
   return layers.map((layer) => {
     const fromTree = configuredUrl(treeConfigured, layer);
     const given = fromTree || overrides[layer] || "";
     const url = baseUrl(given || DEFAULTS[layer] || "");
     const source = fromTree ? "zanity.toml" : overrides[layer] ? "flag" : DEFAULTS[layer] ? "zanity's own default" : "none";
-    const problem = !url ? unsetReason(layer) : !isLoopback(url) ? `${url} is not a loopback address: the run would send this tree's code to a server that is not on this machine` : "";
+    const problem = !url ? unsetReason(layer) : !LOOPBACK.test(url) ? `${url} is not a loopback address: the run would send this tree's code to a server that is not on this machine` : "";
     return { layer, url, problem, source };
   });
 }
@@ -72,7 +72,7 @@ export function countAnswers(statsText) {
   return (statsText || "").split("\n").reduce((sum, line) => sum + (Number(/answers=(\d+)/.exec(line)?.[1] ?? 0) || 0), 0);
 }
 
-export function classify({ status, findings, timedOut, budgetSecs, answers, stderr }) {
+export function outcome({ status, findings, timedOut, budgetSecs, answers, stderr }) {
   if (status === 0 && findings) return { state: STATE.measured, cause: "" };
   const cause = lastLine(stderr);
   if (timedOut) return { state: answers === 0 ? STATE.skipped : STATE.partial, cause: `the ${budgetSecs}s budget cut the run off${cause ? `: ${cause}` : ""}` };
