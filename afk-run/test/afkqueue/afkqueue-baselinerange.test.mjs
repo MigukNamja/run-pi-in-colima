@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { fixture, writeNote, fakeGh, fakeRun, runQ, baselineRecordOf } from "./afkqueue-helpers.mjs";
 import { parseBaselineOutput } from "../../src/afkqueue.mjs";
 import { baselineLine } from "../../src/afkq/afkq-baselinerecord.mjs";
+import { firstFindingRow } from "../../src/afkq/afkq-baselinerange.mjs";
 import { mainRedTitle } from "../../src/afkq/afkq-mainred-evidence.mjs";
 
 const HEALTH_OUTPUT = "== health\\n   error │ bin/lib/gen.sh:31 │ shipmanifest_ship_generated has 9 independent paths\\n   FAIL health\\n== suite\\n   PASS suite\\n";
@@ -50,6 +51,44 @@ test("#831 a health-only red prints failed: health, never suite; the record pins
   } finally {
     h.cleanup();
   }
+});
+
+test("#1647 firstFindingRow fills its row through reusable cells, so a skipped row leaves nothing behind", () => {
+  assert.deepEqual(
+    firstFindingRow({ health: ["   error │ bin/lib/gen.sh:31 │ shipmanifest has │ 9 independent paths"] }),
+    { step: null, location: "bin/lib/gen.sh:31", message: "shipmanifest has 9 independent paths" },
+    "every cell past the location joins into the message, not just the third",
+  );
+  assert.deepEqual(
+    firstFindingRow({ a: ["x", "error │ loc one │ first"], b: ["error │ loc two │ second"] }),
+    { step: null, location: "loc one", message: "first" },
+    "an unlocatable row is skipped without leaking its cells into the next one, and step order decides the winner",
+  );
+  assert.equal(firstFindingRow({ health: ["error │    │ a message"] }), null, "a row with no location names nothing");
+  assert.equal(firstFindingRow({ health: ["error │ loc"] }), null, "a row with no message names nothing");
+  assert.equal(firstFindingRow({}), null);
+  assert.equal(firstFindingRow(undefined), null);
+  assert.equal(
+    firstFindingRow({ health: "error │ loc │ a message" }),
+    null,
+    "a value that is not a row list names nothing; flattening the step values would read this string as one row",
+  );
+});
+
+test("#1647 firstFindingRow's buffers are its own, so a second call starts clean", () => {
+  const wide = { health: ["error │ bin/lib/gen.sh:31 │ a │ b"] };
+  const thin = { health: ["error │ bin/lib/gen.sh:31 │ "] };
+  assert.deepEqual(firstFindingRow(wide), { step: null, location: "bin/lib/gen.sh:31", message: "a b" });
+  assert.deepEqual(
+    firstFindingRow(thin),
+    { step: null, location: "bin/lib/gen.sh:31", message: "" },
+    "the wide row's trailing cells do not survive into the next call",
+  );
+  assert.deepEqual(
+    firstFindingRow(wide),
+    { step: null, location: "bin/lib/gen.sh:31", message: "a b" },
+    "nor does the thin row's empty cell into the call after it",
+  );
 });
 
 test("#831 a record with a null domain never prints suite, and several failing steps are listed", () => {
