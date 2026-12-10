@@ -94,3 +94,48 @@ test("trap cleanup: sighup — a hangup with a dead stderr releases the lock and
     h.cleanup();
   }
 });
+
+const CLOSED_STDERR_MODES = [
+  { mode: "closed-stderr-sighup", signal: "SIGHUP", code: 129 },
+  { mode: "closed-stderr-sigint", signal: "SIGINT", code: 130 },
+  { mode: "closed-stderr-sigterm", signal: "SIGTERM", code: 143 },
+];
+
+function closedStderrChild(dir, ready) {
+  const script = [
+    `import { closeSync, writeFileSync } from "node:fs";`,
+    `import { acquireLock, installTrapCleanup } from ${JSON.stringify(MOD)};`,
+    `closeSync(2);`,
+    `const r = acquireLock({`,
+    `  lockDir: ${JSON.stringify(lockPath(dir))},`,
+    `  repoDir: ${JSON.stringify(dir)},`,
+    `  heartbeatMs: 60000, staleMs: 600000,`,
+    `});`,
+    `if (!r.acquired) process.exit(9);`,
+    `installTrapCleanup(r.release);`,
+    `writeFileSync(${JSON.stringify(ready)}, "ready");`,
+    `setInterval(() => {}, 500);`,
+  ].join("\n");
+  return spawn("node", ["--input-type=module", "-e", script], { encoding: "utf8" });
+}
+
+for (const row of CLOSED_STDERR_MODES) {
+  test(`trap cleanup: ${row.mode} — a trapped ${row.signal} on a process launched with fd 2 closed releases the lock and exits ${row.code}, never by signal`, async () => {
+    const h = fixture();
+    try {
+      const ready = join(h.dir, "child-ready");
+      const child = closedStderrChild(h.dir, ready);
+      assert.ok(
+        until(() => existsSync(ready)),
+        `${row.mode}: the child never acquired the lock AND armed the trap — a signal delivered before installTrapCleanup runs measures the gap, not the fix`,
+      );
+      child.kill(row.signal);
+      const r = await awaitExit(child);
+      assert.equal(r.signal, null, `${row.mode}: a trapped signal must never end the process by signal (SIGABRT on the final exit is the #1745 failure)`);
+      assert.equal(r.code, row.code, `${row.mode}: the declared exit code must survive the closed stderr (got signal ${r.signal})`);
+      assert.equal(existsSync(lockPath(h.dir)), false, `${row.mode}: the lock must be released by the trap even with fd 2 closed`);
+    } finally {
+      h.cleanup();
+    }
+  });
+}

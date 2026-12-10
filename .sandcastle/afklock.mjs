@@ -5,7 +5,7 @@ import { hostname } from "node:os";
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { join, resolve } from "node:path";
-import { armSignalPolicy } from "./signalpolicy.mjs";
+import { armSignalPolicy, ensureStderrSink } from "./signalpolicy.mjs";
 import { Worker } from "node:worker_threads";
 
 const execFileP = promisify(execFileCb);
@@ -194,6 +194,7 @@ function acquireAttempt(lockDir, opts, startedAt) {
 }
 
 export function acquireLock({ lockDir, repoDir, heartbeatMs = HEARTBEAT_MS_DEFAULT, staleMs = STALE_MS_DEFAULT, now = new Date() } = {}) {
+  ensureStderrSink();
   const startedAt = now instanceof Date ? now : new Date(now);
   const opts = { repoDir, heartbeatMs, staleMs };
   const first = acquireAttempt(lockDir, opts, startedAt);
