@@ -121,6 +121,30 @@ test("#266 a marker split across chunk boundaries re-chunks once — the tail's 
   } finally { r.close(); }
 });
 
+test("#1657 a chunk ending inside the fixed marker holds at every truncation offset — the pending verdict is bytes running out, not a mismatch", async () => {
+  const head = "prose before the split\n";
+  const mark = Buffer.from("AFK▶ #264 title text\n", "utf8");
+  for (let cut = 1; cut <= 7; cut += 1) {
+    const r = reader();
+    try {
+      await r.write(head);
+      assert.ok(await waitFor(() => r.out() === head), `cut ${cut}: the child must be live and draining, got: ${JSON.stringify(r.out())} stderr: ${r.err()}`);
+      await r.write(mark.subarray(0, cut));
+      assert.equal(
+        await waitFor(() => r.out() !== head, 150),
+        false,
+        `cut ${cut}: ${JSON.stringify(mark.subarray(0, cut).toString("utf8"))} is not refutable yet, so the bytes hold instead of leaving`,
+      );
+      await r.write(mark.subarray(cut));
+      assert.ok(
+        await waitFor(() => r.out() === head + mark.toString("utf8")),
+        `cut ${cut}: the held bytes complete the record, got: ${JSON.stringify(r.out())} stderr: ${r.err()}`,
+      );
+      assert.equal(r.out().split("AFK▶ #264").length - 1, 1, `cut ${cut}: the completed marker renders exactly once`);
+    } finally { r.close(); }
+  }
+});
+
 test("#266 a close fused after unfused prose cuts BOTH records — the prose terminates first, or the shape concatenates and stays dropped", async () => {
   const r = reader();
   try {

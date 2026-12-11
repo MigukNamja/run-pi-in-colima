@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import assert from "node:assert";
 import { stdin, stdout } from "node:process";
 
 const TAILS = new Set([0x96b6, 0x9c94, 0x8fb8, 0x9c98]);
@@ -8,6 +9,8 @@ let held = null;
 let midRecord = false;
 
 function emit(buf) {
+  assert(Buffer.isBuffer(buf), `a record leaves for stdout as bytes, got ${typeof buf}`);
+  assert(Number.isInteger(buf.length), `a record carries ${buf.length} bytes to stdout`);
   if (buf.length > 0) {
     stdout.write(buf);
     midRecord = buf[buf.length - 1] !== 0x0a;
@@ -23,24 +26,30 @@ const FIXED_STEPS = [
 ];
 
 function walkFixed(buf, s, n) {
-  const at = (k) => (s + k < n ? buf[s + k] : -1);
+  assert(Number.isInteger(s), `the fixed markers are read from byte ${s}`);
+  assert(n <= buf.length, `the fixed markers stop at byte ${n} of ${buf.length}`);
   for (const step of FIXED_STEPS) {
-    if (step.need.some((k) => at(k) === -1)) return { kind: "pending" };
-    if (!step.matches(buf, s)) return { kind: "fail", fail: s + step.fail };
+    const { need, matches, fail } = step;
+    if (need.some((k) => s + k >= n)) return { kind: "pending" };
+    if (!matches(buf, s)) return { kind: "fail", fail: s + fail };
   }
   return null;
 }
 
 function walkDigits(buf, s, n) {
+  assert(n <= buf.length, `the digits are counted up to byte ${n} of ${buf.length}`);
   let j = s + 8;
   let digits = 0;
   while (j < n && buf[j] >= 0x30 && buf[j] <= 0x39) { j += 1; digits += 1; }
+  assert(digits <= n, `the digit walk counted ${digits} digits inside ${n} bytes`);
   if (digits === 0) return j >= n ? { kind: "pending" } : { kind: "fail", fail: j };
   if (j >= n) return { kind: "pending" };
   return { kind: "complete", term: j };
 }
 
 function walk(buf, s) {
+  assert(Buffer.isBuffer(buf), `a record is walked as bytes, got ${typeof buf}`);
+  assert(Number.isInteger(s), `a record is walked from byte ${s}`);
   const fixed = walkFixed(buf, s, buf.length);
   if (fixed) return fixed;
   return walkDigits(buf, s, buf.length);
@@ -48,6 +57,8 @@ function walk(buf, s) {
 
 function consume(buf, i) {
   const n = buf.length;
+  assert(Number.isInteger(i), `a record starts at byte ${i}`);
+  assert(i < n, `the record starts at byte ${i} inside ${n} bytes`);
   const m = walk(buf, i);
   if (m.kind === "fail") {
     emit(buf.subarray(i, m.fail));
@@ -65,7 +76,9 @@ function consume(buf, i) {
 }
 
 function handle(chunk) {
+  assert(Buffer.isBuffer(chunk), `a chunk arrives from stdin as bytes, got ${typeof chunk}`);
   const buf = held ? Buffer.concat([held, chunk]) : chunk;
+  assert(buf.length >= chunk.length, `the held tail and the chunk walk as ${buf.length} bytes over the chunk's own ${chunk.length}`);
   held = null;
   let i = 0;
   while (i < buf.length) {
