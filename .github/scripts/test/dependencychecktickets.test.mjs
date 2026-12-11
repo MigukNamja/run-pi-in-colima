@@ -1,9 +1,22 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { labelFor } from "../dependency-tickets.mjs";
 import { baseWorld, calls, cleanUp, release, run, sandbox, ticket, writes, MARKER } from "./dependencycheckharness.mjs";
 
+const SURFACE = { paths: [{ path: "vito/cezar/lib/tools.list" }, { path: "package-lock.json" }], manifests: [{ path: "package.json" }] };
+
 const staleFd = () => { const w = baseWorld(); w.reads["repos/sharkdp/fd/releases/latest"] = release("v10.5.2"); return w; };
+
+test("#1787: the label follows the dependency surface, so a pin a human-only path holds is never filed agent-ready", () => {
+  assert.equal(labelFor({ name: "zanity", pinPath: "vito/cezar/lib/tools.list" }, SURFACE), "ready-for-human", "the tools.list pin is a declared path");
+  assert.equal(labelFor({ name: "@colifyit/typebox", pinPath: "package-lock.json" }, SURFACE), "ready-for-human", "the lockfile pin is a declared path");
+  assert.equal(labelFor({ name: "typebox", pinPath: "package.json" }, SURFACE), "ready-for-human", "a declared manifest holds its own pins");
+  assert.equal(labelFor({ name: "some-tool", pinPath: "docs/agents/host-profile.md" }, SURFACE), "ready-for-agent", "agent-ready only once the pin is proved off the surface");
+  assert.equal(labelFor({ name: "no-pin-path" }, SURFACE), "ready-for-human", "a row whose pin file is unknown is not filed agent-ready — an unclassifiable ticket costs a night");
+  assert.equal(labelFor({ name: "zanity", pinPath: "vito/cezar/lib/tools.list" }, {}), "ready-for-human", "a surface that declares nothing is not a licence to file agent-ready");
+  assert.equal(labelFor({ name: "zanity", pinPath: "vito/cezar/lib/tools.list" }, { paths: ["vito/cezar/lib/tools.list"] }), "ready-for-human", "a surface whose entries are not the declared shape reads as declaring nothing");
+});
 
 test("#1445: one ticket per dependency keyed on its name, so ten releases in a day stay one ticket", () => {
   const dir = sandbox();
@@ -14,7 +27,8 @@ test("#1445: one ticket per dependency keyed on its name, so ten releases in a d
     assert.equal(filed.status, 0, filed.verdict);
     const created = writes(dir, "create");
     assert.equal(created.length, 1, `exactly one ticket, for the one stale dependency: ${JSON.stringify(created)}`);
-    assert.ok(created[0].includes("ready-for-agent"), "the ticket is agent-ready");
+    assert.ok(created[0].includes("ready-for-human"), "the ticket is filed for a human: its pin is on the dependency surface and an agent commit there is refused");
+    assert.equal(created[0].includes("ready-for-agent"), false, `no ready-for-agent ticket: ${JSON.stringify(created)}`);
     assert.ok(created[0].at(-1).includes(`${MARKER} zanity`), "the marker names the dependency and not the version");
     assert.equal(created[0].some((a) => typeof a === "string" && a.startsWith("--title") && a.includes("0.7")), false, "the title carries no version");
 

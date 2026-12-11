@@ -200,7 +200,7 @@ test("#1445: --dry-run prints what it would file and writes nothing to the track
     const r = run(dir, world, ["--dry-run"]);
     assert.equal(r.status, 0, r.verdict);
     assert.match(r.stdout, /dry run, no tracker writes/);
-    assert.match(r.stdout, /would file a ticket for fd/);
+    assert.match(r.stdout, /would file a ready-for-human ticket for fd/, "the dry run names the class it would file");
     assert.equal(calls(dir).filter((c) => c[0] === "issue").length, 0, "a dry run is a read");
   } finally {
     cleanUp(dir);
