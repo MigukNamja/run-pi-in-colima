@@ -76,32 +76,38 @@ function reapedContainerIds(runDocker, gate) {
   assert(Number.isFinite(gate.minAgeMs) && gate.minAgeMs >= 0, `the container reap is gated by a non-negative age (got ${String(gate.minAgeMs)})`);
   const ps = dockerOut(runDocker, ["ps", "-a", "--filter", `label=${PROXY_LABEL}=${PROXY_LABEL_STAGE}`, "--format", "{{.ID}}|{{.State}}"]);
   const removed = [];
+  const failed = [];
   for (const line of ps.split("\n")) {
     if (!line.trim()) continue;
     const [id, state] = line.split("|");
     if (state === "running") continue;
     if (!reapAgePassed(runDocker, ["inspect", id], ".Config.Labels", gate)) continue;
     if (bestEffortRemove(runDocker, ["rm", "-f", id])) removed.push(id);
+    else failed.push(id);
   }
   assert(removed.every((id) => id.length > 0), "every reaped container is named by a non-empty id");
   assert(new Set(removed).size === removed.length, "no container is reaped twice");
-  return removed;
+  assert(failed.every((id) => id.length > 0 && !removed.includes(id)), `every failed container is named by a non-empty id that is not also reported as reaped, got ${JSON.stringify(failed)} against ${JSON.stringify(removed)}`);
+  return { removed, failed };
 }
 
 function reapEmptyNetworks(runDocker, gate) {
   assert(Number.isFinite(gate.minAgeMs) && gate.minAgeMs >= 0, `the network reap is gated by a non-negative age (got ${String(gate.minAgeMs)})`);
   const nets = dockerOut(runDocker, ["network", "ls", "--filter", `label=${PROXY_LABEL}=${PROXY_LABEL_STAGE}`, "--format", "{{.Name}}"]);
   const removed = [];
+  const failed = [];
   for (const name of nets.split("\n")) {
     if (!name.trim()) continue;
     if (!reapAgePassed(runDocker, ["network", "inspect", name], ".Labels", gate)) continue;
     const members = dockerOut(runDocker, ["network", "inspect", name, "--format", "{{len .Containers}}"]).trim();
     if (members !== "0") continue;
     if (bestEffortRemove(runDocker, ["network", "rm", name])) removed.push(name);
+    else failed.push(name);
   }
   assert(removed.every((name) => name.length > 0), "every reaped network is named by a non-empty name");
   assert(new Set(removed).size === removed.length, "no network is reaped twice");
-  return removed;
+  assert(failed.every((name) => name.length > 0 && !removed.includes(name)), `every failed network is named by a non-empty name that is not also reported as reaped, got ${JSON.stringify(failed)} against ${JSON.stringify(removed)}`);
+  return { removed, failed };
 }
 
 export function reapOrphans(opts = {}) {
@@ -109,13 +115,15 @@ export function reapOrphans(opts = {}) {
   assert(opts.docker === undefined || typeof opts.docker === "function", "an explicit docker runner is a function");
   const runDocker = opts.docker ?? dockerCli;
   const gate = { now: Date.now(), minAgeMs: opts.minAgeMs ?? REAP_MIN_AGE_MS };
-  const removedContainers = reapedContainerIds(runDocker, gate);
-  const removedNetworks = reapEmptyNetworks(runDocker, gate);
+  const containers = reapedContainerIds(runDocker, gate);
+  const networks = reapEmptyNetworks(runDocker, gate);
   const report = {
-    containers: removedContainers,
-    networks: removedNetworks,
+    containers: containers.removed,
+    networks: networks.removed,
+    failed: { containers: containers.failed, networks: networks.failed },
   };
-  assert(report.containers.length === removedContainers.length && report.networks.length === removedNetworks.length, "the reap report accounts for every container and network it reaped");
+  assert(Array.isArray(report.failed.containers) && Array.isArray(report.failed.networks), `the reap report names the removals it failed at containers and networks separately, so an empty reap reads differently from a failed one (got ${typeof report.failed.containers} and ${typeof report.failed.networks})`);
+  assert(report.containers.length === containers.removed.length && report.networks.length === networks.removed.length, "the reap report accounts for every container and network it reaped");
   return report;
 }
 

@@ -73,7 +73,7 @@ test("every writer stamps the start label in the one unit the reapers read", asy
 test("every reaper spares a container a writer just stamped a minute ago", async () => {
   for (const stamp of await everyStamp()) {
     const host = reaperRig(stamp);
-    assert.deepEqual(reapOrphans({ docker: host, minAgeMs: REAP_MIN_AGE_MS }), { containers: [], networks: [] }, `the host reaper spares the ${stamp} stamp`);
+    assert.deepEqual(reapOrphans({ docker: host, minAgeMs: REAP_MIN_AGE_MS }), { containers: [], networks: [], failed: { containers: [], networks: [] } }, `the host reaper spares the ${stamp} stamp`);
     assert.deepEqual(reapStale({ docker: reaperRig(stamp), now: Date.now(), minAgeMs: VITO_MIN_AGE }), [], `the vitoproxy reaper spares the ${stamp} stamp`);
   }
 });
@@ -116,11 +116,11 @@ test("reapOrphans: empty stage-labelled networks are removed; occupied ones stay
   assert.ok(lsCall.join(" ").includes(`--filter label=${PROXY_LABEL}=${PROXY_LABEL_STAGE}`));
 });
 
-test("reapOrphans: rm and network-rm failures are best-effort, never fatal", () => {
+test("reapOrphans: rm and network-rm failures are best-effort, never fatal, and are named in the report", () => {
   const docker = fakeDocker([
     ["ps -a", "aaa|exited\n"],
     ["inspect aaa --format {{index", String(OLD)],
-    ["rm", new Error("no such container")],
+    ["rm -f aaa", new Error("no such container")],
     ["network ls", "netx\n"],
     ["network inspect netx --format {{index", String(OLD)],
     ["network inspect netx --format {{len", "0\n"],
@@ -129,6 +129,7 @@ test("reapOrphans: rm and network-rm failures are best-effort, never fatal", () 
   const removed = reapOrphans({ docker, minAgeMs: MIN_AGE });
   assert.deepEqual(removed.containers, [], "a failed rm does not report the container as reaped");
   assert.deepEqual(removed.networks, []);
+  assert.deepEqual(removed.failed, { containers: ["aaa"], networks: ["netx"] }, "the report tells a failed reap apart from an empty one by naming what it could not remove");
 });
 
 test("reapOrphans: inspect failures read as missing labels — nothing is culled", () => {
