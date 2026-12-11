@@ -417,3 +417,37 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1891: chainFixture lays the four host-side pieces reviewChainMounts reads — the skill tool and the
+# subagent extension under the fixture repo's .sandcastle/.pi/extensions, the code-review skill and
+# the reviewer agent under a home of its own — and makes no external call. Both roots are throwaway:
+# the repo root is the mkdtemp fixtureRepo makes, which all four tests remove in their finally, and
+# the home is a bare mkdtempSync no test removes, left as inert scratch under the OS tmpdir the way
+# #1856 left the prefixscan roots. A write that throws ends the test on that line, so a half-laid
+# chain has no consumer and nothing outside the tmpdir moves. Settled for this one file; the rest of
+# the tree keeps the rule on.
+[paths."afk-run/test/humanonly/humanonlymounts-wiring.test.mjs"]
+disable = ["partial-failure"]
+
+# #1891: the park suites' setup is one seed — the kit's fixture() root, the two git calls that track
+# .gitignore, and the staging commit the strand carries. Every git call goes through the kit's
+# gitRunner, which asserts the exit status with the command's stderr, so a failed add or commit
+# throws out of the test rather than handing the assertions a repo at a half-written tip. All three
+# suites call setup() before their try, so a setup() that throws leaves its root behind rather than
+# reaching h.cleanup(): accepted, because fixture() builds that root through scratchDir("afkqueue-")
+# (harness/lib/tmpsweep.mjs), which reclaims afkqueue-* dirs older than an hour on every call, and
+# the root is a copy of the kit's seed repo, never a path in this tree. The startup suite's gh double
+# settles in the same section: it throws "no label rights" to make announce's relabel catch fire, and
+# announce composes that text into the line the pin matches — "AFK queue: relabeling #710 ready-for-
+# human failed — no label rights; the parked ref keeps it out of the pick." — so the string is data
+# under assertion, not an operator diagnostic, and the line a human reads is production's, which
+# names the ticket, the cause and what still stands. Settled for these three files; the rest of the
+# tree keeps the rules on.
+[paths."afk-run/test/park/afkparkflow-rendered.test.mjs"]
+disable = ["partial-failure"]
+
+[paths."afk-run/test/park/afkparkflow-startup.test.mjs"]
+disable = ["partial-failure", "unconstructive-error"]
+
+[paths."afk-run/test/park/afkparkflow.test.mjs"]
+disable = ["partial-failure"]
