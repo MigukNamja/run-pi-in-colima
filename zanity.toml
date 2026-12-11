@@ -417,3 +417,48 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1850: startUpstream mints a leaf, writes leaf.key and leaf.crt into the work tree, and only then
+# starts the upstream container, so a failure between the two writes leaves a key with no cert. Every
+# artefact it makes is throwaway and already rolled back by its callers: main() mkdtemps the work tree
+# before the run and rmSync(recursive, force)s it in its finally, and runProbe's finally removes the
+# container and network this call started. The leaf signs a fake upstream under VITO_PROBE=1, never a
+# real host, and nothing outside that tree is touched. Settled for this one file; the rest of the tree
+# keeps the rule on.
+[paths."vito/credential-proxy/probe/vitoproxy-probe.mjs"]
+disable = ["partial-failure"]
+
+# #1850: private700 mkdirs and then chmods, because mkdirSync's mode is masked by the umask, so the
+# two calls can straddle. Its only two calls are inside generateRunCa's try, whose catch removes the
+# whole CA root and rethrows, so a chmod that fails leaves no directory behind — the suite pins that a
+# failure inside the try empties baseDir (vitoproxy-ca.test.mjs:90). Settled for this one file; the
+# rest of the tree keeps the rule on.
+[paths."vito/credential-proxy/src/vitoproxy/vitoproxy-ca.mjs"]
+disable = ["partial-failure"]
+
+# #1850: startProxy's start now rolls itself back and the lifecycle suite pins each step's failure, so
+# this section is not what keeps that finding quiet — asked again with it lifted, the model stopped
+# flagging startProxy. What is settled here are the module's two ends. stopProxy removes the container
+# and then the network, in that order because an attached endpoint blocks the removal; removeNetwork
+# already retries five times, detaches the endpoints on its last attempt and logs to stderr when the
+# network still will not go, and what it cannot remove is what reapStale exists for: it sweeps every
+# labelled container and network at the start of each launch, which vitoproxy-run.test.mjs:137 pins.
+# reapStale's own half-application is the design — every docker call goes through safe(), which
+# swallows the failure so one unremovable object does not stop the sweep, and the next launch takes
+# whatever is left. Both of its check-then-act findings straddle two synchronous docker CLI calls in
+# a single-threaded process, so nothing runs between an inspect's age and the rm that follows it, and
+# the state read — a labelled container that is stopped and fifteen minutes old — is not one anything
+# turns back into a running one. The fix the rule names, a lock or a conditional write, has nothing to
+# bind here, as #1845 recorded for vmguard's two. Settled for this one file; the rest of the tree keeps
+# the rules on.
+[paths."vito/credential-proxy/src/vitoproxy/vitoproxy-lifecycle.mjs"]
+disable = ["partial-failure", "check-then-act"]
+
+# #1850: getJson is a read-only GET — the name already says what it does. It issues one request to the
+# compare endpoint and resolves with the response, and the only object it writes to is the headers
+# object it builds locally. The upstream resolver it calls is pure in every caller: direct in
+# vitoproxy-server.mjs returns { host, port, secure }, and forward.mjs hands the request's own target
+# straight through. There is no state to move into a separate function. Settled for this one file; the
+# rest of the tree keeps the rule on.
+[paths."vito/credential-proxy/src/vitoproxy/vitoproxy-compare.mjs"]
+disable = ["query-with-side-effect"]

@@ -12,9 +12,9 @@ export const defaultOpenssl = (args) => execFileSync("openssl", args, { stdio: [
 
 export function caHosts(grants, extraHosts = []) {
   const hosts = [...new Set([...grants.flatMap((g) => g.hosts), ...extraHosts])];
-  if (hosts.length === 0) throw new VitoProxyError("no granted hosts to constrain the CA to");
+  if (hosts.length === 0) throw new VitoProxyError("no granted hosts to constrain the CA to — pass a grant whose hosts names at least one host");
   for (const h of hosts) {
-    if (!h.split(".").every((l) => HOST_LABEL.test(l))) throw new VitoProxyError(`host ${h} cannot be a CA name constraint`);
+    if (!h.split(".").every((l) => HOST_LABEL.test(l))) throw new VitoProxyError(`host ${h} cannot be a CA name constraint — grant a plain DNS name, with no scheme, port, path or wildcard`);
   }
   return hosts;
 }
@@ -71,7 +71,7 @@ export function generateRunCa({ runId, grants, baseDir = defaultRunDir(), forbid
     const key = join(proxyDir, "ca.key");
     const cert = join(proxyDir, "ca.crt");
     openssl(["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", String(days), "-config", conf, "-keyout", key, "-out", cert]);
-    if (!existsSync(key) || !existsSync(cert)) throw new VitoProxyError("CA generation produced no key and cert");
+    if (!existsSync(key) || !existsSync(cert)) throw new VitoProxyError("CA generation produced no key and cert — the openssl it ran wrote neither, so check which openssl is on PATH and re-run");
     assertConstrained(openssl, cert);
     chmodSync(key, 0o600);
     const publicCert = join(sandboxDir, "ca.crt");

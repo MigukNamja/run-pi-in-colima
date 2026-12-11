@@ -1,4 +1,4 @@
-import { readFileSync, statSync, unlinkSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readFileSync, unlinkSync } from "node:fs";
 import { HANDOFF_CHANNELS, REFUSED_HANDOFF_CHANNELS, VitoProxyError } from "./vitoproxy-shared.mjs";
 import { parseGrants } from "./vitoproxy-policy.mjs";
 
@@ -7,17 +7,19 @@ function parseText(text) {
   try {
     doc = JSON.parse(text);
   } catch {
-    throw new VitoProxyError("handoff is not valid JSON");
+    throw new VitoProxyError("handoff is not valid JSON — only renderHandoff writes it, so start the run again for a fresh one");
   }
   return parseGrants(doc.grants);
 }
 
 function readTmpfs(path) {
-  const mode = statSync(path).mode & 0o777;
-  if (mode !== 0o600) throw new VitoProxyError(`handoff file ${path} has mode ${mode.toString(8)}, not 600`);
+  const fd = openSync(path, "r");
   try {
-    return readFileSync(path, "utf8");
+    const mode = fstatSync(fd).mode & 0o777;
+    if (mode !== 0o600) throw new VitoProxyError(`handoff file ${path} has mode ${mode.toString(8)}, not 600`);
+    return readFileSync(fd, "utf8");
   } finally {
+    closeSync(fd);
     unlinkSync(path);
   }
 }
