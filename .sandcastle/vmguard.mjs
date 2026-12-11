@@ -1,3 +1,4 @@
+import assert from "node:assert";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { CONTAINER_MEMORY, CONTAINER_MEMORY_BYTES, CONTAINER_NAME_FILTER, CAP_RETRY_MS, SAMPLE_INTERVAL_MS, STATS_FORMAT, defaultRun, docker, message, parseStatsLines } from "./vmguard-docker.mjs";
@@ -5,10 +6,14 @@ import { CONTAINER_MEMORY, CONTAINER_MEMORY_BYTES, CONTAINER_NAME_FILTER, CAP_RE
 export { CONTAINER_MEMORY, CONTAINER_MEMORY_BYTES, CONTAINER_NAME_FILTER, SAMPLE_INTERVAL_MS, CAP_RETRY_MS, STATS_FORMAT, parseStatsLines };
 
 function vmguardCollect(S, entries, entry) {
+  assert(Array.isArray(entries), `the collector appends into an array, got ${entries === null ? "null" : typeof entries}`);
+  assert(entry !== null && typeof entry === "object", `the collector appends an entry object, got ${entry === null ? "null" : typeof entry}`);
   entries.push({ ts: S.now().toISOString(), run: S.runId, ...entry });
 }
 
 function vmguardFlush(S, entries) {
+  assert(Array.isArray(entries), `the flush writes an array of records, got ${entries === null ? "null" : typeof entries}`);
+  assert(typeof S.logPath === "string", `the flush writes to a log path string, got ${typeof S.logPath}`);
   if (!S.logPath || entries.length === 0) return;
   try {
     S.mkdir(dirname(S.logPath));
@@ -18,20 +23,34 @@ function vmguardFlush(S, entries) {
 }
 
 function vmguardRecord(S, entry) {
+  assert(typeof S === "object" && S !== null, `the record reads a guard state object, got ${S === null ? "null" : typeof S}`);
+  assert(entry !== null && typeof entry === "object", `the record writes an entry object, got ${entry === null ? "null" : typeof entry}`);
   const entries = [];
   vmguardCollect(S, entries, entry);
   vmguardFlush(S, entries);
 }
 
+function vmguardFault(S, entries, record, error) {
+  assert(typeof record === "object" && record !== null, `a fault is described by a record object, got ${record === null ? "null" : typeof record}`);
+  assert(typeof record.event === "string", `a fault records a named event, got ${typeof record.event}`);
+  const why = message(error);
+  vmguardCollect(S, entries, { ...record, error: why });
+  return why;
+}
+
 function vmguardDiscover(S) {
-  const args = ["ps", "--quiet", "--filter", `network=${S.network}`, "--filter", `name=${CONTAINER_NAME_FILTER}`, "--format", "{{.ID}}"];
-  return docker(S.run, args)
+  assert(typeof S.network === "string", `discovery filters on a network name, got ${typeof S.network}`);
+  const ids = docker(S.run, ["ps", "--quiet", "--filter", `network=${S.network}`, "--filter", `name=${CONTAINER_NAME_FILTER}`, "--format", "{{.ID}}"])
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean);
+  assert(Array.isArray(ids), `discovery returns an array of container ids, got ${ids === null ? "null" : typeof ids}`);
+  return ids;
 }
 
 function vmguardCapOne(S, entries, id) {
+  assert(typeof id === "string", `a cap targets a named container, got ${typeof id}`);
+  assert(typeof S.memory === "string", `a cap writes a memory size, got ${typeof S.memory}`);
   const raw = docker(S.run, ["inspect", "--format", "{{.HostConfig.Memory}}", id]).trim();
   const current = Number(raw);
   if (!Number.isFinite(current)) throw new Error(`unreadable memory limit '${raw}' on ${id}`);
@@ -46,20 +65,24 @@ function vmguardCapOne(S, entries, id) {
 }
 
 function vmguardSample(S, entries, ids) {
+  assert(Array.isArray(ids), `sampling reads an array of container ids, got ${ids === null ? "null" : typeof ids}`);
   const samples = parseStatsLines(docker(S.run, ["stats", "--no-stream", "--format", STATS_FORMAT, ...ids]));
+  assert(Array.isArray(samples), `the stats parser returns an array of samples, got ${samples === null ? "null" : typeof samples}`);
   for (const sampleLine of samples) vmguardCollect(S, entries, { event: "stats", ...sampleLine });
   if (samples.length === 0) vmguardCollect(S, entries, { event: "stats-unparsed", containers: ids.length });
 }
 
 function vmguardTickBody(S, entries) {
+  assert(Array.isArray(entries), `a tick records into an array, got ${entries === null ? "null" : typeof entries}`);
   let ids;
   try {
     ids = vmguardDiscover(S);
   } catch (error) {
-    vmguardCollect(S, entries, { event: "discover-failed", error: message(error) });
-    S.warn(`vmguard: cannot list sandbox containers (${message(error)})`);
+    const why = vmguardFault(S, entries, { event: "discover-failed" }, error);
+    S.warn(`vmguard: cannot list sandbox containers (${why})`);
     return false;
   }
+  assert(Array.isArray(ids), `a tick discovers an array of container ids, got ${ids === null ? "null" : typeof ids}`);
   if (ids.length !== S.discovered) {
     vmguardCollect(S, entries, { event: "discover", containers: ids.length, ids });
     S.discovered = ids.length;
@@ -70,27 +93,31 @@ function vmguardTickBody(S, entries) {
     try {
       vmguardCapOne(S, entries, id);
     } catch (error) {
-      vmguardCollect(S, entries, { event: "cap-failed", container: id, error: message(error) });
-      S.warn(`vmguard: could not cap ${id} at ${S.memory} (${message(error)}) — retrying`);
+      const why = vmguardFault(S, entries, { event: "cap-failed", container: id }, error);
+      S.warn(`vmguard: could not cap ${id} at ${S.memory} (${why}) — retrying`);
     }
   }
   try {
     vmguardSample(S, entries, ids);
   } catch (error) {
-    vmguardCollect(S, entries, { event: "stats-failed", error: message(error) });
-    S.warn(`vmguard: docker stats failed (${message(error)})`);
+    const why = vmguardFault(S, entries, { event: "stats-failed" }, error);
+    S.warn(`vmguard: docker stats failed (${why})`);
   }
   return ids.every((id) => S.capped.has(id));
 }
 
 function vmguardTick(S) {
+  assert(typeof S === "object" && S !== null, `a tick reads a guard state object, got ${S === null ? "null" : typeof S}`);
   const entries = [];
   const everyCapped = vmguardTickBody(S, entries);
+  assert(typeof everyCapped === "boolean", `a tick reports whether every container is capped, got ${typeof everyCapped}`);
   vmguardFlush(S, entries);
   return everyCapped;
 }
 
 function vmguardSchedule(S, delay) {
+  assert(Number.isFinite(delay), `the next tick is armed with a finite delay, got ${delay}`);
+  assert(typeof S.stopped === "boolean", `arming reads the stopped flag, got ${typeof S.stopped}`);
   if (S.stopped) return;
   S.timer = S.setTimer(() => {
     S.timer = undefined;
@@ -99,6 +126,8 @@ function vmguardSchedule(S, delay) {
 }
 
 function vmguardStop(S) {
+  assert(S.capped instanceof Set, `stopping reads the set of capped containers, got ${S.capped === null ? "null" : typeof S.capped}`);
+  assert(typeof S.stopped === "boolean", `stopping reads a boolean stopped flag, got ${typeof S.stopped}`);
   S.stopped = true;
   if (S.timer !== undefined) S.clearTimer(S.timer);
   S.timer = undefined;
@@ -106,7 +135,11 @@ function vmguardStop(S) {
 }
 
 export function startVmGuard(options = {}) {
-  const opt = (key, fallback) => options[key] ?? fallback;
+  const opt = (key, fallback) => {
+    assert(typeof key === "string", `an option is read by name, got ${typeof key}`);
+    assert(typeof options === "object" && options !== null, `options are read as an object, got ${options === null ? "null" : typeof options}`);
+    return options[key] ?? fallback;
+  };
   const nowFn = opt("now", () => new Date());
   const runId = options.runId ?? `${process.pid}-${nowFn().getTime()}`;
   const S = {
@@ -129,6 +162,13 @@ export function startVmGuard(options = {}) {
     stopped: false,
     timer: undefined,
   };
+
+  assert(Number.isFinite(S.memoryBytes), `the guard enforces a byte ceiling, got ${S.memoryBytes}`);
+  assert(typeof S.memory === "string", `the guard caps at a memory size, got ${typeof S.memory}`);
+  assert(typeof S.network === "string", `discovery filters on a network name, got ${typeof S.network}`);
+  assert(typeof S.logPath === "string", `the guard writes to a log path string, got ${typeof S.logPath}`);
+  assert(Number.isFinite(S.intervalMs), `the guard waits a finite sample interval, got ${S.intervalMs}`);
+  assert(Number.isFinite(S.retryMs), `the guard waits a finite retry delay, got ${S.retryMs}`);
 
   if (options.autoStart ?? true) vmguardSchedule(S, 0);
 
