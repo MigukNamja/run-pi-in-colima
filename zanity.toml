@@ -417,3 +417,34 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1861: writeStoreDir, storeWithRw and storeWithObsidian are the same fixture builder: a mkdir, the
+# store's providers.json and provider-keys.env, and for the two suites their own extra secret file
+# (github-rw.env, obsidian.env) written only on the rows that ask for one. Every byte lands inside a
+# mkdtemp root the caller makes — the github, configfail, resolveto and config suites remove theirs in
+# a finally, lifecycle's goes through lifeFixture()'s dispose(), and the ghrw, obsidian and egresslog
+# roots are left as inert scratch. Nothing outside the root is touched, and a half-built store has no
+# consumer that reads it as whole: loadStore and loadKeys each name the file that is missing and the
+# script that writes it, so a helper that fails partway throws out of its own test instead of handing
+# a later assertion a store that looks complete. Settled for these three files; the rest of the tree
+# keeps the rule on.
+[paths."credential-proxy/test/proxylifecycle/proxylifecycle-fixture.mjs"]
+disable = ["partial-failure"]
+
+[paths."credential-proxy/test/proxylifecycle/proxylifecycle-ghrw.test.mjs"]
+disable = ["partial-failure"]
+
+[paths."credential-proxy/test/proxylifecycle/proxylifecycle-obsidian.test.mjs"]
+disable = ["partial-failure"]
+
+# #1861: hangupChild writes the child's config into the lifeFixture dir and then spawns the child
+# that reads it. The write and the spawn are one setup step with exactly one reader — the config
+# exists only for the process it starts, and nothing else opens it — so a config with no child
+# behind it is inert, and the test fails at the hangup-ready wait, which names the path it waited
+# on. The leak this surfaced is fixed rather than settled: the child ends on a pending setInterval
+# and so never exits on its own, and the test's finally now SIGKILLs it before f.dispose(), where
+# an assertion failing ahead of the SIGHUP used to leave it running against a directory already
+# removed. What is settled here is the write-and-spawn pairing. Settled for this one file; the rest
+# of the tree keeps the rule on.
+[paths."credential-proxy/test/proxylifecycle/proxylifecycle-lifecycle.test.mjs"]
+disable = ["partial-failure"]
