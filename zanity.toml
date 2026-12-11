@@ -417,3 +417,58 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1888: run is this suite's session double for #671's retry note, and its throw is the runner's
+# silence watchdog — "Agent idle for 600 seconds — no output received" is the text
+# watchdogevidence.isWatchdogKill matches (/idle for \d+ seconds|no output received/), so it is the
+# data composePrompt reads to build the death notice, and the suite pins that it reaches the retry's
+# prompt with the watchdog named beside it (assert.match(retry, /Agent idle for 600 seconds/) and
+# /silence watchdog/). The four throws at :18, :54, :76 and :99 are that one kill, each on the
+# attempt whose landing, skip or spent budget clears the note. These two rules read the message as an
+# operator diagnostic; it is the fixture's input, and a remedy appended to it would edit the note the
+# assertions pin rather than improve a message. Settled for this one file; the rest of the tree keeps
+# the rules on.
+[paths."afk-run/test/afkqueue/afkqueue-retrynote.test.mjs"]
+disable = ["misleading-error", "unconstructive-error"]
+
+# #1888: failing is this suite's tracker double for #483's startup reconcile: it raises
+# "gh: startup flake" once, on the first `issue list`, and every later call answers through fakeGh.
+# The suite pins that the sweep's failure is diagnosed and does not abort the invocation, and the
+# operator line it asserts quotes the double's own text and carries the next step from production —
+# "the merge-blocked sweep could not query the tracker (gh: startup flake) — it retries pre-pick and
+# at the next startup". The remedy is the code under test's, and the test pins it. Settled for this
+# one file; the rest of the tree keeps the rule on. The one function settled is `failing` at :16.
+[paths."afk-run/test/afkqueue/afkqueue-startup.test.mjs"]
+disable = ["unconstructive-error"]
+
+# #1888: seeded, retriedRun and stack are one fixture builder and the #877/#879 session double, and
+# every byte they write lands inside the mkdtemp root afkqueue-fixture's fixture() makes: a git add
+# and commit to start the strand (:18), and commitStagingAt calls that stand in for a session's work
+# on h.dir (:25 and the stack closure at :100). Every test here that makes a root removes it in its
+# finally — 5 of 5 — and a helper that throws propagates out of the test that called it, so a
+# half-committed strand has no assertion that reads it as whole and no consumer outside the root.
+# Settled for this one file; the rest of the tree keeps the rule on.
+[paths."afk-run/test/afkqueue/afkqueue-strandbase.test.mjs"]
+disable = ["partial-failure"]
+
+# #1888: the two non-idempotent-retry findings both read a retry as a second application, and each
+# run is guarded — `if (++attempt === 1)` — so the commitStaging behind it lands on the first attempt
+# only and the retry the suite asks for (sessionRetries: 1) replays the stream events and commits
+# nothing, which is what "a retry that adds nothing still owes the review for the earlier attempt's
+# commits" pins, and the second at :108 is the same guard inside retried(), which the
+# call-failed/subagent-instead pin drives on sessionRetries: 1. The one partial-failure finding at :153 is
+# the #866 Markdown-then-code session double, whose two commitStagingAt calls plant into the same
+# per-test root. Nothing is applied twice, and every write is inside the root the test's finally
+# removes. Settled for this one file; the rest of the tree keeps the rules on.
+[paths."afk-run/test/afkqueue/afkqueue-reviewverdict.test.mjs"]
+disable = ["non-idempotent-retry", "partial-failure"]
+
+# #1888: commitOn is this file's fixture builder — checkout -B, one writeFileSync, git add -A, git
+# commit, checkout main — all inside the mkdtemp root fixture() makes, and every test that makes a
+# root removes it in its finally — 7 of 7. git() is spawnSync over that one directory, so a step that
+# fails throws out of the test that asked for it instead of leaving a repository a later assertion
+# reads as complete; the host tree is only ever read, to copy this repo's fake-capture.cjs into the
+# root. Settled for this one file; the rest of the tree keeps the rule on. The one function settled
+# is `commitOn` at :28.
+[paths."afk-run/test/afksync/afksync-gatestaging.test.mjs"]
+disable = ["partial-failure"]
