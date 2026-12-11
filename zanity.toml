@@ -417,3 +417,54 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1875: three findings in this module are settled here rather than in code. The overrun record is
+# written atomically — writeRecordFile writes `${path}.${pid}.tmp` and renames it over the target —
+# so there is no half-written file to leave updated. The retry is deduped by content, not by local
+# state: the catch keeps the streak, and the next over-target baseline searches the newest 200 open
+# issues for the afk:baseline-overrun marker in the body before it files anything, so a retry that
+# follows an already-filed issue comments on it instead of opening a second one. Both
+# check-then-act findings name a file this module alone writes, the AFK queue takes its single-flight
+# lock before the queue loop starts, and a lost update could only miscount a streak — which the target
+# reports and never refuses on. Settled for this one file; the rest of the tree keeps the rules on.
+[paths."afk-run/src/afkq/afkq-baselinerecord.mjs"]
+disable = ["partial-failure", "check-then-act", "non-idempotent-retry"]
+
+# #1875: cleanup is the candidate freeze worktree's teardown, not a write sequence: it aborts the
+# rebase, then removes the worktree, then removes the directory, each step best-effort. gitOut
+# returns null on every failure and rmSync runs with force, so no step throws and all three run.
+# What a failed step leaves is inert — a directory under the gitignored tmp/ with no registration,
+# or a registration that bin/afk-doctor.sh lists and git worktree repair fixes — and no ref is
+# touched, so there is no half applied state to undo. Settled for this one file; the rest of the
+# tree keeps the rule on.
+[paths."afk-run/src/afkq/afkq-candidateselect.mjs"]
+disable = ["partial-failure"]
+
+# #1875: four findings name one tracker call each, plus the in-process bookkeeping after it.
+# closeAtPick settles a landed ticket through one gh issue close --comment; closeLandedTicket leaves
+# the ticket open when the tracker is unreachable or the close fails, and names the push straggler
+# check as what closes it; closeLandedTickets closes landed tickets one at a time, so a failure
+# partway leaves the rest open for that same check rather than rolled back; and handOff posts the
+# evidence before the relabel that takes the ticket away from the agents, with settleLandedTicket
+# reporting the pair as one failure. settleParentsSoftly already catches its own failure and names
+# the pick sweep as the retry (#1001). Settled for this one file; the rest of the tree keeps the rule
+# on.
+[paths."afk-run/src/afkq/afkq-closeticket.mjs"]
+disable = ["partial-failure"]
+
+# #1875: publishProbeRecord writes two files in one order — the record .sandcastle/container-probe.json
+# first, atomically through writeRecordFile, then the human-facing .sandcastle/outbox/probe.md. No
+# code reads the artifact by any path but the probe suite (the outbox is read by exact ticket name and
+# never swept), and a throw from the artifact write stops the night in probePhase rather than running
+# on a container it never checked. Settled for this one file; the rest of the tree keeps the rule on.
+[paths."afk-run/src/afkq/afkq-containerprobe.mjs"]
+disable = ["partial-failure"]
+
+# #1875: escalateTicket's two tracker calls each catch their own failure and report it, and neither is
+# applied twice in a run: handoffOnce skips the comment when the tracker already carries the
+# needs-human marker, and alreadySwapped skips a relabel that is done (#816). A failed read hides the
+# marker for that invocation, so a later run can post the note again — a repeated note on the ticket,
+# never a second relabel or a lost one. Settled for this one file; the rest of the tree keeps the rule
+# on.
+[paths."afk-run/src/afkq/afkq-escalate.mjs"]
+disable = ["partial-failure"]
