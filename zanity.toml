@@ -417,3 +417,44 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1878: runProbeRedRepair's one external write is the repair issue itself, and a failure to
+# file it returns before any later step runs. What follows is that durable record — an open,
+# labeled issue — plus in-memory state and the repair session, so there is no earlier write a
+# later failure can leave half applied. Settled for this one file; the tree keeps the rule on.
+[paths."afk-run/src/afkq/afkq-probered.mjs"]
+disable = ["partial-failure"]
+
+# #1878: runAction dispatches one agent session and walks the outcome. The session's work
+# product is commits on afk/staging, which the queue cannot un-write; the recovery for a
+# session that stopped part way is the documented one — the next invocation's stranded-staging
+# absorb or re-sync, with the merge-blocked bug as the durable record. Settled for this one
+# file; the tree keeps the rule on.
+[paths."afk-run/src/afkq/afkq-runaction.mjs"]
+disable = ["partial-failure"]
+
+# #1878: refuseTicket reads the issue once, relabels with a single gh edit carrying both
+# --add-label and --remove-label, then posts the refusal deduped by its afk-scope-refusal
+# marker. The read-then-act is over one issue written by this launcher and by humans, gh has no
+# conditional write, and a concurrent edit costs at worst a second note, which the marker
+# suppresses. What remains is a comment failing after a landed relabel: the ticket carries
+# ready-for-human with the reason unwritten and the next listing skips it — a lost record on a
+# ticket already handed over, never lost work. Settled for this one file; the tree keeps both.
+[paths."afk-run/src/afkq/afkq-scopeguard.mjs"]
+disable = ["partial-failure", "check-then-act"]
+
+# #1878: startupReconcile has no unguarded external write to leave half applied — the sweep
+# catches its own tracker failure, the boundary sync catches its own crash and records the
+# refusal, seedStartupStrand reads git into memory, and the remaining steps classify that state.
+# Settled for this one file; the tree keeps the rule on.
+[paths."afk-run/src/afkq/afkq-startup.mjs"]
+disable = ["partial-failure"]
+
+# #1878: the relabel is the once-per-bug guard (#267) — it is the write that stops later
+# sweeps — so it goes first, and a failure there leaves the bug agent-actionable and retried.
+# #1878 split the two writes so each failure names what happened; what remains is the comment
+# failing after a landed relabel, which cannot be retried without re-posting at every sweep and
+# whose runbook the bug's own body already carries. Settled for this one file; the tree keeps
+# the rule on.
+[paths."afk-run/src/afkq/afkq-sweep.mjs"]
+disable = ["partial-failure"]

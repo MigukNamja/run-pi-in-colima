@@ -78,7 +78,10 @@ test("#587 an escalation whose gh edit fails reports the retry and the sweep con
     });
     const { r, out, err } = await runQ(h, { gh, run: fakeRun(h, []) });
     assert.equal(r.exitCode, 0, err);
-    assert.match(err, /escalating the merge-blocked bug #420 failed — gh: simulated edit failure; it retries at the next sweep\./);
+    assert.match(
+      err,
+      /escalating the merge-blocked bug #420 failed at the relabel — gh: simulated edit failure; the bug is not relabeled and no runbook is posted, and it retries at the next sweep\./,
+    );
     assert.equal(gh.comments.length, 0, "the runbook posts only after a successful relabel");
     assert.match(out, /stop: no unblocked, untried ticket/, "the failed escalation does not abort the sweep or the invocation");
   } finally {
