@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadKeys, loadStore } from "../../src/proxylifecycle/proxylifecycle.mjs";
+import { writeStore } from "../../src/proxylifecycle/proxylifecycle-store.mjs";
 import { tempDir } from "./proxylifecycle-fixture.mjs";
 
 test("loadStore/loadKeys: refusal shapes", () => {
@@ -36,6 +37,17 @@ test("loadStore/loadKeys: refusal shapes", () => {
     assert.throws(() => loadKeys(dir), /empty value/);
     writeFileSync(keysFile, "K=v\n");
     assert.deepEqual(loadKeys(dir), { K: "v" });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("writeStore: a partway failure leaves keys and no store, the state bootstrap retries from", () => {
+  const dir = tempDir("pl-store-");
+  try {
+    mkdirSync(join(dir, "providers.json"));
+    assert.throws(() => writeStore(dir, { version: 1, providers: {} }, { K: "v" }), /EISDIR|is a directory/);
+    assert.ok(existsSync(join(dir, "provider-keys.env")), "the keys file goes down first, so a failure behind it leaves keys and no store — refuseExistingStore keys on providers.json, so bootstrap retries from this state");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
