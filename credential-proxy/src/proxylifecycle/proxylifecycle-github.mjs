@@ -14,7 +14,7 @@ export const SYSTEM_CA_FILE = "/etc/ssl/certs/ca-certificates.crt";
 const DEFAULT_UPSTREAM = { gitHost: "github.com", gitPort: "443", apiHost: "api.github.com", apiPort: "443", caFile: SYSTEM_CA_FILE, plainPort: GITHUB_PLAIN_PORT, tlsPort: GITHUB_TLS_PORT, pemPath: GITHUB_PEM_PATH };
 
 export function githubClientEnv(caFile, alias = NETWORK_ALIAS) {
-  assert(typeof caFile === "string" && caFile.length > 0, "the client env pins a non-empty CA file path");
+  assert(typeof caFile === "string" && caFile.length > 0, `the client env pins a non-empty CA file path (got ${JSON.stringify(caFile)})`);
   const env = {
     GH_HOST: `${alias}:${GITHUB_TLS_PORT}`,
     GH_TOKEN: GITHUB_SENTINEL,
@@ -32,25 +32,24 @@ export function githubClientEnv(caFile, alias = NETWORK_ALIAS) {
 }
 
 function openssl(args, cwd) {
-  assert(Array.isArray(args) && args.length > 0, "every openssl invocation carries arguments");
-  assert(typeof cwd === "string" && cwd.length > 0, "openssl runs in a named working directory");
+  assert(Array.isArray(args) && args.length > 0, `every openssl invocation carries arguments (got ${JSON.stringify(args)})`);
+  assert(typeof cwd === "string" && cwd.length > 0, `openssl runs in a named working directory (got ${JSON.stringify(cwd)})`);
   const r = spawnSync("openssl", args, { cwd, encoding: "utf8" });
   if (r.status !== 0) throw new ProxyConfigError(`openssl ${args[0]} failed while generating the GitHub route's CA: ${(r.stderr || r.error?.message || "").trim().split("\n")[0]}`);
-  assert(r.status === 0, "a surviving openssl run exited 0");
   assert(typeof r.stdout === "string", "the openssl run reports its output as text");
 }
 
 const CA_CNF = "[req]\ndistinguished_name=dn\nx509_extensions=ext\nprompt=no\n[dn]\nCN=rpi-proxy-ca\n[ext]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign\n";
 function sanCnf(alias) {
-  assert(typeof alias === "string" && alias.length > 0, "the SAN config names a non-empty DNS alias");
+  assert(typeof alias === "string" && alias.length > 0, `the SAN config names a non-empty DNS alias (got ${JSON.stringify(alias)})`);
   const cnf = `subjectAltName=DNS:${alias},DNS:localhost,IP:127.0.0.1\nbasicConstraints=CA:FALSE\n`;
-  assert(cnf.includes(`subjectAltName=DNS:${alias},DNS:localhost,IP:127.0.0.1`), "the server certificate covers the alias, localhost and loopback");
+  assert(cnf.includes(`subjectAltName=DNS:${alias},DNS:localhost,IP:127.0.0.1`), `the server certificate covers ${alias}, localhost and loopback`);
   assert(cnf.includes("basicConstraints=CA:FALSE"), "the server certificate is not itself a CA");
   return cnf;
 }
 
 export function writeGithubCa(configDir, alias = NETWORK_ALIAS) {
-  assert(typeof configDir === "string" && configDir.length > 0, "the CA material is written into a named directory");
+  assert(typeof configDir === "string" && configDir.length > 0, `the CA material is written into a named directory (got ${JSON.stringify(configDir)})`);
   writeFileSync(join(configDir, "ca.cnf"), CA_CNF);
   writeFileSync(join(configDir, "san.cnf"), sanCnf(alias));
   openssl(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "ca.key", "-out", "ca.crt", "-days", "2", "-config", "ca.cnf"], configDir);
@@ -61,13 +60,13 @@ export function writeGithubCa(configDir, alias = NETWORK_ALIAS) {
   chmodSync(pemFile, 0o644);
   for (const f of ["ca.key", "srv.key", "srv.csr", "srv.crt", "ca.srl", "ca.cnf", "san.cnf"]) rmSync(join(configDir, f), { force: true });
   const caFile = join(configDir, "ca.crt");
-  assert(existsSync(caFile) && existsSync(pemFile), "the CA certificate and the pem both land on disk");
-  assert(!existsSync(join(configDir, "srv.key")), "the signing material does not survive the write");
+  assert(existsSync(caFile) && existsSync(pemFile), `the CA certificate ${caFile} and the pem ${pemFile} both land on disk`);
+  assert(!existsSync(join(configDir, "srv.key")), `the signing material does not survive the write — ${join(configDir, "srv.key")} is gone`);
   return { caFile, pemFile };
 }
 
 function requireToken(keys, name) {
-  assert(typeof name === "string" && name.length > 0, "the token check names a non-empty key name");
+  assert(typeof name === "string" && name.length > 0, `the token check names a non-empty key name (got ${JSON.stringify(name)})`);
   if (!String(keys?.[name] ?? "").trim()) {
     throw new ProxyConfigError(`the GitHub route needs a non-empty ${name} in its key file`);
   }
@@ -75,10 +74,10 @@ function requireToken(keys, name) {
 }
 
 function serverLine(host, port, caFile) {
-  assert(typeof host === "string" && host.length > 0, "the server line names a non-empty upstream host");
+  assert(typeof host === "string" && host.length > 0, `the server line names a non-empty upstream host (got ${JSON.stringify(host)})`);
   const line = `  server upstream ${host}:${port} ssl verify required ca-file ${caFile} sni str(${host})`;
-  assert(line.includes(`ssl verify required ca-file ${caFile}`), "the upstream server verifies TLS against the CA file");
-  assert(line.includes(`sni str(${host})`), "the upstream server sends the host as SNI");
+  assert(line.includes(`ssl verify required ca-file ${caFile}`), `the upstream server verifies TLS against the CA file ${caFile}`);
+  assert(line.includes(`sni str(${host})`), `the upstream server ${host} sends itself as SNI`);
   return line;
 }
 
@@ -141,7 +140,7 @@ export function githubConfigLines(github = {}, keys) {
     "  http-request set-path %[path,regsub(^/api,)]",
     serverLine(u.apiHost, u.apiPort, u.caFile),
   ];
-  assert(lines.every((l) => !l.includes(GITHUB_SENTINEL)), "no placeholder credential leaks into the config");
-  assert(lines.some((l) => l.includes(`env(${tokenName})`)) && lines.some((l) => l.includes(`Bearer \${${tokenName}}`)), "both backends read the token from the configured key name");
+  assert(lines.every((l) => !l.includes(GITHUB_SENTINEL)), `no line of the config carries the placeholder credential ${GITHUB_SENTINEL}`);
+  assert(lines.some((l) => l.includes(`env(${tokenName})`)) && lines.some((l) => l.includes(`Bearer \${${tokenName}}`)), `both backends read the token from the configured key name ${tokenName}`);
   return lines;
 }
