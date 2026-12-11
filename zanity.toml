@@ -352,8 +352,11 @@ disable = ["duplicate-name", "structural-twins", "swallowed-error"]
 [paths.".github/scripts/test/suiteheartbeat.test.mjs"]
 disable = ["filesystem-in-test", "nondeterministic-test", "shared-state-in-test", "wide-scope", "wall-clock-duration", "sleep-in-test", "eager-test", "long-test", "process-in-test", "dead-symbol"]
 
+# #1890: commitBranch lands its landing commit inside the temp repo fixture() makes and every test
+# removes in a finally, so a step that fails partway leaves nothing half applied outside that repo.
+# Added to the section this file already carries.
 [paths."afk-run/test/diffcov/diffcov.test.mjs"]
-disable = ["filesystem-in-test", "process-in-test", "long-file"]
+disable = ["filesystem-in-test", "process-in-test", "long-file", "partial-failure"]
 
 # #1487: secretgate.test.mjs is the end-to-end pin of the bash secret gate. It exists to start the
 # real gate in a subprocess against throwaway files under the OS tmpdir, to scan a temp git repo
@@ -417,3 +420,33 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1890: commitLandedTicket, commitPendingTicket and plantSuitePass plant their work inside the
+# fixture tree the caller owns and removes in a finally, so a step that fails partway leaves no
+# state outside that tree. The three builders in this file that create the tree — movedMainFixture,
+# strandedFixture and requiresFixture — were given their undo in code instead, which cleared them;
+# these three mutate a tree somebody else owns, where an undo would delete what the caller's
+# finally already deletes. Settled for this one file; the rest of the tree keeps the rule on.
+[paths."afk-run/test/afksyncrunner/afksyncrunner-kit2.mjs"]
+disable = ["partial-failure"]
+
+# #1890: this file's two gh doubles stand in for the tracker CLI and throw on purpose. Their
+# messages name the call that reached them — afkq-sweep's per-bug path calls `issue close`, which
+# is what "gh: close exploded" reports — and that text is a tripwire: the test asserts it never
+# reaches errOut. Clearing them in code was measured twice and failed both ways: lengthening the
+# message added a second misleading-error, and renaming the double ghStub left all three findings.
+# A simulated failure has no next step to name, so the three are settled here.
+[paths."afk-run/test/afksyncrunner/afksyncrunner-throws.test.mjs"]
+disable = ["misleading-error", "unconstructive-error"]
+
+# #1890: write and split build the move this suite judges inside the temp repo fixture() creates,
+# and every test removes that repo in a finally, so a step that fails partway leaves the half-built
+# repo — and nothing else. Settled for this one file; the rest of the tree keeps the rule on.
+[paths."afk-run/test/diffcov/diffcovmoved.test.mjs"]
+disable = ["partial-failure"]
+
+# #1890: the write helper fills the throwaway repo this suite builds and removes in a finally, so a
+# half-written fixture file is inside the tree the cleanup discards. Settled for this one file; the
+# rest of the tree keeps the rule on.
+[paths."afk-run/test/humanonly/humanonlydocker-argv.test.mjs"]
+disable = ["partial-failure"]
