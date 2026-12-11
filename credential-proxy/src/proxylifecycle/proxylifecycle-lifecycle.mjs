@@ -29,9 +29,9 @@ function createRunIdentity() {
   const networkName = `rpi-proxy-${runId}`;
   const containerName = networkName;
   const started = String(Math.floor(Date.now() / 1000));
-  assert(/^[0-9a-f]{8}$/.test(runId), "the run id is eight hex characters");
+  assert(/^[0-9a-f]{8}$/.test(runId), `the run id ${JSON.stringify(runId)} is eight hex characters`);
   assert(networkName === `rpi-proxy-${runId}` && containerName === networkName, "the network and container are named for the run");
-  assert(/^\d+$/.test(started), "the start stamp is decimal unix seconds");
+  assert(/^\d+$/.test(started), `the start stamp ${JSON.stringify(started)} is decimal unix seconds`);
   return { runId, networkName, containerName, started };
 }
 
@@ -44,15 +44,15 @@ function writeGeneratedConfig(store, keys, stewardSubnet = null, gateway = null)
   assert(typeof keys === "object", "config generation reads a keys object");
   const configDir = mkdtempSync(join(tmpdir(), "rpi-proxy-"));
   chmodSync(configDir, 0o700);
-  const cfgPath = join(configDir, "haproxy.cfg");
   try {
+    const cfgPath = join(configDir, "haproxy.cfg");
     const github = keys[GITHUB_TOKEN_NAME] ? writeGithubCa(configDir) : null;
     const cfgText = haproxyConfig(store, keys, { ...(github ? { github: {}, npm: {} } : {}), ...(stewardSubnet ? { steward: true, stewardSubnet } : {}), ...(gateway ? { gateway, gatewaySubnet: gateway.subnet } : {}) });
     writeFileSync(cfgPath, cfgText, { mode: 0o644 });
     chmodSync(cfgPath, 0o644);
     assert(typeof cfgText === "string", "the generated haproxy config is text");
-    assert(cfgText.length > 0, "the generated haproxy config is non-empty");
-    assert(existsSync(cfgPath), "the generated config file exists on disk");
+    assert(cfgText.length > 0, `the generated haproxy config is non-empty, got ${cfgText.length} characters`);
+    assert(existsSync(cfgPath), `the generated config file ${JSON.stringify(cfgPath)} exists on disk`);
     return { configDir, cfgPath, cfgText, github };
   } catch (e) {
     removeConfigDir(configDir);
@@ -61,8 +61,8 @@ function writeGeneratedConfig(store, keys, stewardSubnet = null, gateway = null)
 }
 
 function removeConfigDir(configDir) {
-  assert(typeof configDir === "string" && configDir.length > 0, "the config dir path is a non-empty string");
-  assert(configDir.includes("rpi-proxy"), "only an rpi-proxy config dir is ever removed");
+  assert(typeof configDir === "string" && configDir.length > 0, `the config dir path ${JSON.stringify(configDir)} is a non-empty string`);
+  assert(configDir.includes("rpi-proxy"), `only the rpi-proxy config dir ${JSON.stringify(configDir)} is ever removed`);
   try {
     rmSync(configDir, { recursive: true, force: true });
   } catch {
@@ -77,8 +77,8 @@ function warnTeardown(what, e) {
 }
 
 function makeTeardown(runDocker, { containerName, networkName, configDir }) {
-  assert(typeof containerName === "string" && containerName.length > 0, "the teardown names the container to remove");
-  assert(typeof networkName === "string" && networkName.length > 0, "the teardown names the network to remove");
+  assert(typeof containerName === "string" && containerName.length > 0, `the teardown names the container to remove, got ${JSON.stringify(containerName)}`);
+  assert(typeof networkName === "string" && networkName.length > 0, `the teardown names the network to remove, got ${JSON.stringify(networkName)}`);
   let tornDown = false;
   return async () => {
     if (tornDown) return;
@@ -98,8 +98,8 @@ function makeTeardown(runDocker, { containerName, networkName, configDir }) {
 }
 
 async function startSidecar(runDocker, { storeDir, store, containerName, networkName, started, cfgPath, cfgText, configDir, internal, github }) {
-  assert(typeof containerName === "string" && containerName.length > 0, "the sidecar starts under a container name");
-  assert(typeof cfgText === "string" && cfgText.length > 0, "the sidecar is handed a non-empty haproxy config");
+  assert(typeof containerName === "string" && containerName.length > 0, `the sidecar starts under the container name ${JSON.stringify(containerName)}`);
+  assert(typeof cfgText === "string" && cfgText.length > 0, `the sidecar is handed a haproxy config of ${typeof cfgText} and ${String(cfgText?.length)} characters`);
   runDocker([
     "create",
     "--name", containerName,
@@ -121,7 +121,6 @@ async function startSidecar(runDocker, { storeDir, store, containerName, network
   runDocker(["start", containerName]);
   const verdict = await waitUntilRunning(runDocker, containerName);
   if (verdict) throw new ProxyConfigError(await describeFailedStart(runDocker, containerName, configDir, verdict, store.image ?? HAPROXY_IMAGE));
-  assert(!verdict, "a surviving sidecar reports it is running");
 }
 
 const HANGUP_EXIT_CODE = 129;
@@ -136,7 +135,7 @@ export const LIFECYCLE_SIGNAL_POLICY = Object.freeze({
 
 export function installSignalTeardown(teardown, opts) {
   assert(typeof teardown === "function", "signal handlers drive a teardown function");
-  assert(typeof opts === "object" && opts !== null, "signal teardown reads an options object");
+  assert(typeof opts === "object" && opts !== null, `signal teardown reads an options object, got ${opts === null ? "null" : typeof opts}`);
   if (opts.noSignalHandlers || process.env.RPI_PROXY_NO_SIGNAL_TEARDOWN) return;
   armSignalPolicy({ ...LIFECYCLE_SIGNAL_POLICY, steps: [teardown] });
 }
@@ -170,9 +169,9 @@ function proxyHandle({ store, runId, networkName, containerName, configDir, tear
 const INTERNAL_NETWORK_FLAGS = ["--internal", "-o", "com.docker.network.bridge.gateway_mode_ipv4=isolated"];
 
 function networkSubnet(runDocker, network) {
-  assert(typeof network === "string" && network.length > 0, "the subnet probe inspects a named network");
+  assert(typeof network === "string" && network.length > 0, `the subnet probe inspects the named network ${JSON.stringify(network)}`);
   const subnet = String(runDocker(["network", "inspect", network, "--format", "{{range .IPAM.Config}}{{if not (eq .Subnet \"\")}}{{.Subnet}} {{end}}{{end}}"])).trim().split(/\s+/).find((s) => /^\d+\.\d+\.\d+\.\d+\//.test(s)) ?? "";
-  assert(subnet === "" || /^\d+\.\d+\.\d+\.\d+\//.test(subnet), "a found subnet is an IPv4 CIDR");
+  assert(subnet === "" || /^\d+\.\d+\.\d+\.\d+\//.test(subnet), `a found subnet is an IPv4 CIDR, got ${JSON.stringify(subnet)}`);
   return subnet;
 }
 
@@ -181,13 +180,13 @@ function networkGateway(runDocker, network) {
   const m = /^(\d+\.\d+\.\d+)\.\d+\/\d+$/.exec(subnet);
   if (!m) throw new ProxyConfigError(`cannot read the IPv4 subnet of ${network} to probe its gateway (got '${subnet}')`);
   const gateway = `${m[1]}.1`;
-  assert(/^\d+\.\d+\.\d+\.\d+$/.test(gateway), "the gateway is a dotted-quad IPv4 address");
-  assert(gateway.startsWith(`${m[1]}.`), "the gateway sits in the network's own subnet");
+  assert(/^\d+\.\d+\.\d+\.\d+$/.test(gateway), `the gateway ${JSON.stringify(gateway)} is a dotted-quad IPv4 address`);
+  assert(gateway.startsWith(`${m[1]}.`), `the gateway ${JSON.stringify(gateway)} sits in the network's own subnet ${JSON.stringify(m[1])}`);
   return gateway;
 }
 
 async function proveEgress(runDocker, probe, { network, store, teardown, containerName }) {
-  assert(store !== null && typeof store === "object" && store.providers !== null && typeof store.providers === "object", "the egress proof reads a store with a providers object");
+  assert(store !== null && typeof store === "object" && store.providers !== null && typeof store.providers === "object", `the egress proof reads a store with the providers ${JSON.stringify(Object.keys(store?.providers ?? {}))}`);
   assert(typeof teardown === "function", "a failed egress proof can tear the run down");
   if (!probe) return;
   const ports = Object.values(store.providers).map((p) => p.port);
@@ -201,14 +200,14 @@ async function proveEgress(runDocker, probe, { network, store, teardown, contain
 
 function createNetworkAndConfig(runDocker, opts, { store, keys, internal, started, networkName }) {
   assert(typeof networkName === "string", "the run creates a network named by a string");
-  assert(networkName.length > 0, "the run creates a named network, never an empty one");
+  assert(networkName.length > 0, `the run creates a named network, never an empty one, got ${JSON.stringify(networkName)}`);
   assert(store !== null, "the config is generated from a non-null store");
   assert(store.providers !== null, "the config is generated from a store with a providers object");
   assert(typeof store.providers === "object", "the providers value is an object");
   const createNetwork = () => {
     assert(typeof runDocker === "function", "the network is created through the docker runner");
     assert(typeof started === "string", "the start stamp label is a string");
-    assert(started.length > 0, "the network carries its non-empty start stamp label");
+    assert(started.length > 0, `the network carries its start stamp label ${JSON.stringify(started)}`);
     return runDocker(["network", "create", ...(internal ? INTERNAL_NETWORK_FLAGS : []), "--label", `${PROXY_LABEL}=${PROXY_LABEL_STAGE}`, "--label", `${PROXY_LABEL_START}=${started}`, networkName]);
   };
   if (!opts.steward && !opts.gateway) {
@@ -227,7 +226,7 @@ function createNetworkAndConfig(runDocker, opts, { store, keys, internal, starte
 }
 
 export async function startProxyLifecycle(opts = {}) {
-  assert(typeof opts === "object" && opts !== null, "the lifecycle starts from an options object");
+  assert(typeof opts === "object" && opts !== null, `the lifecycle starts from an options object, got ${opts === null ? "null" : typeof opts}`);
   const storeDir = resolveStoreDir(opts.storeDir);
   const runDocker = opts.docker ?? dockerCli;
   const { store, keys } = loadStoreWithKeys(storeDir);
@@ -242,11 +241,16 @@ export async function startProxyLifecycle(opts = {}) {
     removeConfigDir(configDir);
     throw e;
   }
-  const rw = await startRwIfAsked(runDocker, opts, { storeDir, store, networkName, runId, started, internal, teardown });
-  const obsidian = await startObsidianIfAsked(runDocker, opts, { storeDir, store, networkName, runId, started, internal, teardown: async () => {
+  const core = { storeDir, store, networkName, runId, started, internal };
+  const rw = await startOptionalSidecar(runDocker, opts, { ...core, teardown }, {
+    kind: "rw", enabled: opts.githubRw, noRoute: assertNoGhRwRoute, loadKeys: loadGhRwKeys, start: startGhRwSidecar,
+  });
+  const obsidian = await startOptionalSidecar(runDocker, opts, { ...core, teardown: async () => {
     await rw?.teardown();
     await teardown();
-  } });
+  } }, {
+    kind: "obsidian", enabled: opts.obsidian, noRoute: assertNoObsidianRoute, loadKeys: loadObsidianKeys, start: startObsidianSidecar,
+  });
   let egress = null;
   const fullTeardown = async () => {
     assert(typeof teardown === "function", "the full teardown ends at the core teardown");
@@ -265,34 +269,17 @@ export async function startProxyLifecycle(opts = {}) {
   return handle;
 }
 
-async function startRwIfAsked(runDocker, opts, { storeDir, store, networkName, runId, started, internal, teardown }) {
-  assert(typeof opts === "object" && opts !== null, "the rw branch reads an options object");
-  assert(typeof teardown === "function", "a failed rw start tears the run down");
-  if (!opts.githubRw) {
-    assertNoGhRwRoute(runDocker, networkName);
+async function startOptionalSidecar(runDocker, opts, { storeDir, store, networkName, runId, started, internal, teardown }, { kind, enabled, noRoute, loadKeys, start }) {
+  assert(typeof opts === "object" && opts !== null, `the ${kind} branch reads an options object, got ${opts === null ? "null" : typeof opts}`);
+  assert(typeof teardown === "function", `a failed ${kind} start tears the run down`);
+  if (!enabled) {
+    noRoute(runDocker, networkName);
     return null;
   }
   try {
-    const keys = loadGhRwKeys(storeDir);
+    const keys = loadKeys(storeDir);
     if (!keys) return null;
-    return await startGhRwSidecar(runDocker, { storeDir, keys, network: networkName, runId, started, internal, image: store.image });
-  } catch (e) {
-    await teardown();
-    throw e;
-  }
-}
-
-async function startObsidianIfAsked(runDocker, opts, { storeDir, store, networkName, runId, started, internal, teardown }) {
-  assert(typeof opts === "object" && opts !== null, "the obsidian branch reads an options object");
-  assert(typeof teardown === "function", "a failed obsidian start tears the run down");
-  if (!opts.obsidian) {
-    assertNoObsidianRoute(runDocker, networkName);
-    return null;
-  }
-  try {
-    const keys = loadObsidianKeys(storeDir);
-    if (!keys) return null;
-    return await startObsidianSidecar(runDocker, { storeDir, keys, network: networkName, runId, started, internal, image: store.image });
+    return await start(runDocker, { storeDir, keys, network: networkName, runId, started, internal, image: store.image });
   } catch (e) {
     await teardown();
     throw e;
