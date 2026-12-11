@@ -102,6 +102,19 @@ test("a tick touches the log once: one mkdir and one append per tick, whatever t
   for (const { text } of appends) assert.ok(text.endsWith("\n"), "each write carries whole JSONL lines");
 });
 
+test("malformed stats output records stats-unparsed instead of throwing out of the tick", () => {
+  withLog((logPath) => {
+    const docker = fakeDocker({ stats: "garbage\n\n|<broken|\n" });
+    const guard = startGuard(docker, logPath, { autoStart: false });
+    const everyCapped = guard.tick();
+    assert.equal(everyCapped, true, `a malformed stats run still reports every container capped (got ${everyCapped})`);
+    guard.stop();
+
+    const events = readRecords(logPath).map((r) => r.event);
+    assert.deepEqual(events, ["discover", "cap-applied", "stats-unparsed", "stopped"], `the tick records the unparsed batch and keeps going (got ${events.join(", ")})`);
+  });
+});
+
 test("an unwritable log path degrades to no logging instead of failing the run", () => {
   const docker = fakeDocker();
   const guard = startGuard(docker, "/proc/vmguard-cannot-write.jsonl", { autoStart: false });
