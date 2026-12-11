@@ -44,7 +44,7 @@ function plainGet(port, url, headers = {}) {
   });
 }
 
-function connectGet(port, authority, path, headers, caPem) {
+function requestThroughTunnel({ port, caPem }, authority, path, headers) {
   return new Promise((resolve, reject) => {
     const req = http.request({ host: "127.0.0.1", port, method: "CONNECT", path: authority });
     req.on("connect", (res, socket) => {
@@ -66,7 +66,7 @@ function connectGet(port, authority, path, headers, caPem) {
 
 test("CONNECT to a bound host terminates TLS with the run CA and injects the secret", opts, async () => {
   const r = await rig();
-  const res = await connectGet(r.port, "api.example.test:443", "/v1/x", { authorization: "Bearer PLACEHOLDER" }, r.caPem);
+  const res = await requestThroughTunnel(r, "api.example.test:443", "/v1/x", { authorization: "Bearer PLACEHOLDER" });
   assert.equal(res.status, 200);
   assert.match(res.body, /upstream-ok/);
   assert.equal(r.seen[0].headers.authorization, `Bearer ${SECRET}`);
@@ -76,7 +76,7 @@ test("CONNECT to a bound host terminates TLS with the run CA and injects the sec
 
 test("a bound host without the expected header is refused, and the body and log carry no secret value", opts, async () => {
   const r = await rig();
-  const res = await connectGet(r.port, "api.example.test:443", "/v1/x", {}, r.caPem);
+  const res = await requestThroughTunnel(r, "api.example.test:443", "/v1/x", {});
   assert.equal(res.status, 403);
   assert.match(res.body, /wrong-header-or-scheme/);
   assert.equal(r.seen.length, 0);
@@ -86,7 +86,7 @@ test("a bound host without the expected header is refused, and the body and log 
 
 test("CONNECT to an unbound host is refused by default and logged", opts, async () => {
   const r = await rig();
-  const res = await connectGet(r.port, "other.example.test:443", "/", {}, r.caPem);
+  const res = await requestThroughTunnel(r, "other.example.test:443", "/", {});
   assert.equal(res.status, 403);
   assert.deepEqual(r.log().at(-1), { host: "other.example.test", port: 443, method: "tunnel", status: 403, bytes: 0, secret: null });
 });

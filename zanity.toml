@@ -417,3 +417,10 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1852: both fakes here stand in for the docker CLI the lifecycle is injected with —
+# probe/vitoproxy-probe.mjs's cliDocker is an execFileSync — so the throw is docker's own answer, which
+# removeNetwork parses and isGone reads as gone: the text is the data under test, and there is no reader
+# to hand a next step to. Measured by re-asking the model on changed source: no rewording clears both.
+[paths."vito/credential-proxy/test/vitoproxy/vitoproxy-teardown.test.mjs"]
+disable = ["unconstructive-error"]
