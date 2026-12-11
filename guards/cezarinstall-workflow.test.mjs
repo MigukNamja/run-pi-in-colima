@@ -10,7 +10,7 @@ const yaml = readFileSync(join(ROOT, "vito/cezar/afk-ticket.yaml"), "utf8");
 const ids = [...yaml.matchAll(/^ {2}- id: (\w+)$/gm)].map((m) => m[1]);
 const edges = [...yaml.matchAll(/^ {2}- \{ from: (\w+)\.(\w+), to: (\w+) \}$/gm)].map((m) => `${m[1]}.${m[2]}>${m[3]}`);
 
-const IDS = ["start", "identity", "ticket", "claim", "alreadydone", "deps", "baseline", "implement", "iterations", "scopedfix", "retries", "transient", "infraretries", "backoff", "nochange", "cheap", "review", "committed", "scoped", "envfail", "infrascoped", "infragate", "gateenv", "repairs", "ownership", "shape", "wholetree", "covcapture", "covscore", "freeids", "repairctx", "progress", "repairstarved", "fix", "fixiters", "publish", "pushrepair", "landed", "unpublished", "environment", "infraabandoned", "claimed", "abandoned"];
+const IDS = ["start", "identity", "ticket", "agentwork", "claim", "alreadydone", "deps", "baseline", "implement", "iterations", "scopedfix", "retries", "transient", "infraretries", "backoff", "nochange", "cheap", "review", "committed", "scoped", "envfail", "infrascoped", "infragate", "gateenv", "repairs", "ownership", "shape", "wholetree", "covcapture", "covscore", "freeids", "repairctx", "progress", "repairstarved", "fix", "fixiters", "publish", "pushrepair", "landed", "unpublished", "environment", "infraabandoned", "claimed", "notagentwork", "abandoned"];
 
 test("afk-ticket.yaml pins its node ids", () => {
   assert.deepEqual(ids, IDS);
@@ -24,7 +24,7 @@ test("afk-ticket.yaml pins its edges: every endpoint is a node and the gate chai
   assert.equal(new Set(edges).size, edges.length);
   const chain = ["scoped.pass>ownership", "ownership.pass>shape", "shape.pass>wholetree", "wholetree.pass>covcapture", "covcapture.pass>covscore", "covscore.pass>freeids", "freeids.pass>publish", "publish.pass>landed"];
   for (const e of chain) assert.ok(edges.includes(e), e);
-  assert.equal(edges.length, 76);
+  assert.equal(edges.length, 78);
 });
 
 test("every check node that calls the gate script names a mode the script serves", () => {
@@ -42,8 +42,8 @@ test("the gate script reads the coverage globs from afksync-suitecfg.mjs and hol
 });
 
 test("afk-ticket.yaml fetches the ticket to tmp/ticket.md before implement and both prompts read it", () => {
+  for (const e of ["start.next>identity", "identity.pass>ticket", "ticket.pass>agentwork", "agentwork.pass>claim", "agentwork.fail>notagentwork", "claim.pass>alreadydone", "alreadydone.fail>deps", "deps.pass>baseline", "ticket.fail>abandoned"]) assert.ok(edges.includes(e), `missing head edge ${e}`);
   assert.ok(ids.indexOf("ticket") < ids.indexOf("alreadydone") && ids.indexOf("alreadydone") < ids.indexOf("deps") && ids.indexOf("ticket") < ids.indexOf("implement"));
-  assert.ok(edges.includes("start.next>identity") && edges.includes("identity.pass>ticket") && edges.includes("ticket.pass>claim") && edges.includes("claim.pass>alreadydone") && edges.includes("alreadydone.fail>deps") && edges.includes("deps.pass>baseline") && edges.includes("ticket.fail>abandoned"));
   const node = (id) => yaml.split(/^ {2}- id: /m).find((b) => b.startsWith(id + "\n"));
   assert.match(node("ticket"), /gh issue view "\$n"[^\n]*> tmp\/ticket\.md/);
   assert.match(node("ticket"), /refusing to run on nothing/);
@@ -98,6 +98,42 @@ test("the ticket step refuses with exit 2 when neither source yields a number", 
   const r = runTicket({ goal: "fix the gate" });
   assert.equal(r.status, 2);
   assert.match(r.stdout, /no ticket number/);
+});
+
+const agentworkCommand = () => nodeBlock("agentwork").match(/^ {4}command: '(.*)'$/m)[1].replace(/''/g, "'");
+
+function runAgentWork(json) {
+  const base = mkdtempSync(join(tmpdir(), "agentwork-"));
+  const wt = join(base, "wt");
+  mkdirSync(join(wt, "tmp"), { recursive: true });
+  mkdirSync(join(base, "bin"));
+  writeFileSync(join(wt, "tmp", "ticket.n"), "1786\n");
+  const issue = join(base, "issue.json");
+  writeFileSync(issue, JSON.stringify(json));
+  writeFileSync(join(base, "bin", "gh"), `#!/bin/sh\nwhile [ $# -gt 0 ]; do case "$1" in --jq) filt="$2"; shift 2;; *) shift;; esac; done\njq -r "$filt" "$AGENTWORK_ISSUE"\n`);
+  chmodSync(join(base, "bin", "gh"), 0o755);
+  const env = { PATH: `${join(base, "bin")}:${process.env.PATH}`, AGENTWORK_ISSUE: issue };
+  return spawnSync("bash", ["-c", agentworkCommand()], { cwd: wt, env, encoding: "utf8" });
+}
+
+test("the head check passes only an open ticket no human holds", () => {
+  const open = { state: "OPEN", labels: [{ name: "ready-for-agent" }] };
+  const human = { state: "OPEN", labels: [{ name: "ready-for-human" }] };
+  assert.equal(runAgentWork(open).status, 0, "an open ticket with no human label is agent work");
+  const r = runAgentWork(human);
+  assert.equal(r.status, 1, "a ticket a human holds is refused, however it was dispatched");
+  assert.match(r.stdout, /a human owns it, this dispatch is stale/);
+});
+
+test("the head check refuses a closed ticket and never guesses on an unreadable one", () => {
+  const closed = runAgentWork({ state: "CLOSED", labels: [{ name: "ready-for-agent" }] });
+  assert.equal(closed.status, 1);
+  assert.match(closed.stdout, /is closed, nothing to do here/);
+  for (const json of [{ labels: [] }, { state: null, labels: [] }]) {
+    const r = runAgentWork(json);
+    assert.equal(r.status, 1, `refusing to guess: ${JSON.stringify(json)}`);
+    assert.match(r.stdout, /refusing to guess/);
+  }
 });
 
 test("afk-ticket.yaml sets a local committer identity first, touching no global config", () => {
