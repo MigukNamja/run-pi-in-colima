@@ -417,3 +417,59 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1885: the four fixture builders the sweep named — commitOnRef, absorbResolvedIn, seedRepo and
+# commitLandedTicket — write only inside the throwaway root fixture() makes through
+# harness/lib/tmpsweep.mjs's scratchDir, which every suite in the family removes in its finally and
+# which sweepStale reclaims an hour later. There is no half-updated state to protect: a failure
+# partway leaves an incomplete tree under the OS tmpdir, and gitRunner asserts the exit status with
+# the command's stderr, so the test throws out of its own step instead of reaching an assertion over
+# a torn tree. The one step that did not assert was seedRepo's mkdir, an unchecked spawnSync of
+# bash -c "mkdir -p ..." whose result was discarded; #1885 replaces it with the mkdirSync already
+# imported here, so a failure now throws and names the directory. The compensating undo — a
+# try/catch that rmSync's the partial tree and rethrows — was not applied: it writes an undo for a
+# tree the test discards. Settled for this one file; the rest of the tree keeps the rule on.
+[paths."afk-run/test/afkqueue/afkqueue-fixture.mjs"]
+disable = ["partial-failure"]
+
+# #1885: the two doubles in this suite are the injected session fault, and "session exploded" is the
+# afkqueue family's standing name for it — escalate, labelgate, rejected and exitfunnel's doubles
+# carry the same text, and afkqueue-rejected.test.mjs:23 pins the phrase verbatim in the line the
+# queue builds from it (/AFK run rejected: session exploded/). What each suite pins is the fault's
+# consequence, not its wording: prompts 3 with the retry line naming attempt 2 of 3, then prompts 2
+# with the failed ticket left open. Rewording was measured, not assumed: the terse form clears
+# vague-error only, and the form long enough to clear all three rules states the remedy the
+# assertions already state — fixture dressing, not a fix. Settled for this one file.
+[paths."afk-run/test/afkqueue/afkqueue-exhausted.test.mjs"]
+disable = ["misleading-error", "unconstructive-error", "vague-error"]
+
+# #1885: three doubles, three roles. The gh double's "gh: list down" stands in for the tracker being
+# unreachable and is pinned verbatim twelve lines below, in the operator-facing line the suite exists
+# to check (/the merge-blocked bug could not be filed — gh failed \(gh: list down\)/); rewording it
+# would break the assertion that is this test's subject. The two run doubles carry the family's
+# standing injected-fault name, and each pins the consequence instead: exit 1 with the summary at
+# failed: 1 and the commits still stranded on afk/staging. Settled for this one file.
+[paths."afk-run/test/afkqueue/afkqueue-exitfunnel.test.mjs"]
+disable = ["misleading-error", "unconstructive-error", "vague-error"]
+
+# #1885: "gh: simulated … failure" is one seven-member family in this file — search, sub-issues,
+# view, create, comment, edit and close — and the sweep named two of its members. Three of the seven
+# are pinned verbatim by other suites, which is what makes the wording load-bearing rather than
+# cosmetic: exitfunnel pins close and comment, refusals pins edit. The two named here are not
+# asserted anywhere; afk-run/src/afkq/afkq-umbrella.mjs interpolates whichever one fired into the
+# operator's line ("… failed (<message>) — tracker unreadable, nothing changed"), which is what
+# afkqueue-umbrella.test.mjs pins. Rewording two of seven siblings would split one vocabulary and
+# leave the rule firing on the other five. Settled for this one file.
+[paths."afk-run/test/afkqueue/afkqueue-fakes.mjs"]
+disable = ["unconstructive-error"]
+
+# #1885: faultyTwoTickets does not retry — runQueue does, and that retry is what #1417 pins. The
+# fixture's fault is a one-shot: the shim counts only invocations matching "checkout -q -b
+# afk/staging" and fails the first, passing every later one. Measured by running the fixture's own
+# git shim and reading its spawn log: the failing invocation is the session's first, and it lands
+# before the first add -A and the first commit, so the retried session re-runs an operation that has
+# written nothing yet. The suite pins the outcome on both sides — prompts 3 with both tickets closed
+# when the default retry count applies, prompts 2 with one ticket left open when it is pinned to 0.
+# Settled for this one file.
+[paths."afk-run/test/afkqueue/afkqueue-hoist.test.mjs"]
+disable = ["non-idempotent-retry"]
