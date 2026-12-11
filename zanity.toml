@@ -417,3 +417,31 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1856: the sweep's three findings in these two suites are fixture builders writing into a throwaway
+# tree. put()'s mkdir+write and commit()'s git add + git commit both land inside the mkdtemp root
+# repo()/run() makes, and every test removes that root in its finally — a tree a helper leaves
+# half-built dies with it and nothing outside it is touched; git() asserts the exit status with the
+# command's stderr, so a failed commit throws out of the test instead of leaving a repo no assertion
+# ever reads. Settled for these two files; the rest of the tree keeps the rule on.
+[paths."scanners/test/ccnscan/soft.test.mjs"]
+disable = ["partial-failure"]
+
+[paths."scanners/test/ccnscan/softack.test.mjs"]
+disable = ["partial-failure"]
+
+# #1856: writeTree, commitOn, copyChecker, mutate, tree and committed are the same fixture builder:
+# every write lands in a mkdtemp root — nonRepoDir's, which picks the scratch base when the OS tmpdir
+# sits inside the repo — that the echelon suites remove with cleanup() and the prefixscan suites leave
+# as inert scratch; copyChecker reads this repo's graphscan.py and writes the copies into the fixture,
+# so the real tree is only ever read. A helper that throws propagates out of its test — git()'s
+# exit-status assert names the command and its stderr — so the suite ends on that failure, never on a
+# tree nobody finished writing. Settled for these three files; the rest of the tree keeps the rule on.
+[paths."scanners/test/complexity-echelon-helpers.mjs"]
+disable = ["partial-failure"]
+
+[paths."scanners/test/complexity-echelon.test.mjs"]
+disable = ["partial-failure"]
+
+[paths."scanners/test/prefixscan-helpers.mjs"]
+disable = ["partial-failure"]
