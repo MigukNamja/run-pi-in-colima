@@ -417,3 +417,50 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1884: gh here is the fixture's tracker double, and its one throw is the injected failure. Only
+# `issue close` is answered; the view branch matches a bare "state" argument while closeLandedTicket
+# sends "--json state,labels,comments,title", so the settle path's own read is the call that raises
+# "tracker down" — exactly what settleParentsSoftly is pinned to catch and echo, and the suite asserts
+# the operator-facing line carries the cause. These three rules judge text meant for an operator; a
+# double's message names the fault it injects. Settled for this one file; the rest of the tree keeps
+# the rules on.
+[paths."afk-run/test/afkqueue/afkqueue-closeticket-settlefail.test.mjs"]
+disable = ["misleading-error", "vague-error", "unconstructive-error"]
+
+# #1884: run is the fixture's session double for the #1048 rejection path — it commits the ticket's
+# work and then rejects, so the queue reconciles what landed and still closes the ticket. The
+# message is the rejected run's own text and the suite pins that it reaches stderr
+# (assert.match(err, /AFK run rejected: release failed/)), so rewording it would delete the
+# assertion's subject. Settled for this one file; the rest of the tree keeps the rule on.
+[paths."afk-run/test/afkqueue/afkqueue-closure.test.mjs"]
+disable = ["unconstructive-error"]
+
+# #1884: networkGate builds the #853 gate fixture: an sh -c that appends one line to a counter and
+# reads the count back to choose which branch the fake gate takes. The counter is deep-runs inside
+# the per-test tree h.cleanup() removes, and the attempts are strictly serial — deepAttemptInWorktree
+# is awaited before deepRetryOnNetwork's second one, and a timed-out attempt is SIGKILLed as a
+# process group and never retries at all (runDeepSmoke maps timedOut to no network signature) — so no
+# second writer can overlap the first. Settled for this one file; the rest of the tree keeps the rule
+# on.
+[paths."afk-run/test/afkqueue/afkqueue-deepgate.test.mjs"]
+disable = ["check-then-act"]
+
+# #1884: run is the fixture's session double for #720, and its message is identical on every call on
+# purpose: "the same rejection across two tickets" is the behaviour the suite pins, since the run must
+# stop on the fourth identical rejection, and the sibling test varies the text to pin the other half.
+# The uniformity is the fixture. Settled for this one file; the rest of the tree keeps the rule on.
+[paths."afk-run/test/afkqueue/afkqueue-envbreaker.test.mjs"]
+disable = ["unconstructive-error"]
+
+# #1884: this file's four fakes inject faults into the escalation path, and the four rules read their
+# text as operator diagnostics. "session exploded" is the queue's session double for #816, a ticket
+# that exhausts its retries and is pinned not to escalate; "unexpected write" is the idempotence
+# pin's tripwire, and the suite asserts the call list is exactly ["issue view"]; "flaky" is the
+# failing label read the dedupe pin drives; "edit refused" is the refused relabel, whose cause
+# afkq-escalate already puts on stderr with its consequence ("the ready-for-human relabel failed
+# (edit refused); the ticket stays ready-for-agent and is not re-picked this invocation"). Each names
+# the failure the production path is pinned to survive. Settled for this one file; the rest of the
+# tree keeps the rules on.
+[paths."afk-run/test/afkqueue/afkqueue-escalate.test.mjs"]
+disable = ["misleading-error", "vague-error", "unconstructive-error", "cryptic-error"]
