@@ -417,3 +417,30 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1853: measured, not assumed. None of ladderEngageFallback's three external calls can half-apply:
+# broker.pause() is a synchronous arrow whose only fallible statements are a socket write — Node
+# surfaces a dead peer, a write after end() and a destroyed socket through 'error' or the callback,
+# never a synchronous throw (probed in all four states) — and the audit sink, which swallows its own
+# errors; every accepted client socket carries its own 'error' handler too, so a write error cannot
+# escape as a crash. ladderCliRelease already logs. The residual is not this rule's: ladderCliReport
+# catches empty and S.reported latches before the call, so a report lost to the 1.5 s CLI timeout is
+# silent and unretried — flagged for a ticket of its own in #1853. Settled for this one file.
+[paths."herdr/src/herdr/herdr-ladder-tier.mjs"]
+disable = ["partial-failure"]
+
+# #1853: the three fixture helpers below build a throwaway tree their caller removes on every exit
+# path — restoreLegFixture's session tree and container-id file under holdAckScenario's socket dir,
+# rmSync'd both in the cleanup it returns and in the catch before it rethrows; exitStub's exit-code
+# script and sessionFile/sessionFixture's session files under each test's mkdtemp dir, removed in a
+# finally — so a write failing partway leaves a partial fixture that dies with the dir and that fails
+# its own test loudly on the missing file; no consumer reads a half-built fixture. Settled for these
+# three files; the rest of the tree keeps the rule on.
+[paths."herdr/test/herdrbroker/herdrbroker-restoreleg-fixture.mjs"]
+disable = ["partial-failure"]
+
+[paths."herdr/test/herdrrelease-fixture.mjs"]
+disable = ["partial-failure"]
+
+[paths."herdr/test/herdrworking.test.mjs"]
+disable = ["partial-failure"]
