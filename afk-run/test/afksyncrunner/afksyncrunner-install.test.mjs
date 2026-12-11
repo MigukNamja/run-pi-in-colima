@@ -67,8 +67,7 @@ test("#586 the reconcile merge refused before it starts by an untracked collisio
     assert.match(stderr, /untracked working tree files would be overwritten/, "git's real output reaches the guide, not a swallow");
     assert.match(r.detail, /untracked working tree files would be overwritten/);
     assert.equal(h.rev("main"), mainBefore, "main is untouched — the merge never started");
-    assert.notEqual(h.rev(BRANCH), tip, "the gated rebase moved the branch before the merge refused — the rebased tip survives for inspection");
-    assert.equal(h.rev(`${h.rev(BRANCH)}^`), mainBefore, "the surviving branch points at the rebased tip — built on main's frozen tip");
+    assert.equal(h.rev(BRANCH), tip, "#1795 a refused reconcile leaves the branch at the agent's own tip — the rebased tip was never written onto it");
     assert.notEqual(h.git(["rev-parse", "-q", "--verify", "MERGE_HEAD"]).status, 0, "no merge is left in progress");
   } finally {
     h.cleanup();
@@ -92,8 +91,7 @@ test("#586 the reconcile merge refused before it starts by a dirty tracked file:
     assert.match(stderr, /Your local changes to the following files would be overwritten/, "git's real output reaches the guide, not a swallow");
     assert.match(r.detail, /Your local changes to the following files would be overwritten/);
     assert.equal(h.rev("main"), mainBefore, "main is untouched — the merge never started");
-    assert.notEqual(h.rev(BRANCH), tip, "the gated rebase moved the branch before the merge refused — the rebased tip survives for inspection");
-    assert.equal(h.rev(`${h.rev(BRANCH)}^`), mainBefore, "the surviving branch points at the rebased tip — built on main's frozen tip");
+    assert.equal(h.rev(BRANCH), tip, "#1795 a refused reconcile leaves the branch at the agent's own tip — the rebased tip was never written onto it");
     assert.notEqual(h.git(["rev-parse", "-q", "--verify", "MERGE_HEAD"]).status, 0, "no merge is left in progress");
   } finally {
     h.cleanup();
@@ -123,8 +121,7 @@ test("#586 a held index.lock refuses the reconcile merge, git's real output nami
       assert.match(stderr, /WARNING: MERGE_HEAD survived the abort/, "a merge that started is reported as started, with the by-hand warning");
     }
     assert.equal(h.rev("main"), mainBefore, "nothing landed");
-    assert.notEqual(h.rev(BRANCH), tip, "the branch -f is not blocked by the held lock — the rebased tip survives for inspection");
-    assert.equal(h.rev(`${h.rev(BRANCH)}^`), mainBefore, "the surviving branch points at the rebased tip — built on main's frozen tip");
+    assert.equal(h.rev(BRANCH), tip, "#1795 a landing whose reconcile refused never moves the branch — the agent's own tip is what a repair session sees");
   } finally {
     h.cleanup();
   }
