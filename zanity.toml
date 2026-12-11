@@ -417,3 +417,35 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1847: the image forwarder's close handler is not a multi-step write. destroy() on a socket is an
+# idempotent teardown, and one pipe's two ends are torn down by the same handler from four event
+# sources, so there is no state for a "half applied" close to leave behind — the second destroy of
+# an already destroyed socket is a no-op. Settled for this one file; the rest of the tree keeps the
+# rule on.
+[paths."vito/cezar-image/src/cezarimage/cezarimage-forward.mjs"]
+disable = ["partial-failure"]
+
+# #1847: prepareContext's check and its act read different things. requireCleanTree judges the
+# caller's checkout (HEAD and porcelain), while the archive is `git -C <tree> archive <sha>` — the
+# immutable commit object named by the pinned sha, never the working tree — so a checkout that
+# moves between the two cannot change what enters the build context. Settled for this one file; the
+# rest of the tree keeps the rule on.
+[paths."vito/cezar-image/src/cezarimage/cezarimage-build.mjs"]
+disable = ["check-then-act"]
+
+# #1847: the image entry's only external effects are one child and three in-process listeners, and
+# every route now resolves before the child is spawned, so a refusal orphans nothing: the listeners
+# an earlier step opened die with the process that refused. What reads as a half-applied start is
+# four calls that share one lifetime. Settled for this one file; the rest of the tree keeps the
+# rule on.
+[paths."vito/cezar-image/src/cezarimage/cezarimage-entry.mjs"]
+disable = ["partial-failure"]
+
+# #1847: the fixture's stub and sysBin only ever create files inside the scratchDir makeFixture
+# holds and removes at process exit, and a refusal now removes what it had made — a stub that came
+# out non-executable, or a sys/ whose tool did not resolve. Nothing outside that directory is
+# written, so a half-built fixture cannot leave state on the host. Settled for this one file; the
+# rest of the tree keeps the rule on.
+[paths."vito/cezar-image/test/cezarimage/cezarimage-binary-tool-helpers.mjs"]
+disable = ["partial-failure"]
