@@ -52,6 +52,21 @@ test("endpoints that never release are force-disconnected, then removed once mor
   assert.equal(r.calls.filter((a) => verb(a) === "network rm").length, NETWORK_RM_ATTEMPTS);
 });
 
+test("a network that still resists writes its one refusal line to stderr when no log is injected", () => {
+  const lines = [];
+  let removed;
+  process.stderr.write = (chunk) => { lines.push(String(chunk)); return true; };
+  try {
+    const r = rig({ rmReply: () => { throw active; } });
+    removed = removeNetwork({ docker: r.docker, network: "vito-net-r1", sleep: r.sleep });
+  } finally {
+    delete process.stderr.write;
+  }
+  assert.equal(removed, false);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^vito: the network vito-net-r1 was not removed: .*active endpoints/);
+});
+
 test("a network that still resists logs exactly one line naming it and the cause, and teardown completes", () => {
   const r = rig({ rmReply: () => { throw active; } });
   stopProxy({ docker: r.docker, runId: "r1", sleep: r.sleep, log: (l) => r.logged.push(l) });
@@ -72,6 +87,28 @@ test("the wait is bounded by named constants", () => {
   removeContainers({ docker: r.docker, names: ["c"], sleep: r.sleep });
   assert.equal(r.slept.reduce((a, b) => a + b, 0), GONE_TIMEOUT_MS);
   assert.equal(TEARDOWN_MAX_WAIT_MS, GONE_TIMEOUT_MS + NETWORK_RM_ATTEMPTS * NETWORK_RETRY_MS);
+});
+
+test("a budget that is not a whole number of poll intervals ends on the poll past it", () => {
+  const r = rig({ stillThere: Infinity });
+  assert.equal(removeContainers({ docker: r.docker, names: ["c"], sleep: r.sleep, timeoutMs: 250 }), false);
+  assert.equal(r.calls.filter((a) => verb(a) === "inspect").length, 4);
+  assert.deepEqual(r.slept, [GONE_POLL_MS, GONE_POLL_MS, GONE_POLL_MS]);
+});
+
+test("a container that disappears on the deadline poll is confirmed gone", () => {
+  const polls = GONE_TIMEOUT_MS / GONE_POLL_MS;
+  const r = rig({ stillThere: polls });
+  assert.equal(removeContainers({ docker: r.docker, names: ["c"], sleep: r.sleep }), true);
+  assert.equal(r.calls.filter((a) => verb(a) === "inspect").length, polls + 1);
+  assert.equal(r.slept.length, polls);
+});
+
+test("a budget that is not a number ends the wait after one poll", () => {
+  const r = rig({ stillThere: Infinity });
+  assert.equal(removeContainers({ docker: r.docker, names: ["c"], sleep: r.sleep, timeoutMs: NaN }), false);
+  assert.equal(r.calls.filter((a) => verb(a) === "inspect").length, 1);
+  assert.deepEqual(r.slept, []);
 });
 
 test("no docker call names a resource outside the run", () => {
