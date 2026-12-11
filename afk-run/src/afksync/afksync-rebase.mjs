@@ -94,17 +94,17 @@ export function rebaseInputs({ root, branch, hostBranch }) {
 export async function fastForwardRebasedLanding({ root, branch, hostBranch, work, out, commits, preMergeHead, deleteOnSuccess, onLanded, stagingTip, declaredRed }) {
   const rebasedVeto = await containerVeto({ declaredRed, root, commit: work.rebasedTip, out });
   if (rebasedVeto) return { refusal: rebasedVeto };
+  const keepsOwnTip = `${branch} keeps the agent's own tip ${stagingTip}`;
+  const ff = git(["merge", "--ff-only", work.rebasedTip], root);
+  if (ff.status !== 0) {
+    rebaseFallbackNote(out, `${hostBranch} could not fast-forward to the rebased tip, and ${keepsOwnTip}`);
+    return { fallback: true };
+  }
   const moved = git(["branch", "-f", branch, work.rebasedTip], root);
   if (moved.status !== 0) {
-    rebaseFallbackNote(out, `moving ${branch} to the rebased tip failed`);
-    return { fallback: true };
+    out.write(`WARNING: ${hostBranch} landed on the rebased tip ${work.rebasedTip}, but moving ${branch} onto it failed (${moved.stderr.trim()}) — ${keepsOwnTip}, so nothing is deleted.\n`);
   }
-  const ff = git(["merge", "--ff-only", branch], root);
-  if (ff.status !== 0) {
-    rebaseFallbackNote(out, `${branch} moved to the rebased tip but ${hostBranch} could not fast-forward to it`);
-    return { fallback: true };
-  }
-  return { landed: await land({ root, branch, hostBranch, deleteOnSuccess, onLanded, out, commits, preMergeHead, via: "rebase", rebaseFrom: stagingTip }) };
+  return { landed: await land({ root, branch, hostBranch, deleteOnSuccess: moved.status === 0 && deleteOnSuccess, onLanded, out, commits, preMergeHead, via: "rebase", rebaseFrom: stagingTip }) };
 }
 
 export async function rebaseLanding({ root, branch, hostBranch, commits, preMergeHead, gateConfigs, out, landedTickets, deleteOnSuccess, onLanded, declaredRed = null }) {
