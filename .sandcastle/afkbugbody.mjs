@@ -30,7 +30,7 @@ export function mergeBlockedFailures(body) {
 export async function findOpenMergeBlockedBugs(gh) {
   const raw = await gh(["issue", "list", "--state", "open", "--limit", "200", "--json", "number,body,labels"]);
   const parsed = JSON.parse(raw);
-  if (!Array.isArray(parsed)) throw new Error("gh issue list did not return a JSON array");
+  if (!Array.isArray(parsed)) throw new Error(`gh issue list answered ${typeof parsed} where its --json promises an array — the answer is unusable, so no merge-blocked bug is filed or updated and the stranded commits stay unrecorded`);
   return parsed.filter(isMergeBlockedBug).sort((a, b) => a.number - b.number);
 }
 

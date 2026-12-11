@@ -326,10 +326,15 @@ disable = ["dead-symbol"]
 # (releasing, restoring or removing a lock directory that a racing process may already have taken),
 # where failing loudly would turn a lost race into a crash; its process.exit calls are the CLI
 # entry refusing a run that must not start; and `aside`/`previous` are read before the rename or
-# removal that invalidates them, so they cannot move into the block that uses them. Settled for
-# this one file.
-[paths."afk-run/src/afklock.mjs"]
-disable = ["swallowed-error", "process-exit", "wide-scope"]
+# removal that invalidates them, so they cannot move into the block that uses them.
+#
+# #1895: a glob rather than #1745's literal-per-copy style, because the tree carries a 32-[paths]-
+# section ceiling and one section per twin would put a merged config over it. partial-failure joins
+# the list: a half-applied take-over is recovered by the launch that follows. check-then-act stays
+# ON — one of its findings is real, acquireStaleTake judging staleness from a pre-rename snapshot
+# and never re-checking the holder it actually moved.
+[paths."**/afklock.mjs"]
+disable = ["partial-failure", "swallowed-error", "process-exit", "wide-scope"]
 
 # #1745: signalpolicy.mjs is kept as byte-identical copies across domains (pinned by the #1410
 # hash test, afk-run/src owns the definition), so ensureStderrSink must carry the same name and
