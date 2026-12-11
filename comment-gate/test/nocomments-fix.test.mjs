@@ -12,7 +12,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fix, scratch, TOOL, ROOT } from "./lib/gate-harness.mjs";
-import { verifyStripped } from "../src/nocomments/fix.mjs";
+import { buildFixed, verifyStripped } from "../src/nocomments/fix.mjs";
 
 /** ----- fix ----- */
 test("fix: strips banned comments, keeps JSDoc/shebang, passes node --check", () => {
@@ -122,3 +122,44 @@ test("fix: mid-line block comment with code on both sides splices correctly", ()
   assert.equal(r.text, "const a = f(1  + 2);\n");
   assert.equal(spawnSync(process.execPath, ["--check", scratch("probe.mjs", r.text)]).status, 0);
 });
+
+const span = (text, needle) => ({ start: text.indexOf(needle), end: text.indexOf(needle) + needle.length });
+
+test("fix: the splice rebuilds the text unit for unit, at every boundary", () => {
+  assert.equal(buildFixed("const a = 1;\n", []), "const a = 1;\n", "no spans leaves the text exactly as it came in");
+  const atStart = "// gone\nconst a = 1;\n";
+  assert.equal(buildFixed(atStart, [span(atStart, "// gone\n")]), "const a = 1;\n", "a span at offset 0 leaves nothing behind");
+  const atEof = "const a = 1; // gone";
+  assert.equal(buildFixed(atEof, [span(atEof, "// gone")]), "const a = 1;", "a span at end-of-file leaves nothing behind");
+  const mid = "let x = 1; /* c */ let y = 2;\n";
+  assert.equal(buildFixed(mid, [span(mid, "/* c */")]), "let x = 1;  let y = 2;\n", "a mid-line cut keeps the code on both sides");
+});
+
+test("fix: the splice keeps units a String.fromCharCode spread would drop", () => {
+  const wide = "const s = \"h\u00e9llo \u6f22\u5b57\"; // gone\n";
+  assert.equal(buildFixed(wide, [span(wide, "// gone")]), "const s = \"h\u00e9llo \u6f22\u5b57\";\n", "multi-unit characters on both sides of the cut survive the rebuild");
+  const astral = "const e = \"a\u{1F600}b\"; // gone\n";
+  assert.equal(buildFixed(astral, [span(astral, "// gone")]), "const e = \"a\u{1F600}b\";\n", "an astral pair split across the seam is reassembled from its two halves");
+  const lone = "x \"\ud800\"; // gone\n";
+  const stripped = buildFixed(lone, [span(lone, "// gone")]);
+  assert.equal(stripped, "x \"\ud800\";\n", "an unpaired surrogate survives the rebuild in place");
+  assert.ok(!stripped.includes("\ufffd"), "no surrogate is traded for a replacement character on the way through");
+  const many = Array.from({ length: 40000 }, (_, i) => `line ${i}; // gone`).join("\n");
+  assert.ok(many.length > 700000, `the fixture is ${many.length} units, far past any argument-spread ceiling`);
+  assert.equal(buildFixed(many, [span(many, "// gone")]), many.replace(" // gone", ""), "a text far larger than an argument spread still strips its span");
+});
+
+test("fix: overlapping, nested and unsorted spans still cut the same text", () => {
+  const text = "a; /* one */ b; /* two */\n";
+  const first = span(text, "/* one */");
+  const second = span(text, "/* two */");
+  assert.equal(buildFixed(text, [first, second]), "a;  b;\n", "two disjoint spans leave the code between them");
+  assert.equal(buildFixed(text, [second, first]), "a;  b;\n", "the order the spans arrive in does not change the result");
+  assert.equal(buildFixed(text, [{ start: first.start, end: second.end }]), "a;\n", "one span over both cuts everything between the outer edges");
+  const nested = { start: first.start + 2, end: first.end - 3 };
+  assert.equal(buildFixed(text, [nested, first]), "a;  b; /* two */\n", "a span nested inside another collapses into one cut, not two");
+  assert.equal(buildFixed(text, [first, nested]), "a;  b; /* two */\n", "the same nesting cuts the same text whichever order the spans arrive in");
+  const touching = { start: first.end - 1, end: first.end };
+  assert.equal(buildFixed(text, [{ start: first.start, end: first.end - 1 }, touching]), "a;  b; /* two */\n", "two spans meeting at a shared offset cut it once");
+});
+
