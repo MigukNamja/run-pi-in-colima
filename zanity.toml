@@ -48,6 +48,12 @@ threshold = 0.8
 # to this file). For example, end-to-end tests are meant to start processes and read files:
 # [paths."tests/e2e/"]
 # disable = ["process-in-test", "filesystem-in-test", "network-in-test"]
+#
+# Keys of the form "**/afkq/<module>.mjs" name one module twice: afk-run/src/afkq/<module>.mjs and the
+# copy shipped as .sandcastle/afkq/<module>.mjs, byte for byte, that
+# guards/servicefolder-twins.test.mjs pins. zanity does not walk a dot directory, so a whole-tree check
+# never reaches the twin, but an infer sweep passes it by name — and a settle keyed on the source alone
+# then leaves the same finding to re-fire on the copy.
 
 # The project's words for things. Names that use a banned word, or an alias of a word the
 # project settled on, are reported. Domains and contexts carry their own words; a context
@@ -416,25 +422,25 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # crash into a recorded refusal, strandedBugPiece catches the filing, and sweepExitBugs,
 # writeNightReport and consumeStopFile each catch and name what they could not do. There is no
 # transaction to take across a gh comment, a git count and a report file, and undoing an earlier step
-# would delete the bug the human needs. Settled for this one file; the rest of the tree keeps the
-# rule on.
-[paths."afk-run/src/afkq/afkq-exit.mjs"]
+# would delete the bug the human needs. Settled for this module and its shipped twin; the rest of the
+# tree keeps the rule on.
+[paths."**/afkq/afkq-exit.mjs"]
 disable = ["partial-failure"]
 
 # #1876: the outbox note is posted once and then consumed, and neither step can roll the other back —
 # a gh comment has no undo, and the note stays on disk until the comment lands so the evidence survives
 # a failed post. The half-state left is the one the code now names out loud: a note that posted while its
-# file could not be removed, which a later guard in the same run can post a second time. Settled for this
-# one file; the rest of the tree keeps the rule on.
-[paths."afk-run/src/afkq/afkq-gh.mjs"]
+# file could not be removed, which a later guard in the same run can post a second time. Settled for
+# this module and its shipped twin; the rest of the tree keeps the rule on.
+[paths."**/afkq/afkq-gh.mjs"]
 disable = ["partial-failure"]
 
 # #1876: blockedSkip is the human-only refusal path — the banner line, the agent's note, the skip
 # tally, the escalation. Each step reports its own failure and returns: the note post names a failed
 # post and a note it could not remove, and escalateTicket's label read, handoff comment and relabel
 # each catch and warn, so a blocked ticket is never left unescalated by a step that threw. Settled
-# for this one file; the rest of the tree keeps the rule on.
-[paths."afk-run/src/afkq/afkq-guards.mjs"]
+# for this module and its shipped twin; the rest of the tree keeps the rule on.
+[paths."**/afkq/afkq-guards.mjs"]
 disable = ["partial-failure"]
 
 # #1876: applyStep's two messages are the two preconditions it checks — the tip history and rung list
@@ -442,15 +448,16 @@ disable = ["partial-failure"]
 # check. Neither describes a failure other than the one it guards, and the same rule scores this
 # file's budgetGate and conflictedPaths 0.73 and 0.72 against the 0.8 floor: it reads the file's
 # precondition style, not one wrong message. refusalDetail's misleading message was fixed in code and
-# is not settled here. Settled for this one file; the rest of the tree keeps the rule on.
-[paths."afk-run/src/afkq/afkq-exitlanding.mjs"]
+# is not settled here. Settled for this module and its shipped twin; the rest of the tree keeps the
+# rule on.
+[paths."**/afkq/afkq-exitlanding.mjs"]
 disable = ["misleading-error"]
 
 # #1876: readyCheck reads a ticket's labels and state and returns them. The only thing it does besides
 # the read is one line to stderr when the read fails, saying it is proceeding on the last known
 # state. It writes no file, no tracker state and no run state — the caller decides what the answer
-# means. Settled for this one file; the rest of the tree keeps the rule on.
-[paths."afk-run/src/afkq/afkq-labels.mjs"]
+# means. Settled for this module and its shipped twin; the rest of the tree keeps the rule on.
+[paths."**/afkq/afkq-labels.mjs"]
 disable = ["query-with-side-effect"]
 
 # #1658: moduleHarness's run and cleanup, and moduleHarnessStandalone's run, are the harness
