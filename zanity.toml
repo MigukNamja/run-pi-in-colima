@@ -417,3 +417,22 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1846: apply writes the bundle chunk and then the vendored renderer, so a failure between the two
+# writes leaves the installed package patched in one file only. Settled against the caller that
+# exists: the payload's one caller is bin/lib/slice/tpl/Dockerfile.tpl's build step,
+# `pipatch apply && ... && pipatch verify`, so the chain stops at the first failure, the image layer
+# is discarded, and no half-patched tree is ever installed. The code fix is a human step, not an
+# agent one: apply's bytes feed tplSha, so editing them re-derives the Dockerfile render stamp and
+# drifts the frozen harness/fixtures/templates/Dockerfile.golden, a human-only path (#862). Settled
+# for this one file; the rest of the tree keeps the rule on.
+[paths."tui-run/src/pipatch-cli.mjs"]
+disable = ["partial-failure"]
+
+# #1846: tui-launch.test.mjs's put is the stub-tree writer — one mkdirSync and one writeFileSync into
+# the throwaway box the suite removes after the run. There is no half-applied state to roll back in a
+# temp fixture directory: a write that fails fails the test that asked for it, and nothing outside
+# the box is touched. The reasoning #1490 settled for a suite-local writer. Settled for this one
+# file; the rest of the tree keeps the rule on.
+[paths."tui-run/test/tui-launch.test.mjs"]
+disable = ["partial-failure"]
