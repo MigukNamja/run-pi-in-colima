@@ -417,3 +417,50 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1877: the record and the outbox artifact are one diagnostic report in two renderings, and the
+# record lands first through writeRecordFile (mkdir, tmp write, rename), so a failure between them
+# leaves a missing or stale artifact beside a whole record. Nothing reads either as authority —
+# GLOSSARY's landing-candidate entry: "every verdict is `diagnostic` … the boundary's own pass stays
+# the authority" — and the throw reaches candidatePhase's catch, which stops the night. Settled for
+# this one file; the rest of the tree keeps the rule on.
+[paths."afk-run/src/afkq/afkq-landingcandidate.mjs"]
+disable = ["partial-failure"]
+
+# #1877: prepareSession's three steps are independent best-effort cleanups, not one unit of work with
+# a second half — recordTitle already catches its own append failure with a named warning, and
+# clearOutboxFor and clearSetupStatus are each a single rmSync({ force: true }). None is state a
+# decision reads, and a throw from any of them leaves prepareSession before the session starts. Settled
+# for this one file; the rest of the tree keeps the rule on.
+[paths."afk-run/src/afkq/afkq-loop.mjs"]
+disable = ["partial-failure"]
+
+# #1877: the repair path runs in the only order that loses less. runRepairSessionAndSync clears the
+# stale outbox note and the setup status BEFORE the session, so an earlier note can never post twice,
+# and sessionBoundary is the only publisher, refusing rather than half-landing. runMainRedRepair files
+# the repair issue first and fileDedicatedRepairIssue answers NaN when it could not be created or read
+# back, so no session runs without one. Settled for this one file; the rest of the tree keeps the rule on.
+[paths."afk-run/src/afkq/afkq-mainred.mjs"]
+disable = ["partial-failure"]
+
+# #1877: gh offers neither a transaction nor a conditional write on issue state, so every pass through
+# this file is resumable rather than atomic. A failed handOff edit leaves the `umbrella` label in
+# place — the re-check trigger the comment body itself names — and settleParentsSoftly prints "the pick
+# sweep retries"; a retry costs a second comment, not a wrong state. sweepUmbrellas re-reads the issue
+# at every step, so a settled umbrella is not acted on twice (afk-run/test/afkqueue/afkqueue-umbrella-
+# parents.test.mjs, "#1001: a second walk after the umbrella closed closes it once"). closeParent and
+# reopenParent each run their own readIssue immediately before the acting call, so the check is as
+# fresh as the API allows; the other writer is .github/scripts/settle-parents.mjs, and the worst
+# outcome of the interleaving is a transient state the next walk corrects. Neither writer can start a
+# session on an umbrella, whatever its other labels (afk-run/test/afkqueue/afkqueue-umbrella.test.mjs).
+# Settled for this one file; the rest of the tree keeps the rules on.
+[paths."afk-run/src/afkq/afkq-parents.mjs"]
+disable = ["partial-failure", "check-then-act"]
+
+# #1877: repairRedProbe spends the invocation's one probe-red repair before it spends anything else:
+# state.probeRepairUsed = true is its first statement, so a repair that crashes still leaves the
+# budget spent and probeRepairable refuses a second. Every other exit is a named stop, and only a
+# still-red re-probe writes, through writeRecordFile, with the boundary's veto wired only once that
+# file is on disk. Settled for this one file; the rest of the tree keeps the rule on.
+[paths."afk-run/src/afkq/afkq-phases-baseline.mjs"]
+disable = ["partial-failure"]
