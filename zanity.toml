@@ -417,3 +417,39 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1854: emit_scan's two writes are two artifacts, not one unit of work. The manifest is a whole-file
+# rewrite register_modules makes only when the scan added or dropped a module; the baseline is a
+# separate derived file whose write report.build_baseline refuses outright while the graph has cycles
+# — a condition the operator clears by editing code, not by re-running. A write cut short between
+# them is never read as a smaller baseline: the gate's reader parses that file whole or dies on it,
+# and --register writes it again in full. The manifest left standing names every scanned module at
+# its lowest legal echelon, so rolling it back discards a correct write to protect a file never
+# written. Settled for this one file; the rest of the tree keeps the rule on.
+[paths."scanners/src/graphscan.py"]
+disable = ["partial-failure"]
+
+# #1854: file_rebaseline checks a value it has already loaded — load_baseline runs once at the top
+# and the comparison reads that copy, so nothing re-reads the file between the check and the write.
+# write_baseline is the only writer of this baseline in the tool, and one another process has torn
+# or replaced is refused at load — unparsable, not an object, or a total that is not an integer —
+# rather than read as nothing; the one branch that does read as nothing, a missing file, goes to
+# accept_raise, which refuses without --reset --grew-because. Settled for this one file; the rest of
+# the tree keeps the rule on.
+[paths."scanners/src/ccnscanlib/filepass.py"]
+disable = ["check-then-act"]
+
+# #1854: die is the census's terminal reporter — it prints the message its caller hands it and exits
+# 2 — so there is no message of its own for the rule to judge. The waiver is file-wide and nothing
+# else in the file is a message: the four refusals that reach die name the path and line that
+# defeated the scanner and say the body will not be guessed. Settled for this one file; the rest of
+# the tree keeps the rule on.
+[paths."scanners/src/ccnscanlib/common.py"]
+disable = ["unconstructive-error"]
+
+# #1854: the graph scanner's terminal reporter, the same shape as ccnscanlib's: die prints the
+# message it is handed and exits, and lex.py holds no message of its own — the rest of the file is
+# the pinned regexes, the quote state machine and the line stripper. Settled for this one file; the
+# rest of the tree keeps the rule on.
+[paths."scanners/src/graphscanlib/lex.py"]
+disable = ["unconstructive-error"]
