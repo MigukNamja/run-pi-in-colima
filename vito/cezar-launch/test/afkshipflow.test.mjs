@@ -10,18 +10,25 @@ const ship = resolve("vito/cezar/lib/ship.sh");
 const edges = [...yaml.matchAll(/^\s*- \{ from: (\S+), to: (\S+) \}/gm)].map((m) => `${m[1]}>${m[2]}`);
 const has = (e) => assert.ok(edges.includes(e), `missing edge ${e}`);
 
+test("the head of the graph refuses a ticket that is not agent work before anything is claimed", () => {
+  has("ticket.pass>agentwork");
+  has("agentwork.pass>claim");
+  has("agentwork.fail>notagentwork");
+});
+
 test("the already-done check sits between ticket and deps", () => {
-  has("ticket.pass>claim");
+  has("ticket.pass>agentwork");
   has("claim.pass>alreadydone");
   has("claim.fail>claimed");
   has("alreadydone.pass>landed");
   has("alreadydone.fail>deps");
 });
 
-test("a no-change verdict ends in success without a PR", () => {
+test("a no-change verdict ends in success without a PR, and a refused one goes back to implement rather than to a review of nothing", () => {
   has("implement.nochange>nochange");
   has("nochange.pass>landed");
-  has("nochange.fail>review");
+  has("nochange.fail>retries");
+  assert.ok(!edges.includes("nochange.fail>review"), "a refused no-change verdict must not spend a review agent on a tree with no commit to review");
 });
 
 test("a PR is published between freeids and landed, and a publish failure is classified before it ends", () => {

@@ -15,6 +15,12 @@ nodes:
     type: check
     command: 'n="${CEZ_GITHUB_NUMBER:-}"; [ -n "$n" ] || n=$(awk "/^## Goal/{f=1;next} f&&/^##/{exit} f&&NF{print;exit}" "$CEZ_WORKTREE/../../runs/$CEZ_RUN_ID.handoff.md" 2>/dev/null | tr -d "[:space:]" | grep -xE "#?[0-9]+|.*/issues/[0-9]+" | grep -oE "[0-9]+$"); [ -n "$n" ] || { echo "ticket: no ticket number (CEZ_GITHUB_NUMBER is unset and the task goal is not #<n>, <n> or an issue URL), refusing to run on nothing"; exit 2; }; mkdir -p tmp && gh issue view "$n" --json title,body,comments --jq ''"# " + .title + "\n\n" + .body + ([.comments[].body | "\n\n---\n\n" + .] | join(""))'' > tmp/ticket.md 2> tmp/ticket.err || { echo "ticket $n: gh issue view failed:"; tail -n 40 tmp/ticket.err; rm -f tmp/ticket.md; exit 2; }; [ -s tmp/ticket.md ] || { rm -f tmp/ticket.md; echo "ticket $n: could not fetch its text, refusing to run on nothing"; exit 2; }; echo "$n" > tmp/ticket.n'
 
+  - id: agentwork
+    name: Refuse a ticket a human owns or that is closed - nothing to do here
+    type: check
+    command: 'n=$(cat tmp/ticket.n 2>/dev/null); [ -n "$n" ] || { echo "agentwork: no tmp/ticket.n, the ticket step recorded no number to judge"; exit 1; }; r=$(gh issue view "$n" --json state,labels --jq ''if (.state | type) != "string" then "unknown" elif .state != "OPEN" then "closed" elif ([.labels[]?.name] | index("ready-for-human")) then "human" else "agent" end'' 2>tmp/agentwork.err) || { echo "agentwork: gh issue view failed:"; tail -n 40 tmp/agentwork.err; exit 1; }; case "$r" in agent) echo "agentwork: #$n is open and no human holds it"; exit 0;; human) echo "agentwork: #$n carries ready-for-human, a human owns it, this dispatch is stale"; exit 1;; closed) echo "agentwork: #$n is closed, nothing to do here"; exit 1;; *) echo "agentwork: gh reported no state for #$n, refusing to guess whether this is agent work"; exit 1;; esac'
+    decision: true
+
   - id: claim
     name: Claim the ticket (one active run per ticket; a second run for it ends here)
     type: check
@@ -244,6 +250,10 @@ nodes:
     name: Another active run holds this ticket, or the claim could not be proven free (nothing done here, not a code failure)
     type: end
     status: failed
+  - id: notagentwork
+    name: The ticket is not agent work (a human owns it, or it is closed) - nothing done here, not a code failure
+    type: end
+    status: failed
   - id: abandoned
     name: Not landable (AFK would park)
     type: end
@@ -253,7 +263,9 @@ edges:
   - { from: start.next, to: identity }
   - { from: identity.pass, to: ticket }
   - { from: identity.fail, to: abandoned }
-  - { from: ticket.pass, to: claim }
+  - { from: ticket.pass, to: agentwork }
+  - { from: agentwork.pass, to: claim }
+  - { from: agentwork.fail, to: notagentwork }
   - { from: claim.pass, to: alreadydone }
   - { from: claim.fail, to: claimed }
   - { from: alreadydone.pass, to: landed }
@@ -269,7 +281,7 @@ edges:
   - { from: implement.continue, to: iterations }
   - { from: implement.nochange, to: nochange }
   - { from: nochange.pass, to: landed }
-  - { from: nochange.fail, to: review }
+  - { from: nochange.fail, to: retries }
   - { from: iterations.repeat, to: implement }
   - { from: iterations.exhausted, to: review }
   - { from: implement.failed, to: transient }
