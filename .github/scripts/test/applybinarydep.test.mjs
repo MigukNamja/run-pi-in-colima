@@ -10,6 +10,8 @@ import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const SCRIPT = join(ROOT, ".github", "scripts", "apply-binary-dep.mjs");
 const MANIFEST_REL = join("vito", "cezar", "lib", "tools.list");
+const DEPS_REL = "deps.list";
+const depsRowFor = (x, a) => `zanity pin=vito/cezar/lib/tools.list:^zanity\\|binary\\| source=gh-release assets=x86_64:${x},aarch64:${a} state=checked\n`;
 const TARGET = "0.7.22";
 const TAG = "v0.7.22";
 const sha = (body) => createHash("sha256").update(body).digest("hex");
@@ -80,6 +82,7 @@ function setup(bodies = { x86_64: "body-x86_64", aarch64: "body-aarch64" }, gh =
   mkdirSync(join(dir, "bin"), { recursive: true });
   mkdirSync(join(dir, "vito", "cezar", "lib"), { recursive: true });
   writeFileSync(join(dir, MANIFEST_REL), ROWS);
+  writeFileSync(join(dir, DEPS_REL), depsRowFor(OLD_X, OLD_A));
   writeFileSync(join(dir, "bodies.json"), JSON.stringify(bodies));
   writeRelease(dir, bodies, gh);
   writeStubs(dir);
@@ -96,6 +99,7 @@ function run(f, extra = [], env = {}) {
 }
 const calls = (f) => (existsSync(f.record) ? readFileSync(f.record, "utf8") : "");
 const manifest = (f) => readFileSync(join(f.dir, MANIFEST_REL), "utf8");
+const deps = (f) => readFileSync(join(f.dir, DEPS_REL), "utf8");
 
 test("#1446 a dry run prints the row it would rewrite and rewrites nothing", () => {
   const f = setup();
@@ -114,7 +118,27 @@ test("#1446 a real apply rewrites only the moved row's version, tag and digests,
   assert.equal(manifest(f), ROWS.replace(`zanity|binary|0.7.19|v0.7.19|benomahony/zanity|zanity-linux-{arch}|-|${OLD_X}|${OLD_A}|-`, NEW_LINE));
   assert.match(calls(f), /^build /m);
   assert.match(calls(f), new RegExp(`docker run --rm --entrypoint /bin/bash vito-cezar:test0000abc -c zanity --version`));
+  assert.equal(deps(f), depsRowFor(sha("body-x86_64"), sha("body-aarch64")), "the index row keying the moved digests must move with it");
   assert.match(r.stdout, /applied: zanity 0\.7\.22 verified inside/);
+});
+
+test("#1801 an index row the manifest does not key, or one that cannot carry the pair, refuses before any write", () => {
+  const variants = [
+    { text: null, want: /deps\.list is not readable under --root/ },
+    { text: `zanity pin=vito/cezar/lib/tools.list:^zanity\\|binary\\| source=gh-release assets=x86_64:${OLD_X} state=checked\n`, want: /keys 1 asset\(s\), but the vito\/cezar\/lib\/tools\.list row carries 2/ },
+    { text: `zanity pin=vito/cezar/lib/tools.list:^zanity\\|binary\\| source=gh-release state=checked\n`, want: /carries no assets=/ },
+  ];
+  for (const v of variants) {
+    const f = setup();
+    if (v.text === null) rmSync(join(f.dir, DEPS_REL));
+    else writeFileSync(join(f.dir, DEPS_REL), v.text);
+    const r = run(f, ["zanity", TARGET]);
+    assert.equal(r.status, 1, JSON.stringify(v.text));
+    assert.match(r.stderr, v.want);
+    assert.match(r.stderr, /nothing changed/);
+    assert.equal(manifest(f), ROWS, "a refusal leaves the manifest exactly as it was");
+    assert.doesNotMatch(calls(f), /build/);
+  }
 });
 
 test("#1446 a download that hashes to something other than the API digest refuses with nothing changed", () => {

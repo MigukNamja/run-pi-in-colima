@@ -7,10 +7,13 @@
  * downloaded and hashed, a mismatch or a missing digest refuses with nothing
  * changed, and only then does the row move, the image rebuild through
  * vito/scripts/build-image.sh, and the version verify inside the container.
+ * The index follows the row: deps.list keys the digests by name, so a row that
+ * moves without its index row is a refusal naming the row and the digests, not
+ * a bump that guards/depsmanifest.test.mjs would later refuse at the push.
  * Interface: node .github/scripts/apply-binary-dep.mjs <name> <version>
  * [--dry-run] [--gh B] [--curl B] [--docker B] [--build SCRIPT] [--root DIR];
- * 0 applied (or dry-run prints the row), 1 refusal (row restored if the
- * rewrite already happened), 2 usage
+ * 0 applied (or dry-run prints the row), 1 refusal (row and index restored if
+ * the rewrite already happened), 2 usage
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -20,12 +23,15 @@ import { join, resolve } from "node:path";
 
 const REPO = resolve(import.meta.dirname, "..", "..");
 const MANIFEST = "vito/cezar/lib/tools.list";
+const DEPS = "deps.list";
 const REBUILD = "vito/scripts/build-image.sh";
 const BUILD_LOG = "tmp/build-vito-image.log";
 const CLASSES = ["release", "binary"];
 const FIELDS = 10;
 const VERSION_RE = /^\d+\.\d+\.\d+$/;
 const DIGEST_RE = /^sha256:([0-9a-f]{64})$/;
+const DIGEST_HEX = /^[0-9a-f]{64}$/;
+const ASSETS_RE = /(^|\s)assets=(\S+)/;
 const VALUE_FLAGS = ["--gh", "--curl", "--docker", "--build", "--root"];
 const FLAG_KEYS = new Map(VALUE_FLAGS.map((f) => [f, f.slice(2)]));
 const ARCHES = [{ key: "x64", platform: "x86_64" }, { key: "arm64", platform: "aarch64" }];
@@ -128,6 +134,54 @@ const nextLineOf = (fields, version, tag, digests) => [
   ...fields.slice(0, 2), version, tag, fields[4], fields[5], fields[6], digests.x64, digests.arm64, fields[9],
 ].join("|");
 
+const keyedOf = (digests) => new Map([[ARCHES[0].platform, digests.x64], [ARCHES[1].platform, digests.arm64]]);
+const restore = (backups) => backups.filter(Boolean).forEach((b) => writeFileSync(b.path, b.text));
+
+function readDepsRow(root, name) {
+  const path = join(root, DEPS);
+  let text;
+  try { text = readFileSync(path, "utf8"); } catch { return { err: `${DEPS} is not readable under --root` }; }
+  const lines = text.split("\n");
+  const hits = lines.map((line, i) => ({ i, line })).filter(({ line }) => line.trim().split(" ")[0] === name);
+  if (!hits.length) return { err: `no ${DEPS} row named ${name} keys ${MANIFEST}, and ${MANIFEST} carries digests only that row may restate` };
+  if (hits.length > 1) return { err: `${hits.length} ${DEPS} rows are named ${name} — which one keys ${MANIFEST} is not decidable` };
+  return { path, text, lines, ...hits[0] };
+}
+
+function depsLineOf(row, keyed, name) {
+  const match = ASSETS_RE.exec(row.line);
+  if (!match) return { err: `the ${DEPS} row ${name} carries no assets= to key the new digests` };
+  const assets = match[2];
+  const entries = assets.split(",");
+  const carried = [...keyed.values()].filter((value) => DIGEST_HEX.test(value)).length;
+  const keys = entries.map((pair) => pair.split(":")[0]);
+  if (keys.length !== carried) return { err: `the ${DEPS} row ${name} keys ${keys.length} asset(s), but the ${MANIFEST} row carries ${carried} digest(s) — the two sets must be the same` };
+  const pairs = entries.map((pair) => {
+    const asset = pair.split(":")[0];
+    const value = keyed.get(asset);
+    if (!value) return { err: `the ${DEPS} row ${name} keys asset ${asset}, which the ${MANIFEST} row carries no digest for` };
+    if (!DIGEST_HEX.test(value)) return { err: `the ${MANIFEST} row ${name} carries ${value} for ${asset}, which is not a sha256 — ${DEPS} may not restate it` };
+    return `${asset}:${value}`;
+  });
+  for (const pair of pairs) if (pair.err) return pair;
+  return { line: row.line.replace(assets, pairs.join(",")) };
+}
+
+function depsPlan(root, name, digests) {
+  const row = readDepsRow(root, name);
+  if (row.err) return row;
+  const next = depsLineOf(row, keyedOf(digests), name);
+  return next.err ? next : { row, line: next.line };
+}
+
+function rewriteDeps(row, nextLine, name) {
+  if (nextLine === row.line) { say(`the ${name} row in ${DEPS} already keys those digests`); return {}; }
+  row.lines[row.i] = nextLine;
+  writeFileSync(row.path, row.lines.join("\n"));
+  say(`rewrote the ${name} row in ${DEPS} to key them`);
+  return { path: row.path, text: row.text };
+}
+
 function rewrite(row, nextLine, name, version) {
   if (nextLine === row.lines[row.index]) { say(`the ${name} row already reads exactly that — no rewrite needed, the rebuild is the work`); return; }
   row.lines[row.index] = nextLine;
@@ -135,30 +189,31 @@ function rewrite(row, nextLine, name, version) {
   say(`rewrote the ${name} row to ${version}`);
 }
 
-function probeImage(opts, row, version, image) {
+function probeImage(opts, job) {
+  const { row, deps, version, image } = job;
   const check = row.fields[9] && row.fields[9] !== "-" ? row.fields[9] : "--version";
   const probeCmd = `${row.fields[0]} ${check}`;
   const inside = spawnSync(opts.docker, ["run", "--rm", "--entrypoint", "/bin/bash", image, "-c", probeCmd], { encoding: "utf8", timeout: 120000 });
   const out = `${inside.stdout ?? ""}${inside.stderr ?? ""}`;
   if (inside.status !== 0 || !out.split(/\s+/).includes(version)) {
-    writeFileSync(row.path, row.text);
-    return refuse(`the container did not verify: wanted ${version} as a whole field from \`${probeCmd}\` in ${image}, got ${out.trim() || `exit ${inside.status}`} — the ${row.fields[0]} row was restored`);
+    restore([row, deps]);
+    return refuse(`the container did not verify: wanted ${version} as a whole field from \`${probeCmd}\` in ${image}, got ${out.trim() || `exit ${inside.status}`} — the ${row.fields[0]} row and its ${DEPS} row were restored`);
   }
   say(`applied: ${row.fields[0]} ${version} verified inside ${image} (${probeCmd} -> ${out.trim()})`);
   return 0;
 }
 
-function rebuildAndProbe(opts, row, version) {
+function rebuildAndProbe(opts, row, version, deps) {
   const build = opts.build.startsWith("/") ? opts.build : join(opts.root, opts.build);
   const built = spawnSync("bash", [build], { cwd: opts.root, stdio: "inherit" });
   let log = "";
   try { log = readFileSync(join(opts.root, BUILD_LOG), "utf8"); } catch { log = ""; }
   const pass = /RESULT: PASS (\S+)/.exec(log.split("\n").reverse().join("\n"));
   if (built.status !== 0 || !pass) {
-    writeFileSync(row.path, row.text);
-    return refuse(`the image rebuild failed — the ${row.fields[0]} row was restored; see ${BUILD_LOG}`);
+    restore([row, deps]);
+    return refuse(`the image rebuild failed — the ${row.fields[0]} row and its ${DEPS} row were restored; see ${BUILD_LOG}`);
   }
-  return probeImage(opts, row, version, pass[1]);
+  return probeImage(opts, { row, deps, version, image: pass[1] });
 }
 
 function preflight(opts) {
@@ -176,19 +231,22 @@ export function plan(opts) {
   const pre = preflight(opts);
   if (pre.err) return refuse(pre.err);
   const { fields } = pre.row;
+  const name = fields[0];
   const atTarget = opts.version === fields[2];
-  if (atTarget) say(`the ${fields[0]} row already carries ${opts.version} — verifying its keyed digests, then rebuilding`);
+  if (atTarget) say(`the ${name} row already carries ${opts.version} — verifying its keyed digests, then rebuilding`);
   const tag = (fields[3] ?? "").startsWith("v") ? `v${opts.version}` : opts.version;
   const verified = verifyArches(opts, fields[4], tag, fields[5], opts.version);
   if (verified.err) return refuse(verified.err);
   if (atTarget && keyedMismatch(fields, verified.digests)) return refuse(`the row's keyed digests do not match the verified pair (row ${fields[7]}/${fields[8]}) — nothing changed`);
   const nextLine = nextLineOf(fields, opts.version, tag, verified.digests);
+  const deps = depsPlan(opts.root, name, verified.digests);
+  if (deps.err) return refuse(`${deps.err} — nothing changed`);
   if (opts.dryRun) {
-    say(`dry run — the row it would rewrite:\n  old: ${pre.row.lines[pre.row.index]}\n  new: ${nextLine}\nnothing was rewritten and the image was not rebuilt`);
+    say(`dry run — the rows it would rewrite:\n  old: ${pre.row.lines[pre.row.index]}\n  new: ${nextLine}\n  old: ${deps.row.line}\n  new: ${deps.line}\nnothing was rewritten and the image was not rebuilt`);
     return 0;
   }
-  rewrite(pre.row, nextLine, fields[0], opts.version);
-  return rebuildAndProbe(opts, pre.row, opts.version);
+  rewrite(pre.row, nextLine, name, opts.version);
+  return rebuildAndProbe(opts, pre.row, opts.version, rewriteDeps(deps.row, deps.line, name));
 }
 
 const opts = parseArgs(process.argv.slice(2));
