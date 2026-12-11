@@ -68,6 +68,6 @@ export function syncTicket(opts, root, repo, row, verdict, read, ticket) {
   if (verdict.state === "current") return closeCurrent(opts, root, repo, row, read, ticket);
   const body = bodyOf(row, verdict, read);
   if (!ticket) return syncNewTicket(opts, root, repo, row, read, body);
-  if (ticket.state === "CLOSED") return syncReopenedTicket(opts, root, repo, row, ticket);
+  if (ticket.state === "CLOSED" && syncReopenedTicket(opts, root, repo, row, ticket) === "refused") return "refused";
   return syncUpdatedTicket(opts, root, repo, row, read, body, ticket);
 }

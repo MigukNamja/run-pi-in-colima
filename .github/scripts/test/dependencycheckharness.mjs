@@ -59,7 +59,7 @@ const hit = world.reads[url];
 if (hit && hit.status) { process.stderr.write(hit.stderr || "gh: simulated failure\\n"); process.exit(hit.status); }
 if (hit) { process.stdout.write(typeof hit.body === "string" ? hit.body : JSON.stringify(hit.body)); process.exit(0); }
 if (args[0] === "issue" && ["create", "edit", "close", "reopen"].includes(args[1])) {
-  if (!world.writesOk) { process.stderr.write("gh: simulated write refusal\\n"); process.exit(1); }
+  if (!world.writesOk || (world.refuse ?? []).includes(args[1])) { process.stderr.write("gh: simulated write refusal\\n"); process.exit(1); }
   process.exit(0);
 }
 process.stderr.write("stub gh: unexpected call " + JSON.stringify(args) + "\\n");
