@@ -78,6 +78,7 @@ mkdir -p "$(dirname "$LOG")"
 FAILED=()
 PASSED=()
 SKIPPED=()
+declare -A SKIP_WHY=()
 
 SOFT_OUT="${VERIFY_SOFT_FILE:-$LOG.soft}"
 rm -f "$SOFT_OUT"
@@ -91,6 +92,23 @@ trap print_soft_block EXIT
 
 pass() { PASSED+=("$1"); printf '   PASS %s\n' "$1"; }
 fail_run() { FAILED+=("$1"); printf '   FAIL %s\n' "$1"; }
+
+verdict_reason() {
+  node -e '
+    const fs = require("fs");
+    let reason = "";
+    try {
+      const lines = fs.readFileSync(process.argv[1], "utf8").split("\n");
+      for (const line of lines) {
+        if (!line.startsWith("gate-verdict: ")) continue;
+        let v = null;
+        try { v = JSON.parse(line.slice("gate-verdict: ".length)); } catch { continue; }
+        if (v && v.status === "skip" && v.reason) { reason = v.reason; break; }
+      }
+    } catch {}
+    process.stdout.write(reason);
+  ' "$LOG.$1" 2>/dev/null
+}
 
 dispatch() {
   case "$1" in
@@ -190,10 +208,15 @@ for step in "${STEPS[@]}"; do
     FAILED+=("$step")
     printf '   FAIL %s — the step cannot run here: %s\n' "$step" "$(hint_for "$step")"
   elif [ "$rc" -eq 3 ]; then
+    step_hint="$(hint_for "$step")"
     SKIPPED+=("$step")
-    printf '   SKIP %s — %s\n' "$step" "$(hint_for "$step")"
+    SKIP_WHY["$step"]="the tool is missing: $step_hint"
+    printf '   SKIP %s — %s\n' "$step" "$step_hint"
   elif [ "$rc" -eq 4 ]; then
+    step_reason="$(verdict_reason "$step")"
+    [ -n "$step_reason" ] || step_reason="no reason recorded in its gate-verdict line"
     SKIPPED+=("$step")
+    SKIP_WHY["$step"]="the gate skipped by design: $step_reason (a skip is never a pass)"
     printf '   SKIP %s — the gate reported a skip verdict (policy: allowed, never a pass)\n' "$step"
   elif [ "$rc" -eq 0 ]; then
     pass "$step"
@@ -209,7 +232,9 @@ if [ "${#FAILED[@]}" -gt 0 ]; then
   exit 1
 fi
 if [ "${#SKIPPED[@]}" -gt 0 ]; then
-  printf '   skipped: %s (install the tool to cover them)\n' "${SKIPPED[*]}"
+  for step in "${SKIPPED[@]}"; do
+    printf '   skipped: %s — %s\n' "$step" "${SKIP_WHY[$step]}"
+  done
 fi
 printf '   local only — the hooks and this script are the executor; the macOS divergences still need a Mac\n'
 exit 0

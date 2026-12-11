@@ -120,9 +120,9 @@ function withFakeRepowise(fn, status = 0, fakeBody = "") {
   }
 }
 
-function minimalPathDir() {
+function minimalPathDir(tools = ["git", "mktemp"]) {
   const bin = mkdtempSync(join(tmpdir(), "verifylocal-minpath-"));
-  for (const tool of ["git", "mktemp"]) {
+  for (const tool of tools) {
     const found = spawnSync("bash", ["-c", `command -v ${tool}`], { encoding: "utf8" }).stdout.trim();
     assert.ok(found, `the fixture needs ${tool} on the host`);
     symlinkSync(found, join(bin, tool));
