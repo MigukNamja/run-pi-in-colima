@@ -82,34 +82,6 @@ disable = ["privileged-container"]
 [paths."harness/fixtures/templates/Dockerfile.golden"]
 disable = ["privileged-container"]
 
-# #1442: the fixture corpus names its temp directories and fixtures by hand —
-# `mkdtemp`-style names where collision is the only risk, never secrecy. Each entry is one file
-# that builds such a name; the rule stays on everywhere else. The production side of it is real:
-# afklock's aside name now takes 8 bytes from crypto.randomBytes.
-[paths."afk-run/test/afksyncrunner/afksyncrunner-boundary.test.mjs"]
-disable = ["weak-random"]
-
-[paths."afk-run/test/afksyncrunner/afksyncrunner-kit.mjs"]
-disable = ["weak-random"]
-
-[paths."bin/lib/test/launcherexit-advisor.test.mjs"]
-disable = ["filesystem-in-test", "process-in-test"]
-
-[paths."comment-gate/test/lib/gate-harness.mjs"]
-disable = ["weak-random"]
-
-[paths."comment-gate/test/nocomments-fix-ts.test.mjs"]
-disable = ["weak-random"]
-
-[paths."comment-gate/test/nocomments-hook.test.mjs"]
-disable = ["weak-random"]
-
-[paths."credential-proxy/test/forwards-fixture.mjs"]
-disable = ["weak-random"]
-
-[paths."guards/scaffoldjs.test.mjs"]
-disable = ["weak-random"]
-
 # #1477: the end-to-end suites (`test/`, the repo pins under `guards/`, the extension pins under
 # `payload/`) exist to touch files, start processes and reach sockets. These three rules go quiet
 # on those paths only; `nondeterministic-test`, `eager-test`, `sleep-in-test` and the rest stay on
@@ -343,16 +315,6 @@ disable = [
 
 [paths."credential-proxy/src/proxylifecycle/proxylifecycle-egresslog.mjs"]
 disable = ["parameter-file-path", "long-parameter-list"]
-
-[paths."bin/lib/test/afklogrotate.test.mjs"]
-disable = ["filesystem-in-test", "process-in-test"]
-
-# #1493: the assertions gate's suite is an end-to-end test of a script that reads a real git
-# history, so it must build throwaway repos on disk and run git and the gate as real processes;
-# a fake of either would pin nothing. Scoped to this one file; the rest of the tree keeps both
-# rules on.
-[paths.".github/scripts/test/assertions.test.mjs"]
-disable = ["filesystem-in-test", "process-in-test"]
 
 # #1494: the scope walker dispatches through name-keyed handler tables (HANDLERS, PATTERN_NAMES,
 # PATTERN_EXPRS), so each entry is reached by a computed lookup on the AST node type that the
