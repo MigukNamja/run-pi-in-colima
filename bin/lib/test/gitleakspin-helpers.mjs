@@ -130,15 +130,16 @@ function moduleHarness({ stubs = [], env = {} } = {}) {
 }
 
 function removeTree(dir, attempts = 40) {
-  for (let i = 0; ; i += 1) {
+  for (let i = 0; i < attempts; i += 1) {
     try {
       rmSync(dir, { recursive: true, force: true });
       return;
     } catch (err) {
-      if (i >= attempts || (err.code !== "ENOTEMPTY" && err.code !== "ENOENT")) throw err;
+      if (err.code !== "ENOTEMPTY" && err.code !== "ENOENT") throw err;
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
     }
   }
+  rmSync(dir, { recursive: true, force: true });
 }
 
 export {
