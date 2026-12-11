@@ -69,9 +69,10 @@ test("the routing checks print one reason line when the answer is no", () => {
 });
 
 test("the routing checks are marked decision in afk-ticket.yaml and the cheap gate precedes review", () => {
-  for (const id of ["alreadydone", "envfail", "infrascoped", "infragate", "gateenv"]) assert.match(node(id), /\n {4}decision: true\n/, id);
+  for (const id of ["alreadydone", "envfail", "infrascoped", "infragate", "gateenv", "pushenv"]) assert.match(node(id), /\n {4}decision: true\n/, id);
   assert.match(yaml, /from: implement\.complete, to: cheap/);
   assert.match(yaml, /from: cheap\.pass, to: review/);
   assert.match(yaml, /from: cheap\.fail, to: envfail/);
   assert.match(node("cheap"), /cezar-gate\.sh cheap/);
+  assert.match(node("pushenv"), /lib\/ship\.sh push-environment/);
 });

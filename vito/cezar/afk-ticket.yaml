@@ -226,6 +226,30 @@ nodes:
     type: check
     command: 'bash tmp/trusted/vito/cezar/lib/ship.sh publish'
 
+  - id: pushenv
+    name: Push refused by the pre-push gates for an environment reason (a tool the machine lacks or one that is not the pin), never a defect in the change
+    type: check
+    command: 'bash tmp/trusted/vito/cezar/lib/ship.sh push-environment'
+    decision: true
+
+  - id: pushask
+    name: A human must install the tool that refused this push (no repair session can)
+    type: gate.human
+    message: |
+      The pre-push gates refused this run's push, and every step they refused names an environment cause rather than a defect in the change. A repair session would spend this run's whole repair budget on it and change nothing — twelve runs did exactly that on 2026-12-11.
+
+      {{nodes.pushenv.output}}
+
+      The refused push output ends with
+      {{nodes.publish.output}}
+
+      Install the tool the reason names, then approve to push these same commits again; the pre-push gates run over them as they run over any push. Reject to end the run with no PR — the commits stay on this branch.
+
+  - id: pushretry
+    name: Pushes a human re-approved once they have fixed the environment that refused them (max 3)
+    type: loop
+    max: 3
+
   - id: pushrepair
     name: Push refused by the pre-push gates (the one push failure a repair session can fix)
     type: check
@@ -236,6 +260,10 @@ nodes:
     status: success
   - id: unpublished
     name: Gates green but the push or PR creation failed (relaunch finds the branch or PR)
+    type: end
+    status: failed
+  - id: pushblocked
+    name: Push refused by the pre-push gates for an environment reason (a human installs the tool it names, then relaunches; no repair session can fix it)
     type: end
     status: failed
   - id: environment
@@ -321,7 +349,13 @@ edges:
   - { from: gateenv.fail, to: repairs }
   - { from: freeids.pass, to: publish }
   - { from: publish.pass, to: landed }
-  - { from: publish.fail, to: pushrepair }
+  - { from: publish.fail, to: pushenv }
+  - { from: pushenv.pass, to: pushask }
+  - { from: pushenv.fail, to: pushrepair }
+  - { from: pushask.approve, to: pushretry }
+  - { from: pushretry.repeat, to: publish }
+  - { from: pushretry.exhausted, to: pushblocked }
+  - { from: pushask.reject, to: pushblocked }
   - { from: pushrepair.pass, to: repairs }
   - { from: pushrepair.fail, to: unpublished }
   - { from: freeids.fail, to: repairs }

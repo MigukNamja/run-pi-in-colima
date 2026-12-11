@@ -96,6 +96,37 @@ push_repairable() {
   [ "$(cat tmp/push.class 2>/dev/null)" = hook ]
 }
 
+env_refusal() {
+  awk '
+    function verdict(   line, w) {
+      if (sec == "" || last !~ /^   FAIL /) return
+      n++
+      line = last
+      sub(/^ +/, "", line)
+      split(line, w, " ")
+      if (w[2] != sec) { unexplained = 1; return }
+      if (last ~ /the step cannot run here: /) { if (!first) first = last; return }
+      if (sec in why) { if (!first) first = why[sec] } else unexplained = 1
+    }
+    /^== [a-z-]+[ \t]*$/ { verdict(); sec = ($2 == "summary" ? "" : $2); last = ""; next }
+    sec != "" {
+      if ($0 ~ /[^ \t]/) last = $0
+      if (last ~ /^   zanity version is [^ ]+ but vito\/cezar\/lib\/tools\.list pins [^ ]+;/) why[sec] = last
+      else if (last ~ /^   gate-verdict: / && last ~ /"failureClass":"infra"/) why[sec] = last
+    }
+    END { verdict(); if (n > 0 && !unexplained) { sub(/^[ \t]+/, "", first); print first; exit 0 } exit 1 }
+  ' "$1"
+}
+
+push_environment() {
+  local class why
+  class="$(cat tmp/push.class 2>/dev/null)"
+  [ "$class" = hook ] || { echo "not environment: the push failed as ${class:-unclassified}, not at the pre-push gates"; return 1; }
+  [ -s tmp/push-out.txt ] || { echo "not environment: no refused-push output to classify"; return 1; }
+  why="$(env_refusal tmp/push-out.txt)" || { echo "not environment: the gates also refused a step no environment cause explains"; return 1; }
+  echo "environment: the pre-push gates refused for a reason no code change can answer: $why"
+}
+
 verify_published() {
   local branch="$1" remote pr
   remote="$(git ls-remote origin "refs/heads/$branch" 2>/dev/null | cut -f1)"
@@ -165,5 +196,6 @@ case "${1:-}" in
   no-change) no_change ;;
   publish) publish ;;
   push-repairable) push_repairable ;;
-  *) echo "usage: ship.sh done-check|no-change|publish|push-repairable"; exit 2 ;;
+  push-environment) push_environment ;;
+  *) echo "usage: ship.sh done-check|no-change|publish|push-repairable|push-environment"; exit 2 ;;
 esac
