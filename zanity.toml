@@ -395,6 +395,34 @@ disable = ["dead-symbol"]
 [paths."afk-run/src/diffcovjudge.mjs"]
 disable = ["parameter-file-path"]
 
+# #1881: reconcileFallbackLanding's only step that moves the repository is reconcileNonFf's merge,
+# and every path before it returns a refusal without merging: the gates run over a probed tree, and
+# git() never throws — it answers a status — so a throw reaches the catch before the merge starts.
+# afksyncrunner-throws.test.mjs pins exactly that on this path (#529 asserts main is unmoved and
+# the refusal is kind "unknown"), and the landing writes belong to land(), a different module that
+# this function only calls once the merge has synced. There is no half-applied state here to roll
+# back: it refuses with the host untouched, or it hands off. Settled for this one file.
+[paths."afk-run/src/afksync/afksync-reconcile.mjs"]
+disable = ["partial-failure"]
+
+# #1881: runWholeTreeSteps writes one piece of durable state — the recorded pass — and writes it
+# last, after the suite and the capture have both passed; every earlier step returns a refusal and
+# leaves that record unwritten, so a failure partway costs the next run the re-run rather than a
+# pass it cannot trust. Both callers wrap the call in try/finally over removeGateWorktree, so the
+# throwaway worktree goes whichever way the steps fall, and the two writes after the record are
+# recordPassBestEffort and clearVerifyLogBestEffort, which report their own failures. Settled for
+# this one file.
+[paths."afk-run/src/afksync/afksync-wholetree.mjs"]
+disable = ["partial-failure"]
+
+# #1881: writeVerdict makes the directory and then writes the verdict JSON, and the only state
+# between those two writes is the absent file — readVerdict answers null for a missing or
+# unparseable verdict and freeIdsRunnerRefusal turns that into "a did-not-run outcome is a failure
+# at a gate, never a skip: nothing lands". A verdict written half way is the same refusal, so the
+# pair already fails closed and a transaction would only rename that. Settled for this one file.
+[paths."afk-run/src/freeids.mjs"]
+disable = ["partial-failure"]
+
 # #1670: three findings in this module are settled here rather than in code.
 # baseUrlFor is the handle's provider-route helper — credential-proxy/README.md documents it as part
 # of what startProxyLifecycle hands back and the lifecycle suite calls it for a routed and an
