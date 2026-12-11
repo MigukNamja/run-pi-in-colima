@@ -417,3 +417,54 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1880: the five afksync modules below are settled per file for partial-failure. Each finding was
+# adjudicated against the code it names, and in every case the half-applied state the rule imagines
+# either cannot occur or is a deliberate, reported catch path — so the fix the rule asks for would be
+# a change with no failure to prevent. The five comments name the reason and the recovery path.
+
+# #1880: the marker's two writes are one discharge, not one transaction. clearDeepRequired runs only
+# after a real green pass — a refusal returns first — so the marker never vanishes while a debt is
+# still owed. Losing last-deep-pass.json costs a re-run, never a skip: deepTrigger re-derives the
+# count from the run's landed set at the next boundary. The opposite direction, a crash mid-test,
+# stays covered by the standing marker (#542).
+[paths."afk-run/src/afksync/afksync-deepgate.mjs"]
+disable = ["partial-failure"]
+
+# #1880: prepareGateWorktree creates nothing of its own — the worktree belongs to the caller, which
+# removes it in a finally — and its one failure path hands the refusal back unchanged: installMergedDeps
+# reports the failure and keepGateLog decorates it without touching the verdict. A failed install
+# refuses the whole-tree gate rather than landing half-installed.
+[paths."afk-run/src/afksync/afksync-freshness.mjs"]
+disable = ["partial-failure"]
+
+# #1880: removeGateWorktree is teardown, and every step of it is total: git() in afksync-base.mjs wraps
+# execFileSync in a try/catch that returns a status instead of throwing, and both rmSync calls are
+# force. A failure can therefore only leave residue — a stale worktree registration under the
+# gitignored tmp/, which bin/afk-doctor.sh check worktrees names and git worktree repair fixes, the
+# worktree list never being pruned.
+[paths."afk-run/src/afksync/afksync-gatetree.mjs"]
+disable = ["partial-failure"]
+
+# #1880: every write in these five is diagnostic or cache-side, never part of the landing's own state.
+# copyGateLog's catch returns null and keepGateLog then hands the refusal back untouched (pinned by
+# "keepGateLog returns the refusal untouched when the log is unreadable") — a refusal's diagnosis
+# travels in copy.text, already held in memory, so a lost copy costs a log file and never a verdict.
+# keepDomainLogs returning null only omits the domains note. seedFromCache and warmCache both remove the
+# half-built tree and report a miss, and the cache is keyed by lockfile hash, so a partial state can
+# never read as a hit — the sync refuses loudly and names the warm command (#944).
+# parameter-file-path comes from the same sweep, not from the ten above: every logPath that reaches
+# copyGateLog is built by gateTempPaths as join(root, "tmp", ...), so no caller-controlled path, no
+# traversal and no symlink reaches it.
+[paths."afk-run/src/afksync/afksync-mergedtree.mjs"]
+disable = ["partial-failure", "parameter-file-path"]
+
+# #1880: cleanup is teardown built from the same total git() helper as removeGateWorktree above,
+# guarded by wtActive so its two call sites — each early return and the finally — cannot double-run.
+# fastForwardRebasedLanding moves the host branch first and the staging ref second on purpose: when
+# the second fails, because git refuses to force a branch checked out in another worktree, the warning
+# names it, deleteOnSuccess is forced false so nothing is deleted, and the next boundary re-lands
+# idempotently and removes the branch. Rewriting the agent's own tip before the landing is the worse
+# half-applied state, not the one left here.
+[paths."afk-run/src/afksync/afksync-rebase.mjs"]
+disable = ["partial-failure"]
