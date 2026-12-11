@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, chmodSync, readFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { parseHeader, checkSkills, report } from "./skilldeps.mjs";
+import { join, resolve, relative } from "node:path";
+import { parseHeader, findScripts, checkSkills, report } from "./skilldeps.mjs";
 
 const HASH = String.fromCharCode(35);
 const header = (deps) => [`${HASH} /// script`, `${HASH} dependencies = [${deps}]`, `${HASH} ///`, "print(1)", ""].join("\n");
@@ -64,6 +64,28 @@ test("a refused resolve (exit other than 1) is unknown", () => {
 
 test("unreadable skills directory is unknown", () => {
   assert.equal(report(checkSkills(join(FIX, "missing"), "uv")).code, 2);
+});
+
+test("findScripts answers the tree's scripts in path order", () => {
+  const scripts = findScripts(FIX);
+  assert.deepEqual(scripts.map((s) => relative(FIX, s.path)), [
+    join("plain", "scripts", "tool.py"),
+    join("unresolvable", "scripts", "tool.py"),
+  ]);
+});
+
+test("a directory whose name starts with two dots is inside the tree", () => {
+  const root = mkdtempSync(join(tmpdir(), "skills-dots-"));
+  mkdirSync(join(root, "..cache", "scripts"), { recursive: true });
+  writeFileSync(join(root, "..cache", "scripts", "tool.py"), header('"markdown>=3.7"'));
+  assert.deepEqual(findScripts(root).map((s) => relative(root, s.path)), [join("..cache", "scripts", "tool.py")], "a name that merely begins with two dots is a directory inside the tree, not a way out of it");
+});
+
+test("the entry points refuse a value that is not what they read", () => {
+  assert.throws(() => parseHeader(42), { name: "AssertionError" });
+  assert.throws(() => findScripts(42), { name: "AssertionError" });
+  assert.throws(() => checkSkills(42, "uv"), { name: "AssertionError" });
+  assert.throws(() => report("no rows"), { name: "AssertionError" });
 });
 
 test("the check resolves offline and never installs", () => {
