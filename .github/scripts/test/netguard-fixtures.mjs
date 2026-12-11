@@ -119,4 +119,30 @@ const main = async () => {
 main().catch((err) => { process.stderr.write(String(err) + "\\n"); process.exit(1); });
 `;
 
-export { runFixture, PUBLIC_DIAL_FIXTURE, LOOPBACK_FIXTURE };
+const HOST_FORM_FIXTURE = `
+"use strict";
+const net = require("node:net");
+const lines = [];
+const attempt = (label, fn) => {
+  try {
+    const sock = fn();
+    if (sock && typeof sock.on === "function") { sock.on("error", () => {}); sock.destroy(); }
+    lines.push(label + " ALLOWED");
+  } catch (err) { lines.push(label + " " + (err.code ?? "NO-CODE")); }
+};
+const fetchAttempt = (label, href) => {
+  try { fetch(href).catch(() => {}); lines.push(label + " ALLOWED"); }
+  catch (err) { lines.push(label + " " + (err.code ?? "NO-CODE")); }
+};
+attempt("ipv6-public-raw", () => net.connect({ host: "2001:db8::1", port: 9 }));
+attempt("ipv6-public-bracketed", () => net.connect({ host: "[2001:db8::1]", port: 9 }));
+attempt("name-public-trailing-dots", () => net.connect({ host: "example.com...", port: 9 }));
+attempt("ipv6-loopback-raw", () => net.connect({ host: "::1", port: 9 }));
+attempt("name-loopback-trailing-dots", () => net.connect({ host: "localhost...", port: 9 }));
+attempt("name-loopback-upper", () => net.connect({ host: "LOCALHOST", port: 9 }));
+fetchAttempt("fetch-public-bracketed-ipv6", "http://[2001:db8::1]/");
+fetchAttempt("fetch-loopback-bracketed-ipv6", "http://[::1]:9/");
+process.stdout.write(lines.join("\\n") + "\\n");
+`;
+
+export { runFixture, PUBLIC_DIAL_FIXTURE, LOOPBACK_FIXTURE, HOST_FORM_FIXTURE };
