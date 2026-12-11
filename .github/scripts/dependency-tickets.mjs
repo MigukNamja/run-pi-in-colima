@@ -1,6 +1,11 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { json, run } from "./dependency-io.mjs";
 
 const MARKER = "dependency-check:";
+const SURFACE = JSON.parse(readFileSync(join(import.meta.dirname, "dependency-surface.json"), "utf8"));
+const AGENT_LABEL = "ready-for-agent";
+const HUMAN_LABEL = "ready-for-human";
 
 const markerLine = (name) => `${MARKER} ${name}`;
 
@@ -48,9 +53,15 @@ function closeCurrent(opts, root, repo, row, read, ticket) {
   return write(opts, root, ["issue", "close", "-R", repo, String(ticket.number), "--reason", "completed", "--comment", `Closed by the dependency check: \`${row.name}\` reads current at \`${read.version}\`.`]) ? "closed" : "refused";
 }
 
+export function labelFor(row, surface) {
+  const paths = new Set([...(surface.paths ?? []), ...(surface.manifests ?? [])].map((entry) => entry?.path).filter(Boolean));
+  return row.pinPath && paths.size > 0 && !paths.has(row.pinPath) ? AGENT_LABEL : HUMAN_LABEL;
+}
+
 function syncNewTicket(opts, root, repo, row, read, body) {
-  if (opts.dryRun) { console.log(`dependency-check: would file a ticket for ${row.name} — pinned ${row.pin}, latest ${read.version}`); return "kept"; }
-  return write(opts, root, ["issue", "create", "-R", repo, "--title", `A pinned dependency is behind: ${row.name}`, "--label", "ready-for-agent", "--body", body]) ? "filed" : "refused";
+  const label = labelFor(row, SURFACE);
+  if (opts.dryRun) { console.log(`dependency-check: would file a ${label} ticket for ${row.name} — pinned ${row.pin}, latest ${read.version}`); return "kept"; }
+  return write(opts, root, ["issue", "create", "-R", repo, "--title", `A pinned dependency is behind: ${row.name}`, "--label", label, "--body", body]) ? "filed" : "refused";
 }
 
 function syncReopenedTicket(opts, root, repo, row, ticket) {

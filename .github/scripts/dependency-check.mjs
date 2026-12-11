@@ -52,6 +52,8 @@ import { json, run } from "./dependency-io.mjs";
 import { standingTickets, syncTicket } from "./dependency-tickets.mjs";
 
 const TOOL_FIELDS = 10;
+const TOOLS_LIST = "vito/cezar/lib/tools.list";
+const NPM_LOCK = "package-lock.json";
 const DEFAULTS = { dryRun: false, root: null, repo: null, gh: "gh", npm: "npm", soakHours: 24 };
 const UNCHECKED_REASONS = { repowise: "its pin is a PyPI version and PyPI is unreachable from the sandbox by design (#1403)" };
 const UNCHECKED_FALLBACK = "a custom row whose pin lives outside the manifest, so no read here can judge it";
@@ -132,7 +134,7 @@ function toolRow(f) {
   const [name, kind, version, , repo] = f;
   if (kind === "release" || kind === "binary") {
     if (repo === "-") throw new Error(`the ${name} row carries no release repo`);
-    return { name, kind: "gh-release", pin: version, repo };
+    return { name, kind: "gh-release", pin: version, repo, pinPath: TOOLS_LIST };
   }
   if (kind === "custom") return { name, kind: "unchecked", reason: UNCHECKED_REASONS[name] ?? UNCHECKED_FALLBACK };
   if (kind === "apt") return null;
@@ -156,14 +158,14 @@ function npmRows(pkg, lock) {
   return Object.entries(declared).map(([name, range]) => {
     const pin = lock?.packages?.[`node_modules/${name}`]?.version ?? "";
     return pin
-      ? { name, kind: "npm-latest", pin, constraint: String(range) }
+      ? { name, kind: "npm-latest", pin, constraint: String(range), pinPath: NPM_LOCK }
       : { name, kind: "unchecked", reason: "package-lock.json carries no entry for it" };
   });
 }
 
 export function manifest({ root }) {
   const read = (p) => JSON.parse(readFileSync(join(root, p), "utf8"));
-  return [...toolRows(readFileSync(join(root, "vito/cezar/lib/tools.list"), "utf8")), ...npmRows(read("package.json"), read("package-lock.json"))];
+  return [...toolRows(readFileSync(join(root, TOOLS_LIST), "utf8")), ...npmRows(read("package.json"), read(NPM_LOCK))];
 }
 
 export function withNpmCache(env, body) {
