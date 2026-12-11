@@ -417,3 +417,28 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1864: writeWeb renders the --web pair into the cockpit home — web-search.json and
+# extensions/pi-web-access.js — and applyWeb calls it for a --web start, clearWeb removes both for
+# any other. A throw between the two files leaves one of the pair, and nothing acts on the half:
+# startMain takes the start lock (acquireStartLock) before it reaches startCockpit, so no re-render
+# runs under a cockpit that has that home up; the throw reaches the user from launchContainer
+# before a container is created; and the next start renders both again or clears both. Settled for
+# this one file; the rest of the tree keeps the rule on.
+[paths."vito/cezar-launch/src/cezarlaunch/cezarlaunch-web.mjs"]
+disable = ["partial-failure"]
+
+# #1864: the three fixture planters a cezar-launch suite runs before the child it exercises —
+# refuse writes the push refusal and the pre-push hook into the mkdtemp ship tree repo() makes,
+# withTailscale writes the tailscale stub and its two state files, and plant writes the sweep's stub
+# container and network lists into the root fixture() makes and its cleanup removes. A throw partway
+# leaves a half-planted root no test reads: the plant call is what threw, so the test has already
+# failed on it. Settled for these three files; the rest of the tree keeps the rule on.
+[paths."vito/cezar-launch/test/afkshippush.test.mjs"]
+disable = ["partial-failure"]
+
+[paths."vito/cezar-launch/test/cezar/cezar-sweep.test.mjs"]
+disable = ["partial-failure"]
+
+[paths."vito/cezar-launch/test/cezar/cezar-tailnet.test.mjs"]
+disable = ["partial-failure"]

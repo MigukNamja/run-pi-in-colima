@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import crypto from "node:crypto";
 import { takeCommits, bundleArgs, fetchArgs, TAKE_NAMESPACE } from "../../src/cezarlaunch/cezarlaunch-take.mjs";
 import { cpTree } from "../../../../harness/lib/cptree.mjs";
 
@@ -72,6 +73,13 @@ test("a missing clone is refused", () => {
   assert.throws(() => takeCommits({ ...r, home: path.join(r.root, "nohome"), tag: "t", fs }), /no agent clone/);
 });
 
+test("a container that wrote no bundle is refused naming the rerun, and fetches nothing", () => {
+  const r = rig();
+  const before = run(["for-each-ref", TAKE_NAMESPACE], r.repo);
+  assert.throws(() => takeCommits({ ...r, docker: () => "", tag: "t", fs }), (e) => /the container produced no bundle: .*take\.bundle is missing/.test(e.message) && /rerun launch\.sh take/.test(e.message));
+  assert.equal(run(["for-each-ref", TAKE_NAMESPACE], r.repo), before);
+});
+
 test("a directory holding a hooked repo in place of the bundle is refused and never fetched", () => {
   const r = rig();
   const docker = (args) => {
@@ -97,6 +105,16 @@ test("a symlink to a repo or to a non-bundle file in place of the bundle is refu
     return "";
   };
   assert.throws(() => takeCommits({ ...r, docker: plain, tag: "t", fs }), /not a git bundle/);
+});
+
+test("a bundle larger than the copy chunk is copied whole", () => {
+  const r = rig();
+  fs.writeFileSync(path.join(r.clone, "big"), crypto.randomBytes(2 * 1024 * 1024 + 7));
+  run(["add", "."], r.clone);
+  run(["commit", "-qm", "big"], r.clone);
+  takeCommits({ ...r, tag: "img:1", fs });
+  const blob = `${TAKE_NAMESPACE}/heads/main:big`;
+  assert.equal(run(["rev-parse", "HEAD:big"], r.clone).trim(), run(["rev-parse", blob], r.repo).trim());
 });
 
 test("the user's own branches and tags are left untouched by the take", () => {
