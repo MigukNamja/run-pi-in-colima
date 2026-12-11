@@ -417,3 +417,42 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1894: the herdr extension's three findings are settled here rather than in code, because the file
+# is a repo-owned fork whose review gate
+# (herdr/test/herdrbroker/herdrbroker-forkgate.test.mjs) holds the diff against the official
+# integration to transport-only, and pins the pi event wiring, the fork seq scale and the two-strike
+# dial as unchanged.
+# drainStateQueue's "steps" are independent state reports, not one unit of work: each queued state
+# carries its own seq, a failed send raises the channel marker and the loop goes on, and the pane
+# ends up holding the last report that landed — there is no half-applied write to roll back.
+# flipMarkerOnSuccess reads and clears the module-level markerDead with no await between the two, in
+# single-threaded JS, so nothing can move between its check and its action.
+# sendRequest's retry re-sends the one frame sendState already built — same id, same seq, same state
+# — after settleDial destroyed the first socket, so a late first delivery and the retry carry the
+# same report and applying it twice changes nothing.
+# Settled for this one file; the rest of the tree keeps the rules on.
+[paths.".sandcastle/.pi/extensions/herdr-agent-state.ts"]
+disable = ["partial-failure", "check-then-act", "non-idempotent-retry"]
+
+# #1894: truncateIfNeeded is the best-effort end of a size-capped telemetry log — the whole body sits
+# in a swallow-all catch, nothing in the tree parses advisor-outcomes.jsonl back, and a truncation
+# that races a concurrent append costs that append's one line, not a decision. Settled for this one
+# file; the rest of the tree keeps the rule on.
+[paths.".sandcastle/.pi/extensions/advisor/outcomes.ts"]
+disable = ["check-then-act"]
+
+# #1894: makeDefaultModel is one Executor pick written to the user's own settings.json by a
+# single-user CLI: the read's failure path returns undefined instead of writing, so an unreadable
+# settings.json is never overwritten, and closing the read-modify-write race means a lock across pi
+# processes, which is a different change from the one this finding names. Settled for this one file;
+# the rest of the tree keeps the rule on.
+[paths.".sandcastle/.pi/extensions/advisor/session.ts"]
+disable = ["check-then-act"]
+
+# #1894: loadSkillFromRoot resolves the realpath and tests it against the root's realpath on the line
+# before it reads it, and the root is the invoking user's own skills directory — a swap between the
+# check and the read needs write access there, which already allows writing any skill file.
+# Settled for this one file; the rest of the tree keeps the rule on.
+[paths.".sandcastle/.pi/extensions/skill-tool.ts"]
+disable = ["check-then-act"]
