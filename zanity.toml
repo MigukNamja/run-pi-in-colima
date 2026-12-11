@@ -24,10 +24,11 @@
 # and exit 0. Only a human-written .zanity-confirmed.json entry, or a removal the model could not
 # verify, ever stops a line.
 #
-# #1478 measured what a whole-tree --infer run costs, and it is unreachable rather than merely
-# unmeasured: days at the observed 58s per function, aborting at the first unit whose packed
-# request exceeds the server's 16384-token budget. No baseline can exist, so #1760 keeps --infer
-# off and names --semantic the nightly instead: 176 findings, Jaccard 1.000 across two cold
+# #1478 measured what a whole-tree --infer run costs: 58s per function, aborting at the first
+# unit past the server's 16384-token budget, and #1760 kept --infer off the nightly on that
+# reading. #1844 reached the same run once the rules are chunked to a curated 39, putting the
+# ceiling on the catalogue rather than the file, though this config asks at the default width
+# still. #1760 names --semantic the nightly instead: 176 findings, Jaccard 1.000 across two cold
 # whole-tree runs and an exact warm replay, 77s cold and 8s warm.
 [infer]
 # enabled = true                 # DO NOT UNCOMMENT: this makes *every* zanity check ask the model,
