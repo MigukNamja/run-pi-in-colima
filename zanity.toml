@@ -417,3 +417,49 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1886: two subjects in this suite, settled together. seedDeclaredSet builds the human-only fixture
+# #816 drives — two mkdirSync, the declared-path manifest, the Dockerfile template it names, and one
+# git add -f with its commit — and every byte lands inside the mkdtemp root fixture() makes through
+# harness/lib/tmpsweep.mjs, which the test removes in its finally; h.git asserts the exit status with
+# the command's stderr, so a half-built tree throws out of its own test instead of reaching an
+# assertion. The run at :131 is the session double for "a ticket relabeled after a failed session":
+# it relabels #1 needs-info and then throws "session exploded", the suite family's standing name for
+# an injected session fault (escalate's and exitfunnel's doubles carry the same text), and what the
+# suite pins is the fault's consequence — calls === 1, failed === 0, the skip line naming the labels
+# now. The three error rules judge text meant for an operator; a double's message names the fault it
+# injects. Settled for this one file; the rest of the tree keeps the rules on.
+[paths."afk-run/test/afkqueue/afkqueue-labelgate.test.mjs"]
+disable = ["partial-failure", "misleading-error", "vague-error", "unconstructive-error"]
+
+# #1886: run at :41 is the session double for #581's budget-after-a-failure pin: it records the
+# prompt, advances the test's own fake clock 61 s past the one-minute budget, and throws "model
+# exploded" — the standing name for an injected model fault, the text afkqueue-fakes.mjs's
+# ERRORED_SESSION and afkqueue-rejected both carry. The clock advance is not an open retry hazard:
+# assert.equal(prompts.length, 1) is precisely the assertion that the queued retry never spends a
+# session, and the suite reads no operator text off the throw — it pins the budget stop line. Settled
+# for this one file; the rest of the tree keeps the rules on.
+[paths."afk-run/test/afkqueue/afkqueue-maxminutes.test.mjs"]
+disable = ["misleading-error", "unconstructive-error", "non-idempotent-retry"]
+
+# #1886: seeded and the inline both at :73 are fixture builders. seeded tracks the fixture's
+# .gitignore with one git add and one commit; both makes the two commits #712's stacked-ticket pin
+# needs, the prior #700 one and the #712 hotspot one. Every write lands inside the mkdtemp root
+# fixture() makes and all four tests that call seeded remove it in a finally; h.git asserts the exit
+# status with the command's stderr, so a half-built tree throws out of its own test. Settled for this
+# one file; the rest of the tree keeps the rule on.
+[paths."afk-run/test/afkqueue/afkqueue-parkbudget.test.mjs"]
+disable = ["partial-failure"]
+
+# #1886: seeded is the same fixture builder as parkbudget's — one git add and one commit tracking the
+# fixture's .gitignore — inside the mkdtemp root fixture() makes, which all six of this suite's tests
+# remove in a finally. A half-built tree throws out of its own test through h.git's exit-status
+# assert. Settled for this one file; the rest of the tree keeps the rule on.
+[paths."afk-run/test/afkqueue/afkqueue-parked.test.mjs"]
+disable = ["partial-failure"]
+
+# #1886: seeded is the same fixture builder again — one git add and one commit tracking the fixture's
+# .gitignore — inside the mkdtemp root fixture() makes, which all four of this suite's tests remove in
+# a finally. Settled for this one file; the rest of the tree keeps the rule on.
+[paths."afk-run/test/afkqueue/afkqueue-parkedland.test.mjs"]
+disable = ["partial-failure"]
