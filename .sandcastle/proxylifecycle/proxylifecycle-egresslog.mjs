@@ -68,12 +68,12 @@ function membershipOf(runDocker, container) {
 
 export function assertEgressMembership(runDocker, container, expected) {
   assert(expected.length > 0, `membership is judged against at least one network, got ${expected.length}`);
+  assert(expected.every((name) => typeof name === "string" && name.length > 0 && !/\s/.test(name)), `every network the sidecar is judged against is one whitespace-free name, got ${JSON.stringify(expected)}`);
   const got = membershipOf(runDocker, container);
   const want = [...expected].sort();
   if (got.join(" ") !== want.join(" ")) {
     throw new ProxyConfigError(`the egress logging proxy ${container} is on networks [${got.join(", ")}], expected exactly [${want.join(", ")}] — it is the one door out of the internal run network`);
   }
-  assert(got.join(" ") === want.join(" "), "a surviving sidecar sits on exactly the networks it was given");
 }
 
 export async function startEgressSidecar(runDocker, { network, runId, started, image, logDir, maxBytes, keep }) {
