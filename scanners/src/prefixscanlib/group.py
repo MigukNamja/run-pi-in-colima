@@ -12,7 +12,7 @@ def tokens_of(name):
 
 def candidate_prefixes(names):
     names = list(names)
-    assert all(isinstance(name, str) for name in names), f"the {len(names)} candidates are all names and one of them is not"
+    assert all(isinstance(name, str) for name in names), f"every candidate is a name, got {next(name for name in names if not isinstance(name, str))!r} — the names arrive from list_dir()'s os.listdir"
     counts = {}
     for name in names:
         parts = tokens_of(name)
@@ -35,13 +35,13 @@ def best_prefix(names, floor):
     ranked.sort()
     prefix = ranked[0][1]
     hits = counts[prefix]
-    assert len(hits) >= MIN_FILES, f"the winning prefix {prefix!r} carries at least {MIN_FILES} names and carries {len(hits)}"
+    assert len(hits) >= MIN_FILES, f"the winning prefix {prefix!r} must hold at least {MIN_FILES} names to be ranked and holds {len(hits)} — ranked admits only prefixes at MIN_FILES"
     return prefix, sorted(hits)
 
 
 def group_names(names, floor=None):
     names = list(names)
-    assert all(isinstance(name, str) for name in names), f"the {len(names)} names are all text and one of them is not"
+    assert all(isinstance(name, str) for name in names), f"every name is text, got {next(name for name in names if not isinstance(name, str))!r} — the names arrive from list_dir()'s os.listdir"
     remaining = sorted(name for name in names if not name.startswith(".") and "-" in name)
     groups = []
     while len(remaining) >= MIN_FILES:
