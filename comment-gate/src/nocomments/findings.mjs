@@ -8,6 +8,8 @@
  * whole-file path inventory.
  */
 
+import assert from "node:assert/strict";
+import { isAbsolute } from "node:path";
 import { resolveLang } from "./lang.mjs";
 import { git, inRanges } from "./git.mjs";
 import { bannedSpans, bannedSpansFrom } from "./scan.mjs";
@@ -16,6 +18,7 @@ import { clip, normText } from "./spans.mjs";
 import { allowlistFilter } from "./allowlist.mjs";
 
 export function collectFindings(entries) {
+  assert(Array.isArray(entries), `the entries to scan are a list, got ${typeof entries}`);
   const contentByFile = new Map();
   const pySpans = pySpansByFile(entries);
   const findings = [];
@@ -27,14 +30,23 @@ export function collectFindings(entries) {
     const spans = entrySpans(path, content, lang, pySpans);
     for (const span of spans) {
       if (ranges && !inRanges(ranges, span.line)) continue;
-      const fullText = content.slice(span.start, span.end);
-      findings.push({ file: path, line: span.line, text: clip(fullText), normLen: normText(fullText).length });
+      findings.push(bannedRow(path, content, span));
     }
   }
-  return allowlistFilter(findings, contentByFile);
+  const kept = allowlistFilter(findings, contentByFile);
+  assert(Array.isArray(kept), `the allowlist keeps a list of findings, got ${typeof kept}`);
+  return kept;
+}
+
+function bannedRow(path, content, span) {
+  assert(Number.isInteger(span.start) && span.start >= 0, `the span starts at an offset into the content, start is ${span.start}`);
+  assert(Number.isInteger(span.end) && span.end >= span.start, `the span ends at or after where it starts, end is ${span.end} of start ${span.start}`);
+  const fullText = content.slice(span.start, span.end);
+  return { file: path, line: span.line, text: clip(fullText), normLen: normText(fullText).length };
 }
 
 function pySpansByFile(entries) {
+  assert(Array.isArray(entries), `the entries to scan are a list, got ${typeof entries}`);
   const pyEntries = entries.filter((entry) => resolveLang(entry.path) === "py");
   if (pyEntries.length === 0) return new Map();
   let results;
@@ -43,15 +55,21 @@ function pySpansByFile(entries) {
   } catch (err) {
     results = pyEntries.map(() => ({ error: err.message }));
   }
-  return new Map(pyEntries.map((entry, i) => [entry.path, bannedResult(results[i])]));
+  assert(results.length === pyEntries.length, `the batch answers one result per file asked for, ${results.length} for ${pyEntries.length}`);
+  const byPath = new Map(pyEntries.map((entry, i) => [entry.path, bannedResult(results[i])]));
+  return byPath;
 }
 
 function bannedResult(result) {
+  assert(result !== null && typeof result === "object", `the probe answers a result object per file, got ${typeof result}`);
   if (result.error) return result;
+  assert(Array.isArray(result.spans), `a result without an error carries a list of spans, got ${typeof result.spans}`);
   return { spans: bannedSpansFrom(result.spans) };
 }
 
 function entrySpans(path, content, lang, pySpans) {
+  assert(typeof path === "string" && path !== "", `the entry names the file its spans belong to, path is ${JSON.stringify(path)}`);
+  assert(typeof lang === "string" && lang !== "", `the entry's language resolved before its spans were asked for, lang is ${JSON.stringify(lang)}`);
   try {
     if (lang === "py") {
       const got = pySpans.get(path);
@@ -65,10 +83,12 @@ function entrySpans(path, content, lang, pySpans) {
 }
 
 export function trackedInScope(root) {
-  const r = git(["ls-files", "-z"]);
+  assert(typeof root === "string" && isAbsolute(root), `the tree is named by absolute path, because -C resolves a relative root against the caller's cwd, root is ${JSON.stringify(root)}`);
+  const r = git(["-C", root, "ls-files", "-z"]);
   if (r.status !== 0) throw new Error(`git ls-files failed: ${r.stderr.trim()}`);
-  return r.stdout
-    .toString("utf8")
+  const listing = r.stdout.toString("utf8");
+  assert(listing === "" || listing.endsWith("\0"), `a -z listing is NUL-separated, so splitting on NUL costs no path; this one ends ${JSON.stringify(listing.slice(-1))}`);
+  return listing
     .split("\0")
     .filter((p) => p !== "" && resolveLang(p) !== null);
 }
