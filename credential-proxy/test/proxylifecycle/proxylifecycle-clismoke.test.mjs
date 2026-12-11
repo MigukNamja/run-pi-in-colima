@@ -124,3 +124,11 @@ test("CLI smoke: a listener that never answered 2xx reads FAIL and takes the ban
 test("CLI smoke: each failing probe's captured output is printed under its url", async () => {
   await assertFailingProbesDumpTheirOutput(smokeFixture());
 });
+test("CLI smoke: a failing probe carrying non-text output is refused by the output it carried", async () => {
+  const fx = smokeFixture();
+  await assert.rejects(
+    () => fx.runSmoke({ ok: false, degraded: false, cert: fx.cert, probes: [fx.probe("splash", 8083, { ok: false, output: 404 })] }),
+    /carries captured output as text \(got number\)/,
+    "the dump refuses a probe whose captured output is not text, naming what it carried",
+  );
+});
