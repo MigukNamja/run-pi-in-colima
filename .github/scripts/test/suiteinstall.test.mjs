@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { cleanFixtureEnv } from "../suiteclone.mjs";
@@ -31,8 +31,15 @@ function fixtureRepo(deps, populated) {
   return dir;
 }
 
-function spawnTestParallel(dir) {
-  return spawnSync(process.execPath, [TEST_PARALLEL, join(dir, "*.test.mjs")], {
+function stubProvisioner(dir, deps, body) {
+  mkdirSync(join(dir, "bin", "lib"), { recursive: true });
+  const fill = deps.map((d) => `mkdir -p "node_modules/${d}"; printf '{"name":"${d}","version":"1.0.0"}' > "node_modules/${d}/package.json";`).join(" ");
+  const script = body ?? `printf 'worktreeprovision: node_modules copied from /main.\\n'; ${fill}`;
+  writeFileSync(join(dir, "bin", "lib", "worktreeprovision.sh"), `#!/usr/bin/env bash\nset -euo pipefail\n${script}\n`);
+}
+
+function spawnTestParallel(dir, args = [join(dir, "*.test.mjs")]) {
+  return spawnSync(process.execPath, [TEST_PARALLEL, ...args], {
     cwd: dir,
     encoding: "utf8",
     timeout: spawnBackstopMs(),
@@ -85,6 +92,60 @@ test("test-parallel refuses up front when the install is partially populated", (
     assert.match(r.stderr, /1 of 2 direct dependencies do not resolve \(dep-b/);
     assert.match(r.stderr, /bash bin\/lib\/worktreeprovision\.sh/);
     assert.doesNotMatch(r.stdout, /# tests/, "no test may run against a partial install");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("test-parallel provisions a gapped tree on demand, then runs the suite", () => {
+  const dir = fixtureRepo(["dep-a", "dep-b"], []);
+  try {
+    stubProvisioner(dir, ["dep-a", "dep-b"]);
+    const r = spawnTestParallel(dir);
+    assert.equal(r.status, 0, `expected the suite to run after provisioning, got ${r.status}: ${r.stdout}${r.stderr}`);
+    assert.doesNotMatch(r.stderr, /refusing to run/);
+    assert.match(r.stdout, /^# tests 1$/m);
+    assert.match(r.stderr, /worktreeprovision: node_modules copied/, "the provisioner's chatter is rerouted off stdout");
+    assert.doesNotMatch(r.stdout, /worktreeprovision: node_modules copied/, "the TAP stream stays clean for whatever parses it");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a provisioner that cannot fill the gap leaves the refusal standing", () => {
+  const dir = fixtureRepo(["dep-a", "dep-b"], []);
+  try {
+    stubProvisioner(dir, [], "exit 1");
+    const r = spawnTestParallel(dir);
+    assert.equal(r.status, 1, `expected refusal exit 1, got ${r.status}: ${r.stdout}${r.stderr}`);
+    assert.match(r.stderr, /refusing to run — node_modules is absent/);
+    assert.doesNotMatch(r.stdout, /# tests/, "no test may run against an unfilled install");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a rejected invocation never reaches the provisioner", () => {
+  const dir = fixtureRepo(["dep-a", "dep-b"], []);
+  try {
+    stubProvisioner(dir, ["dep-a", "dep-b"]);
+    const r = spawnTestParallel(dir, ["guards/prompt*.test.mjs"]);
+    assert.equal(r.status, 1, `expected the glob refusal, got ${r.status}: ${r.stdout}${r.stderr}`);
+    assert.match(r.stderr, /is not a <dir>\/\*\*\/\*\.test\.mjs glob/);
+    assert.equal(existsSync(join(dir, "node_modules")), false, "a rejected invocation must not provision the tree");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a partial install does not invoke a provisioner that cannot fix it", () => {
+  const dir = fixtureRepo(["dep-a", "dep-b"], ["dep-a"]);
+  try {
+    stubProvisioner(dir, ["dep-a", "dep-b"], "printf ran > provisioned.marker");
+    const r = spawnTestParallel(dir);
+    assert.equal(r.status, 1, `expected refusal exit 1, got ${r.status}: ${r.stdout}${r.stderr}`);
+    assert.match(r.stderr, /refusing to run — node_modules is incomplete/);
+    assert.equal(existsSync(join(dir, "provisioned.marker")), false, "the provisioner leaves an existing node_modules alone, so it must not run");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

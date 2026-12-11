@@ -1,7 +1,9 @@
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const PROVISION = "bash bin/lib/worktreeprovision.sh";
+const PROVISION_SCRIPT = "bin/lib/worktreeprovision.sh";
+const PROVISION = `bash ${PROVISION_SCRIPT}`;
 
 export function directDependencies(root) {
   let pkg;
@@ -15,6 +17,13 @@ export function directDependencies(root) {
 
 export function installGaps(root) {
   return directDependencies(root).filter((dep) => !existsSync(join(root, "node_modules", dep, "package.json")));
+}
+
+export function provisionInstall(root) {
+  if (existsSync(join(root, "node_modules"))) return false;
+  if (!existsSync(join(root, PROVISION_SCRIPT))) return false;
+  const stdio = ["ignore", process.stderr.fd, process.stderr.fd];
+  return spawnSync("bash", [PROVISION_SCRIPT], { cwd: root, stdio }).status === 0;
 }
 
 export function installRefusal(root) {
