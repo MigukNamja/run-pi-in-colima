@@ -33,6 +33,14 @@ test("the longest prefix that still holds five wins and the leftovers regroup", 
   assert.ok(got[0].files.every((f) => !f.startsWith("herdr-broker-")));
 });
 
+test("a tail below the floor after the last group is reported as nothing", () => {
+  const root = tree({ ...files("src", "herdr-broker", 5), ...files("src", "herdr-x", 5), ...files("src", "tail", 2) });
+  base(root, []);
+  const got = found(check(root));
+  assert.deepEqual(got.map((v) => [v.prefix, v.files.length]).sort(), [["herdr-broker", 5], ["herdr-x", 5]]);
+  assert.ok(got.every((v) => v.files.every((f) => !f.startsWith("tail-"))));
+});
+
 test("a partial token never forms a prefix", () => {
   const root = tree(Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`src/afk${"abcdef"[i]}-x.mjs`, ""])));
   base(root, []);
