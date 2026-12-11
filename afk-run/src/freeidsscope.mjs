@@ -32,7 +32,7 @@ class Scope {
 }
 
 const isNode = (v) => {
-  assert(v === null || typeof v !== "object" || !("type" in v) || typeof v.type === "string", `the walker reads a type tag of ${typeof v?.type} off ${typeof v} — a node's tag is a string`);
+  assert(v === null || typeof v !== "object" || !("type" in v) || typeof v.type === "string", `isNode reads a type tag of ${typeof v?.type} off ${typeof v}, not a node's — freeIdentifiers walks the Program parseModule returned, and every node in it carries a string tag`);
   const tagged = v !== null && typeof v === "object" && typeof v.type === "string";
   assert(typeof tagged === "boolean", `children filters on ${typeof tagged}, got from a ${typeof v} — a node test answers a boolean`);
   return tagged;
@@ -74,7 +74,7 @@ function unwrapExport(statement) {
 function namedDeclaration(d) {
   assert(typeof d?.type === "string", `namedDeclaration names a ${typeof d?.type}, not a declaration — a declaration carries a type tag`);
   const named = d.type === "ClassDeclaration" || FUNCTIONS.has(d.type);
-  assert(!named || d.id === null || typeof d.id === "object", `the ${d.type} namedDeclaration reads carries an id of ${typeof d.id} — a class or function declaration binds an identifier`);
+  assert(!named || d.id === null || typeof d.id === "object", `namedDeclaration reads an id of ${typeof d.id} off the ${d.type} — the name a class or function declaration binds is an Identifier node or null, never a string`);
   return named && d.id ? [d.id.name] : [];
 }
 
@@ -226,8 +226,8 @@ function visitExport(n, s, c) {
 }
 
 const startLine = ({ start }) => {
-  assert(typeof start?.line === "number", `a free identifier is reported at line ${typeof start?.line}, not a number — the parser records locations`);
-  assert(Number.isInteger(start?.line) && start.line > 0, `a free identifier is reported at line ${start?.line} — a line number is a positive integer`);
+  assert(typeof start?.line === "number", `startLine reads a location's start of ${typeof start?.line}, not a number — visitReference hands it the parser's location for the identifier it reports`);
+  assert(Number.isInteger(start?.line) && start.line > 0, `startLine reports line ${start?.line}, not a positive integer — the parser's location is the only source of the line the report carries`);
   return start.line;
 };
 

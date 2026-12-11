@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { bounded } from "./watchdogproc.mjs";
 
@@ -69,9 +69,8 @@ export function watchdogNote({ evidence, artifactRel = null }) {
 export function appendWatchdogNote({ outboxDir, evidence, artifactRel = null }) {
   if (evidence?.ticket == null) return null;
   const path = join(outboxDir, `${evidence.ticket}.md`);
-  const existing = existsSync(path) ? readFileSync(path, "utf8").trimEnd() : "";
   const note = watchdogNote({ evidence, artifactRel });
-  writeFileSync(path, existing ? `${existing}\n\n${note}\n` : `${note}\n`);
+  appendFileSync(path, `\n${note}\n`);
   return path;
 }
 

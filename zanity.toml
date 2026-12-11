@@ -417,3 +417,29 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1882: captureWatchdog's three writes are independent copies of one observation, not one
+# decision: the artifact JSON, the outbox note section and the in-memory evidence each stand or
+# fall on their own, and each fallible write has its own handler naming what still holds ("the
+# note carries the observation", "the artifact remains"). evidenceFor answers null unless the
+# rejection is the runner's watchdog kill, and nothing reads the artifact back — afkqueue-rejected
+# is its only parser — so a half-written capture loses a copy, never a decision. Settled for this
+# one file; the rest of the tree keeps the rule on.
+[paths."afk-run/src/watchdogcapture.mjs"]
+disable = ["partial-failure"]
+
+# #1882: the two asserted values here are built by the function itself from the transcript line it
+# was handed — `isError: message.isError === true` and a template-literal `text`, and a
+# `startsWith`/`slice`/`replace` chain whose result is a string no longer than the token it came
+# from. No caller, setting or file is the next step for either; the input is a session transcript,
+# not something an operator points at. Settled for this one file; the rest of the tree keeps the
+# rule on.
+[paths."afk-run/src/humanonlydenial.mjs"]
+disable = ["unconstructive-error"]
+
+# #1882: repoWith's commit builds a fixture git repo under tmpdir() that every test removes in its
+# finally, and execFileSync throws, so a half-built fixture fails the test that built it — nothing
+# outlives the test and no other reader exists. Settled for this one file; the rest of the tree
+# keeps the rule on.
+[paths."afk-run/test/afkgit.test.mjs"]
+disable = ["partial-failure"]
