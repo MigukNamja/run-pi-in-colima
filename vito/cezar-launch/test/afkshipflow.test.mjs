@@ -34,9 +34,24 @@ test("a no-change verdict ends in success without a PR, and a refused one goes b
 test("a PR is published between freeids and landed, and a publish failure is classified before it ends", () => {
   has("freeids.pass>publish");
   has("publish.pass>landed");
-  has("publish.fail>pushrepair");
+  has("publish.fail>pushenv");
+  has("pushenv.fail>pushrepair");
   has("pushrepair.fail>unpublished");
   assert.ok(!edges.includes("freeids.pass>landed"));
+});
+
+test("a refused push parks on a human ask the repair budget never reaches", () => {
+  has("pushenv.pass>pushask");
+  has("pushask.approve>pushretry");
+  has("pushretry.repeat>publish");
+  has("pushretry.exhausted>pushblocked");
+  has("pushask.reject>pushblocked");
+  const node = (id) => yaml.split(/^ {2}- id: /m).find((b) => b.startsWith(id + "\n"));
+  assert.match(node("pushask"), /\n {4}type: gate\.human\n/);
+  assert.match(node("pushask"), /\{\{nodes\.pushenv\.output\}\}/, "the ask must carry the reason line the refusal classified");
+  assert.match(node("pushask"), /\{\{nodes\.publish\.output\}\}/, "the ask must carry the refused-push output");
+  assert.match(node("pushretry"), /\n {4}max: [1-9]\d*\n/, "a re-push the human approved must be bounded");
+  assert.match(node("pushblocked"), /\n {4}status: failed\n/);
 });
 
 const PROHIBITION = /\b(never|do not|don'?t|dont|no|avoid|forbid(?:den)?|must not|not allowed)\b/i;
