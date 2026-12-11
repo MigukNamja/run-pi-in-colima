@@ -9,12 +9,13 @@ import { CezarLaunchError } from "./cezarlaunch-shared.mjs";
 
 export const LOCK_NAME = "start.lock";
 export const STALE_DIRS = [".seed-", ".take-"];
+export const LOCK_GRACE_MS = 5000;
 
 export function lockDir({ home }) {
   return join(home, ".cache", "run-pi-in-colima", LOCK_NAME);
 }
 
-export function acquireStartLock({ home, fs = nodeFs, pid = process.pid, alive = (p) => { try { process.kill(p, 0); return true; } catch { return false; } }, log = () => {} }) {
+export function acquireStartLock({ home, fs = nodeFs, pid = process.pid, alive = (p) => { try { process.kill(p, 0); return true; } catch { return false; } }, log = () => {}, now = Date.now() }) {
   const dir = lockDir({ home });
   fs.mkdirSync(dirname(dir), { recursive: true, mode: 0o700 });
   const take = () => {
@@ -26,9 +27,8 @@ export function acquireStartLock({ home, fs = nodeFs, pid = process.pid, alive =
     return take();
   } catch (err) {
     if (err?.code !== "EEXIST") throw new CezarLaunchError(`cannot take the start lock ${dir}: ${err.message}`);
-    let holder = 0;
-    try { holder = Number(fs.readFileSync(join(dir, "pid"), "utf8").trim()); } catch {}
-    if (holder && holder !== pid && alive(holder)) throw new CezarLaunchError(`another vito start is running (pid ${holder}); stop it, or remove ${dir} once you have checked`);
+    const holder = holderPid({ dir, fs });
+    refuseStrangerLock({ dir, fs, holder, pid, alive, now });
     log(`start lock ${dir}: holder pid ${holder || "unknown"} is gone; taking it`);
     fs.rmSync(dir, { recursive: true, force: true });
     try {
@@ -37,6 +37,21 @@ export function acquireStartLock({ home, fs = nodeFs, pid = process.pid, alive =
       throw new CezarLaunchError(`another vito start took the lock ${dir}; retry`);
     }
   }
+}
+
+function holderPid({ dir, fs }) {
+  try { return Number(fs.readFileSync(join(dir, "pid"), "utf8").trim()); } catch { return 0; }
+}
+
+function refuseStrangerLock({ dir, fs, holder, pid, alive, now }) {
+  if (holder && holder !== pid && alive(holder)) throw new CezarLaunchError(`another vito start is running (pid ${holder}); stop it, or remove ${dir} once you have checked`);
+  const ageMs = ageOfLock({ dir, fs, now });
+  if (!holder && ageMs < LOCK_GRACE_MS) throw new CezarLaunchError(`the start lock ${dir} has no holder pid and is only ${Math.round(ageMs / 100) / 10}s old: another vito start is taking it, retry`);
+}
+
+function ageOfLock({ dir, fs, now }) {
+  const stat = fs.statSync(dir, { throwIfNoEntry: false });
+  return stat ? now - stat.mtimeMs : Infinity;
 }
 
 export function sweepWorkDirs({ home, repo, fs = nodeFs, log = () => {} }) {

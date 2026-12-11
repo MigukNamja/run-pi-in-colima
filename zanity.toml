@@ -417,3 +417,35 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1862: acquireStartLock is the directory-lock protocol this launcher has, and both rules ask for
+# what no such lock can give. A holder whose pid is alive refuses a second start; a holder that is
+# gone is taken over; and a lock with no pid file at all, the state a start killed between the
+# mkdir and the pid write leaves, is taken over only once it is older than LOCK_GRACE_MS, so that
+# costs a retry instead of two cockpits on one clone. What the rules ask for instead is one atomic
+# take-and-write, and only flock(2) is that; the launcher uses it nowhere and no offline suite can
+# pin it. sweepWorkDirs removes only the launcher's own `.seed-*`/`.take-*` dirs, each removal
+# independent and idempotent, re-run by `cezar.sh start` before every start. Settled for this one
+# file; the rest of the tree keeps the rules on.
+[paths."vito/cezar-launch/src/cezarlaunch/cezarlaunch-guard.mjs"]
+disable = ["check-then-act", "partial-failure"]
+
+# #1862: five findings here are teardown and refusal paths the code already closes. removeEmptyNetworks,
+# removeQuietly and requestTeardown remove resources by name, each removal independent and already
+# tolerating in-use and not-found, and requestTeardown says what may be left; startPublish's failure is
+# undone by launchContainer's finallys, pinned by "a failure at start still removes the container, the
+# publish network and the proxy"; prunePublish refuses before it has created anything of this run, and
+# the stale publishers it removes are the prune's own purpose; launchContainer's rendered config is
+# staged and renamed whole, and every container it creates is removed by a finally. removeStalePublishers
+# force-removes only a container its own `ps` listing already showed stopped and older than
+# PUBLISH_MIN_AGE_MS, under the start lock. Settled for this one file.
+[paths."vito/cezar-launch/src/cezarlaunch/cezarlaunch-launch.mjs"]
+disable = ["check-then-act", "partial-failure"]
+
+# #1862: clearStaleLeases removes only the owner files whose recorded host is a container id that
+# `docker ps` shows is not running; each slot's removal is independent, so a sweep that stops halfway
+# leaves the rest for the next start, and `cezar.sh start` clears before every start. Its `docker ps`
+# snapshot cannot race a second launcher starting a cockpit, because startMain takes acquireStartLock
+# before it calls this. Settled for this one file.
+[paths."vito/cezar-launch/src/cezarlaunch/cezarlaunch-lease.mjs"]
+disable = ["check-then-act", "partial-failure"]
