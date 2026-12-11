@@ -6,6 +6,7 @@
  * one-list lesson).
  */
 
+import assert from "node:assert/strict";
 import { basename } from "node:path";
 
 export const LANG_BY_EXT = new Map([
@@ -33,44 +34,64 @@ export const EXCLUDED_SUFFIXES = new Set([
 
 export const EXCLUDED_BASENAME = [/^\.env($|[./])/, /^\.gitignore$/, /^\.dockerignore$/, /^\.DS_Store$/];
 
+const PROBE_BYTES = 8192;
+const TPL_SUFFIX_RE = /(?:\.tpl)+$/;
+const LANGUAGES = new Set(LANG_BY_EXT.values());
+
 export function looksBinary(buf) {
-  const probe = buf.subarray(0, 8192);
+  assert(buf instanceof Uint8Array, `looksBinary probes the bytes its reader produced, got ${typeof buf} — both entry readers hand it Buffer.from(content, "utf8")`);
+  const probe = buf.subarray(0, PROBE_BYTES);
+  assert(probe.length <= buf.length, `looksBinary read ${probe.length} of the ${buf.length} bytes its reader produced`);
   return probe.includes(0);
 }
 
 export function resolveLang(relPath) {
+  assert(typeof relPath === "string", `resolveLang reads the gate's target by path, got ${typeof relPath} — callers hand it git's own path names`);
   const rel = relPath.split("\\").join("/");
   const base = basename(rel);
   if (isExcludedPath(rel, base)) return null;
   if (isExcludedSuffix(base)) return null;
-  return langOfBase(base);
+  const lang = langOfBase(base);
+  assert(lang === null || lang === "dockerfile" || LANGUAGES.has(lang),
+    `resolveLang resolved ${JSON.stringify(relPath)} to ${JSON.stringify(lang)} — a path in scope names a language this module scans`);
+  return lang;
 }
 
 function isExcludedPath(rel, base) {
+  assert(typeof rel === "string", `isExcludedPath weighs the gate's target ${JSON.stringify(rel)} against the excluded trees`);
+  assert(base === basename(rel), `isExcludedPath weighed the base ${JSON.stringify(base)} against the excluded names for a different path, ${JSON.stringify(rel)}`);
   if (matchesExcludedPrefix(rel)) return true;
   return EXCLUDED_BASENAME.some((re) => re.test(base));
 }
 
 function matchesExcludedPrefix(rel) {
+  assert(typeof rel === "string", `matchesExcludedPrefix looks for an excluded tree above ${JSON.stringify(rel)}`);
+  assert(!rel.includes("\\"), `matchesExcludedPrefix looked for the excluded trees under ${JSON.stringify(rel)} with a separator its caller never normalised`);
   return EXCLUDED_PREFIXES.some((p) => rel === p.replace(/\/$/, "") || rel.startsWith(p));
 }
 
 function isExcludedSuffix(base) {
+  assert(typeof base === "string", `isExcludedSuffix reads the target's base name ${JSON.stringify(base)} for an excluded extension`);
+  assert(base === basename(base), `isExcludedSuffix read the excluded extensions off ${JSON.stringify(base)}, which carries a path the base-name lists never see`);
   const dot = base.lastIndexOf(".");
   if (dot <= 0) return false;
   return EXCLUDED_SUFFIXES.has(base.slice(dot).toLowerCase());
 }
 
 function langOfBase(base) {
+  assert(typeof base === "string", `langOfBase names the language of the file ${JSON.stringify(base)}`);
   if (/^Dockerfile/i.test(base)) return "dockerfile";
   const name = stripTplSuffix(base);
   const extDot = name.lastIndexOf(".");
-  if (extDot <= 0) return null;
-  return LANG_BY_EXT.get(name.slice(extDot + 1).toLowerCase()) || null;
+  const ext = extDot <= 0 ? "" : name.slice(extDot + 1).toLowerCase();
+  const lang = LANG_BY_EXT.get(ext) || null;
+  assert(lang === null || LANGUAGES.has(lang), `langOfBase read ${JSON.stringify(base)} as the language ${JSON.stringify(lang)} under the extension ${JSON.stringify(ext)}`);
+  return lang;
 }
 
 function stripTplSuffix(name) {
-  let n = name;
-  while (n.endsWith(".tpl")) n = n.slice(0, -4);
-  return n;
+  assert(typeof name === "string", `stripTplSuffix unwraps the file name ${JSON.stringify(name)} before its extension is read`);
+  const out = name.replace(TPL_SUFFIX_RE, "");
+  assert(!out.endsWith(".tpl"), `stripTplSuffix left a template suffix on ${JSON.stringify(name)} and returned ${JSON.stringify(out)}`);
+  return out;
 }
