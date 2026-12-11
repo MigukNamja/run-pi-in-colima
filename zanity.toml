@@ -417,3 +417,18 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1848: cmdFix's write loop is settled here rather than in code. Each file is a whole unit of work:
+# buildFixed's build errors, the re-scan and fix-verify's parser verdict all refuse that one file
+# with a line on stderr, and only a strip that passed all three reaches writeFileSync, so a refusal
+# leaves that file's bytes untouched — comment-gate/README.md's "verified-equivalent output or the
+# original bytes back" — and the run goes on to name every file it refused before exiting 1. The
+# transaction the rule asks for would undo the verified strips of the files that succeeded to
+# protect the one that failed, trading a corrected tree for an unchanged one. The only caller in the
+# tree, afkslicelib/shipgate.sh's comment-strip post-pass, names a single file; the multi-file reach
+# is `fix --all` from a terminal, where the operator reviews the diff before staging. The edge the
+# rule cannot see is a throw rather than a refusal: it leaves the loop at that file with the stack
+# and the CLI's exit 2, so the files behind it are neither written nor listed — loud, never silent,
+# and a re-run finishes them. Settled for this one file; the rest of the tree keeps the rule on.
+[paths."comment-gate/src/nocomments/commands-fix.mjs"]
+disable = ["partial-failure"]

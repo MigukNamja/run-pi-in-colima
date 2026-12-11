@@ -53,19 +53,19 @@ export function resolveLang(relPath) {
   if (isExcludedSuffix(base)) return null;
   const lang = langOfBase(base);
   assert(lang === null || lang === "dockerfile" || LANGUAGES.has(lang),
-    `resolveLang resolved ${JSON.stringify(relPath)} to ${JSON.stringify(lang)} — a path in scope names a language this module scans`);
+    `resolveLang resolved ${JSON.stringify(relPath)} to ${JSON.stringify(lang)}, a language outside the ones this module scans — LANG_BY_EXT maps that extension to a language LANGUAGES does not carry, so drop the extension or add the language`);
   return lang;
 }
 
 function isExcludedPath(rel, base) {
-  assert(typeof rel === "string", `isExcludedPath weighs the gate's target ${JSON.stringify(rel)} against the excluded trees`);
+  assert(typeof rel === "string", `isExcludedPath was handed ${JSON.stringify(rel)}, not a path string, as the gate's target — resolveLang passes the forward-slash path it normalised`);
   assert(base === basename(rel), `isExcludedPath weighed the base ${JSON.stringify(base)} against the excluded names for a different path, ${JSON.stringify(rel)}`);
   if (matchesExcludedPrefix(rel)) return true;
   return EXCLUDED_BASENAME.some((re) => re.test(base));
 }
 
 function matchesExcludedPrefix(rel) {
-  assert(typeof rel === "string", `matchesExcludedPrefix looks for an excluded tree above ${JSON.stringify(rel)}`);
+  assert(typeof rel === "string", `matchesExcludedPrefix was handed ${JSON.stringify(rel)}, not a path string, to look for an excluded tree above — isExcludedPath passes the path resolveLang normalised`);
   assert(!rel.includes("\\"), `matchesExcludedPrefix looked for the excluded trees under ${JSON.stringify(rel)} with a separator its caller never normalised`);
   return EXCLUDED_PREFIXES.some((p) => rel === p.replace(/\/$/, "") || rel.startsWith(p));
 }
@@ -79,7 +79,7 @@ function isExcludedSuffix(base) {
 }
 
 function langOfBase(base) {
-  assert(typeof base === "string", `langOfBase names the language of the file ${JSON.stringify(base)}`);
+  assert(typeof base === "string", `langOfBase was handed ${JSON.stringify(base)}, not a file-name string, to name the language of — resolveLang passes the base name it read off the path`);
   if (/^Dockerfile/i.test(base)) return "dockerfile";
   const name = stripTplSuffix(base);
   const extDot = name.lastIndexOf(".");
@@ -90,8 +90,8 @@ function langOfBase(base) {
 }
 
 function stripTplSuffix(name) {
-  assert(typeof name === "string", `stripTplSuffix unwraps the file name ${JSON.stringify(name)} before its extension is read`);
+  assert(typeof name === "string", `stripTplSuffix was handed ${JSON.stringify(name)}, not a file-name string, before its extension was read — langOfBase passes the base name it resolved`);
   const out = name.replace(TPL_SUFFIX_RE, "");
-  assert(!out.endsWith(".tpl"), `stripTplSuffix left a template suffix on ${JSON.stringify(name)} and returned ${JSON.stringify(out)}`);
+  assert(!out.endsWith(".tpl"), `stripTplSuffix returned ${JSON.stringify(out)} for ${JSON.stringify(name)}, and it still ends in .tpl although TPL_SUFFIX_RE strips every trailing run of them — the pattern and this check disagree`);
   return out;
 }
