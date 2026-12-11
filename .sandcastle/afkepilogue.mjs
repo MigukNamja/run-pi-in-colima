@@ -10,13 +10,13 @@ function git(args, cwd) {
   try {
     return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   } catch {
-    return "";
+    return null;
   }
 }
 
 export function strandTickets(root, branch = STAGING) {
   const tickets = [];
-  for (const subject of git(["log", "--reverse", "--format=%s", `HEAD..${branch}`], root).split("\n")) {
+  for (const subject of (git(["log", "--reverse", "--format=%s", `HEAD..${branch}`], root) ?? "").split("\n")) {
     const n = Number(subject.match(/^#(\d+):/)?.[1]);
     if (n && !tickets.includes(n)) tickets.push(n);
   }
@@ -49,12 +49,15 @@ export async function postHandoff({ gh, tickets, body, dry = false, out }) {
   return posted;
 }
 
-const worktreePaths = (root) => git(["worktree", "list", "--porcelain"], root).split("\n").filter((l) => l.startsWith("worktree ")).map((l) => l.slice("worktree ".length));
+const worktreePaths = (root) => (git(["worktree", "list", "--porcelain"], root) ?? "").split("\n").filter((l) => l.startsWith("worktree ")).map((l) => l.slice("worktree ".length));
 
-const isDirty = (path) => existsSync(path) && statSync(path).isDirectory() && git(["status", "--porcelain", "--untracked-files=no"], path).trim() !== "";
+const isDirty = (path) => existsSync(path) && statSync(path).isDirectory() && (git(["status", "--porcelain", "--untracked-files=no"], path) ?? "").trim() !== "";
 
 function stashOne(path, session, errOut) {
-  git(["stash", "push", "-m", `pre-${session} stray tracked edits — not this session's ticket`], path);
+  if (git(["stash", "push", "-m", `pre-${session} stray tracked edits — not this session's ticket`], path) === null) {
+    errOut.write(`AFK epilogue: stashing the tracked edits left in ${path} failed — they stay in the tree, and the end-of-run sync refuses a dirty one; stash or commit them by hand before the next launch.\n`);
+    return path;
+  }
   errOut.write(`AFK epilogue: stashed tracked edits left in ${path} (pre-${session}).\n`);
   return path;
 }

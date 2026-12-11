@@ -328,8 +328,18 @@ disable = ["dead-symbol"]
 # entry refusing a run that must not start; and `aside`/`previous` are read before the rename or
 # removal that invalidates them, so they cannot move into the block that uses them. Settled for
 # this one file.
+#
+# #1873: the same file's acquire and release path is settled here for the two --infer rules that
+# read its windows as defects. GLOSSARY's "AFK single-flight lock" entry is this design in words:
+# the mkdir IS the acquire, one rename of the lock dir to a pid-stamped sibling IS the take, the
+# holder identity is re-verified on the TAKEN dir rather than on the path, and every state between
+# two of those steps answers as a refusal instead of as a held lock — a dir whose holder.json
+# cannot be read refuses as "exists but its holder is unreadable", a taken dir a restore could not
+# put back stays at its aside name for staleness to recover, and a second racer loses the mkdir and
+# retries into the refusal. Two racers therefore never both hold it, and a half-take is a refused
+# launch that self-heals after the stale interval, not a lock held by nobody.
 [paths."afk-run/src/afklock.mjs"]
-disable = ["swallowed-error", "process-exit", "wide-scope"]
+disable = ["swallowed-error", "process-exit", "wide-scope", "check-then-act", "partial-failure"]
 
 # #1745: signalpolicy.mjs is kept as byte-identical copies across domains (pinned by the #1410
 # hash test, afk-run/src owns the definition), so ensureStderrSink must carry the same name and
@@ -417,3 +427,39 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1873: revListWithSubjects' only messages are the two asserts that guard its own arguments, and
+# each names the parameter that failed, shows the value it got and says what to pass instead. What
+# reads like the conflation the finding names is not a message at all: gitOut answers null for a
+# range git cannot read and "" for an empty one, and `if (!out) return []` takes both as "no
+# commits" — that is the contract #1645 pinned (afk-run/test/afkgit.test.mjs, "revListWithSubjects
+# answers an empty range and a range git cannot read the same empty list"), and the caller reads the
+# commits, not a reason. Settled for this one file; the rest of the tree keeps the rule on.
+[paths."afk-run/src/afkgit.mjs"]
+disable = ["misleading-error"]
+
+# #1873: the merge-blocked bug is one GitHub issue, and updateMergeBlockedBug's two gh calls write
+# to it in the only order that loses less: the comment is the notification and the body carries the
+# `afk:merge-blocked tip=<sha>` tag that is the dedupe key every later read keys on. A failure
+# between them leaves the previous body intact and one extra comment, the next invocation re-derives
+# everything from the body it reads and posts again, and fileOrUpdateMergeBlockedBug's own catch
+# names the cost ("filing retries on the next invocation while the commits stay stranded"). The
+# check-then-act reading is the same issue: gh has no conditional write to make one atomic, and the
+# writer that could interleave on this host is a second AFK run, which the single-flight lock
+# refuses before the queue starts. Settled for this one file; the rest of the tree keeps the rules on.
+[paths."afk-run/src/afkmergebug.mjs"]
+disable = ["check-then-act", "partial-failure"]
+
+# #1873: the epilogue is the last thing an AFK run does, and its four steps are independent ends of
+# one refusal report, not one unit of work: postHandoff posts a comment per stranded ticket and its
+# caller catches a failure and still writes the marker naming EVERY ticket; stashStrays stashes each
+# dirty worktree on its own line; writeMarker is a mkdir and one write whose absence the report that
+# reads it can see; and runEpilogue keeps the run's exit code on every path through them. What was
+# real here is fixed, not settled: stashOne announced "stashed tracked edits" through a helper that
+# swallowed git's failure, so a refused stash read as done while the tree stayed dirty and the next
+# sync refused it. It now reports the refusal and its repair, pinned by
+# afk-run/test/afkepilogue.test.mjs ("a worktree whose stash git refuses says so"). What remains is
+# the shape the rule reads as half-applied work. Settled for this one file; the rest of the tree
+# keeps the rule on.
+[paths."afk-run/src/afkepilogue.mjs"]
+disable = ["partial-failure"]
