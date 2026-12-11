@@ -417,3 +417,41 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1883: this file's builder now asserts every git step's exit status, the way afkqueue-fixture.mjs's
+# runner already did, so a stage() that fails partway stops the builder loudly instead of quietly
+# leaving the #931 cases reading a fixture missing the commits they ask for. What a failed build
+# leaves behind is a mkdtemp tree the calling test's finally removes, so nothing reads the half of
+# it. Settled for this one file; the rest of the tree keeps the rule on.
+[paths."afk-run/test/afkoutcome-landfailed.test.mjs"]
+disable = ["partial-failure"]
+
+# #1883: strandOwnedByTwo lays two commits on the fixture's staging branch and idle is the runner's
+# own watchdog wording, which isWatchdogKill matches on and afkqueue-retrynote.test.mjs pins; the
+# builders fail loudly partway and leave a mkdtemp tree their caller's finally removes. A reworded
+# message would advise a reader the fixture does not have. Settled for this one file; the rest of
+# the tree keeps the rules on.
+[paths."afk-run/test/afkqueue/afkqueue-attribution.test.mjs"]
+disable = ["partial-failure", "unconstructive-error"]
+
+# #1883: the two findings here are about a string nothing reads. The #885 pin asserts banner pairing
+# and the attempt indices, never the rejection's text, and the double's wording deliberately does
+# not match isWatchdogKill, so the run takes the ordinary rejected path this suite covers rather
+# than the capture path watchdogcapture.test.mjs pins. Settled for this one file; the rest of the
+# tree keeps the rules on.
+[paths."afk-run/test/afkqueue/afkqueue-banners.test.mjs"]
+disable = ["misleading-error", "unconstructive-error"]
+
+# #1883: seedDeclaredSet lays the human-only set the #698 cases deny against through the kit's
+# asserting git runner, and the three run doubles throw the runner's wordings on purpose — this
+# suite asserts the rejected line carries the message verbatim, and each case is about which
+# classification the queue gives that wording, so a reworded message would assert against nothing.
+# Settled for this one file; the rest of the tree keeps the rules on.
+[paths."afk-run/test/afkqueue/afkqueue-blocked.test.mjs"]
+disable = ["partial-failure", "misleading-error", "unconstructive-error"]
+
+# #1883: plantCapture lays the coverage-capture pair a candidate case reads, record after artifact so
+# a half-built capture reads as no capture at all; the tree is the fixture's own mkdtemp, removed by
+# the calling test. Settled for this one file; the rest of the tree keeps the rule on.
+[paths."afk-run/test/afkqueue/afkqueue-candidate.mjs"]
+disable = ["partial-failure"]
