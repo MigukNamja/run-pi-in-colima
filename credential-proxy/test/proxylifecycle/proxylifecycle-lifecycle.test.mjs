@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { startProxyLifecycle } from "../../src/proxylifecycle/proxylifecycle.mjs";
+import { startProxyLifecycle, ghrwConfig, obsidianConfig, GH_RW_TOKEN_NAME } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { MODULE } from "./proxylifecycle-fixture.mjs";
 import { fakeDockerFor, lifeFixture, tarOf } from "./proxylifecycle-lifecycle-cases.mjs";
 import { awaitCond } from "../../../harness/lib/awaitcond.mjs";
@@ -243,3 +243,41 @@ for (const row of HANGUP_ROWS) {
     }
   });
 }
+
+function bothSidecarsDocker(main, tars, calls) {
+  let net = "";
+  return (args) => {
+    calls.push(args);
+    const key = args.join(" ");
+    if (args[0] === "network" && args[1] === "create") net = args[args.length - 1];
+    if (args[0] === "inspect" && key.includes("Networks")) return net;
+    for (const [prefix, cfg] of tars) if (key.includes("haproxy.cfg -") && key.includes(prefix)) return tarOf(cfg);
+    return main(args);
+  };
+}
+
+test("startProxyLifecycle: both optional sidecars start together and come down innermost first", async () => {
+  const f = lifeFixture();
+  try {
+    const RW = "ghfake-readwrite-3333";
+    const OBS = "obsfake-key-4444";
+    writeFileSync(join(f.storeDir, "github-rw.env"), `${GH_RW_TOKEN_NAME}=${RW}\n`, { mode: 0o600 });
+    writeFileSync(join(f.storeDir, "obsidian.env"), `OBSIDIAN_API_KEY=${OBS}\n`, { mode: 0o600 });
+    const tars = [["rpi-ghrw-", ghrwConfig({ [GH_RW_TOKEN_NAME]: RW })], ["rpi-obsidian-", obsidianConfig({ OBSIDIAN_API_KEY: OBS })]];
+    const calls = [];
+    const life = await startProxyLifecycle({ storeDir: f.storeDir, docker: bothSidecarsDocker(fakeDockerFor(f.cfgText), tars, calls), githubRw: true, obsidian: true, noSignalHandlers: true });
+    assert.equal(calls.filter((c) => c[0] === "create").length, 3, "both optional sidecars start beside the run sidecar");
+    const aliases = calls.filter((c) => c[0] === "create").map((c) => c[c.indexOf("--network-alias") + 1]);
+    assert.ok(aliases.includes("ghrwproxy") && aliases.includes("obsidianproxy"), `each optional sidecar keeps its own alias — saw ${aliases.join(", ")}`);
+    assert.ok(life.githubRw && life.obsidian, "the handle carries both optional sidecars");
+    assert.ok(!/ghfake|obsfake/.test(JSON.stringify(life)), "the handle never carries either token");
+    await life.teardown();
+    const removed = calls.filter((c) => c[0] === "rm").map((c) => c[2]);
+    const obsidianAt = removed.findIndex((n) => n.startsWith("rpi-obsidian-"));
+    const rwAt = removed.findIndex((n) => n.startsWith("rpi-ghrw-"));
+    assert.ok(obsidianAt >= 0 && rwAt > obsidianAt, `the obsidian sidecar comes down before the read-write one — saw ${removed.join(", ")}`);
+    assert.ok(calls.some((c) => c[0] === "network" && c[1] === "rm"), "and the run network goes with them");
+  } finally {
+    f.dispose();
+  }
+});

@@ -432,3 +432,18 @@ disable = ["dead-symbol"]
 # Settled for this one file; the rest of the tree keeps the rule on.
 [paths."afk-run/src/diffcovjudge.mjs"]
 disable = ["parameter-file-path"]
+
+# #1670: three findings in this module are settled here rather than in code.
+# baseUrlFor is the handle's provider-route helper — credential-proxy/README.md documents it as part
+# of what startProxyLifecycle hands back and the lifecycle suite calls it for a routed and an
+# unrouted provider — but a single-file check cannot see a reference from another file, and over
+# credential-proxy/ the rule resolves it and reports nothing.
+# The two swallowed handlers are the teardown path's best-effort ends, as #1498 settled for
+# afklock.mjs: a config temp dir that rmSync(recursive, force) cannot remove, and a warning written
+# to an fd 2 that is already dead, have nowhere left to report — #1745 restores fd 2 on every
+# signal exit path — and a throw from either would abort the cleanup still running behind it.
+# assertion-density's wanted second assertion in warnTeardown is that throw: the function's whole
+# job is to leave the failure on stderr and let the rest of the teardown run. Settled for this one
+# file; the rest of the tree keeps the rules on.
+[paths."credential-proxy/src/proxylifecycle/proxylifecycle-lifecycle.mjs"]
+disable = ["dead-symbol", "swallowed-error", "assertion-density"]
