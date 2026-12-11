@@ -23,7 +23,13 @@ export function createLogWriter({ path, maxBytes = DEFAULT_MAX_BYTES, keep = DEF
   };
   return (record) => {
     const line = `${JSON.stringify(record)}\n`;
-    if (size > 0 && size + Buffer.byteLength(line) > maxBytes) rotate();
+    if (size > 0 && size + Buffer.byteLength(line) > maxBytes) {
+      try {
+        rotate();
+      } catch (e) {
+        process.stderr.write(`egress log rotation failed: ${e.message} — the live log keeps taking records and grows past its ${maxBytes} byte cap until the sidecar is restarted, so free the ${path}.* generations by hand\n`);
+      }
+    }
     try {
       appendFileSync(path, line, { mode: 0o600 });
       chmodSync(path, 0o600);

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { deriveStoreFromModels, haproxyConfig, loadKeys, startProxyLifecycle, GH_RW_TOKEN_NAME, ghrwClientEnv, ghrwConfig, loadGhRwKeys, repoSlugFromRemote } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { GH_RW_DENIES } from "../../src/proxylifecycle/proxylifecycle-ghrw.mjs";
 import { FIXTURE_MODELS, fakeDockerFor, tarOf, tempDir, writeStoreDir } from "./proxylifecycle-fixture.mjs";
@@ -126,6 +126,25 @@ test("startProxyLifecycle with githubRw: a second sidecar with its own env-file,
   assert.ok(!existsSync(caFile), "teardown removes the CA and its dir");
   const rms = docker.calls.filter((c) => c[0] === "rm").map((c) => c[2]);
   assert.ok(rms.some((n) => n.startsWith("rpi-ghrw-")) && rms.some((n) => !n.startsWith("rpi-ghrw-")));
+});
+
+test("startProxyLifecycle with githubRw: a removal the filesystem refuses is named, not swallowed", async () => {
+  const dir = tempDir("pl-rw-");
+  const storeDir = storeWithRw(dir);
+  const docker = dockerWithRw(storeDir);
+  const life = await startProxyLifecycle({ storeDir, docker, githubRw: true, noSignalHandlers: true });
+  const configDir = dirname(life.githubRw.caFile);
+  chmodSync(configDir, 0o500);
+  try {
+    const failure = await life.teardown().then(() => null, (e) => e);
+    assert.ok(failure, "a refusal the teardown swallows reads as a clean teardown");
+    assert.ok(failure.message.includes(configDir), "the refusal names the directory still on disk");
+    assert.match(failure.message, /the removal was refused: EACCES/);
+  } finally {
+    chmodSync(configDir, 0o700);
+    rmSync(configDir, { recursive: true, force: true });
+  }
+  assert.ok(!existsSync(configDir), "the caller restores the mode and takes the directory down itself");
 });
 
 test("startProxyLifecycle with githubRw: a sidecar on any extra network is refused and torn down", async () => {

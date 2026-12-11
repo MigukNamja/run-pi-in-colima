@@ -417,3 +417,62 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1858: the reaper's two findings are the shape of a sweep, not a half-applied transaction.
+# reapOrphans walks every container and network carrying the proxy's label, removes each through
+# bestEffortRemove and returns the removals and the failures as separate lists; a refusal partway
+# leaves the rest of the sweep to finish and the reaper runs again at the next launch, so what one
+# pass could not take is what the next one collects. A rollback would put an orphan back.
+# reapEmptyNetworks' check-then-act straddles two synchronous docker CLI calls — the member count
+# and the removal — in one synchronous, single-threaded function, so nothing in this process can
+# attach an endpoint between them, and the daemon refuses the removal of a network that has one,
+# which is the refusal bestEffortRemove turns into a named failure. As #1845 recorded for vmguard's
+# two and #1850 for vitoproxy's, a lock has nothing to bind here. Settled for this one file; the
+# rest of the tree keeps the rules on.
+[paths."credential-proxy/src/proxylifecycle/proxylifecycle-docker.mjs"]
+disable = ["check-then-act", "partial-failure"]
+
+# #1858: all four findings are this module checking data it assembled itself. loadEgressAllowlist
+# guards the EGRESS_ALLOWLIST constant it structuredClones two lines above, and expandReachable,
+# probeScript and parseProbe guard the probe plan, the assembled script and the parsed verdict lines
+# that probeEntries, probeLine and the probe's own output build from that constant and the ports its
+# caller passes. The rule asks for an input, a setting or a file the reader can change, and none of
+# these has one: the only way any of them fires is an edit to the constant, which is a code change,
+# and proxylifecycle-egress.test.mjs already fails when either list grows without a reason. Settled
+# for this one file; the rest of the tree keeps the rule on.
+[paths."credential-proxy/src/proxylifecycle/proxylifecycle-egress.mjs"]
+disable = ["unconstructive-error"]
+
+# #1858: removeEgressSidecar's three docker calls are an escalation rather than a transaction —
+# rm -f, and when that is refused kill and rm -f again, and when that is refused too the operator is
+# told the container may still hold the alias and the run network, with the host command that
+# removes it (proxylifecycle-egresscover.test.mjs pins the refused path). startEgressSidecar already
+# rolls itself back: create, cp, connect, start, the running check and the membership check are one
+# try whose catch runs the teardown and rethrows the original error. egressClientEnv's finding is the
+# same class as proxylifecycle-egress.mjs's above — its two assertions read this module's own
+# EGRESS_ALIAS, EGRESS_PORT and NO_PROXY constants. Settled for this one file; the rest of the tree
+# keeps the rules on.
+[paths."credential-proxy/src/proxylifecycle/proxylifecycle-egresslog.mjs"]
+disable = ["partial-failure", "unconstructive-error"]
+
+# #1858: the log writer is a sidecar's audit trail, not a store. Its rotation moves the live log to
+# .1 and shifts the older generations down, and since #1858 the rotation runs inside a try whose
+# catch reports on stderr and lets the record through, so a refused rotation costs generations and
+# never the log itself (proxylifecycle-egresscover.test.mjs pins that). Both findings straddle
+# synchronous fs calls on this one process's own file, so nothing else writes between the size check
+# and the append, and the generations are copies of a log that keeps growing either way.
+# unconstructive-error names the can't-fail assertions this file keeps for its own bookkeeping:
+# rotate's about a log that already holds bytes, and finish's and handleConnect's about a tunnel's
+# byte counters and the outcome it recorded.
+# Settled for this one file; the rest of the tree keeps the rules on.
+[paths."credential-proxy/src/proxylifecycle/proxylifecycle-egressproxy.mjs"]
+disable = ["check-then-act", "partial-failure", "unconstructive-error"]
+
+# #1858: startGhRwSidecar's teardown is two independent ends and its start rolls back through it —
+# the container, whose refusal goes to stderr with the reaper named as the collector, and the
+# mkdtemp directory, whose removal rmDir now refuses loudly, naming the directory and the message
+# rmSync gave. repoSlugFromRemote's finding is its own shape check on the remote URL the caller
+# handed it: the slug it returns is owner/name or empty by construction of the regex two lines
+# above. Settled for this one file; the rest of the tree keeps the rules on.
+[paths."credential-proxy/src/proxylifecycle/proxylifecycle-ghrw.mjs"]
+disable = ["partial-failure", "unconstructive-error"]

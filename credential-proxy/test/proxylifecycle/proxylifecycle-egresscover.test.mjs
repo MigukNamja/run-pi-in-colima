@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
 import { spawn } from "node:child_process";
+import { mkdirSync, existsSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createLogWriter, startEgressProxy } from "../../src/proxylifecycle/proxylifecycle-egressproxy.mjs";
@@ -78,6 +79,26 @@ test("a log write failure is reported on stderr and does not throw", () => {
     process.stderr.write = orig;
   }
   assert.match(err, /egress log write failed/);
+});
+
+test("a refused rotation is reported on stderr and the writer keeps taking records", () => {
+  const dir = tempDir("eg-");
+  const path = join(dir, "e.log");
+  let err = "";
+  const orig = process.stderr.write;
+  process.stderr.write = (s) => ((err += s), true);
+  try {
+    mkdirSync(`${path}.2`, { recursive: true });
+    writeFileSync(join(`${path}.2`, "held"), "x");
+    const write = createLogWriter({ path, maxBytes: 120, keep: 2 });
+    for (let i = 0; i < 6; i++) write({ n: i, pad: "x".repeat(30) });
+  } finally {
+    process.stderr.write = orig;
+  }
+  assert.match(err, /egress log rotation failed/);
+  assert.equal(process.stderr.write, orig, "the capture is off again, so the tests after this one still hear the sidecar");
+  assert.ok(statSync(path).size > 0, "the live log still takes records after a refused rotation");
+  assert.ok(existsSync(`${path}.2`), "the generation the rotation could not clear is left where it is");
 });
 
 test("run as a script, the proxy listens on EGRESS_PORT and logs to EGRESS_LOG", async () => {

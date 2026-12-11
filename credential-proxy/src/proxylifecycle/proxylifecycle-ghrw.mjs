@@ -1,5 +1,5 @@
 import assert from "node:assert";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import {
@@ -42,14 +42,20 @@ export function loadGhRwKeys(storeDir) {
   assert(typeof storeDir === "string" && storeDir.length > 0, "the read-write key load names a store directory");
   const file = join(storeDir, GH_RW_ENV_FILE);
   if (!existsSync(file)) return null;
-  const mode = statSync(file).mode & 0o777;
-  if (mode !== 0o600) throw new ProxyConfigError(`${file} is not 0600 (got ${mode.toString(8)}) — chmod 600 ${file}, then re-run`);
-  const keys = parseEnvText(readFileSync(file, "utf8"));
+  const fd = openSync(file, "r");
+  let keys;
+  try {
+    const mode = fstatSync(fd).mode & 0o777;
+    if (mode !== 0o600) throw new ProxyConfigError(`${file} is not 0600 (got ${mode.toString(8)}) — chmod 600 ${file}, then re-run`);
+    keys = parseEnvText(readFileSync(fd, "utf8"));
+    assert(mode === 0o600, "a surviving read-write key file is 0600");
+  } finally {
+    closeSync(fd);
+  }
   const names = Object.keys(keys);
   if (names.length !== 1 || names[0] !== GH_RW_TOKEN_NAME || !keys[GH_RW_TOKEN_NAME].trim()) {
     throw new ProxyConfigError(`${file} must hold exactly one non-empty ${GH_RW_TOKEN_NAME} line (found: ${names.join(", ") || "nothing"})`);
   }
-  assert(mode === 0o600, "a surviving read-write key file is 0600");
   return keys;
 }
 
@@ -150,11 +156,13 @@ export function assertNoGhRwRoute(runDocker, network) {
 
 function rmDir(dir) {
   assert(typeof dir === "string" && dir.length > 0, "the removal names a directory to take down");
+  let refused = "";
   try {
     rmSync(dir, { recursive: true, force: true });
-  } catch {
+  } catch (e) {
+    refused = `, and the removal was refused: ${e.message}`;
   }
-  assert(!existsSync(dir), "the sidecar's temporary directory is gone after removal");
+  assert(!existsSync(dir), `the sidecar's temporary directory ${dir} is still on disk after the removal${refused} — remove it by hand, since the next run's teardown starts in a directory of its own`);
 }
 
 export async function startGhRwSidecar(runDocker, { storeDir, keys, network, runId, started, internal, image }) {
