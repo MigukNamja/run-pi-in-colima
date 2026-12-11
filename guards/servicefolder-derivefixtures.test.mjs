@@ -84,6 +84,28 @@ test("fixture: a shipped CLI's case tokens and usage-line flags are demanded tog
   );
 });
 
+test("fixture: every case token of a dispatcher is attributed to the line it sits on, not to the line of the token before it", () => {
+  const surfaces = syntheticSurfaces(
+    {
+      "cli/src/tool.mjs": [
+        "if (process.argv[1]) {",
+        "  switch (process.argv[2]) {",
+        "    case \"zap\": break;",
+        "",
+        "",
+        "",
+        "    case \"zoom\": break;",
+        "  }",
+        "}",
+      ].join("\n"),
+    },
+    [{ name: "cli", srcFiles: ["tool.mjs"] }],
+  );
+  const via = Object.fromEntries(surfaces.get("cli").cliDemands.map((d) => [d.name, d.via]));
+  assert.equal(via.zap, "the case \"zap\" dispatcher line 3 of cli/src/tool.mjs");
+  assert.equal(via.zoom, "the case \"zoom\" dispatcher line 7 of cli/src/tool.mjs");
+});
+
 test("fixture: an export nothing outside the folder imports is not demanded — the section stays curated, never an export dump", () => {
   const surfaces = syntheticSurfaces(
     { "fx/src/m.mjs": "export const used = 1;\nexport const unused = 2;\n", "app.mjs": "import { used } from \"./fx/src/m.mjs\";\n" },
