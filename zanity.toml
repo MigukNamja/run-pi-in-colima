@@ -417,3 +417,32 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1889: the sweep's partial-failure and non-idempotent-retry findings in these four afk-run files
+# are fixtures, not work a transaction could keep consistent. Each flagged function builds the state
+# its own test reads — two writes to warm a cache, a side branch's checkout-write-add-commit, a
+# planted coverage capture pair — inside the mkdtemp directory the fixture owns. A step that fails
+# is loud one way or another: writeFileSync and execFileSync throw, warmCache catches its one
+# spawnSync and removes its temp dir before it returns ok false, and the runner kit's git runner is
+# a spawnSync whose failure shortens the subject list reconcileSubject returns, so the assert on it
+# fails. That runner stays a spawnSync: afksyncrunner-install.test.mjs asserts a `rev-parse
+# --verify` whose nonzero status IS the result, so one that threw would invert what those suites
+# pin; and a status check inside `mk` alone would not close the finding, since the rule reads the
+# multi-call shape rather than how a step is handled. What a failed build leaves is a temp
+# directory, never a tree a later assertion can read as finished. `warm`'s non-idempotent-retry is
+# the same helper read twice: nothing inside it is retried by anything. The sweep's fifth file,
+# afksync-suitecfg.test.mjs, needed no section — its fakeBash now writes the executable in one call.
+# `disable` covers the whole file, so each of these four also gives up the named rule for any future
+# finding there; that cost is accepted rather than narrowed. Settled for these four files; the rest
+# of the tree keeps the rules on.
+[paths."afk-run/test/afksync/afksync-installcache.test.mjs"]
+disable = ["partial-failure", "non-idempotent-retry"]
+
+[paths."afk-run/test/afksync/afksync-mergedtree-probe.test.mjs"]
+disable = ["partial-failure"]
+
+[paths."afk-run/test/afksyncrunner/afksyncrunner-boundary.test.mjs"]
+disable = ["partial-failure"]
+
+[paths."afk-run/test/afksyncrunner/afksyncrunner-kit.mjs"]
+disable = ["partial-failure"]
