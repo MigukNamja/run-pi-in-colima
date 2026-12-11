@@ -15,5 +15,5 @@ rg|release|16.0.0|16.0.0|BurntSushi/ripgrep|ripgrep-{v}-{arch}-unknown-linux-mus
 fd|release|10.5.2|v10.5.2|sharkdp/fd|fd-v{v}-{arch}-unknown-linux-musl.tar.gz|fd-v{v}-{arch}-unknown-linux-musl/fd|7e2d07fa2b8807642aaec67b7e2972a9fbe4db26fcb340a7372392db42b26694|63ea52cb31586e6d98efa2f06d73d542f16c7d0c4af0f07b579aaf9714cf907a|-
 gitleaks|custom|GITLEAKS_VERSION|-|-|-|-|-|-|version
 repowise|custom|RW_VERSION|-|-|-|-|-|-|-
-zanity|binary|0.7.31|v0.7.31|benomahony/zanity|zanity-linux-{arch}|-|7fb69379953c6075b6a203c70e16b9e311f7a9b710f988ec1e27b32f2bc7736f|bacc3d1245c84f9ffb31e7c5661b1f166125660e60746a358e858b8f0dd2694d|-
+zanity|binary|0.7.33|v0.7.33|benomahony/zanity|zanity-linux-{arch}|-|2dc55af4919fc67b7d3701597325b10c872ae1341e6ff4582b92f3dbc5b72519|fe39600fd25a755da463549d1a51afd27df68b5387de32abdd5729481406f1af|-
 md2html|external|MARKDOWN_VERSION|-|-|-|-|-|-|--markdown-version
