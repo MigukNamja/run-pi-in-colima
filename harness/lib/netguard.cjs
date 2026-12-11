@@ -13,42 +13,56 @@
  * .github/scripts/test/netguard.test.mjs.
  */
 
+const assert = require("node:assert/strict");
+
 const CODE = "ERR_TEST_EGRESS_DENIED";
 const REMEDY =
   "the default test suite denies non-loopback egress at the call site; dial a loopback address (127.0.0.1, ::1, localhost) or a unix socket";
+const TRAILING_DOTS = /\.+$/;
 
 function refused(what, where) {
+  assert(typeof what === "string", `refused names the call it blocks as ${typeof what}, which is not a label`);
   const err = new Error(`${CODE}: ${what} to ${where} is refused — ${REMEDY}`);
   err.code = CODE;
+  assert(err.code === CODE, `the refusal carries the code ${err.code} rather than ${CODE}, which is what the fixtures match on`);
   return err;
 }
 
 function isLoopbackIpv4(h) {
+  assert(typeof h === "string", `the IPv4 loopback test reads the host ${JSON.stringify(h)}, which is ${typeof h} and not a string`);
+  assert(!h.includes(":"), `the IPv4 loopback test reads the host ${JSON.stringify(h)}, which carries a colon and so belongs to the IPv6 test`);
   return h === "127.0.0.1";
 }
 
 function isLoopbackIpv6(h) {
-  if (h.startsWith("::ffff:")) return h.slice(7) === "127.0.0.1";
-  return h === "::1" || h === "0:0:0:0:0:0:0:1";
+  assert(typeof h === "string", `the IPv6 loopback test reads the host ${JSON.stringify(h)}, which is ${typeof h} and not a string`);
+  assert(h.includes(":"), `the IPv6 loopback test reads the host ${JSON.stringify(h)}, which carries no colon and so belongs to the IPv4 test`);
+  const mapped = h.startsWith("::ffff:");
+  return mapped ? h.slice(7) === "127.0.0.1" : h === "::1" || h === "0:0:0:0:0:0:0:1";
 }
 
 function normalizeHost(host) {
   let h = String(host).toLowerCase().trim();
   if (h.startsWith("[") && h.includes("]")) h = h.slice(1, h.indexOf("]"));
-  while (h.endsWith(".")) h = h.slice(0, -1);
+  h = h.replace(TRAILING_DOTS, "");
+  assert(!h.endsWith("."), `normalizeHost leaves a trailing dot on ${JSON.stringify(h)}, so it never matches a loopback literal`);
+  assert(h === h.toLowerCase(), `normalizeHost reports ${JSON.stringify(h)} as not lowercase, so it never matches a loopback literal`);
   return h;
 }
 
 function isLoopbackHost(host) {
   if (host === undefined || host === null || host === "") return true;
   const h = normalizeHost(host);
-  if (h === "localhost" || h.endsWith(".localhost")) return true;
-  if (h.includes(":")) return isLoopbackIpv6(h);
-  return isLoopbackIpv4(h);
+  assert(typeof h === "string", `isLoopbackHost judges a host that normalised to ${typeof h}, which is not a string`);
+  const loopback = h === "localhost" || h.endsWith(".localhost") || (h.includes(":") ? isLoopbackIpv6(h) : isLoopbackIpv4(h));
+  assert(typeof loopback === "boolean", `isLoopbackHost answers ${String(loopback)} for ${JSON.stringify(h)}, which is not a verdict`);
+  return loopback;
 }
 
 function connectTarget(args) {
+  assert(Array.isArray(args), `connectTarget reads the arguments of a dial as ${typeof args}, which is not a list`);
   const flat = Array.isArray(args[0]) ? args[0] : args;
+  assert(Array.isArray(flat), `connectTarget flattened a dial's arguments to ${typeof flat}, which is not a list`);
   const [first, second] = flat;
   if (typeof first === "string") return { unix: true };
   if (typeof first === "number") return { host: typeof second === "string" ? second : undefined };
@@ -62,15 +76,18 @@ function connectTarget(args) {
 function guardSocketConnect(net) {
   const proto = net.Socket.prototype;
   const socketConnect = proto.connect;
+  assert(typeof socketConnect === "function", `the guard replaces Socket.prototype.connect, which is ${typeof socketConnect} and not callable`);
   proto.connect = function (...args) {
     const target = connectTarget(args);
     if (target && !target.unix && !isLoopbackHost(target.host)) throw refused("connect", target.host);
     return socketConnect.apply(this, args);
   };
+  assert(proto.connect !== socketConnect, `Socket.prototype.connect holds ${typeof proto.connect} after the guard replaced the ${typeof socketConnect} it found there; the same function leaves egress open`);
 }
 
 function guardTlsConnect(tls) {
   const tlsConnect = tls.connect;
+  assert(typeof tlsConnect === "function", `the guard replaces tls.connect, which is ${typeof tlsConnect} and not callable`);
   tls.connect = function (...args) {
     const [first, second] = args;
     let host;
@@ -79,88 +96,117 @@ function guardTlsConnect(tls) {
     if (!isLoopbackHost(host)) throw refused("tls connect", host);
     return tlsConnect.apply(this, args);
   };
+  assert(tls.connect !== tlsConnect, `tls.connect holds ${typeof tls.connect} after the guard replaced the ${typeof tlsConnect} it found there; the same function leaves egress open`);
 }
 
 function optionsHost(options) {
   if (!options || typeof options !== "object") return undefined;
   const host = options.hostname ?? options.host;
-  return typeof host === "string" ? host.replace(/:\d+$/, "") : undefined;
+  const stripped = typeof host === "string" ? host.replace(/:\d+$/, "") : undefined;
+  assert(stripped === undefined || typeof stripped === "string", `optionsHost reports ${typeof stripped} for a request host, which is neither a host nor an absent one`);
+  assert(stripped === undefined || host.startsWith(stripped), `optionsHost reports the host ${JSON.stringify(stripped)} for a ${typeof host} host, which is not the host with its port stripped`);
+  return stripped;
 }
 
 function requestHost(args) {
+  assert(Array.isArray(args), `requestHost reads the arguments of a request as ${typeof args}, which is not a list`);
   const [first, second] = args;
+  let host;
   try {
-    if (typeof first === "string" || first instanceof URL) return new URL(first).hostname;
-    if (first && typeof first.url === "string") return new URL(first.url).hostname;
-    return optionsHost(first && typeof first === "object" ? first : second);
+    if (typeof first === "string" || first instanceof URL) host = new URL(first).hostname;
+    else if (first && typeof first.url === "string") host = new URL(first.url).hostname;
+    else host = optionsHost(first && typeof first === "object" ? first : second);
   } catch {
     return undefined;
   }
+  assert(["string", "undefined"].includes(typeof host), `requestHost reports ${typeof host} for the arguments of a request, which is neither a host nor an absent one`);
+  return host;
 }
 
 function guardHttpModule(mod, label) {
   for (const method of ["request", "get"]) {
     const original = mod[method];
+    assert(typeof original === "function", `the guard replaces ${label}.${method}, which is ${typeof original} and not callable`);
     mod[method] = function (...args) {
       const host = requestHost(args);
       if (!isLoopbackHost(host)) throw refused(`${label} ${method}`, host);
       return original.apply(this, args);
     };
+    assert(mod[method] !== original, `${label}.${method} holds ${typeof mod[method]} after the guard replaced the ${typeof original} it found there; the same function leaves egress open`);
   }
 }
 
 function guardFetch() {
   const fetchImpl = globalThis.fetch;
+  assert(fetchImpl === undefined || typeof fetchImpl === "function", `the guard replaces globalThis.fetch, which is ${typeof fetchImpl} and neither a function nor an absent one`);
   if (typeof fetchImpl !== "function") return;
   globalThis.fetch = function (...args) {
     const url = requestUrl(args[0]);
     if (url && !isLoopbackHost(url.hostname)) throw refused("fetch", url.hostname);
     return fetchImpl.apply(this, args);
   };
+  assert(globalThis.fetch !== fetchImpl, `globalThis.fetch holds ${typeof globalThis.fetch} after the guard replaced the ${typeof fetchImpl} it found there; the same function leaves egress open`);
 }
 
 function requestUrl(input) {
+  let url = null;
   try {
     const href = typeof input === "string" ? input : input instanceof URL ? input.href : input && typeof input === "object" && typeof input.url === "string" ? input.url : "";
-    return href ? new URL(href) : null;
+    url = href ? new URL(href) : null;
   } catch {
-    return null;
+    url = null;
   }
+  assert(["[object URL]", "[object Null]"].includes(Object.prototype.toString.call(url)), `requestUrl reports the fetch target as ${Object.prototype.toString.call(url)}, which is not a parsed target for the loopback test to judge`);
+  assert(["string", "undefined"].includes(typeof url?.hostname), `requestUrl reads the hostname ${typeof url?.hostname} off the fetch target, which is not a string for the loopback test to judge`);
+  return url;
 }
 
 function wrapNameFn(obj, key) {
   const original = obj[key];
+  assert(typeof key === "string", `the guard wraps the resolver named ${typeof key}, which is not a key to read off the namespace`);
   if (typeof original !== "function") return;
   obj[key] = function (name, ...rest) {
     if (!isLoopbackHost(name)) throw refused("name resolution", name);
     return original.call(obj, name, ...rest);
   };
+  assert(obj[key] !== original, `${key} holds ${typeof obj[key]} after the guard replaced the ${typeof original} it found there; the same function leaves egress open`);
 }
 
 function guardDnsNamespace(obj) {
   if (!obj) return;
-  if (typeof obj.lookup === "function") wrapNameFn(obj, "lookup");
+  assert(typeof obj === "object", `the guard walks the DNS namespace as ${typeof obj}, which has no keys to wrap`);
+  const lookup = obj.lookup;
+  if (typeof lookup === "function") wrapNameFn(obj, "lookup");
   for (const key of Object.keys(obj)) {
     if (key.startsWith("resolve") && typeof obj[key] === "function") wrapNameFn(obj, key);
   }
+  assert(typeof lookup !== "function" || obj.lookup !== lookup, `the namespace's lookup holds ${typeof obj.lookup} after the guard walked it, where it found ${typeof lookup}; the same function leaves egress open`);
 }
 
 function guardDns(dns) {
+  assert(typeof dns === "object", `the guard walks the DNS module as ${typeof dns}, which has no namespaces to wrap`);
+  const resolverProto = dns.Resolver?.prototype;
+  const lookupBefore = resolverProto?.lookup;
   guardDnsNamespace(dns);
   guardDnsNamespace(dns.promises);
   const promiseResolver = dns.promises?.Resolver;
-  for (const proto of [dns.Resolver?.prototype, promiseResolver?.prototype]) {
+  for (const proto of [resolverProto, promiseResolver?.prototype]) {
     if (!proto) continue;
     for (const key of Object.getOwnPropertyNames(proto)) {
       if ((key === "lookup" || key.startsWith("resolve")) && typeof proto[key] === "function") wrapNameFn(proto, key);
     }
   }
+  const lookupAfter = resolverProto?.lookup;
+  assert(typeof lookupBefore !== "function" || lookupAfter !== lookupBefore, `Resolver.prototype.lookup holds ${typeof lookupAfter} after the guard wrapped it, where it found ${typeof lookupBefore}; the same function leaves egress open`);
 }
 
 function dgramAddress(args) {
+  assert(Array.isArray(args), `dgramAddress reads the arguments of a send as ${typeof args}, which is not a list`);
   const rest = [...args];
   if (typeof rest[rest.length - 1] === "function") rest.pop();
-  return typeof rest[rest.length - 1] === "string" ? rest[rest.length - 1] : undefined;
+  const address = typeof rest[rest.length - 1] === "string" ? rest[rest.length - 1] : undefined;
+  assert(address === undefined || typeof address === "string", `dgramAddress reports ${typeof address} for the arguments of a send, which is neither an address nor an absent one`);
+  return address;
 }
 
 function guardDgram(dgram) {
@@ -176,6 +222,8 @@ function guardDgram(dgram) {
     if (!isLoopbackHost(address)) throw refused("dgram connect", address);
     return dgramConnect.call(this, port, address, ...rest);
   };
+  assert(proto.send !== dgramSend, `Socket.prototype.send holds ${typeof proto.send} after the guard replaced the ${typeof dgramSend} it found there; the same function leaves egress open`);
+  assert(proto.connect !== dgramConnect, `Socket.prototype.connect holds ${typeof proto.connect} after the guard replaced the ${typeof dgramConnect} it found there; the same function leaves egress open`);
 }
 
 (() => {
