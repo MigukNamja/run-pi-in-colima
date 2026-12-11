@@ -477,3 +477,68 @@ disable = ["misleading-error", "unconstructive-error"]
 # keeps the rules on.
 [paths."afk-run/test/afkqueue/afkqueue-retries.test.mjs"]
 disable = ["partial-failure", "misleading-error", "unconstructive-error", "vague-error", "non-idempotent-retry"]
+
+# #1896: reconcileParking is the park's crash recovery, so the sequence both rules read as a
+# half-applied write is the journal it exists to replay. parkStrand writes .sandcastle/afk.parked.json
+# before it touches a ref, and every mutation here carries the OID it expects — the staging move is
+# `update-ref <staging> <startTip> <expectedTip>` and both deletes pass the OID they expect — so the
+# rev() reads above them are a plan, not a lock: a ref that moved in between fails the update, the
+# throw reaches clearJournal's caller before the journal is removed, and the next startup replays it,
+# which is the line afkparkflow prints ("it retries at the next startup"). Every state a crash leaves
+# converges — parked with staging unmoved completes the move, parked with staging already back at
+# startTip completes without writing, a ref gone or staging moved elsewhere rolls the park back — and
+# afkqueue-parked.test.mjs pins the middle of it: a crash between the two ref updates reconciles from
+# the journal exactly once, a second reconcile finds nothing, and no commit is duplicated. Settled for
+# this one file; the rest of the tree keeps the rules on.
+[paths.".sandcastle/afkparked-lib.mjs"]
+disable = ["check-then-act", "partial-failure"]
+
+# #1896: announce runs only after parkStrand has parked the strand durably, and what follows is three
+# effects that are not one unit: the bug filing is caught to null and the summary says "bug not
+# filed", each relabel that fails prints its own line beside "the parked ref keeps it out of the
+# pick", and the summary names whichever of them happened. gh offers no transaction across those
+# calls, and the relabel an announcement cannot make is made by the next startup's
+# relabelParkedTickets pass. afkparkflow-startup.test.mjs pins it: a gh that throws on every call
+# still parks, still announces "parked on afk/parked/710" and still reports the relabel failure.
+# reconcileParkedStartup is the same shape one level up — a throw from reconcileParking is caught,
+# printed as retrying at the next startup, and the parked relabel still runs, the journal left for
+# that retry. Settled for this one file; the rest of the tree keeps the rule on.
+[paths.".sandcastle/afkparkflow.mjs"]
+disable = ["partial-failure"]
+
+# #1896: the retry non-idempotent-retry fears is the next startup's whole call, and its guard is
+# tracker state re-read at the top of every one — `gh issue list --label ready-for-agent`, then a
+# per-issue filter requiring that label, and the edit removes it. afkparkrelabel.test.mjs (#821)
+# calls the function twice over one basket and pins one edit and one comment ("the second startup
+# finds the ticket settled", "no second comment"), and a run whose edit fails posts no comment and
+# applies both on the next startup. The loss the ordering does accept is named here rather than
+# denied: an edit that lands and a comment that fails leaves a ready-for-human ticket with no note,
+# because a settled ticket is never taken up again — the parked ref still names the ticket in the
+# night report. Relabel first, comment second is the design, so a failed relabel never posts. Settled
+# for this one file; the rest of the tree keeps the rules on.
+[paths.".sandcastle/afkparkrelabel.mjs"]
+disable = ["non-idempotent-retry", "partial-failure"]
+
+# #1896: runHostBaseline writes a diagnostic record and an advisory counter, not one unit of state.
+# The record goes down tmp-plus-rename (writeRecordFile in afkq-baselinerecord.mjs); the overrun
+# streak is kept when its issue filing fails and retried on the next over-target baseline ("the
+# streak is kept and retries on the next over-target baseline"); and the green path's rmSync removes
+# the attempt logs only after the record is written, so a crash in between leaves logs behind and
+# never a record that contradicts the run. Nothing reads the record to decide this run's outcome —
+# the refusal is built from the attempt that just ran — so what a partway failure costs is the next
+# run's pinned range and the history a human reads. #601's suites pin the counter's two halves:
+# overruns are counted and never refused, and a fast baseline resets the streak. Settled for this one
+# file; the rest of the tree keeps the rule on.
+[paths.".sandcastle/afkq/afkq-baseline.mjs"]
+disable = ["partial-failure"]
+
+# #1896: failingStepNames carries one error text, the result assertion every function in this module
+# makes, and it is the census claim in the module's words beside the value it collected:
+# "failingStepNames collected […]; every entry is a census step name". The names are the census
+# keys, so the message names the same failure its condition names — an entry that is not a step name
+# — and no other throw in the function describes a different one. The second assert is why the
+# function carries one: production's assertion-density rule wants two assertions per function, and
+# this is the only check the census keys offer. Settled for this one file; the rest of the tree keeps
+# the rule on.
+[paths.".sandcastle/afkq/afkq-baselinerange.mjs"]
+disable = ["misleading-error"]
