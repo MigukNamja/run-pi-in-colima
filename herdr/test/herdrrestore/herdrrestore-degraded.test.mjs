@@ -70,6 +70,49 @@ test("§4.4 degraded: a broken prefix rewrite disables the leg at startup, log l
   }
 });
 
+test("#1755: a session that degrades does not displace the reported one — looking at the newest again reports nothing, and the next session still reports", async () => {
+  const mod = await import(BROKER_SRC);
+  const ctx = await startBroker(mod, { hostDir: CONTAINER });
+  try {
+    writeFileSync(join(ctx.sessionsDir, "good.jsonl"), "{}\n");
+    const sock = await connectAndReport(ctx);
+    const [first] = await awaitFrames(ctx.upstream.seen, isSessionFrame, { timeoutMs: 3000 });
+    assert.ok(first, "the mappable session reports");
+    writeFileSync(join(ctx.sessionsDir, "bad name.jsonl"), "{}\n");
+    const [degraded] = await awaitFrames(ctx.logLines, (line) => /RESUME DEGRADED: unsafe session file name/.test(line), { timeoutMs: 3000 });
+    assert.ok(degraded, "the unsafe session file name degrades loudly");
+    assert.equal(ctx.upstream.seen.filter(isSessionFrame).length, 1, "the degrade sends no report");
+    const observedGood = (line) => /RESUME session observed: good\.jsonl/.test(line);
+    const observedGoodCount = () => ctx.logLines.filter(observedGood).length;
+    const seenBefore = observedGoodCount();
+    writeFileSync(join(ctx.sessionsDir, "good.jsonl"), "{}\n");
+    const [reread] = await awaitFrames(ctx.logLines, (line) => observedGood(line) && observedGoodCount() > seenBefore, { timeoutMs: 3000 });
+    assert.ok(reread, "the good session is the newest again, so the leg looks at it a second time");
+    writeFileSync(join(ctx.sessionsDir, "next.jsonl"), "{}\n");
+    const [next] = await awaitFrames(
+      ctx.upstream.seen,
+      (f) => isSessionFrame(f) && f.params.agent_session_path.endsWith("/next.jsonl"),
+      { timeoutMs: 3000 },
+    );
+    assert.ok(next, "the leg keeps reporting the session that becomes newest after a degrade");
+    assert.deepEqual(
+      ctx.upstream.seen.filter(isSessionFrame).map((f) => f.params.agent_session_path.split("/").pop()),
+      ["good.jsonl", "next.jsonl"],
+      "looking at the good session a second time reports nothing: the degrade did not displace the session that reported",
+    );
+    assert.equal(
+      ctx.logLines.filter((line) => line.startsWith("RESUME DEGRADED")).length,
+      1,
+      "the session that cannot report is re-evaluated silently: one degrade line, not one per session poll",
+    );
+    sock.destroy();
+  } finally {
+    ctx.broker?.stop?.();
+    ctx.cleanup();
+    rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
 test("§4.5 posture: the resume leg is off without metadata (herdr restores a plain shell), never a crash", async () => {
   const mod = await import(BROKER_SRC);
   const dir = sockDir("herdrrestore-");

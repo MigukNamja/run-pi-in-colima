@@ -46,7 +46,6 @@ function resumePlan(ctx, session, reason) {
   });
   if (!paths.ok) {
     ctx.degradeOnce("paths", `RESUME DEGRADED: ${paths.reason} — in-container restore disabled for this session`);
-    ctx.reportedSession = session;
     return null;
   }
   const resume = buildResumeArgv({
@@ -57,7 +56,6 @@ function resumePlan(ctx, session, reason) {
   });
   if (!resume.ok) {
     ctx.degradeOnce("argv", `RESUME DEGRADED: ${resume.reason} — in-container restore disabled for this session`);
-    ctx.reportedSession = session;
     return null;
   }
   return { containerId, paths, resume };
