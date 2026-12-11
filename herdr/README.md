@@ -23,7 +23,7 @@ The broker package, module by module — the responsibility each file owns, not 
 - `herdr-broker-inspect.mjs` — `classifyInspectOutcome` and the one-shot `docker inspect` probe.
 - `herdr-broker-context.mjs` — the state object the closure used to hide: counters, caps, the held/paused flags, session state, timers, the audit `log` sink, and `degradeOnce`.
 - `herdr-broker-auth.mjs` — the hello gate (`handleHello`) and the reject helpers.
-- `herdr-broker-connection.mjs` — the per-connection reader: the inbound buffer cap, the frame cap, line splitting, and dispatch to auth then the request gate.
+- `herdr-broker-connection.mjs` — the per-connection reader: the inbound buffer cap, the frame cap, the pre-auth deadline, line splitting, and dispatch to auth then the request gate.
 - `herdr-broker-request.mjs` — the request gate: the method allowlist, `sanitizeReport`, and the paused/held branch.
 - `herdr-broker-upstream.mjs` — the upstream dialer (its timeout and error frames) and `forwardAllowed` with the post-forward `paneHeld` latch — latched on an accepted state report, unlatched on an accepted release (the restore leg's authority tracks what herdr actually holds).
 - `herdr-broker-pause.mjs` — the ladder gate: `pause`, `resume`, `refuseHeld` and the latest-wins hold.

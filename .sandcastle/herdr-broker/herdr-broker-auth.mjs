@@ -28,8 +28,7 @@ export function attachAuth(ctx) {
     }
     if (req?.method !== HELLO_METHOD || !constantTimeEqual(req?.params?.token, ctx.token)) {
       ctx.log(`REJECTED connection (bad token) id=${req?.id ?? "?"}`);
-      ctx.rejectWith(client, req?.id, "unauthorized");
-      client.end();
+      ctx.rejectAndClose(client, req?.id, "unauthorized");
       return false;
     }
     ctx.log(`connection authenticated id=${req.id}`);

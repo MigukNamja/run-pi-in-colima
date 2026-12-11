@@ -29,6 +29,22 @@ export function fakeUpstream(sockPath) {
   });
 }
 
+export function openClient(port) {
+  const s = net.createConnection({ host: "127.0.0.1", port });
+  s.lines = [];
+  let buf = "";
+  s.on("data", (d) => {
+    buf += d.toString();
+    let nl;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      s.lines.push(buf.slice(0, nl));
+      buf = buf.slice(nl + 1);
+    }
+  });
+  s.on("error", () => {});
+  return s;
+}
+
 export function talk(port, frames, { timeoutMs = 1500, expect = 0 } = {}) {
   return new Promise((res) => {
     const sock = net.createConnection({ host: "127.0.0.1", port });
