@@ -406,9 +406,21 @@ disable = ["parameter-file-path"]
 # signal exit path — and a throw from either would abort the cleanup still running behind it.
 # assertion-density's wanted second assertion in warnTeardown is that throw: the function's whole
 # job is to leave the failure on stderr and let the rest of the teardown run. Settled for this one
-# file; the rest of the tree keeps the rules on.
+# file.
+#
+# #1859 adds this module's teardown and post-mortem design to the settle. startSidecar's failure
+# keeps the container and the network in place on purpose — describeFailedStart's report ends
+# "container and network left in place for post-mortem", and the age-gated reaper collects them —
+# while every other failure path in startProxyLifecycle calls the teardown. makeTeardown runs each
+# removal in its own handler because stopping at the first would leave the container and the network
+# both behind. createRunIdentity's and removeConfigDir's assertions read values this module builds
+# two lines above them — randomUUID's slice and Date.now()'s stamp, and the mkdtemp prefix its own
+# caller passes — so there is no caller, setting or file to name as the next step. The one finding
+# here that was the code's is fixed in code: the plain branch of createNetworkAndConfig now removes
+# the run config dir when the network create refuses, as the steward branch already removed the
+# network when the config refused. Settled for this one file; the rest of the tree keeps the rules on.
 [paths."credential-proxy/src/proxylifecycle/proxylifecycle-lifecycle.mjs"]
-disable = ["dead-symbol", "swallowed-error", "assertion-density"]
+disable = ["dead-symbol", "swallowed-error", "assertion-density", "partial-failure", "misleading-error", "unconstructive-error"]
 
 # #1658: moduleHarness's run and cleanup, and moduleHarnessStandalone's run, are the harness
 # surface its suites drive — the four gitleakspin suites call h.run and h.cleanup, and the
@@ -417,3 +429,43 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1859: writeGithubCa fills a configDir its caller mkdtemp'd and owns, and both of its callers
+# remove that directory whole in the catch around the call — writeGeneratedConfig in
+# proxylifecycle-lifecycle.mjs, and startGhRwSidecar's teardown in proxylifecycle-ghrw.mjs — so a
+# throw partway through the openssl chain leaves nothing half-applied outside a directory already
+# being discarded. The intermediates the chain writes are removed at the end of the same function;
+# the two files that survive are the CA certificate and the pem the caller mounts. Settled for this
+# one file; the rest of the tree keeps the rule on.
+[paths."credential-proxy/src/proxylifecycle/proxylifecycle-github.mjs"]
+disable = ["partial-failure"]
+
+# #1859: seven findings in this module, every one settled here. The three partial-failure ones are
+# the migration's write order, which is the safe direction: the store and its keys are written
+# before the env file is scoped, so a write cut short between them leaves a key in two places rather
+# than in neither, the .env.pre-proxy.bak holds the original text, and re-running migrate converges
+# from either state. migrateExistingStore's only filesystem effects are two chmod 0600 tightenings
+# on the store's own key files, the mode they rest in. The four unconstructive-error ones are the
+# internal invariant asserts #1845 settled for vmguard: each reads a value migrate, scopedEnvLines,
+# migratePlan or writeMigration built a line above it, so there is no caller, setting or file to
+# name as the next step. Settled for this one file; the rest of the tree keeps the rules on.
+[paths."credential-proxy/src/proxylifecycle/proxylifecycle-migrate.mjs"]
+disable = ["partial-failure", "unconstructive-error"]
+
+# #1859: two findings settled here. loadObsidianKeys reads existsSync and the stat that follows it
+# in one synchronous call with no await between, so nothing running in this process can move the
+# file in the gap; the store dir is 0700 and the bootstrap is its only writer, and a file another
+# process removed in the meantime is refused at the read rather than read as no keys at all. The
+# teardown is the best-effort shape #1498 settled for afklock.mjs: the docker removal reports itself
+# on stderr and the reaper collects the container, and a throw there would skip the rmSync behind it.
+# Settled for this one file; the rest of the tree keeps the rules on.
+[paths."credential-proxy/src/proxylifecycle/proxylifecycle-obsidian.mjs"]
+disable = ["check-then-act", "partial-failure"]
+
+# #1859: the two tar predicates judge one header byte each, sliced out of the docker cp stream by
+# tarEntrySha256 in this same module. Their assertions guard a parse of a buffer the caller already
+# handed over, so there is no caller, setting or file to name as the next step, in the style #1845
+# settled for vmguard's internal invariants. Settled for this one file; the rest of the tree keeps
+# the rule on.
+[paths."credential-proxy/src/proxylifecycle/proxylifecycle-postmortem.mjs"]
+disable = ["unconstructive-error"]
