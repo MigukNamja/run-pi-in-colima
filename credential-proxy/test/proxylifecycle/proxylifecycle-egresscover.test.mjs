@@ -129,8 +129,8 @@ test("a sidecar on the wrong networks is removed; a failing removal is reported,
   } finally {
     process.stderr.write = orig;
   }
-  assert.match(err, /egress proxy removal failed \(rm boom\)/);
-  assert.ok(docker.calls.some((c) => c[0] === "rm"));
+  assert.match(err, /egress proxy rpi-egress-r could not be removed \(docker rm -f: rm boom; after docker kill: rm boom\)/);
+  assert.ok(docker.calls.some((c) => c[0] === "rm") && docker.calls.some((c) => c[0] === "kill"), "the removal was retried through a kill before it was reported");
 });
 
 test("a failed egress probe tears down and throws", async () => {

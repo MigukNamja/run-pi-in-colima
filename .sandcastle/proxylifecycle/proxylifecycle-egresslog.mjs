@@ -76,6 +76,27 @@ export function assertEgressMembership(runDocker, container, expected) {
   }
 }
 
+export function removeEgressSidecar(runDocker, name, warn) {
+  assert(typeof runDocker === "function", `the egress sidecar removal is driven by a runner function (got ${typeof runDocker})`);
+  assert(name.startsWith(EGRESS_NAME_PREFIX), `the removal names the egress sidecar it removes, got ${JSON.stringify(name)} against ${EGRESS_NAME_PREFIX}`);
+  assert(typeof warn === "function", `a removal that does not land on the first try reports itself through a function (got ${typeof warn})`);
+  try {
+    runDocker(["rm", "-f", name]);
+  } catch (refused) {
+    let killNote = "";
+    try {
+      runDocker(["kill", name]);
+    } catch (e) {
+      killNote = `, and docker kill refused too (${e.message})`;
+    }
+    try {
+      runDocker(["rm", "-f", name]);
+    } catch (e) {
+      warn(`credproxy: egress proxy ${name} could not be removed (docker rm -f: ${refused.message}; after docker kill: ${e.message}${killNote}) — it may still be up, holding the ${EGRESS_ALIAS} alias and the run network; on the host or the Colima VM, where these docker calls run, remove it with: docker rm -f ${name}\n`);
+    }
+  }
+}
+
 export async function startEgressSidecar(runDocker, { network, runId, started, image, logDir, maxBytes, keep }) {
   if (!image) throw new ProxyConfigError("the egress logging proxy needs an image with node (egressLog.image)");
   assert(image.length > 0, `the sidecar is created from an image that was named, got ${JSON.stringify(image)}`);
@@ -88,11 +109,7 @@ export async function startEgressSidecar(runDocker, { network, runId, started, i
   const teardown = async () => {
     assert(name.startsWith(EGRESS_NAME_PREFIX), `teardown removes the egress sidecar it created, not another container, got ${name} against ${EGRESS_NAME_PREFIX}`);
     assert(runId.length > 0, `the sidecar teardown names the run the container belongs to, got ${JSON.stringify(runId)}`);
-    try {
-      runDocker(["rm", "-f", name]);
-    } catch (e) {
-      process.stderr.write(`credproxy: egress proxy removal failed (${e.message}) — the reaper collects it\n`);
-    }
+    removeEgressSidecar(runDocker, name, (line) => process.stderr.write(line));
   };
   try {
     const user = typeof process.getuid === "function" ? ["--user", `${process.getuid()}:${process.getgid()}`] : [];
