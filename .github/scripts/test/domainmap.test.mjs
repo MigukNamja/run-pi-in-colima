@@ -128,3 +128,24 @@ test("verify-local delegates its suite step to the scoped runner and forwards th
   const help = readFileSync(join(ROOT, ".github", "scripts", "verifylocallib", "usage.txt"), "utf8");
   assert.ok(help.includes("--all"), "verify-local's usage must document --all, the whole-tree form");
 });
+
+test("#1801 the guard that judges the dependency index is an always-run pin, because its locators reach outside the host domain", () => {
+  const map = manifest();
+  const guard = "guards/depsmanifest.test.mjs";
+  const locators = readFileSync(join(ROOT, "deps.list"), "utf8").split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith("#"))
+    .map((line) => (/ pin=(\S+)/.exec(line) || [])[1])
+    .filter((pin) => pin && pin.indexOf(":") > 0)
+    .map((pin) => pin.slice(0, pin.indexOf(":")));
+  assert.ok(locators.length > 0, "deps.list keys no locator");
+  const hostPaths = (map.domains.find((d) => d.name === "host") || { paths: [] }).paths;
+  const outside = [...new Set(locators)].filter(
+    (rel) => !hostPaths.some((p) => matches(p, rel)) && !map.globalTriggers.some((t) => matches(t, rel)),
+  );
+  assert.ok(outside.length > 0, "every locator the index keys is a host path or a global trigger — an always-run entry for this guard may no longer be needed");
+  assert.ok(
+    map.contractSuites.some((s) => s.path === guard),
+    `${guard} must be a contract suite: ${outside.join(", ")} select${outside.length === 1 ? "s" : ""} a domain whose suite never runs it, so a bump there leaves deps.list keying stale digests and nothing says so`,
+  );
+});

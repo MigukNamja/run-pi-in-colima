@@ -52,6 +52,10 @@
       "because": "the offline half of the live docker smoke pins every seam across the domains"
     },
     {
+      "path": "guards/depsmanifest.test.mjs",
+      "because": "deps.list keys the manifest rows by name and digest, and its locators reach outside the host domain, so a bump at one of them selects a domain whose suite never runs the guard that judges the index"
+    },
+    {
       "path": "guards/gatesmap.test.mjs",
       "because": "the enforcement inventory is derived from the live wiring in both directions"
     },
