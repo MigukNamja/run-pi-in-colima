@@ -24,12 +24,13 @@ function fakeZanity(dir, { status = 0, findings = [] } = {}) {
   return bin;
 }
 
-function makeRepo(ledgerBase, ledgerHead, { urls = "" } = {}) {
+function makeRepo(ledgerBase, ledgerHead, { urls = "", files = {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "zledger-"));
   git(dir, "init", "-q");
   git(dir, "config", "user.email", "t@t");
   git(dir, "config", "user.name", "t");
   writeFileSync(join(dir, "a.py"), SRC);
+  for (const [name, body] of Object.entries(files)) writeFileSync(join(dir, name), body);
   writeFileSync(join(dir, "zanity.toml"), urls);
   if (ledgerBase) writeFileSync(join(dir, ".zanity-confirmed.json"), JSON.stringify(ledgerBase));
   git(dir, "add", "-A");
@@ -239,6 +240,45 @@ test("a removal is refused when the server is up and the rule still fires", asyn
     assert.equal(out.status, 1);
     assert.match(out.stderr, /still fires/);
   });
+});
+
+const JS_ENTRY = { ...ENTRY, path: "a.js" };
+const FLOW = [
+  ["if", "function f() {\n  if (x) {\n    bad();\n  }\n}\n", 3],
+  ["for", "function f() {\n  for (;;) {\n    bad();\n    break;\n  }\n}\n", 3],
+  ["while", "function f() {\n  while (x) {\n    bad();\n  }\n}\n", 3],
+  ["switch", "function f() {\n  switch (x) {\n    case 1:\n      bad();\n  }\n}\n", 4],
+  ["catch", "function f() {\n  try {\n    ok();\n  }\n  catch (e) {\n    bad();\n  }\n}\n", 6],
+];
+
+const removalVerdict = (entry, src, fire) => withServer((urls) => {
+  const r = makeRepo([entry], [], { urls, files: { [entry.path]: src } });
+  return gateAsync(r, { ZANITY_BIN: fakeZanity(r.dir, { findings: [{ rule: entry.rule, path: entry.path, line: fire }] }) });
+});
+
+test("a removal is refused when the rule fires below a control-flow line in the edited function", async () => {
+  for (const [kw, src, fire] of FLOW) {
+    const out = await removalVerdict(JS_ENTRY, src, fire);
+    assert.equal(out.status, 1, `${kw}: the removal was let through`);
+    assert.match(out.stderr, /vague-error at a\.js in f still fires/, kw);
+  }
+});
+
+test("a sibling method still ends the span while a firing line inside the edited method refuses", async () => {
+  const src = "class A {\n  f(x) {\n    if (x) {\n      bad();\n    }\n  }\n  g(y) {\n    bad();\n  }\n}\n";
+  assert.equal((await removalVerdict(JS_ENTRY, src, 4)).status, 1);
+  assert.equal((await removalVerdict(JS_ENTRY, src, 8)).status, 0);
+});
+
+test("a following top-level declaration ends the edited function's span", async () => {
+  const src = "function f() {\n  if (x) {\n    bad();\n  }\n}\nfunction g() {\n  bad();\n}\n";
+  assert.equal((await removalVerdict(JS_ENTRY, src, 7)).status, 0);
+});
+
+test("a Python control-flow line does not end the edited function's span", async () => {
+  const out = await removalVerdict(ENTRY, "def f():\n    if x:\n        raise ValueError('x')\n", 3);
+  assert.equal(out.status, 1, out.stderr);
+  assert.match(out.stderr, /still fires/);
 });
 
 test("the export keeps confirmed labels only and is byte-identical on a rerun", () => {

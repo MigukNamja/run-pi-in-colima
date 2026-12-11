@@ -38,7 +38,7 @@ function removedEntries(base, head) {
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const DECL = /^\s*(?:export\s+)?(?:async\s+)?(?:def|function\*?|fn|func|class)\s+\w+|^\s*(?:export\s+)?(?:const|let|var)\s+\w+\s*=\s*(?:async\s*)?(?:function|\()|^\s*(?:async\s+)?\w+\s*\([^)]*\)\s*\{\s*$/;
+const DECL = /^\s*(?:export\s+)?(?:async\s+)?(?:def|function\*?|fn|func|class)\s+\w+|^\s*(?:export\s+)?(?:const|let|var)\s+\w+\s*=\s*(?:async\s*)?(?:function|\()|^\s*(?:async\s+)?(?!(?:if|for|while|switch|catch|with|return|else)\b)\w+\s*\([^)]*\)\s*\{\s*$/;
 
 const declares = (line, name) => {
   const n = escape(name);
