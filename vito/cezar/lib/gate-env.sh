@@ -38,6 +38,18 @@ gate_noexec() {
   return 1
 }
 
+ENV_MARKER=tmp/environment-failure
+
+arm_marker() {
+  mkdir -p tmp && : > "$ENV_MARKER" || gate_die 2 "cezar-gate: cannot create $ENV_MARKER"
+  trap disarm_marker EXIT
+}
+
+disarm_marker() {
+  gate_cleanup
+  [ "${ENV_KEEP:-0}" = 1 ] || rm -f "$ENV_MARKER"
+}
+
 env_fault() {
   local step="$1" text="$2" pattern="$3" probe="$4" flood="$5" label="$6" desc="$7" count probed=no
   count="$(printf '%s\n' "$text" | grep -aviE '^ *(not ok|ok) |^ *# Subtest:' | grep -aciE "$pattern" || true)"
@@ -47,6 +59,34 @@ env_fault() {
   ENV_KEEP=1
   printf '%s\n' "$label: matches=$count probe=$probed" > "$ENV_MARKER"
   gate_die 75 "cezar-gate: ENVIRONMENT FAILURE: step $step $desc (matches=$count, probe=$probed); not a code failure, do not repair"
+}
+
+ENV_CAUSE_RE='^   FAIL [a-z-]+ — the step cannot run here: |^   [a-z-]+ version is [^ ]+ but vito/cezar/lib/tools\.list pins [^ ]+;|^   gate-verdict: .*"failureClass":"infra"'
+
+step_env_cause() {
+  awk -v step="$1" -v re="$ENV_CAUSE_RE" '
+    BEGIN { cur = step }
+    /^== [a-z-]+[ \t]*$/ { cur = ($2 == "summary" ? "" : $2); next }
+    cur == step && $0 ~ re { sub(/^ +/, ""); print; exit }
+  ' <<<"$2"
+}
+
+abort_on_env_step() {
+  local cause
+  cause="$(step_env_cause "$1" "$2")"
+  [ -n "$cause" ] || return 0
+  ENV_KEEP=1
+  arm_marker
+  printf 'step=%s\nreason=%s\n' "$1" "$cause" > "$ENV_MARKER"
+  gate_die 75 "cezar-gate: ENVIRONMENT FAILURE: step $1 fails for an environment reason, not a code failure: $cause; do not repair"
+}
+
+abort_on_env_steps() {
+  local step
+  for step in $1; do
+    abort_on_env_step "$step" "$2"
+  done
+  return 0
 }
 
 abort_on_env_exit() {
