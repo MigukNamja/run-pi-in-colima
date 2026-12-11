@@ -6,9 +6,9 @@ const CAPTURE_SUBPATH = join(".sandcastle", "logs", "coverage-capture");
 const INFO_SUFFIX_RE = /\.info$/;
 
 export function coverageCaptureDir(root) {
-  assert(typeof root === "string" && root !== "", `the capture directory was asked under root ${JSON.stringify(root)}; it names the judged tree`);
+  assert(typeof root === "string" && root !== "", `coverageCaptureDir was handed root ${JSON.stringify(root)}, which is not the path of a judged tree — coverageCapturePaths passes the root the capture was taken in`);
   const dir = join(root, CAPTURE_SUBPATH);
-  assert(dir === join(root, CAPTURE_SUBPATH) && dir.endsWith("coverage-capture"), `coverageCaptureDir resolved ${JSON.stringify(root)} to ${JSON.stringify(dir)}; it is the capture directory beneath the root`);
+  assert(dir === join(root, CAPTURE_SUBPATH) && dir.endsWith("coverage-capture"), `coverageCaptureDir resolved root ${JSON.stringify(root)} to ${JSON.stringify(dir)}, which is not the capture directory beneath that root — the join of CAPTURE_SUBPATH onto the root is what this function returns`);
   return dir;
 }
 

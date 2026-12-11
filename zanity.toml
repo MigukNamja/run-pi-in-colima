@@ -417,3 +417,56 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1879: two findings here. handOffUmbrella posts the evidence comment and then swaps the labels in
+# one gh issue edit (--add-label ready-for-human --remove-label ready-for-agent), so the ticket
+# carries either both labels or neither: a failure between the two calls leaves it ready-for-agent,
+# and the next run picks it again and runs the same hand-off — a repeated note on the ticket, never a
+# half swapped label and never a lost hand-off, the shape #1875 settled for afkq-closeticket's handOff.
+# settle's check-then-act is the pick reading the children and then closing the umbrella: the labels
+# are re-read after the verdict and before the close, and a child reopened inside the window is
+# recovered by reopenParent in afkq-parents.mjs, which .github/scripts/settle-parents.mjs sweeps.
+# Settled for this one file; the rest of the tree keeps the rules on.
+[paths."afk-run/src/afkq/afkq-umbrella.mjs"]
+disable = ["partial-failure", "check-then-act"]
+
+# #1879: runQueue is the launcher's queue driver, and what it writes is the run's progress rather
+# than one unit of work: the outbox directory, the parked reconciliation and the session loop after
+# it, each landing recorded as it lands. The same function opens by reading that progress back —
+# reconcileParkedStartup, unlandedParked and startupReconcile — so a failure partway leaves the run
+# where the tracker and the parked files say it is, which is what the next launch reads. The sessions
+# already landed are commits on the host branch, so undoing them is the one real loss available here.
+# Settled for this one file; the rest of the tree keeps the rule on.
+[paths."afk-run/src/afkqueue.mjs"]
+disable = ["partial-failure"]
+
+# #1879: prune is the housekeeping behind pruneCoverageCapturesBestEffort, and its subject is stale
+# captures rather than state that has to agree. The judged tree's own capture is in the keep set
+# before any removal runs, every removal is rmSync force, and the body sits inside a catch answering
+# undefined, so a failure partway leaves extra stale captures on disk and nothing else. No reader
+# takes one: the coverage gate scores <tree>.info against the <tree>.json record for exactly the
+# judged tree (captureRecordState in afksync-coveragegate.mjs). Settled for this one file; the rest
+# of the tree keeps the rule on.
+[paths."afk-run/src/afksync/afksync-capturefiles.mjs"]
+disable = ["partial-failure"]
+
+# #1879: recordCapture writes the tree's lcov and then the record naming that tree, so the record is
+# the last word and the pair is only ever complete when both writes land. The coverage gate reads the
+# pair rather than either file: captureRecordState in afksync-coveragegate.mjs calls a capture fresh
+# only when the record names exactly the judged tree and its lcov sits beside it, and without the
+# record it reads "no capture record exists for the judged tree". runCoverageCapture wraps the call
+# and turns any throw into a refusal for the phase "recording the capture", so the landing is refused
+# rather than recorded over a capture that never finished. Settled for this one file; the rest of the
+# tree keeps the rule on.
+[paths."afk-run/src/afksync/afksync-capturerun.mjs"]
+disable = ["partial-failure"]
+
+# #1879: copyTree writes into a destination its callers treat as disposable. afksync-mergedtree.mjs's
+# seedFromCache removes the target and the dependency cache and answers false on any throw, so the
+# gate falls back to a fresh install; vito/cezar-launch reaches this function through
+# cezarlaunch-copytree.mjs, a re-export, and stages into an mkdtemp directory renderPiAgent removes
+# in a finally, renaming into the live tree only once stageAll has returned. A failure partway
+# leaves a directory the caller deletes, never a tree it goes on to use. Settled for this one file;
+# the rest of the tree keeps the rule on.
+[paths."afk-run/src/afksync/afksync-copytree.mjs"]
+disable = ["partial-failure"]
