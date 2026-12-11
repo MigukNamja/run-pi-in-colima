@@ -1,8 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import net from "node:net";
+import { attachAuth } from "../../src/herdr-broker/herdr-broker-auth.mjs";
+import { attachConnectionHandler } from "../../src/herdr-broker/herdr-broker-connection.mjs";
 import { sleep, waitFor, talk, startBroker, hello, report, awaitUpstream } from "./herdrbroker-fixture.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
@@ -47,6 +50,41 @@ test("per-connection frame cap: excess frames get cap_exceeded and the connectio
     rmSync(dir, { recursive: true, force: true });
     throw e;
   }
+});
+
+function capConnection(maxFramesPerConnection) {
+  const writes = [];
+  const ctx = {
+    log: () => {},
+    token: "t",
+    maxBufferBytes: 1024 * 1024,
+    maxFramesPerConnection,
+    maxConnections: 4,
+    connections: new Set(),
+    handleRequest: () => {},
+  };
+  attachAuth(ctx);
+  attachConnectionHandler(ctx);
+  const client = new EventEmitter();
+  client.destroyed = false;
+  client.write = (line) => writes.push(line);
+  client.destroy = () => { client.destroyed = true; };
+  ctx.onConnection(client);
+  return { client, writes };
+}
+
+const refusals = (writes) => writes.filter((w) => w.includes("cap_exceeded")).length;
+
+test("#1754: the frame cap refusal flushes before the close and latches — one refusal, never a same-tick destroy", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { client, writes } = capConnection(1);
+  client.emit("data", Buffer.from(`${JSON.stringify(hello("t"))}\n{"a":1}\n{"b":2}\n{"c":3}\n`));
+  assert.equal(refusals(writes), 1, "the excess lines after the trip are dropped, not refused again");
+  assert.equal(client.destroyed, false, "the close waits for the flush window — the cap path never destroys on the same tick");
+  client.emit("data", Buffer.from(`{"d":4}\n`));
+  assert.equal(refusals(writes), 1, "a chunk inside the flush window is dropped");
+  t.mock.timers.tick(2_000);
+  assert.equal(client.destroyed, true, "the flush window's close still lands");
 });
 
 test("concurrent-connection cap: the overflow socket gets a cap_exceeded frame before the close", async () => {

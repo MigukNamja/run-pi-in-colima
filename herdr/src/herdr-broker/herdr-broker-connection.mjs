@@ -12,8 +12,8 @@ function dispatch(ctx, client, state, line) {
   state.frames += 1;
   if (state.frames > ctx.maxFramesPerConnection) {
     ctx.log(`REJECTED frame ${state.frames}: per-connection cap (${ctx.maxFramesPerConnection}) — closing`);
-    ctx.rejectWith(client, "cap", "cap_exceeded");
-    client.destroy();
+    state.refused = true;
+    ctx.rejectAndClose(client, "cap", "cap_exceeded");
     return false;
   }
   void ctx.handleRequest(line, client, state.frames);
