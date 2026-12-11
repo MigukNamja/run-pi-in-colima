@@ -1,3 +1,5 @@
+export const PRE_AUTH_TIMEOUT_MS = 5000;
+
 function overflow(ctx, client) {
   ctx.log(`REJECTED connection: inbound buffer cap (${ctx.maxBufferBytes} bytes) — closing`);
   ctx.rejectAndClose(client, "cap", "inbound_overflow", `inbound buffer exceeds ${ctx.maxBufferBytes} bytes`);
@@ -7,6 +9,7 @@ function dispatch(ctx, client, state, line) {
   if (!state.authed) {
     if (!ctx.handleHello(line, client)) return false;
     state.authed = true;
+    clearTimeout(state.deadline);
     return true;
   }
   state.frames += 1;
@@ -48,6 +51,17 @@ function onConnection(ctx, client) {
   client.on("error", () => {
   });
   const state = { buf: "", frames: 0, authed: false, refused: false };
+  state.deadline = setTimeout(() => {
+    if (state.authed) return;
+    ctx.log(`REJECTED connection: unauthenticated past the ${PRE_AUTH_TIMEOUT_MS} ms pre-auth deadline — closing`);
+    try {
+      client.destroy();
+    } catch (e) {
+      ctx.log(`REJECTED connection: pre-auth deadline close failed — ${e}`);
+    }
+  }, PRE_AUTH_TIMEOUT_MS);
+  state.deadline.unref?.();
+  client.once("close", () => clearTimeout(state.deadline));
   client.on("data", (chunk) => handleChunk(ctx, client, state, chunk));
 }
 

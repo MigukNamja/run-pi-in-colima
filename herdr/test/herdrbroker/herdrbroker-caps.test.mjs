@@ -3,28 +3,11 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import net from "node:net";
 import { attachAuth } from "../../src/herdr-broker/herdr-broker-auth.mjs";
 import { attachConnectionHandler } from "../../src/herdr-broker/herdr-broker-connection.mjs";
-import { sleep, waitFor, talk, startBroker, hello, report, awaitUpstream } from "./herdrbroker-fixture.mjs";
+import { sleep, waitFor, talk, openClient, startBroker, hello, report, awaitUpstream } from "./herdrbroker-fixture.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
-
-function collectClient(port) {
-  const s = net.createConnection({ host: "127.0.0.1", port });
-  s.lines = [];
-  let buf = "";
-  s.on("data", (d) => {
-    buf += d.toString();
-    let nl;
-    while ((nl = buf.indexOf("\n")) >= 0) {
-      s.lines.push(buf.slice(0, nl));
-      buf = buf.slice(nl + 1);
-    }
-  });
-  s.on("error", () => {});
-  return s;
-}
 
 test("per-connection frame cap: excess frames get cap_exceeded and the connection is closed", async () => {
   const dir = sockDir("herdrbroker-");
@@ -94,7 +77,7 @@ test("concurrent-connection cap: the overflow socket gets a cap_exceeded frame b
     const { broker, logLines, cleanup } = await startBroker(mod, { maxConnections: 2 });
     const sockets = [];
     try {
-      for (let i = 0; i < 3; i++) sockets.push(collectClient(broker.port));
+      for (let i = 0; i < 3; i++) sockets.push(openClient(broker.port));
       await waitFor(() => {
         const refused = sockets.find((s) => s.lines.some((l) => l.includes("cap_exceeded")));
         return refused && (refused.destroyed || refused.readyState !== "open");
@@ -123,10 +106,10 @@ test("concurrent-connection cap: closing a client frees its slot for the next co
     const { broker, cleanup } = await startBroker(mod, { maxConnections: 2 });
     const sockets = [];
     try {
-      for (let i = 0; i < 2; i++) sockets.push(collectClient(broker.port));
+      for (let i = 0; i < 2; i++) sockets.push(openClient(broker.port));
       sockets[0].destroy();
       await sleep(80);
-      const freed = collectClient(broker.port);
+      const freed = openClient(broker.port);
       sockets.push(freed);
       await sleep(80);
       assert.equal(freed.readyState, "open", "closing a client frees its slot for the next connection");
