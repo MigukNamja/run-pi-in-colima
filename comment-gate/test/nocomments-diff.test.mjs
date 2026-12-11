@@ -57,3 +57,12 @@ test("stagedContents throws when an unmerged path is also unreadable in the work
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("stagedContents answers the batch with the indexed bytes of a path it resolves", () => {
+  const rel = "comment-gate/src/nocomments/git-diff.mjs";
+  const indexed = spawnSync("git", ["show", `:${rel}`], { encoding: "buffer", maxBuffer: 64 * 1024 * 1024 });
+  assert.equal(indexed.status, 0, `the path must be in the index for the batch to resolve it: ${indexed.stderr}`);
+  const contents = stagedContents(process.cwd(), [rel]);
+  assert.deepEqual([...contents.keys()], [rel], "the batch answers with exactly the path asked for");
+  assert.equal(contents.get(rel).toString("utf8"), indexed.stdout.toString("utf8"), "the size the batch header carries is the byte count the slice runs on");
+});
