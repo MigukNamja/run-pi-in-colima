@@ -417,3 +417,46 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1893: forkPoint's existsSync asks whether a fork pin exists at all, and an absent pin is the
+# common case — tmp/fork.sha is written by the deps step (vito/cezar/afk-ticket.yaml) in an AFK
+# ticket session and by nothing in an interactive one, so reading first and catching would put an
+# exception on the path every on-edit complexity check takes. In the interleave that is left, a pin
+# removed between the two calls raises ENOENT into runOne's catch, which drops that one check's note
+# and names the verify-local step that still runs it. Settled for this one file; the rest of the tree
+# keeps the rule on.
+[paths.".pi/extensions/onedit/checks.ts"]
+disable = ["check-then-act"]
+
+# #1893: forkPoint's existsSync asks the same question about the same tmp/fork.sha pin, and
+# snapshot's asks whether this repo has an index to copy at all — an unborn one has none, and
+# `git add -A` under GIT_INDEX_FILE=<copy> creates it. The copy lands in the mkdtemp dir this settle
+# call owns and the repo's own index is never written. A pin vanishing between the two calls raises
+# ENOENT into settleOnce's catch, which drops that turn-end's judgment; st.judged already names the
+# tree by then, so the retry is the next turn that changes it. Settled for this one file; the rest of
+# the tree keeps the rule on.
+[paths.".pi/extensions/onedit/settle.ts"]
+disable = ["check-then-act"]
+
+# #1893, naming persist and summarize as the two the rule fires on. persist writes two independent
+# copies of one config in the only order that loses less: the live ~/.pi/agent/advisor.json first, so
+# a failure there saves nothing and diverges nothing, then the durable .sandcastle/advisor.pick.json,
+# guarded, its refusal returned as the durableNote the completion message prints — "the workspace pick
+# could not be written; the live copy reverts at the next container start", the divergence itself and
+# not only the failed write. summarize's two steps are not one unit either: applyExecutor switches the
+# session and a failed switch returns before settings.json is touched, and makeDefaultModel — called
+# only on a switch that landed — answers undefined for a settings.json it could not read, which the
+# summary names as "the main model could not be written to settings.json". A settings.json write that
+# throws instead is session.ts's, outside this file. Settled for this one file; the rest of the tree
+# keeps the rule on.
+[paths.".sandcastle/.pi/extensions/advisor/commands.ts"]
+disable = ["partial-failure"]
+
+# #1893: recordAdvisorUsage appends one pi usage entry per attempt that produced a usage-carrying
+# reply, each in its own try, so a session that refuses one entry cannot stop the rest. #1386's
+# contract (docs/architecture/scaffold-payload.md) is that the recording is best-effort per attempt,
+# so bookkeeping can never fail a consultation that was answered and billed: a partial set of entries
+# is the design and not a half-applied write. Settled for this one file; the rest of the tree keeps
+# the rule on.
+[paths.".sandcastle/.pi/extensions/advisor/model.ts"]
+disable = ["partial-failure"]

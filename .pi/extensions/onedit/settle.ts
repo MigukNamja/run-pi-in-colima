@@ -81,7 +81,7 @@ function bounded(ctx: Ctx, ms: number) {
 
 type State = { judged?: string; continuations: number; steps: string[]; script: string };
 
-async function findings(st: State, run: Run, cwd: string, signal: AbortSignal, dir: string): Promise<string> {
+async function judgeAndRemember(st: State, run: Run, cwd: string, signal: AbortSignal, dir: string): Promise<string> {
 	const snap = await snapshot(run, cwd, signal, dir);
 	if (!snap || snap.tree === st.judged || snap.tree === (await headTree(run, cwd, signal))) return "";
 	st.judged = snap.tree;
@@ -101,13 +101,13 @@ function verdict(st: State, entries: unknown[], found: string) {
 
 async function settleOnce(pi: ExtensionAPI, st: State, options: SettleOptions, event: { entries: unknown[] }, ctx: Ctx) {
 	const { signal, release } = bounded(ctx, options.boundMs ?? SETTLE_BOUND_MS);
-	const run: Run = (c, a, o = {}) => pi.exec(c, a, { ...o, signal });
 	const dir = mkdtempSync(join(tmpdir(), "onedit-settle-"));
 	try {
-		const found = await findings(st, run, ctx.cwd, signal, dir);
+		const run: Run = (c, a, o = {}) => pi.exec(c, a, { ...o, signal });
+		const found = await judgeAndRemember(st, run, ctx.cwd, signal, dir);
 		return found ? verdict(st, event.entries, found) : undefined;
 	} catch (error) {
-		console.error(`onedit: settle: ${error}`);
+		console.error(`onedit: settle skipped this turn-end (${error}), so nothing was judged against the uncommitted work; bash .github/scripts/verify-local.sh still runs the steps before the push`);
 		return undefined;
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
