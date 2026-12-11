@@ -9,8 +9,9 @@ export const PROBE_CONTAINER_QUALIFIER = "@container-linux";
 export async function probeExecBounded({ sandbox, argv, timeoutSecs, logPath }) {
   const q = (a) => (/^[A-Za-z0-9_/.=:-]+$/.test(String(a)) ? String(a) : `'${String(a).replaceAll("'", `'\\''`)}'`);
   const command = ["CI=true", ...argv].map(q).join(" ") + " 2>&1";
-  const started = Date.now();
+  const started = performance.now();
   let timedOut = false;
+  let logError = null;
   const timer = setTimeout(() => {
     timedOut = true;
     sandbox.close().catch(() => {});
@@ -20,22 +21,28 @@ export async function probeExecBounded({ sandbox, argv, timeoutSecs, logPath }) 
       onLine: (line) => {
         try {
           appendFileSync(logPath, `${line}\n`);
-        } catch {}
+        } catch (e) {
+          logError ??= e?.message ?? String(e);
+        }
       },
     });
-    return { status: r.exitCode, timedOut, error: null, durationSecs: Math.round((Date.now() - started) / 1000) };
+    return { status: r.exitCode, timedOut, error: null, ...(logError && { logError }), durationSecs: Math.round((performance.now() - started) / 1000) };
   } catch (e) {
-    return { status: -1, timedOut, error: e?.message ?? String(e), durationSecs: Math.round((Date.now() - started) / 1000) };
+    return { status: -1, timedOut, error: e?.message ?? String(e), ...(logError && { logError }), durationSecs: Math.round((performance.now() - started) / 1000) };
   } finally {
     clearTimeout(timer);
   }
 }
 
 export async function probeTeardown({ handle, branch, root }) {
+  let closeError = null;
   try {
     if (handle) await handle.close();
-  } catch {}
+  } catch (e) {
+    closeError = e?.message ?? String(e);
+  }
   if (branch && gitOut(["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], root)) gitOut(["branch", "-D", branch], root);
+  return closeError ? { closeError } : {};
 }
 
 export function probeLine(fields) {
