@@ -417,3 +417,22 @@ disable = ["dead-symbol", "swallowed-error", "assertion-density"]
 # and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
+
+# #1851: teardown's three removals reach docker for rm, disconnect and network rm, and docker
+# offers no transaction across them, so a failure partway has nothing to roll back to and the
+# run is ending either way. What survives a failure is the boolean these return: attempt() folds
+# a docker error into { error }, removeContainers and detachEndpoints let it pass, and the
+# launcher's requestTeardown turns removeContainers' false into a stderr line naming the
+# containers that may still be going. removeNetwork retries five times, detaches on the last
+# attempt, logs one line and returns false. Settled for this one file; the rest of the tree
+# keeps the rule on.
+[paths."vito/credential-proxy/src/vitoproxy/vitoproxy-teardown.mjs"]
+disable = ["partial-failure"]
+
+# #1851: fakeOpenssl writes only the -keyout and -out paths generateRunCa named inside the
+# mkdtemp directory the test passed as baseDir, and on the passing path each of those tests
+# removes that directory with rmSync(base, { recursive: true }). The two calls that pass no
+# baseDir both throw out of caHosts before generateRunCa creates anything. Settled for this one
+# file; the rest of the tree keeps the rule on.
+[paths."vito/credential-proxy/test/vitoproxy/vitoproxy-ca.test.mjs"]
+disable = ["partial-failure"]
