@@ -137,7 +137,7 @@ function vmguardStop(S) {
 export function startVmGuard(options = {}) {
   const opt = (key, fallback) => {
     assert(typeof key === "string", `an option is read by name, got ${typeof key}`);
-    assert(typeof options === "object" && options !== null, `options are read as an object, got ${options === null ? "null" : typeof options}`);
+    assert(typeof options === "object" && options !== null, `options are read as an object, got ${options === null ? "null" : typeof options} — pass an options object, or none`);
     return options[key] ?? fallback;
   };
   const nowFn = opt("now", () => new Date());
@@ -163,12 +163,12 @@ export function startVmGuard(options = {}) {
     timer: undefined,
   };
 
-  assert(Number.isFinite(S.memoryBytes), `the guard enforces a byte ceiling, got ${S.memoryBytes}`);
-  assert(typeof S.memory === "string", `the guard caps at a memory size, got ${typeof S.memory}`);
-  assert(typeof S.network === "string", `discovery filters on a network name, got ${typeof S.network}`);
-  assert(typeof S.logPath === "string", `the guard writes to a log path string, got ${typeof S.logPath}`);
-  assert(Number.isFinite(S.intervalMs), `the guard waits a finite sample interval, got ${S.intervalMs}`);
-  assert(Number.isFinite(S.retryMs), `the guard waits a finite retry delay, got ${S.retryMs}`);
+  assert(Number.isFinite(S.memoryBytes), `the guard enforces a byte ceiling, got ${S.memoryBytes} — pass memoryBytes as a number of bytes`);
+  assert(typeof S.memory === "string", `the guard caps at a memory size, got ${typeof S.memory} — pass memory as a docker size, such as "6g"`);
+  assert(typeof S.network === "string", `discovery filters on a network name, got ${typeof S.network} — pass network, the run's docker network name`);
+  assert(typeof S.logPath === "string", `the guard writes to a log path string, got ${typeof S.logPath} — pass logPath, or leave it unset for no log file`);
+  assert(Number.isFinite(S.intervalMs), `the guard waits a finite sample interval, got ${S.intervalMs} — pass intervalMs in milliseconds`);
+  assert(Number.isFinite(S.retryMs), `the guard waits a finite retry delay, got ${S.retryMs} — pass retryMs in milliseconds`);
 
   if (options.autoStart ?? true) vmguardSchedule(S, 0);
 
