@@ -28,6 +28,23 @@ import { checkIn, flaggedLines, withTempRepo } from "./lib/gate-harness.mjs";
   });
 });
 
+test("scoping: --all inventories from the repo root, not the caller's cwd", () => {
+  withTempRepo((dir, g) => {
+    mkdirSync(join(dir, "deep", "deeper"), { recursive: true });
+    writeFileSync(join(dir, "deep", "deeper", "app.sh"), "#!/bin/sh\necho deep\n");
+    writeFileSync(join(dir, "outer.sh"), "#!/bin/sh\n# banned outside the cwd\necho outer\n");
+    g("add", "-A");
+    g("commit", "-q", "-m", "nested");
+    const fromRoot = checkIn(dir, ["--all", "--json"]);
+    const fromDeep = checkIn(dir, ["--all", "--json"], "deep/deeper");
+    assert.equal(fromRoot.status, 1, `the repo-root run must flag outer.sh, got:\n${fromRoot.stdout}${fromRoot.stderr}`);
+    assert.equal(fromDeep.status, fromRoot.status,
+      `a run from deep/deeper must flag the same file as the repo-root run, got:\n${fromDeep.stdout}${fromDeep.stderr}`);
+    assert.deepEqual(JSON.parse(fromDeep.stdout), JSON.parse(fromRoot.stdout),
+      "--all must not depend on the directory the caller happens to be standing in");
+  });
+});
+
 test("scoping: --base flags comment lines re-added after the merge-base; ancestor tips pass degenerately", () => {
   withTempRepo((dir, g) => {
     const shaA = g("rev-parse", "HEAD").trim();

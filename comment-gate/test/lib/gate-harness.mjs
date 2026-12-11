@@ -59,7 +59,7 @@ export function withTempRepo(fn) {
   }
 }
 
-export function checkIn(dir, args) {
-  const r = spawnSync(process.execPath, [TOOL, "check", ...args], { encoding: "utf8", cwd: dir });
+export function checkIn(dir, args, from) {
+  const r = spawnSync(process.execPath, [TOOL, "check", ...args], { encoding: "utf8", cwd: from ? join(dir, from) : dir });
   return { status: r.status, stdout: r.stdout || "", stderr: r.stderr || "" };
 }
