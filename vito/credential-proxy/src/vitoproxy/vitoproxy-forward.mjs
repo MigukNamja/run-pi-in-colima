@@ -100,5 +100,5 @@ export function forward({ grants, unbound, record }, req, res, target) {
     if (!held.refuse) return finish(held);
     req.resume();
     log(403, refuse(res, held.refuse, host), verdict.secret);
-  }, makeAncestry(target, injection));
+  }, { isAncestor: makeAncestry(target, injection) });
 }

@@ -75,7 +75,7 @@ function inspect(path, buf, { size = buf.length, compare = async () => true, pol
   const req = Object.assign(new EventEmitter(), { headers, pause() {} });
   const asked = [];
   return new Promise((resolve) => {
-    inspectPush(req, path, (v) => resolve({ ...v, asked }), async (repo, o, n) => { asked.push([repo, o, n]); return compare(); }, policy);
+    inspectPush(req, path, (v) => resolve({ ...v, asked }), { isAncestor: async (repo, o, n) => { asked.push([repo, o, n]); return compare(); }, policy });
     setImmediate(() => {
       for (const c of split(buf, size)) req.emit("data", c);
       req.emit("end");
@@ -169,9 +169,25 @@ test("the git auth probe body 0000 is forwarded", opts, async () => {
 
 test("parseHead and judge unit edges", () => {
   assert.deepEqual(parseHead(Buffer.from("00")), { more: true });
+  assert.deepEqual(parseHead(Buffer.from(pkt("shallow x"))), { more: true });
   assert.equal(parseHead(body([A, B, "refs/heads/x"])).cmds.length, 1);
   assert.deepEqual(judge("miguknamja/run-pi-in-colima", [{ old: A, new: B, ref: "refs/heads/main" }]), { check: [{ old: A, new: B, ref: "refs/heads/main" }] });
   assert.deepEqual(judge("miguknamja/run-pi-in-colima", [{ old: Z, new: B, ref: "refs/heads/main" }], PROTECT), { check: [] });
+});
+
+test("a protected push abandoned mid-body is refused, with the body it held", async () => {
+  const abandon = (options, ...events) => {
+    const req = Object.assign(new EventEmitter(), { headers: {}, pause() {} });
+    return new Promise((resolve) => {
+      inspectPush(req, MAIN, resolve, options);
+      setImmediate(() => events.forEach(([event, arg]) => req.emit(event, arg)));
+    });
+  };
+  const buf = body([A, B, "refs/heads/main"]);
+  const noCompare = await abandon({ policy: PROTECT }, ["data", buf], ["end"]);
+  const reset = await abandon({ isAncestor: async () => true, policy: PROTECT }, ["data", buf], ["error", new Error("client reset")]);
+  assert.equal(noCompare.refuse, "push check failed");
+  assert.deepEqual([reset.refuse, reset.ended, reset.held.equals(buf)], ["unparseable push: request error", false, true]);
 });
 
 test("makeAncestry sends the injected credential and rejects on a hung upstream", opts, async () => {
