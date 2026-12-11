@@ -67,19 +67,17 @@ def snapshot_procs(memory, windows, mine):
 
 
 def environ_owner(pid):
-    try:
+    with contextlib.suppress(*GONE):
         with open(f"/proc/{pid}/environ", "rb") as f:
             for item in f.read().split(b"\0"):
                 if item.startswith(b"SUITE_TEST_FILE="):
                     return item[16:].decode("utf8", "replace")
-    except GONE:
-        pass
     return ""
 
 
 def describe(pid):
     state, start, ppid, cmd, comm = "?", "?", "?", "", ""
-    try:
+    with contextlib.suppress(*GONE):
         with open(f"/proc/{pid}/stat") as f:
             raw = f.read()
             fields = raw.rsplit(")", 1)[1].split()
@@ -87,8 +85,6 @@ def describe(pid):
             comm = raw.split("(", 1)[1].rsplit(")", 1)[0]
         with open(f"/proc/{pid}/cmdline", "rb") as f:
             cmd = f.read().replace(b"\0", b" ").decode("utf8", "replace").strip()[:200]
-    except GONE:
-        pass
     return state, start, cmd or (f"({comm})" if comm else ""), ppid
 
 
@@ -202,7 +198,7 @@ class Watch:
                 continue
             with contextlib.suppress(ProcessLookupError):
                 os.kill(pid, signal.SIGKILL)
-        while True:
+        for _ in range(len(direct_children()) + 1):
             try:
                 pid, status = os.waitpid(-1, os.WNOHANG)
             except ChildProcessError:
@@ -211,6 +207,7 @@ class Watch:
                 return False
             if pid == self.runner:
                 self.runner_status = exit_code(status)
+        return False
 
 
 def join_all(watch):
