@@ -1,9 +1,9 @@
 {
-  "total": 6908,
+  "total": 6934,
   ".github/scripts/test/assertions.test.mjs": 401,
   ".github/scripts/test/citestjob.test.mjs": 314,
   ".github/scripts/test/reachability.test.mjs": 331,
-  "afk-run/test/diffcov/diffcov.test.mjs": 436,
+  "afk-run/test/diffcov/diffcov.test.mjs": 462,
   "bin/lib/image/test/interactivebuild.test.mjs": 432,
   "bin/lib/test/afklog.test.mjs": 457,
   "bin/lib/test/nodedeps.test.mjs": 315,

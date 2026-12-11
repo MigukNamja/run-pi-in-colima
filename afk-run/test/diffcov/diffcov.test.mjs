@@ -373,12 +373,38 @@ test("#654 the capture glob set has one definition: afksync's COVERAGE_CAPTURE_G
   assert.deepEqual(COVERAGE_CAPTURE_GLOBS, globs, "drift between the capture's globs and the coverage script unmeasures a domain — the pin fires");
 });
 
+test("#1653 a path under a real b/ directory keeps its name, so a prefix strip never errors a good diff", () => {
+  const h = fixture();
+  try {
+    h.git(["checkout", "-q", "-B", "feat"]);
+    mkdirSync(join(h.dir, "b"), { recursive: true });
+    writeFileSync(join(h.dir, "b", "foo.mjs"), "export const a = 1;\nexport const b = 2;\nexport const c = 3;\nexport const d = 4;\n");
+    h.git(["add", "-A"]);
+    h.git(["commit", "-qm", "add"]);
+    const tree = h.git(["rev-parse", "HEAD"]).trim();
+    const byFile = addedLinesByFile({ root: h.dir, base: "main", head: tree });
+    assert.deepEqual([...byFile].map(([path, lines]) => [path, [...lines]]), [["b/foo.mjs", [1, 2, 3, 4]]]);
+  } finally {
+    h.cleanup();
+  }
+});
+
 test("#654 the lcov parser keeps the last DA count per line and drops records with none", () => {
   const da = parseLcovDA(lcov([["a.mjs", [[1, 1], [1, 3], [2, 0]]]]));
   assert.equal(da.get("a.mjs").get(1), 3, "the last DA row wins");
   assert.equal(da.get("a.mjs").get(2), 0);
   const empty = parseLcovDA("TN:js\nSF:b.mjs\nLF:0\nLH:0\nend_of_record\n");
   assert.equal(empty.size, 0, "an SF block with no DA rows yields no entry — no measured basis");
+});
+
+test("#1653 the lcov SF prefix is stripped once, at the front, so a path that carries the tag itself keeps it", () => {
+  const twice = parseLcovDA("SF:SF:deep.mjs\nDA:1,1\n");
+  assert.deepEqual([...twice.keys()], ["SF:deep.mjs"], "one leading SF: goes, the path's own stays — a slice or a global replace would eat both");
+  assert.equal(twice.get("SF:deep.mjs").get(1), 1, "the record under the kept name is measured");
+  const padded = parseLcovDA("   SF:  pad.mjs  \nDA:2,0\n");
+  assert.deepEqual([...padded.keys()], ["pad.mjs"], "the padded tag and path still resolve to the bare path");
+  const later = parseLcovDA("xSF:late.mjs\nDA:1,1\n");
+  assert.equal(later.size, 0, "a tag not at the front is not a record start — the anchored strip leaves it alone");
 });
 
 test("#663 a capture whose SF set does not resolve within the judged tree refuses unmeasured with a foreign-basis detail, never scored", () => {
