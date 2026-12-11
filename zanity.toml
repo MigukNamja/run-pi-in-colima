@@ -447,3 +447,11 @@ disable = ["parameter-file-path"]
 # file; the rest of the tree keeps the rules on.
 [paths."credential-proxy/src/proxylifecycle/proxylifecycle-lifecycle.mjs"]
 disable = ["dead-symbol", "swallowed-error", "assertion-density"]
+
+# #1658: moduleHarness's run and cleanup, and moduleHarnessStandalone's run, are the harness
+# surface its suites drive — the four gitleakspin suites call h.run and h.cleanup, and the
+# shipped-copy suite calls the standalone one's run — but a single-file zanity check cannot see
+# references from other files, so dead-symbol flags all three; tree-wide the rule resolves them
+# and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
+[paths."bin/lib/test/gitleakspin-helpers.mjs"]
+disable = ["dead-symbol"]

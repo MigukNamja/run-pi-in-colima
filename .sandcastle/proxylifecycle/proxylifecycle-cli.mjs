@@ -13,9 +13,9 @@ import { proxySmoke } from "./proxylifecycle-smoke.mjs";
 import { checkForwards } from "../forwards.mjs";
 
 export function cliFlagReader(rest) {
-  assert(Array.isArray(rest), "the flag reader walks the argv words that follow the command");
+  assert(Array.isArray(rest), `the flag reader walks the argv words that follow the command (got ${typeof rest})`);
   return (name) => {
-    assert(typeof name === "string" && name.length > 0, "the flag lookup names a flag");
+    assert(typeof name === "string" && name.length > 0, `the flag lookup names a flag (got ${JSON.stringify(name)})`);
     const i = rest.indexOf(`--${name}`);
     const value = i >= 0 ? rest[i + 1] : undefined;
     assert(value === undefined || typeof value === "string", "a flag value the reader returns is text or absent");
@@ -33,7 +33,7 @@ function cliMigrate(rest, flag) {
     image: flag("image"),
   });
   assert(plan.dryRun === dryRun, "the migration reports the dry-run the caller asked for");
-  assert(typeof plan.storeDir === "string" && plan.storeDir.length > 0, "the migration reports the store it acted on");
+  assert(typeof plan.storeDir === "string" && plan.storeDir.length > 0, `the migration reports the store it acted on (got ${JSON.stringify(plan.storeDir)})`);
   process.stdout.write(`migrate${plan.dryRun ? " (dry-run, nothing written)" : ""}: store ${plan.fresh ? "created" : plan.updatedKeys.length ? "extended" : "verified"} at ${plan.storeDir}; providers [${plan.providers.join(", ")}]; env keys removed [${plan.removedEnvKeys.join(", ") || "none"}]${plan.updatedKeys.length ? `; store keys updated from the env file [${plan.updatedKeys.join(", ")}]` : ""}; models.json ${plan.modelsRewritten ? "rewritten to proxy mode" : "already proxy mode"}\n`);
   return 0;
 }
@@ -48,7 +48,7 @@ function cliBootstrap(rest, flag) {
     image: flag("image"),
   });
   assert(Boolean(plan.printOnly) === printRequiredKeys, "the bootstrap plan prints keys only when asked to");
-  assert(plan.providers.length > 0, "the bootstrap plan covers the providers the models file declares");
+  assert(plan.providers.length > 0, `the bootstrap plan covers the providers the models file declares (got ${plan.providers.length})`);
   if (plan.printOnly) {
     process.stderr.write(`bootstrap pre-check OK: providers [${plan.providers.join(", ")}]; keys needed [${plan.requiredKeys.join(", ") || "none — every provider is keyless"}]\n`);
   } else {
@@ -92,10 +92,7 @@ function cliValidateInputs(flag) {
       keys: parseEnvText(readFileSync(flag("env"), "utf8")),
       modelsPath,
     };
-    assert(
-      Object.keys(derived.store.providers).every((n) => Object.hasOwn(modelsDoc.providers, n)),
-      "every derived provider comes from the candidate models file",
-    );
+    assert(Object.keys(derived.store.providers).every((n) => Object.hasOwn(modelsDoc.providers, n)), `every derived provider comes from the candidate models file (${Object.keys(modelsDoc.providers).join(", ") || "none"})`);
     return derived;
   }
   const stored = {
@@ -111,18 +108,26 @@ function cliValidate(rest, flag) {
   const { store, keys, modelsPath } = cliValidateInputs(flag);
   const res = haproxyValidate(haproxyConfig(store, keys), { addHostFlags: resolveToHostFlags(store), envFile: flag("env-file") ?? (modelsPath ? undefined : join(resolveStoreDir(flag("store-dir")), "provider-keys.env")) });
   assert(res.tool === "haproxy" || res.tool === "docker", "the config is certified by a haproxy binary or by the pinned image");
-  assert(typeof res.version === "string" && res.version.length > 0, "the validate run names the version it certified against");
+  assert(typeof res.version === "string" && res.version.length > 0, `the validate run names the version it certified against (got ${JSON.stringify(res.version)})`);
   process.stdout.write(`validate OK via ${res.tool} (HAProxy ${res.version}${flag("env-file") || !modelsPath ? ", env-file expansion exercised" : ""}): ${Object.keys(store.providers).length} listener(s) parse clean\n`);
   return 0;
 }
 
 function cliSmokeProbeLine(p) {
-  assert(typeof p.url === "string" && p.url.length > 0, "a probe line names the URL it probed");
+  assert(typeof p.url === "string" && p.url.length > 0, `a probe line names the URL it probed (got ${JSON.stringify(p.url)})`);
   const verdict = p.ok ? "PASS" : p.code !== undefined && p.code >= 500 ? "DEGRADED" : "FAIL";
   const status = p.code !== undefined ? ` (HTTP ${p.code})` : " (no HTTP status — unreachable or unparseable)";
   const line = `probe ${p.url} (${p.provider}) → ${verdict}${status}`;
   assert(p.ok === line.includes("PASS"), "a passing probe is the only probe labelled PASS");
   assert(line.includes("DEGRADED") === (p.code !== undefined && p.code >= 500 && !p.ok), "DEGRADED is reserved for a 5xx answer");
+  return line;
+}
+
+function cliSmokeFailureOutput(p) {
+  assert(typeof p.output === "string", `a failing probe carries captured output as text (got ${typeof p.output})`);
+  const output = p.output.trim();
+  const line = `${p.url} output:\n${output || "(no probe output)"}\n`;
+  assert(line.startsWith(`${p.url} output:`) && line.endsWith("\n"), `a failing probe's dump opens with its URL ${p.url} and closes with a newline`);
   return line;
 }
 
@@ -139,7 +144,7 @@ function cliSmokeFailureBanner(r) {
 export async function cliSmoke(rest, flag, smokeFn = proxySmoke) {
   assert(typeof smokeFn === "function", "the smoke run goes through a smoke function");
   const r = await smokeFn({ storeDir: flag("store-dir"), keep: rest.includes("--keep") });
-  assert(Array.isArray(r.probes), "the smoke run reports a list of probes");
+  assert(Array.isArray(r.probes), `the smoke run reports a list of probes (got ${typeof r.probes})`);
   process.stdout.write(`smoke: config certified via ${r.cert.tool} (HAProxy ${r.cert.version}, env-file expansion exercised)\n`);
   for (const p of r.probes) {
     process.stdout.write(`${cliSmokeProbeLine(p)}\n`);
@@ -149,7 +154,7 @@ export async function cliSmoke(rest, flag, smokeFn = proxySmoke) {
     return 0;
   }
   for (const p of r.probes) {
-    if (!p.ok) process.stdout.write(`${p.url} output:\n${p.output.trim() || "(no probe output)"}\n`);
+    if (!p.ok) process.stdout.write(cliSmokeFailureOutput(p));
   }
   process.stdout.write(cliSmokeFailureBanner(r));
   process.stdout.write(`sidecar state: ${r.sidecarState || "unknown"}\nsidecar logs:\n${r.sidecarLogs || "(empty)"}\n`);
@@ -159,14 +164,14 @@ export async function cliSmoke(rest, flag, smokeFn = proxySmoke) {
 function cliCheckForwards(rest, flag) {
   const forwards = checkForwards({ storeDir: flag("store-dir") });
   assert(Object.values(forwards).every((v) => Boolean(v)), "every reported forward carries a value");
-  assert(Object.keys(forwards).length > 0, "the forwards check reports the forwards it verified");
+  assert(Object.keys(forwards).length > 0, `the forwards check reports the forwards it verified (got ${Object.keys(forwards).join(", ") || "none"})`);
   process.stdout.write(`forwards OK (${join(resolveStoreDir(flag("store-dir")), "forwards.env")}): ${Object.keys(forwards).join(", ")}\n`);
   return 0;
 }
 
 function cliReap() {
   const removed = reapOrphans({});
-  assert(Array.isArray(removed.containers) && Array.isArray(removed.networks), "the reap reports containers and networks separately");
+  assert(Array.isArray(removed.containers) && Array.isArray(removed.networks), `the reap reports containers and networks separately (containers ${typeof removed.containers}, networks ${typeof removed.networks})`);
   assert(removed.containers.every((id) => typeof id === "string" && id.length > 0), "every reaped container is named by its id");
   process.stdout.write(`reap: removed ${removed.containers.length} container(s), ${removed.networks.length} network(s)\n`);
   return 0;
@@ -184,13 +189,13 @@ const CLI_RUNNERS = {
 };
 
 export async function runCli(argv) {
-  assert(Array.isArray(argv), "the CLI runs on an argv array");
+  assert(Array.isArray(argv), `the CLI runs on an argv array (got ${typeof argv})`);
   const [cmd, ...rest] = argv;
   if (!Object.hasOwn(CLI_RUNNERS, cmd)) {
     process.stderr.write("usage: proxylifecycle.mjs <migrate|bootstrap|check|check-forwards|validate|print-config|smoke|reap> [--models PATH --env PATH | --store-dir DIR] [--dry-run]\n");
     return 2;
   }
   const exit = await CLI_RUNNERS[cmd](rest, cliFlagReader(rest));
-  assert(Number.isInteger(exit) && exit >= 0 && exit <= 2, "every command exits with a status the shell understands");
+  assert(Number.isInteger(exit) && exit >= 0 && exit <= 2, `every command exits with a status the shell understands (got ${JSON.stringify(exit)})`);
   return exit;
 }

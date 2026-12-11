@@ -101,6 +101,16 @@ test("fix: --dry-run reports a would-skip span instead of throwing the build awa
   assert.equal(r.text, code, "dry-run never writes");
 });
 
+test("fix: the run that writes owes the review note, a dry run owes none", () => {
+  const code = "// a\nconst x = 1;\n";
+  const dry = fix("probe.mjs", code, ["--dry-run"]);
+  assert.equal(dry.status, 0, `the dry run of the file holding ${JSON.stringify(code)} exited ${dry.status}; its stderr was ${JSON.stringify(dry.stderr)}`);
+  assert.doesNotMatch(dry.stderr, /review the diff/, `the dry run wrote ${JSON.stringify(dry.stderr)}; only a run that wrote files tells the operator to review the diff`);
+  const real = fix("probe.mjs", code);
+  assert.equal(real.status, 0, `the fix of the file holding ${JSON.stringify(code)} exited ${real.status}; its stderr was ${JSON.stringify(real.stderr)}`);
+  assert.match(real.stderr, /review the diff before staging/, `the run that stripped ${JSON.stringify(code)} down to ${JSON.stringify(real.text)} owed the review note; its stderr was ${JSON.stringify(real.stderr)}`);
+});
+
 test("fix: a failed debug dump is a stderr note, never a failed strip", () => {
   const blocker = scratch("debug-blocker", "x");
   writeFileSync(blocker, "not a directory\n");

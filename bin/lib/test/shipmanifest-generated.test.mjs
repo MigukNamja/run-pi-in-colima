@@ -28,18 +28,17 @@ test("pimirror_stamp_derive fails closed on a present-but-partial values file an
 
 const READERS = ["bin/lib/slice/shipmanifest.sh", "bin/lib/slice/shipmanifestlib/generated.sh", "bin/lib/test/shipmanifest-generated.test.mjs"];
 
-function mentions(dir, out = []) {
-  for (const e of readdirSync(dir, { withFileTypes: true })) {
-    if (e.name === "node_modules" || e.name === ".git") continue;
-    const p = join(dir, e.name);
-    if (e.isDirectory()) mentions(p, out);
-    else if (/\.(sh|mjs|mts|tpl|yml)$/.test(e.name) && readFileSync(p, "utf8").includes("SHIPMANIFEST_GENERATED")) out.push(relative(ROOT, p));
-  }
-  return out;
+function mentions(dir) {
+  const base = join(ROOT, dir);
+  const pruned = (p) => p.split("/").some((s) => s === "node_modules" || s === ".git");
+  const kept = (e) => !e.isDirectory() && /\.(sh|mjs|mts|tpl|yml)$/.test(e.name) && !pruned(relative(base, e.parentPath));
+  const candidates = readdirSync(base, { recursive: true, withFileTypes: true }).filter(kept).map((e) => join(e.parentPath, e.name));
+  return candidates.filter((p) => readFileSync(p, "utf8").includes("SHIPMANIFEST_GENERATED")).map((p) => relative(ROOT, p));
 }
 
 test("SHIPMANIFEST_GENERATED is read only inside shipmanifest_required", () => {
-  const found = ["bin", "test", ".github"].flatMap((d) => mentions(join(ROOT, d))).filter((f) => !READERS.includes(f));
+  assert.deepEqual(mentions("bin").toSorted(), READERS.filter((f) => f.startsWith("bin/")).toSorted(), "the walk reaches every known reader under bin, so an empty result means a clean tree and not a broken scan");
+  const found = ["bin", "test", ".github"].flatMap((d) => mentions(d)).filter((f) => !READERS.includes(f));
   assert.deepEqual(found, [], "only the declaration and shipmanifestlib/generated.sh may mention the array");
   const owner = readFileSync(join(ROOT, READERS[0]), "utf8").split("\n").filter((l) => l.includes("SHIPMANIFEST_GENERATED"));
   assert.equal(owner.length, 1, "the owner file only declares it");
