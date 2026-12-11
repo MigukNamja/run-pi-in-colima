@@ -35,7 +35,8 @@ export function errorFrameLine(id, code, message) {
 
 export function frameAccepted(resp) {
   try {
-    return !JSON.parse(resp)?.error;
+    const frame = JSON.parse(resp);
+    return typeof frame === "object" && frame !== null && "result" in frame && !("error" in frame);
   } catch {
     return false;
   }
