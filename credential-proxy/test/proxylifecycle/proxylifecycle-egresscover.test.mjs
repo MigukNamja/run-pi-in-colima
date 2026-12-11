@@ -109,6 +109,16 @@ test("membership mismatch throws", () => {
   assert.throws(() => assertEgressMembership(sidecarDocker({ networks: "n" }), "c", ["n", "bridge"]), /one door out/);
 });
 
+test("an unnamed network in the expectation is refused before docker is asked", () => {
+  const docker = sidecarDocker({ networks: "n bridge" });
+  assert.throws(() => assertEgressMembership(docker, "c", [undefined, "bridge"]), /whitespace-free/);
+  assert.deepEqual(docker.calls, [], "the refusal lands before the container is inspected");
+});
+
+test("an expectation carrying whitespace is refused rather than read as two networks", () => {
+  assert.throws(() => assertEgressMembership(sidecarDocker({ networks: "bridge n" }), "c", ["bridge n"]), /whitespace-free/);
+});
+
 test("a sidecar on the wrong networks is removed; a failing removal is reported, not thrown over the cause", async () => {
   const docker = sidecarDocker({ networks: "n", rmFails: true });
   const orig = process.stderr.write;
