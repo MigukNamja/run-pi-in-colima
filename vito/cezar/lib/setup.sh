@@ -52,7 +52,7 @@ check_lifecycle() {
   if lifecycle_registered; then
     rep missing lifecycle "afterCreate provision-node-modules is still registered; worktrees provision lazily now (fix: bash vito/cezar/install.sh <target>)"
   else
-    rep ok lifecycle "no eager afterCreate node_modules provisioning; npm test, afk-ticket and work-ticket provision on demand"
+    rep ok lifecycle "no eager afterCreate node_modules provisioning; npm test provisions on demand, every other entrypoint needs bash bin/lib/worktreeprovision.sh by hand"
   fi
 }
 

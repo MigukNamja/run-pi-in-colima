@@ -14,24 +14,17 @@ import { driftRefusal, drift, snapshot } from "../.github/scripts/domainslib/rep
 import { chooseScratch, leakLine, makeSuiteTmp, reapSuiteTmp } from "../.github/scripts/suite-tmpdir.mjs";
 import { withOwner } from "../.github/scripts/suite-owner.mjs";
 import { childEnv, isSupervised, register, superviseOrContinue } from "../.github/scripts/suite-supervise.mjs";
-import { installRefusal } from "../.github/scripts/suite-installcheck.mjs";
+import { installRefusal, provisionInstall } from "../.github/scripts/suite-installcheck.mjs";
 import { shardWatchLimits, watchShards } from "../.github/scripts/suite-shardwatch.mjs";
 import { failingFiles, soloRerun, flakyVerdictLine, FLAKY_EXIT } from "../.github/scripts/suite-solo.mjs";
+
+const GLOB_SHAPE = /^(.*?)\/(?:\*\*\/)?\*\.test\.mjs$/;
 
 const limits = shardWatchLimits();
 
 const supervisedRc = await superviseOrContinue([process.argv[1], ...process.argv.slice(2)]);
 if (supervisedRc !== null) process.exit(supervisedRc);
 const supervised = isSupervised();
-
-if (!process.env[IN_CLONE_ENV] && isRepoRoot(process.cwd())) {
-  const refusal = installRefusal(process.cwd());
-  if (refusal) {
-    process.stderr.write(`${refusal}\n`);
-    process.exit(1);
-  }
-  process.exit(await runInClone(process.cwd(), process.argv.slice(1)));
-}
 
 const argv = process.argv.slice(2);
 const globs = [];
@@ -44,6 +37,24 @@ if (globs.length === 0) {
   console.error("test-parallel: no *.test.mjs globs on the command line");
   process.exit(1);
 }
+const globDirs = new Map(globs.map((g) => {
+  const m = g.match(GLOB_SHAPE);
+  if (!m) {
+    console.error(`test-parallel: glob ${g} is not a <dir>/**/*.test.mjs glob`);
+    process.exit(1);
+  }
+  return [g, m[1]];
+}));
+
+if (!process.env[IN_CLONE_ENV] && isRepoRoot(process.cwd())) {
+  let refusal = installRefusal(process.cwd());
+  if (refusal && provisionInstall(process.cwd())) refusal = installRefusal(process.cwd());
+  if (refusal) {
+    process.stderr.write(`${refusal}\n`);
+    process.exit(1);
+  }
+  process.exit(await runInClone(process.cwd(), process.argv.slice(1)));
+}
 
 const A_PREFIXES = ["guards/", "payload/", ".github/scripts/test/", "bin/test/", "scanners/test/", "bin/lib/slice/tpl/test/", "bin/lib/image/test/", "bin/lib/test/", "test/", "credential-proxy/", "comment-gate/"];
 const B_FILES = new Set(["test/afklive.test.mjs", "test/afklive-failure.test.mjs", "test/afklive-inflight.test.mjs", "test/afklive-titles.test.mjs", "bin/lib/test/afkrunlog.test.mjs", "bin/lib/test/afkrunlogawk.test.mjs", "bin/lib/test/afkrunlogdrain.test.mjs", "bin/lib/test/afkrunloglocale.test.mjs", "bin/lib/image/test/interactivebuild.test.mjs"]);
@@ -51,13 +62,9 @@ const shardA = [];
 const shardB = [];
 const seen = new Set();
 globs.forEach((g) => {
-  const m = g.match(/^(.*?)\/(?:\*\*\/)?\*\.test\.mjs$/);
-  if (!m) {
-    console.error(`test-parallel: glob ${g} is not a <dir>/**/*.test.mjs glob`);
-    process.exit(1);
-  }
-  const dir = m[1] + "/";
-  const files = readdirSync(m[1], { recursive: g.includes("/**/") })
+  const base = globDirs.get(g);
+  const dir = `${base}/`;
+  const files = readdirSync(base, { recursive: g.includes("/**/") })
     .filter((f) => f.endsWith(".test.mjs") && !f.split("/").includes("node_modules"))
     .sort();
   if (files.length === 0) {
