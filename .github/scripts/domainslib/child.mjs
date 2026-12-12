@@ -1,19 +1,18 @@
 import { spawn } from "node:child_process";
-import { guardNodeOptions, isNodeTestCommand, NODE_OPTIONS_REPORTER_RE } from "../suite-guard.mjs";
+import { guardNodeOptions, isNodeTestCommand } from "../suite-guard.mjs";
 import { groupCpuTicks } from "./procsample.mjs";
 import { streamSink } from "./suitelog.mjs";
 
-export function childEnv(tap, command) {
-  const env = { ...process.env };
-  delete env.NODE_TEST_CONTEXT;
-  delete env.NODE_V8_COVERAGE;
-  env.CI = "true";
-  if (tap) {
-    const rest = (env.NODE_OPTIONS || "").replace(NODE_OPTIONS_REPORTER_RE, "").trim();
-    env.NODE_OPTIONS = rest ? `${rest} --test-reporter=tap` : "--test-reporter=tap";
+export function childEnv(tap, command, env = process.env) {
+  const out = { ...env };
+  delete out.NODE_TEST_CONTEXT;
+  delete out.NODE_V8_COVERAGE;
+  out.CI = "true";
+  const guards = isNodeTestCommand(command);
+  if (tap || guards) {
+    out.NODE_OPTIONS = guardNodeOptions({ env: out, reporter: tap ? "tap" : null, guards, stripReporters: tap });
   }
-  if (isNodeTestCommand(command)) env.NODE_OPTIONS = guardNodeOptions(env.NODE_OPTIONS);
-  return env;
+  return out;
 }
 
 export function exitStatus(code, signal) {

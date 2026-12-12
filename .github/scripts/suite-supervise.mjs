@@ -13,7 +13,7 @@ export const isSupervised = (env = process.env) => Boolean(env[MANIFEST_ENV]);
 
 export const optedOut = (env = process.env) => env[UNSUPERVISED_ENV] === "1";
 
-export const childEnv = (env) => {
+export const withoutSupervisor = (env) => {
   const out = { ...env };
   delete out[MANIFEST_ENV];
   delete out.SUITE_SUPERVISOR_PID;
@@ -36,7 +36,7 @@ export const superviseOrContinue = (argv, env = process.env) => {
     return Promise.resolve(null);
   }
   return new Promise((resolve) => {
-    const child = spawn("python3", [SUPERVISOR, process.execPath, ...argv], { stdio: "inherit", env: { ...childEnv(env), SUITE_ORPHAN_BASELINE: BASELINE } });
+    const child = spawn("python3", [SUPERVISOR, process.execPath, ...argv], { stdio: "inherit", env: { ...withoutSupervisor(env), SUITE_ORPHAN_BASELINE: BASELINE } });
     const relay = (sig) => () => child.kill(sig);
     for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, relay(sig));
     child.on("error", (e) => {

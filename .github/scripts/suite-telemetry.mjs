@@ -7,7 +7,7 @@ export const TELEMETRY_DIR_ENV = "SUITE_TELEMETRY_DIR";
 
 const REPORTER_PATH = fileURLToPath(new URL("./suite-reporter.mjs", import.meta.url));
 
-const FILETRACE_PATH = fileURLToPath(new URL("./suite-filetrace.cjs", import.meta.url));
+export const FILETRACE_PATH = fileURLToPath(new URL("./suite-filetrace.cjs", import.meta.url));
 
 export const withFileTrace = (nodeOptions, dir) => (dir ? `${nodeOptions} --require ${FILETRACE_PATH}`.trim() : nodeOptions);
 
