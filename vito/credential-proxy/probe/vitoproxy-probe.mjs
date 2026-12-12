@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -17,19 +18,32 @@ export const PROBE_CHECKS = Object.freeze([
 export const PROXY_COMMAND = ["sh", "-c", "NODE_EXTRA_CA_CERTS=/ca/ca.crt exec node src/vitoproxy/vitoproxy-main.mjs"];
 
 export function dockerAvailable(docker) {
+  assert(typeof docker === "function", `dockerAvailable asks ${typeof docker} whether the server answers, and main hands it the docker runner`);
   try {
-    docker(["version", "--format", "{{.Server.Version}}"]);
+    const out = docker(["version", "--format", "{{.Server.Version}}"]);
+    assert(typeof out === "string", `dockerAvailable judged the server by ${typeof out}, and docker answers a server-version call with text`);
     return true;
   } catch {
     return false;
   }
 }
 
-export const cliDocker = (args, opts = {}) => execFileSync("docker", args, { encoding: "utf8", input: opts.input, stdio: ["pipe", "pipe", "pipe"] });
+export const cliDocker = (args, opts = {}) => {
+  assert(Array.isArray(args), `cliDocker runs docker with ${typeof args}, and callers hand it the argv array`);
+  assert(opts.input === undefined || typeof opts.input === "string", `cliDocker feeds docker ${typeof opts.input}, and callers hand it either no stdin or the handoff text`);
+  return execFileSync("docker", args, { encoding: "utf8", input: opts.input, stdio: ["pipe", "pipe", "pipe"] });
+};
 
-const json = (text) => JSON.parse(text.trim().split("\n").at(-1));
+const json = (text) => {
+  assert(typeof text === "string", `json parses ${typeof text}, and the sandbox client answers with a line of JSON`);
+  const out = JSON.parse(text.trim().split("\n").at(-1));
+  assert(typeof out === "object" && out !== null, `json parsed ${typeof out} out of the client's answer, and the checks read the client's verdict as an object`);
+  return out;
+};
 
 function startUpstream({ docker, ca, image, upNet, work, container }) {
+  assert(typeof docker === "function", `startUpstream starts the upstream with ${typeof docker}, and runProbe hands it the docker runner`);
+  assert(typeof container === "string", `startUpstream names the upstream container ${typeof container}, and docker runs it under a name the probe removes`);
   const leaf = mintLeaf({ host: UPSTREAM_HOST, caCert: join(ca.proxyDir, "ca.crt"), caKey: join(ca.proxyDir, "ca.key") });
   mkdirSync(join(work, "leaf"));
   writeFileSync(join(work, "leaf", "leaf.key"), leaf.key);
@@ -37,16 +51,27 @@ function startUpstream({ docker, ca, image, upNet, work, container }) {
   docker(["run", "-d", "--name", container, "--network", upNet, "--network-alias", UPSTREAM_HOST, "-v", `${join(work, "leaf")}:/leaf:ro`, "--entrypoint", "node", image, "-e", UPSTREAM_SCRIPT]);
 }
 
-const sandbox = (docker, h, image, args) =>
-  docker(["run", "--rm", "--network", h.network, ...Object.entries(h.env).flatMap(([k, v]) => ["-e", `${k}=${v}`]), "-v", h.sandboxMount, "--entrypoint", "node", image, ...args]);
+const sandbox = (docker, h, image, args) => {
+  assert(typeof docker === "function", `sandbox runs ${typeof docker} inside the proxy's network, and runProbe hands it the docker runner`);
+  assert(typeof h === "object", `sandbox runs under ${typeof h}, and withProxyCa hands it the handle whose network and env the sandbox joins`);
+  return docker(["run", "--rm", "--network", h.network, ...Object.entries(h.env).flatMap(([k, v]) => ["-e", `${k}=${v}`]), "-v", h.sandboxMount, "--entrypoint", "node", image, ...args]);
+};
 
 function inspectOut(docker, container) {
+  assert(typeof docker === "function", `inspectOut reads ${typeof docker} for the canary scan, and runProbe hands it the docker runner`);
+  assert(typeof container === "string", `inspectOut inspects ${typeof container}, and the scan reads the proxy container the run created`);
   return [docker(["inspect", container, "--format", "{{json .Config.Env}} {{json .Config.Cmd}}"]), docker(["logs", container]), docker(["top", container])].join("\n");
 }
 
 export async function runProbe({ docker = cliDocker, image, logDir, work }) {
+  assert(typeof image === "string", `runProbe probes with ${typeof image}, and main hands it the image it just built`);
+  assert(typeof logDir === "string", `runProbe reads the egress log from ${typeof logDir}, and main hands it the log directory it created`);
   const results = [];
-  const check = (id, ok) => results.push([id, Boolean(ok)]);
+  const check = (id, ok) => {
+    assert(typeof id === "string", `check files the verdict of ${typeof id}, and every check runProbe runs is one of the PROBE_CHECKS ids`);
+    assert(typeof ok === "boolean", `check filed ${typeof ok} as a verdict, and a check records whether the probe's condition held`);
+    results.push([id, Boolean(ok)]);
+  };
   const runId = `probe${Date.now()}`;
   const upNet = `vito-probe-up-${runId}`;
   const upstream = `vito-probe-upstream-${runId}`;
@@ -57,7 +82,11 @@ export async function runProbe({ docker = cliDocker, image, logDir, work }) {
       docker(["network", "connect", upNet, names(runId).container]);
       startUpstream({ docker, ca: h.ca, image, upNet, work, container: upstream });
       await new Promise((r) => setTimeout(r, 2500));
-      const client = (authority, header = "") => json(sandbox(docker, h, image, ["-e", CLIENT_SCRIPT, authority, header]));
+      const client = (authority, header = "") => {
+        assert(typeof authority === "string", `client connects to ${typeof authority}, and runProbe points it at the host:port the check tests`);
+        assert(typeof header === "string", `client sends ${typeof header} as the header, and runProbe sends either the placeholder or none`);
+        return json(sandbox(docker, h, image, ["-e", CLIENT_SCRIPT, authority, header]));
+      };
       const hit = client(`${UPSTREAM_HOST}:443`, "Bearer PLACEHOLDER");
       check("connect-chains-to-run-ca", hit.connect === 200 && !hit.error);
       check("secret-injected-at-upstream", hit.status === 200 && hit.body === digest(`Bearer ${CANARY}`));
@@ -82,6 +111,7 @@ export async function runProbe({ docker = cliDocker, image, logDir, work }) {
 }
 
 export async function main(env = process.env) {
+  assert(typeof env === "object", `main reads ${typeof env}, and callers hand it the process env or a test env`);
   if (env.VITO_PROBE !== "1") return console.log("SKIP vito proxy probe: set VITO_PROBE=1 to run it");
   if (!dockerAvailable(cliDocker)) return console.log("SKIP vito proxy probe: docker is not available");
   const root = defaultRunDir();
@@ -95,6 +125,7 @@ export async function main(env = process.env) {
     spawnSync("docker", ["build", "-t", image, "-f", "vito/credential-proxy/image/Dockerfile", "vito/credential-proxy"], { stdio: "ignore" });
     results = await runProbe({ image, logDir, work });
   } catch (e) {
+    assert(e instanceof Error, `the probe aborted on ${typeof e}, and every failure on the probe path is an error carrying a message to show`);
     console.log(`FAIL  probe aborted: ${String(e.message).split("\n")[0].replaceAll(CANARY, "[canary]")}`);
     process.exitCode = 1;
   } finally {

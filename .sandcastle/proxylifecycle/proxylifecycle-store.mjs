@@ -174,6 +174,7 @@ export function writeKeysFile(storeDir, keys) {
   assert(keys !== null && typeof keys === "object", `the keys file is written from a keys map (got ${typeof keys})`);
   const keysFile = join(storeDir, "provider-keys.env");
   const keyLines = Object.entries(keys).map(([k, v]) => `${k}=${v}`);
+  assert(Object.entries(keys).every(([k, v]) => !`${k}${v}`.includes("\n")), `every keys entry maps to exactly one NAME=value line and the entries of [${Object.keys(keys).join(",")}] carry no newline, and a newline in a key or value would split one entry into lines that no longer round-trip through parseEnvText`);
   writePrivateFile(keysFile, keyLines.join("\n") + "\n");
 }
 
