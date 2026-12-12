@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { UnparsableError } from "./lexcore.mjs";
 import { assertBalanced, extractBlocks } from "./blocks.mjs";
@@ -8,18 +9,25 @@ const DIFF_GIT_RE = /^diff --git (?:"a\/(.+)"|a\/(.+)) (?:"b\/(.+)"|b\/(.+))$/;
 const HUNK_HEADER_RE = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/;
 
 function sectionAt(line) {
+  assert(typeof line === "string", `sectionAt reads one line of git's diff and was handed ${typeof line}; parseHunks splits the diff on newlines, so every line it sees is a string`);
   const m = line.match(DIFF_GIT_RE);
   if (!m) return null;
-  return { path: m[3] ?? m[4], hunks: [], deleted: false };
+  const section = { path: m[3] ?? m[4], hunks: [], deleted: false };
+  assert(typeof section.path === "string" && section.path !== "", `the section header ${JSON.stringify(line)} names ${JSON.stringify(section.path)} as its file; parseHunks keys every changed file by that name and changedTestFiles reads the blob at it`);
+  return section;
 }
 
 function hunkAt(line) {
+  assert(typeof line === "string", `hunkAt reads one line of git's diff and was handed ${typeof line}`);
   const m = line.match(HUNK_HEADER_RE);
   if (!m) return null;
-  return { c: Number(m[1]), d: m[2] === undefined ? 1 : Number(m[2]) };
+  const hunk = { c: Number(m[1]), d: m[2] === undefined ? 1 : Number(m[2]) };
+  assert(Number.isInteger(hunk.c) && Number.isInteger(hunk.d) && hunk.d >= 0 && hunk.c >= 1, `the hunk header ${JSON.stringify(line)} reads as start ${hunk.c} over ${hunk.d} line(s); blockInScope does arithmetic on both, and a count below zero or a start that is not a line number compares false against every block, which quietly puts the block out of scope — a zero count is a deletion-only hunk, which anchors at its +c line`);
+  return hunk;
 }
 
 export function parseHunks(diffText) {
+  assert(typeof diffText === "string", `parseHunks reads the diff git wrote and was handed ${typeof diffText}; its caller passes gitOrDie's stdout`);
   const files = new Map();
   let current = null;
   for (const line of diffText.split("\n")) {
@@ -41,10 +49,13 @@ export function parseHunks(diffText) {
     }
     if (/^@@ /.test(line)) throw new Error(`unparsable hunk header: ${line}`);
   }
+  assert([...files.values()].every((f) => typeof f.path === "string" && Array.isArray(f.hunks)), `parseHunks collected ${files.size} file(s), one of which carries no path or no hunks array; changedTestFiles filters on both and a missing one drops the file from the scan`);
   return files;
 }
 
 export function blockInScope(block, hunks) {
+  assert(Array.isArray(hunks) && Number.isInteger(block?.startLine) && Number.isInteger(block?.endLine), `blockInScope asks whether any of ${hunks === undefined ? "no hunks at all" : hunks.length} hunk(s) touch the block on lines ${block?.startLine}..${block?.endLine}; a block whose lines are not integers matches no hunk and is skipped without a word`);
+  assert(block.endLine >= block.startLine, `the block runs from line ${block.startLine} to ${block.endLine}, which is backwards; every hunk range test below compares against both ends`);
   return hunks.some(({ c, d }) => {
     if (d === 0) return block.startLine <= c && c <= block.endLine;
     return block.startLine <= c + d - 1 && c <= block.endLine;
@@ -52,27 +63,26 @@ export function blockInScope(block, hunks) {
 }
 
 function gitOrDie(args) {
+  assert(Array.isArray(args) && args.length > 0, `gitOrDie runs git with ${JSON.stringify(args)}; an empty argv runs git with no arguments, which prints its usage and exits non-zero, reported here as a failure of an unnamed command`);
   const r = spawnSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   if (r.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${r.stderr.trim()}`);
+  assert(typeof r.stdout === "string", `git ${args.join(" ")} exited 0 with ${typeof r.stdout} in hand; changedTestFiles trims the revision out of it and parses the diff out of it, and either read throws far from here`);
   return r.stdout;
-}
-
-function loadTables() {
-  return {
-    vetted: requireFields(loadTable(VETTED_PATH), VETTED_PATH, ["file", "name", "sha256", "because"]),
-    allowlist: requireFields(loadTable(ALLOWLIST_PATH), ALLOWLIST_PATH, ["hash", "because"]),
-  };
 }
 
 function changedTestFiles(base, head) {
   gitOrDie(["rev-parse", "--verify", `${base}^{commit}`]);
   const headSha = gitOrDie(["rev-parse", "--verify", `${head}^{commit}`]).trim();
   const diffText = gitOrDie(["diff", "-U0", "--no-color", "-M", `${base}..${head}`]);
+  assert(diffText === "" || diffText.includes("diff --git "), `git diff ${base}..${head} wrote ${diffText.length} characters with no "diff --git" line in them; parseHunks keys every file by that line, so a diff it cannot read yields no files and the run reports a clean scan of zero files`);
   const files = [...parseHunks(diffText).values()];
+  assert(/^[0-9a-f]{40}$/.test(headSha) || /^[0-9a-f]{64}$/.test(headSha), `rev-parse verified ${head} as ${JSON.stringify(headSha)}; scanFile reads every changed file's blob at ${headSha}:<path>, and a value that is not a sha reads a different object for each file`);
   return { headSha, files: files.filter((f) => f.path.endsWith(".test.mjs") && f.hunks.length > 0 && !f.deleted) };
 }
 
 function scanFile(file, headSha, tables, into) {
+  assert(typeof file?.path === "string" && file.path !== "", `scanFile reads the blob at ${headSha}:${file?.path} and pushes its verdicts into the accumulators run reports from; an empty path is a different git object — the index — not the file the diff named`);
+  assert(Array.isArray(into?.flagged) && Array.isArray(into?.unparsable), `scanFile pushes what it finds into ${JSON.stringify(into === undefined ? "nothing" : Object.keys(into))}; run reports the counts of those two arrays, and a push into a missing one throws away the verdict`);
   const fileText = readHeadFile(headSha, file.path);
   const masked = maskJs(fileText);
   let blocks;
@@ -95,6 +105,8 @@ function scanFile(file, headSha, tables, into) {
 }
 
 function reportVerdicts({ scanned, flagged, unparsable, fileCount }, out) {
+  assert(Array.isArray(flagged) && Array.isArray(unparsable), `reportVerdicts turns the scan's ${JSON.stringify({ flagged: flagged === undefined ? typeof flagged : flagged.length, unparsable: unparsable === undefined ? typeof unparsable : unparsable.length })} into the lines the run prints; a non-array reads as nothing found and the run ends green with no verdict`);
+  assert(Number.isInteger(scanned) && Number.isInteger(fileCount), `the closing line counts ${scanned} block(s) over ${fileCount} file(s); a count that is not an integer prints as NaN in the verdict that says the run was clean`);
   for (const u of unparsable) {
     out.write(`assertions: UNPARSABLE ${u.file}:${u.line} — ${u.why}\n`);
   }
@@ -112,9 +124,15 @@ function reportVerdicts({ scanned, flagged, unparsable, fileCount }, out) {
 }
 
 export function run({ base, head = "HEAD", out = process.stdout }) {
+  assert(typeof base === "string" && base !== "" && typeof head === "string" && head !== "", `run scans ${JSON.stringify(base)}..${JSON.stringify(head)}; an empty half of that range is a different git object, and the scan would judge the wrong side of it`);
+  const tables = {
+    vetted: requireFields(loadTable(VETTED_PATH), VETTED_PATH, ["file", "name", "sha256", "because"]),
+    allowlist: requireFields(loadTable(ALLOWLIST_PATH), ALLOWLIST_PATH, ["hash", "because"]),
+  };
   const { headSha, files } = changedTestFiles(base, head);
-  const tables = loadTables();
   const into = { scanned: 0, flagged: [], unparsable: [] };
   for (const file of files) into.scanned += scanFile(file, headSha, tables, into);
-  return reportVerdicts({ ...into, fileCount: files.length }, out);
+  const code = reportVerdicts({ ...into, fileCount: files.length }, out);
+  assert(code === 0 || code === 1, `the scan returned ${code} as its verdict; the CLI hands that number to the process as its exit status, and anything else reads as a signal or a crash`);
+  return code;
 }
