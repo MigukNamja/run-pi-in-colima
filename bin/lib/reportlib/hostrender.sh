@@ -10,7 +10,6 @@ report_host_render_stamp() {
   else
     printf 'stale\n'
   fi
-  report_landing_notes
   return 0
 }
 
