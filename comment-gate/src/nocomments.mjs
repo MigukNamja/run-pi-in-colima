@@ -83,10 +83,13 @@
  * python3). Offline, deterministic, no tokens.
  */
 
+import assert from "node:assert/strict";
 import { cmdCheck, cmdFix, cmdScope } from "./nocomments/commands.mjs";
 import { EXIT_ERROR, usage } from "./nocomments/io.mjs";
 
 async function main(argv) {
+  assert(Array.isArray(argv), `main dispatched on ${JSON.stringify(argv)}, not an argv list — the CLI hands it process.argv.slice(2)`);
+  assert(argv.every((a) => typeof a === "string"), `main matched a mode word against a non-string argv element — check, fix and scope are compared as strings`);
   const [cmd, ...rest] = argv;
   if (cmd === "check") return cmdCheck(rest);
   if (cmd === "fix") return cmdFix(rest);

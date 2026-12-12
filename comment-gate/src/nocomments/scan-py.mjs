@@ -9,6 +9,7 @@
  * message python3's own tokenizer reported for that source (#1849).
  */
 
+import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 
 export const PY_SPAN_PROG = `
@@ -32,12 +33,15 @@ print(json.dumps(out))
 `;
 
 export function scanPy(text) {
+  assert(typeof text === "string", `scanPy tokenized ${typeof text}, not the file text — the registry hands it the content it read off the entry`);
   const [result] = scanPyBatch([text]);
   if (result.error) throw new Error(result.error);
+  assert(Array.isArray(result.spans), `the probe answered ${typeof result.spans}, not a list of spans — findings reads the tokenized source's comments back out of it`);
   return result.spans;
 }
 
 export function scanPyBatch(texts) {
+  assert(Array.isArray(texts), `the batch was asked to tokenize ${typeof texts}, not a list — callers hand it the contents of the files the entry loop selected`);
   const r = spawnSync("python3", ["-c", PY_SPAN_PROG], {
     input: Buffer.from(JSON.stringify(texts.map((t) => Buffer.from(t, "utf8").toString("base64"))), "utf8"),
     maxBuffer: 256 * 1024 * 1024,
@@ -49,6 +53,7 @@ export function scanPyBatch(texts) {
   }
   if (r.status === null) throw new Error(`the python3 probe was killed by signal ${r.signal}, so no source was tokenized`);
   if (r.status !== 0) throw new Error(`python3 tokenize failed: ${r.stderr?.toString().trim() || `python3 exited ${r.status} with nothing on stderr`}`);
+  assert(Buffer.isBuffer(r.stdout), `the probe rode back ${typeof r.stdout}, not bytes — a spawn that exited 0 answers its JSON on stdout`);
   const parsed = JSON.parse(r.stdout.toString("utf8"));
   if (!Array.isArray(parsed) || parsed.length !== texts.length) {
     const answered = Array.isArray(parsed) ? parsed.length : typeof parsed;
@@ -58,29 +63,38 @@ export function scanPyBatch(texts) {
 }
 
 function pyBatchResult(text, res) {
+  assert(typeof text === "string", `the per-source result was built from ${typeof text} — scanPyBatch maps it over the sources it asked the probe to tokenize`);
   if (res === null || typeof res !== "object" || Array.isArray(res) || typeof res.error !== "string") {
-    return { spans: pyTokens(text, res) };
+    const spans = pyTokens(text, res);
+    assert(spans.every((sp) => sp.kind === "comment" || sp.kind === "shebang"), `a tokenized span carries no kind, or one the gate does not know — pySpan classifies every comment, and a line-1 shebang, and nothing else`);
+    return { spans };
   }
   return { error: `python3 tokenize failed: ${res.error}` };
 }
 
 function pyTokens(text, toks) {
+  assert(typeof text === "string", `the comment spans were mapped over ${typeof text} — pyBatchResult hands it the source the probe tokenized`);
+  assert(Array.isArray(toks), `the span tuples arrived as ${typeof toks}, not a list — the probe answers a list of span tuples per source`);
   const lines = text.split("\n");
   const starts = pyLineStarts(lines);
   return toks.map(([sl, sc]) => pySpan(lines, starts, sl, sc));
 }
 
 function pyLineStarts(lines) {
+  assert(Array.isArray(lines), `the line offsets were numbered over ${typeof lines} — pyTokens hands it the source split into lines`);
   const starts = [];
   let off = 0;
   for (const l of lines) {
     starts.push(off);
     off += l.length + 1;
   }
+  assert(starts.length === lines.length, `the offsets answered ${starts.length} starts for ${lines.length} line(s) — pySpan indexes them one per line`);
   return starts;
 }
 
 function pySpan(lines, starts, sl, sc) {
+  assert(Number.isInteger(sl) && sl >= 1 && sl <= lines.length, `the comment was placed at line ${sl} — python3's tokenize numbers lines from 1, so line 0 or a line past the end indexes no line`);
+  assert(Number.isInteger(sc) && sc >= 0, `the comment was placed at column ${sc} — tokenize counts columns from 0`);
   const lineText = lines[sl - 1] ?? "";
   const isFullLine = lineText.slice(0, sc).trim() === "";
   const isShebang = sl === 1 && lineText.startsWith("#!");

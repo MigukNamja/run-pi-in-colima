@@ -13,6 +13,7 @@
  * the owner test pins the data against the live tree (comment-gate/test/nocomments.test.mjs).
  */
 
+import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { normText } from "./spans.mjs";
 
@@ -103,10 +104,16 @@ for (const r of ALLOWLIST) {
 }
 
 function hashLinesOf(content, lines) {
-  return createHash("sha256").update(content.split("\n").slice(0, lines).join("\n"), "utf8").digest("hex");
+  assert(typeof content === "string", `the header rule hashed ${typeof content}, not the file text — the matchers read the rule's file content back out of the entry map`);
+  assert(Number.isInteger(lines) && lines > 0, `the header rule pinned the first ${lines} line(s) — a rule with no lines to pin would hash the empty string and match any file`);
+  const digest = createHash("sha256").update(content.split("\n").slice(0, lines).join("\n"), "utf8").digest("hex");
+  assert(/^[0-9a-f]{64}$/.test(digest), `the header hashed to ${digest}, which is no sha256 hex digest — the pinned rule compares the pin against it`);
+  return digest;
 }
 
 export function spanAllowlisted(file, content, span) {
+  assert(typeof file === "string" && file !== "", `the allowlist was consulted for ${JSON.stringify(file)} — the rules are keyed by repo-relative path, and an empty key names no file`);
+  assert(Number.isInteger(span.start) && Number.isInteger(span.end) && span.end >= span.start, `the span asked about runs [${span.start}, ${span.end}) — the matchers slice the file text over it`);
   const rules = ALLOWLIST_BY_FILE.get(file);
   if (!rules) return false;
   const full = normText(content.slice(span.start, span.end));
@@ -117,6 +124,8 @@ export function spanAllowlisted(file, content, span) {
 }
 
 export function allowlistFilter(findings, contentByFile) {
+  assert(Array.isArray(findings), `the veto was asked over ${typeof findings}, not a list — collectFindings answers the list it kept`);
+  assert(contentByFile instanceof Map, `the header rules hash ${typeof contentByFile}, not a map — the veto reads each finding's file text back out of the map collectFindings built`);
   return findings.filter((f) => {
     const rules = ALLOWLIST_BY_FILE.get(f.file);
     if (!rules) return true;
