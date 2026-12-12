@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { loadKeys, loadStore } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { writeStore } from "../../src/proxylifecycle/proxylifecycle-store.mjs";
@@ -66,6 +66,17 @@ test("writeStore: both files land 0600 with no staged copy left, and a failure d
     assert.deepEqual(loadStore(dir).providers, STORE_V1.providers, "the keys stage runs first, so a refusal there leaves the whole previous store readable");
     assert.deepEqual(loadKeys(dir), { A_KEY: "sk-second" });
     assert.deepEqual(readdirSync(dir).sort(), ["provider-keys.env", "providers.json"], "a refused write stages nothing it cannot rename");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("writeStore: a partway failure leaves keys and no store, the state bootstrap retries from", () => {
+  const dir = tempDir("pl-store-");
+  try {
+    mkdirSync(join(dir, "providers.json"));
+    assert.throws(() => writeStore(dir, { version: 1, providers: {} }, { K: "v" }), /EISDIR|is a directory/);
+    assert.ok(existsSync(join(dir, "provider-keys.env")), "the keys file goes down first, so a failure behind it leaves keys and no store — refuseExistingStore keys on providers.json, so bootstrap retries from this state");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

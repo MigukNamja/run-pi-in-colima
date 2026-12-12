@@ -29,7 +29,7 @@ function haproxyVersionAtLeast(versionText) {
 }
 
 function redactExpandedValues(text, envMap) {
-  assert(typeof envMap === "object" && envMap !== null, "the redactor judges a map of env values");
+  assert(typeof envMap === "object" && envMap !== null, `the redactor judges a map of env values (got ${typeof envMap}) — pass the map parseEnvText read from opts.envFile, or {} when the run has no env file`);
   let out = text ?? "";
   for (const [name, value] of Object.entries(envMap)) {
     if (typeof value === "string" && value.length >= 8) {
@@ -38,7 +38,7 @@ function redactExpandedValues(text, envMap) {
   }
   assert(
     Object.values(envMap).every((v) => typeof v !== "string" || v.length < 8 || !out.includes(v)),
-    "no long env value survives redaction",
+    "no long env value survives redaction — a value of 8 characters or more the text still carries is a secret about to reach the operator; check the env map's values and the config text it was built from",
   );
   return out;
 }
