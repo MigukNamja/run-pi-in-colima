@@ -1,5 +1,5 @@
 import assert from "node:assert";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import {
@@ -38,19 +38,32 @@ export const GH_RW_DENIES = [
   "  http-request deny deny_status 403 if !is_api is_write !METH_POST",
 ];
 
+const KEY_OPEN_DENIALS = ["EACCES", "EPERM"];
+
 export function loadGhRwKeys(storeDir) {
-  assert(typeof storeDir === "string" && storeDir.length > 0, "the read-write key load names a store directory");
+  assert(typeof storeDir === "string" && storeDir.length > 0, `the read-write key load names a store directory, got ${JSON.stringify(storeDir)}`);
   const file = join(storeDir, GH_RW_ENV_FILE);
-  if (!existsSync(file)) return null;
-  const mode = statSync(file).mode & 0o777;
-  if (mode !== 0o600) throw new ProxyConfigError(`${file} is not 0600 (got ${mode.toString(8)}) — chmod 600 ${file}, then re-run`);
-  const keys = parseEnvText(readFileSync(file, "utf8"));
-  const names = Object.keys(keys);
-  if (names.length !== 1 || names[0] !== GH_RW_TOKEN_NAME || !keys[GH_RW_TOKEN_NAME].trim()) {
-    throw new ProxyConfigError(`${file} must hold exactly one non-empty ${GH_RW_TOKEN_NAME} line (found: ${names.join(", ") || "nothing"})`);
+  let fd;
+  try {
+    fd = openSync(file, "r");
+  } catch (e) {
+    if (e.code === "ENOENT") return null;
+    if (!KEY_OPEN_DENIALS.includes(e.code)) throw e;
+    throw new ProxyConfigError(`the read-write key file ${file} could not be opened (${e.message}) — it has to be 0600 and readable by this user; chmod 600 ${file}, then re-run`, { cause: e });
   }
-  assert(mode === 0o600, "a surviving read-write key file is 0600");
-  return keys;
+  try {
+    const mode = fstatSync(fd).mode & 0o777;
+    if (mode !== 0o600) throw new ProxyConfigError(`${file} is not 0600 (got ${mode.toString(8)}) — chmod 600 ${file}, then re-run`);
+    const keys = parseEnvText(readFileSync(fd, "utf8"));
+    const names = Object.keys(keys);
+    if (names.length !== 1 || names[0] !== GH_RW_TOKEN_NAME || !keys[GH_RW_TOKEN_NAME].trim()) {
+      throw new ProxyConfigError(`${file} must hold exactly one non-empty ${GH_RW_TOKEN_NAME} line (found: ${names.join(", ") || "nothing"})`);
+    }
+    assert(mode === 0o600, `the read-write key file the token came from is 0600, got ${mode.toString(8)}`);
+    return keys;
+  } finally {
+    closeSync(fd);
+  }
 }
 
 export function ghrwConfig(keys, upstream = {}) {
@@ -149,12 +162,14 @@ export function assertNoGhRwRoute(runDocker, network) {
 }
 
 function rmDir(dir) {
-  assert(typeof dir === "string" && dir.length > 0, "the removal names a directory to take down");
+  assert(typeof dir === "string" && dir.length > 0, `the removal names a directory to take down, got ${JSON.stringify(dir)}`);
+  let refusal = "";
   try {
     rmSync(dir, { recursive: true, force: true });
-  } catch {
+  } catch (e) {
+    refusal = e.message;
   }
-  assert(!existsSync(dir), "the sidecar's temporary directory is gone after removal");
+  assert(!existsSync(dir), `the sidecar's temporary directory ${dir} is gone after removal${refusal ? ` — rmSync refused it (${refusal}); take ${dir} down by hand, its CA material is still inside` : ""}`);
 }
 
 export async function startGhRwSidecar(runDocker, { storeDir, keys, network, runId, started, internal, image }) {

@@ -38,9 +38,10 @@ export const binds = (args) => args.flatMap((a, i) => (args[i - 1] === "-v" || a
 const orderTag = (args, probe) => (args[0] !== "run" ? args[0] : probe ? "share" : "export");
 
 function failure(o, args, probe) {
-  if (args[0] === o.failOn && !probe) throw new Error("boom");
-  if (o.failShare && probe) throw new Error("not found");
-  if (o.failOnConnect && is(args, "network", "connect")) throw new Error("connect-boom");
+  const call = `docker ${args.join(" ")}`;
+  if (args[0] === o.failOn && !probe) throw new Error(`${call} failed: injected by the test rig (failOn: "${o.failOn}"); drop failOn from the rig call to get the stub's normal reply`);
+  if (o.failShare && probe) throw new Error(`${call} failed: injected by the test rig (failShare); drop failShare from the rig call to get the stub's normal reply`);
+  if (o.failOnConnect && is(args, "network", "connect")) throw new Error(`${call} failed: injected by the test rig (failOnConnect); drop failOnConnect from the rig call to get the stub's normal reply`);
 }
 
 export function rig(opts = {}) {

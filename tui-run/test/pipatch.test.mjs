@@ -110,14 +110,33 @@ test("an unreadable renderer file fails closed before anything is written", (t) 
 
 test("an unwritable renderer file is a fail-closed cannot-write", (t) => {
 	const dir = tree(t);
-	chmodSync(join(dir, "dist", "modes", "interactive", "tui-renderer.js"), 0o444);
+	const renderer = join(dir, "dist", "modes", "interactive", "tui-renderer.js");
 	try {
+		const chunk = join(dir, "dist", "bundle", "chunks", "chunk-fixture.js");
+		const chunkBefore = readFileSync(chunk, "utf8");
+		chmodSync(renderer, 0o444);
 		const r = run(["apply", "--root", dir]);
 		assert.equal(r.status, 1);
 		assert.match(r.stderr, /cannot write .*tui-renderer\.js/);
+		assert.equal(readFileSync(chunk, "utf8"), chunkBefore, "#1904 the chunk this apply already wrote is back to its original bytes");
 	} finally {
-		chmodSync(join(dir, "dist", "modes", "interactive", "tui-renderer.js"), 0o644);
+		chmodSync(renderer, 0o644);
 	}
+});
+
+test("#1904 a file that does not parse after patching is written back whole, never left half-applied", (t) => {
+	const dir = tree(t);
+	const chunk = join(dir, "dist", "bundle", "chunks", "chunk-fixture.js");
+	const renderer = join(dir, "dist", "modes", "interactive", "tui-renderer.js");
+	const chunkBefore = readFileSync(chunk, "utf8");
+	const rendererBefore = `${readFileSync(renderer, "utf8")}\nconst = ;\n`;
+	writeFileSync(renderer, rendererBefore);
+	const r = run(["apply", "--root", dir]);
+	assert.equal(r.status, 1);
+	assert.match(r.stderr, /no longer parses after patching/);
+	assert.match(r.stderr, /every file this apply wrote is back to its original bytes/);
+	assert.equal(readFileSync(chunk, "utf8"), chunkBefore, "the chunk written before the broken file is back to its original bytes");
+	assert.equal(readFileSync(renderer, "utf8"), rendererBefore, "the file that does not parse is back to its original bytes");
 });
 
 test("the rendered payload is the assembled render of the split sources and patches a tree on its own", (t) => {

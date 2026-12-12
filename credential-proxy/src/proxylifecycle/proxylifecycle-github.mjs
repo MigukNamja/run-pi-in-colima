@@ -52,13 +52,19 @@ export function writeGithubCa(configDir, alias = NETWORK_ALIAS) {
   assert(typeof configDir === "string" && configDir.length > 0, `the CA material is written into a named directory (got ${JSON.stringify(configDir)})`);
   writeFileSync(join(configDir, "ca.cnf"), CA_CNF);
   writeFileSync(join(configDir, "san.cnf"), sanCnf(alias));
-  openssl(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "ca.key", "-out", "ca.crt", "-days", "2", "-config", "ca.cnf"], configDir);
-  openssl(["req", "-new", "-newkey", "rsa:2048", "-nodes", "-keyout", "srv.key", "-out", "srv.csr", "-subj", `/CN=${alias}`], configDir);
-  openssl(["x509", "-req", "-in", "srv.csr", "-CA", "ca.crt", "-CAkey", "ca.key", "-CAcreateserial", "-days", "2", "-out", "srv.crt", "-extfile", "san.cnf"], configDir);
+  const signing = ["ca.key", "srv.key", "srv.csr", "srv.crt", "ca.srl"];
+  try {
+    openssl(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "ca.key", "-out", "ca.crt", "-days", "2", "-config", "ca.cnf"], configDir);
+    openssl(["req", "-new", "-newkey", "rsa:2048", "-nodes", "-keyout", "srv.key", "-out", "srv.csr", "-subj", `/CN=${alias}`], configDir);
+    openssl(["x509", "-req", "-in", "srv.csr", "-CA", "ca.crt", "-CAkey", "ca.key", "-CAcreateserial", "-days", "2", "-out", "srv.crt", "-extfile", "san.cnf"], configDir);
+  } catch (e) {
+    for (const f of signing) rmSync(join(configDir, f), { force: true });
+    throw e;
+  }
   const pemFile = join(configDir, "ghproxy.pem");
   writeFileSync(pemFile, readFileSync(join(configDir, "srv.crt"), "utf8") + readFileSync(join(configDir, "srv.key"), "utf8"));
   chmodSync(pemFile, 0o644);
-  for (const f of ["ca.key", "srv.key", "srv.csr", "srv.crt", "ca.srl", "ca.cnf", "san.cnf"]) rmSync(join(configDir, f), { force: true });
+  for (const f of [...signing, "ca.cnf", "san.cnf"]) rmSync(join(configDir, f), { force: true });
   const caFile = join(configDir, "ca.crt");
   assert(existsSync(caFile) && existsSync(pemFile), `the CA certificate ${caFile} and the pem ${pemFile} both land on disk`);
   assert(!existsSync(join(configDir, "srv.key")), `the signing material does not survive the write — ${join(configDir, "srv.key")} is gone`);
