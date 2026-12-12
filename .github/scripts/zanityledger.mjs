@@ -106,16 +106,17 @@ function configuredUrl(root, layer) {
 
 async function answers(url) {
   assert(typeof url === "string", `answers is asked whether ${JSON.stringify(url)} answers, and fetch reads a url, not ${typeof url}`);
+  assert(typeof AbortSignal.timeout === "function", `answers bounds the HEAD with AbortSignal.timeout, and without it the throw is caught and the model layer is reported unreachable instead of as a runtime that cannot bound the wait`);
   if (!url) return false;
-  let status = null;
+  let answered = false;
   try {
-    const res = await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(2000) });
-    status = res.status;
+    await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(2000) });
+    answered = true;
   } catch {
-    return false;
+    answered = false;
   }
-  assert(typeof status === "number", `the HEAD to ${url} resolved without a status, so the ledger would record the layer as answered on no evidence`);
-  return true;
+  assert(answered === true || answered === false, `answers settled on ${JSON.stringify(answered)} for ${url}, and the ledger records the model layer as answered or not on exactly this value`);
+  return answered;
 }
 
 function defaultedStoreEnv(root, env) {

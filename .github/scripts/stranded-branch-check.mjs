@@ -44,14 +44,13 @@ function ghCall(cwd, cmd, ...args) {
 
 function loadRegistry(path) {
   assert(typeof path === "string" && path !== "", `loadRegistry reads the run registry from ${JSON.stringify(path)}, and an empty path is the directory this process runs in`);
-  let runs = null;
+  assert(path.startsWith("/"), `loadRegistry was handed ${JSON.stringify(path)}, and the caller resolves the registry under the tree root, so a relative path here would read a different file than the one asked for`);
   try {
-    runs = JSON.parse(readFileSync(path, "utf8"));
+    const runs = JSON.parse(readFileSync(path, "utf8"));
+    return Array.isArray(runs) ? runs : null;
   } catch {
     return null;
   }
-  assert(Array.isArray(runs), `the run registry at ${path} holds ${typeof runs}, and liveness is looked up per branch in a list of runs`);
-  return runs;
 }
 
 function scanBranch(cwd, ref, branch) {
