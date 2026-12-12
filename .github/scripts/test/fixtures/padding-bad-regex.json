@@ -1,0 +1,9 @@
+{
+  "patterns": [
+    {
+      "rule": "uncompilable",
+      "pattern": "(",
+      "why": "a fixture for the padding gate's refusal of a table whose pattern does not compile into a regular expression"
+    }
+  ]
+}

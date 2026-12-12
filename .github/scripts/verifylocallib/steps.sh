@@ -13,6 +13,11 @@ step_assertions() {
   node .github/scripts/assertions-gate.mjs --base "$BASE"
 }
 
+step_padding() {
+  command -v node >/dev/null 2>&1 || return 3
+  node .github/scripts/paddinggate.mjs --base "$BASE" --head "$HEAD_REF"
+}
+
 VERIFY_HEALTH_BATCH=300
 
 step_health() {

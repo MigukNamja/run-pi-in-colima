@@ -72,7 +72,7 @@ test("#653: the wiring — the mirror's step, the hook's step list, npm run gate
   const hints = readFileSync(resolve(REPO, ".github", "scripts", "verifylocallib", "hints.sh"), "utf8");
   assert.match(
     verify,
-    /STEPS=\(deps comments secrets assertions docscope zanityledger agentsbudget health ccn filelength zanity prefixgroup depgraph reachability complexity suite soft\)/,
+    /STEPS=\(deps comments secrets assertions padding docscope zanityledger agentsbudget health ccn filelength zanity prefixgroup depgraph reachability complexity suite soft\)/,
     "the census sits with the other whole-tree shape steps, after the ratchet",
   );
   assert.match(verify, /ccn\) step_ccn ;;/, "the dispatch arm exists");
