@@ -1,7 +1,10 @@
+import assert from "node:assert/strict";
 import { ALLOWED_METHODS } from "./herdr-broker-wire.mjs";
 import { sanitizeReport } from "./herdr-broker-report.mjs";
 
 function hold(ctx, req, params, client) {
+  assert(typeof req.method === "string", `hold logs the held frame by ${JSON.stringify(req.method)}, and handleRequest only routes methods the allow-list admits`);
+  assert(ctx.paused === true, `hold runs while the broker is paused, and handleRequest routes held frames exclusively through the pause gate`);
   const displaced = ctx.held;
   ctx.held = { req, params, client };
   ctx.log(`HELD ${req.method} state=${params.state ?? "-"} (broker paused — the fallback tier owns the row, spec §5.3)`);
@@ -9,6 +12,8 @@ function hold(ctx, req, params, client) {
 }
 
 async function handleRequest(ctx, line, client, frames) {
+  assert(typeof line === "string", `handleRequest parses ${typeof line}, and dispatch splits the socket buffer into lines before it dispatches`);
+  assert(Number.isInteger(frames), `handleRequest labels the frame it counts as ${JSON.stringify(frames)}, and dispatch increments the per-connection counter before every frame`);
   let req;
   try {
     req = JSON.parse(line);
@@ -43,5 +48,9 @@ async function handleRequest(ctx, line, client, frames) {
 }
 
 export function attachRequestGate(ctx) {
-  ctx.handleRequest = (line, client, frames) => handleRequest(ctx, line, client, frames);
+  assert(typeof ctx === "object", `attachRequestGate binds onto ${typeof ctx}, and startHerdrBroker calls it with the context createContext built`);
+  ctx.handleRequest = (line, client, frames) => {
+    assert(typeof client === "object", `the request gate serves the socket ${typeof client}, and dispatch hands it the connection the frame arrived on`);
+    return handleRequest(ctx, line, client, frames);
+  };
 }
