@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -11,11 +12,15 @@ import { suiteBashRefusal, readSuitePass, suiteGateMisconfigRefusal } from "./af
 import { runMergedSuite, gateProgressLine, suiteReuseLine } from "./afksync-suiterun.mjs";
 
 export function hostMergeBase({ wt, hostBranch }) {
+  assert(typeof wt === "string" && wt.length > 0, `hostMergeBase asks git for the merge base inside the throwaway worktree, and an empty one would ask in the launcher's own tree, so the suite would be measured against a base this gate never built`);
+  assert(typeof hostBranch === "string" && hostBranch.length > 0, `the suite is told what it is measured against, and the merge base of ${JSON.stringify(hostBranch)} and HEAD is the host's tip the candidate lands onto`);
   const r = spawnSync("git", ["-C", wt, "merge-base", hostBranch, "HEAD"], { encoding: "utf8" });
   return r.status === 0 ? r.stdout.trim() || null : null;
 }
 
 export async function runWholeTreeSteps({ root, tree, branch, hostBranch, gate, wt, logPath, verifyLog, wtBase, keys, out, commit, rebase = false, what, subject }) {
+  assert(typeof root === "string" && root.length > 0, `the whole-tree gate records the pass it just earned and clears its verify log under ${JSON.stringify(root)}, and an empty root would record that pass against the launcher's own tree`);
+  assert(typeof verifyLog === "string" && verifyLog.length > 0, `this step makes the directory holding the captured verify run and clears that file once the pass is recorded, so a path that is not one would leave the previous run's log for the next boundary to read as this one's output`);
   const added = addGateWorktree({ root, tree, branch, commit, wt, what });
   if (added.refusal) return { refusal: added.refusal };
   mkdirSync(dirname(verifyLog), { recursive: true });
@@ -34,6 +39,8 @@ export async function runWholeTreeSteps({ root, tree, branch, hostBranch, gate, 
 }
 
 export function captureTopUpLines({ branch, why, gate }) {
+  assert(Number.isFinite(gate.timeoutSecs) && gate.timeoutSecs > 0, `the top-up line tells the reader each capture step is held to the gate's bound (${JSON.stringify(gate.timeoutSecs)}s), and a line promising a bound the gate does not hold to would be wrong about the run`);
+  assert(typeof why === "string" && why.length > 0, `the top-up line says why the recorded pass is not trusted outright (${JSON.stringify(why)}), and an empty one would tell the human a capture ran for no stated reason`);
   return (
     `==> The AFK run's sync reuses the recorded pass; capturing coverage first.\n` +
     `    ${branch}: ${why}, so the capture steps (dependency install, the suite re-run under NODE_V8_COVERAGE, the lcov conversion) run in a throwaway worktree, ` +
@@ -54,6 +61,8 @@ export function captureTopUpLines({ branch, why, gate }) {
  */
 
 export async function reuseCaptureTopUp({ root, tree, branch, hostBranch, gate, keys, out, commit = null }) {
+  assert(typeof tree === "string" && tree.length > 0, `the top-up first asks whether THIS tree's capture record is fresh, and the record is keyed by the tree, so an empty tree would judge no capture record at all`);
+  assert(typeof root === "string" && root.length > 0, `the top-up builds its throwaway worktree and its log under ${JSON.stringify(root)}, and an empty root would build them in the launcher's own tree`);
   if (!hasArgv(gate.captureArgv)) return null;
   const state = captureRecordState({ root, tree });
   if (state.fresh) return null;
@@ -74,6 +83,8 @@ export async function reuseCaptureTopUp({ root, tree, branch, hostBranch, gate, 
 }
 
 export async function gateWholeTree({ root, tree, branch, hostBranch, gate, out, commit = null, gateKeys = null, treeKeyed = false, rebase = false }) {
+  assert(typeof tree === "string" && tree.length > 0, `the whole-tree gate keys the pass it records by the tree it tested, and an empty tree would record a pass against no tree, so the next boundary would read it as fresh for a tree that was never tested`);
+  assert(typeof branch === "string" && branch.length > 0, `the gate builds its worktree on the branch under test and names that branch in the run's progress line, and an empty one would announce a gate over no branch`);
   const misconfig = suiteGateMisconfigRefusal(gate);
   if (misconfig) return misconfig;
   const bash = suiteBashRefusal(gate);
@@ -96,6 +107,8 @@ export async function gateWholeTree({ root, tree, branch, hostBranch, gate, out,
 }
 
 export function candidateHostGatePrecheck({ root, tip, head, tree, gate }) {
+  assert(typeof root === "string" && root.length > 0, `the precheck reads the recorded whole-tree pass out of ${JSON.stringify(root)} to say whether the landing candidate's run can be skipped, and an empty root would read the pass of whatever tree the launcher happens to sit in`);
+  assert(typeof tree === "string" && tree.length > 0, `the precheck compares the recorded pass against the tip, the host tip and the tree together, so an empty tree would match a pass recorded for no tree at all`);
   const misconfig = suiteGateMisconfigRefusal(gate);
   if (misconfig) return { refusal: misconfig };
   const bash = suiteBashRefusal(gate);
@@ -105,6 +118,8 @@ export function candidateHostGatePrecheck({ root, tip, head, tree, gate }) {
 }
 
 export async function runCandidateHostGate({ root, tree, tip, head, gate, out, commit = null }) {
+  assert(typeof tip === "string" && tip.length > 0, `the landing candidate's run is judged against the tip it tested (${JSON.stringify(tip)}), and an empty tip would match a pass recorded for a different tree`);
+  assert(typeof head === "string" && head.length > 0, `the candidate's pass is keyed by the host tip it lands onto too (${JSON.stringify(head)}), and an empty one would read a pass recorded against another host tip as this run's`);
   const pre = candidateHostGatePrecheck({ root, tip, head, tree, gate });
   if (pre.refusal) return { refusal: pre.refusal };
   if (pre.reused) {
