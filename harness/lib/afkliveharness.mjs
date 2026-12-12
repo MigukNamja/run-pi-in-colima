@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync, execSync } from "node:child_process";
-import { chmodSync, closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { seedTsx } from "./tsxstub.mjs";
@@ -85,8 +85,7 @@ function seedFixture(dir) {
   copyFileSync(resolve(ROOT, "bin", "lib", "afkrunlog.sh"), join(dir, "bin", "lib", "afkrunlog.sh"));
   copyFileSync(AFKMARK, join(dir, "bin", "lib", "afkmark.mjs"));
   execSync("git init -q -b main && git -c user.email=t@t -c user.name=t commit --allow-empty -q -m init", { cwd: dir, stdio: "ignore" });
-  writeFileSync(join(dir, "stub", "npx"), STUB_NPX);
-  chmodSync(join(dir, "stub", "npx"), 0o755);
+  writeFileSync(join(dir, "stub", "npx"), STUB_NPX, { mode: 0o755 });
   seedTsx(dir);
 }
 
@@ -101,8 +100,7 @@ function seedStubs(dir) {
     "     if [[ -n \"${AFKLIVE_FUSED:-}\" ]]; then printf \'%s\\n\' $'188\\tfused-marker banner lands live (tracker)'; fi ;;",
     "esac",
     "",
-  ].join("\n"));
-  chmodSync(join(dir, "stub", "gh"), 0o755);
+  ].join("\n"), { mode: 0o755 });
 }
 
 function buildScript() {
