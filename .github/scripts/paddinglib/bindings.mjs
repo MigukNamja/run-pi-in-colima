@@ -1,9 +1,11 @@
+import assert from "node:assert/strict";
 import { fold } from "./fold.mjs";
 
 const DECL = /\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*([^,;\n]+)/g;
 const PARAMS = [/\bfunction\s*[A-Za-z_$\w]*\s*\(([^)]*)\)/g, /\(([^)]*)\)\s*=>/g, /\b(?:^|\s)([A-Za-z_$][\w$]*)\s*=>/g];
 
 function paramNames(src) {
+  assert(typeof src === "string", `paramNames reads ${typeof src}, and its caller hands it the source text it just read from disk`);
   const out = new Set();
   for (const re of PARAMS) {
     for (const m of src.matchAll(re)) {
@@ -12,6 +14,9 @@ function paramNames(src) {
         if (/^[A-Za-z_$][\w$]*$/.test(name)) out.add(name);
       }
     }
+  }
+  for (const name of out) {
+    assert(/^[A-Za-z_$][\w$]*$/.test(name), `paramNames collected ${JSON.stringify(name)}, which is not an identifier, so a name reached the set past the filter that admits one`);
   }
   return out;
 }
@@ -24,6 +29,12 @@ export function collectBindings(src) {
     if (params.has(name)) continue;
     const v = fold(m[2].trim(), {});
     if (v && v.k === "lit" && v.v !== undefined) out[name] = v;
+  }
+  for (const name of Object.keys(out)) {
+    assert(/^[A-Za-z_$][\w$]*$/.test(name), `collectBindings bound ${JSON.stringify(name)}, which is not an identifier, so a declaration pattern was misread as a name`);
+  }
+  for (const v of Object.values(out)) {
+    assert(v.k === "lit", `collectBindings kept a ${v.k}, but a caller compares against these bindings and only a literal fixes what that comparison means`);
   }
   return out;
 }
