@@ -212,7 +212,12 @@ function createNetworkAndConfig(runDocker, opts, { store, keys, internal, starte
   };
   if (!opts.steward && !opts.gateway) {
     const plain = writeGeneratedConfig(store, keys);
-    createNetwork();
+    try {
+      createNetwork();
+    } catch (e) {
+      removeConfigDir(plain.configDir);
+      throw e;
+    }
     return plain;
   }
   createNetwork();

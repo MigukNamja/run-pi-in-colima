@@ -1,5 +1,5 @@
 import assert from "node:assert";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync, openSync, fstatSync, closeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -25,19 +25,29 @@ export const OBSIDIAN_UPSTREAM = { host: "host.docker.internal", port: 27124 };
 export function loadObsidianKeys(storeDir) {
   assert(typeof storeDir === "string" && storeDir.length > 0, "the Obsidian keys are looked up in a real store dir");
   const file = join(storeDir, OBSIDIAN_ENV_FILE);
-  if (!existsSync(file)) return null;
-  const mode = statSync(file).mode & 0o777;
-  if (mode !== 0o600) throw new ProxyConfigError(`${file} is not 0600 (got ${mode.toString(8)}) — chmod 600 ${file}, then re-run`);
-  const keys = parseEnvText(readFileSync(file, "utf8"));
-  const names = Object.keys(keys);
-  if (names.length !== 1 || names[0] !== OBSIDIAN_KEY_NAME || !keys[OBSIDIAN_KEY_NAME].trim()) {
-    throw new ProxyConfigError(`${file} must hold exactly one non-empty ${OBSIDIAN_KEY_NAME} line (found: ${names.join(", ") || "nothing"})`);
+  let fd;
+  try {
+    fd = openSync(file, "r");
+  } catch (e) {
+    if (e.code === "ENOENT") return null;
+    throw e;
   }
-  assert(
-    Object.keys(keys).length === 1 && keys[OBSIDIAN_KEY_NAME].trim().length > 0,
-    "a surviving Obsidian key file holds exactly one non-empty key",
-  );
-  return keys;
+  try {
+    const mode = fstatSync(fd).mode & 0o777;
+    if (mode !== 0o600) throw new ProxyConfigError(`${file} is not 0600 (got ${mode.toString(8)}) — chmod 600 ${file}, then re-run`);
+    const keys = parseEnvText(readFileSync(fd, "utf8"));
+    const names = Object.keys(keys);
+    if (names.length !== 1 || names[0] !== OBSIDIAN_KEY_NAME || !keys[OBSIDIAN_KEY_NAME].trim()) {
+      throw new ProxyConfigError(`${file} must hold exactly one non-empty ${OBSIDIAN_KEY_NAME} line (found: ${names.join(", ") || "nothing"})`);
+    }
+    assert(
+      Object.keys(keys).length === 1 && keys[OBSIDIAN_KEY_NAME].trim().length > 0,
+      "a surviving Obsidian key file holds exactly one non-empty key",
+    );
+    return keys;
+  } finally {
+    closeSync(fd);
+  }
 }
 
 export function obsidianConfig(keys, upstream = {}) {
