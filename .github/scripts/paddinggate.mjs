@@ -39,7 +39,8 @@ if (isMain) {
   try {
     process.exit(runPadding(opts));
   } catch (e) {
-    process.stderr.write(`padding: the scan could not run — ${e.message}\n`);
+    const detail = e && e.stack ? String(e.stack) : String(e);
+    process.stderr.write(`padding: the scan could not run — ${detail}\n`);
     process.exit(2);
   }
 }
