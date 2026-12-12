@@ -4,16 +4,17 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync, readFil
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { cleanEnv } from "../cezarenv.mjs";
-import { cpTree } from "../../harness/lib/cptree.mjs";
+import { cleanEnv, gateFixture } from "../gatefixture.mjs";
 
 function fixture(suiteGuard) {
-  const root = mkdtempSync(join(tmpdir(), "cezargate-cap-"));
-  for (const d of ["vito/cezar/lib", ".github/scripts", "tmp", "afk-run/src/afksync", "harness/lib"]) mkdirSync(join(root, d), { recursive: true });
-  cpTree("vito/cezar/cezar-gate.sh", join(root, "vito/cezar/cezar-gate.sh"));
-  for (const l of ["gate-common.sh", "gate-preflight.sh", "gate-env.sh", "gate-slots.sh", "gate-lazybase.sh", "gate-load.sh"]) cpTree(`vito/cezar/lib/${l}`, join(root, "vito/cezar/lib", l));
-  writeFileSync(join(root, "afk-run/src/afksync/afksync-suitecfg.mjs"), 'export const COVERAGE_CAPTURE_GLOBS = ["x.test.mjs"];\n');
-  writeFileSync(join(root, ".github/scripts/suite-guard.mjs"), suiteGuard);
+  const root = gateFixture({
+    prefix: "cezargate-cap-",
+    dirs: ["vito/cezar/lib", ".github/scripts", "tmp", "afk-run/src/afksync", "harness/lib"],
+    files: {
+      "afk-run/src/afksync/afksync-suitecfg.mjs": 'export const COVERAGE_CAPTURE_GLOBS = ["x.test.mjs"];\n',
+      ".github/scripts/suite-guard.mjs": suiteGuard,
+    },
+  });
   spawnSync("git", ["init", "-q"], { cwd: root });
   spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "c"], { cwd: root });
   return root;

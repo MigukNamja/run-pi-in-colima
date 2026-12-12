@@ -1,11 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { cleanEnv } from "../cezarenv.mjs";
-import { cpTree } from "../../harness/lib/cptree.mjs";
+import { cleanEnv, gateFixture } from "../gatefixture.mjs";
 
 const WHOLE = (tap, summary) => `if [ "$1" = --list ]; then echo suite; exit 0; fi
 ${tap ? `printf '%s\\n' ${tap} > "$VERIFY_LOG.host-0.log"` : ":"}
@@ -13,16 +11,16 @@ ${summary ? `echo '11 domain suites passed, 0 failed, 0 could not run'` : "echo 
 [ -z "$FAIL" ] || { echo '   failed: suite'; exit 1; }
 `;
 
-function whole(cmd, verify, extra = {}, keep) {
-  const root = keep ?? mkdtempSync(join(tmpdir(), "cezargate-whole-"));
-  mkdirSync(join(root, "vito/cezar"), { recursive: true });
-  mkdirSync(join(root, ".github/scripts"), { recursive: true });
-  mkdirSync(join(root, "tmp"), { recursive: true });
-  cpTree("vito/cezar/cezar-gate.sh", join(root, "vito/cezar/cezar-gate.sh"));
-  for (const l of ["gate-common.sh", "gate-preflight.sh", "gate-env.sh", "gate-slots.sh", "gate-lazybase.sh", "gate-load.sh"]) cpTree(`vito/cezar/lib/${l}`, join(root, "vito/cezar/lib", l));
-  writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { gate: "x", verify: "bash .github/scripts/verify-local.sh" } }));
-  writeFileSync(join(root, "tmp/step-baseline.txt"), "");
-  writeFileSync(join(root, ".github/scripts/verify-local.sh"), verify);
+function whole(cmd, verify, extra = {}) {
+  const root = gateFixture({
+    prefix: "cezargate-whole-",
+    dirs: ["vito/cezar", ".github/scripts", "tmp"],
+    files: {
+      "package.json": JSON.stringify({ scripts: { gate: "x", verify: "bash .github/scripts/verify-local.sh" } }),
+      "tmp/step-baseline.txt": "",
+      ".github/scripts/verify-local.sh": verify,
+    },
+  });
   const env = { ...cleanEnv(), CEZAR_GATE_TMP: join(root, "scratch"), CEZAR_GATE_TMP_RESOLVED: "", ...extra };
   const r = spawnSync("bash", ["vito/cezar/cezar-gate.sh", cmd], { cwd: root, encoding: "utf8", env });
   return { root, r };

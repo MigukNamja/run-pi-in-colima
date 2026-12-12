@@ -4,8 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { cleanEnv } from "../cezarenv.mjs";
-import { cpTree } from "../../harness/lib/cptree.mjs";
+import { cleanEnv, gateFixture } from "../gatefixture.mjs";
 import { withRepo, push } from "../../.github/scripts/test/pushgate-fixtures.mjs";
 
 const VAR = "PREPUSH_SUITE_JUDGED_TREE";
@@ -86,14 +85,16 @@ test("ship hands the push the judged tree only when the verdict names the pushed
 });
 
 function captureRoot(suiteGuard) {
-  const root = mkdtempSync(join(tmpdir(), "suiteskip-cap-"));
-  for (const d of ["vito/cezar/lib", ".github/scripts", "tmp", "afk-run/src/afksync", "harness/lib"]) mkdirSync(join(root, d), { recursive: true });
-  cpTree("vito/cezar/cezar-gate.sh", join(root, "vito/cezar/cezar-gate.sh"));
-  for (const l of ["gate-common.sh", "gate-preflight.sh", "gate-env.sh", "gate-slots.sh", "gate-lazybase.sh", "gate-load.sh"]) cpTree(`vito/cezar/lib/${l}`, join(root, "vito/cezar/lib", l));
-  writeFileSync(join(root, "afk-run/src/afksync/afksync-suitecfg.mjs"), 'export const COVERAGE_CAPTURE_GLOBS = ["x.test.mjs"];\n');
-  writeFileSync(join(root, ".github/scripts/suite-guard.mjs"), suiteGuard);
-  writeFileSync(join(root, ".github/scripts/suite-log-verdict.sh"), "exit 0\n");
-  writeFileSync(join(root, "harness/lib/v8tolcov.mjs"), 'import { writeFileSync } from "node:fs";\nwriteFileSync("coverage/js-lcov.info", "TN:\\n");\n');
+  const root = gateFixture({
+    prefix: "suiteskip-cap-",
+    dirs: ["vito/cezar/lib", ".github/scripts", "tmp", "afk-run/src/afksync", "harness/lib"],
+    files: {
+      "afk-run/src/afksync/afksync-suitecfg.mjs": 'export const COVERAGE_CAPTURE_GLOBS = ["x.test.mjs"];\n',
+      ".github/scripts/suite-guard.mjs": suiteGuard,
+      ".github/scripts/suite-log-verdict.sh": "exit 0\n",
+      "harness/lib/v8tolcov.mjs": 'import { writeFileSync } from "node:fs";\nwriteFileSync("coverage/js-lcov.info", "TN:\\n");\n',
+    },
+  });
   spawnSync("git", ["init", "-q"], { cwd: root });
   spawnSync("git", [...GIT, "add", "-A"], { cwd: root });
   spawnSync("git", [...GIT, "commit", "-qm", "c"], { cwd: root });

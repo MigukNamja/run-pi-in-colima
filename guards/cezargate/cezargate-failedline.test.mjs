@@ -1,27 +1,25 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { cleanEnv } from "../cezarenv.mjs";
-import { cpTree } from "../../harness/lib/cptree.mjs";
+import { cleanEnv, gateFixture } from "../gatefixture.mjs";
 
-const LIBS = ["gate-common.sh", "gate-preflight.sh", "gate-env.sh", "gate-slots.sh", "gate-lazybase.sh", "gate-load.sh"];
 const yaml = readFileSync("vito/cezar/afk-ticket.yaml", "utf8");
 const node = (id) => yaml.split(/^ {2}- id: /m).find((b) => b.startsWith(id + "\n"));
 
 function fixture(steps, verifyBody) {
-  const root = mkdtempSync(join(tmpdir(), "cezargate-failed-"));
-  for (const d of ["vito/cezar/lib", ".github/scripts", "tmp"]) mkdirSync(join(root, d), { recursive: true });
-  cpTree("vito/cezar/cezar-gate.sh", join(root, "vito/cezar/cezar-gate.sh"));
-  for (const l of LIBS) cpTree(`vito/cezar/lib/${l}`, join(root, "vito/cezar/lib", l));
-  writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { gate: "x" } }));
-  writeFileSync(join(root, "tmp/fork.sha"), "abc\n");
-  writeFileSync(join(root, "tmp/step-baseline.txt"), "");
-  writeFileSync(join(root, "loadavg"), "0.10 0.10 0.10 1/100 1\n");
-  writeFileSync(join(root, ".github/scripts/verify-local.sh"), `if [ "$1" = --list ]; then printf '%s\\n' ${steps}; exit 0; fi\n${verifyBody}\n`);
-  return root;
+  return gateFixture({
+    prefix: "cezargate-failed-",
+    dirs: ["vito/cezar/lib", ".github/scripts", "tmp"],
+    files: {
+      "package.json": JSON.stringify({ scripts: { gate: "x" } }),
+      "tmp/fork.sha": "abc\n",
+      "tmp/step-baseline.txt": "",
+      "loadavg": "0.10 0.10 0.10 1/100 1\n",
+      ".github/scripts/verify-local.sh": `if [ "$1" = --list ]; then printf '%s\\n' ${steps}; exit 0; fi\n${verifyBody}\n`,
+    },
+  });
 }
 
 function gate(root, mode) {

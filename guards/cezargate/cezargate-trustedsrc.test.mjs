@@ -1,13 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { cleanEnv } from "../cezarenv.mjs";
-import { cpTree } from "../../harness/lib/cptree.mjs";
-
-const GATE = "vito/cezar/cezar-gate.sh";
+import { GATE, cleanEnv, gateFixture } from "../gatefixture.mjs";
 
 test("every module cezar-gate.sh imports from the trusted source tree exists in afk-run/src", () => {
   const text = readFileSync(GATE, "utf8");
@@ -19,12 +15,11 @@ test("every module cezar-gate.sh imports from the trusted source tree exists in 
 });
 
 test("coverage-capture names the cause when the fork-point tree lacks the module", () => {
-  const root = mkdtempSync(join(tmpdir(), "cezargate-ts-"));
-  mkdirSync(join(root, "vito/cezar"), { recursive: true });
-  mkdirSync(join(root, "tmp/trusted/afk-run/src/afksync"), { recursive: true });
-  cpTree(GATE, join(root, GATE));
-  for (const l of ["gate-common.sh", "gate-preflight.sh", "gate-env.sh", "gate-slots.sh", "gate-lazybase.sh", "gate-load.sh"]) cpTree(`vito/cezar/lib/${l}`, join(root, "vito/cezar/lib", l));
-  writeFileSync(join(root, "tmp/fork.sha"), "abc\n");
+  const root = gateFixture({
+    prefix: "cezargate-ts-",
+    dirs: ["vito/cezar", "tmp/trusted/afk-run/src/afksync"],
+    files: { "tmp/fork.sha": "abc\n" },
+  });
   const r = spawnSync("bash", [GATE, "coverage-capture"], { cwd: root, encoding: "utf8", env: cleanEnv() });
   assert.equal(r.status, 2, r.stdout + r.stderr);
   assert.match(r.stderr, /absent from the fork-point tree/);

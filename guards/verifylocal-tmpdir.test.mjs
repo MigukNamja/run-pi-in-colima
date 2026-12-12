@@ -4,11 +4,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { cleanEnv } from "./cezarenv.mjs";
+import { GATE, cleanEnv, gateFixture } from "./gatefixture.mjs";
 import { inRepo } from "../.github/scripts/suite-tmpdir.mjs";
 import { cpTree } from "../harness/lib/cptree.mjs";
-
-const GATE = "vito/cezar/cezar-gate.sh";
 
 const resolveFrom = (env) => spawnSync(process.execPath, [".github/scripts/suite-tmpdir.mjs", "--resolve"], { encoding: "utf8", env });
 
@@ -70,23 +68,21 @@ test("verify-local exits 75 and writes the marker when the resolver finds nowher
   }
 });
 
-function gateFixture() {
-  const root = mkdtempSync(join(tmpdir(), "vltmp-gate-"));
-  mkdirSync(join(root, "vito/cezar"), { recursive: true });
-  mkdirSync(join(root, "tmp"));
-  mkdirSync(join(root, "bin"));
-  mkdirSync(join(root, ".github/scripts"), { recursive: true });
-  writeFileSync(join(root, ".github/scripts/verify-local.sh"), 'if [ "$1" = --list ]; then echo suite; echo health; exit 0; fi\n');
-  cpTree(GATE, join(root, GATE));
-  for (const l of ["gate-common.sh", "gate-preflight.sh", "gate-env.sh", "gate-slots.sh", "gate-lazybase.sh", "gate-load.sh"]) cpTree(`vito/cezar/lib/${l}`, join(root, "vito/cezar/lib", l));
-  writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { gate: "x" } }));
-  return root;
+function gateTree() {
+  return gateFixture({
+    prefix: "vltmp-gate-",
+    dirs: ["vito/cezar", "tmp", "bin", ".github/scripts"],
+    files: {
+      ".github/scripts/verify-local.sh": 'if [ "$1" = --list ]; then echo suite; echo health; exit 0; fi\n',
+      "package.json": JSON.stringify({ scripts: { gate: "x" } }),
+    },
+  });
 }
 
 const gateEnv = (root, extra = {}) => ({ ...cleanEnv(), CEZAR_GATE_TMP: join(root, "scratch"), CEZAR_GATE_TMP_RESOLVED: "", PATH: `${join(root, "bin")}:${process.env.PATH}`, ...extra });
 
 test("wholetree hands the verify run a TMPDIR and turns its exit 75 into the marker", () => {
-  const root = gateFixture();
+  const root = gateTree();
   writeFileSync(join(root, "bin/npm"), '#!/usr/bin/env bash\necho "TMPDIR=$TMPDIR" > "$PWD/tmp/seen"; exit 75\n', { mode: 0o755 });
   const r = spawnSync("bash", [GATE, "wholetree"], { cwd: root, encoding: "utf8", env: gateEnv(root) });
   assert.equal(r.status, 75, r.stdout + r.stderr);
@@ -95,7 +91,7 @@ test("wholetree hands the verify run a TMPDIR and turns its exit 75 into the mar
 });
 
 test("a nested gate never removes the outer gate's scratch directory", () => {
-  const root = gateFixture();
+  const root = gateTree();
   const outer = mkdtempSync(join(tmpdir(), "vltmp-outer-"));
   writeFileSync(join(root, "bin/npm"), "#!/usr/bin/env bash\nexit 0\n", { mode: 0o755 });
   const r = spawnSync("bash", [GATE, "wholetree"], { cwd: root, encoding: "utf8", env: gateEnv(root, { CEZAR_GATE_TMP: "", CEZAR_GATE_TMP_RESOLVED: outer }) });

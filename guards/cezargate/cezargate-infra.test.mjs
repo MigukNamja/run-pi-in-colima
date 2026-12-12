@@ -1,24 +1,23 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { cleanEnv } from "../cezarenv.mjs";
-import { cpTree } from "../../harness/lib/cptree.mjs";
+import { cleanEnv, gateFixture } from "../gatefixture.mjs";
 
 function fixture(verifyBody, loadavg) {
-  const root = mkdtempSync(join(tmpdir(), "cezargate-infra-"));
-  for (const d of ["vito/cezar/lib", ".github/scripts", "tmp"]) mkdirSync(join(root, d), { recursive: true });
-  cpTree("vito/cezar/cezar-gate.sh", join(root, "vito/cezar/cezar-gate.sh"));
-  for (const l of ["gate-common.sh", "gate-preflight.sh", "gate-env.sh", "gate-slots.sh", "gate-lazybase.sh", "gate-load.sh"]) cpTree(`vito/cezar/lib/${l}`, join(root, "vito/cezar/lib", l));
-  writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { gate: "x" } }));
-  writeFileSync(join(root, "tmp/fork.sha"), "abc\n");
-  writeFileSync(join(root, "tmp/step-baseline.txt"), "");
-  writeFileSync(join(root, "loadavg"), loadavg);
-  writeFileSync(join(root, "counter"), "");
-  writeFileSync(join(root, ".github/scripts/verify-local.sh"), `if [ "$1" = --list ]; then echo lint; exit 0; fi\necho x >> "${join(root, "counter")}"\n${verifyBody}\n`);
-  return root;
+  return gateFixture({
+    prefix: "cezargate-infra-",
+    dirs: ["vito/cezar/lib", ".github/scripts", "tmp"],
+    files: {
+      "package.json": JSON.stringify({ scripts: { gate: "x" } }),
+      "tmp/fork.sha": "abc\n",
+      "tmp/step-baseline.txt": "",
+      "loadavg": loadavg,
+      "counter": "",
+      ".github/scripts/verify-local.sh": (root) => `if [ "$1" = --list ]; then echo lint; exit 0; fi\necho x >> "${join(root, "counter")}"\n${verifyBody}\n`,
+    },
+  });
 }
 
 const PINNED = {
