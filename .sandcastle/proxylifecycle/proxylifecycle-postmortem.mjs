@@ -82,7 +82,9 @@ function tarEntrySha256(buf) {
 
 export function verifyCopiedConfig(runDocker, containerName, cfgText) {
   assert(containerName.length > 0 && cfgText.length > 0, "the verification copies a named container's config against generated text");
+  assert(typeof runDocker === "function", `verifyCopiedConfig asks ${typeof runDocker} to cp the config back out of the container, and every caller hands it the docker runner that surfaces a failing cp`);
   const tarText = runDocker(["cp", `${containerName}:/usr/local/etc/haproxy/haproxy.cfg`, "-"]);
+  assert(typeof tarText === "string", `the docker cp capture arrives as ${typeof tarText}, and tarEntrySha256 reads the config's bytes out of this tar text`);
   const entry = tarEntrySha256(Buffer.from(tarText, "latin1"));
   if (!entry || entry.sha !== createHash("sha256").update(cfgText).digest("hex")) {
     throw new ProxyConfigError(`config copy verification failed: bytes inside ${containerName} do not match the generated config (container ${entry ? `${entry.name}: ${entry.bytes} bytes` : "tar stream unreadable"})`);
