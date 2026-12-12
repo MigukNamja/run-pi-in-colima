@@ -9,6 +9,8 @@ import { fixture, fakeGh, fakeRun, runQ } from "./afkqueue-helpers.mjs";
 
 const child = (number, over = {}) => ({ number, title: `child ${number}`, body: "Part of #900\n", state: "CLOSED", stateReason: "COMPLETED", closedAt: "2026-05-01", ...over });
 const umbrella = (over = {}) => ({ number: 900, title: "umbrella", body: "the plan", ...over });
+const handoffKinds = (gh) => gh.calls.filter((a) => a[0] === "issue" && (a[1] === "edit" || a[1] === "comment")).map((a) => a[1]);
+const notes = (gh) => gh.comments.filter((c) => c.number === 900).length;
 
 async function drive({ setup = () => {}, issues = [umbrella()], ...ghOpts }) {
   const h = fixture();
@@ -93,13 +95,40 @@ test("#876: an unreadable tracker changes nothing and the umbrella is not starte
     const { err, gh, prompts } = await drive(opts);
     assert.equal(prompts.length, 0);
     assert.deepEqual([gh.closes, gh.edits], [[], []]);
-    assert.match(err, /tracker unreadable, nothing changed/);
+    assert.match(err, /the settle stopped partway/);
   }
 });
 
 test("#876: a ticket with no children is picked as before, and a body that merely mentions a range is never a child source", async () => {
   const { prompts } = await drive({ issues: [umbrella({ body: "covers #901-#905" })] });
   assert.equal(prompts.length, 1);
+});
+
+test("#1901: the umbrella handoff relabels before the note that says it is relabelled", async () => {
+  const ok = await drive({ children: [child(901)] });
+  assert.deepEqual(handoffKinds(ok.gh), ["edit", "comment"]);
+
+  const failed = await drive({ children: [child(901)], failEdit: [900] });
+  assert.deepEqual(handoffKinds(failed.gh), ["edit"], "a failed relabel posts no note claiming one landed");
+  assert.equal(notes(failed.gh), 0);
+  assert.equal(failed.r.summary.skipped, 0, "nothing is counted as settled");
+  assert.match(failed.err, /umbrella check for #900 failed/);
+
+  const noNote = await drive({ children: [child(901)], failComment: [900] });
+  assert.deepEqual(handoffKinds(noNote.gh), ["edit", "comment"], "the note is attempted once, never retried");
+  assert.deepEqual(noNote.gh.edits.map((e) => [e.number, e.addLabel, e.removeLabel]), [[900, "ready-for-human", "ready-for-agent"]], "a failed note leaves the relabel that did land");
+  assert.match(noNote.err, /umbrella check for #900 failed/);
+  assert.doesNotMatch(noNote.err, /nothing changed/, "the relabel landed, so the failure must not claim nothing changed");
+});
+
+test("#1901: the umbrella handoff drops the umbrella label before the note that says to set it again", async () => {
+  const ok = await drive({ issues: [umbrella({ labels: ["umbrella"] })], children: [child(901)] });
+  assert.deepEqual(handoffKinds(ok.gh), ["edit", "edit", "comment"], "the note is the last of the three");
+  assert.deepEqual(ok.gh.edits.map((e) => [e.addLabel, e.removeLabel]), [["ready-for-human", "ready-for-agent"], [null, "umbrella"]]);
+
+  const noNote = await drive({ issues: [umbrella({ labels: ["umbrella"] })], children: [child(901)], failComment: [900] });
+  assert.deepEqual(noNote.gh.edits.map((e) => [e.addLabel, e.removeLabel]), [["ready-for-human", "ready-for-agent"], [null, "umbrella"]], "both label changes land before the note is attempted");
+  assert.equal(notes(noNote.gh), 0);
 });
 
 test("#876: the umbrella verdict is settled once per ticket per invocation", async () => {
