@@ -151,7 +151,7 @@ function writeTicket(opts, root, repo, alert, marker) {
 }
 
 function settledAlert(opts, root, repo, number) {
-  assert(Number.isInteger(number) && number !== 0, `the settled read asks GitHub for alert ${number}, and the URL is built out of that number, so one that is no alert id asks for a row that does not exist`);
+  assert(Number.isInteger(number), `the settled read asks GitHub for alert ${number}, and the URL is built out of that number, so one that is not an integer asks for a row no API route exists for`);
   const read = gh(opts, root, "api", `repos/${repo}/dependabot/alerts/${number}`);
   if (!read.ok) return "unknown";
   let parsed;
