@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { STAGING_BRANCH } from "../afksync.mjs";
 import { recordRejection } from "../afkblame.mjs";
 import { gitOut } from "../afkgit.mjs";
@@ -17,6 +18,8 @@ import { boundaryViaFor, postNoteFor, runSession } from "./afkq-session.mjs";
 import { setupStatusLine, strandedCommitsSinceLastBoundary } from "./afkq-setup.mjs";
 
 function commitsBetween(root, from, to) {
+  assert(typeof root === "string", `commitsBetween counts the commits ${JSON.stringify(from)}..${JSON.stringify(to)} under ${JSON.stringify(root)}`);
+  assert(typeof to === "string", `commitsBetween counts what ${JSON.stringify(from)} owes ${JSON.stringify(to)}, the range the ticket's review is judged over`);
   if (gitOut(["rev-parse", "--verify", "--quiet", to], root) === null) return 0;
   const out = gitOut(["rev-list", "--count", `${from}..${to}`], root);
   if (out === null || out.trim() === "") return null;
@@ -25,11 +28,15 @@ function commitsBetween(root, from, to) {
 }
 
 function changedFilesBetween(root, from, to) {
+  assert(typeof from === "string", `changedFilesBetween diffs ${JSON.stringify(from)}..${JSON.stringify(to)} to list what the session touched`);
+  assert(typeof root === "string", `changedFilesBetween asks ${JSON.stringify(root)} for that file list`);
   const out = gitOut(["diff", "--name-only", `${from}..${to}`], root);
   return out === null ? null : out.split("\n").map((l) => l.trim()).filter(Boolean);
 }
 
 function sessionReview({ rejected, ledger, mode, state, startTip, root, ticket, errOut, night }) {
+  assert(typeof ledger === "object", `sessionReview judges the session's review off the ${typeof ledger} the stream recorded tool calls into`);
+  assert(typeof errOut.write === "function", `sessionReview prints the review's verdict line to ${JSON.stringify(typeof errOut.write)}`);
   if (rejected) return null;
   const review = judgeReview({ ledger, mode, state, startTip, root });
   errOut.write(reviewLine(review));
@@ -38,6 +45,8 @@ function sessionReview({ rejected, ledger, mode, state, startTip, root, ticket, 
 }
 
 function judgeReview({ ledger, mode, state, startTip, root }) {
+  assert(typeof root === "string", `judgeReview asks ${JSON.stringify(typeof root)} for the commits and files this ticket owes over ${STAGING_BRANCH}`);
+  assert(typeof ledger === "object", `judgeReview reads the calls this session made off the ${typeof ledger}`);
   if (mode !== "ticket" || reviewInvoked(ledger)) return reviewVerdict({ ledger, mode, owedCommits: 0, ownCommits: 0 });
   return reviewVerdict({
     ledger,
@@ -50,6 +59,8 @@ function judgeReview({ ledger, mode, state, startTip, root }) {
 
 export async function runAction({ action, state, summary, turn, floor = null, now = () => Date.now() }) {
   const { root, syncArgs, errOut, out, outboxDir, night } = turn;
+  assert(typeof root === "string", `runAction runs the ${JSON.stringify(action.mode)} session under ${JSON.stringify(root)} and lands through the boundary`);
+  assert(typeof summary.landed === "number", `runAction counts the night's landings from ${JSON.stringify(summary.landed)}`);
   if (action.mode === "resync") {
     const sync = await boundaryAfterSession(syncArgs);
     return await applySyncOutcome({ sync, mode: "resync", state, summary, errOut, turn });
