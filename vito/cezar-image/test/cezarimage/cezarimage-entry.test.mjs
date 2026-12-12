@@ -60,6 +60,13 @@ test("the cockpit keeps its own eth0 forwarder: it binds loopback and the publis
   await assert.rejects(forwarding, /in use/);
 });
 
+test("a malformed route target refuses before the cockpit is launched", () => {
+  const launched = [];
+  const env = { ...base, CEZ_EMBED_FORWARD: "vitoproxy" };
+  assert.throws(() => startImageCockpit({ argv: [], env, launch: (c, a) => { launched.push(a); return {}; }, forward: idle }), /CEZ_EMBED_FORWARD must be host:port/);
+  assert.equal(launched.length, 0);
+});
+
 test("the decision-model forward starts only when the launcher handed it a target", async () => {
   const seen = [];
   const systemOneForward = (o) => { seen.push(o.env["CEZ_SYSTEMONE_FORWARD"] ?? null); return Promise.resolve(); };

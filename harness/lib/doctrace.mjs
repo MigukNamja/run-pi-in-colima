@@ -64,15 +64,15 @@ function mergeCaseFlagSets(armsSrc) {
   return { accepted, removed };
 }
 
-export function parseFlagSets(src) {
+export function parseFlagSets(src, label) {
   const loopAt = src.indexOf("while [[ $# -gt 0 ]]; do");
-  if (loopAt < 0) throw new Error("doctrace: arg-parse loop not found in init-repo.sh");
+  if (loopAt < 0) throw new Error(`doctrace: ${label} carries no "while [[ $# -gt 0 ]]; do" arg-parse loop — the flag grounding reads that loop, so restore it or point the caller at the script that carries one`);
   const caseAt = src.indexOf('case "$1" in', loopAt);
-  if (caseAt < 0) throw new Error("doctrace: arg-parse case block not found");
+  if (caseAt < 0) throw new Error(`doctrace: ${label} has no 'case "$1" in' block after its arg-parse loop — the flag arms live in that block, so restore it`);
   const bodyStart = caseAt + 'case "$1" in'.length;
   const endRel = src.slice(bodyStart).match(/^[ \t]*esac\b/m);
   const endAt = endRel ? bodyStart + endRel.index : -1;
-  if (endAt < 0) throw new Error("doctrace: arg-parse case block not terminated");
+  if (endAt < 0) throw new Error(`doctrace: ${label}'s arg-parse case block is not terminated — add the esac that closes it`);
   return mergeCaseFlagSets(src.slice(bodyStart, endAt));
 }
 
@@ -131,7 +131,7 @@ export function buildCtx({ repoRoot, readmeText, glossaryText, initRepoSrc, assi
   const rest = readmeText.split("\n").slice(headingAt + 1);
   const nextAt = rest.findIndex((l) => /^#{1,6}\s/.test(l));
   const prereqText = (nextAt < 0 ? rest : rest.slice(0, nextAt)).join("\n");
-  const installer = parseFlagSets(initRepoSrc);
+  const installer = parseFlagSets(initRepoSrc, "bin/init-repo.sh");
   const accepted = new Set(installer.accepted);
   const removed = new Set(installer.removed);
   for (const { file, src } of extraFlagSources) {
@@ -159,7 +159,7 @@ export function buildCtxFromRepo(repoRoot, files) {
     assignmentSources: files.map((file) => ({ file, src: rd(file) })),
     extraFlagSources: ["bin/lib/afksync.sh"].map((file) => ({ file, src: rd(file) })),
   });
-  const parsed = parseFlagSets(rd("bin/lib/launcherlib.sh"));
+  const parsed = parseFlagSets(rd("bin/lib/launcherlib.sh"), "bin/lib/launcherlib.sh");
   const { accepted, removed } = ctx.flagSets;
   for (const f of parsed.accepted) accepted.add(f);
   for (const f of parsed.removed) removed.add(f);

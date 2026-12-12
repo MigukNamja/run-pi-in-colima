@@ -12,7 +12,7 @@ function sizeVarint(buf, at) {
   let n = 0, shift = 0, b;
   do {
     b = buf[at++];
-    if (b === undefined) throw new Error("truncated delta");
+    if (b === undefined) throw new Error(`sizeVarint read past the end of the ${buf.length}-byte delta at offset ${at - 1}, not a varint inside the delta — applyDelta passes the delta bytes resolveDeltas lifted from the pushed pack`);
     n += (b & 0x7f) * 2 ** shift;
     shift += 7;
   } while (b & 0x80);
@@ -30,7 +30,7 @@ export function applyDelta(base, delta) {
   let [srcSize, at] = sizeVarint(delta, 0);
   let dstSize;
   [dstSize, at] = sizeVarint(delta, at);
-  if (srcSize !== base.length) throw new Error("delta base size mismatch");
+  if (srcSize !== base.length) throw new Error(`applyDelta got a base of ${base.length} bytes and a delta declaring ${srcSize}, not one size — resolveDeltas passes the base object it found in the same pack`);
   const out = [];
   while (at < delta.length) {
     const op = delta[at++];
@@ -41,10 +41,10 @@ export function applyDelta(base, delta) {
     } else if (op) {
       out.push(delta.subarray(at, at + op));
       at += op;
-    } else throw new Error("bad delta op");
+    } else throw new Error(`applyDelta read a 0 delta op at offset ${at - 1}, not a copy or an insert of 1 to 127 bytes — the op comes from the delta bytes resolveDeltas passes`);
   }
   const data = Buffer.concat(out);
-  if (data.length !== dstSize) throw new Error("delta result size mismatch");
+  if (data.length !== dstSize) throw new Error(`applyDelta rebuilt ${data.length} bytes and the delta header declares ${dstSize}, not one size — resolveDeltas passes the delta bytes of the pushed pack`);
   return data;
 }
 
@@ -72,7 +72,7 @@ function ofsBase(pack, at, start) {
 
 function inflateAt(pack, at, size) {
   const r = inflateSync(pack.subarray(at), { info: true, maxOutputLength: Math.max(size, 1) });
-  if (r.buffer.length !== size) throw new Error("object size mismatch");
+  if (r.buffer.length !== size) throw new Error(`inflateAt produced ${r.buffer.length} bytes at offset ${at} and the object header declares ${size}, not one size — readObject passes the size it read out of the pushed pack`);
   return { data: r.buffer, next: at + r.engine.bytesWritten };
 }
 
@@ -84,13 +84,13 @@ function readObject(pack, start) {
   else if (head.type === REF_DELTA) {
     obj.baseSha = pack.subarray(at, at + 20).toString("hex");
     at += 20;
-  } else if (head.type < 1 || head.type > 4) throw new Error("unknown object type");
+  } else if (head.type < 1 || head.type > 4) throw new Error(`readObject found object type ${head.type} at offset ${start}, not 1 to 4 or a delta of type 6 or 7 — objectHead read the type out of the pushed pack`);
   const { data, next } = inflateAt(pack, at, head.size);
   return { obj: { ...obj, data }, next };
 }
 
 export function parsePack(pack) {
-  if (pack.length < 12 || pack.subarray(0, 4).toString("latin1") !== "PACK" || pack.readUInt32BE(4) !== 2) throw new Error("not a version 2 pack");
+  if (pack.length < 12 || pack.subarray(0, 4).toString("latin1") !== "PACK" || pack.readUInt32BE(4) !== 2) throw new Error(`parsePack got ${pack.length} bytes that do not open with PACK and version 2, not a version 2 pack — descends passes the pack body after the push head`);
   const count = pack.readUInt32BE(8);
   const commits = new Map();
   const byOffset = new Map();

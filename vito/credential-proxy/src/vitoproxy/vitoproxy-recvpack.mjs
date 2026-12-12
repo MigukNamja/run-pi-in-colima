@@ -71,9 +71,9 @@ function verdictOf(held, repo, final, policy) {
 }
 
 export async function ancestryVerdict(repo, checks, pack, isAncestor) {
-  assert(Array.isArray(checks), `ancestryVerdict walks ${typeof checks}, and settle hands it the commands judge kept`);
-  assert(pack instanceof Uint8Array, `ancestryVerdict reads the pack as ${typeof pack}, and settle hands it the body after the head`);
-  assert(typeof isAncestor === "function", `ancestryVerdict asks ${typeof isAncestor} about ancestry, and inspectPush hands it the compare the request's credential answers`);
+  assert(Array.isArray(checks), `ancestryVerdict's checks is ${typeof checks}, not an array of commands — settle hands it the commands judge kept`);
+  assert(pack instanceof Uint8Array, `ancestryVerdict's pack is ${typeof pack}, not the bytes of the pushed pack — settle hands it the body after the head`);
+  assert(typeof isAncestor === "function", `ancestryVerdict's isAncestor is ${typeof isAncestor}, not a function — inspectPush hands it the compare the request's credential answers`);
   for (const c of checks) {
     try {
       if (!(await descends(pack, c.old, c.new, repo, isAncestor))) return { refuse: `force-push of ${c.ref}` };
@@ -107,8 +107,9 @@ async function answerPush(hold, verdict) {
 }
 
 function headVerdict(chunks, size, ctx) {
-  assert(chunks.every((c) => c instanceof Uint8Array), `headVerdict concatenates chunks that are not bytes, and the request only ever delivers them as buffers`);
-  assert(Number.isSafeInteger(size), `headVerdict weighs ${JSON.stringify(size)} bytes against the caps, and size totals the lengths of those chunks`);
+  const bad = chunks.findIndex((c) => !(c instanceof Uint8Array));
+  assert(bad === -1, `headVerdict got a chunk at index ${bad} that is ${typeof chunks[bad]}, not the bytes of a chunk — step passes the chunks onData buffered off the request`);
+  assert(Number.isSafeInteger(size), `headVerdict weighs ${JSON.stringify(size)}, which is no safe integer byte count — size totals the lengths of those chunks`);
   if (size > MAX_HEAD) return { refuse: "unparseable push: oversized head" };
   return verdictOf(Buffer.concat(chunks), ctx.repo, ctx.final, ctx.policy);
 }
@@ -139,23 +140,25 @@ export function inspectPush(req, path, onVerdict, options = {}) {
     else finish(verdict);
   };
   const onData = (chunk) => {
-    assert(chunk instanceof Uint8Array, `onData buffers ${typeof chunk}, and the request delivers the body as buffers`);
+    assert(chunk instanceof Uint8Array, `onData got ${typeof chunk} to buffer, which is no Uint8Array of bytes — the request delivers the body as buffers`);
     hold.chunks.push(chunk);
     size += chunk.length;
-    assert(Number.isSafeInteger(size), `onData counts the held push at ${size} bytes, and the chunks it buffered total a byte count`);
+    assert(Number.isSafeInteger(size), `onData counted the held push at ${size}, which is no safe integer byte count — size totals the lengths of the chunks it buffered`);
     if (!pending) return step(false);
     if (size > MAX_PACK) finish({ refuse: "push too large to check against a protected ref" });
   };
   const onEnd = () => {
-    assert(hold.chunks.every((c) => c instanceof Uint8Array), `onEnd closes on chunks that are not bytes, and the request only ever delivered them as buffers`);
-    assert(Number.isSafeInteger(size), `onEnd closes a body counted at ${size} bytes, and the chunks it added up total a byte count`);
+    const bad = hold.chunks.findIndex((c) => !(c instanceof Uint8Array));
+    assert(bad === -1, `onEnd closed on a chunk at index ${bad} that is ${typeof hold.chunks[bad]}, not the bytes of a chunk — onData buffered the chunks the request delivered`);
+    assert(Number.isSafeInteger(size), `onEnd closed a body counted at ${size}, which is no safe integer byte count — size totals the lengths of the chunks it added up`);
     hold.ended = true;
     if (pending) finish(pending);
     else step(true);
   };
   const onError = () => {
-    assert(hold.chunks.every((c) => c instanceof Uint8Array), `onError refuses a push whose held chunks are not bytes, and the request only ever delivered them as buffers`);
-    assert(Number.isSafeInteger(size), `onError refuses a push counted at ${size} bytes, and the chunks it added up total a byte count`);
+    const bad = hold.chunks.findIndex((c) => !(c instanceof Uint8Array));
+    assert(bad === -1, `onError refused a chunk at index ${bad} that is ${typeof hold.chunks[bad]}, not the bytes of a chunk — onData buffered the chunks the request delivered`);
+    assert(Number.isSafeInteger(size), `onError refused a push counted at ${size}, which is no safe integer byte count — size totals the lengths of the chunks it added up`);
     finish({ refuse: "unparseable push: request error" });
   };
   off = () => {

@@ -46,7 +46,7 @@ export function runExport({ docker, tag, home, readdir, readFile }) {
   const input = JSON.stringify(snapshotSecrets({ home, readdir, readFile }));
   try {
     docker(exportArgs({ tag, home }), { input });
-  } catch {
-    throw new CezarLaunchError("secrets export failed: refusing to start the cockpit with a stale or missing export");
+  } catch (err) {
+    throw new CezarLaunchError(`the secrets export failed in ${tag}: ${String(err?.message ?? err).trim().split("\n")[0]}\nrefusing to start the cockpit on a stale or missing export: rerun launch.sh start, and when it fails again read the export container's own output above, which names the secret file or the in-image command that refused`);
   }
 }
