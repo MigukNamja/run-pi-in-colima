@@ -64,6 +64,10 @@ export function ensureClone({ repo, home, tag, docker, git, fs, tmp = tmpdir() }
     const { carriedWip, branch, origin } = makeBundle({ repo: resolve(repo), git, bundlePath: join(bundleDir, "seed.bundle") });
     docker(seedArgs({ tag, bundleDir, workDir: dir, branch, origin }));
     return { created: true, dir: clone, carriedWip };
+  } catch (err) {
+    try { fs.rmSync(clone, { recursive: true, force: true }); }
+    catch (cleanup) { err.message += `; the partial clone could not be removed: ${cleanup.message}`; }
+    throw err;
   } finally {
     fs.rmSync(bundleDir, { recursive: true, force: true });
   }

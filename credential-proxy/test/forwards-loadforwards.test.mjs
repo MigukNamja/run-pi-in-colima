@@ -51,6 +51,22 @@ test("loadForwards: a loose forwards.env refuses (fail-closed, loadKeys posture)
   }
 });
 
+test("loadForwards: a forwards.env the proxy cannot read refuses naming the mode and the owner, not a bare EACCES", { skip: process.getuid?.() === 0 && "root reads a mode-000 file, so the refusal cannot fire" }, () => {
+  const dir = storeFixture("GH_TOKEN=gho_test_value\n");
+  chmodSync(join(dir, "forwards.env"), 0o000);
+  try {
+    assert.throws(() => loadForwards({ storeDir: dir }), (e) => {
+      assert.ok(e instanceof ProxyConfigError);
+      assert.match(e.message, /EACCES/);
+      assert.match(e.message, /chmod 600/);
+      assert.match(e.message, /uid running the proxy/);
+      return true;
+    });
+  } finally {
+    disposeStore(dir);
+  }
+});
+
 test("loadForwards: an empty value is a declared-but-unsupplied name — refuses naming both", () => {
   const dir = storeFixture("GH_TOKEN=gho_ok\nOBSIDIAN_API_KEY=\n");
   try {

@@ -32,16 +32,37 @@ export function fetchArgs({ bundlePath }) {
 }
 
 const HEADER = /^# v[23] git bundle\n/;
+const COPY_CHUNK = 1024 * 1024;
+
+function copyWhole({ fs, fd, to, size }) {
+  const out = fs.openSync(to, "w", 0o600);
+  try {
+    const chunk = Buffer.alloc(COPY_CHUNK);
+    for (let at = 0; at < size; ) {
+      const n = fs.readSync(fd, chunk, 0, Math.min(chunk.length, size - at), at);
+      if (n === 0) break;
+      fs.writeSync(out, chunk, 0, n);
+      at += n;
+    }
+  } finally { fs.closeSync(out); }
+}
 
 function safeCopy({ fs, from, to }) {
-  const st = fs.lstatSync(from, { throwIfNoEntry: false });
-  if (!st) throw new CezarLaunchError("the container produced no bundle");
-  if (!st.isFile()) throw new CezarLaunchError("the bundle is not a regular file");
-  const head = Buffer.alloc(20);
-  const fd = fs.openSync(from, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
-  try { fs.readSync(fd, head, 0, 20, 0); } finally { fs.closeSync(fd); }
-  if (!HEADER.test(head.toString("latin1"))) throw new CezarLaunchError("the file is not a git bundle");
-  fs.copyFileSync(from, to);
+  let fd;
+  try {
+    fd = fs.openSync(from, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
+  } catch (err) {
+    if (err.code === "ENOENT") throw new CezarLaunchError(`the container produced no bundle: ${from} is missing, so the take's container exited without writing take.bundle — rerun launch.sh take and read the container's output above`);
+    throw new CezarLaunchError(`the container's bundle could not be read: ${from} ${err.code === "ELOOP" ? "is a symlink, so it is not a regular file" : `would not open (${err.code})`}, and the take reads only the plain file the container wrote — rerun the take and check the image's bundle script`);
+  }
+  try {
+    const st = fs.fstatSync(fd);
+    if (!st.isFile()) throw new CezarLaunchError(`the bundle is not a regular file: ${from} is ${st.isDirectory() ? "a directory" : "a special file"}, and the take reads only the regular file the container wrote — rerun the take and check the image's bundle script`);
+    const head = Buffer.alloc(20);
+    fs.readSync(fd, head, 0, head.length, 0);
+    if (!HEADER.test(head.toString("latin1"))) throw new CezarLaunchError(`the file is not a git bundle: ${from} does not open with the git bundle header git writes, so the container's bundle script produced something else — rerun the take and read the container's output`);
+    copyWhole({ fs, fd, to, size: st.size });
+  } finally { fs.closeSync(fd); }
 }
 
 export function takeCommits({ repo, home, tag, docker, git, fs, tmp = tmpdir() }) {

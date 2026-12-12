@@ -20,13 +20,21 @@ def select(root, items, target):
 
 def refusals(root, items, derived):
     declared = load_human_only(root)
+    indexed = subprocess.run(["git", "ls-files", "-z", "--cached"], cwd=root, capture_output=True, check=False)
+    if indexed.returncode != 0:
+        die(f"{root} is not a git work tree — --fix moves files with git mv")
+    staged = set(indexed.stdout.decode("utf-8", "replace").split("\0"))
     out = []
     for item in items:
         key = entry_key(item)
+        sources = [join_rel(item["dir"], name) for name in item["files"]]
         if item["clash"]:
             out.append(f"refused {key}: name clash — {item['clash']} already exists in {item['dir']}")
-        if any(is_human_only(join_rel(item["dir"], name), declared) for name in item["files"]):
+        if any(is_human_only(rel, declared) for rel in sources):
             out.append(f"refused {key}: human-only path — a human moves these files")
+        loose = sorted(set(sources) - staged)
+        if loose:
+            out.append(f"refused {key}: {len(loose)} file(s) are not in the index, so git mv cannot move them — git add them first: {', '.join(loose)}")
         if derived.get(key):
             out.append(f"refused {key}: {len(derived[key])} generated copies under .sandcastle follow this source — the provisioner regenerates them, never the mover")
     return out

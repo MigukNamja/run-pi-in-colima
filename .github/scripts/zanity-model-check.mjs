@@ -17,9 +17,9 @@ Measures zanity's model layers on this tree: what each costs, what it finds beyo
 deterministic run, and how it agrees with the run before it. A measurement, never a gate:
 it refuses nothing, and a layer that could not run is reported as a skip, not hidden.
 
---layers defaults to ${DEFAULT_LAYERS}. --infer is opt-in per --scope: measured on this tree
-at zanity 0.7.31 it costs 58s per function on real code, which puts the whole tree near
-ten days, and it aborts at the first function past the model server's token limit.`;
+--layers defaults to ${DEFAULT_LAYERS}. --infer is opt-in per --scope, and this script does not
+chunk the rule set: #1478 measured that default-width path at 58s per function, while #1844's
+1.11s per function came from a 39-rule chunk this script does not send.`;
 
 const argList = (argv, name) => {
   const out = [];

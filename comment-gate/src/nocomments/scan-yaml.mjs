@@ -17,8 +17,8 @@ function yamlBlockHolds(block, raw) {
 }
 
 function yamlCarried(st) {
-  assert(typeof st.inSq === "boolean", "a scanned line carries its single-quote state as a flag");
-  assert(typeof st.inDq === "boolean", "a scanned line carries its double-quote state as a flag");
+  assert(typeof st.inSq === "boolean", `a scanned line carries its single-quote state as a flag, which yamlLineState builds, got ${typeof st.inSq}`);
+  assert(typeof st.inDq === "boolean", `a scanned line carries its double-quote state as a flag, which yamlLineState builds, got ${typeof st.inDq}`);
   if (st.inSq) return "'";
   if (st.inDq) return '"';
   return null;
@@ -64,8 +64,8 @@ function yamlLineState(raw, carried) {
 }
 
 function yamlQuoteStep(raw, st, k) {
-  assert(typeof raw === "string", "the quote walk steps through the text of one line");
-  assert(k >= 0 && k < raw.length, `the quote walk steps through a byte of the line it scans, at ${k}`);
+  assert(typeof raw === "string", `the quote walk steps through the text of one line, which yamlLineState reads, got ${typeof raw}`);
+  assert(k >= 0 && k < raw.length, `the quote walk steps through a byte of the line it scans, at ${k} of ${raw.length}, so yamlLineState's loop stepped past the line`);
   const c = raw[k];
   if (st.inSq) return yamlSingleStep(raw, st, k);
   if (st.inDq) return yamlDoubleStep(raw, st, k);
@@ -82,8 +82,8 @@ function yamlQuoteStep(raw, st, k) {
 }
 
 function yamlSingleStep(raw, st, k) {
-  assert(st.inSq === true, "a single-quote step runs only inside an open single-quoted run");
-  assert(typeof raw === "string" && k >= 0 && k <= raw.length, `the single-quote walk steps through a byte of the line it scans, at ${k}`);
+  assert(st.inSq === true, `a single-quote step runs only inside an open single-quoted run, which yamlQuoteStep opens, got ${st.inSq}`);
+  assert(typeof raw === "string" && k >= 0 && k <= raw.length, `the single-quote walk steps through a byte of the line it scans, at ${k} of ${typeof raw === "string" ? raw.length : typeof raw}, so yamlQuoteStep stepped past the line`);
   if (raw[k] === "'") {
     if (raw[k + 1] === "'") return k + 2;
     st.inSq = false;
@@ -92,8 +92,8 @@ function yamlSingleStep(raw, st, k) {
 }
 
 function yamlDoubleStep(raw, st, k) {
-  assert(st.inDq === true, "a double-quote step runs only inside an open double-quoted run");
-  assert(typeof raw === "string" && k >= 0 && k <= raw.length, `the double-quote walk steps through a byte of the line it scans, at ${k}`);
+  assert(st.inDq === true, `a double-quote step runs only inside an open double-quoted run, which yamlQuoteStep opens, got ${st.inDq}`);
+  assert(typeof raw === "string" && k >= 0 && k <= raw.length, `the double-quote walk steps through a byte of the line it scans, at ${k} of ${typeof raw === "string" ? raw.length : typeof raw}, so yamlQuoteStep stepped past the line`);
   if (raw[k] === "\\") return k + 2;
   if (raw[k] === '"') st.inDq = false;
   return k + 1;

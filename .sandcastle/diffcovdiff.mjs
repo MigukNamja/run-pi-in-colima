@@ -23,10 +23,10 @@ export function gitOut(root, args) {
 }
 
 function diffNewPath(raw) {
-  assert(raw.startsWith("+++ "), `the new path was read from the diff line ${JSON.stringify(raw)}; it is a +++ line naming the file the diff writes`);
+  assert(raw.startsWith("+++ "), `diffNewPath was handed ${JSON.stringify(raw)}, which is not a "+++ " line naming the file the diff writes — its only caller, applyHeader, reads that prefix first, so this fires only once that dispatch changes`);
   const p = raw.slice(4).trim();
   const out = p === "/dev/null" ? null : p.replace(/^b\//, "");
-  assert((out === null) === (p === "/dev/null"), `the diff line ${JSON.stringify(raw)} resolved to the new path ${JSON.stringify(out)}; only the null device means the diff names no new path`);
+  assert((out === null) === (p === "/dev/null"), `diffNewPath read ${JSON.stringify(raw)} as the new path ${JSON.stringify(out)}, which is neither a path nor the null device — only the "/dev/null" branch answers null, so that branch is the code to check`);
   return out;
 }
 
@@ -41,14 +41,14 @@ function recordAddedLine(byFile, path, newLine) {
 function hunkNewStart(raw) {
   const m = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(raw);
   const start = m ? Number.parseInt(m[1], 10) : -1;
-  assert(raw.startsWith("@@ "), `the hunk header ${JSON.stringify(raw)} opened the new side at line ${JSON.stringify(start)}`);
-  assert(Number.isInteger(start) && start >= -1, `the hunk header ${JSON.stringify(raw)} resolved its new start to the line ${JSON.stringify(start)}`);
+  assert(raw.startsWith("@@ "), `hunkNewStart was handed ${JSON.stringify(raw)}, which is not a "@@ " hunk header — applyHeader calls it only for a line that starts with "@@ ", so this fires only once that dispatch changes`);
+  assert(Number.isInteger(start) && start >= -1, `hunkNewStart resolved the hunk header ${JSON.stringify(raw)} to the new start ${JSON.stringify(start)}, which is neither a line number nor -1 for no hunk — the pattern above is the only other thing that produces this answer, so that pattern is the code to check`);
   return start;
 }
 
 function applyHeader(state, raw) {
-  assert(state.path === null || typeof state.path === "string", `the diff line ${JSON.stringify(raw)} was applied over the path ${JSON.stringify(state.path)}; it is a path or cleared`);
-  assert(Number.isInteger(state.newLine), `the diff line ${JSON.stringify(raw)} was applied at the new line ${JSON.stringify(state.newLine)}`);
+  assert(state.path === null || typeof state.path === "string", `applyHeader was handed ${JSON.stringify(raw)} over a path of ${JSON.stringify(state.path)}, which is neither a path nor cleared — the path is the value to check, and diffNewPath is the only writer of it`);
+  assert(Number.isInteger(state.newLine), `applyHeader was handed ${JSON.stringify(raw)} at the new line ${JSON.stringify(state.newLine)}, which is not a line number — the state starts at -1 and hunkNewStart is its only writer, so that writer is the code to check`);
   if (raw.startsWith("diff --git ")) state.path = null;
   else if (raw.startsWith("+++ ")) state.path = diffNewPath(raw);
   else if (raw.startsWith("@@ ")) state.newLine = state.path ? hunkNewStart(raw) : -1;
@@ -57,16 +57,16 @@ function applyHeader(state, raw) {
 }
 
 function applyAdded(state, byFile, raw) {
-  assert(Number.isInteger(state.newLine) && byFile instanceof Map, `the line ${JSON.stringify(raw)} was counted from the new line ${JSON.stringify(state.newLine)} against ${byFile.size} recorded files`);
-  assert(state.path === null || typeof state.path === "string", `the line ${JSON.stringify(raw)} was applied under the path ${JSON.stringify(state.path)}`);
+  assert(Number.isInteger(state.newLine) && byFile instanceof Map, `applyAdded was handed ${JSON.stringify(raw)} counted from the new line ${JSON.stringify(state.newLine)} against ${byFile.size} recorded files, and one of those two is neither a line number nor a map — applyHeader owns the line number and addedLinesByFile owns the map, so those two are the code to check`);
+  assert(state.path === null || typeof state.path === "string", `applyAdded was handed ${JSON.stringify(raw)} under the path ${JSON.stringify(state.path)}, which is neither a path nor cleared — diffNewPath is the only writer of that path and answers only a string or null, so that writer is the code to check`);
   if (state.newLine < 0 || !raw.startsWith("+")) return;
   if (state.path) recordAddedLine(byFile, state.path, state.newLine);
   state.newLine += 1;
 }
 
 export function addedLinesByFile({ root, base, head = null }) {
-  assert(typeof root === "string" && root !== "", `the added lines were diffed under the root ${JSON.stringify(root)}`);
-  assert(typeof base === "string" && base !== "", `the added lines were diffed from ${JSON.stringify(base)}`);
+  assert(typeof root === "string" && root !== "", `addedLinesByFile was asked what a revision added under the root ${JSON.stringify(root)}, which names no tree — judgeDiff hands it the judged tree's own root, so that argument is the code to check`);
+  assert(typeof base === "string" && base !== "", `addedLinesByFile was asked what the revision ${JSON.stringify(base)} added under the root ${JSON.stringify(root)}, and that revision names none — judgeDiff passes its own base straight through, so the base the caller chose is the argument to fix`);
   const out = gitOut(root, ["diff", "-U0", "--no-renames", base, ...(head === null ? [] : [head])]);
   const byFile = new Map();
   const state = { path: null, newLine: -1 };
@@ -99,8 +99,8 @@ export function twinMapFromTreeish(root, head) {
     const candidates = byBase.get(base) ?? [];
     if (candidates.length === 1) map.set(twin, candidates[0]);
   }
-  assert(twins.size <= paths.length, `the treeish ${JSON.stringify(head)} listed ${twins.size} twins among its ${paths.length} module paths`);
-  assert(map.size <= twins.size, `the treeish ${JSON.stringify(head)} paired ${map.size} of its ${twins.size} twins; only an unambiguous twin is paired`);
+  assert(twins.size <= paths.length, `twinMapFromTreeish counted ${twins.size} shipped twins among the ${paths.length} module paths ${JSON.stringify(head)} lists, and the twins outnumber them — a twin is only ever taken from that listing, so the loop that splits the two is the code to check`);
+  assert(map.size <= twins.size, `twinMapFromTreeish paired ${map.size} of the ${twins.size} shipped twins of ${JSON.stringify(head)}, and it paired more than it had — the pairing loop above is the only thing that fills that map, so it is the code to check`);
   return map;
 }
 
@@ -135,8 +135,8 @@ export function parseLcovDA(text) {
 }
 
 export function lineTexts(root, rel, head) {
-  assert(typeof root === "string" && root !== "", `the lines of ${JSON.stringify(rel)} were read under the root ${JSON.stringify(root)}`);
-  assert(typeof rel === "string" && rel !== "", `the file ${JSON.stringify(rel)} at treeish ${JSON.stringify(head)} had its lines read`);
+  assert(typeof root === "string" && root !== "", `lineTexts was asked for the lines of ${JSON.stringify(rel)} under the root ${JSON.stringify(root)}, which names no tree — every caller reads a file inside the tree it is judging, so that root is the argument to fix`);
+  assert(typeof rel === "string" && rel !== "", `lineTexts was asked for the lines of the file ${JSON.stringify(rel)} at the treeish ${JSON.stringify(head)}, and that file names none — its callers pass a path they took from the diff or the tree listing, so the path they built is the one to fix`);
   if (head === null) {
     try {
       return readFileSync(join(root, rel), "utf8").split("\n");
@@ -147,6 +147,6 @@ export function lineTexts(root, rel, head) {
   const r = spawnSync("git", ["-C", root, "show", `${head}:${rel}`], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   if (r.status !== 0) return [];
   const texts = String(r.stdout).split("\n");
-  assert(texts.length >= 1, `the treeish ${JSON.stringify(head)} read ${JSON.stringify(rel)} back as ${texts.length} lines`);
+  assert(texts.length >= 1, `lineTexts read ${JSON.stringify(rel)} out of the treeish ${JSON.stringify(head)} back as ${texts.length} lines, which carries no content at all — git show exited 0 to reach this line, so the split of its stdout above is the code to check`);
   return texts;
 }

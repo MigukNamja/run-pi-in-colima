@@ -2,6 +2,7 @@
 merge-base or a base checker that could not run) — the runner treats 2 as
 an environment fault, not a failed iteration."""
 
+import shlex
 import subprocess
 import sys
 
@@ -24,12 +25,15 @@ def run_base_checker(root, base):
     copy = gitbase.export_paths(root, base, BASE_CHECKER)
     if copy is None or not (copy / "scanners/src/graphscanlib/tamper.py").is_file():
         return tamper_check(root, base)
-    r = subprocess.run(
-        [sys.executable, str(copy / "scanners/src/graphscan.py"), str(root), "--tamper-check", "--base", base],
-        capture_output=True, text=True,
-    )
+    command = [sys.executable, str(copy / "scanners/src/graphscan.py"), str(root), "--tamper-check", "--base", base]
+    r = subprocess.run(command, capture_output=True, text=True)
     if r.returncode not in (0, 1):
-        raise RuntimeError(f"the base-ref checker failed (exit {r.returncode}): {r.stderr.strip()[-300:]}")
+        raise RuntimeError(
+            f"the base-ref checker at {base} exited {r.returncode}, neither 0 (clean) nor 1 (findings):"
+            f" {r.stderr.strip()[-300:]}"
+            f" — the working tree's own copy is no substitute, so the diff rules go unjudged;"
+            f" re-run the command below to see the whole failure: {shlex.join(command)}"
+        )
     return parse_tamper_output(r.stdout)
 
 

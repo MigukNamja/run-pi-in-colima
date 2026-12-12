@@ -127,8 +127,8 @@ export const persist = (next: AdvisorModelsConfig) => {
 	if (sandcastle === undefined) {
 		return { savedPaths, durableNote: " (no workspace session dir found; only the live copy was written)" };
 	}
-	const pickPath = join(sandcastle, PICK_FILE);
 	try {
+		const pickPath = join(sandcastle, PICK_FILE);
 		writeFileSync(pickPath, json);
 		savedPaths.push(pickPath);
 		return { savedPaths, durableNote: "" };

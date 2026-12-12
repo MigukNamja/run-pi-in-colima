@@ -16,10 +16,10 @@ export function checkEnv({ env }) {
 export function startImageCockpit({ argv, env, launch = spawn, forward = realForwarder, embedForward = startEmbedForward, systemOneForward = startSystemOneForward }) {
   checkEnv({ env });
   const { CEZ_REMOTE: _remote, ...rest } = env;
-  const child = launch("node", [COCKPIT_ENTRY, "serve", ...argv, ...COCKPIT_FLAGS], { stdio: "inherit", env: env[HOSTED_MARKER_ENV] === "1" ? env : rest });
   const forwarding = forward();
   const embedForwarding = embedForward({ env });
   const systemOneForwarding = systemOneForward({ env });
+  const child = launch("node", [COCKPIT_ENTRY, "serve", ...argv, ...COCKPIT_FLAGS], { stdio: "inherit", env: env[HOSTED_MARKER_ENV] === "1" ? env : rest });
   return { child, forwarding, embedForwarding, systemOneForwarding };
 }
 

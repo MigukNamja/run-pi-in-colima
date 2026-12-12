@@ -52,6 +52,35 @@ test("#821 a failed relabel posts no comment, and the next startup retries", asy
   });
 });
 
+test("#1874 a relabel that lands and a note that fails says the relabel stands, and the note is not repeated", async () => {
+  await withBasket(async (h) => {
+    const written = [];
+    const gh = fakeGh({ issues: [{ number: 712, title: "hot", labels: ["ready-for-agent"] }], failComment: [712] });
+    await relabelParkedTickets({ gh, root: h.dir, errOut: { write: (s) => written.push(s) } });
+    assert.equal(gh.edits.length, 1, "the relabel landed before the note failed");
+    assert.equal(gh.comments.length, 0);
+    assert.match(written.join(""), /the note on parked #712 failed .* the relabel stands/);
+    assert.doesNotMatch(written.join(""), /it retries at the next startup/, "no retry is promised for a ticket the relabel took out of the pick");
+    await relabelParkedTickets({ gh, root: h.dir, errOut: { write: (s) => written.push(s) } });
+    assert.equal(gh.edits.length, 1, "the next startup no longer lists the relabelled ticket");
+    assert.equal(gh.comments.length, 0, "so the note is never posted late");
+  });
+});
+
+test("#1874 a listing that fails names itself, promises the retry, and relabels nothing", async () => {
+  await withBasket(async (h) => {
+    const written = [];
+    const calls = [];
+    const gh = async (args) => {
+      calls.push(args);
+      throw new Error("gh: simulated listing failure");
+    };
+    await relabelParkedTickets({ gh, root: h.dir, errOut: { write: (s) => written.push(s) } });
+    assert.match(written.join(""), /listing ready-for-agent tickets for the parked relabel failed \(gh: simulated listing failure\) .* it retries at the next startup/);
+    assert.equal(calls.length, 1, "the run stops at the listing that failed and relabels no ticket");
+  });
+});
+
 test("#821 a ready-for-human ticket, an unparked ticket and a landed basket are untouched", async () => {
   await withBasket(async (h) => {
     const gh = fakeGh({ issues: [{ number: 712, title: "hot", labels: ["ready-for-human"] }, { number: 713, title: "other", labels: ["ready-for-agent"] }] });

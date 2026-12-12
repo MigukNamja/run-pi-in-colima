@@ -131,3 +131,19 @@ test("the tamper check runs the base-ref checker, not the working-tree copy", ()
   const t = { dir, ...gate(dir) };
   one(t, /^FINDING echelon order: b moved/);
 });
+
+test("a base checker that cannot answer is an infra error naming the command to re-run", () => {
+  const dir = makeRepo(BASE());
+  copyChecker(dir);
+  writeFileSync(join(dir, "scanners/src/graphscan.py"), "import sys\nprint('the base copy cannot run', file=sys.stderr)\nsys.exit(3)\n");
+  git(dir, "add", "-A");
+  git(dir, "commit", "-qm", "checker");
+  git(dir, "branch", "-f", "main", "HEAD");
+  commitOn(dir, BASE());
+  const t = { dir, ...gate(dir) };
+  assert.equal(t.status, 2, `${t.out}${t.err}`);
+  assert.match(t.out, /^INFRA ERROR: the base-ref checker at [0-9a-f]{7,40} exited 3, neither 0 \(clean\) nor 1 \(findings\)/m);
+  assert.match(t.out, /the base copy cannot run/);
+  assert.match(t.out, /re-run the command below to see the whole failure: .*graphscan\.py .*--tamper-check --base [0-9a-f]{7,40}/);
+  cleanup(t.dir);
+});

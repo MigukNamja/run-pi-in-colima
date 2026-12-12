@@ -74,7 +74,7 @@ test("the relabel fails first: no runbook is posted and the next sweep tries aga
   await sweepMergeBlockedBugs({ gh: h.gh, root, errOut: h.errOut });
   assert.equal(callsFor(h.calls, "edit").length, 2, "a relabel that never landed leaves the bug ready-for-agent, so the retry the log promises is real");
   assert.equal(callsFor(h.calls, "comment").length, 0);
-  assert.match(h.errLog.join("\n"), /failed at the relabel .*no runbook is posted.* retries at the next sweep/);
+  assert.match(h.errLog.join("\n"), /neither label nor runbook landed.*retries at the next sweep/);
 });
 
 test("the relabel lands and the comment fails: the guard holds and nothing re-posts", async () => {
@@ -93,7 +93,7 @@ test("the relabel lands and the comment fails: the guard holds and nothing re-po
   assert.equal(callsFor(h.calls, "edit").length, 1, "the landed relabel is the once-per-bug guard: the next sweep leaves it alone");
   assert.equal(callsFor(h.calls, "comment").length, 1, "the runbook is not re-posted at the next sweep");
   const log = h.errLog.join("\n");
-  assert.match(log, /relabeled ready-for-human but the runbook comment failed .* nothing re-posts/);
+  assert.match(log, /the relabel landed and the runbook comment did not.*will not repost it/);
   assert.doesNotMatch(log, /retries at the next sweep/);
 });
 

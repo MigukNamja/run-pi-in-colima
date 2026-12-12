@@ -80,7 +80,7 @@ export function stagedContents(root, paths) {
 }
 
 function parseBatchContents(paths, batchOut) {
-  assert(Array.isArray(paths), `the batch response was decoded for ${JSON.stringify(paths)}; the caller passes the paths as an array`);
+  assert(Array.isArray(paths), `the batch response was asked to decode ${JSON.stringify(paths)}, which is not a list of paths; stagedContents passes the unique index paths it asked cat-file for`);
   assert(Buffer.isBuffer(batchOut), `the batch rode back ${typeof batchOut}; cat-file --batch answers in bytes`);
   const contents = new Map();
   let pos = 0;
@@ -102,8 +102,8 @@ function parseBatchContents(paths, batchOut) {
 }
 
 function withWorktreeFallback(root, contents) {
-  assert(contents instanceof Map, `the worktree fallback was handed ${typeof contents}; the batch decode gives a map of path to content`);
-  assert(typeof root === "string" && root !== "", `the unreadable path is read under the root ${JSON.stringify(root)}; it names the tree the paths are relative to`);
+  assert(contents instanceof Map, `the worktree fallback was handed ${typeof contents}, not the map of path to content; parseBatchContents decodes the batch into that map`);
+  assert(typeof root === "string" && root !== "", `the unreadable path was to be read under the root ${JSON.stringify(root)}, which names no tree; stagedContents passes the work tree's directory`);
   for (const [p, got] of contents) {
     if (got !== null) continue;
     try {
