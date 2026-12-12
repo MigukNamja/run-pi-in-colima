@@ -16,7 +16,11 @@ const shapeNaming = { argv: ["node", "-e", "console.log('path: src/a.txt'); proc
 
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "afkoutcome-"));
-  const git = (args) => spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
+  const git = (args) => {
+    const r = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
+    assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
+    return r;
+  };
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
   mkdirSync(join(dir, "src"));
   writeFileSync(join(dir, ".gitignore"), "bin/\n.sandcastle/\ntmp/\n");
