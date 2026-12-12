@@ -77,6 +77,7 @@ export function fixtureRepo({ probe = "ok", real = false, mechanisms = ["launchc
   for (const part of ["common", "pin", "launchd", "cron", "age", "resolve", "probe", "autolock", "check", "hook", "wire"]) {
     copyFileSync(join(ROOT, "bin", "lib", "afkdoctorlib", `${part}.sh`), join(dir, "bin", "lib", "afkdoctorlib", `${part}.sh`));
   }
+  copyFileSync(join(ROOT, "bin", "lib", "boundedrun.sh"), join(dir, "bin", "lib", "boundedrun.sh"));
   if (real) {
     mkdirSync(join(dir, "bin", "lib", "image"), { recursive: true });
     for (const m of ["envcheck", "herdrrelease", "repowisepin", "image/imagebuild", "image/pimirror", "nodedeps", "tsname", "launcherlib", "afksync"]) {

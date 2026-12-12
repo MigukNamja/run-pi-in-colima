@@ -9,7 +9,8 @@ import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const MODULE = resolve(ROOT, "bin", "lib", "boundedrun.sh");
-const WATCHDOG = `( sleep "$tmo" & nap=$!; trap 'kill "$nap" 2>/dev/null; exit 0' TERM; wait "$nap" && kill "$gpid" 2>/dev/null ) >/dev/null 2>&1 &`;
+const WATCHDOG_SHAPE = /\(\s*sleep\s+[^&]*&\s*\w+=\$!;.*?\btrap\b.*?\bwait\b.*?\bkill\b[^)]*\)\s*(?:<\/dev\/null\s*)?>\/dev\/null\s+2>&1\s*&/s;
+const PROBE = resolve(ROOT, "bin", "lib", "afkdoctorlib", "probe.sh");
 
 const run = (script) => {
   const dir = mkdtempSync(resolve(tmpdir(), "boundedrun-"));
@@ -58,16 +59,51 @@ test("the bound holds with no timeout(1) on the PATH: the scrubbed tool dir carr
   assert.match(r.stdout, /timeout-absent/);
 });
 
+const shellFiles = (dir) =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) return entry.name === "test" ? [] : shellFiles(full);
+    return entry.name.endsWith(".sh") ? [full] : [];
+  });
+
 test("#1407 the bounded subshell watchdog exists in exactly one shipped module", () => {
-  const walk = (dir) =>
-    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-      const full = join(dir, entry.name);
-      if (entry.isDirectory()) return entry.name === "test" ? [] : walk(full);
-      return entry.name.endsWith(".sh") ? [full] : [];
-    });
-  const hits = walk(resolve(ROOT, "bin"))
-    .filter((file) => readFileSync(file, "utf8").includes(WATCHDOG))
+  const hits = shellFiles(resolve(ROOT, "bin"))
+    .filter((file) => WATCHDOG_SHAPE.test(readFileSync(file, "utf8")))
     .map((file) => file.slice(ROOT.length + 1))
     .sort();
-  assert.deepEqual(hits, ["bin/lib/boundedrun.sh"], "the house watchdog line must live only in boundedrun.sh — a second copy is the duplication this ticket retires");
+  assert.deepEqual(hits, ["bin/lib/boundedrun.sh"], "the house watchdog shape must live only in boundedrun.sh — a second copy is the duplication this ticket retires");
+});
+
+test("#1989 the doctor's probe takes its watchdog from the shared module", () => {
+  const src = readFileSync(PROBE, "utf8");
+  assert.match(src, /^source [^\n]*boundedrun\.sh[^\n]*$/m, "the probe must source the shared bounded-run module");
+  assert.ok(!WATCHDOG_SHAPE.test(src), "the probe must define no watchdog of its own");
+});
+
+test("bounded_watchdog kills the child at the timeout and writes the marker when it fires", () => {
+  const r = harness(`sleep 30 & pid=$!
+bounded_watchdog "$pid" 1 "$PWD/flag"
+kpid=$!
+wait "$pid"
+echo "rc=$?"
+[[ -f flag ]] && echo marker
+kill "$kpid" 2>/dev/null || true
+wait "$kpid" 2>/dev/null || true`);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /rc=143/, "a killed child reports its signal exit code");
+  assert.match(r.stdout, /marker/, "a fired watchdog leaves its timeout marker behind");
+});
+
+test("bounded_watchdog leaves no marker when the child returns before the timeout", () => {
+  const r = harness(`printf hi & pid=$!
+bounded_watchdog "$pid" 5 "$PWD/flag"
+kpid=$!
+wait "$pid"
+echo "rc=$?"
+if [[ -f flag ]]; then echo marker; else echo nomarker; fi
+kill "$kpid" 2>/dev/null || true
+wait "$kpid" 2>/dev/null || true`);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /rc=0/);
+  assert.match(r.stdout, /nomarker/, "an unfinished timeout writes no marker");
 });
