@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureRepo, runDoctor } from "./afkdoctor-helpers.mjs";
-import { plistFor, launchctlLists, crontabHas, PIN, ZSHRC, escRe } from "./afkdoctor-state.mjs";
+import { plistFor, launchctlLists, seedCrontab, PIN, ZSHRC, escRe } from "./afkdoctor-state.mjs";
 
 test("wire lists every candidate with its state and writes the right kind for each valid pick 1..n", () => {
   const dir = fixtureRepo({});
@@ -18,7 +18,7 @@ test("wire lists every candidate with its state and writes the right kind for ea
   plistFor(dir, "com.beta.afk");
   launchctlLists(dir, ["com.alpha.afk", "com.beta.afk"]);
   const schedule = `*/9 4 * * * ${join(dir, "bin", "afk.sh")} >> /dev/null 2>&1`;
-  crontabHas(dir, [schedule]);
+  seedCrontab(dir, [schedule]);
   const r1 = runDoctor(dir, ["wire"], { input: "1\ny\ny\n" });
   assert.equal(r1.status, 0, r1.stderr);
   assert.match(r1.stdout, /^1\) launchd com\.alpha\.afk \(loaded\)$/m);
@@ -117,7 +117,7 @@ test("the hook prompt with the marker already present leaves it as is, without p
 test("wire pins a cron line verbatim as the match fragment", () => {
   const dir = fixtureRepo({});
   const schedule = `*/7 3-5 * * * ${join(dir, "bin", "afk.sh")}`;
-  crontabHas(dir, [schedule]);
+  seedCrontab(dir, [schedule]);
   const r = runDoctor(dir, ["wire"], { input: "y\ny\n" });
   assert.equal(r.status, 0, r.stderr);
   assert.match(readFileSync(PIN(dir), "utf8"), new RegExp(`^AFK_SCHEDULER_CRON_MATCH=${escRe(schedule)}$`, "m"));

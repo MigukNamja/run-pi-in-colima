@@ -58,8 +58,8 @@ function resultOf(entry) {
     isError: message.isError === true,
     text: `${textOf(message.content)}${textOf(message.output)}`,
   };
-  assert(typeof result.isError === "boolean", `resultOf read the error flag as ${JSON.stringify(result.isError)}; the flag is what tells a refusal from a command that swallowed one`);
-  assert(typeof result.text === "string", `resultOf collected ${result.text.length} characters of evidence as ${typeof result.text}; the denial is matched against that text`);
+  assert(typeof result.isError === "boolean", `resultOf read the error flag as ${JSON.stringify(result.isError)} — it is the transcript entry's own isError compared to true, so the entry parseTranscripts collected is the value to fix`);
+  assert(typeof result.text === "string", `resultOf collected ${result.text.length} characters of evidence as ${typeof result.text} — textOf joins the entry's content and output, so that join is the code to change before the denial is matched against it`);
   return result;
 }
 
@@ -133,8 +133,8 @@ function tokenFrom(text, at) {
 function normalizeToken(token) {
   const t = String(token ?? "").trim();
   const normalized = (t.startsWith(`${SANDBOX_ROOT}/`) ? t.slice(SANDBOX_ROOT.length + 1) : t).replace(/^\.\//, "");
-  assert(typeof normalized === "string", `normalizeToken rendered ${t.length} characters of token as ${typeof normalized}; the path a denial names is what the queue reports`);
-  assert(normalized.length <= t.length, `normalizeToken rendered ${t.length} characters of token as ${normalized.length}; stripping the sandbox root and a leading ./ only ever removes, never adds`);
+  assert(typeof normalized === "string", `normalizeToken rendered ${t.length} characters of token as ${typeof normalized} — the token is tokenFrom's match over the denial's text and SANDBOX_ROOT is a mount path, so one of those two is the value to fix`);
+  assert(normalized.length <= t.length, `normalizeToken rendered ${t.length} characters of token as ${normalized.length}, longer than the token it started from — the only edits above are the SANDBOX_ROOT prefix and a leading ./, so that strip is the code to change`);
   return normalized;
 }
 
