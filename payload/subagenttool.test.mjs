@@ -288,11 +288,7 @@ test("project gate: user scope never asks, project agents ask once, and a declin
     { name: "proj", source: "project", description: "d", systemPrompt: "s", filePath: "/r/.pi/agents/proj.md" },
   ];
   const asked = [];
-  const makeCtx = (answer) => ({
-    hasUI: true,
-    isProjectTrusted: () => false,
-    ui: { confirm: async (title, body) => (asked.push({ title, body }), answer) },
-  });
+  const makeCtx = (answer) => ({ mode: "tui", hasUI: true, isProjectTrusted: () => false, ui: { confirm: async (title, body) => (asked.push({ title, body }), answer) } });
   const request = (over = {}) => ({
     params: { agent: "proj", task: "t" },
     agents,

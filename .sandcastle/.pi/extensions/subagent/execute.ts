@@ -1,4 +1,5 @@
 import type { AgentToolResult, ThinkingLevel } from "@earendil-works/pi-agent-core";
+import type { ExtensionMode } from "@earendil-works/pi-coding-agent";
 import { discoverAgents } from "./agents.ts";
 import { createDetailsFactory } from "./details.ts";
 import { projectAgentGate } from "./gate.ts";
@@ -14,6 +15,7 @@ type ToolContext = {
 	cwd: string;
 	model?: { provider: string; id: string };
 	thinkingLevel?: ThinkingLevel;
+	mode?: ExtensionMode;
 	hasUI: boolean;
 	isProjectTrusted: () => boolean;
 	ui: { confirm: (title: string, body: string) => Promise<boolean> };

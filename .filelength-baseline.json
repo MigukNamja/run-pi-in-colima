@@ -1,5 +1,5 @@
 {
-  "total": 6934,
+  "total": 6930,
   ".github/scripts/test/assertions.test.mjs": 401,
   ".github/scripts/test/citestjob.test.mjs": 314,
   ".github/scripts/test/reachability.test.mjs": 331,
@@ -12,7 +12,7 @@
   "guards/shippedmanifest.test.mjs": 483,
   "guards/templategolden.test.mjs": 463,
   "herdr/test/callerhandles.test.mjs": 333,
-  "payload/subagenttool.test.mjs": 449,
+  "payload/subagenttool.test.mjs": 445,
   "test/bashcov.test.mjs": 327,
   "test/e2e/flip-wizard.sh": 394,
   "test/e2e/smoke.sh": 335,
