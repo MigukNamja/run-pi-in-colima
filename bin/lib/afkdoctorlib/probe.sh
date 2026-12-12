@@ -1,3 +1,5 @@
+source "${BASH_SOURCE[0]%/*}/../boundedrun.sh" || return 1
+
 afkdoctor_probe_detail() {
   local detail first esc
   esc="$(printf '\033')"
@@ -27,7 +29,7 @@ afkdoctor_probe_limits() {
 }
 
 afkdoctor_probe_watchdog() {
-  ( sleep "$2" & nap=$!; trap 'kill "$nap" 2>/dev/null; exit 0' TERM; wait "$nap" && printf 'timeout\n' > "$3"; kill "$1" 2>/dev/null ) </dev/null >/dev/null 2>&1 &
+  bounded_watchdog "$1" "$2" "$3"
   PROBE_WATCHDOG_PID=$!
 }
 
