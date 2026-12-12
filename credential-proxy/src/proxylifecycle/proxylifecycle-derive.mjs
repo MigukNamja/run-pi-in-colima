@@ -13,7 +13,7 @@ function requireProvidersMap(modelsDoc) {
   assert(arguments.length === 1, "the providers requirement reads exactly one models document");
   const providers = modelsDoc?.providers;
   if (providers === null || typeof providers !== "object" || Array.isArray(providers)) {
-    throw new ProxyConfigError("models.json has no providers object — the store is derived from that map, so point --models at a models.json whose providers object names each provider, then re-run");
+    throw new ProxyConfigError("models.json has no providers object — the document carries its providers as a name → { baseUrl, apiKey } map; bin/init-repo.sh writes one at .sandcastle/models.json, so run it once and point --models there, then re-run");
   }
   assert(providers === modelsDoc.providers, "the providers map returned is the document's own");
   return providers;
@@ -35,7 +35,7 @@ function providerUpstreamHost(name, baseUrl) {
   try {
     return new URL(baseUrl).hostname;
   } catch {
-    throw new ProxyConfigError(`provider '${name}' baseUrl '${baseUrl}' is not a valid URL — set it to an absolute http(s) URL in models.json, then re-run`);
+    throw new ProxyConfigError(`provider '${name}' baseUrl '${baseUrl}' is not a valid URL — set it to an absolute http:// or https:// URL in the models file, then re-run`);
   }
 }
 

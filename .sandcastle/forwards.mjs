@@ -1,5 +1,5 @@
 import assert from "node:assert";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, openSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { ProxyConfigError, parseEnvText, resolveStoreDir } from "./proxylifecycle/proxylifecycle-shared.mjs";
 
@@ -77,11 +77,25 @@ export function planEnv({ declared = [], forwards = {}, exclude = [] } = {}) {
 function readForwardsFile(file) {
   assert(arguments.length === 1, "the forwards reader takes exactly the file path");
   assert(typeof file === "string" && file.length > 0, `the forwards file path is a non-empty string (got ${typeof file})`);
-  const mode = statSync(file).mode & 0o777;
-  if (mode !== 0o600) {
-    throw new ProxyConfigError(`${file} is not 0600 (got ${mode.toString(8)}) — chmod 600 ${file}, then re-run`);
+  let fd;
+  try {
+    fd = openSync(file, constants.O_RDONLY);
+  } catch (err) {
+    if (err.code !== "EACCES" && err.code !== "EPERM") throw err;
+    throw new ProxyConfigError(
+      `${file} cannot be opened for reading (${err.code}) — a forwards file the proxy cannot read is a mode or an owner problem: chmod 600 ${file} as its owner, or hand the file to the uid running the proxy, then re-run`,
+      { cause: err },
+    );
   }
-  return parseEnvText(readFileSync(file, "utf8"));
+  try {
+    const mode = fstatSync(fd).mode & 0o777;
+    if (mode !== 0o600) {
+      throw new ProxyConfigError(`${file} is not 0600 (got ${mode.toString(8)}) — chmod 600 ${file}, then re-run`);
+    }
+    return parseEnvText(readFileSync(fd, "utf8"));
+  } finally {
+    closeSync(fd);
+  }
 }
 
 function refuseEmptyForwards(file, forwards) {
@@ -89,7 +103,7 @@ function refuseEmptyForwards(file, forwards) {
   for (const [k, v] of Object.entries(forwards)) {
     if (!v) {
       throw new ProxyConfigError(
-        `${file}: ${k} has an empty value — a declared forward must carry its value in ${file} (add ${k}=value there, or remove the ${k}= line)`,
+        `${file}: ${k} carries an empty value — every name left in ${file} must carry one (set ${k}=value there, or delete the ${k}= line)`,
       );
     }
   }
