@@ -7,7 +7,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ROOT, fixture, green, run } from "./report-helpers.mjs";
 import { writeStampValues } from "../../../harness/lib/stampvalues.mjs";
@@ -88,5 +89,44 @@ test("#505: missing, unreadable or malformed .sandcastle state produces the same
     assert.match(summary, /2 passed, 0 failed, 1 skipped/, "the note is not a step — the verdict counts are untouched");
   } finally {
     rmSync(f.dir, { recursive: true, force: true });
+  }
+});
+
+test("#1990: a stamp the real writer produced reads back through the pimirror interface to the sha it carries", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hostrender-stamp-"));
+  try {
+    const sha = "a".repeat(64);
+    const probe = (name, setup) => {
+      const r = spawnSync(
+        "bash",
+        [
+          "-c",
+          [
+            "set -uo pipefail",
+            `source ${JSON.stringify(join(ROOT, "bin", "lib", "image", "pimirror.sh"))}`,
+            `f=${JSON.stringify(join(dir, name))}`,
+            setup,
+            `got="$(pimirror_stamp_read "$f")"; rc=$?`,
+            `printf '%s:%s\\n' "$rc" "$got"`,
+          ].join("\n"),
+        ],
+        { encoding: "utf8" },
+      );
+      assert.equal(r.status, 0, r.stderr);
+      return r.stdout.trimEnd();
+    };
+    assert.equal(
+      probe("Dockerfile", `pimirror_stamp_line Dockerfile.tpl ${sha} >> "$f"`),
+      `0:${sha}`,
+      "the line the real writer appended reads back to the sha it carries, and the read exits 0",
+    );
+    assert.equal(
+      probe("Dockerfile.afk", `printf '# render stamp: tpl Dockerfile.tpl sha256:deadbeef — t\\n' > "$f"`),
+      "0:",
+      "a stamp outside the format reads back empty, not as a partial sha",
+    );
+    assert.equal(probe("absent", ":"), "0:", "a missing file reads back empty and the read still exits 0");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

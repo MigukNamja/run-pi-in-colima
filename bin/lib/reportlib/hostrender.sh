@@ -2,7 +2,7 @@ report_host_render_stamp() {
   local file="$1" want="$2" got=""
   [ -n "$want" ] || { printf 'unknown\n'; return 0; }
   [ -r "$file" ] || { printf 'unknown\n'; return 0; }
-  got="$(sed -nE 's/^# render stamp: tpl [^ ]+ sha256:([0-9a-f]{64}).*/\1/p' "$file" | head -n 1)"
+  got="$(pimirror_stamp_read "$file")"
   if [ -z "$got" ]; then
     printf 'unknown\n'
   elif [ "$got" = "$want" ]; then

@@ -52,3 +52,9 @@ pimirror_stamp_values_print() {
   printf 'PIMIRROR_TPL_SHA_DOCKERFILE="%s"\nPIMIRROR_TPL_SHA_DOCKERFILE_AFK="%s"\n' \
     "$PIMIRROR_TPL_SHA_DOCKERFILE" "$PIMIRROR_TPL_SHA_DOCKERFILE_AFK"
 }
+
+pimirror_stamp_read() {
+  local file="$1" got=""
+  [[ -f "$file" ]] && got="$(sed -nE 's/^# render stamp: tpl [^ ]+ sha256:([0-9a-f]{64}).*/\1/p' "$file" | head -n 1)"
+  printf '%s' "$got"
+}

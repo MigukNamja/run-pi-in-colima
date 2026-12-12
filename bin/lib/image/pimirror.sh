@@ -25,7 +25,7 @@ pimirror_stamp_append() {
 
 pimirror_stamp_ok() {
   local file="$1" want="$2" got=""
-  [[ -f "$file" ]] && got="$(sed -nE 's/^# render stamp: tpl [^ ]+ sha256:([0-9a-f]{64}).*/\1/p' "$file" | head -n 1)"
+  got="$(pimirror_stamp_read "$file")"
   [[ -n "$want" && "$got" == "$want" ]] && return 0
   printf 'pimirror: %s rendered from an older template (stamp: %s, expected: %s) — run bin/init-repo.sh to re-render; an empty expected value means no template sources and no bin/lib/image/pimirrorlib/stampvalues.sh.\n' "$file" "${got:-none}" "${want:-none}" >&2
   return 1
