@@ -1,17 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { cleanEnv } from "./cezarenv.mjs";
-import { cpTree } from "../harness/lib/cptree.mjs";
+import { GATE, REPAIR, cleanEnv, gateFixture } from "./gatefixture.mjs";
 
 function repo() {
-  const root = mkdtempSync(join(tmpdir(), "cezarrepair-"));
-  mkdirSync(join(root, "vito/cezar"), { recursive: true });
-  mkdirSync(join(root, "tmp"));
-  for (const f of ["cezar-repair.sh", "cezar-gate.sh", "lib/gate-common.sh", "lib/gate-preflight.sh", "lib/gate-env.sh", "lib/gate-slots.sh", "lib/gate-lazybase.sh", "lib/gate-load.sh"]) cpTree(`vito/cezar/${f}`, join(root, "vito/cezar", f));
+  const root = gateFixture({ prefix: "cezarrepair-", scripts: [REPAIR, GATE], dirs: ["vito/cezar", "tmp"] });
   const sh = (c) => spawnSync("bash", ["-c", c], { cwd: root, encoding: "utf8", env: cleanEnv() });
   sh("git init -q && git config user.email a@b && git config user.name n && echo a > f && git add f && git commit -qm one");
   return { root, sh };

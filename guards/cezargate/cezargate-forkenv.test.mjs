@@ -1,22 +1,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { cleanEnv } from "../cezarenv.mjs";
-import { cpTree } from "../../harness/lib/cptree.mjs";
+import { cleanEnv, gateFixture } from "../gatefixture.mjs";
 
 function fixture(body) {
-  const root = mkdtempSync(join(tmpdir(), "cezargate-forkenv-"));
-  for (const d of ["vito/cezar/lib", ".github/scripts", "tmp"]) mkdirSync(join(root, d), { recursive: true });
-  cpTree("vito/cezar/cezar-gate.sh", join(root, "vito/cezar/cezar-gate.sh"));
-  for (const l of ["gate-common.sh", "gate-preflight.sh", "gate-env.sh", "gate-slots.sh", "gate-lazybase.sh", "gate-load.sh"]) cpTree(`vito/cezar/lib/${l}`, join(root, "vito/cezar/lib", l));
-  writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { gate: "x" } }));
-  writeFileSync(join(root, "tmp/fork.sha"), "abc\n");
-  writeFileSync(join(root, "tmp/step-baseline.txt"), "");
-  writeFileSync(join(root, ".github/scripts/verify-local.sh"), `if [ "$1" = --list ]; then echo zanity; exit 0; fi\n${body}`);
-  return root;
+  return gateFixture({
+    prefix: "cezargate-forkenv-",
+    dirs: ["vito/cezar/lib", ".github/scripts", "tmp"],
+    files: {
+      "package.json": JSON.stringify({ scripts: { gate: "x" } }),
+      "tmp/fork.sha": "abc\n",
+      "tmp/step-baseline.txt": "",
+      ".github/scripts/verify-local.sh": `if [ "$1" = --list ]; then echo zanity; exit 0; fi\n${body}`,
+    },
+  });
 }
 
 function gate(root, mode, env = {}) {

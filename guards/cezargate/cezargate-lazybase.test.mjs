@@ -1,11 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { cleanEnv } from "../cezarenv.mjs";
-import { cpTree } from "../../harness/lib/cptree.mjs";
+import { cleanEnv, gateFixture } from "../gatefixture.mjs";
 
 const TAP = (title) => `ok 1 - a\\nnot ok 2 - ${title}\\n1..2\\n# tests 2\\n# pass 1\\n# fail 1\\n# cancelled 0\\n`;
 const FAILING = (title) => `process.stdout.write("${TAP(title)}");\nprocess.exit(1);\n`;
@@ -22,17 +20,19 @@ function git(root, ...args) {
 }
 
 function fixture(suiteGuard) {
-  const root = mkdtempSync(join(tmpdir(), "cezargate-lazy-"));
-  for (const d of ["vito/cezar/lib", ".github/scripts", "tmp", "afk-run/src/afksync", "harness/lib"]) mkdirSync(join(root, d), { recursive: true });
-  cpTree("vito/cezar/cezar-gate.sh", join(root, "vito/cezar/cezar-gate.sh"));
-  for (const l of ["gate-common.sh", "gate-preflight.sh", "gate-env.sh", "gate-slots.sh", "gate-lazybase.sh", "gate-load.sh"]) cpTree(`vito/cezar/lib/${l}`, join(root, "vito/cezar/lib", l));
-  writeFileSync(join(root, "afk-run/src/afksync/afksync-suitecfg.mjs"), 'export const COVERAGE_CAPTURE_GLOBS = ["x.test.mjs"];\n');
-  writeFileSync(join(root, ".github/scripts/suite-guard.mjs"), suiteGuard);
-  writeFileSync(join(root, ".github/scripts/suite-log-verdict.sh"), "exit 0\n");
-  writeFileSync(join(root, ".github/scripts/verify-local.sh"), BASELINE_VERIFY);
-  writeFileSync(join(root, "harness/lib/v8tolcov.mjs"), 'import { writeFileSync } from "node:fs";\nwriteFileSync("coverage/js-lcov.info", "TN:\\n");\n');
-  writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { gate: "x", verify: "bash .github/scripts/verify-local.sh" } }));
-  writeFileSync(join(root, ".gitignore"), "tmp/\nscratch/\ncoverage/\nseen-once\n");
+  const root = gateFixture({
+    prefix: "cezargate-lazy-",
+    dirs: ["vito/cezar/lib", ".github/scripts", "tmp", "afk-run/src/afksync", "harness/lib"],
+    files: {
+      "afk-run/src/afksync/afksync-suitecfg.mjs": 'export const COVERAGE_CAPTURE_GLOBS = ["x.test.mjs"];\n',
+      ".github/scripts/suite-guard.mjs": suiteGuard,
+      ".github/scripts/suite-log-verdict.sh": "exit 0\n",
+      ".github/scripts/verify-local.sh": BASELINE_VERIFY,
+      "harness/lib/v8tolcov.mjs": 'import { writeFileSync } from "node:fs";\nwriteFileSync("coverage/js-lcov.info", "TN:\\n");\n',
+      "package.json": JSON.stringify({ scripts: { gate: "x", verify: "bash .github/scripts/verify-local.sh" } }),
+      ".gitignore": "tmp/\nscratch/\ncoverage/\nseen-once\n",
+    },
+  });
   git(root, "init", "-q");
   git(root, "add", "-A");
   git(root, "commit", "-qm", "fork");

@@ -1,11 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { cleanEnv } from "../cezarenv.mjs";
-import { cpTree } from "../../harness/lib/cptree.mjs";
+import { cleanEnv, gateFixture } from "../gatefixture.mjs";
 
 const OK = "ok 1 - x\\n1..1\\n# tests 1\\n# pass 1\\n# fail 0\\n# cancelled 0\\n";
 const GUARD = `import { appendFileSync } from "node:fs";
@@ -30,16 +28,18 @@ exit 1
 `;
 
 function fixture(tap) {
-  const root = mkdtempSync(join(tmpdir(), "cezargate-solo-"));
-  for (const d of ["vito/cezar/lib", ".github/scripts", "tmp"]) mkdirSync(join(root, d), { recursive: true });
-  cpTree("vito/cezar/cezar-gate.sh", join(root, "vito/cezar/cezar-gate.sh"));
-  for (const l of ["gate-common.sh", "gate-preflight.sh", "gate-env.sh", "gate-slots.sh", "gate-lazybase.sh", "gate-load.sh"]) cpTree(`vito/cezar/lib/${l}`, join(root, "vito/cezar/lib", l));
-  writeFileSync(join(root, ".github/scripts/suite-guard.mjs"), GUARD);
-  writeFileSync(join(root, ".github/scripts/verify-local.sh"), VERIFY(tap));
-  writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { gate: "x", verify: "bash .github/scripts/verify-local.sh" } }));
-  writeFileSync(join(root, "tmp/step-baseline.txt"), "");
-  for (const f of ["slow", "fails"]) writeFileSync(join(root, `${f}.test.mjs`), "");
-  return root;
+  return gateFixture({
+    prefix: "cezargate-solo-",
+    dirs: ["vito/cezar/lib", ".github/scripts", "tmp"],
+    files: {
+      ".github/scripts/suite-guard.mjs": GUARD,
+      ".github/scripts/verify-local.sh": VERIFY(tap),
+      "package.json": JSON.stringify({ scripts: { gate: "x", verify: "bash .github/scripts/verify-local.sh" } }),
+      "tmp/step-baseline.txt": "",
+      "slow.test.mjs": "",
+      "fails.test.mjs": "",
+    },
+  });
 }
 
 function gate(root, cmd) {

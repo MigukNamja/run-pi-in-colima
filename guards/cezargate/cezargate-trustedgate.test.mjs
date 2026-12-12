@@ -1,15 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, existsSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { cleanEnv } from "../cezarenv.mjs";
-import { cpTree } from "../../harness/lib/cptree.mjs";
+import { GATE, REPAIR, cleanEnv, gateFixture } from "../gatefixture.mjs";
 
-const GATE = "vito/cezar/cezar-gate.sh";
-const REPAIR = "vito/cezar/cezar-repair.sh";
-const LIBS = ["lib/gate-common.sh", "lib/gate-preflight.sh", "lib/gate-env.sh", "lib/gate-slots.sh", "lib/gate-lazybase.sh", "lib/gate-load.sh"];
 const yaml = readFileSync("vito/cezar/afk-ticket.yaml", "utf8");
 
 function sh(root, cmd, env = {}) {
@@ -17,11 +12,15 @@ function sh(root, cmd, env = {}) {
 }
 
 function repo() {
-  const root = mkdtempSync(join(tmpdir(), "cezartrusted-"));
-  for (const f of [GATE, REPAIR, ...LIBS.map((l) => `vito/cezar/${l}`)]) cpTree(f, join(root, f));
-  mkdirSync(join(root, "afk-run/src/afksync"), { recursive: true });
-  writeFileSync(join(root, "afk-run/src/diffcov.mjs"), "");
-  writeFileSync(join(root, "afk-run/src/afksync/old.mjs"), "export const COVERAGE_CAPTURE_GLOBS = ['a'];\n");
+  const root = gateFixture({
+    prefix: "cezartrusted-",
+    scripts: [GATE, REPAIR],
+    dirs: ["afk-run/src/afksync"],
+    files: {
+      "afk-run/src/diffcov.mjs": "",
+      "afk-run/src/afksync/old.mjs": "export const COVERAGE_CAPTURE_GLOBS = ['a'];\n",
+    },
+  });
   sh(root, "git init -q && git config user.email a@b && git config user.name n && sed -i 's#afksync/afksync-suitecfg.mjs#afksync/old.mjs#' vito/cezar/cezar-gate.sh && git add -A && git commit -qm base && git rev-parse HEAD > tmp-fork && mkdir -p tmp && mv tmp-fork tmp/fork.sha");
   return root;
 }
