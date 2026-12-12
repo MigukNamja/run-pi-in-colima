@@ -45,13 +45,13 @@ export function tipIsAncestor(tip, root) {
 
 export function stagingVanished(st) {
   assert(st !== null && typeof st === "object", `the vanished check needs the staging state, got ${st}`);
-  assert(typeof st.exists === "boolean" && typeof st.count === "number", `the staging state carries exists=${st.exists} and count=${st.count}`);
+  assert(typeof st.exists === "boolean" && typeof st.count === "number", `the vanished check needs a boolean exists and a number count, got ${typeof st.exists} "${st.exists}" and ${typeof st.count} "${st.count}"`);
   return !st.exists || st.count === 0;
 }
 
 export function allRefsClosed(states) {
   assert(Array.isArray(states), `the closure check needs the ref states array, got ${typeof states}`);
-  assert(states.every((st) => typeof st === "string"), `the ref states are gh issue-state strings, got one that is a ${typeof states.find((st) => typeof st !== "string")}`);
+  assert(states.every((st) => typeof st === "string"), `the closure check needs one gh issue-state string per recorded ref, got one that is a ${typeof states.find((st) => typeof st !== "string")} — resolve that ref's gh read; until it resolves the bug stays open and the next sweep retries it`);
   return states.length > 0 && states.every((st) => st === "CLOSED");
 }
 
@@ -132,12 +132,17 @@ export async function escalateMergeBlockedBug(gh, bug, errOut) {
   assert(typeof gh === "function", `the escalation needs a gh, got ${typeof gh}`);
   assert(typeof errOut.write === "function", `the escalation needs an errOut writer, got ${typeof errOut.write}`);
   if (mergeBlockedFailures(bug.body) < 2 || !isAgentActionable(bug)) return;
+  let relabeled = false;
   try {
     await gh(["issue", "edit", String(bug.number), "--add-label", "ready-for-human", "--remove-label", "ready-for-agent"]);
+    relabeled = true;
     await gh(["issue", "comment", String(bug.number), "--body", REPAIR_RUNBOOK]);
     errOut.write(`AFK queue: two consecutive failed repair attempts on the merge-blocked bug (#${bug.number}) — relabeled ready-for-human with a self-contained runbook.\n`);
   } catch (e) {
-    errOut.write(`AFK queue: escalating the merge-blocked bug #${bug.number} failed — ${e?.message ?? e}; it retries at the next sweep.\n`);
+    const left = relabeled
+      ? `the relabel landed and the runbook comment did not, so #${bug.number} is ready-for-human with no runbook — the relabel is the once-per-bug guard and the next sweep will not repost it, so paste the runbook this escalation would have posted onto the bug by hand`
+      : "neither label nor runbook landed, so it retries at the next sweep";
+    errOut.write(`AFK queue: escalating the merge-blocked bug #${bug.number} failed — ${e?.message ?? e}; ${left}.\n`);
   }
 }
 

@@ -10,12 +10,12 @@ import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureRepo, runDoctor, theLine } from "./afkdoctor-helpers.mjs";
-import { crontabHas, writePin, escRe } from "./afkdoctor-state.mjs";
+import { seedCrontab, writePin, escRe } from "./afkdoctor-state.mjs";
 
 test("a pinned cron line present verbatim is OK; commented out or replaced degrades with the named remedy", () => {
   const good = fixtureRepo({});
   let schedule = `*/5 * * * * ${join(good, "bin", "afk.sh")}`;
-  crontabHas(good, [schedule]);
+  seedCrontab(good, [schedule]);
   writePin(good, `AFK_SCHEDULER_KIND=cron\nAFK_SCHEDULER_CRON_MATCH=${schedule}\n`);
   const ok = runDoctor(good, ["check"]);
   assert.equal(ok.status, 0, ok.stderr);
@@ -23,7 +23,7 @@ test("a pinned cron line present verbatim is OK; commented out or replaced degra
 
   const paused = fixtureRepo({});
   schedule = `*/5 * * * * ${join(paused, "bin", "afk.sh")}`;
-  crontabHas(paused, [`# ${schedule}`]);
+  seedCrontab(paused, [`# ${schedule}`]);
   writePin(paused, `AFK_SCHEDULER_KIND=cron\nAFK_SCHEDULER_CRON_MATCH=${schedule}\n`);
   const down1 = runDoctor(paused, ["check"]);
   assert.equal(down1.status, 1, down1.stderr);
@@ -32,7 +32,7 @@ test("a pinned cron line present verbatim is OK; commented out or replaced degra
   const replaced = fixtureRepo({});
   schedule = `*/5 * * * * ${join(replaced, "bin", "afk.sh")}`;
   const other = `10 * * * * ${join(replaced, "bin", "afk.sh")}`;
-  crontabHas(replaced, [other]);
+  seedCrontab(replaced, [other]);
   writePin(replaced, `AFK_SCHEDULER_KIND=cron\nAFK_SCHEDULER_CRON_MATCH=${schedule}\n`);
   const down2 = runDoctor(replaced, ["check"]);
   assert.equal(down2.status, 1, down2.stderr);
@@ -40,7 +40,7 @@ test("a pinned cron line present verbatim is OK; commented out or replaced degra
 
   const gone = fixtureRepo({});
   schedule = `*/5 * * * * ${join(gone, "bin", "afk.sh")}`;
-  crontabHas(gone, []);
+  seedCrontab(gone, []);
   writePin(gone, `AFK_SCHEDULER_KIND=cron\nAFK_SCHEDULER_CRON_MATCH=${schedule}\n`);
   const down3 = runDoctor(gone, ["check"]);
   assert.equal(down3.status, 1, down3.stderr);

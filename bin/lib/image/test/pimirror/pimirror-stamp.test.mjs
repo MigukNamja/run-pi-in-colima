@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { INPUTS, independentSha, probe, sandboxRoot } from "../../../../../harness/lib/stampvalues.mjs";
 
@@ -48,6 +48,5 @@ test("a tree without the template sources yields an empty stamp the launch gate 
 });
 
 function appendTo(root, rel, text) {
-  const p = join(root, rel);
-  writeFileSync(p, readFileSync(p, "utf8") + text);
+  appendFileSync(join(root, rel), text);
 }

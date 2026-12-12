@@ -23,12 +23,12 @@ export function createLogWriter({ path, maxBytes = DEFAULT_MAX_BYTES, keep = DEF
   };
   return (record) => {
     const line = `${JSON.stringify(record)}\n`;
-    if (size > 0 && size + Buffer.byteLength(line) > maxBytes) rotate();
     try {
+      if (size > 0 && size + Buffer.byteLength(line) > maxBytes) rotate();
       appendFileSync(path, line, { mode: 0o600 });
       chmodSync(path, 0o600);
     } catch (e) {
-      process.stderr.write(`egress log write failed: ${e.message}\n`);
+      process.stderr.write(`egress log write failed for ${path}: ${e.message} — the record is dropped and the sidecar keeps proxying\n`);
       return;
     }
     size += Buffer.byteLength(line);

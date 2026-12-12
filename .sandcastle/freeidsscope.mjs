@@ -32,9 +32,9 @@ class Scope {
 }
 
 const isNode = (v) => {
-  assert(v === null || typeof v !== "object" || !("type" in v) || typeof v.type === "string", `the walker reads a type tag of ${typeof v?.type} off ${typeof v} — a node's tag is a string`);
+  assert(v === null || typeof v !== "object" || !("type" in v) || typeof v.type === "string", `isNode was handed a ${typeof v} whose type tag is ${typeof v?.type} — a walker tests a node it just read out of the AST through this one, so the parse that produced it is the code to fix`);
   const tagged = v !== null && typeof v === "object" && typeof v.type === "string";
-  assert(typeof tagged === "boolean", `children filters on ${typeof tagged}, got from a ${typeof v} — a node test answers a boolean`);
+  assert(typeof tagged === "boolean", `isNode answered ${typeof tagged} for a ${typeof v} rather than a boolean — the tagged expression above is the only writer of this answer, so that expression is the code to change`);
   return tagged;
 };
 const FUNCTIONS = new Set(["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression"]);
@@ -72,9 +72,9 @@ function unwrapExport(statement) {
 }
 
 function namedDeclaration(d) {
-  assert(typeof d?.type === "string", `namedDeclaration names a ${typeof d?.type}, not a declaration — a declaration carries a type tag`);
+  assert(typeof d?.type === "string", `namedDeclaration was handed a ${typeof d} where a statement's declaration sits and it carries no type tag — declaredNames unwraps an export and hands over what is left, so that statement is the value to fix`);
   const named = d.type === "ClassDeclaration" || FUNCTIONS.has(d.type);
-  assert(!named || d.id === null || typeof d.id === "object", `the ${d.type} namedDeclaration reads carries an id of ${typeof d.id} — a class or function declaration binds an identifier`);
+  assert(!named || d.id === null || typeof d.id === "object", `the ${d.type} namedDeclaration reads carries an id of ${typeof d.id} — neither an identifier node nor the null an anonymous form binds, so the parse that produced this declaration is the code to check`);
   return named && d.id ? [d.id.name] : [];
 }
 
@@ -226,8 +226,8 @@ function visitExport(n, s, c) {
 }
 
 const startLine = ({ start }) => {
-  assert(typeof start?.line === "number", `a free identifier is reported at line ${typeof start?.line}, not a number — the parser records locations`);
-  assert(Number.isInteger(start?.line) && start.line > 0, `a free identifier is reported at line ${start?.line} — a line number is a positive integer`);
+  assert(typeof start?.line === "number", `startLine was handed a location whose line is ${typeof start?.line} rather than a number — visitReference reads the reported line out of an identifier node's loc, so a parsed node without one is the value to fix`);
+  assert(Number.isInteger(start?.line) && start.line > 0, `startLine was handed line ${JSON.stringify(start?.line)}, which is not the positive integer a line number is — the loc belongs to the identifier node visitReference pushes, so the parse that produced it is the code to change`);
   return start.line;
 };
 
