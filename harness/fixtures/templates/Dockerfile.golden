@@ -288,4 +288,4 @@ WORKDIR /home/agent
 
 ENTRYPOINT ["/usr/local/bin/sandcastle-entrypoint.sh"]
 CMD ["/usr/local/bin/sandcastle-hold.sh"]
-# render stamp: tpl Dockerfile.tpl sha256:e3cf50db588ab7a9158b118bf194d027e68ea284b2322b6dc8e9bf3ddac875b0 — template changed? run bin/init-repo.sh
+# render stamp: tpl Dockerfile.tpl sha256:61c5d091ef4e39fbecdd7539820122a2c640a532a12aeb9222cd8111e3b9b45c — template changed? run bin/init-repo.sh
