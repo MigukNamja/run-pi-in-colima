@@ -89,8 +89,13 @@ disable = ["privileged-container"]
 [paths."**/test/**"]
 disable = ["filesystem-in-test", "process-in-test", "network-in-test"]
 
+# #1918: `partial-failure` joins those three on the repo pins. A 1288-file --infer sweep fired it in
+# exactly two files under this path, both fixture builders writing into the per-test mkdtemp tree the
+# test removes in a `finally`: `go` in suitesupervisor.test.mjs writes its orphan-baseline list,
+# `touch` in shipmanifest.test.mjs lays down its fake bin tree. A step that fails there throws out of
+# the test rather than leaving half-applied state for a later assertion to read.
 [paths."guards/**"]
-disable = ["filesystem-in-test", "process-in-test", "network-in-test"]
+disable = ["filesystem-in-test", "process-in-test", "network-in-test", "partial-failure"]
 
 [paths."payload/**"]
 disable = ["filesystem-in-test", "process-in-test", "network-in-test"]
