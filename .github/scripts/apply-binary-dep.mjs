@@ -38,6 +38,13 @@ const HELP = new Set(["--help", "-h"]);
 const FLAG_KEYS = new Map(VALUE_FLAGS.map((f) => [f, f.slice(2)]));
 const ARCHES = [{ key: "x64", platform: "x86_64" }, { key: "arm64", platform: "aarch64" }];
 
+function emit(stream, line) {
+  assert(stream === "out" || stream === "err", `emit puts ${JSON.stringify(line)} on the ${stream} stream, and a name that is neither would send a refusal to stdout, where the launcher reads a refused apply as an applied one`);
+  assert(typeof line === "string", `emit prints ${JSON.stringify(line)} behind the apply-binary prefix, and a line that is not text would reach the operator as "undefined" instead of the reason the apply was refused`);
+  const write = stream === "out" ? console.log : console.error;
+  write(`apply-binary: ${line}`);
+}
+
 const usage = [
   "usage: node .github/scripts/apply-binary-dep.mjs <name> <version> [--dry-run]",
   "preconditions, up front:",
@@ -111,7 +118,7 @@ function oneArch(opts, dir, release, repo, tag, asset, version, arch) {
   const got = download(opts, dir, repo, tag, name);
   if (got.err) return got;
   if (got.computed !== m[1]) return { err: `sha256 mismatch for ${name}: downloaded ${got.computed}, the API says ${m[1]} — nothing changed` };
-  console.log(`apply-binary: verified ${name} — sha256 ${m[1]} (downloaded bytes = the API digest)`);
+  emit("out", `verified ${name} — sha256 ${m[1]} (downloaded bytes = the API digest)`);
   return { digest: m[1] };
 }
 
@@ -195,20 +202,20 @@ function depsPlan(root, name, digests) {
 function rewriteDeps(row, nextLine, name) {
   assert(typeof row?.path === "string" && Array.isArray(row?.lines), `rewriteDeps writes ${JSON.stringify(row?.path)} back from the lines it was handed; a row without one would rewrite nothing and report that it did`);
   assert(typeof nextLine === "string" && nextLine !== "", `rewriteDeps replaces the ${name} row's assets= list with ${JSON.stringify(nextLine)}; an empty line would key the digests to nothing`);
-  if (nextLine === row.line) { console.log(`apply-binary: the ${name} row in ${DEPS} already keys those digests`); return {}; }
+  if (nextLine === row.line) { emit("out", `the ${name} row in ${DEPS} already keys those digests`); return {}; }
   row.lines[row.i] = nextLine;
   writeFileSync(row.path, row.lines.join("\n"));
-  console.log(`apply-binary: rewrote the ${name} row in ${DEPS} to key them`);
+  emit("out", `rewrote the ${name} row in ${DEPS} to key them`);
   return { path: row.path, text: row.text };
 }
 
 function rewrite(row, nextLine, name, version) {
   assert(typeof row?.path === "string" && Array.isArray(row?.lines) && typeof row?.index === "number", `rewrite writes ${JSON.stringify(row?.path)} with the verified line at index ${row?.index}; a row missing those would leave the manifest untouched while the run reported it rewritten`);
   assert(typeof nextLine === "string" && nextLine !== "", `rewrite overwrites the ${name} row with ${JSON.stringify(nextLine)}; an empty line would delete the row the image reads`);
-  if (nextLine === row.lines[row.index]) { console.log(`apply-binary: the ${name} row already reads exactly that — no rewrite needed, the rebuild is the work`); return; }
+  if (nextLine === row.lines[row.index]) { emit("out", `the ${name} row already reads exactly that — no rewrite needed, the rebuild is the work`); return; }
   row.lines[row.index] = nextLine;
   writeFileSync(row.path, row.lines.join("\n"));
-  console.log(`apply-binary: rewrote the ${name} row to ${version}`);
+  emit("out", `rewrote the ${name} row to ${version}`);
 }
 
 function probeImage(opts, job) {
@@ -221,9 +228,9 @@ function probeImage(opts, job) {
   const out = `${inside.stdout ?? ""}${inside.stderr ?? ""}`;
   if (inside.status !== 0 || !out.split(/\s+/).includes(version)) {
     restore([row, deps]);
-    console.error(`apply-binary: the container did not verify: wanted ${version} as a whole field from \`${probeCmd}\` in ${image}, got ${out.trim() || `exit ${inside.status}`} — the ${row.fields[0]} row and its ${DEPS} row were restored`); return 1;
+    emit("err", `the container did not verify: wanted ${version} as a whole field from \`${probeCmd}\` in ${image}, got ${out.trim() || `exit ${inside.status}`} — the ${row.fields[0]} row and its ${DEPS} row were restored`); return 1;
   }
-  console.log(`apply-binary: applied: ${row.fields[0]} ${version} verified inside ${image} (${probeCmd} -> ${out.trim()})`);
+  emit("out", `applied: ${row.fields[0]} ${version} verified inside ${image} (${probeCmd} -> ${out.trim()})`);
   return 0;
 }
 
@@ -237,7 +244,7 @@ function rebuildAndProbe(opts, row, version, deps) {
   const pass = /RESULT: PASS (\S+)/.exec(log.split("\n").reverse().join("\n"));
   if (built.status !== 0 || !pass) {
     restore([row, deps]);
-    console.error(`apply-binary: the image rebuild failed — the ${row.fields[0]} row and its ${DEPS} row were restored; see ${BUILD_LOG}`); return 1;
+    emit("err", `the image rebuild failed — the ${row.fields[0]} row and its ${DEPS} row were restored; see ${BUILD_LOG}`); return 1;
   }
   return probeImage(opts, { row, deps, version, image: pass[1] });
 }
@@ -258,20 +265,20 @@ function preflight(opts) {
 export function plan(opts) {
   assert(typeof opts === "object", `plan applies the row and the version parseArgs produced to the manifest and the image, and every rewrite below is keyed on those two`);
   const pre = preflight(opts);
-  if (pre.err) { console.error(`apply-binary: ${pre.err}`); return 1; }
+  if (pre.err) { emit("err", `${pre.err}`); return 1; }
   const { fields } = pre.row;
   const name = fields[0];
   const atTarget = opts.version === fields[2];
-  if (atTarget) console.log(`apply-binary: the ${name} row already carries ${opts.version} — verifying its keyed digests, then rebuilding`);
+  if (atTarget) emit("out", `the ${name} row already carries ${opts.version} — verifying its keyed digests, then rebuilding`);
   const tag = (fields[3] ?? "").startsWith("v") ? `v${opts.version}` : opts.version;
   const verified = verifyArches(opts, fields[4], tag, fields[5], opts.version);
-  if (verified.err) { console.error(`apply-binary: ${verified.err}`); return 1; }
-  if (atTarget && keyedMismatch(fields, verified.digests)) { console.error(`apply-binary: the row's keyed digests do not match the verified pair (row ${fields[7]}/${fields[8]}) — nothing changed`); return 1; }
+  if (verified.err) { emit("err", `${verified.err}`); return 1; }
+  if (atTarget && keyedMismatch(fields, verified.digests)) { emit("err", `the row's keyed digests do not match the verified pair (row ${fields[7]}/${fields[8]}) — nothing changed`); return 1; }
   const nextLine = nextLineOf(fields, opts.version, tag, verified.digests);
   const deps = depsPlan(opts.root, name, verified.digests);
-  if (deps.err) { console.error(`apply-binary: ${deps.err} — nothing changed`); return 1; }
+  if (deps.err) { emit("err", `${deps.err} — nothing changed`); return 1; }
   if (opts.dryRun) {
-    console.log(`apply-binary: dry run — the rows it would rewrite:\n  old: ${pre.row.lines[pre.row.index]}\n  new: ${nextLine}\n  old: ${deps.row.line}\n  new: ${deps.line}\nnothing was rewritten and the image was not rebuilt`);
+    emit("out", `dry run — the rows it would rewrite:\n  old: ${pre.row.lines[pre.row.index]}\n  new: ${nextLine}\n  old: ${deps.row.line}\n  new: ${deps.line}\nnothing was rewritten and the image was not rebuilt`);
     return 0;
   }
   rewrite(pre.row, nextLine, name, opts.version);
