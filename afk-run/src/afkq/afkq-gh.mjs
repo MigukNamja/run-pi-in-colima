@@ -23,7 +23,7 @@ export function makeGh({ ghToken, repoRoot, ghBin = "gh", timeoutMs = GH_TIMEOUT
 export async function ghIssueList(gh, label = "ready-for-agent") {
   const raw = await gh(["issue", "list", "--state", "open", "--label", label, "--limit", "100", "--json", "number,title,body,comments,labels"]);
   const parsed = JSON.parse(raw);
-  if (!Array.isArray(parsed)) throw new Error("gh issue list did not return a JSON array");
+  if (!Array.isArray(parsed)) throw new Error(`gh issue list --label ${label} answered ${typeof parsed} where the queue reads a JSON array of issues — the tracker's --json answer changed shape; run that gh call by hand and read what it answers before the next pick`);
   return parsed;
 }
 
@@ -35,18 +35,21 @@ export async function postAgentNote({ gh, outboxDir, number, errOut }) {
   } catch {
     return false;
   }
-  if (!note) {
-    rmSync(path, { force: true });
-    return false;
+  const posted = Boolean(note);
+  if (posted) {
+    try {
+      await gh(["issue", "comment", String(number), "--body", note]);
+    } catch (e) {
+      errOut.write(`AFK queue: posting the agent's note for #${number} failed — ${e?.message ?? e}; the note never reached the tracker and stays at ${path} — the next pick of #${number} clears it, so post it to the ticket by hand if the evidence matters.\n`);
+      return false;
+    }
   }
   try {
-    await gh(["issue", "comment", String(number), "--body", note]);
     rmSync(path, { force: true });
-    return true;
   } catch (e) {
-    errOut.write(`AFK queue: posting the agent's note for #${number} failed — ${e?.message ?? e}; the note stays at ${path} and is retried when the ticket is next picked.\n`);
-    return false;
+    errOut.write(`AFK queue: the agent's note for #${number}${posted ? " posted but" : ""} could not be removed from ${path} (${e?.message ?? e}) — remove it by hand${posted ? "; a later guard in this same run posts whatever the outbox still holds, so the ticket can carry the note twice" : ""}.\n`);
   }
+  return posted;
 }
 
 export async function ghBlockedBy(gh, number) {

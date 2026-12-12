@@ -104,6 +104,24 @@ test("#873: a failed close or view never aborts the pick and is attempted once",
   assert.match(viewFail.err, /settling landed #900 failed/);
 });
 
+const settledKinds = (gh) => gh.calls.filter((a) => a[0] === "issue" && (a[1] === "edit" || a[1] === "comment")).map((a) => a[1]);
+
+test("#1897: the handoff relabels before it posts the note that says the ticket is relabelled", async () => {
+  const note = "stuck.\n\nWhy: the credential is gone.\n\nNext steps:\n1. ask a human\n";
+  const ok = await drive((h) => h.commitMain("#900: done"), { comments: [{ number: 900, body: note }] });
+  assert.deepEqual(settledKinds(ok.gh), ["edit", "comment"]);
+
+  const failed = await drive((h) => h.commitMain("#900: done"), { comments: [{ number: 900, body: note }], failEdit: [900] });
+  assert.deepEqual(settledKinds(failed.gh), ["edit"], "a failed relabel posts no note claiming one landed");
+  assert.match(failed.err, /settling landed #900 failed/);
+  assert.equal(failed.r.summary.skipped, 0, "nothing is counted as settled");
+
+  const noNote = await drive((h) => h.commitMain("#900: done"), { comments: [{ number: 900, body: note }], failComment: [900] });
+  assert.deepEqual(settledKinds(noNote.gh), ["edit", "comment"], "the note is attempted once, never retried");
+  assert.deepEqual(noNote.gh.edits.map((e) => [e.number, e.addLabel, e.removeLabel]), [[900, "ready-for-human", "ready-for-agent"]], "a failed note leaves the relabel that did land");
+  assert.match(noNote.err, /settling landed #900 failed/);
+});
+
 test("#873: a body line that merely starts with the ticket number is not landed evidence", async () => {
   const h = fixture();
   try {

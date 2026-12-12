@@ -79,26 +79,16 @@ run_step() {
 }
 
 scoped_baseline() {
-  local step
+  local step out
   require_gate_tmp
   : > tmp/step-baseline.txt
   for step in $(verify_steps); do
     case "$step" in suite|deps) continue ;; esac
-    run_step "$step" "$(git rev-parse HEAD)" > /dev/null 2>&1 || echo "$step" >> tmp/step-baseline.txt
+    if out="$(run_step "$step" "$(git rev-parse HEAD)" 2>&1)"; then continue; fi
+    abort_on_env_step "$step" "$out"
+    echo "$step" >> tmp/step-baseline.txt
   done
   printf '%s\n' "steps already failing at the fork point: $(tr '\n' ' ' < tmp/step-baseline.txt)"
-}
-
-ENV_MARKER=tmp/environment-failure
-
-arm_marker() {
-  mkdir -p tmp && : > "$ENV_MARKER" || gate_die 2 "cezar-gate: cannot create $ENV_MARKER"
-  trap disarm_marker EXIT
-}
-
-disarm_marker() {
-  gate_cleanup
-  [ "${ENV_KEEP:-0}" = 1 ] || rm -f "$ENV_MARKER"
 }
 
 scoped_step() {
@@ -113,6 +103,7 @@ scoped_step() {
   abort_on_enospc "$step" "$out"
   abort_on_noexec "$step" "$out"
   abort_on_deadline "$step" "$out"
+  abort_on_env_step "$step" "$out"
   if grep -qx "$step" tmp/step-baseline.txt; then
     printf '%s\n' "step $step was already failing at the fork point; not counted"
     return 0
@@ -142,9 +133,13 @@ scoped() {
   run_scoped_steps $(verify_steps | grep -vx suite)
 }
 
+steps_failed() {
+  grep -a -m1 '^   failed:' tmp/wholetree-out.txt | cut -d: -f2
+}
+
 steps_new_failing() {
   local step bad=""
-  for step in $(grep -a -m1 '^   failed:' tmp/wholetree-out.txt | cut -d: -f2); do
+  for step in $(steps_failed); do
     is_tolerated_step "$step" && continue
     grep -qx "$step" tmp/step-baseline.txt 2>/dev/null && continue
     bad="$bad $step"
@@ -214,6 +209,7 @@ wholetree() {
   abort_on_enospc wholetree "$(cat tmp/wholetree-out.txt)"
   abort_on_noexec wholetree "$(cat tmp/wholetree-out.txt)"
   abort_on_deadline wholetree "$(cat tmp/wholetree-out.txt)"
+  abort_on_env_steps "$(steps_failed)" "$(cat tmp/wholetree-out.txt)"
   bad="$(steps_new_failing)"
   if [ -n "$bad" ] && wholetree_flaky_only; then bad=""; fi
   [ -z "$bad" ] || { gate_finding "steps failed:$bad: $(first_reason_line "$(cat tmp/wholetree-out.txt)")"; return 1; }
