@@ -41,7 +41,7 @@ def main():
     args = build_parser().parse_args()
     root = Path(args.root).resolve()
     if not root.is_dir():
-        die(f"{root} is not a directory")
+        die(f"{root} is not a directory — pass the tree to scan as the first argument")
     path = Path(args.baseline) if args.baseline else root / BASELINE_NAME
     items = scan_tree(root)
     if args.fix is not None:
