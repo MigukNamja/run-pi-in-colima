@@ -12,11 +12,13 @@ function fixture(verifyBody) {
   mkdirSync(join(root, "vito/cezar"), { recursive: true });
   mkdirSync(join(root, ".github/scripts"), { recursive: true });
   mkdirSync(join(root, "tmp"));
+  mkdirSync(join(root, "bin"));
   cpTree("vito/cezar/cezar-gate.sh", join(root, "vito/cezar/cezar-gate.sh"));
   for (const l of ["gate-common.sh", "gate-preflight.sh", "gate-env.sh", "gate-slots.sh", "gate-lazybase.sh", "gate-load.sh"]) cpTree(`vito/cezar/lib/${l}`, join(root, "vito/cezar/lib", l));
   writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { gate: "x" } }));
   writeFileSync(join(root, "tmp/fork.sha"), "abc\n");
   writeFileSync(join(root, "tmp/step-baseline.txt"), "");
+  writeFileSync(join(root, "loadavg"), "0.10 0.10 0.10 1/100 1\n");
   writeFileSync(join(root, ".github/scripts/verify-local.sh"), verifyBody);
   return root;
 }
@@ -192,18 +194,15 @@ test("the gate logs the df of every scratch candidate and the chosen directory t
 const WHOLE_LIST = 'if [ "$1" = --list ]; then echo suite; echo health; exit 0; fi\n';
 
 function wholetree(root, env = {}) {
-  writeFileSync(join(root, ".github/scripts/verify-local.sh"), WHOLE_LIST);
-  writeFileSync(join(root, "loadavg"), "0.10 0.10 0.10 1/100 1\n");
   return spawnSync("bash", ["vito/cezar/cezar-gate.sh", "wholetree"], { cwd: root, encoding: "utf8", env: { ...cleanEnv(), CEZAR_GATE_TMP: join(root, "gate-scratch"), CEZAR_GATE_TMP_RESOLVED: "", CEZAR_LOADAVG_FILE: join(root, "loadavg"), CEZAR_PSI_FILE: "/nonexistent", CEZAR_SLOT_CPUS_TOTAL: "2", PATH: `${join(root, "bin")}:${process.env.PATH}`, ...env } });
 }
 
 function npmStub(root, body) {
-  mkdirSync(join(root, "bin"));
   writeFileSync(join(root, "bin/npm"), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 });
 }
 
 test("an ENOSPC whole-tree failure exits 75 with the marker set", () => {
-  const root = fixture(LIST);
+  const root = fixture(WHOLE_LIST);
   npmStub(root, 'echo "ENOSPC: no space left on device, write"; exit 1');
   const r = wholetree(root, fullDisk(root));
   assert.equal(r.status, 75, r.stdout + r.stderr);
@@ -212,7 +211,7 @@ test("an ENOSPC whole-tree failure exits 75 with the marker set", () => {
 });
 
 test("a whole-tree failure on a healthy disk is not an environment failure", () => {
-  const root = fixture(LIST);
+  const root = fixture(WHOLE_LIST);
   npmStub(root, 'echo "ENOSPC: no space left on device, write"; exit 1');
   const r = wholetree(root);
   assert.notEqual(r.status, 75, r.stdout + r.stderr);
@@ -238,9 +237,8 @@ test("the whole-tree and coverage nodes keep the head of long failure output", (
 const DEADLINE = 'echo "ok 1 - a"; echo "ok 2 - b"; echo "   FAIL host — exceeded 180s — node --test"; exit 1\n';
 
 test("a whole-tree deadline kill exits 75 with the marker set", () => {
-  const root = fixture(LIST);
+  const root = fixture(WHOLE_LIST);
   npmStub(root, 'echo "   FAIL host — exceeded 180s — node --test"; exit 1');
-  writeFileSync(join(root, "loadavg"), "0.10 0.10 0.10 1/100 1\n");
   const r = wholetree(root, { CEZAR_LOADAVG_FILE: join(root, "loadavg"), CEZAR_PSI_FILE: "/nonexistent", CEZAR_SLOT_CPUS_TOTAL: "2" });
   assert.equal(r.status, 75, r.stdout + r.stderr);
   assert.ok(marker(root));
