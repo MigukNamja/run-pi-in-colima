@@ -52,7 +52,8 @@ function absorbResolvedIn(git, dir, branch) {
 }
 
 function seedRepo(dir, git) {
-  spawnSync("bash", ["-c", `mkdir -p "${join(dir, "bin", "lib")}" "${join(dir, ".sandcastle")}"`]);
+  mkdirSync(join(dir, "bin", "lib"), { recursive: true });
+  mkdirSync(join(dir, ".sandcastle"), { recursive: true });
   writeFileSync(join(dir, ".gitignore"), "bin/\n.sandcastle/\n");
   copyFileSync(join(ROOT, "bin", "lib", "afksync.sh"), join(dir, "bin", "lib", "afksync.sh"));
   copyFileSync(join(ROOT, "afk-run", "test", "fake-capture.cjs"), join(dir, "fake-capture.cjs"));
