@@ -13,6 +13,7 @@ source "$REPORTLIB_DIR/repowise.sh"
 source "$REPORTLIB_DIR/../repowisepin.sh"; RW_HINT="$(repowise_install_hint)"
 source "$REPORTLIB_DIR/health.sh"
 source "$REPORTLIB_DIR/coverage.sh"
+source "$REPORTLIB_DIR/../image/pimirrorlib/stamp.sh"
 source "$REPORTLIB_DIR/hostrender.sh"
 source "$REPORTLIB_DIR/summary.sh"
 
