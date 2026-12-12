@@ -51,7 +51,7 @@ function readString(src, i) {
     j += 1;
   }
   const out = j < src.length ? { tok: { t: "str", v: val }, next: j + 1 } : null;
-  assert(out === null || out.next <= src.length, `readString closed the string opened at ${i} at ${out.next}, one past the end of a ${src.length}-character source`);
+  assert(out === null || out.next <= src.length, `readString closed the string opened at ${i} at ${out?.next}, one past the end of a ${src.length}-character source`);
   return out;
 }
 
@@ -61,7 +61,7 @@ function readNumber(src, i) {
   while (j < src.length && /[0-9._]/.test(src[j])) j += 1;
   const n = Number(src.slice(i, j));
   const out = Number.isNaN(n) ? null : { tok: { t: "num", v: n }, next: j };
-  assert(out === null || out.next <= src.length, `readNumber read "${src.slice(i, j)}" as ${n} and put the next offset at ${out.next}, past the end of a ${src.length}-character source`);
+  assert(out === null || out.next <= src.length, `readNumber read "${src.slice(i, j)}" as ${n} and put the next offset at ${out?.next}, past the end of a ${src.length}-character source`);
   return out;
 }
 
