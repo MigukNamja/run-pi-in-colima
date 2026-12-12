@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, statSync, rmSync, symlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { stripFileTrace } from "./suite-guard.mjs";
 
 const LINKED = ["node_modules", "vito/front-end/node_modules"];
 
@@ -104,7 +105,7 @@ export function cleanFixtureEnv(env = process.env) {
   const out = { ...env, [IN_CLONE_ENV]: "" };
   for (const k of Object.keys(out)) if (k.startsWith("GIT_")) delete out[k];
   delete out.SUITE_TELEMETRY_DIR;
-  if (out.NODE_OPTIONS) out.NODE_OPTIONS = out.NODE_OPTIONS.replace(/\s*--require\s+\S*suite-filetrace\.cjs/g, "").trim();
+  if (out.NODE_OPTIONS) out.NODE_OPTIONS = stripFileTrace(out.NODE_OPTIONS);
   return out;
 }
 
