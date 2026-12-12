@@ -149,7 +149,10 @@ export async function startAgentRun(opts: AgentRunOptions): Promise<AgentRun> {
 export function finishAgentRun(run: AgentRun, outcome: SpawnOutcome): SingleResult {
 	run.result.exitCode = outcome.exitCode;
 	try {
-		if (outcome.wasAborted) throw new Error("Subagent was aborted");
+		if (outcome.wasAborted) {
+			const step = run.result.step === undefined ? "" : ` at step ${run.result.step}`;
+			throw new Error(`Subagent was aborted — agent "${run.result.agent}"${step} was cancelled before it finished and returned no result; re-dispatch the task, or narrow it so it finishes sooner`);
+		}
 		return run.result;
 	} finally {
 		run.cleanup();
