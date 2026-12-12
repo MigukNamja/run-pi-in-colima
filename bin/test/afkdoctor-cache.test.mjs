@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureRepo, runDoctor, theLine } from "./afkdoctor-helpers.mjs";
-import { seedCache, launchctlLists, plistFor, crontabHas, CACHE, touchLog } from "./afkdoctor-state.mjs";
+import { seedCache, launchctlLists, plistFor, seedCrontab, CACHE, touchLog } from "./afkdoctor-state.mjs";
 
 test("last log is the newest afk*.log mtime, humanized (<1m, m, h, d), and never when there are no logs", () => {
   const lastLogAge = (age, want) => {
@@ -54,7 +54,7 @@ function freshOkCacheScenario() {
   const first = runDoctor(dir, ["check"], { env: { PROBE_LOG: plog } });
   assert.equal(first.status, 0, first.stderr);
   assert.equal(readFileSync(plog, "utf8").split("\n").filter((l) => l === "x").length, 1);
-  crontabHas(dir, []);
+  seedCrontab(dir, []);
   rmSync(join(dir, "home", "Library", "LaunchAgents", "com.zeta.afk-queue.plist"));
   launchctlLists(dir, []);
   const second = runDoctor(dir, ["check"], { env: { PROBE_LOG: plog } });
