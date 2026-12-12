@@ -136,6 +136,23 @@ test("the proxy start refuses when the log directory is not visible in the conta
   rmSync(logDir, { recursive: true });
 });
 
+test("a start that fails partway removes what it had already created and rethrows the original error", () => {
+  for (const [step, match] of [
+    ["network create", (a) => a[0] === "network" && a[1] === "create"],
+    ["run", (a) => a[0] === "run"],
+    ["network connect", (a) => a[0] === "network" && a[1] === "connect"],
+    ["handoff write", (a) => a[0] === "exec" && a[1] === "-i"],
+  ]) {
+    const { docker, calls } = fakeDocker();
+    const failing = (args, opts) => {
+      if (match(args)) throw new Error(`docker failed at ${step}`);
+      return docker(args, opts);
+    };
+    assert.throws(() => startProxy({ ...base, docker: failing }), (e) => e.message === `docker failed at ${step}`, `${step} keeps its own error`);
+    assert.deepEqual(teardownVerbs(calls), [["rm", "-f"], ["network", "rm"]], `${step} tears the half-started run down`);
+  }
+});
+
 test("the passing case probes the sentinel inside the container and leaves none behind", () => {
   const logDir = mkdtempSync(join(tmpdir(), "vito-log-"));
   let seen;

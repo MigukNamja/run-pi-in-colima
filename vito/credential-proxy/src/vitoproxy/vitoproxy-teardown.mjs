@@ -16,9 +16,9 @@ export function realSleep(ms) {
 }
 
 function stderrLog(line) {
-  assert(typeof line === "string", `the teardown line is ${JSON.stringify(line)}, and an operator reads what teardown writes as it is`);
+  assert(typeof line === "string", `the teardown line is ${JSON.stringify(line)}, not the string an operator reads — every caller hands stderrLog a sentence it built itself`);
   const written = process.stderr.write(`vito: ${line}\n`);
-  assert(typeof written === "boolean", `stderr answers the write with ${typeof written}, and a stream write always reports whether it took the line`);
+  assert(typeof written === "boolean", `the stderr write answered ${typeof written}, not a boolean — a stream write always reports whether it took the line`);
   return written;
 }
 

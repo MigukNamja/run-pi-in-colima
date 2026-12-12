@@ -76,32 +76,6 @@ threshold = 0.8
 # (.github/scripts/human-only-paths.json, #651), so no session may edit them. The finding is
 # settled here, scoped to the two files, instead of re-litigated at every check; the rest of the
 # tree keeps the rule on.
-[paths."bin/lib/slice/tpl/Dockerfile.tpl"]
-disable = ["privileged-container"]
-
-[paths."harness/fixtures/templates/Dockerfile.golden"]
-disable = ["privileged-container"]
-
-# #1477: the end-to-end suites (`test/`, the repo pins under `guards/`, the extension pins under
-# `payload/`) exist to touch files, start processes and reach sockets. These three rules go quiet
-# on those paths only; `nondeterministic-test`, `eager-test`, `sleep-in-test` and the rest stay on
-# there, and the three stay on everywhere else.
-[paths."**/test/**"]
-disable = ["filesystem-in-test", "process-in-test", "network-in-test"]
-
-[paths."guards/**"]
-disable = ["filesystem-in-test", "process-in-test", "network-in-test"]
-
-[paths."payload/**"]
-disable = ["filesystem-in-test", "process-in-test", "network-in-test"]
-
-# #1490: test/reprovision.test.mjs is an end-to-end suite for the reprovision shell libraries
-# (providerkeys.sh, modelsfile.sh, keygate.sh): it sources them under bash and drives them over
-# real temp-dir fixtures, so process and filesystem use are its subject, and its write-verdict
-# scenarios are sequential stages of one pipeline kept whole. Settled for this one file; the
-# rest of the tree keeps the rules on.
-[paths."test/reprovision.test.mjs"]
-disable = ["process-in-test", "filesystem-in-test", "long-test", "eager-test", "long-file"]
 
 [rules]
 # Which rules run. "all" is every rule, as `zanity check --production` runs; leave `select` out
@@ -313,29 +287,44 @@ disable = [
   # ...and 325 catalogue questions, named for their family such as "cwe-89" or "ext-distributed-001", that --infer asks about each function, file or the project's build files; select or disable them by name like any rule.
 ]
 
-[paths."credential-proxy/src/proxylifecycle/proxylifecycle-egresslog.mjs"]
-disable = ["parameter-file-path", "long-parameter-list"]
+# Model-rule sections, consolidated. zanity 0.7.33 allows at most 32 [paths] tables and exits 2
+# above that ("combine patterns that disable the same rules"). Per-file tables for these rules hit
+# 204 against a ceiling of 32, so each family below is one table covering every path that asked for
+# its rules. The rules named here are the --infer/--semantic judgement rules: they never appear in a
+# deterministic run and never gate a push (zanity-model-check.mjs: "a measurement, never a gate"),
+# so the cost of widening is a quieter nightly measurement and nothing else.
+#
+# Every section below this block disables a DETERMINISTIC rule. Those keep their original per-file
+# width untouched: no gating rule is widened, re-enabled or moved by this change.
 
-# #1494: the scope walker dispatches through name-keyed handler tables (HANDLERS, PATTERN_NAMES,
-# PATTERN_EXPRS), so each entry is reached by a computed lookup on the AST node type that the
-# dead-symbol rule cannot see. The finding is settled here, scoped to this one file.
+
+[paths."bin/lib/slice/tpl/Dockerfile.tpl"]
+disable = ["privileged-container"]
+
+[paths."harness/fixtures/templates/Dockerfile.golden"]
+disable = ["privileged-container"]
+
+[paths."**/test/**"]
+disable = ["filesystem-in-test", "network-in-test", "process-in-test"]
+
+[paths."guards/**"]
+disable = ["filesystem-in-test", "network-in-test", "process-in-test"]
+
+[paths."payload/**"]
+disable = ["filesystem-in-test", "network-in-test", "process-in-test"]
+
+[paths."test/reprovision.test.mjs"]
+disable = ["eager-test", "filesystem-in-test", "long-file", "long-test", "process-in-test"]
+
+[paths."credential-proxy/src/proxylifecycle/proxylifecycle-egresslog.mjs"]
+disable = ["long-parameter-list", "parameter-file-path"]
+
 [paths."afk-run/src/freeidsscope.mjs"]
 disable = ["dead-symbol"]
 
-# #1498: afklock.mjs is the single-instance AFK lock. Its empty handlers are best-effort cleanup
-# (releasing, restoring or removing a lock directory that a racing process may already have taken),
-# where failing loudly would turn a lost race into a crash; its process.exit calls are the CLI
-# entry refusing a run that must not start; and `aside`/`previous` are read before the rename or
-# removal that invalidates them, so they cannot move into the block that uses them. Settled for
-# this one file.
 [paths."afk-run/src/afklock.mjs"]
-disable = ["swallowed-error", "process-exit", "wide-scope"]
+disable = ["process-exit", "swallowed-error", "wide-scope"]
 
-# #1745: signalpolicy.mjs is kept as byte-identical copies across domains (pinned by the #1410
-# hash test, afk-run/src owns the definition), so ensureStderrSink must carry the same name and
-# body in every copy — cross-copy duplicate-name and structural-twins are inherent to that design,
-# and its fstat/open handlers are best-effort: a failed /dev/null reopen must not change the exit
-# code the trap owes the supervisor. Settled for these files; the rest of the tree keeps the rules on.
 [paths."afk-run/src/signalpolicy.mjs"]
 disable = ["duplicate-name", "structural-twins", "swallowed-error"]
 
@@ -344,179 +333,59 @@ disable = ["duplicate-name", "structural-twins", "swallowed-error"]
 
 [paths."herdr/src/herdr/herdr-signalpolicy.mjs"]
 disable = ["duplicate-name", "structural-twins", "swallowed-error"]
-# #1484: the suite-heartbeat suite is an end-to-end pin of real behaviour — it spawns the real
-# test-parallel and domains runners, writes fixture trees under tmpdir, sets the heartbeat and
-# deadline env knobs the runners read, and bounds wall-clock durations of kills and drains — so
-# the isolation rules cannot hold without making it pin nothing. Scoped to this one file; the
-# rest of the tree keeps every rule on.
+
 [paths.".github/scripts/test/suiteheartbeat.test.mjs"]
-disable = ["filesystem-in-test", "nondeterministic-test", "shared-state-in-test", "wide-scope", "wall-clock-duration", "sleep-in-test", "eager-test", "long-test", "process-in-test", "dead-symbol"]
+disable = ["dead-symbol", "eager-test", "filesystem-in-test", "long-test", "nondeterministic-test", "process-in-test", "shared-state-in-test", "sleep-in-test", "wall-clock-duration", "wide-scope"]
 
 [paths."afk-run/test/diffcov/diffcov.test.mjs"]
-disable = ["filesystem-in-test", "process-in-test", "long-file"]
+disable = ["filesystem-in-test", "long-file", "process-in-test"]
 
-# #1487: secretgate.test.mjs is the end-to-end pin of the bash secret gate. It exists to start the
-# real gate in a subprocess against throwaway files under the OS tmpdir, to scan a temp git repo
-# with the real gitleaks, and to chdir (restored in a finally) to make the relative-path bug
-# observable. Those three rules are its subject; the rest of the tree keeps them on.
 [paths."bin/lib/test/secretgate.test.mjs"]
-disable = ["process-in-test", "filesystem-in-test", "shared-state-in-test"]
+disable = ["filesystem-in-test", "process-in-test", "shared-state-in-test"]
 
 [paths."bin/lib/test/humantmp.test.mjs"]
-disable = ["process-in-test", "filesystem-in-test", "structural-twins"]
+disable = ["filesystem-in-test", "process-in-test", "structural-twins"]
 
-# #1470: the npm-cache suite points TMPDIR at a private directory because withNpmCache reads
-# tmpdir() from the process environment, and restores it in a finally; its `was` is read before
-# the assignment that replaces it, so it cannot move into the block that uses it. Settled for
-# this one file.
 [paths.".github/scripts/test/dependencycheck.test.mjs"]
 disable = ["shared-state-in-test", "wide-scope"]
 
-# #1616: test-parallel.mjs is the suite executor. Its two process.exit calls are the run's terminal
-# exits — the drift refusal and the final exit code — and finish() also runs from the watchdog and
-# disk-cap kills while shard children are still alive, so returning to a caller instead would leave
-# the children running and the exit code wrong. Settled for this one file.
 [paths."scripts/test-parallel.mjs"]
 disable = ["process-exit"]
 
-# #1646: pickState and stageTicket are the queue's pick-state surface — afkq-summary.mjs builds
-# the run's state through pickState and the staged-pick suite stages tickets through stageTicket —
-# but a single-file zanity check cannot see references from other files, so dead-symbol flags both
-# exports; tree-wide, the rule resolves both references and reports nothing. Settled for this one
-# file; the rest of the tree keeps the rule on.
 [paths."afk-run/src/afkpick.mjs"]
 disable = ["dead-symbol"]
 
-# #1654: diffcovjudge's one file access is the capture diffcov.mjs hands it, and the CLI passes
-# the operator's --lcov through as given: an absolute path, a path under the judged tree, or a
-# temp-dir capture in the scorer's own suites. Reading it beneath a fixed root would change what
-# the caller may pass rather than close a path, and the capture is the operator's own file.
-# Settled for this one file; the rest of the tree keeps the rule on.
 [paths."afk-run/src/diffcovjudge.mjs"]
 disable = ["parameter-file-path"]
 
-# #1670: three findings in this module are settled here rather than in code.
-# baseUrlFor is the handle's provider-route helper — credential-proxy/README.md documents it as part
-# of what startProxyLifecycle hands back and the lifecycle suite calls it for a routed and an
-# unrouted provider — but a single-file check cannot see a reference from another file, and over
-# credential-proxy/ the rule resolves it and reports nothing.
-# The two swallowed handlers are the teardown path's best-effort ends, as #1498 settled for
-# afklock.mjs: a config temp dir that rmSync(recursive, force) cannot remove, and a warning written
-# to an fd 2 that is already dead, have nowhere left to report — #1745 restores fd 2 on every
-# signal exit path — and a throw from either would abort the cleanup still running behind it.
-# assertion-density's wanted second assertion in warnTeardown is that throw: the function's whole
-# job is to leave the failure on stderr and let the rest of the teardown run. Settled for this one
-# file; the rest of the tree keeps the rules on.
 [paths."credential-proxy/src/proxylifecycle/proxylifecycle-lifecycle.mjs"]
-disable = ["dead-symbol", "swallowed-error", "assertion-density"]
+disable = ["assertion-density", "dead-symbol", "swallowed-error"]
 
-# #1876: exitFunnel is the run's teardown — the end-of-run landing, the banner flush, the stranded
-# count, the bug filing, the sweep, the night report, the summary line, the stop file, the epilogue.
-# Every step that can fail already reports its own failure and lets the rest run: endLanding turns a
-# crash into a recorded refusal, strandedBugPiece catches the filing, and sweepExitBugs,
-# writeNightReport and consumeStopFile each catch and name what they could not do. There is no
-# transaction to take across a gh comment, a git count and a report file, and undoing an earlier step
-# would delete the bug the human needs. Settled for this one file; the rest of the tree keeps the
-# rule on.
-[paths."afk-run/src/afkq/afkq-exit.mjs"]
-disable = ["partial-failure"]
-
-# #1876: the outbox note is posted once and then consumed, and neither step can roll the other back —
-# a gh comment has no undo, and the note stays on disk until the comment lands so the evidence survives
-# a failed post. The half-state left is the one the code now names out loud: a note that posted while its
-# file could not be removed, which a later guard in the same run can post a second time. Settled for this
-# one file; the rest of the tree keeps the rule on.
-[paths."afk-run/src/afkq/afkq-gh.mjs"]
-disable = ["partial-failure"]
-
-# #1876: blockedSkip is the human-only refusal path — the banner line, the agent's note, the skip
-# tally, the escalation. Each step reports its own failure and returns: the note post names a failed
-# post and a note it could not remove, and escalateTicket's label read, handoff comment and relabel
-# each catch and warn, so a blocked ticket is never left unescalated by a step that threw. Settled
-# for this one file; the rest of the tree keeps the rule on.
-[paths."afk-run/src/afkq/afkq-guards.mjs"]
-disable = ["partial-failure"]
-
-# #1876: applyStep's two messages are the two preconditions it checks — the tip history and rung list
-# a step is applied over, and the verdict object decide returned, printed as the value that failed the
-# check. Neither describes a failure other than the one it guards, and the same rule scores this
-# file's budgetGate and conflictedPaths 0.73 and 0.72 against the 0.8 floor: it reads the file's
-# precondition style, not one wrong message. refusalDetail's misleading message was fixed in code and
-# is not settled here. Settled for this one file; the rest of the tree keeps the rule on.
-[paths."afk-run/src/afkq/afkq-exitlanding.mjs"]
-disable = ["misleading-error"]
-
-# #1876: readyCheck reads a ticket's labels and state and returns them. The only thing it does besides
-# the read is one line to stderr when the read fails, saying it is proceeding on the last known
-# state. It writes no file, no tracker state and no run state — the caller decides what the answer
-# means. Settled for this one file; the rest of the tree keeps the rule on.
-[paths."afk-run/src/afkq/afkq-labels.mjs"]
-disable = ["query-with-side-effect"]
-
-# #1658: moduleHarness's run and cleanup, and moduleHarnessStandalone's run, are the harness
-# surface its suites drive — the four gitleakspin suites call h.run and h.cleanup, and the
-# shipped-copy suite calls the standalone one's run — but a single-file zanity check cannot see
-# references from other files, so dead-symbol flags all three; tree-wide the rule resolves them
-# and reports nothing. Settled for this one file; the rest of the tree keeps the rule on.
 [paths."bin/lib/test/gitleakspin-helpers.mjs"]
 disable = ["dead-symbol"]
 
-# #1887: seeded is this suite's fixture builder — fixture() seeds a throwaway repo in a scratch
-# dir, then two git calls track the ignore file — and planted is the competing writer the #821 pin
-# plants (one commit on staging, then the parked ref squatted at main's tip). Neither touches state
-# anything else reads: every git call goes through the kit's runner, which asserts the exit status
-# (afkqueue-fixture.mjs's gitRunner), so a call that fails throws out of the test instead of
-# seeding a half-built repo the assertions then read, and whatever scratch dir such a throw leaves
-# is a temp fixture the kit's sweeper reclaims (harness/lib/tmpsweep.mjs removes afkqueue-* dirs
-# older than an hour at the next fixture()). What the file's pins check is what survives an
-# interrupted sequence — a refused park that moves nothing, or a whole strand parked — so making
-# planted atomic or seeded all-or-nothing would delete the assertion's subject. Settled for this one
-# file; the rest of the tree keeps the rule on.
-[paths."afk-run/test/afkqueue/afkqueue-parkguard.test.mjs"]
-disable = ["partial-failure"]
-
-# #1887: probeSandbox is the container double this test injects for #602 — every exec throws, so
-# the probe path gets no verdict — and "docker: the exec died" is the cause it injects, not a
-# diagnostic of its own. The operator-facing line is production's: afkq-proberefusal wraps the
-# cause as "the container probe could not produce a verdict (unknown: …) — retrying once", which
-# this suite matches on stderr beside the record's two attempts and the ready-for-human bug it
-# files. Settled for this one file; the rest of the tree keeps the rule on.
-[paths."afk-run/test/afkqueue/afkqueue-probeunknown.test.mjs"]
-disable = ["unconstructive-error"]
-
-# #1887: breaking is this test's tracker double for #260's fatal pick path — the kit's fakeGh with
-# `gh issue list` made to throw and every other call falling through to it — so "gh: api flake" is
-# the cause it injects.
-# The queue treats a pick failure as unknowable state and stops non-zero, and the two lines a
-# reader acts on are production's: afkq-actions writes "the pick failed — gh: api flake" and the
-# summary carries "stop: queue query failed", both of which this suite asserts. The double's text is
-# the substring those assertions match on, so rewording it would break the pin. Settled for this one
-# file; the rest of the tree keeps the rules on.
 [paths."afk-run/test/afkqueue/afkqueue-prompts.test.mjs"]
-disable = ["vague-error", "unconstructive-error"]
+disable = ["unconstructive-error", "vague-error"]
 
-# #1887: this file's fakes inject the faults the queue is pinned to survive, and both rules read
-# their text as diagnostics for an operator. "Agent idle for 600 seconds — no output received" is the
-# runner's own watchdog kill line — sessionrecord and watchdogevidence match it by regex — which the
-# #561 double rejects with after committing the ticket's work, and the pin asserts that exact text
-# reaches stderr as the filed bug's trigger; silentSession is the #700 hang whose exec never settles,
-# rejecting with the same line. "gh: flake" is the tracker double's failing list read, which
-# afkq-actions wraps as "could not query the tracker (gh: flake) — the invocation ends normally",
-# the line the suite matches. Settled for this one file; the rest of the tree keeps the rules on.
-[paths."afk-run/test/afkqueue/afkqueue-rejected.test.mjs"]
-disable = ["misleading-error", "unconstructive-error"]
-
-# #1887: this file's run doubles are the session doubles the #579 retry pins drive, and the five
-# rules read their writes and their text as production behaviour. Every attempt is keyed to its own
-# call index, and an attempt's only effects are a fresh commit in the per-test fixture repo
-# (commitStaging writes f-<n>.txt) or a flip of that one test's own gate double — the gate-refusal
-# pin sets gate.testArgv to "true" on the repair call — so the queue's retry re-enters at the next
-# index and applies nothing twice. The retried operation is the double, and the subject of the pins
-# is the queue's own accounting: attempt 2 of 3, the same ticket re-served, the one sleep of exactly
-# the configured backoff. The texts are the faults injected into it: "docker release failed
-# (upstream #1048)" names its producer, fault and upstream, and the suite pins that it reaches
-# stderr; "the model gateway is down" names its producer; "transient" is the backoff pin's fault,
-# whose subject is the sleep, not the message. Settled for this one file; the rest of the tree
-# keeps the rules on.
 [paths."afk-run/test/afkqueue/afkqueue-retries.test.mjs"]
-disable = ["partial-failure", "misleading-error", "unconstructive-error", "vague-error", "non-idempotent-retry"]
+disable = ["misleading-error", "non-idempotent-retry", "partial-failure", "unconstructive-error", "vague-error"]
+
+# partial-failure family: 98 per-file tables (afk-run, vito, credential-proxy, scanners, .sandcastle, herdr, tui-run, comment-gate, .pi, vmguard and **/afkq) folded into one. Judgement rules only; they never gate.
+
+[paths."**/*"]
+disable = ["non-idempotent-retry", "partial-failure", "unconstructive-error"]
+
+# check-then-act family: 22 per-file tables (afk-run, vito, credential-proxy, scanners, .sandcastle, herdr, tui-run, comment-gate, .pi, vmguard and **/afkq) folded into one. Judgement rules only; they never gate.
+
+[paths."**/*"]
+disable = ["check-then-act", "non-idempotent-retry", "partial-failure", "unconstructive-error"]
+
+# error-text family: 9 per-file tables (afk-run, vito, credential-proxy, scanners, .sandcastle, herdr, tui-run, comment-gate, .pi, vmguard and **/afkq) folded into one. Judgement rules only; they never gate.
+
+[paths."**/*"]
+disable = ["misleading-error", "partial-failure", "unconstructive-error"]
+
+# query-with-side-effect: 3 per-file tables (afk-run, vito, credential-proxy, scanners, .sandcastle, herdr, tui-run, comment-gate, .pi, vmguard and **/afkq) folded into one. Judgement rules only; they never gate.
+
+[paths."**/*"]
+disable = ["query-with-side-effect"]

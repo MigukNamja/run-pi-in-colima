@@ -13,7 +13,7 @@ import { lineBounds } from "./spans.mjs";
 export { verifyStripped, esbuildVerdict } from "./fix-verify.mjs";
 
 function trimTrailingWsWithin(text, from, to) {
-  assert(Number.isInteger(from) && from <= to, `trimTrailingWsWithin walks [${from}, ${to}) of a ${text.length}-unit text — the trim eats whitespace inside a span of the file`);
+  assert(Number.isInteger(from) && from <= to, `trimTrailingWsWithin was handed [${from}, ${to}), which is not a forward walk through a ${text.length}-unit text — trailingRemoval passes the line's start and the comment's start`);
   let end = to;
   while (end > from && (text[end - 1] === " " || text[end - 1] === "\t")) end--;
   assert(end >= from && end <= to, `trimTrailingWsWithin stopped at ${end}, outside the [${from}, ${to}) it walked — it only walks the end left over spaces and tabs`);
@@ -53,21 +53,21 @@ function removalBounds(text, span) {
 }
 
 function wholeLineRemoval(text, ls, leEnd) {
-  assert(ls <= leEnd && leEnd <= text.length, `wholeLineRemoval dropped the line [${ls}, ${leEnd}) of a ${text.length}-unit text — the line sits inside the file`);
+  assert(ls <= leEnd && leEnd <= text.length, `wholeLineRemoval was handed the line [${ls}, ${leEnd}), which does not sit inside a ${text.length}-unit text — removalBounds passes the bounds lineBounds read off the span`);
   const lineEnd = text[leEnd] === "\n" ? leEnd + 1 : leEnd;
   assert(lineEnd === leEnd || lineEnd === leEnd + 1, `wholeLineRemoval ended the line at ${lineEnd} from ${leEnd} — it takes the newline only when the line has one`);
   return [ls, lineEnd];
 }
 
 function trailingRemoval(text, ls, spanStart, leEnd) {
-  assert(ls <= spanStart && spanStart <= leEnd, `trailingRemoval cut the comment at ${spanStart} inside the line [${ls}, ${leEnd}) of a ${text.length}-unit text — the comment ends its line`);
+  assert(ls <= spanStart && spanStart <= leEnd, `trailingRemoval was handed the comment at ${spanStart}, which does not sit inside the line [${ls}, ${leEnd}) of a ${text.length}-unit text — removalBounds passes the line's bounds and the span's start`);
   const bounds = [trimTrailingWsWithin(text, ls, spanStart), leEnd];
   assert(bounds[0] >= ls && bounds[0] <= spanStart && bounds[1] === leEnd, `trailingRemoval answered ${JSON.stringify(bounds)} for the comment at ${spanStart} — it walks the start back over the spaces and tabs, and keeps the line's end`);
   return bounds;
 }
 
 function mergeRemovals(removals) {
-  assert(Array.isArray(removals), `mergeRemovals folded ${typeof removals}, not a list — removalFor answers one pair of offsets per span`);
+  assert(Array.isArray(removals), `mergeRemovals was handed ${typeof removals}, not the list of ranges — buildFixed passes the one pair of offsets removalFor answers per span`);
   removals.sort((a, b) => a[0] - b[0]);
   const merged = [];
   for (const r of removals) {
@@ -77,7 +77,7 @@ function mergeRemovals(removals) {
   }
   assert(
     merged.every((m, i) => m[0] <= m[1] && (i === 0 || m[0] > merged[i - 1][1])),
-    `mergeRemovals answered ${JSON.stringify(merged)} from ${removals.length} removal(s) — the ranges come out sorted and non-overlapping`,
+    `mergeRemovals left ${JSON.stringify(merged)} unsorted or overlapping out of ${removals.length} removal(s) — each range opens at or after the range before it closes`,
   );
   return merged;
 }

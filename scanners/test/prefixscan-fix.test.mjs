@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { base, check, committed, files, fix, found, read, run, snapshot } from "./prefixscan-helpers.mjs";
 
@@ -83,6 +83,17 @@ test("a human-only path and a generated copy refuse with exit 2 and move nothing
     assert.match(r.stdout, re);
     assert.equal(snapshot(root), before);
   }
+});
+
+test("an untracked file git mv cannot move refuses with exit 2 and moves nothing", () => {
+  const root = committed({ ...files("src", "afkq", 5), ...files("src", "zeta", 5) });
+  writeFileSync(join(root, "src", "zeta-f5.mjs"), "");
+  const before = snapshot(root);
+  const r = fix(root, "src");
+  assert.equal(r.status, 2);
+  assert.match(r.stdout, /refused src\/zeta: 1 file\(s\) are not in the index, so git mv cannot move them — git add them first: src\/zeta-f5\.mjs/);
+  assert.equal(snapshot(root), before);
+  assert.equal(existsSync(join(root, "src", "zeta")), false, "a refused run leaves no half-built target directory behind");
 });
 
 test("prefixes are reported in sorted order and --json is the same data", () => {

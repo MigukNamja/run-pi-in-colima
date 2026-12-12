@@ -20,7 +20,7 @@ async function runOne(check: Check, cwd: string, files: string[], exec: Exec, si
 		const out = (await check.run({ cwd, files, exec, signal }))?.trim();
 		return out ? `[${check.name}]\n${out}` : "";
 	} catch (error) {
-		console.error(`onedit: ${check.name} failed: ${error}`);
+		console.error(`onedit: the ${check.name} check failed (${error}), so this note carries none of its findings; bash .github/scripts/verify-local.sh --only ${check.name} still runs it before the push`);
 		return "";
 	}
 }
@@ -41,7 +41,7 @@ function findings(pi: ExtensionAPI, checks: Check[], boundMs: number) {
 		const all = await within(Promise.all(checks.map((check) => runOne(check, cwd, files, exec, bound.signal))), boundMs);
 		outer?.removeEventListener("abort", stop);
 		bound.abort();
-		if (!all) console.error(`onedit: gave up after ${boundMs} ms`);
+		if (!all) console.error(`onedit: gave up after ${boundMs} ms with the checks unfinished, so this note carries none of their findings; bash .github/scripts/verify-local.sh still runs them before the push`);
 		return (all ?? []).filter(Boolean).join("\n");
 	};
 }

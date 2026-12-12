@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EXPORT_SCRIPT, exportArgs, snapshotSecrets } from "../../src/cezarlaunch/cezarlaunch-export.mjs";
+import { EXPORT_SCRIPT, exportArgs, runExport, snapshotSecrets } from "../../src/cezarlaunch/cezarlaunch-export.mjs";
 import { workPath } from "../../src/cezarlaunch/cezarlaunch-setup.mjs";
 
 test("the snapshot carries only the store's json files", () => {
@@ -27,6 +27,33 @@ test("the host repo's project file reaches the page under the id the cockpit nam
   assert.equal(slug, "run-pi-in-colima");
   const out = snapshotSecrets({ home: "/h", readdir: () => [`${slug}.json`, "workspace.json"], readFile: (p) => `body:${p}` });
   assert.deepEqual(Object.keys(out), [`${slug}.json`, "workspace.json"]);
+});
+
+test("a failed export names the image, the docker failure and the next step, and never the store it read", () => {
+  let message = "";
+  try {
+    runExport({ tag: "cezar-image:abc123", home: "/h", docker: () => { throw new Error("docker run failed (1)"); }, readdir: () => ["workspace.json"], readFile: () => '{"token":"TOPSECRET"}' });
+  } catch (err) {
+    message = err.message;
+  }
+  assert.match(message, /cezar-image:abc123/);
+  assert.match(message, /docker run failed \(1\)/);
+  assert.match(message, /stale or missing export/);
+  assert.match(message, /rerun launch\.sh start/);
+  assert.doesNotMatch(message, /TOPSECRET/);
+});
+
+test("a multi-line docker failure keeps the refusal to its own two lines", () => {
+  let message = "";
+  try {
+    runExport({ tag: "t:1", home: "/h", docker: () => { throw new Error(`Command failed: docker run -e ${EXPORT_SCRIPT}`); }, readdir: () => ["workspace.json"], readFile: () => "{}" });
+  } catch (err) {
+    message = err.message;
+  }
+  assert.match(message, /Command failed: docker run/);
+  assert.ok(!message.includes("spawnSync"), "the export script body is the launcher's own, not the failure");
+  assert.ok(!message.includes("process.exit(r.status"), "the export script body is not the docker failure");
+  assert.equal(message.split("\n").length, 2, "the refusal plus the next step, nothing of the script");
 });
 
 test("the export container never mounts the secrets store or a key", () => {

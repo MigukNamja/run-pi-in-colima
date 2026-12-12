@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { acquireStartLock, ensureImage, ensureProxyImage, imageLabel, lockDir, requireCleanFork, sweepWorkDirs } from "../../src/cezarlaunch/cezarlaunch-guard.mjs";
+import { LOCK_GRACE_MS, acquireStartLock, ensureImage, ensureProxyImage, imageLabel, lockDir, requireCleanFork, sweepWorkDirs } from "../../src/cezarlaunch/cezarlaunch-guard.mjs";
 import { proxyBuildArgs, proxySourcesDigest } from "../../src/cezarlaunch/cezarlaunch-inputs.mjs";
 
 const SHA = "e".repeat(40);
@@ -12,8 +12,9 @@ const TAG = `vito-cezar:${SHA.slice(0, 12)}`;
 function memoryFs() {
   const dirs = new Set();
   const files = new Map();
+  const mtimes = new Map();
   const fs = {
-    dirs, files,
+    dirs, files, mtimes,
     existsSync: (p) => dirs.has(p) || files.has(p),
     mkdirSync: (p, opts = {}) => {
       if (opts.recursive) {
@@ -23,7 +24,9 @@ function memoryFs() {
       }
       if (dirs.has(p) || files.has(p)) throw Object.assign(new Error(`EEXIST: ${p}`), { code: "EEXIST" });
       dirs.add(p);
+      mtimes.set(p, 0);
     },
+    statSync: (p) => (mtimes.has(p) ? { mtimeMs: mtimes.get(p) } : undefined),
     writeFileSync: (p, text) => { dirs.add(dirname(p)); files.set(p, text); },
     readFileSync: (p) => { if (!files.has(p)) throw new Error(`ENOENT: ${p}`); return files.get(p); },
     rmSync: (p) => { dirs.delete(p); files.delete(p); },
@@ -50,6 +53,19 @@ test("a second start refuses while the holder process is alive, and a dead holde
   assert.ok(!fs.dirs.has(lockDir({ home: "/h" })));
   release();
   assert.ok(!fs.dirs.has(lockDir({ home: "/h" })));
+});
+
+test("a start killed between the lock's mkdir and its pid file refuses a second start until the grace passes", () => {
+  const fs = memoryFs();
+  const halfTaken = () => fs.mkdirSync(lockDir({ home: "/h" }));
+  halfTaken();
+  assert.throws(() => acquireStartLock({ home: "/h", fs, pid: 200, alive: () => false, now: 1000 }), /has no holder pid and is only 1s old/);
+  assert.ok(fs.dirs.has(lockDir({ home: "/h" })), "a refused second start leaves the half lock in place");
+  const { lines, log } = fakeLog();
+  const taken = acquireStartLock({ home: "/h", fs, pid: 200, alive: () => false, log, now: LOCK_GRACE_MS });
+  assert.match(lines[0], /holder pid unknown is gone/);
+  assert.equal(fs.readFileSync(`${lockDir({ home: "/h" })}/pid`, "utf8").trim(), "200");
+  taken();
 });
 
 test("a release runs even when the launch throws", () => {

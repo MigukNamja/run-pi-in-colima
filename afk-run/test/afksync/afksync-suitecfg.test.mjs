@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -23,8 +23,7 @@ function tmp(t) {
 
 function fakeBash(dir, name, version) {
   const path = join(dir, name);
-  writeFileSync(path, `#!/bin/sh\nprintf %s ${version}\n`);
-  chmodSync(path, 0o755);
+  writeFileSync(path, `#!/bin/sh\nprintf %s ${version}\n`, { mode: 0o755 });
   return path;
 }
 
@@ -90,8 +89,7 @@ test("findBash42 probes a candidate listed twice only once", (t) => {
   const dir = tmp(t);
   const log = join(dir, "calls");
   const path = join(dir, "bash");
-  writeFileSync(path, `#!/bin/sh\necho x >> ${log}\nprintf %s 3.2\n`);
-  chmodSync(path, 0o755);
+  writeFileSync(path, `#!/bin/sh\necho x >> ${log}\nprintf %s 3.2\n`, { mode: 0o755 });
   const prior = process.env.PATH;
   t.after(() => { process.env.PATH = prior; });
   process.env.PATH = dir;
