@@ -13,7 +13,7 @@ function requireProvidersMap(modelsDoc) {
   assert(arguments.length === 1, "the providers requirement reads exactly one models document");
   const providers = modelsDoc?.providers;
   if (providers === null || typeof providers !== "object" || Array.isArray(providers)) {
-    throw new ProxyConfigError("models.json has no providers object");
+    throw new ProxyConfigError("models.json has no providers object — the store is derived from that map, so point --models at a models.json whose providers object names each provider, then re-run");
   }
   assert(providers === modelsDoc.providers, "the providers map returned is the document's own");
   return providers;
@@ -23,7 +23,7 @@ function requireProviderBaseUrl(name, p) {
   const baseUrl = p?.baseUrl;
   assert(typeof name === "string" && name.length > 0, "the baseUrl requirement names a provider");
   if (typeof baseUrl !== "string" || !baseUrl) {
-    throw new ProxyConfigError(`provider '${name}' has no baseUrl — cannot pin an upstream`);
+    throw new ProxyConfigError(`provider '${name}' has no baseUrl — cannot pin an upstream; set its baseUrl in models.json, then re-run`);
   }
   assert(typeof baseUrl === "string" && baseUrl.length > 0, "a surviving provider baseUrl is a non-empty string");
   return baseUrl;
@@ -35,7 +35,7 @@ function providerUpstreamHost(name, baseUrl) {
   try {
     return new URL(baseUrl).hostname;
   } catch {
-    throw new ProxyConfigError(`provider '${name}' baseUrl '${baseUrl}' is not a valid URL`);
+    throw new ProxyConfigError(`provider '${name}' baseUrl '${baseUrl}' is not a valid URL — set it to an absolute http(s) URL in models.json, then re-run`);
   }
 }
 
@@ -53,14 +53,14 @@ function providerApiKeyEnv(name, p) {
   if (!apiKey || apiKey === KEYLESS_SENTINEL) return null;
   const m = /^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$/.exec(apiKey);
   if (!m) {
-    throw new ProxyConfigError(`provider '${name}' apiKey is neither an env reference nor the keyless sentinel — refusing (literal keys must never be copied)`);
+    throw new ProxyConfigError(`provider '${name}' apiKey is neither an env reference nor the keyless sentinel — refusing (literal keys must never be copied); name the environment variable it lives in, then re-run`);
   }
   assert(/^[A-Za-z_][A-Za-z0-9_]*$/.test(m[1]), "a derived apiKeyEnv is a NAME-shaped identifier");
   return m[1];
 }
 
 function deriveProviderEntry(name, p, port) {
-  assert(Number.isInteger(port) && port >= 1024 && port <= 65535, "the derived entry gets a routable port");
+  assert(Number.isInteger(port) && port >= 1024 && port <= 65535, `the derived entry gets a routable port (got ${JSON.stringify(port)}); assignPorts derived it from the provider's position, so re-derive the store if it is out of range`);
   const baseUrl = requireProviderBaseUrl(name, p);
   const host = providerUpstreamHost(name, baseUrl);
   refuseProxyAliasHost(name, host);
@@ -70,14 +70,14 @@ function deriveProviderEntry(name, p, port) {
     apiKeyEnv: providerApiKeyEnv(name, p),
     local: isLocalUpstream(baseUrl),
   };
-  assert(entry.upstream === baseUrl && entry.port === port, "the derived entry pins the provider's own upstream and port");
+  assert(entry.upstream === baseUrl && entry.port === port, "the derived entry pins the provider's own upstream and port; both are the ones read from the models.json entry, so a mismatch means the entry was rebuilt between the read and the pin");
   return entry;
 }
 
 export function deriveStoreFromModels(modelsDoc, opts = {}) {
   const providers = requireProvidersMap(modelsDoc);
   const names = Object.keys(providers);
-  if (names.length === 0) throw new ProxyConfigError("models.json declares zero providers — nothing to proxy");
+  if (names.length === 0) throw new ProxyConfigError("models.json declares zero providers — nothing to proxy; add a provider to its providers object, then re-run");
   const portBase = opts.portBase ?? DEFAULT_PORT_BASE;
   const ports = assignPorts(names, portBase);
   const entries = {};
@@ -99,9 +99,9 @@ const PROXY_BASE_SUFFIX = {
 };
 
 function proxyBaseUrl(port, api) {
-  assert(Number.isInteger(port) && port >= 1024 && port <= 65535, "the proxy base URL embeds a routable port");
+  assert(Number.isInteger(port) && port >= 1024 && port <= 65535, `the proxy base URL embeds a routable port (got ${JSON.stringify(port)}); the port is the one the store entry carries, so re-derive the store if it is out of range`);
   const url = `http://${NETWORK_ALIAS}:${port}${PROXY_BASE_SUFFIX[api] ?? "/v1"}`;
-  assert(new URL(url).port === String(port), "the proxy base URL parses back to the entry port");
+  assert(new URL(url).port === String(port), "the proxy base URL parses back to the entry port; the URL is built from that same port, so a mismatch means the port constant changed shape");
   return url;
 }
 
