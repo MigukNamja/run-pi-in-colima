@@ -3,12 +3,13 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   defaultBaselineGate, fixture, fakeGh, runQ,
   baselineRecordOf,
 } from "./afkqueue-helpers.mjs";
+import { BASELINE_OVERRUN_TAG, handleBaselineOverrun, readOverrunRecord } from "../../src/afkq/afkq-baselinerecord.mjs";
 
 test("#601 over-target baselines are counted, never refused: two consecutive open one issue, the next pair comments it", async () => {
   const h = fixture();
@@ -87,6 +88,80 @@ test("#601 a misconfigured baseline gate fails closed as red-suite, and a crashe
     assert.match(err, /the host baseline phase crashed \(.*\) — the tree is unchecked, so the night stops rather than writing on it/);
   } finally {
     h2.cleanup();
+  }
+});
+
+test("#1897 a filed overrun issue whose streak reset fails says so, and the next overrun comments that issue rather than filing a second", async () => {
+  const h = fixture();
+  try {
+    const streakPath = join(h.dir, ".sandcastle", "host-baseline-overruns.json");
+    writeFileSync(streakPath, JSON.stringify({ streak: 1, overruns: [] }));
+    const staged = `${streakPath}.${process.pid}.tmp`;
+    const open = [];
+    const creates = [];
+    const comments = [];
+    const gh = async (args) => {
+      if (args[0] === "issue" && args[1] === "list") return JSON.stringify(open);
+      if (args[0] === "issue" && args[1] === "create") {
+        creates.push(args[3]);
+        open.push({ number: 77, body: `<!-- ${BASELINE_OVERRUN_TAG} -->` });
+        mkdirSync(staged);
+        return "https://github.com/t/t/issues/77\n";
+      }
+      if (args[0] === "issue" && args[1] === "comment") {
+        comments.push(Number(args[2]));
+        return "";
+      }
+      throw new Error(`fake gh: unexpected call ${args.join(" ")}`);
+    };
+    let err = "";
+    const run = () => handleBaselineOverrun({
+      path: streakPath,
+      gh,
+      record: { ranAt: "2026-01-01T00:00:00.000Z", sha: "a".repeat(40), durationSecs: 311, verdict: "red-suite" },
+      targetSecs: 300,
+      errOut: { write: (t) => { err += t; } },
+    });
+    await run();
+    assert.match(err, /filed the baseline-overrun issue #77/);
+    assert.match(err, /the streak could not be cleared at .*host-baseline-overruns\.json/);
+    assert.match(err, /it stays at 2 and the next over-target baseline adds another note to the same issue/);
+    assert.doesNotMatch(err, /could not be filed/);
+    assert.equal(readOverrunRecord(streakPath).streak, 2, "a failed reset keeps the streak on disk");
+
+    rmSync(staged, { recursive: true });
+    err = "";
+    await run();
+    assert.equal(creates.length, 1, "the issue is filed once");
+    assert.deepEqual(comments, [77], "the next overrun comments the issue it filed instead of filing a second");
+    assert.match(err, /added the latest overrun pair to the open issue #77/);
+    assert.equal(readOverrunRecord(streakPath).streak, 0);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#1897 an overrun issue that could not be filed keeps the streak and never reaches the reset", async () => {
+  const h = fixture();
+  try {
+    const streakPath = join(h.dir, ".sandcastle", "host-baseline-overruns.json");
+    writeFileSync(streakPath, JSON.stringify({ streak: 1, overruns: [] }));
+    let err = "";
+    const gh = async () => {
+      throw new Error("gh: list down");
+    };
+    await handleBaselineOverrun({
+      path: streakPath,
+      gh,
+      record: { ranAt: "2026-01-01T00:00:00.000Z", sha: "a".repeat(40), durationSecs: 311, verdict: "red-suite" },
+      targetSecs: 300,
+      errOut: { write: (t) => { err += t; } },
+    });
+    assert.match(err, /the baseline-overrun issue could not be filed \(gh: list down\)/);
+    assert.doesNotMatch(err, /the streak could not be cleared/, "a failed filing never reaches the reset");
+    assert.equal(readOverrunRecord(streakPath).streak, 2, "the streak is kept for the next over-target baseline");
+  } finally {
+    h.cleanup();
   }
 });
 

@@ -1,9 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { loadKeys, loadStore } from "../../src/proxylifecycle/proxylifecycle.mjs";
+import { writeStore } from "../../src/proxylifecycle/proxylifecycle-store.mjs";
 import { tempDir } from "./proxylifecycle-fixture.mjs";
+
+const STORE_V1 = { version: 1, providers: { a: { upstream: "https://x/v1", port: 8081, local: true, apiKeyEnv: "A_KEY" } } };
 
 test("loadStore/loadKeys: refusal shapes", () => {
   const dir = tempDir("pl-store-");
@@ -37,6 +40,52 @@ test("loadStore/loadKeys: refusal shapes", () => {
     writeFileSync(keysFile, "K=v\n");
     assert.deepEqual(loadKeys(dir), { K: "v" });
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("writeStore: both files land 0600 with no staged copy left, and a failure during the keys stage cannot have touched the store", () => {
+  const dir = tempDir("pl-write-");
+  try {
+    writeStore(dir, STORE_V1, { A_KEY: "sk-first" });
+    const keysFile = join(dir, "provider-keys.env");
+    const storeFile = join(dir, "providers.json");
+    const other = { version: 1, providers: { b: { upstream: "https://y/v1", port: 8082, local: true, apiKeyEnv: "B_KEY" } } };
+    assert.deepEqual(readdirSync(dir).sort(), ["provider-keys.env", "providers.json"], "no <file>.<pid>.tmp is left beside the store");
+    for (const file of [storeFile, keysFile]) {
+      assert.equal(statSync(file).mode & 0o777, 0o600, `${basename(file)} is 0600 after the rename`);
+    }
+    assert.deepEqual(loadKeys(dir), { A_KEY: "sk-first" });
+
+    writeStore(dir, STORE_V1, { A_KEY: "sk-second" });
+    assert.deepEqual(loadKeys(dir), { A_KEY: "sk-second" }, "a second write replaces the staged copy rather than appending to it");
+    assert.deepEqual(readdirSync(dir).sort(), ["provider-keys.env", "providers.json"], "a replaced write stages nothing it did not rename");
+
+    const exploding = { get A_KEY() { throw new Error("the keys stage refused"); } };
+    assert.throws(() => writeStore(dir, other, exploding), /the keys stage refused/);
+    assert.deepEqual(loadStore(dir).providers, STORE_V1.providers, "the keys stage runs first, so a refusal there leaves the whole previous store readable");
+    assert.deepEqual(loadKeys(dir), { A_KEY: "sk-second" });
+    assert.deepEqual(readdirSync(dir).sort(), ["provider-keys.env", "providers.json"], "a refused write stages nothing it cannot rename");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("writeStore: a stage that fails at the rename unlinks the copy it already staged", () => {
+  const dir = tempDir("pl-fault-");
+  try {
+    writeStore(dir, STORE_V1, { A_KEY: "sk-first" });
+    const keysFile = join(dir, "provider-keys.env");
+    rmSync(keysFile);
+    mkdirSync(keysFile);
+    assert.throws(() => writeStore(dir, STORE_V1, { A_KEY: "sk-second" }), /EISDIR/);
+    assert.deepEqual(
+      readdirSync(dir).sort(),
+      ["provider-keys.env", "providers.json"],
+      "the refused write unlinks its <file>.<pid>.tmp instead of leaving it beside the store",
+    );
+  } finally {
+    chmodSync(dir, 0o700);
     rmSync(dir, { recursive: true, force: true });
   }
 });

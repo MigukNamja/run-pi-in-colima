@@ -7,7 +7,8 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import assert from "node:assert/strict";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { bashcovStubLines, npmStubLines, repowiseStubLines, skipProbeSource, v8EmitLines } from "./report-stubs.mjs";
@@ -18,8 +19,7 @@ const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const SCRIPT = join(ROOT, "bin", "report.sh");
 function stub(dir, name, body) {
   const p = join(dir, name);
-  writeFileSync(p, `#!/usr/bin/env bash\n${body}\n`);
-  chmodSync(p, 0o755);
+  writeFileSync(p, `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 });
   return p;
 }
 
@@ -60,7 +60,8 @@ function repowiseFreePath(extra = "") {
 function gitFixture(opts = {}) {
   const f = fixture(opts);
   const id = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
-  spawnSync("git", ["init", "-q", f.dir], { encoding: "utf8" });
+  const seeded = spawnSync("git", ["init", "-q", f.dir], { encoding: "utf8" });
+  assert.equal(seeded.status, 0, `git init failed: ${seeded.stderr || seeded.error}`);
   mkdirSync(join(f.dir, "afk-run", "src"), { recursive: true });
   writeFileSync(join(f.dir, "afk-run", "src", "afkqueue.mjs"), "export const q = 1;\n");
   f.v8tolcov = join(f.dir, "bin", "v8tolcov.mjs");
@@ -75,7 +76,8 @@ function gitFixture(opts = {}) {
       'writeFileSync(out + "/js-summary.txt", "1 file, 1 line, 100%\\n");',
     ].join("\n") + "\n",
   );
-  spawnSync("git", ["-C", f.dir, "commit", "--allow-empty", "-q", "-m", "fixture"], { env: { ...process.env, ...id } });
+  const committed = spawnSync("git", ["-C", f.dir, "commit", "--allow-empty", "-q", "-m", "fixture"], { env: { ...process.env, ...id } });
+  assert.equal(committed.status, 0, `git commit failed: ${committed.stderr || committed.error}`);
   return f;
 }
 

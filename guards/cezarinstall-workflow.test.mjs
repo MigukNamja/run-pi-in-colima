@@ -10,7 +10,7 @@ const yaml = readFileSync(join(ROOT, "vito/cezar/afk-ticket.yaml"), "utf8");
 const ids = [...yaml.matchAll(/^ {2}- id: (\w+)$/gm)].map((m) => m[1]);
 const edges = [...yaml.matchAll(/^ {2}- \{ from: (\w+)\.(\w+), to: (\w+) \}$/gm)].map((m) => `${m[1]}.${m[2]}>${m[3]}`);
 
-const IDS = ["start", "identity", "ticket", "agentwork", "claim", "alreadydone", "deps", "baseline", "implement", "iterations", "scopedfix", "retries", "transient", "infraretries", "backoff", "nochange", "cheap", "review", "committed", "scoped", "envfail", "infrascoped", "infragate", "gateenv", "repairs", "ownership", "shape", "wholetree", "covcapture", "covscore", "freeids", "repairctx", "progress", "repairstarved", "fix", "fixiters", "publish", "pushenv", "pushask", "pushretry", "pushrepair", "landed", "unpublished", "pushblocked", "environment", "infraabandoned", "claimed", "notagentwork", "abandoned"];
+const IDS = ["start", "identity", "ticket", "agentwork", "claim", "alreadydone", "tooldrift", "deps", "baseline", "implement", "iterations", "scopedfix", "retries", "transient", "infraretries", "backoff", "nochange", "cheap", "review", "committed", "scoped", "envfail", "infrascoped", "infragate", "gateenv", "repairs", "ownership", "shape", "wholetree", "covcapture", "covscore", "freeids", "repairctx", "progress", "repairstarved", "fix", "fixiters", "publish", "pushenv", "pushask", "pushretry", "pushrepair", "landed", "unpublished", "pushblocked", "environment", "infraabandoned", "claimed", "notagentwork", "abandoned"];
 
 test("afk-ticket.yaml pins its node ids", () => {
   assert.deepEqual(ids, IDS);
@@ -24,7 +24,7 @@ test("afk-ticket.yaml pins its edges: every endpoint is a node and the gate chai
   assert.equal(new Set(edges).size, edges.length);
   const chain = ["scoped.pass>ownership", "ownership.pass>shape", "shape.pass>wholetree", "wholetree.pass>covcapture", "covcapture.pass>covscore", "covscore.pass>freeids", "freeids.pass>publish", "publish.pass>landed"];
   for (const e of chain) assert.ok(edges.includes(e), e);
-  assert.equal(edges.length, 84);
+  assert.equal(edges.length, 86);
 });
 
 const nodeType = (id) => (yaml.split(/^ {2}- id: /m).find((b) => b.startsWith(`${id}\n`)) ?? "").match(/^ {4}type: (\S+)$/m)?.[1];
@@ -71,8 +71,8 @@ test("the gate script reads the coverage globs from afksync-suitecfg.mjs and hol
 });
 
 test("afk-ticket.yaml fetches the ticket to tmp/ticket.md before implement and both prompts read it", () => {
-  for (const e of ["start.next>identity", "identity.pass>ticket", "ticket.pass>agentwork", "agentwork.pass>claim", "agentwork.fail>notagentwork", "claim.pass>alreadydone", "alreadydone.fail>deps", "deps.pass>baseline", "ticket.fail>abandoned"]) assert.ok(edges.includes(e), `missing head edge ${e}`);
-  assert.ok(ids.indexOf("ticket") < ids.indexOf("alreadydone") && ids.indexOf("alreadydone") < ids.indexOf("deps") && ids.indexOf("ticket") < ids.indexOf("implement"));
+  for (const e of ["start.next>identity", "identity.pass>ticket", "ticket.pass>agentwork", "agentwork.pass>claim", "agentwork.fail>notagentwork", "claim.pass>alreadydone", "alreadydone.fail>tooldrift", "tooldrift.pass>deps", "tooldrift.fail>environment", "deps.pass>baseline", "ticket.fail>abandoned"]) assert.ok(edges.includes(e), `missing head edge ${e}`);
+  assert.ok(ids.indexOf("ticket") < ids.indexOf("alreadydone") && ids.indexOf("alreadydone") < ids.indexOf("tooldrift") && ids.indexOf("tooldrift") < ids.indexOf("deps") && ids.indexOf("ticket") < ids.indexOf("implement"));
   const node = (id) => yaml.split(/^ {2}- id: /m).find((b) => b.startsWith(id + "\n"));
   assert.match(node("ticket"), /gh issue view "\$n"[^\n]*> tmp\/ticket\.md/);
   assert.match(node("ticket"), /refusing to run on nothing/);
