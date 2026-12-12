@@ -38,7 +38,7 @@ function servedState(root, need, marker) {
   if (!lockfile || !existsSync(lockfile)) return { state: "stale", served: markerSha(marker), current: "unknown" };
   const served = markerSha(marker);
   const current = lockfileSha256(lockfile);
-  assert(typeof served === "string" && typeof current === "string" && served.length > 0 && current.length > 0, `servedState compared ${JSON.stringify(served)} with ${JSON.stringify(current)}, and outcomes.mjs prints both halves of a stale comparison — a blank side prints as an empty field in a human's refusal`);
+  assert(typeof served === "string" && typeof current === "string", `servedState compared ${JSON.stringify(served)} with ${JSON.stringify(current)}, and outcomes.mjs prints both halves of a stale comparison verbatim — a side that is not a string prints as undefined in a human's refusal`);
   return served === current ? { state: "served", served, current } : { state: "stale", served, current };
 }
 
@@ -55,13 +55,14 @@ export function requiresState(root, need) {
 
 function markerSha(marker) {
   assert(typeof marker === "string" && marker.length > 0, `markerSha reads the lockfile hash the image left at ${JSON.stringify(marker)}, and an empty path reads the process's own directory as a marker`);
+  let digest;
   try {
-    const text = readFileSync(marker, "utf8").trim();
-    assert(text.length > 0, `markerSha read ${JSON.stringify(marker)} as empty, and an empty hash matches no tree, so servedState must not report it as one`);
-    return text;
+    digest = readFileSync(marker, "utf8").trim();
   } catch {
-    return "unknown";
+    digest = "unknown";
   }
+  assert(digest.length === 0 || digest === "unknown" || /^[0-9a-f]{64}$/.test(digest), `markerSha read ${JSON.stringify(marker)} as ${JSON.stringify(digest)}, and servedState prints it to a human as the hash the tree was served at — anything else in that file is not a hash`);
+  return digest;
 }
 
 function main(argv) {
