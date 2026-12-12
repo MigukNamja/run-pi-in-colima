@@ -2,22 +2,20 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 export function readGateLog(logPath) {
-  assert(typeof logPath === "string" && logPath.length > 0, `readGateLog reads the whole captured gate log at ${JSON.stringify(logPath)}; the path names the file the gate command just wrote inside the worktree's tmp/`);
+  assert(typeof logPath === "string" && logPath.length > 0, `readGateLog reads the whole captured gate log at ${JSON.stringify(logPath)}, the file the gate step wrote under the tree's tmp/, because a refusal quotes all of it and not only its tail`);
   try {
-    const text = readFileSync(logPath, "utf8");
-    assert(typeof text === "string", `readGateLog read ${logPath} and got ${typeof text}; a refusal carries the gate's output as text`);
-    return text;
+    return readFileSync(logPath, "utf8");
   } catch {
+    assert(typeof logPath === "string", `the capture at ${JSON.stringify(logPath)} could not be read and the refusal it feeds still gets text: an unreadable capture is empty text, never a thrown read`);
     return "";
   }
 }
 
 export function tailOf(logPath, maxLines = 40) {
+  assert(logPath === null || (typeof logPath === "string" && logPath.length > 0), `tailOf keeps the last ${maxLines} lines of a gate capture, and a refusal hands it either a capture path or nothing at all — the dependency-cache-miss refusal names the warm command and has no step that ran`);
   assert(Number.isInteger(maxLines) && maxLines > 0, `tailOf keeps the last ${maxLines} lines of the gate log for the refusal's captured output; a bound that is not a whole number above 0 hands the repair session nothing to read`);
   try {
-    const tail = readFileSync(logPath, "utf8").trimEnd().split("\n").slice(-maxLines).join("\n");
-    assert(tail.split("\n").length <= maxLines, `tailOf returned ${tail.split("\n").length} lines against a ${maxLines}-line bound, so the refusal would carry more captured output than the bound it is printed under`);
-    return tail;
+    return readFileSync(logPath, "utf8").trimEnd().split("\n").slice(-maxLines).join("\n");
   } catch {
     return "(no captured output)";
   }

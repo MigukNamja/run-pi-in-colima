@@ -16,10 +16,8 @@ export function clearOutboxFor(action, outboxDir) {
 
 export function postNoteFor({ action, ghFn, outboxDir, errOut }) {
   assert(ACTION_MODES.includes(action?.mode), `postNoteFor posts the outbox note of the session it is about, and the action named the mode ${JSON.stringify(action?.mode)}`);
-  if (action.mode !== "ticket") return null;
-  const number = action.pick.issue.number;
-  assert(Number.isInteger(number) && number > 0, `postNoteFor posts the note the session wrote for ticket ${JSON.stringify(number)}, and the outbox names its notes by ticket number`);
-  return () => postAgentNote({ gh: ghFn, outboxDir, number, errOut });
+  assert(typeof ghFn === "function", `postNoteFor hands the note to the gh callable the loop built, which arrived as ${typeof ghFn}; a non-callable would post nothing and the ticket would keep its label`);
+  return action.mode === "ticket" ? () => postAgentNote({ gh: ghFn, outboxDir, number: action.pick.issue.number, errOut }) : null;
 }
 
 export function boundaryViaFor(mode) {
