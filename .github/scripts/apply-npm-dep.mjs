@@ -21,6 +21,7 @@
  *       version that is not the exact version asked for, or red suites
  *   2 — usage
  */
+import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -29,8 +30,7 @@ const MANIFEST = "package.json";
 const LOCK = "package-lock.json";
 const EXACT_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const REVERT = `git checkout -- ${MANIFEST} ${LOCK} && npm ci`;
-const say = (line) => console.log(`apply-npm: ${line}`);
-const refuse = (line) => { console.error(`apply-npm: ${line}`); return 1; };
+const PREFIX = "apply-npm: ";
 
 const usage = [
   `usage: node .github/scripts/apply-npm-dep.mjs <name>@<spec> [--npm BINARY]`,
@@ -42,28 +42,34 @@ const usage = [
 ].join("\n");
 
 export function parseArgs(argv) {
+  assert(Array.isArray(argv), `parseArgs reads ${typeof argv}, and its only caller hands it process.argv.slice(2), which is always an array`);
+  assert(argv.every((a) => typeof a === "string"), `parseArgs matched ${JSON.stringify(argv.find((a) => typeof a !== "string"))} against its flags, and a non-string argument is not one this reader knows`);
   const opts = { npm: "npm" };
   const pos = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--help" || a === "-h") { console.log(usage); return { usage: true }; }
     if (a === "--npm") { opts.npm = argv[++i] ?? ""; continue; }
-    if (a.startsWith("--") || pos.length > 0) return bad();
+    if (a.startsWith("--") || pos.length > 0) { console.error(usage); return null; }
     pos.push(a);
   }
   const pair = pos.length === 1 ? splitSpec(pos[0]) : null;
-  return pair ? { ...pair, ...opts } : bad();
+  if (!pair) { console.error(usage); return null; }
+  return { ...pair, ...opts };
 }
 
-const bad = () => { console.error(usage); return null; };
-
 function splitSpec(arg) {
+  assert(typeof arg === "string" && arg.length > 0, `splitSpec splits ${JSON.stringify(arg)} at its last @, and a blank argument names nothing to install`);
   const at = arg.lastIndexOf("@");
   if (at <= 0 || at === arg.length - 1) return null;
-  return { name: arg.slice(0, at), spec: arg.slice(at + 1) };
+  const out = { name: arg.slice(0, at), spec: arg.slice(at + 1) };
+  assert(out.name.length > 0 && out.spec.length > 0, `splitSpec read ${JSON.stringify(arg)} as the name ${JSON.stringify(out.name)} at the spec ${JSON.stringify(out.spec)}, and plan installs \`${out.name}@${out.spec}\` — a blank half asks npm for something else`);
+  return out;
 }
 
 const lockedVersion = (root, name) => {
+  assert(typeof root === "string" && root.length > 0, `lockedVersion reads ${LOCK} under ${JSON.stringify(root)}, and an empty root would read a lockfile in the process's own directory`);
+  assert(typeof name === "string" && name.length > 0, `lockedVersion looks the package ${JSON.stringify(name)} up under node_modules, and a blank name looks up a row that does not exist`);
   try {
     const lock = JSON.parse(readFileSync(join(root, LOCK), "utf8"));
     return lock?.packages?.[`node_modules/${name}`]?.version ?? null;
@@ -71,6 +77,8 @@ const lockedVersion = (root, name) => {
 };
 
 const savedRange = (root, name) => {
+  assert(typeof root === "string" && root.length > 0, `savedRange reads ${MANIFEST} under ${JSON.stringify(root)}, and an empty root would read a manifest in the process's own directory`);
+  assert(typeof name === "string" && name.length > 0, `savedRange looks the package ${JSON.stringify(name)} up in the manifest's dependencies, and a blank name reads a key that does not exist`);
   try {
     const pkg = JSON.parse(readFileSync(join(root, MANIFEST), "utf8"));
     return pkg?.dependencies?.[name] ?? pkg?.devDependencies?.[name] ?? null;
@@ -78,13 +86,18 @@ const savedRange = (root, name) => {
 };
 
 function requireClean(root) {
+  assert(typeof root === "string" && root.length > 0, `requireClean asks git about ${MANIFEST} and ${LOCK} in ${JSON.stringify(root)}, and an empty root would judge the process's own directory instead of the tree it is about to move`);
   const dirty = spawnSync("git", ["status", "--porcelain", "--", MANIFEST, LOCK], { cwd: root, encoding: "utf8" });
   if (dirty.status !== 0) return "git status failed — refusing to move a pin I cannot prove is clean";
   if (dirty.stdout.trim() !== "") return `${MANIFEST} or ${LOCK} carries uncommitted edits — the apply is reversible only from a clean start`;
-  return null;
+  const why = null;
+  assert(why === null || why.length > 0, `requireClean returned ${JSON.stringify(why)}, and plan prints whatever it returns verbatim as the reason the apply stopped`);
+  return why;
 }
 
 function installPin(root, name, spec, npm) {
+  assert(typeof name === "string" && name.length > 0 && spec.length > 0, `installPin runs \`${npm} install ${name}@${spec} --save-exact\`, and a blank half asks for a package other than the one parseArgs read`);
+  assert(typeof npm === "string" && npm.length > 0, `installPin installs with ${JSON.stringify(npm)}, which is the binary the caller took from --npm or the default; an empty one spawns nothing`);
   const install = spawnSync(npm, ["install", `${name}@${spec}`, "--no-audit", "--no-fund", "--save-exact"], { cwd: root, encoding: "utf8", timeout: 900000 });
   if (install.status !== 0) return { err: `\`${npm} install ${name}@${spec}\` failed (exit ${install.status}) — ${install.stderr.trim() || "see the output above"}; revert with \`${REVERT}\`` };
   const after = lockedVersion(root, name);
@@ -93,6 +106,8 @@ function installPin(root, name, spec, npm) {
 }
 
 function pinJudged(root, name, spec, after) {
+  assert(typeof after === "string" && after.length > 0, `pinJudged compares the lock's ${JSON.stringify(after)} with the spec asked for, and installPin calls it only once the install left a version to judge`);
+  assert(typeof name === "string" && name.length > 0, `pinJudged looks ${JSON.stringify(name)} up in the manifest to check the range it saved, and a blank name reads a key that no dependency holds`);
   if (EXACT_RE.test(spec) && after !== spec) return `asked for the exact version ${spec} but the lock resolved ${after} — refusing to call that applied; revert with \`${REVERT}\``;
   const range = savedRange(root, name);
   if (range && range !== after) return `${MANIFEST} saved the range ${JSON.stringify(range)}, not the exact version ${after} — the pins here are exact; revert with \`${REVERT}\``;
@@ -100,18 +115,20 @@ function pinJudged(root, name, spec, after) {
 }
 
 export function plan({ root, name, spec, npm }) {
+  assert(typeof root === "string" && root.length > 0 && typeof name === "string" && name.length > 0, `plan moves the pin ${JSON.stringify(name)} in the tree at ${JSON.stringify(root)}, which is the pair parseArgs read off the command line`);
+  assert(typeof npm === "string" && npm.length > 0, `plan installs with ${JSON.stringify(npm)} and then judges the move with that binary's test script; an empty one runs neither`);
   const dirty = requireClean(root);
-  if (dirty) return refuse(dirty);
+  if (dirty) { console.error(`${PREFIX}${dirty}`); return 1; }
   const before = lockedVersion(root, name);
-  say(`preconditions checked: clean manifest and lock, npm on PATH`);
+  console.log(`${PREFIX}preconditions checked: clean manifest and lock, npm on PATH`);
   const installed = installPin(root, name, spec, npm);
-  if (installed.err) return refuse(installed.err);
-  say(`installed ${name} ${before ?? "unlisted"} -> ${installed.after} (asked for ${spec})`);
+  if (installed.err) { console.error(`${PREFIX}${installed.err}`); return 1; }
+  console.log(`${PREFIX}installed ${name} ${before ?? "unlisted"} -> ${installed.after} (asked for ${spec})`);
   const judged = pinJudged(root, name, spec, installed.after);
-  if (judged) return refuse(judged);
+  if (judged) { console.error(`${PREFIX}${judged}`); return 1; }
   const suites = spawnSync(npm, ["test"], { cwd: root, stdio: "inherit" });
-  if (suites.status !== 0) return refuse(`the suites are red after the install (exit ${suites.status}) — revert with \`${REVERT}\``);
-  say(`suites green — the move is reversible with \`${REVERT}\`; commit it on a human ticket`);
+  if (suites.status !== 0) { console.error(`${PREFIX}the suites are red after the install (exit ${suites.status}) — revert with \`${REVERT}\``); return 1; }
+  console.log(`${PREFIX}suites green — the move is reversible with \`${REVERT}\`; commit it on a human ticket`);
   return 0;
 }
 
