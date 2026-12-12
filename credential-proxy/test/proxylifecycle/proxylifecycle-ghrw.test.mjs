@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { deriveStoreFromModels, haproxyConfig, loadKeys, startProxyLifecycle, GH_RW_TOKEN_NAME, ghrwClientEnv, ghrwConfig, loadGhRwKeys, repoSlugFromRemote } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { GH_RW_DENIES } from "../../src/proxylifecycle/proxylifecycle-ghrw.mjs";
 import { FIXTURE_MODELS, fakeDockerFor, tarOf, tempDir, writeStoreDir } from "./proxylifecycle-fixture.mjs";
@@ -75,7 +75,19 @@ test("loadGhRwKeys: absent is null; wrong mode, extra names and empty values ref
   writeFileSync(file, `${GH_RW_TOKEN_NAME}= \n`);
   assert.throws(() => loadGhRwKeys(storeDir), /exactly one/);
   writeFileSync(file, `${GH_RW_TOKEN_NAME}=${FAKE_RW}\n`);
-  chmodSync(file, 0o600);
+  try {
+    chmodSync(file, 0o000);
+    assert.throws(() => loadGhRwKeys(storeDir), /could not be opened[\s\S]*chmod 600/);
+  } finally {
+    chmodSync(file, 0o600);
+  }
+  const notADir = join(dir, "a-file-not-a-dir");
+  writeFileSync(notADir, "x");
+  assert.throws(() => loadGhRwKeys(notADir), (e) => {
+    assert.notEqual(e.code, "ENOENT", "a store path that is not a directory is not the absent-file case");
+    assert.doesNotMatch(e.message, /chmod 600/, "and it is not told to chmod a path it cannot open for that reason");
+    return true;
+  });
   assert.deepEqual(loadGhRwKeys(storeDir), RW_KEYS);
 });
 
@@ -146,6 +158,26 @@ test("startProxyLifecycle with githubRw and no github-rw.env: no second sidecar,
   assert.equal(life.githubRw, null);
   assert.equal(docker.calls.filter((c) => c[0] === "create").length, 1);
   await life.teardown();
+});
+
+test("a sidecar directory the filesystem will not release refuses the teardown and says what is inside it", async () => {
+  const dir = tempDir("pl-rw-");
+  const storeDir = storeWithRw(dir);
+  const docker = dockerWithRw(storeDir);
+  const life = await startProxyLifecycle({ storeDir, docker, githubRw: true, noSignalHandlers: true });
+  const configDir = dirname(life.githubRw.caFile);
+  try {
+    chmodSync(configDir, 0o500);
+    const refusal = await life.teardown().then(() => null, (e) => e);
+    assert.ok(refusal instanceof Error, "a directory the removal could not take down refuses the teardown instead of reporting success");
+    assert.match(refusal.message, /rmSync refused it/);
+    assert.ok(refusal.message.includes(configDir), `the refusal names the directory that survived (${configDir})`);
+    assert.match(refusal.message, /its CA material is still inside/);
+    assert.ok(existsSync(configDir), "and the directory it names is the one still standing");
+    assert.ok(docker.calls.some((c) => c[0] === "rm" && c[1] === "-f" && c[2].startsWith("rpi-ghrw-")), "the sidecar holding the read-write token is taken down before the directory it cannot remove");
+  } finally {
+    chmodSync(configDir, 0o700);
+  }
 });
 
 test("internal run network: the read-write sidecar joins bridge and is allowed exactly {run network, bridge}", async () => {

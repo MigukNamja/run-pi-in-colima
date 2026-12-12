@@ -90,9 +90,9 @@ export function bootstrap(opts = {}) {
     process.stdout.write(required.join("\n") + (required.length ? "\n" : ""));
     return { storeDir: ctx.storeDir, printOnly: ctx.printOnly, providers: Object.keys(store.providers), requiredKeys: required };
   }
+  const proxiedModels = proxyModelsDoc(ctx.modelsDoc, store);
   const keys = collectBootstrapKeys(required);
   writeStore(ctx.storeDir, store, keys);
-  const proxiedModels = proxyModelsDoc(ctx.modelsDoc, store);
   writeFileSync(ctx.modelsPath, JSON.stringify(proxiedModels, null, 2) + "\n", { mode: statSync(ctx.modelsPath).mode & 0o777 });
   assert(existsSync(join(ctx.storeDir, "providers.json")), "a written bootstrap leaves the store file behind");
   assert(JSON.parse(readFileSync(ctx.modelsPath, "utf8")).providers !== undefined, "the rewritten models doc still carries its providers");
