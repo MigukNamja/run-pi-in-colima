@@ -21,7 +21,7 @@ export function launchctlLists(dir, labels) {
   writeFileSync(join(dir, "launchctl-list.txt"), labels.map((l) => `-\t0\t${l}`).join("\n") + (labels.length ? "\n" : ""));
 }
 
-export function crontabHas(dir, lines) {
+export function seedCrontab(dir, lines) {
   writeFileSync(join(dir, "crontab.txt"), lines.length ? lines.join("\n") + "\n" : "");
 }
 

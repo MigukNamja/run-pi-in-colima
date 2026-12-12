@@ -1,4 +1,4 @@
-import { appendFileSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { bounded } from "./watchdogproc.mjs";
 
@@ -69,8 +69,16 @@ export function watchdogNote({ evidence, artifactRel = null }) {
 export function appendWatchdogNote({ outboxDir, evidence, artifactRel = null }) {
   if (evidence?.ticket == null) return null;
   const path = join(outboxDir, `${evidence.ticket}.md`);
-  const note = watchdogNote({ evidence, artifactRel });
-  appendFileSync(path, `\n${note}\n`);
+  const fd = openSync(path, "a+");
+  try {
+    const size = fstatSync(fd).size;
+    const last = Buffer.alloc(1);
+    if (size) readSync(fd, last, 0, 1, size - 1);
+    const note = `${watchdogNote({ evidence, artifactRel })}\n`;
+    writeSync(fd, `${!size ? "" : last[0] === 10 ? "\n" : "\n\n"}${note}`);
+  } finally {
+    closeSync(fd);
+  }
   return path;
 }
 

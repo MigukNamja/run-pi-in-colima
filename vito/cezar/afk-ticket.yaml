@@ -33,6 +33,12 @@ nodes:
     command: 'bash "$PWD/vito/cezar/lib/ship.sh" done-check'
     decision: true
 
+  - id: tooldrift
+    name: Refuse a run whose container is older than the pinned manifest - a stale tool, not a code failure
+    type: check
+    command: 'bash "$PWD/vito/cezar/lib/tooldrift.sh"'
+    decision: true
+
   - id: deps
     name: Install
     type: check
@@ -297,7 +303,9 @@ edges:
   - { from: claim.pass, to: alreadydone }
   - { from: claim.fail, to: claimed }
   - { from: alreadydone.pass, to: landed }
-  - { from: alreadydone.fail, to: deps }
+  - { from: alreadydone.fail, to: tooldrift }
+  - { from: tooldrift.pass, to: deps }
+  - { from: tooldrift.fail, to: environment }
   - { from: deps.pass, to: baseline }
   - { from: ticket.fail, to: abandoned }
   - { from: deps.fail, to: abandoned }

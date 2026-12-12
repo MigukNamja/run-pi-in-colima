@@ -14,7 +14,7 @@ const TSX = join(ROOT, "node_modules", ".bin", "tsx");
 
 const extract = (src) => {
   const m = src.match(/const TMUX_SOCKET_ARGS[\s\S]*?delete process\.env\.TUI_ATTACH;/);
-  if (!m) throw new Error("#236 attach-probe block not found (probe + note + scrub)");
+  if (!m) throw new Error(`#236 attach-probe block not found (probe + note + scrub) — re-derive this match against tui.mts.tpl, whose shape moved`);
   return m[0];
 };
 

@@ -9,7 +9,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
 export const extractBlock = (src) => {
   const m = src.match(/const TMUX_WRAP_SH = \[[\s\S]*?\]\.join\("\\n"\);/);
-  if (!m) throw new Error("TMUX_WRAP_SH block not found");
+  if (!m) throw new Error(`TMUX_WRAP_SH block not found — re-derive this match against tui-run/src/tui.mts.tpl, whose shape moved`);
   return m[0];
 };
 

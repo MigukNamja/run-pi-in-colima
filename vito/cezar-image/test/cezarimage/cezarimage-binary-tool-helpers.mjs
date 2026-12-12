@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { scratchDir } from "../../../../harness/lib/tmpsweep.mjs";
@@ -18,7 +18,10 @@ function stub(dir, name, body) {
   writeFileSync(file, `#!/bin/sh\n${body}\n`);
   chmodSync(file, 0o755);
   const mode = statSync(file).mode & 0o111;
-  if (mode === 0) throw new Error(`${name} is not executable, so PATH lookups would run the host tool`);
+  if (mode === 0) {
+    rmSync(file, { force: true });
+    throw new Error(`${name} is not executable, so PATH lookups would run the host tool`);
+  }
 }
 
 const CURL = [
@@ -54,7 +57,10 @@ function sysBin(base) {
   }
   const missing = REQUIRED.filter((name) => !existsSync(join(dir, name)));
   if (!HASHERS.some((name) => existsSync(join(dir, name)))) missing.push(HASHERS.join(" or "));
-  if (missing.length) throw new Error(`${missing.join(", ")} did not resolve on this host, so the fixture would run the install without the tools it calls`);
+  if (missing.length) {
+    rmSync(dir, { recursive: true, force: true });
+    throw new Error(`${missing.join(", ")} did not resolve on this host, so the fixture would run the install without the tools it calls`);
+  }
   return dir;
 }
 
@@ -91,7 +97,7 @@ export function runTools(fx, step = "install") {
     encoding: "utf8",
     env: { ...clean, PATH: `${fx.bin}:${fx.bindir}:${fx.sys}`, CEZAR_BIN_DIR: fx.bindir, HOME: fx.base, ...fx.env },
   });
-  if (r.status === null) throw new Error("the tool run died on a signal, so its output cannot be trusted");
+  if (r.status === null) throw new Error(`the "${step}" run died on signal ${r.signal}, so its output cannot be trusted: rerun the step alone, and when the host kills it again free memory before trusting any result`);
   return { status: r.status, out: r.stdout ?? "", err: r.stderr ?? "" };
 }
 
