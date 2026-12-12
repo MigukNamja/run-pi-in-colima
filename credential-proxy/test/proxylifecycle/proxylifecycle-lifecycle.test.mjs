@@ -239,6 +239,7 @@ for (const row of HANGUP_ROWS) {
       assert.ok(calls.some((c) => c[0] === "network" && c[1] === "rm"), "hangup: the run network removal is attempted even when an earlier removal threw into a dead stderr");
       assert.ok(!existsSync(meta.configDir), "hangup: the run config dir is removed");
     } finally {
+      child.kill("SIGKILL");
       f.dispose();
     }
   });
