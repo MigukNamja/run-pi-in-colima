@@ -131,9 +131,9 @@ async function closeUmbrella({ gh, root, state, issue, n, children, errOut }) {
 async function handOffUmbrella({ gh, state, issue, n, children, problems, errOut }) {
   const num = String(n);
   const body = handOffBody("The AFK pick found this umbrella ticket with every child closed, but did not close it", children, problems);
-  await gh(["issue", "comment", num, "--body", body]);
   await gh(["issue", "edit", num, "--add-label", "ready-for-human", "--remove-label", "ready-for-agent"]);
   if ((issue.labels ?? []).some((l) => (l.name ?? l) === UMBRELLA_LABEL)) await gh(["issue", "edit", num, "--remove-label", UMBRELLA_LABEL]);
+  await gh(["issue", "comment", num, "--body", body]);
   settledAtPick({ state, errOut, n, title: issue.title, glyph: "⏸", detail: `relabeled ready-for-human (${problems.join("; ")})` });
   errOut.write(`AFK queue: umbrella #${n} — children ${numbers(children)} closed but ${problems.join("; ")} — relabeled ready-for-human, not closed.\n`);
 }
@@ -164,7 +164,7 @@ export async function settleUmbrella({ gh, root, state, summary, errOut, issue }
     if (outcome === "skip") summary.skipped++;
     return outcome;
   } catch (e) {
-    errOut.write(`AFK queue: umbrella check for #${issue.number} failed (${e?.message ?? e}) — tracker unreadable, nothing changed, skipped this pick.\n`);
+    errOut.write(`AFK queue: umbrella check for #${issue.number} failed (${e?.message ?? e}) — the settle stopped partway, so the ticket may carry some of its labels or its note; check it before the next pick.\n`);
     seen.set(issue.number, "skip");
     return "skip";
   }
