@@ -109,7 +109,7 @@ test("a bad image never reaches the export or the proxy", async () => {
 
 test("a failure at start still removes the container, the publish network and the proxy", async () => {
   const r = rig({ failOn: "start" });
-  await assert.rejects(r.run(), /boom/);
+  await assert.rejects(r.run(), /docker start cid failed/);
   assert.ok(r.calls.some((a) => a[0] === "rm"));
   assert.ok(r.calls.some((a) => a[0] === "network" && a[1] === "rm"));
   assert.equal(r.order.at(-1), "proxy-down");
@@ -152,7 +152,7 @@ test("a publish container that dies on a stale image refuses the launch and name
 
 test("a failing network connect removes the cockpit, the publish container and the network", async () => {
   const r = rig({ failOnConnect: true });
-  await assert.rejects(r.run(), /connect-boom/);
+  await assert.rejects(r.run(), /docker network connect .* failed/);
   assert.ok(r.calls.some((a) => a[0] === "rm" && a.includes("cid")));
   assert.ok(r.calls.some((a) => a[0] === "rm" && a.includes("vito-cezar-pub-r1")));
   assert.ok(r.calls.some((a) => a[0] === "network" && a[1] === "rm"));
@@ -168,7 +168,7 @@ test("a host bare request never touches docker", async () => {
 
 test("a cockpit that stops before attach reports its own last log lines", async () => {
   const r = rig({ failOn: "attach" });
-  await assert.rejects(r.run(), /the cockpit vito-cezar-r1 stopped: boom/);
+  await assert.rejects(r.run(), /the cockpit vito-cezar-r1 stopped: docker attach cid failed/);
   assert.ok(r.order.includes("logs"));
 });
 
