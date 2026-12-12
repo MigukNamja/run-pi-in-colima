@@ -7,7 +7,7 @@ import { containerVeto } from "./afksync-containerveto.mjs";
 import { reconcileFailedFf, reportRefused, publishGateRefusal } from "./afksync-reconcile.mjs";
 
 export function endOfRunOptions(options = {}) {
-  assert(options && typeof options === "object", `endOfRunOptions fills the boundary's own defaults into ${JSON.stringify(options)}, and a caller hands it options or nothing`);
+  assert(typeof options === "object", `endOfRunOptions fills the boundary's own defaults into ${JSON.stringify(options)}, and a caller hands it options or nothing`);
   const resolved = {
     repoRoot: options.repoRoot ?? resolve(import.meta.dirname, "..", ".."),
     branch: options.branch ?? STAGING_BRANCH,

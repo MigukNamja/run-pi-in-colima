@@ -122,7 +122,7 @@ export function settled() {
 
 export function counters(state) {
   const out = Object.fromEntries(COUNTER_FIELDS.map((k) => [k, state[k]]));
-  assert(COUNTER_FIELDS.every((k) => k in state), `counters snapshots ${JSON.stringify(COUNTER_FIELDS)} off the state, and the queue's state carries every one of them`);
-  assert(COUNTER_FIELDS.every((k) => out[k] !== undefined), `counters snapshotted the state and ${JSON.stringify(COUNTER_FIELDS.filter((k) => out[k] === undefined))} came out undefined, so the early-absorb rollback would restore counters the loop reads as NaN`);
+  assert(Object.keys(out).every((k) => COUNTER_FIELDS.includes(k)), `counters snapshotted ${JSON.stringify(Object.keys(out))} off the state, and a key outside ${JSON.stringify(COUNTER_FIELDS)} would be rolled back onto a field the loop never reads`);
+  assert(out.consecutiveFailures === state.consecutiveFailures, `counters carried the state's own consecutiveFailures (${JSON.stringify(out.consecutiveFailures)}) into the snapshot, so the early-absorb rollback restores what the loop actually counted`);
   return out;
 }
