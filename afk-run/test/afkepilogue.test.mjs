@@ -104,3 +104,21 @@ test("#693: a dirty worktree at run end gets a structured stash and the exit cod
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("#1873: a worktree whose stash git refuses says so, and never claims the edits were stashed", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "epilogue-"));
+  git(dir, "init", "-q", "-b", "main");
+  writeFileSync(join(dir, "f"), "stray");
+  git(dir, "add", "f");
+  try {
+    const errOut = sink();
+    const code = await runEpilogue({ gh: async () => {}, root: dir, refusal: null, exitCode: 0, out: sink(), errOut, session: "s1" });
+    assert.equal(code, 0);
+    assert.match(errOut.text, /stashing the tracked edits left in \S+ failed/);
+    assert.match(errOut.text, /stash or commit them by hand/);
+    assert.doesNotMatch(errOut.text, /stashed tracked edits/);
+    assert.equal(git(dir, "status", "--porcelain", "--untracked-files=no").trim(), "A  f");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
