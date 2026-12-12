@@ -1,0 +1,29 @@
+{
+  "patterns": [
+    {
+      "rule": "constant-truth-assertion",
+      "pattern": "\\b(?:console\\.)?assert(?:\\.ok)?\\(\\s*(?:true|1|!0|\\{\\s*\\}|\\[\\s*\\])\\s*[,)]",
+      "why": "an assertion whose subject is a literal truthy value can never fail, so this line is noise where a check belongs. Assert the condition the code under test could break"
+    },
+    {
+      "rule": "tautological-subject-assertion",
+      "pattern": "\\b(?:console\\.)?assert(?:\\.ok)?\\(\\s*(-?\\d+|true|false|[A-Za-z_$][A-Za-z0-9_$]*)\\s*(?:===|==)\\s*\\1\\s*[,)]",
+      "why": "an assertion whose subject compares a value with itself holds by construction. Assert the property the value must have instead"
+    },
+    {
+      "rule": "constant-arithmetic-assertion",
+      "pattern": "\\b(?:console\\.)?assert(?:\\.ok)?\\(\\s*-?\\d+(?:\\s*[+*/%-]\\s*-?\\d+)+\\s*(?:===|==)\\s*-?\\d+(?:\\s*[+*/%-]\\s*-?\\d+)*\\s*[,)]",
+      "why": "an assertion whose subject is arithmetic between numeric literals is true before the code under test runs. Assert the value the code produced instead"
+    },
+    {
+      "rule": "constant-operand-assertion",
+      "pattern": "\\bassert\\.(?:equal|strictEqual|notEqual|notStrictEqual|deepEqual|deepStrictEqual)\\(\\s*(?:-?\\d+|true|false)\\s*,\\s*(?:-?\\d+|true|false)\\s*[,)]",
+      "why": "an assertion comparing two literals reports a difference between two constants and never between the code under test and its caller's expectation. Compare the code's result against a value the code produced"
+    },
+    {
+      "rule": "self-operand-assertion",
+      "pattern": "\\bassert\\.(?:equal|strictEqual|notEqual|notStrictEqual|deepEqual|deepStrictEqual)\\(\\s*([A-Za-z_$][A-Za-z0-9_$]*)\\s*,\\s*\\1\\s*[,)]",
+      "why": "an assertion whose two operands are the same expression holds by construction. Assert the property the value must have instead"
+    }
+  ]
+}

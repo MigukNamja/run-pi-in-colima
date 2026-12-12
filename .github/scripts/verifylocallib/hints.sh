@@ -21,6 +21,7 @@ hint_extra() {
     complexity) printf '%s\n' "INFRA ERROR in the echelon gate — no merge-base for VERIFY_BASE; fetch the base ref (an environment fault: it spends no iteration)" ;;
     agentsbudget) printf '%s\n' "install node (the AGENTS.md budget gate's runtime)" ;;
     docscope) printf '%s\n' "install node (the inventory gate's runtime)" ;;
+    padding) printf '%s\n' "install node (the padding floor's runtime)" ;;
     prefixgroup) printf '%s\n' "install python3 (the prefix scan is python3 and its standard library only)" ;;
     *) printf '%s\n' "the step's tool is missing" ;;
   esac
