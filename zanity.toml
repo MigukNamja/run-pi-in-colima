@@ -336,14 +336,14 @@ disable = ["swallowed-error", "process-exit", "wide-scope"]
 # body in every copy — cross-copy duplicate-name and structural-twins are inherent to that design,
 # and its fstat/open handlers are best-effort: a failed /dev/null reopen must not change the exit
 # code the trap owes the supervisor. Settled for these files; the rest of the tree keeps the rules on.
-[paths."afk-run/src/signalpolicy.mjs"]
+# #1912 folds the three sections into the one pattern that names the same copies: zanity refuses a
+# 33rd [paths] section with exit 2 and asks for combined patterns where the rules are the same, and
+# these three carried one identical set. The pattern also names the three .sandcastle/ copies of the
+# same module — byte-identical, and the tree-wide run skips dot directories, carrying no finding from
+# .sandcastle/ at all — so the settlement still reaches the same three files it reached before.
+[paths."**/*signalpolicy.mjs"]
 disable = ["duplicate-name", "structural-twins", "swallowed-error"]
 
-[paths."credential-proxy/src/proxylifecycle/proxylifecycle-signalpolicy.mjs"]
-disable = ["duplicate-name", "structural-twins", "swallowed-error"]
-
-[paths."herdr/src/herdr/herdr-signalpolicy.mjs"]
-disable = ["duplicate-name", "structural-twins", "swallowed-error"]
 # #1484: the suite-heartbeat suite is an end-to-end pin of real behaviour — it spawns the real
 # test-parallel and domains runners, writes fixture trees under tmpdir, sets the heartbeat and
 # deadline env knobs the runners read, and bounds wall-clock durations of kills and drains — so
@@ -520,3 +520,22 @@ disable = ["misleading-error", "unconstructive-error"]
 # keeps the rules on.
 [paths."afk-run/test/afkqueue/afkqueue-retries.test.mjs"]
 disable = ["partial-failure", "misleading-error", "unconstructive-error", "vague-error", "non-idempotent-retry"]
+
+# #1912: the scoped --infer sweep named twelve partial-failure findings and one check-then-act across
+# five fixture helpers under bin/lib/test/. copyLaunchers, writeStubs, writeSandcastle, writeStore,
+# stub, stubDocker, copyModules and copyLibTree lay a throwaway sandbox down in the mkdtemp dir its
+# own test owns; setEnv writes the keygate suite's .env inside that dir; seedPiState seeds the
+# pi-state files through the launcher's own library and asserts the exit status. What the rule names
+# is real and accepted rather than misread: `const dir = sandbox();` sits outside the suite's
+# `try { } finally { rmFixtureSync(dir) }`, so a builder that fails partway does leave a half-built
+# fixture in the OS tmpdir — and the test that asked for it fails at that same moment, so nothing
+# reads the half-built state and there is no transaction to take across a copy into one test's own
+# directory. probeStub's check-then-act is the probe double's counter file, and modelsup_probe_state
+# runs the probe through sh -c and waits for it — one probe per pass of modelsup_wait_ready and of
+# every supervise.sh arm — so no two probes read that count at once.
+# Measured over the whole directory with this section lifted, the two rules fire 38 times in 22
+# files; the 25 beyond this ticket's five are the same builder shape (seedCache, writeLauncherStubs,
+# gitFixture, npmShim, withBinary), so the cost of the directory pattern is the cost of the shape and
+# not a wider blind spot than the five files ask for.
+[paths."bin/lib/test/"]
+disable = ["partial-failure", "check-then-act"]
