@@ -75,20 +75,20 @@ function assertLogDirShared({ docker, container, runId, logDir }) {
 export function startProxy({ docker, runId, image, command, caDir, logDir, grants, npm = false, addHosts = [], embed = null, systemOne = null, now = Date.now() }) {
   assertRouteTarget("embed", embed, parseEmbedTarget);
   assertRouteTarget("systemone", systemOne, parseSystemOneTarget);
-  if (!Array.isArray(command) || command.length === 0) throw new VitoProxyError("no proxy command");
-  if (grants.length === 0) throw new VitoProxyError("no granted secrets");
+  if (!Array.isArray(command) || command.length === 0) throw new VitoProxyError("no proxy command — pass the argv the container runs, for example node /app/server.mjs");
+  if (grants.length === 0) throw new VitoProxyError("no granted secrets — pass the grants resolved for this run, since a proxy with none injects nothing");
   const { network, container } = names(runId);
-  docker(["network", "create", "--internal", ...labels(now), network]);
-  docker(runArgs({ runId, image, command, caDir, logDir, now, npm, addHosts, embed, systemOne }));
-  docker(["network", "connect", "--alias", NETWORK_ALIAS, network, container]);
   try {
+    docker(["network", "create", "--internal", ...labels(now), network]);
+    docker(runArgs({ runId, image, command, caDir, logDir, now, npm, addHosts, embed, systemOne }));
+    docker(["network", "connect", "--alias", NETWORK_ALIAS, network, container]);
     assertLogDirShared({ docker, container, runId, logDir });
+    const write = `umask 077 && cat > ${HANDOFF_FILE}.tmp && mv ${HANDOFF_FILE}.tmp ${HANDOFF_FILE}`;
+    docker(["exec", "-i", container, "sh", "-c", write], { input: renderHandoff(grants) });
   } catch (e) {
     stopProxy({ docker, runId });
     throw e;
   }
-  const write = `umask 077 && cat > ${HANDOFF_FILE}.tmp && mv ${HANDOFF_FILE}.tmp ${HANDOFF_FILE}`;
-  docker(["exec", "-i", container, "sh", "-c", write], { input: renderHandoff(grants) });
   return { network, container, npmRoute: npm ? { env: npmClientEnv(`${CA_DIR}/ca.crt`) } : null, embedRoute: embed ? { forward: `${NETWORK_ALIAS}:${EMBED_PORT}`, path: EMBED_PATH } : null, systemOneRoute: systemOne ? { forward: `${NETWORK_ALIAS}:${SYSTEMONE_PORT}`, path: SYSTEMONE_PATH } : null };
 }
 
