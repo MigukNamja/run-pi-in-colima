@@ -44,8 +44,8 @@ async function closeParent({ gh, root, parent, children, log }) {
 }
 
 async function handOff({ gh, parent, verdict, log }) {
-  await gh(["issue", "comment", String(parent), "--body", handOffBody("A child closed and every child is now closed, but the umbrella was not closed", verdict.children, verdict.problems, "Labeled `ready-for-human`; the `umbrella` label stays, so the next child change or landing re-checks it.")]);
   await gh(["issue", "edit", String(parent), "--add-label", "ready-for-human"]);
+  await gh(["issue", "comment", String(parent), "--body", handOffBody("A child closed and every child is now closed, but the umbrella was not closed", verdict.children, verdict.problems, "Labeled `ready-for-human`; the `umbrella` label stays, so the next child change or landing re-checks it.")]);
   log(`umbrella #${parent} not closed (${verdict.problems.join("; ")}) — labeled ready-for-human`);
 }
 

@@ -26,7 +26,14 @@ function repo() {
   writeFileSync(join(dir, ".prefixgroup-baseline.json"), JSON.stringify({ entries: [] }));
   mkdirSync(join(dir, "svc", "src"), { recursive: true });
   for (let i = 0; i < 4; i++) writeFileSync(join(dir, "svc", "src", `grp-f${i}.mjs`), "");
-  for (const a of [["init", "-q", "-b", "main"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base"]]) sh(dir, "git", a);
+  for (const [step, args] of [
+    ["init", ["init", "-q", "-b", "main"]],
+    ["add", ["add", "-A"]],
+    ["commit", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base"]],
+  ]) {
+    const seeded = sh(dir, "git", args);
+    assert.equal(seeded.status, 0, `git ${step} failed to seed the fixture: ${seeded.stderr || seeded.error}`);
+  }
   return dir;
 }
 
@@ -68,13 +75,16 @@ test("#843: a 5th same-prefix file fails with the move line and fix command, and
 const defaultRun = (dir) => sh(dir, "bash", ["-c", "source .github/scripts/verifylocallib/prefixgroup.sh; ALL=0; ONLY=(); BASE=main; HEAD_REF=HEAD; LOG=$(mktemp); step_prefixgroup"]);
 
 function branch(dir, files) {
-  sh(dir, "git", ["checkout", "-qB", "work"]);
+  const cut = sh(dir, "git", ["checkout", "-qB", "work"]);
+  assert.equal(cut.status, 0, `git checkout failed: ${cut.stderr || cut.error}`);
   for (const f of files) {
     mkdirSync(join(dir, f, ".."), { recursive: true });
     writeFileSync(join(dir, f), "");
   }
-  sh(dir, "git", ["add", "-A"]);
-  sh(dir, "git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "work"]);
+  const staged = sh(dir, "git", ["add", "-A"]);
+  assert.equal(staged.status, 0, `git add failed: ${staged.stderr || staged.error}`);
+  const recorded = sh(dir, "git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "work"]);
+  assert.equal(recorded.status, 0, `git commit failed: ${recorded.stderr || recorded.error}`);
 }
 
 test("#843: the default run judges only the folders the diff touches", () => {

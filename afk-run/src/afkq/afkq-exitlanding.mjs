@@ -66,13 +66,13 @@ export function humanOnlyConflict(root) {
 }
 
 function refusalDetail({ rungs, tips, final }) {
-  assert(Array.isArray(rungs) && Array.isArray(tips), `the refusal detail walks ${typeof rungs} of rungs over ${typeof tips} of tips`);
+  assert(Array.isArray(rungs) && Array.isArray(tips), `the refusal detail walks ${typeof rungs} of rungs over ${typeof tips} of tips; pass the two lists the landing collected`);
+  assert(typeof final === "object" && final !== null, `the refusal detail names the last refusal, which arrived as ${JSON.stringify(final)}; pass the refusal the landing ended on, never nothing`);
   const detail = [
     `exit landing walked ${rungs.length} rung${rungs.length === 1 ? "" : "s"}; main tips seen: ${tips.join(" → ")}.`,
     ...rungs.map((r, i) => `${i + 1}. ${r}`),
     `last refusal: ${final.detail ?? final.kind}`,
   ].join("\n");
-  assert(detail.length > 0, `the refusal detail names ${rungs.length} rung${rungs.length === 1 ? "" : "s"} over ${tips.length} tip${tips.length === 1 ? "" : "s"}`);
   return detail;
 }
 
