@@ -11,14 +11,14 @@ export const cacheRoot = (home = homedir()) => {
 };
 export const proxyTlsDir = (home) => {
   const dir = join(cacheRoot(home), "proxy-tls");
-  assert(dir.startsWith(cacheRoot(home)), "the proxy TLS dir stays under the cache root");
-  assert(dir.endsWith("proxy-tls"), "the proxy TLS dir keeps its proxy-tls segment");
+  assert(dir.startsWith(cacheRoot(home)), `the proxy TLS dir stays under the cache root (got ${dir}, under home ${home}) — pass a home directory to proxyTlsDir, or none for the running user's`);
+  assert(dir.endsWith("proxy-tls"), "the proxy TLS dir keeps its proxy-tls segment — the sidecar's CA material is created under it; the segment is set in proxyTlsDir, not at a call site");
   return dir;
 };
 export const egressLogDir = (home) => {
   const dir = join(cacheRoot(home), "logs", "egress");
-  assert(dir.startsWith(cacheRoot(home)), "the egress log dir stays under the cache root");
-  assert(dir.endsWith(join("logs", "egress")), "the egress log dir keeps its logs/egress segments");
+  assert(dir.startsWith(cacheRoot(home)), `the egress log dir stays under the cache root (got ${dir}, under home ${home}) — pass a home directory to egressLogDir, or none for the running user's`);
+  assert(dir.endsWith(join("logs", "egress")), "the egress log dir keeps its logs/egress segments — the egress sidecar bind-mounts it; the segments are set in egressLogDir, not at a call site");
   return dir;
 };
 
@@ -52,7 +52,7 @@ export function resolveStoreDir(explicit) {
 }
 
 function isQuotedEnvValue(value) {
-  assert(typeof value === "string", "the env candidate arrives as a string");
+  assert(typeof value === "string", "the env candidate arrives as a string — unquoteEnvValue passes it the trimmed right-hand side of a KEY=VALUE line");
   if (value.length < 2) return false;
   const first = value[0];
   const quoted = (first === '"' || first === "'") && first === value[value.length - 1];
@@ -61,15 +61,15 @@ function isQuotedEnvValue(value) {
 }
 
 function unquoteEnvValue(value) {
-  assert(typeof value === "string", "the env value candidate arrives as a string");
+  assert(typeof value === "string", "the env value candidate arrives as a string — parseEnvLine passes it the trimmed right-hand side of a KEY=VALUE line");
   const unquoted = isQuotedEnvValue(value) ? value.slice(1, -1) : value;
-  assert(!isQuotedEnvValue(value) || unquoted === value.slice(1, -1), "a quoted env value loses exactly its wrapping quotes");
-  assert(isQuotedEnvValue(value) || unquoted === value, "an unquoted env value passes through untouched");
+  assert(!isQuotedEnvValue(value) || unquoted === value.slice(1, -1), `a quoted env value loses exactly its wrapping quotes (got ${JSON.stringify(value)}, stripped to ${JSON.stringify(unquoted)}) — pass the value with its quotes still on, stripping them is this function's job`);
+  assert(isQuotedEnvValue(value) || unquoted === value, `an unquoted env value passes through untouched (got ${JSON.stringify(value)}, returned ${JSON.stringify(unquoted)}) — a value with no matching quotes around it comes back as it went in, so re-read the env file's line`);
   return unquoted;
 }
 
 function parseEnvLine(line) {
-  assert(typeof line === "string", "the config line arrives as a string");
+  assert(typeof line === "string", "the config line arrives as a string — parseEnvText passes it one trimmed line of the env file's text");
   const eq = line.indexOf("=");
   if (eq <= 0) return null;
   const key = line.slice(0, eq).trim();
@@ -87,8 +87,8 @@ export function parseEnvText(text) {
     const entry = parseEnvLine(line);
     if (entry) out[entry.key] = entry.value;
   }
-  assert(Object.keys(out).every((k) => k.length > 0), "no parsed env key is empty");
-  assert(Object.keys(out).every((k) => !k.startsWith("#")), "no parsed env key survives from a comment line");
+  assert(Object.keys(out).every((k) => k.length > 0), "no parsed env key is empty — every line parseEnvText kept carried text before its equals sign, so re-read the env file's text");
+  assert(Object.keys(out).every((k) => !k.startsWith("#")), "no parsed env key survives from a comment line — a line whose first character is # is skipped before parsing, so check that skip if one lands here");
   return out;
 }
 
@@ -101,19 +101,19 @@ export function isLocalUpstream(upstreamUrl) {
   }
   const named = LOCAL_HOSTNAMES.has(host);
   const privateRange = /^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) || /^169\.254\./.test(host);
-  assert(!(named && privateRange), "a host is never both a named loopback host and a private-range address");
-  assert(!privateRange || /^\d+\.\d+\.\d+\.\d+$/.test(host), "a private-range verdict only comes from a dotted-quad host");
+  assert(!(named && privateRange), `a host is never both a named loopback host and a private-range address (named=${named}, privateRange=${privateRange}, host '${host}') — the two lists are disjoint as written, so if this fires LOCAL_HOSTNAMES or the range regexes above changed`);
+  assert(!privateRange || /^\d+\.\d+\.\d+\.\d+$/.test(host), `a private-range verdict only comes from a dotted-quad host (privateRange=${privateRange}, host '${host}') — the range test reads the hostname this function parsed, so check the range regexes above if it fires`);
   return named || privateRange;
 }
 
 export function assignPorts(providerNames, portBase = DEFAULT_PORT_BASE) {
-  assert(Array.isArray(providerNames), "the port assignment walks the provider names as an array");
+  assert(Array.isArray(providerNames), `the port assignment walks the provider names as an array (got ${typeof providerNames}: ${JSON.stringify(providerNames)}) — pass Object.keys(providers), the shape deriveStoreFromModels passes`);
   const sorted = [...providerNames].sort();
   const ports = {};
   sorted.forEach((name, i) => {
     ports[name] = portBase + i;
   });
-  assert(Object.keys(ports).length === new Set(providerNames).size, "every provider gets exactly one port");
+  assert(Object.keys(ports).length === new Set(providerNames).size, `every provider gets exactly one port (provider names ${JSON.stringify(providerNames)}) — pass each provider name once, or the ports map holds fewer entries than the store declares providers`);
   return ports;
 }
 

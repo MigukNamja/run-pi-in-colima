@@ -18,15 +18,15 @@ function parseStoreJson(file) {
 
 function hasProvidersObject(doc) {
   const verdict = doc !== null && typeof doc === "object" && doc.providers !== null && typeof doc.providers === "object";
-  assert(!verdict || (doc !== null && typeof doc === "object"), `a true providers verdict rests on an object document (got ${JSON.stringify(doc)})`);
-  assert(!verdict || (doc.providers !== null && typeof doc.providers === "object"), `a true providers verdict rests on a non-null providers object (got ${JSON.stringify(doc?.providers)})`);
+  assert(!verdict || (doc !== null && typeof doc === "object"), `a true providers verdict rests on an object document (got ${JSON.stringify(doc)}) — the document is what parseStoreJson read from providers.json, so re-derive the store with bin/migrate-proxy-stage1.sh if it is not one`);
+  assert(!verdict || (doc.providers !== null && typeof doc.providers === "object"), `a true providers verdict rests on a non-null providers object (got ${JSON.stringify(doc?.providers)}) — providers.json must declare a providers object; re-derive the store with bin/migrate-proxy-stage1.sh if it does not`);
   return verdict;
 }
 
 function isVersion1StoreDoc(doc) {
   const verdict = hasProvidersObject(doc) && doc.version === 1;
-  assert(!verdict || doc.version === 1, `a true version verdict rests on version 1 (got ${JSON.stringify(doc?.version)})`);
-  assert(!verdict || hasProvidersObject(doc), `a true version verdict rests on a providers object (got ${JSON.stringify(doc?.providers)})`);
+  assert(!verdict || doc.version === 1, `a true version verdict rests on version 1 (got ${JSON.stringify(doc?.version)}) — the store doc carries version, image, portBase and providers, and version must be exactly 1; re-derive the store with bin/migrate-proxy-stage1.sh if it is not`);
+  assert(!verdict || hasProvidersObject(doc), `a true version verdict rests on a providers object (got ${JSON.stringify(doc?.providers)}) — providers.json must declare a providers object; re-derive the store with bin/migrate-proxy-stage1.sh if it does not`);
   return verdict;
 }
 
