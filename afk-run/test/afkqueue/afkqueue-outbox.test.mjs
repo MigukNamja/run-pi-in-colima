@@ -5,8 +5,11 @@ import { renderedEntryPath } from "../../../harness/lib/renderedentry.mjs";
 import { queueSource } from "./queuesource.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { postAgentNote } from "../../src/afkq/afkq-gh.mjs";
+import { clearOutboxFor } from "../../src/afkq/afkq-session.mjs";
 import {
   buildTicketPrompt, ROOT, fixture, writeNote,
   noteAt, fakeGh, fakeRun, runQ,
@@ -75,6 +78,46 @@ test("#356 outbox: no note means no comment, and a gh failure keeps the note for
     assert.equal(readFileSync(noteAt(h, 261), "utf8"), "the evidence", "a failed post leaves the note in place — the evidence is never silently dropped");
   } finally {
     h.cleanup();
+  }
+});
+
+test("#1876 outbox: a note that posts but cannot be removed reports the removal, not the post", { skip: process.getuid?.() === 0 ? "permission bits do not deny root an unlink" : false }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "afkq-outbox-"));
+  const lines = [];
+  const comments = [];
+  const gh = async (args) => {
+    comments.push(args);
+    return "";
+  };
+  const errOut = { write: (s) => lines.push(s) };
+  const post = () => postAgentNote({ gh, outboxDir: dir, number: 262, errOut });
+  writeFileSync(join(dir, "262.md"), "the evidence");
+
+  let posted;
+  chmodSync(dir, 0o555);
+  try {
+    posted = await post();
+  } finally {
+    chmodSync(dir, 0o755);
+  }
+  try {
+    assert.equal(posted, true, "the note reached the tracker, so the caller hears that it posted");
+    assert.equal(comments.length, 1);
+    assert.match(lines.join(""), /the agent's note for #262 posted but could not be removed from .*262\.md/);
+    assert.doesNotMatch(lines.join(""), /posting the agent's note for #262 failed/, "a failed removal is never reported as a failed post");
+    assert.match(lines.join(""), /the ticket can carry the note twice/, "and names the duplicate a later guard in the same run can post");
+
+    lines.length = 0;
+    assert.equal(await post(), true, "no clear happened between the two posts, so the leftover posts again");
+    assert.equal(comments.length, 2, "the duplicate the warning names is real — guardRun posts, then blockedSkip posts the same note");
+
+    lines.length = 0;
+    clearOutboxFor({ mode: "ticket", pick: { issue: { number: 262 } } }, dir);
+    assert.equal(existsSync(join(dir, "262.md")), false, "a later pick clears the leftover before its session runs");
+    assert.equal(await post(), false);
+    assert.equal(comments.length, 2, "so across picks the leftover adds no comment of its own");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

@@ -72,8 +72,13 @@ export async function handleBaselineOverrun({ path, gh, record, targetSecs, errO
       const number = Number(String(created).match(/issues\/(\d+)/)?.[1]);
       errOut.write(`AFK queue: filed the baseline-overrun issue ${Number.isFinite(number) ? `#${number}` : "(number unresolved)"} — two consecutive baselines over the 5-minute target.\n`);
     }
-    writeRecordFile(path, { streak: 0, overruns: [] });
   } catch (e) {
     errOut.write(`AFK queue: the baseline-overrun issue could not be filed (${e?.message ?? e}) — the streak is kept and retries on the next over-target baseline.\n`);
+    return;
+  }
+  try {
+    writeRecordFile(path, { streak: 0, overruns: [] });
+  } catch (e) {
+    errOut.write(`AFK queue: the baseline-overrun issue is on the tracker, but the streak could not be cleared at ${path} (${e?.message ?? e}) — it stays at ${rec.streak} and the next over-target baseline adds another note to the same issue.\n`);
   }
 }
