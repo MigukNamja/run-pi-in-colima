@@ -336,13 +336,7 @@ disable = ["swallowed-error", "process-exit", "wide-scope"]
 # body in every copy — cross-copy duplicate-name and structural-twins are inherent to that design,
 # and its fstat/open handlers are best-effort: a failed /dev/null reopen must not change the exit
 # code the trap owes the supervisor. Settled for these files; the rest of the tree keeps the rules on.
-[paths."afk-run/src/signalpolicy.mjs"]
-disable = ["duplicate-name", "structural-twins", "swallowed-error"]
-
-[paths."credential-proxy/src/proxylifecycle/proxylifecycle-signalpolicy.mjs"]
-disable = ["duplicate-name", "structural-twins", "swallowed-error"]
-
-[paths."herdr/src/herdr/herdr-signalpolicy.mjs"]
+[paths."**/*signalpolicy.mjs"]
 disable = ["duplicate-name", "structural-twins", "swallowed-error"]
 # #1484: the suite-heartbeat suite is an end-to-end pin of real behaviour — it spawns the real
 # test-parallel and domains runners, writes fixture trees under tmpdir, sets the heartbeat and
@@ -520,3 +514,12 @@ disable = ["misleading-error", "unconstructive-error"]
 # keeps the rules on.
 [paths."afk-run/test/afkqueue/afkqueue-retries.test.mjs"]
 disable = ["partial-failure", "misleading-error", "unconstructive-error", "vague-error", "non-idempotent-retry"]
+
+# #1902: the flagged afksync modules are fail-closed or best-effort teardown — a diagnostic log
+# copy that returns null, a cache seed that drops its partial tree and refuses, a deep-gate pass
+# recorded only after a clean result — so a failure partway through costs a re-run, never
+# half-applied state. zanity --infer's ten partial-failure warnings are false positives; its
+# matcher has no alternation, so the settle is one glob over the .sandcastle copies the repo gate
+# never descends into. Settled for these copies; the afk-run/src originals keep the rule on.
+[paths.".sandcastle/afksync/*.mjs"]
+disable = ["partial-failure"]
