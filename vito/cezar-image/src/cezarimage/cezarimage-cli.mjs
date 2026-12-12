@@ -9,8 +9,11 @@ function sh(cmd, args) {
 }
 
 function dockerBuild(args) {
+  const tag = args[args.indexOf("--tag") + 1];
   const r = spawnSync("docker", args, { stdio: "inherit" });
-  if (r.status !== 0) throw new CezarImageError("docker build failed");
+  if (r.status === 0) return;
+  const why = r.status === null ? `could not run (${r.error?.code ?? r.signal})` : `exited ${r.status}`;
+  throw new CezarImageError(`docker build of ${tag} ${why}: read the failing step docker printed above, fix what it names (the Dockerfile, a pin, or the fork tree), then rerun build.sh`);
 }
 
 function main(argv) {
