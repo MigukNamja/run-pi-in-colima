@@ -99,8 +99,8 @@ function settledBody(lead, commits, tail) {
 
 async function handOff({ gh, state, title, n, commits, why, errOut, summary }) {
   const lead = `The AFK pick found this ticket \`ready-for-agent\` with its commits already on main, but did not close it: ${why}.`;
-  await gh(["issue", "comment", String(n), "--body", settledBody(lead, commits, "Relabeled `ready-for-human` — close it or set `ready-for-agent` again once the evidence is settled.")]);
   await gh(["issue", "edit", String(n), "--add-label", "ready-for-human", "--remove-label", "ready-for-agent"]);
+  await gh(["issue", "comment", String(n), "--body", settledBody(lead, commits, "Relabeled `ready-for-human` — close it or set `ready-for-agent` again once the evidence is settled.")]);
   summary.skipped++;
   settledAtPick({ state, errOut, n, title, glyph: "⏸", detail: `relabeled ready-for-human (${why})` });
   errOut.write(`AFK queue: #${n} already has commits on main (${shaList(commits)}) but ${why} — relabeled ready-for-human, not closed.\n`);
