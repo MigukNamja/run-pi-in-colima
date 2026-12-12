@@ -9,7 +9,7 @@ import { cpTree } from "../../harness/lib/cptree.mjs";
 
 function fixture(suiteGuard) {
   const root = mkdtempSync(join(tmpdir(), "cezargate-cap-"));
-  for (const d of ["vito/cezar/lib", ".github/scripts", "tmp", "afk-run/src/afksync"]) mkdirSync(join(root, d), { recursive: true });
+  for (const d of ["vito/cezar/lib", ".github/scripts", "tmp", "afk-run/src/afksync", "harness/lib"]) mkdirSync(join(root, d), { recursive: true });
   cpTree("vito/cezar/cezar-gate.sh", join(root, "vito/cezar/cezar-gate.sh"));
   for (const l of ["gate-common.sh", "gate-preflight.sh", "gate-env.sh", "gate-slots.sh", "gate-lazybase.sh", "gate-load.sh"]) cpTree(`vito/cezar/lib/${l}`, join(root, "vito/cezar/lib", l));
   writeFileSync(join(root, "afk-run/src/afksync/afksync-suitecfg.mjs"), 'export const COVERAGE_CAPTURE_GLOBS = ["x.test.mjs"];\n');
@@ -49,7 +49,6 @@ test("coverage-capture, run_step and run_whole all take their env from gate_suit
 const CAP_FIXTURE_TAP = (extra) => `process.stdout.write(${JSON.stringify("ok 1 - a\n1..1\n# tests 1\n# pass 1\n# fail 0\n# skipped 0\n" + extra)});\n`;
 
 function fakeLcov(root) {
-  mkdirSync(join(root, "harness/lib"), { recursive: true });
   writeFileSync(join(root, "harness/lib/v8tolcov.mjs"), 'import { writeFileSync } from "node:fs";\nwriteFileSync("coverage/js-lcov.info", "TN:\\n");\n');
 }
 

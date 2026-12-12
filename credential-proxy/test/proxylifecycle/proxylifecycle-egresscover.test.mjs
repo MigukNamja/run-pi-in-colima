@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -78,6 +79,21 @@ test("a log write failure is reported on stderr and does not throw", () => {
     process.stderr.write = orig;
   }
   assert.match(err, /egress log write failed/);
+});
+
+test("a rotation the filesystem refuses does not throw out of the request and leaves the live log alone", () => {
+  const path = join(tempDir("eg-"), "e.log");
+  const write = createLogWriter({ path, maxBytes: 8, keep: 1 });
+  write({ a: 1 });
+  mkdirSync(`${path}.1`);
+  assert.doesNotThrow(() => {
+    write({ b: 2 });
+    write({ c: 3 });
+  }, "a rotation the filesystem refuses is reported and swallowed, not thrown into the request that asked for it");
+  assert.equal(readFileSync(path, "utf8"), '{"a":1}\n', "the refused rotation leaves the live log holding what it held");
+  rmSync(`${path}.1`, { recursive: true, force: true });
+  write({ e: 5 });
+  assert.equal(readFileSync(path, "utf8"), '{"e":5}\n', "once the rotation can land, the live log starts over from the refused record's size");
 });
 
 test("run as a script, the proxy listens on EGRESS_PORT and logs to EGRESS_LOG", async () => {
