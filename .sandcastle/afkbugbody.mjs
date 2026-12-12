@@ -30,7 +30,7 @@ export function mergeBlockedFailures(body) {
 export async function findOpenMergeBlockedBugs(gh) {
   const raw = await gh(["issue", "list", "--state", "open", "--limit", "200", "--json", "number,body,labels"]);
   const parsed = JSON.parse(raw);
-  if (!Array.isArray(parsed)) throw new Error("gh issue list did not return a JSON array");
+  if (!Array.isArray(parsed)) throw new Error(`gh issue list --state open --limit 200 --json number,body,labels exited 0 and answered ${parsed === null ? "null" : typeof parsed}, not a JSON array — the merge-blocked bug's dedupe key needs this read, so nothing is filed or swept on this pass; run that exact command by hand to see what it answers on this machine, then re-run`);
   return parsed.filter(isMergeBlockedBug).sort((a, b) => a.number - b.number);
 }
 
