@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { deriveStoreFromModels, haproxyConfig, loadKeys, loadStore, startProxyLifecycle, GITHUB_SENTINEL, GITHUB_TOKEN_NAME, githubClientEnv } from "../../src/proxylifecycle/proxylifecycle.mjs";
@@ -85,6 +85,19 @@ test("writeGithubCa: leaf verifies against the CA and carries the SAN names", ()
     assert.match(txt, /DNS:llmproxy/);
     assert.match(txt, /IP Address:127\.0\.0\.1/);
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("writeGithubCa: a generation that fails partway leaves no private key behind", () => {
+  const dir = tempDir("pl-ca-");
+  try {
+    mkdirSync(join(dir, "ca.crt"));
+    assert.throws(() => writeGithubCa(dir), /openssl req failed/);
+    assert.equal(existsSync(join(dir, "ca.key")), false, "the CA private key does not survive a generation that failed after it was written");
+    assert.deepEqual(readdirSync(dir).sort(), ["ca.cnf", "ca.crt", "san.cnf"], "only the configs and the blocked output stay behind");
+  } finally {
+    rmSync(join(dir, "ca.crt"), { recursive: true, force: true });
     rmSync(dir, { recursive: true, force: true });
   }
 });
