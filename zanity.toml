@@ -389,3 +389,8 @@ disable = ["misleading-error", "partial-failure", "unconstructive-error"]
 
 [paths."**/*"]
 disable = ["query-with-side-effect"]
+
+# semantic-coupling / near-synonym: 175 open model findings over ~100 files, 119 of them fixture-in-fixture pairs where each suite builds its own rig. Settled at the test-file glob only, so the production signal stays.
+
+[paths."**/*.test.mjs"]
+disable = ["semantic-coupling", "near-synonym"]
