@@ -36,7 +36,7 @@ function listenerUpstream(name, entry) {
   assert(typeof name === "string" && name.length > 0, "the upstream check names the provider it judges");
   const upstream = new URL(entry.upstream);
   if (upstream.protocol !== "https:" && upstream.protocol !== "http:") {
-    throw new ProxyConfigError(`provider '${name}' upstream must be an http:// or https:// URL (got '${upstream.protocol}')`);
+    throw new ProxyConfigError(`provider '${name}' upstream must be an http:// or https:// URL (got '${upstream.protocol}') — set the provider's baseUrl in models.json to an absolute http(s) URL, re-derive the store, then re-run`);
   }
   assert(upstream.protocol === "https:" || upstream.protocol === "http:", "a surviving provider upstream speaks http or https");
   assert(upstream.hostname.length > 0, "a surviving provider upstream carries a hostname");
@@ -70,11 +70,11 @@ function listenerPlan(name, entry, keys) {
     getPaths: isLocalUpstream(entry.upstream) ? [...ALLOWED_GET_PATHS, ...ALLOWED_GET_PATHS_LOCAL] : ALLOWED_GET_PATHS,
     apiKeyEnv: listenerAuth(name, entry, keys),
   };
-  assert(Number.isInteger(plan.port) && plan.port > 0, "a listener plan carries a real port");
-  assert(plan.getPaths.includes("/v1/models"), "every listener plan allows GET /v1/models");
+  assert(Number.isInteger(plan.port) && plan.port > 0, `a listener plan carries a real port (got ${JSON.stringify(plan.port)}); the port is the store entry's, so re-derive the store if it is not a positive integer`);
+  assert(plan.getPaths.includes("/v1/models"), "every listener plan allows GET /v1/models; the allowlist is the module's own constant, so a failure here means that constant lost the path");
   assert(
     plan.getPaths.every((p) => !ALLOWED_POST_PATHS.includes(p)),
-    "a GET allowlist never carries a POST path",
+    "a GET allowlist never carries a POST path; both lists are the module's own constants, so a failure here means the two have started to overlap",
   );
   return plan;
 }
@@ -122,12 +122,18 @@ function renderListenerLines(plan) {
   ];
   renderListenerAuthLines(lines, plan);
   lines.push(renderServerLine(plan));
-  assert(lines.includes(`listen ${plan.listenName}`), "the rendered block opens on the plan's own listen line");
+  assert(
+    lines.includes(`listen ${plan.listenName}`),
+    `the rendered block opens on the plan's own listen line (listenName ${JSON.stringify(plan.listenName)}); the line is built from the plan's listenName, so a failure here means the plan reached the renderer without one`,
+  );
   assert(
     lines.includes("  http-request deny deny_status 403 if !METH_POST !METH_GET"),
-    "the listener refuses every method but POST and GET",
+    "the listener refuses every method but POST and GET; that deny line is the module's own constant, so a failure here means the template lost it",
   );
-  assert(lines[lines.length - 1].startsWith("  server upstream "), "the listener block ends on its upstream server line");
+  assert(
+    lines[lines.length - 1].startsWith("  server upstream "),
+    "the listener block ends on its upstream server line; the last line is the one renderServerLine appended, so a failure here means that renderer stopped emitting its server line",
+  );
   return lines;
 }
 

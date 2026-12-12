@@ -27,8 +27,10 @@ test("#513 churn artifacts are footnoted with their commit counts; short-history
   const id = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
   const add = () => spawnSync("git", ["-C", f.dir, "add", "-A"], { encoding: "utf8" });
   const commit = (msg) => {
-    add();
-    spawnSync("git", ["-C", f.dir, "commit", "-qm", msg], { encoding: "utf8", env: { ...process.env, ...id } });
+    const staged = add();
+    assert.equal(staged.status, 0, `git add failed: ${staged.stderr || staged.error}`);
+    const recorded = spawnSync("git", ["-C", f.dir, "commit", "-qm", msg], { encoding: "utf8", env: { ...process.env, ...id } });
+    assert.equal(recorded.status, 0, `git commit failed: ${recorded.stderr || recorded.error}`);
   };
   writeFileSync(join(f.dir, "afk-run", "src", "moved-once.mjs"), "export const m = 1;\n");
   writeFileSync(join(f.dir, "afk-run", "src", "iterated.mjs"), "export const i = 1;\n");
