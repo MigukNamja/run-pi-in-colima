@@ -45,8 +45,6 @@ function parse(text) {
   return out;
 }
 
-const cache = new Map();
-
 function located(row) {
   const where = `deps.list:${row.at} (${row.name})`;
   const colon = row.fields.pin ? row.fields.pin.indexOf(":") : -1;
@@ -68,11 +66,6 @@ function located(row) {
   return found;
 }
 
-function hit(row) {
-  if (!cache.has(row.at)) cache.set(row.at, located(row));
-  return cache.get(row.at);
-}
-
 test("#1444 the manifest parses into rows whose every field is one the row shape carries", () => {
   assert.ok(rows.length > 0, "deps.list carries no rows");
   for (const row of rows) {
@@ -92,7 +85,7 @@ test("#1444 every row's locator resolves against the tracked tree — a dangling
 test("#1444 no row restates a version it does not locate: the pin, the digests and the name are the only literals", () => {
   const stale = [];
   for (const row of rows) {
-    const found = hit(row);
+    const found = located(row);
     const named = row.name.match(VERSION);
     if (named) assert.ok(found.includes(named[0]), `deps.list:${row.at} (${row.name}): the name carries ${named[0]}, which its locator's ${row.fields.pin} does not`);
     for (const [key, value] of Object.entries(row.fields)) {
@@ -119,7 +112,7 @@ test("#1465 a manifest row's digests and the deps.list row keying them are the s
   for (const row of rows) {
     if (!row.fields.assets) continue;
     if (row.fields.pin.slice(0, row.fields.pin.indexOf(":")) !== MANIFEST) continue;
-    const line = hit(row);
+    const line = located(row);
     assert.ok(!keying.has(line), `deps.list:${row.at} (${row.name}) and another row locate the same ${MANIFEST} line`);
     keying.set(line, row);
   }
