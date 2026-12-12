@@ -28,8 +28,8 @@ function addJudged(judged, target, norm, added) {
 }
 
 export function judgeDiffPaths(diffLines, twins, skipped) {
-  assert(diffLines instanceof Map, `the judged diff arrives as a map of added lines, got ${typeof diffLines}`);
-  assert(typeof skipped === "object", `the tally arrives as an object, got ${typeof skipped}`);
+  assert(diffLines instanceof Map, `judgeDiffPaths was handed a diff of ${typeof diffLines} rather than a map of added lines — judgeDiff is its only caller and passes addedLinesByFile's answer straight in, so that call is the code to check`);
+  assert(typeof skipped === "object", `judgeDiffPaths was handed a tally of ${typeof skipped} rather than an object to count into — judgeDiff builds that tally and answers it beside the judgement, so that tally is the code to check`);
   const judged = new Map();
   const shellFiles = [];
   const exemptShell = [];
@@ -50,11 +50,11 @@ export function judgeDiffPaths(diffLines, twins, skipped) {
 }
 
 export function judgeDiff({ root, base, head }) {
-  assert(typeof root === "string", `the judgement walks one tree, got ${typeof root}`);
-  assert(head === null || typeof head === "string", `the judgement walks one revision or the worktree, got ${typeof head}`);
+  assert(typeof root === "string", `judgeDiff was asked to walk ${typeof root} rather than one tree — scoreDiffCoverage in diffcov.mjs passes the judged tree's root straight in, so that argument is the code to check`);
+  assert(head === null || typeof head === "string", `judgeDiff was asked to walk the revision ${JSON.stringify(head)}, which is neither a treeish nor null for the worktree — scoreDiffCoverage passes the scorer's --head through, so that argument is the code to check`);
   const skipped = { nonCandidates: 0, outOfScope: 0, twinsRemapped: 0, exemptShell: 0, movedLines: 0 };
   const judgement = judgeDiffPaths(addedLinesByFile({ root, base, head }), twinMapFromTreeish(root, head), skipped);
-  assert(judgement.judged instanceof Map, `the judgement answers one map of judged files, got ${typeof judgement.judged}`);
+  assert(judgement.judged instanceof Map, `judgeDiff answered judged files of ${typeof judgement.judged} rather than one map — judgeDiffPaths builds that map and nothing else fills it, so that call is the code to check`);
   return { ...judgement, skipped };
 }
 
@@ -67,8 +67,8 @@ function dropExempt(candidates, moved) {
 }
 
 function candidateLineSet(lines, diffLines) {
-  assert(Array.isArray(lines), `a candidate line is read from the file's own lines, got ${typeof lines}`);
-  assert(diffLines instanceof Set, `a candidate set starts from one file's added lines, got ${typeof diffLines}`);
+  assert(Array.isArray(lines), `candidateLineSet was handed the file's own ${typeof lines} rather than its lines — lineTexts is the only thing that produces that array and it always answers one, so the value read beside it is the code to check`);
+  assert(diffLines instanceof Set, `candidateLineSet was handed ${typeof diffLines} rather than one file's added lines — candidateAndUncovered takes that set from the judged entry it is walking, so that entry is the code to check`);
   const set = new Set();
   for (const line of diffLines) {
     const text = lines[line - 1];
@@ -79,8 +79,8 @@ function candidateLineSet(lines, diffLines) {
 }
 
 export function candidateAndUncovered({ root, head, judged, da, skipped, exempt = new Map() }) {
-  assert(judged instanceof Map, `the candidate walk reads the caller's judged files, got ${typeof judged}`);
-  assert(da instanceof Map, `every judged file is measured against one capture, got ${typeof da}`);
+  assert(judged instanceof Map, `candidateAndUncovered was handed ${typeof judged} rather than the judged files — judgeDiff builds that map and diffcov.mjs hands it on, so that map is the code to check`);
+  assert(da instanceof Map, `candidateAndUncovered was asked to measure against ${typeof da} rather than one capture — readLcovBasis parses the operator's --lcov into that map, so the capture it read is the code to check`);
   const uncovered = [];
   const unmeasuredFiles = [];
   let judgedCandidates = 0;
@@ -113,14 +113,14 @@ export function readLcovBasis(lcovPath) {
   } catch {
     return { da: new Map(), readable: false };
   }
-  assert(typeof text === "string", `a capture is read as text, got ${typeof text}`);
-  assert(da instanceof Map, `a capture is read as one map of measured lines, got ${typeof da}`);
+  assert(typeof text === "string", `readLcovBasis read the capture ${JSON.stringify(lcovPath)} as ${typeof text} rather than text — the read above answers anything else as unreadable, so the file it opened is the code to check`);
+  assert(da instanceof Map, `readLcovBasis parsed the capture ${JSON.stringify(lcovPath)} into ${typeof da} rather than one map of measured lines — parseLcovDA throws on anything else and the catch above turns that into unreadable, so that capture's text is the code to check`);
   return { da, readable: true };
 }
 
 export function foreignBasisInTree({ root, head, da, judged }) {
-  assert(da instanceof Map, `the foreign basis is judged against the capture's own paths, got ${typeof da}`);
-  assert(judged instanceof Map, `the foreign basis walks the judged files, got ${typeof judged}`);
+  assert(da instanceof Map, `foreignBasisInTree was asked to judge ${typeof da} rather than the capture's own paths — readLcovBasis parses that map and diffcov.mjs hands it here, so the capture is the code to check`);
+  assert(judged instanceof Map, `foreignBasisInTree was asked to walk ${typeof judged} rather than the judged files — judgeDiff builds that map and diffcov.mjs hands it on, so that map is the code to check`);
   const listed = gitOut(root, head === null ? ["ls-files", "-c"] : ["ls-tree", "-r", "--name-only", head]);
   const tracked = new Set(listed.split("\n").map((p) => p.replace(/\\/g, "/")));
   const foreignPaths = [...da.keys()].filter((path) => !tracked.has(path));
@@ -129,20 +129,20 @@ export function foreignBasisInTree({ root, head, da, judged }) {
 }
 
 function allowedSpanOf({ root, head, path, twins = [] }) {
-  assert(Array.isArray(twins), `a span is widened by a list of twin paths, got ${typeof twins}`);
+  assert(Array.isArray(twins), `allowedSpanOf was asked to widen the span by ${typeof twins} rather than a list of twin paths — foreignContentOf passes the judged entry's twinPaths, so that entry is the code to check`);
   let allowed = worktreeOrTreeLineCount(root, path, head);
   for (const twin of twins) {
     allowed = Math.max(allowed, worktreeOrTreeLineCount(root, twin, head));
   }
-  assert(Number.isInteger(allowed), `a span is a count of lines, got ${typeof allowed}`);
+  assert(Number.isInteger(allowed), `allowedSpanOf counted the span of ${JSON.stringify(path)} as ${typeof allowed} lines rather than a count — worktreeOrTreeLineCount answers a line count for the file and for each of its twins, so that count is the code to check`);
   return allowed;
 }
 
 function foreignContentOf({ root, head, path, entry, counts }) {
-  assert(counts === undefined || counts instanceof Map, `a foreign basis counts one judged file's measured lines, got ${typeof counts}`);
+  assert(counts === undefined || counts instanceof Map, `foreignContentOf was asked to count ${typeof counts} measured lines for ${JSON.stringify(path)} rather than a map or nothing — the caller takes that map from the capture's own paths, so the capture is the code to check`);
   if (!counts || counts.size === 0) return null;
   const allowed = allowedSpanOf({ root, head, path, twins: entry.twinPaths ?? [] });
-  assert(Number.isInteger(allowed), `a foreign basis is judged inside the file's span, got ${typeof allowed}`);
+  assert(Number.isInteger(allowed), `foreignContentOf was handed a span of ${typeof allowed} lines for ${JSON.stringify(path)} rather than a count — allowedSpanOf is the only thing that produces it, so that span is the code to check`);
   if (allowed === 0) return null;
   const maxDa = Math.max(...counts.keys());
   if (maxDa <= allowed) return null;
