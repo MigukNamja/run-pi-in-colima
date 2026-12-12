@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { join, resolve } from "node:path";
 import * as nodeFs from "node:fs";
@@ -6,9 +7,16 @@ import { CezarLaunchError } from "./cezarlaunch-shared.mjs";
 const PROBE = "/probe";
 
 export function verifyShared({ docker, tag, probes, fs = nodeFs, token = () => randomBytes(8).toString("hex") }) {
+  assert(Array.isArray(probes), `verifyShared probes ${JSON.stringify(probes)} for the workspace, and its callers list the host directories the container has to be able to bind`);
   const entries = probes.map(({ dir, loss }) => ({ dir: resolve(dir), loss, name: `.share-probe-${token()}` }));
+  assert(entries.length === probes.length, `verifyShared prepared ${JSON.stringify(entries.map((e) => e.dir))} out of ${JSON.stringify(probes.map((p) => p.dir))}, and a probe that never became a bind would leave a workspace directory unproven`);
   for (const e of entries) fs.writeFileSync(join(e.dir, e.name), "");
-  const bind = (e, i) => ["-v", `${e.dir}:${PROBE}${i}:ro`];
+  const bind = (e, i) => {
+    assert(typeof e.dir === "string", `bind mounts ${JSON.stringify(e.dir)} read-only, and the probe file was written into that very directory on the host`);
+    const spec = ["-v", `${e.dir}:${PROBE}${i}:ro`];
+    assert(spec[1].includes(`${PROBE}${i}`), `bind answered ${JSON.stringify(spec)}, and a mount that does not name its own probe slot would prove the wrong directory`);
+    return spec;
+  };
   const args = ["run", "--rm", "--entrypoint", "sh", ...entries.flatMap(bind), tag, "-c", entries.map((e, i) => `test -f ${PROBE}${i}/${e.name}`).join(" && ")];
   try {
     docker(args);
