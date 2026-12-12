@@ -4,7 +4,7 @@
 
 - `npm test` — every domain's suite, in parallel.
 - `node --test test/<file>.test.mjs` — one suite (`node --test guards/promptbudget.test.mjs`).
-- `npm run verify` — the local CI mirror over the domains this diff touches; `bash .github/scripts/verify-local.sh --list` names the steps, `--only <step>` runs one, and `--all` is the whole-tree landing form, never an interactive session's. A landing names the steps run and skipped.
+- `npm run verify` — the local CI mirror over the domains the diff touches; `bash .github/scripts/verify-local.sh --list` names the steps, `--only <step>` runs one, and `--all` is the whole-tree landing form, never an interactive session's. A landing names the steps run and skipped.
 - `npm run gate` — the push layer's command.
 - Orphan gate: the gates table.
 - `test/` is end-to-end only: kit `harness/`, repo pins `guards/`, extension pins `payload/`.
@@ -27,7 +27,7 @@ When work requires steps only the human can run, hand over a **script**: **consu
 
 ## Merging in interactive sessions
 
-- **Ready to merge:** run `VERIFY_BASE=$(git merge-base main HEAD) VERIFY_HEAD=HEAD bash .github/scripts/verify-local.sh --only comments --only secrets --only assertions --only docscope --only zanityledger --only agentsbudget --only ccn --only depgraph --only filelength --only zanity --only complexity --only health --only reachability --strict`; report the verdict; editing stays lenient. The list is the push layer's minus `suite`, `soft`, plus merge extras in `docs/architecture/gates.md`.
+- **Ready to merge:** run `VERIFY_BASE=$(git merge-base main HEAD) VERIFY_HEAD=HEAD bash .github/scripts/verify-local.sh --only comments --only secrets --only assertions --only padding --only docscope --only zanityledger --only agentsbudget --only ccn --only depgraph --only filelength --only zanity --only complexity --only health --only reachability --strict`; report the verdict; editing stays lenient. The list is the push layer's minus `suite`, `soft`, plus merge extras in `docs/architecture/gates.md`.
 
 - **The brief is a handoff, not a farewell.** Post it as a ticket comment: what landed (shas), what to run, what "green" means.
 
@@ -71,7 +71,7 @@ Probes and throwaway experiments go in `.scratch/` (gitignored), never a tracked
 
 ## Host-tree hygiene
 
-An AFK run may be in flight at any moment, so an interactive session must **not leave uncommitted tracked edits in the host main tree** when it idles or ends its turn: commit to a side branch, or `git stash push -m "<session> <what>"`. The end-of-run sync (#188) merges into this tree; git refuses a dirty one and the run's commits strand on `afk/staging`.
+An AFK run may be in flight, so an interactive session must **not leave uncommitted tracked edits in the host main tree** when it idles or ends its turn: commit to a side branch, or `git stash push -m "<session> <what>"`. The end-of-run sync (#188) merges into this tree; git refuses a dirty one and the run's commits strand on `afk/staging`.
 
 - **Never export `GIT_*`, never run `.githooks/*` by hand**, and rehearse a push only in a throwaway clone under `tmp/` ([`docs/agents/git-env.md`](docs/agents/git-env.md)). An interactive session pushes its own branch, hook running normally. An AFK session does not push — its `publish` node does after the gates.
 - **Self-check before stepping away**: `git status --porcelain --untracked-files=no` — empty means launch-safe. Untracked or ignored scratch (`.scratch/`, `docs/research/`, `tmp/`) is exempt.

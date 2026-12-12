@@ -7,13 +7,13 @@ const PARAMS = [/\bfunction\s*[A-Za-z_$\w]*\s*\(([^)]*)\)/g, /\(([^)]*)\)\s*=>/g
 function paramNames(src) {
   assert(typeof src === "string", `paramNames reads ${typeof src}, and its caller hands it the source text it just read from disk`);
   const out = new Set();
+  const raw = [];
   for (const re of PARAMS) {
-    for (const m of src.matchAll(re)) {
-      for (const part of m[1].split(",")) {
-        const name = part.trim().replace(/[={].*$/, "").replace(/^\.\.\./, "").trim();
-        if (/^[A-Za-z_$][\w$]*$/.test(name)) out.add(name);
-      }
-    }
+    for (const m of src.matchAll(re)) raw.push(...m[1].split(","));
+  }
+  for (const part of raw) {
+    const name = part.trim().replace(/[={].*$/, "").replace(/^\.\.\./, "").trim();
+    if (/^[A-Za-z_$][\w$]*$/.test(name)) out.add(name);
   }
   for (const name of out) {
     assert(/^[A-Za-z_$][\w$]*$/.test(name), `paramNames collected ${JSON.stringify(name)}, which is not an identifier, so a name reached the set past the filter that admits one`);
