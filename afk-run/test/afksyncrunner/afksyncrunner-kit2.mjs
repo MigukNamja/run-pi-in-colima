@@ -29,22 +29,33 @@ process.stdout.write(JSON.stringify(r));
   return { result: JSON.parse(r.stdout), stderr: r.stderr };
 }
 
-export function movedMainFixture() {
+function builtFixture(build) {
   const h = fixture();
-  h.commitOn();
-  writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
-  h.git(["add", "moved.txt"]);
-  h.git(["commit", "-q", "-m", "human commit mid-run"]);
-  return h;
+  try {
+    build(h);
+    return h;
+  } catch (e) {
+    h.cleanup();
+    throw e;
+  }
+}
+
+export function movedMainFixture() {
+  return builtFixture((h) => {
+    h.commitOn();
+    writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
+    h.git(["add", "moved.txt"]);
+    h.git(["commit", "-q", "-m", "human commit mid-run"]);
+  });
 }
 
 export function strandedFixture() {
-  const h = fixture();
-  h.commitOn("shared.txt");
-  writeFileSync(join(h.dir, "shared.txt"), "main side\n");
-  h.git(["add", "shared.txt"]);
-  h.git(["commit", "-q", "-m", "human commit mid-run"]);
-  return h;
+  return builtFixture((h) => {
+    h.commitOn("shared.txt");
+    writeFileSync(join(h.dir, "shared.txt"), "main side\n");
+    h.git(["add", "shared.txt"]);
+    h.git(["commit", "-q", "-m", "human commit mid-run"]);
+  });
 }
 
 export function commitLandedTicket(h, n) {
@@ -85,15 +96,15 @@ export const existsDeep = (h, name) => {
 };
 
 export function requiresFixture(requiresByDomain) {
-  const h = fixture();
-  mkdirSync(join(h.dir, ".github", "scripts"), { recursive: true });
-  copyFileSync(resolve(ROOT, ".github", "scripts", "verify-local.sh"), join(h.dir, ".github", "scripts", "verify-local.sh"));
-  cpTree(resolve(ROOT, ".github", "scripts", "verifylocallib"), join(h.dir, ".github", "scripts", "verifylocallib"), { recursive: true });
-  writeFileSync(
-    join(h.dir, "domains.json"),
-    JSON.stringify({ version: 1, domains: requiresByDomain.map((requires, i) => ({ name: `d${i}`, requires })) }),
-  );
-  h.git(["add", "domains.json", ".github/scripts/verify-local.sh", ".github/scripts/verifylocallib"]);
-  h.git(["commit", "-q", "-m", "declare dependencies"]);
-  return h;
+  return builtFixture((h) => {
+    mkdirSync(join(h.dir, ".github", "scripts"), { recursive: true });
+    copyFileSync(resolve(ROOT, ".github", "scripts", "verify-local.sh"), join(h.dir, ".github", "scripts", "verify-local.sh"));
+    cpTree(resolve(ROOT, ".github", "scripts", "verifylocallib"), join(h.dir, ".github", "scripts", "verifylocallib"), { recursive: true });
+    writeFileSync(
+      join(h.dir, "domains.json"),
+      JSON.stringify({ version: 1, domains: requiresByDomain.map((requires, i) => ({ name: `d${i}`, requires })) }),
+    );
+    h.git(["add", "domains.json", ".github/scripts/verify-local.sh", ".github/scripts/verifylocallib"]);
+    h.git(["commit", "-q", "-m", "declare dependencies"]);
+  });
 }
