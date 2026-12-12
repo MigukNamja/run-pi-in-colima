@@ -5,7 +5,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { compareVersions, allows, readLatest, judge, withNpmCache } from "../../../.github/scripts/dependency-check.mjs";
+import { compareVersions, allows } from "../../../.github/scripts/semver.mjs";
+import { readLatest, judge, withNpmCache } from "../../../.github/scripts/dependency-check.mjs";
 import { SCRIPT, baseWorld, calls, cleanUp, envFor, run, sandbox, stubEnv, ticket, writes } from "./dependencycheckharness.mjs";
 
 test("#1445: a GitHub release read decides current or stale, tag prefix and all", () => {
