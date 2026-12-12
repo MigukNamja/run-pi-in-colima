@@ -86,8 +86,13 @@ disable = ["privileged-container"]
 # `payload/`) exist to touch files, start processes and reach sockets. These three rules go quiet
 # on those paths only; `nondeterministic-test`, `eager-test`, `sleep-in-test` and the rest stay on
 # there, and the three stay on everywhere else.
+#
+# #1910: `partial-failure` joins them for these paths. A 1288-file --infer sweep fired it in five
+# files, every one a fixture builder writing into the per-test mkdtemp directory the suite removes
+# at the end, where a step that fails throws out of the test rather than leaving state for a later
+# assertion to read. Outside these paths the rule is unchanged.
 [paths."**/test/**"]
-disable = ["filesystem-in-test", "process-in-test", "network-in-test"]
+disable = ["filesystem-in-test", "process-in-test", "network-in-test", "partial-failure"]
 
 [paths."guards/**"]
 disable = ["filesystem-in-test", "process-in-test", "network-in-test"]
