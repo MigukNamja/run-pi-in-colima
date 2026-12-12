@@ -22,12 +22,15 @@ test("deriveStoreFromModels: refusals", () => {
   assert.throws(() => deriveStoreFromModels({ providers: "greenpt" }), /no providers object/);
   assert.throws(() => deriveStoreFromModels({ providers: {} }), /zero providers/);
   assert.throws(() => deriveStoreFromModels({ providers: [] }), /no providers object/);
-  assert.throws(() => deriveStoreFromModels({}), /bin\/init-repo\.sh/, "the no-providers refusal names the file that writes one, so a caller with the wrong --models knows what to re-point at");
   assert.throws(() => deriveStoreFromModels({ providers: { x: { baseUrl: "not a url" } } }), /valid URL/);
-  assert.throws(() => deriveStoreFromModels({ providers: { x: { baseUrl: "not a url" } } }), /absolute http:\/\/ or https:\/\/ URL/);
   const alreadyProxied = JSON.parse(JSON.stringify(FIXTURE_MODELS));
   alreadyProxied.providers.greenpt.baseUrl = `http://llmproxy:8081/v1`;
   assert.throws(() => deriveStoreFromModels(alreadyProxied), /already points at the proxy/);
+});
+
+test("deriveStoreFromModels: a refusal names the producer and the remedy, not just the fault", () => {
+  assert.throws(() => deriveStoreFromModels({}), /bin\/init-repo\.sh/, "the no-providers refusal names the file that writes one, so a caller with the wrong --models knows what to re-point at");
+  assert.throws(() => deriveStoreFromModels({ providers: { x: { baseUrl: "not a url" } } }), /absolute http:\/\/ or https:\/\/ URL/);
 });
 
 test("proxyModelsDoc: an anthropic-messages provider gets the origin, so the SDK's own /v1/messages is not doubled", () => {
