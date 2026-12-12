@@ -29,8 +29,8 @@ function refused(what, where) {
 }
 
 function isLoopbackIpv4(h) {
-  assert(typeof h === "string", `the IPv4 loopback test reads the host ${JSON.stringify(h)}, which is ${typeof h} and not a string`);
-  assert(!h.includes(":"), `the IPv4 loopback test reads the host ${JSON.stringify(h)}, which carries a colon and so belongs to the IPv6 test`);
+  assert(typeof h === "string", `the IPv4 loopback test reads the host ${JSON.stringify(h)}, which is ${typeof h} and not a string — isLoopbackIpv4 is reached only through normalizeHost, so that is where the host lost its string`);
+  assert(!h.includes(":"), `the IPv4 loopback test reads the host ${JSON.stringify(h)}, which carries a colon and so belongs to the IPv6 test — isLoopbackHost splits the two tests on the colon, so a colon here means that split inverted`);
   return h === "127.0.0.1";
 }
 
@@ -45,24 +45,24 @@ function normalizeHost(host) {
   let h = String(host).toLowerCase().trim();
   if (h.startsWith("[") && h.includes("]")) h = h.slice(1, h.indexOf("]"));
   h = h.replace(TRAILING_DOTS, "");
-  assert(!h.endsWith("."), `normalizeHost leaves a trailing dot on ${JSON.stringify(h)}, so it never matches a loopback literal`);
-  assert(h === h.toLowerCase(), `normalizeHost reports ${JSON.stringify(h)} as not lowercase, so it never matches a loopback literal`);
+  assert(!h.endsWith("."), `normalizeHost leaves a trailing dot on ${JSON.stringify(h)}, so it never matches a loopback literal — TRAILING_DOTS above strips every trailing dot, so a survivor is a character that pattern does not cover`);
+  assert(h === h.toLowerCase(), `normalizeHost reports ${JSON.stringify(h)} as not lowercase, so it never matches a loopback literal — the toLowerCase above is the only lowercasing here, so the mismatch is a character it does not fold`);
   return h;
 }
 
 function isLoopbackHost(host) {
   if (host === undefined || host === null || host === "") return true;
   const h = normalizeHost(host);
-  assert(typeof h === "string", `isLoopbackHost judges a host that normalised to ${typeof h}, which is not a string`);
+  assert(typeof h === "string", `isLoopbackHost judges a host that normalised to ${typeof h}, which is not a string — normalizeHost returns a string by construction, so a non-string means that contract broke`);
   const loopback = h === "localhost" || h.endsWith(".localhost") || (h.includes(":") ? isLoopbackIpv6(h) : isLoopbackIpv4(h));
-  assert(typeof loopback === "boolean", `isLoopbackHost answers ${String(loopback)} for ${JSON.stringify(h)}, which is not a verdict`);
+  assert(typeof loopback === "boolean", `isLoopbackHost answers ${String(loopback)} for ${JSON.stringify(h)}, which is not a verdict — the verdict is a boolean expression over the two literal tests, so a non-boolean means one of them stopped returning one`);
   return loopback;
 }
 
 function connectTarget(args) {
-  assert(Array.isArray(args), `connectTarget reads the arguments of a dial as ${typeof args}, which is not a list`);
+  assert(Array.isArray(args), `connectTarget reads the arguments of a dial as ${typeof args}, which is not a list — guardSocketConnect hands it Socket.prototype.connect's own rest array, so pass that through unchanged`);
   const flat = Array.isArray(args[0]) ? args[0] : args;
-  assert(Array.isArray(flat), `connectTarget flattened a dial's arguments to ${typeof flat}, which is not a list`);
+  assert(Array.isArray(flat), `connectTarget flattened a dial's arguments to ${typeof flat}, which is not a list — a dial carries either a flat list or one nested list, so anything else is an argument shape this guard has not seen`);
   const [first, second] = flat;
   if (typeof first === "string") return { unix: true };
   if (typeof first === "number") return { host: typeof second === "string" ? second : undefined };
@@ -103,13 +103,13 @@ function optionsHost(options) {
   if (!options || typeof options !== "object") return undefined;
   const host = options.hostname ?? options.host;
   const stripped = typeof host === "string" ? host.replace(/:\d+$/, "") : undefined;
-  assert(stripped === undefined || typeof stripped === "string", `optionsHost reports ${typeof stripped} for a request host, which is neither a host nor an absent one`);
-  assert(stripped === undefined || host.startsWith(stripped), `optionsHost reports the host ${JSON.stringify(stripped)} for a ${typeof host} host, which is not the host with its port stripped`);
+  assert(stripped === undefined || typeof stripped === "string", `optionsHost reports ${typeof stripped} for a request host, which is neither a host nor an absent one — the strip below runs only when host is a string, so a third shape means that condition no longer covers it`);
+  assert(stripped === undefined || host.startsWith(stripped), `optionsHost reports the host ${JSON.stringify(stripped)} for a ${typeof host} host, which is not the host with its port stripped — the replace above removes a trailing :port, so a host that no longer starts with it kept a colon the strip missed`);
   return stripped;
 }
 
 function requestHost(args) {
-  assert(Array.isArray(args), `requestHost reads the arguments of a request as ${typeof args}, which is not a list`);
+  assert(Array.isArray(args), `requestHost reads the arguments of a request as ${typeof args}, which is not a list — guardHttpModule hands it the request and get methods' own rest array, so pass that through unchanged`);
   const [first, second] = args;
   let host;
   try {
@@ -119,7 +119,7 @@ function requestHost(args) {
   } catch {
     return undefined;
   }
-  assert(["string", "undefined"].includes(typeof host), `requestHost reports ${typeof host} for the arguments of a request, which is neither a host nor an absent one`);
+  assert(["string", "undefined"].includes(typeof host), `requestHost reports ${typeof host} for the arguments of a request, which is neither a host nor an absent one — every branch above assigns a hostname string or defers to optionsHost, so a third type means one of those two changed`);
   return host;
 }
 
@@ -156,14 +156,14 @@ function requestUrl(input) {
   } catch {
     url = null;
   }
-  assert(["[object URL]", "[object Null]"].includes(Object.prototype.toString.call(url)), `requestUrl reports the fetch target as ${Object.prototype.toString.call(url)}, which is not a parsed target for the loopback test to judge`);
-  assert(["string", "undefined"].includes(typeof url?.hostname), `requestUrl reads the hostname ${typeof url?.hostname} off the fetch target, which is not a string for the loopback test to judge`);
+  assert(["[object URL]", "[object Null]"].includes(Object.prototype.toString.call(url)), `requestUrl reports the fetch target as ${Object.prototype.toString.call(url)}, which is not a parsed target for the loopback test to judge — the parse above assigns a URL or null, so a third tag means that assignment changed`);
+  assert(["string", "undefined"].includes(typeof url?.hostname), `requestUrl reads the hostname ${typeof url?.hostname} off the fetch target, which is not a string for the loopback test to judge — a parsed URL always carries a string hostname, so a non-string means url is not one`);
   return url;
 }
 
 function wrapNameFn(obj, key) {
   const original = obj[key];
-  assert(typeof key === "string", `the guard wraps the resolver named ${typeof key}, which is not a key to read off the namespace`);
+  assert(typeof key === "string", `the guard reads the resolver off the namespace at ${String(key)}, which is ${typeof key} and not a string key — guardDns and guardDnsNamespace hand it only Object.keys and getOwnPropertyNames entries`);
   if (typeof original !== "function") return;
   obj[key] = function (name, ...rest) {
     if (!isLoopbackHost(name)) throw refused("name resolution", name);
@@ -201,11 +201,11 @@ function guardDns(dns) {
 }
 
 function dgramAddress(args) {
-  assert(Array.isArray(args), `dgramAddress reads the arguments of a send as ${typeof args}, which is not a list`);
+  assert(Array.isArray(args), `dgramAddress reads the arguments of a send as ${typeof args}, which is not a list — guardDgram hands it Socket.prototype.send's own rest array, so pass that through unchanged`);
   const rest = [...args];
   if (typeof rest[rest.length - 1] === "function") rest.pop();
   const address = typeof rest[rest.length - 1] === "string" ? rest[rest.length - 1] : undefined;
-  assert(address === undefined || typeof address === "string", `dgramAddress reports ${typeof address} for the arguments of a send, which is neither an address nor an absent one`);
+  assert(address === undefined || typeof address === "string", `dgramAddress reports ${typeof address} for the arguments of a send, which is neither an address nor an absent one — the address is the last argument before an optional callback, so a non-string there is a send shape this guard has not seen`);
   return address;
 }
 
