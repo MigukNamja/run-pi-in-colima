@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, chmodSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { WORK_DIRNAME, WORK_TARGET, SEED_TARGET } from "../vito/cezar-launch/src/cezarlaunch/cezarlaunch-clone.mjs";
@@ -38,8 +38,7 @@ function stubBin(dir) {
   mkdirSync(bin);
   const log = join(dir, "calls.log");
   for (const name of ["git", "docker"]) {
-    writeFileSync(join(bin, name), `#!/bin/sh\necho "${name} $*" >> "${log}"\nexit 0\n`);
-    chmodSync(join(bin, name), 0o755);
+    writeFileSync(join(bin, name), `#!/bin/sh\necho "${name} $*" >> "${log}"\nexit 0\n`, { mode: 0o755 });
   }
   return { bin, log };
 }

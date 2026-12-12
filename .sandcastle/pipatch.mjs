@@ -200,14 +200,22 @@ const COPY_PATCH = {
 function writeText(file, text) {
 	try {
 		writeFileSync(file, text);
+		return null;
 	} catch (err) {
-		die(`cannot write ${file}: ${err instanceof Error ? err.message : String(err)}`);
+		return err instanceof Error ? err.message : String(err);
 	}
+}
+
+function refuse(written, reason) {
+	const stranded = [];
+	for (const entry of written) if (writeText(entry.file, entry.source) !== null) stranded.push(entry.file);
+	const restored = stranded.length > 0 ? `${stranded.join(", ")} could not be written back` : "every file this apply wrote is back to its original bytes";
+	die(`${reason}\n${restored}`);
 }
 
 function checkSyntax(file) {
 	const r = spawnSync(process.execPath, ["--check", file], { encoding: "utf8" });
-	if (r.status !== 0) die(`${file} no longer parses after patching:\n${r.stderr || r.stdout}`);
+	return r.status === 0 ? null : r.stderr || r.stdout;
 }
 
 function patchText(text, file, patches) {
@@ -229,13 +237,9 @@ function patchText(text, file, patches) {
 }
 
 function patchPlanEntry(file, patches) {
-	const { out, report } = patchText(readText(file), file, patches);
-	return { file, out, report, patched: report.some(([, state]) => state === "patched") };
-}
-
-function writePatchedEntry({ file, out }) {
-	writeText(file, out);
-	checkSyntax(file);
+	const source = readText(file);
+	const { out, report } = patchText(source, file, patches);
+	return { file, source, out, report, patched: report.some(([, state]) => state === "patched") };
 }
 
 function reportPatchPlan(results) {
@@ -247,8 +251,17 @@ function reportPatchPlan(results) {
 function apply(root) {
 	const chunk = patchPlanEntry(chunkFile(root), PATCHES);
 	const tui = patchPlanEntry(join(root, ...TUI), [COPY_PATCH]);
-	if (chunk.patched) writePatchedEntry(chunk);
-	if (tui.patched) writePatchedEntry(tui);
+	const staged = [chunk, tui].filter((entry) => entry.patched);
+	const written = [];
+	for (const entry of staged) {
+		const failure = writeText(entry.file, entry.out);
+		if (failure !== null) refuse(written, `cannot write ${entry.file}: ${failure}`);
+		written.push(entry);
+	}
+	for (const entry of written) {
+		const failure = checkSyntax(entry.file);
+		if (failure !== null) refuse(written, `${entry.file} no longer parses after patching:\n${failure}`);
+	}
 	reportPatchPlan([chunk, tui]);
 	return 0;
 }

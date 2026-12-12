@@ -15,7 +15,7 @@ const state = { fast: 0, written: 0, kept: 0 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function shouldRecord(outcome, waitedMs, budgetMs) {
+function admitForRecording(outcome, waitedMs, budgetMs) {
   if (outcome !== "ok") return true;
   if (state.written >= RECORD_CAP) return false;
   if (outcome !== "ok" || waitedMs >= budgetMs * FAST_FRACTION) return true;
@@ -27,7 +27,7 @@ function shouldRecord(outcome, waitedMs, budgetMs) {
 
 function record(entry) {
   const dir = telemetryDir();
-  if (!dir || !shouldRecord(entry.outcome, entry.waitedMs, entry.budgetMs)) return;
+  if (!dir || !admitForRecording(entry.outcome, entry.waitedMs, entry.budgetMs)) return;
   try {
     mkdirSync(dir, { recursive: true });
     const line = { t: new Date().toISOString(), ...entry, loadavg1: Number(loadavg()[0].toFixed(2)) };
