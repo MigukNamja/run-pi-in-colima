@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureRepo, runDoctor, theLine } from "./afkdoctor-helpers.mjs";
-import { plistFor, launchctlLists, crontabHas, writePin, CACHE } from "./afkdoctor-state.mjs";
+import { plistFor, launchctlLists, seedCrontab, writePin, CACHE } from "./afkdoctor-state.mjs";
 
 test("check on a machine with no launchctl and no crontab prints one host-only line and exits 2", () => {
   const dir = fixtureRepo({ mechanisms: [] });
@@ -46,7 +46,7 @@ test("check names the paused-launchd remedy with the plist path and a literal $(
 
 test("check names the paused-cron remedy with crontab -e", () => {
   const dir = fixtureRepo({});
-  crontabHas(dir, [`# 30 2 * * * ${join(dir, "bin", "afk.sh")}`]);
+  seedCrontab(dir, [`# 30 2 * * * ${join(dir, "bin", "afk.sh")}`]);
   const r = runDoctor(dir, ["check"]);
   assert.equal(r.status, 1, r.stderr);
   const line = theLine(r, "paused-cron");
@@ -69,7 +69,7 @@ test("check on exactly one loaded launchd scheduler prints the OK line with the 
 
 test("check on exactly one loaded cron scheduler prints the schedule as the target", () => {
   const dir = fixtureRepo({});
-  crontabHas(dir, [`*/5 * * * * ${join(dir, "bin", "afk.sh")} >> /dev/null 2>&1`]);
+  seedCrontab(dir, [`*/5 * * * * ${join(dir, "bin", "afk.sh")} >> /dev/null 2>&1`]);
   const r = runDoctor(dir, ["check"]);
   assert.equal(r.status, 0, r.stderr);
   const line = theLine(r, "ok-cron");

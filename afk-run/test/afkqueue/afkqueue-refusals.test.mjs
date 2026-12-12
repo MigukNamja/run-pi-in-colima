@@ -78,9 +78,29 @@ test("#587 an escalation whose gh edit fails reports the retry and the sweep con
     });
     const { r, out, err } = await runQ(h, { gh, run: fakeRun(h, []) });
     assert.equal(r.exitCode, 0, err);
-    assert.match(err, /escalating the merge-blocked bug #420 failed — gh: simulated edit failure; it retries at the next sweep\./);
+    assert.match(err, /escalating the merge-blocked bug #420 failed — gh: simulated edit failure; neither label nor runbook landed, so it retries at the next sweep\./);
     assert.equal(gh.comments.length, 0, "the runbook posts only after a successful relabel");
     assert.match(out, /stop: no unblocked, untried ticket/, "the failed escalation does not abort the sweep or the invocation");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#1900 an escalation whose runbook comment fails says the runbook is lost, not that a retry is coming", async () => {
+  const h = fixture();
+  try {
+    const orphan = "cd".repeat(20);
+    const gh = fakeGh({
+      issues: [{ number: 421, title: "AFK cannot merge afk/staging to main — non-ff", body: `<!-- afk:merge-blocked tip=${orphan} -->\nrepair attempts failed: 2`, labels: ["ready-for-agent"] }],
+      failComment: [421],
+    });
+    const { r, err } = await runQ(h, { gh, run: fakeRun(h, []) });
+    assert.equal(r.exitCode, 0, err);
+    assert.equal(gh.edits.length, 1, "the relabel landed before the comment failed");
+    assert.match(err, /escalating the merge-blocked bug #421 failed — gh: simulated comment failure; the relabel landed and the runbook comment did not/);
+    assert.match(err, /paste the runbook this escalation would have posted onto the bug by hand/);
+    assert.match(err, /the relabel is the once-per-bug guard and the next sweep will not repost it/);
+    assert.doesNotMatch(err, /it retries at the next sweep/, "the landed relabel is the once-per-bug guard, so nothing retries");
   } finally {
     h.cleanup();
   }

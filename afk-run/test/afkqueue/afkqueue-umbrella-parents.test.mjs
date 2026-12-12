@@ -12,14 +12,20 @@ const ticket = (number, over = {}) => ({ number, title: `t${number}`, body: "pla
 
 const member = (over = {}) => ticket(901, { body: "Part of #900\nwork", labels: [], ...over });
 
-async function walk({ n = 901, issues, states = {}, setup = () => {}, ...ghOpts }) {
+async function walk({ n = 901, issues, states = {}, setup = () => {}, keepThrow = false, ...ghOpts }) {
   const h = fixture();
   try {
     setup(h);
     const gh = fakeGh({ issues, states, ...ghOpts });
     let err = "";
-    await settleParentsOf({ gh, root: h.dir, n, errOut: { write: (t) => { err += t; } } });
-    return { gh, err };
+    let thrown = "";
+    try {
+      await settleParentsOf({ gh, root: h.dir, n, errOut: { write: (t) => { err += t; } } });
+    } catch (e) {
+      thrown = String(e?.message ?? e);
+      if (!keepThrow) throw e;
+    }
+    return { gh, err, thrown };
   } finally {
     h.cleanup();
   }
@@ -51,6 +57,23 @@ test("#1001: unclear evidence hands the umbrella to ready-for-human", async () =
   const { gh } = await walk(base({ setup: () => {} }));
   assert.deepEqual(gh.closes, []);
   assert.deepEqual(gh.edits.map((e) => [e.number, e.addLabel]), [[900, "ready-for-human"]]);
+});
+
+const handoffCalls = (gh) => gh.calls.filter((a) => a[0] === "issue" && (a[1] === "edit" || a[1] === "comment")).map((a) => a[1]);
+
+test("#1899: the umbrella handoff relabels before it posts the note that says it is relabelled", async () => {
+  const ok = await walk(base({ setup: () => {} }));
+  assert.deepEqual(handoffCalls(ok.gh), ["edit", "comment"]);
+
+  const failed = await walk(base({ setup: () => {}, keepThrow: true, failEdit: [900] }));
+  assert.deepEqual(handoffCalls(failed.gh), ["edit"], "a failed relabel posts no note claiming one landed");
+  assert.deepEqual(failed.gh.edits, [], "the failed relabel left no label on the umbrella");
+  assert.match(failed.thrown, /simulated edit failure/);
+
+  const noNote = await walk(base({ setup: () => {}, keepThrow: true, failComment: [900] }));
+  assert.deepEqual(handoffCalls(noNote.gh), ["edit", "comment"], "the note is attempted once, never retried");
+  assert.deepEqual(noNote.gh.edits.map((e) => [e.number, e.addLabel]), [[900, "ready-for-human"]], "a failed note leaves the relabel that did land");
+  assert.match(noNote.thrown, /simulated comment failure/);
 });
 
 test("#1001: a reopened or added child reopens a closed umbrella with a comment naming it", async () => {
