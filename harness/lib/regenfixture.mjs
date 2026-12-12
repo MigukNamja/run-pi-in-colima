@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export function buildFixture(dir) {
@@ -16,9 +16,8 @@ export function buildFixture(dir) {
       "the fixture repo must be a git repo — init-repo.sh refuses a non-git directory (line 204) and the #279 comment-strip post-pass inside phase_afk_slice rides repoRoot(), so a non-git fixture no longer models the real path",
     );
   }
-  for (const name of ["docker", "gh"]) writeFileSync(join(stub, name), "#!/bin/sh\nexit 1\n");
-  writeFileSync(join(stub, "pi"), "#!/bin/sh\necho 9.9.9\n");
-  for (const name of ["docker", "gh", "pi"]) chmodSync(join(stub, name), 0o755);
+  for (const name of ["docker", "gh"]) writeFileSync(join(stub, name), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  writeFileSync(join(stub, "pi"), "#!/bin/sh\necho 9.9.9\n", { mode: 0o755 });
   return { repo, initDir, stub, env: { ...process.env, PATH: `${stub}:${process.env.PATH}` } };
 }
 
