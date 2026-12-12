@@ -1,5 +1,5 @@
 import assert from "node:assert";
-import { chmodSync, existsSync, statSync, symlinkSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, statSync, symlinkSync, mkdirSync, readFileSync, writeFileSync, renameSync, rmSync } from "node:fs";
 import { scratchDir } from "../harness/lib/tmpsweep.mjs";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -32,8 +32,7 @@ const COPIED = ["vito/cezar", ".github/scripts", "afk-run/src", "harness/lib"];
 
 function stub(dir, name, body) {
   const file = join(dir, name);
-  writeFileSync(file, `#!/bin/sh\n${body}\n`);
-  chmodSync(file, 0o755);
+  writeFileSync(file, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
   assert((statSync(file).mode & 0o111) !== 0, `${name} is not executable, so PATH lookups would skip it and run the host tool`);
   assert(readFileSync(file, "utf8").startsWith("#!/bin/sh"), `${name} lost its shebang, so the shell would run it with the wrong interpreter`);
 }
@@ -78,8 +77,8 @@ export function run(fx, args, env = {}) {
     encoding: "utf8",
     env: { ...clean, PATH: `${fx.bin}:${process.env.PATH}`, CEZAR_BIN_DIR: fx.bin, CEZAR_MEMINFO: join(fx.base, "meminfo"), ...env },
   });
-  assert(r.status !== null, "install.sh died on a signal rather than exiting, so its output cannot be trusted");
-  assert(r.stdout !== null, "spawnSync produced no stdout, so install.sh never started inside the fixture");
+  assert(r.status !== null, `install.sh died on signal ${r.signal} rather than exiting, so its output cannot be trusted — rerun the command by hand to see where it stopped`);
+  assert(r.stdout !== null, `spawnSync produced no stdout (it reported ${r.error?.code ?? "no spawn error"}), so install.sh never started inside the fixture — check that /bin/bash exists and PATH resolves`);
   return { status: r.status, out: r.stdout, err: r.stderr };
 }
 
@@ -87,11 +86,19 @@ const SYSTEM = ["git", "sed", "grep", "head", "tr", "sort", "cat", "dirname", "b
 
 export function isolatedPath(fx) {
   const dir = join(fx.base, "sys");
-  mkdirSync(dir, { recursive: true });
-  for (const name of SYSTEM) {
-    const r = spawnSync("sh", ["-c", `command -v ${name}`], { encoding: "utf8" });
-    const found = r.stdout.trim();
-    if (found.startsWith("/")) symlinkSync(found, join(dir, name));
+  const staged = join(fx.base, "sys.staging");
+  rmSync(staged, { recursive: true, force: true });
+  mkdirSync(staged, { recursive: true });
+  try {
+    for (const name of SYSTEM) {
+      const r = spawnSync("sh", ["-c", `command -v ${name}`], { encoding: "utf8" });
+      const found = r.stdout.trim();
+      if (found.startsWith("/")) symlinkSync(found, join(staged, name));
+    }
+    renameSync(staged, dir);
+  } catch (e) {
+    rmSync(staged, { recursive: true, force: true });
+    throw e;
   }
   assert(existsSync(dir), `${dir} was not created, so stub lookups would fall through to the host PATH`);
   assert(statSync(dir).isDirectory(), `${dir} is not a directory, so nothing in it can resolve`);

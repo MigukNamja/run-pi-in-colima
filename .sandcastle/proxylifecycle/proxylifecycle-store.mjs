@@ -1,5 +1,5 @@
 import assert from "node:assert";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync, chmodSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { GH_RW_ENV_FILE, GH_RW_TOKEN_NAME, ProxyConfigError, parseEnvText, resolveStoreDir } from "./proxylifecycle-shared.mjs";
 
@@ -152,20 +152,29 @@ export function writeStore(storeDir, store, keys) {
   assert(keys !== null && typeof keys === "object", `writeStore persists a keys map (got ${typeof keys})`);
   mkdirSync(storeDir, { recursive: true });
   chmodSync(storeDir, 0o700);
-  const storeFile = join(storeDir, "providers.json");
-  writeFileSync(storeFile, JSON.stringify(store, null, 2) + "\n", { mode: 0o600 });
-  chmodSync(storeFile, 0o600);
-  assert((statSync(storeFile).mode & 0o777) === 0o600, "the written providers.json is 0600");
   writeKeysFile(storeDir, keys);
+  writePrivateFile(join(storeDir, "providers.json"), JSON.stringify(store, null, 2) + "\n");
+}
+
+function writePrivateFile(file, text) {
+  assert(typeof text === "string", `the private write carries the file's text, got ${typeof text}`);
+  const tmp = `${file}.${process.pid}.tmp`;
+  try {
+    writeFileSync(tmp, text, { mode: 0o600 });
+    chmodSync(tmp, 0o600);
+    renameSync(tmp, file);
+  } catch (e) {
+    rmSync(tmp, { force: true });
+    throw e;
+  }
+  assert((statSync(file).mode & 0o777) === 0o600, `the written ${basename(file)} is 0600`);
 }
 
 export function writeKeysFile(storeDir, keys) {
   assert(keys !== null && typeof keys === "object", `the keys file is written from a keys map (got ${typeof keys})`);
   const keysFile = join(storeDir, "provider-keys.env");
   const keyLines = Object.entries(keys).map(([k, v]) => `${k}=${v}`);
-  writeFileSync(keysFile, keyLines.join("\n") + "\n", { mode: 0o600 });
-  chmodSync(keysFile, 0o600);
-  assert((statSync(keysFile).mode & 0o777) === 0o600, "the written provider-keys.env is 0600");
+  writePrivateFile(keysFile, keyLines.join("\n") + "\n");
 }
 
 export function loadStoreWithKeys(storeDir) {

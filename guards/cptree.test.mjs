@@ -6,15 +6,18 @@ import { join } from "node:path";
 import { cpTree } from "../harness/lib/cptree.mjs";
 
 const fixture = () => {
-  const src = mkdtempSync(join(tmpdir(), "cptree-src-"));
-  const dest = mkdtempSync(join(tmpdir(), "cptree-dest-"));
+  const base = mkdtempSync(join(tmpdir(), "cptree-"));
+  const src = join(base, "src");
+  const dest = join(base, "dest");
+  mkdirSync(src, { recursive: true });
+  mkdirSync(dest, { recursive: true });
   mkdirSync(join(src, "one", "two", "three"), { recursive: true });
   writeFileSync(join(src, "one", "a.txt"), "a");
   writeFileSync(join(src, "one", "two", "b.txt"), "b");
   writeFileSync(join(src, "one", "two", "three", "c.txt"), "c");
   writeFileSync(join(src, "top.txt"), "top", { mode: 0o640 });
   symlinkSync(join(src, "top.txt"), join(src, "link.txt"));
-  return { src, dest };
+  return { base, src, dest };
 };
 
 const listing = (root) => {
@@ -32,9 +35,8 @@ const listing = (root) => {
 
 const skipDeep = (s) => !s.endsWith("three");
 
-const teardown = ({ src, dest }) => {
-  rmSync(src, { recursive: true, force: true });
-  rmSync(dest, { recursive: true, force: true });
+const teardown = ({ base }) => {
+  rmSync(base, { recursive: true, force: true });
 };
 
 test("cpTree copies a nested tree with the same contents, modes and symlink target", () => {

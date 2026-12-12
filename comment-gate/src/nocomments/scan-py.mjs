@@ -5,8 +5,8 @@
  * every other language in comment-gate/test/nocomments.test.mjs. scanPyBatch
  * tokenizes any number of sources in one probe run (#489); scanPy is its
  * single-source form, so per-file scanning keeps its exact failure shape —
- * a tokenize failure surfaces as `python3 tokenize failed: unknown tokenize
- * failure`, the same detail the per-file run produced.
+ * a tokenize failure surfaces as `python3 tokenize failed:` followed by the
+ * message python3's own tokenizer reported for that source (#1849).
  */
 
 import { spawnSync } from "node:child_process";
@@ -42,13 +42,17 @@ export function scanPyBatch(texts) {
     input: Buffer.from(JSON.stringify(texts.map((t) => Buffer.from(t, "utf8").toString("base64"))), "utf8"),
     maxBuffer: 256 * 1024 * 1024,
   });
-  if (r.error || r.status !== 0) {
-    const detail = (r.stderr || r.error?.message || "unknown tokenize failure").toString().trim();
-    throw new Error(`python3 tokenize failed: ${detail}`);
+  if (r.error) {
+    if (r.error.code === "ENOBUFS") throw new Error("the python3 probe answered past the maxBuffer scanPyBatch reads, so its answers were dropped; raise maxBuffer to read more");
+    const remedy = r.error.code === "ENOENT" ? "; install python3 and put it on PATH" : "";
+    throw new Error(`the python3 probe never answered, so no source was tokenized: ${r.error.message}${remedy}`);
   }
+  if (r.status === null) throw new Error(`the python3 probe was killed by signal ${r.signal}, so no source was tokenized`);
+  if (r.status !== 0) throw new Error(`python3 tokenize failed: ${r.stderr?.toString().trim() || `python3 exited ${r.status} with nothing on stderr`}`);
   const parsed = JSON.parse(r.stdout.toString("utf8"));
   if (!Array.isArray(parsed) || parsed.length !== texts.length) {
-    throw new Error("python3 tokenize failed: unknown tokenize failure");
+    const answered = Array.isArray(parsed) ? parsed.length : typeof parsed;
+    throw new Error(`the python3 probe answered ${answered} for the ${texts.length} sources asked for; the probe program and this caller have to agree on one answer per source`);
   }
   return texts.map((text, i) => pyBatchResult(text, parsed[i]));
 }
@@ -57,7 +61,7 @@ function pyBatchResult(text, res) {
   if (res === null || typeof res !== "object" || Array.isArray(res) || typeof res.error !== "string") {
     return { spans: pyTokens(text, res) };
   }
-  return { error: "python3 tokenize failed: unknown tokenize failure" };
+  return { error: `python3 tokenize failed: ${res.error}` };
 }
 
 function pyTokens(text, toks) {

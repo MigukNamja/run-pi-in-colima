@@ -73,10 +73,13 @@ function cliPrintConfig(rest, flag) {
   const keys = loadKeys(storeDir);
   const config = haproxyConfig(store, keys);
   const listenBlocks = config.split("listen p_").length - 1;
-  assert(listenBlocks === Object.keys(store.providers).length, "the printed config carries exactly one listen block per provider");
+  assert(
+    listenBlocks === Object.keys(store.providers).length,
+    "the printed config carries exactly one listen block per provider; the store is the input, so pass a store whose provider count is the config you expect to print",
+  );
   assert(
     Object.values(store.providers).every((e) => config.includes(`bind *:${e.port}`)),
-    "every provider's listener port is bound in the printed config",
+    "every provider's listener port is bound in the printed config; the store is the input, so pass a store whose providers are the ones this config was rendered from",
   );
   process.stdout.write(config);
   return 0;
@@ -173,7 +176,9 @@ function cliReap() {
   const removed = reapOrphans({});
   assert(Array.isArray(removed.containers) && Array.isArray(removed.networks), `the reap reports containers and networks separately (containers ${typeof removed.containers}, networks ${typeof removed.networks})`);
   assert(removed.containers.every((id) => typeof id === "string" && id.length > 0), "every reaped container is named by its id");
-  process.stdout.write(`reap: removed ${removed.containers.length} container(s), ${removed.networks.length} network(s)\n`);
+  const failed = [...removed.failed.containers, ...removed.failed.networks];
+  assert(failed.every((name) => typeof name === "string" && name.length > 0), `every failed removal is named by a non-empty id, got ${JSON.stringify(failed)}`);
+  process.stdout.write(`reap: removed ${removed.containers.length} container(s), ${removed.networks.length} network(s)` + (failed.length ? `; could not remove ${failed.length} (${failed.join(", ")}) — re-run the reap, or remove them by hand with docker rm -f / docker network rm` : "") + "\n");
   return 0;
 }
 
