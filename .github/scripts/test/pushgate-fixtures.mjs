@@ -60,7 +60,7 @@ export const STUB_SUITE = [
   "printf '# fail 0\\n'",
   "",
 ].join("\n");
-export const DOMAIN_SCRIPTS = ["domains.mjs", "suite-guard.mjs", "suite-owner.mjs", "suite-stalldump.cjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "suite-telemetry.mjs", "deps-satisfied.mjs", "assertions-gate.mjs", "docscopegate.mjs", "zanityledger.mjs", "gateverdict.mjs", "agentsbudgetgate.mjs", "agents-budget.json", "assertions-vetted.json", "assertions-allowlist.json"];
+export const DOMAIN_SCRIPTS = ["domains.mjs", "suite-guard.mjs", "suite-owner.mjs", "suite-stalldump.cjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "suite-telemetry.mjs", "deps-satisfied.mjs", "assertions-gate.mjs", "paddinggate.mjs", "docscopegate.mjs", "zanityledger.mjs", "gateverdict.mjs", "agentsbudgetgate.mjs", "agents-budget.json", "assertions-vetted.json", "assertions-allowlist.json"];
 export const FIXTURE_MANIFEST = {
   version: 1,
   globalTriggers: ["domains.json", "package.json", ".githooks/", ".github/"],
@@ -121,6 +121,7 @@ export function buildTree(dir, opts) {
   cpTree(VERIFY, join(dir, ".github", "scripts", "verify-local.sh"));
   for (const script of DOMAIN_SCRIPTS) cpTree(join(ROOT, ".github", "scripts", script), join(dir, ".github", "scripts", script)); writeFileSync(join(dir, ".github", "scripts", "doc-scope.json"), JSON.stringify({ paths: ["AGENTS.md"], adrCitations: 1000000 })); writeFileSync(join(dir, "AGENTS.md"), "fixture\n");
   cpTree(join(ROOT, ".github", "scripts", "assertionslib"), join(dir, ".github", "scripts", "assertionslib"), { recursive: true });
+  cpTree(join(ROOT, ".github", "scripts", "paddinglib"), join(dir, ".github", "scripts", "paddinglib"), { recursive: true });
   cpTree(join(ROOT, ".github", "scripts", "domainslib"), join(dir, ".github", "scripts", "domainslib"), { recursive: true });
   cpTree(join(ROOT, ".github", "scripts", "verifylocallib"), join(dir, ".github", "scripts", "verifylocallib"), { recursive: true }); cpTree(join(ROOT, ".github", "scripts", "suite-tmpdir.mjs"), join(dir, ".github", "scripts", "suite-tmpdir.mjs")); appendFileSync(join(dir, ".github", "scripts", "verifylocallib", "steps.sh"), "\nstep_depgraph() { printf '   depgraph stubbed\\n'; }\n");
   appendFileSync(join(dir, ".github", "scripts", "verifylocallib", "zanity.sh"), "\nstep_zanity() { printf '   zanity stubbed\\n'; }\n");
