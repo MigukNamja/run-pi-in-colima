@@ -20,9 +20,8 @@ import { fileURLToPath } from "node:url";
 
 export function lockfileSha256(path) {
   assert(typeof path === "string" && path.length > 0, `lockfileSha256 hashes the file at ${JSON.stringify(path)}, and an empty path reads the process's own directory as a stream`);
-  const digest = createHash("sha256").update(readFileSync(path)).digest("hex");
-  assert(/^[0-9a-f]{64}$/.test(digest), `lockfileSha256 produced ${JSON.stringify(digest)}, and servedState compares it with the marker the image writes, which is a sha256 hex — any other shape reads every served tree as stale`);
-  return digest;
+  assert(existsSync(path), `lockfileSha256 hashes ${JSON.stringify(path)} off the disk, and its only caller serves it a lockfile it has just seen exist — a path that is gone throws ENOENT out of the middle of the verdict meant to print two hashes`);
+  return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
 
 function rooted(root, path) {
@@ -39,6 +38,7 @@ function servedState(root, need, marker) {
   const served = markerSha(marker);
   const current = lockfileSha256(lockfile);
   assert(typeof served === "string" && typeof current === "string", `servedState compared ${JSON.stringify(served)} with ${JSON.stringify(current)}, and outcomes.mjs prints both halves of a stale comparison verbatim — a side that is not a string prints as undefined in a human's refusal`);
+  assert(/^[0-9a-f]{64}$/.test(current), `servedState hashed ${JSON.stringify(lockfile)} into ${JSON.stringify(current)}, and it prints that string next to the marker the image wrote — any other shape reads every served tree as stale against a lockfile that never changed`);
   return served === current ? { state: "served", served, current } : { state: "stale", served, current };
 }
 
@@ -55,14 +55,12 @@ export function requiresState(root, need) {
 
 function markerSha(marker) {
   assert(typeof marker === "string" && marker.length > 0, `markerSha reads the lockfile hash the image left at ${JSON.stringify(marker)}, and an empty path reads the process's own directory as a marker`);
-  let digest;
+  assert(existsSync(marker), `markerSha reads ${JSON.stringify(marker)} the same way servedState reads it, and requiresState reaches this point only after that marker exists`);
   try {
-    digest = readFileSync(marker, "utf8").trim();
+    return readFileSync(marker, "utf8").trim();
   } catch {
-    digest = "unknown";
+    return "unknown";
   }
-  assert(digest.length === 0 || digest === "unknown" || /^[0-9a-f]{64}$/.test(digest), `markerSha read ${JSON.stringify(marker)} as ${JSON.stringify(digest)}, and servedState prints it to a human as the hash the tree was served at — anything else in that file is not a hash`);
-  return digest;
 }
 
 function main(argv) {
