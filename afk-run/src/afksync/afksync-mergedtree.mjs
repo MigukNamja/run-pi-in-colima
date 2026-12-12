@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -10,7 +11,9 @@ import { versionAtLeast } from "./afksync-suitecfg.mjs";
 import { copyTree } from "./afksync-copytree.mjs";
 
 export function checkCapability({ root, gate }) {
+  assert(gate === null || gate === undefined || typeof gate === "object", `the capability check reads the pinned gitVersion (${JSON.stringify(gate?.gitVersion)}) off the gate before it asks the host what it runs`);
   const version = (gate.gitVersion ?? git(["--version"], root).stdout ?? "").trim();
+  assert(typeof version === "string", `the host's git answers ${JSON.stringify(version)}, which is what decides whether the gated reconcile can pre-check a merge at all`);
   if (versionAtLeast(version)) return null;
   return {
     kind: "capability",
@@ -23,7 +26,9 @@ export function checkCapability({ root, gate }) {
 }
 
 export function probeMergedTree({ root, branch, hostBranch }) {
+  assert(typeof branch === "string" && branch !== "", `the pre-check merges ${JSON.stringify(branch)} into HEAD's tree without naming either branch for a write`);
   const mt = git(["merge-tree", "--write-tree", "HEAD", branch], root);
+  assert(typeof mt.status === "number", `git merge-tree answered ${JSON.stringify(mt.status)} for ${branch} against HEAD, and only a clean tree, a conflict and a failure are its outcomes`);
   const stderr = mt.stderr.trim();
   if (mt.status === 1) {
     return {
@@ -53,19 +58,25 @@ export function probeMergedTree({ root, branch, hostBranch }) {
 }
 
 function copyGateLog({ root, logPath }) {
+  assert(typeof logPath === "string" && logPath !== "", `the gate's captured output is copied out of ${JSON.stringify(logPath)}, which the throwaway worktree takes with it`);
+  let kept = null;
   try {
     const dir = join(root, ".sandcastle", "logs");
     const path = join(dir, `gate-${logPath.split("/").pop()}`);
     mkdirSync(dir, { recursive: true });
     const text = readFileSync(logPath, "utf8");
     writeFileSync(path, text);
-    return { kept: path.split("/").pop(), text };
+    kept = { kept: path.split("/").pop(), text };
   } catch {
-    return null;
+    kept = null;
   }
+  assert(kept === null || typeof kept.text === "string", `copying ${JSON.stringify(logPath)} answered ${JSON.stringify(kept?.kept)}; a copy that carries no text is no copy`);
+  return kept;
 }
 
 function annotateFailures(refusal, text) {
+  assert(refusal && typeof refusal === "object", `the refusal filed as ${JSON.stringify(refusal?.detail)} gains the failing steps' own output, not only the captured tail`);
+  assert(typeof text === "string", `the failing steps are picked out of ${JSON.stringify(String(text).slice(0, 40))}, the gate's whole captured output`);
   const failing = failingStepSections(text);
   if (failing) refusal.failing = failing;
   const reds = failingTestsFrom(text);
@@ -73,17 +84,24 @@ function annotateFailures(refusal, text) {
 }
 
 function durableLogNote(verifyLog) {
-  return (
+  assert(typeof verifyLog === "string" && verifyLog !== "", `the durable-log note is written for ${JSON.stringify(verifyLog)}, whose own directory holds every domain's TAP log`);
+  const note = (
     `\nEvery domain's own TAP log — passing domains included — is kept under .sandcastle/logs/${basename(dirname(verifyLog))}/ ` +
     `(${basename(verifyLog)} there is the domains runner's merged TAP stream).`
   );
+  assert(dirname(verifyLog) !== verifyLog, `the note points at the directory ${JSON.stringify(dirname(verifyLog))} rather than at the merged stream itself, which is only one of the logs kept there`);
+  return note;
 }
 
 function domainLogsNote(domains) {
+  assert(typeof domains === "string" && domains !== "", `the note points the repair session at ${JSON.stringify(domains)}, where every domain suite's own TAP log is kept`);
+  assert(!domains.startsWith("/"), `the domain logs are kept under ${JSON.stringify(domains)}, a directory inside the tree's .sandcastle and never a path out of it`);
   return `\nEvery domain suite's own TAP log is kept under .sandcastle/logs/${domains}/ — the failing domain's per-test assertion text (the per-test assertion, the error, the timing) lives there, not in the captured tail above.`;
 }
 
 export function keepGateLog({ root, wt, logPath, refusal, verifyLog = null }) {
+  assert(typeof logPath === "string" && logPath !== "", `the captured output at ${JSON.stringify(logPath)} is copied into the host tree so a repair session, which never mounts the worktree, can read it`);
+  assert(refusal === null || refusal === undefined || typeof refusal === "object", `the gate's refusal filed as ${JSON.stringify(refusal?.detail)} only gains a log copy when there is a refusal to annotate`);
   if (!refusal) return refusal;
   const copy = copyGateLog({ root, logPath });
   if (!copy) return refusal;
@@ -99,6 +117,8 @@ export function keepGateLog({ root, wt, logPath, refusal, verifyLog = null }) {
 }
 
 export function keepDomainLogs({ root, wt, stamp }) {
+  assert(typeof wt === "string" && wt !== "", `the domain logs are read out of ${JSON.stringify(wt)}, the throwaway worktree the gate ran in`);
+  assert(typeof stamp === "string" && stamp !== "", `the worktree's domain logs are kept as gate-${JSON.stringify(stamp)}.domains, beside the step that produced them`);
   const from = join(wt, ".sandcastle", "logs");
   let names = [];
   try {
@@ -118,10 +138,14 @@ export function keepDomainLogs({ root, wt, stamp }) {
 }
 
 export function gateStepRefusal({ repair, logPath, detail }) {
+  assert(typeof repair === "string" && repair !== "", `the suite refusal says "${repair?.slice(0, 50)}" and carries the failing step's own output beneath it`);
+  assert(typeof detail === "string" && detail !== "", `the refusal is filed as ${JSON.stringify(detail)}, which is the line the run's report attributes`);
   return { kind: "suite", repair, mergeErr: tailOf(logPath), detail };
 }
 
 export function depsStepRefusal({ r, gate, logPath, full }) {
+  assert(typeof full === "string", `the host-tool gap is looked for in the dependency step's whole output (${JSON.stringify(String(full).slice(0, 40))}), not only its tail`);
+  assert(Number.isInteger(gate.timeoutSecs), `the dependency step ran under the whole-tree gate's ${JSON.stringify(gate.timeoutSecs)}s bound, which is what the refusal names when it killed it`);
   const gap = hostToolGap(full);
   if (gap) return hostToolGapRefusal({ gap, logPath });
   return gateStepRefusal({
@@ -134,8 +158,11 @@ export function depsStepRefusal({ r, gate, logPath, full }) {
 
 export function installCacheDir(root, wt) {
   const lock = readFileSync(join(wt, "package-lock.json"));
+  assert(lock.length > 0, `the cache key is hashed from ${JSON.stringify(join(wt, "package-lock.json"))}, which is what turns a changed lockfile into a cache miss`);
   const key = createHash("sha256").update(lock).update(`\n${process.platform}-${process.arch}`).digest("hex").slice(0, 32);
-  return join(root, ".scratch", "npm-ci-cache", key);
+  const dir = join(root, ".scratch", "npm-ci-cache", key);
+  assert(dir.startsWith(join(root, ".scratch")), `the cache for this lockfile and platform lives at ${JSON.stringify(dir)}, under the tree's own .scratch and never beside it`);
+  return dir;
 }
 
 const depsArgv = ["bash", ".github/scripts/verify-local.sh", "--only", "deps", "--strict"];
@@ -143,14 +170,19 @@ const depsArgv = ["bash", ".github/scripts/verify-local.sh", "--only", "deps", "
 export const WARM_COMMAND = "node afk-run/src/afksync/afksync-mergedtree.mjs";
 
 export function cacheMissRefusal({ cache }) {
-  return gateStepRefusal({
+  assert(typeof cache === "string" && cache !== "", `the miss names ${JSON.stringify(cache)}, the cache directory this lockfile would have to be warmed into`);
+  const refusal = gateStepRefusal({
     repair: `no cached dependencies for this lockfile (${cache}) — the sync never downloads. Run \`${WARM_COMMAND}\` on the host, then re-run the sync; the commits stay on afk/staging.`,
     logPath: null,
     detail: `whole-tree gate dependency cache miss: ${cache}`,
   });
+  assert(refusal.mergeErr === "" || typeof refusal.mergeErr === "string", `a cache miss carries ${JSON.stringify(refusal.mergeErr)} of captured output; there is no step to have run, so the refusal names the warm command instead`);
+  return refusal;
 }
 
 async function seedFromCache({ wt, gate, logPath, cache }) {
+  assert(typeof cache === "string" && cache !== "", `the seeded dependencies are copied from ${JSON.stringify(cache)}, which the host warmed — the sync never downloads`);
+  assert(Number.isInteger(gate.timeoutSecs), `the seeded tree still runs the deps step under the gate's ${JSON.stringify(gate.timeoutSecs)}s bound`);
   const target = join(wt, "node_modules");
   if (!existsSync(join(cache, "node_modules"))) return false;
   try {
@@ -168,6 +200,8 @@ async function seedFromCache({ wt, gate, logPath, cache }) {
 }
 
 export async function installMergedDeps({ wt, gate, logPath, root = null, out = null }) {
+  assert(typeof wt === "string" && wt !== "", `the dependencies are provisioned in ${JSON.stringify(wt)}, the throwaway worktree the whole-tree gate judges`);
+  assert(Number.isInteger(gate.timeoutSecs), `the dependency step runs under the whole-tree gate's ${JSON.stringify(gate.timeoutSecs)}s bound`);
   if (!gate.cacheDeps) return null;
   const cache = root && existsSync(join(wt, "package-lock.json")) ? installCacheDir(root, wt) : null;
   if (!cache) {
@@ -184,16 +218,23 @@ export async function installMergedDeps({ wt, gate, logPath, root = null, out = 
 const SAFEINSTALL = [resolve(import.meta.dirname, "..", "..", "bin", "lib", "safeinstall.sh"), resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "safeinstall.sh")].find(existsSync);
 
 export function cacheState(root) {
+  assert(typeof root === "string" && root !== "", `the dependency cache is looked up under ${JSON.stringify(root)}, the tree whose lockfile keys it`);
   if (!existsSync(join(root, "package-lock.json"))) return { cache: null, hit: true };
   const cache = installCacheDir(root, root);
+  assert(typeof cache === "string" && cache.length > 0, `the tree's lockfile keys the dependency cache at ${JSON.stringify(cache)}`);
   return { cache, hit: existsSync(join(cache, "node_modules")) };
 }
 
 export function missLine(cache) {
-  return `no cached dependencies for this lockfile (${cache}) — the AFK run never downloads. Run \`${WARM_COMMAND}\` on the host first.`;
+  assert(typeof cache === "string" && cache !== "", `the miss line names ${JSON.stringify(cache)}, the cache the host has to warm before the sync can gate`);
+  const line = `no cached dependencies for this lockfile (${cache}) — the AFK run never downloads. Run \`${WARM_COMMAND}\` on the host first.`;
+  assert(line.length > cache.length, `the miss line is the cache ${JSON.stringify(cache)} plus the command that warms it, and never the path on its own`);
+  return line;
 }
 
 export function warmCache(root, { argv = ["bash", SAFEINSTALL, "host", "ci", "--no-audit", "--no-fund", "--loglevel=error"] } = {}) {
+  assert(typeof root === "string" && root !== "", `the cache is keyed for ${JSON.stringify(root)} and warmed from that tree's own lockfile`);
+  assert(Array.isArray(argv) && argv.length > 0, `the warm runs ${JSON.stringify(argv?.[0])} in a throwaway directory, never inside the tree it warms for`);
   const { cache } = cacheState(root);
   if (!cache) return { ok: true, cache: null };
   const parent = dirname(cache);
@@ -213,6 +254,8 @@ export function warmCache(root, { argv = ["bash", SAFEINSTALL, "host", "ci", "--
 }
 
 export function warmCacheCli(args, root, err) {
+  assert(Array.isArray(args), `the warm CLI reads ${JSON.stringify(args)}, where --check reports the cache's state without warming it`);
+  assert(typeof err === "object" && err !== null, `the CLI writes what it decided to ${JSON.stringify(typeof err)}, so a --check exit code is backed by a line the operator can read`);
   if (args[0] === "--check") {
     const s = cacheState(root);
     if (s.hit) return 0;
