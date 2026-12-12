@@ -65,11 +65,10 @@ function provisionPath(work) {
     { encoding: "utf8" },
   );
   assert.equal(tools.status, 0, `tool symlink farm failed: ${tools.stderr}`);
-  writeFileSync(join(pathDir, "docker"), "#!/bin/sh\ncase \"$1\" in info) exit 0; esac\nexit 1\n");
-  writeFileSync(join(pathDir, "gh"), "#!/bin/sh\nexit 1\n");
-  writeFileSync(join(pathDir, "npm"), '#!/bin/sh\nprintf "npm neutralized: the offline harness must not invoke npm\\n" >&2\nexit 127\n');
-  writeFileSync(join(pathDir, "pi"), "#!/bin/sh\necho 1.2.3\n");
-  for (const shim of ["docker", "gh", "npm", "pi"]) chmodSync(join(pathDir, shim), 0o755);
+  writeFileSync(join(pathDir, "docker"), "#!/bin/sh\ncase \"$1\" in info) exit 0; esac\nexit 1\n", { mode: 0o755 });
+  writeFileSync(join(pathDir, "gh"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  writeFileSync(join(pathDir, "npm"), '#!/bin/sh\nprintf "npm neutralized: the offline harness must not invoke npm\\n" >&2\nexit 127\n', { mode: 0o755 });
+  writeFileSync(join(pathDir, "pi"), "#!/bin/sh\necho 1.2.3\n", { mode: 0o755 });
   return pathDir;
 }
 
