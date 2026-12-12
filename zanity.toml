@@ -336,13 +336,13 @@ disable = ["swallowed-error", "process-exit", "wide-scope"]
 # body in every copy — cross-copy duplicate-name and structural-twins are inherent to that design,
 # and its fstat/open handlers are best-effort: a failed /dev/null reopen must not change the exit
 # code the trap owes the supervisor. Settled for these files; the rest of the tree keeps the rules on.
-[paths."afk-run/src/signalpolicy.mjs"]
-disable = ["duplicate-name", "structural-twins", "swallowed-error"]
-
-[paths."credential-proxy/src/proxylifecycle/proxylifecycle-signalpolicy.mjs"]
-disable = ["duplicate-name", "structural-twins", "swallowed-error"]
-
-[paths."herdr/src/herdr/herdr-signalpolicy.mjs"]
+#
+# #1914 folds the three sections into the pattern that names the same copies: 0.7.33 refuses a 33rd
+# [paths] section with exit 2 and asks for combined patterns where the rules are the same, and these
+# three carried one identical set. Outside a dot directory the pattern matches those three and no
+# other tracked file — .sandcastle/ holds three more copies, which the checker skips — so the
+# settlement reaches the files it reached before and no others.
+[paths."**/*signalpolicy.mjs"]
 disable = ["duplicate-name", "structural-twins", "swallowed-error"]
 # #1484: the suite-heartbeat suite is an end-to-end pin of real behaviour — it spawns the real
 # test-parallel and domains runners, writes fixture trees under tmpdir, sets the heartbeat and
@@ -520,3 +520,21 @@ disable = ["misleading-error", "unconstructive-error"]
 # keeps the rules on.
 [paths."afk-run/test/afkqueue/afkqueue-retries.test.mjs"]
 disable = ["partial-failure", "misleading-error", "unconstructive-error", "vague-error", "non-idempotent-retry"]
+
+# #1914: the scoped --infer sweep named five partial-failure findings and one check-then-act in this
+# directory's fixture helpers, and each was read against the suite that owns it. shim, npmShim,
+# touch, flavor and stubInstall lay a throwaway sandbox down inside the mkdtemp directory the test
+# that asked for it removes in a finally, so a step failing partway throws out of that test rather
+# than leaving half-built state for a later assertion to read; repowiseStubLines is a pure string
+# builder, and the check-then-act the rule names is inside the shell text it returns. The leak is
+# real rather than misread, and is accepted: a builder that fails leaves a half-built fixture in
+# the OS tmpdir, and the test that asked for it fails at that same moment.
+#
+# One section covers all 132 files here rather than the six findings, because the per-file shape
+# this ticket asked for does not fit: 0.7.33 will not read a config carrying a 33rd [paths] section
+# ("there are more than 32 [paths] sections; combine patterns that disable the same rules", exit 2),
+# the base carried 32, and the three above are the only group in it whose sections carry one
+# identical set to fold — 30 slots for five files. Both rules are infer-only, so the deterministic
+# check and the ratchet never counted these findings.
+[paths."bin/lib/test/"]
+disable = ["partial-failure", "check-then-act"]
