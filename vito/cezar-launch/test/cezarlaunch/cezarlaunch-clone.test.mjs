@@ -83,6 +83,27 @@ test("the bundle dir is removed even when the seed fails", () => {
   assert.deepEqual(fs.readdirSync(tmp), []);
 });
 
+test("a seed that fails after the clone leaves no clone behind, so the next start seeds again", () => {
+  const r = rig();
+  const seed = (args) => { r.docker(args); throw new Error("boom"); };
+  assert.throws(() => ensureClone({ ...r, tag: "img:1", fs, docker: seed }), /boom/);
+  const dir = path.join(r.home, "cezar-work", "app");
+  assert.ok(!fs.existsSync(path.join(dir, "clone")));
+  const again = ensureClone({ ...r, tag: "img:1", fs });
+  assert.equal(again.created, true);
+  assert.equal(again.dir, path.join(dir, "clone"));
+  assert.ok(fs.existsSync(path.join(again.dir, ".git")));
+  assert.equal(r.dockerCalls.length, 2);
+});
+
+test("a cleanup that fails does not replace the seed's own error", () => {
+  const r = rig();
+  const clone = path.join(r.home, "cezar-work", "app", "clone");
+  const stuck = { ...fs, rmSync: (p, opts) => { if (p === clone) throw new Error("eperm"); return fs.rmSync(p, opts); } };
+  const seed = (args) => { r.docker(args); throw new Error("boom"); };
+  assert.throws(() => ensureClone({ ...r, tag: "img:1", fs: stuck, docker: seed }), /boom; the partial clone could not be removed: eperm/);
+});
+
 test("unusable repo names are refused and the seed container has no network or extra mounts", () => {
   assert.throws(() => cloneDir({ home: "/h", repo: "/" }), /not usable/);
   const args = seedArgs({ tag: "t", bundleDir: "/b", workDir: "/w" });
