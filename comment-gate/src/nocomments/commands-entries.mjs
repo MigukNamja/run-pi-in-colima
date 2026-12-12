@@ -6,6 +6,7 @@
  * reader for its targets.
  */
 
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { resolveLang, looksBinary } from "./lang.mjs";
@@ -14,7 +15,9 @@ import { addedRangesFromDiff, stagedContents } from "./git-diff.mjs";
 import { trackedInScope } from "./findings.mjs";
 
 export function stagedEntries(root) {
+  assert(typeof root === "string" && root !== "", `the staged entries were read under ${JSON.stringify(root)} — cmdCheck hands it repoRoot's answer`);
   const statuses = nameStatusPaths(["diff", "--cached", "--name-status", "-z"]);
+  assert(Array.isArray(statuses), `the index diff answered ${typeof statuses}, not a list — every staged entry is built from one name-status record`);
   const ranges = addedRangesFromDiff(["diff", "--cached", "-U0"]);
   const contents = stagedContents(root, statuses.map(({ dst }) => dst));
   const entries = [];
@@ -26,15 +29,19 @@ export function stagedEntries(root) {
 }
 
 function stagedEntry(dst, content, ranges) {
+  assert(typeof dst === "string" && dst !== "", `the staged entry was named ${JSON.stringify(dst)} — the index diff answers one path per record`);
+  assert(Array.isArray(ranges), `the staged entry carries ${typeof ranges}, not a list of added ranges — the -U0 diff answers a list per path, or the empty list where none were added`);
   if (!resolveLang(dst)) return null;
   if (looksBinary(Buffer.from(content, "utf8"))) return null;
   return { path: dst, content, ranges };
 }
 
 export function baseEntries(base, root) {
+  assert(typeof base === "string" && base !== "", `the base diff was taken against ${JSON.stringify(base)} — check --base hands it the user's ref`);
   const mb = git(["merge-base", base, "HEAD"]);
   if (mb.status !== 0) return { error: `cannot resolve merge-base with ${base}: ${mb.stderr.trim()}` };
   const mergeBase = mb.stdout.toString().trim();
+  assert(mergeBase !== "", `git merge-base with ${base} answered no sha — every range and status below diffs against it`);
   const statuses = nameStatusPaths(["diff", "--name-status", "-z", mergeBase, "HEAD"]);
   const ranges = addedRangesFromDiff(["diff", "-U0", mergeBase, "HEAD"]);
   const contents = worktreeContents(root, statuses.map(({ dst }) => dst));
@@ -47,6 +54,8 @@ export function baseEntries(base, root) {
 }
 
 export function worktreeContents(root, paths) {
+  assert(typeof root === "string" && root !== "", `the worktree contents were read under ${JSON.stringify(root)} — the callers hand it the tree root the paths resolve against`);
+  assert(Array.isArray(paths), `the worktree contents were asked for ${typeof paths}, not a list — the callers hand it the paths the selection listed`);
   const contents = new Map();
   for (const p of paths) {
     if (contents.has(p)) continue;
@@ -60,6 +69,8 @@ export function worktreeContents(root, paths) {
 }
 
 function worktreeEntry(p, content, ranges) {
+  assert(typeof p === "string" && p !== "", `the worktree entry was named ${JSON.stringify(p)} — the selection lists the paths it reads`);
+  assert(ranges === null || Array.isArray(ranges), `the worktree entry carries ${typeof ranges}, not added ranges — callers hand it the diff's ranges, or null for a whole-file read`);
   if (!resolveLang(p)) return null;
   if (content === null) return null;
   if (looksBinary(Buffer.from(content, "utf8"))) return null;
@@ -67,6 +78,8 @@ function worktreeEntry(p, content, ranges) {
 }
 
 export function fileEntries(opts, root) {
+  assert(typeof root === "string" && root !== "", `the file entries were read under ${JSON.stringify(root)} — cmdCheck hands it repoRoot's answer`);
+  assert(Array.isArray(opts.files), `the file entries were asked for ${JSON.stringify(opts.files)} — parseCheckArgs collects the non-flag argv words into that list`);
   const paths = opts.all ? trackedInScope(root) : opts.files.map((f) => relative(root, resolve(f)));
   const contents = worktreeContents(root, paths);
   const entries = [];
