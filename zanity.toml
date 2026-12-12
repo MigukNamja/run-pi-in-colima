@@ -86,8 +86,19 @@ disable = ["privileged-container"]
 # `payload/`) exist to touch files, start processes and reach sockets. These three rules go quiet
 # on those paths only; `nondeterministic-test`, `eager-test`, `sleep-in-test` and the rest stay on
 # there, and the three stay on everywhere else.
+#
+# #1911: `partial-failure` joins them for these paths. The 1288-file --infer sweep that filed this
+# ticket fired it eleven times and nowhere else — five helper modules under `bin/lib/test/`, every
+# one a builder taking the directory it fills as a parameter: makeStub, writeMarker, seedHarnessDir,
+# linkBoringTools, moduleHarnessStandalone, seedCache and the five launcher-sandbox builders. None
+# creates that tree. The caller mkdtemp'd it, so a builder failing partway throws out of the test
+# rather than leaving half-built state for a later assertion to read, and what it leaves behind is an
+# unreclaimed temp fixture, not state anything else reads. The breadth is the sweep's own finding:
+# it left the other 1283 files clean under this rule, and 0.7.33 refuses a 33rd [paths] section where
+# this file already carries 32, so five per-file sections are not available. #1887 settled it
+# per-file for afkqueue-parkguard.test.mjs while a slot remained. Outside these paths unchanged.
 [paths."**/test/**"]
-disable = ["filesystem-in-test", "process-in-test", "network-in-test"]
+disable = ["filesystem-in-test", "process-in-test", "network-in-test", "partial-failure"]
 
 [paths."guards/**"]
 disable = ["filesystem-in-test", "process-in-test", "network-in-test"]
