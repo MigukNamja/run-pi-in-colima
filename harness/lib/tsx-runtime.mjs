@@ -14,7 +14,7 @@ const PROBE_FILE = "const n: number = 1;\nconsole.log(`tsx-ok-${n}`);\n";
 
 let cached = null;
 
-export function tsxRuntimeAvailable() {
+export function probeTsxRuntime() {
   if (cached !== null) return cached;
   if (process.env.TSX_RUNTIME_PROBE === "unavailable") {
     cached = false;
@@ -35,7 +35,7 @@ export function tsxRuntimeAvailable() {
 }
 
 export function tsxSkipOption() {
-  return tsxRuntimeAvailable() ? undefined : TSX_SKIP_REASON;
+  return probeTsxRuntime() ? undefined : TSX_SKIP_REASON;
 }
 
 export function resetTsxProbeForTests() {
