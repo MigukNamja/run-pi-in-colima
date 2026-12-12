@@ -8,8 +8,8 @@ import { strandedCommitsSinceLastBoundary } from "./afkq-setup.mjs";
 export const PROBE_RED_LABEL = "ready-for-agent";
 
 export function landedProbeRedRepair({ sync, summary, state, issueNumber }) {
-  assert(Number.isInteger(summary?.landed), `landedProbeRedRepair adds one to summary.landed and summaryLine prints that tally as the night's landed count, and it was handed ${typeof summary?.landed} — a summary with no integer counter turns the line into NaN`);
-  assert(Number.isInteger(issueNumber) && issueNumber > 0, `landedProbeRedRepair reports the probe-red repair as closing issue ${JSON.stringify(issueNumber)}, which is not the positive issue number the launcher filed — the run would report landing against a ticket no one owns`);
+  assert(Number.isInteger(summary?.landed), `landedProbeRedRepair' summary.landed is ${JSON.stringify(summary?.landed)}; summaryLine prints it as the night's landed count`);
+  assert(state && typeof state.pendingAbsorb === "boolean", `landedProbeRedRepair' state.pendingAbsorb is ${typeof state?.pendingAbsorb}; loopState builds it as a boolean, and reaching the boundary is what clears it`);
   if ((sync.commits ?? 1) > 0) summary.landed++;
   state.pendingAbsorb = false;
   state.lastRefusal = null;
@@ -17,8 +17,8 @@ export function landedProbeRedRepair({ sync, summary, state, issueNumber }) {
 }
 
 export async function refusedProbeRedRepair({ gh, errOut, issueNumber, sync, summary, probe }) {
-  assert(Number.isInteger(issueNumber) && issueNumber > 0, `refusedProbeRedRepair posts the refusal to \`issue comment ${String(issueNumber)}\` and names #${issueNumber} in the stop reason, which is not the positive issue number the launcher filed — the refusal would land on a ticket no one owns`);
-  assert(typeof probe?.refusal?.detail === "string", `refusedProbeRedRepair prints the probe's verdict as \`- probe: ${probe?.refusal?.detail}\` in the comment the operator reads, and probe.refusal.detail is ${typeof probe?.refusal?.detail} — a refusal comment that names no verdict`);
+  assert(Number.isInteger(issueNumber) && issueNumber > 0, `refusedProbeRedRepair' issueNumber is ${JSON.stringify(issueNumber)}; it comments on that issue and names #${issueNumber} in the stop reason, so fileDedicatedRepairIssue must have filed one`);
+  assert(typeof probe?.refusal?.detail === "string", `refusedProbeRedRepair' probe.refusal.detail is ${typeof probe?.refusal?.detail}; probeRedRefusalComment prints it as the comment's verdict line`);
   summary.failed++;
   try {
     await gh(["issue", "comment", String(issueNumber), "--body", probeRedRefusalComment({ sync, probe })]);
@@ -36,8 +36,8 @@ export async function refusedProbeRedRepair({ gh, errOut, issueNumber, sync, sum
 
 export async function runProbeRedRepair({ root, gh, turn, state, summary, errOut, out, probe, humanOnly = true }) {
   const record = probe.record;
-  assert(typeof record?.sha === "string" && record.sha !== "", `runProbeRedRepair files a repair issue whose body opens \`- probe: ${record?.verdict} at ${String(record?.sha).slice(0, 12)}\`, and the probe record carries sha ${JSON.stringify(record?.sha)} — an issue that names no commit tells the repair session which tree to fix`);
-  assert(typeof turn?.promptTemplate === "string" && turn.promptTemplate !== "", `runProbeRedRepair appends turn.promptTemplate to the probe-red prompt so the repair session still carries the session contract, and it was handed ${typeof turn?.promptTemplate} — a repair run with no instructions but the evidence`);
+  assert(typeof root === "string" && root !== "", `runProbeRedRepair' root is ${JSON.stringify(root)}; pass the repo root`);
+  assert(typeof gh === "function", `runProbeRedRepair' gh is ${typeof gh}; pass the gh runner`);
   const evidence = probeRedEvidence(root, record, humanOnly);
   const issueNumber = await fileDedicatedRepairIssue({
     gh,
