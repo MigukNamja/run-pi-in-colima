@@ -40,7 +40,7 @@ function parsedSamplerLine(stdout) {
 }
 
 export async function sampleFromHandle({ handle, sampleMs = 1200 } = {}) {
-  if (!handle || typeof handle.exec !== "function") throw new Error("the sandbox handle exposes no exec");
+  if (!handle || typeof handle.exec !== "function") throw new Error(`the sandbox handle the runner's provider.create() returned exposes no exec (got ${typeof handle?.exec}) — the capture records no process tree; give watchdogSandbox a sample of your own, or a handle whose exec runs the sampler`);
   const root = handle.worktreePath ?? handle.sandboxRepoPath ?? "/home/agent/workspace";
   const script = join(root, ".sandcastle", "watchdog-sample.mjs");
   const command = `node ${shellQuote(script)} --worktree ${shellQuote(root)} --sample-ms ${Number(sampleMs)}`;
