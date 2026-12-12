@@ -34,7 +34,7 @@ const REGEX_BLOCKED_SIGS = new Set(["", "word", "regex", "`", '"', "'"]);
 const isDoubledOperator = (prevSig, prevSig2) => {
   assert(typeof prevSig === "string" && typeof prevSig2 === "string", `isDoubledOperator was asked about ${JSON.stringify(prevSig)} after ${JSON.stringify(prevSig2)}; the lexer's signature fields are always strings, an empty one meaning the start of the text, and a non-string reads as neither the same nor different`);
   const doubled = (prevSig === "+" || prevSig === "-") && prevSig2 === prevSig;
-  assert(doubled || prevSig2 !== prevSig || prevSig === "+" || prevSig === "-", `the signature ${JSON.stringify(prevSig)} repeats after ${JSON.stringify(prevSig2)} and was not read as a doubled operator; ++ and -- are the only doubled signatures the lexer produces, so one of the two comparisons has stopped matching`);
+  assert(!doubled || prevSig === "+" || prevSig === "-", `regexAllowedAfter refuses a regex after a doubled signature, because after \`i++\` the slash is a division; if \`doubled\` were ever true for ${JSON.stringify(prevSig)}, \`x = a ${prevSig}${prevSig} /re/.test(s)\` would lex that regex as a division and every assertion inside the block would count as code`);
   return doubled;
 };
 
