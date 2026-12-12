@@ -31,6 +31,20 @@ export function tempDir(prefix) {
   return mkdtempSync(join(tmpdir(), prefix));
 }
 
+export async function withEnv(overrides, run) {
+  let saved;
+  try {
+    saved = Object.keys(overrides).map((k) => [k, process.env[k]]);
+    for (const [k, v] of Object.entries(overrides)) process.env[k] = v;
+    return await run();
+  } finally {
+    for (const [k, v] of saved ?? []) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+}
+
 export function writeModels(dir, doc = FIXTURE_MODELS) {
   const p = join(dir, "models.json");
   writeFileSync(p, JSON.stringify(doc, null, 2) + "\n");
