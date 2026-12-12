@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { classifyPath } from "./diffcovscope.mjs";
@@ -50,7 +50,9 @@ function flagOf(argv, flag) {
 
 function writeVerdict(path, verdict) {
   mkdirSync(resolve(path, ".."), { recursive: true });
-  writeFileSync(path, JSON.stringify(verdict, null, 2) + "\n");
+  const staged = `${path}.${process.pid}.tmp`;
+  writeFileSync(staged, JSON.stringify(verdict, null, 2) + "\n");
+  renameSync(staged, path);
 }
 
 export function runCli(argv) {

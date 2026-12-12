@@ -21,7 +21,13 @@ test("the already-done check sits between ticket and deps", () => {
   has("claim.pass>alreadydone");
   has("claim.fail>claimed");
   has("alreadydone.pass>landed");
-  has("alreadydone.fail>deps");
+  has("alreadydone.fail>tooldrift");
+});
+
+test("the tool-drift check sits between the already-done check and the install, and a stale container ends in environment", () => {
+  has("tooldrift.pass>deps");
+  has("tooldrift.fail>environment");
+  assert.ok(!edges.includes("alreadydone.fail>deps"), "no work may start before the container is judged");
 });
 
 test("a no-change verdict ends in success without a PR, and a refused one goes back to implement rather than to a review of nothing", () => {
