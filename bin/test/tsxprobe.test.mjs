@@ -6,7 +6,7 @@ import {
   TSX_SKIP_REASON,
   probeSpawnCount,
   resetTsxProbeForTests,
-  tsxRuntimeAvailable,
+  probeTsxRuntime,
   tsxSkipOption,
 } from "../../harness/lib/tsx-runtime.mjs";
 
@@ -14,10 +14,10 @@ const ROOT = resolve(import.meta.dirname, "..", "..");
 
 test("the probe answers once per process: a second call never re-spawns the child", () => {
   resetTsxProbeForTests();
-  const first = tsxRuntimeAvailable();
+  const first = probeTsxRuntime();
   assert.equal(typeof first, "boolean");
   assert.equal(probeSpawnCount.value, 1, "the first call spawns the probe child");
-  assert.equal(tsxRuntimeAvailable(), first, "the verdict is stable");
+  assert.equal(probeTsxRuntime(), first, "the verdict is stable");
   assert.equal(probeSpawnCount.value, 1, "the cached verdict is served without a second spawn");
 });
 
@@ -26,7 +26,7 @@ test("the forced-fail override (TSX_RUNTIME_PROBE=unavailable) drives the skip p
   try {
     process.env.TSX_RUNTIME_PROBE = "unavailable";
     resetTsxProbeForTests();
-    assert.equal(tsxRuntimeAvailable(), false);
+    assert.equal(probeTsxRuntime(), false);
     assert.equal(tsxSkipOption(), TSX_SKIP_REASON);
   } finally {
     if (saved === undefined) delete process.env.TSX_RUNTIME_PROBE;
@@ -41,7 +41,7 @@ test("the skip reason is the named, human-readable phrase #191 specifies", () =>
 
 test("the skip option is consistent with the cached verdict — undefined when the runtime works", () => {
   resetTsxProbeForTests();
-  const available = tsxRuntimeAvailable();
+  const available = probeTsxRuntime();
   assert.equal(tsxSkipOption(), available ? undefined : TSX_SKIP_REASON);
 });
 
@@ -121,7 +121,7 @@ test("attachgate: tagged ⟺ the test drives the tsx spawn path — the byte-ide
 test("CI: the probe must report the runtime available — skips would mask a broken canonical env (#272)", { skip: process.env.CI === "true" ? undefined : "skip: CI-only — a local environment may legitimately skip" }, () => {
   resetTsxProbeForTests();
   assert.equal(
-    tsxRuntimeAvailable(),
+    probeTsxRuntime(),
     true,
     "the canonical CI image must run tsx — if this fails, @esbuild/<linux-x64> is missing from the lockfile or the install",
   );

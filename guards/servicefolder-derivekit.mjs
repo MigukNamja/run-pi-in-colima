@@ -29,8 +29,8 @@ function newSurface(folderDef) {
 }
 
 function isCandidatePath(path, folder, renderedNames) {
-  assert(typeof path === "string", `a candidate path is read off the tree's listing, got ${typeof path}`);
-  assert(renderedNames instanceof Set, `the rendered copies arrive as a set of names, got ${typeof renderedNames}`);
+  assert(typeof path === "string", `a candidate path is read off the tree's listing, got ${typeof path}; the listing supplies each one, so pass an entry of the tree's paths rather than a split path or an index`);
+  assert(renderedNames instanceof Set, `the rendered copies arrive as a set of names, got ${typeof renderedNames}; the caller hands this set in, so pass the Set it holds — an empty one where the tree has no rendered copies`);
   if (path.startsWith(`${folder}/`)) return false;
   if (path.startsWith(".sandcastle/") && (renderedNames.has(path.slice(".sandcastle/".length)) || path.startsWith(".sandcastle/.pi/"))) return false;
   if (path.startsWith("harness/fixtures/")) return false;
@@ -41,7 +41,7 @@ function isCandidatePath(path, folder, renderedNames) {
 }
 
 function referenceReMap(surfaces) {
-  assert(surfaces instanceof Map, `the reference map is built from the derived surfaces, got ${typeof surfaces}`);
+  assert(surfaces instanceof Map, `the reference map is built from the derived surfaces, got ${typeof surfaces}; the derivation builds this Map, so pass the surfaces it returns rather than a list of folder definitions`);
   const reByModule = new Map();
   let seen = 0;
   for (const surface of surfaces.values()) {
@@ -50,7 +50,7 @@ function referenceReMap(surfaces) {
       if (!reByModule.has(module)) reByModule.set(module, moduleReferenceRe(module));
     }
   }
-  assert(reByModule.size <= seen, `the reference map holds at most one entry per module name, ${reByModule.size} entries for ${seen} module names seen`);
+  assert(reByModule.size <= seen, `the reference map holds at most one entry per module name, ${reByModule.size} entries for ${seen} module names seen; one count walks every name and the other is keyed by it, so re-derive the surfaces from the tree if the two separate`);
   return reByModule;
 }
 
@@ -80,9 +80,9 @@ function consumersOf(ctx, surface, module) {
 }
 
 function ownerFolderLookup(surfaces) {
-  assert(surfaces instanceof Map, `the owner lookup is built from the derived surfaces, got ${typeof surfaces}`);
+  assert(surfaces instanceof Map, `the owner lookup is built from the derived surfaces, got ${typeof surfaces}; the lookup keys each surface by its own name, so pass the derived surfaces Map the derivation returns`);
   const prefixes = [...surfaces.values()].map((surface) => [`${surface.name}/src/`, surface]);
-  assert(prefixes.length === surfaces.size, `every derived surface owns one src prefix, ${prefixes.length} of ${surfaces.size}`);
+  assert(prefixes.length === surfaces.size, `every derived surface owns one src prefix, ${prefixes.length} of ${surfaces.size}; one prefix is built per surface, so re-derive the surfaces from the tree if the two counts differ`);
   return (sourcePath) => {
     const hit = prefixes.find(([prefix]) => sourcePath.startsWith(prefix));
     return hit ? hit[1] : null;
@@ -90,8 +90,8 @@ function ownerFolderLookup(surfaces) {
 }
 
 function declaringSurfaceOf(moduleText, modulePath, symbol, ownerOf) {
-  assert(typeof moduleText === "string", `the declaration search reads one module's text, got ${typeof moduleText} for ${modulePath}`);
-  assert(typeof ownerOf === "function", `the declaring surface is attributed through the owner lookup, got ${typeof ownerOf}`);
+  assert(typeof moduleText === "string", `the declaration search reads one module's text, got ${typeof moduleText} for ${modulePath}; the tree supplies that text, so pass what the tree reads back for the path rather than the path itself`);
+  assert(typeof ownerOf === "function", `the declaring surface is attributed through the owner lookup, got ${typeof ownerOf}; the owner lookup answers a source path with its surface, so pass the lookup function the derivation built`);
   if (locallyDeclared(moduleText, symbol)) return null;
   const from = reExportedFrom(moduleText, symbol);
   if (!from) return null;
@@ -103,8 +103,8 @@ function declaringSurfaceOf(moduleText, modulePath, symbol, ownerOf) {
 function attributeSymbol({ surface, module, moduleText, modulePath, symbol, consumerPath, ownerOf }) {
   const declared = declaringSurfaceOf(moduleText, modulePath, symbol, ownerOf) ?? { surface, module };
   const { symbolDemands } = declared.surface;
-  assert(symbolDemands instanceof Map, `the demand for ${symbol} lands in its owning surface's map, got ${typeof symbolDemands}`);
-  assert(typeof consumerPath === "string", `the demand for ${symbol} is sourced to a consumer file, got ${typeof consumerPath}`);
+  assert(symbolDemands instanceof Map, `the demand for ${symbol} lands in its owning surface's map, got ${typeof symbolDemands}; every derived surface carries a Map of its own, so pass a surface the derivation built rather than a bare definition`);
+  assert(typeof consumerPath === "string", `the demand for ${symbol} is sourced to a consumer file, got ${typeof consumerPath}; the demand records where it was seen, so pass the tree's path for that consumer file`);
   let demand = symbolDemands.get(symbol);
   if (!demand) {
     demand = { module: declared.module, via: new Set() };
@@ -167,9 +167,9 @@ export function deriveFolderSurfaces(tree, folderDefs, renderedNames) {
 }
 
 export function syntheticSurfaces(files, folderDefs) {
-  assert(files !== null && typeof files === "object", `the synthetic tree arrives as a map of path to text, got ${files === null ? "null" : typeof files}`);
-  assert(Array.isArray(folderDefs), `the synthetic folders arrive as a list of definitions, got ${typeof folderDefs}`);
+  assert(files !== null && typeof files === "object", `the synthetic tree arrives as a map of path to text, got ${files === null ? "null" : typeof files}; the tree is read back by path, so pass an object keyed by repo-root-relative path to that file's text`);
+  assert(Array.isArray(folderDefs), `the synthetic folders arrive as a list of definitions, got ${typeof folderDefs}; each definition names one folder and lists its sources, so pass an array of those definitions rather than a single one`);
   const surfaces = deriveFolderSurfaces({ paths: Object.keys(files), read: (p) => files[p] ?? "" }, folderDefs, new Set());
-  assert(folderDefs.every((folderDef) => surfaces.has(folderDef.name)), `every synthetic folder comes back under its own name, got ${[...surfaces.keys()].join(", ")}`);
+  assert(folderDefs.every((folderDef) => surfaces.has(folderDef.name)), `every synthetic folder comes back under its own name, got ${[...surfaces.keys()].join(", ")}; the derivation keys every surface by its definition's name, so pass the definitions it was given if a name is missing`);
   return surfaces;
 }

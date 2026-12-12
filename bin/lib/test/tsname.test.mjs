@@ -148,13 +148,14 @@ test("mac_tailnet_state: a hanging status call is killed within the 3s bound and
 
 test("parseFlagSets: the #242 flag grounding did not hollow the extractor out (negative tests)", () => {
   assert.throws(
-    () => parseFlagSets('while [[ $# -gt 0 ]]; do\ncase "$1" in\n  --a) X=1 ;;\n'),
-    /not terminated/,
+    () => parseFlagSets('while [[ $# -gt 0 ]]; do\ncase "$1" in\n  --a) X=1 ;;\n', "a synthetic block"),
+    /a synthetic block's arg-parse case block is not terminated/,
   );
   const parsed = parseFlagSets(
     'while [[ $# -gt 0 ]]; do\ncase "$1" in\n  --rebuild) R=1 ;;\n  --name=*) N=1 ;;\n  --attach) A=1 ;;\n  *) Z=1 ;;\nesac; shift\ndone',
+    "a synthetic block",
   );
   assert.deepEqual([...parsed.accepted].sort(), ["--attach", "--rebuild"]);
-  const initFlags = parseFlagSets(readFileSync(resolve(ROOT, "bin", "init-repo.sh"), "utf8"));
+  const initFlags = parseFlagSets(readFileSync(resolve(ROOT, "bin", "init-repo.sh"), "utf8"), "bin/init-repo.sh");
   assert.ok(initFlags.accepted.has("--yes") && initFlags.accepted.has("--model"), "init-repo.sh flag grounding broke");
 });
