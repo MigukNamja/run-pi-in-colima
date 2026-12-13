@@ -192,6 +192,11 @@ def start(argv):
     return watch, manifest
 
 
+def note_platform_blindness():
+    if sys.platform == "darwin":
+        sys.stderr.write("suite-supervisor: on darwin a process that left the run's group cannot be seen — an Apple-built binary hides its environment from ps and there is no child subreaper — so a green run here does not prove nothing leaked\n")
+
+
 def settle(watch, manifest):
     code = watch.runner_status
     if join_all(watch):
@@ -203,6 +208,7 @@ def settle(watch, manifest):
     sys.stderr.write(f"suite-supervisor: {watch.anonymous} unattributed orphans, ceiling {watch.ceiling}; a violation — an orphan over that ceiling or outside the baseline — fails the run\n")
     for entry in sorted(watch.baseline - watch.fired):
         sys.stderr.write(f"suite-supervisor: baseline entry {entry} produced no orphan this run\n")
+    note_platform_blindness()
     if os.environ.get("SUITE_ORPHAN_CHECK") == "off":
         sys.stderr.write("suite-supervisor: orphan check DISABLED; a run that cannot see orphans is not green\n")
         code = code or EXIT_CHECK_OFF
