@@ -125,8 +125,10 @@ const ADVANCE = {
   },
   string(t, st, specs) {
     assert(Array.isArray(specs), `the scanner collected ${JSON.stringify(specs)} as the specifiers it has read so far, and a recognised string is pushed onto that list — anything else throws on the push and the rest of the file's imports go unread`);
-    assert(t.value?.length > 0, `the scanner read ${JSON.stringify(t.value)} as a string literal, and it is recorded as an import specifier when a keyword stands in front of it — an empty specifier resolves to the importing file itself and the gap report names a module that imports nothing`);
-    if (SPECIFIER_KEYWORD.has(st.pending ?? st.paren)) specs.push({ spec: t.value, kind: st.paren ? "dynamic" : "static" });
+    if (SPECIFIER_KEYWORD.has(st.pending ?? st.paren)) {
+      assert(t.value?.length > 0, `the scanner read ${JSON.stringify(t.value)} as the body of the ${st.paren ?? st.pending} call, and an empty one resolves to the importing file itself, so the gap report names a module that imports nothing`);
+      specs.push({ spec: t.value, kind: st.paren ? "dynamic" : "static" });
+    }
     st.pending = st.paren = null;
     st.last = '"';
   },

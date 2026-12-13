@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 export function defaultCoverageGate(env = process.env) {
   assert(env === null || typeof env === "object", `defaultCoverageGate read the coverage bound out of ${JSON.stringify(env)}; the gate's own env is what a boundary override lands on`);
   const n = Number.parseInt(env?.AFK_COVERAGE_TIMEOUT_SECS ?? "", 10);
-  assert(Number.isNaN(n) || (Number.isInteger(n) && n !== 0), `AFK_COVERAGE_TIMEOUT_SECS reads as ${JSON.stringify(env?.AFK_COVERAGE_TIMEOUT_SECS)}, which is not a whole non-zero bound; an unusable one falls back to 30s rather than bounding the pass at nothing`);
-  return { timeoutSecs: Number.isFinite(n) && n > 0 ? n : 30 };
+  const timeoutSecs = Number.isFinite(n) && n > 0 ? n : 30;
+  assert(Number.isFinite(timeoutSecs) && timeoutSecs > 0, `the coverage gate is held to ${JSON.stringify(timeoutSecs)}s and killed past it, and a bound that is not a positive count of seconds would leave the scoring pass unbounded`);
+  assert(!Number.isFinite(n) || n <= 0 || timeoutSecs === n, `a usable AFK_COVERAGE_TIMEOUT_SECS is the bound the gate is held to, and a gate that ignored the ${JSON.stringify(n)}s the operator set would run the scoring pass for a bound nobody asked for`);
+  return { timeoutSecs };
 }
 
 export function coverageMisconfigRefusal(gate) {

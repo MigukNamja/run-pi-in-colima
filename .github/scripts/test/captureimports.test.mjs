@@ -105,3 +105,16 @@ test("#696 the tokenizer reading agrees with the converter end to end on a comme
   assert.match(r.stderr, /herdr\/src\/real\.mjs \(imported by herdr\/src\/server\.mjs\)/);
   assert.doesNotMatch(r.stderr, /ghost\.mjs/, "a commented-out import never manufactures a gap");
 });
+
+test("an empty string literal is not an import and must not abort the scan", () => {
+  assert.deepEqual(
+    staticSpecs('const s = "";\nconst t = "";'),
+    [],
+    "the scanner's string handler sees every string token, so demanding a non-empty value here aborted on 740 of the repo's 1339 tracked files and took the strict coverage gate down with it",
+  );
+  assert.throws(
+    () => staticSpecs('import "";'),
+    /empty one resolves to the importing file itself/,
+    "an empty specifier behind a specifier keyword is still the bug the guard is for, so it must still throw",
+  );
+});
