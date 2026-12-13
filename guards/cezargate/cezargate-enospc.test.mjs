@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -131,11 +131,18 @@ test("a TMPDIR inside the worktree is never chosen as the gate directory", () =>
   assert.ok(!existsSync(join(inside, "cezar-gate")), r.stdout + r.stderr);
 });
 
+function noMktemp(root) {
+  const dir = join(root, "no-mktemp");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "mktemp"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  return `${dir}:${cleanEnv().PATH ?? ""}`;
+}
+
 test("no writable candidate refuses with exit 2 and runs no step", () => {
   const root = fixture(LIST + 'touch "$PWD/tmp/step-ran"; exit 0\n');
   writeFileSync(join(root, "blocker"), "");
   const bad = join(root, "blocker");
-  const r = scoped(root, { CEZAR_GATE_TMP: "", XDG_CACHE_HOME: "", HOME: bad, TMPDIR: bad, CEZAR_GATE_STATE_TMP: bad });
+  const r = scoped(root, { CEZAR_GATE_TMP: "", XDG_CACHE_HOME: "", HOME: bad, TMPDIR: bad, CEZAR_GATE_STATE_TMP: bad, PATH: noMktemp(root) });
   assert.equal(r.status, 2, r.stdout + r.stderr);
   assert.match(r.stderr, /no writable scratch directory/);
   assert.match(r.stderr, /blocker/);

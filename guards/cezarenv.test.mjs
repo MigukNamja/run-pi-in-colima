@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { cleanEnv } from "./cezarenv.mjs";
+import { NODE_OPTIONS_REPORTER_RE } from "../.github/scripts/suite-guard.mjs";
 
 const SUITES = ["cezargate/cezargate-enospc", "cezargate/cezargate-suitelogs", "cezargate/cezargate-trustedgate", "cezargate/cezargate-trustedsrc", "cezarrepair"];
 
@@ -39,7 +40,9 @@ test("cleanEnv pins an idle load so a fixture's result never depends on the host
 
 test("the gate and repair suites pass with the gate's variables exported", () => {
   const leaked = { CEZAR_ROOT: process.cwd(), CEZAR_GATE_TMP: "/nonexistent/leak", CEZAR_GATE_STATE_TMP: "/nonexistent/leak", CEZAR_GATE_TMP_RESOLVED: "/nonexistent/leak" };
-  const r = spawnSync("node", ["--test", ...SUITES.map((s) => `guards/${s}.test.mjs`)], { encoding: "utf8", env: { ...cleanEnv(leaked), NODE_TEST_CONTEXT: undefined } });
+  const env = { ...cleanEnv(leaked), NODE_TEST_CONTEXT: undefined };
+  env.NODE_OPTIONS = (env.NODE_OPTIONS ?? "").replace(NODE_OPTIONS_REPORTER_RE, "").trim();
+  const r = spawnSync("node", ["--test", "--test-reporter=tap", "--test-reporter-destination=stdout", ...SUITES.map((s) => `guards/${s}.test.mjs`)], { encoding: "utf8", env });
   assert.match(r.stdout, /# tests [1-9]/);
   assert.equal(r.status, 0, r.stdout.split("\n").filter((l) => /not ok/.test(l)).slice(0, 20).join("\n"));
 });

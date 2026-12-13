@@ -4,6 +4,8 @@ import { scratchDir } from "../harness/lib/tmpsweep.mjs";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { cpTree } from "../harness/lib/cptree.mjs";
+import { findBash42 } from "../afk-run/src/afksync/afksync-suitecfg.mjs";
+import { SUITE_MIN_BASH } from "../afk-run/src/afksync/afksync-base.mjs";
 
 export const ROOT = resolve(import.meta.dirname, "..");
 export const INSTALL = join(ROOT, "vito/cezar/install.sh");
@@ -70,15 +72,26 @@ export function makeFixture() {
   return { base, target, bin };
 }
 
+let bashPath;
+
+export function suiteBash() {
+  bashPath ??= (() => {
+    const found = findBash42();
+    assert(found.path, `no bash >= ${SUITE_MIN_BASH} on this host (the first candidate reports ${found.version || "nothing"}), so install.sh would be probed as inadequate before it runs`);
+    return found.path;
+  })();
+  return bashPath;
+}
+
 export function run(fx, args, env = {}) {
   const clean = { ...process.env };
   for (const k of Object.keys(clean)) if (/proxy/i.test(k) || k === "NODE_OPTIONS") delete clean[k];
-  const r = spawnSync("/bin/bash", [INSTALL, ...args, fx.target], {
+  const r = spawnSync(suiteBash(), [INSTALL, ...args, fx.target], {
     encoding: "utf8",
     env: { ...clean, PATH: `${fx.bin}:${process.env.PATH}`, CEZAR_BIN_DIR: fx.bin, CEZAR_MEMINFO: join(fx.base, "meminfo"), ...env },
   });
   assert(r.status !== null, `install.sh died on signal ${r.signal} rather than exiting, so its output cannot be trusted — rerun the command by hand to see where it stopped`);
-  assert(r.stdout !== null, `spawnSync produced no stdout (it reported ${r.error?.code ?? "no spawn error"}), so install.sh never started inside the fixture — check that /bin/bash exists and PATH resolves`);
+  assert(r.stdout !== null, `spawnSync produced no stdout (it reported ${r.error?.code ?? "no spawn error"}), so install.sh never started inside the fixture — check that ${suiteBash()} exists and PATH resolves`);
   return { status: r.status, out: r.stdout, err: r.stderr };
 }
 

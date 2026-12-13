@@ -11,6 +11,13 @@ function sh(root, cmd, env = {}) {
   return spawnSync("bash", ["-c", cmd], { cwd: root, encoding: "utf8", env: { ...cleanEnv(), CEZAR_GATE_TMP: join(root, "scratch"), CEZAR_GATE_TMP_RESOLVED: "", ...env } });
 }
 
+function repoint(root, from, to) {
+  const gate = join(root, "vito/cezar/cezar-gate.sh");
+  const src = readFileSync(gate, "utf8");
+  assert.ok(src.includes(from), `${gate} no longer names ${from}, so the fixture is repointing at a string that is not there`);
+  writeFileSync(gate, src.split(from).join(to));
+}
+
 function repo() {
   const root = gateFixture({
     prefix: "cezartrusted-",
@@ -21,7 +28,8 @@ function repo() {
       "afk-run/src/afksync/old.mjs": "export const COVERAGE_CAPTURE_GLOBS = ['a'];\n",
     },
   });
-  sh(root, "git init -q && git config user.email a@b && git config user.name n && sed -i 's#afksync/afksync-suitecfg.mjs#afksync/old.mjs#' vito/cezar/cezar-gate.sh && git add -A && git commit -qm base && git rev-parse HEAD > tmp-fork && mkdir -p tmp && mv tmp-fork tmp/fork.sha");
+  repoint(root, "afksync/afksync-suitecfg.mjs", "afksync/old.mjs");
+  sh(root, "git init -q && git config user.email a@b && git config user.name n && git add -A && git commit -qm base && git rev-parse HEAD > tmp-fork && mkdir -p tmp && mv tmp-fork tmp/fork.sha");
   return root;
 }
 
@@ -35,7 +43,8 @@ const trusted = (root, mode) => sh(root, `CEZAR_ROOT="$PWD" bash tmp/trusted/${G
 test("a commit that adds a gate-imported module and repoints the gate at it is refused with the two-phase message", () => {
   const root = repo();
   stage(root);
-  sh(root, "cp afk-run/src/afksync/old.mjs afk-run/src/afksync/afksync-captureglobs.mjs && sed -i 's#afksync/old.mjs#afksync/afksync-captureglobs.mjs#' vito/cezar/cezar-gate.sh && git add -A && git commit -qm change");
+  repoint(root, "afksync/old.mjs", "afksync/afksync-captureglobs.mjs");
+  sh(root, "cp afk-run/src/afksync/old.mjs afk-run/src/afksync/afksync-captureglobs.mjs && git add -A && git commit -qm change");
   const r = trusted(root, "preflight");
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stderr, /afksync\/afksync-captureglobs\.mjs.*two-phase/s);
@@ -44,7 +53,8 @@ test("a commit that adds a gate-imported module and repoints the gate at it is r
 test("preflight refuses a tree whose gate imports an afk-run/src module the tree lacks", () => {
   const root = repo();
   stage(root);
-  sh(root, "sed -i 's#afksync/old.mjs#afksync/afksync-captureglobs.mjs#' vito/cezar/cezar-gate.sh && git add -A && git commit -qm change");
+  repoint(root, "afksync/old.mjs", "afksync/afksync-captureglobs.mjs");
+  sh(root, "git add -A && git commit -qm change");
   const r = trusted(root, "preflight");
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stderr, /afksync\/afksync-captureglobs\.mjs/);

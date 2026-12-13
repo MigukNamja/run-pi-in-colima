@@ -1,0 +1,69 @@
+# captured 2026-12-13T19:44:29Z on Darwin arm64, node v26.15.0
+# by capture-ps-snapshot.sh: /bin/ps -A -ww -o pid=,ppid=,pgid=,stat=,time=,command=
+# VERBATIM capture. Nothing here is hand-written.
+# Known gaps, so the tests do not over-read this file:
+#   - no zombie was live at capture time, so no Z row is present
+#   - the path-with-spaces pid had already exited, so no spaced argv is present
+#   - ps -p on a live pid exits 0, so the gone-pid case is not shown here
+    1     0     1 Ss    48:53.46 /sbin/launchd
+   98     1    98 Ss    13:46.23 /usr/libexec/logd
+   99     1    99 Ss     0:00.91 /usr/libexec/centaurid
+  100     1   100 Ss     0:00.18 /usr/libexec/smd
+  101     1   101 Ss     1:23.76 /usr/libexec/UserEventAgent (System)
+  103     1   103 Ss   169:39.58 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/FSEvents.framework/Versions/A/Support/fseventsd
+  104     1   104 Ss     0:30.06 /System/Library/PrivateFrameworks/MediaRemote.framework/Support/mediaremoted
+  106     1   106 Ss     0:00.05 /usr/libexec/uarpd
+  108     1   108 Ss     0:23.99 /usr/sbin/systemstats --daemon
+  110     1   110 Ss     0:01.84 /System/Library/PrivateFrameworks/MobileAccessoryUpdater.framework/Support/accessoryupdaterd 120
+  111     1   111 Ss     0:00.04 /usr/libexec/uarpassetmanagerd
+  112     1   112 Ss     0:41.31 /usr/libexec/configd
+  113     1   113 Ss     0:00.05 endpointsecurityd
+  114     1   114 Ss     2:39.00 /System/Library/CoreServices/powerd.bundle/powerd
+  115     1   115 Ss     0:00.02 /usr/libexec/IOMFB_bics_daemon
+  117     1   117 Ss     0:01.39 /usr/libexec/amfid
+  119     1   119 Ss     0:00.10 /usr/libexec/remoted
+  121     1   121 Ss     0:00.30 /usr/libexec/keybagd -t 15
+  122     1   122 Ss     0:00.08 /System/Library/PrivateFrameworks/MobileSoftwareUpdate.framework/Support/softwareupdated
+  123     1   123 Ss     0:00.09 /System/Library/PrivateFrameworks/CoreSpeech.framework/corespeechd_system
+  125     1   125 Ss     0:11.85 /usr/libexec/watchdogd
+  128     1   128 Ss   110:09.29 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds
+  129     1   129 Ss     0:00.15 /System/Library/CoreServices/iconservicesd
+  130     1   130 Ss     0:00.74 /usr/libexec/kernelmanagerd
+  131     1   131 Ss    10:42.25 /usr/libexec/diskarbitrationd
+  134     1   134 Ss     0:13.81 /usr/libexec/coreduetd
+  135     1   135 Ss     0:03.25 /usr/sbin/syslogd
+  137     1   137 Ss     0:47.30 /usr/libexec/thermalmonitord
+  138     1   138 Ss     1:21.22 /System/Library/PrivateFrameworks/CoreDuetContext.framework/Resources/contextstored
+  139     1   139 Ss     0:00.10 /usr/libexec/xprotectd
+  140     1   140 Ss     5:51.51 /usr/libexec/opendirectoryd
+  141     1   141 Ss     0:07.71 /System/Library/PrivateFrameworks/AppStoreDaemon.framework/Support/appstored
+  142     1   142 Ss     0:13.17 /System/Library/PrivateFrameworks/ApplePushService.framework/apsd
+  143     1   143 Ss     5:45.34 /System/Library/CoreServices/launchservicesd
+  144     1   144 Ss     0:02.19 /usr/libexec/timed
+  145     1   145 Ss     0:00.22 /System/Library/PrivateFrameworks/MobileDevice.framework/Versions/A/Resources/usbmuxd -launchd
+  146     1   146 Ss     0:02.83 /usr/sbin/securityd -i
+  148     1   148 Ss     2:46.79 /usr/libexec/locationd
+  149     1   149 Ss     0:01.03 /usr/libexec/nesessionmanager
+  151     1   151 Ss     0:00.01 autofsd
+  152     1   152 Ss     4:14.12 /usr/libexec/dasd
+  153     1   153 Ss     0:00.06 /System/Library/PrivateFrameworks/Heimdal.framework/Helpers/kdc
+  154     1   154 Ss     0:00.03 /usr/libexec/corerepaird
+  156     1   156 Ss     0:52.92 /usr/sbin/distnoted daemon
+  157     1   157 Ss     0:00.09 /System/Library/PrivateFrameworks/AppleCredentialManager.framework/AppleCredentialManagerDaemon
+  159     1   159 Ss     0:00.17 /System/Library/CoreServices/logind
+  160     1   160 Ss     0:00.17 /System/Library/PrivateFrameworks/GenerationalStorage.framework/Versions/A/Support/revisiond
+  161     1   161 Ss     0:00.01 /usr/sbin/KernelEventAgent
+  162     1   162 Ss     0:00.05 /usr/libexec/peakpowermanagerd
+  163     1   163 Ss     0:01.24 /usr/libexec/usermanagerd -t 15
+  165     1   165 Ss     1:40.33 /usr/sbin/bluetoothd
+  166     1   166 Ss     2:22.98 /usr/sbin/notifyd
+  167     1   167 Ss     0:02.87 /usr/libexec/sandboxd
+  168     1   168 Ss     0:00.64 /usr/libexec/corebrightnessd --launchd
+  169     1   169 Ss     0:00.35 /System/Library/Frameworks/CoreMediaIO.framework/Versions/A/Resources/com.apple.cmio.registerassistantservice
+  170     1   170 Ss     0:00.09 aslmanager
+  171     1   171 Rs   1148:05.13 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer -daemon
+  172     1   172 Ss     0:00.31 /usr/libexec/logd_helper
+  173     1   173 Ss     1:04.84 /System/Library/PrivateFrameworks/TCC.framework/Support/tccd system
+  174     1   174 Ss     0:00.12 /usr/libexec/dirhelper
+64028 64024 64024 R+     0:01.59 node /var/folders/1g/ph35jnyj3_34xh4s5ydxz2_r0000gn/T/tmp.vw5b3skIhv/hot.mjs
+64031 64024 64024 S+     0:00.05 node -e \012const { spawn } = require("node:child_process");\012const c = spawn(process.execPath, ["-e", "process.exit(0)"], { stdio: "ignore" });\012c.unref();\012setTimeout(() => process.exit(0), 4000);\012

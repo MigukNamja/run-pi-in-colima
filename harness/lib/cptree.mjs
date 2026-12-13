@@ -9,7 +9,7 @@ export function cpTree(src, dest, opts = {}) {
   assert(typeof keep === "function", `cpTree filters entries with a function: filter=${String(opts.filter)}`);
   mkdirSync(dirname(dest), { recursive: true });
   if (process.platform === "darwin") {
-    cpSync(src, dest, { recursive: true, ...opts });
+    cpSync(src, dest, { recursive: true, ...opts, verbatimSymlinks: true });
     return;
   }
   const pending = [[src, dest]];
