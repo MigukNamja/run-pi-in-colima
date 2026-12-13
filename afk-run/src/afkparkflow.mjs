@@ -3,7 +3,7 @@ import { refusalBlame, refusalNamedPaths } from "./afkblame.mjs";
 import { relabelParkedTickets } from "./afkparkrelabel.mjs";
 import { declineLine, parkDeclineStop } from "./afkparkdecline.mjs";
 import { settled } from "./afkq/afkq-summary.mjs";
-import { MAX_CONSECUTIVE_PARKS, PARKED_REF_EXISTS, landParked, parkCandidateKind, parkable, parkedBranches, parkedRef, parkStrand, reconcileParking, strandTickets } from "./afkparked-lib.mjs";
+import { MAX_CONSECUTIVE_PARKS, PARKED_REF_EXISTS, landParked, parkCandidateKind, parkable, parkedBranches, parkedRef, parkStrand, reconcileParking, parkedStrandTickets } from "./afkparked-lib.mjs";
 
 async function announce({ gh, root, rec, file, errOut }) {
   assert(typeof errOut?.write === "function", `announce tells the operator on ${JSON.stringify(rec?.ref)} where the unlandable strand was parked, and without a writer the strand moves with no line saying so`);
@@ -100,7 +100,7 @@ export function noteStrand(state, ticket, startTip, errOut) {
 
 export function startupStrandOwner(root) {
   assert(typeof root === "string", `startupStrandOwner lists the parked strands in ${JSON.stringify(root)}, and a path that is not the repository answers no parked strand`);
-  const { tickets, allPrefixed } = strandTickets(root);
+  const { tickets, allPrefixed } = parkedStrandTickets(root);
   assert(Array.isArray(tickets), `startupStrandOwner reads ${typeof tickets} parked strands to find the one that owns this checkout, and a list that is not an array hands the night a strand nobody parked`);
   return tickets.length === 1 && allPrefixed ? { ticket: tickets[0], startTip: null } : null;
 }

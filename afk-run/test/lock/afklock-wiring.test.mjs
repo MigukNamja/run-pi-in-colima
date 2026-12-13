@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { existsSync, lstatSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { acquireLock } from "../../src/afklock.mjs";
-import { MOD, MAIN, fixture, lockPath, noTrapChild } from "./afklock-kit.mjs";
+import { MOD, MAIN, lockFixture, lockPath, noTrapChild } from "./afklock-kit.mjs";
 
 test("no-trap control: a trapless death leaves the lock behind (so lock-gone-after-exit proves the trap)", () => {
-  const h = fixture();
+  const h = lockFixture();
   try {
     const r = noTrapChild(h.dir);
     assert.equal(r.status, 0, `stderr: ${r.stderr}`);
@@ -37,7 +37,7 @@ test("main.mts wiring: the import exists and the guard runs before the queue loo
 });
 
 test("#483 acquireFreshTake: a non-EEXIST mkdir failure is a crash, not a refusal", () => {
-  const h = fixture();
+  const h = lockFixture();
   try {
     writeFileSync(join(h.dir, "just-a-file"), "x\n");
     assert.throws(() => acquireLock({ lockDir: join(h.dir, "just-a-file", "afk.lock"), repoDir: h.dir }), /ENOTDIR/);
@@ -47,7 +47,7 @@ test("#483 acquireFreshTake: a non-EEXIST mkdir failure is a crash, not a refusa
 });
 
 test("#529 acquireLock: a dangling lock symlink refuses after both take attempts fail — the final unreadable-holder refusal", () => {
-  const h = fixture();
+  const h = lockFixture();
   try {
     symlinkSync(join(h.dir, "gone-lock-target"), lockPath(h.dir));
     const r = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir });

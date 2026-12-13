@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { gitOut, lineTexts } from "./diffcovdiff.mjs";
+import { gitChecked, lineTexts } from "./diffcovdiff.mjs";
 import { makeSource } from "./diffcovmoved.mjs";
 
 function hunkOld(raw) {
@@ -32,7 +32,7 @@ function recordHunk(byFile, path, raw) {
 export function removedLinesByFile({ root, base, head = null }) {
   assert(typeof root === "string" && root !== "", `removedLinesByFile diffed ${JSON.stringify(root)} against the base, and both callers pass the judged tree's root`);
   assert(head === null || typeof head === "string", `removedLinesByFile diffed against the revision ${JSON.stringify(head)}, which is neither a treeish nor null for the worktree — its two callers pass the scorer's --head through`);
-  const out = gitOut(root, ["diff", "-U0", "--no-renames", base, ...(head === null ? [] : [head])]);
+  const out = gitChecked(root, ["diff", "-U0", "--no-renames", base, ...(head === null ? [] : [head])]);
   const byFile = new Map();
   let path = null;
   let header = false;

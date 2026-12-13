@@ -12,7 +12,7 @@ export const SYNC = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib",
 export const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 export const wait4 = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
 
-export function fixture() {
+export function lockFixture() {
   const dir = mkdtempSync(join(tmpdir(), "afklock-test-"));
   mkdirSync(join(dir, ".sandcastle"), { recursive: true });
   const g = (args) => spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });

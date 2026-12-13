@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { evidenceFor, isWatchdogKill, streamWatch, writeWatchdogArtifact } from "../../src/watchdogevidence.mjs";
-import { redact } from "../../src/watchdogreport.mjs";
+import { scrubSecrets } from "../../src/watchdogreport.mjs";
 import { sampleFromHandle, watchdogSandbox } from "../../src/watchdogcapture.mjs";
 import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
@@ -101,8 +101,8 @@ test("the redaction covers the token shapes the note must not carry into the tic
   const OPENAI = ["sk-", "c".repeat(24)].join("");
   const PAT = ["github_pat_", "d".repeat(24)].join("");
   const SLACK = ["xoxb-", "e".repeat(16)].join("");
-  assert.equal(redact(OPENAI), "[redacted]");
-  assert.equal(redact(PAT), "[redacted]");
-  assert.equal(redact(SLACK), "[redacted]");
-  assert.equal(redact(`key ${GITHUB_TOKEN} end`), "key [redacted] end");
+  assert.equal(scrubSecrets(OPENAI), "[redacted]");
+  assert.equal(scrubSecrets(PAT), "[redacted]");
+  assert.equal(scrubSecrets(SLACK), "[redacted]");
+  assert.equal(scrubSecrets(`key ${GITHUB_TOKEN} end`), "key [redacted] end");
 });
