@@ -56,7 +56,7 @@ for (const [name, p] of Object.entries(PATHS)) {
   });
 }
 
-const CHILD = (pid) => `
+const CHILD_SCRIPT = (pid) => `
 import { beginTicket, installExitFlush } from ${JSON.stringify(join(SRC, "afkq/afkq-banner.mjs"))};
 import { installTrapCleanup } from ${JSON.stringify(join(SRC, "afklock.mjs"))};
 const state = { landed: new Set(), staged: new Set() };
@@ -71,7 +71,7 @@ setInterval(() => {}, 1000);
 for (const [signal, code] of [["SIGTERM", 143], ["SIGINT", 130]]) {
   test(`#885: a ${signal} mid-ticket flushes a ◌ terminal line before the process exits ${code}`, async () => {
     const file = join(mkdtempSync(join(tmpdir(), "banner-sig-")), "child.mjs");
-    writeFileSync(file, CHILD(885));
+    writeFileSync(file, CHILD_SCRIPT(885));
     const child = spawn(process.execPath, [file], { stdio: ["ignore", "pipe", "inherit"] });
     let out = "";
     await new Promise((ok) => child.stdout.on("data", (d) => { out += d; if (out.includes("READY")) ok(); }));
