@@ -98,7 +98,7 @@ const LEAK_SUITE = [
   'import { spawn } from "node:child_process";',
   'import { test } from "node:test";',
   'test("leaves a writer", () => {',
-  '  spawn("sh", ["-c", "exec sleep 30"], { detached: true, stdio: "ignore" }).unref();',
+  '  spawn("sh", ["-c", "exec sleep 30"], { stdio: "ignore" }).unref();',
   "});",
 ].join("\n");
 
