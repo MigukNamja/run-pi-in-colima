@@ -7,12 +7,11 @@ const PARAMS = [/\bfunction\s*[A-Za-z_$\w]*\s*\(([^)]*)\)/g, /\(([^)]*)\)\s*=>/g
 function paramNames(src) {
   assert(typeof src === "string", `paramNames reads ${typeof src}, and its caller hands it the source text it just read from disk`);
   const out = new Set();
-  for (const re of PARAMS) {
-    for (const m of src.matchAll(re)) {
-      for (const part of m[1].split(",")) {
-        const name = part.trim().replace(/[={].*$/, "").replace(/^\.\.\./, "").trim();
-        if (/^[A-Za-z_$][\w$]*$/.test(name)) out.add(name);
-      }
+  const groups = PARAMS.flatMap((re) => [...src.matchAll(re)].map((m) => m[1].split(",")));
+  for (const group of groups) {
+    for (const part of group) {
+      const name = part.trim().replace(/[={].*$/, "").replace(/^\.\.\./, "").trim();
+      if (/^[A-Za-z_$][\w$]*$/.test(name)) out.add(name);
     }
   }
   for (const name of out) {
