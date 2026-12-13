@@ -65,9 +65,10 @@ async function cleanupRefusedOutcome({ action, mode, state, summary, syncArgs, e
   const early = await earlyRefusalOutcome({ turn, state, summary, refusal, budgetSpent: !repairSessionsLeft(state.repairSessions), file: fileOrUpdateMergeBlockedBug });
   if (early) return early;
   const blame = refusalBlame({ root: syncArgs.repoRoot, startTip: base, refusal });
+  const attribution = refusalAttributionText(refusal.kind, blame);
   if (blame.own.length > 0) errOut.write(forbiddenWorkWarning(blame.own));
   if (blame.verdict === "inherited") {
-    errOut.write(`AFK queue: ${refusalAttributionText(refusal.kind, blame)}\n`);
+    errOut.write(`AFK queue: ${attribution}\n`);
     return { next: "unlanded" };
   }
   summary.failed++;
@@ -76,12 +77,11 @@ async function cleanupRefusedOutcome({ action, mode, state, summary, syncArgs, e
     state.consecutiveRefusals++;
     state.pendingAbsorb = false;
     state.retryAttempts = 0;
-    state.refusalStopReason = refusalAttributionText(refusal.kind, blame);
+    state.refusalStopReason = attribution;
     return refusalStop(state) ?? { next: "continue" };
   }
-  const stop = refusalAttributionText(refusal.kind, blame);
-  errOut.write(`AFK queue: ${stop}\n`);
-  return { next: "stop", stopReason: stop, exitCode: 1 };
+  errOut.write(`AFK queue: ${attribution}\n`);
+  return { next: "stop", stopReason: attribution, exitCode: 1 };
 }
 
 export async function landFailedSessionWork({ action, mode, state, summary, syncArgs, errOut, stopReason, detail, startTip, watchdog = null, turn }) {

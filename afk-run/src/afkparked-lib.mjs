@@ -204,14 +204,15 @@ export function reconcileParking(root) {
   assert(typeof rec.parkedTip === "string" && rec.parkedTip.length > 0, `reconcileParking compares the live ref against the ${JSON.stringify(rec.parkedTip)} this park recorded, and a record with no tip compares against nothing and silently rolls a good park back`);
   const ref = parkedRef(rec.ticket);
   const parkedAt = rev(root, ref);
+  const atRecordedTip = parkedAt === rec.parkedTip;
   const staging = rev(root, STAGING_BRANCH);
   let outcome = "rolled-back";
-  if (parkedAt === rec.parkedTip && staging === rec.expectedTip) {
+  if (atRecordedTip && staging === rec.expectedTip) {
     moveStaging(root, rec);
     outcome = "completed";
-  } else if (parkedAt === rec.parkedTip && staging === rec.startTip) {
+  } else if (atRecordedTip && staging === rec.startTip) {
     outcome = "completed";
-  } else if (parkedAt === rec.parkedTip) {
+  } else if (atRecordedTip) {
     git(root, ["update-ref", "-d", `refs/heads/${ref}`, parkedAt]);
   }
   clearJournal(root);

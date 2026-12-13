@@ -113,7 +113,10 @@ function parseArgs(argv) {
     assert(raw !== undefined, `parseArgs read the flag ${arg} with no value after it, and an absent value is not a default: --worktree would drop out and the sampler would walk its own working directory`);
     opts[key] = NUMBER_FLAGS.has(arg) ? Number.parseInt(raw, 10) : raw;
   }
-  for (const key of ["sampleMs", "lookbackMs", "hz"]) if (opts[key] !== undefined && !Number.isFinite(opts[key])) throw new Error(`--${key.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)} needs a number`);
+  for (const key of ["sampleMs", "lookbackMs", "hz"]) {
+    const value = opts[key];
+    if (value !== undefined && !Number.isFinite(value)) throw new Error(`--${key.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)} needs a number`);
+  }
   return opts;
 }
 

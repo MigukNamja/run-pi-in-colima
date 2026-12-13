@@ -62,7 +62,8 @@ export async function failedSessionOutcome({
 export function exhaustedOutcome({ action, state, summary, syncArgs, errOut, stopReason, kind }) {
   assert(Number.isInteger(summary.failed) && summary.failed >= 0, `an exhausted outcome is the night's ${summary.failed}th counted failure, and a count that is not a number would leave the night's report short by every ticket the queue gave up on`);
   assert(errOut === undefined || errOut === null || typeof errOut.write === "function", `an exhausted ticket is told on the console why it stays open, and the caller handed it ${typeof errOut}, so the queue would move on saying nothing`);
-  if (action.mode === "ticket") {
+  const isTicket = action.mode === "ticket";
+  if (isTicket) {
     const { issue } = action.pick;
     endTicket({ state, errOut, n: issue.number, glyph: "✘", detail: stopReason });
   }
@@ -71,13 +72,13 @@ export function exhaustedOutcome({ action, state, summary, syncArgs, errOut, sto
   summary.failed++;
   state.consecutiveFailures++;
   if (state.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
-    return noProgressStop(state, action.mode === "ticket" ? "every ticket in a row exhausted its attempts" : "the boundary cannot land the work");
+    return noProgressStop(state, isTicket ? "every ticket in a row exhausted its attempts" : "the boundary cannot land the work");
   }
   if (kind === "unreviewed") {
     const { issue } = action.pick;
     parkUnreviewed({ root: syncArgs.repoRoot, ticket: issue.number, startTip: state.ticketStartTip, errOut });
   }
-  if (action.mode === "ticket") {
+  if (isTicket) {
     const { issue } = action.pick;
     errOut.write(`AFK queue: ${stopReason} on #${issue.number} — it stays open; the queue moves on.\n`);
     return { next: "continue" };
