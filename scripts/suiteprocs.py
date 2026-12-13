@@ -188,9 +188,9 @@ def _ps_orphan(pid, ppid, start, runner):
         return False
     if ppid != 1 and ppid != pid and ppid in _table:
         return False
-    if _supervisors.get(pid) != os.getpid() and pid not in _descendants:
+    if _supervisors.get(pid) != os.getpid():
         return False
-    return not start or start >= _born
+    return start >= _born
 
 
 def _ps_adopted(runner):
@@ -206,10 +206,18 @@ def _ps_read_table():
     return _ps_table(_ps_run(["ps", "-axo", PS_COLS]) or "") or _ps_table(_ps_run(["ps", "-axo", PS_COLS_BARE]) or "")
 
 
+def _ps_forget(still_there):
+    for cache in (_owners, _supervisors):
+        for gone in cache.keys() - still_there.keys():
+            cache.pop(gone, None)
+    _probed.intersection_update(still_there)
+
+
 def _ps_snapshot(memory, windows, mine):
     global _table
     now = int(time.time())
     _table = _ps_read_table()
+    _ps_forget(_table)
     fresh = set(_table) - _probed
     files, supers, queried = _ps_owners_for(fresh)
     _owners.update(files)
