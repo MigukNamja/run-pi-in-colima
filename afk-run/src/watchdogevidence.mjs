@@ -1,17 +1,29 @@
+import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const IDLE_TIMEOUT_SECS = 600;
 
 export function isWatchdogKill(raw) {
+  assert(
+    raw === null || raw === undefined || typeof raw === "string" || typeof raw === "object",
+    `isWatchdogKill is asked about ${JSON.stringify(raw)}, which arrives as the runner's rejection or as its message text; a number or a flag would be stringified into a line that names no idle timeout and the kill would be filed as an ordinary failure`,
+  );
+  assert(
+    typeof raw !== "object" || raw === null || typeof raw.message === "string",
+    `isWatchdogKill is asked about ${JSON.stringify(raw)}, an object with no message string in it, and the matcher falls through to String(raw), so the rejection would be read as "[object Object]" and the watchdog kill would go unrecognised`,
+  );
   return /idle for \d+ seconds|no output received/i.test(String(raw?.message ?? raw ?? ""));
 }
 
 export function streamWatch({ now = () => Date.now() } = {}) {
+  assert(typeof now === "function", `streamWatch takes the time from ${typeof now}, and every stamp below is a reading of the clock the runner injects`);
+  const startedAt = now();
+  assert(Number.isFinite(startedAt), `streamWatch stamped the watch at ${JSON.stringify(startedAt)}, and evidenceFor subtracts these stamps to report the idle seconds, so a clock that does not answer a number would file the kill with no idle time at all`);
   let firstExecPending = 0;
   return {
-    startedAt: now(),
-    iterationStartedAt: now(),
+    startedAt,
+    iterationStartedAt: startedAt,
     lastStreamAt: null,
     lastEventAt: null,
     lastToolCall: null,
@@ -48,6 +60,8 @@ function bounded(raw, max) {
 }
 
 export function readingOf(snapshot) {
+  assert(snapshot === null || snapshot === undefined || snapshot.agentFound === undefined || typeof snapshot.agentFound === "boolean", `readingOf reads agentFound ${JSON.stringify(snapshot?.agentFound)} out of the sample, and a truthy value that is not a boolean would report the agent as observed when the tree walk never saw it`);
+  assert(snapshot === null || snapshot === undefined || snapshot.active === undefined || typeof snapshot.active === "boolean", `readingOf reads active ${JSON.stringify(snapshot?.active)} out of the sample, and a truthy value that is not a boolean would report descendants as still working on a tree that is idle`);
   if (!snapshot) return "unobserved";
   if (!snapshot.agentFound) return "agent-not-observed";
   if (snapshot.active) return "descendant-active";
@@ -57,6 +71,8 @@ export function readingOf(snapshot) {
 export function evidenceFor({ watch, rejected, now = () => Date.now(), floor = null, ticket = null, mode = "ticket" } = {}) {
   if (!isWatchdogKill(rejected)) return null;
   const closedAt = watch?.closedAt ?? now();
+  assert(Number.isFinite(closedAt), `evidenceFor files the kill at ${JSON.stringify(closedAt)}, and the three stamps it writes below are built with toISOString, which throws on a clock that is not a number`);
+  assert(Number.isFinite(watch?.startedAt ?? closedAt), `evidenceFor opens the record with the session that began at ${JSON.stringify(watch?.startedAt)}, and toISOString refuses anything outside a time, so a watch stamped by a broken clock would fail the capture instead of reporting it`);
   const timing = timingOf(watch, closedAt);
   return {
     ticket: ticket === null ? null : Number(ticket),
@@ -82,11 +98,15 @@ export function evidenceFor({ watch, rejected, now = () => Date.now(), floor = n
 }
 
 function isoOf(ms) {
+  assert(ms === null || ms === undefined || Number.isFinite(ms), `isoOf renders the stamp ${JSON.stringify(ms)} for the evidence record, and toISOString throws on a stamp that is not a finite number of milliseconds`);
+  assert(ms === null || ms === undefined || Math.abs(ms) <= 8.64e15, `isoOf renders ${ms} as a timestamp, and Date holds only the milliseconds within about 100 million days of the epoch, so a clock that overflows the range still throws`);
   return ms == null ? null : new Date(ms).toISOString();
 }
 
 function timingOf(watch, closedAt) {
+  assert(Number.isFinite(closedAt), `timingOf measures the idle window against ${JSON.stringify(closedAt)}, and the seconds it reports are differences of that number against the watch's own stamps`);
   const lastStreamAt = watch?.lastStreamAt ?? null;
+  assert(Number.isFinite(lastStreamAt ?? closedAt), `timingOf measures the idle window from the newest stream stamp ${JSON.stringify(lastStreamAt)}, and a stamp that is neither a number nor absent would report the idle seconds as NaN rather than as a time`);
   const iterationStartedAt = watch?.iterationStartedAt ?? null;
   let baselineAt = iterationStartedAt ?? lastStreamAt;
   if (lastStreamAt != null && iterationStartedAt != null && lastStreamAt >= iterationStartedAt) baselineAt = lastStreamAt;
@@ -106,6 +126,8 @@ function callOf(call) {
 
 function floorOf(floor) {
   if (!floor) return null;
+  assert(typeof floor === "object", `floorOf copies ${JSON.stringify(floor)} into the evidence, and a floor that is not an object would file the kill with every one of the floor's readings undefined`);
+  assert(floor.secs === undefined || Number.isFinite(floor.secs), `floorOf copies the floor's secs as ${JSON.stringify(floor.secs)}, and the comment reports that number to say how much idle time the guard allowed before the kill`);
   return {
     secs: floor.secs,
     p3Secs: floor.p3Secs,
@@ -121,14 +143,19 @@ function stamp(at) {
 }
 
 export function watchdogArtifactPath({ evidence, root }) {
+  assert(typeof root === "string" && root.length > 0, `watchdogArtifactPath joins the evidence under ${JSON.stringify(root)}, and an empty root would file the capture in the sampler's working directory instead of the run's tree`);
+  assert(evidence === null || evidence === undefined || typeof evidence === "object", `watchdogArtifactPath names the file for ${JSON.stringify(evidence)}, and it reads the ticket and the mode off that record to decide which of the two labels the name carries`);
   const label = evidence.ticket === null ? evidence.mode : `#${evidence.ticket}`;
   return join(root, ".sandcastle", "logs", `watchdog-${stamp(evidence.at)}-${label}.json`);
 }
 
 export function writeWatchdogArtifact({ root, evidence, now = () => Date.now() }) {
+  assert(typeof root === "string" && root.length > 0, `writeWatchdogArtifact files the capture under ${JSON.stringify(root)} and hands back the path relative to it, and an empty root would file it in the sampler's working directory`);
+  const writtenAt = now();
+  assert(Number.isFinite(writtenAt), `writeWatchdogArtifact stamps the record at ${JSON.stringify(writtenAt)}, and toISOString throws on a clock that does not answer a number after the capture is already on disk`);
   const path = watchdogArtifactPath({ evidence, root });
   mkdirSync(join(root, ".sandcastle", "logs"), { recursive: true });
-  const record = { ...evidence, writtenAt: new Date(now()).toISOString() };
+  const record = { ...evidence, writtenAt: new Date(writtenAt).toISOString() };
   writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`);
   return path.slice(root.length + 1);
 }
