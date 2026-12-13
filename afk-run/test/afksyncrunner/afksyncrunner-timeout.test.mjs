@@ -1,15 +1,16 @@
-import { test } from "node:test";
+import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { BRANCH, fixture, runSync } from "./afksyncrunner-kit.mjs";
 
-test("#558 a timed-out whole-tree gate names where every domain stood and keeps the evidence reachable", async () => {
-  const h = fixture();
-  try {
+describe("#558 a timed-out whole-tree gate names where every domain stood and keeps the evidence reachable", () => {
+  let h, mainBefore, tip, ran;
+  before(async () => {
+    h = fixture();
     h.commitOn();
-    const mainBefore = h.rev("main");
-    const tip = h.rev(BRANCH);
+    mainBefore = h.rev("main");
+    tip = h.rev(BRANCH);
     const gate = {
       gitVersion: "git version 2.39.5",
       installArgv: [],
@@ -33,32 +34,40 @@ test("#558 a timed-out whole-tree gate names where every domain stood and keeps 
       ],
       timeoutSecs: 1,
     };
-    const { r, stderr } = await runSync(h, { suiteGate: gate });
-    assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
-    assert.equal(r.kind, "suite", `stderr: ${stderr}`);
-    assert.match(stderr, /exceeded the hard 1s bound/);
-    assert.match(stderr, /AFK_TEST_TIMEOUT_SECS/);
-    assert.match(stderr, /^ {4}Where each domain stood when the verify run was killed:$/m);
-    assert.match(stderr, /^ {8}host\s+finished — PASS$/m);
-    assert.match(stderr, /^ {8}afk-run\s+finished — FAIL$/m);
-    assert.match(stderr, /^ {8}comment-gate\s+finished — PASS$/m);
+    ran = await runSync(h, { suiteGate: gate });
+  });
+  after(() => h?.cleanup());
+
+  it("refuses as a suite refusal at the bound", () => {
+    assert.equal(ran.r.outcome, "refused", `stderr: ${ran.stderr}`);
+    assert.equal(ran.r.kind, "suite", `stderr: ${ran.stderr}`);
+    assert.match(ran.stderr, /exceeded the hard 1s bound/);
+    assert.match(ran.stderr, /AFK_TEST_TIMEOUT_SECS/);
+  });
+
+  it("names where each domain stood when the verify run was killed", () => {
+    assert.match(ran.stderr, /^ {4}Where each domain stood when the verify run was killed:$/m);
+    assert.match(ran.stderr, /^ {8}host\s+finished — PASS$/m);
+    assert.match(ran.stderr, /^ {8}afk-run\s+finished — FAIL$/m);
+    assert.match(ran.stderr, /^ {8}comment-gate\s+finished — PASS$/m);
     assert.match(
-      stderr,
+      ran.stderr,
       /^ {8}herdr\s+still running at the kill — last progress mark 12s elapsed$/m,
-      `the quiet line must serve as the wedged domain's last mark:\n${stderr}`,
+      `the quiet line must serve as the wedged domain's last mark:\n${ran.stderr}`,
     );
-    assert.match(stderr, /^ {8}contract group\s+still running at the kill — last progress mark 15s elapsed$/m, `the unfinished domain is named with its last mark:\n${stderr}`);
-    const kept = stderr.match(/\.sandcastle\/logs\/(gate-[A-Za-z0-9._-]+\.log)/);
-    assert.ok(kept, `the refusal names the kept captured log:\n${stderr}`);
+    assert.match(ran.stderr, /^ {8}contract group\s+still running at the kill — last progress mark 15s elapsed$/m, `the unfinished domain is named with its last mark:\n${ran.stderr}`);
+  });
+
+  it("keeps the captured and durable gate logs and publishes nothing", () => {
+    const kept = ran.stderr.match(/\.sandcastle\/logs\/(gate-[A-Za-z0-9._-]+\.log)/);
+    assert.ok(kept, `the refusal names the kept captured log:\n${ran.stderr}`);
     assert.ok(existsSync(join(h.dir, ".sandcastle", "logs", kept[1])), "the captured gate log still exists at assertion time");
-    const durable = stderr.match(/\.sandcastle\/logs\/(gate-[A-Za-z0-9._-]+)\/ \(verify-local\.log/);
-    assert.ok(durable, `the refusal names the durable per-domain TAP directory:\n${stderr}`);
+    const durable = ran.stderr.match(/\.sandcastle\/logs\/(gate-[A-Za-z0-9._-]+)\/ \(verify-local\.log/);
+    assert.ok(durable, `the refusal names the durable per-domain TAP directory:\n${ran.stderr}`);
     assert.ok(existsSync(join(h.dir, ".sandcastle", "logs", durable[1], "verify-local.log")), "the durable TAP directory and its merged stream still exist at assertion time");
     assert.equal(h.rev("main"), mainBefore, "nothing published");
     assert.equal(h.rev(BRANCH), tip, "the staging branch survives the timeout refusal");
-  } finally {
-    h.cleanup();
-  }
+  });
 });
 
 test("#558 a green whole-tree gate leaves no gate-evidence directory behind — the pass record alone survives", async () => {
