@@ -33,7 +33,7 @@ const sorted = (xs) => [...xs].sort();
 
 const sink = () => {
   const lines = [];
-  return { text: "", write(s) { lines.push(s); }, lines };
+  return { text: "", write: lines.push.bind(lines), lines };
 };
 
 test("the owner declares all 31 fields, and a park resets exactly the 15 it names", () => {

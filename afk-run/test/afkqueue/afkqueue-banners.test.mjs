@@ -13,8 +13,7 @@ import { guardedTicketLoop } from "../../src/afkq/afkq-loop.mjs";
 
 const AWK = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afklog.awk");
 const awk = (input, ...mode) => spawnSync("awk", [...mode, "-f", AWK], { input, encoding: "utf8" }).stdout;
-const log = (err) => awk(err);
-const consoleView = (err) => awk(log(err), "-v", "mode=console");
+const consoleView = (err) => awk(awk(err), "-v", "mode=console");
 const issueLines = (text) => text.split("\n").filter((l) => /^[▶✓✔⏸✘◌] ISSUE #/.test(l));
 
 function assertPaired(text) {
@@ -46,7 +45,7 @@ async function drive({ setup = () => {}, run, issues = [{ number: 900, title: "t
 
 test("#885: a ticket closed at pick gets a start and a ✓ already-landed line in the log and on the console", async () => {
   const { err } = await drive({ setup: (h) => h.commitMain("#900: done") });
-  for (const view of [log(err), consoleView(err)]) {
+  for (const view of [awk(err), consoleView(err)]) {
     assert.deepEqual(issueLines(view), ["▶ ISSUE #900 : the ticket", "✓ ISSUE #900 : the ticket — already landed, closed at pick"]);
   }
 });
@@ -62,13 +61,13 @@ test("#885: a landed-but-ambiguous ticket relabeled ready-for-human gets a start
 test("#885: a closed-at-pick umbrella gets a start and a ✓ every-child-done line", async () => {
   const child = (number) => ({ number, title: `c${number}`, body: "Part of #900\n", state: "CLOSED", stateReason: "COMPLETED", closedAt: "2026-05-01" });
   const { err } = await drive({ gh: { children: [child(901)] }, setup: (h) => h.commitMain("#901: one") });
-  assert.deepEqual(issueLines(log(err)), ["▶ ISSUE #900 : the ticket", "✓ ISSUE #900 : the ticket — every child done"]);
+  assert.deepEqual(issueLines(awk(err)), ["▶ ISSUE #900 : the ticket", "✓ ISSUE #900 : the ticket — every child done"]);
 });
 
 test("#885: a session killed with no marker yields a start and a ✘ line, and each retry attempt pairs its own", async () => {
   const run = async () => { throw new Error("the silence watchdog killed the session"); };
   const { err } = await drive({ run, q: { sessionRetries: 1 } });
-  assertPaired(log(err));
+  assertPaired(awk(err));
   const lines = issueLines(consoleView(err));
   assert.equal(lines.length, 4);
   assert.equal(lines[0], "▶ ISSUE #900 : the ticket");
@@ -96,7 +95,7 @@ test("#885: a landed ticket shows one start and one ✓ — the launcher's own c
 test("#885: a session that commits nothing ends ⏸ skipped, never an unmatched start", async () => {
   const run = async () => ({ iterations: [{ sessionId: "s" }] });
   const { err } = await drive({ run });
-  assert.deepEqual(issueLines(log(err)), ["▶ ISSUE #900 : the ticket", "⏸ ISSUE #900 : the ticket — commented, skipped"]);
+  assert.deepEqual(issueLines(awk(err)), ["▶ ISSUE #900 : the ticket", "⏸ ISSUE #900 : the ticket — commented, skipped"]);
 });
 
 test("#885: a ticket relabeled before its session starts gets a start and a ⏸ line", async () => {
@@ -112,8 +111,8 @@ test("#885: a ticket relabeled before its session starts gets a start and a ⏸ 
     };
     Object.assign(wrapped, gh);
     const { err } = await runQ(h, { gh: wrapped, run: fakeRun(h, [], []), maxTickets: 1 });
-    assert.match(issueLines(log(err)).at(-1), /^⏸ ISSUE #900 : the ticket — skipped, no longer ready-for-agent/);
-    assertPaired(log(err));
+    assert.match(issueLines(awk(err)).at(-1), /^⏸ ISSUE #900 : the ticket — skipped, no longer ready-for-agent/);
+    assertPaired(awk(err));
   } finally {
     h.cleanup();
   }
@@ -130,7 +129,7 @@ test("#885: the exit flush closes every still-open start — ✓ if it landed, �
   endTicket({ state, errOut, n: 4, glyph: "✓" });
   assert.equal(endTicket({ state, errOut, n: 4, glyph: "✘" }), false);
   flushOpen({ state, errOut, stopReason: "AFK_MAX_MINUTES budget reached" });
-  const text = log(errOut.text);
+  const text = awk(errOut.text);
   assertPaired(text);
   assert.match(text, /✓ ISSUE #2 : t2\n/);
   assert.match(text, /◌ ISSUE #3 : t3 — not finished \(its commits sit on afk\/staging, not on main\)/);
@@ -143,11 +142,11 @@ test("#885: a model-printed ⏸ or ✘ marker for the open ticket suppresses the
   beginTicket({ state, errOut, n: 7, title: "t7" });
   noteModelMarkers(state, { type: "raw", line: JSON.stringify({ text: "AFK✘ #7 failed" }) });
   endTicket({ state, errOut, n: 7, glyph: "✘", detail: "the session failed" });
-  assert.deepEqual(issueLines(log(errOut.text)), ["▶ ISSUE #7 : t7"]);
+  assert.deepEqual(issueLines(awk(errOut.text)), ["▶ ISSUE #7 : t7"]);
   beginTicket({ state, errOut, n: 8, title: "t8" });
   noteModelMarkers(state, { text: "AFK✘ #7 failed" });
   endTicket({ state, errOut, n: 8, glyph: "✘", detail: "x" });
-  assert.equal(issueLines(log(errOut.text)).length, 3, "a marker naming another ticket does not suppress this one");
+  assert.equal(issueLines(awk(errOut.text)).length, 3, "a marker naming another ticket does not suppress this one");
 });
 
 test("#885: a crashed queue loop ends the open start with ✘ before the stop", async () => {
@@ -156,8 +155,8 @@ test("#885: a crashed queue loop ends the open start with ✘ before the stop", 
   const summary = { failed: 0 };
   const stop = async (reason, code) => ({ reason, code });
   await guardedTicketLoop({ state, summary, turn: {}, tickets: { value: 1 }, minutes: { value: 1 }, floor: null, night: {}, now: () => { throw new Error("clock broke"); }, ghFn: null, root: "/nonexistent", errOut, stop, outboxDir: "/nonexistent" });
-  assert.match(issueLines(log(errOut.text)).at(-1), /^✘ ISSUE #5 : t5 — the queue loop crashed/);
+  assert.match(issueLines(awk(errOut.text)).at(-1), /^✘ ISSUE #5 : t5 — the queue loop crashed/);
   assert.equal(summary.failed, 1);
   failOpen({ state, errOut, detail: "again" });
-  assertPaired(log(errOut.text));
+  assertPaired(awk(errOut.text));
 });

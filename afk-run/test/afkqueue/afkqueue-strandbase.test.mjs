@@ -61,7 +61,10 @@ test("#877 a retry that commits in attempt 2 parks both attempts' commits under 
   }
 });
 
-const quiet = () => ({ lines: [], write(s) { this.lines.push(s); } });
+const quiet = () => {
+  const lines = [];
+  return { lines, write: lines.push.bind(lines) };
+};
 
 test("#878 a declined spent-budget park writes one line naming the verdict, both counts and the start tip; a successful park writes none", async () => {
   const h = seeded();

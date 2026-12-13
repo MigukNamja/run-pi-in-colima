@@ -20,10 +20,9 @@ async function runTicket({ events, commit = true }) {
 }
 
 function toolEvents(toolName, { isError = false, id = "x1", args = {}, text = "boom" } = {}) {
-  const raw = (obj) => rawEvent(obj);
   return [
-    raw({ type: "tool_execution_start", toolCallId: id, toolName, args }),
-    raw({ type: "tool_execution_end", toolCallId: id, toolName, isError, result: { content: [{ type: "text", text }] } }),
+    rawEvent({ type: "tool_execution_start", toolCallId: id, toolName, args }),
+    rawEvent({ type: "tool_execution_end", toolCallId: id, toolName, isError, result: { content: [{ type: "text", text }] } }),
   ];
 }
 

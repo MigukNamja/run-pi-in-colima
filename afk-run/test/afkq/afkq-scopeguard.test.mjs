@@ -23,7 +23,10 @@ function root(paths = LOCKED) {
   return { dir, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
-const sink = () => ({ lines: [], write(s) { this.lines.push(s); } });
+const sink = () => {
+  const lines = [];
+  return { lines, write: lines.push.bind(lines) };
+};
 const PICK = { humanOnly: true, landed: new Set() };
 
 test("#865: equal, under and contains overlaps name the locked path", () => {
