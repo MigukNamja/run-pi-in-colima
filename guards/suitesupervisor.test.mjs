@@ -136,6 +136,18 @@ test("canary: a run with the orphan check disabled fails, so a silenced check ca
   assert.equal(on.status, 0, on.stderr);
 });
 
+test("a command that cannot be run fails the run with a code that is neither a pass nor a skip, and leaves no manifest", () => {
+  const base = mkdtempSync(join(tmpdir(), "supervisor-norunner-"));
+  try {
+    const r = spawnSync("python3", [SUPERVISOR, "no-such-runner-command"], { encoding: "utf8", timeout: spawnBackstopMs(), env: { ...process.env, TMPDIR: base, SUITE_ORPHAN_BASELINE: "" } });
+    assert.equal(r.status, 127, r.stderr);
+    assert.match(r.stderr, /suite-supervisor: cannot run no-such-runner-command/);
+    assert.deepEqual(readdirSync(base), []);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
 const pollWhile = (cond, tries, step = 0.02) => `i=0; while [ "$i" -lt ${tries} ] && ${cond}; do sleep ${step}; i=$((i + 1)); done`;
 
 test("an orphan with no environment and no live parent is attributed to the one test alive when it started", () => {

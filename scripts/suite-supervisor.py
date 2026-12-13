@@ -15,6 +15,7 @@ JOIN_BOUND_S = 30.0
 EXIT_REFUSED = 3
 EXIT_LEAKED = 4
 EXIT_CHECK_OFF = 5
+EXIT_NO_RUNNER = 127
 GONE = (FileNotFoundError, ProcessLookupError, PermissionError)
 
 
@@ -95,15 +96,8 @@ def exit_code(status):
 
 
 def spawn_runner(argv, manifest):
-    pid = os.fork()
-    if pid == 0:
-        os.environ[MANIFEST_ENV] = manifest
-        os.environ["SUITE_SUPERVISOR_PID"] = str(os.getppid())
-        try:
-            os.execvp(argv[0], argv)
-        finally:
-            os._exit(127)
-    return pid
+    env = {**os.environ, MANIFEST_ENV: manifest, "SUITE_SUPERVISOR_PID": str(os.getpid())}
+    return os.posix_spawn(shutil.which(argv[0]) or argv[0], argv, env)
 
 
 def owning_test(memory, pid):
@@ -219,10 +213,10 @@ def join_all(watch):
     return False
 
 
-def reap_paths(manifest):
+def reap_paths(handle):
     try:
-        with open(manifest) as f:
-            paths = [p for p in f.read().split("\n") if p]
+        handle.seek(0)
+        paths = [p for p in handle.read().decode().split("\n") if p]
     except OSError:
         paths = []
     left = []
@@ -250,21 +244,24 @@ def start(argv):
     except OSError as e:
         sys.stderr.write(f"suite-supervisor: refusing to run the suite: {e}\n")
         return None
-    fd, manifest = tempfile.mkstemp(prefix="suite-manifest-")
-    os.close(fd)
+    handle = tempfile.NamedTemporaryFile(prefix="suite-manifest-")
     memory = {}
     snapshot_procs(memory, {}, set())
-    runner = spawn_runner(argv, manifest)
+    try:
+        runner = spawn_runner(argv, handle.name)
+    except OSError:
+        handle.close()
+        raise
     watch = Watch(runner, memory)
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, lambda s, _f: os.kill(runner, s) if watch.runner_status is None else None)
-    return watch, manifest
+    return watch, handle
 
 
-def settle(watch, manifest):
+def settle(watch, handle):
     code = watch.runner_status
     if join_all(watch):
-        reap_paths(manifest)
+        reap_paths(handle)
     else:
         sys.stderr.write(f"suite-supervisor: no ECHILD within {JOIN_BOUND_S}s; nothing was deleted; leaked pids: {sorted(direct_children())}\n")
         code = code or EXIT_LEAKED
@@ -280,16 +277,19 @@ def settle(watch, manifest):
 
 
 def main(argv):
-    started = start(argv)
+    try:
+        started = start(argv)
+    except OSError as e:
+        sys.stderr.write(f"suite-supervisor: cannot run {argv[0]}: {e}\n")
+        return EXIT_NO_RUNNER
     if started is None:
         return EXIT_REFUSED
-    watch, manifest = started
+    watch, handle = started
     while watch.runner_status is None:
         watch.sweep()
         time.sleep(POLL_S)
-    code = settle(watch, manifest)
-    if os.path.exists(manifest):
-        os.unlink(manifest)
+    code = settle(watch, handle)
+    handle.close()
     return code
 
 
