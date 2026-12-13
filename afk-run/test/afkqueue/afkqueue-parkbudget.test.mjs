@@ -2,7 +2,7 @@
  * Seam: afkqueue's park-after-the-repair-budget (#712) — a suite, shape or coverage refusal of a session's OWN strand
  * parks only once the #267 budget (two failed repairs) is spent; host-environmental refusals stop the night instead; night.md lists the parked refs.
  */
-import { test } from "node:test";
+import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -26,31 +26,44 @@ test("#712 parkable: the budget kinds park only with the budget spent and an own
   for (const kind of ["preflight", "capture", "plumbing", "unknown", "non-ff"]) assert.equal(parkable({ verdict: "own", kind, budgetSpent: true }), false);
 });
 
-test("#712 two failed repairs park the strand with its repair commit: no extra bug, the next ticket lands on the pre-strand tip", async () => {
-  const h = seeded();
-  try {
-    const issues = [{ number: 712, title: "hot", labels: ["ready-for-agent"] }, { number: 713, title: "ok", labels: [] }];
-    const gh = fakeGh({ issues });
-    const mainTip = h.rev("main");
+describe("#712 two failed repairs park the strand with its repair commit: no extra bug, the next ticket lands on the pre-strand tip", () => {
+  let h, issues, gh, mainTip, ran, parkedTip, report;
+  before(async () => {
+    h = seeded();
+    issues = [{ number: 712, title: "hot", labels: ["ready-for-agent"] }, { number: 713, title: "ok", labels: [] }];
+    gh = fakeGh({ issues });
+    mainTip = h.rev("main");
     const run = fakeRun(h, [ticketWork(h), () => h.commitStagingAt(HOT, "#712: repair attempt", "export const a = 2;\n"), () => h.commitStagingAt(HOT, "#712: repair attempt 2", "export const a = 3;\n"), () => h.commitStagingAt("src/ok.mjs", "#713: ok", "export {};\n")]);
-    const { r, err } = await runQ(h, { gh, run, shapeGate: hotShape });
-    const parkedTip = h.rev(PARKED);
-    assert.notEqual(parkedTip, null, err);
+    const outcome = await runQ(h, { gh, run, shapeGate: hotShape });
+    ran = outcome.r;
+    parkedTip = h.rev(PARKED);
+    report = readFileSync(join(h.dir, ".sandcastle", "outbox", "night.md"), "utf8");
+  });
+  after(() => h?.cleanup());
+
+  it("parks the ticket and its repair commits together", () => {
+    assert.notEqual(parkedTip, null, ran.err);
     assert.equal(h.git(["rev-list", "--count", `${mainTip}..${PARKED}`]), "3", "ticket and repair commits park together");
     assert.equal(h.git(["log", "-1", "--format=%s", PARKED]), "#712: repair attempt 2");
+  });
+
+  it("lands the next ticket on the pre-strand tip", () => {
     assert.match(h.git(["log", "--format=%s", "main"]), /#713: ok/);
     assert.doesNotMatch(h.git(["log", "--format=%s", "main"]), /#712:/);
     assert.equal(stagingStranded(h.dir).stranded, false);
     assert.equal(landedIssueNumbers(h.dir).has(712), false);
-    assert.equal(r.exitCode, 0, err);
+    assert.equal(ran.exitCode, 0, ran.err);
+  });
+
+  it("re-uses the merge-blocked bug and relabels the ticket", () => {
     assert.equal(gh.creates.length, 1, "the merge-blocked bug is filed once and the park re-uses it");
     assert.ok(issues.find((i) => i.number === 400).body.includes(`afk:parked ref=${PARKED} ticket=712 kind=shape start=none tip=${parkedTip}`));
     assert.deepEqual(gh.edits.filter((e) => e.number === 712).map((e) => [e.addLabel, e.removeLabel]), [["ready-for-human", "ready-for-agent"]]);
-    const report = readFileSync(join(h.dir, ".sandcastle", "outbox", "night.md"), "utf8");
+  });
+
+  it("reports the park in the night report", () => {
     assert.match(report, /## Parked tickets\n\n- #712 — `afk\/parked\/712` at [0-9a-f]{7} — new tonight/);
-  } finally {
-    h.cleanup();
-  }
+  });
 });
 
 test("#821 a refusal with zero failed repairs never parks", async () => {

@@ -3,7 +3,7 @@
  * capability) is moved off afk/staging onto afk/parked/<ticket> by a journaled ref move, so the next ticket lands.
  * Every other kind, and every verdict but "own", leaves the strand where it is.
  */
-import { test } from "node:test";
+import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -14,30 +14,41 @@ import { parkStrand, reconcileParking, parkedBranches } from "../../src/afkparke
 const SHELL = ".github/scripts/foo.sh";
 const PARKED = "afk/parked/710";
 
-test("#710 an own untraceable session is parked and the next ticket lands on the pre-refusal tip", async () => {
-  const h = seeded();
-  try {
-    const gh = fakeGh({ issues: [{ number: 710, title: "shell", labels: ["ready-for-agent"] }, { number: 711, title: "clean" }] });
+describe("#710 an own untraceable session is parked and the next ticket lands on the pre-refusal tip", () => {
+  let h, gh, ran, parkedTip, err;
+  before(async () => {
+    h = seeded();
+    gh = fakeGh({ issues: [{ number: 710, title: "shell", labels: ["ready-for-agent"] }, { number: 711, title: "clean" }] });
     const run = fakeRun(h, [() => h.commitStagingAt(SHELL, "#710: shell", "echo\n"), () => h.commitStagingAt("src/ok.mjs", "#711: ok", "export {};\n")]);
-    const { r, err } = await runQ(h, { gh, run, humanOnlyEnv: "1" });
-    const parkedTip = h.rev(PARKED);
-    assert.deepEqual(r.summary, { landed: 1, skipped: 1, absorbed: 0, failed: 0 });
+    const outcome = await runQ(h, { gh, run, humanOnlyEnv: "1" });
+    ran = outcome.r;
+    err = outcome.err;
+    parkedTip = h.rev(PARKED);
+  });
+  after(() => h?.cleanup());
+
+  it("lands the clean ticket while the shell ticket parks", () => {
+    assert.deepEqual(ran.summary, { landed: 1, skipped: 1, absorbed: 0, failed: 0 });
     assert.equal(h.git(["log", "-1", "--format=%s", PARKED]), "#710: shell");
     assert.equal(h.rev(BRANCH), null, "staging was absent before the session and is absent after the landing");
     assert.match(h.git(["log", "--format=%s", "main"]), /#711: ok/);
     assert.doesNotMatch(h.git(["log", "--format=%s", "main"]), /#710:/, "the parked ticket never reaches main by itself");
+  });
+
+  it("files one bug naming ticket, kind and both tips and relabels the ticket", () => {
     assert.deepEqual(gh.closes.map((c) => c.number), [711], "a ticket closes only when its subject reaches main");
     assert.deepEqual(gh.edits.filter((e) => e.number === 710).map((e) => [e.addLabel, e.removeLabel]), [["ready-for-human", "ready-for-agent"]]);
     assert.equal(gh.creates.length, 1);
     assert.ok(gh.creates[0].body.includes(`afk:parked ref=${PARKED} ticket=710 kind=untraceable start=none tip=${parkedTip}`), "the bug body names ticket, kind and both tips");
+  });
+
+  it("never deletes the parked ref and reports the park", () => {
     assert.match(err, /parked on afk\/parked\/710/);
     assert.equal(landedIssueNumbers(h.dir).has(710), false, "a parked subject is not landed");
     assert.equal(stagingStranded(h.dir).stranded, false);
     assert.equal(h.rev(PARKED), parkedTip, "the staging cleanup never deletes a parked ref");
     assert.deepEqual(parkedBranches(h.dir), [{ ticket: 710, ref: PARKED, tip: parkedTip, tickets: [710] }]);
-  } finally {
-    h.cleanup();
-  }
+  });
 });
 
 test("#710 a coverage refusal is not parked — the strand stays on staging for the repair session", async () => {
