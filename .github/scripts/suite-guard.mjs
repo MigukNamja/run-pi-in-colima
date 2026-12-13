@@ -30,7 +30,7 @@ export const NODE_OPTIONS_REPORTER_RE = /--test-reporter(?:-destination)?(?:(?:=
 
 const NODE_TEST_COMMAND_RE = /(?:^|\s)node\s+--test(?=[\s"'])/;
 const NODE_TEST_COMMAND_INSERT_RE = /(?:^|\s)node\s+--test(?=[\s"'])/g;
-const EMBEDDED_DEADLINE_RE = /(?:^|\s)--test-timeout(?:[=\s]|$)/g;
+const EMBEDDED_DEADLINE_RE = /(?:^|\s)--test-timeout(?:[=\s]|$)/;
 
 export function suiteTestTimeoutMs(env = process.env) {
   const parsed = Number(env[TEST_TIMEOUT_ENV]);

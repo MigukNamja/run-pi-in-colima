@@ -200,3 +200,15 @@ test("a stalled call must fail at the line that made it", async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a command carrying its own deadline is refused every time it is offered, not on alternate calls", () => {
+  const cmd = 'node --test --test-timeout=60000 a.test.mjs';
+  for (let i = 1; i <= 4; i += 1) {
+    assert.throws(
+      () => renderSuiteCommand(cmd, {}),
+      /the seam owns --test-timeout/,
+      `call ${i} must refuse; the deadline test carries no /g, and a stateful one answers true then false for the same string, so the seam inserts a second deadline and the shape check blames the command for it`,
+    );
+  }
+  assert.equal(renderSuiteCommand("node --test a.test.mjs", {}), "node --test --test-timeout=120000 a.test.mjs", "a command with no deadline still takes the seam's own");
+});
