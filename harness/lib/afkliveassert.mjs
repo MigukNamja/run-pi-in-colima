@@ -22,7 +22,7 @@ export function assertNoOrphanTail(dir) {
   const hit = () => {
     const ps = spawnSync("ps", ["axo", "args"], { encoding: "utf8" });
     if (ps.status !== 0) return [];
-    assert(typeof ps.stdout === "string", `hit read exit status ${JSON.stringify(ps.status)} from ps axo args and got ${JSON.stringify(ps.stdout)} as its listing, and it splits that text into lines — a null listing means ps produced nothing and the answer is an empty hit list read as "no orphan survived" when the process table was never read`);
+    assert(typeof ps.stdout === "string", `hit read exit status ${JSON.stringify(ps.status)} out of the process-table query and got ${JSON.stringify(ps.stdout)} as its listing, and it splits that text into lines — a null listing means the query produced nothing and the answer is an empty hit list read as "no orphan survived" when the process table was never read`);
     const processes = ps.stdout
       .split("\n")
       .filter((l) => /(^|\/)tail /.test(l) || /(^|\/)sh -c /.test(l))

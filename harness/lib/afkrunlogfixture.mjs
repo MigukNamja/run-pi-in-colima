@@ -94,7 +94,7 @@ export function orphanFollowers(marker) {
   const hit = () => {
     const ps = spawnSync("ps", ["axo", "args"], { encoding: "utf8" });
     if (ps.status !== 0) return [];
-    assert(typeof ps.stdout === "string", `hit read exit status ${JSON.stringify(ps.status)} from ps axo args and got ${JSON.stringify(ps.stdout)} as its listing, and it splits that text into lines — a null listing means the process table was never read and an empty answer reads as no orphan survived`);
+    assert(typeof ps.stdout === "string", `hit read exit status ${JSON.stringify(ps.status)} out of the process-table query and got ${JSON.stringify(ps.stdout)} as its listing, and it splits that text into lines — a null listing means the process table was never read and an empty answer reads as no orphan survived`);
     const lines = ps.stdout.split("\n").filter((l) => l.includes(marker) && /tail |sh -c /.test(l));
     assert(lines.every((l) => l.includes(marker)), `hit matched the process table against ${JSON.stringify(marker)} and kept ${JSON.stringify(lines.length)} line(s) naming something else, and the marker is what identifies this fixture's followers — a line kept for another process reports an orphan that belongs to no run`);
     return lines;
