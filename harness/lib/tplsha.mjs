@@ -19,10 +19,10 @@ const EPOCH = resolve(ROOT, "bin", "lib", "image", "pimirrorlib", "stampepoch");
 function payloadsFor(tpl) {
 	assert(tpl?.length > 0, `payloadsFor picked the payloads a ${JSON.stringify(tpl)} template is hashed with, and the name selects which of the library's payload variables count — an empty name matches no branch and hashes the template with none of its payloads`);
 	assert(existsSync(EPOCH), `payloadsFor appends ${JSON.stringify(EPOCH)} to every template hash so a change to the stamp epoch invalidates the stamped image, and it is not there — readFileSync throws and the ship step reports a hash failure instead of a template change`);
-	const pipatch = libVar("PIMIRROR_DOCKERFILE_PAYLOAD");
 	const ghfetch = libVar("PIMIRROR_DOCKERFILE_PAYLOAD_GITLEAKS");
 	const gitcred = libVar("PIMIRROR_DOCKERFILE_PAYLOAD_GITCRED");
 	if (tpl === "Dockerfile.tpl") {
+		const pipatch = libVar("PIMIRROR_DOCKERFILE_PAYLOAD");
 		const hold = libVar("PIMIRROR_DOCKERFILE_PAYLOAD_HOLD");
 		const piwork = libVar("PIMIRROR_DOCKERFILE_PAYLOAD_PIWORK");
 		const gitleaksRun = libVar("PIMIRROR_DOCKERFILE_PAYLOAD_GITLEAKS_RUN");

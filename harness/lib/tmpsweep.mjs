@@ -11,8 +11,8 @@ export function sweepStale(prefix, { dir = tmpdir(), maxAgeMs = STALE_MS, now = 
   let removed = 0;
   for (const name of readdirSync(dir)) {
     if (!name.startsWith(prefix)) continue;
-    const path = join(dir, name);
     try {
+      const path = join(dir, name);
       if (now - statSync(path).mtimeMs <= maxAgeMs) continue;
       rmSync(path, { recursive: true, force: true });
       removed += 1;

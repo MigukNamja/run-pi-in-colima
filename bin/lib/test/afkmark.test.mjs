@@ -184,8 +184,8 @@ test("#266 end-to-end with the real decorator: ▶ ISSUE banner crosses the pipe
   p.stderr.setEncoding("utf8");
   p.stdout.on("data", (d) => { out += d; });
   p.stderr.on("data", (d) => { err += d; });
-  const write = (s) => new Promise((res) => p.stdin.write(s, "utf8", res));
   try {
+    const write = (s) => new Promise((res) => p.stdin.write(s, "utf8", res));
     await write("AFK▶ #264 Local workaround for #258's copy hazard");
     assert.ok(
       await waitFor(() => out.includes("▶ ISSUE #264 : Fused-marker banner lands live (tracker)")),

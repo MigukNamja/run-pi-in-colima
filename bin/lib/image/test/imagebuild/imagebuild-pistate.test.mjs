@@ -14,8 +14,8 @@ import { run, writePkg, DF_WITH_PKGS, DF_AFK, DF_WITH_PINNED_PKGS } from "./imag
 
 test("pi_state_manifest: pi-core version + per-package versions (pretty and compact package.json, absent fallbacks)", () => {
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
-  const home = join(dir, "home");
   try {
+    const home = join(dir, "home");
     writeFileSync(join(dir, "Dockerfile"), DF_WITH_PKGS);
     writePkg(home, "pi-two", '{\n  "name": "pi-two",\n  "version": "2.0.1",\n  "description": "pretty (npm-written) shape"\n}\n');
     writePkg(home, "pi-web-access", '{"name":"pi-web-access","version":"1.4.2"}');
@@ -49,8 +49,8 @@ test("pi_state_manifest degrades, never fails: no pi on PATH → pi-core absent;
 
 test("pi_state_manifest resolves the PINNED tokens (the rendered norm) — version stripped before the host lookup, bare name recorded (#232)", () => {
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
-  const home = join(dir, "home");
   try {
+    const home = join(dir, "home");
     writePkg(home, "@a/scope", '{"name":"@a/scope","version":"1.0.4"}');
     writePkg(home, "pi-two", '{\n  "name": "pi-two",\n  "version": "2.0.1",\n  "description": "pretty (npm-written) shape"\n}\n');
     writePkg(home, "pi-web-access", '{"name":"pi-web-access","version":"1.4.2"}');
@@ -79,8 +79,8 @@ test("pi_state_manifest resolves the PINNED tokens (the rendered norm) — versi
 
 test("pi_state_manifest's version column is the HOST's install keyed by the bare name — never the pin text, never 'absent' while an install exists (#232)", () => {
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
-  const home = join(dir, "home");
   try {
+    const home = join(dir, "home");
     writeFileSync(join(dir, "Dockerfile"), DF_WITH_PINNED_PKGS('"pi-two@2.0.1" "pi-gone@9.9.9" '));
     writePkg(home, "pi-two", '{"name":"pi-two","version":"2.0.9"}');
     const r = run(dir, 'pi_state_manifest Dockerfile', { extraEnv: { HOME: home, PI_VERSION: "1.2.3" } });

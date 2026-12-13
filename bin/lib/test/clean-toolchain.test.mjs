@@ -96,9 +96,9 @@ test("clean_trim_dockerignore seam: a mixed .dockerignore is trimmed with its ow
 });
 
 test("clean seam: clean_dockerignore reports untouched (and keeps the file) when no entry matches", () => {
-  const LIB = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "clean.sh");
   const dir = mkdtempSync(join(tmpdir(), "clean-seam-"));
   try {
+    const LIB = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "clean.sh");
     const f = join(dir, ".dockerignore");
     writeFileSync(f, "dist/\nnode_modules/\n");
     const r = spawnSync(
