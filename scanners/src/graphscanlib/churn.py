@@ -75,4 +75,5 @@ def collect_churn(root, scan_result):
             entry["churn_per_kloc"] = round(revisions[f] / (locs[f] / 1000), 1)
         churn[f] = entry
     assert all(entry["revisions"] > 0 for entry in churn.values()), f"every file the churn tier records carries at least the revision that touched it, and {[path for path, entry in churn.items() if entry['revisions'] < 1]} was recorded at zero — a file read as untouched drops out of the top six the report prints"
+    assert all("churn_per_kloc" in churn[path] or locs.get(path, 0) == 0 for path in churn), f"a churn/KLOC ratio is reported only where the caller's scan carries a line count for the file, and {[path for path in churn if 'churn_per_kloc' not in churn[path] and locs.get(path, 0) != 0]} came in without one while its lines of code were known — a ratio missing where it is owed reads as a file that never moves"
     return churn, churn_coupling(revisions, shared_pairs)
