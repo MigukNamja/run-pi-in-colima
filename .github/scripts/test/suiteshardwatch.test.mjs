@@ -55,7 +55,8 @@ test("a shard that blocks silently is killed at the window, naming the silence r
   const { dir, pidFile } = fixture(`await new Promise((r) => setTimeout(r, 60000));`);
   try {
     const r = run(dir, { SUITE_PROGRESS_WINDOW_MS: "3000" });
-    assert.equal(r.status, 1, r.stderr);
+    const reaped = r.stderr.includes("suite-supervisor: exit 8");
+    assert.ok([1, 8].includes(r.status) && reaped === (r.status === 8), `a watchdog kill fails the run — 1, or 8 with the supervisor's reaped descendant, and the code never contradicts the naming line — never a pass or a skip: ${r.stderr}`);
     assert.match(r.stderr, /WATCHDOG — [\d.]+s elapsed, killing both shards \(silence: shard [AB] wrote no TAP and used no CPU/);
     assert.match(r.stderr, /last test started [^;]*fixture\.test\.mjs, CPU seen \d+\.\ds/);
     await assertGroupGone(pidFile);
@@ -68,7 +69,8 @@ test("a shard that burns CPU forever is killed by the ceiling, naming the ceilin
   const { dir, pidFile } = fixture(`for (;;) {}`);
   try {
     const r = run(dir, { SUITE_PROGRESS_WINDOW_MS: "3000", SUITE_WATCHDOG_MS: "9000" });
-    assert.equal(r.status, 1, r.stderr);
+    const reaped = r.stderr.includes("suite-supervisor: exit 8");
+    assert.ok([1, 8].includes(r.status) && reaped === (r.status === 8), `a watchdog kill fails the run — 1, or 8 with the supervisor's reaped descendant, and the code never contradicts the naming line — never a pass or a skip: ${r.stderr}`);
     assert.match(r.stderr, /WATCHDOG — [\d.]+s elapsed, killing both shards \(ceiling: the 9s wall-clock ceiling/);
     await assertGroupGone(pidFile);
   } finally {

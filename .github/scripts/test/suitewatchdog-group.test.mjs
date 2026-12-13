@@ -34,7 +34,8 @@ test("stuck", async () => {
     );
     writeFileSync(join(dir, "fast.test.mjs"), `import { test } from "node:test";\ntest("fast", () => {});\n`);
     const r = spawnTestParallel(dir, { SUITE_WATCHDOG_MS: "8000" });
-    assert.equal(r.status, 1, r.stderr);
+    const reaped = r.stderr.includes("suite-supervisor: exit 8");
+    assert.ok([1, 8].includes(r.status) && reaped === (r.status === 8), `a watchdog kill fails the run — 1, or 8 when the supervisor reaped the shard's descendant too, and the code never contradicts the naming line — never a pass or a skip: ${r.stderr}`);
     const pid = Number(readFileSync(pidFile, "utf8"));
     const gone = await waitFor(() => !/^[^Zz]/.test(spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).stdout.trim()), 3000);
     assert.ok(gone, `grandchild ${pid} survived the watchdog kill`);

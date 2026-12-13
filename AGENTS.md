@@ -67,7 +67,7 @@ Lead with a **plain-language framing** before any options: name the situation in
 
 ## Exploratory work lives in `.scratch/`
 
-Probes and throwaway experiments go in `.scratch/` (gitignored), never a tracked `spike/` folder. Keep what it proves as a note beside the service `README.md` or a ticket comment.
+Throwaway probes go in `.scratch/` (gitignored), never a tracked `spike/` folder. Keep what it proves as a note beside the service `README.md` or a ticket comment.
 
 ## Host-tree hygiene
 

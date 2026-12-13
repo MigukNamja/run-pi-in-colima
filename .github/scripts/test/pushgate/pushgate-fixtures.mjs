@@ -1,5 +1,5 @@
 /**
- * Seam: .github/scripts/test/pushgate-fixtures.mjs — the shared fixture for pushgate-hook, pushgate-blocks and pushgate-misc: with no hosted CI (#413, #416, #1197) the push is the repo's
+ * Seam: .github/scripts/test/pushgate/pushgate-fixtures.mjs — the shared fixture for pushgate-hook, pushgate-blocks and pushgate-misc: with no hosted CI (#413, #416, #1197) the push is the repo's
  * enforcement boundary. .githooks/pre-push delegates to
  * .github/scripts/verify-local.sh --strict for the comment gate, the secret
  * scan, the complexity baseline and the change-scoped suite, for every
@@ -26,9 +26,9 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cpTree } from "../../../harness/lib/cptree.mjs";
-import { copyGateFixtures } from "./gatefixturecarry.mjs";
-export const ROOT = join(import.meta.dirname, "..", "..", "..");
+import { cpTree } from "../../../../harness/lib/cptree.mjs";
+import { copyGateFixtures } from "../gatefixturecarry.mjs";
+export const ROOT = join(import.meta.dirname, "..", "..", "..", "..");
 export const HOOK = join(ROOT, ".githooks", "pre-push");
 export const VERIFY = join(ROOT, ".github", "scripts", "verify-local.sh");
 export const BASH = spawnSync("bash", ["-c", "command -v bash"], { encoding: "utf8" }).stdout.trim();
@@ -40,6 +40,24 @@ export function fixtureNodeBin() {
     symlinkSync(process.execPath, join(FIXTURE_NODE_BIN, "node"));
   }
   return FIXTURE_NODE_BIN;
+}
+const SUITE_BASH_PATHS = ["/opt/homebrew/bin/bash", "/usr/local/bin/bash"];
+let FIXTURE_BASH_BIN = null;
+function bashAtLeast(bash, major, minor) {
+  const r = spawnSync(bash, ["-c", 'printf "%s %s" "${BASH_VERSINFO[0]}" "${BASH_VERSINFO[1]}"'], { encoding: "utf8" });
+  const parts = (r.stdout ?? "").trim().split(/\s+/).map(Number);
+  return parts.length === 2 && parts.every(Number.isInteger) && (parts[0] > major || (parts[0] === major && parts[1] >= minor));
+}
+export function fixtureBashBin() {
+  if (FIXTURE_BASH_BIN) return FIXTURE_BASH_BIN;
+  const candidates = [...SUITE_BASH_PATHS, BASH];
+  const pick = candidates.find((c) => c && bashAtLeast(c, 4, 2));
+  if (!pick) {
+    throw new Error(`the pushgate fixtures need a bash 4.2+ to drive verify-local.sh, and none of ${[...SUITE_BASH_PATHS, "bash on PATH"].join(", ")} is one — install bash 4.2+ (macOS ships 3.2 at /bin/bash; brew install bash)`);
+  }
+  FIXTURE_BASH_BIN = mkdtempSync(join(tmpdir(), "pushgate-bash-"));
+  symlinkSync(realpathSync(pick), join(FIXTURE_BASH_BIN, "bash"));
+  return FIXTURE_BASH_BIN;
 }
 export const STUB_GITLEAKS = `#!/usr/bin/env bash\nprintf 'gitleaks %s\\n' "$*" >> "$FAKE_CALLS"\nexit "\${FAKE_GITLEAKS_RC:-0}"\n`;
 export const STUB_NPM = `#!/usr/bin/env bash\nprintf 'npm %s\\n' "$*" >> "$FAKE_CALLS"\nprintf 'stub complexity\\n'\nexit "\${FAKE_NPM_RC:-0}"\n`;
@@ -181,7 +199,7 @@ export function pushEnv(repo, extra = {}) {
   return {
     ...process.env,
     HOME: repo.home,
-    PATH: __PATH__ ?? `${repo.bin}:${fixtureNodeBin()}:/usr/bin:/bin`,
+    PATH: __PATH__ ?? `${repo.bin}:${fixtureNodeBin()}:${fixtureBashBin()}:/usr/bin:/bin`,
     FAKE_CALLS: repo.calls,
     SUITE_CALLS: repo.suiteCalls,
     ...rest,

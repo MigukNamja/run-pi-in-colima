@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 import contextlib
-import ctypes
 import os
 import shutil
 import signal
@@ -8,85 +7,17 @@ import sys
 import tempfile
 import time
 
-PR_SET_CHILD_SUBREAPER = 36
+from suiteprocs import adopted, become_subreaper, describe, direct_children, snapshot_procs
+
 MANIFEST_ENV = "SUITE_SUPERVISOR_MANIFEST"
 POLL_S = 0.05
 JOIN_BOUND_S = 30.0
 EXIT_REFUSED = 3
 EXIT_LEAKED = 4
 EXIT_CHECK_OFF = 5
+EXIT_ORPHANS = 6
+EXIT_ORPHANS_AND_FAILED = 8
 EXIT_NO_RUNNER = 127
-GONE = (FileNotFoundError, ProcessLookupError, PermissionError)
-
-
-def become_subreaper():
-    libc = ctypes.CDLL(None, use_errno=True)
-    if libc.prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) != 0:
-        raise OSError(ctypes.get_errno(), "prctl(PR_SET_CHILD_SUBREAPER) failed")
-
-
-def direct_children():
-    out = set()
-    with contextlib.suppress(*GONE):
-        for tid in os.listdir("/proc/self/task"):
-            with open(f"/proc/self/task/{tid}/children") as f:
-                out.update(int(p) for p in f.read().split())
-    return out
-
-
-def now_ticks():
-    with open("/proc/uptime") as f:
-        return int(float(f.read().split()[0]) * os.sysconf("SC_CLK_TCK"))
-
-
-def remember(memory, name):
-    _state, start, cmd, ppid = describe(int(name))
-    if start == "?":
-        return
-    owner = environ_owner(name)
-    if not owner and ppid.isdigit() and int(ppid) in memory:
-        owner = memory[int(ppid)][3]
-    memory[int(name)] = (start, cmd, ppid, owner)
-
-
-def track_window(entry, pid, tracked, now):
-    (windows, mine), ppid = tracked, int(entry[2]) if entry[2].isdigit() else 0
-    if ppid == os.getpid() or ppid in mine:
-        mine.add(pid)
-    if pid in mine and entry[3]:
-        windows.setdefault(entry[3], [int(entry[0]), now])[1] = now
-
-
-def snapshot_procs(memory, windows, mine):
-    now = now_ticks()
-    for name in sorted((n for n in os.listdir("/proc") if n.isdigit()), key=int):
-        pid = int(name)
-        if pid not in memory:
-            remember(memory, name)
-        if pid in memory:
-            track_window(memory[pid], pid, (windows, mine), now)
-
-
-def environ_owner(pid):
-    with contextlib.suppress(*GONE):
-        with open(f"/proc/{pid}/environ", "rb") as f:
-            for item in f.read().split(b"\0"):
-                if item.startswith(b"SUITE_TEST_FILE="):
-                    return item[16:].decode("utf8", "replace")
-    return ""
-
-
-def describe(pid):
-    state, start, ppid, cmd, comm = "?", "?", "?", "", ""
-    with contextlib.suppress(*GONE):
-        with open(f"/proc/{pid}/stat") as f:
-            raw = f.read()
-            fields = raw.rsplit(")", 1)[1].split()
-            state, ppid, start = fields[0], fields[1], fields[19]
-            comm = raw.split("(", 1)[1].rsplit(")", 1)[0]
-        with open(f"/proc/{pid}/cmdline", "rb") as f:
-            cmd = f.read().replace(b"\0", b" ").decode("utf8", "replace").strip()[:200]
-    return state, start, cmd or (f"({comm})" if comm else ""), ppid
 
 
 def exit_code(status):
@@ -96,8 +27,16 @@ def exit_code(status):
 
 
 def spawn_runner(argv, manifest):
-    env = {**os.environ, MANIFEST_ENV: manifest, "SUITE_SUPERVISOR_PID": str(os.getpid())}
-    return os.posix_spawn(shutil.which(argv[0]) or argv[0], argv, env)
+    pid = os.fork()
+    if pid == 0:
+        os.environ[MANIFEST_ENV] = manifest
+        os.environ["SUITE_SUPERVISOR_PID"] = str(os.getppid())
+        try:
+            os.setpgid(0, 0)
+            os.execvp(argv[0], argv)
+        finally:
+            os._exit(127)
+    return pid
 
 
 def owning_test(memory, pid):
@@ -160,7 +99,6 @@ class Watch:
         self.ceiling = load_anon_ceiling()
         self.anonymous = 0
         self.fired = set()
-        self.violations = 0
 
     def tolerate(self, owner):
         if not owner:
@@ -176,15 +114,14 @@ class Watch:
         start, cmd, ppid = described(self.memory, pid)
         owner = owning_test(self.memory, pid) or sole_candidate(self.windows, start)
         known = self.tolerate(owner)
-        self.orphans[pid] = (start, cmd, known)
-        self.violations += 0 if known else 1
+        self.orphans[pid] = (start, cmd, known, owner)
         label = "KNOWN-ORPHAN (baseline, burn it down)" if known else "ORPHAN"
         seen = (f" test={owner}" if owner else "") + (f" cmd={cmd}" if cmd else "")
         sys.stderr.write(f"suite-supervisor: {label} pid={pid} start={start} parent={ppid}{seen} reparented to the supervisor\n")
 
     def sweep(self):
         snapshot_procs(self.memory, self.windows, self.mine)
-        for pid in direct_children() - {self.runner}:
+        for pid in adopted(self.runner):
             if describe(pid)[0] == "Z":
                 continue
             self.note(pid)
@@ -213,10 +150,10 @@ def join_all(watch):
     return False
 
 
-def reap_paths(handle):
+def reap_paths(manifest):
     try:
-        handle.seek(0)
-        paths = [p for p in handle.read().decode().split("\n") if p]
+        with open(manifest) as f:
+            paths = [p for p in f.read().split("\n") if p]
     except OSError:
         paths = []
     left = []
@@ -244,52 +181,51 @@ def start(argv):
     except OSError as e:
         sys.stderr.write(f"suite-supervisor: refusing to run the suite: {e}\n")
         return None
-    handle = tempfile.NamedTemporaryFile(prefix="suite-manifest-")
+    fd, manifest = tempfile.mkstemp(prefix="suite-manifest-")
+    os.close(fd)
     memory = {}
     snapshot_procs(memory, {}, set())
-    try:
-        runner = spawn_runner(argv, handle.name)
-    except OSError:
-        handle.close()
-        raise
+    runner = spawn_runner(argv, manifest)
     watch = Watch(runner, memory)
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, lambda s, _f: os.kill(runner, s) if watch.runner_status is None else None)
-    return watch, handle
+    return watch, manifest
 
 
-def settle(watch, handle):
+def settle(watch, manifest):
     code = watch.runner_status
     if join_all(watch):
-        reap_paths(handle)
+        reap_paths(manifest)
     else:
         sys.stderr.write(f"suite-supervisor: no ECHILD within {JOIN_BOUND_S}s; nothing was deleted; leaked pids: {sorted(direct_children())}\n")
         code = code or EXIT_LEAKED
-    sys.stderr.write(f"suite-supervisor: {watch.anonymous} unattributed orphans, ceiling {watch.ceiling}\n")
+    leaks = [f"pid={pid} test={owner or '(unattributed)'} cmd={cmd or '(unknown)'}" for pid, (_start, cmd, known, owner) in watch.orphans.items() if not known]
+    sys.stderr.write(f"suite-supervisor: {watch.anonymous} unattributed orphans, ceiling {watch.ceiling}; a violation — an orphan over that ceiling or outside the baseline — fails the run\n")
     for entry in sorted(watch.baseline - watch.fired):
         sys.stderr.write(f"suite-supervisor: baseline entry {entry} produced no orphan this run\n")
-    if watch.violations:
-        code = code or 1
     if os.environ.get("SUITE_ORPHAN_CHECK") == "off":
         sys.stderr.write("suite-supervisor: orphan check DISABLED; a run that cannot see orphans is not green\n")
         code = code or EXIT_CHECK_OFF
+    if leaks:
+        code = EXIT_ORPHANS_AND_FAILED if code else EXIT_ORPHANS
+        sys.stderr.write(f"suite-supervisor: exit {code} — {'the tests passed' if code == EXIT_ORPHANS else 'the run was already not green'} and {'this process' if len(leaks) == 1 else 'these processes'} leaked: {'; '.join(leaks)}\n")
     return code
 
 
 def main(argv):
-    try:
-        started = start(argv)
-    except OSError as e:
-        sys.stderr.write(f"suite-supervisor: cannot run {argv[0]}: {e}\n")
+    if argv and shutil.which(argv[0]) is None:
+        sys.stderr.write(f"suite-supervisor: cannot run {argv[0]}\n")
         return EXIT_NO_RUNNER
+    started = start(argv)
     if started is None:
         return EXIT_REFUSED
-    watch, handle = started
+    watch, manifest = started
     while watch.runner_status is None:
         watch.sweep()
         time.sleep(POLL_S)
-    code = settle(watch, handle)
-    handle.close()
+    code = settle(watch, manifest)
+    if os.path.exists(manifest):
+        os.unlink(manifest)
     return code
 
 

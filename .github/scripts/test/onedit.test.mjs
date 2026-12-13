@@ -1,7 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -43,11 +43,16 @@ if (scenario === "clean") writeFileSync(join(cwd, "b.mjs"), "export const b = 1;
 if (scenario === "scratch") { mkdirSync(join(cwd, ".scratch"), { recursive: true }); writeFileSync(join(cwd, ".scratch", "c.mjs"), "// why\\nexport const c = 1;\\n"); }
 if (scenario === "provision") { mkdirSync(join(cwd, ".node_modules.provision.xqbEB5", "nm"), { recursive: true }); writeFileSync(join(cwd, ".node_modules.provision.xqbEB5", "nm", "a.mjs"), "// why\\nexport const a = 1;\\n"); }
 if (scenario === "hang") writeFileSync(join(cwd, "d.mjs"), "export const d = 1;\\n");
+if (scenario === "staged") {
+  const pkg = join(cwd, "tmp", ".node_modules.provision.abc123", "nm", "left-pad");
+  mkdirSync(pkg, { recursive: true });
+  writeFileSync(join(pkg, "index.js"), "// why\\n");
+}
 const before = spawned.length;
 const event = { toolName: scenario === "comment" || scenario === "scratch" ? "bash" : "edit", content: [{ type: "text", text: "ok" }] };
 const started = Date.now();
 const result = await handlers.tool_result(event, ctx);
-console.log(JSON.stringify({ result, ms: Date.now() - started, extra: spawned.length - before, calls: counted.calls }));
+console.log(JSON.stringify({ result, ms: Date.now() - started, extra: spawned.length - before, calls: counted.calls}));
 process.exit(0);
 `;
 
@@ -83,6 +88,8 @@ test("a comment written through a bash result gets a note", tsxSkip, () => {
   assert.match(text, /\[comments\]/);
   assert.match(text, /a\.mjs/);
   assert.match(text, /gate refuses/);
+  const lead = "\n\non-edit checks found problems in what you just changed; fix them now, the gate refuses them later:\n";
+  assert.ok(text.startsWith(lead), "#2035 the under-cap note keeps its exact lead; reformatting it would change every note");
 });
 
 test("a clean edit leaves its result unchanged", tsxSkip, () => {
@@ -93,6 +100,13 @@ test("a clean edit leaves its result unchanged", tsxSkip, () => {
 test("a file under .scratch/ is not checked", tsxSkip, () => {
   freshRepo();
   const out = drive("scratch");
+  assert.equal(out.result, undefined);
+  assert.equal(out.extra, 1);
+});
+
+test("a staged dependency tree under tmp/ is not checked", tsxSkip, () => {
+  freshRepo();
+  const out = drive("staged");
   assert.equal(out.result, undefined);
   assert.equal(out.extra, 1);
 });

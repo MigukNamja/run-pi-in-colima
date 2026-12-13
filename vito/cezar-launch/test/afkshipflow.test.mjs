@@ -25,9 +25,12 @@ test("the already-done check sits between ticket and deps", () => {
 });
 
 test("the tool-drift check sits between the already-done check and the install, and a stale container ends in environment", () => {
-  has("tooldrift.pass>deps");
+  has("tooldrift.pass>basecheck");
   has("tooldrift.fail>environment");
+  has("basecheck.pass>deps");
+  has("basecheck.fail>environment");
   assert.ok(!edges.includes("alreadydone.fail>deps"), "no work may start before the container is judged");
+  assert.ok(!edges.includes("tooldrift.pass>deps"), "no work may start before the base is judged");
 });
 
 test("a no-change verdict ends in success without a PR, and a refused one goes back to implement rather than to a review of nothing", () => {
@@ -40,10 +43,13 @@ test("a no-change verdict ends in success without a PR, and a refused one goes b
 test("a PR is published between freeids and landed, and a publish failure is classified before it ends", () => {
   has("freeids.pass>publish");
   has("publish.pass>landed");
-  has("publish.fail>pushenv");
+  has("publish.fail>baserefusal");
+  has("baserefusal.pass>environment");
+  has("baserefusal.fail>pushenv");
   has("pushenv.fail>pushrepair");
   has("pushrepair.fail>unpublished");
   assert.ok(!edges.includes("freeids.pass>landed"));
+  assert.match(yaml.split(/^ {2}- id: /m).find((b) => b.startsWith("baserefusal\n")), /tmp\/base\.refusal/, "the node must read the refusal ship.sh recorded");
 });
 
 test("a refused push parks on a human ask the repair budget never reaches", () => {
@@ -141,6 +147,25 @@ function repo() {
 function run(work, cmd, env = {}) {
   return spawnSync("bash", [ship, cmd], { cwd: work, encoding: "utf8", env: { ...process.env, CEZ_BASE: "vito", CEZ_GITHUB_NUMBER: "7", PATH: `${join(work, "bin")}:${process.env.PATH}`, ...env } });
 }
+
+test("a run whose base branch exists only on this machine is refused at the head, and one the remote has is taken", () => {
+  const work = repo();
+  git(work, "branch", "cez/local");
+  const local = run(work, "base-check", { CEZ_BASE: "cez/local" });
+  assert.equal(local.status, 1, "a base no PR can be opened against must stop the fork");
+  assert.match(local.stdout, /not on origin: the base branch cez\/local, push the base branch \(git push -u origin cez\/local\) or fork this run from main/);
+  const prefixed = run(work, "base-check", { CEZ_BASE: "origin/vito" });
+  assert.equal(prefixed.status, 0, prefixed.stdout);
+  assert.match(prefixed.stdout, /the base branch vito is on origin/);
+  git(work, "push", "origin", "HEAD:main");
+  const fallback = run(work, "base-check", { CEZ_BASE: "" });
+  assert.equal(fallback.status, 0, fallback.stdout);
+  assert.match(fallback.stdout, /the base branch main is on origin/);
+  git(work, "remote", "set-url", "origin", join(tmpdir(), "no-such-origin.git"));
+  const unreachable = run(work, "base-check", { CEZ_BASE: "cez/local" });
+  assert.equal(unreachable.status, 1, unreachable.stdout);
+  assert.match(unreachable.stdout, /cannot reach origin/, "an origin the run cannot reach is no verdict on the base");
+});
 
 test("done-check finds a ticket commit on the base, not on a bare branch, and misses an unknown ticket", () => {
   const work = repo();

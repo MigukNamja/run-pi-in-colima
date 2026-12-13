@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT, HOOK, BASH, FIXTURE_MANIFEST, withRepo, pushEnv, push } from "./pushgate-fixtures.mjs";
+import { ROOT, HOOK, BASH, FIXTURE_MANIFEST, fixtureBashBin, withRepo, pushEnv, push } from "./pushgate-fixtures.mjs";
 test("#644: a missing node blocks as a FAIL naming the install line — a did-not-run gate outcome is a failure", () => {
   withRepo((repo) => {
     repo.commit("a change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
-    const r = push(repo, "", { __PATH__: `${repo.bin}:/usr/bin:/bin` });
+    const r = push(repo, "", { __PATH__: `${repo.bin}:${fixtureBashBin()}:/usr/bin:/bin` });
     assert.equal(r.status, 1, r.out);
     assert.match(r.out, /pre-push: suite --all — the planner could not answer/, "a spawn failure selects the whole tree");
     assert.match(r.out, /FAIL suite — the step cannot run here: install node \(the suite's runtime\) and bash 4\.2\+/);

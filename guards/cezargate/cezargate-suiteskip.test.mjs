@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { cleanEnv, gateFixture } from "../gatefixture.mjs";
-import { withRepo, push } from "../../.github/scripts/test/pushgate-fixtures.mjs";
+import { withRepo, push } from "../../.github/scripts/test/pushgate/pushgate-fixtures.mjs";
 
 const VAR = "PREPUSH_SUITE_JUDGED_TREE";
 const SHIP = join(import.meta.dirname, "../../vito/cezar/lib/ship.sh");

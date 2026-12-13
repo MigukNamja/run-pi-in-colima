@@ -2,7 +2,8 @@
  * Seam: .github/scripts/test/verifylocal-suite.test.mjs — the change-scoped suite cell: a touched domain
  * runs its suite, an untouched one is named as skipped, --all runs every domain, an
  * absent map is never a silent pass (#523), and the runner pins TAP over an inherited
- * spec reporter (#535).
+ * spec reporter (#535). A suite entry whose tests pass but whose process leaks is a
+ * refusal, never a skip (#2021).
  */
 
 import { test } from "node:test";
@@ -91,6 +92,56 @@ test("#523: a touched domain runs its suite, an untouched one is named as skippe
   assert.equal(all.status, 0, `--all must pass, got:\n${all.out}`);
   assert.match(all.stdout, /PASS other/);
   assert.match(all.stdout, /2 domain suites passed, 0 failed, 0 could not run/);
+});
+
+const LEAK_SUITE = [
+  'import { spawn } from "node:child_process";',
+  'import { test } from "node:test";',
+  'test("leaves a writer", () => {',
+  '  spawn("sh", ["-c", "exec sleep 30"], { detached: true, stdio: "ignore" }).unref();',
+  "});",
+].join("\n");
+
+test("#2021: green tests that leaked a process still fail the suite step — the supervisor's leak code is a refusal, never a skip", () => {
+  const supervisor = join(import.meta.dirname, "..", "..", "..", "scripts", "suite-supervisor.py");
+  withTempRepo((dir, g, script) => {
+    mkdirSync(join(dir, "test"), { recursive: true });
+    writeFileSync(join(dir, "test", "pin.test.mjs"), PIN);
+    writeFileSync(join(dir, "test", "leak.test.mjs"), LEAK_SUITE);
+    writeFileSync(
+      join(dir, "domains.json"),
+      JSON.stringify(
+        {
+          version: 1,
+          exempt: [],
+          globalTriggers: ["domains.json"],
+          contractSuites: [{ path: "test/pin.test.mjs", because: "the fixture's always-run cross-domain pin" }],
+          domains: [
+            {
+              name: "app",
+              paths: ["app.mjs"],
+              suite: [{ command: `python3 ${supervisor} ${process.execPath} --test "test/leak.test.mjs"`, tap: true, bite: false, rootGlobs: ["test/*.test.mjs"] }],
+              requires: [],
+              contracts: [],
+              contractlessBecause: "the fixture app publishes no contract; this field only satisfies the shape",
+            },
+          ],
+        },
+        null,
+        2,
+      ),
+    );
+    g("add", "-A");
+    g("commit", "-q", "-m", "the leaking suite");
+    g("checkout", "-q", "-b", "feature");
+    writeFileSync(join(dir, "app.mjs"), "export const BASE = 2;\n");
+    g("add", "-A");
+    g("commit", "-q", "-m", "touch the app");
+    const r = run(["--only", "suite"], { cwd: dir, script, env: { VERIFY_BASE: "main", SUITE_ORPHAN_BASELINE: "" } });
+    assert.equal(r.status, 1, `a leaked process must block the suite step, got:\n${r.out}`);
+    assert.match(r.stdout, /FAIL app/);
+    assert.match(r.stdout, /0 domain suites passed, 1 failed/);
+  });
 });
 
 test("#535: an inherited spec reporter cannot refuse a passing suite — the runner pins TAP for tap entries", () => {
