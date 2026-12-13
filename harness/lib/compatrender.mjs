@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { NPM_EXTENSIONS, PIMIRROR, PROVIDERKEYS, RENDER, ROOT, TPL_DIR, sh } from "./compatenv.mjs";
 
 export function launcherPreflightScript(m) {
+  assert(m !== null && typeof m === "object", `launcherPreflightScript rendered the preflight script for ${JSON.stringify(m)}, and it reads the upgraded launcher out of that fixture — anything else reads from the harness directory and reports a launcher this tree never wrote`);
+  assert(m.repo?.length > 0, `launcherPreflightScript read bin/tui.sh out of ${JSON.stringify(m.repo)}, and an empty value reads it from the harness directory — the spec it extracts belongs to this tree's launcher rather than the fixture's upgraded one`);
   const tuiSh = readFileSync(join(m.repo, "bin", "tui.sh"), "utf8");
   const spec = /^launcher_parse_args "([^"]+)"/m.exec(tuiSh)?.[1];
   assert.ok(/^launcher_preflight$/m.test(tuiSh), "the upgraded bin/tui.sh must call the no-arg shared preflight (#357: the store derives the names)");
@@ -25,6 +27,8 @@ export function launcherPreflightScript(m) {
 }
 
 export function liveStoreFixture(m) {
+  assert(m !== null && typeof m === "object", `liveStoreFixture built the secret store for ${JSON.stringify(m)}, and it writes the store under that fixture's HOME — anything else writes it into the harness's own HOME and the run reads the operator's real credentials`);
+  assert(m.home?.length > 0, `liveStoreFixture built the secret store under ${JSON.stringify(m.home)}, and an empty value writes it relative to the harness directory — the preflight then finds a store that belongs to no fixture`);
   const storeDir = join(m.home, ".sandcastle-secrets");
   mkdirSync(storeDir, { recursive: true });
   writeFileSync(join(storeDir, "providers.json"), JSON.stringify({
@@ -36,15 +40,20 @@ export function liveStoreFixture(m) {
   }, null, 2) + "\n");
   writeFileSync(join(storeDir, "provider-keys.env"), "GREENPT_API_KEY=dummy\nTENSORX_API_KEY=dummy\n", { mode: 0o600 });
   writeFileSync(join(storeDir, "forwards.env"), "GH_TOKEN=dummy\n", { mode: 0o600 });
+  assert(existsSync(join(storeDir, "providers.json")), `liveStoreFixture built the store at ${JSON.stringify(storeDir)} and providers.json is not in it, and the preflight reads the provider list from that file — a missing one fails the preflight on the store rather than on the credential the matrix is about`);
 }
 
 export function runMatrixScript(work, m, script) {
+  assert(work?.length > 0, `runMatrixScript wrote the preflight matrix to ${JSON.stringify(join(work, "preflight-matrix.sh"))}, and an empty value writes it beside the harness — a second matrix run overwrites the first while it is still executing`);
+  assert(script?.length > 0, `runMatrixScript wrote ${JSON.stringify(script?.length)} bytes of the preflight matrix into ${JSON.stringify(work)}, and an empty script exits 0 having run nothing — every case in the matrix reports a pass it never attempted`);
   const file = join(work, "preflight-matrix.sh");
   writeFileSync(file, script);
   return sh(`bash ${JSON.stringify(file)}`, { cwd: m.repo, home: m.home, path: m.pathDir });
 }
 
 export function renderDockerfile(work, tplName, m) {
+  assert(work?.length > 0, `renderDockerfile rendered ${JSON.stringify(tplName)} into ${JSON.stringify(work)}, and an empty value renders it beside the harness — two templates rendered in the same run overwrite each other's output`);
+  assert(tplName?.length > 0, `renderDockerfile rendered ${JSON.stringify(tplName)} from ${JSON.stringify(TPL_DIR)}, and the name selects the template and which stamp variable it carries — an empty name renders nothing and the stamp the run compares is the previous one`);
   const dst = join(work, `render-${tplName}`);
   const stampVar = tplName === "Dockerfile.tpl" ? "PIMIRROR_TPL_SHA_DOCKERFILE" : "PIMIRROR_TPL_SHA_DOCKERFILE_AFK";
   const script = [

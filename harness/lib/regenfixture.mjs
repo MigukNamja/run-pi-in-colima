@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export function buildFixture(dir) {
+  assert(dir?.length > 0, `buildFixture built the regeneration fixture under ${JSON.stringify(dir)}, and join() with an empty value builds it relative to the harness working directory — a second run reuses the first run's fixture and the parity comparison reads stale output`);
   const repo = join(dir, "repo");
   const initDir = join(dir, "init");
   const stub = join(dir, "stub");
@@ -18,10 +19,13 @@ export function buildFixture(dir) {
   }
   for (const name of ["docker", "gh"]) writeFileSync(join(stub, name), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
   writeFileSync(join(stub, "pi"), "#!/bin/sh\necho 9.9.9\n", { mode: 0o755 });
+  assert(existsSync(join(repo, ".sandcastle")), `buildFixture built ${JSON.stringify(join(repo, ".sandcastle"))} and it is not there, and the phase under test writes its rendered entry into that directory — a missing one fails the phase on the write rather than on the output the fixture exists to compare`);
   return { repo, initDir, stub, env: { ...process.env, PATH: `${stub}:${process.env.PATH}` } };
 }
 
 export function stockInit({ initDir, scCli, template, tracker, model, env }) {
+  assert(initDir?.length > 0, `stockInit ran the pinned installer in ${JSON.stringify(initDir)}, and an empty value runs it in the harness directory — the installed tree then lands beside the tree under test`);
+  assert(scCli?.length > 0, `stockInit ran ${JSON.stringify(process.execPath)} with the installer at ${JSON.stringify(scCli)}, and an empty path runs node with no script — it exits 0 having installed nothing and the run compares an empty install`);
   const init = spawnSync(process.execPath, [
     scCli, "init",
     "--agent", "pi", "--sandbox", "docker",
@@ -37,6 +41,8 @@ export function stockInit({ initDir, scCli, template, tracker, model, env }) {
 }
 
 export function deriveOwner({ providerKeys, modelsSrc, model }) {
+  assert(modelsSrc?.length > 0, `deriveOwner parsed ${JSON.stringify(modelsSrc)} for the model reference the fixture renders with, and pk_parse takes that file as its input — an empty path sources nothing and the derivation reports a model it never read`);
+  assert(model?.length > 0, `deriveOwner asked ${JSON.stringify(providerKeys)} for the model reference of ${JSON.stringify(model)}, and pk_model_ref resolves that name against the file — an empty name resolves to the first model listed rather than the one the fixture renders`);
   const pk = spawnSync("bash", ["-c", [
     "set -euo pipefail",
     `source ${JSON.stringify(providerKeys)}`,
@@ -55,6 +61,8 @@ export function deriveOwner({ providerKeys, modelsSrc, model }) {
 
 export function runAfkSlicePhase(options) {
   const { repo, initSc, initDir, slicePath, scriptDir, model, thinking, imageAfk, tracker, env } = options;
+  assert(repo?.length > 0, `runAfkSlicePhase ran the real phase inside ${JSON.stringify(repo)}, and an empty value runs it inside the harness working directory — the phase rewrites the tree under test instead of the fixture`);
+  assert(slicePath?.length > 0, `runAfkSlicePhase sourced ${JSON.stringify(slicePath)} and called the phase it defines, and an empty path sources nothing — the call then fails on an unbound function rather than reporting the phase's behaviour`);
   const phase = spawnSync("bash", ["-c", [
     "set -euo pipefail",
     `cd ${JSON.stringify(repo)}`,
