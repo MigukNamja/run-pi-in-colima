@@ -10,17 +10,6 @@ export function waiverToday(nowMs) {
   return new Date(typeof nowMs === "number" ? nowMs : Date.now()).toISOString().slice(0, 10);
 }
 
-export function waiverFile(text) {
-  assert(typeof text === "string", `waiverFile parsed ${JSON.stringify(text)} as the text of the waiver document, and it hands that text straight to JSON.parse — anything that is not text would be parsed as its stringified form, so a document this run never read would decide which failing steps are excused`);
-  let file;
-  try {
-    file = JSON.parse(String(text));
-  } catch {
-    return { error: "the waiver file is not valid JSON" };
-  }
-  return Array.isArray(file?.waivers) ? { entries: file.waivers } : { error: "the waiver file has no waivers[] array" };
-}
-
 export function waiverRefusal(index, step, why) {
   assert(Number.isInteger(index) && index >= 0, `waiverRefusal reported waiver ${JSON.stringify(index)} to the human as the entry the file refused, and the index is the position in the document's waivers[] — a value that is not a position names a waiver the file does not hold`);
   assert(typeof why === "string" && why.length > 0, `waiverRefusal carried ${JSON.stringify(why)} as the reason no waiver is honoured, and the queue prints that sentence to errOut as the whole diagnosis — a refusal with no reason reports a refused waiver and says nothing`);
@@ -48,12 +37,19 @@ export function parseWaivers(text, { nowMs } = {}) {
   assert(typeof text === "string", `parseWaivers read ${JSON.stringify(text)} as the waiver document's text and passed it to waiverFile, and anything that is not text would be parsed as its stringified form — a document this run never read would decide which failing steps are excused`);
   assert(nowMs === undefined || Number.isFinite(nowMs), `parseWaivers dated the expiry check from the clock ${JSON.stringify(nowMs)} its caller injected, and the day it derives is what every entry's expiry is weighed against — a clock that is not a finite millisecond count answers no day at all`);
   const today = waiverToday(nowMs);
-  const file = waiverFile(text);
-  if (file.error) return { waivers: [], refusals: [waiverRefusal(0, null, file.error)] };
+  let file;
+  try {
+    file = JSON.parse(String(text));
+  } catch {
+    return { waivers: [], refusals: [waiverRefusal(0, null, "the waiver file is not valid JSON")] };
+  }
+  if (!Array.isArray(file?.waivers)) {
+    return { waivers: [], refusals: [waiverRefusal(0, null, "the waiver file has no waivers[] array")] };
+  }
   const waivers = [];
   const refusals = [];
-  for (let i = 0; i < file.entries.length; i++) {
-    const read = waiverFromEntry(file.entries[i], i, today);
+  for (let i = 0; i < file.waivers.length; i++) {
+    const read = waiverFromEntry(file.waivers[i], i, today);
     if (read.waiver) waivers.push(read.waiver);
     else refusals.push(read.refusal);
   }
