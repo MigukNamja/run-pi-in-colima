@@ -22,7 +22,7 @@ function hunkAt(line) {
   const m = line.match(HUNK_HEADER_RE);
   if (!m) return null;
   const hunk = { c: Number(m[1]), d: m[2] === undefined ? 1 : Number(m[2]) };
-  assert(Number.isInteger(hunk.c) && Number.isInteger(hunk.d) && hunk.d >= 0 && hunk.c >= 1, `the hunk header ${JSON.stringify(line)} reads as start ${hunk.c} over ${hunk.d} line(s); blockInScope does arithmetic on both, and a count below zero or a start that is not a line number compares false against every block, which quietly puts the block out of scope — a zero count is a deletion-only hunk, which anchors at its +c line`);
+  assert(Number.isInteger(hunk.c) && Number.isInteger(hunk.d) && hunk.d >= 0 && (hunk.c >= 1 || (hunk.c === 0 && hunk.d === 0)), `the hunk header ${JSON.stringify(line)} reads as start ${hunk.c} over ${hunk.d} line(s); blockInScope compares both against a block's line in the file at head, and a start below 1 that is not the +0,0 of a deletion-only hunk compares false against every block, which quietly puts the block out of scope — a deletion-only hunk removes lines that hold no position in the head file at all, so anchoring it at 0 and letting it match no block is the honest reading, while a start of 0 carrying lines is a header this scanner cannot make sense of`);
   return hunk;
 }
 
