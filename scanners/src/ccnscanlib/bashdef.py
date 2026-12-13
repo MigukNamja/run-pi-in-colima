@@ -22,7 +22,9 @@ BASH_RESERVED = frozenset(
 
 
 def bash_definition(path, toks, index, pairs):
+    assert 0 <= index < len(toks), f"the recognizer was sent to token {index} of {len(toks)} in {path}, and the token before it would be read from a place the lexer never emitted"
     kind, text, line = toks[index]
+    assert isinstance(text, str), f"the recognizer read token {index} of {path} as {text!r}, which is not the text of a token, and a name test against it would match nothing"
     if kind != "word":
         return None
     if index > 0 and toks[index - 1][2] == line:
@@ -37,6 +39,8 @@ def bash_definition(path, toks, index, pairs):
 
 
 def bash_keyword_definition(path, toks, index, pairs):
+    assert 0 <= index < len(toks), f"the keyword recognizer was sent to token {index} of {len(toks)} in {path}, and the word after it would be read from a place the lexer never emitted"
+    assert toks[index][1] == "function", f"the keyword recognizer was sent to the word {toks[index][1]!r} at token {index} of {path}, which bash_definition() dispatches here only for the `function` keyword"
     if index + 1 >= len(toks) or toks[index + 1][0] != "word":
         return None
     name = toks[index + 1][1]
@@ -49,18 +53,23 @@ def bash_keyword_definition(path, toks, index, pairs):
 
 
 def bash_body(path, toks, start, body_index, name, pairs):
+    assert 0 <= start < len(toks), f"the body of {name} was measured from token {start} of {len(toks)} in {path}, and the record would report the line of a token the lexer never emitted"
     if body_index >= len(toks) or toks[body_index][1] != "{":
         die(f"{path}:{toks[start][2]}: the definition of {name} has no '{{' body — refusing to guess")
     if body_index not in pairs:
         die(f"{path}:{toks[body_index][2]}: the body of {name} never closes — refusing to guess")
-    return (start, pairs[body_index], name)
+    end = pairs[body_index]
+    assert start < end, f"the body of {name} in {path} runs from token {start} to {end}, which is not after the token the definition opens on, so the record would report a span of zero or fewer lines"
+    return (start, end, name)
 
 
 def bash_functions(path, text):
+    assert isinstance(text, str), f"the bash recognizers were handed {type(text).__name__} as the source of {path}, and the lexer would index characters that are not there"
     toks, pairs, prefix = bash_decisions_for(path, text)
     found = []
     for index in range(len(toks)):
         hit = bash_definition(path, toks, index, pairs)
         if hit is not None:
             found.append(record(path, toks, prefix, hit[0], hit[1], hit[2]))
+    assert all(entry["path"] == path for entry in found), f"the {len(found)} definitions matched in {path} are reported against {next(entry['path'] for entry in found if entry['path'] != path)!r}, a file the recognizer never scanned"
     return found

@@ -5,7 +5,9 @@ from prefixscanlib.walk import entry_key
 
 
 def judge(root, items, entries, baseline_path):
+    assert isinstance(items, list), f"judge decides every prefix scan_tree found under {root} and a {type(items).__name__} carries none of them"
     keys = {entry_key(item) for item in items}
+    assert len(keys) <= len(items), f"the {len(items)} violations judge decides are {len(keys)} distinct prefixes, and a prefix repeated would be reported as two new violations against a baseline holding one entry"
     held = set(entries or [])
     problems = []
     for item in items:

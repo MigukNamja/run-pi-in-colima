@@ -70,19 +70,24 @@ from graphscanlib.tamper import tamper_check
 
 
 def run_mode(args, root):
+    assert isinstance(root, Path), f"run_mode judges the module graph beneath {root}, and every mode reads the bin/**/*.sh universe under it"
+    mode = None
     if args.gate:
-        return run_gate(root, args.base)
-    if args.growth:
-        return run_growth(root, as_json=args.json)
-    if args.tamper_check:
+        mode = run_gate(root, args.base)
+    elif args.growth:
+        mode = run_growth(root, as_json=args.json)
+    elif args.tamper_check:
         findings, culprits, notes = tamper_check(root, args.base)
         lines = [f"FINDING {f}" for f in findings] + [f"CULPRIT {c}" for c in sorted(culprits)] + [f"NOTE {n}" for n in notes]
-        return (1 if findings else 0), lines
-    return None
+        mode = (1 if findings else 0), lines
+    assert mode is None or len(mode) == 2, f"the mode run_mode ran returned {mode!r}, and every mode hands its exit code back beside the lines it reports"
+    return mode
 
 
 def emit_scan(args, root):
+    assert isinstance(root, Path), f"emit_scan walks the modules beneath {root} and scans every file it finds under it"
     scan_result = scan(root)
+    assert all(isinstance(meta["loc"], int) for meta in scan_result["modules"].values()), f"the {len(scan_result['modules'])} modules the scan of {root} read are each counted in lines, and {[name for name, meta in scan_result['modules'].items() if not isinstance(meta['loc'], int)]} carry a length that is not a count"
     if args.register:
         added, dropped = register_modules(root, scan_result)
         for name, value in added.items():
@@ -120,6 +125,8 @@ def main():
 
     mode = run_mode(args, root.resolve())
     if mode is not None:
+        assert mode[0] in (0, 1, 2), f"the mode graphscan ran over {root} exited {mode[0]}, and only 0 clean, 1 findings or 2 infra error is a code the caller reads"
+        assert all(isinstance(line, str) for line in mode[1]), f"the {len(mode[1])} lines the mode reported for {root} are the run's whole output, and {[line for line in mode[1] if not isinstance(line, str)]} would raise inside the join instead of printing"
         print("\n".join(mode[1]))
         sys.exit(mode[0])
 

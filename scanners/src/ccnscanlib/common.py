@@ -19,22 +19,29 @@ import sys
 
 
 def die(message):
+    assert isinstance(message, str), f"die refused with {message!r} as {type(message).__name__} and would print an ERROR line that is not the refusal the census could not make"
+    assert message.strip(), f"die refused with the blank message {message!r}, so exit 2 carries no path and no reason and reads as a crash rather than a refusal"
     print(f"ERROR: {message}", file=sys.stderr)
     sys.exit(2)
 
 
 def prefix_sums(values):
+    assert all(isinstance(value, int) for value in values), f"prefix_sums totals decision counts and the first count that is not an integer is {next((value for value in values if not isinstance(value, int)), None)!r}"
     out = [0]
     for value in values:
         out.append(out[-1] + value)
+    assert len(out) == len(values) + 1, f"the running total over {len(values)} counts holds {len(out)} entries: the leading 0 is what lets range_count read prefix[end + 1] - prefix[start] with no special case for the first function"
     return out
 
 
 def range_count(prefix, start, end):
+    assert 0 <= start <= end, f"range_count measured the body from {start} to {end}; a start past the end makes the count negative, and a function below its own base of 1 reads as one the ceiling never sees"
+    assert end + 1 < len(prefix), f"range_count reads prefix[{end + 1}] out of the {len(prefix)} entries the counters built, and one past the end is an index the scanner has no count for"
     return prefix[end + 1] - prefix[start]
 
 
 def brace_map(path, toks):
+    assert all(len(tok) == 3 for tok in toks), f"brace_map pairs the braces of {path} and reports an unmatched one with its line, so a token that is not (kind, text, line) raises while the scanner is refusing"
     opens = []
     pairs = {}
     for index, (kind, text, line) in enumerate(toks):
@@ -49,10 +56,13 @@ def brace_map(path, toks):
     if opens:
         line = toks[opens[0]][2]
         die(f"{path}:{line}: a '{{' with no matching '}}' — refusing to guess a body")
+    assert all(close > start for start, close in pairs.items()), f"the {len(pairs)} brace pairs of {path} all close after they open, and a pair that closes before it opens measures a function's body from the wrong end"
     return pairs
 
 
 def match_paren(path, toks, open_index):
+    assert 0 <= open_index < len(toks), f"match_paren walks forward from token {open_index!r} of the {len(toks)} in {path} and reads that token's line for the unclosed-'(' refusal"
+    assert toks[open_index][1] == "(", f"match_paren counts '(' upward from {path}:{toks[open_index][2]}; started on the {toks[open_index][1]!r} at {open_index} the depth goes negative and a balanced parameter list is refused as unclosed"
     depth = 0
     for index in range(open_index, len(toks)):
         text = toks[index][1]
@@ -66,6 +76,8 @@ def match_paren(path, toks, open_index):
 
 
 def match_paren_back(path, toks, close_index):
+    assert 0 <= close_index < len(toks), f"match_paren_back walks backward from token {close_index!r} of the {len(toks)} in {path} and reads that token's line for the unclosed-')' refusal"
+    assert toks[close_index][1] == ")", f"match_paren_back counts ')' back from {path}:{toks[close_index][2]}; started on the {toks[close_index][1]!r} at {close_index} it finds no '(' to close and refuses a balanced parameter list"
     depth = 0
     for index in range(close_index, -1, -1):
         text = toks[index][1]
@@ -80,10 +92,13 @@ def match_paren_back(path, toks, close_index):
 
 def record(path, toks, prefix, start, end, name):
     ccn = 1 + range_count(prefix, start, end)
-    return {
+    found = {
         "path": path,
         "line": toks[start][2],
         "name": name,
         "ccn": ccn,
         "lines": toks[end][2] - toks[start][2] + 1,
     }
+    assert found["ccn"] >= 1, f"the record for {name} at {path}:{found['line']} counts ccn {found['ccn']}; every function carries the 1 that is not a decision point, so a lower count is a body measured backwards"
+    assert found["lines"] >= 1, f"the record for {name} at {path}:{found['line']} spans {found['lines']} lines, and a span of 0 or less reads as a function shorter than the length ceiling ever judges"
+    return found
