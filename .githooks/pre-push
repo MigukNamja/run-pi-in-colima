@@ -175,11 +175,24 @@ RW="$(find_repowise)" || {
 }
 
 echo "repowise-gate: ratcheting $BASE...HEAD — worsened findings at high or above block this push" >&2
-if "$RW" health check "$BASE...HEAD" --fail-on worsened --fail-at high; then
+RW_RC=0
+RW_OUT="$(mktemp -t pre-push-repowise-XXXXXX)"
+"$RW" health check "$BASE...HEAD" --fail-on worsened --fail-at high >"$RW_OUT" 2>&1 || RW_RC=$?
+sed 's/^/  /' "$RW_OUT" >&2
+if [ "$RW_RC" -eq 0 ]; then
+  rm -f "$RW_OUT"
   exit 0
 fi
+if [ "$RW_RC" -eq 2 ] && grep -q "file ceiling for a two-sided analysis" "$RW_OUT"; then
+  rm -f "$RW_OUT"
+  echo "repowise-gate: skipped — repowise will not do a two-sided analysis over this range, so it reported no finding and none can block. A skip is not a pass." >&2
+  echo "  The mirror judges an over-ceiling range in batches, the touched-file floor. Run it here before you rely on this skip:" >&2
+  echo "    VERIFY_BASE=${MERGE_BASE:-$BASE} VERIFY_HEAD=HEAD bash .github/scripts/verify-local.sh --only health --strict" >&2
+  exit 0
+fi
+rm -f "$RW_OUT"
 {
-  echo "repowise-gate: push blocked — this branch introduces or worsens a code-shape finding at high severity or above."
+  echo "repowise-gate: push blocked — repowise health check exited $RW_RC on a code-shape finding at high severity or above."
   echo "  The finding names the file and line above; reduce it in the change (a touched hotspot must improve)."
   echo "  Run it by hand for detail: bash .githooks/pre-push"
 } >&2
