@@ -85,3 +85,42 @@ test("py: a python3 that answers for the wrong number of sources is named as a m
     assert.match(r.stderr, /the python3 probe answered 3 for the 1 sources asked for/, "the report says what came back, not a stand-in for it");
   });
 });
+
+const WIDER_THAN_A_PIPE = ["# leading comment", ...Array.from({ length: 20000 }, (_, i) => `x_${i} = ${i}`), ""].join("\n");
+
+function shim(dir, answer, exitStatus = 0) {
+  symlinkSync(onPath("git"), join(dir, "git"));
+  writeFileSync(join(dir, "python3"), `#!/bin/sh\nprintf '${answer}'\nexit ${exitStatus}\n`, { mode: 0o755 });
+}
+
+test("py: an answer that landed before a refused write still decides the outcome", () => {
+  const file = scratch("probe.py", WIDER_THAN_A_PIPE);
+  probeSandbox((dir, run) => {
+    shim(dir, "[[[1,0,1,17]]]");
+    const r = run(file);
+    assert.equal(r.status, 1, `the probe answered, so its answer is the finding: ${r.stdout}${r.stderr}`);
+    assert.deepEqual(flaggedLines(r), [1]);
+  });
+});
+
+test("py: an answer cut off mid-JSON is not an answer", () => {
+  const file = scratch("probe.py", WIDER_THAN_A_PIPE);
+  probeSandbox((dir, run) => {
+    shim(dir, "[[1,0,1,17]");
+    const r = run(file);
+    assert.equal(r.status, 2, `tool said:\n${r.stdout}${r.stderr}`);
+    assert.match(r.stderr, /the python3 probe never answered/);
+    assert.match(r.stderr, /EPIPE/, "the fixture is wide enough that the write is refused, so this pins the half answer, not a quiet run");
+  });
+});
+
+test("py: an answer from a probe that then reported failure is not trusted", () => {
+  const file = scratch("probe.py", WIDER_THAN_A_PIPE);
+  probeSandbox((dir, run) => {
+    shim(dir, "[[[1,0,1,17]]]", 1);
+    const r = run(file);
+    assert.equal(r.status, 2, `the probe reported failure, so its answer is not the finding: ${r.stdout}${r.stderr}`);
+    assert.match(r.stderr, /the python3 probe never answered/);
+    assert.match(r.stderr, /EPIPE/);
+  });
+});
