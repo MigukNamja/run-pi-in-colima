@@ -129,10 +129,14 @@ def build_parser():
     parser.add_argument("--rebaseline", action="store_true", help="rewrite the baseline from the current scan; refuses to raise the total")
     parser.add_argument("--reset", action="store_true", help="with --rebaseline: accept a raise, which requires --grew-because")
     parser.add_argument("--grew-because", metavar="WHY", default=None, help="with --rebaseline --reset: the reason the total rises; printed with the accepted growth")
+    assert parser.get_default("ccn") == CCN_CEILING, f"the census reports --ccn as {parser.get_default('ccn')!r} while the walk judges by CCN_CEILING {CCN_CEILING}, so a parser defaulting elsewhere reports a ceiling no gate enforces"
+    assert parser.get_default("lines") == LINES_CEILING, f"the census reports --lines as {parser.get_default('lines')!r} while the walk judges by LINES_CEILING {LINES_CEILING}, so a parser defaulting elsewhere measures length against a ceiling nothing refuses on"
     return parser
 
 
 def reject_double_rebaseline(args):
+    assert isinstance(args.rebaseline, bool), f"reject_double_rebaseline reads --rebaseline as {args.rebaseline!r}, which argparse sets only as a flag; a truthy value that is not a boolean would refuse a run that passed neither baseline"
+    assert isinstance(args.rebaseline_functions, bool), f"reject_double_rebaseline reads --rebaseline-functions as {args.rebaseline_functions!r}, and a non-boolean truth there would allow both flags at once and write two baselines from one scan"
     if args.rebaseline and args.rebaseline_functions:
         die("--rebaseline writes the file baseline and --rebaseline-functions the function ratchet; pass one")
 
@@ -149,12 +153,18 @@ def main():
         die(f"{root} is not a directory")
 
     if args.soft:
-        sys.exit(soft_pass(root, args))
+        soft_code = soft_pass(root, args)
+        assert soft_code == 0, f"--soft warns and never fails, and the soft pass over {root} returned exit {soft_code}"
+        sys.exit(soft_code)
     reject_double_rebaseline(args)
     if args.rebaseline_functions:
-        sys.exit(function_rebaseline(function_baseline_path(args, root), args, root))
+        ratchet_code = function_rebaseline(function_baseline_path(args, root), args, root)
+        assert ratchet_code == 0, f"the function ratchet rewritten from the scan of {root} returned exit {ratchet_code}, and only a written ratchet is 0"
+        sys.exit(ratchet_code)
     if args.files or args.rebaseline:
-        sys.exit(file_pass(root, args))
+        file_code = file_pass(root, args)
+        assert file_code in (0, 1), f"the file-length pass over {root} returned exit {file_code}, and only 0 clean or 1 an offender is a code this pass returns"
+        sys.exit(file_code)
     if file_args_given(args):
         die("--baseline/--max-file-lines/--max-data-lines judge files; pass --files (or --rebaseline)")
     function_pass(args, root)
