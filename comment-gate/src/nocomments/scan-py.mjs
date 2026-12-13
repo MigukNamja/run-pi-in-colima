@@ -61,19 +61,39 @@ export function scanPyBatch(texts) {
 }
 
 function cleanAnswer(r) {
+  assert(
+    typeof r?.status === "number" || r?.status === null,
+    `cleanAnswer was handed a spawn answer whose exit status is ${typeof r?.status}, neither a status nor "killed by signal"; the status is the first thing cleanAnswer reads, and an answer that carries no usable one would be judged clean and handed on`,
+  );
   if (r.status !== 0) return false;
+  let parsed;
   try {
-    JSON.parse(r.stdout?.toString("utf8"));
-    return true;
+    parsed = JSON.parse(r.stdout?.toString("utf8"));
   } catch {
     return false;
   }
+  assert(
+    Array.isArray(parsed),
+    `the probe exited ${r.status} and rode back ${typeof parsed}, not the list of per-source answers scanPyBatch reads; a document that parses but is not that list would be reported as a clean answer and then indexed into`,
+  );
+  return true;
 }
 
 function probeFailure(r) {
-  if (r.error.code === "ENOBUFS") return new Error("the python3 probe answered past the maxBuffer scanPyBatch reads, so its answers were dropped; raise maxBuffer to read more");
-  const remedy = r.error.code === "ENOENT" ? "; install python3 and put it on PATH" : "";
-  return new Error(`the python3 probe never answered, so no source was tokenized: ${r.error.message}${remedy}`);
+  const error = r.error;
+  assert(
+    error instanceof Error,
+    `probeFailure was handed ${typeof error} as the spawn error; it reads .code and .message off it, and anything else would build a failure that names neither`,
+  );
+  const message = error.message;
+  assert(
+    typeof message === "string" && message.trim() !== "",
+    `the spawn error carries no message, and probeFailure interpolates it as the reason the probe never answered — an empty one hands the operator a failure that says nothing about what went wrong`,
+  );
+  const code = error.code;
+  if (code === "ENOBUFS") return new Error("the python3 probe answered past the maxBuffer scanPyBatch reads, so its answers were dropped; raise maxBuffer to read more");
+  const remedy = code === "ENOENT" ? "; install python3 and put it on PATH" : "";
+  return new Error(`the python3 probe never answered, so no source was tokenized: ${message}${remedy}`);
 }
 
 function pyBatchResult(text, res) {
