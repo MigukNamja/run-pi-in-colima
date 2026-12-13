@@ -62,6 +62,13 @@ test("the rule catalogue comes from the refusal, and slicing loses no rule", () 
   assert.equal(mergeRuns([{ status: 0, findings: [1], stderr: "" }, { status: 74, findings: null, stderr: "b" }]).status, 74);
 });
 
+test("the catalogue the real binary prints carries a gloss after 'all', and a gloss is not a rule", () => {
+  const printed = "The rules are: all (every rule, as --production runs) parse-error forbidden-call cwe-15 ext-human-004";
+  assert.deepEqual(ruleCatalogue(printed), ["parse-error", "forbidden-call", "cwe-15", "ext-human-004"]);
+  assert.deepEqual(chunkRules(ruleCatalogue(printed), 2), ["parse-error,forbidden-call", "cwe-15,ext-human-004"]);
+  assert.throws(() => ruleCatalogue("The rules are: all (every rule) parse-error (broken"), /broken/);
+});
+
 function stub(dir, { exit = { infer: 0, semantic: 0 }, answers = 0, findings = {} } = {}) {
   const bin = join(dir, "fakezanity");
   writeFileSync(bin, `#!/usr/bin/env node
@@ -69,7 +76,7 @@ const argv = process.argv.slice(2);
 const layer = argv.includes("--infer") ? "infer" : argv.includes("--semantic") ? "semantic" : "deterministic";
 if (argv[0] === "--version") { process.stdout.write("zanity 9.9.9\\n"); process.exit(0); }
 if (argv[0] === "stats") { process.stdout.write("rule=\\"a\\"\\tanswers=${answers}\\n"); process.exit(0); }
-if (argv.includes("zanity-rule-catalogue-probe")) { process.stderr.write("Unknown rule 'zanity-rule-catalogue-probe'.\\nThe rules are: all aaa bbb ccc ddd eee\\n"); process.exit(2); }
+if (argv.includes("zanity-rule-catalogue-probe")) { process.stderr.write("Unknown rule 'zanity-rule-catalogue-probe'.\\nThe rules are: all (every rule, as --production runs) aaa bbb ccc ddd eee\\n"); process.exit(2); }
 if (argv.includes("--rules")) require("node:fs").appendFileSync(process.env.STUB_LOG, "rules:" + argv[argv.indexOf("--rules") + 1] + "\\n");
 require("node:fs").appendFileSync(process.env.STUB_LOG, layer + "\\n");
 const table = ${JSON.stringify(findings)};

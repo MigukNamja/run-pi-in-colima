@@ -111,7 +111,9 @@ const RULE_NAME = /^[a-z0-9][a-z0-9-]*$/;
 export function ruleCatalogue(text) {
   assert(typeof text === "string", `ruleCatalogue reads ${typeof text} for the refusal that names the rules, and that name is text`);
   const line = (text || "").split("\n").find((l) => l.startsWith(CATALOGUE_PREFIX));
-  const rules = line ? line.slice(CATALOGUE_PREFIX.length).trim().split(/\s+/).filter((r) => r !== "all") : [];
+  if (!line) return [];
+  const body = line.slice(CATALOGUE_PREFIX.length).replace(/^all\s*(\([^)]*\))?\s*/, "");
+  const rules = body.trim().split(/\s+/).filter(Boolean);
   const odd = rules.find((r) => !RULE_NAME.test(r));
   assert(odd === undefined, `ruleCatalogue read '${odd}' as a rule name, which is not one --rules accepts, so the list is a sentence and not a catalogue`);
   return rules;
