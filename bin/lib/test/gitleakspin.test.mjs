@@ -24,7 +24,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { BASH, CACHE_REL, MODULE, NOTICE_LINE, NOW, ROOT, moduleHarnessStandalone } from "./gitleakspin-helpers.mjs";
+import { BASH, CACHE_REL, MODULE, noticeLine, NOW, ROOT, moduleHarnessStandalone } from "./gitleakspin-helpers.mjs";
 import { AFK_SH, TUI_SH } from "./gitleakspin-launchers.mjs";
 import { writeStampValues } from "../../../harness/lib/stampvalues.mjs";
 import { cpTree } from "../../../harness/lib/cptree.mjs";
@@ -95,7 +95,7 @@ test("#498 the provisioned repo: the module ships byte-identical, the launchers 
     writeFileSync(join(dir, "cache-root", CACHE_REL), `attempt=${NOW()}\nlatest=v8.99.9\n`);
     const r = shipped.run("gitleakspin_report_sync");
     assert.equal(r.status, 0, `the shipped module must run the sync end-to-end: ${r.stderr}`);
-    assert.equal(r.stdout, `${NOTICE_LINE("8.30.1", "v8.99.9")}\n`, "the shipped module's notice is the canonical line");
+    assert.equal(r.stdout, `${noticeLine("8.30.1", "v8.99.9")}\n`, "the shipped module's notice is the canonical line");
 
     const afkSrc = readFileSync(AFK_SH, "utf8");
     const tuiSrc = readFileSync(TUI_SH, "utf8");
