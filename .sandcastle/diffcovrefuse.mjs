@@ -1,4 +1,8 @@
+import assert from "node:assert/strict";
+
 export function noCaptureVerdict(lcovPath) {
+  assert(typeof lcovPath === "string", `noCaptureVerdict names ${JSON.stringify(lcovPath)} as the capture that is missing, and earlyRefusal in diffcov.mjs hands it the --lcov path it resolved against the judged tree`);
+  assert(lcovPath.length > 0, `noCaptureVerdict was asked to refuse a run whose capture path is empty, and the detail it prints would name no file for the operator to look for`);
   return {
     verdict: "refuse",
     kind: "unmeasured",
@@ -13,6 +17,8 @@ export function noCaptureVerdict(lcovPath) {
 }
 
 export function untraceableVerdict(shellFiles) {
+  assert(Array.isArray(shellFiles), `untraceableVerdict lists ${typeof shellFiles} as the shell files no capture can measure, and its two callers take that list out of judgeDiff's answer`);
+  assert(shellFiles.length > 0, `untraceableVerdict was asked to refuse a landing that touches no untraceable shell, and the repair it hands the human would name no file to land`);
   return {
     verdict: "refuse",
     kind: "untraceable",
@@ -29,6 +35,8 @@ export function untraceableVerdict(shellFiles) {
 }
 
 export function unmeasuredVerdict(unmeasuredFiles) {
+  assert(Array.isArray(unmeasuredFiles), `unmeasuredVerdict lists ${typeof unmeasuredFiles} as the judged files the capture never measured, and scoredVerdict in diffcov.mjs hands it candidateAndUncovered's own list`);
+  assert(unmeasuredFiles.every((p) => typeof p === "string" && p.length > 0), `unmeasuredVerdict was handed the unmeasured files ${JSON.stringify(unmeasuredFiles)}, and the repair names each one as the file a test must execute`);
   const why = [
     `the capture has no measured basis for ${unmeasuredFiles.join(", ")} — the file is absent from the lcov or its record has no DA rows, so the gate refuses instead of guessing`,
   ];
@@ -46,6 +54,8 @@ export function unmeasuredVerdict(unmeasuredFiles) {
 }
 
 export function uncoveredVerdict(uncovered) {
+  assert(Array.isArray(uncovered), `uncoveredVerdict counts ${typeof uncovered} added lines the suite never executed, and scoredVerdict in diffcov.mjs hands it candidateAndUncovered's list of uncovered lines`);
+  assert(uncovered.every((u) => /^[^\s]+:\d+$/.test(u)), `uncoveredVerdict was handed the uncovered lines ${JSON.stringify(uncovered)}, and the repair tells the operator to test each one by its "path:line"`);
   const n = uncovered.length;
   return {
     verdict: "refuse",
@@ -61,6 +71,9 @@ export function uncoveredVerdict(uncovered) {
 }
 
 export function foreignBasisVerdict({ foreignPaths, foreignContent, treeish }) {
+  assert(Array.isArray(foreignPaths) && Array.isArray(foreignContent), `foreignBasisVerdict was handed the foreign basis as ${typeof foreignPaths} and ${typeof foreignContent}, and foreignBasisInTree in diffcovjudge.mjs answers both lists`);
+  assert(foreignPaths.length + foreignContent.length > 0, `foreignBasisVerdict was asked to refuse the capture against ${JSON.stringify(treeish)} while naming nothing foreign, and the repair would tell the operator to re-run a sync for a basis that looks clean`);
+  assert(typeof treeish === "string" && treeish.length > 0, `foreignBasisVerdict prints the refusal against ${JSON.stringify(treeish)}, and foreignRefusal in diffcov.mjs passes the --head treeish or the words for the working tree`);
   const named = [
     foreignPaths.length > 0 ? `SF path${foreignPaths.length === 1 ? "" : "s"} absent from the judged tree: ${foreignPaths.join(", ")}` : null,
     foreignContent.length > 0 ? `measured span${foreignContent.length === 1 ? "" : "s"} beyond the judged tree's own file: ${foreignContent.join("; ")}` : null,

@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+
 const MEASURED_EXT = ".mjs";
 
 const EXCLUDED_SEGMENTS = ["node_modules/", "test/", "fixtures/", "dist/", "coverage/"];
@@ -54,11 +56,15 @@ export const SHELL_EXEMPT = new Map([
 ]);
 
 export function isCandidateLine(line) {
+  assert(typeof line === "string", `isCandidateLine judges ${JSON.stringify(line)} as a candidate line and strips its whitespace, and candidateLineSet in diffcovjudge.mjs hands it one entry of the file's own lines, so a non-string would strip as its own text and be judged a candidate`);
+  assert(!line.includes("\n"), `isCandidateLine was handed ${JSON.stringify(line)}, which spans more than one source line; a run of lines judged as one candidate would charge the coverage of the whole block to the first of its line numbers`);
   const stripped = line.replace(/\s/g, "");
   return stripped !== "" && !/^[{}]*$/.test(stripped);
 }
 
 function excludedRel(rel) {
+  assert(typeof rel === "string", `excludedRel was asked whether ${JSON.stringify(rel)} sits outside the judged set, and classifyPath hands it a repo-relative path it already normalized`);
+  assert([...EXCLUDED_SEGMENTS, ...EXCLUDED_PREFIXES].every((s) => s.endsWith("/")), `excludedRel matches ${JSON.stringify([...EXCLUDED_SEGMENTS, ...EXCLUDED_PREFIXES])} against the path ${JSON.stringify(rel)}, and a listed segment without its trailing slash would exclude a file whose name merely continues that segment`);
   const norm = rel.replace(/\\/g, "/");
   if (EXCLUDED_SEGMENTS.some((s) => norm.includes(`/${s}`) || norm.startsWith(s))) return true;
   if (EXCLUDED_PREFIXES.some((p) => norm === p.replace(/\/$/, "") || norm.startsWith(p))) return true;
@@ -66,13 +72,15 @@ function excludedRel(rel) {
 }
 
 export function classifyPath(rel) {
+  assert(typeof rel === "string", `classifyPath was asked to classify ${JSON.stringify(rel)}, and judgeDiffPaths, judgedModules in freeids.mjs and the Moved-from shape checks all hand it one repo-relative path`);
   const norm = rel.replace(/\\/g, "/");
+  let kind = "out";
   if (MJS_RE.test(norm)) {
-    return { kind: excludedRel(norm) ? "excluded" : "mjs" };
+    kind = excludedRel(norm) ? "excluded" : "mjs";
+  } else if (SHELL_RE.test(norm)) {
+    if (excludedRel(norm) || OUT_OF_SCOPE_PREFIXES.some((p) => norm.startsWith(p))) kind = "excluded";
+    else kind = SHELL_EXEMPT.has(norm) ? "exempt-shell" : "shell";
   }
-  if (SHELL_RE.test(norm)) {
-    if (excludedRel(norm) || OUT_OF_SCOPE_PREFIXES.some((p) => norm.startsWith(p))) return { kind: "excluded" };
-    return { kind: SHELL_EXEMPT.has(norm) ? "exempt-shell" : "shell" };
-  }
-  return { kind: "out" };
+  assert(["mjs", "excluded", "shell", "exempt-shell", "out"].includes(kind), `classifyPath answered the kind ${JSON.stringify(kind)} for ${JSON.stringify(rel)}, and judgeDiffPaths, afkq-loop and the free-identifier tree walk each branch on the kind, so an unlisted name would drop the file from the judged set without a word`);
+  return { kind };
 }

@@ -1,6 +1,10 @@
+import assert from "node:assert/strict";
 import { untraceableVerdict } from "./diffcovrefuse.mjs";
 
 export function emptyDiffVerdict(skipped, lcovReadable, lcovPath, exemptShell = []) {
+  assert(typeof skipped === "object" && skipped !== null && Number.isInteger(skipped.outOfScope) && Number.isInteger(skipped.exemptShell ?? 0), `emptyDiffVerdict counted ${JSON.stringify(skipped?.outOfScope)} out-of-scope and ${JSON.stringify(skipped?.exemptShell ?? 0)} exempt lines out of the tally judgeDiff built, and the detail is the only record of what the diff did add`);
+  assert(typeof lcovReadable === "boolean", `emptyDiffVerdict reports the capture as ${JSON.stringify(lcovReadable)}, and readLcovBasis answers whether the operator's --lcov could be read at all`);
+  assert(Array.isArray(exemptShell), `emptyDiffVerdict lists ${typeof exemptShell} as the exempt wiring the diff touched, and judgeDiff collects those paths into an array`);
   const exempt = exemptShell.length > 0 ? `; ${exemptShell.join(", ")} is exempt wiring` : "";
   const outside = skipped.outOfScope + (skipped.exemptShell ?? 0);
   return {
@@ -19,6 +23,9 @@ export function emptyDiffVerdict(skipped, lcovReadable, lcovPath, exemptShell = 
 }
 
 export function passVerdict({ judgedSize, judgedCandidates, skipped, lcovPath, exemptShell }) {
+  assert(Number.isInteger(judgedSize) && Number.isInteger(judgedCandidates), `passVerdict counted ${JSON.stringify(judgedSize)} files and ${JSON.stringify(judgedCandidates)} candidate lines as covered, and that pair is the whole evidence the pass rests on`);
+  assert(typeof lcovPath === "string" && lcovPath.length > 0, `passVerdict says the added lines were measured covered by ${JSON.stringify(lcovPath)}, and a blank there names no capture for the operator to check`);
+  assert(Array.isArray(exemptShell), `passVerdict lists ${typeof exemptShell} as the exempt wiring it passed over, and judgeDiff collects those paths into an array`);
   const exempt = exemptShell.length > 0 ? `; ${exemptShell.join(", ")} is exempt wiring` : "";
   return {
     verdict: "pass",
@@ -36,6 +43,8 @@ export function passVerdict({ judgedSize, judgedCandidates, skipped, lcovPath, e
 }
 
 export function scopeCheckVerdict({ shellFiles, exemptShell, judged }) {
+  assert(Array.isArray(shellFiles) && Array.isArray(exemptShell), `scopeCheckVerdict was handed ${typeof shellFiles} shell files and ${typeof exemptShell} exempt ones, and scopeCheck in diffcov.mjs passes judgeDiff's own two lists`);
+  assert(Number.isInteger(judged?.files), `scopeCheckVerdict reports ${JSON.stringify(judged?.files)} in-scope files needing a capture, and the scope check's only result is that count`);
   if (shellFiles.length > 0) return untraceableVerdict(shellFiles);
   const exempt = exemptShell.length > 0 ? `; ${exemptShell.join(", ")} is exempt wiring` : "";
   return {
