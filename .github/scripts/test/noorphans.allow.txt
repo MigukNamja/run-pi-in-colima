@@ -1,6 +1,7 @@
 .github/scripts/domainslib/child.mjs
 .github/scripts/test/suiteguard.test.mjs
 .github/scripts/test/suiteheartbeat.test.mjs
+.github/scripts/test/verifylocal-suite.test.mjs
 .github/scripts/verify-local.sh
 afk-run/test/humanonly/humanonlywitness.mjs
 afk-run/test/humanonlymounts-docker.acceptance.mjs
