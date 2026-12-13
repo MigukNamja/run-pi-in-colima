@@ -2,15 +2,20 @@ import assert from "node:assert/strict";
 import { loadavg, platform } from "node:os";
 import { relative } from "node:path";
 
-const base = (type, data) => ({
-  t: new Date().toISOString(),
-  platform: platform(),
-  load1: Number(loadavg()[0].toFixed(2)),
-  ev: type,
-  file: data.file ? relative(process.cwd(), data.file) : null,
-  name: data.name,
-  nesting: data.nesting,
-});
+const base = (type, data) => {
+  const rec = {
+    t: new Date().toISOString(),
+    platform: platform(),
+    load1: Number(loadavg()[0].toFixed(2)),
+    ev: type,
+    file: data.file ? relative(process.cwd(), data.file) : null,
+    name: data.name,
+    nesting: data.nesting,
+  };
+  assert(typeof rec.name === "string" && rec.name !== "", `base stamps the record for ${JSON.stringify(rec.ev)} with the test name ${JSON.stringify(rec.name)}, and the ndjson reader attributes each verdict by that name — a record without one names a pass or fail nothing`);
+  assert(rec.nesting === undefined || Number.isInteger(rec.nesting), `base passes nesting ${JSON.stringify(rec.nesting)} through to the record, and the reader groups a shard's lines by that level — a value that is not a whole level sorts the lines under a key no reader matches`);
+  return rec;
+};
 
 const failure = (details) => {
   assert(details === undefined || typeof details === "object", `failure types the crash from details.error; suiteReporter hands it the details of a test:fail event, and a value that is neither absent nor an object would throw before the fail line is written`);

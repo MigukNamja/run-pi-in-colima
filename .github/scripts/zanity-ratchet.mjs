@@ -1,32 +1,42 @@
+import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 
 const BASELINE = ".zanity-baseline.json";
 
 function git(args) {
+  assert(Array.isArray(args), `git reads its argv as ${typeof args}, and spawnSync given a non-array runs git on a value it does not read as a subcommand`);
+  assert(args.length >= 1, `git was called with no subcommand, which prints its usage rather than answering the query the ratchet reads`);
   const r = spawnSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28 });
   return { ok: r.status === 0, out: r.stdout || "" };
 }
 
 function parseArgs(argv) {
+  assert(Array.isArray(argv), `parseArgs reads ${typeof argv} off the command line, and the flag walk throws on a non-array before the first flag is read`);
   const o = { base: "origin/main", head: "HEAD", strict: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--base") o.base = argv[++i];
     else if (argv[i] === "--head") o.head = argv[++i];
     else if (argv[i] === "--strict") o.strict = true;
   }
+  assert(typeof o.base === "string" && o.base !== "", `parseArgs read ${JSON.stringify(o.base)} as --base, and merge-base on a missing value resolves to nothing, so the ratchet would compare against no ref at all`);
+  assert(typeof o.head === "string" && o.head !== "", `parseArgs read ${JSON.stringify(o.head)} as --head, and a tip that is missing reads as no range to compare, which refuses every push under --strict`);
   return o;
 }
 
 function entries(text) {
+  assert(typeof text === "string", `entries reads ${typeof text} as the baseline file's text, and JSON.parse of a non-string throws a SyntaxError that names neither the baseline nor the ratchet`);
   const data = JSON.parse(text);
   if (!data || !Array.isArray(data.findings)) throw new Error("no findings array");
+  assert(data.findings.every((e) => e !== null && typeof e === "object" && typeof e.id === "string" && typeof e.rule === "string"), `the baseline holds ${data.findings.filter((e) => e === null || typeof e !== "object" || typeof e.id !== "string" || typeof e.rule !== "string")} among its findings, and the ratchet compares by id and tallies by rule where an entry missing one reads as a ghost`);
   return data.findings;
 }
 
 function renames(mergeBase) {
+  assert(typeof mergeBase === "string" && mergeBase !== "", `renames diffs ${JSON.stringify(mergeBase)} against the worktree, and git diff on an empty ref compares against the index rather than the merge-base the ratchet named`);
   const out = new Map();
   const r = git(["diff", "-M", "--name-status", mergeBase, "--"]);
+  assert(r.ok, `git diff -M against ${mergeBase} failed, and an empty rename map makes every moved baseline entry read as an addition the ratchet refuses`);
   for (const line of r.out.split("\n")) {
     const cols = line.split("\t");
     if (cols[0].startsWith("R") && cols.length === 3) out.set(cols[2], cols[1]);
@@ -35,12 +45,16 @@ function renames(mergeBase) {
 }
 
 function countBy(list) {
+  assert(Array.isArray(list), `countBy tallies the rule of each entry in ${typeof list}, and the for-of throws on a non-list before one count lands`);
   const m = new Map();
   for (const e of list) m.set(e.rule, (m.get(e.rule) || 0) + 1);
+  assert([...m.keys()].every((rule) => typeof rule === "string" && rule !== ""), `countBy keyed the tally on ${[...m.keys()].filter((rule) => typeof rule !== "string" || rule === "")}, and an entry counted under a key judgeRenames never looks up covers nothing`);
   return m;
 }
 
 function judgeRenames(added, removed, moves) {
+  assert(Array.isArray(added), `judgeRenames weighs ${typeof added} as the entries added since the merge-base, and the for-of throws on a non-list before one is judged`);
+  assert(moves instanceof Map, `judgeRenames reads the renames as ${moves === null ? "null" : typeof moves}, and moves.has on anything but a Map throws before the first entry is weighed`);
   const refused = [];
   const byDest = new Map();
   for (const e of added) {
@@ -61,6 +75,8 @@ function judgeRenames(added, removed, moves) {
 }
 
 function report(refused) {
+  assert(Array.isArray(refused), `report prints ${typeof refused} as the entries the ratchet refuses, and .length, .slice and the for-of all read it as a list`);
+  assert(refused.every((e) => e !== null && typeof e === "object" && typeof e.rule === "string" && typeof e.path === "string"), `report prints the path, rule and id of each refused entry, and an entry missing one writes "undefined" where a human reads a finding to fix`);
   process.stderr.write(`zanity-ratchet: ${refused.length} baseline entr${refused.length === 1 ? "y" : "ies"} absent from the merge-base baseline and not covered by a rename:\n`);
   for (const e of refused.slice(0, 40)) process.stderr.write(`  ${e.path}:${e.line} ${e.rule} ${e.id}\n`);
   process.stderr.write("the baseline may only shrink: fix the finding instead of baselining it\n");
@@ -74,6 +90,7 @@ function main() {
     return o.strict ? 1 : 0;
   }
   const mergeBase = mb.out.trim();
+  assert(/^[0-9a-f]{40}$/.test(mergeBase), `the merge-base of ${o.base} and ${o.head} read as ${JSON.stringify(mergeBase)}, and git show ref:baseline on anything but a full commit hash reads the index or another tree rather than the merge-base the ratchet compares`);
   const baseText = git(["show", `${mergeBase}:${BASELINE}`]);
   if (!baseText.ok) {
     process.stdout.write("zanity-ratchet: the merge-base carries no baseline, so this range introduces it\n");
@@ -97,6 +114,7 @@ function main() {
   const added = after.filter((e) => !beforeIds.has(e.id));
   const removed = before.filter((e) => !afterIds.has(e.id));
   const refused = judgeRenames(added, removed, renames(mergeBase));
+  assert(Array.isArray(refused), `judgeRenames answered ${typeof refused} as the entries the range refuses, and report reads .length and .slice off it where a non-list writes a header of undefined and exits 1 on a baseline the range only shrank`);
   if (refused.length > 0) {
     report(refused);
     return 1;
