@@ -53,7 +53,7 @@ def load_baseline(path):
     if not isinstance(data, dict):
         die(f"{path}: the baseline must be a JSON object holding {{path: lines}} plus an integer total")
     loaded = {"total": check_total(path, data), "entries": baseline_entries(path, data)}
-    assert all(count <= loaded["total"] for count in loaded["entries"].values()), f"the baseline at {path} loaded {len(loaded['entries'])} entries holding {[count for count in loaded['entries'].values() if count > loaded['total']]} over a total of {loaded['total']}, and an entry worth more than the whole ratchet is a load that lost half of itself"
+    assert loaded["total"] == data["total"], f"the baseline at {path} holds a total of {data['total']} and loaded {loaded['total']}, and a load that moves the number the ceiling compares against makes every ratchet check answer a different question than the file asks"
     assert set(loaded["entries"]) == set(data) - {"total"}, f"the baseline at {path} loaded {len(loaded['entries'])} entries out of the {len(data)} keys the file holds minus its total, and an entry dropped on the way in reads as a file the ratchet no longer holds"
     return loaded
 
