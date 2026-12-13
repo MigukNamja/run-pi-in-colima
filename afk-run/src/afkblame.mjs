@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { STAGING_BRANCH } from "./afksync.mjs";
 
@@ -15,6 +16,7 @@ const REFUSAL_PATH_LIST = new RegExp(`(?:^|\\s)(?:unmeasured|untraceable):[ \\t]
 const REFUSAL_FILE_LINE = /\b([A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+):\d+\b/g;
 
 export function refusalNamedPaths(detail) {
+  assert(detail === null || detail === undefined || typeof detail === "string", `refusalNamedPaths reads ${typeof detail} as the captured refusal text, and a record that is not text yields no paths, so a refusal that named a path reads unattributed`);
   const text = String(detail ?? "");
   const paths = new Set();
   for (const m of text.matchAll(REFUSAL_PATH_LINE)) paths.add(m[1]);
@@ -25,10 +27,13 @@ export function refusalNamedPaths(detail) {
     }
   }
   for (const m of text.matchAll(REFUSAL_FILE_LINE)) paths.add(m[1]);
+  assert(paths.size <= text.length, `refusalNamedPaths collected ${paths.size} paths from ${text.length} characters of refusal text, and more paths than characters means a pattern matched text the boundary never printed`);
   return [...paths];
 }
 
 function changedNames(root, base, head) {
+  assert(base === null || base === undefined || typeof base === "string", `changedNames diffs from ${JSON.stringify(base)}, and a range whose base is not a sha or an absent tip answers a diff git cannot read, which reads as no files changed in the session`);
+  assert(head === null || head === undefined || typeof head === "string", `changedNames diffs to ${JSON.stringify(head)}, and a non-sha head makes the diff fail and the session's own commits invisible to the blame`);
   if (!base || !head) return null;
   const out = gitOut(["diff", "--name-only", `${base}..${head}`], root);
   if (out === null) return null;
@@ -41,21 +46,29 @@ function nameSet(root, base, head) {
 }
 
 function sessionNameSet(root, startTip, tip) {
+  assert(startTip === null || startTip === undefined || typeof startTip === "string", `sessionNameSet takes the session's recorded base as ${JSON.stringify(startTip)}, and the session diff is the whole of what separates this session's refusal from an inherited one`);
+  assert(tip === null || tip === undefined || typeof tip === "string", `sessionNameSet diffs the session up to ${JSON.stringify(tip)}, and a head that is not the staging tip leaves the newest commits out of the session's file list`);
   const base = startTip ?? (tip ? gitOut(["merge-base", "HEAD", tip], root) : null);
   return nameSet(root, base, tip);
 }
 
 function inheritNameSet(root, startTip) {
+  assert(startTip === null || startTip === undefined || typeof startTip === "string", `inheritNameSet diffs the inherited strand from ${JSON.stringify(startTip)}, and a base that is not a sha makes the inherited set empty, so an inherited refusal reads as this session's own`);
+  assert(typeof root === "string", `inheritNameSet asks git in ${JSON.stringify(root)}, and a cwd that is not the repository answers no merge-base, emptying the inherited set`);
   const base = gitOut(["merge-base", "HEAD", startTip], root);
   return nameSet(root, base, startTip);
 }
 
 function blameVerdict(named, own, ambiguous) {
+  assert(Array.isArray(named), `blameVerdict counts ${typeof named} refusal-named paths, and a named list that is not an array reads every refusal as unattributed`);
+  assert(Array.isArray(own) && Array.isArray(ambiguous), `blameVerdict weighs ${typeof own} session-owned paths against ${typeof ambiguous} inherited ones, and a non-array there decides the verdict from an undefined length`);
   if (named.length === 0 || ambiguous.length > 0) return "unattributed";
   return own.length > 0 ? "own" : "inherited";
 }
 
 export function refusalBlame({ root, startTip, refusal }) {
+  assert(typeof root === "string", `refusalBlame asks git which files the refused sync touched in ${JSON.stringify(root)}, and a cwd that is not the repository empties both the session and the inherited file list`);
+  assert(refusal === null || refusal === undefined || typeof refusal === "object", `refusalBlame reads the named paths out of the refusal record ${JSON.stringify(refusal?.kind)}, and a record it cannot read names no path, so the night stops unattributed`);
   const named = refusalNamedPaths(refusal?.detail);
   const tip = gitOut(["rev-parse", "--verify", "--quiet", STAGING_BRANCH], root);
   const session = sessionNameSet(root, startTip, tip);
@@ -67,12 +80,16 @@ export function refusalBlame({ root, startTip, refusal }) {
 }
 
 export function refusalAttributionText(kind, blame) {
+  assert(typeof kind === "string" && kind.length > 0, `refusalAttributionText tells the operator the sync was refused by ${JSON.stringify(kind)}, and a blank kind stops the night without naming the refusal`);
+  assert(typeof blame?.verdict === "string", `refusalAttributionText picks its line on the blame verdict ${JSON.stringify(blame?.verdict)}, and an absent verdict prints the unattributed line for a refusal this session caused`);
   if (blame.verdict === "own") return `sync refused (${kind}) — this session's commits cannot land`;
   if (blame.verdict === "inherited") return `sync refused (${kind}) — the branch could not land before this session; it is not this session's refusal`;
   return `sync refused (${kind}) — the refusal cannot be attributed to this session; the strand is kept and the repair guide is above`;
 }
 
 export function forbiddenWorkWarning(ownPaths) {
+  assert(Array.isArray(ownPaths), `forbiddenWorkWarning names ${typeof ownPaths} refused paths, and it joins them into the one line that tells the operator their own commits caused the refusal`);
+  assert(ownPaths.length > 0, `forbiddenWorkWarning warns about ${ownPaths.length} refused paths, and an empty list says this session's commits touched nothing`);
   return `AFK queue: this session's own commits touch the refused path(s): ${ownPaths.join(", ")} — evidence, not blame.\n`;
 }
 
@@ -89,8 +106,10 @@ export function rejectionSignature(detail) {
 }
 
 export function noteRejectionSignature(state, action, detail) {
+  assert(detail === null || detail === undefined || typeof detail === "string", `noteRejectionSignature signs the rejection as ${JSON.stringify(String(detail).slice(0, 40))}, and a detail that is not text gives every unrelated failure the same signature`);
   if (action.mode !== "ticket") return null;
   const ticket = action.pick.issue.number;
+  assert(Number.isInteger(ticket), `noteRejectionSignature keys the environment streak on ticket ${JSON.stringify(ticket)}, and a ticket that is not a number lets one ticket's rejections break another ticket's streak`);
   const signature = rejectionSignature(detail);
   const run = state.envStreak;
   if (run && run.signature === signature) {
@@ -118,9 +137,12 @@ function boundedText(raw, max) {
 }
 
 export function recordRejection({ state, action, detail, sessionRetries, tool }) {
+  assert(Number.isInteger(sessionRetries), `recordRejection records this rejection as attempt ${sessionRetries + 1} of the session, and a retry count that is not a number writes NaN into the record the next session's prompt is built from`);
   if (action.mode !== "ticket") return;
   state.lastRejection = {
     ticket: action.pick.issue.number,
+    detail,
+    tool: tool?.name ?? null,
     attempt: state.retryAttempts + 1,
     attempts: sessionRetries + 1,
     at: new Date().toISOString(),
@@ -129,4 +151,5 @@ export function recordRejection({ state, action, detail, sessionRetries, tool })
       ? { name: boundedText(tool.name, REJECTION_CALL_NAME_MAX), args: boundedText(tool.args, REJECTION_CALL_ARGS_MAX) }
       : null,
   };
+  assert(Number.isInteger(state.lastRejection.ticket), `recordRejection files the rejection under ticket ${JSON.stringify(state.lastRejection.ticket)}, and a ticket that is not a number leaves the next session's prompt blaming a rejection no ticket had`);
 }
