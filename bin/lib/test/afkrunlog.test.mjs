@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { FULL_SCRIPT, makeSandbox, pairDecorated, run, tagOf } from "../../../harness/lib/afkrunlogfixture.mjs";
 
 test("#287 afk_run_logged: child rc, both tee chains drained into log + capture, select-tail banners live, firehose dropped, no orphan tail, cleanup empties the work dir", () => {
@@ -133,5 +133,18 @@ test("#287 afkrunlog_header truncates and writes the deterministic run header; a
     assert.match(r.stdout, /^cleanup-ok=0$/m);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#2022 the decorator hands the kernel one write per record — text and newline in a single printf segment", () => {
+  const awklog = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afklog.awk");
+  const src = readFileSync(awklog, "utf8");
+  const emits = src.match(/printf [^\n]*/g) ?? [];
+  assert.equal(emits.length, 3, `the decorator's record emits are enumerated here: ${JSON.stringify(emits)}`);
+  for (const emit of emits) {
+    assert.ok(
+      /printf "%s", .+ "\\n"; fflush\(\)/.test(emit),
+      `the record and its newline travel together — under -W interactive mawk writes each printf segment as its own write, and both tee chains share one log pipe, so a split emit lets the neighbour chain land inside the record: ${emit}`,
+    );
   }
 });
