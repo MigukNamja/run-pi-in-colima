@@ -23,13 +23,12 @@ export const killGroups = (children, signal) => {
 
 export const reapOnSignals = (children) => {
   assert(Array.isArray(children), `reapOnSignals reaps ${typeof children} as the shard handles on exit and on signal; test-parallel hands it shards.map((s) => s.child), and a non-array would register handlers that throw instead of reaping`);
+  assert(children.every((c) => typeof c?.kill === "function"), `reapOnSignals registers handlers that kill each of the ${children.length} shard handles, and an element without a kill would throw partway through the reap, leaving the shards it already signalled dead and the rest running`);
   process.on("exit", () => killGroups(children));
   for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) {
-    const code = { SIGHUP: 1, SIGINT: 2, SIGTERM: 15 }[sig];
-    assert(Number.isInteger(code), `signal ${sig} has no exit code in the reap map; 128 + undefined is NaN, and process.exit(NaN) throws a RangeError instead of reporting the signal death`);
     process.on(sig, () => {
       killGroups(children);
-      process.exit(128 + code);
+      process.exit(128 + ({ SIGHUP: 1, SIGINT: 2, SIGTERM: 15 })[sig]);
     });
   }
 };

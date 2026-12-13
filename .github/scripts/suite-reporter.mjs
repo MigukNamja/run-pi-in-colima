@@ -2,19 +2,15 @@ import assert from "node:assert/strict";
 import { loadavg, platform } from "node:os";
 import { relative } from "node:path";
 
-const base = (type, data) => {
-  assert(type === "pass" || type === "fail", `base stamps every telemetry line with its ev from ${JSON.stringify(type)}; the reporter hands it only "pass" and "fail", and the reader filters the ndjson on those two values — a third would write lines no filter matches`);
-  assert(data !== null && typeof data === "object", `base reads file, name and nesting off the runner's event data; suiteReporter hands it the data of a test:pass or test:fail event, and a non-object would throw before a single line is written`);
-  return {
-    t: new Date().toISOString(),
-    platform: platform(),
-    load1: Number(loadavg()[0].toFixed(2)),
-    ev: type,
-    file: data.file ? relative(process.cwd(), data.file) : null,
-    name: data.name,
-    nesting: data.nesting,
-  };
-};
+const base = (type, data) => ({
+  t: new Date().toISOString(),
+  platform: platform(),
+  load1: Number(loadavg()[0].toFixed(2)),
+  ev: type,
+  file: data.file ? relative(process.cwd(), data.file) : null,
+  name: data.name,
+  nesting: data.nesting,
+});
 
 const failure = (details) => {
   assert(details === undefined || typeof details === "object", `failure types the crash from details.error; suiteReporter hands it the details of a test:fail event, and a value that is neither absent nor an object would throw before the fail line is written`);
@@ -33,6 +29,8 @@ const failure = (details) => {
 export default async function* suiteReporter(source) {
   for await (const { type, data } of source) {
     if (type === "test:pass" || type === "test:fail") {
+      assert(type === "test:pass" || type === "test:fail", `the telemetry line is asked for ev ${JSON.stringify(type)}, and the ndjson reader filters on "pass" and "fail" only — a third writes lines no filter matches`);
+      assert(data !== null && typeof data === "object", `the telemetry line reads file, name and nesting off ${JSON.stringify(data)}; a non-object throws before the line is written`);
       const rec = base(type === "test:pass" ? "pass" : "fail", data);
       const timing = { durationMs: Number((data.details?.duration_ms ?? 0).toFixed(1)) };
       yield `${JSON.stringify({ ...rec, ...timing, ...(type === "test:fail" ? failure(data.details) : {}) })}\n`;
