@@ -5,10 +5,13 @@ import { git } from "./afksync-base.mjs";
 import { runGateCommand, skipLineOf } from "./afksync-bounded.mjs";
 
 export function defaultShapeGate() {
-  return {
+  const gate = {
     argv: ["bash", ".github/scripts/verify-local.sh", "--only", "health", "--strict"],
     timeoutSecs: 120,
   };
+  assert(Array.isArray(gate.argv) && gate.argv.length > 0, `the default shape gate hands runShapeGate the command it runs — ${gate.argv[gate.argv.length - 1]} is not the whole of it — because an empty argv is what runShapeGate reads as a misconfigured gate and refuses the landing`);
+  assert(Number.isInteger(gate.timeoutSecs) && gate.timeoutSecs > 0, `the default shape gate runs under a hard ${gate.timeoutSecs}s bound, which the kill path needs as a whole number of seconds above zero`);
+  return gate;
 }
 
 export function shapeRepair({ hostBranch, branch, timedOut, timeoutSecs, error }) {
@@ -28,11 +31,14 @@ export function shapeRepair({ hostBranch, branch, timedOut, timeoutSecs, error }
 }
 
 export function shapeMisconfigRefusal() {
-  return {
+  const refusal = {
     repair: "the shape gate is misconfigured (no command) — the tree cannot be shape-checked, so nothing lands (fail closed: an unchecked tree never lands).",
     mergeErr: null,
     detail: "shape gate misconfigured",
   };
+  assert(refusal.repair.length > 0, `a misconfigured shape gate still tells the repair session what to do — ${JSON.stringify(refusal.repair)} — because the landing is refused and this string is all the run has to say about it`);
+  assert(refusal.mergeErr === null && refusal.detail.length > 0, `a misconfigured shape gate never ran a merge, so the refusal carries no captured output (${refusal.mergeErr}) and is filed as ${JSON.stringify(refusal.detail)}`);
+  return refusal;
 }
 
 export function shapeBaseOf({ root, branch, baseRef = "HEAD" }) {
