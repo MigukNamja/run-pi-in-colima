@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { cleanFixtureEnv } from "../.github/scripts/suiteclone.mjs";
 import { spawnBackstopMs } from "../harness/lib/spawnbackstop.mjs";
@@ -79,11 +79,13 @@ const nodeRunner = (script, holdMs = 0) => [process.execPath, "-e",
    const code = s.status === null ? 0 : s.status;
    ` + (holdMs ? `setTimeout(() => process.exit(code), ${holdMs});` : "process.exit(code);")];
 
+const OWNER_ENTRY = relative(resolve(import.meta.dirname, ".."), import.meta.filename);
+
 test("the supervisor keeps the runner's exit status, not the last reaped process's", () => {
   const dir = mkdtempSync(join(tmpdir(), "supervisor-status-"));
   try {
     const list = join(dir, "baseline.txt");
-    writeFileSync(list, "*anonymous* max=1\n");
+    writeFileSync(list, `*anonymous* max=1\n${OWNER_ENTRY}\n`);
     const r = spawnSync("python3", [SUPERVISOR, "sh", "-c", orphanScript(dir, 1).replace(/exit 0$/, "exit 7")], { encoding: "utf8", timeout: spawnBackstopMs(), env: { ...process.env, SUITE_ORPHAN_BASELINE: list } });
     assert.equal(r.status, 7);
     assert.match(r.stderr, /KNOWN-ORPHAN/);
