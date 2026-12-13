@@ -58,6 +58,7 @@ function judgeReview({ ledger, mode, state, startTip, root }) {
 }
 
 async function runTicketSession({ action, state, turn, root, night }) {
+  assert(typeof turn.run === "function", `runTicketSession runs the ${JSON.stringify(action.mode)} session through a runner handed as ${JSON.stringify(typeof turn.run)}, and a runner that is not a function would throw only after the ticket bases were already captured`);
   night.sessions[action.mode] = (night.sessions[action.mode] ?? 0) + 1;
   captureTicketBases(state, action.mode, root);
   const prompt = composePrompt({
@@ -89,6 +90,7 @@ async function runTicketSession({ action, state, turn, root, night }) {
       recordStreamEvent({ lastCall, attempts, ledger, event });
     },
   });
+  assert(startTip === null || typeof startTip === "string", `runTicketSession pins the session's start at ${JSON.stringify(startTip)}, and the parked and failed outcomes both diff the session's own commits from that tip`);
   return { runResult, rejected, watch, startTip, lastCall, attempts, ledger };
 }
 
