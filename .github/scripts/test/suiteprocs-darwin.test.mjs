@@ -21,10 +21,12 @@ const EXPECTED = [
   "a keyless child we watched while its parent lived is tracked",
   "an orphan with no environment of its own is still adopted",
   "a keyless orphan we never watched is still left alone",
+  "a keyed orphan we never watched is still adopted",
   "a reused pid with no supervisor key is not adopted",
   "an unparseable start time is not adopted",
   "an orphan still attributes to its test",
   "live descendants are not orphans",
+  "a described start time is text, the only form sole_candidate can read",
 ];
 
 function stub(modulePath) {

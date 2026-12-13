@@ -177,7 +177,7 @@ def _ps_now():
 
 def _ps_describe(pid):
     state, start, ppid, cmd = _table.get(pid) or ("?", 0, "?", "")
-    return state, start if start else "?", cmd, str(ppid)
+    return state, str(start) if start else "?", cmd, str(ppid)
 
 
 def _ps_children():

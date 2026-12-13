@@ -92,6 +92,12 @@ m.snapshot_procs(memory, windows, mine)
 tally("a keyless orphan we never watched is still left alone", 901 not in m.adopted(RUNNER),
       sorted(m.adopted(RUNNER)))
 
+env.append("902 sleep 5 SUITE_SUPERVISOR_PID=%d SUITE_TEST_FILE=g/a.test.mjs" % ME)
+setrow(902, 1, "sleep 5")
+m.snapshot_procs(memory, windows, mine)
+tally("a keyed orphan we never watched is still adopted", 902 in m.adopted(RUNNER),
+      sorted(m.adopted(RUNNER)))
+
 droprow(700)
 m.snapshot_procs(memory, windows, mine)
 env[:] = [entry for entry in env if not entry.startswith("700 ")]
@@ -112,6 +118,10 @@ setrow(600, RUNNER, "node worker.js")
 m.snapshot_procs(memory, windows, mine)
 tally("live descendants are not orphans", 700 not in m.adopted(RUNNER) and 600 not in m.adopted(RUNNER),
       sorted(m.adopted(RUNNER)))
+
+start = m.describe(700)[1]
+tally("a described start time is text, the only form sole_candidate can read",
+      isinstance(start, str) and start.isdigit(), repr(start))
 
 print("PASS" if not fails else f"FAIL ({', '.join(fails)})")
 sys.exit(1 if fails else 0)
