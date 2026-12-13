@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { git, revOf } from "./afksync-base.mjs";
 
 export function nothingToSyncResult() {
-  return { outcome: "nothing-to-sync", kind: null, deleted: false, commits: 0, detail: null };
+  const result = { outcome: "nothing-to-sync", kind: null, deleted: false, commits: 0, detail: null };
+  assert(result.outcome === "nothing-to-sync" && result.deleted === false && result.commits === 0, `a nothing-to-sync result tells the boundary's report that nothing landed — outcome ${result.outcome}, deleted ${result.deleted}, commits ${result.commits} — and the report reads those three fields off this record`);
+  assert(result.kind === null && result.detail === null, `nothing to sync names neither a landing kind (${result.kind}) nor a detail line (${result.detail}); the report prints the detail only when the sync did something`);
+  return result;
 }
 
 export function refusedResult(kind, commits, detail, { repair = null, mergeErr = null, failing = null } = {}) {
