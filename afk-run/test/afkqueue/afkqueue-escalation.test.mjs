@@ -1,7 +1,7 @@
 /**
  * repair budget across boundaries: the chooser counts a landed repair as landed, a gate that cannot run spends no session, escalations update the strand bug
  */
-import { test } from "node:test";
+import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -75,19 +75,20 @@ test("#570 a startup boundary whose gate cannot run on this host refuses without
   }
 });
 
-test("#300 escalation: a successful absorb plus a later unrelated refusal updates the bug without consuming repair budget", async () => {
-  const h = fixture();
-  try {
+describe("#300 escalation: a successful absorb plus a later unrelated refusal updates the bug without consuming repair budget", () => {
+  let h, gh, prompts, out, ran;
+  before(async () => {
+    h = fixture();
     h.commitFixed(BRANCH, "#300: last invocation's refused work", "staging\\n");
     h.commitFixed("main", "main moved after the refusal", "main\\n");
     const orphan = "ab".repeat(20);
-    const gh = fakeGh({
+    gh = fakeGh({
       issues: [
         { number: 260, title: "the fresh ticket" },
         { number: 420, title: "AFK cannot merge afk/staging to main — non-ff", body: `<!-- afk:merge-blocked tip=${orphan} -->\\nrefs: #300\\nrepair attempts failed: 1`, labels: ["ready-for-agent"] },
       ],
     });
-    const prompts = [];
+    prompts = [];
     const gate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["true"], timeoutSecs: 5 };
     const run = fakeRun(h, [
       () => {
@@ -99,22 +100,35 @@ test("#300 escalation: a successful absorb plus a later unrelated refusal update
         h.commitMain("main moved under the run");
       },
     ], prompts);
-    const { r, out } = await runQ(h, { gh, run, suiteGate: gate });
-    assert.equal(r.exitCode, 1);
-    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 1, failed: 1 }, "the absorb succeeded and consumed no budget; the capability refusal is the one failure");
+    const outcome = await runQ(h, { gh, run, suiteGate: gate });
+    ran = outcome.r;
+    out = outcome.out;
+  });
+  after(() => h?.cleanup());
+
+  it("absorbs the strand and spends no repair budget", () => {
+    assert.equal(ran.exitCode, 1);
+    assert.deepEqual(ran.summary, { landed: 0, skipped: 0, absorbed: 1, failed: 1 }, "the absorb succeeded and consumed no budget; the capability refusal is the one failure");
     assert.equal(prompts.length, 2, "the absorb ran, then the ticket — no repair session");
     assert.match(prompts[0], /absorb session/);
     assert.match(prompts[1], /Ticket #260/);
+  });
+
+  it("closes the absorbed ticket and leaves the bug open", () => {
     assert.deepEqual(gh.closes.map((c) => c.number), [300], "the absorbed strand's ticket closes; the bug stays open");
     assert.ok(!gh.comments.some((c) => /Two consecutive repair attempts/.test(c.body)), "no runbook — a successful absorb is not a failed repair");
     assert.ok(!gh.edits.some((e) => e.addLabel), "no relabel — the counter stayed at its genuine value");
+  });
+
+  it("reports the new strand on the open bug without moving the counter", () => {
     assert.ok(gh.comments.some((c) => c.number === 420 && /The strand persists/.test(c.body)), "the new strand is still reported on the open bug");
     const section = gh.edits.find((e) => e.number === 420 && e.body);
     assert.ok(section, "the bug body records the new strand");
     assert.match(section.body, /repair attempts failed: 1/);
     assert.doesNotMatch(section.body, /repair attempts failed: 2/);
+  });
+
+  it("names the bug update in the summary", () => {
     assert.match(out, /landed 0 · skipped 0 · absorbed 1 · failed 1 · stranded 1 · bug #420 updated · stop: sync refused \(capability\)/);
-  } finally {
-    h.cleanup();
-  }
+  });
 });
