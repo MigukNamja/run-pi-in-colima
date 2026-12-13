@@ -117,16 +117,20 @@ export function dependencyRefusalComment({ overlap }) {
   ].join("\n");
 }
 
-export function lockedSet(repoRoot, errOut) {
-  assert(typeof repoRoot === "string" && repoRoot.length > 0, `lockedSet read the human-only set out of ${JSON.stringify(repoRoot)}, and an empty root would look for it relative to the launcher's working directory rather than the tree`);
-  assert(typeof errOut?.write === "function", `lockedSet reports an unreadable set by writing to errOut, and errOut arrived as ${typeof errOut}, so the failure would be lost and the listing would print no lock at all`);
-  try {
-    return declaredHumanOnlyPaths(repoRoot);
-  } catch (e) {
-    errOut.write(`AFK queue: the human-only set is unreadable (${e?.message ?? e}) — no scoped ticket is picked in this listing.\n`);
-    return null;
-  }
+function setReadOf({ name, noun, reports, consequence, reader }) {
+  return (repoRoot, errOut) => {
+    assert(typeof repoRoot === "string" && repoRoot.length > 0, `${name} read ${noun} out of ${JSON.stringify(repoRoot)}, and an empty root would look for it relative to the launcher's working directory rather than the tree`);
+    assert(typeof errOut?.write === "function", `${name} ${reports} by writing to errOut, and errOut arrived as ${typeof errOut}, so ${consequence}`);
+    try {
+      return reader(repoRoot);
+    } catch (e) {
+      errOut.write(`AFK queue: ${noun} is unreadable (${e?.message ?? e}) — no scoped ticket is picked in this listing.\n`);
+      return null;
+    }
+  };
 }
+
+export const lockedSet = setReadOf({ name: "lockedSet", noun: "the human-only set", reports: "reports an unreadable set", consequence: "the failure would be lost and the listing would print no lock at all", reader: declaredHumanOnlyPaths });
 
 async function postRefusal({ gh, number, comments, body, tag = MARKER_TAG }) {
   assert(Array.isArray(comments), `postRefusal looked for a prior ${MARKER_TAG} comment among ${JSON.stringify(comments)}, and it searches that array for one`);
@@ -179,16 +183,7 @@ export async function scopeGuard({ gh, issue, locked, tried, errOut }) {
   return true;
 }
 
-function dependencySet(repoRoot, errOut) {
-  assert(typeof repoRoot === "string" && repoRoot.length > 0, `dependencySet read the dependency surface out of ${JSON.stringify(repoRoot)}, and an empty root would look for it relative to the launcher's working directory rather than the tree`);
-  assert(typeof errOut?.write === "function", `dependencySet reports an unreadable surface by writing to errOut, and errOut arrived as ${typeof errOut}, so the failure would be lost and no scope would be refused`);
-  try {
-    return dependencySurfacePaths(repoRoot);
-  } catch (e) {
-    errOut.write(`AFK queue: the dependency surface is unreadable (${e?.message ?? e}) — no scoped ticket is picked in this listing.\n`);
-    return null;
-  }
-}
+const dependencySet = setReadOf({ name: "dependencySet", noun: "the dependency surface", reports: "reports an unreadable surface", consequence: "the failure would be lost and no scope would be refused", reader: dependencySurfacePaths });
 
 async function dependencyGuard({ gh, issue, surface, tried, errOut }) {
   assert(tried instanceof Set, `dependencyGuard records the refused ticket with tried.add(), and tried arrived as ${JSON.stringify(tried)}, which the pick then reads back to skip the same ticket`);

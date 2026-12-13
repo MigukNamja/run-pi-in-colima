@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { reuseLineOf } from "./afksync/afksync-base.mjs";
 
 const NETWORK_SIGNATURES = ["URLError", "Read timed out", "Connection reset by peer", "Temporary failure in name resolution", "Max retries exceeded"];
 
@@ -43,14 +44,7 @@ export function deepMarkerLine({ gate, tickets }) {
   );
 }
 
-export function deepReuseLine({ branch, pass }) {
-  assert(typeof pass.tip === "string", `deepReuseLine names the tip whose deep pass is being reused, ${JSON.stringify(pass.tip)}, and the recorded pass carries no tip, so the run would claim a host-system-test pass for a tree it never tested`);
-  assert(typeof pass.testedAt === "string" && pass.testedAt.length > 0, `deepReuseLine names when that tip was tested (${JSON.stringify(pass.testedAt)}), and a recorded pass with no time on it cannot be judged stale by the next boundary`);
-  return (
-    `==> The AFK run's sync reuses the recorded deep-gate pass for ${branch}.\n` +
-    `==> The AFK run's sync: tip ${(pass.tip || "").slice(0, 12)}, tested ${pass.testedAt}.\n`
-  );
-}
+export const deepReuseLine = reuseLineOf({ name: "deepReuseLine", reused: "deep pass", printed: "deep-gate pass", claim: "host-system-test pass" });
 
 export function deepSkipRefusal({ skipReason, tail }) {
   assert(typeof skipReason === "string" && skipReason.length > 0, `deepSkipRefusal names the skip the log carried (${JSON.stringify(skipReason)}), and this refusal exists to say a did-not-run outcome is a failure — a blank reason reads as a skip the gate accepted`);
