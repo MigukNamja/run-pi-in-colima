@@ -50,7 +50,8 @@ function looseImportRe(module) {
 function importClauseSymbols(clause) {
   assert(typeof clause === "string", `importClauseSymbols was handed ${JSON.stringify(clause)} as the clause of an import of the module being derived, and the derivation reads the names out of it as the module's public surface`);
   const symbols = [];
-  let rest = clause.trim();
+  const clauseText = clause.trim();
+  let rest = clauseText;
   const named = rest.match(/\{([\s\S]*?)\}/);
   if (named) {
     const before = rest.slice(0, named.index).replace(/,/g, "").trim();
@@ -59,7 +60,7 @@ function importClauseSymbols(clause) {
       const piece = part.trim();
       if (!piece) continue;
       const binding = piece.match(/^(?:type\s+)?([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/);
-      assert.ok(binding, `unparseable named-import member "${piece}" in "${clause.trim()}"`);
+      assert.ok(binding, `unparseable named-import member "${piece}" in "${clauseText}"`);
       symbols.push(binding[1]);
     }
     rest = "";
@@ -71,13 +72,13 @@ function importClauseSymbols(clause) {
     } else {
       const def = rest.replace(/,/g, "").trim();
       if (def) {
-        assert.match(def, /^[A-Za-z_$][\w$]*$/, `unparseable import clause "${clause.trim()}"`);
+        assert.match(def, /^[A-Za-z_$][\w$]*$/, `unparseable import clause "${clauseText}"`);
         symbols.push(def);
       }
     }
   }
-  assert(symbols.every((s) => /^[A-Za-z_$][\w$]*$/.test(s)), `the clause ${JSON.stringify(clause.trim())} yielded ${JSON.stringify(symbols.filter((s) => !/^[A-Za-z_$][\w$]*$/.test(s)))} as imported names, and the derivation compares these against the module's exports — a value that is not an identifier can never match one`);
-  assert(symbols.every((s) => s.length > 0), `the clause ${JSON.stringify(clause.trim())} yielded an empty name among ${JSON.stringify(symbols)}, and an empty symbol is read as a public surface the consumer imports for nothing — the folder's contract then names a symbol nobody imports`);
+  assert(symbols.every((s) => /^[A-Za-z_$][\w$]*$/.test(s)), `the clause ${JSON.stringify(clauseText)} yielded ${JSON.stringify(symbols.filter((s) => !/^[A-Za-z_$][\w$]*$/.test(s)))} as imported names, and the derivation compares these against the module's exports — a value that is not an identifier can never match one`);
+  assert(symbols.every((s) => s.length > 0), `the clause ${JSON.stringify(clauseText)} yielded an empty name among ${JSON.stringify(symbols)}, and an empty symbol is read as a public surface the consumer imports for nothing — the folder's contract then names a symbol nobody imports`);
   return symbols;
 }
 
