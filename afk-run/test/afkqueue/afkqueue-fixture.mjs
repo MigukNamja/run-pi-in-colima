@@ -113,15 +113,17 @@ export function seeded() {
   return h;
 }
 
-export async function withFlag(fn) {
+export function withFlag(fn) {
+  return flagScope(() => fn());
+}
+
+function flagScope(run) {
   const saved = process.env.AFK_GATE_STAGING;
   process.env.AFK_GATE_STAGING = "1";
-  try {
-    return await fn();
-  } finally {
+  return run().finally(() => {
     if (saved === undefined) delete process.env.AFK_GATE_STAGING;
     else process.env.AFK_GATE_STAGING = saved;
-  }
+  });
 }
 
 export { ROOT, BRANCH, fixture, collector, writeNote, noteAt, commitLandedTicket };
