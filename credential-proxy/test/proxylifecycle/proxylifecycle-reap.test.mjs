@@ -12,10 +12,11 @@ import { PROXY_LABEL_START as VITO_LABEL_START } from "../../../vito/credential-
 import { PUBLISH_LABEL_START, PUBLISH_MIN_AGE_MS } from "../../../vito/cezar-launch/src/cezarlaunch/cezarlaunch-shared.mjs";
 import { publishArgs } from "../../../vito/cezar-launch/src/cezarlaunch/cezarlaunch-args.mjs";
 
+const STAMP_NOW = Date.now();
 const MIN_AGE = 3_600_000;
 const MINUTE = 60_000;
-const OLD = Math.floor(Date.now() / 1000) - 7_200;
-const RECENT = Math.floor(Date.now() / 1000) - 60;
+const OLD = Math.floor(STAMP_NOW / 1000) - 7_200;
+const RECENT = Math.floor(STAMP_NOW / 1000) - 60;
 const VITO_GRANTS = parseGrants([{ name: "T", value: "sekret-value", hosts: ["h.test"], header: "x-t" }]);
 
 function stampedLabel(text, key) {
@@ -24,15 +25,10 @@ function stampedLabel(text, key) {
   return token.slice(key.length + 1);
 }
 
-async function hostStamp() {
-  const fixture = lifeFixture();
-  try {
-    const docker = fakeDockerFor(fixture.cfgText);
-    await startProxyLifecycle({ storeDir: fixture.storeDir, docker, noSignalHandlers: true });
-    return stampedLabel(docker.calls.map((c) => c.join(" ")).join(" "), PROXY_LABEL_START);
-  } finally {
-    fixture.dispose();
-  }
+function hostStamp(fixture, docker) {
+  const calls = docker.calls.map((c) => c.join(" ")).join(" ");
+  assert(calls.length > 0, `the host writer was handed a docker stub for ${JSON.stringify(fixture.storeDir)} that recorded no call, so its start stamp would read off an empty log`);
+  return stampedLabel(calls, PROXY_LABEL_START);
 }
 
 function vitoproxyStamp(now) {
@@ -58,24 +54,39 @@ const reaperRig = (stamp) => fakeDocker([
   ["network ls", "net-old\n"],
 ]);
 
-async function everyStamp() {
-  return [await hostStamp(), vitoproxyStamp(Date.now() - MINUTE), publishStamp()];
+function everyStamp(fixture, docker, now) {
+  return [hostStamp(fixture, docker), vitoproxyStamp(now - MINUTE), publishStamp()];
+}
+
+async function withWriterFixture(run) {
+  const fixture = lifeFixture();
+  try {
+    return await run(fixture, fakeDockerFor(fixture.cfgText));
+  } finally {
+    fixture.dispose();
+  }
 }
 
 test("every writer stamps the start label in the one unit the reapers read", async () => {
-  const ceiling = Math.floor(Date.now() / 1000) + 60;
-  for (const stamp of await everyStamp()) {
-    assert.match(stamp, /^\d+$/, `the ${stamp} start stamp is decimal`);
-    assert.ok(Number(stamp) <= ceiling, `the ${stamp} start stamp is unix seconds, not a wider unit that reads as the distant past`);
-  }
+  const ceiling = Math.floor(STAMP_NOW / 1000) + 60;
+  await withWriterFixture(async (fixture, docker) => {
+    await startProxyLifecycle({ storeDir: fixture.storeDir, docker, noSignalHandlers: true });
+    for (const stamp of everyStamp(fixture, docker, STAMP_NOW)) {
+      assert.match(stamp, /^\d+$/, `the ${stamp} start stamp is decimal`);
+      assert.ok(Number(stamp) <= ceiling, `the ${stamp} start stamp is unix seconds, not a wider unit that reads as the distant past`);
+    }
+  });
 });
 
 test("every reaper spares a container a writer just stamped a minute ago", async () => {
-  for (const stamp of await everyStamp()) {
-    const host = reaperRig(stamp);
-    assert.deepEqual(reapOrphans({ docker: host, minAgeMs: REAP_MIN_AGE_MS }), { containers: [], networks: [], failed: { containers: [], networks: [] } }, `the host reaper spares the ${stamp} stamp`);
-    assert.deepEqual(reapStale({ docker: reaperRig(stamp), now: Date.now(), minAgeMs: VITO_MIN_AGE }), [], `the vitoproxy reaper spares the ${stamp} stamp`);
-  }
+  await withWriterFixture(async (fixture, docker) => {
+    await startProxyLifecycle({ storeDir: fixture.storeDir, docker, noSignalHandlers: true });
+    for (const stamp of everyStamp(fixture, docker, STAMP_NOW)) {
+      const host = reaperRig(stamp);
+      assert.deepEqual(reapOrphans({ docker: host, minAgeMs: REAP_MIN_AGE_MS }), { containers: [], networks: [], failed: { containers: [], networks: [] } }, `the host reaper spares the ${stamp} stamp`);
+      assert.deepEqual(reapStale({ docker: reaperRig(stamp), now: STAMP_NOW, minAgeMs: VITO_MIN_AGE }), [], `the vitoproxy reaper spares the ${stamp} stamp`);
+    }
+  });
 });
 
 test("the three reapers agree on one minimum age", () => {
