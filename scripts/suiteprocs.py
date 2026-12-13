@@ -148,11 +148,11 @@ def _ps_owners_for(pids):
     files, supers, ordered, queried = {}, {}, sorted(pids), set()
     for i in range(0, len(ordered), PS_ENV_CHUNK):
         chunk = ordered[i:i + PS_ENV_CHUNK]
-        text = _ps_run(["ps", "-wwwE", "-p", ",".join(str(p) for p in chunk), PS_ENV_COLS])
+        text = _ps_run(["ps", "-wwwE", "-p", ",".join(str(p) for p in chunk), "-o", PS_ENV_COLS])
         if text is None and len(chunk) > 1:
             text, hit = "", set()
             for pid in chunk:
-                single = _ps_run(["ps", "-wwwE", "-p", str(pid), PS_ENV_COLS])
+                single = _ps_run(["ps", "-wwwE", "-p", str(pid), "-o", PS_ENV_COLS])
                 if single is not None:
                     hit.add(pid)
                     text += single
