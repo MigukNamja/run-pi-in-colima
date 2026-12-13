@@ -9,7 +9,7 @@ sha256_of() {
 version_reports() {
   local field
   read -ra field <<<"${2//[[:space:]]/ }"
-  for field in "${field[@]}"; do
+  for field in ${field[@]+"${field[@]}"}; do
     if [ "$field" = "$1" ]; then return 0; fi
   done
   return 1
