@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { git } from "./afksync-base.mjs";
 import { runPhaseGates } from "./afksync-gates.mjs";
 import { checkCapability, probeMergedTree } from "./afksync-mergedtree.mjs";
@@ -5,6 +6,8 @@ import { containerVeto } from "./afksync-containerveto.mjs";
 import { reconcileSubject } from "./afksync-refusal.mjs";
 
 export function performMerge({ root, branch, hostBranch, commits }) {
+  assert(Number.isSafeInteger(commits) && commits >= 0, `performMerge writes the reconcile merge's subject with ${JSON.stringify(commits)} commits on the branch, the count the landed summary later prints, and a count that is not a non-negative whole number is not the number of commits the merge carried`);
+  assert(typeof branch === "string" && branch.length > 0, `performMerge merges ${JSON.stringify(branch)} into the host branch and names it in the merge's subject, and a blank branch would merge nothing while reporting a reconcile the host branch never got`);
   const subject = reconcileSubject(root, branch, hostBranch, commits);
   const real = git(["merge", "--no-ff", "-m", subject, branch], root);
   if (real.status === 0) return null;
@@ -32,6 +35,8 @@ export function performMerge({ root, branch, hostBranch, commits }) {
 }
 
 export async function mergedTreeVeto({ root, tree, declaredRed, out }) {
+  assert(typeof tree === "string" && tree.length > 0, `mergedTreeVeto builds the declared-red candidate with commit-tree over ${JSON.stringify(tree)}, the tree the pre-check wrote from the merge of the two sides, and a blank tree would build a candidate that is not the merged tree the veto judges`);
+  assert(declaredRed === null || typeof declaredRed === "object", `mergedTreeVeto only builds that candidate when the launch declared its container red, and what it declared arrived as ${typeof declaredRed}; the container check reads the declaration's own check off it, so a value that is neither nothing nor an object is read as a declaration it cannot honour`);
   const candidate = declaredRed == null ? null : git(["commit-tree", tree, "-p", "HEAD", "-m", "afk: declared-red candidate"], root);
   const candidateSha = (candidate?.stdout ?? "").trim();
   const candidateRef = "refs/afk/declared-red-candidate";
@@ -44,6 +49,8 @@ export async function mergedTreeVeto({ root, tree, declaredRed, out }) {
 }
 
 export async function reconcileNonFf({ root, branch, hostBranch, commits, gateConfigs, out, landedTickets = null, declaredRed = null }) {
+  assert(gateConfigs instanceof Map, `reconcileNonFf reads the suite gate's config out of gateConfigs with .get(), and the boundary builds every landing gate's config as a Map keyed by gate id; anything else throws inside the landing whose whole job is to report a refusal`);
+  assert(typeof root === "string" && root.length > 0, `reconcileNonFf gates and merges in ${JSON.stringify(root)}, and a blank repo path would gate and merge a tree that is not this run's checkout`);
   const capability = checkCapability({ root, gate: gateConfigs.get("suite") });
   if (capability) return capability;
   const probed = probeMergedTree({ root, branch, hostBranch });
