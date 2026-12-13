@@ -11,6 +11,8 @@ export { appendWatchdogNote, watchdogBlockedLine, watchdogNote, watchdogReportLi
 const DEFAULT_SAMPLE_TIMEOUT_MS = 6000;
 
 function shellQuote(value) {
+  assert(typeof value === "string" || typeof value === "number", `shellQuote quotes ${JSON.stringify(value)} for the sampler's command line, and sampleFromHandle interpolates it into a node invocation, so anything else would land in that command as its own string form and run as words`);
+  assert(value === null || !/[;&|`$<>]/.test(String(value)), `shellQuote wraps ${JSON.stringify(value)} in single quotes so the shell reads it as one word, and a quote metacharacter inside it is only safe to quote precisely because the quoting holds`);
   return `'${String(value).replace(/'/g, `'\\''`)}'`;
 }
 

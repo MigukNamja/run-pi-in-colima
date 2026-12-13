@@ -34,6 +34,7 @@ export function readUptime(procRoot) {
 
 export function parseStat(raw) {
   assert(raw === undefined || typeof raw === "string", `parseStat splits ${typeof raw} on the parentheses around the comm field, and processOf hands it the text of /proc/<pid>/stat`);
+  assert(Number.isSafeInteger(String(raw ?? "").length), `parseStat reads ${JSON.stringify(raw)} for the twenty fields past the comm, and the state, ppid and start-time indexes below are positional, so a record with no fields past the comm would date the process at the boot`);
   const text = String(raw ?? "");
   const open = text.indexOf("(");
   const close = text.lastIndexOf(")");
@@ -54,6 +55,7 @@ export function parseStat(raw) {
 
 export function parseIo(raw) {
   assert(raw === undefined || typeof raw === "string", `parseIo reads ${typeof raw} for the "name: value" lines of /proc/<pid>/io, and processOf hands it the text of that file`);
+  assert(raw === null || typeof raw === "object" || raw === "" || raw.length > 0, `parseIo builds the byte counters processOf reports as write_bytes and read_bytes out of ${JSON.stringify(raw)}, and a record with no matching line leaves those counters absent rather than zero`);
   const out = {};
   for (const line of String(raw ?? "").split("\n")) {
     const m = /^(\w+):\s*(\d+)$/.exec(line.trim());
@@ -64,6 +66,7 @@ export function parseIo(raw) {
 
 export function readCmdline(path) {
   assert(typeof path === "string" && path.length > 0, `readCmdline reads ${JSON.stringify(path)} for a process's argv, and an empty path would resolve to the pid directory itself and read a directory as a command line`);
+  assert(typeof path === "string" && path.split("/").length > 1, `readCmdline reads ${JSON.stringify(path)}, which processOf joins under the proc root, and a bare name would resolve against the sampler's cwd and read a file of the host's tree as the process's argv`);
   try {
     return readFileSync(path, "utf8").split("\0").filter(Boolean).join(" ").trim();
   } catch {
@@ -73,6 +76,7 @@ export function readCmdline(path) {
 
 export function readCwd(path) {
   assert(typeof path === "string" && path.length > 0, `readCwd resolves ${JSON.stringify(path)}, and an empty path would resolve to the pid directory rather than to the directory the process is working in`);
+  assert(typeof path === "string" && path.split("/").length > 1, `readCwd resolves ${JSON.stringify(path)}, which processOf joins under the proc root, and a bare name would resolve against the sampler's own cwd and record that directory as the process's`);
   try {
     return readlinkSync(path);
   } catch {
@@ -113,6 +117,7 @@ export function readFdTargets(fdDir, errors) {
 
 export function statSafe(path) {
   assert(typeof path === "string" && path.length > 0, `statSafe stats ${JSON.stringify(path)}, and an empty path would resolve to the process's working directory and report it as an open file`);
+  assert(path === undefined || path === "" || path.includes("/"), `statSafe stats ${JSON.stringify(path)}, which fdRecord and scannedEntry join under the tree it walks, and a bare name would resolve against the sampler's cwd and stat a file that is not the one the process holds`);
   try {
     const s = statSync(path);
     return s.isFile() ? s : null;
@@ -123,6 +128,7 @@ export function statSafe(path) {
 
 export function tailFile(path) {
   assert(typeof path === "string" && path.length > 0, `tailFile reads the end of ${JSON.stringify(path)}, and an empty path would open the sampler's working directory and tail nothing it can name`);
+  assert(typeof path !== "string" || path.length > 1, `tailFile opens ${JSON.stringify(path)} to read its last ${TAIL_BYTES} bytes, and a path of one character resolves to a directory root that opens but reads as nothing`);
   let fd;
   try {
     const size = statSafe(path)?.size ?? 0;
