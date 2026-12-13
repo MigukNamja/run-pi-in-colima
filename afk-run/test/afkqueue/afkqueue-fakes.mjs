@@ -16,7 +16,7 @@ function applyIssueEdit(issue, { body, addLabel, removeLabel }) {
   if (removeLabel !== null) issue.labels = (issue.labels ?? []).filter((l) => l !== removeLabel);
 }
 
-function allIssues(args, t) {
+function allIssues(t) {
   if (t.failSearch) throw new Error("gh: simulated search failure");
   return JSON.stringify(t.children);
 }
@@ -27,7 +27,7 @@ function subIssues(args, t) {
 }
 
 const GH_HANDLERS = {
-  "issue list": (args, t) => (ghFlag(args, "--state") === "all" ? allIssues(args, t) : JSON.stringify(
+  "issue list": (args, t) => (ghFlag(args, "--state") === "all" ? allIssues(t) : JSON.stringify(
     t.issues.filter((i) => ghFlag(args, "--label") !== "umbrella" || (i.labels ?? []).includes("umbrella")).map((i) => ({ number: i.number, title: i.title, body: i.body ?? "", comments: [], labels: (i.labels ?? []).map((name) => ({ name })) })),
   )),
   api: (args, t) => {

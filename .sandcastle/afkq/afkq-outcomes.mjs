@@ -72,7 +72,7 @@ export function exhaustedOutcome({ action, state, summary, syncArgs, errOut, sto
   summary.failed++;
   state.consecutiveFailures++;
   if (state.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
-    return noProgressStop(state, isTicket ? "every ticket in a row exhausted its attempts" : "the boundary cannot land the work");
+    return noProgressStop(isTicket ? "every ticket in a row exhausted its attempts" : "the boundary cannot land the work");
   }
   if (kind === "unreviewed") {
     const { issue } = action.pick;

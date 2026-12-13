@@ -29,7 +29,7 @@ export function progressReset(state) {
   assert([state.strand, state.refusalStopReason, state.retryAction, state.lastRejection, state.envStreak, state.lastWatchdog].every((v) => v === null), `progressReset leaves the night's records clear once the work landed, and a stale refusal or rejection there is read as this session's own`);
 }
 
-export function noProgressStop(state, why) {
+export function noProgressStop(why) {
   assert(typeof why === "string" && why.length > 0, `noProgressStop stops the night on ${JSON.stringify(why)} as the reason no work landed, and a blank reason tells the operator the night stopped for no stated cause`);
   const stop = {
     next: "stop",
@@ -47,7 +47,7 @@ export function refusalStop(state) {
     return { next: "stop", stopReason: state.refusalStopReason, exitCode: 1 };
   }
   if (state.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
-    return noProgressStop(state, "the boundary cannot land the work");
+    return noProgressStop("the boundary cannot land the work");
   }
   return null;
 }
