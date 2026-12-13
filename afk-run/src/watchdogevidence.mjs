@@ -32,19 +32,30 @@ export function streamWatch({ now = () => Date.now() } = {}) {
     sampleError: null,
     events: 0,
     execStarted() {
+      assert(Number.isSafeInteger(firstExecPending), `execStarted raises the pending count from ${firstExecPending}, and closeWatched reads activeExec() above zero to decide whether to sample before the sandbox is torn down, so a count that is not a whole number would never ask for a sample`);
+      assert(Number.isSafeInteger(this.events), `execStarted takes the iteration's stamp against the ${this.events} events already counted on this watch, and evidenceFor writes that count out as the session's event total`);
       firstExecPending++;
       this.iterationStartedAt = this.iterationStartedAt ?? now();
     },
     execSettled() {
+      assert(Number.isSafeInteger(firstExecPending), `execSettled lowers the pending count from ${firstExecPending}, and the floor of zero below keeps a close that arrives before any exec from winding the count up into a large number`);
+      assert(Number.isSafeInteger(this.events), `execSettled settles the exec against the ${this.events} events the watch has counted, and the event stamp timingOf reads is taken on the same clock`);
       firstExecPending = Math.max(0, firstExecPending - 1);
     },
     activeExec() {
+      assert(Number.isSafeInteger(firstExecPending), `activeExec reports ${firstExecPending} execs still open, and closeWatched compares that against zero to decide whether to sample before the sandbox goes away, so a count that is not a whole number would take that comparison to the wrong branch`);
+      assert(Number.isSafeInteger(this.events), `activeExec reports the pending count alongside the ${this.events} events the watch counted, which is how the evidence ties an unfinished exec to the last thing the session streamed`);
       return firstExecPending;
     },
     line() {
-      this.lastStreamAt = now();
+      const stampedAt = now();
+      assert(Number.isFinite(stampedAt), `line stamps the newest stream line at ${JSON.stringify(stampedAt)}, and timingOf measures the idle window from that stamp against the close, so a clock that is not a number would report the idle seconds as NaN`);
+      assert(Number.isSafeInteger(this.events), `line stamps the newest stream line against the ${this.events} events counted on this watch, and timingOf reports both stamps to say which one the idle window ran from`);
+      this.lastStreamAt = stampedAt;
     },
     event(event) {
+      assert(typeof event === "object" || typeof event === "string" || event === null || event === undefined, `event counts the ${JSON.stringify(event)} the runner streamed, and the tool-call branch below reads event.type and event.name off it, so a value that is neither an object nor text would throw before the count is taken`);
+      assert(Number.isSafeInteger(this.events), `event counts the ${this.events} events it has already taken on this watch, and evidenceFor writes that count out as the session's event total`);
       this.events++;
       this.lastEventAt = now();
       if (event?.type === "toolCall" && event.name) {
@@ -55,8 +66,12 @@ export function streamWatch({ now = () => Date.now() } = {}) {
 }
 
 function bounded(raw, max) {
+  assert(Number.isSafeInteger(max), `bounded flattens ${typeof raw} into the ${max} character cap its caller names for one comment line, and a cap that is not an integer gives slice() an end it truncates to an arbitrary width`);
+  assert(max >= 1, `bounded keeps the first ${max - 1} characters and appends an ellipsis, and a cap below 1 gives that slice a negative end which drops characters off the end instead of the front`);
   const text = String(raw ?? "").replace(/\s+/g, " ").trim();
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+  const capped = text.length > max ? `${text.slice(0, max - 1)}…` : text;
+  assert(capped.length <= max, `bounded flattens ${JSON.stringify(raw ?? "")} into the ${capped.length} characters below, and the caller renders that as one comment line, so a line the cap failed to bound would print at the width of whatever the runner streamed`);
+  return capped;
 }
 
 export function readingOf(snapshot) {
@@ -120,6 +135,8 @@ function timingOf(watch, closedAt) {
 }
 
 function callOf(call) {
+  assert(call === null || call === undefined || typeof call === "object", `callOf copies the ${typeof call} the stream last reported as a tool call into the evidence, and the fields below are read off that record by watchdogNote to name what the session was doing`);
+  assert(call === null || call === undefined || call.at === undefined || Number.isFinite(call.at), `callOf dates the tool call at ${JSON.stringify(call?.at)}, and new Date().toISOString() throws on a stamp that is not a number of milliseconds`);
   if (!call) return null;
   return { name: bounded(call.name, 40), args: bounded(call.args, 160), at: new Date(call.at).toISOString() };
 }
@@ -139,6 +156,8 @@ function floorOf(floor) {
 }
 
 function stamp(at) {
+  assert(at === null || at === undefined || typeof at === "string", `stamp names the artifact file after ${JSON.stringify(at)}, and the replace below reads the characters of that stamp, so a value that is not text would name a file after its own string form`);
+  assert(at === null || at === undefined || !/[\\/]/.test(String(at)), `stamp names the artifact after ${JSON.stringify(at)}, which watchdogArtifactPath joins into .sandcastle/logs, and a separator in the stamp would file the capture outside that directory`);
   return String(at ?? new Date().toISOString()).replace(/[:.]/g, "-");
 }
 

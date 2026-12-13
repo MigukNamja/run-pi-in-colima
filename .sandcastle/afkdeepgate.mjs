@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 const NETWORK_SIGNATURES = ["URLError", "Read timed out", "Connection reset by peer", "Temporary failure in name resolution", "Max retries exceeded"];
 
 export function networkSignatureOf(full) {
+  assert(full === null || full === undefined || typeof full === "string", `networkSignatureOf scans a captured crossing log, handed ${typeof full}, for the transient network signature that spends no repair session, and a value that is not text answers null, so a real network refusal reads as a red gate and buys a repair session for it`);
   const text = String(full ?? "");
   if (/docker unavailable \(CLI or daemon\)/.test(text)) return null;
+  assert(NETWORK_SIGNATURES.every((sig) => typeof sig === "string" && sig.length > 0), `networkSignatureOf reads the transient signature off a table of ${NETWORK_SIGNATURES.length} phrases, each a phrase the boundary's own captures carry, and an empty phrase matches every log, so a real red gate reads as a transient network refusal`);
   return NETWORK_SIGNATURES.find((sig) => text.includes(sig)) ?? null;
 }
 
@@ -101,6 +103,9 @@ export function deepNetworkRefusal({ first, second, refusal }) {
 }
 
 export function staleMarkerLines(rec) {
+  assert(rec === null || rec === undefined || typeof rec === "object", `staleMarkerLines reads the stale deepRequired marker the boundary is ignoring, handed ${typeof rec}, and a record that is not one explains the ignoring with no recorded tickets or time on it`);
+  assert(rec.landed === null || rec.landed === undefined || Number.isInteger(rec.landed), `staleMarkerLines tells the operator which tickets the ignored marker recorded, read off ${JSON.stringify(rec.landed)}, which is a whole count or an absent one — a marker read back off a half-written file prints a count that is not one`);
+  assert(rec.requiredAt === null || rec.requiredAt === undefined || typeof rec.requiredAt === "string", `staleMarkerLines tells the operator when the ignored marker was recorded, read off ${typeof rec.requiredAt}, and a time that is not text names no moment for the marker the sync is ignoring`);
   return (
     `==> The AFK run's sync ignores a stale deepRequired marker (no schema stamp).\n` +
     `==> The AFK run's sync: it recorded ${rec.landed ?? "?"} tickets at ${rec.requiredAt ?? "?"}.\n`

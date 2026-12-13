@@ -126,3 +126,48 @@ test("non-commit commands touch neither list", { skip: tsxSkip }, () => {
     assert.equal(results[cmd].bypass, false, `must not be a bypass: ${cmd}`);
   }
 });
+
+test("a bypass command comes back as a block verdict through the handler itself", { skip: tsxSkip }, () => {
+  const FORMS = [
+    "git commit --no-verify -m x",
+    "git -c core.hooksPath=/dev/null commit -m x",
+    "env -i git commit -m x",
+    "unset PI_CODING_AGENT && git commit -m x",
+    "git merge --no-verify origin/main",
+  ];
+  const script = `
+    const m = await import(${JSON.stringify(pathToFileURL(EXTENSION).href)});
+    const shim = m.default && typeof m.default === "object" ? m.default : m;
+    const entry = typeof shim.default === "function" ? shim.default : shim;
+    console.log("ENTRY " + typeof entry);
+    if (typeof entry !== "function") process.exit(2);
+    let handler;
+    entry({ on: (name, fn) => { if (name === "tool_call") handler = fn; } });
+    const out = {};
+    for (const cmd of process.argv.slice(1)) {
+      out[cmd] = await handler({ toolName: "bash", input: { command: cmd } });
+    }
+    console.log(JSON.stringify(out));
+  `;
+  const r = spawnSync(
+    process.execPath,
+    ["--import", "tsx", "--input-type=module", "-e", script, "--", ...FORMS],
+    { encoding: "utf8", cwd: ROOT },
+  );
+  const lines = r.stdout.trim().split("\n");
+  const entryType = (lines.find((line) => line.startsWith("ENTRY ")) || "ENTRY none").slice(6);
+  assert.equal(
+    entryType,
+    "function",
+    `the tsx harness resolved ${JSON.stringify(entryType)} for the extension's default export, so the handler was never driven and this test proved nothing: ${r.stderr}`,
+  );
+  assert.equal(r.status, 0, `the handler must answer every bypass, not throw: ${r.stderr}`);
+  const verdicts = JSON.parse(lines[lines.length - 1]);
+  for (const cmd of FORMS) {
+    assert.equal(
+      verdicts[cmd] && verdicts[cmd].block,
+      true,
+      `a bypass must return a block verdict, got ${JSON.stringify(verdicts[cmd])} for: ${cmd}`,
+    );
+  }
+});

@@ -71,7 +71,12 @@ function declaredFor(issues) {
 function overlapLines(issues, root) {
   assert(Array.isArray(issues), `overlapLines matched ${typeof issues} queued tickets against the lock, and landingsLines hands it the queue listQueueIssues answered`);
   assert(typeof root === "string" && root.length > 0, `overlapLines read the lock out of ${JSON.stringify(root)}, and landingsLines only reaches it when the options carry a --root, which defaults to the working directory`);
-  const locked = lockedSet(root, { write() {} });
+  const locked = lockedSet(root, {
+    write(line) {
+      assert(typeof line === "string" && line.length > 0, `the lock sink was handed ${JSON.stringify(line)} as the notice lockedSet prints when the human-only set is unreadable, and overlapLines drops it because the pre-night listing prints a banner of its own for every line it keeps`);
+      assert(line.startsWith("AFK queue: "), `the lock sink was handed ${JSON.stringify(line)} without the queue's own prefix, and a line this listing discards that does not carry it is a line some other writer expects back`);
+    },
+  });
   if (locked === null) return [];
   const lines = [];
   for (const issue of issues) {
@@ -87,6 +92,7 @@ export function landingsLines(issues, humanOnly = true, root = null) {
   if (!Array.isArray(issues) || issues.length === 0) return [];
   assert(typeof humanOnly === "boolean", `landingsLines printed ${JSON.stringify(humanOnly)} as the human-only switch, and main reads it from the AFK_HUMAN_ONLY setting, which answers a boolean`);
   const { needsHuman: declaredHuman, globs } = declaredFor(issues);
+  assert(globs.every((g) => g.startsWith("#")), `landingsLines printed ${JSON.stringify(globs)} as the tickets whose declared scope is a glob, and a glob line without its issue number tells the operator to rewrite a scope on a ticket they are never told to look at`);
   const needsHuman = humanOnly ? declaredHuman : [];
   const lines = [];
   if (needsHuman.length > 0) {

@@ -4,6 +4,8 @@ import { join, resolve } from "node:path";
 import { DEFAULT_HZ, MAX_CMD_CHARS, MAX_ERRORS, MAX_FILES, MAX_PROCESSES, MAX_SCAN_ENTRIES, SKIP_DIRS, bounded, parseIo, parseStat, readCmdline, readCwd, readFdTargets, readUptime, statSafe } from "./watchdogproc.mjs";
 
 function readText(path) {
+  assert(typeof path === "string" && path.length > 0, `readText reads ${JSON.stringify(path)} as a /proc file's text, and an empty path would read the sampler's own directory instead of the process's`);
+  assert(path.startsWith("/"), `readText reads ${JSON.stringify(path)}, which processOf joins under the proc root, and a relative path would resolve against the sampler's cwd and read a file of the host's tree as a process's`);
   try {
     return readFileSync(path, "utf8");
   } catch {

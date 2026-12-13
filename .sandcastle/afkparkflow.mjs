@@ -84,7 +84,11 @@ export function hostEnvironmentalRefusal(kind, detail = "") {
   return ["preflight", "plumbing", "unknown"].includes(kind ?? "unknown");
 }
 
-export const strandBase = (state, startTip) => (state.ticketStartTip === undefined ? startTip : state.ticketStartTip) ?? null;
+export const strandBase = (state, startTip) => {
+  assert(state === null || typeof state === "object", `strandBase reads the strand's own base off ${JSON.stringify(state)}, and a state that is not a record blames the session's tip instead of the strand it started from`);
+  assert(startTip === null || startTip === undefined || typeof startTip === "string", `strandBase falls back to the start tip ${JSON.stringify(startTip)} when the night recorded no strand base of its own, and a base that is not a sha blames a range git cannot read`);
+  return (state.ticketStartTip === undefined ? startTip : state.ticketStartTip) ?? null;
+};
 
 export function noteStrand(state, ticket, startTip, errOut) {
   assert(state === null || state === undefined || typeof state === "object", `noteStrand records the strand the night is working on ${JSON.stringify(state)}, and a state that is not a record loses the base the blame is measured from`);

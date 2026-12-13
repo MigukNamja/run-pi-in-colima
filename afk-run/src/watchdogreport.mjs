@@ -7,6 +7,8 @@ const NOTE_CALL_ARGS_MAX = 160;
 const MAX_TREE_ROWS = 8;
 
 export function redact(raw) {
+  assert(raw === null || raw === undefined || typeof raw === "string" || typeof raw === "number" || typeof raw === "bigint", `redact scrubs ${typeof raw} before it reaches the ticket comment, and the replacements below run on a String, so a value that is not text would be scrubbed in its own string form rather than reported as unreadable`);
+  assert(typeof raw !== "object", `redact scrubs ${JSON.stringify(raw)}, which treeRows and fileRows hand it as a command line or a path, and an object would be scrubbed as "[object Object]" and file nothing a reader can place`);
   return String(raw ?? "")
     .replace(/\b(sk-[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})\b/g, "[redacted]")
     .replace(/((?:--?)?(?:token|password|secret|api[-_]?key)[= ])\S+/gi, "$1[redacted]");

@@ -42,15 +42,19 @@ function startHeartbeat(dir, intervalMs) {
 }
 
 export function currentHead(repoDir) {
+  assert(typeof repoDir === "string" && repoDir.length > 0, `currentHead reads the HEAD of ${JSON.stringify(repoDir)}, and a path that is not the checkout answers the HEAD of whatever directory the process happens to be in`);
+  let head = "";
   try {
-    return execFileSync("git", ["rev-parse", "HEAD"], {
+    head = execFileSync("git", ["rev-parse", "HEAD"], {
       cwd: repoDir,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
     }).trim();
   } catch {
-    return "";
+    head = "";
   }
+  assert(head === "" || /^[0-9a-f]{40,64}$/i.test(head), `currentHead read ${JSON.stringify(head)} as the HEAD of ${repoDir}, and the holder record prints that value to the operator, so anything that is not a whole sha or the empty answer sends them to a commit that does not exist`);
+  return head;
 }
 
 function takeDir(lockDir, tag) {
@@ -78,8 +82,10 @@ export function readHolder(lockDir) {
 
 function ageFromMtime(mtimeMs, now) {
   const skew = mtimeMs - now;
-  if (skew > FUTURE_SKEW_CAP_MS) return skew;
-  return Math.max(0, -skew);
+  const age = skew > FUTURE_SKEW_CAP_MS ? skew : Math.max(0, -skew);
+  assert(Number.isFinite(mtimeMs) && Number.isFinite(now), `ageFromMtime measures an mtime of ${mtimeMs} against a clock reading ${now}, and an mtime or a clock that is not a number carries the NaN into the refusal an operator reads as how long they have waited`);
+  assert(mtimeMs > now || age === now - mtimeMs, `ageFromMtime reports ${age}ms for a lock whose mtime is ${now - mtimeMs}ms behind the clock, and an age that is not the elapsed time lets a live lock read stale and be taken over`);
+  return age;
 }
 
 export function lockAgeMs(lockDir, now = Date.now()) {
@@ -93,14 +99,15 @@ export function lockAgeMs(lockDir, now = Date.now()) {
 }
 
 export function formatDuration(ms) {
+  assert(Number.isFinite(ms), `formatDuration renders ${JSON.stringify(ms)} as the age an operator has waited, and a duration that is not a number tells them they have waited for NaN`);
   const s = Math.max(0, Math.round(ms / 1000));
-  if (s < 60) return `${s}s`;
   const m = Math.floor(s / 60);
-  const rs = s % 60;
-  if (m < 60) return rs ? `${m}m${rs}s` : `${m}m`;
   const h = Math.floor(m / 60);
-  const rm = m % 60;
-  return rm ? `${h}h${rm}m` : `${h}h`;
+  const seconds = s % 60;
+  const minutes = m % 60;
+  const rendered = s < 60 ? `${s}s` : m < 60 ? (seconds ? `${m}m${seconds}s` : `${m}m`) : (minutes ? `${h}h${minutes}m` : `${h}h`);
+  assert(/[0-9][smh]$/.test(rendered) && !rendered.includes("-"), `formatDuration rendered ${rendered} for ${ms}ms, and a duration with no unit or a minus sign is not an age an operator can wait on`);
+  return rendered;
 }
 
 export function refusalMessage({ lockDir, holder, ageMs, staleMs }) {
@@ -136,12 +143,15 @@ function refusalFromSnapshot(snap, staleMs) {
 }
 
 function createLockDir(lockDir) {
+  assert(typeof lockDir === "string" && lockDir.length > 0, `createLockDir makes ${JSON.stringify(lockDir)} the single-flight lock, and an empty path takes a lock on the working directory that every concurrent run takes with it`);
   try {
     mkdirSync(lockDir);
   } catch (e) {
     if (e?.code === "EEXIST") return false;
     throw e;
   }
+  const made = statSync(lockDir, { throwIfNoEntry: false });
+  assert(made !== undefined && made.isDirectory(), `createLockDir reports ${lockDir} as this run's lock and it is not a directory any more, so the single-flight path was pulled out from under the mkdir and the run would go on holding nothing`);
   return true;
 }
 
@@ -191,6 +201,8 @@ function acquireFreshTake(lockDir, { repoDir, heartbeatMs }, startedAt) {
   const stopHeartbeat = startHeartbeat(lockDir, heartbeatMs);
   let released = false;
   const release = () => {
+    assert(typeof lockDir === "string" && lockDir.length > 0, `release gives up the lock at ${JSON.stringify(lockDir)}, and an empty path releases whatever directory the process happens to be holding`);
+    assert(typeof holder.started === "string" && holder.started.length > 0, `release gives up the lock this run took at ${JSON.stringify(holder.started)}, and the timestamp is half of what holderIsOurs compares — a start it does not carry would match another run's missing one and drop the other run's lock`);
     if (released) return;
     released = true;
     stopHeartbeat();
@@ -252,6 +264,8 @@ export const TRAP_SIGNAL_POLICY = Object.freeze({
 });
 
 export function installTrapCleanup(release) {
+  assert(typeof release === "function", `installTrapCleanup runs ${typeof release} when a trap fires, and a step that is not callable throws inside the signal handler instead of giving the single-flight lock back`);
+  assert(TRAP_SIGNAL_POLICY.signals.every((sig) => Number.isInteger(TRAP_SIGNAL_POLICY.exitCodes[sig])), `installTrapCleanup arms ${TRAP_SIGNAL_POLICY.signals.join(", ")} with no reraise, and a signal with no declared exit code is swallowed — the night neither releases the lock nor says why it stopped`);
   armSignalPolicy({ ...TRAP_SIGNAL_POLICY, steps: [release], onExit: release });
 }
 
