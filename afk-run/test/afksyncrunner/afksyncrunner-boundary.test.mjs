@@ -23,15 +23,8 @@ test("#483 boundary: a non-empty AFKREPORT_BASE with an empty base..branch range
   const h = fixture();
   try {
     const tip = h.commitOn();
-    const prev = process.env.AFKREPORT_BASE;
-    process.env.AFKREPORT_BASE = BRANCH;
-    try {
-      const { r } = await runSync(h, { deleteOnSuccess: false });
-      assert.equal(r.outcome, "nothing-to-sync", "base..branch is empty even though HEAD..branch carries the strand");
-    } finally {
-      if (prev === undefined) delete process.env.AFKREPORT_BASE;
-      else process.env.AFKREPORT_BASE = prev;
-    }
+    const { r } = await runSync(h, { deleteOnSuccess: false, env: { AFKREPORT_BASE: BRANCH } });
+    assert.equal(r.outcome, "nothing-to-sync", "base..branch is empty even though HEAD..branch carries the strand");
     assert.equal(h.rev(BRANCH), tip, "the branch and its commits are untouched");
   } finally {
     h.cleanup();

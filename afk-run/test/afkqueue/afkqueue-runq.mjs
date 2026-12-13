@@ -10,7 +10,17 @@ import { agentSession, HEALTHY_SESSION } from "./afkqueue-fakes.mjs";
 import { greenProbeSandbox } from "./afkqueue-probe.mjs";
 import { runQueue } from "../../src/afkqueue.mjs";
 
-function queueEnvScope(env, minutesEnv, humanOnlyEnv) {
+function applyExtraEnv(extra) {
+  const saved = {};
+  for (const [key, value] of Object.entries(extra)) {
+    saved[key] = process.env[key];
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  return saved;
+}
+
+function queueEnvScope({ env, minutesEnv, humanOnlyEnv, extra = {} }, fn) {
   const saved = {
     AFK_MAX_TICKETS: env === undefined ? undefined : process.env.AFK_MAX_TICKETS,
     AFK_MAX_MINUTES: process.env.AFK_MAX_MINUTES,
@@ -18,6 +28,7 @@ function queueEnvScope(env, minutesEnv, humanOnlyEnv) {
     AFK_GATE_STAGING: process.env.AFK_GATE_STAGING,
     AFK_HUMAN_ONLY: process.env.AFK_HUMAN_ONLY,
   };
+  const savedExtra = applyExtraEnv(extra);
   delete process.env.AFK_HUMAN_ONLY;
   if (humanOnlyEnv !== undefined) process.env.AFK_HUMAN_ONLY = humanOnlyEnv;
   delete process.env.AFKREPORT_BASE;
@@ -25,12 +36,12 @@ function queueEnvScope(env, minutesEnv, humanOnlyEnv) {
   delete process.env.AFK_MAX_MINUTES;
   if (minutesEnv !== undefined) process.env.AFK_MAX_MINUTES = minutesEnv;
   if (env !== undefined) process.env.AFK_MAX_TICKETS = env;
-  return () => {
-    for (const [key, value] of Object.entries(saved)) {
+  return fn().finally(() => {
+    for (const [key, value] of Object.entries({ ...savedExtra, ...saved })) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
-  };
+  });
 }
 
 const rawEvent = (obj) => ({ type: "raw", line: JSON.stringify(obj), iteration: 1, timestamp: new Date() });
@@ -55,9 +66,8 @@ async function runQ(h, opts = {}) {
   if (opts.suiteGate && opts.suiteGate.captureArgv === undefined) {
     opts.suiteGate.captureArgv = ["node", "fake-capture.cjs"];
   }
-  const { gh, ghBin, run: rawRun, unreviewed = false, agent, sandbox, maxTickets, maxMinutes, now, sessionRetries, sleep, retryBackoffMs = 0, suiteGate = greenGate, shapeGate = greenShapeGate, deepGate = greenDeepGate, baselineGate = greenBaselineGate, probeGate = greenProbeGate, probeSandbox = greenProbeSandbox(), outC = collector(), errC = collector(), env, minutesEnv, humanOnlyEnv, humanOnly, hooks } = opts;
-  const restoreEnv = queueEnvScope(env, minutesEnv, humanOnlyEnv);
-  try {
+  const { gh, ghBin, run: rawRun, unreviewed = false, agent, sandbox, maxTickets, maxMinutes, now, sessionRetries, sleep, retryBackoffMs = 0, suiteGate = greenGate, shapeGate = greenShapeGate, deepGate = greenDeepGate, baselineGate = greenBaselineGate, probeGate = greenProbeGate, probeSandbox = greenProbeSandbox(), outC = collector(), errC = collector(), env, minutesEnv, humanOnlyEnv, humanOnly, hooks, envExtra } = opts;
+  const callQueue = async () => {
     const run = unreviewed ? rawRun : reviewing(rawRun);
     const r = await runQueue({
       repoRoot: h.dir,
@@ -84,9 +94,8 @@ async function runQ(h, opts = {}) {
       errOut: errC.stream,
     });
     return { r, out: outC.text(), err: errC.text() };
-  } finally {
-    restoreEnv();
-  }
+  };
+  return queueEnvScope({ env, minutesEnv, humanOnlyEnv, extra: envExtra }, callQueue);
 }
 
 const greenGate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["true"], captureArgv: ["node", "fake-capture.cjs"], timeoutSecs: 5 };

@@ -35,20 +35,18 @@ test("#260 token hygiene: the gh token rides only the spawned gh's env — never
   const h = fixture();
   try {
     const gh = fakeGh({ issues: [{ number: 260, title: "a" }] });
-    const savedToken = process.env.GH_TOKEN;
-    delete process.env.GH_TOKEN;
-    try {
-      const TOKEN = "sekret-afk-token";
-      const prompts = [];
-      const run = fakeRun(h, [() => h.commitStaging("#260: work")], prompts);
-      const { r, err } = await runQ(h, { gh, run, maxTickets: 1 });
-      assert.equal(r.exitCode, 0, err);
-      assert.ok(prompts.length > 0, "sessions were spawned");
-      assert.ok(prompts.every((p) => !p.includes(TOKEN)), "the token never appears in a prompt");
+    const TOKEN = "sekret-afk-token";
+    const prompts = [];
+    const session = fakeRun(h, [() => h.commitStaging("#260: work")], prompts);
+    const run = async (opts) => {
+      const result = await session(opts);
       assert.equal(process.env.GH_TOKEN, undefined, "the loop never writes the token back to process.env");
-    } finally {
-      if (savedToken !== undefined) process.env.GH_TOKEN = savedToken;
-    }
+      return result;
+    };
+    const { r, err } = await runQ(h, { gh, run, maxTickets: 1, envExtra: { GH_TOKEN: undefined } });
+    assert.equal(r.exitCode, 0, err);
+    assert.ok(prompts.length > 0, "sessions were spawned");
+    assert.ok(prompts.every((p) => !p.includes(TOKEN)), "the token never appears in a prompt");
     const src = queueSource();
     assert.match(src, /if \(ghToken\) env\.GH_TOKEN = ghToken;/, "makeGh injects the token into the spawned env object only");
     assert.doesNotMatch(src, /process\.env\.GH_TOKEN =/, "the module must never write the token into process.env");

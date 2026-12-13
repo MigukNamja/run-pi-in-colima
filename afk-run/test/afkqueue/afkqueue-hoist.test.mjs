@@ -52,7 +52,7 @@ async function faultyTwoTickets({ sessionRetries }) {
     const gh = fakeGh({ issues: TICKETS });
     const prompts = [];
     const run = fakeRun(h, [agentCommit(h)], prompts);
-    const { r, err } = await runQ(h, { gh, run, sessionRetries });
+    const { r, err } = await runQ(h, { gh, run, sessionRetries, envExtra: { AFK_SESSION_RETRIES: undefined } });
     return { prompts, closes: gh.closes.map((c) => c.number), summary: r.summary, err };
   } finally {
     restore();
@@ -88,20 +88,13 @@ test("#484 hoist: the landed-subjects git fact spawns once per invocation, not o
 });
 
 test("#1417 a transient git failure inside the session's own commit is what made the third pick, and pinning the retry count removes it", async () => {
-  const prevRetries = process.env.AFK_SESSION_RETRIES;
-  delete process.env.AFK_SESSION_RETRIES;
-  try {
-    const ambient = await faultyTwoTickets({ sessionRetries: undefined });
-    assert.equal(ambient.prompts.length, 3, `AFK_SESSION_RETRIES unset, so runQueue's own default retry count (2) re-picks the failed ticket — the third pick the contended run reported; a different default changes this count\n${ambient.err}`);
-    assert.match(ambient.err, /retrying the same ticket \(attempt 2 of 3\)/, "the retry line names the count the default gave");
-    assert.deepEqual(ambient.closes, [260, 261], "the run still lands and closes both tickets, so the miscount was the only symptom");
+  const ambient = await faultyTwoTickets({ sessionRetries: undefined });
+  assert.equal(ambient.prompts.length, 3, `AFK_SESSION_RETRIES unset, so runQueue's own default retry count (2) re-picks the failed ticket — the third pick the contended run reported; a different default changes this count\n${ambient.err}`);
+  assert.match(ambient.err, /retrying the same ticket \(attempt 2 of 3\)/, "the retry line names the count the default gave");
+  assert.deepEqual(ambient.closes, [260, 261], "the run still lands and closes both tickets, so the miscount was the only symptom");
 
-    const pinned = await faultyTwoTickets({ sessionRetries: 0 });
-    assert.equal(pinned.prompts.length, 2, "with the retry count pinned the pick count is a pure function of the fixture");
-    assert.equal(pinned.summary.failed, 1, "the fault is a failure, not a phantom pick");
-    assert.deepEqual(pinned.closes, [261], "the failed ticket stays open, so the run reports its cause instead of miscounting picks");
-  } finally {
-    if (prevRetries === undefined) delete process.env.AFK_SESSION_RETRIES;
-    else process.env.AFK_SESSION_RETRIES = prevRetries;
-  }
+  const pinned = await faultyTwoTickets({ sessionRetries: 0 });
+  assert.equal(pinned.prompts.length, 2, "with the retry count pinned the pick count is a pure function of the fixture");
+  assert.equal(pinned.summary.failed, 1, "the fault is a failure, not a phantom pick");
+  assert.deepEqual(pinned.closes, [261], "the failed ticket stays open, so the run reports its cause instead of miscounting picks");
 });

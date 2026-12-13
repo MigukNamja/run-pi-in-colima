@@ -67,14 +67,32 @@ export function collector() {
   return { stream: { write: (s) => chunks.push(s) }, text: () => chunks.join("") };
 }
 
-export async function runSync(h, opts = {}) {
-  const c = collector();
-  if (opts.suiteGate && opts.suiteGate.captureArgv === undefined) {
-    opts.suiteGate.captureArgv = ["node", "fake-capture.cjs"];
+function withEnv(extra, fn) {
+  const saved = {};
+  for (const key of Object.keys(extra)) saved[key] = process.env[key];
+  for (const [key, value] of Object.entries(extra)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
   }
-  const withBash = opts.suiteGate ? { ...opts, suiteGate: { bashVersion: "5.2.15", ...opts.suiteGate } } : opts;
-  const r = await endOfRunSync({ repoRoot: h.dir, shapeGate: greenShapeGate, out: c.stream, ...withBash });
-  return { r, stderr: c.text() };
+  return fn().finally(() => {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+}
+
+export async function runSync(h, opts = {}) {
+  const { env: envExtra = {}, ...rest } = opts;
+  return withEnv(envExtra, async () => {
+    const c = collector();
+    if (rest.suiteGate && rest.suiteGate.captureArgv === undefined) {
+      rest.suiteGate.captureArgv = ["node", "fake-capture.cjs"];
+    }
+    const withBash = rest.suiteGate ? { ...rest, suiteGate: { bashVersion: "5.2.15", ...rest.suiteGate } } : rest;
+    const r = await endOfRunSync({ repoRoot: h.dir, shapeGate: greenShapeGate, out: c.stream, ...withBash });
+    return { r, stderr: c.text() };
+  });
 }
 
 export function runSyncInChild(h, extraOpts = "") {
