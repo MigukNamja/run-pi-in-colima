@@ -7,7 +7,7 @@ import sys
 import tempfile
 import time
 
-from suiteprocs import become_subreaper, describe, direct_children, snapshot_procs
+from suiteprocs import adopted, become_subreaper, describe, direct_children, snapshot_procs
 
 MANIFEST_ENV = "SUITE_SUPERVISOR_MANIFEST"
 POLL_S = 0.05
@@ -119,7 +119,7 @@ class Watch:
 
     def sweep(self):
         snapshot_procs(self.memory, self.windows, self.mine)
-        for pid in direct_children() - {self.runner}:
+        for pid in adopted(self.runner):
             if describe(pid)[0] == "Z":
                 continue
             self.note(pid)
