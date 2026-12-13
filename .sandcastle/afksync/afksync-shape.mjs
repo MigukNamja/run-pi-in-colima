@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { git } from "./afksync-base.mjs";
@@ -11,6 +12,8 @@ export function defaultShapeGate() {
 }
 
 export function shapeRepair({ hostBranch, branch, timedOut, timeoutSecs, error }) {
+  assert(typeof hostBranch === "string", `shapeRepair tells the repair session what ${JSON.stringify(hostBranch)} the tree could not be shape-checked against, because nothing reached it`);
+  assert(typeof timedOut === "boolean" || timedOut === undefined, `shapeRepair was told timedOut=${JSON.stringify(timedOut)}; the bound that killed the gate and the refusal it produced are different repairs, and the boundary's step result is what says which happened`);
   const why = timedOut
     ? `the shape gate exceeded the hard ${timeoutSecs}s bound and was killed — no unratified tree lands; raise the bound only if repowise is legitimately slow, never to wave the gate.`
     : error
@@ -33,16 +36,23 @@ export function shapeMisconfigRefusal() {
 }
 
 export function shapeBaseOf({ root, branch, baseRef = "HEAD" }) {
+  assert(typeof branch === "string" && branch.length > 0, `shapeBaseOf merges ${JSON.stringify(branch)} against ${JSON.stringify(baseRef)} under ${JSON.stringify(root)} to fix the base the shape gate judges; without a base it would judge the wrong tree`);
   const mb = git(["merge-base", baseRef, branch], root);
+  assert(typeof mb.stdout === "string", `git answered a ${typeof mb.stdout} stdout to the merge-base of ${branch} and ${baseRef}; an empty base refuses the gate rather than guessing one`);
   if (mb.status !== 0) return null;
   return (mb.stdout || "").trim() || null;
 }
 
 export function shapeSkipLine(text) {
-  return skipLineOf(text, (l) => l.trimStart().startsWith("SKIP "));
+  assert(typeof text === "string", `shapeSkipLine reads the gate's ${typeof text} log looking for a SKIP line; the gate's own capture is what says whether it ran`);
+  const line = skipLineOf(text, (l) => l.trimStart().startsWith("SKIP "));
+  assert(line === null || text.split("\n").includes(line), `shapeSkipLine found ${JSON.stringify(line)} in the gate's log; the refusal quotes this exact line, and a line the capture does not carry would send the repair session after output that never happened`);
+  return line;
 }
 
 export function shapeSkipRefusal({ skipLine, captured }) {
+  assert(typeof skipLine === "string" && skipLine.trim().length > 0, `shapeSkipRefusal quotes the skip line ${JSON.stringify(skipLine)}: a gate that exited 0 having skipped ran nothing, and the repair session needs the line that says so`);
+  assert(typeof captured === "string", `shapeSkipRefusal carries the gate's ${typeof captured} capture as its mergeErr; the skip line is one line of it`);
   return {
     repair: `the shape gate exited 0 but its log carries a skip — a did-not-run outcome is a failure at a gate, never a pass (#543): the step must run --strict, where a missing tool refuses instead of skipping. The skip line:\n    ${skipLine.trim()}`,
     mergeErr: captured,
@@ -51,6 +61,8 @@ export function shapeSkipRefusal({ skipLine, captured }) {
 }
 
 export function shapeFailRefusal({ r, gate, hostBranch, branch, captured }) {
+  assert(Number.isInteger(r.status), `shapeFailRefusal records the gate's exit ${JSON.stringify(r.status)} on ${branch}; the shape gate runs --strict, where a missing tool fails rather than skips`);
+  assert(typeof gate.timeoutSecs === "number", `shapeFailRefusal reports the ${JSON.stringify(gate.timeoutSecs)}s bound the shape gate ran under on ${hostBranch}`);
   return {
     repair: shapeRepair({ hostBranch, branch, timedOut: r.timedOut, timeoutSecs: gate.timeoutSecs, error: r.status === -1 ? r.error : null }),
     mergeErr: captured,
@@ -59,6 +71,8 @@ export function shapeFailRefusal({ r, gate, hostBranch, branch, captured }) {
 }
 
 export function shapeGateVerdict({ r, tail, gate, hostBranch, branch }) {
+  assert(Number.isInteger(r.status), `shapeGateVerdict read exit ${JSON.stringify(r.status)} from the shape gate; anything but 0 is a refusal, and 0 with a skip is still one`);
+  assert(typeof tail === "string", `shapeGateVerdict scanned the gate's ${typeof tail} capture for a skip line`);
   if (r.status !== 0) return shapeFailRefusal({ r, gate, hostBranch, branch, captured: tail });
   const skipLine = shapeSkipLine(tail);
   if (!skipLine) return null;
@@ -66,6 +80,8 @@ export function shapeGateVerdict({ r, tail, gate, hostBranch, branch }) {
 }
 
 export async function runShapeGate({ root, branch, hostBranch, gate, baseRef = "HEAD" }) {
+  assert(Array.isArray(gate.argv), `runShapeGate ran the shape gate ${JSON.stringify(gate.argv)}; the gate table hands it the mirror command, and an empty argv is the misconfiguration it refuses on`);
+  assert(typeof root === "string" && root.length > 0, `runShapeGate shape-checks ${JSON.stringify(branch)} under ${JSON.stringify(root)}, writing its capture to tmp/ there`);
   if (!Array.isArray(gate.argv) || gate.argv.length === 0) return shapeMisconfigRefusal();
   const base = shapeBaseOf({ root, branch, baseRef });
   if (!base) return null;
