@@ -8,8 +8,8 @@ const base = (type, data) => ({
   load1: Number(loadavg()[0].toFixed(2)),
   ev: type,
   file: data.file ? relative(process.cwd(), data.file) : null,
-  name: data.name,
-  nesting: data.nesting,
+  name: (assert(typeof data.name === "string" && data.name !== "", `base stamps the record for ${JSON.stringify(type)} with the test name ${JSON.stringify(data.name)}, and the ndjson reader attributes each verdict by that name — a record without one names a pass or fail nothing`), data.name),
+  nesting: (assert(data.nesting === undefined || Number.isInteger(data.nesting), `base passes nesting ${JSON.stringify(data.nesting)} through to the record, and the reader groups a shard's lines by that level — a value that is not a whole level sorts the lines under a key no reader matches`), data.nesting),
 });
 
 const failure = (details) => {
