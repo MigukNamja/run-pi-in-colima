@@ -15,6 +15,8 @@ JOIN_BOUND_S = 30.0
 EXIT_REFUSED = 3
 EXIT_LEAKED = 4
 EXIT_CHECK_OFF = 5
+EXIT_ORPHANS = 6
+EXIT_ORPHANS_AND_FAILED = 8
 GONE = (FileNotFoundError, ProcessLookupError, PermissionError)
 
 
@@ -166,7 +168,6 @@ class Watch:
         self.ceiling = load_anon_ceiling()
         self.anonymous = 0
         self.fired = set()
-        self.violations = 0
 
     def tolerate(self, owner):
         if not owner:
@@ -182,8 +183,7 @@ class Watch:
         start, cmd, ppid = described(self.memory, pid)
         owner = owning_test(self.memory, pid) or sole_candidate(self.windows, start)
         known = self.tolerate(owner)
-        self.orphans[pid] = (start, cmd, known)
-        self.violations += 0 if known else 1
+        self.orphans[pid] = (start, cmd, known, owner)
         label = "KNOWN-ORPHAN (baseline, burn it down)" if known else "ORPHAN"
         seen = (f" test={owner}" if owner else "") + (f" cmd={cmd}" if cmd else "")
         sys.stderr.write(f"suite-supervisor: {label} pid={pid} start={start} parent={ppid}{seen} reparented to the supervisor\n")
@@ -268,14 +268,16 @@ def settle(watch, manifest):
     else:
         sys.stderr.write(f"suite-supervisor: no ECHILD within {JOIN_BOUND_S}s; nothing was deleted; leaked pids: {sorted(direct_children())}\n")
         code = code or EXIT_LEAKED
-    sys.stderr.write(f"suite-supervisor: {watch.anonymous} unattributed orphans, ceiling {watch.ceiling}\n")
+    leaks = [f"pid={pid} test={owner or '(unattributed)'} cmd={cmd or '(unknown)'}" for pid, (_start, cmd, known, owner) in watch.orphans.items() if not known]
+    sys.stderr.write(f"suite-supervisor: {watch.anonymous} unattributed orphans, ceiling {watch.ceiling}; a violation — an orphan over that ceiling or outside the baseline — fails the run\n")
     for entry in sorted(watch.baseline - watch.fired):
         sys.stderr.write(f"suite-supervisor: baseline entry {entry} produced no orphan this run\n")
-    if watch.violations:
-        code = code or 1
     if os.environ.get("SUITE_ORPHAN_CHECK") == "off":
         sys.stderr.write("suite-supervisor: orphan check DISABLED; a run that cannot see orphans is not green\n")
         code = code or EXIT_CHECK_OFF
+    if leaks:
+        code = EXIT_ORPHANS_AND_FAILED if code else EXIT_ORPHANS
+        sys.stderr.write(f"suite-supervisor: exit {code} — {'the tests passed' if code == EXIT_ORPHANS else 'the run was already not green'} and {'this process' if len(leaks) == 1 else 'these processes'} leaked: {'; '.join(leaks)}\n")
     return code
 
 
