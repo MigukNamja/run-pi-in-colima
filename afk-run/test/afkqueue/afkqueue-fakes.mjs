@@ -92,11 +92,17 @@ const GH_HANDLERS = {
   },
 };
 
+function handlerFor(args) {
+  if (args[0] === "issue") return GH_HANDLERS[`issue ${args[1]}`];
+  if (args[0] === "api") return GH_HANDLERS.api;
+  return GH_HANDLERS[args[0]];
+}
+
 function fakeGh({ issues = [], blocked = {}, blockers = {}, states = {}, failView = [], failClose = [], failCreate = false, failComment = [], failEdit = [], comments = [], children = [], subIssues = {}, parents = {}, failSearch = false, failSubIssues = false } = {}) {
   const t = { parents, children, subIssues, failSearch, failSubIssues, issues, blocked, blockers, states, failView, failClose, failCreate, failComment, failEdit, calls: [], closes: [], reopens: [], creates: [], comments: [...comments], edits: [] };
   const gh = async (args) => {
     t.calls.push(args);
-    const handle = GH_HANDLERS[args[0] === "issue" ? `${args[0]} ${args[1]}` : args[0]];
+    const handle = handlerFor(args);
     if (!handle) throw new Error(`fake gh: unexpected call ${args.join(" ")}`);
     return handle(args, t);
   };
