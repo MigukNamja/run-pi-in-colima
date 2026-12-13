@@ -1,12 +1,15 @@
+import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { startEmbedForward, startForwarder as realForwarder, startSystemOneForward } from "./cezarimage-forward.mjs";
 import { COCKPIT_ENTRY, COCKPIT_FLAGS, CezarImageError, EXPORT_ENV, HOSTED_MARKER_ENV, KEY_ENV_PATTERN, REFUSED_ENV } from "./cezarimage-shared.mjs";
 
 export function checkEnv({ env }) {
+  assert(typeof env === "object", `checkEnv reads ${typeof env}, and the cockpit only starts from the launcher's exported env object`);
   const offending = Object.keys(env).filter((k) => k !== EXPORT_ENV && (KEY_ENV_PATTERN.test(k) || REFUSED_ENV.includes(k)));
   if (offending.length) {
     throw new CezarImageError(`refusing key material in env: ${offending.join(", ")}`);
   }
+  assert(offending.every((k) => !KEY_ENV_PATTERN.test(k) && !REFUSED_ENV.includes(k)), `checkEnv kept ${JSON.stringify(offending)} despite the key-material filter, so a name the pattern or refusal list matches escaped the offending check`);
   if (!env[EXPORT_ENV]) {
     throw new CezarImageError(`${EXPORT_ENV} is not set: the cockpit starts only in read-only secrets mode, from the launcher's export`);
   }
@@ -14,6 +17,8 @@ export function checkEnv({ env }) {
 }
 
 export function startImageCockpit({ argv, env, launch = spawn, forward = realForwarder, embedForward = startEmbedForward, systemOneForward = startSystemOneForward }) {
+  assert(Array.isArray(argv), `startImageCockpit forwards ${typeof argv} to cockpit serve, and the entry hands it the process.argv slice build.sh collected`);
+  assert(typeof launch === "function", `startImageCockpit spawns ${typeof launch}, and the entry hands it child_process.spawn unless a test substitutes a fake`);
   checkEnv({ env });
   const { CEZ_REMOTE: _remote, ...rest } = env;
   const forwarding = forward();

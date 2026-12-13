@@ -1,4 +1,4 @@
-import assert from "node:assert";
+import assert from "node:assert/strict";
 import { appendFileSync, chmodSync, existsSync, renameSync, rmSync, statSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
@@ -37,12 +37,16 @@ export function createLogWriter({ path, maxBytes = DEFAULT_MAX_BYTES, keep = DEF
 }
 
 function validPort(port) {
+  assert(Number.isInteger(port), `validPort bounds the port ${JSON.stringify(port)}, and callers reach it through Number() of a request's port field, so a non-integer port would answer false to every check and read as a refusal instead of a caller bug`);
+  assert(port >= 0, `validPort admits the port ${JSON.stringify(port)} only as a TCP port number, and a negative port read past the bounds below would answer the wrong half of the range check`);
   return Number.isInteger(port) && port > 0 && port < 65536;
 }
 
 function splitTarget(target) {
+  assert(typeof target === "string", `splitTarget splits the CONNECT target of ${typeof target}, and the server hands it req.url, so a non-string would throw out of exec instead of answering the 400 below`);
   const m = /^\[?([^\]]+?)\]?:(\d+)$/.exec(target);
   if (!m) return null;
+  assert(m[1].length > 0, `splitTarget kept "${m[1]}" as the dialled host and it came out empty, and an empty host would dial the empty address and log a tunnel that never existed`);
   const port = Number(m[2]);
   if (!validPort(port)) return null;
   return { host: m[1], port };
@@ -57,12 +61,14 @@ function record(base, fields) {
 }
 
 function handleConnect(log, req, client, head) {
+  assert(typeof req.url === "string", `handleConnect tunnels to the CONNECT authority of ${typeof req.url}, and the server passes req.url, so a non-string would throw out of splitTarget before the 400 could answer`);
   const target = splitTarget(req.url);
   if (!target) {
     client.end("HTTP/1.1 400 Bad Request\r\n\r\n");
     return;
   }
   const stats = { bytesUp: head.length, bytesDown: 0, status: "ok" };
+  assert(typeof head.length === "number", `handleConnect tunnels ${typeof head.length} of buffered CONNECT head, and the server hands the pre-pipe bytes as a buffer whose length seeds the upstream counter`);
   const upstream = net.connect(target.port, target.host);
   let done = false;
   let ip = null;
@@ -97,12 +103,14 @@ function handleConnect(log, req, client, head) {
 }
 
 function splitAbsolute(req) {
+  assert(typeof req.url === "string", `splitAbsolute parses the absolute request target of ${typeof req.url}, and the server hands it req.url, so a non-string would throw out of URL instead of answering the 400 below`);
   let url;
   try {
     url = new URL(req.url);
   } catch {
     return null;
   }
+  assert(url.port === "" || !Number.isNaN(Number(url.port)), `splitAbsolute read the port field ${JSON.stringify(url.port)} out of the parsed URL, and a non-numeric port would make the Number() below NaN and pass no validPort check`);
   const port = Number(url.port || 80);
   if (url.hostname.length === 0 || !validPort(port)) return null;
   return { url, port };

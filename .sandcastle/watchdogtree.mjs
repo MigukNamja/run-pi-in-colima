@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DEFAULT_HZ, MAX_CMD_CHARS, MAX_ERRORS, MAX_FILES, MAX_PROCESSES, MAX_SCAN_ENTRIES, SKIP_DIRS, bounded, parseIo, parseStat, readCmdline, readCwd, readFdTargets, readUptime, statSafe } from "./watchdogproc.mjs";
@@ -11,6 +12,8 @@ function readText(path) {
 }
 
 function processOf(pid, dir, uptime, hz, errors) {
+  assert(Number.isFinite(hz) && hz > 0, `processOf divides each process's starttime and tick delta by ${hz}, and the sampler's command line only checks that hz is a number, so a zero or negative hz would turn every elapsed time into an infinity`);
+  assert(Array.isArray(errors), `processOf appends unreadable descriptor targets to ${typeof errors}, and readFdTargets pushes onto the one list sampleTree builds and caps`);
   let stat;
   try {
     stat = parseStat(readText(join(dir, "stat")));
@@ -34,6 +37,8 @@ function processOf(pid, dir, uptime, hz, errors) {
 }
 
 export function readProcesses({ procRoot, hz, errors }) {
+  assert(typeof procRoot === "string" && procRoot.length > 0, `readProcesses censes ${JSON.stringify(procRoot)} for process directories, and an empty proc root would list the sampler's own working directory and read its files as processes`);
+  assert(Array.isArray(errors), `readProcesses collects what it could not read into ${typeof errors}, and the sampler hands back that list as the errors field of its record`);
   const uptime = readUptime(procRoot);
   let pids;
   try {
@@ -51,12 +56,16 @@ export function readProcesses({ procRoot, hz, errors }) {
 }
 
 export function agentPids(processes) {
+  assert(Array.isArray(processes), `agentPids censes ${typeof processes} for the runner processes, and the sampler hands it the process list of its second read`);
+  assert(processes.every((p) => p?.cmd === undefined || typeof p.cmd === "string"), `agentPids matches ${JSON.stringify(processes.find((p) => typeof p?.cmd !== "string")?.cmd)} as a command line, and the matcher reads p.cmd directly, so a process without text would throw instead of being skipped`);
   return processes
     .filter((p) => p.state !== "Z" && /(^|[\s/])pi(?=\s|$)/.test(p.cmd) && p.cmd.includes("--mode json"))
     .map((p) => p.pid);
 }
 
 export function treeOf(processes, roots) {
+  assert(Array.isArray(processes), `treeOf walks ${typeof processes} to build the parent-child map, and the sampler hands it the process list of its second read`);
+  assert(Array.isArray(roots), `treeOf starts the descent from ${typeof roots}, which is spread into a queue, and a non-iterable root list would throw before a single descendant is seen`);
   const children = new Map();
   for (const p of processes) {
     if (!children.has(p.ppid)) children.set(p.ppid, []);
@@ -74,6 +83,8 @@ export function treeOf(processes, roots) {
 }
 
 function scannedEntry(dir, entry, lookbackMs, nowMs) {
+  assert(Number.isFinite(lookbackMs) && lookbackMs >= 0, `scannedEntry keeps a file whose age is within ${lookbackMs}ms of the sample, and the sampler's command line only checks that the lookback is a number, so a negative window would drop every file it walked`);
+  assert(nowMs >= lookbackMs, `scannedEntry compares the sample clock ${nowMs} against a lookback window of ${lookbackMs}ms, and a now inside the window would keep files modified before the clock started`);
   if (entry.isSymbolicLink()) return null;
   const full = join(dir, entry.name);
   if (entry.isDirectory()) return SKIP_DIRS.has(entry.name) ? null : { dir: full };
@@ -84,6 +95,8 @@ function scannedEntry(dir, entry, lookbackMs, nowMs) {
 }
 
 export function recentFilesInTree(path, lookbackMs, nowMs) {
+  assert(typeof path === "string" && path.length > 0, `recentFilesInTree walks ${JSON.stringify(path)}, and an empty path resolves to the sampler's working directory, which is the tree the walk exists to sample`);
+  assert(Number.isFinite(lookbackMs) && lookbackMs >= 0, `recentFilesInTree passes the ${lookbackMs}ms window down to every entry it scans, and a negative window would return no recent file however fresh the tree is`);
   const out = [];
   let entries = 0;
   const stack = [resolve(path)];
@@ -108,6 +121,8 @@ export function recentFilesInTree(path, lookbackMs, nowMs) {
 }
 
 export function activityBetween(first, second, hz = DEFAULT_HZ) {
+  assert(Array.isArray(first) && Array.isArray(second), `activityBetween diffs ${typeof first} against ${typeof second}, and it maps the earlier read into a table before walking the later one`);
+  assert(Number.isFinite(hz) && hz > 0, `activityBetween turns clock ticks into milliseconds by dividing by ${hz}, and a zero or negative hz would report every process as having burned an infinite amount of CPU`);
   const before = new Map(first.map((p) => [p.pid, p]));
   const rows = [];
   for (const p of second) {

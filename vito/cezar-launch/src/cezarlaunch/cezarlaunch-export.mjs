@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -19,6 +20,7 @@ export const EXPORT_SCRIPT = [
 ].join("\n");
 
 export function snapshotSecrets({ home = homedir(), readdir = readdirSync, readFile = (p) => readFileSync(p, "utf8") } = {}) {
+  assert(typeof home === "string", `snapshotSecrets reads the secrets of ${JSON.stringify(home)}, and every caller passes the home whose export the cockpit starts with`);
   const dir = join(home, ".cezar", "secrets");
   let names;
   try {
@@ -27,11 +29,14 @@ export function snapshotSecrets({ home = homedir(), readdir = readdirSync, readF
     if (err?.code === "ENOENT") return {};
     throw new CezarLaunchError(`cannot read ${dir}: refusing to start with a stale secrets export`);
   }
-  return Object.fromEntries(names.filter((n) => /^[A-Za-z0-9._-]+\.json$/.test(n)).sort().map((n) => [n, readFile(join(dir, n))]));
+  const files = Object.fromEntries(names.filter((n) => /^[A-Za-z0-9._-]+\.json$/.test(n)).sort().map((n) => [n, readFile(join(dir, n))]));
+  assert(Object.keys(files).every((n) => n.endsWith(".json")), `snapshotSecrets kept ${JSON.stringify(Object.keys(files))}, and only the .json secret files the export container writes belong in the payload`);
+  return files;
 }
 
 export function exportArgs({ tag, home = homedir() }) {
-  return [
+  assert(typeof tag === "string", `exportArgs runs the exporter out of the image ${JSON.stringify(tag)}, and the caller hands it the tag requireImage verified`);
+  const args = [
     "run", "--rm", "-i", "--network", "none",
     "--user", String(CONTAINER_UID),
     "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
@@ -40,10 +45,14 @@ export function exportArgs({ tag, home = homedir() }) {
     "-v", `${cockpitDir(home)}:${STATE_DIR}:rw`,
     "--entrypoint", "node", tag, "-e", EXPORT_SCRIPT,
   ];
+  assert(args.some((a, i) => i > 0 && args[i - 1] === "-v" && a.endsWith(`${STATE_DIR}:rw`)), `exportArgs assembled ${JSON.stringify(args)} without a writable mount at ${STATE_DIR}, and the exporter writes the snapshot into that directory`);
+  return args;
 }
 
 export function runExport({ docker, tag, home, readdir, readFile }) {
+  assert(typeof docker === "function", `runExport pushes the snapshot through ${typeof docker}, and the caller hands it the runner that starts the export container`);
   const input = JSON.stringify(snapshotSecrets({ home, readdir, readFile }));
+  assert(input.startsWith("{"), `runExport pipes ${JSON.stringify(input.slice(0, 1))} into the exporter, and the script inside reads a JSON object of secret files off its stdin`);
   try {
     docker(exportArgs({ tag, home }), { input });
   } catch (err) {

@@ -23,7 +23,11 @@ assert.equal(SNAPSHOT_GLOBAL, "__sandcastleClipboardSnapshot", "the global the p
 // ---------------------------------------------------------------------------
 // 1. Parser matrix (A1)
 // ---------------------------------------------------------------------------
-const parse = (name, text, expected) => assert.deepEqual(extractFencedBlocks(text), expected, `parser: ${name}`);
+const parse = (name, text, expected) => {
+	assert(typeof text === "string", `the parser case ${JSON.stringify(name)} handed ${JSON.stringify(text)} to extractFencedBlocks, and it scans that text for fenced regions — a non-string yields no blocks and the case passes against an empty expectation regardless of the parser`);
+	assert(Array.isArray(expected), `the parser case ${JSON.stringify(name)} expected ${JSON.stringify(expected)}, and the comparison is a deepEqual against the array of blocks the parser returns — a non-array expectation compares against a shape the parser never produces`);
+	assert.deepEqual(extractFencedBlocks(text), expected, `parser: ${name}`);
+};
 
 parse("backtick basic", "```js\nlet a = 1;\n```", ["let a = 1;"]);
 parse("tilde fence", "~~~\ncode\n~~~", ["code"]);
@@ -54,10 +58,13 @@ const clipboard = globalThis.__COPYCODE_CLIPBOARD__;
 // effects at load (docs/extensions.md factory contract).
 const touched = [];
 const registered = { registerCommand: [], registerShortcut: [], on: [] };
+const PI_MEMBERS = new Set(["registerCommand", "registerShortcut", "on"]);
 const pi = new Proxy(
 	{},
 	{
 		get(_t, prop) {
+			assert(typeof prop === "string", `the pi proxy was asked for ${JSON.stringify(prop)}, and the factory's registrations are compared as the list of names it read off pi — a non-string is recorded as its own text and that comparison fails against a name the factory never asked for`);
+			assert(PI_MEMBERS.has(prop), `the factory reached for ${JSON.stringify(prop)} on the pi runtime, and the extension is allowed to register through the command, the shortcut and the two snapshot hooks only — a fourth call is a hook the factory contract does not promise, and the run would depend on an api no version guarantees`);
 			touched.push(String(prop));
 			return (...args) => {
 				(registered[prop] ??= []).push(args);
@@ -78,7 +85,11 @@ const [shortcutKey, shortcutOpts] = registered.registerShortcut[0];
 assert.equal(shortcutKey, "alt+c", "the shortcut key is the free alt+c");
 assert.match(shortcutOpts.description, /verbatim/, "the shortcut description says verbatim");
 
-const msg = (role, text) => ({ type: "message", message: { role, content: [{ type: "text", text }] } });
+const msg = (role, text) => {
+	assert(typeof role === "string", `the session entry built for role ${JSON.stringify(role)} carries that value in its message, and the handler walks the branch looking for assistant turns — an entry whose role is not a string is skipped and the command reports a session with no blocks`);
+	assert(typeof text === "string", `the session entry built for role ${JSON.stringify(role)} carries ${JSON.stringify(text)} as its text block, and the parser reads that text for fenced regions — a non-string yields no blocks and every case built on it compares against an empty branch`);
+	return { type: "message", message: { role, content: [{ type: "text", text }] } };
+};
 let entries = [];
 let notes = [];
 
@@ -88,6 +99,8 @@ const ctx = {
 };
 
 async function run(args, branch) {
+	assert(typeof args === "string", `the handler ran with the argument ${JSON.stringify(args)}, and it reads that string as the N-newest block to copy — a non-string is read as a block number that never parses and the run copies a different block than the case names`);
+	assert(Array.isArray(branch), `the handler ran over the branch ${JSON.stringify(branch)}, and it reads that list for assistant messages — anything else throws inside the handler, which the case reads as a refusal rather than as the copy it is checking`);
 	entries = branch;
 	notes = [];
 	clipboard.copies = [];
@@ -95,7 +108,12 @@ async function run(args, branch) {
 	return { notes, copies: [...clipboard.copies] };
 }
 
-const assistantWith = (text) => msg("assistant", text);
+const assistantWith = (text) => {
+	assert(typeof text === "string", `the case built an assistant turn out of ${JSON.stringify(text)}, and the parser reads that turn's text for fenced blocks — a non-string yields no blocks and the case compares against a session that has none`);
+	const entry = msg("assistant", text);
+	assert(entry.type === "message" && entry.message.role === "assistant", `the case built ${JSON.stringify(entry.type)} carrying role ${JSON.stringify(entry.message.role)}, and the handler collects only assistant message entries — a turn of another shape is skipped and the command reports no blocks in a session that has them`);
+	return entry;
+};
 
 let r = await run("", [msg("user", "give me a command"), assistantWith("```bash\necho one\n```"), assistantWith("```bash\necho two\n```")]);
 assert.equal(r.copies.length, 1, "exactly one clipboard write");
@@ -170,6 +188,7 @@ assert.equal(clipboard.copies[0], "echo two", "alt+c copies the newest block ver
 assert.equal(notes[0][0], "info", "alt+c reports success as info");
 
 const blocksNewestFirst = (branch) => {
+	assert(Array.isArray(branch), `blocksNewestFirst walked ${JSON.stringify(branch)} from the newest turn backwards, and it indexes that list — anything else throws inside the selection matcher rather than reporting that the session holds no blocks`);
 	const out = [];
 	for (let i = branch.length - 1; i >= 0; i--) {
 		const text = (branch[i].message?.content ?? [])
@@ -178,9 +197,14 @@ const blocksNewestFirst = (branch) => {
 			.join("\n");
 		out.push(...extractFencedBlocks(text).reverse());
 	}
+	assert(out.every((b) => typeof b === "string"), `blocksNewestFirst collected ${JSON.stringify(out.length)} block(s) out of ${JSON.stringify(branch.length)} turn(s), and the matcher compares the selection against each of them — a non-string entry never matches and the case reports no rewrite for a block the session holds`);
 	return out;
 };
-const snap = (selection, branch) => snapSelectionToSource(selection, blocksNewestFirst(branch));
+const snap = (selection, branch) => {
+	assert(typeof selection === "string", `the matcher was handed ${JSON.stringify(selection)} as what the human selected, and it compares that text against the session's blocks — a non-string matches nothing and the case passes on a rewrite that was never attempted`);
+	assert(Array.isArray(blocksNewestFirst(branch)), `the matcher was handed ${JSON.stringify(branch)} as the session to match against, and blocksNewestFirst reads that list — anything else throws inside the matcher rather than answering that no block matches`);
+	return snapSelectionToSource(selection, blocksNewestFirst(branch));
+};
 for (const [, handler] of registered.on) await handler({}, ctx);
 
 const block = "printf '%s\\n' alpha";

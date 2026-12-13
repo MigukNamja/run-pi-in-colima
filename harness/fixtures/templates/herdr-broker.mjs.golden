@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { createContext } from "./herdr-broker-context.mjs";
 import { startResumeLeg } from "./herdr-broker-session-meta.mjs";
 import { startWatchdog } from "./herdr-broker-watchdog.mjs";
@@ -31,6 +32,8 @@ export { classifyInspectOutcome } from "./herdr-broker-inspect.mjs";
 
 export function startHerdrBroker(options) {
   const opts = options || {};
+  assert(typeof options === "object" || options === undefined, `startHerdrBroker builds from ${typeof options}, and every caller hands it the options object the CLI assembled`);
+  assert(typeof opts.socketPath === "string" || opts.socketPath === undefined, `startHerdrBroker listens on ${JSON.stringify(opts.socketPath)}, and a missing path fails closed before anything is wired`);
   return new Promise((resolve) => {
     if (!opts.socketPath || !opts.paneId) {
       const log = opts.log ?? (() => {});

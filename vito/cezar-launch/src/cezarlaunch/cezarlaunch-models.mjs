@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import * as nodeFs from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
@@ -14,13 +15,23 @@ export const STAGED_DIRS = [...EXTENSION_DIRS.map((d) => join("extensions", d)),
 const ADVISOR_KEYS = ["advisor", "executor", "advisorFallbackModel"];
 const LEVEL_TAIL = /:(off|minimal|low|medium|high|xhigh|max)$/;
 
-export const bashRun = (args) => spawnSync("/bin/bash", args, { encoding: "utf8" });
+export const bashRun = (args) => {
+  assert(Array.isArray(args), `bashRun runs ${JSON.stringify(args)} under /bin/bash, and every caller hands it the argument list it built for that script`);
+  const r = spawnSync("/bin/bash", args, { encoding: "utf8" });
+  assert(typeof r.status === "number", `bashRun got the status ${JSON.stringify(r.status)} back, and stageAll refuses the render on any exit that is not zero`);
+  return r;
+};
 
 export function providerHost(provider) {
-  try { return new URL(provider.baseUrl).hostname; } catch { return null; }
+  assert(provider === undefined || typeof provider === "object", `providerHost reads the baseUrl out of ${typeof provider}, and requireGrantedHosts hands it one provider object out of models.json`);
+  const baseUrl = provider?.baseUrl;
+  assert(baseUrl === undefined || typeof baseUrl === "string", `providerHost was given the base url ${JSON.stringify(baseUrl)}, and a url that is not text would be reported as no host at all`);
+  try { return new URL(baseUrl).hostname; } catch { return null; }
 }
 
 export function requireGrantedHosts({ providers, grants }) {
+  assert(typeof providers === "object", `requireGrantedHosts checks ${Object.keys(providers ?? {}).length} providers against the grants, and the caller hands it the rendered models.json`);
+  assert(Array.isArray(grants), `requireGrantedHosts collects the hosts out of ${JSON.stringify(grants)}, and stageAll hands it the grants the CLI resolved`);
   const bound = new Set(grants.flatMap((g) => g.hosts ?? []));
   for (const [name, p] of Object.entries(providers)) {
     const host = providerHost(p);
@@ -31,13 +42,17 @@ export function requireGrantedHosts({ providers, grants }) {
 }
 
 function offersModel(providers, bare) {
+  assert(typeof bare === "string", `offersModel looks for ${JSON.stringify(bare)} among the providers, and requireAdvisorModels strips the reasoning level off the advisor's reference first`);
   const slash = bare.indexOf("/");
   if (slash < 0) return false;
   const models = providers[bare.slice(0, slash)]?.models ?? [];
+  assert(Array.isArray(models), `offersModel looked for ${JSON.stringify(bare.slice(slash + 1))} among ${JSON.stringify(models)}, and a provider whose models is not a list would be reported as not offering the advisor's model`);
   return models.some((m) => m.id === bare.slice(slash + 1));
 }
 
 export function requireAdvisorModels({ advisor, providers }) {
+  assert(typeof providers === "object", `requireAdvisorModels checks the advisor's references against ${typeof providers}, and stageAll hands it the providers the render produced`);
+  assert(typeof advisor === "object", `requireAdvisorModels reads ${typeof advisor} for its advisor fields, and stageAll hands it the advisor.json it found beside models.json`);
   for (const field of ADVISOR_KEYS) {
     const ref = advisor[field];
     if (typeof ref !== "string" || ref === "") continue;
@@ -49,10 +64,14 @@ export function requireAdvisorModels({ advisor, providers }) {
 }
 
 function readJson(fs, file, label) {
+  assert(typeof file === "string", `readJson reads ${JSON.stringify(file)}, and stageAll hands it a path inside the source or the staging directory`);
+  assert(typeof label === "string", `readJson reports ${typeof label} when it cannot be parsed, and stageAll names the file in the error the user reads`);
   try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch (err) { throw new CezarLaunchError(`cannot read ${label} (${file}): ${err.message}`); }
 }
 
 function stageAll({ fs, run, vitoRoot, srcDir, stage, grants }) {
+  assert(typeof run === "function", `stageAll renders through ${typeof run}, and renderPiAgent hands it the runner that starts the render script`);
+  assert(Array.isArray(grants), `stageAll checks the rendered providers against ${JSON.stringify(grants)}, and renderPiAgent hands it the grants the CLI resolved`);
   const res = run([join(vitoRoot, ...RENDER_SCRIPT), join(srcDir, "models.json"), join(stage, "models.json"), PLACEHOLDER]);
   if (res.status !== 0) throw new CezarLaunchError(`models.json render refused (exit ${res.status}):\n${String(res.stderr ?? "").trim()}`);
   const { providers } = readJson(fs, join(stage, "models.json"), "rendered models.json");
@@ -75,6 +94,9 @@ function stageAll({ fs, run, vitoRoot, srcDir, stage, grants }) {
 }
 
 export function renderPiAgent({ home, vitoRoot, grants = [], web = false, fs = nodeFs, run = bashRun, notice = () => {} }) {
+  assert(Array.isArray(grants), `renderPiAgent stages the pi agent for ${JSON.stringify(grants)}, and the CLI hands it the grants it collected from --grant`);
+  assert(typeof run === "function", `renderPiAgent renders models.json through ${typeof run}, and the caller hands it the runner that starts the render script`);
+  assert(typeof notice === "function", `renderPiAgent reports ${typeof notice} when there is no models.json to render, and the CLI hands it the writer that puts the note on stderr`);
   const srcDir = join(home, ".pi", "agent");
   const cockpit = join(home, ".cezar", "cockpit");
   const dest = join(cockpit, "pi-agent");

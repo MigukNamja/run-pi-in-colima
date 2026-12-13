@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseBaselineOutput } from "./afkq-baselineparse.mjs";
@@ -6,15 +7,21 @@ import { PROBE_ARTIFACT, PROBE_RECORD } from "./afkq-constants.mjs";
 export const PROBE_RED_TAG = "afk:probe-red";
 
 export function imageGapSteps(record) {
+  assert(typeof record === "object", `imageGapSteps reads the container probe's record as ${typeof record} to tell an image gap from a suite failure`);
+  assert(typeof record.differential === "object" || record.differential === undefined, `imageGapSteps compares the ${typeof record.differential} the probe ran between host and container`);
   const containerOnly = new Set((record?.differential ?? []).filter((d) => d.bucket === "container-only").map((d) => d.step));
   return (record?.failing ?? []).filter((f) => f.outcome === "capability" && containerOnly.has(f.step));
 }
 
 export function probeRedFailingSteps(record) {
+  assert(typeof record === "object", `probeRedFailingSteps names the steps the container probe's record as ${typeof record} failed`);
+  assert(typeof record.failing === "object" || record.failing === undefined, `probeRedFailingSteps reads the ${typeof record.failing} set the probe parsed out of the container's run`);
   return (record?.failing ?? []).map((f) => f.step);
 }
 
 export function probeRedTests(root, record) {
+  assert(typeof root === "string", `probeRedTests reads the probe's captured log under ${JSON.stringify(root)}`);
+  assert(typeof record === "object", `probeRedTests reads the last of the ${typeof record.logs} captures the probe kept`);
   const log = Array.isArray(record?.logs) ? record.logs.at(-1) ?? null : null;
   if (!log) return [];
   try {
@@ -25,6 +32,8 @@ export function probeRedTests(root, record) {
 }
 
 export function probeRedEvidence(root, record, humanOnly = true) {
+  assert(typeof root === "string", `probeRedEvidence gathers the container probe's red evidence under ${JSON.stringify(root)}`);
+  assert(typeof record === "object", `probeRedEvidence turns the probe's record as ${typeof record} into the lines the repair issue carries`);
   const steps = probeRedFailingSteps(record);
   const lines = [`- failing steps: ${steps.join(", ") || "suite"}`];
   for (const d of (record?.differential ?? []).filter((x) => steps.includes(x.step))) {
@@ -44,11 +53,15 @@ export function probeRedEvidence(root, record, humanOnly = true) {
 }
 
 export function probeRedTitle(record) {
+  assert(typeof record === "object", `probeRedTitle names the container probe's red after the ${typeof record} it came back as`);
+  assert(typeof record.failing === "object" || record.failing === undefined, `probeRedTitle reads the ${typeof record.failing} the probe failed on`);
   const step = probeRedFailingSteps(record)[0];
   return step ? `AFK container probe is red — ${step}` : "AFK container probe is red";
 }
 
 export function probeRedIssueBody({ sha, record, evidence }) {
+  assert(Array.isArray(evidence), `probeRedIssueBody puts the ${typeof evidence} lines the launcher gathered into the repair issue's body`);
+  assert(typeof sha === "string", `probeRedIssueBody attributes the container's red to ${JSON.stringify(String(sha).slice(0, 12))}, the tree it ran on`);
   const baseline = record.baseline;
   return [
     `<!-- ${PROBE_RED_TAG} -->`,
@@ -64,6 +77,8 @@ export function probeRedIssueBody({ sha, record, evidence }) {
 }
 
 export function probeRedRefusalComment({ sync, probe }) {
+  assert(typeof probe === "object", `probeRedRefusalComment quotes the ${typeof probe} the probe came back as, which is what the issue's reader checks`);
+  assert(typeof sync.kind === "string" || sync.kind === undefined, `probeRedRefusalComment names the boundary's ${JSON.stringify(sync.kind)} refusal, or says the session committed nothing`);
   const refused = sync.outcome === "refused";
   const head = refused
     ? `The probe-red repair did not go green: the boundary refused (${sync.kind ?? "unknown"}) — nothing was published and main is untouched.`
@@ -81,6 +96,8 @@ export function probeRedRefusalComment({ sync, probe }) {
 const IMAGE_GAP_PARAGRAPH = "An `image gap` line above means a tool the container lacks and the host has: the repair is an edit to the image definition (`bin/lib/slice/tpl/Dockerfile.afk.tpl` and the install set it bakes), which this run lets you edit. Keep the edit minimal and pinned like its neighbours, keep the image smoke battery, the pin tests and the golden fixtures green (update a golden only to the exact bytes your edit renders), and never edit the tree to hide a tool the image should carry.";
 
 export function buildProbeRedRepairPrompt({ issueNumber, evidence = [], recentCommits = [], humanOnly = true } = {}) {
+  assert(Array.isArray(evidence), `buildProbeRedRepairPrompt puts the ${typeof evidence} lines of container evidence into the repair session's prompt`);
+  assert(Array.isArray(recentCommits), `buildProbeRedRepairPrompt lists the ${typeof recentCommits} commits the boundary stranded, so the repair does not redo them`);
   const n = issueNumber ?? "?";
   const log = recentCommits.length
     ? recentCommits.map((c) => `- ${c.short} ${c.subject}`).join("\n")

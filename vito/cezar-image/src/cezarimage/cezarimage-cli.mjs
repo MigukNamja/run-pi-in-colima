@@ -1,14 +1,19 @@
+import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { buildImage } from "./cezarimage-build.mjs";
 import { CezarImageError } from "./cezarimage-shared.mjs";
 
 function sh(cmd, args) {
+  assert(typeof cmd === "string", `sh runs ${typeof cmd}, and every caller shells git or the archive pipeline by name`);
+  assert(Array.isArray(args), `sh runs ${typeof args} as argv, and the callers assemble it from a fixed command plus the tree and sha`);
   const r = spawnSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
   if (r.status !== 0) throw new CezarImageError(`${cmd} ${args[0]} failed (${r.status})`);
   return r.stdout;
 }
 
 function dockerBuild(args) {
+  assert(Array.isArray(args), `dockerBuild runs ${typeof args} as its docker argv, and buildArgs assembles that array`);
+  assert(args.includes("--tag"), `dockerBuild builds ${JSON.stringify(args)}, and every caller passes buildArgs output whose --tag names the image the failure message quotes`);
   const tag = args[args.indexOf("--tag") + 1];
   const r = spawnSync("docker", args, { stdio: "inherit" });
   if (r.status === 0) return;
@@ -17,7 +22,9 @@ function dockerBuild(args) {
 }
 
 function main(argv) {
+  assert(Array.isArray(argv), `main reads ${typeof argv} as argv, and the entry hands it process.argv.slice(2)`);
   const [sha, tree, tag] = argv;
+  assert(sha === undefined || typeof sha === "string", `main received argv slot ${JSON.stringify(sha)}, and the usage check only fires for a missing sha or tree, never a non-string one`);
   if (!sha || !tree) {
     process.stderr.write("usage: build.sh <cezar-fork-sha> <cezar-fork-tree> [tag]\n");
     return 2;

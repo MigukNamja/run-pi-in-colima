@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { defaultDeepGate, gateStagingFromEnv } from "./afksync.mjs";
@@ -84,6 +85,7 @@ export async function runQueue({
   out = process.stdout,
   errOut = process.stderr,
 } = {}) {
+  assert(typeof errOut?.write === "function", `runQueue reports the stop file and every boundary to ${typeof errOut?.write}, and the launcher prints nothing but what this sink is handed`);
   const root = resolve(repoRoot);
   if (stopFilePresent(root)) {
     errOut.write(`AFK run refused: ${STOP_FILE} exists — remove it (rm ${STOP_FILE}) to start\n`);
@@ -95,13 +97,17 @@ export async function runQueue({
   const lockOn = humanOnlyMode({ humanOnly, errOut });
   errOut.write(`AFK queue: ${humanOnlyLine(lockOn)}\n`);
   const state = loopState(now());
+  assert(Number.isFinite(state.startedAt), `runQueue ages the night off ${JSON.stringify(state.startedAt)}, and the outbox records and the nightly report both compute elapsed time from that instant`);
   installExitFlush({ state, errOut });
   mkdirSync(outboxDir, { recursive: true });
   const night = nightState({ startedAt: state.startedAt, minutesValue: minutes.value, humanOnly: lockOn });
   let exitTurn = null;
   const runAbsorb = () => (exitTurn ? runAction({ action: { mode: "absorb", pick: null, repairBug: null }, state, summary, turn: exitTurn, now }) : Promise.reject(new Error("the session turn was not built")));
-  const stop = (stopReason, exitCode, stopKind = null) =>
-    exitFunnel({ stopReason, exitCode, stopKind, gh: ghFn, root, state, summary, out, errOut, night, now, syncArgs, runAbsorb });
+  const stop = (stopReason, exitCode, stopKind = null) => {
+    assert(Number.isInteger(exitCode), `stop ends the night on exit code ${JSON.stringify(exitCode)}, and the launcher hands it straight to process.exit, where a non-integer reads as success`);
+    assert(Number.isInteger(summary.landed) && Number.isInteger(summary.failed), `stop reports ${summary.landed} landed and ${summary.failed} failed, and the exit funnel writes those counts into the night's outbox record`);
+    return exitFunnel({ stopReason, exitCode, stopKind, gh: ghFn, root, state, summary, out, errOut, night, now, syncArgs, runAbsorb });
+  };
   const deepDefaults = defaultDeepGate(process.env);
   const deepMinTickets = deepMinTicketsOf(deepGate, deepDefaults);
   const onLanded = landingRecorder({ root, ghFn, state, out, errOut, night, deepMinTickets });

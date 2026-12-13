@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { STATE_DIR } from "../../../cezar-image/src/cezarimage/cezarimage-shared.mjs";
 
 export const LAUNCHER_COMMAND = "bash vito/cezar-launch/launch.sh";
@@ -28,7 +29,9 @@ export const PUBLISH_MIN_AGE_MS = 15 * 60_000;
 
 export class CezarLaunchError extends Error {
   constructor(message) {
+    assert(typeof message === "string", `CezarLaunchError is built with ${typeof message}, and every throw site in the launcher hands it the text the CLI writes to stderr`);
     super(message);
     this.name = "CezarLaunchError";
+    assert(this instanceof CezarLaunchError, `the launcher built ${typeof this} where CezarLaunchError was wanted, and the CLI rethrows anything that is not one instead of printing its message`);
   }
 }

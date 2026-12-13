@@ -24,15 +24,19 @@ def build_parser():
     parser.add_argument("--rebaseline", action="store_true")
     parser.add_argument("--reset", action="store_true")
     parser.add_argument("--grew-because", default=None, metavar="WHY")
+    assert BASELINE_NAME in parser.format_help(), f"prefixscan reads {BASELINE_NAME} by default and its --baseline help sends the human to {parser.format_help()!r}, which must name that file rather than a baseline nothing reads"
+    assert parser.get_default("check") is False, f"a plain prefixscan run reports and never fails, and --check defaults to {parser.get_default('check')!r} here, so a run launched with no flags would exit 1 against a gate that asked only for a report"
     return parser
 
 
 def report_run(root, items, entries, path, args):
+    assert isinstance(items, list), f"report_run renders the {type(items).__name__} scan_tree found under {root} and only a list carries one violation per prefix"
     if entries is None and items:
         die(f"{path}: the baseline is missing while {len(items)} prefixes violate — create it with --rebaseline --reset --grew-because \"<why>\"")
     held, derived = set(entries or []), derived_copies(root, items)
     views = [view(item, held, derived) for item in items]
     problems = judge(root, items, entries, path)
+    assert len(views) == len(items), f"the {len(items)} violating prefixes scan_tree found render {len(views)} rows, so no prefix is dropped or doubled between the scan and the table"
     print(render(views, problems, args.json))
     return 1 if problems and args.check else 0
 
@@ -45,11 +49,15 @@ def main():
     path = Path(args.baseline) if args.baseline else root / BASELINE_NAME
     items = scan_tree(root)
     if args.fix is not None:
-        sys.exit(run_fix(root, items, args.fix, path, args.json))
+        fix_code = run_fix(root, items, args.fix, path, args.json)
+        assert fix_code in (0, 2), f"--fix over {args.fix} under {root} exited {fix_code}, and only 0 applied or 2 refused is a code prefixscan hands back"
+        sys.exit(fix_code)
     entries = load_entries(path)
     if args.rebaseline:
         sys.exit(rebaseline(path, entries, items, args))
-    sys.exit(report_run(root, items, entries, path, args))
+    verdict = report_run(root, items, entries, path, args)
+    assert verdict in (0, 1), f"the prefixscan run over {root} returned {verdict}, and only 0 clean or 1 a violation outside the baseline is a code the gate reads"
+    sys.exit(verdict)
 
 
 if __name__ == "__main__":

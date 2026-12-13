@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+
 export const IMAGE_NAME = "vito-cezar";
 
 export const SHA_LABEL = "runpi.cezar-image.sha";
@@ -32,7 +34,9 @@ export const KEY_ENV_PATTERN = /KEY|TOKEN|SECRET|PASSWORD/i;
 export class CezarImageError extends Error {
   constructor(message) {
     super(message);
+    assert(typeof message === "string", `CezarImageError carries ${typeof message} as its message, and every throw site names its refusal in words the CLI prints verbatim`);
     this.name = "CezarImageError";
+    assert(this.name === "CezarImageError", `the error names itself ${this.name}, and the entry's catch prints CezarImageError messages while rethrowing anything else by class`);
   }
 }
 

@@ -1,17 +1,14 @@
 #!/usr/bin/env node
+import assert from "node:assert/strict";
 import { readdirSync, readFileSync, writeFileSync, existsSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { captureGaps, entryAbs, sourceText, unattributed } from "./capturedefect.mjs";
+import { lineHits } from "./coveragelines.mjs";
+import { argValue } from "./argvvalue.mjs";
 
 const DUMP_ALIAS = "/home/agent/workspace";
-
-function argValue(args, flag) {
-  const i = args.indexOf(flag);
-  if (i < 0 || i + 1 >= args.length) return null;
-  return args[i + 1];
-}
 
 const V8_DIR = argValue(process.argv.slice(2), "--v8"), OUT_DIR = argValue(process.argv.slice(2), "--out");
 const ROOT = resolve(argValue(process.argv.slice(2), "--root") || resolve(import.meta.dirname, "..", ".."));
@@ -26,14 +23,17 @@ const EXCLUDED_SEGMENTS = new Set(["node_modules", "test", "harness", "fixtures"
 const EXCLUDED_PREFIXES = ["guards/", "payload/"];
 const MEASURED_SKIP_DIRS = new Set(["node_modules", "test", "front-end", "coverage"]);
 
-function excludedRel(rel) {
+const excludedRel = (rel) => {
+  assert(typeof rel === "string", `excludedRel decided whether ${JSON.stringify(rel)} sits inside the measured tree, and it splits that value on slashes and prefix-matches it — anything else is kept and the report carries a file that is not this repository's`);
+  assert(EXCLUDED_PREFIXES.every((p) => p.endsWith("/")), `excludedRel treats everything under ${JSON.stringify(EXCLUDED_PREFIXES)} as outside the measured tree, and a prefix that does not end in a separator also excludes files whose name merely begins with it — measured code disappears from the report and its zero coverage is never reported`);
   if (EXCLUDED_PREFIXES.some((p) => rel === p || rel.startsWith(p))) return true;
   const segs = rel.split("/");
   if (segs.some((s) => EXCLUDED_SEGMENTS.has(s))) return true;
   return false;
-}
+};
 
 function listMeasured(dir) {
+  assert(dir?.length > 0, `listMeasured read the directory ${JSON.stringify(dir)} for measured sources, and an empty value reads the process working directory — the measured set then depends on where the tool was launched from`);
   const files = [], dirs = [];
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const name = e.name;
@@ -42,10 +42,14 @@ function listMeasured(dir) {
     if (e.isDirectory() && !MEASURED_SKIP_DIRS.has(name)) dirs.push(p);
     else if (e.isFile() && name.endsWith(MEASURED_EXT)) files.push(p);
   }
-  return { files, dirs };
+  const found = { files, dirs };
+  assert(found.files.every((f) => f.endsWith(MEASURED_EXT)), `listMeasured collected ${JSON.stringify(found.files.length)} file(s) and ${JSON.stringify(found.dirs.length)} director(ies) under ${JSON.stringify(dir)}, and only ${JSON.stringify(MEASURED_EXT)} sources are measured — a differently named entry reaches the hash map and the report counts a file the tree does not measure`);
+  return found;
 }
 
 function walkMeasuredFiles(root, out) {
+  assert(root?.length > 0, `walkMeasuredFiles walked ${JSON.stringify(root)} for measured sources, and an empty value walks the process working directory and collects every source under the launch directory`);
+  assert(Array.isArray(out), `walkMeasuredFiles collected into ${JSON.stringify(out)}, and it appends each directory's files to that list — anything else throws on the first entry and the caller reads an empty measured set rather than a bad accumulator`);
   const stack = [root];
   while (stack.length > 0) {
     const { files, dirs } = listMeasured(stack.pop());
@@ -60,6 +64,8 @@ function remapCandidates() {
     const abs = resolve(ROOT, top);
     if (existsSync(abs)) walkMeasuredFiles(abs, out);
   }
+  assert(out.every((p) => p === ROOT || p.startsWith(ROOT + sep)), `remapCandidates collected ${JSON.stringify(out.length)} measured source(s) against the tree root ${JSON.stringify(ROOT)}, and every one of them is made relative to that root for the report's filename — an entry outside it cannot be made relative and lands in the report under a path no reader can open`);
+  assert(out.every((p) => !p.includes(`${sep}node_modules${sep}`)), `remapCandidates collected ${JSON.stringify(out.length)} measured source(s), and dependency trees are skipped on the way down — a node_modules file in the set makes the report count installed packages as this repository's code and reports their coverage as a defect`);
   return out;
 }
 
@@ -77,7 +83,9 @@ candidates
   });
 
 function remapTracked(absPath) {
+  assert(absPath?.length > 0, `remapTracked matched ${JSON.stringify(absPath)} against the tree it was tracked from, and the relative path it derives is the report's filename — an empty value resolves to the tree root and the record is written against a directory`);
   const rel = relative(ROOT, absPath).split(sep).join("/");
+  assert(typeof rel === "string", `remapTracked matched ${JSON.stringify(absPath)} against the tree root ${JSON.stringify(ROOT)} and derived ${JSON.stringify(rel)}, and that value is the lcov record's source name — anything else writes a record no reader can open`);
   if (excludedRel(rel)) return null;
   if (!rel.startsWith(".sandcastle/")) return { rel, twin: false };
   const base = basename(absPath);
@@ -87,6 +95,8 @@ function remapTracked(absPath) {
 }
 
 function remapExternal(absPath) {
+  assert(absPath?.length > 0, `remapExternal matched ${JSON.stringify(absPath)} against the hashes and basenames of the measured files, and it hashes that path and names it — an empty value hashes nothing and matches the first measured file whose basename is empty`);
+  assert(absPath.startsWith(sep), `remapExternal was handed ${JSON.stringify(absPath)} as a file outside the tree, and it stats and reads that path — a relative value resolves against wherever the converter was launched and matches a file that is not the one the capture recorded`);
   let hash = null;
   try {
     if (statSync(absPath).isFile()) hash = createHash("sha256").update(readFileSync(absPath)).digest("hex");
@@ -100,74 +110,11 @@ function remapExternal(absPath) {
 }
 
 function remap(absPath) {
+  assert(absPath?.length > 0, `remap decided where the coverage entry ${JSON.stringify(absPath)} belongs, and it rewrites the capture host's alias onto this tree's root — an empty value stays empty and the entry is reported against no file at all`);
+  assert(ROOT.startsWith(sep), `remap resolved the tree root to ${JSON.stringify(ROOT)}, and it decides which side of the alias rewrite a coverage path falls on — a relative root matches neither branch and every entry is treated as external`);
   if (!absPath.startsWith(ROOT + sep) && absPath.startsWith(DUMP_ALIAS + sep)) absPath = join(ROOT, absPath.slice(DUMP_ALIAS.length));
   if (absPath.startsWith(ROOT + sep)) return remapTracked(absPath);
   return remapExternal(absPath);
-}
-
-function lineStarts(text) {
-  const starts = [0];
-  for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) starts.push(i + 1);
-  return starts;
-}
-
-function lineOf(starts, offset) {
-  let lo = 0;
-  let hi = starts.length - 1;
-  while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1;
-    if (starts[mid] <= offset) lo = mid;
-    else hi = mid - 1;
-  }
-  return lo + 1;
-}
-
-function markSegmentLines(starts, hit, found, segStart, segEnd, count) {
-  const l1 = lineOf(starts, segStart);
-  const l2 = lineOf(starts, segEnd - 1);
-  for (let l = l1; l <= l2; l++) {
-    found[l] = true;
-    if (count > 0) hit[l] = true;
-  }
-}
-
-function consumeStack(valid, idx, stack, segStart) {
-  while (idx < valid.length && valid[idx].s <= segStart) {
-    stack.push(valid[idx]);
-    idx++;
-  }
-  while (stack.length && stack[stack.length - 1].e <= segStart) stack.pop();
-  return idx;
-}
-
-function segmentHits(starts, valid) {
-  const total = starts.length;
-  const hit = new Array(total + 1).fill(false);
-  const found = new Array(total + 1).fill(false);
-  let idx = 0;
-  const stack = [];
-  const bounds = [...new Set(valid.flatMap((r) => [r.s, r.e]))].sort((a, b) => a - b);
-  for (let bi = 0; bi < bounds.length - 1; bi++) {
-    const segStart = bounds[bi];
-    const segEnd = bounds[bi + 1];
-    idx = consumeStack(valid, idx, stack, segStart);
-    if (!stack.length) continue;
-    const inner = stack.reduce((a, b) => (b.s >= a.s ? b : a));
-    if (inner.e < segEnd) continue;
-    markSegmentLines(starts, hit, found, segStart, segEnd, inner.c);
-  }
-  return { hit, found };
-}
-
-function lineHits(text, ranges) {
-  const starts = lineStarts(text);
-  const valid = ranges
-    .filter((r) => r.endOffset > r.startOffset)
-    .map((r) => ({ s: r.startOffset, e: r.endOffset, c: r.count }))
-    .sort((a, b) => a.s - b.s || b.e - a.e);
-  const { hit, found } = segmentHits(starts, valid);
-  const total = text.length > 0 && text.endsWith("\n") ? starts.length - 1 : starts.length;
-  return { hit, found, total };
 }
 
 const noSource = [];
@@ -175,7 +122,8 @@ const zeroRows = [];
 let dropped = 0;
 
 function entryWork(payload) {
-  return (payload.result || [])
+  assert(payload !== null && typeof payload === "object", `entryWork read ${JSON.stringify(payload?.result?.length)} coverage result(s) out of a dump payload, and it walks that list for the entries this tree measured — anything else throws on the first payload and the whole dump is dropped`);
+  const work = (payload.result || [])
     .map((entry) => ({ abs: entryAbs(entry), entry }))
     .filter(({ abs }) => abs !== null && abs.endsWith(MEASURED_EXT))
     .map(({ abs, entry }) => {
@@ -185,6 +133,8 @@ function entryWork(payload) {
       return null;
     })
     .filter(Boolean);
+  assert(work.every((w) => typeof w.rel === "string" && Array.isArray(w.ranges)), `entryWork kept ${JSON.stringify(work.length)} measured entr(ies) out of ${JSON.stringify(payload.result?.length)} in the dump, and each one is keyed by its tree-relative name with the ranges that ran in it — a work item of another shape reports coverage against a file the tree does not hold`);
+  return work;
 }
 
 const payloads = readdirSync(V8_DIR)
@@ -202,6 +152,8 @@ const pending = payloads.filter(Boolean).flatMap(entryWork);
 const texts = new Map([...new Set(pending.map((w) => w.rel))].map((rel) => [rel, sourceText(ROOT, rel)]));
 
 function mergeHits(rec, hit, found, total) {
+  assert(Array.isArray(hit) && Array.isArray(found), `mergeHits folded ${JSON.stringify(hit?.length)} line slot(s) of hits and ${JSON.stringify(found?.length)} of found lines into one record, and it reads both by line number — anything else throws while two dumps of the same file are being combined`);
+  assert(Number.isInteger(total) && total >= 0, `mergeHits folded the record down to ${JSON.stringify(total)} line(s), and it walks that many slots of the incoming arrays — a negative or fractional total stops the fold before the later dump's hits land`);
   if (!rec.hit) { rec.hit = hit; rec.found = found; rec.total = total; return; }
   rec.total = Math.min(rec.total, total);
   for (let l = 1; l <= total && l < hit.length; l++) {

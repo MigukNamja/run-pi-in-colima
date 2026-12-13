@@ -1,0 +1,168 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fold, classifyCondition, findAssertions, collectBindings, addedLines } from "../../../.github/scripts/paddinggate.mjs";
+import { maskJs } from "../../../.github/scripts/assertionslib/mask.mjs";
+
+const ROOT = join(import.meta.dirname, "..", "..", "..");
+const GATE = join(ROOT, ".github", "scripts", "paddinggate.mjs");
+const VERIFY = join(ROOT, ".github", "scripts", "verify-local.sh");
+const HOOK = join(ROOT, ".githooks", "pre-push");
+const DOC = join(ROOT, "docs", "architecture", "gates.md");
+
+const gate = (args, cwd) => {
+  const r = spawnSync(process.execPath, [GATE, ...args], { cwd, encoding: "utf8" });
+  return { status: r.status, out: `${r.stdout || ""}${r.stderr || ""}` };
+};
+
+function withGitRepo(fn) {
+  const dir = mkdtempSync(join(tmpdir(), "padding-"));
+  try {
+    const sh = (...a) => spawnSync("git", a, { cwd: dir, encoding: "utf8" });
+    sh("init", "-q");
+    sh("config", "user.email", "t@example.com");
+    sh("config", "user.name", "t");
+    fn(dir, sh);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function commit(dir, sh, name, text) {
+  writeFileSync(join(dir, name), text);
+  sh("add", "-A");
+  sh("commit", "-qm", "c");
+  return sh("rev-parse", "HEAD").stdout.trim();
+}
+
+const verdicts = [
+  ["true", "static"], ["false", "ok"], ["1 === 1", "static"], ["2 + 2 === 4", "static"],
+  ["!false", "static"], ['"a" === "a"', "static"], ["x === x", "static"],
+  ['typeof a === typeof a', "static"], ["arr.length >= 0", "static"], ["arr.length > -1", "static"],
+  ["arr.length > 0", "ok"], ["x !== undefined", "vacuous"], ["x !== null", "vacuous"],
+  ["x != null", "vacuous"], ['typeof x === "undefined"', "vacuous"], ["!!x", "vacuous"],
+  ["Boolean(x)", "vacuous"], ["x", "vacuous"], ["Number.isFinite(x)", "ok"], ["x > 0", "ok"],
+  ["x === y", "ok"], ['typeof x === "string"', "ok"], ["Number.isNaN(n)", "ok"],
+  ["x !== undefined && y > 0", "ok"], ["!Number.isFinite(x)", "ok"],
+];
+
+test("the fold proves constants and leaves anything input-dependent opaque", () => {
+  const b = { n: { k: "lit", v: 5 } };
+  assert.equal(fold("true", {}).k, "lit");
+  assert.equal(fold("2 + 2 === 4", {}).v, true);
+  assert.equal(fold("n === 5", b).v, true);
+  assert.equal(fold("n === 6", b).v, false);
+  assert.equal(fold("Number.isFinite(x)", {}).k, "opaque");
+  assert.equal(fold("x > 0", {}).k, "opaque");
+  assert.equal(fold("x === x", {}).k, "opaque");
+  assert.equal(fold("arr.length >= 0", { arr: { k: "lit", v: [] } }).k, "opaque");
+});
+
+test("each condition is classified by what it can prove, not by how it is spelled", () => {
+  for (const [src, want] of verdicts) assert.equal(classifyCondition(src, {}), want, src);
+});
+
+test("every accepted assertion form is found and near-miss names are not", () => {
+  const src = [
+    "function a(x) {",
+    "  console.assert(true, 'm');",
+    "  assert(x > 0, 'm');",
+    "  assert.ok(Number.isFinite(x), 'm');",
+    "  t.assert(x !== null, 'm');",
+    "  myAssert(x);",
+    "  obj.assert(x);",
+    "  return x;",
+    "}",
+  ].join("\n");
+  const found = findAssertions(src);
+  assert.equal(found.length, 4);
+  assert.deepEqual(found.map((f) => f.line), [2, 3, 4, 5]);
+});
+
+test("a masked string cannot forge an assertion the scanner sees", () => {
+  const src = ['export const s = "console.assert(true, \'m\')";', "export function f(x) {", "  return x;", "}", ""].join("\n");
+  assert.equal(findAssertions(maskJs(src)).length, 0);
+  assert.equal(findAssertions(src).length, 1, "unmasked, the string does look like a call");
+});
+
+test("bindings come from const literals and never from a parameter of the same name", () => {
+  const b = collectBindings('const total = 5;\nfunction f(n) { return n; }\nexport const s = "a";\n');
+  assert.equal(b.total.v, 5);
+  assert.equal(b.s.v, "a");
+  assert.equal(Object.hasOwn(b, "n"), false, "a parameter shadows a same-named const");
+  assert.equal(classifyCondition("total === 5", b), "static");
+});
+
+test("a value the code reassigns is no binding, so a real check stands", () => {
+  const b = collectBindings('let i = 0;\nconst MAX_HEAD = 10;\nlet gone = true;\n');
+  assert.equal(b.MAX_HEAD.v, 10);
+  assert.equal(Object.hasOwn(b, "i"), false, "let is reassigned, so its literal proves nothing");
+  assert.equal(Object.hasOwn(b, "gone"), false);
+  assert.equal(classifyCondition("i <= MAX_HEAD", b), "ok");
+  assert.equal(classifyCondition('typeof gone === "boolean"', b), "ok");
+});
+
+test("only the lines the diff adds are judged", () => {
+  const diff = ["--- a/x.mjs", "+++ b/x.mjs", "@@ -0,0 +1,3 @@", "+console.assert(true, 'm');", "+console.assert(1, 'm');", "+export const k = 2;"].join("\n");
+  assert.deepEqual([...addedLines(diff).get("x.mjs")], [1, 2, 3]);
+});
+
+test("a condition that cannot be false refuses the run", () => {
+  withGitRepo((dir, sh) => {
+    const base = commit(dir, sh, "seed.mjs", "export const seed = 1;\n");
+    commit(dir, sh, "pad.mjs", 'export function f(x) {\n  console.assert(Number.isFinite(x), "finite");\n  console.assert(true, "always");\n  return x;\n}\n');
+    const r = gate(["--base", base], dir);
+    assert.equal(r.status, 1);
+    assert.match(r.out, /true whatever the code under test does/);
+  });
+});
+
+test("a value the file bound to a literal is padding, not a check", () => {
+  withGitRepo((dir, sh) => {
+    const base = commit(dir, sh, "seed.mjs", "export const seed = 1;\n");
+    commit(dir, sh, "prov.mjs", 'export const n = 5;\nexport function f() {\n  console.assert(n === 5, "n");\n  console.assert(Number.isFinite(n), "finite");\n  return n;\n}\n');
+    assert.equal(gate(["--base", base], dir).status, 1);
+  });
+});
+
+test("a diff of only genuine assertions is clean", () => {
+  withGitRepo((dir, sh) => {
+    const base = commit(dir, sh, "seed.mjs", "export const seed = 1;\n");
+    commit(dir, sh, "real.mjs", 'export function f(x) {\n  console.assert(Number.isFinite(x), "finite");\n  console.assert(x > 0, "positive");\n  return x;\n}\n');
+    const r = gate(["--base", base], dir);
+    assert.equal(r.status, 0, r.out);
+  });
+});
+
+test("a diff that is mostly vacuous guards refuses on the share, not on one line", () => {
+  withGitRepo((dir, sh) => {
+    const base = commit(dir, sh, "seed.mjs", "export const seed = 1;\n");
+    commit(
+      dir,
+      sh,
+      "vac.mjs",
+      'export function f(x) {\n  console.assert(x !== undefined, "a");\n  console.assert(x !== null, "b");\n'
+        + '  console.assert(typeof x !== "undefined", "c");\n  console.assert(Boolean(x), "d");\n'
+        + '  console.assert(Number.isFinite(x), "e");\n  return x;\n}\n',
+    );
+    const r = gate(["--base", base], dir);
+    assert.equal(r.status, 1);
+    assert.match(r.out, /vacuous/);
+  });
+});
+
+test("usage and a bad base refuse loudly rather than passing", () => {
+  assert.equal(gate([], ROOT).status, 2);
+  assert.equal(gate(["--base", "no-such-ref-at-all"], ROOT).status, 2);
+});
+
+test("the gate is wired as a push step and carries its own gates.md row", () => {
+  const steps = readFileSync(VERIFY, "utf8").match(/STEPS=\(([^)]*)\)/)[1].split(/\s+/);
+  const pushed = readFileSync(HOOK, "utf8").match(/GATE_STEPS=\(([^)]*)\)/)[1].split(/\s+/);
+  assert.ok(steps.includes("padding"), "verify-local.sh does not run the padding step");
+  assert.ok(pushed.includes("padding"), "pre-push does not run the padding step");
+  assert.match(readFileSync(DOC, "utf8"), /^\| `padding` \|/m);
+});
