@@ -9,6 +9,7 @@ const CODE = /\.(mjs|cjs|js)$/;
 const VACUOUS_MIN = 3;
 const VACUOUS_SHARE = 0.5;
 const HUNK = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/;
+const DIFF_MAX_BUFFER = 256 * 1024 * 1024;
 
 function trackHunk(out, raw, state) {
   if (raw.startsWith("+++ b/")) {
@@ -99,11 +100,18 @@ function report({ findings, vacuous, total }) {
       `padding: ${vacuous} of ${total} added assertions are vacuous (${pct}%), at or past the ${Math.round(VACUOUS_SHARE * 100)}%` +
         ` this gate refuses — "x !== undefined" and its equivalents do not say what the code must do\n`,
     );
+  } else if (!findings.length) {
+    process.stdout.write(
+      `padding: judged ${total} added assertion${total === 1 ? "" : "s"}, ${vacuous} vacuous, none refused\n`,
+    );
   }
   return findings.length || shareRefused(vacuous, total) ? 1 : 0;
 }
 
 export function runPadding({ base, head = "HEAD" }) {
-  const diff = execFileSync("git", ["diff", "-U0", "--no-color", "-M", `${base}..${head}`], { encoding: "utf8" });
+  const diff = execFileSync("git", ["diff", "-U0", "--no-color", "-M", `${base}..${head}`], {
+    encoding: "utf8",
+    maxBuffer: DIFF_MAX_BUFFER,
+  });
   return report(collect(addedLines(diff)));
 }

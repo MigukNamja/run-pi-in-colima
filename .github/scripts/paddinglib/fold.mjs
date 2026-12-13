@@ -84,6 +84,18 @@ function unaryExpr(st) {
   return lit(PREFIX[op](v.v));
 }
 
+function settles(op, left, right) {
+  if (!isLit(left) || (op !== "||" && op !== "&&")) return null;
+  return left.v === (op === "&&") ? right : left;
+}
+
+function binOp(op, left, right) {
+  const short = settles(op, left, right);
+  const both = isLit(left) && isLit(right) ? lit(BIN[op](left.v, right.v)) : null;
+  const v = short === null ? both : short;
+  return isLit(v) ? v : opaque();
+}
+
 function climb(st, minPrec) {
   let left = unaryExpr(st);
   for (;;) {
@@ -92,7 +104,7 @@ function climb(st, minPrec) {
     if (prec === undefined || prec < minPrec) return left;
     st.i += 1;
     const right = climb(st, prec + 1);
-    left = isLit(left) && isLit(right) ? lit(BIN[t.v](left.v, right.v)) : opaque();
+    left = binOp(t.v, left, right);
   }
 }
 
