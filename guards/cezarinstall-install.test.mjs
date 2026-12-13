@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { IMAGE_INSTALL, INSTALL, PINS, ROOT, isolatedPath, makeFixture, run, stub } from "./cezarinstall-fixture.mjs";
@@ -54,7 +54,8 @@ test("a failed library install names its command and output tail, and the launch
   assert.equal(r.status, 1);
   assert.match(r.err, /^install: the library install failed, exit 3: bash .*safeinstall\.sh host ci --no-audit --no-fund/);
   assert.match(r.err, /npm error simulated registry failure/);
-  assert.match(r.err, new RegExp(`install: fix: cd ${fx.target} && bash .*safeinstall\\.sh host ci`));
+  const landed = realpathSync(fx.target);
+  assert.match(r.err, new RegExp(`install: fix: cd ${landed.replaceAll(".", "\\.")} && bash .*safeinstall\\.sh host ci`));
   assert.ok(!existsSync(join(fx.target, "node_modules/.cezar-install-stamp")));
   assert.doesNotMatch(r.out, /all ok/);
 });
