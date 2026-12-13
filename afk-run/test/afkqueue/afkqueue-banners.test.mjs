@@ -100,9 +100,9 @@ test("#885: a session that commits nothing ends ⏸ skipped, never an unmatched 
 });
 
 test("#885: a ticket relabeled before its session starts gets a start and a ⏸ line", async () => {
-  const gh = fakeGh({ issues: [{ number: 900, title: "the ticket" }] });
   const h = fixture();
   try {
+    const gh = fakeGh({ issues: [{ number: 900, title: "the ticket" }] });
     let first = true;
     const wrapped = async (args) => {
       if (args[0] === "issue" && args[1] === "view" && args.includes("labels,state")) {

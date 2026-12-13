@@ -107,8 +107,8 @@ export async function runEpilogue({ gh, root, refusal, exitCode, out, errOut, dr
   if (refusal?.kind !== "untraceable") return exitCode;
   const tickets = strandTickets(root);
   if (!tickets.length) return exitCode;
-  const body = handoffBody({ kind: refusal.kind, detail: refusal.detail, repair: refusal.repair, tickets });
   try {
+    const body = handoffBody({ kind: refusal.kind, detail: refusal.detail, repair: refusal.repair, tickets });
     await postHandoff({ gh, tickets, body, dry, out });
   } catch (e) {
     errOut.write(`AFK epilogue: posting the ready-for-human handoff failed (${e?.message ?? e}); the marker and SUMMARY line remain.\n`);

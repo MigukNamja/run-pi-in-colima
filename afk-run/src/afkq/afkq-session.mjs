@@ -43,21 +43,21 @@ export async function runSession({ run, agent, sandbox, maxIterations, env, prom
   let runResult = null;
   let rejected = null;
   const watch = streamWatch();
-  const provider = watchdogSandbox({ provider: sandbox, watch });
   assert(typeof run === "function", `runSession starts the ${JSON.stringify(agent)} session on the watched sandbox and calls the runner with it; the runner arrived as ${typeof run}`);
   assert(watch.events === 0, `runSession hands the runner a sandbox the stream watchdog observes from the first event, and this watch had already seen ${watch.events}; the rejection evidence is measured against a watch that is silent until this session speaks`);
-  const logging =
-    root && onEvent
-      ? {
-          type: "file",
-          path: sessionLogPath(root),
-          onAgentStreamEvent: (event) => {
-            watch.event(event);
-            onEvent(event);
-          },
-        }
-      : null;
   try {
+    const provider = watchdogSandbox({ provider: sandbox, watch });
+    const logging =
+      root && onEvent
+        ? {
+            type: "file",
+            path: sessionLogPath(root),
+            onAgentStreamEvent: (event) => {
+              watch.event(event);
+              onEvent(event);
+            },
+          }
+        : null;
     runResult = await run({
       agent,
       sandbox: provider,

@@ -56,9 +56,9 @@ async function runQ(h, opts = {}) {
     opts.suiteGate.captureArgv = ["node", "fake-capture.cjs"];
   }
   const { gh, ghBin, run: rawRun, unreviewed = false, agent, sandbox, maxTickets, maxMinutes, now, sessionRetries, sleep, retryBackoffMs = 0, suiteGate = greenGate, shapeGate = greenShapeGate, deepGate = greenDeepGate, baselineGate = greenBaselineGate, probeGate = greenProbeGate, probeSandbox = greenProbeSandbox(), outC = collector(), errC = collector(), env, minutesEnv, humanOnlyEnv, humanOnly, hooks } = opts;
-  const run = unreviewed ? rawRun : reviewing(rawRun);
   const restoreEnv = queueEnvScope(env, minutesEnv, humanOnlyEnv);
   try {
+    const run = unreviewed ? rawRun : reviewing(rawRun);
     const r = await runQueue({
       repoRoot: h.dir,
       run,

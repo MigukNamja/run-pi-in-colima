@@ -19,9 +19,9 @@ test("#867 the resolver: unset, 0 and junk are off; 1 is on; junk is named", () 
 
 test("#867 humanOnlyMode prints the startup line for an invalid value only", () => {
   const prior = process.env.AFK_HUMAN_ONLY;
-  const lines = [];
-  const errOut = { write: (s) => lines.push(s) };
   try {
+    const lines = [];
+    const errOut = { write: (s) => lines.push(s) };
     process.env.AFK_HUMAN_ONLY = "2";
     assert.equal(humanOnlyMode({ humanOnly: undefined, errOut }), false);
     assert.equal(lines.length, 1);

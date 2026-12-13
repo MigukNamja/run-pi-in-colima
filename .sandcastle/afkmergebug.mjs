@@ -40,8 +40,6 @@ export async function fileOrUpdateMergeBlockedBug({ gh, root, kind, detail, reje
   assert(typeof errOut?.write === "function", `fileOrUpdateMergeBlockedBug reports a filing that could not complete to ${typeof errOut?.write}, and both catch handlers return a blocked status only after saying so`);
   const st = strandAhead(root, parked);
   if (!st.exists || st.count === 0) return null;
-  const commits = revListWithSubjects(root, "HEAD", parked ? parked.parkedTip : STAGING_BRANCH);
-  const refs = orderedIssueNumbers(commits);
   let bugs = [];
   try {
     bugs = await findOpenMergeBlockedBugs(gh);
@@ -51,6 +49,8 @@ export async function fileOrUpdateMergeBlockedBug({ gh, root, kind, detail, reje
   }
   const bug = bugForStrand(bugs, st.tip, root, Boolean(parked));
   try {
+    const commits = revListWithSubjects(root, "HEAD", parked ? parked.parkedTip : STAGING_BRANCH);
+    const refs = orderedIssueNumbers(commits);
     if (bug) return await updateMergeBlockedBug({ gh, bug, st, kind, refs, detail, rejected, watchdog, repairFailures, parked });
     return await fileMergeBlockedBug({ gh, st, kind, refs, detail, rejected, watchdog, repairFailures, errOut, parked });
   } catch (e) {

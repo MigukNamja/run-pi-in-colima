@@ -65,9 +65,9 @@ test("#484 hoist: the landed-subjects git fact spawns once per invocation, not o
   const h = fixture();
   try {
     const shimDir = gitShim();
-    const spawnLog = join(shimDir, "spawns.log");
     const restore = onPath(shimDir);
     try {
+      const spawnLog = join(shimDir, "spawns.log");
       const gh = fakeGh({ issues: TICKETS });
       const prompts = [];
       const run = fakeRun(h, [agentCommit(h)], prompts);
