@@ -99,7 +99,7 @@ export function floorMeasurements({ baseline, candidate }) {
 }
 
 export function computeInvocationFloor({ root, baseline, candidate, suiteGate, shapeGate, deepGate, deepDefaults, landed, staged = null }) {
-  assert(landed.size >= 0, `computeInvocationFloor counted ${JSON.stringify(landed?.size)} ticket(s) this run landed against the deep gate's minimum, and that count decides whether the floor reserves the deep gate's own timeout — a landed list that is not a Set counts nothing and the floor reserves a night the deep gate cannot run in`);
+  assert(typeof landed.size === "number", `computeInvocationFloor counted ${JSON.stringify(landed?.size)} ticket(s) this run landed against the deep gate's minimum, and that count decides whether the floor reserves the deep gate's own timeout — a landed value with no size counts nothing, and the floor reserves a night the deep gate cannot run in`);
   const suite = suiteGate ?? defaultSuiteGate(process.env);
   const shape = shapeGate ?? defaultShapeGate();
   const deep = deepGate ?? deepDefaults;
