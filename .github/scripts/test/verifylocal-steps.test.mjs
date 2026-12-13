@@ -1,7 +1,7 @@
 /**
  * Seam: .github/scripts/test/verifylocal-steps.test.mjs — one contract per mirror step: the assertions
- * floor passes a block that asserts and refuses one that asserts nothing (#648), the
- * a VERIFY_LOG whose
+ * floor passes a block that asserts and refuses one that asserts nothing (#648), the padding step
+ * reaches a verdict instead of a missing module (#2036), and a VERIFY_LOG whose
  * directory does not exist is created (#594).
  */
 
@@ -31,6 +31,28 @@ test("#648: the assertions step passes a block that asserts and refuses a block 
     assert.match(red.stdout, /clean\.test\.mjs:6/);
     assert.match(red.stdout, /asserts nothing/);
     assert.ok(!/PASS assertions/.test(red.stdout), "a refusing step must never be reported as passing");
+  });
+});
+
+test("#2036: the padding step reaches a verdict on a fixture that carries the gate it runs", () => {
+  withTempRepo((dir, g, script) => {
+    const env = { VERIFY_BASE: "main" };
+    g("checkout", "-q", "-b", "padded");
+    writeFileSync(join(dir, "padded.mjs"), 'console.log("x");\nconsole.assert(true, "always");\n');
+    g("add", "-A");
+    g("commit", "-q", "-m", "a condition that cannot be false");
+    const red = run(["--only", "padding"], { cwd: dir, script, env });
+    assert.doesNotMatch(red.out, /Cannot find module|MODULE_NOT_FOUND/, `the fixture must carry the padding gate, not fail to load it:\n${red.out}`);
+    assert.match(red.stdout, /padded\.mjs:/, `the verdict must name the finding's file, not merely fail:\n${red.out}`);
+    assert.equal(red.status, 1, `a condition that cannot be false must refuse the run, got:\n${red.out}`);
+    assert.match(red.stdout, /FAIL padding/);
+    assert.ok(!/PASS padding/.test(red.stdout), "a refusing step must never be reported as passing");
+    writeFileSync(join(dir, "padded.mjs"), 'console.log("x");\nconsole.assert(a > 0, "positive");\n');
+    g("add", "-A");
+    g("commit", "-q", "-m", "a condition that can be false");
+    const clean = run(["--only", "padding"], { cwd: dir, script, env });
+    assert.equal(clean.status, 0, `a real check must pass the run, got:\n${clean.out}`);
+    assert.match(clean.stdout, /PASS padding/);
   });
 });
 
