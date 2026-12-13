@@ -30,14 +30,19 @@ function handleChunk(ctx, client, state, chunk) {
     overflow(ctx, client);
     return;
   }
-  const parts = (state.buf + chunk.toString()).split("\n");
-  const last = parts.length - 1;
-  let i = 0;
-  while (i < last) {
-    const line = parts[i++];
-    if (line.trim() && !dispatch(ctx, client, state, line)) break;
+  state.buf = Buffer.concat([state.buf, chunk]);
+  let consumed = 0;
+  for (;;) {
+    const nl = state.buf.indexOf(0x0A, consumed);
+    if (nl < 0) break;
+    const line = state.buf.toString("utf8", consumed, nl);
+    consumed = nl + 1;
+    if (line.trim() && !dispatch(ctx, client, state, line)) {
+      state.buf = state.buf.subarray(consumed);
+      return;
+    }
   }
-  state.buf = parts.slice(i).join("\n");
+  state.buf = state.buf.subarray(consumed);
 }
 
 function onConnection(ctx, client) {
@@ -50,7 +55,7 @@ function onConnection(ctx, client) {
   client.on("close", () => ctx.connections.delete(client));
   client.on("error", () => {
   });
-  const state = { buf: "", frames: 0, authed: false, refused: false };
+  const state = { buf: Buffer.alloc(0), frames: 0, authed: false, refused: false };
   state.deadline = setTimeout(() => {
     if (state.authed) return;
     ctx.log(`REJECTED connection: unauthenticated past the ${PRE_AUTH_TIMEOUT_MS} ms pre-auth deadline — closing`);
