@@ -146,19 +146,20 @@ def _ps_run(argv):
     return done.stdout if done.returncode == 0 else None
 
 
+def _ps_env_singles(chunk):
+    pairs = [(pid, _ps_run(["ps", "-wwwE", "-p", str(pid), "-o", PS_ENV_COLS])) for pid in chunk]
+    got = [(pid, found) for pid, found in pairs if found is not None]
+    return "".join(found for _pid, found in got), [pid for pid, _found in got]
+
+
 def _ps_owners_for(pids):
     files, supers, ordered, queried = {}, {}, sorted(pids), set()
     for i in range(0, len(ordered), PS_ENV_CHUNK):
         chunk = ordered[i:i + PS_ENV_CHUNK]
         text = _ps_run(["ps", "-wwwE", "-p", ",".join(str(p) for p in chunk), "-o", PS_ENV_COLS])
         if text is None and len(chunk) > 1:
-            text, hit = "", set()
-            for pid in chunk:
-                single = _ps_run(["ps", "-wwwE", "-p", str(pid), "-o", PS_ENV_COLS])
-                if single is not None:
-                    hit.add(pid)
-                    text += single
-            queried |= hit
+            text, hit = _ps_env_singles(chunk)
+            queried |= set(hit)
         elif text is not None:
             queried |= set(chunk)
         if text:
