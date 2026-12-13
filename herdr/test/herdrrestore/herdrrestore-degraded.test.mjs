@@ -8,7 +8,6 @@ import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("§4.4 degraded: missing sandbox id defers with a log line, then heals when the hook writes it", async () => {
-  const modDir = sockDir("herdrrestore-");
   const mod = await import(BROKER_SRC);
   const ctx = await startBroker(mod, { hostDir: undefined });
   try {
@@ -25,7 +24,6 @@ test("§4.4 degraded: missing sandbox id defers with a log line, then heals when
     ctx.broker?.stop?.();
     ctx.cleanup();
     rmSync(ctx.dir, { recursive: true, force: true });
-    rmSync(modDir, { recursive: true, force: true });
   }
 });
 

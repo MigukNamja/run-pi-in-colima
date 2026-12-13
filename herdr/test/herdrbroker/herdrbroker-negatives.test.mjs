@@ -102,7 +102,6 @@ test("negatives: bad state and missing state → invalid, rejected reports never
 });
 
 test("#298: errorFrameLine is the one error-frame constructor — id passthrough, optional message, one wire line", async () => {
-  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     assert.deepEqual(JSON.parse(mod.errorFrameLine("m9", "cap_exceeded")), { id: "m9", error: { code: "cap_exceeded" } });
@@ -112,6 +111,5 @@ test("#298: errorFrameLine is the one error-frame constructor — id passthrough
     });
     assert.ok(mod.errorFrameLine("x", "y").endsWith("\n"), "newline-terminated for the NDJSON relay");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
 });

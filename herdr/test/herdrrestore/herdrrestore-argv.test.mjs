@@ -7,7 +7,6 @@ import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("§4.2 argv: sh -c wrapper, docker start → exec -it with baked TERM/COLORTERM → pi --session, echo fallback, admissible", async () => {
-  const dir = sockDir("herdrrestore-");
   try {
     const mod = await import(BROKER_SRC);
     const r = mod.buildResumeArgv({
@@ -33,12 +32,10 @@ test("§4.2 argv: sh -c wrapper, docker start → exec -it with baked TERM/COLOR
     assert.equal(mod.resumeArgvRejection(r.argv), null, "the builder's own output must pass the herdr mirror of validate_resume_argv");
     assert.ok(r.argv.reduce((n, a) => n + a.length, 0) <= 8192, "under the 8 KiB budget");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
 });
 
 test("§4.2 unsafe TERM/COLORTERM values are dropped (container defaults apply), never widened into the script", async () => {
-  const dir = sockDir("herdrrestore-");
   try {
     const mod = await import(BROKER_SRC);
     const base = { containerId: CONTAINER, containerPath: "/home/agent/workspace/.sandcastle/pi-sessions/a.jsonl" };
@@ -50,12 +47,10 @@ test("§4.2 unsafe TERM/COLORTERM values are dropped (container defaults apply),
     assert.match(partial.argv[2], /-e TERM=xterm-256color /);
     assert.ok(!partial.argv[2].includes("COLORTERM"), "a value with a space cannot ride a -e flag");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
 });
 
 test("§4.2 loud failures: bad container id, relative path, apostrophed path", async () => {
-  const dir = sockDir("herdrrestore-");
   try {
     const mod = await import(BROKER_SRC);
     const base = { containerPath: "/home/agent/workspace/.sandcastle/pi-sessions/a.jsonl", term: "xterm", colorterm: "truecolor" };
@@ -71,12 +66,10 @@ test("§4.2 loud failures: bad container id, relative path, apostrophed path", a
     assert.equal(apos.ok, false);
     assert.match(apos.reason, /apostrophe/);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
 });
 
 test("§4.2 admissibility mirror: herdr's validate_resume_argv rules, each with its own reason", async () => {
-  const dir = sockDir("herdrrestore-");
   try {
     const mod = await import(BROKER_SRC);
     const reject = (argv, pattern) => {
@@ -93,6 +86,5 @@ test("§4.2 admissibility mirror: herdr's validate_resume_argv rules, each with 
     assert.equal(mod.resumeArgvRejection(["sh", "-c", "docker start abc"]), null, "admissible argv → null");
     assert.equal(mod.resumeArgvRejection(["pi"]), null, "single plain command is admissible");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
 });
