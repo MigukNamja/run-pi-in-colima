@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -55,27 +55,33 @@ test("no staging branch: nothing to sync, nothing deleted, no guide", async () =
   }
 });
 
-test("dirty tree (dirtied during the run): the module's named repair relayed VERBATIM, branch survives", async () => {
-  const h = fixture();
-  try {
+describe("dirty tree (dirtied during the run): the module's named repair relayed VERBATIM, branch survives", () => {
+  let h, ran, direct;
+  before(async () => {
+    h = fixture();
     h.commitOn();
     writeFileSync(join(h.dir, "base.txt"), "dirtied during the run\n");
-    const { r, stderr } = await runSync(h);
-    assert.equal(r.outcome, "refused");
-    assert.equal(r.kind, "preflight");
-    assert.equal(r.deleted, false);
+    ran = await runSync(h);
+    direct = spawnSync("bash", [AFKSYNC_SH, "--preflight"], { cwd: h.dir, encoding: "utf8" });
+  });
+  after(() => h?.cleanup());
+
+  it("refuses as a preflight refusal and keeps the branch", () => {
+    assert.equal(ran.r.outcome, "refused");
+    assert.equal(ran.r.kind, "preflight");
+    assert.equal(ran.r.deleted, false);
     assert.ok(h.rev(BRANCH), "the staging branch must survive every refusal");
-    const direct = spawnSync("bash", [AFKSYNC_SH, "--preflight"], { cwd: h.dir, encoding: "utf8" });
+  });
+
+  it("relays the module's named repair verbatim", () => {
     assert.equal(direct.status, 1);
-    assert.ok(stderr.includes(direct.stderr.trim()), `the relay must carry the module's named repair verbatim\nguide:\n${stderr}\nmodule:\n${direct.stderr}`);
-    assert.match(stderr, /uncommitted changes in this clone/);
-    assert.match(stderr, /commits are safe on staging/);
-    assert.match(stderr, /git merge --ff-only afk\/staging/);
-    assert.match(stderr, /git branch -d afk\/staging/);
-    assert.match(stderr, /never stashes, resets, or aborts on its own/);
-  } finally {
-    h.cleanup();
-  }
+    assert.ok(ran.stderr.includes(direct.stderr.trim()), `the relay must carry the module's named repair verbatim\nguide:\n${ran.stderr}\nmodule:\n${direct.stderr}`);
+    assert.match(ran.stderr, /uncommitted changes in this clone/);
+    assert.match(ran.stderr, /commits are safe on staging/);
+    assert.match(ran.stderr, /git merge --ff-only afk\/staging/);
+    assert.match(ran.stderr, /git branch -d afk\/staging/);
+    assert.match(ran.stderr, /never stashes, resets, or aborts on its own/);
+  });
 });
 
 test("mid-merge (MERGE_HEAD left by an interactive session): classified via the shared preflight, branch survives", async () => {

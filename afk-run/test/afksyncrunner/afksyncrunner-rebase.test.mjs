@@ -1,26 +1,34 @@
-import { test } from "node:test";
+import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { BRANCH, fixture, runSync, greenGate } from "./afksyncrunner-kit.mjs";
 import { runSyncInChildWithGitShim } from "./afksyncrunner-kit2.mjs";
 
-test("#605 the rebase path (clean non-ff, suite green): the branch rebases onto main's frozen tip and main fast-forwards — no merge commit, mapping reported, branch deleted, worktree gone", async () => {
-  const h = fixture();
-  try {
-    const tip = h.commitOn();
+describe("#605 the rebase path (clean non-ff, suite green): the branch rebases onto main's frozen tip and main fast-forwards — no merge commit, mapping reported, branch deleted, worktree gone", () => {
+  let h, tip, mainBefore, head, ran;
+  before(async () => {
+    h = fixture();
+    tip = h.commitOn();
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
     h.git(["add", "moved.txt"]);
     h.git(["commit", "-q", "-m", "human commit mid-run"]);
-    const mainBefore = h.rev("main");
-    const { r, stderr } = await runSync(h, { suiteGate: greenGate });
-    assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
-    assert.equal(r.kind, null);
-    assert.equal(r.via, "rebase", "the clean non-ff lands via the gated rebase path");
-    assert.equal(r.rebaseFrom, tip, "the mapping names the pre-rebase tip");
-    assert.equal(r.deleted, true);
+    mainBefore = h.rev("main");
+    ran = await runSync(h, { suiteGate: greenGate });
+    head = h.rev("main");
+  });
+  after(() => h?.cleanup());
+
+  it("lands via the gated rebase path", () => {
+    assert.equal(ran.r.outcome, "synced", `stderr: ${ran.stderr}`);
+    assert.equal(ran.r.kind, null);
+    assert.equal(ran.r.via, "rebase", "the clean non-ff lands via the gated rebase path");
+    assert.equal(ran.r.rebaseFrom, tip, "the mapping names the pre-rebase tip");
+    assert.equal(ran.r.deleted, true);
     assert.equal(h.rev(BRANCH), null, "the branch is deleted after the rebase lands (#162's ordering)");
-    const head = h.rev("main");
+  });
+
+  it("fast-forwards main onto its frozen tip with no merge commit", () => {
     assert.notEqual(head, tip, "the landing is the rewritten tip, not the staging tip's sha");
     assert.notEqual(head, mainBefore, "main moved past its old tip");
     assert.equal(h.rev(`${head}^`), mainBefore, "the landed commit's parent is main's frozen tip — a fast-forward, not a merge commit");
@@ -28,19 +36,23 @@ test("#605 the rebase path (clean non-ff, suite green): the branch rebases onto 
     assert.equal(parents.length, 2, "no merge commit — a rebase landing keeps the history linear");
     const subj = h.git(["log", "-1", "--format=%s", "main"]).stdout.trim();
     assert.doesNotMatch(subj, /^Reconcile afk\/staging into main/, "no reconcile commit is created on the rebase path");
+  });
+
+  it("reports the mapping verbatim and never runs the reconcile fallback", () => {
+    assert.match(ran.stderr, /rebased onto main's tip and landed by fast-forward/);
+    assert.match(ran.stderr, new RegExp(`pre-rebase tip ${tip.slice(0, 12)} → landed ${head.slice(0, 12)}`), "the pre-rebase tip → landed tip mapping is reported verbatim");
+    assert.doesNotMatch(ran.stderr, /gated non-ff reconcile merge/, "the reconcile fallback never ran");
+  });
+
+  it("leaves both sides' work in the landed tree and no worktree behind", () => {
     const tree = h.git(["ls-tree", "--name-only", "main"]).stdout;
     assert.match(tree, /f-\d/, "the staging side's file is in the landed tree");
     assert.match(tree, /moved\.txt/, "main's own move is in the landed tree");
-    assert.match(stderr, /rebased onto main's tip and landed by fast-forward/);
-    assert.match(stderr, new RegExp(`pre-rebase tip ${tip.slice(0, 12)} → landed ${head.slice(0, 12)}`), "the pre-rebase tip → landed tip mapping is reported verbatim");
-    assert.doesNotMatch(stderr, /gated non-ff reconcile merge/, "the reconcile fallback never ran");
     const wt = h.git(["worktree", "list"]).stdout;
     assert.equal(wt.trim().split("\n").length, 1, `only the main worktree remains: ${wt}`);
     const tmp = h.sh("ls -A tmp 2>/dev/null | wc -l");
     assert.equal(tmp.stdout.trim(), "0", "the rebase worktree is removed");
-  } finally {
-    h.cleanup();
-  }
+  });
 });
 
 test("#605 the reconcile fallback still lands a merge commit when the rebase is forced to fail — the gate runs on the merged tree only", async () => {
