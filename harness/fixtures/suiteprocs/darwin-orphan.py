@@ -145,5 +145,13 @@ start = m.describe(700)[1]
 tally("a described start time is text, the only form sole_candidate can read",
       isinstance(start, str) and start.isdigit(), repr(start))
 
+m._group = 0
+droprow(RUNNER)
+setrow(905, 1, "sleep 5")
+groups[905] = RUNNER
+m.snapshot_procs(memory, windows, mine)
+tally("the runner's group is still known after the runner has exited",
+      905 in m.adopted(RUNNER), sorted(m.adopted(RUNNER)))
+
 print("PASS" if not fails else f"FAIL ({', '.join(fails)})")
 sys.exit(1 if fails else 0)

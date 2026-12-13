@@ -221,10 +221,8 @@ def _ps_adopted(runner):
             maybe.append(pid)
     if not maybe:
         return found
-    if runner not in _table:
-        _group = 0
     if not _group:
-        _group = _ps_groups([runner]).get(runner, 0)
+        _group = _ps_groups([runner]).get(runner, runner)
     found.update(pid for pid, pgid in _ps_groups(maybe).items() if pgid == _group)
     return found
 

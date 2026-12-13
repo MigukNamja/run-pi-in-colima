@@ -29,6 +29,7 @@ const EXPECTED = [
   "an orphan still attributes to its test",
   "live descendants are not orphans",
   "a described start time is text, the only form sole_candidate can read",
+  "the runner's group is still known after the runner has exited",
 ];
 
 function stub(modulePath) {
