@@ -145,19 +145,25 @@ def _ps_run(argv):
 
 
 def _ps_owners_for(pids):
-    files, supers, ordered = {}, {}, sorted(pids)
+    files, supers, ordered, queried = {}, {}, sorted(pids), set()
     for i in range(0, len(ordered), PS_ENV_CHUNK):
         chunk = ordered[i:i + PS_ENV_CHUNK]
-        text = _ps_run(["ps", "-E", "-ww", "-p", ",".join(str(p) for p in chunk), PS_ENV_COLS])
+        text = _ps_run(["ps", "-wwwE", "-p", ",".join(str(p) for p in chunk), PS_ENV_COLS])
         if text is None and len(chunk) > 1:
-            text = ""
+            text, hit = "", set()
             for pid in chunk:
-                text += _ps_run(["ps", "-E", "-ww", "-p", str(pid), PS_ENV_COLS]) or ""
+                single = _ps_run(["ps", "-wwwE", "-p", str(pid), PS_ENV_COLS])
+                if single is not None:
+                    hit.add(pid)
+                    text += single
+            queried |= hit
+        elif text is not None:
+            queried |= set(chunk)
         if text:
             got_files, got_supers = _ps_env(text)
             files.update(got_files)
             supers.update(got_supers)
-    return files, supers
+    return files, supers, queried
 
 
 def _ps_subreaper():
@@ -203,10 +209,10 @@ def _ps_snapshot(memory, windows, mine):
     now = int(time.time())
     _table = _ps_read_table()
     fresh = set(_table) - _probed
-    files, supers = _ps_owners_for(fresh)
+    files, supers, queried = _ps_owners_for(fresh)
     _owners.update(files)
     _supervisors.update(supers)
-    _probed.update(fresh)
+    _probed.update(queried)
     growing = True
     while growing:
         growing = False
