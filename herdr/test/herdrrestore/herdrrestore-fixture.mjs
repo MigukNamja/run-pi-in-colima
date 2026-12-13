@@ -3,13 +3,14 @@ import net from "node:net";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
+import { sleep, hello, report } from "../herdr-fixture.mjs";
+
+export { sleep, hello, report } from "../herdr-fixture.mjs";
 
 export const PANE = "pane-test";
 export const SOURCE = "custom:pi-colima";
 export const AGENT = "pi";
 export const CONTAINER = "0123456789abcdef0123456789abcdef01234567";
-
-export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function fakeUpstream(sockPath) {
   const seen = [];
@@ -66,15 +67,6 @@ export async function startBroker(mod, { hostDir, overrides = {} } = {}) {
 }
 
 export const CLIENT_SEQ = 1_700_000_000_000_000;
-export const hello = (token) => ({ id: "h1", method: "broker.hello", params: { token } });
-export const report = (over = {}) => {
-  const { id, ...params } = over;
-  return {
-    id: id ?? "r1",
-    method: "pane.report_agent",
-    params: { pane_id: "FORGED", source: "rogue", agent: "evil", state: "working", seq: 1, ...params },
-  };
-};
 export const isSessionFrame = (f) => f.method === "pane.report_agent_session";
 
 export async function connectAndReport(ctx) {
@@ -82,7 +74,7 @@ export async function connectAndReport(ctx) {
   await new Promise((res, rej) => {
     sock.on("connect", () => {
       sock.write(`${JSON.stringify(hello(ctx.broker.token))}\n`);
-      sock.write(`${JSON.stringify(report({ state: "working", seq: Date.now() * 1000 }))}\n`);
+      sock.write(`${JSON.stringify(report({ state: "working", seq: CLIENT_SEQ }))}\n`);
       res();
     });
     sock.on("error", rej);

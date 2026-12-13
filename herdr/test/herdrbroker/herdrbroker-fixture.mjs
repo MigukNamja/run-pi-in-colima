@@ -3,12 +3,13 @@ import net from "node:net";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
+import { sleep } from "../herdr-fixture.mjs";
+
+export { sleep, hello, report, waitFor } from "../herdr-fixture.mjs";
 
 export const PANE = "pane-test";
 export const SOURCE = "custom:pi-colima";
 export const AGENT = "pi";
-
-export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function fakeUpstream(sockPath) {
   const seen = [];
@@ -97,15 +98,6 @@ export async function startBroker(mod, overrides = {}) {
 }
 
 export const CLIENT_SEQ = 1_700_000_000_000_000;
-export const hello = (token) => ({ id: "h1", method: "broker.hello", params: { token } });
-export const report = (over = {}) => {
-  const { id, ...params } = over;
-  return {
-    id: id ?? "r1",
-    method: "pane.report_agent",
-    params: { pane_id: "FORGED", source: "rogue", agent: "evil", state: "working", seq: 1, ...params },
-  };
-};
 export const awaitUpstream = async (upstream, n) => {
   const deadline = Date.now() + 2000;
   while (upstream.seen.length < n && Date.now() < deadline) await sleep(25);
@@ -129,12 +121,6 @@ export function fakeInspect(respond) {
     return respond.shift() ?? { code: null, stderr: "probe script exhausted" };
   };
   return { calls, fn };
-}
-
-export async function waitFor(cond, { timeoutMs = 2000, step = 5 } = {}) {
-  const deadline = Date.now() + timeoutMs;
-  while (!cond() && Date.now() < deadline) await sleep(step);
-  return cond();
 }
 
 export function removalFixture(dir, id) {
