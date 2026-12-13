@@ -20,10 +20,13 @@ export function killBounded(child) {
   assert(typeof child?.kill === "function", `killBounded falls back to killing the step ${JSON.stringify(child?.pid)} directly when its group is already gone`);
   try {
     process.kill(-child.pid, "SIGKILL");
-  } catch {
+  } catch (e) {
+    if (e?.code !== "ESRCH") throw e;
     try {
       child.kill("SIGKILL");
-    } catch {}
+    } catch (inner) {
+      if (inner?.code !== "ESRCH") throw inner;
+    }
   }
 }
 
@@ -61,7 +64,9 @@ export async function runBounded({ cwd, argv, timeoutSecs, logPath, env = undefi
   } finally {
     try {
       closeSync(fd);
-    } catch {}
+    } catch (e) {
+      if (e?.code !== "EBADF") throw e;
+    }
   }
 }
 
