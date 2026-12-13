@@ -184,7 +184,9 @@ def _ps_children():
 
 
 def _ps_orphan(pid, ppid, start, runner):
-    if pid in (runner, os.getpid(), 1) or (ppid in _table and ppid != pid):
+    if pid in (runner, os.getpid(), 1):
+        return False
+    if ppid != 1 and ppid != pid and ppid in _table:
         return False
     if _supervisors.get(pid) != os.getpid() and pid not in _descendants:
         return False
