@@ -41,6 +41,19 @@ const usage = [
   "  - the lockfile edit lands through a human ticket: the dependency-surface gate refuses an agent commit carrying it",
 ].join("\n");
 
+const emit = (stream, line) => {
+  assert(stream === "out" || stream === "err", `emit picked a stream for ${JSON.stringify(String(line).slice(0, 40))} by the name ${JSON.stringify(stream)}, and the exit code is the only thing that says the apply stopped — a refusal written to stdout reads as progress`);
+  assert(typeof line === "string" && line.length > 0, `emit wrote ${JSON.stringify(line)} to the operator as the reason the apply did what it did, and a value that is not text lands on the terminal as "undefined" in place of the revert it names`);
+  (stream === "out" ? console.log : console.error)(`${PREFIX}${line}`);
+};
+
+function bad() {
+  assert(typeof usage === "string" && usage.length > 0, `bad handed back the ${usage.length} characters of help the two wrong-invocation paths print, and a blank one leaves whoever typed the script with no way to learn the argument it wants`);
+  assert(usage.startsWith("usage:"), `bad printed ${JSON.stringify(usage.slice(0, 12))} where the operator expects a line naming the argument, and help that does not read as help looks like an apply that ran`);
+  console.error(usage);
+  return null;
+}
+
 export function parseArgs(argv) {
   assert(Array.isArray(argv), `parseArgs reads ${typeof argv}, and its only caller hands it process.argv.slice(2), which is always an array`);
   assert(argv.every((a) => typeof a === "string"), `parseArgs matched ${JSON.stringify(argv.find((a) => typeof a !== "string"))} against its flags, and a non-string argument is not one this reader knows`);
@@ -50,11 +63,11 @@ export function parseArgs(argv) {
     const a = argv[i];
     if (a === "--help" || a === "-h") { console.log(usage); return { usage: true }; }
     if (a === "--npm") { opts.npm = argv[++i] ?? ""; continue; }
-    if (a.startsWith("--") || pos.length > 0) { console.error(usage); return null; }
+    if (a.startsWith("--") || pos.length > 0) return bad();
     pos.push(a);
   }
   const pair = pos.length === 1 ? splitSpec(pos[0]) : null;
-  if (!pair) { console.error(usage); return null; }
+  if (!pair) return bad();
   return { ...pair, ...opts };
 }
 
@@ -88,11 +101,11 @@ const savedRange = (root, name) => {
 function requireClean(root) {
   assert(typeof root === "string" && root.length > 0, `requireClean asks git about ${MANIFEST} and ${LOCK} in ${JSON.stringify(root)}, and an empty root would judge the process's own directory instead of the tree it is about to move`);
   const dirty = spawnSync("git", ["status", "--porcelain", "--", MANIFEST, LOCK], { cwd: root, encoding: "utf8" });
+  assert(Number.isInteger(dirty.status) || dirty.status === null, `requireClean judged the tree on git's exit ${JSON.stringify(dirty.status)}, and a spawn that never ran carries no exit at all — plan would read a null status as the refusal below only by accident of the comparison`);
+  assert(typeof dirty.stdout === "string", `requireClean read ${JSON.stringify(dirty.stdout)} as the list of uncommitted edits to ${MANIFEST} and ${LOCK}, and a spawn that produced no output is not a clean tree — it is a question this command cannot answer`);
   if (dirty.status !== 0) return "git status failed — refusing to move a pin I cannot prove is clean";
   if (dirty.stdout.trim() !== "") return `${MANIFEST} or ${LOCK} carries uncommitted edits — the apply is reversible only from a clean start`;
-  const why = null;
-  assert(why === null || why.length > 0, `requireClean returned ${JSON.stringify(why)}, and plan prints whatever it returns verbatim as the reason the apply stopped`);
-  return why;
+  return null;
 }
 
 function installPin(root, name, spec, npm) {
@@ -118,17 +131,17 @@ export function plan({ root, name, spec, npm }) {
   assert(typeof root === "string" && root.length > 0 && typeof name === "string" && name.length > 0, `plan moves the pin ${JSON.stringify(name)} in the tree at ${JSON.stringify(root)}, which is the pair parseArgs read off the command line`);
   assert(typeof npm === "string" && npm.length > 0, `plan installs with ${JSON.stringify(npm)} and then judges the move with that binary's test script; an empty one runs neither`);
   const dirty = requireClean(root);
-  if (dirty) { console.error(`${PREFIX}${dirty}`); return 1; }
+  if (dirty) { emit("err", dirty); return 1; }
   const before = lockedVersion(root, name);
-  console.log(`${PREFIX}preconditions checked: clean manifest and lock, npm on PATH`);
+  emit("out", "preconditions checked: clean manifest and lock, npm on PATH");
   const installed = installPin(root, name, spec, npm);
-  if (installed.err) { console.error(`${PREFIX}${installed.err}`); return 1; }
-  console.log(`${PREFIX}installed ${name} ${before ?? "unlisted"} -> ${installed.after} (asked for ${spec})`);
+  if (installed.err) { emit("err", installed.err); return 1; }
+  emit("out", `installed ${name} ${before ?? "unlisted"} -> ${installed.after} (asked for ${spec})`);
   const judged = pinJudged(root, name, spec, installed.after);
-  if (judged) { console.error(`${PREFIX}${judged}`); return 1; }
+  if (judged) { emit("err", judged); return 1; }
   const suites = spawnSync(npm, ["test"], { cwd: root, stdio: "inherit" });
-  if (suites.status !== 0) { console.error(`${PREFIX}the suites are red after the install (exit ${suites.status}) — revert with \`${REVERT}\``); return 1; }
-  console.log(`${PREFIX}suites green — the move is reversible with \`${REVERT}\`; commit it on a human ticket`);
+  if (suites.status !== 0) { emit("err", `the suites are red after the install (exit ${suites.status}) — revert with \`${REVERT}\``); return 1; }
+  emit("out", `suites green — the move is reversible with \`${REVERT}\`; commit it on a human ticket`);
   return 0;
 }
 

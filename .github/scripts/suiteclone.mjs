@@ -142,8 +142,12 @@ export function runInClone(root, argv) {
   const dir = createSuiteClone(root);
   return new Promise((resolveChild) => {
     const child = spawn(process.execPath, argv, { cwd: dir, stdio: "inherit", env: { CEZAR_FLAKY_LEDGER: join(root, "tmp", "flaky-ledger.ndjson"), ...withoutRepoLocation(), [IN_CLONE_ENV]: "1" } });
-    const handlers = {};
-    for (const sig of SIGNALS) handlers[sig] = () => child.kill(sig);
+    const forward = (sig) => {
+      assert(SIGNALS.includes(sig), `forward installed a ${JSON.stringify(sig)} handler that kills the clone's child, and SIGNALS is the list done() unregisters when the child exits — a signal outside it leaves a listener on the shard that outlives the run and kills the next one`);
+      assert(typeof sig === "string" && sig.length > 0, `forward asked the parent process for a ${JSON.stringify(sig)} listener, and process.on throws on a name that is not a signal — the clone would exist and never run`);
+      return () => child.kill(sig);
+    };
+    const handlers = { SIGINT: forward("SIGINT"), SIGTERM: forward("SIGTERM"), SIGHUP: forward("SIGHUP") };
     for (const [sig, handler] of Object.entries(handlers)) process.on(sig, handler);
     const done = (code) => {
       assert(code === null || typeof code === "number", `done closed the run on ${JSON.stringify(code)}, which is what the child's close event carries — an exit code, or null when a signal killed it — and 1 when the spawn failed`);
