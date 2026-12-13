@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import crypto from "node:crypto";
 
 export const HELLO_METHOD = "broker.hello";
@@ -16,27 +17,38 @@ export const CONTAINER_SESSION_DIR = "/home/agent/workspace/.sandcastle/pi-sessi
 export const RESUME_HINT = "re-run bin/tui.sh to restore the interactive session";
 
 export function generateToken() {
-  return crypto.randomBytes(32).toString("hex");
+  const token = crypto.randomBytes(32).toString("hex");
+  assert(token.length === 64, `generateToken issued ${token.length} characters of token, and the 32 random bytes it draws always encode to 64 hex characters`);
+  assert(/^[0-9a-f]{64}$/.test(token), `generateToken issued a token outside the hex range, and constantTimeEqual only ever compares it against a client hello of the same shape`);
+  return token;
 }
 
 export function constantTimeEqual(a, b) {
   const ab = Buffer.from(String(a));
   const bb = Buffer.from(String(b));
+  assert(typeof b === "string", `constantTimeEqual compares the server token as ${typeof b}, and the broker only arms it with the hex string generateToken issued`);
   if (ab.length !== bb.length) {
     crypto.timingSafeEqual(ab, ab);
     return false;
   }
-  return crypto.timingSafeEqual(ab, bb);
+  const equal = crypto.timingSafeEqual(ab, bb);
+  assert(typeof equal === "boolean", `constantTimeEqual answered ${typeof equal} for equal-length tokens, and handleHello admits a client only on a strict true`);
+  return equal;
 }
 
 export function errorFrameLine(id, code, message) {
+  assert(typeof code === "string", `errorFrameLine frames code ${JSON.stringify(code)}, and every caller passes a literal error code like invalid or upstream_timeout`);
+  assert(id === null || id === undefined || typeof id === "string" || typeof id === "number", `errorFrameLine labels frame ${JSON.stringify(id)}, and clients correlate the reply by the id they sent, which JSON carries as a string or number`);
   return `${JSON.stringify({ id: id ?? "?", error: { code, ...(message ? { message } : {}) } })}\n`;
 }
 
 export function frameAccepted(resp) {
+  assert(typeof resp === "string", `frameAccepted judges ${typeof resp}, and callers hand it the raw reply line the upstream socket wrote`);
   try {
     const frame = JSON.parse(resp);
-    return typeof frame === "object" && frame !== null && "result" in frame && !("error" in frame);
+    const accepted = typeof frame === "object" && frame !== null && "result" in frame && !("error" in frame);
+    assert(typeof accepted === "boolean", `frameAccepted judged ${JSON.stringify(frame)} as ${typeof accepted}, and the caller latches the pane only on a strict true`);
+    return accepted;
   } catch {
     return false;
   }

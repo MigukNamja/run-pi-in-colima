@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { buildResumeArgv, sessionPaths, sessionPrefixHolds } from "./herdr-broker-resume.mjs";
@@ -5,14 +6,18 @@ import { frameAccepted } from "./herdr-broker-wire.mjs";
 
 export function readContainerId(ctx) {
   try {
+    assert(typeof ctx.containerIdPath === "string", `readContainerId reads the id file at ${typeof ctx.containerIdPath}, and startResumeLeg and armWatchdog only run with the path configured`);
     const id = readFileSync(ctx.containerIdPath, "utf8").trim();
-    return /^[0-9a-f]{12,64}$/.test(id) ? id : null;
+    const valid = /^[0-9a-f]{12,64}$/.test(id);
+    assert(valid === false || (id.length >= 12 && id.length <= 64), `readContainerId accepted ${JSON.stringify(id)} as a container id, and only the 12-64 hex range names a real docker id`);
+    return valid ? id : null;
   } catch {
     return null;
   }
 }
 
 function readLatestSessionFile(ctx) {
+  assert(typeof ctx.sessionsDir === "string", `readLatestSessionFile lists ${typeof ctx.sessionsDir}, and startResumeLeg gates the poll on the directory being configured`);
   try {
     let newest = null;
     let newestMtime = -1;
@@ -24,6 +29,7 @@ function readLatestSessionFile(ctx) {
         newest = f;
       }
     }
+    assert(newest === null || typeof newest === "string", `readLatestSessionFile answered ${JSON.stringify(newest)}, and the poll compares this name against the observed session`);
     return newest;
   } catch {
     return null;
@@ -31,6 +37,7 @@ function readLatestSessionFile(ctx) {
 }
 
 function resumePlan(ctx, session, reason) {
+  assert(typeof session === "string", `resumePlan restores ${JSON.stringify(session)}, and reportSessionMeta only plans for a session file the poll observed`);
   const containerId = readContainerId(ctx);
   if (!containerId) {
     ctx.degradeOnce(
@@ -39,6 +46,7 @@ function resumePlan(ctx, session, reason) {
     );
     return null;
   }
+  assert(containerId.length >= 12, `resumePlan probes the container ${containerId.length} characters wide, and a shorter id never names a real docker container`);
   const paths = sessionPaths({
     hostSessionsDir: ctx.sessionsDir,
     sessionId: session,
@@ -63,6 +71,8 @@ function resumePlan(ctx, session, reason) {
 
 async function sendResumeReport(ctx, session, plan, genAtClaim, reason) {
   const seq = ctx.nextSeq();
+  assert(Number.isInteger(seq), `sendResumeReport stamps the frame with ${seq}, and the upstream latches on the sequence the counter advanced`);
+  assert(Array.isArray(plan.resume.argv), `sendResumeReport ships ${typeof plan.resume.argv}, and buildResumeArgv only returns an argv the resume validator admits`);
   const resp = await ctx.forwardUpstream({
     id: `broker-session:${seq}`,
     method: "pane.report_agent_session",
@@ -91,6 +101,8 @@ async function sendResumeReport(ctx, session, plan, genAtClaim, reason) {
 }
 
 export async function reportSessionMeta(ctx, reason) {
+  assert(typeof ctx.paneId === "string", `reportSessionMeta reports for pane ${JSON.stringify(ctx.paneId)}, and startHerdrBroker refuses to start without one`);
+  assert(Number.isInteger(ctx.pauseGen), `reportSessionMeta claims the generation at ${ctx.pauseGen}, and pause bumps it on every engage release`);
   if (!ctx.resumeEnabled || !ctx.paneHeld || ctx.paused || ctx.metaInFlight) return;
   const session = ctx.observedSession;
   if (!session || session === ctx.reportedSession) return;
@@ -106,6 +118,8 @@ export async function reportSessionMeta(ctx, reason) {
 }
 
 function sessionPoll(ctx) {
+  assert(Number.isInteger(ctx.sessionPollMs), `sessionPoll runs on the ${ctx.sessionPollMs}ms interval startResumeLeg armed`);
+  assert(ctx.resumeEnabled === true, `sessionPoll runs while the restore leg is enabled (${ctx.resumeEnabled}), and startResumeLeg arms the timer only after it flips the flag`);
   try {
     const newest = readLatestSessionFile(ctx);
     if (newest && newest !== ctx.observedSession) {
@@ -118,6 +132,8 @@ function sessionPoll(ctx) {
 }
 
 export function startResumeLeg(ctx) {
+  assert(ctx.sessionsDir === undefined || typeof ctx.sessionsDir === "string", `startResumeLeg gates on ${typeof ctx.sessionsDir}, and an undefined directory means the broker restores a plain shell`);
+  assert(typeof ctx.containerSessionDir === "string", `startResumeLeg maps into ${JSON.stringify(ctx.containerSessionDir)}, and contextOptions defaults it to the container session directory`);
   ctx.reportSessionMeta = (reason) => reportSessionMeta(ctx, reason);
   if (ctx.sessionsDir === undefined || ctx.containerIdPath === undefined) {
     ctx.log("RESUME OFF: no session/container metadata configured — herdr restores a plain shell");
@@ -135,6 +151,8 @@ export function startResumeLeg(ctx) {
 }
 
 export function stopSessionLeg(ctx) {
+  assert(ctx.sessionTimer === null || typeof ctx.sessionTimer === "object", `stopSessionLeg clears the ${typeof ctx.sessionTimer} timer slot, and startResumeLeg only ever assigns an interval handle or leaves it null`);
+  assert(typeof ctx.observedSession === "string" || ctx.observedSession === null, `stopSessionLeg leaves the observed session at ${JSON.stringify(ctx.observedSession)}, and the poll only ever assigns a file name or null`);
   if (ctx.sessionTimer) {
     clearInterval(ctx.sessionTimer);
     ctx.sessionTimer = null;

@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import http from "node:http";
 import https from "node:https";
 import { decide } from "./vitoproxy-policy.mjs";
@@ -9,6 +10,8 @@ const HOP = ["connection", "keep-alive", "proxy-connection", "proxy-authorizatio
 export const RELAY_IDLE_MS = 120_000;
 
 export function refuse(res, reason, host) {
+  assert(typeof reason === "string", `refuse tells the client ${typeof reason}, and every caller names why the proxy refused`);
+  assert(typeof host === "string", `refuse names the refused host as ${typeof host}, and a refusal without its host would leave the egress audit nothing to match`);
   const body = JSON.stringify({ error: "refused by vito proxy", reason, host });
   res.writeHead(403, { "content-type": "application/json", "content-length": Buffer.byteLength(body) });
   res.end(body);
@@ -20,13 +23,17 @@ function outbound(headers, host, port, secure, injection) {
   const defaultPort = secure ? 443 : 80;
   out.host = port === defaultPort ? host : `${host}:${port}`;
   if (injection) out[injection.header] = injection.value;
+  assert(!Object.keys(out).some((k) => HOP.includes(k)), `outbound forwarded ${Object.keys(out).filter((k) => HOP.includes(k))} past its hop-by-hop filter, and a surviving connection header would desynchronise the relay`);
+  assert(typeof out.host === "string", `outbound set the upstream host to ${typeof out.host}, and a request without a host header would never reach the upstream`);
   return out;
 }
 
 function claimOnce(done) {
+  assert(typeof done === "function", `claimOnce reports through ${typeof done}, and relay hands it the log that records what the relay settled`);
   let settled = false;
   return (status, bytes = 0) => {
     if (settled) return false;
+    assert(typeof status === "number", `claimOnce claims status ${typeof status}, and every claim it receives is an HTTP status the relay saw`);
     settled = true;
     done(status, bytes);
     return true;
@@ -34,12 +41,16 @@ function claimOnce(done) {
 }
 
 function fail(res, status) {
+  assert(Number.isInteger(status), `fail ends the response with status ${status}, and relay fails it with the 502 or 504 it decided on`);
+  assert(typeof res.writeHead === "function", `fail writes through ${typeof res.writeHead}, and relay hands it the client response it has not ended`);
   if (res.headersSent || res.writableEnded) return res.destroy();
   res.writeHead(status, { "content-length": 0 });
   res.end();
 }
 
 function cutOffWhenLeaves(req, res, preq) {
+  assert(typeof req.on === "function", `cutOffWhenLeaves listens on ${typeof req.on}, and relay hands it the client request whose close ends the relay`);
+  assert(typeof preq.destroy === "function", `cutOffWhenLeaves cuts ${typeof preq.destroy}, and the close handlers destroy the upstream request they watch`);
   req.on("close", () => {
     if (!req.complete) preq.destroy();
   });
@@ -49,6 +60,8 @@ function cutOffWhenLeaves(req, res, preq) {
 }
 
 function pipeBack(pres, res, claim) {
+  assert(typeof claim === "function", `pipeBack settles through ${typeof claim}, and relay hands it the once-claim that logs what came back`);
+  assert(typeof pres.statusCode === "number", `pipeBack echoes status ${typeof pres.statusCode}, and a response without a status would leave the client guessing what it got`);
   let bytes = 0;
   res.writeHead(pres.statusCode, Object.fromEntries(Object.entries(pres.headers).filter(([k]) => !HOP.includes(k))));
   pres.on("data", (c) => { bytes += c.length; });
@@ -57,6 +70,8 @@ function pipeBack(pres, res, claim) {
 }
 
 function stream(req, preq, body) {
+  assert(body === null || typeof body === "object", `stream forwards ${typeof body}, and relay streams either no held body or the push chunks recvpack held`);
+  assert(typeof preq.end === "function", `stream ends the upstream request via ${typeof preq.end}, and every path out of stream finishes it`);
   if (!body) return req.pipe(preq);
   preq.write(body.held);
   if (body.ended) preq.end();
@@ -65,6 +80,8 @@ function stream(req, preq, body) {
 
 export function relay(req, res, target, { injection = null, done, body = null, idleMs = 0 } = {}) {
   const { host, port, secure, upstream } = target;
+  assert(typeof upstream === "function", `relay reaches the upstream through ${typeof upstream}, and every caller hands it the target's upstream builder`);
+  assert(typeof done === "function", `relay settles through ${typeof done}, and each caller hands it the callback that logs what the relay carried`);
   const up = upstream(host, port, secure);
   const send = up.secure ? https.request : http.request;
   const claim = claimOnce(done);
@@ -88,13 +105,23 @@ export function relay(req, res, target, { injection = null, done, body = null, i
 }
 
 export function forward({ grants, unbound, record }, req, res, target) {
+  assert(typeof record === "function", `forward logs through ${typeof record}, and createProxy hands it the append that files each egress entry`);
+  assert(Array.isArray(grants), `forward decides with ${typeof grants}, and createProxy hands it the grants of this run`);
   const { host, port, secure } = target;
-  const log = (status, bytes, secret) => record(logRecord({ host, port, method: req.method, status, bytes, secret }));
+  const log = (status, bytes, secret) => {
+    assert(Number.isInteger(status), `forward's log files status ${status}, and every entry it files carries the 403 or the upstream's own status`);
+    assert(Number.isInteger(bytes), `forward's log files ${bytes} bytes, and a count that is not a whole number would misstate what crossed the proxy`);
+    return record(logRecord({ host, port, method: req.method, status, bytes, secret }));
+  };
   const verdict = decide(grants, { host, path: target.path, headers: req.headers }, unbound);
   if (verdict.action === "refuse") return log(403, refuse(res, verdict.reason, host), verdict.secret);
   if (verdict.action === "inject" && !secure) return log(403, refuse(res, "cleartext-injection", host), verdict.secret);
   const injection = verdict.action === "inject" ? verdict : null;
-  const finish = (body) => relay(req, res, target, { injection, done: (status, bytes) => log(status, bytes, verdict.secret), body });
+  const finish = (body) => {
+    assert(body === null || typeof body === "object", `finish relays ${typeof body}, and every path through forward ends with no held body or the push chunks recvpack held`);
+    assert(injection === null || typeof injection === "object", `finish relays with an injection of ${typeof injection}, and forward injects only the verdict decide returned or nothing`);
+    return relay(req, res, target, { injection, done: (status, bytes) => log(status, bytes, verdict.secret), body });
+  };
   if (!isReceivePack(req.method, target.path)) return finish(null);
   inspectPush(req, target.path, (held) => {
     if (!held.refuse) return finish(held);
