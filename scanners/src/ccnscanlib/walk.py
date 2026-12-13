@@ -95,7 +95,7 @@ def walk_skip(root):
 def is_source(name):
     assert isinstance(name, str), f"is_source classified {name!r} as {type(name).__name__} and Path() raises on it before the census can count the file"
     source = Path(name).suffix in JS_SUFFIXES or name.endswith((".sh", ".py"))
-    assert source in (True, False), f"is_source answered {source!r} for {name!r}, and dir_sources filters the walk on it while warnings_for decides whether to scan a file's functions"
+    assert isinstance(source, bool), f"is_source answered {source!r} for {name!r} as a {type(source).__name__}, and a truthy answer that is not a bool reads as a source file to dir_sources while warnings_for asks whether it is one"
     return source
 
 

@@ -22,7 +22,7 @@ def check_total(path, data):
     total = data.get("total")
     if not isinstance(total, int) or isinstance(total, bool):
         die(f"{path}: the baseline's total must be an integer")
-    assert path, f"check_total judged the baseline at {path!r} and every refusal it makes names that path, so a blank one refuses a run without saying which file to fix"
+    assert total >= 0, f"the ratchet at {path} holds a total of {total} and a negative one is a hand-edited baseline no scan can reach, so the run would read every file it walked as a raise it must refuse"
     return total
 
 
@@ -35,7 +35,7 @@ def baseline_entries(path, data):
         if not isinstance(lines, int) or isinstance(lines, bool):
             die(f"{path}: the entry for {name} must be an integer line count")
         entries[name] = lines
-    assert "total" not in entries, f"the {len(entries)} entries of {path} keep the ratchet's total out, and a total carried as an entry is reported as a file that dropped and raises its own line count back"
+    assert all(count >= 1 for count in entries.values()), f"the {len(entries)} entries read out of {path} hold {[name for name, count in entries.items() if count < 1]} as line counts, and an entry a file never rose to holds that file to a number no scan measured"
     return entries
 
 
@@ -53,7 +53,7 @@ def load_baseline(path):
     if not isinstance(data, dict):
         die(f"{path}: the baseline must be a JSON object holding {{path: lines}} plus an integer total")
     loaded = {"total": check_total(path, data), "entries": baseline_entries(path, data)}
-    assert {"total", "entries"} <= loaded.keys(), f"the baseline at {path} loaded as {sorted(loaded)}, and both ratchets read a total and the entries out of it, so a baseline missing either refuses the run instead of the file"
+    assert all(count <= loaded["total"] for count in loaded["entries"].values()), f"the baseline at {path} loaded {len(loaded['entries'])} entries holding {[count for count in loaded['entries'].values() if count > loaded['total']]} over a total of {loaded['total']}, and an entry worth more than the whole ratchet is a load that lost half of itself"
     assert set(loaded["entries"]) == set(data) - {"total"}, f"the baseline at {path} loaded {len(loaded['entries'])} entries out of the {len(data)} keys the file holds minus its total, and an entry dropped on the way in reads as a file the ratchet no longer holds"
     return loaded
 
@@ -63,7 +63,7 @@ def write_baseline(baseline_path, total, entries):
     assert all(isinstance(count, int) and not isinstance(count, bool) for count in entries.values()), f"the ratchet at {baseline_path} would be written with a line count that is not a plain integer, and the next run reads it back and refuses the whole baseline"
     payload = {"total": total}
     payload.update(entries)
-    assert total == payload["total"] and len(payload) == len(entries) + 1, f"the ratchet written to {baseline_path} holds {len(payload)} keys for the {len(entries)} entries plus the total, and a key lost in the write reads as a dropped entry whose file is held to nothing"
+    assert len(payload) == len(entries) + 1, f"the ratchet written to {baseline_path} holds {len(payload)} keys for the {len(entries)} entries plus the total, and a key lost in the write reads as a dropped entry whose file is held to nothing"
     try:
         baseline_path.write_text(json.dumps(payload, indent=2) + "\n")
     except OSError as error:
@@ -91,7 +91,7 @@ def rebaseline_refusal(baseline_path, previous, total):
             "A deliberate raise is explicit and explained: --rebaseline --reset "
             '--grew-because "<what grew and why>" — it prints the growth it accepts'
         )
-    assert text.startswith("--rebaseline refuses"), f"the refusal for {baseline_path} reads {text[:40]!r} and does not open with the flag the run tells the human to pass next"
+    assert previous is None or str(previous["total"]) in text, f"the refusal for {baseline_path} reads {text!r} and never names the {previous and previous['total']} it refuses to rise past, so a human cannot see how far the ratchet would move"
     assert str(total) in text, f"the refusal for {baseline_path} reads {text!r} and never names the {total} it refuses, so a human cannot see what the scan would have raised the total to"
     return text
 
