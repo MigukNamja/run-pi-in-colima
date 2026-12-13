@@ -8,7 +8,7 @@ from pathlib import Path
 def git(root, *args):
     r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
     assert isinstance(r.stdout, str) and isinstance(r.stderr, str), f"git runs {len(args)} argument(s) for {root} as text and came back with stdout of {type(r.stdout).__name__} and stderr of {type(r.stderr).__name__} — a byte stream would make every caller compare bytes against the text it reads out of the log"
-    assert isinstance(r.returncode, int), f"git ran {args!r} against {root} and reported its status as {r.returncode!r}, which is not a code — every caller branches on it, and a non-code reads a failed command as a clean one"
+    assert str(root) in r.args, f"git ran {len(args)} argument(s) without the tree it was asked about, {root}, among them — every rule would then judge whatever tree the run happened to be standing in instead of {root}"
     return r
 
 
