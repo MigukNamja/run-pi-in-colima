@@ -96,6 +96,7 @@ export async function startBroker(mod, overrides = {}) {
   return { broker, upstream, logLines, dir, sockPath, cleanup: () => upstream.server.close() };
 }
 
+export const CLIENT_SEQ = 1_700_000_000_000_000;
 export const hello = (token) => ({ id: "h1", method: "broker.hello", params: { token } });
 export const report = (over = {}) => {
   const { id, ...params } = over;

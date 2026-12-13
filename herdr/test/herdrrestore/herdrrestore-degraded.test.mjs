@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import net from "node:net";
-import { PANE, CONTAINER, sleep, fakeUpstream, awaitFrames, startBroker, hello, report, isSessionFrame, connectAndReport } from "./herdrrestore-fixture.mjs";
+import { PANE, CONTAINER, sleep, fakeUpstream, awaitFrames, startBroker, hello, report, isSessionFrame, connectAndReport, CLIENT_SEQ } from "./herdrrestore-fixture.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
@@ -50,7 +50,7 @@ test("§4.4 degraded: a broken prefix rewrite disables the leg at startup, log l
     await new Promise((res) => {
       sock.on("connect", () => {
         sock.write(`${JSON.stringify(hello(broker.token))}\n`);
-        sock.write(`${JSON.stringify(report({ state: "working", seq: Date.now() * 1000 }))}\n`);
+        sock.write(`${JSON.stringify(report({ state: "working", seq: CLIENT_SEQ }))}\n`);
       });
       sock.on("error", () => {});
       sock.on("data", () => res());
@@ -128,7 +128,7 @@ test("§4.5 posture: the resume leg is off without metadata (herdr restores a pl
     await new Promise((res) => {
       sock.on("connect", () => {
         sock.write(`${JSON.stringify(hello(broker.token))}\n`);
-        sock.write(`${JSON.stringify(report({ state: "working", seq: Date.now() * 1000 }))}\n`);
+        sock.write(`${JSON.stringify(report({ state: "working", seq: CLIENT_SEQ }))}\n`);
       });
       sock.on("error", () => {});
       sock.on("data", () => res());
