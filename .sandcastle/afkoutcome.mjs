@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { REPAIR_BUDGET, repairSessionsLeft } from "./afkparked-lib.mjs";
 import { forbiddenWorkWarning, refusalAttributionText, refusalBlame } from "./afkblame.mjs";
 import { fileOrUpdateMergeBlockedBug } from "./afkmergebug.mjs";
@@ -33,6 +34,8 @@ export function noProgressStop(state, why) {
 }
 
 export function refusalStop(state) {
+  assert(Number.isInteger(state.consecutiveRefusals) && Number.isInteger(state.consecutiveFailures), `refusalStop weighs ${JSON.stringify(state.consecutiveRefusals)} refusals and ${JSON.stringify(state.consecutiveFailures)} failures against the night's budgets, and a counter that is not a number never crosses one`);
+  assert(state.refusalStopReason === null || state.refusalStopReason === undefined || typeof state.refusalStopReason === "string", `refusalStop stops the night on ${JSON.stringify(state.refusalStopReason)}, and a reason that is not text leaves the operator with no reason at all`);
   if (state.consecutiveRefusals >= MAX_CONSECUTIVE_REFUSALS) {
     return { next: "stop", stopReason: state.refusalStopReason, exitCode: 1 };
   }
@@ -43,6 +46,8 @@ export function refusalStop(state) {
 }
 
 async function cleanupRefusedOutcome({ action, mode, state, summary, syncArgs, errOut, cleanup, detail, startTip, watchdog, turn }) {
+  assert(typeof syncArgs?.repoRoot === "string", `cleanupRefusedOutcome blames the session in ${JSON.stringify(syncArgs?.repoRoot)}, and a path that is not a repository answers no diff and every refusal reads inherited`);
+  assert(typeof errOut?.write === "function", `cleanupRefusedOutcome tells the operator which session caused the refusal, and without a writer the night stops silently`);
   const refusal = { kind: refusalKind(cleanup), detail: cleanup.detail ?? cleanup.kind, rejected: detail, watchdog };
   state.lastRefusal = refusal;
   const base = mode === "ticket" ? strandBase(state, startTip) : startTip;
@@ -70,6 +75,8 @@ async function cleanupRefusedOutcome({ action, mode, state, summary, syncArgs, e
 }
 
 export async function landFailedSessionWork({ action, mode, state, summary, syncArgs, errOut, stopReason, detail, startTip, watchdog = null, turn }) {
+  assert(typeof errOut?.write === "function", `landFailedSessionWork reports the boundary outcome on ${JSON.stringify(stopReason)}, and a writer that is not a writer drops the only line saying the session's work landed anyway`);
+  assert(Number.isInteger(summary?.landed), `landFailedSessionWork counts the work that reached the boundary as ${JSON.stringify(summary?.landed)} landed, and a non-integer turns the night's tally into NaN`);
   state.lastRefusal = crashRefusal(detail, watchdog);
   const cleanup = syncArgs.gateStaging ? await gateStaging({ ...syncArgs, deleteOnSuccess: false }) : await endOfRunSync({ ...syncArgs, deleteOnSuccess: false });
   if (cleanup.outcome === "refused") {
@@ -90,6 +97,8 @@ export function workReachedBoundary(sync) {
 }
 
 function syncedOutcome({ sync, mode, state, summary }) {
+  assert(Number.isInteger(summary?.absorbed) && Number.isInteger(summary?.landed), `syncedOutcome tallies the boundary as ${JSON.stringify(summary?.absorbed)} absorbed and ${JSON.stringify(summary?.landed)} landed, and a non-integer counter reads a landing the night never had`);
+  assert(Number.isInteger(sync?.commits) || sync?.commits === undefined, `syncedOutcome counts ${JSON.stringify(sync?.commits)} commits the boundary carried, and a non-integer there adds NaN to the night's landed tally`);
   if (mode === "absorb") summary.absorbed++;
   else if ((sync?.commits ?? 1) > 0) summary.landed++;
   progressReset(state);
@@ -98,11 +107,15 @@ function syncedOutcome({ sync, mode, state, summary }) {
 }
 
 function nothingToSyncOutcome({ mode, summary }) {
+  assert(typeof mode === "string" && mode.length > 0, `nothingToSyncOutcome skips a session the queue ran as ${JSON.stringify(mode)}, and a blank mode counts a session that did nothing as skipped work`);
+  assert(Number.isInteger(summary?.skipped), `nothingToSyncOutcome tallies ${JSON.stringify(summary?.skipped)} sessions the boundary had nothing for, and a non-integer turns the night's tally into NaN`);
   if (mode !== "resync") summary.skipped++;
   return { next: "continue" };
 }
 
 function nonFfOutcome({ sync, mode, state, summary, errOut }) {
+  assert(Number.isInteger(state.repairFailures), `nonFfOutcome charges the boundary conflict to repair as ${JSON.stringify(state.repairFailures)}, and a counter that is not a number makes the repair budget NaN`);
+  assert(typeof errOut?.write === "function", `nonFfOutcome tells the operator on ${JSON.stringify(sync?.kind)} that the next session absorbs main into the staging branch, and without a writer the session is sent to absorb a conflict it was never told about`);
   if (mode !== "absorb" && !state.pendingAbsorb) {
     if (mode === "repair") state.repairFailures++;
     state.pendingAbsorb = true;
@@ -115,6 +128,8 @@ function nonFfOutcome({ sync, mode, state, summary, errOut }) {
 }
 
 function repairOutcome({ sync, mode, state, errOut }) {
+  assert(Number.isInteger(state.repairSessions), `repairOutcome buys repair session ${state.repairSessions + 1} of ${REPAIR_BUDGET}, and a session count that is not a number buys a session the budget has no room for`);
+  assert(typeof sync?.kind === "string" || sync?.kind === undefined, `repairOutcome tells the operator the boundary refused for ${JSON.stringify(sync?.kind)}, and a kind that is neither a string nor absent names no refusal`);
   if (mode !== "ticket") state.repairFailures++;
   state.repairSessions++;
   state.repairPending = true;
@@ -125,6 +140,8 @@ function repairOutcome({ sync, mode, state, errOut }) {
 }
 
 function refusedOutcome({ sync, mode, state, summary }) {
+  assert(Number.isInteger(summary?.failed) && Number.isInteger(state.consecutiveFailures), `refusedOutcome charges the night with ${JSON.stringify(summary?.failed)} failed and ${JSON.stringify(state.consecutiveFailures)} consecutive failures, and a counter that is not a number never stops the night`);
+  assert(typeof sync?.kind === "string" || sync?.kind === undefined, `refusedOutcome stops on a refusal the boundary called ${JSON.stringify(sync?.kind)}, and a kind that is neither a string nor absent names no refusal in the operator's stop reason`);
   if (mode !== "ticket") state.repairFailures++;
   summary.failed++;
   state.consecutiveFailures++;
@@ -136,6 +153,8 @@ function refusedOutcome({ sync, mode, state, summary }) {
 }
 
 export async function applySyncOutcome({ sync, mode, state, summary, errOut, turn }) {
+  assert(typeof sync?.outcome === "string", `applySyncOutcome decides what the night does from the boundary's outcome ${JSON.stringify(sync?.outcome)}, and an outcome it cannot read reads as a refusal and blames the session`);
+  assert(state === null || state === undefined || typeof state === "object", `applySyncOutcome records the refusal and the streaks on ${JSON.stringify(state)}, and a night's state that is not a record loses every counter the stop decision reads`);
   if (workReachedBoundary(sync)) return syncedOutcome({ sync, mode, state, summary });
   if (sync.outcome === "nothing-to-sync") return nothingToSyncOutcome({ mode, summary });
   state.lastRefusal = { kind: sync.kind ?? "unknown", detail: sync.detail ?? sync.kind, ...refusalCarry(sync) };
@@ -147,6 +166,8 @@ export async function applySyncOutcome({ sync, mode, state, summary, errOut, tur
 }
 
 function repairBought({ sync, state, errOut }) {
+  assert(typeof errOut?.write === "function", `repairBought tells the operator on ${JSON.stringify(sync?.kind)} why no repair session was bought, and without a writer a refusal is answered with a session that runs blind`);
+  assert(Number.isInteger(state.repairSessions) || state.repairSessions === undefined, `repairBought weighs the repair budget against ${JSON.stringify(state.repairSessions)} sessions already bought, and a count that is not a number buys a repair session the budget has no room for`);
   if (mergeBlockedLabel(sync.kind ?? "unknown") !== "ready-for-agent" || !repairSessionsLeft(state.repairSessions)) return false;
   if (hasRepairText(state.lastRefusal)) return true;
   errOut.write(`AFK queue: the boundary refused (${state.lastRefusal.kind}) with no repair text — a repair session would run blind, so none is bought.\n`);
@@ -154,5 +175,7 @@ function repairBought({ sync, state, errOut }) {
 }
 
 export function boundaryAfterSession(syncArgs) {
+  assert(typeof syncArgs === "object" && syncArgs !== null, `boundaryAfterSession hands ${JSON.stringify(syncArgs)} to the boundary to land the session's work, and a bag that is not a record asks git to run in no repository`);
+  assert(typeof syncArgs?.repoRoot === "string", `boundaryAfterSession lands the session in ${JSON.stringify(syncArgs?.repoRoot)}, and a path that is not a repository leaves the work stranded`);
   return sessionBoundary({ ...syncArgs, deleteOnSuccess: true });
 }
