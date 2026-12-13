@@ -1,4 +1,5 @@
-import { mkdirSync } from "node:fs";
+import assert from "node:assert";
+import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { defaultDeepGate, gateStagingFromEnv } from "./afksync.mjs";
 import { bugForStrand, findOpenMergeBlockedBugs } from "./afkbugbody.mjs";
@@ -85,6 +86,8 @@ export async function runQueue({
   errOut = process.stderr,
 } = {}) {
   const root = resolve(repoRoot);
+  assert(Number.isInteger(maxIterations) && maxIterations >= 1, `runQueue' maxIterations is ${JSON.stringify(maxIterations)}; it bounds the night's passes and must be a whole number at least 1`);
+  assert(maxTickets === undefined || (Number.isInteger(maxTickets) && maxTickets >= 0), `runQueue' maxTickets is ${JSON.stringify(maxTickets)}; it budgets the night's tickets and must be a whole number at least 0, or stay unset`);
   if (stopFilePresent(root)) {
     errOut.write(`AFK run refused: ${STOP_FILE} exists — remove it (rm ${STOP_FILE}) to start\n`);
     return { exitCode: 1, summary: { landed: 0, skipped: 0, absorbed: 0, failed: 0 }, stopReason: "stop file present at launch" };
@@ -98,53 +101,67 @@ export async function runQueue({
   installExitFlush({ state, errOut });
   mkdirSync(outboxDir, { recursive: true });
   const night = nightState({ startedAt: state.startedAt, minutesValue: minutes.value, humanOnly: lockOn });
-  let exitTurn = null;
-  const runAbsorb = () => (exitTurn ? runAction({ action: { mode: "absorb", pick: null, repairBug: null }, state, summary, turn: exitTurn, now }) : Promise.reject(new Error("the session turn was not built")));
-  const stop = (stopReason, exitCode, stopKind = null) =>
-    exitFunnel({ stopReason, exitCode, stopKind, gh: ghFn, root, state, summary, out, errOut, night, now, syncArgs, runAbsorb });
   const deepDefaults = defaultDeepGate(process.env);
   const deepMinTickets = deepMinTicketsOf(deepGate, deepDefaults);
   const onLanded = landingRecorder({ root, ghFn, state, out, errOut, night, deepMinTickets });
   const syncArgs = boundarySyncArgs({ root, onLanded, errOut, state, suiteGate, shapeGate, deepGate, gateStaging });
+  const funnel = stopFunnel({ ghFn, root, state, summary, out, errOut, night, now, syncArgs });
+  const { stop } = funnel;
 
+  const startupStop = await earlyStopAtLaunch({ ghFn, root, state, summary, errOut, syncArgs });
+  if (startupStop) return stop(startupStop.stopReason, startupStop.exitCode);
+
+  const promptTemplate = templateBody(root, promptFileFallback);
+  const turn = { run, agent, sandbox, maxIterations, env, hooks, out, errOut, ghFn, outboxDir, root, promptTemplate, syncArgs, sessionRetries, retryBackoffMs, sleep, night };
+  funnel.turn = turn;
+
+  return await runPhasesThenLoop({ root, sandbox, hooks, probeGate, probeSandbox, suiteGate, shapeGate, deepGate, deepDefaults, baselineGate, turn, state, summary, night, now, errOut, out, outboxDir, minutes, stop, tickets, ghFn });
+}
+
+function stopFunnel({ ghFn, root, state, summary, out, errOut, night, now, syncArgs }) {
+  assert(errOut && typeof errOut.write === "function", `stopFunnel' errOut is ${typeof errOut}; the funnel writes the night's stop reason to it`);
+  assert(out && typeof out.write === "function", `stopFunnel' out is ${typeof out}; the funnel writes its summary to it`);
+  const funnel = { turn: null };
+  funnel.runAbsorb = () => {
+    const turn = funnel.turn;
+    assert(turn, "the funnel absorbed before the queue built its session turn; a stop can only absorb once the turn exists");
+    const promptTemplate = turn.promptTemplate;
+    assert(typeof promptTemplate === "string" && promptTemplate.length > 0, `the funnel's turn carries a promptTemplate of ${JSON.stringify(promptTemplate)}; the absorb session runs on it`);
+    return runAction({ action: { mode: "absorb", pick: null, repairBug: null }, state, summary, turn, now });
+  };
+  funnel.stop = (stopReason, exitCode, stopKind = null) => {
+    assert(stopReason, `the funnel was stopped without a reason: ${JSON.stringify(stopReason)}; the night report names why it ended`);
+    assert(Number.isInteger(exitCode), `the funnel's exitCode is ${JSON.stringify(exitCode)}; it exits the process with it, so it must be a whole number`);
+    return exitFunnel({ stopReason, exitCode, stopKind, gh: ghFn, root, state, summary, out, errOut, night, now, syncArgs, runAbsorb: funnel.runAbsorb });
+  };
+  return funnel;
+}
+
+async function runPhasesThenLoop({ root, sandbox, hooks, probeGate, probeSandbox, suiteGate, shapeGate, deepGate, deepDefaults, baselineGate, turn, state, summary, night, now, errOut, out, outboxDir, minutes, stop, tickets, ghFn }) {
+  assert(errOut && typeof errOut.write === "function", `runPhasesThenLoop' errOut is ${typeof errOut}; the launch phases and the ticket loop both report refusals to it`);
+  assert(Number.isInteger(minutes?.value) && minutes.value >= 0, `runPhasesThenLoop' minutes budget is ${JSON.stringify(minutes?.value)}; the night's wall clock is spent against it`);
+  const launch = await runLaunchPhases({ root, sandbox, hooks, probeGate, probeSandbox, suiteGate, shapeGate, deepGate, deepDefaults, baselineGate, turn, state, summary, night, now, errOut, out, outboxDir, minutesValue: minutes.value, stop });
+  assert(!launch.stopped || launch.exit, "runLaunchPhases reported a stop without the exit it stopped with; the loop would carry on past a refused night");
+  if (launch.stopped) return launch.exit;
+  const floor = launch.floor;
+  assert(Number.isInteger(floor?.secs) && floor.secs >= 0, `runLaunchPhases set a floor of ${JSON.stringify(floor)}; the ticket loop spends the night's wall clock against its secs`);
+  return await guardedTicketLoop({ state, summary, turn, tickets, minutes, floor, night, now, ghFn, root, errOut, stop, outboxDir });
+}
+
+async function earlyStopAtLaunch({ ghFn, root, state, summary, errOut, syncArgs }) {
+  assert(errOut && typeof errOut.write === "function", `earlyStopAtLaunch' errOut is ${typeof errOut}; every reconciliation step writes what it refused to it`);
+  assert(existsSync(join(root, ".git")), `earlyStopAtLaunch reconciles ${root}, which carries no .git; the parked and landed lists come from this repository`);
   for (const n of landedIssueNumbers(root)) state.landed.add(n);
   await reconcileParkedStartup({ gh: ghFn, root, file: fileOrUpdateMergeBlockedBug, errOut });
   for (const p of unlandedParked(root)) for (const n of [p.ticket, ...p.tickets]) state.tried.add(n);
   await startupReconcile({ gh: ghFn, root, syncArgs, state, summary, errOut });
-  if (state.startupStop) return stop(state.startupStop.stopReason, state.startupStop.exitCode);
-
-  const promptTemplate = templateBody(root, promptFileFallback);
-  const turn = { run, agent, sandbox, maxIterations, env, hooks, out, errOut, ghFn, outboxDir, root, promptTemplate, syncArgs, sessionRetries, retryBackoffMs, sleep, night };
-  exitTurn = turn;
-
-  const launch = await runLaunchPhases({
-    root,
-    sandbox,
-    hooks,
-    probeGate,
-    probeSandbox,
-    suiteGate,
-    shapeGate,
-    deepGate,
-    deepDefaults,
-    baselineGate,
-    turn,
-    state,
-    summary,
-    night,
-    now,
-    errOut,
-    out,
-    outboxDir,
-    minutesValue: minutes.value,
-    stop,
-  });
-  if (launch.stopped) return launch.exit;
-  return await guardedTicketLoop({ state, summary, turn, tickets, minutes, floor: launch.floor, night, now, ghFn, root, errOut, stop, outboxDir });
+  return state.startupStop;
 }
 
 export async function landParkedBranch({ repoRoot, ticket, gh = null, out = process.stdout, errOut = process.stderr, suiteGate = null, shapeGate = null, deepGate = null }) {
   const root = resolve(repoRoot);
+  assert(Number.isInteger(ticket) && ticket >= 1, `landParkedBranch' ticket is ${JSON.stringify(ticket)}; it lands one ticket's branch, so it needs that ticket's number`);
+  assert(existsSync(join(root, ".git")), `landParkedBranch landed into ${root}, which carries no .git; the parked branch needs a repository to land into`);
   const ghFn = gh ?? makeGh({ repoRoot: root });
   const state = loopState(Date.now());
   const night = nightState({ startedAt: state.startedAt, minutesValue: 0, humanOnly: humanOnlyMode({ humanOnly: undefined, errOut }) });
