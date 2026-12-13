@@ -10,11 +10,11 @@ import { fixture, fakeGh, fakeRun, runQ, greenGate, greenShapeGate, greenDeepGat
 import { landParked, parkStrand } from "../../src/afkparked.mjs";
 
 async function withFlag(fn) {
+  const saved = process.env.AFK_GATE_STAGING;
   process.env.AFK_GATE_STAGING = "1";
   try {
     return await fn();
   } finally {
-    const saved = process.env.AFK_GATE_STAGING;
     if (saved === undefined) delete process.env.AFK_GATE_STAGING;
     else process.env.AFK_GATE_STAGING = saved;
   }

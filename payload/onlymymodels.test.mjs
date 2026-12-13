@@ -26,6 +26,7 @@ const FIXTURE = {
 
 async function register(models) {
 	const dir = mkdtempSync(join(tmpdir(), "onlymymodels-"));
+	const saved = process.env.PI_CODING_AGENT_DIR;
 	try {
 		if (models) writeFileSync(join(dir, "models.json"), JSON.stringify(models));
 		process.env.PI_CODING_AGENT_DIR = dir;
@@ -35,7 +36,6 @@ async function register(models) {
 		mod.default({ registerProvider: (name, cfg) => (calls[name] = cfg) });
 		return calls;
 	} finally {
-		const saved = process.env.PI_CODING_AGENT_DIR;
 		if (saved === undefined) delete process.env.PI_CODING_AGENT_DIR;
 		else process.env.PI_CODING_AGENT_DIR = saved;
 		rmSync(dir, { recursive: true, force: true });

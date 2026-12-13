@@ -119,6 +119,7 @@ test("#260 rejected run: run() rejecting after a successful run reconciles the c
 
 test("#564: the launcher's pinned base never leaks into a fixture repo, so an ambient AFKREPORT_BASE cannot no-op the sync", async () => {
   const h = fixture();
+  const prev = process.env.AFKREPORT_BASE;
   try {
     const gh = fakeGh({ issues: [{ number: 260, title: "a" }] });
     const run = fakeRun(h, [() => h.commitStaging("#260: the work")], []);
@@ -128,7 +129,6 @@ test("#564: the launcher's pinned base never leaks into a fixture repo, so an am
     assert.deepEqual(r.summary, { landed: 1, skipped: 0, absorbed: 0, failed: 0 }, "an unreadable ambient base must not silence the boundary");
     assert.deepEqual(gh.closes.map((c) => c.number), [260], "the landed work is still closed — close-implies-merged");
   } finally {
-    const prev = process.env.AFKREPORT_BASE;
     if (prev === undefined) delete process.env.AFKREPORT_BASE;
     else process.env.AFKREPORT_BASE = prev;
     h.cleanup();

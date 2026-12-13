@@ -72,6 +72,7 @@ test("fix: a gate language with no parser verdict passes on a clean re-scan alon
 });
 
 test("fix: the esbuild-unavailable verdict notes stderr and hands back a null (the caller's write signal)", () => {
+  const origWrite = process.stderr.write;
   let notes = "";
   process.stderr.write = (chunk) => {
     notes += chunk.toString();
@@ -81,7 +82,6 @@ test("fix: the esbuild-unavailable verdict notes stderr and hands back a null (t
     const verdict = esbuildVerdict(new Error("Cannot find package 'esbuild' imported from /x/comment-gate/src/nocomments/fix.mjs"), "probe.ts");
     assert.equal(verdict, null);
   } finally {
-    const origWrite = process.stderr.write;
     process.stderr.write = origWrite;
   }
   assert.equal(notes, "nocomments: note: esbuild unavailable — probe.ts verified by re-scan only\n");

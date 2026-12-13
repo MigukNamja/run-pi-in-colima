@@ -8,11 +8,11 @@ const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
 
 test("without VITO_PROBE=1 the probe skips and touches nothing", async () => {
   const lines = [];
+  const real = console.log;
   console.log = (l) => lines.push(l);
   try {
     await main({});
   } finally {
-    const real = console.log;
     console.log = real;
   }
   assert.match(lines[0], /^SKIP .*VITO_PROBE=1/);

@@ -159,6 +159,7 @@ test("#1410 the afklock trap arm declares its table row", () => {
 });
 
 test("#1410 installTrapCleanup traps through the engine: one release, then the declared exit code", () => {
+  const realExit = process.exit;
   const exits = [];
   process.exit = (code) => exits.push(code);
   let released = 0;
@@ -173,7 +174,6 @@ test("#1410 installTrapCleanup traps through the engine: one release, then the d
     assert.equal(released, 1, "the once guard swallows the second trap");
     assert.deepEqual(exits, [130]);
   } finally {
-    const realExit = process.exit;
     process.exit = realExit;
     for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.removeAllListeners(sig);
     process.removeListener("exit", release);

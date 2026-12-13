@@ -35,6 +35,7 @@ test("#1410 the lifecycle row composes through the engine — a rejecting teardo
 });
 
 test("#1410 installSignalTeardown arms the row: SIGHUP exits 129 after the teardown settles, and a later INT re-runs the teardown without an exit", async () => {
+  const realExit = process.exit;
   const exits = [];
   process.exit = (code) => exits.push(code);
   let torn = 0;
@@ -52,13 +53,13 @@ test("#1410 installSignalTeardown arms the row: SIGHUP exits 129 after the teard
     assert.equal(torn, 2, "the once guard is per signal — the hangup does not spend the interrupt");
     assert.deepEqual(exits, [129], "INT declares no exit code");
   } finally {
-    const realExit = process.exit;
     process.exit = realExit;
     for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.removeAllListeners(sig);
   }
 });
 
 test("#1410 an interrupt first does not swallow a later hangup: INT runs the teardown, then SIGHUP still exits 129", async () => {
+  const realExit = process.exit;
   const exits = [];
   process.exit = (code) => exits.push(code);
   let torn = 0;
@@ -74,13 +75,13 @@ test("#1410 an interrupt first does not swallow a later hangup: INT runs the tea
     assert.equal(torn, 2, "the hangup tears down independently of the interrupt");
     assert.deepEqual(exits, [129], "the hangup exit is a liveness guarantee, not spent by an earlier signal");
   } finally {
-    const realExit = process.exit;
     process.exit = realExit;
     for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.removeAllListeners(sig);
   }
 });
 
 test("#1410 INT and TERM run the deferred teardown without an exit", async () => {
+  const realExit = process.exit;
   const exits = [];
   process.exit = (code) => exits.push(code);
   let torn = 0;
@@ -95,7 +96,6 @@ test("#1410 INT and TERM run the deferred teardown without an exit", async () =>
     await settle();
     assert.equal(torn, 1, "the per-signal once guard swallows a second interrupt");
   } finally {
-    const realExit = process.exit;
     process.exit = realExit;
     for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.removeAllListeners(sig);
   }
