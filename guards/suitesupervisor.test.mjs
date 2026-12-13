@@ -32,7 +32,10 @@ const run = (dir, base) => {
   return spawnSync("python3", [SUPERVISOR, process.execPath, SCRIPT, "t/*.test.mjs"], { cwd: dir, env: { ...env, TMPDIR: base, SUITE_IN_CLONE: "1", SUITE_ORPHAN_BASELINE: "" }, encoding: "utf8", timeout: spawnBackstopMs() });
 };
 
-test("a shard that leaves a detached writer fails the run naming it, keeps the results and reaps only after the join", () => {
+const NO_SUBREAPER = process.platform !== "linux" &&
+  "this platform has no subreaper hand-off, and a detached writer's parent outlives it by about a millisecond, so a 50 ms sweep cannot see it";
+
+test("a shard that leaves a detached writer fails the run naming it, keeps the results and reaps only after the join", { skip: NO_SUBREAPER }, () => {
   const dir = fixture({ "a.test.mjs": LEAKER, "b.test.mjs": 'import { test } from "node:test";\ntest("y", () => {});\n' });
   const base = mkdtempSync(join(tmpdir(), "supervisor-base-"));
   try {
@@ -226,7 +229,7 @@ test("#2021: green tests that leaked a process exit 6, red tests exit 1, both to
   }
 });
 
-test("#2021: the last line names every leaked process by pid, test path and command, so a red exit needs no grep", () => {
+test("#2021: the last line names every leaked process by pid, test path and command, so a red exit needs no grep", { skip: NO_SUBREAPER }, () => {
   const dir = fixture({ "a.test.mjs": DETACHED_LEAKER });
   const base = mkdtempSync(join(tmpdir(), "supervisor-named-"));
   try {
