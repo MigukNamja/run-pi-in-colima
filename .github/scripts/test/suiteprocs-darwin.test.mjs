@@ -7,7 +7,9 @@ import { join, resolve } from "node:path";
 
 const REPO = resolve(import.meta.dirname, "..", "..", "..");
 const MODULE = resolve(REPO, "scripts", "suiteprocs.py");
+const HELPER = resolve(REPO, "scripts", "suiteprocspf.py");
 const STUB = resolve(REPO, "harness", "fixtures", "suiteprocs", "darwin-orphan.py");
+const HALVES = ["suiteprocs.py", "suiteprocspf.py"];
 
 const EXPECTED = [
   "orphan found though never seen with a live parent",
@@ -46,22 +48,32 @@ test("the darwin process layer adopts an orphan the ancestry walk cannot see", (
   assert.equal(passed, EXPECTED.length, "the stub grew or shrank; update the pin\n" + r.stdout);
 });
 
-test("the stub rejects a ps call that lost its format flag", () => {
-  const source = readFileSync(MODULE, "utf8");
-  const broken = source.replaceAll(', "-o", PS_ENV_COLS]', ", PS_ENV_COLS]");
-  assert.notEqual(broken, source, "the -o form moved; this pin no longer proves anything");
+function expectRefused(pinned, path) {
+  const r = stub(path);
+  assert.notEqual(r.status, 0, `${pinned}\n${r.stdout}`);
+  assert.ok(!/ModuleNotFoundError|ImportError|SyntaxError/.test(r.stderr),
+    `${pinned}: the run died before reaching the check, so this pin proves nothing\n${r.stderr}`);
+}
+
+function stage(which, mutate) {
+  const target = which === "helper" ? HELPER : MODULE;
+  const source = readFileSync(target, "utf8");
+  const broken = mutate(source);
+  assert.notEqual(broken, source, `${which} no longer reads this way; retarget this pin`);
   const dir = mkdtempSync(join(tmpdir(), "suiteprocs-"));
-  const path = join(dir, "suiteprocs.py");
-  writeFileSync(path, broken);
-  assert.notEqual(stub(path).status, 0, "the stub passed a malformed ps call");
+  for (const name of HALVES) {
+    writeFileSync(join(dir, name), readFileSync(resolve(REPO, "scripts", name), "utf8"));
+  }
+  writeFileSync(join(dir, which === "helper" ? "suiteprocspf.py" : "suiteprocs.py"), broken);
+  return join(dir, "suiteprocs.py");
+}
+
+test("the stub rejects a ps call that lost its format flag", () => {
+  expectRefused("the stub passed a malformed ps call",
+    stage("helper", (s) => s.replaceAll(', "-o", PS_ENV_COLS]', ", PS_ENV_COLS]")));
 });
 
 test("the stub rejects an orphan rule that ignores launchd", () => {
-  const source = readFileSync(MODULE, "utf8");
-  const broken = source.replace("if ppid != 1 and ppid != pid and ppid in _table:", "if ppid != pid and ppid in _table:");
-  assert.notEqual(broken, source, "the launchd clause moved; this pin no longer proves anything");
-  const dir = mkdtempSync(join(tmpdir(), "suiteprocs-"));
-  const path = join(dir, "suiteprocs.py");
-  writeFileSync(path, broken);
-  assert.notEqual(stub(path).status, 0, "the stub adopted through a launchd parent");
+  expectRefused("the stub adopted through a launchd parent",
+    stage("module", (s) => s.replace("if ppid != 1 and ppid != pid and ppid in _table:", "if ppid != pid and ppid in _table:")));
 });

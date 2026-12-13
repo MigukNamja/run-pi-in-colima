@@ -137,7 +137,12 @@ function planGroups(env, ctx, layer) {
 
 function ruleChunkOption(argv) {
   assert(Array.isArray(argv), `ruleChunkOption reads ${typeof argv} off the command line for a width that has to be a whole number of rules`);
-  const raw = Number(argValue(argv, "--rule-chunk", process.env.ZANITY_MODEL_RULE_CHUNK || DEFAULT_RULE_CHUNK));
+  const value = argValue(argv, "--rule-chunk", process.env.ZANITY_MODEL_RULE_CHUNK || DEFAULT_RULE_CHUNK);
+  assert(
+    String(value).trim() !== "",
+    `--rule-chunk was given an empty value; Number("") reads as 0, and 0 means "send the whole catalogue at once", so a mistyped flag would silently switch chunking off instead of refusing`,
+  );
+  const raw = Number(value);
   return Number.isInteger(raw) && raw >= 0 ? raw : null;
 }
 

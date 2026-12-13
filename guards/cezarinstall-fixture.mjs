@@ -1,7 +1,7 @@
 import assert from "node:assert";
 import { existsSync, statSync, symlinkSync, mkdirSync, readFileSync, writeFileSync, renameSync, rmSync } from "node:fs";
 import { scratchDir } from "../harness/lib/tmpsweep.mjs";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { cpTree } from "../harness/lib/cptree.mjs";
 import { findBash42 } from "../afk-run/src/afksync/afksync-suitecfg.mjs";
@@ -80,6 +80,10 @@ export function suiteBash() {
     assert(found.path, `no bash >= ${SUITE_MIN_BASH} on this host (the first candidate reports ${found.version || "nothing"}), so install.sh would be probed as inadequate before it runs`);
     return found.path;
   })();
+  assert(
+    isAbsolute(bashPath) || !bashPath.includes("/"),
+    `suiteBash hands spawnSync ${bashPath} as the interpreter for install.sh; a path carrying a directory part that is not absolute resolves against whatever directory run() happens to be in, so the suite would execute under a different bash than the one this host was probed for`,
+  );
   return bashPath;
 }
 
