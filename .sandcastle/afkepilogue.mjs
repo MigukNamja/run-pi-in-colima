@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -24,6 +25,8 @@ export function strandTickets(root, branch = STAGING) {
 }
 
 export function handoffBody({ kind, detail, repair, tickets }) {
+  assert(typeof kind === "string" && kind.length > 0, `handoffBody tells the human the landing was refused with kind \`${JSON.stringify(kind)}\`, and a blank kind leaves them to work out which refusal to act on`);
+  assert(Array.isArray(tickets) && tickets.length > 0, `handoffBody lists the strand's tickets (${JSON.stringify(tickets)}) as the ones that stay open, and an empty list tells them to close nothing while commits sit on the staging branch`);
   return [
     `AFK run ended ready-for-human: the landing was refused (kind \`${kind}\`) and nothing reached main. This strand carries ${tickets.map((n) => `#${n}`).join(", ")}; they stay open on \`${STAGING}\`.`,
     "",
@@ -40,6 +43,8 @@ export function handoffBody({ kind, detail, repair, tickets }) {
 }
 
 export async function postHandoff({ gh, tickets, body, dry = false, out }) {
+  assert(Array.isArray(tickets) && tickets.length > 0, `postHandoff comments on ${JSON.stringify(tickets)}, and it returns what it posted — an empty list posts nothing and reports success for a handoff nobody received`);
+  assert(typeof body === "string" && body.length > 0, `postHandoff puts ${JSON.stringify(body)} on those tickets, and an empty comment closes nothing: the refusal detail and the two steps are the whole handoff`);
   const posted = [];
   for (const n of tickets) {
     if (dry) out.write(`AFK handoff (dry) → #${n}:\n${body}\n`);
@@ -54,6 +59,8 @@ const worktreePaths = (root) => (git(["worktree", "list", "--porcelain"], root) 
 const isDirty = (path) => existsSync(path) && statSync(path).isDirectory() && (git(["status", "--porcelain", "--untracked-files=no"], path) ?? "").trim() !== "";
 
 function stashOne(path, session, errOut) {
+  assert(typeof session === "string" && session.length > 0, `stashOne tags the stash pre-${JSON.stringify(session)}, and the tag is how the human tells which run left tracked edits in that tree from a git stash list`);
+  assert(typeof errOut?.write === "function", `stashOne reports the stash outcome to ${typeof errOut?.write}, on the failure line that names the tree the end-of-run sync will refuse`);
   if (git(["stash", "push", "-m", `pre-${session} stray tracked edits — not this session's ticket`], path) === null) {
     errOut.write(`AFK epilogue: stashing the tracked edits left in ${path} failed — they stay in the tree, and the end-of-run sync refuses a dirty one; stash or commit them by hand before the next launch.\n`);
     return path;
@@ -62,15 +69,23 @@ function stashOne(path, session, errOut) {
   return path;
 }
 
-export const stashStrays = (root, session, errOut) => worktreePaths(root).filter(isDirty).map((p) => stashOne(p, session, errOut));
+export const stashStrays = (root, session, errOut) => {
+  assert(typeof session === "string" && session.length > 0, `stashStrays tags every stash it leaves pre-${JSON.stringify(session)}, and an empty tag leaves the human unable to tell which run stranded the edits`);
+  assert(typeof errOut?.write === "function", `stashStrays hands ${typeof errOut?.write} to each stash it makes, and the report is the only record of a tree left dirty when a stash fails midway`);
+  return worktreePaths(root).filter(isDirty).map((p) => stashOne(p, session, errOut));
+};
 
 function writeMarker(root, record) {
+  assert(record !== null && typeof record === "object", `writeMarker stores ${JSON.stringify(record)} for the next run to read, and a non-object writes null into the marker it exists to leave behind`);
+  assert(typeof root === "string" && root.length > 0, `writeMarker puts the refused-landing marker under ${JSON.stringify(root)}, and an empty root resolves it against the process's working directory — a different tree than the one being landed`);
   const dir = join(root, ".sandcastle");
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, REFUSED_MARKER), `${JSON.stringify(record)}\n`);
 }
 
 export async function runEpilogue({ gh, root, refusal, exitCode, out, errOut, dry = process.env.AFK_EPILOGUE_DRY === "1", session = new Date().toISOString().replace(/[-:.]/g, "").slice(0, 15) }) {
+  assert(Number.isInteger(exitCode), `runEpilogue returns ${JSON.stringify(exitCode)} for the launcher to exit on, and a non-integer reads as success after a refused landing`);
+  assert(typeof errOut?.write === "function", `runEpilogue reports a failed handoff post to ${typeof errOut?.write}, and that line is all that remains when the marker and SUMMARY line are all the human gets`);
   stashStrays(root, session, errOut);
   rmSync(join(root, ".sandcastle", REFUSED_MARKER), { force: true });
   if (refusal?.kind !== "untraceable") return exitCode;
