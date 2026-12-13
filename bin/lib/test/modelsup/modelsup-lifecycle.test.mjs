@@ -60,7 +60,9 @@ test("a server that ignores TERM is killed after the grace", async () => {
     if (job) {
       try {
         process.kill(job);
-      } catch {}
+      } catch {
+        assert.equal(alive(job), false, `the job pid ${job} refused the signal and is still running, so the test leaks it`);
+      }
     }
   });
 });
