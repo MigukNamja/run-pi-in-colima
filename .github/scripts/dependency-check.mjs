@@ -162,11 +162,21 @@ function readNpm(opts, row, root, env) {
   return parseVersion(version) ? { ok: true, version } : { ok: false, why: version ? `the answer is not a version: ${version.split("\n")[0]}` : "the answer was empty" };
 }
 
+function committerDate(payload) {
+  assert(typeof payload === "object" && payload !== null, `committerDate reads the stamp out of the commit payload ${JSON.stringify(payload)}, and anything else has no stamp to read`);
+  const commit = payload.commit;
+  const committer = typeof commit === "object" && commit !== null ? commit.committer : null;
+  const date = typeof committer === "object" && committer !== null ? committer.date : "";
+  assert(date === "" || typeof date === "string", `committerDate hands back ${JSON.stringify(date)} where readBranchPayload reports the tip's date, and a payload whose committer carries a non-string date would print that value as the date of the tip`);
+  return typeof date === "string" ? date : "";
+}
+
 function readBranchPayload(read) {
   assert(read !== null && typeof read === "object", `readBranchPayload turns the commit result ${JSON.stringify(read)} into a version; a read that is not a result object has no payload to take a tip from`);
   assert(typeof read.payload === "object", `readBranchPayload takes the branch tip out of the payload ${JSON.stringify(read.payload)}; a payload that is not an object would report a tip the row's pin never had`);
-  if (!read.payload?.sha) return { ok: false, why: "the commit payload carries no sha" };
-  return { ok: true, version: read.payload.sha.slice(0, 12), sha: read.payload.sha, at: read.payload.commit?.committer?.date ?? "" };
+  const payload = read.payload;
+  if (!payload.sha) return { ok: false, why: "the commit payload carries no sha" };
+  return { ok: true, version: payload.sha.slice(0, 12), sha: payload.sha, at: committerDate(payload) };
 }
 
 export function readLatest(opts, row, root, env = process.env) {
