@@ -27,8 +27,12 @@ async function fileMergeBlockedBug({ gh, st, kind, refs, detail, rejected, watch
 }
 
 function strandAhead(root, parked) {
-  if (!parked) return stagingAhead(root);
-  return { exists: true, tip: parked.parkedTip, count: Number(gitOut(["rev-list", "--count", `HEAD..${parked.parkedTip}`], root)) || 0 };
+  assert(root === null || root === undefined || typeof root === "string", `strandAhead counts the strand's commits with git in ${JSON.stringify(root)}, and a root that is not the repository answers no count, so no merge-blocked bug is filed for commits that are stranded`);
+  const st = parked
+    ? { exists: true, tip: parked.parkedTip, count: Number(gitOut(["rev-list", "--count", `HEAD..${parked.parkedTip}`], root)) || 0 }
+    : stagingAhead(root);
+  assert(Number.isInteger(st.count) && st.count >= 0, `strandAhead reports the strand as ${JSON.stringify(st.count)} commits ahead of HEAD, and a count that is not a whole number of commits files a bug whose first line an operator cannot act on`);
+  return st;
 }
 
 export async function fileOrUpdateMergeBlockedBug({ gh, root, kind, detail, rejected, watchdog = null, repairFailures, errOut, parked = null }) {

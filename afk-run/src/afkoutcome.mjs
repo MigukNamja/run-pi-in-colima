@@ -9,8 +9,10 @@ import { crashRefusal, refusalKind } from "./afkq/afkq-summary.mjs";
 
 export const MAX_CONSECUTIVE_FAILURES = 3;
 const MAX_CONSECUTIVE_REFUSALS = 3;
+const SYNC_OUTCOMES = ["synced", "staged", "conflict", "refused", "nothing-to-sync"];
 
 export function progressReset(state) {
+  assert(state === null || state === undefined || typeof state === "object", `progressReset clears the night's counters after work landed, handed ${typeof state}, and a state that is not a record leaves the streaks in place, so the next session stops on failures the landing already cleared`);
   state.strand = null;
   state.repairSessions = 0;
   state.repairFailures = 0;
@@ -23,14 +25,19 @@ export function progressReset(state) {
   state.lastRejection = null;
   state.envStreak = null;
   state.lastWatchdog = null;
+  assert([state.repairSessions, state.repairFailures, state.consecutiveParks, state.consecutiveFailures, state.consecutiveRefusals, state.retryAttempts].every((n) => n === 0), `progressReset leaves the night's counters at zero once the work landed, and a counter left running stops the next session on failures that landing already cleared`);
+  assert([state.strand, state.refusalStopReason, state.retryAction, state.lastRejection, state.envStreak, state.lastWatchdog].every((v) => v === null), `progressReset leaves the night's records clear once the work landed, and a stale refusal or rejection there is read as this session's own`);
 }
 
 export function noProgressStop(state, why) {
-  return {
+  assert(typeof why === "string" && why.length > 0, `noProgressStop stops the night on ${JSON.stringify(why)} as the reason no work landed, and a blank reason tells the operator the night stopped for no stated cause`);
+  const stop = {
     next: "stop",
     stopReason: `${MAX_CONSECUTIVE_FAILURES} sessions in a row made no progress — ${why}`,
     exitCode: 1,
   };
+  assert(stop.stopReason.endsWith(why), `noProgressStop stops the night on the reason ${why}, and a stop line that does not end in it tells the operator the night stopped for no stated cause`);
+  return stop;
 }
 
 export function refusalStop(state) {
@@ -93,7 +100,10 @@ export async function landFailedSessionWork({ action, mode, state, summary, sync
 }
 
 export function workReachedBoundary(sync) {
-  return sync.outcome === "synced" || sync.outcome === "staged" || sync.outcome === "conflict";
+  assert(sync === null || sync === undefined || typeof sync === "object", `workReachedBoundary reads the boundary's outcome ${JSON.stringify(sync?.outcome)} to decide whether the session's work landed anyway, and a result that is not a record counts as work that never landed`);
+  const reached = sync.outcome === "synced" || sync.outcome === "staged" || sync.outcome === "conflict";
+  assert(sync.outcome === null || sync.outcome === undefined || SYNC_OUTCOMES.includes(sync.outcome), `workReachedBoundary reads the boundary's outcome ${JSON.stringify(sync.outcome)}, which is one of the outcomes the boundary can answer, and an outcome outside that list reads as work that never landed, so the night stops on failures a landing already cleared`);
+  return reached;
 }
 
 function syncedOutcome({ sync, mode, state, summary }) {

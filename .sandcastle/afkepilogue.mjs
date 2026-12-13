@@ -8,6 +8,8 @@ export const REFUSED_MARKER = "landing-refused.json";
 const STAGING = "afk/staging";
 
 function git(args, cwd) {
+  assert(Array.isArray(args) && args.every((a) => typeof a === "string"), `git runs ${JSON.stringify(args)} in the tree the epilogue cleans, and an argv holding a non-string answers git's usage instead of that tree's state, which reads back as a refusal to report on`);
+  assert(typeof cwd === "string" && cwd.length > 0, `git runs in ${JSON.stringify(cwd)}, and an empty cwd runs it in the process cwd — a tree other than the one whose stray edits the epilogue stashes`);
   try {
     return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   } catch {
@@ -16,6 +18,8 @@ function git(args, cwd) {
 }
 
 export function strandTickets(root, branch = STAGING) {
+  assert(typeof root === "string" && root.length > 0, `strandTickets reads the subjects of the commits HEAD..${branch} carries in a tree path, handed ${JSON.stringify(root)}, and an empty root logs a repository other than this one, whose ticket numbers the handoff would then close`);
+  assert(typeof branch === "string" && branch.length > 0, `strandTickets reads the commits HEAD..${JSON.stringify(branch)} carries, and an empty branch logs every commit the repository has, so the handoff names tickets this run never touched`);
   const tickets = [];
   for (const subject of (git(["log", "--reverse", "--format=%s", `HEAD..${branch}`], root) ?? "").split("\n")) {
     const n = Number(subject.match(/^#(\d+):/)?.[1]);
@@ -54,9 +58,21 @@ export async function postHandoff({ gh, tickets, body, dry = false, out }) {
   return posted;
 }
 
-const worktreePaths = (root) => (git(["worktree", "list", "--porcelain"], root) ?? "").split("\n").filter((l) => l.startsWith("worktree ")).map((l) => l.slice("worktree ".length));
+const worktreePaths = (root) => {
+  assert(typeof root === "string" && root.length > 0, `worktreePaths lists the trees under a tree path, handed ${JSON.stringify(root)}, and an empty root lists the process cwd's — a tree this run was never told about, whose stray edits the epilogue would stash unasked`);
+  const paths = (git(["worktree", "list", "--porcelain"], root) ?? "").split("\n").filter((l) => l.startsWith("worktree ")).map((l) => l.slice("worktree ".length));
+  assert(paths.every((p) => p.length > 0), `worktreePaths hands the epilogue ${paths.length} tree path(s) to inspect for stray edits, cut from git's own "worktree " prefix, and a path cut shorter than that prefix is empty, so the epilogue asks git for their status in the process cwd`);
+  return paths;
+};
 
-const isDirty = (path) => existsSync(path) && statSync(path).isDirectory() && (git(["status", "--porcelain", "--untracked-files=no"], path) ?? "").trim() !== "";
+const isDirty = (path) => {
+  assert(typeof path === "string" && path.length > 0, `isDirty asks git whether ${JSON.stringify(path)} holds stray tracked edits, and an empty path asks it in the process cwd — a tree this run was never told about`);
+  if (!existsSync(path)) return false;
+  if (!statSync(path).isDirectory()) return false;
+  const status = git(["status", "--porcelain", "--untracked-files=no"], path) ?? "";
+  assert(!status.split("\n").some((l) => l.startsWith("??")), `isDirty reads git's answer ${JSON.stringify(status)} for ${path} as stray tracked edits, and a line beginning "??" means the untracked-file filter was lost, so scratch this repo exempts gets stashed away`);
+  return status.trim() !== "";
+};
 
 function stashOne(path, session, errOut) {
   assert(typeof session === "string" && session.length > 0, `stashOne tags the stash pre-${JSON.stringify(session)}, and the tag is how the human tells which run left tracked edits in that tree from a git stash list`);
