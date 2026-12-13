@@ -102,7 +102,11 @@ export async function runQueue({
   mkdirSync(outboxDir, { recursive: true });
   const night = nightState({ startedAt: state.startedAt, minutesValue: minutes.value, humanOnly: lockOn });
   let exitTurn = null;
-  const runAbsorb = () => (exitTurn ? runAction({ action: { mode: "absorb", pick: null, repairBug: null }, state, summary, turn: exitTurn, now }) : Promise.reject(new Error("the session turn was not built")));
+  const runAbsorb = () => {
+    assert(Number.isInteger(summary.absorbed), `runAbsorb spends an exit absorb session and counts it in the night's summary, which reads ${JSON.stringify(summary.absorbed)} absorbs so far, and a counter that is not a number reports a night that absorbed nothing`);
+    assert(summary.absorbed >= 0, `runAbsorb charges the night's summary ${JSON.stringify(summary.absorbed)} absorbs, and a negative count is a summary no night wrote`);
+    return exitTurn ? runAction({ action: { mode: "absorb", pick: null, repairBug: null }, state, summary, turn: exitTurn, now }) : Promise.reject(new Error("the session turn was not built"));
+  };
   const stop = (stopReason, exitCode, stopKind = null) => {
     assert(Number.isInteger(exitCode), `stop ends the night on exit code ${JSON.stringify(exitCode)}, and the launcher hands it straight to process.exit, where a non-integer reads as success`);
     assert(Number.isInteger(summary.landed) && Number.isInteger(summary.failed), `stop reports ${summary.landed} landed and ${summary.failed} failed, and the exit funnel writes those counts into the night's outbox record`);
@@ -150,6 +154,8 @@ export async function runQueue({
 }
 
 export async function landParkedBranch({ repoRoot, ticket, gh = null, out = process.stdout, errOut = process.stderr, suiteGate = null, shapeGate = null, deepGate = null }) {
+  assert(typeof repoRoot === "string" && repoRoot.length > 0, `landParkedBranch lands the parked ref inside ${JSON.stringify(repoRoot)}, and an empty root syncs and deletes whichever tree the process happens to sit in`);
+  assert(Number.isInteger(ticket) && ticket > 0, `landParkedBranch lands afk/parked/${JSON.stringify(ticket)} and nothing else, and a ticket that is not an issue number names a ref that no park ever created`);
   const root = resolve(repoRoot);
   const ghFn = gh ?? makeGh({ repoRoot: root });
   const state = loopState(Date.now());

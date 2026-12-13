@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { unlandedParked } from "./afkparked-lib.mjs";
 
-const why = (e) => e?.message ?? e;
+const why = (e) => {
+  assert(e === null || e === undefined || typeof e === "string" || typeof e === "object", `why prints the failure ${JSON.stringify(e)} on a retry line, and the catch blocks hand it whatever threw — a throw of a string is as likely as an Error here`);
+  const text = e?.message ?? e;
+  assert(text === null || text === undefined || typeof text === "string", `why printed ${JSON.stringify(text)} as the reason the relabel failed, and a retry line whose reason is not text tells the operator nothing about what to redo`);
+  return text;
+};
 
 const RETRY_NOTE = (ref, ticket) => {
   assert(typeof ref === "string" && ref.length > 0, `RETRY_NOTE names ${JSON.stringify(ref)} as the ref to land, and that command is the note's only repair — an empty ref leaves the operator nothing to land`);

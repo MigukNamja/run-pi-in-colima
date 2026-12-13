@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { REPAIR_BUDGET } from "./afkparked-lib.mjs";
 
-const short = (tip) => (tip ? String(tip).slice(0, 7) : "none");
+const short = (tip) => {
+  assert(tip === null || tip === undefined || typeof tip === "string" || typeof tip === "number", `short prints the strand's start tip ${JSON.stringify(tip)} in the decline line's "start tip" field, and a tip that is neither a sha nor a number prints as [object Object]`);
+  const shown = tip ? String(tip).slice(0, 7) : "none";
+  assert(shown === "none" || shown.length <= 7, `short printed ${JSON.stringify(shown)} as the start tip, and anything wider than the seven characters the line reserves for a sha runs the sentence's next field into it`);
+  return shown;
+};
 
 export function declineReasonFor({ verdict, kind }) {
   assert(typeof verdict === "string" && verdict.length > 0, `declineReasonFor prints blame verdict ${JSON.stringify(verdict)}, and the declined-park line names the verdict the park was refused by — an empty one reads as a blank blame`);
