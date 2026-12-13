@@ -20,8 +20,7 @@ function tarHeaderFields(header) {
     uid: tarOctalField(header, 108, 116),
     gid: tarOctalField(header, 116, 124),
   };
-  assert(fields.mode >= 0 && fields.uid >= 0 && fields.gid >= 0, `the owner fields of a header parse as non-negative octal values (entry ${JSON.stringify(fields.name)} read mode ${JSON.stringify(fields.mode)}, uid ${JSON.stringify(fields.uid)}, gid ${JSON.stringify(fields.gid)})`);
-  assert(Number.isNaN(fields.size) || fields.size >= 0, `a header's size field is a non-negative byte count or unreadable (entry ${JSON.stringify(fields.name)} read size ${JSON.stringify(fields.size)})`);
+  assert(tarSizeIsUsable(fields.size) || Number.isNaN(fields.size), `a header's size field is either usable or unreadable (entry ${JSON.stringify(fields.name)} read size ${JSON.stringify(fields.size)})`);
   return fields;
 }
 
@@ -61,7 +60,7 @@ function tarEntrySha256(buf) {
     const header = buf.subarray(off, off + 512);
     if (header.toString("ascii", 257, 262) !== "ustar") return result;
     const fields = tarHeaderFields(header);
-    if (!tarSizeIsUsable(fields.size)) return result;
+    if (Number.isNaN(fields.size)) return result;
     const dataEnd = off + 512 + fields.size;
     if (dataEnd > buf.length) return result;
     if (!result && isTarConfigEntry(fields.type, fields.name)) {
