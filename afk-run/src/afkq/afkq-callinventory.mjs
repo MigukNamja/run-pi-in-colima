@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -16,20 +17,23 @@ const REDACTIONS = [
 ];
 
 export function redact(text) {
-  return REDACTIONS.reduce((out, [pattern, to]) => out.replace(pattern, to), String(text));
-}
-
-function parsedLine(event) {
-  if (event?.type !== "raw") return null;
-  try {
-    return JSON.parse(event.line);
-  } catch {
-    return null;
-  }
+  assert(typeof text === "string", `redact is the last step between the command the agent typed and the line appended to the call inventory, and it was handed ${typeof text}, which would be stringified and logged as the call, so the inventory would hold a command whose secret shapes it never saw`);
+  const out = REDACTIONS.reduce((acc, [pattern, to]) => acc.replace(pattern, to), String(text));
+  assert(typeof out === "string", `redact hands the record's command field the command every secret shape has been stripped out of, and the last replacement answered it ${typeof out}, so the inventory would carry a call that is not the one that ran`);
+  return out;
 }
 
 export function inventoryRecord(event, now = () => new Date()) {
-  const obj = parsedLine(event);
+  assert(typeof event === "object" && event !== null, `inventoryRecord reads the runner's stream event for the tool calls the agent typed, and it was handed ${typeof event}, so the inventory would record nothing for a session that did make calls`);
+  let obj = null;
+  if (event.type === "raw") {
+    try {
+      obj = JSON.parse(event.line);
+    } catch {
+      obj = null;
+    }
+  }
+  assert(typeof now === "function", `inventoryRecord stamps every recorded call with now().toISOString(), and the recorder was built with ${typeof now} as its clock, so the inventory would hold calls with no time the night ran them`);
   if (obj?.type !== "tool_execution_start" || String(obj.toolName).toLowerCase() !== "bash") return null;
   const command = obj.args?.command;
   if (typeof command !== "string" || !GITHUB_CALL.test(command)) return null;
@@ -38,6 +42,8 @@ export function inventoryRecord(event, now = () => new Date()) {
 
 export function newInventoryRecorder({ env, root, action = null, ticket = action?.mode === "ticket" ? (action.pick?.issue?.number ?? null) : null, now = () => new Date() }) {
   if (env?.[INVENTORY_ENV] !== "1") return () => {};
+  assert(typeof root === "string" && root.length > 0, `the recorder appends every recorded call to ${JSON.stringify(root)}/.sandcastle/logs/call-inventory.jsonl, and an empty root would resolve that against the process's working directory, so the inventory would land outside the tree it inventoryes`);
+  assert(ticket === null || Number.isInteger(ticket), `the recorder tags every line it writes with the ticket ${JSON.stringify(ticket)} the call was made for, and the tag comes from the pick's issue number, so anything else tags a call to a ticket the queue never picked`);
   const file = join(root, ".sandcastle", "logs", "call-inventory.jsonl");
   return (event) => {
     const record = inventoryRecord(event, now);

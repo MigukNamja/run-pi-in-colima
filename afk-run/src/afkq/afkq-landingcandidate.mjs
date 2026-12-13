@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { writeRecordFile } from "./afkq-baselinerecord.mjs";
@@ -11,6 +12,8 @@ import { probeVerdict } from "./afkq-probeverdict.mjs";
 export const CANDIDATE_BUDGET_CAP = 3;
 
 function writeSkippedCandidate({ sel, state, budget, baselinePtr, probePtr, now, root, outboxDir, errOut }) {
+  assert(typeof sel?.why === "string", `writeSkippedCandidate' sel.why is ${JSON.stringify(sel?.why)}; the skip record and the banner both print it, and selectLandingCandidate is what sets it`);
+  assert(typeof root === "string" && root !== "", `writeSkippedCandidate' root is ${JSON.stringify(root)}; the record path is .sandcastle/landing-candidate.json under it`);
   const record = skippedCandidateRecord({ sel, state, budget, baselinePtr, probePtr, now });
   writeRecordFile(join(root, ".sandcastle", CANDIDATE_RECORD), record);
   writeFileSync(join(outboxDir, CANDIDATE_ARTIFACT), candidateArtifact({ record }));
@@ -19,6 +22,7 @@ function writeSkippedCandidate({ sel, state, budget, baselinePtr, probePtr, now,
 }
 
 export async function runLandingCandidate({ root, sandbox, hooks, gate, createSandbox, hostGate, baseline, probe, turn, state, now, errOut, outboxDir }) {
+  assert(typeof outboxDir === "string", `runLandingCandidate' outboxDir is ${JSON.stringify(outboxDir)}; the run creates it before the loop and candidate.md is written into it`);
   const recordPath = join(root, ".sandcastle", CANDIDATE_RECORD);
   const artifactPath = join(outboxDir, CANDIDATE_ARTIFACT);
   mkdirSync(join(root, ".sandcastle", "logs"), { recursive: true });
@@ -31,6 +35,7 @@ export async function runLandingCandidate({ root, sandbox, hooks, gate, createSa
   const sel = selectLandingCandidate(root);
   if (!sel.candidate) return writeSkippedCandidate({ sel, state, budget, baselinePtr, probePtr, now, root, outboxDir, errOut });
   const cand = sel.candidate;
+  assert(typeof cand.sha === "string", `runLandingCandidate' cand.sha is ${JSON.stringify(cand.sha)}; the record, the candidate line and declareCandidateRed all name it, and selectLandingCandidate reads it off the commit`);
   const { waivers, refusals } = candidateWaivers({ root, now, baselineCensus: baseline?.record?.census ?? {}, errOut });
   const { attempts, last } = await runCandidateContainer({ root, cand, sandbox, hooks, gate, createSandbox, stamp, budget, now, errOut });
   const { verdict: containerVerdict, consumed } = probeVerdict({ classification: last, waivers });
