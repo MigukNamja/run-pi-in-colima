@@ -105,6 +105,43 @@ export function countAnswers(statsText) {
   return n;
 }
 
+export const CATALOGUE_PREFIX = "The rules are: ";
+const RULE_NAME = /^[a-z0-9][a-z0-9-]*$/;
+
+export function ruleCatalogue(text) {
+  assert(typeof text === "string", `ruleCatalogue reads ${typeof text} for the refusal that names the rules, and that name is text`);
+  const line = (text || "").split("\n").find((l) => l.startsWith(CATALOGUE_PREFIX));
+  const rules = line ? line.slice(CATALOGUE_PREFIX.length).trim().split(/\s+/).filter((r) => r !== "all") : [];
+  const odd = rules.find((r) => !RULE_NAME.test(r));
+  assert(odd === undefined, `ruleCatalogue read '${odd}' as a rule name, which is not one --rules accepts, so the list is a sentence and not a catalogue`);
+  return rules;
+}
+
+export function chunkRules(rules, size) {
+  assert(Array.isArray(rules), `chunkRules slices ${typeof rules}, and the slices are the rule names --rules takes`);
+  assert(Number.isInteger(size) && size >= 0, `chunkRules was asked for ${size} rules per request, which is not a whole count`);
+  if (rules.length === 0) return [];
+  const groups = size < 1 || rules.length <= size
+    ? [rules.join(",")]
+    : Array.from({ length: Math.ceil(rules.length / size) }, (_, i) => rules.slice(i * size, i * size + size).join(","));
+  const strayed = groups.flatMap((g) => g.split(",")).find((r) => !rules.includes(r));
+  assert(strayed === undefined, `chunkRules sent the rule '${strayed}', which was not in the catalogue it was given`);
+  return groups;
+}
+
+export function mergeRuns(runs) {
+  assert(Array.isArray(runs) && runs.length > 0, `mergeRuns merges ${runs?.length} runs of one layer, and a layer that ran nothing has no verdict to merge`);
+  const parsed = runs.filter((r) => Array.isArray(r.findings));
+  const merged = {
+    status: runs.every((r) => r.status === 0) ? 0 : Math.max(...runs.map((r) => r.status ?? 1)),
+    findings: parsed.length ? parsed.flatMap((r) => r.findings) : null,
+    timedOut: runs.some((r) => r.timedOut),
+    stderr: runs.map((r) => r.stderr).filter(Boolean).join("\n"),
+  };
+  assert(Number.isInteger(merged.status), `mergeRuns reported status ${merged.status}, and outcome() reads that as an exit code`);
+  return merged;
+}
+
 export function outcome({ status, findings, timedOut, budgetSecs, answers, stderr }) {
   assert(typeof answers === "number", `outcome reads ${typeof answers} as the answers the store holds, and a partial run and a skipped one differ by exactly that count`);
   assert(typeof stderr === "string", `outcome reads the reason out of ${typeof stderr}, and the tail of what zanity printed is the only account of why the run stopped`);
@@ -174,6 +211,7 @@ function layerBlock(r) {
   assert(typeof r === "object", `layerBlock renders the run record ${typeof r} as a section of the report`);
   assert(Array.isArray(r.model), `layerBlock tables ${typeof r.model} per rule, and the table iterates every finding the model returned`);
   const lines = [`### ${r.layer} — ${r.state}`, "", ...factLines(r)];
+  if (r.chunks > 1) lines.push(`- rule chunks: ${r.chunks} at ${r.width} rules each, asked one after another on one store; the progress line above is one chunk, not the run`);
   if (r.cause) lines.push(`- why: ${r.cause}`);
   return [...lines, "", "| rule | model findings |", "| --- | --- |", table(byRule(r.model))].join("\n");
 }

@@ -3,24 +3,31 @@ import assert from "node:assert/strict";
 import { spawnSync, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
-import { EXIT, LAYERS, STATE, worst, layerUrls, key, modelFindings, progress, countAnswers, outcome, agreement, reportBody } from "./zanitymodel.mjs";
+import { EXIT, LAYERS, STATE, worst, layerUrls, key, modelFindings, progress, countAnswers, outcome, agreement, reportBody, ruleCatalogue, chunkRules, mergeRuns } from "./zanitymodel.mjs";
 
 const TITLE = "[zanity] nightly model-layer report";
 const DEFAULT_BUDGET = 1800;
 const DEFAULT_LAYERS = "semantic";
+const DEFAULT_RULE_CHUNK = 39;
+const PROBE_RULE = "zanity-rule-catalogue-probe";
 const UNKNOWN = -1;
+const NO_CATALOGUE = `--rule-chunk asked zanity to name its rules and it named none; run \`zanity check --rules ${PROBE_RULE}\` and read what it says`;
 
 const USAGE = `usage: zanity-model-check.mjs [--scope <path>]... [--layers semantic,infer] [--budget-secs <n>]
-       [--store-dir <dir>] [--infer-url <url>] [--semantic-url <url>] [--report <file>]
+       [--rule-chunk <n>] [--store-dir <dir>] [--infer-url <url>] [--semantic-url <url>] [--report <file>]
        [--repo OWNER/REPO] [--no-tracker] [--dry-run]
 
 Measures zanity's model layers on this tree: what each costs, what it finds beyond the
 deterministic run, and how it agrees with the run before it. A measurement, never a gate:
 it refuses nothing, and a layer that could not run is reported as a skip, not hidden.
 
---layers defaults to ${DEFAULT_LAYERS}. --infer is opt-in per --scope, and this script does not
-chunk the rule set: #1478 measured that default-width path at 58s per function, while #1844's
-1.11s per function came from a 39-rule chunk this script does not send.`;
+--layers defaults to ${DEFAULT_LAYERS}. --infer is opt-in per --scope.
+
+--rule-chunk sends the --infer layer's rules in slices of n rather than all at once, one run per
+slice over one store, because #1478 measured the whole catalogue at 58s per function and an abort at
+the server's token limit, while #1844's 1.11s per function came from a 39-rule slice. Every rule is
+still asked about and the answers all land in the same store, so nothing is dropped to get there.
+0 sends the whole catalogue in one run, which is the path #1478 measured.`;
 
 const argList = (argv, name) => {
   assert(Array.isArray(argv), `argList reads ${typeof argv} for a flag that may repeat, and only a list can be walked for it`);
@@ -47,9 +54,12 @@ export function readOptions(argv) {
   if (unknown.length) return { error: `unknown layer ${unknown.join(", ")}; the layers are ${LAYERS.join(", ")}` };
   const budget = Number(argValue(argv, "--budget-secs", process.env.ZANITY_MODEL_BUDGET_SECS || DEFAULT_BUDGET));
   if (!Number.isInteger(budget) || budget < 1) return { error: `--budget-secs must be a positive whole number of seconds, got '${budget}'` };
+  const chunk = ruleChunkOption(argv);
+  if (chunk === null) return { error: `--rule-chunk must be a whole number of rules per request, or 0 to send the whole catalogue at once` };
   const out = {
     layers,
     budget,
+    ruleChunk: chunk,
     scope: argList(argv, "--scope").length ? argList(argv, "--scope") : ["."],
     storeDir: argValue(argv, "--store-dir", join("tmp", "zanity-measure")),
     overrides: { infer: argValue(argv, "--infer-url", ""), semantic: argValue(argv, "--semantic-url", "") },
@@ -99,6 +109,17 @@ export function runZanity(env, { cwd, args, store, budget }) {
   return { status: r.status ?? 1, findings, stderr: r.stderr ?? "", timedOut: r.error?.code === "ETIMEDOUT" };
 }
 
+function catalogue(env, ctx) {
+  assert(Array.isArray(ctx.scope) && ctx.scope.length > 0, `catalogue probes the scope ${JSON.stringify(ctx.scope)}, and an empty scope asks zanity about nothing`);
+  assert(typeof ctx.storeDir === "string" && ctx.storeDir !== "", `catalogue would write its probe store to ${JSON.stringify(ctx.storeDir)}`);
+  const r = spawnSync(bin(env), ["check", "--rules", PROBE_RULE, ...ctx.scope, "--json"], {
+    cwd: ctx.cwd, env: childEnv(env, join(ctx.storeDir, "deterministic.db")), encoding: "utf8", timeout: 120_000, maxBuffer: 16 * 1024 * 1024,
+  });
+  const names = ruleCatalogue(`${r.stderr ?? ""}\n${r.stdout ?? ""}`);
+  assert(!names.includes(PROBE_RULE), `catalogue read the probe rule '${PROBE_RULE}' back as a real rule, so the probe could not tell a name from a refusal`);
+  return names;
+}
+
 function storedAnswers(env, { cwd, store }) {
   assert(typeof store === "string" && store !== "", `storedAnswers counts the answers in ${JSON.stringify(store)}, and an empty store path counts the developer's own store`);
   const r = spawnSync(bin(env), ["stats", "--plain"], { cwd, env: childEnv(env, store), encoding: "utf8", timeout: 120_000 });
@@ -107,20 +128,41 @@ function storedAnswers(env, { cwd, store }) {
   return answers;
 }
 
+function planGroups(env, ctx, layer) {
+  assert(LAYERS.includes(layer), `planGroups slices the rule catalogue for the ${layer} layer, which is not a layer this script measures`);
+  assert(Number.isInteger(ctx.ruleChunk) && ctx.ruleChunk >= 0, `planGroups was handed ${ctx.ruleChunk} rules per request, which is not a whole count`);
+  if (layer !== "infer" || ctx.ruleChunk < 1) return [null];
+  return chunkRules(catalogue(env, ctx), ctx.ruleChunk);
+}
+
+function ruleChunkOption(argv) {
+  assert(Array.isArray(argv), `ruleChunkOption reads ${typeof argv} off the command line for a width that has to be a whole number of rules`);
+  const raw = Number(argValue(argv, "--rule-chunk", process.env.ZANITY_MODEL_RULE_CHUNK || DEFAULT_RULE_CHUNK));
+  return Number.isInteger(raw) && raw >= 0 ? raw : null;
+}
+
 export function measureLayer(env, ctx, entry, deterministic) {
   assert(Array.isArray(deterministic), `measureLayer subtracts ${typeof deterministic}, which is what the deterministic run already reported`);
+  assert(Number.isInteger(ctx.ruleChunk) && ctx.ruleChunk >= 0, `measureLayer was handed ${ctx.ruleChunk} rules per chunk, which is not a whole count`);
   const { layer, url } = entry;
   const store = join(ctx.storeDir, `${layer}.db`);
+  const groups = planGroups(env, ctx, layer);
+  if (!groups.length) {
+    return { layer, url, source: entry.source, secs: 0, state: STATE.skipped, cause: NO_CATALOGUE, progress: null, model: [], measured: false, chunks: 0, width: 0 };
+  }
   const started = performance.now();
-  const r = runZanity(env, { ...ctx, args: [`--${layer}`, ...ctx.scope], store });
+  const runs = groups.map((rules) => runZanity(env, { ...ctx, args: [`--${layer}`, ...(rules ? ["--rules", rules] : []), ...ctx.scope], store }));
+  const merged = mergeRuns(runs);
   const secs = Math.round((performance.now() - started) / 1000);
   const answers = layer === "infer" ? storedAnswers(env, { cwd: ctx.cwd, store }) : UNKNOWN;
-  const verdict = outcome({ status: r.status, findings: r.findings, timedOut: r.timedOut, budgetSecs: ctx.budget, answers, stderr: r.stderr });
+  const verdict = outcome({ ...merged, budgetSecs: ctx.budget, answers });
   const out = {
-    layer, url, source: entry.source, secs, state: verdict.state, cause: verdict.cause, progress: progress(r.stderr, layer),
-    model: verdict.state === STATE.measured ? modelFindings(r.findings, deterministic) : [],
+    layer, url, source: entry.source, secs, state: verdict.state, cause: verdict.cause, progress: progress(merged.stderr, layer),
+    chunks: runs.length, width: ctx.ruleChunk,
+    model: verdict.state === STATE.measured ? modelFindings(merged.findings, deterministic) : [],
     measured: verdict.state === STATE.measured,
   };
+  assert(out.chunks >= 1, `measureLayer ran ${out.chunks} runs of the ${layer} layer, and a layer that ran is run at least once`);
   assert(out.measured || out.model.length === 0, `measureLayer reported ${out.model.length} model findings for a ${out.state} layer, and a layer that did not measure has nothing to subtract the deterministic run from`);
   return out;
 }
@@ -177,7 +219,7 @@ export function publish(repo, body, { dryRun }) {
 export function buildRecord({ cwd, opts, env }) {
   assert(Array.isArray(opts.scope) && opts.scope.length > 0, `buildRecord measures ${typeof opts.scope}, and a run over no paths would report a clean tree it never looked at`);
   const storeDir = join(cwd, opts.storeDir);
-  const ctx = { cwd, scope: opts.scope, budget: opts.budget, storeDir };
+  const ctx = { cwd, scope: opts.scope, budget: opts.budget, storeDir, ruleChunk: opts.ruleChunk };
   const treeSha = git(cwd, "rev-parse", "HEAD");
   const version = spawnSync(bin(env), ["--version"], { cwd, encoding: "utf8" }).stdout.trim();
   const treeConfigured = existsSync(join(cwd, "zanity.toml")) ? readFileSync(join(cwd, "zanity.toml"), "utf8") : "";
