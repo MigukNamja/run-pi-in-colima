@@ -11,7 +11,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { CACHE_REL, NOW, NOTICE_LINE, seedCache, cacheBody, logLines } from "./gitleakspin-helpers.mjs";
+import { CACHE_REL, NOW, noticeLine, seedCache, cacheBody, logLines } from "./gitleakspin-helpers.mjs";
 import { launcherSandbox, launchLauncher } from "./gitleakspin-launchers.mjs";
 
 const walkFiles = (root) => {
@@ -33,7 +33,7 @@ test("#498 the launchers print the notice from the cache with zero network calls
     seedCache(dir, NOW(), "v8.99.9");
     const t = launchLauncher(dir, "tui.sh");
     assert.equal(t.status, 0, `tui.sh: ${t.stderr}`);
-    const notice = NOTICE_LINE("8.30.1", "v8.99.9");
+    const notice = noticeLine("8.30.1", "v8.99.9");
     assert.equal((t.stdout.match(new RegExp(notice.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")) || []).length, 1, `the notice prints exactly once on the launcher's own stdout; got:\n${t.stdout}`);
     assert.deepEqual(logLines(join(dir, "gh.log"), "releases/latest"), [], "a cached answer makes no network call");
     assert.equal(existsSync(join(dir, "gl.log")), false, "no curl arm call either");
@@ -99,7 +99,7 @@ test("#498 stream containment: the notice rides the launcher's stdout only — n
       input: "STDIN-MARKER\n",
     });
     assert.equal(t.status, 0, t.stderr);
-    assert.ok(t.stdout.includes(NOTICE_LINE("8.30.1", "v8.99.9")), "the notice is on the launcher's stdout");
+    assert.ok(t.stdout.includes(noticeLine("8.30.1", "v8.99.9")), "the notice is on the launcher's stdout");
     const dump = readFileSync(envDump, "utf8");
     assert.doesNotMatch(dump, /^GITLEAKS_/m, "no gitleaks variable is exported into the child environment");
     assert.ok(!dump.includes("gitleaks: pinned"), "the notice text is in no environment value");

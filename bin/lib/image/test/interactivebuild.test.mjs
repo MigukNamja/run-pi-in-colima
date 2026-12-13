@@ -61,23 +61,23 @@ function fixtureHome() {
 
 function runPhase(repoDir, { env = {}, globals = {} } = {}) {
   const home = fixtureHome();
-  const script = [
-    "set -euo pipefail",
-    `cd ${JSON.stringify(repoDir)}`,
-    'die() { printf \'%s\\n\' "ERROR: $*" >&2; exit 9; }',
-    'info() { printf \'==> %s\\n\' "$*"; }',
-    'warn() { printf \'WARN: %s\\n\' "$*" >&2; }',
-    "DF=.sandcastle/Dockerfile",
-    `IMAGE=${JSON.stringify(IMAGE)}`,
-    "ENV_FILE=.env",
-    `SKIP_BUILD=${globals.skipBuild ?? 0}`,
-    "NPM_EXTENSIONS=(pkg-a pkg-b)",
-    "LOOSE_EXTENSIONS=(ext.js)",
-    "PI_CONFIG_FILES=(APPEND_SYSTEM.md AGENTS.md)",
-    `source ${JSON.stringify(MODULE)}`,
-    "phase_interactive_build",
-  ].join("\n");
   try {
+    const script = [
+      "set -euo pipefail",
+      `cd ${JSON.stringify(repoDir)}`,
+      'die() { printf \'%s\\n\' "ERROR: $*" >&2; exit 9; }',
+      'info() { printf \'==> %s\\n\' "$*"; }',
+      'warn() { printf \'WARN: %s\\n\' "$*" >&2; }',
+      "DF=.sandcastle/Dockerfile",
+      `IMAGE=${JSON.stringify(IMAGE)}`,
+      "ENV_FILE=.env",
+      `SKIP_BUILD=${globals.skipBuild ?? 0}`,
+      "NPM_EXTENSIONS=(pkg-a pkg-b)",
+      "LOOSE_EXTENSIONS=(ext.js)",
+      "PI_CONFIG_FILES=(APPEND_SYSTEM.md AGENTS.md)",
+      `source ${JSON.stringify(MODULE)}`,
+      "phase_interactive_build",
+    ].join("\n");
     return spawnSync("bash", ["-c", script], {
       encoding: "utf8",
       cwd: repoDir,

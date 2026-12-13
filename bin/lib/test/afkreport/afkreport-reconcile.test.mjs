@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { MODULE, makeRepo, run, NO_GH } from "./afkreport-helpers.mjs";
 
@@ -75,8 +75,8 @@ test("#262: reconcile — still stranded (branch lives, tip unreachable) → sil
     ].join("\n"), { stub: NO_GH });
     assert.equal(r.status, 0, r.stderr);
     assert.equal(r.stdout, "", "stranded work is silent — the next refused banner reports it");
-    let logtext = null;
-    try { logtext = readFileSync(join(dir, "out.log"), "utf8"); } catch {  }
+    const logPath = join(dir, "out.log");
+    const logtext = existsSync(logPath) ? readFileSync(logPath, "utf8") : null;
     assert.ok(!logtext || !logtext.includes("prior run's"), "nothing appended to the log");
     assert.match(readMarker(dir) ?? "", new RegExp(`^tip ${tip}$`, "m"), "the record survives for the next launch");
   } finally {

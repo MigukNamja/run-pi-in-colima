@@ -28,6 +28,15 @@ export const fixture = () => {
 
 export const dispose = (dir) => rmSync(dir, { recursive: true, force: true });
 
+export const withFixture = async (fn) => {
+  const dir = fixture();
+  try {
+    return await fn(dir, harness(dir));
+  } finally {
+    dispose(dir);
+  }
+};
+
 export const read = (path) => (existsSync(path) ? readFileSync(path, "utf8") : "");
 
 export const stateOf = (dir) => {

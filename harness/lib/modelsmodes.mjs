@@ -19,6 +19,7 @@ export function renderableModelsFiles(root) {
         providers.length > 0 &&
         providers.every((p) => p.apiKey === KEYLESS_SENTINEL && String(p.baseUrl ?? "").startsWith("http://llmproxy:"));
     } catch {
+      proxyShaped = false;
     }
     if (!proxyShaped) files.push(LIVE_MODELS);
   }
