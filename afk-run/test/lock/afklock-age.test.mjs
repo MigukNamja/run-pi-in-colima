@@ -6,6 +6,25 @@ import { join } from "node:path";
 import { acquireLock, lockAgeMs } from "../../src/afklock.mjs";
 import { fixture, lockPath } from "./afklock-kit.mjs";
 
+const HOUR_MS = 3_600_000;
+const MONTH_MS = 30 * 24 * HOUR_MS;
+const NOW_MS = 1_700_000_000_000;
+const NOW = new Date(NOW_MS);
+const HEARTBEAT_MS = 24 * HOUR_MS;
+
+function datedLock(aheadMs) {
+  const dir = mkdtempSync(join(tmpdir(), "afklock-age-"));
+  const lock = join(dir, "lock");
+  mkdirSync(lock);
+  const when = new Date(NOW_MS + aheadMs);
+  utimesSync(lock, when, when);
+  return { dir, lock };
+}
+
+function within(actual, expected, message) {
+  assert.ok(Math.abs(actual - expected) <= 1_000, `${message}: expected ~${expected}, got ${actual}`);
+}
+
 test("lockAgeMs: a vanished lock reads fresh (0), never stale", () => {
   const dir = mkdtempSync(join(tmpdir(), "afklock-age-"));
   try {
@@ -15,18 +34,22 @@ test("lockAgeMs: a vanished lock reads fresh (0), never stale", () => {
   }
 });
 
-test("lockAgeMs: a future-dated mtime reads a POSITIVE age — the absolute difference (M11 precedent, #231)", () => {
-  const dir = mkdtempSync(join(tmpdir(), "afklock-age-"));
+test("lockAgeMs: a future-dated mtime is skew, not age — it reads 0 and never the absolute difference (#2020)", () => {
+  const { dir, lock } = datedLock(600_000);
   try {
-    const lock = join(dir, "future-lock");
-    mkdirSync(lock);
-    const aheadMs = 600_000;
-    const future = new Date(Date.now() + aheadMs);
-    utimesSync(lock, future, future);
-    const age = lockAgeMs(lock);
-    assert.ok(age > 0, `a future mtime must not read negative (the #231 bug — signed difference), got ${age}`);
-    assert.ok(age <= aheadMs, `now only advances past the write, got ${age}`);
-    assert.ok(age > aheadMs - 1_000, `the absolute age tracks the full skew, got ${age}`);
+    assert.equal(lockAgeMs(lock, NOW_MS), 0, "a mtime 10 minutes ahead reads 0, not 600s");
+    within(lockAgeMs(lock, NOW_MS + 660_000), 60_000, "once our clock passes the mtime the elapsed time counts again");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("lockAgeMs: a future mtime past the skew cap is the skew itself — the wedge stays bounded (#231's guarantee, capped)", () => {
+  const { dir, lock } = datedLock(MONTH_MS);
+  try {
+    const age = lockAgeMs(lock, NOW_MS);
+    within(age, MONTH_MS, "a month ahead is no clock we read: the age is the skew, so the lock is stale");
+    assert.ok(age > 30_000, `the capped skew clears any staleness threshold in use, got ${age}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -52,32 +75,66 @@ test("a stale takeover leaves a note naming the previous holder, for the human",
   }
 });
 
-test("a backward clock step (future-dated heartbeat) never pins a dead lock fresh — the next launch takes it over (#231)", () => {
+test("a clock-skewed holder keeps its lock: an mtime an hour ahead is not evidence of staleness (#2020)", () => {
   const h = fixture();
   try {
-    const a = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, heartbeatMs: 60_000 });
-    utimesSync(lockPath(h.dir), new Date(Date.now() + 600_000), new Date(Date.now() + 600_000));
-    const b = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, staleMs: 30_000 });
-    assert.equal(b.acquired, true, "skew past the staleness threshold is stale — takeover, not an eternal refusal");
-    const note = JSON.parse(readFileSync(lockPath(h.dir) + ".stale-note.json", "utf8"));
-    assert.equal(note.previousHolder.hostname, hostname());
-    assert.ok(!Number.isNaN(Date.parse(note.previousHolder.started)));
-    b.release();
+    const a = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, heartbeatMs: HEARTBEAT_MS });
+    utimesSync(lockPath(h.dir), new Date(NOW_MS + HOUR_MS), new Date(NOW_MS + HOUR_MS));
+    const b = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, now: NOW, staleMs: 30_000 });
+    assert.equal(b.acquired, false, "the live holder's lock survives a contender whose clock reads an hour behind");
+    assert.equal(b.ageMs, 0, "the reported age is what our clock can measure, never the skew");
+    assert.match(b.message, /single-flight lock/);
+    assert.equal(existsSync(lockPath(h.dir)), true, "the lock dir is still there");
+    assert.equal(existsSync(lockPath(h.dir) + ".stale-note.json"), false, "no takeover writes no note");
     a.release();
   } finally {
     h.cleanup();
   }
 });
 
-test("small future skew (clock jitter under the threshold) still counts as held — the refusal reports a sane, non-negative age", () => {
+test("a future mtime past the skew cap is taken over — a dead lock is never pinned fresh forever (#231, bounded)", () => {
   const h = fixture();
   try {
-    const a = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, heartbeatMs: 60_000 });
-    utimesSync(lockPath(h.dir), new Date(Date.now() + 2_000), new Date(Date.now() + 2_000));
-    const b = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, staleMs: 30_000 });
-    assert.equal(b.acquired, false, "a future offset inside the threshold is jitter, not staleness");
-    assert.ok(b.ageMs >= 0, `the reported age never goes negative, got ${b.ageMs}`);
-    assert.match(b.message, /held for 2s/, "the refusal renders the absolute age");
+    const a = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, heartbeatMs: HEARTBEAT_MS });
+    utimesSync(lockPath(h.dir), new Date(NOW_MS + MONTH_MS), new Date(NOW_MS + MONTH_MS));
+    const b = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, now: NOW, staleMs: 30_000 });
+    assert.equal(b.acquired, true, "a month ahead is not jitter — the lock goes stale and the next launch takes it");
+    const note = JSON.parse(readFileSync(lockPath(h.dir) + ".stale-note.json", "utf8"));
+    assert.equal(note.previousHolder.hostname, hostname());
+    assert.ok(!Number.isNaN(Date.parse(note.previousHolder.started)));
+    b.release();
+    a.release();
+    assert.equal(existsSync(lockPath(h.dir)), false, "the takeover left the holder's own lock behind");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("a dead lock inside the cap is bounded, not permanent — once our clock passes its mtime the age counts and it goes stale", () => {
+  const h = fixture();
+  try {
+    const a = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, heartbeatMs: HEARTBEAT_MS });
+    utimesSync(lockPath(h.dir), new Date(NOW_MS + HOUR_MS), new Date(NOW_MS + HOUR_MS));
+    const held = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, now: NOW, staleMs: 30_000 });
+    assert.equal(held.acquired, false, "inside the cap the dead holder's lock reads fresh — the wedge, not the theft");
+    const later = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, now: new Date(NOW_MS + HOUR_MS + 60_000), staleMs: 30_000 });
+    assert.equal(later.acquired, true, "60s past the mtime the age clears staleMs, so the wedge ends on its own");
+    later.release();
+    a.release();
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("small future skew (clock jitter under the cap) counts as held — the refusal reports a non-negative age", () => {
+  const h = fixture();
+  try {
+    const a = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, heartbeatMs: HEARTBEAT_MS });
+    utimesSync(lockPath(h.dir), new Date(NOW_MS + 2_000), new Date(NOW_MS + 2_000));
+    const b = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, now: NOW, staleMs: 30_000 });
+    assert.equal(b.acquired, false, "a future offset inside the cap is jitter, not staleness");
+    assert.equal(b.ageMs, 0, `the reported age never goes negative, got ${b.ageMs}`);
+    assert.match(b.message, /held for 0s/, "the refusal renders the age our clock can measure");
     assert.equal(existsSync(lockPath(h.dir) + ".stale-note.json"), false, "a refusal writes no note — the holder may be alive");
     a.release();
   } finally {
