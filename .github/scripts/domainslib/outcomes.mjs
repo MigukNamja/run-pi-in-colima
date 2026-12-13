@@ -1,18 +1,13 @@
+import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { requiresState } from "../deps-satisfied.mjs";
 import { timeoutDiagnosis } from "./hostprint.mjs";
 import { verdictOf } from "./runone.mjs";
 
-function logTextOf(ran) {
-  try {
-    return readFileSync(ran.logPath, "utf8");
-  } catch {
-    return "";
-  }
-}
-
 export function publishLog(root, logPath) {
+  assert(root?.length > 0, `the log is copied to ${JSON.stringify(root)}/.sandcastle/logs so the operator can open it after the run, and an empty root copies it beside the runner instead of beside the run`);
+  assert(typeof logPath === "string", `the published copy is named after ${JSON.stringify(logPath)}, the file the child wrote its TAP to, and a path that is not text is copied from nowhere and reported as the log`);
   try {
     const dest = join(root, ".sandcastle", "logs", basename(logPath));
     mkdirSync(dirname(dest), { recursive: true });
@@ -24,6 +19,8 @@ export function publishLog(root, logPath) {
 }
 
 function requiresOutcome(root, requires) {
+  assert(root?.length > 0, `each requirement is resolved under ${JSON.stringify(root)}, the tree the run was planned in, and another root answers for a tree that was never provisioned here`);
+  assert(requires === undefined || Array.isArray(requires), `the manifest row carries ${JSON.stringify(requires)} as the baked tree this domain needs, and anything that is not a list is walked one character at a time, each reading as a requirement that is missing`);
   const absent = [];
   const stale = [];
   for (const need of requires || []) {
@@ -35,6 +32,8 @@ function requiresOutcome(root, requires) {
 }
 
 function staleRequiresWhy(stale) {
+  assert(Array.isArray(stale), `the FAIL line is written from ${typeof stale} stale requirements, and anything that is not a list prints an empty cause for a domain that was refused`);
+  assert(stale.every(({ need }) => typeof need.path === "string" && need.path.length > 0), `the line names the requirement and the tree that serves it, and one without a path tells the operator that undefined is stale`);
   return stale
     .map(
       (s) =>
@@ -44,6 +43,8 @@ function staleRequiresWhy(stale) {
 }
 
 export function runRequiresGate(root, name, requires, opts, notRun) {
+  assert(Array.isArray(notRun), `a domain the gate will not run is named in ${typeof notRun} so the run can report how many could not run, and pushing into anything else throws after the decision was taken`);
+  assert(name?.length > 0, `the gate's line names ${JSON.stringify(name)}, and a domain with no name prints a refusal the operator cannot tie to a domain in the manifest`);
   const { absent, stale } = requiresOutcome(root, requires);
   if (stale.length > 0) {
     process.stdout.write(`   FAIL ${name} — ${staleRequiresWhy(stale)}\n`);
@@ -59,6 +60,8 @@ export function runRequiresGate(root, name, requires, opts, notRun) {
 }
 
 export function runVerdictOutcome(root, name, entry, logBase, ran) {
+  assert(typeof entry?.command === "string" && entry.command.length > 0, `every verdict line names ${JSON.stringify(entry?.command)}, and a manifest row without one passes or fails a suite the log cannot identify`);
+  assert(typeof ran?.logPath === "string", `the verdict is computed from ${JSON.stringify(ran?.logPath)}, the file the child wrote its TAP to, and a path that is not text reads as an empty log with no cause to report`);
   process.stdout.write(`   duration ${name} — ${ran.elapsedSecs}s\n`);
   if (ran.exceeded) {
     process.stdout.write(`   FAIL ${name} — exceeded ${ran.exceeded.timeoutSecs}s — ${entry.command}\n`);
@@ -71,13 +74,21 @@ export function runVerdictOutcome(root, name, entry, logBase, ran) {
     return "pass";
   }
   process.stdout.write(`   FAIL ${name} — ${entry.command} exited ${ran.status}${verdict === null ? "" : ` (verdict ${verdict})`}\n`);
-  const why = timeoutDiagnosis(logTextOf(ran));
+  let logText = "";
+  try {
+    logText = readFileSync(ran.logPath, "utf8");
+  } catch {
+    logText = "";
+  }
+  const why = timeoutDiagnosis(logText);
   if (why) process.stdout.write(`   cause ${name} — ${why}\n`);
   process.stdout.write(`   log  ${publishLog(root, ran.logPath)}\n`);
   return "fail";
 }
 
 export function executionExitCode(opts, tally, contractOk, notRun) {
+  assert([tally?.failed, tally?.passed].every((list) => Array.isArray(list)), `the run's exit code is decided by the lengths of ${JSON.stringify(Object.keys(tally ?? {}))}, and a tally without both lists reads as a run that passed`);
+  assert(Array.isArray(notRun), `under --strict every domain the gate skipped turns the run to 1, and a notRun that is not a list has no length to compare`);
   if (tally.failed.length > 0 || contractOk !== "pass") return 1;
   if (opts.strict && notRun.length > 0) return 1;
   if (tally.passed.length === 0 && contractOk !== "pass") return 3;
