@@ -21,7 +21,10 @@ export function defaultRun(args) {
 }
 
 export function message(error) {
-  return error && error.message ? error.message : String(error);
+  const why = error && error.message ? error.message : String(error);
+  assert(typeof why === "string", `message hands ${JSON.stringify(why)} to vmguardFault as the reason a container fault is recorded, and a thrown value whose message is not text — a number, a Buffer, a nested object — comes back through that branch unchanged, so the guard's record carries a non-text error field and the verdict that reads it cannot say what failed`);
+  assert(why.length > 0, `message hands vmguardFault an empty reason for a container fault, and an empty error field records a failure with no cause in it at all — the guard reports the run as dead and the operator has nothing to act on`);
+  return why;
 }
 
 export function docker(run, args) {

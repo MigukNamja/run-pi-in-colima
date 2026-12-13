@@ -394,3 +394,13 @@ disable = ["query-with-side-effect"]
 
 [paths."**/*.test.mjs"]
 disable = ["semantic-coupling", "near-synonym"]
+
+# #2032: the ccnscan corpus is the scanner's input, not its output, and assertion-density reads it as
+# production code. One fixture is one construct at the smallest extent that still constructs it, and
+# scanners/test/ccnscan/census.test.mjs pins ccn and line extent per fixture by exact number — so the
+# two assertions per function this rule wants can only be bought by inflating the sample the census
+# measures. This is one of the three slots left under #2000's ceiling of 32, spent on the narrowest
+# width that clears the corpus; the fixtures keep their pinned shape and no other path is covered.
+
+[paths."harness/fixtures/ccnscan/**"]
+disable = ["assertion-density"]
