@@ -88,6 +88,7 @@ test("#484 hoist: the landed-subjects git fact spawns once per invocation, not o
 });
 
 test("#1417 a transient git failure inside the session's own commit is what made the third pick, and pinning the retry count removes it", async () => {
+  const prevRetries = process.env.AFK_SESSION_RETRIES;
   delete process.env.AFK_SESSION_RETRIES;
   try {
     const ambient = await faultyTwoTickets({ sessionRetries: undefined });
@@ -100,7 +101,6 @@ test("#1417 a transient git failure inside the session's own commit is what made
     assert.equal(pinned.summary.failed, 1, "the fault is a failure, not a phantom pick");
     assert.deepEqual(pinned.closes, [261], "the failed ticket stays open, so the run reports its cause instead of miscounting picks");
   } finally {
-    const prevRetries = process.env.AFK_SESSION_RETRIES;
     if (prevRetries === undefined) delete process.env.AFK_SESSION_RETRIES;
     else process.env.AFK_SESSION_RETRIES = prevRetries;
   }
