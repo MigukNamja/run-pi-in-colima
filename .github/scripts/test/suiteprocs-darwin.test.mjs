@@ -21,6 +21,8 @@ const EXPECTED = [
   "a keyless child we watched while its parent lived is tracked",
   "an orphan with no environment of its own is still adopted",
   "a keyless orphan we never watched is still left alone",
+  "an orphan in our group we never watched is adopted",
+  "an orphan that left our group is left alone",
   "a keyed orphan we never watched is still adopted",
   "a reused pid with no supervisor key is not adopted",
   "an unparseable start time is not adopted",

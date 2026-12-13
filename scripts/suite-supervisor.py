@@ -31,6 +31,7 @@ def spawn_runner(argv, manifest):
         os.environ[MANIFEST_ENV] = manifest
         os.environ["SUITE_SUPERVISOR_PID"] = str(os.getppid())
         try:
+            os.setpgid(0, 0)
             os.execvp(argv[0], argv)
         finally:
             os._exit(127)

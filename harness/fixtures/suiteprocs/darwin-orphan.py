@@ -44,11 +44,20 @@ def droprow(pid):
     table[:] = [entry for entry in table if entry.split(" ", 1)[0] != wanted]
 
 
+def group_line(argv):
+    pids = [int(p) for p in argv[argv.index("-p") + 1].split(",")]
+    live = {int(line.split(" ", 1)[0]) for line in table if line.split(" ", 1)[0].isdigit()}
+    return "\n".join(f"{pid} {groups.get(pid, 0)}" for pid in pids if pid in live)
+
+
 def fake_run(argv, **kw):
     if any(a in ("-E", "-wwwE") for a in argv):
         assert "-o" in argv, f"env call asks ps for a format with no -o: {argv}"
         assert argv[argv.index("-o") + 1] == m.PS_ENV_COLS, f"env call has the wrong format: {argv}"
         return SimpleNamespace(returncode=0, stdout="\n".join(env))
+    if "-o" in argv and argv[argv.index("-o") + 1] == m.PS_GROUP_COLS:
+        assert "-p" in argv, f"group call names no pid: {argv}"
+        return SimpleNamespace(returncode=0, stdout=group_line(argv))
     assert "-axo" in " ".join(argv), f"malformed table call: {argv}"
     return SimpleNamespace(returncode=0, stdout="\n".join(table))
 
@@ -61,6 +70,7 @@ env = ["500 node SUITE_SUPERVISOR_PID=%d SUITE_TEST_FILE=g/a.test.mjs" % ME,
 table = [row(1, 0, "/sbin/launchd"), row(ME, 1, "/bin/zsh"), row(RUNNER, ME, "node --test"),
          row(600, RUNNER, "node worker.js"), row(700, RUNNER, "node leak.js"),
          row(750, 1, "node other.js"), row(800, 1, "node old.js", started=m._born - 3600)]
+groups = {RUNNER: RUNNER}
 m.subprocess.run = fake_run
 
 memory, windows, mine = {}, {}, set()
@@ -90,6 +100,18 @@ tally("an orphan with no environment of its own is still adopted", 900 in m.adop
 setrow(901, 1, "sleep 5")
 m.snapshot_procs(memory, windows, mine)
 tally("a keyless orphan we never watched is still left alone", 901 not in m.adopted(RUNNER),
+      sorted(m.adopted(RUNNER)))
+
+setrow(903, 1, "sleep 5")
+groups[903] = RUNNER
+m.snapshot_procs(memory, windows, mine)
+tally("an orphan in our group we never watched is adopted", 903 in m.adopted(RUNNER),
+      sorted(m.adopted(RUNNER)))
+
+setrow(904, 1, "sleep 5")
+groups[904] = 4242
+m.snapshot_procs(memory, windows, mine)
+tally("an orphan that left our group is left alone", 904 not in m.adopted(RUNNER),
       sorted(m.adopted(RUNNER)))
 
 env.append("902 sleep 5 SUITE_SUPERVISOR_PID=%d SUITE_TEST_FILE=g/a.test.mjs" % ME)

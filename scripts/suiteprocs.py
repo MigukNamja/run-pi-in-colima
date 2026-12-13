@@ -10,6 +10,7 @@ GONE = (FileNotFoundError, ProcessLookupError, PermissionError)
 PS_COLS = "pid=,ppid=,stat=,lstart=,command="
 PS_COLS_BARE = "pid=,ppid=,stat=,lstart="
 PS_ENV_COLS = "pid=,command="
+PS_GROUP_COLS = "pid=,pgid="
 PS_START_FMT = "%a %b %d %H:%M:%S %Y"
 PS_BOUND_S = 10.0
 PS_ENV_CHUNK = 400
@@ -184,21 +185,48 @@ def _ps_children():
     return {pid for pid, row in _table.items() if row[2] == os.getpid()}
 
 
-def _ps_orphan(pid, ppid, start, runner):
+def _ps_ours(pid, ppid, start, runner):
+    """Could this be one of ours, on nothing but the table?"""
     if pid in (runner, os.getpid(), 1):
         return False
     if ppid != 1 and ppid != pid and ppid in _table:
         return False
-    if start < _born:
-        return False
-    if _supervisors.get(pid) == os.getpid():
-        return True
-    return pid in _reparented
+    return start >= _born
+
+
+def _ps_groups(pids):
+    groups, ordered = {}, sorted(pids)
+    for i in range(0, len(ordered), PS_ENV_CHUNK):
+        cols = ",".join(str(p) for p in ordered[i:i + PS_ENV_CHUNK])
+        text = _ps_run(["ps", "-o", PS_GROUP_COLS, "-p", cols])
+        for line in (text or "").splitlines():
+            parts = line.split()
+            if len(parts) >= 2 and parts[0].isdigit() and parts[1].isdigit():
+                groups[int(parts[0])] = int(parts[1])
+    return groups
+
+
+_group = 0
 
 
 def _ps_adopted(runner):
-    return {pid for pid, (_state, start, ppid, _cmd) in _table.items()
-            if _ps_orphan(pid, ppid, start, runner)}
+    global _group
+    found, maybe = set(), []
+    for pid, (_state, start, ppid, _cmd) in _table.items():
+        if not _ps_ours(pid, ppid, start, runner):
+            continue
+        if _supervisors.get(pid) == os.getpid() or pid in _reparented:
+            found.add(pid)
+        else:
+            maybe.append(pid)
+    if not maybe:
+        return found
+    if runner not in _table:
+        _group = 0
+    if not _group:
+        _group = _ps_groups([runner]).get(runner, 0)
+    found.update(pid for pid, pgid in _ps_groups(maybe).items() if pgid == _group)
+    return found
 
 
 def _ps_owner(pid):
