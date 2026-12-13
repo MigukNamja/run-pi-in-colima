@@ -71,6 +71,8 @@ const orphanScript = (dir, count, { bare = false } = {}) => {
   return [...starts, `i=0; while [ "$i" -lt 2500 ] && { ${unwritten}; }; do sleep 0.02; i=$((i + 1)); done`, "exit 0"].join("; ");
 };
 
+const nodeRunner = (script) => [process.execPath, "-e", `const s = require("child_process").spawnSync("sh", ["-c", ${JSON.stringify(script)}], { stdio: "inherit" }); process.exit(s.status === null ? 0 : s.status);`];
+
 test("the supervisor keeps the runner's exit status, not the last reaped process's", () => {
   const dir = mkdtempSync(join(tmpdir(), "supervisor-status-"));
   try {
@@ -118,7 +120,7 @@ test("an orphan owned by a baselined test is named but does not fail the run; an
   try {
     const list = join(base, "baseline.txt");
     writeFileSync(list, "guards/known.test.mjs\n");
-    const go = (owner) => spawnSync("python3", [SUPERVISOR, "sh", "-c", orphanScript(base, 1)], { encoding: "utf8", timeout: spawnBackstopMs(), env: { ...process.env, SUITE_ORPHAN_BASELINE: list, SUITE_TEST_FILE: owner } });
+    const go = (owner) => spawnSync("python3", [SUPERVISOR, ...nodeRunner(orphanScript(base, 1))], { encoding: "utf8", timeout: spawnBackstopMs(), env: { ...process.env, SUITE_ORPHAN_BASELINE: list, SUITE_TEST_FILE: owner } });
     const known = go("/clone/guards/known.test.mjs");
     assert.equal(known.status, 0, known.stderr);
     assert.match(known.stderr, /KNOWN-ORPHAN/);
@@ -149,7 +151,7 @@ test("an orphan with no environment and no live parent is attributed to the one 
   const sweepHold = pollWhile(alive, 10, 0.05);
   const cmd = [`env -i sleep 5 & echo $! > "${stamp}"`, pidWritten, sweepHold, "exit 0"].join("; ");
   try {
-    const r = spawnSync("python3", [SUPERVISOR, "sh", "-c", cmd], { encoding: "utf8", timeout: spawnBackstopMs(), env });
+    const r = spawnSync("python3", [SUPERVISOR, ...nodeRunner(cmd)], { encoding: "utf8", timeout: spawnBackstopMs(), env });
     assert.match(r.stderr, /ORPHAN pid=\d+ .*test=\/clone\/guards\/sole\.test\.mjs/, r.stderr);
   } finally {
     const orphan = Number(readFileSync(stamp, "utf8").trim());
@@ -166,7 +168,7 @@ test("a run reports every baseline entry that produced no orphan and still exits
     const list = join(base, "baseline.txt");
     writeFileSync(list, "guards/known.test.mjs\nguards/unused.test.mjs\n*anonymous* max=5\n");
     const env = { ...process.env, SUITE_ORPHAN_BASELINE: list, SUITE_TEST_FILE: "/clone/guards/known.test.mjs" };
-    const r = spawnSync("python3", [SUPERVISOR, "sh", "-c", orphanScript(base, 1)], { encoding: "utf8", timeout: spawnBackstopMs(), env });
+    const r = spawnSync("python3", [SUPERVISOR, ...nodeRunner(orphanScript(base, 1))], { encoding: "utf8", timeout: spawnBackstopMs(), env });
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stderr, /suite-supervisor: baseline entry guards\/unused\.test\.mjs produced no orphan this run/);
     assert.doesNotMatch(r.stderr, /baseline entry guards\/known\.test\.mjs produced no orphan/);
