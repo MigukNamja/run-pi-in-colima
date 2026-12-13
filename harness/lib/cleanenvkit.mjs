@@ -56,8 +56,9 @@ export function runCleanWithToolchain(fixture, { withNode = true, withNpm = true
   assert(fixture?.length > 0, `runCleanWithToolchain ran the installer over ${JSON.stringify(fixture)} with a scrubbed PATH, and an empty value cds into the harness directory — the scrubbed run would then clean this tree with no node and no npm on the PATH`);
   assert(typeof withNode === "boolean", `runCleanWithToolchain was told to put node on the scrubbed PATH with ${JSON.stringify(withNode)}, and a non-boolean is truthy for a value that looks absent — the fixture would ship a toolchain the test meant to withhold`);
   assert(typeof withNpm === "boolean", `runCleanWithToolchain was told to put npm on the scrubbed PATH with ${JSON.stringify(withNpm)}, and a non-boolean is truthy for a value that looks absent — the installer would find npm where the test asked for a host without it`);
-  const path = mkdtempSync(join(tmpdir(), "clean-path-"));
-  const home = mkdtempSync(join(tmpdir(), "clean-home-"));
+  const base = tmpdir();
+  const path = mkdtempSync(join(base, "clean-path-"));
+  const home = mkdtempSync(join(base, "clean-home-"));
   for (const tool of SCRUB_TOOLS) {
     if (tool === "node" && !withNode) continue;
     if (tool === "npm" && !withNpm) continue;
@@ -73,7 +74,7 @@ export function runCleanWithToolchain(fixture, { withNode = true, withNpm = true
     const r = spawnSync("bash", [INSTALLER, "--clean", "--yes", fixture], {
       encoding: "utf8",
       cwd: fixture,
-      env: { PATH: path, HOME: home, TMPDIR: tmpdir() },
+      env: { PATH: path, HOME: home, TMPDIR: base },
     });
     return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
   } finally {
