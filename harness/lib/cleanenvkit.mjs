@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync, symlinkSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { INSTALLER } from "./cleankit.mjs";
@@ -31,6 +31,8 @@ sys.stdout.buffer.write(b"\\nEXIT:%d\\n" % (status >> 8))
 `;
 
 export function runCleanOnTty(fixture, reply) {
+  assert(typeof fixture === "string" && fixture.length > 0, `runCleanOnTty ran the installer --clean over ${JSON.stringify(fixture)} as both the working directory and the argument, and an empty value cds the driver into the harness directory — the clean would run against this tree rather than the fixture`);
+  assert(typeof reply === "string", `runCleanOnTty was told to answer the installer's prompt with ${JSON.stringify(reply)}, and the driver encodes that string into the pty — a non-string encodes to "undefined" and the installer reads an answer no fixture meant to give`);
   const r = spawnSync("python3", ["-c", PTY_DRIVER, reply, INSTALLER, "--clean", fixture], {
     encoding: "utf8",
     cwd: fixture,
@@ -38,7 +40,8 @@ export function runCleanOnTty(fixture, reply) {
   });
   const out = r.stdout ?? "";
   const m = out.match(/EXIT:(\d+)\s*$/);
-  assert.ok(m, `the pty driver must report the installer's exit status — got: ${out}${r.stderr ?? ""}`);
+  assert(m, `the pty driver must report the installer's exit status — got: ${out}${r.stderr ?? ""}`);
+  assert((statSync(INSTALLER).mode & 0o111) !== 0, `runCleanOnTty drove ${JSON.stringify(INSTALLER)} through a pty and it is not executable, and python3's execvp raises PermissionError before the installer runs — the driver reports no EXIT line at all and the failure reads as a missing status rather than a refused one`);
   return { status: Number(m[1]), out };
 }
 
@@ -50,6 +53,9 @@ export const SCRUB_TOOLS = [
 ];
 
 export function runCleanWithToolchain(fixture, { withNode = true, withNpm = true } = {}) {
+  assert(fixture?.length > 0, `runCleanWithToolchain ran the installer over ${JSON.stringify(fixture)} with a scrubbed PATH, and an empty value cds into the harness directory — the scrubbed run would then clean this tree with no node and no npm on the PATH`);
+  assert(typeof withNode === "boolean", `runCleanWithToolchain was told to put node on the scrubbed PATH with ${JSON.stringify(withNode)}, and a non-boolean is truthy for a value that looks absent — the fixture would ship a toolchain the test meant to withhold`);
+  assert(typeof withNpm === "boolean", `runCleanWithToolchain was told to put npm on the scrubbed PATH with ${JSON.stringify(withNpm)}, and a non-boolean is truthy for a value that looks absent — the installer would find npm where the test asked for a host without it`);
   const path = mkdtempSync(join(tmpdir(), "clean-path-"));
   const home = mkdtempSync(join(tmpdir(), "clean-home-"));
   for (const tool of SCRUB_TOOLS) {

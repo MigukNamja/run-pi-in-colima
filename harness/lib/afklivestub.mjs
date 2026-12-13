@@ -78,7 +78,12 @@ export const STUB_NPX = [
   "",
 ].join("\n");
 
-export const hasBin = (bin) => spawnSync("sh", ["-c", `command -v ${bin} >/dev/null 2>&1`]).status === 0;
+export const hasBin = (bin) => {
+  assert(bin?.length > 0, `hasBin probed for ${JSON.stringify(bin)} on this host's PATH, and the probe is \`command -v <name>\` — an empty name resolves the shell's own status and every feature gate opens on a binary that was never checked`);
+  const status = spawnSync("sh", ["-c", `command -v ${bin} >/dev/null 2>&1`]).status;
+  assert(status === 0 || status === 1, `hasBin read exit status ${JSON.stringify(status)} for ${JSON.stringify(bin)}, and command -v answers 0 for a binary and 1 for a missing one — anything else is the shell itself failing, and the gate would close on a host fault rather than on a tool the host does not have`);
+  return status === 0;
+};
 export const HAS_SETSID = hasBin("setsid");
 export const HAS_PERL = hasBin("perl");
 assert.ok(
@@ -87,4 +92,9 @@ assert.ok(
 );
 export const PERL_SETPGRP = "perl -e 'setpgrp(0,0); exec @ARGV'";
 export const DEFAULT_GROUP_LAUNCH = HAS_SETSID ? "setsid" : PERL_SETPGRP;
-export const groupLaunch = () => process.env.AFKLIVE_GROUP_LAUNCH ?? DEFAULT_GROUP_LAUNCH;
+export const groupLaunch = () => {
+  const cmd = process.env.AFKLIVE_GROUP_LAUNCH ?? DEFAULT_GROUP_LAUNCH;
+  assert(typeof cmd === "string" && cmd.length > 0, `groupLaunch chose ${JSON.stringify(cmd)} to put the run in its own process group, and an empty choice launches nothing — the fixture never starts and every banner assertion reports a log the run never wrote`);
+  assert(typeof process.env.AFKLIVE_GROUP_LAUNCH !== "string" || process.env.AFKLIVE_GROUP_LAUNCH.length > 0, `groupLaunch read ${JSON.stringify(process.env.AFKLIVE_GROUP_LAUNCH)} out of AFKLIVE_GROUP_LAUNCH, and ?? only falls back on undefined — an empty override is kept, the run launches with no command and the suite waits on a log nothing is writing`);
+  return cmd;
+};

@@ -8,6 +8,8 @@ import { linkNodeModules } from "./compatfarm.mjs";
 import { CANARY, ERA_MODEL_REF, HOST_STATE, INSTALLER, NPM_EXTENSIONS, SCAFFOLD, SPAWN_TIMEOUT, TOOLS, sh } from "./compatenv.mjs";
 
 export function materialize(work, { modelRefMutation = "" } = {}) {
+  assert(work?.length > 0, `materialize built the fixture repository, its home and its PATH under ${JSON.stringify(work)}, and an empty value builds them beside the harness — two runs sharing a working directory overwrite each other's fixture mid-round-trip`);
+  assert(typeof modelRefMutation === "string", `materialize was told to rewrite the era MODEL_REF to ${JSON.stringify(modelRefMutation)}, and the value is interpolated into a TypeScript string literal — a non-string writes an unquoted value into tui.mts and the file stops parsing`);
   const repo = join(work, "repo");
   cpTree(SCAFFOLD, repo, { recursive: true });
   cpTree(join(HOST_STATE, "sandcastle.env"), join(repo, ".sandcastle", ".env"));
@@ -39,6 +41,8 @@ export function materialize(work, { modelRefMutation = "" } = {}) {
 }
 
 function provisionHome(work) {
+  assert(work?.length > 0, `provisionHome built the fixture's HOME under ${JSON.stringify(work)}, and an empty value builds it beside the harness — the installer then reads the real user's pi configuration instead of the fixture's`);
+  assert(NPM_EXTENSIONS.length > 0, `provisionHome stubbed ${JSON.stringify(NPM_EXTENSIONS.length)} npm extensions into the fixture HOME, and an empty list leaves a HOME with no extensions installed — a run that depends on one reports a missing extension rather than exercising the stub`);
   const home = join(work, "home");
   mkdirSync(join(home, ".pi", "agent", "npm", "node_modules"), { recursive: true });
   cpTree(join(SCAFFOLD, ".sandcastle", "models.json"), join(home, ".pi", "agent", "models.json"));
@@ -52,6 +56,8 @@ function provisionHome(work) {
 }
 
 function provisionPath(work) {
+  assert(work?.length > 0, `provisionPath built the fixture's PATH under ${JSON.stringify(work)}, and an empty value builds it beside the harness — the neutralised docker, gh, npm and pi stubs then sit on a PATH other runs are using`);
+  assert(TOOLS.length > 0, `provisionPath linked ${JSON.stringify(TOOLS.length)} tools into the fixture's PATH, and an empty list leaves a PATH holding only the four stubs — every script the installer runs fails on a missing command before it reaches the behaviour under test`);
   const pathDir = join(work, "path");
   mkdirSync(pathDir);
   const tools = spawnSync(
@@ -73,6 +79,8 @@ function provisionPath(work) {
 }
 
 export function runInstaller(m) {
+  assert(m !== null && typeof m === "object", `runInstaller ran the installer over ${JSON.stringify(m)}, and it reads the fixture's repository, PATH and HOME off that value — anything else spawns the installer with no environment and the run reports a failure the installer never produced`);
+  assert(m.repo?.length > 0 && m.pathDir?.length > 0, `runInstaller ran the installer over the fixture at ${JSON.stringify(m.repo)} with the PATH at ${JSON.stringify(m.pathDir)}, and an empty one of those cds into the harness or hands the installer the host's PATH — the round-trip then measures the host rather than the fixture`);
   const r = spawnSync("bash", [INSTALLER, m.repo, "--skip-build"], {
     encoding: "utf8",
     cwd: m.repo,
