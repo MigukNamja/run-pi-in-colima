@@ -1,5 +1,5 @@
 /**
- * Seam: .github/scripts/test/pushgate-fixtures.mjs — the shared fixture for pushgate-hook, pushgate-blocks and pushgate-misc: with no hosted CI (#413, #416, #1197) the push is the repo's
+ * Seam: .github/scripts/test/pushgate/pushgate-fixtures.mjs — the shared fixture for pushgate-hook, pushgate-blocks and pushgate-misc: with no hosted CI (#413, #416, #1197) the push is the repo's
  * enforcement boundary. .githooks/pre-push delegates to
  * .github/scripts/verify-local.sh --strict for the comment gate, the secret
  * scan, the complexity baseline and the change-scoped suite, for every
@@ -26,9 +26,9 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cpTree } from "../../../harness/lib/cptree.mjs";
-import { copyGateFixtures } from "./gatefixturecarry.mjs";
-export const ROOT = join(import.meta.dirname, "..", "..", "..");
+import { cpTree } from "../../../../harness/lib/cptree.mjs";
+import { copyGateFixtures } from "../gatefixturecarry.mjs";
+export const ROOT = join(import.meta.dirname, "..", "..", "..", "..");
 export const HOOK = join(ROOT, ".githooks", "pre-push");
 export const VERIFY = join(ROOT, ".github", "scripts", "verify-local.sh");
 export const BASH = spawnSync("bash", ["-c", "command -v bash"], { encoding: "utf8" }).stdout.trim();

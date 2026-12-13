@@ -1891,7 +1891,7 @@
       "classification": "existing"
     },
     {
-      "path": ".github/scripts/test/pushgate-fixtures.mjs",
+      "path": ".github/scripts/test/pushgate/pushgate-fixtures.mjs",
       "line": 151,
       "column": 17,
       "severity": "warning",
@@ -1907,7 +1907,7 @@
       "classification": "existing"
     },
     {
-      "path": ".github/scripts/test/pushgate-fixtures.mjs",
+      "path": ".github/scripts/test/pushgate/pushgate-fixtures.mjs",
       "line": 156,
       "column": 9,
       "severity": "warning",
@@ -1923,7 +1923,7 @@
       "classification": "existing"
     },
     {
-      "path": ".github/scripts/test/pushgate-fixtures.mjs",
+      "path": ".github/scripts/test/pushgate/pushgate-fixtures.mjs",
       "line": 157,
       "column": 9,
       "severity": "warning",
@@ -1939,7 +1939,7 @@
       "classification": "existing"
     },
     {
-      "path": ".github/scripts/test/pushgate-hook.test.mjs",
+      "path": ".github/scripts/test/pushgate/pushgate-hook.test.mjs",
       "line": 8,
       "column": 1,
       "severity": "warning",
@@ -8616,8 +8616,8 @@
       "column": 17,
       "severity": "warning",
       "rule": "duplicate-name",
-      "message": "'withRepo' is defined 2 times, for example at .github/scripts/test/pushgate-fixtures.mjs:151, so readers can't tell which one a use means.",
-      "fix": "The others are at .github/scripts/test/pushgate-fixtures.mjs:151. If they do the same thing, keep one and import it everywhere; if not, name each for what sets it apart.",
+      "message": "'withRepo' is defined 2 times, for example at .github/scripts/test/pushgate/pushgate-fixtures.mjs:151, so readers can't tell which one a use means.",
+      "fix": "The others are at .github/scripts/test/pushgate/pushgate-fixtures.mjs:151. If they do the same thing, keep one and import it everywhere; if not, name each for what sets it apart.",
       "matching_total": null,
       "next_offset": null,
       "edit_start": null,
