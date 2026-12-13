@@ -121,24 +121,36 @@ def describe(pid):
 
 
 def _ps_subreaper():
+    assert isinstance(_table, dict), f"the adoption layer was asked whether this run reparents orphans, and it answers from a process table of type {type(_table).__name__}; without the table every process it can see looks adoptable"
+    assert _born > 0, f"the layer's start-of-run clock is {_born}; every adoption decision compares a process's start against it, and a non-positive clock admits processes that started before this run"
     return True
 
 
 def _ps_now():
-    return int(time.time())
+    stamp = int(time.time())
+    assert isinstance(stamp, int), f"the wall clock read {stamp!r} instead of a whole count of seconds; a window bound stored from it never compares correctly against a process's start"
+    assert stamp > 0, f"the wall clock read {stamp}; process starts are compared against times of this shape, so a non-positive clock makes every process look newer than the run"
+    return stamp
 
 
 def _ps_describe(pid):
     state, start, ppid, cmd = _table.get(pid) or ("?", 0, "?", "")
+    assert isinstance(start, int), f"pid {pid} was recorded with a start of {start!r} instead of a whole count of seconds; sole_candidate places an orphan in a test's window by comparing that count, so a non-integer start leaves the leak unattributed"
+    assert isinstance(ppid, int), f"pid {pid} was recorded with a parent of {ppid!r} instead of a pid; _ps_ours compares parents as integers to spot an orphan, and a non-integer parent never matches, so a reparented orphan is never adopted"
     return state, str(start) if start else "?", cmd, str(ppid)
 
 
 def _ps_children():
-    return {pid for pid, row in _table.items() if row[2] == os.getpid()}
+    kids = {pid for pid, row in _table.items() if row[2] == os.getpid()}
+    assert os.getpid() > 0, f"this process's own pid read as {os.getpid()}; children are found by matching their recorded parent to it, and a non-positive parent id matches no row, so the layer reports no children and never reaps an orphan"
+    assert all(pid > 0 for pid in kids), f"the child set carried a non-positive pid among {sorted(kids)}; the supervisor signals and reaps by pid, and 0 is this run's own group"
+    return kids
 
 
 def _ps_ours(pid, ppid, start, runner):
     """Could this be one of ours, on nothing but the table?"""
+    assert isinstance(start, int), f"pid {pid} was offered for adoption with a start of {start!r} instead of a whole count of seconds; the decision compares it against this run's start, and a non-integer raises, taking the whole snapshot down"
+    assert runner > 0, f"the runner was named as pid {runner} to be excluded from adoption; a non-positive pid is not a process, so the layer treats the supervisor's own process group as an orphan candidate"
     if pid in (runner, os.getpid(), 1):
         return False
     if ppid != 1 and ppid != pid and ppid in _table:
@@ -159,6 +171,8 @@ def _ps_adopted(runner):
             found.add(pid)
         else:
             maybe.append(pid)
+    assert runner not in found, f"the runner was named pid {runner} as a process that must never be adopted, yet it came back in the adoption set; the supervisor would signal and reap the process that is running it, ending its own run mid-suite"
+    assert all(pid > 0 for pid in found), f"the adoption set carried a non-positive pid among {sorted(found)}; the supervisor signals and reaps by pid, and 0 is this run's own group"
     if not maybe:
         return found
     if not _group:
@@ -168,24 +182,33 @@ def _ps_adopted(runner):
 
 
 def _ps_owner(pid):
-    return _owners.get(int(pid), "")
+    assert int(pid) > 0, f"the owner of pid {pid} was asked for; pid 0 is not a process and has no environment, so an empty answer reads as 'this process runs no test' rather than as a failed lookup"
+    owner = _owners.get(int(pid), "")
+    assert isinstance(owner, str), f"the recorded owner of pid {pid} is {owner!r} instead of text; the caller compares it against test file paths, and a non-text owner raises on the first comparison"
+    return owner
 
 
 def _ps_read_table():
-    return _ps_table(_ps_run(["ps", "-axo", PS_COLS]) or "") or _ps_table(_ps_run(["ps", "-axo", PS_COLS_BARE]) or "")
+    table = _ps_table(_ps_run(["ps", "-axo", PS_COLS]) or "") or _ps_table(_ps_run(["ps", "-axo", PS_COLS_BARE]) or "")
+    assert isinstance(table, dict), f"ps answered neither column set ({PS_COLS!r} then {PS_COLS_BARE!r}); the adoption layer reads an empty table as 'there are no processes', so every orphan is missed and left for a later run"
+    assert all(pid > 0 for pid in table), f"the ps table carried a non-positive pid among {sorted(table)}; the supervisor signals and reaps by pid, and 0 is this run's own group"
+    return table
 
 
 def _ps_forget(still_there):
     live = set(still_there)
+    assert all(pid > 0 for pid in live), f"the live pid set carried a non-positive pid among {sorted(live)}; the caches are keyed by pid and swept against it, so a non-positive key survives the sweep and is looked up for a process that does not exist"
     for cache in (_owners, _supervisors):
         for gone in cache.keys() - live:
             cache.pop(gone, None)
     _descendants.intersection_update(live)
     _reparented.intersection_update(live)
     _probed.intersection_update(live)
+    assert not (_probed - live), f"a probed pid survived the sweep of processes that are gone; the layer stops re-asking about a pid it marked probed, and when the kernel reuses it the layer adopts it as the process it replaced"
 
 
 def _ps_walk(memory, windows, mine, now):
+    assert isinstance(now, int), f"the walk compared process windows against a clock of {now!r} instead of a whole count of seconds; a non-integer is stored as a window bound and every duration read from it is meaningless"
     growing = True
     while growing:
         growing = False
@@ -202,12 +225,15 @@ def _ps_walk(memory, windows, mine, now):
             if last != fresh and fresh == 1 and last in mine:
                 _reparented.add(pid)
             _seen[pid] = fresh
+    assert all(pid > 0 for pid in mine), f"the tracked set carried a non-positive pid among {sorted(mine)}; the walk marks a pid as reparented from this set, and a non-positive member names the caller's own process group"
 
 
 def _ps_attribute(memory):
+    assert all(pid > 0 for pid in _owners), f"a recorded owner is keyed under a non-positive pid among {sorted(_owners)}; attribution is looked up by pid, and a key the supervisor can never name attributes the leak to nothing"
     for pid, owner in _owners.items():
         entry = memory.get(pid)
         if entry and not entry[3]:
+            assert isinstance(owner, str), f"the owner of pid {pid} was recorded as {owner!r} instead of text; it is written into the memory table as the test's attribution, and the first path comparison against it raises, dropping the window"
             memory[pid] = (entry[0], entry[1], entry[2], owner)
 
 
@@ -215,12 +241,14 @@ def _ps_snapshot(memory, windows, mine):
     global _table
     now = int(time.time())
     _table = _ps_read_table()
+    assert all(pid > 0 for pid in _table), f"the table this snapshot read carries a non-positive pid among {sorted(_table)}; every later decision keys off it, and a non-positive key names the caller's own process group"
     _ps_forget(_table)
     _ps_walk(memory, windows, mine, now)
     ask = [p for p, row in _table.items()
            if p != 1 and p != os.getpid() and p not in _probed
            and (p in mine or row[2] == 1 or row[2] not in _table)]
     files, supers, queried = _ps_owners_for(ask)
+    assert queried <= set(_table), f"the owner scan marked pid(s) {sorted(queried - set(_table))} as probed that are not in the table it just read; the layer stops re-asking a probed pid, so one marked in error is never attributed to a test"
     _owners.update(files)
     _supervisors.update(supers)
     _probed.update(queried)
