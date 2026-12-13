@@ -39,6 +39,12 @@ nodes:
     command: 'bash "$PWD/vito/cezar/lib/tooldrift.sh"'
     decision: true
 
+  - id: basecheck
+    name: Refuse a run whose base branch exists only on this machine - no PR can ever be opened against it
+    type: check
+    command: 'bash "$PWD/vito/cezar/lib/ship.sh" base-check || exit 1'
+    decision: true
+
   - id: deps
     name: Install
     type: check
@@ -232,6 +238,12 @@ nodes:
     type: check
     command: 'bash tmp/trusted/vito/cezar/lib/ship.sh publish'
 
+  - id: baserefusal
+    name: The publish was refused because the base branch is not on origin - an environment refusal, no re-push or repair session can open the PR
+    type: check
+    command: '[ -s tmp/base.refusal ] || { echo "not the base refusal: the publish failed for another reason"; exit 1; }; cat tmp/base.refusal'
+    decision: true
+
   - id: pushenv
     name: Push refused by the pre-push gates for an environment reason (a tool the machine lacks or one that is not the pin), never a defect in the change
     type: check
@@ -304,8 +316,10 @@ edges:
   - { from: claim.fail, to: claimed }
   - { from: alreadydone.pass, to: landed }
   - { from: alreadydone.fail, to: tooldrift }
-  - { from: tooldrift.pass, to: deps }
+  - { from: tooldrift.pass, to: basecheck }
   - { from: tooldrift.fail, to: environment }
+  - { from: basecheck.pass, to: deps }
+  - { from: basecheck.fail, to: environment }
   - { from: deps.pass, to: baseline }
   - { from: ticket.fail, to: abandoned }
   - { from: deps.fail, to: abandoned }
@@ -357,7 +371,9 @@ edges:
   - { from: gateenv.fail, to: repairs }
   - { from: freeids.pass, to: publish }
   - { from: publish.pass, to: landed }
-  - { from: publish.fail, to: pushenv }
+  - { from: publish.fail, to: baserefusal }
+  - { from: baserefusal.pass, to: environment }
+  - { from: baserefusal.fail, to: pushenv }
   - { from: pushenv.pass, to: pushask }
   - { from: pushenv.fail, to: pushrepair }
   - { from: pushask.approve, to: pushretry }

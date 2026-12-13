@@ -124,6 +124,6 @@ test("the afk-ticket tooldrift node runs this script before any work and ends a 
   assert.match(block, /command: 'bash "\$PWD\/vito\/cezar\/lib\/tooldrift\.sh"'/);
   assert.match(block, /\n {4}decision: true\n/);
   const edges = [...yaml.matchAll(/^ {2}- \{ from: (\w+)\.(\w+), to: (\w+) \}$/gm)].map((m) => `${m[1]}.${m[2]}>${m[3]}`);
-  for (const e of ["alreadydone.fail>tooldrift", "tooldrift.pass>deps", "tooldrift.fail>environment"]) assert.ok(edges.includes(e), `missing edge ${e}`);
+  for (const e of ["alreadydone.fail>tooldrift", "tooldrift.pass>basecheck", "tooldrift.fail>environment"]) assert.ok(edges.includes(e), `missing edge ${e}`);
   assert.ok(!edges.includes("alreadydone.fail>deps"), "no work may start before the container is judged");
 });

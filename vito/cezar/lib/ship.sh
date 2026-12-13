@@ -168,15 +168,43 @@ remote_has_head() {
   [ "$(git ls-remote origin "refs/heads/$1" 2>/dev/null | cut -f1)" = "$(git rev-parse HEAD)" ]
 }
 
+remote_has_base() {
+  local refs
+  refs="$(git ls-remote origin "refs/heads/$base" 2>/dev/null)" || return 2
+  [ -n "$refs" ]
+}
+
+base_ways_out() {
+  echo "push the base branch (git push -u origin $base) or fork this run from main"
+}
+
+base_unreachable() {
+  echo "ship: cannot reach origin, cannot tell whether the base branch $base is a branch there"
+}
+
+base_refusal() {
+  echo "ship: refusing to open a PR, the base branch $base is not on origin: $(base_ways_out)" > tmp/base.refusal
+  cat tmp/base.refusal
+}
+
+base_check() {
+  remote_has_base
+  case $? in
+    0) echo "ship: the base branch $base is on origin" ;;
+    2) base_unreachable; exit 1 ;;
+    *) echo "ship: not on origin: the base branch $base, $(base_ways_out)"; exit 1 ;;
+  esac
+}
+
 publish() {
   local n branch subject open
   n="$(ticket_number)" || exit 2
   branch="$(git rev-parse --abbrev-ref HEAD)"
+  rm -f tmp/push.class tmp/base.refusal
   mkdir -p tmp
   reap_stale_publisher
   echo "$$" > tmp/publish.pid
   trap 'rm -f tmp/publish.pid' EXIT
-  rm -f tmp/push.class
   remote_has_head "$branch" || push_branch "$branch"
   open="$(gh pr list --state open --head "$branch" --json number --jq '.[0].number // empty')" \
     || { echo "ship: gh pr list failed"; exit 1; }
@@ -186,6 +214,12 @@ publish() {
     exit 0
   fi
   subject="$(git log -1 --format=%s)"
+  remote_has_base
+  case $? in
+    0) ;;
+    2) base_unreachable; exit 1 ;;
+    *) base_refusal; exit 6 ;;
+  esac
   gh pr create --base "$base" --head "$branch" --title "$subject" --body "Closes #$n" \
     || { echo "ship: gh pr create failed"; exit 1; }
   verify_published "$branch"
@@ -194,8 +228,9 @@ publish() {
 case "${1:-}" in
   done-check) done_check ;;
   no-change) no_change ;;
+  base-check) base_check ;;
   publish) publish ;;
   push-repairable) push_repairable ;;
   push-environment) push_environment ;;
-  *) echo "usage: ship.sh done-check|no-change|publish|push-repairable|push-environment"; exit 2 ;;
+  *) echo "usage: ship.sh done-check|no-change|base-check|publish|push-repairable|push-environment"; exit 2 ;;
 esac
