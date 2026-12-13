@@ -13,7 +13,8 @@ export default function (pi: ExtensionAPI) {
 		if (typeof input?.command !== "string" || !touchesGhHost(input.command)) return undefined;
 		return {
 			block: true,
-			reason: "GH_HOST is the sandbox's proxy route: never unset or set it. Pass -R <owner/repo> to gh instead.",
+			reason:
+				"GH_HOST is the sandbox's proxy route: never unset or set it. Name the repo on the command instead: -R <owner/repo> where the subcommand takes it (gh pr, gh issue, gh release), a positional <owner/repo> for gh repo view, or repos/<owner>/<repo>/... in the path for gh api.",
 		};
 	});
 }

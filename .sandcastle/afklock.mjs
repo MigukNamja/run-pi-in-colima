@@ -14,6 +14,8 @@ const execFileP = promisify(execFileCb);
 export const HEARTBEAT_MS_DEFAULT = 5_000;
 export const STALE_MS_DEFAULT = 30_000;
 
+const FUTURE_SKEW_CAP_MS = 6 * 60 * 60 * 1000;
+
 const HOLDER_FILE = "holder.json";
 const NOTE_SUFFIX = ".stale-note.json";
 const TAKE_SALT_BYTES = 8;
@@ -74,11 +76,17 @@ export function readHolder(lockDir) {
   }
 }
 
+function ageFromMtime(mtimeMs, now) {
+  const skew = mtimeMs - now;
+  if (skew > FUTURE_SKEW_CAP_MS) return skew;
+  return Math.max(0, -skew);
+}
+
 export function lockAgeMs(lockDir, now = Date.now()) {
   assert(typeof lockDir === "string", `lockAgeMs measures how long ${JSON.stringify(lockDir)} has been held, and a path that is not the lock directory reads a held lock as fresh forever`);
   assert(Number.isFinite(now), `lockAgeMs measures the age against ${JSON.stringify(now)}, and a clock that is not a number makes every lock read stale and hands the lock to the next launch`);
   try {
-    return Math.abs(now - statSync(lockDir).mtimeMs);
+    return ageFromMtime(statSync(lockDir).mtimeMs, now);
   } catch {
     return 0;
   }
@@ -110,7 +118,7 @@ function lockSnapshot(lockDir, atMs) {
   assert(Number.isFinite(atMs), `lockSnapshot measures the held lock against ${JSON.stringify(atMs)}, and a clock that is not a number never reaches the staleness threshold`);
   try {
     const st = statSync(lockDir);
-    return { lockDir, present: true, holder: readHolder(lockDir), ageMs: Math.abs(atMs - st.mtimeMs) };
+    return { lockDir, present: true, holder: readHolder(lockDir), ageMs: ageFromMtime(st.mtimeMs, atMs) };
   } catch {
     return { lockDir, present: false, holder: null, ageMs: 0 };
   }

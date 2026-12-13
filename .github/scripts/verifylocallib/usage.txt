@@ -13,6 +13,9 @@ steps:
               whose body carries no assertion — direct, through a same-file
               helper that asserts, a vetted helper or an allowlist entry — is
               refused (#648)
+  padding     opt-in — an assertion on the source lines this branch adds that
+              can never fail — a literal truthy subject, two constant
+              operands, the same identifier on both sides — is refused (#2006)
   docscope    test.yml             — every tracked .md is in .github/scripts/doc-scope.json and
               the ADR-NNNN citation count stays at or under its shrink-only ceiling (#688)
   agentsbudget pre-push            — AGENTS.md stays within the cap in .github/scripts/agents-budget.json,

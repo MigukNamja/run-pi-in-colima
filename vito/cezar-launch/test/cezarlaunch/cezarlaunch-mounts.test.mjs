@@ -35,6 +35,7 @@ test("pi's agent directory is named explicitly on the data mount, never derived 
   });
   assert.ok(args.includes("PI_CODING_AGENT_DIR=/state/pi-agent"));
   assert.ok(args.includes("CEZ_PI_EXTRA_TOOLS=ask_advisor,record_advisor_outcome,subagent,codemode"));
+  assert.ok(args.includes("CEZ_PI_PROJECT_EXTENSIONS=1"));
   assert.ok(!args.some((a) => a.startsWith("/home/")));
 });
 

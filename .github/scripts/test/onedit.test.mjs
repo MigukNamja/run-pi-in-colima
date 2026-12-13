@@ -185,3 +185,32 @@ test("with the flag off the turn-end check does nothing", tsxSkip, () => {
   assert.equal(results[0], null);
   assert.equal(steps, 0);
 });
+
+const SETTLE_ENV_DRIVER = `
+const m = await import(${JSON.stringify(pathToFileURL(resolve(ROOT, ".pi", "extensions", "onedit", "settle.ts")).href)});
+const [cwd] = process.argv.slice(1);
+console.log(JSON.stringify(m.settleEnabled(cwd)));
+`;
+
+function driveSettleEnv() {
+  freshRepo();
+  writeFileSync(join(repo, "tmp", "ticket.md"), "#1 ticket\n");
+  const base = { ...process.env };
+  delete base.ONEDIT_SETTLE;
+  delete base.CEZ_TASK_ID;
+  const verdict = {};
+  for (const [key, mark] of [["ticket", {}], ["cezar", { CEZ_TASK_ID: "run-1" }], ["forced", { CEZ_TASK_ID: "run-1", ONEDIT_SETTLE: "1" }], ["killed", { CEZ_TASK_ID: "run-1", ONEDIT_SETTLE: "0" }]]) {
+    const r = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", SETTLE_ENV_DRIVER, "--", repo], { encoding: "utf8", cwd: ROOT, env: { ...base, ...mark } });
+    assert.equal(r.status, 0, `driver failed: ${r.stderr}`);
+    verdict[key] = JSON.parse(r.stdout.trim().split("\n").pop());
+  }
+  return verdict;
+}
+
+test("the settle judge stays off in a Cezar task run that carries a ticket", tsxSkip, () => {
+  const verdict = driveSettleEnv();
+  assert.equal(verdict.ticket, true);
+  assert.equal(verdict.cezar, false);
+  assert.equal(verdict.forced, true);
+  assert.equal(verdict.killed, false);
+});
