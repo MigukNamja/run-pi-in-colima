@@ -102,7 +102,7 @@ async function reopenParent({ gh, parent, child, log }) {
 
 async function settleStep({ gh, root, child, childOpen, log }) {
   assert(Number.isInteger(child), `settleStep walks up from #${JSON.stringify(child)}, which is not an issue number`);
-  assert(childOpen === true || childOpen === false, `settleStep reopens the umbrella only when the child it was handed is open again, and it was told that as ${JSON.stringify(childOpen)}`);
+  assert(typeof childOpen === "boolean", `settleStep reopens the umbrella only when the child it was handed is open again, and it was told that as ${JSON.stringify(childOpen)}`);
   const parent = await parentOf(gh, child, log);
   if (parent === null) return null;
   const view = await readIssue(gh, parent);

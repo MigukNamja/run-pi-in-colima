@@ -124,7 +124,7 @@ async function handoffOnce({ gh, ticket, facts, state, body, errOut }) {
 const alreadySwapped = (labels) => {
   assert(labels === null || Array.isArray(labels), `alreadySwapped reads the ${typeof labels} labels currentFacts fetched to decide whether the relabel still has to run, and escalateTicket skips the relabel on a yes`);
   const swapped = labels !== null && labels.includes(HUMAN_LABEL) && !labels.includes(READY_LABEL);
-  assert(swapped === false || labels === null || labels.includes(HUMAN_LABEL), `alreadySwapped withheld a relabel while ${JSON.stringify(labels)} carries no ${HUMAN_LABEL}; a withheld relabel leaves the ticket ${READY_LABEL} and re-pickable`);
+  assert(swapped === false || labels === null || labels.includes(HUMAN_LABEL), `alreadySwapped answered yes to a ticket whose ${JSON.stringify(labels)} carries no ${HUMAN_LABEL}, and a yes is the only thing that stops escalateTicket relabelling a swap that never landed`);
   return swapped;
 };
 
@@ -145,7 +145,7 @@ export async function escalateTicket({ gh, ticket, why, tried, outboxDir, errOut
 
 export function escalationFor({ turn, ticket, state, summary }) {
   assert(typeof turn === "object" && turn !== null, `escalationFor builds the queue's escalate hook from the ${typeof turn} it was handed, and reads the tracker, the outbox and the run's stderr off it`);
-  assert(ticket === null || Number.isInteger(ticket), `escalationFor builds the hook for #${JSON.stringify(ticket)}; a null ticket is a run with nothing picked, and the hook it returns is the null guardRun skips`);
+  assert(ticket === null || Number.isInteger(ticket), `escalationFor builds the escalate hook guardRun calls for #${JSON.stringify(ticket)}, which is neither an issue number nor the null it is handed when the run picked no ticket`);
   if (ticket === null) return null;
   const note = readOutboxNote(turn.outboxDir, ticket);
   return (reason) => escalateTicket({ gh: turn.ghFn, ticket, outboxDir: turn.outboxDir, errOut: turn.errOut, state, summary, note, ...reason });
