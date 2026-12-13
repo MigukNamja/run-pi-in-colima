@@ -118,7 +118,9 @@ function parseArgs(argv) {
 }
 
 export async function main(argv = process.argv.slice(2)) {
+  assert(Array.isArray(argv), `main parses ${JSON.stringify(argv)} as the sampler's command line, and it walks the words looking for the flags it knows, so a non-list would throw before the usage line is ever written`);
   let opts;
+  assert(Array.isArray(argv) && argv.every((word) => typeof word === "string"), `main parses the ${JSON.stringify(argv)} words of the sampler's command line, and parseArgs looks each one up in FLAG_KEYS, so a word that is not text would match no flag and exit 2 on a command line that was given`);
   try {
     opts = parseArgs(argv);
   } catch (e) {
