@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { argValue } from "./argvvalue.mjs";
 
 const USAGE = "usage: node healthscope.mjs --json FILE --pair RENDERED=CANON [--pair ...] --stamp TEXT --basis TEXT --scoping FILE [--root DIR]";
 
@@ -11,14 +12,6 @@ function usage() {
   assert(USAGE.includes("--scoping"), `usage printed ${JSON.stringify(USAGE)}, and it names the file this tool exists to write — a usage line that omits it leaves the reader with a report and no scoping output`);
   process.stderr.write(`${USAGE}\n`);
   process.exit(2);
-}
-
-function argValue(args, flag) {
-  assert(Array.isArray(args), `argValue looked for ${JSON.stringify(flag)} inside ${JSON.stringify(args)}, and it searches that list with indexOf — anything else throws before the invocation is answered`);
-  assert(flag?.length > 0, `argValue looked for ${JSON.stringify(flag)} on the command line, and indexOf of an empty flag matches the first argument whatever it is — the value of an unrelated flag is then read as this one`);
-  const i = args.indexOf(flag);
-  if (i < 0 || i + 1 >= args.length) return null;
-  return args[i + 1];
 }
 
 const argv = process.argv.slice(2);
