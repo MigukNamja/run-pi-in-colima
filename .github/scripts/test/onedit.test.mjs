@@ -1,7 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -10,11 +10,14 @@ import { tsxSkipOption } from "../../../harness/lib/tsx-runtime.mjs";
 const tsxSkip = tsxSkipOption();
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const EXTENSION = pathToFileURL(resolve(ROOT, ".pi", "extensions", "onedit.ts")).href;
+const RUN = pathToFileURL(resolve(ROOT, ".pi", "extensions", "onedit", "run.ts")).href;
+const CHECKS = pathToFileURL(resolve(ROOT, ".pi", "extensions", "onedit", "checks.ts")).href;
 let repo;
 
 const DRIVER = `
 import { spawn } from "node:child_process";
 const m = await import(${JSON.stringify(EXTENSION)});
+const { NOTE_MAX } = await import(${JSON.stringify(RUN)});
 const [cwd, scenario] = process.argv.slice(1);
 const handlers = {};
 const spawned = [];
@@ -32,7 +35,8 @@ const pi = {
 const hang = { name: "hang", run: () => new Promise(() => {}) };
 const counted = { name: "counted", run: async () => { counted.calls++; return ""; } };
 counted.calls = 0;
-const options = scenario === "hang" ? { checks: [hang], boundMs: 300 } : scenario === "idle" ? { checks: [counted] } : {};
+let options = scenario === "hang" ? { checks: [hang], boundMs: 300 } : scenario === "idle" ? { checks: [counted] } : {};
+if (scenario === "flood") options = { checks: (await import(${JSON.stringify(CHECKS)})).CHECKS.filter((c) => c.name === "comments") };
 m.createOnedit(pi, options);
 const ctx = { cwd, signal: undefined };
 await handlers.session_start({}, ctx);
@@ -42,11 +46,22 @@ if (scenario === "comment") writeFileSync(join(cwd, "a.mjs"), "// why\\nexport c
 if (scenario === "clean") writeFileSync(join(cwd, "b.mjs"), "export const b = 1;\\n");
 if (scenario === "scratch") { mkdirSync(join(cwd, ".scratch"), { recursive: true }); writeFileSync(join(cwd, ".scratch", "c.mjs"), "// why\\nexport const c = 1;\\n"); }
 if (scenario === "hang") writeFileSync(join(cwd, "d.mjs"), "export const d = 1;\\n");
+if (scenario === "flood") {
+  for (let i = 0; i < 300; i++) {
+    mkdirSync(join(cwd, "vendor", "pkg-" + i, "src"), { recursive: true });
+    writeFileSync(join(cwd, "vendor", "pkg-" + i, "src", "mod.mjs"), "// why this module exists\\nexport const m" + i + " = " + i + ";\\n");
+  }
+}
+if (scenario === "staged") {
+  const pkg = join(cwd, "tmp", ".node_modules.provision.abc123", "nm", "left-pad");
+  mkdirSync(pkg, { recursive: true });
+  writeFileSync(join(pkg, "index.js"), "// why\\n");
+}
 const before = spawned.length;
 const event = { toolName: scenario === "comment" || scenario === "scratch" ? "bash" : "edit", content: [{ type: "text", text: "ok" }] };
 const started = Date.now();
 const result = await handlers.tool_result(event, ctx);
-console.log(JSON.stringify({ result, ms: Date.now() - started, extra: spawned.length - before, calls: counted.calls }));
+console.log(JSON.stringify({ result, ms: Date.now() - started, extra: spawned.length - before, calls: counted.calls, noteMax: NOTE_MAX }));
 process.exit(0);
 `;
 
@@ -82,6 +97,8 @@ test("a comment written through a bash result gets a note", tsxSkip, () => {
   assert.match(text, /\[comments\]/);
   assert.match(text, /a\.mjs/);
   assert.match(text, /gate refuses/);
+  const lead = "\n\non-edit checks found problems in what you just changed; fix them now, the gate refuses them later:\n";
+  assert.ok(text.startsWith(lead), "#2035 the under-cap note keeps its exact lead; reformatting it would change every note");
 });
 
 test("a clean edit leaves its result unchanged", tsxSkip, () => {
@@ -94,6 +111,27 @@ test("a file under .scratch/ is not checked", tsxSkip, () => {
   const out = drive("scratch");
   assert.equal(out.result, undefined);
   assert.equal(out.extra, 1);
+});
+
+test("a staged dependency tree under tmp/ is not checked", tsxSkip, () => {
+  freshRepo();
+  const out = drive("staged");
+  assert.equal(out.result, undefined);
+  assert.equal(out.extra, 1);
+});
+
+test("a flood of findings is cut at the cap and says where the rest lives", tsxSkip, () => {
+  freshRepo();
+  const { result, noteMax } = drive("flood");
+  const text = result.content.at(-1).text;
+  const full = readFileSync(join(repo, "tmp", "onedit-findings.log"), "utf8");
+  const cut = /\n\n(\d+) more finding lines are withheld/.exec(text);
+  assert.ok(cut, `the note reports nothing withheld: ${text.slice(-160)}`);
+  const shown = text.slice(text.indexOf("\n", 2) + 1, cut.index).split("\n");
+  assert.ok(text.length <= noteMax, `the note runs to ${text.length} characters, past the ${noteMax} cap`);
+  assert.deepEqual(shown, full.split("\n").slice(0, shown.length));
+  assert.equal(full.split("\n").length - shown.length, Number(cut[1]));
+  assert.match(text, /tmp\/onedit-findings\.log/);
 });
 
 test("a tool call that changed nothing spawns no checker", tsxSkip, () => {
