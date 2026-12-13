@@ -9,6 +9,7 @@ const CODE = /\.(mjs|cjs|js)$/;
 const VACUOUS_MIN = 3;
 const VACUOUS_SHARE = 0.5;
 const HUNK = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/;
+const DIFF_MAX_BYTES = 64 * 1024 * 1024;
 
 function trackHunk(out, raw, state) {
   if (raw.startsWith("+++ b/")) {
@@ -104,6 +105,7 @@ function report({ findings, vacuous, total }) {
 }
 
 export function runPadding({ base, head = "HEAD" }) {
-  const diff = execFileSync("git", ["diff", "-U0", "--no-color", "-M", `${base}..${head}`], { encoding: "utf8" });
+  const args = ["diff", "-U0", "--no-color", "-M", `${base}..${head}`];
+  const diff = execFileSync("git", args, { encoding: "utf8", maxBuffer: DIFF_MAX_BYTES });
   return report(collect(addedLines(diff)));
 }
