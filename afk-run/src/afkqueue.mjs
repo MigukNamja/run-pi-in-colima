@@ -108,7 +108,7 @@ export async function runQueue({
   const funnel = stopFunnel({ ghFn, root, state, summary, out, errOut, night, now, syncArgs });
   const { stop } = funnel;
 
-  const startupStop = await reconcileStartup({ ghFn, root, state, summary, errOut, syncArgs });
+  const startupStop = await earlyStopAtLaunch({ ghFn, root, state, summary, errOut, syncArgs });
   if (startupStop) return stop(startupStop.stopReason, startupStop.exitCode);
 
   const promptTemplate = templateBody(root, promptFileFallback);
@@ -148,9 +148,9 @@ async function runPhasesThenLoop({ root, sandbox, hooks, probeGate, probeSandbox
   return await guardedTicketLoop({ state, summary, turn, tickets, minutes, floor, night, now, ghFn, root, errOut, stop, outboxDir });
 }
 
-async function reconcileStartup({ ghFn, root, state, summary, errOut, syncArgs }) {
-  assert(errOut && typeof errOut.write === "function", `reconcileStartup' errOut is ${typeof errOut}; every reconciliation step writes what it refused to it`);
-  assert(existsSync(join(root, ".git")), `reconcileStartup reconciles ${root}, which carries no .git; the parked and landed lists come from this repository`);
+async function earlyStopAtLaunch({ ghFn, root, state, summary, errOut, syncArgs }) {
+  assert(errOut && typeof errOut.write === "function", `earlyStopAtLaunch' errOut is ${typeof errOut}; every reconciliation step writes what it refused to it`);
+  assert(existsSync(join(root, ".git")), `earlyStopAtLaunch reconciles ${root}, which carries no .git; the parked and landed lists come from this repository`);
   for (const n of landedIssueNumbers(root)) state.landed.add(n);
   await reconcileParkedStartup({ gh: ghFn, root, file: fileOrUpdateMergeBlockedBug, errOut });
   for (const p of unlandedParked(root)) for (const n of [p.ticket, ...p.tickets]) state.tried.add(n);
