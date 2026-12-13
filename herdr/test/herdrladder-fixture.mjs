@@ -3,15 +3,10 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { sockDir } from "../../harness/lib/sockroot.mjs";
 import { join, resolve } from "node:path";
 
+export { sleep, waitFor } from "./herdr-fixture.mjs";
+
 export const LADDER_SRC = resolve(import.meta.dirname, "..", "src", "herdr", "herdr-ladder.mjs");
 export const PANE = "pane-ladder";
-
-export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-export async function waitFor(cond, { timeoutMs = 2000, step = 5 } = {}) {
-  const deadline = Date.now() + timeoutMs;
-  while (!cond() && Date.now() < deadline) await sleep(step);
-  return cond();
-}
 
 export function fakeBroker(events) {
   let listening = true;

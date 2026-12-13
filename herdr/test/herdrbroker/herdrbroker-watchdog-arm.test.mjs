@@ -80,38 +80,33 @@ test("#329 watchdog: a stale capture re-captures when the id file moves before a
 });
 
 test("#329 watchdog: the poll timer is unref'd — a bare process holding a started broker with an armed watchdog exits promptly", async () => {
-  const dir = sockDir("herdrbroker-");
-  try {
-    const modPath = BROKER_SRC;
-    const script = `
-      const m = await import(${JSON.stringify(pathToFileURL(modPath).href)});
-      const fs = await import("node:fs");
-      const os = await import("node:os");
-      const path = await import("node:path");
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wd-unref-"));
-      fs.writeFileSync(path.join(dir, "sandbox-id"), "${WD_A}\\n");
-      await m.startHerdrBroker({
-        socketPath: path.join(dir, "herdr.sock"),
-        paneId: "pane-wd",
-        containerIdPath: path.join(dir, "sandbox-id"),
-        containerRemovalPollMs: 20,
-        inspectContainer: async () => ({ code: 0, stderr: "" }),
-        log: () => {},
-      });
-    `;
-    const child = spawn(process.execPath, ["--input-type=module", "-e", script], { stdio: ["ignore", "pipe", "pipe"] });
-    let stderr = "";
-    child.stderr.on("data", (d) => {
-      stderr += d.toString();
+  const modPath = BROKER_SRC;
+  const script = `
+    const m = await import(${JSON.stringify(pathToFileURL(modPath).href)});
+    const fs = await import("node:fs");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wd-unref-"));
+    fs.writeFileSync(path.join(dir, "sandbox-id"), "${WD_A}\\n");
+    await m.startHerdrBroker({
+      socketPath: path.join(dir, "herdr.sock"),
+      paneId: "pane-wd",
+      containerIdPath: path.join(dir, "sandbox-id"),
+      containerRemovalPollMs: 20,
+      inspectContainer: async () => ({ code: 0, stderr: "" }),
+      log: () => {},
     });
-    const exited = await Promise.race([
-      new Promise((res) => child.on("close", (code) => res(code))),
-      sleep(2500).then(() => null),
-    ]);
-    if (exited === null) child.kill("SIGKILL");
-    assert.notEqual(exited, null, `a ref'd watchdog interval would hang the launcher process (stderr: ${stderr.slice(0, 400)})`);
-    assert.equal(exited, 0, `clean exit (stderr: ${stderr.slice(0, 400)})`);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  `;
+  const child = spawn(process.execPath, ["--input-type=module", "-e", script], { stdio: ["ignore", "pipe", "pipe"] });
+  let stderr = "";
+  child.stderr.on("data", (d) => {
+    stderr += d.toString();
+  });
+  const exited = await Promise.race([
+    new Promise((res) => child.on("close", (code) => res(code))),
+    sleep(2500).then(() => null),
+  ]);
+  if (exited === null) child.kill("SIGKILL");
+  assert.notEqual(exited, null, `a ref'd watchdog interval would hang the launcher process (stderr: ${stderr.slice(0, 400)})`);
+  assert.equal(exited, 0, `clean exit (stderr: ${stderr.slice(0, 400)})`);
 });

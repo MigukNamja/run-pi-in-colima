@@ -4,9 +4,9 @@ import { writeFileSync } from "node:fs";
 import { LADDER_SRC, sleep, waitFor, harness, isReport, isRelease } from "./herdrladder-fixture.mjs";
 
 test("§5.2/§5.3 signal 1: upstream failure engages with quiescent ordering — pause → release(broker) → first fallback report; re-firing is a no-op", async () => {
-  const mod = await import(LADDER_SRC);
   const h = harness();
   try {
+    const mod = await import(LADDER_SRC);
     const ladder = mod.startHerdrLadder(h.opts());
     h.setWorking(true);
     ladder.engageFallback();
