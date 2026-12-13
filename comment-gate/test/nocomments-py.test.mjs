@@ -79,7 +79,7 @@ test("py: a python3 that answers for the wrong number of sources is named as a m
   const file = scratch("probe.py", "x = 1\n");
   probeSandbox((dir, run) => {
     symlinkSync(onPath("git"), join(dir, "git"));
-    writeFileSync(join(dir, "python3"), "#!/bin/sh\nprintf '[[],[],[]]'\n", { mode: 0o755 });
+    writeFileSync(join(dir, "python3"), "#!/bin/sh\nwhile IFS= read -r line; do :; done\nprintf '[[],[],[]]'\n", { mode: 0o755 });
     const r = run(file);
     assert.equal(r.status, 2, `tool said:\n${r.stdout}${r.stderr}`);
     assert.match(r.stderr, /the python3 probe answered 3 for the 1 sources asked for/, "the report says what came back, not a stand-in for it");
