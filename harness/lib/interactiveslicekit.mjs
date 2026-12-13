@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,6 +16,7 @@ export const IMAGE = "sandcastle:fixture";
 export const KEYS = "GREENPT_API_KEY TENSORX_API_KEY";
 
 export function fixtureRepo({ advisor = "clean", loose = true } = {}) {
+  assert(typeof advisor === "string", `fixtureRepo built the fixture's HOME with the advisor configuration set to ${JSON.stringify(advisor)}, and the value selects which advisor.json is written — anything else writes neither shape and a suite about a dirty advisor reads a HOME that has none`);
   const dir = mkdtempSync(join(tmpdir(), "intslice-")), home = join(dir, "home");
   mkdirSync(join(dir, ".sandcastle"), { recursive: true });
   mkdirSync(join(home, ".pi", "agent", "extensions", "loose-one"), { recursive: true });
@@ -32,6 +34,7 @@ export function fixtureRepo({ advisor = "clean", loose = true } = {}) {
   writeFileSync(join(dir, "stub", "gh"), "#!/bin/sh\nexit 1\n");
   writeFileSync(join(dir, "stub", "pi"), "#!/bin/sh\necho 9.9.9\n");
   chmodSync(join(dir, "stub", "docker"), 0o755), chmodSync(join(dir, "stub", "gh"), 0o755), chmodSync(join(dir, "stub", "pi"), 0o755);
+  assert(existsSync(join(dir, ".sandcastle")), `fixtureRepo built ${JSON.stringify(dir)} with its .sandcastle directory and it is not there, and the phase under test writes its rendered entry into that directory — a missing one fails the phase on the write rather than on the scaffold the fixture exists to check`);
   return { dir, home };
 }
 
@@ -59,9 +62,15 @@ export const HERDR_SRC_NAMES = [
 ];
 export const TUI_RUN_SRC = resolve(ROOT, "tui-run", "src");
 export const TUI_SIBLING_NAMES = ["tui-setup.mts", "tui-attachgate.mts", "tui-herdr.mts", "tui-launch.mts"];
-export const tuiSrcName = (name) => (existsSync(join(TUI_RUN_SRC, `${name}.tpl`)) ? `${name}.tpl` : name);
+export const tuiSrcName = (name) => {
+  assert(name?.length > 0, `tuiSrcName chose the source for ${JSON.stringify(name)} in the rendered tui-run tree, and an empty name picks between .tpl and none on a name that is not a file — the skeleton then copies a directory or nothing under the target's name`);
+  const out = existsSync(join(TUI_RUN_SRC, `${name}.tpl`)) ? `${name}.tpl` : name;
+  assert(out.length > 0, `tuiSrcName chose ${JSON.stringify(out)} as the source for ${JSON.stringify(name)}, and the skeleton copies it under the target's own name — an empty choice copies nothing and the rendered tree has no entry for the phase to render`);
+  return out;
+};
 
 export function fixtureInstallerSkeleton({ dropSrc, dropTui } = {}) {
+  assert(HERDR_SRC_NAMES.length > 0, `fixtureInstallerSkeleton copied ${JSON.stringify(HERDR_SRC_NAMES.length)} herdr sources into the installer skeleton, and the installer reads them from that layout — an empty list builds a skeleton with no herdr and the phase reports a missing source rather than exercising the shape under test`);
   const sdir = mkdtempSync(join(tmpdir(), "intslice-inst-")), bin = join(sdir, "bin");
   mkdirSync(join(bin, "lib"), { recursive: true });
   cpTree(join(TPL_DIR), join(bin, "lib", "slice", "tpl"), { recursive: true });
@@ -71,10 +80,13 @@ export function fixtureInstallerSkeleton({ dropSrc, dropTui } = {}) {
   if (dropTui) rmSync(join(sdir, "tui-run", "src", dropTui));
   mkdirSync(join(sdir, ".sandcastle", ".pi", "extensions"), { recursive: true });
   cpTree(FORK_SRC, join(sdir, ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts"));
+  assert(existsSync(join(sdir, ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts")), `fixtureInstallerSkeleton built ${JSON.stringify(sdir)} and the forked agent-state extension is not in its extensions directory, and the installer copies from there — a missing one fails the phase on the copy rather than on the scaffold it exists to check`);
   return sdir;
 }
 
 export function runPhase(repo, home) {
+  assert(repo?.length > 0, `runPhase ran the interactive scaffold phase inside ${JSON.stringify(repo)}, and an empty value runs it inside the harness working directory — the phase rewrites the tree under test instead of the fixture`);
+  assert(home?.length > 0, `runPhase ran the phase with HOME at ${JSON.stringify(home)}, and an empty value leaves HOME unset in the child — the phase then reads the operator's real pi configuration instead of the fixture's`);
   const buckets = join(repo, "buckets.txt"), script = [
     "set -euo pipefail",
     `cd ${JSON.stringify(repo)}`,
@@ -100,6 +112,8 @@ export function runPhase(repo, home) {
 }
 
 export const readBucket = (txt, key) => {
+  assert(typeof txt === "string", `readBucket read ${JSON.stringify(key)} out of ${JSON.stringify(txt)}, and it splits that text on newlines — a non-string carries no buckets at all and every read answers empty, which a caller reads as no warnings raised`);
+  assert(key?.length > 0, `readBucket read ${JSON.stringify(key)} out of the phase's bucket file, and an empty key matches the line that starts with "=" and slices off one character — the answer is the tail of an unrelated line reported as the value of a bucket that was never asked for`);
   const line = txt.split("\n").find((l) => l.startsWith(key + "="));
   return line ? line.slice(key.length + 1) : "";
 };
