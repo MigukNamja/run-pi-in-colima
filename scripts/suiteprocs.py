@@ -14,11 +14,15 @@ PS_START_FMT = "%a %b %d %H:%M:%S %Y"
 PS_BOUND_S = 10.0
 PS_ENV_CHUNK = 400
 SUITE_KEY = "SUITE_TEST_FILE="
+SUPERVISOR_KEY = "SUITE_SUPERVISOR_PID="
 
 _table = {}
 _owners = {}
+_supervisors = {}
+_probed = set()
 _seen = {}
 _descendants = set()
+_born = int(time.time())
 
 
 def become_subreaper():
@@ -57,10 +61,12 @@ def remember(memory, name):
 
 def track_window(entry, pid, tracked, now):
     (windows, mine), ppid = tracked, int(entry[2]) if entry[2].isdigit() else 0
-    if ppid == os.getpid() or ppid in mine:
+    added = pid not in mine and (ppid == os.getpid() or ppid in mine)
+    if added:
         mine.add(pid)
     if pid in mine and entry[3]:
         windows.setdefault(entry[3], [int(entry[0]), now])[1] = now
+    return added
 
 
 def snapshot_procs(memory, windows, mine):
@@ -115,32 +121,43 @@ def _ps_table(text):
     return rows
 
 
-def _ps_owners(text):
-    found = {}
+def _ps_env(text):
+    files, supers = {}, {}
     for line in text.splitlines():
         parts = line.split(None, 1)
         if len(parts) < 2 or not parts[0].isdigit():
             continue
+        pid = int(parts[0])
         for token in parts[1].split():
             if token.startswith(SUITE_KEY):
-                found[int(parts[0])] = token[len(SUITE_KEY):]
-                break
-    return found
+                files[pid] = token[len(SUITE_KEY):]
+            elif token.startswith(SUPERVISOR_KEY):
+                supers[pid] = int(token[len(SUPERVISOR_KEY):] or 0)
+    return files, supers
 
 
 def _ps_run(argv):
     try:
-        return subprocess.run(argv, capture_output=True, text=True, timeout=PS_BOUND_S).stdout
+        done = subprocess.run(argv, capture_output=True, text=True, timeout=PS_BOUND_S)
     except (OSError, ValueError, subprocess.SubprocessError):
-        return ""
+        return None
+    return done.stdout if done.returncode == 0 else None
 
 
 def _ps_owners_for(pids):
-    found, ordered = {}, sorted(pids)
+    files, supers, ordered = {}, {}, sorted(pids)
     for i in range(0, len(ordered), PS_ENV_CHUNK):
         chunk = ordered[i:i + PS_ENV_CHUNK]
-        found.update(_ps_owners(_ps_run(["ps", "-E", "-p", ",".join(str(p) for p in chunk), PS_ENV_COLS])))
-    return found
+        text = _ps_run(["ps", "-E", "-ww", "-p", ",".join(str(p) for p in chunk), PS_ENV_COLS])
+        if text is None and len(chunk) > 1:
+            text = ""
+            for pid in chunk:
+                text += _ps_run(["ps", "-E", "-ww", "-p", str(pid), PS_ENV_COLS]) or ""
+        if text:
+            got_files, got_supers = _ps_env(text)
+            files.update(got_files)
+            supers.update(got_supers)
+    return files, supers
 
 
 def _ps_subreaper():
@@ -160,9 +177,17 @@ def _ps_children():
     return {pid for pid, row in _table.items() if row[2] == os.getpid()}
 
 
+def _ps_orphan(pid, ppid, start, runner):
+    if pid in (runner, os.getpid(), 1) or (ppid in _table and ppid != pid):
+        return False
+    if _supervisors.get(pid) != os.getpid() and pid not in _descendants:
+        return False
+    return not start or start >= _born
+
+
 def _ps_adopted(runner):
-    return {pid for pid in _descendants if pid != runner and pid in _seen
-            and str(_seen[pid]) != _ps_describe(pid)[3]}
+    return {pid for pid, (_state, start, ppid, _cmd) in _table.items()
+            if _ps_orphan(pid, ppid, start, runner)}
 
 
 def _ps_owner(pid):
@@ -170,23 +195,33 @@ def _ps_owner(pid):
 
 
 def _ps_read_table():
-    return _ps_table(_ps_run(["ps", "-axo", PS_COLS])) or _ps_table(_ps_run(["ps", "-axo", PS_COLS_BARE]))
+    return _ps_table(_ps_run(["ps", "-axo", PS_COLS]) or "") or _ps_table(_ps_run(["ps", "-axo", PS_COLS_BARE]) or "")
 
 
 def _ps_snapshot(memory, windows, mine):
     global _table
     now = int(time.time())
     _table = _ps_read_table()
-    _owners.update(_ps_owners_for(set(_table) - set(_owners)))
-    for pid in sorted(_table):
-        if pid not in memory:
-            remember(memory, pid)
-        entry = memory.get(pid)
-        if entry:
-            track_window(entry, pid, (windows, mine), now)
-            if pid not in _seen or entry[2] != _seen[pid]:
-                _seen[pid] = entry[2]
-    _descendants.clear()
+    fresh = set(_table) - _probed
+    files, supers = _ps_owners_for(fresh)
+    _owners.update(files)
+    _supervisors.update(supers)
+    _probed.update(fresh)
+    growing = True
+    while growing:
+        growing = False
+        for pid in sorted(_table):
+            if pid not in memory:
+                remember(memory, pid)
+            entry = memory.get(pid)
+            if not entry:
+                continue
+            ppid = entry[2]
+            if not entry[3] and pid in _owners:
+                entry = memory[pid] = (entry[0], entry[1], ppid, _owners[pid])
+            growing = track_window(entry, pid, (windows, mine), now) or growing
+            if pid not in _seen or ppid != _seen[pid]:
+                _seen[pid] = ppid
     _descendants.update(mine)
 
 
