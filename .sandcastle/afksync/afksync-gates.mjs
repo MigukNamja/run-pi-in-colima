@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { git } from "./afksync-base.mjs";
 import { runCoverageGate } from "./afksync-coveragegate.mjs";
@@ -80,14 +81,22 @@ export const LANDING_GATES = [
 ];
 
 export function gatesForPhase(phase) {
-  return LANDING_GATES.filter((gate) => gate.phase === phase);
+  assert(LANDING_GATES.length > 0, `the boundary has ${LANDING_GATES.length} landing gates wired, and an empty set would let the ${JSON.stringify(phase)} phase publish with nothing judged`);
+  const gates = LANDING_GATES.filter((gate) => gate.phase === phase);
+  assert(gates.every((gate) => typeof gate.run === "function" && typeof gate.refusalKind === "string"), `gatesForPhase handed the boundary the ${JSON.stringify(gates.map((g) => g.id))} gate(s) of the ${JSON.stringify(phase)} phase, and each names a runner and the kind its refusal carries`);
+  return gates;
 }
 
 export function resolveGateConfigs(options) {
-  return new Map(LANDING_GATES.map((gate) => [gate.id, options[gate.option] ?? gate.defaults()]));
+  assert(options && typeof options === "object", `resolveGateConfigs reads the caller's gate options off ${JSON.stringify(options)}, where an unset one falls back to the gate's default`);
+  const configs = new Map(LANDING_GATES.map((gate) => [gate.id, options[gate.option] ?? gate.defaults()]));
+  assert(configs.size === LANDING_GATES.length, `resolveGateConfigs resolved ${configs.size} of the boundary's ${LANDING_GATES.length} gates, and a gate whose id is not its own would collapse out of the map and never run`);
+  return configs;
 }
 
 export async function runPhaseGates({ phase, gateConfigs, args, out }) {
+  assert(gateConfigs instanceof Map, `runPhaseGates runs the ${JSON.stringify(phase)} phase's gates with their resolved configurations, and the map arrived as ${typeof gateConfigs}`);
+  assert(gatesForPhase(phase).every((gate) => gateConfigs.has(gate.id)), `runPhaseGates is about to judge the ${JSON.stringify(phase)} phase with a configuration for every gate it judges, and at least one gate has none`);
   for (const gate of gatesForPhase(phase)) {
     const refusal = await gate.run({ ...args, gate: gateConfigs.get(gate.id), out });
     if (refusal) return { gate, refusal };
