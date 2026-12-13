@@ -1,11 +1,16 @@
+import assert from "node:assert/strict";
+
 export const PRE_AUTH_TIMEOUT_MS = 5000;
 
 function overflow(ctx, client) {
+  assert(ctx.maxBufferBytes > 0, `overflow reports the ${ctx.maxBufferBytes} byte cap, and a budget of zero or less would refuse every connection before its first frame`);
+  assert(typeof ctx.rejectAndClose === "function", `overflow closes through ${typeof ctx.rejectAndClose}, and attachAuth wires that method before the listener starts`);
   ctx.log(`REJECTED connection: inbound buffer cap (${ctx.maxBufferBytes} bytes) — closing`);
   ctx.rejectAndClose(client, "cap", "inbound_overflow", `inbound buffer exceeds ${ctx.maxBufferBytes} bytes`);
 }
 
 function dispatch(ctx, client, state, line) {
+  assert(typeof state.authed === "boolean", `dispatch branches on authed=${state.authed}, and onConnection opens every connection unauthenticated`);
   if (!state.authed) {
     if (!ctx.handleHello(line, client)) return false;
     state.authed = true;
@@ -13,6 +18,7 @@ function dispatch(ctx, client, state, line) {
     return true;
   }
   state.frames += 1;
+  assert(Number.isInteger(state.frames), `dispatch counted frame ${state.frames}, and the per-connection cap compares this counter against its budget`);
   if (state.frames > ctx.maxFramesPerConnection) {
     ctx.log(`REJECTED frame ${state.frames}: per-connection cap (${ctx.maxFramesPerConnection}) — closing`);
     state.refused = true;
@@ -24,6 +30,7 @@ function dispatch(ctx, client, state, line) {
 }
 
 function handleChunk(ctx, client, state, chunk) {
+  assert(typeof state.buf === "string", `handleChunk appends to a buffer of ${typeof state.buf}, and onConnection opens it empty — a non-string would concatenate into garbage`);
   if (state.refused) return;
   if (state.buf.length + chunk.length > ctx.maxBufferBytes) {
     state.refused = true;
@@ -38,15 +45,18 @@ function handleChunk(ctx, client, state, chunk) {
     if (line.trim() && !dispatch(ctx, client, state, line)) break;
   }
   state.buf = parts.slice(i).join("\n");
+  assert(state.frames <= ctx.maxFramesPerConnection || state.refused, `handleChunk ended with ${state.frames} frames against a cap of ${ctx.maxFramesPerConnection}, and only a refused connection may run past it`);
 }
 
 function onConnection(ctx, client) {
+  assert(ctx.connections instanceof Set, `onConnection tracks ${ctx.connections.size} live connections in a ${typeof ctx.connections}, and the broker context arms it as a Set so delete removes by socket identity`);
   if (ctx.connections.size >= ctx.maxConnections) {
     ctx.log(`REJECTED connection: concurrent-connection cap (${ctx.maxConnections})`);
     ctx.rejectAndClose(client, "cap", "cap_exceeded", `concurrent-connection cap (${ctx.maxConnections})`);
     return;
   }
   ctx.connections.add(client);
+  assert(ctx.connections.has(client), `onConnection tracks the accepted socket in the ${ctx.connections.size}-of-${ctx.maxConnections} set, and the close handler removes by this very socket object`);
   client.on("close", () => ctx.connections.delete(client));
   client.on("error", () => {
   });
@@ -66,5 +76,9 @@ function onConnection(ctx, client) {
 }
 
 export function attachConnectionHandler(ctx) {
-  ctx.onConnection = (client) => onConnection(ctx, client);
+  assert(typeof ctx === "object", `attachConnectionHandler binds onto ${typeof ctx}, and startHerdrBroker calls it with the context createContext built`);
+  ctx.onConnection = (client) => {
+    assert(typeof client === "object", `the connection handler serves the socket ${typeof client}, and onConnection binds close, error and data on this very object`);
+    onConnection(ctx, client);
+  };
 }
