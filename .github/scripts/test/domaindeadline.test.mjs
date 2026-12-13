@@ -17,8 +17,8 @@ test("#1234 every domain verdict prints its duration", () => {
   const out = [];
   process.stdout.write = (chunk) => (out.push(String(chunk)), true);
   try {
-    runVerdictOutcome(process.cwd(), "host", { command: "x", tap: false }, "", { status: 0, logPath: "", elapsedSecs: 123 });
-    runVerdictOutcome(process.cwd(), "afk-run", { command: "x", tap: false }, "", { status: 0, logPath: "", exceeded: { timeoutSecs: 5 }, elapsedSecs: 5 });
+    runVerdictOutcome(process.cwd(), "host", { command: "x", tap: false }, { status: 0, logPath: "", elapsedSecs: 123 });
+    runVerdictOutcome(process.cwd(), "afk-run", { command: "x", tap: false }, { status: 0, logPath: "", exceeded: { timeoutSecs: 5 }, elapsedSecs: 5 });
   } finally {
     const real = process.stdout.write;
     process.stdout.write = real;
