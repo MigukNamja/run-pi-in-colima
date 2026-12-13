@@ -5,17 +5,11 @@ import subprocess
 import sys
 import time
 
+from suiteprocspf import (PS_COLS, PS_COLS_BARE, PS_ENV_COLS, PS_GROUP_COLS, PS_START_FMT,
+                          _ps_groups, _ps_owners_for, _ps_run, _ps_table)
+
 PR_SET_CHILD_SUBREAPER = 36
 GONE = (FileNotFoundError, ProcessLookupError, PermissionError)
-PS_COLS = "pid=,ppid=,stat=,lstart=,command="
-PS_COLS_BARE = "pid=,ppid=,stat=,lstart="
-PS_ENV_COLS = "pid=,command="
-PS_GROUP_COLS = "pid=,pgid="
-PS_START_FMT = "%a %b %d %H:%M:%S %Y"
-PS_BOUND_S = 10.0
-PS_ENV_CHUNK = 400
-SUITE_KEY = "SUITE_TEST_FILE="
-SUPERVISOR_KEY = "SUITE_SUPERVISOR_PID="
 
 _table = {}
 _owners = {}
@@ -103,72 +97,6 @@ def describe(pid):
     return state, start, cmd or (f"({comm})" if comm else ""), ppid
 
 
-def _ps_start(text):
-    try:
-        return int(time.mktime(time.strptime(text, PS_START_FMT)))
-    except ValueError:
-        return 0
-
-
-def _ps_table(text):
-    rows = {}
-    for line in text.splitlines():
-        parts = line.split(None, 8)
-        if len(parts) < 8 or not parts[0].isdigit():
-            continue
-        try:
-            rows[int(parts[0])] = (parts[2], _ps_start(" ".join(parts[3:8])), int(parts[1]), parts[8] if len(parts) > 8 else "")
-        except ValueError:
-            continue
-    return rows
-
-
-def _ps_env(text):
-    files, supers = {}, {}
-    for line in text.splitlines():
-        parts = line.split(None, 1)
-        if len(parts) < 2 or not parts[0].isdigit():
-            continue
-        pid = int(parts[0])
-        for token in parts[1].split():
-            if token.startswith(SUITE_KEY):
-                files[pid] = token[len(SUITE_KEY):]
-            elif token.startswith(SUPERVISOR_KEY):
-                supers[pid] = int(token[len(SUPERVISOR_KEY):] or 0)
-    return files, supers
-
-
-def _ps_run(argv):
-    try:
-        done = subprocess.run(argv, capture_output=True, text=True, timeout=PS_BOUND_S)
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return None
-    return done.stdout if done.returncode == 0 else None
-
-
-def _ps_env_singles(chunk):
-    pairs = [(pid, _ps_run(["ps", "-wwwE", "-p", str(pid), "-o", PS_ENV_COLS])) for pid in chunk]
-    got = [(pid, found) for pid, found in pairs if found is not None]
-    return "".join(found for _pid, found in got), [pid for pid, _found in got]
-
-
-def _ps_owners_for(pids):
-    files, supers, ordered, queried = {}, {}, sorted(pids), set()
-    for i in range(0, len(ordered), PS_ENV_CHUNK):
-        chunk = ordered[i:i + PS_ENV_CHUNK]
-        text = _ps_run(["ps", "-wwwE", "-p", ",".join(str(p) for p in chunk), "-o", PS_ENV_COLS])
-        if text is None and len(chunk) > 1:
-            text, hit = _ps_env_singles(chunk)
-            queried |= set(hit)
-        elif text is not None:
-            queried |= set(chunk)
-        if text:
-            got_files, got_supers = _ps_env(text)
-            files.update(got_files)
-            supers.update(got_supers)
-    return files, supers, queried
-
-
 def _ps_subreaper():
     return True
 
@@ -193,18 +121,6 @@ def _ps_ours(pid, ppid, start, runner):
     if ppid != 1 and ppid != pid and ppid in _table:
         return False
     return start >= _born
-
-
-def _ps_groups(pids):
-    groups, ordered = {}, sorted(pids)
-    for i in range(0, len(ordered), PS_ENV_CHUNK):
-        cols = ",".join(str(p) for p in ordered[i:i + PS_ENV_CHUNK])
-        text = _ps_run(["ps", "-o", PS_GROUP_COLS, "-p", cols])
-        for line in (text or "").splitlines():
-            parts = line.split()
-            if len(parts) >= 2 and parts[0].isdigit() and parts[1].isdigit():
-                groups[int(parts[0])] = int(parts[1])
-    return groups
 
 
 _group = 0

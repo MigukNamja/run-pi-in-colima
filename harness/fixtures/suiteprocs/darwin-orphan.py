@@ -10,6 +10,7 @@ import sys
 import time
 
 sys.platform = "darwin"
+sys.path.insert(0, os.path.dirname(os.path.abspath(sys.argv[1])))
 spec = importlib.util.spec_from_file_location("sp", sys.argv[1])
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
