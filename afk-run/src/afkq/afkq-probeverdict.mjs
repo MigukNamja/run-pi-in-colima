@@ -74,8 +74,11 @@ export function probeFailingSet(classification) {
   return [probeSuiteFailure(classification)];
 }
 
-export function applyWaivers(failing, waivers) {
-  assert(Array.isArray(failing), `applyWaivers matched the failing steps of type ${typeof failing} against the waiver pool, and probeVerdict hands it the list probeFailingSet built — anything else matches no waiver and reports every failure unwaivered`);
+export function probeVerdict({ classification, waivers }) {
+  assert(typeof classification === "object", `probeVerdict judged the probe's last classification of type ${typeof classification} and reads its verdict, its kind and its parsed census off it to decide whether the container is green`);
+  assert(waivers == null || Array.isArray(waivers), `probeVerdict matched the probe's failures against a waiver pool of type ${typeof waivers}, and it spreads that pool to hand one waiver to one step — a pool that is neither absent nor a list spreads into characters, and a failing step would be excused by a letter of it`);
+  const failing = probeFailingSet(classification);
+  if (failing === null) return { verdict: "unknown", consumed: [], unwaivered: [], failing: [] };
   const consumed = [];
   const unwaivered = [];
   const pool = [...(waivers ?? [])];
@@ -88,16 +91,6 @@ export function applyWaivers(failing, waivers) {
     consumed.push({ ...pool[idx], outcome: f.outcome });
     pool.splice(idx, 1);
   }
-  assert(consumed.length + unwaivered.length === failing.length, `applyWaivers accounted for ${consumed.length} waived and ${unwaivered.length} unwaivered of the ${failing.length} failing steps it was handed, and the record prints both lists — a step that vanishes between them is a failure the record never names`);
-  return { consumed, unwaivered };
-}
-
-export function probeVerdict({ classification, waivers }) {
-  assert(typeof classification === "object", `probeVerdict judged the probe's last classification of type ${typeof classification} and reads its verdict, its kind and its parsed census off it to decide whether the container is green`);
-  const failing = probeFailingSet(classification);
-  if (failing === null) return { verdict: "unknown", consumed: [], unwaivered: [], failing: [] };
-  const { consumed, unwaivered } = applyWaivers(failing, waivers);
-  assert(unwaivered.every((u) => failing.includes(u)), `applyWaivers reported ${unwaivered.length} step${unwaivered.length === 1 ? "" : "s"} it could not waive out of the ${failing.length} it was handed, and a non-empty list is the red verdict — an entry that is not one of those steps would refuse the landing on a step that never failed`);
   if (unwaivered.length > 0) return { verdict: "red", consumed, unwaivered, failing };
   return { verdict: consumed.length > 0 ? "green-modulo-waivers" : "green", consumed, unwaivered, failing };
 }

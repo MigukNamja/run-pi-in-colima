@@ -87,6 +87,7 @@ export async function candidatePhase({ root, sandbox, hooks, probeGate, probeSan
 }
 
 export function floorMeasurements({ baseline, candidate }) {
+  assert((baseline == null || typeof baseline === "object") && (candidate == null || typeof candidate === "object"), `floorMeasurements read a host baseline of type ${typeof baseline} and a candidate of type ${typeof candidate} for their recorded durations, and it reaches through both with a dotted path — anything that is neither absent nor a record has no duration, and a run that never finished would measure as a whole-tree floor`);
   const out = [];
   const baselineSecs = baseline?.record?.durationSecs;
   if (Number.isFinite(baselineSecs) && baselineSecs >= 0) out.push({ secs: baselineSecs, source: "the host baseline's system-full run" });
@@ -94,7 +95,6 @@ export function floorMeasurements({ baseline, candidate }) {
   if (candidateMeasurement) out.push(candidateMeasurement);
   const measurements = out.sort((a, b) => b.secs - a.secs);
   assert(measurements.every((m) => Number.isFinite(m.secs) && m.secs >= 0), `floorMeasurements offered the invocation ${measurements.length} host whole-tree measurement${measurements.length === 1 ? "" : "s"}, and the boundary floor reserves the worst of them — a measurement that is not a finite number of seconds reserves a floor the night cannot run in`);
-  assert(measurements.length < 2 || measurements[0].secs >= measurements[1].secs, `the floor reads this list's first entry as the invocation's worst whole-tree run, and it was sorted ${JSON.stringify(measurements.map((m) => m.secs))} — an unsorted list reserves the least of the runs the invocation measured`);
   return measurements;
 }
 
@@ -128,12 +128,12 @@ export function pendingSessionNames(state) {
 }
 
 export function floorStopAction({ state, maxMinutes, floor, now }) {
+  assert(Number.isFinite(maxMinutes), `floorStopAction weighed the night's budget against ${JSON.stringify(maxMinutes)} minutes, and the guard below lets every value that is not at most zero through — a budget of NaN compares false against the elapsed time, so the reserve would never fit and the night would stop every run at the boundary`);
   assert(typeof state.startedAt === "number", `the floor stop measured the budget from the run's own start, ${JSON.stringify(state.startedAt)}, and a start that is not a number leaves the elapsed time NaN — the reserve comparison is then never satisfied and the floor stops the night at the wrong moment or never`);
   if (!floor || maxMinutes <= 0) return null;
   const elapsedMs = now() - state.startedAt;
   const budgetMs = maxMinutes * MS_PER_MINUTE;
   if (elapsedMs + floor.secs * 1000 <= budgetMs) return null;
-  assert(floor.secs * 1000 > budgetMs - elapsedMs, `the night stopped for the boundary floor, which happens only when the reserve of ${floor.secs}s no longer fits in the ${maxMinutes} minute budget — the reserve fits and the stop would end a night that still had room to run it`);
   const remainingSecs = Math.max(0, Math.round((budgetMs - elapsedMs) / 1000));
   const pending = pendingSessionNames(state);
   return {
