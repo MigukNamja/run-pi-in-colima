@@ -1,9 +1,49 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 
 export const CLOCK_TICKS_PER_SEC = 100;
 
+export const PS_COLUMNS = "pid=,ppid=,pgid=,stat=,time=,command=";
+const PS_ROW = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\S+)\s*(.*)$/;
+const PS_TIME = /^(\d+):(\d+\.\d+)$/;
+
+export function parsePs(text) {
+  const procs = [];
+  for (const line of String(text).split("\n")) {
+    const m = PS_ROW.exec(line);
+    if (!m) continue;
+    const t = PS_TIME.exec(m[5]);
+    if (!t) continue;
+    procs.push({
+      pid: Number(m[1]),
+      ppid: Number(m[2]),
+      pgrp: Number(m[3]),
+      state: m[4],
+      ticks: Math.round((Number(t[1]) * 60 + Number(t[2])) * CLOCK_TICKS_PER_SEC),
+      cmd: m[6],
+    });
+  }
+  return procs;
+}
+
+function darwinReadProcs() {
+  let run;
+  try {
+    run = spawnSync("/bin/ps", ["-A", "-ww", "-o", PS_COLUMNS], {
+      encoding: "utf8",
+      env: { ...process.env, LC_ALL: "C" },
+      maxBuffer: 64 * 1024 * 1024,
+    });
+  } catch {
+    return null;
+  }
+  if (run.status !== 0 || typeof run.stdout !== "string") return null;
+  return parsePs(run.stdout);
+}
+
 export function readProcs() {
+  if (process.platform === "darwin") return darwinReadProcs();
   let entries;
   try {
     entries = readdirSync("/proc");
@@ -98,13 +138,14 @@ export function testFilesIn(members) {
   );
   const files = [];
   for (const p of members) {
+    let args;
     try {
-      const args = readFileSync(`/proc/${p.pid}/cmdline`, "utf8").split("\0");
-      for (const arg of args) {
-        if (arg.endsWith(".test.mjs")) files.push(arg);
-      }
+      args = readFileSync(`/proc/${p.pid}/cmdline`, "utf8").split("\0");
     } catch {
-      continue;
+      args = typeof p.cmd === "string" ? p.cmd.split(/\s+/) : [];
+    }
+    for (const arg of args) {
+      if (arg.endsWith(".test.mjs")) files.push(arg);
     }
   }
   return files;
