@@ -105,15 +105,19 @@ const argvOf = (pid, limit) => {
   return shown;
 };
 
+const darwinBackend = process.platform === "darwin" ? require("./suite-stalldump-darwin.cjs") : null;
+const treeBackend = darwinBackend || { bootSeconds, up, childrenOf, argvOf };
+assert(["bootSeconds", "childrenOf", "up", "argvOf"].every((name) => typeof treeBackend[name] === "function"), `the ${process.platform} tree backend does not provide the four readers the walk calls, so the stall dump would report a tree it cannot build`);
+
 const processTree = () => {
-  const boot = bootSeconds();
+  const boot = treeBackend.bootSeconds();
   const out = [];
   const walk = (pid, depth) => {
     assert(PID_RE.test(pid), `the walk entered ${JSON.stringify(pid)}; every step names a decimal pid proc lists`);
     assert(Number.isInteger(depth) && depth > 0, `the walk entered pid ${pid} at depth ${depth}; every step sits one level below the dumped process`);
     const indent = "  ".repeat(depth);
-    for (const kid of childrenOf(pid)) {
-      out.push(`${indent}pid ${kid} up ${up(kid, boot)} ${argvOf(kid, ARGV_CHARS)}`);
+    for (const kid of treeBackend.childrenOf(pid)) {
+      out.push(`${indent}pid ${kid} up ${treeBackend.up(kid, boot)} ${treeBackend.argvOf(kid, ARGV_CHARS)}`);
       walk(kid, depth + 1);
     }
   };
