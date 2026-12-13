@@ -41,6 +41,24 @@ export function fixtureNodeBin() {
   }
   return FIXTURE_NODE_BIN;
 }
+const SUITE_BASH_PATHS = ["/opt/homebrew/bin/bash", "/usr/local/bin/bash"];
+let FIXTURE_BASH_BIN = null;
+function bashAtLeast(bash, major, minor) {
+  const r = spawnSync(bash, ["-c", 'printf "%s %s" "${BASH_VERSINFO[0]}" "${BASH_VERSINFO[1]}"'], { encoding: "utf8" });
+  const parts = (r.stdout ?? "").trim().split(/\s+/).map(Number);
+  return parts.length === 2 && parts.every(Number.isInteger) && (parts[0] > major || (parts[0] === major && parts[1] >= minor));
+}
+export function fixtureBashBin() {
+  if (FIXTURE_BASH_BIN) return FIXTURE_BASH_BIN;
+  const candidates = [...SUITE_BASH_PATHS, BASH];
+  const pick = candidates.find((c) => c && bashAtLeast(c, 4, 2));
+  if (!pick) {
+    throw new Error(`the pushgate fixtures need a bash 4.2+ to drive verify-local.sh, and none of ${[...SUITE_BASH_PATHS, "bash on PATH"].join(", ")} is one — install bash 4.2+ (macOS ships 3.2 at /bin/bash; brew install bash)`);
+  }
+  FIXTURE_BASH_BIN = mkdtempSync(join(tmpdir(), "pushgate-bash-"));
+  symlinkSync(realpathSync(pick), join(FIXTURE_BASH_BIN, "bash"));
+  return FIXTURE_BASH_BIN;
+}
 export const STUB_GITLEAKS = `#!/usr/bin/env bash\nprintf 'gitleaks %s\\n' "$*" >> "$FAKE_CALLS"\nexit "\${FAKE_GITLEAKS_RC:-0}"\n`;
 export const STUB_NPM = `#!/usr/bin/env bash\nprintf 'npm %s\\n' "$*" >> "$FAKE_CALLS"\nprintf 'stub complexity\\n'\nexit "\${FAKE_NPM_RC:-0}"\n`;
 export const STUB_ZANITY = `#!/usr/bin/env bash\nprintf 'zanity %s\\n' "$*" >> "$FAKE_CALLS"\nprintf '[]'\n`;
@@ -181,7 +199,7 @@ export function pushEnv(repo, extra = {}) {
   return {
     ...process.env,
     HOME: repo.home,
-    PATH: __PATH__ ?? `${repo.bin}:${fixtureNodeBin()}:/usr/bin:/bin`,
+    PATH: __PATH__ ?? `${repo.bin}:${fixtureNodeBin()}:${fixtureBashBin()}:/usr/bin:/bin`,
     FAKE_CALLS: repo.calls,
     SUITE_CALLS: repo.suiteCalls,
     ...rest,
