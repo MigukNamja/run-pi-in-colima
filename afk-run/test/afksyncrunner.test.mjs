@@ -1,4 +1,4 @@
-import { test, describe, it } from "node:test";
+import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { BRANCH, greenShapeGate, fixture, runSync, greenGate } from "./afksyncrunner/afksyncrunner-kit.mjs";
@@ -99,24 +99,30 @@ describe("#627 a declared-red night lands a candidate that adds no container fai
   });
 });
 
-test("ff-only happy path: the staging branch lands on main and is deleted, only after the merge", async () => {
-  const h = fixture();
-  try {
-    const base = h.rev("main");
-    const tip = h.commitOn();
+describe("ff-only happy path: the staging branch lands on main and is deleted, only after the merge", () => {
+  let h, base, tip, ran;
+  before(async () => {
+    h = fixture();
+    base = h.rev("main");
+    tip = h.commitOn();
+    ran = await runSync(h, { suiteGate: greenGate });
+  });
+  after(() => h?.cleanup());
+
+  it("fast-forwards main to the tip and deletes the branch only after the merge", () => {
     assert.notEqual(tip, base);
-    const { r, stderr } = await runSync(h, { suiteGate: greenGate });
-    assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
-    assert.equal(r.deleted, true, "the resolve path deletes the staging branch after the merge landed");
-    assert.equal(r.kind, null);
-    assert.ok(r.commits >= 1);
+    assert.equal(ran.r.outcome, "synced", `stderr: ${ran.stderr}`);
+    assert.equal(ran.r.deleted, true, "the resolve path deletes the staging branch after the merge landed");
+    assert.equal(ran.r.kind, null);
+    assert.ok(ran.r.commits >= 1);
     assert.equal(h.rev("main"), tip, "main fast-forwarded to the branch tip");
     assert.equal(h.rev(BRANCH), null, "the branch is gone");
-    assert.match(stderr, /AFK sync: .*fast-forwarded into main/);
-    assert.match(stderr, /staging branch deleted/);
-    assert.match(stderr, /testing the whole tree before landing/, "the fast-forward tests the staging tip's tree before it publishes (#541)");
-    assert.doesNotMatch(stderr, /testing the merged tree/, "only the non-ff path tests a merged tree");
-  } finally {
-    h.cleanup();
-  }
+  });
+
+  it("tests the staging tip's tree before it publishes, never a merged tree", () => {
+    assert.match(ran.stderr, /AFK sync: .*fast-forwarded into main/);
+    assert.match(ran.stderr, /staging branch deleted/);
+    assert.match(ran.stderr, /testing the whole tree before landing/, "the fast-forward tests the staging tip's tree before it publishes (#541)");
+    assert.doesNotMatch(ran.stderr, /testing the merged tree/, "only the non-ff path tests a merged tree");
+  });
 });
