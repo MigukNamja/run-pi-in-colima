@@ -27,7 +27,7 @@ When work requires steps only the human can run, hand over a **script**: **consu
 
 ## Merging in interactive sessions
 
-- **Ready to merge:** run `VERIFY_BASE=$(git merge-base main HEAD) VERIFY_HEAD=HEAD bash .github/scripts/verify-local.sh --only comments --only secrets --only assertions --only docscope --only zanityledger --only agentsbudget --only ccn --only depgraph --only filelength --only zanity --only complexity --only health --only reachability --strict`; report the verdict; editing stays lenient. The list is the push layer's minus `suite`, `soft`, plus merge extras in `docs/architecture/gates.md`.
+- **Ready to merge:** run `VERIFY_BASE=$(git merge-base main HEAD) VERIFY_HEAD=HEAD bash .github/scripts/verify-local.sh --only comments --only secrets --only assertions --only padding --only docscope --only zanityledger --only agentsbudget --only ccn --only depgraph --only filelength --only zanity --only complexity --only health --only reachability --strict`; report the verdict; editing stays lenient. The list is the push layer's minus `suite`, `soft`, plus merge extras in `docs/architecture/gates.md`.
 
 - **The brief is a handoff, not a farewell.** Post it as a ticket comment: what landed (shas), what to run, what "green" means.
 
@@ -67,7 +67,7 @@ Lead with a **plain-language framing** before any options: name the situation in
 
 ## Exploratory work lives in `.scratch/`
 
-Probes and throwaway experiments go in `.scratch/` (gitignored), never a tracked `spike/` folder. Keep what it proves as a note beside the service `README.md` or a ticket comment.
+Throwaway probes go in `.scratch/` (gitignored), never a tracked `spike/` folder. Keep what it proves as a note beside the service `README.md` or a ticket comment.
 
 ## Host-tree hygiene
 
