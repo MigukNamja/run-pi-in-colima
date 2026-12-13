@@ -112,8 +112,9 @@ wp_install() {
 
 wp_copy() {
   local nm="$1" tmp
-  rm -rf "$PWD"/.node_modules.provision.*
-  tmp="$(mktemp -d "$PWD/.node_modules.provision.XXXXXX")"
+  mkdir -p "$PWD/tmp"
+  rm -rf "$PWD"/tmp/.node_modules.provision.*
+  tmp="$(mktemp -d "$PWD/tmp/.node_modules.provision.XXXXXX")"
   WP_TMP="$tmp"; trap 'rm -rf "$WP_TMP"' EXIT
   wp_copy_tree "$nm" "$tmp/nm"
   wp_prove "$tmp/nm" || si_die "worktreeprovision: the copied binary failed proof for ${WP_PLATFORMS[*]}; nothing installed."

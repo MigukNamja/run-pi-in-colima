@@ -53,6 +53,7 @@ function fixture({ lock = "{}", pinned = PINNED, stamp, flavors = [[HOST]] } = {
 
 const provision = (f) => run("bash", [SCRIPT], f.wt);
 const esb = (dir) => existsSync(join(dir, "@esbuild")) ? readdirSync(join(dir, "@esbuild")) : [];
+const staged = (wt) => readdirSync(join(wt, "tmp")).filter((n) => n.startsWith(".node_modules.provision"));
 
 test("#1583 a lockfile match copies a real tree and leaves main untouched", () => {
   const f = fixture();
@@ -62,7 +63,8 @@ test("#1583 a lockfile match copies a real tree and leaves main untouched", () =
     assert.equal(r.status, 0, r.stderr);
     assert.equal(readFileSync(join(f.wt, "node_modules", "left-pad", "index.js"), "utf8"), "1");
     assert.deepEqual(readdirSync(f.nm).sort(), before);
-    assert.deepEqual(readdirSync(f.wt).filter((n) => n.startsWith(".node_modules.provision")), []);
+    assert.equal(existsSync(join(f.wt, "tmp")), true, "#2035 the staging directory is created under tmp/, never at the worktree root");
+    assert.deepEqual(staged(f.wt), []);
   } finally { rmSync(f.base, { recursive: true, force: true }); }
 });
 
@@ -168,14 +170,14 @@ test("#1583 a binary whose version differs from the lockfile pin refuses", () =>
 test("#1583 a re-run is a no-op and a stale half copy is cleaned up", () => {
   const f = fixture();
   try {
-    mkdirSync(join(f.wt, ".node_modules.provision.stale", "nm"), { recursive: true });
+    mkdirSync(join(f.wt, "tmp", ".node_modules.provision.stale", "nm"), { recursive: true });
     assert.equal(provision(f).status, 0);
     writeFileSync(join(f.wt, "node_modules", "marker"), "m");
     const r = provision(f);
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /already present/);
     assert.equal(existsSync(join(f.wt, "node_modules", "marker")), true);
-    assert.deepEqual(readdirSync(f.wt).filter((n) => n.startsWith(".node_modules.provision")), []);
+    assert.deepEqual(staged(f.wt), []);
   } finally { rmSync(f.base, { recursive: true, force: true }); }
 });
 
