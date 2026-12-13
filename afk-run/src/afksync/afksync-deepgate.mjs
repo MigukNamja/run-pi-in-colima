@@ -24,20 +24,13 @@ export function ensureDeepRequiredBestEffort({ root, gate, tickets, pending, bra
   }
 }
 
-export function deepSkipReasonOf(full) {
-  assert(typeof full === "string", `deepSkipReasonOf splits the gate's whole captured log into lines to find the one the smoke prints when it declines to run, and ${typeof full} cannot be split, so a gate that exited 0 would take the refusal path inside a passing boundary`);
-  const line = skipLineOf(full, (l) => l.startsWith("skip:"));
-  const reason = line ? line.trim() : null;
-  assert(reason === null || reason.length > 0, `deepSkipReasonOf hands runDeepSmoke ${JSON.stringify(reason)} back, and deepSkipRefusal prints it inside the refusal's own wording — a blank reason would refuse the crossing as "the gate skipped" without naming why`);
-  return reason;
-}
-
 export async function runDeepSmoke({ wt, gate, logPath }) {
   assert(typeof wt === "string" && wt.length > 0, `runDeepSmoke spawns the gate's command with cwd ${JSON.stringify(wt)}, the throwaway worktree at the publishable tree, and an empty or missing cwd would run the host system test against the launcher's own directory`);
   assert(Number.isFinite(gate.timeoutSecs) && gate.timeoutSecs > 0, `runDeepSmoke bounds the host system test with ${JSON.stringify(gate.timeoutSecs)} seconds, and a bound that is not a positive number leaves the smoke running with no backstop behind it`);
   const step = await runGateCommand({ cwd: wt, argv: gate.argv, timeoutSecs: gate.timeoutSecs, logPath, env: { ...process.env, CI: "true", RPI_E2E: "1" } });
   if (step.r.status === 0) {
-    const skipReason = deepSkipReasonOf(step.full);
+    const line = skipLineOf(step.full, (l) => l.startsWith("skip:"));
+    const skipReason = line ? line.trim() : null;
     if (!skipReason) return { refusal: null };
     return deepSkipRefusal({ skipReason, tail: step.tail });
   }
