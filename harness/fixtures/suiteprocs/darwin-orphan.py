@@ -76,8 +76,21 @@ tally("the runner is never adopted", RUNNER not in adopted)
 tally("our own pid is never adopted", ME not in adopted)
 tally("launchd is never adopted", 1 not in adopted)
 tally("launchd is in the table, as on a real machine", 1 in m._table)
-tally("a ppid=1 process with no supervisor key is left alone", 750 not in adopted)
+tally("a keyless process we never watched is left alone", 750 not in adopted)
 tally("a keyed process that started before us is left alone", 800 not in adopted)
+
+table.append(row(900, RUNNER, "sleep 5"))
+m.snapshot_procs(memory, windows, mine)
+tally("a keyless child we watched while its parent lived is tracked", 900 in mine)
+setrow(900, 1, "sleep 5")
+m.snapshot_procs(memory, windows, mine)
+tally("an orphan with no environment of its own is still adopted", 900 in m.adopted(RUNNER),
+      sorted(m.adopted(RUNNER)))
+
+setrow(901, 1, "sleep 5")
+m.snapshot_procs(memory, windows, mine)
+tally("a keyless orphan we never watched is still left alone", 901 not in m.adopted(RUNNER),
+      sorted(m.adopted(RUNNER)))
 
 droprow(700)
 m.snapshot_procs(memory, windows, mine)

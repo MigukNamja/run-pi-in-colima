@@ -22,6 +22,7 @@ _supervisors = {}
 _probed = set()
 _seen = {}
 _descendants = set()
+_reparented = set()
 _born = int(time.time())
 
 
@@ -188,9 +189,11 @@ def _ps_orphan(pid, ppid, start, runner):
         return False
     if ppid != 1 and ppid != pid and ppid in _table:
         return False
-    if _supervisors.get(pid) != os.getpid():
+    if start < _born:
         return False
-    return start >= _born
+    if _supervisors.get(pid) == os.getpid():
+        return True
+    return pid in _reparented
 
 
 def _ps_adopted(runner):
@@ -207,22 +210,16 @@ def _ps_read_table():
 
 
 def _ps_forget(still_there):
+    live = set(still_there)
     for cache in (_owners, _supervisors):
-        for gone in cache.keys() - still_there.keys():
+        for gone in cache.keys() - live:
             cache.pop(gone, None)
-    _probed.intersection_update(still_there)
+    _descendants.intersection_update(live)
+    _reparented.intersection_update(live)
+    _probed.intersection_update(live)
 
 
-def _ps_snapshot(memory, windows, mine):
-    global _table
-    now = int(time.time())
-    _table = _ps_read_table()
-    _ps_forget(_table)
-    fresh = set(_table) - _probed
-    files, supers, queried = _ps_owners_for(fresh)
-    _owners.update(files)
-    _supervisors.update(supers)
-    _probed.update(queried)
+def _ps_walk(memory, windows, mine, now):
     growing = True
     while growing:
         growing = False
@@ -233,11 +230,35 @@ def _ps_snapshot(memory, windows, mine):
             if not entry:
                 continue
             ppid = entry[2]
-            if not entry[3] and pid in _owners:
-                entry = memory[pid] = (entry[0], entry[1], ppid, _owners[pid])
             growing = track_window(entry, pid, (windows, mine), now) or growing
-            if pid not in _seen or ppid != _seen[pid]:
-                _seen[pid] = ppid
+            fresh = _table[pid][2]
+            last = _seen.get(pid, fresh)
+            if last != fresh and fresh == 1 and last in mine:
+                _reparented.add(pid)
+            _seen[pid] = fresh
+
+
+def _ps_attribute(memory):
+    for pid, owner in _owners.items():
+        entry = memory.get(pid)
+        if entry and not entry[3]:
+            memory[pid] = (entry[0], entry[1], entry[2], owner)
+
+
+def _ps_snapshot(memory, windows, mine):
+    global _table
+    now = int(time.time())
+    _table = _ps_read_table()
+    _ps_forget(_table)
+    _ps_walk(memory, windows, mine, now)
+    ask = [p for p, row in _table.items()
+           if p != 1 and p != os.getpid() and p not in _probed
+           and (p in mine or row[2] == 1 or row[2] not in _table)]
+    files, supers, queried = _ps_owners_for(ask)
+    _owners.update(files)
+    _supervisors.update(supers)
+    _probed.update(queried)
+    _ps_attribute(memory)
     _descendants.update(mine)
 
 
