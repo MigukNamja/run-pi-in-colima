@@ -3,10 +3,10 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 export const cacheRoot = (home = homedir()) => {
-  assert(typeof home === "string" && home.length > 0, "the cache root hangs off a non-empty home directory");
+  assert(typeof home === "string" && home.length > 0, `the cache root hangs off a non-empty home directory (got ${JSON.stringify(home)})`);
   const root = join(home, ".cache", "run-pi-in-colima");
-  assert(root.startsWith(home), "the cache root stays inside the given home directory");
-  assert(root.endsWith(join(".cache", "run-pi-in-colima")), "the cache root keeps its .cache path segments");
+  assert(root.startsWith(home), `the cache root is a ${JSON.stringify(root)} built under the ${JSON.stringify(home)} it hangs off`);
+  assert(root.endsWith(join(".cache", "run-pi-in-colima")), `the cache root keeps its ${JSON.stringify(join(".cache", "run-pi-in-colima"))} path segments (built ${JSON.stringify(root)})`);
   return root;
 };
 export const proxyTlsDir = (home) => {
@@ -45,9 +45,9 @@ const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "::1", "host.docker.i
 export class ProxyConfigError extends Error {}
 
 export function resolveStoreDir(explicit) {
-  assert(explicit === undefined || (typeof explicit === "string" && explicit.length > 0), "an explicit store dir is a non-empty string or absent");
+  assert(explicit === undefined || (typeof explicit === "string" && explicit.length > 0), `an explicit store dir is a non-empty string or absent (got ${JSON.stringify(explicit)})`);
   const dir = explicit || process.env.RPI_PROXY_STORE_DIR || DEFAULT_STORE_DIR;
-  assert(dir.length > 0, "the resolved store dir is never empty");
+  assert(dir.length > 0, `the resolved store dir is never empty (explicit ${JSON.stringify(explicit)}, RPI_PROXY_STORE_DIR ${JSON.stringify(process.env.RPI_PROXY_STORE_DIR)}, default ${JSON.stringify(DEFAULT_STORE_DIR)})`);
   return dir;
 }
 
@@ -56,7 +56,7 @@ function isQuotedEnvValue(value) {
   if (value.length < 2) return false;
   const first = value[0];
   const quoted = (first === '"' || first === "'") && first === value[value.length - 1];
-  assert(!quoted || value.slice(1, -1) !== value, "a quoted env value is judged on more than its own wrap");
+  assert(!quoted || value.slice(1, -1) !== value, `a quoted env value is judged on more than its own wrap (${JSON.stringify(value)} unwraps to ${JSON.stringify(value.slice(1, -1))})`);
   return quoted;
 }
 
@@ -74,8 +74,8 @@ function parseEnvLine(line) {
   if (eq <= 0) return null;
   const key = line.slice(0, eq).trim();
   if (!key) return null;
-  assert(key.length > 0, "a parsed env line carries a non-empty key");
-  assert(!key.includes("="), "a parsed env key carries no embedded equals sign");
+  assert(key.length > 0, `a parsed env line carries a non-empty key (parsed ${JSON.stringify(key)} out of ${JSON.stringify(line)})`);
+  assert(!key.includes("="), `a parsed env key carries no embedded equals sign (key ${JSON.stringify(key)} read out of ${JSON.stringify(line)})`);
   return { key, value: unquoteEnvValue(line.slice(eq + 1).trim()) };
 }
 
