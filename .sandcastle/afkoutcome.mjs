@@ -75,14 +75,14 @@ async function cleanupRefusedOutcome({ action, mode, state, summary, syncArgs, e
 }
 
 export async function landFailedSessionWork({ action, mode, state, summary, syncArgs, errOut, stopReason, detail, startTip, watchdog = null, turn }) {
-  assert(typeof errOut?.write === "function", `landFailedSessionWork reports the boundary outcome on ${JSON.stringify(stopReason)}, and a writer that is not a writer drops the only line saying the session's work landed anyway`);
-  assert(Number.isInteger(summary?.landed), `landFailedSessionWork counts the work that reached the boundary as ${JSON.stringify(summary?.landed)} landed, and a non-integer turns the night's tally into NaN`);
   state.lastRefusal = crashRefusal(detail, watchdog);
   const cleanup = syncArgs.gateStaging ? await gateStaging({ ...syncArgs, deleteOnSuccess: false }) : await endOfRunSync({ ...syncArgs, deleteOnSuccess: false });
   if (cleanup.outcome === "refused") {
     if (mode !== "ticket") state.repairFailures++;
     return cleanupRefusedOutcome({ action, mode, state, summary, syncArgs, errOut, cleanup, detail, startTip, watchdog, turn });
   }
+  assert(typeof errOut?.write === "function", `landFailedSessionWork reports the boundary outcome on ${JSON.stringify(stopReason)}, and a writer that is not a writer drops the only line saying the session's work landed anyway`);
+  assert(Number.isInteger(summary?.landed), `landFailedSessionWork counts the work that reached the boundary as ${JSON.stringify(summary?.landed)} landed, and a non-integer turns the night's tally into NaN`);
   if (workReachedBoundary(cleanup)) {
     summary.landed++;
     progressReset(state);
