@@ -104,6 +104,6 @@ function report({ findings, vacuous, total }) {
 }
 
 export function runPadding({ base, head = "HEAD" }) {
-  const diff = execFileSync("git", ["diff", "-U0", "--no-color", "-M", `${base}..${head}`], { encoding: "utf8" });
+  const diff = execFileSync("git", ["diff", "-U0", "--no-color", "-M", `${base}..${head}`], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
   return report(collect(addedLines(diff)));
 }
