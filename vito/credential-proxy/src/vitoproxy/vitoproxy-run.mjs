@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { generateRunCa, removeRunCa } from "./vitoproxy-ca.mjs";
 import { wantsNpmRoute } from "./vitoproxy-npm.mjs";
 import { NETWORK_ALIAS } from "./vitoproxy-shared.mjs";
@@ -14,11 +15,15 @@ export const RUN_SIGNAL_POLICY = Object.freeze({
 });
 
 export async function withProxyCa(options, fn) {
+  assert(typeof fn === "function", `withProxyCa runs ${typeof fn} inside the CA and proxy's life, and callers hand it the probe or run that works under them`);
+  assert(Array.isArray(options.grants), `withProxyCa mints the CA for ${typeof options.grants}, and callers hand it the grants this run injects`);
   const { proc = process, baseDir, forbiddenRoots, openssl, days, ...proxyOptions } = options;
   const npm = wantsNpmRoute(options.grants);
   const ca = generateRunCa({ runId: options.runId, grants: options.grants, baseDir, forbiddenRoots, openssl, days, extraHosts: npm ? [NETWORK_ALIAS] : [] });
   let cleaned = false;
   const cleanup = () => {
+    assert(typeof options.runId === "string", `cleanup stops the run named ${typeof options.runId}, and stopProxy builds the container's name from it`);
+    assert(typeof ca.root === "string", `cleanup removes the CA from ${typeof ca.root}, and a CA without a directory would leave its key and cert on disk`);
     if (cleaned) return;
     cleaned = true;
     stopProxy(options);

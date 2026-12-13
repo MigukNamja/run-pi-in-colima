@@ -16,7 +16,9 @@ type Run = (cmd: string, args: string[], o?: { cwd?: string; signal?: AbortSigna
 export function settleEnabled(cwd: string): boolean {
 	const flag = process.env.ONEDIT_SETTLE;
 	if (flag === "0") return false;
-	return flag === "1" || existsSync(join(cwd, "tmp", "ticket.md"));
+	if (flag === "1") return true;
+	if (process.env.CEZ_TASK_ID) return false;
+	return existsSync(join(cwd, "tmp", "ticket.md"));
 }
 
 async function out(run: Run, cwd: string, signal: AbortSignal, cmd: string, args: string[]): Promise<string | undefined> {

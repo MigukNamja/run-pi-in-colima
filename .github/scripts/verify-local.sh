@@ -116,7 +116,7 @@ dispatch() {
     comments) step_comments ;;
     secrets) step_secrets ;;
     assertions) step_assertions ;;
-  padding) step_padding ;;
+    padding) step_padding ;;
     docscope) step_docscope ;;
     zanityledger) step_zanityledger ;;
     agentsbudget) step_agentsbudget ;;

@@ -1,13 +1,14 @@
 report_health_frame() {
-  printf '%s\n\n' "# Code health — $STAMP"
-  printf '%s\n\n' "coverage basis: $REPORT_BASIS"
+  printf '%s\n\n%s\n\n' "# Code health — $STAMP" "coverage basis: $REPORT_BASIS"
 }
 
 report_health_pass() {
-  case "$REPORT_BASIS" in
-    "measured — "*) report_pass 'code health' 'code-health.md' ;;
-    "estimated — the measured capture"*) report_pass 'code health' "estimated: the coverage capture was not ingested — code-health.md" ;;
-    *) report_pass 'code health' "estimated: no coverage input — code-health.md" ;;
+  case "${REPORT_BASIS_STATE:-}" in
+    measured-js|measured-shell|measured-both) report_pass 'code health' 'code-health.md' ;;
+    unconsumed) report_pass 'code health' "estimated: the coverage capture was not consumed — code-health.md" ;;
+    estimated-ingest-failed) report_pass 'code health' "estimated: the coverage capture was not ingested — code-health.md" ;;
+    estimated-no-input) report_pass 'code health' "estimated: no coverage input — code-health.md" ;;
+    *) report_fail 'code health' "the coverage basis carried no state token — bin/lib/reportlib/coverage.sh names one for every basis it emits" ;;
   esac
 }
 

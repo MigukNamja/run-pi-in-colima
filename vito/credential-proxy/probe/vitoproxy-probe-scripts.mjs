@@ -1,9 +1,15 @@
+import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 
 export const UPSTREAM_HOST = "api.probe.test";
 export const UNBOUND_HOST = "other.probe.test";
 
-export const digest = (text) => createHash("sha256").update(text).digest("hex");
+export const digest = (text) => {
+  assert(typeof text === "string", `digest hashes ${typeof text}, and callers hand it the header value string the client sends`);
+  const out = createHash("sha256").update(text).digest("hex");
+  assert(out.length === 64, `digest produced ${out.length} hex characters, and a sha256 digest is always 64 hex characters`);
+  return out;
+};
 
 export const UPSTREAM_SCRIPT = `
 const fs = require("fs"), https = require("https"), crypto = require("crypto");

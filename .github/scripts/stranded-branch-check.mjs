@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -8,6 +9,7 @@ const DEAD_STATUSES = new Set(["done", "cancelled"]);
 const DEFAULTS = { dryRun: false, thresholdHours: 24, ref: "origin/main", gh: "gh", registry: ".ai/cezar/runs.json" };
 
 function parseArgs(argv) {
+  assert(Array.isArray(argv), `parseArgs reads ${typeof argv} off the command line`);
   const opts = { ...DEFAULTS };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -22,20 +24,27 @@ function parseArgs(argv) {
     console.error("stranded: --threshold must be a positive number of hours");
     process.exit(2);
   }
+  assert(typeof opts.registry === "string" && opts.registry !== "", `parseArgs read ${JSON.stringify(opts.registry)} as --registry, and the run registry is resolved against the tree root, where resolve() throws on a missing value before the scan reports anything`);
   return opts;
 }
 
 function git(cwd, ...args) {
+  assert(typeof cwd === "string" && cwd !== "", `git runs in ${JSON.stringify(cwd)}, and an empty cwd runs it in this process's directory instead of the tree being read`);
+  assert(args.length >= 1, `git was called with no subcommand, which prints its usage rather than answering anything`);
   const r = spawnSync("git", args, { cwd, encoding: "utf8" });
   return r.status === 0 ? r.stdout.trimEnd() : null;
 }
 
 function ghCall(cwd, cmd, ...args) {
+  assert(typeof cmd === "string" && cmd !== "", `ghCall runs ${JSON.stringify(cmd)}, and an empty program name fails every tracker write as "the next run retries"`);
+  assert(Array.isArray(args) && args.length >= 1, `ghCall builds a ${cmd} call out of ${typeof args}, and a call with no subcommand writes nothing`);
   const r = spawnSync(cmd, args, { cwd, encoding: "utf8" });
   return r.status === 0 ? r.stdout.trimEnd() : null;
 }
 
 function loadRegistry(path) {
+  assert(typeof path === "string" && path !== "", `loadRegistry reads the run registry from ${JSON.stringify(path)}, and an empty path is the directory this process runs in`);
+  assert(path.startsWith("/"), `loadRegistry was handed ${JSON.stringify(path)}, and the caller resolves the registry under the tree root, so a relative path here would read a different file than the one asked for`);
   try {
     const runs = JSON.parse(readFileSync(path, "utf8"));
     return Array.isArray(runs) ? runs : null;
@@ -45,6 +54,7 @@ function loadRegistry(path) {
 }
 
 function scanBranch(cwd, ref, branch) {
+  assert(typeof branch === "string" && branch !== "", `scanBranch reads ${JSON.stringify(branch)}, and an empty branch makes the tip lookup match every branch that starts with refs/heads/`);
   const log = git(cwd, "log", "--no-merges", "--format=%H %s", `${ref}..${branch}`);
   if (log === null) return null;
   const tip = git(cwd, "for-each-ref", "--format=%(objectname) %(committerdate:unix)", `refs/heads/${branch}`);
@@ -54,10 +64,14 @@ function scanBranch(cwd, ref, branch) {
   for (const m of log.matchAll(/^\S{40} #(\d+):/gm)) {
     if (!tickets.includes(m[1])) tickets.push(m[1]);
   }
-  return { tipSha: tipSha.slice(0, 7), tipEpoch: Number(tipEpoch), tickets };
+  const out = { tipSha: tipSha.slice(0, 7), tipEpoch: Number(tipEpoch), tickets };
+  assert(Number.isInteger(out.tipEpoch) && out.tipEpoch > 0, `scanBranch read ${JSON.stringify(tipEpoch)} as the commit time of ${branch}, and an age computed from it is not a number of hours`);
+  return out;
 }
 
 function classify(runs, branch, ageHours, thresholdHours) {
+  assert(Number.isFinite(ageHours), `classify weighs a tip that is ${ageHours}h old against the threshold, and an age that is not a number compares false against every threshold`);
+  assert(Number.isFinite(thresholdHours) && thresholdHours > 0, `classify weighs the tip against ${thresholdHours}h, which is not a threshold a branch can be stranded over`);
   if (runs === null) {
     return ageHours > thresholdHours
       ? { stranded: true, why: `tip ${ageHours.toFixed(1)}h old, no run registry to prove liveness` }
@@ -74,6 +88,9 @@ function classify(runs, branch, ageHours, thresholdHours) {
 }
 
 function handoffBody({ branch, tipSha, idleHours, tickets, why }) {
+  assert(typeof branch === "string" && branch !== "", `handoffBody writes the handoff marker for ${JSON.stringify(branch)}, and reportTicket recognises its own comment by that exact marker`);
+  assert(Number.isFinite(idleHours), `handoffBody says the branch has been idle for ${idleHours}h, which is not a number a human can weigh`);
+  assert(Array.isArray(tickets), `handoffBody lists the tickets the branch carries as ${typeof tickets}, and the reader needs their numbers`);
   return [
     `The stranded-branch check found finished work that never landed:`,
     "",
@@ -90,6 +107,8 @@ function handoffBody({ branch, tipSha, idleHours, tickets, why }) {
 }
 
 function reportTicket({ root, opts, branch, tipSha, idleHours, tickets, why, ticket }) {
+  assert(typeof ticket === "string", `reportTicket asks the tracker about ${typeof ticket}, and the issue number comes out of the commit subject`);
+  assert(ticket !== "", `reportTicket asks the tracker about no issue at all, which gh answers for the repository rather than for a ticket`);
   const raw = ghCall(root, opts.gh, "issue", "view", ticket, "--json", "state,comments");
   let view = null;
   try { view = raw === null ? null : JSON.parse(raw); } catch { view = null; }
@@ -112,11 +131,15 @@ function reportTicket({ root, opts, branch, tipSha, idleHours, tickets, why, tic
 }
 
 function resolveRef(cwd, wanted) {
+  assert(typeof cwd === "string" && cwd !== "", `resolveRef looks for ${JSON.stringify(wanted)} in ${JSON.stringify(cwd)}, and an empty cwd is this process's directory rather than the tree`);
+  assert(typeof wanted === "string" && wanted !== "", `resolveRef was asked for ${JSON.stringify(wanted)}, and rev-parse --verify --quiet on a missing or empty name answers nothing, so the scan would silently fall back to main and never look for the ref the run asked for`);
   if (git(cwd, "rev-parse", "--verify", "--quiet", wanted) !== null) return wanted;
   return git(cwd, "rev-parse", "--verify", "--quiet", "main") !== null ? "main" : null;
 }
 
 function reportBranch({ root, opts, ref, branch, runs, now }) {
+  assert(typeof opts === "object", `reportBranch reads the threshold and the tracker command out of ${typeof opts}`);
+  assert(Number.isFinite(now), `reportBranch measures the branch's idle time against ${now}, and an age computed from it is not a number of hours`);
   const info = scanBranch(root, ref, branch);
   if (info === null || info.tickets.length === 0) return false;
   const idleHours = Math.max(0, (now - info.tipEpoch * 1000) / 3600000);
@@ -145,8 +168,10 @@ function main() {
   const now = Date.now();
   let found = 0;
   for (const branch of branches) {
+    assert(branch !== "", `main walked an empty branch name out of for-each-ref, and every lookup under it would run against refs/heads/ with no branch in it`);
     if (reportBranch({ root, opts, ref, branch, runs, now })) found++;
   }
+  assert(found >= 0 && found <= branches.length, `main reported ${found} stranded branches out of the ${branches.length} it looked at, so one was counted twice or skipped`);
   console.log(`stranded: done — ${found} stranded branch(es)${opts.dryRun ? ", dry run: no writes" : ""}`);
 }
 

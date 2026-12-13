@@ -12,7 +12,7 @@
  * verdict vocabulary and the hook-failure classifier live in ./classify.ts.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { CHERRY_STDIN_VERDICT, CHERRY_UNSAFE_VERDICT, classifyHookFailure, trimTail, type BlockVerdict } from "./classify.ts";
+import { BYPASS_VERDICT, CHERRY_STDIN_VERDICT, CHERRY_UNSAFE_VERDICT, classifyHookFailure, trimTail, type BlockVerdict } from "./classify.ts";
 
 /** Commands that will create a commit from the index/incoming content.
  *  Named exports exist for the classification suite (comment-gate/test/commitgate.test.mjs);

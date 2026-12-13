@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { runBounded } from "../afksync.mjs";
@@ -9,6 +10,8 @@ import { BASELINE_RECORD, BASELINE_TARGET_SECS } from "./afkq-constants.mjs";
 export const BASELINE_OVERRUN_RECORD = "host-baseline-overruns.json";
 
 export async function runBaselineAttempt({ root, gate, attempt, stamp, now, range }) {
+  assert(Array.isArray(gate.argv), `runBaselineAttempt runs the baseline through the ${JSON.stringify(typeof gate.argv)} command the gate names, bounded at ${gate.timeoutSecs}s`);
+  assert(typeof root === "string", `runBaselineAttempt runs that command under ${JSON.stringify(root)} and captures it into .sandcastle/logs`);
   const log = join(".sandcastle", "logs", `baseline-${stamp}-a${attempt}.log`);
   const startedAt = new Date(now()).toISOString();
   const started = now();
@@ -24,11 +27,15 @@ export async function runBaselineAttempt({ root, gate, attempt, stamp, now, rang
 }
 
 export function misconfiguredBaselineVerdict(gate) {
+  assert(gate === undefined || typeof gate === "object", `misconfiguredBaselineVerdict was handed the baseline gate as ${typeof gate}; no gate at all is a misconfiguration, not a green tree`);
+  assert(gate === undefined || typeof gate.timeoutSecs === "number", `misconfiguredBaselineVerdict bounds the baseline at ${JSON.stringify(gate?.timeoutSecs)}s, the target it is judged against`);
   if (Array.isArray(gate?.argv) && gate.argv.length > 0 && gate.timeoutSecs > 0) return null;
   return { verdict: "red-suite", kind: "suite", step: null, domain: null, install: null, note: "misconfigured baseline gate", parsed: { census: {}, failing: null, contractFailed: false } };
 }
 
 export async function runBaselineAttempts({ root, gate, now, errOut, range }) {
+  assert(typeof root === "string", `runBaselineAttempts runs up to two host baselines under ${JSON.stringify(root)} over ${JSON.stringify(range?.headSha)}`);
+  assert(typeof errOut.write === "function", `runBaselineAttempts says out loud to ${JSON.stringify(typeof errOut.write)} when a baseline produces no verdict and it retries`);
   const attempts = [];
   let last = null;
   const stamp = new Date(now()).toISOString().replace(/[:.]/g, "-");
@@ -44,6 +51,8 @@ export async function runBaselineAttempts({ root, gate, now, errOut, range }) {
 }
 
 export function baselineFailing(last) {
+  assert(typeof last === "object", `baselineFailing reads the baseline attempt as ${typeof last} to say which steps failed and which could not run here`);
+  assert(typeof last.verdict === "string", `baselineFailing branches on the baseline's ${JSON.stringify(last.verdict)} verdict`);
   if (last.verdict === "green" || last.verdict === "unknown") return null;
   if (last.verdict !== "red-suite") return { step: last.step ?? null, domain: last.domain, install: last.install, actor: last.actor ?? "host" };
   const steps = last.steps ?? [];
@@ -53,11 +62,15 @@ export function baselineFailing(last) {
 }
 
 function parsedRecordFields(last) {
+  assert(typeof last === "object", `parsedRecordFields keeps the baseline's parsed ${typeof last.parsed} census and step timings in the record`);
+  assert(last.parsed === undefined || typeof last.parsed === "object", `parsedRecordFields read the baseline's parsed output as ${typeof last.parsed}`);
   const parsed = last.parsed;
   return { census: parsed?.census ?? {}, stepSecs: parsed?.stepSecs ?? {} };
 }
 
 export function baselineRecord({ sha, targetSecs, now, attempts, last, overTarget, failing, range }) {
+  assert(Array.isArray(attempts), `baselineRecord logs one entry per ${typeof attempts} baseline run, so the record says how many tries the tree took`);
+  assert(typeof targetSecs === "number", `baselineRecord judges the baseline's ${JSON.stringify(last.durationSecs)}s against the ${JSON.stringify(targetSecs)}s target`);
   return {
     ranAt: attempts[0]?.startedAt ?? new Date(now()).toISOString(),
     sha,
@@ -77,24 +90,34 @@ export function baselineRecord({ sha, targetSecs, now, attempts, last, overTarge
 }
 
 export function capabilityRefusalDetail(last, failing) {
+  assert(typeof last === "object", `capabilityRefusalDetail says which side ${JSON.stringify(last.actor)} could not run the step`);
+  assert(last.actor === undefined || typeof last.actor === "string", `capabilityRefusalDetail read the failing side as ${JSON.stringify(last.actor)}`);
   return `${last.actor === "container" ? "container · " : ""}${failing?.step ?? "a step"} cannot run here: ${last.install ?? "unparsed"}`;
 }
 
 export function suiteRefusalDetail(last, failing) {
+  assert(typeof last === "object", `suiteRefusalDetail quotes the suite failure the baseline parsed out of ${JSON.stringify(typeof last.parsed)}`);
+  assert(failing === null || typeof failing === "object", `suiteRefusalDetail was handed the failing set as ${typeof failing}`);
   return `failed: ${failing?.label ?? failedLabel({ domain: failing?.domain, steps: failing?.steps })}${last.note ? ` (${last.note})` : ""}`;
 }
 
 export function noVerdictRefusalDetail(last, retried) {
+  assert(typeof last === "object", `noVerdictRefusalDetail says the baseline produced no verdict at all, off ${JSON.stringify(typeof last.parsed)}`);
+  assert(typeof retried === "boolean", `noVerdictRefusalDetail says whether the launch retried: ${JSON.stringify(retried)}`);
   return `no verdict${retried ? " after one retry" : ""} (${last.note ?? "killed or timed out"})`;
 }
 
 export function baselineRefusalDetail(last, failing, retried) {
+  assert(typeof last === "object", `baselineRefusalDetail picks the refusal's words from the baseline's ${JSON.stringify(last.verdict)} verdict`);
+  assert(failing === null || typeof failing === "object", `baselineRefusalDetail was handed the failing set as ${typeof failing}`);
   if (last.verdict === "red-capability") return capabilityRefusalDetail(last, failing);
   if (last.verdict === "red-suite") return suiteRefusalDetail(last, failing);
   return noVerdictRefusalDetail(last, retried);
 }
 
 export function baselineRefusal({ last, failing, sha, attempts, retried }) {
+  assert(typeof sha === "string", `baselineRefusal refuses the night at ${JSON.stringify(String(sha).slice(0, 12))}, the tree the baseline judged`);
+  assert(Array.isArray(attempts), `baselineRefusal points at the last of the ${typeof attempts} captured logs as the evidence`);
   const detail = baselineRefusalDetail(last, failing, retried);
   return {
     refusal: {
@@ -106,6 +129,8 @@ export function baselineRefusal({ last, failing, sha, attempts, retried }) {
 }
 
 export async function runHostBaseline({ root, gate, gh, now, errOut }) {
+  assert(typeof root === "string", `runHostBaseline judges the tree under ${JSON.stringify(root)} before any ticket session starts on it`);
+  assert(typeof gh === "function", `runHostBaseline files the baseline-overrun issue through ${JSON.stringify(typeof gh)} when two baselines run long`);
   const recordPath = join(root, ".sandcastle", BASELINE_RECORD);
   const overrunPath = join(root, ".sandcastle", BASELINE_OVERRUN_RECORD);
   mkdirSync(join(root, ".sandcastle", "logs"), { recursive: true });

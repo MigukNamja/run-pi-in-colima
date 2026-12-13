@@ -29,10 +29,13 @@ def scan_modules(root):
             "stripped": strip_lines(text),
         }
         rel_to_module[rel] = name
+    assert all(meta["path"].startswith("bin/") for meta in modules.values()), f"the universe is bin/**/*.sh, and the {len(modules)} modules the walk of {bindir} read include {[meta['path'] for meta in modules.values() if not meta['path'].startswith('bin/')]} — a module outside bin/ would put the echelon rules on a file the gate does not own"
+    assert len(modules) == len(rel_to_module), f"the walk of {bindir} found {len(rel_to_module)} module files and indexed {len(modules)} modules by basename — a module missing from the path map cannot be reached by a 'source' line, and its edges go unreported"
     return modules, rel_to_module
 
 
 def scan_functions(modules):
+    assert isinstance(modules, dict), f"scan_functions indexes the definitions of every scanned module and got {type(modules).__name__} where the {len(modules)} modules live — with anything else here no definition is found and every module reports zero functions"
     owners = {}
     for name, meta in modules.items():
         meta["function_names"] = []
@@ -49,6 +52,7 @@ def scan_functions(modules):
                 )
             owners[fn] = (name, meta["path"], lineno)
             meta["function_names"].append(fn)
+    assert len(owners) == sum(len(meta["function_names"]) for meta in modules.values()), f"the {sum(len(meta['function_names']) for meta in modules.values())} definitions scan_functions found across the {len(modules)} modules are each owned exactly once, and it indexed {len(owners)} — a definition dropped from the index loses every call edge to it"
     return owners
 
 
@@ -58,8 +62,11 @@ def scan(root):
     owners = scan_functions(modules)
     edges = scan_edges(modules, owners, rel_to_module)
     scan_metrics(modules, edges)
-    return {
+    result = {
         "modules": {name: modules[name] for name in sorted(modules)},
         "edges": [list(e) for e in edges],
         "cycles": find_cycles(edges),
     }
+    assert all(len(cycle) > 1 for cycle in result["cycles"]), f"every cycle the scan reports holds more than one module, and {[cycle for cycle in result['cycles'] if len(cycle) <= 1]} does not — a one-module cycle is a self-edge, which the scan never reports and the baseline would refuse the graph over"
+    assert len(result["cycles"]) <= len(result["modules"]), f"the scan reports one cycle per strongly-connected group of {root}'s {len(result['modules'])} modules, and it reported {len(result['cycles'])} — a module counted in two cycles would be refused twice by the baseline writer"
+    return result

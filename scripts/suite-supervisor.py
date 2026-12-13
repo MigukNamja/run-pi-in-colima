@@ -17,6 +17,7 @@ EXIT_LEAKED = 4
 EXIT_CHECK_OFF = 5
 EXIT_ORPHANS = 6
 EXIT_ORPHANS_AND_FAILED = 8
+EXIT_NO_RUNNER = 127
 
 
 def exit_code(status):
@@ -212,6 +213,9 @@ def settle(watch, manifest):
 
 
 def main(argv):
+    if argv and shutil.which(argv[0]) is None:
+        sys.stderr.write(f"suite-supervisor: cannot run {argv[0]}\n")
+        return EXIT_NO_RUNNER
     started = start(argv)
     if started is None:
         return EXIT_REFUSED

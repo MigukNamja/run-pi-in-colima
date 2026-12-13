@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { runGateCommand } from "./afksync-bounded.mjs";
@@ -5,8 +6,11 @@ import { land } from "./afksync-landing.mjs";
 import { shapeBaseOf } from "./afksync-shape.mjs";
 
 export function humanOnlyGateScriptOf() {
-  let dir = import.meta.dirname;
+  const here = import.meta.dirname;
+  assert(typeof here === "string" && here.length > 0, `humanOnlyGateScriptOf walks up from ${JSON.stringify(here)}, the folder this module ships in, looking for the gate; a module with no folder of its own has no first step for that walk`);
+  let dir = here;
   for (let i = 0; i < 5; i++) {
+    assert(dir.length > 0, `humanOnlyGateScriptOf looks for the gate in ${JSON.stringify(dir)}, a folder on the way up from the module, and a blank one would look for the gate beside wherever the run was launched rather than in this tree`);
     const candidate = join(dir, ".github", "scripts", "humanonlygate.mjs");
     if (existsSync(candidate)) return candidate;
     const parent = dirname(dir);
@@ -17,8 +21,11 @@ export function humanOnlyGateScriptOf() {
 }
 
 export function defaultImageOwnershipGate() {
-  const n = Number.parseInt(process.env?.AFK_IMAGEOWNERSHIP_TIMEOUT_SECS ?? "", 10);
+  const secs = process.env?.AFK_IMAGEOWNERSHIP_TIMEOUT_SECS;
+  assert(secs === undefined || typeof secs === "string", `the image-ownership bound is read from the environment's timeout variable, which arrived as ${typeof secs}; a shell hands it over as text or not at all, and anything else is not a number of seconds the runner can bound the gate by`);
+  const n = Number.parseInt(secs ?? "", 10);
   const script = humanOnlyGateScriptOf();
+  assert(script === null || (typeof script === "string" && script.length > 0), `the gate's command is the interpreter plus ${JSON.stringify(script)} whenever the walk found the gate, and a blank script path would start the interpreter with nothing to judge, so a tree nobody checked would be reported as checked`);
   return {
     argv: script ? ["node", script, "check"] : null,
     timeoutSecs: Number.isFinite(n) && n > 0 ? n : 30,
@@ -26,6 +33,8 @@ export function defaultImageOwnershipGate() {
 }
 
 export function imageOwnershipScriptRefusal(why) {
+  assert(typeof why === "string", `imageOwnershipScriptRefusal prints why the gate could not decide as ${JSON.stringify(why)}, which is the only diagnosis the human gets when the gate never ran, and a reason that is not text cannot be printed as one`);
+  assert(why.trim().length > 0, `imageOwnershipScriptRefusal was handed a blank reason for a gate that did not decide, and the refusal it builds would tell the human to fix the gate's inputs without saying what is wrong with them`);
   return {
     kind: "capability",
     repair:
@@ -37,6 +46,8 @@ export function imageOwnershipScriptRefusal(why) {
 }
 
 export function imageOwnershipVerdict({ r, tail, gate, branch }) {
+  assert(typeof tail === "string", `imageOwnershipVerdict reads the gate's captured output with .includes() and .trim(), and the capture arrived as ${typeof tail}, so a verdict built on it would throw inside the code that exists to report the gate`);
+  assert(Number.isFinite(gate.timeoutSecs) && gate.timeoutSecs > 0, `imageOwnershipVerdict names the bound the gate ran under (${JSON.stringify(gate.timeoutSecs)}s) in the refusal it writes when the gate is killed, and a non-positive bound is no span the runner enforced`);
   if (r.status !== 0) {
     const why = r.timedOut
       ? `the gate exceeded the hard ${gate.timeoutSecs}s bound and was killed`
@@ -67,6 +78,8 @@ export function imageOwnershipVerdict({ r, tail, gate, branch }) {
 }
 
 export async function runImageOwnershipGate({ root, branch, gate, baseRef = "HEAD" }) {
+  assert(typeof root === "string" && root.length > 0, `runImageOwnershipGate runs the gate in ${JSON.stringify(root)} and writes its capture under that root, and a blank one would judge a tree that is not this run's checkout`);
+  assert(typeof branch === "string" && branch.length > 0, `runImageOwnershipGate hands ${JSON.stringify(branch)} to the gate as the head of the diff it judges, and a blank branch would leave the gate comparing nothing against nothing and answering that nothing touches the image paths`);
   if (!Array.isArray(gate.argv) || gate.argv.length < 1) {
     return imageOwnershipScriptRefusal("the gate config carries no command — the runner's module tree does not resolve .github/scripts/humanonlygate.mjs");
   }

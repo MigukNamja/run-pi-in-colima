@@ -21,6 +21,7 @@ hint_extra() {
     complexity) printf '%s\n' "INFRA ERROR in the echelon gate — no merge-base for VERIFY_BASE; fetch the base ref (an environment fault: it spends no iteration)" ;;
     agentsbudget) printf '%s\n' "install node (the AGENTS.md budget gate's runtime)" ;;
     docscope) printf '%s\n' "install node (the inventory gate's runtime)" ;;
+    padding) printf '%s\n' "install node (the padding floor's runtime)" ;;
     prefixgroup) printf '%s\n' "install python3 (the prefix scan is python3 and its standard library only)" ;;
     *) printf '%s\n' "the step's tool is missing" ;;
   esac
@@ -30,7 +31,7 @@ hint_for() {
   case "$1" in
     deps) deps_hint ;;
     secrets) printf '%s\n' "install gitleaks: a checksummed release from https://github.com/gitleaks/gitleaks/releases (or brew install gitleaks)" ;;
-    assertions|padding) printf '%s\n' "install node (the assertion and padding gates' runtime)" ;;
+    assertions) printf '%s\n' "install node (the assertion floor's runtime)" ;;
     health|reachability) printf '%s\n' "install repowise: $(repowise_hint) (the arm64 parser.h + CPATH recipe is in docs/architecture/gates.md)" ;;
     ccn) printf '%s\n' "install python3 (the census is python3 and its standard library only)" ;;
     filelength) printf '%s\n' "install python3 (the file census is python3 and its standard library only)" ;;

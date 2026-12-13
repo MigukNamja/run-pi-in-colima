@@ -1,6 +1,9 @@
+import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 
 export function readAllFiles(root, relPaths) {
+  assert(typeof root === "string" && root.length > 0, `readAllFiles ran its reader with cwd ${JSON.stringify(root)}, and an empty cwd resolves every relative path against the process's own working directory — the run would read another tree's files and report them as this one's`);
+  assert(Array.isArray(relPaths) && relPaths.every((p) => typeof p === "string"), `readAllFiles was asked to read ${JSON.stringify(relPaths)} under ${JSON.stringify(root)}, and the list is spread straight into the reader's argv — a value that is not a list would be spread as its characters or throw, and the caller would read that as an empty map where every file agrees`);
   const r = spawnSync(
     "bash",
     [

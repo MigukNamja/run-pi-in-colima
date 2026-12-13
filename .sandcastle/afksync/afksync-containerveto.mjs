@@ -1,4 +1,8 @@
+import assert from "node:assert/strict";
+
 export async function containerVeto({ declaredRed, root, commit, out }) {
+  assert(typeof root === "string" && root.length > 0, `containerVeto hands root to the declared-red container check, which re-probes the tree at that root, and a root of ${JSON.stringify(root)} would judge a container that is not this run's`);
+  assert(typeof out?.write === "function", `containerVeto reports the verdict by writing to out, and out arrived as ${typeof out}, so the refusal the boundary prints would be lost instead of reaching the log`);
   if (declaredRed == null) return null;
   if (typeof declaredRed.check !== "function") {
     out.write("AFK sync: REFUSED — this launch declared its container red but the container check is missing from the boundary call (fail closed).\n");

@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { sessionBoundary } from "../afksync.mjs";
@@ -13,6 +14,8 @@ import { clearSetupStatus, setupStatusLine, strandedCommitsSinceLastBoundary } f
 export const MAIN_RED_LABEL = "ready-for-agent";
 
 export function buildMainRedRepairPrompt({ issueNumber, evidence = [], recentCommits = [], hostBranch = "main" } = {}) {
+  assert(Array.isArray(evidence), `buildMainRedRepairPrompt puts the ${typeof evidence} of failing lines the baseline parsed into the repair session's prompt; that is the only evidence the session gets`);
+  assert(Array.isArray(recentCommits), `buildMainRedRepairPrompt lists the ${typeof recentCommits} commits the boundary stranded on afk/staging, so the repair does not redo them`);
   const n = issueNumber ?? "?";
   const log = recentCommits.length
     ? recentCommits.map((c) => `- ${c.short} ${c.subject}`).join("\n")
@@ -41,6 +44,8 @@ export function buildMainRedRepairPrompt({ issueNumber, evidence = [], recentCom
 }
 
 export async function fileDedicatedRepairIssue({ gh, errOut, what, title, body, label, evidenceLine }) {
+  assert(typeof gh === "function", `fileDedicatedRepairIssue files the ${JSON.stringify(what)} repair's own issue through ${JSON.stringify(typeof gh)}; no repair session runs without its ticket`);
+  assert(typeof title === "string", `fileDedicatedRepairIssue files the ${JSON.stringify(what)} repair issue under ${JSON.stringify(title)}`);
   let created = null;
   try {
     created = await gh(["issue", "create", "--title", title, "--body", body, "--label", label]);
@@ -58,6 +63,8 @@ export async function fileDedicatedRepairIssue({ gh, errOut, what, title, body, 
 
 export async function runRepairSessionAndSync({ root, gh, turn, errOut, out, issueNumber, prompt, what }) {
   const { outboxDir } = turn;
+  assert(typeof outboxDir === "string", `runRepairSessionAndSync clears and then reads the agent's note out of ${JSON.stringify(outboxDir)}, which is what the launcher posts to the issue`);
+  assert(Number.isFinite(issueNumber), `runRepairSessionAndSync runs the repair session for issue ${JSON.stringify(issueNumber)}; a session without a number has nothing to post to`);
   rmSync(join(outboxDir, OUTBOX_FILE(issueNumber)), { force: true });
   clearSetupStatus(outboxDir);
   const { runResult, rejected } = await runSession({
@@ -83,6 +90,8 @@ export async function runRepairSessionAndSync({ root, gh, turn, errOut, out, iss
 }
 
 export function landedMainRedRepair({ sync, summary, state, errOut, issueNumber }) {
+  assert(typeof sync === "object", `landedMainRedRepair was told the boundary's sync came back as ${typeof sync}; the repair lands when work reached the boundary`);
+  assert(typeof summary.landed === "number", `landedMainRedRepair counts the night's landings from ${JSON.stringify(summary.landed)}`);
   if ((sync.commits ?? 1) > 0) summary.landed++;
   state.pendingAbsorb = false;
   state.lastRefusal = null;
@@ -91,6 +100,8 @@ export function landedMainRedRepair({ sync, summary, state, errOut, issueNumber 
 }
 
 export async function refusedMainRedRepair({ gh, errOut, issueNumber, sync, summary, state, baseline }) {
+  assert(typeof sync === "object", `refusedMainRedRepair was handed the boundary's sync as ${typeof sync}; its outcome and kind are the refusal's own words`);
+  assert(typeof summary.failed === "number", `refusedMainRedRepair counts the night's failures from ${JSON.stringify(summary.failed)}`);
   summary.failed++;
   if (sync.outcome === "refused") state.lastRefusal = { kind: sync.kind ?? "unknown", detail: sync.detail ?? sync.kind };
   try {
@@ -109,6 +120,8 @@ export async function refusedMainRedRepair({ gh, errOut, issueNumber, sync, summ
 
 export async function runMainRedRepair({ root, gh, turn, baseline, state, summary, errOut, out }) {
   const record = baseline.record;
+  assert(typeof record === "object", `runMainRedRepair files the repair issue off the baseline's record as ${typeof record}; the record's sha and failing set are the issue's body`);
+  assert(typeof turn.promptTemplate === "string", `runMainRedRepair appends the launch's own ${JSON.stringify(typeof turn.promptTemplate)} to the repair prompt`);
   const evidence = mainRedEvidence(root, record);
   const issueNumber = await fileDedicatedRepairIssue({
     gh,

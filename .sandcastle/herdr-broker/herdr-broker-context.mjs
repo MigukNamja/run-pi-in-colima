@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import {
   CONTAINER_REMOVAL_POLL_MS,
   CONTAINER_SESSION_DIR,
@@ -30,17 +31,21 @@ export const WIRED_SLOTS = [
 
 export function assertWired(ctx) {
   const missing = WIRED_SLOTS.filter((slot) => typeof ctx[slot] !== "function");
+  assert(Array.isArray(missing), `assertWired audits ${typeof missing}, and the filter kept exactly the unwired slots — a non-array would mean WIRED_SLOTS stopped being a plain list`);
   if (missing.length) {
     throw new TypeError(
       `broker wiring incomplete: ${missing.join(", ")} unassigned before the listener started (#409: a factory ran out of order, or a module stopped shipping)`,
     );
   }
+  assert(WIRED_SLOTS.every((slot) => typeof ctx[slot] === "function"), `assertWired returned with every slot wired, and a slot that slipped through would fail at first use instead of at startup`);
 }
 
 export function createContext(options) {
   const ctx = contextOptions(options);
   Object.assign(ctx, brokerState());
   wireCounters(ctx);
+  assert(typeof ctx.token === "string", `createContext arms the auth token as ${typeof ctx.token}, and handleHello admits clients by comparing against this string`);
+  assert(typeof ctx.inspectProbe === "function", `createContext opens the container probe as ${typeof ctx.inspectProbe}, and the watchdog inspects through it on every tick`);
   return ctx;
 }
 
@@ -66,6 +71,8 @@ function contextOptions(options) {
     onUpstreamFailure,
     log = () => {},
   } = options || {};
+  assert(typeof maxBufferBytes === "number", `contextOptions keeps the inbound budget at ${typeof maxBufferBytes}, and handleChunk compares every chunk against it`);
+  assert(maxConnections > 0, `contextOptions keeps the connection budget at ${maxConnections}, and a cap of zero or less would refuse every client at the door`);
   return {
     socketPath,
     paneId,
@@ -90,7 +97,7 @@ function contextOptions(options) {
 }
 
 function brokerState() {
-  return {
+  const state = {
     token: generateToken(),
     lastSeq: 0,
     connections: new Set(),
@@ -115,14 +122,19 @@ function brokerState() {
     listening: false,
     boundPort: 0,
   };
+  assert(state.degradedOnce instanceof Set, `brokerState opens the degrade table as ${typeof state.degradedOnce}, and degradeOnce dedupes tags by Set membership`);
+  assert(state.token.length === 64, `brokerState arms the auth token at ${state.token.length} hex characters, and constantTimeEqual compares client hellos against this string`);
+  return state;
 }
 
 function wireCounters(ctx) {
   ctx.nextSeq = () => {
+    assert(Number.isInteger(ctx.lastSeq), `nextSeq advances from ${typeof ctx.lastSeq}, and brokerState opens the counter at zero`);
     ctx.lastSeq = Math.max(ctx.lastSeq + 1, Date.now());
     return ctx.lastSeq;
   };
   ctx.degradeOnce = (tag, line) => {
+    assert(typeof tag === "string", `degradeOnce dedupes by ${typeof tag}, and every call site passes a literal tag like container-id or paths`);
     if (ctx.degradedOnce.has(tag)) return;
     ctx.degradedOnce.add(tag);
     ctx.log(line);

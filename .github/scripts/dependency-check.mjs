@@ -43,12 +43,14 @@
  *       never a failure.
  *   2 — usage
  */
+import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { json, run } from "./dependency-io.mjs";
+import { allows, compareVersions, parseVersion } from "./semver.mjs";
 import { standingTickets, syncTicket } from "./dependency-tickets.mjs";
 
 const TOOL_FIELDS = 10;
@@ -72,6 +74,7 @@ const FLAGS = {
 };
 
 export function parseArgs(argv) {
+  assert(Array.isArray(argv), `parseArgs reads ${typeof argv} for its arguments, and its only caller hands it process.argv.slice(2), which is always an array`);
   const opts = { ...DEFAULTS };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -81,56 +84,13 @@ export function parseArgs(argv) {
     if (next === false) return null;
     if (typeof next === "number") i = next;
   }
+  assert(Number.isFinite(opts.soakHours), `parseArgs returns the soak window ${JSON.stringify(opts.soakHours)} and judgeAll scales it into milliseconds; a window that is not a finite number would hold every stale row forever`);
   return opts;
 }
 
-export function parseVersion(text) {
-  const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.+-]+))?/.exec(String(text ?? "").trim());
-  return m ? { major: +m[1], minor: +m[2], patch: +m[3], pre: m[4] ?? "" } : null;
-}
-
-export function compareVersions(a, b) {
-  const x = parseVersion(a), y = parseVersion(b);
-  if (!x || !y) return null;
-  for (const key of ["major", "minor", "patch"]) if (x[key] !== y[key]) return x[key] < y[key] ? -1 : 1;
-  if (x.pre === y.pre) return 0;
-  if (!x.pre) return 1;
-  if (!y.pre) return -1;
-  return prereleaseOrder(x.pre, y.pre);
-}
-
-function prereleaseOrder(a, b) {
-  const x = a.split("."), y = b.split(".");
-  for (let i = 0; i < Math.max(x.length, y.length); i++) {
-    if (x[i] === undefined) return -1;
-    if (y[i] === undefined) return 1;
-    const cmp = /^\d+$/.test(x[i]) && /^\d+$/.test(y[i]) ? +x[i] - +y[i] : x[i] < y[i] ? -1 : x[i] > y[i] ? 1 : 0;
-    if (cmp !== 0) return cmp < 0 ? -1 : 1;
-  }
-  return 0;
-}
-
-const HEADS = { ">=": (c) => c >= 0, ">": (c) => c > 0, "<=": (c) => c <= 0, "<": (c) => c < 0 };
-
-export function allows(range, version) {
-  const r = String(range ?? "").trim();
-  if (r === "" || r === "*" || r === "latest") return true;
-  const base = parseVersion(r.replace(/^[\^~><=]+/, ""));
-  if (!base || !parseVersion(version)) return null;
-  const head = /^[<>=~^]/.exec(r)?.[0] ?? "";
-  const cmp = compareVersions(version, `${base.major}.${base.minor}.${base.patch}`);
-  if (HEADS[head]) return HEADS[head](cmp);
-  if (!head) return compareVersions(version, r) === 0;
-  return compareVersions(version, upperOf(r, base)) < 0;
-}
-
-function upperOf(range, base) {
-  if (range[0] !== "^") return `${base.major}.${base.minor + 1}.0`;
-  if (base.major > 0) return `${base.major + 1}.0.0`;
-  return base.minor > 0 ? `0.${base.minor + 1}.0` : `0.0.${base.patch + 1}`;
-}
-
 function toolRow(f) {
+  assert(Array.isArray(f), `toolRow reads the ${TOOL_FIELDS}-field tools.list row ${JSON.stringify(f)}; a row that is not a field list would name no tool at all`);
+  assert(typeof f[0] === "string" && f[0] !== "", `toolRow keys the row it returns on its name ${JSON.stringify(f[0])}, which is what the standing ticket is filed under; an unnamed row files a ticket under nothing`);
   const [name, kind, version, , repo] = f;
   if (kind === "release" || kind === "binary") {
     if (repo === "-") throw new Error(`the ${name} row carries no release repo`);
@@ -142,6 +102,7 @@ function toolRow(f) {
 }
 
 function toolRows(text) {
+  assert(typeof text === "string", `toolRows reads ${typeof text} where the ${TOOLS_LIST} file is text, and every row below is split out of that text`);
   const rows = [];
   for (const line of text.split("\n")) {
     if (!line.trim() || line.startsWith("#")) continue;
@@ -150,25 +111,39 @@ function toolRows(text) {
     const row = toolRow(f);
     if (row) rows.push(row);
   }
+  assert(rows.every((row) => typeof row.name === "string" && row.name !== ""), `toolRows returned ${rows.length} row(s) and judgeAll files every one of them under row.name; an unnamed row would file its ticket under nothing`);
   return rows;
 }
 
 function npmRows(pkg, lock) {
+  assert(pkg !== null && typeof pkg === "object", `npmRows reads the declared ranges out of ${JSON.stringify(pkg)}, the root manifest; a manifest that is not an object would report no npm rows at all`);
   const declared = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
-  return Object.entries(declared).map(([name, range]) => {
+  const rows = Object.entries(declared).map(([name, range]) => {
     const pin = lock?.packages?.[`node_modules/${name}`]?.version ?? "";
     return pin
       ? { name, kind: "npm-latest", pin, constraint: String(range), pinPath: NPM_LOCK }
       : { name, kind: "unchecked", reason: "package-lock.json carries no entry for it" };
   });
+  assert(rows.every((row) => typeof row.name === "string" && row.name !== ""), `npmRows returned ${rows.length} row(s) and judgeAll files each under row.name; an unnamed row would file its ticket under nothing`);
+  return rows;
 }
 
 export function manifest({ root }) {
-  const read = (p) => JSON.parse(readFileSync(join(root, p), "utf8"));
-  return [...toolRows(readFileSync(join(root, TOOLS_LIST), "utf8")), ...npmRows(read("package.json"), read(NPM_LOCK))];
+  assert(typeof root === "string" && root !== "", `manifest reads ${TOOLS_LIST}, package.json and ${NPM_LOCK} under ${JSON.stringify(root)}, the tree git reported or --root named`);
+  const read = (p) => {
+    assert(typeof p === "string" && p !== "", `manifest reads ${JSON.stringify(p)} relative to its root; an empty path would read the directory itself and fail as a manifest it cannot parse`);
+    const parsed = JSON.parse(readFileSync(join(root, p), "utf8"));
+    assert(parsed !== null && typeof parsed === "object", `${p} parsed to ${JSON.stringify(parsed)}, and both manifests are objects — a bare value here would leave the dependency rows with nothing to read`);
+    return parsed;
+  };
+  const rows = [...toolRows(readFileSync(join(root, TOOLS_LIST), "utf8")), ...npmRows(read("package.json"), read(NPM_LOCK))];
+  assert(rows.every((row) => typeof row.kind === "string" && row.kind !== ""), `manifest returned ${rows.length} row(s) and readLatest picks its read from row.kind; a row without a kind would be read as a release of nothing`);
+  return rows;
 }
 
 export function withNpmCache(env, body) {
+  assert(env !== null && typeof env === "object", `withNpmCache runs the read with ${typeof env} as its environment; a child that inherits a non-environment would run without the cache this made`);
+  assert(typeof body === "function", `withNpmCache makes a temporary npm cache and hands it to ${typeof body}; anything it cannot call would leave the cache behind a run that never used it`);
   if (env.npm_config_cache) return body({ ...env });
   const cache = mkdtempSync(join(tmpdir(), "dependency-check-npm-cache-"));
   try {
@@ -179,6 +154,8 @@ export function withNpmCache(env, body) {
 }
 
 function readNpm(opts, row, root, env) {
+  assert(typeof opts?.npm === "string" && opts.npm !== "", `readNpm asks ${JSON.stringify(opts?.npm)} for the latest version of ${JSON.stringify(row?.name)}, and an empty program name would report the read as failed rather than the tool as missing`);
+  assert(typeof row?.name === "string" && row.name !== "", `readNpm reads the npm row named ${JSON.stringify(row?.name)}; an unnamed row would ask the registry for nothing and report every package as unreadable`);
   const listing = run(opts, opts.npm, ["view", row.name, "version"], root, env);
   if (!listing.ok) return listing;
   const version = listing.out.trim();
@@ -186,11 +163,15 @@ function readNpm(opts, row, root, env) {
 }
 
 function readBranchPayload(read) {
+  assert(read !== null && typeof read === "object", `readBranchPayload turns the commit result ${JSON.stringify(read)} into a version; a read that is not a result object has no payload to take a tip from`);
+  assert(typeof read.payload === "object", `readBranchPayload takes the branch tip out of the payload ${JSON.stringify(read.payload)}; a payload that is not an object would report a tip the row's pin never had`);
   if (!read.payload?.sha) return { ok: false, why: "the commit payload carries no sha" };
   return { ok: true, version: read.payload.sha.slice(0, 12), sha: read.payload.sha, at: read.payload.commit?.committer?.date ?? "" };
 }
 
 export function readLatest(opts, row, root, env = process.env) {
+  assert(typeof row?.kind === "string" && row.kind !== "", `readLatest picks its read from the row kind ${JSON.stringify(row?.kind)} — an npm view, a branch tip or a release — and a row without one would be read as a release of nothing`);
+  assert(typeof opts?.gh === "string" && opts.gh !== "", `readLatest asks ${JSON.stringify(opts?.gh)} for the row ${JSON.stringify(row?.name)}; an empty program name would report the row as unreadable instead of the tool as missing`);
   if (row.kind === "npm-latest") return readNpm(opts, row, root, env);
   const path = row.kind === "gh-branch" ? `repos/${row.repo}/commits/${row.branch}` : `repos/${row.repo}/releases/latest`;
   const read = json(run(opts, opts.gh, ["api", path], root, env));
@@ -201,6 +182,8 @@ export function readLatest(opts, row, root, env = process.env) {
 }
 
 export function judge(row, read, now, soakMs) {
+  assert(typeof row?.kind === "string" && row.kind !== "", `judge states the verdict for the row ${JSON.stringify(row?.name)} from its kind ${JSON.stringify(row?.kind)}; an unkinded row would be judged as a release and its pin compared to nothing`);
+  assert(read !== null && typeof read === "object", `judge reads the outcome of the read ${JSON.stringify(read)} for the row ${JSON.stringify(row?.name)}; a read that is not a result object would report a row it never read`);
   if (row.kind === "unchecked") return { state: "unchecked" };
   if (!read.ok) return { state: "unreadable", why: read.why };
   const behind = row.kind === "gh-branch" ? read.sha !== row.pin : compareVersions(read.version, row.pin);
@@ -211,11 +194,15 @@ export function judge(row, read, now, soakMs) {
 }
 
 function inSoak(read, now, soakMs) {
+  assert(Number.isFinite(now) && now > 0, `inSoak measures the release ${JSON.stringify(read?.at)} against the clock ${JSON.stringify(now)}, which is the run's own Date.now(); a clock that is not a timestamp would hold every row outside the soak window`);
+  assert(Number.isFinite(soakMs) && soakMs >= 0, `inSoak holds a stale row for ${JSON.stringify(soakMs)} milliseconds, the --soak-hours the run was given; a negative window would hold rows the operator asked to see`);
   const at = Date.parse(read.at ?? "");
   return Boolean(read.at) && soakMs > 0 && Number.isFinite(at) && now - at < soakMs;
 }
 
 function constraintOf(row, read) {
+  assert(typeof row?.kind === "string" && row.kind !== "", `constraintOf explains the stale row ${JSON.stringify(row?.name)} by its kind ${JSON.stringify(row?.kind)}, which decides whether a declared range applies at all`);
+  assert(typeof read?.version === "string" && read.version !== "", `constraintOf judges ${JSON.stringify(read?.version)} against the range ${JSON.stringify(row?.constraint)}; an empty read would judge the range against nothing and call it satisfied`);
   if (row.kind === "gh-branch") return "a branch, so every newer commit is the finding";
   if (!row.constraint) return "the pin is exact, so no range applies";
   const allowed = allows(row.constraint, read.version);
@@ -223,6 +210,8 @@ function constraintOf(row, read) {
 }
 
 function reportRow(row, verdict, read, opts) {
+  assert(typeof row?.name === "string" && row.name !== "", `reportRow names the row it reports as ${JSON.stringify(row?.name)}; an unnamed row would print a stale finding nobody can act on`);
+  assert(verdict !== null && typeof verdict?.state === "string", `reportRow prints the verdict ${JSON.stringify(verdict)} the judge returned; a verdict without a state would print no line at all and leave the row unreported`);
   if (verdict.state === "stale") console.log(`dependency-check: stale ${row.name} — pinned ${row.pin}, latest ${read.version} (${verdict.constraint})`);
   else if (verdict.state === "unreadable") console.log(`dependency-check: unreadable ${row.name} — ${verdict.why}`);
   else if (verdict.state === "held") console.log(`dependency-check: held ${row.name} — released ${verdict.at}, inside the ${opts.soakHours}h soak window`);
@@ -232,17 +221,23 @@ function reportRow(row, verdict, read, opts) {
 const SKIP_SYNC = ["unreadable", "held", "unchecked"];
 
 function judgeRow(row, opts, root, now, soakMs, env) {
+  assert(typeof row?.kind === "string" && row.kind !== "", `judgeRow reads and judges the row ${JSON.stringify(row?.name)} by its kind ${JSON.stringify(row?.kind)}; an unkinded row would be read as a release and reported unreadable`);
+  assert(Number.isFinite(soakMs) && soakMs >= 0, `judgeRow hands the judge a soak window of ${JSON.stringify(soakMs)} milliseconds, scaled from the --soak-hours it was given`);
   const read = row.kind === "unchecked" ? { ok: true } : readLatest(opts, row, root, env);
   return { read, verdict: judge(row, read, now, soakMs) };
 }
 
 export function checkDependencies({ root, opts, now = Date.now(), env = process.env }) {
+  assert(typeof root === "string" && root !== "", `checkDependencies judges every row of the manifest under ${JSON.stringify(root)}; an empty root would read the tree this process happens to sit in`);
+  assert(opts !== null && typeof opts === "object", `checkDependencies runs its reads with the options ${JSON.stringify(opts)} — the repository, the tools and the soak window the caller resolved`);
   return withNpmCache(env, (child) => judgeAll({ root, opts, now, env: child }));
 }
 
 function judgeAll({ root, opts, now, env }) {
+  assert(Number.isFinite(now), `judgeAll stamps every verdict with the clock ${JSON.stringify(now)}, the moment the run started; a non-timestamp clock would hold stale rows outside the soak window on a date nobody chose`);
   const rows = manifest({ root });
   const tickets = standingTickets(opts, root, opts.repo);
+  assert(tickets === null || tickets instanceof Map, `judgeAll files every stale row against the standing tickets it was handed as ${typeof tickets}; a ticket set that is not a map would file a duplicate for a dependency that already carries one`);
   const blind = tickets === null;
   if (blind) console.error("dependency-check: the standing tickets could not be read — no write at all this run, the next one retries");
   const tally = { current: 0, stale: 0, held: 0, unchecked: 0, unreadable: 0 };
@@ -264,6 +259,8 @@ function main() {
   if (opts === null) process.exit(2);
   const toplevel = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
   const root = opts.root ?? (toplevel.status === 0 ? toplevel.stdout.trim() : process.cwd());
+  assert(typeof root === "string" && root !== "", `main judges the tree at ${JSON.stringify(root)}, the git toplevel or the working directory; an empty root would read every manifest as missing`);
+  assert(Number.isFinite(opts.soakHours), `main hands the run a soak window of ${JSON.stringify(opts.soakHours)} hours, and a stale row inside it is reported and kept rather than filed`);
   const resolved = opts.repo ?? spawnSync(opts.gh, ["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"], { cwd: root, encoding: "utf8" }).stdout?.trim();
   if (!resolved) { console.error("dependency-check: no repository — pass --repo OWNER/REPO"); process.exit(2); }
   try { process.exit(checkDependencies({ root, opts: { ...opts, repo: resolved } })); } catch (e) { console.error(`dependency-check: the manifest could not be read — ${e.message}`); process.exit(1); }

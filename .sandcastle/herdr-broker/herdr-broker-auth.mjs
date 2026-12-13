@@ -1,6 +1,8 @@
+import assert from "node:assert/strict";
 import { HELLO_METHOD, constantTimeEqual, errorFrameLine } from "./herdr-broker-wire.mjs";
 
 export function attachAuth(ctx) {
+  assert(typeof ctx.log === "function", `attachAuth wires auth onto ${typeof ctx.log}, and every ctx comes from createContext, which defaults log to a no-op function`);
   ctx.rejectWith = (client, reqId, code, message) => {
     client.write(errorFrameLine(reqId, code, message));
   };
@@ -18,6 +20,7 @@ export function attachAuth(ctx) {
   };
 
   ctx.handleHello = (line, client) => {
+    assert(typeof ctx.token === "string", `handleHello admits clients by comparing their hello token against ${typeof ctx.token}, and createContext arms it from generateToken before the listener starts`);
     let req;
     try {
       req = JSON.parse(line);

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import net from "node:net";
+import { EventEmitter } from "node:events";
 import { sleep, startBroker, hello, report, awaitUpstream } from "./herdrbroker-fixture.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
@@ -108,6 +109,66 @@ test("#302: inbound buffer cap bounds the unconsumed buffer, not total traffic �
     rmSync(dir, { recursive: true, force: true });
     throw e;
   }
+});
+
+test("#2019: a multi-byte character split across a TCP chunk boundary survives framing intact", async () => {
+  const CONNECTION_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker-connection.mjs");
+  const mod = await import(CONNECTION_SRC);
+  const lines = [];
+  const helloLines = [];
+  const ctx = {
+    maxBufferBytes: 1024 * 1024,
+    maxFramesPerConnection: 10,
+    maxConnections: 4,
+    connections: new Set(),
+    log: () => {},
+    rejectAndClose: () => {},
+    handleHello: (line) => {
+      helloLines.push(line);
+      return true;
+    },
+    handleRequest: (line) => lines.push(line),
+  };
+  mod.attachConnectionHandler(ctx);
+  const client = new EventEmitter();
+  client.destroy = () => {};
+  ctx.onConnection(client);
+  const eAccent = Buffer.from("é", "utf8");
+  const frame = Buffer.from(`${JSON.stringify(report({ pane_id: "pé-1" }))}\n`, "utf8");
+  const split = frame.indexOf(eAccent) + 1;
+  client.emit("data", Buffer.from(`${JSON.stringify(hello("tok"))}\n`, "utf8"));
+  client.emit("data", frame.subarray(0, split));
+  client.emit("data", frame.subarray(split));
+  assert.equal(helloLines.length, 1, "the hello frame is consumed by the auth gate, not the request gate");
+  assert.equal(lines.length, 1, "only the split report frame reaches the request gate, dispatched exactly once");
+  assert.deepEqual(JSON.parse(lines[0]).params, { ...report({ pane_id: "pé-1" }).params }, "the multi-byte character straddling the chunk boundary is not lost");
+  ctx.connections.forEach((c) => c.emit("close"));
+});
+
+test("#2019: the inbound buffer cap counts bytes, not UTF-16 code units", async () => {
+  const CONNECTION_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker-connection.mjs");
+  const mod = await import(CONNECTION_SRC);
+  const refusals = [];
+  const ctx = {
+    maxBufferBytes: 1024,
+    maxFramesPerConnection: 10,
+    maxConnections: 4,
+    connections: new Set(),
+    log: () => {},
+    rejectAndClose: (client, kind, code) => refusals.push(code),
+    handleHello: () => true,
+    handleRequest: () => {},
+  };
+  mod.attachConnectionHandler(ctx);
+  const client = new EventEmitter();
+  client.destroy = () => {};
+  ctx.onConnection(client);
+  const cjk = "中".repeat(100);
+  const chunk = Buffer.from(cjk, "utf8");
+  assert.ok(chunk.length > 100 && chunk.length < 1024, "each chunk is 300 bytes — under the cap alone, over 100 code units");
+  for (let i = 0; i < 4 && refusals.length === 0; i++) client.emit("data", chunk);
+  assert.deepEqual(refusals, ["inbound_overflow"], "the 4th chunk pushes the unconsumed buffer to 1200 bytes — refused in bytes, not in 400 code units");
+  ctx.connections.forEach((c) => c.emit("close"));
 });
 
 test("#302: the inbound buffer cap default stays pinned — the broker ships 1 MiB pre-auth inbound buffering", async () => {

@@ -1,4 +1,8 @@
+import assert from "node:assert/strict";
+
 export function attachPauseGate(ctx) {
+  assert(typeof ctx.nextSeq === "function", `the pause gate re-stamps the held frame through ${typeof ctx.nextSeq}, and wireCounters wires the counter before the listener starts`);
+  assert(ctx.held === null || typeof ctx.held === "object", `the pause gate holds at most one frame, and resume forwards exactly the held one — anything else is a wiring fault`);
   ctx.refuseHeld = (h, code, message) => {
     ctx.log(`REJECTED ${h.req?.method ?? "(no method)"} (${code}) id=${h.req?.id ?? "?"}`);
     if (!h.client || h.client.destroyed) return;

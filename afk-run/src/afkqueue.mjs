@@ -1,4 +1,4 @@
-import assert from "node:assert";
+import assert from "node:assert/strict";
 import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { defaultDeepGate, gateStagingFromEnv } from "./afksync.mjs";
@@ -85,6 +85,7 @@ export async function runQueue({
   out = process.stdout,
   errOut = process.stderr,
 } = {}) {
+  assert(typeof errOut?.write === "function", `runQueue reports the stop file and every boundary to ${typeof errOut?.write}, and the launcher prints nothing but what this sink is handed`);
   const root = resolve(repoRoot);
   assert(Number.isInteger(maxIterations) && maxIterations >= 1, `runQueue' maxIterations is ${JSON.stringify(maxIterations)}; it bounds the night's passes and must be a whole number at least 1`);
   assert(maxTickets === undefined || (Number.isInteger(maxTickets) && maxTickets >= 0), `runQueue' maxTickets is ${JSON.stringify(maxTickets)}; it budgets the night's tickets and must be a whole number at least 0, or stay unset`);
@@ -98,6 +99,7 @@ export async function runQueue({
   const lockOn = humanOnlyMode({ humanOnly, errOut });
   errOut.write(`AFK queue: ${humanOnlyLine(lockOn)}\n`);
   const state = loopState(now());
+  assert(Number.isFinite(state.startedAt), `runQueue ages the night off ${JSON.stringify(state.startedAt)}, and the outbox records and the nightly report both compute elapsed time from that instant`);
   installExitFlush({ state, errOut });
   mkdirSync(outboxDir, { recursive: true });
   const night = nightState({ startedAt: state.startedAt, minutesValue: minutes.value, humanOnly: lockOn });
@@ -124,12 +126,15 @@ function stopFunnel({ ghFn, root, state, summary, out, errOut, night, now, syncA
   const funnel = { turn: null };
   funnel.runAbsorb = () => {
     const turn = funnel.turn;
+    assert(Number.isInteger(summary.absorbed), `runAbsorb spends an exit absorb session and counts it in the night's summary, which reads ${JSON.stringify(summary.absorbed)} absorbs so far, and a counter that is not a number reports a night that absorbed nothing`);
+    assert(summary.absorbed >= 0, `runAbsorb charges the night's summary ${JSON.stringify(summary.absorbed)} absorbs, and a negative count is a summary no night wrote`);
     assert(turn, "the funnel absorbed before the queue built its session turn; a stop can only absorb once the turn exists");
     const promptTemplate = turn.promptTemplate;
     assert(typeof promptTemplate === "string" && promptTemplate.length > 0, `the funnel's turn carries a promptTemplate of ${JSON.stringify(promptTemplate)}; the absorb session runs on it`);
     return runAction({ action: { mode: "absorb", pick: null, repairBug: null }, state, summary, turn, now });
   };
   funnel.stop = (stopReason, exitCode, stopKind = null) => {
+    assert(Number.isInteger(summary.landed) && Number.isInteger(summary.failed), `stop reports ${summary.landed} landed and ${summary.failed} failed, and the exit funnel writes those counts into the night's outbox record`);
     assert(stopReason, `the funnel was stopped without a reason: ${JSON.stringify(stopReason)}; the night report names why it ended`);
     assert(Number.isInteger(exitCode), `the funnel's exitCode is ${JSON.stringify(exitCode)}; it exits the process with it, so it must be a whole number`);
     return exitFunnel({ stopReason, exitCode, stopKind, gh: ghFn, root, state, summary, out, errOut, night, now, syncArgs, runAbsorb: funnel.runAbsorb });
@@ -159,8 +164,9 @@ async function earlyStopAtLaunch({ ghFn, root, state, summary, errOut, syncArgs 
 }
 
 export async function landParkedBranch({ repoRoot, ticket, gh = null, out = process.stdout, errOut = process.stderr, suiteGate = null, shapeGate = null, deepGate = null }) {
+  assert(typeof repoRoot === "string" && repoRoot.length > 0, `landParkedBranch lands the parked ref inside ${JSON.stringify(repoRoot)}, and an empty root syncs and deletes whichever tree the process happens to sit in`);
+  assert(Number.isInteger(ticket) && ticket > 0, `landParkedBranch lands afk/parked/${JSON.stringify(ticket)} and nothing else, and a ticket that is not an issue number names a ref that no park ever created`);
   const root = resolve(repoRoot);
-  assert(Number.isInteger(ticket) && ticket >= 1, `landParkedBranch' ticket is ${JSON.stringify(ticket)}; it lands one ticket's branch, so it needs that ticket's number`);
   assert(existsSync(join(root, ".git")), `landParkedBranch landed into ${root}, which carries no .git; the parked branch needs a repository to land into`);
   const ghFn = gh ?? makeGh({ repoRoot: root });
   const state = loopState(Date.now());

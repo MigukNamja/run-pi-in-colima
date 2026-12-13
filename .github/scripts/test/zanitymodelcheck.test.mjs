@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync, readFileSync, existsSync, chmodSync, mkdirS
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
-import { layerUrls, modelFindings, outcome, worst, countAnswers, baseUrl, EXIT, STATE, MARKER } from "../zanitymodel.mjs";
+import { layerUrls, modelFindings, outcome, worst, countAnswers, baseUrl, ruleCatalogue, chunkRules, mergeRuns, EXIT, STATE, MARKER } from "../zanitymodel.mjs";
 
 const SCRIPT = resolve(import.meta.dirname, "..", "zanity-model-check.mjs");
 
@@ -51,6 +51,24 @@ test("the worst layer outcome decides the exit, and a refusal outranks a partial
   assert.equal(countAnswers('rule="a"\tanswers=3\nrule="b"\tanswers=0\n'), 3);
 });
 
+test("the rule catalogue comes from the refusal, and slicing loses no rule", () => {
+  assert.deepEqual(ruleCatalogue("Unknown rule 'x'.\nThe rules are: all aaa bbb ccc\n"), ["aaa", "bbb", "ccc"]);
+  assert.deepEqual(ruleCatalogue("nothing here"), []);
+  assert.deepEqual(chunkRules(["a", "b", "c"], 2), ["a,b", "c"]);
+  assert.deepEqual(chunkRules(["a", "b"], 0), ["a,b"]);
+  assert.deepEqual(chunkRules([], 2), []);
+  assert.equal(mergeRuns([{ status: 0, findings: [1], stderr: "a" }, { status: 0, findings: [2], stderr: "" }]).status, 0);
+  assert.deepEqual(mergeRuns([{ status: 0, findings: [1], stderr: "" }, { status: 74, findings: null, stderr: "b" }]).findings, [1]);
+  assert.equal(mergeRuns([{ status: 0, findings: [1], stderr: "" }, { status: 74, findings: null, stderr: "b" }]).status, 74);
+});
+
+test("the catalogue the real binary prints carries a gloss after 'all', and a gloss is not a rule", () => {
+  const printed = "The rules are: all (every rule, as --production runs) parse-error forbidden-call cwe-15 ext-human-004";
+  assert.deepEqual(ruleCatalogue(printed), ["parse-error", "forbidden-call", "cwe-15", "ext-human-004"]);
+  assert.deepEqual(chunkRules(ruleCatalogue(printed), 2), ["parse-error,forbidden-call", "cwe-15,ext-human-004"]);
+  assert.throws(() => ruleCatalogue("The rules are: all (every rule) parse-error (broken"), /broken/);
+});
+
 function stub(dir, { exit = { infer: 0, semantic: 0 }, answers = 0, findings = {} } = {}) {
   const bin = join(dir, "fakezanity");
   writeFileSync(bin, `#!/usr/bin/env node
@@ -58,6 +76,8 @@ const argv = process.argv.slice(2);
 const layer = argv.includes("--infer") ? "infer" : argv.includes("--semantic") ? "semantic" : "deterministic";
 if (argv[0] === "--version") { process.stdout.write("zanity 9.9.9\\n"); process.exit(0); }
 if (argv[0] === "stats") { process.stdout.write("rule=\\"a\\"\\tanswers=${answers}\\n"); process.exit(0); }
+if (argv.includes("zanity-rule-catalogue-probe")) { process.stderr.write("Unknown rule 'zanity-rule-catalogue-probe'.\\nThe rules are: all (every rule, as --production runs) aaa bbb ccc ddd eee\\n"); process.exit(2); }
+if (argv.includes("--rules")) require("node:fs").appendFileSync(process.env.STUB_LOG, "rules:" + argv[argv.indexOf("--rules") + 1] + "\\n");
 require("node:fs").appendFileSync(process.env.STUB_LOG, layer + "\\n");
 const table = ${JSON.stringify(findings)};
 process.stderr.write(layer === "infer"
@@ -135,6 +155,18 @@ test("an unset infer url skips the layer without asking zanity for it", () => {
   assert.equal(r.status, EXIT.skip, r.stderr);
   assert.match(r.stdout, /api\.typesafe\.ai/);
   assert.equal(readFileSync(join(dir, "asked.log"), "utf8"), "deterministic\n");
+});
+
+test("the infer layer is asked in rule slices, one run per slice on one store", () => {
+  const dir = repo();
+  const r = run(dir, ["--no-tracker", "--layers", "infer", "--rule-chunk", "2"], { ZANITY_BIN: stub(dir, { findings }) });
+  assert.equal(r.status, EXIT.ok, r.stderr);
+  const asked = readFileSync(join(dir, "asked.log"), "utf8").trim().split("\n");
+  assert.deepEqual(asked.filter((l) => l.startsWith("rules:")), ["rules:aaa,bbb", "rules:ccc,ddd", "rules:eee"]);
+  assert.equal(asked.filter((l) => l === "infer").length, 3);
+  assert.match(r.stdout, /### infer — measured/);
+  assert.match(r.stdout, /rule chunks: 3 at 2 rules each/);
+  assert.match(r.stdout, /cryptic-error \| 1/);
 });
 
 test("the report goes to one standing issue, and a tracker that refuses is a refusal", () => {

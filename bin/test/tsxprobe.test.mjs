@@ -62,14 +62,14 @@ test("all six tsx-spawning suites consult the shared probe", () => {
   }
 });
 
-test("commitgate: all thirteen classification tests are tagged — every one spawns a tsx child", () => {
+test("commitgate: all fourteen classification tests are tagged — every one spawns a tsx child", () => {
   const src = readFileSync(resolve(ROOT, "comment-gate", "test", "commitgate.test.mjs"), "utf8");
   const fail = readFileSync(resolve(ROOT, "comment-gate", "test", "commitgate-failures.test.mjs"), "utf8");
   const tests = (src.match(/^test\(/gm)?.length ?? 0) + (fail.match(/^test\(/gm)?.length ?? 0);
-  assert.equal(tests, 13, "the split's whole surface is tsx-classification tests (6 bypass + 7 failure)");
-  assert.equal(src.match(/^test\(/gm)?.length, 6, "the bypass file holds the six classification tests");
+  assert.equal(tests, 14, "the split's whole surface is tsx-classification tests (7 bypass + 7 failure)");
+  assert.equal(src.match(/^test\(/gm)?.length, 7, "the bypass file holds the seven classification tests");
   assert.equal(fail.match(/^test\(/gm)?.length, 7, "the failures file holds the seven #299 tests");
-  assert.equal((src.match(/\{ skip: tsxSkip \}/g) ?? []).length, 6, "all six bypass tests tagged");
+  assert.equal((src.match(/\{ skip: tsxSkip \}/g) ?? []).length, 7, "all seven bypass tests tagged");
   assert.equal((fail.match(/\{ skip: tsxSkip \}/g) ?? []).length, 7, "all seven failure tests tagged");
 });
 

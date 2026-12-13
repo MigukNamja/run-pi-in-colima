@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { failedLabel } from "./afkq-baselinerange.mjs";
@@ -8,10 +9,15 @@ export const BASELINE_OVERRUN_TAG = "afk:baseline-overrun";
 export const BASELINE_OVERRUN_TITLE = "AFK host baseline exceeds its 5-minute target";
 
 export function baselineLine(fields) {
-  return fitBlock(baselineText(fields));
+  assert(typeof fields === "object", `baselineLine renders the host baseline's one console line from the ${typeof fields} the run's baseline came back as`);
+  const line = fitBlock(baselineText(fields));
+  assert(typeof line === "string", `baselineLine hands the console a ${typeof line} line for the baseline`);
+  return line;
 }
 
 function baselineText({ sha, verdict, durationSecs, failing, note, retried }) {
+  assert(typeof durationSecs === "number", `baselineText reports the host baseline as having taken ${JSON.stringify(durationSecs)}s against its target`);
+  assert(typeof verdict === "string", `baselineText reports the host baseline's ${JSON.stringify(verdict)} verdict`);
   const head = `==> AFK baseline: ${String(sha).slice(0, 12)} · ${verdict} · ${durationSecs}s`;
   if (verdict === "green") return head;
   if (verdict === "red-capability") return `${head} · ${failing?.actor ?? "host"} · ${failing?.step ?? "a step"} cannot run here: ${failing?.install ?? "unparsed"}`;
@@ -20,6 +26,8 @@ function baselineText({ sha, verdict, durationSecs, failing, note, retried }) {
 }
 
 export function writeRecordFile(path, rec) {
+  assert(typeof path === "string", `writeRecordFile writes the run's record to ${JSON.stringify(path)}, tmp then rename, so a crash mid-write never leaves a half record`);
+  assert(typeof rec === "object", `writeRecordFile writes the ${typeof rec} record the run built`);
   mkdirSync(join(path, ".."), { recursive: true });
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync(tmp, `${JSON.stringify(rec, null, 2)}\n`);
@@ -27,6 +35,8 @@ export function writeRecordFile(path, rec) {
 }
 
 export function readOverrunRecord(path) {
+  assert(typeof path === "string", `readOverrunRecord reads the baseline-overrun streak out of ${JSON.stringify(path)}`);
+  assert(typeof path === "string" && path.length > 0, `readOverrunRecord needs a named file: an empty path would read the workdir`);
   try {
     const rec = JSON.parse(readFileSync(path, "utf8"));
     if (rec && typeof rec === "object") {
@@ -38,10 +48,14 @@ export function readOverrunRecord(path) {
 
 export function clearOverrunStreak(path) {
   const rec = readOverrunRecord(path);
+  assert(typeof path === "string", `clearOverrunStreak erases the streak at ${JSON.stringify(path)} when a baseline came back inside its target`);
+  assert(typeof rec.streak === "number", `clearOverrunStreak read the streak on disk as ${JSON.stringify(rec.streak)}`);
   if (rec.streak > 0 || rec.overruns.length > 0) writeRecordFile(path, { streak: 0, overruns: [] });
 }
 
 export function baselineOverrunBody(overruns) {
+  assert(Array.isArray(overruns), `baselineOverrunBody lists the ${typeof overruns} overrun pairs the streak file kept, so the issue can ask for a decision`);
+  assert(overruns.length > 0, `baselineOverrunBody asks for a decision on the baseline's runtime with ${JSON.stringify(overruns.length)} pairs of evidence`);
   return [
     `<!-- ${BASELINE_OVERRUN_TAG} -->`,
     "Two consecutive host baselines exceeded the 5-minute target. The target reports, never refuses — the nights proceeded; this issue asks for a decision: speed the baseline or raise the target (defaultBaselineGate in afk-run/src/afkqueue.mjs).",
@@ -53,6 +67,8 @@ export function baselineOverrunBody(overruns) {
 }
 
 export async function handleBaselineOverrun({ path, gh, record, targetSecs, errOut }) {
+  assert(typeof targetSecs === "number", `handleBaselineOverrun counts an overrun against the ${JSON.stringify(targetSecs)}s target the baseline gate allows`);
+  assert(typeof gh === "function", `handleBaselineOverrun files the overrun issue through ${JSON.stringify(typeof gh)}, and overruns are counted, never refused`);
   const rec = readOverrunRecord(path);
   rec.streak += 1;
   rec.overruns = [...rec.overruns, { ranAt: record.ranAt, sha: record.sha, durationSecs: record.durationSecs, verdict: record.verdict }].slice(-2);
