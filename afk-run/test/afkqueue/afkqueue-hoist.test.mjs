@@ -34,12 +34,14 @@ function gitShim({ failFirstMatching = null } = {}) {
   return dir;
 }
 
-function onPath(dir) {
+async function withGitShim(dir, fn) {
   const prev = process.env.PATH;
   process.env.PATH = `${dir}:${prev}`;
-  return () => {
+  try {
+    return await fn();
+  } finally {
     process.env.PATH = prev;
-  };
+  }
 }
 
 const agentCommit = (h) => (p) => h.commitStaging(`#${p.match(/\*\*Ticket #(\d+):/)[1]}: work`);
@@ -47,15 +49,13 @@ const agentCommit = (h) => (p) => h.commitStaging(`#${p.match(/\*\*Ticket #(\d+)
 async function faultyTwoTickets({ sessionRetries }) {
   const h = fixture();
   const dir = gitShim({ failFirstMatching: "checkout -q -b afk/staging" });
-  const restore = onPath(dir);
   try {
     const gh = fakeGh({ issues: TICKETS });
     const prompts = [];
     const run = fakeRun(h, [agentCommit(h)], prompts);
-    const { r, err } = await runQ(h, { gh, run, sessionRetries, envExtra: { AFK_SESSION_RETRIES: undefined } });
+    const { r, err } = await withGitShim(dir, () => runQ(h, { gh, run, sessionRetries, envExtra: { AFK_SESSION_RETRIES: undefined } }));
     return { prompts, closes: gh.closes.map((c) => c.number), summary: r.summary, err };
   } finally {
-    restore();
     rmSync(dir, { recursive: true, force: true });
     h.cleanup();
   }
@@ -65,13 +65,12 @@ test("#484 hoist: the landed-subjects git fact spawns once per invocation, not o
   const h = fixture();
   try {
     const shimDir = gitShim();
-    const restore = onPath(shimDir);
     try {
       const spawnLog = join(shimDir, "spawns.log");
       const gh = fakeGh({ issues: TICKETS });
       const prompts = [];
       const run = fakeRun(h, [agentCommit(h)], prompts);
-      const { r, err } = await runQ(h, { gh, run, sessionRetries: 0 });
+      const { r, err } = await withGitShim(shimDir, () => runQ(h, { gh, run, sessionRetries: 0 }));
       assert.equal(r.exitCode, 0, err);
       assert.doesNotMatch(err, SESSION_FAILURE, `no session was rejected, retried or left open — a session failure here is this run's cause, not a pick-count mystery\n${err}`);
       assert.equal(prompts.length, 2, "two ticket sessions ran, so the pick ran three times");
@@ -79,7 +78,6 @@ test("#484 hoist: the landed-subjects git fact spawns once per invocation, not o
       const landedReads = readFileSync(spawnLog, "utf8").split("\n").filter((l) => /^log --format=%s -n\d+ HEAD$/.test(l));
       assert.equal(landedReads.length, 1, `the landed-subjects fact is one subprocess per invocation, not one per pick (got ${landedReads.length})`);
     } finally {
-      restore();
       rmSync(shimDir, { recursive: true, force: true });
     }
   } finally {
