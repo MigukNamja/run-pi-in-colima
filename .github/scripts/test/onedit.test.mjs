@@ -32,7 +32,7 @@ const pi = {
 const hang = { name: "hang", run: () => new Promise(() => {}) };
 const counted = { name: "counted", run: async () => { counted.calls++; return ""; } };
 counted.calls = 0;
-const options = scenario === "hang" ? { checks: [hang], boundMs: 300 } : scenario === "idle" ? { checks: [counted] } : {};
+const options = scenario === "hang" ? { checks: [hang], boundMs: 300 } : scenario === "idle" || scenario === "provision" ? { checks: [counted] } : {};
 m.createOnedit(pi, options);
 const ctx = { cwd, signal: undefined };
 await handlers.session_start({}, ctx);
@@ -41,6 +41,7 @@ const { join } = await import("node:path");
 if (scenario === "comment") writeFileSync(join(cwd, "a.mjs"), "// why\\nexport const a = 1;\\n");
 if (scenario === "clean") writeFileSync(join(cwd, "b.mjs"), "export const b = 1;\\n");
 if (scenario === "scratch") { mkdirSync(join(cwd, ".scratch"), { recursive: true }); writeFileSync(join(cwd, ".scratch", "c.mjs"), "// why\\nexport const c = 1;\\n"); }
+if (scenario === "provision") { mkdirSync(join(cwd, ".node_modules.provision.xqbEB5", "nm"), { recursive: true }); writeFileSync(join(cwd, ".node_modules.provision.xqbEB5", "nm", "a.mjs"), "// why\\nexport const a = 1;\\n"); }
 if (scenario === "hang") writeFileSync(join(cwd, "d.mjs"), "export const d = 1;\\n");
 const before = spawned.length;
 const event = { toolName: scenario === "comment" || scenario === "scratch" ? "bash" : "edit", content: [{ type: "text", text: "ok" }] };
@@ -94,6 +95,13 @@ test("a file under .scratch/ is not checked", tsxSkip, () => {
   const out = drive("scratch");
   assert.equal(out.result, undefined);
   assert.equal(out.extra, 1);
+});
+
+test("#2035: a node_modules provision staging tree is not the agent's work, whatever the ignore file says", tsxSkip, () => {
+  freshRepo();
+  const out = drive("provision");
+  assert.equal(out.result, undefined, "the staging copy of every dependency must not produce a note");
+  assert.equal(out.calls, 0, "no checker may run over a staging tree");
 });
 
 test("a tool call that changed nothing spawns no checker", tsxSkip, () => {
