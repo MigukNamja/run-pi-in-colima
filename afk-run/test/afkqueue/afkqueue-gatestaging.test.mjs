@@ -12,11 +12,11 @@ import { join } from "node:path";
 import { fixture, fakeGh, fakeRun, runQ } from "./afkqueue-helpers.mjs";
 
 async function withFlag(fn) {
-  const saved = process.env.AFK_GATE_STAGING;
   process.env.AFK_GATE_STAGING = "1";
   try {
     return await fn();
   } finally {
+    const saved = process.env.AFK_GATE_STAGING;
     if (saved === undefined) delete process.env.AFK_GATE_STAGING;
     else process.env.AFK_GATE_STAGING = saved;
   }

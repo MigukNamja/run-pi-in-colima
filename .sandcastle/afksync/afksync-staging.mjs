@@ -74,8 +74,8 @@ export async function candidatePhaseRefusal({ root, branch, hostBranch, pinnedMa
 export async function candidateGateRefusal({ root, branch, hostBranch, pinnedMain, commits, gateConfigs, tree, candidate, out, landedTickets, declaredRed }) {
   assert(String(candidate).length >= 7, `the publish gates judge the staging candidate ${JSON.stringify(candidate)} built over ${JSON.stringify(pinnedMain)}`);
   assert(typeof tree === "string" && tree !== "", `the candidate's own tree ${JSON.stringify(tree)} is what the coverage gate scores against the base`);
-  const gateKeys = { tip: candidate, head: pinnedMain, tree };
   try {
+    const gateKeys = { tip: candidate, head: pinnedMain, tree };
     const pub = await runPhaseGates({ phase: "publish", gateConfigs, args: { root, tree, branch, hostBranch, commit: candidate, landedTickets, gateKeys, treeKeyed: true }, out });
     if (pub) return reportRefused({ branch, hostBranch, refusal: pub.refusal, commits, out, fallbackKind: pub.gate.refusalKind });
     const veto = await containerVeto({ declaredRed, root, commit: candidate, out });

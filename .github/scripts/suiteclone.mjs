@@ -118,8 +118,8 @@ export function sweepStaleClones(root, now = Date.now()) {
   if (!existsSync(parent)) return;
   for (const name of readdirSync(parent)) {
     if (!name.startsWith("suite-clone-")) continue;
-    const p = join(parent, name);
     try {
+      const p = join(parent, name);
       if (now - statSync(p).mtimeMs > STALE_MS) rmSync(p, { recursive: true, force: true });
     } catch {}
   }

@@ -20,8 +20,8 @@ test("tier controls: pause drops the restore leg's authority — after resume th
     });
     writeFileSync(join(dir, "sandbox-id"), "abcdef123456\n");
     writeFileSync(join(sessionsDir, "first.jsonl"), "{}\n");
-    const metaFrames = () => upstream.seen.filter((f) => f.method === "pane.report_agent_session");
     try {
+      const metaFrames = () => upstream.seen.filter((f) => f.method === "pane.report_agent_session");
       await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: Date.now() * 1000 })], { expect: 2 });
       await awaitUpstream(upstream, 2);
       assert.equal(metaFrames().length, 1, "the accepted state report installed authority → metadata forwarded");
@@ -62,8 +62,8 @@ test("restore leg: an accepted release clears the paneHeld latch — no metadata
     });
     writeFileSync(join(dir, "sandbox-id"), "abcdef123456\n");
     writeFileSync(join(sessionsDir, "first.jsonl"), "{}\n");
-    const metaFrames = () => upstream.seen.filter((f) => f.method === "pane.report_agent_session");
     try {
+      const metaFrames = () => upstream.seen.filter((f) => f.method === "pane.report_agent_session");
       await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: Date.now() * 1000 })], { expect: 2 });
       await awaitUpstream(upstream, 2);
       assert.equal(metaFrames().length, 1, "the accepted state report installed authority → metadata forwarded");

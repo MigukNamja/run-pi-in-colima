@@ -22,13 +22,13 @@ test("the probe answers once per process: a second call never re-spawns the chil
 });
 
 test("the forced-fail override (TSX_RUNTIME_PROBE=unavailable) drives the skip path without touching node_modules", () => {
-  const saved = process.env.TSX_RUNTIME_PROBE;
   try {
     process.env.TSX_RUNTIME_PROBE = "unavailable";
     resetTsxProbeForTests();
     assert.equal(probeTsxRuntime(), false);
     assert.equal(tsxSkipOption(), TSX_SKIP_REASON);
   } finally {
+    const saved = process.env.TSX_RUNTIME_PROBE;
     if (saved === undefined) delete process.env.TSX_RUNTIME_PROBE;
     else process.env.TSX_RUNTIME_PROBE = saved;
     resetTsxProbeForTests();

@@ -5,9 +5,9 @@ import { FIXTURE_MODELS, tempDir, writeStoreDir } from "./proxylifecycle-fixture
 import { rmSync } from "node:fs";
 
 test("haproxyConfig: placeholder-only — real key bytes never reach the config file", async () => {
-  const secret = "sk-greenpt-VERYREAL-abc123XYZ";
   const storeDir = tempDir("pl-store-");
   try {
+    const secret = "sk-greenpt-VERYREAL-abc123XYZ";
     writeStoreDir(storeDir, deriveStoreFromModels({ providers: { greenpt: FIXTURE_MODELS.providers.greenpt } }), `GREENPT_API_KEY=${secret}\n`);
     process.env.GREENPT_API_KEY = secret;
     try {

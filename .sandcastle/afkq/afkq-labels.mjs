@@ -88,8 +88,8 @@ export function recordTitle({ root, issue, errOut }) {
   assert(issue && typeof issue === "object", `recordTitle reads the title off ${JSON.stringify(issue)}, which the pick hands it beside the ticket number`);
   const title = String(issue?.title ?? "").replace(/[\t\r\n]+/g, " ").trim();
   if (!title) return;
-  const file = join(root, TITLE_MAP_REL);
   try {
+    const file = join(root, TITLE_MAP_REL);
     if (!existsSync(file)) return;
     appendFileSync(file, `${issue.number}\t${title}\n`);
   } catch (e) {

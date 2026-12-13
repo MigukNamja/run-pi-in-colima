@@ -33,9 +33,9 @@ export function harness(t) {
 }
 
 export function buildModule(dir, block, simulateTTY) {
-  const GATE = 'if (process.stdin.isTTY && process.env.TUI_ATTACH === "1") {';
   let code = block;
   if (simulateTTY) {
+    const GATE = 'if (process.stdin.isTTY && process.env.TUI_ATTACH === "1") {';
     assert.ok(code.includes(GATE), "TTY-gate expression changed shape — fix the declared surgery");
     code = code.replace(GATE, 'if (true && process.env.TUI_ATTACH === "1") {');
   }

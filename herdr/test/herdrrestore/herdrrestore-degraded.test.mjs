@@ -34,11 +34,11 @@ test("§4.4 degraded: a broken prefix rewrite disables the leg at startup, log l
   const dir = sockDir("herdrrestore-");
   const sockPath = join(dir, "herdr.sock");
   const upstream = await fakeUpstream(sockPath);
-  const logLines = [];
   const foreignSessionsDir = join(dir, "elsewhere");
   mkdirSync(foreignSessionsDir, { recursive: true });
   writeFileSync(join(foreignSessionsDir, "first.jsonl"), "{}\n");
   try {
+    const logLines = [];
     const broker = await mod.startHerdrBroker({
       socketPath: sockPath,
       paneId: PANE,
@@ -118,8 +118,8 @@ test("§4.5 posture: the resume leg is off without metadata (herdr restores a pl
   const dir = sockDir("herdrrestore-");
   const sockPath = join(dir, "herdr.sock");
   const upstream = await fakeUpstream(sockPath);
-  const logLines = [];
   try {
+    const logLines = [];
     const broker = await mod.startHerdrBroker({
       socketPath: sockPath,
       paneId: PANE,

@@ -33,20 +33,20 @@ test("#260 pick failure: queue state is unknowable → the invocation stops non-
 
 test("#260 token hygiene: the gh token rides only the spawned gh's env — never the prompts, never process.env", async () => {
   const h = fixture();
-  const TOKEN = "sekret-afk-token";
   try {
     const gh = fakeGh({ issues: [{ number: 260, title: "a" }] });
     const prompts = [];
     const run = fakeRun(h, [() => h.commitStaging("#260: work")], prompts);
-    const savedToken = process.env.GH_TOKEN;
     delete process.env.GH_TOKEN;
     try {
+      const TOKEN = "sekret-afk-token";
       const { r, err } = await runQ(h, { gh, run, maxTickets: 1 });
       assert.equal(r.exitCode, 0, err);
       assert.ok(prompts.length > 0, "sessions were spawned");
       assert.ok(prompts.every((p) => !p.includes(TOKEN)), "the token never appears in a prompt");
       assert.equal(process.env.GH_TOKEN, undefined, "the loop never writes the token back to process.env");
     } finally {
+      const savedToken = process.env.GH_TOKEN;
       if (savedToken !== undefined) process.env.GH_TOKEN = savedToken;
     }
     const src = queueSource();

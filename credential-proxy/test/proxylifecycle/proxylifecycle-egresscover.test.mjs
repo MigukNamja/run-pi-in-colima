@@ -70,12 +70,12 @@ test("a malformed CONNECT or absolute-form target is answered 4xx and the proxy 
 
 test("a log write failure is reported on stderr and does not throw", () => {
   const write = createLogWriter({ path: join(tempDir("eg-"), "missing", "e.log") });
-  const orig = process.stderr.write;
   let err = "";
   process.stderr.write = (s) => ((err += s), true);
   try {
     write({ a: 1 });
   } finally {
+    const orig = process.stderr.write;
     process.stderr.write = orig;
   }
   assert.match(err, /egress log write failed/);
@@ -137,12 +137,12 @@ test("an expectation carrying whitespace is refused rather than read as two netw
 
 test("a sidecar on the wrong networks is removed; a failing removal is reported, not thrown over the cause", async () => {
   const docker = sidecarDocker({ networks: "n", rmFails: true });
-  const orig = process.stderr.write;
   let err = "";
   process.stderr.write = (s) => ((err += s), true);
   try {
     await assert.rejects(startEgressSidecar(docker, { network: "n", runId: "r", started: "1", image: "i", logDir: tempDir("eg-") }), /one door out/);
   } finally {
+    const orig = process.stderr.write;
     process.stderr.write = orig;
   }
   assert.match(err, /egress proxy rpi-egress-r could not be removed \(docker rm -f: rm boom; after docker kill: rm boom\)/);

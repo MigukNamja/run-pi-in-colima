@@ -22,11 +22,11 @@ test("the #334 ambient-net probe runs the REAL baked pi-work with a stubbed pi b
   assert.match(s, /grep -q '\^AMBIENTPROBE_SENTINEL=here\$' "\$WORK\/ambient\.out"/, "the control must be present first — without it the probe is vacuous");
   assert.match(s, /if grep -q 'ambient-sentinel' "\$WORK\/ambient\.out"; then/, "the provider sentinel's absence is asserted as a negation, after the control passes");
   assert.match(s, /resolveEnv approximation/, "the posture is stated in the run log: the probe hand-builds the runner's -e injection because resolveEnv is unexported");
-  const RENDER = resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "render.sh");
-  const IMAGEBUILD = resolve(import.meta.dirname, "..", "..", "bin", "lib", "image", "imagebuild.sh");
-  const HELPER_TPL = resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "tpl", "ghfetch.sh.tpl");
   const dir = mkdtempSync(join(tmpdir(), "ambient-unset-"));
   try {
+    const RENDER = resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "render.sh");
+    const IMAGEBUILD = resolve(import.meta.dirname, "..", "..", "bin", "lib", "image", "imagebuild.sh");
+    const HELPER_TPL = resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "tpl", "ghfetch.sh.tpl");
     const dst = join(dir, "rendered");
     const r = spawnSync("bash", ["-c",
       `source ${JSON.stringify(RENDER)} && source ${JSON.stringify(IMAGEBUILD)} && source ${JSON.stringify(resolve(ROOT, "bin", "lib", "seamcontract.sh"))} && render_template ${JSON.stringify(dst)} ${JSON.stringify(join(ROOT, "bin", "lib", "slice", "tpl", "Dockerfile.tpl"))} "GITLEAKS_RUN=$(cat ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "gitleaks.tpl"))})" "RW_VERSION=$(repowise_pin)" "GHFETCH_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(HELPER_TPL)})" "GITCRED_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "gitcred.sh.tpl"))})" "HOLD_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "hold.sh.tpl"))})" "PIWORK_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "piwork.sh.tpl"))})"  "$@" $(seam_dockerfile_render_values)`,
@@ -43,13 +43,13 @@ test("the #334 ambient-net probe runs the REAL baked pi-work with a stubbed pi b
 });
 
 test("the ambient-unset cross-pin's key list is the PRODUCTION derivation — pk_parse over the installable fixture, not a literal (#340)", () => {
-  const RENDER = resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "render.sh");
-  const IMAGEBUILD = resolve(import.meta.dirname, "..", "..", "bin", "lib", "image", "imagebuild.sh");
-  const HELPER_TPL = resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "tpl", "ghfetch.sh.tpl");
-  const PROVIDERKEYS = resolve(import.meta.dirname, "..", "..", "bin", "lib", "providerkeys.sh");
-  const MODELS_SRC = resolve(import.meta.dirname, "..", "..", "harness", "fixtures", "models.json");
   const dir = mkdtempSync(join(tmpdir(), "ambient-unset-derived-"));
   try {
+    const RENDER = resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "render.sh");
+    const IMAGEBUILD = resolve(import.meta.dirname, "..", "..", "bin", "lib", "image", "imagebuild.sh");
+    const HELPER_TPL = resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "tpl", "ghfetch.sh.tpl");
+    const PROVIDERKEYS = resolve(import.meta.dirname, "..", "..", "bin", "lib", "providerkeys.sh");
+    const MODELS_SRC = resolve(import.meta.dirname, "..", "..", "harness", "fixtures", "models.json");
     const dst = join(dir, "rendered");
     const r = spawnSync("bash", ["-c",
       `set -euo pipefail

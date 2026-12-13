@@ -49,8 +49,8 @@ test("CLI: check, print-config and validate against the fixture store", () => {
     '#!/bin/sh\ncase "$1" in\n  -v) echo "HAProxy version 3.4.7-cli-stub" ;;\n  -c) echo "Configuration file is valid" ;;\nesac\nexit 0\n',
     { mode: 0o755 },
   );
-  const stubEnv = { ...process.env, PATH: `${stubDir}:${process.env.PATH}` };
   try {
+    const stubEnv = { ...process.env, PATH: `${stubDir}:${process.env.PATH}` };
     const modelsPath = writeModels(dir);
     const envPath = writeEnv(dir);
     let r = spawnSync("node", [MODULE, "validate", "--models", modelsPath, "--env", envPath, "--store-dir", storeDir], { encoding: "utf8", env: stubEnv });

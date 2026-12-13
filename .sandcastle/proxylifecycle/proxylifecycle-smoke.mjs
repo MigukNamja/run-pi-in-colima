@@ -40,9 +40,9 @@ export async function proxySmoke(opts = {}) {
   const envFile = opts.envFile ?? join(storeDir, "provider-keys.env");
   const validateFn = opts.validateFn ?? ((s, k) => haproxyValidate(haproxyConfig(s, k), { envFile, addHostFlags: resolveToHostFlags(s) }));
   const cert = validateFn(store, keys);
-  const runDocker = opts.docker ?? dockerCli;
   const life = await startProxyLifecycle({ storeDir, docker: opts.docker, noSignalHandlers: opts.noSignalHandlers });
   try {
+    const runDocker = opts.docker ?? dockerCli;
     const probes = smokeProbes(runDocker, life, store);
     const ok = probes.every((p) => p.ok);
     const degraded = probes.some((p) => p.code !== undefined && p.code >= 500);

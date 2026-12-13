@@ -33,8 +33,8 @@ const GHFETCH_REDIRECT = '> /usr/local/bin/ghfetch; \\';
 
 function renderDockerfile(tpl) {
   const dir = mkdtempSync(join(tmpdir(), "dockerfetch-render-"));
-  const dst = join(dir, "Dockerfile");
   try {
+    const dst = join(dir, "Dockerfile");
     const r = spawnSync("bash", ["-c", [
       "set -euo pipefail",
       `source ${JSON.stringify(RENDER)}`,

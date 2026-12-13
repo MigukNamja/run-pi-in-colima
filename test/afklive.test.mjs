@@ -22,7 +22,6 @@ test(
   "#571 e2e: the fixture launcher does not need setsid — macOS ships perl, not util-linux, and the archive must land anyway",
   { skip: HAS_PERL ? false : "perl is absent on this host" },
   () => {
-    const prev = process.env.AFKLIVE_GROUP_LAUNCH;
     process.env.AFKLIVE_GROUP_LAUNCH = PERL_SETPGRP;
     let h = null;
     try {
@@ -32,6 +31,7 @@ test(
       assert.match(h.archive(), /RUN END/, "the archived log is the finished run's — the rotation ran");
       assert.match(h.afklog(), /^◀ previous run archived to afk-\d{8}-\d{6}\.log at /m, "and the pointer line is the same as under setsid");
     } finally {
+      const prev = process.env.AFKLIVE_GROUP_LAUNCH;
       if (prev === undefined) delete process.env.AFKLIVE_GROUP_LAUNCH;
       else process.env.AFKLIVE_GROUP_LAUNCH = prev;
       if (h) h.cleanup();

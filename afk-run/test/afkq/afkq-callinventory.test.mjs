@@ -106,7 +106,6 @@ const WIRED_SECRET = `ghp_${"Z".repeat(36)}`;
 
 async function runWith({ flag, commands }) {
   const h = fixture();
-  const before = process.env.AFK_CALL_INVENTORY;
   if (flag === undefined) delete process.env.AFK_CALL_INVENTORY;
   else process.env.AFK_CALL_INVENTORY = flag;
   try {
@@ -120,6 +119,7 @@ async function runWith({ flag, commands }) {
     const file = join(h.dir, ".sandcastle", "logs", "call-inventory.jsonl");
     return existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : null;
   } finally {
+    const before = process.env.AFK_CALL_INVENTORY;
     if (before === undefined) delete process.env.AFK_CALL_INVENTORY;
     else process.env.AFK_CALL_INVENTORY = before;
     h.cleanup();

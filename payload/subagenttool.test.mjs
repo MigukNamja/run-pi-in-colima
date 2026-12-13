@@ -152,7 +152,6 @@ const rendered = (node) => flat(node).join("\n");
 
 test("format: token scales, usage parts, and one call line per known tool", { skip: stripSkip }, async () => {
   const { format, formatToolCall } = await modules();
-  const savedHome = process.env.HOME;
   process.env.HOME = home;
   try {
     assert.equal(format.formatTokens(999), "999");
@@ -187,6 +186,7 @@ test("format: token scales, usage parts, and one call line per known tool", { sk
     assert.equal(formatToolCall.shortenPath("/opt/elsewhere"), "/opt/elsewhere");
     assert.match(formatToolCall.shortenPath(join(homedir(), "agents")), /^~\/agents$/);
   } finally {
+    const savedHome = process.env.HOME;
     process.env.HOME = savedHome;
   }
 });

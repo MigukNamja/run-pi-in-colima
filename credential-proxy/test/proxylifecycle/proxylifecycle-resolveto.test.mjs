@@ -68,8 +68,8 @@ test("resolveTo: a non-IPv4 value is refused at store load", () => {
 test("resolveTo: the certifying docker run carries the same --add-host pin", () => {
   const f = fixture("100.90.93.1");
   const stubDir = tempDir("pl-resolve-stub-");
-  const argsFile = join(stubDir, "args");
   try {
+    const argsFile = join(stubDir, "args");
     writeFileSync(join(stubDir, "docker"), `#!/bin/sh\nif [ "$3" = "-i" ]; then echo "$@" > ${argsFile}; exit 0; fi\necho "HAProxy version 3.4.7 stub"\n`, { mode: 0o755 });
     const store = loadStore(f.storeDir);
     const config = haproxyConfig(store, loadKeys(f.storeDir));

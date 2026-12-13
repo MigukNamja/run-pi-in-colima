@@ -17,7 +17,6 @@ export async function probeExecBounded({ sandbox, argv, timeoutSecs, logPath }) 
     assert(!token.includes("\n"), `q quoted the probe gate's argv entry ${JSON.stringify(a)} across a line break; the probe's command is one shell line, and a break in it would end the probe and start a second command nobody asked for`);
     return token;
   };
-  const command = ["CI=true", ...argv].map(q).join(" ") + " 2>&1";
   const started = performance.now();
   let timedOut = false;
   let logError = null;
@@ -26,6 +25,7 @@ export async function probeExecBounded({ sandbox, argv, timeoutSecs, logPath }) 
     sandbox.close().catch(() => {});
   }, timeoutSecs * 1000);
   try {
+    const command = ["CI=true", ...argv].map(q).join(" ") + " 2>&1";
     const r = await sandbox.exec(command, {
       onLine: (line) => {
         try {

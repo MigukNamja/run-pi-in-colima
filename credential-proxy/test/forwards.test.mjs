@@ -47,11 +47,11 @@ test("#347: the vocabulary is loadForwards' effective allowlist — every export
 
 test("loadForwards: RPI_PROXY_STORE_DIR steers the store when storeDir is not passed", () => {
   const dir = storeFixture("GH_TOKEN=gho_via_env\n");
-  const prev = process.env.RPI_PROXY_STORE_DIR;
   process.env.RPI_PROXY_STORE_DIR = dir;
   try {
     assert.deepEqual(loadForwards(), { GH_TOKEN: "gho_via_env" });
   } finally {
+    const prev = process.env.RPI_PROXY_STORE_DIR;
     if (prev === undefined) delete process.env.RPI_PROXY_STORE_DIR;
     else process.env.RPI_PROXY_STORE_DIR = prev;
     disposeStore(dir);
