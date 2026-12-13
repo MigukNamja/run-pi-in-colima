@@ -50,20 +50,29 @@ function bodyOf(row, verdict, read) {
   return body;
 }
 
-function write(opts, root, args) {
+export function openTracker(opts, root, repo) {
+  assert(typeof opts === "object" && opts !== null && typeof opts.gh === "string" && opts.gh.length > 0, `openTracker carries the gh binary ${JSON.stringify(opts?.gh)} every write spawns, and an empty one files nothing anywhere`);
+  assert(typeof root === "string" && root.length > 0, `openTracker writes gh in ${JSON.stringify(root)}, and a blank root writes in the process's own directory instead of the repository the ticket belongs to`);
+  assert(typeof repo === "string" && repo.length > 0, `openTracker writes tickets in ${JSON.stringify(repo)}, and a blank repository writes them in whatever repository gh falls back to`);
+  return { opts, root, repo };
+}
+
+function write(tracker, args) {
   assert(Array.isArray(args) && args.every((a) => typeof a === "string" && a.length > 0), `write ran ${JSON.stringify(args)}, and a blank argument reaches gh as an empty flag instead of the value the caller meant`);
-  assert(typeof root === "string" && root.length > 0, `write runs gh in ${JSON.stringify(root)}, and a blank root runs it in the process's own directory, outside the repository the ticket belongs to`);
+  assert(args.includes(tracker.repo), `write sends ${JSON.stringify(args)} to gh and every branch names the repository it writes in; a list without ${JSON.stringify(tracker.repo)} writes the ticket in whatever repository gh falls back to`);
+  const { opts, root } = tracker;
   const r = run(opts, opts.gh, args, root);
   if (!r.ok) console.error(`dependency-check: the tracker write failed — ${r.why}`);
   return r.ok;
 }
 
-function closeCurrent(opts, root, repo, row, read, ticket) {
+function closeCurrent(tracker, row, read, ticket) {
   assert(typeof read.version === "string" && read.version.length > 0, `closeCurrent closes the ${row.name} ticket because it reads current at ${JSON.stringify(read.version)}; a blank version would close it on a reading that said nothing`);
-  assert(typeof repo === "string" && repo.length > 0, `closeCurrent closes #${ticket?.number} in ${JSON.stringify(repo)}, and a blank repository closes a ticket in whatever repository gh defaults to`);
+  assert(typeof tracker.repo === "string" && tracker.repo.length > 0, `closeCurrent closes #${ticket?.number} in ${JSON.stringify(tracker.repo)}, and a blank repository closes a ticket in whatever repository gh defaults to`);
   if (!ticket || ticket.state !== "OPEN") return "kept";
-  if (opts.dryRun) { console.log(`dependency-check: would close the ${row.name} ticket — it reads current`); return "kept"; }
-  return write(opts, root, ["issue", "close", "-R", repo, String(ticket.number), "--reason", "completed", "--comment", `Closed by the dependency check: \`${row.name}\` reads current at \`${read.version}\`.`]) ? "closed" : "refused";
+  if (tracker.opts.dryRun) { console.log(`dependency-check: would close the ${row.name} ticket — it reads current`); return "kept"; }
+  const { opts, root, repo } = tracker;
+  return write(tracker, ["issue", "close", "-R", repo, String(ticket.number), "--reason", "completed", "--comment", `Closed by the dependency check: \`${row.name}\` reads current at \`${read.version}\`.`]) ? "closed" : "refused";
 }
 
 export function labelFor(row, surface) {
@@ -73,35 +82,40 @@ export function labelFor(row, surface) {
   return row.pinPath && paths.size > 0 && !paths.has(row.pinPath) ? AGENT_LABEL : HUMAN_LABEL;
 }
 
-function syncNewTicket(opts, root, repo, row, read, body) {
+function syncNewTicket(tracker, row, reading) {
+  const { read, verdict } = reading;
+  const body = bodyOf(row, verdict, read);
   assert(typeof body === "string" && body.length > 0, `syncNewTicket files the ${row.name} ticket with ${JSON.stringify(body.slice(0, 40))} as its body, and a blank body files a ticket that says nothing`);
   assert(typeof read.version === "string" && read.version.length > 0, `syncNewTicket announces ${read.version} as the newest ${row.name}, and a blank version leaves the dry run naming no release`);
   const label = labelFor(row, SURFACE);
-  if (opts.dryRun) { console.log(`dependency-check: would file a ${label} ticket for ${row.name} — pinned ${row.pin}, latest ${read.version}`); return "kept"; }
-  return write(opts, root, ["issue", "create", "-R", repo, "--title", `A pinned dependency is behind: ${row.name}`, "--label", label, "--body", body]) ? "filed" : "refused";
+  if (tracker.opts.dryRun) { console.log(`dependency-check: would file a ${label} ticket for ${row.name} — pinned ${row.pin}, latest ${read.version}`); return "kept"; }
+  const { root, repo } = tracker;
+  return write(tracker, ["issue", "create", "-R", repo, "--title", `A pinned dependency is behind: ${row.name}`, "--label", label, "--body", body]) ? "filed" : "refused";
 }
 
-function syncReopenedTicket(opts, root, repo, row, ticket) {
+function syncReopenedTicket(tracker, row, ticket) {
   assert(typeof ticket === "object" && ticket !== null, `syncReopenedTicket reopens the ticket standingTickets found for ${row.name}, and syncTicket calls it only for one whose state is CLOSED`);
   assert(String(ticket.number).length > 0, `syncReopenedTicket reopens ${JSON.stringify(ticket.number)}, and a ticket without a number reopens nothing`);
-  if (opts.dryRun) { console.log(`dependency-check: would reopen the ${row.name} ticket — the pin is behind again`); return "kept"; }
-  return write(opts, root, ["issue", "reopen", "-R", repo, String(ticket.number)]) ? "reopened" : "refused";
+  if (tracker.opts.dryRun) { console.log(`dependency-check: would reopen the ${row.name} ticket — the pin is behind again`); return "kept"; }
+  return write(tracker, ["issue", "reopen", "-R", tracker.repo, String(ticket.number)]) ? "reopened" : "refused";
 }
 
-function syncUpdatedTicket(opts, root, repo, row, read, body, ticket) {
+function syncUpdatedTicket(tracker, row, reading, ticket) {
+  const { read, verdict } = reading;
+  const body = bodyOf(row, verdict, read);
   assert(typeof read.version === "string" && read.version.length > 0, `syncUpdatedTicket leaves the ticket alone once its body already carries ${JSON.stringify(read.version)}, and a blank version is carried by every body, so no update would ever happen`);
   assert(typeof body === "string" && body.length > 0, `syncUpdatedTicket edits #${ticket?.number} to the body for ${row.name}, and a blank body empties a ticket the tracker still carries`);
   if (String(ticket.body ?? "").includes(read.version)) return "kept";
-  if (opts.dryRun) { console.log(`dependency-check: would update the ${row.name} ticket to ${read.version}`); return "kept"; }
-  return write(opts, root, ["issue", "edit", String(ticket.number), "-R", repo, "--body", body]) ? "updated" : "refused";
+  if (tracker.opts.dryRun) { console.log(`dependency-check: would update the ${row.name} ticket to ${read.version}`); return "kept"; }
+  return write(tracker, ["issue", "edit", String(ticket.number), "-R", tracker.repo, "--body", body]) ? "updated" : "refused";
 }
 
-export function syncTicket(opts, root, repo, row, verdict, read, ticket) {
+export function syncTicket(tracker, row, reading, ticket) {
+  const { verdict, read } = reading;
   assert(typeof verdict.state === "string" && verdict.state.length > 0, `syncTicket branches on the reading it was given for ${row.name} (${JSON.stringify(verdict)}), and an empty state is neither current nor behind, so the ticket would be rewritten as behind`);
   assert(ticket === null || ticket === undefined || typeof ticket === "object", `syncTicket files a ticket when none stands for ${row.name} and updates the one that does; ${JSON.stringify(ticket)} is neither`);
-  if (verdict.state === "current") return closeCurrent(opts, root, repo, row, read, ticket);
-  const body = bodyOf(row, verdict, read);
-  if (!ticket) return syncNewTicket(opts, root, repo, row, read, body);
-  if (ticket.state === "CLOSED" && syncReopenedTicket(opts, root, repo, row, ticket) === "refused") return "refused";
-  return syncUpdatedTicket(opts, root, repo, row, read, body, ticket);
+  if (verdict.state === "current") return closeCurrent(tracker, row, read, ticket);
+  if (!ticket) return syncNewTicket(tracker, row, reading);
+  if (ticket.state === "CLOSED" && syncReopenedTicket(tracker, row, ticket) === "refused") return "refused";
+  return syncUpdatedTicket(tracker, row, reading, ticket);
 }

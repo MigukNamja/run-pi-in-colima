@@ -51,7 +51,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { json, run } from "./dependency-io.mjs";
 import { allows, compareVersions, parseVersion } from "./semver.mjs";
-import { standingTickets, syncTicket } from "./dependency-tickets.mjs";
+import { openTracker, standingTickets, syncTicket } from "./dependency-tickets.mjs";
 
 const TOOL_FIELDS = 10;
 const TOOLS_LIST = "vito/cezar/lib/tools.list";
@@ -246,6 +246,7 @@ export function checkDependencies({ root, opts, now = Date.now(), env = process.
 function judgeAll({ root, opts, now, env }) {
   assert(Number.isFinite(now), `judgeAll stamps every verdict with the clock ${JSON.stringify(now)}, the moment the run started; a non-timestamp clock would hold stale rows outside the soak window on a date nobody chose`);
   const rows = manifest({ root });
+  const tracker = openTracker(opts, root, opts.repo);
   const tickets = standingTickets(opts, root, opts.repo);
   assert(tickets === null || tickets instanceof Map, `judgeAll files every stale row against the standing tickets it was handed as ${typeof tickets}; a ticket set that is not a map would file a duplicate for a dependency that already carries one`);
   const blind = tickets === null;
@@ -258,7 +259,7 @@ function judgeAll({ root, opts, now, env }) {
     reportRow(row, verdict, read, opts);
     if (verdict.state === "unreadable") refused = true;
     if (SKIP_SYNC.includes(verdict.state) || blind) continue;
-    if (syncTicket(opts, root, opts.repo, row, verdict, read, tickets.get(row.name)) === "refused") refused = true;
+    if (syncTicket(tracker, row, { verdict, read }, tickets.get(row.name)) === "refused") refused = true;
   }
   console.log(`dependency-check: ${rows.length} row(s) — ${tally.current} current, ${tally.stale} stale, ${tally.held} in soak, ${tally.unchecked} declared uncheckable, ${tally.unreadable} unreadable${opts.dryRun ? " — dry run, no tracker writes" : ""}`);
   return refused ? 1 : 0;
