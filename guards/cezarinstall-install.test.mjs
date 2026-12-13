@@ -94,6 +94,7 @@ test("image-install fetches gitleaks sha256-checked and a bad digest installs no
   rmSync(join(fx.bin, "gitleaks"));
   rmSync(join(fx.bin, "repowise"));
   stub(fx.bin, "curl", 'while [ "$#" -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done; echo not-a-tarball > "$out"');
+  stub(fx.bin, "uname", 'case "$1" in -s) echo Linux ;; -m) echo x86_64 ;; *) echo "Linux x86_64" ;; esac');
   const r = imageRun(fx);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /gitleaks download or sha256 check failed/);
