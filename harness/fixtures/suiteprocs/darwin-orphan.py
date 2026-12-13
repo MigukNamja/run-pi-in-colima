@@ -19,12 +19,16 @@ fails = []
 
 
 def tally(label, ok, detail=""):
+    assert isinstance(label, str) and label != "", f"a tally with no label would print a bare ok or FAIL and append nothing to the failure list, so a failing run would name no check"
+    assert isinstance(ok, bool), f"tally was told {ok!r} passed; a truthy non-bool prints ok for a check that did not pass, and this fixture exits 0 on a green run"
     print(f"  [{'ok' if ok else 'FAIL'}] {label}{(' -> ' + str(detail)) if detail else ''}")
     if not ok:
         fails.append(label)
 
 
 def row(pid, ppid, cmd, started=None):
+    assert isinstance(pid, int) and pid > 0, f"a ps row for pid {pid!r} cannot be parsed back; suiteprocs reads the first field as the pid and matches rows on it"
+    assert cmd.strip() != "", f"the row for pid {pid} carries no command; environ_owner reads the command's arguments for the supervisor key"
     stamp = time.strftime(m.PS_START_FMT, time.localtime(started)) if started else time.strftime(m.PS_START_FMT)
     return f"{pid} {ppid} S   {stamp} {cmd}"
 
@@ -32,22 +36,32 @@ def row(pid, ppid, cmd, started=None):
 def setrow(pid, ppid, cmd):
     line = row(pid, ppid, cmd)
     wanted = str(pid)
+    assert line.startswith(f"{wanted} "), f"row() built {line!r} for pid {pid}; setrow matches entries on their first field, so a row not starting with the pid is never found and setrow appends a duplicate instead of replacing it"
     for i, entry in enumerate(table):
         if entry.split(" ", 1)[0] == wanted:
             table[i] = line
-            return
-    table.append(line)
+            break
+    else:
+        table.append(line)
+    assert len({entry.split(" ", 1)[0] for entry in table}) == len(table), f"setrow left pid {wanted} in the table more than once; suiteprocs reads the first row it matches and ignores the rest, so a stale duplicate would shadow the row just written and the check would judge a process that is no longer there"
 
 
 def droprow(pid):
     wanted = str(pid)
+    before = len(table)
     table[:] = [entry for entry in table if entry.split(" ", 1)[0] != wanted]
+    assert all(entry.split(" ", 1)[0] != wanted for entry in table), f"droprow left pid {wanted} in a {before}-row table; the next snapshot would still see it and the orphan check would judge a process meant to be gone"
+    assert isinstance(pid, int) and pid > 0, f"droprow keyed the table on {pid!r}; a non-pid key removes nothing and the caller believes the process was dropped"
 
 
 def group_line(argv):
+    assert "-p" in argv, f"group_line was asked for the group of a call naming no pid: {argv}"
     pids = [int(p) for p in argv[argv.index("-p") + 1].split(",")]
+    assert all(isinstance(p, int) and p > 0 for p in pids), f"the group call asked for pid(s) {pids}; suiteprocs looks each up in this answer and a non-pid finds no group, dropping an orphan it should have attributed"
     live = {int(line.split(" ", 1)[0]) for line in table if line.split(" ", 1)[0].isdigit()}
-    return "\n".join(f"{pid} {groups.get(pid, 0)}" for pid in pids if pid in live)
+    answer = "\n".join(f"{pid} {groups.get(pid, 0)}" for pid in pids if pid in live)
+    assert all(int(line.split(" ")[0]) in live for line in answer.splitlines()), f"group_line answered a pid the table does not carry; a pid suiteprocs cannot match to a live row is read as having no group"
+    return answer
 
 
 def fake_run(argv, **kw):
