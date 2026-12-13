@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT, HOOK, BASH, FIXTURE_MANIFEST, withRepo, pushEnv, push } from "./pushgate-fixtures.mjs";
+import { classSteps, pushList } from "./steplist.mjs";
 test("#644: a missing node blocks as a FAIL naming the install line — a did-not-run gate outcome is a failure", () => {
   withRepo((repo) => {
     repo.commit("a change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
@@ -42,11 +43,12 @@ test("#644: a missing declared dependency blocks with the hint and the one-time 
   }, { manifest });
 });
 
-test("#644, #653, #657: package.json's gate script, the hook's re-run line and GATE_STEPS agree on the eleven-step push command", () => {
+test("#644, #653, #657: the hook's re-run line and package.json's gate script follow the registry's push class", () => {
   const src = readFileSync(HOOK, "utf8");
-  const steps = src.match(/GATE_STEPS=\(([^)]*)\)/)[1].trim().split(/\s+/);
-  assert.deepEqual(steps, ["comments", "secrets", "assertions", "docscope", "zanityledger", "agentsbudget", "ccn", "filelength", "zanity", "depgraph", "complexity", "suite", "soft"], "the hook's step list is the eleven-step push command");
+  const steps = classSteps("push");
+  assert.ok(steps.length > 0, "the registry must class some steps as push");
   assert.ok(!steps.includes("deps"), "deps stays out of the push gate: provisioning is a one-time act, not a per-push gate");
+  assert.match(src, /--list --class push/, "the hook reads the push class from the registry instead of restating it");
   const gate = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).scripts.gate;
   const flags = (s) => s.match(/--only [a-z]+/g) ?? [];
   assert.deepEqual(flags(gate).map((f) => f.slice("--only ".length)), steps, "npm run gate is the push gate's exact command");
@@ -82,7 +84,7 @@ test("#416: a banned comment on a pushed commit blocks the push and names the fi
     const r = push(repo);
     assert.equal(r.status, 1, r.out);
     assert.match(r.out, /FAIL comments/);
-    assert.match(r.out, /pre-push: push blocked — one of: comments secrets assertions docscope zanityledger agentsbudget ccn filelength zanity depgraph complexity suite soft refused these commits/);
+    assert.ok(r.out.includes(`pre-push: push blocked — one of: ${pushList()} refused these commits`));
     assert.match(r.out, /npm run verify -- --strict --only comments/, "the human is handed the same command the hook ran");
   });
 });

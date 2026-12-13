@@ -25,10 +25,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { maskJs, extractBlocks, assertBalanced, hasAssertionToken, helperAsserts, helperCallsIn, parseHunks, blockInScope, UnparsableError } from "../../../.github/scripts/assertions-gate.mjs";
 import { cpTree } from "../../../harness/lib/cptree.mjs";
+import { rows, steps } from "./steplist.mjs";
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 const GATE = join(ROOT, ".github", "scripts", "assertions-gate.mjs");
-const VERIFY = join(ROOT, ".github", "scripts", "verify-local.sh");
-const HOOK = join(ROOT, ".githooks", "pre-push");
 const normText = (s) => s.replace(/\s+/g, " ").trim();
 const sha256Hex = (s) => createHash("sha256").update(s, "utf8").digest("hex");
 
@@ -386,16 +385,16 @@ test("#648: the CLI's exit contract — 2 for usage and an unresolvable base, ne
   });
 });
 
-test("#648: the wiring — the mirror's step list, dispatch arm, hint and the push gate's step list carry the floor", () => {
-  const verify = readFileSync(VERIFY, "utf8");
+test("#648: the registry carries the floor as a push step, and the step and hint it names are real", () => {
   const step = readFileSync(join(ROOT, ".github", "scripts", "verifylocallib", "steps.sh"), "utf8");
-  const hints = readFileSync(join(ROOT, ".github", "scripts", "verifylocallib", "hints.sh"), "utf8");
-  assert.match(verify, /STEPS=\(deps comments secrets assertions docscope zanityledger agentsbudget health ccn filelength zanity prefixgroup depgraph reachability complexity suite soft\)/, "the step sits with the other static analyzers, after secrets");
-  assert.match(verify, /assertions\) step_assertions ;;/, "the dispatch arm exists");
+  const row = rows().find((candidate) => candidate.name === "assertions");
+  assert.ok(row, "the registry must carry an assertions step");
+  assert.equal(row.klass, "push", "the push gate runs the floor");
+  assert.equal(row.func, "step_assertions", "the row routes to the step that runs the scanner");
+  assert.match(row.hint, /install node/, "the row's hint names the missing tool");
   assert.match(step, /step_assertions\(\) \{\n  command -v node >\/dev\/null 2>&1 \|\| return 3\n  node \.github\/scripts\/assertions-gate\.mjs --base "\$BASE"\n\}/, "the step runs the scanner over the pinned base; a missing node is a loud skip the --strict hinge turns into a FAIL");
-  assert.match(hints, /assertions\) printf '%s\\n' "install node \(the assertion floor's runtime\)"/, "the hint names the missing tool");
-  const hook = readFileSync(HOOK, "utf8");
-  assert.match(hook, /GATE_STEPS=\(comments secrets assertions docscope zanityledger agentsbudget ccn filelength zanity depgraph complexity suite soft\)/, "the push gate runs the floor after secrets");
+  const names = steps();
+  assert.ok(names.indexOf("assertions") > names.indexOf("secrets"), "the step sits with the other static analyzers, after secrets");
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   assert.match(pkg.scripts.gate, /--only assertions/, "npm run gate is the push gate's command");
 });

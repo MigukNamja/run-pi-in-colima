@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { REPO, ceilings, fixture, run, scanJson } from "./helpers.mjs";
+import { rows } from "../../../.github/scripts/test/steplist.mjs";
 
 test("the gate vocabulary: --ccn/--lines move the ceiling, and --fail refuses only when asked (#626 wires it)", () => {
   const report = run([fixture("else-if-chain")]);
@@ -66,24 +67,20 @@ test("the shipped tree parses: every tracked first-party source is scanned and #
   );
 });
 
-test("#653: the wiring — the mirror's step, the hook's step list, npm run gate and the gates row all carry the census", () => {
-  const verify = readFileSync(resolve(REPO, ".github", "scripts", "verify-local.sh"), "utf8");
+test("#653: the registry carries the census as a push step, and the step and hint it names are real", () => {
   const step = readFileSync(resolve(REPO, ".github", "scripts", "verifylocallib", "steps.sh"), "utf8");
-  const hints = readFileSync(resolve(REPO, ".github", "scripts", "verifylocallib", "hints.sh"), "utf8");
-  assert.match(
-    verify,
-    /STEPS=\(deps comments secrets assertions docscope zanityledger agentsbudget health ccn filelength zanity prefixgroup depgraph reachability complexity suite soft\)/,
-    "the census sits with the other whole-tree shape steps, after the ratchet",
-  );
-  assert.match(verify, /ccn\) step_ccn ;;/, "the dispatch arm exists");
+  const row = rows().find((candidate) => candidate.name === "ccn");
+  assert.ok(row, "the registry must carry a ccn step");
+  assert.equal(row.klass, "push", "the push gate runs the census");
+  assert.equal(row.func, "step_ccn", "the row routes to the step that runs the census");
+  assert.match(row.hint, /install python3/, "the row's hint names the missing interpreter");
   assert.match(
     step,
     /python3 scanners\/src\/ccnscan\.py \. --fail/,
     "the step scans the whole tree and refuses with --fail — no diff scope, and no npm wrapper to swallow the flag",
   );
-  assert.match(hints, /ccn\) printf '%s\\n' "install python3 \(the census is python3 and its standard library only\)"/, "the hint names the missing interpreter");
-  const hook = readFileSync(resolve(REPO, ".githooks", "pre-push"), "utf8");
-  assert.match(hook, /GATE_STEPS=\(comments secrets assertions docscope zanityledger agentsbudget ccn filelength zanity depgraph complexity suite soft\)/, "the push gate runs the census for every committer");
+  const names = rows().map((candidate) => candidate.name);
+  assert.ok(names.indexOf("ccn") > names.indexOf("zanityledger"), "the census sits with the other whole-tree shape steps, after the ratchet");
   const pkg = JSON.parse(readFileSync(resolve(REPO, "package.json"), "utf8"));
   assert.match(pkg.scripts.gate, /--only ccn/, "npm run gate is the push gate's command");
   const gates = readFileSync(resolve(REPO, "docs", "architecture", "gates.md"), "utf8");

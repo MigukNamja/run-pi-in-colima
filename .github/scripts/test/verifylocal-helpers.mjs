@@ -12,10 +12,11 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, w
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cpTree } from "../../../harness/lib/cptree.mjs";
+import { steps } from "./steplist.mjs";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 const SCRIPT = join(ROOT, ".github", "scripts", "verify-local.sh");
-const STEPS = ["deps", "comments", "secrets", "assertions", "docscope", "zanityledger", "agentsbudget", "health", "ccn", "filelength", "zanity", "prefixgroup", "depgraph", "reachability", "complexity", "suite", "soft"];
+const STEPS = steps();
 const BASH = spawnSync("bash", ["-c", "command -v bash"], { encoding: "utf8" }).stdout.trim();
 
 function run(args, opts = {}) {

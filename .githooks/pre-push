@@ -20,7 +20,7 @@
 
 set -u
 
-GATE_STEPS=(comments secrets assertions padding docscope zanityledger agentsbudget ccn filelength zanity depgraph complexity suite soft)
+PUSH_FLOOR="comments secrets suite"
 
 skip() {
   echo "pre-push: skipped — $1" >&2
@@ -93,6 +93,18 @@ export VERIFY_SOFT_FILE="$SOFT_FILE"
 
 VERIFY=".github/scripts/verify-local.sh"
 [ -f "$VERIFY" ] || block "$VERIFY is missing, so the push gate cannot run."
+
+gate_list="$(bash "$VERIFY" --list --class push 2>/dev/null)" || block "the step registry did not answer, so the push gate cannot know what to run."
+GATE_STEPS=()
+while IFS= read -r gate_step; do
+  [ -n "$gate_step" ] && GATE_STEPS+=("$gate_step")
+done <<< "$gate_list"
+[ "${#GATE_STEPS[@]}" -gt 0 ] || block "the step registry names no push step, so the push gate would run nothing."
+for floor_step in $PUSH_FLOOR; do
+  gate_floor=0
+  for gate_step in "${GATE_STEPS[@]}"; do [ "$gate_step" = "$floor_step" ] && gate_floor=1; done
+  [ "$gate_floor" -eq 1 ] || block "the step registry no longer classes $floor_step as a push step, so the push gate would drop it."
+done
 
 MERGE_BASE="$(git merge-base "$BASE" HEAD 2>/dev/null)" || MERGE_BASE=""
 

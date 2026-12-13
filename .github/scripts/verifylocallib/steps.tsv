@@ -1,0 +1,18 @@
+deps	mirror	step_deps	@deps_hint
+comments	push	step_comments	the step's tool is missing
+secrets	push	step_secrets	install gitleaks: a checksummed release from https://github.com/gitleaks/gitleaks/releases (or brew install gitleaks)
+assertions	push	step_assertions	install node (the assertion and padding gates' runtime)
+padding	push	step_padding	install node (the assertion and padding gates' runtime)
+docscope	push	step_docscope	install node (the inventory gate's runtime)
+zanityledger	push	step_zanityledger	the step's tool is missing
+agentsbudget	push	step_agentsbudget	install node (the AGENTS.md budget gate's runtime)
+health	merge	step_health	@hint_repowise
+ccn	push	step_ccn	install python3 (the census is python3 and its standard library only)
+filelength	push	step_filelength	install python3 (the file census is python3 and its standard library only)
+zanity	push	step_zanity	@hint_zanity
+prefixgroup	mirror	step_prefixgroup	install python3 (the prefix scan is python3 and its standard library only)
+depgraph	push	step_depgraph	node_modules/.bin/depcruise is absent: this worktree was meant to be provisioned by bin/lib/worktreeprovision.sh, run it; install only when this ticket changes package-lock.json (the cycle gate never fetches)
+reachability	merge	step_reachability	@hint_repowise
+complexity	push	step_complexity	INFRA ERROR in the echelon gate — no merge-base for VERIFY_BASE; fetch the base ref (an environment fault: it spends no iteration)
+suite	push	step_suite	install node (the suite's runtime) and bash 4.2+: brew install bash (macOS ships 3.2 at /bin/bash; the tracer needs BASH_XTRACEFD); a domain's own toolchain is named on its SKIP line
+soft	push	step_soft	the step's tool is missing

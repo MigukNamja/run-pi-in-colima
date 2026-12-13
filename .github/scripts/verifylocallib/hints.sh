@@ -15,27 +15,21 @@ repowise_hint() {
   fi
 }
 
-hint_extra() {
-  case "$1" in
-    depgraph) printf '%s\n' "node_modules/.bin/depcruise is absent: this worktree was meant to be provisioned by bin/lib/worktreeprovision.sh, run it; install only when this ticket changes package-lock.json (the cycle gate never fetches)" ;;
-    complexity) printf '%s\n' "INFRA ERROR in the echelon gate — no merge-base for VERIFY_BASE; fetch the base ref (an environment fault: it spends no iteration)" ;;
-    agentsbudget) printf '%s\n' "install node (the AGENTS.md budget gate's runtime)" ;;
-    docscope) printf '%s\n' "install node (the inventory gate's runtime)" ;;
-    prefixgroup) printf '%s\n' "install python3 (the prefix scan is python3 and its standard library only)" ;;
-    *) printf '%s\n' "the step's tool is missing" ;;
-  esac
+hint_repowise() {
+  printf '%s\n' "install repowise: $(repowise_hint) (the arm64 parser.h + CPATH recipe is in docs/architecture/gates.md)"
+}
+
+hint_zanity() {
+  printf '%s\n' "install zanity $(zanity_pinned): the release asset benomahony/zanity v$(zanity_pinned) (zanity-macos-aarch64 on a Mac), checksummed, onto PATH"
 }
 
 hint_for() {
-  case "$1" in
-    deps) deps_hint ;;
-    secrets) printf '%s\n' "install gitleaks: a checksummed release from https://github.com/gitleaks/gitleaks/releases (or brew install gitleaks)" ;;
-    assertions|padding) printf '%s\n' "install node (the assertion and padding gates' runtime)" ;;
-    health|reachability) printf '%s\n' "install repowise: $(repowise_hint) (the arm64 parser.h + CPATH recipe is in docs/architecture/gates.md)" ;;
-    ccn) printf '%s\n' "install python3 (the census is python3 and its standard library only)" ;;
-    filelength) printf '%s\n' "install python3 (the file census is python3 and its standard library only)" ;;
-    zanity) printf '%s\n' "install zanity $(zanity_pinned): the release asset benomahony/zanity v$(zanity_pinned) (zanity-macos-aarch64 on a Mac), checksummed, onto PATH" ;;
-    suite) printf '%s\n' "install node (the suite's runtime) and bash 4.2+: brew install bash (macOS ships 3.2 at /bin/bash; the tracer needs BASH_XTRACEFD); a domain's own toolchain is named on its SKIP line" ;;
-    *) hint_extra "$1" ;;
+  local hint="${STEP_HINT[$1]:-}"
+  case "$hint" in
+    @*)
+      local emitter="${hint#@}"
+      if declare -F "$emitter" >/dev/null 2>&1; then "$emitter"; else printf '%s\n' "the step's tool is missing"; fi
+      ;;
+    *) printf '%s\n' "$hint" ;;
   esac
 }
