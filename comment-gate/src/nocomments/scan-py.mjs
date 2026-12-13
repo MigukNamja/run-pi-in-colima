@@ -43,18 +43,31 @@ export function scanPyBatch(texts) {
     maxBuffer: 256 * 1024 * 1024,
   });
   if (r.error) {
-    if (r.error.code === "ENOBUFS") throw new Error("the python3 probe answered past the maxBuffer scanPyBatch reads, so its answers were dropped; raise maxBuffer to read more");
-    const remedy = r.error.code === "ENOENT" ? "; install python3 and put it on PATH" : "";
-    throw new Error(`the python3 probe never answered, so no source was tokenized: ${r.error.message}${remedy}`);
-  }
-  if (r.status === null) throw new Error(`the python3 probe was killed by signal ${r.signal}, so no source was tokenized`);
-  if (r.status !== 0) throw new Error(`python3 tokenize failed: ${r.stderr?.toString().trim() || `python3 exited ${r.status} with nothing on stderr`}`);
+    if (r.error.code === "ENOBUFS" || !cleanAnswer(r)) throw probeFailure(r);
+  } else if (r.status === null) throw new Error(`the python3 probe was killed by signal ${r.signal}, so no source was tokenized`);
+  else if (r.status !== 0) throw new Error(`python3 tokenize failed: ${r.stderr?.toString().trim() || `python3 exited ${r.status} with nothing on stderr`}`);
   const parsed = JSON.parse(r.stdout.toString("utf8"));
   if (!Array.isArray(parsed) || parsed.length !== texts.length) {
     const answered = Array.isArray(parsed) ? parsed.length : typeof parsed;
     throw new Error(`the python3 probe answered ${answered} for the ${texts.length} sources asked for; the probe program and this caller have to agree on one answer per source`);
   }
   return texts.map((text, i) => pyBatchResult(text, parsed[i]));
+}
+
+function cleanAnswer(r) {
+  if (r.status !== 0) return false;
+  try {
+    JSON.parse(r.stdout?.toString("utf8"));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function probeFailure(r) {
+  if (r.error.code === "ENOBUFS") return new Error("the python3 probe answered past the maxBuffer scanPyBatch reads, so its answers were dropped; raise maxBuffer to read more");
+  const remedy = r.error.code === "ENOENT" ? "; install python3 and put it on PATH" : "";
+  return new Error(`the python3 probe never answered, so no source was tokenized: ${r.error.message}${remedy}`);
 }
 
 function pyBatchResult(text, res) {
