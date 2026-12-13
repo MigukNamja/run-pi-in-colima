@@ -3,7 +3,7 @@ import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const CHECKED = /\.(mjs|cjs|js|ts|mts|sh|py|json)$/;
-const SKIP = /^(\.scratch|tmp|node_modules|\.sandcastle|\.ai)\//;
+const SKIP = /^(\.scratch|tmp|node_modules|\.sandcastle|\.ai|\.node_modules\.provision\.[^/]+)\//;
 
 function digest(path: string): string | undefined {
 	try {

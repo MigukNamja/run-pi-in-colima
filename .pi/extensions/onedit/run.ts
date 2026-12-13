@@ -1,11 +1,12 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { CHECKS, type Check, type Exec } from "./checks.ts";
 import { Seen } from "./changed.ts";
+import { NOTE_CAP, noteText } from "./note.ts";
 
 const WATCHED = new Set(["edit", "write", "bash"]);
 export const BOUND_MS = 8000;
 
-export type Options = { checks?: Check[]; boundMs?: number };
+export type Options = { checks?: Check[]; boundMs?: number; noteCap?: number };
 
 function within(work: Promise<string[]>, ms: number): Promise<string[] | undefined> {
 	let timer: ReturnType<typeof setTimeout>;
@@ -49,6 +50,7 @@ function findings(pi: ExtensionAPI, checks: Check[], boundMs: number) {
 export default function (pi: ExtensionAPI, options: Options = {}) {
 	const changed = changedFiles(pi, new Seen());
 	const find = findings(pi, options.checks ?? CHECKS, options.boundMs ?? BOUND_MS);
+	const noteCap = options.noteCap ?? NOTE_CAP;
 
 	pi.on("session_start", async (_e, ctx) => {
 		await changed(ctx.cwd).catch((error) => console.error(`onedit: seed failed: ${error}`));
@@ -60,8 +62,7 @@ export default function (pi: ExtensionAPI, options: Options = {}) {
 			const files = await changed(ctx.cwd, ctx.signal);
 			const found = files.length ? await find(ctx.cwd, files, ctx.signal) : "";
 			if (!found) return undefined;
-			const note = `\n\non-edit checks found problems in what you just changed; fix them now, the gate refuses them later:\n${found}`;
-			return { content: [...event.content, { type: "text", text: note }] };
+			return { content: [...event.content, { type: "text", text: noteText(ctx.cwd, found, noteCap) }] };
 		} catch (error) {
 			console.error(`onedit: ${error}`);
 			return undefined;
