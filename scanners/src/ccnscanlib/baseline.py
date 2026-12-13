@@ -18,13 +18,16 @@ FUNCTION_BASELINE_NAME = ".functionlength-baseline.json"
 
 
 def check_total(path, data):
+    assert isinstance(data, dict), f"check_total read the ratchet's total out of the {type(data).__name__} that json.loads() gave {path}, and a baseline holding a list or a bare number has no total to hold the scan against"
     total = data.get("total")
     if not isinstance(total, int) or isinstance(total, bool):
         die(f"{path}: the baseline's total must be an integer")
+    assert path, f"check_total judged the baseline at {path!r} and every refusal it makes names that path, so a blank one refuses a run without saying which file to fix"
     return total
 
 
 def baseline_entries(path, data):
+    assert isinstance(data, dict), f"baseline_entries read the {type(data).__name__} that json.loads() gave {path} as a baseline holding {{path: lines}} plus a total"
     entries = {}
     for name, lines in data.items():
         if name == "total":
@@ -32,6 +35,7 @@ def baseline_entries(path, data):
         if not isinstance(lines, int) or isinstance(lines, bool):
             die(f"{path}: the entry for {name} must be an integer line count")
         entries[name] = lines
+    assert "total" not in entries, f"the {len(entries)} entries of {path} keep the ratchet's total out, and a total carried as an entry is reported as a file that dropped and raises its own line count back"
     return entries
 
 
@@ -48,12 +52,18 @@ def load_baseline(path):
         die(f"{path}: the baseline is unparsable ({error})")
     if not isinstance(data, dict):
         die(f"{path}: the baseline must be a JSON object holding {{path: lines}} plus an integer total")
-    return {"total": check_total(path, data), "entries": baseline_entries(path, data)}
+    loaded = {"total": check_total(path, data), "entries": baseline_entries(path, data)}
+    assert {"total", "entries"} <= loaded.keys(), f"the baseline at {path} loaded as {sorted(loaded)}, and both ratchets read a total and the entries out of it, so a baseline missing either refuses the run instead of the file"
+    assert set(loaded["entries"]) == set(data) - {"total"}, f"the baseline at {path} loaded {len(loaded['entries'])} entries out of the {len(data)} keys the file holds minus its total, and an entry dropped on the way in reads as a file the ratchet no longer holds"
+    return loaded
 
 
 def write_baseline(baseline_path, total, entries):
+    assert isinstance(entries, dict), f"write_baseline was asked for the {len(entries)} entries of the ratchet at {baseline_path} as a {type(entries).__name__}, and it merges them over the total it writes, which needs one line count per path"
+    assert all(isinstance(count, int) and not isinstance(count, bool) for count in entries.values()), f"the ratchet at {baseline_path} would be written with a line count that is not a plain integer, and the next run reads it back and refuses the whole baseline"
     payload = {"total": total}
     payload.update(entries)
+    assert total == payload["total"] and len(payload) == len(entries) + 1, f"the ratchet written to {baseline_path} holds {len(payload)} keys for the {len(entries)} entries plus the total, and a key lost in the write reads as a dropped entry whose file is held to nothing"
     try:
         baseline_path.write_text(json.dumps(payload, indent=2) + "\n")
     except OSError as error:
@@ -61,29 +71,38 @@ def write_baseline(baseline_path, total, entries):
 
 
 def dropped_entries(previous, entries):
+    assert isinstance(previous, (dict, type(None))), f"dropped_entries read {type(previous).__name__} as the baseline before the rebaseline, and it is either the loaded baseline or the absence of one"
     old = previous["entries"] if previous else {}
-    return [name for name in old if name not in entries]
+    dropped = [name for name in old if name not in entries]
+    assert all(name not in entries for name in dropped), f"dropped_entries reported {[name for name in dropped if name in entries]} as gone while the {len(entries)} entries it compared against still hold them, and a file reported dropped is raised out of the ratchet"
+    return dropped
 
 
 def rebaseline_refusal(baseline_path, previous, total):
     if previous is None:
-        return (
+        text = (
             f"--rebaseline refuses: {baseline_path} is missing, so there is no prior total to hold this scan against — writing {total} "
             "would establish the ratchet from nothing, and deleting the baseline is not a way to raise it. "
             'If the baseline is genuinely new, or was lost and is being re-established deliberately: --rebaseline --reset --grew-because "<why>"'
         )
-    return (
-        f"--rebaseline refuses: the total would rise from {previous['total']} to {total} — the ratchet is shrink-only, and a rebaseline can only lower it. "
-        "A deliberate raise is explicit and explained: --rebaseline --reset "
-        '--grew-because "<what grew and why>" — it prints the growth it accepts'
-    )
+    else:
+        text = (
+            f"--rebaseline refuses: the total would rise from {previous['total']} to {total} — the ratchet is shrink-only, and a rebaseline can only lower it. "
+            "A deliberate raise is explicit and explained: --rebaseline --reset "
+            '--grew-because "<what grew and why>" — it prints the growth it accepts'
+        )
+    assert text.startswith("--rebaseline refuses"), f"the refusal for {baseline_path} reads {text[:40]!r} and does not open with the flag the run tells the human to pass next"
+    assert str(total) in text, f"the refusal for {baseline_path} reads {text!r} and never names the {total} it refuses, so a human cannot see what the scan would have raised the total to"
+    return text
 
 
 def rebaseline_reset_note(previous, entries, total, reason):
+    assert reason, f"the reset note prints the reason {reason!r} beside the total rising to {total}, and a blank reason is the reset hole the --grew-because pair exists to close"
     before = "(no baseline)" if previous is None else previous["total"]
     print(f"reset: the total rises from {before} to {total} — reason: {reason}")
     old = previous["entries"] if previous else {}
     grown = sorted(((entries[p] - old.get(p, 0), p) for p in entries if entries[p] > old.get(p, 0)), reverse=True)
+    assert len(grown) <= len(entries), f"the reset note for the ratchet lists {len(grown)} raised entries out of the {len(entries)} it holds, and a note that lists more than the scan found reports growth the run never measured"
     for delta, path in grown[:10]:
         print(f"  {path}: {old.get(path, 0)} → {entries[path]} (+{delta})")
     if len(grown) > 10:
@@ -91,6 +110,8 @@ def rebaseline_reset_note(previous, entries, total, reason):
 
 
 def accept_raise(baseline_path, previous, entries, total, args):
+    assert isinstance(total, int) and not isinstance(total, bool), f"accept_raise was asked to write the ratchet at {baseline_path} to a total of {total!r}, and a total that is not a plain integer is stored as one and compared as a line count from there on"
+    assert "total" not in entries, f"accept_raise hands {sorted(entries)} on to write_baseline, which merges them over the total it was given, and an entry named total overwrites the ratchet's total with one file's line count"
     if not args.reset:
         die(rebaseline_refusal(baseline_path, previous, total))
     reason = (args.grew_because or "").strip()
