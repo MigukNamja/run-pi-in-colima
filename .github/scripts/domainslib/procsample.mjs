@@ -15,12 +15,23 @@ export function parsePs(text) {
     if (!m) continue;
     const t = PS_TIME.exec(m[5]);
     if (!t) continue;
+    const pid = Number(m[1]);
+    const pgrp = Number(m[3]);
+    const ticks = Math.round((Number(t[1]) * 60 + Number(t[2])) * CLOCK_TICKS_PER_SEC);
+    assert(
+      Number.isInteger(pid) && Number.isInteger(pgrp),
+      `the ps row gave pid=${m[1]} and pgid=${m[3]}; the tree walk and the group match compare these two, and a NaN drops the process from every reading — a shard still working would then be reported as silent`,
+    );
+    assert(
+      Number.isFinite(ticks),
+      `the ps row gave ${ticks} CPU ticks for pid ${m[1]}; the watchdog adds them up and compares against the previous reading, and a NaN there reads as no progress forever`,
+    );
     procs.push({
-      pid: Number(m[1]),
+      pid,
       ppid: Number(m[2]),
-      pgrp: Number(m[3]),
+      pgrp,
       state: m[4],
-      ticks: Math.round((Number(t[1]) * 60 + Number(t[2])) * CLOCK_TICKS_PER_SEC),
+      ticks,
       cmd: m[6],
     });
   }
@@ -39,7 +50,16 @@ function darwinReadProcs() {
     return null;
   }
   if (run.status !== 0 || typeof run.stdout !== "string") return null;
-  return parsePs(run.stdout);
+  const procs = parsePs(run.stdout);
+  assert(
+    Array.isArray(procs),
+    `darwinReadProcs is the darwin half of readProcs(), whose callers hand the table straight to treeMembers and groupCpuTicks; a non-array would throw inside the watchdog's sample step instead of reporting`,
+  );
+  assert(
+    run.stdout.trim() === "" || procs.length > 0,
+    `/bin/ps exited 0 and printed ${run.stdout.length} bytes, but not one row parsed; an empty table is indistinguishable from "nothing is running", and a shard still working would be reported as silent — the column list or PS_ROW has drifted`,
+  );
+  return procs;
 }
 
 export function readProcs() {
