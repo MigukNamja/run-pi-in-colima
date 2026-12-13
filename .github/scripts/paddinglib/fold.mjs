@@ -121,7 +121,12 @@ export function fold(src, bindings) {
   assert(typeof src === "string", `fold is handed ${typeof src} as the text of an assertion condition, and tokenize reads characters off nothing`);
   const toks = tokenize(src);
   if (!toks || !toks.length) return null;
-  const st = { toks, i: 0, bindings: bindings || {} };
+  const given = bindings || {};
+  const st = { toks, i: 0, bindings: {} };
+  for (const name of Object.keys(given)) {
+    const value = given[name];
+    st.bindings[name] = value !== null && typeof value === "object" ? value : { k: "opaque" };
+  }
   const v = climb(st, 1);
   assert(typeof v === "object", `fold read all ${toks.length} tokens of "${src}" and ended on ${JSON.stringify(v)}; rules.mjs tests the .k of what comes back`);
   return st.i === toks.length ? v : null;

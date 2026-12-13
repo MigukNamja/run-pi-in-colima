@@ -109,7 +109,7 @@ export function outcome({ status, findings, timedOut, budgetSecs, answers, stder
   assert(typeof answers === "number", `outcome reads ${typeof answers} as the answers the store holds, and a partial run and a skipped one differ by exactly that count`);
   assert(typeof stderr === "string", `outcome reads the reason out of ${typeof stderr}, and the tail of what zanity printed is the only account of why the run stopped`);
   if (status === 0 && findings) return { state: STATE.measured, cause: "" };
-  const cause = stderr.trimEnd().split("\n").pop();
+  const cause = stderr.trim().split("\n").filter(Boolean).pop();
   if (timedOut) return { state: answers === 0 ? STATE.skipped : STATE.partial, cause: `the ${budgetSecs}s budget cut the run off${cause ? `: ${cause}` : ""}` };
   if (answers > 0) return { state: STATE.partial, cause: cause || `zanity exited ${status} partway and the store holds ${answers} answers` };
   return { state: STATE.skipped, cause: cause || `zanity exited ${status ?? "without running"} and nothing reached the store` };

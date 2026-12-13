@@ -59,7 +59,6 @@ export function readOptions(argv) {
     tracker: !argv.includes("--no-tracker"),
   };
   assert(out.scope.length >= 1, `readOptions took no path to scan, and a run with an empty scope would report a tree it never measured`);
-  assert(typeof out.storeDir === "string" && out.storeDir !== "", `readOptions took ${JSON.stringify(out.storeDir)} as --store-dir, and an empty one puts the measurement databases in the root of the tree`);
   return out;
 }
 
@@ -159,15 +158,15 @@ export function standingIssue(repo) {
   if (list.status !== 0) throw new Error(`the open-issue listing failed: ${(list.stderr || "").trim().split("\n").pop()}`);
   const open = JSON.parse(list.stdout);
   assert(Array.isArray(open), `gh answered the issue listing with ${typeof open}, and the standing report is looked up in it by title`);
+  assert(open.every((i) => Number.isInteger(i.number) && typeof i.title === "string"), `gh listed an open issue carrying ${JSON.stringify(open.find((i) => !Number.isInteger(i.number) || typeof i.title !== "string"))}, and the run matches on the title and comments by the number`);
   const number = open.find((i) => i.title === TITLE)?.number ?? 0;
-  assert(number > 0 || open.length < 200, `"${TITLE}" is not among the 200 most recent open issues, so this run would open a second standing report instead of commenting on the first`);
   return number;
 }
 
 export function publish(repo, body, { dryRun }) {
+  if (dryRun) return "dry run — the tracker was not touched";
   assert(typeof repo === "string" && repo !== "", `publish posts to ${JSON.stringify(repo)}, and gh would pick the repository of whatever directory it runs in`);
   assert(typeof body === "string" && body.trim() !== "", `publish was handed a body of ${JSON.stringify(body).slice(0, 40)}, and an empty one leaves the standing report with nothing in it`);
-  if (dryRun) return "dry run — the tracker was not touched";
   const number = standingIssue(repo);
   const [args, verb] = number ? [["issue", "comment", String(number), "--body", body], `commented on #${number}`] : [["issue", "create", "--title", TITLE, "--body", body], `opened "${TITLE}"`];
   const r = gh(repo, args);

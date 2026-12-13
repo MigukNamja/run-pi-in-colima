@@ -24,7 +24,6 @@ function parseArgs(argv) {
     console.error("stranded: --threshold must be a positive number of hours");
     process.exit(2);
   }
-  assert(opts.ref !== "" && opts.gh !== "", `parseArgs took ${JSON.stringify(opts.ref)} as the ref and ${JSON.stringify(opts.gh)} as the tracker command, and either one empty makes every write fail as a retry rather than a refusal`);
   return opts;
 }
 
@@ -132,7 +131,6 @@ function reportTicket({ root, opts, branch, tipSha, idleHours, tickets, why, tic
 
 function resolveRef(cwd, wanted) {
   assert(typeof cwd === "string" && cwd !== "", `resolveRef looks for ${JSON.stringify(wanted)} in ${JSON.stringify(cwd)}, and an empty cwd is this process's directory rather than the tree`);
-  assert(typeof wanted === "string" && wanted !== "", `resolveRef was asked for ${JSON.stringify(wanted)}, and an empty ref resolves to nothing, which would quietly fall back to main`);
   if (git(cwd, "rev-parse", "--verify", "--quiet", wanted) !== null) return wanted;
   return git(cwd, "rev-parse", "--verify", "--quiet", "main") !== null ? "main" : null;
 }
