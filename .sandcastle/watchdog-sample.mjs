@@ -26,7 +26,7 @@ function roleOf(p, agents, roots) {
   return roots.includes(p.pid) ? "container" : "descendant";
 }
 
-function processRow(p, prev, agents, roots, hz) {
+function processRow({ p, prev, agents, roots, hz }) {
   assert(Number.isFinite(hz) && hz > 0, `processRow turns ${JSON.stringify(p?.cpuTicks)} ticks into milliseconds by dividing by the clock rate ${JSON.stringify(hz)}, and a rate that is not positive would report a busy process as idle or as impossible`);
   assert(p === null || p === undefined || p.fdFiles === undefined || Array.isArray(p.fdFiles), `processRow carries ${JSON.stringify(p?.fdFiles)} through as the files the process held open, and fdRecords spreads every row's list into one set`);
   return {
@@ -83,7 +83,7 @@ export async function sampleTree({
   const tree = treeOf(second.processes, roots);
   const beforeByPid = new Map(first.processes.map((p) => [p.pid, p]));
   const nowMs = now();
-  const processRows = second.processes.filter((p) => tree.has(p.pid)).map((p) => processRow(p, beforeByPid.get(p.pid), agents, roots, hz));
+  const processRows = second.processes.filter((p) => tree.has(p.pid)).map((p) => processRow({ p, prev: beforeByPid.get(p.pid), agents, roots, hz }));
   const active = processRows.some((p) => (p.cpuMsDelta ?? 0) > 0 || (p.writeBytesDelta ?? 0) > 0);
   return {
     ok: true,
