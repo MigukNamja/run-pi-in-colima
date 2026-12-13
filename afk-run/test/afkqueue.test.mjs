@@ -7,7 +7,7 @@
  * escalation, budgets, prompts, outbox, retries, baseline, probe, landing
  * candidate) over the shared kit in afkqueue-helpers.mjs.
  */
-import { test } from "node:test";
+import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   pickNext, BRANCH, fixture, fakeGh,
@@ -50,30 +50,40 @@ test("#260 pick: an issue whose `#N:` subject already reached main is never re-p
 });
 
 
-test("#260 queue: a landed session closes its issue with the merge sha and drains; the summary line pins the vocabulary", async () => {
-  const h = fixture();
-  try {
-    const gh = fakeGh({ issues: [{ number: 260, title: "make close imply merged", body: "the body" }] });
-    const prompts = [];
+describe("#260 queue: a landed session closes its issue with the merge sha and drains; the summary line pins the vocabulary", () => {
+  let h, gh, prompts, ran;
+  before(async () => {
+    h = fixture();
+    gh = fakeGh({ issues: [{ number: 260, title: "make close imply merged", body: "the body" }] });
+    prompts = [];
     const run = fakeRun(h, [() => h.commitStaging("#260: the ticket work")], prompts);
-    const { r, out, err } = await runQ(h, { gh, run });
-    assert.equal(r.exitCode, 0, err);
-    assert.deepEqual(r.summary, { landed: 1, skipped: 0, absorbed: 0, failed: 0 });
-    assert.equal(r.stopReason, "no unblocked, untried ticket", "the second pick sees only the tried ticket");
-    assert.match(out, /AFK queue summary — landed 1 · skipped 0 · absorbed 0 · failed 0 · stop: no unblocked, untried ticket\n$/);
+    ran = await runQ(h, { gh, run });
+  });
+  after(() => h?.cleanup());
+
+  it("drains the queue and fast-forwards main", () => {
+    assert.equal(ran.r.exitCode, 0, ran.err);
+    assert.deepEqual(ran.r.summary, { landed: 1, skipped: 0, absorbed: 0, failed: 0 });
+    assert.equal(ran.r.stopReason, "no unblocked, untried ticket", "the second pick sees only the tried ticket");
     assert.equal(h.rev("main"), h.rev("HEAD"), "main fast-forwarded");
     assert.equal(h.rev(BRANCH), null, "the landed boundary deletes the staging branch");
+  });
+
+  it("pins the vocabulary on the summary line", () => {
+    assert.match(ran.out, /AFK queue summary — landed 1 · skipped 0 · absorbed 0 · failed 0 · stop: no unblocked, untried ticket\n$/);
+    const mainSha = h.rev("main");
+    assert.match(ran.out, new RegExp(`AFK✔ #260 closed on merge \\(${mainSha.slice(0, 7)}\\)`));
+  });
+
+  it("closes the landed issue with the merge evidence", () => {
     assert.deepEqual(gh.closes.map((c) => c.number), [260], "the launcher closed exactly the landed issue");
     const comment = gh.closes[0].comment;
     const mainSha = h.rev("main");
     assert.match(comment, new RegExp(`Landed on main in ${mainSha}`), "the comment carries the merge evidence");
     assert.match(comment, /#260: the ticket work/, "and the synced commit subjects");
     assert.match(comment, /the run itself never closes tickets/);
-    assert.match(out, new RegExp(`AFK✔ #260 closed on merge \\(${mainSha.slice(0, 7)}\\)`));
     assert.ok(!gh.calls.some((c) => c[0] === "issue" && c[1] === "close" && c[2] !== "260"));
-  } finally {
-    h.cleanup();
-  }
+  });
 });
 
 
