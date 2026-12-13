@@ -10,6 +10,7 @@ export { parseStat } from "./watchdogproc.mjs";
 
 const NUMBER_FLAGS = new Set(["--sample-ms", "--lookback-ms", "--hz"]);
 const FLAG_KEYS = { "--proc-root": "procRoot", "--worktree": "worktree", "--sample-ms": "sampleMs", "--lookback-ms": "lookbackMs", "--hz": "hz" };
+const KEBAB_FLAG_NAMES = new Map([["sampleMs", "--sample-ms"], ["lookbackMs", "--lookback-ms"], ["hz", "--hz"]]);
 
 function sleep(ms) {
   assert(Number.isSafeInteger(ms) && ms >= 0, `sleep waits ${ms}ms between the two reads of the process table, and a timer that is not a whole number of milliseconds leaves the sampler with a delta of nothing`);
@@ -115,7 +116,7 @@ function parseArgs(argv) {
   }
   for (const key of ["sampleMs", "lookbackMs", "hz"]) {
     const value = opts[key];
-    if (value !== undefined && !Number.isFinite(value)) throw new Error(`--${key.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)} needs a number`);
+    if (value !== undefined && !Number.isFinite(value)) throw new Error(`${KEBAB_FLAG_NAMES.get(key)} needs a number`);
   }
   return opts;
 }
