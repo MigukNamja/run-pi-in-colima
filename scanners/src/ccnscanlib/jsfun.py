@@ -29,16 +29,23 @@ def js_decisions(toks):
             out.append(1 if text in JS_DECISIONS_OP else 0)
         else:
             out.append(0)
+    assert len(out) == len(toks), f"the {len(toks)} tokens of the stream produced {len(out)} decision counts; prefix_sums indexes one count per token, so a short list makes every span past it read off the end"
+    assert all(count in (0, 1) for count in out), f"the stream carries a decision count of {next(count for count in out if count not in (0, 1))!r}, and a count above 1 charges one token as several decisions"
     return out
 
 
 def js_property_reference(toks, index, j):
+    assert toks[index][1] == "function", f"js_property_reference judged the token {toks[index][1]!r} at index {index} as a 'function' keyword; the property rule is what keeps obj.function(...) out of the census"
     if index > 0 and toks[index - 1][1] in JS_MEMBER_ACCESS:
-        return True
-    return j < len(toks) and toks[j][1] in JS_KEY_FOLLOWERS
+        reference = True
+    else:
+        reference = j < len(toks) and toks[j][1] in JS_KEY_FOLLOWERS
+    assert j <= len(toks), f"the token after the 'function' at index {index} was offered as cursor {j} of a {len(toks)}-token stream, past its end; the key rule reads toks[j] and an unbounded cursor reads the next file"
+    return reference
 
 
 def js_decl(path, toks, index, pairs):
+    assert toks[index][1] == "function", f"js_decl declared the token {toks[index][1]!r} at index {index} as a function; a declaration is only recognised on the 'function' keyword"
     j = index + 1
     if j < len(toks) and toks[j][1] == "*":
         j += 1
@@ -52,17 +59,23 @@ def js_decl(path, toks, index, pairs):
     if k < len(toks) and toks[k][1] == "{":
         if k not in pairs:
             die(f"{path}:{toks[k][2]}: the body of {name} never closes — refusing to guess")
+        assert index < pairs[k], f"the 'function' at {path}:{toks[index][2]} was measured over tokens {index}..{pairs[k]}, which runs backwards; record() would count its decisions over a span of less than one token"
         return (index, pairs[k], name)
     return None
 
 
 def js_decl_name(toks, index, j):
+    assert 0 <= index < len(toks), f"js_decl_name named the 'function' at token {index} of a stream that ends at {len(toks) - 1}; the placeholder it builds reads that token's line"
     if j < len(toks) and toks[j][0] == "word" and toks[j][1] not in JS_RESERVED:
-        return (toks[j][1], j + 1)
-    return (f"<function@{toks[index][2]}>", j)
+        found = (toks[j][1], j + 1)
+    else:
+        found = (f"<function@{toks[index][2]}>", j)
+    assert j <= found[1] <= len(toks), f"the declaration named at token {j} left its cursor at {found[1]}, which does not point at the parameter list js_decl matches next"
+    return found
 
 
 def js_method(path, toks, index, pairs):
+    assert toks[index][0] == "word", f"js_method read the token {toks[index][1]!r} of kind {toks[index][0]!r} at index {index} as a method name, and a method is only recognised on a word"
     if toks[index][1] in JS_RESERVED or index + 1 >= len(toks) or toks[index + 1][1] != "(":
         return None
     before = toks[index - 1][1] if index > 0 else ""
@@ -74,10 +87,12 @@ def js_method(path, toks, index, pairs):
     body = close + 1
     if body not in pairs:
         die(f"{path}:{toks[body][2]}: the body of {toks[index][1]} never closes — refusing to guess")
+    assert index < pairs[body], f"the method {toks[index][1]!r} at {path}:{toks[body][2]} spans tokens {index}..{pairs[body]}, which runs backwards; record() would count its decisions over a span of less than one token"
     return (index, pairs[body], toks[index][1])
 
 
 def js_functions(path, text):
+    assert isinstance(text, str), f"js_functions was handed {type(text).__name__} for {path}; the lexer reads the source character by character and a non-text source has no characters"
     toks = JsLexer(path, text).run()
     pairs = brace_map(path, toks)
     prefix = prefix_sums(js_decisions(toks))
@@ -103,4 +118,5 @@ def js_functions(path, text):
             continue
         seen.add((start, end))
         found.append(record(path, toks, prefix, start, end, name))
+    assert len(found) == len(seen), f"the {len(found)} function records built from {path} carry {len(seen)} distinct spans, so one span is counted twice and its decisions counted twice"
     return found
