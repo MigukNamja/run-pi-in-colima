@@ -33,8 +33,9 @@ export function probeRepairText(night) {
   assert(night.declaredRed?.steps === undefined || Array.isArray(night.declaredRed.steps), `probeRepairText names the steps the night declared red inside the report line, and the night recorded ${JSON.stringify(night.declaredRed?.steps)} as the steps it declared red, which is not a list of steps`);
   const r = night.probeRepair;
   if (!r) return "";
-  const declared = night.declaredRed
-    ? `; the repair did not turn the container green, so the night continued on a DECLARED RED container (steps: ${night.declaredRed.steps.join(", ") || "none"}${night.declaredRed.tests.length ? `, tests: ${night.declaredRed.tests.join(", ")}` : ""}) — every landing that adds a failure beyond that set was refused`
+  const declaredRed = night.declaredRed;
+  const declared = declaredRed
+    ? `; the repair did not turn the container green, so the night continued on a DECLARED RED container (steps: ${declaredRed.steps.join(", ") || "none"}${declaredRed.tests.length ? `, tests: ${declaredRed.tests.join(", ")}` : ""}) — every landing that adds a failure beyond that set was refused`
     : "";
   return ` — after a probe-red repair (first verdict ${r.firstVerdict}: ${r.firstFailure}; repair issue #${r.issueNumber}, the re-probe on the repaired tree is the verdict above${declared})`;
 }

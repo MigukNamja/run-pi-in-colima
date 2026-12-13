@@ -56,7 +56,8 @@ export function baselineFailing(last) {
   if (last.verdict === "green" || last.verdict === "unknown") return null;
   if (last.verdict !== "red-suite") return { step: last.step ?? null, domain: last.domain, install: last.install, actor: last.actor ?? "host" };
   const steps = last.steps ?? [];
-  const suitePassed = last.parsed?.census?.suite?.outcome === "pass";
+  const census = last.parsed?.census;
+  const suitePassed = census?.suite?.outcome === "pass";
   const label = failedLabel({ domain: last.domain, steps, suitePassed });
   return { step: last.step ?? null, steps, domain: last.domain, findings: last.parsed?.findings ?? {}, label, install: last.install, actor: last.actor ?? "host" };
 }

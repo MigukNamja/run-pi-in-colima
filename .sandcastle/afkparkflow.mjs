@@ -141,11 +141,12 @@ export async function earlyRefusalOutcome({ turn, state, summary, refusal, budge
 export function parkedContinue({ turn, state, summary, rec }) {
   assert(Number.isInteger(summary?.skipped), `parkedContinue tallies the strand as ${JSON.stringify(summary?.skipped)} skipped, and a counter that is not a number reads a park the night did not have`);
   assert(Number.isInteger(state.consecutiveParks) || state.consecutiveParks === undefined, `parkedContinue weighs ${JSON.stringify(state.consecutiveParks)} consecutive parks against ${MAX_CONSECUTIVE_PARKS}, and a count that is not a number never stops a night that keeps parking`);
-  turn.night.parkedTonight.push(rec.ticket);
+  const parkedTonight = turn.night.parkedTonight;
+  parkedTonight.push(rec.ticket);
   summary.skipped++;
   state.consecutiveParks = (state.consecutiveParks ?? 0) + 1;
   if (state.consecutiveParks < MAX_CONSECUTIVE_PARKS) return { next: "continue" };
-  const stopReason = `${MAX_CONSECUTIVE_PARKS} strands in a row were parked — something systemic is likely wrong, so the night stops here with ${turn.night.parkedTonight.map((n) => `#${n}`).join(", ")} parked and afk/staging clean`;
+  const stopReason = `${MAX_CONSECUTIVE_PARKS} strands in a row were parked — something systemic is likely wrong, so the night stops here with ${parkedTonight.map((n) => `#${n}`).join(", ")} parked and afk/staging clean`;
   turn.errOut.write(`AFK queue: ${stopReason}.\n`);
   return { next: "stop", stopReason, exitCode: 1 };
 }

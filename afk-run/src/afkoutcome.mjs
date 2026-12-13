@@ -58,7 +58,10 @@ async function cleanupRefusedOutcome({ action, mode, state, summary, syncArgs, e
   const refusal = { kind: refusalKind(cleanup), detail: cleanup.detail ?? cleanup.kind, rejected: detail, watchdog };
   state.lastRefusal = refusal;
   const base = mode === "ticket" ? strandBase(state, startTip) : startTip;
-  if (mode === "ticket") noteStrand(state, action.pick?.issue?.number, base, errOut);
+  if (mode === "ticket") {
+    const issue = action.pick?.issue;
+    noteStrand(state, issue?.number, base, errOut);
+  }
   const early = await earlyRefusalOutcome({ turn, state, summary, refusal, budgetSpent: !repairSessionsLeft(state.repairSessions), file: fileOrUpdateMergeBlockedBug });
   if (early) return early;
   const blame = refusalBlame({ root: syncArgs.repoRoot, startTip: base, refusal });

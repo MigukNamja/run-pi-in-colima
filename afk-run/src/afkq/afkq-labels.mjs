@@ -45,7 +45,8 @@ export function labelsNow({ labels, state }) {
 export async function sessionStartGate({ action, state, ghFn, errOut }) {
   assert(action && typeof action.mode === "string", `sessionStartGate asks the tracker before spending a session, and the action arrived as ${JSON.stringify(action)}`);
   if (action.mode !== "ticket") return false;
-  const ticket = action.pick.issue.number;
+  const { issue } = action.pick;
+  const ticket = issue.number;
   const check = await readyCheck({ gh: ghFn, ticket, errOut });
   if (check.ready) return false;
   assert(check.ready === false, `sessionStartGate is skipping #${ticket} as no longer ready-for-agent, and the check it just read called the ticket ready`);

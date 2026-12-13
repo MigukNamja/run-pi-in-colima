@@ -97,7 +97,8 @@ export async function runAction({ action, state, summary, turn, floor = null, no
     },
   });
   out.write(`${setupStatusLine(outboxDir)}\n`);
-  const ticket = action.mode === "ticket" ? (action.pick?.issue?.number ?? null) : null;
+  const pickIssue = action.mode === "ticket" ? (action.pick?.issue) : null;
+  const ticket = pickIssue?.number ?? null;
   const watchdog = rejected ? captureWatchdog({ watch, rejected, now, floor, ticket, mode: action.mode, root, outboxDir, state, night, errOut }) : null;
   const denial = await humanOnlyDenialFor({ agent: turn.agent, root, runResult, rejected, attempts });
   const escalate = escalationFor({ turn, ticket, state, summary });

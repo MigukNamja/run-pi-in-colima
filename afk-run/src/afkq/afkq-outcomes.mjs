@@ -43,12 +43,13 @@ export async function failedSessionOutcome({
   assert(Number.isInteger(state.retryAttempts) && state.retryAttempts >= 0, `the retry decision is ${state.retryAttempts} attempts in of ${sessionRetries + 1}, and a counter that is not a number would retry a ticket the queue had already given up on`);
   if (landed.next !== "unlanded") return landed;
   if (action.mode === "ticket" && state.retryAttempts < sessionRetries) {
-    endTicket({ state, errOut, n: action.pick.issue.number, glyph: "✘", detail: `${stopReason} (attempt ${state.retryAttempts + 1}/${sessionRetries + 1}), retrying` });
+    const { issue } = action.pick;
+    endTicket({ state, errOut, n: issue.number, glyph: "✘", detail: `${stopReason} (attempt ${state.retryAttempts + 1}/${sessionRetries + 1}), retrying` });
     state.retryAttempts++;
     state.retryAction = action;
     if (retryBackoffMs > 0) await sleep(retryBackoffMs);
     errOut.write(
-      `AFK queue: ${stopReason} on #${action.pick.issue.number} — retrying the same ticket (attempt ${state.retryAttempts + 1} of ${sessionRetries + 1}).\n`,
+      `AFK queue: ${stopReason} on #${issue.number} — retrying the same ticket (attempt ${state.retryAttempts + 1} of ${sessionRetries + 1}).\n`,
     );
     return { next: "continue" };
   }
@@ -61,7 +62,10 @@ export async function failedSessionOutcome({
 export function exhaustedOutcome({ action, state, summary, syncArgs, errOut, stopReason, kind }) {
   assert(Number.isInteger(summary.failed) && summary.failed >= 0, `an exhausted outcome is the night's ${summary.failed}th counted failure, and a count that is not a number would leave the night's report short by every ticket the queue gave up on`);
   assert(errOut === undefined || errOut === null || typeof errOut.write === "function", `an exhausted ticket is told on the console why it stays open, and the caller handed it ${typeof errOut}, so the queue would move on saying nothing`);
-  if (action.mode === "ticket") endTicket({ state, errOut, n: action.pick.issue.number, glyph: "✘", detail: stopReason });
+  if (action.mode === "ticket") {
+    const { issue } = action.pick;
+    endTicket({ state, errOut, n: issue.number, glyph: "✘", detail: stopReason });
+  }
   state.retryAttempts = 0;
   state.lastRejection = null;
   summary.failed++;
@@ -69,9 +73,13 @@ export function exhaustedOutcome({ action, state, summary, syncArgs, errOut, sto
   if (state.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
     return noProgressStop(state, action.mode === "ticket" ? "every ticket in a row exhausted its attempts" : "the boundary cannot land the work");
   }
-  if (kind === "unreviewed") parkUnreviewed({ root: syncArgs.repoRoot, ticket: action.pick.issue.number, startTip: state.ticketStartTip, errOut });
+  if (kind === "unreviewed") {
+    const { issue } = action.pick;
+    parkUnreviewed({ root: syncArgs.repoRoot, ticket: issue.number, startTip: state.ticketStartTip, errOut });
+  }
   if (action.mode === "ticket") {
-    errOut.write(`AFK queue: ${stopReason} on #${action.pick.issue.number} — it stays open; the queue moves on.\n`);
+    const { issue } = action.pick;
+    errOut.write(`AFK queue: ${stopReason} on #${issue.number} — it stays open; the queue moves on.\n`);
     return { next: "continue" };
   }
   state.resyncPending = true;
