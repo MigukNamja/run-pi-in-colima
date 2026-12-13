@@ -41,8 +41,8 @@ function shim(work, body) {
   writeFileSync(join(work, "bin", "git"), `#!/bin/sh\nn=$(cat "${work}/tmp/pushes" 2>/dev/null || echo 0)\nif [ "$1" = push ]; then echo $((n + 1)) > "${work}/tmp/pushes"; ${body}; fi\nexec ${realGit} "$@"\n`, { mode: 0o755 });
 }
 
-function run(work, cmd = "publish") {
-  const env = { ...process.env, CEZ_BASE: "vito", CEZ_GITHUB_NUMBER: "7", SHIP_PUSH_BACKOFF: "0", PATH: `${join(work, "bin")}:${process.env.PATH}` };
+function run(work, cmd = "publish", over = {}) {
+  const env = { ...process.env, CEZ_BASE: "vito", CEZ_GITHUB_NUMBER: "7", SHIP_PUSH_BACKOFF: "0", PATH: `${join(work, "bin")}:${process.env.PATH}`, ...over };
   return spawnSync("bash", [ship, cmd], { cwd: work, encoding: "utf8", env });
 }
 
@@ -60,10 +60,21 @@ const pushes = (work) => Number(readFileSync(join(work, "tmp", "pushes"), "utf8"
 const klass = (work) => readFileSync(join(work, "tmp", "push.class"), "utf8").trim();
 const remoteSha = (origin) => spawnSync(realGit, ["rev-parse", "refs/heads/cez/run"], { cwd: origin, encoding: "utf8" }).stdout.trim();
 
-test("a push refusal routes into the repair budget or a human ask, other failures end unpublished", () => {
-  for (const e of ["publish.fail>pushenv", "pushenv.fail>pushrepair", "pushenv.pass>pushask", "pushask.approve>pushretry", "pushretry.repeat>publish", "pushretry.exhausted>pushblocked", "pushask.reject>pushblocked", "pushrepair.pass>repairs", "pushrepair.fail>unpublished", "publish.pass>landed"]) assert.ok(edges.includes(e), `missing edge ${e}`);
+test("a push refusal routes into the repair budget or a human ask, a missing base ends in environment, other failures end unpublished", () => {
+  for (const e of ["publish.fail>baserefusal", "baserefusal.pass>environment", "baserefusal.fail>pushenv", "pushenv.fail>pushrepair", "pushenv.pass>pushask", "pushask.approve>pushretry", "pushretry.repeat>publish", "pushretry.exhausted>pushblocked", "pushask.reject>pushblocked", "pushrepair.pass>repairs", "pushrepair.fail>unpublished", "publish.pass>landed"]) assert.ok(edges.includes(e), `missing edge ${e}`);
   assert.ok(!edges.includes("publish.fail>unpublished"));
   assert.ok(!edges.includes("publish.fail>pushrepair"));
+});
+
+test("a publish whose base is not on origin exits 6 with a named reason, leaves no push classification and never creates a PR", () => {
+  const { work, origin } = repo();
+  git(work, "branch", "cez/local");
+  const r = run(work, "publish", { CEZ_BASE: "cez/local" });
+  assert.equal(r.status, 6, r.stdout + r.stderr);
+  assert.match(r.stdout, /the base branch cez\/local is not on origin.*push the base branch \(git push -u origin cez\/local\) or fork this run from main/);
+  assert.ok(!existsSync(join(work, "tmp", "pr.created")), "gh pr create must not be reached");
+  assert.ok(!existsSync(join(work, "tmp", "push.class")), "the refusal is no push classification, so no repair budget sees it");
+  assert.equal(remoteSha(origin), git(work, "rev-parse", "HEAD"), "the work itself is still pushed");
 });
 
 test("a clean push publishes the branch and opens the PR", () => {
