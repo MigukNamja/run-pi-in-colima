@@ -123,4 +123,14 @@ function fakeRun(h, handlers = [], prompts = [], result = null) {
 const agentSession = (jsonl) => ({ sessionStorage: { readHostSession: async () => jsonl } });
 const HEALTHY_SESSION = `${JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "stopTool" } })}\n`;
 const ERRORED_SESSION = `${JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "error", errorMessage: "model exploded" } })}\n`;
+export const SESSION = { iterations: [{ sessionId: "s1" }] };
+
+export function sessionOf({ h, events = [], commit = true }) {
+  return async ({ logging }) => {
+    for (const event of events) logging.onAgentStreamEvent(event);
+    if (commit) h.commitStaging("#1: the work");
+    return SESSION;
+  };
+}
+
 export { ghFlag, issueNumber, applyIssueEdit, GH_HANDLERS, fakeGh, fakeRun, agentSession, HEALTHY_SESSION, ERRORED_SESSION };

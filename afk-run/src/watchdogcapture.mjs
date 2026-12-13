@@ -130,15 +130,6 @@ export function watchdogSandbox({ provider, watch, sample = sampleFromHandle, sa
   return { ...provider, create: (options) => createWatched(provider, watch, sample, sampleTimeoutMs, options) };
 }
 
-export function readingOf(snapshot) {
-  assert(snapshot === null || snapshot === undefined || snapshot.agentFound === undefined || typeof snapshot.agentFound === "boolean", `readingOf reads agentFound ${JSON.stringify(snapshot?.agentFound)} out of the sample, and a truthy value that is not a boolean would report the agent as observed when the tree walk never saw it`);
-  assert(snapshot === null || snapshot === undefined || snapshot.active === undefined || typeof snapshot.active === "boolean", `readingOf reads active ${JSON.stringify(snapshot?.active)} out of the sample, and a truthy value that is not a boolean would report descendants as still working on a tree that is idle`);
-  if (!snapshot) return "unobserved";
-  if (!snapshot.agentFound) return "agent-not-observed";
-  if (snapshot.active) return "descendant-active";
-  return "no-activity-observed";
-}
-
 export async function postWatchdogNote(postNote, errOut) {
   if (!postNote) return;
   assert(typeof postNote === "function", `postWatchdogNote was handed ${typeof postNote} to post with, and it awaits that call, so anything else would fail as a rejection the catch below would read as a failed post`);

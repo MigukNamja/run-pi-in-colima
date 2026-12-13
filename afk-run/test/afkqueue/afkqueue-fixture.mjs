@@ -106,4 +106,22 @@ function commitLandedTicket(h, n) {
   h.git(["commit", "-q", "-m", `#${n}: landed earlier`]);
 }
 
+export function seeded() {
+  const h = fixture();
+  h.git(["add", ".gitignore"]);
+  h.git(["commit", "-q", "-m", "track the ignore file"]);
+  return h;
+}
+
+export async function withFlag(fn) {
+  const saved = process.env.AFK_GATE_STAGING;
+  process.env.AFK_GATE_STAGING = "1";
+  try {
+    return await fn();
+  } finally {
+    if (saved === undefined) delete process.env.AFK_GATE_STAGING;
+    else process.env.AFK_GATE_STAGING = saved;
+  }
+}
+
 export { ROOT, BRANCH, fixture, collector, writeNote, noteAt, commitLandedTicket };

@@ -7,17 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fixture, fakeGh, runQ, reviewEvents, rawEvent } from "./afkqueue-helpers.mjs";
-
-const SESSION = { iterations: [{ sessionId: "s1" }] };
-
-function sessionOf({ h, events = [], commit = true }) {
-  return async ({ logging }) => {
-    for (const event of events) logging.onAgentStreamEvent(event);
-    if (commit) h.commitStaging("#1: the work");
-    return SESSION;
-  };
-}
+import { fixture, fakeGh, runQ, reviewEvents, rawEvent, SESSION, sessionOf } from "./afkqueue-helpers.mjs";
 
 async function runTicket({ events, commit = true }) {
   const h = fixture();

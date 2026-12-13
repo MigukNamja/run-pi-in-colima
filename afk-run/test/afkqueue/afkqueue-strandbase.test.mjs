@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { BRANCH, fixture, fakeGh, fakeRun, runQ, reviewEvents, rawEvent } from "./afkqueue-helpers.mjs";
+import { BRANCH, fixture, fakeGh, fakeRun, runQ, reviewEvents, rawEvent, seeded } from "./afkqueue-helpers.mjs";
 import { parkedBranches } from "../../src/afkparked.mjs";
 import { parkSpentStrand } from "../../src/afkparkflow.mjs";
 import { declineStopReason } from "../../src/afkparkdecline.mjs";
@@ -14,13 +14,6 @@ import { declineStopReason } from "../../src/afkparkdecline.mjs";
 const HOT = "src/hotspot.mjs";
 const hotShape = { argv: ["sh", "-c", `git cat-file -e ${BRANCH}:${HOT} 2>/dev/null && { echo 'CRITICAL ${HOT}:12 fn_ccn CCN 25 (was 20)' >&2; exit 1; }; exit 0`], timeoutSecs: 5 };
 const SESSION = { iterations: [{ sessionId: "s1" }] };
-
-function seeded() {
-  const h = fixture();
-  h.git(["add", ".gitignore"]);
-  h.git(["commit", "-q", "-m", "track the ignore file"]);
-  return h;
-}
 
 function retriedRun(h, { attempt2 }) {
   let call = 0;

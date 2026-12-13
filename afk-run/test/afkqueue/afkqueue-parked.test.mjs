@@ -7,19 +7,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { BRANCH, fixture, fakeGh, fakeRun, runQ, redGate, greenGate, landedIssueNumbers, stagingStranded } from "./afkqueue-helpers.mjs";
+import { BRANCH, fixture, fakeGh, fakeRun, runQ, redGate, greenGate, landedIssueNumbers, stagingStranded, seeded } from "./afkqueue-helpers.mjs";
 import { parkOwnStrand } from "../../src/afkparkflow.mjs";
 import { parkStrand, reconcileParking, parkedBranches } from "../../src/afkparked.mjs";
 
 const SHELL = ".github/scripts/foo.sh";
 const PARKED = "afk/parked/710";
-
-function seeded() {
-  const h = fixture();
-  h.git(["add", ".gitignore"]);
-  h.git(["commit", "-q", "-m", "track the ignore file"]);
-  return h;
-}
 
 test("#710 an own untraceable session is parked and the next ticket lands on the pre-refusal tip", async () => {
   const h = seeded();

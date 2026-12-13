@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { endOfRunSync, STAGING_BRANCH } from "../../src/afksync.mjs";
@@ -91,12 +91,7 @@ process.stdout.write(JSON.stringify(r));
 
 export const countOf = (s, re) => (s.match(re) ?? []).length;
 
-export function plantCapture(h, tree) {
-  const dir = join(h.dir, ".sandcastle", "logs", "coverage-capture");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, `${tree}.info`), "");
-  writeFileSync(join(dir, `${tree}.json`), JSON.stringify({ tree, tip: tree, head: null, testedAt: "2026-01-01T00:00:00.000Z" }));
-}
+export { plantCapture } from "../afkqueue/afkqueue-candidate.mjs";
 
 export const greenGate = { gitVersion: "git version 2.39.5", bashVersion: "5.2.15", installArgv: [], testArgv: ["true"], captureArgv: ["node", "fake-capture.cjs"], timeoutSecs: 5 };
 
