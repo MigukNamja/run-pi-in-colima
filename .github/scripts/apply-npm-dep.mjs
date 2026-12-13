@@ -47,13 +47,6 @@ const emit = (stream, line) => {
   (stream === "out" ? console.log : console.error)(`${PREFIX}${line}`);
 };
 
-function bad() {
-  assert(typeof usage === "string" && usage.length > 0, `bad handed back the ${usage.length} characters of help the two wrong-invocation paths print, and a blank one leaves whoever typed the script with no way to learn the argument it wants`);
-  assert(usage.startsWith("usage:"), `bad printed ${JSON.stringify(usage.slice(0, 12))} where the operator expects a line naming the argument, and help that does not read as help looks like an apply that ran`);
-  console.error(usage);
-  return null;
-}
-
 export function parseArgs(argv) {
   assert(Array.isArray(argv), `parseArgs reads ${typeof argv}, and its only caller hands it process.argv.slice(2), which is always an array`);
   assert(argv.every((a) => typeof a === "string"), `parseArgs matched ${JSON.stringify(argv.find((a) => typeof a !== "string"))} against its flags, and a non-string argument is not one this reader knows`);
@@ -63,11 +56,11 @@ export function parseArgs(argv) {
     const a = argv[i];
     if (a === "--help" || a === "-h") { console.log(usage); return { usage: true }; }
     if (a === "--npm") { opts.npm = argv[++i] ?? ""; continue; }
-    if (a.startsWith("--") || pos.length > 0) return bad();
+    if (a.startsWith("--") || pos.length > 0) { console.error(usage); return null; }
     pos.push(a);
   }
   const pair = pos.length === 1 ? splitSpec(pos[0]) : null;
-  if (!pair) return bad();
+  if (!pair) { console.error(usage); return null; }
   return { ...pair, ...opts };
 }
 
