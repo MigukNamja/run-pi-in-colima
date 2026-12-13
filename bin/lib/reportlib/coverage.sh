@@ -1,16 +1,26 @@
-report_basis_text() {
+report_basis_ingested() {
   local -a files=("$@")
   case "${files[*]}" in
     *"bashcov-lcov.info"*)
       if [ "${#files[@]}" -eq 2 ]; then
-        REPORT_BASIS="measured — coverage/js-lcov.info (V8 line coverage including spawned child processes) and coverage/bashcov-lcov.info (the bash tracer's candidate lines) were ingested before scoring; for .mjs and shell (bin/*.sh) files the untested column is a coverage measurement"
+        printf '%s\n' 'measured-both'
       else
-        REPORT_BASIS="measured — coverage/bashcov-lcov.info (the bash tracer's candidate lines) was ingested before scoring; for shell (bin/*.sh) files the untested column is a coverage measurement"
+        printf '%s\n' 'measured-shell'
       fi
       ;;
-    *)
-      REPORT_BASIS="measured — coverage/js-lcov.info (this report's suite run, V8 line coverage including spawned child processes) was ingested before scoring; for .mjs files the untested column is a coverage measurement"
-      ;;
+    *) printf '%s\n' 'measured-js' ;;
+  esac
+}
+
+report_basis_set() {
+  REPORT_BASIS_STATE="$1"
+  case "$1" in
+    measured-js) REPORT_BASIS="measured — coverage/js-lcov.info (this report's suite run, V8 line coverage including spawned child processes) was ingested before scoring; for .mjs files the untested column is a coverage measurement" ;;
+    measured-shell) REPORT_BASIS="measured — coverage/bashcov-lcov.info (the bash tracer's candidate lines) was ingested before scoring; for shell (bin/*.sh) files the untested column is a coverage measurement" ;;
+    measured-both) REPORT_BASIS="measured — coverage/js-lcov.info (V8 line coverage including spawned child processes) and coverage/bashcov-lcov.info (the bash tracer's candidate lines) were ingested before scoring; for .mjs and shell (bin/*.sh) files the untested column is a coverage measurement" ;;
+    unconsumed) REPORT_BASIS="measured capture, unconsumed — coverage capture exists (this report's suite run) but repowise is missing, so the scores below were not recomputed against it" ;;
+    estimated-no-input) REPORT_BASIS="estimated — no JS/TS or shell line coverage was ingested for this report; the untested column is pairing-based reach (the suites spawn child processes and run temp-dir copies, which import-graph pairing cannot see), not a coverage measurement" ;;
+    estimated-ingest-failed) REPORT_BASIS="estimated — the measured capture (coverage/) could not be ingested (repowise coverage add exited ${2:-} even after one 'repowise init --no-editor-setup' re-init and retry — coverage-ingest.log)" ;;
   esac
 }
 
@@ -21,14 +31,14 @@ report_coverage_basis() {
   [ -f "$OUT/coverage/js-lcov.info" ] && files+=("$OUT/coverage/js-lcov.info")
   [ -f "$OUT/coverage/bashcov-lcov.info" ] && files+=("$OUT/coverage/bashcov-lcov.info")
   if [ "${#files[@]}" -eq 0 ]; then
-    REPORT_BASIS="estimated — no JS/TS or shell line coverage was ingested for this report; the untested column is pairing-based reach (the suites spawn child processes and run temp-dir copies, which import-graph pairing cannot see), not a coverage measurement"
+    report_basis_set 'estimated-no-input'
   elif [ -z "$rw" ]; then
-    REPORT_BASIS="measured capture, unconsumed — coverage capture exists (this report's suite run) but repowise is missing, so the scores below were not recomputed against it"
+    report_basis_set 'unconsumed'
   elif report_coverage_ingest "$rw" "${files[@]}"; then
-    report_basis_text "${files[@]}"
+    report_basis_set "$(report_basis_ingested "${files[@]}")"
   else
     rc=$?
-    REPORT_BASIS="estimated — the measured capture (coverage/) could not be ingested (repowise coverage add exited $rc even after one 'repowise init --no-editor-setup' re-init and retry — coverage-ingest.log)"
+    report_basis_set 'estimated-ingest-failed' "$rc"
   fi
 }
 
