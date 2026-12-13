@@ -3,6 +3,8 @@ import { execFileSync } from "node:child_process";
 import { STAGING_BRANCH } from "./afksync.mjs";
 
 function gitOut(args, root) {
+  assert(Array.isArray(args) && args.every((a) => typeof a === "string"), `gitOut runs git with ${JSON.stringify(args)}, and an argv holding a non-string answers git's usage instead of the tree's state, which the blame reads back as a diff or a merge-base`);
+  assert(typeof root === "string" && root.length > 0, `gitOut runs git in ${JSON.stringify(root)}, and an empty root runs it in the process cwd — a repository other than the one the refusal is attributed in`);
   try {
     return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
   } catch {
@@ -41,6 +43,8 @@ function changedNames(root, base, head) {
 }
 
 function nameSet(root, base, head) {
+  assert(base === null || base === undefined || typeof base === "string", `nameSet builds the set the refusal's named paths are matched against over a range from ${JSON.stringify(base)}, which is a sha or an absent tip, and a base of another shape answers a diff git cannot read — an empty set reads this session's refusal as inherited`);
+  assert(head === null || head === undefined || typeof head === "string", `nameSet builds the set the refusal's named paths are matched against over a range to ${JSON.stringify(head)}, which is a sha or an absent tip, and a head of another shape leaves the session's own commits out of the set`);
   const files = changedNames(root, base, head);
   return files === null ? null : new Set(files);
 }
@@ -97,12 +101,15 @@ export const ENV_BREAKER_STREAK = 3;
 export const ENV_BREAKER_MIN_TICKETS = 2;
 
 export function rejectionSignature(detail) {
-  return String(detail ?? "")
+  assert(detail === null || detail === undefined || typeof detail === "string", `rejectionSignature signs the rejection from ${JSON.stringify(String(detail))}, and a detail that is not text signs every unrelated failure alike, so one ticket's refusals break the streak on another's`);
+  const signature = String(detail ?? "")
     .split("\n")[0]
     .replace(/#?\d+/g, "N")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 200);
+  assert(signature.length <= 200, `rejectionSignature answers ${signature.length} characters as the signature the environment streak matches on, and the fold slices at 200 because the record stores it whole — a fold that stops slicing puts the whole refusal into the signature the next session's streak is compared against`);
+  return signature;
 }
 
 export function noteRejectionSignature(state, action, detail) {
@@ -132,8 +139,11 @@ const REJECTION_CALL_NAME_MAX = 40;
 const REJECTION_CALL_ARGS_MAX = 160;
 
 function boundedText(raw, max) {
+  assert(raw === null || raw === undefined || typeof raw === "string", `boundedText folds the rejection into the one line the next session's prompt is built from, handed ${typeof raw}, and a value that is neither text nor absent folds to "null" and hides the rejection it stands for`);
   const s = String(raw ?? "").replace(/\s+/g, " ").trim();
-  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+  const bounded = s.length > max ? `${s.slice(0, max - 1)}…` : s;
+  assert(Number.isInteger(max) && max > 1 && bounded.length <= max, `boundedText answers ${bounded.length} characters against the ${max} the record allows, and a bound that is not a whole number above one makes the fold's own slice-and-ellipsis step answer more than the record holds`);
+  return bounded;
 }
 
 export function recordRejection({ state, action, detail, sessionRetries, tool }) {
