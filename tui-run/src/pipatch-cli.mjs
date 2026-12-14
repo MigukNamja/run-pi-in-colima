@@ -111,10 +111,9 @@ function apply(root) {
 	const chunk = patchPlanEntry(chunkFile(root), PATCHES);
 	const tui = patchPlanEntry(join(root, ...TUI), [COPY_PATCH]);
 	const staged = [chunk, tui].filter((entry) => entry.patched);
-	const stagedLengths = staged.map((entry) => entry.out.length);
 	const written = [];
-	for (const [i, entry] of staged.entries()) {
-		assert(entry.out !== entry.source, `apply is about to write ${entry.file} because its plan marked it patched, and its bytes did not change (${stagedLengths[i]} characters either way) — the operator is told a file was patched while the installed package keeps the fences showing`);
+	for (const entry of staged) {
+		assert(entry.out !== entry.source, `apply is about to write ${entry.file} because its plan marked it patched, and its bytes did not change (${entry.out.length} characters either way) — the operator is told a file was patched while the installed package keeps the fences showing`);
 		const failure = writeText(entry.file, entry.out);
 		if (failure !== null) refuse(written, `cannot write ${entry.file}: ${failure}`);
 		written.push(entry);
