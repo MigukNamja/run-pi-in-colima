@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { deriveStoreFromModels, haproxyConfig, loadKeys, startProxyLifecycle, GH_RW_TOKEN_NAME, ghrwClientEnv, ghrwConfig, loadGhRwKeys, repoSlugFromRemote } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { GH_RW_DENIES } from "../../src/proxylifecycle/proxylifecycle-ghrw.mjs";
@@ -116,28 +116,64 @@ test("startProxyLifecycle without githubRw refuses a network that carries the re
   await assert.rejects(startProxyLifecycle({ storeDir, docker, noSignalHandlers: true }), /route to the read-write GitHub sidecar/);
 });
 
-test("startProxyLifecycle with githubRw: a second sidecar with its own env-file, on the run network only", async () => {
+function rwFixture() {
   const dir = tempDir("pl-rw-");
   const storeDir = storeWithRw(dir);
   const docker = dockerWithRw(storeDir);
-  const life = await startProxyLifecycle({ storeDir, docker, githubRw: true, noSignalHandlers: true });
-  const creates = docker.calls.filter((c) => c[0] === "create");
-  assert.equal(creates.length, 2);
-  const [main, rw] = creates;
-  assert.ok(main.includes(join(storeDir, "provider-keys.env")) && !main.includes(join(storeDir, "github-rw.env")), "the model sidecar never loads the read-write file");
-  assert.ok(rw.includes(join(storeDir, "github-rw.env")) && !rw.includes(join(storeDir, "provider-keys.env")), "the read-write sidecar never loads the provider keys");
-  assert.equal(rw[rw.indexOf("--network") + 1], life.network);
-  assert.equal(rw[rw.indexOf("--network-alias") + 1], "ghrwproxy");
-  assert.ok(rw.includes("runpi.ghrw=1"));
-  assert.equal(life.githubRw.env.GH_TOKEN, "");
-  assert.deepEqual(life.githubRw.mounts, [{ hostPath: life.githubRw.caFile, sandboxPath: "/home/agent/.rpi-ghrw/ca.crt", readonly: true }]);
-  assert.match(readFileSync(life.githubRw.caFile, "utf8"), /BEGIN CERTIFICATE/);
-  assert.ok(!JSON.stringify(life.githubRw).includes(FAKE_RW), "the handle never carries the token");
-  const caFile = life.githubRw.caFile;
+  return { dir, storeDir, docker, dispose: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+async function startedSides(f) {
+  const life = await startProxyLifecycle({ storeDir: f.storeDir, docker: f.docker, githubRw: true, noSignalHandlers: true });
+  assert.ok(life.githubRw !== null, "the handle carries the read-write route when the start asks for it");
+  const creates = f.docker.calls.filter((c) => c[0] === "create");
+  assert.equal(creates.length, 2, `the start creates exactly the model and the read-write sidecar, saw ${JSON.stringify(creates.map((c) => c.slice(0, 3)))}`);
+  return { life, creates, main: creates[0], rw: creates[1], caFile: life.githubRw.caFile, docker: f.docker };
+}
+
+test("startProxyLifecycle with githubRw: the read-write sidecar gets its own env-file and the model sidecar does not", async () => {
+  const f = rwFixture();
+  try {
+    const { creates, main, rw } = await startedSides(f);
+    assert.ok(main.includes(join(f.storeDir, "provider-keys.env")) && !main.includes(join(f.storeDir, "github-rw.env")), "the model sidecar never loads the read-write file");
+    assert.ok(rw.includes(join(f.storeDir, "github-rw.env")) && !rw.includes(join(f.storeDir, "provider-keys.env")), "the read-write sidecar never loads the provider keys");
+    assert.ok(rw.includes("runpi.ghrw=1"), "the read-write sidecar carries its role label");
+  } finally {
+    f.dispose();
+  }
+});
+
+test("startProxyLifecycle with githubRw: the read-write sidecar joins the run network under its own alias", async () => {
+  const f = rwFixture();
+  try {
+    const { life, rw } = await startedSides(f);
+    assert.equal(rw[rw.indexOf("--network") + 1], life.network, "the read-write sidecar joins the run's own network");
+    assert.equal(rw[rw.indexOf("--network-alias") + 1], "ghrwproxy", "the read-write sidecar answers under its own alias");
+    assert.equal(life.githubRw.env.GH_TOKEN, "", "the handle never carries the token");
+  } finally {
+    f.dispose();
+  }
+});
+
+test("startProxyLifecycle with githubRw: the read-write CA is mounted into the sandbox and removed with the run", async () => {
+  const f = rwFixture();
+  try {
+    const { life } = await startedSides(f);
+    assert.deepEqual(life.githubRw.mounts, [{ hostPath: life.githubRw.caFile, sandboxPath: "/home/agent/.rpi-ghrw/ca.crt", readonly: true }], "the CA is mounted read-only at the path the client reads");
+    assert.match(readFileSync(life.githubRw.caFile, "utf8"), /BEGIN CERTIFICATE/);
+    assert.ok(!JSON.stringify(life.githubRw).includes(FAKE_RW), "the handle never carries the token");
+  } finally {
+    f.dispose();
+  }
+});
+
+test("startProxyLifecycle with githubRw: teardown removes the read-write CA and both sidecars", async () => {
+  const f = rwFixture();
+  const { life, docker, caFile } = await startedSides(f);
   await life.teardown();
   assert.ok(!existsSync(caFile), "teardown removes the CA and its dir");
   const rms = docker.calls.filter((c) => c[0] === "rm").map((c) => c[2]);
-  assert.ok(rms.some((n) => n.startsWith("rpi-ghrw-")) && rms.some((n) => !n.startsWith("rpi-ghrw-")));
+  assert.ok(rms.some((n) => n.startsWith("rpi-ghrw-")) && rms.some((n) => !n.startsWith("rpi-ghrw-")), "teardown removes both the model and the read-write sidecar");
 });
 
 test("startProxyLifecycle with githubRw: a sidecar on any extra network is refused and torn down", async () => {

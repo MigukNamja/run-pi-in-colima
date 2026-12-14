@@ -1,23 +1,30 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { deriveStoreFromModels, haproxyConfig, loadKeys, loadStore } from "../../src/proxylifecycle/proxylifecycle.mjs";
-import { FIXTURE_MODELS, tempDir, writeStoreDir } from "./proxylifecycle-fixture.mjs";
+import { FIXTURE_MODELS, tempDir, withEnv, writeStoreDir } from "./proxylifecycle-fixture.mjs";
 import { rmSync } from "node:fs";
 
-test("haproxyConfig: placeholder-only — real key bytes never reach the config file", async () => {
-  const secret = "sk-greenpt-VERYREAL-abc123XYZ";
+test("haproxyConfig: a real key in the store never reaches the generated config", async () => {
   const storeDir = tempDir("pl-store-");
   try {
+    const secret = "sk-greenpt-VERYREAL-abc123XYZ";
     writeStoreDir(storeDir, deriveStoreFromModels({ providers: { greenpt: FIXTURE_MODELS.providers.greenpt } }), `GREENPT_API_KEY=${secret}\n`);
-    process.env.GREENPT_API_KEY = secret;
-    try {
-      const cfg = haproxyConfig(loadStore(storeDir), loadKeys(storeDir));
-      assert.ok(!cfg.includes(secret), "the real key value must not appear in the generated config");
-      assert.ok(!cfg.includes(`Bearer ${secret}`), "no Bearer-inlined key either");
-      assert.ok(cfg.includes("${GREENPT_API_KEY}"), "the config references the env placeholder instead");
-    } finally {
-      delete process.env.GREENPT_API_KEY;
-    }
+    const cfg = await withEnv({ GREENPT_API_KEY: secret }, () => haproxyConfig(loadStore(storeDir), loadKeys(storeDir)));
+    assert.ok(!cfg.includes(secret), "the real key value must not appear in the generated config");
+    assert.ok(!cfg.includes(`Bearer ${secret}`), "no Bearer-inlined key either");
+  } finally {
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
+test("haproxyConfig: a real key is rendered as the env placeholder the container expands", async () => {
+  const storeDir = tempDir("pl-store-");
+  try {
+    const secret = "sk-greenpt-VERYREAL-abc123XYZ";
+    writeStoreDir(storeDir, deriveStoreFromModels({ providers: { greenpt: FIXTURE_MODELS.providers.greenpt } }), `GREENPT_API_KEY=${secret}\n`);
+    const cfg = await withEnv({ GREENPT_API_KEY: secret }, () => haproxyConfig(loadStore(storeDir), loadKeys(storeDir)));
+    assert.ok(cfg.includes("${GREENPT_API_KEY}"), "the config references the env placeholder instead");
+    assert.ok(!/^#|^\s+#/m.test(cfg), "the placeholder line carries no comment");
   } finally {
     rmSync(storeDir, { recursive: true, force: true });
   }

@@ -33,8 +33,8 @@ function hostStamp(fixture, docker) {
 
 function vitoproxyStamp(now) {
   const logDir = mkdtempSync(join(tmpdir(), "pl-reap-log-"));
-  const calls = [];
   try {
+    const calls = [];
     startProxy({ runId: "r1", image: "vito-proxy:dev", command: ["node", "/app/server.mjs"], caDir: "/tmp/ca", logDir, grants: VITO_GRANTS, now, docker: (args) => calls.push(args) });
     return stampedLabel(calls.map((c) => c.join(" ")).join(" "), VITO_LABEL_START);
   } finally {

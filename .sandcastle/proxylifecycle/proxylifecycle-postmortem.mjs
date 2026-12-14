@@ -93,7 +93,7 @@ export function verifyCopiedConfig(runDocker, containerName, cfgText) {
   }
 }
 
-export async function describeFailedStart(runDocker, containerName, configDir, verdict, imageRef) {
+export async function describeFailedStart(runDocker, containerName, verdict, imageRef) {
   assert(containerName.length > 0, `the post-mortem describes a named container (got ${JSON.stringify(containerName)})`);
   const probe = (label, fn) => {
     assert(label.length > 0, `a probe line names what it probed (container ${JSON.stringify(containerName)} carried an unnamed probe)`);

@@ -66,10 +66,12 @@ export function probeEntries(allow, ports, gateway) {
 
 const PROBE_ENV = 'echo "env uid=$(id -u) tools=$(command -v timeout bash | tr \'\\n\' \' \') llmproxy=$(getent hosts llmproxy | head -n 1) resolv=$(grep -m1 nameserver /etc/resolv.conf)"';
 
+export const REACHABLE_RETRIES = 120;
+
 function probeLine(e, i) {
   assert(Number.isInteger(i) && i >= 0, `a probe verdict line is numbered from zero (entry ${JSON.stringify(e.id)} got index ${JSON.stringify(i)})`);
   assert(typeof e.test === "string" && e.test.length > 0, `a probe entry carries the command it runs (entry ${JSON.stringify(e.id)} got ${JSON.stringify(e.test)})`);
-  const tries = e.expect === "reachable" ? 120 : 1;
+  const tries = e.expect === "reachable" ? REACHABLE_RETRIES : 1;
   const line = `rc=1; for t in $(seq 1 ${tries}); do out=$(${e.test} 2>&1 >/dev/null); rc=$?; [ $rc -eq 0 ] && break; [ $t -lt ${tries} ] && sleep 0.5; done; if [ $rc -eq 0 ]; then echo "${i} reachable"; else echo "${i} blocked"; echo "${i} detail rc=$rc $(echo "$out" | head -n 1)"; fi`;
   assert(line.includes(`echo "${i} reachable"`) && line.includes(e.test), `the verdict line runs its entry and reports its own index (index ${i}, script ${JSON.stringify(line)})`);
   return line;

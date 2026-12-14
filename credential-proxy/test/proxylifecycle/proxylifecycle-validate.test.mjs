@@ -7,9 +7,9 @@ import { FIXTURE_MODELS, tempDir } from "./proxylifecycle-fixture.mjs";
 
 test("haproxyValidate: local haproxy happy path, version floor, parse failure, no-tool refusal", () => {
   const stubDir = tempDir("pl-stub-");
-  const store = deriveStoreFromModels({ providers: { greenpt: FIXTURE_MODELS.providers.greenpt } });
-  const config = haproxyConfig(store, { GREENPT_API_KEY: "sk-greenpt-real" });
   try {
+    const store = deriveStoreFromModels({ providers: { greenpt: FIXTURE_MODELS.providers.greenpt } });
+    const config = haproxyConfig(store, { GREENPT_API_KEY: "sk-greenpt-real" });
     const stub = (versionLine, checkStatus) =>
       writeFileSync(
         join(stubDir, "haproxy"),
@@ -77,9 +77,9 @@ exit 0
       { mode: 0o755 },
     );
     writeFileSync(join(envDir, "keys.env"), `GREENPT_API_KEY=${sentinel}\n`, { mode: 0o600 });
-    const store = deriveStoreFromModels({ providers: { greenpt: FIXTURE_MODELS.providers.greenpt } });
-    const config = haproxyConfig(store, { GREENPT_API_KEY: sentinel });
     try {
+      const store = deriveStoreFromModels({ providers: { greenpt: FIXTURE_MODELS.providers.greenpt } });
+      const config = haproxyConfig(store, { GREENPT_API_KEY: sentinel });
       haproxyValidate(config, { path: stubDir, envFile: join(envDir, "keys.env") });
       assert.fail("expected the parse failure to throw");
     } catch (e) {

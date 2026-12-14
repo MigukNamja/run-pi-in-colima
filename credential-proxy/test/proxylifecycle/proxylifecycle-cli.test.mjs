@@ -47,8 +47,8 @@ function withStubbedHaproxy(run) {
   const storeDir = tempDir("pl-cli-store-");
   const stubDir = tempDir("pl-cli-path-");
   writeFileSync(join(stubDir, "haproxy"), HAPROXY_STUB, { mode: 0o755 });
-  const stubEnv = { ...process.env, PATH: `${stubDir}:${process.env.PATH}` };
   try {
+    const stubEnv = { ...process.env, PATH: `${stubDir}:${process.env.PATH}` };
     return run({ dir, storeDir, stubEnv, modelsPath: writeModels(dir), envPath: writeEnv(dir) });
   } finally {
     rmSync(dir, { recursive: true, force: true });

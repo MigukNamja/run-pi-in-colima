@@ -210,7 +210,7 @@ export async function startGhRwSidecar(runDocker, { storeDir, keys, network, run
     if (internal) runDocker(["network", "connect", "bridge", name]);
     runDocker(["start", name]);
     const verdict = await waitUntilRunning(runDocker, name);
-    if (verdict) throw new ProxyConfigError(await describeFailedStart(runDocker, name, configDir, verdict, image ?? HAPROXY_IMAGE));
+    if (verdict) throw new ProxyConfigError(await describeFailedStart(runDocker, name, verdict, image ?? HAPROXY_IMAGE));
     assertGhRwMembership(runDocker, name, internal ? [network, "bridge"] : [network]);
     const env = ghrwClientEnv(GH_RW_CA_SANDBOX_PATH, currentRepoSlug());
     const handedBack = { container: name, caFile, env, mounts: ghrwMounts(caFile), teardown };

@@ -22,10 +22,10 @@ test("verifyCopiedConfig: the cp-out verification happens after cp and before st
   try {
     const docker = fakeDockerFor(f.cfgText);
     const life = await startProxyLifecycle({ storeDir: f.storeDir, docker, noSignalHandlers: true });
-    const idx = (pred) => docker.calls.findIndex(pred);
-    const cpIn = idx((c) => c[0] === "cp" && c[1].endsWith(".cfg") && !c[1].startsWith("rpi-proxy-"));
-    const cpOut = idx((c) => c[0] === "cp" && c[c.length - 1] === "-");
-    const start = idx((c) => c[0] === "start");
+    const cpIn = docker.calls.findIndex((c) => c[0] === "cp" && c[1].endsWith(".cfg") && !c[1].startsWith("rpi-proxy-"));
+    const cpOut = docker.calls.findIndex((c) => c[0] === "cp" && c[c.length - 1] === "-");
+    const start = docker.calls.findIndex((c) => c[0] === "start");
+    assert.ok(cpIn >= 0 && cpOut >= 0, `both copies are recorded on the docker stub (cp-in ${cpIn}, cp-out ${cpOut})`);
     assert.ok(cpIn >= 0 && cpOut > cpIn && start > cpOut, `ordering must be cp-in (${cpIn}) → cp-out verify (${cpOut}) → start (${start})`);
     await life.teardown();
   } finally {
