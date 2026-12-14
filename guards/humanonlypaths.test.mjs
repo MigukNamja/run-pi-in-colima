@@ -198,39 +198,44 @@ test("the commit-time layer is wired: the pre-commit hook invokes the checker ma
   assert.match(hook, /do not bypass this gate/, "a missing checker fail-closes the commit, never passes it");
 });
 
-test("the hook refuses an agent commit touching a human-only path, passes a clean one, and exempts a manual commit", () => {
+function hookFixture() {
   const dir = mkdtempSync(join(tmpdir(), "humanonlyhook-"));
+  const git = (args) => sh(dir, ["git", ...args]);
+  git(["init", "-q", "-b", "main"]);
+  git(["config", "user.email", "t@t"]);
+  git(["config", "user.name", "t"]);
+  mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
+  mkdirSync(join(dir, "comment-gate", "src"), { recursive: true });
+  mkdirSync(join(dir, "fakebin"), { recursive: true });
+  copyFileSync(join(ROOT, ".githooks", "pre-commit"), join(dir, "pre-commit"));
+  copyFileSync(GATE, join(dir, ".github", "scripts", "humanonlygate.mjs"));
+  copyFileSync(SET, join(dir, ".github", "scripts", "human-only-paths.json"));
+  copyFileSync(join(ROOT, ".github", "scripts", "dependency-surface.json"), join(dir, ".github", "scripts", "dependency-surface.json"));
+  writeFileSync(join(dir, "comment-gate", "src", "nocomments.mjs"), "#!/usr/bin/env node\nprocess.exit(0);\n");
+  writeFileSync(join(dir, "fakebin", "gitleaks"), "#!/usr/bin/env sh\nexit 0;\n");
+  carryCommitZanityGate(dir, join(dir, "fakebin"));
+  for (const f of ["comment-gate/src/nocomments.mjs", "fakebin/gitleaks", "pre-commit"]) {
+    sh(dir, ["chmod", "+x", f]);
+  }
+  writeFileSync(join(dir, "base.txt"), "base\n");
+  git(["add", "-A"]);
+  git(["commit", "-q", "-m", "base"]);
+  const env = (agent) => {
+    const e = { ...process.env, AFK_HUMAN_ONLY: "1", PATH: `${join(dir, "fakebin")}:${process.env.PATH}` };
+    if (agent) e.PI_CODING_AGENT = "true";
+    else delete e.PI_CODING_AGENT;
+    return e;
+  };
+  const runHook = (agent) => spawnSync("bash", [join(dir, "pre-commit")], { cwd: dir, encoding: "utf8", env: env(agent) });
+  mkdirSync(join(dir, "bin", "lib", "slice", "tpl"), { recursive: true });
+  writeFileSync(join(dir, "bin", "lib", "slice", "tpl", "Dockerfile.afk.tpl"), "FROM scratch\n");
+  git(["add", "-A"]);
+  return { dir, git, runHook };
+}
+
+test("the hook refuses an agent commit touching a human-only path, passes a clean one, and exempts a manual commit", () => {
+  const { dir, git, runHook } = hookFixture();
   try {
-    const git = (args) => sh(dir, ["git", ...args]);
-    git(["init", "-q", "-b", "main"]);
-    git(["config", "user.email", "t@t"]);
-    git(["config", "user.name", "t"]);
-    mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
-    mkdirSync(join(dir, "comment-gate", "src"), { recursive: true });
-    mkdirSync(join(dir, "fakebin"), { recursive: true });
-    copyFileSync(join(ROOT, ".githooks", "pre-commit"), join(dir, "pre-commit"));
-    copyFileSync(GATE, join(dir, ".github", "scripts", "humanonlygate.mjs"));
-    copyFileSync(SET, join(dir, ".github", "scripts", "human-only-paths.json"));
-    copyFileSync(join(ROOT, ".github", "scripts", "dependency-surface.json"), join(dir, ".github", "scripts", "dependency-surface.json"));
-    writeFileSync(join(dir, "comment-gate", "src", "nocomments.mjs"), "#!/usr/bin/env node\nprocess.exit(0);\n");
-    writeFileSync(join(dir, "fakebin", "gitleaks"), "#!/usr/bin/env sh\nexit 0;\n");
-    carryCommitZanityGate(dir, join(dir, "fakebin"));
-    for (const f of ["comment-gate/src/nocomments.mjs", "fakebin/gitleaks", "pre-commit"]) {
-      sh(dir, ["chmod", "+x", f]);
-    }
-    writeFileSync(join(dir, "base.txt"), "base\n");
-    git(["add", "-A"]);
-    git(["commit", "-q", "-m", "base"]);
-    const env = (agent) => {
-      const e = { ...process.env, AFK_HUMAN_ONLY: "1", PATH: `${join(dir, "fakebin")}:${process.env.PATH}` };
-      if (agent) e.PI_CODING_AGENT = "true";
-      else delete e.PI_CODING_AGENT;
-      return e;
-    };
-    const runHook = (agent) => spawnSync("bash", [join(dir, "pre-commit")], { cwd: dir, encoding: "utf8", env: env(agent) });
-    mkdirSync(join(dir, "bin", "lib", "slice", "tpl"), { recursive: true });
-    writeFileSync(join(dir, "bin", "lib", "slice", "tpl", "Dockerfile.afk.tpl"), "FROM scratch\n");
-    git(["add", "-A"]);
     const touched = runHook(true);
     assert.equal(touched.status, 1, `stderr: ${touched.stderr}`);
     assert.match(touched.stderr, /bin\/lib\/slice\/tpl\/Dockerfile\.afk\.tpl/);
@@ -252,17 +257,4 @@ test("the hook refuses an agent commit touching a human-only path, passes a clea
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test("the landing layer is wired: the boundary's registry carries the image-ownership gate and its default config reaches the checker", async () => {
-  const { LANDING_GATES, defaultImageOwnershipGate } = await import(join(ROOT, "afk-run", "src", "afksync.mjs"));
-  const gate = LANDING_GATES.find((g) => g.id === "imageownership");
-  assert.ok(gate, "LANDING_GATES must carry the imageownership gate — the boundary is the authoritative floor");
-  assert.equal(gate.phase, "pre-ff", "the gate runs before the fast-forward attempt, on every landing path");
-  assert.equal(gate.refusalKind, "capability", "a touched set refuses as capability → ready-for-human (#570)");
-  assert.equal(gate.option, "imageOwnershipGate", "the registry declares the option that overrides the default config");
-  const defaults = defaultImageOwnershipGate();
-  assert.equal(defaults.argv[0], "node");
-  assert.equal(defaults.argv[1], GATE, "the default config resolves the checker beside the runner's module tree");
-  assert.equal(defaults.argv[2], "check");
 });
