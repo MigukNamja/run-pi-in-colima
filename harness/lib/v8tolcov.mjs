@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, writeFileSync, existsSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync, existsSync, statSync, realpathSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -12,6 +12,7 @@ const DUMP_ALIAS = "/home/agent/workspace";
 
 const V8_DIR = argValue(process.argv.slice(2), "--v8"), OUT_DIR = argValue(process.argv.slice(2), "--out");
 const ROOT = resolve(argValue(process.argv.slice(2), "--root") || resolve(import.meta.dirname, "..", ".."));
+const ROOTS = [...new Set([ROOT, existsSync(ROOT) ? realpathSync(ROOT) : ROOT])];
 const MIN_FILES = Number.parseInt(argValue(process.argv.slice(2), "--min-files") ?? "0", 10);
 if (!V8_DIR || !OUT_DIR || !existsSync(V8_DIR) || !Number.isInteger(MIN_FILES) || MIN_FILES < 0) {
   process.stderr.write("usage: node v8tolcov.mjs --v8 DIR --out DIR [--root DIR] [--min-files N]\n");
@@ -82,10 +83,10 @@ candidates
     else byBasename.set(base, rel);
   });
 
-function remapTracked(absPath) {
+function remapTracked(absPath, rootBase = ROOT) {
   assert(absPath?.length > 0, `remapTracked matched ${JSON.stringify(absPath)} against the tree it was tracked from, and the relative path it derives is the report's filename — an empty value resolves to the tree root and the record is written against a directory`);
-  const rel = relative(ROOT, absPath).split(sep).join("/");
-  assert(typeof rel === "string", `remapTracked matched ${JSON.stringify(absPath)} against the tree root ${JSON.stringify(ROOT)} and derived ${JSON.stringify(rel)}, and that value is the lcov record's source name — anything else writes a record no reader can open`);
+  const rel = relative(rootBase, absPath).split(sep).join("/");
+  assert(typeof rel === "string", `remapTracked matched ${JSON.stringify(absPath)} against the tree root ${JSON.stringify(rootBase)} and derived ${JSON.stringify(rel)}, and that value is the lcov record's source name — anything else writes a record no reader can open`);
   if (excludedRel(rel)) return null;
   if (!rel.startsWith(".sandcastle/")) return { rel, twin: false };
   const base = basename(absPath);
@@ -113,7 +114,7 @@ function remap(absPath) {
   assert(absPath?.length > 0, `remap decided where the coverage entry ${JSON.stringify(absPath)} belongs, and it rewrites the capture host's alias onto this tree's root — an empty value stays empty and the entry is reported against no file at all`);
   assert(ROOT.startsWith(sep), `remap resolved the tree root to ${JSON.stringify(ROOT)}, and it decides which side of the alias rewrite a coverage path falls on — a relative root matches neither branch and every entry is treated as external`);
   if (!absPath.startsWith(ROOT + sep) && absPath.startsWith(DUMP_ALIAS + sep)) absPath = join(ROOT, absPath.slice(DUMP_ALIAS.length));
-  if (absPath.startsWith(ROOT + sep)) return remapTracked(absPath);
+  for (const base of ROOTS) if (absPath.startsWith(base + sep)) return remapTracked(absPath, base);
   return remapExternal(absPath);
 }
 
