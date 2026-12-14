@@ -40,7 +40,7 @@ test("#253+#263 e2e: signals reach the filtered console WHILE the run is in flig
       assert.ok(!stdout.includes(logOnly), `log-only firehose reached the console: ${logOnly}`);
     assert.match(h.afklog(), /^◀ previous run archived to afk-\d{8}-\d{6}\.log at /m, "the fresh log holds the pointer (log-only, #263)");
     assert.ok(!log.includes("[title unresolved]"), "no fallback noise in the log");
-    assertNoOrphanTail(h.dir);
+    assertNoOrphanTail();
   } finally {
     h.cleanup();
   }
@@ -85,7 +85,7 @@ test("#266 e2e: a fused (unterminated) marker renders its banner WHILE the run i
     assert.ok(!log.includes("[title unresolved]"), "the tracker title is carried, no fallback noise");
     assert.ok(!log.includes("prose continues and then"), "the fused remainder stays dropped — select admits banners only");
     assert.ok(log.includes("▶ ITERATION 2/3"), "the tail stays live after the cut — the fused section's heartbeat decorates");
-    assertNoOrphanTail(h.dir);
+    assertNoOrphanTail();
   } finally {
     h.cleanup();
   }
