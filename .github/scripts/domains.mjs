@@ -21,6 +21,7 @@ import { pushGateAnswer } from "./domainslib/select.mjs";
 import { jsonPlan, plan, printPlan } from "./domainslib/plan.mjs";
 import { domainDrainSecs, domainTimeoutSecs, runCommand, runSelectedSuites } from "./domainslib/runone.mjs";
 import { executionExitCode, runRequiresGate, runVerdictOutcome } from "./domainslib/outcomes.mjs";
+import { fail } from "./domainslib/manifest.mjs";
 
 const BOOL_FLAGS = { "--all": "all", "--strict": "strict", "--json": "json", "--fallback-all": "fallbackAll" };
 const VALUE_KEYS = { "--base": "base", "--root": "root", "--log": "log" };

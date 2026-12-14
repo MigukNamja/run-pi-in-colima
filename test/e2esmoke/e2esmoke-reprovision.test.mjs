@@ -21,7 +21,8 @@ test("the re-provision scenario asserts the full idempotency byte-contract", () 
   assert.match(s, /HOME="\$E2E_HOME" RPI_PROXY_STORE_DIR="\$E2E_PROXY_STORE_DIR" bash "\$INSTALLER" "\$E2E_FIXTURE"/, "the same installer re-runs under the same throwaway HOME + the migrated store (the smoke's 3b store, handed over)");
   assert.match(s, /E2E_REPROVISION_CANARY/, "the create-once canary is injected into .env");
   assert.match(s, /cmp -s "\$SNAP\/\$artifact" "\$E2E_FIXTURE\/\$artifact"/, "every snapshotted artifact is byte-compared");
-  assert.match(s, /diff -u "\$SNAP\//, "the first violation prints a diff naming the artifact");
+  assert.match(s, /show_diff "\$SNAP\/\$artifact" "\$E2E_FIXTURE\/\$artifact"/, "the first violation prints a diff naming the artifact");
+  assert.match(s, /diff -u "\$1" "\$2"/, "the helper diffs both paths it is handed, so the diff still names the artifact rather than only one side");
   assert.ok(
     s.includes("models\\.json: unchanged — provider set still"),
     "the legacy branch of the re-provisioning report still expects the collapsed unchanged line",
