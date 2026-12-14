@@ -168,18 +168,17 @@ test("#865: an unreadable or empty set picks no scoped ticket and relabels nothi
   }
 });
 
-test("#865: the set is read from repoRoot, not from a ticket worktree", async () => {
+test("#865: the set is read from repoRoot, not from a ticket worktree", async (t) => {
   const r = root();
   const worktree = root(["elsewhere/file"]);
-  try {
-    const gh = tracker();
-    const pick = await pickNext(gh, { repoRoot: r.dir, ...PICK, errOut: sink() });
-    assert.equal(pick.issue.number, 6);
-    assert.equal(gh.edits.length, 1);
-  } finally {
+  t.after(() => {
     r.done();
     worktree.done();
-  }
+  });
+  const gh = tracker();
+  const pick = await pickNext(gh, { repoRoot: r.dir, ...PICK, errOut: sink() });
+  assert.equal(pick.issue.number, 6);
+  assert.equal(gh.edits.length, 1);
 });
 
 test("#865: a relabel failure is logged and the ticket is still skipped", async () => {

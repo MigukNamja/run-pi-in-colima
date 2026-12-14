@@ -21,18 +21,17 @@ test("the probe answers once per process: a second call never re-spawns the chil
   assert.equal(probeSpawnCount.value, 1, "the cached verdict is served without a second spawn");
 });
 
-test("the forced-fail override (TSX_RUNTIME_PROBE=unavailable) drives the skip path without touching node_modules", () => {
+test("the forced-fail override (TSX_RUNTIME_PROBE=unavailable) drives the skip path without touching node_modules", (t) => {
   const saved = process.env.TSX_RUNTIME_PROBE;
-  try {
-    process.env.TSX_RUNTIME_PROBE = "unavailable";
-    resetTsxProbeForTests();
-    assert.equal(probeTsxRuntime(), false);
-    assert.equal(tsxSkipOption(), TSX_SKIP_REASON);
-  } finally {
+  t.after(() => {
     if (saved === undefined) delete process.env.TSX_RUNTIME_PROBE;
     else process.env.TSX_RUNTIME_PROBE = saved;
     resetTsxProbeForTests();
-  }
+  });
+  process.env.TSX_RUNTIME_PROBE = "unavailable";
+  resetTsxProbeForTests();
+  assert.equal(probeTsxRuntime(), false);
+  assert.equal(tsxSkipOption(), TSX_SKIP_REASON);
 });
 
 test("the skip reason is the named, human-readable phrase #191 specifies", () => {

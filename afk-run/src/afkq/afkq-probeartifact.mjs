@@ -35,11 +35,11 @@ export async function probeExecBounded({ sandbox, argv, timeoutSecs, logPath }) 
         }
       },
     });
+    clearTimeout(timer);
     return { status: r.exitCode, timedOut, error: null, ...(logError && { logError }), durationSecs: Math.round((performance.now() - started) / 1000) };
   } catch (e) {
-    return { status: -1, timedOut, error: e?.message ?? String(e), ...(logError && { logError }), durationSecs: Math.round((performance.now() - started) / 1000) };
-  } finally {
     clearTimeout(timer);
+    return { status: -1, timedOut, error: e?.message ?? String(e), ...(logError && { logError }), durationSecs: Math.round((performance.now() - started) / 1000) };
   }
 }
 
