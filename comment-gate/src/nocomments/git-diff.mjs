@@ -1,6 +1,7 @@
 /**
- * git-diff.mjs — the comment gate's -U0 diff range collection (with the
- * C-quoted header decode from git.mjs, #297) and the index-content reads:
+ * git-diff.mjs — the comment gate's -U0 diff range collection, carrying the
+ * C-quoted header decode from git.mjs (#297) and the GNU-patch TAB a padded
+ * name arrives with (#2062), plus the index-content reads:
  * one `cat-file --batch` over every requested path (#489), with the
  * per-path worktree fallback preserved for paths the batch cannot resolve
  * (unmerged entries) — the same trigger the per-path read used.
@@ -9,45 +10,59 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { git, unquoteCStyle } from "./git.mjs";
+import { git, pinnedDiffArgs, unquoteCStyle } from "./git.mjs";
 
 const BATCH_HEADER_PREFIX_RE = /^[\s\S]* /;
+const FILE_HEADER_START_RE = /^diff --git /;
+const GNU_PATCH_NAME_TAB_RE = /\t$/;
 
 export function addedRangesFromDiff(diffArgs) {
   assert(Array.isArray(diffArgs) && diffArgs.length > 0, `the added ranges were read from the git argv ${JSON.stringify(diffArgs)}; a diff call carries at least a subcommand`);
-  const r = git(diffArgs);
+  const r = git(pinnedDiffArgs(diffArgs));
   if (r.status !== 0) throw new Error(`git diff failed: ${r.stderr.trim()}`);
   assert(Buffer.isBuffer(r.stdout), `git ${diffArgs[0]} rode back ${typeof r.stdout}; a spawn's stdout arrives as bytes`);
   return collectAddedRanges(r.stdout.toString("utf8"));
 }
 
-function collectAddedRanges(diffOut) {
+export function collectAddedRanges(diffOut) {
   assert(typeof diffOut === "string", `the ranges were collected from ${typeof diffOut}; the diff arrives as text`);
   const ranges = new Map();
-  let current = null;
-  for (const raw of diffOut.split("\n")) {
-    current = addedRangeLine(ranges, current, raw);
-  }
-  assert(current === null || ranges.has(current), `the last file the diff opened, ${JSON.stringify(current)}, is among the ${ranges.size} paths the ranges hold`);
+  const walked = walkRanges(ranges, diffOut);
+  assert(walked.orphaned === 0, `${walked.orphaned} added-line hunk(s) landed under no readable "+++ b/<path>" header inside their own file block, so those added lines belong to no path the ranges hold — the header is not the shape this parser reads (#2062: a name git pads with a trailing TAB, or a config that rewrites the prefix), and a gate that could not read a diff used to answer clean`);
+  assert(walked.current === null || ranges.has(walked.current), `the last file the diff opened, ${JSON.stringify(walked.current)}, is among the ${ranges.size} paths the ranges hold`);
   return ranges;
+}
+
+function walkRanges(ranges, diffOut) {
+  let current = null;
+  let orphaned = 0;
+  for (const raw of diffOut.split("\n")) {
+    const step = addedRangeLine(ranges, current, raw);
+    current = step.current;
+    if (step.orphan) orphaned += 1;
+  }
+  return { current, orphaned };
 }
 
 function addedRangeLine(ranges, current, raw) {
   assert(ranges instanceof Map, `the ranges for ${JSON.stringify(raw)} are grouped under a path`);
   assert(current === null || ranges.has(current), `the file carried from the line above, ${JSON.stringify(current)}, is a path the diff already opened`);
+  if (FILE_HEADER_START_RE.test(raw)) return { current: null, orphan: false };
   const file = diffFileHeader(raw);
   if (file !== null) {
     if (!ranges.has(file)) ranges.set(file, []);
-    return file;
+    return { current: file, orphan: false };
   }
   const hunk = addedHunkRange(raw);
-  if (hunk !== null && current) ranges.get(current).push(hunk);
-  return current;
+  if (hunk === null) return { current, orphan: false };
+  if (current === null) return { current, orphan: true };
+  ranges.get(current).push(hunk);
+  return { current, orphan: false };
 }
 
 function diffFileHeader(raw) {
   assert(typeof raw === "string", `the file header was read from ${typeof raw}; a diff line is text`);
-  const m = raw.match(/^\+\+\+ (?:"b\/(.*)"|b\/(.+))$/);
+  const m = raw.replace(GNU_PATCH_NAME_TAB_RE, "").match(/^\+\+\+ (?:"b\/(.*)"|b\/(.+))$/);
   if (!m) return null;
   const path = m[1] !== undefined ? unquoteCStyle(m[1]) : m[2];
   assert(typeof path === "string", `the +++ line ${JSON.stringify(raw)} resolved to the path ${JSON.stringify(path)}`);
