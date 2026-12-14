@@ -14,9 +14,9 @@ function repo() {
   cpTree(join(ROOT, "bin", "afk-doctor.sh"), join(dir, "bin", "afk-doctor.sh"));
   cpTree(join(ROOT, "bin", "lib", "afkdoctorlib"), join(dir, "bin", "lib", "afkdoctorlib"), { recursive: true });
   cpTree(join(ROOT, "bin", "lib", "boundedrun.sh"), join(dir, "bin", "lib", "boundedrun.sh"));
-  const git = (...a) => spawnSync("git", a, { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
-  git("init", "-q");
-  git("commit", "-q", "--allow-empty", "-m", "init");
+  const git = (argv) => spawnSync("git", argv, { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
+  git(["init", "-q"]);
+  git(["commit", "-q", "--allow-empty", "-m", "init"]);
   return { dir, git };
 }
 
@@ -37,7 +37,7 @@ test("#693: a registered worktree whose path cannot be statted is reported for r
   const { dir, git } = repo();
   try {
     const wt = join(dir, "wt-gone");
-    assert.equal(git("worktree", "add", "-q", "-b", "x", wt).status, 0);
+    assert.equal(git(["worktree", "add", "-q", "-b", "x", wt]).status, 0);
     rmSync(wt, { recursive: true, force: true });
     const r = doctor(dir);
     assert.equal(r.status, 1);
@@ -45,7 +45,7 @@ test("#693: a registered worktree whose path cannot be statted is reported for r
     assert.ok(r.stdout.includes(wt));
     assert.match(r.stdout, /git worktree repair/);
     assert.match(r.stdout, /Never prune the worktree list/);
-    assert.ok(git("worktree", "list", "--porcelain").stdout.includes(wt), "the registration is untouched");
+    assert.ok(git(["worktree", "list", "--porcelain"]).stdout.includes(wt), "the registration is untouched");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

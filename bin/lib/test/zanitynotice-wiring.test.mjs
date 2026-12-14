@@ -14,7 +14,7 @@ import { BASH, ROOT } from "./gitleakspin-helpers.mjs";
 import { spawnSync } from "node:child_process";
 import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
-const rel = (...p) => resolve(ROOT, ...p);
+const rel = (p) => resolve(ROOT, p);
 const read = (p) => readFileSync(p, "utf8");
 const BLOCK = [
   "source bin/lib/zanitynotice.sh 2>/dev/null \\",

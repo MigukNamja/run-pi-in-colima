@@ -9,7 +9,7 @@ import { EXPECTED_MAIN } from "../../harness/lib/afkslicemain.mjs";
 
 const MODULE = resolve(ROOT, "bin", "lib", "slice", "afkslice.sh");
 
-function moduleShipHarness(repoDir, ...tail) {
+function moduleShipHarness(repoDir, tail = []) {
   const script = [
     "set -euo pipefail",
     `cd ${JSON.stringify(repoDir)}`,
@@ -27,7 +27,7 @@ test("#218 T1: destination closure — the ship step lands the shipped modules f
   const repo = mkdtempSync(join(tmpdir(), "afkslice-ship-"));
   try {
     mkdirSync(join(repo, ".sandcastle"), { recursive: true });
-    const r = moduleShipHarness(repo, "afkslice_ship_modules", "afkslice_verify_main_imports");
+    const r = moduleShipHarness(repo, ["afkslice_ship_modules", "afkslice_verify_main_imports"]);
     assert.equal(r.status, 0, `ship + verify must pass on a fresh-provision shape: ${r.stderr}`);
     const SOURCE_ROOT = { "afklock.mjs": "afk-run/src", "afksync.mjs": "afk-run/src", "afkqueue.mjs": "afk-run/src", "humanonlymounts.mjs": "afk-run/src", "humanonlydenial.mjs": "afk-run/src", "sessionrecord.mjs": "afk-run/src", "watchdogcapture.mjs": "afk-run/src", "watchdog-sample.mjs": "afk-run/src", "watchdogproc.mjs": "afk-run/src", "watchdogtree.mjs": "afk-run/src", "watchdogevidence.mjs": "afk-run/src", "watchdogreport.mjs": "afk-run/src", "proxylifecycle/proxylifecycle.mjs": "credential-proxy/src", "forwards.mjs": "credential-proxy/src" };
     for (const mod of ["afklock.mjs", "afksync.mjs", "afkqueue.mjs", "proxylifecycle/proxylifecycle.mjs", "forwards.mjs"]) {
@@ -37,7 +37,7 @@ test("#218 T1: destination closure — the ship step lands the shipped modules f
       );
     }
     rmSync(join(repo, ".sandcastle", "afkqueue.mjs"));
-    const r2 = moduleShipHarness(repo, "afkslice_verify_main_imports");
+    const r2 = moduleShipHarness(repo, ["afkslice_verify_main_imports"]);
     assert.equal(r2.status, 9, "the verify must die on an unresolvable import");
     assert.match(r2.stderr, /\.sandcastle\/afkqueue\.mjs is missing/, "the refusal names the missing file");
     assert.match(r2.stderr, /re-run bin\/init-repo\.sh/, "the refusal names the repair");

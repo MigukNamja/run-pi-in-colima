@@ -9,18 +9,18 @@ export const RULE = "━".repeat(55);
 
 export function makeRepo() {
   const dir = mkdtempSync(join(tmpdir(), "afkreport-"));
-  const git = (...args) => {
-    const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
-    assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
+  const git = (argv) => {
+    const r = spawnSync("git", argv, { cwd: dir, encoding: "utf8" });
+    assert.equal(r.status, 0, `git ${argv.join(" ")} failed: ${r.stderr}`);
     return r.stdout.trim();
   };
-  git("init", "-q");
-  git("symbolic-ref", "HEAD", "refs/heads/main");
-  git("config", "user.email", "test@example.com");
-  git("config", "user.name", "test");
+  git(["init", "-q"]);
+  git(["symbolic-ref", "HEAD", "refs/heads/main"]);
+  git(["config", "user.email", "test@example.com"]);
+  git(["config", "user.name", "test"]);
   writeFileSync(join(dir, "seed.txt"), "seed\n");
-  git("add", "-A");
-  git("commit", "-q", "-m", "seed");
+  git(["add", "-A"]);
+  git(["commit", "-q", "-m", "seed"]);
   return { dir, git };
 }
 

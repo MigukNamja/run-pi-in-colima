@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { ENVCHECK, OWNER, ROOT, greenpt, parse } from "./providerkeys-helpers.mjs";
 
 test("a canonical reference parses to exactly [GREENPT_API_KEY], no violations", () => {
-  const r = parse(greenpt("${GREENPT_API_KEY}"), "greenpt");
+  const r = parse(greenpt("${GREENPT_API_KEY}"), ["greenpt"]);
   assert.equal(r.st, "ok");
   assert.equal(r.required, "GREENPT_API_KEY");
   assert.equal(r.list, "GREENPT_API_KEY");
@@ -99,7 +99,7 @@ test("#116: the duplicate_name record's owner is the FIRST provider, separator-b
 });
 
 test("a selected provider the file does not define is absent_provider", () => {
-  const r = parse(greenpt("${GREENPT_API_KEY}"), "nope");
+  const r = parse(greenpt("${GREENPT_API_KEY}"), ["nope"]);
   assert.equal(r.viol, "nope\tabsent_provider");
   assert.equal(r.required, "");
 });
@@ -129,7 +129,7 @@ test("selection subset: only selected providers contribute", () => {
         b: { apiKey: "${B_API_KEY}" },
       },
     },
-    "b",
+    ["b"],
   );
   assert.equal(r.required, "B_API_KEY");
   assert.equal(r.list, "B_API_KEY");
@@ -137,7 +137,7 @@ test("selection subset: only selected providers contribute", () => {
 });
 
 test("invalid JSON: status 3, buckets reset, note on stderr", () => {
-  const r = parse("not json", "greenpt");
+  const r = parse("not json", ["greenpt"]);
   assert.equal(r.st, "3");
   assert.equal(r.required, "");
   assert.equal(r.viol, "");
@@ -145,12 +145,12 @@ test("invalid JSON: status 3, buckets reset, note on stderr", () => {
 });
 
 test("a missing file: status 3", () => {
-  const r = parse(null, "greenpt");
+  const r = parse(null, ["greenpt"]);
   assert.equal(r.st, "3");
 });
 
 test("no providers object: status 3", () => {
-  const r = parse({ models: [] }, "greenpt");
+  const r = parse({ models: [] }, ["greenpt"]);
   assert.equal(r.st, "3");
   assert.match(r.stderr, /no providers object/);
 });
