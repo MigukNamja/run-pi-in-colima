@@ -97,7 +97,7 @@ function makeTeardown(runDocker, { containerName, networkName, configDir }) {
   };
 }
 
-async function startSidecar(runDocker, { storeDir, store, containerName, networkName, started, cfgPath, cfgText, configDir, internal, github }) {
+async function startSidecar(runDocker, { storeDir, store, containerName, networkName, started, cfgPath, cfgText, internal, github }) {
   assert(typeof containerName === "string" && containerName.length > 0, `the sidecar starts under the container name ${JSON.stringify(containerName)}`);
   assert(typeof cfgText === "string" && cfgText.length > 0, `the sidecar is handed a haproxy config of ${typeof cfgText} and ${String(cfgText?.length)} characters`);
   runDocker([
@@ -120,7 +120,7 @@ async function startSidecar(runDocker, { storeDir, store, containerName, network
   if (internal) runDocker(["network", "connect", "bridge", containerName]);
   runDocker(["start", containerName]);
   const verdict = await waitUntilRunning(runDocker, containerName);
-  if (verdict) throw new ProxyConfigError(await describeFailedStart(runDocker, containerName, configDir, verdict, store.image ?? HAPROXY_IMAGE));
+  if (verdict) throw new ProxyConfigError(await describeFailedStart(runDocker, containerName, verdict, store.image ?? HAPROXY_IMAGE));
 }
 
 const HANGUP_EXIT_CODE = 129;
@@ -241,7 +241,7 @@ export async function startProxyLifecycle(opts = {}) {
   const { configDir, cfgPath, cfgText, github } = generated;
   const teardown = makeTeardown(runDocker, { containerName, networkName, configDir });
   try {
-    await startSidecar(runDocker, { storeDir, store, containerName, networkName, started, cfgPath, cfgText, configDir, internal, github });
+    await startSidecar(runDocker, { storeDir, store, containerName, networkName, started, cfgPath, cfgText, internal, github });
   } catch (e) {
     removeConfigDir(configDir);
     throw e;

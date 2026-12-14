@@ -8,28 +8,60 @@ import { tempDir } from "./proxylifecycle-fixture.mjs";
 
 const STORE_V1 = { version: 1, providers: { a: { upstream: "https://x/v1", port: 8081, local: true, apiKeyEnv: "A_KEY" } } };
 
-test("loadStore/loadKeys: refusal shapes", () => {
+function inStoreDir(run) {
   const dir = tempDir("pl-store-");
   try {
+    return run(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function storeWith(dir, provider) {
+  writeFileSync(join(dir, "providers.json"), JSON.stringify({ version: 1, providers: { a: { upstream: "https://x/v1", port: 8081, ...provider } } }));
+}
+
+test("loadStore: an absent or unreadable store names the command that creates it", () => {
+  inStoreDir((dir) => {
     assert.throws(() => loadStore(dir), /bin\/bootstrap-store\.sh once[\s\S]*bin\/migrate-proxy-stage1\.sh/);
     writeFileSync(join(dir, "providers.json"), "{not json");
     assert.throws(() => loadStore(dir), /not valid JSON/);
+  });
+});
+
+test("loadStore: a malformed provider document is refused field by field", () => {
+  inStoreDir((dir) => {
     writeFileSync(join(dir, "providers.json"), JSON.stringify({ version: 2, providers: { a: { upstream: "https://x/v1", port: 8081 } } }));
     assert.throws(() => loadStore(dir), /version-1 provider store/);
-    writeFileSync(join(dir, "providers.json"), JSON.stringify({ version: 1, providers: { a: { upstream: "https://x/v1", port: 80 } } }));
+    storeWith(dir, { port: 80 });
     assert.throws(() => loadStore(dir), /invalid port/);
-    writeFileSync(join(dir, "providers.json"), JSON.stringify({ version: 1, providers: { a: { upstream: "https://x/v1", port: 8081, local: "false" } } }));
+    storeWith(dir, { local: "false" });
     assert.throws(() => loadStore(dir), /local must be true or false \(got "false"\)/, "a stringy boolean is a refusal, never a truthy transport switch");
-    writeFileSync(join(dir, "providers.json"), JSON.stringify({ version: 1, providers: { a: { upstream: "https://x/v1", port: 8081, apiKeyEnv: "1BAD NAME" } } }));
+  });
+});
+
+test("loadStore: an apiKeyEnv is a NAME-shaped identifier or nothing", () => {
+  inStoreDir((dir) => {
+    storeWith(dir, { apiKeyEnv: "1BAD NAME" });
     assert.throws(() => loadStore(dir), /apiKeyEnv must be a NAME-shaped env identifier or null \(got "1BAD NAME"\)/);
-    writeFileSync(join(dir, "providers.json"), JSON.stringify({ version: 1, providers: { a: { upstream: "https://x/v1", port: 8081, apiKeyEnv: "" } } }));
+    storeWith(dir, { apiKeyEnv: "" });
     assert.throws(() => loadStore(dir), /apiKeyEnv/);
+    storeWith(dir, { local: true, apiKeyEnv: "OK_NAME_1" });
+    assert.equal(loadStore(dir).providers.a.local, true, "a bare boolean local and a NAME-shaped apiKeyEnv load clean");
+  });
+});
+
+test("loadStore: an upstream is an http(s) URL", () => {
+  inStoreDir((dir) => {
     writeFileSync(join(dir, "providers.json"), JSON.stringify({ version: 1, providers: { a: { upstream: "ftp://x/v1", port: 8081 } } }));
     assert.throws(() => loadStore(dir), /http:\/\/ or https:\/\//);
     writeFileSync(join(dir, "providers.json"), JSON.stringify({ version: 1, providers: { a: { upstream: "not a url at all", port: 8081 } } }));
     assert.throws(() => loadStore(dir), /is not a valid URL/, "a malformed upstream refuses at load as ProxyConfigError, not a raw TypeError at config generation");
-    writeFileSync(join(dir, "providers.json"), JSON.stringify({ version: 1, providers: { a: { upstream: "https://x/v1", port: 8081, local: true, apiKeyEnv: "OK_NAME_1" } } }));
-    assert.equal(loadStore(dir).providers.a.local, true, "a bare boolean local and a NAME-shaped apiKeyEnv load clean");
+  });
+});
+
+test("loadKeys: the key file is 0600 and every value is non-empty", () => {
+  inStoreDir((dir) => {
     assert.throws(() => loadKeys(dir), /no provider key file at .*provider-keys\.env — run bin\/migrate-proxy-stage1\.sh/);
     const keysFile = join(dir, "provider-keys.env");
     writeFileSync(keysFile, "K=v\n", { mode: 0o644 });
@@ -39,9 +71,7 @@ test("loadStore/loadKeys: refusal shapes", () => {
     assert.throws(() => loadKeys(dir), /empty value/);
     writeFileSync(keysFile, "K=v\n");
     assert.deepEqual(loadKeys(dir), { K: "v" });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  });
 });
 
 test("writeStore: both files land 0600 with no staged copy left, and a failure during the keys stage cannot have touched the store", () => {

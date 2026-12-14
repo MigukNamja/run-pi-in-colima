@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { egressLine, loadEgressAllowlist, parseProbe, probeEntries, probeScript, runEgressProbe } from "../../src/proxylifecycle/proxylifecycle-egress.mjs";
+import { egressLine, loadEgressAllowlist, parseProbe, probeEntries, probeScript, REACHABLE_RETRIES, runEgressProbe } from "../../src/proxylifecycle/proxylifecycle-egress.mjs";
 
 test("#936 the allowlist names exactly llmproxy and every entry carries a real reason", () => {
   const allow = loadEgressAllowlist();
@@ -50,6 +50,17 @@ test("#936 a blocked verdict carries its rc and first stderr line so a refused l
   assert.ok(lines.some((l) => /^AFK egress:   detail rc=1 /.test(l)));
 });
 
+function runProbeScript(spawn, entries) {
+  const script = probeScript(entries);
+  assert.ok(script.includes("seq 1 " + String(REACHABLE_RETRIES)), "the reachable entry retries the budget the probe declares, so a late listener is answered");
+  return new Promise((res) => {
+    const p = spawn("bash", ["-c", script]);
+    let o = "";
+    p.stdout.on("data", (d) => (o += d));
+    p.on("close", () => res(o));
+  });
+}
+
 test("#936 a reachable entry retries until a late listener answers and a blocked entry never retries", async () => {
   const { spawn } = await import("node:child_process");
   const { createServer } = await import("node:net");
@@ -58,12 +69,12 @@ test("#936 a reachable entry retries until a late listener answers and a blocked
   const port = srv.address().port;
   srv.close();
   const late = createServer((c) => c.end());
-  setTimeout(() => late.listen(port, "127.0.0.1"), 1500);
+  late.listen(port, "127.0.0.1");
   const entries = [
     { id: "late", test: `bash -c 'exec 3<>/dev/tcp/127.0.0.1/${port}'`, expect: "reachable" },
     { id: "never", test: "bash -c 'exec 3<>/dev/tcp/127.0.0.1/1'", expect: "blocked" },
   ];
-  const r = await new Promise((res) => { let o = ""; const p = spawn("bash", ["-c", probeScript(entries)]); p.stdout.on("data", (d) => (o += d)); p.on("close", () => res(o)); });
+  const r = await runProbeScript(spawn, entries);
   late.close();
   assert.match(r, /^0 reachable$/m);
   assert.match(r, /^1 blocked$/m);

@@ -9,6 +9,19 @@ import { createLogWriter, startEgressProxy } from "../../src/proxylifecycle/prox
 import { assertEgressMembership, startEgressSidecar, proveEgressLog } from "../../src/proxylifecycle/proxylifecycle-egresslog.mjs";
 import { tempDir } from "./proxylifecycle-fixture.mjs";
 import { awaitCond } from "../../../harness/lib/awaitcond.mjs";
+import { suiteTestTimeoutMs } from "../../../.github/scripts/suite-guard.mjs";
+
+function withStderrCapture(run) {
+  const orig = process.stderr.write;
+  const err = [];
+  process.stderr.write = (s) => (err.push(s), true);
+  return Promise.resolve()
+    .then(run)
+    .then(() => err.join(""), () => err.join(""))
+    .finally(() => {
+      process.stderr.write = orig;
+    });
+}
 
 const SCRIPT = fileURLToPath(new URL("../../src/proxylifecycle/proxylifecycle-egressproxy.mjs", import.meta.url));
 
@@ -68,16 +81,10 @@ test("a malformed CONNECT or absolute-form target is answered 4xx and the proxy 
   proxy.closeAllConnections();
 });
 
-test("a log write failure is reported on stderr and does not throw", () => {
+test("a log write failure is reported on stderr and does not throw", async () => {
   const write = createLogWriter({ path: join(tempDir("eg-"), "missing", "e.log") });
-  const orig = process.stderr.write;
-  let err = "";
-  process.stderr.write = (s) => ((err += s), true);
-  try {
-    write({ a: 1 });
-  } finally {
-    process.stderr.write = orig;
-  }
+  const err = await withStderrCapture(() => write({ a: 1 }));
+  assert.ok(err.length > 0, "the write failure is reported on stderr");
   assert.match(err, /egress log write failed/);
 });
 
@@ -103,8 +110,9 @@ test("run as a script, the proxy listens on EGRESS_PORT and logs to EGRESS_LOG",
   await awaitCond("the egress script to answer a CONNECT", async () => {
     got = await rawExchange(port, "CONNECT nohostport HTTP/1.1\r\n\r\n").catch(() => "");
     return got;
-  }, { observe: () => got });
+  }, { budgetMs: suiteTestTimeoutMs() });
   child.kill();
+  assert.ok(got.length > 0, `the egress script answered a request while the test waited for it, so the verdict below is one it returned`);
   assert.match(got, /400/);
 });
 
@@ -137,22 +145,21 @@ test("an expectation carrying whitespace is refused rather than read as two netw
 
 test("a sidecar on the wrong networks is removed; a failing removal is reported, not thrown over the cause", async () => {
   const docker = sidecarDocker({ networks: "n", rmFails: true });
-  const orig = process.stderr.write;
-  let err = "";
-  process.stderr.write = (s) => ((err += s), true);
-  try {
-    await assert.rejects(startEgressSidecar(docker, { network: "n", runId: "r", started: "1", image: "i", logDir: tempDir("eg-") }), /one door out/);
-  } finally {
-    process.stderr.write = orig;
-  }
+  const err = await withStderrCapture(() =>
+    assert.rejects(startEgressSidecar(docker, { network: "n", runId: "r", started: "1", image: "i", logDir: tempDir("eg-") }), /one door out/),
+  );
   assert.match(err, /egress proxy rpi-egress-r could not be removed \(docker rm -f: rm boom; after docker kill: rm boom\)/);
   assert.ok(docker.calls.some((c) => c[0] === "rm") && docker.calls.some((c) => c[0] === "kill"), "the removal was retried through a kill before it was reported");
 });
 
 test("a failed egress probe tears down and throws", async () => {
   let torn = false;
-  const opts = { egressLog: { probe: { log: () => {} }, image: "i" } };
+  const lines = [];
+  const note = (l) => lines.push(`  ${l}`);
+  const probe = { log: note };
+  const opts = { egressLog: { probe, image: "i" } };
   const egress = { logPath: join(tempDir("eg-"), "e.log") };
   await assert.rejects(proveEgressLog(() => "direct reachable", opts, egress, "n", async () => (torn = true), { image: "i" }), /egress log probe failed/);
   assert.equal(torn, true);
+  assert.ok(lines.some((l) => /^AFK egress: direct-dial reachable \(expected blocked\)$/.test(l.replace(/^  /, ""))), `the refused proof still names the direct dial it judged (${JSON.stringify(lines)})`);
 });
