@@ -21,6 +21,30 @@ const PAIRS = [
     reason: "needs the linux ulimit -v heap cap",
     line: "ok 12 - a heap blowup under SUITE_MEM_CAP_MB is named as the memory cap # SKIP needs the linux ulimit -v heap cap — RLIMIT_AS is not enforced here, so the blowup would never trip the cap",
   },
+  {
+    file: "guards/suitesupervisor.test.mjs",
+    title: "a shard that leaves a detached writer fails the run naming it",
+    reason: "this platform has no subreaper hand-off",
+    line: "ok 2047 - a shard that leaves a detached writer fails the run naming it, keeps the results and reaps only after the join # SKIP this platform has no subreaper hand-off, and a detached writer's parent outlives it by about a millisecond, so a 50 ms sweep cannot see it",
+  },
+  {
+    file: "guards/suitesupervisor.test.mjs",
+    title: "#2021: the last line names every leaked process by pid",
+    reason: "this platform has no subreaper hand-off",
+    line: "ok 2059 - \\#2021: the last line names every leaked process by pid, test path and command, so a red exit needs no grep # SKIP this platform has no subreaper hand-off, and a detached writer's parent outlives it by about a millisecond, so a 50 ms sweep cannot see it",
+  },
+  {
+    file: ".github/scripts/test/domainprogress.test.mjs",
+    title: "a domain with no output but accruing CPU is not hung while it burns",
+    reason: "this platform has no procfs",
+    line: "ok 165 - a domain with no output but accruing CPU is not hung while it burns # SKIP this platform has no procfs, so the watchdog reads no CPU ticks and a burning domain reads as silent",
+  },
+  {
+    file: "bin/test/entrypointtailnet.test.mjs",
+    title: "#1332 an ambient TAILSCALE_AUTHKEY on the host changes nothing",
+    reason: "the entrypoint is the linux image",
+    line: "ok 1513 - \\#1332 an ambient TAILSCALE_AUTHKEY on the host changes nothing the entrypoint does # SKIP the entrypoint is the linux image, which writes a hardcoded /home/agent/.tmux.conf whenever tmux is on PATH",
+  },
 ];
 
 const PASSED = "ok 371 - \\#119: the fixture-file allowlist tolerates only the dummy token literals";

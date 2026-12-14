@@ -41,7 +41,9 @@ export function bashVersionOf(candidate) {
 
 function bashCandidates(env) {
   assert(env === undefined || typeof env === "object", `the bash search reads BASHCOV_BASH off ${JSON.stringify(env)}, where a run may pin the interpreter itself`);
-  const candidates = [env?.BASHCOV_BASH, "/opt/homebrew/bin/bash", "/usr/local/bin/bash", "bash"].filter(Boolean);
+  const installed = env?.SUITE_BASH_INSTALLED ?? "/opt/homebrew/bin/bash,/usr/local/bin/bash";
+  assert(typeof installed === "string", `the suite reads its installed bash candidates from SUITE_BASH_INSTALLED (${JSON.stringify(installed)}), where only a comma-separated list of paths reads as candidates`);
+  const candidates = [env?.BASHCOV_BASH, ...installed.split(","), "bash"].filter(Boolean);
   assert(candidates.length > 0, `the suite has ${candidates.length} bash candidates to try, the last of which is whatever bash is on PATH`);
   return candidates;
 }

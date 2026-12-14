@@ -40,7 +40,7 @@ test("#1332 the rendered entrypoint carries no tailnet line at all", () => {
   assert.doesNotMatch(script, /TUI_NAME/, "the retired node label has no consumer left (#1332)");
 });
 
-test("#1332 an ambient TAILSCALE_AUTHKEY on the host changes nothing the entrypoint does", { skip: !existsSync("/proc/self/environ") }, () => {
+test("#1332 an ambient TAILSCALE_AUTHKEY on the host changes nothing the entrypoint does", { skip: !existsSync("/proc/self/environ") && "the entrypoint is the linux image, which writes a hardcoded /home/agent/.tmux.conf whenever tmux is on PATH" }, () => {
   const s = scene();
   try {
     const r = spawnSync("sh", [s.rendered, "sh", "-c", "exit 0"], {

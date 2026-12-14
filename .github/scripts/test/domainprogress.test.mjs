@@ -82,7 +82,7 @@ test("a domain that exits while a descendant holds its stdio is not called hung"
   }
 });
 
-test("a domain with no output but accruing CPU is not hung while it burns", { skip: !existsSync("/proc/self/stat") }, async () => {
+test("a domain with no output but accruing CPU is not hung while it burns", { skip: !existsSync("/proc/self/stat") && "this platform has no procfs, so the watchdog reads no CPU ticks and a burning domain reads as silent" }, async () => {
   const { runCommand } = await import("../../../.github/scripts/domains.mjs");
   const dir = mkdtempSync(join(tmpdir(), "hb-cpuburn-"));
   process.env.VERIFY_DOMAIN_TIMEOUT_SECS = "60";

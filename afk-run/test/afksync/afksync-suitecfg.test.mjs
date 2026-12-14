@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -30,10 +30,11 @@ function fakeBash(dir, name, version) {
 }
 
 const SUITECFG_SRC = fileURLToPath(new URL("../../src/afksync/afksync-suitecfg.mjs", import.meta.url));
-const hostBashPresent = () => existsSync("/opt/homebrew/bin/bash") || existsSync("/usr/local/bin/bash");
 
 function bashProbe(dir, expr) {
-  const script = `import { findBash42, suiteBashRefusal } from ${JSON.stringify(pathToFileURL(SUITECFG_SRC).href)};\nconsole.log(JSON.stringify(${expr}));`;
+  const script = `import { findBash42, suiteBashRefusal } from ${JSON.stringify(pathToFileURL(SUITECFG_SRC).href)};
+const isolated = (extra) => ({ ...process.env, SUITE_BASH_INSTALLED: "", ...extra });
+console.log(JSON.stringify(${expr}));`;
   const child = spawnSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", env: { ...process.env, PATH: dir } });
   assert.equal(child.status, 0, child.stderr);
   return JSON.parse(child.stdout);
@@ -64,40 +65,28 @@ test("findBash42 returns a qualifying BASHCOV_BASH candidate with its version", 
 });
 
 test("findBash42 skips a too-old candidate and a missing path in favour of a later one", (t) => {
-  if (hostBashPresent()) {
-    t.skip("a host bash candidate exists");
-    return;
-  }
   const dir = tmp(t);
   const old = fakeBash(dir, "oldbash", "3.2");
   fakeBash(dir, "bash", "4.4");
   const missing = join(dir, "absent", "bash");
-  const found = bashProbe(dir, `findBash42({ BASHCOV_BASH: ${JSON.stringify(missing)} })`);
+  const found = bashProbe(dir, `findBash42(isolated({ BASHCOV_BASH: ${JSON.stringify(missing)} }))`);
   assert.equal(found.path === missing, false);
   assert.deepEqual(found, { path: "bash", version: "4.4" });
 });
 
 test("findBash42 with no qualifying candidate returns path null and the first version seen", (t) => {
-  if (hostBashPresent()) {
-    t.skip("a host bash candidate exists");
-    return;
-  }
   const dir = tmp(t);
   const old = fakeBash(dir, "oldbash", "3.2");
   fakeBash(dir, "bash", "3.1");
-  assert.deepEqual(bashProbe(dir, `findBash42({ BASHCOV_BASH: ${JSON.stringify(old)} })`), { path: null, version: "3.2" });
+  assert.deepEqual(bashProbe(dir, `findBash42(isolated({ BASHCOV_BASH: ${JSON.stringify(old)} }))`), { path: null, version: "3.2" });
 });
 
 test("findBash42 probes a candidate listed twice only once", (t) => {
-  if (hostBashPresent()) {
-    t.skip("a host bash candidate exists");
-    return;
-  }
   const dir = tmp(t);
   const log = join(dir, "calls");
   const path = join(dir, "bash");
   writeFileSync(path, `#!/bin/sh\necho x >> ${log}\nprintf %s 3.2\n`, { mode: 0o755 });
-  assert.deepEqual(bashProbe(dir, `findBash42({ BASHCOV_BASH: "bash" })`), { path: null, version: "3.2" });
+  assert.deepEqual(bashProbe(dir, `findBash42(isolated({ BASHCOV_BASH: "bash" }))`), { path: null, version: "3.2" });
   assert.equal(readFileSync(log, "utf8").trim().split("\n").length, 1);
 });
 
@@ -113,11 +102,7 @@ test("suiteBashRefusal without an override reports none found, or passes on a qu
   const path = fakeBash(tmp(t), "newbash", "5.2");
   assert.equal(suiteBashRefusal({}, { BASHCOV_BASH: path }), null);
   assert.equal(suiteBashRefusal(undefined, { BASHCOV_BASH: path }), null);
-  if (hostBashPresent()) {
-    t.skip("a host bash candidate exists");
-    return;
-  }
-  const refusal = bashProbe(tmp(t), `suiteBashRefusal({}, {})`);
+  const refusal = bashProbe(tmp(t), `suiteBashRefusal({}, isolated({}))`);
   assert.equal(refusal.detail, "bash too old for the suite gate: none found");
   assert.doesNotMatch(refusal.repair, /first candidate reports/);
 });
