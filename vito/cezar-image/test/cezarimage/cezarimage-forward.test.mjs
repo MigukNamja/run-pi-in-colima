@@ -4,6 +4,7 @@ import * as net from "node:net";
 import { forwardAddress, startForwarder } from "../../src/cezarimage/cezarimage-forward.mjs";
 
 const loopback = (host) => /^(127\.\d+\.\d+\.\d+|localhost|\[::1\])(:\d+)?$/.test(host ?? "");
+const RUN_NETWORK = process.platform !== "linux" && "needs a linux run network — a foreign source address must bind inside 127.0.0.0/8, and only 127.0.0.1 is bindable here";
 
 function cockpitStub() {
   return net.createServer((sock) => {
@@ -68,7 +69,7 @@ test("a dead cockpit closes the client instead of hanging it", async () => {
   }
 });
 
-test("a sibling on the run network is trusted: a write from a foreign source address with a forged loopback Host, no Origin and no cookie is accepted", { skip: process.platform !== "linux" }, async () => {
+test("a sibling on the run network is trusted: a write from a foreign source address with a forged loopback Host, no Origin and no cookie is accepted", { skip: RUN_NETWORK }, async () => {
   const backend = cockpitStub();
   const backPort = await listening(backend);
   const fwd = await startForwarder({ listen: "127.0.0.1", port: 0, target: { host: "127.0.0.1", port: backPort } });

@@ -14,6 +14,32 @@ if [ -z "$log" ] || [ ! -s "$log" ]; then
 fi
 
 AFKDOCTOR_STANZA="the opt-in E2E stanza skips with a named reason and exit 0"
+PLATFORM_STANZAS=(
+"a sibling on the run network is trusted|needs a linux run network"
+"a heap blowup under SUITE_MEM_CAP_MB is named as the memory cap|needs the linux ulimit -v heap cap"
+)
+
+host_is_linux=0
+[ "$(uname -s)" = "Linux" ] && host_is_linux=1
+
+tolerates() {
+  case "$1" in
+  *"$AFKDOCTOR_STANZA"*) return 0 ;;
+  esac
+  [ "$host_is_linux" = 0 ] || return 1
+  for entry in "${PLATFORM_STANZAS[@]}"; do
+    case "$1" in
+    *"${entry%%|*}"*)
+      case "$1" in
+      *"${entry#*|}"*) return 0 ;;
+      esac
+      ;;
+    esac
+  done
+  return 1
+}
+
+tolerated=0
 
 if ! grep -qE '^# tests [0-9]+$' "$log"; then
   printf 'suite-log-verdict: %s has no TAP summary — the suite did not run, or its reporter is no longer TAP\n' "$log" >&2
@@ -42,13 +68,20 @@ if grep -qE '^# skipped [1-9]' "$log" && [ -z "$skip_report" ]; then
 fi
 
 if [ -n "$skip_report" ]; then
-  foreign="$(printf '%s\n' "$skip_report" | grep -vF "$AFKDOCTOR_STANZA" || true)"
-  if [ -n "$foreign" ]; then
+  foreign=()
+  while IFS= read -r line; do
+    if tolerates "$line"; then
+      tolerated=$((tolerated + 1))
+    else
+      foreign+=("$line")
+    fi
+  done <<<"$skip_report"
+  if [ "${#foreign[@]}" -gt 0 ]; then
     printf 'suite-log-verdict: a test skipped — the suite log says:\n' >&2
-    printf '%s\n' "$foreign" | sed 's/^/  /' >&2
+    printf '%s\n' "${foreign[@]}" | sed 's/^/  /' >&2
     exit 1
   fi
-  printf 'suite-log-verdict: only the by-design opt-in skip ran (%sx): %s\n' "$(printf '%s\n' "$skip_report" | grep -cF "$AFKDOCTOR_STANZA")" "$AFKDOCTOR_STANZA"
+  printf 'suite-log-verdict: only by-design skips ran (%sx)\n' "$tolerated"
 fi
 
 if [ "$bite" = 1 ]; then
@@ -58,5 +91,10 @@ if [ "$bite" = 1 ]; then
   fi
   printf 'suite-log-verdict: the #119 bite test ran and nothing skipped (%s passing)\n' "$(grep -oE '^# pass [0-9]+' "$log" | grep -oE '[0-9]+$')"
 else
-  printf 'suite-log-verdict: nothing skipped and the TAP summary is present (%s passing); the #119 bite test is not part of this suite\n' "$(grep -oE '^# pass [0-9]+' "$log" | grep -oE '[0-9]+$')"
+  passed="$(grep -oE '^# pass [0-9]+' "$log" | grep -oE '[0-9]+$')"
+  if [ "$tolerated" -gt 0 ]; then
+    printf 'suite-log-verdict: only by-design skips ran (%sx) and the TAP summary is present (%s passing); the #119 bite test is not part of this suite\n' "$tolerated" "$passed"
+  else
+    printf 'suite-log-verdict: nothing skipped and the TAP summary is present (%s passing); the #119 bite test is not part of this suite\n' "$passed"
+  fi
 fi

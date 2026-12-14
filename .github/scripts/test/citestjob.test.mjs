@@ -86,7 +86,7 @@ test("the verdict refuses a run whose bite test skipped, and says why", () => {
 test("the verdict tolerates exactly one by-design skip: the #355 afkdoctor opt-in stanza", () => {
   const r = verdict(runWithSkips([AFKDOCTOR_STANZA]));
   assert.equal(r.status, 0, `the stanza's named-reason skip is by design (scheduler-only E2E); got ${r.status}: ${r.stderr}`);
-  assert.match(r.stdout, /only the by-design opt-in skip ran/, "the verdict must say what it tolerated");
+  assert.match(r.stdout, /only by-design skips ran/, "the verdict must say what it tolerated");
 });
 
 test("the verdict refuses any other skip alongside the tolerated stanza, and names the foreign one", () => {
