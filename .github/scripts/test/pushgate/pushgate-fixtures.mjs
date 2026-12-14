@@ -38,6 +38,7 @@ export function fixtureNodeBin() {
   if (!FIXTURE_NODE_BIN) {
     FIXTURE_NODE_BIN = mkdtempSync(join(tmpdir(), "pushgate-node-"));
     symlinkSync(process.execPath, join(FIXTURE_NODE_BIN, "node"));
+    process.on("exit", () => rmSync(FIXTURE_NODE_BIN, { recursive: true, force: true }));
   }
   return FIXTURE_NODE_BIN;
 }
@@ -57,6 +58,7 @@ export function fixtureBashBin() {
   }
   FIXTURE_BASH_BIN = mkdtempSync(join(tmpdir(), "pushgate-bash-"));
   symlinkSync(realpathSync(pick), join(FIXTURE_BASH_BIN, "bash"));
+  process.on("exit", () => rmSync(FIXTURE_BASH_BIN, { recursive: true, force: true }));
   return FIXTURE_BASH_BIN;
 }
 export const STUB_GITLEAKS = `#!/usr/bin/env bash\nprintf 'gitleaks %s\\n' "$*" >> "$FAKE_CALLS"\nexit "\${FAKE_GITLEAKS_RC:-0}"\n`;
