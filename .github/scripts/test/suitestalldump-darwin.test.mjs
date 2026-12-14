@@ -41,6 +41,12 @@ test("an etime the parser cannot read is refused rather than guessed at", () => 
   assert.throws(() => darwin.elapsedSeconds("ab:cd"), /darwin writes \[dd-\]\[hh:\]mm:ss/);
 });
 
+test("darwin answers the boot sentinel instead of inventing a boot instant", () => {
+  const boot = darwin.bootSeconds();
+  assert.equal(boot, 0, "ps reports each process's own etime, so the walk's boot instant stays the sentinel darwin never measured one from");
+  assert.ok(Number.isFinite(boot), `the tree walk hands ${JSON.stringify(boot)} to the uptime readers as the boot instant; darwin answers one finite number, never NaN, text or nothing`);
+});
+
 test("the decoded uptime renders in the shape the stall dump's contract pins", () => {
   const seconds = darwin.elapsedSeconds("00:05");
   assert.equal(`${seconds}s`, "5s", "the tree line reads 'pid N up 5s <argv>'");

@@ -38,6 +38,8 @@ def assigned_dir(mod_dir, inner):
     if inner.startswith(BASH_SELF) and inner[len(BASH_SELF):].startswith("/"):
         sub = posixpath.normpath(posixpath.join(mod_dir, inner[len(BASH_SELF):].lstrip("/")))
         assert sub and isinstance(sub, str), f"the body {inner!r} joined against the module directory {mod_dir!r} proved the directory {sub!r}, which names no path below it"
+        anchor = posixpath.normpath(mod_dir)
+        assert anchor == "." or posixpath.normpath(sub) == anchor or posixpath.normpath(sub).startswith(anchor + "/"), f"the proved directory is anchored at the directory of the module that writes the assignment, and the body {inner!r} proved {sub!r} beside {mod_dir!r}, which is neither that directory nor below it — an escaping proof hangs a graph edge on a module the walk never found"
         return sub
     return None
 

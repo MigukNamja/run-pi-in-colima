@@ -7,6 +7,7 @@ const PID_RE = /^\d+$/;
 const ROW_RE = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/;
 const ELAPSED_RE = /^[0-9]+(-[0-9]+)?(:[0-9]+){1,2}$/;
 const UNKNOWN = "?";
+const BOOT_SENTINEL = 0;
 let table;
 
 const parseRows = (text) => {
@@ -57,7 +58,9 @@ const darwinUp = (pid) => {
   if (!found) return UNKNOWN;
   const seconds = elapsedSeconds(found.elapsed);
   assert(Number.isFinite(seconds) && seconds >= 0, `pid ${pid} decoded to an uptime of ${seconds}s from etime ${JSON.stringify(found.elapsed)}; an uptime is a non-negative number of seconds`);
-  return `${seconds}s`;
+  const shown = `${seconds}s`;
+  assert(shown.length > 0 && !/\s/.test(shown), `pid ${pid} reports its uptime as ${JSON.stringify(shown)}; the tree line prints it as the single token after "up ", so it is neither empty nor split by a space`);
+  return shown;
 };
 
 const darwinArgvOf = (pid, limit) => {
@@ -69,6 +72,11 @@ const darwinArgvOf = (pid, limit) => {
   return shown;
 };
 
-const darwinBootSeconds = () => 0;
+const darwinBootSeconds = () => {
+  const boot = BOOT_SENTINEL;
+  assert(typeof boot === "number" && Number.isFinite(boot), `the tree walk hands ${JSON.stringify(boot)} to the uptime readers as the boot instant; darwin keeps no boot clock, so it answers one finite number rather than NaN, text or nothing`);
+  assert(boot === BOOT_SENTINEL, `darwin answers ${JSON.stringify(boot)} for the boot instant; etime already carries each process's own age, so a boot instant computed here would be a second answer disagreeing with the one printed beside it`);
+  return boot;
+};
 
 module.exports = { bootSeconds: darwinBootSeconds, darwinChildrenOf, darwinUp, darwinArgvOf, elapsedSeconds, parseRows };
