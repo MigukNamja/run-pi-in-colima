@@ -49,11 +49,13 @@ export async function startServer({ handoffPath = HANDOFF_FILE, caDir = CA_DIR, 
   return server;
 }
 
-export async function waitForHandoff(path, { timeoutMs = 30000, stepMs = 100 } = {}) {
+export async function waitForHandoff(path, { timeoutMs = 30000, stepMs = 100, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   assert(typeof path === "string", `waitForHandoff waits on ${typeof path}, and startServer's launcher hands it the handoff path`);
   assert(stepMs > 0, `waitForHandoff polls every ${stepMs}ms, and a non-positive step would spin the event loop forever`);
-  const deadline = Date.now() + timeoutMs;
-  while (!existsSync(path) && Date.now() < deadline) await new Promise((r) => setTimeout(r, stepMs));
+  assert(typeof now === "function", `waitForHandoff reads the clock through ${typeof now}, and the caller hands it a function returning epoch milliseconds`);
+  assert(typeof sleep === "function", `waitForHandoff holds a poll through ${typeof sleep}, and the caller hands it a function that settles after the step`);
+  const deadline = now() + timeoutMs;
+  while (!existsSync(path) && now() < deadline) await sleep(stepMs);
 }
 
 export async function main(env = process.env) {

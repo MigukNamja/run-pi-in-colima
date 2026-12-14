@@ -104,7 +104,7 @@ function requestTeardown({ docker, names, networks }) {
   if (!gone) process.stderr.write(`vito: ${names.join(", ")} may still be going: docker was asked to remove them, and this handler is not waiting for them\n`);
 }
 
-export async function launchContainer({ sha, argv, runId, docker, withProxyCa, proxyOptions, home, forbidden, readdir, readFile, vitoRoot, cloneDir, cloneTarget, gitConfig, web = false, tailnet = false, port = COCKPIT_PORT, attach, renderModels = renderPiAgent, fs }) {
+export async function launchContainer({ sha, argv, runId, docker, withProxyCa, proxyOptions, home, forbidden, readdir, readFile, vitoRoot, cloneDir, cloneTarget, gitConfig, web = false, tailnet = false, port = COCKPIT_PORT, attach, renderModels = renderPiAgent, fs, now = Date.now() }) {
   assert(typeof docker === "function", `launchContainer starts the cockpit through ${typeof docker}, and the caller hands it the runner that talks to the daemon`);
   assert(typeof withProxyCa === "function", `launchContainer runs behind ${typeof withProxyCa}, and the credential proxy has to carry the run before the cockpit is created`);
   const tag = requireImage({ docker, sha });
@@ -122,7 +122,7 @@ export async function launchContainer({ sha, argv, runId, docker, withProxyCa, p
   return withProxyCa({ runId, ...resolved }, async (handle) => {
     const { network, env, sandboxMount } = handle;
     if (cloneDir) runRepoSetup({ docker, tag, handle, vitoRoot, cloneDir, cloneTarget });
-    prunePublish({ docker, pubNetwork, port });
+    prunePublish({ docker, pubNetwork, port, now });
     docker(["network", "create", "--label", `${PUBLISH_LABEL}=${runId}`, pubNetwork]);
     try {
       const id = docker(createArgs({ name, tag, network, proxyEnv: env, caMount: sandboxMount, dataMounts: mounts, cloneDir, cloneTarget, gitConfig, embedForward: handle.embedRoute?.forward, systemOneForward: handle.systemOneRoute?.forward, web, tailnet, argv })).trim();

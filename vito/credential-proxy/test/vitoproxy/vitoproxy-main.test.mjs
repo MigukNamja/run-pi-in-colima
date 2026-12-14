@@ -39,12 +39,11 @@ test("a valid handoff is loaded then deleted, and the server listens", async () 
 test("waitForHandoff returns once the file lands and gives up after the timeout", async () => {
   const dir = base();
   const path = join(dir, "late.json");
-  setTimeout(() => writeFileSync(path, "{}"), 60);
-  await waitForHandoff(path, { timeoutMs: 2000, stepMs: 10 });
-  assert.ok(existsSync(path));
-  const t0 = Date.now();
-  await waitForHandoff(join(dir, "never"), { timeoutMs: 80, stepMs: 10 });
-  assert.ok(Date.now() - t0 >= 80);
+  await waitForHandoff(path, { timeoutMs: 2000, stepMs: 10, sleep: async () => writeFileSync(path, "{}") });
+  assert.ok(existsSync(path), "the handoff that landed on the first poll is the one waitForHandoff returns on");
+  let polls = 0;
+  await waitForHandoff(join(dir, "never"), { timeoutMs: 80, stepMs: 10, now: () => polls * 10, sleep: async () => { polls += 1; } });
+  assert.equal(polls, 8, "a wait with no handoff polls the whole budget and no more");
 });
 
 test("the image runs the server as its command, carries openssl and copies only src", () => {
