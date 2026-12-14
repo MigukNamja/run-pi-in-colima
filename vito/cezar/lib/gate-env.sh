@@ -52,7 +52,7 @@ disarm_marker() {
 
 env_fault() {
   local step="$1" text="$2" pattern="$3" probe="$4" flood="$5" label="$6" desc="$7" count probed=no
-  count="$(printf '%s\n' "$text" | grep -aviE '^ *(not ok|ok) |^ *# Subtest:' | grep -aciE "$pattern" || true)"
+  count="$(printf '%s\n' "$text" | grep -aviE '^ *(not ok|ok) |^ *# Subtest:' | grep -aciE "$pattern")" || count=0
   [ "${count:-0}" -gt 0 ] || return 0
   "$probe" && probed=yes
   [ "$probed" = yes ] || { [ -n "$flood" ] && [ "$count" -ge "$flood" ]; } || return 0
@@ -111,17 +111,20 @@ abort_on_enospc() {
 
 abort_on_noexec() {
   local near
-  near="$(printf '%s\n' "$2" | grep -aF -f <(gate_scratch_dirs) || true)"
+  near="$(printf '%s\n' "$2" | grep -aF -f <(gate_scratch_dirs))" || near=""
+
   env_fault "$1" "$near" 'Permission denied|EACCES' gate_noexec "" noexec "could not execute files in its scratch directory (noexec)"
 }
 
 abort_on_deadline() {
   local line domain secs done
-  line="$(printf '%s\n' "$2" | grep -aE '^ *FAIL .* — exceeded [0-9]+s' | head -1 || true)"
+  line="$(printf '%s\n' "$2" | grep -aE '^ *FAIL .* — exceeded [0-9]+s' | head -1)" || line=""
+
   [ -n "$line" ] || return 0
   domain="$(printf '%s\n' "$line" | sed -E 's/^ *FAIL ([^ ]+) — exceeded.*/\1/')"
   secs="$(printf '%s\n' "$line" | sed -E 's/.*exceeded ([0-9]+)s.*/\1/')"
-  done="$(printf '%s\n' "$2" | grep -acE '^ *(not )?ok ' || true)"
+  done="$(printf '%s\n' "$2" | grep -acE '^ *(not )?ok ')" || done=0
+
   ENV_KEEP=1
   printf '%s\n' "suite-deadline: domain $domain" > "$ENV_MARKER"
   gate_die 75 "cezar-gate: ENVIRONMENT FAILURE: step $1 domain $domain was killed at its ${secs}s deadline after ${done} tests completed; the baseline comparison was not possible; not a code failure, do not repair"
@@ -147,9 +150,9 @@ gate_tmp_report() {
   mkdir -p tmp 2>/dev/null || return 0
   {
     echo "== gate scratch $out =="
-    df -Pk /tmp ${TMPDIR:+"$TMPDIR"} /state/tmp "${XDG_CACHE_HOME:-/dev/null}" "${HOME:-/dev/null}/.cache" 2>&1 || true
+    df -Pk /tmp ${TMPDIR:+"$TMPDIR"} /state/tmp "${XDG_CACHE_HOME:-/dev/null}" "${HOME:-/dev/null}/.cache" 2>&1 || echo "df could not read the gate scratch mounts"
     echo "TMPDIR=${TMPDIR:-} HOME=${HOME:-} XDG_CACHE_HOME=${XDG_CACHE_HOME:-} CEZAR_GATE_TMP=${CEZAR_GATE_TMP:-} MIN_KB=${CEZAR_GATE_MIN_KB:-2097152} name=$name"
-    [ -n "${CEZAR_GATE_TMP_RESOLVED:-}" ] && { echo "chosen=$CEZAR_GATE_TMP_RESOLVED"; df -Pk "$CEZAR_GATE_TMP_RESOLVED" 2>&1 || true; }
+    if [ -n "${CEZAR_GATE_TMP_RESOLVED:-}" ]; then echo "chosen=$CEZAR_GATE_TMP_RESOLVED"; df -Pk "$CEZAR_GATE_TMP_RESOLVED" 2>&1 || echo "df could not read $CEZAR_GATE_TMP_RESOLVED"; fi
   } >> tmp/gate-scratch.log 2>&1
   return 0
 }
