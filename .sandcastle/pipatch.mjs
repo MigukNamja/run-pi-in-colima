@@ -54,6 +54,19 @@ function chunkFile(root) {
 	return picked;
 }
 
+function describeLoaded(value) {
+	assert(value === undefined || typeof value === "object", `describeLoaded was handed a value of type ${typeof value} as the loader's stage or the imported namespace a refusal message names, and the JSON.stringify below renders it into that name — anything else puts the wrong shape in front of the operator instead of the chunk's`);
+	let named;
+	try {
+		named = JSON.stringify(value);
+	} catch {
+		named = undefined;
+	}
+	const described = typeof named === "string" && named.length > 0 ? named : "[a value JSON.stringify cannot read — reading one of its properties threw]";
+	assert(typeof described === "string" && described.length > 0, `describeLoaded built ${JSON.stringify(described)} as the name the caller's refusal splices in verbatim, and the message interpolates it where the value belongs — a name that is not text or is empty leaves the operator a blank where the loader's stage or the chunk's namespace belongs`);
+	return described;
+}
+
 
 function stripAnsi(text) {
 	assert(typeof text === "string", `stripAnsi was handed ${JSON.stringify(text)} as one row of the rendered sample, and Markdown.render().map(stripAnsi) feeds it every row pi produced — a row that is not text throws inside renderSample's try, and a render pi completed is reported as a render that threw`);
@@ -88,7 +101,7 @@ async function importChunk(chunk) {
 }
 
 function prepareTheme(mod) {
-	assert(typeof mod === "object", `prepareTheme was handed ${JSON.stringify(mod)} as the namespace the imported bundle chunk exposes, and initTheme() and getMarkdownTheme() below are called on it — anything else is reported as a theme that failed to initialize instead of naming the chunk`);
+	assert(typeof mod === "object", `prepareTheme was handed ${describeLoaded(mod)} as the namespace the imported bundle chunk exposes, and initTheme() and getMarkdownTheme() below are called on it — anything else is reported as a theme that failed to initialize instead of naming the chunk`);
 	try {
 		mod.initTheme();
 		const theme = { ...mod.getMarkdownTheme() };
@@ -130,7 +143,7 @@ async function gatherVerifyContext(root) {
 	const imported = await importChunk(chunk);
 	const prepared = imported.value ? prepareTheme(imported.value) : NOT_GATHERED;
 	const rendered = prepared.value ? renderSamples(imported.value, prepared.value) : NOT_GATHERED;
-	assert(typeof imported.value === "object" || typeof imported.error === "string", `gatherVerifyContext imported ${chunk} and got ${JSON.stringify(imported)} back from the loader, and every check below reads the namespace or the reason off it — a stage that carries neither lets checkChunkImports bless a chunk that never loaded`);
+	assert(typeof imported.value === "object" || typeof imported.error === "string", `gatherVerifyContext imported ${chunk} and got ${describeLoaded(imported)} back from the loader, and every check below reads the namespace or the reason off it — a stage that carries neither lets checkChunkImports bless a chunk that never loaded`);
 	assert(rendered === NOT_GATHERED || typeof prepared.value === "object", `gatherVerifyContext rendered the samples from ${JSON.stringify(prepared)} as the theme it prepared, and the render is only meaningful once initTheme has run — a render sitting on a theme that failed to initialize compares rows the renderer never styled`);
 	return { chunk, tui, tuiText, imported, prepared, rendered };
 }
@@ -145,14 +158,14 @@ function checkSelectionCopyHook({ tui, tuiText }) {
 
 function checkChunkImports({ chunk, imported }) {
 	assert(typeof chunk === "string" && chunk.length > 0, `the bundle chunk import check was handed ${JSON.stringify(chunk)} as the chunk that has to load, and it is the path the refusal names — a context without it refuses with "cannot import undefined" and no chunk to look at`);
-	assert(typeof imported.value === "object" || typeof imported.error === "string", `the bundle chunk import check was handed ${JSON.stringify(imported)} from the loader for ${chunk}, and it reads either the namespace or the reason off it — a stage carrying neither is falsy, so a chunk that never loaded would be blessed`);
+	assert(typeof imported.value === "object" || typeof imported.error === "string", `the bundle chunk import check was handed ${describeLoaded(imported)} from the loader for ${chunk}, and it reads either the namespace or the reason off it — a stage carrying neither is falsy, so a chunk that never loaded would be blessed`);
 	return imported.value ? VERIFY_OK : refusal(`cannot import ${chunk} to render a sample code block: ${imported.error}`);
 }
 
 function checkRendererExports({ chunk, imported }) {
 	const mod = imported.value;
 	assert(typeof chunk === "string" && chunk.length > 0, `the renderer export check was handed ${JSON.stringify(chunk)} as the chunk that has to export Markdown and getMarkdownTheme, and it is the path the refusal names — a context without it points the operator at the remedy for a chunk that was never named`);
-	assert(typeof mod === "object", `the renderer export check was handed ${JSON.stringify(mod)} as the namespace ${chunk} imported, and Markdown and getMarkdownTheme are read off it below — anything else refuses with the anchor remedy even though the chunk loaded and exported nothing`);
+	assert(typeof mod === "object", `the renderer export check was handed ${describeLoaded(mod)} as the namespace ${chunk} imported, and Markdown and getMarkdownTheme are read off it below — anything else refuses with the anchor remedy even though the chunk loaded and exported nothing`);
 	return typeof mod?.Markdown === "function" && typeof mod?.getMarkdownTheme === "function"
 		? VERIFY_OK
 		: refusal(`${chunk} exports no Markdown/getMarkdownTheme — ${REMEDY}`);

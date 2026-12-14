@@ -51,4 +51,17 @@ function chunkFile(root) {
 	return picked;
 }
 
-export { COPY_CALL, REMEDY, SNAP, TUI, assert, chunkFile, die, occurrences, readText };
+function describeLoaded(value) {
+	assert(value === undefined || typeof value === "object", `describeLoaded was handed a value of type ${typeof value} as the loader's stage or the imported namespace a refusal message names, and the JSON.stringify below renders it into that name — anything else puts the wrong shape in front of the operator instead of the chunk's`);
+	let named;
+	try {
+		named = JSON.stringify(value);
+	} catch {
+		named = undefined;
+	}
+	const described = typeof named === "string" && named.length > 0 ? named : "[a value JSON.stringify cannot read — reading one of its properties threw]";
+	assert(typeof described === "string" && described.length > 0, `describeLoaded built ${JSON.stringify(described)} as the name the caller's refusal splices in verbatim, and the message interpolates it where the value belongs — a name that is not text or is empty leaves the operator a blank where the loader's stage or the chunk's namespace belongs`);
+	return described;
+}
+
+export { COPY_CALL, REMEDY, SNAP, TUI, assert, chunkFile, describeLoaded, die, occurrences, readText };
