@@ -11,12 +11,22 @@ const COPY_CALL = "await copyToClipboard(text);";
 const REMEDY =
 	"pi's renderer changed shape — re-derive the anchors in tui-run/src/pipatch-cli.mjs against the installed pi and update the payload in the same commit";
 
-function die(message) {
-	assert(typeof message === "string", `die was handed ${JSON.stringify(message)} as the reason the build stops, and the write below interpolates it into a "pipatch: " line — a caller handing it an Error prints "[object Object]" and the operator gets a line with no cause to act on`);
-	assert(message.length > 0, `die was handed ${JSON.stringify(message)} as the reason the build stops, and it prints nothing else at all — an empty reason fails the image with a bare "pipatch: " line and no cause`);
-	process.stderr.write(`pipatch: ${message}\n`);
-	process.exit(1);
+class Refusal extends Error {
+	constructor(message) {
+		assert(typeof message === "string" && message.length > 0, `the refusal carries ${JSON.stringify(message)} as the reason the build stops, and the entry prints it after "pipatch: " — an empty or non-text reason fails the image with a bare line and no cause`);
+		super(message);
+		this.name = "Refusal";
+		assert(this instanceof Refusal, `the refusal built from ${JSON.stringify(message)} came back as ${JSON.stringify(this?.name)} rather than a Refusal, and the entry recognises it by type before it prints "pipatch: " — anything else reaches the operator as an unexplained throw and skips the restoration line`);
+	}
 }
+
+function die(message) {
+	assert(typeof message === "string", `die was handed ${JSON.stringify(message)} as the reason the build stops, and the refusal's message is interpolated into a "pipatch: " line — a caller handing it an Error prints "[object Object]" and the operator gets a line with no cause to act on`);
+	assert(message.length > 0, `die was handed ${JSON.stringify(message)} as the reason the build stops, and it prints nothing else at all — an empty reason fails the image with a bare "pipatch: " line and no cause`);
+	throw new Refusal(message);
+}
+
+export { Refusal };
 
 function occurrences(haystack, needle) {
 	assert(needle.length > 0, `occurrences was handed ${JSON.stringify(needle)} as the anchor to count in ${haystack.length} characters of source, and split("") cuts between every character — every file would read as carrying the anchor thousands of times and patchText would die on the count instead of patching it once`);
@@ -33,7 +43,7 @@ function readText(file) {
 	} catch (err) {
 		const reason = err instanceof Error ? err.message : String(err);
 		assert(reason.length > 0, `readText could not read ${file} and has ${JSON.stringify(reason)} to tell the operator why, and die prints exactly that reason — an empty one fails the image build with "cannot read ${file}: " and no cause`);
-		return die(`cannot read ${file}: ${reason}`);
+		die(`cannot read ${file}: ${reason}`);
 	}
 }
 
