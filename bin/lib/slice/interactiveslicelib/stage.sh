@@ -12,7 +12,8 @@ for item in ${LOOSE_EXTENSIONS[@]+"${LOOSE_EXTENSIONS[@]}"}; do
     warn "extension '$item' not found in ~/.pi/agent/extensions — skipped"
   fi
 done
-find "$EXT_DIR" -name .DS_Store -delete 2>/dev/null || true
+find "$EXT_DIR" -name .DS_Store -delete 2>/dev/null \
+  || warn "some .DS_Store entries under $EXT_DIR could not be deleted — the image build carries them"
 
 local DANGLING
 DANGLING="$(find "$EXT_DIR" -type l 2>/dev/null)"

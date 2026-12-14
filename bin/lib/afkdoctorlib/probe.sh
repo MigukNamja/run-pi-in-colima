@@ -40,8 +40,9 @@ afkdoctor_probe_supervise() {
   afkdoctor_probe_watchdog "$pid" "$PROBE_TIMEOUT_S" "$3"
   kpid="$PROBE_WATCHDOG_PID"
   wait "$pid" || rc=$?
-  kill "$kpid" 2>/dev/null || true
-  wait "$kpid" 2>/dev/null || true
+  if ! bounded_stopped "$kpid"; then
+    printf 'afk-doctor: the preflight watchdog for the probe is still running after its %ss bound\n' "$PROBE_TIMEOUT_S" >&2
+  fi
   if [[ $rc -ne 0 ]]; then
     PROBE_RC="$rc"
     if [[ -f "$3" ]]; then PROBE_TIMED_OUT=1; fi
@@ -53,12 +54,12 @@ afkdoctor_probe_run() {
   afkdoctor_probe_limits
   local out err flag
   out="$(mktemp "${TMPDIR:-/tmp}/afk-doctor-out.XXXXXX")" || return 0
-  err="$(mktemp "${TMPDIR:-/tmp}/afk-doctor-err.XXXXXX")" || { rm -f "$out" 2>/dev/null || true; return 0; }
+  err="$(mktemp "${TMPDIR:-/tmp}/afk-doctor-err.XXXXXX")" || { rm -f "$out"; return 0; }
   flag="$out.t"
-  rm -f "$flag" 2>/dev/null || true
+  rm -f "$flag"
   afkdoctor_probe_supervise "$out" "$err" "$flag"
   PROBE_OUT="$(cat "$out")"
   PROBE_ERR="$(cat "$err")"
-  rm -f "$out" "$err" "$flag" 2>/dev/null || true
+  rm -f "$out" "$err" "$flag"
   return 0
 }

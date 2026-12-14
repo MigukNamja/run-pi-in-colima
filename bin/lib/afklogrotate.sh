@@ -39,7 +39,9 @@ afklogrotate_prune() {
 }
 
 afklogrotate_run() {
-  afklogrotate_rotate "$1" >/dev/null || true
-  afklogrotate_prune "$(dirname "$1")" >/dev/null || true
+  local rc=0
+  afklogrotate_rotate "$1" >/dev/null || rc=$?
+  afklogrotate_prune "$(dirname "$1")" >/dev/null || rc=$?
+  [[ $rc -eq 0 ]] || warn "afklogrotate: rotating or pruning $1 did not complete (rc $rc)"
   return 0
 }

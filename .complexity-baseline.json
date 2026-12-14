@@ -330,7 +330,7 @@
         "loc_per_fn": 8
       },
       "tui": {
-        "loc_per_fn": 67
+        "loc_per_fn": 119
       },
       "tui-secrets-probe": {
         "loc_per_fn": 22

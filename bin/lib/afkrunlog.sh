@@ -44,7 +44,9 @@ afkrunlog_header() {
 
 afkrunlog_mark_stage() {
   if command -v node >/dev/null 2>&1 && [[ -f bin/lib/afkmark.mjs ]]; then
-    node bin/lib/afkmark.mjs || true
+    if ! node bin/lib/afkmark.mjs; then
+      printf 'afkrunlog: the stage marker (bin/lib/afkmark.mjs) failed — the run continues without it\n' >&2
+    fi
   else
     cat
   fi
@@ -55,7 +57,13 @@ afkrunlog_echo_since() {
   now="$(wc -c <"$1" 2>/dev/null)" || now=0
   if (( now > $2 )); then
     out="$(tail -c +"$(( $2 + 1 ))" -- "$1" 2>/dev/null | awk $AFKRUNLOG_AWK_W -v mode=console -f "$AFKRUNLOG_AWK" 2>/dev/null)" || out=""
-    if [[ -n "$out" ]]; then printf '%s\n' "$out"; else tail -c +"$(( $2 + 1 ))" -- "$1" 2>/dev/null || true; fi
+    if [[ -n "$out" ]]; then
+      printf '%s\n' "$out"
+    else
+      local tailrc=0
+      tail -c +"$(( $2 + 1 ))" -- "$1" 2>/dev/null || tailrc=$?
+      [[ $tailrc -eq 0 ]] || printf 'afkrunlog: the raw tail of %s could not be read (rc %s)\n' "$1" "$tailrc" >&2
+    fi
   fi
 }
 
@@ -157,11 +165,12 @@ afkrunlog_follower_pipeline() {
 
 afkrunlog_follower_launch() {
   trap 'exit 0' TERM
-  local _rl _p _pre
+  local _rl _p _pre rlrc=0
   _rl=""
   _p=0
   while [[ "$_p" -lt "$AFKRUNLOG_POLLS" ]]; do
-    _rl="$(awk '/^  tail -f [^ \t]/{sub(/^  tail -f /,""); print; exit}' "$AFKRUNLOG_ERRCAP" 2>/dev/null || true)"
+    _rl="$(awk '/^  tail -f [^ \t]/{sub(/^  tail -f /,""); print; exit}' "$AFKRUNLOG_ERRCAP" 2>/dev/null)" || rlrc=$?
+    if [[ $rlrc -ne 0 ]]; then _rl=""; fi
     if [[ -n $_rl ]]; then break; fi
     _p=$((_p + 1))
     sleep "$AFKRUNLOG_POLL"
@@ -186,7 +195,9 @@ afkrunlog_exec() {
   epid=$!
   "$@" >&$ofd 2>&$efd {AFKRUNLOG_LOGFD}>&- {ofd}>&- {efd}>&- || rc=$?
   exec {ofd}>&- {efd}>&-
-  wait "$opid" "$epid" 2>/dev/null || true
+  local chainrc=0
+  wait "$opid" "$epid" 2>/dev/null || chainrc=$?
+  [[ $chainrc -eq 0 ]] || printf 'afkrunlog: a log chain stage exited %s — a console copy may be incomplete\n' "$chainrc" >&2
   return "$rc"
 }
 
@@ -216,7 +227,9 @@ afk_run_logged() {
   afkrunlog_stop_follower
   exec {AFKRUNLOG_LOGFD}>&-
   afkrunlog_drain_wait "$logdone"
-  wait "$sink_pid" 2>/dev/null || true
+  local sinkrc=0
+  wait "$sink_pid" 2>/dev/null || sinkrc=$?
+  [[ $sinkrc -eq 0 ]] || printf 'afkrunlog: the log sink exited %s — %s may be short\n' "$sinkrc" "$logfile" >&2
   return "$rc"
 }
 
@@ -226,14 +239,30 @@ afkrunlog_drain_wait() {
 }
 
 afkrunlog_stop_tail() {
-  local _tp
-  touch "$stopf" || true
+  local _tp _crc=0
+  if ! touch "$stopf"; then
+    printf 'afkrunlog: the stop marker %s could not be created — the follower may outlive the run\n' "$stopf" >&2
+  fi
   afkrunlog_drain_wait "$drained"
-  _tp="$(cat "$tailpid" 2>/dev/null || true)"
+  _tp="$(cat "$tailpid" 2>/dev/null)" || _crc=$?
+  [[ $_crc -eq 0 ]] || _tp=""
   if [[ -n "$_tp" ]] && kill -0 "$_tp" 2>/dev/null; then
-    kill "$_tp" 2>/dev/null || true
+    if ! kill "$_tp" 2>/dev/null; then
+      printf 'afkrunlog: the follower tail %s did not take the stop signal\n' "$_tp" >&2
+    fi
     afkrunlog_drain_wait "$drained"
   fi
+}
+
+afkrunlog_stop_watch() {
+  local watchrc=0
+  if kill -0 "$watch_pid" 2>/dev/null; then
+    if ! kill "$watch_pid" 2>/dev/null; then
+      printf 'afkrunlog: the log follower %s did not take the stop signal\n' "$watch_pid" >&2
+    fi
+  fi
+  wait "$watch_pid" 2>/dev/null || watchrc=$?
+  [[ $watchrc -eq 0 ]] || printf 'afkrunlog: the log follower %s exited %s\n' "$watch_pid" "$watchrc" >&2
 }
 
 afkrunlog_stop_follower() {
@@ -243,8 +272,5 @@ afkrunlog_stop_follower() {
     afkrunlog_stop_tail
   fi
   for (( _i=0; _i<AFKRUNLOG_DRAIN_TRIES; _i++ )); do kill -0 "$watch_pid" 2>/dev/null || break; sleep "$AFKRUNLOG_DRAIN_TICK"; done
-  if kill -0 "$watch_pid" 2>/dev/null; then
-    kill "$watch_pid" 2>/dev/null || true
-  fi
-  wait "$watch_pid" 2>/dev/null || true
+  afkrunlog_stop_watch
 }

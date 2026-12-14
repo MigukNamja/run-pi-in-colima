@@ -55,13 +55,15 @@ source bin/lib/advisorstage.sh 2>/dev/null \
   || die "bin/lib/advisorstage.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
 advisorstage_promote || warn "advisor config promotion failed — the launch continues with the config already staged."
 
-source bin/lib/gitleakspin.sh 2>/dev/null || true
+source bin/lib/gitleakspin.sh 2>/dev/null \
+  || warn "bin/lib/gitleakspin.sh could not be sourced — this launch runs without the gitleaks notice."
 if command -v gitleakspin_notice >/dev/null 2>&1; then
   gitleakspin_notice
   ( gitleakspin_refresh ) </dev/null >/dev/null 2>&1 &
 fi
 
-source bin/lib/zanitynotice.sh 2>/dev/null || true
+source bin/lib/zanitynotice.sh 2>/dev/null \
+  || warn "bin/lib/zanitynotice.sh could not be sourced — this launch runs without the zanity notice."
 if command -v zanitynotice >/dev/null 2>&1; then
   zanitynotice
   ( ZANITY_PIN_ALLOW_FETCH=1 zanitynotice_refresh ) </dev/null >/dev/null 2>&1 &
@@ -103,7 +105,10 @@ afkrunlog_header "$AFKLOG" "$IMG"
 if [[ -n "${ENV_LEGACY_KEY_WARNING:-}" ]]; then
   printf '%s\n' "$ENV_LEGACY_KEY_WARNING" >> "$AFKLOG"
 fi
-_recnote="$(afkreport_reconcile "$AFKREPORT_HOSTBRANCH" "$AFKLOG")" || true
+_recnote=""
+if ! _recnote="$(afkreport_reconcile "$AFKREPORT_HOSTBRANCH" "$AFKLOG")"; then
+  warn "afkreport_reconcile failed for $AFKREPORT_HOSTBRANCH — the run starts without its reconciliation note."
+fi
 if [[ -n "$_recnote" ]]; then info "$_recnote"; fi
 info "AFK run starting (image $IMG) — human log: $AFKLOG"
 [[ -x node_modules/.bin/tsx ]] || die "node_modules/.bin/tsx is missing — the AFK run never fetches it; install the dependencies on the host before launching"; RC=0
