@@ -12,7 +12,7 @@ const PHASE = resolve(ROOT, "bin", "lib", "modelsfile.sh");
 const AFK_RENDERBUILD = resolve(ROOT, "bin", "lib", "slice", "afkslicelib", "renderbuild.sh");
 const KEYGATE = resolve(ROOT, "bin", "lib", "keygate.sh");
 
-function runModule(script, ...args) {
+function runModule(script, args = []) {
   const r = spawnSync("bash", ["-c", `set -euo pipefail\nsource "$LIB"\n${script}`, "reprovision", ...args], {
     encoding: "utf8",
     env: { ...process.env, LIB: OWNER },
@@ -45,7 +45,7 @@ test("pk_provider_names lists providers in file order, one per line", () => {
   const dir = mkdtempSync(join(tmpdir(), "reprov-"));
   try {
     const f = fixture(dir, "models.json", OLD_SET);
-    const { out } = runModule(`pk_provider_names "$1"`, f);
+    const { out } = runModule(`pk_provider_names "$1"`, [f]);
     assert.equal(out, "greenpt\ngone\n");
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -101,7 +101,7 @@ test("pk_required_names: a hand-copied baseline is a valid baseline; an unreadab
   const dir = mkdtempSync(join(tmpdir(), "reprov-"));
   try {
     const hand = fixture(dir, "hand.json", `{\n  "providers": {\n    "myown": { "apiKey": "\${MYOWN_API_KEY}" }\n  }\n}\n`);
-    const { out } = runModule(`printf "names=%s\\n" "$(pk_required_names "$1")"\nprintf "missing=%s\\n" "$(pk_required_names "$2")"\n`, hand, join(dir, "nope.json"));
+    const { out } = runModule(`printf "names=%s\\n" "$(pk_required_names "$1")"\nprintf "missing=%s\\n" "$(pk_required_names "$2")"\n`, [hand, join(dir, "nope.json")]);
     assert.match(out, /names=MYOWN_API_KEY/);
     assert.match(out, /missing=$/m);
   } finally {
@@ -119,7 +119,7 @@ test("pk_prev_model_ref reads the baked reference; absent or pre-#92 files yield
       `printf "ref=%s\\n" "$(pk_prev_model_ref "$1")"\n` +
       `printf "pre92=%s\\n" "$(pk_prev_model_ref "$2")"\n` +
       `printf "nofile=%s\\n" "$(pk_prev_model_ref "$3")"\n`,
-      tui, pre92, join(dir, "nope.mts"),
+      [tui, pre92, join(dir, "nope.mts")],
     );
     assert.match(out, /ref=greenpt\/glm-5\.3-flash/);
     assert.match(out, /pre92=$/m);
@@ -139,7 +139,7 @@ test("pk_stale_env flags a removed provider's key present in .env — and never 
     const { out } = runModule(
       'pk_stale_env "$1" "GREENPT_API_KEY" "$2"\n' +
       'printf "stale=%s\\n" "$(printf "%s" "$PK_STALE_KEYS" | tr "\\n" ",")"\n',
-      envf, base,
+      [envf, base],
     );
     assert.match(out, /stale=GONE_API_KEY,$/m);
     assert.ok(readFileSync(envf).equals(before), ".env must be byte-identical — reported and left, never written to");
@@ -163,7 +163,7 @@ test("pk_stale_env / pk_stale_store_report: still-required keys are not stale; u
       'stub() { printf "E:%s\\n" "$*"; }\n' +
       'pk_stale_store_report "$4" "GREENPT_API_KEY" stub\n' +
       'pk_stale_store_report "$3" "GREENPT_API_KEY" stub; printf "missing=%s\\n" "quiet"\n',
-      envf, base, missing, storef,
+      [envf, base, missing, storef],
     );
     assert.match(out, /kept=$/m, "a still-required key is not stale (the gate reports it if missing)");
     assert.match(out, /nobaseline=$/m, "a missing baseline reports nothing — no previous count is invented");

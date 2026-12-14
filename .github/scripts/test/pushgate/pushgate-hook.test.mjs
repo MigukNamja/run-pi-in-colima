@@ -93,12 +93,12 @@ test("#644: every escalation trigger selects the whole tree — a global trigger
   });
   withRepo((repo) => {
     repo.commit("a scoped change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
-    const orphan = spawnSync("git", ["commit-tree", repo.g("rev-parse", "HEAD^{tree}").trim(), "-m", "orphan root"], {
+    const orphan = spawnSync("git", ["commit-tree", repo.g(["rev-parse", "HEAD^{tree}"]).trim(), "-m", "orphan root"], {
       cwd: repo.dir,
       encoding: "utf8",
     });
     assert.equal(orphan.status, 0, orphan.stderr);
-    repo.g("update-ref", "refs/remotes/origin/main", orphan.stdout.trim());
+    repo.g(["update-ref", "refs/remotes/origin/main", orphan.stdout.trim()]);
     const r = push(repo);
     assert.match(r.out, /pre-push: suite --all — no merge base with origin\/main resolves — the whole tree runs/);
     assert.match(r.suiteCalls, /tool/, "the whole tree ran despite the unresolvable base");

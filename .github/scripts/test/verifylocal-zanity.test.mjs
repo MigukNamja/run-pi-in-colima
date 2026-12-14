@@ -20,8 +20,8 @@ function provision(dir, g) {
   writeFileSync(join(dir, "vito", "cezar", "lib", "tools.list"), PIN_ROW);
   cpSync(join(ROOT, ".github", "scripts", "zanity-ratchet.mjs"), join(dir, ".github", "scripts", "zanity-ratchet.mjs"));
   cpSync(join(ROOT, ".github", "scripts", "gateverdict.mjs"), join(dir, ".github", "scripts", "gateverdict.mjs"));
-  g("add", "-A");
-  g("commit", "-q", "-m", "provision");
+  g(["add", "-A"]);
+  g(["commit", "-q", "-m", "provision"]);
 }
 
 function fakeZanity(version, checkStatus) {
@@ -67,10 +67,10 @@ function stepRun(dir, fake, args = []) {
 test("#1477: a clean tree passes, and a push touching one other file still runs the whole-tree check", () => {
   withTempRepo((dir, g) => {
     provision(dir, g);
-    g("checkout", "-q", "-b", "feature");
+    g(["checkout", "-q", "-b", "feature"]);
     writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\nexport const NEXT = 2;\n");
-    g("add", "-A");
-    g("commit", "-q", "-m", "one other file");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "one other file"]);
     const fake = fakeZanity("0.7.22", 0);
     try {
       const r = stepRun(dir, fake);

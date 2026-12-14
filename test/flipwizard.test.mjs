@@ -214,15 +214,15 @@ function wizardFixture() {
   writeFileSync(join(fix, ".sandcastle", ".env"), "FIXTURE_PROVIDER_API_KEY=fixture-key-value-1234567890\nGH_TOKEN=fixture-gh-token-value\n");
   chmodSync(join(fix, ".sandcastle", ".env"), 0o600);
   chmodSync(join(fix, ".sandcastle", "models.json"), 0o600);
-  const git = (...args) => {
-    const r = spawnSync("git", ["-c", "user.email=flipwizard@test.invalid", "-c", "user.name=flipwizard", "-c", "commit.gpgsign=false", ...args], { cwd: fix, encoding: "utf8" });
-    assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
+  const git = (words) => {
+    const r = spawnSync("git", ["-c", "user.email=flipwizard@test.invalid", "-c", "user.name=flipwizard", "-c", "commit.gpgsign=false", ...words], { cwd: fix, encoding: "utf8" });
+    assert.equal(r.status, 0, `git ${words.join(" ")} failed: ${r.stderr}`);
     return r.stdout.trim();
   };
-  git("init");
-  git("add", "bin", ...PROXY_FAMILY.map((f) => join(".sandcastle", f)));
-  git("commit", "-m", "fixture");
-  return { home, fix, head: git("rev-parse", "HEAD") };
+  git(["init"]);
+  git(["add", "bin", ...PROXY_FAMILY.map((f) => join(".sandcastle", f))]);
+  git(["commit", "-m", "fixture"]);
+  return { home, fix, head: git(["rev-parse", "HEAD"]) };
 }
 
 test("a successful run reaches the summary with BACKUP_DIR non-empty", () => {

@@ -21,10 +21,10 @@ const gate = (args, cwd) => {
 function withGitRepo(fn) {
   const dir = mkdtempSync(join(tmpdir(), "padding-"));
   try {
-    const sh = (...a) => spawnSync("git", a, { cwd: dir, encoding: "utf8" });
-    sh("init", "-q");
-    sh("config", "user.email", "t@example.com");
-    sh("config", "user.name", "t");
+    const sh = (words) => spawnSync("git", words, { cwd: dir, encoding: "utf8" });
+    sh(["init", "-q"]);
+    sh(["config", "user.email", "t@example.com"]);
+    sh(["config", "user.name", "t"]);
     fn(dir, sh);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -33,9 +33,9 @@ function withGitRepo(fn) {
 
 function commit(dir, sh, name, text) {
   writeFileSync(join(dir, name), text);
-  sh("add", "-A");
-  sh("commit", "-qm", "c");
-  return sh("rev-parse", "HEAD").stdout.trim();
+  sh(["add", "-A"]);
+  sh(["commit", "-qm", "c"]);
+  return sh(["rev-parse", "HEAD"]).stdout.trim();
 }
 
 const verdicts = [

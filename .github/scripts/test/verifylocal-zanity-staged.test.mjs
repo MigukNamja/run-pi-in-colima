@@ -21,17 +21,17 @@ function entry(path, rule, id) {
   return { path, line: 1, column: 1, severity: "warning", rule, message: `m ${id}`, id };
 }
 
-const baseline = (...findings) => JSON.stringify({ schema_version: 1, findings });
+const baseline = (findings) => JSON.stringify({ schema_version: 1, findings });
 
 function provision(dir, g, findings) {
   mkdirSync(join(dir, "vito", "cezar", "lib"), { recursive: true });
   writeFileSync(join(dir, "vito", "cezar", "lib", "tools.list"), PIN_ROW);
   cpSync(join(ROOT, ".github", "scripts", "zanity-ratchet.mjs"), join(dir, ".github", "scripts", "zanity-ratchet.mjs"));
   cpSync(join(ROOT, ".github", "scripts", "gateverdict.mjs"), join(dir, ".github", "scripts", "gateverdict.mjs"));
-  writeFileSync(join(dir, ".zanity-baseline.json"), baseline(...findings));
+  writeFileSync(join(dir, ".zanity-baseline.json"), baseline(findings));
   writeFileSync(join(dir, "probe.mjs"), "export const ok = 1;\n");
-  g("add", "-A");
-  g("commit", "-q", "-m", "provision");
+  g(["add", "-A"]);
+  g(["commit", "-q", "-m", "provision"]);
 }
 
 const WARN_ON_BAD = `grep -q BAD ./probe.mjs 2>/dev/null || exit 0
@@ -67,7 +67,7 @@ test("the staged run judges the index, so a finding an unstaged edit would erase
   withTempRepo((dir, g) => {
     provision(dir, g, [entry("probe.mjs", "wide-scope", "1")]);
     writeFileSync(join(dir, "probe.mjs"), "export const BAD = 1;\n");
-    g("add", "-A");
+    g(["add", "-A"]);
     writeFileSync(join(dir, "probe.mjs"), "export const ok = 2;\n");
     const bin = fakeZanity(WARN_ON_BAD);
     try {
@@ -91,7 +91,7 @@ test("a clean index passes the staged run, so the commit-time gate refuses no ho
       const staged = stagedRun(dir, bin, ["--staged"]);
       assert.equal(staged.status, 0, staged.out);
       assert.match(staged.stdout, /PASS zanity/);
-      const head = g("rev-parse", "HEAD").trim().slice(0, 8);
+      const head = g(["rev-parse", "HEAD"]).trim().slice(0, 8);
       assert.match(staged.out, new RegExp(`against ${head}`), "the ratchet judges HEAD against the index, not the merge-base with main");
     } finally {
       rmSync(bin, { recursive: true, force: true });
@@ -118,9 +118,9 @@ test("a baseline grown in the same commit is refused even when the worktree copy
   withTempRepo((dir, g) => {
     const held = entry("probe.mjs", "wide-scope", "1");
     provision(dir, g, [held]);
-    writeFileSync(join(dir, ".zanity-baseline.json"), baseline(held, entry("probe.mjs", "vague-error", "2")));
-    g("add", "-A");
-    writeFileSync(join(dir, ".zanity-baseline.json"), baseline(held));
+    writeFileSync(join(dir, ".zanity-baseline.json"), baseline([held, entry("probe.mjs", "vague-error", "2")]));
+    g(["add", "-A"]);
+    writeFileSync(join(dir, ".zanity-baseline.json"), baseline([held]));
     const bin = fakeZanity(WARN_ON_BAD);
     try {
       assert.equal(stagedRun(dir, bin).status, 0, "the worktree baseline never grew, so the whole-tree run passes");
@@ -137,7 +137,7 @@ test("a baseline grown in the same commit is refused even when the worktree copy
 test("a tree whose staged baseline is gone is refused, never passed", () => {
   withTempRepo((dir, g) => {
     provision(dir, g, [entry("probe.mjs", "wide-scope", "1")]);
-    g("rm", "-q", "-f", ".zanity-baseline.json");
+    g(["rm", "-q", "-f", ".zanity-baseline.json"]);
     const bin = fakeZanity(WARN_ON_BAD);
     try {
       const staged = stagedRun(dir, bin, ["--staged"]);
@@ -152,11 +152,11 @@ test("a tree whose staged baseline is gone is refused, never passed", () => {
 test("the pre-commit hook runs the staged form, blocks the commit that adds a finding, and is exempt for a manual commit", () => {
   const dir = mkdtempSync(join(tmpdir(), "zanity-hook-"));
   try {
-    const git = (...args) => spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+    const git = (words) => spawnSync("git", words, { cwd: dir, encoding: "utf8" });
     const stub = join(dir, ".stub");
-    git("init", "-q", "-b", "main");
-    git("config", "user.email", "t@t");
-    git("config", "user.name", "t");
+    git(["init", "-q", "-b", "main"]);
+    git(["config", "user.email", "t@t"]);
+    git(["config", "user.name", "t"]);
     mkdirSync(join(dir, "comment-gate", "src"), { recursive: true });
     mkdirSync(stub, { recursive: true });
     carryCommitZanityGate(dir, stub);
@@ -171,10 +171,10 @@ test("the pre-commit hook runs the staged form, blocks the commit that adds a fi
       writeFileSync(join(stub, "zanity"), `#!/bin/sh\necho "zanity ${pinnedZanity()}"\nexit ${code}\n`);
       chmodSync(join(stub, "zanity"), 0o755);
     };
-    git("add", "-A");
-    git("commit", "-q", "-m", "base");
+    git(["add", "-A"]);
+    git(["commit", "-q", "-m", "base"]);
     writeFileSync(join(dir, "new.txt"), "new\n");
-    git("add", "-A");
+    git(["add", "-A"]);
     const hook = (agent) =>
       spawnSync("bash", [join(dir, "pre-commit")], {
         cwd: dir,

@@ -55,12 +55,12 @@ function suiteRepoRun(extraEnv, args = ["--only", "suite"]) {
         2,
       ),
     );
-    g("add", "-A");
-    g("commit", "-q", "-m", "the suite fixture");
-    g("checkout", "-q", "-b", "feature");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "the suite fixture"]);
+    g(["checkout", "-q", "-b", "feature"]);
     writeFileSync(join(dir, "app.txt"), "change\n");
-    g("add", "-A");
-    g("commit", "-q", "-m", "touch the app");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "touch the app"]);
     return run(args, { cwd: dir, script, env: { VERIFY_BASE: "main", ...extraEnv } });
   });
 }

@@ -14,17 +14,17 @@ import { run, withTempRepo } from "./verifylocal-helpers.mjs";
 
 test("#648: the assertions step passes a block that asserts and refuses a block that asserts nothing", () => {
   withTempRepo((dir, g, script) => {
-    g("checkout", "-q", "-b", "feature");
+    g(["checkout", "-q", "-b", "feature"]);
     const covered = 'import { test } from "node:test";\nimport assert from "node:assert/strict";\ntest("a covered block", () => {\n  assert.equal(1, 1);\n});\n';
     writeFileSync(join(dir, "clean.test.mjs"), covered);
-    g("add", "-A");
-    g("commit", "-q", "-m", "a covered block");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "a covered block"]);
     const clean = run(["--only", "assertions"], { cwd: dir, script, env: { VERIFY_BASE: "main" } });
     assert.equal(clean.status, 0, `a block that asserts must pass, got:\n${clean.out}`);
     assert.match(clean.stdout, /PASS assertions/);
     writeFileSync(join(dir, "clean.test.mjs"), `${covered}test("asserts nothing", () => {\n  const x = 1;\n});\n`);
-    g("add", "-A");
-    g("commit", "-q", "-m", "a block that asserts nothing");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "a block that asserts nothing"]);
     const red = run(["--only", "assertions"], { cwd: dir, script, env: { VERIFY_BASE: "main" } });
     assert.equal(red.status, 1, `the assertion floor's refusal must fail the run, got:\n${red.out}`);
     assert.match(red.stdout, /FAIL assertions/);
@@ -37,10 +37,10 @@ test("#648: the assertions step passes a block that asserts and refuses a block 
 test("#2036: the padding step reaches a verdict on a fixture that carries the gate it runs", () => {
   withTempRepo((dir, g, script) => {
     const env = { VERIFY_BASE: "main" };
-    g("checkout", "-q", "-b", "padded");
+    g(["checkout", "-q", "-b", "padded"]);
     writeFileSync(join(dir, "padded.mjs"), 'console.log("x");\nconsole.assert(true, "always");\n');
-    g("add", "-A");
-    g("commit", "-q", "-m", "a condition that cannot be false");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "a condition that cannot be false"]);
     const red = run(["--only", "padding"], { cwd: dir, script, env });
     assert.doesNotMatch(red.out, /Cannot find module|MODULE_NOT_FOUND/, `the fixture must carry the padding gate, not fail to load it:\n${red.out}`);
     assert.match(red.stdout, /padded\.mjs:/, `the verdict must name the finding's file, not merely fail:\n${red.out}`);
@@ -48,8 +48,8 @@ test("#2036: the padding step reaches a verdict on a fixture that carries the ga
     assert.match(red.stdout, /FAIL padding/);
     assert.ok(!/PASS padding/.test(red.stdout), "a refusing step must never be reported as passing");
     writeFileSync(join(dir, "padded.mjs"), 'console.log("x");\nconsole.assert(a > 0, "positive");\n');
-    g("add", "-A");
-    g("commit", "-q", "-m", "a condition that can be false");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "a condition that can be false"]);
     const clean = run(["--only", "padding"], { cwd: dir, script, env });
     assert.equal(clean.status, 0, `a real check must pass the run, got:\n${clean.out}`);
     assert.match(clean.stdout, /PASS padding/);
@@ -62,12 +62,12 @@ test("#594: a VERIFY_LOG whose directory does not exist is created — a step's 
       join(dir, "package.json"),
       `${JSON.stringify({ name: "fixture", version: "0.0.0", scripts: { complexity: "node -e \"console.log('# pass 1'); console.log('# fail 0'); console.log('# duration_ms 1')\"" } }, null, 2)}\n`,
     );
-    g("add", "-A");
-    g("commit", "-q", "-m", "a complexity script");
-    g("checkout", "-q", "-b", "feature");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "a complexity script"]);
+    g(["checkout", "-q", "-b", "feature"]);
     writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\nexport const NEXT = 2;\n");
-    g("add", "-A");
-    g("commit", "-q", "-m", "touch the app");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "touch the app"]);
     const log = join(dir, "absent", "deeper", "verify-local.log");
     const r = run(["--only", "complexity"], { cwd: dir, script, env: { VERIFY_BASE: "main", VERIFY_LOG: log } });
     assert.equal(r.status, 0, `a log path outside the tree must not fail the step, got:\n${r.out}`);
