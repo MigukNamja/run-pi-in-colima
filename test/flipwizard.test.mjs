@@ -63,23 +63,27 @@ test("the migrate failure path prints state + rollback without auto-restoring", 
   assert.match(s, /paste the migrate output back/, "the human is told to paste evidence back");
 });
 
-test("verification: store check, per-key presence, non-provider credentials byte-identical, stage-2 de-key move, preflight, final clean tree", () => {
+test("the migrate is verified: store check, per-key presence, byte-identical non-provider credentials, preflight and a clean tree", () => {
   const s = flip();
   assert.match(s, /proxylifecycle\.mjs check --store-dir "\$STORE_DIR"/, "the store is checked with the shipped tool");
   assert.match(s, /provider-keys\.env/, "per-key presence is asserted in the store");
   assert.match(s, /non-provider credentials byte-identical in \.env/, "GH_TOKEN lines are hash-compared against the backup");
-  assert.match(s, /env_forwardable_names \.sandcastle\/forwards\.mjs/, "the de-key move reads the shipped forwardable vocabulary (never a hardcoded name list)");
-  assert.match(s, /sed "s\/\^\[\[:space:\]\]\*\$\{k\}=\.\*\/\$\{k\}=\/"/, "the stage-2 move empties the .env copy in place (name-only marker stays; leading-whitespace valued lines the parser sees are covered too)");
-  assert.match(s, /trap 'rm -f "\$FORWARDS\.fwtmp"' EXIT/, "the fwtmp staging file is removed on every exit path — no half-written secrets file survives a mid-run failure");
-  assert.match(s, /sed_exprs="\$sed_exprs -e \/\^\$\{k\}=\/d"/, "the extend drops any existing line for a name it appends — no duplicate keys (the runtime's parseEnvText is last-wins, so a duplicate would silently override the store copy)");
-  assert.match(s, /the manifest is names-only; \$FORWARDS is the one source \(stage 2, #337\)/, "the move says what it did and who owns the value now");
-  assert.match(s, /the launcher's valued-line gate refuses this state at launch/, "a valued-but-unsupplied name is warned, with the exact remedy");
   const byteAt = s.indexOf("byte-identical in .env");
   const moveAt = s.indexOf(".stage2move");
   assert.ok(byteAt > -1 && moveAt > -1 && byteAt < moveAt, "the byte-identical-vs-backup check runs BEFORE the stage-2 move — it validates the migrate, not the wizard's own edit");
   assert.match(s, /launcher_preflight \$PROVIDER_NAMES/, "the launcher preflight runs in proxy mode as the launch-readiness gate");
   const tail = s.slice(s.indexOf("launcher_preflight"));
   assert.ok(tail.indexOf("git status --porcelain") > -1, "the tracked tree is asserted clean AFTER the migrate");
+});
+
+test("the stage-2 de-key move is vocabulary-scoped, staged atomically and duplicate-free", () => {
+  const s = flip();
+  assert.match(s, /env_forwardable_names \.sandcastle\/forwards\.mjs/, "the de-key move reads the shipped forwardable vocabulary (never a hardcoded name list)");
+  assert.match(s, /sed "s\/\^\[\[:space:\]\]\*\$\{k\}=\.\*\/\$\{k\}=\/"/, "the stage-2 move empties the .env copy in place (name-only marker stays; leading-whitespace valued lines the parser sees are covered too)");
+  assert.match(s, /trap 'rm -f "\$FORWARDS\.fwtmp"' EXIT/, "the fwtmp staging file is removed on every exit path — no half-written secrets file survives a mid-run failure");
+  assert.match(s, /sed_exprs="\$sed_exprs -e \/\^\$\{k\}=\/d"/, "the extend drops any existing line for a name it appends — no duplicate keys (the runtime's parseEnvText is last-wins, so a duplicate would silently override the store copy)");
+  assert.match(s, /the manifest is names-only; \$FORWARDS is the one source \(stage 2, #337\)/, "the move says what it did and who owns the value now");
+  assert.match(s, /the launcher's valued-line gate refuses this state at launch/, "a valued-but-unsupplied name is warned, with the exact remedy");
 });
 
 test("rollback moves the store aside first — restoring files alone would strand proxy routing with plaintext keys", () => {
@@ -138,7 +142,7 @@ const STAGE_BANNERS = [
   'stage "Summary + rollback recipe"',
 ];
 
-test("run_wizard is an orchestrator: stage banners in order, stage work in helpers, cross-stage state never local", () => {
+test("run_wizard is an orchestrator: stage banners in order and stage work in helpers", () => {
   const s = flip();
   for (const h of STAGE_HELPERS) {
     assert.match(s, new RegExp(`^${h}\\(\\) \\{`, "m"), `${h} is defined as a top-level stage helper`);
@@ -164,6 +168,10 @@ test("run_wizard is an orchestrator: stage banners in order, stage work in helpe
     STAGE_HELPERS,
     "the stage helpers are called exactly once each, in execution order",
   );
+});
+
+test("every stage's own work lives inside its helper", () => {
+  const s = flip();
   const bodyOf = (name) => {
     const at = s.indexOf(`${name}() {`);
     return s.slice(at, s.indexOf("\n}", at));
@@ -177,41 +185,49 @@ test("run_wizard is an orchestrator: stage banners in order, stage work in helpe
   assert.match(bodyOf("wizard_dekey_env_line"), /\.stage2move/, "the stage-2 de-key move lives in the credentials helper");
   assert.match(bodyOf("wizard_verify_launch_ready"), /launcher_preflight \$PROVIDER_NAMES/, "the launch-readiness gate lives in its own helper");
   assert.match(bodyOf("wizard_summary"), /ROLLBACK/, "the rollback recipe lives in the summary helper");
+});
+
+test("state that crosses a stage boundary is never declared local", () => {
+  const s = flip();
   for (const v of ["BACKUP_DIR", "PRE_KEEP", "HOST_NAMES", "PROVIDER_NAMES", "VOCAB", "FORWARDS"]) {
     assert.ok(!new RegExp(`\\blocal\\s+${v}\\b`).test(s), `${v} crosses a stage boundary and must never be declared local — a local would silently empty it for every later stage`);
   }
 });
 
-test("a successful run reaches the summary with BACKUP_DIR non-empty", () => {
+function wizardFixture() {
   const home = mkdtempSync(join(tmpdir(), "flipwiz-home."));
   const fix = mkdtempSync(join(tmpdir(), "flipwiz-fix."));
+  mkdirSync(join(fix, "bin", "lib"), { recursive: true });
+  mkdirSync(join(fix, ".sandcastle"), { recursive: true });
+  mkdirSync(join(home, ".pi", "agent"), { recursive: true });
+  cpTree(join(ROOT, "bin", "migrate-proxy-stage1.sh"), join(fix, "bin", "migrate-proxy-stage1.sh"));
+  cpTree(join(ROOT, "bin", "lib", "envcheck.sh"), join(fix, "bin", "lib", "envcheck.sh"));
+  cpTree(join(ROOT, "bin", "lib", "envchecklib"), join(fix, "bin", "lib", "envchecklib"), { recursive: true });
+  copyProxyFamily(join(fix, ".sandcastle"));
+  const models = JSON.stringify({
+    providers: {
+      fixtureprov: { baseUrl: "https://api.fixture.example/v1", apiKey: "${FIXTURE_PROVIDER_API_KEY}", model: "fixture-model" },
+    },
+  });
+  writeFileSync(join(home, ".pi", "agent", "models.json"), models + "\n");
+  writeFileSync(join(fix, ".sandcastle", "models.json"), models + "\n");
+  writeFileSync(join(fix, ".sandcastle", ".env"), "FIXTURE_PROVIDER_API_KEY=fixture-key-value-1234567890\nGH_TOKEN=fixture-gh-token-value\n");
+  chmodSync(join(fix, ".sandcastle", ".env"), 0o600);
+  chmodSync(join(fix, ".sandcastle", "models.json"), 0o600);
+  const git = (...args) => {
+    const r = spawnSync("git", ["-c", "user.email=flipwizard@test.invalid", "-c", "user.name=flipwizard", "-c", "commit.gpgsign=false", ...args], { cwd: fix, encoding: "utf8" });
+    assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  git("init");
+  git("add", "bin", ...PROXY_FAMILY.map((f) => join(".sandcastle", f)));
+  git("commit", "-m", "fixture");
+  return { home, fix, head: git("rev-parse", "HEAD") };
+}
+
+test("a successful run reaches the summary with BACKUP_DIR non-empty", () => {
+  const { home, fix, head } = wizardFixture();
   try {
-    mkdirSync(join(fix, "bin", "lib"), { recursive: true });
-    mkdirSync(join(fix, ".sandcastle"), { recursive: true });
-    mkdirSync(join(home, ".pi", "agent"), { recursive: true });
-    cpTree(join(ROOT, "bin", "migrate-proxy-stage1.sh"), join(fix, "bin", "migrate-proxy-stage1.sh"));
-    cpTree(join(ROOT, "bin", "lib", "envcheck.sh"), join(fix, "bin", "lib", "envcheck.sh"));
-    cpTree(join(ROOT, "bin", "lib", "envchecklib"), join(fix, "bin", "lib", "envchecklib"), { recursive: true });
-    copyProxyFamily(join(fix, ".sandcastle"));
-    const models = JSON.stringify({
-      providers: {
-        fixtureprov: { baseUrl: "https://api.fixture.example/v1", apiKey: "${FIXTURE_PROVIDER_API_KEY}", model: "fixture-model" },
-      },
-    });
-    writeFileSync(join(home, ".pi", "agent", "models.json"), models + "\n");
-    writeFileSync(join(fix, ".sandcastle", "models.json"), models + "\n");
-    writeFileSync(join(fix, ".sandcastle", ".env"), "FIXTURE_PROVIDER_API_KEY=fixture-key-value-1234567890\nGH_TOKEN=fixture-gh-token-value\n");
-    chmodSync(join(fix, ".sandcastle", ".env"), 0o600);
-    chmodSync(join(fix, ".sandcastle", "models.json"), 0o600);
-    const git = (...args) => {
-      const r = spawnSync("git", ["-c", "user.email=flipwizard@test.invalid", "-c", "user.name=flipwizard", "-c", "commit.gpgsign=false", ...args], { cwd: fix, encoding: "utf8" });
-      assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
-      return r.stdout.trim();
-    };
-    git("init");
-    git("add", "bin", ...PROXY_FAMILY.map((f) => join(".sandcastle", f)));
-    git("commit", "-m", "fixture");
-    const head = git("rev-parse", "HEAD");
     const r = spawnSync("bash", [FLIP], {
       cwd: fix,
       input: "y\ny\ny\ny\n",
