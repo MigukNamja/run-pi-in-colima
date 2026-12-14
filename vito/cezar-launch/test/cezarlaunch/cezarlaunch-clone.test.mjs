@@ -85,8 +85,8 @@ test("the bundle dir is removed even when the seed fails", () => {
 
 test("a seed that fails after the clone leaves no clone behind, so the next start seeds again", () => {
   const r = rig();
-  const seed = (args) => { r.docker(args); throw new Error("boom"); };
-  assert.throws(() => ensureClone({ ...r, tag: "img:1", fs, docker: seed }), /boom/);
+  const seed = (args) => { r.docker(args); throw new Error("the seed container did not finish cloning the bundle into the work tree"); };
+  assert.throws(() => ensureClone({ ...r, tag: "img:1", fs, docker: seed }), /the seed container did not finish cloning/);
   const dir = path.join(r.home, "cezar-work", "app");
   assert.ok(!fs.existsSync(path.join(dir, "clone")));
   const again = ensureClone({ ...r, tag: "img:1", fs });
@@ -100,8 +100,8 @@ test("a cleanup that fails does not replace the seed's own error", () => {
   const r = rig();
   const clone = path.join(r.home, "cezar-work", "app", "clone");
   const stuck = { ...fs, rmSync: (p, opts) => { if (p === clone) throw new Error("eperm"); return fs.rmSync(p, opts); } };
-  const seed = (args) => { r.docker(args); throw new Error("boom"); };
-  assert.throws(() => ensureClone({ ...r, tag: "img:1", fs: stuck, docker: seed }), /boom; the partial clone could not be removed: eperm/);
+  const seed = (args) => { r.docker(args); throw new Error("the seed container did not finish cloning the bundle into the work tree"); };
+  assert.throws(() => ensureClone({ ...r, tag: "img:1", fs: stuck, docker: seed }), /the seed container did not finish cloning the bundle into the work tree; the partial clone could not be removed: eperm/);
 });
 
 test("unusable repo names are refused and the seed container has no network or extra mounts", () => {
