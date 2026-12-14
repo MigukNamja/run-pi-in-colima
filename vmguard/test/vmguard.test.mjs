@@ -50,8 +50,8 @@ test("a stricter limit is left alone, a looser one is tightened", () => {
   });
 });
 
-test("no container yet: nothing is capped, nothing throws, and the retry delay is used", () => {
-  withLog((logPath) => {
+test("no container yet: nothing is capped, nothing throws, and the retry delay is used", async () => {
+  await withLog(async (logPath) => {
     const docker = fakeDocker({ ids: [] });
     const delays = [];
     const guard = startGuard(docker, logPath, {
@@ -62,6 +62,7 @@ test("no container yet: nothing is capped, nothing throws, and the retry delay i
       },
       clearTimeoutFn: () => {},
     });
+    await new Promise((done) => setImmediate(done));
     assert.deepEqual(delays.slice(0, 2), [0, CAP_RETRY_MS]);
     assert.equal(docker.calls.filter((c) => c[0] === "update").length, 0);
     assert.deepEqual(readRecords(logPath).map((r) => r.event), ["discover"]);

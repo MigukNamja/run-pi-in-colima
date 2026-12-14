@@ -19,13 +19,17 @@ afksync_clear_stale_auto_merge() {
 }
 
 afksync_scope_note() {
-  local branch="afk/staging" base out
+  local branch="afk/staging" base out rc=0
   git rev-parse -q --verify "refs/heads/${branch}" >/dev/null 2>&1 || return 0
   command -v node >/dev/null 2>&1 || return 0
   [[ -f "afk-run/src/diffcov.mjs" ]] || return 0
   base="$(git merge-base main "${branch}" 2>/dev/null)" || return 0
   [[ -n "$base" ]] || return 0
-  out="$(node afk-run/src/diffcov.mjs --scope-check --root . --base "$base" --head "${branch}" 2>&1 >/dev/null)" || true
+  out="$(node afk-run/src/diffcov.mjs --scope-check --root . --base "$base" --head "${branch}" 2>&1 >/dev/null)" || rc=$?
+  if ! grep -q "^diffcov: " <<<"$out"; then
+    printf '%s\n' "note: the advisory scope check gave no verdict (rc $rc) — the landing may still refuse untraceable, with no warning here." >&2
+    return 0
+  fi
   grep -q "^diffcov: refuse (untraceable)" <<<"$out" || return 0
   printf '%s\n' "note: advisory scope check — the pending ${branch} strand touches shell no boundary capture can measure, so its landing will refuse (kind untraceable) and need a human merge:" >&2
   printf '%s\n' "$out" >&2
@@ -120,7 +124,9 @@ afksync_guide() {
   local branch="$1" mid="$2" log="${3:-}" text
   text="$(afksync_guide_text "$branch" "$mid")" || text=""
   if [[ -n "$log" ]]; then
-    printf '%s\n' "$text" >>"$log" 2>/dev/null || true
+    if ! printf '%s\n' "$text" >>"$log" 2>/dev/null; then
+      printf '%s\n' "afksync: the recovery guide could not be written to $log — the console copy below is the only one." >&2
+    fi
     printf '%s\n' "${text%%$'\n'*}" >&2                    # the console keeps only the header
   else
     printf '%s\n' "$text" >&2

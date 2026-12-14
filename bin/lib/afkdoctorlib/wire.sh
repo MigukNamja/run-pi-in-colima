@@ -104,8 +104,9 @@ afkdoctor_cmd_wire() {
   if [[ -n "${1:-}" ]]; then
     afkdoctor_die "wire takes no argument other than --unwire — re-run bin/afk-doctor.sh wire."
   fi
-  afkdoctor_pin_read || true
-  if [[ -z "$AFKDOCTOR_PIN_BAD" && -n "$PIN_KIND" ]] && afkdoctor_pin_current; then
+  local pin_rc=0
+  afkdoctor_pin_read || pin_rc=$?
+  if [[ $pin_rc -eq 0 && -z "$AFKDOCTOR_PIN_BAD" && -n "$PIN_KIND" ]] && afkdoctor_pin_current; then
     printf '%s\n' "pin already current ($PIN_KIND) — nothing to wire — re-run bin/afk-doctor.sh check to print the line."
     return 0
   fi

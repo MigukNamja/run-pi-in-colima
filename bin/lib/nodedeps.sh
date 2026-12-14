@@ -32,11 +32,19 @@ nd_bounded() {
   done
   if [[ $i -gt $budget ]]; then
     kill -TERM "$pid" 2>/dev/null; sleep 0.2; kill -KILL "$pid" 2>/dev/null
-    wait "$pid" 2>/dev/null || true; rc=124
+    local waitrc=0
+    wait "$pid" 2>/dev/null || waitrc=$?
+    rc=124
+    if kill -0 "$pid" 2>/dev/null; then
+      printf 'nodedeps: %s survived its TERM and KILL and is still running (wait rc %s)\n' "$*" "$waitrc" >&2
+    fi
   else
     wait "$pid" || rc=$?
   fi
-  cat "$cap" 2>/dev/null || true; rm -f "$cap" 2>/dev/null || true
+  if ! cat "$cap" 2>/dev/null; then
+    printf 'nodedeps: the captured output of the bounded command could not be read\n' >&2
+  fi
+  rm -f "$cap" 2>/dev/null
   return $rc
 }
 

@@ -47,8 +47,8 @@ test("#430 scan_attribution: one records list, the commit count, and the ordered
       'printf "%s" "$AFKREPORT_RECS"',
     ].join("\n"), { stub: NO_GH });
     assert.equal(r.status, 0, r.stderr);
-    const s1 = git("rev-parse", "--short", "HEAD~4");
-    const s2 = git("rev-parse", "--short", "HEAD");
+    const s1 = git(["rev-parse", "--short", "HEAD~4"]);
+    const s2 = git(["rev-parse", "--short", "HEAD"]);
     assert.equal(r.stdout, `count=5\nnums=23\n2\n23\t${s1}\t#23: the longer number lands first\n2\t${s2}\t#2: the shorter number after the collision\n`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -70,9 +70,9 @@ test("#430 clist: one pass per number yields k and the joined list, commits in r
       'printf "clist=%s\\n" "${line#*	}"',
     ].join("\n"), { stub: NO_GH });
     assert.equal(r.status, 0, r.stderr);
-    const s1 = git("rev-parse", "--short", "HEAD~3");
-    const s2 = git("rev-parse", "--short", "HEAD~1");
-    const s3 = git("rev-parse", "--short", "HEAD");
+    const s1 = git(["rev-parse", "--short", "HEAD~3"]);
+    const s2 = git(["rev-parse", "--short", "HEAD~1"]);
+    const s3 = git(["rev-parse", "--short", "HEAD"]);
     assert.equal(r.stdout, `k=3\nclist=${s1} "#430: first", ${s2} "#430: second", ${s3} "#430: third"\n`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -127,9 +127,9 @@ test("#430 banner: one issue across three commits — clist joins in rev-list or
       'afkreport_emit "$AFKREPORT_BASE" "$AFKREPORT_HOSTBRANCH" out.log',
     ].join("\n"), { stub: NO_GH });
     assert.equal(r.status, 0, r.stderr);
-    const s1 = git("rev-parse", "--short", "HEAD~2");
-    const s2 = git("rev-parse", "--short", "HEAD~1");
-    const s3 = git("rev-parse", "--short", "HEAD");
+    const s1 = git(["rev-parse", "--short", "HEAD~2"]);
+    const s2 = git(["rev-parse", "--short", "HEAD~1"]);
+    const s3 = git(["rev-parse", "--short", "HEAD"]);
     assert.equal(readFileSync(join(dir, "out.log"), "utf8"),
       banner(`✔ ISSUE #430 synced — 3 commits`, `to main · tracker state: tracker unavailable (closure rides the push-straggler check) · ${s1} "#430: first", ${s2} "#430: second", ${s3} "#430: third"`) +
       banner("■ RUN END — 1 issue touched · 3 commits synced", "#430 · synced to main"),

@@ -5,8 +5,9 @@ afkdoctor_check_args() {
 }
 
 afkdoctor_check_resolve() {
-  afkdoctor_pin_read || true
-  if [[ -n "$AFKDOCTOR_PIN_BAD" ]]; then
+  local pin_rc=0
+  afkdoctor_pin_read || pin_rc=$?
+  if [[ $pin_rc -ne 0 || -n "$AFKDOCTOR_PIN_BAD" ]]; then
     afkdoctor_down "invalid pin ($AFKDOCTOR_PIN_BAD) — re-run: bin/afk-doctor.sh wire"
     return 1
   fi

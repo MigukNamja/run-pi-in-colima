@@ -54,12 +54,12 @@ pk_model_ref_qualified() {
 
 pk_match_count() {
   local matches="$1"
-  printf '%s' "$matches" | grep -c . || true
+  printf '%s' "$matches" | awk '/./{ n++ } END { print n+0 }'
 }
 
 pk_model_tail_refusal() {
   local model="$1" stem="$2" lvl="$3" matches count
-  matches="$(pk_providers_of "$PK_MODEL_IDS" "$stem" || true)"
+  matches="$(pk_providers_of "$PK_MODEL_IDS" "$stem")"
   count="$(pk_match_count "$matches")"
   if [[ "$count" == "1" ]]; then
     pk_level_tail_refusal "$model" "$lvl" exists "$stem" "${matches%%$'\n'*}"
@@ -74,7 +74,7 @@ pk_model_tail_refusal() {
 
 pk_model_ref_bare() {
   local model="$1" matches count
-  matches="$(pk_providers_of "$PK_MODEL_IDS" "$model" || true)"
+  matches="$(pk_providers_of "$PK_MODEL_IDS" "$model")"
   count="$(pk_match_count "$matches")"
   if [[ "$count" == "1" ]]; then
     PK_MODEL_REF="${matches%%$'\n'*}/$model"

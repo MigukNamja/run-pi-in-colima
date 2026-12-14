@@ -24,7 +24,7 @@ test("#262: the refused-boundary report writes the record (tip + host + count), 
       'afkreport_emit "$AFKREPORT_BASE" "$AFKREPORT_HOSTBRANCH" out.log',
     ].join("\n"), { stub: NO_GH });
     assert.equal(r.status, 0, r.stderr);
-    const tip = git("rev-parse", "afk/staging");
+    const tip = git(["rev-parse", "afk/staging"]);
     const m = readMarker(dir);
     assert.match(m ?? "", new RegExp(`^branch afk/staging\\nhost main\\ntip ${tip}\\ncount 1\\nat \\d{4}-`, "m"),
       "the record names the staging branch, host branch, full tip sha, commit count and timestamp");
@@ -36,11 +36,11 @@ test("#262: the refused-boundary report writes the record (tip + host + count), 
 test("#262: reconcile — staged tip reachable from the host branch → note in log + stdout, record cleared", () => {
   const { dir, git } = makeRepo();
   try {
-    git("checkout", "-q", "-b", "afk/staging");
-    git("commit", "-q", "--allow-empty", "-m", "#262: staged work");
-    const tip = git("rev-parse", "afk/staging");
-    git("checkout", "-q", "main");
-    git("merge", "-q", "--ff-only", "afk/staging");
+    git(["checkout", "-q", "-b", "afk/staging"]);
+    git(["commit", "-q", "--allow-empty", "-m", "#262: staged work"]);
+    const tip = git(["rev-parse", "afk/staging"]);
+    git(["checkout", "-q", "main"]);
+    git(["merge", "-q", "--ff-only", "afk/staging"]);
     writeMarker(dir, `branch afk/staging\nhost main\ntip ${tip}\ncount 1\nat 2026-01-01T00:00:00Z\n`);
     const r = run(dir, [
       "afkreport_pin_base",
@@ -48,7 +48,7 @@ test("#262: reconcile — staged tip reachable from the host branch → note in 
       'if [[ -n "$_note" ]]; then printf "%s\\n" "$_note"; fi',
     ].join("\n"), { stub: NO_GH });
     assert.equal(r.status, 0, r.stderr);
-    const sha7 = git("rev-parse", "--short", tip);
+    const sha7 = git(["rev-parse", "--short", tip]);
     assert.equal(r.stdout, `prior run's staged commits (tip ${sha7}, 1 commit(s)) are reachable from main — refusal record reconciled.\n`,
       "the note text is printed on stdout for the launcher's info voice");
     assert.match(readFileSync(join(dir, "out.log"), "utf8"),
@@ -63,10 +63,10 @@ test("#262: reconcile — staged tip reachable from the host branch → note in 
 test("#262: reconcile — still stranded (branch lives, tip unreachable) → silence, record kept", () => {
   const { dir, git } = makeRepo();
   try {
-    git("checkout", "-q", "-b", "afk/staging");
-    git("commit", "-q", "--allow-empty", "-m", "#262: still stranded");
-    const tip = git("rev-parse", "afk/staging");
-    git("checkout", "-q", "main");
+    git(["checkout", "-q", "-b", "afk/staging"]);
+    git(["commit", "-q", "--allow-empty", "-m", "#262: still stranded"]);
+    const tip = git(["rev-parse", "afk/staging"]);
+    git(["checkout", "-q", "main"]);
     writeMarker(dir, `branch afk/staging\nhost main\ntip ${tip}\ncount 1\nat 2026-01-01T00:00:00Z\n`);
     const r = run(dir, [
       "afkreport_pin_base",
@@ -87,11 +87,11 @@ test("#262: reconcile — still stranded (branch lives, tip unreachable) → sil
 test("#262: reconcile — branch deleted without landing → the deleted note, record cleared", () => {
   const { dir, git } = makeRepo();
   try {
-    git("checkout", "-q", "-b", "afk/staging");
-    git("commit", "-q", "--allow-empty", "-m", "#262: doomed staged work");
-    const tip = git("rev-parse", "afk/staging");
-    git("checkout", "-q", "main");
-    git("branch", "-q", "-D", "afk/staging");
+    git(["checkout", "-q", "-b", "afk/staging"]);
+    git(["commit", "-q", "--allow-empty", "-m", "#262: doomed staged work"]);
+    const tip = git(["rev-parse", "afk/staging"]);
+    git(["checkout", "-q", "main"]);
+    git(["branch", "-q", "-D", "afk/staging"]);
     writeMarker(dir, `branch afk/staging\nhost main\ntip ${tip}\ncount 1\nat 2026-01-01T00:00:00Z\n`);
     const r = run(dir, [
       "afkreport_pin_base",
@@ -111,14 +111,14 @@ test("#262: reconcile — squash-merge then delete still reconciles (patch-equiv
   const { dir, git } = makeRepo();
   try {
     writeFileSync(join(dir, "work.txt"), "staged\n");
-    git("checkout", "-q", "-b", "afk/staging");
-    git("add", "-A");
-    git("commit", "-q", "-m", "#262: staged work");
-    const tip = git("rev-parse", "afk/staging");
-    git("checkout", "-q", "main");
-    git("merge", "-q", "--squash", "afk/staging");
-    git("commit", "-q", "-m", "#262: squash-landed by hand");
-    git("branch", "-q", "-D", "afk/staging");
+    git(["checkout", "-q", "-b", "afk/staging"]);
+    git(["add", "-A"]);
+    git(["commit", "-q", "-m", "#262: staged work"]);
+    const tip = git(["rev-parse", "afk/staging"]);
+    git(["checkout", "-q", "main"]);
+    git(["merge", "-q", "--squash", "afk/staging"]);
+    git(["commit", "-q", "-m", "#262: squash-landed by hand"]);
+    git(["branch", "-q", "-D", "afk/staging"]);
     writeMarker(dir, `branch afk/staging\nhost main\ntip ${tip}\ncount 1\nat 2026-01-01T00:00:00Z\n`);
     const r = run(dir, [
       "afkreport_pin_base",
@@ -126,7 +126,7 @@ test("#262: reconcile — squash-merge then delete still reconciles (patch-equiv
       'if [[ -n "$_note" ]]; then printf "%s\\n" "$_note"; fi',
     ].join("\n"), { stub: NO_GH });
     assert.equal(r.status, 0, r.stderr);
-    const sha7 = git("rev-parse", "--short", tip);
+    const sha7 = git(["rev-parse", "--short", tip]);
     assert.match(r.stdout, new RegExp(`prior run's staged commits \\(tip ${sha7}, 1 commit\\(s\\)\\) are reachable from main — refusal record reconciled\\.`),
       "a squash/cherry-pick reconcile is a landed reconcile — the note fires");
     assert.equal(readMarker(dir), null, "resolved — record cleared");
@@ -162,12 +162,12 @@ test("#262: reconcile — corrupt or missing record degrades to silence (never a
 test("#262: reconcile — recorded host branch renamed falls back to the current one (never strands the note)", () => {
   const { dir, git } = makeRepo();
   try {
-    git("checkout", "-q", "-b", "afk/staging");
-    git("commit", "-q", "--allow-empty", "-m", "#262: staged work");
-    const tip = git("rev-parse", "afk/staging");
-    git("checkout", "-q", "main");
-    git("merge", "-q", "--ff-only", "afk/staging");
-    git("branch", "-q", "-m", "trunk");
+    git(["checkout", "-q", "-b", "afk/staging"]);
+    git(["commit", "-q", "--allow-empty", "-m", "#262: staged work"]);
+    const tip = git(["rev-parse", "afk/staging"]);
+    git(["checkout", "-q", "main"]);
+    git(["merge", "-q", "--ff-only", "afk/staging"]);
+    git(["branch", "-q", "-m", "trunk"]);
     writeMarker(dir, `branch afk/staging\nhost main\ntip ${tip}\ncount 1\nat 2026-01-01T00:00:00Z\n`);
     const r = run(dir, [
       "afkreport_pin_base",

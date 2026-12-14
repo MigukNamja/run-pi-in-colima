@@ -13,7 +13,10 @@ pk_provider_names() {
 }
 
 pk_required_names() {
-  ( pk_parse "$1" >/dev/null 2>&1 && printf '%s' "$PK_REQUIRED_LIST" ) 2>/dev/null || true
+  if ! ( pk_parse "$1" >/dev/null 2>&1 && printf '%s' "$PK_REQUIRED_LIST" ) 2>/dev/null; then
+    printf 'pk_required_names: %s gave no required-name list — no staleness comparison\n' "$1" >&2
+  fi
+  return 0
 }
 
 pk_prev_model_ref() {
