@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CURL_STUB, GH_STUB, MODULE, NO_ZANITY_MANIFEST, PINNED, NOW, cacheBody, harness, logLines, noticeLine, seedCache } from "./zanitynotice-helpers.mjs";
+import { FIXED_EPOCH, napCount } from "./gitleakspin-helpers.mjs";
 
 test("#1351 the pin is read from the tools.list row, and a tree without the row has nothing to compare", () => {
   const h = harness();
@@ -129,7 +130,7 @@ test("#1351 the failure matrix — hang, refused connection, rate limit, junk bo
     ["gh is not authenticated and returns junk", ["gh", GH_STUB, "curl", CURL_STUB], { ZC_GH_MODE: "noauth", ZC_MODE: "junk" }],
   ];
   for (const [why, stubs, env] of matrix) {
-    const h = harness({ stubs, env: { ZANITY_PIN_ALLOW_FETCH: "1", ...env }, cache: { attempt: String(Math.floor(Date.now() / 1000) - 200000), latest: null } });
+    const h = harness({ stubs, env: { ZANITY_PIN_ALLOW_FETCH: "1", ...env }, now: FIXED_EPOCH, cache: { attempt: String(FIXED_EPOCH - 200000), latest: null } });
     try {
       const r = h.run("zanitynotice_report");
       assert.equal(r.status, 0, `${why}: ${r.stderr}`);
@@ -158,9 +159,9 @@ test("#1351 a failed fetch still records the attempt, so a start without egress 
 });
 
 test("#1351 the fetch is opt-in: a bare notice never reaches the network by itself", () => {
-  const h = harness({ stubs: [["gh", GH_STUB], ["curl", CURL_STUB]] });
+  const h = harness({ stubs: [["gh", GH_STUB], ["curl", CURL_STUB]], now: FIXED_EPOCH });
   try {
-    seedCache(h.cachePath, String(Math.floor(Date.now() / 1000) - 200000), null);
+    seedCache(h.cachePath, String(FIXED_EPOCH - 200000), null);
     assert.equal(h.run("zanitynotice_refresh").status, 0);
     assert.deepEqual(logLines(h.ghLog, "releases/latest"), [], "no ZANITY_PIN_ALLOW_FETCH means no fetch");
     assert.deepEqual(logLines(h.curlLog, "api.github.com"), [], "and no public call either");
@@ -180,11 +181,9 @@ test("#1351 the shipped module never runs anything it fetched", () => {
 test("#1407 a hung authenticated arm is bounded: refresh returns inside the fetch timeout and falls through to the bounded curl arm", () => {
   const h = harness({ stubs: [["gh", GH_STUB], ["curl", CURL_STUB]], env: { ZANITY_PIN_ALLOW_FETCH: "1", ZC_GH_MODE: "hang", ZANITY_PIN_FETCH_TIMEOUT: "1" } });
   try {
-    const started = Date.now();
     const r = h.run("zanitynotice_refresh && zanitynotice");
-    const took = Date.now() - started;
     assert.equal(r.status, 0, r.stderr);
-    assert.ok(took >= 900, `the bounded fetch must wait out its timeout (took ${took}ms)`);
+    assert.ok(napCount(h, "1") >= 1, "the wedged guard is killed at the configured 1s window, not before it — a missing or zero window would cut the attempt off early");
     assert.deepEqual(logLines(h.ghLog, "auth status").length, 1, "the authenticated arm is attempted");
     assert.deepEqual(logLines(h.ghLog, "releases/latest"), [], "a hung gh auth never reaches the release endpoint");
     assert.equal(logLines(h.curlLog, "repos/benomahony/zanity/releases/latest").length, 1, "the bounded fall-through reaches the curl arm");
@@ -198,11 +197,9 @@ test("#1407 a hung authenticated arm is bounded: refresh returns inside the fetc
 test("#1407 a never-responding network is bounded: refresh returns inside the fetch timeout, silent, attempt-only", () => {
   const h = harness({ stubs: [["curl", CURL_STUB]], env: { ZANITY_PIN_ALLOW_FETCH: "1", ZC_MODE: "hang", ZANITY_PIN_FETCH_TIMEOUT: "1" } });
   try {
-    const started = Date.now();
     const r = h.run("zanitynotice_report");
-    const took = Date.now() - started;
     assert.equal(r.status, 0, r.stderr);
-    assert.ok(took >= 900, `the bounded fetch must wait out its timeout (took ${took}ms)`);
+    assert.equal(napCount(h, "1"), 1, "the bounded fetch naps exactly the configured 1s window before the hanging call is killed — a shorter or missing window would cut the attempt off early");
     assert.equal(r.stdout, "", "a silent probe is a contract: nothing on stdout");
     assert.equal(r.stderr, "", "and nothing on stderr");
     assert.match(cacheBody(h.cachePath), /^attempt=\d+\n$/, "a bounded failure leaves an attempt-only cache");
