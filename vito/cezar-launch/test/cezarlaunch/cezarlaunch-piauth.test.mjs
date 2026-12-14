@@ -8,7 +8,7 @@ test("a granted provider key becomes a placeholder entry in pi's auth.json; othe
 
 test("auth.json lands in the data mount's pi-agent directory, owner-only", () => {
   const calls = [];
-  const fs = { mkdirSync: (...a) => calls.push(["mkdir", ...a]), writeFileSync: (...a) => calls.push(["write", ...a]) };
+  const fs = { mkdirSync: (dir, options) => calls.push(["mkdir", dir, options]), writeFileSync: (file, data, options) => calls.push(["write", file, data, options]) };
   writePiAuth({ home: "/Users/m", grants: [{ name: "ANTHROPIC_API_KEY" }], fs });
   assert.equal(calls[0][1], "/Users/m/.cezar/cockpit/pi-agent");
   assert.equal(calls[1][1], "/Users/m/.cezar/cockpit/pi-agent/auth.json");
@@ -39,7 +39,7 @@ test("no api.github.com binding, no gh config", () => {
 
 test("hosts.yml lands in the data mount's gh directory, owner-only", () => {
   const calls = [];
-  const fs = { mkdirSync: (...a) => calls.push(["mkdir", ...a]), writeFileSync: (...a) => calls.push(["write", ...a]) };
+  const fs = { mkdirSync: (dir, options) => calls.push(["mkdir", dir, options]), writeFileSync: (file, data, options) => calls.push(["write", file, data, options]) };
   writeGhConfig({ home: "/Users/m", grants: [ghGrant], fs });
   assert.equal(calls[0][1], "/Users/m/.cezar/cockpit/gh");
   assert.equal(calls[1][1], "/Users/m/.cezar/cockpit/gh/hosts.yml");

@@ -9,17 +9,23 @@ have_docker() {
 
 sweep_containers() {
   have_docker || return 0
-  docker ps -a --filter name='^vito-' --format '{{.Names}}' 2>/dev/null | grep -E "$SWEEP_CONTAINERS" || true
+  local names
+  names="$(docker ps -a --filter name='^vito-' --format '{{.Names}}' 2>/dev/null | grep -E "$SWEEP_CONTAINERS")" || names=""
+  [ -z "$names" ] || printf '%s\n' "$names"
 }
 
 sweep_running() {
   have_docker || return 0
-  docker ps --filter name='^vito-' --format '{{.Names}}' 2>/dev/null | grep -E "$SWEEP_CONTAINERS" || true
+  local names
+  names="$(docker ps --filter name='^vito-' --format '{{.Names}}' 2>/dev/null | grep -E "$SWEEP_CONTAINERS")" || names=""
+  [ -z "$names" ] || printf '%s\n' "$names"
 }
 
 sweep_networks() {
   have_docker || return 0
-  docker network ls --filter name='^vito-net-' --format '{{.Name}}' 2>/dev/null | grep -E "$SWEEP_NETWORKS" || true
+  local names
+  names="$(docker network ls --filter name='^vito-net-' --format '{{.Name}}' 2>/dev/null | grep -E "$SWEEP_NETWORKS")" || names=""
+  [ -z "$names" ] || printf '%s\n' "$names"
 }
 
 leftovers() {

@@ -19,8 +19,8 @@ export function smokeFixture() {
         return true;
       };
       process.stdout.write = capture;
-      const rc = await cliSmoke(rest, (name) => (name === "store-dir" ? "/fake/store" : undefined), (...args) => {
-        seen.push(args);
+      const rc = await cliSmoke(rest, (name) => (name === "store-dir" ? "/fake/store" : undefined), (options) => {
+        seen.push(options);
         return Promise.resolve(result);
       });
       return { rc, out: chunks.join(""), seen };

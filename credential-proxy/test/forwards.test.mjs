@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { loadForwards, planEnv } from "../src/forwards.mjs";
 import { parseEnvText } from "../src/proxylifecycle/proxylifecycle.mjs";
 import { FORWARDABLE_NAMES, RETIRED_NAMES } from "../src/forwards.mjs";
-import { captureStderr, disposeStore, storeFixture } from "./forwards-fixture.mjs";
+import { disposeStore, storeFixture } from "./forwards-fixture.mjs";
+import { captureStderr } from "./stderrcapture-fixture.mjs";
 
 test("the .sandcastle twin stays byte-identical to the source module", () => {
   const twin = readFileSync(new URL("../../.sandcastle/forwards.mjs", import.meta.url));
@@ -47,14 +48,9 @@ test("#347: the vocabulary is loadForwards' effective allowlist — every export
 
 test("loadForwards: RPI_PROXY_STORE_DIR steers the store when storeDir is not passed", () => {
   const dir = storeFixture("GH_TOKEN=gho_via_env\n");
-  let prev;
   try {
-    prev = process.env.RPI_PROXY_STORE_DIR;
-    process.env.RPI_PROXY_STORE_DIR = dir;
-    assert.deepEqual(loadForwards(), { GH_TOKEN: "gho_via_env" });
+    assert.deepEqual(loadForwards({ env: { RPI_PROXY_STORE_DIR: dir } }), { GH_TOKEN: "gho_via_env" });
   } finally {
-    if (prev === undefined) delete process.env.RPI_PROXY_STORE_DIR;
-    else process.env.RPI_PROXY_STORE_DIR = prev;
     disposeStore(dir);
   }
 });

@@ -10,7 +10,7 @@ install_libs() {
   local want have out rc=0
   cmd=(bash "$VITO_ROOT/bin/lib/safeinstall.sh" host ci --no-audit --no-fund)
   want="$(sha256_of "$TARGET/package-lock.json")"
-  have="$(cat "$TARGET/node_modules/.cezar-install-stamp" 2>/dev/null || true)"
+  have="$(cat "$TARGET/node_modules/.cezar-install-stamp" 2>/dev/null)" || have=""
   if [ -f "$TARGET/node_modules/.package-lock.json" ] && [ "$want" = "$have" ]; then
     return 0
   fi

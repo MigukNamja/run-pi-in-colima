@@ -58,7 +58,7 @@ require_gate_tmp() {
 
 gate_cleanup() {
   local rc="$?"
-  [ -z "${LOAD_STEP:-}" ] || load_sample "$LOAD_STEP" end || true
+  if [ -n "${LOAD_STEP:-}" ]; then load_sample "$LOAD_STEP" end || echo "gate: the closing load sample for $LOAD_STEP was not taken" >&2; fi
   LOAD_STEP=""
   gate_failure_record "$rc"
   [ -z "${V8DIR:-}" ] || rm -rf "$V8DIR"
@@ -110,7 +110,9 @@ scoped_step() {
     printf '%s\n' "step $step was already failing at the fork point; not counted"
     return 0
   fi
-  gate_finding "step $step failed: $(first_reason_line "$out")" || true
+  local reported=0
+  gate_finding "step $step failed: $(first_reason_line "$out")" || reported=$?
+  [ "$reported" = 1 ] || echo "gate: the finding for step $step was not recorded" >&2
   return 1
 }
 
@@ -276,7 +278,7 @@ coverage_score() {
 }
 
 trap gate_cleanup EXIT
-case "${1:-}" in preflight|errored|infra|load|"") ;; *) gate_failure_begin "$1"; LOAD_STEP="$1"; load_sample "$1" start || true ;; esac
+case "${1:-}" in preflight|errored|infra|load|"") ;; *) gate_failure_begin "$1"; LOAD_STEP="$1"; load_sample "$1" start || echo "gate: the opening load sample for $1 was not taken" >&2 ;; esac
 case "${1:-}" in
   load) [ "$#" -eq 3 ] || usage; load_sample "$2" "$3" ;;
   cheap) cheap ;;

@@ -113,8 +113,10 @@ test("stop returns promptly when the launcher becomes an unreaped zombie", () =>
   const f = fixture();
   mkdirSync(join(f.dir, "state"));
   const parent = spawn("sh", ["-c", `bash "${f.dir}/fake-cezarlaunch-cli.sh" start . & echo $! > "${f.dir}/state/cezar.pid"; exec sleep 60`], { env: f.env, stdio: "ignore" });
-  const deadline = Date.now() + 5000;
-  while (Date.now() < deadline && !existsSync(join(f.dir, "state", "cezar.pid"))) spawnSync("sleep", ["0.1"]);
+  const pidFile = join(f.dir, "state", "cezar.pid");
+  let polls = 0;
+  while (!existsSync(pidFile) && polls < 50) { polls += 1; spawnSync("sleep", ["0.1"]); }
+  assert.ok(existsSync(pidFile), "the fake launcher never wrote its pid file");
   spawnSync("sleep", ["0.5"]);
   const window = 30;
   const r = f.run("stop", { CEZAR_STOP_WAIT: String(window) });

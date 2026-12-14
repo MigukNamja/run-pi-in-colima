@@ -71,9 +71,10 @@ test("a start killed between the lock's mkdir and its pid file refuses a second 
 test("a release runs even when the launch throws", () => {
   const fs = memoryFs();
   const release = acquireStartLock({ home: "/h", fs, pid: 1, alive: () => true });
-  try { throw new Error("boom"); } catch {
-    release();
-  }
+  const guardedLaunch = () => {
+    try { throw new Error("boom"); } finally { release(); }
+  };
+  assert.throws(guardedLaunch, /boom/);
   assert.ok(!fs.dirs.has(lockDir({ home: "/h" })));
 });
 

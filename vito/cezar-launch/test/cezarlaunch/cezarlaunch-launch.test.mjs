@@ -133,9 +133,10 @@ test("a live publish container from another launch is never swept: the start ref
 });
 
 test("a young stopped publish container is left for a later reap, not removed mid-sequence", async () => {
-  for (const started of [String(Math.floor((Date.now() - 60_000) / 1000)), String(Date.now())]) {
+  const NOW = 1_800_000_000_000;
+  for (const started of [String(Math.floor((NOW - 60_000) / 1000)), String(Math.floor(NOW / 1000))]) {
     const r = rig({ leftovers: "young|exited\n", started });
-    await r.run();
+    await r.run({ now: NOW });
     assert.ok(!r.calls.some((a) => a[0] === "rm" && a[1] === "-f" && a[2] === "young"), `the ${started} stamp is not an age the reaper may act on`);
     assert.ok(r.calls.some((a) => a[0] === "attach"), "the launch still ran");
   }
@@ -227,8 +228,9 @@ test("a signal while attached removes only the publish network, never the run ne
 const captureStderr = async (fn) => {
   const lines = [];
   const real = process.stderr.write.bind(process.stderr);
+  const restore = () => { process.stderr.write = real; };
   process.stderr.write = (chunk) => { lines.push(String(chunk)); return true; };
-  try { return await fn(lines); } finally { process.stderr.write = real; }
+  return Promise.resolve().then(() => fn(lines)).finally(restore);
 };
 
 test("a signal handler asks docker to remove and returns without waiting out the teardown budget", async () => {

@@ -56,7 +56,9 @@ rerun_failed_gates() {
 }
 
 chosen_scratch() {
-  grep -a '^chosen=' tmp/gate-scratch.log 2>/dev/null | tail -n 1 | cut -d= -f2 || true
+  local chosen
+  chosen="$(grep -a '^chosen=' tmp/gate-scratch.log 2>/dev/null | tail -n 1 | cut -d= -f2)" || chosen=""
+  printf '%s\n' "$chosen"
 }
 
 fingerprint() {
@@ -64,17 +66,20 @@ fingerprint() {
   for dir in "${TMPDIR:-/tmp}" "$(chosen_scratch)"; do
     [ -n "$dir" ] && [ -d "$dir" ] || continue
     echo "-- $dir"
-    findmnt -T "$dir" 2>&1 | tail -n 2 || true
-    df -Pk "$dir" 2>&1 | tail -n 1 || true
+    findmnt -T "$dir" 2>&1 | tail -n 2 || echo "findmnt could not read the mount holding $dir"
+    df -Pk "$dir" 2>&1 | tail -n 1 || echo "df could not read the space on $dir"
   done
 }
 
 buckets() {
-  local f
+  local f found matches=""
   for f in tmp/wholetree-out.txt tmp/capture-out.txt; do
     [ -f "$f" ] || continue
-    grep -aE '^ *(not ok|FAIL)|^   failed:|Error|EACCES|EPERM|ENOSPC|noexec|Permission denied' "$f" || true
-  done | grep -avE "^ *(FAIL|failed:) +($(tolerated_pattern))( |$)" | sed -E 's#(/[^ /:]+){2,}#<path>#g; s/[0-9]+/N/g' | sort | uniq -c | sort -rn | head -n 15
+    found="$(grep -aE '^ *(not ok|FAIL)|^   failed:|Error|EACCES|EPERM|ENOSPC|noexec|Permission denied' "$f")" || found=""
+    if [ -n "$found" ]; then matches="${matches:+$matches$'\n'}$found"; fi
+  done
+  if [ -z "$matches" ]; then return 0; fi
+  printf '%s\n' "$matches" | grep -avE "^ *(FAIL|failed:) +($(tolerated_pattern))( |$)" | sed -E 's#(/[^ /:]+){2,}#<path>#g; s/[0-9]+/N/g' | sort | uniq -c | sort -rn | head -n 15
 }
 
 context() {
