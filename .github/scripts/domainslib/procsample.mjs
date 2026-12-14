@@ -157,12 +157,13 @@ export function testFilesIn(members) {
     `every member must carry the pid whose cmdline names the test file; one without it would be read as /proc/undefined/cmdline and skipped in silence`,
   );
   const files = [];
-  for (const p of members) {
+  const fallbackArgs = members.map((p) => (typeof p.cmd === "string" ? p.cmd.split(/\s+/) : []));
+  for (const [i, p] of members.entries()) {
     let args;
     try {
       args = readFileSync(`/proc/${p.pid}/cmdline`, "utf8").split("\0");
     } catch {
-      args = typeof p.cmd === "string" ? p.cmd.split(/\s+/) : [];
+      args = fallbackArgs[i];
     }
     for (const arg of args) {
       if (arg.endsWith(".test.mjs")) files.push(arg);
