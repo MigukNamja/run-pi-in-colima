@@ -53,12 +53,12 @@ function scopedRepo(extraEnv = {}, opts = {}) {
     mkdirSync(join(dir, "test"), { recursive: true });
     writeFileSync(join(dir, "test", "pin.test.mjs"), PIN);
     writeDomainMap(dir);
-    g("add", "-A");
-    g("commit", "-q", "-m", "the domain map");
-    g("checkout", "-q", "-b", "feature");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "the domain map"]);
+    g(["checkout", "-q", "-b", "feature"]);
     writeFileSync(join(dir, "app.mjs"), "export const BASE = 2;\n");
-    g("add", "-A");
-    g("commit", "-q", "-m", "touch the app");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "touch the app"]);
     const log = join(dir, "suite-run.log");
     const scoped = run(["--only", "suite"], { cwd: dir, script, env: { VERIFY_BASE: "main", VERIFY_LOG: log, ...extraEnv } });
     const entryLogs = {
@@ -72,10 +72,10 @@ function scopedRepo(extraEnv = {}, opts = {}) {
 
 test("#523: the suite step refuses when the map is absent — an unscoped run is never a silent pass", () => {
   withTempRepo((dir, g, script) => {
-    g("checkout", "-q", "-b", "feature");
+    g(["checkout", "-q", "-b", "feature"]);
     writeFileSync(join(dir, "app.mjs"), "export const BASE = 2;\n");
-    g("add", "-A");
-    g("commit", "-q", "-m", "a change");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "a change"]);
     const r = run(["--only", "suite"], { cwd: dir, script, env: { VERIFY_BASE: "main" } });
     assert.equal(r.status, 1, `a missing domains.json must fail the suite step, got:\n${r.out}`);
     assert.match(r.out, /FAIL suite/);
@@ -131,12 +131,12 @@ test("#2021: green tests that leaked a process still fail the suite step — the
         2,
       ),
     );
-    g("add", "-A");
-    g("commit", "-q", "-m", "the leaking suite");
-    g("checkout", "-q", "-b", "feature");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "the leaking suite"]);
+    g(["checkout", "-q", "-b", "feature"]);
     writeFileSync(join(dir, "app.mjs"), "export const BASE = 2;\n");
-    g("add", "-A");
-    g("commit", "-q", "-m", "touch the app");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "touch the app"]);
     const r = run(["--only", "suite"], { cwd: dir, script, env: { VERIFY_BASE: "main", SUITE_ORPHAN_BASELINE: "" } });
     assert.equal(r.status, 1, `a leaked process must block the suite step, got:\n${r.out}`);
     assert.match(r.stdout, /FAIL app/);

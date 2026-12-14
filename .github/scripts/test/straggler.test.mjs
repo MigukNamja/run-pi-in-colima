@@ -10,17 +10,17 @@ const SCRIPT = join(ROOT, ".github", "scripts", "straggler-close.sh");
 
 function makeRepo() {
   const dir = mkdtempSync(join(tmpdir(), "straggler-"));
-  const git = (...args) => {
-    const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
-    assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
+  const git = (words) => {
+    const r = spawnSync("git", words, { cwd: dir, encoding: "utf8" });
+    assert.equal(r.status, 0, `git ${words.join(" ")} failed: ${r.stderr}`);
     return r.stdout.trim();
   };
-  git("init", "-q", "-b", "main");
-  git("config", "user.email", "test@example.com");
-  git("config", "user.name", "test");
+  git(["init", "-q", "-b", "main"]);
+  git(["config", "user.email", "test@example.com"]);
+  git(["config", "user.name", "test"]);
   writeFileSync(join(dir, "seed.txt"), "seed\n");
-  git("add", "-A");
-  git("commit", "-q", "-m", "seed");
+  git(["add", "-A"]);
+  git(["commit", "-q", "-m", "seed"]);
   return { dir, git };
 }
 
@@ -71,9 +71,9 @@ const commentsOf = (record) => closeCalls(record).map((c) => {
 test("#260 straggler: a landed `#<n>:` subject on an OPEN issue is closed, with the landing evidence in the comment", () => {
   const { dir, git } = makeRepo();
   try {
-    const base = git("rev-parse", "HEAD");
-    git("commit", "-q", "--allow-empty", "-m", "#260: the ticket work");
-    const head = git("rev-parse", "HEAD");
+    const base = git(["rev-parse", "HEAD"]);
+    git(["commit", "-q", "--allow-empty", "-m", "#260: the ticket work"]);
+    const head = git(["rev-parse", "HEAD"]);
     const gh = makeGhStub(dir, { 260: "OPEN" });
     const r = runScript(dir, base, head, gh.env);
     assert.equal(r.status, 0, r.stderr);
@@ -91,12 +91,12 @@ test("#260 straggler: a landed `#<n>:` subject on an OPEN issue is closed, with 
 test("#260 straggler: already-closed issues are skipped on a re-push (idempotent); several issues close in first-appearance order", () => {
   const { dir, git } = makeRepo();
   try {
-    const base = git("rev-parse", "HEAD");
-    git("commit", "-q", "--allow-empty", "-m", "#260: first");
-    git("commit", "-q", "--allow-empty", "-m", "#260: follow-up");
-    git("commit", "-q", "--allow-empty", "-m", "#261: second ticket");
-    git("commit", "-q", "--allow-empty", "-m", "#261: its follow-up");
-    const head = git("rev-parse", "HEAD");
+    const base = git(["rev-parse", "HEAD"]);
+    git(["commit", "-q", "--allow-empty", "-m", "#260: first"]);
+    git(["commit", "-q", "--allow-empty", "-m", "#260: follow-up"]);
+    git(["commit", "-q", "--allow-empty", "-m", "#261: second ticket"]);
+    git(["commit", "-q", "--allow-empty", "-m", "#261: its follow-up"]);
+    const head = git(["rev-parse", "HEAD"]);
     const gh = makeGhStub(dir, { 260: "CLOSED", 261: "OPEN" });
     const r = runScript(dir, base, head, gh.env);
     assert.equal(r.status, 0, r.stderr);
@@ -112,9 +112,9 @@ test("#260 straggler: already-closed issues are skipped on a re-push (idempotent
 test("#260 straggler: tracker state unavailable → the issue stays open, the run still exits 0", () => {
   const { dir, git } = makeRepo();
   try {
-    const base = git("rev-parse", "HEAD");
-    git("commit", "-q", "--allow-empty", "-m", "#260: landed but the tracker lied");
-    const head = git("rev-parse", "HEAD");
+    const base = git(["rev-parse", "HEAD"]);
+    git(["commit", "-q", "--allow-empty", "-m", "#260: landed but the tracker lied"]);
+    const head = git(["rev-parse", "HEAD"]);
     const gh = makeGhStub(dir, {});
     writeFileSync(join(dir, "gh"), `#!/usr/bin/env node
 const fs = require("fs");
@@ -134,9 +134,9 @@ process.exit(1);
 test("#260 straggler: a failed close is logged, never fatal, and retried by the next push", () => {
   const { dir, git } = makeRepo();
   try {
-    const base = git("rev-parse", "HEAD");
-    git("commit", "-q", "--allow-empty", "-m", "#260: the close call itself fails");
-    const head = git("rev-parse", "HEAD");
+    const base = git(["rev-parse", "HEAD"]);
+    git(["commit", "-q", "--allow-empty", "-m", "#260: the close call itself fails"]);
+    const head = git(["rev-parse", "HEAD"]);
     const gh = makeGhStub(dir, { 260: "OPEN" }, { failClose: ["260"] });
     const r = runScript(dir, base, head, gh.env);
     assert.equal(r.status, 0, "a failed close must never fail the workflow");
@@ -151,11 +151,11 @@ test("#260 straggler: a failed close is logged, never fatal, and retried by the 
 test("#260 straggler: no `#<n>:` subjects and the whole-number guard (#182's class) → no tracker traffic", () => {
   const { dir, git } = makeRepo();
   try {
-    const base = git("rev-parse", "HEAD");
-    git("commit", "-q", "--allow-empty", "-m", "plain commit, no convention");
-    git("commit", "-q", "--allow-empty", "-m", "#2x: not a number");
-    git("commit", "-q", "--allow-empty", "-m", "#260: the real one");
-    const head = git("rev-parse", "HEAD");
+    const base = git(["rev-parse", "HEAD"]);
+    git(["commit", "-q", "--allow-empty", "-m", "plain commit, no convention"]);
+    git(["commit", "-q", "--allow-empty", "-m", "#2x: not a number"]);
+    git(["commit", "-q", "--allow-empty", "-m", "#260: the real one"]);
+    const head = git(["rev-parse", "HEAD"]);
     const gh = makeGhStub(dir, { 260: "OPEN" });
     const r = runScript(dir, base, head, gh.record ? gh.env : gh.env);
     assert.equal(r.status, 0, r.stderr);
@@ -170,8 +170,8 @@ test("#260 straggler: no `#<n>:` subjects and the whole-number guard (#182's cla
 test("#260 straggler: an all-zeros before (new branch) degrades to the single pushed commit", () => {
   const { dir, git } = makeRepo();
   try {
-    git("commit", "-q", "--allow-empty", "-m", "#260: the only commit scanned");
-    const head = git("rev-parse", "HEAD");
+    git(["commit", "-q", "--allow-empty", "-m", "#260: the only commit scanned"]);
+    const head = git(["rev-parse", "HEAD"]);
     const gh = makeGhStub(dir, { 260: "OPEN" });
     const r = runScript(dir, "0".repeat(40), head, gh.env);
     assert.equal(r.status, 0, r.stderr);
@@ -185,9 +185,9 @@ test("#260 straggler: an all-zeros before (new branch) degrades to the single pu
 test("#366 a hold label keeps a landed-but-open issue open — three reopens closed by this check were three too many", () => {
   const { dir, git } = makeRepo();
   try {
-    const base = git("rev-parse", "HEAD");
-    git("commit", "-q", "--allow-empty", "-m", "#366: follow-up work on a ticket the human wants held");
-    const head = git("rev-parse", "HEAD");
+    const base = git(["rev-parse", "HEAD"]);
+    git(["commit", "-q", "--allow-empty", "-m", "#366: follow-up work on a ticket the human wants held"]);
+    const head = git(["rev-parse", "HEAD"]);
     const gh = makeGhStub(dir, {});
     writeFileSync(join(dir, "gh"), `#!/usr/bin/env node
 const fs = require("fs");
@@ -227,9 +227,9 @@ test("#631 straggler: a sanctioned multi-ticket subject closes every ticket its 
   for (const subject of ["#627 #628: one commit, two tickets", "#627, #628: one commit, two tickets"]) {
     const { dir, git } = makeRepo();
     try {
-      const base = git("rev-parse", "HEAD");
-      git("commit", "-q", "--allow-empty", "-m", subject);
-      const head = git("rev-parse", "HEAD");
+      const base = git(["rev-parse", "HEAD"]);
+      git(["commit", "-q", "--allow-empty", "-m", subject]);
+      const head = git(["rev-parse", "HEAD"]);
       const gh = makeGhStub(dir, { 627: "OPEN", 628: "OPEN" });
       const r = runScript(dir, base, head, gh.env);
       assert.equal(r.status, 0, r.stderr);
@@ -251,12 +251,12 @@ test("#631 straggler: a sanctioned multi-ticket subject closes every ticket its 
 test("#631 straggler: first-commit-wins attribution keeps its meaning per ticket in a shared subject", () => {
   const { dir, git } = makeRepo();
   try {
-    const base = git("rev-parse", "HEAD");
-    git("commit", "-q", "--allow-empty", "-m", "#627 #628: the shared fix");
-    const sharedSha = git("rev-parse", "HEAD");
-    git("commit", "-q", "--allow-empty", "-m", "#627: the follow-up");
-    const followupSha = git("rev-parse", "HEAD");
-    const head = git("rev-parse", "HEAD");
+    const base = git(["rev-parse", "HEAD"]);
+    git(["commit", "-q", "--allow-empty", "-m", "#627 #628: the shared fix"]);
+    const sharedSha = git(["rev-parse", "HEAD"]);
+    git(["commit", "-q", "--allow-empty", "-m", "#627: the follow-up"]);
+    const followupSha = git(["rev-parse", "HEAD"]);
+    const head = git(["rev-parse", "HEAD"]);
     const gh = makeGhStub(dir, { 627: "OPEN", 628: "OPEN" });
     const r = runScript(dir, base, head, gh.env);
     assert.equal(r.status, 0, r.stderr);
@@ -275,12 +275,12 @@ test("#631 straggler: first-commit-wins attribution keeps its meaning per ticket
 test("#631 straggler: a list the gate refuses never attributes — a bare entry leaves the whole subject invisible, the parser does not guess", () => {
   const { dir, git } = makeRepo();
   try {
-    const base = git("rev-parse", "HEAD");
-    git("commit", "-q", "--allow-empty", "-m", "#627 628: bare second entry");
-    git("commit", "-q", "--allow-empty", "-m", "#627, 628: bare second entry, comma form");
-    git("commit", "-q", "--allow-empty", "-m", "628, #627: bare first entry");
-    git("commit", "-q", "--allow-empty", "-m", "#2x 627: junk entry");
-    const head = git("rev-parse", "HEAD");
+    const base = git(["rev-parse", "HEAD"]);
+    git(["commit", "-q", "--allow-empty", "-m", "#627 628: bare second entry"]);
+    git(["commit", "-q", "--allow-empty", "-m", "#627, 628: bare second entry, comma form"]);
+    git(["commit", "-q", "--allow-empty", "-m", "628, #627: bare first entry"]);
+    git(["commit", "-q", "--allow-empty", "-m", "#2x 627: junk entry"]);
+    const head = git(["rev-parse", "HEAD"]);
     const gh = makeGhStub(dir, { 627: "OPEN", 628: "OPEN" });
     const r = runScript(dir, base, head, gh.env);
     assert.equal(r.status, 0, r.stderr);

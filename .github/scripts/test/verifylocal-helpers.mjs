@@ -33,15 +33,15 @@ function capture(r) {
 
 function withTempRepo(fn) {
   const dir = mkdtempSync(join(tmpdir(), "verifylocal-"));
-  const g = (...args) => {
-    const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
-    assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
+  const g = (words) => {
+    const r = spawnSync("git", words, { cwd: dir, encoding: "utf8" });
+    assert.equal(r.status, 0, `git ${words.join(" ")} failed: ${r.stderr}`);
     return r.stdout;
   };
-  g("init", "-q", "-b", "main");
-  g("config", "user.email", "test@example.com");
-  g("config", "user.name", "Test");
-  g("config", "commit.gpgsign", "false");
+  g(["init", "-q", "-b", "main"]);
+  g(["config", "user.email", "test@example.com"]);
+  g(["config", "user.name", "Test"]);
+  g(["config", "commit.gpgsign", "false"]);
   mkdirSync(join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
   cpTree(join(ROOT, "comment-gate", "src", "nocomments.mjs"), join(dir, "comment-gate", "src", "nocomments.mjs"));
   cpTree(join(ROOT, "comment-gate", "src", "nocomments"), join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
@@ -56,8 +56,8 @@ function withTempRepo(fn) {
   mkdirSync(join(dir, "harness", "lib"), { recursive: true });
   cpTree(join(ROOT, "harness", "lib", "netguard.cjs"), join(dir, "harness", "lib", "netguard.cjs"));
   writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\n");
-  g("add", "-A");
-  g("commit", "-q", "-m", "base");
+  g(["add", "-A"]);
+  g(["commit", "-q", "-m", "base"]);
   try {
     return fn(dir, g, join(dir, ".github", "scripts", "verify-local.sh"));
   } finally {
@@ -77,21 +77,21 @@ function withFakeRepowise(fn, status = 0, fakeBody = "") {
     `#!/usr/bin/env bash\n${fakeBody || `printf '%s\\n' "$@" >> "$FAKE_RW_LOG"\nexit ${status}`}\n`,
   );
   chmodSync(fake, 0o755);
-  const g = (...args) => {
-    const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
-    assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
+  const g = (words) => {
+    const r = spawnSync("git", words, { cwd: dir, encoding: "utf8" });
+    assert.equal(r.status, 0, `git ${words.join(" ")} failed: ${r.stderr}`);
     return r.stdout;
   };
-  g("init", "-q", "-b", "main");
-  g("config", "user.email", "test@example.com");
-  g("config", "user.name", "Test");
+  g(["init", "-q", "-b", "main"]);
+  g(["config", "user.email", "test@example.com"]);
+  g(["config", "user.name", "Test"]);
   writeFileSync(join(dir, "base.txt"), "base\n");
-  g("add", "-A");
-  g("commit", "-q", "-m", "base");
-  g("checkout", "-q", "-b", "feature");
+  g(["add", "-A"]);
+  g(["commit", "-q", "-m", "base"]);
+  g(["checkout", "-q", "-b", "feature"]);
   writeFileSync(join(dir, "app.mjs"), "export const BASE = 2;\n");
-  g("add", "-A");
-  g("commit", "-q", "-m", "the branch change");
+  g(["add", "-A"]);
+  g(["commit", "-q", "-m", "the branch change"]);
   const log = join(dir, "rw-args.log");
   writeFileSync(log, "");
   try {

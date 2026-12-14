@@ -71,7 +71,7 @@ const q = (over = {}) => ({
 });
 
 const uiBomb = { select: async () => { throw new Error("select must never be reached"); }, input: async () => { throw new Error("input must never be reached"); } };
-const uiQueue = (...answers) => {
+const uiQueue = (answers) => {
 	const it = answers[Symbol.iterator]();
 	return { select: async () => it.next().value, input: async () => it.next().value };
 };
@@ -177,7 +177,7 @@ test("#556: a stale preview field is tolerated — the call proceeds to the dial
 		{ questions: [q({ options: [{ label: "Yes", description: "d", preview: "# stale" }, { label: "No", description: "d" }] })] },
 		undefined,
 		undefined,
-		{ hasUI: true, ui: uiQueue("Yes") },
+		{ hasUI: true, ui: uiQueue(["Yes"]) },
 	);
 	assert.equal(r.isError, undefined);
 	assert.equal(r.details.answers[0].answer, "Yes");
@@ -198,17 +198,17 @@ test("#556: answers flow — single pick, custom row, multi-select — wrapped i
 	await modules();
 	const tool = (await register()).registered[0];
 
-	const single = await tool.execute("id", { questions: [q()] }, undefined, undefined, { hasUI: true, ui: uiQueue("Yes") });
+	const single = await tool.execute("id", { questions: [q()] }, undefined, undefined, { hasUI: true, ui: uiQueue(["Yes"]) });
 	assert.deepEqual(single.details.answers, [{ questionIndex: 0, question: "Proceed?", kind: "option", answer: "Yes" }]);
 	assert.equal(single.details.cancelled, false);
 	assert.equal(single.isError, undefined);
 	assert.match(single.content[0].text, /^User has answered your questions: "Proceed\?"="Yes"\. You can now continue with the user's answers in mind\.$/);
 
-	const custom = await tool.execute("id", { questions: [q()] }, undefined, undefined, { hasUI: true, ui: uiQueue("Type something.", "  navy blue  ") });
+	const custom = await tool.execute("id", { questions: [q()] }, undefined, undefined, { hasUI: true, ui: uiQueue(["Type something.", "  navy blue  "]) });
 	assert.deepEqual(custom.details.answers, [{ questionIndex: 0, question: "Proceed?", kind: "custom", answer: "navy blue" }]);
 	assert.match(custom.content[0].text, /"navy blue"/);
 
-	const emptyCustom = await tool.execute("id", { questions: [q()] }, undefined, undefined, { hasUI: true, ui: uiQueue("Type something.", "   ") });
+	const emptyCustom = await tool.execute("id", { questions: [q()] }, undefined, undefined, { hasUI: true, ui: uiQueue(["Type something.", "   "]) });
 	assert.equal(emptyCustom.details.answers[0].answer, "(no input)", "a blank custom answer must not masquerade as a real reply");
 
 	const multi = await tool.execute(
@@ -216,7 +216,7 @@ test("#556: answers flow — single pick, custom row, multi-select — wrapped i
 		{ questions: [q({ multiSelect: true, options: [{ label: "Red", description: "d" }, { label: "Blue", description: "d" }] })] },
 		undefined,
 		undefined,
-		{ hasUI: true, ui: uiQueue("[ ] Red", "[ ] Blue", "✓ Done — submit selections") },
+		{ hasUI: true, ui: uiQueue(["[ ] Red", "[ ] Blue", "✓ Done — submit selections"]) },
 	);
 	assert.deepEqual(multi.details.answers, [{ questionIndex: 0, question: "Proceed?", kind: "multi", answer: null, selected: ["Red", "Blue"] }]);
 	assert.match(multi.content[0].text, /"Red, Blue"/);
@@ -226,7 +226,7 @@ test("#556: answers flow — single pick, custom row, multi-select — wrapped i
 		{ questions: [q({ question: "First?", header: "First" }), q({ question: "Second?", header: "Second" })] },
 		undefined,
 		undefined,
-		{ hasUI: true, ui: uiQueue("Yes", "No") },
+		{ hasUI: true, ui: uiQueue(["Yes", "No"]) },
 	);
 	assert.deepEqual(
 		two.details.answers.map((a) => [a.questionIndex, a.answer]),
@@ -238,7 +238,7 @@ test("#556: answers flow — single pick, custom row, multi-select — wrapped i
 test("#556: abandoning a dialog declines with no answers — one line, no isError", async () => {
 	await modules();
 	const tool = (await register()).registered[0];
-	const r = await tool.execute("id", { questions: [q({ question: "First?", header: "First" }), q({ question: "Second?", header: "Second" })] }, undefined, undefined, { hasUI: true, ui: uiQueue("Yes", undefined) });
+	const r = await tool.execute("id", { questions: [q({ question: "First?", header: "First" }), q({ question: "Second?", header: "Second" })] }, undefined, undefined, { hasUI: true, ui: uiQueue(["Yes", undefined]) });
 	assert.equal(r.isError, undefined);
 	assert.deepEqual(r.details, { answers: [], cancelled: true });
 	assert.equal(r.content[0].text, "User declined to answer questions");

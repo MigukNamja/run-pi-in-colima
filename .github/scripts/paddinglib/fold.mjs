@@ -3,28 +3,24 @@ import { PREC, BIN, OP_PREFIX, tokenize, skipBalanced } from "./tokens.mjs";
 
 const CONSTANTS = { true: true, false: false, null: null, undefined: undefined };
 const CLOSER = { "[": "]", "(": ")" };
+const PREFIX = { "!": (v) => !v, "-": (v) => -v, "~": (v) => ~v };
 
-function primary(st) {
-  assert(Number.isInteger(st.i), `primary reads st.toks[${st.i}] of a ${st.toks.length}-token list, and a cursor that is not a whole number reads a slot no token occupies`);
-  assert(st.i <= st.toks.length, `primary starts at st.toks[${st.i}] past the end of a ${st.toks.length}-token list, so it reports an opaque value for a token that was never lexed`);
-  assert(typeof st.bindings === "object", `primary resolves identifiers against st.bindings, which is ${typeof st.bindings}; the lookup below would throw inside the fold instead of reporting what it cannot know`);
+function prefixOpOf(t) {
+  assert(t === undefined || (typeof t === "object" && t !== null), `prefixOpOf is asked about ${JSON.stringify(t)}, and only a token or the end of the list has a type to read an operator off`);
+  const op = !t ? null : t.t === "op" && OP_PREFIX.has(t.v) ? t.v : t.t === "id" && t.v === "typeof" ? "typeof" : null;
+  assert(op === null || op === "typeof" || OP_PREFIX.has(op), `prefixOpOf read ${JSON.stringify(t)} as the prefix operator ${JSON.stringify(op)}, and applyPrefix applies nothing but !, -, ~ and typeof`);
+  return op;
+}
+
+function readPrimary(st) {
+  assert(Number.isInteger(st.i), `readPrimary reads st.toks[${st.i}] of a ${st.toks.length}-token list, and a cursor that is not a whole number reads a slot no token occupies`);
+  assert(st.i <= st.toks.length, `readPrimary starts at st.toks[${st.i}] past the end of a ${st.toks.length}-token list, so it reports an opaque value for a token that was never lexed`);
+  assert(typeof st.bindings === "object", `readPrimary resolves identifiers against st.bindings, which is ${typeof st.bindings}; the lookup below would throw inside the fold instead of reporting what it cannot know`);
   const t = st.toks[st.i];
   if (!t) return { k: "opaque" };
-  if (t.t === "num") {
+  if (t.t === "num" || t.t === "str") {
     st.i += 1;
     return { k: "lit", v: t.v };
-  }
-  if (t.t === "str") {
-    st.i += 1;
-    return { k: "lit", v: t.v };
-  }
-  if (t.t === "(") {
-    st.i += 1;
-    const v = climb(st, 1);
-    const close = st.toks[st.i];
-    if (!close || close.v !== ")") return { k: "opaque" };
-    st.i += 1;
-    return v;
   }
   if (t.t === "id") {
     st.i += 1;
@@ -32,6 +28,18 @@ function primary(st) {
     if (Object.hasOwn(st.bindings, t.v)) return st.bindings[t.v];
   }
   return { k: "opaque" };
+}
+
+function applyPrefix(ops, v) {
+  assert(Array.isArray(ops), `applyPrefix is handed ${JSON.stringify(ops)} as the prefix operators gathered before one operand, and a non-array throws instead of reporting what it cannot know`);
+  assert(v !== null && typeof v === "object", `applyPrefix is about to apply ${JSON.stringify(ops)} to ${JSON.stringify(v)}, and only a node has the .k the loop below reads`);
+  let out = v;
+  for (let j = ops.length - 1; j >= 0; j -= 1) {
+    if (out.k !== "lit") return { k: "opaque" };
+    out = ops[j] === "typeof" ? { k: "lit", v: typeof out.v } : { k: "lit", v: PREFIX[ops[j]](out.v) };
+  }
+  assert(out !== null && typeof out === "object", `applyPrefix applied ${JSON.stringify(ops)} and ended on ${JSON.stringify(out)}, which is not the node climb reads .k off`);
+  return out;
 }
 
 function postfixEnd(st, t) {
@@ -79,30 +87,26 @@ function readPostfix(st) {
   return end;
 }
 
-function memberExpr(st) {
-  const head = primary(st);
-  const sawMember = readPostfix(st);
-  assert(typeof head === "object", `primary handed memberExpr ${JSON.stringify(head)} as the head of the expression, and climb reads the .k and .v of such a node`);
-  const v = sawMember === null || sawMember ? { k: "opaque" } : head;
-  assert(st.i <= st.toks.length, `memberExpr left the cursor at ${st.i} in a ${st.toks.length}-token list, so the operator climb looks at next is past the expression`);
-  return v;
+function gatherPrefix(st) {
+  const ops = [];
+  let op = prefixOpOf(st.toks[st.i]);
+  while (op !== null && ops.length <= st.toks.length) {
+    ops.push(op);
+    st.i += 1;
+    op = prefixOpOf(st.toks[st.i]);
+  }
+  assert(ops.length <= st.toks.length, `gatherPrefix read ${ops.length} prefix operators off a ${st.toks.length}-token list, one operator per token and then some, so it never reached a token that is not one`);
+  assert(st.i <= st.toks.length, `gatherPrefix stopped at st.toks[${st.i}], past the end of the ${st.toks.length}-token list it read its ${ops.length} operators from`);
+  return ops;
 }
 
-function unaryExpr(st) {
-  assert(Number.isInteger(st.i), `unaryExpr looks for a prefix operator at st.toks[${st.i}] of a ${st.toks.length}-token list`);
-  const t = st.toks[st.i];
-  if (!t) return memberExpr(st);
-  const op = t.t === "op" && OP_PREFIX.has(t.v) ? t.v : t.t === "id" && t.v === "typeof" ? "typeof" : null;
-  if (!op) return memberExpr(st);
-  st.i += 1;
-  const v = unaryExpr(st);
-  assert(typeof v === "object", `unaryExpr applied "${op}" to ${JSON.stringify(v)}, and the node below the operator is what decides whether the result is a literal`);
-  if (v.k !== "lit") return { k: "opaque" };
-  if (op === "typeof") return { k: "lit", v: typeof v.v };
-  return { k: "lit", v: PREFIX[op](v.v) };
+function readAtom(st) {
+  const head = readPrimary(st);
+  const member = readPostfix(st);
+  assert(st.i <= st.toks.length, `readAtom left the cursor at ${st.i} in a ${st.toks.length}-token list, so the operator climb looks at next is past the expression`);
+  assert(member === null || typeof member === "boolean", `readAtom read ${JSON.stringify(member)} as the postfix verdict, and only a member seen, no member, or an unbalanced one is a verdict`);
+  return member === null || member ? { k: "opaque" } : head;
 }
-
-const PREFIX = { "!": (v) => !v, "-": (v) => -v, "~": (v) => ~v };
 
 function settles(op, left, right) {
   assert(typeof op === "string" && op.length > 0, `settles judges operator ${JSON.stringify(op)}, and an empty operator compares equal to the boolean test below and governs on the wrong branch`);
@@ -111,23 +115,84 @@ function settles(op, left, right) {
   return left.v === (op === "&&") ? right : left;
 }
 
+function binds(st, floor) {
+  const t = st.toks[st.i];
+  const prec = t && t.t === "op" ? PREC[t.v] : undefined;
+  assert(Number.isInteger(st.i) && st.i <= st.toks.length, `binds looks for the operator that binds at floor ${floor} at st.toks[${st.i}], an offset outside the ${st.toks.length}-token list it was handed`);
+  assert(prec === undefined || (Number.isInteger(prec) && prec >= 1), `binds read precedence ${String(prec)} for the operator at st.toks[${st.i}], and PREC starts at 1, so a floor below it would pull a weaker operator inside the group it closes`);
+  return prec !== undefined && prec >= floor ? prec : null;
+}
+
+function openOperand(st, s) {
+  const ops = gatherPrefix(st);
+  const t = st.toks[st.i];
+  if (t && t.t === "(") {
+    st.i += 1;
+    s.stack.push({ kind: "group", ops, floor: s.floor });
+    s.floor = 1;
+    assert(s.stack.length <= st.toks.length, `openOperand opened ${s.stack.length} frames off a ${st.toks.length}-token list, more frames than a token can open, so the group loop never reaches its closer`);
+    return true;
+  }
+  s.value = applyPrefix(ops, readAtom(st));
+  assert(s.value !== null && typeof s.value === "object", `openOperand folded ${JSON.stringify(ops)} over one atom and ended on ${JSON.stringify(s.value)}, which is not a node the frames below read .k off`);
+  return false;
+}
+
+function closeGroup(st, s, top) {
+  assert(top.kind === "group", `closeGroup was handed a ${JSON.stringify(top.kind)} frame, and only a group frame carries the prefix operators to reapply over its closer`);
+  assert(Array.isArray(top.ops), `closeGroup reapplies ${JSON.stringify(top.ops)} over the group it closes, and a non-array throws instead of reporting what it cannot know`);
+  const close = st.toks[st.i];
+  const closed = Boolean(close && close.v === ")");
+  if (closed) st.i += 1;
+  const member = readPostfix(st);
+  s.value = !closed || member === null || member ? { k: "opaque" } : applyPrefix(top.ops, s.value);
+  s.floor = top.floor;
+  assert(closed || !close || close.v !== ")", `closeGroup closed the group at st.toks[${st.i}] on ${JSON.stringify(close?.v)}, a token that is not its closer, over a ${st.toks.length}-token list`);
+  assert(st.i <= st.toks.length, `closeGroup closed the group opened before st.toks[${st.i}] and left the cursor at ${st.i}, past the end of the ${st.toks.length}-token list`);
+  return true;
+}
+
+function unwind(st, s) {
+  const top = s.stack[s.stack.length - 1];
+  if (!top) return false;
+  assert(top.kind === "group" || top.kind === "op", `unwind popped a ${JSON.stringify(top.kind)} frame, and the stack holds only group and operator frames`);
+  s.stack.pop();
+  if (top.kind === "group") return closeGroup(st, s, top);
+  const right = s.value;
+  const folded = top.left.k === "lit" && right.k === "lit" ? { k: "lit", v: BIN[top.op](top.left.v, right.v) } : { k: "opaque" };
+  const v = settles(top.op, top.left, right) ?? folded;
+  s.value = v.k === "lit" ? v : { k: "opaque" };
+  s.floor = top.floor;
+  assert(typeof s.value === "object", `unwind folded "${top.left.k} ${top.op} ${right.k}" into ${JSON.stringify(s.value)}, and climb reads the .k of what a frame hands back`);
+  return true;
+}
+
 function climb(st, minPrec) {
   assert(minPrec >= 1, `climb was asked to bind at precedence ${minPrec}, and PREC starts at 1, so a lower floor pulls a weaker operator inside the group it is meant to close`);
-  let left = unaryExpr(st);
+  assert(Array.isArray(st.toks), `climb binds operators out of ${typeof st.toks}, and the frame loop below reads a token list it was never handed`);
+  const s = { stack: [], floor: minPrec, value: null };
+  let wantOperand = true;
   let spun = 0;
-  for (; spun <= st.toks.length; spun += 1) {
-    const t = st.toks[st.i];
-    const prec = t && t.t === "op" ? PREC[t.v] : undefined;
-    if (prec === undefined || prec < minPrec) break;
-    st.i += 1;
-    const right = climb(st, prec + 1);
-    const folded = left.k === "lit" && right.k === "lit" ? { k: "lit", v: BIN[t.v](left.v, right.v) } : { k: "opaque" };
-    const v = settles(t.v, left, right) ?? folded;
-    left = v.k === "lit" ? v : { k: "opaque" };
+  for (; spun <= st.toks.length * 4 + 8; spun += 1) {
+    if (wantOperand) {
+      wantOperand = openOperand(st, s);
+      continue;
+    }
+    const prec = binds(st, s.floor);
+    if (prec !== null) {
+      const op = st.toks[st.i].v;
+      st.i += 1;
+      s.stack.push({ kind: "op", op, left: s.value, floor: s.floor });
+      s.floor = prec + 1;
+      assert(s.stack.length <= st.toks.length, `climb opened ${s.stack.length} operator frames off a ${st.toks.length}-token list, more than a token can open, so the unwind never reaches the bottom`);
+      wantOperand = true;
+      continue;
+    }
+    if (!unwind(st, s)) break;
   }
-  assert(spun <= st.toks.length, `climb bound ${spun} operators off a ${st.toks.length}-token list at precedence ${minPrec}, so the climb consumed an operator per token and still found one to bind`);
-  assert(typeof left === "object", `climb returned ${JSON.stringify(left)}, and fold() and memberExpr both read the .k and .v of the node it hands back`);
-  return left;
+  assert(spun <= st.toks.length * 4 + 8, `climb took ${spun} steps over a ${st.toks.length}-token list at precedence ${minPrec}, more steps than a token can open and close a frame`);
+  assert(s.value !== null && typeof s.value === "object", `climb ended on ${JSON.stringify(s.value)}, and fold() and rules.mjs both read the .k of the node it hands back`);
+  return s.value;
 }
 
 export function fold(src, bindings) {

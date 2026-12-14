@@ -29,8 +29,8 @@ test("#573: the deps step provisions an absent requires path by running its hint
         ],
       }),
     );
-    g("add", "-A");
-    g("commit", "-q", "-m", "declare a dependency");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "declare a dependency"]);
     assert.ok(!existsSync(join(dir, "vendor")), "the fixture starts unprovisioned");
     const r = run(["--only", "deps"], { cwd: dir, script, env: { VERIFY_BASE: "main" } });
     assert.equal(r.status, 0, `the hint must provision the declared path, got:\n${r.out}`);
@@ -56,8 +56,8 @@ test("#573: a present requires path never runs its hint, and two domains sharing
         ],
       }),
     );
-    g("add", "-A");
-    g("commit", "-q", "-m", "declare a shared dependency");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "declare a shared dependency"]);
     const r = run(["--only", "deps"], { cwd: dir, script, env: { VERIFY_BASE: "main" } });
     assert.equal(r.status, 0, r.out);
     assert.deepEqual(readFileSync(join(dir, "marks.txt"), "utf8").trim().split("\n"), ["ran"], "the duplicated hint ran once — provisioning is defined exactly once");
@@ -86,8 +86,8 @@ test("#600: a requires path served by the image tree passes the deps step withou
         ],
       }),
     );
-    g("add", "-A");
-    g("commit", "-q", "-m", "declare a served dependency");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "declare a served dependency"]);
     const r = run(["--only", "deps"], { cwd: dir, script, env: { VERIFY_BASE: "main" } });
     assert.equal(r.status, 0, r.out);
     assert.match(r.stdout, /served by/);
@@ -118,8 +118,8 @@ test("#600: a stale served tree refuses the deps step naming both hashes and nev
         ],
       }),
     );
-    g("add", "-A");
-    g("commit", "-q", "-m", "declare a stale served dependency");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "declare a stale served dependency"]);
     const lax = run(["--only", "deps"], { cwd: dir, script, env: { VERIFY_BASE: "main" } });
     assert.equal(lax.status, 0, `a stale served tree must skip loudly, not fail a human's run:\n${lax.out}`);
     assert.match(lax.stdout, new RegExp(baked), "the refusal must name the baked tree's lockfile hash");

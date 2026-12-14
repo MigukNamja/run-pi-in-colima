@@ -11,7 +11,7 @@ import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const TEST_PARALLEL = join(ROOT, "scripts", "test-parallel.mjs");
 
-const git = (dir, ...args) => spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+const git = (dir, words) => spawnSync("git", words, { cwd: dir, encoding: "utf8" });
 
 function fixtureRepo(deps, populated) {
   const dir = mkdtempSync(join(tmpdir(), "suiteinstall-"));
@@ -25,9 +25,9 @@ function fixtureRepo(deps, populated) {
     mkdirSync(join(dir, "node_modules", dep), { recursive: true });
     writeFileSync(join(dir, "node_modules", dep, "package.json"), JSON.stringify({ name: dep, version: "1.0.0" }));
   }
-  git(dir, "init", "-q");
-  git(dir, "-c", "user.name=fixture", "-c", "user.email=fixture@example.com", "add", "-A");
-  git(dir, "-c", "user.name=fixture", "-c", "user.email=fixture@example.com", "commit", "-qm", "fixture");
+  git(dir, ["init", "-q"]);
+  git(dir, ["-c", "user.name=fixture", "-c", "user.email=fixture@example.com", "add", "-A"]);
+  git(dir, ["-c", "user.name=fixture", "-c", "user.email=fixture@example.com", "commit", "-qm", "fixture"]);
   return dir;
 }
 

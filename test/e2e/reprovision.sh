@@ -5,6 +5,12 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 INSTALLER="$ROOT/bin/init-repo.sh"
 
 have() { command -v "$1" >/dev/null 2>&1; }
+show_tail() { tail -n "${1:-40}" "$LOG" >&2 || printf 'the log tail at %s could not be read\n' "$LOG" >&2; }
+show_diff() {
+  local status=0
+  diff -u "$1" "$2" 2>/dev/null | head -n 20 >&2 || status=$?
+  [[ "$status" -le 1 ]] || printf 'the diff of %s and %s could not be rendered (exit %s)\n' "$1" "$2" "$status" >&2
+}
 step() { printf '[e2e] %s\n' "$*"; }
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
@@ -65,7 +71,7 @@ printf '%s=%s\n' "$CANARY_KEY" "$CANARY_VALUE" >> "$ENVF"
 step "3/4 re-run bin/init-repo.sh over the same fixture + throwaway HOME (no image rebuild expected)"
 REAL_DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.docker}"
 if ! DOCKER_CONFIG="$REAL_DOCKER_CONFIG" HOME="$E2E_HOME" RPI_PROXY_STORE_DIR="$E2E_PROXY_STORE_DIR" bash "$INSTALLER" "$E2E_FIXTURE" >"$LOG" 2>&1; then
-  tail -n 40 "$LOG" >&2 || true
+  show_tail 40
   fail "re-provisioning failed — full log: $LOG"
 fi
 
@@ -77,23 +83,23 @@ step "4/4 byte-contract (artifacts + .env with the canary; provider set unchange
 for artifact in ${ARTIFACTS[@]+"${ARTIFACTS[@]}"}; do
   if ! cmp -s "$SNAP/$artifact" "$E2E_FIXTURE/$artifact"; then
     printf 'ERROR: re-provisioning clobbered %s — diff (- snapshot, + re-provisioned):\n' "$artifact" >&2
-    diff -u "$SNAP/$artifact" "$E2E_FIXTURE/$artifact" 2>/dev/null | head -n 20 >&2 || true
+    show_diff "$SNAP/$artifact" "$E2E_FIXTURE/$artifact"
     fail "byte-contract violated: $artifact"
   fi
 done
 if ! cmp -s "$SNAP/env-with-canary" "$ENVF"; then
   printf 'ERROR: re-provisioning clobbered %s — the create-once canary (%s) must survive verbatim; diff (- snapshot+canary, + re-provisioned):\n' "$ENVF" "$CANARY_KEY" >&2
-  diff -u "$SNAP/env-with-canary" "$ENVF" 2>/dev/null | head -n 20 >&2 || true
+  show_diff "$SNAP/env-with-canary" "$ENVF"
   fail "byte-contract violated: .sandcastle/.env"
 fi
 if [[ -f "$E2E_PROXY_STORE_DIR/providers.json" ]]; then
   grep -q 'preserved — the credential-proxy store is live' "$LOG" \
-    || { tail -n 20 "$LOG" >&2 || true; fail "the re-provisioning report does not show models.json preserved under the live credential-proxy store — the migration would be silently undone (full log: $LOG)"; }
+    || { show_tail 20; fail "the re-provisioning report does not show models.json preserved under the live credential-proxy store — the migration would be silently undone (full log: $LOG)"; }
   grep -q 'proxy mode: provider values live in the store' "$LOG" \
-    || { tail -n 20 "$LOG" >&2 || true; fail "the installer's key gate did not report proxy mode — 5/6 must pass in proxy mode, not by falling through to the legacy path (full log: $LOG)"; }
+    || { show_tail 20; fail "the installer's key gate did not report proxy mode — 5/6 must pass in proxy mode, not by falling through to the legacy path (full log: $LOG)"; }
 else
   grep -q 'models\.json: unchanged — provider set still' "$LOG" \
-    || { tail -n 20 "$LOG" >&2 || true; fail "the re-provisioning report does not identify the provider set as unchanged — expected the collapsed 'models.json: unchanged' line (full log: $LOG)"; }
+    || { show_tail 20; fail "the re-provisioning report does not identify the provider set as unchanged — expected the collapsed 'models.json: unchanged' line (full log: $LOG)"; }
 fi
 grep -q "image $E2E_IMG_TUI is up to date — skipping build" "$LOG" \
   || fail "the interactive image was rebuilt on re-provision — inputs did not change, expected the skip line (full log: $LOG)"
@@ -105,7 +111,7 @@ grep -q "image $E2E_IMG_AFK is up to date — skipping build" "$LOG" \
   || fail "AFK image ID changed across re-provision: $E2E_IMG_AFK"
 for ignore in .gitignore .sandcastle/.gitignore .dockerignore .sandcastle/.dockerignore; do
   [[ -f "$E2E_FIXTURE/$ignore" ]] || continue
-  dups="$(sort "$E2E_FIXTURE/$ignore" | uniq -d | head -n 3 || true)"
+  dups="$(sort "$E2E_FIXTURE/$ignore" | uniq -d | awk 'NR <= 3')"
   [[ -z "$dups" ]] || fail "re-provisioning appended duplicate lines to $ignore: $(printf '%s' "$dups" | tr '\n' ' ')"
 done
 step "drop the create-once canary before the preflight matrix — its write-once proof is complete, and the launcher's names-only gate (#347) refuses valued non-provider lines"

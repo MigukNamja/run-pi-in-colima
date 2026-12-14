@@ -15,10 +15,10 @@ import { run, withTempRepo } from "./verifylocal-helpers.mjs";
 
 test("#413: a clean change leaves the run green — the orchestrator invents no failure", () => {
   withTempRepo((dir, g) => {
-    g("checkout", "-q", "-b", "feature");
+    g(["checkout", "-q", "-b", "feature"]);
     writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\nexport const NEXT = 2;\n");
-    g("add", "-A");
-    g("commit", "-q", "-m", "a clean change");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "a clean change"]);
     const r = run(["--only", "comments"], { cwd: dir, script: join(dir, ".github", "scripts", "verify-local.sh"), env: { VERIFY_BASE: "main" } });
     assert.equal(r.status, 0, `a comment-free change must pass, got:\n${r.out}`);
     assert.match(r.stdout, /PASS comments/);
@@ -28,10 +28,10 @@ test("#413: a clean change leaves the run green — the orchestrator invents no 
 
 test("#413: a refusing step turns the run red — the exit code survives the orchestrator", () => {
   withTempRepo((dir, g) => {
-    g("checkout", "-q", "-b", "feature");
+    g(["checkout", "-q", "-b", "feature"]);
     writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\n// banned comment\n");
-    g("add", "-A");
-    g("commit", "-q", "-m", "a comment");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "a comment"]);
     const r = run(["--only", "comments"], { cwd: dir, script: join(dir, ".github", "scripts", "verify-local.sh"), env: { VERIFY_BASE: "main" } });
     assert.equal(r.status, 1, `the comment gate's refusal must fail the run, got:\n${r.out}`);
     assert.match(r.stdout, /FAIL comments/);
@@ -79,10 +79,10 @@ test("#416: --strict turns a missing tool into a FAILED step — the pre-push ga
 
 test("#416: --strict leaves a runnable passing step green, and never invents a failure", () => {
   withTempRepo((dir, g) => {
-    g("checkout", "-q", "-b", "feature");
+    g(["checkout", "-q", "-b", "feature"]);
     writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\nexport const NEXT = 2;\n");
-    g("add", "-A");
-    g("commit", "-q", "-m", "a clean change");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "a clean change"]);
     const r = run(["--only", "comments", "--strict"], { cwd: dir, script: join(dir, ".github", "scripts", "verify-local.sh"), env: { VERIFY_BASE: "main" } });
     assert.equal(r.status, 0, `a comment-free change must pass under strict too, got:\n${r.out}`);
     assert.match(r.stdout, /PASS comments/);

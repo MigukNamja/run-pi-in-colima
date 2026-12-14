@@ -133,7 +133,7 @@ function single(over = {}) {
 }
 
 const textMessage = (text) => ({ role: "assistant", content: [{ type: "text", text }] });
-const toolMessage = (...names) => ({
+const toolMessage = (names) => ({
   role: "assistant",
   content: names.map((name) => ({ type: "toolCall", name, arguments: { command: "ls -la" } })),
 });
@@ -227,7 +227,7 @@ test("output: display items carry assistant text and tool calls only; usage aggr
   const { output } = await modules();
   const messages = [
     { role: "user", content: [{ type: "text", text: "ignored" }] },
-    toolMessage("bash"),
+    toolMessage(["bash"]),
     textMessage("answer"),
   ];
   assert.deepEqual(output.getDisplayItems(messages), [
@@ -336,7 +336,7 @@ test("renderCall: one preview per mode, the +N cap, and the scope tag", { skip: 
 
 test("renderers: single, chain and parallel results collapse and expand, and an undetailed result falls back to its text", { skip: stripSkip }, async () => {
   const { renderSingle, renderResult } = await modules();
-  const ok = single({ messages: [toolMessage("bash", "read"), textMessage("final output")] });
+  const ok = single({ messages: [toolMessage(["bash", "read"]), textMessage("final output")] });
 
   const collapsed = rendered(renderSingle.renderSingleResult(ok, false, theme));
   assert.match(collapsed, /^✓ a1 \(user\)/);
