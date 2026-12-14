@@ -23,21 +23,21 @@ function viaLineFor({ via, head, rebaseFrom }) {
 export async function ghCloseOnMerge(gh, number, { head, commits, hostBranch, via = null, rebaseFrom = null, imagePaths = [] }) {
   assert(Number.isInteger(number) && number > 0, `ghCloseOnMerge closed ticket ${JSON.stringify(number)} on the tracker, and the close command is built from that number alone — a value that is not a positive ticket number closes an issue no landing produced`);
   assert(Array.isArray(commits), `ghCloseOnMerge listed ${JSON.stringify(commits)} under the ticket's "Synced commits", and that list is the #N: subjects that reached main — a list that is not the commit rows closes the ticket naming commits that never landed`);
-  const lines = commits.map((c) => `- \`${c.short}\` ${c.subject}`);
-  const viaLine = viaLineFor({ via, head, rebaseFrom });
-  const body = [
-    `Landed on main in ${head} — the launcher's boundary sync fast-forwarded ${commits.length} commit${commits.length === 1 ? "" : "s"} from \`${STAGING_BRANCH}\` to \`${hostBranch}\`.`,
-    viaLine,
-    imagePaths.length > 0 ? `Image paths this landing changed (the human-only lock is off; a landed edit triggers an automatic host docker build at the next launch): ${imagePaths.map((p) => `\`${p}\``).join(", ")}.` : "",
-    "",
-    "Synced commits:",
-    ...lines,
-    "",
-    "(closed by the launcher's boundary sync, derived from the `#N:` commit subjects that reached main — the run itself never closes tickets)",
-  ]
-    .filter((l) => l !== "")
-    .join("\n");
   try {
+    const lines = commits.map((c) => `- \`${c.short}\` ${c.subject}`);
+    const viaLine = viaLineFor({ via, head, rebaseFrom });
+    const body = [
+      `Landed on main in ${head} — the launcher's boundary sync fast-forwarded ${commits.length} commit${commits.length === 1 ? "" : "s"} from \`${STAGING_BRANCH}\` to \`${hostBranch}\`.`,
+      viaLine,
+      imagePaths.length > 0 ? `Image paths this landing changed (the human-only lock is off; a landed edit triggers an automatic host docker build at the next launch): ${imagePaths.map((p) => `\`${p}\``).join(", ")}.` : "",
+      "",
+      "Synced commits:",
+      ...lines,
+      "",
+      "(closed by the launcher's boundary sync, derived from the `#N:` commit subjects that reached main — the run itself never closes tickets)",
+    ]
+      .filter((l) => l !== "")
+      .join("\n");
     await gh(["issue", "close", String(number), "--comment", body]);
     return true;
   } catch {

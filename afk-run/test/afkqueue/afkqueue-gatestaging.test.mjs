@@ -9,18 +9,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fixture, fakeGh, fakeRun, runQ } from "./afkqueue-helpers.mjs";
-
-async function withFlag(fn) {
-  const saved = process.env.AFK_GATE_STAGING;
-  process.env.AFK_GATE_STAGING = "1";
-  try {
-    return await fn();
-  } finally {
-    if (saved === undefined) delete process.env.AFK_GATE_STAGING;
-    else process.env.AFK_GATE_STAGING = saved;
-  }
-}
+import { fixture, fakeGh, fakeRun, runQ, withFlag } from "./afkqueue-helpers.mjs";
 
 test("#823 flag on: a dirty host tree mid-run stops no session; only the end landing meets it", async () => {
   const h = fixture();

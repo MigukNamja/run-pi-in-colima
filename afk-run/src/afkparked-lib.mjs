@@ -110,19 +110,19 @@ export function parkedBranches(root) {
     .split("\n")
     .map((line) => line.match(/^afk\/parked\/(\d+) ([0-9a-f]{40})$/))
     .filter(Boolean)
-    .map((m) => ({ ticket: Number(m[1]), ref: `${PARKED_PREFIX}${m[1]}`, tip: m[2], tickets: strandTickets(root, "HEAD", m[2]).tickets }));
+    .map((m) => ({ ticket: Number(m[1]), ref: `${PARKED_PREFIX}${m[1]}`, tip: m[2], tickets: parkedStrandTickets(root, "HEAD", m[2]).tickets }));
   assert(baskets.every((b) => Number.isInteger(b.ticket) && b.ticket > 0), `parkedBranches reported ${JSON.stringify(baskets.map((b) => b.ticket))} as the parked tickets, and a basket whose ticket is not an issue number can be neither landed nor relabelled`);
   return baskets;
 }
 
-export function strandTickets(root, base = "HEAD", tip = STAGING_BRANCH) {
-  assert(typeof root === "string" && root.length > 0, `strandTickets reads the strand's commits out of ${JSON.stringify(root)}, and an empty root reads the log of whichever tree the process happens to sit in`);
-  assert(typeof tip === "string" && tip.length > 0, `strandTickets logs the range ending at ${JSON.stringify(tip)}, and an empty end reads the whole history as one strand`);
+export function parkedStrandTickets(root, base = "HEAD", tip = STAGING_BRANCH) {
+  assert(typeof root === "string" && root.length > 0, `parkedStrandTickets reads the strand's commits out of ${JSON.stringify(root)}, and an empty root reads the log of whichever tree the process happens to sit in`);
+  assert(typeof tip === "string" && tip.length > 0, `parkedStrandTickets logs the range ending at ${JSON.stringify(tip)}, and an empty end reads the whole history as one strand`);
   const out = git(root, ["log", "--reverse", "--format=%s", `${base ?? "HEAD"}..${tip}`]) ?? "";
   const subjects = out.split("\n").filter(Boolean);
   const numbers = subjects.map((line) => line.match(/^#(\d+):/)?.[1]).map((n) => (n === undefined ? null : Number(n)));
   const found = { tickets: [...new Set(numbers.filter((n) => n !== null))], allPrefixed: subjects.length > 0 && numbers.every((n) => n !== null) };
-  assert(found.tickets.every((n) => Number.isInteger(n) && n > 0), `strandTickets found ${JSON.stringify(found.tickets)} as the tickets the strand carries, and the pick, the relabel and the merge-blocked bug all act on those numbers`);
+  assert(found.tickets.every((n) => Number.isInteger(n) && n > 0), `parkedStrandTickets found ${JSON.stringify(found.tickets)} as the tickets the strand carries, and the pick, the relabel and the merge-blocked bug all act on those numbers`);
   return found;
 }
 
@@ -171,7 +171,7 @@ function parkPlan({ root, ticket, kind, startTip, detail }) {
   const tip = rev(root, STAGING_BRANCH);
   const why = planRefusal({ root, ticket, startTip, tip });
   if (why) return { why };
-  return { rec: { ticket, tickets: strandTickets(root, startTip).tickets, kind, startTip: startTip ?? null, parkedTip: tip, expectedTip: tip, detail: String(detail).slice(-2000) } };
+  return { rec: { ticket, tickets: parkedStrandTickets(root, startTip).tickets, kind, startTip: startTip ?? null, parkedTip: tip, expectedTip: tip, detail: String(detail).slice(-2000) } };
 }
 
 export function parkStrand({ root, ticket, kind, startTip = null, detail = "", between = () => {} }) {
@@ -204,14 +204,15 @@ export function reconcileParking(root) {
   assert(typeof rec.parkedTip === "string" && rec.parkedTip.length > 0, `reconcileParking compares the live ref against the ${JSON.stringify(rec.parkedTip)} this park recorded, and a record with no tip compares against nothing and silently rolls a good park back`);
   const ref = parkedRef(rec.ticket);
   const parkedAt = rev(root, ref);
+  const atRecordedTip = parkedAt === rec.parkedTip;
   const staging = rev(root, STAGING_BRANCH);
   let outcome = "rolled-back";
-  if (parkedAt === rec.parkedTip && staging === rec.expectedTip) {
+  if (atRecordedTip && staging === rec.expectedTip) {
     moveStaging(root, rec);
     outcome = "completed";
-  } else if (parkedAt === rec.parkedTip && staging === rec.startTip) {
+  } else if (atRecordedTip && staging === rec.startTip) {
     outcome = "completed";
-  } else if (parkedAt === rec.parkedTip) {
+  } else if (atRecordedTip) {
     git(root, ["update-ref", "-d", `refs/heads/${ref}`, parkedAt]);
   }
   clearJournal(root);

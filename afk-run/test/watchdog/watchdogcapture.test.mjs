@@ -81,7 +81,7 @@ test("#700: evidence records elapsed silence from the stream line, or from the i
 
 test("#700: a non-watchdog rejection produces no capture", () => {
   const watch = streamWatch();
-  watch.closedAt = Date.now();
+  watch.closedAt = 602_000;
   assert.equal(evidenceFor({ watch, rejected: new Error("image build failed") }), null);
 });
 

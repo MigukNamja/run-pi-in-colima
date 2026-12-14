@@ -9,18 +9,11 @@ import { GOLDEN_PIN } from "../../../harness/lib/humanonlypins.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { BRANCH, ROOT, fixture, collector, fakeGh, greenGate, greenShapeGate, greenDeepGate } from "./afkqueue-helpers.mjs";
+import { BRANCH, ROOT, fixture, collector, fakeGh, greenGate, greenShapeGate, greenDeepGate, seeded } from "./afkqueue-helpers.mjs";
 import { parkStrand, unlandedParked } from "../../src/afkparked.mjs";
 import { landParkedBranch } from "../../src/afkqueue.mjs";
 
 const PARKED = "afk/parked/710";
-const seeded = () => {
-  const h = fixture();
-  h.git(["add", ".gitignore"]);
-  h.git(["commit", "-q", "-m", "track the ignore file"]);
-  return h;
-};
-
 test("#710 a parked landing after main moved re-runs suite, shape and coverage on the merged tree and closes the ticket on the landing", async () => {
   const h = seeded();
   try {

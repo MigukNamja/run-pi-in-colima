@@ -1,7 +1,7 @@
 /**
  * the candidate's budget: three whole-tree executions, the explicit no-candidate skip, main-moved rebases in a throwaway worktree, pre-existing failures left to their owners
  */
-import { test } from "node:test";
+import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -12,14 +12,15 @@ import {
   censusHostGate, routedCensusSandbox,
 } from "./afkqueue-helpers.mjs";
 
-test("#604 the budget bounds the night at three whole-tree executions: two unknown container attempts still leave the host run, and the explicit container-unverified line stands in place of a green", async () => {
-  const h = fixture();
-  try {
+describe("#604 the budget bounds the night at three whole-tree executions: two unknown container attempts still leave the host run", () => {
+  let h, gh, prompts, branches, ran;
+  before(async () => {
+    h = fixture();
     h.commitStaging("#7: stranded work");
-    const gh = fakeGh({ issues: [{ number: 7, title: "the work" }] });
-    const prompts = [];
-    const branches = [];
-    const { r, err } = await runQ(h, {
+    gh = fakeGh({ issues: [{ number: 7, title: "the work" }] });
+    prompts = [];
+    branches = [];
+    ran = await runQ(h, {
       gh,
       shapeGate: onceRedShapeGate,
       suiteGate: censusHostGate(h),
@@ -31,20 +32,33 @@ test("#604 the budget bounds the night at three whole-tree executions: two unkno
       },
       run: async (args) => { prompts.push(args.prompt); return { iterations: [{ sessionId: "s1" }] }; },
     });
-    assert.equal(r.exitCode, 0, "an unknown container does not stop the night — the host's authority stands");
+  });
+  after(() => h?.cleanup());
+
+  it("lets the host's authority stand through an unknown container", () => {
+    assert.equal(ran.r.exitCode, 0, "an unknown container does not stop the night — the host's authority stands");
+    assert.match(ran.err, /could not produce a verdict \(unknown: the candidate sandbox could not start: docker: the exec died\) — retrying once/);
+    assert.match(ran.err, /^==> AFK candidate: [0-9a-f]{7} · container unknown · host green · \d+s\+\d+s · diagnostic\n    container unverified$/m);
+  });
+
+  it("retries the unknown container exactly once", () => {
     assert.equal(branches.filter((b) => b.startsWith("afk/candidate-")).length, 2, "the unknown container retried exactly once");
-    assert.match(err, /could not produce a verdict \(unknown: the candidate sandbox could not start: docker: the exec died\) — retrying once/);
-    assert.match(err, /^==> AFK candidate: [0-9a-f]{7} · container unknown · host green · \d+s\+\d+s · diagnostic\n    container unverified$/m);
+  });
+
+  it("spends the whole night's budget and records the unknown verdict", () => {
     const rec = candidateRecordOf(h);
     assert.deepEqual(rec.verdicts, { container: "unknown", host: "green" });
     assert.equal(rec.container.attempts.length, 2);
     assert.equal(rec.budget.used, CANDIDATE_BUDGET_CAP, "two container attempts + the host run = the whole night's budget");
     assert.equal(rec.budget.cap, 3);
     assert.deepEqual(rec.budget.skipped, []);
+  });
+
+  it("names the container unverified and still lands the strand", () => {
     assert.match(candidateArtifactOf(h), /container unverified — the container run produced no verdict/);
     assert.equal(prompts.length, 1, "the absorb session still runs — the repair owns the strand");
     assert.ok(gh.closes.some((c) => c.number === 7), "the strand still lands on the host's authority");
-  } finally { h.cleanup(); }
+  });
 });
 
 test("#604 no candidate: the phase skips with a named why, the record says so, and the night proceeds", async () => {
@@ -107,15 +121,16 @@ test("#604 main moved: the candidate is staging rebased onto main's frozen tip i
   } finally { h.cleanup(); }
 });
 
-test("#604 a failure the launch phases already own is pre-existing: the candidate records it and the night proceeds", async () => {
-  const h = fixture();
-  try {
+describe("#604 a failure the launch phases already own is pre-existing: the candidate records it and the night proceeds", () => {
+  let h, prompts, ran;
+  before(async () => {
+    h = fixture();
     mkdirSync(join(h.dir, ".sandcastle", "logs"), { recursive: true });
     h.commitStaging("#7: stranded work");
     writeFileSync(join(h.dir, "probe-waivers.json"), `${JSON.stringify({ waivers: [{ step: "suite", reason: "the container cannot run the suite yet", ticket: 999, expiry: "2999-12-31" }] }, null, 2)}\n`);
     const gh = fakeGh({ issues: [{ number: 7, title: "the work" }] });
-    const prompts = [];
-    const { r, err } = await runQ(h, {
+    prompts = [];
+    ran = await runQ(h, {
       gh,
       shapeGate: onceRedShapeGate,
       suiteGate: censusHostGate(h),
@@ -124,7 +139,15 @@ test("#604 a failure the launch phases already own is pre-existing: the candidat
       probeSandbox: routedCensusSandbox(PROBE_RED_OUTPUT, PROBE_RED_OUTPUT),
       run: async (args) => { prompts.push(args.prompt); return { iterations: [{ sessionId: "s1" }] }; },
     });
-    assert.equal(r.exitCode, 0, "a pre-existing failure is never addressed by the candidate loop");
+  });
+  after(() => h?.cleanup());
+
+  it("leaves the failure to its owners and proceeds", () => {
+    assert.equal(ran.r.exitCode, 0, "a pre-existing failure is never addressed by the candidate loop");
+    assert.equal(prompts.length, 1);
+  });
+
+  it("records the consumed waiver and the container-only bucket", () => {
     const rec = candidateRecordOf(h);
     assert.equal(rec.verdicts.container, "green-modulo-waivers", "the same waiver the launch probe consumed covers the candidate's run");
     assert.deepEqual(rec.waivers.consumed.map((w) => w.step), ["suite"]);
@@ -132,11 +155,17 @@ test("#604 a failure the launch phases already own is pre-existing: the candidat
     assert.deepEqual(rec.waivers.consumed.map((w) => w.step), ["suite"]);
     assert.deepEqual(rec.preExisting, [{ step: "suite", bucket: "container-only" }]);
     assert.deepEqual(rec.failing, []);
+  });
+
+  it("does not let the waived failure pre-empt the host run", () => {
+    const rec = candidateRecordOf(h);
     assert.equal(rec.budget.used, 2, "the waived container failure does not pre-empt the host run");
     assert.deepEqual(rec.verdicts, { container: "green-modulo-waivers", host: "green" });
     assert.equal(rec.host.census.suite.outcome, "pass");
-    assert.equal(prompts.length, 1);
+  });
+
+  it("names the pre-existing failures in the artifact", () => {
     assert.match(candidateArtifactOf(h), /pre-existing failures \(already failed in the launch baseline\/probe — the launch's waivers own them; not addressed here\)/);
     assert.match(candidateArtifactOf(h), /`suite` \(container-only\)/);
-  } finally { h.cleanup(); }
+  });
 });

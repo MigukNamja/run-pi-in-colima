@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { hostname } from "node:os";
 import { acquireLock, readHolder, HEARTBEAT_MS_DEFAULT, STALE_MS_DEFAULT } from "../../src/afklock.mjs";
-import { fixture, lockPath } from "./afklock-kit.mjs";
+import { lockFixture, lockPath } from "./afklock-kit.mjs";
 
 test("defaults: heartbeat 5s, stale 30s = the >= 5x floor (the review's refinement)", () => {
   assert.equal(HEARTBEAT_MS_DEFAULT, 5000);
@@ -12,7 +12,7 @@ test("defaults: heartbeat 5s, stale 30s = the >= 5x floor (the review's refineme
 });
 
 test("acquire: mkdir-atomic take, holder names hostname/started/HEAD/pid", () => {
-  const h = fixture();
+  const h = lockFixture();
   try {
     const r = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir });
     assert.equal(r.acquired, true);
@@ -30,7 +30,7 @@ test("acquire: mkdir-atomic take, holder names hostname/started/HEAD/pid", () =>
 });
 
 test("release is idempotent (exit trap + explicit call must not fight)", () => {
-  const h = fixture();
+  const h = lockFixture();
   try {
     const r = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir });
     r.release();
@@ -42,7 +42,7 @@ test("release is idempotent (exit trap + explicit call must not fight)", () => {
 });
 
 test("refuse-while-held: the refusal names the lock, the holder's hostname/started/HEAD, the held age, and the remedy", () => {
-  const h = fixture();
+  const h = lockFixture();
   try {
     const a = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir });
     const b = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir });

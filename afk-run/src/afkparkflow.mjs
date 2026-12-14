@@ -3,7 +3,7 @@ import { refusalBlame, refusalNamedPaths } from "./afkblame.mjs";
 import { relabelParkedTickets } from "./afkparkrelabel.mjs";
 import { declineLine, parkDeclineStop } from "./afkparkdecline.mjs";
 import { settled } from "./afkq/afkq-summary.mjs";
-import { MAX_CONSECUTIVE_PARKS, PARKED_REF_EXISTS, landParked, parkCandidateKind, parkable, parkedBranches, parkedRef, parkStrand, reconcileParking, strandTickets } from "./afkparked-lib.mjs";
+import { MAX_CONSECUTIVE_PARKS, PARKED_REF_EXISTS, landParked, parkCandidateKind, parkable, parkedBranches, parkedRef, parkStrand, reconcileParking, parkedStrandTickets } from "./afkparked-lib.mjs";
 
 async function announce({ gh, root, rec, file, errOut }) {
   assert(typeof errOut?.write === "function", `announce tells the operator on ${JSON.stringify(rec?.ref)} where the unlandable strand was parked, and without a writer the strand moves with no line saying so`);
@@ -100,7 +100,7 @@ export function noteStrand(state, ticket, startTip, errOut) {
 
 export function startupStrandOwner(root) {
   assert(typeof root === "string", `startupStrandOwner lists the parked strands in ${JSON.stringify(root)}, and a path that is not the repository answers no parked strand`);
-  const { tickets, allPrefixed } = strandTickets(root);
+  const { tickets, allPrefixed } = parkedStrandTickets(root);
   assert(Array.isArray(tickets), `startupStrandOwner reads ${typeof tickets} parked strands to find the one that owns this checkout, and a list that is not an array hands the night a strand nobody parked`);
   return tickets.length === 1 && allPrefixed ? { ticket: tickets[0], startTip: null } : null;
 }
@@ -141,11 +141,12 @@ export async function earlyRefusalOutcome({ turn, state, summary, refusal, budge
 export function parkedContinue({ turn, state, summary, rec }) {
   assert(Number.isInteger(summary?.skipped), `parkedContinue tallies the strand as ${JSON.stringify(summary?.skipped)} skipped, and a counter that is not a number reads a park the night did not have`);
   assert(Number.isInteger(state.consecutiveParks) || state.consecutiveParks === undefined, `parkedContinue weighs ${JSON.stringify(state.consecutiveParks)} consecutive parks against ${MAX_CONSECUTIVE_PARKS}, and a count that is not a number never stops a night that keeps parking`);
-  turn.night.parkedTonight.push(rec.ticket);
+  const parkedTonight = turn.night.parkedTonight;
+  parkedTonight.push(rec.ticket);
   summary.skipped++;
   state.consecutiveParks = (state.consecutiveParks ?? 0) + 1;
   if (state.consecutiveParks < MAX_CONSECUTIVE_PARKS) return { next: "continue" };
-  const stopReason = `${MAX_CONSECUTIVE_PARKS} strands in a row were parked — something systemic is likely wrong, so the night stops here with ${turn.night.parkedTonight.map((n) => `#${n}`).join(", ")} parked and afk/staging clean`;
+  const stopReason = `${MAX_CONSECUTIVE_PARKS} strands in a row were parked — something systemic is likely wrong, so the night stops here with ${parkedTonight.map((n) => `#${n}`).join(", ")} parked and afk/staging clean`;
   turn.errOut.write(`AFK queue: ${stopReason}.\n`);
   return { next: "stop", stopReason, exitCode: 1 };
 }

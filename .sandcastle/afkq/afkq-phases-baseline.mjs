@@ -26,9 +26,10 @@ export async function baselinePhase({ root, baselineGate, ghFn, turn, state, sum
       }
     }
   } catch (e) {
-    errOut.write(`AFK queue: the host baseline phase crashed (${e?.message ?? e}) — the tree is unchecked, so the night stops rather than writing on it.\n`);
-    state.lastRefusal = crashRefusal(`host baseline phase crashed: ${e?.message ?? e}`);
-    night.baseline = { crashed: String(e?.message ?? e) };
+    const crash = e?.message ?? e;
+    errOut.write(`AFK queue: the host baseline phase crashed (${crash}) — the tree is unchecked, so the night stops rather than writing on it.\n`);
+    state.lastRefusal = crashRefusal(`host baseline phase crashed: ${crash}`);
+    night.baseline = { crashed: String(crash) };
     return { stopped: true, exit: stop("host baseline crashed — no ticket session starts", 1) };
   }
   return { baseline, stopped: false };
@@ -100,9 +101,10 @@ export async function probePhase({ root, sandbox, hooks, probeGate, probeSandbox
   try {
     probe = await runProbe();
   } catch (e) {
-    errOut.write(`AFK queue: the container probe phase crashed (${e?.message ?? e}) — the container is unchecked, so the night stops rather than writing in it.\n`);
-    state.lastRefusal = crashRefusal(`container probe phase crashed: ${e?.message ?? e}`);
-    night.probe = { crashed: String(e?.message ?? e) };
+    const crash = e?.message ?? e;
+    errOut.write(`AFK queue: the container probe phase crashed (${crash}) — the container is unchecked, so the night stops rather than writing in it.\n`);
+    state.lastRefusal = crashRefusal(`container probe phase crashed: ${crash}`);
+    night.probe = { crashed: String(crash) };
     return { stopped: true, exit: stop("container probe crashed — no ticket session starts", 1) };
   }
   night.probe = phaseFacts(probe);

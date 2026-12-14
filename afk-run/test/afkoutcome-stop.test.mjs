@@ -16,7 +16,7 @@ async function apply(sync, mode, state) {
 }
 
 test("noProgressStop names the failure count and the cause and exits 1", () => {
-  assert.deepEqual(noProgressStop(freshState(), "the boundary cannot land the work"), {
+  assert.deepEqual(noProgressStop("the boundary cannot land the work"), {
     next: "stop",
     stopReason: `${MAX_CONSECUTIVE_FAILURES} sessions in a row made no progress — the boundary cannot land the work`,
     exitCode: 1,

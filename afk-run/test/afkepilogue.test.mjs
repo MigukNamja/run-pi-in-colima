@@ -47,9 +47,9 @@ test("#693: the handoff body carries the refusal detail verbatim and two steps",
 
 test("#693: dry mode prints one handoff per strand ticket, posts nothing, writes the marker and distinguishes the exit code", async () => {
   const dir = strand(["#661: a", "#662: b"]);
-  const out = sink();
   try {
     const calls = [];
+    const out = sink();
     const code = await runEpilogue({ gh: async (a) => calls.push(a), root: dir, refusal, exitCode: 0, out, errOut: sink(), dry: true });
     assert.equal(code, EXIT_LANDING_REFUSED);
     assert.deepEqual(calls, []);
@@ -62,9 +62,9 @@ test("#693: dry mode prints one handoff per strand ticket, posts nothing, writes
 
 test("#693: live mode posts one comment per ticket; a failing post is reported, not thrown, and a non-zero exit stays", async () => {
   const dir = strand(["#7: a", "#8: b"]);
-  const errOut = sink();
   try {
     const calls = [];
+    const errOut = sink();
     await runEpilogue({ gh: async (a) => calls.push(a), root: dir, refusal, exitCode: 0, out: sink(), errOut, dry: false });
     assert.deepEqual(calls.map((a) => a.slice(0, 3)), [["issue", "comment", "7"], ["issue", "comment", "8"]]);
     const code = await runEpilogue({ gh: async () => { throw new Error("boom"); }, root: dir, refusal, exitCode: 1, out: sink(), errOut, dry: false });
@@ -92,8 +92,8 @@ test("#693: another refusal kind posts nothing and clears a stale marker", async
 
 test("#693: a dirty worktree at run end gets a structured stash and the exit code stays green", async () => {
   const dir = strand(["#7: a"]);
-  const errOut = sink();
   try {
+    const errOut = sink();
     writeFileSync(join(dir, "f"), "stray");
     const code = await runEpilogue({ gh: async () => {}, root: dir, refusal: null, exitCode: 0, out: sink(), errOut, session: "s1" });
     assert.equal(code, 0);

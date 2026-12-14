@@ -57,14 +57,8 @@ function judgeReview({ ledger, mode, state, startTip, root }) {
   });
 }
 
-export async function runAction({ action, state, summary, turn, floor = null, now = () => Date.now() }) {
-  const { root, syncArgs, errOut, out, outboxDir, night } = turn;
-  assert(typeof root === "string", `runAction runs the ${JSON.stringify(action.mode)} session under ${JSON.stringify(root)} and lands through the boundary`);
-  assert(typeof summary.landed === "number", `runAction counts the night's landings from ${JSON.stringify(summary.landed)}`);
-  if (action.mode === "resync") {
-    const sync = await boundaryAfterSession(syncArgs);
-    return await applySyncOutcome({ sync, mode: "resync", state, summary, errOut, turn });
-  }
+async function runTicketSession({ action, state, turn, root, night }) {
+  assert(typeof turn.run === "function", `runTicketSession runs the ${JSON.stringify(action.mode)} session through a runner handed as ${JSON.stringify(typeof turn.run)}, and a runner that is not a function would throw only after the ticket bases were already captured`);
   night.sessions[action.mode] = (night.sessions[action.mode] ?? 0) + 1;
   captureTicketBases(state, action.mode, root);
   const prompt = composePrompt({
@@ -96,8 +90,22 @@ export async function runAction({ action, state, summary, turn, floor = null, no
       recordStreamEvent({ lastCall, attempts, ledger, event });
     },
   });
+  assert(startTip === null || typeof startTip === "string", `runTicketSession pins the session's start at ${JSON.stringify(startTip)}, and the parked and failed outcomes both diff the session's own commits from that tip`);
+  return { runResult, rejected, watch, startTip, lastCall, attempts, ledger };
+}
+
+export async function runAction({ action, state, summary, turn, floor = null, now = () => Date.now() }) {
+  const { root, syncArgs, errOut, out, outboxDir, night } = turn;
+  assert(typeof root === "string", `runAction runs the ${JSON.stringify(action.mode)} session under ${JSON.stringify(root)} and lands through the boundary`);
+  assert(typeof summary.landed === "number", `runAction counts the night's landings from ${JSON.stringify(summary.landed)}`);
+  if (action.mode === "resync") {
+    const sync = await boundaryAfterSession(syncArgs);
+    return await applySyncOutcome({ sync, mode: "resync", state, summary, errOut, turn });
+  }
+  const { runResult, rejected, watch, startTip, lastCall, attempts, ledger } = await runTicketSession({ action, state, turn, root, night });
   out.write(`${setupStatusLine(outboxDir)}\n`);
-  const ticket = action.mode === "ticket" ? (action.pick?.issue?.number ?? null) : null;
+  const pickIssue = action.mode === "ticket" ? (action.pick?.issue) : null;
+  const ticket = pickIssue?.number ?? null;
   const watchdog = rejected ? captureWatchdog({ watch, rejected, now, floor, ticket, mode: action.mode, root, outboxDir, state, night, errOut }) : null;
   const denial = await humanOnlyDenialFor({ agent: turn.agent, root, runResult, rejected, attempts });
   const escalate = escalationFor({ turn, ticket, state, summary });

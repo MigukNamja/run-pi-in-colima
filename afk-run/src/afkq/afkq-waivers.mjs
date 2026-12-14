@@ -19,7 +19,8 @@ export function waiverRefusal(index, step, why) {
 export function waiverEntryEmpty(w, field) {
   assert(["step", "reason", "ticket", "expiry"].includes(field), `waiverEntryEmpty was asked whether a waiver row is missing ${JSON.stringify(field)}, and the four fields it is ever asked about are the ones waiverFromEntry requires of every entry — a field outside that set reads as missing on every row and refuses every waiver in the file`);
   assert(typeof field === "string" && field.length > 0, `waiverEntryEmpty looked the field ${JSON.stringify(field)} up in the waiver row, and a field name that is not the text a row's key is would answer "empty" for a field the entry does carry`);
-  return w?.[field] === undefined || w?.[field] === null || w?.[field] === "";
+  const value = w?.[field];
+  return value === undefined || value === null || value === "";
 }
 
 export function waiverFromEntry(w, i, today) {

@@ -106,9 +106,6 @@ const WIRED_SECRET = `ghp_${"Z".repeat(36)}`;
 
 async function runWith({ flag, commands }) {
   const h = fixture();
-  const before = process.env.AFK_CALL_INVENTORY;
-  if (flag === undefined) delete process.env.AFK_CALL_INVENTORY;
-  else process.env.AFK_CALL_INVENTORY = flag;
   try {
     const gh = fakeGh({ issues: [{ number: 1, title: "the ticket" }] });
     const run = async ({ logging }) => {
@@ -116,12 +113,10 @@ async function runWith({ flag, commands }) {
       h.commitStaging("#1: the work");
       return { iterations: [{ sessionId: "s1" }] };
     };
-    await runQ(h, { gh, run, unreviewed: true, sessionRetries: 0 });
+    await runQ(h, { gh, run, unreviewed: true, sessionRetries: 0, envExtra: { AFK_CALL_INVENTORY: flag } });
     const file = join(h.dir, ".sandcastle", "logs", "call-inventory.jsonl");
     return existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : null;
   } finally {
-    if (before === undefined) delete process.env.AFK_CALL_INVENTORY;
-    else process.env.AFK_CALL_INVENTORY = before;
     h.cleanup();
   }
 }

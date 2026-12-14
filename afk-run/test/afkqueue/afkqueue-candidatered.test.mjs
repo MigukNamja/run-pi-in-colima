@@ -1,7 +1,7 @@
 /**
  * candidate failures: container-only is noted and the night starts, host-side red stops before any session, the recorded pass is reused for unchanged keys
  */
-import { test } from "node:test";
+import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -11,68 +11,94 @@ import {
   candidateArtifactOf, onceRedShapeGate, censusHostGate, routedCensusSandbox,
 } from "./afkqueue-helpers.mjs";
 
-test("#604 a container-only candidate failure is noted, not a stop: the entry red is declared, the night's sessions start, and only a grown failing set may refuse a landing", async () => {
-  const h = fixture();
-  try {
+describe("#604 a container-only candidate failure is noted, not a stop: the entry red is declared, the night's sessions start, and only a grown failing set may refuse a landing", () => {
+  let h, gh, ran, ranSession, ranErr, rec, declared;
+  before(async () => {
+    h = fixture();
     h.commitStaging("#7: regressed work");
-    const gh = fakeGh({ issues: [{ number: 7, title: "the work" }] });
-    let ran = false;
-    const { r, err } = await runQ(h, {
+    gh = fakeGh({ issues: [{ number: 7, title: "the work" }] });
+    ranSession = false;
+    const outcome = await runQ(h, {
       gh,
       shapeGate: onceRedShapeGate,
       suiteGate: censusHostGate(h),
       probeGate: defaultProbeGate({}),
       probeSandbox: routedCensusSandbox(PROBE_GREEN_OUTPUT, PROBE_RED_OUTPUT),
-      run: async () => { ran = true; return { iterations: [] }; },
+      run: async () => { ranSession = true; return { iterations: [] }; },
     });
-    assert.equal(r.exitCode, 0, `a noted entry red does not stop the night: ${err}`);
-    assert.equal(ran, true, "the entry red is a note, not an entry block — a session starts");
+    ran = outcome.r;
+    ranErr = outcome.err;
+    rec = candidateRecordOf(h);
+    declared = JSON.parse(readFileSync(join(h.dir, ".sandcastle", "known-container-red.json"), "utf8"));
+  });
+  after(() => h?.cleanup());
 
-    assert.match(err, /^==> AFK candidate: [0-9a-f]{7} · container red · host not-run · \d+s\+0s · diagnostic\n    failed: suite \(container-only\)$/m);
-    assert.match(err, /the landing candidate is red on the entry tree \(suite \(container-only\)\) — this is noted, not a reason to stop/);
-    assert.match(err, /a landing is refused only when the container's failing set grows beyond \{ steps: \[suite\], tests: \[[^\]]*\] \}/);
-    const rec = candidateRecordOf(h);
+  it("starts a session through the noted entry red", () => {
+    assert.equal(ran.exitCode, 0, `a noted entry red does not stop the night: ${ranErr}`);
+    assert.equal(ranSession, true, "the entry red is a note, not an entry block — a session starts");
+  });
+
+  it("declares the red and the growth bar on the candidate line", () => {
+    assert.match(ranErr, /^==> AFK candidate: [0-9a-f]{7} · container red · host not-run · \d+s\+0s · diagnostic\n    failed: suite \(container-only\)$/m);
+    assert.match(ranErr, /the landing candidate is red on the entry tree \(suite \(container-only\)\) — this is noted, not a reason to stop/);
+    assert.match(ranErr, /a landing is refused only when the container's failing set grows beyond \{ steps: \[suite\], tests: \[[^\]]*\] \}/);
+  });
+
+  it("records the container red and skips the host run", () => {
     assert.equal(rec.verdicts.container, "red");
     assert.equal(rec.verdicts.host, "not-run");
     assert.ok(rec.host.why.includes("pre-empts"), "the record says why the host run did not happen");
     assert.equal(rec.budget.used, 1, "the container red costs one execution; the host run is not spent");
     assert.deepEqual(rec.failing, [{ step: "suite", bucket: "container-only", container: "fail", host: "not-run" }]);
     assert.deepEqual(rec.preExisting, []);
+  });
 
+  it("declares the container red without filing a bug", () => {
     assert.equal(gh.creates.length, 0, "no merge-blocked bug is filed for a red that the night is allowed to work through");
-    const declared = JSON.parse(readFileSync(join(h.dir, ".sandcastle", "known-container-red.json"), "utf8"));
     assert.equal(declared.source, "landing candidate", "the record says which phase declared the red");
     assert.deepEqual(declared.steps, ["suite"], "the declared baseline is the candidate tree's failing step set");
     assert.match(declared.decision, /a landing is refused if the container's failing set grows/);
+  });
 
+  it("names the new failure in the artifact and the night report", () => {
     const artifact = candidateArtifactOf(h);
     assert.match(artifact, /new failures \(absent from the launch baseline and probe\): suite \(container-only\)/);
     assert.match(artifact, /host run \(system-full @host-macos\): `not-run`/);
-
     const report = readFileSync(join(h.dir, ".sandcastle", "outbox", "night.md"), "utf8");
     assert.match(report, /the entry red is noted, not a stop \(steps: suite, tests: vito\/back-end\)/);
-  } finally { h.cleanup(); }
+  });
 });
 
-test("#604 a host-side candidate failure is red: the boundary's own executor refuses and the night stops before any session", async () => {
-  const h = fixture();
-  try {
+describe("#604 a host-side candidate failure is red: the boundary's own executor refuses and the night stops before any session", () => {
+  let h, gh, ranSession, ran;
+  before(async () => {
+    h = fixture();
     h.commitStaging("#7: stranded work");
-    const gh = fakeGh({ issues: [{ number: 7, title: "the work" }] });
-    let ran = false;
-    const { r, err } = await runQ(h, {
+    gh = fakeGh({ issues: [{ number: 7, title: "the work" }] });
+    ranSession = false;
+    const outcome = await runQ(h, {
       gh,
       shapeGate: onceRedShapeGate,
       suiteGate: { gitVersion: "git version 2.39.5", bashVersion: "4.4", installArgv: [], testArgv: ["false"], timeoutSecs: 5 },
       probeGate: defaultProbeGate({}),
       probeSandbox: routedCensusSandbox(PROBE_GREEN_OUTPUT, PROBE_GREEN_OUTPUT),
-      run: async () => { ran = true; return { iterations: [] }; },
+      run: async () => { ranSession = true; return { iterations: [] }; },
     });
-    assert.equal(r.exitCode, 1);
-    assert.equal(r.stopReason, "landing candidate red — no ticket session starts until the repair path has run");
-    assert.equal(ran, false);
+    ran = outcome;
+  });
+  after(() => h?.cleanup());
 
-    assert.match(err, /^==> AFK candidate: [0-9a-f]{7} · container green · host red · \d+s\+\d+s · diagnostic\n    failed: suite \(host-only\)$/m);
+  it("stops the night before any session", () => {
+    assert.equal(ran.r.exitCode, 1);
+    assert.equal(ran.r.stopReason, "landing candidate red — no ticket session starts until the repair path has run");
+    assert.equal(ranSession, false);
+  });
+
+  it("names the host-only failure on the candidate line", () => {
+    assert.match(ran.err, /^==> AFK candidate: [0-9a-f]{7} · container green · host red · \d+s\+\d+s · diagnostic\n    failed: suite \(host-only\)$/m);
+  });
+
+  it("records the refusal and files the bug", () => {
     const rec = candidateRecordOf(h);
     assert.deepEqual(rec.verdicts, { container: "green", host: "red" });
     assert.equal(rec.budget.used, 2);
@@ -82,7 +108,7 @@ test("#604 a host-side candidate failure is red: the boundary's own executor ref
     const create = gh.creates[0];
     assert.ok(create);
     assert.match(create.body, /landing candidate red/);
-  } finally { h.cleanup(); }
+  });
 });
 
 test("#604 a recorded pass with unchanged keys is reused: the host run costs 0 executions and the record says so", async () => {

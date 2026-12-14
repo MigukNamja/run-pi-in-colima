@@ -9,7 +9,8 @@ import { BRANCH, fixture, fakeGh, fakeRun, runQ } from "../afkqueue/afkqueue-hel
 import { relabelParkedTickets } from "../../src/afkparkrelabel.mjs";
 
 const PARKED = "afk/parked/712";
-const errOut = { chunks: [], write(c) { this.chunks.push(c); } };
+const chunks = [];
+const errOut = { chunks, write: chunks.push.bind(chunks) };
 
 async function withBasket(fn) {
   const h = fixture();

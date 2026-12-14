@@ -23,15 +23,8 @@ test("#483 boundary: a non-empty AFKREPORT_BASE with an empty base..branch range
   const h = fixture();
   try {
     const tip = h.commitOn();
-    const prev = process.env.AFKREPORT_BASE;
-    process.env.AFKREPORT_BASE = BRANCH;
-    try {
-      const { r } = await runSync(h, { deleteOnSuccess: false });
-      assert.equal(r.outcome, "nothing-to-sync", "base..branch is empty even though HEAD..branch carries the strand");
-    } finally {
-      if (prev === undefined) delete process.env.AFKREPORT_BASE;
-      else process.env.AFKREPORT_BASE = prev;
-    }
+    const { r } = await runSync(h, { deleteOnSuccess: false, env: { AFKREPORT_BASE: BRANCH } });
+    assert.equal(r.outcome, "nothing-to-sync", "base..branch is empty even though HEAD..branch carries the strand");
     assert.equal(h.rev(BRANCH), tip, "the branch and its commits are untouched");
   } finally {
     h.cleanup();
@@ -63,12 +56,7 @@ test("#483 land: a staging branch checked out in a second worktree refuses delet
 test("#483 reconcileSubject: non-ticket subjects and duplicate ticket numbers are skipped; a ticket-free range falls back to the count", () => {
   const h = fixture();
   try {
-    const mk = (subject) => {
-      h.git(["checkout", "-q", "-B", BRANCH]);
-      writeFileSync(join(h.dir, `f-${Math.random().toString(36).slice(2, 8)}.txt`), "work\n");
-      h.git(["add", "-A"]);
-      h.git(["commit", "-q", "-m", subject]);
-    };
+    const mk = (subject) => workCommit(h, subject);
     mk("#481: first ticket work");
     mk("chore: not a ticket");
     mk("#481: more on the same ticket");
@@ -85,15 +73,17 @@ test("#483 reconcileSubject: non-ticket subjects and duplicate ticket numbers ar
   }
 });
 
+const workCommit = (h, subject) => {
+  h.git(["checkout", "-q", "-B", BRANCH]);
+  writeFileSync(join(h.dir, `f-${Math.random().toString(36).slice(2, 8)}.txt`), "work\n");
+  h.git(["add", "-A"]);
+  h.git(["commit", "-q", "-m", subject]);
+};
+
 test("#483 reconcileSubject: the ticket list is truncated with an ellipsis past 240 characters", () => {
   const h = fixture();
   try {
-    const mk = (subject) => {
-      h.git(["checkout", "-q", "-B", BRANCH]);
-      writeFileSync(join(h.dir, `f-${Math.random().toString(36).slice(2, 8)}.txt`), "work\n");
-      h.git(["add", "-A"]);
-      h.git(["commit", "-q", "-m", subject]);
-    };
+    const mk = (subject) => workCommit(h, subject);
     mk(`#481: ${"x".repeat(120)}`);
     mk(`#482: ${"y".repeat(120)}`);
     h.git(["checkout", "-q", "main"]);

@@ -25,13 +25,14 @@ export async function containerVeto({ declaredRed, root, commit, out }) {
     out.write(`AFK sync: the declared-red container check passed — ${String(commit).slice(0, 12)} adds no failure the launch did not already have.\n`);
     return null;
   }
-  out.write(`AFK sync: REFUSED — the container got worse than the launch's declared red: ${grown.join("; ")}.\n`);
+  const grownText = grown.join("; ");
+  out.write(`AFK sync: REFUSED — the container got worse than the launch's declared red: ${grownText}.\n`);
   return {
     kind: "container",
     repair:
       "the launch's container probe was red and a repair did not turn it green, so this night continues on the recorded failures and refuses any landing that adds a new one. This candidate adds " +
-      `${grown.join("; ")}. Fix the new failure (or land a fix that keeps the set no larger than the launch's) and let the boundary judge again — main never moves for a tree the container reads worse than its launch.`,
+      `${grownText}. Fix the new failure (or land a fix that keeps the set no larger than the launch's) and let the boundary judge again — main never moves for a tree the container reads worse than its launch.`,
     mergeErr: null,
-    detail: `the container got worse: ${grown.join("; ")}`,
+    detail: `the container got worse: ${grownText}`,
   };
 }

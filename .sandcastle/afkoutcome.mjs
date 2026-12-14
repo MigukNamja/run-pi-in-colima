@@ -29,7 +29,7 @@ export function progressReset(state) {
   assert([state.strand, state.refusalStopReason, state.retryAction, state.lastRejection, state.envStreak, state.lastWatchdog].every((v) => v === null), `progressReset leaves the night's records clear once the work landed, and a stale refusal or rejection there is read as this session's own`);
 }
 
-export function noProgressStop(state, why) {
+export function noProgressStop(why) {
   assert(typeof why === "string" && why.length > 0, `noProgressStop stops the night on ${JSON.stringify(why)} as the reason no work landed, and a blank reason tells the operator the night stopped for no stated cause`);
   const stop = {
     next: "stop",
@@ -47,7 +47,7 @@ export function refusalStop(state) {
     return { next: "stop", stopReason: state.refusalStopReason, exitCode: 1 };
   }
   if (state.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
-    return noProgressStop(state, "the boundary cannot land the work");
+    return noProgressStop("the boundary cannot land the work");
   }
   return null;
 }
@@ -58,13 +58,17 @@ async function cleanupRefusedOutcome({ action, mode, state, summary, syncArgs, e
   const refusal = { kind: refusalKind(cleanup), detail: cleanup.detail ?? cleanup.kind, rejected: detail, watchdog };
   state.lastRefusal = refusal;
   const base = mode === "ticket" ? strandBase(state, startTip) : startTip;
-  if (mode === "ticket") noteStrand(state, action.pick?.issue?.number, base, errOut);
+  if (mode === "ticket") {
+    const issue = action.pick?.issue;
+    noteStrand(state, issue?.number, base, errOut);
+  }
   const early = await earlyRefusalOutcome({ turn, state, summary, refusal, budgetSpent: !repairSessionsLeft(state.repairSessions), file: fileOrUpdateMergeBlockedBug });
   if (early) return early;
   const blame = refusalBlame({ root: syncArgs.repoRoot, startTip: base, refusal });
+  const attribution = refusalAttributionText(refusal.kind, blame);
   if (blame.own.length > 0) errOut.write(forbiddenWorkWarning(blame.own));
   if (blame.verdict === "inherited") {
-    errOut.write(`AFK queue: ${refusalAttributionText(refusal.kind, blame)}\n`);
+    errOut.write(`AFK queue: ${attribution}\n`);
     return { next: "unlanded" };
   }
   summary.failed++;
@@ -73,12 +77,11 @@ async function cleanupRefusedOutcome({ action, mode, state, summary, syncArgs, e
     state.consecutiveRefusals++;
     state.pendingAbsorb = false;
     state.retryAttempts = 0;
-    state.refusalStopReason = refusalAttributionText(refusal.kind, blame);
+    state.refusalStopReason = attribution;
     return refusalStop(state) ?? { next: "continue" };
   }
-  const stop = refusalAttributionText(refusal.kind, blame);
-  errOut.write(`AFK queue: ${stop}\n`);
-  return { next: "stop", stopReason: stop, exitCode: 1 };
+  errOut.write(`AFK queue: ${attribution}\n`);
+  return { next: "stop", stopReason: attribution, exitCode: 1 };
 }
 
 export async function landFailedSessionWork({ action, mode, state, summary, syncArgs, errOut, stopReason, detail, startTip, watchdog = null, turn }) {
