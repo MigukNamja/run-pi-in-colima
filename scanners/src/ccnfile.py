@@ -1,4 +1,4 @@
-import json
+import difflib
 import subprocess
 import sys
 from pathlib import Path
@@ -46,30 +46,44 @@ def function_findings(rel, now, before, new_file):
     return found
 
 
-def recorded_lines():
-    try:
-        recorded = json.loads((ROOT / ".filelength-baseline.json").read_text())
-    except (OSError, ValueError):
-        return {}
-    assert isinstance(recorded, dict), f"the file-length baseline under {ROOT} read as {type(recorded).__name__}, and only the mapping of path to recorded length is a ceiling a file may be raised to"
-    assert all(isinstance(length, int) for length in recorded.values()), f"the file-length baseline under {ROOT} records {[path for path, length in recorded.items() if not isinstance(length, int)]} as a length that is not a whole number, so max() would compare text against a line count"
-    return recorded
+def added_lines(before, now):
+    assert isinstance(before, str) and isinstance(now, str), f"added_lines measured the change to one file and was handed {type(before).__name__} and {type(now).__name__}, and a side that is not text has no lines to count as added"
+    opcodes = difflib.SequenceMatcher(a=before.splitlines(), b=now.splitlines(), autojunk=False).get_opcodes()
+    added = sum(end - start for tag, _a1, _a2, start, end in opcodes if tag in ("insert", "replace"))
+    assert 0 <= added <= len(now.splitlines()), f"the change counted {added} added lines against a {len(now.splitlines())}-line file, and a count outside that range reads line indices or a negative delta as additions, putting the reach anywhere against the ceiling"
+    return added
 
 
-def length_findings(rel, text, new_file):
+def cap_crossed(rel, before, text, ceiling):
+    assert isinstance(rel, str) and rel, f"cap_crossed named the file it judged {rel!r}, and a blank path reports a finding that names nothing for the editor to open"
+    assert isinstance(ceiling, int) and ceiling > 0, f"cap_crossed judged {rel} against a ceiling of {ceiling!r}, and a reach compared against a non-positive ceiling crosses on every file in the tree"
+    if before is None:
+        return None
+    lines = len(text.splitlines())
+    reach = len(before.splitlines()) + added_lines(before, text)
+    if lines <= SOFT_FILE_LINES or reach <= ceiling:
+        return None
+    assert reach > ceiling and lines > SOFT_FILE_LINES, f"{rel} was reported as a cap crossing on a reach of {reach} against a ceiling of {ceiling} at {lines} lines, and either side of that within its bound is a refusal this pass cannot name"
+    return f"{rel}: {reach} lines by the change's additions > ceiling {ceiling}, and at {lines} it must come to soft {SOFT_FILE_LINES}"
+
+
+def length_findings(rel, text, before, new_file):
     assert isinstance(text, str), f"the length of {rel} is counted in lines and was handed {type(text).__name__}, which has no lines to count against the ceiling"
     kind = file_kind(rel, FILE_LINES_CEILING, DATA_LINES_CEILING)
     if kind is None:
         return []
     lines = len(text.splitlines())
-    recorded = recorded_lines().get(rel)
-    ceiling = max(kind[1], recorded or 0)
+    ceiling = kind[1]
     found = []
     if lines > ceiling:
         found.append(f"{rel}: {lines} lines > ceiling {ceiling}")
-    elif new_file and kind[0] == "code" and lines > SOFT_FILE_LINES:
-        found.append(f"{rel}: {lines} lines > soft {SOFT_FILE_LINES} in a new file (needs a Soft-limit trailer)")
-    assert len(found) <= 1, f"{rel} is judged once — over its ceiling or soft in a new file, never both — and this pass reported {len(found)} findings: {found}"
+    else:
+        crossing = cap_crossed(rel, before, text, ceiling) if kind[0] == "code" else None
+        if crossing:
+            found.append(crossing)
+        elif new_file and kind[0] == "code" and lines > SOFT_FILE_LINES:
+            found.append(f"{rel}: {lines} lines > soft {SOFT_FILE_LINES} in a new file (needs a Soft-limit trailer)")
+    assert len(found) <= 1, f"{rel} is judged once — over its ceiling, carried over it by this change, or soft in a new file — and this pass reported {len(found)} findings: {found}"
     return found
 
 
@@ -78,7 +92,7 @@ def check(rel, base):
     text = (ROOT / rel).read_text(errors="replace")
     before = base_text(rel, base)
     new_file = before is None
-    found = length_findings(rel, text, new_file)
+    found = length_findings(rel, text, before, new_file)
     if is_source(Path(rel).name):
         prior = [] if new_file else scan_file_text(rel, before)
         found += function_findings(rel, scan_file_text(rel, text), prior, new_file)

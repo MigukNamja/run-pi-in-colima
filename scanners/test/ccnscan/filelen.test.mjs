@@ -1,25 +1,36 @@
 /**
- * #657: the file-length pass — code at 300 lines, JSON data at
- * 400, the generated JSONs excluded by name, the extensionless .githooks/
- * scripts and the awk/template files judged, and the shrink-only baseline:
- * a recorded file refuses only growth past its record, shrinking is free,
- * and a missing, unparsable or stale baseline is an exit 2 — never a pass.
+ * #657: the file-length pass — code at 300 lines, JSON data at 400, the
+ * generated JSONs excluded by name, and the extensionless .githooks/ scripts
+ * and the awk and template files judged. The ceiling is absolute: no baseline,
+ * no recorded length, no exemption for a file that used to be longer.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { censusLine, codeLines, jsonLines, runFiles, tempTree } from "./helpers.mjs";
 
-test("#657: a file over its kind's ceiling with no baseline entry is refused absolutely — the new-file ceiling bites from day one", () => {
+test("#657: a file over its kind's ceiling is refused absolutely — there is no record it can hide behind", () => {
   const root = tempTree({ "big.mjs": codeLines(301), "at.mjs": codeLines(300) });
   try {
     const r = runFiles([root, "--files", "--fail"]);
     assert.equal(r.status, 1, `stdout: ${r.stdout}\nstderr: ${r.stderr}`);
     assert.match(r.stdout, /big\.mjs lines=301 ceiling=300/, "the offender is named in the pinned shape");
     assert.ok(!r.stdout.includes("at.mjs"), "a file exactly at the ceiling is within it");
-    assert.equal(censusLine(r.stdout), "files=3 over=1 baselined=0", "the census line prints on every run — the baseline itself is a judged JSON file");
+    assert.equal(censusLine(r.stdout), "files=2 over=1 crossed=0", "the census line prints on every run");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("#657: a stale baseline in the tree changes nothing — the pass reads no record at all", () => {
+  const root = tempTree({ "big.mjs": codeLines(301) });
+  try {
+    writeFileSync(join(root, ".filelength-baseline.json"), JSON.stringify({ total: 900, "big.mjs": 900 }) + "\n");
+    const r = runFiles([root, "--files", "--fail"]);
+    assert.equal(r.status, 1, `stdout: ${r.stdout}\nstderr: ${r.stderr}`);
+    assert.match(r.stdout, /big\.mjs lines=301 ceiling=300/, "the file is refused on its own length, and a recorded 900 beside it is a number the ceiling never reads");
+    assert.ok(!r.stdout.includes("recorded="), "the report carries no recorded bound for a ceiling that is absolute");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -60,42 +71,6 @@ test("#657: the judged set carries the extensionless scripts under .githooks/ an
     assert.match(r.stdout, /sieve\.awk lines=310 ceiling=300/);
     assert.match(r.stdout, /Dockerfile\.tpl lines=305 ceiling=300/);
     assert.ok(!r.stdout.includes("README "), "an extensionless file outside .githooks/ is outside the judged set");
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("#657: the shrink-only ratchet — a baselined file is refused only for growing past its recorded length, never for shrinking", () => {
-  const root = tempTree({ "big.mjs": codeLines(380) }, { total: 380, "big.mjs": 380 });
-  try {
-    assert.equal(runFiles([root, "--files", "--fail"]).status, 0, "at the recorded length the file passes, though it is over the absolute ceiling");
-    writeFileSync(join(root, "big.mjs"), codeLines(381));
-    const grown = runFiles([root, "--files", "--fail"]);
-    assert.equal(grown.status, 1, `stdout: ${grown.stdout}`);
-    assert.match(grown.stdout, /big\.mjs lines=381 recorded=380/, "a baselined growth is named with the recorded bound, not the ceiling");
-    writeFileSync(join(root, "big.mjs"), codeLines(310));
-    const shrunk = runFiles([root, "--files", "--fail"]);
-    assert.equal(shrunk.status, 0, "shrinking is free — the recorded bound governs a baselined file, so a carve cannot be undone by the gate");
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("#657: a missing, unparsable or stale baseline is an exit 2 — the pass cannot do its job, and a stale entry is never ignored", () => {
-  const root = mkdtempSync(join(tmpdir(), "ccnscan-filelength-"));
-  try {
-    writeFileSync(join(root, "app.mjs"), codeLines(10));
-    const missing = runFiles([root, "--files"]);
-    assert.equal(missing.status, 2);
-    assert.match(missing.stderr, /the baseline is missing/);
-    writeFileSync(join(root, ".filelength-baseline.json"), "{not json\n");
-    const unparsable = runFiles([root, "--files"]);
-    assert.equal(unparsable.status, 2);
-    assert.match(unparsable.stderr, /the baseline is unparsable/);
-    writeFileSync(join(root, ".filelength-baseline.json"), JSON.stringify({ total: 5, "ghost.mjs": 5 }) + "\n");
-    const stale = runFiles([root, "--files"]);
-    assert.equal(stale.status, 2, `stdout: ${stale.stdout}\nstderr: ${stale.stderr}`);
-    assert.match(stale.stderr, /a stale entry for ghost\.mjs/, "an entry for a path no longer in the judged set is refused, never silently ignored");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

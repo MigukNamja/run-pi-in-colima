@@ -52,17 +52,23 @@ files: `.mjs .cjs .js .ts .mts .sh .py .awk .tpl` at a 300-line ceiling, JSON
 data at 400 (package-lock.json and the complexity baseline are excluded by
 name — generated, never edited), plus the extensionless scripts under
 `.githooks/`, which a suffix walk would miss. Lines are physical (count of
-`splitlines`); no lexical reading at all — a file's length is text. A file
-over its kind's ceiling with no baseline entry is refused absolutely; a file
-recorded in `.filelength-baseline.json` is refused only for growing past its
-recorded length (the shrink-only ratchet: entries are
-written by `--rebaseline`, a rebaseline refuses to raise the recorded total
-without the explicit `--reset --grew-because "<why>"` pair, which prints every
-entry it raises, and an entry is dropped when its file reaches the ceiling or
-is deleted).
+`splitlines`); no lexical reading at all — a file's length is text.
+
+THE FILE CEILING IS ABSOLUTE. There is no `.filelength-baseline.json`, no
+recorded length and no exemption: a file over its kind's ceiling is refused
+whatever it was yesterday, because a ratchet let a breach be paid off into a
+file that then sat one line under the number. ON TOP OF IT, the cap-crossing
+rule reads the change rather than a record. A change whose added lines carry a
+code file past its ceiling — `length at the base ref + lines added > ceiling` —
+has to end that file at or under the soft cap of 200, not one line under the
+ceiling it crossed, so no file can be trimmed to hover. Code only: JSON data
+has no soft cap to come down to, so a manifest over 400 is refused by that
+ceiling and by nothing else. The trigger needs a base ref (--base, $VERIFY_BASE,
+origin/main, main); with none it prints `cap-cross: skipped (no base ref)` and
+the absolute ceiling decides alone.
 `--fail` exits 1 naming an offender `path lines=N ceiling=300` (or
-`ceiling=400`, or `recorded=N`); exit 2 is reserved for a missing, unparsable
-or stale baseline and an unreadable file.
+`ceiling=400`, and `reach=M soft=200` when the change crossed the cap); exit 2
+is reserved for a file the scanner cannot read.
 
 SOFT LIMIT (--soft, #834). A warning, never a failure: new files (absent at
 the merge-base, or any status but a pure R100 rename; untracked non-ignored
@@ -100,7 +106,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 
-from ccnscanlib.baseline import BASELINE_NAME, FUNCTION_BASELINE_NAME
+from ccnscanlib.baseline import FUNCTION_BASELINE_NAME
 from ccnscanlib.common import Fault, die
 from ccnscanlib.filepass import file_args_given, file_pass
 from ccnscanlib.filescan import DATA_LINES_CEILING, FILE_LINES_CEILING
@@ -110,7 +116,7 @@ from ccnscanlib.walk import CCN_CEILING, LINES_CEILING
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0], allow_abbrev=False)
     parser.add_argument("root", nargs="?", default=".", help="repo root (default: the whole tree)")
     parser.add_argument("--json", action="store_true", help="machine-readable census")
     parser.add_argument("--ccn", type=int, default=CCN_CEILING, help=f"CCN ceiling (default {CCN_CEILING})")
@@ -122,23 +128,15 @@ def build_parser():
     parser.add_argument("--max-file-lines", type=int, default=None, metavar="N", help=f"code file ceiling (default {FILE_LINES_CEILING})")
     parser.add_argument("--max-data-lines", type=int, default=None, metavar="N", help=f"JSON data ceiling (default {DATA_LINES_CEILING})")
     parser.add_argument("--soft", action="store_true", help="warn about new files over 200 lines and functions over 50 in them; always exits 0 (#834)")
-    parser.add_argument("--base", metavar="REF", default=None, help="with --soft: the base ref (default $VERIFY_BASE, origin/main, main)")
-    parser.add_argument("--baseline", metavar="PATH", default=None, help=f"the shrink-only ratchet baseline (default {BASELINE_NAME} at the root)")
+    parser.add_argument("--base", metavar="REF", default=None, help="with --soft and --files: the base ref (default $VERIFY_BASE, origin/main, main)")
     parser.add_argument("--function-baseline", metavar="PATH", default=None, help=f"the function over-count ratchet (default {FUNCTION_BASELINE_NAME} at the root)")
     parser.add_argument("--rebaseline-functions", action="store_true", help="rewrite the function ratchet from the current scan; refuses to raise the total")
-    parser.add_argument("--rebaseline", action="store_true", help="rewrite the baseline from the current scan; refuses to raise the total")
-    parser.add_argument("--reset", action="store_true", help="with --rebaseline: accept a raise, which requires --grew-because")
-    parser.add_argument("--grew-because", metavar="WHY", default=None, help="with --rebaseline --reset: the reason the total rises; printed with the accepted growth")
+    parser.add_argument("--reset", action="store_true", help="with --rebaseline-functions: accept a raise, which requires --grew-because")
+    parser.add_argument("--grew-because", metavar="WHY", default=None, help="with --rebaseline-functions --reset: the reason the total rises; printed with the accepted growth")
     assert parser.get_default("ccn") == CCN_CEILING, f"the census reports --ccn as {parser.get_default('ccn')!r} while the walk judges by CCN_CEILING {CCN_CEILING}, so a parser defaulting elsewhere reports a ceiling no gate enforces"
     assert parser.get_default("lines") == LINES_CEILING, f"the census reports --lines as {parser.get_default('lines')!r} while the walk judges by LINES_CEILING {LINES_CEILING}, so a parser defaulting elsewhere measures length against a ceiling nothing refuses on"
+    assert "--rebaseline-functions" in parser.format_help(), f"the parser prints {parser.format_help()!r}, and it must name --rebaseline-functions in full: with abbreviations on, a caller still passing the deleted --rebaseline resolves to it by prefix and rewrites the function ratchet from a command that never asked to"
     return parser
-
-
-def reject_double_rebaseline(args):
-    assert isinstance(args.rebaseline, bool), f"reject_double_rebaseline reads --rebaseline as {args.rebaseline!r}, which argparse sets only as a flag; a truthy value that is not a boolean would refuse a run that passed neither baseline"
-    assert isinstance(args.rebaseline_functions, bool), f"reject_double_rebaseline reads --rebaseline-functions as {args.rebaseline_functions!r}, and a non-boolean truth there would allow both flags at once and write two baselines from one scan"
-    if args.rebaseline and args.rebaseline_functions:
-        die("--rebaseline writes the file baseline and --rebaseline-functions the function ratchet; pass one")
 
 
 def main():
@@ -156,17 +154,16 @@ def main():
         soft_code = soft_pass(root, args)
         assert soft_code == 0, f"--soft warns and never fails, and the soft pass over {root} returned exit {soft_code}"
         sys.exit(soft_code)
-    reject_double_rebaseline(args)
     if args.rebaseline_functions:
         ratchet_code = function_rebaseline(function_baseline_path(args, root), args, root)
         assert ratchet_code == 0, f"the function ratchet rewritten from the scan of {root} returned exit {ratchet_code}, and only a written ratchet is 0"
         sys.exit(ratchet_code)
-    if args.files or args.rebaseline:
+    if args.files:
         file_code = file_pass(root, args)
         assert file_code in (0, 1), f"the file-length pass over {root} returned exit {file_code}, and only 0 clean or 1 an offender is a code this pass returns"
         sys.exit(file_code)
     if file_args_given(args):
-        die("--baseline/--max-file-lines/--max-data-lines judge files; pass --files (or --rebaseline)")
+        die("--max-file-lines/--max-data-lines judge files; pass --files")
     code = function_pass(args, root)
     assert code in (0, 1), f"the function pass over {root} returned exit {code}, and only 0 clean or 1 an offender is a code this pass returns"
     sys.exit(code)

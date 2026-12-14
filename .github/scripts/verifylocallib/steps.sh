@@ -169,7 +169,7 @@ step_agentsbudget() {
 step_filelength() {
   command -v python3 >/dev/null 2>&1 || return 3
   local out="$LOG.filelength" rc
-  python3 scanners/src/ccnscan.py . --files --baseline .filelength-baseline.json --fail > "$out" 2>&1
+  python3 scanners/src/ccnscan.py . --files --fail > "$out" 2>&1
   rc=$?
   if [ "$rc" -eq 0 ]; then
     tail -n 1 "$out" | sed 's/^/   /'

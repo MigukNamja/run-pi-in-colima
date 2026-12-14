@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gitOut, gitStatus, orderedIssueNumbers, revListWithSubjects, stagingAhead } from "../src/afkgit.mjs";
 
-function repoWith(subjects) {
+function subjectRepo(subjects) {
   const dir = mkdtempSync(join(tmpdir(), "afkgit-"));
   const git = (argv) => execFileSync("git", argv, { cwd: dir, encoding: "utf8" }).trim();
   git(["init", "--quiet", "--initial-branch=main"]);
@@ -26,7 +26,7 @@ function repoWith(subjects) {
 }
 
 test("#1645 revListWithSubjects reads a 40-hex log line into its sha, its seven-character short and its subject", () => {
-  const { dir, git } = repoWith(["#1645: clear the allocation-in-loop finding", "no ticket here"]);
+  const { dir, git } = subjectRepo(["#1645: clear the allocation-in-loop finding", "no ticket here"]);
   try {
     const head = git(["rev-parse", "HEAD"]);
     const commits = revListWithSubjects(dir, "HEAD~2", "HEAD");
@@ -41,7 +41,7 @@ test("#1645 revListWithSubjects reads a 40-hex log line into its sha, its seven-
 });
 
 test("#1645 revListWithSubjects answers an empty range and a range git cannot read the same empty list", () => {
-  const { dir } = repoWith([]);
+  const { dir } = subjectRepo([]);
   try {
     assert.deepEqual(revListWithSubjects(dir, "HEAD", "HEAD"), []);
     assert.deepEqual(revListWithSubjects(dir, "no-such-rev", "HEAD"), []);
@@ -65,7 +65,7 @@ test("#1645 orderedIssueNumbers keeps first-seen order, drops the unticketed and
 });
 
 test("#1645 gitOut and gitStatus answer null and the git exit status when git refuses", () => {
-  const { dir } = repoWith([]);
+  const { dir } = subjectRepo([]);
   try {
     assert.equal(gitOut(["rev-parse", "--verify", "--quiet", "no-such-ref"], dir), null);
     assert.equal(gitStatus(["merge-base", "--is-ancestor", "HEAD", "HEAD"], dir), 0);
@@ -76,7 +76,7 @@ test("#1645 gitOut and gitStatus answer null and the git exit status when git re
 });
 
 test("#1645 stagingAhead reports a missing afk/staging as absent, and counts it once it exists", () => {
-  const { dir, git, commit } = repoWith(["#1: on main"]);
+  const { dir, git, commit } = subjectRepo(["#1: on main"]);
   try {
     assert.deepEqual(stagingAhead(dir), { exists: false, tip: null, count: 0 });
     const mainTip = git(["rev-parse", "HEAD"]);

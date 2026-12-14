@@ -4,5 +4,11 @@
     "name": "assertInterfaceCovers",
     "sha256": "e206106e8db1cdb88119888cc983186caac7da41eb9733af95a6e0d6ec7065db",
     "because": "the servicefolder interface siblings assert the README Interface section through this surfacekit helper (the section pins are the assertions); the helper's own body carries the assert.ok calls"
+  },
+  {
+    "file": "test/bashcov-fixture.mjs",
+    "name": "runBashcov",
+    "sha256": "96154770b0a364938f8254fd6e2c279059d7cb0509d85979c5b27d37d9721b7e",
+    "because": "the bashcov suites drive the tracer through this fixture helper, whose own body asserts the tool's exit status; the exit-contract test delegates every assertion to it"
   }
 ]

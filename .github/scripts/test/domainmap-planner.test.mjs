@@ -135,19 +135,15 @@ test("#644 the fallback's harness list is the suite runner's own machinery, cove
   }
 });
 
-test("the file-length baseline scopes to the scanners domain, and escalates only beside another global trigger", () => {
-  const baseline = tempRepo();
-  baseline.commit(".filelength-baseline.json");
-  const scoped = plan(baseline.dir);
+test("the function ratchet is a plain global trigger, and the file-length ratchet is gone from the manifest", () => {
+  const ratchet = tempRepo();
+  ratchet.commit(".functionlength-baseline.json");
+  const scoped = plan(ratchet.dir);
   assert.equal(scoped.status, 0, scoped.stderr);
-  assert.deepEqual(names(scoped.json), ["scanners"]);
-  assert.equal(fallback(baseline.dir).stdout, "scoped\n");
-  rmSync(baseline.dir, { recursive: true, force: true });
+  assert.deepEqual(names(scoped.json), fixtureMap().domains.map((d) => d.name).sort(), "the function ratchet decides what the whole tree's function census refuses, so a change to it re-runs every domain rather than one");
+  assert.equal(fallback(ratchet.dir).stdout, "all\n");
+  rmSync(ratchet.dir, { recursive: true, force: true });
 
-  const both = tempRepo();
-  both.commit(".filelength-baseline.json");
-  both.commit("domains.json", JSON.stringify(fixtureMap(), null, 2) + "\n");
-  const range = spawnSync(process.execPath, [RUNNER, "plan", "--root", both.dir, "--base", both.base, "--fallback-all"], { cwd: both.dir, encoding: "utf8" });
-  assert.equal(range.stdout, "all\n");
-  rmSync(both.dir, { recursive: true, force: true });
+  assert.ok(!manifest().globalTriggers.includes(".filelength-baseline.json"), "the file-length ceiling is absolute and writes no baseline, so its path is no longer a trigger that re-runs every domain");
+  assert.ok(!existsSync(join(ROOT, ".filelength-baseline.json")), "the tree carries no file-length baseline for the absolute ceiling to be read past");
 });

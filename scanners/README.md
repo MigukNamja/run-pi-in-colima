@@ -16,7 +16,7 @@ tree, never a member of `SHIPMANIFEST_ENTRIES` or the payload
 entrypoints with `python3`:
 
 - `.githooks/pre-commit` runs `graphscan.py --register` / `--gate` and
-  `ccnscan.py --files` over staged work.
+  `ccnscan.py --files` over the tree (the file ceiling is absolute, so it runs on every commit).
 - `.github/scripts/verifylocallib/steps.sh` and `prefixgroup.sh` run the `ccn`,
   `filelength`, `soft` and `prefixgroup` steps.
 - `afk-run/src/afkq/afkq-softlimit.mjs` runs `ccnscan.py --soft`.
@@ -27,8 +27,9 @@ entrypoints with `python3`:
 
 Entrypoints (exit `0` clean, `1` findings, `2` usage or infrastructure error):
 
-- `src/ccnscan.py <root> [--fail | --files | --soft [--base REF] | --json | --rebaseline ...]` —
-  per-function CCN and length census, file-length ratchet, warn-only soft limit.
+- `src/ccnscan.py <root> [--fail | --files | --soft [--base REF] | --json | --rebaseline-functions ...]` —
+  per-function CCN and length census, absolute file ceilings plus the cap-crossing
+  rule, warn-only soft limit.
 - `src/graphscan.py [--gate [--base REF] | --register | --growth | --rebaseline | --tamper-check]` —
   the module graph against `.complexity-echelons.json`.
 - `src/prefixscan.py --check <root>` — five or more files sharing a hyphen
@@ -42,6 +43,9 @@ Entrypoints (exit `0` clean, `1` findings, `2` usage or infrastructure error):
   from beside itself, so the tree under scan never has to hold the scanner.
 - **Baselines are rebaselined, never hand-edited**: the JSON baselines at the
   repo root embed paths and move through the scanners' `--rebaseline` modes.
+- **The file ceiling has no baseline**: `filelength` is absolute at 300 code and
+  400 data lines, and a change that carries a code file past its ceiling has to
+  land it at or under 200.
 - **Owner tests stay adjacent**: the suites in `test/` pin the entries and
   libs; `guards/libcoveragemap.test.mjs` names them.
 
