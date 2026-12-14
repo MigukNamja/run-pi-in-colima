@@ -6,7 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { runCaptured } from "../../../harness/lib/runcaptured.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fixture, fakeGh, fakeRun, runQ, withFlag } from "./afkqueue-helpers.mjs";
@@ -50,7 +50,7 @@ test("#823 flag on: a clean host lands the staged stack from the exit funnel", a
     const { r, err } = await withFlag(() => runQ(h, { gh, run }));
     assert.equal(r.exitCode, 0, err);
     assert.notEqual(h.rev("main"), base);
-    const log = spawnSync("git", ["-C", h.dir, "log", "-1", "--format=%s", "main"], { encoding: "utf8" }).stdout;
+    const log = (await runCaptured("git", ["-C", h.dir, "log", "-1", "--format=%s", "main"])).stdout;
     assert.match(log, /#801: first/);
   } finally {
     h.cleanup();

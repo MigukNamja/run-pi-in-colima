@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { runCaptured } from "../../../harness/lib/runcaptured.mjs";
 import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { KEYLESS_SENTINEL, loadKeys, loadStore } from "../../src/proxylifecycle/proxylifecycle.mjs";
@@ -12,7 +12,7 @@ test("stage1 migration: dry-run announces the plan and writes nothing", async ()
   try {
     const modelsPath = writeModels(dir);
     const envPath = writeEnv(dir);
-    const r = spawnSync("node", [MODULE, "migrate", "--models", modelsPath, "--env", envPath, "--store-dir", storeDir, "--dry-run"], { encoding: "utf8" });
+    const r = await runCaptured("node", [MODULE, "migrate", "--models", modelsPath, "--env", envPath, "--store-dir", storeDir, "--dry-run"]);
     assert.equal(r.status, 0, r.stderr + r.stdout);
     assert.ok(!existsSync(join(storeDir, "providers.json")), "dry-run must not create the store");
     assert.ok(r.stdout.includes("(dry-run, nothing written)"));
@@ -29,7 +29,7 @@ test("stage1 migration: the subprocess run lands store, keys, proxied models and
   try {
     const modelsPath = writeModels(dir);
     const envPath = writeEnv(dir);
-    const r = spawnSync("node", [MODULE, "migrate", "--models", modelsPath, "--env", envPath, "--store-dir", storeDir], { encoding: "utf8" });
+    const r = await runCaptured("node", [MODULE, "migrate", "--models", modelsPath, "--env", envPath, "--store-dir", storeDir]);
     assert.equal(r.status, 0, r.stderr + r.stdout);
     const store = loadStore(storeDir);
     assert.deepEqual(loadKeys(storeDir), { GREENPT_API_KEY: "sk-greenpt-real", KAPITSA_API_KEY: "sk-kapitsa-real", TENSORX_API_KEY: "sk-tensorx-real" });
@@ -57,7 +57,7 @@ test("stage1 migration: a refused run leaves the tree untouched — no store, no
   try {
     const modelsPath = writeModels(dir);
     const envPath = writeEnv(dir, "GH_TOKEN=gho-x\nGREENPT_API_KEY=sk-real\n");
-    const r = spawnSync("node", [MODULE, "migrate", "--models", modelsPath, "--env", envPath, "--store-dir", storeDir], { encoding: "utf8" });
+    const r = await runCaptured("node", [MODULE, "migrate", "--models", modelsPath, "--env", envPath, "--store-dir", storeDir]);
     assert.equal(r.status, 1, "a missing KAPITSA_API_KEY must refuse the subprocess run");
     assert.ok(r.stderr.includes("needs KAPITSA_API_KEY"), r.stderr);
     assert.ok(!r.stderr.match(/^\s+at /m), "no stack frames on the refusal");

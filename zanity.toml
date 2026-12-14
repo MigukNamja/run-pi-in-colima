@@ -7,6 +7,31 @@
 # Paths zanity never checks, in .gitignore syntax, relative to this file. It already skips what
 # .gitignore ignores, dot directories and build output.
 # exclude = ["vendor/", "tests/fixtures/"]
+#
+# zanity 0.7.39 aborts (`thread 1 panic: reading the value of an empty setting`, SIGABRT, exit 134
+# on macOS and linux alike, no report written) on a project-file line whose entire value is one
+# quoted string — an ordinary bash array element, or the last argument of a continued command.
+# A trailing comment does not defuse it: the comment is stripped before the value is read, which is
+# what empties it. A second quoted string or any bare token on the line does avoid it. It crashes in
+# `checkLine` before the rule gate, so no `[rules]` or `[paths]` setting avoids it; only `exclude`
+# keeps `zanity check` runnable. Listed files get no rules at all, so this is a blind spot, not a
+# fix: each entry comes out when upstream fixes the panic. While listed, the 22 `relaxed-check`
+# findings the 0.7.33 baseline holds for these files stop being enforced.
+exclude = [
+  ".github/scripts/suite-log-verdict.sh",
+  "bin/init-repo.sh",
+  "bin/lib/afkdoctorlib/hook.sh",
+  "bin/lib/afkreportlib/attribution.sh",
+  "bin/lib/herdrrelease.sh",
+  "bin/lib/slice/shipmanifest.sh",
+  "harness/fixtures/compatroundtrip/scaffold/bin/init-repo.sh",
+  "harness/fixtures/compatroundtrip/scaffold/bin/lib/envexample.sh",
+  "harness/fixtures/compatroundtrip/scaffold/bin/lib/herdrrelease.sh",
+  "harness/fixtures/compatroundtrip/scaffold/bin/lib/providerkeys.sh",
+  "scripts/host-profile/host-profile.sh",
+  "test/e2e/smoke.sh",
+  "vito/cezar/lib/tools.sh",
+]
 
 # `zanity check --infer` also asks a decision model what code structure can't settle, such
 # as whether an error message misleads. It sends only the source of the functions it asks
@@ -290,8 +315,8 @@ disable = [
   # ...and 325 catalogue questions, named for their family such as "cwe-89" or "ext-distributed-001", that --infer asks about each function, file or the project's build files; select or disable them by name like any rule.
 ]
 
-# Model-rule sections, consolidated. zanity 0.7.33 allows at most 32 [paths] tables and exits 2
-# above that ("combine patterns that disable the same rules"). Per-file tables for these rules hit
+# Model-rule sections, consolidated. zanity allows at most 32 [paths] tables and exits 2 above that
+# ("combine patterns that disable the same rules"), 0.7.33 and 0.7.39 alike. Per-file tables for these rules hit
 # 204 against a ceiling of 32, so each family below is one table covering every path that asked for
 # its rules. The rules named here are the --infer/--semantic judgement rules: they never appear in a
 # deterministic run and never gate a push (zanity-model-check.mjs: "a measurement, never a gate"),

@@ -17,6 +17,10 @@ AFKDOCTOR_STANZA="the opt-in E2E stanza skips with a named reason and exit 0"
 PLATFORM_STANZAS=(
 "a sibling on the run network is trusted|needs a linux run network"
 "a heap blowup under SUITE_MEM_CAP_MB is named as the memory cap|needs the linux ulimit -v heap cap"
+"a shard that leaves a detached writer fails the run naming it|this platform has no subreaper hand-off"
+"#2021: the last line names every leaked process by pid|this platform has no subreaper hand-off"
+"a domain with no output but accruing CPU is not hung while it burns|this platform has no procfs"
+"#1332 an ambient TAILSCALE_AUTHKEY on the host changes nothing|the entrypoint is the linux image"
 )
 
 host_is_linux=0

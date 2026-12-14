@@ -24,10 +24,12 @@ const listening = (server) => new Promise((r) => server.listen(0, "127.0.0.1", (
 async function ask(port, host) {
   const sock = net.connect(port, "127.0.0.1");
   let out = "";
+  let err = null;
   sock.on("data", (d) => { out += d; });
+  sock.on("error", (e) => { err = e; });
   sock.write(`POST /api/x HTTP/1.1\r\nHost: ${host}\r\nContent-Length: 0\r\n\r\n`);
   await new Promise((r) => sock.on("close", r));
-  return out;
+  return { out, err };
 }
 
 async function rig() {
@@ -41,11 +43,13 @@ test("the forwarder keeps Host byte for byte: a rebinding Host is refused 403 by
   const r = await rig();
   try {
     const evil = await ask(r.port, "evil.com");
-    assert.match(evil, /^HTTP\/1.1 403/);
-    assert.match(evil, /x-seen-host: evil\.com\r\n/);
+    assert.equal(evil.err, null, `the rebinding Host reached the cockpit over ${evil.err}, and a reset on that read is not the 403 this test asserts`);
+    assert.match(evil.out, /^HTTP\/1.1 403/);
+    assert.match(evil.out, /x-seen-host: evil\.com\r\n/);
     const local = await ask(r.port, "127.0.0.1:4321");
-    assert.match(local, /^HTTP\/1.1 204/);
-    assert.match(local, /x-seen-host: 127\.0\.0\.1:4321\r\n/);
+    assert.equal(local.err, null, `the loopback Host reached the cockpit over ${local.err}, and a reset on that read is not the 204 this test asserts`);
+    assert.match(local.out, /^HTTP\/1.1 204/);
+    assert.match(local.out, /x-seen-host: 127\.0\.0\.1:4321\r\n/);
   } finally {
     r.stop();
   }
@@ -63,7 +67,9 @@ test("a dead cockpit closes the client instead of hanging it", async () => {
   await new Promise((r) => dead.close(r));
   const fwd = await startForwarder({ listen: "127.0.0.1", port: 0, target: { host: "127.0.0.1", port: deadPort } });
   try {
-    assert.equal(await ask(fwd.address().port, "127.0.0.1"), "");
+    const gone = await ask(fwd.address().port, "127.0.0.1");
+    assert.equal(gone.out, "", `a dead cockpit answered with ${JSON.stringify(gone.out)}, and this test asks for a client the forwarder closed with nothing relayed`);
+    assert(gone.err === null || gone.err.code === "ECONNRESET", `the forwarder closed the client after ${String(gone.err?.code)}, and a reset over unread request bytes is the only race this tolerates`);
   } finally {
     fwd.close();
   }

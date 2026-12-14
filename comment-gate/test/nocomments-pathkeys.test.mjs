@@ -46,7 +46,7 @@ test("an unmerged entry no longer ends the name-status list", () => {
     g("checkout", "-q", "-b", "side");
     writeFileSync(join(dir, "c.txt"), "side\n");
     g("commit", "-qam", "side");
-    g("checkout", "-q", "master");
+    g("checkout", "-q", "main");
     writeFileSync(join(dir, "c.txt"), "main\n");
     g("commit", "-qam", "main");
     spawnSync("git", ["merge", "side"], { cwd: dir, encoding: "utf8" });

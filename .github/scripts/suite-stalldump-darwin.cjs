@@ -79,4 +79,4 @@ const darwinBootSeconds = () => {
   return boot;
 };
 
-module.exports = { bootSeconds: darwinBootSeconds, darwinChildrenOf, darwinUp, darwinArgvOf, elapsedSeconds, parseRows };
+module.exports = { bootSeconds: darwinBootSeconds, childrenOf: darwinChildrenOf, up: darwinUp, argvOf: darwinArgvOf, elapsedSeconds, parseRows };

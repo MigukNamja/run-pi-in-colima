@@ -20,7 +20,7 @@ function conflictRepo() {
     assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
     return r.stdout;
   };
-  spawnSync("git", ["init", "-q", dir]);
+  spawnSync("git", ["init", "-q", "-b", "main", dir]);
   g("config", "user.email", "test@example.com");
   g("config", "user.name", "Test");
   writeFileSync(join(dir, "c.txt"), "base\n");
@@ -29,7 +29,7 @@ function conflictRepo() {
   g("checkout", "-q", "-b", "side");
   writeFileSync(join(dir, "c.txt"), "side\n");
   g("commit", "-qam", "side");
-  g("checkout", "-q", "master");
+  g("checkout", "-q", "main");
   writeFileSync(join(dir, "c.txt"), "main\n");
   g("commit", "-qam", "main");
   spawnSync("git", ["merge", "side"], { cwd: dir, encoding: "utf8" });

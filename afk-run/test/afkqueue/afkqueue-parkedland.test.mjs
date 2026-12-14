@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { GOLDEN_PIN } from "../../../harness/lib/humanonlypins.mjs";
 import { existsSync, readFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { runCaptured } from "../../../harness/lib/runcaptured.mjs";
 import { join } from "node:path";
 import { BRANCH, ROOT, fixture, collector, fakeGh, greenGate, greenShapeGate, greenDeepGate, seeded } from "./afkqueue-helpers.mjs";
 import { parkStrand, unlandedParked } from "../../src/afkparked.mjs";
@@ -53,7 +53,7 @@ test("#821 a rebase landing leaves the old parked tip a non-ancestor, yet the ba
     const res = await landParkedBranch({ repoRoot: h.dir, ticket: 710, gh, out: outC.stream, errOut: outC.stream, suiteGate: greenGate, shapeGate: greenShapeGate, deepGate: greenDeepGate });
     assert.equal(res.outcome, "synced");
     assert.equal(res.via, "rebase");
-    assert.notEqual(spawnSync("git", ["merge-base", "--is-ancestor", oldTip, "HEAD"], { cwd: h.dir }).status, 0, "the rebase rewrote the commit, so the old tip is not in main");
+    assert.notEqual((await runCaptured("git", ["merge-base", "--is-ancestor", oldTip, "HEAD"], { cwd: h.dir })).status, 0, "the rebase rewrote the commit, so the old tip is not in main");
     assert.equal(h.rev(PARKED), null, "the landing deleted the ref itself");
     assert.deepEqual(unlandedParked(h.dir), []);
     assert.match(h.git(["log", "--format=%s", "main"]), /#710: parked work/);
@@ -89,7 +89,7 @@ test("#710 landing a ticket that was never parked reports absent, and the CLI ex
   try {
     const res = await landParkedBranch({ repoRoot: h.dir, ticket: 999, gh: fakeGh() });
     assert.equal(res.outcome, "absent");
-    const cli = spawnSync("node", [join(ROOT, "afk-run", "src", "afkparked.mjs"), "land", "999"], { cwd: h.dir, encoding: "utf8" });
+    const cli = await runCaptured("node", [join(ROOT, "afk-run", "src", "afkparked.mjs"), "land", "999"], { cwd: h.dir });
     assert.equal(cli.status, 1);
     assert.equal(existsSync(join(h.dir, ".sandcastle", "afk.parked.json")), false);
   } finally {

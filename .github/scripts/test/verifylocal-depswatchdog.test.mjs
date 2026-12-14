@@ -6,6 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { runCaptured } from "../../../harness/lib/runcaptured.mjs";
 import { awaitCond } from "../../../harness/lib/awaitcond.mjs";
 import { join } from "node:path";
 
@@ -13,10 +14,9 @@ const deps = join(import.meta.dirname, "..", "verifylocallib", "deps.sh");
 
 test("#1233: run_hint_bounded leaves no child process after a fast hint", async () => {
   const secs = String(7000 + (process.pid % 1000));
-  const r = spawnSync(
+  const r = await runCaptured(
     "bash",
     ["-c", `. "${deps}"; run_hint_bounded true ${secs} "$(mktemp)"; echo "rc=$?"`],
-    { encoding: "utf8" },
   );
   assert.match(r.stdout, /rc=0/);
   const leaked = () => spawnSync("pgrep", ["-xf", `sleep ${secs}`], { encoding: "utf8" }).stdout.trim();

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { runCaptured } from "../../harness/lib/runcaptured.mjs";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -274,11 +275,7 @@ test("#421 endOfRunSync: the synced shape the queue branches on — via ff, dele
     assert.equal(r.detail, null);
     assert.equal(r.preMergeHead, preMergeHead, "the hook receives the merge result — the only place it is known");
     assert.equal(r.head, stagingTip);
-    assert.notEqual(
-      spawnSync("git", ["-C", h.dir, "rev-parse", "--verify", "--quiet", "afk/staging"], { encoding: "utf8" }).status,
-      0,
-      "the staging branch is deleted after the landing",
-    );
+    assert.notEqual((await runCaptured("git", ["-C", h.dir, "rev-parse", "--verify", "--quiet", "afk/staging"])).status, 0, "the staging branch is deleted after the landing");
     assert.equal(landed.length, 1, "the closure hook fires exactly once");
     const hook = landed[0];
     assert.deepEqual(keysOf(hook), ["branch", "commits", "deleted", "head", "hostBranch", "out", "preMergeHead", "rebaseFrom", "via"]);

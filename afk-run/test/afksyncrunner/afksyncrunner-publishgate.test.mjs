@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { spawnSync } from "node:child_process";
+import { runCaptured } from "../../../harness/lib/runcaptured.mjs";
 import { BRANCH, fixture, runSync, plantCapture, stderrOf, syncedSuiteGate } from "./afksyncrunner-kit.mjs";
 
 test("#586 a publish gate that throws refuses as unknown: the host branch is untouched and the repair says so", async () => {
@@ -43,7 +43,7 @@ import { greenShapeGate } from ${JSON.stringify(resolve(import.meta.dirname, "af
 const r = await endOfRunSync({ repoRoot: process.argv[2], shapeGate: greenShapeGate, suiteGate: ${JSON.stringify(gate)} });
 process.stdout.write(JSON.stringify(r));
 `);
-    const c = spawnSync(process.execPath, [f, h.dir], { cwd: h.dir, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+    const c = await runCaptured(process.execPath, [f, h.dir], { cwd: h.dir, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
     assert.equal(c.status, 0, `child failed: ${c.stderr}`);
     const r = JSON.parse(c.stdout);
     const stderr = c.stderr;

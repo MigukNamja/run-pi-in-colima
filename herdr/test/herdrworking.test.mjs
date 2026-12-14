@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { sessionPrefixHolds } from "../src/herdr-broker/herdr-broker-resume.mjs";
@@ -103,8 +103,9 @@ test("rendered layout: both defaults resolve beside .sandcastle/herdr, not insid
     writeFileSync(join(moduleDir, "herdr-ladder-wire.mjs"), readFileSync(wire));
     const working = await import(join(moduleDir, "herdr-working.mjs"));
     const ladder = await import(join(moduleDir, "herdr-ladder-wire.mjs"));
-    assert.equal(working.sessionsDir(), join(dir, ".sandcastle", "pi-sessions"));
-    assert.equal(ladder.defaultMarkerPath(), join(dir, ".sandcastle", "channel-state"));
+    const base = realpathSync(dir);
+    assert.equal(working.sessionsDir(), join(base, ".sandcastle", "pi-sessions"), `the module answers from import.meta.url, which node resolves through a symlinked tmpdir, so the expected path has to be resolved the same way or a /var to /private/var tmpdir reads as drift`);
+    assert.equal(ladder.defaultMarkerPath(), join(base, ".sandcastle", "channel-state"), `the marker default is derived from the same resolved module URL as sessionsDir, so it is compared against the same resolved base`);
     assert.equal(sessionPrefixHolds(working.sessionsDir()), true, "the resume leg's prefix rewrite holds for the rendered default");
   } finally {
     rmSync(dir, { recursive: true, force: true });

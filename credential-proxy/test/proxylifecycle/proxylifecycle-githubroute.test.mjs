@@ -5,6 +5,7 @@ import { join } from "node:path";
 import https from "node:https";
 import net from "node:net";
 import { spawn, spawnSync } from "node:child_process";
+import { runCaptured } from "../../../harness/lib/runcaptured.mjs";
 import { haproxyConfig } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { GITHUB_TOKEN_NAME, writeGithubCa } from "../../src/proxylifecycle/proxylifecycle-github.mjs";
 import { tempDir } from "./proxylifecycle-fixture.mjs";
@@ -65,7 +66,7 @@ before(async () => {
   });
   const cfgPath = join(dir, "haproxy.cfg");
   writeFileSync(cfgPath, cfg);
-  const check = spawnSync("haproxy", ["-c", "-f", cfgPath], { env: { ...process.env, [GITHUB_TOKEN_NAME]: FAKE_TOKEN }, encoding: "utf8" });
+  const check = await runCaptured("haproxy", ["-c", "-f", cfgPath], { env: { ...process.env, [GITHUB_TOKEN_NAME]: FAKE_TOKEN } });
   assert.equal(check.status, 0, `haproxy -c: ${check.stdout}${check.stderr}`);
   proxy = spawn("haproxy", ["-f", cfgPath, "-db"], { env: { ...process.env, [GITHUB_TOKEN_NAME]: FAKE_TOKEN }, stdio: "ignore" });
   await waitListening(ports.tls);

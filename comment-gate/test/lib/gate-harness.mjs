@@ -46,7 +46,7 @@ export function withTempRepo(fn) {
     assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
     return r.stdout;
   };
-  spawnSync("git", ["init", "-q", dir]);
+  spawnSync("git", ["init", "-q", "-b", "main", dir]);
   g("config", "user.email", "test@example.com");
   g("config", "user.name", "Test");
   writeFileSync(join(dir, "app.sh"), "#!/bin/sh\n# pre-existing header\necho base\n");
