@@ -176,7 +176,11 @@ test("an orphan with no environment and no live parent is attributed to the one 
   } finally {
     const orphan = Number(readFileSync(stamp, "utf8").trim());
     if (Number.isInteger(orphan) && orphan > 0) {
-      try { process.kill(orphan, "SIGKILL"); } catch {}
+      try {
+        process.kill(orphan, "SIGKILL");
+      } catch (error) {
+        assert.equal(error.code, "ESRCH", `killing the recorded orphan ${orphan} failed for a reason other than it being already gone, and this cleanup swallows it — a live process the sweep could not signal is left running against the host`);
+      }
     }
     rmSync(base, { recursive: true, force: true });
   }
