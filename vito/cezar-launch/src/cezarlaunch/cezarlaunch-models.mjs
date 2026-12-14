@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import * as nodeFs from "node:fs";
 import { spawnSync } from "node:child_process";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { PLACEHOLDER } from "./cezarlaunch-piauth.mjs";
 import { CezarLaunchError } from "./cezarlaunch-shared.mjs";
 import { copyTree } from "./cezarlaunch-copytree.mjs";
@@ -76,10 +76,11 @@ function stageAll({ fs, run, vitoRoot, srcDir, stage, grants }) {
   if (res.status !== 0) throw new CezarLaunchError(`models.json render refused (exit ${res.status}):\n${String(res.stderr ?? "").trim()}`);
   const { providers } = readJson(fs, join(stage, "models.json"), "rendered models.json");
   requireGrantedHosts({ providers, grants });
-  if (fs.existsSync(join(srcDir, "advisor.json"))) {
-    const advisor = readJson(fs, join(srcDir, "advisor.json"), "advisor.json");
+  const advisorSrc = join(srcDir, "advisor.json");
+  if (fs.existsSync(advisorSrc)) {
+    const advisor = readJson(fs, advisorSrc, "advisor.json");
     requireAdvisorModels({ advisor, providers });
-    fs.copyFileSync(join(srcDir, "advisor.json"), join(stage, "advisor.json"));
+    fs.copyFileSync(advisorSrc, join(stage, "advisor.json"));
   }
   const ext = join(vitoRoot, ...EXTENSION_SOURCE);
   if (!fs.existsSync(ext)) throw new CezarLaunchError(`the only-my-models extension is missing at ${ext}`);
@@ -100,9 +101,15 @@ export function renderPiAgent({ home, vitoRoot, grants = [], web = false, fs = n
   const srcDir = join(home, ".pi", "agent");
   const cockpit = join(home, ".cezar", "cockpit");
   const dest = join(cockpit, "pi-agent");
+  const at = (f) => {
+    assert(typeof f === "string", `at resolves ${typeof f} under the staged pi-agent directory, and every caller hands it a file name from the render or stage lists`);
+    const staged = join(dest, f);
+    assert(staged.startsWith(`${dest}${sep}`), `at answered ${JSON.stringify(staged)}, and a staged path outside the pi-agent directory would let a list entry rewrite the cockpit`);
+    return staged;
+  };
   if (web) requireBraveGrant({ grants });
   if (!fs.existsSync(join(srcDir, "models.json"))) {
-    for (const f of [...RENDERED, ...STAGED_DIRS]) fs.rmSync(join(dest, f), { force: true, recursive: true });
+    for (const f of [...RENDERED, ...STAGED_DIRS]) fs.rmSync(at(f), { force: true, recursive: true });
     applyWeb({ web, dest, fs });
     return notice(`no ${join(srcDir, "models.json")}: the cockpit's pi keeps its built-in model list`);
   }
@@ -110,11 +117,11 @@ export function renderPiAgent({ home, vitoRoot, grants = [], web = false, fs = n
   const stage = fs.mkdtempSync(join(cockpit, ".pi-agent-stage-"));
   try {
     stageAll({ fs, run, vitoRoot, srcDir, stage, grants });
-    fs.mkdirSync(join(dest, "extensions"), { recursive: true, mode: 0o700 });
-    fs.rmSync(join(dest, "advisor.json"), { force: true });
-    for (const f of STAGED_DIRS) fs.rmSync(join(dest, f), { force: true, recursive: true });
-    for (const f of [...RENDERED, ...STAGED_DIRS]) if (fs.existsSync(join(stage, f))) fs.renameSync(join(stage, f), join(dest, f));
-    for (const f of RENDERED) if (fs.existsSync(join(dest, f))) fs.chmodSync(join(dest, f), 0o444);
+    fs.mkdirSync(at("extensions"), { recursive: true, mode: 0o700 });
+    fs.rmSync(at("advisor.json"), { force: true });
+    for (const f of STAGED_DIRS) fs.rmSync(at(f), { force: true, recursive: true });
+    for (const f of [...RENDERED, ...STAGED_DIRS]) if (fs.existsSync(join(stage, f))) fs.renameSync(join(stage, f), at(f));
+    for (const f of RENDERED) if (fs.existsSync(at(f))) fs.chmodSync(at(f), 0o444);
     applyWeb({ web, dest, fs });
   } finally {
     fs.rmSync(stage, { recursive: true, force: true });

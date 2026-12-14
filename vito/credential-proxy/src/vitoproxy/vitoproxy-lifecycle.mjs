@@ -154,7 +154,9 @@ function safe(docker, args) {
   }
 }
 
-function aged(docker, inspect, labelPath, id, now, minAgeMs) {
+function aged(docker, probe, age) {
+  const { inspect, labelPath, id } = probe;
+  const { now, minAgeMs } = age;
   assert(Array.isArray(inspect), `aged inspects with ${typeof inspect}, and reapStale hands it the docker inspect argv for containers and networks alike`);
   assert(Number.isFinite(minAgeMs), `aged weighs age against ${minAgeMs}ms, and reapStale hands it the age a stale run must have passed`);
   const out = safe(docker, [...inspect, id, "--format", `{{index ${labelPath} "${PROXY_LABEL_START}"}}`]).trim();
@@ -169,14 +171,14 @@ export function reapStale({ docker, now = Date.now(), minAgeMs = REAP_MIN_AGE_MS
   const ps = safe(docker, ["ps", "-a", "--filter", `label=${PROXY_LABEL}=1`, "--format", "{{.ID}}|{{.State}}"]);
   for (const line of ps.split("\n").filter(Boolean)) {
     const [id, state] = line.split("|");
-    if (state !== "running" && aged(docker, ["inspect"], ".Config.Labels", id, now, minAgeMs)) {
+    if (state !== "running" && aged(docker, { inspect: ["inspect"], labelPath: ".Config.Labels", id }, { now, minAgeMs })) {
       safe(docker, ["rm", "-f", id]);
       removed.push(id);
     }
   }
   const nets = safe(docker, ["network", "ls", "--filter", `label=${PROXY_LABEL}=1`, "--format", "{{.Name}}"]);
   for (const name of nets.split("\n").filter(Boolean)) {
-    if (!aged(docker, ["network", "inspect"], ".Labels", name, now, minAgeMs)) continue;
+    if (!aged(docker, { inspect: ["network", "inspect"], labelPath: ".Labels", id: name }, { now, minAgeMs })) continue;
     safe(docker, ["network", "rm", name]);
     removed.push(name);
   }
