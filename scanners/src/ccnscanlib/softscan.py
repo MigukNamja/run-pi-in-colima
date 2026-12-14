@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 from functools import partial
 from pathlib import Path, PurePosixPath
@@ -12,6 +13,14 @@ from ccnscanlib.walk import is_source, scan_file, skip_entry
 SOFT_FILE_LINES = 200
 SOFT_FUNCTION_LINES = 50
 TRAILER_KEY = "Soft-limit"
+CONTROL_CHARS = re.compile(r"[\r\n\x00-\x1f\x7f]")
+
+
+def one_line(text):
+    assert isinstance(text, str), f"one_line folds the note {text!r} of type {type(text).__name__} into one line, and a note that is not text raises inside the fold instead of reaching the line it names"
+    out = CONTROL_CHARS.sub(" ", text)
+    assert not CONTROL_CHARS.search(out), f"one_line folded {text!r} into {out!r}, which still carries a line break or control character and could forge a second soft-limit line"
+    return out
 
 
 def git(root, *argv):
@@ -169,7 +178,7 @@ def soft_report(args, note, warnings):
         print(json.dumps({"note": note, "count": len(warnings), "warnings": warnings}, indent=2))
         return
     if note:
-        print(note)
+        print(one_line(note))
     for warning in warnings:
         print(warning_line(warning))
     if warnings:

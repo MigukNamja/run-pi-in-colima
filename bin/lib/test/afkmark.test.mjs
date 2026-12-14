@@ -12,6 +12,10 @@ const AWKLOG = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afk
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+function killIfRunning(p) {
+  if (p.exitCode === null && p.signalCode === null && p.killed === false) p.kill();
+}
+
 async function waitFor(predicate, timeoutMs = 3000) {
   return awaitCond("afkmark test condition", predicate, { budgetMs: timeoutMs, intervalMs: 10 }).then(() => true, () => false);
 }
@@ -31,7 +35,7 @@ function reader() {
     write: (s) => new Promise((res) => p.stdin.write(s, "utf8", res)),
     end: () => new Promise((res) => p.stdin.end(res)),
     code: () => new Promise((res) => p.on("close", (c) => res(c))),
-    close: () => { try { p.kill(); } catch {  } },
+    close: () => killIfRunning(p),
   };
 }
 
@@ -202,7 +206,7 @@ test("#266 end-to-end with the real decorator: ▶ ISSUE banner crosses the pipe
     assert.ok(await waitFor(() => out.includes("▶ ITERATION 1/3")), "the still-flowing firehose keeps decorating (the tail is alive)");
     assert.ok(!out.includes("prose keeps flowing"), "the fused remainder stays dropped — select admits banners only");
   } finally {
-    try { p.kill(); } catch {  }
+    killIfRunning(p);
     rmSync(mapdir, { recursive: true, force: true });
   }
 });

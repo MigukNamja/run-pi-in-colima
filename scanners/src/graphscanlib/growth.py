@@ -20,7 +20,7 @@ def p90(values):
     return ordered[cut]
 
 
-def flag_growth(before, now, k=GROWTH_K):
+def flag_growth(before, now):
     assert isinstance(before, dict) and isinstance(now, dict), f"the growth audit compares two scans' module tables — the window's start and the tree as it stands — and got {type(before).__name__} and {type(now).__name__} — with anything else here every module reads as new and nothing is flagged"
     cut = p90([m["ce"] for m in now.values()])
     out = []
@@ -28,11 +28,11 @@ def flag_growth(before, now, k=GROWTH_K):
         if name not in before:
             continue
         old = before[name]["ce"]
-        rose = m["ce"] - old >= k
+        rose = m["ce"] - old >= GROWTH_K
         crossed = old < cut <= m["ce"]
         if rose or crossed:
             out.append({"module": name, "before": old, "now": m["ce"], "rose": rose, "crossed_p90": crossed, "p90": cut})
-    assert all(entry["rose"] or entry["crossed_p90"] for entry in out), f"the audit flags a module only when its fan-out rose by {k} or more or crossed the 90th percentile of {cut}, and {[entry['module'] for entry in out if not entry['rose'] and not entry['crossed_p90']]} met neither — a module flagged for neither would put a growth finding on a module that did not grow"
+    assert all(entry["rose"] or entry["crossed_p90"] for entry in out), f"the audit flags a module only when its fan-out rose by {GROWTH_K} or more or crossed the 90th percentile of {cut}, and {[entry['module'] for entry in out if not entry['rose'] and not entry['crossed_p90']]} met neither — a module flagged for neither would put a growth finding on a module that did not grow"
     return out
 
 
