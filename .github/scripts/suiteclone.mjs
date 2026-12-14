@@ -116,14 +116,18 @@ export function sweepStaleClones(root, now = Date.now()) {
   assert(typeof root === "string" && root.length > 0, `sweepStaleClones looked for old clones under ${JSON.stringify(root)}, and a blank root sweeps the process's own tmp directory`);
   assert(Number.isFinite(now), `sweepStaleClones compared every clone's age against ${JSON.stringify(now)}, and a comparison with NaN is false for every directory — the sweep would run forever and delete nothing`);
   const parent = join(root, "tmp");
-  if (!existsSync(parent)) return;
+  if (!existsSync(parent)) return [];
+  const stuck = [];
   for (const name of readdirSync(parent)) {
     if (!name.startsWith("suite-clone-")) continue;
     try {
       const p = join(parent, name);
       if (now - statSync(p).mtimeMs > STALE_MS) rmSync(p, { recursive: true, force: true });
-    } catch {}
+    } catch (e) {
+      stuck.push(`${name}: ${e.message}`);
+    }
   }
+  return stuck;
 }
 
 export function cleanFixtureEnv(env = process.env) {
@@ -136,10 +140,16 @@ export function cleanFixtureEnv(env = process.env) {
   return out;
 }
 
+function reportUnswept(stuck) {
+  assert(Array.isArray(stuck), `reportUnswept names ${typeof stuck} as the clones the sweep could not read, and a caller that cannot tell that from a clean sweep reports a tmp directory it did not clean`);
+  assert(stuck.every((s) => typeof s === "string" && s !== ""), `reportUnswept prints ${JSON.stringify(stuck.find((s) => typeof s !== "string" || s === ""))} as a clone the sweep could not read, and a blank one names no directory the operator could go and sweep by hand`);
+  if (stuck.length) process.stderr.write(`suite-clone: ${stuck.length} stale clone(s) could not be swept (${stuck.join("; ")}) — they stay on disk until the next sweep can read them\n`);
+}
+
 export function runInClone(root, argv) {
   assert(typeof root === "string" && root.length > 0, `runInClone spawned the suite in a clone of ${JSON.stringify(root)}, which test-parallel resolves from its own working directory`);
   assert(Array.isArray(argv) && argv.length > 0, `runInClone was asked to run ${JSON.stringify(argv)} in the clone, and an empty argv starts node's read-eval-print loop on the inherited stdio, which hangs the shard instead of failing it`);
-  sweepStaleClones(root);
+  reportUnswept(sweepStaleClones(root));
   const dir = createSuiteClone(root);
   return new Promise((resolveChild) => {
     const child = spawn(process.execPath, argv, { cwd: dir, stdio: "inherit", env: { CEZAR_FLAKY_LEDGER: join(root, "tmp", "flaky-ledger.ndjson"), ...withoutRepoLocation(), [IN_CLONE_ENV]: "1" } });

@@ -169,8 +169,8 @@ export function withRepo(fn, opts = {}) {
   const dir = mkdtempSync(join(tmpdir(), "pushgate-"));
   const bin = mkdtempSync(join(tmpdir(), "pushgate-bin-"));
   const home = mkdtempSync(join(tmpdir(), "pushgate-home-"));
-  const g = gitIn(dir);
   try {
+    const g = gitIn(dir);
     const calls = join(home, "fake-calls");
     const suiteCalls = join(home, "suite-calls");
     for (const [name, body] of [["gitleaks", STUB_GITLEAKS], ["npm", STUB_NPM], ["zanity", STUB_ZANITY]]) { writeFileSync(join(bin, name), body); chmodSync(join(bin, name), 0o755); }

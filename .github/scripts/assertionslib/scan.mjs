@@ -81,8 +81,8 @@ function changedTestFiles(base, head) {
 }
 
 function scanFile(file, headSha, tables, into) {
-  assert(typeof file?.path === "string" && file.path !== "", `scanFile reads the blob at ${headSha}:${file?.path} and pushes its verdicts into the accumulators run reports from; an empty path is a different git object — the index — not the file the diff named`);
-  assert(Array.isArray(into?.flagged) && Array.isArray(into?.unparsable), `scanFile pushes what it finds into ${JSON.stringify(into === undefined ? "nothing" : Object.keys(into))}; run reports the counts of those two arrays, and a push into a missing one throws away the verdict`);
+  assert(typeof file?.path === "string" && file.path !== "", `scanFile reads the blob at ${headSha}:${file?.path} and pushes its verdicts into the accumulators scanChangedTests reports from; an empty path is a different git object — the index — not the file the diff named`);
+  assert(Array.isArray(into?.flagged) && Array.isArray(into?.unparsable), `scanFile pushes what it finds into ${JSON.stringify(into === undefined ? "nothing" : Object.keys(into))}; scanChangedTests reports the counts of those two arrays, and a push into a missing one throws away the verdict`);
   const fileText = readHeadFile(headSha, file.path);
   const masked = maskJs(fileText);
   let blocks;
@@ -96,7 +96,7 @@ function scanFile(file, headSha, tables, into) {
   }
   const inScope = blocks.filter((b) => blockInScope(b, file.hunks));
   for (const block of inScope) {
-    const v = classifyBlock(block, fileText, masked, tables.vetted, tables.allowlist);
+    const v = classifyBlock(block, { fileText, masked }, tables.vetted, tables.allowlist);
     if (v.verdict === "flagged") {
       into.flagged.push({ file: file.path, line: block.startLine, title: block.title, reason: v.reason });
     }
@@ -123,11 +123,12 @@ function reportVerdicts({ scanned, flagged, unparsable, fileCount }, out) {
   return 0;
 }
 
-export function run({ base, head = "HEAD", out = process.stdout }) {
-  assert(typeof base === "string" && base !== "" && typeof head === "string" && head !== "", `run scans ${JSON.stringify(base)}..${JSON.stringify(head)}; an empty half of that range is a different git object, and the scan would judge the wrong side of it`);
+export function scanChangedTests({ base, head = "HEAD", out = process.stdout, root = process.cwd() }) {
+  assert(typeof root === "string" && root !== "", `scanChangedTests reads the vetted and allowlist tables under ${JSON.stringify(root)}, and an empty root would read them out of whatever checkout this process happens to sit in`);
+  assert(typeof base === "string" && base !== "" && typeof head === "string" && head !== "", `scanChangedTests scans ${JSON.stringify(base)}..${JSON.stringify(head)}; an empty half of that range is a different git object, and the scan would judge the wrong side of it`);
   const tables = {
-    vetted: requireFields(loadTable(VETTED_PATH), VETTED_PATH, ["file", "name", "sha256", "because"]),
-    allowlist: requireFields(loadTable(ALLOWLIST_PATH), ALLOWLIST_PATH, ["hash", "because"]),
+    vetted: requireFields(loadTable(root, VETTED_PATH), VETTED_PATH, ["file", "name", "sha256", "because"]),
+    allowlist: requireFields(loadTable(root, ALLOWLIST_PATH), ALLOWLIST_PATH, ["hash", "because"]),
   };
   const { headSha, files } = changedTestFiles(base, head);
   const into = { scanned: 0, flagged: [], unparsable: [] };

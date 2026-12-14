@@ -214,7 +214,7 @@ function reportFindings(findings, judgedCount) {
   process.stdout.write("   reachability: snapshot — no base comparison available, touched files only\n");
   if (findings.length === 0) {
     process.stdout.write(`   reachability: no untested-complexity findings on the ${judgedCount} touched production file(s)\n`);
-    process.exit(0);
+    return;
   }
   for (const f of findings) process.stdout.write(findingLine(f) + "\n");
   const { measured, estimated, unverified } = summarize(findings);
@@ -223,7 +223,6 @@ function reportFindings(findings, judgedCount) {
     `(${measured} measured, ${estimated} estimated, ${unverified} unverified); ` +
     "only a measured finding may support a refusal\n",
   );
-  process.exit(0);
 }
 
 const args = parseArgs(process.argv.slice(2));

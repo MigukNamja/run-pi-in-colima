@@ -42,7 +42,8 @@ function staleRequiresWhy(stale) {
     .join("; ");
 }
 
-export function runRequiresGate(root, name, requires, opts, notRun) {
+export function runRequiresGate(at, name, requires, notRun) {
+  const { root, opts } = at;
   assert(Array.isArray(notRun), `a domain the gate will not run is named in ${typeof notRun} so the run can report how many could not run, and pushing into anything else throws after the decision was taken`);
   assert(name?.length > 0, `the gate's line names ${JSON.stringify(name)}, and a domain with no name prints a refusal the operator cannot tie to a domain in the manifest`);
   const { absent, stale } = requiresOutcome(root, requires);

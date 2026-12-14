@@ -57,10 +57,11 @@ const deadUrls = '[infer]\nurl = "http://127.0.0.1:1"\n[semantic]\nurl = "http:/
 async function withServer(fn) {
   const srv = createServer((q, s) => s.end("ok"));
   await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
-  const url = `http://127.0.0.1:${srv.address().port}`;
-  try { return await fn(`[infer]\nurl = "${url}"\n[semantic]\nurl = "${url}"\n`); } finally { srv.close(); }
+  try {
+    const url = `http://127.0.0.1:${srv.address().port}`;
+    return await fn(`[infer]\nurl = "${url}"\n[semantic]\nurl = "${url}"\n`);
+  } finally { srv.close(); }
 }
-
 
 test("an open entry refuses a push that never touches its file and names rule, path and function", () => {
   const r = makeRepo([ENTRY], [ENTRY], { urls: deadUrls });

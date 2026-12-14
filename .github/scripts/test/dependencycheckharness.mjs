@@ -88,7 +88,6 @@ export function run(dir, world, extra = [], env = stubEnv(dir)) {
   return { ...r, verdict: `status=${r.status}\n${r.stderr}${r.stdout}` };
 }
 
-export const envFor = (dir) => stubEnv(dir);
 export const calls = (dir) => readFileSync(join(dir, "calls.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
 export const writes = (dir, sub) => calls(dir).filter((c) => c[0] === "issue" && c[1] === sub);
 export const ticket = (number, name, { state = "OPEN", version = "" } = {}) => ({

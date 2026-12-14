@@ -104,13 +104,28 @@ function configuredUrl(root, layer) {
   return m ? m[1] : "";
 }
 
+function probeTarget(url) {
+  const target = new URL(url);
+  assert(target.protocol === "http:" || target.protocol === "https:", `answers probes ${JSON.stringify(url)} over ${target.protocol}, and the ledger store answers HEAD over http or https — any other scheme reaches a loader this gate never meant to ask`);
+  assert(target.username === "" && target.password === "", `answers probes ${JSON.stringify(url)} with credentials in the url, and a HEAD that carries them sends the ledger store's token to whatever host the url names`);
+  assert(target.hostname !== "", `answers parsed ${JSON.stringify(url)} into no host, and a fetch of a url with no host resolves against whatever the runtime picks`);
+  return target.href;
+}
+
 async function answers(url) {
   assert(typeof url === "string", `answers is asked whether ${JSON.stringify(url)} answers, and fetch reads a url, not ${typeof url}`);
   assert(typeof AbortSignal.timeout === "function", `answers bounds the HEAD with AbortSignal.timeout, and without it the throw is caught and the model layer is reported unreachable instead of as a runtime that cannot bound the wait`);
   if (!url) return false;
   let answered = false;
+  let target = null;
   try {
-    await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(2000) });
+    target = probeTarget(url);
+  } catch (e) {
+    assert(typeof e?.message === "string" && e.message !== "", `answers refused ${JSON.stringify(url)} with ${JSON.stringify(e)}, and a refusal that names nothing reads as an unreachable store rather than a configured one this gate will not probe`);
+    throw e;
+  }
+  try {
+    await fetch(target, { method: "HEAD", signal: AbortSignal.timeout(2000) });
     answered = true;
   } catch {
     answered = false;

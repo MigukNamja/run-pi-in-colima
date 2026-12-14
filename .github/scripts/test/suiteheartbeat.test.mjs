@@ -149,7 +149,7 @@ test("domains runCommand streams progress lines and preserves log content and st
     return true;
   };
   try {
-    const ok = await runCommand(dir, "streaming", { command: "echo a; sleep 1; echo b; sleep 1; echo c", tap: false }, 0, logBase);
+    const ok = await runCommand(dir, { name: "streaming", entry: { command: "echo a; sleep 1; echo b; sleep 1; echo c", tap: false }, index: 0 }, logBase);
     assert.equal(ok.status, 0);
     const okLog = readFileSync(ok.logPath, "utf8");
     assert.match(okLog, /^# domain: streaming \(entry 0\)$/m);
@@ -165,10 +165,10 @@ test("domains runCommand streams progress lines and preserves log content and st
       lines.some((l) => /^domains: streaming progressing — \d+s elapsed, \d+ B captured since the previous line\n$/.test(l)),
       `expected a progress line, got:\n${lines.join("")}`,
     );
-    const bad = await runCommand(dir, "failing", { command: "echo boom >&2; exit 3", tap: false }, 0, logBase);
+    const bad = await runCommand(dir, { name: "failing", entry: { command: "echo boom >&2; exit 3", tap: false }, index: 0 }, logBase);
     assert.equal(bad.status, 3);
     assert.equal([...readFileSync(bad.logPath, "utf8").matchAll(/^boom$/gm)].length, 1);
-    const sig = await runCommand(dir, "signalled", { command: "kill -9 $$", tap: false }, 0, logBase);
+    const sig = await runCommand(dir, { name: "signalled", entry: { command: "kill -9 $$", tap: false }, index: 0 }, logBase);
     assert.equal(sig.status, 1);
     assert.match(readFileSync(sig.logPath, "utf8"), /^# signal exit: signal SIGKILL at \d+\.\d+s$/m);
   } finally {
@@ -189,7 +189,7 @@ test("a domain whose interval passes with zero bytes prints the still-running qu
     return true;
   };
   try {
-    const ran = await runCommand(dir, "silent", { command: "sleep 1.5", tap: false }, 0, join(dir, "run"));
+    const ran = await runCommand(dir, { name: "silent", entry: { command: "sleep 1.5", tap: false }, index: 0 }, join(dir, "run"));
     assert.equal(ran.status, 0);
     assert.ok(
       lines.some((l) => /^domains: silent still running — \d+s elapsed, no output for \d+s\n$/.test(l)),
@@ -208,7 +208,7 @@ test("a domain that stops producing output and CPU is killed as hung with its pr
   process.env.VERIFY_DOMAIN_TIMEOUT_SECS = "30";
   process.env.CEZAR_DOMAIN_PROGRESS_WINDOW_SECS = "1";
   try {
-    const ran = await runCommand(dir, "wedged", { command: "printf '# tests 1\\n# pass 1\\n'; sleep 120", tap: false }, 0, join(dir, "run"));
+    const ran = await runCommand(dir, { name: "wedged", entry: { command: "printf '# tests 1\\n# pass 1\\n'; sleep 120", tap: false }, index: 0 }, join(dir, "run"));
     assert.ok(ran.exceeded, "the run must be reported as exceeded");
     const log = readFileSync(ran.logPath, "utf8");
     assert.match(log, /^# deadline: hung — no output and no CPU time for \d+s at \d+\.\d+s — killing the domain's process group \(SIGTERM\); the TAP above is partial$/m);
@@ -227,7 +227,7 @@ test("an exit whose close never arrives drains within VERIFY_DOMAIN_DRAIN_SECS a
   const dir = mkdtempSync(join(tmpdir(), "hb-drain-"));
   process.env.VERIFY_DOMAIN_DRAIN_SECS = "1";
   try {
-    const ran = await runCommand(dir, "holder", { command: "echo held; (sleep 120 &); exit 0", tap: false }, 0, join(dir, "run"));
+    const ran = await runCommand(dir, { name: "holder", entry: { command: "echo held; (sleep 120 &); exit 0", tap: false }, index: 0 }, join(dir, "run"));
     assert.equal(ran.status, 0);
     assert.ok(!ran.exceeded);
     const log = readFileSync(ran.logPath, "utf8");

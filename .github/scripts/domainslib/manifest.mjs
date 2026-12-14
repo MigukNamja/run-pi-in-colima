@@ -26,8 +26,7 @@ export function fail(message) {
     message !== "",
     `fail is how a refusal reaches the log, and an empty reason would exit 1 with a blank line — the caller could not tell a refusal from a crash`,
   );
-  process.stderr.write(`domains: ${message}\n`);
-  process.exit(1);
+  throw new Error(message);
 }
 
 export function git(root, args) {
