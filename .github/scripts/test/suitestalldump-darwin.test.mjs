@@ -1,7 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 const require = createRequire(import.meta.url);
 const darwin = require(resolve(import.meta.dirname, "..", "suite-stalldump-darwin.cjs"));
@@ -51,4 +55,26 @@ test("the decoded uptime renders in the shape the stall dump's contract pins", (
   const seconds = darwin.elapsedSeconds("00:05");
   assert.equal(`${seconds}s`, "5s", "the tree line reads 'pid N up 5s <argv>'");
   assert.match(`  pid 88079 up ${seconds}s /bin/node -e setTimeout(()=>{},4000)`, /pid \d+ up \S+ .*setTimeout/);
+});
+
+test("the stall-dump preload still loads when the walk reaches for the darwin backend", () => {
+  const dump = resolve(import.meta.dirname, "..", "suite-stalldump.cjs");
+  const dir = mkdtempSync(join(tmpdir(), "stalldump-darwin-"));
+  try {
+    const shim = join(dir, "force-darwin.cjs");
+    writeFileSync(shim, `Object.defineProperty(process, "platform", { value: "darwin", configurable: true });\n`);
+    const r = spawnSync(process.execPath, ["--require", shim, "--require", dump, "-e", ""], {
+      encoding: "utf8",
+      timeout: spawnBackstopMs(),
+      env: { ...process.env, NODE_OPTIONS: "" },
+    });
+    assert.equal(r.status, 0, `the preload refused to load on darwin:\n${r.stdout}\n${r.stderr}`);
+    assert.doesNotMatch(
+      r.stderr,
+      /tree backend/,
+      "the preload picks its backend from process.platform at load, so a reader the walk calls under a name this module does not export stops every node process that carries it as a --require, before its first test, on every host that platform names",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
