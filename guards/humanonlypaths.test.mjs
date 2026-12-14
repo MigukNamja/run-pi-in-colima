@@ -21,6 +21,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { GOLDEN_PIN, REPOWISE_PIN, pinRegex } from "../harness/lib/humanonlypins.mjs";
+import { carryCommitZanityGate } from "../.github/scripts/test/gatefixturecarry.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const SET = join(ROOT, ".github", "scripts", "human-only-paths.json");
@@ -213,6 +214,7 @@ test("the hook refuses an agent commit touching a human-only path, passes a clea
     copyFileSync(join(ROOT, ".github", "scripts", "dependency-surface.json"), join(dir, ".github", "scripts", "dependency-surface.json"));
     writeFileSync(join(dir, "comment-gate", "src", "nocomments.mjs"), "#!/usr/bin/env node\nprocess.exit(0);\n");
     writeFileSync(join(dir, "fakebin", "gitleaks"), "#!/usr/bin/env sh\nexit 0;\n");
+    carryCommitZanityGate(dir, join(dir, "fakebin"));
     for (const f of ["comment-gate/src/nocomments.mjs", "fakebin/gitleaks", "pre-commit"]) {
       sh(dir, ["chmod", "+x", f]);
     }

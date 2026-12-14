@@ -109,3 +109,38 @@ test("#1477: no resolvable merge-base fails under --strict and warns otherwise; 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function stagedCheck(dir, extra = []) {
+  return spawnSync("node", [SCRIPT, "--base", "HEAD", "--head", "HEAD", "--staged", ...extra], { cwd: dir, encoding: "utf8" });
+}
+
+test("the commit-time form reads the index, so growth staged in the commit is refused while the worktree copy passes", () => {
+  withRepo(OLD, ({ dir, git, put, check }) => {
+    put([...OLD, finding("src/a.mjs", "vague-error", "3")]);
+    git("add", "-A");
+    put(OLD);
+    assert.equal(check().status, 0, "the worktree baseline never grew");
+    const r = stagedCheck(dir);
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /src\/a\.mjs:1 vague-error 3/);
+  });
+});
+
+test("a rename re-baselined in the same commit passes the commit-time form", () => {
+  withRepo(OLD, ({ dir, git, put }) => {
+    git("mv", "src/a.mjs", "src/b.mjs");
+    put(OLD.map((e, i) => finding("src/b.mjs", e.rule, `n${i}`)));
+    git("add", "-A");
+    const r = stagedCheck(dir);
+    assert.equal(r.status, 0, r.stderr);
+  });
+});
+
+test("the commit-time form refuses a tree whose staged baseline is gone", () => {
+  withRepo(OLD, ({ dir, git }) => {
+    git("rm", "-q", "-f", ".zanity-baseline.json");
+    const r = stagedCheck(dir);
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /the index carries no \.zanity-baseline\.json/);
+  });
+});

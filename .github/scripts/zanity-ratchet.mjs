@@ -13,12 +13,14 @@ function git(args) {
 
 function parseArgs(argv) {
   assert(Array.isArray(argv), `parseArgs reads ${typeof argv} off the command line, and the flag walk throws on a non-array before the first flag is read`);
-  const o = { base: "origin/main", head: "HEAD", strict: false };
+  const o = { base: "origin/main", head: "HEAD", strict: false, staged: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--base") o.base = argv[++i];
     else if (argv[i] === "--head") o.head = argv[++i];
     else if (argv[i] === "--strict") o.strict = true;
+    else if (argv[i] === "--staged") o.staged = true;
   }
+  assert(typeof o.staged === "boolean", `parseArgs read ${JSON.stringify(o.staged)} as --staged, and anything but a boolean leaves the ratchet unable to say which tree it judged`);
   assert(typeof o.base === "string" && o.base !== "", `parseArgs read ${JSON.stringify(o.base)} as --base, and merge-base on a missing value resolves to nothing, so the ratchet would compare against no ref at all`);
   assert(typeof o.head === "string" && o.head !== "", `parseArgs read ${JSON.stringify(o.head)} as --head, and a tip that is missing reads as no range to compare, which refuses every push under --strict`);
   return o;
@@ -32,10 +34,19 @@ function entries(text) {
   return data.findings;
 }
 
-function renames(mergeBase) {
+function judgedBaseline(staged) {
+  assert(typeof staged === "boolean", `judgedBaseline reads ${JSON.stringify(staged)} as the staged flag, and a value that is neither selects no tree at all, so the ratchet would compare a baseline against nothing`);
+  if (!staged) return readFileSync(BASELINE, "utf8");
+  const r = git(["show", `:${BASELINE}`]);
+  if (!r.ok) throw new Error(`the index carries no ${BASELINE}, so the tree being judged has no baseline to compare against`);
+  return r.out;
+}
+
+function renames(mergeBase, staged) {
   assert(typeof mergeBase === "string" && mergeBase !== "", `renames diffs ${JSON.stringify(mergeBase)} against the worktree, and git diff on an empty ref compares against the index rather than the merge-base the ratchet named`);
+  assert(typeof staged === "boolean", `renames reads ${JSON.stringify(staged)} as the staged flag, and a diff without --cached weighs the worktree, where an unstaged edit is not part of what the ratchet is judging`);
   const out = new Map();
-  const r = git(["diff", "-M", "--name-status", mergeBase, "--"]);
+  const r = git(staged ? ["diff", "-M", "--cached", "--name-status", mergeBase, "--"] : ["diff", "-M", "--name-status", mergeBase, "--"]);
   assert(r.ok, `git diff -M against ${mergeBase} failed, and an empty rename map makes every moved baseline entry read as an addition the ratchet refuses`);
   for (const line of r.out.split("\n")) {
     const cols = line.split("\t");
@@ -96,7 +107,7 @@ function main() {
     process.stdout.write("zanity-ratchet: the merge-base carries no baseline, so this range introduces it\n");
     return 0;
   }
-  if (!existsSync(BASELINE)) {
+  if (!o.staged && !existsSync(BASELINE)) {
     process.stderr.write(`zanity-ratchet: ${BASELINE} is missing\n`);
     return 1;
   }
@@ -104,7 +115,7 @@ function main() {
   let after;
   try {
     before = entries(baseText.out);
-    after = entries(readFileSync(BASELINE, "utf8"));
+    after = entries(judgedBaseline(o.staged));
   } catch (err) {
     process.stderr.write(`zanity-ratchet: unreadable baseline: ${err.message}\n`);
     return 1;
@@ -113,7 +124,7 @@ function main() {
   const afterIds = new Set(after.map((e) => e.id));
   const added = after.filter((e) => !beforeIds.has(e.id));
   const removed = before.filter((e) => !afterIds.has(e.id));
-  const refused = judgeRenames(added, removed, renames(mergeBase));
+  const refused = judgeRenames(added, removed, renames(mergeBase, o.staged));
   assert(Array.isArray(refused), `judgeRenames answered ${typeof refused} as the entries the range refuses, and report reads .length and .slice off it where a non-list writes a header of undefined and exits 1 on a baseline the range only shrank`);
   if (refused.length > 0) {
     report(refused);

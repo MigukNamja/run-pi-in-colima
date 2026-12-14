@@ -2,12 +2,15 @@
  * Seam: .github/scripts/test/gatefixturecarry.mjs — the one carry-list both gate-fixture builders
  * provision from: copyGateFixtures() lays the gate scripts and library trees a mirror step can reach
  * into the temporary repo it builds, so a step's gate cannot be carried by one builder and missing
- * from the other (#2036).
+ * from the other (#2036). carryCommitZanityGate() does the same for the pre-commit hook's zanity
+ * step, which is a whole mirror entry point rather than one script.
  */
 
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cpTree } from "../../../harness/lib/cptree.mjs";
 
+const ROOT = join(import.meta.dirname, "..", "..", "..");
 const GATE_SCRIPTS = ["domains.mjs", "suite-guard.mjs", "suite-owner.mjs", "suite-stalldump.cjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "suite-telemetry.mjs", "deps-satisfied.mjs", "assertions-gate.mjs", "paddinggate.mjs", "docscopegate.mjs", "zanityledger.mjs", "gateverdict.mjs", "agentsbudgetgate.mjs", "agents-budget.json", "assertions-vetted.json", "assertions-allowlist.json", "suite-tmpdir.mjs"];
 const GATE_LIBS = ["assertionslib", "domainslib", "paddinglib", "verifylocallib"];
 
@@ -15,4 +18,24 @@ export function copyGateFixtures(root, dir) {
   const into = join(dir, ".github", "scripts");
   for (const name of GATE_SCRIPTS) cpTree(join(root, ".github", "scripts", name), join(into, name));
   for (const name of GATE_LIBS) cpTree(join(root, ".github", "scripts", name), join(into, name), { recursive: true });
+}
+
+export function pinnedZanity() {
+  const pin = /^zanity\|binary\|([0-9][0-9.]*)\|/m.exec(readFileSync(join(ROOT, "vito", "cezar", "lib", "tools.list"), "utf8"));
+  if (!pin) throw new Error("vito/cezar/lib/tools.list carries no zanity pin row, so a fixture cannot name the version the gate demands");
+  return pin[1];
+}
+
+export function carryCommitZanityGate(dir, stubBin) {
+  const into = join(dir, ".github", "scripts");
+  for (const name of ["verify-local.sh", "zanity-ratchet.mjs", "gateverdict.mjs"]) {
+    cpTree(join(ROOT, ".github", "scripts", name), join(into, name));
+  }
+  cpTree(join(ROOT, ".github", "scripts", "verifylocallib"), join(into, "verifylocallib"), { recursive: true });
+  const version = pinnedZanity();
+  mkdirSync(join(dir, "vito", "cezar", "lib"), { recursive: true });
+  writeFileSync(join(dir, "vito", "cezar", "lib", "tools.list"), `zanity|binary|${version}|v${version}|benomahony/zanity|zanity-linux-{arch}|-|x|y|-\n`);
+  const stub = join(stubBin, "zanity");
+  writeFileSync(stub, `#!/bin/sh\necho "zanity ${version}"\nexit 0\n`);
+  chmodSync(stub, 0o755);
 }
