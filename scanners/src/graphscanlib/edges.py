@@ -1,9 +1,10 @@
 """Edge construction (call edges + source edges) and the module metrics."""
 
+import posixpath
 import re
 
 from .lex import SOURCE_RE
-from .resolve import resolve_source
+from .resolve import assignment_dirs, resolve_source
 
 
 def call_edges(name, text, owners):
@@ -17,14 +18,16 @@ def call_edges(name, text, owners):
     return out
 
 
-def source_edges(name, stripped, rel_to_module):
+def source_edges(name, path, stripped, rel_to_module):
     assert all(isinstance(line, str) for _, line in stripped), f"source_edges matches 'source' lines in the stripped lines of one module and got a line of type {next((type(line).__name__ for _, line in stripped if not isinstance(line, str)), 'ok')} — the match runs against every line, so one that is not text stops the scan instead of contributing no edge"
+    assert isinstance(path, str), f"source_edges proves a relative token against the directory of the module that writes it and got {path!r} of type {type(path).__name__} — without the path no assignment is anchored and every $VAR token stays unexpanded"
     out = set()
-    for _, line in stripped:
+    var_dirs = assignment_dirs(posixpath.dirname(path), stripped)
+    for lineno, line in stripped:
         m = SOURCE_RE.match(line)
         if not m:
             continue
-        target = resolve_source(m.group(1), rel_to_module)
+        target = resolve_source(m.group(1), rel_to_module, var_dirs, lineno)
         if not target or target == name:
             continue
         out.add((name, target))
@@ -38,7 +41,7 @@ def scan_edges(modules, owners, rel_to_module):
     for name, meta in modules.items():
         text = "\n".join(line for _, line in meta["stripped"])
         edges.update(call_edges(name, text, owners))
-        edges.update(source_edges(name, meta["stripped"], rel_to_module))
+        edges.update(source_edges(name, meta["path"], meta["stripped"], rel_to_module))
     found = sorted(edges)
     known = set(modules)
     assert all(a in known and b in known for a, b in found), f"every edge scan_edges returns runs between two modules of the scan, and {[edge for edge in found if edge[0] not in known or edge[1] not in known]} does not — the rules would judge fan-out to and from a module that was never read"
