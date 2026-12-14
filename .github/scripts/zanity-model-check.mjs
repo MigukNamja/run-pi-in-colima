@@ -72,10 +72,10 @@ export function readOptions(argv) {
   return out;
 }
 
-const git = (cwd, ...args) => {
+const git = (cwd, argv) => {
   assert(typeof cwd === "string" && cwd !== "", `git runs in ${JSON.stringify(cwd)}, and an empty cwd runs it in this process's directory instead of the tree being measured`);
-  assert(args.length >= 1, `git was asked to run with no subcommand, which prints its usage rather than answering anything`);
-  return execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  assert(Array.isArray(argv) && argv.length >= 1, `git was asked to run with ${JSON.stringify(argv)}, and a run with no subcommand prints its usage rather than answering anything`);
+  return execFileSync("git", argv, { cwd, encoding: "utf8" }).trim();
 };
 
 const bin = (env) => {
@@ -225,7 +225,7 @@ export function buildRecord({ cwd, opts, env }) {
   assert(Array.isArray(opts.scope) && opts.scope.length > 0, `buildRecord measures ${typeof opts.scope}, and a run over no paths would report a clean tree it never looked at`);
   const storeDir = join(cwd, opts.storeDir);
   const ctx = { cwd, scope: opts.scope, budget: opts.budget, storeDir, ruleChunk: opts.ruleChunk };
-  const treeSha = git(cwd, "rev-parse", "HEAD");
+  const treeSha = git(cwd, ["rev-parse", "HEAD"]);
   const version = spawnSync(bin(env), ["--version"], { cwd, encoding: "utf8" }).stdout.trim();
   const treeConfigured = existsSync(join(cwd, "zanity.toml")) ? readFileSync(join(cwd, "zanity.toml"), "utf8") : "";
   const started = performance.now();
@@ -281,7 +281,7 @@ function main(argv, env) {
   const opts = readOptions(argv);
   if (opts.help) return process.stdout.write(`${USAGE}\n`) ?? EXIT.ok;
   if (opts.error) return process.stderr.write(`zanity-model-check: ${opts.error}\n\n${USAGE}\n`) ?? EXIT.usage;
-  const cwd = git(process.cwd(), "rev-parse", "--show-toplevel");
+  const cwd = git(process.cwd(), ["rev-parse", "--show-toplevel"]);
   mkdirSync(join(cwd, opts.storeDir), { recursive: true });
   const record = buildRecord({ cwd, opts, env });
   const body = reportBody(record);

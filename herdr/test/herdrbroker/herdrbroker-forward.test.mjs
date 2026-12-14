@@ -6,7 +6,7 @@ import { PANE, SOURCE, AGENT, waitFor, talk, startBroker, hello, report, awaitUp
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
-test("end-to-end over loopback: hello admits the connection, the forged report reaches herdr.sock rewritten, the ack is relayed", async () => {
+test("end-to-end over loopback: hello admits the connection and the ack reaches the client verbatim", async () => {
   const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
@@ -22,6 +22,32 @@ test("end-to-end over loopback: hello admits the connection, the forged report r
       assert.deepEqual(JSON.parse(r.lines[0]), { id: "h1", result: { ok: true } }, "hello ack");
       assert.deepEqual(JSON.parse(r.lines[1]), { id: "r1", result: { ok: true } }, "herdr's ack relayed verbatim");
       assert.equal(upstream.seen.length, 1, "exactly one frame forwarded upstream");
+      assert.ok(logLines.some((l) => l.includes("connection authenticated")));
+    } finally {
+      broker.stop();
+      cleanup();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+});
+
+test("end-to-end over loopback: the forwarded frame is rewritten broker-side — identity forced, session fields stripped, seq rescaled, audit line emitted", async () => {
+  const dir = sockDir("herdrbroker-");
+  try {
+    const mod = await import(BROKER_SRC);
+    const { broker, upstream, logLines, cleanup } = await startBroker(mod);
+    try {
+      const r = await talk(broker.port, [
+        hello(broker.token),
+        report({
+          agent_session_path: "/host/repo/.sandcastle/pi-sessions/x.jsonl",
+          resume_argv: ["docker", "exec", "-it"],
+        }),
+      ], { expect: 2 });
+      assert.equal(r.lines.length, 2);
       const fwd = upstream.seen[0];
       assert.equal(fwd.method, "pane.report_agent");
       assert.equal(fwd.params.pane_id, PANE, "pane forced");
@@ -32,7 +58,6 @@ test("end-to-end over loopback: hello admits the connection, the forged report r
       assert.equal(typeof fwd.params.seq, "number");
       assert.ok(fwd.params.seq > Date.now() - 60_000 && fwd.params.seq < 1e13, `seq rewritten to the broker's ms scale at forward time (got ${fwd.params.seq})`);
       assert.ok(logLines.some((l) => l.includes(`-> pane.report_agent state=working seq=${fwd.params.seq} pane=${PANE}`)), "every forward is logged (audit trail, spec §7)");
-      assert.ok(logLines.some((l) => l.includes("connection authenticated")));
     } finally {
       broker.stop();
       cleanup();

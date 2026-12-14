@@ -18,15 +18,15 @@ function scratch(files, { baseline = [], tool = true } = {}) {
   writeFileSync(join(dir, DIR_REL, "baseline.json"), JSON.stringify({ edges: baseline }));
   if (tool) symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"));
   for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
-  const git = (...a) => spawnSync("git", a, { cwd: dir, encoding: "utf8" });
-  git("init", "-q");
-  git("add", "-A", "-f");
-  git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "x");
+  const git = (words) => spawnSync("git", words, { cwd: dir, encoding: "utf8" });
+  git(["init", "-q"]);
+  git(["add", "-A", "-f"]);
+  git(["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "x"]);
   return dir;
 }
 
-function depgraph(dir, ...args) {
-  return spawnSync("node", [WRAPPER, ...args], {
+function depgraph(dir, words = []) {
+  return spawnSync("node", [WRAPPER, ...words], {
     cwd: dir,
     encoding: "utf8",
     env: { ...process.env, DEPGRAPH_ROOT: dir, DEPGRAPH_BASE_REF: "HEAD" },
@@ -108,7 +108,7 @@ test("#916 a missing depcruise exits 3 and never fetches", () => {
 
 test("#916 a rebaseline that adds entries main's baseline lacks refuses — the baseline never grows", () => {
   withDir(scratch(cycle), (d) => {
-    assert.equal(depgraph(d, "--rebaseline").status, 0);
+    assert.equal(depgraph(d, ["--rebaseline"]).status, 0);
     const r = depgraph(d);
     assert.equal(r.status, 1);
     assert.match(r.stderr, /baseline grew: a\.mjs -> b\.mjs/);

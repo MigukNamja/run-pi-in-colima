@@ -15,7 +15,7 @@ const tsxSkip = tsxSkipOption();
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const EXTENSION = resolve(ROOT, ".pi", "extensions", "gitleaks-gate.ts");
 
-function classify(...commands) {
+function classify(commands) {
   const script = `
     const m = await import(${JSON.stringify(pathToFileURL(EXTENSION).href)});
     const commands = process.argv.slice(1);
@@ -51,7 +51,7 @@ test("every documented marker-stripping env form classifies as a hook bypass", {
     "env --ignore-environment git commit -m x",
     "env --ignore-environment FOO=bar git commit -m x",
   ];
-  const results = classify(...FORMS);
+  const results = classify(FORMS);
   for (const cmd of FORMS) {
     assert.equal(results[cmd].bypass, true, `must classify as a bypass: ${cmd}`);
   }
@@ -68,7 +68,7 @@ test("the pre-existing bypass forms do not regress", { skip: tsxSkip }, () => {
     "git -c core.hooksPath=/dev/null commit -m x",
     "env -iu PI_CODING_AGENT git commit -m x",
   ];
-  const results = classify(...EXISTING);
+  const results = classify(EXISTING);
   for (const cmd of EXISTING) {
     assert.equal(results[cmd].bypass, true, `must still classify as a bypass: ${cmd}`);
   }
@@ -81,7 +81,7 @@ test("benign env usage next to a commit is NOT flagged (no over-blocking)", { sk
     "env --unset=OTHER_VAR git commit -m x",
     "env -u PI_CODING_AGENT_OTHER git commit -m x",
   ];
-  const results = classify(...BENIGN);
+  const results = classify(BENIGN);
   for (const cmd of BENIGN) {
     assert.equal(results[cmd].bypass, false, `must not be flagged as a bypass: ${cmd}`);
   }
@@ -101,7 +101,7 @@ test("merge/rebase commit-creation is gated: pre-scan classification + --no-veri
     ["git rebase --abort", { createsCommit: false, bypass: false }],
     ["git rebase --quit", { createsCommit: false, bypass: false }],
   ];
-  const results = classify(...CASES.map(([cmd]) => cmd));
+  const results = classify(CASES.map(([cmd]) => cmd));
   for (const [cmd, expected] of CASES) {
     for (const [k, v] of Object.entries(expected)) {
       assert.equal(results[cmd][k], v, `${k} for: ${cmd}`);
@@ -111,7 +111,7 @@ test("merge/rebase commit-creation is gated: pre-scan classification + --no-veri
 
 test("plain and amend commits stay commit-classified without being bypasses", { skip: tsxSkip }, () => {
   const COMMITS = ["git commit -m x", "git commit --amend -m x"];
-  const results = classify(...COMMITS);
+  const results = classify(COMMITS);
   for (const cmd of COMMITS) {
     assert.equal(results[cmd].createsCommit, true, `must stay commit-creating (gated, scanned): ${cmd}`);
     assert.equal(results[cmd].bypass, false, `must not be a bypass (it goes through the hooks): ${cmd}`);
@@ -120,7 +120,7 @@ test("plain and amend commits stay commit-classified without being bypasses", { 
 
 test("non-commit commands touch neither list", { skip: tsxSkip }, () => {
   const MISC = ["git status", "git config user.email", "ls -la"];
-  const results = classify(...MISC);
+  const results = classify(MISC);
   for (const cmd of MISC) {
     assert.equal(results[cmd].createsCommit, false, `must not be commit-creating: ${cmd}`);
     assert.equal(results[cmd].bypass, false, `must not be a bypass: ${cmd}`);

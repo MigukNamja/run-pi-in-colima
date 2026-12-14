@@ -17,7 +17,13 @@ pimirror_stamp_append() {
   local file="$1" tmp line
   if [[ -f "$file" ]] && grep -q '^# render stamp: ' "$file"; then
     tmp="$(mktemp "${file%/*}/.pimirror.XXXXXX")" || { printf 'pimirror: mktemp failed next to %s\n' "$file" >&2; return 1; }
-    grep -v '^# render stamp: ' "$file" > "$tmp" || true
+    local keeprc=0
+    grep -v '^# render stamp: ' "$file" > "$tmp" || keeprc=$?
+    if [[ $keeprc -gt 1 || ( $keeprc -eq 1 && ! -s "$tmp" ) ]]; then
+      printf 'pimirror: %s could not be rewritten without its stamp (rc %s) — the render keeps the stale stamp\n' "$file" "$keeprc" >&2
+      rm -f "$tmp"
+      return 1
+    fi
     mv -f "$tmp" "$file"
   fi
   pimirror_stamp_line "$2" "$3" >> "$file"

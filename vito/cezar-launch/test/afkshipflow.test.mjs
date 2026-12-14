@@ -123,8 +123,8 @@ test("the pin reads a ban wrapped across two prompt lines, and reads none in the
   );
 });
 
-function git(cwd, ...a) {
-  const r = spawnSync("git", a, { cwd, encoding: "utf8" });
+function git(cwd, args) {
+  const r = spawnSync("git", args, { cwd, encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
 }
 
@@ -132,14 +132,14 @@ function repo() {
   const root = mkdtempSync(join(tmpdir(), "ship-"));
   const origin = join(root, "origin.git");
   const work = join(root, "work");
-  git(root, "init", "--bare", "-b", "vito", origin);
-  git(root, "clone", origin, work);
-  for (const [k, v] of [["user.name", "t"], ["user.email", "t@example.invalid"]]) git(work, "config", k, v);
+  git(root, ["init", "--bare", "-b", "vito", origin]);
+  git(root, ["clone", origin, work]);
+  for (const [k, v] of [["user.name", "t"], ["user.email", "t@example.invalid"]]) git(work, ["config", k, v]);
   writeFileSync(join(work, "a"), "1");
-  git(work, "add", "a");
-  git(work, "commit", "-m", "init");
-  git(work, "push", "origin", "HEAD:vito");
-  git(work, "checkout", "-b", "cez/run");
+  git(work, ["add", "a"]);
+  git(work, ["commit", "-m", "init"]);
+  git(work, ["push", "origin", "HEAD:vito"]);
+  git(work, ["checkout", "-b", "cez/run"]);
   mkdirSync(join(work, "tmp"));
   return work;
 }
@@ -150,18 +150,18 @@ function run(work, cmd, env = {}) {
 
 test("a run whose base branch exists only on this machine is refused at the head, and one the remote has is taken", () => {
   const work = repo();
-  git(work, "branch", "cez/local");
+  git(work, ["branch", "cez/local"]);
   const local = run(work, "base-check", { CEZ_BASE: "cez/local" });
   assert.equal(local.status, 1, "a base no PR can be opened against must stop the fork");
   assert.match(local.stdout, /not on origin: the base branch cez\/local, push the base branch \(git push -u origin cez\/local\) or fork this run from main/);
   const prefixed = run(work, "base-check", { CEZ_BASE: "origin/vito" });
   assert.equal(prefixed.status, 0, prefixed.stdout);
   assert.match(prefixed.stdout, /the base branch vito is on origin/);
-  git(work, "push", "origin", "HEAD:main");
+  git(work, ["push", "origin", "HEAD:main"]);
   const fallback = run(work, "base-check", { CEZ_BASE: "" });
   assert.equal(fallback.status, 0, fallback.stdout);
   assert.match(fallback.stdout, /the base branch main is on origin/);
-  git(work, "remote", "set-url", "origin", join(tmpdir(), "no-such-origin.git"));
+  git(work, ["remote", "set-url", "origin", join(tmpdir(), "no-such-origin.git")]);
   const unreachable = run(work, "base-check", { CEZ_BASE: "cez/local" });
   assert.equal(unreachable.status, 1, unreachable.stdout);
   assert.match(unreachable.stdout, /cannot reach origin/, "an origin the run cannot reach is no verdict on the base");
@@ -169,18 +169,18 @@ test("a run whose base branch exists only on this machine is refused at the head
 
 test("done-check finds a ticket commit on the base, not on a bare branch, and misses an unknown ticket", () => {
   const work = repo();
-  git(work, "checkout", "-b", "other");
+  git(work, ["checkout", "-b", "other"]);
   writeFileSync(join(work, "b"), "2");
-  git(work, "add", "b");
-  git(work, "commit", "-m", "#7: thing");
-  git(work, "push", "origin", "other");
-  git(work, "checkout", "cez/run");
-  git(work, "branch", "-D", "other");
+  git(work, ["add", "b"]);
+  git(work, ["commit", "-m", "#7: thing"]);
+  git(work, ["push", "origin", "other"]);
+  git(work, ["checkout", "cez/run"]);
+  git(work, ["branch", "-D", "other"]);
   mkdirSync(join(work, "bin"));
   writeFileSync(join(work, "bin", "gh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   const hit = run(work, "done-check");
   assert.equal(hit.status, 1, "a bare branch is not done");
-  git(work, "push", "origin", "origin/other:refs/heads/vito");
+  git(work, ["push", "origin", "origin/other:refs/heads/vito"]);
   const base = run(work, "done-check");
   assert.equal(base.status, 0, base.stdout);
   assert.match(base.stdout, /merged into origin\/vito/);
@@ -198,7 +198,7 @@ test("no-change passes on a clean tree at the fork point and fails after a commi
   writeFileSync(join(work, "tmp", "nochange.proof"), `commit ${sha}\n`);
   assert.equal(run(work, "no-change").status, 0);
   writeFileSync(join(work, "c"), "3");
-  git(work, "add", "c");
-  git(work, "commit", "-m", "#7: x");
+  git(work, ["add", "c"]);
+  git(work, ["commit", "-m", "#7: x"]);
   assert.equal(run(work, "no-change").status, 1);
 });

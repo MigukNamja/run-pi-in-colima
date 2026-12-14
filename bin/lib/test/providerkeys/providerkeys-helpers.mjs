@@ -61,7 +61,7 @@ export function run(script, fixture, cmd, args) {
   }
 }
 
-export const parse = (fixture, ...args) => run(PK_SCRIPT, fixture, "pk_parse", args);
+export const parse = (fixture, scope = []) => run(PK_SCRIPT, fixture, "pk_parse", scope);
 export const translate = (fixture) => run(PK_SCRIPT, fixture, "pk_translate", []);
 export const mref = (fixture, model) => run(MREF_SCRIPT, fixture, "pk_model_ref", [model]);
 export const greenpt = (apiKey) => ({ providers: { greenpt: { baseUrl: "https://example.invalid", apiKey, models: [] } } });

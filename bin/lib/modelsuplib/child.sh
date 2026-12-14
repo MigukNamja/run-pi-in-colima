@@ -25,14 +25,20 @@ modelsup_child_escalate() {
     modelsup_sleep 1
     waited=$(( waited + 1 ))
   done
-  kill -KILL "$pid" 2>/dev/null || true
+  kill -KILL "$pid" 2>/dev/null \
+    || printf 'modelsup: child %s outlived the %ss grace and could not be killed\n' "$pid" "$MODESUP_KILL_GRACE_S" >&2
 }
 
 modelsup_child_stop() {
+  local waitrc=0
   [ -n "${MODESUP_CHILD_PID:-}" ] || return 0
-  kill -TERM "$MODESUP_CHILD_PID" 2>/dev/null || true
+  kill -TERM "$MODESUP_CHILD_PID" 2>/dev/null \
+    || printf 'modelsup: child %s did not take the stop signal\n' "$MODESUP_CHILD_PID" >&2
   modelsup_child_escalate "$MODESUP_CHILD_PID"
-  wait "$MODESUP_CHILD_PID" 2>/dev/null || true
+  wait "$MODESUP_CHILD_PID" 2>/dev/null || waitrc=$?
+  if kill -0 "$MODESUP_CHILD_PID" 2>/dev/null; then
+    printf 'modelsup: child %s is still running after the stop and the reap (wait rc %s)\n' "$MODESUP_CHILD_PID" "$waitrc" >&2
+  fi
 }
 
 modelsup_cap_output() {

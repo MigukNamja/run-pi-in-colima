@@ -74,7 +74,8 @@ export function verdictOf(root, logPath, entry) {
   return verdict.status ?? 1;
 }
 
-export async function runCommand(root, name, entry, index, logBase) {
+export async function runCommand(root, domain, logBase) {
+  const { name, entry, index } = domain;
   assert(
     typeof entry.command === "string" && entry.command !== "",
     `the manifest row for ${name} carries ${JSON.stringify(entry.command)}; bash -c with an empty command exits 0, so the domain would be reported as passing without running anything`,

@@ -94,7 +94,9 @@ kg_env_hygiene() {
   if [[ -f "$ENV_FILE" ]]; then
     info "$ENV_FILE already exists — leaving it untouched (write-once)."
   fi
-  chmod 600 "$ENV_FILE" 2>/dev/null || true
+  if ! chmod 600 "$ENV_FILE" 2>/dev/null; then
+    warn "$ENV_FILE could not be set to mode 600 — it may stay readable by other users; run: chmod 600 $ENV_FILE"
+  fi
   touch "$ENV_DIR/.gitignore"
   for entry in .env pi-sessions .image-build-hash .image-build-hash-afk .pi-state .pi-state-afk models.json advisor.json advisor.pick.json; do
     grep -qFx "$entry" "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' "$entry" >> "$ENV_DIR/.gitignore"
@@ -137,7 +139,7 @@ kg_gh_token_shape() {
 
 kg_gh_token_posture() {
   local f="$1" where="${2:-forwards.env in the credential-proxy store}" v shape
-  v="$(env_declared_value "$f" GH_TOKEN 2>/dev/null || true)"
+  v="$(env_declared_value "$f" GH_TOKEN 2>/dev/null)" || v=""
   [[ -n "$v" ]] || return 0
   shape="$(kg_gh_token_shape "$v")"
   case "$shape" in

@@ -18,10 +18,10 @@ function idleLoad() {
   return idleDir;
 }
 
-export function cleanEnv(extra = {}) {
+export function cleanEnv(extra = {}, ambient = process.env) {
   const env = {};
-  for (const [k, v] of Object.entries(process.env)) if (!k.startsWith("CEZAR_") && !k.startsWith("CEZ_")) env[k] = v;
-  assert(Object.entries(process.env).every(([k, v]) => env[k] === v || k.startsWith("CEZAR_") || k.startsWith("CEZ_")), `cleanEnv built the child environment out of process.env and lost or altered a variable that is neither CEZAR_ nor CEZ_ — the gate under test runs bash and npm through it, so a dropped PATH or HOME fails the suite somewhere far from here`);
+  for (const [k, v] of Object.entries(ambient)) if (!k.startsWith("CEZAR_") && !k.startsWith("CEZ_")) env[k] = v;
+  assert(Object.entries(ambient).every(([k, v]) => env[k] === v || k.startsWith("CEZAR_") || k.startsWith("CEZ_")), `cleanEnv built the child environment out of ${ambient === process.env ? "process.env" : "the ambient map"} and lost or altered a variable that is neither CEZAR_ nor CEZ_ — the gate under test runs bash and npm through it, so a dropped PATH or HOME fails the suite somewhere far from here`);
   slotDir ??= mkdtempSync(join(tmpdir(), "cezarenv-slots-"));
   const idle = idleLoad();
   const pinned = { CEZAR_SLOT_DIR: slotDir, CEZAR_PSI_FILE: join(idle, "psi"), CEZAR_LOADAVG_FILE: join(idle, "loadavg") };

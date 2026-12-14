@@ -30,8 +30,8 @@ test("#573: a hint that fails is a loud skip with the anchored install line, and
         ],
       }),
     );
-    g("add", "-A");
-    g("commit", "-q", "-m", "declare a broken dependency");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "declare a broken dependency"]);
     const lax = run(["--only", "deps"], { cwd: dir, script, env: { VERIFY_BASE: "main" } });
     assert.equal(lax.status, 0, `a failed hint must skip loudly, not fail a human's run:\n${lax.out}`);
     assert.match(lax.stdout, /the-hint-broke/, "the hint's own output is the evidence");
@@ -62,8 +62,8 @@ test("#573: a hint is bounded by VERIFY_DEPS_TIMEOUT_SECS — a wedged install i
         ],
       }),
     );
-    g("add", "-A");
-    g("commit", "-q", "-m", "declare a wedged dependency");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "declare a wedged dependency"]);
     const r = run(["--only", "deps"], { cwd: dir, script, env: { VERIFY_BASE: "main", VERIFY_DEPS_TIMEOUT_SECS: "1" } });
     assert.equal(r.status, 0, `a killed hint must skip loudly, got:\n${r.out}`);
     assert.match(r.stdout, /provisioning vendor\/tool\/node_modules — exceeded 1s — killed/);

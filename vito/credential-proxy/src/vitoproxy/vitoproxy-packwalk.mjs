@@ -155,9 +155,10 @@ function parentsOf(data) {
   return parents;
 }
 
-export async function descends(pack, oldId, newId, repo, isAncestor) {
+export async function descends(pack, change, repo, isAncestor) {
   assert(Buffer.isBuffer(pack), `descends walks ${typeof pack}, and ancestryVerdict hands it the pack body after the push head`);
   assert(typeof isAncestor === "function", `descends asks ${typeof isAncestor} about the parents outside the pack, and ancestryVerdict hands it the github compare behind the request's credential`);
+  const { old: oldId, new: newId } = change;
   const commits = parsePack(pack);
   const seen = new Set();
   const external = new Set();

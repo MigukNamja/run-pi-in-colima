@@ -16,23 +16,23 @@ export function startSuiteHeartbeat({ write, compose, composeQuiet, intervalSecs
   assert(typeof compose === "function", `startSuiteHeartbeat builds each line with compose as ${typeof compose}; the line is the only evidence a live run left while it is live, and a composer that is not a function throws on the first tick that has progress to report`);
   const everyMs = (intervalSecs ?? heartbeatSecs(process.env)) * 1000;
   assert(Number.isFinite(everyMs) && everyMs > 0, `the beat is every ${everyMs}ms, from intervalSecs ${JSON.stringify(intervalSecs)} and SUITE_HEARTBEAT_SECS ${JSON.stringify(process.env.SUITE_HEARTBEAT_SECS)}; setInterval scales a non-positive or non-finite period to nothing and the run goes quiet exactly when it most needs a line`);
-  const startedAt = Date.now();
+  const startedAt = performance.now();
   let pending = 0;
   let lastBytesAt = startedAt;
   const timer = setInterval(() => {
-    const elapsed = Math.round((Date.now() - startedAt) / 1000);
+    const elapsed = Math.round((performance.now() - startedAt) / 1000);
     if (pending > 0) {
       write(compose(elapsed, pending));
       pending = 0;
       return;
     }
-    if (composeQuiet) write(composeQuiet(elapsed, Math.round((Date.now() - lastBytesAt) / 1000)));
+    if (composeQuiet) write(composeQuiet(elapsed, Math.round((performance.now() - lastBytesAt) / 1000)));
   }, everyMs);
   timer.unref();
   return {
     observe: (bytes) => {
       pending += bytes;
-      lastBytesAt = Date.now();
+      lastBytesAt = performance.now();
     },
     stop: () => {
       clearInterval(timer);

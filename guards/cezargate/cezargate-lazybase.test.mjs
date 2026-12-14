@@ -13,8 +13,8 @@ printf 'not ok 2 - old\\n' > "$VERIFY_LOG.host-0.log"
 echo 'x'
 `;
 
-function git(root, ...args) {
-  const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root, encoding: "utf8" });
+function git(root, argv) {
+  const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...argv], { cwd: root, encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   return r.stdout.trim();
 }
@@ -33,10 +33,10 @@ function fixture(suiteGuard) {
       ".gitignore": "tmp/\nscratch/\ncoverage/\nseen-once\n",
     },
   });
-  git(root, "init", "-q");
-  git(root, "add", "-A");
-  git(root, "commit", "-qm", "fork");
-  writeFileSync(join(root, "tmp/fork.sha"), git(root, "rev-parse", "HEAD") + "\n");
+  git(root, ["init", "-q"]);
+  git(root, ["add", "-A"]);
+  git(root, ["commit", "-qm", "fork"]);
+  writeFileSync(join(root, "tmp/fork.sha"), git(root, ["rev-parse", "HEAD"]) + "\n");
   return root;
 }
 

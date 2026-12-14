@@ -62,12 +62,10 @@ function inScope(path, src, lines) {
 
 function judge(src, calls, bindings) {
   assert(Array.isArray(calls), `judge classifies ${typeof calls} assertions, which findAssertions returns for the lines the diff added`);
-  const out = [];
-  for (const call of calls) {
-    const cond = src.slice(call.from, call.to).trim();
-    const verdict = classifyCondition(cond, bindings);
-    out.push({ line: call.line, cond, verdict });
-  }
+  const out = calls.map((call) => {
+    const cond = src.substring(call.from, call.to).trim();
+    return { line: call.line, cond, verdict: classifyCondition(cond, bindings) };
+  });
   assert(out.length === calls.length, `judge produced ${out.length} verdicts for the ${calls.length} assertions it was given, and collect counts its share over exactly those`);
   return out;
 }

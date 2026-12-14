@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { json, run } from "./dependency-io.mjs";
+import { json, runProgram } from "./dependency-io.mjs";
 
 const MARKER = "dependency-check:";
 const SURFACE = JSON.parse(readFileSync(join(import.meta.dirname, "dependency-surface.json"), "utf8"));
@@ -21,7 +21,7 @@ export function standingTickets(opts, root, repo, env = process.env) {
   assert(repo.length > 0, `standingTickets searches ${JSON.stringify(repo)} for the marker, and a blank repository would list every issue in every repository gh can see`);
   assert(opts.gh.length > 0, `standingTickets lists with ${JSON.stringify(opts.gh)}, which the caller hands it as the gh binary it resolved; an empty one spawns nothing`);
   const query = `repo:${repo} type:issue "${MARKER}" in:body`;
-  const listing = run(opts, opts.gh, ["api", `search/issues?q=${encodeURIComponent(query)}`, "--paginate", "--slurp"], root, env);
+  const listing = runProgram(opts, { bin: opts.gh, args: ["api", `search/issues?q=${encodeURIComponent(query)}`, "--paginate", "--slurp"] }, root, env);
   const pages = json(listing);
   if (!pages.ok || !Array.isArray(pages.payload) || !pages.payload.every((p) => p && Array.isArray(p.items ?? p))) return null;
   const byName = new Map();
@@ -61,7 +61,7 @@ function write(tracker, args) {
   assert(Array.isArray(args) && args.every((a) => typeof a === "string" && a.length > 0), `write ran ${JSON.stringify(args)}, and a blank argument reaches gh as an empty flag instead of the value the caller meant`);
   assert(args.includes(tracker.repo), `write sends ${JSON.stringify(args)} to gh and every branch names the repository it writes in; a list without ${JSON.stringify(tracker.repo)} writes the ticket in whatever repository gh falls back to`);
   const { opts, root } = tracker;
-  const r = run(opts, opts.gh, args, root);
+  const r = runProgram(opts, { bin: opts.gh, args }, root);
   if (!r.ok) console.error(`dependency-check: the tracker write failed — ${r.why}`);
   return r.ok;
 }

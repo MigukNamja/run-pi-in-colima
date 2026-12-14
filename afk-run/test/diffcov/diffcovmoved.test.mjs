@@ -16,38 +16,38 @@ const { trailerProblem } = await import(join(SRC, "diffcovtrailers.mjs"));
 const helper = ["export function retryWithBackoff(attempt) {", "  const delay = attempt * 250;", "  if (delay > 5000) return null;", "  return delay;", "}"];
 const base = ["const a = 1;", ...helper, "const z = 2;"].join("\n");
 const rm = (from, to) => new Set(Array.from({ length: to - from + 1 }, (_, i) => from + i));
-const add = (...texts) => texts.map((t, i) => ({ line: i + 1, text: t }));
+const add = (texts) => texts.map((t, i) => ({ line: i + 1, text: t }));
 const count = (m) => [...m.values()].reduce((a, s) => a + s.size, 0);
 
 test("#875 a true move is exempt", () => {
   const src = makeSource(base, rm(2, 6));
-  assert.equal(count(exemptMoved({ addedByFile: new Map([["d.mjs", add(...helper)]]), sources: [src] })), 5);
+  assert.equal(count(exemptMoved({ addedByFile: new Map([["d.mjs", add(helper)]]), sources: [src] })), 5);
 });
 
 test("#875 a copy that removes nothing is scored", () => {
   const src = makeSource(base, new Set());
-  assert.equal(count(exemptMoved({ addedByFile: new Map([["d.mjs", add(...helper)]]), sources: [src] })), 0);
+  assert.equal(count(exemptMoved({ addedByFile: new Map([["d.mjs", add(helper)]]), sources: [src] })), 0);
 });
 
 test("#875 a boilerplate run under the alphanumeric floor is scored", () => {
   const src = makeSource(["x", "}", "} catch {", "return null;", "}"].join("\n"), rm(1, 5));
-  assert.equal(count(exemptMoved({ addedByFile: new Map([["d.mjs", add("}", "} catch {", "return null;", "}")]]), sources: [src] })), 0);
+  assert.equal(count(exemptMoved({ addedByFile: new Map([["d.mjs", add(["}", "} catch {", "return null;", "}"])]]), sources: [src] })), 0);
 });
 
 test("#875 a moved-then-edited line is scored", () => {
   const edited = [...helper];
   edited[2] = "  if (delay > 9999) return null;";
-  const ex = exemptMoved({ addedByFile: new Map([["d.mjs", add(...edited)]]), sources: [makeSource(base, rm(2, 6))] });
+  const ex = exemptMoved({ addedByFile: new Map([["d.mjs", add(edited)]]), sources: [makeSource(base, rm(2, 6))] });
   assert.equal(ex.get("d.mjs")?.has(3) ?? false, false);
 });
 
 test("#875 a source that never held the lines exempts nothing", () => {
   const wrong = makeSource("other();\nstuff();\nmore();\nthings();\nhere();", rm(1, 5));
-  assert.equal(count(exemptMoved({ addedByFile: new Map([["d.mjs", add(...helper)]]), sources: [wrong] })), 0);
+  assert.equal(count(exemptMoved({ addedByFile: new Map([["d.mjs", add(helper)]]), sources: [wrong] })), 0);
 });
 
 test("#875 a helper duplicated across destinations is credited once", () => {
-  const ex = exemptMoved({ addedByFile: new Map([["a.mjs", add(...helper)], ["b.mjs", add(...helper)]]), sources: [makeSource(base, rm(2, 6))] });
+  const ex = exemptMoved({ addedByFile: new Map([["a.mjs", add(helper)], ["b.mjs", add(helper)]]), sources: [makeSource(base, rm(2, 6))] });
   assert.equal(count(ex), 5);
 });
 

@@ -55,10 +55,10 @@ export function recentCounts(text, now = new Date()) {
   return [...counts].filter(([, r]) => r.count >= THRESHOLD).map(([test, r]) => ({ test, ...r })).sort((a, b) => a.test.localeCompare(b.test));
 }
 
-function gh(opts, root, ...args) {
+function gh(opts, root, words) {
   assert(typeof opts.gh === "string" && opts.gh.length > 0, `gh runs ${JSON.stringify(opts.gh)}, and parseLedgerArgs defaults it to "gh", so a blank binary spawns nothing`);
-  assert(Array.isArray(args) && args.every((a) => typeof a === "string" && a.length > 0), `gh ran ${JSON.stringify(args)}, and a blank argument reaches gh as an empty flag rather than the value the caller meant`);
-  const r = spawnSync(opts.gh, args, { cwd: root, encoding: "utf8" });
+  assert(Array.isArray(words) && words.every((a) => typeof a === "string" && a.length > 0), `gh ran ${JSON.stringify(words)}, and a blank argument reaches gh as an empty flag rather than the value the caller meant`);
+  const r = spawnSync(opts.gh, words, { cwd: root, encoding: "utf8" });
   return r.status === 0 ? { ok: true, out: r.stdout } : { ok: false, out: r.stderr };
 }
 
@@ -66,7 +66,7 @@ function openTicket(opts, root, repo, test) {
   assert(typeof test === "string" && test.length > 0, `openTicket searches the body for the marker naming ${JSON.stringify(test)}, and a blank test would match every ticket this marker is on`);
   assert(typeof repo === "string" && repo.length > 0, `openTicket searches ${JSON.stringify(repo)} for the open ticket, and main refuses to run without one, so a blank repo would search whatever repository gh defaults to`);
   const query = `repo:${repo} type:issue state:open "${MARKER} ${test}" in:body`;
-  const found = gh(opts, root, "api", `search/issues?q=${encodeURIComponent(query)}`, "--paginate", "--slurp");
+  const found = gh(opts, root, ["api", `search/issues?q=${encodeURIComponent(query)}`, "--paginate", "--slurp"]);
   if (!found.ok) return { broken: true };
   let pages;
   try { pages = JSON.parse(found.out); } catch { return { broken: true }; }
@@ -102,8 +102,8 @@ function report(opts, root, repo, row) {
   const verb = found.number ? `comment on #${found.number}` : "file a ticket";
   if (opts.dryRun) { console.log(`flaky-ledger: would ${verb} for ${row.test} (${row.count} entries)`); return true; }
   const done = found.number
-    ? gh(opts, root, "issue", "comment", found.number, "-R", repo, "--body", summary(row))
-    : gh(opts, root, "issue", "create", "-R", repo, "--title", `A test keeps flaking: ${row.test}`, "--label", "needs-triage", "--body", bodyOf(row));
+    ? gh(opts, root, ["issue", "comment", found.number, "-R", repo, "--body", summary(row)])
+    : gh(opts, root, ["issue", "create", "-R", repo, "--title", `A test keeps flaking: ${row.test}`, "--label", "needs-triage", "--body", bodyOf(row)]);
   if (!done.ok) { console.error(`flaky-ledger: ${row.test}: ${verb} failed — ${done.out.trim()}`); return false; }
   console.log(`flaky-ledger: ${verb} for ${row.test} (${row.count} entries)`);
   return true;

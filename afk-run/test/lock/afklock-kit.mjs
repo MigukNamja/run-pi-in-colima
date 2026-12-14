@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { renderedEntryPath } from "../../../harness/lib/renderedentry.mjs";
@@ -9,7 +9,6 @@ export const MOD = resolve(import.meta.dirname, "..", "..", "src", "afklock.mjs"
 export const MAIN = renderedEntryPath("main.mts");
 export const SYNC = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afksync.sh");
 
-export const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 export const wait4 = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
 
 export function lockFixture() {
@@ -27,6 +26,15 @@ export function lockFixture() {
 
 export function lockPath(dir) {
   return join(dir, ".sandcastle", "afk.lock");
+}
+
+export const CLOCK_MS = 1_700_000_000_000;
+export const CLOCK = new Date(CLOCK_MS);
+export const AFTER_MS = CLOCK_MS + 60_000;
+
+export function agedLock(dir, atMs) {
+  const when = new Date(atMs);
+  utimesSync(lockPath(dir), when, when);
 }
 
 export function until(fn, tries = 40) {

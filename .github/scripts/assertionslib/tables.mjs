@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { isAbsolute, resolve } from "node:path";
 import { normText, sha256Hex } from "./lexcore.mjs";
 import { maskJs } from "./mask.mjs";
 import { hasAssertionToken, helperAsserts, helperCallsIn, resolveDeclaration } from "./helpers.mjs";
@@ -8,10 +9,19 @@ import { hasAssertionToken, helperAsserts, helperCallsIn, resolveDeclaration } f
 export const VETTED_PATH = ".github/scripts/assertions-vetted.json";
 export const ALLOWLIST_PATH = ".github/scripts/assertions-allowlist.json";
 
-export function loadTable(path) {
+function tableFile(root, path) {
+  assert(typeof root === "string" && root !== "", `loadTable reads the ${path} table under ${JSON.stringify(root)}, and an empty root reads it out of the directory this process happens to sit in, which may be another checkout`);
+  assert(typeof path === "string" && path !== "", `loadTable reads ${JSON.stringify(path)}, and an empty path is the root itself, not an empty table`);
+  const file = resolve(root, path);
+  assert(file === `${root}/${path}` && !isAbsolute(path), `loadTable reads the ${path} table out of the tree it judges at ${root}, and ${file} is not inside it — an absolute or ../ path would make the assertion floor judge a table this tree never declared`);
+  assert(typeof file === "string" && file !== "", `tableFile resolved ${path} against ${root} into ${JSON.stringify(file)}, and an empty path would be read as the root directory`);
+  return file;
+}
+
+export function loadTable(root, path) {
   let raw;
   try {
-    raw = readFileSync(path, "utf8");
+    raw = readFileSync(tableFile(root, path), "utf8");
   } catch (e) {
     throw new Error(`cannot read ${path}: ${e.message}`);
   }
@@ -66,7 +76,8 @@ function vettedVerifies(entry) {
   return { ok: false, why: `vetted helper ${entry.name}: no assertion token in its body in ${entry.file} — re-vet the entry in ${VETTED_PATH} or fix the helper` };
 }
 
-export function classifyBlock(block, fileText, masked, vetted, allowlist) {
+export function classifyBlock(block, source, vetted, allowlist) {
+  const { fileText, masked } = source;
   assert(block.startIdx <= block.endIdx, `the block spans [${block.startIdx}..${block.endIdx}), which runs backwards; masked.slice reads an empty span from a reversed range, and an empty span carries no assertion token — a refusal the author did not earn`);
   assert(block.endIdx <= masked.length, `the block ends at ${block.endIdx} of a ${masked.length}-character mask; slice truncates a range past the end, so a block that runs off the mask is judged on a shorter span than the one the diff touched`);
   const span = masked.slice(block.startIdx, block.endIdx);

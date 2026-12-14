@@ -69,7 +69,7 @@ function resumePlan(ctx, session, reason) {
   return { containerId, paths, resume };
 }
 
-async function sendResumeReport(ctx, session, plan, genAtClaim, reason) {
+async function sendResumeReport(ctx, { session, plan, genAtClaim, reason }) {
   const seq = ctx.nextSeq();
   assert(Number.isInteger(seq), `sendResumeReport stamps the frame with ${seq}, and the upstream latches on the sequence the counter advanced`);
   assert(Array.isArray(plan.resume.argv), `sendResumeReport ships ${typeof plan.resume.argv}, and buildResumeArgv only returns an argv the resume validator admits`);
@@ -111,7 +111,7 @@ export async function reportSessionMeta(ctx, reason) {
     const genAtClaim = ctx.pauseGen;
     const plan = resumePlan(ctx, session, reason);
     if (!plan) return;
-    await sendResumeReport(ctx, session, plan, genAtClaim, reason);
+    await sendResumeReport(ctx, { session, plan, genAtClaim, reason });
   } finally {
     ctx.metaInFlight = false;
   }
@@ -127,7 +127,8 @@ function sessionPoll(ctx) {
       ctx.log(`RESUME session observed: ${newest} (host ${ctx.sessionsDir})`);
     }
     void reportSessionMeta(ctx, "session-poll");
-  } catch {
+  } catch (err) {
+    ctx.log(`RESUME session poll failed: ${err?.message ?? String(err)} — the next poll reads the session directory again`);
   }
 }
 

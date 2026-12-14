@@ -5,7 +5,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { acquireLock } from "../../src/afklock.mjs";
-import { GUARD_CHILD_PREAMBLE, sleep, lockFixture, lockPath, until, awaitExit, guardChild } from "./afklock-kit.mjs";
+import { GUARD_CHILD_PREAMBLE, lockFixture, lockPath, until, awaitExit, guardChild } from "./afklock-kit.mjs";
 
 test("startupGuard: clean repo — preflight passes, lock acquired, held while the guard's caller runs, released on exit", async () => {
   const h = lockFixture();

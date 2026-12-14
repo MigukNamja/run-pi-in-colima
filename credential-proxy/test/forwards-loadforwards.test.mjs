@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { loadForwards } from "../src/forwards.mjs";
 import { ProxyConfigError } from "../src/proxylifecycle/proxylifecycle.mjs";
 import { FORWARDABLE_NAMES } from "../src/forwards.mjs";
-import { captureStderr, disposeStore, storeFixture } from "./forwards-fixture.mjs";
+import { disposeStore, storeFixture } from "./forwards-fixture.mjs";
+import { captureStderr } from "./stderrcapture-fixture.mjs";
 
 test("loadForwards: no forwards.env means nothing is forwarded", () => {
   const dir = storeFixture();

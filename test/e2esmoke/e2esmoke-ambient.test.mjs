@@ -6,22 +6,33 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ROOT, smoke } from "../../harness/lib/e2esmokepaths.mjs";
 
-test("the #334 ambient-net probe runs the REAL baked pi-work with a stubbed pi binary, requires a positive control, and asserts the provider sentinel absent", () => {
+test("the #334 ambient-net probe keeps its workspace under the user home and guards daemon visibility before the first bind mount", () => {
   const s = smoke();
   assert.match(s, /mktemp -d "\$\{RPI_E2E_WORK_DIR:-\$HOME\}\/e2e-smoke\.XXXXXX"/, "the smoke's temp tree lives under the user home \u2014 colima bind-mounts only its configured paths (default: the home dir), so a macOS TMPDIR fixture would present an EMPTY workspace to the daemon and the first bind-mounted run would fail with pi-work's no-.env error");
   assert.match(s, /\[\[ -f "\$FIXTURE\/.sandcastle\/.env" \]\] \|\| fail "#334 ambient-net probe: the fixture lost \.sandcastle\/\.env before the probe/, "a host-side pre-check confirms the fixture still has .env before the guard runs \u2014 so a guard failure is unambiguously a daemon-sharing problem, never misreported when the fixture itself regressed");
   assert.match(s, /docker run --rm --entrypoint sh --user "\$UID_GID" -v "\$FIXTURE:\/home\/agent\/workspace" "\$IMG_TUI_334" -c 'test -f \/home\/agent\/workspace\/.sandcastle\/.env'/, "the first bind-mounted run is preceded by a daemon-visibility guard \u2014 an invisible fixture path must fail with the RPI_E2E_WORK_DIR remedy, not pi-work's generic no-.env error");
   assert.match(s, /RPI_E2E_WORK_DIR=\$RPI_E2E_WORK_DIR is not an existing, writable directory/, "a bad RPI_E2E_WORK_DIR override fails fast with the named remedy \u2014 raw mktemp output must not surface as a confusing code bug");
   assert.match(s, /"\$WORK" == \*\/e2e-smoke\.\* \]\]; then/, "the cleanup rm -rf fires only on the smoke's own path shape \u2014 with WORK now under the user home, a future edit that leaves WORK unset or repointed must never turn the trap into a home-directory deletion");
+});
+
+test("the #334 ambient-net probe runs the REAL baked pi-work with a stubbed pi binary, mounted against the fixture", () => {
+  const s = smoke();
   assert.match(s, /--entrypoint \/usr\/local\/bin\/pi-work/, "the probe exercises the image-baked pi-work, not a re-rendered copy");
   assert.match(s, /-e TMUX=probe/, "TMUX set takes pi-work's exec-pi shortcut — the stubbed binary answers instead of a TUI");
   assert.match(s, /-e PATH=\/tmp\/fakebin:/, "the stub shadows pi via PATH, never by overwriting the baked binary");
   assert.match(s, /-e GREENPT_API_KEY=ambient-sentinel -e AMBIENTPROBE_SENTINEL=here/, "ambient exports seed both the vector and its positive control");
   assert.match(s, /-v "\$FIXTURE:\/home\/agent\/workspace"/, "the fixture mounts as the workspace — the post-migrate proxy-shaped models.json drives the conditional unset");
   assert.match(s, /-v "\$WORK\/probe\.env:\/home\/agent\/workspace\/\.sandcastle\/.env:ro"/, "the probe .env overlays the real one — the refusal-probe-restored file is never mutated");
+});
+
+test("the #334 ambient-net probe requires its positive control before asserting the provider sentinel absent", () => {
+  const s = smoke();
   assert.match(s, /grep -q '\^AMBIENTPROBE_SENTINEL=here\$' "\$WORK\/ambient\.out"/, "the control must be present first — without it the probe is vacuous");
   assert.match(s, /if grep -q 'ambient-sentinel' "\$WORK\/ambient\.out"; then/, "the provider sentinel's absence is asserted as a negation, after the control passes");
   assert.match(s, /resolveEnv approximation/, "the posture is stated in the run log: the probe hand-builds the runner's -e injection because resolveEnv is unexported");
+});
+
+test("the rendered Dockerfile bakes the four-state provider-key unset against the actual key names", () => {
   const dir = mkdtempSync(join(tmpdir(), "ambient-unset-"));
   try {
     const RENDER = resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "render.sh");

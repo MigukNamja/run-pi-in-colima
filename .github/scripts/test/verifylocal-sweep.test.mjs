@@ -14,7 +14,7 @@ test("verify-local removes its own stale scratch files and keeps fresh ones", ()
     const fresh = join(tmp, "verify-local-NEW.log");
     const foreign = join(tmp, "other-OLD");
     for (const p of [stale, fresh, foreign]) writeFileSync(p, "x");
-    const old = new Date(Date.now() - 120 * 60 * 1000);
+    const old = new Date(0);
     utimesSync(stale, old, old);
     utimesSync(foreign, old, old);
     spawnSync("bash", [SCRIPT, "--only", "soft"], { env: { ...process.env, TMPDIR: tmp }, encoding: "utf8" });

@@ -79,19 +79,19 @@ exit 1
   return { path: dir, env: { PATH: `${dir}:${process.env.PATH}` } };
 }
 
-function git(...args) {
-  const r = spawnSync("git", args, { cwd: repo, encoding: "utf8" });
+function git(words) {
+  const r = spawnSync("git", words, { cwd: repo, encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
 }
 
 function freshRepo() {
   if (repo) rmSync(repo, { recursive: true, force: true });
   repo = mkdtempSync(join(tmpdir(), "onedit-"));
-  git("init", "-q");
+  git(["init", "-q"]);
   writeFileSync(join(repo, "seed.mjs"), "export const seed = 1;\n");
   mkdirSync(join(repo, "tmp"));
-  git("add", ".");
-  git("-c", "user.email=a@b", "-c", "user.name=n", "commit", "-qm", "seed");
+  git(["add", "."]);
+  git(["-c", "user.email=a@b", "-c", "user.name=n", "commit", "-qm", "seed"]);
 }
 
 before(freshRepo);

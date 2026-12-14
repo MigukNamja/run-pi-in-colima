@@ -45,23 +45,38 @@ test("committed bin/tui.sh stays byte-identical to the RENDERED installer templa
   assert.equal(r.status, 0, `live launcher and rendered template diverged:\n${r.stdout}`);
 });
 
-test("template + committed launcher: the no-arg shared preflight gates via the module — the store owns the names (#357), naive grep gone", () => {
+function pinned() {
+  return [["template", templateBody()], ["committed tui.sh", readFileSync(TUI_SH, "utf8")], ["launcherlib.sh", readFileSync(LAUNCHERLIB, "utf8")]];
+}
+
+test("template + committed launcher: both call the no-arg shared preflight, and the retired tailnet credential is named nowhere (#357, #1332)", () => {
   const body = templateBody();
   const live = readFileSync(TUI_SH, "utf8");
-  const lib = readFileSync(LAUNCHERLIB, "utf8");
   assert.match(body, /^launcher_preflight$/m, "the template must call the shared preflight with no arguments (the store derives the names, #357)");
   assert.ok(!/__PROVIDER_KEY_NAMES__/.test(body), "the template must not receive a key-name render arg (#357)");
   assert.ok(!body.includes("launcher_preflight GREENPT_API_KEY"), "the template must not hardcode the credential-name list");
-  assert.match(lib, /env_assert_key_agreement "\$MODELS"/, "the shared preflight calls the module-owned agreement check (#126)");
   assert.match(live, /^launcher_preflight$/m, "the committed launcher must call the no-arg shared preflight");
   assert.ok(!body.includes("TAILSCALE_AUTHKEY"), "the template must not name the retired Tailscale credential — the sandbox no longer joins the tailnet (#1332)");
   assert.ok(!live.includes("TAILSCALE_AUTHKEY"), "the committed launcher must not name the retired Tailscale credential (#1332)");
+});
+
+test("the shared preflight gates via the module — the store owns the names (#357, #126)", () => {
+  const lib = readFileSync(LAUNCHERLIB, "utf8");
+  assert.match(lib, /env_assert_key_agreement "\$MODELS"/, "the shared preflight calls the module-owned agreement check (#126)");
   assert.match(lib, /source bin\/lib\/envcheck\.sh/, "the shared preflight must source the gate module");
   assert.match(lib, /env_check_permissions "\$ENVF"/, "the shared preflight must gate permissions via the module (#126)");
   assert.match(lib, /env_require_forward "\$FWD" GH_TOKEN/, "the shared preflight keeps GH_TOKEN's separate byte-identical refusal, store-shaped (#357)");
-  for (const [name, src] of [["template", body], ["committed tui.sh", live], ["launcherlib.sh", lib]]) {
+});
+
+test("no adapter keeps the die-on-first key loop or the naive grep (#126, #357)", () => {
+  for (const [name, src] of pinned()) {
     assert.ok(!src.includes("for k in"), `${name} must not keep the die-on-first key loop (#126: collect-all + separate GH_TOKEN)`);
     assert.ok(!src.includes("grep -q '^GREENPT_API_KEY"), `${name} must not carry the naive grep`);
+  }
+});
+
+test("no adapter carries the old warn-only block or the deleted .env provider gate (#357)", () => {
+  for (const [name, src] of pinned()) {
     assert.ok(!src.includes("has no key"), `${name} must not carry the old warn-only block`);
     assert.ok(!src.includes("env_require_provider_keys"), `${name} must not carry the deleted .env provider gate (#357)`);
   }

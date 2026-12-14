@@ -34,7 +34,7 @@ const dockerfileEntryFiles = () => {
   return line.split(/\s+/).slice(1, -1).map((p) => p.split("/").pop());
 };
 
-test("a pinned clean tree builds with the pinned args and removes the context", () => {
+test("a pinned clean tree builds a context that carries every file the Dockerfile copies", () => {
   const f = fakes();
   let ctxSeen;
   const docker = (a) => {
@@ -48,6 +48,14 @@ test("a pinned clean tree builds with the pinned args and removes the context", 
     assert.ok(existsSync(join(ctxSeen, "image", "lib", "release.sh")));
     f.docker(a);
   };
+  buildImage({ tree: "/t", sha: SHA, docker, git: f.git, run: f.run, makeDir: f.makeDir, pins: PINS });
+  assert.equal(f.calls.docker.length, 1);
+});
+
+test("a pinned clean tree builds with the pinned sha and removes the context", () => {
+  const f = fakes();
+  let ctxSeen;
+  const docker = (a) => { ctxSeen = a.at(-1); f.docker(a); };
   const r = buildImage({ tree: "/t", sha: SHA, docker, git: f.git, run: f.run, makeDir: f.makeDir, pins: PINS });
   assert.equal(f.calls.docker.length, 1);
   assert.ok(f.calls.docker[0].includes(`CEZAR_SHA=${SHA}`));

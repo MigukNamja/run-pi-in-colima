@@ -23,7 +23,7 @@ true
 '
 
 scan_out="$(printf '%s\n' "$SCAN" | docker exec -i "$CONTAINER" bash -s -- "${PROBE_PROC:-/proc}" "${PROBE_ROOT:-/}")"
-leaks="$(printf '%s\n' "$scan_out" | grep '^leak ' || true)"
+leaks="$(printf '%s\n' "$scan_out" | awk '/^leak /')"
 if [ -z "$leaks" ]; then pass "no GH_TOKEN, GH_ENTERPRISE_TOKEN, OBSIDIAN_API_KEY or TAILSCALE_AUTHKEY in any environment, command line or file"; else fail "banned credential names found:"; printf '%s\n' "$leaks"; fi
 if printf '%s\n' "$scan_out" | grep -q '^broker-present$'; then pass "HERDR_BROKER_TOKEN is present"; else fail "HERDR_BROKER_TOKEN is absent from every process"; fi
 

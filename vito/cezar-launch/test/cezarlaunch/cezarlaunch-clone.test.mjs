@@ -9,7 +9,7 @@ function rig({ wip = "", origin = "" } = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "clone-home-"));
   const gitCalls = [];
   const dockerCalls = [];
-  const git = (args, opts) => { gitCalls.push({ args, cwd: opts.cwd }); return args[0] === "status" ? (wip ? " M file\n" : "") : args[0] === "stash" ? wip : args[0] === "symbolic-ref" ? "main\n" : args[0] === "remote" ? (origin ? `${origin}\n` : (() => { throw new Error("No such remote"); })()) : ""; };
+  const git = (args, opts) => { gitCalls.push({ args, cwd: opts.cwd }); return args[0] === "status" ? (wip ? " M file\n" : "") : args[0] === "stash" ? wip : args[0] === "symbolic-ref" ? "main\n" : args[0] === "remote" ? (origin ? `${origin}\n` : (() => { throw Object.assign(new Error("fatal: No such remote 'origin'"), { status: 2 }); })()) : ""; };
   const docker = (args) => {
     dockerCalls.push(args);
     const work = args[args.indexOf(args.find((a) => a.endsWith(":/work:rw")))].split(":")[0];
@@ -78,9 +78,14 @@ test("re-running does not touch work already in the clone", () => {
 
 test("the bundle dir is removed even when the seed fails", () => {
   const r = rig();
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "clone-tmp-"));
-  assert.throws(() => ensureClone({ ...r, tmp, tag: "t", fs, docker: () => { throw new Error("boom"); } }), /boom/);
-  assert.deepEqual(fs.readdirSync(tmp), []);
+  const tmp = path.join(r.home, "bundle-tmp");
+  fs.mkdirSync(tmp);
+  try {
+    assert.throws(() => ensureClone({ ...r, tmp, tag: "t", fs, docker: () => { throw new Error("boom"); } }), /boom/);
+    assert.deepEqual(fs.readdirSync(tmp), []);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });
 
 test("a seed that fails after the clone leaves no clone behind, so the next start seeds again", () => {

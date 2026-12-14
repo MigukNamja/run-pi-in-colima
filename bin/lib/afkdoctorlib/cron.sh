@@ -1,6 +1,8 @@
 afkdoctor_crontab_lines() {
   command -v crontab >/dev/null 2>&1 || return 0
-  crontab -l 2>/dev/null || true
+  local rc=0
+  crontab -l 2>/dev/null || rc=$?
+  [[ $rc -eq 0 || $rc -eq 1 ]] || return "$rc"
   return 0
 }
 

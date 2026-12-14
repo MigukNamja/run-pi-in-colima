@@ -119,39 +119,38 @@ test("the two builders compose the seam, not a private copy", () => {
   assert.doesNotMatch(domains, /--test-timeout=\$\{/);
 });
 
-test("a stalled dial fails at its own line inside the runner's deadline", () => {
+function stalledFixtureDir() {
   const dir = mkdtempSync(join(tmpdir(), "suiteguard-"));
-  try {
-    const git = (args) => {
-      const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: dir, encoding: "utf8" });
-      assert.equal(r.status, 0, `git ${args.join(" ")} in fixture: ${r.stderr}`);
-    };
-    mkdirSync(join(dir, "test"), { recursive: true });
-    writeFileSync(join(dir, "app.mjs"), "export const app = true;\n");
-    writeFileSync(join(dir, "domains.json"), JSON.stringify({
-      domains: [
-        {
-          name: "app",
-          purpose: "fixture domain whose suite stalls on a blackholed loopback dial",
-          paths: ["app.mjs", "test/"],
-          suite: [{ command: 'node --test "test/*.test.mjs"', tap: true, bite: false }],
-          requires: [],
-        },
-      ],
-      globalTriggers: [".github"],
-      contractSuites: [{ path: "test/pin.test.mjs", because: "a fixture contract pin that must always run" }],
-    }, null, 2));
-    writeFileSync(join(dir, "test", "pin.test.mjs"), `
+  const git = (args) => {
+    const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: dir, encoding: "utf8" });
+    assert.equal(r.status, 0, `git ${args.join(" ")} in fixture: ${r.stderr}`);
+  };
+  mkdirSync(join(dir, "test"), { recursive: true });
+  writeFileSync(join(dir, "app.mjs"), "export const app = true;\n");
+  writeFileSync(join(dir, "domains.json"), JSON.stringify({
+    domains: [
+      {
+        name: "app",
+        purpose: "fixture domain whose suite stalls on a blackholed loopback dial",
+        paths: ["app.mjs", "test/"],
+        suite: [{ command: 'node --test "test/*.test.mjs"', tap: true, bite: false }],
+        requires: [],
+      },
+    ],
+    globalTriggers: [".github"],
+    contractSuites: [{ path: "test/pin.test.mjs", because: "a fixture contract pin that must always run" }],
+  }, null, 2));
+  writeFileSync(join(dir, "test", "pin.test.mjs"), `
 import { test } from "node:test";
 import assert from "node:assert/strict";
 test("pin", () => {
   assert.match(process.env.NODE_OPTIONS ?? "", /netguard\.cjs/, "the executor must deliver the egress preload");
 });
 `);
-    git(["init", "-q", "-b", "main"]);
-    git(["add", "-A"]);
-    git(["commit", "-q", "-m", "base"]);
-    writeFileSync(join(dir, "test", "stall.test.mjs"), `
+  git(["init", "-q", "-b", "main"]);
+  git(["add", "-A"]);
+  git(["commit", "-q", "-m", "base"]);
+  writeFileSync(join(dir, "test", "stall.test.mjs"), `
 import { test } from "node:test";
 import net from "node:net";
 test("a stalled call must fail at the line that made it", async () => {
@@ -167,21 +166,38 @@ test("a stalled call must fail at the line that made it", async () => {
   });
 });
 `);
-    const logBase = join(dir, "runlog");
-    const started = Date.now();
-    const r = spawnSync(
-      process.execPath,
-      [join(ROOT, ".github", "scripts", "domains.mjs"), "run", "--base", "main", "--log", logBase],
-      { cwd: dir, encoding: "utf8", timeout: spawnBackstopMs(), env: { ...process.env, SUITE_TEST_TIMEOUT_MS: "3000" } },
-    );
-    const elapsedMs = Date.now() - started;
-    assert.ok(
-      elapsedMs < 20000,
-      `the runner must fail within the deadline, took ${elapsedMs}ms (exit ${r.status}, signal ${r.signal}):\n${r.stdout}\n${r.stderr}`,
-    );
+  return dir;
+}
+
+function runStalled(dir) {
+  const logBase = join(dir, "runlog");
+  const r = spawnSync(
+    process.execPath,
+    [join(ROOT, ".github", "scripts", "domains.mjs"), "run", "--base", "main", "--log", logBase],
+    { cwd: dir, encoding: "utf8", timeout: spawnBackstopMs(), env: { ...process.env, SUITE_TEST_TIMEOUT_MS: "3000" } },
+  );
+  return { logBase, r };
+}
+
+test("a stalled dial fails the run at the deadline the runner itself reports", () => {
+  const dir = stalledFixtureDir();
+  try {
+    const { r } = runStalled(dir);
     assert.equal(r.status, 1, `the stalled suite must fail the run (exit ${r.status}): ${r.stdout}\n${r.stderr}`);
     assert.match(r.stdout, /FAIL app/, `the app domain must be named as failed:\n${r.stdout}`);
     assert.match(r.stdout, /contract group: PASS/);
+    const reported = r.stdout.match(/duration app — (\d+)s/);
+    assert.ok(reported, `the runner must report the app domain's own duration, so the deadline it enforced is the figure checked:\n${r.stdout}`);
+    assert.ok(Number(reported[1]) < 20, `the runner must fail within the deadline, it reported ${reported[1]}s (exit ${r.status}, signal ${r.signal}):\n${r.stdout}\n${r.stderr}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the stalled entry is the red line at its own file, beside a pin that stays green", () => {
+  const dir = stalledFixtureDir();
+  try {
+    const { logBase } = runStalled(dir);
     const rendered = readFileSync(logBase, "utf8");
     assert.match(rendered, /# app: node --test --test-timeout=3000 "test\/\*\.test\.mjs"/, `the rendered command must carry the deadline:\n${rendered}`);
     const entryLog = readFileSync(`${logBase}.app-0.log`, "utf8");

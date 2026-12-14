@@ -13,17 +13,17 @@ import { cleanup, freshAgentDir, stripSkip } from "./advisortool-helpers.mjs";
 import { callTool, registered } from "./advisortool-drivers.mjs";
 import { streamRegistry, toolContext } from "./advisortool-registries.mjs";
 
-const usageOf = (input, output, cacheRead, cacheWrite, total) => ({
-	input,
-	output,
-	cacheRead,
-	cacheWrite,
-	totalTokens: total,
+const usageOf = (counts) => ({
+	input: counts.input,
+	output: counts.output,
+	cacheRead: counts.cacheRead,
+	cacheWrite: counts.cacheWrite,
+	totalTokens: counts.total,
 	cost: { input: 0.001, output: 0.002, cacheRead: 0.003, cacheWrite: 0.004, total: 0.01 },
 });
 
-const PRIMARY_USAGE = usageOf(120, 340, 500, 20, 980);
-const FALLBACK_USAGE = usageOf(80, 90, 10, 0, 180);
+const PRIMARY_USAGE = usageOf({ input: 120, output: 340, cacheRead: 500, cacheWrite: 20, total: 980 });
+const FALLBACK_USAGE = usageOf({ input: 80, output: 90, cacheRead: 10, cacheWrite: 0, total: 180 });
 
 test("#1386 a consultation records the advisor's usage against the model that served it", { skip: stripSkip }, async () => {
 	freshAgentDir({ advisor: "greenpt/deepseek-v4.1-flash-1017", advisorOutcomeLogging: true });

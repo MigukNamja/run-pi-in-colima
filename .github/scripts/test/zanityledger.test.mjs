@@ -15,7 +15,7 @@ const SRC = "def f():\n    raise ValueError('x')\n";
 const REMOVED = [ENTRY];
 const SRC_WITHOUT_UNIT = "def g():\n    pass\n";
 
-const git = (cwd, ...a) => spawnSync("git", a, { cwd, encoding: "utf8" });
+const git = (cwd, words) => spawnSync("git", words, { cwd, encoding: "utf8" });
 
 function fakeZanity(dir, { status = 0, findings = [] } = {}) {
   const bin = join(dir, "fakezanity.mjs");
@@ -26,16 +26,16 @@ function fakeZanity(dir, { status = 0, findings = [] } = {}) {
 
 function makeRepo(ledgerBase, ledgerHead, { urls = "", files = {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "zledger-"));
-  git(dir, "init", "-q");
-  git(dir, "config", "user.email", "t@t");
-  git(dir, "config", "user.name", "t");
+  git(dir, ["init", "-q"]);
+  git(dir, ["config", "user.email", "t@t"]);
+  git(dir, ["config", "user.name", "t"]);
   writeFileSync(join(dir, "a.py"), SRC);
   for (const [name, body] of Object.entries(files)) writeFileSync(join(dir, name), body);
   writeFileSync(join(dir, "zanity.toml"), urls);
   if (ledgerBase) writeFileSync(join(dir, ".zanity-confirmed.json"), JSON.stringify(ledgerBase));
-  git(dir, "add", "-A");
-  git(dir, "commit", "-qm", "base");
-  const base = git(dir, "rev-parse", "HEAD").stdout.trim();
+  git(dir, ["add", "-A"]);
+  git(dir, ["commit", "-qm", "base"]);
+  const base = git(dir, ["rev-parse", "HEAD"]).stdout.trim();
   if (ledgerHead) writeFileSync(join(dir, ".zanity-confirmed.json"), JSON.stringify(ledgerHead));
   else if (ledgerBase) rmSync(join(dir, ".zanity-confirmed.json"));
   return { dir, base };
@@ -57,10 +57,11 @@ const deadUrls = '[infer]\nurl = "http://127.0.0.1:1"\n[semantic]\nurl = "http:/
 async function withServer(fn) {
   const srv = createServer((q, s) => s.end("ok"));
   await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
-  const url = `http://127.0.0.1:${srv.address().port}`;
-  try { return await fn(`[infer]\nurl = "${url}"\n[semantic]\nurl = "${url}"\n`); } finally { srv.close(); }
+  try {
+    const url = `http://127.0.0.1:${srv.address().port}`;
+    return await fn(`[infer]\nurl = "${url}"\n[semantic]\nurl = "${url}"\n`);
+  } finally { srv.close(); }
 }
-
 
 test("an open entry refuses a push that never touches its file and names rule, path and function", () => {
   const r = makeRepo([ENTRY], [ENTRY], { urls: deadUrls });

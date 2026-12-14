@@ -22,17 +22,23 @@ function seamLines(expr) {
   return seam(expr).split("\n");
 }
 
-test("#364: the contract's data emitters pin the seam values — one declaration site, values frozen here", () => {
+test("#364: the host-side seams — where the workspace, the sandbox home and the agent config live on the host", () => {
   assert.equal(seam("seam_workspace"), "/home/agent/workspace");
   assert.equal(seam("seam_sandbox_home"), "/home/agent");
   assert.equal(seam("seam_config_stage"), "/home/agent/.sandcastle-config");
   assert.equal(seam("seam_pi_config_tail"), ".pi/agent");
+  assert.equal(seam("seam_skills_host_tail"), ".agents/skills");
+  assert.equal(seam("seam_agents_host_tail"), ".pi/agent/agents");
+});
+
+test("#364: the sandbox-relative seams — the models, advisor and session files the sandbox writes under its own workspace", () => {
   assert.equal(seam("seam_models_host_rel"), ".sandcastle/models.json");
   assert.equal(seam("seam_advisor_host_rel"), ".sandcastle/advisor.json");
   assert.equal(seam("seam_advisor_pick_rel"), ".sandcastle/advisor.pick.json");
-  assert.equal(seam("seam_skills_host_tail"), ".agents/skills");
-  assert.equal(seam("seam_agents_host_tail"), ".pi/agent/agents");
   assert.equal(seam("seam_sessions_rel"), ".sandcastle/pi-sessions");
+});
+
+test("#364: the outbox pair and the env keys the afk forwards never carry", () => {
   assert.equal(seam("seam_outbox_host_rel"), ".sandcastle/outbox");
   assert.equal(seam("seam_outbox_target"), "/home/agent/outbox");
   assert.equal(seam("seam_afk_excluded_forwards"), "TAILSCALE_AUTHKEY OBSIDIAN_API_KEY");

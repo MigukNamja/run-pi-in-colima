@@ -12,22 +12,22 @@ const sink = () => ({ text: "", write(s) { this.text += s; } });
 
 function repoWithConflict({ declared }) {
   const dir = mkdtempSync(join(tmpdir(), "exitlanding-"));
-  const git = (...a) => execFileSync("git", a, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-  git("init", "-q", "-b", "main");
-  git("config", "user.email", "t@example.com");
-  git("config", "user.name", "t");
-  git("config", "commit.gpgsign", "false");
+  const git = (argv) => execFileSync("git", argv, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  git(["init", "-q", "-b", "main"]);
+  git(["config", "user.email", "t@example.com"]);
+  git(["config", "user.name", "t"]);
+  git(["config", "commit.gpgsign", "false"]);
   mkdirSync(join(dir, ".github/scripts"), { recursive: true });
   if (declared !== null) writeFileSync(join(dir, ".github/scripts/human-only-paths.json"), declared);
   writeFileSync(join(dir, "f.txt"), "base\n");
-  git("add", "-A");
-  git("commit", "-q", "-m", "base");
-  git("checkout", "-q", "-b", STAGING_BRANCH);
+  git(["add", "-A"]);
+  git(["commit", "-q", "-m", "base"]);
+  git(["checkout", "-q", "-b", STAGING_BRANCH]);
   writeFileSync(join(dir, "f.txt"), "staging\n");
-  git("commit", "-q", "-am", "staging");
-  git("checkout", "-q", "main");
+  git(["commit", "-q", "-am", "staging"]);
+  git(["checkout", "-q", "main"]);
   writeFileSync(join(dir, "f.txt"), "main\n");
-  git("commit", "-q", "-am", "main");
+  git(["commit", "-q", "-am", "main"]);
   return { dir, git };
 }
 
@@ -48,13 +48,13 @@ test("an unreadable declared set fails closed", () => {
 
 test("conflicted paths that cannot be computed fail closed", () => {
   const { dir, git } = repoWithConflict({ declared: JSON.stringify({ paths: [] }) });
-  git("branch", "-D", STAGING_BRANCH);
+  git(["branch", "-D", STAGING_BRANCH]);
   assert.match(humanOnlyConflict(dir), /cannot be computed \(fail closed\)/);
 });
 
 test("the default tip reader names the host HEAD", async () => {
   const { dir, git } = repoWithConflict({ declared: "{}" });
-  const tip = git("rev-parse", "HEAD").trim();
+  const tip = git(["rev-parse", "HEAD"]).trim();
   const state = {};
   await exitLanding({ syncArgs: { repoRoot: dir }, state, errOut: sink(), land: async () => ({ outcome: "refused", kind: "untraceable", detail: "x" }) });
   assert.match(state.lastRefusal.detail, new RegExp(tip));

@@ -11,24 +11,24 @@ const sink = () => ({ text: "", write(s) { this.text += s; } });
 
 function repo({ mainFile = "g.txt", mainBody = "main\n", moves = true, humanOnly = null }) {
   const dir = mkdtempSync(join(tmpdir(), "earlyabsorb-"));
-  const git = (...a) => execFileSync("git", a, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-  git("init", "-q", "-b", "main");
-  git("config", "user.email", "t@example.com");
-  git("config", "user.name", "t");
-  git("config", "commit.gpgsign", "false");
+  const git = (argv) => execFileSync("git", argv, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  git(["init", "-q", "-b", "main"]);
+  git(["config", "user.email", "t@example.com"]);
+  git(["config", "user.name", "t"]);
+  git(["config", "commit.gpgsign", "false"]);
   mkdirSync(join(dir, ".github/scripts"), { recursive: true });
   writeFileSync(join(dir, ".github/scripts/human-only-paths.json"), JSON.stringify({ paths: humanOnly ? [{ path: humanOnly }] : [] }));
   writeFileSync(join(dir, "f.txt"), "base\n");
-  git("add", "-A");
-  git("commit", "-q", "-m", "base");
-  git("checkout", "-q", "-b", STAGING_BRANCH);
+  git(["add", "-A"]);
+  git(["commit", "-q", "-m", "base"]);
+  git(["checkout", "-q", "-b", STAGING_BRANCH]);
   writeFileSync(join(dir, "f.txt"), "staging\n");
-  git("commit", "-q", "-am", "#1: staged");
-  git("checkout", "-q", "main");
+  git(["commit", "-q", "-am", "#1: staged"]);
+  git(["checkout", "-q", "main"]);
   if (moves) {
     writeFileSync(join(dir, mainFile), mainBody);
-    git("add", "-A");
-    git("commit", "-q", "-m", "main moved");
+    git(["add", "-A"]);
+    git(["commit", "-q", "-m", "main moved"]);
   }
   return dir;
 }
@@ -97,18 +97,18 @@ test("a landed early absorb passes through untouched", () => {
 
 test("a failed early absorb puts afk/staging back at its pre-absorb tip", () => {
   const dir = repo({});
-  const git = (...a) => execFileSync("git", a, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-  const before = git("rev-parse", STAGING_BRANCH);
+  const git = (argv) => execFileSync("git", argv, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  const before = git(["rev-parse", STAGING_BRANCH]);
   const state = {};
   const summary = { failed: 0 };
   const snapshot = earlyAbsorbSnapshot(state, summary, dir);
-  git("checkout", "-q", STAGING_BRANCH);
-  git("merge", "-q", "--no-edit", "main");
-  git("checkout", "-q", "main");
-  assert.notEqual(git("rev-parse", STAGING_BRANCH), before);
+  git(["checkout", "-q", STAGING_BRANCH]);
+  git(["merge", "-q", "--no-edit", "main"]);
+  git(["checkout", "-q", "main"]);
+  assert.notEqual(git(["rev-parse", STAGING_BRANCH]), before);
   summary.failed = 1;
   const errOut = sink();
   settleEarlyAbsorb({ outcome: { next: "continue" }, snapshot, state, summary, errOut });
-  assert.equal(git("rev-parse", STAGING_BRANCH), before);
+  assert.equal(git(["rev-parse", STAGING_BRANCH]), before);
   assert.match(errOut.text, /afk\/staging is back at/);
 });
