@@ -1,13 +1,16 @@
 /**
  * git.mjs — the comment gate's git plumbing: process execution, repo root,
  * name-status diff parsing (with C-quoted path decoding, #297), and the
- * added-line range predicate. The -U0 range collection and the index-content
- * reads (`check --staged` and `check --base` are their only consumers;
- * whole-file mode never spawns git beyond the root probe and `ls-files`)
- * live in git-diff.mjs. The index read is a snapshot: one `cat-file --batch`
- * over every requested path (#489), with the per-path worktree fallback
- * preserved for paths the batch cannot resolve (unmerged entries) — the
- * same trigger the per-path read used.
+ * added-line range predicate. The -U0 range collection and the content reads
+ * (`check --staged` and `check --base` are their only consumers; whole-file
+ * mode never spawns git beyond the root probe and `ls-files`) live in
+ * git-diff.mjs. Both reads are snapshots: one `cat-file --batch` over every
+ * requested path (#489) — from the index for `--staged`, with the per-path
+ * worktree fallback preserved for paths the batch cannot resolve (unmerged
+ * entries), the same trigger the per-path read used, and from a commit tree
+ * for `--base`, which has no fallback: the paths the gate judges carry their
+ * bytes in that tree, and a work tree read there would let an uncommitted
+ * edit decide the verdict (#2065).
  */
 
 import assert from "node:assert/strict";

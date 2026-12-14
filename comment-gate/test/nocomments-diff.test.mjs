@@ -1,9 +1,9 @@
 /**
- * Seam: the comment gate's staged-content reads — git-diff.mjs's one
- * `cat-file --batch` over every requested path (#489) and the per-path
+ * Seam: the comment gate's content reads — git-diff.mjs's one
+ * `cat-file --batch` over every requested path (#489), the per-path
  * worktree fallback for paths the batch cannot resolve (the unmerged-entry
- * trigger the per-path read used, part of the comment-gate/src/nocomments.mjs
- * spec family).
+ * trigger the per-path read used), and the commit-tree read `--base` scopes
+ * against (part of the comment-gate/src/nocomments.mjs spec family).
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { stagedContents } from "../src/nocomments/git-diff.mjs";
+import { revContents, stagedContents } from "../src/nocomments/git-diff.mjs";
 
 function conflictRepo() {
   const dir = mkdtempSync(join(tmpdir(), "nocomments-diff-"));
@@ -65,4 +65,18 @@ test("stagedContents answers the batch with the indexed bytes of a path it resol
   const contents = stagedContents(process.cwd(), [rel]);
   assert.deepEqual([...contents.keys()], [rel], "the batch answers with exactly the path asked for");
   assert.equal(contents.get(rel).toString("utf8"), indexed.stdout.toString("utf8"), "the size the batch header carries is the byte count the slice runs on");
+});
+
+test("revContents answers a commit tree's bytes and refuses a path that tree does not carry", () => {
+  const rel = "comment-gate/src/nocomments/git-diff.mjs";
+  const head = spawnSync("git", ["rev-parse", "--verify", "HEAD"], { encoding: "utf8" }).stdout.trim();
+  const committed = spawnSync("git", ["show", `${head}:${rel}`], { encoding: "buffer", maxBuffer: 64 * 1024 * 1024 });
+  assert.equal(committed.status, 0, `the path must exist at HEAD for the tree read to answer it: ${committed.stderr}`);
+  const contents = revContents(head, [rel]);
+  assert.deepEqual([...contents.keys()], [rel], "the tree read answers with exactly the path asked for");
+  assert.equal(contents.get(rel).toString("utf8"), committed.stdout.toString("utf8"), "the bytes are the commit's own, read at the sha the caller pinned");
+  assert.throws(() => revContents(head, ["comment-gate/src/nocomments/absent-file.mjs"]),
+    /carries no bytes for \["comment-gate\/src\/nocomments\/absent-file\.mjs"\]/,
+    "a path the tree does not carry is a refusal, never a worktree read");
+  assert.deepEqual([...revContents(head, []).keys()], [], "a selection that named no paths spawns no batch and answers no content");
 });

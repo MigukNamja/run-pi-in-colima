@@ -32,7 +32,9 @@ findings/failure, `2` usage or internal error):
 - `check [--staged | --base <ref>] [--json] [files...] [--all]`
   - `--staged` — findings only on lines added in the staged diff; content is
     read from the index, never the working tree.
-  - `--base REF` — findings only on lines added since merge-base(REF, HEAD).
+  - `--base REF` — findings only on lines added since merge-base(REF, HEAD);
+    content is read from the committed tree at HEAD, never the working tree
+    or the index, so uncommitted dirt cannot move a finding off its line.
   - no flag — whole-file check over the named files, or `--all` tracked.
 - `fix [--dry-run] [--all | files...]` — strips banned comments in place;
   full-line comments are removed, trailing comments are cut and the line

@@ -1,9 +1,12 @@
 /**
  * git-diff.mjs — the comment gate's -U0 diff range collection (with the
- * C-quoted header decode from git.mjs, #297) and the index-content reads:
- * one `cat-file --batch` over every requested path (#489), with the
- * per-path worktree fallback preserved for paths the batch cannot resolve
- * (unmerged entries) — the same trigger the per-path read used.
+ * C-quoted header decode from git.mjs, #297) and the content reads beside
+ * it: one `cat-file --batch` over every requested path (#489), from the
+ * index (`--staged`, where the per-path worktree fallback stays for paths
+ * the batch cannot resolve — unmerged entries, the same trigger the
+ * per-path read used) or from a commit tree (`--base`, where a path the
+ * committed range names must carry its bytes in that tree: falling back to
+ * the work tree there lets an uncommitted edit decide the verdict, #2065).
  */
 
 import assert from "node:assert/strict";
@@ -70,17 +73,30 @@ export function stagedContents(root, paths) {
   assert(typeof root === "string" && root !== "", `the staged contents were read under the root ${JSON.stringify(root)}; it names the tree the index belongs to`);
   assert(Array.isArray(paths), `the staged contents were asked for ${JSON.stringify(paths)}; the caller passes the paths as an array`);
   const unique = [...new Set(paths)];
-  if (unique.length === 0) return new Map();
-  const refs = unique.map((p) => `:${p}`);
-  const r = git(["cat-file", "--batch"], { input: Buffer.from(`${refs.join("\n")}\n`, "utf8") });
-  if (r.status !== 0) throw new Error(`git cat-file --batch failed: ${r.stderr.trim()}`);
-  const contents = withWorktreeFallback(root, parseBatchContents(unique, r.stdout));
+  const contents = withWorktreeFallback(root, batchRead(":", unique));
   assert(contents.size === unique.length, `the index read answered ${contents.size} of the ${unique.length} paths asked for`);
   return contents;
 }
 
+export function revContents(rev, paths) {
+  assert(typeof rev === "string" && rev !== "", `the committed contents were read at the tree ${JSON.stringify(rev)}, which names none; the caller pins the sha every range below was diffed against`);
+  assert(Array.isArray(paths), `the committed contents were asked for ${JSON.stringify(paths)}; the caller passes the paths as an array`);
+  const contents = batchRead(`${rev}:`, [...new Set(paths)]);
+  const missing = [...contents.keys()].filter((p) => contents.get(p) === null);
+  assert(missing.length === 0, `the tree ${rev} carries no bytes for ${JSON.stringify(missing)}, and a path its own diff names is in that tree — reading the work tree for it would let an uncommitted edit decide the verdict (#2065)`);
+  return contents;
+}
+
+function batchRead(refPrefix, unique) {
+  if (unique.length === 0) return new Map();
+  const refs = unique.map((p) => `${refPrefix}${p}`);
+  const r = git(["cat-file", "--batch"], { input: Buffer.from(`${refs.join("\n")}\n`, "utf8") });
+  if (r.status !== 0) throw new Error(`git cat-file --batch failed: ${r.stderr.trim()}`);
+  return parseBatchContents(unique, r.stdout);
+}
+
 function parseBatchContents(paths, batchOut) {
-  assert(Array.isArray(paths), `the batch response was asked to decode ${JSON.stringify(paths)}, which is not a list of paths; stagedContents passes the unique index paths it asked cat-file for`);
+  assert(Array.isArray(paths), `the batch response was asked to decode ${JSON.stringify(paths)}, which is not a list of paths; batchRead passes the unique paths it asked cat-file for`);
   assert(Buffer.isBuffer(batchOut), `the batch rode back ${typeof batchOut}; cat-file --batch answers in bytes`);
   const contents = new Map();
   let pos = 0;

@@ -19,7 +19,7 @@
  *   spans.mjs         text measurement, span emitters shared by the lexers
  *   lang.mjs          the single-owner language map, exclusions, resolveLang
  *   git.mjs           git plumbing (process runner, root, name-status, unquote)
- *   git-diff.mjs      the -U0 added-range collection + index content reads
+ *   git-diff.mjs      the -U0 added-range collection + content reads
  *   scan-js.mjs       the js/ts lexer's token walk
  *   scan-js-token.mjs  the js token leaf: regex data, regex body, word end
  *   scan-js-body.mjs  the js literal bodies: strings, templates, ${} braces
