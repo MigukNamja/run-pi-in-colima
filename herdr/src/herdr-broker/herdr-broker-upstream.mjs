@@ -28,10 +28,7 @@ function upstreamFinisher(reply, resolveFrame) {
     if (reply.done) return;
     reply.done = true;
     if (reply.guard) clearTimeout(reply.guard);
-    try {
-      reply.socket.destroy();
-    } catch {
-    }
+    reply.socket.destroy();
     resolveFrame(line);
   };
 }

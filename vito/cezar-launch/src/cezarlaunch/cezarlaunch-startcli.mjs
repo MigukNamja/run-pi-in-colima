@@ -120,10 +120,10 @@ export async function startMain({ argv, platform = process.platform, env = proce
   const repo = requireRepoDir({ repo: parsed.repo, isDir });
   const tree = forkTree({ env, vitoRoot });
   const sha = given ?? resolveSha({ tree, git });
-  const buildCockpit = build ?? ((deps) => buildImage({ ...deps, docker, git: (dir, args) => git(["-C", dir, ...args]), run: (cmd, args) => run(cmd)(args) }));
-  const buildProxy = dockerAt ?? ((args) => execFileSync("docker", args, { encoding: "utf8", cwd: vitoRoot, stdio: ["pipe", "pipe", "inherit"] }));
   const release = lock({ home, fs, log });
   try {
+    const buildCockpit = build ?? ((deps) => buildImage({ ...deps, docker, git: (dir, args) => git(["-C", dir, ...args]), run: (cmd, args) => run(cmd)(args) }));
+    const buildProxy = dockerAt ?? ((args) => execFileSync("docker", args, { encoding: "utf8", cwd: vitoRoot, stdio: ["pipe", "pipe", "inherit"] }));
     sweepWorkDirs({ home, repo, fs, log });
     clearStaleLeases({ home, docker, fs, log });
     requireCleanFork({ tree, git });

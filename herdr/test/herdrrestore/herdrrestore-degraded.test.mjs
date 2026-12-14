@@ -28,7 +28,6 @@ test("§4.4 degraded: missing sandbox id defers with a log line, then heals when
 });
 
 test("§4.4 degraded: a broken prefix rewrite disables the leg at startup, log line, relay unaffected", async () => {
-  const mod = await import(BROKER_SRC);
   const dir = sockDir("herdrrestore-");
   const sockPath = join(dir, "herdr.sock");
   const upstream = await fakeUpstream(sockPath);
@@ -36,6 +35,7 @@ test("§4.4 degraded: a broken prefix rewrite disables the leg at startup, log l
   mkdirSync(foreignSessionsDir, { recursive: true });
   writeFileSync(join(foreignSessionsDir, "first.jsonl"), "{}\n");
   try {
+    const mod = await import(BROKER_SRC);
     const logLines = [];
     const broker = await mod.startHerdrBroker({
       socketPath: sockPath,
@@ -112,11 +112,11 @@ test("#1755: a session that degrades does not displace the reported one — look
 });
 
 test("§4.5 posture: the resume leg is off without metadata (herdr restores a plain shell), never a crash", async () => {
-  const mod = await import(BROKER_SRC);
   const dir = sockDir("herdrrestore-");
   const sockPath = join(dir, "herdr.sock");
   const upstream = await fakeUpstream(sockPath);
   try {
+    const mod = await import(BROKER_SRC);
     const logLines = [];
     const broker = await mod.startHerdrBroker({
       socketPath: sockPath,

@@ -20,15 +20,18 @@ function cockpitStub() {
 }
 
 const listening = (server) => new Promise((r) => server.listen(0, "127.0.0.1", () => r(server.address().port)));
+const LOOPBACK = "127.0.0.1";
 
-async function ask(port, host) {
-  const sock = net.connect(port, "127.0.0.1");
+async function ask(rig, host) {
+  assert(Number.isInteger(rig.port) && rig.port > 0, `ask dials port ${JSON.stringify(rig.port)}, and every caller hands it the forwarder's own bound address`);
+  const sock = net.connect(rig.port, LOOPBACK);
   let out = "";
   let err = null;
   sock.on("data", (d) => { out += d; });
   sock.on("error", (e) => { err = e; });
   sock.write(`POST /api/x HTTP/1.1\r\nHost: ${host}\r\nContent-Length: 0\r\n\r\n`);
   await new Promise((r) => sock.on("close", r));
+  assert(sock.destroyed, `ask left port ${rig.port} open after its close, and a helper handing back a live socket would let the next test read this one's reply`);
   return { out, err };
 }
 
@@ -42,11 +45,11 @@ async function rig() {
 test("the forwarder keeps Host byte for byte: a rebinding Host is refused 403 by the cockpit, a loopback Host without Origin is accepted", async () => {
   const r = await rig();
   try {
-    const evil = await ask(r.port, "evil.com");
+    const evil = await ask(r, "evil.com");
     assert.equal(evil.err, null, `the rebinding Host reached the cockpit over ${evil.err}, and a reset on that read is not the 403 this test asserts`);
     assert.match(evil.out, /^HTTP\/1.1 403/);
     assert.match(evil.out, /x-seen-host: evil\.com\r\n/);
-    const local = await ask(r.port, "127.0.0.1:4321");
+    const local = await ask(r, "127.0.0.1:4321");
     assert.equal(local.err, null, `the loopback Host reached the cockpit over ${local.err}, and a reset on that read is not the 204 this test asserts`);
     assert.match(local.out, /^HTTP\/1.1 204/);
     assert.match(local.out, /x-seen-host: 127\.0\.0\.1:4321\r\n/);
@@ -67,7 +70,7 @@ test("a dead cockpit closes the client instead of hanging it", async () => {
   await new Promise((r) => dead.close(r));
   const fwd = await startForwarder({ listen: "127.0.0.1", port: 0, target: { host: "127.0.0.1", port: deadPort } });
   try {
-    const gone = await ask(fwd.address().port, "127.0.0.1");
+    const gone = await ask({ port: fwd.address().port }, "127.0.0.1");
     assert.equal(gone.out, "", `a dead cockpit answered with ${JSON.stringify(gone.out)}, and this test asks for a client the forwarder closed with nothing relayed`);
     assert(gone.err === null || gone.err.code === "ECONNRESET", `the forwarder closed the client after ${String(gone.err?.code)}, and a reset over unread request bytes is the only race this tolerates`);
   } finally {
