@@ -1,5 +1,6 @@
 import { readFileSync, mkdtempSync, writeFileSync, mkdirSync, chmodSync, rmSync, existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -77,6 +78,13 @@ export const harness = (t) => {
   const script = join(dir, "wrap.sh");
   writeFileSync(script, wrapSh + "\n");
   return { dir, shim, script };
+};
+
+export const pollCount = (h) => {
+  const log = readFileSync(join(h.dir, "tmux.log"), "utf8");
+  const n = log.split("\n").filter((l) => l.includes("has-session")).length;
+  assert.ok(Number.isInteger(n) && n >= 0, `the wrap script's hold loop left ${JSON.stringify(log.split("\n"))} behind, and ${n} is not a count of its has-session polls`);
+  return n;
 };
 
 export const run = (h, payload, env = {}) => {

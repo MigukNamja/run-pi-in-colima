@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { acquireLock } from "../../src/afklock.mjs";
-import { agedLock, CLOCK, CLOCK_MS, lockFixture, lockPath, MOD, sleep, until, lockChild, awaitExit } from "./afklock-kit.mjs";
+import { agedLock, CLOCK, CLOCK_MS, lockFixture, lockPath, MOD, until, lockChild, awaitExit } from "./afklock-kit.mjs";
 
 const TRAP_MODES = [
   { mode: "normal", code: 0, lockGone: true },
@@ -80,7 +80,6 @@ test("trap cleanup: sighup — a hangup with a dead stderr releases the lock and
       until(() => existsSync(ready)),
       "sighup: the child never acquired the lock AND armed the trap — a signal delivered before installTrapCleanup runs measures the gap, not the fix",
     );
-    await sleep(50);
     child.kill("SIGHUP");
     const r = await awaitExit(child);
     assert.equal(r.code, 129, `sighup: a hangup exits 128 + SIGHUP explicitly (stderr: ${r.stderr})`);

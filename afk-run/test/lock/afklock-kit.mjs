@@ -9,7 +9,6 @@ export const MOD = resolve(import.meta.dirname, "..", "..", "src", "afklock.mjs"
 export const MAIN = renderedEntryPath("main.mts");
 export const SYNC = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afksync.sh");
 
-export const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 export const wait4 = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
 
 export function lockFixture() {
