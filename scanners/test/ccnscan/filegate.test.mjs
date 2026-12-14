@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { REPO, censusLine, codeLines, runFiles, runMirror, tempMirror, tempTree, writeTree } from "./helpers.mjs";
 
-test("#657: --rebaseline writes the over-ceiling set, drops an entry whose file reached the ceiling or is gone, and refuses to raise the total", () => {
+test("#657: --rebaseline on a tree with no baseline refuses until --reset --grew-because carries the pair", () => {
   const fresh = mkdtempSync(join(tmpdir(), "ccnscan-filelength-"));
   try {
     writeTree(fresh, { "big.mjs": codeLines(301), "medium.mjs": codeLines(100) });
@@ -31,6 +31,9 @@ test("#657: --rebaseline writes the over-ceiling set, drops an entry whose file 
   } finally {
     rmSync(fresh, { recursive: true, force: true });
   }
+});
+
+test("#657: --rebaseline drops an entry whose file reached the ceiling or is gone", () => {
   const shrunk = tempTree({ "big.mjs": codeLines(100) }, { total: 301, "big.mjs": 301 });
   try {
     const dropped = runFiles([shrunk, "--rebaseline"]);
@@ -40,6 +43,9 @@ test("#657: --rebaseline writes the over-ceiling set, drops an entry whose file 
   } finally {
     rmSync(shrunk, { recursive: true, force: true });
   }
+});
+
+test("#657: --rebaseline refuses to raise the total, and --reset --grew-because raises it with the reason on the record", () => {
   const raise = tempTree({ "big.mjs": codeLines(301), "new.mjs": codeLines(310) }, { total: 1, "big.mjs": 301 });
   try {
     const refused = runFiles([raise, "--rebaseline"]);
@@ -54,6 +60,9 @@ test("#657: --rebaseline writes the over-ceiling set, drops an entry whose file 
   } finally {
     rmSync(raise, { recursive: true, force: true });
   }
+});
+
+test("#657: a rename at the same length is a net-zero rebaseline — the recorded total is untouched", () => {
   const rename = tempTree({ "new.mjs": codeLines(301) }, { total: 301, "old.mjs": 301 });
   try {
     const moved = runFiles([rename, "--rebaseline"]);
