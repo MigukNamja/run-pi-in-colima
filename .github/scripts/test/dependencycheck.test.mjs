@@ -41,19 +41,22 @@ test("#1445: an npm row is judged against its lockfile pin and reports whether t
     assert.equal(r.status, 0, r.verdict);
     assert.match(r.stdout, /stale pkg-exact — pinned 1\.0\.0, latest 1\.2\.0 \(the declared range excludes it\)/, "an exact pin leaves no room, so any move excludes the release");
     assert.match(r.stdout, /stale pkg-ranged .* \(the declared range still allows it\)/, "^1.0.0 still allows 1.4.0, so this move needs the range widened, not a bump");
-    assert.equal(allows("^1.0.0", "1.4.0"), true);
-    assert.equal(allows("^1.0.0", "2.0.0"), false);
-    assert.equal(allows("^0.12.0", "0.19.0"), false, "a caret on a 0.x range allows the patch line only — the reason npm outdated reads clean here");
-    assert.equal(allows("^0.12.0", "0.12.9"), true);
-    assert.equal(allows("1.0.0", "1.0.1"), false);
-    assert.equal(allows(">=1.0.0", "1.4.0"), true, "a floor range is not an equality");
-    assert.equal(allows(">=1.0.0", "0.9.0"), false);
-    assert.equal(allows("~1.2.0", "1.2.9"), true);
-    assert.equal(allows("~1.2.0", "1.3.0"), false);
-    assert.equal(allows("*", "1.4.0"), true, "an open range allows anything readable");
   } finally {
     cleanUp(dir);
   }
+});
+
+test("#1445: allows() reads a declared range the way npm reads it — a caret, a floor, a tilde and an open star", () => {
+  assert.equal(allows("^1.0.0", "1.4.0"), true);
+  assert.equal(allows("^1.0.0", "2.0.0"), false);
+  assert.equal(allows("^0.12.0", "0.19.0"), false, "a caret on a 0.x range allows the patch line only — the reason npm outdated reads clean here");
+  assert.equal(allows("^0.12.0", "0.12.9"), true);
+  assert.equal(allows("1.0.0", "1.0.1"), false);
+  assert.equal(allows(">=1.0.0", "1.4.0"), true, "a floor range is not an equality");
+  assert.equal(allows(">=1.0.0", "0.9.0"), false);
+  assert.equal(allows("~1.2.0", "1.2.9"), true);
+  assert.equal(allows("~1.2.0", "1.3.0"), false);
+  assert.equal(allows("*", "1.4.0"), true, "an open range allows anything readable");
 });
 
 test("#1445: a declared-uncheckable row is reported every run and exits 0 — the #1403 lesson", () => {

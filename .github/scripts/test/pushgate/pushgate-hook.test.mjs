@@ -11,15 +11,22 @@ test("#416: a clean push runs the comment gate, the secret scan, the assertion f
     const r = push(repo);
     assert.equal(r.status, 0, r.out);
     assert.match(r.out, /pre-push: gating origin\/main\.\.HEAD \(1 commit\(s\)\) — comments secrets assertions padding docscope zanityledger agentsbudget ccn filelength zanity depgraph complexity suite soft/);
+    assert.match(r.calls, /gitleaks git --redact --log-opts [0-9a-f]{40}\.\.HEAD \./, "the scan covers exactly the pushed range");
+    assert.match(r.calls, /npm run --silent complexity/, "the baseline gate runs");
+    assert.match(r.out, /repowise-gate: skipped/, "the shape ratchet stays advisory about environment");
+  });
+});
+
+test("#416: every gate on a clean push reports PASS, not merely a zero exit", () => {
+  withRepo((repo) => {
+    repo.commit("a clean change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
+    const r = push(repo);
     assert.match(r.out, /PASS comments/);
     assert.match(r.out, /PASS secrets/);
     assert.match(r.out, /PASS assertions/);
     assert.match(r.out, /PASS filelength/);
     assert.match(r.out, /PASS complexity/);
     assert.match(r.out, /PASS suite/);
-    assert.match(r.calls, /gitleaks git --redact --log-opts [0-9a-f]{40}\.\.HEAD \./, "the scan covers exactly the pushed range");
-    assert.match(r.calls, /npm run --silent complexity/, "the baseline gate runs");
-    assert.match(r.out, /repowise-gate: skipped/, "the shape ratchet stays advisory about environment");
   });
 });
 
