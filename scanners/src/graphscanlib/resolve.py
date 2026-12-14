@@ -33,9 +33,12 @@ def assigned_dir(mod_dir, inner):
     `${BASH_SOURCE[0]%/*}/SUB` is SUB below it."""
     assert isinstance(mod_dir, str) and isinstance(inner, str), f"a directory is proved from the assignment body and the module that writes it, and got {inner!r} against {mod_dir!r} — a body that is not text proves no directory"
     if inner == SELF_DIRNAME:
+        assert mod_dir, f"the module's own directory proved by {inner!r} is {mod_dir!r}, which is no directory for assignment_dirs to anchor a token at"
         return mod_dir
     if inner.startswith(BASH_SELF) and inner[len(BASH_SELF):].startswith("/"):
-        return posixpath.normpath(posixpath.join(mod_dir, inner[len(BASH_SELF):].lstrip("/")))
+        sub = posixpath.normpath(posixpath.join(mod_dir, inner[len(BASH_SELF):].lstrip("/")))
+        assert sub and isinstance(sub, str), f"the body {inner!r} joined against the module directory {mod_dir!r} proved the directory {sub!r}, which names no path below it"
+        return sub
     return None
 
 
