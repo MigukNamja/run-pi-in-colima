@@ -35,6 +35,15 @@ function sessionForwards(planned: Record<string, string>, lifecycle: { githubRw?
   return forwards;
 }
 
+export class SessionRefusal extends Error {
+  constructor(message) {
+    assert(typeof message === "string" && message.length > 0, `the session refusal carries ${JSON.stringify(message)} as the reason the launch stops, and the entry prints it before it exits — an empty one stops the launch with a status and nothing said`);
+    super(message);
+    this.name = "SessionRefusal";
+    assert(this instanceof SessionRefusal, `the refusal built from ${JSON.stringify(message)} came back as ${JSON.stringify(this?.name)} rather than a SessionRefusal, and the rendered entry recognises it by type before it exits 1 — anything else reaches the operator as an unexplained throw`);
+  }
+}
+
 export async function runSession({
   agent,
   imageName,
@@ -53,12 +62,13 @@ export async function runSession({
   const FORWARDS = await loadForwards();
   assert(typeof FORWARDS === "object", `runSession read ${JSON.stringify(FORWARDS)} out of the credential-proxy store's forwards.env, and every key below is a variable the container is allowed to see — a value that is not an env map has no keys, so a store that is populated reads as an empty one and the session exits before the remedy prints`);
   if (!Object.keys(FORWARDS).length) {
-    console.error("ERROR: no forwards in the credential-proxy store (" + join(process.env.RPI_PROXY_STORE_DIR ?? DEFAULT_STORE_DIR, "forwards.env") + ") — the store is the one credential source; run bin/bootstrap-store.sh (fresh host) or bin/migrate-proxy-stage1.sh (an old .sandcastle/.env), then relaunch bin/tui.sh.");
-    process.exit(1);
+    const remedy = "ERROR: no forwards in the credential-proxy store (" + join(process.env.RPI_PROXY_STORE_DIR ?? DEFAULT_STORE_DIR, "forwards.env") + ") — the store is the one credential source; run bin/bootstrap-store.sh (fresh host) or bin/migrate-proxy-stage1.sh (an old .sandcastle/.env), then relaunch bin/tui.sh.";
+    console.error(remedy);
+    throw new SessionRefusal(remedy);
   }
   const proxyPlan = planEnv({ declared: Object.keys(FORWARDS), forwards: FORWARDS });
   assert(typeof proxyPlan === "object", `runSession planned ${JSON.stringify(Object.keys(FORWARDS))} declared forwards through planEnv and got ${JSON.stringify(proxyPlan)} back, and forwarded and toDelete are read off that plan for the container's environment and for what the process must unset — a plan that is not an object starts a session whose credentials were never resolved`);
-  const proxyLifecycle = await startProxyLifecycle({ githubRw: true, obsidian: true, internalNetwork: true, egressLog: { image: imageName, probe: { log: (l: string) => console.error(l) } } });
+  const proxyLifecycle = await startProxyLifecycle({ githubRw: true, obsidian: true, internalNetwork: true, egressLog: { image: imageName, probe: { log: (egressLine: string) => console.error(`EGRESS: ${egressLine}`) } } });
   let vmGuard: ReturnType<typeof startVmGuard> | undefined;
   const ambientSnapshot: Record<string, string | undefined> = { ...process.env };
   try {
