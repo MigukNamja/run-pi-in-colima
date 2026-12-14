@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sleep, report, awaitUpstream } from "./herdrbroker-fixture.mjs";
+import { sleep, waitFor, report, awaitUpstream } from "./herdrbroker-fixture.mjs";
 import { holdAckScenario } from "./herdrbroker-restoreleg-fixture.mjs";
 
 test("tier controls: pause between the session forward's send and its resolution — the late ack must not re-latch (the reclaimed tier re-reports after recovery)", async () => {
@@ -72,9 +72,10 @@ test("tier controls: pause + resume + a re-earning state report all land inside 
     s.releaseAck();
     await sleep(80);
     assert.ok(s.logLines.some((l) => l.includes("latch dropped")), "the late ack is loud even after a full in-window re-earn (§5.2/§5.3)");
-    const pollDeadline = Date.now() + 2000;
-    while (s.metaFrames().length < 2 && Date.now() < pollDeadline) await sleep(10);
-    assert.ok(s.metaFrames().length >= 2, "the session poll re-reports the reclaimed tier's resume metadata");
+    assert.ok(
+      await waitFor(() => s.metaFrames().length >= 2, { step: 10 }),
+      "the session poll re-reports the reclaimed tier's resume metadata",
+    );
     assert.match(s.metaFrames()[s.metaFrames().length - 1].params.agent_session_path, /only\.jsonl$/, "the re-report carries the same session");
   } finally {
     s.cleanup();

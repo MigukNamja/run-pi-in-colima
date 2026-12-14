@@ -74,8 +74,8 @@ const FLAGS = {
   },
 };
 
-export function parseArgs(argv) {
-  assert(Array.isArray(argv), `parseArgs reads ${typeof argv} for its arguments, and its only caller hands it process.argv.slice(2), which is always an array`);
+export function parseDependencyCheckArgs(argv) {
+  assert(Array.isArray(argv), `parseDependencyCheckArgs reads ${typeof argv} for its arguments, and its only caller hands it process.argv.slice(2), which is always an array`);
   const opts = { ...DEFAULTS };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -85,7 +85,7 @@ export function parseArgs(argv) {
     if (next === false) return null;
     if (typeof next === "number") i = next;
   }
-  assert(Number.isFinite(opts.soakHours), `parseArgs returns the soak window ${JSON.stringify(opts.soakHours)} and judgeAll scales it into milliseconds; a window that is not a finite number would hold every stale row forever`);
+  assert(Number.isFinite(opts.soakHours), `parseDependencyCheckArgs returns the soak window ${JSON.stringify(opts.soakHours)} and judgeAll scales it into milliseconds; a window that is not a finite number would hold every stale row forever`);
   if (opts.nowMs !== null && (!Number.isFinite(opts.nowMs) || opts.nowMs <= 0)) return null;
   opts.nowMs ??= Date.now();
   return opts;
@@ -271,7 +271,7 @@ function judgeAll({ root, opts, now, env }) {
 }
 
 function main() {
-  const opts = parseArgs(process.argv.slice(2));
+  const opts = parseDependencyCheckArgs(process.argv.slice(2));
   if (opts === null) process.exit(2);
   const toplevel = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
   const root = opts.root ?? (toplevel.status === 0 ? toplevel.stdout.trim() : process.cwd());
