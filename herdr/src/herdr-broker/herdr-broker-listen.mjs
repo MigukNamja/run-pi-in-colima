@@ -42,10 +42,9 @@ function onError(ctx, resolve, e) {
   }
   ctx.listening = false;
   ctx.log(`broker listener ERROR (${e.code || e.message}) — marked down; the ladder rebinds the same addr:port (spec §5.4)`);
-  try {
-    ctx.server.close();
-  } catch {
-  }
+  ctx.server.close((closeError) => {
+    if (closeError) ctx.log(`broker listener close FAILED (${closeError.code || closeError.message}) — the down tier stays marked down`);
+  });
 }
 
 function rebind(ctx) {
@@ -88,16 +87,12 @@ export function stopBroker(ctx) {
   stopSessionLeg(ctx);
   stopWatchdog(ctx);
   ctx.listening = false;
-  try {
-    ctx.server.close();
-  } catch {
-  }
+  ctx.server.close((closeError) => {
+    if (closeError) ctx.log(`stopBroker close FAILED (${closeError.code || closeError.message}) — the stopped broker's socket may outlive the stop`);
+  });
   for (const client of ctx.connections) {
     assert(typeof client.destroy === "function", `stopBroker destroys the live socket through ${typeof client.destroy}, and every connection the broker accepted is a socket`);
-    try {
-      client.destroy();
-    } catch {
-    }
+    client.destroy();
   }
 }
 

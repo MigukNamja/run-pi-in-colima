@@ -63,6 +63,18 @@ function inspectOut(docker, container) {
   return [docker(["inspect", container, "--format", "{{json .Config.Env}} {{json .Config.Cmd}}"]), docker(["logs", container]), docker(["top", container])].join("\n");
 }
 
+function cleanProbeRun({ docker, upstream, upNet }) {
+  assert(typeof docker === "function", `cleanProbeRun tears the probe run down through ${typeof docker}, and runProbe hands it the same runner that created the network`);
+  assert(typeof upNet === "string", `cleanProbeRun removes the ${typeof upNet} network, and runProbe creates it before the first check runs`);
+  for (const args of [["rm", "-f", upstream], ["network", "rm", upNet]]) {
+    try {
+      docker(args);
+    } catch (e) {
+      console.log(`CLEANUP FAILED (${args.join(" ")}): ${e?.message ?? e} — the probe run leaves this behind`);
+    }
+  }
+}
+
 export async function runProbe({ docker = cliDocker, image, logDir, work }) {
   assert(typeof image === "string", `runProbe probes with ${typeof image}, and main hands it the image it just built`);
   assert(typeof logDir === "string", `runProbe reads the egress log from ${typeof logDir}, and main hands it the log directory it created`);
@@ -100,12 +112,7 @@ export async function runProbe({ docker = cliDocker, image, logDir, work }) {
       check("egress-log-records-no-value", recs.some((r) => r.host === UPSTREAM_HOST && r.status === 200 && r.secret === "CANARY_TOKEN") && recs.some((r) => r.host === UNBOUND_HOST && r.status === 403));
     });
   } finally {
-    for (const args of [["rm", "-f", upstream], ["network", "rm", upNet]]) {
-      try {
-        docker(args);
-      } catch {
-      }
-    }
+    cleanProbeRun({ docker, upstream, upNet });
   }
   return results;
 }

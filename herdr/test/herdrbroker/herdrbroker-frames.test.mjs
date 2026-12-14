@@ -16,10 +16,7 @@ function lineExchange(port, payload) {
     const finish = () => {
       if (done) return;
       done = true;
-      try {
-        sock.destroy();
-      } catch {
-      }
+      sock.destroy();
       res(lines);
     };
     const timer = setTimeout(finish, 2000);

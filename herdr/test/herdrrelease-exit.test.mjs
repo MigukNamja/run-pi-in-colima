@@ -95,7 +95,7 @@ test("real ctrl+c: SIGINT to the launcher's process group still releases (rc 130
       assert.equal(releaseCalls(dir).length, 1, "SIGINT ctrl+c teardown must still release the agent");
       assert.equal(code, 130, "the launcher's status must reflect the SIGINT-killed TUI (128+2)");
     } finally {
-      try { process.kill(-child.pid, "SIGKILL"); } catch {  }
+      try { process.kill(-child.pid, "SIGKILL"); } catch (e) { if (e.code !== "ESRCH") throw e; }
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
