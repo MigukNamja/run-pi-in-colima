@@ -15,11 +15,21 @@ export function oneLine(text) {
   return out;
 }
 
+export class Refusal extends Error {
+  constructor(code) {
+    assert(Number.isInteger(code) && code > 0, `the refusal carries the exit status ${JSON.stringify(code)}, and a status that is not a positive integer is the crash the refusal exists to avoid`);
+    super(`refusal, exit ${code}`);
+    this.name = "Refusal";
+    this.code = code;
+    assert(this.code === code && this instanceof Refusal, `the refusal built for status ${JSON.stringify(code)} carries ${JSON.stringify(this.code)}, and the entry point reads that status off the instance it catches`);
+  }
+}
+
 export function fail(msg, code = 2) {
   assert(typeof msg === "string" && msg !== "", `the refusal ${JSON.stringify(msg)} names what stopped the run`);
   assert(Number.isInteger(code) && code > 0, `the refusal leaves the status ${JSON.stringify(code)}; a caller reads it, not a crash`);
   console.error(oneLine(msg));
-  process.exit(code);
+  throw new Refusal(code);
 }
 
 export function gitChecked(root, args) {
