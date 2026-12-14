@@ -18,7 +18,7 @@ test("hangs on a sleeper", async () => {
 `;
 
 const runFixture = (dir, file, env) => {
-  const e = { ...cleanFixtureEnv(), ...env, NODE_OPTIONS: guardNodeOptions("") };
+  const e = { ...cleanFixtureEnv(), ...env, NODE_OPTIONS: guardNodeOptions({ reporter: "tap" }) };
   delete e.NODE_TEST_CONTEXT;
   const budget = e.SUITE_TEST_TIMEOUT_MS ? [`--test-timeout=${e.SUITE_TEST_TIMEOUT_MS}`] : [];
   return spawnSync(process.execPath, ["--test", ...budget, file], { cwd: dir, env: e, encoding: "utf8", timeout: spawnBackstopMs() });

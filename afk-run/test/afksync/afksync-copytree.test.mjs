@@ -5,7 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { copyTree } from "../../src/afksync/afksync-copytree.mjs";
 
-const DEPTH = 600;
+const DEPTH = 400;
+const SEGMENT = "d";
+const PATH_CEILING = 1000;
 
 function rig(t) {
   const base = mkdtempSync(join(tmpdir(), "copytree-"));
@@ -15,7 +17,7 @@ function rig(t) {
 
 function deepPath(base, depth) {
   let walked = base;
-  for (let i = 0; i < depth; i++) walked = join(walked, `d${i}`);
+  for (let i = 0; i < depth; i++) walked = join(walked, SEGMENT);
   return walked;
 }
 
@@ -86,8 +88,10 @@ test("copyTree walks a directory's entries in the order readdir listed them", (t
 
 test(`copyTree carries a ${DEPTH}-directory-deep tree to its leaf`, (t) => {
   const { src, dest } = rig(t);
-  mkdirSync(deepPath(src, DEPTH), { recursive: true });
-  writeFileSync(join(deepPath(src, DEPTH), "leaf.txt"), "leaf");
+  const deep = deepPath(src, DEPTH);
+  assert.ok(deep.length < PATH_CEILING, `the ${DEPTH}-deep path is ${deep.length} characters and a platform whose path limit is shorter refuses the mkdir below with ENAMETOOLONG before copyTree ever runs; lower DEPTH or shorten SEGMENT`);
+  mkdirSync(deep, { recursive: true });
+  writeFileSync(join(deep, "leaf.txt"), "leaf");
   copyTree(src, dest);
   assert.equal(readFileSync(join(deepPath(dest, DEPTH), "leaf.txt"), "utf8"), "leaf");
 });
