@@ -4,7 +4,7 @@ import { mkdirSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { classifyPath } from "./diffcovscope.mjs";
-import { fail, gitChecked, lineTexts } from "./diffcovdiff.mjs";
+import { fail, gitChecked, lineTexts, Refusal } from "./diffcovdiff.mjs";
 import { loadAcorn, parseModule } from "./freeidsparse.mjs";
 import { freeIdentifiers } from "./freeidsscope.mjs";
 
@@ -88,9 +88,14 @@ export function runFreeIdsCli(argv) {
   if (jsonPath) writeVerdict(jsonPath, verdict);
   console.log(JSON.stringify(verdict, null, 2));
   console.error(verdict.verdict === "pass" ? `freeids: pass — ${verdict.detail}` : `freeids: refuse (${verdict.kind}) — ${verdict.detail}\nfreeids: repair — ${verdict.repair}`);
-  process.exit(verdict.verdict === "pass" ? 0 : 1);
+  return verdict.verdict === "pass" ? 0 : 1;
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  runFreeIdsCli(process.argv.slice(2));
+  try {
+    process.exit(runFreeIdsCli(process.argv.slice(2)));
+  } catch (e) {
+    if (!(e instanceof Refusal)) throw e;
+    process.exit(e.code);
+  }
 }

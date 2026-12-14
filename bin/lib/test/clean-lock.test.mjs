@@ -27,6 +27,20 @@ test("characterization lock: non-TTY --clean aborts with the pinned refusal and 
   }
 });
 
+const REMOVAL_ORDER = [
+  ".sandcastle/pi-sessions/ is being deleted",
+  "removed .sandcastle/",
+  "removed bin/afk.sh (launcher",
+  "removed bin/lib/envcheck.sh (launcher helper",
+  "removing devDependencies:",
+  "removed npm scripts:afk sandcastle",
+  "removed .dockerignore (it only held installer-added entries)",
+  "docker rmi sandcastle:",
+  "docker rmi sandcastle:",
+  "host-side files",
+  "uninstall complete",
+];
+
 test("characterization lock: --yes removal order — .sandcastle → shipped files → devDeps → npm scripts → dockerignore → image hints → done", () => {
   const dir = makeLockFixture();
   const stubDir = mkdtempSync(join(tmpdir(), "clean-docker-stub-"));
@@ -40,21 +54,8 @@ test("characterization lock: --yes removal order — .sandcastle → shipped fil
     );
     assert.equal(r.status, 0, `--clean --yes failed: ${r.stdout}${r.stderr}`);
     const out = r.stdout;
-    const markers = [
-      ".sandcastle/pi-sessions/ is being deleted",
-      "removed .sandcastle/",
-      "removed bin/afk.sh (launcher",
-      "removed bin/lib/envcheck.sh (launcher helper",
-      "removing devDependencies:",
-      "removed npm scripts:afk sandcastle",
-      "removed .dockerignore (it only held installer-added entries)",
-      "docker rmi sandcastle:",
-      "docker rmi sandcastle:",
-      "host-side files",
-      "uninstall complete",
-    ];
     let pos = -1;
-    for (const m of markers) {
+    for (const m of REMOVAL_ORDER) {
       const at = out.indexOf(m, pos + 1);
       assert.ok(at > pos, `step out of order or missing: "${m}"`);
       pos = at;

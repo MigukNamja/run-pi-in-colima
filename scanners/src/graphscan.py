@@ -62,7 +62,7 @@ from pathlib import Path
 
 from graphscanlib.gate import run_gate
 from graphscanlib.growth import run_growth
-from graphscanlib.lex import die
+from graphscanlib.lex import GraphFault, die
 from graphscanlib.register import register_modules
 from graphscanlib.report import append_churn_tier, print_churn_summary, print_table, write_baseline_file
 from graphscanlib.scan import scan
@@ -134,4 +134,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except GraphFault as fault:
+        sys.exit(fault.code)

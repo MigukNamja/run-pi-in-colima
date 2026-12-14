@@ -28,23 +28,35 @@ const SCOPES_OPTS = {
   },
 };
 
-test("#513 the scopes: authored equals the authored-only truth, vendored is ownership, the rendered pair appears once", () => {
+function scopedReport() {
   const f = scopingFixture(SCOPES_OPTS);
+  const out = join(f.dir, "reports");
+  const r = run(["--only", "health", "--out", out], { ...green(f), ...realHealthTools() }, f.dir);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  return { f, out, md: readFileSync(join(out, "code-health.md"), "utf8") };
+}
+
+test("#513 the whole-tree headline keeps repowise's own numbers, and the authored scope is the authored-only truth", () => {
+  const { f, md } = scopedReport();
   try {
-    const out = join(f.dir, "reports");
-    const r = run(["--only", "health", "--out", out], { ...green(f), ...realHealthTools() }, f.dir);
-    assert.equal(r.status, 0, r.stdout + r.stderr);
-    const md = readFileSync(join(out, "code-health.md"), "utf8");
     assert.match(md, /## Whole tree[\s\S]*?\*\*file_count\*\*: 4/, "the headline keeps repowise's own numbers verbatim");
     assert.match(md, /\*\*average_health\*\*: 4\.5\n/, "the whole-tree average is every analysed file, vendored and rendered included");
     const authored = md.slice(md.indexOf("## Authored"), md.indexOf("## Vendored"));
-    const vendored = md.slice(md.indexOf("## Vendored"), md.indexOf("## Rendered mirrors"));
-    const mirrors = md.slice(md.indexOf("## Rendered mirrors"), md.indexOf("## Findings"));
     assert.match(authored, /## Authored — 2 files, code this repo writes and improves/);
     assert.match(authored, /\*\*average_health\*\*: 7\.00/, "the authored scope is the authored-only truth — the rendered copy neither drags nor lifts it");
     assert.match(authored, /\*\*hotspot_health\*\*: 6\.00 \(`afk-run\/src\/afkqueue\.mjs`\)/);
     assert.match(authored, /\*\*critical\*\*: 0 · \*\*high\*\*: 0/);
     assert.ok(!authored.includes(".sandcastle"), "a .sandcastle copy scored as an authored file fails here — the pair is counted once, under its canonical source");
+  } finally {
+    rmSync(f.dir, { recursive: true, force: true });
+  }
+});
+
+test("#513 vendored is ownership, not mirroring, and the rendered pair appears once under its canonical source", () => {
+  const { f, md } = scopedReport();
+  try {
+    const vendored = md.slice(md.indexOf("## Vendored"), md.indexOf("## Rendered mirrors"));
+    const mirrors = md.slice(md.indexOf("## Rendered mirrors"), md.indexOf("## Findings"));
     assert.match(vendored, /## Vendored — 1 file, code vendored under `vito\/front-end\/`/);
     assert.match(vendored, /\*\*average_health\*\*: 2\.00/);
     assert.match(vendored, /\*\*critical\*\*: 1 · \*\*high\*\*: 0/, "vendored is ownership, not mirroring — its counts are its own");
@@ -52,6 +64,14 @@ test("#513 the scopes: authored equals the authored-only truth, vendored is owne
     assert.match(mirrors, /\*\*average_health\*\*: 2\.00/);
     assert.match(mirrors, /\*\*high\*\*: 1/, "the pair's findings ride the copy where they were found");
     assert.match(mirrors, /- `\.sandcastle\/afkqueue\.mjs` ← `afk-run\/src\/afkqueue\.mjs`/);
+  } finally {
+    rmSync(f.dir, { recursive: true, force: true });
+  }
+});
+
+test("#513 the scoping arithmetic is printed, not implied, and the scoping layer reads the per-file JSON", () => {
+  const { f, out, md } = scopedReport();
+  try {
     assert.match(md, /reconciliation: authored 2 \+ vendored 1 \+ rendered mirrors 1 = 4 analysed files/, "the scoping arithmetic is printed, not implied");
     const summary = readFileSync(join(out, "SUMMARY.md"), "utf8");
     assert.match(

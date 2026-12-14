@@ -28,6 +28,7 @@ def python_mask(path, text):
     assert isinstance(text, str), f"python_mask masks the source of {path} as {type(text).__name__}, and a mask over anything else indexes characters that are not text"
     chars = list(text)
     n = len(text)
+    source = (path, text)
     index = 0
     while index < n:
         ch = text[index]
@@ -37,7 +38,7 @@ def python_mask(path, text):
             blank(chars, index, stop)
             index = stop
         elif ch in "'\"":
-            index = python_string(path, text, chars, index, ch)
+            index = python_string(source, chars, index, ch)
         else:
             index += 1
     masked = "".join(chars)
@@ -48,7 +49,9 @@ def python_mask(path, text):
     return masked
 
 
-def python_string(path, text, chars, start, quote):
+def python_string(source, chars, start, quote):
+    path, text = source
+    assert isinstance(source, tuple) and len(source) == 2, f"the string opening at {start} of {path} was masked against {source!r}, which is not the (path, text) pair the mask walked; a shorter one reports an unterminated string over text it never read"
     assert 0 <= start < len(text), f"python_string opens a string at {start} of the {len(text)} characters of {path}, and an opening past the end reports an unterminated string on source that is complete"
     n = len(text)
     delim = quote * 3 if text.startswith(quote * 3, start) else quote

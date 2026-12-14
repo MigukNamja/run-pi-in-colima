@@ -80,7 +80,7 @@ test("#130: MODELS_FILE survives the phase's return (no build verdict)", () => {
   }
 });
 
-test("#130: verdict buckets honoured — first writes, unchanged discards, content change writes (no rebuild)", () => {
+test("#130: verdict buckets honoured — the first run writes and an unchanged re-run discards, byte-identical", () => {
   const repo = fixtureRepo();
   try {
     let { r } = runPhase(repo);
@@ -94,7 +94,16 @@ test("#130: verdict buckets honoured — first writes, unchanged discards, conte
     assert.match(r.stdout, /unchanged — provider set still/, "the report collapses to one line when nothing changed");
     assert.equal(readFileSync(join(repo, ".sandcastle", "models.json"), "utf8"), first, "a discard verdict must leave the baseline byte-identical");
     assert.ok(!existsSync(join(repo, ".sandcastle", "models.json.new")), "no pending copy may survive a discard verdict");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
 
+test("#130: a content change writes the new copy and says no image rebuild is needed", () => {
+  const repo = fixtureRepo();
+  try {
+    let { r } = runPhase(repo);
+    assert.equal(r.status, 0, `first run must succeed: ${r.stderr}`);
     const changed = JSON.parse(JSON.stringify(HOST_CLEAN));
     changed.providers.extra = { baseUrl: "https://x.invalid", apiKey: "${EXTRA_API_KEY}", models: [{ id: "x-1" }] };
     writeFileSync(join(repo, "host-models.json"), JSON.stringify(changed, null, 2) + "\n");

@@ -38,7 +38,7 @@ test("#498 silent-on-failure: offline, HTTP-failure, throttle-body and toolless 
   });
 });
 
-test("#498 TTL window: one call on success, one on failure, and no call at all inside the window — GITLEAKS_PIN_TTL_SECONDS honored", () => {
+test("#498 TTL window: a successful refresh makes exactly one call, and the window then blocks the next", () => {
   const h = moduleHarness({ stubs: [["curl", CURL_STUB]] });
   try {
     const r = h.run("gitleakspin_refresh");
@@ -49,6 +49,15 @@ test("#498 TTL window: one call on success, one on failure, and no call at all i
     const r2 = h.run("gitleakspin_refresh");
     assert.equal(r2.status, 0, r2.stderr);
     assert.equal(logLines(h.glLog, "releases/latest").length, 1, "inside the TTL window the second refresh makes no call");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#498 GITLEAKS_PIN_TTL_SECONDS is honored: 0 forces a re-probe, garbage falls back to the 24h default", () => {
+  const h = moduleHarness({ stubs: [["curl", CURL_STUB]] });
+  try {
+    h.run("gitleakspin_refresh");
 
     const r3 = h.run("GITLEAKS_PIN_TTL_SECONDS=0 gitleakspin_refresh");
     assert.equal(r3.status, 0, r3.stderr);

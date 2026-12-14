@@ -110,8 +110,8 @@ test("#698 acceptance: a real container refuses an edit, a new file, a delete an
     if (path) t.diagnostic(`host ownership: ${owner(path)}`);
   }
   try {
-    const mounts = await sandbox.exec("cat /proc/self/mountinfo");
     try {
+      const mounts = await sandbox.exec("cat /proc/self/mountinfo");
       await assertReadOnlyMounts({ mounts, t, root: SANDBOX_ROOT, rels: ["bin/lib/slice/tpl/Dockerfile.tpl", "bin/lib/image/imagebuildlib"] });
     } catch (err) {
       diagnoseLiveSandbox({ t });
