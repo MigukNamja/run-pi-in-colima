@@ -163,15 +163,27 @@ afkrunlog_follower_pipeline() {
     | { awk $AFKRUNLOG_AWK_W -v mode=console -f "$awkawk"; touch "$drained"; }
 }
 
+afkrunlog_runlog_path() {
+  awk '/^  tail -f [^ \t]/{sub(/^  tail -f /,""); print; exit}' "$AFKRUNLOG_ERRCAP" 2>/dev/null
+}
+
+afkrunlog_plant_stop() {
+  if ! touch "$stopf"; then
+    printf 'afkrunlog: the stop marker %s could not be created — the run tail may outlive the run\n' "$stopf" >&2
+  fi
+}
+
 afkrunlog_follower_launch() {
   trap 'exit 0' TERM
   local _rl _p _pre rlrc=0
   _rl=""
   _p=0
   while [[ "$_p" -lt "$AFKRUNLOG_POLLS" ]]; do
-    _rl="$(awk '/^  tail -f [^ \t]/{sub(/^  tail -f /,""); print; exit}' "$AFKRUNLOG_ERRCAP" 2>/dev/null)" || rlrc=$?
+    rlrc=0
+    _rl="$(afkrunlog_runlog_path)" || rlrc=$?
     if [[ $rlrc -ne 0 ]]; then _rl=""; fi
     if [[ -n $_rl ]]; then break; fi
+    if [[ -e "$stopf" ]]; then break; fi
     _p=$((_p + 1))
     sleep "$AFKRUNLOG_POLL"
   done
@@ -240,10 +252,8 @@ afkrunlog_drain_wait() {
 
 afkrunlog_stop_tail() {
   local _tp _crc=0
-  if ! touch "$stopf"; then
-    printf 'afkrunlog: the stop marker %s could not be created — the follower may outlive the run\n' "$stopf" >&2
-  fi
-  afkrunlog_drain_wait "$drained"
+  afkrunlog_plant_stop
+  if [[ -e "$tailpid" ]]; then afkrunlog_drain_wait "$drained"; fi
   _tp="$(cat "$tailpid" 2>/dev/null)" || _crc=$?
   [[ $_crc -eq 0 ]] || _tp=""
   if [[ -n "$_tp" ]] && kill -0 "$_tp" 2>/dev/null; then
@@ -268,9 +278,11 @@ afkrunlog_stop_watch() {
 afkrunlog_stop_follower() {
   local _i
   for (( _i=0; _i<AFKRUNLOG_DRAIN_TRIES; _i++ )); do [[ -e "$donef" && -e "$outdone" ]] && break; sleep "$AFKRUNLOG_DRAIN_TICK"; done
-  if [[ -e "$tailpid" ]]; then
-    afkrunlog_stop_tail
-  fi
-  for (( _i=0; _i<AFKRUNLOG_DRAIN_TRIES; _i++ )); do kill -0 "$watch_pid" 2>/dev/null || break; sleep "$AFKRUNLOG_DRAIN_TICK"; done
+  afkrunlog_plant_stop
+  for (( _i=0; _i<AFKRUNLOG_POLLS; _i++ )); do
+    if [[ -e "$drained" ]] || ! kill -0 "$watch_pid" 2>/dev/null; then break; fi
+    sleep "$AFKRUNLOG_POLL"
+  done
+  afkrunlog_stop_tail
   afkrunlog_stop_watch
 }
