@@ -6,28 +6,28 @@
         "loc_per_fn": 15
       },
       "afk": {
-        "loc_per_fn": 136
+        "loc_per_fn": 141
       },
       "afk-doctor": {
         "loc_per_fn": 89
       },
       "afklogrotate": {
-        "loc_per_fn": 15
+        "loc_per_fn": 16
       },
       "afkreport": {
         "loc_per_fn": 21
       },
       "afkrunlog": {
-        "loc_per_fn": 16
+        "loc_per_fn": 17
       },
       "afkslice": {
         "loc_per_fn": 25
       },
       "afksync": {
-        "loc_per_fn": 14
+        "loc_per_fn": 15
       },
       "age": {
-        "loc_per_fn": 9
+        "loc_per_fn": 10
       },
       "agreement": {
         "loc_per_fn": 10
@@ -54,7 +54,7 @@
         "loc_per_fn": 11
       },
       "child": {
-        "loc_per_fn": 8
+        "loc_per_fn": 9
       },
       "clean": {
         "loc_per_fn": 13
@@ -105,7 +105,7 @@
         "loc_per_fn": 15
       },
       "healthprobe": {
-        "loc_per_fn": 9
+        "loc_per_fn": 10
       },
       "herdrrelease": {
         "loc_per_fn": 12
@@ -183,7 +183,7 @@
         "loc": 14
       },
       "pimirror": {
-        "loc_per_fn": 11
+        "loc_per_fn": 13
       },
       "pin": {
         "loc_per_fn": 12
@@ -225,7 +225,7 @@
         "loc_per_fn": 14
       },
       "reconcile": {
-        "loc_per_fn": 10
+        "loc_per_fn": 11
       },
       "refresh": {
         "loc_per_fn": 16
@@ -240,7 +240,7 @@
         "loc_per_fn": 16
       },
       "renderdocker": {
-        "loc_per_fn": 17
+        "loc_per_fn": 18
       },
       "renderherdr": {
         "loc_per_fn": 10
@@ -297,7 +297,7 @@
         "loc_per_fn": 14
       },
       "stale": {
-        "loc_per_fn": 11
+        "loc_per_fn": 12
       },
       "stamp": {
         "loc_per_fn": 12
@@ -330,7 +330,7 @@
         "loc_per_fn": 8
       },
       "tui": {
-        "loc_per_fn": 115
+        "loc_per_fn": 67
       },
       "tui-secrets-probe": {
         "loc_per_fn": 22
@@ -351,13 +351,13 @@
         "loc_per_fn": 29
       },
       "worktree-rm": {
-        "loc": 9
+        "loc": 13
       },
       "worktreeprovision": {
         "loc_per_fn": 11
       },
       "zanitynotice": {
-        "loc_per_fn": 11
+        "loc_per_fn": 12
       }
     },
     "A4_upward_edges": [
