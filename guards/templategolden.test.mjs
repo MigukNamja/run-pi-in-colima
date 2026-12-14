@@ -61,6 +61,7 @@ function pimirrorStamp(tplName) {
   return `# render stamp: tpl ${tplName} sha256:${sha} — template changed? run bin/init-repo.sh\n`;
 }
 
+const freshnessSkip = (name) => ({ skip: existsSync(join(LIVE, name)) ? false : "the provisioned copy is not tracked: bin/init-repo.sh writes it, so a clean tree has nothing to compare against and the freshness of the live Dockerfile went unchecked" });
 const LIVE_CLI = /^RUN npm install -g (\S+)$/;
 const LIVE_EXTENSIONS = /^RUN cd \S+ && for p in (.*?) ; do pi install /;
 const LIVE_PROVIDER_KEYS = /^ *'  unset (.+)' \\$/;
@@ -216,9 +217,8 @@ test("Dockerfile.afk renders byte-identical to the frozen golden (#127, syntheti
   }
 });
 
-test("Dockerfile.afk tracks the live provisioned copy with the pin recovered from it (freshness)", () => {
+test("Dockerfile.afk tracks the live provisioned copy with the pin recovered from it (freshness)", freshnessSkip("Dockerfile.afk"), () => {
   const live = join(LIVE, "Dockerfile.afk");
-  if (!existsSync(live)) return;
   const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.afk.tpl"), [
     `PI_CLI_PKG=${recoverLiveValue(live, "pi CLI install", LIVE_CLI)}`,
     ...bakedValues(),
@@ -249,9 +249,8 @@ test("Dockerfile renders byte-identical to the frozen golden (synthetic pins —
   }
 });
 
-test("Dockerfile tracks the live provisioned copy with the pins recovered from it (freshness)", () => {
+test("Dockerfile tracks the live provisioned copy with the pins recovered from it (freshness)", freshnessSkip("Dockerfile"), () => {
   const live = join(LIVE, "Dockerfile");
-  if (!existsSync(live)) return;
   const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.tpl"), [
     ...bakedValues(),
     `NPM_EXTENSIONS=${recoverLiveValue(live, "extension install list", LIVE_EXTENSIONS)}`,
