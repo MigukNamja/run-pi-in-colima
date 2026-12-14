@@ -107,11 +107,15 @@ export function revContents(rev, paths) {
 }
 
 function batchRead(refPrefix, unique) {
+  assert(typeof refPrefix === "string" && refPrefix !== "", `batchRead was asked to resolve ${JSON.stringify(unique)} under the prefix ${JSON.stringify(refPrefix)}, which names no tree, so every path would read as a work-tree file rather than the bytes of the ref the caller diffed`);
+  assert(Array.isArray(unique), `batchRead was asked for the bytes of ${JSON.stringify(unique)}, which is no list of paths to ask cat-file for`);
   if (unique.length === 0) return new Map();
   const refs = unique.map((p) => `${refPrefix}${p}`);
   const r = git(["cat-file", "--batch"], { input: Buffer.from(`${refs.join("\n")}\n`, "utf8") });
   if (r.status !== 0) throw new Error(`git cat-file --batch failed: ${r.stderr.trim()}`);
-  return parseBatchContents(unique, r.stdout);
+  const contents = parseBatchContents(unique, r.stdout);
+  assert(unique.every((p) => contents.has(p)), `cat-file answered ${unique.filter((p) => !contents.has(p))} of the ${unique.length} refs batchRead asked it for, so a caller would read one path's bytes as another's`);
+  return contents;
 }
 
 function parseBatchContents(paths, batchOut) {

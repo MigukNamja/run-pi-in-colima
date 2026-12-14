@@ -36,9 +36,15 @@ function entries(text) {
 
 function judgedBaseline(staged) {
   assert(typeof staged === "boolean", `judgedBaseline reads ${JSON.stringify(staged)} as the staged flag, and a value that is neither selects no tree at all, so the ratchet would compare a baseline against nothing`);
-  if (!staged) return readFileSync(BASELINE, "utf8");
+  const tree = staged ? "the index" : "the work tree";
+  if (!staged) {
+    const worktree = readFileSync(BASELINE, "utf8");
+    assert(worktree !== "", `${tree} handed the ratchet an empty ${BASELINE}, and an empty baseline reads as every finding resolved, so the ratchet would report the whole inherited backlog cleared`);
+    return worktree;
+  }
   const r = git(["show", `:${BASELINE}`]);
-  if (!r.ok) throw new Error(`the index carries no ${BASELINE}, so the tree being judged has no baseline to compare against`);
+  assert(r.ok, `the index carries no ${BASELINE}, so the tree being judged has no baseline to compare against`);
+  assert(r.out !== "", `${tree} handed the ratchet an empty ${BASELINE}, and an empty baseline reads as every finding resolved, so the ratchet would report the whole inherited backlog cleared`);
   return r.out;
 }
 
