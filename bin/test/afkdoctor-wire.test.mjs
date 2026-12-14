@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { fixtureRepo, runDoctor } from "./afkdoctor-helpers.mjs";
 import { plistFor, launchctlLists, writePin, PIN, ZSHRC, escRe } from "./afkdoctor-state.mjs";
 
-test("wire pins the single discovered scheduler (0600), offers the hook, and prints the runbook", () => {
+test("wire pins the single discovered scheduler (0600) and offers the hook", () => {
   const dir = fixtureRepo({});
   const plistPath = plistFor(dir, "com.zeta.afk-queue");
   launchctlLists(dir, ["com.zeta.afk-queue"]);
@@ -28,6 +28,15 @@ test("wire pins the single discovered scheduler (0600), offers the hook, and pri
   assert.match(zshrc, /^afk_doctor_prompt\(\) \{ .*\/bin\/afk-doctor\.sh check \}$/m);
   assert.match(zshrc, /^precmd_functions\+=\(afk_doctor_prompt\)$/m);
   assert.match(zshrc, /^# afk-doctor #355 — END$/m);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("wire prints the evidence runbook for the operator to paste back", () => {
+  const dir = fixtureRepo({});
+  plistFor(dir, "com.zeta.afk-queue");
+  launchctlLists(dir, ["com.zeta.afk-queue"]);
+  const r = runDoctor(dir, ["wire"], { input: "y\ny\n" });
+  assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /evidence runbook — paste one comment per step on ticket #355:/);
   assert.match(r.stdout, /ZZPROBE_CANARY/);
   rmSync(dir, { recursive: true, force: true });

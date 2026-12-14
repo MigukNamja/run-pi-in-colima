@@ -41,30 +41,36 @@ test("#423 the default output directory is .scratch/reports/<UTC stamp>", () => 
   }
 });
 
-test("#423 bad arguments refuse with exit 2 before any report work", () => {
+test("#423 an unknown argument refuses with exit 2 before any report work", () => {
   const unknown = run(["--nope"]);
   assert.equal(unknown.status, 2, unknown.stdout + unknown.stderr);
   assert.match(unknown.stderr, /unknown argument --nope/);
+});
 
+test("#423 an unknown step name refuses with exit 2", () => {
   const badStep = run(["--only", "architecture"]);
   assert.equal(badStep.status, 2, badStep.stdout + badStep.stderr);
   assert.match(badStep.stderr, /unknown step architecture/);
+});
 
+test("#423 a flag with no value refuses with exit 2", () => {
   const emptyStep = run(["--only="]);
   assert.equal(emptyStep.status, 2, emptyStep.stdout + emptyStep.stderr);
-
   const noValue = run(["--out"]);
   assert.equal(noValue.status, 2, noValue.stdout + noValue.stderr);
   assert.match(noValue.stderr, /--out needs a directory/);
+});
 
+test("#423 --trace takes neither a value nor a word", () => {
   const traceValue = run(["--trace=1"]);
   assert.equal(traceValue.status, 2, traceValue.stdout + traceValue.stderr);
   assert.match(traceValue.stderr, /--trace takes no value/);
-
   const traceWord = run(["--trace", "yes"]);
   assert.equal(traceWord.status, 2, traceWord.stdout + traceWord.stderr);
   assert.match(traceWord.stderr, /unknown argument yes/);
+});
 
+test("#423 --help prints the usage, and the usage names the trace flag and what the default gives up", () => {
   const help = run(["--help"]);
   assert.equal(help.status, 0);
   assert.match(help.stdout, /usage: bin\/report\.sh/);
