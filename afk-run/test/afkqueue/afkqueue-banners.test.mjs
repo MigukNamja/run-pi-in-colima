@@ -12,8 +12,8 @@ import { beginTicket, endTicket, failOpen, flushOpen, noteModelMarkers } from ".
 import { guardedTicketLoop } from "../../src/afkq/afkq-loop.mjs";
 
 const AWK = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afklog.awk");
-const awk = (input, ...mode) => spawnSync("awk", [...mode, "-f", AWK], { input, encoding: "utf8" }).stdout;
-const consoleView = (err) => awk(awk(err), "-v", "mode=console");
+const awk = (input, mode = []) => spawnSync("awk", [...mode, "-f", AWK], { input, encoding: "utf8" }).stdout;
+const consoleView = (err) => awk(awk(err), ["-v", "mode=console"]);
 const issueLines = (text) => text.split("\n").filter((l) => /^[▶✓✔⏸✘◌] ISSUE #/.test(l));
 
 function assertPaired(text) {
@@ -84,7 +84,7 @@ test("#885: a landed ticket shows one start and one ✓ — the launcher's own c
     const { err, out } = await runQ(h, { gh, run, maxTickets: 1 });
     const map = join(mkdtempSync(join(tmpdir(), "banners-")), "titles.tsv");
     writeFileSync(map, "900\tthe ticket\n");
-    const text = awk(err + out, "-v", `titlemap=${map}`);
+    const text = awk(err + out, ["-v", `titlemap=${map}`]);
     assert.deepEqual(issueLines(text), ["▶ ISSUE #900 : the ticket", "✓ ISSUE #900 : the ticket"]);
     assertPaired(text);
   } finally {

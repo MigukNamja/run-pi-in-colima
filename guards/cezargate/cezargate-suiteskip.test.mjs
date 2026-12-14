@@ -55,14 +55,14 @@ test("a push with a different judged tree, an empty one or none runs the suite",
 
 function shipRepo() {
   const root = mkdtempSync(join(tmpdir(), "suiteskip-ship-"));
-  const git = (cwd, ...a) => spawnSync("git", [...GIT, ...a], { cwd, encoding: "utf8" });
+  const git = (cwd, argv) => spawnSync("git", [...GIT, ...argv], { cwd, encoding: "utf8" });
   const origin = join(root, "origin.git");
   const work = join(root, "work");
-  git(root, "init", "--bare", "-b", "main", origin);
-  git(root, "clone", origin, work);
+  git(root, ["init", "--bare", "-b", "main", origin]);
+  git(root, ["clone", origin, work]);
   writeFileSync(join(work, "a"), "1");
-  git(work, "add", "a");
-  git(work, "commit", "-m", "init");
+  git(work, ["add", "a"]);
+  git(work, ["commit", "-m", "init"]);
   mkdirSync(join(work, "tmp"));
   writeFileSync(join(work, ".git/hooks/pre-push"), `#!/bin/sh\nprintf '%s' "\${${VAR}-UNSET}" > "${root}/seen"\n`, { mode: 0o755 });
   return { root, work, git };
@@ -70,7 +70,7 @@ function shipRepo() {
 
 function publishSeen(verdict) {
   const { root, work, git } = shipRepo();
-  const tree = git(work, "rev-parse", "HEAD^{tree}").stdout.trim();
+  const tree = git(work, ["rev-parse", "HEAD^{tree}"]).stdout.trim();
   if (verdict) writeFileSync(join(work, "tmp/covcapture.tree"), verdict === "tree" ? tree : verdict);
   const env = { ...cleanEnv(), CEZ_BASE: "main", CEZ_GITHUB_NUMBER: "7", PATH: process.env.PATH };
   spawnSync("bash", ["-c", `source <(sed '/^case /,$d' "${SHIP}"); push_branch work/x`], { cwd: work, encoding: "utf8", env });

@@ -8,7 +8,7 @@ import { cpTree } from "../harness/lib/cptree.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const LIB = join(ROOT, ".github", "scripts", "verifylocallib");
-const read = (...p) => readFileSync(join(ROOT, ...p), "utf8");
+const read = (parts) => readFileSync(join(ROOT, ...parts), "utf8");
 
 function sh(cwd, cmd, args, env = {}) {
   return spawnSync(cmd, args, { cwd, encoding: "utf8", env: { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("VERIFY_"))), ...env } });
@@ -42,15 +42,15 @@ const verify = (dir) => sh(dir, "bash", [".github/scripts/verify-local.sh", "--o
 test("#843: prefixgroup is a listed verify-local step, wired to the read-only check and never to --fix", () => {
   const list = sh(ROOT, "bash", [".github/scripts/verify-local.sh", "--list"]).stdout.split("\n");
   assert.ok(list.includes("prefixgroup"), "--list names the step");
-  const step = read(".github", "scripts", "verifylocallib", "prefixgroup.sh");
+  const step = read([".github", "scripts", "verifylocallib", "prefixgroup.sh"]);
   assert.match(step, /python3 scanners\/src\/prefixscan\.py --check \./);
   assert.doesNotMatch(step, /--fix|--rebaseline/, "the step never mutates the tree");
-  assert.doesNotMatch(read(".github", "scripts", "verify-local.sh"), /prefixscan\.py/, "the executor lives only in the step file");
+  assert.doesNotMatch(read([".github", "scripts", "verify-local.sh"]), /prefixscan\.py/, "the executor lives only in the step file");
 });
 
 test("#843: the gate row exists and the push gate does not carry the step", () => {
-  assert.match(read("docs", "architecture", "gates.md"), /^\| `prefixgroup` \|/m);
-  assert.doesNotMatch(read("package.json"), /--only prefixgroup/);
+  assert.match(read(["docs", "architecture", "gates.md"]), /^\| `prefixgroup` \|/m);
+  assert.doesNotMatch(read(["package.json"]), /--only prefixgroup/);
 });
 
 test("#843: a 5th same-prefix file fails with the move line and fix command, and passes once grouped", () => {

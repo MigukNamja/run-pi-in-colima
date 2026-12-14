@@ -15,7 +15,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { declaredHumanOnlyPaths, humanOnlySurface, SET_REL } from "../../src/humanonlymounts.mjs";
@@ -23,19 +23,15 @@ import { declaredHumanOnlyPaths, humanOnlySurface, SET_REL } from "../../src/hum
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 
 function gitIn(dir) {
-  return (...args) => {
-    const r = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
-    assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
-    return r.stdout.trim();
-  };
+  return (argv) => execFileSync("git", ["-C", dir, ...argv], { encoding: "utf8" }).trim();
 }
 
 function fixtureRepo({ declared, files = [], dirs = [] }) {
   const dir = mkdtempSync(join(tmpdir(), "humanonly-"));
   const git = gitIn(dir);
-  git("init", "-q", "-b", "main");
-  git("config", "user.email", "t@t");
-  git("config", "user.name", "t");
+  git(["init", "-q", "-b", "main"]);
+  git(["config", "user.email", "t@t"]);
+  git(["config", "user.name", "t"]);
   writeFileSync(join(dir, "base.txt"), "base\n");
   for (const d of dirs) mkdirSync(join(dir, d), { recursive: true });
   for (const f of files) {
@@ -47,14 +43,14 @@ function fixtureRepo({ declared, files = [], dirs = [] }) {
     mkdirSync(dirname(setPath), { recursive: true });
     writeFileSync(setPath, `${JSON.stringify({ ruling: "fixture ruling", note: "fixture", paths: declared.map((path) => ({ path, reason: "fixture" })) }, null, 2)}\n`);
   }
-  git("add", "-A", "-f");
-  git("commit", "-q", "-m", "fixture");
+  git(["add", "-A", "-f"]);
+  git(["commit", "-q", "-m", "fixture"]);
   return { dir, git, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
 function expand(surface, tree) {
   const git = gitIn(tree);
-  return [...surface.files, ...surface.dirs.flatMap((d) => git("ls-files", "-z", "--", d).split("\0").filter(Boolean))].sort();
+  return [...surface.files, ...surface.dirs.flatMap((d) => git(["ls-files", "-z", "--", d]).split("\0").filter(Boolean))].sort();
 }
 
 const declaration = JSON.parse(readFileSync(join(ROOT, SET_REL), "utf8"));
@@ -63,7 +59,7 @@ const DECLARED = declaration.paths.map((p) => p.path).sort();
 test("#698: the declared set is read from the one file — every entry, nothing else", () => {
   assert.deepEqual(declaredHumanOnlyPaths(ROOT).sort(), DECLARED);
   for (const p of DECLARED) {
-    assert.equal(gitIn(ROOT)("ls-files", "--", p).split("\n").filter(Boolean).length, 1, `${p} must be a tracked file`);
+    assert.equal(gitIn(ROOT)(["ls-files", "--", p]).split("\n").filter(Boolean).length, 1, `${p} must be a tracked file`);
   }
 });
 
@@ -91,8 +87,8 @@ test("#698: a fully declared directory is one directory mount; an undeclared tra
     surface = humanOnlySurface(repo.dir);
     assert.deepEqual(surface.dirs, ["lib"], "an untracked new file is exactly what the directory lock is for — it must not decompose");
 
-    repo.git("add", "-f", "lib/three.sh");
-    repo.git("commit", "-q", "-m", "an undeclared tracked module arrives");
+    repo.git(["add", "-f", "lib/three.sh"]);
+    repo.git(["commit", "-q", "-m", "an undeclared tracked module arrives"]);
     surface = humanOnlySurface(repo.dir);
     assert.deepEqual(surface.dirs, [], "an undeclared tracked module makes the directory no longer fully declared — never a silent policy widening");
     assert.deepEqual(surface.files, ["lib/one.sh", "lib/two.sh", "other/three.sh"]);

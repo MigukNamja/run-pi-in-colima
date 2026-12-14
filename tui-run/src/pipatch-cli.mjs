@@ -2,7 +2,7 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { COPY_CALL, REMEDY, SNAP, TUI, assert, chunkFile, die, occurrences, readText } from "./pipatch-shared.mjs";
+import { COPY_CALL, REMEDY, SNAP, TUI, Refusal, assert, chunkFile, die, occurrences, readText } from "./pipatch-shared.mjs";
 import { verify, VERIFY_CHECKS } from "./pipatch-verify.mjs";
 
 const OPEN_FENCE = 'if(lines.push(this.theme.codeBlockBorder(`\\`\\`\\`${token.lang||""}`)),this.theme.highlightCode){';
@@ -139,16 +139,32 @@ function rootFrom(argv) {
 
 export { verify, VERIFY_CHECKS };
 
-if (process.argv[1] && /pipatch(-cli)?\.mjs$/.test(process.argv[1])) {
-	const [, , command, ...rest] = process.argv;
+async function pipatchMain(argv) {
+	assert(Array.isArray(argv), `pipatchMain was handed ${JSON.stringify(argv)} as the arguments after the command name, and it destructures the subcommand off the front — a value that is not a list makes the command undefined and every invocation reads as unknown`);
+	const [command, ...rest] = argv;
+	assert(typeof command === "string" || command === undefined, `pipatchMain read ${JSON.stringify(command)} as the subcommand, and it compares that against "apply" and "verify" — anything else falls through to the unknown-command refusal naming a value the operator never typed`);
 	const root = rootFrom(rest);
 	if (!existsSync(join(root, "package.json"))) die(`${root}/package.json is missing — ${root} is not an installed pi package`);
-	if (command === "apply") process.exit(apply(root));
+	if (command === "apply") {
+		const status = apply(root);
+		assert(Number.isInteger(status), `apply finished and reported ${JSON.stringify(status)} as the exit status, and the entry hands that number to process.exit — a non-integer status exits with a code the shell reads as something else`);
+		return status;
+	}
 	if (command === "verify") {
 		const result = await verify(root);
 		if (!result.ok) die(result.detail);
 		process.stdout.write("pipatch: verify: fences hidden, indent default empty, selection copy hooked\n");
-		process.exit(0);
+		return 0;
 	}
 	die(`unknown command ${JSON.stringify(command ?? "")} — expected apply or verify`);
+}
+
+if (process.argv[1] && /pipatch(-cli)?\.mjs$/.test(process.argv[1])) {
+	try {
+		process.exit(await pipatchMain(process.argv.slice(2)));
+	} catch (e) {
+		if (!(e instanceof Refusal)) throw e;
+		process.stderr.write(`pipatch: ${e.message}\n`);
+		process.exit(1);
+	}
 }

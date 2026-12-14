@@ -6,17 +6,17 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { BASELINE, base, check, files, found, git, scan, snapshot, tree } from "./prefixscan-helpers.mjs";
+import { BASELINE, base, check, files, found, gitOrFail, scan, snapshot, tree } from "./prefixscan-helpers.mjs";
 
 const entries = (root) => JSON.parse(readFileSync(join(root, BASELINE), "utf8")).entries;
 
 test("an entry added on top of main's baseline is refused", () => {
   const root = tree({ ...files("src", "a", 5), ...files("src", "b", 5) });
-  git(root, "init", "-b", "main");
+  gitOrFail(root, ["init", "-b", "main"]);
   base(root, ["src/a"]);
-  git(root, "add", "-A");
-  git(root, "commit", "-m", "base");
-  git(root, "checkout", "-b", "work");
+  gitOrFail(root, ["add", "-A"]);
+  gitOrFail(root, ["commit", "-m", "base"]);
+  gitOrFail(root, ["checkout", "-b", "work"]);
   base(root, ["src/a", "src/b"]);
   const r = check(root);
   assert.equal(r.status, 1);
@@ -26,15 +26,15 @@ test("an entry added on top of main's baseline is refused", () => {
 test("rebaseline refuses a raise without reset and a reason, and drops stale entries", () => {
   const root = tree({ ...files("src", "a", 5), ...files("src", "b", 5) });
   base(root, ["src/a", "src/gone"]);
-  const refused = scan(root, "--rebaseline");
+  const refused = scan(root, ["--rebaseline"]);
   assert.equal(refused.status, 2);
   assert.match(refused.stderr, /shrink-only/);
-  assert.equal(scan(root, "--rebaseline", "--reset").status, 2);
-  assert.equal(scan(root, "--rebaseline", "--reset", "--grew-because", "new").status, 0);
+  assert.equal(scan(root, ["--rebaseline", "--reset"]).status, 2);
+  assert.equal(scan(root, ["--rebaseline", "--reset", "--grew-because", "new"]).status, 0);
   assert.deepEqual(entries(root), ["src/a", "src/b"]);
   const shrink = tree(files("src", "a", 5));
   base(shrink, ["src/a", "src/gone"]);
-  assert.equal(scan(shrink, "--rebaseline").status, 0);
+  assert.equal(scan(shrink, ["--rebaseline"]).status, 0);
   assert.deepEqual(entries(shrink), ["src/a"]);
 });
 
@@ -51,9 +51,9 @@ test("output is sorted and byte-identical across runs, --json has the stable sha
     assert.deepEqual(Object.keys(v), ["baselined", "clash", "dir", "files", "followsSource", "humanOnly", "prefix"]);
     assert.deepEqual(v.files, [...v.files].sort());
   }
-  const plain = scan(root, "--check");
+  const plain = scan(root, ["--check"]);
   assert.match(plain.stdout, /^would move 5 files with prefix q to directory q \(in afk-run\/src\)/m);
-  assert.equal(plain.stdout, scan(root, "--check").stdout);
+  assert.equal(plain.stdout, scan(root, ["--check"]).stdout);
 });
 
 test("without a baseline on main the added-entry check says it was skipped", () => {

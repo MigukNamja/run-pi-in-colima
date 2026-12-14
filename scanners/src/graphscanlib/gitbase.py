@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 
 
-def git(root, *args):
+def gitProcess(root, args):
     r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
     assert isinstance(r.stdout, str) and isinstance(r.stderr, str), f"git runs {len(args)} argument(s) for {root} as text and came back with stdout of {type(r.stdout).__name__} and stderr of {type(r.stderr).__name__} — a byte stream would make every caller compare bytes against the text it reads out of the log"
     assert str(root) in r.args, f"git ran {len(args)} argument(s) without the tree it was asked about, {root}, among them — every rule would then judge whatever tree the run happened to be standing in instead of {root}"
@@ -14,7 +14,7 @@ def git(root, *args):
 
 def merge_base(root, ref):
     assert isinstance(ref, str) and ref != "", f"merge_base asks git for the common ancestor of {ref!r} and HEAD, and a blank ref makes the question unanswerable — the gate would then run its diff rules against no base at all"
-    r = git(root, "merge-base", ref, "HEAD")
+    r = gitProcess(root, ["merge-base", ref, "HEAD"])
     out = r.stdout.strip()
     base = out if r.returncode == 0 and out else None
     assert base is None or len(base) >= 7, f"merge_base answers a ref or None for {ref!r}, and it answered {base!r}, which is too short to be one — the gate hands it to the base checker as 'git show {base}:path' and 'git archive {base}', and a stub reads as no such object"
@@ -24,7 +24,7 @@ def merge_base(root, ref):
 def show(root, rev, path):
     assert isinstance(rev, str) and rev != "", f"show reads {path!r} out of the tree at {rev!r}, and a blank rev reads the index rather than that tree — the diff rules would judge the working tree against itself"
     assert isinstance(path, str) and path != "", f"show reads {path!r} out of the tree at {rev!r}, and a blank path makes 'git show {rev}:' print the whole commit's tree — the manifest would be read as the entire repository"
-    r = git(root, "show", f"{rev}:{path}")
+    r = gitProcess(root, ["show", f"{rev}:{path}"])
     return r.stdout if r.returncode == 0 else None
 
 
@@ -46,7 +46,7 @@ def export_paths(root, rev, paths):
 
 
 def renames(root, base):
-    r = git(root, "diff", "-M", "--name-status", base, "HEAD", "--", "bin")
+    r = gitProcess(root, ["diff", "-M", "--name-status", base, "HEAD", "--", "bin"])
     out = {}
     for line in r.stdout.splitlines():
         parts = line.split("\t")

@@ -14,12 +14,21 @@ const COPY_CALL = "await copyToClipboard(text);";
 const REMEDY =
 	"pi's renderer changed shape — re-derive the anchors in tui-run/src/pipatch-cli.mjs against the installed pi and update the payload in the same commit";
 
-function die(message) {
-	assert(typeof message === "string", `die was handed ${JSON.stringify(message)} as the reason the build stops, and the write below interpolates it into a "pipatch: " line — a caller handing it an Error prints "[object Object]" and the operator gets a line with no cause to act on`);
-	assert(message.length > 0, `die was handed ${JSON.stringify(message)} as the reason the build stops, and it prints nothing else at all — an empty reason fails the image with a bare "pipatch: " line and no cause`);
-	process.stderr.write(`pipatch: ${message}\n`);
-	process.exit(1);
+class Refusal extends Error {
+	constructor(message) {
+		assert(typeof message === "string" && message.length > 0, `the refusal carries ${JSON.stringify(message)} as the reason the build stops, and the entry prints it after "pipatch: " — an empty or non-text reason fails the image with a bare line and no cause`);
+		super(message);
+		this.name = "Refusal";
+		assert(this instanceof Refusal, `the refusal built from ${JSON.stringify(message)} came back as ${JSON.stringify(this?.name)} rather than a Refusal, and the entry recognises it by type before it prints "pipatch: " — anything else reaches the operator as an unexplained throw and skips the restoration line`);
+	}
 }
+
+function die(message) {
+	assert(typeof message === "string", `die was handed ${JSON.stringify(message)} as the reason the build stops, and the refusal's message is interpolated into a "pipatch: " line — a caller handing it an Error prints "[object Object]" and the operator gets a line with no cause to act on`);
+	assert(message.length > 0, `die was handed ${JSON.stringify(message)} as the reason the build stops, and it prints nothing else at all — an empty reason fails the image with a bare "pipatch: " line and no cause`);
+	throw new Refusal(message);
+}
+
 
 function occurrences(haystack, needle) {
 	assert(needle.length > 0, `occurrences was handed ${JSON.stringify(needle)} as the anchor to count in ${haystack.length} characters of source, and split("") cuts between every character — every file would read as carrying the anchor thousands of times and patchText would die on the count instead of patching it once`);
@@ -36,7 +45,7 @@ function readText(file) {
 	} catch (err) {
 		const reason = err instanceof Error ? err.message : String(err);
 		assert(reason.length > 0, `readText could not read ${file} and has ${JSON.stringify(reason)} to tell the operator why, and die prints exactly that reason — an empty one fails the image build with "cannot read ${file}: " and no cause`);
-		return die(`cannot read ${file}: ${reason}`);
+		die(`cannot read ${file}: ${reason}`);
 	}
 }
 
@@ -341,16 +350,32 @@ function rootFrom(argv) {
 }
 
 
-if (process.argv[1] && /pipatch(-cli)?\.mjs$/.test(process.argv[1])) {
-	const [, , command, ...rest] = process.argv;
+async function pipatchMain(argv) {
+	assert(Array.isArray(argv), `pipatchMain was handed ${JSON.stringify(argv)} as the arguments after the command name, and it destructures the subcommand off the front — a value that is not a list makes the command undefined and every invocation reads as unknown`);
+	const [command, ...rest] = argv;
+	assert(typeof command === "string" || command === undefined, `pipatchMain read ${JSON.stringify(command)} as the subcommand, and it compares that against "apply" and "verify" — anything else falls through to the unknown-command refusal naming a value the operator never typed`);
 	const root = rootFrom(rest);
 	if (!existsSync(join(root, "package.json"))) die(`${root}/package.json is missing — ${root} is not an installed pi package`);
-	if (command === "apply") process.exit(apply(root));
+	if (command === "apply") {
+		const status = apply(root);
+		assert(Number.isInteger(status), `apply finished and reported ${JSON.stringify(status)} as the exit status, and the entry hands that number to process.exit — a non-integer status exits with a code the shell reads as something else`);
+		return status;
+	}
 	if (command === "verify") {
 		const result = await verify(root);
 		if (!result.ok) die(result.detail);
 		process.stdout.write("pipatch: verify: fences hidden, indent default empty, selection copy hooked\n");
-		process.exit(0);
+		return 0;
 	}
 	die(`unknown command ${JSON.stringify(command ?? "")} — expected apply or verify`);
+}
+
+if (process.argv[1] && /pipatch(-cli)?\.mjs$/.test(process.argv[1])) {
+	try {
+		process.exit(await pipatchMain(process.argv.slice(2)));
+	} catch (e) {
+		if (!(e instanceof Refusal)) throw e;
+		process.stderr.write(`pipatch: ${e.message}\n`);
+		process.exit(1);
+	}
 }

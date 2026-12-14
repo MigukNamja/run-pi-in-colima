@@ -11,14 +11,14 @@ const ROOT = resolve(import.meta.dirname, "..");
 function withRepo(files, body) {
   const dir = mkdtempSync(join(tmpdir(), "repofiles-"));
   try {
-    const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
-    git("init", "-q", ".");
+    const git = (argv) => execFileSync("git", argv, { cwd: dir, encoding: "utf8" });
+    git(["init", "-q", "."]);
     for (const [path, text] of Object.entries(files)) {
       mkdirSync(join(dir, path, ".."), { recursive: true });
       writeFileSync(join(dir, path), text);
     }
-    git("add", "-A");
-    git("-c", "user.email=a@b", "-c", "user.name=a", "commit", "-qm", "fixture");
+    git(["add", "-A"]);
+    git(["-c", "user.email=a@b", "-c", "user.name=a", "commit", "-qm", "fixture"]);
     return body(dir, git);
   } finally {
     rmSync(dir, { recursive: true, force: true });

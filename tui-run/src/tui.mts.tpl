@@ -8,7 +8,7 @@ import { attachAndExit } from "./tui-attachgate.mts";
 import { brokerLog, startHerdrBrokerChannel } from "./tui-herdr.mts";
 import { isSessionWorking } from "./herdr/herdr-working.mjs";
 import { startHerdrLadder } from "./herdr/herdr-ladder.mjs";
-import { runSession } from "./tui-launch.mts";
+import { runSession, SessionRefusal } from "./tui-launch.mts";
 
 const MODEL_REF = "__MODEL_REF__";
 const THINKING = "__THINKING__";
@@ -142,6 +142,9 @@ try {
     hooks: piSyncHooks(),
     initialPrompt,
   });
+} catch (e) {
+  if (!(e instanceof SessionRefusal)) throw e;
+  process.exit(1);
 } finally {
   herdrLadder?.stop();
   herdrBroker?.stop();
