@@ -427,14 +427,12 @@ test("the docs defer to the module as the single owner — stale enumerations go
 
 function makeFixture({ withHerdrrelease = true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "shipped-fixture-"));
-  spawnSync("git", ["init", "-q"], { cwd: dir });
-  mkdirSync(join(dir, "bin", "lib"), { recursive: true });
-  for (const lib of ["envchecklib", "image/pimirrorlib", "afkreportlib", "image/imagebuildlib"]) mkdirSync(join(dir, "bin", "lib", lib), { recursive: true });
-  for (const f of EXPECTED_SHIPPED) {
-    if (f === "bin/lib/herdrrelease.sh" && !withHerdrrelease) continue;
-    writeFileSync(join(dir, f), "#!/usr/bin/env bash\n");
-  }
-  return dir;
+  try {
+    assert.equal(spawnSync("git", ["init", "-q"], { cwd: dir }).status, 0, "the fixture must be a git repo");
+    for (const d of ["bin/lib", "bin/lib/envchecklib", "bin/lib/image/pimirrorlib", "bin/lib/afkreportlib", "bin/lib/image/imagebuildlib"]) mkdirSync(join(dir, d), { recursive: true });
+    for (const f of EXPECTED_SHIPPED.filter((p) => withHerdrrelease || p !== "bin/lib/herdrrelease.sh")) writeFileSync(join(dir, f), "#!/usr/bin/env bash\n");
+    return dir;
+  } catch (err) { rmSync(dir, { recursive: true, force: true }); throw err; }
 }
 
 function runClean(dir, args = ["--yes"]) {
@@ -474,7 +472,7 @@ test("any present shipped file triggers the --clean confirm (non-TTY without --y
 test("nothing shipped and no scaffold: --clean proceeds without --yes (nothing to confirm)", () => {
   const dir = mkdtempSync(join(tmpdir(), "shipped-empty-"));
   try {
-    spawnSync("git", ["init", "-q"], { cwd: dir });
+    assert.equal(spawnSync("git", ["init", "-q"], { cwd: dir }).status, 0, "the empty-repo fixture must be a git repo");
     const r = runClean(dir, []);
     assert.equal(r.status, 0, `--clean on a fresh repo must not demand --yes: ${r.stderr}`);
   } finally {
