@@ -58,9 +58,9 @@ test("the decoded uptime renders in the shape the stall dump's contract pins", (
 });
 
 test("the stall-dump preload still loads when the walk reaches for the darwin backend", () => {
-  const dump = resolve(import.meta.dirname, "..", "suite-stalldump.cjs");
   const dir = mkdtempSync(join(tmpdir(), "stalldump-darwin-"));
   try {
+    const dump = resolve(import.meta.dirname, "..", "suite-stalldump.cjs");
     const shim = join(dir, "force-darwin.cjs");
     writeFileSync(shim, `Object.defineProperty(process, "platform", { value: "darwin", configurable: true });\n`);
     const r = spawnSync(process.execPath, ["--require", shim, "--require", dump, "-e", ""], {
