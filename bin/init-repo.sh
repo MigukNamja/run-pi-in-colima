@@ -5,9 +5,9 @@ set -euo pipefail
 BOLD=$'\033[1m'; DIM=$'\033[2m'; RED=$'\033[31m'; GREEN=$'\033[32m'; YELLOW=$'\033[33m'; OFF=$'\033[0m'
 info() { printf '%s\n' "${GREEN}==>${OFF} $*"; errtrap_record "$*"; }
 warn() { printf '%s\n' "${YELLOW}WARNING:${OFF} $*" >&2; }
-die()  { printf '%s\n' "${RED}ERROR:${OFF} $*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/lib/verdicts.sh" || { printf '%s\n' "ERROR: missing $SCRIPT_DIR/lib/verdicts.sh — re-pull (git pull) or re-clone, then re-run bin/init-repo.sh." >&2; exit 1; }
 usage() { cat "$SCRIPT_DIR/lib/initrepolib/usage.txt"; }
 MODEL="glm-5.3-flash"
 MODEL_EXPLICIT=0
