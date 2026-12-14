@@ -6,7 +6,8 @@
  * step, which is a whole mirror entry point rather than one script.
  */
 
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { cpTree } from "../../../harness/lib/cptree.mjs";
 
@@ -38,4 +39,16 @@ export function carryCommitZanityGate(dir, stubBin) {
   const stub = join(stubBin, "zanity");
   writeFileSync(stub, `#!/bin/sh\necho "zanity ${version}"\nexit 0\n`);
   chmodSync(stub, 0o755);
+}
+
+export function runCommitHook(hookPath, dir, stubBin, env) {
+  symlinkSync(process.execPath, join(stubBin, "node"));
+  const git = (...args) => spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+  git("init", "-q", "-b", "main");
+  git("config", "user.email", "t@t");
+  git("config", "user.name", "t");
+  carryCommitZanityGate(dir, stubBin);
+  git("add", "-A");
+  git("commit", "-q", "-m", "base");
+  return spawnSync("bash", [hookPath], { cwd: dir, encoding: "utf8", env });
 }

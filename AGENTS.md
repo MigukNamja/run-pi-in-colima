@@ -52,7 +52,7 @@ Lead with a **plain-language framing** before any options: name the situation in
 
 [`docs/architecture/gates.md`](docs/architecture/gates.md) is the enforcement inventory — a row per gate (judgement, executor, wiring, floor layer, exit codes); the pinning suites are the rulings; [`comment-gate/README.md`](comment-gate/README.md) holds the comment policy and its allowlist. Read `docs/architecture/gates.md` before changing a hook, a workflow, a `verify-local` step or a gate script.
 
-- Never bypass the gate: benign findings get a scoped `[[allowlists]]` entry in `.gitleaks.toml`, a restored comment an allowlist entry. Manual terminal commits are exempt **by design**.
+- Never bypass the gate: benign findings get a scoped `[[allowlists]]` entry in `.gitleaks.toml`, a restored comment an allowlist entry. Manual terminal commits meet only the zanity pass.
 - Never add runpath back (`guards/norunpath.test.mjs`).
 - The egress deny (unshare and docker rungs) was removed on purpose; never add a kernel network-closure layer back; the in-process guard is the closure.
 - Never write code comments and keep no decision records: behaviour is in code and tests, the `why` in the commit message, vocabulary in `GLOSSARY.md`, enforcement in `docs/architecture/gates.md`.
