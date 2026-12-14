@@ -7,6 +7,8 @@ import { join } from "node:path";
 import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 import { capVerdict, capWrap, diskVerdict, memoryNote, startDiskCap, dirSizeMb } from "../suite-caps.mjs";
 
+const MEM_CAP = process.platform !== "linux" && "needs the linux ulimit -v heap cap — RLIMIT_AS is not enforced here, so the blowup would never trip the cap";
+
 const runWrapped = (script, env, platform = "linux") => {
   const dir = mkdtempSync(join(tmpdir(), "suitecaps-"));
   const file = join(dir, "f.test.mjs");
@@ -28,7 +30,7 @@ test("a CPU busy loop is killed by SIGXCPU and the verdict names SUITE_CPU_CAP_S
   assert.match(capVerdict({ output, env }), /CPU CAP.*SUITE_CPU_CAP_SECS=1s/);
 });
 
-test("a heap blowup under SUITE_MEM_CAP_MB is named as the memory cap", { skip: process.platform !== "linux" }, () => {
+test("a heap blowup under SUITE_MEM_CAP_MB is named as the memory cap", { skip: MEM_CAP }, () => {
   const env = { SUITE_MEM_CAP_MB: "2048" };
   const { r, output } = runWrapped("const a=[];while(true)a.push(new ArrayBuffer(1<<26));", env);
   assert.notEqual(r.status, 0);
