@@ -102,10 +102,11 @@ def file_report(records, over, violations, baselined, args):
 
 def file_rebaseline(baseline_path, records, args):
     previous = load_baseline(baseline_path)
-    over = [record for record in records if record["lines"] > record["ceiling"]]
-    total = sum(record["lines"] for record in over)
-    entries = {record["path"]: record["lines"] for record in sorted(over, key=lambda record: record["path"])}
-    assert {record["path"] for record in records} >= set(entries), f"the ratchet rewritten at {baseline_path} records {len(set(entries) - {record['path'] for record in records})} paths this scan never judged; the next run reads each of them as stale and refuses"
+    sized = sorted((record["path"], record["lines"]) for record in records if record["lines"] > record["ceiling"])
+    total = sum(lines for _, lines in sized)
+    entries = dict(sized)
+    scanned = {record["path"] for record in records}
+    assert scanned >= set(entries), f"the ratchet rewritten at {baseline_path} records {len(set(entries) - scanned)} paths this scan never judged; the next run reads each of them as stale and refuses"
     if previous is None or total > previous["total"]:
         accept_raise(baseline_path, previous, entries, total, args)
     write_baseline(baseline_path, total, entries)
@@ -114,7 +115,7 @@ def file_rebaseline(baseline_path, records, args):
     print(f"baseline written: {baseline_path} ({len(entries)} entries, total={total})")
     if dropped:
         print(f"dropped (at or under the ceiling now, or gone): {', '.join(dropped)}")
-    print(f"files={len(records)} over={len(over)} baselined={len(entries)}")
+    print(f"files={len(records)} over={len(sized)} baselined={len(entries)}")
     return 0
 
 

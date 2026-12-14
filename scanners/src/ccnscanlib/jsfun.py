@@ -47,16 +47,17 @@ def js_property_reference(toks, index, j):
 def js_decl(path, toks, index, pairs):
     assert toks[index][1] == "function", f"js_decl declared the token {toks[index][1]!r} at index {index} as a function; a declaration is only recognised on the 'function' keyword"
     j = index + 1
-    if j < len(toks) and toks[j][1] == "*":
+    n = len(toks)
+    if j < n and toks[j][1] == "*":
         j += 1
     if js_property_reference(toks, index, j):
         return None
     name, j = js_decl_name(toks, index, j)
-    if j >= len(toks) or toks[j][1] != "(":
+    if j >= n or toks[j][1] != "(":
         die(f"{path}:{toks[index][2]}: 'function' is not followed by a parameter list — refusing to guess")
     close = match_paren(path, toks, j)
     k = close + 1
-    if k < len(toks) and toks[k][1] == "{":
+    if k < n and toks[k][1] == "{":
         if k not in pairs:
             die(f"{path}:{toks[k][2]}: the body of {name} never closes — refusing to guess")
         assert index < pairs[k], f"the 'function' at {path}:{toks[index][2]} was measured over tokens {index}..{pairs[k]}, which runs backwards; record() would count its decisions over a span of less than one token"
@@ -75,8 +76,9 @@ def js_decl_name(toks, index, j):
 
 
 def js_method(path, toks, index, pairs):
-    assert toks[index][0] == "word", f"js_method read the token {toks[index][1]!r} of kind {toks[index][0]!r} at index {index} as a method name, and a method is only recognised on a word"
-    if toks[index][1] in JS_RESERVED or index + 1 >= len(toks) or toks[index + 1][1] != "(":
+    name = toks[index][1]
+    assert toks[index][0] == "word", f"js_method read the token {name!r} of kind {toks[index][0]!r} at index {index} as a method name, and a method is only recognised on a word"
+    if name in JS_RESERVED or index + 1 >= len(toks) or toks[index + 1][1] != "(":
         return None
     before = toks[index - 1][1] if index > 0 else ""
     if before in ("function", "*") or before not in JS_METHOD_PREV:
@@ -86,9 +88,9 @@ def js_method(path, toks, index, pairs):
         return None
     body = close + 1
     if body not in pairs:
-        die(f"{path}:{toks[body][2]}: the body of {toks[index][1]} never closes — refusing to guess")
-    assert index < pairs[body], f"the method {toks[index][1]!r} at {path}:{toks[body][2]} spans tokens {index}..{pairs[body]}, which runs backwards; record() would count its decisions over a span of less than one token"
-    return (index, pairs[body], toks[index][1])
+        die(f"{path}:{toks[body][2]}: the body of {name} never closes — refusing to guess")
+    assert index < pairs[body], f"the method {name!r} at {path}:{toks[body][2]} spans tokens {index}..{pairs[body]}, which runs backwards; record() would count its decisions over a span of less than one token"
+    return (index, pairs[body], name)
 
 
 def js_functions(path, text):

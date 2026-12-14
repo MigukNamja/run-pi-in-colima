@@ -16,9 +16,10 @@ BASE_CHECKER = ["scanners/src/graphscan.py", "scanners/src/graphscanlib"]
 
 def parse_tamper_output(text):
     assert isinstance(text, str), f"parse_tamper_output reads the base ref's checker's output and got {type(text).__name__} — a report that is not text splits into no lines, and the diff rules come back as no findings at all"
-    findings = [l[8:] for l in text.splitlines() if l.startswith("FINDING ")]
-    culprits = {l[8:] for l in text.splitlines() if l.startswith("CULPRIT ")}
-    notes = [l[5:] for l in text.splitlines() if l.startswith("NOTE ")]
+    lines = text.splitlines()
+    findings = [l[8:] for l in lines if l.startswith("FINDING ")]
+    culprits = {l[8:] for l in lines if l.startswith("CULPRIT ")}
+    notes = [l[5:] for l in lines if l.startswith("NOTE ")]
     assert all(line != "" for line in findings), f"every FINDING line the base checker wrote carries a finding, and {[line for line in findings if line == '']} does not — an empty finding printed beside the working tree's own would read as a fault the operator cannot see"
     return findings, culprits, notes
 
