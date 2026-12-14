@@ -45,7 +45,7 @@ test("#334 run-4: phase_models_file still writes when no store is live — the l
   });
 });
 
-test("#334/#357 structural pins — the store branch is the only gate; modelsfile preserves; reprovision hands the store over", () => {
+test("#334/#357 the store branch is the only gate, and the store-live checks live in the helper defined before it", () => {
   const keygate = readFileSync(KEYGATE, "utf8");
   const live = keygate.indexOf("if env_proxy_store_live;");
   const branchElse = keygate.indexOf("\nelse", live);
@@ -63,15 +63,24 @@ test("#334/#357 structural pins — the store branch is the only gate; modelsfil
   assert.ok(fwd > helper && fwd < helperEnd, "forwards.env GH_TOKEN is required inside the helper's body (the installer is a superset of the launcher)");
   assert.ok(!keygate.includes("PROXY_GATE_STORE"), "the key-gate local reuses the launcherlib store-var name (the refusal census waives $PROXY_STORE_DIR as runtime state)");
   assert.ok(!keygate.includes(".env.example"), "#357: the key-gate phase never writes a credential template");
+});
+
+test("#334/#357 modelsfile branches on the same trigger and preserves a live store", () => {
   const modelsfile = readFileSync(resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "modelsfile.sh"), "utf8");
   assert.match(modelsfile, /if env_proxy_store_live; then/, "phase_models_file branches on the same store-presence trigger");
   assert.match(modelsfile, /preserved — the credential-proxy store is live/, "the preserve line is pinned (reprovision 4/4 greps it)");
+});
+
+test("#334/#357 the reprovision scenario hands the store over and fails fast without it", () => {
   const reprovision = readFileSync(resolve(import.meta.dirname, "..", "..", "..", "test", "e2e", "reprovision.sh"), "utf8");
   assert.match(reprovision, /E2E_PROXY_STORE_DIR is empty/, "the reprovision scenario fail-fasts without the store handoff");
   assert.match(reprovision, /RPI_PROXY_STORE_DIR="\$E2E_PROXY_STORE_DIR" bash "\$INSTALLER"/, "the installer re-run receives the store");
   assert.match(reprovision, /launcher_preflight \|\| exit 1/, "the 4/4 matrix is the no-arg launcher_preflight (#357: the store derives the names)");
   assert.match(reprovision, /\.env\.example exists after re-provisioning/, "#357: the scenario asserts the installer never writes .env.example");
   assert.match(reprovision, /proxy mode: provider values live in the store/, "5/6 asserts it passed in proxy mode, not by legacy fall-through");
+});
+
+test("#334/#357 the smoke hands the 3b store to 5/6 and pins the store-absent refusal", () => {
   const smoke = readFileSync(resolve(import.meta.dirname, "..", "..", "..", "test", "e2e", "smoke.sh"), "utf8");
   assert.match(smoke, /E2E_PROXY_STORE_DIR="\$WORK\/store"/, "the smoke hands the 3b store to 5/6");
   assert.match(smoke, /bin\/bootstrap-store\.sh/, "#357: the smoke pins the store-absent refusal naming the fresh-host remedy");
