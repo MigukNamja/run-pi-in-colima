@@ -14,6 +14,7 @@ if [ -z "$log" ] || [ ! -s "$log" ]; then
 fi
 
 AFKDOCTOR_STANZA="the opt-in E2E stanza skips with a named reason and exit 0"
+PROVISIONED_STANZA="tracks the live provisioned copy|the provisioned copy is not tracked"
 PLATFORM_STANZAS=(
 "a sibling on the run network is trusted|needs a linux run network"
 "a heap blowup under SUITE_MEM_CAP_MB is named as the memory cap|needs the linux ulimit -v heap cap"
@@ -29,6 +30,13 @@ host_is_linux=0
 tolerates() {
   case "$1" in
   *"$AFKDOCTOR_STANZA"*) return 0 ;;
+  esac
+  case "$1" in
+  *"${PROVISIONED_STANZA%%|*}"*)
+    case "$1" in
+    *"${PROVISIONED_STANZA#*|}"*) return 0 ;;
+    esac
+    ;;
   esac
   [ "$host_is_linux" = 0 ] || return 1
   for entry in "${PLATFORM_STANZAS[@]}"; do
