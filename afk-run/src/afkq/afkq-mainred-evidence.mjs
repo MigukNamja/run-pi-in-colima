@@ -20,7 +20,8 @@ export function recordFailing(root, record) {
   assert(typeof record === "object", `the repair issue's evidence is read back out of the baseline record the run wrote (${JSON.stringify(record)}), and anything else would file the night's red under no record at all`);
   assert(Array.isArray(record.logs) || record.logs === undefined, `the log the evidence is read from is the last one the baseline run kept (${JSON.stringify(record.logs)}), and a log field that is not a list would read the evidence out of nothing`);
   const log = baselineLogParse(root, Array.isArray(record.logs) ? record.logs.at(-1) ?? null : null);
-  const steps = record.failing?.steps?.length ? record.failing.steps : failingStepNames(log);
+  const failing = record.failing;
+  const steps = failing?.steps?.length ? failing.steps : failingStepNames(log);
   const findings = record.failing?.findings && Object.keys(record.failing.findings).length ? record.failing.findings : log?.findings ?? {};
   return { parsed: log, steps, findings, domain: record.failing?.domain ?? null };
 }
@@ -93,7 +94,8 @@ export function rangeMismatchLine({ sync, baseline }) {
   assert(typeof sync === "object", `the mismatch line exists because the repair's own note said it could not reproduce, and the queue handed it ${JSON.stringify(sync)}, so a repair's silence would be called a classifier mismatch`);
   assert(sync.agentNote === undefined || typeof sync.agentNote === "string", `the line is called only when the repair's own note said it could not reproduce (${JSON.stringify(sync.agentNote)}), and a note that is not text would be tested as though the repair had said it`);
   if (!COULD_NOT_REPRODUCE.test(sync.agentNote ?? "")) return null;
-  const steps = (baseline.record?.failing?.steps ?? []).filter((s) => RANGE_STEPS.includes(s));
+  const baselineRecord = baseline.record;
+  const steps = (baselineRecord?.failing?.steps ?? []).filter((s) => RANGE_STEPS.includes(s));
   if (steps.length === 0) return null;
   return `- classifier/base mismatch, not a transient or host-specific failure: the repair reported it could not reproduce, but the baseline named the range-relative step ${steps.join(", ")} over ${baseline.record.baseSha ?? "an unrecorded base"} → ${baseline.record.headSha ?? "an unrecorded head"}; a bare run over the repair worktree's own range judges nothing — rerun it as \`${reproductionCommand(baseline.record.failing, baseline.record) ?? "the pinned VERIFY_BASE/VERIFY_HEAD command"}\``;
 }

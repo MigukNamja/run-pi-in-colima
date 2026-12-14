@@ -30,7 +30,7 @@ function checkoutOrCreate(git, dir, ref) {
   }
 }
 
-function commitOnRef(git, dir, ref, file, content, subject) {
+function commitOnRef({ git, dir, ref, file, content, subject }) {
   checkoutOrCreate(git, dir, ref);
   mkdirSync(dirname(join(dir, file)), { recursive: true });
   writeFileSync(join(dir, file), content);
@@ -77,10 +77,10 @@ function fixture() {
       const r = spawnSync("git", ["-C", dir, "rev-parse", "--verify", "--quiet", ref], { encoding: "utf8" });
       return r.status === 0 ? r.stdout.trim() : null;
     },
-    commitStaging: (subject) => commitOnRef(git, dir, BRANCH, `f-${++n}.txt`, "work\n", subject),
-    commitStagingAt: (file, subject, content = "work\n") => commitOnRef(git, dir, BRANCH, file, content, subject),
-    commitMain: (subject) => commitOnRef(git, dir, "main", `f-${++n}.txt`, "work\n", subject),
-    commitFixed: (ref, subject, content) => commitOnRef(git, dir, ref, "shared.txt", content, subject),
+    commitStaging: (subject) => commitOnRef({ git, dir, ref: BRANCH, file: `f-${++n}.txt`, content: "work\n", subject }),
+    commitStagingAt: (file, subject, content = "work\n") => commitOnRef({ git, dir, ref: BRANCH, file, content, subject }),
+    commitMain: (subject) => commitOnRef({ git, dir, ref: "main", file: `f-${++n}.txt`, content: "work\n", subject }),
+    commitFixed: (ref, subject, content) => commitOnRef({ git, dir, ref, file: "shared.txt", content, subject }),
     absorbResolved: () => absorbResolvedIn(git, dir, BRANCH),
     cleanup: () => rmSync(dir, { recursive: true, force: true }),
   };
@@ -104,6 +104,26 @@ function commitLandedTicket(h, n) {
   writeFileSync(join(h.dir, `landed-${n}.txt`), `#${n}\n`);
   h.git(["add", "-A"]);
   h.git(["commit", "-q", "-m", `#${n}: landed earlier`]);
+}
+
+export function seeded() {
+  const h = fixture();
+  h.git(["add", ".gitignore"]);
+  h.git(["commit", "-q", "-m", "track the ignore file"]);
+  return h;
+}
+
+export function withFlag(fn) {
+  return flagScope(() => fn());
+}
+
+function flagScope(run) {
+  const saved = process.env.AFK_GATE_STAGING;
+  process.env.AFK_GATE_STAGING = "1";
+  return run().finally(() => {
+    if (saved === undefined) delete process.env.AFK_GATE_STAGING;
+    else process.env.AFK_GATE_STAGING = saved;
+  });
 }
 
 export { ROOT, BRANCH, fixture, collector, writeNote, noteAt, commitLandedTicket };

@@ -2,10 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, statSync } from "node:fs";
 import { acquireLock } from "../../src/afklock.mjs";
-import { sleep, fixture, lockPath, until, lockChild, awaitExit } from "./afklock-kit.mjs";
+import { sleep, lockFixture, lockPath, until, lockChild, awaitExit } from "./afklock-kit.mjs";
 
 test("review correctness case, cross-process: a holder stalled in synchronous main-thread work keeps heartbeating from its worker thread — the contender does NOT take over", async () => {
-  const h = fixture();
+  const h = lockFixture();
   try {
     const child = lockChild(h.dir, "stalled");
     const done = awaitExit(child);

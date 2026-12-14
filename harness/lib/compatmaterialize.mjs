@@ -11,13 +11,14 @@ export function materialize(work, { modelRefMutation = "" } = {}) {
   assert(work?.length > 0, `materialize built the fixture repository, its home and its PATH under ${JSON.stringify(work)}, and an empty value builds them beside the harness — two runs sharing a working directory overwrite each other's fixture mid-round-trip`);
   assert(typeof modelRefMutation === "string", `materialize was told to rewrite the era MODEL_REF to ${JSON.stringify(modelRefMutation)}, and the value is interpolated into a TypeScript string literal — a non-string writes an unquoted value into tui.mts and the file stops parsing`);
   const repo = join(work, "repo");
+  const hostEnv = join(repo, ".sandcastle", ".env");
   cpTree(SCAFFOLD, repo, { recursive: true });
-  cpTree(join(HOST_STATE, "sandcastle.env"), join(repo, ".sandcastle", ".env"));
-  chmodSync(join(repo, ".sandcastle", ".env"), 0o600);
+  cpTree(join(HOST_STATE, "sandcastle.env"), hostEnv);
+  chmodSync(hostEnv, 0o600);
   for (const name of ["image-build-hash", "image-build-hash-afk"]) {
     cpTree(join(HOST_STATE, name), join(repo, ".sandcastle", `.${name}`));
   }
-  appendFileSync(join(repo, ".sandcastle", ".env"), `${CANARY}\n`);
+  appendFileSync(hostEnv, `${CANARY}\n`);
   if (modelRefMutation) {
     const tuiPath = join(repo, ".sandcastle", "tui.mts");
     const era = `const MODEL_REF = "${ERA_MODEL_REF}";`;

@@ -12,9 +12,9 @@ import { join, resolve } from "node:path";
 import { runLib, withEnvFile } from "./envcheck-helpers.mjs";
 
 test("#334/#357: the provider sweep keeps the runner-parse semantics (whitespace/quote shapes refuse) — the names come from the store", () => {
-  const SECRET = "FAKE-legacy-SHAPE-4c7d";
   const dir = mkdtempSync(join(tmpdir(), "envcheck-334-shapes2-"));
   try {
+    const SECRET = "FAKE-legacy-SHAPE-4c7d";
     const models = join(dir, "models.json");
     writeFileSync(models, JSON.stringify({ providers: { greenpt: { baseUrl: "http://llmproxy:8081/v1", apiKey: "no key required", models: [] } } }));
     withEnvFile(`  GREENPT_API_KEY=${SECRET}\n`, (f) => {

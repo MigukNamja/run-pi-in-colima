@@ -10,6 +10,7 @@ export { parseStat } from "./watchdogproc.mjs";
 
 const NUMBER_FLAGS = new Set(["--sample-ms", "--lookback-ms", "--hz"]);
 const FLAG_KEYS = { "--proc-root": "procRoot", "--worktree": "worktree", "--sample-ms": "sampleMs", "--lookback-ms": "lookbackMs", "--hz": "hz" };
+const KEBAB_FLAG_NAMES = new Map([["sampleMs", "--sample-ms"], ["lookbackMs", "--lookback-ms"], ["hz", "--hz"]]);
 
 function sleep(ms) {
   assert(Number.isSafeInteger(ms) && ms >= 0, `sleep waits ${ms}ms between the two reads of the process table, and a timer that is not a whole number of milliseconds leaves the sampler with a delta of nothing`);
@@ -25,7 +26,7 @@ function roleOf(p, agents, roots) {
   return roots.includes(p.pid) ? "container" : "descendant";
 }
 
-function processRow(p, prev, agents, roots, hz) {
+function processRow({ p, prev, agents, roots, hz }) {
   assert(Number.isFinite(hz) && hz > 0, `processRow turns ${JSON.stringify(p?.cpuTicks)} ticks into milliseconds by dividing by the clock rate ${JSON.stringify(hz)}, and a rate that is not positive would report a busy process as idle or as impossible`);
   assert(p === null || p === undefined || p.fdFiles === undefined || Array.isArray(p.fdFiles), `processRow carries ${JSON.stringify(p?.fdFiles)} through as the files the process held open, and fdRecords spreads every row's list into one set`);
   return {
@@ -82,7 +83,7 @@ export async function sampleTree({
   const tree = treeOf(second.processes, roots);
   const beforeByPid = new Map(first.processes.map((p) => [p.pid, p]));
   const nowMs = now();
-  const processRows = second.processes.filter((p) => tree.has(p.pid)).map((p) => processRow(p, beforeByPid.get(p.pid), agents, roots, hz));
+  const processRows = second.processes.filter((p) => tree.has(p.pid)).map((p) => processRow({ p, prev: beforeByPid.get(p.pid), agents, roots, hz }));
   const active = processRows.some((p) => (p.cpuMsDelta ?? 0) > 0 || (p.writeBytesDelta ?? 0) > 0);
   return {
     ok: true,
@@ -113,7 +114,10 @@ function parseArgs(argv) {
     assert(raw !== undefined, `parseArgs read the flag ${arg} with no value after it, and an absent value is not a default: --worktree would drop out and the sampler would walk its own working directory`);
     opts[key] = NUMBER_FLAGS.has(arg) ? Number.parseInt(raw, 10) : raw;
   }
-  for (const key of ["sampleMs", "lookbackMs", "hz"]) if (opts[key] !== undefined && !Number.isFinite(opts[key])) throw new Error(`--${key.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)} needs a number`);
+  for (const key of ["sampleMs", "lookbackMs", "hz"]) {
+    const value = opts[key];
+    if (value !== undefined && !Number.isFinite(value)) throw new Error(`${KEBAB_FLAG_NAMES.get(key)} needs a number`);
+  }
   return opts;
 }
 

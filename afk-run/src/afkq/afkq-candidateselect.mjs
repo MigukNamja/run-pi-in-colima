@@ -26,15 +26,6 @@ export function rebasedCandidate({ root, staging, main, mergeBase }) {
   mkdirSync(join(root, "tmp"), { recursive: true });
   const wt = join(root, "tmp", `afk-candidate-freeze-${process.pid}-${Date.now().toString(36)}`);
   let wtActive = false;
-  const cleanup = () => {
-    assert(wt.startsWith(join(root, "tmp")), `cleanup deletes ${wt} recursively once git has unregistered the worktree, and the freeze built it under ${join(root, "tmp")} — a path outside that is a directory this phase did not create`);
-    assert(typeof root === "string" && root.length > 0, `cleanup unregisters the frozen worktree with git worktree remove at root, and a root of ${JSON.stringify(root)} would unregister it in a repository that does not hold it, leaving the checkout behind`);
-    if (!wtActive) return;
-    gitOut(["rebase", "--abort"], wt);
-    gitOut(["worktree", "remove", "--force", "--force", wt], root);
-    rmSync(wt, { recursive: true, force: true });
-    wtActive = false;
-  };
   try {
     gitOut(["worktree", "add", "--lock", "--detach", wt, staging], root);
     wtActive = existsSync(wt);
@@ -46,6 +37,16 @@ export function rebasedCandidate({ root, staging, main, mergeBase }) {
     if (!sha || !tree) return { why: "the candidate rebase onto main's tip could not be read back" };
     return { candidate: { sha, tree, stagingTip: staging, mainTip: main, mergeBase, rebased: true } };
   } finally {
+    const cleanup = () => {
+      assert(wt.startsWith(join(root, "tmp")), `cleanup deletes ${wt} recursively once git has unregistered the worktree, and the freeze built it under ${join(root, "tmp")} — a path outside that is a directory this phase did not create`);
+      assert(typeof root === "string" && root.length > 0, `cleanup unregisters the frozen worktree with git worktree remove at root, and a root of ${JSON.stringify(root)} would unregister it in a repository that does not hold it, leaving the checkout behind`);
+      if (wtActive) {
+        gitOut(["rebase", "--abort"], wt);
+        gitOut(["worktree", "remove", "--force", "--force", wt], root);
+        rmSync(wt, { recursive: true, force: true });
+        wtActive = false;
+      }
+    };
     cleanup();
   }
 }

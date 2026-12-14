@@ -33,11 +33,11 @@ const sorted = (xs) => [...xs].sort();
 
 const sink = () => {
   const lines = [];
-  return { text: "", write(s) { lines.push(s); }, lines };
+  return { text: "", write: lines.push.bind(lines), lines };
 };
 
 test("the owner declares all 31 fields, and a park resets exactly the 15 it names", () => {
-  const fields = Object.keys(loopState(Date.now()));
+  const fields = Object.keys(loopState(0));
   assert.equal(fields.length, 31, `loopState declares ${fields.length} fields — record which side of a park the new one belongs on`);
   const reset = Object.keys(settled());
   assert.deepEqual(sorted(reset.filter((k) => !fields.includes(k))), [], "the park reset names a field loopState no longer declares");
@@ -56,7 +56,7 @@ test("every field a park resets holds a primitive, so one reset object can serve
 });
 
 test("the early-absorb snapshot reads the six fields the owner names, from the record", () => {
-  const state = loopState(Date.now());
+  const state = loopState(0);
   const snapshotted = Object.keys(counters(state));
   assert.deepEqual(sorted(snapshotted), sorted(CARRIED_BY_A_SNAPSHOT));
   assert.deepEqual(sorted(snapshotted.filter((k) => !Object.keys(state).includes(k))), [], "the snapshot names a field loopState no longer declares");
@@ -66,7 +66,7 @@ test("the early-absorb snapshot reads the six fields the owner names, from the r
 });
 
 test("a missing refusal kind reads the one default every reader uses", () => {
-  const state = loopState(Date.now());
+  const state = loopState(0);
   const errOut = sink();
   const outcome = settleEarlyAbsorb({ outcome: { next: "stop" }, snapshot: { failed: 0, root: null, stagingTip: null, fields: counters(state) }, state, summary: { failed: 0 }, errOut });
   assert.equal(outcome.next, "continue");

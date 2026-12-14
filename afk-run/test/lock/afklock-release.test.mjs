@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { acquireLock, currentHead, formatDuration, readHolder, refusalMessage } from "../../src/afklock.mjs";
-import { fixture, lockPath } from "./afklock-kit.mjs";
+import { lockFixture, lockPath } from "./afklock-kit.mjs";
 import { nonRepoDir } from "../../../harness/lib/nonrepodir.mjs";
 
 test("release never deletes a lock that was stolen out from under its (stale) owner", () => {
-  const h = fixture();
+  const h = lockFixture();
   try {
     const a = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir });
     utimesSync(lockPath(h.dir), new Date(Date.now() - 60000), new Date(Date.now() - 60000));
@@ -29,7 +29,7 @@ test("release never deletes a lock that was stolen out from under its (stale) ow
 });
 
 test("release after the lock dir already vanished is a silent no-op — no dir is recreated", () => {
-  const h = fixture();
+  const h = lockFixture();
   try {
     const a = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir });
     rmSync(lockPath(h.dir), { recursive: true, force: true });
@@ -43,7 +43,7 @@ test("release after the lock dir already vanished is a silent no-op — no dir i
 });
 
 test("release with an unreadable holder record never deletes the dir — ownership unprovable, removal refused", () => {
-  const h = fixture();
+  const h = lockFixture();
   try {
     const a = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir });
     writeFileSync(join(lockPath(h.dir), "holder.json"), "{corrupt");
@@ -56,7 +56,7 @@ test("release with an unreadable holder record never deletes the dir — ownersh
 });
 
 test("currentHead reads the repo's HEAD; a non-repo reads empty (evidence, not a gate)", () => {
-  const h = fixture();
+  const h = lockFixture();
   try {
     assert.equal(currentHead(h.dir), h.head);
     const bare = nonRepoDir("afklock-bare-");

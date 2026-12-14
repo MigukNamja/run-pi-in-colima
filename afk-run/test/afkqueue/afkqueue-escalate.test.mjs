@@ -56,7 +56,8 @@ test("#816 a blocked note's Why and Next steps become the comment, with the hand
 
 
 function unitState() {
-  return { state: { tried: new Set() }, summary: { landed: 0 }, lines: [], errOut: { write(s) { this.lines.push(s); }, lines: [] } };
+  const lines = [];
+  return { state: { tried: new Set() }, summary: { landed: 0 }, lines, errOut: { lines, write: lines.push.bind(lines) } };
 }
 
 test("#816 escalateTicket is idempotent: an existing marker comment and a finished swap post and edit nothing", async () => {
@@ -108,7 +109,7 @@ test("#816 a note without Why or Next steps falls back to the runner's classific
 test("#816 only a ticket-own failure kind escalates on exhausted retries: unreviewed does, anything else does not", async () => {
   for (const [kind, expected] of [["unreviewed", 1], [null, 0], ["watchdog", 0]]) {
     const calls = [];
-    const escalate = async (r) => calls.push(r);
+    const escalate = calls.push.bind(calls);
     const state = { retryAttempts: 3, consecutiveFailures: 0, tried: new Set(), ticketStartTip: null };
     await failedSessionOutcome({
       action: { mode: "ticket", pick: { issue: { number: 7 } } }, state, summary: { failed: 0 }, syncArgs: { repoRoot: "/nonexistent" },

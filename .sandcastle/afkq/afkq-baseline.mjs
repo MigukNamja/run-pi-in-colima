@@ -15,7 +15,7 @@ export async function runBaselineAttempt({ root, gate, attempt, stamp, now, rang
   const log = join(".sandcastle", "logs", `baseline-${stamp}-a${attempt}.log`);
   const startedAt = new Date(now()).toISOString();
   const started = now();
-  const r = await runBounded(root, gate.argv, gate.timeoutSecs, join(root, log), { ...process.env, CI: "true", ...rangeEnv(range) });
+  const r = await runBounded({ cwd: root, argv: gate.argv, timeoutSecs: gate.timeoutSecs, logPath: join(root, log), env: { ...process.env, CI: "true", ...rangeEnv(range) } });
   const durationSecs = Math.round((now() - started) / 1000);
   let output = "";
   try {
@@ -56,7 +56,8 @@ export function baselineFailing(last) {
   if (last.verdict === "green" || last.verdict === "unknown") return null;
   if (last.verdict !== "red-suite") return { step: last.step ?? null, domain: last.domain, install: last.install, actor: last.actor ?? "host" };
   const steps = last.steps ?? [];
-  const suitePassed = last.parsed?.census?.suite?.outcome === "pass";
+  const census = last.parsed?.census;
+  const suitePassed = census?.suite?.outcome === "pass";
   const label = failedLabel({ domain: last.domain, steps, suitePassed });
   return { step: last.step ?? null, steps, domain: last.domain, findings: last.parsed?.findings ?? {}, label, install: last.install, actor: last.actor ?? "host" };
 }

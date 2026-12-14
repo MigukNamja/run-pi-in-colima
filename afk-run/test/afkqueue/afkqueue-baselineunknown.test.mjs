@@ -1,7 +1,7 @@
 /**
  * unknown baselines: killed runs retry once, a second unknown is red with the retry said out loud, a green retry stands, and the census parses the mirror's transcript
  */
-import { test } from "node:test";
+import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import {
@@ -9,37 +9,47 @@ import {
   redGate, baselineRecordOf, baselineLines,
 } from "./afkqueue-helpers.mjs";
 
-test("#601 a killed baseline is unknown, retries once, and a second unknown becomes red-unknown with the retry said out loud", async () => {
-  const h = fixture();
-  try {
+describe("#601 a killed baseline is unknown, retries once, and a second unknown becomes red-unknown with the retry said out loud", () => {
+  let h, gh, ranSession, ran;
+  before(async () => {
+    h = fixture();
     h.commitStaging("#7: stranded work");
-    const gh = fakeGh();
-    let ran = false;
-    const { r, err } = await runQ(h, {
+    gh = fakeGh();
+    ranSession = false;
+    const outcome = await runQ(h, {
       gh,
       suiteGate: redGate,
       run: async () => {
-        ran = true;
+        ranSession = true;
         return { iterations: [] };
       },
       baselineGate: { argv: ["sleep", "3"], timeoutSecs: 1, targetSecs: 300 },
     });
-    assert.equal(r.exitCode, 1);
-    assert.equal(r.stopReason, "host baseline unknown — treated as red — no ticket session starts until the repair path has run");
-    assert.equal(ran, false);
-    assert.match(err, /could not produce a verdict \(unknown: killed at the bound\) — retrying once/);
-    assert.equal(baselineLines(err).length, 1, "the retry logs progress, the launch still prints exactly one baseline line");
-    assert.match(err, /==> AFK baseline: [0-9a-f]{12} · unknown · \d+s · no verdict after one retry/);
+    ran = outcome;
+  });
+  after(() => h?.cleanup());
+
+  it("stops the night as unknown after exactly one retry", () => {
+    assert.equal(ran.r.exitCode, 1);
+    assert.equal(ran.r.stopReason, "host baseline unknown — treated as red — no ticket session starts until the repair path has run");
+    assert.equal(ranSession, false);
+    assert.match(ran.err, /could not produce a verdict \(unknown: killed at the bound\) — retrying once/);
+    assert.equal(baselineLines(ran.err).length, 1, "the retry logs progress, the launch still prints exactly one baseline line");
+    assert.match(ran.err, /==> AFK baseline: [0-9a-f]{12} · unknown · \d+s · no verdict after one retry/);
+  });
+
+  it("records the unknown verdict with both attempts", () => {
     const rec = baselineRecordOf(h);
     assert.equal(rec.verdict, "unknown");
     assert.equal(rec.attempts.length, 2, "unknown retries exactly once");
     assert.deepEqual(rec.failing, null);
+  });
+
+  it("files a ready-for-human bug an unknown verdict is not session-repairable", () => {
     const create = gh.creates[0];
     assert.ok(create);
     assert.deepEqual(create.labels, ["ready-for-human"], "an unknown verdict is not session-repairable");
-  } finally {
-    h.cleanup();
-  }
+  });
 });
 
 test("#601 an unknown baseline whose retry lands green stands, and the night proceeds", async () => {

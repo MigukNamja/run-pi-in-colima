@@ -197,7 +197,8 @@ export function templateBody(repoRoot, fallback) {
     try {
       const body = readFileSync(path, "utf8").trim();
       if (body) return body;
-    } catch {
+    } catch (e) {
+      if (!["ENOENT", "EISDIR", "EACCES"].includes(e?.code)) throw e;
     }
   }
   return fallback;

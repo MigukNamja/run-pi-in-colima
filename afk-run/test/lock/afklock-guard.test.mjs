@@ -5,10 +5,10 @@ import { existsSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { acquireLock } from "../../src/afklock.mjs";
-import { GUARD_CHILD_PREAMBLE, sleep, fixture, lockPath, until, awaitExit, guardChild } from "./afklock-kit.mjs";
+import { GUARD_CHILD_PREAMBLE, sleep, lockFixture, lockPath, until, awaitExit, guardChild } from "./afklock-kit.mjs";
 
 test("startupGuard: clean repo — preflight passes, lock acquired, held while the guard's caller runs, released on exit", async () => {
-  const h = fixture();
+  const h = lockFixture();
   try {
     const script = [
       ...GUARD_CHILD_PREAMBLE,
@@ -29,7 +29,7 @@ test("startupGuard: clean repo — preflight passes, lock acquired, held while t
 });
 
 test("startupGuard: dirty repo — the preflight's named repair is relayed, exit 1, no lock taken", () => {
-  const h = fixture();
+  const h = lockFixture();
   try {
     writeFileSync(join(h.dir, "f.txt"), "one\ntwo\n");
     const r = guardChild(h.dir);
@@ -44,7 +44,7 @@ test("startupGuard: dirty repo — the preflight's named repair is relayed, exit
 });
 
 test("startupGuard: a held lock refuses the second run with the holder's evidence, exit 1", () => {
-  const h = fixture();
+  const h = lockFixture();
   try {
     const a = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir });
     const r = guardChild(h.dir);

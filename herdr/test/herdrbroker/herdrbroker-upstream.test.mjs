@@ -108,9 +108,9 @@ test("upstream failure: a dead herdr.sock yields a synthesized upstream_failed f
 test("#298: a hung upstream times out into an upstream_timeout error frame — the client degrades promptly and the report counts as not accepted", async () => {
   const dir = sockDir("herdrbroker-");
   try {
-    const mod = await import(BROKER_SRC);
     const server = await silentUpstream(join(dir, "hung.sock"));
     try {
+      const mod = await import(BROKER_SRC);
       const logLines = [];
       const broker = await mod.startHerdrBroker({
         socketPath: join(dir, "hung.sock"),
@@ -143,9 +143,9 @@ test("#298: a hung upstream times out into an upstream_timeout error frame — t
 test("#298: a clean upstream end-of-stream yields an upstream_failed error frame, same shape as the dial-failure path", async () => {
   const dir = sockDir("herdrbroker-");
   try {
-    const mod = await import(BROKER_SRC);
     const server = await eofUpstream(join(dir, "eof.sock"));
     try {
+      const mod = await import(BROKER_SRC);
       const logLines = [];
       const broker = await mod.startHerdrBroker({
         socketPath: join(dir, "eof.sock"),

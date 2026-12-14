@@ -8,16 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { dispose, fixture, harness, probeStub, run, startStub, stateOf } from "./helpers.mjs";
-
-const withFixture = async (fn) => {
-  const dir = fixture();
-  try {
-    return await fn(dir, harness(dir));
-  } finally {
-    dispose(dir);
-  }
-};
+import { dispose, fixture, harness, probeStub, run, startStub, stateOf, withFixture } from "./helpers.mjs";
 
 const alwaysDead = (h) => ({
   MODESUP_PROBE_CMD: probeStub(h.work, ["2"]),

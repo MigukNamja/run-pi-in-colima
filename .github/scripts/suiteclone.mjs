@@ -68,9 +68,10 @@ function overlayWorkingTree(root, dir) {
   for (const rel of [...kept, ...listed(root, "-o")]) {
     const src = join(root, rel);
     if (!existsSync(src) || !lstatSync(src).isFile()) continue;
-    mkdirSync(dirname(join(dir, rel)), { recursive: true });
-    rmSync(join(dir, rel), { force: true, recursive: true });
-    copyFileSync(src, join(dir, rel));
+    const dest = join(dir, rel);
+    mkdirSync(dirname(dest), { recursive: true });
+    rmSync(dest, { force: true, recursive: true });
+    copyFileSync(src, dest);
   }
 }
 
@@ -118,8 +119,8 @@ export function sweepStaleClones(root, now = Date.now()) {
   if (!existsSync(parent)) return;
   for (const name of readdirSync(parent)) {
     if (!name.startsWith("suite-clone-")) continue;
-    const p = join(parent, name);
     try {
+      const p = join(parent, name);
       if (now - statSync(p).mtimeMs > STALE_MS) rmSync(p, { recursive: true, force: true });
     } catch {}
   }

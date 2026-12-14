@@ -7,7 +7,6 @@ import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("token: 256 random bits per call, never reused", async () => {
-  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const t1 = mod.generateToken();
@@ -15,12 +14,10 @@ test("token: 256 random bits per call, never reused", async () => {
     assert.match(t1, /^[0-9a-f]{64}$/, "256-bit hex token");
     assert.notEqual(t1, t2, "tokens must be fresh per call (rotation is structural, spec §3.3)");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
 });
 
 test("constant-time compare: equal passes, mismatch fails, length skew burns the same work and fails", async () => {
-  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     assert.equal(mod.constantTimeEqual("abc", "abc"), true);
@@ -28,12 +25,10 @@ test("constant-time compare: equal passes, mismatch fails, length skew burns the
     assert.equal(mod.constantTimeEqual("abc", "abcdef"), false, "length mismatch must not throw");
     assert.equal(mod.constantTimeEqual(undefined, "abc"), false);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
 });
 
 test("sanitizer: forced rewrite of pane/source/agent/seq regardless of frame contents", async () => {
-  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const r = mod.sanitizeReport(report({ message: "hi" }).params, {
@@ -51,12 +46,10 @@ test("sanitizer: forced rewrite of pane/source/agent/seq regardless of frame con
     assert.equal(r.params.state, "working", "state passes the enum");
     assert.equal(r.params.message, "hi", "message passes through");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
 });
 
 test("sanitizer: double strip — session/resume metadata cannot cross the broker (broker side)", async () => {
-  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const r = mod.sanitizeReport(
@@ -72,12 +65,10 @@ test("sanitizer: double strip — session/resume metadata cannot cross the broke
       assert.ok(!(key in r.params), `${key} must be stripped broker-side (spec §3.5 double strip)`);
     }
   } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
 });
 
 test("sanitizer: state-enum validation — every enum state passes, junk is refused, report frames require state", async () => {
-  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const ctx = { paneId: PANE, source: SOURCE, agent: AGENT, nextSeq: () => 1, requireState: true };
@@ -95,17 +86,14 @@ test("sanitizer: state-enum validation — every enum state passes, junk is refu
     assert.ok(rel.ok, "release frame without state is admissible");
     assert.equal(mod.sanitizeReport("junk", ctx).ok, false, "non-object params refused");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
 });
 
 test("allowlist: exactly pane.report_agent + pane.release_agent", async () => {
-  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     assert.deepEqual([...mod.ALLOWED_METHODS].sort(), ["pane.release_agent", "pane.report_agent"]);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
 });
 

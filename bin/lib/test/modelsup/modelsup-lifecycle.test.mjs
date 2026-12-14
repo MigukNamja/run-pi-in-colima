@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { dispose, fixture, harness, pidOf, probeStub, read, run, spawnWrapper, startStub, waitFor, writeScript } from "./helpers.mjs";
+import { dispose, fixture, harness, pidOf, probeStub, read, run, spawnWrapper, startStub, waitFor, withFixture, writeScript } from "./helpers.mjs";
 
 const alive = (pid) => {
   try {
@@ -15,15 +15,6 @@ const alive = (pid) => {
     return true;
   } catch {
     return false;
-  }
-};
-
-const withFixture = async (fn) => {
-  const dir = fixture();
-  try {
-    return await fn(dir, harness(dir));
-  } finally {
-    dispose(dir);
   }
 };
 
@@ -69,7 +60,9 @@ test("a server that ignores TERM is killed after the grace", async () => {
     if (job) {
       try {
         process.kill(job);
-      } catch {}
+      } catch {
+        assert.equal(alive(job), false, `the job pid ${job} refused the signal and is still running, so the test leaks it`);
+      }
     }
   });
 });

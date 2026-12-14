@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { PANE, SOURCE, AGENT, waitFor, talk, startBroker, hello, report, awaitUpstream } from "./herdrbroker-fixture.mjs";
+import { PANE, SOURCE, AGENT, waitFor, talk, startBroker, hello, report, awaitUpstream, CLIENT_SEQ } from "./herdrbroker-fixture.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
@@ -59,7 +59,7 @@ test("audit trail (spec §7, #68): every forward — state reports AND the resto
     writeFileSync(join(dir, "sandbox-id"), "abcdef123456\n");
     writeFileSync(join(sessionsDir, "s1.jsonl"), "{}\n");
     try {
-      await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: Date.now() * 1000 })], { expect: 2 });
+      await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: CLIENT_SEQ })], { expect: 2 });
       await awaitUpstream(upstream, 2);
       const forwards = logLines.filter((l) => l.startsWith("-> "));
       assert.ok(
@@ -77,7 +77,7 @@ test("audit trail (spec §7, #68): every forward — state reports AND the resto
       assert.ok(logLines.some((l) => l.includes('REJECTED pane.report_agent (invalid: bad state "evil")')), "bad-state rejection audited");
 
       broker.pause();
-      await talk(broker.port, [hello(broker.token), report({ id: "h1", state: "idle", seq: Date.now() * 1000 })], { timeoutMs: 600, expect: 1 });
+      await talk(broker.port, [hello(broker.token), report({ id: "h1", state: "idle", seq: CLIENT_SEQ })], { timeoutMs: 600, expect: 1 });
       assert.ok(
         await waitFor(() => logLines.some((l) => l.startsWith("HELD pane.report_agent "))),
         "held frames are audited",

@@ -15,7 +15,7 @@ const lock = (version) => JSON.stringify({
   packages: { "": { name: "fixture" }, "node_modules/dependency-cruiser": { version } },
 });
 
-function setup(lockVersion = "18.8.0", npmOverrides = {}) {
+function setup(lockVersion = "18.8.0") {
   const dir = mkdtempSync(join(tmpdir(), "applynpm-"));
   DIRS.push(dir);
   const record = join(dir, "calls.log");

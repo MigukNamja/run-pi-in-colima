@@ -119,9 +119,9 @@ export async function main(env = process.env) {
   const work = mkdtempSync(join(root, "probe-"));
   const logDir = join(work, "log");
   mkdirSync(logDir);
-  const image = env.VITO_PROBE_IMAGE || "vito-proxy-probe";
   let results = [];
   try {
+    const image = env.VITO_PROBE_IMAGE || "vito-proxy-probe";
     spawnSync("docker", ["build", "-t", image, "-f", "vito/credential-proxy/image/Dockerfile", "vito/credential-proxy"], { stdio: "ignore" });
     results = await runProbe({ image, logDir, work });
   } catch (e) {

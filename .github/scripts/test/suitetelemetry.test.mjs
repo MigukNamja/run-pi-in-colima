@@ -39,8 +39,8 @@ const PASSING = {
 
 test("suite telemetry: the TAP bytes on stdout are the same with and without SUITE_TELEMETRY_DIR", () => {
   const dir = fixture(PASSING);
-  const tel = join(dir, "tel");
   try {
+    const tel = join(dir, "tel");
     const plain = run(dir, {});
     const traced = run(dir, { SUITE_TELEMETRY_DIR: tel });
     assert.equal(plain.status, 0, plain.stderr);
@@ -78,8 +78,8 @@ test("suite telemetry: header, per-test events, load on every line, failures typ
     ...PASSING,
     "c.test.mjs": `import { test } from "node:test";\nimport assert from "node:assert/strict";\ntest("broken", () => assert.equal(1, 2, "${CANARY}"));\n`,
   });
-  const tel = join(dir, "tel");
   try {
+    const tel = join(dir, "tel");
     const r = run(dir, { SUITE_TELEMETRY_DIR: tel, SECRET_TOKEN: CANARY });
     assert.notEqual(r.status, 0);
     const files = readdirSync(tel).sort();
@@ -111,8 +111,8 @@ test("suite telemetry: nothing from the environment or the assertion message is 
     "c.test.mjs": `import { test } from "node:test";\nimport assert from "node:assert/strict";\ntest("broken", () => assert.equal(1, 2, "${CANARY}"));\n`,
     ...PASSING,
   });
-  const tel = join(dir, "tel");
   try {
+    const tel = join(dir, "tel");
     run(dir, { SUITE_TELEMETRY_DIR: tel, SECRET_TOKEN: CANARY });
     for (const f of readdirSync(tel)) assert.ok(!readFileSync(join(tel, f), "utf8").includes(CANARY), f);
   } finally {
@@ -125,8 +125,8 @@ test("suite telemetry: a watchdog kill leaves parseable files that name the file
     "a.test.mjs": `import { test } from "node:test";\ntest("quick", () => {});\n`,
     "b.test.mjs": `import { test } from "node:test";\ntest("wedged", () => new Promise((r) => setTimeout(r, 120000)));\n`,
   });
-  const tel = join(dir, "tel");
   try {
+    const tel = join(dir, "tel");
     const r = run(dir, { SUITE_TELEMETRY_DIR: tel, SUITE_WATCHDOG_MS: "15000" });
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /WATCHDOG/);
@@ -143,8 +143,8 @@ test("suite telemetry: a watchdog kill leaves parseable files that name the file
 
 test("suite telemetry: a clean run pairs every file-start with a file-end and gives a duration", () => {
   const dir = fixture(PASSING);
-  const tel = join(dir, "tel");
   try {
+    const tel = join(dir, "tel");
     assert.equal(run(dir, { SUITE_TELEMETRY_DIR: tel }).status, 0);
     const events = lines(join(tel, "files.ndjson"));
     for (const f of ["a.test.mjs", "b.test.mjs"]) {

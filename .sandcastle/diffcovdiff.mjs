@@ -13,7 +13,7 @@ export function fail(msg, code = 2) {
   process.exit(code);
 }
 
-export function gitOut(root, args) {
+export function gitChecked(root, args) {
   assert(typeof root === "string" && root !== "", `git ran under the root ${JSON.stringify(root)}; it names the tree the command reads`);
   assert(Array.isArray(args) && args.length > 0, `git ran ${JSON.stringify(args)}; a git call carries at least a subcommand`);
   const r = spawnSync("git", ["-C", root, "-c", "core.quotepath=off", ...args], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
@@ -67,7 +67,7 @@ function applyAdded(state, byFile, raw) {
 export function addedLinesByFile({ root, base, head = null }) {
   assert(typeof root === "string" && root !== "", `addedLinesByFile was asked what a revision added under the root ${JSON.stringify(root)}, which names no tree — judgeDiff hands it the judged tree's own root, so that argument is the code to check`);
   assert(typeof base === "string" && base !== "", `addedLinesByFile was asked what the revision ${JSON.stringify(base)} added under the root ${JSON.stringify(root)}, and that revision names none — judgeDiff passes its own base straight through, so the base the caller chose is the argument to fix`);
-  const out = gitOut(root, ["diff", "-U0", "--no-renames", base, ...(head === null ? [] : [head])]);
+  const out = gitChecked(root, ["diff", "-U0", "--no-renames", base, ...(head === null ? [] : [head])]);
   const byFile = new Map();
   const state = { path: null, newLine: -1 };
   for (const raw of out.split("\n")) {
@@ -79,8 +79,8 @@ export function addedLinesByFile({ root, base, head = null }) {
 
 export function twinMapFromTreeish(root, head) {
   const list = head === null
-    ? gitOut(root, ["ls-files", "-c"])
-    : gitOut(root, ["ls-tree", "-r", "--name-only", head]);
+    ? gitChecked(root, ["ls-files", "-c"])
+    : gitChecked(root, ["ls-tree", "-r", "--name-only", head]);
   const paths = list.split("\n").map((p) => p.trim()).filter((p) => p && MJS_RE.test(p));
   const twins = new Map();
   const byBase = new Map();

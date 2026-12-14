@@ -32,7 +32,6 @@ test("pi_state_packages parses the rendered pi-install loop; empty for the packa
 
 test("pi_state_packages parses the committed template's render — template drift must surface here", () => {
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
-  const df = resolve(import.meta.dirname, "..", "..", "..", "..", "..", ".sandcastle", "Dockerfile");
   const tpl = resolve(import.meta.dirname, "..", "..", "..", "..", "..", "bin", "lib", "slice", "tpl", "Dockerfile.tpl");
   const rendered = join(dir, "rendered-from-tpl");
   const synList = BAKED.map((p) => `"${p}@9.9.9"`).join(" ") + " ";
@@ -51,6 +50,7 @@ test("pi_state_packages parses the committed template's render — template drif
   );
   assert.equal(rr.status, 0, `template render failed: ${rr.stderr}`);
   try {
+    const df = resolve(import.meta.dirname, "..", "..", "..", "..", "..", ".sandcastle", "Dockerfile");
     const r = run(dir, `pi_state_packages '${rendered}'`);
     assert.equal(r.status, 0, r.stderr);
     const names = r.stdout.trim().split("\n").map((t) => {

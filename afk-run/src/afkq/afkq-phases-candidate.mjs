@@ -41,9 +41,10 @@ export function candidatePhaseFacts(candidate) {
 export function candidateCrash({ e, state, night, errOut, stop }) {
   assert(typeof stop === "function", `the crashed candidate phase hands the night its exit through stop, and the night starts no ticket session while the candidate tree is unchecked — a stop that is not a function would crash the crash handler and leave the run holding a refused tree`);
   assert(typeof night === "object" && night !== null, `the crashed candidate phase recorded the crash into the night of type ${typeof night}, which is what the morning report reads to say the candidate tree went unchecked`);
-  errOut.write(`AFK queue: the landing-candidate phase crashed (${e?.message ?? e}) — the candidate tree is unchecked, so the night stops rather than writing on it.\n`);
-  state.lastRefusal = crashRefusal(`landing-candidate phase crashed: ${e?.message ?? e}`);
-  night.candidate = { crashed: String(e?.message ?? e) };
+  const crash = e?.message ?? e;
+  errOut.write(`AFK queue: the landing-candidate phase crashed (${crash}) — the candidate tree is unchecked, so the night stops rather than writing on it.\n`);
+  state.lastRefusal = crashRefusal(`landing-candidate phase crashed: ${crash}`);
+  night.candidate = { crashed: String(crash) };
   return { stopped: true, exit: stop("landing candidate crashed — no ticket session starts", 1) };
 }
 

@@ -59,7 +59,7 @@ export function runRequiresGate(root, name, requires, opts, notRun) {
   return null;
 }
 
-export function runVerdictOutcome(root, name, entry, logBase, ran) {
+export function runVerdictOutcome(root, name, entry, ran) {
   assert(typeof entry?.command === "string" && entry.command.length > 0, `every verdict line names ${JSON.stringify(entry?.command)}, and a manifest row without one passes or fails a suite the log cannot identify`);
   assert(typeof ran?.logPath === "string", `the verdict is computed from ${JSON.stringify(ran?.logPath)}, the file the child wrote its TAP to, and a path that is not text reads as an empty log with no cause to report`);
   process.stdout.write(`   duration ${name} — ${ran.elapsedSecs}s\n`);

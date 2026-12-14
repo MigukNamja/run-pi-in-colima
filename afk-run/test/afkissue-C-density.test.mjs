@@ -66,7 +66,7 @@ test("workReachedBoundary counts a landed boundary and never a refusal", () => {
 });
 
 test("noProgressStop stops the night carrying the reason that made no progress", () => {
-  const stop = noProgressStop({}, "the boundary cannot land the work");
+  const stop = noProgressStop("the boundary cannot land the work");
   assert.equal(stop.next, "stop");
   assert.equal(stop.exitCode, 1);
   assert.match(stop.stopReason, /3 sessions in a row made no progress — the boundary cannot land the work/);

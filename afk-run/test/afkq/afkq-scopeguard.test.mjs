@@ -2,7 +2,7 @@
  * Seam: the pick-time scope refusal (#865) — a declared scope that meets the
  * human-only lock is skipped, relabeled and commented once, fail-closed.
  */
-import { test } from "node:test";
+import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,7 +23,10 @@ function root(paths = LOCKED) {
   return { dir, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
-const sink = () => ({ lines: [], write(s) { this.lines.push(s); } });
+const sink = () => {
+  const lines = [];
+  return { lines, write: lines.push.bind(lines) };
+};
 const PICK = { humanOnly: true, landed: new Set() };
 
 test("#865: equal, under and contains overlaps name the locked path", () => {
@@ -65,29 +68,38 @@ test("#865: scopeBlockFromBody ignores an excludes line, scopeParts keeps it", (
 
 const tracker = (extra = {}) => fakeGh({ issues: [{ number: 5, title: "scoped", body: block("test/"), labels: ["ready-for-agent"] }, { number: 6, title: "plain", body: "no scope" }], ...extra });
 
-test("#865: lock ON refuses, relabels and comments once; a repeat listing adds nothing", async () => {
-  const r = root();
-  try {
-    const gh = tracker();
-    const tried = new Set();
-    const errOut = sink();
-    const first = await pickNext(gh, { repoRoot: r.dir, tried, ...PICK, errOut });
+describe("#865: lock ON refuses, relabels and comments once; a repeat listing adds nothing", () => {
+  let r, gh, tried, errOut, first, second, again;
+  before(async () => {
+    r = root();
+    gh = tracker();
+    tried = new Set();
+    errOut = sink();
+    first = await pickNext(gh, { repoRoot: r.dir, tried, ...PICK, errOut });
+    second = await pickNext(gh, { repoRoot: r.dir, tried, ...PICK, errOut });
+    again = await pickNext(gh, { repoRoot: r.dir, tried: new Set(), ...PICK, errOut });
+  });
+  after(() => r?.done());
+
+  it("refuses the locked ticket and picks the plain one", () => {
     assert.equal(first.issue.number, 6);
     assert.ok(tried.has(5));
-    const second = await pickNext(gh, { repoRoot: r.dir, tried, ...PICK, errOut });
     assert.equal(second.issue.number, 6);
+  });
+
+  it("relabels and comments the locked ticket exactly once", () => {
     assert.equal(gh.edits.length, 1);
     assert.deepEqual([gh.edits[0].addLabel, gh.edits[0].removeLabel], ["ready-for-human", "ready-for-agent"]);
     assert.equal(gh.comments.length, 1);
     assert.match(gh.comments[0].body, /test\/a\.sh/);
     assert.match(gh.comments[0].body, /test\/b\.sh/);
-    const again = await pickNext(gh, { repoRoot: r.dir, tried: new Set(), ...PICK, errOut });
+  });
+
+  it("adds nothing on a repeat listing", () => {
     assert.equal(again.issue.number, 6);
     assert.equal(gh.edits.length, 1);
     assert.equal(gh.comments.length, 1);
-  } finally {
-    r.done();
-  }
+  });
 });
 
 test("#865: a ticket relabeled ready-for-agent without a fix is re-refused with no new comment", async () => {

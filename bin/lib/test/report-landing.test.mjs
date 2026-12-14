@@ -11,7 +11,7 @@ const STAMP_SHAS = { PIMIRROR_TPL_SHA_DOCKERFILE: SHAS.Dockerfile, PIMIRROR_TPL_
 const refusedRows = (summary) => [...summary.matchAll(/^- \*\*REFUSED\*\* `landing`/gm)].length;
 const renderNotes = (summary) => [...summary.matchAll(/^- \*\*NOTE\*\* `host render`/gm)].length;
 
-function repoWith({ marker = MARKER, hosts = {} } = {}) {
+function withRepo({ marker = MARKER, hosts = {} } = {}) {
   const f = fixture();
   const repo = join(f.dir, "repo");
   mkdirSync(join(repo, ".sandcastle"), { recursive: true });
@@ -27,7 +27,7 @@ const freshHosts = () => ({
 });
 
 test("#693: a landing-refused marker gives SUMMARY.md its own REFUSED status line and never changes the verdict counts", () => {
-  const f = repoWith();
+  const f = withRepo();
   try {
     const out = join(f.dir, "reports");
     const r = run(["--only", "tests", "--trace", "--out", out], green(f), f.repo);
@@ -41,7 +41,7 @@ test("#693: a landing-refused marker gives SUMMARY.md its own REFUSED status lin
 });
 
 test("#1988: both Dockerfiles present, one refused landing writes exactly one REFUSED row", () => {
-  const f = repoWith({ hosts: freshHosts() });
+  const f = withRepo({ hosts: freshHosts() });
   try {
     const out = join(f.dir, "reports");
     const r = run(["--only", "tests", "--trace", "--out", out], green(f, STAMP_SHAS), f.repo);
@@ -55,7 +55,7 @@ test("#1988: both Dockerfiles present, one refused landing writes exactly one RE
 });
 
 test("#1988: with neither Dockerfile present the single call still fires, so the row count is 1", () => {
-  const f = repoWith();
+  const f = withRepo();
   try {
     const out = join(f.dir, "reports");
     const r = run(["--only", "tests", "--trace", "--out", out], green(f), f.repo);
@@ -67,7 +67,7 @@ test("#1988: with neither Dockerfile present the single call still fires, so the
 });
 
 test("#693: no marker, no REFUSED line", () => {
-  const f = repoWith({ marker: null });
+  const f = withRepo({ marker: null });
   try {
     const out = join(f.dir, "reports");
     run(["--only", "tests", "--trace", "--out", out], green(f), f.repo);

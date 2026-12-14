@@ -80,9 +80,9 @@ test("#428: the appends are idempotent — a second run adds no line twice", () 
 
 test("the committed .sandcastle/.gitignore is a fixed point of phase_key_gate's appends (#373)", () => {
   const committed = readFileSync(TRACKED, "utf8");
-  const committedLines = committed.split("\n");
   const dir = fixtureRepo(committed);
   try {
+    const committedLines = committed.split("\n");
     const r = runPhase(dir);
     assert.equal(r.status, 0, `phase_key_gate must run clean offline: ${r.stderr}`);
     const merged = readFileSync(join(dir, ".sandcastle", ".gitignore"), "utf8");

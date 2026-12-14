@@ -80,7 +80,7 @@ function scoreJudged({ root, base, head, lcovPath, judgedDiff, strand, movedFrom
   assert(judgedDiff.judged instanceof Map && Array.isArray(judgedDiff.shellFiles), `scoreJudged was handed the diff as ${JSON.stringify(Object.keys(judgedDiff))}, and judgeDiff answers a judged map, the shell and exempt lists and the skipped tally`);
   const basis = readLcovBasis(lcovPath);
   const { judged, shellFiles, exemptShell, skipped } = judgedDiff;
-  if (judged.size === 0 && shellFiles.length === 0) return emptyDiffVerdict(skipped, basis.readable, lcovPath, exemptShell);
+  if (judged.size === 0 && shellFiles.length === 0) return emptyDiffVerdict(skipped, basis.readable, exemptShell);
   const refusal = earlyRefusal({ shellFiles, basis, lcovPath }) ?? foreignRefusal({ root, head, basis, judged });
   if (refusal) return refusal;
   const trailers = [...new Set([...movedFromTrailers({ root, base, strand }), ...movedFrom])];

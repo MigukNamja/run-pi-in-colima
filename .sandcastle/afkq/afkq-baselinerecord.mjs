@@ -42,7 +42,9 @@ export function readOverrunRecord(path) {
     if (rec && typeof rec === "object") {
       return { streak: Number.isFinite(rec.streak) ? rec.streak : 0, overruns: Array.isArray(rec.overruns) ? rec.overruns.slice(-2) : [] };
     }
-  } catch {}
+  } catch (e) {
+    if (e?.code !== "ENOENT" && !(e instanceof SyntaxError)) throw e;
+  }
   return { streak: 0, overruns: [] };
 }
 

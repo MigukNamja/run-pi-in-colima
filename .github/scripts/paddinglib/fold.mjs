@@ -55,7 +55,8 @@ function readPostfix(st) {
   const at = st.i;
   let sawMember = false;
   let end;
-  for (;;) {
+  let spun = 0;
+  for (; spun <= st.toks.length; spun += 1) {
     const t = st.toks[st.i];
     if (!t) {
       end = sawMember;
@@ -73,6 +74,7 @@ function readPostfix(st) {
     st.i = step;
     sawMember = true;
   }
+  assert(spun <= st.toks.length, `readPostfix spun ${spun} times over a ${st.toks.length}-token list without the cursor settling on a slot no postfix reads, so the same postfix folds again and the fold never ends`);
   assert(st.i >= at, `readPostfix moved the cursor from ${at} back to ${st.i} while reading the postfixes of one expression`);
   return end;
 }
@@ -112,7 +114,8 @@ function settles(op, left, right) {
 function climb(st, minPrec) {
   assert(minPrec >= 1, `climb was asked to bind at precedence ${minPrec}, and PREC starts at 1, so a lower floor pulls a weaker operator inside the group it is meant to close`);
   let left = unaryExpr(st);
-  for (;;) {
+  let spun = 0;
+  for (; spun <= st.toks.length; spun += 1) {
     const t = st.toks[st.i];
     const prec = t && t.t === "op" ? PREC[t.v] : undefined;
     if (prec === undefined || prec < minPrec) break;
@@ -122,6 +125,7 @@ function climb(st, minPrec) {
     const v = settles(t.v, left, right) ?? folded;
     left = v.k === "lit" ? v : { k: "opaque" };
   }
+  assert(spun <= st.toks.length, `climb bound ${spun} operators off a ${st.toks.length}-token list at precedence ${minPrec}, so the climb consumed an operator per token and still found one to bind`);
   assert(typeof left === "object", `climb returned ${JSON.stringify(left)}, and fold() and memberExpr both read the .k and .v of the node it hands back`);
   return left;
 }

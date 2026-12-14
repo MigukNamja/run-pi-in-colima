@@ -36,7 +36,7 @@ const MANAGER_REACHABLE = [
 
 export function managerAllowlist() {
   const base = loadEgressAllowlist();
-  assert(Array.isArray(base.blocked), "the reused blocked destination list arrives as an array");
+  assert(Array.isArray(base.blocked), `the reused blocked destination list arrives as an array (got ${typeof base.blocked})`);
   const allowlist = {
     version: 1,
     note: "What the manager container may reach on its internal run network. The blocked list is the #936 list reused as data, so a destination blocked for the AFK sandbox stays blocked here.",
@@ -45,21 +45,21 @@ export function managerAllowlist() {
   };
   assert(
     allowlist.reachable.every((e) => e.id.length > 0 && e.host === NETWORK_ALIAS && e.reason.length > 0),
-    "every reachable destination names an id, the network alias and a reason",
+    `every reachable destination names an id, the ${NETWORK_ALIAS} alias and a reason (checked ${JSON.stringify(MANAGER_REACHABLE.map((e) => [e.id, e.host, e.reason.length > 0]))})`,
   );
   return allowlist;
 }
 
 export function managerContainerName(runId) {
-  assert(typeof runId === "string" && runId.length > 0, "the manager container name hangs off a non-empty run id");
+  assert(typeof runId === "string" && runId.length > 0, `the manager container name hangs off a non-empty run id (got ${JSON.stringify(runId)})`);
   const name = `${MANAGER_NAME_PREFIX}${runId}`;
-  assert(name.startsWith(MANAGER_NAME_PREFIX), "the manager container name keeps the shared manager prefix");
-  assert(name.endsWith(runId), "the manager container name ends with its run id");
+  assert(name.startsWith(MANAGER_NAME_PREFIX), `the manager container name keeps the shared ${MANAGER_NAME_PREFIX} prefix (built ${JSON.stringify(name)})`);
+  assert(name.endsWith(runId), `the manager container name ends with its run id (built ${JSON.stringify(name)} for run ${JSON.stringify(runId)})`);
   return name;
 }
 
 export function managerEnv(extra = {}) {
-  assert(typeof extra === "object" && extra !== null, "the manager env overrides arrive as an object");
+  assert(typeof extra === "object" && extra !== null, `the manager env overrides arrive as an object (got ${typeof extra})`);
   const env = {
     SSL_CERT_FILE: MANAGER_CA_PATH,
     NODE_EXTRA_CA_CERTS: MANAGER_CA_PATH,
@@ -72,13 +72,13 @@ export function managerEnv(extra = {}) {
   }
   assert(
     Object.entries(env).every(([name, value]) => !SECRET_NAME.test(name) || value === GITHUB_SENTINEL),
-    "a surviving manager env carries no credential-shaped name outside the sentinel",
+    `a surviving manager env carries no credential-shaped name outside the ${GITHUB_SENTINEL} sentinel (${Object.entries(env).filter(([name, value]) => SECRET_NAME.test(name) && value !== GITHUB_SENTINEL).map(([name]) => name).join(", ") || "none"})`,
   );
   return env;
 }
 
 export function managerNetworkArgs(network) {
-  assert(typeof network === "string" && network.length > 0 && network !== "host", "the manager network is a named network, never the host network");
+  assert(typeof network === "string" && network.length > 0 && network !== "host", `the manager network is a named network, never the host network (got ${JSON.stringify(network)})`);
   const args = ["network", "create", "--internal", "--label", `${MANAGER_LABEL}=1`, network];
   assert(args.includes("--internal"), "the manager network is created internal");
   assert(args[args.length - 1] === network, "the created network carries the requested name");

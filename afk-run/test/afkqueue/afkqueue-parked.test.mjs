@@ -3,48 +3,52 @@
  * capability) is moved off afk/staging onto afk/parked/<ticket> by a journaled ref move, so the next ticket lands.
  * Every other kind, and every verdict but "own", leaves the strand where it is.
  */
-import { test } from "node:test";
+import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { BRANCH, fixture, fakeGh, fakeRun, runQ, redGate, greenGate, landedIssueNumbers, stagingStranded } from "./afkqueue-helpers.mjs";
+import { BRANCH, fixture, fakeGh, fakeRun, runQ, redGate, greenGate, landedIssueNumbers, stagingStranded, seeded } from "./afkqueue-helpers.mjs";
 import { parkOwnStrand } from "../../src/afkparkflow.mjs";
 import { parkStrand, reconcileParking, parkedBranches } from "../../src/afkparked.mjs";
 
 const SHELL = ".github/scripts/foo.sh";
 const PARKED = "afk/parked/710";
 
-function seeded() {
-  const h = fixture();
-  h.git(["add", ".gitignore"]);
-  h.git(["commit", "-q", "-m", "track the ignore file"]);
-  return h;
-}
-
-test("#710 an own untraceable session is parked and the next ticket lands on the pre-refusal tip", async () => {
-  const h = seeded();
-  try {
-    const gh = fakeGh({ issues: [{ number: 710, title: "shell", labels: ["ready-for-agent"] }, { number: 711, title: "clean" }] });
+describe("#710 an own untraceable session is parked and the next ticket lands on the pre-refusal tip", () => {
+  let h, gh, ran, parkedTip, err;
+  before(async () => {
+    h = seeded();
+    gh = fakeGh({ issues: [{ number: 710, title: "shell", labels: ["ready-for-agent"] }, { number: 711, title: "clean" }] });
     const run = fakeRun(h, [() => h.commitStagingAt(SHELL, "#710: shell", "echo\n"), () => h.commitStagingAt("src/ok.mjs", "#711: ok", "export {};\n")]);
-    const { r, err } = await runQ(h, { gh, run, humanOnlyEnv: "1" });
-    const parkedTip = h.rev(PARKED);
-    assert.deepEqual(r.summary, { landed: 1, skipped: 1, absorbed: 0, failed: 0 });
+    const outcome = await runQ(h, { gh, run, humanOnlyEnv: "1" });
+    ran = outcome.r;
+    err = outcome.err;
+    parkedTip = h.rev(PARKED);
+  });
+  after(() => h?.cleanup());
+
+  it("lands the clean ticket while the shell ticket parks", () => {
+    assert.deepEqual(ran.summary, { landed: 1, skipped: 1, absorbed: 0, failed: 0 });
     assert.equal(h.git(["log", "-1", "--format=%s", PARKED]), "#710: shell");
     assert.equal(h.rev(BRANCH), null, "staging was absent before the session and is absent after the landing");
     assert.match(h.git(["log", "--format=%s", "main"]), /#711: ok/);
     assert.doesNotMatch(h.git(["log", "--format=%s", "main"]), /#710:/, "the parked ticket never reaches main by itself");
+  });
+
+  it("files one bug naming ticket, kind and both tips and relabels the ticket", () => {
     assert.deepEqual(gh.closes.map((c) => c.number), [711], "a ticket closes only when its subject reaches main");
     assert.deepEqual(gh.edits.filter((e) => e.number === 710).map((e) => [e.addLabel, e.removeLabel]), [["ready-for-human", "ready-for-agent"]]);
     assert.equal(gh.creates.length, 1);
     assert.ok(gh.creates[0].body.includes(`afk:parked ref=${PARKED} ticket=710 kind=untraceable start=none tip=${parkedTip}`), "the bug body names ticket, kind and both tips");
+  });
+
+  it("never deletes the parked ref and reports the park", () => {
     assert.match(err, /parked on afk\/parked\/710/);
     assert.equal(landedIssueNumbers(h.dir).has(710), false, "a parked subject is not landed");
     assert.equal(stagingStranded(h.dir).stranded, false);
     assert.equal(h.rev(PARKED), parkedTip, "the staging cleanup never deletes a parked ref");
     assert.deepEqual(parkedBranches(h.dir), [{ ticket: 710, ref: PARKED, tip: parkedTip, tickets: [710] }]);
-  } finally {
-    h.cleanup();
-  }
+  });
 });
 
 test("#710 a coverage refusal is not parked — the strand stays on staging for the repair session", async () => {
@@ -92,27 +96,42 @@ test("#710 the park flow refuses to park without a ticket or against a verdict t
   }
 });
 
-test("#710 a crash between the two ref updates reconciles from the journal exactly once", async () => {
-  const h = seeded();
-  try {
-    const first = h.commitStaging("#700: earlier");
-    const tip = h.commitStagingAt(SHELL, "#710: shell", "echo\n");
+describe("#710 a crash between the two ref updates reconciles from the journal exactly once", () => {
+  let h, first, tip, parkedAfterCrash, stagingAfterCrash, journalExists, reconcileOne, reconcileTwo, branchAfterReconcile, parkedAfterReconcile, parkedCount, afterParked, nightErr;
+  before(async () => {
+    h = seeded();
+    first = h.commitStaging("#700: earlier");
+    tip = h.commitStagingAt(SHELL, "#710: shell", "echo\n");
     assert.throws(() => parkStrand({ root: h.dir, ticket: 710, kind: "untraceable", startTip: first, between: () => { throw new Error("killed"); } }), /killed/);
-    assert.equal(h.rev(PARKED), tip);
-    assert.equal(h.rev(BRANCH), tip, "the crash left staging un-reset");
-    assert.ok(existsSync(join(h.dir, ".sandcastle", "afk.parked.json")));
-    assert.equal(reconcileParking(h.dir).outcome, "completed");
-    assert.equal(h.rev(BRANCH), first);
-    assert.equal(h.rev(PARKED), tip);
-    assert.equal(reconcileParking(h.dir), null, "a second reconcile finds nothing to do");
-    assert.equal(h.git(["rev-list", "--count", `main..${PARKED}`]), "2", "no commit was duplicated");
+    parkedAfterCrash = h.rev(PARKED);
+    stagingAfterCrash = h.rev(BRANCH);
+    journalExists = existsSync(join(h.dir, ".sandcastle", "afk.parked.json"));
+    reconcileOne = reconcileParking(h.dir);
+    reconcileTwo = reconcileParking(h.dir);
+    branchAfterReconcile = h.rev(BRANCH);
+    parkedAfterReconcile = h.rev(PARKED);
+    parkedCount = h.git(["rev-list", "--count", `main..${PARKED}`]);
     const gh = fakeGh({ issues: [{ number: 710, title: "shell" }] });
-    assert.equal(parkStrand({ root: h.dir, ticket: 710, kind: "untraceable", startTip: first }).parked, false, "a parked ref already exists for the ticket");
-    const { err } = await runQ(h, { gh, run: fakeRun(h, [null]) });
-    assert.doesNotMatch(err, /journal for #710/);
-  } finally {
-    h.cleanup();
-  }
+    afterParked = parkStrand({ root: h.dir, ticket: 710, kind: "untraceable", startTip: first });
+    ({ err: nightErr } = await runQ(h, { gh, run: fakeRun(h, [null]) }));
+  });
+  after(() => h?.cleanup());
+
+  it("reconciles the crashed park exactly once and duplicates no commit", () => {
+    assert.equal(parkedAfterCrash, tip);
+    assert.equal(stagingAfterCrash, tip, "the crash left staging un-reset");
+    assert.ok(journalExists);
+    assert.equal(reconcileOne.outcome, "completed");
+    assert.equal(branchAfterReconcile, first);
+    assert.equal(parkedAfterReconcile, tip);
+    assert.equal(reconcileTwo, null, "a second reconcile finds nothing to do");
+    assert.equal(parkedCount, "2", "no commit was duplicated");
+  });
+
+  it("refuses a second park for the ticket and the night says nothing of a journal", () => {
+    assert.equal(afterParked.parked, false, "a parked ref already exists for the ticket");
+    assert.doesNotMatch(nightErr, /journal for #710/);
+  });
 });
 
 test("#710 a staging move during the park refuses it: expected-old-OID rolls the parked ref back", () => {

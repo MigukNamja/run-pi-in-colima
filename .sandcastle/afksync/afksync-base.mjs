@@ -13,6 +13,17 @@ export const BASH_INSTALL_HINT =
 
 export const HOST_TOOL_LINE = /^[ \t]*FAIL[ \t]+\S+[ \t]+—[ \t]+the step cannot run here:[ \t]*(install [^\n]*)$/m;
 
+export function reuseLineOf({ name, reused, printed, claim }) {
+  return ({ branch, pass }) => {
+    assert(typeof pass.tip === "string", `${name} names the tip whose ${reused} is being reused, ${JSON.stringify(pass.tip)}, and the recorded pass carries no tip, so the run would claim a ${claim} for a tree it never tested`);
+    assert(typeof pass.testedAt === "string" && pass.testedAt.length > 0, `${name} names when that tip was tested (${JSON.stringify(pass.testedAt)}), and a recorded pass with no time on it cannot be judged stale by the next boundary`);
+    return (
+      `==> The AFK run's sync reuses the recorded ${printed} for ${branch}.\n` +
+      `==> The AFK run's sync: tip ${(pass.tip || "").slice(0, 12)}, tested ${pass.testedAt}.\n`
+    );
+  };
+}
+
 export function hostToolGap(output) {
   assert(typeof output === "string" || output == null, `hostToolGap matched ${JSON.stringify(output)} against the host toolchain gap line, and anything that is neither the captured run's text nor nothing at all would be searched as its stringified form, so a gap no run printed could route a real suite failure to the human`);
   const m = String(output ?? "").match(HOST_TOOL_LINE);

@@ -6,9 +6,9 @@ import { bounded } from "./watchdogproc.mjs";
 const NOTE_CALL_ARGS_MAX = 160;
 const MAX_TREE_ROWS = 8;
 
-export function redact(raw) {
-  assert(raw === null || raw === undefined || typeof raw === "string" || typeof raw === "number" || typeof raw === "bigint", `redact scrubs ${typeof raw} before it reaches the ticket comment, and the replacements below run on a String, so a value that is not text would be scrubbed in its own string form rather than reported as unreadable`);
-  assert(typeof raw !== "object", `redact scrubs ${JSON.stringify(raw)}, which treeRows and fileRows hand it as a command line or a path, and an object would be scrubbed as "[object Object]" and file nothing a reader can place`);
+export function scrubSecrets(raw) {
+  assert(raw === null || raw === undefined || typeof raw === "string" || typeof raw === "number" || typeof raw === "bigint", `scrubSecrets scrubs ${typeof raw} before it reaches the ticket comment, and the replacements below run on a String, so a value that is not text would be scrubbed in its own string form rather than reported as unreadable`);
+  assert(typeof raw !== "object", `scrubSecrets scrubs ${JSON.stringify(raw)}, which treeRows and fileRows hand it as a command line or a path, and an object would be scrubbed as "[object Object]" and file nothing a reader can place`);
   return String(raw ?? "")
     .replace(/\b(sk-[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})\b/g, "[redacted]")
     .replace(/((?:--?)?(?:token|password|secret|api[-_]?key)[= ])\S+/gi, "$1[redacted]");
@@ -23,7 +23,7 @@ function treeRows(snapshot) {
       assert(typeof p?.pid === "number" && typeof p?.role === "string", `treeRows prints a row for ${JSON.stringify(p)}, and the line names that process's pid and role to a human reading the comment to see what the session was doing`);
       const cpu = p.cpuMsDelta == null ? "?" : `${p.cpuMsDelta}ms`;
       const bytes = p.writeBytesDelta == null ? "?" : `${p.writeBytesDelta}B`;
-      return `  - ${p.pid} / ${p.ppid} / ${p.role} / ${p.state} / ${cpu} / ${bytes} — \`${bounded(redact(p.cmd), 180)}\``;
+      return `  - ${p.pid} / ${p.ppid} / ${p.role} / ${p.state} / ${cpu} / ${bytes} — \`${bounded(scrubSecrets(p.cmd), 180)}\``;
     }),
     snapshot.processes.length > MAX_TREE_ROWS ? `  - … ${snapshot.processes.length - MAX_TREE_ROWS} more processes in the artifact` : null,
   ].filter((line) => line !== null);
@@ -41,7 +41,7 @@ function fileRows(snapshot) {
   for (const f of files) {
     if (seen.has(f.path)) continue;
     seen.add(f.path);
-    rows.push(`  - \`${redact(f.path)}\` (${f.size}B, modified ${new Date(f.mtimeMs).toISOString()})`);
+    rows.push(`  - \`${scrubSecrets(f.path)}\` (${f.size}B, modified ${new Date(f.mtimeMs).toISOString()})`);
     if (rows.length >= 3) break;
   }
   return ["- recently modified files it held or the tree carried:", ...rows];
@@ -51,7 +51,7 @@ export function watchdogNote({ evidence, artifactRel = null }) {
   assert(typeof evidence === "object" && evidence !== null, `watchdogNote writes the note for ${JSON.stringify(evidence)} into the session's outbox file, and every line below reads a field of that record`);
   assert(Number.isSafeInteger(Number(evidence.ticket)) || evidence.ticket == null, `watchdogNote heads the note with ticket ${JSON.stringify(evidence.ticket)}, and a ticket that is not a number would name a ticket page no one can find`);
   const call = evidence.lastToolCall
-    ? `\`${evidence.lastToolCall.name}(${bounded(redact(evidence.lastToolCall.args), NOTE_CALL_ARGS_MAX)})\``
+    ? `\`${evidence.lastToolCall.name}(${bounded(scrubSecrets(evidence.lastToolCall.args), NOTE_CALL_ARGS_MAX)})\``
     : "none observed";
   const idle = evidence.idleSecs == null ? "no stream line was observed" : `${evidence.idleSecs}s after the last stream line, or since the iteration began when no line arrived`;
   const floor = evidence.floor
@@ -69,7 +69,7 @@ export function watchdogNote({ evidence, artifactRel = null }) {
     `- floor context: ${floor}`,
     ...treeRows(evidence.processTree),
     ...fileRows(evidence.processTree),
-    evidence.sampleError ? `- sample error: ${bounded(redact(evidence.sampleError), 240)}` : null,
+    evidence.sampleError ? `- sample error: ${bounded(scrubSecrets(evidence.sampleError), 240)}` : null,
     "",
     "The full JSON artifact (including tool arguments and file tails) is machine-local under `.sandcastle/logs/`; this comment is the durable copy.",
   ]
@@ -100,7 +100,7 @@ export function watchdogBlockedLine(watchdog) {
   assert(typeof watchdog.reading === "string" && watchdog.reading.length > 0, `watchdogBlockedLine reports the capture as ${JSON.stringify(watchdog.reading)}, the reading the tree walk reached, and a blank one would leave the operator a line with no verdict on it`);
   assert(watchdog.idleSecs === null || watchdog.idleSecs === undefined || Number.isFinite(watchdog.idleSecs), `watchdogBlockedLine reports ${JSON.stringify(watchdog.idleSecs)}s after the last stream line, and a stamp that is not a number would put a duration that is not a duration into the line that blocks a merge`);
   const artifact = watchdog.artifact ? `\`${watchdog.artifact}\`` : "artifact unwritten";
-  const call = watchdog.lastToolCall ? `${watchdog.lastToolCall.name}(${bounded(redact(watchdog.lastToolCall.args), 80)})` : "none observed";
+  const call = watchdog.lastToolCall ? `${watchdog.lastToolCall.name}(${bounded(scrubSecrets(watchdog.lastToolCall.args), 80)})` : "none observed";
   return `- watchdog capture: ${artifact} — ${watchdog.reading}; ${watchdog.idleSecs ?? "no"}s after the last stream line; last call ${call}`;
 }
 
@@ -119,7 +119,7 @@ export function watchdogReportLines(evidence) {
   assert(evidence.ticket === null || Number.isSafeInteger(Number(evidence.ticket)), `watchdogReportLines names the capture for ticket ${JSON.stringify(evidence.ticket)}, and a ticket that is not a number would name a run no one can look up`);
   assert(typeof evidence.at === "string", `watchdogReportLines dates the capture at ${JSON.stringify(evidence.at)}, the only time the line carries and the stamp the artifact file is named after`);
   const artifact = evidence.artifact ? `\`${evidence.artifact}\`` : "artifact unwritten";
-  const call = evidence.lastToolCall ? `${evidence.lastToolCall.name}(${bounded(redact(evidence.lastToolCall.args), 60)})` : "none";
+  const call = evidence.lastToolCall ? `${evidence.lastToolCall.name}(${bounded(scrubSecrets(evidence.lastToolCall.args), 60)})` : "none";
   const idle = evidence.idleSecs == null ? "no line observed" : `${evidence.idleSecs}s`;
   const target = evidence.ticket === null ? evidence.mode : `#${evidence.ticket}`;
   return `- ${target} at ${evidence.at} — ${idle} after the last stream line, last call ${call}, ${evidence.reading}; ${artifact}`;

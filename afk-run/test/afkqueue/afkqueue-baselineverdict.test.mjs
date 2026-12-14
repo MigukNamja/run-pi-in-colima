@@ -1,7 +1,7 @@
 /**
  * baseline verdict edges: over-target runs count and comment in pairs, the verdict line always prints, misconfiguration fails closed, the default gate is the whole-tree executor
  */
-import { test } from "node:test";
+import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -11,33 +11,49 @@ import {
 } from "./afkqueue-helpers.mjs";
 import { BASELINE_OVERRUN_TAG, handleBaselineOverrun, readOverrunRecord } from "../../src/afkq/afkq-baselinerecord.mjs";
 
-test("#601 over-target baselines are counted, never refused: two consecutive open one issue, the next pair comments it", async () => {
-  const h = fixture();
-  try {
-    const gh = fakeGh();
+describe("#601 over-target baselines are counted, never refused: two consecutive open one issue, the next pair comments it", () => {
+  let h, gh, create, streakPath, firstCount, firstRecord, firstStreak, secondCount, secondStreak, lateCount, lateComments, createNumber;
+  before(async () => {
+    h = fixture();
+    gh = fakeGh();
     const slowGate = { argv: ["sleep", "0.6"], timeoutSecs: 5, targetSecs: 0 };
     await runQ(h, { gh, run: async () => ({ iterations: [] }), baselineGate: slowGate });
-    assert.equal(gh.creates.length, 0, "one overrun is only counted");
-    let rec = baselineRecordOf(h);
-    assert.equal(rec.overTarget, true);
-    const streakPath = join(h.dir, ".sandcastle", "host-baseline-overruns.json");
-    assert.equal(JSON.parse(readFileSync(streakPath, "utf8")).streak, 1);
+    firstCount = gh.creates.length;
+    firstRecord = baselineRecordOf(h);
+    streakPath = join(h.dir, ".sandcastle", "host-baseline-overruns.json");
+    firstStreak = JSON.parse(readFileSync(streakPath, "utf8")).streak;
     await runQ(h, { gh, run: async () => ({ iterations: [] }), baselineGate: slowGate });
-    assert.equal(gh.creates.length, 1, "two consecutive overruns open one issue");
-    const create = gh.creates[0];
+    secondCount = gh.creates.length;
+    create = gh.creates[0];
+    secondStreak = JSON.parse(readFileSync(streakPath, "utf8")).streak;
+    await runQ(h, { gh, run: async () => ({ iterations: [] }), baselineGate: slowGate });
+    await runQ(h, { gh, run: async () => ({ iterations: [] }), baselineGate: slowGate });
+    lateCount = gh.creates.length;
+    lateComments = gh.comments.length;
+    createNumber = create?.number;
+  });
+  after(() => h?.cleanup());
+
+  it("counts one overrun without opening an issue", () => {
+    assert.equal(firstCount, 0, "one overrun is only counted");
+    assert.equal(firstRecord.overTarget, true);
+    assert.equal(firstStreak, 1);
+  });
+
+  it("opens one issue for two consecutive overruns and resets the streak", () => {
+    assert.equal(secondCount, 1, "two consecutive overruns open one issue");
     assert.equal(create.title, "AFK host baseline exceeds its 5-minute target");
     assert.deepEqual(create.labels, ["ready-for-human"]);
     assert.match(create.body, /<!-- afk:baseline-overrun -->/);
     assert.equal((create.body.match(/^- /gm) ?? []).length, 2, "the issue lists the two overrun records");
-    assert.equal(JSON.parse(readFileSync(streakPath, "utf8")).streak, 0, "firing resets the streak");
-    await runQ(h, { gh, run: async () => ({ iterations: [] }), baselineGate: slowGate });
-    await runQ(h, { gh, run: async () => ({ iterations: [] }), baselineGate: slowGate });
-    assert.equal(gh.creates.length, 1, "no second issue while one is open");
-    assert.equal(gh.comments.length, 1, "the next pair updates the open issue");
-    assert.equal(gh.comments[0].number, create.number);
-  } finally {
-    h.cleanup();
-  }
+    assert.equal(secondStreak, 0, "firing resets the streak");
+  });
+
+  it("comments the open issue instead of filing a second", () => {
+    assert.equal(lateCount, 1, "no second issue while one is open");
+    assert.equal(lateComments, 1, "the next pair updates the open issue");
+    assert.equal(gh.comments[0].number, createNumber);
+  });
 });
 
 test("#601 a baseline over the target still reports its verdict line, and a fast baseline resets the overrun streak", async () => {

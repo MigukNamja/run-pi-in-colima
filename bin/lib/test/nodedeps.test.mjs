@@ -214,8 +214,8 @@ test("a cache entry for the wrong version never satisfies the version esbuild pi
 
 test("ND_CACHE_DIR overrides the cache root (an operator relocating the cache)", () => {
   const s = sandbox({ platforms: [CONTAINER] });
-  const alt = join(s.dir, "alt-cache");
   try {
+    const alt = join(s.dir, "alt-cache");
     mkdirSync(join(alt, VER, HOST, "bin"), { recursive: true });
     writeFileSync(join(alt, VER, HOST, "bin", "esbuild"), fakeBinary(HOST));
     chmodSync(join(alt, VER, HOST, "bin", "esbuild"), 0o755);

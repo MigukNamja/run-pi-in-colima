@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { HAPROXY_IMAGE, HAPROXY_MIN_VERSION, ProxyConfigError, parseEnvText } from "./proxylifecycle-shared.mjs";
 
 function haproxyVersionText(tool, pathOverride) {
-  assert(tool === "docker" || tool === "haproxy", "the version probe names a known validation tool");
-  assert(pathOverride === undefined || (typeof pathOverride === "string" && pathOverride.length > 0), "a PATH override is a non-empty string or absent");
+  assert(tool === "docker" || tool === "haproxy", `the version probe names a known validation tool (got ${JSON.stringify(tool)})`);
+  assert(pathOverride === undefined || (typeof pathOverride === "string" && pathOverride.length > 0), `a PATH override is a non-empty string or absent (got ${JSON.stringify(pathOverride)})`);
   const cmd = tool === "docker" ? "docker" : "haproxy";
   const args = tool === "docker" ? ["run", "--rm", HAPROXY_IMAGE, "haproxy", "-v"] : ["-v"];
   const r = spawnSync(cmd, args, { encoding: "utf8", env: envWithOptionalPath(pathOverride) });
@@ -19,12 +19,12 @@ function haproxyVersionAtLeast(versionText) {
   const m = /version\s+(\d+)\.(\d+)/i.exec(versionText ?? "");
   if (!m) return undefined;
   const [minMajor, minMinor] = HAPROXY_MIN_VERSION.split(".").map(Number);
-  assert(Number.isFinite(minMajor) && Number.isFinite(minMinor), "the minimum-version floor parses to numbers");
+  assert(Number.isFinite(minMajor) && Number.isFinite(minMinor), `the ${JSON.stringify(HAPROXY_MIN_VERSION)} minimum-version floor parses to numbers (read major ${JSON.stringify(minMajor)}, minor ${JSON.stringify(minMinor)})`);
   const major = Number(m[1]);
   const minor = Number(m[2]);
   const verdict = major > minMajor || (major === minMajor && minor >= minMinor);
-  assert(!verdict || major >= minMajor, "a passing haproxy version is at or above the minimum major");
-  assert(!verdict || /version\s+/i.test(versionText ?? ""), "a passing haproxy verdict comes from a version line in the text");
+  assert(!verdict || major >= minMajor, `a passing haproxy version is at or above the ${String(minMajor)} minimum major (found ${JSON.stringify([major, minor])} against the ${JSON.stringify(HAPROXY_MIN_VERSION)} floor)`);
+  assert(!verdict || /version\s+/i.test(versionText ?? ""), `a passing haproxy verdict comes from a version line in the text (the probe read ${JSON.stringify(versionText)})`);
   return verdict;
 }
 
@@ -44,21 +44,21 @@ function redactExpandedValues(text, envMap) {
 }
 
 function envWithOptionalPath(pathOverride) {
-  assert(pathOverride === undefined || (typeof pathOverride === "string" && pathOverride.length > 0), "a PATH override is a non-empty string or absent");
+  assert(pathOverride === undefined || (typeof pathOverride === "string" && pathOverride.length > 0), `a PATH override is a non-empty string or absent (the child would run with PATH ${JSON.stringify(pathOverride)})`);
   const env = pathOverride !== undefined ? { ...process.env, PATH: pathOverride } : process.env;
   assert(pathOverride === undefined ? env === process.env : env.PATH === pathOverride, "the child env carries the override, or the ambient env passes through");
   return env;
 }
 
 function certifiedVersion(versionText) {
-  assert(typeof versionText === "string", "the certified version is read from version text");
+  assert(typeof versionText === "string", `the certified version is read from version text (got ${JSON.stringify(versionText)})`);
   const version = (/version\s+([^\s,]+)/i.exec(versionText) ?? ["", "?"])[1];
-  assert(version === "?" || /version\s+/i.test(versionText), "a concrete certified version comes from a version match in the text");
+  assert(version === "?" || /version\s+/i.test(versionText), `a concrete certified version comes from a version match in the text (the probe read ${JSON.stringify(versionText)} and yielded ${JSON.stringify(version)})`);
   return version;
 }
 
 function validateWithLocalHaproxy(configText, opts, localVersion) {
-  assert(typeof configText === "string" && configText.length > 0, "the local validation certifies a non-empty generated config");
+  assert(typeof configText === "string" && configText.length > 0, `the local validation certifies a non-empty generated config (got ${typeof configText} of ${typeof configText === "string" ? configText.length : "-"} characters)`);
   const parsed = haproxyVersionAtLeast(localVersion);
   if (parsed === undefined) {
     throw new ProxyConfigError(`could not read the local haproxy version — refusing to certify (normalize-uri needs >= ${HAPROXY_MIN_VERSION}); output was: ${localVersion.trim().split("\n")[0]}`);
@@ -76,12 +76,12 @@ function validateWithLocalHaproxy(configText, opts, localVersion) {
     throw new ProxyConfigError(`haproxy -c rejected the generated config:\n${redactExpandedValues(`${(r.stdout ?? "")}${r.stderr ?? ""}`, extraEnv)}`);
   }
   const result = { tool: "haproxy", version: certifiedVersion(localVersion) };
-  assert(result.version.length > 0, "the local certification names the haproxy version that validated the config");
+  assert(result.version.length > 0, `the local certification names the haproxy version that validated the config (the ${JSON.stringify(localVersion)} probe yielded ${JSON.stringify(result.version)})`);
   return result;
 }
 
 function validateWithDocker(configText, opts, dockerVersion) {
-  assert(typeof configText === "string" && configText.length > 0, "the docker validation certifies a non-empty generated config");
+  assert(typeof configText === "string" && configText.length > 0, `the docker validation certifies a non-empty generated config (got ${typeof configText} of ${typeof configText === "string" ? configText.length : "-"} characters)`);
   if (haproxyVersionAtLeast(dockerVersion) !== true) {
     throw new ProxyConfigError(`${HAPROXY_IMAGE} version unreadable or below the ${HAPROXY_MIN_VERSION} floor — pull a newer image or pin a newer tag; reported: ${dockerVersion.trim().split("\n")[0]}`);
   }
@@ -94,12 +94,12 @@ function validateWithDocker(configText, opts, dockerVersion) {
     throw new ProxyConfigError(`haproxy -c (${HAPROXY_IMAGE}) rejected the generated config:\n${redactExpandedValues(`${(r.stdout ?? "")}${r.stderr ?? ""}`, dockerEnv)}`);
   }
   const result = { tool: "docker", version: certifiedVersion(dockerVersion) };
-  assert(result.version.length > 0, "the docker certification names the image haproxy version that validated the config");
+  assert(result.version.length > 0, `the docker certification names the ${HAPROXY_IMAGE} image haproxy version that validated the config (the ${JSON.stringify(dockerVersion)} probe yielded ${JSON.stringify(result.version)})`);
   return result;
 }
 
 export function haproxyValidate(configText, opts = {}) {
-  assert(typeof opts === "object" && opts !== null, "haproxyValidate needs an options object");
+  assert(typeof opts === "object" && opts !== null, `haproxyValidate needs an options object (got ${JSON.stringify(opts)})`);
   const pathOverride = opts.path;
   const localVersion = haproxyVersionText("haproxy", pathOverride);
   let result;
@@ -112,6 +112,6 @@ export function haproxyValidate(configText, opts = {}) {
     }
     result = validateWithDocker(configText, opts, dockerVersion);
   }
-  assert(["haproxy", "docker"].includes(result.tool), "a validated config names the tool that certified it");
+  assert(["haproxy", "docker"].includes(result.tool), `a validated config names the tool that certified it (certified by ${JSON.stringify(result.tool)})`);
   return result;
 }

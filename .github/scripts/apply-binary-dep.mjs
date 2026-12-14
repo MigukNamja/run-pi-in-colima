@@ -222,15 +222,17 @@ function probeImage(opts, job) {
   assert(Array.isArray(job?.row?.fields), `probeImage verifies ${JSON.stringify(job?.version)} inside the image by running the pinned row's own command, and a row without fields would probe an empty one`);
   assert(typeof job?.image === "string" && job?.image !== "", `probeImage runs that command inside ${JSON.stringify(job?.image)}, the image the build RESULT line named; an empty image would read docker's failure as a failed apply`);
   const { row, deps, version, image } = job;
-  const check = row.fields[9] && row.fields[9] !== "-" ? row.fields[9] : "--version";
-  const probeCmd = `${row.fields[0]} ${check}`;
+  const pinnedFlag = row.fields[9];
+  const tool = row.fields[0];
+  const check = pinnedFlag && pinnedFlag !== "-" ? pinnedFlag : "--version";
+  const probeCmd = `${tool} ${check}`;
   const inside = spawnSync(opts.docker, ["run", "--rm", "--entrypoint", "/bin/bash", image, "-c", probeCmd], { encoding: "utf8", timeout: 120000 });
   const out = `${inside.stdout ?? ""}${inside.stderr ?? ""}`;
   if (inside.status !== 0 || !out.split(/\s+/).includes(version)) {
     restore([row, deps]);
-    emit("err", `the container did not verify: wanted ${version} as a whole field from \`${probeCmd}\` in ${image}, got ${out.trim() || `exit ${inside.status}`} — the ${row.fields[0]} row and its ${DEPS} row were restored`); return 1;
+    emit("err", `the container did not verify: wanted ${version} as a whole field from \`${probeCmd}\` in ${image}, got ${out.trim() || `exit ${inside.status}`} — the ${tool} row and its ${DEPS} row were restored`); return 1;
   }
-  emit("out", `applied: ${row.fields[0]} ${version} verified inside ${image} (${probeCmd} -> ${out.trim()})`);
+  emit("out", `applied: ${tool} ${version} verified inside ${image} (${probeCmd} -> ${out.trim()})`);
   return 0;
 }
 

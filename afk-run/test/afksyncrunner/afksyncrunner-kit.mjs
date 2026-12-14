@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { endOfRunSync, STAGING_BRANCH } from "../../src/afksync.mjs";
@@ -67,14 +67,32 @@ export function collector() {
   return { stream: { write: (s) => chunks.push(s) }, text: () => chunks.join("") };
 }
 
-export async function runSync(h, opts = {}) {
-  const c = collector();
-  if (opts.suiteGate && opts.suiteGate.captureArgv === undefined) {
-    opts.suiteGate.captureArgv = ["node", "fake-capture.cjs"];
+function withEnv(extra, fn) {
+  const saved = {};
+  for (const key of Object.keys(extra)) saved[key] = process.env[key];
+  for (const [key, value] of Object.entries(extra)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
   }
-  const withBash = opts.suiteGate ? { ...opts, suiteGate: { bashVersion: "5.2.15", ...opts.suiteGate } } : opts;
-  const r = await endOfRunSync({ repoRoot: h.dir, shapeGate: greenShapeGate, out: c.stream, ...withBash });
-  return { r, stderr: c.text() };
+  return fn().finally(() => {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+}
+
+export async function runSync(h, opts = {}) {
+  const { env: envExtra = {}, ...rest } = opts;
+  return withEnv(envExtra, async () => {
+    const c = collector();
+    if (rest.suiteGate && rest.suiteGate.captureArgv === undefined) {
+      rest.suiteGate.captureArgv = ["node", "fake-capture.cjs"];
+    }
+    const withBash = rest.suiteGate ? { ...rest, suiteGate: { bashVersion: "5.2.15", ...rest.suiteGate } } : rest;
+    const r = await endOfRunSync({ repoRoot: h.dir, shapeGate: greenShapeGate, out: c.stream, ...withBash });
+    return { r, stderr: c.text() };
+  });
 }
 
 export function runSyncInChild(h, extraOpts = "") {
@@ -91,12 +109,7 @@ process.stdout.write(JSON.stringify(r));
 
 export const countOf = (s, re) => (s.match(re) ?? []).length;
 
-export function plantCapture(h, tree) {
-  const dir = join(h.dir, ".sandcastle", "logs", "coverage-capture");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, `${tree}.info`), "");
-  writeFileSync(join(dir, `${tree}.json`), JSON.stringify({ tree, tip: tree, head: null, testedAt: "2026-01-01T00:00:00.000Z" }));
-}
+export { plantCapture } from "../afkqueue/afkqueue-candidate.mjs";
 
 export const greenGate = { gitVersion: "git version 2.39.5", bashVersion: "5.2.15", installArgv: [], testArgv: ["true"], captureArgv: ["node", "fake-capture.cjs"], timeoutSecs: 5 };
 

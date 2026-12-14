@@ -40,9 +40,9 @@ const MREF_SCRIPT =
 export function run(script, fixture, cmd, args) {
   const dir = mkdtempSync(join(tmpdir(), "providerkeys-"));
   const file = join(dir, "models.json");
-  const outFile = join(dir, "translated.json");
   if (fixture !== null) writeFileSync(file, typeof fixture === "string" ? fixture : JSON.stringify(fixture));
   try {
+    const outFile = join(dir, "translated.json");
     const r = spawnSync("bash", ["-c", script, "pk", file, outFile, ...args], {
       encoding: "utf8",
       env: { ...process.env, LIB: OWNER, CMD: cmd },

@@ -106,9 +106,9 @@ export async function reportSessionMeta(ctx, reason) {
   if (!ctx.resumeEnabled || !ctx.paneHeld || ctx.paused || ctx.metaInFlight) return;
   const session = ctx.observedSession;
   if (!session || session === ctx.reportedSession) return;
-  const genAtClaim = ctx.pauseGen;
   ctx.metaInFlight = true;
   try {
+    const genAtClaim = ctx.pauseGen;
     const plan = resumePlan(ctx, session, reason);
     if (!plan) return;
     await sendResumeReport(ctx, session, plan, genAtClaim, reason);
