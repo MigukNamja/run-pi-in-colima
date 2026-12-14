@@ -1,0 +1,181 @@
+/**
+ * Seam: the mirror's zanity step under --staged, the commit-time form the pre-commit hook runs. The
+ * index is judged, not the worktree, so a finding an unstaged edit would erase still refuses the
+ * commit that carries it, and a baseline grown in the same commit is refused by the ratchet even when
+ * the worktree copy hides the growth.
+ */
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { run, withTempRepo } from "./verifylocal-helpers.mjs";
+import { carryCommitZanityGate, pinnedZanity } from "./gatefixturecarry.mjs";
+
+const ROOT = join(import.meta.dirname, "..", "..", "..");
+const PIN_ROW = "zanity|binary|0.7.22|v0.7.22|benomahony/zanity|zanity-linux-{arch}|-|x|y|-\n";
+
+function entry(path, rule, id) {
+  return { path, line: 1, column: 1, severity: "warning", rule, message: `m ${id}`, id };
+}
+
+const baseline = (...findings) => JSON.stringify({ schema_version: 1, findings });
+
+function provision(dir, g, findings) {
+  mkdirSync(join(dir, "vito", "cezar", "lib"), { recursive: true });
+  writeFileSync(join(dir, "vito", "cezar", "lib", "tools.list"), PIN_ROW);
+  cpSync(join(ROOT, ".github", "scripts", "zanity-ratchet.mjs"), join(dir, ".github", "scripts", "zanity-ratchet.mjs"));
+  writeFileSync(join(dir, ".zanity-baseline.json"), baseline(...findings));
+  writeFileSync(join(dir, "probe.mjs"), "export const ok = 1;\n");
+  g("add", "-A");
+  g("commit", "-q", "-m", "provision");
+}
+
+function fakeZanity() {
+  const dir = mkdtempSync(join(tmpdir(), "verifylocal-zanity-staged-"));
+  writeFileSync(
+    join(dir, "zanity"),
+    `#!/usr/bin/env bash
+case "$1" in --version) echo "zanity 0.7.22"; exit 0 ;; esac
+grep -q BAD ./probe.mjs 2>/dev/null || exit 0
+case "$*" in
+  *--json*) printf '{"findings":[{"path":"probe.mjs","line":1,"severity":"warning","rule":"wide-scope","message":"probe","fix":"move it"}]}'; exit 0 ;;
+esac
+echo "wide-scope / probe.mjs"
+exit 1
+`,
+  );
+  chmodSync(join(dir, "zanity"), 0o755);
+  return dir;
+}
+
+function stagedRun(dir, bin, args = []) {
+  const env = { VERIFY_BASE: "main", PATH: `${bin}:${process.env.PATH}` };
+  return run(["--only", "zanity", ...args], { cwd: dir, script: join(dir, ".github", "scripts", "verify-local.sh"), env });
+}
+
+test("the staged run judges the index, so a finding an unstaged edit would erase still refuses the commit", () => {
+  withTempRepo((dir, g) => {
+    provision(dir, g, [entry("probe.mjs", "wide-scope", "1")]);
+    writeFileSync(join(dir, "probe.mjs"), "export const BAD = 1;\n");
+    g("add", "-A");
+    writeFileSync(join(dir, "probe.mjs"), "export const ok = 2;\n");
+    const bin = fakeZanity();
+    try {
+      const loose = stagedRun(dir, bin);
+      assert.equal(loose.status, 0, `the worktree carries no finding, so the whole-tree run passes: ${loose.out}`);
+      const staged = stagedRun(dir, bin, ["--staged"]);
+      assert.equal(staged.status, 1, `the index carries the finding, so the commit is refused: ${staged.out}`);
+      assert.match(staged.out, /wide-scope/);
+      assert.match(staged.out, /FAIL zanity/);
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+    }
+  });
+});
+
+test("a clean index passes the staged run, so the commit-time gate refuses no honest commit", () => {
+  withTempRepo((dir, g) => {
+    provision(dir, g, [entry("probe.mjs", "wide-scope", "1")]);
+    const bin = fakeZanity();
+    try {
+      const staged = stagedRun(dir, bin, ["--staged"]);
+      assert.equal(staged.status, 0, staged.out);
+      assert.match(staged.stdout, /PASS zanity/);
+      const head = g("rev-parse", "HEAD").trim().slice(0, 8);
+      assert.match(staged.out, new RegExp(`against ${head}`), "the ratchet judges HEAD against the index, not the merge-base with main");
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+    }
+  });
+});
+
+test("a baseline grown in the same commit is refused even when the worktree copy hides the growth", () => {
+  withTempRepo((dir, g) => {
+    const held = entry("probe.mjs", "wide-scope", "1");
+    provision(dir, g, [held]);
+    writeFileSync(join(dir, ".zanity-baseline.json"), baseline(held, entry("probe.mjs", "vague-error", "2")));
+    g("add", "-A");
+    writeFileSync(join(dir, ".zanity-baseline.json"), baseline(held));
+    const bin = fakeZanity();
+    try {
+      assert.equal(stagedRun(dir, bin).status, 0, "the worktree baseline never grew, so the whole-tree run passes");
+      const staged = stagedRun(dir, bin, ["--staged"]);
+      assert.equal(staged.status, 1, `the index grew the baseline, so the commit is refused: ${staged.out}`);
+      assert.match(staged.out, /probe\.mjs:1 vague-error 2/);
+      assert.match(staged.out, /the baseline may only shrink/);
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+    }
+  });
+});
+
+test("a tree whose staged baseline is gone is refused, never passed", () => {
+  withTempRepo((dir, g) => {
+    provision(dir, g, [entry("probe.mjs", "wide-scope", "1")]);
+    g("rm", "-q", "-f", ".zanity-baseline.json");
+    const bin = fakeZanity();
+    try {
+      const staged = stagedRun(dir, bin, ["--staged"]);
+      assert.equal(staged.status, 1, `a commit that drops the baseline is refused: ${staged.out}`);
+      assert.match(staged.out, /the index carries no \.zanity-baseline\.json/);
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+    }
+  });
+});
+
+test("the pre-commit hook runs the staged form, blocks the commit that adds a finding, and is exempt for a manual commit", () => {
+  const dir = mkdtempSync(join(tmpdir(), "zanity-hook-"));
+  try {
+    const git = (...args) => spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+    const stub = join(dir, ".stub");
+    git("init", "-q", "-b", "main");
+    git("config", "user.email", "t@t");
+    git("config", "user.name", "t");
+    mkdirSync(join(dir, "comment-gate", "src"), { recursive: true });
+    mkdirSync(stub, { recursive: true });
+    carryCommitZanityGate(dir, stub);
+    for (const name of ["humanonlygate.mjs", "human-only-paths.json", "dependency-surface.json"]) {
+      cpSync(join(ROOT, ".github", "scripts", name), join(dir, ".github", "scripts", name));
+    }
+    cpSync(join(ROOT, ".githooks", "pre-commit"), join(dir, "pre-commit"));
+    writeFileSync(join(dir, "comment-gate", "src", "nocomments.mjs"), "process.exit(0);\n");
+    writeFileSync(join(stub, "gitleaks"), "#!/bin/sh\nexit 0\n");
+    chmodSync(join(stub, "gitleaks"), 0o755);
+    const zanityAt = (code) => {
+      writeFileSync(join(stub, "zanity"), `#!/bin/sh\necho "zanity ${pinnedZanity()}"\nexit ${code}\n`);
+      chmodSync(join(stub, "zanity"), 0o755);
+    };
+    git("add", "-A");
+    git("commit", "-q", "-m", "base");
+    writeFileSync(join(dir, "new.txt"), "new\n");
+    git("add", "-A");
+    const hook = (agent) =>
+      spawnSync("bash", [join(dir, "pre-commit")], {
+        cwd: dir,
+        encoding: "utf8",
+        env: { PATH: `${stub}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: dir, ...(agent ? { PI_CODING_AGENT: "true" } : {}) },
+      });
+    zanityAt(0);
+    assert.equal(hook(true).status, 0, "a clean commit clears the hook");
+    assert.equal(hook(false).status, 0, "a plain terminal commit is exempt by design");
+    zanityAt(1);
+    const blocked = hook(true);
+    assert.equal(blocked.status, 1, `a commit staging a new finding is blocked: ${blocked.stderr}`);
+    assert.match(blocked.stderr, /zanity-gate: agentic commit blocked/);
+    assert.match(blocked.stderr, /--only zanity --staged/);
+    rmSync(join(dir, ".github", "scripts", "verify-local.sh"));
+    assert.match(hook(true).stderr, /verify-local\.sh is missing/, "a missing step fail-closes the commit, never passes it");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the hook's wiring is named where a reader looks, and no gate is left to skip it silently", () => {
+  const hook = readFileSync(join(ROOT, ".githooks", "pre-commit"), "utf8");
+  assert.match(hook, /--only zanity --staged --strict/, "the hook must run the staged form under --strict, so a missing tool blocks");
+  assert.match(hook, /the baseline may only shrink/, "the refusal must name the ratchet, or the fix looks like growing the baseline");
+});

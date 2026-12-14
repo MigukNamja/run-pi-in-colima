@@ -119,5 +119,19 @@ if [ -f "$ROOT_DIR/.complexity-echelons.json" ] && ! STRUCT_OUT="$(cd "$ROOT_DIR
   exit 1
 fi
 
+VERIFY_SH="$ROOT_DIR/.github/scripts/verify-local.sh"
+if [ ! -f "$VERIFY_SH" ]; then
+  echo "zanity-gate: agentic commit blocked — .github/scripts/verify-local.sh is missing." >&2
+  echo "  The new-finding gate cannot decide without it; do not bypass this gate." >&2
+  exit 1
+fi
+ZANITY_OUT="$( cd "$ROOT_DIR" && bash "$VERIFY_SH" --only zanity --staged --strict 2>&1 )" || {
+  printf '%s\n' "$ZANITY_OUT" | tail -n 40 >&2
+  echo "zanity-gate: agentic commit blocked — the tree this commit stages adds a new zanity finding." >&2
+  echo "  Fix the finding in the change. Recording its id in .zanity-baseline.json is refused too:" >&2
+  echo "  the baseline may only shrink. Rerun: npm run verify -- --only zanity --staged." >&2
+  exit 1
+}
+
 echo "gitleaks-gate: scanning staged changes (agentic commit)..." >&2
 exec "$GITLEAKS_BIN" git --pre-commit --staged --redact

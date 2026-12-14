@@ -1,4 +1,4 @@
-usage: bash .github/scripts/verify-local.sh [--only <step>]... [--list] [--strict] [--all]
+usage: bash .github/scripts/verify-local.sh [--only <step>]... [--list] [--strict] [--all] [--staged]
 
 Runs, locally, the checks the pre-commit and pre-push hooks carry. Exit 0 only when every
 step that ran passed; a missing tool skips loudly with its install line.
@@ -31,9 +31,12 @@ steps:
   filelength  test.yml             — every judged file at most 300 code lines,
               JSON at 400; new files absolutely, baselined ones against the
               shrink-only ratchet in .filelength-baseline.json
-  zanity      pre-push             — zanity check over the whole working tree against
+  zanity      pre-push + pre-commit — zanity check over the whole working tree against
               .zanity-baseline.json: a new warning fails, the inherited backlog
-              passes, and the baseline may only shrink against the merge-base (#1477)
+              passes, and the baseline may only shrink against the merge-base (#1477).
+              Under --staged the same judgement runs over a snapshot of the staged
+              index and the ratchet compares HEAD against it — the form .githooks/
+              pre-commit runs, where the worktree may be dirtier than the commit
   prefixgroup mirror only          — five or more same-prefix files in one src or test
               folder fail with the scanner's move lines and fix command; the default
               run judges only folders the diff touches (src/, test/); --only and --all, the whole tree
@@ -50,6 +53,8 @@ flags:
   --all       run every domain's suite, not only the touched ones — the whole
               tree in one run (a landing's final check, or a base ref you do
               not trust)
+  --staged    judge the staged index instead of the working tree. Only the
+              zanity step reads it; every other step ignores it
 
 env:
   VERIFY_BASE   base ref to compare against (default origin/main)

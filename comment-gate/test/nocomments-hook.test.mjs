@@ -12,6 +12,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { TOOL, PKG, ROOT } from "./lib/gate-harness.mjs";
+import { carryCommitZanityGate } from "../../.github/scripts/test/gatefixturecarry.mjs";
 
 /** ----- hook e2e ----- */
 /**
@@ -45,6 +46,7 @@ function withHookSandbox(fn) {
   copyFileSync(join(ROOT, ".github", "scripts", "human-only-paths.json"), join(dir, ".github", "scripts", "human-only-paths.json"));
   copyFileSync(join(ROOT, ".github", "scripts", "dependency-surface.json"), join(dir, ".github", "scripts", "dependency-surface.json"));
   writeFileSync(join(stub, "gitleaks"), "#!/bin/sh\nif [ \"$1\" = version ]; then echo stub-gitleaks; exit 0; fi\ntouch \"$PWD/.gitleaks-stub-ran\"\nexit 0\n", { mode: 0o755 });
+  carryCommitZanityGate(dir, stub);
   try {
     return fn(dir, g, stub);
   } finally {
