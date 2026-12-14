@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { cleanEnv, gateFixture } from "../gatefixture.mjs";
 
-function fixture(body) {
+function fixture(body, listed = "zanity\\n") {
   return gateFixture({
     prefix: "cezargate-forkenv-",
     dirs: ["vito/cezar/lib", ".github/scripts", "tmp"],
@@ -13,7 +14,7 @@ function fixture(body) {
       "package.json": JSON.stringify({ scripts: { gate: "x" } }),
       "tmp/fork.sha": "abc\n",
       "tmp/step-baseline.txt": "",
-      ".github/scripts/verify-local.sh": `if [ "$1" = --list ]; then echo zanity; exit 0; fi\n${body}`,
+      ".github/scripts/verify-local.sh": `if [ "$1" = --list ]; then printf '${listed}'; exit 0; fi\n${body}`,
     },
   });
 }
@@ -86,6 +87,56 @@ test("scoped still forgives a baseline step whose fork-point failure was a code 
   const r = gate(root, "scoped");
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /step zanity was already failing at the fork point; not counted/);
+});
+
+const CODE_FAIL = `printf '\\n== stepa\\n   ${CODE}\\n\\n== summary\\n   0 passed, 1 failed, 0 skipped\\n   failed: stepa\\n'; exit 1\n`;
+const TWO_STEPS = `case "$2" in
+  stepa) ${CODE_FAIL.trimEnd()};;
+  stepb) { [ -d "$TMPDIR" ] && echo survived || echo gone; } > tmp/scratch-alive; exit 0;;
+esac
+exit 0
+`;
+
+const DIE = "cezar-gate: ENVIRONMENT FAILURE: scratch directory /nope cannot execute files (noexec); not a code failure, do not repair";
+const NO_SECTION = `printf '${DIE}\\n'; exit 75\n`;
+const DIE_IN_SECTION = `printf '\\n== stepa\\n   ${DIE}\\n\\n== summary\\n   0 passed, 1 failed, 0 skipped\\n   failed: stepa\\n'; exit 1\n`;
+
+function scratchFixture(body) {
+  return { root: fixture(body, "stepa\\nstepb\\n"), home: mkdtempSync(join(tmpdir(), "cezargate-scratch-home-")) };
+}
+
+function scratchGate({ root, home }) {
+  return spawnSync("bash", ["vito/cezar/cezar-gate.sh", "scoped-baseline"], {
+    cwd: root,
+    encoding: "utf8",
+    env: { ...cleanEnv(), HOME: home, XDG_CACHE_HOME: join(home, "cache"), CEZAR_GATE_TMP_RESOLVED: "", CEZAR_GATE_MIN_KB: "1" },
+  });
+}
+
+for (const [name, body] of [["a step that died without emitting its own section", NO_SECTION], ["a step whose section carries the gate's own environment failure", DIE_IN_SECTION]]) {
+  test(`the fork-point baseline never forgives ${name}`, () => {
+    const fixtureRun = scratchFixture(`case "$2" in stepa) ${body.trimEnd()};; esac\nexit 0\n`);
+    const r = scratchGate(fixtureRun);
+    assert.equal(r.status, 75, r.stdout + r.stderr);
+    assert.match(r.stderr, /ENVIRONMENT FAILURE: step stepa/);
+    assert.equal(readFileSync(join(fixtureRun.root, "tmp/step-baseline.txt"), "utf8"), "", "a failure the step's own output does not attribute to the code is never recorded as forgivable");
+    assert.match(marker(fixtureRun.root), /^step=stepa\nreason=.+/);
+    assert.match(readFileSync(join(fixtureRun.root, "tmp/gate-failure.scoped-baseline.txt"), "utf8"), /kind=error/);
+  });
+}
+
+test("a step's subshell leaves the shared scratch directory standing for the next step", () => {
+  const fixtureRun = scratchFixture(TWO_STEPS);
+  const r = scratchGate(fixtureRun);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(readFileSync(join(fixtureRun.root, "tmp/scratch-alive"), "utf8"), "survived\n", "the first step's subshell deleted the scratch directory every later step needs");
+});
+
+test("the fork-point baseline records only the step that failed for a code reason", () => {
+  const fixtureRun = scratchFixture(TWO_STEPS);
+  const r = scratchGate(fixtureRun);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(readFileSync(join(fixtureRun.root, "tmp/step-baseline.txt"), "utf8"), "stepa\n");
 });
 
 test("a refused environment cause reads as an environment failure to errored, so no repair session starts", () => {
