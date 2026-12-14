@@ -18,7 +18,6 @@
 # fix: each entry comes out when upstream fixes the panic. While listed, the 22 `relaxed-check`
 # findings the 0.7.33 baseline holds for these files stop being enforced.
 exclude = [
-  ".github/scripts/straggler-close.sh",
   ".github/scripts/suite-log-verdict.sh",
   "bin/init-repo.sh",
   "bin/lib/afkdoctorlib/hook.sh",

@@ -74,7 +74,7 @@ describe("dirty tree (dirtied during the run): the module's named repair relayed
   });
 
   it("relays the module's named repair verbatim", () => {
-    assert.equal(direct.status, 1);
+    assert.equal(direct.status, 1, `the preflight must refuse with exit 1; it reported status ${String(direct.status)}${direct.signal === null ? "" : `, killed by ${direct.signal}`}`);
     assert.ok(ran.stderr.includes(direct.stderr.trim()), `the relay must carry the module's named repair verbatim\nguide:\n${ran.stderr}\nmodule:\n${direct.stderr}`);
     assert.match(ran.stderr, /uncommitted changes in this clone/);
     assert.match(ran.stderr, /commits are safe on staging/);
