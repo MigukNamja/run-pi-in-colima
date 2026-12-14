@@ -87,13 +87,17 @@ export function stopBroker(ctx) {
   stopSessionLeg(ctx);
   stopWatchdog(ctx);
   ctx.listening = false;
-  ctx.server.close((closeError) => {
-    if (closeError) ctx.log(`stopBroker close FAILED (${closeError.code || closeError.message}) — the stopped broker's socket may outlive the stop`);
+  const closed = new Promise((res) => {
+    ctx.server.close((closeError) => {
+      if (closeError) ctx.log(`stopBroker close FAILED (${closeError.code || closeError.message}) — the stopped broker's socket may outlive the stop`);
+      res();
+    });
   });
   for (const client of ctx.connections) {
     assert(typeof client.destroy === "function", `stopBroker destroys the live socket through ${typeof client.destroy}, and every connection the broker accepted is a socket`);
     client.destroy();
   }
+  return closed;
 }
 
 export function startListener(ctx, resolve) {

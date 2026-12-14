@@ -44,23 +44,13 @@ test("recovery rebind (§5.4): isListening tracks the listener; rebind restores 
       assert.equal(broker.isListening(), true, "listening right after start");
       assert.equal(await broker.rebind(), true, "rebind while listening is a no-op");
       const baked = broker.port;
-      broker.stop();
+      await broker.stop();
       assert.equal(broker.isListening(), false);
-      let refused = false;
-      for (let i = 0; i < 20 && !refused; i++) {
-        await sleep(50);
-        await new Promise((res) => {
-          const s = net.createConnection({ host: "127.0.0.1", port: baked });
-          s.on("error", (e) => {
-            if (e.code === "ECONNREFUSED") refused = true;
-            res();
-          });
-          s.on("connect", () => {
-            s.destroy();
-            res();
-          });
-        });
-      }
+      const refused = await new Promise((res) => {
+        const s = net.createConnection({ host: "127.0.0.1", port: baked });
+        s.on("error", (e) => res(e.code === "ECONNREFUSED"));
+        s.on("connect", () => { s.destroy(); res(false); });
+      });
       assert.ok(refused, "the down state is real before the rebind");
       assert.equal(await broker.rebind(), true, "rebind succeeds");
       assert.equal(broker.port, baked, "the rebind must restore the EXACT port the fork dials — a fresh ephemeral port strands the channel (prototype v4 failure, v6 fix)");
@@ -87,23 +77,14 @@ test("bind is always 127.0.0.1 ephemeral; stop() releases the listener", async (
     const { broker, cleanup } = await startBroker(mod);
     assert.equal(broker.port > 0, true);
     assert.match(broker.addr, /^192\.168\.5\.2:\d+$/, "the container dial addr is the gateway + the bound ephemeral port");
-    broker.stop();
+    const closed = broker.stop();
     cleanup();
-    let refused = false;
-    for (let i = 0; i < 20 && !refused; i++) {
-      await sleep(50);
-      await new Promise((res) => {
-        const s = net.createConnection({ host: "127.0.0.1", port: broker.port });
-        s.on("error", (e) => {
-          if (e.code === "ECONNREFUSED") refused = true;
-          res();
-        });
-        s.on("connect", () => {
-          s.destroy();
-          res();
-        });
-      });
-    }
+    await closed;
+    const refused = await new Promise((res) => {
+      const s = net.createConnection({ host: "127.0.0.1", port: broker.port });
+      s.on("error", (e) => res(e.code === "ECONNREFUSED"));
+      s.on("connect", () => { s.destroy(); res(false); });
+    });
     assert.ok(refused, "after stop() the port must be released");
     rmSync(dir, { recursive: true, force: true });
   } catch (e) {
