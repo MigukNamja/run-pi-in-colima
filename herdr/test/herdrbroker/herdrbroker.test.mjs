@@ -13,7 +13,6 @@ test("shipped module exists live, byte-identical to the herdr folder source", ()
 });
 
 test("#409: the public surface is frozen — the split may move code, never rename or drop an export", async () => {
-  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     const surface = Object.fromEntries(Object.keys(mod).sort().map((k) => [k, typeof mod[k]]));
@@ -53,7 +52,6 @@ test("#409: the public surface is frozen — the split may move code, never rena
     assert.equal(mod.DEFAULT_MAX_BUFFER_BYTES, 1048576);
     assert.equal(mod.CONTAINER_SESSION_DIR, "/home/agent/workspace/.sandcastle/pi-sessions");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
 });
 

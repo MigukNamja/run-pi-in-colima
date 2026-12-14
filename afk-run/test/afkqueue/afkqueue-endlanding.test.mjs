@@ -6,19 +6,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fixture, fakeGh, fakeRun, runQ, greenGate, greenShapeGate, greenDeepGate } from "./afkqueue-helpers.mjs";
+import { fixture, fakeGh, fakeRun, runQ, greenGate, greenShapeGate, greenDeepGate, withFlag } from "./afkqueue-helpers.mjs";
 import { landParked, parkStrand } from "../../src/afkparked.mjs";
-
-async function withFlag(fn) {
-  const saved = process.env.AFK_GATE_STAGING;
-  process.env.AFK_GATE_STAGING = "1";
-  try {
-    return await fn();
-  } finally {
-    if (saved === undefined) delete process.env.AFK_GATE_STAGING;
-    else process.env.AFK_GATE_STAGING = saved;
-  }
-}
 
 test("#824 a dirty host at startup skips the land of a leftover strand and the night keeps building on staging", async () => {
   const h = fixture();

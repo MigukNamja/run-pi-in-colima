@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -30,26 +30,32 @@ test("the shape gate judges only the branch's own changes: over a moved main, th
   }
 });
 
-test("a red shape gate refuses before the landing: kind shape, main untouched, the branch kept, the findings and the re-run command in the guide", async () => {
-  const h = fixture();
-  try {
-    const tip = h.commitOn();
-    const mainBefore = h.rev("main");
-    const { r, stderr } = await runSync(h, { shapeGate: redShapeGate });
-    assert.equal(r.outcome, "refused");
-    assert.equal(r.kind, "shape");
-    assert.equal(r.deleted, false);
+describe("a red shape gate refuses before the landing: kind shape, main untouched, the branch kept, the findings and the re-run command in the guide", () => {
+  let h, tip, mainBefore, ran;
+  before(async () => {
+    h = fixture();
+    tip = h.commitOn();
+    mainBefore = h.rev("main");
+    ran = await runSync(h, { shapeGate: redShapeGate });
+  });
+  after(() => h?.cleanup());
+
+  it("refuses with kind shape, main untouched and the branch kept", () => {
+    assert.equal(ran.r.outcome, "refused");
+    assert.equal(ran.r.kind, "shape");
+    assert.equal(ran.r.deleted, false);
     assert.equal(h.rev("main"), mainBefore, "host HEAD unchanged — nothing reached main");
     assert.equal(h.rev(BRANCH), tip, "the commits stay on the staging branch");
-    assert.match(stderr, /commits are safe on staging/);
-    assert.match(stderr, /CRITICAL src\/hotspot\.mjs:12 fn_runsPostRefusal CCN 25/, "repowise's own finding lines reach the guide");
-    assert.match(stderr, /introduces or worsens a code-shape finding at high severity or above/);
-    assert.match(stderr, /VERIFY_BASE=\$\(git merge-base main afk\/staging\) VERIFY_HEAD=afk\/staging bash \.github\/scripts\/verify-local\.sh --only health --strict/, "the exact re-run command — the strict form");
-    assert.match(stderr, /Fix the finding in the change and commit to afk\/staging/);
-    assert.match(r.detail, /CRITICAL src\/hotspot\.mjs:12/, "the captured output is the refusal detail the merge-blocked bug carries");
-  } finally {
-    h.cleanup();
-  }
+  });
+
+  it("carries the findings and the strict re-run command in the guide", () => {
+    assert.match(ran.stderr, /commits are safe on staging/);
+    assert.match(ran.stderr, /CRITICAL src\/hotspot\.mjs:12 fn_runsPostRefusal CCN 25/, "repowise's own finding lines reach the guide");
+    assert.match(ran.stderr, /introduces or worsens a code-shape finding at high severity or above/);
+    assert.match(ran.stderr, /VERIFY_BASE=\$\(git merge-base main afk\/staging\) VERIFY_HEAD=afk\/staging bash \.github\/scripts\/verify-local\.sh --only health --strict/, "the exact re-run command — the strict form");
+    assert.match(ran.stderr, /Fix the finding in the change and commit to afk\/staging/);
+    assert.match(ran.r.detail, /CRITICAL src\/hotspot\.mjs:12/, "the captured output is the refusal detail the merge-blocked bug carries");
+  });
 });
 
 test("a green shape gate lands: no shape line, the ordinary landing output", async () => {

@@ -4,6 +4,9 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
+source bin/lib/verdicts.sh 2>/dev/null \
+  || { echo "ERROR: bin/lib/verdicts.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
+
 source bin/lib/herdrrelease.sh 2>/dev/null \
   || { echo "ERROR: bin/lib/herdrrelease.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
 

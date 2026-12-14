@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { untraceableVerdict } from "./diffcovrefuse.mjs";
 
-export function emptyDiffVerdict(skipped, lcovReadable, lcovPath, exemptShell = []) {
+export function emptyDiffVerdict(skipped, lcovReadable, exemptShell = []) {
   assert(typeof skipped === "object" && skipped !== null && Number.isInteger(skipped.outOfScope) && Number.isInteger(skipped.exemptShell ?? 0), `emptyDiffVerdict counted ${JSON.stringify(skipped?.outOfScope)} out-of-scope and ${JSON.stringify(skipped?.exemptShell ?? 0)} exempt lines out of the tally judgeDiff built, and the detail is the only record of what the diff did add`);
   assert(typeof lcovReadable === "boolean", `emptyDiffVerdict reports the capture as ${JSON.stringify(lcovReadable)}, and readLcovBasis answers whether the operator's --lcov could be read at all`);
   assert(Array.isArray(exemptShell), `emptyDiffVerdict lists ${typeof exemptShell} as the exempt wiring the diff touched, and judgeDiff collects those paths into an array`);

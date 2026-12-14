@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -73,31 +73,40 @@ test("#542 four distinct landed tickets do not trigger the deep gate — the thr
   }
 });
 
-test("#542 a red deep gate refuses the crossing publish: no landing, the marker stands, no pass recorded, kind deep", async () => {
-  const h = fixture();
-  try {
+describe("#542 a red deep gate refuses the crossing publish: no landing, the marker stands, no pass recorded, kind deep", () => {
+  let h, tip, mainBefore, ran, rec;
+  before(async () => {
+    h = fixture();
     for (const n of [101, 102, 103, 104]) commitLandedTicket(h, n);
-    const tip = commitPendingTicket(h, 105);
-    const mainBefore = h.rev("main");
+    tip = commitPendingTicket(h, 105);
+    mainBefore = h.rev("main");
     const gate = { argv: ["sh", "-c", "echo deep-gate-explosion >&2; exit 7"], minTickets: 5, timeoutSecs: 5 };
-    const { r, stderr } = await runSync(h, { suiteGate: greenGate, deepGate: gate });
-    assert.equal(r.outcome, "refused");
-    assert.equal(r.kind, "deep", `stderr: ${stderr}`);
-    assert.equal(r.deleted, false, "a refusal never deletes the staging branch");
+    ran = await runSync(h, { suiteGate: greenGate, deepGate: gate });
+    rec = JSON.parse(readFileSync(join(h.dir, ".sandcastle", "deepRequired"), "utf8"));
+  });
+  after(() => h?.cleanup());
+
+  it("refuses with kind deep and publishes nothing", () => {
+    assert.equal(ran.r.outcome, "refused");
+    assert.equal(ran.r.kind, "deep", `stderr: ${ran.stderr}`);
+    assert.equal(ran.r.deleted, false, "a refusal never deletes the staging branch");
     assert.equal(h.rev("main"), mainBefore, "nothing published — the crossing is held on afk/staging");
     assert.equal(h.rev(BRANCH), tip, "the staging branch survives");
-    const rec = JSON.parse(readFileSync(join(h.dir, ".sandcastle", "deepRequired"), "utf8"));
+  });
+
+  it("leaves the marker standing and records no pass", () => {
     assert.equal(rec.landed, 5, "the marker records the union count that triggered the requirement");
     assert.equal(rec.minTickets, 5);
     assert.deepEqual(rec.pending, [105]);
     assert.equal(existsDeep(h, "last-deep-pass.json"), false, "a failed run records nothing — no pass to reuse");
-    assert.match(stderr, /the deepRequired marker stands/);
-    assert.match(stderr, /no publish and no success summary/);
-    assert.match(stderr, /deep-gate-explosion/, "the captured gate output reaches the guide");
-    assert.match(stderr, /repair session/);
-  } finally {
-    h.cleanup();
-  }
+  });
+
+  it("guides toward the repair session with the captured gate output", () => {
+    assert.match(ran.stderr, /the deepRequired marker stands/);
+    assert.match(ran.stderr, /no publish and no success summary/);
+    assert.match(ran.stderr, /deep-gate-explosion/, "the captured gate output reaches the guide");
+    assert.match(ran.stderr, /repair session/);
+  });
 });
 
 test("#542 a deep gate that wedges past its hard bound is killed — a refusal, never a silent skip, and the marker stands", async () => {

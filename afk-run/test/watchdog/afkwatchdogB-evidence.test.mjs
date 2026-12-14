@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { evidenceFor, streamWatch, watchdogArtifactPath } from "../../src/watchdogevidence.mjs";
-import { redact, watchdogNote } from "../../src/watchdogreport.mjs";
+import { scrubSecrets, watchdogNote } from "../../src/watchdogreport.mjs";
 
 const REJECTED = { message: "Agent idle for 600 seconds without emitting any output" };
 const GITHUB_TOKEN = ["ghp_", "a".repeat(36)].join("");
@@ -42,15 +42,15 @@ test("the watch keeps the last tool call the runner streamed and dates it on the
   assert.equal(watch.lastStreamAt, 5_000);
 });
 
-test("redact hides the token shapes that must not reach the ticket comment and leaves the rest", () => {
-  assert.equal(redact(`key ${GITHUB_TOKEN} end`), "key [redacted] end");
-  assert.equal(redact(`--token=***`), "--token=[redacted]");
-  assert.equal(redact(ACCESS_KEY), "[redacted]");
-  assert.equal(redact("npm run verify"), "npm run verify");
-  assert.equal(redact(undefined), "");
+test("scrubSecrets hides the token shapes that must not reach the ticket comment and leaves the rest", () => {
+  assert.equal(scrubSecrets(`key ${GITHUB_TOKEN} end`), "key [redacted] end");
+  assert.equal(scrubSecrets(`--token=***`), "--token=[redacted]");
+  assert.equal(scrubSecrets(ACCESS_KEY), "[redacted]");
+  assert.equal(scrubSecrets("npm run verify"), "npm run verify");
+  assert.equal(scrubSecrets(undefined), "");
 });
 
-test("the note names the last tool call the watch recorded and carries it through redact", () => {
+test("the note names the last tool call the watch recorded and carries it through scrubSecrets", () => {
   const watch = streamWatch({ now: () => 4_000 });
   watch.event({ type: "toolCall", name: "bash", args: `curl -H 'Authorization: Bearer ${GITHUB_TOKEN}'` });
   const evidence = evidenceFor({ watch, rejected: REJECTED, now: () => 64_000, ticket: 700 });

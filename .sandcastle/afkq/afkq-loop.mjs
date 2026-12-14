@@ -30,9 +30,10 @@ export function queueBudgets({ maxTickets, maxMinutes, errOut }) {
   return budgets;
 }
 
-export function humanOnlyMode({ humanOnly, errOut }) {
+export function humanOnlyMode({ humanOnly, errOut, env = process.env }) {
   assert(errOut && typeof errOut.write === "function", `humanOnlyMode' errOut is ${typeof errOut}; pass the run's stderr writer`);
-  const setting = humanOnly !== undefined ? { on: humanOnly === true, warning: null } : humanOnlySetting(process.env.AFK_HUMAN_ONLY);
+  assert(env && typeof env === "object", `humanOnlyMode' env is ${typeof env}; pass the mode's env or let it default to process.env`);
+  const setting = humanOnly !== undefined ? { on: humanOnly === true, warning: null } : humanOnlySetting(env.AFK_HUMAN_ONLY);
   assert(typeof setting.on === "boolean", `humanOnlyMode resolved on=${JSON.stringify(setting.on)}; the setting must be a boolean`);
   if (setting.warning) errOut.write(`${setting.warning}\n`);
   return setting.on;

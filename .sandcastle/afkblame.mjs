@@ -115,7 +115,8 @@ export function rejectionSignature(detail) {
 export function noteRejectionSignature(state, action, detail) {
   assert(detail === null || detail === undefined || typeof detail === "string", `noteRejectionSignature signs the rejection as ${JSON.stringify(String(detail).slice(0, 40))}, and a detail that is not text gives every unrelated failure the same signature`);
   if (action.mode !== "ticket") return null;
-  const ticket = action.pick.issue.number;
+  const { issue } = action.pick;
+  const ticket = issue.number;
   assert(Number.isInteger(ticket), `noteRejectionSignature keys the environment streak on ticket ${JSON.stringify(ticket)}, and a ticket that is not a number lets one ticket's rejections break another ticket's streak`);
   const signature = rejectionSignature(detail);
   const run = state.envStreak;
@@ -149,8 +150,9 @@ function boundedText(raw, max) {
 export function recordRejection({ state, action, detail, sessionRetries, tool }) {
   assert(Number.isInteger(sessionRetries), `recordRejection records this rejection as attempt ${sessionRetries + 1} of the session, and a retry count that is not a number writes NaN into the record the next session's prompt is built from`);
   if (action.mode !== "ticket") return;
+  const { issue } = action.pick;
   state.lastRejection = {
-    ticket: action.pick.issue.number,
+    ticket: issue.number,
     detail,
     tool: tool?.name ?? null,
     attempt: state.retryAttempts + 1,

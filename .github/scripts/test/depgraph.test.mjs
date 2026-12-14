@@ -139,7 +139,6 @@ test("#916 with no main ref resolving the run warns and still passes", () => {
 let plainLoaded = null;
 
 async function inProcess(dir, argv = []) {
-  const saved = { argv: process.argv, exit: process.exit, write: process.stderr.write, root: process.env.DEPGRAPH_ROOT, ref: process.env.DEPGRAPH_BASE_REF };
   let code;
   let err = "";
   process.argv = [process.argv[0], WRAPPER, ...argv];
@@ -155,6 +154,7 @@ async function inProcess(dir, argv = []) {
   try {
     plainLoaded = await import(WRAPPER);
   } finally {
+    const saved = { argv: process.argv, exit: process.exit, write: process.stderr.write, root: process.env.DEPGRAPH_ROOT, ref: process.env.DEPGRAPH_BASE_REF };
     Object.assign(process, { argv: saved.argv, exit: saved.exit });
     process.stderr.write = saved.write;
     process.env.DEPGRAPH_ROOT = saved.root;

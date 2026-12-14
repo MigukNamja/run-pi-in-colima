@@ -1,7 +1,7 @@
 /**
  * the boundary floor: the P4 arithmetic, the ticket refused past (deadline − floor), the night report's phases, deepGateRequired's threshold and the budget's exceptions
  */
-import { test } from "node:test";
+import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -22,29 +22,43 @@ test("#607 the boundary floor's P4 term is two whole-tree runs — the arithmeti
   assert.equal(withDeep.p4Secs, 600, "the deep term never changes P4 — P4 is whole-tree runs only");
 });
 
-test("#607 the floor: a ticket that cannot finish before (deadline − floor) is not started, and the night report carries the floor's arithmetic", async () => {
-  const h = fixture();
-  try {
+describe("#607 the floor: a ticket that cannot finish before (deadline − floor) is not started, and the night report carries the floor's arithmetic", () => {
+  let h, prompts, report, out, ran;
+  before(async () => {
+    h = fixture();
     const gh = fakeGh({ issues: [{ number: 260, title: "a" }] });
-    const prompts = [];
+    prompts = [];
     const now = () => 0;
     const run = fakeRun(h, [(p) => h.commitStaging(`#${p.match(/\*\*Ticket #(\d+):/)[1]}: work`)], prompts);
-    const { r, out, err } = await runQ(h, {
+    const outcome = await runQ(h, {
       gh,
       run,
       maxMinutes: 1,
       now,
       shapeGate: { argv: ["true"], timeoutSecs: 90 },
     });
-    assert.equal(r.exitCode, 0, "the floor stop is a natural end, not a refusal");
+    ran = outcome;
+    out = outcome.out;
+    report = readFileSync(join(h.dir, ".sandcastle", "outbox", "night.md"), "utf8");
+  });
+  after(() => h?.cleanup());
+
+  it("stops naturally without starting a ticket session", () => {
+    assert.equal(ran.r.exitCode, 0, "the floor stop is a natural end, not a refusal");
     assert.equal(prompts.length, 0, "no ticket session starts once the floor cannot fit the remaining budget");
     assert.match(out, /stop: the boundary floor reserves 90s of the AFK_MAX_MINUTES budget \(1 min — 60s left\): no further ticket session starts/);
     assert.doesNotMatch(out, /stranded/);
-    const report = readFileSync(join(h.dir, ".sandcastle", "outbox", "night.md"), "utf8");
+    assert.match(ran.err, /^AFK queue: the landing-candidate phase is skipped — the boundary floor \(90s\) reserves the remaining 60s/m);
+  });
+
+  it("names the deadline and the floor's arithmetic", () => {
     assert.match(report, /^# AFK night report$/m);
     assert.match(report, /^deadline: 1 min \(AFK_MAX_MINUTES\)$/m);
     assert.match(report, /^floor: 90s = P3 90s \(shape gate 90s \+ whole-tree gate 1×0s \+ deep gate 0s\) \+ P4 0s \(2 whole-tree runs × 0s — a rebase attempt that loses the race, then the reconcile fallback\)$/m, "the report shows the floor's value and its arithmetic");
     assert.match(report, /^whole-tree measurement: the host baseline's system-full run — the worst host whole-tree run this invocation$/m, "the whole-tree term is measured this invocation, never a pinned number");
+  });
+
+  it("reports each phase and the empty landing", () => {
     assert.match(report, /^- P0 host baseline: green in 0s$/m);
     assert.match(report, /^- P1 container probe: green in \d+s$/m);
     assert.match(report, /^- landing candidate \(diagnostic\): skipped — the boundary floor \(90s\) reserves the remaining 60s — the candidate is diagnostic and never eats the boundary's reserve$/m);
@@ -52,17 +66,15 @@ test("#607 the floor: a ticket that cannot finish before (deadline − floor) is
     assert.match(report, /^- P3\/P4 boundary: no landing$/m);
     assert.match(report, /^## Tickets landed$/m);
     assert.match(report, /^none$/m);
-    assert.match(err, /^AFK queue: the landing-candidate phase is skipped — the boundary floor \(90s\) reserves the remaining 60s/m);
-  } finally {
-    h.cleanup();
-  }
+  });
 });
 
-test("#607 a night that hits the deadline still lands what it validated — the report carries the tickets with their shas, the summary names the phases", async () => {
-  const h = fixture();
-  try {
-    const gh = fakeGh({ issues: [{ number: 260, title: "a" }, { number: 261, title: "b" }] });
-    const prompts = [];
+describe("#607 a night that hits the deadline still lands what it validated", () => {
+  let h, gh, prompts, report, out, ran;
+  before(async () => {
+    h = fixture();
+    gh = fakeGh({ issues: [{ number: 260, title: "a" }, { number: 261, title: "b" }] });
+    prompts = [];
     let clock = 1_000_000;
     const run = fakeRun(h, [
       (p) => {
@@ -70,29 +82,42 @@ test("#607 a night that hits the deadline still lands what it validated — the 
         h.commitStaging(`#${p.match(/\*\*Ticket #(\d+):/)[1]}: work`);
       },
     ], prompts);
-    const { r, out } = await runQ(h, { gh, run, maxMinutes: 1, now: () => clock });
-    assert.equal(r.exitCode, 0);
+    const outcome = await runQ(h, { gh, run, maxMinutes: 1, now: () => clock });
+    ran = outcome.r;
+    out = outcome.out;
+    report = readFileSync(join(h.dir, ".sandcastle", "outbox", "night.md"), "utf8");
+  });
+  after(() => h?.cleanup());
+
+  it("lands the validated ticket and stops on the budget", () => {
+    assert.equal(ran.exitCode, 0);
     assert.equal(prompts.length, 1);
     assert.deepEqual(gh.closes.map((c) => c.number), [260]);
     assert.match(out, /landed 1 · skipped 0 · absorbed 0 · failed 0 · 1 ticket session · tickets not started — the AFK_MAX_MINUTES budget expired · stop: AFK_MAX_MINUTES budget reached \(1 min this invocation\)/, "the summary says which phases ran and which were skipped");
-    const report = readFileSync(join(h.dir, ".sandcastle", "outbox", "night.md"), "utf8");
+  });
+
+  it("carries the floor's shape and each phase in the report", () => {
     assert.match(report, /^floor: \d+s = P3 \d+s \(shape gate 5s \+ whole-tree gate 1×\d+s \+ deep gate 0s\) \+ P4 \d+s \(2 whole-tree runs × \d+s — a rebase attempt that loses the race, then the reconcile fallback\)$/m);
     assert.match(report, /^- P0 host baseline: green in \d+s$/m);
     assert.match(report, /^- P1 container probe: green in \d+s$/m);
     assert.match(report, /^- landing candidate \(diagnostic\): skipped — afk\/staging does not exist$/m);
     assert.match(report, /^- P2 sessions: 1 ticket session started · further tickets not started — the AFK_MAX_MINUTES budget expired$/m);
     assert.match(report, /^- P3\/P4 boundary: 1 landing \(ff\)$/m);
+  });
+
+  it("names the landed ticket with its landing sha", () => {
     const sha = h.git(["rev-parse", "--short=7", "HEAD"]);
     assert.match(report, new RegExp(`^- #260 \`${sha}\` #260: work$`, "m"), "a landed ticket is named with its landing sha");
+  });
+
+  it("carries the differential, waivers and stop line", () => {
     assert.match(report, /^## Differential — host@host-macos vs container@container-linux, per step$/m);
     assert.match(report, /^\| step \| host \| container \| reading \|$/m);
     assert.match(report, /^\| suite \| not-run \| pass \| pass-both \|$/m);
     assert.match(report, /^## Waivers applied$/m);
     assert.match(report, /^none$/m);
     assert.match(report, /^stop: AFK_MAX_MINUTES budget reached \(1 min this invocation\)$/m);
-  } finally {
-    h.cleanup();
-  }
+  });
 });
 
 test("#607 deepGateRequired: the threshold counts landed tickets, pending staging subjects and the session about to run", async () => {

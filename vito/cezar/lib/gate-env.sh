@@ -81,6 +81,16 @@ abort_on_env_step() {
   gate_die 75 "cezar-gate: ENVIRONMENT FAILURE: step $1 fails for an environment reason, not a code failure: $cause; do not repair"
 }
 
+abort_on_unattributable_step() {
+  local why=""
+  grep -aqF 'cezar-gate: ENVIRONMENT FAILURE' <<<"$2" && why="its output carries the gate's own ENVIRONMENT FAILURE line"
+  grep -aqE "^== ${1}[[:space:]]*$" <<<"$2" || why="${why:+$why, and }it emitted no '== $1' section"
+  [ -n "$why" ] || return 0
+  ENV_KEEP=1
+  printf 'step=%s\nreason=%s\n' "$1" "$why" > "$ENV_MARKER"
+  gate_die 75 "cezar-gate: ENVIRONMENT FAILURE: step $1 failed for a reason its own output does not attribute to the code ($why); not a code failure, do not repair"
+}
+
 abort_on_env_steps() {
   local step
   for step in $1; do

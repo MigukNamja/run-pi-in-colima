@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, symlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { withScratch } from "../../../../../harness/lib/scratchkit.mjs";
+import { shimEnv } from "../../../../../harness/lib/shimkit.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..", "..", "..");
 const PLATFORM = join(ROOT, "bin", "lib", "platform.sh");
@@ -14,25 +15,9 @@ function sh(script, opts = {}) {
   return spawnSync("bash", ["-c", script], { encoding: "utf8", ...opts });
 }
 
-function scratch(fn) {
-  const dir = mkdtempSync(join(tmpdir(), "safecurl-"));
-  try {
-    return fn(dir);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-function curlShim(dir, body) {
-  mkdirSync(join(dir, "bin"), { recursive: true });
-  writeFileSync(join(dir, "bin", "curl"), `#!/bin/sh\n${body}\n`);
-  chmodSync(join(dir, "bin", "curl"), 0o755);
-  return { PATH: `${join(dir, "bin")}:${process.env.PATH}`, HOME: dir };
-}
-
 test("si_curl refuses a wrong-OS step before curl runs", () => {
-  scratch((dir) => {
-    const env = curlShim(dir, `echo ran > ${join(dir, "curl-ran")}`);
+  withScratch("safecurl-", (dir) => {
+    const env = shimEnv(dir, "curl", `echo ran > ${join(dir, "curl-ran")}`);
     const r = spawnSync("bash", ["-c", `source ${PLATFORM}; si_curl ${OTHER_OS} 'fetch x' -fsSL http://x`], { env, encoding: "utf8" });
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, new RegExp(`must run on ${OTHER_OS} but uname reports ${HOST_OS}`));
@@ -41,8 +26,8 @@ test("si_curl refuses a wrong-OS step before curl runs", () => {
 });
 
 test("si_curl passes arguments through intact and propagates curl's exit status", () => {
-  scratch((dir) => {
-    const env = curlShim(dir, `for a in "$@"; do printf '[%s]' "$a"; done > ${join(dir, "args")}; exit 22`);
+  withScratch("safecurl-", (dir) => {
+    const env = shimEnv(dir, "curl", `for a in "$@"; do printf '[%s]' "$a"; done > ${join(dir, "args")}; exit 22`);
     const r = spawnSync("bash", ["-c", `source ${PLATFORM}; si_curl ${HOST_OS} t -H 'A: b c' -o "it's here" http://x; echo rc=$?`], { env, encoding: "utf8" });
     assert.match(r.stdout, /rc=22/);
     assert.equal(readFileSync(join(dir, "args"), "utf8"), "[-H][A: b c][-o][it's here][http://x]");
@@ -50,7 +35,7 @@ test("si_curl passes arguments through intact and propagates curl's exit status"
 });
 
 test("si_curl refuses when curl is not on PATH", () => {
-  scratch((dir) => {
+  withScratch("safecurl-", (dir) => {
     const bin = join(dir, "nocurl");
     mkdirSync(bin);
     symlinkSync(sh("command -v uname").stdout.trim(), join(bin, "uname"));

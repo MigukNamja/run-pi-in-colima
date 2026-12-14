@@ -92,7 +92,8 @@ export function failOpen({ state, errOut, detail }) {
 
 export function settleSessionBanner({ state, summary, before, action, outcome, errOut }) {
   if (action.mode !== "ticket") return;
-  const n = action.pick.issue.number;
+  const { issue } = action.pick;
+  const n = issue.number;
   assert(Number.isInteger(n), `settleSessionBanner ends the banner of the ticket this session ran, ${JSON.stringify(n)}, and a number that is not it leaves the ▶ line open after the session has already been judged`);
   assert(Number.isFinite(summary.failed) && Number.isFinite(before.failed), `settleSessionBanner decides the terminal glyph by comparing summary.failed (${JSON.stringify(summary.failed)}) against the count taken before the session (${JSON.stringify(before.failed)}), and either one not a number compares false, so a failed ticket keeps its open start`);
   if (summary.failed > before.failed) endTicket({ state, errOut, n, glyph: "✘", detail: outcome?.stopReason || "the session failed" });

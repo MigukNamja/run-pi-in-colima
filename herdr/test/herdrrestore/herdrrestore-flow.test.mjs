@@ -7,7 +7,6 @@ import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("§4.3 session metadata flows AFTER the first accepted state report, host-path ref + sh -c argv", async () => {
-  const modDir = sockDir("herdrrestore-");
   const mod = await import(BROKER_SRC);
   const ctx = await startBroker(mod, { hostDir: CONTAINER });
   try {
@@ -31,12 +30,10 @@ test("§4.3 session metadata flows AFTER the first accepted state report, host-p
     ctx.broker?.stop?.();
     ctx.cleanup();
     rmSync(ctx.dir, { recursive: true, force: true });
-    rmSync(modDir, { recursive: true, force: true });
   }
 });
 
 test("§4.3 ordering: nothing before the pane is held, refresh on a newer session file", async () => {
-  const modDir = sockDir("herdrrestore-");
   const mod = await import(BROKER_SRC);
   const ctx = await startBroker(mod, { hostDir: CONTAINER });
   try {
@@ -61,6 +58,5 @@ test("§4.3 ordering: nothing before the pane is held, refresh on a newer sessio
     ctx.broker?.stop?.();
     ctx.cleanup();
     rmSync(ctx.dir, { recursive: true, force: true });
-    rmSync(modDir, { recursive: true, force: true });
   }
 });

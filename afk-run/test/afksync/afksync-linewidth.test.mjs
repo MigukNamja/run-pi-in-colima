@@ -122,6 +122,7 @@ const COVERED = new Set([
   "afk-run/src/afkq/afkq-guards.mjs",
   "afk-run/src/afkq/afkq-probeartifact.mjs",
   "afk-run/src/scopenotice.mjs",
+  "afk-run/src/afksync/afksync-base.mjs",
   "afk-run/src/afksync/afksync-coveragegate.mjs",
   "afk-run/src/afksync/afksync-deepgate.mjs",
   "afk-run/src/afksync/afksync-mergedtree.mjs",

@@ -13,7 +13,7 @@ function readText(path) {
   }
 }
 
-function processOf(pid, dir, uptime, hz, errors) {
+function processOf({ pid, dir, uptime, hz, errors }) {
   assert(Number.isFinite(hz) && hz > 0, `processOf divides each process's starttime and tick delta by ${hz}, and the sampler's command line only checks that hz is a number, so a zero or negative hz would turn every elapsed time into an infinity`);
   assert(Array.isArray(errors), `processOf appends unreadable descriptor targets to ${typeof errors}, and readFdTargets pushes onto the one list sampleTree builds and caps`);
   let stat;
@@ -51,7 +51,7 @@ export function readProcesses({ procRoot, hz, errors }) {
   const processes = [];
   for (const pid of pids) {
     if (processes.length >= MAX_PROCESSES) break;
-    const process = processOf(pid, join(procRoot, String(pid)), uptime, hz, errors);
+    const process = processOf({ pid, dir: join(procRoot, String(pid)), uptime, hz, errors });
     if (process) processes.push(process);
   }
   return { uptime, processes };

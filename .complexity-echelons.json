@@ -117,6 +117,7 @@
     "supervise": 0,
     "boundedrun": 0,
     "worktreeprovision": 10,
-    "autolock": 20
+    "autolock": 20,
+    "verdicts": 0
   }
 }

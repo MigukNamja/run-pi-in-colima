@@ -32,12 +32,13 @@ export function deleteStagingBranch({ root, branch, out }) {
 export function landedSummaryLine({ via, branch, hostBranch, commits, rebaseFrom = null, head = null }) {
   assert(typeof branch === "string" && branch.length > 0, `landedSummaryLine names the branch that landed into ${JSON.stringify(hostBranch)} as ${JSON.stringify(branch)}; the banner is the only place the run says what reached the host`);
   assert(Number.isInteger(commits), `landedSummaryLine counts ${JSON.stringify(commits)} commit(s) landing on ${JSON.stringify(hostBranch)}, and the count came from the boundary's rev-list`);
+  const plural = commits === 1 ? "" : "s";
   if (via === "rebase") {
-    return `AFK sync: ${branch} rebased onto ${hostBranch}'s tip and landed by fast-forward (pre-rebase tip ${(rebaseFrom || "").slice(0, 12)} → landed ${(head || "").slice(0, 12)}; ${commits} commit${commits === 1 ? "" : "s"})`;
+    return `AFK sync: ${branch} rebased onto ${hostBranch}'s tip and landed by fast-forward (pre-rebase tip ${(rebaseFrom || "").slice(0, 12)} → landed ${(head || "").slice(0, 12)}; ${commits} commit${plural})`;
   }
   return via === "ff"
-    ? `AFK sync: ${branch} fast-forwarded into ${hostBranch} (${commits} commit${commits === 1 ? "" : "s"})`
-    : `AFK sync: ${branch} landed on ${hostBranch} via a gated non-ff reconcile merge (whole-tree gate green; ${commits} commit${commits === 1 ? "" : "s"})`;
+    ? `AFK sync: ${branch} fast-forwarded into ${hostBranch} (${commits} commit${plural})`
+    : `AFK sync: ${branch} landed on ${hostBranch} via a gated non-ff reconcile merge (whole-tree gate green; ${commits} commit${plural})`;
 }
 
 export function landedStatusLine({ deleted, landed }) {

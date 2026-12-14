@@ -96,8 +96,8 @@ test("the supervisor keeps the runner's exit status, not the last reaped process
 
 test("the supervisor deletes a registered dir only after every descendant is gone", () => {
   const base = mkdtempSync(join(tmpdir(), "supervisor-reap-"));
-  const probe = join(base, "dir");
   try {
+    const probe = join(base, "dir");
     const script = `mkdir ${probe}; echo ${probe} >> "$SUITE_SUPERVISOR_MANIFEST"; exit 0`;
     const r = spawnSync("python3", [SUPERVISOR, "sh", "-c", script], { encoding: "utf8", timeout: spawnBackstopMs() });
     assert.equal(r.status, 0, r.stderr);
@@ -166,11 +166,11 @@ test("an orphan with no environment and no live parent is attributed to the one 
   const base = mkdtempSync(join(tmpdir(), "supervisor-sole-"));
   const stamp = join(base, "orphan.pid");
   const env = { ...process.env, SUITE_ORPHAN_BASELINE: "", SUITE_TEST_FILE: "/clone/guards/sole.test.mjs" };
-  const alive = `kill -0 "$(cat "${stamp}")" 2>/dev/null`;
-  const pidWritten = pollWhile(`[ ! -s "${stamp}" ]`, 250);
-  const sweepHold = pollWhile(alive, 10, 0.05);
-  const cmd = [`env -i sleep 5 & echo $! > "${stamp}"`, pidWritten, sweepHold, "exit 0"].join("; ");
   try {
+    const alive = `kill -0 "$(cat "${stamp}")" 2>/dev/null`;
+    const pidWritten = pollWhile(`[ ! -s "${stamp}" ]`, 250);
+    const sweepHold = pollWhile(alive, 10, 0.05);
+    const cmd = [`env -i sleep 5 & echo $! > "${stamp}"`, pidWritten, sweepHold, "exit 0"].join("; ");
     const r = spawnSync("python3", [SUPERVISOR, ...nodeRunner(cmd)], { encoding: "utf8", timeout: spawnBackstopMs(), env });
     assert.match(r.stderr, /ORPHAN pid=\d+ .*test=\/clone\/guards\/sole\.test\.mjs/, r.stderr);
   } finally {

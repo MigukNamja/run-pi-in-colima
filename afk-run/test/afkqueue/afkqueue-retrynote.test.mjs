@@ -1,7 +1,7 @@
 /**
  * the retry's death notice: what the previous attempt was doing rides the next prompt and clears on landing, on skip and on exhaustion
  */
-import { test } from "node:test";
+import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   buildRepairPrompt, buildTicketPrompt, fixture, fakeGh,
@@ -10,11 +10,12 @@ import {
 
 const promptTicket = (p) => p.match(/\*\*Ticket #(\d+):/)[1];
 
-test("#671 a retried session's prompt carries what the previous attempt was doing — the watchdog's kill and the last tool call", async () => {
-  const h = fixture();
-  try {
+describe("#671 a retried session's prompt carries what the previous attempt was doing — the watchdog's kill and the last tool call", () => {
+  let h, prompts, ran;
+  before(async () => {
+    h = fixture();
     const gh = fakeGh({ issues: [{ number: 671, title: "the ten-landing sweep" }] });
-    const prompts = [];
+    prompts = [];
     const run = async ({ prompt, logging }) => {
       prompts.push(prompt);
       if (prompts.length === 1) {
@@ -28,9 +29,17 @@ test("#671 a retried session's prompt carries what the previous attempt was doin
       h.commitStaging("#671: the work, with the sweep in the background");
       return { iterations: [{ sessionId: "s1" }] };
     };
-    const { r, err } = await runQ(h, { gh, run });
-    assert.equal(r.exitCode, 0, err);
+    const outcome = await runQ(h, { gh, run });
+    ran = outcome;
+  });
+  after(() => h?.cleanup());
+
+  it("buys exactly one retry and lands it", () => {
+    assert.equal(ran.r.exitCode, 0, ran.err);
     assert.equal(prompts.length, 2, "the rejection bought exactly one retry");
+  });
+
+  it("names the watchdog death, the last tool call and the bounded arguments", () => {
     const retry = prompts[1];
     assert.match(retry, /The previous attempt on #671 died before it finished \(attempt 1 of 3, /);
     assert.match(retry, /Agent idle for 600 seconds/);
@@ -41,9 +50,7 @@ test("#671 a retried session's prompt carries what the previous attempt was doin
     assert.ok(!retry.includes("x".repeat(200)), "a 4 KB command is capped, never pasted whole into the prompt");
     assert.match(retry, /#670/, "the retried session is pointed at the rule that should have bound the command");
     assert.doesNotMatch(prompts[0], /previous attempt/, "the first attempt has no death notice to read");
-  } finally {
-    h.cleanup();
-  }
+  });
 });
 
 test("#671 the note is cleared by the retry's own landing — the next ticket's prompt carries no death notice", async () => {

@@ -40,7 +40,6 @@ function lineExchange(port, payload) {
 }
 
 test("#118: an unparseable hello logs its rejection and relays an error frame before the destroy", async () => {
-  const dir = sockDir("herdrbroker-");
   const mod = await import(BROKER_SRC);
   const { broker, upstream, logLines, cleanup } = await startBroker(mod, {});
   try {
@@ -60,12 +59,10 @@ test("#118: an unparseable hello logs its rejection and relays an error frame be
   } finally {
     cleanup();
     broker.stop();
-    rmSync(dir, { recursive: true, force: true });
   }
 });
 
 test("#530: an unparseable request frame after auth logs its own rejection class, answers invalid and closes the connection", async () => {
-  const dir = sockDir("herdrbroker-");
   const mod = await import(BROKER_SRC);
   const { broker, upstream, logLines, cleanup } = await startBroker(mod, {});
   try {
@@ -101,6 +98,5 @@ test("#530: an unparseable request frame after auth logs its own rejection class
   } finally {
     cleanup();
     broker.stop();
-    rmSync(dir, { recursive: true, force: true });
   }
 });

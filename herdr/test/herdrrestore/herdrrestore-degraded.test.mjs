@@ -3,12 +3,11 @@ import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import net from "node:net";
-import { PANE, CONTAINER, sleep, fakeUpstream, awaitFrames, startBroker, hello, report, isSessionFrame, connectAndReport } from "./herdrrestore-fixture.mjs";
+import { PANE, CONTAINER, sleep, fakeUpstream, awaitFrames, startBroker, hello, report, isSessionFrame, connectAndReport, CLIENT_SEQ } from "./herdrrestore-fixture.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("§4.4 degraded: missing sandbox id defers with a log line, then heals when the hook writes it", async () => {
-  const modDir = sockDir("herdrrestore-");
   const mod = await import(BROKER_SRC);
   const ctx = await startBroker(mod, { hostDir: undefined });
   try {
@@ -25,7 +24,6 @@ test("§4.4 degraded: missing sandbox id defers with a log line, then heals when
     ctx.broker?.stop?.();
     ctx.cleanup();
     rmSync(ctx.dir, { recursive: true, force: true });
-    rmSync(modDir, { recursive: true, force: true });
   }
 });
 
@@ -34,11 +32,11 @@ test("§4.4 degraded: a broken prefix rewrite disables the leg at startup, log l
   const dir = sockDir("herdrrestore-");
   const sockPath = join(dir, "herdr.sock");
   const upstream = await fakeUpstream(sockPath);
-  const logLines = [];
   const foreignSessionsDir = join(dir, "elsewhere");
   mkdirSync(foreignSessionsDir, { recursive: true });
   writeFileSync(join(foreignSessionsDir, "first.jsonl"), "{}\n");
   try {
+    const logLines = [];
     const broker = await mod.startHerdrBroker({
       socketPath: sockPath,
       paneId: PANE,
@@ -52,7 +50,7 @@ test("§4.4 degraded: a broken prefix rewrite disables the leg at startup, log l
     await new Promise((res) => {
       sock.on("connect", () => {
         sock.write(`${JSON.stringify(hello(broker.token))}\n`);
-        sock.write(`${JSON.stringify(report({ state: "working", seq: Date.now() * 1000 }))}\n`);
+        sock.write(`${JSON.stringify(report({ state: "working", seq: CLIENT_SEQ }))}\n`);
       });
       sock.on("error", () => {});
       sock.on("data", () => res());
@@ -118,8 +116,8 @@ test("§4.5 posture: the resume leg is off without metadata (herdr restores a pl
   const dir = sockDir("herdrrestore-");
   const sockPath = join(dir, "herdr.sock");
   const upstream = await fakeUpstream(sockPath);
-  const logLines = [];
   try {
+    const logLines = [];
     const broker = await mod.startHerdrBroker({
       socketPath: sockPath,
       paneId: PANE,
@@ -130,7 +128,7 @@ test("§4.5 posture: the resume leg is off without metadata (herdr restores a pl
     await new Promise((res) => {
       sock.on("connect", () => {
         sock.write(`${JSON.stringify(hello(broker.token))}\n`);
-        sock.write(`${JSON.stringify(report({ state: "working", seq: Date.now() * 1000 }))}\n`);
+        sock.write(`${JSON.stringify(report({ state: "working", seq: CLIENT_SEQ }))}\n`);
       });
       sock.on("error", () => {});
       sock.on("data", () => res());

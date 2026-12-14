@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync } 
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { acquireLock, lockAgeMs } from "../../src/afklock.mjs";
-import { fixture, lockPath } from "./afklock-kit.mjs";
+import { lockFixture, lockPath } from "./afklock-kit.mjs";
 
 const HOUR_MS = 3_600_000;
 const MONTH_MS = 30 * 24 * HOUR_MS;
@@ -56,7 +56,7 @@ test("lockAgeMs: a future mtime past the skew cap is the skew itself — the wed
 });
 
 test("a stale takeover leaves a note naming the previous holder, for the human", () => {
-  const h = fixture();
+  const h = lockFixture();
   try {
     const a = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir });
     utimesSync(lockPath(h.dir), new Date(Date.now() - 60000), new Date(Date.now() - 60000));
@@ -76,7 +76,7 @@ test("a stale takeover leaves a note naming the previous holder, for the human",
 });
 
 test("a clock-skewed holder keeps its lock: an mtime an hour ahead is not evidence of staleness (#2020)", () => {
-  const h = fixture();
+  const h = lockFixture();
   try {
     const a = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, heartbeatMs: HEARTBEAT_MS });
     utimesSync(lockPath(h.dir), new Date(NOW_MS + HOUR_MS), new Date(NOW_MS + HOUR_MS));
@@ -93,7 +93,7 @@ test("a clock-skewed holder keeps its lock: an mtime an hour ahead is not eviden
 });
 
 test("a future mtime past the skew cap is taken over — a dead lock is never pinned fresh forever (#231, bounded)", () => {
-  const h = fixture();
+  const h = lockFixture();
   try {
     const a = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, heartbeatMs: HEARTBEAT_MS });
     utimesSync(lockPath(h.dir), new Date(NOW_MS + MONTH_MS), new Date(NOW_MS + MONTH_MS));
@@ -111,7 +111,7 @@ test("a future mtime past the skew cap is taken over — a dead lock is never pi
 });
 
 test("a dead lock inside the cap is bounded, not permanent — once our clock passes its mtime the age counts and it goes stale", () => {
-  const h = fixture();
+  const h = lockFixture();
   try {
     const a = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, heartbeatMs: HEARTBEAT_MS });
     utimesSync(lockPath(h.dir), new Date(NOW_MS + HOUR_MS), new Date(NOW_MS + HOUR_MS));
@@ -127,7 +127,7 @@ test("a dead lock inside the cap is bounded, not permanent — once our clock pa
 });
 
 test("small future skew (clock jitter under the cap) counts as held — the refusal reports a non-negative age", () => {
-  const h = fixture();
+  const h = lockFixture();
   try {
     const a = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, heartbeatMs: HEARTBEAT_MS });
     utimesSync(lockPath(h.dir), new Date(NOW_MS + 2_000), new Date(NOW_MS + 2_000));
@@ -143,7 +143,7 @@ test("small future skew (clock jitter under the cap) counts as held — the refu
 });
 
 test("a live lock (fresh mtime) is NEVER taken over — the full-threshold contender refuses instead", () => {
-  const h = fixture();
+  const h = lockFixture();
   try {
     const a = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir });
     utimesSync(lockPath(h.dir), new Date(Date.now() - 20000), new Date(Date.now() - 20000));

@@ -98,7 +98,7 @@ async function sampleIntoWatch(handle, watch, sample, sampleTimeoutMs) {
   }
 }
 
-async function closeWatched(rawClose, handle, watch, sample, sampleTimeoutMs) {
+async function closeWatched({ rawClose, handle, watch, sample, sampleTimeoutMs }) {
   assert(typeof rawClose === "function", `closeWatched was handed ${typeof rawClose} to shut the handle with, and the capture calls it after the last sample so the sandbox is torn down exactly once`);
   assert(watch === null || watch === undefined || typeof watch === "object", `closeWatched stamps the watch closed at ${JSON.stringify(watch?.closedAt)}, and a watch that is not an object would take the stamp nowhere the evidence is read from`);
   watch.closedAt = watch.closedAt ?? Date.now();
@@ -106,7 +106,7 @@ async function closeWatched(rawClose, handle, watch, sample, sampleTimeoutMs) {
   return rawClose();
 }
 
-function createWatched(provider, watch, sample, sampleTimeoutMs, options) {
+function createWatched(provider, { watch, sample, sampleTimeoutMs, options = undefined }) {
   assert(typeof provider?.create === "function", `createWatched builds its handle from ${typeof provider?.create}, and the runner calls create through the sandbox it wrapped`);
   assert(options === null || options === undefined || typeof options === "object", `createWatched passes ${JSON.stringify(options)} to the provider it wrapped, and a sandbox created from anything else would come up without the runner's worktree`);
   watch.iterationStartedAt = Date.now();
@@ -119,7 +119,7 @@ function createWatched(provider, watch, sample, sampleTimeoutMs, options) {
   const rawClose = handle.close.bind(handle);
   const wrapped = { ...handle };
   wrapped.exec = (command, execOptions = {}) => execWatched(rawExec, watch, command, execOptions);
-  wrapped.close = () => closeWatched(rawClose, handle, watch, sample, sampleTimeoutMs);
+  wrapped.close = () => closeWatched({ rawClose, handle, watch, sample, sampleTimeoutMs });
   return wrapped;
 }
 
@@ -127,16 +127,7 @@ export function watchdogSandbox({ provider, watch, sample = sampleFromHandle, sa
   assert(Number.isSafeInteger(sampleTimeoutMs) && sampleTimeoutMs > 0, `watchdogSandbox gives every sample ${sampleTimeoutMs}ms before the capture records it as failed, and that number reaches a timer that fires at once when it is not a positive whole number`);
   assert(sample === null || sample === undefined || typeof sample === "function", `watchdogSandbox was handed ${typeof sample} to take samples with, and the runner's session passes no sample of its own so the default is the one that runs`);
   if (!provider || typeof provider.create !== "function" || !watch) return provider;
-  return { ...provider, create: (options) => createWatched(provider, watch, sample, sampleTimeoutMs, options) };
-}
-
-export function readingOf(snapshot) {
-  assert(snapshot === null || snapshot === undefined || snapshot.agentFound === undefined || typeof snapshot.agentFound === "boolean", `readingOf reads agentFound ${JSON.stringify(snapshot?.agentFound)} out of the sample, and a truthy value that is not a boolean would report the agent as observed when the tree walk never saw it`);
-  assert(snapshot === null || snapshot === undefined || snapshot.active === undefined || typeof snapshot.active === "boolean", `readingOf reads active ${JSON.stringify(snapshot?.active)} out of the sample, and a truthy value that is not a boolean would report descendants as still working on a tree that is idle`);
-  if (!snapshot) return "unobserved";
-  if (!snapshot.agentFound) return "agent-not-observed";
-  if (snapshot.active) return "descendant-active";
-  return "no-activity-observed";
+  return { ...provider, create: (options) => createWatched(provider, { watch, sample, sampleTimeoutMs, options }) };
 }
 
 export async function postWatchdogNote(postNote, errOut) {

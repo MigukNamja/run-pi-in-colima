@@ -123,7 +123,7 @@ export async function startEgressSidecar(runDocker, { network, runId, started, i
     runDocker(["network", "connect", "bridge", name]);
     runDocker(["start", name]);
     const verdict = await waitUntilRunning(runDocker, name);
-    if (verdict) throw new ProxyConfigError(await describeFailedStart(runDocker, name, logDir, verdict, image));
+    if (verdict) throw new ProxyConfigError(await describeFailedStart(runDocker, name, verdict, image));
     assertEgressMembership(runDocker, name, [network, "bridge"]);
     const logPath = join(logDir, EGRESS_LOG_FILE);
     const sidecar = { container: name, logPath, logDir, env: egressClientEnv(), teardown };

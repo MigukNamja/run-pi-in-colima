@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { hostToolGap, hostToolGapRefusal } from "./afksync-base.mjs";
+import { hostToolGap, hostToolGapRefusal, reuseLineOf } from "./afksync-base.mjs";
 import { runGateCommand, suiteEnv } from "./afksync-bounded.mjs";
 import { domainStatusTable } from "./afksync-domains.mjs";
 import { fitBlock } from "../afkq/afkq-consoleline.mjs";
@@ -41,11 +41,4 @@ export function gateProgressLine({ branch, hostBranch, gate, ff, rebase = false 
   );
 }
 
-export function suiteReuseLine({ branch, pass }) {
-  assert(typeof pass.tip === "string", `suiteReuseLine names the tip whose whole-tree pass is being reused, ${JSON.stringify(pass.tip)}, and the recorded pass carries no tip, so the run would claim a pass for a tree it never tested`);
-  assert(typeof pass.testedAt === "string" && pass.testedAt.length > 0, `suiteReuseLine names when that tip was tested (${JSON.stringify(pass.testedAt)}), and a recorded pass with no time on it cannot be judged stale by the next boundary`);
-  return (
-    `==> The AFK run's sync reuses the recorded whole-tree pass for ${branch}.\n` +
-    `==> The AFK run's sync: tip ${(pass.tip || "").slice(0, 12)}, tested ${pass.testedAt}.\n`
-  );
-}
+export const suiteReuseLine = reuseLineOf({ name: "suiteReuseLine", reused: "whole-tree pass", printed: "whole-tree pass", claim: "pass" });

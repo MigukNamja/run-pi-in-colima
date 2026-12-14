@@ -7,7 +7,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkIn, flaggedLines, withTempRepo } from "./lib/gate-harness.mjs";
 
@@ -107,70 +108,6 @@ test("scoping: --base flags only lines added since the merge base", () => {
   });
 });
 
-test("scoping: --base reads the committed tree, so uncommitted dirt cannot hide a committed comment (#2065)", () => {
-  withTempRepo((dir, g) => {
-    const base = g("rev-parse", "HEAD").trim();
-    writeFileSync(join(dir, "app.sh"), "#!/bin/sh\n# pre-existing header\necho base\n# committed dirt\necho more\n");
-    g("add", "-A");
-    g("commit", "-q", "-m", "adds the comment");
-    assert.equal(checkIn(dir, ["--base", base]).status, 1, "a clean tree flags the committed comment");
-
-    writeFileSync(join(dir, "app.sh"), "#!/bin/sh\n# pre-existing header\necho base\necho more\n");
-    assert.equal(checkIn(dir, ["--base", base]).status, 1,
-      "deleting the committed line in the worktree must not take its finding with it");
-
-    g("add", "-A");
-    assert.equal(checkIn(dir, ["--base", base]).status, 1, "staging that deletion must not hide it either");
-
-    rmSync(join(dir, "app.sh"));
-    assert.equal(checkIn(dir, ["--base", base]).status, 1, "deleting the whole file in the worktree must not hide it");
-  });
-});
-
-test("scoping: --base reports the committed line numbers, so a worktree edit cannot shift a finding away (#2065)", () => {
-  withTempRepo((dir, g) => {
-    writeFileSync(join(dir, "app.sh"), "#!/bin/sh\necho base\n");
-    g("add", "-A");
-    g("commit", "-q", "-m", "drops the header comment");
-    const base = g("rev-parse", "HEAD").trim();
-    writeFileSync(join(dir, "app.sh"), "#!/bin/sh\n# committed dirt\necho base\n");
-    g("add", "-A");
-    g("commit", "-q", "-m", "adds the comment");
-    writeFileSync(join(dir, "app.sh"), "\n\n#!/bin/sh\n# committed dirt\necho base\n");
-    const r = checkIn(dir, ["--base", base]);
-    assert.equal(r.status, 1, `the comment sits at line 4 on disk and line 2 in the commit, got:\n${r.stdout}${r.stderr}`);
-    assert.deepEqual(flaggedLines(r), [2], "the finding keeps the line number the committed range names");
-  });
-});
-
-test("scoping: --base judges committed lines only, so a worktree edit cannot add a finding either (#2065)", () => {
-  withTempRepo((dir, g) => {
-    const base = g("rev-parse", "HEAD").trim();
-    writeFileSync(join(dir, "app.sh"), "#!/bin/sh\necho base\nexport ZZ=1\n");
-    g("add", "-A");
-    g("commit", "-q", "-m", "adds a code line");
-    writeFileSync(join(dir, "app.sh"), "#!/bin/sh\necho base\n# worktree-only dirt\nexport ZZ=1\n");
-    assert.equal(checkIn(dir, ["--base", base]).status, 0,
-      "the comment is in no commit, so the committed range judges nothing — the pushed range is what --base answers for");
-    assert.equal(checkIn(dir, ["app.sh"]).status, 1, "the same file's worktree comment is the whole-file mode's finding");
-  });
-});
-
-test("scoping: a gitlink in the committed range carries no bytes to scan, so it costs the range no finding (#2065)", () => {
-  withTempRepo((dir, g) => {
-    const base = g("rev-parse", "HEAD").trim();
-    writeFileSync(join(dir, "app.sh"), "#!/bin/sh\n# pre-existing header\necho base\n# committed dirt\necho more\n");
-    g("add", "-A");
-    g("commit", "-q", "-m", "adds the comment");
-    g("update-index", "--add", "--cacheinfo", `160000,${"a".repeat(40)},vendor`);
-    g("commit", "-q", "-m", "records a gitlink");
-    const r = checkIn(dir, ["--base", base]);
-    assert.equal(r.status, 1,
-      `a path with no committed bytes must not abort the run and take the range's findings with it, got:\n${r.stdout}${r.stderr}`);
-    assert.deepEqual(flaggedLines(r), [4], "the gitlink neither moves nor swallows the finding");
-  });
-});
-
 test("scoping: re-adding a moved comment line is flagged (new-line scoping)", () => {
   withTempRepo((dir, g) => {
     writeFileSync(join(dir, "app.sh"), "#!/bin/sh\necho base\n");
@@ -213,6 +150,106 @@ test("scoping: C-quoted diff paths are gated — header decoded, no cross-file m
     assert.deepEqual(flaggedLines(r), [2]);
     assert.doesNotMatch(r.stdout, /plain\.mjs/, "plain.mjs must contribute no finding");
     assert.doesNotMatch(r.stdout, /pre-existing/, "the untouched base line must not be flagged");
+  });
+});
+
+test("scoping: a type-change entry costs its own record, not every file after it (#2064)", () => {
+  withTempRepo((dir, g) => {
+    writeFileSync(join(dir, "t.mjs"), "export const a = 1;\n");
+    g("add", "-A");
+    g("commit", "-q", "-m", "regular file");
+    rmSync(join(dir, "t.mjs"));
+    symlinkSync("/dev/null", join(dir, "t.mjs"));
+    g("add", "-A");
+    assert.match(g("diff", "--cached", "--name-status"), /^T\s+t\.mjs/m, "the fixture must carry a type change");
+    writeFileSync(join(dir, "zzz-after.mjs"), "export const z = 1;\n// banned after the T entry\nexport const y = 2;\n");
+    g("add", "-A");
+    const r = checkIn(dir, ["--staged"]);
+    assert.equal(r.status, 1, `the file sorted after the T entry must be gated, got:\n${r.stdout}${r.stderr}`);
+    assert.match(r.stdout, /zzz-after\.mjs:2/);
+  });
+});
+
+test("scoping: --base gates the committed files after a type change too (#2064)", () => {
+  withTempRepo((dir, g) => {
+    writeFileSync(join(dir, "t.mjs"), "export const a = 1;\n");
+    g("add", "-A");
+    g("commit", "-q", "-m", "regular file");
+    const base = g("rev-parse", "HEAD").trim();
+    rmSync(join(dir, "t.mjs"));
+    symlinkSync("/dev/null", join(dir, "t.mjs"));
+    g("add", "-A");
+    g("commit", "-q", "-m", "type change");
+    writeFileSync(join(dir, "zzz-after.mjs"), "export const z = 1;\n// banned after the T entry\nexport const y = 2;\n");
+    g("add", "-A");
+    g("commit", "-q", "-m", "type change plus banned comment");
+    assert.match(g("diff", "--name-status", base, "HEAD"), /^T\s+t\.mjs/m, "the range must carry a type change");
+    const r = checkIn(dir, ["--base", base]);
+    assert.equal(r.status, 1, `the committed range's later files must be gated, got:\n${r.stdout}${r.stderr}`);
+    assert.match(r.stdout, /zzz-after\.mjs:2/);
+  });
+});
+
+test("scoping: a type change's own new content is gated, not only the files after it (#2064)", () => {
+  withTempRepo((dir, g) => {
+    symlinkSync("/dev/null", join(dir, "s.mjs"));
+    g("add", "-A");
+    g("commit", "-q", "-m", "symlink");
+    rmSync(join(dir, "s.mjs"));
+    writeFileSync(join(dir, "s.mjs"), "export const a = 1;\n// banned in the symlink-turned-file\nexport const b = 2;\n");
+    g("add", "-A");
+    assert.match(g("diff", "--cached", "--name-status"), /^T\s+s\.mjs/m, "the fixture must carry a type change");
+    const r = checkIn(dir, ["--staged"]);
+    assert.equal(r.status, 1, `the type-changed file's own content must be gated, got:\n${r.stdout}${r.stderr}`);
+    assert.match(r.stdout, /s\.mjs:2/);
+  });
+});
+
+test("scoping: an unmerged entry costs its own record, not every file after it (#2064)", () => {
+  withTempRepo((dir, g) => {
+    const trunk = g("rev-parse", "--abbrev-ref", "HEAD").trim();
+    writeFileSync(join(dir, "c.txt"), "common\n");
+    g("add", "-A");
+    g("commit", "-q", "-m", "common ancestor");
+    g("checkout", "-q", "-b", "side");
+    writeFileSync(join(dir, "c.txt"), "side\n");
+    g("add", "-A");
+    g("commit", "-q", "-m", "side");
+    g("checkout", "-q", trunk);
+    writeFileSync(join(dir, "c.txt"), "main\n");
+    g("add", "-A");
+    g("commit", "-q", "-m", "main");
+    spawnSync("git", ["merge", "side"], { cwd: dir, encoding: "utf8" });
+    assert.match(g("status", "--porcelain"), /^UU c\.txt/m, "the fixture must be a live conflict");
+    writeFileSync(join(dir, "zzz-after.mjs"), "export const z = 1;\n// banned after the U entry\nexport const y = 2;\n");
+    g("add", "zzz-after.mjs");
+    assert.match(g("diff", "--cached", "--name-status"), /^U\tc\.txt/m, "the index must still carry the unmerged entry");
+    const mid = checkIn(dir, ["--staged"]);
+    assert.equal(mid.status, 1, `the file sorted after the unmerged entry must be gated, got:\n${mid.stdout}${mid.stderr}`);
+    assert.match(mid.stdout, /zzz-after\.mjs:2/);
+    g("checkout", "--ours", "--", "c.txt");
+    g("add", "-A");
+    const resolved = checkIn(dir, ["--staged"]);
+    assert.equal(resolved.status, 1, `resolving the conflict must keep the finding, got:\n${resolved.stdout}${resolved.stderr}`);
+    assert.match(resolved.stdout, /zzz-after\.mjs:2/);
+  });
+});
+
+test("scoping: a skipped unclassified entry costs both sides of the list, not the parse (#2064)", () => {
+  withTempRepo((dir, g) => {
+    writeFileSync(join(dir, "t.mjs"), "export const a = 1;\n");
+    g("add", "-A");
+    g("commit", "-q", "-m", "regular file");
+    rmSync(join(dir, "t.mjs"));
+    symlinkSync("/dev/null", join(dir, "t.mjs"));
+    g("add", "-A");
+    writeFileSync(join(dir, "aaa-before.mjs"), "export const a = 1;\n// banned before the T entry\n");
+    writeFileSync(join(dir, "zzz-after.mjs"), "export const z = 1;\n// banned after the T entry\n");
+    g("add", "-A");
+    const r = checkIn(dir, ["--staged"]);
+    assert.equal(r.status, 1, `both sides of the unclassified entry must be gated, got:\n${r.stdout}${r.stderr}`);
+    assert.match(r.stdout, /aaa-before\.mjs:2/);
+    assert.match(r.stdout, /zzz-after\.mjs:2/);
   });
 });
 

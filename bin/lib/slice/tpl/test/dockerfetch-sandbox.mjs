@@ -76,9 +76,9 @@ export function makeFixture(t, { rgSha = "honest", uvSha = "honest", gitleaksVer
   writeStageHelper(stage);
 
   const arch = hostArch();
-  const fdTar = buildTarball(dir, payloads, `fd-v10.5.0-${arch}-unknown-linux-musl`, "fd", "#!/bin/sh\necho fd-test-binary\n");
-  const rgTar = buildTarball(dir, payloads, `ripgrep-15.2.0-${arch}-unknown-linux-musl`, "rg", "#!/bin/sh\necho rg-test-binary\n");
-  const uvTar = buildTarball(dir, payloads, `uv-${arch}-unknown-linux-musl`, "uv", "#!/bin/sh\necho uv-test-binary\n");
+  const fdTar = buildTarball(dir, { payloads, inner: `fd-v10.5.0-${arch}-unknown-linux-musl`, file: "fd", content: "#!/bin/sh\necho fd-test-binary\n" });
+  const rgTar = buildTarball(dir, { payloads, inner: `ripgrep-15.2.0-${arch}-unknown-linux-musl`, file: "rg", content: "#!/bin/sh\necho rg-test-binary\n" });
+  const uvTar = buildTarball(dir, { payloads, inner: `uv-${arch}-unknown-linux-musl`, file: "uv", content: "#!/bin/sh\necho uv-test-binary\n" });
   const { glAsset, glTar } = buildGitleaksTarball(dir, payloads, arch, gitleaksVersion);
   const { rgShaFile, uvShaFile } = writeShaFiles(payloads, arch, { rgSha, uvSha, rgTar, uvTar });
 

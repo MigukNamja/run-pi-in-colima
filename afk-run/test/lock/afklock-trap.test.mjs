@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { acquireLock } from "../../src/afklock.mjs";
-import { fixture, lockPath, MOD, sleep, until, lockChild, awaitExit } from "./afklock-kit.mjs";
+import { lockFixture, lockPath, MOD, sleep, until, lockChild, awaitExit } from "./afklock-kit.mjs";
 
 const TRAP_MODES = [
   { mode: "normal", code: 0, lockGone: true },
@@ -18,7 +18,7 @@ const TRAP_MODES = [
 
 for (const row of TRAP_MODES) {
   test(`trap cleanup: ${row.mode}${row.signal ? " (signalled)" : ""} — lock ${row.lockGone ? "released" : "left by design, staleness recovers"}`, async () => {
-    const h = fixture();
+    const h = lockFixture();
     try {
       const child = lockChild(h.dir, row.mode);
       const done = awaitExit(child);
@@ -71,7 +71,7 @@ function hangupChild(dir, ready, stderrProbe) {
 }
 
 test("trap cleanup: sighup — a hangup with a dead stderr releases the lock and exits 129", async () => {
-  const h = fixture();
+  const h = lockFixture();
   try {
     const ready = join(h.dir, "child-ready");
     const stderrProbe = join(h.dir, "child-stderr");
@@ -121,7 +121,7 @@ function closedStderrChild(dir, ready) {
 
 for (const row of CLOSED_STDERR_MODES) {
   test(`trap cleanup: ${row.mode} — a trapped ${row.signal} on a process launched with fd 2 closed releases the lock and exits ${row.code}, never by signal`, async () => {
-    const h = fixture();
+    const h = lockFixture();
     try {
       const ready = join(h.dir, "child-ready");
       const child = closedStderrChild(h.dir, ready);

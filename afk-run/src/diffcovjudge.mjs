@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert";
 import { classifyPath, isCandidateLine } from "./diffcovscope.mjs";
-import { addedLinesByFile, gitOut, lineTexts, parseLcovDA, twinMapFromTreeish } from "./diffcovdiff.mjs";
+import { addedLinesByFile, gitChecked, lineTexts, parseLcovDA, twinMapFromTreeish } from "./diffcovdiff.mjs";
 
 const SKIPPED_KINDS = new Set(["out", "excluded"]);
 
@@ -121,7 +121,7 @@ export function readLcovBasis(lcovPath) {
 export function foreignBasisInTree({ root, head, da, judged }) {
   assert(da instanceof Map, `foreignBasisInTree was asked to judge ${typeof da} rather than the capture's own paths — readLcovBasis parses that map and diffcov.mjs hands it here, so the capture is the code to check`);
   assert(judged instanceof Map, `foreignBasisInTree was asked to walk ${typeof judged} rather than the judged files — judgeDiff builds that map and diffcov.mjs hands it on, so that map is the code to check`);
-  const listed = gitOut(root, head === null ? ["ls-files", "-c"] : ["ls-tree", "-r", "--name-only", head]);
+  const listed = gitChecked(root, head === null ? ["ls-files", "-c"] : ["ls-tree", "-r", "--name-only", head]);
   const tracked = new Set(listed.split("\n").map((p) => p.replace(/\\/g, "/")));
   const foreignPaths = [...da.keys()].filter((path) => !tracked.has(path));
   const foreignContent = [...judged].map(([path, entry]) => foreignContentOf({ root, head, path, entry, counts: da.get(path) })).filter(Boolean);

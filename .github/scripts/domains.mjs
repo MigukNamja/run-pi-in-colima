@@ -56,7 +56,7 @@ async function execute(root, opts, result, logBase) {
       assert(gated === "fail" || gated === "skip", `the baked-tree gate answers ${JSON.stringify(gated)} for ${name}, and an answer that is neither refusal is read as a domain the gate let through`);
       return gated;
     }
-    const outcome = await runVerdictOutcome(root, name, entry, logBase, await runCommand(root, name, entry, index, logBase));
+    const outcome = await runVerdictOutcome(root, name, entry, await runCommand(root, name, entry, index, logBase));
     assert(outcome === "pass" || outcome === "fail", `the verdict for ${name} is ${JSON.stringify(outcome)}, and the tally counts anything else as neither a pass nor a failure, so a domain that ends there leaves the run short and the exit code 0`);
     return outcome;
   };

@@ -80,7 +80,9 @@ export async function runRepairSessionAndSync({ root, gh, turn, errOut, out, iss
   let agentNote = "";
   try {
     agentNote = readFileSync(join(outboxDir, OUTBOX_FILE(issueNumber)), "utf8");
-  } catch {}
+  } catch (e) {
+    if (e?.code !== "ENOENT") throw e;
+  }
   await postAgentNote({ gh, outboxDir, number: issueNumber, errOut });
   const turnError = rejected ? null : await finalTurnError(turn.agent, root, runResult);
   if (rejected || turnError) {
