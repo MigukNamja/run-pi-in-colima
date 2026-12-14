@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, utimesSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { acquireLock } from "../../src/afklock.mjs";
-import { lockFixture, lockPath, MOD, sleep, until, lockChild, awaitExit } from "./afklock-kit.mjs";
+import { agedLock, CLOCK, CLOCK_MS, lockFixture, lockPath, MOD, sleep, until, lockChild, awaitExit } from "./afklock-kit.mjs";
 
 const TRAP_MODES = [
   { mode: "normal", code: 0, lockGone: true },
@@ -35,8 +35,8 @@ for (const row of TRAP_MODES) {
       if (row.stderr) assert.match(r.stderr, row.stderr);
       assert.equal(existsSync(lockPath(h.dir)), !row.lockGone, `${row.mode}: lock ${row.lockGone ? "must be released by the trap" : "must survive (no trap can run)"}`);
       if (!row.lockGone) {
-        utimesSync(lockPath(h.dir), new Date(Date.now() - 60000), new Date(Date.now() - 60000));
-        const b = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, staleMs: 30000 });
+        agedLock(h.dir, CLOCK_MS - 60_000);
+        const b = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, now: CLOCK, staleMs: 30000 });
         assert.equal(b.acquired, true, "stale takeover is the SIGKILL recovery path");
         b.release();
       }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { runCaptured } from "../harness/lib/runcaptured.mjs";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -11,6 +11,7 @@ import { cleanFixtureEnv, createSuiteClone, isRepoRoot, removeSuiteClone, runInC
 import { drift, driftRefusal, snapshot } from "../.github/scripts/domainslib/repodrift.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
+const CLOCK_MS = 1_700_000_000_000;
 const dirs = [];
 after(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
 
@@ -230,9 +231,11 @@ test("the suite clone sits on the root's HEAD commit, stale clones are swept, fi
     const fixtureRoot = tmp();
     const stale = join(fixtureRoot, "tmp", "suite-clone-fixture");
     mkdirSync(stale, { recursive: true });
-    sweepStaleClones(fixtureRoot, Date.now());
+    const taken = new Date(CLOCK_MS);
+    utimesSync(stale, taken, taken);
+    sweepStaleClones(fixtureRoot, CLOCK_MS);
     assert.ok(existsSync(stale));
-    sweepStaleClones(fixtureRoot, Date.now() + 2 * 60 * 60 * 1000);
+    sweepStaleClones(fixtureRoot, CLOCK_MS + 2 * 60 * 60 * 1000);
     assert.equal(existsSync(stale), false);
     assert.ok(existsSync(dir), "a sweep of another root never touches this clone");
   } finally {
