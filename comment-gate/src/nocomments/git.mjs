@@ -43,28 +43,18 @@ function parseNameStatus(out) {
   const records = out.split("\0").filter((s) => s !== "");
   const outPaths = [];
   let idx = 0;
-  while (idx < records.length) {
-    const status = records[idx];
-    idx++;
-    const step = nameStatusRecord(outPaths, records, idx, status);
-    if (step.stop) break;
-    idx = step.idx;
-  }
+  while (idx < records.length) idx = nameStatusRecord(outPaths, records, idx);
   return outPaths.filter((e) => e.status !== "D" && e.dst);
 }
 
-function nameStatusRecord(outPaths, records, idx, status) {
+function nameStatusRecord(outPaths, records, idx) {
+  const status = records[idx];
   assert(typeof status === "string" && status !== "", `the record was classified by ${JSON.stringify(status)} — the -z split answers one status word per record`);
-  assert(Array.isArray(records) && idx >= 0 && idx <= records.length, `the record was read at ${idx} of the ${records.length} split records — an R record reads its destination one past it`);
-  if (/^[RC]/.test(status)) {
-    outPaths.push({ status, dst: records[idx + 1] });
-    return { idx: idx + 2 };
-  }
-  if (/^[AMD]/.test(status)) {
-    outPaths.push({ status, dst: records[idx] });
-    return { idx: idx + 1 };
-  }
-  return { idx, stop: true };
+  assert(Array.isArray(records) && idx >= 0 && idx < records.length, `the record was read at ${idx} of the ${records.length} split records — every status word the caller reads sits inside the split`);
+  const dstIdx = /^[RC]/.test(status) ? idx + 2 : idx + 1;
+  assert(dstIdx < records.length, `the ${JSON.stringify(status)} record read its path at ${dstIdx} of the ${records.length} split records — every status word carries at least one path, so the -z stream ended short of it`);
+  outPaths.push({ status, dst: records[dstIdx] });
+  return dstIdx + 1;
 }
 
 /**
