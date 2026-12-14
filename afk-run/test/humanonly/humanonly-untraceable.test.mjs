@@ -10,7 +10,7 @@ import { reportWaiverLines } from "../../src/afkq/afkq-nightreport.mjs";
 
 const CLI = join(import.meta.dirname, "..", "..", "src", "diffcov.mjs");
 
-function repoWith(files) {
+function untraceableRepo(files) {
   const dir = mkdtempSync(join(tmpdir(), "untraceable-"));
   const git = (args) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" });
   git(["init", "-q", "-b", "main"]);
@@ -32,7 +32,7 @@ function repoWith(files) {
 }
 
 test("#870 waiveShell lands an unexempt shell diff and names the file; without it the refusal is unchanged", () => {
-  const h = repoWith({ "scripts/run.sh": "#!/usr/bin/env bash\n:\n" });
+  const h = untraceableRepo({ "scripts/run.sh": "#!/usr/bin/env bash\n:\n" });
   try {
     const args = { root: h.dir, base: "main", head: "afk/staging", lcovPath: h.lcovPath };
     const refused = scoreDiffCoverage(args);
@@ -49,7 +49,7 @@ test("#870 waiveShell lands an unexempt shell diff and names the file; without i
 });
 
 test("#870 the waiver covers only shell: an uncovered .mjs line on the same diff still refuses", () => {
-  const h = repoWith({ "scripts/run.sh": ":\n", "afk-run/src/new.mjs": "export const a = 1;\nexport const b = 2;\n" });
+  const h = untraceableRepo({ "scripts/run.sh": ":\n", "afk-run/src/new.mjs": "export const a = 1;\nexport const b = 2;\n" });
   try {
     const v = scoreDiffCoverage({ root: h.dir, base: "main", head: "afk/staging", lcovPath: h.lcovPath, waiveShell: true });
     assert.equal(v.verdict, "refuse");
@@ -61,7 +61,7 @@ test("#870 the waiver covers only shell: an uncovered .mjs line on the same diff
 });
 
 test("#870 the CLI reads AFK_HUMAN_ONLY: unset or 0 waives, 1 refuses", () => {
-  const h = repoWith({ "scripts/run.sh": ":\n" });
+  const h = untraceableRepo({ "scripts/run.sh": ":\n" });
   try {
     const run = (value) => {
       const env = { ...process.env };
