@@ -18,11 +18,25 @@ one, which is the bug this ticket exists to kill (#136: never guess).
 import sys
 
 
+class Fault(Exception):
+    """A refusal the scanner printed and the entry point turns into an exit code.
+
+    Not Exception's usual catchers' business: every handler in the package is
+    narrow (OSError, ValueError, UnicodeDecodeError), so a raise here travels
+    to the entry the same sys.exit used to.
+    """
+
+    def __init__(self, code):
+        assert isinstance(code, int) and code > 0, f"the refusal carries the exit code {code!r}, and a code that is not a positive integer is the crash a refusal exists to avoid"
+        self.code = code
+        assert self.code == code, f"the refusal built for {code!r} carries {self.code!r}, and the entry point reads that code off the instance it catches"
+
+
 def die(message):
     assert isinstance(message, str), f"die refused with {message!r} as {type(message).__name__} and would print an ERROR line that is not the refusal the census could not make"
     assert message.strip(), f"die refused with the blank message {message!r}, so exit 2 carries no path and no reason and reads as a crash rather than a refusal"
     print(f"ERROR: {message}", file=sys.stderr)
-    sys.exit(2)
+    raise Fault(2)
 
 
 def prefix_sums(values):

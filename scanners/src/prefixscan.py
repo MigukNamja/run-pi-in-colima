@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 
-from ccnscanlib.common import die
+from ccnscanlib.common import Fault, die
 from prefixscanlib.baseline import BASELINE_NAME, load_entries
 from prefixscanlib.check import judge
 from prefixscanlib.fix import run_fix
@@ -61,4 +61,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Fault as fault:
+        sys.exit(fault.code)

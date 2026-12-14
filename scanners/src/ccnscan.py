@@ -101,7 +101,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 
 from ccnscanlib.baseline import BASELINE_NAME, FUNCTION_BASELINE_NAME
-from ccnscanlib.common import die
+from ccnscanlib.common import Fault, die
 from ccnscanlib.filepass import file_args_given, file_pass
 from ccnscanlib.filescan import DATA_LINES_CEILING, FILE_LINES_CEILING
 from ccnscanlib.funclen import function_baseline_path, function_pass, function_rebaseline
@@ -173,4 +173,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Fault as fault:
+        sys.exit(fault.code)
