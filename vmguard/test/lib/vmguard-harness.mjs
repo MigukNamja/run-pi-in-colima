@@ -48,11 +48,19 @@ export function startGuard(docker, logPath, extra = {}) {
 
 export function withLog(fn) {
   const dir = mkdtempSync(join(tmpdir(), "vmguard-test-"));
+  const cleanup = () => rmSync(dir, { recursive: true, force: true });
+  let result;
   try {
-    return fn(join(dir, "logs", "vmguard.jsonl"), dir);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
+    result = fn(join(dir, "logs", "vmguard.jsonl"), dir);
+  } catch (error) {
+    cleanup();
+    throw error;
   }
+  if (result && typeof result.then === "function") {
+    return result.then((value) => { cleanup(); return value; }, (error) => { cleanup(); throw error; });
+  }
+  cleanup();
+  return result;
 }
 
 export function readRecords(logPath) {
