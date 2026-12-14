@@ -7,7 +7,8 @@ import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const SCRIPT = join(ROOT, ".github", "scripts", "stranded-branch-check.mjs");
-const hoursAgo = (h) => new Date(Date.now() - h * 3600000).toISOString();
+const NOW_MS = Date.UTC(2026, 0, 15, 12, 0, 0);
+const hoursAgo = (h) => new Date(NOW_MS - h * 3600000).toISOString();
 
 function commit(dir, message, dateIso) {
   const opts = { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_DATE: dateIso, GIT_COMMITTER_DATE: dateIso } };
@@ -65,7 +66,7 @@ process.exit(2);
 
 function runScript(dir, registryPath, ghEnv, words = []) {
   const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, ...ghEnv };
-  return spawnSync(process.execPath, [SCRIPT, "--registry", registryPath, ...words], { cwd: dir, encoding: "utf8", env });
+  return spawnSync(process.execPath, [SCRIPT, "--registry", registryPath, "--now", String(NOW_MS), ...words], { cwd: dir, encoding: "utf8", env });
 }
 
 const calls = (record) => (existsSync(record) ? readFileSync(record, "utf8").trimEnd().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);

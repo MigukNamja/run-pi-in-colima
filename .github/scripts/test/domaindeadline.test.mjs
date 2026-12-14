@@ -13,16 +13,11 @@ test("#1234 the default domain deadline clears the measured host cost and stays 
   assert.equal(domainTimeoutSecs({ VERIFY_DOMAIN_TIMEOUT_SECS: "7" }), 7);
 });
 
-test("#1234 every domain verdict prints its duration", () => {
+test("#1234 every domain verdict prints its duration", (t) => {
   const out = [];
-  const real = process.stdout.write;
-  process.stdout.write = (chunk) => (out.push(String(chunk)), true);
-  try {
-    runVerdictOutcome(process.cwd(), "host", { command: "x", tap: false }, { status: 0, logPath: "", elapsedSecs: 123 });
-    runVerdictOutcome(process.cwd(), "afk-run", { command: "x", tap: false }, { status: 0, logPath: "", exceeded: { timeoutSecs: 5 }, elapsedSecs: 5 });
-  } finally {
-    process.stdout.write = real;
-  }
+  t.mock.method(process.stdout, "write", (chunk) => (out.push(String(chunk)), true));
+  runVerdictOutcome(process.cwd(), "host", { command: "x", tap: false }, { status: 0, logPath: "", elapsedSecs: 123 });
+  runVerdictOutcome(process.cwd(), "afk-run", { command: "x", tap: false }, { status: 0, logPath: "", exceeded: { timeoutSecs: 5 }, elapsedSecs: 5 });
   const text = out.join("");
   assert.match(text, /duration host — 123s\n/);
   assert.match(text, /duration afk-run — 5s\n/);

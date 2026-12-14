@@ -56,7 +56,7 @@ import { openTracker, standingTickets, syncTicket } from "./dependency-tickets.m
 const TOOL_FIELDS = 10;
 const TOOLS_LIST = "vito/cezar/lib/tools.list";
 const NPM_LOCK = "package-lock.json";
-const DEFAULTS = { dryRun: false, root: null, repo: null, gh: "gh", npm: "npm", soakHours: 24 };
+const DEFAULTS = { dryRun: false, root: null, repo: null, gh: "gh", npm: "npm", soakHours: 24, nowMs: null };
 const UNCHECKED_REASONS = { repowise: "its pin is a PyPI version and PyPI is unreachable from the sandbox by design (#1403)" };
 const UNCHECKED_FALLBACK = "a custom row whose pin lives outside the manifest, so no read here can judge it";
 
@@ -66,6 +66,7 @@ const FLAGS = {
   "--root": (opts, argv, i) => { opts.root = argv[++i] || null; return i; },
   "--gh": (opts, argv, i) => { opts.gh = argv[++i] || "gh"; return i; },
   "--npm": (opts, argv, i) => { opts.npm = argv[++i] || "npm"; return i; },
+  "--now": (opts, argv, i) => { opts.nowMs = Number(argv[++i]); return i; },
   "--soak-hours": (opts, argv, i) => {
     opts.soakHours = Number(argv[++i]);
     if (!Number.isFinite(opts.soakHours) || opts.soakHours < 0) return false;
@@ -85,6 +86,8 @@ export function parseArgs(argv) {
     if (typeof next === "number") i = next;
   }
   assert(Number.isFinite(opts.soakHours), `parseArgs returns the soak window ${JSON.stringify(opts.soakHours)} and judgeAll scales it into milliseconds; a window that is not a finite number would hold every stale row forever`);
+  if (opts.nowMs !== null && (!Number.isFinite(opts.nowMs) || opts.nowMs <= 0)) return null;
+  opts.nowMs ??= Date.now();
   return opts;
 }
 
@@ -276,7 +279,7 @@ function main() {
   assert(Number.isFinite(opts.soakHours), `main hands the run a soak window of ${JSON.stringify(opts.soakHours)} hours, and a stale row inside it is reported and kept rather than filed`);
   const resolved = opts.repo ?? spawnSync(opts.gh, ["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"], { cwd: root, encoding: "utf8" }).stdout?.trim();
   if (!resolved) { console.error("dependency-check: no repository — pass --repo OWNER/REPO"); process.exit(2); }
-  try { process.exit(checkDependencies({ root, opts: { ...opts, repo: resolved } })); } catch (e) { console.error(`dependency-check: the manifest could not be read — ${e.message}`); process.exit(1); }
+  try { process.exit(checkDependencies({ root, opts: { ...opts, repo: resolved }, now: opts.nowMs })); } catch (e) { console.error(`dependency-check: the manifest could not be read — ${e.message}`); process.exit(1); }
 }
 
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1]);

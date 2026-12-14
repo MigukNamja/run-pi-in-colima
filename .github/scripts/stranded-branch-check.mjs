@@ -6,24 +6,41 @@ import { resolve } from "node:path";
 
 const MARKER = "stranded-branch-check";
 const DEAD_STATUSES = new Set(["done", "cancelled"]);
-const DEFAULTS = { dryRun: false, thresholdHours: 24, ref: "origin/main", gh: "gh", registry: ".ai/cezar/runs.json" };
+const DEFAULTS = { dryRun: false, thresholdHours: 24, ref: "origin/main", gh: "gh", registry: ".ai/cezar/runs.json", nowMs: null };
+
+const FLAGS = {
+  "--dry-run": { takesValue: false, set: (opts) => { opts.dryRun = true; } },
+  "--threshold": { takesValue: true, set: (opts, value) => { opts.thresholdHours = Number(value); } },
+  "--registry": { takesValue: true, set: (opts, value) => { opts.registry = value; } },
+  "--ref": { takesValue: true, set: (opts, value) => { opts.ref = value; } },
+  "--gh": { takesValue: true, set: (opts, value) => { opts.gh = value; } },
+  "--now": { takesValue: true, set: (opts, value) => { opts.nowMs = Number(value); } },
+};
+
+function positiveHours(value) {
+  assert(value === null || typeof value === "number", `positiveHours compares ${JSON.stringify(value)} against zero, and a value that is neither a number nor an explicit null answers a comparison by coercion rather than by rejection — a threshold typed as text would read as absent and fall back to the default without saying so`);
+  const positive = typeof value === "number" && Number.isFinite(value) && value > 0;
+  assert(positive === true || positive === false, `positiveHours settled on ${JSON.stringify(positive)}, and a truthy value that is not a boolean would let the caller branch on something it never checked`);
+  return positive;
+}
 
 function parseArgs(argv) {
   assert(Array.isArray(argv), `parseArgs reads ${typeof argv} off the command line`);
   const opts = { ...DEFAULTS };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === "--dry-run") opts.dryRun = true;
-    else if (a === "--threshold") opts.thresholdHours = Number(argv[++i]);
-    else if (a === "--registry") opts.registry = argv[++i];
-    else if (a === "--ref") opts.ref = argv[++i];
-    else if (a === "--gh") opts.gh = argv[++i];
-    else return { error: `stranded: unknown argument ${a}` };
+    const flag = FLAGS[a];
+    if (flag === undefined) return { error: `stranded: unknown argument ${a}` };
+    flag.set(opts, flag.takesValue ? argv[++i] : undefined);
   }
-  if (!Number.isFinite(opts.thresholdHours) || opts.thresholdHours <= 0) {
+  if (!positiveHours(opts.thresholdHours)) {
     return { error: "stranded: --threshold must be a positive number of hours" };
   }
   assert(typeof opts.registry === "string" && opts.registry !== "", `parseArgs read ${JSON.stringify(opts.registry)} as --registry, and the run registry is resolved against the tree root, where resolve() throws on a missing value before the scan reports anything`);
+  if (opts.nowMs !== null && !positiveHours(opts.nowMs)) {
+    return { error: `stranded: --now must be a positive epoch in milliseconds, got ${JSON.stringify(argv[argv.indexOf("--now") + 1])}` };
+  }
+  opts.nowMs ??= Date.now();
   return opts;
 }
 
@@ -172,7 +189,7 @@ function main() {
   const registryPath = resolve(root, opts.registry);
   const runs = loadRegistry(root, registryPath);
   if (runs === null) console.error(`stranded: no run registry at ${registryPath} — liveness cannot be determined; the age threshold alone decides`);
-  const now = Date.now();
+  const now = opts.nowMs;
   let found = 0;
   for (const branch of branches) {
     assert(branch !== "", `main walked an empty branch name out of for-each-ref, and every lookup under it would run against refs/heads/ with no branch in it`);
