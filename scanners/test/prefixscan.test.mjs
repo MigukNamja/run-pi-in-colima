@@ -55,7 +55,7 @@ test("an existing directory or a file named <prefix>.* is a name clash", () => {
     const r = check(root);
     assert.equal(r.status, 0);
     assert.equal(found(r)[0].clash, clash);
-    assert.match(scan(root, "--check").stdout, /name clash for prefix a in src/);
+    assert.match(scan(root, ["--check"]).stdout, /name clash for prefix a in src/);
   }
 });
 
@@ -75,7 +75,7 @@ test("excluded trees are never scanned and a derived copy follows its source", (
   assert.equal(r.status, 0);
   assert.deepEqual(found(r).map((v) => v.dir), ["afk-run/src"]);
   assert.equal(found(r)[0].followsSource.length, 6);
-  assert.match(scan(root, "--check").stdout, /\.sandcastle copy follows its source/);
+  assert.match(scan(root, ["--check"]).stdout, /\.sandcastle copy follows its source/);
 });
 
 test("a prefix living only in a human-only path is reported as permanently baselined", () => {
@@ -84,7 +84,7 @@ test("a prefix living only in a human-only path is reported as permanently basel
   const root = tree({ ...spec, ".github/scripts/human-only-paths.json": JSON.stringify({ paths }) });
   base(root, ["test/locked"]);
   assert.equal(found(check(root))[0].humanOnly, true);
-  const out = scan(root, "--check").stdout;
+  const out = scan(root, ["--check"]).stdout;
   assert.match(out, /human-only, baselined permanently/);
   assert.doesNotMatch(out, /fix:/);
 });

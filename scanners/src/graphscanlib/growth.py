@@ -37,7 +37,7 @@ def flag_growth(before, now):
 
 
 def run_growth(root, as_json=False):
-    r = gitbase.git(root, "rev-list", "-1", f"--before={WINDOW_DAYS} days ago", "HEAD")
+    r = gitbase.gitProcess(root, ["rev-list", "-1", f"--before={WINDOW_DAYS} days ago", "HEAD"])
     rev = r.stdout.strip()
     if r.returncode != 0 or not rev:
         return 2, [f"INFRA ERROR: no commit older than {WINDOW_DAYS} days in this checkout — fetch full history"]

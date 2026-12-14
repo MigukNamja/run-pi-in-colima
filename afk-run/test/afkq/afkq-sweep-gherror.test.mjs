@@ -11,10 +11,10 @@ const UNLANDED_TIP = "a".repeat(40);
 
 function repo() {
   const root = mkdtempSync(join(tmpdir(), "sweepgherr-"));
-  const g = (...a) => execFileSync("git", ["-C", root, ...a], { stdio: "pipe" }).toString().trim();
-  g("init", "-q", "-b", "main");
-  g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x");
-  return { root, tip: g("rev-parse", "HEAD") };
+  const g = (argv) => execFileSync("git", ["-C", root, ...argv], { stdio: "pipe" }).toString().trim();
+  g(["init", "-q", "-b", "main"]);
+  g(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"]);
+  return { root, tip: g(["rev-parse", "HEAD"]) };
 }
 
 function bugFor(tip, failures) {

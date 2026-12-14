@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process";
 
 const SCAN = resolve(import.meta.dirname, "..", "..", "src", "ccnscan.py");
 
-function git(cwd, ...argv) {
+function git(cwd, argv) {
   const r = spawnSync("git", argv, { cwd, encoding: "utf8" });
   assert.equal(r.status, 0, `git ${argv.join(" ")}: ${r.stderr}`);
   return r.stdout;
@@ -20,10 +20,10 @@ function git(cwd, ...argv) {
 
 function repo() {
   const dir = mkdtempSync(join(tmpdir(), "ccnscan-soft-"));
-  git(dir, "init", "-q", "-b", "main");
-  git(dir, "config", "user.email", "t@example.com");
-  git(dir, "config", "user.name", "t");
-  git(dir, "config", "commit.gpgsign", "false");
+  git(dir, ["init", "-q", "-b", "main"]);
+  git(dir, ["config", "user.email", "t@example.com"]);
+  git(dir, ["config", "user.name", "t"]);
+  git(dir, ["config", "commit.gpgsign", "false"]);
   return dir;
 }
 
@@ -33,26 +33,26 @@ const put = (dir, rel, text) => {
 };
 const lines = (n, prefix = "const v") => Array.from({ length: n }, (_, i) => `${prefix}${i} = ${i};`).join("\n") + "\n";
 const commit = (dir, msg) => {
-  git(dir, "add", "-A");
-  git(dir, "commit", "-q", "-m", msg);
+  git(dir, ["add", "-A"]);
+  git(dir, ["commit", "-q", "-m", msg]);
 };
 const fn = (n) => `function big() {\n${Array.from({ length: n - 2 }, (_, i) => `  void ${i};`).join("\n")}\n}\n`;
 
-function scan(dir, ...extra) {
+function scan(dir, extra = []) {
   const env = { ...process.env };
   delete env.VERIFY_BASE;
-  const r = spawnSync("python3", [SCAN, dir, "--soft", ...extra], { encoding: "utf8", env: { ...env, ...(extra.env ?? {}) } });
+  const r = spawnSync("python3", [SCAN, dir, "--soft", ...extra], { encoding: "utf8", env });
   return { status: r.status, out: r.stdout, err: r.stderr };
 }
 
-function withBranch(setup, change, ...extra) {
+function withBranch(setup, change, extra = []) {
   const dir = repo();
   try {
     setup(dir);
     commit(dir, "base");
-    git(dir, "checkout", "-q", "-b", "work");
+    git(dir, ["checkout", "-q", "-b", "work"]);
     change(dir);
-    return scan(dir, "--base", "main", ...extra);
+    return scan(dir, ["--base", "main", ...extra]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -86,9 +86,9 @@ test("a pure rename warns nothing; a split file does", () => {
   const r = withBranch(
     (d) => { base(d); put(d, "big.mjs", lines(250)); put(d, "src.mjs", lines(420)); },
     (d) => {
-      git(d, "mv", "big.mjs", "moved.mjs");
+      git(d, ["mv", "big.mjs", "moved.mjs"]);
       mkdirSync(join(d, "pre"));
-      git(d, "mv", "moved.mjs", "pre/moved.mjs");
+      git(d, ["mv", "moved.mjs", "pre/moved.mjs"]);
       put(d, "src.mjs", lines(210));
       put(d, "split.mjs", lines(210, "const w"));
       commit(d, "split");
@@ -121,7 +121,7 @@ test("no resolvable base prints the skipped line and exits 0", () => {
   try {
     put(dir, "a.mjs", lines(201));
     commit(dir, "only");
-    git(dir, "branch", "-m", "trunk");
+    git(dir, ["branch", "-m", "trunk"]);
     const r = scan(dir);
     assert.equal(r.status, 0);
     assert.equal(r.out.trim(), "soft limit: skipped (no base ref)");
@@ -135,7 +135,7 @@ test("$VERIFY_BASE with no origin remote yields real warnings", () => {
   try {
     base(dir);
     commit(dir, "base");
-    git(dir, "checkout", "-q", "-b", "work");
+    git(dir, ["checkout", "-q", "-b", "work"]);
     put(dir, "a.mjs", lines(201));
     commit(dir, "new");
     const r = spawnSync("python3", [SCAN, dir, "--soft"], { encoding: "utf8", env: { ...process.env, VERIFY_BASE: "main" } });
@@ -166,7 +166,7 @@ test("--soft exits 0 beside --fail, and a separate hard scan still exits non-zer
   try {
     base(dir);
     commit(dir, "base");
-    git(dir, "checkout", "-q", "-b", "work");
+    git(dir, ["checkout", "-q", "-b", "work"]);
     put(dir, "huge.mjs", lines(301));
     commit(dir, "new");
     const soft = spawnSync("python3", [SCAN, dir, "--soft", "--base", "main", "--fail", "--files"], { encoding: "utf8" });
@@ -180,7 +180,7 @@ test("--soft exits 0 beside --fail, and a separate hard scan still exits non-zer
 });
 
 test("--json carries the count and the warnings", () => {
-  const r = withBranch(base, (d) => { put(d, "a.mjs", lines(201)); commit(d, "new"); }, "--json");
+  const r = withBranch(base, (d) => { put(d, "a.mjs", lines(201)); commit(d, "new"); }, ["--json"]);
   const data = JSON.parse(r.out);
   assert.equal(data.count, 1);
   assert.equal(data.warnings[0].path, "a.mjs");

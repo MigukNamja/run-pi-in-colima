@@ -9,9 +9,9 @@ export const SCANNER = join(REPO, "scanners", "src", "graphscan.py");
 
 const GIT_ENV = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
 
-export function git(cwd, ...args) {
-  const r = spawnSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, ...GIT_ENV } });
-  if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
+export function gitTrimmed(cwd, argv) {
+  const r = spawnSync("git", argv, { cwd, encoding: "utf8", env: { ...process.env, ...GIT_ENV } });
+  if (r.status !== 0) throw new Error(`git ${argv.join(" ")}: ${r.stderr}`);
   return r.stdout.trim();
 }
 
@@ -37,19 +37,19 @@ export function writeTree(dir, files) {
 
 export function makeRepo(files) {
   const dir = mkdtempSync(join(tmpdir(), "echelon-"));
-  git(dir, "init", "-q", "-b", "main");
+  gitTrimmed(dir, ["init", "-q", "-b", "main"]);
   writeTree(dir, files);
-  git(dir, "add", "-A");
-  git(dir, "commit", "-qm", "base");
-  git(dir, "checkout", "-qb", "work");
+  gitTrimmed(dir, ["add", "-A"]);
+  gitTrimmed(dir, ["commit", "-qm", "base"]);
+  gitTrimmed(dir, ["checkout", "-qb", "work"]);
   return dir;
 }
 
 export function commitOn(dir, files, remove = []) {
-  for (const p of remove) git(dir, "rm", "-q", p);
+  for (const p of remove) gitTrimmed(dir, ["rm", "-q", p]);
   writeTree(dir, files);
-  git(dir, "add", "-A");
-  git(dir, "commit", "-q", "--allow-empty", "-m", "head");
+  gitTrimmed(dir, ["add", "-A"]);
+  gitTrimmed(dir, ["commit", "-q", "--allow-empty", "-m", "head"]);
 }
 
 export function copyChecker(dir) {

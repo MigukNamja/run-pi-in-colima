@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 
 const SCAN = resolve(import.meta.dirname, "..", "..", "src", "ccnscan.py");
 
-function git(cwd, ...argv) {
+function git(cwd, argv) {
   const r = spawnSync("git", argv, { cwd, encoding: "utf8" });
   assert.equal(r.status, 0, `git ${argv.join(" ")}: ${r.stderr}`);
 }
@@ -22,18 +22,18 @@ const fn = (n) => `function big() {\n${Array.from({ length: n - 2 }, (_, i) => `
 function run(files, message, uncommitted = false) {
   const dir = mkdtempSync(join(tmpdir(), "ccnscan-ack-"));
   try {
-    git(dir, "init", "-q", "-b", "main");
-    git(dir, "config", "user.email", "t@example.com");
-    git(dir, "config", "user.name", "t");
-    git(dir, "config", "commit.gpgsign", "false");
+    git(dir, ["init", "-q", "-b", "main"]);
+    git(dir, ["config", "user.email", "t@example.com"]);
+    git(dir, ["config", "user.name", "t"]);
+    git(dir, ["config", "commit.gpgsign", "false"]);
     put(dir, "keep.txt", "x\n");
-    git(dir, "add", "-A");
-    git(dir, "commit", "-q", "-m", "base");
-    git(dir, "checkout", "-q", "-b", "work");
+    git(dir, ["add", "-A"]);
+    git(dir, ["commit", "-q", "-m", "base"]);
+    git(dir, ["checkout", "-q", "-b", "work"]);
     for (const [rel, text] of Object.entries(files)) put(dir, rel, text);
     if (!uncommitted) {
-      git(dir, "add", "-A");
-      git(dir, "commit", "-q", "-m", message);
+      git(dir, ["add", "-A"]);
+      git(dir, ["commit", "-q", "-m", message]);
     }
     const env = { ...process.env };
     delete env.VERIFY_BASE;

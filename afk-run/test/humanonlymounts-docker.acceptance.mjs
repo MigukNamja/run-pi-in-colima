@@ -48,14 +48,14 @@ function dockerReady() {
 function fixtureRepo(root) {
   mkdirSync(root, { recursive: true });
   const dir = mkdtempSync(join(root, "698-acceptance-"));
-  const git = (...args) => {
-    const r = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
-    assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
+  const git = (argv) => {
+    const r = spawnSync("git", ["-C", dir, ...argv], { encoding: "utf8" });
+    assert.equal(r.status, 0, `git ${argv.join(" ")} failed: ${r.stderr}`);
     return r.stdout.trim();
   };
-  git("init", "-q", "-b", "main");
-  git("config", "user.email", "t@t");
-  git("config", "user.name", "t");
+  git(["init", "-q", "-b", "main"]);
+  git(["config", "user.email", "t@t"]);
+  git(["config", "user.name", "t"]);
   writeFileSync(join(dir, "README.md"), "fixture\n");
   const content = { "bin/lib/slice/tpl/Dockerfile.tpl": "#!/bin/sh\n", "bin/lib/image/imagebuildlib/build.sh": "#!/bin/sh\n", "scratch.txt": "scratch\n" };
   for (const [path, bytes] of Object.entries(content)) {
@@ -79,8 +79,8 @@ function fixtureRepo(root) {
       2,
     )}\n`,
   );
-  git("add", "-A", "-f");
-  git("commit", "-q", "-m", "fixture");
+  git(["add", "-A", "-f"]);
+  git(["commit", "-q", "-m", "fixture"]);
   return { dir, content, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 

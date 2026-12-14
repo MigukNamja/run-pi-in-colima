@@ -32,14 +32,14 @@ function chainFixture(repoDir) {
 
 function fixtureRepo({ declared, files = [], dirs = [] }) {
   const dir = mkdtempSync(join(tmpdir(), "humanonly-"));
-  const git = (...args) => {
-    const r = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
-    assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
+  const git = (argv) => {
+    const r = spawnSync("git", ["-C", dir, ...argv], { encoding: "utf8" });
+    assert.equal(r.status, 0, `git ${argv.join(" ")} failed: ${r.stderr}`);
     return r.stdout.trim();
   };
-  git("init", "-q", "-b", "main");
-  git("config", "user.email", "t@t");
-  git("config", "user.name", "t");
+  git(["init", "-q", "-b", "main"]);
+  git(["config", "user.email", "t@t"]);
+  git(["config", "user.name", "t"]);
   writeFileSync(join(dir, "base.txt"), "base\n");
   writeFileSync(join(dir, "package-lock.json"), "{}\n");
   for (const d of dirs) mkdirSync(join(dir, d), { recursive: true });
@@ -50,8 +50,8 @@ function fixtureRepo({ declared, files = [], dirs = [] }) {
   const setPath = join(dir, SET_REL);
   mkdirSync(dirname(setPath), { recursive: true });
   writeFileSync(setPath, `${JSON.stringify({ note: "fixture", paths: declared.map((path) => ({ path, reason: "fixture" })) }, null, 2)}\n`);
-  git("add", "-A", "-f");
-  git("commit", "-q", "-m", "fixture");
+  git(["add", "-A", "-f"]);
+  git(["commit", "-q", "-m", "fixture"]);
   return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 

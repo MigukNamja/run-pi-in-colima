@@ -54,7 +54,7 @@ test("fixture path resolution, JSON path strings and source lines are rewritten"
 
 test("a reference it cannot resolve prints an UPDATE line and the tree fails until it is resolved", () => {
   const root = committed(grouped({ "src/dyn.mjs": 'const n = "afkq-f1";\nawait import("./" + n + ".mjs");\nexport const via = "./afkq-f1.mjs".length;\nconsole.log(via);\n' }));
-  const r = fix(root, "src", "--json");
+  const r = fix(root, "src", ["--json"]);
   const doc = JSON.parse(r.stdout);
   assert.deepEqual(doc.update.map((u) => [u.file, u.line]), [["src/dyn.mjs", 3]]);
   assert.match(doc.update[0].text, /afkq-f1\.mjs/);
@@ -101,5 +101,5 @@ test("prefixes are reported in sorted order and --json is the same data", () => 
   const lines = fix(root, "src").stdout.split("\n").filter((l) => l.startsWith("moved"));
   assert.deepEqual(lines, ["moved 5 files with prefix alpha to directory alpha", "moved 5 files with prefix zeta to directory zeta"]);
   const json = committed({ ...files("src", "zeta", 5), ...files("src", "alpha", 5) });
-  assert.deepEqual(JSON.parse(fix(json, "src", "--json").stdout).moved.map((m) => m.prefix), ["alpha", "zeta"]);
+  assert.deepEqual(JSON.parse(fix(json, "src", ["--json"]).stdout).moved.map((m) => m.prefix), ["alpha", "zeta"]);
 });

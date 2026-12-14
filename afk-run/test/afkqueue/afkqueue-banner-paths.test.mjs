@@ -11,7 +11,7 @@ import { fixture, fakeGh, runQ } from "./afkqueue-helpers.mjs";
 
 const SRC = resolve(import.meta.dirname, "..", "..", "src");
 const AWK = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afklog.awk");
-const awk = (input, ...flags) => spawnSync("awk", [...flags, "-f", AWK], { input, encoding: "utf8" }).stdout;
+const awk = (input, flags = []) => spawnSync("awk", [...flags, "-f", AWK], { input, encoding: "utf8" }).stdout;
 const issueLines = (text) => text.split("\n").filter((l) => /^[▶✓✔⏸✘◌] ISSUE #/.test(l));
 
 function unpaired(lines) {
