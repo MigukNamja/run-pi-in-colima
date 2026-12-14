@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { spawnSync, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { EXIT, LAYERS, STATE, worst, layerUrls, key, modelFindings, progress, countAnswers, outcome, agreement, reportBody, ruleCatalogue, chunkRules, mergeRuns } from "./zanitymodel.mjs";
 
 const TITLE = "[zanity] nightly model-layer report";
@@ -102,7 +102,8 @@ export function runZanity(env, { cwd, args, store, budget }) {
   });
   let findings = null;
   try {
-    findings = JSON.parse(r.stdout || "[]");
+    const parsed = JSON.parse(r.stdout || "[]");
+    findings = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.findings) ? parsed.findings : null);
   } catch {
     findings = null;
   }
@@ -223,7 +224,7 @@ export function publish(repo, body, { dryRun }) {
 
 export function buildRecord({ cwd, opts, env }) {
   assert(Array.isArray(opts.scope) && opts.scope.length > 0, `buildRecord measures ${typeof opts.scope}, and a run over no paths would report a clean tree it never looked at`);
-  const storeDir = join(cwd, opts.storeDir);
+  const storeDir = resolve(cwd, opts.storeDir);
   const ctx = { cwd, scope: opts.scope, budget: opts.budget, storeDir, ruleChunk: opts.ruleChunk };
   const treeSha = git(cwd, "rev-parse", "HEAD");
   const version = spawnSync(bin(env), ["--version"], { cwd, encoding: "utf8" }).stdout.trim();
@@ -282,11 +283,12 @@ function main(argv, env) {
   if (opts.help) return process.stdout.write(`${USAGE}\n`) ?? EXIT.ok;
   if (opts.error) return process.stderr.write(`zanity-model-check: ${opts.error}\n\n${USAGE}\n`) ?? EXIT.usage;
   const cwd = git(process.cwd(), "rev-parse", "--show-toplevel");
-  mkdirSync(join(cwd, opts.storeDir), { recursive: true });
+  const storeDir = resolve(cwd, opts.storeDir);
+  mkdirSync(storeDir, { recursive: true });
   const record = buildRecord({ cwd, opts, env });
   const body = reportBody(record);
   if (opts.report) writeFileSync(join(cwd, opts.report), body);
-  appendFileSync(join(cwd, opts.storeDir, "history.jsonl"), `${JSON.stringify(record)}\n`);
+  appendFileSync(join(storeDir, "history.jsonl"), `${JSON.stringify(record)}\n`);
   process.stdout.write(`${body}\n`);
   if (!opts.tracker) return exitCodeFor(record);
   const code = worst([exitCodeFor(record), reportToTracker(cwd, opts, body)]);
