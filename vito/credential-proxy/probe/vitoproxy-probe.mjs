@@ -75,9 +75,9 @@ export async function runProbe({ docker = cliDocker, image, logDir, work }) {
   const runId = `probe${Date.now()}`;
   const upNet = `vito-probe-up-${runId}`;
   const upstream = `vito-probe-upstream-${runId}`;
-  const grants = parseGrants([{ name: "CANARY_TOKEN", value: CANARY, hosts: [UPSTREAM_HOST], header: "authorization", scheme: "Bearer" }]);
   docker(["network", "create", upNet]);
   try {
+    const grants = parseGrants([{ name: "CANARY_TOKEN", value: CANARY, hosts: [UPSTREAM_HOST], header: "authorization", scheme: "Bearer" }]);
     await withProxyCa({ docker, runId, image, command: PROXY_COMMAND, logDir, grants }, async (h) => {
       docker(["network", "connect", upNet, names(runId).container]);
       startUpstream({ docker, ca: h.ca, image, upNet, work, container: upstream });

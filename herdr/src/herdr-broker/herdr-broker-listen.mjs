@@ -54,30 +54,30 @@ function rebind(ctx) {
   assert(ctx.server instanceof net.Server, `rebind redials through the net server ${typeof ctx.server}, and startListener builds it with net.createServer before the first listen`);
   assert(Number.isInteger(ctx.boundPort), `rebind redials port ${ctx.boundPort}, and it only ever redials the port the first bind recorded`);
   return new Promise((res) => {
-    const ok = () => {
-      assert(ctx.server.listening === true, `ok resolves the rebind while net reports listening=${ctx.server.listening}, and the promise may claim success only on a socket that is actually bound`);
-      assert(ctx.listening === true, `ok marks the tier up as ctx.listening=${ctx.listening}, and the ladder's isListening reads this flag between ticks`);
-      cleanup();
-      res(true);
-    };
-    const fail = (e) => {
-      assert(typeof res === "function", `fail answers the listen error through ${typeof res}, and rebind resolves false so the ladder keeps the fallback tier`);
-      assert(typeof e.code === "string" || e.code === undefined, `fail answers the bind failure code ${JSON.stringify(e.code)}, and a listen error carries the errno string net sets`);
-      cleanup();
-      res(false);
-    };
-    const cleanup = () => {
-      assert(typeof ctx.server.removeListener === "function", `cleanup detaches the one-shot pair through ${typeof ctx.server.removeListener}, and both handlers are removed before the promise settles`);
+    function detach() {
+      assert(typeof ctx.server.removeListener === "function", `detach removes the one-shot pair through ${typeof ctx.server.removeListener}, and both handlers are removed before the promise settles`);
       ctx.server.removeListener("listening", ok);
       ctx.server.removeListener("error", fail);
-      assert(ctx.server.listenerCount("listening") >= 1, `cleanup detached the rebind pair and ${ctx.server.listenerCount("listening")} listening listeners remain, and startListener's permanent handler must survive or the broker goes silent after a rebind`);
-    };
+      assert(ctx.server.listenerCount("listening") >= 1, `detach removed the rebind pair and ${ctx.server.listenerCount("listening")} listening listeners remain, and startListener's permanent handler must survive or the broker goes silent after a rebind`);
+    }
+    function ok() {
+      assert(ctx.server.listening === true, `ok resolves the rebind while net reports listening=${ctx.server.listening}, and the promise may claim success only on a socket that is actually bound`);
+      assert(ctx.listening === true, `ok marks the tier up as ctx.listening=${ctx.listening}, and the ladder's isListening reads this flag between ticks`);
+      detach();
+      res(true);
+    }
+    function fail(e) {
+      assert(typeof res === "function", `fail answers the listen error through ${typeof res}, and rebind resolves false so the ladder keeps the fallback tier`);
+      assert(typeof e.code === "string" || e.code === undefined, `fail answers the bind failure code ${JSON.stringify(e.code)}, and a listen error carries the errno string net sets`);
+      detach();
+      res(false);
+    }
     ctx.server.once("listening", ok);
     ctx.server.once("error", fail);
     try {
       ctx.server.listen(ctx.boundPort, "127.0.0.1");
     } catch {
-      cleanup();
+      detach();
       res(false);
     }
   });

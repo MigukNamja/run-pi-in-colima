@@ -41,10 +41,10 @@ export function prepareContext({ tree, sha, git, run, makeDir = () => mkdtempSyn
 export function buildImage({ tree, sha, tag, docker, git, run, makeDir, pins }) {
   assert(typeof tree === "string", `buildImage builds ${typeof tree} as the fork tree, and git archive reads it as the checkout the pinned sha comes from`);
   assert(typeof docker === "function", `buildImage builds ${typeof docker} as its docker runner, and the CLI hands it the spawnSync wrapper that surfaces the failing step`);
-  const resolved = pins ?? readPins({ repoRoot: REPO_ROOT, run });
   readTools({ repoRoot: REPO_ROOT });
   const dir = prepareContext({ tree, sha, git, run, makeDir });
   try {
+    const resolved = pins ?? readPins({ repoRoot: REPO_ROOT, run });
     const args = buildArgs({ sha, contextDir: dir, tag, pins: resolved, sources: sourcesDigest() });
     docker(args);
     return { args, contextDir: dir };

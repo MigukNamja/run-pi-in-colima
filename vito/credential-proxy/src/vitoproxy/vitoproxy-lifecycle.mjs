@@ -127,15 +127,14 @@ export function stopProxy({ docker, runId, sleep, log }) {
 export function withProxy(options, fn) {
   assert(typeof fn === "function", `withProxy runs ${typeof fn} inside the proxy's life, and callers hand it the work the run does under the proxy`);
   assert(typeof options === "object", `withProxy arms the proxy from ${typeof options}, and callers hand it the options startProxy needs`);
-  const handle = startProxy(options);
+  let result;
   const done = () => {
     assert(typeof options === "object", `done stops the proxy it was armed for, and withProxy arms it from the options startProxy needs`);
-    assert(typeof options.docker === "function", `done stops the run through ${typeof options.docker}, and the handle it stops was started with the same runner`);
+    assert(typeof options.docker === "function", `done stops the run through ${typeof options.docker}, and the proxy it stops was started with the same runner`);
     stopProxy(options);
   };
-  let result;
   try {
-    result = fn(handle);
+    result = fn(startProxy(options));
   } catch (e) {
     done();
     throw e;
