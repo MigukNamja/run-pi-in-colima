@@ -85,20 +85,28 @@ afkdoctor_cache_read() {
 }
 
 afkdoctor_cache_write() {
-  local tmp
+  local tmp rc=0
   mkdir -p "$LOGDIR" 2>/dev/null || return 0
   tmp="$CACHE.tmp.$$"
   {
     printf 'state=OK\n'
     printf 'ts=%s\n' "$(afkdoctor_now)"
     printf 'line=%s\n' "$1"
-  } > "$tmp" 2>/dev/null || { rm -f "$tmp" 2>/dev/null || true; return 0; }
-  mv -f "$tmp" "$CACHE" 2>/dev/null || rm -f "$tmp" 2>/dev/null || true
+  } > "$tmp" 2>/dev/null || rc=$?
+  if [[ $rc -ne 0 ]]; then
+    rm -f "$tmp"
+    printf 'afk-doctor: the OK cache could not be written (rc %s) — the next check re-runs the probe\n' "$rc" >&2
+    return 0
+  fi
+  if ! mv -f "$tmp" "$CACHE" 2>/dev/null; then
+    rm -f "$tmp"
+    printf 'afk-doctor: the OK cache could not be moved into place — the next check re-runs the probe\n' >&2
+  fi
   return 0
 }
 
 afkdoctor_cache_remove() {
-  rm -f "$CACHE" 2>/dev/null || true
+  rm -f "$CACHE" 2>/dev/null
   return 0
 }
 

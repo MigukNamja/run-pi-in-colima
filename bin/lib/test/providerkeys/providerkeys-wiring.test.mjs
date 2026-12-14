@@ -41,7 +41,7 @@ test("both launcher renders take no key-name argument (#357: the store derives t
   assert.match(lib, /env_store_provider_key_names "\$PROXY_STORE_DIR\/providers\.json"/, "launcherlib.sh derives the sweep names from the store (#357)");
 });
 
-const pkRefusal = (fixtureJson, ...scope) => {
+const pkRefusal = (fixtureJson, scope = []) => {
   const dir = mkdtempSync(join(tmpdir(), "pkrefusal-"));
   try {
     const f = join(dir, "models.json");
@@ -108,7 +108,7 @@ test("#125: the catch-all kinds render through the default arm, naming the class
   assert.match(refusal, /unknown violation 'provider_name'/, "the default arm names the kind");
   const mid = pkRefusal({ greenpt: { apiKey: "${GREENPT_API_KEY}", models: [{ id: "bad id" }] } });
   assert.match(mid.refusal, /unknown violation 'model_id'/, "model_id renders through the default arm");
-  const absent = pkRefusal(GREENPT_TENSORX, "ghost");
+  const absent = pkRefusal(GREENPT_TENSORX, ["ghost"]);
   assert.match(absent.refusal, /unknown violation 'absent_provider'/, "absent_provider renders through the default arm");
 });
 

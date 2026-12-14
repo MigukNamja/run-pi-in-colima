@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { CACHE_REL, seedCache, cacheBody, logLines, moduleHarness } from "./gitleakspin-helpers.mjs";
+import { CACHE_REL, FIXED_EPOCH, seedCache, cacheBody, logLines, moduleHarness } from "./gitleakspin-helpers.mjs";
 import { CURL_STUB, GH_STUB } from "./gitleakspin-stubs.mjs";
 
 test("#498 silent-on-failure: offline, HTTP-failure, throttle-body and toolless all leave rc 0, no output, and an attempt-only cache", () => {
@@ -55,7 +55,7 @@ test("#498 TTL window: a successful refresh makes exactly one call, and the wind
 });
 
 test("#498 GITLEAKS_PIN_TTL_SECONDS is honored: 0 forces a re-probe, garbage falls back to the 24h default", () => {
-  const h = moduleHarness({ stubs: [["curl", CURL_STUB]] });
+  const h = moduleHarness({ stubs: [["curl", CURL_STUB]], now: FIXED_EPOCH });
   try {
     h.run("gitleakspin_refresh");
 
@@ -67,7 +67,7 @@ test("#498 GITLEAKS_PIN_TTL_SECONDS is honored: 0 forces a re-probe, garbage fal
     assert.equal(r4.status, 0, "a garbage TTL must not crash or kill the caller");
     assert.equal(logLines(h.glLog, "releases/latest").length, 2, "garbage TTL falls back to the 24h default — the fresh window blocks the probe");
 
-    seedCache(h.dir, String(Math.floor(Date.now() / 1000) - 90000), "v8.30.1");
+    seedCache(h.dir, String(FIXED_EPOCH - 90000), "v8.30.1");
     const r5 = h.run("GITLEAKS_PIN_TTL_SECONDS=not-a-number gitleakspin_refresh");
     assert.equal(r5.status, 0, r5.stderr);
     assert.equal(logLines(h.glLog, "releases/latest").length, 3, "with the window expired, the garbage TTL probes under the 24h default");

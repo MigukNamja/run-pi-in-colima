@@ -118,14 +118,24 @@ function vmguardTick(S) {
   return everyCapped;
 }
 
-function vmguardSchedule(S, delay) {
-  assert(Number.isFinite(delay), `the next tick is armed with a finite delay, got ${delay}`);
-  assert(typeof S.stopped === "boolean", `arming reads the stopped flag, got ${typeof S.stopped}`);
-  if (S.stopped) return;
-  S.timer = S.setTimer(() => {
+function vmguardWait(S, delay) {
+  assert(typeof S.setTimer === "function", `the wait arms its timer through the guard's setTimer seam, got ${typeof S.setTimer} — pass setTimeoutFn, or leave it unset for the real setTimeout`);
+  assert(Number.isFinite(delay) && delay >= 0, `the wait arms with a finite non-negative delay, got ${delay} — the sample interval and retry delay are counts of milliseconds`);
+  return new Promise((done) => {
+    S.timer = S.setTimer(done, delay);
+  });
+}
+
+async function vmguardRunLoop(S) {
+  assert(typeof S === "object" && S !== null, `the loop reads the guard state object, got ${S === null ? "null" : typeof S} — startVmGuard builds it and calls the loop itself`);
+  assert(typeof S.stopped === "boolean", `the loop runs until the stopped flag flips, got ${typeof S.stopped} — the flag is a boolean the guard's stop sets`);
+  let delay = 0;
+  while (!S.stopped) {
+    await vmguardWait(S, delay);
     S.timer = undefined;
-    vmguardSchedule(S, vmguardTick(S) ? S.intervalMs : S.retryMs);
-  }, delay);
+    if (S.stopped) return;
+    delay = vmguardTick(S) ? S.intervalMs : S.retryMs;
+  }
 }
 
 function vmguardStop(S) {
@@ -174,7 +184,7 @@ export function startVmGuard(options = {}) {
   assert(Number.isFinite(S.intervalMs), `the guard waits a finite sample interval, got ${S.intervalMs} — pass intervalMs in milliseconds`);
   assert(Number.isFinite(S.retryMs), `the guard waits a finite retry delay, got ${S.retryMs} — pass retryMs in milliseconds`);
 
-  if (options.autoStart ?? true) vmguardSchedule(S, 0);
+  if (options.autoStart ?? true) void vmguardRunLoop(S);
 
   return {
     stop: () => vmguardStop(S),

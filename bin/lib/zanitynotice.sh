@@ -44,7 +44,7 @@ zanitynotice_cache_file() {
 
 zanitynotice_read_field() {
   local v
-  v="$(sed -n "s/^$1=//p" "$2" 2>/dev/null | tail -n 1)" || true
+  v="$(sed -n "s/^$1=//p" "$2" 2>/dev/null | tail -n 1)"
   printf '%s' "$v"
   return 0
 }
@@ -130,7 +130,9 @@ zanitynotice_refresh() {
   prev="$(zanitynotice_read_field latest "$cache")"
   zanitynotice_write_cache "$cache" "$now" "$prev" || return 0
   latest="$(zanitynotice_fetch_tag)" || return 0
-  zanitynotice_write_cache "$cache" "$now" "$latest" || true
+  if ! zanitynotice_write_cache "$cache" "$now" "$latest"; then
+    printf 'zanity: the release cache at %s did not take the fetched tag — the next run re-fetches\n' "$cache" >&2
+  fi
   return 0
 }
 
@@ -148,7 +150,8 @@ zanitynotice() {
 }
 
 zanitynotice_report() {
-  ZANITY_PIN_ALLOW_FETCH=1 zanitynotice_refresh || true
-  zanitynotice || true
+  ZANITY_PIN_ALLOW_FETCH=1 zanitynotice_refresh \
+    || printf 'zanity: the release check did not complete — no update notice for this run\n' >&2
+  zanitynotice || printf 'zanity: the update notice could not be produced — the run continues\n' >&2
   return 0
 }

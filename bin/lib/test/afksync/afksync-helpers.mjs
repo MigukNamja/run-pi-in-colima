@@ -5,16 +5,16 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { cpTree } from "../../../../harness/lib/cptree.mjs";
 
-export const repoPath = (...parts) => resolve(import.meta.dirname, "..", "..", "..", "..", ...parts);
-export const LIB = repoPath("bin", "lib", "afksync.sh");
-export const AWKLOG = repoPath("bin", "lib", "afklog.awk");
-export const REPORT = repoPath("bin", "lib", "afkreport.sh");
-export const AFKLOGROTATE = repoPath("bin", "lib", "afklogrotate.sh");
-export const RUNLOG = repoPath("bin", "lib", "afkrunlog.sh");
-export const TPL = repoPath("bin", "lib", "slice", "tpl", "afk.sh.tpl");
-export const MANIFEST = repoPath("bin", "lib", "slice", "shipmanifest.sh");
-export const AFK_SHIPGATE = repoPath("bin", "lib", "slice", "afkslicelib", "shipgate.sh");
-export const COMMITTED_LAUNCHER = repoPath("bin", "afk.sh");
+export const repoPath = (parts) => resolve(import.meta.dirname, "..", "..", "..", "..", ...parts);
+export const LIB = repoPath(["bin", "lib", "afksync.sh"]);
+export const AWKLOG = repoPath(["bin", "lib", "afklog.awk"]);
+export const REPORT = repoPath(["bin", "lib", "afkreport.sh"]);
+export const AFKLOGROTATE = repoPath(["bin", "lib", "afklogrotate.sh"]);
+export const RUNLOG = repoPath(["bin", "lib", "afkrunlog.sh"]);
+export const TPL = repoPath(["bin", "lib", "slice", "tpl", "afk.sh.tpl"]);
+export const MANIFEST = repoPath(["bin", "lib", "slice", "shipmanifest.sh"]);
+export const AFK_SHIPGATE = repoPath(["bin", "lib", "slice", "afkslicelib", "shipgate.sh"]);
+export const COMMITTED_LAUNCHER = repoPath(["bin", "afk.sh"]);
 
 export const INCIDENT_WALL = [
   "Worktree removed (no uncommitted changes)",
@@ -62,8 +62,8 @@ function seedHarnessDir(dir, midMerge) {
   copyFileSync(LIB, join(dir, "bin", "lib", "afksync.sh"));
   copyFileSync(AWKLOG, join(dir, "bin", "lib", "afklog.awk"));
   copyFileSync(REPORT, join(dir, "bin", "lib", "afkreport.sh"));
-  cpTree(repoPath("bin", "lib", "afkreportlib"), join(dir, "bin", "lib", "afkreportlib"), { recursive: true });
-  copyFileSync(repoPath("bin", "lib", "boundedrun.sh"), join(dir, "bin", "lib", "boundedrun.sh"));
+  cpTree(repoPath(["bin", "lib", "afkreportlib"]), join(dir, "bin", "lib", "afkreportlib"), { recursive: true });
+  copyFileSync(repoPath(["bin", "lib", "boundedrun.sh"]), join(dir, "bin", "lib", "boundedrun.sh"));
   copyFileSync(AFKLOGROTATE, join(dir, "bin", "lib", "afklogrotate.sh"));
   copyFileSync(RUNLOG, join(dir, "bin", "lib", "afkrunlog.sh"));
   execSync("git init -q -b main && git -c user.email=t@t -c user.name=t commit --allow-empty -q -m init", { cwd: dir, stdio: "ignore" });

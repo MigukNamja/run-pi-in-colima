@@ -3,9 +3,13 @@ modelsup_now() {
 }
 
 modelsup_sleep() {
+  local waitrc=0
   $MODESUP_SLEEP_CMD "$1" &
   MODESUP_SLEEP_PID=$!
-  wait "$MODESUP_SLEEP_PID" 2>/dev/null || true
+  wait "$MODESUP_SLEEP_PID" 2>/dev/null || waitrc=$?
+  if kill -0 "$MODESUP_SLEEP_PID" 2>/dev/null; then
+    printf 'modelsup: the %ss sleep is still running after its wait (rc %s)\n' "$1" "$waitrc" >&2
+  fi
   MODESUP_SLEEP_PID=""
 }
 

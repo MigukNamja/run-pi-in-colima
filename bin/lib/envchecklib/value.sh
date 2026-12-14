@@ -15,7 +15,7 @@ normalize_env_value() {
 
 env_secret_problem() {
   local raw norm
-  raw="$(grep -E "^$2=" "$1" 2>/dev/null | tail -n 1 | cut -d= -f2- || true)"
+  raw="$(sed -n "s/^$2=//p" "$1" 2>/dev/null | tail -n 1)"
   norm="$(normalize_env_value "$raw")"
   if [[ -z "$norm" ]]; then
     printf 'missing'
@@ -52,7 +52,7 @@ env_forward_empty_names() {
   local envf="$1" name val
   while IFS= read -r name; do
     [[ -n "$name" ]] || continue
-    val="$(env_declared_value "$envf" "$name")" || true
+    val="$(env_declared_value "$envf" "$name")" || val=""
     if [[ -z "$val" ]]; then printf '%s\n' "$name"; fi
   done < <(env_declared_names "$envf")
 }
