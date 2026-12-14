@@ -183,7 +183,7 @@ test("startMain refuses a nonexistent repo path before any docker or lock work, 
 
 test("an existing repo without a readable or GitHub origin starts and logs one notice; a GitHub origin logs none", async () => {
   const cases = [
-    [() => { throw new Error("no such remote 'origin'"); }, /no GitHub origin.*cannot read origin.*no such remote/],
+    [() => { throw Object.assign(new Error("no such remote 'origin'"), { status: 2 }); }, /no GitHub origin.*cannot read origin.*no such remote/],
     [() => "/srv/local.git\n", /no GitHub origin.*not a GitHub URL/],
   ];
   for (const [remote, expect] of cases) {

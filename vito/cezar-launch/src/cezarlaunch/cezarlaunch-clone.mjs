@@ -53,7 +53,11 @@ function makeBundle({ repo, git, bundlePath }) {
     if (wip) git(["update-ref", "-d", WIP_REF], { cwd: repo });
   }
   let branch = "";
-  try { branch = git(["symbolic-ref", "--short", "HEAD"], { cwd: repo }).trim(); } catch {}
+  try {
+    branch = git(["symbolic-ref", "--short", "HEAD"], { cwd: repo }).trim();
+  } catch (err) {
+    if (!Number.isInteger(err?.status)) throw err;
+  }
   const out = { carriedWip: Boolean(wip), branch, origin: hostOrigin({ repo, git }) };
   assert(typeof out.branch === "string", `makeBundle reports the seed's branch as ${JSON.stringify(out.branch)}, and seedArgs exports that string into the container's clone script`);
   return out;
@@ -62,7 +66,11 @@ function makeBundle({ repo, git, bundlePath }) {
 function hostOrigin({ repo, git }) {
   assert(typeof repo === "string", `hostOrigin reads the origin of ${typeof repo}, and makeBundle asks about the resolved repo path`);
   let url = "";
-  try { url = git(["remote", "get-url", "origin"], { cwd: repo }).trim(); } catch {}
+  try {
+    url = git(["remote", "get-url", "origin"], { cwd: repo }).trim();
+  } catch (err) {
+    if (!Number.isInteger(err?.status)) throw err;
+  }
   const origin = url.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^@/]*@/i, "$1");
   assert(origin.length <= url.length, `hostOrigin turned ${JSON.stringify(url)} into ${JSON.stringify(origin)}, and dropping credentials can only shorten the origin it returns`);
   return origin;

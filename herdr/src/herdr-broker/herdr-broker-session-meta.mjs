@@ -127,7 +127,8 @@ function sessionPoll(ctx) {
       ctx.log(`RESUME session observed: ${newest} (host ${ctx.sessionsDir})`);
     }
     void reportSessionMeta(ctx, "session-poll");
-  } catch {
+  } catch (err) {
+    ctx.log(`RESUME session poll failed: ${err?.message ?? String(err)} — the next poll reads the session directory again`);
   }
 }
 
