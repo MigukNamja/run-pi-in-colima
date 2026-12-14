@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { cleanEnv, gateFixture } from "../gatefixture.mjs";
 import { withRepo, push } from "../../.github/scripts/test/pushgate/pushgate-fixtures.mjs";
+import { pushList } from "../../.github/scripts/test/steplist.mjs";
 
 const VAR = "PREPUSH_SUITE_JUDGED_TREE";
 const SHIP = join(import.meta.dirname, "../../vito/cezar/lib/ship.sh");
@@ -22,7 +23,7 @@ test("a push whose judged tree is the pushed tree skips the suite, says so and s
     const r = push(repo, "", { [VAR]: tree });
     assert.equal(r.status, 0, r.out);
     assert.match(r.out, new RegExp(`pre-push: suite skipped — covcapture judged tree ${tree}`));
-    assert.match(r.out, /gating origin\/main\.\.HEAD \(1 commit\(s\)\) — comments secrets assertions padding docscope zanityledger agentsbudget ccn filelength zanity depgraph complexity soft/);
+    assert.ok(r.out.includes(`gating origin/main..HEAD (1 commit(s)) — ${pushList(["suite"])}`));
     assert.match(r.out, /PASS comments/);
     assert.match(r.out, /PASS complexity/);
     assert.doesNotMatch(r.out, /PASS suite/);
