@@ -17,7 +17,8 @@ import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 const rel = (...p) => resolve(ROOT, ...p);
 const read = (p) => readFileSync(p, "utf8");
 const BLOCK = [
-  "source bin/lib/zanitynotice.sh 2>/dev/null || true",
+  "source bin/lib/zanitynotice.sh 2>/dev/null \\",
+  "  || warn \"bin/lib/zanitynotice.sh could not be sourced — this launch runs without the zanity notice.\"",
   "if command -v zanitynotice >/dev/null 2>&1; then",
   "  zanitynotice",
   "  ( ZANITY_PIN_ALLOW_FETCH=1 zanitynotice_refresh ) </dev/null >/dev/null 2>&1 &",

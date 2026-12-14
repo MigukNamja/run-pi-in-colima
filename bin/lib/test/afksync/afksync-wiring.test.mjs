@@ -96,7 +96,7 @@ test("launcher wiring: the mid-merge bit is computed live and a non-sync failure
 
 test("launcher wiring: the reconciliation note is wired best-effort, ordered after the base pin and before the start line", () => {
   const { tpl } = launcherSrc();
-  assert.match(tpl, /_recnote="\$\(afkreport_reconcile "\$AFKREPORT_HOSTBRANCH" "\$AFKLOG"\)" \|\| true/, "the reconciliation note is wired, best-effort (#262)");
+  assert.match(tpl, /if ! _recnote="\$\(afkreport_reconcile "\$AFKREPORT_HOSTBRANCH" "\$AFKLOG"\)"; then\n  warn "afkreport_reconcile failed/, "the reconciliation note is wired best-effort and names what the run loses when it fails (#262, #2090)");
   assert.ok(tpl.indexOf("afkreport_reconcile") > tpl.indexOf("afkreport_pin_base"), "the reconciliation runs after the base pin (#262)");
   assert.ok(tpl.indexOf("afkreport_reconcile") < tpl.indexOf("AFK run starting"), "the note precedes the start line — it is about the prior run (#262)");
 });

@@ -83,6 +83,7 @@ test("#320 the watcher traps TERM to a clean exit and the teardown kill is kill 
   const src = readFileSync(MODULE, "utf8");
   const watcherAt = src.indexOf("afkrunlog_follower_launch() {\n  trap 'exit 0' TERM\n");
   assert.ok(watcherAt > 0, "the watcher entry point must open with trap 'exit 0' TERM as its first command (converts the teardown kill into a normal exit — no job notice owed on any bash)");
-  const teardownAt = src.indexOf("  if kill -0 \"$watch_pid\" 2>/dev/null; then\n    kill \"$watch_pid\" 2>/dev/null || true\n  fi");
-  assert.ok(teardownAt > watcherAt, "the teardown kill must fire only while kill -0 still accepts the watcher PID (the watcher usually self-exits once the tail is killed)");
+  const helperAt = src.indexOf("afkrunlog_stop_watch() {\n  local watchrc=0\n  if kill -0 \"$watch_pid\" 2>/dev/null; then\n    if ! kill \"$watch_pid\" 2>/dev/null; then\n");
+  assert.ok(helperAt > watcherAt, "the teardown helper must sit after the watcher entry point: the teardown kill fires only while kill -0 still accepts the watcher PID (the watcher usually self-exits once the tail is killed)");
+  assert.match(src, /afkrunlog_stop_follower\(\) \{[\s\S]*\n  afkrunlog_stop_watch\n\}/, "the follower teardown reaches the guarded kill through afkrunlog_stop_watch");
 });
