@@ -10,10 +10,7 @@ export function attachAuth(ctx) {
   ctx.rejectAndClose = (client, reqId, code, message) => {
     ctx.rejectWith(client, reqId, code, message);
     const t = setTimeout(() => {
-      try {
-        client.destroy();
-      } catch {
-      }
+      client.destroy();
     }, 250);
     t.unref?.();
     client.once("close", () => clearTimeout(t));
