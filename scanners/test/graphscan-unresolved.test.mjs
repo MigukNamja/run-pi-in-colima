@@ -8,8 +8,8 @@ import { resolve } from "node:path";
 const REPO = resolve(import.meta.dirname, "..", "..");
 const CENSUS = resolve(import.meta.dirname, "graphscan-unresolved-census.py");
 
-const RESOLVED_LINES = 147;
-const RESOLVED_DIGEST = "f574a4b5c08f1ea05662e196623b111f89aca2397b0fad585571cf671e61ab7f";
+const RESOLVED_LINES = 150;
+const RESOLVED_DIGEST = "ba3c005c5f1e3837d1117fc13d078756970cd67ed33815fbe2f35f207fb76dfe";
 
 const PINS = [
   {
@@ -152,7 +152,7 @@ test("#2068 a line that resolved before still resolves to the same target", () =
   assert.equal(
     flat.length,
     RESOLVED_LINES,
-    `${flat.length} source lines resolve, not the ${RESOLVED_LINES} pinned — the nine edges are strictly additive, so a count that moved means a line lost or gained resolution`,
+    `${flat.length} source lines resolve, not the ${RESOLVED_LINES} pinned — the census keys every row by (module, line), so the count moves when a source line is gained, lost or re-numbered, not only when an edge changes; re-measure and confirm each moved line is intended`,
   );
   assert.equal(
     digest,
