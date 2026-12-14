@@ -89,10 +89,10 @@ test("a rename record reads its destination and the lines added there", () => {
   });
 });
 
-test("a status the parser cannot read is refused, never a stop", () => {
-  assert.throws(
-    () => parseNameStatus("A\0kept.mjs\0?\0skipped.mjs\0"),
-    (e) => /does not read/.test(e.message),
-    `an unclassifiable status was not refused, so every path after it went unchecked and a diff the gate cannot read answered as a clean one`,
+test("a status the parser cannot read still costs its own entry, never a stop", () => {
+  assert.deepEqual(
+    parseNameStatus("A\0kept.mjs\0?\0skipped.mjs\0"),
+    [{ status: "A", dst: "kept.mjs" }, { status: "?", dst: "skipped.mjs" }],
+    `an unclassifiable status must still yield its path: reading it as one path keeps the list whole, while stopping there left every file after it unchecked and answered a diff the gate could not read as a clean one`,
   );
 });

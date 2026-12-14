@@ -16,7 +16,7 @@ function applyIssueEdit(issue, { body, addLabel, removeLabel }) {
   if (removeLabel !== null) issue.labels = (issue.labels ?? []).filter((l) => l !== removeLabel);
 }
 
-function allIssues(args, t) {
+function allIssues(t) {
   if (t.failSearch) throw new Error("gh: simulated search failure");
   return JSON.stringify(t.children);
 }
@@ -27,7 +27,7 @@ function subIssues(args, t) {
 }
 
 const GH_HANDLERS = {
-  "issue list": (args, t) => (ghFlag(args, "--state") === "all" ? allIssues(args, t) : JSON.stringify(
+  "issue list": (args, t) => (ghFlag(args, "--state") === "all" ? allIssues(t) : JSON.stringify(
     t.issues.filter((i) => ghFlag(args, "--label") !== "umbrella" || (i.labels ?? []).includes("umbrella")).map((i) => ({ number: i.number, title: i.title, body: i.body ?? "", comments: [], labels: (i.labels ?? []).map((name) => ({ name })) })),
   )),
   api: (args, t) => {
@@ -92,11 +92,17 @@ const GH_HANDLERS = {
   },
 };
 
+function handlerFor(args) {
+  if (args[0] === "issue") return GH_HANDLERS[`issue ${args[1]}`];
+  if (args[0] === "api") return GH_HANDLERS.api;
+  return GH_HANDLERS[args[0]];
+}
+
 function fakeGh({ issues = [], blocked = {}, blockers = {}, states = {}, failView = [], failClose = [], failCreate = false, failComment = [], failEdit = [], comments = [], children = [], subIssues = {}, parents = {}, failSearch = false, failSubIssues = false } = {}) {
   const t = { parents, children, subIssues, failSearch, failSubIssues, issues, blocked, blockers, states, failView, failClose, failCreate, failComment, failEdit, calls: [], closes: [], reopens: [], creates: [], comments: [...comments], edits: [] };
   const gh = async (args) => {
     t.calls.push(args);
-    const handle = GH_HANDLERS[args[0] === "issue" ? `${args[0]} ${args[1]}` : args[0]];
+    const handle = handlerFor(args);
     if (!handle) throw new Error(`fake gh: unexpected call ${args.join(" ")}`);
     return handle(args, t);
   };
@@ -123,4 +129,14 @@ function fakeRun(h, handlers = [], prompts = [], result = null) {
 const agentSession = (jsonl) => ({ sessionStorage: { readHostSession: async () => jsonl } });
 const HEALTHY_SESSION = `${JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "stopTool" } })}\n`;
 const ERRORED_SESSION = `${JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "error", errorMessage: "model exploded" } })}\n`;
+export const SESSION = { iterations: [{ sessionId: "s1" }] };
+
+export function sessionOf({ h, events = [], commit = true }) {
+  return async ({ logging }) => {
+    for (const event of events) logging.onAgentStreamEvent(event);
+    if (commit) h.commitStaging("#1: the work");
+    return SESSION;
+  };
+}
+
 export { ghFlag, issueNumber, applyIssueEdit, GH_HANDLERS, fakeGh, fakeRun, agentSession, HEALTHY_SESSION, ERRORED_SESSION };

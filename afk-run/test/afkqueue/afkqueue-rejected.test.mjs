@@ -1,7 +1,7 @@
 /**
  * a rejected or errored session over empty staging: the retry, the no-progress breaker, the cleanup-path refusal and the quiet sweep end
  */
-import { test } from "node:test";
+import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { GOLDEN_PIN, pinRegex } from "../../../harness/lib/humanonlypins.mjs";
 import { readFileSync, readdirSync } from "node:fs";
@@ -29,31 +29,41 @@ test("#483 #715 three tickets in a row that exhaust their attempts trip the no-p
   }
 });
 
-test("#561 a rejected run whose cleanup boundary the gate refuses files the merge-blocked bug with the gate's kind, the rejection kept as the trigger", async () => {
-  const h = fixture();
-  try {
-    const gh = fakeGh({ issues: [{ number: 260, title: "the work" }] });
+describe("#561 a rejected run whose cleanup boundary the gate refuses files the merge-blocked bug with the gate's kind, the rejection kept as the trigger", () => {
+  let h, gh, ran;
+  before(async () => {
+    h = fixture();
+    gh = fakeGh({ issues: [{ number: 260, title: "the work" }] });
     const run = async () => {
       h.commitStagingAt(GOLDEN_PIN, "#260: the work");
       throw new Error("Agent idle for 600 seconds — no output received");
     };
-    const { r, out, err } = await runQ(h, { humanOnlyEnv: "1", gh, run });
-    assert.equal(r.exitCode, 1, "a rejected run whose cleanup refused still ends the invocation non-zero");
-    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
-    assert.match(err, /AFK run rejected: Agent idle for 600 seconds/);
-    assert.match(err, new RegExp(`this session's own commits touch the refused path\\(s\\): ${pinRegex(GOLDEN_PIN).source} — evidence, not blame`), "the fixture proves the refused path is the session's own commit");
-    assert.match(out, /stop: sync refused \(capability\) — this session's commits cannot land/, "#699: its own doing stops through the refusal budget");
-    assert.match(out, /stranded 1 · bug #400 filed/, "the exit hook files the merge-blocked bug — never a silent strand");
+    const outcome = await runQ(h, { humanOnlyEnv: "1", gh, run });
+    ran = outcome;
+  });
+  after(() => h?.cleanup());
+
+  it("ends the invocation non-zero through the refusal budget", () => {
+    assert.equal(ran.r.exitCode, 1, "a rejected run whose cleanup refused still ends the invocation non-zero");
+    assert.deepEqual(ran.r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
+    assert.match(ran.err, /AFK run rejected: Agent idle for 600 seconds/);
+    assert.match(ran.err, new RegExp(`this session's own commits touch the refused path\\(s\\): ${pinRegex(GOLDEN_PIN).source} — evidence, not blame`), "the fixture proves the refused path is the session's own commit");
+    assert.match(ran.out, /stop: sync refused \(capability\) — this session's commits cannot land/, "#699: its own doing stops through the refusal budget");
+    assert.notEqual(h.rev(BRANCH), null, "the commits stay on staging for the next invocation");
+  });
+
+  it("files exactly one merge-blocked bug naming the gate and the human's label", () => {
+    assert.match(ran.out, /stranded 1 · bug #400 filed/, "the exit hook files the merge-blocked bug — never a silent strand");
     assert.equal(gh.creates.length, 1, "exactly one merge-blocked bug");
     assert.match(gh.creates[0].title, /AFK cannot merge afk\/staging to main — capability/, "the title names the gate, not unknown");
     assert.ok(gh.creates[0].labels.includes("ready-for-human"), "an image-pin refusal is the human's edit, never a session's");
+  });
+
+  it("classifies with the gate's kind and keeps the rejection as the trigger", () => {
     assert.match(gh.creates[0].body, /classified reason: capability/);
     assert.doesNotMatch(gh.creates[0].body, /classified reason: unknown/, "the gate kind replaces the unknown classification");
     assert.match(gh.creates[0].body, /trigger: run rejected: Agent idle for 600 seconds/, "the rejection stays readable as the trigger");
-    assert.notEqual(h.rev(BRANCH), null, "the commits stay on staging for the next invocation");
-  } finally {
-    h.cleanup();
-  }
+  });
 });
 
 test("#483 an errored final turn over an empty staging branch fails through the cleanup path, never a refusal", async () => {

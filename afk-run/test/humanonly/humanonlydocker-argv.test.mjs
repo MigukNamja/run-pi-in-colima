@@ -58,11 +58,11 @@ test("no mutation goes through git, and each matcher names its own path and reas
 
 test("the real refusal text classifies as a blocked ticket, and an unrelated error does not", async (t) => {
   const repo = mkdtempSync(join(tmpdir(), "698-classify-"));
-  const write = (rel, bytes) => {
-    mkdirSync(dirname(join(repo, rel)), { recursive: true });
-    writeFileSync(join(repo, rel), bytes);
-  };
   try {
+    const write = (rel, bytes) => {
+      mkdirSync(dirname(join(repo, rel)), { recursive: true });
+      writeFileSync(join(repo, rel), bytes);
+    };
     for (const rel of ["bin/lib/slice/tpl/tui.sh.tpl", "bin/lib/slice/tpl/Dockerfile.tpl", "bin/lib/image/imagebuildlib/build.sh", "scratch.txt"]) write(rel, "#!/bin/sh\n");
     write(
       ".github/scripts/human-only-paths.json",

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { PANE, sleep, talk, startBroker, hello, report, awaitUpstream } from "./herdrbroker-fixture.mjs";
+import { PANE, sleep, talk, startBroker, hello, report, awaitUpstream, CLIENT_SEQ } from "./herdrbroker-fixture.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
@@ -20,9 +20,9 @@ test("tier controls: pause drops the restore leg's authority — after resume th
     });
     writeFileSync(join(dir, "sandbox-id"), "abcdef123456\n");
     writeFileSync(join(sessionsDir, "first.jsonl"), "{}\n");
-    const metaFrames = () => upstream.seen.filter((f) => f.method === "pane.report_agent_session");
     try {
-      await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: Date.now() * 1000 })], { expect: 2 });
+      const metaFrames = () => upstream.seen.filter((f) => f.method === "pane.report_agent_session");
+      await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: CLIENT_SEQ })], { expect: 2 });
       await awaitUpstream(upstream, 2);
       assert.equal(metaFrames().length, 1, "the accepted state report installed authority → metadata forwarded");
       broker.pause();
@@ -32,7 +32,7 @@ test("tier controls: pause drops the restore leg's authority — after resume th
       broker.resume();
       await sleep(120);
       assert.equal(metaFrames().length, 1, "resume alone must not re-report metadata — re-gated on pane authority");
-      await talk(broker.port, [hello(broker.token), report({ id: "a2", state: "idle", seq: Date.now() * 1000 })], { expect: 2 });
+      await talk(broker.port, [hello(broker.token), report({ id: "a2", state: "idle", seq: CLIENT_SEQ })], { expect: 2 });
       await awaitUpstream(upstream, 4);
       assert.ok(metaFrames().length >= 2, "the next accepted state report re-arms the restore leg");
       assert.match(metaFrames()[metaFrames().length - 1].params.agent_session_path, /second\.jsonl$/, "the re-report maps the newest observed session");
@@ -62,9 +62,9 @@ test("restore leg: an accepted release clears the paneHeld latch — no metadata
     });
     writeFileSync(join(dir, "sandbox-id"), "abcdef123456\n");
     writeFileSync(join(sessionsDir, "first.jsonl"), "{}\n");
-    const metaFrames = () => upstream.seen.filter((f) => f.method === "pane.report_agent_session");
     try {
-      await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: Date.now() * 1000 })], { expect: 2 });
+      const metaFrames = () => upstream.seen.filter((f) => f.method === "pane.report_agent_session");
+      await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: CLIENT_SEQ })], { expect: 2 });
       await awaitUpstream(upstream, 2);
       assert.equal(metaFrames().length, 1, "the accepted state report installed authority → metadata forwarded");
 
@@ -80,7 +80,7 @@ test("restore leg: an accepted release clears the paneHeld latch — no metadata
       assert.equal(metaFrames().length, 1, "no metadata after the release — the latch cleared, the restore leg is gated off");
       assert.match(logLines.join("\n"), /pane RELEASED upstream/, "the unlatch is loud");
 
-      await talk(broker.port, [hello(broker.token), report({ id: "a2", state: "idle", seq: Date.now() * 1000 })], { expect: 2 });
+      await talk(broker.port, [hello(broker.token), report({ id: "a2", state: "idle", seq: CLIENT_SEQ })], { expect: 2 });
       await awaitUpstream(upstream, 5);
       assert.ok(metaFrames().length >= 2, "the next accepted state report re-arms the restore leg");
       assert.match(metaFrames()[metaFrames().length - 1].params.agent_session_path, /second\.jsonl$/, "the re-report maps the newest session");

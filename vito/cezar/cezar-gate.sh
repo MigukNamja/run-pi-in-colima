@@ -62,7 +62,7 @@ gate_cleanup() {
   LOAD_STEP=""
   gate_failure_record "$rc"
   [ -z "${V8DIR:-}" ] || rm -rf "$V8DIR"
-  [ "${GATE_OWNS_TMP:-0}" = 1 ] && [ -z "${CEZAR_GATE_TMP:-}" ] && [ -n "${CEZAR_GATE_TMP_RESOLVED:-}" ] && rm -rf "$CEZAR_GATE_TMP_RESOLVED"
+  [ "${BASH_SUBSHELL:-0}" -eq 0 ] && [ "${GATE_OWNS_TMP:-0}" = 1 ] && [ -z "${CEZAR_GATE_TMP:-}" ] && [ -n "${CEZAR_GATE_TMP_RESOLVED:-}" ] && rm -rf "$CEZAR_GATE_TMP_RESOLVED"
   return 0
 }
 
@@ -80,12 +80,14 @@ run_step() {
 
 scoped_baseline() {
   local step out
+  arm_marker
   require_gate_tmp
   : > tmp/step-baseline.txt
   for step in $(verify_steps); do
     case "$step" in suite|deps) continue ;; esac
     if out="$(run_step "$step" "$(git rev-parse HEAD)" 2>&1)"; then continue; fi
     abort_on_env_step "$step" "$out"
+    abort_on_unattributable_step "$step" "$out"
     echo "$step" >> tmp/step-baseline.txt
   done
   printf '%s\n' "steps already failing at the fork point: $(tr '\n' ' ' < tmp/step-baseline.txt)"

@@ -7,16 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { dispose, fixture, harness, noticesOf, probeStub, read, run, startStub, stateOf } from "./helpers.mjs";
-
-const withFixture = async (fn) => {
-  const dir = fixture();
-  try {
-    return await fn(dir, harness(dir));
-  } finally {
-    dispose(dir);
-  }
-};
+import { dispose, fixture, harness, noticesOf, probeStub, read, run, startStub, stateOf, withFixture } from "./helpers.mjs";
 
 test("a healthy service is adopted: monitor only, the start command never runs", async () => {
   await withFixture(async (dir, h) => {

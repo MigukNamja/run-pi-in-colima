@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { sleep, talk, startBroker, hello, report, awaitUpstream } from "./herdrbroker-fixture.mjs";
+import { sleep, talk, startBroker, hello, report, awaitUpstream, CLIENT_SEQ } from "./herdrbroker-fixture.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
@@ -14,11 +14,11 @@ test("tier controls: pause holds allowed frames (hello still authenticates — t
     try {
       broker.pause();
       broker.pause();
-      const r1 = await talk(broker.port, [hello(broker.token), report({ id: "p1", state: "working", seq: Date.now() * 1000 })], { timeoutMs: 600 });
+      const r1 = await talk(broker.port, [hello(broker.token), report({ id: "p1", state: "working", seq: CLIENT_SEQ })], { timeoutMs: 600 });
       assert.equal(upstream.seen.length, 0, "held frames must not reach herdr.sock (the fallback tier is the single writer, §5.3)");
       assert.equal(r1.lines.length, 1, "only the hello ack is relayed — the held frame waits");
       assert.ok(logLines.some((l) => l.includes("HELD pane.report_agent")), "the hold is loud in the log");
-      await talk(broker.port, [hello(broker.token), report({ id: "p2", state: "blocked", seq: Date.now() * 1000 })], { timeoutMs: 600 });
+      await talk(broker.port, [hello(broker.token), report({ id: "p2", state: "blocked", seq: CLIENT_SEQ })], { timeoutMs: 600 });
       assert.equal(upstream.seen.length, 0);
       broker.resume();
       broker.resume();
@@ -46,9 +46,9 @@ test("#303: a displaced held frame is refused explicitly (superseded) — the di
     const { broker, upstream, logLines, cleanup } = await startBroker(mod);
     try {
       broker.pause();
-      const pa = talk(broker.port, [hello(broker.token), report({ id: "p1", state: "working", seq: Date.now() * 1000 })], { timeoutMs: 800, expect: 2 });
+      const pa = talk(broker.port, [hello(broker.token), report({ id: "p1", state: "working", seq: CLIENT_SEQ })], { timeoutMs: 800, expect: 2 });
       await sleep(150);
-      const pb = talk(broker.port, [hello(broker.token), report({ id: "p2", state: "blocked", seq: Date.now() * 1000 })], { timeoutMs: 2500, expect: 2 });
+      const pb = talk(broker.port, [hello(broker.token), report({ id: "p2", state: "blocked", seq: CLIENT_SEQ })], { timeoutMs: 2500, expect: 2 });
       const ra = await pa;
       assert.equal(ra.lines.length, 2, "the displaced client gets the hello ack plus exactly one refusal frame");
       const refusal = JSON.parse(ra.lines[1]);
@@ -81,7 +81,7 @@ test("#303: pausing with a held frame outstanding refuses that client (paused) �
     const { broker, upstream, logLines, cleanup } = await startBroker(mod);
     try {
       broker.pause();
-      const ph = talk(broker.port, [hello(broker.token), report({ id: "h1", state: "working", seq: Date.now() * 1000 })], { timeoutMs: 800, expect: 2 });
+      const ph = talk(broker.port, [hello(broker.token), report({ id: "h1", state: "working", seq: CLIENT_SEQ })], { timeoutMs: 800, expect: 2 });
       await sleep(150);
       assert.equal(upstream.seen.length, 0, "the frame is held, not forwarded");
       broker.pause();

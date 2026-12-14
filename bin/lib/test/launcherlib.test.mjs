@@ -21,6 +21,16 @@ const stubDocker = (dir) => {
   return { ...process.env, PATH: `${d}:${process.env.PATH}` };
 };
 
+const parseProbe = (spec, format, args) => {
+  const r = bashProbe(
+    `source bin/lib/launcherlib.sh
+launcher_parse_args ${JSON.stringify(spec)} ${args}
+${format}`,
+  );
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout.trim();
+};
+
 const copyModules = (dir) => {
   const libdir = join(dir, "bin", "lib");
   mkdirSync(join(libdir, "image"), { recursive: true });
@@ -39,15 +49,7 @@ test("launcher_die: exit 1, ERROR-prefixed line on stderr", () => {
 });
 
 test("launcher_parse_args: flags, values, sep and fallthrough across the two launcher specs", () => {
-  const probe = (spec, args) => {
-    const r = bashProbe(
-      `source bin/lib/launcherlib.sh
-launcher_parse_args ${JSON.stringify(spec)} ${args}
-printf 'R=%s A=%s G=%s ARGS=<%s>\\n' "$REBUILD" "$ATTACH" "$NAME_GIVEN" "${"$"}{ARGS[*]}"`,
-    );
-    assert.equal(r.status, 0, r.stderr);
-    return r.stdout.trim();
-  };
+  const probe = (spec, args) => parseProbe(spec, `printf 'R=%s A=%s G=%s ARGS=<%s>\\n' "$REBUILD" "$ATTACH" "$NAME_GIVEN" "${"$"}{ARGS[*]}"`, args);
   assert.equal(probe("attach sep", "--rebuild --attach --name work -c"), "R=1 A=1 G=1 ARGS=<-c>");
   assert.equal(probe("attach sep", "--name=orch --rebuild"), "R=1 A=0 G=1 ARGS=<>");
   assert.equal(probe("attach sep", "-c --attach -- -a"), "R=0 A=1 G=0 ARGS=<-c -a>");
@@ -62,15 +64,7 @@ printf 'R=%s A=%s G=%s ARGS=<%s>\\n' "$REBUILD" "$ATTACH" "$NAME_GIVEN" "${"$"}{
 });
 
 test("launcher_parse_args: --name swallows its next token as the value, the flag form is inert (#1332: the value never reaches the container)", () => {
-  const probe = (spec, args) => {
-    const r = bashProbe(
-      `source bin/lib/launcherlib.sh
-launcher_parse_args ${JSON.stringify(spec)} ${args}
-printf 'G=%s ARGS=<%s>\\n' "$NAME_GIVEN" "${"$"}{ARGS[*]}"`,
-    );
-    assert.equal(r.status, 0, r.stderr);
-    return r.stdout.trim();
-  };
+  const probe = (spec, args) => parseProbe(spec, `printf 'G=%s ARGS=<%s>\\n' "$NAME_GIVEN" "${"$"}{ARGS[*]}"`, args);
   assert.equal(probe("attach sep", "--name work -c"), "G=1 ARGS=<-c>");
   assert.equal(probe("attach sep", "--name work"), "G=1 ARGS=<>");
   assert.equal(probe("attach sep", "--name -c --attach"), "G=1 ARGS=<>");

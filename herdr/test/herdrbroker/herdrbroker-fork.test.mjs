@@ -67,9 +67,9 @@ test("#115: a rejected dial (unauthorized) resolves as FAILED — retry runs, ma
   const dir = sockDir("herdrbroker-");
   const mod = await import(BROKER_SRC);
   const { broker, upstream, cleanup } = await startBroker(mod, {});
-  const markerPath = join(dir, "channel.marker");
-  const debugPath = join(dir, "fork.debug");
   try {
+    const markerPath = join(dir, "channel.marker");
+    const debugPath = join(dir, "fork.debug");
     const out = await driveFork(broker, { token: `${broker.token}-stale`, markerPath, debugPath });
     const dialLines = out.debug.split("\n").filter((l) => l.includes("dial "));
     assert.ok(dialLines.length >= 1, `the fork must log its dials: ${out.debug}`);
@@ -89,9 +89,9 @@ test("#115: an accepted report still resolves first-try — happy path unchanged
   const dir = sockDir("herdrbroker-");
   const mod = await import(BROKER_SRC);
   const { broker, upstream, cleanup, logLines } = await startBroker(mod, {});
-  const markerPath = join(dir, "channel.marker");
-  const debugPath = join(dir, "fork.debug");
   try {
+    const markerPath = join(dir, "channel.marker");
+    const debugPath = join(dir, "fork.debug");
     const out = await driveFork(broker, { token: broker.token, markerPath, debugPath });
     const dialLines = out.debug.split("\n").filter((l) => l.includes("dial "));
     assert.equal(dialLines.length, 1, `one strike, first-try (broker log: ${JSON.stringify(logLines)}): ${out.debug}`);

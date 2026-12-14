@@ -7,9 +7,9 @@ import { join, resolve } from "node:path";
 import { CLEAN_LIB, INSTALLER, INSTALLER_ENTRIES, MANIFEST, makeFixture, runClean } from "../../../harness/lib/cleankit.mjs";
 
 test("clean seam: clean_dockerignore removes exactly the given entries and reports the outcome", () => {
-  const LIB = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "clean.sh");
   const dir = mkdtempSync(join(tmpdir(), "clean-seam-"));
   try {
+    const LIB = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "clean.sh");
     const f = join(dir, ".dockerignore");
     writeFileSync(f, [...INSTALLER_ENTRIES, "dist/"].join("\n") + "\n");
     const r = spawnSync(
@@ -34,9 +34,9 @@ test("clean seam: clean_dockerignore removes exactly the given entries and repor
 });
 
 test("clean seam: clean_npm_scripts removes only afk/sandcastle from package.json", () => {
-  const LIB = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "clean.sh");
   const dir = mkdtempSync(join(tmpdir(), "clean-seam-"));
   try {
+    const LIB = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "clean.sh");
     const f = join(dir, "package.json");
     writeFileSync(
       f,
@@ -56,9 +56,9 @@ test("clean seam: clean_npm_scripts removes only afk/sandcastle from package.jso
 });
 
 test("#151: clean_npm_scripts prints EMPTY output when nothing matched — the header contract, byte-exact", () => {
-  const LIB = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "clean.sh");
   const dir = mkdtempSync(join(tmpdir(), "clean-seam-"));
   try {
+    const LIB = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "clean.sh");
     const absent = spawnSync("bash", ["-c", 'source "$LIB" && clean_npm_scripts "$1"', "x", join(dir, "nope.json")], {
       encoding: "utf8",
       env: { ...process.env, LIB },

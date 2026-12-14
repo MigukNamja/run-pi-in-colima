@@ -69,34 +69,68 @@ test("bootstrap CLI: --rederive re-derives over an existing store", () => {
   }
 });
 
-test("bootstrap CLI: refusals — missing key, unexpected stdin name, live store, proxy shape, clobber", () => {
+const TWO_PROVIDERS = { providers: { greenpt: { ...FIXTURE_MODELS.providers.greenpt }, tensorx: { ...FIXTURE_MODELS.providers.tensorx } } };
+
+test("bootstrap CLI: a stdin that omits a derived key refuses and names the key", () => {
   const dir = tempDir("pl-bootstrap-ref-");
   const storeDir = tempDir("pl-bootstrap-ref-store-");
   try {
-    const modelsPath = writeModels(dir, { providers: { greenpt: { ...FIXTURE_MODELS.providers.greenpt }, tensorx: { ...FIXTURE_MODELS.providers.tensorx } } });
-    let r = runBootstrap(["--models", modelsPath, "--store-dir", storeDir], "GREENPT_API_KEY=sk-greenpt\n");
+    const modelsPath = writeModels(dir, TWO_PROVIDERS);
+    const r = runBootstrap(["--models", modelsPath, "--store-dir", storeDir], "GREENPT_API_KEY=sk-greenpt\n");
     assert.equal(r.status, 1);
     assert.ok(r.stderr.includes("TENSORX_API_KEY"), "the missing key is named");
     assert.ok(r.stderr.includes("fd 0"), "the supply channel is named");
-    r = runBootstrap(["--models", modelsPath, "--store-dir", storeDir], "GREENPT_API_KEY=sk-greenpt\nTENSORX_API_KEY=sk-tensorx\nGH_TOKEN=not-a-provider-key\n");
+    assert.ok(!existsSync(join(storeDir, "providers.json")), "no store is written on refusal");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
+test("bootstrap CLI: a stdin name the derivation does not require refuses and points at forwards.env", () => {
+  const dir = tempDir("pl-bootstrap-ref-");
+  const storeDir = tempDir("pl-bootstrap-ref-store-");
+  try {
+    const modelsPath = writeModels(dir, TWO_PROVIDERS);
+    const r = runBootstrap(["--models", modelsPath, "--store-dir", storeDir], "GREENPT_API_KEY=sk-greenpt\nTENSORX_API_KEY=sk-tensorx\nGH_TOKEN=not-a-provider-key\n");
     assert.equal(r.status, 1);
     assert.ok(r.stderr.includes("does not require: GH_TOKEN"), "the unexpected stdin name is named");
     assert.ok(r.stderr.includes("forwards.env"), "forwards are routed to forwards.env");
     assert.ok(!existsSync(join(storeDir, "providers.json")), "no store is written on refusal");
-    r = runBootstrap(["--models", modelsPath, "--store-dir", storeDir], "GREENPT_API_KEY=sk-greenpt\nTENSORX_API_KEY=sk-tensorx\n");
-    assert.equal(r.status, 0, r.stderr + r.stdout);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
+test("bootstrap CLI: a live store with proxy-shaped models is the already-done refusal", () => {
+  const dir = tempDir("pl-bootstrap-ref-");
+  const storeDir = tempDir("pl-bootstrap-ref-store-");
+  try {
+    const modelsPath = writeModels(dir, TWO_PROVIDERS);
+    const first = runBootstrap(["--models", modelsPath, "--store-dir", storeDir], "GREENPT_API_KEY=sk-greenpt\nTENSORX_API_KEY=sk-tensorx\n");
+    assert.equal(first.status, 0, first.stderr + first.stdout);
     const proxyModels = JSON.parse(JSON.stringify(FIXTURE_MODELS));
     proxyModels.providers.greenpt.baseUrl = `http://${NETWORK_ALIAS}:8081/v1`;
-    const proxyPath = writeModels(dir, proxyModels);
-    r = runBootstrap(["--models", proxyPath, "--store-dir", storeDir], "");
+    const r = runBootstrap(["--models", writeModels(dir, proxyModels), "--store-dir", storeDir], "");
     assert.equal(r.status, 1);
     assert.ok(r.stderr.includes("nothing to bootstrap"), "a live store plus proxy-shaped models is the already-done state");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
+test("bootstrap CLI: --rederive needs a key for every provider and replaces the store's keys", () => {
+  const dir = tempDir("pl-bootstrap-ref-");
+  const storeDir = tempDir("pl-bootstrap-ref-store-");
+  try {
     const prePath = join(dir, "pre.json");
     writeFileSync(prePath, JSON.stringify({ providers: { greenpt: { baseUrl: "https://api.eu.greenpt.ai/v1", apiKey: "${GREENPT_API_KEY}" } } }, null, 2));
-    r = runBootstrap(["--models", prePath, "--store-dir", storeDir, "--rederive"], "");
-    assert.equal(r.status, 1);
-    assert.match(r.stderr, /needs a non-empty value for GREENPT_API_KEY/);
-    r = runBootstrap(["--models", prePath, "--store-dir", storeDir, "--rederive"], "GREENPT_API_KEY=sk-greenpt2\n");
+    const missing = runBootstrap(["--models", prePath, "--store-dir", storeDir, "--rederive"], "");
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, /needs a non-empty value for GREENPT_API_KEY/);
+    const r = runBootstrap(["--models", prePath, "--store-dir", storeDir, "--rederive"], "GREENPT_API_KEY=sk-greenpt2\n");
     assert.equal(r.status, 0, r.stderr + r.stdout);
     assert.deepEqual(loadKeys(storeDir), { GREENPT_API_KEY: "sk-greenpt2" }, "--rederive replaces the keys");
   } finally {

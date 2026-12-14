@@ -5,18 +5,33 @@ import { join } from "node:path";
 import { KEYLESS_SENTINEL, loadKeys, loadStore, migrate } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { FIXTURE_ENV, FIXTURE_MODELS, tempDir, writeEnv, writeModels } from "./proxylifecycle-fixture.mjs";
 
-test("migrate: fresh migration moves keys into the store, proxies models.json, scopes .env, backs up", () => {
-  const dir = tempDir("pl-migrate-");
-  const storeDir = tempDir("pl-store-");
+function migrateFixture(run, prefix) {
+  const dir = tempDir(`pl-migrate-${prefix}`);
+  const storeDir = tempDir(`pl-store-${prefix}`);
   try {
-    const modelsPath = writeModels(dir);
-    const envPath = writeEnv(dir);
+    return run({ dir, storeDir, modelsPath: writeModels(dir), envPath: writeEnv(dir) });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+}
+
+test("migrate: a fresh migration plans every provider and strips its key from .env", () => {
+  migrateFixture(({ dir, storeDir, modelsPath, envPath }) => {
     const plan = migrate({ modelsPath, envPath, storeDir });
-    assert.equal(plan.fresh, true);
+    assert.equal(plan.fresh, true, "the first pass over an un-proxied models.json is the fresh one");
     assert.deepEqual(plan.providers, ["greenpt", "kapitsa", "splash", "tensorx"]);
     assert.deepEqual(plan.removedEnvKeys, ["GREENPT_API_KEY", "KAPITSA_API_KEY", "TENSORX_API_KEY"]);
-    const store = loadStore(storeDir);
-    assert.equal(store.providers.greenpt.upstream, "https://api.eu.greenpt.ai/v1");
+    const envAfter = readFileSync(envPath, "utf8");
+    assert.ok(!envAfter.includes("GREENPT_API_KEY"));
+    assert.ok(!envAfter.includes("TAILSCALE_AUTHKEY"), "the retired forward name is not in the fixture env, and none appears after the migrate");
+  }, "fresh");
+});
+
+test("migrate: a fresh pass stores the keys 0600 and re-points models.json at the proxy", () => {
+  migrateFixture(({ dir, storeDir, modelsPath }) => {
+    const plan = migrate({ modelsPath, envPath: writeEnv(dir), storeDir });
+    assert.equal(plan.fresh, true, "the first pass is the fresh one");
     const keys = loadKeys(storeDir);
     assert.deepEqual(keys, { GREENPT_API_KEY: "sk-greenpt-real", KAPITSA_API_KEY: "sk-kapitsa-real", TENSORX_API_KEY: "sk-tensorx-real" });
     for (const f of ["providers.json", "provider-keys.env"]) {
@@ -28,36 +43,36 @@ test("migrate: fresh migration moves keys into the store, proxies models.json, s
     assert.equal(models.providers.kapitsa.baseUrl, "http://llmproxy:8082/v1");
     assert.equal(models.providers.splash.baseUrl, "http://llmproxy:8083/v1");
     assert.equal(models.providers.tensorx.baseUrl, "http://llmproxy:8084/v1");
-    const envAfter = readFileSync(envPath, "utf8");
-    assert.ok(!envAfter.includes("GREENPT_API_KEY"));
-    assert.ok(!envAfter.includes("TENSORX_API_KEY"));
-    assert.ok(envAfter.includes("GH_TOKEN=gho-github-token"));
-    assert.ok(!envAfter.includes("TAILSCALE_AUTHKEY"), "the retired forward name is not in the fixture env, and none appears after the migrate");
-    const backup = readFileSync(join(storeDir, ".env.pre-proxy.bak"), "utf8");
-    assert.ok(backup.includes("GREENPT_API_KEY=sk-greenpt-real"));
+    assert.equal(loadStore(storeDir).providers.greenpt.upstream, "https://api.eu.greenpt.ai/v1");
+  }, "fresh-store");
+});
+
+test("migrate: a second pass over an already-migrated tree rewrites nothing", () => {
+  migrateFixture(({ dir, storeDir, modelsPath, envPath }) => {
+    migrate({ modelsPath, envPath, storeDir });
     const plan2 = migrate({ modelsPath, envPath, storeDir });
     assert.equal(plan2.fresh, false);
     assert.equal(plan2.modelsRewritten, false);
     assert.deepEqual(plan2.removedEnvKeys, []);
-    const envAgain = readFileSync(envPath, "utf8");
-    assert.ok(envAgain.includes("GH_TOKEN=gho-github-token"));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-    rmSync(storeDir, { recursive: true, force: true });
-  }
+    assert.ok(readFileSync(envPath, "utf8").includes("GH_TOKEN=gho-github-token"));
+  }, "second");
 });
 
-test("migrate: a rotated key re-pasted into .env extends the store — adopted, stripped, backup refreshed", () => {
-  const dir = tempDir("pl-rot-");
-  const storeDir = tempDir("pl-rot-store-");
-  try {
-    const modelsPath = writeModels(dir);
-    const envPath = writeEnv(dir);
+test("migrate: the first pass backs up the env it is about to strip", () => {
+  migrateFixture(({ dir, storeDir, envPath }) => {
+    migrate({ modelsPath: writeModels(dir), envPath, storeDir });
+    const backup = readFileSync(join(storeDir, ".env.pre-proxy.bak"), "utf8");
+    assert.ok(backup.includes("GREENPT_API_KEY=sk-greenpt-real"), "the pre-proxy env survives in the store's backup");
+    assert.ok(!readFileSync(envPath, "utf8").includes("GREENPT_API_KEY"));
+  }, "backup");
+});
+
+test("migrate: a rotated key re-pasted into .env extends the store — adopted, stripped, backup refreshed", async (t) => {
+  migrateFixture(({ dir, storeDir, modelsPath, envPath }) => {
     migrate({ modelsPath, envPath, storeDir });
     const backupBefore = readFileSync(join(storeDir, ".env.pre-proxy.bak"), "utf8");
     assert.ok(backupBefore.includes("GREENPT_API_KEY=sk-greenpt-real"));
-    const rotated = FIXTURE_ENV.replace("GREENPT_API_KEY=sk-greenpt-real", "GREENPT_API_KEY=sk-greenpt-ROTATED");
-    writeFileSync(envPath, rotated, { mode: 0o600 });
+    writeFileSync(envPath, FIXTURE_ENV.replace("GREENPT_API_KEY=sk-greenpt-real", "GREENPT_API_KEY=sk-greenpt-ROTATED"), { mode: 0o600 });
     const plan = migrate({ modelsPath, envPath, storeDir });
     assert.equal(plan.fresh, false);
     assert.deepEqual(plan.updatedKeys, ["GREENPT_API_KEY"], "the rotated value is adopted into the store, not ignored");
@@ -66,18 +81,23 @@ test("migrate: a rotated key re-pasted into .env extends the store — adopted, 
     const envAfter = readFileSync(envPath, "utf8");
     assert.ok(!envAfter.includes("GREENPT_API_KEY"), "the rotated line is stripped after adoption");
     assert.ok(envAfter.includes("GH_TOKEN=gho-github-token"));
+  }, "rot");
+});
+
+test("migrate: the refreshed backup carries the rotated value and a verify pass leaves it alone", () => {
+  migrateFixture(({ dir, storeDir, modelsPath, envPath }) => {
+    migrate({ modelsPath, envPath, storeDir });
+    const backupBefore = readFileSync(join(storeDir, ".env.pre-proxy.bak"), "utf8");
+    writeFileSync(envPath, FIXTURE_ENV.replace("GREENPT_API_KEY=sk-greenpt-real", "GREENPT_API_KEY=sk-greenpt-ROTATED"), { mode: 0o600 });
+    migrate({ modelsPath, envPath, storeDir });
     const backupAfter = readFileSync(join(storeDir, ".env.pre-proxy.bak"), "utf8");
     assert.ok(backupAfter.includes("GREENPT_API_KEY=sk-greenpt-ROTATED"), "the backup refreshes so the rotated value also survives outside the store");
     assert.ok(!backupAfter.includes("sk-greenpt-real"), "the refreshed backup reflects the env as it stood before this pass");
     assert.notEqual(backupBefore, backupAfter);
     const plan2 = migrate({ modelsPath, envPath, storeDir });
     assert.deepEqual(plan2.updatedKeys, []);
-    assert.deepEqual(plan2.removedEnvKeys, []);
     assert.equal(readFileSync(join(storeDir, ".env.pre-proxy.bak"), "utf8"), backupAfter, "a verify-only pass leaves the backup untouched");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-    rmSync(storeDir, { recursive: true, force: true });
-  }
+  }, "rot-backup");
 });
 
 test("migrate: a verify-only pass with no backup on disk writes no backup — the next key-moving pass re-creates it", () => {

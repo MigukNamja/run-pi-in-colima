@@ -89,10 +89,8 @@ export async function runQueue({
   const root = resolve(repoRoot);
   assert(Number.isInteger(maxIterations) && maxIterations >= 1, `runQueue' maxIterations is ${JSON.stringify(maxIterations)}; it bounds the night's passes and must be a whole number at least 1`);
   assert(maxTickets === undefined || (Number.isInteger(maxTickets) && maxTickets >= 0), `runQueue' maxTickets is ${JSON.stringify(maxTickets)}; it budgets the night's tickets and must be a whole number at least 0, or stay unset`);
-  if (stopFilePresent(root)) {
-    errOut.write(`AFK run refused: ${STOP_FILE} exists — remove it (rm ${STOP_FILE}) to start\n`);
-    return { exitCode: 1, summary: { landed: 0, skipped: 0, absorbed: 0, failed: 0 }, stopReason: "stop file present at launch" };
-  }
+  const stopFileRefusal = refuseStopFile(root, errOut);
+  if (stopFileRefusal) return stopFileRefusal;
   const ghFn = gh ?? makeGh({ ghToken, repoRoot: root, ghBin });
   const summary = { landed: 0, skipped: 0, absorbed: 0, failed: 0 };
   const { tickets, minutes } = queueBudgets({ maxTickets, maxMinutes, errOut });
@@ -118,6 +116,14 @@ export async function runQueue({
   funnel.turn = turn;
 
   return await runPhasesThenLoop({ root, sandbox, hooks, probeGate, probeSandbox, suiteGate, shapeGate, deepGate, deepDefaults, baselineGate, turn, state, summary, night, now, errOut, out, outboxDir, minutes, stop, tickets, ghFn });
+}
+
+function refuseStopFile(root, errOut) {
+  assert(typeof root === "string" && root !== "", `refuseStopFile looks for ${STOP_FILE} under ${JSON.stringify(root)}, and a launch without a resolved root would refuse on the wrong tree`);
+  assert(typeof errOut?.write === "function", `refuseStopFile reports the stop-file refusal to ${typeof errOut?.write}, and the launcher prints nothing but what this sink is handed`);
+  if (!stopFilePresent(root)) return null;
+  errOut.write(`AFK run refused: ${STOP_FILE} exists — remove it (rm ${STOP_FILE}) to start\n`);
+  return { exitCode: 1, summary: { landed: 0, skipped: 0, absorbed: 0, failed: 0 }, stopReason: "stop file present at launch" };
 }
 
 function stopFunnel({ ghFn, root, state, summary, out, errOut, night, now, syncArgs }) {

@@ -230,8 +230,11 @@ def start(argv):
 
 
 def note_platform_blindness():
+    note = "suite-supervisor: on darwin a process that left the run's group cannot be seen — an Apple-built binary hides its environment from ps and there is no child subreaper — so a green run here does not prove nothing leaked\n"
+    assert isinstance(sys.platform, str) and sys.platform != "", f"note_platform_blindness branches on sys.platform = {sys.platform!r}, and a platform that is not a non-empty string would leave the caveat unprinted on the machine that most needs it"
+    assert note.rstrip("\n") and sys.stderr.writable(), f"note_platform_blindness prints {len(note)} character(s) to stderr, and a stream that cannot be written would swallow the only warning that a green run here proves nothing about leaked processes"
     if sys.platform == "darwin":
-        sys.stderr.write("suite-supervisor: on darwin a process that left the run's group cannot be seen — an Apple-built binary hides its environment from ps and there is no child subreaper — so a green run here does not prove nothing leaked\n")
+        sys.stderr.write(note)
 
 
 def settle(watch, manifest):

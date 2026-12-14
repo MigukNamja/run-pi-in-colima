@@ -4,16 +4,16 @@ import { mkdirSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { classifyPath } from "./diffcovscope.mjs";
-import { fail, gitOut, lineTexts } from "./diffcovdiff.mjs";
+import { fail, gitChecked, lineTexts } from "./diffcovdiff.mjs";
 import { loadAcorn, parseModule } from "./freeidsparse.mjs";
 import { freeIdentifiers } from "./freeidsscope.mjs";
 
 export const PARSER_HINT = "the checker parses with the acorn bundled in node, reached by `node --expose-internals` (no dependency is added): run it as `node --expose-internals afk-run/src/freeids.mjs ...`";
 
 export function judgedModules({ root, head }) {
-  assert(typeof root === "string" && root.length > 0, `judgedModules listed ${JSON.stringify(root)} for the judged modules, and runCli hands it the --root it resolved`);
-  assert(head === null || typeof head === "string", `judgedModules listed the modules of the revision ${JSON.stringify(head)}, which is neither a treeish nor null for the worktree — runCli passes the --head it parsed through`);
-  const list = head === null ? gitOut(root, ["ls-files", "-c"]) : gitOut(root, ["ls-tree", "-r", "--name-only", head]);
+  assert(typeof root === "string" && root.length > 0, `judgedModules listed ${JSON.stringify(root)} for the judged modules, and runFreeIdsCli hands it the --root it resolved`);
+  assert(head === null || typeof head === "string", `judgedModules listed the modules of the revision ${JSON.stringify(head)}, which is neither a treeish nor null for the worktree — runFreeIdsCli passes the --head it parsed through`);
+  const list = head === null ? gitChecked(root, ["ls-files", "-c"]) : gitChecked(root, ["ls-tree", "-r", "--name-only", head]);
   return list.split("\n").map((p) => p.trim()).filter((p) => p && classifyPath(p).kind === "mjs");
 }
 
@@ -32,7 +32,7 @@ export function findingsOf({ acorn, path, source }) {
 }
 
 export function checkTree({ acorn, root, head = null }) {
-  assert(typeof root === "string" && root.length > 0, `checkTree walked ${JSON.stringify(root)} for free identifiers, and runCli hands it the --root it resolved`);
+  assert(typeof root === "string" && root.length > 0, `checkTree walked ${JSON.stringify(root)} for free identifiers, and runFreeIdsCli hands it the --root it resolved`);
   const paths = judgedModules({ root, head });
   assert(paths.every((p) => typeof p === "string" && p.endsWith(".mjs")), `checkTree walked ${JSON.stringify(paths)} as the judged modules, and judgedModules keeps only the paths classifyPath answers "mjs" for, so a path outside that set would be counted as checked without being parsed`);
   const findings = paths.flatMap((path) => findingsOf({ acorn, path, source: lineTexts(root, path, head).join("\n") }));
@@ -57,23 +57,23 @@ export function freeIdsVerdict({ checked, findings }) {
 }
 
 function flagOf(argv, flag) {
-  assert(Array.isArray(argv), `flagOf read ${typeof argv} for the flag ${flag}, and runCli hands it the process arguments after the script`);
+  assert(Array.isArray(argv), `flagOf read ${typeof argv} for the flag ${flag}, and runFreeIdsCli hands it the process arguments after the script`);
   assert(typeof flag === "string" && flag.length > 0, `flagOf looked up ${JSON.stringify(flag)} in the arguments, and an empty flag would match the first blank argument and read whatever follows it as a value`);
   const i = argv.indexOf(flag);
   return i >= 0 ? argv[i + 1] : undefined;
 }
 
 function writeVerdict(path, verdict) {
-  assert(typeof path === "string" && path.length > 0, `writeVerdict staged the verdict at ${JSON.stringify(path)}, and runCli writes it only where the operator's --json names`);
-  assert(typeof verdict === "object" && verdict !== null, `writeVerdict staged ${typeof verdict} as the verdict, and runCli hands it freeIdsVerdict's answer`);
+  assert(typeof path === "string" && path.length > 0, `writeVerdict staged the verdict at ${JSON.stringify(path)}, and runFreeIdsCli writes it only where the operator's --json names`);
+  assert(typeof verdict === "object" && verdict !== null, `writeVerdict staged ${typeof verdict} as the verdict, and runFreeIdsCli hands it freeIdsVerdict's answer`);
   mkdirSync(resolve(path, ".."), { recursive: true });
   const staged = `${path}.${process.pid}.tmp`;
   writeFileSync(staged, JSON.stringify(verdict, null, 2) + "\n");
   renameSync(staged, path);
 }
 
-export function runCli(argv) {
-  assert(Array.isArray(argv), `runCli read ${typeof argv} as the command line, and its entry point hands it the process arguments after the script`);
+export function runFreeIdsCli(argv) {
+  assert(Array.isArray(argv), `runFreeIdsCli read ${typeof argv} as the command line, and its entry point hands it the process arguments after the script`);
   const root = flagOf(argv, "--root");
   if (!root) fail("usage: node --expose-internals freeids.mjs --root <repo> [--head <treeish>] [--json <out>]");
   let acorn;
@@ -83,7 +83,7 @@ export function runCli(argv) {
     fail(`freeids: cannot load a parser — ${PARSER_HINT} (${e?.message ?? e})`);
   }
   const verdict = freeIdsVerdict(checkTree({ acorn, root: resolve(root), head: flagOf(argv, "--head") ?? null }));
-  assert(verdict.verdict === "pass" || verdict.verdict === "refuse", `runCli exited on the verdict ${JSON.stringify(verdict.verdict)}, and the status it prints to the boundary is 0 for a pass and 1 for anything else`);
+  assert(verdict.verdict === "pass" || verdict.verdict === "refuse", `runFreeIdsCli exited on the verdict ${JSON.stringify(verdict.verdict)}, and the status it prints to the boundary is 0 for a pass and 1 for anything else`);
   const jsonPath = flagOf(argv, "--json");
   if (jsonPath) writeVerdict(jsonPath, verdict);
   console.log(JSON.stringify(verdict, null, 2));
@@ -92,5 +92,5 @@ export function runCli(argv) {
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  runCli(process.argv.slice(2));
+  runFreeIdsCli(process.argv.slice(2));
 }

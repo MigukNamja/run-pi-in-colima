@@ -331,8 +331,8 @@ function piWorkBlock() {
 
 function probePiWork(block, models) {
   const dir = mkdtempSync(join(tmpdir(), "piwork-unset-"));
-  const modelsPath = join(dir, "models.json");
   try {
+    const modelsPath = join(dir, "models.json");
     if (models === null) {
       rmSync(modelsPath, { force: true });
     } else {

@@ -10,7 +10,7 @@ import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { run, withTempRepo } from "./verifylocal-helpers.mjs";
 
-const STUBS = (failing) => `
+const stubs = (failing) => `
 step_health() { echo "$SECONDS" > "$LANE_STAMPS/health.start"; sleep 2; echo "   health body"; return 0; }
 step_reachability() { sleep 1; echo "   reachability body"; return ${failing ? 1 : 0}; }
 step_complexity() { echo "   complexity body"; return 0; }
@@ -22,7 +22,7 @@ function laneRun(failing, args) {
   withTempRepo((dir) => {
     const stamps = join(dir, "stamps");
     mkdirSync(stamps);
-    appendFileSync(join(dir, ".github", "scripts", "verifylocallib", "steps.sh"), STUBS(failing));
+    appendFileSync(join(dir, ".github", "scripts", "verifylocallib", "steps.sh"), stubs(failing));
     const script = join(dir, ".github", "scripts", "verify-local.sh");
     const r = run(args, { cwd: dir, script, env: { VERIFY_BASE: "main", LANE_STAMPS: stamps } });
     const startOf = (s) => Number(readFileSync(join(stamps, `${s}.start`), "utf8").trim());

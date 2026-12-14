@@ -61,44 +61,24 @@ export function nameStatusPaths(diffArgs) {
   return parseNameStatus(r.stdout.toString("utf8"));
 }
 
-const TWO_PATH_STATUS_RE = /^[RC]/;
-const ONE_PATH_STATUS_RE = /^[AMDTUX]/;
-
 export function parseNameStatus(out) {
   assert(typeof out === "string", `the name-status records were split from ${typeof out}, not text — the -z diff arrives as bytes the caller decoded`);
   assert(out === "" || out.endsWith("\0"), `a -z name-status is NUL-separated, so splitting on NUL costs no record; this one ends ${JSON.stringify(out.slice(-1))}`);
   const records = out.split("\0").filter((s) => s !== "");
   const outPaths = [];
   let idx = 0;
-  while (idx < records.length) {
-    const status = records[idx];
-    idx++;
-    idx = nameStatusRecord(outPaths, records, idx, status);
-  }
+  while (idx < records.length) idx = nameStatusRecord(outPaths, records, idx);
   return outPaths.filter((e) => e.status !== "D" && e.dst);
 }
 
-/**
- * A status this parser does not read is an error, never a reason to stop:
- * stopping dropped every path after the record, and a name-status list that
- * ended early is a diff the gate cannot check that read as a clean one
- * (#2062). T is a type change and U an unmerged entry, both one path like
- * A/M/D, so neither truncates the list it belongs to.
- */
-function nameStatusRecord(outPaths, records, idx, status) {
+function nameStatusRecord(outPaths, records, idx) {
+  const status = records[idx];
   assert(typeof status === "string" && status !== "", `the record was classified by ${JSON.stringify(status)} — the -z split answers one status word per record`);
-  assert(Array.isArray(records) && idx >= 0 && idx <= records.length, `the record was read at ${idx} of the ${records.length} split records — an R record reads its destination one past it`);
-  if (TWO_PATH_STATUS_RE.test(status)) {
-    assert(idx + 1 < records.length, `the ${JSON.stringify(status)} record at ${idx} reads its destination one past it and the split runs out at ${records.length} — a rename or copy record is truncated`);
-    outPaths.push({ status, dst: records[idx + 1] });
-    return idx + 2;
-  }
-  if (ONE_PATH_STATUS_RE.test(status)) {
-    assert(idx < records.length, `the ${JSON.stringify(status)} record at ${idx} names one path and the split runs out at ${records.length} — the record is truncated`);
-    outPaths.push({ status, dst: records[idx] });
-    return idx + 1;
-  }
-  throw new Error(`the name-status record carried status ${JSON.stringify(status)}, neither a one-path nor a two-path record — git answered a status this parser does not read, and stopping here would leave every path after it unchecked`);
+  assert(Array.isArray(records) && idx >= 0 && idx < records.length, `the record was read at ${idx} of the ${records.length} split records — every status word the caller reads sits inside the split`);
+  const dstIdx = /^[RC]/.test(status) ? idx + 2 : idx + 1;
+  assert(dstIdx < records.length, `the ${JSON.stringify(status)} record read its path at ${dstIdx} of the ${records.length} split records — every status word carries at least one path, so the -z stream ended short of it`);
+  outPaths.push({ status, dst: records[dstIdx] });
+  return dstIdx + 1;
 }
 
 /**

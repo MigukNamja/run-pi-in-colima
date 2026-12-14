@@ -20,10 +20,13 @@ export function killBounded(child) {
   assert(typeof child?.kill === "function", `killBounded falls back to killing the step ${JSON.stringify(child?.pid)} directly when its group is already gone`);
   try {
     process.kill(-child.pid, "SIGKILL");
-  } catch {
+  } catch (e) {
+    if (e?.code !== "ESRCH") throw e;
     try {
       child.kill("SIGKILL");
-    } catch {}
+    } catch (inner) {
+      if (inner?.code !== "ESRCH") throw inner;
+    }
   }
 }
 
@@ -50,7 +53,7 @@ export function awaitBoundedExit(child, timeoutSecs) {
   });
 }
 
-export async function runBounded(cwd, argv, timeoutSecs, logPath, env = undefined) {
+export async function runBounded({ cwd, argv, timeoutSecs, logPath, env = undefined }) {
   assert(Array.isArray(argv) && argv.length > 0, `runBounded spawns ${JSON.stringify(argv?.[0])} under ${JSON.stringify(cwd)}, and an empty argv has no command to run`);
   assert(typeof cwd === "string" || cwd === undefined, `the step runs with ${JSON.stringify(cwd)} as its working directory, which is what a gate's relative paths resolve against`);
   const { fd, error } = appendFdOf(logPath);
@@ -61,14 +64,16 @@ export async function runBounded(cwd, argv, timeoutSecs, logPath, env = undefine
   } finally {
     try {
       closeSync(fd);
-    } catch {}
+    } catch (e) {
+      if (e?.code !== "EBADF") throw e;
+    }
   }
 }
 
 export async function runGateCommand({ cwd, argv, timeoutSecs, logPath, env = undefined }) {
   assert(Array.isArray(argv) && argv.length > 0, `the gate step runs ${JSON.stringify(argv?.join(" "))} in ${JSON.stringify(cwd)}`);
   assert(typeof logPath === "string" && logPath !== "", `the gate's refusal is built from the step's own output at ${JSON.stringify(logPath)}, read back after it exits`);
-  const r = await runBounded(cwd, argv, timeoutSecs, logPath, env);
+  const r = await runBounded({ cwd, argv, timeoutSecs, logPath, env });
   return { r, tail: tailOf(logPath), full: readGateLog(logPath) };
 }
 

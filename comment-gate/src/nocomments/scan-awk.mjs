@@ -114,9 +114,10 @@ function awkRegexClass(s, j) {
   assert(Number.isInteger(j) && j >= 0 && j < s.n, `the class was scanned from offset ${j} of the ${s.n}-unit text — scanAwkRegexBody routes a class here only at the "[" it found inside the body`);
   assert(typeof s.text === "string", `the class scanned ${typeof s.text}, not the source text — the body walk carries the whole text into the class scan`);
   j++;
-  while (j < s.n && s.text[j] !== "]" && s.text[j] !== "\n") {
-    if (s.text[j] === "\\") j++;
-    j++;
+  while (j < s.n) {
+    const ch = s.text[j];
+    if (ch === "]" || ch === "\n") break;
+    j += ch === "\\" ? 2 : 1;
   }
   return j;
 }

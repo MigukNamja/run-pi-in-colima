@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { withScratch } from "../../../harness/lib/scratchkit.mjs";
 
 const LIB = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "humantmp.sh");
 const INSTALLER = resolve(import.meta.dirname, "..", "..", "..", "bin", "init-repo.sh");
@@ -22,18 +22,8 @@ function ensure(dir) {
   });
 }
 
-function withDir(fn) {
-  const dir = mkdtempSync(join(tmpdir(), "humantmp-"));
-  try {
-    return fn(dir);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-
 test("fresh fixture: tmp/ created, .gitignore created with only the marked block", () => {
-  withDir((dir) => {
+  withScratch("humantmp-", (dir) => {
     const r = ensure(dir);
     assert.equal(r.status, 0, `ensure_human_tmp failed: ${r.stderr}`);
     assert.equal(r.stdout, "created\n", "a fresh provision must report `created`");
@@ -45,7 +35,7 @@ test("fresh fixture: tmp/ created, .gitignore created with only the marked block
 });
 
 test("existing .gitignore without tmp/ (trailing newline): user lines verbatim, exactly one marked tmp/ line", () => {
-  withDir((dir) => {
+  withScratch("humantmp-", (dir) => {
     const user = "# my ignores\nnode_modules/\ndocs/research/\n";
     writeFileSync(join(dir, ".gitignore"), user);
     const r = ensure(dir);
@@ -59,7 +49,7 @@ test("existing .gitignore without tmp/ (trailing newline): user lines verbatim, 
 });
 
 test("existing .gitignore without tmp/ and without a trailing newline: no glued lines", () => {
-  withDir((dir) => {
+  withScratch("humantmp-", (dir) => {
     writeFileSync(join(dir, ".gitignore"), "node_modules/");
     const r = ensure(dir);
     assert.equal(r.status, 0, `ensure_human_tmp failed: ${r.stderr}`);
@@ -72,7 +62,7 @@ test("existing .gitignore without tmp/ and without a trailing newline: no glued 
 });
 
 test("empty (0-byte) .gitignore gains the marked block with no leading blank line", () => {
-  withDir((dir) => {
+  withScratch("humantmp-", (dir) => {
     writeFileSync(join(dir, ".gitignore"), "");
     const r = ensure(dir);
     assert.equal(r.status, 0, `ensure_human_tmp failed: ${r.stderr}`);
@@ -82,7 +72,7 @@ test("empty (0-byte) .gitignore gains the marked block with no leading blank lin
 });
 
 test("pre-existing bare tmp/ line (the 161b5c7 self-host shape): byte-identical, no marker, no duplicate", () => {
-  withDir((dir) => {
+  withScratch("humantmp-", (dir) => {
     const user = "# Not part of the repo\n.DS_Store\n.scratch/\nnode_modules/\ntmp/\n";
     writeFileSync(join(dir, ".gitignore"), user);
     const r = ensure(dir);
@@ -95,7 +85,7 @@ test("pre-existing bare tmp/ line (the 161b5c7 self-host shape): byte-identical,
 
 test("the committed root .gitignore is a fixed point of the merge (#141 drift class)", () => {
   const committed = readFileSync(COMMITTED_GITIGNORE, "utf8");
-  withDir((dir) => {
+  withScratch("humantmp-", (dir) => {
     writeFileSync(join(dir, ".gitignore"), committed);
     const r = ensure(dir);
     assert.equal(r.status, 0, `ensure_human_tmp failed: ${r.stderr}`);
@@ -107,7 +97,7 @@ test("the committed root .gitignore is a fixed point of the merge (#141 drift cl
 
 test("each covering spelling is individually a byte-identical no-op (dir still created)", () => {
   for (const spelling of ["tmp/\n", "tmp\n", "/tmp/\n", "/tmp\n"]) {
-    withDir((dir) => {
+    withScratch("humantmp-", (dir) => {
       writeFileSync(join(dir, ".gitignore"), spelling);
       const r = ensure(dir);
       assert.equal(r.status, 0, `ensure_human_tmp failed for ${JSON.stringify(spelling)}: ${r.stderr}`);
@@ -125,7 +115,7 @@ test("trailing-space and CRLF variants of tmp/ are covering too (git strips both
     ["trailing space", "node_modules/\ntmp/ \n"],
     ["CRLF", "node_modules/\r\ntmp/\r\n"],
   ]) {
-    withDir((dir) => {
+    withScratch("humantmp-", (dir) => {
       writeFileSync(join(dir, ".gitignore"), content);
       const r = ensure(dir);
       assert.equal(r.status, 0, `ensure_human_tmp failed (${name}): ${r.stderr}`);
@@ -141,7 +131,7 @@ test("a commented '# tmp/' and a leading-space ' tmp/' do NOT cover — the line
     ["commented", "# tmp/\n"],
     ["leading space", " tmp/\n"],
   ]) {
-    withDir((dir) => {
+    withScratch("humantmp-", (dir) => {
       writeFileSync(join(dir, ".gitignore"), content);
       const r = ensure(dir);
       assert.equal(r.status, 0, `ensure_human_tmp failed (${name}): ${r.stderr}`);
@@ -153,7 +143,7 @@ test("a commented '# tmp/' and a leading-space ' tmp/' do NOT cover — the line
 });
 
 test("idempotent: a second run is a no-op and tmp/ content is untouched", () => {
-  withDir((dir) => {
+  withScratch("humantmp-", (dir) => {
     writeFileSync(join(dir, ".gitignore"), "node_modules/\n");
     assert.equal(ensure(dir).stdout, "appended\n");
     writeFileSync(join(dir, "tmp", "finding.md"), "# findings for the human\n");
@@ -168,7 +158,7 @@ test("idempotent: a second run is a no-op and tmp/ content is untouched", () => 
 });
 
 test("a file named tmp blocks the dir creation: non-zero, no stdout status, diagnostic on stderr", () => {
-  withDir((dir) => {
+  withScratch("humantmp-", (dir) => {
     writeFileSync(join(dir, "tmp"), "not a directory");
     const r = ensure(dir);
     assert.notEqual(r.status, 0, "the failure must be loud (the caller dies on it)");

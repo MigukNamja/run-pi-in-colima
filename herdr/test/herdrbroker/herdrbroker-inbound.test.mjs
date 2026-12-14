@@ -172,11 +172,9 @@ test("#2019: the inbound buffer cap counts bytes, not UTF-16 code units", async 
 });
 
 test("#302: the inbound buffer cap default stays pinned — the broker ships 1 MiB pre-auth inbound buffering", async () => {
-  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     assert.equal(mod.DEFAULT_MAX_BUFFER_BYTES, 1024 * 1024, "the broker's default cap on pre-auth inbound buffering is 1 MiB");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
 });

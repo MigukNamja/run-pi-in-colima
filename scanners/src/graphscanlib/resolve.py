@@ -1,8 +1,14 @@
 """Resolution of a `source` path token to a module name."""
 
+import posixpath
 import re
 
 from .lex import strip_quotes
+
+ASSIGN_RE = re.compile(r'^([A-Za-z_][A-Za-z0-9_]*)="\$\(cd "(.*)" && pwd\)"$')
+LEADING_VAR_RE = re.compile(r"^(?:\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*))(/.*)?$")
+SELF_DIRNAME = '$(dirname "${BASH_SOURCE[0]}")'
+BASH_SELF = "${BASH_SOURCE[0]%/*}"
 
 
 def source_token_unresolvable(c):
@@ -20,18 +26,86 @@ def unique_source_hit(c, rel_to_module):
     return out
 
 
-def resolve_source(token, rel_to_module):
+def assigned_dir(mod_dir, inner):
+    """The directory one `$(cd "…" && pwd)` body denotes, or None when no
+    shape proves it. Two shapes are read, both anchored at the module's own
+    directory: `$(dirname "${BASH_SOURCE[0]}")` is that directory, and
+    `${BASH_SOURCE[0]%/*}/SUB` is SUB below it."""
+    assert isinstance(mod_dir, str) and isinstance(inner, str), f"a directory is proved from the assignment body and the module that writes it, and got {inner!r} against {mod_dir!r} — a body that is not text proves no directory"
+    if inner == SELF_DIRNAME:
+        return mod_dir
+    if inner.startswith(BASH_SELF) and inner[len(BASH_SELF):].startswith("/"):
+        return posixpath.normpath(posixpath.join(mod_dir, inner[len(BASH_SELF):].lstrip("/")))
+    return None
+
+
+def assignment_dirs(mod_dir, stripped):
+    """{VAR: {"dir": …, "line": …}} that one module's own assignments prove.
+
+    A variable assigned two different directories is dropped — a conflict
+    proves nothing. Any other assignment shape proves nothing either, so a
+    variable that points somewhere else — `bin/report.sh`'s REPORTLIB_DIR, a
+    level down — is never joined against the sourcing file's own directory."""
+    assert isinstance(mod_dir, str), f"the assignment walk proves a directory against the module that writes it and got {mod_dir!r} of type {type(mod_dir).__name__} — a base that is not text would join into a path no module has"
+    assert all(isinstance(line, str) for _, line in stripped), f"the assignment walk reads the sourcing module's stripped lines and got a line of type {next((type(line).__name__ for _, line in stripped if not isinstance(line, str)), 'ok')} — an assignment that is not text proves no variable and must be read as none"
+    found, conflicted = {}, set()
+    for lineno, line in stripped:
+        m = ASSIGN_RE.match(line)
+        if not m:
+            continue
+        name, d = m.group(1), assigned_dir(mod_dir, m.group(2))
+        if d is None:
+            continue
+        if name in found and found[name]["dir"] != d:
+            conflicted.add(name)
+        found[name] = {"dir": d, "line": lineno}
+    for name in sorted(conflicted):
+        del found[name]
+    assert all(v["dir"] for v in found.values()), f"every variable assignment_dirs reports names a non-empty directory derived from {mod_dir!r}, and {found} is not — an empty base would join a relative token into a path the resolver cannot match"
+    return found
+
+
+def expanded_token(token, var_dirs, before=None):
+    """The token with a leading $VAR joined against that variable's proven
+    directory, or None when the token carries no such variable. A variable
+    assigned at or after line `before` is not yet set when the line runs, so
+    it proves nothing for that line."""
+    assert isinstance(var_dirs, dict), f"a leading $VAR is expanded against the sourcing module's proven assignments and got {type(var_dirs).__name__} — without that map nothing is proven, and every token would fall back to the strip rule"
+    c = strip_quotes(token.strip())
+    m = LEADING_VAR_RE.match(c)
+    if not m:
+        return None
+    name = m.group(1) or m.group(2)
+    rest = m.group(3)
+    entry = var_dirs.get(name)
+    if entry is None or not rest or not rest.startswith("/"):
+        return None
+    if before is not None and entry["line"] >= before:
+        return None
+    out = posixpath.normpath(posixpath.join(entry["dir"], rest.lstrip("/")))
+    assert out and isinstance(out, str), f"expanding {token!r} against the proven directory for ${name} and the remainder {rest!r} produced {out!r}, which names no path — an empty join would edge the token to the module map's root"
+    return out
+
+
+def resolve_source(token, rel_to_module, var_dirs=None, before=None):
     """Resolve a `source` path token to a module name, or None.
 
     Strips surrounding quotes, removes ${VAR}/$VAR segments (both the
     `$SCRIPT_DIR/lib/b.sh` and `$PROVIDERKEYS_DIR/envcheck.sh` shapes), then
-    suffix-matches the remainder against the known module paths. Only a
-    UNIQUE resolution edges — ambiguity is never guessed."""
+    suffix-matches the remainder against the known module paths. A token whose
+    leading variable the sourcing module's assignment proves is expanded and
+    joined against that variable's directory instead, so a `$VAR/../x.sh`
+    token reaches its target rather than going unseen. Only a UNIQUE
+    resolution edges — ambiguity is never guessed. `before` is the sourcing
+    line's number, so a variable assigned after it proves nothing."""
     assert isinstance(token, str), f"resolve_source reads one 'source' line's token out of a module and was handed {token!r} of type {type(token).__name__} — stripping quotes from a token that is not text raises inside the regex instead of answering None for a line that names no module"
-    c = strip_quotes(token.strip())
-    c = re.sub(r"\$\{[^}]*\}", "", c)
-    c = re.sub(r"\$[A-Za-z_][A-Za-z0-9_]*", "", c)
-    c = c.strip().lstrip("/")
+    assert isinstance(rel_to_module, dict), f"resolve_source matches a cleaned path against the walk's path-to-module map and got {type(rel_to_module).__name__} — matching against anything else answers None for every token and every source edge goes unseen"
+    c = expanded_token(token, var_dirs if var_dirs else {}, before)
+    if c is None:
+        c = strip_quotes(token.strip())
+        c = re.sub(r"\$\{[^}]*\}", "", c)
+        c = re.sub(r"\$[A-Za-z_][A-Za-z0-9_]*", "", c)
+        c = c.strip().lstrip("/")
     out = None if source_token_unresolvable(c) else unique_source_hit(c, rel_to_module)
     assert out is None or out in set(rel_to_module.values()), f"resolve_source answers a module the walk found or None for the token {token!r}, and it answered {out!r}, which is no module among the {len(rel_to_module)} paths — an ambiguous or invented name would edge to a module that does not exist"
     return out

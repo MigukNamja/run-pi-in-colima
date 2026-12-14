@@ -208,11 +208,10 @@ const REPLAY_TIP = "6191f24fa3d06f2c005e330f3ed59a4e2039d635";
 const hasReplay = spawnSync("git", ["-C", ROOT, "cat-file", "-e", `${REPLAY_BASE}^{commit}`]).status === 0 && spawnSync("git", ["-C", ROOT, "cat-file", "-e", `${REPLAY_TIP}^{commit}`]).status === 0;
 
 test("#875 replay of the #727 split: the afksync.mjs move exempts most of its added lines (skipped when the history is absent)", { skip: !hasReplay }, () => {
-  const tree = execFileSync("git", ["-C", ROOT, "rev-parse", `${REPLAY_TIP}^{tree}`], { encoding: "utf8" }).trim();
   const h = fixture();
   try {
-    const added = addedLinesByFile({ root: ROOT, base: REPLAY_BASE, head: tree });
-    const rows = [...added.keys()].filter((p) => /^afk-run\/src\/.*\.mjs$/.test(p)).map((p) => {
+    const tree = execFileSync("git", ["-C", ROOT, "rev-parse", `${REPLAY_TIP}^{tree}`], { encoding: "utf8" }).trim();
+    const added = addedLinesByFile({ root: ROOT, base: REPLAY_BASE, head: tree });    const rows = [...added.keys()].filter((p) => /^afk-run\/src\/.*\.mjs$/.test(p)).map((p) => {
       const n = execFileSync("git", ["-C", ROOT, "show", `${tree}:${p}`], { encoding: "utf8", maxBuffer: 1 << 28 }).split("\n").length - 1;
       return `TN:js\nSF:${p}\n${Array.from({ length: n }, (_, i) => `DA:${i + 1},0`).join("\n")}\nend_of_record`;
     });

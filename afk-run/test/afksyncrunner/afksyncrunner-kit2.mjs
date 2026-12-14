@@ -58,12 +58,7 @@ export function strandedFixture() {
   });
 }
 
-export function commitLandedTicket(h, n) {
-  h.git(["checkout", "-q", "main"]);
-  writeFileSync(join(h.dir, `landed-${n}.txt`), `#${n}\n`);
-  h.git(["add", "-A"]);
-  h.git(["commit", "-q", "-m", `#${n}: landed earlier`]);
-}
+export { commitLandedTicket } from "../afkqueue/afkqueue-fixture.mjs";
 
 export function commitPendingTicket(h, n, file = null) {
   h.git(["checkout", "-q", "-B", BRANCH]);

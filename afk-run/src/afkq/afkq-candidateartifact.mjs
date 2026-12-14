@@ -64,20 +64,23 @@ export function candidateArtifactNewFailures(record, lines) {
 export function candidateArtifactWaiverLine(record) {
   assert(Array.isArray(record.waivers.consumed), `candidateArtifactWaiverLine reports the ${typeof record.waivers.consumed} waivers the candidate spent`);
   assert(Array.isArray(record.waivers.refusals), `candidateArtifactWaiverLine reports the ${typeof record.waivers.refusals} the waiver file refused`);
-  const consumed = record.waivers.consumed.length === 0 ? "none consumed" : record.waivers.consumed.map((w) => `\`${w.step}\` (#${w.ticket}, expires ${w.expiry})`).join(", ");
-  const refused = record.waivers.refusals.length === 0 ? "" : ` — refusals: ${record.waivers.refusals.map((r) => `${r.step ?? `#${r.index}`} (${r.why})`).join("; ")}`;
+  const waivers = record.waivers;
+  const consumed = waivers.consumed.length === 0 ? "none consumed" : waivers.consumed.map((w) => `\`${w.step}\` (#${w.ticket}, expires ${w.expiry})`).join(", ");
+  const refused = waivers.refusals.length === 0 ? "" : ` — refusals: ${waivers.refusals.map((r) => `${r.step ?? `#${r.index}`} (${r.why})`).join("; ")}`;
   return `waivers: ${consumed}${refused}`;
 }
 
 export function candidateArtifactTail(record, lines) {
   assert(typeof record.budget === "object", `candidateArtifactTail reports the candidate's whole-tree executions against the ${JSON.stringify(record.budget?.cap)} the night budgeted`);
   assert(Array.isArray(record.container.logs), `candidateArtifactTail points at the ${typeof record.container.logs} raw transcripts the run kept`);
-  lines.push(`whole-tree executions: ${record.budget.used} of ${record.budget.cap} budgeted for the night${record.budget.skipped.length > 0 ? ` — skipped by the budget: ${record.budget.skipped.join(", ")}` : ""}`);
+  const budget = record.budget;
+  lines.push(`whole-tree executions: ${budget.used} of ${budget.cap} budgeted for the night${budget.skipped.length > 0 ? ` — skipped by the budget: ${budget.skipped.join(", ")}` : ""}`);
   lines.push(candidateArtifactWaiverLine(record));
   lines.push(`launch baseline: \`${record.baseline.verdict}@host-macos\` — record \`${record.baseline.record}\``);
   lines.push(`launch probe: \`${record.probe.verdict}@container-linux\` — record \`${record.probe.record}\``);
   lines.push(`repair pending at run time: ${record.repairPending ? "yes — the startup boundary refused; this candidate's verdicts are diagnostic input for the repair session" : "no"}`);
-  lines.push(`raw transcripts: ${record.container.logs.length > 0 ? record.container.logs.join(", ") : "(none kept)"}`);
+  const container = record.container;
+  lines.push(`raw transcripts: ${container.logs.length > 0 ? container.logs.join(", ") : "(none kept)"}`);
   lines.push("");
 }
 
@@ -94,7 +97,8 @@ export function candidateArtifact({ record }) {
     return lines.join("\n");
   }
   lines.push(candidateArtifactTreeLine(record.candidate));
-  lines.push(`container run (system-full @container-linux): \`${record.verdicts.container}\` in ${record.durations.containerSecs}s — ${record.container.attempts.length} attempt${record.container.attempts.length === 1 ? "" : "s"}, bound ${record.container.boundSecs}s`);
+  const container = record.container;
+  lines.push(`container run (system-full @container-linux): \`${record.verdicts.container}\` in ${record.durations.containerSecs}s — ${container.attempts.length} attempt${container.attempts.length === 1 ? "" : "s"}, bound ${container.boundSecs}s`);
   lines.push(`host run (system-full @host-macos): \`${record.verdicts.host}\`${record.host.reused ? " (pass reused)" : ""} — ${candidateArtifactHostWhy(record)}`);
   lines.push("");
   candidateArtifactDifferential(record, lines);

@@ -24,7 +24,7 @@ export function hostArch() {
 
 export const sha256 = (p) => createHash("sha256").update(readFileSync(p)).digest("hex");
 
-export function buildTarball(dir, payloads, inner, file, content) {
+export function buildTarball(dir, { payloads, inner, file, content }) {
   const b = join(dir, "tarbuild", inner);
   mkdirSync(b, { recursive: true });
   writeFileSync(join(b, file), content);

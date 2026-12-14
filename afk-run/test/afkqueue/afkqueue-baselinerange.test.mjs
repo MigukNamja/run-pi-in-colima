@@ -1,7 +1,7 @@
 /**
  * #831: a health-only red names its step, records its findings and its pinned range, and the repair issue reproduces it
  */
-import { test } from "node:test";
+import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -22,18 +22,28 @@ function healthGate(envFile) {
   };
 }
 
-test("#831 a health-only red prints failed: health, never suite; the record pins the range and the findings", async () => {
-  const h = fixture();
-  try {
-    const envFile = join(tmpdir(), `afk831-${process.pid}.env`);
-    const gh = fakeGh();
+describe("#831 a health-only red prints failed: health, never suite; the record pins the range and the findings", () => {
+  let h, gh, envFile, ranErr, rec, create;
+  before(async () => {
+    h = fixture();
+    envFile = join(tmpdir(), `afk831-${process.pid}.env`);
+    gh = fakeGh();
     const run = fakeRun(h, [() => {
       writeNote(h, 400, "could not reproduce — verify passed");
     }]);
-    const { err } = await runQ(h, { gh, run, baselineGate: healthGate(envFile) });
-    assert.match(err, /==> AFK baseline: [0-9a-f]{12} · red-suite · \d+s · failed: health \(suite passed\)/);
-    assert.doesNotMatch(err, /failed: suite/);
-    const rec = baselineRecordOf(h);
+    const outcome = await runQ(h, { gh, run, baselineGate: healthGate(envFile) });
+    ranErr = outcome.err;
+    rec = baselineRecordOf(h);
+    create = gh.creates[0];
+  });
+  after(() => h?.cleanup());
+
+  it("names health, never suite", () => {
+    assert.match(ranErr, /==> AFK baseline: [0-9a-f]{12} · red-suite · \d+s · failed: health \(suite passed\)/);
+    assert.doesNotMatch(ranErr, /failed: suite/);
+  });
+
+  it("records the step, its findings and the pinned range", () => {
     assert.equal(rec.verdict, "red-suite");
     assert.equal(rec.failing.step, "health");
     assert.deepEqual(rec.failing.steps, ["health"]);
@@ -41,16 +51,19 @@ test("#831 a health-only red prints failed: health, never suite; the record pins
     assert.equal(rec.headSha, h.rev("main"));
     assert.equal(rec.baseSha, h.git(["rev-list", "--max-parents=0", "main"]).split("\n").at(-1), "with no earlier green baseline the range starts at the root commit, not at origin/main");
     assert.equal(readFileSync(envFile, "utf8").trim(), `${rec.baseSha} ${rec.headSha}`, "the gate env carries the pinned range");
-    const create = gh.creates[0];
+  });
+
+  it("reproduces the failure in the repair issue", () => {
     assert.equal(create.title, "AFK main is red — health: bin/lib/gen.sh:31");
     assert.match(create.body, /- failing steps: health \(suite passed\)/);
     assert.match(create.body, /error │ bin\/lib\/gen\.sh:31 │ shipmanifest_ship_generated has 9 independent paths/);
     assert.match(create.body, new RegExp(`VERIFY_BASE=${rec.baseSha} VERIFY_HEAD=${rec.headSha} CI=true npm run verify -- --strict --only health`));
     assert.doesNotMatch(create.body, /failing domain: suite/);
+  });
+
+  it("says the mismatch is not a transient failure", () => {
     assert.match(gh.comments.at(-1).body, /classifier\/base mismatch, not a transient or host-specific failure/);
-  } finally {
-    h.cleanup();
-  }
+  });
 });
 
 test("#1647 firstFindingRow fills its row through reusable cells, so a skipped row leaves nothing behind", () => {

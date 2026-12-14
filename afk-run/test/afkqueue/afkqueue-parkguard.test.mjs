@@ -7,20 +7,13 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BRANCH, fixture, fakeGh, fakeRun, runQ } from "./afkqueue-helpers.mjs";
+import { BRANCH, fixture, fakeGh, fakeRun, runQ, seeded } from "./afkqueue-helpers.mjs";
 import { parkStrand } from "../../src/afkparked.mjs";
 
 const HOT = "src/hotspot.mjs";
 const readJournalFile = (dir) => { try { return readFileSync(join(dir, ".sandcastle", "afk.parked.json"), "utf8"); } catch { return null; } };
 const PARKED = "afk/parked/712";
 const hotShape = { argv: ["sh", "-c", `git cat-file -e ${BRANCH}:${HOT} 2>/dev/null && { echo 'CRITICAL ${HOT}:12 fn_ccn CCN 25 (was 20)' >&2; exit 1; }; exit 0`], timeoutSecs: 5 };
-
-function seeded() {
-  const h = fixture();
-  h.git(["add", ".gitignore"]);
-  h.git(["commit", "-q", "-m", "track the ignore file"]);
-  return h;
-}
 
 const ticketWork = (h) => () => h.commitStagingAt(HOT, "#712: hot", "export const a = 1;\n");
 

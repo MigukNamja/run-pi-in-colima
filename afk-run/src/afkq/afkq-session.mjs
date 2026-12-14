@@ -11,13 +11,18 @@ const ACTION_MODES = ["ticket", "repair", "resync", "absorb", "stop"];
 export function clearOutboxFor(action, outboxDir) {
   assert(ACTION_MODES.includes(action?.mode), `clearOutboxFor clears the outbox note of the session it is about, and nextAction named the mode ${JSON.stringify(action?.mode)}`);
   assert(typeof outboxDir === "string" && outboxDir.length > 0, `clearOutboxFor removes the ticket's note from ${JSON.stringify(outboxDir)}; the note's name is the path the session wrote to, and a missing directory would leave a stale note for the next attempt`);
-  if (action.mode === "ticket") rmSync(join(outboxDir, OUTBOX_FILE(action.pick.issue.number)), { force: true });
+  if (action.mode === "ticket") {
+    const { issue } = action.pick;
+    rmSync(join(outboxDir, OUTBOX_FILE(issue.number)), { force: true });
+  }
 }
 
 export function postNoteFor({ action, ghFn, outboxDir, errOut }) {
   assert(ACTION_MODES.includes(action?.mode), `postNoteFor posts the outbox note of the session it is about, and the action named the mode ${JSON.stringify(action?.mode)}`);
   assert(typeof ghFn === "function", `postNoteFor hands the note to the gh callable the loop built, which arrived as ${typeof ghFn}; a non-callable would post nothing and the ticket would keep its label`);
-  return action.mode === "ticket" ? () => postAgentNote({ gh: ghFn, outboxDir, number: action.pick.issue.number, errOut }) : null;
+  if (action.mode !== "ticket") return null;
+  const { issue } = action.pick;
+  return () => postAgentNote({ gh: ghFn, outboxDir, number: issue.number, errOut });
 }
 
 export function boundaryViaFor(mode) {
@@ -38,21 +43,21 @@ export async function runSession({ run, agent, sandbox, maxIterations, env, prom
   let runResult = null;
   let rejected = null;
   const watch = streamWatch();
-  const provider = watchdogSandbox({ provider: sandbox, watch });
   assert(typeof run === "function", `runSession starts the ${JSON.stringify(agent)} session on the watched sandbox and calls the runner with it; the runner arrived as ${typeof run}`);
   assert(watch.events === 0, `runSession hands the runner a sandbox the stream watchdog observes from the first event, and this watch had already seen ${watch.events}; the rejection evidence is measured against a watch that is silent until this session speaks`);
-  const logging =
-    root && onEvent
-      ? {
-          type: "file",
-          path: sessionLogPath(root),
-          onAgentStreamEvent: (event) => {
-            watch.event(event);
-            onEvent(event);
-          },
-        }
-      : null;
   try {
+    const provider = watchdogSandbox({ provider: sandbox, watch });
+    const logging =
+      root && onEvent
+        ? {
+            type: "file",
+            path: sessionLogPath(root),
+            onAgentStreamEvent: (event) => {
+              watch.event(event);
+              onEvent(event);
+            },
+          }
+        : null;
     runResult = await run({
       agent,
       sandbox: provider,

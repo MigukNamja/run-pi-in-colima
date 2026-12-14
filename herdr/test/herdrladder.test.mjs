@@ -16,9 +16,9 @@ test("§5.1 tier sources: the broker keeps custom:pi-colima; the fallback is the
 });
 
 test("§5.2 signal 3: no broker → the fallback runs from t0 under the renamed source; recovery is impossible; teardown releases BOTH sources", async () => {
-  const mod = await import(LADDER_SRC);
   const h = harness();
   try {
+    const mod = await import(LADDER_SRC);
     const ladder = mod.startHerdrLadder(h.opts({ broker: undefined }));
     assert.equal(ladder.tier(), "fallback");
     const reports = reportsFor(h.events, mod.FALLBACK_SOURCE);
@@ -48,9 +48,9 @@ test("§5.2 signal 3: no broker → the fallback runs from t0 under the renamed 
 });
 
 test("§5.3 broker tier: the fork is the single writer — the ladder sends nothing until a signal", async () => {
-  const mod = await import(LADDER_SRC);
   const h = harness();
   try {
+    const mod = await import(LADDER_SRC);
     const ladder = mod.startHerdrLadder(h.opts());
     assert.equal(ladder.tier(), "broker");
     h.setWorking(true);

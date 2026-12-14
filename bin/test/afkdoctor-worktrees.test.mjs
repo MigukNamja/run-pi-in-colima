@@ -35,8 +35,8 @@ test("#693: every registered worktree resolving is OK", () => {
 
 test("#693: a registered worktree whose path cannot be statted is reported for repair, never prune", () => {
   const { dir, git } = repo();
-  const wt = join(dir, "wt-gone");
   try {
+    const wt = join(dir, "wt-gone");
     assert.equal(git("worktree", "add", "-q", "-b", "x", wt).status, 0);
     rmSync(wt, { recursive: true, force: true });
     const r = doctor(dir);

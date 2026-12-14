@@ -8,7 +8,6 @@ import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("classifyInspectOutcome: exit 0 is exists, No-such-object stderr is removed, everything else (daemon down, spawn failure, timeout, junk) is error", async () => {
-  const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
     assert.equal(mod.classifyInspectOutcome({ code: 0, stderr: "" }), "exists");
@@ -19,7 +18,6 @@ test("classifyInspectOutcome: exit 0 is exists, No-such-object stderr is removed
     assert.equal(mod.classifyInspectOutcome({ code: 1, stderr: "No such object", timedOut: true }), "error");
     assert.equal(mod.classifyInspectOutcome(undefined), "error");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
 });
 

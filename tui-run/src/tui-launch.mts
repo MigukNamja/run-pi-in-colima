@@ -59,12 +59,12 @@ export async function runSession({
   const proxyPlan = planEnv({ declared: Object.keys(FORWARDS), forwards: FORWARDS });
   assert(typeof proxyPlan === "object", `runSession planned ${JSON.stringify(Object.keys(FORWARDS))} declared forwards through planEnv and got ${JSON.stringify(proxyPlan)} back, and forwarded and toDelete are read off that plan for the container's environment and for what the process must unset — a plan that is not an object starts a session whose credentials were never resolved`);
   const proxyLifecycle = await startProxyLifecycle({ githubRw: true, obsidian: true, internalNetwork: true, egressLog: { image: imageName, probe: { log: (l: string) => console.error(l) } } });
-  const githubRw = proxyLifecycle.githubRw;
-  const forwarded = sessionForwards(proxyPlan.forwarded, proxyLifecycle);
-  const VMGUARD_LOG = join(dirname(fileURLToPath(import.meta.url)), "logs", "vmguard.log");
   let vmGuard: ReturnType<typeof startVmGuard> | undefined;
   const ambientSnapshot: Record<string, string | undefined> = { ...process.env };
   try {
+    const githubRw = proxyLifecycle.githubRw;
+    const forwarded = sessionForwards(proxyPlan.forwarded, proxyLifecycle);
+    const VMGUARD_LOG = join(dirname(fileURLToPath(import.meta.url)), "logs", "vmguard.log");
     vmGuard = startVmGuard({
       network: proxyLifecycle.network,
       logPath: VMGUARD_LOG,

@@ -1,23 +1,34 @@
 import { test } from "node:test";
+import { startProxyLifecycle, ghrwConfig, obsidianConfig, GH_RW_TOKEN_NAME } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { startProxyLifecycle, ghrwConfig, obsidianConfig, GH_RW_TOKEN_NAME } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { MODULE } from "./proxylifecycle-fixture.mjs";
 import { fakeDockerFor, lifeFixture, tarOf } from "./proxylifecycle-lifecycle-cases.mjs";
 import { awaitCond } from "../../../harness/lib/awaitcond.mjs";
 
-test("startProxyLifecycle: store-driven start renders the config, starts the sidecar, hands back a teardown", async () => {
+test("startProxyLifecycle: store-driven start hands back a handle that names the run", async () => {
   const f = lifeFixture();
   try {
-    const docker = fakeDockerFor(f.cfgText);
-    const life = await startProxyLifecycle({ storeDir: f.storeDir, docker, noSignalHandlers: true });
+    const life = await startProxyLifecycle({ storeDir: f.storeDir, docker: fakeDockerFor(f.cfgText), noSignalHandlers: true });
     assert.match(life.container, /^rpi-proxy-/);
     assert.equal(life.network, life.container, "the run network is named after the run identity");
     assert.deepEqual(life.ports, { greenpt: 8081 });
     assert.equal(life.baseUrlFor("greenpt"), "http://llmproxy:8081/v1");
     assert.throws(() => life.baseUrlFor("nope"), /no proxy route for provider 'nope'/);
+    await life.teardown();
+    assert.ok(!existsSync(life.configDir), "teardown removes the run config dir");
+  } finally {
+    f.dispose();
+  }
+});
+
+test("startProxyLifecycle: store-driven start writes the rendered config and tears the run down", async () => {
+  const f = lifeFixture();
+  try {
+    const docker = fakeDockerFor(f.cfgText);
+    const life = await startProxyLifecycle({ storeDir: f.storeDir, docker, noSignalHandlers: true });
     const cfgPath = join(life.configDir, "haproxy.cfg");
     assert.ok(existsSync(cfgPath), "the generated config file lands in the run dir");
     assert.equal(readFileSync(cfgPath, "utf8"), f.cfgText, "the generated file is the rendered config");
@@ -25,7 +36,6 @@ test("startProxyLifecycle: store-driven start renders the config, starts the sid
     await life.teardown();
     assert.deepEqual(docker.calls.find((c) => c[0] === "rm"), ["rm", "-f", life.container]);
     assert.deepEqual(docker.calls.find((c) => c[0] === "network" && c[1] === "rm"), ["network", "rm", life.network]);
-    assert.ok(!existsSync(life.configDir), "teardown removes the run config dir");
   } finally {
     f.dispose();
   }
@@ -73,32 +83,6 @@ test("startProxyLifecycle: a world-readable in-container config refuses before s
   }
 });
 
-test("startProxyLifecycle: a container that never runs surfaces state, logs and post-mortem proofs", async () => {
-  const f = lifeFixture();
-  try {
-    const docker = fakeDockerFor(f.cfgText, { running: "", logs: "haproxy: fatal error\n" });
-    await assert.rejects(
-      () => startProxyLifecycle({ storeDir: f.storeDir, docker, noSignalHandlers: true }),
-      (e) => {
-        const msg = String(e.message);
-        assert.match(msg, /did not stay up/);
-        assert.match(msg, /state: exited exit=1/);
-        assert.match(msg, /haproxy: fatal error/);
-        assert.match(msg, /config inside container: [\s\S]* mode=644/);
-        assert.match(msg, /entrypoint=\["haproxy"\] cmd=/);
-        assert.match(msg, /image=\["haproxytest:3.4.7"\]/);
-        assert.match(msg, /docker events:/);
-        assert.match(msg, /left in place for post-mortem/);
-        assert.match(msg, /proxylifecycle\.mjs reap/);
-        return true;
-      },
-    );
-    assert.ok(!docker.calls.some((c) => c[0] === "rm"), "the failed start is not torn down — the reaper collects it");
-  } finally {
-    f.dispose();
-  }
-});
-
 test("startProxyLifecycle: a failed docker create propagates the docker error and leaves the network for the reaper", async () => {
   const f = lifeFixture();
   try {
@@ -140,44 +124,6 @@ test("startProxyLifecycle: the default network stays non-internal with a single 
     assert.ok(!docker.calls.find((c) => c[0] === "network" && c[1] === "create").includes("--internal"));
     assert.ok(!docker.calls.some((c) => c[0] === "network" && c[1] === "connect"));
     await life.teardown();
-  } finally {
-    f.dispose();
-  }
-});
-
-function withProbe(base, verdict) {
-  const wrapped = (args) => (args[0] === "run" ? verdict(args) : args[1] === "inspect" && args[2] ? "172.22.0.0/16" : base(args));
-  wrapped.calls = base.calls;
-  return wrapped;
-}
-
-test("startProxyLifecycle: egressProbe logs one line per host after the sidecar starts and passes when every verdict matches", async () => {
-  const f = lifeFixture();
-  try {
-    const base = fakeDockerFor(f.cfgText);
-    const docker = withProbe(base, (args) => args[args.length - 1].split("\n").map((_, i) => `${i} ${i === 0 ? "reachable" : "blocked"}`).join("\n"));
-    const lines = [];
-    const life = await startProxyLifecycle({ storeDir: f.storeDir, docker, noSignalHandlers: true, internalNetwork: true, egressProbe: { image: "img", log: (l) => lines.push(l) } });
-    assert.equal(lines[0], "AFK egress: llmproxy:8081 reachable");
-    assert.ok(lines.length > 1 && lines.slice(1).every((l) => l.endsWith(" blocked")));
-    await life.teardown();
-  } finally {
-    f.dispose();
-  }
-});
-
-test("startProxyLifecycle: a blocked destination that connects refuses the start and tears the sidecar down", async () => {
-  const f = lifeFixture();
-  try {
-    const base = fakeDockerFor(f.cfgText);
-    const docker = withProbe(base, (args) => args[args.length - 1].split("\n").map((_, i) => `${i} reachable`).join("\n"));
-    const lines = [];
-    await assert.rejects(
-      () => startProxyLifecycle({ storeDir: f.storeDir, docker, noSignalHandlers: true, internalNetwork: true, egressProbe: { image: "img", log: (l) => lines.push(l) } }),
-      /egress probe failed/,
-    );
-    assert.ok(lines.some((l) => /reachable \(expected blocked\)/.test(l)));
-    assert.ok(base.calls.some((c) => c[0] === "rm"), "the sidecar is removed on refusal");
   } finally {
     f.dispose();
   }

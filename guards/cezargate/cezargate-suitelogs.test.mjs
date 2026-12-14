@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { cleanEnv, gateFixture } from "../gatefixture.mjs";
 
-const WHOLE = (tap, summary) => `if [ "$1" = --list ]; then echo suite; exit 0; fi
+const tapStub = (tap, summary) => `if [ "$1" = --list ]; then echo suite; exit 0; fi
 ${tap ? `printf '%s\\n' ${tap} > "$VERIFY_LOG.host-0.log"` : ":"}
 ${summary ? `echo '11 domain suites passed, 0 failed, 0 could not run'` : "echo nothing"}
 [ -z "$FAIL" ] || { echo '   failed: suite'; exit 1; }
@@ -27,24 +27,24 @@ function whole(cmd, verify, extra = {}) {
 }
 
 test("suite-baseline passes on green TAP in the logs with a summary-only stdout", () => {
-  const { root, r } = whole("suite-baseline", WHOLE("'ok 1 - a'", true));
+  const { root, r } = whole("suite-baseline", tapStub("'ok 1 - a'", true));
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(readFileSync(join(root, "tmp/suite-baseline.txt"), "utf8"), "");
 });
 
 test("suite-baseline passes on the domain summary alone", () => {
-  const { r } = whole("suite-baseline", WHOLE("", true));
+  const { r } = whole("suite-baseline", tapStub("", true));
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
 test("suite-baseline dies with exit 2 on neither TAP nor summary", () => {
-  const { r } = whole("suite-baseline", WHOLE("", false));
+  const { r } = whole("suite-baseline", tapStub("", false));
   assert.equal(r.status, 2, r.stdout + r.stderr);
 });
 
 test("baseline titles come from the logs", () => {
   const old = "'not ok 1 - old breaks'";
-  const { root, r } = whole("suite-baseline", WHOLE(old, true), { FAIL: "1" });
+  const { root, r } = whole("suite-baseline", tapStub(old, true), { FAIL: "1" });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(readFileSync(join(root, "tmp/suite-baseline.txt"), "utf8"), /old breaks/);
 });
@@ -70,7 +70,7 @@ test("wholetree still fails on a non-suite step that was green at the fork point
 
 test("suite-baseline records an early failure followed by output past the pipe buffer", () => {
   const tap = "'not ok 1 - early'; yes 'ok 2 - filler line for the pipe buffer' | head -n 4000";
-  const verify = WHOLE(tap, false).replace("printf '%s\\n' 'not ok 1 - early'; yes", "{ printf '%s\\n' 'not ok 1 - early'; yes").replace("head -n 4000", "head -n 4000; }");
+  const verify = tapStub(tap, false).replace("printf '%s\\n' 'not ok 1 - early'; yes", "{ printf '%s\\n' 'not ok 1 - early'; yes").replace("head -n 4000", "head -n 4000; }");
   const { root, r } = whole("suite-baseline", verify);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(readFileSync(join(root, "tmp/suite-baseline.txt"), "utf8"), /early/);

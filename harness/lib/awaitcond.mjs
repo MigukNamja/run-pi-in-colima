@@ -48,7 +48,7 @@ function record(entry) {
 }
 
 export async function awaitCond(what, check, { budgetMs = suiteTestTimeoutMs(), intervalMs, observe }) {
-  const start = Date.now();
+  const start = performance.now();
   const deadline = start + budgetMs;
   let polls = 0;
   let delay = POLL_START_MS;
@@ -63,20 +63,20 @@ export async function awaitCond(what, check, { budgetMs = suiteTestTimeoutMs(), 
     lastObserved = observe ? await observe() : got;
     return got;
   };
-  while (Date.now() < deadline) {
+  while (performance.now() < deadline) {
     if (await poll()) return finish("ok");
     await sleep(intervalMs ?? delay);
     delay = Math.min(delay * 2, POLL_MAX_MS);
   }
   if (await poll()) return finish("ok");
   finish("timeout");
-  throw new Error(`timed out after ${Date.now() - start}ms of ${budgetMs}ms waiting for ${what}; last observed: ${JSON.stringify(lastObserved)}`);
+  throw new Error(`timed out after ${Math.round(performance.now() - start)}ms of ${budgetMs}ms waiting for ${what}; last observed: ${JSON.stringify(lastObserved)}`);
 
   function finish(outcome) {
     assert(["ok", "timeout"].includes(outcome), `finish was told the wait for ${JSON.stringify(what)} ended as ${JSON.stringify(outcome)}, and those are the only two rows the telemetry reader knows — any other value writes a row nobody aggregates`);
     const shown = typeof lastObserved === "string" ? lastObserved.slice(-200) : lastObserved;
     assert(String(shown).length <= 200, `finish recorded ${JSON.stringify(shown)} as the last thing the wait for ${JSON.stringify(what)} saw, and the row is truncated to 200 characters — an observation that outgrew the cap would put a whole log line into a column the reader expects to be bounded`);
-    record({ what, budgetMs, waitedMs: Date.now() - start, polls, outcome, lastObserved: shown ?? null });
+    record({ what, budgetMs, waitedMs: Math.round(performance.now() - start), polls, outcome, lastObserved: shown ?? null });
     return true;
   }
 }

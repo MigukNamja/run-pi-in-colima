@@ -8,10 +8,10 @@ import { MODULE, MODEL_REF, THINKING, IMAGE, KEYS, fixtureRepo, HERDR_SRC_NAMES,
 import { cpTree } from "../../../../harness/lib/cptree.mjs";
 
 test("#128: a broken template render dies (fail-closed refusal)", () => {
-  const drops = [...HERDR_SRC_NAMES.map((name) => ({ dropSrc: name, what: `the herdr module ${name}` })), { dropTui: "tui.mts.tpl", what: "the runner folder source" }];
   const base = fixtureRepo(), baseSkeleton = fixtureInstallerSkeleton(), shquote = (s) => `'${s.replaceAll("'", `'\\''`)}'`;
   let cases;
   try {
+    const drops = [...HERDR_SRC_NAMES.map((name) => ({ dropSrc: name, what: `the herdr module ${name}` })), { dropTui: "tui.mts.tpl", what: "the runner folder source" }];
     cases = drops.map((drop) => {
       const tag = (drop.dropSrc ?? drop.dropTui).replace(/[^A-Za-z0-9]+/g, "-");
       const dir = join(tmpdir(), `intslice-die-${tag}`), sdir = join(tmpdir(), `intslice-die-inst-${tag}`);

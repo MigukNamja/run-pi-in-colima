@@ -72,9 +72,7 @@ export function deepGateRequired({ root, branch, gate, landedTickets = null, ext
 export function clearDeepRequired(root) {
   assert(typeof root === "string", `clearDeepRequired removes the marker deepGateRequired reads back, and a root that is not a path leaves a standing marker under a directory spelled after its stringified form`);
   assert(root.length > 0, `clearDeepRequired clears the marker after a pass, and an empty root would delete a marker in the launcher's working directory while the tree's own marker still forces the deep test`);
-  try {
-    rmSync(deepRequiredPath(root), { force: true });
-  } catch {}
+  rmSync(deepRequiredPath(root), { force: true });
 }
 
 export function readDeepPass(root) {

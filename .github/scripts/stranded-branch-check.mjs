@@ -72,16 +72,17 @@ function scanBranch(cwd, ref, branch) {
 function classify(runs, branch, ageHours, thresholdHours) {
   assert(Number.isFinite(ageHours), `classify weighs a tip that is ${ageHours}h old against the threshold, and an age that is not a number compares false against every threshold`);
   assert(Number.isFinite(thresholdHours) && thresholdHours > 0, `classify weighs the tip against ${thresholdHours}h, which is not a threshold a branch can be stranded over`);
+  const age = ageHours.toFixed(1);
   if (runs === null) {
     return ageHours > thresholdHours
-      ? { stranded: true, why: `tip ${ageHours.toFixed(1)}h old, no run registry to prove liveness` }
-      : { stranded: false, why: `no run registry; tip ${ageHours.toFixed(1)}h old, under the ${thresholdHours}h threshold — treated as in flight` };
+      ? { stranded: true, why: `tip ${age}h old, no run registry to prove liveness` }
+      : { stranded: false, why: `no run registry; tip ${age}h old, under the ${thresholdHours}h threshold — treated as in flight` };
   }
   const run = runs.find((r) => r && r.branch === branch);
   if (!run) {
     return ageHours > thresholdHours
-      ? { stranded: true, why: `no registry run for the branch; tip ${ageHours.toFixed(1)}h old, over the ${thresholdHours}h threshold` }
-      : { stranded: false, why: `no registry run for the branch; tip ${ageHours.toFixed(1)}h old, under the ${thresholdHours}h threshold — treated as in flight` };
+      ? { stranded: true, why: `no registry run for the branch; tip ${age}h old, over the ${thresholdHours}h threshold` }
+      : { stranded: false, why: `no registry run for the branch; tip ${age}h old, under the ${thresholdHours}h threshold — treated as in flight` };
   }
   if (DEAD_STATUSES.has(run.status)) return { stranded: true, why: `run registry names the run ${run.status}` };
   return { stranded: false, why: `run registry names the run "${run.status ?? "unknown"}" — never name a possibly-alive run` };
