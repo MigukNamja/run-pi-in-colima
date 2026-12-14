@@ -12,7 +12,7 @@ const SHIP = join(import.meta.dirname, "../../vito/cezar/lib/ship.sh");
 const GIT = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"];
 
 function treeOf(repo) {
-  return repo.g("rev-parse", "HEAD^{tree}").trim();
+  return repo.g(["rev-parse", "HEAD^{tree}"]).trim();
 }
 
 test("a push whose judged tree is the pushed tree skips the suite, says so and still runs the other steps", () => {
