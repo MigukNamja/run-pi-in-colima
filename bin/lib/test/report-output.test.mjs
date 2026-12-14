@@ -28,7 +28,7 @@ test("#423 an explicit output directory is used as given, and a rerun suffixes i
 
 test("#423 the default output directory is .scratch/reports/<UTC stamp>", () => {
   const f = fixture();
-  const stamp = `20260101T${String(Date.now() % 100000).padStart(6, "0")}Z`;
+  const stamp = "20260101T000000Z";
   const target = join(ROOT, ".scratch", "reports", stamp);
   try {
     const r = run([], green(f, { REPORT_STAMP: stamp }));

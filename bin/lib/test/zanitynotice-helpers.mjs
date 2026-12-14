@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { BASH, ROOT, linkBoringTools, removeTree } from "./gitleakspin-helpers.mjs";
+import { BASH, ROOT, linkBoringTools, removeTree, dateSpy, sleepSpy } from "./gitleakspin-helpers.mjs";
 import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 const SHA = "32d338592f1fc5da81f30295cb1d8c453ca9bac651f540079c2816bacbc92ac6";
@@ -60,7 +60,7 @@ const CURL_STUB = [
   `printf '%s\\n' ${JSON.stringify('{"tag_name": "${ZC_TAG:-v0.8.0}", "name": "0.8.0"}')}`,
 ].join("\n");
 
-function harness({ stubs = [], manifest = MANIFEST, writeManifest = true, cache = null, env = {} } = {}) {
+function harness({ stubs = [], manifest = MANIFEST, writeManifest = true, cache = null, env = {}, now = null } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "zanitynotice-"));
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
   mkdirSync(join(dir, "vito", "cezar", "lib"), { recursive: true });
@@ -69,6 +69,9 @@ function harness({ stubs = [], manifest = MANIFEST, writeManifest = true, cache 
   mkdirSync(join(dir, "home"), { recursive: true });
   linkBoringTools(join(dir, "tools"));
   for (const [name, body] of stubs) writeFileSync(join(dir, "tools", name), body, { mode: 0o755 });
+  const sleepLog = join(dir, "sleep.log");
+  sleepSpy(join(dir, "tools"), sleepLog);
+  if (now !== null) dateSpy(join(dir, "tools"), join(dir, "date.log"), now);
   copyFileSync(MODULE, join(dir, "bin", "lib", "zanitynotice.sh"));
   copyFileSync(resolve(ROOT, "bin", "lib", "boundedrun.sh"), join(dir, "bin", "lib", "boundedrun.sh"));
   if (writeManifest) writeFileSync(join(dir, "vito", "cezar", "lib", "tools.list"), manifest);
@@ -80,6 +83,7 @@ function harness({ stubs = [], manifest = MANIFEST, writeManifest = true, cache 
     manifestPath: join(dir, "vito", "cezar", "lib", "tools.list"),
     ghLog: join(dir, "gh.log"),
     curlLog: join(dir, "curl.log"),
+    sleepLog,
     env: () => ({ ...process.env, PATH: join(dir, "tools"), HOME: join(dir, "home"), ZC_GH_LOG: h.ghLog, ZC_CURL_LOG: h.curlLog, ...env }),
     run: (script) =>
       spawnSync(BASH, ["-c", `set -euo pipefail\nsource bin/lib/zanitynotice.sh\n${script}`], {

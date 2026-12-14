@@ -18,8 +18,8 @@ function run(cmd, args, cwd, env = {}) {
   return spawnSync(cmd, args, { cwd, encoding: "utf8", env: { ...process.env, RPI_CONTAINER_PLATFORM: HOST, ...env } });
 }
 
-function git(cwd, ...args) {
-  const r = run("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], cwd);
+function git(cwd, argv) {
+  const r = run("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...argv], cwd);
   assert.equal(r.status, 0, r.stderr);
 }
 
@@ -43,11 +43,11 @@ function fixture({ lock = "{}", pinned = PINNED, stamp, flavors = [[HOST]] } = {
   const sha = createHash("sha256").update(lockText).digest("hex");
   writeFileSync(join(main, "node_modules", ".cezar-install-stamp"), stamp ?? sha);
   for (const [plat, body] of flavors) flavor(join(main, "node_modules"), plat, body);
-  git(main, "init", "-q");
-  git(main, "add", "package-lock.json");
-  git(main, "commit", "-qm", "init");
+  git(main, ["init", "-q"]);
+  git(main, ["add", "package-lock.json"]);
+  git(main, ["commit", "-qm", "init"]);
   const wt = join(base, "wt");
-  git(main, "worktree", "add", "-q", wt);
+  git(main, ["worktree", "add", "-q", wt]);
   return { base, main, wt, nm: join(main, "node_modules") };
 }
 

@@ -17,6 +17,7 @@ const MODULE = resolve(ROOT, "bin", "lib", "gitleakspin.sh");
 const BASH = resolveCmd("bash");
 
 const CACHE_REL = join(".sandcastle", ".gitleaks-release-check");
+const FIXED_EPOCH = 1700000000;
 const NOW = () => String(Math.floor(Date.now() / 1000));
 const noticeLine = (pinned, latest) =>
   `gitleaks: pinned v${pinned}, latest ${latest} — bump bin/lib/gitleakspin.sh, then re-run bin/init-repo.sh`;
@@ -44,6 +45,27 @@ function linkTool(binDir, t) {
   } catch (e) {
     if (e.code !== "EEXIST") throw e;
   }
+}
+
+const spyScript = (logPath, body) =>
+  `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> ${JSON.stringify(logPath)}\n${body}`;
+
+function toolSpy(binDir, name, logPath, body) {
+  rmSync(join(binDir, name), { force: true });
+  writeFileSync(join(binDir, name), spyScript(logPath, body), { mode: 0o755 });
+}
+
+function sleepSpy(binDir, logPath) {
+  toolSpy(binDir, "sleep", logPath, `exec ${JSON.stringify(resolveCmd("sleep"))} "$@"\n`);
+}
+
+function dateSpy(binDir, logPath, epoch) {
+  toolSpy(
+    binDir,
+    "date",
+    logPath,
+    `if [[ "$1" == '+%s' ]]; then printf '%s\\n' ${epoch}; else exec ${JSON.stringify(resolveCmd("date"))} "$@"; fi\n`,
+  );
 }
 
 function linkBoringTools(binDir) {
@@ -79,6 +101,10 @@ const cacheBody = (dir) => {
   return existsSync(p) ? readFileSync(p, "utf8") : null;
 };
 
+const logAll = (path) => (existsSync(path) ? readFileSync(path, "utf8").split("\n").filter((l) => l !== "") : []);
+
+const napCount = (harness, bound) => logAll(harness.sleepLog).filter((line) => line === bound).length;
+
 const logLines = (path, needle) => {
   if (!existsSync(path)) return [];
   return readFileSync(path, "utf8").split("\n").filter((l) => l.includes(needle));
@@ -92,7 +118,7 @@ const logLines = (path, needle) => {
  * there) under set -euo pipefail, so a non-zero from any gitleakspin call
  * fails the wrapper and shows up as a non-zero status.
  */
-function moduleHarness({ stubs = [], env = {} } = {}) {
+function moduleHarness({ stubs = [], env = {}, now = null } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "gitleakspin-unit-"));
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
   mkdirSync(join(dir, ".sandcastle"), { recursive: true });
@@ -103,12 +129,16 @@ function moduleHarness({ stubs = [], env = {} } = {}) {
   stubs.forEach(([name, body]) => {
     writeFileSync(join(binDir, name), body, { mode: 0o755 });
   });
+  const sleepLog = join(dir, "sleep.log");
+  sleepSpy(binDir, sleepLog);
+  if (now !== null) dateSpy(binDir, join(dir, "date.log"), now);
   copyFileSync(MODULE, join(dir, "bin", "lib", "gitleakspin.sh"));
   copyFileSync(resolve(ROOT, "bin", "lib", "boundedrun.sh"), join(dir, "bin", "lib", "boundedrun.sh"));
   const h = {
     dir,
     ghLog: join(dir, "gh.log"),
     glLog: join(dir, "gl.log"),
+    sleepLog,
     env: () => ({
       ...process.env,
       PATH: binDir,
@@ -143,6 +173,6 @@ function removeTree(dir, attempts = 40) {
 }
 
 export {
-  ROOT, MODULE, BASH, CACHE_REL, NOW, noticeLine, resolveCmd, BORING_TOOLS, linkTool, linkBoringTools,
-  moduleHarnessStandalone, seedCache, cacheBody, logLines, moduleHarness, removeTree,
+  ROOT, MODULE, BASH, CACHE_REL, FIXED_EPOCH, NOW, noticeLine, resolveCmd, BORING_TOOLS, linkTool, linkBoringTools, sleepSpy, dateSpy,
+  moduleHarnessStandalone, seedCache, cacheBody, logLines, logAll, napCount, moduleHarness, removeTree,
 };

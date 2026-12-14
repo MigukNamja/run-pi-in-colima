@@ -10,8 +10,6 @@ import { awaitCond } from "../../../harness/lib/awaitcond.mjs";
 const AFKMARK = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afkmark.mjs");
 const AWKLOG = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afklog.awk");
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
 function killIfRunning(p) {
   if (p.exitCode === null && p.signalCode === null && p.killed === false) p.kill();
 }
@@ -48,9 +46,15 @@ test("#266 core: an unterminated marker re-chunks on arrival — no newline is e
       `the marker must be cut free and newline-terminated on arrival, got: ${JSON.stringify(r.out())} stderr: ${r.err()}`,
     );
     await r.write("'s copy hazard grows for minutes without any newline");
-    await sleep(100);
+    assert.ok(
+      await waitFor(() => r.out().includes("'s copy hazard grows for minutes without any newline")),
+      `the open record's prose leaves while the marker is still unterminated, got: ${JSON.stringify(r.out())}`,
+    );
     await r.write("\n");
-    await sleep(100);
+    assert.ok(
+      await waitFor(() => r.out().includes("grows for minutes without any newline\n")),
+      `the late newline terminates the open record, got: ${JSON.stringify(r.out())}`,
+    );
     assert.equal(r.out().split("AFK▶ #264").length - 1, 1, "exactly one re-chunked marker record — the late newline must not double-render");
     assert.ok(r.out().includes("grows for minutes without any newline\n"), "post-cut bytes pass through byte-identical");
   } finally { r.close(); }
@@ -99,7 +103,6 @@ test("#266 the firehose passes through byte-identical — heartbeats, prose, nea
       "",
     ].join("\n") + "\n";
     await r.write(input);
-    await sleep(150);
     await r.end();
     assert.equal(await r.code(), 0, `stderr: ${r.err()}`);
     assert.equal(r.out(), input, "byte-identical pass-through for every non-marker byte");
@@ -115,8 +118,11 @@ test("#266 a marker split across chunk boundaries re-chunks once — the tail's 
       `the child must be live and draining before the split is written, got: ${JSON.stringify(r.out())} stderr: ${r.err()}`,
     );
     await r.write("AFK▶ #2");
-    await sleep(100);
-    assert.equal(r.out(), "prose before the split\n", "a refutable-so-far prefix holds — the number may continue");
+    assert.equal(
+      await waitFor(() => r.out() !== "prose before the split\n", 100),
+      false,
+      "a refutable-so-far prefix holds instead of leaving — the number may still continue",
+    );
     await r.write("64 fused title text");
     assert.ok(
       await waitFor(() => r.out().includes("AFK▶ #264 fused title text\n")),
@@ -154,9 +160,11 @@ test("#266 a close fused after unfused prose cuts BOTH records — the prose ter
   const r = reader();
   try {
     await r.write("word ends with A");
-    await sleep(100);
+    assert.ok(
+      await waitFor(() => r.out() === "word ends with "),
+      `the unfused prose leaves and the trailing 'A' is held for the close that has not arrived, got: ${JSON.stringify(r.out())}`,
+    );
     await r.write("FK✔ #7 closed\nmore prose\n");
-    await sleep(150);
     await r.end();
     assert.equal(await r.code(), 0, `stderr: ${r.err()}`);
     assert.equal(r.out(), "word ends with \nAFK✔ #7 closed\nmore prose\n", `got: ${JSON.stringify(r.out())}`);
@@ -167,7 +175,6 @@ test("#266 EOF with an unrefuted tail fragment flushes verbatim — the pre-#266
   const r = reader();
   try {
     await r.write("AFK✔ #18");
-    await sleep(100);
     await r.end();
     assert.equal(await r.code(), 0, `stderr: ${r.err()}`);
     assert.equal(r.out(), "AFK✔ #18", "held bytes flush raw — no synthetic newline");
@@ -197,7 +204,6 @@ test("#266 end-to-end with the real decorator: ▶ ISSUE banner crosses the pipe
       `the banner must render while the record is open, got: ${JSON.stringify(out)} stderr: ${err}`,
     );
     await write(" and the prose keeps flowing with no newline");
-    await sleep(100);
     await write("\n");
     await write("Iteration 1/3\n");
     await p.stdin.end();
