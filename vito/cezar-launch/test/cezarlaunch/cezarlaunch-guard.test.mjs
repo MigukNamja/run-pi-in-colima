@@ -175,7 +175,7 @@ test("an absent, unlabelled or stale proxy image is rebuilt with the digest as a
     const built = [];
     const { lines, log } = fakeLog();
     let label = before;
-    const docker = () => { if (label === null) throw new Error("no"); return `${label}\n`; };
+    const docker = () => { if (label === null) throw new Error("docker image inspect vito-proxy found no local image, so the proxy image is absent"); return `${label}\n`; };
     ensureProxyImage({ docker, sources: D2, dockerAt: (args) => { built.push(args); label = D2; }, log });
     assert.deepEqual(built, [proxyBuildArgs(D2)]);
     assert.ok(built[0].includes(`runpi.vito-proxy.sources=${D2}`));
@@ -187,7 +187,7 @@ test("a failed proxy build or a wrong label after it is refused with the build c
   const stale = () => `${D1}\n`;
   assert.throws(() => ensureProxyImage({ docker: stale, sources: D2, dockerAt: () => { throw new Error("boom"); } }), /build failed: boom[\s\S]*docker build -t vito-proxy --label/);
   assert.throws(() => ensureProxyImage({ docker: stale, sources: D2, dockerAt: () => {} }), /sources label "aaaa", not bbbb[\s\S]*docker build -t vito-proxy/);
-  const gone = () => { throw new Error("no"); };
+  const gone = () => { throw new Error("docker image inspect vito-proxy found no local image, so the proxy image is absent"); };
   assert.throws(() => ensureProxyImage({ docker: gone, sources: D2, dockerAt: () => {} }), /sources label ""[\s\S]*docker build/);
 });
 

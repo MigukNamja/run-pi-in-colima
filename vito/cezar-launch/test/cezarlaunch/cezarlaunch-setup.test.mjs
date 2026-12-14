@@ -56,7 +56,7 @@ test("launch runs the setup after the proxy is up and before the cockpit is crea
   const isSetup = (a) => a[0] === "run" && a.includes("--entrypoint") && a.includes("bash");
   const mk = (fail) => (args) => {
     order.push(isSetup(args) ? "setup" : args[0]);
-    if (fail && isSetup(args)) throw new Error("boom");
+    if (fail && isSetup(args)) throw new Error("the repo setup container exited 1 before the install finished");
     return answer(table, args);
   };
   const withProxyCa = async (_o, fn) => { order.push("proxy-up"); return fn(handle()); };
