@@ -31,10 +31,7 @@ export function inspectContainerOnce(containerId, timeoutMs = CONTAINER_INSPECT_
     };
     const guard = setTimeout(() => {
       timedOut = true;
-      try {
-        child?.kill("SIGKILL");
-      } catch {
-      }
+      child?.kill("SIGKILL", () => {});
       finish(null);
     }, timeoutMs);
     guard.unref?.();

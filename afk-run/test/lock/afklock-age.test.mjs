@@ -4,12 +4,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync } 
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { acquireLock, lockAgeMs } from "../../src/afklock.mjs";
-import { lockFixture, lockPath } from "./afklock-kit.mjs";
+import { agedLock, AFTER_MS, CLOCK, CLOCK_MS, lockFixture, lockPath } from "./afklock-kit.mjs";
 
 const HOUR_MS = 3_600_000;
 const MONTH_MS = 30 * 24 * HOUR_MS;
-const NOW_MS = 1_700_000_000_000;
-const NOW = new Date(NOW_MS);
+const NOW_MS = CLOCK_MS;
+const NOW = CLOCK;
 const HEARTBEAT_MS = 24 * HOUR_MS;
 
 function datedLock(aheadMs) {
@@ -58,9 +58,9 @@ test("lockAgeMs: a future mtime past the skew cap is the skew itself — the wed
 test("a stale takeover leaves a note naming the previous holder, for the human", () => {
   const h = lockFixture();
   try {
-    const a = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir });
-    utimesSync(lockPath(h.dir), new Date(Date.now() - 60000), new Date(Date.now() - 60000));
-    const b = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, staleMs: 30000 });
+    const a = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, now: NOW });
+    agedLock(h.dir, CLOCK_MS - 60_000);
+    const b = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, now: new Date(AFTER_MS), staleMs: 30000 });
     assert.equal(b.acquired, true, "a lock stale past the threshold is taken over");
     const note = JSON.parse(readFileSync(lockPath(h.dir) + ".stale-note.json", "utf8"));
     assert.ok(!Number.isNaN(Date.parse(note.takenOverAt)));
@@ -145,9 +145,9 @@ test("small future skew (clock jitter under the cap) counts as held — the refu
 test("a live lock (fresh mtime) is NEVER taken over — the full-threshold contender refuses instead", () => {
   const h = lockFixture();
   try {
-    const a = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir });
-    utimesSync(lockPath(h.dir), new Date(Date.now() - 20000), new Date(Date.now() - 20000));
-    const b = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, staleMs: 30000 });
+    const a = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, now: NOW });
+    agedLock(h.dir, CLOCK_MS - 20_000);
+    const b = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, now: NOW, staleMs: 30000 });
     assert.equal(b.acquired, false, "under the threshold = held, not stale");
     assert.equal(existsSync(lockPath(h.dir) + ".stale-note.json"), false, "a refusal writes no note — the holder is alive");
     a.release();

@@ -91,7 +91,21 @@ printf 'P=%s ARGS=<%s>\\n' "$PROBE" "${"$"}{ARGS[*]}"`);
   assert.match(off.stdout, /P=0 ARGS=<--preflight>/);
 });
 
-test("launcher_preflight: docker CLI then daemon, then the module checks in order", () => {
+const PREFLIGHT_ORDER = [
+  ["docker info", "docker info"],
+  ["nd_require_host_platform", "nd_require_host_platform"],
+  ["proxy store gate", '[[ ! -f "$PROXY_STORE_DIR/providers.json" ]]'],
+  ["proxylifecycle check", "proxylifecycle.mjs check"],
+  ["env_check_permissions (.env, optional-legacy)", 'env_check_permissions "$ENVF"'],
+  ["env_refuse_proxy_provider_env_entries", 'env_refuse_proxy_provider_env_entries "$ENVF"'],
+  ["env_refuse_proxy_valued_nonprovider_entries", 'env_refuse_proxy_valued_nonprovider_entries "$ENVF"'],
+  ["env_refuse_proxy_provider_forward_entries", 'env_refuse_proxy_provider_forward_entries "$FWD"'],
+  ["env_require_forward GH_TOKEN", 'env_require_forward "$FWD" GH_TOKEN'],
+  ["env_check_forward_names", 'env_check_forward_names "$ENVF" "$FWD"'],
+  ["env_assert_key_agreement (store-derived)", 'env_assert_key_agreement "$MODELS"'],
+];
+
+test("launcher_preflight: the docker CLI first, then the daemon", () => {
   const env = stubDocker(mkdtempSync(join(tmpdir(), "launcherlib-pf-")));
   const noCli = bashProbe("source bin/lib/launcherlib.sh; PATH=/nonexistent-dir launcher_preflight");
   assert.equal(noCli.status, 1);
@@ -100,23 +114,12 @@ test("launcher_preflight: docker CLI then daemon, then the module checks in orde
   const deadDaemon = bashProbe("source bin/lib/launcherlib.sh; launcher_preflight", { env });
   assert.equal(deadDaemon.status, 1);
   assert.match(deadDaemon.stderr, /docker daemon unreachable — is colima running\? \(colima start\)/);
+});
 
+test("launcher_preflight: every gate is present, and the store's providers.json is the one key-name source", () => {
   const lib = readFileSync(LIB, "utf8");
-  const order = [
-    ["docker info", lib.indexOf("docker info")],
-    ["nd_require_host_platform", lib.indexOf("nd_require_host_platform")],
-    ["proxy store gate", lib.indexOf('[[ ! -f "$PROXY_STORE_DIR/providers.json" ]]')],
-    ["proxylifecycle check", lib.indexOf("proxylifecycle.mjs check")],
-    ["env_check_permissions (.env, optional-legacy)", lib.indexOf('env_check_permissions "$ENVF"')],
-    ["env_refuse_proxy_provider_env_entries", lib.indexOf('env_refuse_proxy_provider_env_entries "$ENVF"')],
-    ["env_refuse_proxy_valued_nonprovider_entries", lib.indexOf('env_refuse_proxy_valued_nonprovider_entries "$ENVF"')],
-    ["env_refuse_proxy_provider_forward_entries", lib.indexOf('env_refuse_proxy_provider_forward_entries "$FWD"')],
-    ["env_require_forward GH_TOKEN", lib.indexOf('env_require_forward "$FWD" GH_TOKEN')],
-    ["env_check_forward_names", lib.indexOf('env_check_forward_names "$ENVF" "$FWD"')],
-    ["env_assert_key_agreement (store-derived)", lib.indexOf('env_assert_key_agreement "$MODELS"')],
-  ];
-  assert.ok(order[0][1] >= 0 && order.every(([, i]) => i > 0), "all preflight gates present");
-  for (let i = 1; i < order.length; i++) assert.ok(order[i][1] > order[i - 1][1], `${order[i][0]} must follow ${order[i - 1][0]}`);
+  const order = PREFLIGHT_ORDER.map(([name, needle]) => [name, lib.indexOf(needle)]);
+  assert.ok(order.every(([, i]) => i > 0), "all preflight gates present");
   assert.ok(!/env_require_provider_keys|env_warn_legacy_provider_keys/.test(lib), "#357: the store's providers.json is the one key-name source — the .env key gates are gone");
   const fwdTokenChecks = lib.split('env_require_forward "$FWD" GH_TOKEN').length - 1;
   assert.equal(fwdTokenChecks, 1, "proxy branch: GH_TOKEN required from the store forward list (#337)");
@@ -125,10 +128,15 @@ test("launcher_preflight: docker CLI then daemon, then the module checks in orde
   assert.match(lib, /proxylifecycle\.mjs check/, "the proxy-store branch must validate the store via the module");
 });
 
-test("launcher_ensure_image: per-kind shape (stamp, pi-state, smoke battery) and the refusal ladder", () => {
+test("launcher_preflight: the gates fire in this order", () => {
+  const lib = readFileSync(LIB, "utf8");
+  const order = PREFLIGHT_ORDER.map(([name, needle]) => [name, lib.indexOf(needle)]);
+  for (let i = 1; i < order.length; i++) assert.ok(order[i][1] > order[i - 1][1], `${order[i][0]} must follow ${order[i - 1][0]}`);
+});
+
+function ensureFixture() {
   const dir = mkdtempSync(join(tmpdir(), "launcherlib-ens-"));
-  try {
-    copyModules(dir);
+  copyModules(dir);
     mkdirSync(join(dir, ".sandcastle"), { recursive: true });
     writeFileSync(join(dir, "bin", "tui.sh"), "#!/usr/bin/env bash\n");
     writeFileSync(join(dir, ".sandcastle", "tui.mts"), "export const runner = 'x';\n// imageName: \"sandcastle:tui-fixture\"\n");
@@ -138,10 +146,13 @@ test("launcher_ensure_image: per-kind shape (stamp, pi-state, smoke battery) and
     writeFileSync(df, "FROM scratch\n");
     writeFileSync(dfa, "FROM scratch\n");
     writeFileSync(join(dir, ".sandcastle", "entrypoint.sh"), "#!/bin/sh\n");
-    writeFileSync(join(dir, ".sandcastle", "models.json"), "{}\n");
+  writeFileSync(join(dir, ".sandcastle", "models.json"), "{}\n");
+  return { dir, run: (script) => bashProbe(`source bin/lib/launcherlib.sh\n${script}`, { cwd: dir, env: stubDocker(dir) }) };
+}
 
-    const run = (script) => bashProbe(`source bin/lib/launcherlib.sh\n${script}`, { cwd: dir, env: stubDocker(dir) });
-
+test("launcher_ensure_image: an unknown kind, an absent runner and missing inputs all refuse with the remedy named", () => {
+  const { dir, run } = ensureFixture();
+  try {
     const unknownKind = run('launcher_ensure_image .sandcastle/tui.mts .sandcastle/Dockerfile sideways');
     assert.equal(unknownKind.status, 1);
     assert.match(unknownKind.stderr, /unknown image kind 'sideways' — fix the launcher \(bin\/lib\/launcherlib\.sh knows tui, afk\)\./);
@@ -153,6 +164,14 @@ test("launcher_ensure_image: per-kind shape (stamp, pi-state, smoke battery) and
     const noInputs = run('launcher_ensure_image .sandcastle/tui.mts .sandcastle/Dockerfile.missing tui');
     assert.equal(noInputs.status, 1);
     assert.match(noInputs.stderr, /interactive image inputs missing \(\.sandcastle\/Dockerfile\.missing \/ \.sandcastle\/entrypoint\.sh\) — run bin\/init-repo\.sh to provision\./);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("launcher_ensure_image: a missing models.json and a stamp from an older template both refuse", () => {
+  const { dir, run } = ensureFixture();
+  try {
 
     rmSync(join(dir, ".sandcastle", "models.json"));
     const noModels = run('launcher_ensure_image .sandcastle/tui.mts .sandcastle/Dockerfile tui');
@@ -163,7 +182,14 @@ test("launcher_ensure_image: per-kind shape (stamp, pi-state, smoke battery) and
     const staleStamp = run('PIMIRROR_TPL_SHA_DOCKERFILE=deadbeef launcher_ensure_image .sandcastle/tui.mts .sandcastle/Dockerfile tui');
     assert.equal(staleStamp.status, 1);
     assert.match(staleStamp.stderr, /\.sandcastle\/Dockerfile was rendered from an older template — run bin\/init-repo\.sh to re-render, then relaunch\./);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
+test("launcher_ensure_image: a stale sibling import refuses, and a re-rendered one renders fresh", () => {
+  const { dir, run } = ensureFixture();
+  try {
     writeFileSync(join(dir, ".sandcastle", "tui.mts"), 'import { x } from "./tui-tailscale.mts";\nexport const runner = "x";\n');
     const staleImport = run('launcher_ensure_image .sandcastle/tui.mts .sandcastle/Dockerfile tui');
     assert.equal(staleImport.status, 1);

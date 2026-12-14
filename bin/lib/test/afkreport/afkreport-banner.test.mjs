@@ -9,7 +9,7 @@ test("#181 pin_base: the run base and host branch are pinned before the child st
   try {
     const r = run(dir, "afkreport_pin_base\nprintf '%s|%s\\n' \"$AFKREPORT_BASE\" \"$AFKREPORT_HOSTBRANCH\"\n");
     assert.equal(r.status, 0, r.stderr);
-    assert.equal(r.stdout, `${git("rev-parse", "HEAD")}|main\n`);
+    assert.equal(r.stdout, `${git(["rev-parse", "HEAD"])}|main\n`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -24,7 +24,7 @@ test("#181 close banner: one #<n>: commit → per-issue banner with tracker stat
       'afkreport_emit "$AFKREPORT_BASE" "$AFKREPORT_HOSTBRANCH" out.log',
     ].join("\n"), { stub: NO_GH });
     assert.equal(r.status, 0, r.stderr);
-    const sha7 = git("rev-parse", "--short", "HEAD");
+    const sha7 = git(["rev-parse", "--short", "HEAD"]);
     const expected = banner(`✔ ISSUE #181 synced — 1 commit`, `to main · tracker state: tracker unavailable (closure rides the push-straggler check) · ${sha7} "#181: make the log readable"`) +
       banner("■ RUN END — 1 issue touched · 1 commit synced", "#181 · synced to main");
     assert.equal(readFileSync(join(dir, "out.log"), "utf8"), expected);
@@ -44,9 +44,9 @@ test("#181 multiple commits, multiple issues: one banner per issue in first-appe
       'afkreport_emit "$AFKREPORT_BASE" "$AFKREPORT_HOSTBRANCH" out.log',
     ].join("\n"), { stub: NO_GH });
     assert.equal(r.status, 0, r.stderr);
-    const s1 = git("rev-parse", "--short", "HEAD~2");
-    const s2 = git("rev-parse", "--short", "HEAD~1");
-    const s3 = git("rev-parse", "--short", "HEAD");
+    const s1 = git(["rev-parse", "--short", "HEAD~2"]);
+    const s2 = git(["rev-parse", "--short", "HEAD~1"]);
+    const s3 = git(["rev-parse", "--short", "HEAD"]);
     const out = readFileSync(join(dir, "out.log"), "utf8");
     assert.equal(out,
       banner(`✔ ISSUE #181 synced — 2 commits`, `to main · tracker state: tracker unavailable (closure rides the push-straggler check) · ${s1} "#181: first", ${s3} "#181: follow-up"`) +
@@ -68,8 +68,8 @@ test("#182 collision: an issue number that prefixes an earlier one is never drop
       'afkreport_emit "$AFKREPORT_BASE" "$AFKREPORT_HOSTBRANCH" out.log',
     ].join("\n"), { stub: NO_GH });
     assert.equal(r.status, 0, r.stderr);
-    const s1 = git("rev-parse", "--short", "HEAD~1");
-    const s2 = git("rev-parse", "--short", "HEAD");
+    const s1 = git(["rev-parse", "--short", "HEAD~1"]);
+    const s2 = git(["rev-parse", "--short", "HEAD"]);
     const out = readFileSync(join(dir, "out.log"), "utf8");
     assert.equal(out,
       banner(`✔ ISSUE #23 synced — 1 commit`, `to main · tracker state: tracker unavailable (closure rides the push-straggler check) · ${s1} "#23: the longer number lands first"`) +
@@ -143,7 +143,7 @@ test("#181 graceful degradation: commits without the #<n>: convention → explic
       'afkreport_emit "$AFKREPORT_BASE" "$AFKREPORT_HOSTBRANCH" out.log',
     ].join("\n"), { stub: NO_GH });
     assert.equal(r.status, 0, r.stderr);
-    const sha7 = git("rev-parse", "--short", "HEAD");
+    const sha7 = git(["rev-parse", "--short", "HEAD"]);
     const out = readFileSync(join(dir, "out.log"), "utf8");
     assert.equal(out,
       banner(`✔ ISSUE #181 synced — 1 commit`, `to main · tracker state: tracker unavailable (closure rides the push-straggler check) · ${sha7} "#181: one attributed, one not"`) +

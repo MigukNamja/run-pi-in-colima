@@ -68,12 +68,12 @@ test("the real refusal text classifies as a blocked ticket, and an unrelated err
       ".github/scripts/human-only-paths.json",
       JSON.stringify({ ruling: "fixture ruling", note: "host test", paths: [{ path: "bin/lib/slice/tpl/Dockerfile.tpl", reason: "fixture" }, { path: "bin/lib/image/imagebuildlib", reason: "dir" }] }),
     );
-    const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-    git("init", "-q", "-b", "main");
-    git("config", "user.email", "t@t");
-    git("config", "user.name", "t");
-    git("add", "-A", "-f");
-    git("commit", "-q", "-m", "fixture");
+    const git = (argv) => execFileSync("git", ["-C", repo, ...argv], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    git(["init", "-q", "-b", "main"]);
+    git(["config", "user.email", "t@t"]);
+    git(["config", "user.name", "t"]);
+    git(["add", "-A", "-f"]);
+    git(["commit", "-q", "-m", "fixture"]);
     const refusals = RUN7.map(([what, command, text]) => ({ what, command, text }));
     await assertClassifies({ refusals, repo: { dir: repo }, t });
     const { humanOnlySurface } = await import("../../src/humanonlymounts.mjs");

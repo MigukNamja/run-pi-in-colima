@@ -38,7 +38,7 @@ test("#186 e2e: a drifted runner (no startup pair) degrades to the pre-#186 beha
     assert.ok(r.stdout.includes("■ RUN END"), "the report echoes to the console even without a tail");
     assert.equal(count(r.stdout, "■ RUN END"), 1, "the report echoes exactly once");
     assert.ok(!r.stdout.includes("◀ previous run archived to"), "the rotation pointer is log-only (#263)");
-    assertNoOrphanTail(h.dir);
+    assertNoOrphanTail();
   } finally {
     h.cleanup();
   }
@@ -57,7 +57,7 @@ test("#186 e2e: child failure without a wall — banners land, pointer names the
     assert.ok(!r.stdout.includes("◀ previous run archived to"), "a failed run rotates nothing — no pointer anywhere");
     assert.ok(r.stdout.includes("AFK run finished — exit 1 (details: .sandcastle/logs/afk.log)"), "the one-line finish signal closes a failed run (#263 — the old warn line's replacement)");
     assert.equal(readdirSync(join(h.dir, ".sandcastle", "logs")).filter((f) => /^afk-\d/.test(f)).length, 0, "a failed run rotates nothing (#233 R4 — evidence stays in the log)");
-    assertNoOrphanTail(h.dir);
+    assertNoOrphanTail();
   } finally {
     h.cleanup();
   }

@@ -111,7 +111,7 @@ def js_functions(path, text):
         if hit is None or hit[1] in seen:
             continue
         seen.add(hit[1])
-        found.append(record(path, toks, prefix, hit[0], hit[1], hit[2]))
+        found.append(record(path, (toks, prefix), hit))
     for index, (_kind, text_, _line) in enumerate(toks):
         if text_ != "=>":
             continue
@@ -119,6 +119,6 @@ def js_functions(path, text):
         if (start, end) in seen:
             continue
         seen.add((start, end))
-        found.append(record(path, toks, prefix, start, end, name))
+        found.append(record(path, (toks, prefix), (start, end, name)))
     assert len(found) == len(seen), f"the {len(found)} function records built from {path} carry {len(seen)} distinct spans, so one span is counted twice and its decisions counted twice"
     return found

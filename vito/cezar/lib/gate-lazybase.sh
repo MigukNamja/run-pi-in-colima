@@ -36,7 +36,9 @@ new_failures() {
   [ -f tmp/suite-baseline.txt ] || lazy_baseline
   blamed="$(comm -23 <(printf '%s\n' "$suspects") <(titles tmp/suite-baseline.txt))"
   if [ -n "$blamed" ]; then
-    gate_finding "new failing tests since the baseline: $(printf '%s' "$blamed" | tr '\n' ';')" || true
+    local reported=0
+    gate_finding "new failing tests since the baseline: $(printf '%s' "$blamed" | tr '\n' ';')" || reported=$?
+    [ "$reported" = 1 ] || { echo "lazy-base: the blamed tests were not recorded as a finding" >&2; return 1; }
     printf '%s\n' "$blamed"
     return 1
   fi
@@ -76,8 +78,8 @@ flaky_record() {
   read -r l1 l5 l15 _ < "${CEZAR_LOADAVG_FILE:-/proc/loadavg}" 2>/dev/null || { l1=0; l5=0; l15=0; }
   psi="$(load_psi_avg10)" || psi=null
   ledger="$(flaky_ledger)"
-  mkdir -p tmp "$(dirname "$ledger")" 2>/dev/null || true
-  printf '{"type":"flaky-test","test":"%s","runId":"%s","step":"%s","loadavg":[%s,%s,%s],"psiSomeAvg10":%s,"ts":"%s"}\n' "$test" "${CEZ_RUN_ID:-}" "$step" "$l1" "$l5" "$l15" "$psi" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" >> "$ledger" 2>/dev/null || true
+  mkdir -p tmp "$(dirname "$ledger")" 2>/dev/null || echo "flaky: could not make room for the ledger at $ledger" >&2
+  printf '{"type":"flaky-test","test":"%s","runId":"%s","step":"%s","loadavg":[%s,%s,%s],"psiSomeAvg10":%s,"ts":"%s"}\n' "$test" "${CEZ_RUN_ID:-}" "$step" "$l1" "$l5" "$l15" "$psi" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" >> "$ledger" 2>/dev/null || echo "flaky: the ledger row for $test could not be appended to $ledger" >&2
   printf '%s\n' "flaky: $test failed in $step but passes alone; not counted (ledger $ledger)"
 }
 

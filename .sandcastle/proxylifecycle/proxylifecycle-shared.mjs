@@ -44,10 +44,11 @@ const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "::1", "host.docker.i
 
 export class ProxyConfigError extends Error {}
 
-export function resolveStoreDir(explicit) {
+export function resolveStoreDir(explicit, env = process.env) {
   assert(explicit === undefined || (typeof explicit === "string" && explicit.length > 0), `an explicit store dir is a non-empty string or absent (got ${JSON.stringify(explicit)})`);
-  const dir = explicit || process.env.RPI_PROXY_STORE_DIR || DEFAULT_STORE_DIR;
-  assert(dir.length > 0, `the resolved store dir is never empty (explicit ${JSON.stringify(explicit)}, RPI_PROXY_STORE_DIR ${JSON.stringify(process.env.RPI_PROXY_STORE_DIR)}, default ${JSON.stringify(DEFAULT_STORE_DIR)})`);
+  assert(typeof env === "object" && env !== null, `the store dir resolves against ${typeof env}, and the caller hands it an environment object`);
+  const dir = explicit || env.RPI_PROXY_STORE_DIR || DEFAULT_STORE_DIR;
+  assert(dir.length > 0, `the resolved store dir is never empty (explicit ${JSON.stringify(explicit)}, RPI_PROXY_STORE_DIR ${JSON.stringify(env.RPI_PROXY_STORE_DIR)}, default ${JSON.stringify(DEFAULT_STORE_DIR)})`);
   return dir;
 }
 

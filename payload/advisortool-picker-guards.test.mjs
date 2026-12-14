@@ -78,9 +78,9 @@ test("#595 non-UI sessions no-op and an empty registry refuses before any prompt
 });
 
 test("#595 without a .sandcastle session dir the command writes the live copy only and says so", { skip: stripSkip }, async () => {
-	const agentDir = freshAgentDir();
-	delete process.env.PI_CODING_AGENT_SESSION_DIR;
 	try {
+		const agentDir = freshAgentDir();
+		delete process.env.PI_CODING_AGENT_SESSION_DIR;
 		const { commands } = await registered();
 		const ui = commandContext({ picks: [FOLLOW, "greenpt/deepseek-v4.1-flash-1017", "high", NO_FALLBACK] });
 		await runCommand(commands, ui.ctx);

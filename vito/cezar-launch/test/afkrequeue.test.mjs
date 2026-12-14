@@ -13,7 +13,7 @@ const run = (id, n, end, createdAt) => ({
   graphState: { taken: [`publish.pass->${end}`] },
 });
 
-const running = (...args) => ({ ...run(...args), status: "running" });
+const running = (id, n, end, createdAt) => ({ ...run(id, n, end, createdAt), status: "running" });
 
 function fixture(runs, attempts = {}) {
   const root = mkdtempSync(join(tmpdir(), "requeue-"));

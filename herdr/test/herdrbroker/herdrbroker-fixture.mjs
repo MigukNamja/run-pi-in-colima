@@ -56,10 +56,7 @@ export function talk(port, frames, { timeoutMs = 1500, expect = 0 } = {}) {
       if (closed) return;
       closed = true;
       clearTimeout(timer);
-      try {
-        sock.destroy();
-      } catch {
-      }
+      sock.destroy();
       res({ lines, closedByServer: closed });
     };
     const timer = setTimeout(finish, timeoutMs);

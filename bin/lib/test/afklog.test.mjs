@@ -3,29 +3,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-
-const AWK = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afklog.awk");
-
-function decorate(input, { map, select = false, console: consoleMode = false } = {}) {
-  const args = [];
-  let mapfile = null;
-  if (map) {
-    mapfile = join(mkdtempSync(join(tmpdir(), "afklog-map-")), "titles.tsv");
-    writeFileSync(mapfile, Object.entries(map).map(([n, t]) => `${n}\t${t}`).join("\n") + "\n");
-    args.push("-v", `titlemap=${mapfile}`);
-  }
-  if (select) args.push("-v", "mode=select");
-  if (consoleMode) args.push("-v", "mode=console");
-  args.push("-f", AWK);
-  const r = spawnSync("awk", args, { input, encoding: "utf8" });
-  if (mapfile) rmSync(mapfile, { force: true });
-  assert.equal(r.status, 0, r.stderr);
-  return r.stdout;
-}
-
-const RULE = "━".repeat(55);
-const banner = (text) => `\n${RULE}\n${text}\n${RULE}\n\n`;
+import { join } from "node:path";
+import { AWK, banner, decorate, decorateConsole, decorateSelect, RULE } from "./afklog-helpers.mjs";
 
 test("#179 heartbeat: the runner's bare Iteration line becomes the deterministic banner", () => {
   assert.equal(decorate("Iteration 3/20\n"), banner("▶ ITERATION 3/20"));
@@ -334,14 +313,6 @@ test("#186 default mode is untouched by the select-mode addition (byte-identical
     "prose paragraph\n";
   assert.equal(decorate(input), expected);
 });
-
-function decorateSelect(input, opts = {}) {
-  return decorate(input, { ...opts, select: true });
-}
-
-function decorateConsole(input, opts = {}) {
-  return decorate(input, { ...opts, console: true });
-}
 
 test("#263 console mode admits exactly the four signals' producer renders (both check glyphs), plus #601's launch-end baseline line and #602's probe line", () => {
   const input =

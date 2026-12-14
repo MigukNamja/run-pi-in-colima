@@ -80,34 +80,56 @@ test("#127: the no-inheritance guard patterns ride the verdict bucket — PK_REQ
   }
 });
 
-test("#127: the phase wires the secret gate and the dockerignore merge, and renders the AFK launcher", () => {
+const SHIPPED = ["afklock.mjs", "afksync.mjs", "afkqueue.mjs", "proxylifecycle/proxylifecycle.mjs", "vmguard.mjs"];
+
+test("#127: the phase wires the secret gate over every AFK payload it ships", () => {
   const repo = fixtureRepo();
   try {
     const { r, buckets } = runPhase(repo);
     assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
-    const txt = readFileSync(buckets, "utf8");
-    const gate = readBucket(txt, "secret_gate");
+    const gate = readBucket(readFileSync(buckets, "utf8"), "secret_gate");
     assert.match(gate, /\.sandcastle\/Dockerfile\.afk/, "the secret gate must cover Dockerfile.afk");
     assert.match(gate, /\.sandcastle\/main\.mts/, "the secret gate must cover main.mts");
     assert.match(gate, /\.sandcastle\/prompt\.md/, "the secret gate must cover prompt.md");
     assert.ok(!gate.includes("bin/afk.sh"), "the AFK gate must no longer cover bin/afk.sh (launchers phase gates it)");
-    assert.equal(readBucket(txt, "ensure_di"), "1", "the root .dockerignore merge must run exactly once");
-    for (const mod of ["afklock.mjs", "afksync.mjs", "afkqueue.mjs", "proxylifecycle/proxylifecycle.mjs", "vmguard.mjs"]) {
-      assert.ok(existsSync(join(repo, ".sandcastle", mod)), `the phase must ship .sandcastle/${mod}`);
-      assert.ok(
-        readFileSync(join(repo, ".sandcastle", mod)).equals(readFileSync(resolve(ROOT, ".sandcastle", mod))),
-        `.sandcastle/${mod} must land as the installer clone's bytes`,
-      );
+    for (const mod of SHIPPED) {
+      assert.match(gate, new RegExp(`\\.sandcastle\\/${mod.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`), `the secret gate must cover the shipped ${mod}`);
     }
-    assert.match(gate, /\.sandcastle\/afklock\.mjs/, "the secret gate must cover the shipped afklock.mjs");
-    assert.match(gate, /\.sandcastle\/afksync\.mjs/, "the secret gate must cover the shipped afksync.mjs");
-    assert.match(gate, /\.sandcastle\/afkqueue\.mjs/, "the secret gate must cover the shipped afkqueue.mjs");
-    assert.match(gate, /\.sandcastle\/vmguard\.mjs/, "the secret gate must cover the shipped vmguard.mjs");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("#127: the phase ships every AFK module, once-merged dockerignore, ensured scripts and the shipped lib", () => {
+  const repo = fixtureRepo();
+  try {
+    const { r, buckets } = runPhase(repo);
+    assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
+    assert.equal(readBucket(readFileSync(buckets, "utf8"), "ensure_di"), "1", "the root .dockerignore merge must run exactly once");
+    for (const mod of SHIPPED) {
+      assert.ok(existsSync(join(repo, ".sandcastle", mod)), `the phase must ship .sandcastle/${mod}`);
+    }
     const pkg = JSON.parse(readFileSync(join(repo, "package.json"), "utf8"));
     assert.equal(pkg.scripts.afk, "bin/afk.sh", "npm script afk must be ensured");
     assert.equal(pkg.scripts.sandcastle, "npx tsx .sandcastle/main.mts", "npm script sandcastle must be ensured");
     assert.ok(existsSync(join(repo, ".sandcastle", "prompt.md")), "prompt.md copies only-if-absent from the stock output");
     assert.ok(existsSync(join(repo, "bin", "lib", "envcheck.sh")), "the shipped lib rides with the phase");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("#127: every shipped AFK module lands as the installer clone's bytes", () => {
+  const repo = fixtureRepo();
+  try {
+    const { r } = runPhase(repo);
+    assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
+    for (const mod of SHIPPED) {
+      assert.ok(
+        readFileSync(join(repo, ".sandcastle", mod)).equals(readFileSync(resolve(ROOT, ".sandcastle", mod))),
+        `.sandcastle/${mod} must land as the installer clone's bytes`,
+      );
+    }
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }

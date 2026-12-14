@@ -19,13 +19,13 @@ function gateRepo() {
   cpTree(join(GATE_SRC, "humanonlygate.mjs"), join(dir, ".github", "scripts", "humanonlygate.mjs"));
   writeFileSync(join(dir, ".github", "scripts", "dependency-surface.json"), JSON.stringify({ ruling: "r", remedy: "m", paths: [{ path: "package-lock.json", reason: "lockfile" }], manifests: [{ path: "package.json", keys: ["dependencies"], reason: "manifest" }] }));
   writeFileSync(join(dir, ".github", "scripts", "human-only-paths.json"), JSON.stringify({ paths: [{ path: PATH_ONE, reason: "image" }] }));
-  const git = (...a) => spawnSync("git", a, { cwd: dir, encoding: "utf8" });
-  git("init", "-q", "-b", "main");
-  git("config", "user.email", "t@t");
-  git("config", "user.name", "t");
+  const git = (argv) => spawnSync("git", argv, { cwd: dir, encoding: "utf8" });
+  git(["init", "-q", "-b", "main"]);
+  git(["config", "user.email", "t@t"]);
+  git(["config", "user.name", "t"]);
   mkdirSync(join(dir, "lib"));
   writeFileSync(join(dir, PATH_ONE), "echo\n");
-  git("add", "-A");
+  git(["add", "-A"]);
   return { dir, git };
 }
 
@@ -56,7 +56,7 @@ test("#868 the gate lists a touched image path and never refuses with the lock o
 test("#868 the sandbox adds the image mounts only with the lock on", () => {
   const f = gateRepo();
   try {
-    f.git("commit", "-q", "-m", "base");
+    f.git(["commit", "-q", "-m", "base"]);
   writeFileSync(join(f.dir, "package-lock.json"), "{}\n");
     const ext = join(f.dir, ".sandcastle", ".pi", "extensions");
     mkdirSync(join(ext, "subagent"), { recursive: true });

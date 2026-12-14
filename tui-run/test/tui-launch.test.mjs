@@ -101,18 +101,12 @@ function quiet(fn) {
   return fn(lines).finally(() => { console.error = err; });
 }
 
-test("no forwards: names forwards.env, exits 1, starts nothing", { skip }, async () => {
+test("no forwards: names forwards.env, refuses the session, starts nothing", { skip }, async () => {
   globalThis.__t.forwards = {};
-  const realExit = process.exit;
-  process.exit = (code) => { throw new Error(`exit:${code}`); };
-  try {
-    await quiet(async (lines) => {
-      await assert.rejects(run(), /exit:1/);
-      assert.match(lines.join("\n"), /forwards\.env/);
-    });
-  } finally {
-    process.exit = realExit;
-  }
+  await quiet(async (lines) => {
+    await assert.rejects(run(), (e) => e instanceof mod.SessionRefusal && /forwards\.env/.test(e.message));
+    assert.match(lines.join("\n"), /^ERROR: no forwards in the credential-proxy store/);
+  });
   assert.deepEqual(globalThis.__t.calls, ["loadForwards"]);
 });
 

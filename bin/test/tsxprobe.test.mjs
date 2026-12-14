@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import {
   TSX_SKIP_REASON,
   probeSpawnCount,
@@ -22,17 +24,17 @@ test("the probe answers once per process: a second call never re-spawns the chil
 });
 
 test("the forced-fail override (TSX_RUNTIME_PROBE=unavailable) drives the skip path without touching node_modules", () => {
-  const saved = process.env.TSX_RUNTIME_PROBE;
-  try {
-    process.env.TSX_RUNTIME_PROBE = "unavailable";
-    resetTsxProbeForTests();
-    assert.equal(probeTsxRuntime(), false);
-    assert.equal(tsxSkipOption(), TSX_SKIP_REASON);
-  } finally {
-    if (saved === undefined) delete process.env.TSX_RUNTIME_PROBE;
-    else process.env.TSX_RUNTIME_PROBE = saved;
-    resetTsxProbeForTests();
-  }
+  const script = [
+    `import { probeTsxRuntime, tsxSkipOption, TSX_SKIP_REASON } from ${JSON.stringify(pathToFileURL(resolve(ROOT, "harness", "lib", "tsx-runtime.mjs")).href)};`,
+    "console.log(JSON.stringify({ verdict: probeTsxRuntime(), skip: tsxSkipOption() }));",
+  ].join("\n");
+  const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
+    encoding: "utf8",
+    env: { ...process.env, TSX_RUNTIME_PROBE: "unavailable" },
+  });
+  const answer = JSON.parse(out);
+  assert.equal(answer.verdict, false, "the override forces the probe's verdict to unavailable without spawning the child");
+  assert.equal(answer.skip, TSX_SKIP_REASON, "the skip option carries the named skip reason");
 });
 
 test("the skip reason is the named, human-readable phrase #191 specifies", () => {

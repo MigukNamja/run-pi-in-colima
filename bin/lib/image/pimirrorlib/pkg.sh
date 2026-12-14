@@ -13,7 +13,7 @@ pimirror_pkg_version() {
 
 pimirror_cli_version() {
   local raw v=""
-  raw="$(pi --version 2>/dev/null | head -n 1 || true)"
+  raw="$(pi --version 2>/dev/null | head -n 1)"
   if [[ -n "$raw" ]]; then
     v="$(printf '%s\n' "$raw" | sed -nE 's/^v?([0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?).*/\1/p' | head -n 1)"
   fi

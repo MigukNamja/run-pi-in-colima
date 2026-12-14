@@ -146,7 +146,7 @@ function rehearsal(label, build, checks) {
   });
 }
 
-function cleanup(...dirs) {
+function cleanup(dirs) {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 }
 

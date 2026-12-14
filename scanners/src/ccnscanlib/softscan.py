@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 from functools import partial
 from pathlib import Path, PurePosixPath
@@ -12,9 +13,17 @@ from ccnscanlib.walk import is_source, scan_file, skip_entry
 SOFT_FILE_LINES = 200
 SOFT_FUNCTION_LINES = 50
 TRAILER_KEY = "Soft-limit"
+CONTROL_CHARS = re.compile(r"[\r\n\x00-\x1f\x7f]")
 
 
-def git(root, *argv):
+def one_line(text):
+    assert isinstance(text, str), f"one_line folds the note {text!r} of type {type(text).__name__} into one line, and a note that is not text raises inside the fold instead of reaching the line it names"
+    out = CONTROL_CHARS.sub(" ", text)
+    assert not CONTROL_CHARS.search(out), f"one_line folded {text!r} into {out!r}, which still carries a line break or control character and could forge a second soft-limit line"
+    return out
+
+
+def gitCodeAndOut(root, argv):
     assert all(isinstance(arg, str) for arg in argv), f"git runs {argv!r} in {root} as one argument each, and a non-text argument would hand subprocess a value it cannot pass to the process"
     done = subprocess.run(["git", "-C", str(root), *argv], capture_output=True, text=True)
     assert isinstance(done.stdout, str), f"git {argv!r} in {root} answered on stdout with {type(done.stdout).__name__}, and every caller strips or splits it as the text it asked for with text=True"
@@ -23,7 +32,7 @@ def git(root, *argv):
 
 def resolve_ref(root, ref):
     assert isinstance(ref, str) and ref, f"resolve_ref asked {root} to verify {ref!r}, which is {type(ref).__name__}; a blank ref verifies nothing and reads as a HEAD the tree does not have"
-    code, out = git(root, "rev-parse", "--verify", "-q", f"{ref}^{{commit}}")
+    code, out = gitCodeAndOut(root, ["rev-parse", "--verify", "-q", f"{ref}^{{commit}}"])
     resolved = out.strip() if code == 0 and out.strip() else None
     assert resolved is None or len(resolved) == 40, f"resolving {ref!r} in {root} gave {resolved!r}, and a ref that resolves to anything but a full commit sha would make the base comparison read the wrong tree"
     return resolved
@@ -38,7 +47,7 @@ def base_candidates(args):
 
 def merge_base_of(root, ref):
     assert isinstance(ref, str) and ref, f"merge_base_of read {root} against {ref!r}, which is {type(ref).__name__}; a blank ref has no merge base and reads as a tree that shares no history with HEAD"
-    code, out = git(root, "merge-base", ref, "HEAD")
+    code, out = gitCodeAndOut(root, ["merge-base", ref, "HEAD"])
     found = out.strip() if code == 0 and out.strip() else None
     assert found is None or len(found) == 40, f"the merge base of {ref!r} with HEAD in {root} is {found!r}, and a base that is neither missing nor a full commit sha diffs the soft pass against the wrong tree"
     return found
@@ -55,7 +64,7 @@ def resolve_base(root, args):
 
 
 def diff_new_paths(root, merge_base):
-    code, out = git(root, "diff", "--name-status", "-z", "--relative", "-M100%", merge_base)
+    code, out = gitCodeAndOut(root, ["diff", "--name-status", "-z", "--relative", "-M100%", merge_base])
     if code != 0:
         return set()
     parts = out.split("\0")
@@ -77,7 +86,7 @@ def diff_new_paths(root, merge_base):
 
 
 def untracked_paths(root):
-    code, out = git(root, "ls-files", "--others", "--exclude-standard", "-z")
+    code, out = gitCodeAndOut(root, ["ls-files", "--others", "--exclude-standard", "-z"])
     found = {path for path in out.split("\0") if path} if code == 0 else set()
     assert all(not path.startswith("/") for path in found), f"ls-files --others in {root} listed {len(found)} untracked paths and {next((path for path in found if path.startswith('/')), None)!r} is absolute, so new_judged_files would judge a path outside the tree"
     assert code == 0 or not found, f"ls-files --others in {root} exited {code} and still listed {len(found)} untracked paths, and a failed listing read as nothing untracked lets new files past the soft pass unjudged"
@@ -138,7 +147,7 @@ def commit_trailers(root, message):
 
 def acknowledgements(root, merge_base):
     assert isinstance(merge_base, str) and merge_base, f"acknowledgements read the commits after {merge_base!r} in {root}, and a blank base makes git log read every commit as inside the range"
-    code, out = git(root, "log", f"{merge_base}..HEAD", "-z", "--format=%B")
+    code, out = gitCodeAndOut(root, ["log", f"{merge_base}..HEAD", "-z", "--format=%B"])
     if code != 0:
         return {}
     found = {}
@@ -169,7 +178,7 @@ def soft_report(args, note, warnings):
         print(json.dumps({"note": note, "count": len(warnings), "warnings": warnings}, indent=2))
         return
     if note:
-        print(note)
+        print(one_line(note))
     for warning in warnings:
         print(warning_line(warning))
     if warnings:

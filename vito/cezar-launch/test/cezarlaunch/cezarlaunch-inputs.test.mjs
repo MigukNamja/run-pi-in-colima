@@ -94,14 +94,16 @@ test("a project GH_GIT that is not a proxy secret is refused by name, even over 
 });
 
 test("a resolve failure carries the store's own diagnostic and never the resolved value", () => {
-  const runCezar = () => {
-    const err = new Error("exit 1");
-    err.stdout = `GH ${SECRET}\n`;
-    err.stderr = "node warning\ncezar secrets: the data key is a private file, not the OS keychain — pass --allow-file-key to accept that for resolve.\n";
-    throw err;
-  };
   let message = "";
-  try { resolveGrants({ requested: ["GH"], repo: REPO, runCezar: (a) => (a[1] === "list" ? JSON.stringify(listing) : runCezar(a)) }); } catch (err) { message = err.message; }
+  try {
+    const runCezar = () => {
+      const err = new Error("exit 1");
+      err.stdout = `GH ${SECRET}\n`;
+      err.stderr = "node warning\ncezar secrets: the data key is a private file, not the OS keychain — pass --allow-file-key to accept that for resolve.\n";
+      throw err;
+    };
+    resolveGrants({ requested: ["GH"], repo: REPO, runCezar: (a) => (a[1] === "list" ? JSON.stringify(listing) : runCezar(a)) });
+  } catch (err) { message = err.message; }
   assert.match(message, /private file, not the OS keychain/);
   assert.ok(!message.includes(SECRET));
 });

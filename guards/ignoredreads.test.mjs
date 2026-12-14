@@ -31,9 +31,9 @@ export function anchoredPaths(src) {
 }
 
 export function ignoredByTrackedRules(paths) {
-  const tracked = git(["ls-files", "-z", "--", "*.gitignore"], { cwd: ROOT }).stdout.split("\0").filter(Boolean);
   const dir = mkdtempSync(join(tmpdir(), "ignoredreads-"));
   try {
+    const tracked = git(["ls-files", "-z", "--", "*.gitignore"], { cwd: ROOT }).stdout.split("\0").filter(Boolean);
     const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
     assert.equal(git(["init", "-q"], { cwd: dir, env }).status, 0);
     writeFileSync(join(dir, ".git", "info", "exclude"), "");

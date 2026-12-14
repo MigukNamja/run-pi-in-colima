@@ -36,7 +36,7 @@ test("a service contract edit escalates to its consumers, and a rendered source 
   rmSync(rendered.dir, { recursive: true, force: true });
 });
 
-test("a global trigger selects every domain, and a docs-only diff selects none but still plans the contract group", () => {
+test("a global trigger selects every domain, the manifest itself among them", () => {
   const global = tempRepo();
   global.commit(".github/scripts/example.mjs");
   const globalPlan = plan(global.dir);
@@ -44,7 +44,9 @@ test("a global trigger selects every domain, and a docs-only diff selects none b
   assert.deepEqual(names(globalPlan.json), fixtureMap().domains.map((d) => d.name).sort());
   assert.equal(fallback(global.dir).stdout, "all\n", "the push gate's fallback answers all on the same fixture the general plan selects every domain for");
   rmSync(global.dir, { recursive: true, force: true });
+});
 
+test("touching the manifest is a global trigger — the dependency surface moves with it", () => {
   const mapTouch = tempRepo();
   mapTouch.commit("domains.json", JSON.stringify({ ...fixtureMap(), note: "touched" }, null, 2));
   const mapTouchPlan = plan(mapTouch.dir);
@@ -52,7 +54,9 @@ test("a global trigger selects every domain, and a docs-only diff selects none b
   assert.deepEqual(names(mapTouchPlan.json), fixtureMap().domains.map((d) => d.name).sort(), "the manifest itself is a global trigger — the dependency surface moves with it");
   assert.equal(fallback(mapTouch.dir).stdout, "all\n");
   rmSync(mapTouch.dir, { recursive: true, force: true });
+});
 
+test("a docs-only diff selects no domain but still plans the contract group", () => {
   const docs = tempRepo();
   docs.commit("docs/notes.md");
   const docsPlan = plan(docs.dir);
@@ -64,7 +68,7 @@ test("a global trigger selects every domain, and a docs-only diff selects none b
   rmSync(docs.dir, { recursive: true, force: true });
 });
 
-test("an unowned path, a malformed map and an unresolvable base each refuse the plan instead of scoping to nothing", () => {
+test("an unowned path refuses the plan instead of scoping to nothing", () => {
   const unowned = tempRepo();
   unowned.commit("new-tree/mystery.txt");
   const unownedPlan = plan(unowned.dir);
@@ -74,14 +78,18 @@ test("an unowned path, a malformed map and an unresolvable base each refuse the 
   assert.equal(unownedFallback.status, 1, "the fallback cannot answer an unowned path either");
   assert.equal(unownedFallback.stdout, "", "a refused answer prints nothing on stdout — the hook treats that as the whole tree");
   rmSync(unowned.dir, { recursive: true, force: true });
+});
 
+test("a malformed map refuses the plan and the fallback alike", () => {
   const malformed = tempRepo({ manifestText: "{ not json" });
   const malformedPlan = plan(malformed.dir);
   assert.equal(malformedPlan.status, 1);
   assert.match(malformedPlan.stderr, /does not parse/);
   assert.equal(fallback(malformed.dir).status, 1, "the fallback refuses a malformed map the same way");
   rmSync(malformed.dir, { recursive: true, force: true });
+});
 
+test("an unresolvable base refuses the plan and the fallback alike", () => {
   const moved = tempRepo();
   const r = spawnSync(process.execPath, [RUNNER, "plan", "--root", moved.dir, "--base", "no-such-ref", "--json"], { cwd: moved.dir, encoding: "utf8" });
   assert.equal(r.status, 1, "an unresolvable base must fail the plan");

@@ -5,7 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { failureHarness, keptCaptures } from "./afksync-helpers.mjs";
 
-test("e2e: wall + exit 1 → the guide appends to the human log, the console keeps the 1-line header, capture kept and named, rc preserved", () => {
+test("e2e: wall + exit 1 → the guide appends to the human log and the console keeps the 1-line header", () => {
   const h = failureHarness({ wall: true, code: 1 });
   try {
     const r = h.run();
@@ -17,6 +17,16 @@ test("e2e: wall + exit 1 → the guide appends to the human log, the console kee
     assert.match(log, /Preserved branch: sandcastle\/20261021-120510-f63f43/);
     assert.match(log, /git merge sandcastle\/20261021-120510-f63f43/);
     assert.match(log, /once the merge has landed/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("e2e: wall + exit 1 → the capture is kept and named, and the rc is preserved", () => {
+  const h = failureHarness({ wall: true, code: 1 });
+  try {
+    const r = h.run();
+    assert.equal(r.status, 1);
     assert.match(r.stderr, /captured run output kept at .+\/capture/);
     assert.ok(keptCaptures(h.dir).length === 1, "exactly one capture dir is kept");
     assert.ok(existsSync(join(h.dir, "tmp", keptCaptures(h.dir)[0], "capture")), "the capture file itself survives");

@@ -53,20 +53,20 @@ const tangled = (n) => [
 function repowiseVerdict(withRules, ccn) {
   const dir = mkdtempSync(join(tmpdir(), "ccnceiling-"));
   try {
-    const g = (...a) => assert.equal(git(a, dir).status, 0, `git ${a.join(" ")}`);
-    g("init", "-q", "-b", "main");
-    g("config", "user.email", "t@example.com");
-    g("config", "user.name", "t");
+    const g = (argv) => assert.equal(git(argv, dir).status, 0, `git ${argv.join(" ")}`);
+    g(["init", "-q", "-b", "main"]);
+    g(["config", "user.email", "t@example.com"]);
+    g(["config", "user.name", "t"]);
     writeFileSync(join(dir, "a.txt"), "x\n");
     if (withRules) {
       mkdirSync(join(dir, ".repowise"));
       writeFileSync(join(dir, RULES), read(RULES));
     }
-    g("add", "-A");
-    g("commit", "-q", "-m", "base");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "base"]);
     writeFileSync(join(dir, "a.mjs"), tangled(ccn));
-    g("add", "-A");
-    g("commit", "-q", "-m", "fn");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "fn"]);
     const r = spawnSync("repowise", ["health", "check", "HEAD~1...HEAD", "--fail-on", "introduced", "--fail-at", "medium"], { cwd: dir, encoding: "utf8" });
     return r.error ? null : r.status;
   } finally {

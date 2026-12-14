@@ -32,7 +32,7 @@ load_sample() {
   log="$(load_run_log)" || return 0
   [ -w "$log" ] || [ -w "$(dirname "$log")" ] || return 0
   json="$(printf '{"type":"load-sample","step":"%s","phase":"%s","loadavg":[%s,%s,%s],"cpus":%s,"psiSomeAvg10":%s,"source":"%s","contended":%s,"ts":"%s"}' "$step" "$phase" "$l1" "$l5" "$l15" "$cpus" "$psi" "$source" "$contended" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)")"
-  printf '%s\n' "$json" >> "$log" 2>/dev/null || true
+  printf '%s\n' "$json" >> "$log" 2>/dev/null || { echo "load: the sample for $step could not be appended to $log" >&2; return 0; }
 }
 
 INFRA_MARKER=tmp/infra-abandoned
@@ -45,7 +45,7 @@ infra_event() {
   local log
   log="$(load_run_log)" || return 0
   [ -w "$log" ] || [ -w "$(dirname "$log")" ] || return 0
-  printf '{"type":"%s","step":"%s","attempt":%s,"waited":%s,"ts":"%s"}\n' "$1" "$2" "$3" "${4:-0}" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" >> "$log" 2>/dev/null || true
+  printf '{"type":"%s","step":"%s","attempt":%s,"waited":%s,"ts":"%s"}\n' "$1" "$2" "$3" "${4:-0}" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" >> "$log" 2>/dev/null || { echo "infra: the $1 event could not be appended to $log" >&2; return 0; }
 }
 
 load_contended() {

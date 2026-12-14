@@ -7,25 +7,25 @@ import { join } from "node:path";
 import { checkCapability, probeMergedTree } from "../../src/afksync/afksync-mergedtree.mjs";
 import { nonRepoDir } from "../../../harness/lib/nonrepodir.mjs";
 
-const run = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const run = (cwd, argv) => execFileSync("git", argv, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
 function repo() {
   const root = mkdtempSync(join(tmpdir(), "mtprobe-"));
-  run(root, "init", "-q", "-b", "main");
-  run(root, "config", "user.email", "t@example.com");
-  run(root, "config", "user.name", "t");
+  run(root, ["init", "-q", "-b", "main"]);
+  run(root, ["config", "user.email", "t@example.com"]);
+  run(root, ["config", "user.name", "t"]);
   writeFileSync(join(root, "f.txt"), "base\n");
-  run(root, "add", ".");
-  run(root, "commit", "-q", "-m", "base");
+  run(root, ["add", "."]);
+  run(root, ["commit", "-q", "-m", "base"]);
   return root;
 }
 
 function side(root, branch, file, text) {
-  run(root, "checkout", "-q", "-b", branch, "main");
+  run(root, ["checkout", "-q", "-b", branch, "main"]);
   writeFileSync(join(root, file), text);
-  run(root, "add", ".");
-  run(root, "commit", "-q", "-m", branch);
-  run(root, "checkout", "-q", "main");
+  run(root, ["add", "."]);
+  run(root, ["commit", "-q", "-m", branch]);
+  run(root, ["checkout", "-q", "main"]);
 }
 
 test("checkCapability refuses an old git with kind capability", () => {
@@ -60,7 +60,7 @@ test("probeMergedTree refuses a conflict as non-ff", () => {
   const root = repo();
   side(root, "feat", "f.txt", "feat\n");
   writeFileSync(join(root, "f.txt"), "main\n");
-  run(root, "commit", "-q", "-am", "main change");
+  run(root, ["commit", "-q", "-am", "main change"]);
   const out = probeMergedTree({ root, branch: "feat", hostBranch: "main" });
   assert.equal(out.tree, null);
   assert.equal(out.refusal.kind, "non-ff");

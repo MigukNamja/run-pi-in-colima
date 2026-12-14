@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { fixtureRepo, runDoctor } from "./afkdoctor-helpers.mjs";
 import { plistFor, launchctlLists, writePin, PIN, ZSHRC, escRe } from "./afkdoctor-state.mjs";
 
-test("wire pins the single discovered scheduler (0600), offers the hook, and prints the runbook", () => {
+test("wire pins the single discovered scheduler (0600) and offers the hook", () => {
   const dir = fixtureRepo({});
   const plistPath = plistFor(dir, "com.zeta.afk-queue");
   launchctlLists(dir, ["com.zeta.afk-queue"]);
@@ -28,6 +28,15 @@ test("wire pins the single discovered scheduler (0600), offers the hook, and pri
   assert.match(zshrc, /^afk_doctor_prompt\(\) \{ .*\/bin\/afk-doctor\.sh check \}$/m);
   assert.match(zshrc, /^precmd_functions\+=\(afk_doctor_prompt\)$/m);
   assert.match(zshrc, /^# afk-doctor #355 — END$/m);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("wire prints the evidence runbook for the operator to paste back", () => {
+  const dir = fixtureRepo({});
+  plistFor(dir, "com.zeta.afk-queue");
+  launchctlLists(dir, ["com.zeta.afk-queue"]);
+  const r = runDoctor(dir, ["wire"], { input: "y\ny\n" });
+  assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /evidence runbook — paste one comment per step on ticket #355:/);
   assert.match(r.stdout, /ZZPROBE_CANARY/);
   rmSync(dir, { recursive: true, force: true });
@@ -67,13 +76,15 @@ test("wire backs up an existing zshrc before appending and --unwire restores it"
   rmSync(dir, { recursive: true, force: true });
 });
 
-test("wire refuses nothing-to-wire, declines cleanly, survives EOF without hanging, and supports multi-candidate choice", () => {
+test("wire refuses when nothing names bin/afk.sh", () => {
   const none = fixtureRepo({});
   const r0 = runDoctor(none, ["wire"], { input: "" });
   assert.equal(r0.status, 2, r0.stderr);
   assert.match(r0.stderr, /ERROR: nothing to wire — no launchd plist or crontab line names bin\/afk\.sh — enable the scheduler first \(README AFK mode\), then re-run: bin\/afk-doctor\.sh wire\./);
   rmSync(none, { recursive: true, force: true });
+});
 
+test("a declined wire writes nothing", () => {
   const decline = fixtureRepo({});
   plistFor(decline, "com.zeta.afk-queue");
   launchctlLists(decline, ["com.zeta.afk-queue"]);
@@ -82,14 +93,18 @@ test("wire refuses nothing-to-wire, declines cleanly, survives EOF without hangi
   assert.ok(!existsSync(PIN(decline)), "a declined wire writes nothing");
   assert.match(r1.stdout, /aborted — nothing was written — re-run: bin\/afk-doctor\.sh wire when ready\./);
   rmSync(decline, { recursive: true, force: true });
+});
 
+test("an EOF wire refuses without hanging", () => {
   const eof = fixtureRepo({});
   plistFor(eof, "com.zeta.afk-queue");
   const r2 = runDoctor(eof, ["wire"], { input: "" });
   assert.equal(r2.status, 2, r2.stderr);
   assert.match(r2.stderr, /ERROR: wire is interactive — run it in a terminal: bin\/afk-doctor\.sh wire\./);
   rmSync(eof, { recursive: true, force: true });
+});
 
+test("the pin is written even when the hook is declined", () => {
   const skipHook = fixtureRepo({});
   plistFor(skipHook, "com.zeta.afk-queue");
   launchctlLists(skipHook, ["com.zeta.afk-queue"]);
@@ -99,7 +114,9 @@ test("wire refuses nothing-to-wire, declines cleanly, survives EOF without hangi
   assert.ok(!existsSync(ZSHRC(skipHook)), "a declined hook leaves no zshrc behind");
   assert.match(r3.stdout, /prompt hook skipped — re-run: bin\/afk-doctor\.sh wire to add it later\./);
   rmSync(skipHook, { recursive: true, force: true });
+});
 
+test("a multi-candidate wire writes the picked candidate, and an out-of-range pick refuses", () => {
   const two = fixtureRepo({});
   plistFor(two, "com.alpha.afk");
   plistFor(two, "com.beta.afk");

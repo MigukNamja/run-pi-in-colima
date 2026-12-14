@@ -1,17 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { acquireLock, currentHead, formatDuration, readHolder, refusalMessage } from "../../src/afklock.mjs";
-import { lockFixture, lockPath } from "./afklock-kit.mjs";
+import { agedLock, AFTER_MS, CLOCK, CLOCK_MS, lockFixture, lockPath } from "./afklock-kit.mjs";
 import { nonRepoDir } from "../../../harness/lib/nonrepodir.mjs";
 
 test("release never deletes a lock that was stolen out from under its (stale) owner", () => {
   const h = lockFixture();
   try {
-    const a = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir });
-    utimesSync(lockPath(h.dir), new Date(Date.now() - 60000), new Date(Date.now() - 60000));
-    const b = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, staleMs: 30000 });
+    const a = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, now: CLOCK });
+    agedLock(h.dir, CLOCK_MS - 60_000);
+    const b = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, now: new Date(AFTER_MS), staleMs: 30000 });
     assert.equal(b.acquired, true);
     a.release();
     assert.equal(existsSync(lockPath(h.dir)), true, "the new holder's lock survives the old owner's release");

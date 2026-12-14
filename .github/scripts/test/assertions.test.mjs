@@ -39,22 +39,22 @@ function gate(args, cwd, env = {}) {
 function withRepo(fn) {
   const dir = mkdtempSync(join(tmpdir(), "assertions-"));
   try {
-    const g = (...args) => {
-      const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
-      assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
+    const g = (words) => {
+      const r = spawnSync("git", words, { cwd: dir, encoding: "utf8" });
+      assert.equal(r.status, 0, `git ${words.join(" ")} failed: ${r.stderr}`);
       return r.stdout;
     };
-    g("init", "-q", "-b", "main");
-    g("config", "user.email", "test@example.com");
-    g("config", "user.name", "Test");
-    g("config", "commit.gpgsign", "false");
+    g(["init", "-q", "-b", "main"]);
+    g(["config", "user.email", "test@example.com"]);
+    g(["config", "user.name", "Test"]);
+    g(["config", "commit.gpgsign", "false"]);
     writeFileSync(join(dir, "covered.test.mjs"), 'import { test } from "node:test";\nimport assert from "node:assert/strict";\ntest("a covered block", () => {\n  assert.equal(1, 1);\n});\n');
     mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
     cpTree(join(ROOT, ".github", "scripts", "assertions-vetted.json"), join(dir, ".github", "scripts", "assertions-vetted.json"));
     cpTree(join(ROOT, ".github", "scripts", "assertions-allowlist.json"), join(dir, ".github", "scripts", "assertions-allowlist.json"));
-    g("add", "-A");
-    g("commit", "-q", "-m", "base");
-    g("checkout", "-q", "-b", "feature");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "base"]);
+    g(["checkout", "-q", "-b", "feature"]);
     return fn(dir, g);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -64,8 +64,8 @@ function withRepo(fn) {
 const change = (dir, g, file, body) => {
   mkdirSync(join(dir, file, ".."), { recursive: true });
   writeFileSync(join(dir, file), body);
-  g("add", "-A");
-  g("commit", "-q", "-m", `change ${file}`);
+  g(["add", "-A"]);
+  g(["commit", "-q", "-m", `change ${file}`]);
 };
 
 test("#648: a block in scope with no assertion is refused, named by file, line and title with the rule that would satisfy it", () => {
@@ -193,7 +193,7 @@ test("#648: a brace or paren inside a string cannot unbalance the block walk", (
 
 test("#648: a pre-existing assertion-free block the diff does not touch stays out of scope", () => {
   withRepo((dir, g) => {
-    g("checkout", "-q", "main");
+    g(["checkout", "-q", "main"]);
     change(dir, g, "mixed.test.mjs", [
       'import { test } from "node:test";',
       'import assert from "node:assert/strict";',
@@ -205,7 +205,7 @@ test("#648: a pre-existing assertion-free block the diff does not touch stays ou
       "});",
       "",
     ].join("\n"));
-    g("checkout", "-q", "-b", "clean");
+    g(["checkout", "-q", "-b", "clean"]);
     change(dir, g, "mixed.test.mjs", [
       'import { test } from "node:test";',
       'import assert from "node:assert/strict";',
@@ -237,7 +237,7 @@ test("#648: an assertion-free block outside *.test.mjs is nobody's refusal", () 
 
 test("#648: deleting a block's only assertion is in scope — the deletion-only hunk anchors at its +c line", () => {
   withRepo((dir, g) => {
-    g("checkout", "-q", "main");
+    g(["checkout", "-q", "main"]);
     change(dir, g, "delete.test.mjs", [
       'import { test } from "node:test";',
       'import assert from "node:assert/strict";',
@@ -247,10 +247,10 @@ test("#648: deleting a block's only assertion is in scope — the deletion-only 
       "});",
       "",
     ].join("\n"));
-    g("checkout", "-q", "-b", "strip");
+    g(["checkout", "-q", "-b", "strip"]);
     writeFileSync(join(dir, "delete.test.mjs"), 'import { test } from "node:test";\nimport assert from "node:assert/strict";\ntest("keeps its assertion", () => {\n  const x = 1;\n});\n');
-    g("add", "-A");
-    g("commit", "-q", "-m", "strip the assertion");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "strip the assertion"]);
     const diff = spawnSync("git", ["diff", "-U0", "--no-color", "-M", "main..HEAD", "--", "delete.test.mjs"], { cwd: dir, encoding: "utf8" }).stdout;
     assert.match(diff, /\+4,0 @@/, "the strip is a deletion-only hunk (d = 0)");
     const hunks = parseHunks(diff).get("delete.test.mjs").hunks;
@@ -263,21 +263,21 @@ test("#648: deleting a block's only assertion is in scope — the deletion-only 
 
 test("#648: a pure rename carries no content hunks and is out of scope; a moved block with edits is judged", () => {
   withRepo((dir, g) => {
-    g("checkout", "-q", "main");
+    g(["checkout", "-q", "main"]);
     change(dir, g, "renamed.test.mjs", 'import { test } from "node:test";\nimport assert from "node:assert/strict";\ntest("covered", () => {\n  assert.ok(true);\n});\n');
-    g("checkout", "-q", "-b", "renamer");
-    g("mv", "renamed.test.mjs", "moved.test.mjs");
-    g("commit", "-q", "-m", "rename only");
+    g(["checkout", "-q", "-b", "renamer"]);
+    g(["mv", "renamed.test.mjs", "moved.test.mjs"]);
+    g(["commit", "-q", "-m", "rename only"]);
     const diff = spawnSync("git", ["diff", "-U0", "--no-color", "-M", "main..HEAD"], { cwd: dir, encoding: "utf8" }).stdout;
     const files = parseHunks(diff);
     assert.deepEqual(files.get("moved.test.mjs").hunks, [], "a pure rename emits no hunks under -M");
     const r = gate(["--base", "main"], dir);
     assert.equal(r.status, 0, r.out);
     assert.match(r.stdout, /0 in-scope block\(s\)/);
-    g("mv", "moved.test.mjs", "moved2.test.mjs");
+    g(["mv", "moved.test.mjs", "moved2.test.mjs"]);
     writeFileSync(join(dir, "moved2.test.mjs"), 'import { test } from "node:test";\ntest("covered", () => {\n  const x = 1;\n});\n');
-    g("add", "-A");
-    g("commit", "-q", "-m", "rename and strip");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "rename and strip"]);
     const stripped = gate(["--base", "main"], dir);
     assert.equal(stripped.status, 1, stripped.out);
     assert.match(stripped.stdout, /REFUSED moved2\.test\.mjs:2/);
@@ -313,13 +313,13 @@ test("#648: an allowlist entry whose hash matches the normalized body passes; a 
     mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
     writeFileSync(join(dir, ".github", "scripts", "assertions-allowlist.json"), JSON.stringify([{ hash, because: "the fixture's deliberate block" }], null, 2));
     writeFileSync(join(dir, ".github", "scripts", "assertions-vetted.json"), "[]\n");
-    g("add", "-A");
-    g("commit", "-q", "-m", "list the block");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "list the block"]);
     const r = gate(["--base", "main"], dir);
     assert.equal(r.status, 0, r.out);
     writeFileSync(join(dir, ".github", "scripts", "assertions-allowlist.json"), JSON.stringify([{ hash: sha256Hex("stale"), because: "stale" }], null, 2));
-    g("add", "-A");
-    g("commit", "-q", "-m", "stale the entry");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "stale the entry"]);
     const stale = gate(["--base", "main"], dir);
     assert.equal(stale.status, 1, stale.out);
     assert.match(stale.stdout, /REFUSED listed\.test\.mjs:2/);
@@ -329,8 +329,8 @@ test("#648: an allowlist entry whose hash matches the normalized body passes; a 
 test("#648: a vetted helper passes once, and any edit to the helper's file breaks the pin until it is re-vetted", () => {
   withRepo((dir, g) => {
     writeFileSync(join(dir, "rowhelpers.mjs"), 'import assert from "node:assert/strict";\nexport function assertRowServed(row) {\n  assert.equal(row.status, 200);\n}\n');
-    g("add", "-A");
-    g("commit", "-q", "-m", "the helper module");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "the helper module"]);
     const helperSha = sha256Hex(spawnSync("git", ["show", "HEAD:rowhelpers.mjs"], { cwd: dir, encoding: "utf8" }).stdout);
     mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
     writeFileSync(join(dir, ".github", "scripts", "assertions-vetted.json"), JSON.stringify([{ file: "rowhelpers.mjs", name: "assertRowServed", sha256: helperSha, because: "the fixture's vetted helper" }], null, 2));
@@ -339,19 +339,19 @@ test("#648: a vetted helper passes once, and any edit to the helper's file break
     const r = gate(["--base", "main"], dir);
     assert.equal(r.status, 0, r.out);
     writeFileSync(join(dir, "rowhelpers.mjs"), 'import assert from "node:assert/strict";\nexport function assertRowServed(row) {\n  assert.equal(row.status, 201);\n}\n');
-    g("add", "-A");
-    g("commit", "-q", "-m", "edit the helper");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "edit the helper"]);
     const stale = gate(["--base", "main"], dir);
     assert.equal(stale.status, 1, stale.out);
     assert.match(stale.stdout, /REFUSED vetted\.test\.mjs:3/);
     assert.match(stale.stdout, /content changed since vetting \(sha256 mismatch\) — re-vet the entry/);
     writeFileSync(join(dir, "rowhelpers.mjs"), "export function assertRowServed(row) {\n  row.served = true;\n}\n");
-    g("add", "-A");
-    g("commit", "-q", "-m", "gut the helper");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "gut the helper"]);
     const guttedSha = sha256Hex(spawnSync("git", ["show", "HEAD:rowhelpers.mjs"], { cwd: dir, encoding: "utf8" }).stdout);
     writeFileSync(join(dir, ".github", "scripts", "assertions-vetted.json"), JSON.stringify([{ file: "rowhelpers.mjs", name: "assertRowServed", sha256: guttedSha, because: "re-vetted against the gutted body" }], null, 2));
-    g("add", "-A");
-    g("commit", "-q", "-m", "re-vet against the gutted body");
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "re-vet against the gutted body"]);
     const gutted = gate(["--base", "main"], dir);
     assert.equal(gutted.status, 1, gutted.out);
     assert.match(gutted.stdout, /no assertion token in its body in rowhelpers\.mjs/, "a re-vetted entry whose target stopped asserting is still refused");

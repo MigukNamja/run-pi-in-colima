@@ -76,7 +76,7 @@ export async function ancestryVerdict(repo, checks, pack, isAncestor) {
   assert(typeof isAncestor === "function", `ancestryVerdict's isAncestor is ${typeof isAncestor}, not a function — inspectPush hands it the compare the request's credential answers`);
   for (const c of checks) {
     try {
-      if (!(await descends(pack, c.old, c.new, repo, isAncestor))) return { refuse: `force-push of ${c.ref}` };
+      if (!(await descends(pack, c, repo, isAncestor))) return { refuse: `force-push of ${c.ref}` };
     } catch (e) {
       return { refuse: `ancestry check failed (${e.message}) for ${c.ref}` };
     }

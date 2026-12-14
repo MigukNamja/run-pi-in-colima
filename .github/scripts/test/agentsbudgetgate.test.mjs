@@ -10,19 +10,19 @@ const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const GATE = join(ROOT, ".github/scripts/agentsbudgetgate.mjs");
 const BUDGET = ".github/scripts/agents-budget.json";
 
-const git = (cwd, ...args) => spawnSync("git", args, { cwd, encoding: "utf8" });
+const git = (cwd, words) => spawnSync("git", words, { cwd, encoding: "utf8" });
 
 function repo({ baseCap, cap, size }) {
   const dir = mkdtempSync(join(tmpdir(), "agentsbudget-"));
   mkdirSync(join(dir, ".github/scripts"), { recursive: true });
   const write = (c) => writeFileSync(join(dir, BUDGET), JSON.stringify({ cap: c, file: "AGENTS.md" }));
-  git(dir, "init", "-q", "-b", "main");
-  git(dir, "config", "user.email", "t@t");
-  git(dir, "config", "user.name", "t");
+  git(dir, ["init", "-q", "-b", "main"]);
+  git(dir, ["config", "user.email", "t@t"]);
+  git(dir, ["config", "user.name", "t"]);
   write(baseCap);
   writeFileSync(join(dir, "AGENTS.md"), "x".repeat(10));
-  git(dir, "add", "-A");
-  git(dir, "commit", "-q", "-m", "base");
+  git(dir, ["add", "-A"]);
+  git(dir, ["commit", "-q", "-m", "base"]);
   write(cap);
   writeFileSync(join(dir, "AGENTS.md"), "é".repeat(size));
   return dir;

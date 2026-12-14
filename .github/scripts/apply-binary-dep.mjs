@@ -86,7 +86,8 @@ function readRow(root, name) {
   return { path, text, lines, index, fields };
 }
 
-function releaseJson(opts, repo, tag) {
+function releaseJson(opts, ref) {
+  const { repo, tag } = ref;
   assert(typeof repo === "string" && repo.includes("/"), `releaseJson asks api.github.com for repos/${repo}/releases/tags/${tag}, and a repo without its owner answers 404 — read here as a release that could not be read`);
   assert(typeof tag === "string" && tag !== "", `releaseJson put the tag ${JSON.stringify(tag)} straight into that API path; an empty tag asks for .../releases/tags/ and gets a payload that is not a release`);
   const r = spawnSync(opts.gh, ["api", `repos/${repo}/releases/tags/${tag}`], { encoding: "utf8", timeout: 60000 });
@@ -97,40 +98,43 @@ function releaseJson(opts, repo, tag) {
   } catch { return { err: `the release payload for ${tag} was not JSON` }; }
 }
 
-function download(opts, dir, repo, tag, name) {
+function download(run, ref, name) {
+  const { dir } = run;
   assert(typeof dir === "string" && dir !== "", `download writes the asset into ${JSON.stringify(dir)}, the mkdtempSync directory verifyArches made; an empty directory would leave curl writing the file beside the tree`);
-  assert(typeof name === "string" && name !== "", `download curls .../tags/${tag}/${name} into that directory under its own name; an empty name would have curl write the directory itself`);
-  const url = `https://github.com/${repo}/releases/download/${tag}/${name}`;
+  assert(typeof name === "string" && name !== "", `download curls .../tags/${ref.tag}/${name} into that directory under its own name; an empty name would have curl write the directory itself`);
+  const url = `https://github.com/${ref.repo}/releases/download/${ref.tag}/${name}`;
   const dest = join(dir, name);
   const got = spawnSync(opts.curl, ["-fsSL", "-o", dest, url], { timeout: 300000 });
   if (got.status !== 0) return { err: `the download of ${url} failed (exit ${got.status})` };
   return { name, computed: createHash("sha256").update(readFileSync(dest)).digest("hex") };
 }
 
-function oneArch(opts, dir, release, repo, tag, asset, version, arch) {
-  assert(Array.isArray(release?.assets), `oneArch looks for one arch's asset among the release payload's assets, and a payload without that list makes the find below read undefined`);
+function oneArch(run, ref, payload, arch) {
+  const { opts, dir } = run;
+  assert(Array.isArray(payload?.assets), `oneArch looks for one arch's asset among the release payload's assets, and a payload without that list makes the find below read undefined`);
   assert(arch && typeof arch.platform === "string" && arch.platform !== "", `oneArch expands the asset name for ${JSON.stringify(arch)}; an entry without a platform leaves {arch} in the file name it downloads`);
-  const name = asset.split("{v}").join(version).split("{arch}").join(arch.platform);
-  const listed = release.assets.find((a) => a?.name === name);
+  const name = ref.asset.split("{v}").join(ref.version).split("{arch}").join(arch.platform);
+  const listed = payload.assets.find((a) => a?.name === name);
   if (!listed) return { err: `the release carries no asset ${name} — refusing` };
   const m = DIGEST_RE.exec(String(listed.digest ?? ""));
   if (!m) return { err: `the asset ${listed.name} carries no usable digest field (${JSON.stringify(listed.digest ?? null)}) — refusing to write a digest nobody computed` };
-  const got = download(opts, dir, repo, tag, name);
+  const got = download(run, ref, name);
   if (got.err) return got;
   if (got.computed !== m[1]) return { err: `sha256 mismatch for ${name}: downloaded ${got.computed}, the API says ${m[1]} — nothing changed` };
   emit("out", `verified ${name} — sha256 ${m[1]} (downloaded bytes = the API digest)`);
   return { digest: m[1] };
 }
 
-function verifyArches(opts, repo, tag, asset, version) {
-  assert(typeof asset === "string" && asset !== "", `verifyArches expands ${JSON.stringify(asset)} for both arches and holds each download to the API digest; an empty pattern would verify a file named by the version alone`);
-  assert(typeof version === "string" && VERSION_RE.test(version), `verifyArches computes the digests of ${JSON.stringify(version)}, which plan() writes into the ${MANIFEST} row; anything else moves that row to a version the image validator refuses`);
-  const release = releaseJson(opts, repo, tag);
+function verifyArches(opts, ref) {
+  assert(typeof ref.asset === "string" && ref.asset !== "", `verifyArches expands ${JSON.stringify(ref.asset)} for both arches and holds each download to the API digest; an empty pattern would verify a file named by the version alone`);
+  assert(typeof ref.version === "string" && VERSION_RE.test(ref.version), `verifyArches computes the digests of ${JSON.stringify(ref.version)}, which plan() writes into the ${MANIFEST} row; anything else moves that row to a version the image validator refuses`);
+  const release = releaseJson(opts, ref);
   if (release.err) return release;
   const dir = mkdtempSync(join(tmpdir(), "apply-binary-"));
+  const run = { opts, dir };
   try {
     const digests = {};
-    for (const arch of ARCHES) { const one = oneArch(opts, dir, release, repo, tag, asset, version, arch); if (one.err) return one; digests[arch.key] = one.digest; }
+    for (const arch of ARCHES) { const one = oneArch(run, ref, release, arch); if (one.err) return one; digests[arch.key] = one.digest; }
     return { digests };
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -273,7 +277,7 @@ export function plan(opts) {
   const atTarget = opts.version === fields[2];
   if (atTarget) emit("out", `the ${name} row already carries ${opts.version} — verifying its keyed digests, then rebuilding`);
   const tag = (fields[3] ?? "").startsWith("v") ? `v${opts.version}` : opts.version;
-  const verified = verifyArches(opts, fields[4], tag, fields[5], opts.version);
+  const verified = verifyArches(opts, { repo: fields[4], tag, asset: fields[5], version: opts.version });
   if (verified.err) { emit("err", `${verified.err}`); return 1; }
   if (atTarget && keyedMismatch(fields, verified.digests)) { emit("err", `the row's keyed digests do not match the verified pair (row ${fields[7]}/${fields[8]}) — nothing changed`); return 1; }
   const nextLine = nextLineOf(fields, opts.version, tag, verified.digests);

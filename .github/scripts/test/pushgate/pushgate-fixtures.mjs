@@ -111,9 +111,9 @@ export const FIXTURE_MANIFEST = {
   ],
 };
 
-export const gitIn = (dir) => (...args) => {
-  const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
-  assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
+export const gitIn = (dir) => (words) => {
+  const r = spawnSync("git", words, { cwd: dir, encoding: "utf8" });
+  assert.equal(r.status, 0, `git ${words.join(" ")} failed: ${r.stderr}`);
   return r.stdout;
 };
 
@@ -129,11 +129,11 @@ export function baseTree() {
 
 export function buildTree(dir, opts) {
   const g = gitIn(dir);
-  g("init", "-q", "-b", "main");
-  g("config", "user.email", "test@example.com");
-  g("config", "user.name", "Test");
-  g("config", "commit.gpgsign", "false");
-  g("config", "core.hooksPath", ".githooks");
+  g(["init", "-q", "-b", "main"]);
+  g(["config", "user.email", "test@example.com"]);
+  g(["config", "user.name", "Test"]);
+  g(["config", "commit.gpgsign", "false"]);
+  g(["config", "core.hooksPath", ".githooks"]);
 
   cpTree(HOOK, join(dir, ".githooks", "pre-push"));
   chmodSync(join(dir, ".githooks", "pre-push"), 0o755);
@@ -160,17 +160,17 @@ export function buildTree(dir, opts) {
   assert.equal(seeded.status, 0, `the fixture tree's ratchet baseline: ${seeded.stderr}`);
   const seededFunctions = spawnSync("python3", [join(ROOT, "scanners", "src", "ccnscan.py"), dir, "--rebaseline-functions", "--reset", "--grew-because", "the fixture's first function ratchet"], { encoding: "utf8" });
   assert.equal(seededFunctions.status, 0, `the fixture tree's function ratchet: ${seededFunctions.stderr}`);
-  g("add", "-A");
-  g("commit", "-q", "-m", "base");
-  g("update-ref", "refs/remotes/origin/main", g("rev-parse", "HEAD").trim());
+  g(["add", "-A"]);
+  g(["commit", "-q", "-m", "base"]);
+  g(["update-ref", "refs/remotes/origin/main", g(["rev-parse", "HEAD"]).trim()]);
 }
 
 export function withRepo(fn, opts = {}) {
   const dir = mkdtempSync(join(tmpdir(), "pushgate-"));
   const bin = mkdtempSync(join(tmpdir(), "pushgate-bin-"));
   const home = mkdtempSync(join(tmpdir(), "pushgate-home-"));
-  const g = gitIn(dir);
   try {
+    const g = gitIn(dir);
     const calls = join(home, "fake-calls");
     const suiteCalls = join(home, "suite-calls");
     for (const [name, body] of [["gitleaks", STUB_GITLEAKS], ["npm", STUB_NPM], ["zanity", STUB_ZANITY]]) { writeFileSync(join(bin, name), body); chmodSync(join(bin, name), 0o755); }
@@ -185,9 +185,9 @@ export function withRepo(fn, opts = {}) {
         const w = spawnSync("bash", ["-c", writes], { encoding: "utf8" });
         assert.equal(w.status, 0, w.stderr);
       }
-      g("add", "-A");
-      g("commit", "-q", "-m", msg);
-      return g("rev-parse", "HEAD").trim();
+      g(["add", "-A"]);
+      g(["commit", "-q", "-m", msg]);
+      return g(["rev-parse", "HEAD"]).trim();
     } });
   } finally {
     rmSync(dir, { recursive: true, force: true });

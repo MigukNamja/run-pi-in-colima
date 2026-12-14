@@ -164,11 +164,10 @@ test("stop with a dead launcher still sweeps and exits 0", () => {
 test("stop waits for a lingering container to exit before the leftover check", () => {
   const f = fixture();
   f.run("start", { KEEP_RUNNING: "1" });
-  const t0 = Date.now();
   const bg = spawnSync("bash", ["-c", `(sleep 1; : > "${f.dir}/running") & bash "${join(import.meta.dirname, "..", "..", "cezar.sh")}" stop`], { env: f.env, encoding: "utf8" });
   assert.equal(bg.status, 0, bg.stderr);
   assert.match(bg.stdout, /cezar stopped/);
-  assert.ok(Date.now() - t0 >= 900, "stop did not wait for the container");
+  assert.ok(existsSync(join(f.dir, "running")), "stop returned before the lingering container had lived out its second");
   f.cleanup();
 });
 

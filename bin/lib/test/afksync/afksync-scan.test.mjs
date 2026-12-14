@@ -64,7 +64,7 @@ test("scan degrades when the signature line carries no parseable branch (upstrea
   }
 });
 
-test("guide: clean state (MID=0) — step 0 says clean, branch interpolated, order pinned", () => {
+test("guide: clean state (MID=0) — step 0 says clean and the preserved branch is interpolated", () => {
   const r = run("afksync_guide sandcastle/20261021-120510-f63f43 0");
   assert.equal(r.status, 0);
   const out = r.stderr;
@@ -72,13 +72,17 @@ test("guide: clean state (MID=0) — step 0 says clean, branch interpolated, ord
   assert.match(out, /your work is safe\./);
   assert.match(out, /Nothing has been deleted/);
   assert.match(out, /Preserved branch: sandcastle\/20261021-120510-f63f43/);
-  assert.match(out, /git rev-parse -q --verify MERGE_HEAD/);
   assert.match(out, /Clean — no half-done merge/);
-  assert.match(out, /git merge sandcastle\/20261021-120510-f63f43/);
-  assert.match(out, /git branch -D sandcastle\/20261021-120510-f63f43/);
   assert.match(out, /#158/);
   assert.match(out, /index\.lock/);
   assert.match(out, /no git process is running/);
+});
+
+test("guide: clean state (MID=0) — the merge instruction precedes the delete, and the delete waits on the landed merge", () => {
+  const out = run("afksync_guide sandcastle/20261021-120510-f63f43 0").stderr;
+  assert.match(out, /git rev-parse -q --verify MERGE_HEAD/);
+  assert.match(out, /git merge sandcastle\/20261021-120510-f63f43/);
+  assert.match(out, /git branch -D sandcastle\/20261021-120510-f63f43/);
   assert.ok(
     out.indexOf("once the merge has landed") < out.indexOf("git branch -D"),
     "the delete instruction must come after the once-the-merge-has-landed condition"

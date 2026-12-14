@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -10,6 +10,8 @@ import { sampleTree } from "../../src/watchdog-sample.mjs";
 import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 const ROOT = join(import.meta.dirname, "..", "..");
+
+const FIXTURE_AT_MS = 1_700_000_000_000;
 
 function statLine({ pid, comm, state = "S", ppid = 1, utime = 10, stime = 5, starttime = 100 }) {
   const rest = new Array(22).fill("0");
@@ -46,6 +48,10 @@ function fixture() {
   symlinkSync(join(work, "out.log"), join(child, "fd", "1"));
   writeFileSync(join(entry, "stat"), statLine({ pid: 1, comm: "node", ppid: 0, starttime: 1 }));
   writeFileSync(join(entry, "cmdline"), "node\0entrypoint\0");
+  const at = new Date(FIXTURE_AT_MS);
+  for (const dirent of readdirSync(root, { recursive: true, withFileTypes: true })) {
+    utimesSync(join(dirent.parentPath, dirent.name), at, at);
+  }
   return { root, proc, work };
 }
 
@@ -65,7 +71,7 @@ test("#700: a malformed stat line is refused, not guessed", () => {
 test("#700: sampleTree reports the agent tree, its open files and no false activity on a static fixture", async () => {
   const { root, proc, work } = fixture();
   try {
-    const snap = await sampleTree({ procRoot: proc, worktree: work, sampleMs: 0, hz: 100, now: () => Date.now() });
+    const snap = await sampleTree({ procRoot: proc, worktree: work, sampleMs: 0, hz: 100, now: () => FIXTURE_AT_MS });
     assert.equal(snap.ok, true);
     assert.equal(snap.agentFound, true);
     assert.deepEqual(snap.agentPids, [123]);
@@ -85,7 +91,7 @@ test("#700: when the agent is gone the container tree is still recorded and the 
   try {
     rmSync(join(proc, "123"), { recursive: true });
     rmSync(join(proc, "124"), { recursive: true });
-    const snap = await sampleTree({ procRoot: proc, worktree: work, sampleMs: 0, hz: 100, now: () => Date.now() });
+    const snap = await sampleTree({ procRoot: proc, worktree: work, sampleMs: 0, hz: 100, now: () => FIXTURE_AT_MS });
     assert.equal(snap.agentFound, false);
     assert.deepEqual(snap.processes.map((p) => p.pid), [1]);
     assert.equal(snap.processes[0].role, "container");

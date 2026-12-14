@@ -41,7 +41,7 @@ test("both launcher renders take no key-name argument (#357: the store derives t
   assert.match(lib, /env_store_provider_key_names "\$PROXY_STORE_DIR\/providers\.json"/, "launcherlib.sh derives the sweep names from the store (#357)");
 });
 
-const pkRefusal = (fixtureJson, ...scope) => {
+const pkRefusal = (fixtureJson, scope = []) => {
   const dir = mkdtempSync(join(tmpdir(), "pkrefusal-"));
   try {
     const f = join(dir, "models.json");
@@ -108,7 +108,7 @@ test("#125: the catch-all kinds render through the default arm, naming the class
   assert.match(refusal, /unknown violation 'provider_name'/, "the default arm names the kind");
   const mid = pkRefusal({ greenpt: { apiKey: "${GREENPT_API_KEY}", models: [{ id: "bad id" }] } });
   assert.match(mid.refusal, /unknown violation 'model_id'/, "model_id renders through the default arm");
-  const absent = pkRefusal(GREENPT_TENSORX, "ghost");
+  const absent = pkRefusal(GREENPT_TENSORX, ["ghost"]);
   assert.match(absent.refusal, /unknown violation 'absent_provider'/, "absent_provider renders through the default arm");
 });
 
@@ -201,20 +201,24 @@ const GATE_SCRIPT =
   '  printf \'KEYLESS=%s REQUIRED=%s\' "$(printf \'%s\' "$PK_KEYLESS" | paste -sd , -)" "$PK_REQUIRED_LIST"\n' +
   'fi\n';
 
-test("the copy gate passes the keyless sentinel and refuses a generic literal by the parse owner (#95)", () => {
+function copyGateDir() {
   const dir = mkdtempSync(join(tmpdir(), "copygate-"));
-  try {
-    const providers = {
-      greenpt: { baseUrl: "https://api.eu.greenpt.ai/v1", apiKey: "${GREENPT_API_KEY}", models: [{ id: "glm-5.3-flash" }] },
-      splash:  { baseUrl: "http://127.0.0.1:8001/v1", apiKey: "no key required", models: [{ id: "unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M" }] },
-      tensorx: { baseUrl: "https://api.tensorx.ai/v1", apiKey: "${TENSORX_API_KEY}", models: [{ id: "z-ai/glm-5.3-flash" }] },
-    };
-    const run = (name, doc, direct) => {
-      const f = join(dir, name);
-      writeFileSync(f, typeof doc === "string" ? doc : JSON.stringify(doc, null, 2));
-      return spawnSync("bash", ["-c", GATE_SCRIPT, "gate", OWNER, SECRETS, f, direct ? "direct" : ""], { encoding: "utf8" });
-    };
+  const providers = {
+    greenpt: { baseUrl: "https://api.eu.greenpt.ai/v1", apiKey: "${GREENPT_API_KEY}", models: [{ id: "glm-5.3-flash" }] },
+    splash:  { baseUrl: "http://127.0.0.1:8001/v1", apiKey: "no key required", models: [{ id: "unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M" }] },
+    tensorx: { baseUrl: "https://api.tensorx.ai/v1", apiKey: "${TENSORX_API_KEY}", models: [{ id: "z-ai/glm-5.3-flash" }] },
+  };
+  const run = (name, doc, direct) => {
+    const f = join(dir, name);
+    writeFileSync(f, typeof doc === "string" ? doc : JSON.stringify(doc, null, 2));
+    return spawnSync("bash", ["-c", GATE_SCRIPT, "gate", OWNER, SECRETS, f, direct ? "direct" : ""], { encoding: "utf8" });
+  };
+  return { dir, run, providers };
+}
 
+test("the copy gate passes the keyless sentinel and refuses a generic literal by the parse owner (#95)", () => {
+  const { dir, run, providers } = copyGateDir();
+  try {
     const good = run("good.json", { providers });
     assert.equal(good.status, 0, `gate must pass the sentinel-bearing copy: ${good.stderr}`);
     assert.match(good.stdout, /^PASS/, "a sentinel-bearing translated copy must pass the gate");
@@ -228,7 +232,14 @@ test("the copy gate passes the keyless sentinel and refuses a generic literal by
     assert.equal(literal.status, 0, "the gate must complete, not die under set -e (condition-driven capture)");
     assert.match(literal.stdout, /^REFUSE/, "a generic literal apiKey must be refused");
     assert.match(literal.stdout, /tensorx.*NOT an env-var reference/, "the refusal names the provider and the parse owner's class (#125: rendered verdict, not the TSV)");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
+test("the copy gate refuses every realistic key shape and a $-prefixed non-reference (#95)", () => {
+  const { dir, run, providers } = copyGateDir();
+  try {
     for (const key of ["sk-proj-4fY9xQ2mLp8TnRvKwZ3aBcDd", "ghp_16CharactersXx", "github_pat_11ABCDEFG0aA", "xoxb-123456789012", "AKIAIOSFODNN7EXAMPLE"]) {
       const shaped = run("shaped.json", { providers: { ...providers, tensorx: { ...providers.tensorx, apiKey: key } } });
       assert.match(shaped.stdout, /^REFUSE/, `a realistic literal key (${key.slice(0, 10)}…) must be refused by the gate`);
@@ -236,7 +247,14 @@ test("the copy gate passes the keyless sentinel and refuses a generic literal by
 
     const dollar = run("dollar.json", { providers: { ...providers, tensorx: { ...providers.tensorx, apiKey: "$1x not a ref" } } });
     assert.match(dollar.stdout, /^REFUSE/, "a $-prefixed non-reference must be refused (the old matcher was blind to it)");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
+test("the copy gate fails closed on an unparseable copy, by the parse-failure marker (#95)", () => {
+  const { dir, run } = copyGateDir();
+  try {
     const broken = run("broken.json", "this is not json\n", true);
     assert.equal(broken.status, 0, "the marker path must complete, not abort the run");
     assert.match(broken.stdout, /^REFUSE/, "an unparseable copy must refuse (fail closed)");

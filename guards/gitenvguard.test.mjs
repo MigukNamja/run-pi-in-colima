@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { runCaptured } from "../harness/lib/runcaptured.mjs";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -11,10 +11,11 @@ import { cleanFixtureEnv, createSuiteClone, isRepoRoot, removeSuiteClone, runInC
 import { drift, driftRefusal, snapshot } from "../.github/scripts/domainslib/repodrift.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
+const CLOCK_MS = 1_700_000_000_000;
 const dirs = [];
 after(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
 
-const sh = (cwd, ...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8" });
+const sh = (cwd, argv) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...argv], { cwd, encoding: "utf8" });
 const tmp = () => {
   const d = mkdtempSync(join(tmpdir(), "gitenvguard-"));
   dirs.push(d);
@@ -22,8 +23,8 @@ const tmp = () => {
 };
 const victim = () => {
   const d = tmp();
-  sh(d, "init", "-q");
-  sh(d, "commit", "-q", "--allow-empty", "-m", "real");
+  sh(d, ["init", "-q"]);
+  sh(d, ["commit", "-q", "--allow-empty", "-m", "real"]);
   return d;
 };
 
@@ -32,9 +33,9 @@ const { spawnSync } = require("node:child_process");
 const { mkdtempSync } = require("node:fs");
 const { join } = require("node:path");
 const dir = mkdtempSync(join(require("node:os").tmpdir(), "fx-"));
-const g = (...a) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: dir });
-g("init", "-q");
-g("commit", "-q", "--allow-empty", "-m", "fixture");
+const g = (argv) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...argv], { cwd: dir });
+g(["init", "-q"]);
+g(["commit", "-q", "--allow-empty", "-m", "fixture"]);
 console.log(JSON.stringify({ dir, config: process.env.GIT_CONFIG_COUNT ?? null, gitDir: process.env.GIT_DIR ?? null }));
 `;
 
@@ -52,15 +53,15 @@ const runChild = (home, withGuard) => {
 test("#910 without the preload, a leaked GIT_DIR sends a fixture's git into the host repo — the hazard is real", () => {
   const home = victim();
   runChild(home, false);
-  assert.match(sh(home, "log", "-1", "--format=%s").stdout, /fixture/);
+  assert.match(sh(home, ["log", "-1", "--format=%s"]).stdout, /fixture/);
 });
 
 test("#910 the suite preload strips the repo-location variables, so a fixture's git stays in its own directory", () => {
   const home = victim();
   const out = runChild(home, true);
   assert.equal(out.gitDir, null);
-  assert.equal(sh(home, "log", "-1", "--format=%s").stdout.trim(), "real");
-  assert.equal(sh(out.dir, "log", "-1", "--format=%s").stdout.trim(), "fixture");
+  assert.equal(sh(home, ["log", "-1", "--format=%s"]).stdout.trim(), "real");
+  assert.equal(sh(out.dir, ["log", "-1", "--format=%s"]).stdout.trim(), "fixture");
 });
 
 test("#910 the preload keeps GIT_CONFIG_COUNT — only repo-location variables go, never the wrap's declared config", () => {
@@ -79,14 +80,14 @@ test("#910 drift names a flipped core.bare, a moved HEAD and a switched branch; 
   const home = victim();
   const before = snapshot(home);
   assert.deepEqual(drift(before, snapshot(home)), []);
-  sh(home, "config", "core.bare", "true");
+  sh(home, ["config", "core.bare", "true"]);
   const flipped = drift(before, snapshot(home));
   assert.equal(flipped.length, 1);
   assert.match(flipped[0], /^bare: false -> true$/);
-  sh(home, "config", "core.bare", "false");
-  sh(home, "commit", "-q", "--allow-empty", "-m", "moved");
+  sh(home, ["config", "core.bare", "false"]);
+  sh(home, ["commit", "-q", "--allow-empty", "-m", "moved"]);
   assert.match(drift(before, snapshot(home)).join("\n"), /^head: /m);
-  sh(home, "checkout", "-q", "-b", "other");
+  sh(home, ["checkout", "-q", "-b", "other"]);
   assert.match(drift(before, snapshot(home)).join("\n"), /^branch: /m);
 });
 
@@ -103,7 +104,7 @@ test("the suite runs in a throwaway clone, so a concurrent merge in the live tre
   const dir = createSuiteClone(ROOT);
   try {
     assert.notEqual(dir, ROOT);
-    assert.equal(sh(dir, "rev-parse", "HEAD").stdout.trim(), sh(ROOT, "rev-parse", "HEAD").stdout.trim());
+    assert.equal(sh(dir, ["rev-parse", "HEAD"]).stdout.trim(), sh(ROOT, ["rev-parse", "HEAD"]).stdout.trim());
   } finally {
     removeSuiteClone(dir);
   }
@@ -112,7 +113,7 @@ test("the suite runs in a throwaway clone, so a concurrent merge in the live tre
 test("the suite clone carries uncommitted edits, and a non-repo directory is not cloned", () => {
   const dir = createSuiteClone(ROOT);
   try {
-    const dirty = sh(ROOT, "diff", "--name-only").stdout.split("\n").filter(Boolean)[0];
+    const dirty = sh(ROOT, ["diff", "--name-only"]).stdout.split("\n").filter(Boolean)[0];
     if (dirty && existsSync(join(ROOT, dirty))) {
       assert.equal(readFileSync(join(dir, dirty), "utf8"), readFileSync(join(ROOT, dirty), "utf8"));
     }
@@ -128,11 +129,11 @@ test("#1357 the suite clone drops a staged deletion, so the run never executes a
   const src = victim();
   const names = ["kept.test.mjs", "staged.test.mjs", "unstaged.test.mjs", "moved.test.mjs"];
   for (const name of names) writeFileSync(join(src, name), "throw");
-  sh(src, "add", "-A");
-  sh(src, "commit", "-q", "-m", "four");
-  sh(src, "mv", "moved.test.mjs", "renamed.test.mjs");
+  sh(src, ["add", "-A"]);
+  sh(src, ["commit", "-q", "-m", "four"]);
+  sh(src, ["mv", "moved.test.mjs", "renamed.test.mjs"]);
   rmSync(join(src, "staged.test.mjs"));
-  sh(src, "add", "-A");
+  sh(src, ["add", "-A"]);
   rmSync(join(src, "unstaged.test.mjs"));
   const dir = createSuiteClone(src);
   try {
@@ -148,9 +149,9 @@ test("#1357 the suite clone drops a staged deletion, so the run never executes a
 test("#1357 the suite clone drops an assume-unchanged worktree deletion, the one case only ls-files -d sees", () => {
   const src = victim();
   writeFileSync(join(src, "hidden.test.mjs"), "throw");
-  sh(src, "add", "-A");
-  sh(src, "commit", "-q", "-m", "hidden");
-  sh(src, "update-index", "--assume-unchanged", "hidden.test.mjs");
+  sh(src, ["add", "-A"]);
+  sh(src, ["commit", "-q", "-m", "hidden"]);
+  sh(src, ["update-index", "--assume-unchanged", "hidden.test.mjs"]);
   rmSync(join(src, "hidden.test.mjs"));
   const dir = createSuiteClone(src);
   try {
@@ -162,11 +163,11 @@ test("#1357 the suite clone drops an assume-unchanged worktree deletion, the one
 
 test("#1357 the suite clone removes a deleted gitlink, a directory the clone does carry", () => {
   const inner = victim();
-  const sha = sh(inner, "rev-parse", "HEAD").stdout.trim();
+  const sha = sh(inner, ["rev-parse", "HEAD"]).stdout.trim();
   const src = victim();
-  sh(src, "update-index", "--add", "--cacheinfo", `160000,${sha},sub`);
-  sh(src, "commit", "-q", "-m", "gitlink");
-  sh(src, "rm", "-q", "--cached", "sub");
+  sh(src, ["update-index", "--add", "--cacheinfo", `160000,${sha},sub`]);
+  sh(src, ["commit", "-q", "-m", "gitlink"]);
+  sh(src, ["rm", "-q", "--cached", "sub"]);
   const dir = createSuiteClone(src);
   try {
     assert.equal(existsSync(join(dir, "sub")), false);
@@ -178,10 +179,10 @@ test("#1357 the suite clone removes a deleted gitlink, a directory the clone doe
 test("#1384 the suite clone carries a staged-only modification, not the version HEAD holds", () => {
   const src = victim();
   writeFileSync(join(src, "base.test.mjs"), "export const v = 'head';\n");
-  sh(src, "add", "-A");
-  sh(src, "commit", "-q", "-m", "base");
+  sh(src, ["add", "-A"]);
+  sh(src, ["commit", "-q", "-m", "base"]);
   writeFileSync(join(src, "base.test.mjs"), "export const v = 'staged';\n");
-  sh(src, "add", "base.test.mjs");
+  sh(src, ["add", "base.test.mjs"]);
   const dir = createSuiteClone(src);
   try {
     assert.equal(readFileSync(join(dir, "base.test.mjs"), "utf8"), "export const v = 'staged';\n");
@@ -193,7 +194,7 @@ test("#1384 the suite clone carries a staged-only modification, not the version 
 test("#1384 the suite clone copies a staged new file, which a clone command never carries", () => {
   const src = victim();
   writeFileSync(join(src, "newstaged.test.mjs"), "throw");
-  sh(src, "add", "newstaged.test.mjs");
+  sh(src, ["add", "newstaged.test.mjs"]);
   const dir = createSuiteClone(src);
   try {
     assert.equal(readFileSync(join(dir, "newstaged.test.mjs"), "utf8"), "throw");
@@ -205,11 +206,11 @@ test("#1384 the suite clone copies a staged new file, which a clone command neve
 test("#1384 a worktree typechange lands as a file, and the clone does not write through a symlinked path", () => {
   const src = victim();
   writeFileSync(join(src, "a.test.mjs"), "export const v = 'target';\n");
-  sh(src, "add", "-A");
-  sh(src, "commit", "-q", "-m", "base");
+  sh(src, ["add", "-A"]);
+  sh(src, ["commit", "-q", "-m", "base"]);
   symlinkSync("a.test.mjs", join(src, "link.test.mjs"));
-  sh(src, "add", "-A");
-  sh(src, "commit", "-q", "-m", "link");
+  sh(src, ["add", "-A"]);
+  sh(src, ["commit", "-q", "-m", "link"]);
   rmSync(join(src, "link.test.mjs"));
   writeFileSync(join(src, "link.test.mjs"), "export const v = 'worktree';\n");
   const dir = createSuiteClone(src);
@@ -226,13 +227,15 @@ test("#1384 a worktree typechange lands as a file, and the clone does not write 
 test("the suite clone sits on the root's HEAD commit, stale clones are swept, fixture env is scrubbed", () => {
   const dir = createSuiteClone(ROOT);
   try {
-    assert.equal(sh(dir, "rev-parse", "HEAD").stdout.trim(), sh(ROOT, "rev-parse", "HEAD").stdout.trim());
+    assert.equal(sh(dir, ["rev-parse", "HEAD"]).stdout.trim(), sh(ROOT, ["rev-parse", "HEAD"]).stdout.trim());
     const fixtureRoot = tmp();
     const stale = join(fixtureRoot, "tmp", "suite-clone-fixture");
     mkdirSync(stale, { recursive: true });
-    sweepStaleClones(fixtureRoot, Date.now());
+    const taken = new Date(CLOCK_MS);
+    utimesSync(stale, taken, taken);
+    sweepStaleClones(fixtureRoot, CLOCK_MS);
     assert.ok(existsSync(stale));
-    sweepStaleClones(fixtureRoot, Date.now() + 2 * 60 * 60 * 1000);
+    sweepStaleClones(fixtureRoot, CLOCK_MS + 2 * 60 * 60 * 1000);
     assert.equal(existsSync(stale), false);
     assert.ok(existsSync(dir), "a sweep of another root never touches this clone");
   } finally {

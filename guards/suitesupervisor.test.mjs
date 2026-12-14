@@ -165,8 +165,8 @@ const pollWhile = (cond, tries, step = 0.02) => `i=0; while [ "$i" -lt ${tries} 
 test("an orphan with no environment and no live parent is attributed to the one test alive when it started", () => {
   const base = mkdtempSync(join(tmpdir(), "supervisor-sole-"));
   const stamp = join(base, "orphan.pid");
-  const env = { ...process.env, SUITE_ORPHAN_BASELINE: "", SUITE_TEST_FILE: "/clone/guards/sole.test.mjs" };
   try {
+    const env = { ...process.env, SUITE_ORPHAN_BASELINE: "", SUITE_TEST_FILE: "/clone/guards/sole.test.mjs" };
     const alive = `kill -0 "$(cat "${stamp}")" 2>/dev/null`;
     const pidWritten = pollWhile(`[ ! -s "${stamp}" ]`, 250);
     const sweepHold = pollWhile(alive, 10, 0.05);
@@ -176,7 +176,11 @@ test("an orphan with no environment and no live parent is attributed to the one 
   } finally {
     const orphan = Number(readFileSync(stamp, "utf8").trim());
     if (Number.isInteger(orphan) && orphan > 0) {
-      try { process.kill(orphan, "SIGKILL"); } catch {}
+      try {
+        process.kill(orphan, "SIGKILL");
+      } catch (error) {
+        assert.equal(error.code, "ESRCH", `killing the recorded orphan ${orphan} failed for a reason other than it being already gone, and this cleanup swallows it — a live process the sweep could not signal is left running against the host`);
+      }
     }
     rmSync(base, { recursive: true, force: true });
   }

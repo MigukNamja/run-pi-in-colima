@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { checkForwards, FORWARDABLE_NAMES, loadForwards, planEnv, RETIRED_NAMES } from "../src/forwards.mjs";
 import { ProxyConfigError } from "../src/proxylifecycle/proxylifecycle.mjs";
-import { captureStderr, disposeStore, storeFixture } from "./forwards-fixture.mjs";
+import { disposeStore, storeFixture } from "./forwards-fixture.mjs";
+import { captureStderr } from "./stderrcapture-fixture.mjs";
 
 test("#1332: RETIRED_NAMES is exported and order-stable, and the retired name is off the forwardable vocabulary", () => {
   assert.deepEqual(RETIRED_NAMES, ["TAILSCALE_AUTHKEY"]);

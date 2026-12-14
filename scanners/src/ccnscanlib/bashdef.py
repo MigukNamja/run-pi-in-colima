@@ -35,7 +35,7 @@ def bash_definition(path, toks, index, pairs):
         return None
     if index + 2 >= len(toks) or toks[index + 1][1] != "(" or toks[index + 2][1] != ")":
         return None
-    return bash_body(path, toks, index, index + 3, text, pairs)
+    return bash_body((path, toks, pairs), index, index + 3, text)
 
 
 def bash_keyword_definition(path, toks, index, pairs):
@@ -49,10 +49,12 @@ def bash_keyword_definition(path, toks, index, pairs):
     j = index + 2
     if j + 1 < len(toks) and toks[j][1] == "(" and toks[j + 1][1] == ")":
         j += 2
-    return bash_body(path, toks, index, j, name, pairs)
+    return bash_body((path, toks, pairs), index, j, name)
 
 
-def bash_body(path, toks, start, body_index, name, pairs):
+def bash_body(src, start, body_index, name):
+    path, toks, pairs = src
+    assert isinstance(src, tuple) and len(src) == 3, f"the body of {name} was measured against {src!r}, which is not the (path, toks, pairs) triple the recognizer scanned; a shorter one reads the closing brace out of a token list that is not there"
     assert 0 <= start < len(toks), f"the body of {name} was measured from token {start} of {len(toks)} in {path}, and the record would report the line of a token the lexer never emitted"
     if body_index >= len(toks) or toks[body_index][1] != "{":
         die(f"{path}:{toks[start][2]}: the definition of {name} has no '{{' body — refusing to guess")
@@ -70,6 +72,6 @@ def bash_functions(path, text):
     for index in range(len(toks)):
         hit = bash_definition(path, toks, index, pairs)
         if hit is not None:
-            found.append(record(path, toks, prefix, hit[0], hit[1], hit[2]))
+            found.append(record(path, (toks, prefix), hit))
     assert all(entry["path"] == path for entry in found), f"the {len(found)} definitions matched in {path} are reported against {next(entry['path'] for entry in found if entry['path'] != path)!r}, a file the recognizer never scanned"
     return found

@@ -177,24 +177,27 @@ test("#551 the decision-bearing invariants are still represented — a phrase pe
   );
 });
 
-test("#551 red proofs by fixture — over the cap, a missing pointer, a dropped invariant — and merged sections stay green", () => {
+test("#551 red proof by fixture — text padded past the cap fails the total-cap check", () => {
   const text = live();
-
-  const padded = text + "x".repeat(CAP + 100);
-  const over = overCap(padded);
+  const over = overCap(text + "x".repeat(CAP + 100));
   assert.equal(over.over, true, "a fixture over the cap must fail the total-cap check");
   assert.equal(over.measured, chars(text) + CAP + 100);
   assert.equal(over.overage, chars(text) + 100, "the overage must be the measured count minus the cap");
+});
 
+test("#551 red proof by fixture — a re-pointed pointer names the missing path", () => {
+  const text = live();
   const pointerAnchor = "docs/agents/prefill.md";
   assert.ok(text.includes(pointerAnchor), "fixture anchor vanished from AGENTS.md — re-point the fixture");
-  const broken = text.split(pointerAnchor).join("docs/agents/prefill-gone.md");
-  const problems = pointerProblems(broken);
+  const problems = pointerProblems(text.split(pointerAnchor).join("docs/agents/prefill-gone.md"));
   assert.ok(
     problems.some((p) => p.includes("docs/agents/prefill-gone.md")),
     `the failure must name the missing path; got: ${JSON.stringify(problems)}`,
   );
+});
 
+test("#551 red proof by fixture — dropping one invariant's phrase fails exactly that rule", () => {
+  const text = live();
   const advisor = INVARIANTS.find((inv) => inv.name.includes("failure density"));
   assert.ok(advisor, "the failure-density invariant is missing from this suite");
   const match = text.match(advisor.patterns[0]);
@@ -206,7 +209,10 @@ test("#551 red proofs by fixture — over the cap, a missing pointer, a dropped 
     [advisor.name],
     `dropping one invariant's phrase must fail exactly that rule; got: ${JSON.stringify(missingInvariants(dropped))}`,
   );
+});
 
+test("#551 green proof by fixture — merging two ## sections trips nothing", () => {
+  const text = live();
   const heads = [...text.matchAll(/^## .*$/gm)];
   assert.ok(heads.length >= 2, "AGENTS.md must still carry ## sections for the merge fixture");
   const last = heads[heads.length - 1];

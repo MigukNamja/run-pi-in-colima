@@ -83,7 +83,7 @@ check_memory() {
 check_proxy_warning() {
   local err
   command -v node >/dev/null 2>&1 || return 0
-  err="$(node -e 0 2>&1 >/dev/null || true)"
+  err="$(node -e 0 2>&1 >/dev/null)" || err=""
   case "$err" in
     *UNDICI-EHPA*) rep missing node-proxy "UNDICI-EHPA warning on stderr breaks stderr-exact tests" ;;
     *) rep ok node-proxy "no proxy warning on stderr" ;;

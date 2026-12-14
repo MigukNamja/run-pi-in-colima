@@ -10,7 +10,7 @@ gitleakspin_cache_file() {
 
 gitleakspin_read_field() {
   local v
-  v="$(sed -n "s/^$1=//p" "$2" 2>/dev/null | tail -n 1)" || true
+  v="$(sed -n "s/^$1=//p" "$2" 2>/dev/null | tail -n 1)"
   printf '%s' "$v"
   return 0
 }
@@ -114,7 +114,10 @@ gitleakspin_claim_lock() {
   mkdir -p "$(dirname "$cache")" 2>/dev/null || return 1
   gitleakspin_write_cache "$cache" "$now" "$(gitleakspin_read_field latest "$cache")" 2>/dev/null || return 1
   mkdir "$lock" 2>/dev/null || return 1
-  printf '%s\n' "$now" > "$lock/ts" 2>/dev/null || true
+  if ! printf '%s\n' "$now" > "$lock/ts" 2>/dev/null; then
+    rm -rf "$lock" 2>/dev/null
+    return 1
+  fi
   return 0
 }
 
@@ -133,8 +136,11 @@ gitleakspin_refresh() {
     || { rm -rf "$lock" 2>/dev/null; return 0; }
   latest="$(gitleakspin_fetch_tag)" \
     || { rm -rf "$lock" 2>/dev/null; return 0; }
-  gitleakspin_write_cache "$cache" "$now" "$latest" || true
-  rm -rf "$lock" 2>/dev/null || true
+  if ! gitleakspin_write_cache "$cache" "$now" "$latest"; then
+    printf 'gitleaks: the release cache at %s did not take the fetched tag — the next run re-fetches\n' "$cache" >&2
+  fi
+  rm -rf "$lock" 2>/dev/null \
+    || printf 'gitleaks: the release lock %s could not be removed — the next run waits out its TTL\n' "$lock" >&2
   return 0
 }
 

@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 
-import { extractBlock, harness, run } from "./lib/tmuxwrap-harness.mjs";
+import { extractBlock, harness, run, pollCount } from "./lib/tmuxwrap-harness.mjs";
 import { renderedEntryPath } from "../../harness/lib/renderedentry.mjs";
 import { spawnBackstopMs } from "../../harness/lib/spawnbackstop.mjs";
 
@@ -71,21 +71,23 @@ test("hold loop ends the exec when the session dies (detach persistence)", (t) =
   const h = harness(test);
   const state = join(h.dir, "state");
   writeFileSync(state, "");
-  const t0 = Date.now();
   const r = run(h, ["pi", "--model", "m"], { TMUX_SHIM_ATTACH_KILLS: "1", TMUX_SHIM_KILL_AFTER: "1" });
-  const elapsed = Date.now() - t0;
   assert.equal(r.status, 0, `script failed: ${r.stderr}`);
-  assert.ok(elapsed >= 900, `hold loop exited too early (${elapsed}ms) — detach would kill the session`);
+  assert.ok(
+    pollCount(h) >= 2,
+    `the hold loop polled ${pollCount(h)} time(s) — the session died a second in, so it must poll again and leave on the dead session; one poll is a loop that walked out on detach`,
+  );
 });
 
 test("TMUX_HOLD_SECS bounds the hold with a visible notice", (t) => {
   const h = harness(test);
   const state = join(h.dir, "state");
   writeFileSync(state, "");
-  const t0 = Date.now();
   const r = run(h, ["pi", "--model", "m"], { TMUX_HOLD_SECS: "2" });
-  const elapsed = Date.now() - t0;
   assert.equal(r.status, 0, `script failed: ${r.stderr}`);
-  assert.ok(elapsed >= 1900, `hold bound not honored (${elapsed}ms)`);
+  assert.ok(
+    pollCount(h) >= 2,
+    `the bound fired after ${pollCount(h)} poll(s) — with sleep 2 per cycle the notice cannot print before the loop has held a full cycle; one poll is a bound ignored`,
+  );
   assert.match(r.stderr, /TMUX_HOLD_SECS=2 expired/);
 });

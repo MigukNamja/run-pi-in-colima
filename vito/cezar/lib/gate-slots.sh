@@ -53,7 +53,10 @@ slot_try() {
 }
 
 slot_nap() {
-  read -r -t "${CEZAR_SLOT_POLL:-2}" <> <(:) || true
+  local poll="${CEZAR_SLOT_POLL:-2}" rc=0
+  read -r -t "$poll" <> <(:) || rc=$?
+  [ "$rc" = 0 ] || [ "$rc" = 142 ] || { echo "slot: the ${poll}s nap read ended on status $rc" >&2; return 1; }
+  return 0
 }
 
 slot_holder_pids() {

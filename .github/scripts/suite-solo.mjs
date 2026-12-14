@@ -101,8 +101,8 @@ export const flakyLedger = (env = process.env) => {
 export function flakyRecord(file, { ledger = flakyLedger(), step = "npm-test", env = process.env } = {}) {
   assert(typeof file === "string" && file !== "", `flakyRecord writes ${JSON.stringify(file)} as the record's test field; that field is what the ledger is read back to name the file that passed alone, and a blank one records a flake no one can attribute`);
   assert(typeof ledger === "string" && ledger !== "", `flakyRecord appends to ${JSON.stringify(ledger)}; a blank path fails the append, the catch below turns it into a null the caller prints as "unwritten", and every flaky record of the run is dropped without a sound`);
-  const entry = { type: "flaky-test", test: file, runId: env.CEZ_RUN_ID ?? "", step, loadavg: loadavg(), ts: new Date().toISOString() };
   try {
+    const entry = { type: "flaky-test", test: file, runId: env.CEZ_RUN_ID ?? "", step, loadavg: loadavg(), ts: new Date().toISOString() };
     mkdirSync(dirname(ledger), { recursive: true });
     appendFileSync(ledger, `${JSON.stringify(entry)}\n`);
   } catch {

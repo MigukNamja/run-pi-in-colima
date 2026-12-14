@@ -12,13 +12,6 @@ export function storeFixture(content) {
   return dir;
 }
 
-export function captureStderr() {
-  const chunks = [];
-  const orig = process.stderr.write.bind(process.stderr);
-  process.stderr.write = (s, ...a) => (chunks.push(String(s)), true);
-  return { restore: () => (process.stderr.write = orig), text: () => chunks.join("") };
-}
-
 export function disposeStore(dir) {
   rmSync(dir, { recursive: true, force: true });
 }

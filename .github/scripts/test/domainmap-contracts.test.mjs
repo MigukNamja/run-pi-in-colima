@@ -43,8 +43,8 @@ test("every service folder's README is a declared contract, and every contract h
     map.domains.map((d) => d.name).filter((name) => git(["ls-files", "--", `${name}/README.md`]).trim()),
   );
   for (const domain of map.domains) {
-    const folded = contractPaths(domain);
     if (readmeTracked.has(domain.name)) {
+      const folded = contractPaths(domain);
       assert.ok(
         folded.includes(`${domain.name}/README.md`),
         `${domain.name}/README.md is tracked but is not one of ${domain.name}'s declared contracts — a folder contract that is not declared is not escalated to anyone`,

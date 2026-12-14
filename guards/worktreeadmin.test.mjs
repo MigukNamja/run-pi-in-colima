@@ -9,8 +9,8 @@ import { guardNodeOptions } from "../.github/scripts/suite-guard.mjs";
 const dirs = [];
 after(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
 
-const git = (cwd, ...args) => {
-  const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8" });
+const git = (cwd, argv) => {
+  const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...argv], { cwd, encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
 };
 
@@ -18,10 +18,10 @@ const sideWorktree = () => {
   const base = realpathSync(mkdtempSync(join(tmpdir(), "wtadmin-")));
   dirs.push(base);
   const main = join(base, "main");
-  git(base, "init", "-q", main);
-  git(main, "commit", "-q", "--allow-empty", "-m", "root");
+  git(base, ["init", "-q", main]);
+  git(main, ["commit", "-q", "--allow-empty", "-m", "root"]);
   const wt = join(base, "wt");
-  git(main, "worktree", "add", "-q", "--detach", wt);
+  git(main, ["worktree", "add", "-q", "--detach", wt]);
   return { main, wt };
 };
 

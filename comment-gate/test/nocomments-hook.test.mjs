@@ -23,7 +23,7 @@ import { carryCommitZanityGate } from "../../.github/scripts/test/gatefixturecar
  */
 function withHookSandbox(fn) {
   const dir = join(tmpdir(), `nocomments-hook-${process.pid}-${Math.random().toString(36).slice(2)}`);
-  const g = (...args) => {
+  const g = (args) => {
     const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
     assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
     return r.stdout;
@@ -31,11 +31,11 @@ function withHookSandbox(fn) {
   spawnSync("git", ["init", "-q", dir]);
   assert.equal(spawnSync("git", ["rev-parse", "--is-inside-work-tree"], { cwd: dir, encoding: "utf8" }).status, 0,
     "throwaway hook repo did not initialize");
-  g("config", "user.email", "test@example.com");
-  g("config", "user.name", "Test");
+  g(["config", "user.email", "test@example.com"]);
+  g(["config", "user.name", "Test"]);
   writeFileSync(join(dir, "base.sh"), "#!/bin/sh\necho base\n");
-  g("add", "-A");
-  g("commit", "-q", "-m", "base");
+  g(["add", "-A"]);
+  g(["commit", "-q", "-m", "base"]);
   const stub = join(dir, ".stub-bin");
   mkdirSync(join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
   mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
@@ -65,7 +65,7 @@ function runHook(dir, stub, env) {
 test("hook e2e: agentic commit with a banned comment staged is blocked", () => {
   withHookSandbox((dir, g, stub) => {
     writeFileSync(join(dir, "app.sh"), "#!/bin/sh\necho base\necho x # trailing\n");
-    g("add", "app.sh");
+    g(["add", "app.sh"]);
     const r = runHook(dir, stub, { PI_CODING_AGENT: "1" });
     assert.equal(r.status, 1, `expected block, got:\n${r.stdout}${r.stderr}`);
     assert.match(r.stderr + r.stdout, /nocomments: \d+ comment/, "the findings summary must surface");
@@ -77,7 +77,7 @@ test("hook e2e: agentic commit with a banned comment staged is blocked", () => {
 test("hook e2e: agentic commit with a banned comment in a C-quoted path is blocked (#297)", () => {
   withHookSandbox((dir, g, stub) => {
     writeFileSync(join(dir, "評論.sh"), "#!/bin/sh\necho base\necho x # trailing\n");
-    g("add", "評論.sh");
+    g(["add", "評論.sh"]);
     const r = runHook(dir, stub, { PI_CODING_AGENT: "1" });
     assert.equal(r.status, 1, `expected block, got:\n${r.stdout}${r.stderr}`);
     assert.match(r.stderr + r.stdout, /nocomments: \d+ comment/, "the findings summary must surface");
@@ -88,7 +88,7 @@ test("hook e2e: agentic commit with a banned comment in a C-quoted path is block
 test("hook e2e: clean staged lines pass through to the gitleaks exec", () => {
   withHookSandbox((dir, g, stub) => {
     writeFileSync(join(dir, "app.sh"), "#!/bin/sh\necho base\necho staged-clean\n");
-    g("add", "app.sh");
+    g(["add", "app.sh"]);
     const r = runHook(dir, stub, { PI_CODING_AGENT: "1" });
     assert.equal(r.status, 0, `expected pass-through, got:\n${r.stdout}${r.stderr}`);
     assert.ok(existsSync(join(dir, ".gitleaks-stub-ran")), "the exec (stub) must run on a clean index");
@@ -98,7 +98,7 @@ test("hook e2e: clean staged lines pass through to the gitleaks exec", () => {
 test("hook e2e: no PI_CODING_AGENT marker runs the zanity pass, then exits before every other gate", () => {
   withHookSandbox((dir, g, stub) => {
     writeFileSync(join(dir, "app.sh"), "#!/bin/sh\necho base\necho x # trailing\n");
-    g("add", "app.sh");
+    g(["add", "app.sh"]);
     const r = runHook(dir, stub, {}); /** marker absent — manual commit */
     assert.equal(r.status, 0, `a manual commit clears the zanity pass and skips the rest, got:\n${r.stdout}${r.stderr}`);
     assert.ok(!existsSync(join(dir, ".gitleaks-stub-ran")), "no gate below the zanity pass may run for a manual commit");
@@ -108,7 +108,7 @@ test("hook e2e: no PI_CODING_AGENT marker runs the zanity pass, then exits befor
 test("hook e2e: a manual commit staging a zanity finding is blocked too", () => {
   withHookSandbox((dir, g, stub) => {
     writeFileSync(join(dir, "app.sh"), "#!/bin/sh\necho base\necho x # trailing\n");
-    g("add", "app.sh");
+    g(["add", "app.sh"]);
     writeFileSync(join(stub, "zanity"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
     const r = runHook(dir, stub, {});
     assert.equal(r.status, 1, `a manual commit staging a refused finding must block, got:\n${r.stdout}${r.stderr}`);
@@ -120,7 +120,7 @@ test("hook e2e: a manual commit staging a zanity finding is blocked too", () => 
 test("hook e2e: gitleaks-missing blocks before the comment gate ever runs (ordering pin)", () => {
   withHookSandbox((dir, g, stub) => {
     writeFileSync(join(dir, "app.sh"), "#!/bin/sh\necho base\necho x # trailing\n");
-    g("add", "app.sh");
+    g(["add", "app.sh"]);
     const fixtureNode = join(dir, ".node-bin");
     mkdirSync(fixtureNode, { recursive: true });
     symlinkSync(process.execPath, join(fixtureNode, "node"));

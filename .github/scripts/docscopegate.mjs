@@ -54,9 +54,9 @@ export function judge(scope, tracked, count) {
 }
 
 function main() {
-  const cwd = process.cwd();
   let findings;
   try {
+    const cwd = process.cwd();
     const scope = JSON.parse(readFileSync(DATA, "utf8"));
     assert(typeof scope === "object" && scope !== null && Array.isArray(scope.paths) && Number.isInteger(scope.adrCitations), `main read ${DATA} into ${JSON.stringify(scope)}, and judge reads paths and adrCitations out of it; a scope without both would report the whole inventory as wrong`);
     assert(scope.paths.every((p) => typeof p === "string" && p.length > 0 && !p.startsWith("/")), `main read ${JSON.stringify(scope.paths.find((p) => typeof p !== "string" || p.length === 0 || p.startsWith("/")))} from ${DATA}, and judge diffs those paths against git's repo-relative output, so an absolute or blank one names a document that does not exist`);

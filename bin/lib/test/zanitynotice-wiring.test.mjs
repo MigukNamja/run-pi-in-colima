@@ -14,10 +14,11 @@ import { BASH, ROOT } from "./gitleakspin-helpers.mjs";
 import { spawnSync } from "node:child_process";
 import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
-const rel = (...p) => resolve(ROOT, ...p);
+const rel = (p) => resolve(ROOT, p);
 const read = (p) => readFileSync(p, "utf8");
 const BLOCK = [
-  "source bin/lib/zanitynotice.sh 2>/dev/null || true",
+  "source bin/lib/zanitynotice.sh 2>/dev/null \\",
+  "  || warn \"bin/lib/zanitynotice.sh could not be sourced — this launch runs without the zanity notice.\"",
   "if command -v zanitynotice >/dev/null 2>&1; then",
   "  zanitynotice",
   "  ( ZANITY_PIN_ALLOW_FETCH=1 zanitynotice_refresh ) </dev/null >/dev/null 2>&1 &",
@@ -48,7 +49,7 @@ test("#1351 the cockpit's repo setup reports beside the tool census, and never f
   const install = read(rel("vito/cezar/install.sh"));
   assert.ok(install.includes('. "$VITO_ROOT/bin/lib/zanitynotice.sh"'), "install.sh never sources the notice module");
   const checks = install.slice(install.indexOf("run_checks() {"), install.indexOf("run_checks() {") + 400);
-  assert.match(checks, /ZANITY_MANIFEST="\$TARGET\/vito\/cezar\/lib\/tools\.list" zanitynotice_report \|\| true/, "the report must read the target's manifest and tolerate its failure");
+  assert.match(checks, /ZANITY_MANIFEST="\$TARGET\/vito\/cezar\/lib\/tools\.list" zanitynotice_report \|\| echo "install: the zanity notice report did not run" >&2/, "the report must read the target's manifest and name the consequence of its failure, not mask it");
 });
 
 test("#1351 a start whose cache says newer prints one line and touches no socket", () => {

@@ -23,9 +23,8 @@ const runFixture = (name, source, envExtra = {}) => {
     const env = { ...process.env, GUARD_SOCK_DIR: socks, ...envExtra };
     delete env.NODE_OPTIONS;
     env.NODE_OPTIONS = `--require ${guardHookPath()}`;
-    const started = Date.now();
     const r = spawnSync(process.execPath, [file], { encoding: "utf8", timeout: spawnBackstopMs(), env });
-    return { status: r.status, signal: r.signal, stdout: r.stdout ?? "", stderr: r.stderr ?? "", elapsedMs: Date.now() - started };
+    return { status: r.status, signal: r.signal, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
   } finally {
     rmSync(dir, { recursive: true, force: true });
     rmSync(socks, { recursive: true, force: true });

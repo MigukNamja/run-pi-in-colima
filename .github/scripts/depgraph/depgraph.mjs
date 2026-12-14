@@ -146,9 +146,9 @@ function run(root, argv) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const root = process.env.DEPGRAPH_ROOT ?? resolve(HERE, "..", "..", "..");
   let code;
   try {
+    const root = process.env.DEPGRAPH_ROOT ?? resolve(HERE, "..", "..", "..");
     code = run(root, process.argv.slice(2));
   } catch (err) {
     process.stderr.write(`depgraph: ${err.message}\n`);

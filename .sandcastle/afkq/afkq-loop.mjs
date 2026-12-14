@@ -190,9 +190,9 @@ function announceTicket({ action, state, errOut, turn }) {
   beginTicket({ state, errOut, n: issue.number, title: issue.title, attempt: state.retryAttempts + 1, attempts: turn.sessionRetries + 1 });
 }
 
-async function runSession({ action, state, summary, turn, floor, now, ghFn, root, errOut, outboxDir, stop }) {
-  assert(typeof stop === "function", `runSession's stop is ${typeof stop}; pass the run's exit funnel`);
-  assert(state && summary && turn, `runSession got state=${typeof state}, summary=${typeof summary}, turn=${typeof turn}; the run builds all three`);
+async function runLoopSession({ action, state, summary, turn, floor, now, ghFn, root, errOut, outboxDir, stop }) {
+  assert(typeof stop === "function", `runLoopSession's stop is ${typeof stop}; pass the run's exit funnel`);
+  assert(state && summary && turn, `runLoopSession got state=${typeof state}, summary=${typeof summary}, turn=${typeof turn}; the run builds all three`);
   if (await sessionStartGate({ action, state, ghFn, errOut })) return null;
   prepareSession({ action, state, root, errOut, outboxDir });
   const snapshot = action.early ? earlyAbsorbSnapshot(state, summary, root) : null;
@@ -220,7 +220,7 @@ export async function ticketLoop({ state, summary, turn, tickets, minutes, floor
       return stop(action.stopReason, action.exitCode, action.stopKind ?? null);
     }
     if (action.mode === "ticket") announceTicket({ action, state, errOut, turn });
-    const outcome = await runSession({ action, state, summary, turn, floor, now, ghFn, root, errOut, outboxDir, stop });
+    const outcome = await runLoopSession({ action, state, summary, turn, floor, now, ghFn, root, errOut, outboxDir, stop });
     if (outcome !== null) return outcome;
   }
   return stop(`the queue loop ran ${maxPasses} passes without a stop action — the safety bound fired`, 1);

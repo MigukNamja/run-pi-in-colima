@@ -6,7 +6,8 @@ si_fetch_container() {
   local ver
   ver="$(nd_esbuild_version node_modules "$1")" || return 0
   [[ -z "${SI_FETCHING:-}" ]] || return 0
-  SI_FETCHING=1 si_npm host install --no-save --force --ignore-scripts "@esbuild/${1}@${ver}" >&2 || true
+  SI_FETCHING=1 si_npm host install --no-save --force --ignore-scripts "@esbuild/${1}@${ver}" >&2 \
+    || printf 'safeinstall: the esbuild %s container could not be fetched — the next step reports the failure\n' "$1" >&2
 }
 
 si_ensure_container() {

@@ -20,8 +20,8 @@ function mirror() {
   return dir;
 }
 
-const list = (dir, ...args) =>
-  spawnSync("bash", [".github/scripts/verify-local.sh", ...args], { cwd: dir, encoding: "utf8" });
+const list = (dir, words) =>
+  spawnSync("bash", [".github/scripts/verify-local.sh", ...words], { cwd: dir, encoding: "utf8" });
 
 test("the registry is the only place a step name is declared — no router keeps a literal list", () => {
   assert.doesNotMatch(read(MIRROR), /^STEPS=\([a-z]/m, "verify-local.sh must not declare a step list of its own");
@@ -49,12 +49,12 @@ test("every row carries a class the routers understand and a function the mirror
 test("the mirror's own lists are the registry's, in the registry's order", () => {
   const dir = mirror();
   try {
-    assert.deepEqual(list(dir, "--list").stdout.trim().split("\n"), steps());
+    assert.deepEqual(list(dir, ["--list"]).stdout.trim().split("\n"), steps());
     for (const klass of CLASSES) {
-      assert.deepEqual(list(dir, "--list", "--class", klass).stdout.trim().split("\n"), classSteps(klass));
+      assert.deepEqual(list(dir, ["--list", "--class", klass]).stdout.trim().split("\n"), classSteps(klass));
     }
-    assert.equal(list(dir, "--list", "--class", "nope").status, 2, "an unknown class is refused, never an empty run");
-    assert.equal(list(dir, "--class", "push").status, 2, "a class with no --list narrows nothing, so it is refused");
+    assert.equal(list(dir, ["--list", "--class", "nope"]).status, 2, "an unknown class is refused, never an empty run");
+    assert.equal(list(dir, ["--class", "push"]).status, 2, "a class with no --list narrows nothing, so it is refused");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -65,10 +65,10 @@ test("a step added in one place is known to every router without touching anothe
   try {
     const registry = join(dir, ".github", "scripts", "verifylocallib", "steps.tsv");
     writeFileSync(registry, `${readFileSync(registry, "utf8")}brandnewstep\tpush\tstep_brandnewstep\tinstall the new tool\n`);
-    const listed = list(dir, "--list", "--class", "push").stdout.trim().split("\n");
+    const listed = list(dir, ["--list", "--class", "push"]).stdout.trim().split("\n");
     assert.ok(listed.includes("brandnewstep"), "a row appended to the registry must reach --list --class push");
     assert.deepEqual(listed.slice(0, -1), classSteps("push"), "the registry's order is preserved around the new row");
-    const asked = list(dir, "--only", "brandnewstep");
+    const asked = list(dir, ["--only", "brandnewstep"]);
     assert.doesNotMatch(asked.stdout + asked.stderr, /unknown step/, "a new row must be a known step at once");
   } finally {
     rmSync(dir, { recursive: true, force: true });

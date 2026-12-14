@@ -73,27 +73,53 @@ test("suite telemetry: an extra --test-reporter=tap from npm test -- does not cl
   }
 });
 
-test("suite telemetry: header, per-test events, load on every line, failures typed", () => {
-  const dir = fixture({
-    ...PASSING,
-    "c.test.mjs": `import { test } from "node:test";\nimport assert from "node:assert/strict";\ntest("broken", () => assert.equal(1, 2, "${CANARY}"));\n`,
-  });
+const telemetryFixture = () => fixture({
+  ...PASSING,
+  "c.test.mjs": `import { test } from "node:test";\nimport assert from "node:assert/strict";\ntest("broken", () => assert.equal(1, 2, "${CANARY}"));\n`,
+});
+
+const readTelemetry = (dir) => {
+  const tel = join(dir, "tel");
+  const files = readdirSync(tel).sort();
+  return { tel, files, runEvents: lines(join(tel, "run.ndjson")), events: files.filter((f) => f.endsWith(".tests.ndjson")).flatMap((f) => lines(join(tel, f))) };
+};
+
+test("suite telemetry: the run header names the host, the plan and the clock", () => {
+  const dir = telemetryFixture();
   try {
-    const tel = join(dir, "tel");
-    const r = run(dir, { SUITE_TELEMETRY_DIR: tel, SECRET_TOKEN: CANARY });
+    const r = run(dir, { SUITE_TELEMETRY_DIR: join(dir, "tel"), SECRET_TOKEN: CANARY });
     assert.notEqual(r.status, 0);
-    const files = readdirSync(tel).sort();
+    const { files, runEvents } = readTelemetry(dir);
     assert.ok(files.includes("run.ndjson"));
-    const runEvents = lines(join(tel, "run.ndjson"));
     const header = runEvents[0];
     assert.equal(header.ev, "run");
     for (const k of ["node", "platform", "arch", "cpus", "concurrency", "deadline", "watchdogMs", "load1"]) assert.ok(k in header, k);
     assert.equal(runEvents.filter((e) => e.ev === "shard-exit").length, 2);
-    const events = files.filter((f) => f.endsWith(".tests.ndjson")).flatMap((f) => lines(join(tel, f)));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("suite telemetry: every per-test event carries the load and the platform it was measured on", () => {
+  const dir = telemetryFixture();
+  try {
+    run(dir, { SUITE_TELEMETRY_DIR: join(dir, "tel"), SECRET_TOKEN: CANARY });
+    const { events } = readTelemetry(dir);
+    assert.ok(events.length > 0, "a run that recorded nothing cannot show a load on every line");
     for (const e of events) {
       assert.equal(typeof e.load1, "number");
       assert.equal(typeof e.platform, "string");
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("suite telemetry: passes are named per test and a failure is typed, timed and filed", () => {
+  const dir = telemetryFixture();
+  try {
+    run(dir, { SUITE_TELEMETRY_DIR: join(dir, "tel"), SECRET_TOKEN: CANARY });
+    const { events } = readTelemetry(dir);
     const names = (kind) => events.filter((e) => e.ev === kind).map((e) => e.name);
     assert.ok(names("pass").includes("alpha") && names("pass").includes("gamma"));
     const fail = events.find((e) => e.ev === "fail" && e.name === "broken");

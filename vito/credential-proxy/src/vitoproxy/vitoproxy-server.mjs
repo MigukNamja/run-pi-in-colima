@@ -28,9 +28,10 @@ function splitAuthority(authority) {
   return { host, port };
 }
 
-function createTunnel(opts, host, port, client, head, record) {
+function createTunnel(opts, target) {
+  const { host, port, client, head } = target;
   assert(typeof opts.upstream === "function", `createTunnel dials through ${typeof opts.upstream}, and createProxy hands it the upstream builder for the tunnel`);
-  assert(typeof record === "function", `createTunnel files ${typeof record}, and createProxy hands it the append that logs the tunnel's egress`);
+  assert(typeof opts.record === "function", `createTunnel files ${typeof opts.record}, and createProxy hands it the append that logs the tunnel's egress`);
   const up = opts.upstream(host, port, false);
   let bytes = 0;
   const sock = net.connect(up.port, up.host, () => {
@@ -44,7 +45,7 @@ function createTunnel(opts, host, port, client, head, record) {
   client.on("error", () => sock.destroy());
   client.on("close", () => {
     sock.destroy();
-    record(logRecord({ host, port, method: "CONNECT", status: 200, bytes, secret: null }));
+    opts.record(logRecord({ host, port, method: "CONNECT", status: 200, bytes, secret: null }));
   });
 }
 
@@ -101,7 +102,7 @@ export function createProxy({ grants, caCert, caKey, upstream = direct, unbound 
       client.end("HTTP/1.1 403 Forbidden\r\ncontent-length: 0\r\n\r\n");
       return;
     }
-    createTunnel(ctx, host, port, client, head, record);
+    createTunnel(ctx, { host, port, client, head });
   });
   return server;
 }
