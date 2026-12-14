@@ -27,7 +27,9 @@ test("CONNECT through the proxy is logged with fqdn, ip, port, proto and bytes",
   const target = `localhost:${echo.address().port}`;
   const sock = net.connect(proxy.address().port, "127.0.0.1");
   let got = "";
+  let err = null;
   sock.on("data", (d) => (got += d));
+  sock.on("error", (e) => { err = e; });
   sock.write(`CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\n\r\n`);
   await until(() => got.includes("200"));
   sock.write("hello");
@@ -43,6 +45,7 @@ test("CONNECT through the proxy is logged with fqdn, ip, port, proto and bytes",
   assert.equal(rec.bytesDown, "echo:hello".length);
   assert.ok(!Number.isNaN(Date.parse(rec.ts)));
   assert.equal(statSync(logPath).mode & 0o777, 0o600);
+  assert(err === null || err.code === "ECONNRESET", `the tunnel the test tore down closed over ${String(err?.code)}, and a reset over unread bytes is the only race this tolerates`);
   proxy.close();
   proxy.closeAllConnections();
   echo.close();
@@ -82,11 +85,14 @@ test("a refused upstream is logged and answered 502", async () => {
   const proxy = await startEgressProxy({ port: 0, host: "127.0.0.1", logPath });
   const sock = net.connect(proxy.address().port, "127.0.0.1");
   let got = "";
+  let err = null;
   sock.on("data", (d) => (got += d));
+  sock.on("error", (e) => { err = e; });
   sock.write(`CONNECT 127.0.0.1:${port} HTTP/1.1\r\n\r\n`);
   await until(() => got.includes("502"));
   await until(() => existsSync(logPath));
   assert.notEqual(lines(logPath)[0].status, "ok");
+  assert(err === null || err.code === "ECONNRESET", `the proxy closed the refused tunnel over ${String(err?.code)}, and a reset over unread bytes is the only race this tolerates`);
   sock.destroy();
   proxy.close();
   proxy.closeAllConnections();
