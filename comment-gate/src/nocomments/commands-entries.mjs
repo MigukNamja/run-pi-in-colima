@@ -19,6 +19,7 @@ export function stagedEntries(root) {
   const statuses = nameStatusPaths(["diff", "--cached", "--name-status", "-z"]);
   assert(Array.isArray(statuses), `the index diff answered ${typeof statuses}, not a list — every staged entry is built from one name-status record`);
   const ranges = addedRangesFromDiff(["diff", "--cached", "-U0"]);
+  rangesMeetNames(statuses, ranges, "index");
   const contents = stagedContents(root, statuses.map(({ dst }) => dst));
   const entries = [];
   for (const { dst } of statuses) {
@@ -26,6 +27,22 @@ export function stagedEntries(root) {
     if (entry) entries.push(entry);
   }
   return entries;
+}
+
+/**
+ * The two halves of one diff must agree on every path they name. A ranges key
+ * the name-status diff never reported is a header the parser read as a path
+ * git did not: the -U0 header and the -z record stop meeting on one key, the
+ * lookup below finds nothing, and the file's added lines are dropped as
+ * out-of-range — a diff the gate mis-read answering the same as a clean one
+ * (#2062). This is the check that does not depend on the header parser being
+ * right about any particular shape, so it catches the shapes not yet seen.
+ */
+function rangesMeetNames(statuses, ranges, source) {
+  assert(ranges instanceof Map, `the ranges were checked against the ${source} name-status list as ${typeof ranges}, not a map of path to added lines`);
+  const named = new Set(statuses.map(({ dst }) => dst));
+  const unnamed = [...ranges.keys()].filter((dst) => !named.has(dst));
+  assert(unnamed.length === 0, `the -U0 diff parsed ${unnamed.length} path(s) the ${source} name-status diff never reported (${unnamed.slice(0, 5).map((p) => JSON.stringify(p)).join(", ")}${unnamed.length > 5 ? ", …" : ""}), so those added ranges belong to no entry check will read — the two halves of one diff disagree on a path, and #2062 is what that disagreement looked like when it answered clean`);
 }
 
 function stagedEntry(dst, content, ranges) {
@@ -44,6 +61,7 @@ export function baseEntries(base, root) {
   assert(mergeBase !== "", `git merge-base with ${base} answered no sha — every range and status below diffs against it`);
   const statuses = nameStatusPaths(["diff", "--name-status", "-z", mergeBase, "HEAD"]);
   const ranges = addedRangesFromDiff(["diff", "-U0", mergeBase, "HEAD"]);
+  rangesMeetNames(statuses, ranges, "base");
   const contents = worktreeContents(root, statuses.map(({ dst }) => dst));
   const entries = [];
   for (const { dst } of statuses) {
