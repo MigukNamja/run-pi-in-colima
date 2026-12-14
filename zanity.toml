@@ -51,11 +51,14 @@ exclude = [
 # and exit 0. Only a human-written .zanity-confirmed.json entry, or a removal the model could not
 # verify, ever stops a line.
 #
-# #1478 measured what a whole-tree --infer run costs, and it is unreachable rather than merely
-# unmeasured: days at the observed 58s per function, aborting at the first unit whose packed
-# request exceeds the server's 16384-token budget. No baseline can exist, so #1760 keeps --infer
-# off and names --semantic the nightly instead: 176 findings, Jaccard 1.000 across two cold
-# whole-tree runs and an exact warm replay, 77s cold and 8s warm.
+# #1478 measured a whole-tree --infer run at the catalogue's default width: 58s per function, and
+# an abort at the first unit whose packed request exceeds the server's 16384-token budget. That
+# width is not the ceiling, and this file no longer claims it is: #1844 chunked the rule catalogue
+# instead and measured 1.11s per function with no refusal and no hang, which is the width
+# --rule-chunk (default 39) now sends, so a baseline can exist. What still stops a whole-tree sweep
+# is that it stalls with no request timeout to end it (gates.md, zanityledger). So #1760 keeps
+# --infer off and names --semantic the nightly instead: 176 findings, Jaccard 1.000 across two
+# cold whole-tree runs and an exact warm replay, 77s cold and 8s warm.
 [infer]
 # enabled = true                 # DO NOT UNCOMMENT: this makes *every* zanity check ask the model,
                                  # including the deterministic `zanity` gate step, which gates.md
