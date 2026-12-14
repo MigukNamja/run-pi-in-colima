@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { MANIFEST, contractCommand, readManifest } from "./manifest.mjs";
-import { select, touchedPaths } from "./select.mjs";
+import { select } from "./select.mjs";
+import { touchedPaths } from "./touched.mjs";
 
 function dedupeExempt(hits) {
   assert(Array.isArray(hits), `dedupeExempt got ${typeof hits}; pass the exemptHits array from select()`);
@@ -23,10 +24,10 @@ export function plan(root, opts) {
   assert(typeof root === "string", `root is ${typeof root}; pass the repository path`);
   assert(opts !== null && typeof opts === "object", `opts is ${opts}; pass { all, base }`);
   const manifest = readManifest(root);
-  const touched = opts.all ? { range: `${opts.base}...HEAD`, paths: [] } : touchedPaths(root, opts.base);
+  const touched = opts.all ? { range: `${opts.base}...HEAD`, paths: [], deleted: new Set() } : touchedPaths(root, opts.base);
   const selection = opts.all
     ? { selected: new Map(manifest.domains.map((d) => [d.name, "every domain (--all)"])), exemptHits: [], globalHits: [] }
-    : select(manifest, touched.paths);
+    : select(manifest, touched.paths, touched.deleted);
   const domains = manifest.domains.map((domain) => ({ domain, because: selection.selected.get(domain.name) }));
   const result = {
     manifest,

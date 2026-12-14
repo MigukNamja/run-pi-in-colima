@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-export const AWK = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afklog.awk");
+export const AWK = resolve(import.meta.dirname, "..", "..", "..", "..", "bin", "lib", "afklog.awk");
 
 export const RULE = "━".repeat(55);
 

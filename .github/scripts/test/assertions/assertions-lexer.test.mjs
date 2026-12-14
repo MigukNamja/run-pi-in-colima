@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { maskJs, assertBalanced, UnparsableError } from "../../../.github/scripts/assertions-gate.mjs";
+import { maskJs, assertBalanced, UnparsableError } from "../../../../.github/scripts/assertions-gate.mjs";
 import { runAssertionsGate, withAssertionsRepo, change } from "./assertions-helpers.mjs";
 
 test("#648: an assertion spelled only inside a comment or a string is a refusal, not a pass", () => {

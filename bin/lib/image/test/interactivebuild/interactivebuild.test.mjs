@@ -50,9 +50,21 @@ test("pi-state drift forces the cache-defeating rebuild before the build (#153)"
     assert.match(dc[3], /^docker builder prune -f/, "4. cache defeat: builder prune");
     assert.match(dc[4], /^docker image inspect sandcastle:c4fixture$/, "5. post-build existence");
     assert.match(dc[5], /^docker image inspect --format/, "6. new image ID");
-    assert.equal(npxCalls(repo).length, 1, "exactly one build on the forced path");
-    assert.equal(readIf(join(repo, ".sandcastle", ".image-build-hash")), EXPECTED_HASH + "\n", "hash written after the forced rebuild verified");
-    assert.equal(readIf(join(repo, ".sandcastle", ".pi-state")), EXPECTED_MANIFEST + "\n", "state re-committed after the forced rebuild");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("the forced rebuild builds once and re-commits the hash and the pi state (#153)", () => {
+  const repo = interactivebuildFixture();
+  try {
+    seedHash(repo, "stale-not-the-hash\n");
+    seedState(repo, "pi-core 0.0.0\n");
+    const r = interactivebuildPhase(repo);
+    assert.equal(r.status, 0, `phase failed: ${r.stderr}`);
+    assert.equal(npxCalls(repo).length, 1, `exactly one build on the forced path, saw ${npxCalls(repo).length}`);
+    assert.equal(readIf(join(repo, ".sandcastle", ".image-build-hash")), EXPECTED_HASH + "\n", `hash written after the forced rebuild verified, saw ${readIf(join(repo, ".sandcastle", ".image-build-hash"))}`);
+    assert.equal(readIf(join(repo, ".sandcastle", ".pi-state")), EXPECTED_MANIFEST + "\n", `state re-committed after the forced rebuild, saw ${readIf(join(repo, ".sandcastle", ".pi-state"))}`);
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }

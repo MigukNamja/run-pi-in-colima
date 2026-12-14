@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
-const ROOT = resolve(import.meta.dirname, "..");
+const ROOT = resolve(import.meta.dirname, "..", "..");
 const PHASE = resolve(ROOT, "bin", "lib", "launchers.sh");
-const MODULE = resolve(import.meta.dirname, "..", "bin", "lib", "slice", "shipmanifest.sh");
-const AFK_SHIPGATE = resolve(import.meta.dirname, "..", "bin", "lib", "slice", "afkslicelib", "shipgate.sh");
-const CLEAN = resolve(import.meta.dirname, "..", "bin", "lib", "clean.sh");
-const README = resolve(import.meta.dirname, "..", "README.md");
+const MODULE = resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "shipmanifest.sh");
+const AFK_SHIPGATE = resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "afkslicelib", "shipgate.sh");
+const CLEAN = resolve(import.meta.dirname, "..", "..", "bin", "lib", "clean.sh");
+const README = resolve(import.meta.dirname, "..", "..", "README.md");
 
 export function runModule({ cwd, call }) {
   assert(typeof call === "string" && call.length > 0, `runModule was handed ${JSON.stringify(call)} to run inside a sourced shipmanifest.sh shell, and an empty call exits 0 with no output — a probe that ran nothing would read as a module that answered correctly`);

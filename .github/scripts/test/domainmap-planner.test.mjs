@@ -80,6 +80,25 @@ test("an unowned path refuses the plan instead of scoping to nothing", () => {
   rmSync(unowned.dir, { recursive: true, force: true });
 });
 
+test("#2103 a deletion no row names selects every domain, while a deletion under an owned prefix names that row", () => {
+  const vanished = tempRepo();
+  vanished.commit("ratchet-left-behind.json");
+  vanished.remove("ratchet-left-behind.json");
+  const gonePlan = plan(vanished.dir);
+  assert.equal(gonePlan.status, 0, gonePlan.stderr);
+  assert.deepEqual(names(gonePlan.json), fixtureMap().domains.map((d) => d.name).sort(), "a deleted path the manifest never named has no owner left to name it, and a row cannot be declared for a file the tree no longer tracks");
+  assert.equal(fallback(vanished.dir).stdout, "all\n", "the push gate answers all on the same deletion the plan scopes to every domain");
+  rmSync(vanished.dir, { recursive: true, force: true });
+
+  const owned = tempRepo();
+  owned.commit("herdr/test/removed.test.mjs");
+  owned.remove("herdr/test/removed.test.mjs");
+  const ownedPlan = plan(owned.dir);
+  assert.equal(ownedPlan.status, 0, ownedPlan.stderr);
+  assert.deepEqual(names(ownedPlan.json), ["herdr"], "a deletion under a prefix a row owns still names that row — the map loses nothing because the file is gone");
+  rmSync(owned.dir, { recursive: true, force: true });
+});
+
 test("a malformed map refuses the plan and the fallback alike", () => {
   const malformed = tempRepo({ manifestText: "{ not json" });
   const malformedPlan = plan(malformed.dir);

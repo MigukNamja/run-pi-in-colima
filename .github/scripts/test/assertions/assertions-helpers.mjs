@@ -5,10 +5,10 @@ import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { maskJs, extractBlocks, assertBalanced, hasAssertionToken, helperAsserts, helperCallsIn, parseHunks, blockInScope, UnparsableError } from "../../../.github/scripts/assertions-gate.mjs";
-import { cpTree } from "../../../harness/lib/cptree.mjs";
+import { maskJs, extractBlocks, assertBalanced, hasAssertionToken, helperAsserts, helperCallsIn, parseHunks, blockInScope, UnparsableError } from "../../../../.github/scripts/assertions-gate.mjs";
+import { cpTree } from "../../../../harness/lib/cptree.mjs";
 
-export const ROOT = join(import.meta.dirname, "..", "..", "..");
+export const ROOT = join(import.meta.dirname, "..", "..", "..", "..");
 export const GATE = join(ROOT, ".github", "scripts", "assertions-gate.mjs");
 export const normText = (s) => s.replace(/\s+/g, " ").trim();
 export const sha256Hex = (s) => createHash("sha256").update(s, "utf8").digest("hex");

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 
-const ROOT = resolve(import.meta.dirname, "..", "..", "..", "..");
+const ROOT = resolve(import.meta.dirname, "..", "..", "..", "..", "..");
 export const MODULE = resolve(ROOT, "bin", "lib", "image", "interactivebuild.sh");
 export const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
 

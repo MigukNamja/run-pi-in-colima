@@ -22,7 +22,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { rows, steps } from "./steplist.mjs";
+import { rows, steps } from "../steplist.mjs";
 import { runAssertionsGate, withAssertionsRepo, change, ROOT } from "./assertions-helpers.mjs";
 
 test("#648: a block in scope with no assertion is refused, named by file, line and title with the rule that would satisfy it", () => {

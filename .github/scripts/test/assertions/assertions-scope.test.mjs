@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseHunks } from "../../../.github/scripts/assertions-gate.mjs";
+import { parseHunks } from "../../../../.github/scripts/assertions-gate.mjs";
 import { runAssertionsGate, withAssertionsRepo, change } from "./assertions-helpers.mjs";
 
 test("#648: a pre-existing assertion-free block the diff does not touch stays out of scope", () => {

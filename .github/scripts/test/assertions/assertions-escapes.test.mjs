@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { maskJs, extractBlocks } from "../../../.github/scripts/assertions-gate.mjs";
+import { maskJs, extractBlocks } from "../../../../.github/scripts/assertions-gate.mjs";
 import { normText, sha256Hex, runAssertionsGate, withAssertionsRepo, change } from "./assertions-helpers.mjs";
 
 test("#648: an allowlist entry whose hash matches the normalized body passes; a stale hash is refused", () => {

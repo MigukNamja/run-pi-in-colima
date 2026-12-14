@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { writeStampValues } from "../harness/lib/stampvalues.mjs";
+import { writeStampValues } from "../../harness/lib/stampvalues.mjs";
 import { EXPECTED_SHIPPED } from "./shippedmanifest-fixture.mjs";
 import { runModule } from "./shippedmanifest-helpers.mjs";
 
@@ -21,7 +21,7 @@ test("shipmanifest_entries prints exactly the shipped set", () => {
 test("shipmanifest_ship copies every lib entry byte-identical, skips the rendered launchers, and no-ops on a re-run", () => {
   const dir = mkdtempSync(join(tmpdir(), "shipmanifest-ship-"));
   try {
-    const SRC = resolve(import.meta.dirname, "..", "bin");
+    const SRC = resolve(import.meta.dirname, "..", "..", "bin");
     const r = runModule({ cwd: dir, call: `shipmanifest_ship "${SRC}"` });
     assert.equal(r.status, 0, r.stderr);
     for (const f of EXPECTED_SHIPPED) {

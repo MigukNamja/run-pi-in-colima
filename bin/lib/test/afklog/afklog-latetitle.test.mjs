@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const AWK = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afklog.awk");
+const AWK = resolve(import.meta.dirname, "..", "..", "..", "..", "bin", "lib", "afklog.awk");
 
 test("#815 a ticket labeled after launch: a map line appended while the log runs shows its title on the next banner", () => {
   const dir = mkdtempSync(join(tmpdir(), "afklog-late-"));
