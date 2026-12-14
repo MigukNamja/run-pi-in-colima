@@ -74,7 +74,7 @@ resolve_tmpdir || exit 75
 
 BASE="${VERIFY_BASE:-origin/main}"
 HEAD_REF="${VERIFY_HEAD:-HEAD}"
-find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'verify-local-*' -mmin +60 -exec rm -rf {} + 2>/dev/null || true
+find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'verify-local-*' -mmin +60 -exec rm -rf {} + 2>/dev/null
 find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'zanity-index-*' -mmin +60 -exec rm -rf {} + 2>/dev/null
 LOG="${VERIFY_LOG:-$(mktemp -t verify-local-XXXXXX.log)}"
 mkdir -p "$(dirname "$LOG")"
