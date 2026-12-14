@@ -113,6 +113,18 @@ if ! "$NO_NODE" "$HO_SCRIPT" check --staged; then
   exit 1
 fi
 
+if [ -d "$ROOT_DIR/guards" ]; then
+  TWINS_OUT="$( cd "$ROOT_DIR" && bash "$VERIFY_SH" --only twins --strict 2>&1 )" || {
+    printf '%s\n' "$TWINS_OUT" | tail -n 40 >&2
+    echo "twins-gate: agentic commit blocked — a shipped copy or manifest no longer matches its source." >&2
+    echo "  The container executes the .sandcastle/** copies, so a stale twin ships stale bytes." >&2
+    echo "  Rerun it by hand: bash .github/scripts/verify-local.sh --only twins." >&2
+    exit 1
+  }
+else
+  echo "twins-gate: skipped — this tree carries no guards/, so the shipped-bytes guards have nothing to judge." >&2
+fi
+
 STRUCT_OUT=""
 if [ -f "$ROOT_DIR/.complexity-echelons.json" ]; then
   (cd "$ROOT_DIR" && python3 scanners/src/graphscan.py --register >/dev/null 2>&1) || true
