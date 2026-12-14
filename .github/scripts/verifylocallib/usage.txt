@@ -31,10 +31,13 @@ steps:
   filelength  test.yml             — every judged file at most 300 code lines,
               JSON at 400; new files absolutely, baselined ones against the
               shrink-only ratchet in .filelength-baseline.json
-  zanity      pre-push + pre-commit — zanity check over the whole working tree against
-              .zanity-baseline.json: a new warning fails, the inherited backlog
-              passes, and the baseline may only shrink against the merge-base (#1477).
-              Under --staged the same judgement runs over a snapshot of the staged
+  zanity      pre-push + pre-commit — two whole-tree passes. First `zanity check .
+              --production --fail-on error`: zero tolerance, so no error passes
+              whatever .zanity-baseline.json holds. Then zanity check over the whole
+              working tree against .zanity-baseline.json: a new warning fails, the
+              inherited backlog passes, and the baseline may only shrink against the
+              merge-base (#1477).
+              Under --staged the same judgements run over a snapshot of the staged
               index and the ratchet compares HEAD against it — the form .githooks/
               pre-commit runs, where the worktree may be dirtier than the commit
   prefixgroup mirror only          — five or more same-prefix files in one src or test

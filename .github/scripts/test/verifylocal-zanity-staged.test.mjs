@@ -1,8 +1,8 @@
 /**
  * Seam: the mirror's zanity step under --staged, the commit-time form the pre-commit hook runs. The
  * index is judged, not the worktree, so a finding an unstaged edit would erase still refuses the
- * commit that carries it, and a baseline grown in the same commit is refused by the ratchet even when
- * the worktree copy hides the growth.
+ * commit that carries it, a --production error refuses it whatever the baseline holds, and a baseline
+ * grown in the same commit is refused by the ratchet even when the worktree copy hides the growth.
  */
 
 import { test } from "node:test";
@@ -27,26 +27,33 @@ function provision(dir, g, findings) {
   mkdirSync(join(dir, "vito", "cezar", "lib"), { recursive: true });
   writeFileSync(join(dir, "vito", "cezar", "lib", "tools.list"), PIN_ROW);
   cpSync(join(ROOT, ".github", "scripts", "zanity-ratchet.mjs"), join(dir, ".github", "scripts", "zanity-ratchet.mjs"));
+  cpSync(join(ROOT, ".github", "scripts", "gateverdict.mjs"), join(dir, ".github", "scripts", "gateverdict.mjs"));
   writeFileSync(join(dir, ".zanity-baseline.json"), baseline(...findings));
   writeFileSync(join(dir, "probe.mjs"), "export const ok = 1;\n");
   g("add", "-A");
   g("commit", "-q", "-m", "provision");
 }
 
-function fakeZanity() {
-  const dir = mkdtempSync(join(tmpdir(), "verifylocal-zanity-staged-"));
-  writeFileSync(
-    join(dir, "zanity"),
-    `#!/usr/bin/env bash
-case "$1" in --version) echo "zanity 0.7.22"; exit 0 ;; esac
-grep -q BAD ./probe.mjs 2>/dev/null || exit 0
+const WARN_ON_BAD = `grep -q BAD ./probe.mjs 2>/dev/null || exit 0
 case "$*" in
   *--json*) printf '{"findings":[{"path":"probe.mjs","line":1,"severity":"warning","rule":"wide-scope","message":"probe","fix":"move it"}]}'; exit 0 ;;
 esac
 echo "wide-scope / probe.mjs"
-exit 1
-`,
-  );
+exit 1`;
+
+const ERROR_IN_PRODUCTION = `case "$*" in
+  *--production*)
+    case "$*" in
+      *--json*) echo '[{"path":"probe.mjs","line":1,"severity":"error","rule":"assertion-density","message":"it needs two assertions","fix":"assert the contract"}]' ;;
+      *) echo "probe.mjs:1 assertion-density: it needs two assertions" ;;
+    esac
+    exit 1 ;;
+esac
+exit 0`;
+
+function fakeZanity(check) {
+  const dir = mkdtempSync(join(tmpdir(), "verifylocal-zanity-staged-"));
+  writeFileSync(join(dir, "zanity"), `#!/usr/bin/env bash\ncase "$1" in --version) echo "zanity 0.7.22"; exit 0 ;; esac\n${check}\n`);
   chmodSync(join(dir, "zanity"), 0o755);
   return dir;
 }
@@ -62,7 +69,7 @@ test("the staged run judges the index, so a finding an unstaged edit would erase
     writeFileSync(join(dir, "probe.mjs"), "export const BAD = 1;\n");
     g("add", "-A");
     writeFileSync(join(dir, "probe.mjs"), "export const ok = 2;\n");
-    const bin = fakeZanity();
+    const bin = fakeZanity(WARN_ON_BAD);
     try {
       const loose = stagedRun(dir, bin);
       assert.equal(loose.status, 0, `the worktree carries no finding, so the whole-tree run passes: ${loose.out}`);
@@ -79,13 +86,28 @@ test("the staged run judges the index, so a finding an unstaged edit would erase
 test("a clean index passes the staged run, so the commit-time gate refuses no honest commit", () => {
   withTempRepo((dir, g) => {
     provision(dir, g, [entry("probe.mjs", "wide-scope", "1")]);
-    const bin = fakeZanity();
+    const bin = fakeZanity(WARN_ON_BAD);
     try {
       const staged = stagedRun(dir, bin, ["--staged"]);
       assert.equal(staged.status, 0, staged.out);
       assert.match(staged.stdout, /PASS zanity/);
       const head = g("rev-parse", "HEAD").trim().slice(0, 8);
       assert.match(staged.out, new RegExp(`against ${head}`), "the ratchet judges HEAD against the index, not the merge-base with main");
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+    }
+  });
+});
+
+test("a --production error in the index refuses the commit whatever the baseline holds", () => {
+  withTempRepo((dir, g) => {
+    provision(dir, g, [entry("probe.mjs", "assertion-density", "1")]);
+    const bin = fakeZanity(ERROR_IN_PRODUCTION);
+    try {
+      const staged = stagedRun(dir, bin, ["--staged"]);
+      assert.equal(staged.status, 1, `the index carries the error, so the commit is refused: ${staged.out}`);
+      assert.match(staged.out, /zero tolerance: a --production error refuses whatever \.zanity-baseline\.json holds/);
+      assert.match(staged.out, /"rule":"assertion-density"/, `the verdict names the error: ${staged.out}`);
     } finally {
       rmSync(bin, { recursive: true, force: true });
     }
@@ -99,7 +121,7 @@ test("a baseline grown in the same commit is refused even when the worktree copy
     writeFileSync(join(dir, ".zanity-baseline.json"), baseline(held, entry("probe.mjs", "vague-error", "2")));
     g("add", "-A");
     writeFileSync(join(dir, ".zanity-baseline.json"), baseline(held));
-    const bin = fakeZanity();
+    const bin = fakeZanity(WARN_ON_BAD);
     try {
       assert.equal(stagedRun(dir, bin).status, 0, "the worktree baseline never grew, so the whole-tree run passes");
       const staged = stagedRun(dir, bin, ["--staged"]);
@@ -116,7 +138,7 @@ test("a tree whose staged baseline is gone is refused, never passed", () => {
   withTempRepo((dir, g) => {
     provision(dir, g, [entry("probe.mjs", "wide-scope", "1")]);
     g("rm", "-q", "-f", ".zanity-baseline.json");
-    const bin = fakeZanity();
+    const bin = fakeZanity(WARN_ON_BAD);
     try {
       const staged = stagedRun(dir, bin, ["--staged"]);
       assert.equal(staged.status, 1, `a commit that drops the baseline is refused: ${staged.out}`);

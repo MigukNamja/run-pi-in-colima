@@ -19,7 +19,9 @@
 # The zanityledger gate names a model server here, and asks it about nothing unless a ledger entry
 # was removed: the model's findings are read only to verify a removal, so the gate asks only about
 # the files those entries name (#1760). `enabled` stays commented, so the deterministic `zanity` gate
-# step still runs with no model at all, exactly as gates.md promises. A model layer cannot refuse a
+# step still runs with no model at all, exactly as gates.md promises. Its zero-tolerance pass runs
+# `--production`, which is a rule set and not a model: it adds rules to the deterministic run and
+# asks nothing. A model layer cannot refuse a
 # push: an error, a server that does not answer, and a server that answers never are each a loud SKIP
 # and exit 0. Only a human-written .zanity-confirmed.json entry, or a removal the model could not
 # verify, ever stops a line.
@@ -32,7 +34,8 @@
 [infer]
 # enabled = true                 # DO NOT UNCOMMENT: this makes *every* zanity check ask the model,
                                  # including the deterministic `zanity` gate step, which gates.md
-                                 # promises runs with no --production, --infer or --semantic.
+                                 # promises runs with no --infer or --semantic; its zero-tolerance
+                                 # pass runs --production, a rule set that asks no model.
 url = "http://127.0.0.1:8009"    # the ledger gate probes this server (#1757); no url means it never probes
 model = "drex-max-v1"
 # api_key_env = "KEV_API_KEY"      # default: TYPESAFE_API_KEY; optional except for TypeSafe

@@ -7,6 +7,20 @@ export type Check = { name: string; run: (input: CheckInput) => Promise<string> 
 
 const TOOLS = resolve(dirname(new URL(import.meta.url).pathname), "..", "..", "..");
 
+type Finding = { path: string; line: number; rule: string; message: string; fix: string; severity: string; classification?: string };
+
+function findingsOf(r: { stdout?: string }): Finding[] {
+	let report: unknown;
+	try {
+		report = JSON.parse(r.stdout ?? "null");
+	} catch {
+		return [];
+	}
+	if (Array.isArray(report)) return report as Finding[];
+	if (report && typeof report === "object" && Array.isArray((report as { findings?: unknown }).findings)) return (report as { findings: Finding[] }).findings;
+	return [];
+}
+
 async function forkPoint({ cwd, exec, signal }: CheckInput): Promise<string> {
 	if (process.env.VERIFY_BASE) return process.env.VERIFY_BASE;
 	const pinned = join(cwd, "tmp", "fork.sha");
@@ -47,13 +61,21 @@ const secrets: Check = {
 const zanity: Check = {
 	name: "zanity",
 	run: async (i) => {
-		if (!existsSync(join(i.cwd, ".zanity-baseline.json"))) return "";
-		const r = await i.exec("zanity", ["check", ".", "--baseline", ".zanity-baseline.json", "--new-only", "--fail-on", "warning", "--json", "--page-size", "10000"], { cwd: i.cwd, signal: i.signal });
+		const ask = (flags: string[]) => i.exec("zanity", ["check", ".", ...flags, "--json", "--page-size", "10000"], { cwd: i.cwd, signal: i.signal });
+		const [errors, backlog] = await Promise.all([
+			ask(["--production", "--fail-on", "error"]),
+			existsSync(join(i.cwd, ".zanity-baseline.json")) ? ask(["--baseline", ".zanity-baseline.json", "--new-only", "--fail-on", "warning"]) : Promise.resolve(undefined),
+		]);
 		const want = new Set(i.files);
-		const report = JSON.parse(r.stdout ?? "{}");
 		const lines: string[] = [];
-		for (const f of report.findings ?? []) {
-			if (f.classification === "new" && want.has(f.path)) lines.push(`${f.path}:${f.line} ${f.rule}: ${f.message}\n  fix: ${f.fix}`);
+		const render = (f: { path: string; line: number; rule: string; message: string; fix: string }) => `${f.path}:${f.line} ${f.rule}: ${f.message}\n  fix: ${f.fix}`;
+		for (const f of findingsOf(errors)) {
+			if (f.severity === "error") lines.push(render(f));
+		}
+		if (backlog) {
+			for (const f of findingsOf(backlog)) {
+				if (f.classification === "new" && want.has(f.path)) lines.push(render(f));
+			}
 		}
 		return lines.join("\n");
 	},

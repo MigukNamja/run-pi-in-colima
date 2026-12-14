@@ -1,7 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -39,6 +39,7 @@ await handlers.session_start({}, ctx);
 const { writeFileSync, mkdirSync } = await import("node:fs");
 const { join } = await import("node:path");
 if (scenario === "comment") writeFileSync(join(cwd, "a.mjs"), "// why\\nexport const a = 1;\\n");
+if (scenario === "zanity") writeFileSync(join(cwd, "e.mjs"), "export const e = 1;\\n");
 if (scenario === "clean") writeFileSync(join(cwd, "b.mjs"), "export const b = 1;\\n");
 if (scenario === "scratch") { mkdirSync(join(cwd, ".scratch"), { recursive: true }); writeFileSync(join(cwd, ".scratch", "c.mjs"), "// why\\nexport const c = 1;\\n"); }
 if (scenario === "provision") { mkdirSync(join(cwd, ".node_modules.provision.xqbEB5", "nm"), { recursive: true }); writeFileSync(join(cwd, ".node_modules.provision.xqbEB5", "nm", "a.mjs"), "// why\\nexport const a = 1;\\n"); }
@@ -56,10 +57,26 @@ console.log(JSON.stringify({ result, ms: Date.now() - started, extra: spawned.le
 process.exit(0);
 `;
 
-function drive(scenario) {
-  const r = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", DRIVER, "--", repo, scenario], { encoding: "utf8", cwd: ROOT });
+function drive(scenario, env = {}) {
+  const r = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", DRIVER, "--", repo, scenario], { encoding: "utf8", cwd: ROOT, env: { ...process.env, ...env } });
   assert.equal(r.status, 0, `driver failed: ${r.stderr}`);
   return JSON.parse(r.stdout.trim().split("\n").pop());
+}
+
+const ERROR_FINDING = '[{"path":"e.mjs","line":2,"severity":"error","rule":"assertion-density","message":"it needs two assertions","fix":"assert the contract"}]';
+const WARNING_FINDING = '[{"path":"e.mjs","line":2,"severity":"warning","rule":"recursion","message":"it recurses","fix":"unroll it"}]';
+
+function zanityStub(findings) {
+  const dir = mkdtempSync(join(tmpdir(), "onedit-zanity-"));
+  writeFileSync(
+    join(dir, "zanity"),
+    `#!/usr/bin/env bash
+case "$*" in *--json*) echo '${findings}' ;; esac
+exit 1
+`,
+  );
+  chmodSync(join(dir, "zanity"), 0o755);
+  return { path: dir, env: { PATH: `${dir}:${process.env.PATH}` } };
 }
 
 function git(...args) {
@@ -95,6 +112,29 @@ test("a comment written through a bash result gets a note", tsxSkip, () => {
 test("a clean edit leaves its result unchanged", tsxSkip, () => {
   freshRepo();
   assert.equal(drive("clean").result, undefined);
+});
+
+test("a --production error is reported with no baseline to compare against", tsxSkip, () => {
+  freshRepo();
+  const stub = zanityStub(ERROR_FINDING);
+  try {
+    const { result } = drive("zanity", stub.env);
+    const text = result.content.at(-1).text;
+    assert.match(text, /\[zanity\]/);
+    assert.match(text, /e\.mjs:2 assertion-density/);
+  } finally {
+    rmSync(stub.path, { recursive: true, force: true });
+  }
+});
+
+test("a warning the baseline does not hold is not the on-edit layer's to report", tsxSkip, () => {
+  freshRepo();
+  const stub = zanityStub(WARNING_FINDING);
+  try {
+    assert.equal(drive("zanity", stub.env).result, undefined, "with no baseline the inherited backlog is not this commit's to carry");
+  } finally {
+    rmSync(stub.path, { recursive: true, force: true });
+  }
 });
 
 test("a file under .scratch/ is not checked", tsxSkip, () => {

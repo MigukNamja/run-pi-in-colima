@@ -15,18 +15,32 @@ export function verdict({ gate, status, reason = "", items = [], failureClass = 
 }
 
 export function zanityVerdict(report) {
-  if (!report || !Array.isArray(report.findings)) {
-    return verdict({ gate: "zanity", status: "infra-error", reason: "zanity printed no findings array", failureClass: "infra" });
+  const findings = report && Array.isArray(report.findings) ? report.findings : null;
+  if (!findings) return verdict({ gate: "zanity", status: "infra-error", reason: "zanity printed no findings array", failureClass: "infra" });
+  const items = [];
+  for (const f of findings) {
+    if (f.classification !== "new") continue;
+    assert(typeof f.path === "string" && f.path.length > 0, `zanityVerdict reports the file of a new finding as ${JSON.stringify(f.path)}, and a finding with no path is one a reader cannot act on`);
+    assert(typeof f.rule === "string" && f.rule.length > 0, `zanityVerdict reports the rule of the ${JSON.stringify(f.path)} finding as ${JSON.stringify(f.rule)}, and a finding whose rule is blank names nothing a reader can look up`);
+    items.push({ path: f.path, line: f.line, severity: f.severity, rule: f.rule, message: f.message, fix: f.fix });
   }
-  const items = report.findings
-    .filter((f) => f.classification === "new")
-    .map((f) => {
-      assert(typeof f.path === "string" && f.path.length > 0, `zanityVerdict reports the file of a new finding as ${JSON.stringify(f.path)}, and a finding with no path is one a reader cannot act on`);
-      assert(typeof f.rule === "string" && f.rule.length > 0, `zanityVerdict reports the rule of the ${JSON.stringify(f.path)} finding as ${JSON.stringify(f.rule)}, and a finding whose rule is blank names nothing a reader can look up`);
-      return { path: f.path, line: f.line, severity: f.severity, rule: f.rule, message: f.message, fix: f.fix };
-    });
   if (items.length === 0) return verdict({ gate: "zanity", status: "pass" });
   return verdict({ gate: "zanity", status: "fail", reason: `${items.length} new finding(s)`, items, failureClass: "code" });
+}
+
+export function zanityProdVerdict(report, failed) {
+  const findings = report && Array.isArray(report.findings) ? report.findings : null;
+  if (!findings) return verdict({ gate: "zanity", status: "infra-error", reason: "zanity printed no findings array", failureClass: "infra" });
+  const items = [];
+  for (const f of findings) {
+    if (f.severity !== "error") continue;
+    assert(typeof f.path === "string" && f.path.length > 0, `zanityProdVerdict reports the file of an error as ${JSON.stringify(f.path)}, and an error with no path is one a reader cannot act on`);
+    assert(typeof f.rule === "string" && f.rule.length > 0, `zanityProdVerdict reports the rule of the ${JSON.stringify(f.path)} error as ${JSON.stringify(f.rule)}, and an error whose rule is blank names nothing a reader can look up`);
+    items.push({ path: f.path, line: f.line, severity: f.severity, rule: f.rule, message: f.message, fix: f.fix });
+  }
+  if (items.length > 0) return verdict({ gate: "zanity", status: "fail", reason: `${items.length} --production error(s), which no baseline entry covers`, items, failureClass: "code" });
+  if (!failed) return verdict({ gate: "zanity", status: "pass" });
+  return verdict({ gate: "zanity", status: "infra-error", reason: "the run failed and reported no error-severity finding, so its exit and its report disagree", failureClass: "infra" });
 }
 
 export function skipVerdict(gate, reasons) {
@@ -44,10 +58,10 @@ export const render = (v) => {
   return `${VERDICT_PREFIX}${JSON.stringify(v)}`;
 };
 
-if (import.meta.url === `file://${process.argv[1]}` && process.argv[2] === "zanity") {
+if (import.meta.url === `file://${process.argv[1]}` && (process.argv[2] === "zanity" || process.argv[2] === "zanity-prod")) {
   let report = null;
   try { report = JSON.parse(readFileSync(0, "utf8")); } catch { report = null; }
-  const v = zanityVerdict(report);
+  const v = process.argv[2] === "zanity-prod" ? zanityProdVerdict(Array.isArray(report) ? { findings: report } : report, Number(process.argv[3] ?? 0) !== 0) : zanityVerdict(report);
   process.stdout.write(`${render(v)}\n`);
   process.exit(v.status === "pass" ? 0 : 1);
 }
