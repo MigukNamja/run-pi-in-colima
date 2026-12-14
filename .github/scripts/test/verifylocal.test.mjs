@@ -29,7 +29,7 @@ test("#413: --list names every step the workflows' local mirror runs, in order",
 test("#413: an unknown step is refused with the known list, never silently ignored", () => {
   const r = run(["--only", "nope"]);
   assert.equal(r.status, 2, "an unknown step must be a usage error, not a green run");
-  assert.match(r.out, /unknown step nope \(known: deps comments secrets assertions padding docscope zanityledger agentsbudget health ccn filelength zanity prefixgroup depgraph reachability complexity suite soft\)/);
+  assert.ok(r.out.includes(`unknown step nope (known: ${STEPS.join(" ")})`), `the refusal names the registry's steps: ${r.out}`);
   const bare = run(["--only"]);
   assert.equal(bare.status, 2, "--only with no name must be refused");
 });
@@ -40,7 +40,7 @@ test("#413: the script states its own limit — local commands are not independe
   const help = readFileSync(join(ROOT, ".github", "scripts", "verifylocallib", "usage.txt"), "utf8");
   assert.match(help, /not independent verification/, "the help must say what this is, so it cannot be mistaken for CI");
   assert.match(src, /macOS divergences need a Mac|macOS divergences/, "the macOS job's purpose must be named where a reader looks");
-  for (const step of STEPS) assert.match(src, new RegExp(`${step}\\)`), `step ${step} must have a dispatch arm`);
+  assert.match(src, /declare -F "\$func"/, "the mirror refuses a row whose function is missing, instead of passing");
 });
 
 

@@ -13,6 +13,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { REPO, censusLine, codeLines, runFiles, runMirror, tempMirror, tempTree, writeTree } from "./helpers.mjs";
+import { classSteps, rows } from "../../../.github/scripts/test/steplist.mjs";
 
 test("#657: --rebaseline writes the over-ceiling set, drops an entry whose file reached the ceiling or is gone, and refuses to raise the total", () => {
   const fresh = mkdtempSync(join(tmpdir(), "ccnscan-filelength-"));
@@ -115,15 +116,16 @@ test("#657: a missing scanner is a failed step under --strict, never a skip; a m
   }
 });
 
-test("#657: the wiring — the mirror's step, the hook's step list, npm run gate and the gates row all carry the file ceiling", () => {
-  const verify = readFileSync(resolve(REPO, ".github", "scripts", "verify-local.sh"), "utf8");
+test("#657: the registry carries the file ceiling as a push step, and the step and hint it names are real", () => {
   const step = readFileSync(resolve(REPO, ".github", "scripts", "verifylocallib", "steps.sh"), "utf8");
-  const hints = readFileSync(resolve(REPO, ".github", "scripts", "verifylocallib", "hints.sh"), "utf8");
-  assert.match(verify, /filelength\) step_filelength ;;/, "the dispatch arm exists");
+  const row = rows().find((candidate) => candidate.name === "filelength");
+  assert.ok(row, "the registry must carry a filelength step");
+  assert.equal(row.klass, "push", "the push gate runs the ceiling");
+  assert.equal(row.func, "step_filelength", "the row routes to the step that judges files");
+  assert.match(row.hint, /install python3/, "the row's hint names the missing interpreter");
   assert.match(step, /python3 scanners\/src\/ccnscan\.py \. --files --baseline \.filelength-baseline\.json --fail/, "the step judges files against the committed ratchet and refuses with --fail");
-  assert.match(hints, /filelength\) printf '%s\\n' "install python3 \(the file census is python3 and its standard library only\)"/, "the hint names the missing interpreter");
+  assert.ok(classSteps("push").includes("filelength"), "the push gate runs the ceiling for every committer");
   const hook = readFileSync(resolve(REPO, ".githooks", "pre-push"), "utf8");
-  assert.match(hook, /GATE_STEPS=\(comments secrets assertions padding docscope zanityledger agentsbudget ccn filelength zanity depgraph complexity suite soft\)/, "the push gate runs the ceiling for every committer");
   assert.match(hook, /the seven blocking gates above already ran/, "the hook's fallback prose counts the gate it ran");
   const pkg = JSON.parse(readFileSync(resolve(REPO, "package.json"), "utf8"));
   assert.match(pkg.scripts.gate, /--only filelength/, "npm run gate is the push gate's command");

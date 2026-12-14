@@ -1,4 +1,4 @@
-usage: bash .github/scripts/verify-local.sh [--only <step>]... [--list] [--strict] [--all] [--staged]
+usage: bash .github/scripts/verify-local.sh [--only <step>]... [--list] [--class <class>] [--strict] [--all] [--staged]
 
 Runs, locally, the checks the pre-commit and pre-push hooks carry. Exit 0 only when every
 step that ran passed; a missing tool skips loudly with its install line.
@@ -51,6 +51,10 @@ steps:
               always-run cross-domain contract group (domains.json)
 
 flags:
+  --list      name every step, one per line, in the registry's order
+  --class     narrow --list to one class from .github/scripts/verifylocallib/steps.tsv:
+              push (the pre-push layer), merge (a merge-extra step) or mirror
+              (only this mirror runs it); .githooks/pre-push reads --class push
   --strict    a missing tool FAILS the step instead of skipping it — the
               pre-push gate runs this, so a push is never unverified
   --all       run every domain's suite, not only the touched ones — the whole

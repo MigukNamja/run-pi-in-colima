@@ -6,11 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fold, classifyCondition, findAssertions, collectBindings, addedLines } from "../../../.github/scripts/paddinggate.mjs";
 import { maskJs } from "../../../.github/scripts/assertionslib/mask.mjs";
+import { classSteps, steps } from "./steplist.mjs";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 const GATE = join(ROOT, ".github", "scripts", "paddinggate.mjs");
-const VERIFY = join(ROOT, ".github", "scripts", "verify-local.sh");
-const HOOK = join(ROOT, ".githooks", "pre-push");
 const DOC = join(ROOT, "docs", "architecture", "gates.md");
 
 const gate = (args, cwd) => {
@@ -160,9 +159,7 @@ test("usage and a bad base refuse loudly rather than passing", () => {
 });
 
 test("the gate is wired as a push step and carries its own gates.md row", () => {
-  const steps = readFileSync(VERIFY, "utf8").match(/STEPS=\(([^)]*)\)/)[1].split(/\s+/);
-  const pushed = readFileSync(HOOK, "utf8").match(/GATE_STEPS=\(([^)]*)\)/)[1].split(/\s+/);
-  assert.ok(steps.includes("padding"), "verify-local.sh does not run the padding step");
-  assert.ok(pushed.includes("padding"), "pre-push does not run the padding step");
+  assert.ok(steps().includes("padding"), "the mirror does not run the padding step");
+  assert.ok(classSteps("push").includes("padding"), "pre-push does not run the padding step");
   assert.match(readFileSync(DOC, "utf8"), /^\| `padding` \|/m);
 });
