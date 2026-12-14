@@ -55,10 +55,11 @@ function sample(s, now, procs) {
   return true;
 }
 
-export function watchShards({ shards, limits, onKill, now = Date.now }) {
+export function watchShards({ shards, limits, onKill, now = Date.now, readTable = readProcs }) {
   assert(Array.isArray(shards) && shards.every((s) => s.child), `watchShards was handed ${shards?.length} shards; it samples each one's child pid against /proc, and a shard without a child is one the watchdog can neither watch nor blame`);
   assert(limits?.windowMs > 0 && limits?.ceilingMs > 0, `watchShards polls at a quarter of a ${limits?.windowMs}ms window and arms the ceiling at ${limits?.ceilingMs}ms; a window or ceiling that is not a positive number arms a timer that fires immediately and kills both shards before the suite reports`);
   assert(typeof onKill === "function", `watchShards hands its kill reason to onKill; that line is the only thing that says why both shards were killed, and a missing handler ends the run with the shards gone and no reason recorded`);
+  assert(typeof readTable === "function", `watchShards was handed ${typeof readTable} as its process-table reader; every poll calls it once and hands the answer to each shard's tree walk, and a reader that is not a function throws inside the poll interval — past which the shard stops being sampled and a shard still working reads as silent`);
   const startedAt = now();
   const state = shards.map((s) => ({ ...s, ticks: null, cpuTicks: 0, lastProgress: startedAt, lastFile: null, seenFiles: new Set(), sampled: false }));
   const live = () => {
@@ -77,7 +78,7 @@ export function watchShards({ shards, limits, onKill, now = Date.now }) {
   };
   const timer = setInterval(() => {
     const t = now();
-    const procs = readProcs();
+    const procs = readTable();
     for (const s of live()) s.sampled = sample(s, t, procs) || s.sampled;
     const hung = live().find((s) => s.sampled && t - s.lastProgress >= limits.windowMs);
     if (hung) fire("silence", { name: hung.name, quietMs: t - hung.lastProgress });
