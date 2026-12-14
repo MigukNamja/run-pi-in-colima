@@ -218,7 +218,6 @@ def _ps_walk(memory, windows, mine, now):
             entry = memory.get(pid)
             if not entry:
                 continue
-            ppid = entry[2]
             growing = track_window(entry, pid, (windows, mine), now) or growing
             fresh = _table[pid][2]
             last = _seen.get(pid, fresh)
