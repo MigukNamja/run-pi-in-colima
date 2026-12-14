@@ -119,7 +119,8 @@ def emit(report, as_json):
         print(CLOSING)
 
 
-def run_fix(root, items, target, baseline, as_json):
+def run_fix(root, items, args, baseline):
+    target, as_json = args.fix, args.json
     assert isinstance(items, list), f"run_fix moves the prefixes the scan found under {target} and a {type(items).__name__} carries no violation to move"
     chosen = select(root, items, target)
     refused = refusals(root, chosen, derived_copies(root, items))

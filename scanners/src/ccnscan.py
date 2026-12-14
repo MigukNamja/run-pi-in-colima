@@ -167,7 +167,9 @@ def main():
         sys.exit(file_code)
     if file_args_given(args):
         die("--baseline/--max-file-lines/--max-data-lines judge files; pass --files (or --rebaseline)")
-    function_pass(args, root)
+    code = function_pass(args, root)
+    assert code in (0, 1), f"the function pass over {root} returned exit {code}, and only 0 clean or 1 an offender is a code this pass returns"
+    sys.exit(code)
 
 
 if __name__ == "__main__":

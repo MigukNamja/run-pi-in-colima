@@ -29,7 +29,8 @@ def build_parser():
     return parser
 
 
-def report_run(root, items, entries, path, args):
+def report_run(root, items, path, args):
+    entries = load_entries(path)
     assert isinstance(items, list), f"report_run renders the {type(items).__name__} scan_tree found under {root} and only a list carries one violation per prefix"
     if entries is None and items:
         die(f"{path}: the baseline is missing while {len(items)} prefixes violate — create it with --rebaseline --reset --grew-because \"<why>\"")
@@ -49,13 +50,12 @@ def main():
     path = Path(args.baseline) if args.baseline else root / BASELINE_NAME
     items = scan_tree(root)
     if args.fix is not None:
-        fix_code = run_fix(root, items, args.fix, path, args.json)
+        fix_code = run_fix(root, items, args, path)
         assert fix_code in (0, 2), f"--fix over {args.fix} under {root} exited {fix_code}, and only 0 applied or 2 refused is a code prefixscan hands back"
         sys.exit(fix_code)
-    entries = load_entries(path)
     if args.rebaseline:
-        sys.exit(rebaseline(path, entries, items, args))
-    verdict = report_run(root, items, entries, path, args)
+        sys.exit(rebaseline(path, load_entries(path), items, args))
+    verdict = report_run(root, items, path, args)
     assert verdict in (0, 1), f"the prefixscan run over {root} returned {verdict}, and only 0 clean or 1 a violation outside the baseline is a code the gate reads"
     sys.exit(verdict)
 

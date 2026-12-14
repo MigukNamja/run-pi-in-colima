@@ -15,7 +15,9 @@ def join_rel(rel_dir, name):
     return joined
 
 
-def violation(rel_dir, directory, prefix, files, all_names, declared):
+def violation(site, prefix, files):
+    rel_dir, directory, all_names, declared = site
+    assert isinstance(site, tuple) and len(site) == 4, f"the violation for the prefix {prefix} was built against {site!r}, which is not the (rel_dir, directory, all_names, declared) quadruple the walk of the directory holds"
     assert files, f"the violation for the prefix {prefix} in {rel_dir} names no file, so it would propose a move of nothing and still be reported"
     clash = clash_for(directory, prefix, all_names)
     row = {
@@ -33,7 +35,8 @@ def dir_violations(rel_dir, directory, under, declared):
     files, subdirs = list_dir(directory)
     floor = None if Path(rel_dir).name in ROOT_DIR_NAMES else Path(rel_dir).name
     groups = group_names(files, floor) if under else []
-    found = [violation(rel_dir, directory, prefix, hits, files + subdirs, declared) for prefix, hits in groups]
+    site = (rel_dir, directory, files + subdirs, declared)
+    found = [violation(site, prefix, hits) for prefix, hits in groups]
     assert all(len(found_group["files"]) >= MIN_FILES for found_group in found), f"every group the walk of {rel_dir} reports holds at least {MIN_FILES} names and {[len(found_group['files']) for found_group in found]} — a smaller group is names that happen to agree, not a directory to move"
     assert all("/" not in name for name in subdirs), f"the {len(subdirs)} subdirectories the walk of {rel_dir} descends into are names it joins onto {rel_dir!r} and {[name for name in subdirs if '/' in name]} would join into a path outside that directory"
     return found, subdirs

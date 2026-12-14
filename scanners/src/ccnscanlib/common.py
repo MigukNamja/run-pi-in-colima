@@ -90,7 +90,11 @@ def match_paren_back(path, toks, close_index):
     die(f"{path}:{toks[close_index][2]}: an unclosed ')' — refusing to guess a body")
 
 
-def record(path, toks, prefix, start, end, name):
+def record(path, scan, hit):
+    toks, prefix = scan
+    start, end, name = hit
+    assert isinstance(hit, tuple) and len(hit) == 3, f"the record for {path} was handed the span {hit!r}, which is not the (start, end, name) triple a recognizer answers; a shorter span reads a name off a line number"
+    assert 0 <= start <= end < len(toks), f"the record for {name} at {path} spans tokens {start}..{end} of the {len(toks)} the lexer emitted, and a span outside them reports a line the scanner never read"
     ccn = 1 + range_count(prefix, start, end)
     found = {
         "path": path,

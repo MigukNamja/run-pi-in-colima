@@ -18,8 +18,8 @@ from ccnscanlib.common import die
 from ccnscanlib.walk import census
 
 
-def print_table(functions, totals, files, args, recorded=None):
-    over, length_over, ccn_over = totals
+def print_function_table(functions, totals, files, args):
+    over, length_over, ccn_over, recorded = totals
     shown = functions if args.all else over
     assert len(shown) <= len(functions), f"the census would print {len(shown)} rows for the {len(functions)} functions it scanned; a row for a function the census never found names code that is not in the tree"
     print(f"ccnscan — CCN > {args.ccn} or > {args.lines} lines; {len(files)} files scanned (--all prints every function)")
@@ -58,8 +58,9 @@ def function_missing_refusal(baseline_path, over_total):
     )
 
 
-def function_report(args, files, functions, totals, recorded):
-    assert len(totals) == 3, f"the census report was handed {len(totals)} totals; function_totals returns the over, over-length and over-CCN lists, and the summary reads the third out"
+def function_report(args, files, functions, totals):
+    recorded = totals[3]
+    assert len(totals) == 4, f"the census report was handed {len(totals)} totals; function_pass returns the over, over-length, over-CCN and recorded quadruple, and the summary reads the third out"
     if args.json:
         payload = json.dumps(
             {
@@ -79,7 +80,7 @@ def function_report(args, files, functions, totals, recorded):
         assert json.loads(payload)["counts"]["functions"] == len(functions), f"the census JSON for {args.root} serialised {json.loads(payload)['counts']['functions']} functions while the pass scanned {len(functions)}; a machine reading this report judges against a census the tree does not hold"
         print(payload)
         return
-    print_table(functions, totals, files, args, recorded)
+    print_function_table(functions, totals, files, args)
 
 
 def function_totals(args, functions):
@@ -106,13 +107,13 @@ def function_verdict(args, baseline_path, length_over, ccn_over):
 def function_pass(args, root):
     assert root.is_dir(), f"the function census was asked to scan {root}, which is not a directory; an empty walk reports no functions and reads as a pass over a tree that is not there"
     functions, files = census(root)
-    totals = function_totals(args, functions)
     baseline_path = function_baseline_path(args, root)
-    recorded, code = function_verdict(args, baseline_path, totals[1], totals[2])
-    function_report(args, files, functions, totals, recorded)
-    assert code in (0, 1), f"the function pass over {root} would exit {code}, and only 0 clean or 1 an offender is a code this pass returns — it exits by itself, so nothing above it can check"
-    if code:
-        sys.exit(code)
+    over, length_over, ccn_over = function_totals(args, functions)
+    recorded, code = function_verdict(args, baseline_path, length_over, ccn_over)
+    totals = (over, length_over, ccn_over, recorded)
+    function_report(args, files, functions, totals)
+    assert code in (0, 1), f"the function pass over {root} would exit {code}, and only 0 clean or 1 an offender is a code this pass returns"
+    return code
 
 
 def function_rebaseline(baseline_path, args, root):
@@ -122,7 +123,7 @@ def function_rebaseline(baseline_path, args, root):
     total = len(length_over)
     previous = load_baseline(baseline_path)
     if previous is None or total > previous["total"]:
-        accept_raise(baseline_path, previous, {}, total, args)
+        accept_raise(baseline_path, (previous, {}, total), args)
     write_baseline(baseline_path, total, {})
     assert previous is None or total <= previous["total"] or args.reset, f"the ratchet written at {baseline_path} rose from {previous['total']} to {total} over-length functions without --reset; raising the recorded debt is the one thing --rebaseline must not do"
     print(f"baseline written: {baseline_path} (total={total} functions over {args.lines} lines)")

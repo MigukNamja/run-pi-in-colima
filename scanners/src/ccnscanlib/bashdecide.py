@@ -73,14 +73,17 @@ def bash_word_decision(kind, text, in_db):
 def bash_case_pass(toks, dec):
     assert len(dec) == len(toks), f"the case pass walks {len(toks)} tokens against {len(dec)} decision slots, and the branch it counts on a ')' would raise or score a token the lexer never emitted"
     stack = []
-    for index, (kind, text, _line) in enumerate(toks):
-        bash_case_step(toks, dec, stack, index, kind, text)
+    walk = (dec, stack)
+    for index in range(len(toks)):
+        bash_case_step(toks, walk, index)
     assert len(stack) <= len(toks), f"the case walk over {len(toks)} tokens left {len(stack)} cases open, and a case per token is the most the machine can open"
     assert all(state in BASH_CASE_STATES for state in stack), f"the case walk over {len(toks)} tokens ended with the state {stack!r}, and a state the machine never sets would leave a later case waiting for a header it already passed"
 
 
-def bash_case_step(toks, dec, stack, index, kind, text):
+def bash_case_step(toks, walk, index):
+    dec, stack = walk
     assert 0 <= index < len(toks), f"the case walk was at token {index} of {len(toks)}, and toks[index] would read a token the lexer never emitted"
+    kind, text, _line = toks[index]
     depth = len(stack)
     if kind == "word" and text == "case":
         if bash_statement_start(toks, index, BASH_CASE_PREV):
@@ -88,11 +91,13 @@ def bash_case_step(toks, dec, stack, index, kind, text):
         return
     if not stack:
         return
-    bash_case_token(dec, stack, index, kind, text)
+    bash_case_token(walk, index, kind, text)
     assert len(stack) <= depth, f"the case walk at token {index} left {len(stack)} open cases where it found {depth}, and nothing here opens one — only a `case` that starts a statement does"
 
 
-def bash_case_token(dec, stack, index, kind, text):
+def bash_case_token(walk, index, kind, text):
+    dec, stack = walk
+    assert isinstance(walk, tuple) and len(walk) == 2, f"the case walk scored {text!r} at token {index} against {walk!r}, which is not the (dec, stack) pair it threads through the tokens"
     state = stack[-1]
     assert state in BASH_CASE_STATES, f"the case walk reached {text!r} in the state {state!r}, which the case machine never sets, so a branch would be counted where no header was opened"
     assert 0 <= index < len(dec), f"the case walk counted the branch at token {index} of {len(dec)} decision slots, and dec[index] would raise on a token the lexer never emitted"
