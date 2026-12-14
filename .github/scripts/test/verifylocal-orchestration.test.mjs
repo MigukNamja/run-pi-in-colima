@@ -111,12 +111,13 @@ for (const step of ["health", "reachability"]) {
   });
 }
 
-test("#1689: a step in STEPS with no routing arm fails the run and is named, never PASS", () => {
+test("#1689: a registry row with no routing arm fails the run and is named, never PASS", () => {
   withTempRepo((dir, g, script) => {
-    const src = readFileSync(script, "utf8");
-    const edited = src.replace(/^STEPS=\(([^)]*)\)/m, "STEPS=($1 bogusstep)");
-    assert.notEqual(edited, src, "the STEPS line must be rewritten in the copy");
-    writeFileSync(script, edited);
+    const registry = join(dir, ".github", "scripts", "verifylocallib", "steps.tsv");
+    const src = readFileSync(registry, "utf8");
+    const edited = `${src}bogusstep\tmirror\tstep_bogusstep\tinstall the missing tool\n`;
+    assert.notEqual(edited, src, "the registry must carry the extra row in the copy");
+    writeFileSync(registry, edited);
     for (const extra of [[], ["--strict"]]) {
       const r = run(["--only", "bogusstep", ...extra], { cwd: dir, script });
       assert.notEqual(r.status, 0, `an unrouted step must not exit 0, got:\n${r.out}`);

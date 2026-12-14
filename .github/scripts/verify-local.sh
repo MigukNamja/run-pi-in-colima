@@ -5,13 +5,50 @@ VL_DIR="${BASH_SOURCE[0]%/*}"
 [ "$VL_DIR" = "${BASH_SOURCE[0]}" ] && VL_DIR=.
 VL_DIR="$(cd "$VL_DIR" && pwd)"
 
-STEPS=(deps comments secrets assertions padding docscope zanityledger agentsbudget health ccn filelength zanity prefixgroup depgraph reachability complexity suite soft)
+STEP_REGISTRY="$VL_DIR/verifylocallib/steps.tsv"
+STEPS=()
+declare -A STEP_FUNC=()
+declare -A STEP_CLASS=()
+declare -A STEP_HINT=()
 ONLY=()
 LIST=0
+CLASS=""
 STRICT=0
 ALL=0
 STAGED=0
 DEPS_HINT=""
+
+step_row_fields() {
+  local field
+  for field in "$@"; do [ -n "$field" ] || return 1; done
+  return 0
+}
+
+step_registry_load() {
+  local line name class func hint
+  [ -r "$STEP_REGISTRY" ] || { printf 'verify-local: %s is missing or unreadable\n' "$STEP_REGISTRY" >&2; return 1; }
+  while IFS= read -r line || [ -n "$line" ]; do
+    [ -n "$line" ] || continue
+    IFS=$'\x1f' read -r name class func hint <<< "${line//$'\t'/$'\x1f'}"
+    step_row_fields "$name" "$class" "$func" "$hint" || {
+      printf 'verify-local: registry row "%s" is not four tab-separated fields\n' "$line" >&2
+      return 1
+    }
+    [ "$func" = "step_$name" ] || {
+      printf 'verify-local: registry row "%s" routes %s to %s, not step_%s\n' "$line" "$name" "$func" "$name" >&2
+      return 1
+    }
+    [ -z "${STEP_FUNC[$name]+set}" ] || { printf 'verify-local: the registry names %s twice\n' "$name" >&2; return 1; }
+    STEPS+=("$name")
+    STEP_FUNC["$name"]="$func"
+    STEP_CLASS["$name"]="$class"
+    STEP_HINT["$name"]="$hint"
+  done < "$STEP_REGISTRY"
+  [ "${#STEPS[@]}" -gt 0 ] || { printf 'verify-local: %s declares no steps\n' "$STEP_REGISTRY" >&2; return 1; }
+  return 0
+}
+
+step_registry_load || exit 1
 
 source "$VL_DIR/verifylocallib/tools.sh"
 source "$VL_DIR/verifylocallib/hints.sh"
@@ -27,6 +64,11 @@ usage() {
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --list) LIST=1 ;;
+    --class)
+      if [ "$#" -lt 2 ] || [ -z "$2" ]; then printf 'verify-local: --class needs a class name\n' >&2; exit 2; fi
+      CLASS="$2"
+      shift
+      ;;
     --strict) STRICT=1 ;;
     --all) ALL=1 ;;
     --staged) STAGED=1 ;;
@@ -61,8 +103,21 @@ for s in ${ONLY[@]+"${ONLY[@]}"}; do
   fi
 done
 
+if [ -n "$CLASS" ] && [ "$LIST" -eq 0 ]; then
+  printf 'verify-local: --class narrows --list, which was not asked for\n' >&2
+  usage >&2
+  exit 2
+fi
+
 if [ "$LIST" -eq 1 ]; then
-  printf '%s\n' "${STEPS[@]}"
+  listed=0
+  for s in "${STEPS[@]}"; do
+    if [ -z "$CLASS" ] || [ "${STEP_CLASS[$s]}" = "$CLASS" ]; then
+      printf '%s\n' "$s"
+      listed=1
+    fi
+  done
+  [ "$listed" -eq 1 ] || { printf 'verify-local: no step is in class %s — see %s\n' "$CLASS" "$STEP_REGISTRY" >&2; exit 2; }
   exit 0
 fi
 
@@ -114,39 +169,14 @@ verdict_reason() {
 }
 
 dispatch() {
-  case "$1" in
-    deps) step_deps ;;
-    comments) step_comments ;;
-    secrets) step_secrets ;;
-    assertions) step_assertions ;;
-    padding) step_padding ;;
-    docscope) step_docscope ;;
-    zanityledger) step_zanityledger ;;
-    agentsbudget) step_agentsbudget ;;
-    *) dispatch_shape "$1" ;;
-  esac
-}
-
-dispatch_shape() {
-  case "$1" in
-    health) step_health ;;
-    ccn) step_ccn ;;
-    filelength) step_filelength ;;
-    zanity) step_zanity ;;
-    prefixgroup) step_prefixgroup ;;
-    reachability) step_reachability ;;
-    complexity) step_complexity ;;
-    *) dispatch_tail "$1" ;;
-  esac
-}
-
-dispatch_tail() {
-  case "$1" in
-    depgraph) step_depgraph ;;
-    suite) step_suite ;;
-    soft) step_soft ;;
-    *) printf 'verify-local: step %s has no routing arm\n' "$1" >&2; return 1 ;;
-  esac
+  local func rc=0
+  func="${STEP_FUNC[$1]:-}"
+  if [ -z "$func" ] || ! declare -F "$func" >/dev/null 2>&1; then
+    printf 'verify-local: step %s has no routing arm\n' "$1" >&2
+    return 1
+  fi
+  "$func" || rc=$?
+  return $rc
 }
 
 LANE_STEPS=(health reachability complexity suite)

@@ -5,12 +5,13 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { withRepo, push, stubPlanner } from "./pushgate-fixtures.mjs";
+import { pushFlags, pushList } from "../steplist.mjs";
 test("#416: a clean push runs the comment gate, the secret scan, the assertion floor, complexity and the scoped suite, then lets the push through", () => {
   withRepo((repo) => {
     repo.commit("a clean change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
     const r = push(repo);
     assert.equal(r.status, 0, r.out);
-    assert.match(r.out, /pre-push: gating origin\/main\.\.HEAD \(1 commit\(s\)\) — comments secrets assertions padding docscope zanityledger agentsbudget ccn filelength zanity depgraph complexity suite soft/);
+    assert.match(r.out, new RegExp(`pre-push: gating origin/main\\.\\.HEAD \\(1 commit\\(s\\)\\) — ${pushList()}`));
     assert.match(r.calls, /gitleaks git --redact --log-opts [0-9a-f]{40}\.\.HEAD \./, "the scan covers exactly the pushed range");
     assert.match(r.calls, /npm run --silent complexity/, "the baseline gate runs");
     assert.match(r.out, /repowise-gate: skipped/, "the shape ratchet stays advisory about environment");
@@ -51,7 +52,7 @@ test("#644: a failing domain in a scoped run blocks the push and names the domai
     assert.match(r.out, /pre-push: suite scoped — the planner scoped the suite to the touched domains/);
     assert.match(r.out, /FAIL app — bash \.github\/scripts\/suite-stub\.sh app src exited 1/, "the refusing domain is named");
     assert.match(r.out, /log {2}\S+/, "the TAP log path is named");
-    assert.match(r.out, /npm run verify -- --strict --only comments --only secrets --only assertions --only padding --only docscope --only zanityledger --only agentsbudget --only ccn --only filelength --only zanity --only depgraph --only complexity --only suite/, "the re-run command is the one the hook ran");
+    assert.ok(r.out.includes(`npm run verify -- --strict ${pushFlags()}`), "the re-run command is the one the hook ran");
     assert.match(r.out, /A suite failure is a refusal, full stop/, "the refusal separates a red test from a planning escalation");
     assert.doesNotMatch(r.out, /--no-verify/, "no bypass is suggested");
   });

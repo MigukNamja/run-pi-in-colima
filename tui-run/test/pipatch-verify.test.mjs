@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { verify, VERIFY_CHECKS } from "../src/pipatch-cli.mjs";
-import { writeFileSync } from "node:fs";
+import { describeLoaded } from "../src/pipatch-shared.mjs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { run, tree } from "./lib/pipatch-harness.mjs";
 
@@ -156,4 +157,49 @@ test("a patched tree whose renderer throws at render time refuses through the re
 	const result = await verify(dir);
 	assert.equal(result.ok, false);
 	assert.match(result.detail, /rendering at width 80 threw: Error: render boom/, "the catch reports the error's stack (renderSample's err.stack || err.message)");
+});
+
+test("describeLoaded — a value JSON cannot read is named, not stringified into a crash", () => {
+	assert.equal(describeLoaded({ ok: true }), '{"ok":true}', "a serializable value still renders as JSON");
+	const hostile = { get boom() { throw new Error("Theme not initialized. Call initTheme() first."); } };
+	assert.throws(() => hostile.boom, /Theme not initialized/, "the premise: the getter throws when read, exactly like the installed pi's theme Proxy");
+	assert.match(describeLoaded(hostile), /cannot read/, "a throwing property reads as the fallback instead of escaping the message build");
+});
+
+test("a chunk exporting a theme Proxy that throws until initTheme — the installed pi's shape — verifies instead of crashing the guards it feeds", async (t) => {
+	const dir = tree(t);
+	const file = join(dir, "dist", "bundle", "chunks", "chunk-fixture.js");
+	const swaps = [
+		[
+			"let theme = { codeBlockBorder: (text) => text, codeBlock: (text) => text };",
+			[
+				"const THEME_KEY = Symbol.for(\"pipatch-fixture-theme\");",
+				"const THEME = { codeBlockBorder: (text) => text, codeBlock: (text) => text };",
+				"export const theme = new Proxy({}, {",
+				"\tget(_target, prop) {",
+				"\t\tconst initialized = globalThis[THEME_KEY];",
+				"\t\tif (!initialized) throw new Error(\"Theme not initialized. Call initTheme() first.\");",
+				"\t\treturn initialized[prop];",
+				"\t},",
+			"});",
+			].join("\n"),
+		],
+		[
+			"export function getMarkdownTheme() {\n\treturn theme;\n}",
+			"export function getMarkdownTheme() {\n\treturn globalThis[THEME_KEY];\n}",
+		],
+		[
+			"export function initTheme() {\n\tif (theme.ready) return;\n\ttheme = { ...theme, ready: true };\n}",
+			"export function initTheme() {\n\tglobalThis[THEME_KEY] = THEME;\n}",
+		],
+	];
+	let chunk = readFileSync(file, "utf8");
+	for (const [from, to] of swaps) {
+		assert.ok(chunk.includes(from), `the fixture chunk carries the anchor ${JSON.stringify(from.slice(0, 40))} the reshape replaces`);
+		chunk = chunk.replace(from, to);
+	}
+	writeFileSync(file, chunk);
+	assert.equal(run(["apply", "--root", dir]).status, 0, "the four anchors still patch a chunk of this shape");
+	const result = await verify(dir);
+	assert.deepEqual(result, { ok: true, detail: "" }, "verify blesses the tree — the guard messages read the live namespace through describeLoaded, which survives the theme Proxy's throwing get before initTheme");
 });

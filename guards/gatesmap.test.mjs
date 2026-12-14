@@ -19,6 +19,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { LANDING_GATES, mergeBlockedLabel } from "../afk-run/src/afksync.mjs";
+import { classSteps } from "../.github/scripts/test/steplist.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DOC = join(ROOT, "docs", "architecture", "gates.md");
@@ -165,12 +166,7 @@ function hookFileTexts() {
 }
 
 function gateStepListFromHooks() {
-  const steps = new Set();
-  for (const [, text] of hookFileTexts()) {
-    const m = text.match(/GATE_STEPS=\(([^)]*)\)/);
-    if (m) for (const step of m[1].split(/\s+/).filter(Boolean)) steps.add(step);
-  }
-  return steps;
+  return new Set(classSteps("push"));
 }
 
 function executorFlagTokens(cells) {
@@ -215,7 +211,7 @@ test("every gate row's floor cell uses the floor vocabulary — hook, human act,
   }
 });
 
-test("a hook floor is backed by an invocation a .githooks/ file actually makes — dropping the step from GATE_STEPS fails the row that still claims hook", () => {
+test("a hook floor is backed by an invocation a .githooks/ file actually makes — dropping the step from the registry's push class fails the row that still claims hook", () => {
   const hookText = hookFileTexts().map(([, text]) => text).join("\n");
   const hookSteps = gateStepListFromHooks();
   gateRows().forEach((cells) => {
@@ -236,7 +232,7 @@ test("a hook floor is backed by an invocation a .githooks/ file actually makes �
   });
 });
 
-test("a human act floor names npm run verify or verify-local.sh and no hook invokes the step — suite joining GATE_STEPS fails the suite row until its cell says hook", () => {
+test("a human act floor names npm run verify or verify-local.sh and no hook invokes the step — suite joining the registry's push class fails the suite row until its cell says hook", () => {
   const backed = hookBackedSteps(gateRows());
   for (const cells of gateRows()) {
     const step = cells[0].replaceAll("`", "");
@@ -247,7 +243,7 @@ test("a human act floor names npm run verify or verify-local.sh and no hook invo
     );
     assert.ok(
       !backed.has(step),
-      `the "${step}" row claims a human act floor but a hook now invokes the step — GATE_STEPS in .githooks/pre-push carries it, so the floor cell must claim hook`,
+      `the "${step}" row claims a human act floor but a hook now invokes the step — the registry classes it as a push step, so the floor cell must claim hook`,
     );
   }
 });

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, existsSync, readFileSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { resolve, join } from "node:path";
+import { resolve, join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { readAllFiles } from "../harness/lib/readall.mjs"; import { MAP } from "../harness/lib/coveragemap-shell.mjs"; import { JS_MAP } from "../harness/lib/coveragemap-js.mjs";
 import { repoFiles, unaccounted } from "../harness/lib/repofiles.mjs";
@@ -11,6 +11,10 @@ const ROOT = resolve(import.meta.dirname, "..");
 const LIB = resolve(ROOT, "bin", "lib");
 const BIN = resolve(ROOT, "bin");
 const relOf = ({ owner }) => (owner.includes("/") ? `${owner}.test.mjs` : [...["bin/lib/test", "bin/lib/slice/tpl/test", "bin/lib/image/test", "bin/lib/image/test/imagebuild", "bin/test", ".github/scripts/test", "guards", "payload"], "test"].map((d) => `${d}/${owner}.test.mjs`).find((p) => existsSync(resolve(ROOT, p))) ?? `test/${owner}.test.mjs`);
+const localHelpers = (rel) =>
+  [...readFileSync(resolve(ROOT, rel), "utf8").matchAll(/from "(\.\/([^"]+\.mjs))"/g)]
+    .map(([, , spec]) => join(dirname(rel), spec))
+    .filter((p) => existsSync(resolve(ROOT, p)));
 test("#194 the map covers exactly the module surface — no drift, no silence", () => {
   const libFiles = readdirSync(LIB)
     .filter((f) => f !== "test" && f !== "image" && f !== "slice" && !f.startsWith("."))
@@ -36,13 +40,15 @@ test("#194 every entry's owner test file exists and references the module", () =
   for (const [mod, entry] of entries) {
     assert.ok(existsSync(resolve(ROOT, relOf(entry))), `${mod}: owner ${entry.owner}.test.mjs must exist`);
   }
-  const texts = readAllFiles(ROOT, [...new Set(entries.map(([, e]) => relOf(e)))]);
+  const owners = [...new Set(entries.map(([, e]) => relOf(e)))];
+  const texts = readAllFiles(ROOT, [...owners, ...owners.flatMap(localHelpers)]);
   for (const [mod, entry] of entries) {
-    const bytes = texts.get(relOf(entry)).toString("utf8");
+    const rel = relOf(entry);
+    const corpus = [rel, ...localHelpers(rel)].map((r) => texts.get(r).toString("utf8")).join("\n");
     const needle = /^(bin|scanners)\//.test(mod) ? mod.split("/").pop() : mod;
     assert.ok(
-      bytes.includes(needle),
-      `${mod}: owner test/${entry.owner}.test.mjs must reference "${needle}" — a rename on either side must fail here`,
+      corpus.includes(needle),
+      `${mod}: owner test/${entry.owner}.test.mjs, or a helper it imports, must reference "${needle}" — a rename on either side must fail here, and moving the call into a helper must not hide it`,
     );
   }
 });

@@ -149,32 +149,37 @@ test("a tree whose staged baseline is gone is refused, never passed", () => {
   });
 });
 
-test("the pre-commit hook runs the staged form, blocks the commit that adds a finding, and is exempt for a manual commit", () => {
+function zanityHookRepo(dir) {
+  const git = (words) => spawnSync("git", words, { cwd: dir, encoding: "utf8" });
+  const stub = join(dir, ".stub");
+  git(["init", "-q", "-b", "main"]);
+  git(["config", "user.email", "t@t"]);
+  git(["config", "user.name", "t"]);
+  mkdirSync(join(dir, "comment-gate", "src"), { recursive: true });
+  mkdirSync(stub, { recursive: true });
+  carryCommitZanityGate(dir, stub);
+  for (const name of ["humanonlygate.mjs", "human-only-paths.json", "dependency-surface.json"]) {
+    cpSync(join(ROOT, ".github", "scripts", name), join(dir, ".github", "scripts", name));
+  }
+  cpSync(join(ROOT, ".githooks", "pre-commit"), join(dir, "pre-commit"));
+  writeFileSync(join(dir, "comment-gate", "src", "nocomments.mjs"), "process.exit(0);\n");
+  writeFileSync(join(stub, "gitleaks"), "#!/bin/sh\nexit 0\n");
+  chmodSync(join(stub, "gitleaks"), 0o755);
+  git(["add", "-A"]);
+  git(["commit", "-q", "-m", "base"]);
+  return stub;
+}
+
+test("the pre-commit hook runs the staged form, blocks the commit that adds a finding, and blocks a manual commit too", () => {
   const dir = mkdtempSync(join(tmpdir(), "zanity-hook-"));
   try {
-    const git = (words) => spawnSync("git", words, { cwd: dir, encoding: "utf8" });
-    const stub = join(dir, ".stub");
-    git(["init", "-q", "-b", "main"]);
-    git(["config", "user.email", "t@t"]);
-    git(["config", "user.name", "t"]);
-    mkdirSync(join(dir, "comment-gate", "src"), { recursive: true });
-    mkdirSync(stub, { recursive: true });
-    carryCommitZanityGate(dir, stub);
-    for (const name of ["humanonlygate.mjs", "human-only-paths.json", "dependency-surface.json"]) {
-      cpSync(join(ROOT, ".github", "scripts", name), join(dir, ".github", "scripts", name));
-    }
-    cpSync(join(ROOT, ".githooks", "pre-commit"), join(dir, "pre-commit"));
-    writeFileSync(join(dir, "comment-gate", "src", "nocomments.mjs"), "process.exit(0);\n");
-    writeFileSync(join(stub, "gitleaks"), "#!/bin/sh\nexit 0\n");
-    chmodSync(join(stub, "gitleaks"), 0o755);
+    const stub = zanityHookRepo(dir);
     const zanityAt = (code) => {
       writeFileSync(join(stub, "zanity"), `#!/bin/sh\necho "zanity ${pinnedZanity()}"\nexit ${code}\n`);
       chmodSync(join(stub, "zanity"), 0o755);
     };
-    git(["add", "-A"]);
-    git(["commit", "-q", "-m", "base"]);
     writeFileSync(join(dir, "new.txt"), "new\n");
-    git(["add", "-A"]);
+    spawnSync("git", ["add", "-A"], { cwd: dir });
     const hook = (agent) =>
       spawnSync("bash", [join(dir, "pre-commit")], {
         cwd: dir,
@@ -183,12 +188,16 @@ test("the pre-commit hook runs the staged form, blocks the commit that adds a fi
       });
     zanityAt(0);
     assert.equal(hook(true).status, 0, "a clean commit clears the hook");
-    assert.equal(hook(false).status, 0, "a plain terminal commit is exempt by design");
+    assert.equal(hook(false).status, 0, "a clean commit from a plain terminal clears the hook too");
     zanityAt(1);
     const blocked = hook(true);
     assert.equal(blocked.status, 1, `a commit staging a new finding is blocked: ${blocked.stderr}`);
-    assert.match(blocked.stderr, /zanity-gate: agentic commit blocked/);
+    assert.match(blocked.stderr, /zanity-gate: commit blocked/);
     assert.match(blocked.stderr, /--only zanity --staged/);
+    const blockedManual = hook(false);
+    assert.equal(blockedManual.status, 1, `a manual commit staging a new finding is blocked too: ${blockedManual.stderr}`);
+    assert.match(blockedManual.stderr, /zanity-gate: commit blocked/);
+    assert.doesNotMatch(blockedManual.stderr, /agentic/, "the refusal must not name an agent commit the human did not make");
     rmSync(join(dir, ".github", "scripts", "verify-local.sh"));
     assert.match(hook(true).stderr, /verify-local\.sh is missing/, "a missing step fail-closes the commit, never passes it");
   } finally {

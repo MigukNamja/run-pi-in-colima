@@ -92,7 +92,13 @@ export function readProcs() {
       Number.isFinite(ticks),
       `/proc/${entry}/stat gave ${ticks} CPU ticks; the watchdog adds them up and compares against the previous reading, and a NaN there reads as no progress forever`,
     );
-    procs.push({ pid: Number(entry), ppid, pgrp, ticks });
+    let cmd = "";
+    try {
+      cmd = readFileSync(`/proc/${entry}/cmdline`, "utf8").split("\0").filter(Boolean).join(" ");
+    } catch {
+      cmd = "";
+    }
+    procs.push({ pid: Number(entry), ppid, pgrp, ticks, cmd });
   }
   return procs;
 }

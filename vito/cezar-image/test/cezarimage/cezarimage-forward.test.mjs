@@ -85,9 +85,12 @@ test("a sibling on the run network is trusted: a write from a foreign source add
   try {
     const sock = net.connect({ port: fwd.address().port, host: "127.0.0.1", localAddress: "127.0.0.2" });
     let out = "";
+    let err = null;
     sock.on("data", (d) => { out += d; });
+    sock.on("error", (e) => { err = e; });
     sock.write("POST /api/x HTTP/1.1\r\nHost: 127.0.0.1:4321\r\nContent-Length: 0\r\n\r\n");
     await new Promise((r) => sock.on("close", r));
+    assert(err === null || err.code === "ECONNRESET", `the forwarder closed the sibling client over ${String(err?.code)}, and a reset over unread request bytes is the only race this tolerates`);
     assert.match(out, /^HTTP\/1.1 204/);
     assert.match(out, /x-seen-host: 127\.0\.0\.1:4321\r\n/);
   } finally {

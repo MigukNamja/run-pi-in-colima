@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { cleanEnv, gateFixture } from "../gatefixture.mjs";
+import { steps } from "../../.github/scripts/test/steplist.mjs";
 
 const yaml = readFileSync("vito/cezar/afk-ticket.yaml", "utf8");
 const node = (id) => yaml.split(/^ {2}- id: /m).find((b) => b.startsWith(id + "\n"));
@@ -52,9 +53,9 @@ test("the cheap mode runs only the shared cheap steps and ends with FAILED on a 
 });
 
 test("every cheap step is a verify-local step, so scoped runs the same list", () => {
-  const steps = readFileSync(".github/scripts/verify-local.sh", "utf8").match(/^STEPS=\((.*)\)$/m)[1].split(" ");
+  const all = steps();
   const cheap = readFileSync("vito/cezar/lib/gate-common.sh", "utf8").match(/^CEZAR_CHEAP_STEPS="(.*)"$/m)[1].split(" ");
-  assert.ok(cheap.includes("prefixgroup") && cheap.every((s) => steps.includes(s)));
+  assert.ok(cheap.includes("prefixgroup") && cheap.every((s) => all.includes(s)));
 });
 
 test("the routing checks print one reason line when the answer is no", () => {
