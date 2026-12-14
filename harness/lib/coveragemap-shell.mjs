@@ -42,6 +42,7 @@ export const MAP = {
   "bin/lib/slice/render.sh": { mode: "direct", owner: "render", note: "executes render_template (placeholder wiring, surviving-placeholder exit 3)" },
   "bin/lib/seamcontract.sh": { mode: "direct", owner: "seamcontract", note: "#364: the container-boundary seam facts declare once (data emitters, per-template render values, AFK wiring values); the negative scan re-flags any converted consumer that re-declares a contract-owned literal" },
   "bin/lib/secretgate.sh": { mode: "direct", owner: "secretgate", note: "executes the key-shape matchers over fixture payloads" },
+  "bin/lib/verdicts.sh": { mode: "direct", owner: "verdicts", note: "#2069: the launcher's refusal verb, owned once — the suite sources it beside secretgate.sh and asserts the production refusal status over a planted literal, and every launcher's source guard" },
   "bin/lib/slice/shipmanifestlib": { mode: "direct", owner: "shipmanifest-topology", note: "#828: the shipped-set owner's generated-file module (topology, required, ship, verify) — the entry sources them from its own dir; shipmanifest-topology runs them over source-tree and consumer fixtures" },
   "bin/lib/slice/shipmanifest.sh": { mode: "direct", owner: "shippedmanifest", note: "executes ship/verify/remove over fixture repos" },
   "bin/lib/statsize.sh": { mode: "direct", owner: "statsize", note: "executes the GNU-first size collection over fixture paths (#152)" },

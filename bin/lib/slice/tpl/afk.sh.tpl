@@ -22,9 +22,11 @@ set -euo pipefail
 G=$'\033[32m'; Y=$'\033[33m'; R=$'\033[31m'; O=$'\033[0m'
 info() { printf '%s\n' "${G}==>${O} $*"; }
 warn() { printf '%s\n' "${Y}WARNING:${O} $*" >&2; }
-die()  { printf '%s\n' "${R}ERROR:${O} $*" >&2; exit 1; }
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+source bin/lib/verdicts.sh 2>/dev/null \
+  || { printf '%s\n' "${R}ERROR:${O} bin/lib/verdicts.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
 
 source bin/lib/launcherlib.sh 2>/dev/null \
   || die "bin/lib/launcherlib.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."

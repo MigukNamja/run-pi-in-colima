@@ -8,6 +8,7 @@ SHIPMANIFEST_ENTRIES=(
   "bin/lib/launcherlib.sh"
   "bin/lib/advisorstage.sh"
   "bin/lib/secretgate.sh"
+  "bin/lib/verdicts.sh"
   "bin/lib/seamcontract.sh"
   "bin/lib/envcheck.sh"
   "bin/lib/envchecklib/die.sh"
