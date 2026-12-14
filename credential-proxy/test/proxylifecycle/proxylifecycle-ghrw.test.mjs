@@ -125,10 +125,11 @@ function rwFixture() {
 
 async function startedSides(f) {
   const life = await startProxyLifecycle({ storeDir: f.storeDir, docker: f.docker, githubRw: true, noSignalHandlers: true });
-  assert.ok(life.githubRw !== null, "the handle carries the read-write route when the start asks for it");
   const creates = f.docker.calls.filter((c) => c[0] === "create");
   assert.equal(creates.length, 2, `the start creates exactly the model and the read-write sidecar, saw ${JSON.stringify(creates.map((c) => c.slice(0, 3)))}`);
-  return { life, creates, main: creates[0], rw: creates[1], caFile: life.githubRw.caFile, docker: f.docker };
+  const route = life.githubRw;
+  assert.ok(creates.length === 2 && route.caFile.length > 0, `the asked-for read-write route comes back with a certificate file to mount (${JSON.stringify({ creates: creates.length, caFile: route.caFile })})`);
+  return { life, creates, main: creates[0], rw: creates[1], caFile: route.caFile, docker: f.docker };
 }
 
 test("startProxyLifecycle with githubRw: the read-write sidecar gets its own env-file and the model sidecar does not", async () => {
