@@ -42,7 +42,7 @@ export function loadObsidianKeys(storeDir) {
     }
     assert(
       Object.keys(keys).length === 1 && keys[OBSIDIAN_KEY_NAME].trim().length > 0,
-      `a surviving Obsidian key file holds exactly one non-empty ${OBSIDIAN_KEY_NAME} (${file} names ${JSON.stringify(names)} with ${JSON.stringify(keys[OBSIDIAN_KEY_NAME]?.trim().length ?? 0)} non-empty characters)`,
+      `a surviving Obsidian key file holds exactly one non-empty ${OBSIDIAN_KEY_NAME} (${file} names ${JSON.stringify(names)} holding ${keys[OBSIDIAN_KEY_NAME].trim().length} non-empty characters)`,
     );
     return keys;
   } finally {
