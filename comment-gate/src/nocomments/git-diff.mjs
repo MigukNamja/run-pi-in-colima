@@ -34,6 +34,8 @@ export function collectAddedRanges(diffOut) {
 }
 
 function walkRanges(ranges, diffOut) {
+  assert(ranges instanceof Map, `the walk groups added lines under ${typeof ranges} instead of the path-to-ranges map collectAddedRanges opens`);
+  assert(typeof diffOut === "string", `the walk read ${typeof diffOut} instead of the diff text collectAddedRanges was given`);
   let current = null;
   let orphaned = 0;
   for (const raw of diffOut.split("\n")) {
@@ -41,6 +43,8 @@ function walkRanges(ranges, diffOut) {
     current = step.current;
     if (step.orphan) orphaned += 1;
   }
+  assert(current === null || ranges.has(current), `the walk ended on the file ${JSON.stringify(current)}, which is no path it opened in the ranges`);
+  assert(Number.isInteger(orphaned) && orphaned >= 0, `the walk counted ${orphaned} orphaned hunks, which is no count of lines`);
   return { current, orphaned };
 }
 
