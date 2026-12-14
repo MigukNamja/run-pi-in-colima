@@ -18,7 +18,10 @@ function vmguardFlush(S, entries) {
   try {
     S.mkdir(dirname(S.logPath));
     S.append(S.logPath, entries.map((entry) => `${JSON.stringify(entry)}\n`).join(""));
-  } catch {
+  } catch (error) {
+    if (S.flushWarned) return;
+    S.flushWarned = true;
+    S.warn(`vmguard: cannot append the sampling log at ${S.logPath} (${message(error)}) — every record from here on goes unsampled`);
   }
 }
 
@@ -161,6 +164,7 @@ export function startVmGuard(options = {}) {
     discovered: -1,
     stopped: false,
     timer: undefined,
+    flushWarned: false,
   };
 
   assert(Number.isFinite(S.memoryBytes), `the guard enforces a byte ceiling, got ${S.memoryBytes} — pass memoryBytes as a number of bytes`);
