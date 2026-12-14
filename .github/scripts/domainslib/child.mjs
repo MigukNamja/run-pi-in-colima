@@ -193,7 +193,9 @@ export function superviseSuiteChild({
       assert(signal === "SIGTERM" || signal === "SIGKILL", `the ladder signals ${JSON.stringify(signal)}, and a name process.kill does not know throws inside the catch below and the group survives the kill`);
       try {
         process.kill(-child.pid, signal);
-      } catch {}
+      } catch (e) {
+        if (e.code !== "ESRCH") process.stderr.write(`domains: could not signal the group -${child.pid} with ${signal}: ${e.message}\n`);
+      }
     };
     const destroyStreams = () => {
       assert(typeof child.stdout?.destroy === "function" && typeof child.stderr?.destroy === "function", `the domain's stdio is closed here so its close can arrive, and a stream that cannot be destroyed leaves the pipe open while the runner waits for an end that never comes`);

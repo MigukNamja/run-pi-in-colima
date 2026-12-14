@@ -49,7 +49,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { json, run } from "./dependency-io.mjs";
+import { json, runProgram } from "./dependency-io.mjs";
 import { allows, compareVersions, parseVersion } from "./semver.mjs";
 import { openTracker, standingTickets, syncTicket } from "./dependency-tickets.mjs";
 
@@ -156,7 +156,7 @@ export function withNpmCache(env, body) {
 function readNpm(opts, row, root, env) {
   assert(typeof opts?.npm === "string" && opts.npm !== "", `readNpm asks ${JSON.stringify(opts?.npm)} for the latest version of ${JSON.stringify(row?.name)}, and an empty program name would report the read as failed rather than the tool as missing`);
   assert(typeof row?.name === "string" && row.name !== "", `readNpm reads the npm row named ${JSON.stringify(row?.name)}; an unnamed row would ask the registry for nothing and report every package as unreadable`);
-  const listing = run(opts, opts.npm, ["view", row.name, "version"], root, env);
+  const listing = runProgram(opts, { bin: opts.npm, args: ["view", row.name, "version"] }, root, env);
   if (!listing.ok) return listing;
   const version = listing.out.trim();
   return parseVersion(version) ? { ok: true, version } : { ok: false, why: version ? `the answer is not a version: ${version.split("\n")[0]}` : "the answer was empty" };
@@ -184,7 +184,7 @@ export function readLatest(opts, row, root, env = process.env) {
   assert(typeof opts?.gh === "string" && opts.gh !== "", `readLatest asks ${JSON.stringify(opts?.gh)} for the row ${JSON.stringify(row?.name)}; an empty program name would report the row as unreadable instead of the tool as missing`);
   if (row.kind === "npm-latest") return readNpm(opts, row, root, env);
   const path = row.kind === "gh-branch" ? `repos/${row.repo}/commits/${row.branch}` : `repos/${row.repo}/releases/latest`;
-  const read = json(run(opts, opts.gh, ["api", path], root, env));
+  const read = json(runProgram(opts, { bin: opts.gh, args: ["api", path] }, root, env));
   if (!read.ok) return read;
   if (row.kind === "gh-branch") return readBranchPayload(read);
   if (!read.payload?.tag_name) return { ok: false, why: "the release payload carries no tag" };
@@ -230,7 +230,8 @@ function reportRow(row, verdict, read, opts) {
 
 const SKIP_SYNC = ["unreadable", "held", "unchecked"];
 
-function judgeRow(row, opts, root, now, soakMs, env) {
+function judgeRow(row, at, soakMs) {
+  const { opts, root, now, env } = at;
   assert(typeof row?.kind === "string" && row.kind !== "", `judgeRow reads and judges the row ${JSON.stringify(row?.name)} by its kind ${JSON.stringify(row?.kind)}; an unkinded row would be read as a release and reported unreadable`);
   assert(Number.isFinite(soakMs) && soakMs >= 0, `judgeRow hands the judge a soak window of ${JSON.stringify(soakMs)} milliseconds, scaled from the --soak-hours it was given`);
   const read = row.kind === "unchecked" ? { ok: true } : readLatest(opts, row, root, env);
@@ -244,6 +245,7 @@ export function checkDependencies({ root, opts, now = Date.now(), env = process.
 }
 
 function judgeAll({ root, opts, now, env }) {
+  const at = { opts, root, now, env };
   assert(Number.isFinite(now), `judgeAll stamps every verdict with the clock ${JSON.stringify(now)}, the moment the run started; a non-timestamp clock would hold stale rows outside the soak window on a date nobody chose`);
   const rows = manifest({ root });
   const tracker = openTracker(opts, root, opts.repo);
@@ -254,7 +256,7 @@ function judgeAll({ root, opts, now, env }) {
   const tally = { current: 0, stale: 0, held: 0, unchecked: 0, unreadable: 0 };
   let refused = blind;
   for (const row of rows) {
-    const { read, verdict } = judgeRow(row, opts, root, now, opts.soakHours * 3600_000, env);
+    const { read, verdict } = judgeRow(row, { opts, root, now, env }, opts.soakHours * 3600_000);
     tally[verdict.state] += 1;
     reportRow(row, verdict, read, opts);
     if (verdict.state === "unreadable") refused = true;

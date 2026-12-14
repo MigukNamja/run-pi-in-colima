@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 import { compareVersions, allows } from "../../../.github/scripts/semver.mjs";
 import { readLatest, judge, withNpmCache } from "../../../.github/scripts/dependency-check.mjs";
-import { SCRIPT, baseWorld, calls, cleanUp, envFor, run, sandbox, stubEnv, ticket, writes } from "./dependencycheckharness.mjs";
+import { SCRIPT, baseWorld, calls, cleanUp, run, sandbox, stubEnv, ticket, writes } from "./dependencycheckharness.mjs";
 
 test("#1445: a GitHub release read decides current or stale, tag prefix and all", () => {
   const dir = sandbox();
@@ -277,7 +277,7 @@ test("#1445: a fork branch row is judged by the tip it reads, and a malformed ma
     const world = baseWorld();
     world.reads["repos/OWNER/FORK/commits/vito"] = { body: { message: "no sha here" } };
     writeFileSync(join(dir, "world.json"), JSON.stringify(world));
-    const read = readLatest({ gh: join(dir, "gh"), npm: join(dir, "npm") }, { ...row }, dir, envFor(dir));
+    const read = readLatest({ gh: join(dir, "gh"), npm: join(dir, "npm") }, { ...row }, dir, stubEnv(dir));
     assert.equal(read.ok, false, "a commit payload without a sha is unreadable, not current");
     assert.match(read.why, /no sha/);
     assert.equal(judge(row, read, Date.now(), 0).state, "unreadable");

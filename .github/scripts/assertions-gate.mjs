@@ -43,9 +43,9 @@ export { UnparsableError } from "./assertionslib/lexcore.mjs";
 export { maskJs } from "./assertionslib/mask.mjs";
 export { assertBalanced, extractBlocks } from "./assertionslib/blocks.mjs";
 export { hasAssertionToken, helperCallsIn, helperAsserts } from "./assertionslib/helpers.mjs";
-export { parseHunks, blockInScope, run } from "./assertionslib/scan.mjs";
+export { parseHunks, blockInScope, scanChangedTests } from "./assertionslib/scan.mjs";
 
-import { run } from "./assertionslib/scan.mjs";
+import { scanChangedTests } from "./assertionslib/scan.mjs";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 
@@ -67,7 +67,7 @@ if (isMain) {
     process.exit(2);
   }
   try {
-    process.exit(run({ base, head }));
+    process.exit(scanChangedTests({ base, head }));
   } catch (e) {
     process.stderr.write(`assertions: the scan could not run — ${e.message}\n`);
     process.exit(2);

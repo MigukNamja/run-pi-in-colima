@@ -51,7 +51,8 @@ function gh(opts, root, ...args) {
   return r.status === 0 ? { ok: true, out: r.stdout } : { ok: false, out: r.stderr };
 }
 
-function searchIssues(opts, root, repo, query) {
+function searchIssues(at, query) {
+  const { opts, root, repo } = at;
   assert(typeof query === "string" && query.length > 0, `the issue search is sent as ${JSON.stringify(query)}, and an empty query searches every issue on the account instead of this repository's marker tickets`);
   assert(query.startsWith(`repo:${repo}`), `the search ${JSON.stringify(query)} is scoped to ${repo}, and a query naming another repository reads tickets this check never filed`);
   const listing = gh(opts, root, "api", `search/issues?q=${encodeURIComponent(query)}`, "--paginate", "--slurp");
@@ -66,16 +67,19 @@ function actionable(alerts) {
   assert(Array.isArray(alerts), `actionable filters ${typeof alerts} for the open high and critical alerts, and anything that is not a list reports none of them and calls the tree clean`);
   const rows = alerts
     .filter((a) => a && SEVERITIES.includes(a.security_advisory?.severity) && a.state === "open")
-    .map((a) => ({
-      number: String(a.number),
-      cve: a.security_advisory?.cve_id ?? "",
-      ghsa: a.security_advisory?.ghsa_id ?? "",
-      summary: a.security_advisory?.summary ?? "no summary from the advisory database",
-      severity: a.security_advisory.severity,
-      package: a.dependency?.package?.name ?? "unknown package",
-      manifest: a.dependency?.manifest_path ?? "unknown manifest",
-      url: a.html_url ?? "",
-    }))
+    .map((a) => {
+      const pkg = a.dependency?.package;
+      return {
+        number: String(a.number),
+        cve: a.security_advisory?.cve_id ?? "",
+        ghsa: a.security_advisory?.ghsa_id ?? "",
+        summary: a.security_advisory?.summary ?? "no summary from the advisory database",
+        severity: a.security_advisory.severity,
+        package: pkg?.name ?? "unknown package",
+        manifest: a.dependency?.manifest_path ?? "unknown manifest",
+        url: a.html_url ?? "",
+      };
+    })
     .sort((x, y) => x.number.localeCompare(y.number, "en", { numeric: true }));
   assert(rows.every((a) => /^[0-9]+$/.test(a.number)), `the ${rows.length} open alert(s) are keyed on ${rows.map((a) => a.number).join(", ") || "nothing"}, and a number that is not digits makes a marker no later run can match`);
   return rows;
@@ -114,9 +118,10 @@ function bodyOf(alert, repo) {
   return body;
 }
 
-function existingTicket(opts, root, repo, marker) {
+function existingTicket(at, marker) {
+  const { opts, root, repo } = at;
   assert(typeof marker === "string" && marker.length > 0, `the search looks for "${MARKER} ${marker}" in a ticket body, and an empty marker matches every ticket this check has ever filed, absorbing this alert into another alert's ticket`);
-  const found = searchIssues(opts, root, repo, `repo:${repo} type:issue "${MARKER}" in:body`);
+  const found = searchIssues(at, `repo:${repo} type:issue "${MARKER}" in:body`);
   if (!found.ok) return { known: false, broken: true };
   const hits = found.items.filter((i) => String(i.body ?? "").includes(`${MARKER} ${marker}`));
   const hit = hits.find((i) => String(i.state).toUpperCase() === "OPEN") ?? hits[hits.length - 1];
@@ -124,7 +129,8 @@ function existingTicket(opts, root, repo, marker) {
   return hit ? { known: true, number: String(hit.number) } : { known: false, broken: false };
 }
 
-function ticketState(opts, root, repo, alert, ticket) {
+function ticketState(at, alert, ticket) {
+  const { opts, root, repo } = at;
   assert(/^[0-9]+$/.test(String(ticket)), `the state is read from the standing ticket #${ticket}, and that number is the whole of gh issue view's argument`);
   const view = gh(opts, root, "issue", "view", ticket, "-R", repo, "--json", "state");
   if (!view.ok) { console.error(`dependabot: #${alert.number}: the standing ticket's state could not be read — no write, the next run retries`); return "refused"; }
@@ -136,11 +142,12 @@ function ticketState(opts, root, repo, alert, ticket) {
   return gh(opts, root, "issue", "reopen", "-R", repo, ticket).ok ? "reopened" : "refused";
 }
 
-function writeTicket(opts, root, repo, alert, marker) {
+function writeTicket(at, alert, marker) {
+  const { opts, root, repo } = at;
   assert(SEVERITIES.includes(alert.severity), `the ticket is filed for alert ${alert.number} ${alert.package} at severity ${alert.severity}, which actionable() filtered to ${SEVERITIES.join(" and ")}, and a lower one is a ticket this check promises never to file`);
-  const found = existingTicket(opts, root, repo, marker);
+  const found = existingTicket(at, marker);
   if (found.broken) return "refused";
-  if (found.known) return ticketState(opts, root, repo, alert, found.number);
+  if (found.known) return ticketState(at, alert, found.number);
   if (opts.dryRun) { console.log(`dependabot: would file a ticket for ${titleOf(alert)}`); return "filed"; }
   const body = bodyOf(alert, repo);
   assert(body.endsWith(`${MARKER} ${marker}`), `the ticket is filed with a body ending on ${MARKER} ${marker}, the marker the next run searches for, and a body ending on anything else is a ticket that run files a second time`);
@@ -150,7 +157,8 @@ function writeTicket(opts, root, repo, alert, marker) {
   return "filed";
 }
 
-function settledAlert(opts, root, repo, number) {
+function settledAlert(at, number) {
+  const { opts, root, repo } = at;
   assert(Number.isInteger(number), `the settled read asks GitHub for alert ${number}, and the URL is built out of that number, so one that is not an integer asks for a row no API route exists for`);
   const read = gh(opts, root, "api", `repos/${repo}/dependabot/alerts/${number}`);
   if (!read.ok) return "unknown";
@@ -160,14 +168,15 @@ function settledAlert(opts, root, repo, number) {
   return SETTLED_STATES.includes(parsed?.state) ? "yes" : "no";
 }
 
-function staleTicket(opts, root, repo, issue, alerts) {
+function staleTicket(at, issue, alerts) {
+  const { opts, root, repo } = at;
   assert(/^[0-9]+$/.test(String(issue.number)), `the close names ticket #${issue.number}, and that number is the whole of gh issue close's argument`);
   const body = String(issue.body ?? "");
   const marker = (body.split(`${MARKER} `)[1] ?? "").trim().split("\n")[0];
   if (!marker) return "skipped";
   if (alerts.map(idOf).includes(marker)) return "kept";
   const alert = Number(marker.split(":")[0]);
-  if (!Number.isInteger(alert) || settledAlert(opts, root, repo, alert) !== "yes") return "kept";
+  if (!Number.isInteger(alert) || settledAlert(at, alert) !== "yes") return "kept";
   assert(alert > 0, `ticket #${issue.number} is closed because alert ${alert} reads settled, and an alert number of ${alert} names no alert this check could have filed`);
   if (opts.dryRun) { console.log(`dependabot: would close #${issue.number} — alert #${alert} reads settled`); return "closed"; }
   const closed = gh(opts, root, "issue", "close", "-R", repo, String(issue.number), "--reason", "completed", "--comment", `Closed by the advisories check: alert #${alert} reads settled.`);
@@ -176,19 +185,21 @@ function staleTicket(opts, root, repo, issue, alerts) {
   return "closed";
 }
 
-function closeStaleTickets(opts, root, repo, alerts) {
-  const found = searchIssues(opts, root, repo, `repo:${repo} type:issue state:open "${MARKER}" in:body`);
+function closeStaleTickets(at, alerts) {
+  const { opts, root, repo } = at;
+  const found = searchIssues(at, `repo:${repo} type:issue state:open "${MARKER}" in:body`);
   if (!found.ok) return false;
   assert(Array.isArray(found.items), `the sweep walks the ${found.items === undefined ? "missing" : `${found.items.length}`} issue(s) the search answered, and a search that answers something that is not a list closes nothing while reporting the sweep done`);
   assert(alerts.every((a) => /^[0-9]+$/.test(String(a?.number))), `the sweep keeps the ticket of every one of the ${alerts.length} alert(s) read this run, and an alert row with no number keys a marker no ticket carries, so a settled ticket would be closed on a guess`);
   let ok = true;
-  for (const issue of found.items) if (staleTicket(opts, root, repo, issue, alerts) === "refused") ok = false;
+  for (const issue of found.items) if (staleTicket(at, issue, alerts) === "refused") ok = false;
   return ok;
 }
 
 export function run({ root, opts }) {
   assert(opts.repo?.length > 0, `the alert list is read from ${JSON.stringify(opts.repo)}, and main resolves the repository before it calls run, so an empty one reads the account's whole alert feed as this repository's`);
   const repo = opts.repo;
+  const at = { opts, root, repo };
   const listing = gh(opts, root, "api", `repos/${repo}/dependabot/alerts?state=open`, "--paginate", "--slurp");
   if (!listing.ok) { console.error(`dependabot: the alert list could not be read — ${listing.out.trim()}`); return 1; }
   let pages = null;
@@ -197,8 +208,8 @@ export function run({ root, opts }) {
   const alerts = pages.flat();
   const open = actionable(alerts);
   assert(new Set(open.map(idOf)).size === open.length, `the ${open.length} open alert(s) file under ${open.map(idOf).join(", ")}, and two of them sharing a marker would file one ticket twice`);
-  for (const alert of open) if (writeTicket(opts, root, repo, alert, idOf(alert)) === "refused") return 1;
-  if (!closeStaleTickets(opts, root, repo, alerts)) return 1;
+  for (const alert of open) if (writeTicket(at, alert, idOf(alert)) === "refused") return 1;
+  if (!closeStaleTickets(at, alerts)) return 1;
   console.log(`dependabot: ${open.length} high/critical open alert(s), ${alerts.length} alert(s) read in total${opts.dryRun ? " — dry run, no tracker writes" : ""}`);
   return 0;
 }

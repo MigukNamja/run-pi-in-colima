@@ -162,7 +162,8 @@ export function testFilesIn(members) {
     try {
       args = readFileSync(`/proc/${p.pid}/cmdline`, "utf8").split("\0");
     } catch {
-      args = typeof p.cmd === "string" ? p.cmd.split(/\s+/) : [];
+      const cmd = p.cmd;
+      args = typeof cmd === "string" ? cmd.split(/\s+/) : [];
     }
     for (const arg of args) {
       if (arg.endsWith(".test.mjs")) files.push(arg);
