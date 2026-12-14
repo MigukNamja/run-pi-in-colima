@@ -39,7 +39,7 @@ function handleChunk(ctx, client, state, chunk) {
   }
   state.buf = Buffer.concat([state.buf, chunk]);
   let consumed = 0;
-  while (consumed < state.buf.length) {
+  for (;;) {
     const nl = state.buf.indexOf(0x0A, consumed);
     if (nl < 0) break;
     const line = state.buf.toString("utf8", consumed, nl);
