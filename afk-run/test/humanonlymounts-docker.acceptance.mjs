@@ -26,6 +26,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { runCaptured } from "../../harness/lib/runcaptured.mjs";
 import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { assertClassifies } from "./humanonly/humanonlyclassify.mjs";
@@ -89,11 +90,12 @@ test("#698 acceptance: a real container refuses an edit, a new file, a delete an
   const { docker } = await import("@ai-hero/sandcastle/sandboxes/docker");
   const { humanOnlySandbox, SANDBOX_ROOT } = await import("../src/humanonlymounts.mjs");
   const provider = humanOnlySandbox({ docker, tree: repo.dir, imageName: IMAGE });
-  const head = spawnSync("git", ["-C", repo.dir, "rev-parse", "HEAD"], { encoding: "utf8" }).stdout.trim();
-  const image = spawnSync("docker", ["image", "inspect", "--format", "{{.Id}}", IMAGE], { encoding: "utf8" }).stdout.trim();
+  const head = (await runCaptured("git", ["-C", repo.dir, "rev-parse", "HEAD"])).stdout.trim();
+  const image = (await runCaptured("docker", ["image", "inspect", "--format", "{{.Id}}", IMAGE])).stdout.trim();
   t.diagnostic(`acceptance environment: head ${head} · image ${IMAGE} ${image} · ${process.platform}/${process.arch}`);
   t.diagnostic(`fixture tree: ${repo.dir}`);
-  t.diagnostic(`image user: ${spawnSync("docker", ["image", "inspect", "--format", "{{.Config.User}}", IMAGE], { encoding: "utf8" }).stdout.trim() || "(unset — the image's own USER)"}`);
+  const imageUser = (await runCaptured("docker", ["image", "inspect", "--format", "{{.Config.User}}", IMAGE])).stdout.trim();
+  t.diagnostic(`image user: ${imageUser || "(unset — the image's own USER)"}`);
   rawBindProbe({ image: IMAGE, file: join(repo.dir, "bin/lib/slice/tpl/Dockerfile.tpl"), t });
   const sandbox = await createSandbox({ branch: "humanonly-acceptance", sandbox: provider, cwd: repo.dir });
   const owner = (path) => {

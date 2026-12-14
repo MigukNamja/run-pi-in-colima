@@ -7,6 +7,29 @@
 # Paths zanity never checks, in .gitignore syntax, relative to this file. It already skips what
 # .gitignore ignores, dot directories and build output.
 # exclude = ["vendor/", "tests/fixtures/"]
+#
+# zanity 0.7.39 aborts (`thread 1 panic: reading the value of an empty setting`, exit 134 on
+# macOS / 139 on linux, no report written) on any project-file line whose last byte is a closing
+# quote — an ordinary bash array element. It crashes in `checkLine` before the rule gate, so no
+# `[rules]` or `[paths]` setting avoids it; only `exclude` keeps `zanity check` runnable. Listed
+# files get no rules at all, so this is a blind spot, not a fix: each entry comes out when
+# upstream fixes the panic, and the 0.7.33 baseline keeps their findings until then.
+exclude = [
+  ".github/scripts/straggler-close.sh",
+  ".github/scripts/suite-log-verdict.sh",
+  "bin/init-repo.sh",
+  "bin/lib/afkdoctorlib/hook.sh",
+  "bin/lib/afkreportlib/attribution.sh",
+  "bin/lib/herdrrelease.sh",
+  "bin/lib/slice/shipmanifest.sh",
+  "harness/fixtures/compatroundtrip/scaffold/bin/init-repo.sh",
+  "harness/fixtures/compatroundtrip/scaffold/bin/lib/envexample.sh",
+  "harness/fixtures/compatroundtrip/scaffold/bin/lib/herdrrelease.sh",
+  "harness/fixtures/compatroundtrip/scaffold/bin/lib/providerkeys.sh",
+  "scripts/host-profile/host-profile.sh",
+  "test/e2e/smoke.sh",
+  "vito/cezar/lib/tools.sh",
+]
 
 # `zanity check --infer` also asks a decision model what code structure can't settle, such
 # as whether an error message misleads. It sends only the source of the functions it asks

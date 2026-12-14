@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { runCaptured } from "../../../harness/lib/runcaptured.mjs";
 import { egressLine, loadEgressAllowlist, parseProbe, probeEntries, probeScript, REACHABLE_RETRIES, runEgressProbe } from "../../src/proxylifecycle/proxylifecycle-egress.mjs";
 
 test("#936 the allowlist names exactly llmproxy and every entry carries a real reason", () => {
@@ -38,9 +39,8 @@ test("#936 runEgressProbe runs on the run network and logs one line per host", (
 });
 
 test("#936 a blocked verdict carries its rc and first stderr line so a refused launch names the cause", async () => {
-  const { spawnSync } = await import("node:child_process");
   const entries = [{ id: "dead", test: "bash -c 'exec 3<>/dev/tcp/127.0.0.1/1'", expect: "reachable" }];
-  const out = spawnSync("bash", ["-c", probeScript(entries)], { encoding: "utf8" }).stdout;
+  const out = (await runCaptured("bash", ["-c", probeScript(entries)])).stdout;
   assert.match(out, /^0 blocked$/m);
   assert.match(out, /^0 detail rc=1 /m);
   assert.match(out, /^env uid=/m);

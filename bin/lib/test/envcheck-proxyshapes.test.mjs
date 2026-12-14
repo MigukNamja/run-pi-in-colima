@@ -6,7 +6,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { runCaptured } from "../../../harness/lib/runcaptured.mjs";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -81,7 +81,7 @@ test("#334: semantic cross-pin — the shell matcher's verdict equals the INSTAL
     if (content === null) writer.push(`rm -f ${JSON.stringify(shapeFiles[i])}`);
     else writer.push(`cat > ${JSON.stringify(shapeFiles[i])} <<'SHAPE_EOF_${i}'\n${content}SHAPE_EOF_${i}\n`);
   }
-  const wr = spawnSync("bash", ["-c", writer.join("\n"), "shapes"], { encoding: "utf8" });
+  const wr = await runCaptured("bash", ["-c", writer.join("\n"), "shapes"]);
   assert.equal(wr.status, 0, wr.stderr);
   try {
     for (const [i, { label, content, expect }] of PARSER_SHAPES_334.entries()) {

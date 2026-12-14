@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { runCaptured } from "../harness/lib/runcaptured.mjs";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -249,6 +250,6 @@ test("#1578 a hook's GIT_DIR/GIT_WORK_TREE reach neither the suite clone's git n
   assert.deepEqual(Object.keys(out).sort(), ["GIT_CONFIG_COUNT", "KEEP"]);
   const probe = 'process.exit(process.env.GIT_DIR || process.env.GIT_WORK_TREE || process.env.GIT_INDEX_FILE || process.env.KEEP !== "1" ? 3 : 0)';
   const driver = `import { runInClone } from ${JSON.stringify(pathToFileURL(join(ROOT, ".github/scripts/suiteclone.mjs")).href)}; process.exit(await runInClone(${JSON.stringify(ROOT)}, ["-e", ${JSON.stringify(probe)}]));`;
-  const child = spawnSync(process.execPath, ["--input-type=module", "-e", driver], { env: { ...process.env, ...leaked }, stdio: "inherit" });
-  assert.equal(child.status, 0);
+  const child = await runCaptured(process.execPath, ["--input-type=module", "-e", driver], { env: { ...process.env, ...leaked } });
+  assert.equal(child.status, 0, child.stderr + child.stdout);
 });

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { runCaptured } from "../../../harness/lib/runcaptured.mjs";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -188,7 +189,7 @@ test("#916 in-process: a non-git root, junk depcruise output and an unresolvable
   rmSync(silent, { recursive: true, force: true });
 
   const ok = stubbed('echo \'{"modules":[]}\'');
-  spawnSync("git", ["branch", "-m", "trunk"], { cwd: ok });
+  await runCaptured("git", ["branch", "-m", "trunk"], { cwd: ok });
   const saved = process.stderr.write;
   let warn = "";
   process.stderr.write = (t) => ((warn += t), true);

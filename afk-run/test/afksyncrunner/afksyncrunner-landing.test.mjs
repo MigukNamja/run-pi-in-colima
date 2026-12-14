@@ -1,6 +1,6 @@
 import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { runCaptured } from "../../../harness/lib/runcaptured.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { defaultShapeGate } from "../../src/afksync.mjs";
@@ -62,7 +62,7 @@ describe("dirty tree (dirtied during the run): the module's named repair relayed
     h.commitOn();
     writeFileSync(join(h.dir, "base.txt"), "dirtied during the run\n");
     ran = await runSync(h);
-    direct = spawnSync("bash", [AFKSYNC_SH, "--preflight"], { cwd: h.dir, encoding: "utf8" });
+    direct = await runCaptured("bash", [AFKSYNC_SH, "--preflight"], { cwd: h.dir });
   });
   after(() => h?.cleanup());
 
