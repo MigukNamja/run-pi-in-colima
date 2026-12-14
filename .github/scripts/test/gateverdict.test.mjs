@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
-import { verdict, zanityVerdict } from "../gateverdict.mjs";
+import { verdict, zanityVerdict, zanityProdVerdict } from "../gateverdict.mjs";
 
 const CLI = resolve(import.meta.dirname, "../gateverdict.mjs");
 const finding = (i, classification) => ({ path: `f${i}.mjs`, line: i, severity: "warning", rule: "r", message: "m", fix: "x", classification });
@@ -27,10 +27,35 @@ test("a skip or infra error without a reason is refused and an unknown status is
   assert.equal(verdict({ gate: "g", status: "skip", reason: "no server" }).status, "skip");
 });
 
+test("the zero-tolerance layer refuses an error and nothing else, and takes the envelope only", () => {
+  const errors = [
+    { path: "a.mjs", line: 3, severity: "error", rule: "assertion-density", message: "m", fix: "x" },
+    { path: "b.mjs", line: 7, severity: "warning", rule: "recursion", message: "m", fix: "x" },
+  ];
+  const fail = zanityProdVerdict({ schema_version: 1, findings: errors }, 1);
+  assert.equal(fail.status, "fail");
+  assert.equal(fail.failureClass, "code");
+  assert.deepEqual(fail.items.map((i) => i.rule), ["assertion-density"], "a warning is not this layer's to refuse");
+  assert.equal(zanityProdVerdict({ findings: [] }, 1).status, "infra-error", "a run that failed and reported no error is a disagreement between the tool and its report, never a pass");
+  assert.equal(zanityProdVerdict({ findings: [] }, 0).status, "pass", "a clean report from a run that did not fail is a pass");
+  assert.equal(zanityProdVerdict([], 1).status, "infra-error", "only the cli wraps the bare list zanity prints without a baseline");
+  assert.equal(zanityVerdict({ findings: [finding(1, "existing")] }).status, "pass", "the baseline layer reads no new finding as a pass");
+  assert.equal(zanityProdVerdict({ schema_version: 1 }, 1).status, "infra-error");
+});
+
 test("the cli prints one verdict line from stdin and exits 1 on a new finding", () => {
   const input = JSON.stringify({ findings: [finding(1, "existing"), finding(2, "new")] });
   const r = spawnSync("node", [CLI, "zanity"], { input, encoding: "utf8" });
   assert.equal(r.status, 1);
   const v = JSON.parse(r.stdout.replace(/^gate-verdict: /, ""));
   assert.equal(v.items.length, 1);
+});
+
+test("the cli reads zanity-prod from stdin, wraps the bare list zanity prints without a baseline, and names the error it refused", () => {
+  const input = JSON.stringify([{ path: "a.mjs", line: 3, severity: "error", rule: "assertion-density", message: "m", fix: "x" }]);
+  const r = spawnSync("node", [CLI, "zanity-prod", "1"], { input, encoding: "utf8" });
+  assert.equal(r.status, 1);
+  const v = JSON.parse(r.stdout.replace(/^gate-verdict: /, ""));
+  assert.equal(v.reason, "1 --production error(s), which no baseline entry covers");
+  assert.deepEqual(v.items.map((i) => i.path), ["a.mjs"]);
 });

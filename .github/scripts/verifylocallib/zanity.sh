@@ -40,14 +40,33 @@ zanity_index_snapshot() {
   printf '%s\n' "$dest"
 }
 
+zanity_verdict() {
+  local z="$1" dir="$2" mode="$3" rc="$4"
+  shift 4
+  ( cd "$dir" && "$z" check "$@" --json 2>/dev/null ) |
+    node .github/scripts/gateverdict.mjs "$mode" "$rc" | sed 's/^/   /'
+}
+
+zanity_check() {
+  local z="$1" dir="$2" mode="$3" rc=0
+  shift 3
+  ( cd "$dir" && "$z" check "$@" ) || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    [ "$rc" -eq 1 ] || printf '   zanity exited %s, which is a failure and never a pass\n' "$rc"
+    if [ "$mode" = zanity-prod ]; then
+      printf '   zero tolerance: a --production error refuses whatever .zanity-baseline.json holds\n'
+    fi
+    command -v node >/dev/null 2>&1 && zanity_verdict "$z" "$dir" "$mode" "$rc" "$@"
+  fi
+  return $rc
+}
+
 zanity_run() {
   local z="$1" snap="${2:-}" dir rc=0
   dir="${snap:-.}"
-  ( cd "$dir" && "$z" check . --baseline .zanity-baseline.json --new-only --fail-on warning ) || rc=$?
-  if [ "$rc" -ne 0 ]; then
-    [ "$rc" -eq 1 ] || printf '   zanity exited %s, which is a failure and never a pass\n' "$rc"
-    ( cd "$dir" && "$z" check . --baseline .zanity-baseline.json --json 2>/dev/null ) |
-      node .github/scripts/gateverdict.mjs zanity | sed 's/^/   /'
+  zanity_check "$z" "$dir" zanity-prod . --production --fail-on error || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    zanity_check "$z" "$dir" zanity . --baseline .zanity-baseline.json --new-only --fail-on warning || rc=$?
   fi
   [ -z "$snap" ] || rm -rf "$snap"
   return $rc

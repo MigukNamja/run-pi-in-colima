@@ -127,9 +127,9 @@ if [ ! -f "$VERIFY_SH" ]; then
 fi
 ZANITY_OUT="$( cd "$ROOT_DIR" && bash "$VERIFY_SH" --only zanity --staged --strict 2>&1 )" || {
   printf '%s\n' "$ZANITY_OUT" | tail -n 40 >&2
-  echo "zanity-gate: agentic commit blocked — the tree this commit stages adds a new zanity finding." >&2
-  echo "  Fix the finding in the change. Recording its id in .zanity-baseline.json is refused too:" >&2
-  echo "  the baseline may only shrink. Rerun: npm run verify -- --only zanity --staged." >&2
+  echo "zanity-gate: agentic commit blocked — the tree this commit stages carries a zanity finding this gate refuses." >&2
+  echo "  A --production error refuses whatever .zanity-baseline.json holds: the baseline may only shrink," >&2
+  echo "  and no entry in it ever covers an error. Fix the finding in the change. Rerun: npm run verify -- --only zanity --staged." >&2
   exit 1
 }
 

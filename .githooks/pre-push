@@ -3,7 +3,8 @@
 #
 # The checks run here — for every committer, agent or human,
 # over exactly the commits being pushed: the comment gate, the
-# gitleaks scan, the assertion floor, the ccn census, the file-length ceiling, the zanity new-finding gate,
+# gitleaks scan, the assertion floor, the ccn census, the file-length ceiling, the zanity
+# zero-tolerance and new-finding gate,
 # the complexity baseline and the change-scoped suite. The executor is
 # .github/scripts/verify-local.sh --strict, --strict turns
 # "no tool here" into a failed step, because with
