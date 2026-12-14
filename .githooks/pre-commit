@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Gitleaks gate for agent-made commits.
+# The zanity zero-tolerance gate for every committer, and the gitleaks gate for agent-made commits.
 #
 # Every Pi session shell exports PI_CODING_AGENT=true (documented in pi's
 # environment-variables.md; set by setupCli for every invocation mode,
 # including -p print mode). Commits made from such shells MUST pass a
-# gitleaks scan of the staged content before they are created. Commits made
-# from a plain terminal (no PI env) are exempt — the human's manual flow is
-# untouched.
+# gitleaks scan of the staged content before they are created. A commit made
+# from a plain terminal (no PI env) skips everything under the marker check;
+# the zanity pass above it runs for every committer, on every branch.
 #
 # Fail-closed: if gitleaks itself is missing, agent commits are blocked until
 # it is installed. The scan auto-loads .gitleaks.toml from the repo root
@@ -18,6 +18,21 @@
 # early-feedback + bypass-catching layer, not a substitute for this hook.
 
 set -u
+
+ROOT_DIR="$(git rev-parse --show-toplevel)"
+VERIFY_SH="$ROOT_DIR/.github/scripts/verify-local.sh"
+if [ ! -f "$VERIFY_SH" ]; then
+  echo "zanity-gate: commit blocked — .github/scripts/verify-local.sh is missing." >&2
+  echo "  The zero-tolerance zanity pass cannot decide without it; do not bypass this gate." >&2
+  exit 1
+fi
+ZANITY_OUT="$( cd "$ROOT_DIR" && bash "$VERIFY_SH" --only zanity --staged --strict 2>&1 )" || {
+  printf '%s\n' "$ZANITY_OUT" | tail -n 40 >&2
+  echo "zanity-gate: commit blocked — the tree this commit stages carries a zanity finding this gate refuses." >&2
+  echo "  A --production error refuses whatever .zanity-baseline.json holds: the baseline may only shrink," >&2
+  echo "  and no entry in it ever covers an error. Fix the finding in the change. Rerun: npm run verify -- --only zanity --staged." >&2
+  exit 1
+}
 
 if [ "${PI_CODING_AGENT+x}" != x ]; then
   exit 0 # manual commit — marker absent. Presence-based, not truthiness:
@@ -98,7 +113,6 @@ if ! "$NO_NODE" "$HO_SCRIPT" check --staged; then
   exit 1
 fi
 
-ROOT_DIR="$(git rev-parse --show-toplevel)"
 STRUCT_OUT=""
 if [ -f "$ROOT_DIR/.complexity-echelons.json" ]; then
   (cd "$ROOT_DIR" && python3 scanners/src/graphscan.py --register >/dev/null 2>&1) || true
@@ -118,20 +132,6 @@ if [ -f "$ROOT_DIR/.complexity-echelons.json" ] && ! STRUCT_OUT="$(cd "$ROOT_DIR
   echo "structure-gate: agentic commit blocked — the echelon gate refuses this tree (rerun: npm run complexity)." >&2
   exit 1
 fi
-
-VERIFY_SH="$ROOT_DIR/.github/scripts/verify-local.sh"
-if [ ! -f "$VERIFY_SH" ]; then
-  echo "zanity-gate: agentic commit blocked — .github/scripts/verify-local.sh is missing." >&2
-  echo "  The new-finding gate cannot decide without it; do not bypass this gate." >&2
-  exit 1
-fi
-ZANITY_OUT="$( cd "$ROOT_DIR" && bash "$VERIFY_SH" --only zanity --staged --strict 2>&1 )" || {
-  printf '%s\n' "$ZANITY_OUT" | tail -n 40 >&2
-  echo "zanity-gate: agentic commit blocked — the tree this commit stages carries a zanity finding this gate refuses." >&2
-  echo "  A --production error refuses whatever .zanity-baseline.json holds: the baseline may only shrink," >&2
-  echo "  and no entry in it ever covers an error. Fix the finding in the change. Rerun: npm run verify -- --only zanity --staged." >&2
-  exit 1
-}
 
 echo "gitleaks-gate: scanning staged changes (agentic commit)..." >&2
 exec "$GITLEAKS_BIN" git --pre-commit --staged --redact

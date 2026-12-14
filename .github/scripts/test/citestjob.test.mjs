@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { runCommitHook } from "./gatefixturecarry.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const VERDICT = join(ROOT, ".github", "scripts", "suite-log-verdict.sh");
@@ -258,10 +259,7 @@ test("the printed install hint is arch-aware: the pinned pair follows uname -m (
       const path = `${stubBin}:/usr/bin:/bin`;
       const probe = spawnSync("sh", ["-c", "command -v gitleaks"], { env: { PATH: path, HOME: home } });
       assert.notEqual(probe.status, 0, `test env broken: gitleaks resolves under the stub PATH (${path})`);
-      const r = spawnSync("bash", [HOOK], {
-        env: { PATH: path, HOME: home, PI_CODING_AGENT: "1" },
-        encoding: "utf8",
-      });
+      const r = runCommitHook(HOOK, dir, stubBin, { PATH: path, HOME: home, PI_CODING_AGENT: "1" });
       return { status: r.status, stderr: r.stderr };
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -297,10 +295,7 @@ test("a present-but-unusable gitleaks binary gets the same checksum-verified ins
     writeFileSync(join(stubBin, "gitleaks"), "this is not a binary\n", { mode: 0o755 });
     const home = join(dir, "home");
     mkdirSync(home);
-    const r = spawnSync("bash", [HOOK], {
-      env: { PATH: `${stubBin}:/usr/bin:/bin`, HOME: home, PI_CODING_AGENT: "1" },
-      encoding: "utf8",
-    });
+    const r = runCommitHook(HOOK, dir, stubBin, { PATH: `${stubBin}:/usr/bin:/bin`, HOME: home, PI_CODING_AGENT: "1" });
     assert.equal(r.status, 1, "a broken gitleaks must still block (fail-closed)");
     assert.match(r.stderr, /gitleaks is not installed or not usable/, "the broken binary must surface as unusable");
     assert.match(r.stderr, /checksum-verified/, "the install instruction must print, as for a missing binary");

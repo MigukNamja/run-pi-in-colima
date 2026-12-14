@@ -95,18 +95,30 @@ test("hook e2e: clean staged lines pass through to the gitleaks exec", () => {
   });
 });
 
-test("hook e2e: no PI_CODING_AGENT marker exits before any gate runs", () => {
+test("hook e2e: no PI_CODING_AGENT marker runs the zanity pass, then exits before every other gate", () => {
   withHookSandbox((dir, g, stub) => {
     writeFileSync(join(dir, "app.sh"), "#!/bin/sh\necho base\necho x # trailing\n");
     g("add", "app.sh");
     const r = runHook(dir, stub, {}); /** marker absent — manual commit */
-    assert.equal(r.status, 0, `manual commit must be exempt, got:\n${r.stdout}${r.stderr}`);
-    assert.ok(!existsSync(join(dir, ".gitleaks-stub-ran")), "no gate work may run for an exempt commit");
+    assert.equal(r.status, 0, `a manual commit clears the zanity pass and skips the rest, got:\n${r.stdout}${r.stderr}`);
+    assert.ok(!existsSync(join(dir, ".gitleaks-stub-ran")), "no gate below the zanity pass may run for a manual commit");
+  });
+});
+
+test("hook e2e: a manual commit staging a zanity finding is blocked too", () => {
+  withHookSandbox((dir, g, stub) => {
+    writeFileSync(join(dir, "app.sh"), "#!/bin/sh\necho base\necho x # trailing\n");
+    g("add", "app.sh");
+    writeFileSync(join(stub, "zanity"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    const r = runHook(dir, stub, {});
+    assert.equal(r.status, 1, `a manual commit staging a refused finding must block, got:\n${r.stdout}${r.stderr}`);
+    assert.match(r.stderr, /zanity-gate: commit blocked/);
+    assert.ok(!existsSync(join(dir, ".gitleaks-stub-ran")), "the block must land before the gitleaks exec");
   });
 });
 
 test("hook e2e: gitleaks-missing blocks before the comment gate ever runs (ordering pin)", () => {
-  withHookSandbox((dir, g) => {
+  withHookSandbox((dir, g, stub) => {
     writeFileSync(join(dir, "app.sh"), "#!/bin/sh\necho base\necho x # trailing\n");
     g("add", "app.sh");
     const fixtureNode = join(dir, ".node-bin");
@@ -115,10 +127,13 @@ test("hook e2e: gitleaks-missing blocks before the comment gate ever runs (order
     const stubUname = join(dir, ".arch-bin");
     mkdirSync(stubUname, { recursive: true });
     writeFileSync(join(stubUname, "uname"), "#!/bin/sh\necho x86_64\n", { mode: 0o755 });
+    const zanityOnly = join(dir, ".zanity-bin");
+    mkdirSync(zanityOnly, { recursive: true });
+    copyFileSync(join(stub, "zanity"), join(zanityOnly, "zanity"));
     const r = spawnSync("bash", [join(ROOT, ".githooks", "pre-commit")], {
       cwd: dir,
       encoding: "utf8",
-      env: { PATH: `${stubUname}:${fixtureNode}:/usr/bin:/bin`, HOME: join(dir, "no-gitleaks-home"), PI_CODING_AGENT: "1" },
+      env: { PATH: `${stubUname}:${fixtureNode}:${zanityOnly}:/usr/bin:/bin`, HOME: join(dir, "no-gitleaks-home"), PI_CODING_AGENT: "1" },
     });
     assert.equal(r.status, 1, `expected gitleaks-missing block, got:\n${r.stdout}${r.stderr}`);
     assert.match(r.stderr, /gitleaks is not installed/, "the gitleaks missing-binary branch must fire first");
