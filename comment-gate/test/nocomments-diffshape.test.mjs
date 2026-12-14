@@ -69,14 +69,14 @@ const HOSTILE = [
 
 function seededRepo(dir, g) {
   writeFileSync(join(dir, "seed.txt"), "seed\n");
-  g("add", "seed.txt");
-  g("commit", "-q", "-m", "base");
+  g(["add", "seed.txt"]);
+  g(["commit", "-q", "-m", "base"]);
 }
 
 function stagedSpacePath(dir, g) {
   seededRepo(dir, g);
   writeFileSync(join(dir, "has space.mjs"), `export const a=1;\n${BANNED}\n`);
-  g("add", "has space.mjs");
+  g(["add", "has space.mjs"]);
 }
 
 test("a staged path with a space is checked, not skipped", () => {
@@ -92,7 +92,7 @@ test("every hostile diff-config key still yields the finding", () => {
   for (const [key, value] of HOSTILE) {
     withTempRepo((dir, g) => {
       stagedSpacePath(dir, g);
-      g("config", key, value);
+      g(["config", key, value]);
       const r = checkIn(dir, ["--staged"]);
       assert.equal(r.status, 1, `with ${key}=${value} the gate exited ${r.status} over a staged "has space.mjs" carrying a banned comment on line 2: ${JSON.stringify(r.stdout)}${r.stderr}`);
       assert.match(r.stdout, /^has space\.mjs:2: /, `with ${key}=${value} the finding lost its path or its line: ${JSON.stringify(r.stdout)}`);
@@ -105,8 +105,8 @@ test("diff.relative cannot make the entry paths relative to a subdirectory", () 
     seededRepo(dir, g);
     mkdirSync(join(dir, "sub"), { recursive: true });
     writeFileSync(join(dir, "sub", "has space.mjs"), `export const a=1;\n${BANNED}\n`);
-    g("add", "sub");
-    g("config", "diff.relative", "true");
+    g(["add", "sub"]);
+    g(["config", "diff.relative", "true"]);
     const r = checkIn(dir, ["--staged"], "sub");
     assert.equal(r.status, 1, `with diff.relative=true and the check run from a subdirectory the gate exited ${r.status}: ${JSON.stringify(r.stdout)}${r.stderr}`);
     assert.match(r.stdout, /^sub\/has space\.mjs:2: /, `the cwd-relative path never met the repo-root index path, so the entry could not be read: ${JSON.stringify(r.stdout)}${r.stderr}`);
@@ -127,10 +127,10 @@ test("a textconv driver cannot empty the diff the gate reads", () => {
   withTempRepo((dir, g) => {
     stagedSpacePath(dir, g);
     writeFileSync(join(dir, "up.sh"), "#!/bin/sh\ncat \"$1\"\n");
-    g("add", "up.sh");
+    g(["add", "up.sh"]);
     writeFileSync(join(dir, ".gitattributes"), "*.mjs diff=up\n");
-    g("add", ".gitattributes");
-    g("config", "diff.up.textconv", "./up.sh");
+    g(["add", ".gitattributes"]);
+    g(["config", "diff.up.textconv", "./up.sh"]);
     const r = checkIn(dir, ["--staged"]);
     assert.equal(r.status, 1, `a configured textconv driver emptied the -U0 diff and the gate exited ${r.status} over a staged file it was asked to check: ${JSON.stringify(r.stdout)}${r.stderr}`);
   });
@@ -139,18 +139,18 @@ test("a textconv driver cannot empty the diff the gate reads", () => {
 test("an inter-hunk-context setting cannot widen the added range", () => {
   withTempRepo((dir, g) => {
     writeFileSync(join(dir, "seed.txt"), "seed\n");
-    g("add", "seed.txt");
-    g("commit", "-q", "-m", "base");
+    g(["add", "seed.txt"]);
+    g(["commit", "-q", "-m", "base"]);
     const lines = Array.from({ length: 40 }, (_, i) => `export const v${i}=${i};`);
     lines[4] = BANNED;
     writeFileSync(join(dir, "big.mjs"), `${lines.join("\n")}\n`);
-    g("add", "big.mjs");
-    g("commit", "-q", "-m", "add");
+    g(["add", "big.mjs"]);
+    g(["commit", "-q", "-m", "add"]);
     lines[2] = "export const edited = 2;";
     lines[6] = "export const edited = 6;";
     writeFileSync(join(dir, "big.mjs"), `${lines.join("\n")}\n`);
-    g("add", "big.mjs");
-    g("config", "diff.interHunkContext", "3");
+    g(["add", "big.mjs"]);
+    g(["config", "diff.interHunkContext", "3"]);
     const r = checkIn(dir, ["--staged"]);
     assert.equal(r.status, 0, `with diff.interHunkContext=3 the gate merged two -U0 hunks into one range that counted the untouched banned line 5 as added, and exited ${r.status}: ${JSON.stringify(r.stdout)}`);
   });
