@@ -178,15 +178,15 @@ test("#590 the tmpdir-copy→origin mapping is pinned: v8tolcov attributes delet
   for (const f of [inspect, ladder]) {
     assert.ok(existsSync(f), `${f} must exist — renaming it detaches the tmpdir-copy mapping and this pin fails loudly instead of the module silently returning to unmeasured`);
   }
-  const offsetAfterLine = (file, lineNo) => {
-    const lines = readFileSync(file, "utf8").split("\n");
-    let off = 0;
-    for (let i = 0; i < lineNo; i++) off += lines[i].length + 1;
-    return off;
-  };
   const v8dir = nonRepoDir("v8copypin-");
   const outdir = nonRepoDir("v8copypin-out-");
   try {
+    const offsetAfterLine = (file, lineNo) => {
+      const lines = readFileSync(file, "utf8").split("\n");
+      let off = 0;
+      for (let i = 0; i < lineNo; i++) off += lines[i].length + 1;
+      return off;
+    };
     const fn = (url, ranges) => ({ url, functions: [{ functionName: "", ranges, isBlockCoverage: true }] });
     const stillHere = join(v8dir, "renamed-copy.mjs");
     writeFileSync(stillHere, readFileSync(inspect));

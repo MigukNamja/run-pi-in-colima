@@ -152,9 +152,10 @@ const rendered = (node) => flat(node).join("\n");
 
 test("format: token scales, usage parts, and one call line per known tool", { skip: stripSkip }, async () => {
   const { format, formatToolCall } = await modules();
-  const savedHome = process.env.HOME;
-  process.env.HOME = home;
+  let savedHome;
   try {
+    savedHome = process.env.HOME;
+    process.env.HOME = home;
     assert.equal(format.formatTokens(999), "999");
     assert.equal(format.formatTokens(1000), "1.0k");
     assert.equal(format.formatTokens(9999), "10.0k");
@@ -399,15 +400,7 @@ test("registration: the extension still registers exactly one subagent tool with
     tool.description,
     `Delegate tasks to specialized subagents with isolated context. Modes: single (agent + task), parallel (tasks array), chain (sequential with {previous} placeholder). Default agent scope is "user" (from ${join(home, "agents")}). To enable project-local agents in .pi/agents, set agentScope: "both" (or "project").`,
   );
-  assert.deepEqual(Object.keys(tool.parameters.properties), [
-    "agent",
-    "task",
-    "tasks",
-    "chain",
-    "agentScope",
-    "confirmProjectAgents",
-    "cwd",
-  ]);
+  assert.deepEqual(Object.keys(tool.parameters.properties), ["agent", "task", "tasks", "chain", "agentScope", "confirmProjectAgents", "cwd"]);
   assert.equal(tool.parameters.properties.tasks.items.properties.agent.description, "Name of the agent to invoke");
   assert.equal(tool.parameters.properties.chain.items.properties.task.description, "Task with optional {previous} placeholder for prior output");
   assert.equal(tool.parameters.properties.confirmProjectAgents.description, "Prompt before running project-local agents. Default: true.");

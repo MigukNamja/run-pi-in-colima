@@ -103,9 +103,10 @@ function quiet(fn) {
 
 test("no forwards: names forwards.env, exits 1, starts nothing", { skip }, async () => {
   globalThis.__t.forwards = {};
-  const realExit = process.exit;
-  process.exit = (code) => { throw new Error(`exit:${code}`); };
+  let realExit;
   try {
+    realExit = process.exit;
+    process.exit = (code) => { throw new Error(`exit:${code}`); };
     await quiet(async (lines) => {
       await assert.rejects(run(), /exit:1/);
       assert.match(lines.join("\n"), /forwards\.env/);

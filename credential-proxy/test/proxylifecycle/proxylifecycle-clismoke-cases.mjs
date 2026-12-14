@@ -9,14 +9,16 @@ export function smokeFixture() {
   const banner2xx = "at least one listener did not answer 2xx on /v1/models — do NOT proceed to the TUI";
   const probe = (provider, port, over = {}) => ({ provider, port, url: url(port), code: 200, output: "HTTP/1.1 200 OK\n\n{\"data\":[]}", ok: true, ...over });
   const runSmoke = async (result, rest = []) => {
-    const seen = [];
-    const chunks = [];
-    const orig = process.stdout.write;
-    process.stdout.write = (chunk) => {
-      chunks.push(String(chunk));
-      return true;
-    };
+    let orig;
     try {
+      orig = process.stdout.write;
+      const seen = [];
+      const chunks = [];
+      const capture = (chunk) => {
+        chunks.push(String(chunk));
+        return true;
+      };
+      process.stdout.write = capture;
       const rc = await cliSmoke(rest, (name) => (name === "store-dir" ? "/fake/store" : undefined), (...args) => {
         seen.push(args);
         return Promise.resolve(result);

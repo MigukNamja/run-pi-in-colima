@@ -165,8 +165,8 @@ const pollWhile = (cond, tries, step = 0.02) => `i=0; while [ "$i" -lt ${tries} 
 test("an orphan with no environment and no live parent is attributed to the one test alive when it started", () => {
   const base = mkdtempSync(join(tmpdir(), "supervisor-sole-"));
   const stamp = join(base, "orphan.pid");
-  const env = { ...process.env, SUITE_ORPHAN_BASELINE: "", SUITE_TEST_FILE: "/clone/guards/sole.test.mjs" };
   try {
+    const env = { ...process.env, SUITE_ORPHAN_BASELINE: "", SUITE_TEST_FILE: "/clone/guards/sole.test.mjs" };
     const alive = `kill -0 "$(cat "${stamp}")" 2>/dev/null`;
     const pidWritten = pollWhile(`[ ! -s "${stamp}" ]`, 250);
     const sweepHold = pollWhile(alive, 10, 0.05);

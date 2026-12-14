@@ -200,8 +200,8 @@ test("the commit-time layer is wired: the pre-commit hook invokes the checker ma
 
 test("the hook refuses an agent commit touching a human-only path, passes a clean one, and exempts a manual commit", () => {
   const dir = mkdtempSync(join(tmpdir(), "humanonlyhook-"));
-  const git = (args) => sh(dir, ["git", ...args]);
   try {
+    const git = (args) => sh(dir, ["git", ...args]);
     git(["init", "-q", "-b", "main"]);
     git(["config", "user.email", "t@t"]);
     git(["config", "user.name", "t"]);
