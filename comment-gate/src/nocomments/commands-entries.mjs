@@ -1,9 +1,11 @@
 /**
  * commands-entries.mjs — check mode's input entry builders: the selection
  * modes read different sources (--staged reads the index, --base diffs
- * against a merge base, whole-file reads the worktree) but reduce to the
- * same {path, content, ranges} entries, and fix mode reuses the worktree
- * reader for its targets.
+ * against a merge base and reads the committed tree, whole-file reads the
+ * worktree) but reduce to the same {path, content, ranges} entries, and fix
+ * mode reuses the worktree reader for its targets. A mode's ranges and its
+ * content come from one source: --base's from HEAD alone, so an uncommitted
+ * edit can neither hide a committed comment nor shift its line (#2065).
  */
 
 import assert from "node:assert/strict";
@@ -11,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { resolveLang, looksBinary } from "./lang.mjs";
 import { git, nameStatusPaths } from "./git.mjs";
-import { addedRangesFromDiff, stagedContents } from "./git-diff.mjs";
+import { addedRangesFromDiff, revContents, stagedContents } from "./git-diff.mjs";
 import { trackedInScope } from "./findings.mjs";
 
 export function stagedEntries(root) {
@@ -53,19 +55,23 @@ function stagedEntry(dst, content, ranges) {
   return { path: dst, content, ranges };
 }
 
-export function baseEntries(base, root) {
+export function baseEntries(base) {
   assert(typeof base === "string" && base !== "", `the base diff was taken against ${JSON.stringify(base)} — check --base hands it the user's ref`);
   const mb = git(["merge-base", base, "HEAD"]);
   if (mb.status !== 0) return { error: `cannot resolve merge-base with ${base}: ${mb.stderr.trim()}` };
   const mergeBase = mb.stdout.toString().trim();
   assert(mergeBase !== "", `git merge-base with ${base} answered no sha — every range and status below diffs against it`);
-  const statuses = nameStatusPaths(["diff", "--name-status", "-z", mergeBase, "HEAD"]);
-  const ranges = addedRangesFromDiff(["diff", "-U0", mergeBase, "HEAD"]);
+  const head = git(["rev-parse", "--verify", "HEAD"]);
+  const tip = head.stdout.toString("utf8").trim();
+  assert(head.status === 0 && tip !== "", `git rev-parse --verify HEAD failed (${head.stderr.trim()}) — the -U0 ranges and the content below read one tree, and a tip that will not resolve names none`);
+  const statuses = nameStatusPaths(["diff", "--name-status", "-z", mergeBase, tip]);
+  const ranges = addedRangesFromDiff(["diff", "-U0", mergeBase, tip]);
   rangesMeetNames(statuses, ranges, "base");
-  const contents = worktreeContents(root, statuses.map(({ dst }) => dst));
+  const inScope = statuses.filter(({ dst }) => resolveLang(dst) !== null);
+  const contents = revContents(tip, inScope.map(({ dst }) => dst));
   const entries = [];
-  for (const { dst } of statuses) {
-    const entry = worktreeEntry(dst, contents.get(dst), ranges.get(dst) || []);
+  for (const { dst } of inScope) {
+    const entry = contentEntry(dst, contents.get(dst), ranges.get(dst) || []);
     if (entry) entries.push(entry);
   }
   return { entries };
@@ -86,9 +92,9 @@ export function worktreeContents(root, paths) {
   return contents;
 }
 
-function worktreeEntry(p, content, ranges) {
-  assert(typeof p === "string" && p !== "", `the worktree entry was named ${JSON.stringify(p)} — the selection lists the paths it reads`);
-  assert(ranges === null || Array.isArray(ranges), `the worktree entry carries ${typeof ranges}, not added ranges — callers hand it the diff's ranges, or null for a whole-file read`);
+function contentEntry(p, content, ranges) {
+  assert(typeof p === "string" && p !== "", `the entry was named ${JSON.stringify(p)} — the selection lists the paths it reads`);
+  assert(ranges === null || Array.isArray(ranges), `the entry carries ${typeof ranges}, not added ranges — callers hand it the diff's ranges, or null for a whole-file read`);
   if (!resolveLang(p)) return null;
   if (content === null) return null;
   if (looksBinary(Buffer.from(content, "utf8"))) return null;
@@ -102,7 +108,7 @@ export function fileEntries(opts, root) {
   const contents = worktreeContents(root, paths);
   const entries = [];
   for (const p of paths) {
-    const entry = worktreeEntry(p, contents.get(p), null);
+    const entry = contentEntry(p, contents.get(p), null);
     if (entry) entries.push(entry);
   }
   return entries;
