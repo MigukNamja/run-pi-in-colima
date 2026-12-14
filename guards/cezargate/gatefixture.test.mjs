@@ -8,9 +8,17 @@ import { cleanEnv as envHalf } from "../cezarenv.mjs";
 const LIBDIR = "vito/cezar/lib";
 
 function treeUnder(root, dir = root) {
-  return readdirSync(dir, { withFileTypes: true })
-    .flatMap((e) => (e.isDirectory() ? treeUnder(root, join(dir, e.name)) : [relative(root, join(dir, e.name))]))
-    .sort();
+  const pending = [dir];
+  const files = [];
+  while (pending.length > 0) {
+    const current = pending.pop();
+    for (const e of readdirSync(current, { withFileTypes: true })) {
+      const full = join(current, e.name);
+      if (e.isDirectory()) pending.push(full);
+      else files.push(relative(root, full));
+    }
+  }
+  return files.sort();
 }
 
 test("the default fixture lays down the gate script and the six gate libs, in the layout the suites build by hand", () => {

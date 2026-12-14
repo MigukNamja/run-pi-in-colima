@@ -128,7 +128,7 @@ def function_rebaseline(baseline_path, args, root):
     print(f"baseline written: {baseline_path} (total={total} functions over {args.lines} lines)")
     for entry in length_over[:10]:
         print(f"  {entry['path']}:{entry['line']} {entry['name']} lines={entry['lines']}")
-    if len(length_over) > 10:
-        print(f"  (+{len(length_over) - 10} more)")
+    if total > 10:
+        print(f"  (+{total - 10} more)")
     print(f"files={len(files)} functions={len(functions)} length-over={total} recorded={total}")
     return 0

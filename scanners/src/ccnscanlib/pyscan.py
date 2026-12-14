@@ -52,15 +52,16 @@ def python_string(path, text, chars, start, quote):
     assert 0 <= start < len(text), f"python_string opens a string at {start} of the {len(text)} characters of {path}, and an opening past the end reports an unterminated string on source that is complete"
     n = len(text)
     delim = quote * 3 if text.startswith(quote * 3, start) else quote
-    index = start + len(delim)
+    delim_len = len(delim)
+    index = start + delim_len
     while index < n:
         if text.startswith(delim, index):
-            index += len(delim)
+            index += delim_len
             break
         if text[index] == "\\":
             index += 2
             continue
-        if text[index] == "\n" and len(delim) == 1:
+        if text[index] == "\n" and delim_len == 1:
             die(f"{path}: a single-quoted string runs past the end of its line")
         index += 1
     else:
