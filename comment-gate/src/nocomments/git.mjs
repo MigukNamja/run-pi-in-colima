@@ -23,6 +23,30 @@ export function git(args, { input } = {}) {
   return { status: r.status, stdout: r.stdout, stderr: (r.stderr || "").toString() };
 }
 
+/**
+ * The argv shape every gate diff is forced into (#2062). A diff whose shape
+ * the caller does not control is a diff the gate cannot read, and an
+ * unreadable diff used to answer "clean" — so the shape is pinned rather
+ * than inherited. The -c pins must precede the subcommand and the shape
+ * flags follow it; putting either after a `--` turns it into a pathspec and
+ * empties the diff silently. What each defeats: diff.relative (no flag
+ * reverses it, and it makes both sides' paths cwd-relative instead of
+ * repo-root-relative, so the -U0 header and the -z record stop meeting on
+ * one key), core.quotePath (the same, for a quoted name), colour and the
+ * prefix pair (which rewrite the `+++ b/` the header parser reads), and the
+ * textconv and inter-hunk-context pair — the first proven to empty a -U0
+ * diff entirely, the second to merge -U0 hunks into a range that counts
+ * unchanged lines as added.
+ */
+export const DIFF_CONFIG_PINS = ["-c", "core.quotePath=false", "-c", "diff.relative=false"];
+export const DIFF_SHAPE_PINS = ["--no-color", "--no-ext-diff", "--no-textconv", "--inter-hunk-context=0", "--src-prefix=a/", "--dst-prefix=b/"];
+
+export function pinnedDiffArgs(diffArgs) {
+  assert(Array.isArray(diffArgs) && diffArgs.length > 0, `the diff shape was pinned onto ${JSON.stringify(diffArgs)}, not an argv list — every caller assembles a git argv list`);
+  assert(diffArgs[0] === "diff", `the diff shape was pinned onto a ${JSON.stringify(diffArgs[0])} subcommand; the -c pins configure only the subcommand they precede, so a non-diff argv takes neither pin`);
+  return [...DIFF_CONFIG_PINS, ...diffArgs, ...DIFF_SHAPE_PINS];
+}
+
 export function repoRoot() {
   const r = git(["rev-parse", "--show-toplevel"]);
   if (r.status !== 0) throw new Error(`not a git repository: ${r.stderr.trim()}`);
@@ -35,12 +59,12 @@ export function repoRoot() {
 export function nameStatusPaths(diffArgs) {
   assert(Array.isArray(diffArgs) && diffArgs.length > 0, `the name-status diff was run as ${JSON.stringify(diffArgs)} — a diff call carries at least a subcommand`);
   assert(diffArgs.includes("--name-status") && diffArgs.includes("-z"), `the name-status diff was run as ${JSON.stringify(diffArgs)}, without the -z name-status flags — parseNameStatus splits NUL-separated records, and any other diff answers something else`);
-  const r = git(diffArgs);
+  const r = git(pinnedDiffArgs(diffArgs));
   if (r.status !== 0) throw new Error(`git diff failed: ${r.stderr.trim()}`);
   return parseNameStatus(r.stdout.toString("utf8"));
 }
 
-function parseNameStatus(out) {
+export function parseNameStatus(out) {
   assert(typeof out === "string", `the name-status records were split from ${typeof out}, not text — the -z diff arrives as bytes the caller decoded`);
   assert(out === "" || out.endsWith("\0"), `a -z name-status is NUL-separated, so splitting on NUL costs no record; this one ends ${JSON.stringify(out.slice(-1))}`);
   const records = out.split("\0").filter((s) => s !== "");
