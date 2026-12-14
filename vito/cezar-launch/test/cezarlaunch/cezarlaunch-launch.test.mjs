@@ -227,8 +227,9 @@ test("a signal while attached removes only the publish network, never the run ne
 const captureStderr = async (fn) => {
   const lines = [];
   const real = process.stderr.write.bind(process.stderr);
+  const restore = () => { process.stderr.write = real; };
   process.stderr.write = (chunk) => { lines.push(String(chunk)); return true; };
-  try { return await fn(lines); } finally { process.stderr.write = real; }
+  return Promise.resolve().then(() => fn(lines)).finally(restore);
 };
 
 test("a signal handler asks docker to remove and returns without waiting out the teardown budget", async () => {

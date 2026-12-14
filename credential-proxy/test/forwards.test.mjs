@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { loadForwards, planEnv } from "../src/forwards.mjs";
 import { parseEnvText } from "../src/proxylifecycle/proxylifecycle.mjs";
 import { FORWARDABLE_NAMES, RETIRED_NAMES } from "../src/forwards.mjs";
-import { captureStderr, disposeStore, storeFixture } from "./forwards-fixture.mjs";
+import { disposeStore, storeFixture } from "./forwards-fixture.mjs";
+import { captureStderr } from "./stderrcapture-fixture.mjs";
 
 test("the .sandcastle twin stays byte-identical to the source module", () => {
   const twin = readFileSync(new URL("../../.sandcastle/forwards.mjs", import.meta.url));
