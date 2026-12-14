@@ -172,34 +172,39 @@ test("#476 every JS entry's owner test exists and references the module (or its 
   }
 });
 
-test("#590 the tmpdir-copy→origin mapping is pinned: v8tolcov attributes deleted herdrbroker/herdrladder-mod copies to their herdr/src originals and merges duplicate copies by union of executed lines", () => {
-  const inspect = join(ROOT, "herdr", "src", "herdr-broker/herdr-broker-inspect.mjs");
-  const ladder = join(ROOT, "herdr", "src", "herdr/herdr-ladder.mjs");
-  for (const f of [inspect, ladder]) {
-    assert.ok(existsSync(f), `${f} must exist — renaming it detaches the tmpdir-copy mapping and this pin fails loudly instead of the module silently returning to unmeasured`);
-  }
+function copyPinCapture(inspect, ladder, stillHere) {
   const offsetAfterLine = (file, lineNo) => {
     const lines = readFileSync(file, "utf8").split("\n");
     let off = 0;
     for (let i = 0; i < lineNo; i++) off += lines[i].length + 1;
     return off;
   };
+  const fn = (url, ranges) => ({ url, functions: [{ functionName: "", ranges, isBlockCoverage: true }] });
+  const inspectText = readFileSync(inspect, "utf8");
+  const capture = {
+    result: [
+      fn("file:///tmp/herdrbroker-pinfix-aaa/herdr-broker-inspect.mjs", [{ startOffset: 0, endOffset: offsetAfterLine(inspect, 10), count: 1 }]),
+      fn("file:///tmp/herdrbroker-pinfix-bbb/herdr-broker-inspect.mjs", [{ startOffset: offsetAfterLine(inspect, 20), endOffset: inspectText.length, count: 1 }]),
+      fn(`file://${stillHere}`, [{ startOffset: offsetAfterLine(inspect, 10), endOffset: offsetAfterLine(inspect, 20), count: 1 }]),
+      fn("file:///tmp/herdrladder-mod-pinfix-ccc/herdr-ladder.mjs", [{ startOffset: 0, endOffset: readFileSync(ladder, "utf8").length, count: 1 }]),
+      fn("file:///tmp/herdrbroker-pinfix-ddd/herdr-broker-renamed-away.mjs", [{ startOffset: 0, endOffset: 50, count: 1 }]),
+    ],
+  };
+  return { capture, inspectText };
+}
+
+test("#590 the tmpdir-copy→origin mapping is pinned: v8tolcov attributes deleted herdrbroker/herdrladder-mod copies to their herdr/src originals and merges duplicate copies by union of executed lines", () => {
+  const inspect = join(ROOT, "herdr", "src", "herdr-broker/herdr-broker-inspect.mjs");
+  const ladder = join(ROOT, "herdr", "src", "herdr/herdr-ladder.mjs");
+  for (const f of [inspect, ladder]) {
+    assert.ok(existsSync(f), `${f} must exist — renaming it detaches the tmpdir-copy mapping and this pin fails loudly instead of the module silently returning to unmeasured`);
+  }
   const v8dir = nonRepoDir("v8copypin-");
   const outdir = nonRepoDir("v8copypin-out-");
   try {
-    const fn = (url, ranges) => ({ url, functions: [{ functionName: "", ranges, isBlockCoverage: true }] });
     const stillHere = join(v8dir, "renamed-copy.mjs");
     writeFileSync(stillHere, readFileSync(inspect));
-    const inspectText = readFileSync(inspect, "utf8");
-    const capture = {
-      result: [
-        fn("file:///tmp/herdrbroker-pinfix-aaa/herdr-broker-inspect.mjs", [{ startOffset: 0, endOffset: offsetAfterLine(inspect, 10), count: 1 }]),
-        fn("file:///tmp/herdrbroker-pinfix-bbb/herdr-broker-inspect.mjs", [{ startOffset: offsetAfterLine(inspect, 20), endOffset: inspectText.length, count: 1 }]),
-        fn(`file://${stillHere}`, [{ startOffset: offsetAfterLine(inspect, 10), endOffset: offsetAfterLine(inspect, 20), count: 1 }]),
-        fn("file:///tmp/herdrladder-mod-pinfix-ccc/herdr-ladder.mjs", [{ startOffset: 0, endOffset: readFileSync(ladder, "utf8").length, count: 1 }]),
-        fn("file:///tmp/herdrbroker-pinfix-ddd/herdr-broker-renamed-away.mjs", [{ startOffset: 0, endOffset: 50, count: 1 }]),
-      ],
-    };
+    const { capture, inspectText } = copyPinCapture(inspect, ladder, stillHere);
     writeFileSync(join(v8dir, "v8-capture.json"), JSON.stringify(capture));
     const r = spawnSync(process.execPath, [join(ROOT, "harness", "lib", "v8tolcov.mjs"), "--v8", v8dir, "--out", outdir], { encoding: "utf8" });
     assert.equal(r.status, 0, `v8tolcov failed: ${r.stderr}`);

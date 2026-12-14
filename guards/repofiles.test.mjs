@@ -10,8 +10,8 @@ const ROOT = resolve(import.meta.dirname, "..");
 
 function withRepo(files, body) {
   const dir = mkdtempSync(join(tmpdir(), "repofiles-"));
-  const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
   try {
+    const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
     git("init", "-q", ".");
     for (const [path, text] of Object.entries(files)) {
       mkdirSync(join(dir, path, ".."), { recursive: true });

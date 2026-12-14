@@ -7,10 +7,7 @@ import { join } from "node:path";
 import { containerPlatform, stubPlatformPackage } from "../harness/lib/compatfarm.mjs";
 import { ERA_MODEL_REF, FIXTURE, PIN, ROOT, SCAFFOLD, eraScaffoldFile } from "../harness/lib/compatenv.mjs";
 
-test("the pinned fixture is exactly the pre-mounted-config, pre-render-stamp artifact set the provenance note declares", () => {
-  const provenance = readFileSync(join(FIXTURE, "PROVENANCE.md"), "utf8");
-  assert.ok(provenance.includes(PIN), "the provenance note must name the pin commit the suite materializes from");
-
+test("the pinned fixture's era Dockerfiles bake models.json and predate the render stamp", () => {
   const eraDockerfile = eraScaffoldFile(".sandcastle/Dockerfile");
   assert.ok(
     eraDockerfile.includes("COPY models.json /home/agent/.pi/agent/models.json"),
@@ -20,14 +17,19 @@ test("the pinned fixture is exactly the pre-mounted-config, pre-render-stamp art
   assert.ok(eraDfa.includes("COPY .sandcastle/models.json"), "the era AFK Dockerfile bakes models.json");
   assert.ok(!eraDockerfile.includes(["ADR", "0010"].join("-") + " render stamp"), "the era Dockerfile predates the render stamp");
   assert.ok(!eraDfa.includes(["ADR", "0010"].join("-") + " render stamp"), "the era Dockerfile.afk predates the render stamp");
+});
 
+test("the pinned fixture's era scaffold carries the untrack-migration inputs and no entrypoint", () => {
   const eraTui = eraScaffoldFile(".sandcastle/tui.mts");
   assert.ok(eraTui.includes(`const MODEL_REF = "${ERA_MODEL_REF}";`), "the era tui.mts carries the qualified baked MODEL_REF");
-
   assert.ok(!existsSync(join(SCAFFOLD, ".sandcastle", "entrypoint.sh")), "the era scaffold predates entrypoint.sh");
   assert.ok(existsSync(join(SCAFFOLD, ".sandcastle", "models.json")), "the era models.json is present for the untrack migration");
   assert.ok(existsSync(join(SCAFFOLD, ".sandcastle", "advisor.json")), "the era advisor.json is present for the untrack migration");
+});
 
+test("the pinned fixture's era launchers predate the launcherlib preflight, and its note names the pin", () => {
+  const provenance = readFileSync(join(FIXTURE, "PROVENANCE.md"), "utf8");
+  assert.ok(provenance.includes(PIN), "the provenance note must name the pin commit the suite materializes from");
   const eraAfkSh = eraScaffoldFile("bin/afk.sh");
   const eraTuiSh = eraScaffoldFile("bin/tui.sh");
   assert.ok(!eraAfkSh.includes("launcher_preflight"), "the era AFK launcher predates the launcherlib preflight");

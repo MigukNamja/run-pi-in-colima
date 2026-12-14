@@ -83,8 +83,8 @@ function dropWorktree(dir) {
 
 test("allowlist: the filter drops exactly the listed spans, never whole files", () => {
   const dir = pristineWorktree();
-  const rules = readAllowlist(dir);
   try {
+    const rules = readAllowlist(dir);
     const r = spawnSync(process.execPath, [TOOL, "check", "--all", "--json"], { encoding: "utf8", cwd: dir, maxBuffer: 64 * 1024 * 1024 });
     assert.equal(r.status, 0, "check --all on the committed tree must be clean — any finding is residue the strip missed or an allowlist leak");
     const findings = JSON.parse(r.stdout || "[]");

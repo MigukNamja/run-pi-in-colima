@@ -26,12 +26,12 @@ const FIXTURE = {
 
 async function register(models) {
 	const dir = mkdtempSync(join(tmpdir(), "onlymymodels-"));
-	const saved = process.env.PI_CODING_AGENT_DIR;
+	let saved;
 	try {
+		saved = process.env.PI_CODING_AGENT_DIR;
 		if (models) writeFileSync(join(dir, "models.json"), JSON.stringify(models));
 		process.env.PI_CODING_AGENT_DIR = dir;
-		delete createRequire(import.meta.url).cache[EXT];
-		const mod = createRequire(import.meta.url)(EXT);
+		delete createRequire(import.meta.url).cache[EXT];		const mod = createRequire(import.meta.url)(EXT);
 		const calls = {};
 		mod.default({ registerProvider: (name, cfg) => (calls[name] = cfg) });
 		return calls;

@@ -39,18 +39,34 @@ const TIMEOUT = 'echo "   FAIL host — exceeded 180s — node --test"; exit 1';
 const BUSY = "8.00 8.00 8.00 1/100 1\n";
 const IDLE = "0.10 0.10 0.10 1/100 1\n";
 
+let contendedRun;
+const contended = () => {
+  if (!contendedRun) {
+    const root = fixture(TIMEOUT, BUSY);
+    contendedRun = { root, r: scoped(root) };
+  }
+  return contendedRun;
+};
+
 test("a contended timeout waits out the ceiling and then ends infra-abandoned", () => {
-  const root = fixture(TIMEOUT, BUSY);
-  const r = scoped(root);
+  const { root, r } = contended();
   assert.equal(r.status, 76, r.stdout + r.stderr);
   assert.equal(runs(root), 1);
   assert.match(r.stderr, /INFRA-ABANDONED/);
   assert.match(r.stderr, /is contended; waiting/);
+  assert.ok(!existsSync(join(root, "tmp/environment-failure")));
+});
+
+test("the infra-abandoned marker and the scoped record both say why and how long it waited", () => {
+  const { root } = contended();
   assert.match(readFileSync(join(root, "tmp/infra-abandoned"), "utf8"), /step=lint/);
   assert.match(readFileSync(join(root, "tmp/infra-abandoned"), "utf8"), /why=waited past its 2s ceiling/);
   assert.match(readFileSync(join(root, "tmp/infra-abandoned"), "utf8"), /waited=2/, "the marker reports the seconds actually waited, once");
   assert.match(readFileSync(join(root, "tmp/gate-failure.scoped.txt"), "utf8"), /kind=infra-abandoned/);
-  assert.ok(!existsSync(join(root, "tmp/environment-failure")));
+});
+
+test("the contended run logs a load-sample event per poll and exactly one infra-abandoned event", () => {
+  const { root } = contended();
   assert.ok(events(root, "load-sample") >= 3, "every poll logs a load-sample event");
   assert.ok(events(root, "infra-abandoned") === 1);
 });

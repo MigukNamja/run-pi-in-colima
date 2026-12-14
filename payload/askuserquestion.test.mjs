@@ -78,7 +78,7 @@ const uiQueue = (...answers) => {
 
 const theme = { fg: (_k, s) => s, bold: (s) => s };
 
-test("#556: registration — exactly one tool with the model-only exposure and renderer hooks", async () => {
+test("#556: registration — exactly one tool, named and exposed model-only, with the reconciler wired", async () => {
 	await modules();
 	const { registered, events } = await register();
 	assert.equal(registered.length, 1, "the extension must register exactly one tool");
@@ -86,13 +86,22 @@ test("#556: registration — exactly one tool with the model-only exposure and r
 	assert.equal(tool.name, "ask_user_question");
 	assert.equal(tool.label, "Ask User Question");
 	assert.equal(tool.exposure, "model-only");
+	assert.deepEqual(events.map(([ev]) => ev), ["before_agent_start"], "the reconciler must be wired at registration time");
+});
+
+test("#556: registration — the tool carries its prompt snippet, its guidelines and all three handlers", async () => {
+	await modules();
+	const tool = (await register()).registered[0];
 	assert.equal(tool.promptSnippet, "Ask the user up to 4 questions (2-4 options each) when requirements are ambiguous");
 	assert.ok(Array.isArray(tool.promptGuidelines) && tool.promptGuidelines.length >= 1 && tool.promptGuidelines.every((g) => typeof g === "string"));
 	assert.equal(typeof tool.execute, "function");
 	assert.equal(typeof tool.renderCall, "function");
 	assert.equal(typeof tool.renderResult, "function");
-	assert.deepEqual(events.map(([ev]) => ev), ["before_agent_start"], "the reconciler must be wired at registration time");
-	const params = tool.parameters;
+});
+
+test("#556: registration — the questions parameter is an array capped at one to four", async () => {
+	await modules();
+	const params = (await register()).registered[0].parameters;
 	assert.equal(params.type, "object");
 	const questions = params.properties.questions;
 	assert.equal(questions.type, "array");
@@ -100,14 +109,22 @@ test("#556: registration — exactly one tool with the model-only exposure and r
 	assert.equal(questions.maxItems, 4, "at most 4 questions");
 });
 
-test("#556: the serialized schema carries the enforced bounds and the runtime-appended rows", async () => {
+test("#556: the serialized schema carries the enforced header bounds and the optional multiSelect row", async () => {
 	await modules();
 	const tool = (await register()).registered[0];
 	const question = tool.parameters.properties.questions.items;
 	assert.equal(question.properties.question.type, "string");
 	assert.equal(question.properties.header.maxLength, 16);
 	assert.equal(question.properties.header.description, "Short chip.");
-	const options = question.properties.options;
+	assert.equal(question.properties.multiSelect.type, "boolean");
+	assert.ok(question.properties.multiSelect.optional, "multiSelect is optional");
+	assert.ok(!("preview" in question.properties), "questions themselves never carried a preview");
+});
+
+test("#556: the serialized schema carries the bounded option rows and the ignored preview field", async () => {
+	await modules();
+	const tool = (await register()).registered[0];
+	const options = tool.parameters.properties.questions.items.properties.options;
 	assert.equal(options.type, "array");
 	assert.equal(options.minItems, 2, "at least 2 options");
 	assert.equal(options.maxItems, 4, "at most 4 options");
@@ -117,9 +134,6 @@ test("#556: the serialized schema carries the enforced bounds and the runtime-ap
 	assert.equal(option.properties.description.type, "string", "every option carries a description");
 	assert.ok(option.properties.preview, "the stale preview field must stay accepted");
 	assert.equal(option.properties.preview.description, "Ignored.");
-	assert.equal(question.properties.multiSelect.type, "boolean");
-	assert.ok(question.properties.multiSelect.optional, "multiSelect is optional");
-	assert.ok(!("preview" in question.properties), "questions themselves never carried a preview");
 });
 
 test("#556: bounds are enforced at execute — question/option counts, header/label lengths, duplicates", async () => {

@@ -26,8 +26,8 @@ test("#994: the matcher sees shell and argv spellings and accepts --lock", () =>
 
 test("#994: bin/side-worktree.sh makes a locked worktree on work/<name> that survives git worktree prune", () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "sidewt-")));
-  const run = (args, opts = {}) => execFileSync("git", args, { cwd: dir, encoding: "utf8", env: { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_GLOBAL: "/dev/null" }, ...opts });
   try {
+    const run = (args, opts = {}) => execFileSync("git", args, { cwd: dir, encoding: "utf8", env: { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_GLOBAL: "/dev/null" }, ...opts });
     run(["init", "-q", "-b", "main"]);
     run(["-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q", "--allow-empty", "-m", "i"]);
     const out = execFileSync("bash", [join(ROOT, "bin/side-worktree.sh"), "t1"], { cwd: dir, encoding: "utf8", env: { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_GLOBAL: "/dev/null" } }).trim();
