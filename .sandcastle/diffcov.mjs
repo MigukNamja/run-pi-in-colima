@@ -8,7 +8,7 @@ import { candidateAndUncovered, foreignBasisInTree, judgeDiff, readLcovBasis } f
 import { emptyDiffVerdict, passVerdict, scopeCheckVerdict } from "./diffcovpass.mjs";
 import { invalidTrailerVerdict, invalidTrailers, movedFromTrailers } from "./diffcovtrailers.mjs";
 import { hintText, movedExemption, movedHint } from "./diffcovmovedscope.mjs";
-import { humanOnlySetting } from "./afkq/afkq-settings.mjs";
+import { afkKnobs } from "./afkq/afkq-settings.mjs";
 import { foreignBasisVerdict, noCaptureVerdict, uncoveredVerdict, unmeasuredVerdict, untraceableVerdict } from "./diffcovrefuse.mjs";
 
 export { isCandidateLine, classifyPath } from "./diffcovscope.mjs";
@@ -135,7 +135,7 @@ function writeVerdictFile(jsonPath, verdict) {
 function cliVerdict({ root, base, head, lcovArg, scopeOnly, strand }) {
   assert(typeof root === "string" && root.length > 0, `cliVerdict ran the gate over ${JSON.stringify(root)}, and runCli hands it the --root it resolved`);
   assert(scopeOnly || (typeof lcovArg === "string" && lcovArg.length > 0), `cliVerdict was asked to score the diff without a capture at ${JSON.stringify(lcovArg)}, and runCli refuses the command line before it gets here unless --scope-check says the capture is not needed`);
-  const waiveShell = !humanOnlySetting(process.env.AFK_HUMAN_ONLY).on;
+  const waiveShell = !afkKnobs().humanOnly.on;
   if (scopeOnly) return scopeCheck({ root, base, head, waiveShell });
   return scoreDiffCoverage({ root, base, head, waiveShell, strand, lcovPath: isAbsolute(lcovArg) ? lcovArg : resolve(root, lcovArg) });
 }

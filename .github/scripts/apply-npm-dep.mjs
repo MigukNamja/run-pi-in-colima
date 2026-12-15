@@ -47,9 +47,9 @@ const emit = (stream, line) => {
   (stream === "out" ? console.log : console.error)(`${PREFIX}${line}`);
 };
 
-export function parseArgs(argv) {
-  assert(Array.isArray(argv), `parseArgs reads ${typeof argv}, and its only caller hands it process.argv.slice(2), which is always an array`);
-  assert(argv.every((a) => typeof a === "string"), `parseArgs matched ${JSON.stringify(argv.find((a) => typeof a !== "string"))} against its flags, and a non-string argument is not one this reader knows`);
+export function parseNpmDepArgs(argv) {
+  assert(Array.isArray(argv), `parseNpmDepArgs reads ${typeof argv}, and its only caller hands it process.argv.slice(2), which is always an array`);
+  assert(argv.every((a) => typeof a === "string"), `parseNpmDepArgs matched ${JSON.stringify(argv.find((a) => typeof a !== "string"))} against its flags, and a non-string argument is not one this reader knows`);
   const opts = { npm: "npm" };
   const pos = [];
   for (let i = 0; i < argv.length; i++) {
@@ -69,7 +69,7 @@ function splitSpec(arg) {
   const at = arg.lastIndexOf("@");
   if (at <= 0 || at === arg.length - 1) return null;
   const out = { name: arg.slice(0, at), spec: arg.slice(at + 1) };
-  assert(out.name.length > 0 && out.spec.length > 0, `splitSpec read ${JSON.stringify(arg)} as the name ${JSON.stringify(out.name)} at the spec ${JSON.stringify(out.spec)}, and plan installs \`${out.name}@${out.spec}\` — a blank half asks npm for something else`);
+  assert(out.name.length > 0 && out.spec.length > 0, `splitSpec read ${JSON.stringify(arg)} as the name ${JSON.stringify(out.name)} at the spec ${JSON.stringify(out.spec)}, and applyNpmDep installs \`${out.name}@${out.spec}\` — a blank half asks npm for something else`);
   return out;
 }
 
@@ -94,7 +94,7 @@ const savedRange = (root, name) => {
 function requireClean(root) {
   assert(typeof root === "string" && root.length > 0, `requireClean asks git about ${MANIFEST} and ${LOCK} in ${JSON.stringify(root)}, and an empty root would judge the process's own directory instead of the tree it is about to move`);
   const dirty = spawnSync("git", ["status", "--porcelain", "--", MANIFEST, LOCK], { cwd: root, encoding: "utf8" });
-  assert(Number.isInteger(dirty.status) || dirty.status === null, `requireClean judged the tree on git's exit ${JSON.stringify(dirty.status)}, and a spawn that never ran carries no exit at all — plan would read a null status as the refusal below only by accident of the comparison`);
+  assert(Number.isInteger(dirty.status) || dirty.status === null, `requireClean judged the tree on git's exit ${JSON.stringify(dirty.status)}, and a spawn that never ran carries no exit at all — applyNpmDep would read a null status as the refusal below only by accident of the comparison`);
   assert(typeof dirty.stdout === "string", `requireClean read ${JSON.stringify(dirty.stdout)} as the list of uncommitted edits to ${MANIFEST} and ${LOCK}, and a spawn that produced no output is not a clean tree — it is a question this command cannot answer`);
   if (dirty.status !== 0) return "git status failed — refusing to move a pin I cannot prove is clean";
   if (dirty.stdout.trim() !== "") return `${MANIFEST} or ${LOCK} carries uncommitted edits — the apply is reversible only from a clean start`;
@@ -102,7 +102,7 @@ function requireClean(root) {
 }
 
 function installPin(root, name, spec, npm) {
-  assert(typeof name === "string" && name.length > 0 && spec.length > 0, `installPin runs \`${npm} install ${name}@${spec} --save-exact\`, and a blank half asks for a package other than the one parseArgs read`);
+  assert(typeof name === "string" && name.length > 0 && spec.length > 0, `installPin runs \`${npm} install ${name}@${spec} --save-exact\`, and a blank half asks for a package other than the one parseNpmDepArgs read`);
   assert(typeof npm === "string" && npm.length > 0, `installPin installs with ${JSON.stringify(npm)}, which is the binary the caller took from --npm or the default; an empty one spawns nothing`);
   const install = spawnSync(npm, ["install", `${name}@${spec}`, "--no-audit", "--no-fund", "--save-exact"], { cwd: root, encoding: "utf8", timeout: 900000 });
   if (install.status !== 0) return { err: `\`${npm} install ${name}@${spec}\` failed (exit ${install.status}) — ${install.stderr.trim() || "see the output above"}; revert with \`${REVERT}\`` };
@@ -120,9 +120,9 @@ function pinJudged(root, name, spec, after) {
   return null;
 }
 
-export function plan({ root, name, spec, npm }) {
-  assert(typeof root === "string" && root.length > 0 && typeof name === "string" && name.length > 0, `plan moves the pin ${JSON.stringify(name)} in the tree at ${JSON.stringify(root)}, which is the pair parseArgs read off the command line`);
-  assert(typeof npm === "string" && npm.length > 0, `plan installs with ${JSON.stringify(npm)} and then judges the move with that binary's test script; an empty one runs neither`);
+export function applyNpmDep({ root, name, spec, npm }) {
+  assert(typeof root === "string" && root.length > 0 && typeof name === "string" && name.length > 0, `applyNpmDep moves the pin ${JSON.stringify(name)} in the tree at ${JSON.stringify(root)}, which is the pair parseNpmDepArgs read off the command line`);
+  assert(typeof npm === "string" && npm.length > 0, `applyNpmDep installs with ${JSON.stringify(npm)} and then judges the move with that binary's test script; an empty one runs neither`);
   const dirty = requireClean(root);
   if (dirty) { emit("err", dirty); return 1; }
   const before = lockedVersion(root, name);
@@ -138,9 +138,9 @@ export function plan({ root, name, spec, npm }) {
   return 0;
 }
 
-const opts = parseArgs(process.argv.slice(2));
+const opts = parseNpmDepArgs(process.argv.slice(2));
 if (opts === null) process.exit(2);
 if (!opts.usage) {
   console.log("preconditions: in the sandbox, npm on PATH, clean package.json and package-lock.json, and npm test green before the move");
-  process.exit(plan({ root: process.cwd(), ...opts }));
+  process.exit(applyNpmDep({ root: process.cwd(), ...opts }));
 }

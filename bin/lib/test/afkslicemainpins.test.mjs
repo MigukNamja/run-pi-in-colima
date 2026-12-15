@@ -6,7 +6,7 @@ import { fixtureRepo, runPhase, readBucket } from "../../../harness/lib/afkslice
 import { EXPECTED_MAIN } from "../../../harness/lib/afkslicemain.mjs";
 import { mutantRoot } from "../../../harness/lib/afkslicemutant.mjs";
 
-const PINNABLE = /^(import |const AFK_GH_TOKEN|await startupGuard\(|const AFK_FORWARDS|if \(!Object\.keys\(AFK_FORWARDS\)|const AFK_PLAN = |const PROXY = |const VMGUARD_LOG|const vmGuard = |network: PROXY\.network,|logPath: VMGUARD_LOG,|const AFK_AMBIENT_SNAPSHOT|for \(const name of AFK_PLAN\.toDelete\) delete|mkdirSync\(resolve|queueResult = await runQueue\(|sandbox: humanOnlySandbox\(|maxIterations: |ghToken: |env: AFK_PLAN|vmGuard\.stop\(\);|await PROXY\.teardown\(\);|process\.exit\(queueResult)/;
+const PINNABLE = /^(import |const AFK_GH_TOKEN|await startupGuard\(|const AFK_FORWARDS|if \(!Object\.keys\(AFK_FORWARDS\)|const AFK_PLAN = |const PROXY = |const VMGUARD_LOG|const vmGuard = |network: PROXY\.network,|logPath: VMGUARD_LOG,|const AFK_AMBIENT_SNAPSHOT|for \(const name of AFK_PLAN\.toDelete\) delete|mkdirSync\(resolve|queueResult = await runQueue\(|gates: \{ |sandbox: humanOnlySandbox\(|maxIterations: |ghToken: |env: AFK_PLAN|vmGuard\.stop\(\);|await PROXY\.teardown\(\);|process\.exit\(queueResult)/;
 const STOCK_IMPORT = /^import \{ run, pi \}|^import \{ z \}/;
 
 function derivedPins(repo, root) {

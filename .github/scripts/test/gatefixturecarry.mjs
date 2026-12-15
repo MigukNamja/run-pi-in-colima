@@ -29,7 +29,7 @@ export function pinnedZanity() {
 
 export function carryCommitZanityGate(dir, stubBin) {
   const into = join(dir, ".github", "scripts");
-  for (const name of ["verify-local.sh", "zanity-ratchet.mjs", "gateverdict.mjs"]) {
+  for (const name of ["verify-local.sh", "zanity-ratchet.mjs", "zanitysem.mjs", "zanitymodel.mjs", "gateverdict.mjs"]) {
     cpTree(join(ROOT, ".github", "scripts", name), join(into, name));
   }
   cpTree(join(ROOT, ".github", "scripts", "verifylocallib"), join(into, "verifylocallib"), { recursive: true });

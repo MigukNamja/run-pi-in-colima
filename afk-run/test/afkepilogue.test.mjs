@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EXIT_LANDING_REFUSED, REFUSED_MARKER, handoffBody, runEpilogue, strandTickets } from "../src/afkepilogue.mjs";
+import { afkKnobs } from "../src/afkq/afkq-settings.mjs";
 
 const ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
 const git = (cwd, argv) => execFileSync("git", argv, { cwd, encoding: "utf8", env: ENV });
@@ -70,6 +71,26 @@ test("#693: live mode posts one comment per ticket; a failing post is reported, 
     const code = await runEpilogue({ gh: async () => { throw new Error("boom"); }, root: dir, refusal, exitCode: 1, out: sink(), errOut, dry: false });
     assert.equal(code, 1);
     assert.match(errOut.text, /posting the ready-for-human handoff failed \(boom\)/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#2114: the epilogue's dry run comes off the knobs record, and an unparseable knob is named", async () => {
+  const dir = strand(["#661: a"]);
+  try {
+    const dryCalls = [];
+    const dryOut = sink();
+    const dryErr = sink();
+    await runEpilogue({ gh: async (a) => dryCalls.push(a), root: dir, refusal, exitCode: 0, out: dryOut, errOut: dryErr, knobs: afkKnobs({ AFK_EPILOGUE_DRY: "1" }) });
+    assert.deepEqual(dryCalls, []);
+    assert.match(dryOut.text, /AFK handoff \(dry\) → #661/);
+    assert.equal(dryErr.text, "");
+    const liveCalls = [];
+    const liveErr = sink();
+    await runEpilogue({ gh: async (a) => liveCalls.push(a), root: dir, refusal, exitCode: 0, out: sink(), errOut: liveErr, knobs: afkKnobs({ AFK_EPILOGUE_DRY: "yes" }) });
+    assert.deepEqual(liveCalls.map((a) => a.slice(0, 3)), [["issue", "comment", "661"]]);
+    assert.match(liveErr.text, /AFK_EPILOGUE_DRY=yes is not 0 or 1/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
