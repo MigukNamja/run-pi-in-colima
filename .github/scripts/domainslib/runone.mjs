@@ -12,7 +12,7 @@ const VERDICT = join(import.meta.dirname, "..", "suite-log-verdict.sh");
 
 const DEFAULT_DOMAIN_TIMEOUT_SECS = 900;
 const DEFAULT_DOMAIN_DRAIN_SECS = 10;
-const DEFAULT_PROGRESS_WINDOW_SECS = 300;
+export const DEFAULT_PROGRESS_WINDOW_SECS = 360;
 const DEFAULT_HARD_CEILING_SECS = 3600;
 
 function positiveSecs(env, key, fallback) {
