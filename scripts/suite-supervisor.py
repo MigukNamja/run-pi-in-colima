@@ -64,6 +64,14 @@ def described(memory, pid):
     return (old[0], old[1], old[2]) if start == "?" else (start, cmd or old[1], old[2])
 
 
+def attribution(memory, windows, pid, start):
+    assert isinstance(memory, dict) and isinstance(windows, dict), f"attribution reads the process table of type {type(memory).__name__} and the test windows of type {type(windows).__name__} to name the test an orphan belongs to, and either one that is not a mapping leaves the leak line naming no test at all"
+    assert isinstance(pid, int) and pid > 0 and isinstance(start, str), f"attribution was handed the pid {pid!r} and start {start!r} of the orphan whose test to name, and a pair that is not a real process leaves the run reporting a leak with nothing to blame"
+    traced = owning_test(memory, pid)
+    owner = traced or sole_candidate(windows, start)
+    return owner, ("parentage" if traced else "window") if owner else "none"
+
+
 def sole_candidate(windows, start):
     assert isinstance(windows, dict) and isinstance(start, str), f"sole_candidate finds the one test alive when the orphan's start time {start!r} fell, and it unpacks each window into two bounds, so a value that is not a mapping of owner to window places no orphan in any test"
     assert all(isinstance(bound, int) for window in windows.values() for bound in window), f"sole_candidate compares the orphan's start time against every window's two bounds, and a bound that is not a count of ticks raises inside the sweep rather than placing that orphan in no test"
@@ -140,12 +148,12 @@ class Watch:
         if pid == self.runner or pid in self.orphans:
             return
         start, cmd, ppid = described(self.memory, pid)
-        owner = owning_test(self.memory, pid) or sole_candidate(self.windows, start)
+        owner, source = attribution(self.memory, self.windows, pid, start)
         known = self.tolerate(owner)
-        self.orphans[pid] = (start, cmd, known, owner)
+        self.orphans[pid] = (start, cmd, known, owner, source)
         assert not known or owner or self.anonymous <= self.ceiling, f"note spares pid {pid} from the sweep only on a baseline name or inside the anonymous ceiling, and an ownerless orphan spared past that ceiling is a leak the run reports green"
         label = "KNOWN-ORPHAN (baseline, burn it down)" if known else "ORPHAN"
-        seen = (f" test={owner}" if owner else "") + (f" cmd={cmd}" if cmd else "")
+        seen = (f" test={owner} by={source}" if owner else "") + (f" cmd={cmd}" if cmd else "")
         sys.stderr.write(f"suite-supervisor: {label} pid={pid} start={start} parent={ppid}{seen} reparented to the supervisor\n")
 
     def sweep(self):
@@ -245,7 +253,7 @@ def settle(watch, manifest):
     else:
         sys.stderr.write(f"suite-supervisor: no ECHILD within {JOIN_BOUND_S}s; nothing was deleted; leaked pids: {sorted(direct_children())}\n")
         code = code or EXIT_LEAKED
-    leaks = [f"pid={pid} test={owner or '(unattributed)'} cmd={cmd or '(unknown)'}" for pid, (_start, cmd, known, owner) in watch.orphans.items() if not known]
+    leaks = [f"pid={pid} test={owner or '(unattributed)'} by={source} cmd={cmd or '(unknown)'}" for pid, (_start, cmd, known, owner, source) in watch.orphans.items() if not known]
     sys.stderr.write(f"suite-supervisor: {watch.anonymous} unattributed orphans, ceiling {watch.ceiling}; a violation — an orphan over that ceiling or outside the baseline — fails the run\n")
     for entry in sorted(watch.baseline - watch.fired):
         sys.stderr.write(f"suite-supervisor: baseline entry {entry} produced no orphan this run\n")
