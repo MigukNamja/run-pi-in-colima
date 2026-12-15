@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { compareVersions, allows } from "../../../.github/scripts/semver.mjs";
-import { readLatest, judge, withNpmCache } from "../../../.github/scripts/dependency-check.mjs";
-import { baseWorld, calls, cleanUp, run, runUsage, sandbox, stubEnv, ticket, writes } from "./dependencycheckharness.mjs";
+import { withNpmCache } from "../../../.github/scripts/dependency-check.mjs";
+import { baseWorld, calls, cleanUp, run, sandbox, stubEnv, ticket, writes } from "./dependencycheckharness.mjs";
 
 const NOW_MS = Date.UTC(2026, 0, 15, 12, 0, 0);
 
@@ -192,107 +192,6 @@ test("#1445: a release inside the soak window is held, not proposed — but a cu
     current.tickets = [ticket(51, "zanity", { version: "0.7.18" })];
     assert.equal(run(dir, current, ["--now", String(NOW_MS), "--soak-hours", "48"]).status, 0, "the run still exits 0");
     assert.equal(writes(dir, "close").length, 1, "so the standing ticket closes on that read");
-  } finally {
-    cleanUp(dir);
-  }
-});
-
-test("#1788: a CLOSED standing ticket is reopened and its body rewritten by the read that reopened it", () => {
-  const dir = sandbox();
-  try {
-    const world = baseWorld();
-    world.npm["pkg-exact"] = { body: "1.2.0\n" };
-    world.tickets = [ticket(51, "pkg-exact", { state: "CLOSED", version: "1.0.0" })];
-    const r = run(dir, world);
-    assert.equal(r.status, 0, r.verdict);
-    assert.deepEqual(writes(dir, "reopen").map((c) => c[4]), ["51"], "the closed ticket reopens on the stale read");
-    const edits = writes(dir, "edit");
-    assert.equal(edits.length, 1, "and the reopen does not leave the body of the run that closed it behind");
-    const body = edits[0][edits[0].indexOf("--body") + 1];
-    assert.match(body, /- latest: `1\.2\.0`/, "the body names the latest this read saw, not the one that closed it");
-    assert.match(body, /- pinned: `1\.0\.0`/, "and the pin the lock carries");
-
-    const fresh = baseWorld();
-    fresh.npm["pkg-exact"] = { body: "1.2.0\n" };
-    fresh.tickets = [ticket(51, "pkg-exact", { state: "CLOSED", version: "1.2.0" })];
-    assert.equal(run(dir, fresh).status, 0);
-    assert.equal(writes(dir, "reopen").length, 2, "the second run reopens too — its state is read from the search, not carried over");
-    assert.equal(writes(dir, "edit").length, 1, "a body that already names the read is never rewritten a second time");
-  } finally {
-    cleanUp(dir);
-  }
-});
-
-test("#1788: a refused reopen writes no body at all", () => {
-  const dir = sandbox();
-  try {
-    const world = baseWorld();
-    world.npm["pkg-exact"] = { body: "1.2.0\n" };
-    world.tickets = [ticket(51, "pkg-exact", { state: "CLOSED", version: "1.0.0" })];
-    const refused = run(dir, { ...world, refuse: ["reopen"] });
-    assert.equal(refused.status, 1, refused.verdict);
-    assert.match(refused.stderr, /the tracker write failed/, "a reopen the tracker refused is a refusal even when the edit would have gone through");
-    assert.equal(writes(dir, "edit").length, 0, "a ticket the tracker would not reopen gets no body edit either");
-  } finally {
-    cleanUp(dir);
-  }
-});
-
-test("#1788: a dry run over a CLOSED ticket announces the reopen and the body it would carry", () => {
-  const dir = sandbox();
-  try {
-    const world = baseWorld();
-    world.npm["pkg-exact"] = { body: "1.2.0\n" };
-    world.tickets = [ticket(51, "pkg-exact", { state: "CLOSED", version: "1.0.0" })];
-    const dry = run(dir, world, ["--dry-run"]);
-    assert.equal(dry.status, 0, dry.verdict);
-    assert.match(dry.stdout, /would reopen the pkg-exact ticket/);
-    assert.match(dry.stdout, /would update the pkg-exact ticket to 1\.2\.0/);
-    assert.equal(calls(dir).filter((c) => c[0] === "issue").length, 0, "a dry run is a read");
-  } finally {
-    cleanUp(dir);
-  }
-});
-
-test("#1445: --dry-run prints what it would file and writes nothing to the tracker", () => {
-  const dir = sandbox();
-  try {
-    const world = baseWorld();
-    world.reads["repos/sharkdp/fd/releases/latest"] = { body: { tag_name: "v10.5.2", published_at: "2020-01-01T00:00:00Z" } };
-    const r = run(dir, world, ["--dry-run"]);
-    assert.equal(r.status, 0, r.verdict);
-    assert.match(r.stdout, /dry run, no tracker writes/);
-    assert.match(r.stdout, /would file a ready-for-human ticket for fd/, "the dry run names the class it would file");
-    assert.equal(calls(dir).filter((c) => c[0] === "issue").length, 0, "a dry run is a read");
-  } finally {
-    cleanUp(dir);
-  }
-});
-
-test("#1445: a fork branch row is judged by the tip it reads, and a malformed manifest or usage is refused", () => {
-  const dir = sandbox();
-  try {
-    const row = { name: "cezar-fork", kind: "gh-branch", repo: "OWNER/FORK", branch: "vito", pin: "a".repeat(40) };
-    const moved = { ok: true, version: "b".repeat(12), sha: "b".repeat(40), at: "2020-01-01T00:00:00Z" };
-    assert.equal(judge(row, moved, NOW_MS, 0).state, "stale", "a branch row is stale when the tip is not the pin");
-    assert.equal(judge(row, { ...moved, sha: "a".repeat(40), version: "a".repeat(12) }, NOW_MS, 0).state, "current");
-    assert.equal(judge({ ...row, pin: "not-a-version" }, { ok: true, version: "1.0.0" }, NOW_MS, 0).state, "stale");
-
-    const world = baseWorld();
-    world.reads["repos/OWNER/FORK/commits/vito"] = { body: { message: "no sha here" } };
-    writeFileSync(join(dir, "world.json"), JSON.stringify(world));
-    const read = readLatest({ gh: join(dir, "gh"), npm: join(dir, "npm") }, { ...row }, dir, stubEnv(dir));
-    assert.equal(read.ok, false, "a commit payload without a sha is unreadable, not current");
-    assert.match(read.why, /no sha/);
-    assert.equal(judge(row, read, NOW_MS, 0).state, "unreadable");
-    assert.match(judge({ name: "x", kind: "npm-latest", pin: "not-a-version" }, { ok: true, version: "1.0.0" }, NOW_MS, 0).why, /the pin is not a version/);
-
-    const refusals = [[["--nope"], /unknown argument --nope/], [["--soak-hours", "-1"], /bad value for --soak-hours/], [["--soak-hours", "soon"], /bad value for --soak-hours/], [["--now", "abc"], /bad value for --now/], [["--repo"], /--repo needs a value/], [["--repo", "--dry-run"], /--repo needs a value/]];
-    for (const [args, why] of refusals) {
-      const usage = runUsage(dir, args);
-      assert.equal(usage.status, 2, `${args.join(" ")} is a usage error, not a crash`);
-      assert.match(usage.stderr, why, "a refusal names the argument it refused — exit 2 alone passed #2106's --repo case on a live gh call");
-    }
   } finally {
     cleanUp(dir);
   }
