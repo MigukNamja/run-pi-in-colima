@@ -4,7 +4,7 @@ const { appendFileSync, readFileSync, readdirSync } = require("node:fs");
 const { join, relative } = require("node:path");
 
 const USER_HZ = 100;
-const DEFAULT_TIMEOUT_MS = 120000;
+const DEFAULT_TIMEOUT_MS = 300000;
 const STALL_NUMERATOR = 5;
 const STALL_DENOMINATOR = 6;
 const ARGV_CHARS = 200;
