@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { afkKnobs } from "./afkq/afkq-settings.mjs";
 
 export const EXIT_LANDING_REFUSED = 3;
 export const REFUSED_MARKER = "landing-refused.json";
@@ -99,7 +100,15 @@ function writeMarker(root, record) {
   writeFileSync(join(dir, REFUSED_MARKER), `${JSON.stringify(record)}\n`);
 }
 
-export async function runEpilogue({ gh, root, refusal, exitCode, out, errOut, dry = process.env.AFK_EPILOGUE_DRY === "1", session = new Date().toISOString().replace(/[-:.]/g, "").slice(0, 15) }) {
+export function epilogueDry({ dry, knobs, errOut }) {
+  assert(knobs !== null && typeof knobs === "object", `epilogueDry decides the end-of-run handoff off ${typeof knobs}; the knobs record is what says whether it is posted or printed, and the caller reads the knob in this process`);
+  assert(dry === undefined || typeof dry === "boolean", `epilogueDry was handed a caller's dry of ${JSON.stringify(dry)}; a caller either says true or false or leaves the knob to answer`);
+  if (dry !== undefined) return dry;
+  if (knobs.epilogueDry.warning) errOut.write(`${knobs.epilogueDry.warning}\n`);
+  return knobs.epilogueDry.on;
+}
+
+export async function runEpilogue({ gh, root, refusal, exitCode, out, errOut, knobs = afkKnobs(), dry = undefined, session = new Date().toISOString().replace(/[-:.]/g, "").slice(0, 15) }) {
   assert(Number.isInteger(exitCode), `runEpilogue returns ${JSON.stringify(exitCode)} for the launcher to exit on, and a non-integer reads as success after a refused landing`);
   assert(typeof errOut?.write === "function", `runEpilogue reports a failed handoff post to ${typeof errOut?.write}, and that line is all that remains when the marker and SUMMARY line are all the human gets`);
   stashStrays(root, session, errOut);
@@ -108,8 +117,9 @@ export async function runEpilogue({ gh, root, refusal, exitCode, out, errOut, dr
   const tickets = strandTickets(root);
   if (!tickets.length) return exitCode;
   try {
+    const dryRun = epilogueDry({ dry, knobs, errOut });
     const body = handoffBody({ kind: refusal.kind, detail: refusal.detail, repair: refusal.repair, tickets });
-    await postHandoff({ gh, tickets, body, dry, out });
+    await postHandoff({ gh, tickets, body, dry: dryRun, out });
   } catch (e) {
     errOut.write(`AFK epilogue: posting the ready-for-human handoff failed (${e?.message ?? e}); the marker and SUMMARY line remain.\n`);
   }
