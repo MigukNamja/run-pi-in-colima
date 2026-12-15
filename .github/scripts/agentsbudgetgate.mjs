@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { spawnGit } from "./gateexec.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DATA_REL = ".github/scripts/agents-budget.json";
@@ -31,20 +31,13 @@ export function judge({ budget, measured, baseCap }) {
   return findings;
 }
 
-function git(args, cwd) {
-  assert(Array.isArray(args) && args.every((a) => typeof a === "string" && a.length > 0), `git runs ${JSON.stringify(args)}, and an argument that is not a non-empty string reaches spawnSync coerced, so a ref would be read as something else`);
-  assert(typeof cwd === "string" && cwd.length > 0, `git runs in ${JSON.stringify(cwd)}, and an empty cwd would read a tree other than the one whose budget this is`);
-  const r = spawnSync("git", args, { cwd, encoding: "utf8" });
-  return { status: r.status, out: r.stdout ?? "" };
-}
-
 export function baseCapOf(root, base) {
   assert(typeof base === "string" && base.length > 0, `baseCapOf compares against the ref ${JSON.stringify(base)}, and an empty ref reads this tree's own working copy as if it were the base, so the cap would be compared with itself`);
-  const known = git(["rev-parse", "--verify", "-q", `${base}^{commit}`], root);
+  const known = spawnGit(["rev-parse", "--verify", "-q", `${base}^{commit}`], { cwd: root });
   if (known.status !== 0) throw new Error(`base ref ${base} does not resolve — a ratchet that cannot compare is a refusal, never a skip`);
-  const shown = git(["show", `${base}:${DATA_REL}`], root);
+  const shown = spawnGit(["show", `${base}:${DATA_REL}`], { cwd: root });
   assert(Number.isInteger(shown.status), `git show for ${base}:${DATA_REL} returned status ${JSON.stringify(shown.status)}, and a null status means git never ran, which must not read as a base that carries no budget file`);
-  return shown.status === 0 ? loadBudget(shown.out).cap : null;
+  return shown.status === 0 ? loadBudget(shown.stdout ?? "").cap : null;
 }
 
 export function run(root, base) {
