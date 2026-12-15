@@ -6,13 +6,13 @@ import math
 
 from .churn import collect_churn
 from .echelon import load_manifest, upward_edges
-from .lex import die
+from .lex import raise_graph_fault
 
 
 def build_baseline(root, scan_result):
     assert isinstance(scan_result["modules"], dict), f"the baseline records one A3 budget per scanned module and got {type(scan_result['modules']).__name__} where the modules live — a baseline written from anything else here budgets no module and the depth rule is unenforced"
     if scan_result["cycles"]:
-        die(
+        raise_graph_fault(
             "refusing to rebaseline: the graph has cycles "
             f"({'; '.join(' → '.join(s) for s in scan_result['cycles'])}) — "
             "A1 is zero-tolerance and unbaselined; break the cycle first"

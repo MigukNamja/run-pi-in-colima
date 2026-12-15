@@ -1,7 +1,7 @@
 """The universe walk, function ownership, and the top-level scan."""
 
 from .edges import scan_edges, scan_metrics
-from .lex import FUNC_DEF_RE, die, strip_lines
+from .lex import FUNC_DEF_RE, raise_graph_fault, strip_lines
 from .scc import find_cycles
 
 
@@ -11,14 +11,14 @@ def scan_modules(root):
     analysis steps below never touch the filesystem."""
     bindir = root / "bin"
     if not bindir.is_dir():
-        die(f"no bin/ directory under {root} — the universe is bin/**/*.sh")
+        raise_graph_fault(f"no bin/ directory under {root} — the universe is bin/**/*.sh")
     rel_to_module = {}
     modules = {}
     for p in sorted(bindir.rglob("*.sh")):
         rel = p.relative_to(root).as_posix()
         name = p.stem
         if name in modules:
-            die(
+            raise_graph_fault(
                 f"module name '{name}' is ambiguous — {modules[name]['path']} and {rel} "
                 "share a basename; module identity must be unique"
             )
@@ -46,7 +46,7 @@ def scan_functions(modules):
             fn = m.group(1)
             if fn in owners:
                 other_name, other_path, other_line = owners[fn]
-                die(
+                raise_graph_fault(
                     f"function '{fn}' is defined in both {other_path}:{other_line} and "
                     f"{meta['path']}:{lineno} — loud failure, never guess (name-collision)"
                 )

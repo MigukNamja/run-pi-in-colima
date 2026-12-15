@@ -10,7 +10,7 @@ raise, and a missing baseline is not a raise from nothing.
 
 import json
 
-from ccnscanlib.common import die
+from ccnscanlib.common import raise_fault
 
 FUNCTION_BASELINE_NAME = ".functionlength-baseline.json"
 
@@ -19,7 +19,7 @@ def check_total(path, data):
     assert isinstance(data, dict), f"check_total read the ratchet's total out of the {type(data).__name__} that json.loads() gave {path}, and a baseline holding a list or a bare number has no total to hold the scan against"
     total = data.get("total")
     if not isinstance(total, int) or isinstance(total, bool):
-        die(f"{path}: the baseline's total must be an integer")
+        raise_fault(f"{path}: the baseline's total must be an integer")
     assert total >= 0, f"the ratchet at {path} holds a total of {total} and a negative one is a hand-edited baseline no scan can reach, so the run would read every file it walked as a raise it must refuse"
     return total
 
@@ -31,25 +31,25 @@ def baseline_entries(path, data):
         if name == "total":
             continue
         if not isinstance(lines, int) or isinstance(lines, bool):
-            die(f"{path}: the entry for {name} must be an integer line count")
+            raise_fault(f"{path}: the entry for {name} must be an integer line count")
         entries[name] = lines
     assert all(count >= 1 for count in entries.values()), f"the {len(entries)} entries read out of {path} hold {[name for name, count in entries.items() if count < 1]} as line counts, and an entry a file never rose to holds that file to a number no scan measured"
     return entries
 
 
-def load_baseline(path):
+def load_ccn_baseline(path):
     try:
         raw = path.read_text(encoding="utf-8")
     except FileNotFoundError:
         return None
     except OSError as error:
-        die(f"{path}: the baseline cannot be read ({error})")
+        raise_fault(f"{path}: the baseline cannot be read ({error})")
     try:
         data = json.loads(raw)
     except ValueError as error:
-        die(f"{path}: the baseline is unparsable ({error})")
+        raise_fault(f"{path}: the baseline is unparsable ({error})")
     if not isinstance(data, dict):
-        die(f"{path}: the baseline must be a JSON object holding {{path: lines}} plus an integer total")
+        raise_fault(f"{path}: the baseline must be a JSON object holding {{path: lines}} plus an integer total")
     loaded = {"total": check_total(path, data), "entries": baseline_entries(path, data)}
     assert loaded["total"] == data["total"], f"the baseline at {path} holds a total of {data['total']} and loaded {loaded['total']}, and a load that moves the number the ceiling compares against makes every ratchet check answer a different question than the file asks"
     assert set(loaded["entries"]) == set(data) - {"total"}, f"the baseline at {path} loaded {len(loaded['entries'])} entries out of the {len(data)} keys the file holds minus its total, and an entry dropped on the way in reads as a file the ratchet no longer holds"
@@ -65,7 +65,7 @@ def write_baseline(baseline_path, total, entries):
     try:
         baseline_path.write_text(json.dumps(payload, indent=2) + "\n")
     except OSError as error:
-        die(f"{baseline_path}: the baseline cannot be written ({error})")
+        raise_fault(f"{baseline_path}: the baseline cannot be written ({error})")
 
 
 def rebaseline_refusal(baseline_path, previous, total):
@@ -105,8 +105,8 @@ def accept_raise(baseline_path, ratchet, args):
     assert isinstance(total, int) and not isinstance(total, bool), f"accept_raise was asked to write the ratchet at {baseline_path} to a total of {total!r}, and a total that is not a plain integer is stored as one and compared as a line count from there on"
     assert "total" not in entries, f"accept_raise hands {sorted(entries)} on to write_baseline, which merges them over the total it was given, and an entry named total overwrites the ratchet's total with one file's line count"
     if not args.reset:
-        die(rebaseline_refusal(baseline_path, previous, total))
+        raise_fault(rebaseline_refusal(baseline_path, previous, total))
     reason = (args.grew_because or "").strip()
     if not reason:
-        die('--reset needs --grew-because "<what grew and why>" — an unexplained raise is the reset hole this pair closes')
+        raise_fault('--reset needs --grew-because "<what grew and why>" — an unexplained raise is the reset hole this pair closes')
     rebaseline_reset_note(previous, entries, total, reason)

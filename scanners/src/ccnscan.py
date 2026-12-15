@@ -107,7 +107,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 
 from ccnscanlib.baseline import FUNCTION_BASELINE_NAME
-from ccnscanlib.common import Fault, die
+from ccnscanlib.common import Fault, raise_fault
 from ccnscanlib.filepass import file_args_given, file_pass
 from ccnscanlib.filescan import DATA_LINES_CEILING, FILE_LINES_CEILING
 from ccnscanlib.funclen import function_baseline_path, function_pass, function_rebaseline
@@ -115,7 +115,7 @@ from ccnscanlib.softscan import soft_pass
 from ccnscanlib.walk import CCN_CEILING, LINES_CEILING
 
 
-def build_parser():
+def build_ccn_parser():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0], allow_abbrev=False)
     parser.add_argument("root", nargs="?", default=".", help="repo root (default: the whole tree)")
     parser.add_argument("--json", action="store_true", help="machine-readable census")
@@ -140,7 +140,7 @@ def build_parser():
 
 
 def main():
-    args = build_parser().parse_args()
+    args = build_ccn_parser().parse_args()
 
     if args.ceilings:
         print(f"ccn={CCN_CEILING} lines={LINES_CEILING}")
@@ -148,7 +148,7 @@ def main():
 
     root = Path(args.root).resolve()
     if not root.is_dir():
-        die(f"{root} is not a directory")
+        raise_fault(f"{root} is not a directory")
 
     if args.soft:
         soft_code = soft_pass(root, args)
@@ -163,7 +163,7 @@ def main():
         assert file_code in (0, 1), f"the file-length pass over {root} returned exit {file_code}, and only 0 clean or 1 an offender is a code this pass returns"
         sys.exit(file_code)
     if file_args_given(args):
-        die("--max-file-lines/--max-data-lines judge files; pass --files")
+        raise_fault("--max-file-lines/--max-data-lines judge files; pass --files")
     code = function_pass(args, root)
     assert code in (0, 1), f"the function pass over {root} returned exit {code}, and only 0 clean or 1 an offender is a code this pass returns"
     sys.exit(code)

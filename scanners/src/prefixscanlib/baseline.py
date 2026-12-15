@@ -1,7 +1,7 @@
 import json
 import subprocess
 
-from ccnscanlib.common import die
+from ccnscanlib.common import raise_fault
 
 BASELINE_NAME = ".prefixgroup-baseline.json"
 MAIN_REFS = ("main", "origin/main")
@@ -13,7 +13,7 @@ def load_entries(path):
     except FileNotFoundError:
         return None
     except OSError as error:
-        die(f"{path}: the baseline cannot be read ({error})")
+        raise_fault(f"{path}: the baseline cannot be read ({error})")
     entries = parse_entries(path, raw)
     assert isinstance(entries, list), f"{path} holds the entries every run refuses against and the {type(entries).__name__} parsed out of it is not a list of prefixes to diff"
     assert entries == sorted(set(entries)), f"{path} holds the {len(entries)} prefixes the ratchet compares in sorted order, and {entries} read back in another order would rewrite the file on every run"
@@ -25,10 +25,10 @@ def parse_entries(path, raw):
     try:
         data = json.loads(raw)
     except ValueError as error:
-        die(f"{path}: the baseline is unparsable ({error})")
+        raise_fault(f"{path}: the baseline is unparsable ({error})")
     entries = data.get("entries") if isinstance(data, dict) else None
     if not isinstance(entries, list) or not all(isinstance(e, str) for e in entries):
-        die(f'{path}: the baseline must be {{"entries": ["<dir>/<prefix>", ...]}}')
+        raise_fault(f'{path}: the baseline must be {{"entries": ["<dir>/<prefix>", ...]}}')
     unique = sorted(set(entries))
     assert len(unique) == len(set(unique)), f"the {len(entries)} entries {path} lists collapse to {len(unique)} distinct prefixes, and the ratchet counts a prefix once — a duplicate would let one prefix be counted twice against a raise"
     return unique
@@ -40,7 +40,7 @@ def write_entries(path, entries):
     try:
         path.write_text(json.dumps({"entries": sorted(entries)}, indent=2) + "\n")
     except OSError as error:
-        die(f"{path}: the baseline cannot be written ({error})")
+        raise_fault(f"{path}: the baseline cannot be written ({error})")
 
 
 def git_out(root, args):

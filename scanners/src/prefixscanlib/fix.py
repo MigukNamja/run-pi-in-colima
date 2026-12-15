@@ -3,7 +3,7 @@ import os
 import posixpath
 import subprocess
 
-from ccnscanlib.common import die
+from ccnscanlib.common import raise_fault
 from prefixscanlib.baseline import load_entries, write_entries
 from prefixscanlib.humanonly import is_human_only, load_human_only
 from prefixscanlib.refs import leftover, needle_for, rewrite_text
@@ -26,7 +26,7 @@ def refusals(root, items, derived):
     declared = load_human_only(root)
     indexed = subprocess.run(["git", "ls-files", "-z", "--cached"], cwd=root, capture_output=True, check=False)
     if indexed.returncode != 0:
-        die(f"{root} is not a git work tree — --fix moves files with git mv")
+        raise_fault(f"{root} is not a git work tree — --fix moves files with git mv")
     staged = set(indexed.stdout.decode("utf-8", "replace").split("\0"))
     out = []
     for item in items:
@@ -48,7 +48,7 @@ def refusals(root, items, derived):
 def tracked_files(root):
     done = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=root, capture_output=True, check=False)
     if done.returncode != 0:
-        die(f"{root} is not a git work tree — --fix moves files with git mv")
+        raise_fault(f"{root} is not a git work tree — --fix moves files with git mv")
     paths = sorted(p for p in done.stdout.decode("utf-8", "replace").split("\0") if p and (root / p).is_file())
     assert all(not path.startswith("/") for path in paths), f"the {len(paths)} files the rewrite reads are named relative to {root} and {[path for path in paths if path.startswith('/')]} would be read as an absolute path outside it"
     assert len(paths) == len(set(paths)), f"git listed the {len(paths)} files the rewrite walks once each and {[path for path in paths]} lists one twice, so the same file would be rewritten twice"
@@ -91,7 +91,7 @@ def move_all(root, chosen):
         sources = [join_rel(item["dir"], name) for name in item["files"]]
         done = subprocess.run(["git", "mv", *sources, target + "/"], cwd=root, capture_output=True, text=True, check=False)
         if done.returncode != 0:
-            die(f"git mv failed for prefix {item['prefix']}: {done.stderr.strip()}")
+            raise_fault(f"git mv failed for prefix {item['prefix']}: {done.stderr.strip()}")
     assert all((root / entry_key(item)).is_dir() for item in chosen), f"the {len(chosen)} prefixes moved under {root} each have the directory their files were moved into and {[entry_key(item) for item in chosen if not (root / entry_key(item)).is_dir()]} holds no moved file"
 
 

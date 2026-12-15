@@ -12,7 +12,7 @@ file's length is text.
 import os
 from pathlib import Path, PurePosixPath
 
-from ccnscanlib.common import die
+from ccnscanlib.common import raise_fault
 from ccnscanlib.walk import walk_skip
 
 FILE_LINES_CEILING = 300
@@ -60,7 +60,7 @@ def file_records(root, file_ceiling, data_ceiling):
         try:
             text = (root / rel).read_text(errors="strict")
         except (OSError, UnicodeDecodeError, ValueError) as error:
-            die(f"{rel}: the file cannot be read ({error})")
+            raise_fault(f"{rel}: the file cannot be read ({error})")
         kind, ceiling = file_kind(rel, file_ceiling, data_ceiling)
         records.append({"path": rel, "kind": kind, "lines": len(text.splitlines()), "ceiling": ceiling})
     assert all(record["kind"] is not None for record in records), f"the file-length pass read {sum(1 for record in records if record['kind'] is None)} files file_targets did not judge; a record with no kind carries no ceiling, so the pass compares its length against None"
