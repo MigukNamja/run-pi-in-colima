@@ -7,6 +7,16 @@ import { sleep, upstreamSocket } from "../herdr-fixture.mjs";
 
 export { sleep, hello, report, waitFor, upstreamSocket } from "../herdr-fixture.mjs";
 
+export function settleOnce(settle) {
+  assert(typeof settle === "function", `settleOnce was handed ${typeof settle} in place of the code that settles the socket promise, so the first finish() throws inside a socket handler and the caller waits out its timeout with no reason named`);
+  let settled = false;
+  return (closedByServer = false) => {
+    if (settled) return;
+    settled = true;
+    settle(closedByServer);
+  };
+}
+
 export const PANE = "pane-test";
 export const SOURCE = "custom:pi-colima";
 export const AGENT = "pi";
@@ -32,15 +42,12 @@ export function talk(port, frames, { timeoutMs = 1500, expect = 0 } = {}) {
     const sock = net.createConnection({ host: "127.0.0.1", port });
     const lines = [];
     let buf = "";
-    let closed = false;
-    const finish = () => {
-      if (closed) return;
-      closed = true;
+    const finish = settleOnce((closedByServer) => {
       clearTimeout(timer);
       sock.destroy();
-      res({ lines, closedByServer: closed });
-    };
-    const timer = setTimeout(finish, timeoutMs);
+      res({ lines, closedByServer });
+    });
+    const timer = setTimeout(() => finish(false), timeoutMs);
     timer.unref?.();
     sock.on("error", () => {});
     sock.on("connect", () => {
@@ -53,9 +60,9 @@ export function talk(port, frames, { timeoutMs = 1500, expect = 0 } = {}) {
         lines.push(buf.slice(0, nl));
         buf = buf.slice(nl + 1);
       }
-      if (expect > 0 && lines.length >= expect) finish();
+      if (expect > 0 && lines.length >= expect) finish(true);
     });
-    sock.on("close", () => finish());
+    sock.on("close", () => finish(true));
   });
 }
 

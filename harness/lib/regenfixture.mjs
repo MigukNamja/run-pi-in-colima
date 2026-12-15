@@ -3,6 +3,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { slicePhaseScript } from "./afkslicefixture.mjs";
+
 export function buildFixture(dir) {
   assert(dir?.length > 0, `buildFixture built the regeneration fixture under ${JSON.stringify(dir)}, and join() with an empty value builds it relative to the harness working directory — a second run reuses the first run's fixture and the parity comparison reads stale output`);
   const repo = join(dir, "repo");
@@ -64,24 +66,11 @@ export function runAfkSlicePhase(options) {
   const { repo, initSc, initDir, slicePath, scriptDir, model, thinking, imageAfk, tracker, env } = options;
   assert(repo?.length > 0, `runAfkSlicePhase ran the real phase inside ${JSON.stringify(repo)}, and an empty value runs it inside the harness working directory — the phase rewrites the tree under test instead of the fixture`);
   assert(slicePath?.length > 0, `runAfkSlicePhase sourced ${JSON.stringify(slicePath)} and called the phase it defines, and an empty path sources nothing — the call then fails on an unbound function rather than reporting the phase's behaviour`);
-  const phase = spawnSync("bash", ["-c", [
-    "set -euo pipefail",
-    `cd ${JSON.stringify(repo)}`,
-    'die() { printf \'%s\\n\' "ERROR: $*" >&2; exit 9; }',
-    "info() { :; }",
-    "warn() { :; }",
-    "ensure_dockerignore() { :; }",
-    'dockerignore_entries() { printf "%s\\n" "node_modules" ".git" ".sandcastle/.env"; }',
-    `SCRIPT_DIR=${JSON.stringify(scriptDir)}`,
-    `MODEL=${JSON.stringify(model)}`,
-    `MODEL_REF=${JSON.stringify(options.modelRef)}`,
-    `THINKING=${JSON.stringify(thinking)}`,
-    `IMAGE_AFK=${JSON.stringify(imageAfk)}`,
-    `PK_REQUIRED_LIST=${JSON.stringify(options.keys)}`,
-    `TRACKER=${JSON.stringify(tracker)}`,
-    "SKIP_BUILD=1",
-    `source ${JSON.stringify(slicePath)}`,
-    `phase_afk_slice ${JSON.stringify(initSc)} ${JSON.stringify(initDir)}`,
-  ].join("\n")], { encoding: "utf8", env });
+  const script = slicePhaseScript({
+    repo, scriptDir, slicePath, model, modelRef: options.modelRef, thinking, imageAfk, keys: options.keys, tracker,
+    shims: ["warn() { :; }", "ensure_dockerignore() { :; }", 'dockerignore_entries() { printf "%s\\n" "node_modules" ".git" ".sandcastle/.env"; }'],
+    tail: [`phase_afk_slice ${JSON.stringify(initSc)} ${JSON.stringify(initDir)}`],
+  });
+  const phase = spawnSync("bash", ["-c", script], { encoding: "utf8", env });
   if (phase.status !== 0) throw new Error(`phase_afk_slice failed over the real init output: ${phase.stderr}`);
 }

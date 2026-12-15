@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { CAP_RETRY_MS, SAMPLE_INTERVAL_MS, STATS_FORMAT, startVmGuard } from "../src/vmguard.mjs";
 import * as entry from "../src/vmguard.mjs";
 import { defaultRun, parseStatsLines } from "../src/vmguard-docker.mjs";
-import { ID, STATS_LINE, fakeDocker, readRecords, startGuard, withLog } from "./lib/vmguard-harness.mjs";
+import { ID, STATS_LINE, fakeDockerd, readRecords, startGuard, withLog } from "./lib/vmguard-harness.mjs";
 
 test("parseStatsLines reads docker stats rows and skips malformed output", () => {
   assert.deepEqual(parseStatsLines(STATS_LINE), [
@@ -28,7 +28,7 @@ test("defaultRun is the real spawn seam: the result shape holds whether or not a
 test("the schedule settles on the sample interval once the container is capped", async () => {
   await withLog(async (logPath) => {
     const delays = [];
-    const docker = fakeDocker({ ids: [] });
+    const docker = fakeDockerd({ ids: [] });
     let discovery = 0;
     const guard = startGuard(docker, logPath, {
       run: (args) => {
@@ -54,17 +54,17 @@ test("the schedule settles on the sample interval once the container is capped",
 
 test("discovery, inspect and stats failures never throw and land in the log", () => {
   withLog((logPath) => {
-    const psDown = fakeDocker({ psError: "daemon down" });
+    const psDown = fakeDockerd({ psError: "daemon down" });
     const a = startGuard(psDown, logPath, { autoStart: false });
     assert.equal(a.tick(), false);
     a.stop();
 
-    const inspectDown = fakeDocker({ inspectError: "no such object" });
+    const inspectDown = fakeDockerd({ inspectError: "no such object" });
     const b = startGuard(inspectDown, logPath, { autoStart: false });
     assert.equal(b.tick(), false);
     b.stop();
 
-    const statsDown = fakeDocker({ statsError: "boom" });
+    const statsDown = fakeDockerd({ statsError: "boom" });
     const c = startGuard(statsDown, logPath, { autoStart: false });
     assert.equal(c.tick(), true);
     c.stop();
@@ -76,7 +76,7 @@ test("discovery, inspect and stats failures never throw and land in the log", ()
 
 test("a tick touches the log once: one mkdir and one append per tick, whatever the event count", () => {
   const second = "fedcba9876543210";
-  const docker = fakeDocker({ ids: [ID, second] });
+  const docker = fakeDockerd({ ids: [ID, second] });
   const mkdirs = [];
   const appends = [];
   const guard = startGuard(docker, "/vmguard-counts/logs/vmguard.jsonl", {
@@ -105,7 +105,7 @@ test("a tick touches the log once: one mkdir and one append per tick, whatever t
 
 test("malformed stats output records stats-unparsed instead of throwing out of the tick", () => {
   withLog((logPath) => {
-    const docker = fakeDocker({ stats: "garbage\n\n|<broken|\n" });
+    const docker = fakeDockerd({ stats: "garbage\n\n|<broken|\n" });
     const guard = startGuard(docker, logPath, { autoStart: false });
     const everyCapped = guard.tick();
     assert.equal(everyCapped, true, `a malformed stats run still reports every container capped (got ${everyCapped})`);
@@ -117,14 +117,14 @@ test("malformed stats output records stats-unparsed instead of throwing out of t
 });
 
 test("an unwritable log path degrades to no logging instead of failing the run", () => {
-  const docker = fakeDocker();
+  const docker = fakeDockerd();
   const guard = startGuard(docker, "/proc/vmguard-cannot-write.jsonl", { autoStart: false });
   assert.equal(guard.tick(), true);
   guard.stop();
 });
 
 test("no logPath records nothing", () => {
-  const docker = fakeDocker();
+  const docker = fakeDockerd();
   const guard = startGuard(docker, undefined, { autoStart: false });
   assert.equal(guard.tick(), true);
   guard.stop();

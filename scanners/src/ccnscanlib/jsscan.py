@@ -10,23 +10,18 @@ exactly what a brace-counting probe gets wrong (and did: a three-line logging
 function read CCN 66 in the throwaway probe #622 was filed from).
 """
 
-from ccnscanlib.common import die
+from ccnscanlib.common import ScanCursor, die
 
 
-class JsScan:
-    """Cursor state and the scanners that consume text without ever emitting a
-    decision: (kind, text, line) with kind in word/op/punct/string/regex/
-    template."""
+class JsScan(ScanCursor):
+    """The scanners that consume text without ever emitting a decision:
+    (kind, text, line) with kind in word/op/punct/string/regex/template."""
 
     def __init__(self, path, text):
-        assert isinstance(text, str), f"JsScan was built for {path} over {type(text).__name__} rather than text; every scanner below indexes that source character by character"
-        self.path = path
-        self.text = text
-        self.n = len(text)
-        self.i = 0
-        self.line = 1
-        self.toks = []
+        super().__init__(path, text)
         self.prev = None
+        assert self.text is text and self.n == len(text), f"the JS scan of {path} holds {self.n} characters where its caller handed {len(text)}, so the literal scanners below would read a source that is not this file's"
+        assert (self.i, self.line, self.toks) == (0, 1, []), f"the fresh scanner for {path} opened at cursor {self.i} on line {self.line} with {len(self.toks)} tokens already read, so its first lexeme is recorded against the wrong line"
         assert (self.i, self.line, self.toks, self.prev) == (0, 1, [], None), f"the fresh scanner for {path} opens at cursor {self.i} line {self.line} with {len(self.toks)} tokens already read and a previous token {self.prev!r}; the first lexeme would be recorded against the wrong line or filed as a continuation"
 
     def fail(self, message):

@@ -56,17 +56,6 @@ export function serviceSurfaces() {
   return serviceSurfacesCache;
 }
 
-export function interfaceSectionOf(readmeText, folder) {
-  assert(typeof readmeText === "string" && readmeText.length > 0, `interfaceSectionOf was handed ${JSON.stringify(readmeText)} as ${folder}/README.md, and an empty text has no ${INTERFACE_SECTION} heading to find — the refusal below then reads as a README the folder never wrote`);
-  assert(folder.length > 0, `interfaceSectionOf read a README as belonging to ${JSON.stringify(folder)}, and the folder is the only thing the refusal can name — a nameless failure points at no contract`);
-  const start = readmeText.indexOf(INTERFACE_SECTION);
-  assert.ok(start !== -1, `${folder}/README.md has no ${INTERFACE_SECTION} section`);
-  const next = readmeText.indexOf("\n## ", start + 1);
-  const section = readmeText.slice(start, next === -1 ? undefined : next);
-  assert(section.trim().length > INTERFACE_SECTION.length, `${folder}/README.md's ${INTERFACE_SECTION} section is its heading and nothing else, and the coverage check below reads demands out of that text — an empty section fails every demand with a message that blames the prose instead of the empty contract`);
-  return section;
-}
-
 export function assertInterfaceCovers(folder, sectionText, demands, rationale) {
   assert(typeof sectionText === "string" && sectionText.length > 0, `assertInterfaceCovers was handed ${JSON.stringify(sectionText)} as ${folder}/README.md's ${INTERFACE_SECTION} section, and an empty section satisfies no demand — every one of them fails with a message blaming the contract rather than the section that was never read`);
   assert(demands.every((d) => typeof d.name === "string" && d.name.length > 0), `assertInterfaceCovers was handed ${JSON.stringify(demands.filter((d) => typeof d.name !== "string" || d.name.length === 0))} as demands for ${folder}, and an unnamed demand is satisfied by every section because "" is a substring of any text — the derivation then checks nothing while reporting the contract covered`);

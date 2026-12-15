@@ -14,6 +14,18 @@ export const stripTrailingDots = (s) => {
   return stripped;
 };
 
+export const sectionUnder = (text, heading, subject) => {
+  assert(typeof subject === "string" && subject.length > 0, `sectionUnder read a document as belonging to ${JSON.stringify(subject)}, and the subject is the only thing the refusal below can name — a nameless failure points at no contract`);
+  assert(typeof text === "string" && text.length > 0, `sectionUnder was handed ${JSON.stringify(text)} as ${subject}, and a heading search over an empty document finds nothing — the refusal below then names a document the repo never wrote`);
+  assert(typeof heading === "string" && heading.length > 0, `sectionUnder looked for ${JSON.stringify(heading)} in ${subject}, and an empty heading matches at offset 0 — the slice then reads the whole document as that one section`);
+  const start = text.search(new RegExp(`^${escapeRe(heading)}$`, "m"));
+  assert.ok(start !== -1, `${subject} has no ${heading} section`);
+  const next = text.indexOf("\n## ", start + 1);
+  const section = text.slice(start, next === -1 ? undefined : next);
+  assert(section.trim().length > heading.length, `${subject}'s ${heading} section is its heading and nothing else, and the checks that read demands out of it fail with a message blaming the prose instead of the section that is empty`);
+  return section;
+};
+
 export const normPhrase = (s) => {
   assert(typeof s === "string", `normPhrase compared ${JSON.stringify(s)} against the README headings, and it lowercases that value and collapses its runs of spaces — anything else throws before the comparison runs`);
   const normed = s.toLowerCase().replace(/\s+/g, " ").trim();
