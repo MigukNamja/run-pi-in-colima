@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
+import { followerLines } from "./proctable.mjs";
 import { spawnBackstopMs } from "./spawnbackstop.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
@@ -91,17 +92,9 @@ export function run(dir, script, extraEnv = {}) {
 
 export function orphanFollowers(marker) {
   assert(marker?.length > 0, `orphanFollowers looked for processes naming ${JSON.stringify(marker)}, and that string is the only thing a candidate line is matched against — an empty marker matches every shell on the host and the suite reports orphans it never started`);
-  const hit = () => {
-    const ps = spawnSync("ps", ["axo", "args"], { encoding: "utf8" });
-    if (ps.status !== 0) return [];
-    assert(typeof ps.stdout === "string", `hit read exit status ${JSON.stringify(ps.status)} out of the process-table query and got ${JSON.stringify(ps.stdout)} as its listing, and it splits that text into lines — a null listing means the process table was never read and an empty answer reads as no orphan survived`);
-    const lines = ps.stdout.split("\n").filter((l) => l.includes(marker) && /tail |sh -c /.test(l));
-    assert(lines.every((l) => l.includes(marker)), `hit matched the process table against ${JSON.stringify(marker)} and kept ${JSON.stringify(lines.length)} line(s) naming something else, and the marker is what identifies this fixture's followers — a line kept for another process reports an orphan that belongs to no run`);
-    return lines;
-  };
-  const first = hit();
+  const first = followerLines(marker);
   if (first.length > 0) spawnSync("sleep", ["0.5"]);
-  const after = hit();
+  const after = followerLines(marker);
   assert(after.length <= first.length, `orphanFollowers found ${JSON.stringify(first.length)} follower(s) naming ${JSON.stringify(marker)}, waited and found ${JSON.stringify(after.length)} — a follower that outlives its run does not multiply, so a longer list means each poll saw a different set and the check is reading the host rather than the fixture`);
   return after;
 }

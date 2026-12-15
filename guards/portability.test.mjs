@@ -122,19 +122,14 @@ const ALLOWANCES = [
     why: "the pin's failure message — prose naming the GNU form, not an invocation",
   },
   {
-    file: "harness/lib/afkliveassert.mjs",
-    match: 'spawnSync("ps", ["axo", "args"]',
-    why: "orphan-tail guard: macOS ps supports axo args and the filter substring-matches only, so truncation degrades gracefully; a ps failure is a vacuous pass — best-effort by design",
-  },
-  {
     file: "bin/lib/test/afkrunlog.test.mjs",
     match: 'spawnSync("ps", ["axo", "args"]',
-    why: "orphan-follower guard: same trade as harness/lib/afkliveassert.mjs — macOS ps supports axo args, the filter substring-matches only, and a ps failure degrades to a vacuous pass",
+    why: "orphan-follower guard: same trade as harness/lib/proctable.mjs — macOS ps supports axo args, the filter substring-matches only, and a ps failure degrades to a vacuous pass",
   },
   {
-    file: "harness/lib/afkrunlogfixture.mjs",
+    file: "harness/lib/proctable.mjs",
     match: 'spawnSync("ps", ["axo", "args"]',
-    why: "orphan-follower guard: same trade as harness/lib/afkliveassert.mjs — macOS ps supports axo args, the filter substring-matches only, and a ps failure degrades to a vacuous pass",
+    why: "orphan-follower guard, now the one place both the live-assert and the run-log fixtures read the process table: macOS ps supports axo args, the filter substring-matches only so truncation degrades gracefully, and a ps failure reads as no follower survived — best-effort by design",
   },
   {
     file: "afk-run/test/humanonly/humanonlywitness.mjs",

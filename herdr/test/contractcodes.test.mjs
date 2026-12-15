@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { sectionUnder } from "../../harness/lib/docnorm.mjs";
 import { readAllFiles } from "../../harness/lib/readall.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
@@ -122,13 +123,6 @@ function deriveRefusalKinds(files) {
   return entries;
 }
 
-function interfaceSectionOf(readmeText, folder) {
-  const start = readmeText.search(/^## Interface$/m);
-  assert.ok(start !== -1, `${folder}/README.md has no ${INTERFACE_SECTION} section`);
-  const next = readmeText.indexOf("\n## ", start + 1);
-  return readmeText.slice(start, next === -1 ? undefined : next);
-}
-
 function assertInterfaceNames(folder, sectionText, entries, rationale) {
   for (const entry of entries) {
     assert.ok(
@@ -154,7 +148,7 @@ test("herdr's Interface section names every error-frame code the broker emits �
     entries.length >= 1,
     `the reply-helper scan derived zero error-frame codes from ${Object.keys(files).join(", ") || "(no herdr/src/*.mjs files)"} — the helpers moved or were renamed and the scan rotted; extend the derivation, never silently derive nothing`,
   );
-  const section = interfaceSectionOf(readFileSync(join(ROOT, "herdr", "README.md"), "utf8"), "herdr");
+  const section = sectionUnder(readFileSync(join(ROOT, "herdr", "README.md"), "utf8"), INTERFACE_SECTION, "herdr/README.md");
   assertInterfaceNames("herdr", section, entries, CODE_DEMAND_RATIONALE);
 });
 
@@ -165,7 +159,7 @@ test("afk-run's Interface section names every refusal kind the loop classifies �
     entries.length >= 1,
     `the refusal-kind scan derived zero kinds from ${Object.keys(files).join(", ") || "(no afk-run/src/*.mjs files)"} — the classification moved or the scan rotted; extend the derivation, never silently derive nothing`,
   );
-  const section = interfaceSectionOf(readFileSync(join(ROOT, "afk-run", "README.md"), "utf8"), "afk-run");
+  const section = sectionUnder(readFileSync(join(ROOT, "afk-run", "README.md"), "utf8"), INTERFACE_SECTION, "afk-run/README.md");
   assertInterfaceNames("afk-run", section, entries, KIND_DEMAND_RATIONALE);
 });
 
@@ -183,7 +177,7 @@ test("fixture: a README that omits one emitted error-frame code fails naming the
   const entries = deriveErrorFrameCodes(files);
   assert.deepEqual(entries.map((e) => e.name).sort(), ["paused", "superseded"]);
   assert.throws(
-    () => assertInterfaceNames("herdr", interfaceSectionOf(files["herdr/README.md"], "herdr"), entries, CODE_DEMAND_RATIONALE),
+    () => assertInterfaceNames("herdr", sectionUnder(files["herdr/README.md"], INTERFACE_SECTION, "herdr/README.md"), entries, CODE_DEMAND_RATIONALE),
     /does not name "superseded" — derived from herdr\/src\/herdr-broker-fake\.mjs: the "errorFrameLine" call site at line 4 of herdr\/src\/herdr-broker-fake\.mjs/,
   );
 });
@@ -216,7 +210,7 @@ test("fixture: the demand is one-directional — a README naming more codes than
   const entries = deriveErrorFrameCodes(files);
   assert.deepEqual(entries.map((e) => e.name), ["paused"]);
   assert.doesNotThrow(() =>
-    assertInterfaceNames("herdr", interfaceSectionOf(files["herdr/README.md"], "herdr"), entries, CODE_DEMAND_RATIONALE),
+    assertInterfaceNames("herdr", sectionUnder(files["herdr/README.md"], INTERFACE_SECTION, "herdr/README.md"), entries, CODE_DEMAND_RATIONALE),
   );
 });
 
@@ -243,7 +237,7 @@ test("fixture: a refusal kind dropped from the README fails naming the kind, its
   const entries = deriveRefusalKinds(files);
   assert.deepEqual(entries.map((e) => e.name).sort(), ["non-ff", "suite"]);
   assert.throws(
-    () => assertInterfaceNames("afk-run", interfaceSectionOf(files["afk-run/README.md"], "afk-run"), entries, KIND_DEMAND_RATIONALE),
+    () => assertInterfaceNames("afk-run", sectionUnder(files["afk-run/README.md"], INTERFACE_SECTION, "afk-run/README.md"), entries, KIND_DEMAND_RATIONALE),
     /does not name "suite" — derived from afk-run\/src\/afkfake\.mjs: the kind: "suite" literal at line 2 of afk-run\/src\/afkfake\.mjs/,
   );
   assert.doesNotThrow(() =>

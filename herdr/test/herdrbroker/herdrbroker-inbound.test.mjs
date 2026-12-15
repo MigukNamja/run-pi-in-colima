@@ -4,7 +4,7 @@ import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import net from "node:net";
 import { EventEmitter } from "node:events";
-import { sleep, startBroker, hello, report, awaitUpstream } from "./herdrbroker-fixture.mjs";
+import { sleep, startBroker, hello, report, awaitUpstream, settleOnce } from "./herdrbroker-fixture.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
@@ -13,14 +13,11 @@ function flood(port, totalBytes, { chunkSize = 16 * 1024, timeoutMs = 3000 } = {
     const sock = net.createConnection({ host: "127.0.0.1", port });
     const lines = [];
     let buf = "";
-    let done = false;
-    const finish = (closedByServer) => {
-      if (done) return;
-      done = true;
+    const finish = settleOnce((closedByServer) => {
       clearTimeout(timer);
       sock.destroy();
       res({ lines, closedByServer });
-    };
+    });
     const timer = setTimeout(() => finish(false), timeoutMs);
     timer.unref?.();
     sock.on("error", () => {});

@@ -2,42 +2,22 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
+import { doc } from "../harness/lib/domainmapkit.mjs";
+import { trackedCountsUnder } from "../harness/lib/repofiles.mjs";
 import { LANDING_GATES, mergeBlockedLabel } from "../afk-run/src/afksync.mjs";
 import { classSteps } from "../.github/scripts/test/steplist.mjs";
 
 export const ROOT = resolve(import.meta.dirname, "..");
-export const DOC = join(ROOT, "docs", "architecture", "gates.md");
 export const VERIFY = join(ROOT, ".github", "scripts", "verify-local.sh");
 export const HOOKS = join(ROOT, ".githooks");
 export const PKG = join(ROOT, "package.json");
 export const FLOOR_VOCAB = ["hook", "human act", "launcher", "none"];
-
-export function docText() {
-  const text = readFileSync(DOC, "utf8");
-  assert(text.length > 0, `${DOC} is empty; every derivation below reads an inventory that is not there and would report it as clean`);
-  assert(text.includes("## The gates"), "docs/architecture/gates.md carries no '## The gates' section, so the row derivation below would read an empty table");
-  return text;
-}
 
 export function pkgJson() {
   const parsed = JSON.parse(readFileSync(PKG, "utf8"));
   assert(parsed.scripts && typeof parsed.scripts === "object", `${PKG} carries no scripts object, so the gate-script derivation loops over nothing and the doc looks complete by absence`);
   assert(typeof parsed.scripts.test === "string", `package.json's scripts.test is ${JSON.stringify(parsed.scripts.test)}, and the owning-suite check derives npm test's globs from that one string`);
   return parsed;
-}
-
-export function trackedPrefixCounts(paths) {
-  assert(Array.isArray(paths) && paths.length > 0, `trackedPrefixCounts was asked how often git tracks ${JSON.stringify(paths)}; git ls-files with no pathspec lists the whole tree, so a caller would read the repo's counts as the answer about these paths`);
-  const unique = [...new Set(paths)];
-  const r = spawnSync("git", ["ls-files", "--", ...unique], { cwd: ROOT, encoding: "utf8" });
-  assert(r.status === 0, `git ls-files ${unique.join(" ")}: ${r.stderr}`);
-  const map = new Map(unique.map((p) => [p, 0]));
-  for (const line of r.stdout.split("\n").filter(Boolean)) {
-    const owned = unique.filter((p) => line === p || line.startsWith(`${p}/`));
-    for (const p of owned) map.set(p, map.get(p) + 1);
-  }
-  assert(map.size === unique.length, "a path asked for carries no count, so a caller reading counts.get(path) reads undefined where a missing file should read zero");
-  return map;
 }
 
 export function steps() {
@@ -57,7 +37,7 @@ export function backticked(text, pattern) {
 }
 
 export function gateRows() {
-  const text = docText();
+  const text = doc();
   const start = text.indexOf("## The gates");
   const end = text.indexOf("## The evals");
   assert(start > 0 && end > start, `docs/architecture/gates.md must carry '## The gates' before '## The evals' and carries the first at ${start} and the second at ${end}, or the slice below reads past the table it is meant to parse`);
@@ -169,7 +149,7 @@ export function gateRowSuitePaths() {
 
 export function assertPathsTracked(tokens, extra) {
   assert(Array.isArray(tokens) && tokens.length > 0, `assertPathsTracked was asked whether git tracks ${tokens?.length} path(s) the doc names; an empty list is a doc that names nothing rather than a doc that names only tracked files`);
-  const tracked = trackedPrefixCounts([...tokens, ...extra]);
+  const tracked = trackedCountsUnder([...tokens, ...extra], ROOT);
   for (const token of tokens) {
     assert(tracked.get(token) > 0, `docs/architecture/gates.md names ${token}, which is not tracked`);
   }

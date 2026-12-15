@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { LOGPATH } from "./afklivestub.mjs";
+import { followerLines } from "./proctable.mjs";
 
 export function keptCapture(dir) {
   assert(dir?.length > 0, `keptCapture looked for a capture under ${JSON.stringify(dir)}, and join() with an empty value looks beside the harness — a capture from another run's fixture would be read back as this one's`);
@@ -19,21 +20,10 @@ export function keptCapture(dir) {
 
 export function assertNoOrphanTail() {
   assert(LOGPATH?.length > 0, `assertNoOrphanTail looked for a process still tailing ${JSON.stringify(LOGPATH)}, and that is the only thing a candidate line is matched against — an empty log path matches every tail on the host and the run would kill or report unrelated processes`);
-  const hit = () => {
-    const ps = spawnSync("ps", ["axo", "args"], { encoding: "utf8" });
-    if (ps.status !== 0) return [];
-    assert(typeof ps.stdout === "string", `hit read exit status ${JSON.stringify(ps.status)} out of the process-table query and got ${JSON.stringify(ps.stdout)} as its listing, and it splits that text into lines — a null listing means the query produced nothing and the answer is an empty hit list read as "no orphan survived" when the process table was never read`);
-    const processes = ps.stdout
-      .split("\n")
-      .filter((l) => /(^|\/)tail /.test(l) || /(^|\/)sh -c /.test(l))
-      .filter((l) => l.includes(LOGPATH));
-    assert(processes.every((l) => l.includes(LOGPATH)), `hit narrowed ${JSON.stringify(LOGPATH)} out of the process table and kept ${JSON.stringify(processes.length)} line(s) that name a different log, and the log path is what identifies this run's follower — a line kept for another log reports an orphan this run never started`);
-    return processes;
-  };
-  const running = hit();
+  const running = followerLines(LOGPATH);
   if (running.length > 0) {
     spawnSync("sleep", ["0.5"]);
-    const after = hit();
+    const after = followerLines(LOGPATH);
     assert(after.length <= running.length, `assertNoOrphanTail found ${JSON.stringify(running.length)} process(es) tailing ${JSON.stringify(LOGPATH)}, waited half a second and found ${JSON.stringify(after.length)} — a follower that outlives the launch does not multiply, so a longer list means each poll picked up a different set and the check is reading the host rather than the run`);
     assert.deepEqual(after, [], "an orphaned tail -F outlived the launch");
   }

@@ -39,41 +39,59 @@ export function fixtureRepo() {
   return dir;
 }
 
+export function slicePhaseScript({ repo, scriptDir, slicePath, model, modelRef, thinking, imageAfk, keys, tracker, shims, tail }) {
+  assert(typeof repo === "string" && repo.length > 0, `slicePhaseScript built the phase's script to run in ${JSON.stringify(repo)}, and the directory is interpolated into the script's cd — an empty value cds to the harness working directory and the phase writes its output over this tree`);
+  assert(typeof slicePath === "string" && slicePath.length > 0, `slicePhaseScript sourced ${JSON.stringify(slicePath)} and called the phase it defines, and an empty path sources nothing — the call then fails on an unbound function rather than reporting the phase's behaviour`);
+  assert(Array.isArray(shims) && Array.isArray(tail), `slicePhaseScript built ${JSON.stringify(repo)}'s phase script from ${JSON.stringify(shims)} before the source and ${JSON.stringify(tail)} after it, and only arrays join into lines — anything else stringifies into one line of shell the phase never reads`);
+  return [
+    "set -euo pipefail",
+    `cd ${JSON.stringify(repo)}`,
+    'die() { printf \'%s\\n\' "ERROR: $*" >&2; exit 9; }',
+    "info() { :; }",
+    ...shims,
+    `SCRIPT_DIR=${JSON.stringify(scriptDir)}`,
+    `MODEL=${JSON.stringify(model)}`,
+    `MODEL_REF=${JSON.stringify(modelRef)}`,
+    `THINKING=${JSON.stringify(thinking)}`,
+    `IMAGE_AFK=${JSON.stringify(imageAfk)}`,
+    `PK_REQUIRED_LIST=${JSON.stringify(keys)}`,
+    `TRACKER=${JSON.stringify(tracker)}`,
+    "SKIP_BUILD=1",
+    `source ${JSON.stringify(slicePath)}`,
+    ...tail,
+  ].join("\n");
+}
+
 export function runPhase(repoDir, { root = ROOT } = {}) {
   assert(typeof repoDir === "string" && repoDir.length > 0, `runPhase was told to run the slice phase in ${JSON.stringify(repoDir)}, and the directory is interpolated into the script's cd — an empty value cds to the harness working directory and the phase would then write its buckets over this tree`);
   assert(typeof root === "string" && root.length > 0, `runPhase sources bin/lib/slice/afkslice.sh from ${JSON.stringify(root)}, and an empty root resolves to the phase script relative to wherever the suite happens to run — a phase sourced from the wrong tree tests a different contract than the one named`);
   const buckets = join(repoDir, "buckets.txt");
-  const script = [
-    "set -euo pipefail",
-    `cd ${JSON.stringify(repoDir)}`,
-    'die() { printf \'%s\\n\' "ERROR: $*" >&2; exit 9; }',
-    'info() { :; }',
-    'warn() { WARN_CALLS="$WARN_CALLS|$1"; }',
-    'WARN_CALLS=""',
-    'ENSURE_DI_CALLS=0',
-    'ensure_dockerignore() { ENSURE_DI_CALLS=$((ENSURE_DI_CALLS+1)); }',
-    'SECRET_GATE_CALLS=""',
-    `SCRIPT_DIR=${JSON.stringify(resolve(root, "bin"))}`,
-    `MODEL=${JSON.stringify(MODEL)}`,
-    `MODEL_REF=${JSON.stringify(MODEL_REF)}`,
-    `THINKING=${JSON.stringify(THINKING)}`,
-    `IMAGE_AFK=${JSON.stringify(IMAGE)}`,
-    `PK_REQUIRED_LIST=${JSON.stringify(KEYS)}`,
-    'TRACKER=github-issues',
-    'SKIP_BUILD=1',
-    'dockerignore_entries() { printf "%s\\n" "node_modules" ".git" ".sandcastle/.env"; }',
-    `source ${JSON.stringify(resolve(root, "bin", "lib", "slice", "afkslice.sh"))}`,
-    'secret_literal_in() { SECRET_GATE_CALLS="$SECRET_GATE_CALLS|$1"; return 1; }',
-    'phase_afk_slice stock afktmp',
-    '{ printf "guard_pats=%s\\n" "${AFK_GUARD_PATS[*]}"; (IFS=$\'\\x1f\'; printf "main_pins=%s\\n" "${AFK_MAIN_PINS[*]}"); } > ' + JSON.stringify(buckets),
-    '{ printf "secret_gate=%s\\n" "$SECRET_GATE_CALLS"; printf "ensure_di=%s\\n" "$ENSURE_DI_CALLS"; printf "warn_calls=%s\\n" "$WARN_CALLS"; } >> ' + JSON.stringify(buckets),
-  ].join("\n");
+  const script = slicePhaseScript({
+    repo: repoDir,
+    scriptDir: resolve(root, "bin"),
+    slicePath: resolve(root, "bin", "lib", "slice", "afkslice.sh"),
+    model: MODEL,
+    modelRef: MODEL_REF,
+    thinking: THINKING,
+    imageAfk: IMAGE,
+    keys: KEYS,
+    tracker: "github-issues",
+    shims: [
+      'warn() { WARN_CALLS="$WARN_CALLS|$1"; }',
+      'WARN_CALLS=""',
+      "ENSURE_DI_CALLS=0",
+      "ensure_dockerignore() { ENSURE_DI_CALLS=$((ENSURE_DI_CALLS+1)); }",
+      'SECRET_GATE_CALLS=""',
+      'dockerignore_entries() { printf "%s\\n" "node_modules" ".git" ".sandcastle/.env"; }',
+    ],
+    tail: [
+      'secret_literal_in() { SECRET_GATE_CALLS="$SECRET_GATE_CALLS|$1"; return 1; }',
+      "phase_afk_slice stock afktmp",
+      '{ printf "guard_pats=%s\\n" "${AFK_GUARD_PATS[*]}"; (IFS=$\'\\x1f\'; printf "main_pins=%s\\n" "${AFK_MAIN_PINS[*]}"); } > ' + JSON.stringify(buckets),
+      '{ printf "secret_gate=%s\\n" "$SECRET_GATE_CALLS"; printf "ensure_di=%s\\n" "$ENSURE_DI_CALLS"; printf "warn_calls=%s\\n" "$WARN_CALLS"; } >> ' + JSON.stringify(buckets),
+    ],
+  });
   return { r: spawnSync("bash", ["-c", script], { encoding: "utf8", env: { ...process.env, PATH: `${join(repoDir, "stub")}:${process.env.PATH}` } }), buckets };
 }
 
-export const readBucket = (txt, key) => {
-  assert(typeof txt === "string", `readBucket was handed ${JSON.stringify(txt)} as the buckets file the phase wrote, and it splits that on newlines — a non-string has no split and every lookup reads as absent rather than as a failure`);
-  assert(typeof key === "string" && key.length > 0, `readBucket looked for ${JSON.stringify(key)} in the phase's buckets, and the key prefixes the line it matches — an empty key matches the first line of the file whatever it holds`);
-  const line = txt.split("\n").find((l) => l.startsWith(key + "="));
-  return line ? line.slice(key.length + 1) : "";
-};
+export { readBucket } from "./bucketfile.mjs";

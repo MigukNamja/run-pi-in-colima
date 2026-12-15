@@ -24,7 +24,8 @@ import { readAllFiles } from "../harness/lib/readall.mjs";
 
 import { renderPipatchAssembly } from "../harness/lib/pipatchrender.mjs";
 
-import { ROOT, GUIDE, RENDER, modules, moduleFolders, trackedCounts } from "./servicefolder-helpers.mjs";
+import { ROOT, GUIDE, RENDER, modules, moduleFolders } from "./servicefolder-helpers.mjs";
+import { trackedCountsUnder } from "../harness/lib/repofiles.mjs";
 
 const TEMPLATES_FIXTURES = join(ROOT, "harness", "fixtures", "templates");
 
@@ -108,13 +109,14 @@ function assertModuleCopy(module, { folderByModule, counts, buffers, renders, pi
 test("every module mapped to a service folder is tracked there, and its rendered .sandcastle copy matches its source (byte-identity, or render-equivalence for placeholder-carrying sources)", () => {
   const mods = modules();
   const folderByModule = moduleFolders(mods);
-  const counts = trackedCounts(
+  const counts = trackedCountsUnder(
     mods.flatMap((module) => {
       const folder = folderByModule.get(module);
       if (folder === ".sandcastle") return [];
       const src = ASSEMBLED_SOURCE[module] ?? `${folder}/src/${module}`;
       return [src, `${src}.tpl`, `.sandcastle/${module}`];
     }),
+    ROOT,
   );
   const isTplModule = (module) => {
     const folder = folderByModule.get(module);

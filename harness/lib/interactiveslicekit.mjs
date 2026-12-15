@@ -111,10 +111,5 @@ export function runPhase(repo, home) {
   return { r: spawnSync("bash", ["-c", script], { encoding: "utf8", env: { ...process.env, PATH: `${join(repo, "stub")}:${process.env.PATH}` } }), buckets };
 }
 
-export const readBucket = (txt, key) => {
-  assert(typeof txt === "string", `readBucket read ${JSON.stringify(key)} out of ${JSON.stringify(txt)}, and it splits that text on newlines — a non-string carries no buckets at all and every read answers empty, which a caller reads as no warnings raised`);
-  assert(key?.length > 0, `readBucket read ${JSON.stringify(key)} out of the phase's bucket file, and an empty key matches the line that starts with "=" and slices off one character — the answer is the tail of an unrelated line reported as the value of a bucket that was never asked for`);
-  const line = txt.split("\n").find((l) => l.startsWith(key + "="));
-  return line ? line.slice(key.length + 1) : "";
-};
+export { readBucket } from "./bucketfile.mjs";
 export const PAIR_SRC = resolve(ROOT, ".sandcastle", ".pi", "extensions");

@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { readAllFiles } from "../harness/lib/readall.mjs";
 import { materialize, runInstaller } from "../harness/lib/compatmaterialize.mjs";
 import { renderDockerfile } from "../harness/lib/compatrender.mjs";
-import { CANARY, ERA_MODEL_REF, LAUNCHERS, PROVIDERKEYS, ROOT, SHIPMANIFEST, eraScaffoldFile, existAll, fixtureEnvBytes, sh } from "../harness/lib/compatenv.mjs";
+import { CANARY, ERA_MODEL_REF, LAUNCHERS, PROVIDERKEYS, ROOT, SHIPMANIFEST, eraScaffoldFile, fixtureEnvBytes, sh } from "../harness/lib/compatenv.mjs";
+import { existAll } from "../harness/lib/existprobe.mjs";
 
 /**
  * Seam: ticket #316 — offline backward-compatibility contract. The checked-in
