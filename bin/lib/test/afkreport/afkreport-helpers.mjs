@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 export const MODULE = resolve(import.meta.dirname, "..", "..", "..", "..", "bin", "lib", "afkreport.sh");
 export const RULE = "━".repeat(55);
 
-export function makeRepo() {
+export function makeAfkreportRepo() {
   const dir = mkdtempSync(join(tmpdir(), "afkreport-"));
   const git = (argv) => {
     const r = spawnSync("git", argv, { cwd: dir, encoding: "utf8" });

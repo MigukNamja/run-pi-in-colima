@@ -2,10 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BASE, fn, cleanup, commitOn, copyChecker, gate, gitTrimmed, makeRepo, tree } from "./complexity-echelon-helpers.mjs";
+import { BASE, fn, cleanup, commitOn, copyChecker, gate, gitTrimmed, makeEchelonRepo, echelonTree } from "./complexity-echelon-helpers.mjs";
 
 function mutate(files, { base = "main", prep = BASE() } = {}) {
-  const dir = makeRepo(prep);
+  const dir = makeEchelonRepo(prep);
   const remove = Object.keys(prep).filter((p) => !(p in files));
   commitOn(dir, files, remove);
   const r = gate(dir, base);
@@ -19,7 +19,7 @@ function one(t, pattern) {
   cleanup(t.dir);
 }
 
-const withModules = (modules, echelons, up = []) => tree({ modules, echelons, up });
+const withModules = (modules, echelons, up = []) => echelonTree({ modules, echelons, up });
 
 const renamed = (echelons) => ({ ...withModules({ a: ["b"], b: ["c"], cc: [] }, echelons), "bin/cc.sh": fn("c") });
 
@@ -71,19 +71,19 @@ test("a rename that keeps its echelon passes", () => {
 });
 
 test("a new upward edge not in the baseline is one finding with the legal fixes and the escalation branch", () => {
-  const prep = tree({ modules: { a: ["b"], b: ["c"], c: [], e: [] }, echelons: { a: 30, b: 20, c: 10, e: 40 } });
-  const t = mutate(tree({ modules: { a: ["b"], b: ["c"], c: ["e"], e: [] }, echelons: { a: 30, b: 20, c: 10, e: 40 } }), { prep });
+  const prep = echelonTree({ modules: { a: ["b"], b: ["c"], c: [], e: [] }, echelons: { a: 30, b: 20, c: 10, e: 40 } });
+  const t = mutate(echelonTree({ modules: { a: ["b"], b: ["c"], c: ["e"], e: [] }, echelons: { a: 30, b: 20, c: 10, e: 40 } }), { prep });
   one(t, /^FINDING upward edge: c \(echelon 10\) → e \(echelon 40\).*drop the edge.*escalate now/);
 });
 
 test("a baselined upward edge passes; a new baseline line is boundary tamper", () => {
-  const prep = tree({ modules: { a: ["b"], b: ["c"], c: [], e: [] }, echelons: { a: 30, b: 20, c: 10, e: 40 } });
-  const files = tree({ modules: { a: ["b"], b: ["c"], c: ["e"], e: [] }, echelons: { a: 30, b: 20, c: 10, e: 40 }, up: [["c", "e"]] });
+  const prep = echelonTree({ modules: { a: ["b"], b: ["c"], c: [], e: [] }, echelons: { a: 30, b: 20, c: 10, e: 40 } });
+  const files = echelonTree({ modules: { a: ["b"], b: ["c"], c: ["e"], e: [] }, echelons: { a: 30, b: 20, c: 10, e: 40 }, up: [["c", "e"]] });
   one(mutate(files, { prep }), /^FINDING baseline grew: \["c", "e"\]/);
 });
 
 test("a stale baseline entry names the exact line to delete", () => {
-  const dir = makeRepo(tree({ modules: { a: ["b"], b: ["c"], c: [] }, echelons: { a: 30, b: 20, c: 10 }, up: [["c", "a"]] }));
+  const dir = makeEchelonRepo(echelonTree({ modules: { a: ["b"], b: ["c"], c: [] }, echelons: { a: 30, b: 20, c: 10 }, up: [["c", "a"]] }));
   const t = { dir, ...gate(dir, null) };
   one(t, /^FINDING stale baseline: delete the line \["c", "a"\] from A4_upward_edges/);
 });
@@ -100,11 +100,11 @@ const hubTree = (n) => {
 };
 
 test("an edge pushing Ce over the ceiling is one finding offering the three fixes", () => {
-  one(mutate(tree(hubTree(25)), { prep: tree(hubTree(24)) }), /^FINDING fan-out ceiling: hub depends on 25 .*remove a dependency.*reuse a facade.*split the module/);
+  one(mutate(echelonTree(hubTree(25)), { prep: echelonTree(hubTree(24)) }), /^FINDING fan-out ceiling: hub depends on 25 .*remove a dependency.*reuse a facade.*split the module/);
 });
 
 test("Ce growth under the ceiling is logged and passes", () => {
-  const t = mutate(tree(hubTree(20)), { prep: tree(hubTree(5)) });
+  const t = mutate(echelonTree(hubTree(20)), { prep: echelonTree(hubTree(5)) });
   assert.equal(t.status, 0, t.out);
   assert.ok(t.notes.some((n) => /growth: hub Ce 5 → 20/.test(n)), t.out);
   cleanup(t.dir);
@@ -119,7 +119,7 @@ test("an unresolvable merge-base is an infra error with its own exit code", () =
 
 test("the tamper check runs the base-ref checker, not the working-tree copy", () => {
   const files = withModules({ a: ["b"], b: ["c"], c: [] }, { a: 30, b: 40, c: 10 });
-  const dir = makeRepo(BASE());
+  const dir = makeEchelonRepo(BASE());
   copyChecker(dir);
   gitTrimmed(dir, ["add", "-A"]);
   gitTrimmed(dir, ["commit", "-qm", "checker"]);
@@ -133,7 +133,7 @@ test("the tamper check runs the base-ref checker, not the working-tree copy", ()
 });
 
 test("a base checker that cannot answer is an infra error naming the command to re-run", () => {
-  const dir = makeRepo(BASE());
+  const dir = makeEchelonRepo(BASE());
   copyChecker(dir);
   writeFileSync(join(dir, "scanners/src/graphscan.py"), "import sys\nprint('the base copy cannot run', file=sys.stderr)\nsys.exit(3)\n");
   gitTrimmed(dir, ["add", "-A"]);

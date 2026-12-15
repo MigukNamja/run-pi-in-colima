@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import net from "node:net";
-import { talk, startBroker, hello, report } from "./herdrbroker-fixture.mjs";
+import { talk, startHerdrbrokerFixture, hello, report } from "./herdrbroker-fixture.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
@@ -38,7 +38,7 @@ function lineExchange(port, payload) {
 
 test("#118: an unparseable hello logs its rejection and relays an error frame before the destroy", async () => {
   const mod = await import(BROKER_SRC);
-  const { broker, upstream, logLines, cleanup } = await startBroker(mod, {});
+  const { broker, upstream, logLines, cleanup } = await startHerdrbrokerFixture(mod, {});
   try {
     const garbageLog = await lineExchange(broker.port, "not json at all — just garbage\n");
     assert.equal(garbageLog.length, 1, "exactly one error frame — the refusal reaches the caller, never silence (#420)");
@@ -61,7 +61,7 @@ test("#118: an unparseable hello logs its rejection and relays an error frame be
 
 test("#530: an unparseable request frame after auth logs its own rejection class, answers invalid and closes the connection", async () => {
   const mod = await import(BROKER_SRC);
-  const { broker, upstream, logLines, cleanup } = await startBroker(mod, {});
+  const { broker, upstream, logLines, cleanup } = await startHerdrbrokerFixture(mod, {});
   try {
     const outcome = await new Promise((res) => {
       const sock = net.createConnection({ host: "127.0.0.1", port: broker.port });

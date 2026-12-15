@@ -30,7 +30,7 @@ const DOCKER_HANDLERS = {
   },
 };
 
-export function fakeDocker(overrides = {}) {
+export function vmguardFakeDocker(overrides = {}) {
   const calls = [];
   const state = { ids: [ID], memory: 0, updated: new Set(), ...overrides };
   const run = (args) => {

@@ -8,7 +8,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { runCaptured } from "../../../harness/lib/runcaptured.mjs";
 import { haproxyConfig } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { GITHUB_TOKEN_NAME, writeGithubCa } from "../../src/proxylifecycle/proxylifecycle-github.mjs";
-import { npmClientEnv } from "../../src/proxylifecycle/proxylifecycle-npm.mjs";
+import { lifecycleNpmClientEnv } from "../../src/proxylifecycle/proxylifecycle-npm.mjs";
 import { tempDir } from "./proxylifecycle-fixture.mjs";
 import { awaitCond } from "../../../harness/lib/awaitcond.mjs";
 
@@ -91,7 +91,7 @@ test("npm route: the sidecar's GitHub token never reaches the npm sections", () 
 });
 
 test("npm client env: registry at the proxy's TLS port, CA pinned", () => {
-  const env = npmClientEnv("/x/ca.crt");
+  const env = lifecycleNpmClientEnv("/x/ca.crt");
   assert.equal(env.npm_config_registry, "https://llmproxy:8444/");
   assert.equal(env.NODE_EXTRA_CA_CERTS, "/x/ca.crt");
 });

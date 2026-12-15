@@ -116,7 +116,7 @@ const processTree = () => {
     assert(PID_RE.test(pid), `the walk entered ${JSON.stringify(pid)}; every step names a decimal pid proc lists`);
     assert(Number.isInteger(depth) && depth > 0, `the walk entered pid ${pid} at depth ${depth}; every step sits one level below the dumped process`);
     const indent = "  ".repeat(depth);
-    for (const kid of treeBackend.childrenOf(pid)) {
+    for (const kid of treeBackend.childPidsOf(pid)) {
       out.push(`${indent}pid ${kid} up ${treeBackend.up(kid, boot)} ${treeBackend.argvOf(kid, ARGV_CHARS)}`);
       walk(kid, depth + 1);
     }

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { sleep, waitFor, startBroker, WD_A, WD_EXISTS, WD_DAEMON_DOWN, wdRemoved, fakeInspect, removalFixture } from "./herdrbroker-fixture.mjs";
+import { sleep, waitFor, startHerdrbrokerFixture, WD_A, WD_EXISTS, WD_DAEMON_DOWN, wdRemoved, fakeInspect, removalFixture } from "./herdrbroker-fixture.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
@@ -27,7 +27,7 @@ test("#329 watchdog: two consecutive No-such-object inspections stop the broker 
     const mod = await import(BROKER_SRC);
     const idPath = removalFixture(dir, WD_A);
     const fake = fakeInspect((n, id) => wdRemoved(id));
-    const { broker, logLines, cleanup } = await startBroker(mod, {
+    const { broker, logLines, cleanup } = await startHerdrbrokerFixture(mod, {
       containerIdPath: idPath,
       containerRemovalPollMs: 20,
       inspectContainer: fake.fn,
@@ -55,7 +55,7 @@ test("#329 watchdog: removed then daemon-unreachable stays kept after one strike
     const mod = await import(BROKER_SRC);
     const idPath = removalFixture(dir, WD_A);
     const fake = fakeInspect([wdRemoved(WD_A), WD_DAEMON_DOWN, wdRemoved(WD_A), wdRemoved(WD_A)]);
-    const { broker, logLines, cleanup } = await startBroker(mod, {
+    const { broker, logLines, cleanup } = await startHerdrbrokerFixture(mod, {
       containerIdPath: idPath,
       containerRemovalPollMs: 20,
       inspectContainer: fake.fn,
@@ -81,7 +81,7 @@ test("#329 watchdog: an existing container keeps the broker and the polling aliv
     const mod = await import(BROKER_SRC);
     const idPath = removalFixture(dir, WD_A);
     const fake = fakeInspect(() => WD_EXISTS);
-    const { broker, logLines, cleanup } = await startBroker(mod, {
+    const { broker, logLines, cleanup } = await startHerdrbrokerFixture(mod, {
       containerIdPath: idPath,
       containerRemovalPollMs: 20,
       inspectContainer: fake.fn,
@@ -105,7 +105,7 @@ test("#329 watchdog: daemon-unreachable keeps the broker (absence of proof is no
     const mod = await import(BROKER_SRC);
     const idPath = removalFixture(dir, WD_A);
     const fake = fakeInspect(() => WD_DAEMON_DOWN);
-    const { broker, logLines, cleanup } = await startBroker(mod, {
+    const { broker, logLines, cleanup } = await startHerdrbrokerFixture(mod, {
       containerIdPath: idPath,
       containerRemovalPollMs: 20,
       inspectContainer: fake.fn,

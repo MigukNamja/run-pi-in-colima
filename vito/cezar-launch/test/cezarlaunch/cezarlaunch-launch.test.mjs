@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { launch } from "../../src/cezarlaunch/cezarlaunch-launch.mjs";
+import { launchCockpit } from "../../src/cezarlaunch/cezarlaunch-launch.mjs";
 import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -162,9 +162,9 @@ test("a failing network connect removes the cockpit, the publish container and t
 
 test("a host bare request never touches docker", async () => {
   const calls = [];
-  await assert.rejects(launch({ platform: "darwin", inSandbox: false, requested: "bare", docker: (a) => calls.push(a) }), /refusing a bare/);
+  await assert.rejects(launchCockpit({ platform: "darwin", inSandbox: false, requested: "bare", docker: (a) => calls.push(a) }), /refusing a bare/);
   assert.equal(calls.length, 0);
-  assert.deepEqual(await launch({ platform: "linux", inSandbox: true }), { mode: "bare" });
+  assert.deepEqual(await launchCockpit({ platform: "linux", inSandbox: true }), { mode: "bare" });
 });
 
 test("a cockpit that stops before attach reports its own last log lines", async () => {

@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { renderableModelsFiles } from "../../../../harness/lib/modelsmodes.mjs";
 import { tplSha } from "../../../../harness/lib/tplsha.mjs";
 import { DF, ROOT, stamp } from "../launcherfixture.mjs";
-import { launch, npxLog, sandbox } from "./keygate-helpers.mjs";
+import { launchScript, npxLog, keygateSandbox } from "./keygate-helpers.mjs";
 
 const TUI_SH = resolve(ROOT, "bin", "tui.sh");
 const AFK_SH = resolve(ROOT, "bin", "afk.sh");
@@ -91,11 +91,11 @@ test("committed bin/afk.sh (the other adapter) also calls the no-arg shared pref
 });
 
 test("#153: stale/missing render stamp refuses the launch before any re-pin or build", () => {
-  const stale = sandbox(null);
+  const stale = keygateSandbox(null);
   try {
     const content = DF.replace(tplSha("Dockerfile.tpl"), "b".repeat(64));
     writeFileSync(join(stale, ".sandcastle", "Dockerfile"), content);
-    const r = launch(stale, "tui.sh");
+    const r = launchScript(stale, "tui.sh");
     assert.notEqual(r.status, 0, "stale stamp (foreign template hash): the launch must refuse");
     assert.match(r.stderr, /rendered from an older template/, "stale stamp: the refusal names the drift");
     assert.match(r.stderr, /bin\/init-repo\.sh/, "stale stamp: the refusal carries the remedy");
@@ -104,11 +104,11 @@ test("#153: stale/missing render stamp refuses the launch before any re-pin or b
   } finally {
     rmSync(stale, { recursive: true, force: true });
   }
-  const missing = sandbox(null);
+  const missing = keygateSandbox(null);
   try {
     const content = DF.replace(stamp("Dockerfile.tpl"), "");
     writeFileSync(join(missing, ".sandcastle", "Dockerfile"), content);
-    const r = launch(missing, "tui.sh");
+    const r = launchScript(missing, "tui.sh");
     assert.notEqual(r.status, 0, "missing stamp (pre-stamp installer render): the launch must refuse");
     assert.match(r.stderr, /rendered from an older template/, "missing stamp: the refusal names the drift");
     assert.match(r.stderr, /bin\/init-repo\.sh/, "missing stamp: the refusal carries the remedy");

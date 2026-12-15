@@ -38,7 +38,7 @@ export const baseWorld = () => ({
  * the shape this repo carries. Everything the checker reads is a fixture here;
  * nothing reaches the network.
  */
-export function sandbox() {
+export function dependencySandbox() {
   const dir = mkdtempSync(join(tmpdir(), "dependency-check-"));
   mkdirSync(join(dir, "vito", "cezar", "lib"), { recursive: true });
   writeFileSync(join(dir, "vito", "cezar", "lib", "tools.list"), `${TOOLS}\n`);

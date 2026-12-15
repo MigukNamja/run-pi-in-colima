@@ -15,14 +15,14 @@ export const PUSH_HARNESS_TRIGGERS = [
 
 export const SCOPED_BASELINES = {};
 
-export function fail(message) {
+export function manifestFail(message) {
   assert(
     typeof message === "string",
-    `fail prints the reason it exits on, and ${JSON.stringify(message)} is not one — the run would stop with "domains: [object Object]" and no explanation of what refused`,
+    `manifestFail prints the reason it exits on, and ${JSON.stringify(message)} is not one — the run would stop with "domains: [object Object]" and no explanation of what refused`,
   );
   assert(
     message !== "",
-    `fail is how a refusal reaches the log, and an empty reason would exit 1 with a blank line — the caller could not tell a refusal from a crash`,
+    `manifestFail is how a refusal reaches the log, and an empty reason would exit 1 with a blank line — the caller could not tell a refusal from a crash`,
   );
   throw new Error(message);
 }
@@ -50,21 +50,21 @@ export function readManifest(root) {
     `readManifest joins ${JSON.stringify(root)} with ${MANIFEST}; an empty root resolves to the caller's own directory, so a stray domains.json there would scope the diff against the wrong tree`,
   );
   const path = join(root, MANIFEST);
-  if (!existsSync(path)) fail(`${MANIFEST} is missing at ${root} — the map is what makes scoping safe`);
+  if (!existsSync(path)) manifestFail(`${MANIFEST} is missing at ${root} — the map is what makes scoping safe`);
   let manifest;
   try {
     manifest = JSON.parse(readFileSync(path, "utf8"));
   } catch (e) {
-    fail(`${MANIFEST} does not parse (${e.message})`);
+    manifestFail(`${MANIFEST} does not parse (${e.message})`);
   }
   assert(
     typeof manifest === "object" && manifest !== null,
     `${MANIFEST} parsed to ${JSON.stringify(manifest)} rather than an object; reading .domains off it would throw a TypeError instead of reporting the malformed map`,
   );
-  if (!Array.isArray(manifest.domains) || manifest.domains.length === 0) fail(`${MANIFEST} declares no domains`);
-  if (!Array.isArray(manifest.globalTriggers)) fail(`${MANIFEST} declares no globalTriggers`);
+  if (!Array.isArray(manifest.domains) || manifest.domains.length === 0) manifestFail(`${MANIFEST} declares no domains`);
+  if (!Array.isArray(manifest.globalTriggers)) manifestFail(`${MANIFEST} declares no globalTriggers`);
   if (!Array.isArray(manifest.contractSuites) || manifest.contractSuites.length === 0) {
-    fail(`${MANIFEST} declares no contractSuites — the always-run group is what a domain-only run still verifies`);
+    manifestFail(`${MANIFEST} declares no contractSuites — the always-run group is what a domain-only run still verifies`);
   }
   return manifest;
 }

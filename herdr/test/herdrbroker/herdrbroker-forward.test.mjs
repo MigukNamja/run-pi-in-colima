@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { PANE, SOURCE, AGENT, waitFor, talk, startBroker, hello, report, awaitUpstream, CLIENT_SEQ } from "./herdrbroker-fixture.mjs";
+import { PANE, SOURCE, AGENT, waitFor, talk, startHerdrbrokerFixture, hello, report, awaitUpstream, CLIENT_SEQ } from "./herdrbroker-fixture.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
@@ -10,7 +10,7 @@ test("end-to-end over loopback: hello admits the connection and the ack reaches 
   const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
-    const { broker, upstream, logLines, cleanup } = await startBroker(mod);
+    const { broker, upstream, logLines, cleanup } = await startHerdrbrokerFixture(mod);
     try {
       const r = await talk(broker.port, [
         hello(broker.token),
@@ -38,7 +38,7 @@ test("end-to-end over loopback: the forwarded frame is rewritten broker-side —
   const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
-    const { broker, upstream, logLines, cleanup } = await startBroker(mod);
+    const { broker, upstream, logLines, cleanup } = await startHerdrbrokerFixture(mod);
     try {
       const r = await talk(broker.port, [
         hello(broker.token),
@@ -75,7 +75,7 @@ test("audit trail (spec §7, #68): every forward — state reports AND the resto
     const mod = await import(BROKER_SRC);
     const sessionsDir = join(dir, "repo", ".sandcastle", "pi-sessions");
     mkdirSync(sessionsDir, { recursive: true });
-    const { broker, upstream, logLines, cleanup } = await startBroker(mod, {
+    const { broker, upstream, logLines, cleanup } = await startHerdrbrokerFixture(mod, {
       sessionsDir,
       containerIdPath: join(dir, "sandbox-id"),
       sessionPollMs: 30,
@@ -123,7 +123,7 @@ test("seq gate: consecutive forwards get strictly increasing ms-scale seqs (fork
   const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
-    const { broker, upstream, cleanup } = await startBroker(mod);
+    const { broker, upstream, cleanup } = await startHerdrbrokerFixture(mod);
     try {
       await talk(broker.port, [hello(broker.token), report({ id: "a" }), report({ id: "b" })], { expect: 3 });
       await awaitUpstream(upstream, 2);

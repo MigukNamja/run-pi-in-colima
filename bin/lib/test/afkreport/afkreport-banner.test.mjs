@@ -2,10 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { makeRepo, runAfkreportScript, NO_GH, makeStub, banner } from "./afkreport-helpers.mjs";
+import { makeAfkreportRepo, runAfkreportScript, NO_GH, makeStub, banner } from "./afkreport-helpers.mjs";
 
 test("#181 pin_base: the run base and host branch are pinned before the child starts", () => {
-  const { dir, git } = makeRepo();
+  const { dir, git } = makeAfkreportRepo();
   try {
     const r = runAfkreportScript(dir, "afkreport_pin_base\nprintf '%s|%s\\n' \"$AFKREPORT_BASE\" \"$AFKREPORT_HOSTBRANCH\"\n");
     assert.equal(r.status, 0, r.stderr);
@@ -16,7 +16,7 @@ test("#181 pin_base: the run base and host branch are pinned before the child st
 });
 
 test("#181 close banner: one #<n>: commit → per-issue banner with tracker state, sync outcome, hash + subject", () => {
-  const { dir, git } = makeRepo();
+  const { dir, git } = makeAfkreportRepo();
   try {
     const r = runAfkreportScript(dir, [
       "afkreport_pin_base",
@@ -34,7 +34,7 @@ test("#181 close banner: one #<n>: commit → per-issue banner with tracker stat
 });
 
 test("#181 multiple commits, multiple issues: one banner per issue in first-appearance order", () => {
-  const { dir, git } = makeRepo();
+  const { dir, git } = makeAfkreportRepo();
   try {
     const r = runAfkreportScript(dir, [
       "afkreport_pin_base",
@@ -59,7 +59,7 @@ test("#181 multiple commits, multiple issues: one banner per issue in first-appe
 });
 
 test("#182 collision: an issue number that prefixes an earlier one is never dropped (#23 synced before #2)", () => {
-  const { dir, git } = makeRepo();
+  const { dir, git } = makeAfkreportRepo();
   try {
     const r = runAfkreportScript(dir, [
       "afkreport_pin_base",
@@ -82,7 +82,7 @@ test("#182 collision: an issue number that prefixes an earlier one is never drop
 });
 
 test("#181 tracker state: gh answers → closed / still open, and still-open flags → blocked in the summary", () => {
-  const { dir, git } = makeRepo();
+  const { dir, git } = makeAfkreportRepo();
   try {
     const stub = makeStub(join(dir, "stub"), 'case "$3" in 181) printf "CLOSED\\n";; *) printf "OPEN\\n";; esac');
     const r = runAfkreportScript(dir, [
@@ -102,7 +102,7 @@ test("#181 tracker state: gh answers → closed / still open, and still-open fla
 });
 
 test("#181 tracker state: a hung gh degrades to 'tracker unavailable' — bounded, never wedges the run end", () => {
-  const { dir, git } = makeRepo();
+  const { dir, git } = makeAfkreportRepo();
   try {
     const stub = makeStub(join(dir, "stub"), "sleep 30 </dev/null >/dev/null 2>&1; printf 'CLOSED\\n'");
     const r = runAfkreportScript(dir, [
@@ -118,7 +118,7 @@ test("#181 tracker state: a hung gh degrades to 'tracker unavailable' — bounde
 });
 
 test("#181 tracker state: a garbage gh answer degrades to 'tracker unavailable' (never fabricated)", () => {
-  const { dir, git } = makeRepo();
+  const { dir, git } = makeAfkreportRepo();
   try {
     const stub = makeStub(join(dir, "stub"), "printf 'MERVYN\\n'");
     const r = runAfkreportScript(dir, [
@@ -134,7 +134,7 @@ test("#181 tracker state: a garbage gh answer degrades to 'tracker unavailable' 
 });
 
 test("#181 graceful degradation: commits without the #<n>: convention → explicit attribution-unavailable line", () => {
-  const { dir, git } = makeRepo();
+  const { dir, git } = makeAfkreportRepo();
   try {
     const r = runAfkreportScript(dir, [
       "afkreport_pin_base",
@@ -156,7 +156,7 @@ test("#181 graceful degradation: commits without the #<n>: convention → explic
 });
 
 test("#181 graceful degradation: an empty run base → 'sync outcome unknown', never a crash", () => {
-  const { dir } = makeRepo();
+  const { dir } = makeAfkreportRepo();
   try {
     const r = runAfkreportScript(dir, 'afkreport_emit "" "main" out.log\n');
     assert.equal(r.status, 0, r.stderr);
@@ -170,7 +170,7 @@ test("#181 graceful degradation: an empty run base → 'sync outcome unknown', n
 });
 
 test("#181 style: the appended report is plain text — no ANSI escapes, rule is exactly 55 ━", () => {
-  const { dir, git } = makeRepo();
+  const { dir, git } = makeAfkreportRepo();
   try {
     const r = runAfkreportScript(dir, [
       "afkreport_pin_base",

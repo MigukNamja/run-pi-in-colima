@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { fail, manifestGit } from "./manifest.mjs";
+import { manifestFail, manifestGit } from "./manifest.mjs";
 
 function requireRead(label, result) {
   assert(typeof label === "string" && label.length > 0, `the refusal names the read that failed, and one without a label tells the operator it cannot read the  changes`);
   assert(typeof result?.stderr === "string", `git's own words follow the refusal for the ${label ?? "read"} read, and a result with no stderr leaves the operator nothing to fetch a ref with`);
   const { status, stderr } = result;
-  if (status !== 0) fail(`cannot read the ${label} changes (${stderr.trim() || `git exited ${status}`})`);
+  if (status !== 0) manifestFail(`cannot read the ${label} changes (${stderr.trim() || `git exited ${status}`})`);
 }
 
 function statusRows(out, label) {
@@ -31,7 +31,7 @@ export function touchedPaths(root, base) {
   assert(typeof base === "string" && base.length > 0, `the diff is taken against ${JSON.stringify(base)}...HEAD, and a base that is not a ref makes git fail or answer for an empty range, which scopes the run to nothing`);
   const range = manifestGit(root, ["diff", "--name-status", "--no-renames", `${base}...HEAD`]);
   if (range.status !== 0) {
-    fail(`cannot read the diff against ${base} (${range.stderr.trim() || `git diff exited ${range.status}`}) — fetch the base ref, or run with --all`);
+    manifestFail(`cannot read the diff against ${base} (${range.stderr.trim() || `git diff exited ${range.status}`}) — fetch the base ref, or run with --all`);
   }
   const worktree = manifestGit(root, ["diff", "--name-status", "--no-renames", "HEAD"]);
   const untracked = manifestGit(root, ["ls-files", "--others", "--exclude-standard"]);

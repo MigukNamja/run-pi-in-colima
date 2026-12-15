@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { mergeBlockedLabel } from "../../src/afksync.mjs";
-import { BRANCH, fixture, runSync } from "./afksyncrunner-kit.mjs";
+import { BRANCH, makeAfksyncrunnerFixture, runSync } from "./afksyncrunner-kit.mjs";
 
 test("#267 gated reconcile (suite red): refuses without landing; the captured suite output reaches the guide", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const tip = h.commitOn();
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
@@ -29,7 +29,7 @@ test("#267 gated reconcile (suite red): refuses without landing; the captured su
 });
 
 test("#267 gated reconcile (hard bound): a wedged suite is killed at the timeout — a refusal, never a silent skip", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const tip = h.commitOn();
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
@@ -48,7 +48,7 @@ test("#267 gated reconcile (hard bound): a wedged suite is killed at the timeout
 });
 
 test("#267 gated reconcile (capability): an old git degrades to the plain refusal, naming the missing capability", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const tip = h.commitOn();
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
@@ -68,7 +68,7 @@ test("#267 gated reconcile (capability): an old git degrades to the plain refusa
 });
 
 test("#559 a fast-forward publish whose bash is 3.2 refuses as capability — a host short a tool, not a red suite", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     const mainBefore = h.rev("main");
@@ -88,7 +88,7 @@ test("#559 a fast-forward publish whose bash is 3.2 refuses as capability — a 
 });
 
 test("#559 the non-fast-forward path meets the same bash check — one gateWholeTree serves both publishes", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");

@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fixture } from "./cezar-fixture.mjs";
+import { makeCezarFixture } from "./cezar-fixture.mjs";
 
 const cases = {
   dead: ["999999\n", /dead pid 999999/],
@@ -14,7 +14,7 @@ const cases = {
 
 for (const [name, [content, why]] of Object.entries(cases)) {
   test(`${name} pidfile: stop removes it and status then reports stopped`, () => {
-    const f = fixture();
+    const f = makeCezarFixture();
     mkdirSync(join(f.dir, "state"));
     const pidfile = join(f.dir, "state", "cezar.pid");
     const holder = content === null ? spawn("sleep", ["30"], { stdio: "ignore" }) : null;
@@ -32,7 +32,7 @@ for (const [name, [content, why]] of Object.entries(cases)) {
   });
 
   test(`${name} pidfile: status removes it with one line and exits 3`, () => {
-    const f = fixture();
+    const f = makeCezarFixture();
     mkdirSync(join(f.dir, "state"));
     const pidfile = join(f.dir, "state", "cezar.pid");
     const holder = content === null ? spawn("sleep", ["30"], { stdio: "ignore" }) : null;
@@ -51,7 +51,7 @@ for (const [name, [content, why]] of Object.entries(cases)) {
 }
 
 test("a missing pidfile: stop says not running and status is stopped", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   const stop = f.run("stop");
   assert.equal(stop.status, 0);
   assert.match(stop.stdout, /^cezar not running$/m);
@@ -61,7 +61,7 @@ test("a missing pidfile: stop says not running and status is stopped", () => {
 });
 
 test("stale pidfile handling never writes under the lease directory", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   const leases = join(f.dir, "leases");
   mkdirSync(leases);
   writeFileSync(join(leases, "a"), '{"pid":999999}\n');

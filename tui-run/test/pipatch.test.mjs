@@ -2,11 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { runPipatch, runFile, patched, renderAssembled, RENDERED, SOURCE, SHARED, PIPATCHRENDER, TEMPLATE, VERIFY, tree } from "./lib/pipatch-harness.mjs";
+import { runPipatch, runFile, patched, renderAssembled, RENDERED, SOURCE, SHARED, PIPATCHRENDER, TEMPLATE, VERIFY, pipatchTree } from "./lib/pipatch-harness.mjs";
 import { verify, VERIFY_CHECKS } from "../src/pipatch-cli.mjs";
 
 test("apply patches the installed pi tree and verify proves the render", (t) => {
-	const dir = tree(t);
+	const dir = pipatchTree(t);
 	const applied = runPipatch(["apply", "--root", dir]);
 	assert.equal(applied.status, 0, applied.stderr);
 	for (const label of ["code block open fence", "code block close fence", "code block indent default", "selection copy hook"]) {
@@ -25,7 +25,7 @@ test("apply patches the installed pi tree and verify proves the render", (t) => 
 });
 
 test("apply is idempotent — a rebuilt image on an already-patched layer succeeds", (t) => {
-	const dir = tree(t);
+	const dir = pipatchTree(t);
 	assert.equal(runPipatch(["apply", "--root", dir]).status, 0);
 	const again = runPipatch(["apply", "--root", dir]);
 	assert.equal(again.status, 0, again.stderr);
@@ -34,14 +34,14 @@ test("apply is idempotent — a rebuilt image on an already-patched layer succee
 });
 
 test("verify refuses an unpatched tree instead of blessing it", (t) => {
-	const dir = tree(t);
+	const dir = pipatchTree(t);
 	const r = runPipatch(["verify", "--root", dir]);
 	assert.equal(r.status, 1, "an unpatched image must fail the build, not ship silently");
 	assert.match(r.stderr, /tui-renderer\.js does not carry the selection copy hook/);
 });
 
 test("a missing anchor fails the build with the remedy, never a half-patched image", (t) => {
-	const dir = tree(t);
+	const dir = pipatchTree(t);
 	const file = join(dir, "dist", "bundle", "chunks", "chunk-fixture.js");
 	const broken = readFileSync(file, "utf8").replace('lines.push(this.theme.codeBlockBorder("```")),', "");
 	writeFileSync(file, broken);
@@ -52,7 +52,7 @@ test("a missing anchor fails the build with the remedy, never a half-patched ima
 });
 
 test("a duplicated anchor fails the build — occurrence-count, not mere presence", (t) => {
-	const dir = tree(t);
+	const dir = pipatchTree(t);
 	const file = join(dir, "dist", "modes", "interactive", "tui-renderer.js");
 	writeFileSync(file, readFileSync(file, "utf8").replace("await copyToClipboard(text);", "await copyToClipboard(text);\n\t\t\tawait copyToClipboard(text);"));
 	const r = runPipatch(["apply", "--root", dir]);
@@ -61,7 +61,7 @@ test("a duplicated anchor fails the build — occurrence-count, not mere presenc
 });
 
 test("two chunks carrying the code-branch hint is refused, not guessed between", (t) => {
-	const dir = tree(t);
+	const dir = pipatchTree(t);
 	const decoy = join(dir, "dist", "bundle", "chunks", "chunk-decoy.js");
 	writeFileSync(decoy, 'export const decoy = "this.theme.codeBlock(x)";\n');
 	const r = runPipatch(["apply", "--root", dir]);
@@ -70,7 +70,7 @@ test("two chunks carrying the code-branch hint is refused, not guessed between",
 });
 
 test("a --root that is not an installed pi package is refused", (t) => {
-	const dir = tree(t);
+	const dir = pipatchTree(t);
 	rmSync(join(dir, "package.json"));
 	const r = runPipatch(["apply", "--root", dir]);
 	assert.equal(r.status, 1);
@@ -97,7 +97,7 @@ test("the Dockerfile bakes the payload and fails the image build closed", () => 
 });
 
 test("an unreadable renderer file fails closed before anything is written", (t) => {
-	const dir = tree(t);
+	const dir = pipatchTree(t);
 	rmSync(join(dir, "dist", "modes", "interactive", "tui-renderer.js"));
 	mkdirSync(join(dir, "dist", "modes", "interactive", "tui-renderer.js"));
 	const chunk = join(dir, "dist", "bundle", "chunks", "chunk-fixture.js");
@@ -109,7 +109,7 @@ test("an unreadable renderer file fails closed before anything is written", (t) 
 });
 
 test("an unwritable renderer file is a fail-closed cannot-write", (t) => {
-	const dir = tree(t);
+	const dir = pipatchTree(t);
 	const renderer = join(dir, "dist", "modes", "interactive", "tui-renderer.js");
 	try {
 		const chunk = join(dir, "dist", "bundle", "chunks", "chunk-fixture.js");
@@ -125,7 +125,7 @@ test("an unwritable renderer file is a fail-closed cannot-write", (t) => {
 });
 
 test("#1904 a file that does not parse after patching is written back whole, never left half-applied", (t) => {
-	const dir = tree(t);
+	const dir = pipatchTree(t);
 	const chunk = join(dir, "dist", "bundle", "chunks", "chunk-fixture.js");
 	const renderer = join(dir, "dist", "modes", "interactive", "tui-renderer.js");
 	const chunkBefore = readFileSync(chunk, "utf8");
@@ -144,7 +144,7 @@ test("the rendered payload is the assembled render of the split sources and patc
 	assert.equal(r.status, 0, r.stderr);
 	assert.match(readFileSync(PIPATCHRENDER, "utf8"), /pipatch\.mjs/, "pipatchrender.sh assembles the split sources into .sandcastle/pipatch.mjs");
 	assert.equal(r.text, readFileSync(RENDERED, "utf8"), ".sandcastle/pipatch.mjs must be the assembled render of pipatch-shared.mjs + pipatch-verify.mjs + pipatch-cli.mjs");
-	const dir = tree(t);
+	const dir = pipatchTree(t);
 	const applied = runFile(RENDERED, ["apply", "--root", dir]);
 	assert.equal(applied.status, 0, applied.stderr);
 	assert.equal((applied.stdout.match(/: patched$/gm) ?? []).length, 4, "the standalone payload patches all four anchors");

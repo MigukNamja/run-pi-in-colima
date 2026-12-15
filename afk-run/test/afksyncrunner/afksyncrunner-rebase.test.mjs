@@ -2,13 +2,13 @@ import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BRANCH, fixture, runSync, greenGate } from "./afksyncrunner-kit.mjs";
+import { BRANCH, makeAfksyncrunnerFixture, runSync, greenGate } from "./afksyncrunner-kit.mjs";
 import { runSyncInChildWithGitShim } from "./afksyncrunner-kit2.mjs";
 
 describe("#605 the rebase path (clean non-ff, suite green): the branch rebases onto main's frozen tip and main fast-forwards — no merge commit, mapping reported, branch deleted, worktree gone", () => {
   let h, tip, mainBefore, head, ran;
   before(async () => {
-    h = fixture();
+    h = makeAfksyncrunnerFixture();
     tip = h.commitOn();
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
     h.git(["add", "moved.txt"]);
@@ -56,7 +56,7 @@ describe("#605 the rebase path (clean non-ff, suite green): the branch rebases o
 });
 
 test("#605 the reconcile fallback still lands a merge commit when the rebase is forced to fail — the gate runs on the merged tree only", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
@@ -83,7 +83,7 @@ test("#605 the reconcile fallback still lands a merge commit when the rebase is 
 });
 
 test("#572 a refused gate keeps its whole captured log, names the reds on the refusal header, and preserves every domain's own TAP", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");

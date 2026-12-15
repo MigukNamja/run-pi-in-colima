@@ -46,9 +46,9 @@ async function reverseLinked(gh, n) {
   return rows.map(normalise).filter((c) => c.number !== n && partOf(n).test(String(c.body ?? "").split(/\r?\n/, 1)[0]));
 }
 
-export async function childrenOf(gh, n) {
-  assert(Number.isInteger(n), `childrenOf collects the children of umbrella #${JSON.stringify(n)} from both the sub-issue link and the body marker`);
-  assert(typeof gh === "function", `childrenOf asks the tracker through ${JSON.stringify(typeof gh)} twice over, so a child linked only one way is still found`);
+export async function collectUmbrellaChildren(gh, n) {
+  assert(Number.isInteger(n), `collectUmbrellaChildren collects the children of umbrella #${JSON.stringify(n)} from both the sub-issue link and the body marker`);
+  assert(typeof gh === "function", `collectUmbrellaChildren asks the tracker through ${JSON.stringify(typeof gh)} twice over, so a child linked only one way is still found`);
   const merged = new Map();
   for (const c of [...(await subIssues(gh, n)), ...(await reverseLinked(gh, n))]) merged.set(c.number, { ...merged.get(c.number), ...c });
   return [...merged.values()].sort((a, b) => a.number - b.number);
@@ -88,7 +88,7 @@ async function childDone({ gh, landedSet, child }) {
   const levels = [[root]];
   for (let depth = 1; depth < MAX_DEPTH; depth++) {
     const pending = levels[depth - 1].filter((node) => node.verdict === null);
-    const lists = await Promise.all(pending.map((node) => childrenOf(gh, node.child.number)));
+    const lists = await Promise.all(pending.map((node) => collectUmbrellaChildren(gh, node.child.number)));
     const next = [];
     pending.forEach((node, i) => {
       node.kids = lists[i].map((g) => ({ child: g, kids: [], verdict: quickVerdict(g, landedSet) }));
@@ -126,7 +126,7 @@ async function problemsOf({ gh, landedSet, children, body }) {
 export async function judgeUmbrella({ gh, root, issue }) {
   assert(Number.isInteger(issue.number), `judgeUmbrella judges umbrella #${JSON.stringify(issue.number)}, which is not an issue number`);
   assert(typeof root === "string", `judgeUmbrella reads the landed commits of the tree under ${JSON.stringify(root)} to settle each child`);
-  const children = await childrenOf(gh, issue.number);
+  const children = await collectUmbrellaChildren(gh, issue.number);
   if (children.length === 0) return { kind: "none" };
   const open = children.filter((c) => c.state !== "CLOSED");
   if (open.length > 0) return { kind: "open", open, children };

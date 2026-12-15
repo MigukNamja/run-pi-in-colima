@@ -4,10 +4,10 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { reconcileSubject, versionAtLeast } from "../../src/afksync.mjs";
-import { BRANCH, fixture, runSync, greenGate } from "./afksyncrunner-kit.mjs";
+import { BRANCH, makeAfksyncrunnerFixture, runSync, greenGate } from "./afksyncrunner-kit.mjs";
 
 test("#483 boundary: a staging branch equal to HEAD with deleteOnSuccess=false is nothing-to-sync (the count gate), not an up-to-date landing", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.git(["branch", BRANCH]);
     const { r, stderr } = await runSync(h, { deleteOnSuccess: false });
@@ -20,7 +20,7 @@ test("#483 boundary: a staging branch equal to HEAD with deleteOnSuccess=false i
 });
 
 test("#483 boundary: a non-empty AFKREPORT_BASE with an empty base..branch range gates the sync even when HEAD..branch is not empty", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const tip = h.commitOn();
     const { r } = await runSync(h, { deleteOnSuccess: false, env: { AFKREPORT_BASE: BRANCH } });
@@ -32,7 +32,7 @@ test("#483 boundary: a non-empty AFKREPORT_BASE with an empty base..branch range
 });
 
 test("#483 land: a staging branch checked out in a second worktree refuses deletion — the landing is kept with a WARNING", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     const wt = mkdtempSync(join(tmpdir(), "afksync-wt-483-"));
@@ -54,7 +54,7 @@ test("#483 land: a staging branch checked out in a second worktree refuses delet
 });
 
 test("#483 reconcileSubject: non-ticket subjects and duplicate ticket numbers are skipped; a ticket-free range falls back to the count", () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const mk = (subject) => workCommit(h, subject);
     mk("#481: first ticket work");
@@ -81,7 +81,7 @@ const workCommit = (h, subject) => {
 };
 
 test("#483 reconcileSubject: the ticket list is truncated with an ellipsis past 240 characters", () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const mk = (subject) => workCommit(h, subject);
     mk(`#481: ${"x".repeat(120)}`);
@@ -98,7 +98,7 @@ test("#483 reconcileSubject: the ticket list is truncated with an ellipsis past 
 });
 
 test("#483 land: a throwing post-merge closure never fails the sync — it warns with the landing intact", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     const { r, stderr } = await runSync(h, { onLanded: async () => { throw new Error("closure exploded"); }, suiteGate: greenGate });

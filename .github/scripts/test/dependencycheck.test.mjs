@@ -6,12 +6,12 @@ import { join } from "node:path";
 
 import { compareVersions, allows } from "../../../.github/scripts/semver.mjs";
 import { withNpmCache } from "../../../.github/scripts/dependency-check.mjs";
-import { baseWorld, calls, cleanUp, run, sandbox, stubEnv, ticket, writes } from "./dependencycheckharness.mjs";
+import { baseWorld, calls, cleanUp, run, dependencySandbox, stubEnv, ticket, writes } from "./dependencycheckharness.mjs";
 
 const NOW_MS = Date.UTC(2026, 0, 15, 12, 0, 0);
 
 test("#1445: a GitHub release read decides current or stale, tag prefix and all", () => {
-  const dir = sandbox();
+  const dir = dependencySandbox();
   try {
     const world = baseWorld();
     world.reads["repos/sharkdp/fd/releases/latest"] = { body: { tag_name: "v10.5.2", published_at: "2020-01-01T00:00:00Z" } };
@@ -30,7 +30,7 @@ test("#1445: a GitHub release read decides current or stale, tag prefix and all"
 });
 
 test("#1445: an npm row is judged against its lockfile pin and reports whether the declared range still allows the release", () => {
-  const dir = sandbox();
+  const dir = dependencySandbox();
   try {
     const world = baseWorld();
     assert.match(run(dir, world).stdout, /8 row\(s\) — 5 current, 0 stale/, "a tree reading its own pins is all current");
@@ -59,7 +59,7 @@ test("#1445: allows() reads a declared range the way npm reads it — a caret, a
 });
 
 test("#1445: a declared-uncheckable row is reported every run and exits 0 — the #1403 lesson", () => {
-  const dir = sandbox();
+  const dir = dependencySandbox();
   try {
     const r = run(dir, baseWorld());
     assert.equal(r.status, 0, r.verdict);
@@ -76,7 +76,7 @@ test("#1445: a declared-uncheckable row is reported every run and exits 0 — th
 });
 
 test("#1445: a 403, a proxy refusal, an empty payload and a malformed one are unreadable — exit 1, and the rest of the tree still gets judged", () => {
-  const dir = sandbox();
+  const dir = dependencySandbox();
   try {
     const cases = {
       "a 403": { status: 1, stderr: "gh: Forbidden (HTTP 403)\n" },
@@ -115,7 +115,7 @@ test("#1445: a 403, a proxy refusal, an empty payload and a malformed one are un
 });
 
 test("#1464: the npm rows carry a writable cache, so a read-only $HOME never blanks them into unreadable", () => {
-  const dir = sandbox();
+  const dir = dependencySandbox();
   try {
     const world = baseWorld();
     world.npm["pkg-exact"] = { body: "1.2.0\n" };
@@ -141,7 +141,7 @@ test("#1464: the npm rows carry a writable cache, so a read-only $HOME never bla
 });
 
 test("#1470: every run reads npm through a cache of its own, and no run leaves one behind", () => {
-  const dir = sandbox();
+  const dir = dependencySandbox();
   const under = mkdtempSync(join(tmpdir(), "dependency-check-tmp-"));
   const was = process.env.TMPDIR;
   process.env.TMPDIR = under;
@@ -170,7 +170,7 @@ test("#1470: every run reads npm through a cache of its own, and no run leaves o
 });
 
 test("#1445: a release inside the soak window is held, not proposed — but a current pin still reads current", () => {
-  const dir = sandbox();
+  const dir = dependencySandbox();
   try {
     const fresh = new Date(NOW_MS - 3600_000).toISOString();
     const world = baseWorld();

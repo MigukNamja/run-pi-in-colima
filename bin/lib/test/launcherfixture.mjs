@@ -127,7 +127,7 @@ export function makeLauncherSandbox({ prefix, store = {}, dockerRunFails = false
   return dir;
 }
 
-export function launch(dir, script, extraEnv = {}, extraArgs = []) {
+export function launchScript(dir, script, extraEnv = {}, extraArgs = []) {
   const outPath = join(dir, "spawn-stdout.txt");
   const errPath = join(dir, "spawn-stderr.txt");
   const outFd = openSync(outPath, "w");

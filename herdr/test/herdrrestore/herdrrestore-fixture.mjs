@@ -22,7 +22,7 @@ export async function awaitFrames(seen, pred, { timeoutMs = 30000 } = {}) {
   return [];
 }
 
-export async function startBroker(mod, { hostDir, overrides = {} } = {}) {
+export async function startHerdrrestoreFixture(mod, { hostDir, overrides = {} } = {}) {
   const dir = sockDir("herdrrestore-");
   const sockPath = join(dir, "herdr.sock");
   const upstream = await upstreamSocket(sockPath);

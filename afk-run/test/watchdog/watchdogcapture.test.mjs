@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { evidenceFor, isWatchdogKill, readingOf, streamWatch } from "../../src/watchdogevidence.mjs";
 import { watchdogSandbox } from "../../src/watchdogcapture.mjs";
 import { watchdogNote } from "../../src/watchdogreport.mjs";
-import { fakeProvider, snapshot } from "./watchdogfixture.mjs";
+import { fakeProvider, watchdogSnapshot } from "./watchdogfixture.mjs";
 
 test("#700: isWatchdogKill names both runner wordings and nothing else", () => {
   assert.equal(isWatchdogKill({ message: "Agent idle for 600 seconds without emitting any output" }), true);
@@ -14,7 +14,7 @@ test("#700: isWatchdogKill names both runner wordings and nothing else", () => {
 test("#700: the stream clock timestamps the same onLine events that reset the runner's watchdog", async () => {
   const watch = streamWatch();
   const fake = fakeProvider();
-  const wrapped = watchdogSandbox({ provider: fake.provider, watch, sample: async () => snapshot() });
+  const wrapped = watchdogSandbox({ provider: fake.provider, watch, sample: async () => watchdogSnapshot() });
   const handle = wrapped.create({});
   const pending = handle.exec("agent", { onLine: () => {} });
   await Promise.resolve();
@@ -36,7 +36,7 @@ test("#700: a normal close settles the agent exec first and never samples", asyn
       close: () => Promise.resolve(),
     }),
   };
-  const wrapped = watchdogSandbox({ provider, watch, sample: async () => { sampled = true; return snapshot(); } });
+  const wrapped = watchdogSandbox({ provider, watch, sample: async () => { sampled = true; return watchdogSnapshot(); } });
   const handle = wrapped.create({});
   await handle.exec("agent", { onLine: () => {} });
   await handle.close();
@@ -87,9 +87,9 @@ test("#700: a non-watchdog rejection produces no capture", () => {
 
 test("#700: the reading names observations, never a diagnosis", () => {
   assert.equal(readingOf(null), "unobserved");
-  assert.equal(readingOf(snapshot({ agentFound: false })), "agent-not-observed");
-  assert.equal(readingOf(snapshot({ active: true })), "descendant-active");
-  assert.equal(readingOf(snapshot()), "no-activity-observed");
+  assert.equal(readingOf(watchdogSnapshot({ agentFound: false })), "agent-not-observed");
+  assert.equal(readingOf(watchdogSnapshot({ active: true })), "descendant-active");
+  assert.equal(readingOf(watchdogSnapshot()), "no-activity-observed");
 });
 
 test("#700: the note states provenance and redacts secret-shaped arguments", () => {
@@ -100,7 +100,7 @@ test("#700: the note states provenance and redacts secret-shaped arguments", () 
   watch.closedAt = 600_000;
   const secret = ["ghp", "abcdefghijklmnopqrstuvwx"].join("_");
   watch.lastToolCall = { name: "Bash", args: `curl -H 'Authorization: Bearer ${secret}'`, at: 1 };
-  watch.snapshot = snapshot({ active: true });
+  watch.snapshot = watchdogSnapshot({ active: true });
   const evidence = evidenceFor({ watch, rejected: new Error("Agent idle for 600 seconds"), ticket: 700, floor: { secs: 420, wholeTreeSecs: 401, p3Secs: 200, p4Secs: 220, arithmetic: "200 + 220" } });
   const note = watchdogNote({ evidence, artifactRel: ".sandcastle/logs/watchdog-x.json" });
   assert.match(note, /observation of the silence, not proof/);
@@ -113,7 +113,7 @@ test("#700: the note states provenance and redacts secret-shaped arguments", () 
 test("#1553: a throwing onLine callback is recorded on the watch and the exec still runs", async () => {
   const watch = streamWatch();
   const fake = fakeProvider();
-  const wrapped = watchdogSandbox({ provider: fake.provider, watch, sample: async () => snapshot() });
+  const wrapped = watchdogSandbox({ provider: fake.provider, watch, sample: async () => watchdogSnapshot() });
   const handle = wrapped.create({});
   const pending = handle.exec("agent", {
     onLine: () => {

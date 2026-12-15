@@ -29,7 +29,7 @@ export function renderAssembled() {
 	return { status: r.status, stderr: r.stderr, text: r.bytes?.toString("utf8") ?? "" };
 }
 
-export function tree(t) {
+export function pipatchTree(t) {
 	const dir = mkdtempSync(join(tmpdir(), "pipatch-"));
 	cpTree(FIXTURE, dir, { recursive: true });
 	t.after(() => rmSync(dir, { recursive: true, force: true }));

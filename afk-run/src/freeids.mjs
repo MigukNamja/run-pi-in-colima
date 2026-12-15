@@ -4,7 +4,7 @@ import { mkdirSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { classifyPath } from "./diffcovscope.mjs";
-import { fail, gitChecked, lineTexts, Refusal } from "./diffcovdiff.mjs";
+import { diffcovFail, gitChecked, lineTexts, Refusal } from "./diffcovdiff.mjs";
 import { loadAcorn, parseModule } from "./freeidsparse.mjs";
 import { freeIdentifiers } from "./freeidsscope.mjs";
 
@@ -75,12 +75,12 @@ function writeVerdict(path, verdict) {
 export function runFreeIdsCli(argv) {
   assert(Array.isArray(argv), `runFreeIdsCli read ${typeof argv} as the command line, and its entry point hands it the process arguments after the script`);
   const root = flagOf(argv, "--root");
-  if (!root) fail("usage: node --expose-internals freeids.mjs --root <repo> [--head <treeish>] [--json <out>]");
+  if (!root) diffcovFail("usage: node --expose-internals freeids.mjs --root <repo> [--head <treeish>] [--json <out>]");
   let acorn;
   try {
     acorn = loadAcorn();
   } catch (e) {
-    fail(`freeids: cannot load a parser — ${PARSER_HINT} (${e?.message ?? e})`);
+    diffcovFail(`freeids: cannot load a parser — ${PARSER_HINT} (${e?.message ?? e})`);
   }
   const verdict = freeIdsVerdict(checkTree({ acorn, root: resolve(root), head: flagOf(argv, "--head") ?? null }));
   assert(verdict.verdict === "pass" || verdict.verdict === "refuse", `runFreeIdsCli exited on the verdict ${JSON.stringify(verdict.verdict)}, and the status it prints to the boundary is 0 for a pass and 1 for anything else`);

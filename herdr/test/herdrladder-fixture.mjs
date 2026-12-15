@@ -33,7 +33,7 @@ export function fakeBroker(events) {
   };
 }
 
-export function harness({ marker = null } = {}) {
+export function herdrladderHarness({ marker = null } = {}) {
   const dir = sockDir("herdrladder-");
   const markerPath = join(dir, "channel-state");
   if (marker !== null) writeFileSync(markerPath, marker);

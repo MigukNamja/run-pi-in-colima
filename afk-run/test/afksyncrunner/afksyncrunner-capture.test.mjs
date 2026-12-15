@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runCoverageGate } from "../../src/afksync.mjs";
-import { fixture, runSync, plantCapture, greenGate } from "./afksyncrunner-kit.mjs";
+import { makeAfksyncrunnerFixture, runSync, plantCapture, greenGate } from "./afksyncrunner-kit.mjs";
 
 test("#654 a capture step that fails is a refusal at the suite gate — no whole-tree pass is recorded", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     const mainBefore = h.rev("main");
@@ -23,7 +23,7 @@ test("#654 a capture step that fails is a refusal at the suite gate — no whole
 });
 
 test("#654 an lcov conversion that fails is a refusal — the capture never becomes the gate's basis", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     const { r, stderr } = await runSync(h, { suiteGate: { ...greenGate, convertArgv: ["false"] } });
@@ -37,7 +37,7 @@ test("#654 an lcov conversion that fails is a refusal — the capture never beco
 });
 
 test("#696 a converter that refuses the record (exit 4) is a capture refusal, not a suite one — the hole is in the capture, not the code", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     const mainBefore = h.rev("main");
@@ -57,7 +57,7 @@ test("#696 a converter that refuses the record (exit 4) is a capture refusal, no
 });
 
 test("#654 a capture that exits 0 but writes no lcov is a refusal, never a silent pass", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     const { r, stderr } = await runSync(h, { suiteGate: { ...greenGate, captureArgv: ["true"], convertArgv: [] } });
@@ -71,7 +71,7 @@ test("#654 a capture that exits 0 but writes no lcov is a refusal, never a silen
 });
 
 test("#654 a capture basis that cannot be recorded is a refusal — the gate fails closed on its own plumbing", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     mkdirSync(join(h.dir, ".sandcastle", "logs"), { recursive: true });
@@ -86,7 +86,7 @@ test("#654 a capture basis that cannot be recorded is a refusal — the gate fai
 });
 
 test("#654 a misconfigured coverage gate refuses fail-closed, and the coverageGate option overrides the registry default", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     const { r, stderr } = await runSync(h, { suiteGate: greenGate, coverageGate: {} });
@@ -100,7 +100,7 @@ test("#654 a misconfigured coverage gate refuses fail-closed, and the coverageGa
 });
 
 test("#654 a scorer that cannot run is a runner refusal, never a skip", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     const tree = h.git(["rev-parse", "HEAD^{tree}"]).stdout.trim();

@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 import { after, test } from "node:test";
 import { guardNodeOptions } from "../.github/scripts/suite-guard.mjs";
 import { cleanFixtureEnv, createSuiteClone, isRepoRoot, removeSuiteClone, runInClone, sweepStaleClones, withoutRepoLocation } from "../.github/scripts/suiteclone.mjs";
-import { drift, driftRefusal, snapshot } from "../.github/scripts/domainslib/repodrift.mjs";
+import { drift, driftRefusal, repoSnapshot } from "../.github/scripts/domainslib/repodrift.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const CLOCK_MS = 1_700_000_000_000;
@@ -84,22 +84,22 @@ test("#910 both suite executors check the repo for drift after the run", () => {
 
 test("#910 drift names a flipped core.bare, a moved HEAD and a switched branch; an untouched repo reports none", () => {
   const home = victim();
-  const before = snapshot(home);
-  assert.deepEqual(drift(before, snapshot(home)), []);
+  const before = repoSnapshot(home);
+  assert.deepEqual(drift(before, repoSnapshot(home)), []);
   assert.deepEqual(drift(before, { ...before, bare: "true" }), ["bare: false -> true"], "drift() is the judgement this case exists for, and the bare leg is judged on a snapshot it is handed rather than on a repository flipped here: writing core.bare=true into any repository this file resolves is the one act that ends every later run for everyone sharing it");
   const born = tmp();
   sh(born, ["init", "-q", "--bare"]);
-  assert.equal(snapshot(born).bare, "true", "a fixture that is bare by birth answers the same as a flipped one, so the read leg is still judged against a real repository and no test has to write the key");
+  assert.equal(repoSnapshot(born).bare, "true", "a fixture that is bare by birth answers the same as a flipped one, so the read leg is still judged against a real repository and no test has to write the key");
   sh(home, ["commit", "-q", "--allow-empty", "-m", "moved"]);
-  assert.match(drift(before, snapshot(home)).join("\n"), /^head: /m);
+  assert.match(drift(before, repoSnapshot(home)).join("\n"), /^head: /m);
   sh(home, ["checkout", "-q", "-b", "other"]);
-  assert.match(drift(before, snapshot(home)).join("\n"), /^branch: /m);
+  assert.match(drift(before, repoSnapshot(home)).join("\n"), /^branch: /m);
 });
 
 test("#910 the refusal names every change and the repair", () => {
   const home = victim();
-  const before = snapshot(home);
-  const text = driftRefusal(["bare: false -> true"], before, snapshot(home));
+  const before = repoSnapshot(home);
+  const text = driftRefusal(["bare: false -> true"], before, repoSnapshot(home));
   assert.match(text, /bare: false -> true/);
   assert.match(text, /git config core\.bare false/);
   assert.match(text, /never export GIT_DIR/);
@@ -107,9 +107,9 @@ test("#910 the refusal names every change and the repair", () => {
 
 test("#2128 the refusal states the window it measured and names no writer", () => {
   const home = victim();
-  const before = snapshot(home);
+  const before = repoSnapshot(home);
   sh(home, ["config", "user.name", "t"]);
-  const after = snapshot(home);
+  const after = repoSnapshot(home);
   assert.notEqual(before.written, after.written, "a write to the shared config moved its mtime, and a detector blind to that rewrite cannot say whether the change landed inside its own window");
   const text = driftRefusal(["bare: false -> true"], before, after);
   assert.match(text, /which process made it is not established/, "the report the run leaves behind must not blame the suite for a change a concurrent task's worktree — sharing this one config — could just as well have made");
@@ -120,8 +120,8 @@ test("#2128 the refusal states the window it measured and names no writer", () =
 
 test("#2128 a repo nothing touched reports no drift, and its refusal says the config did not move in the window", () => {
   const home = victim();
-  const before = snapshot(home);
-  const after = snapshot(home);
+  const before = repoSnapshot(home);
+  const after = repoSnapshot(home);
   assert.deepEqual(drift(before, after), [], "the stamps and the cwd a snapshot now carries beside the four reads must not reach the comparison — an untouched repo that reports drift refuses every clean run");
   assert.match(driftRefusal([], before, after), /did not move inside this window/);
 });
@@ -131,7 +131,7 @@ test("#2128 the evidence names the watched keys, and never the rest of the share
   sh(home, ["config", "http.https://example.invalid/.extraheader", "Authorization: Bearer SECRET-TOKEN"]);
   const born = tmp();
   sh(born, ["init", "-q", "--bare"]);
-  const text = driftRefusal(["bare: false -> true"], snapshot(home), snapshot(born));
+  const text = driftRefusal(["bare: false -> true"], repoSnapshot(home), repoSnapshot(born));
   assert.equal(text.includes("SECRET-TOKEN"), false, "the refusal is pasted into tickets and read by agents, and a dump of the whole shared config would carry whatever credential the repository's http extraheader holds into the run log");
   assert.match(text, /core\.bare = file:\S+\s+true/, "the evidence names where the key was set, which is what tells a shared-config write apart from one in config.worktree");
 });

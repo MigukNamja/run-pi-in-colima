@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { labelFor } from "../dependency-tickets.mjs";
-import { baseWorld, calls, cleanUp, release, run, sandbox, ticket, writes, MARKER } from "./dependencycheckharness.mjs";
+import { baseWorld, calls, cleanUp, release, run, dependencySandbox, ticket, writes, MARKER } from "./dependencycheckharness.mjs";
 
 const SURFACE = { paths: [{ path: "vito/cezar/lib/tools.list" }, { path: "package-lock.json" }], manifests: [{ path: "package.json" }] };
 
@@ -19,7 +19,7 @@ test("#1787: the label follows the dependency surface, so a pin a human-only pat
 });
 
 test("#1445: one ticket per dependency keyed on its name, so ten releases in a day stay one ticket", () => {
-  const dir = sandbox();
+  const dir = dependencySandbox();
   try {
     const world = baseWorld();
     world.reads["repos/benomahony/zanity/releases/latest"] = release("v0.7.20");
@@ -45,7 +45,7 @@ test("#1445: one ticket per dependency keyed on its name, so ten releases in a d
 });
 
 test("#1445: a ticket closes only on a positive read that the pin is current — a failed read closes nothing", () => {
-  const dir = sandbox();
+  const dir = dependencySandbox();
   try {
     const current = baseWorld();
     current.tickets = [ticket(41, "zanity", { version: "0.7.18" })];
@@ -77,7 +77,7 @@ test("#1445: a ticket closes only on a positive read that the pin is current —
 });
 
 test("#1445: the search API answers state in lower case, and a ticket is judged on that answer", () => {
-  const dir = sandbox();
+  const dir = dependencySandbox();
   try {
     const closed = baseWorld();
     closed.tickets = [ticket(41, "zanity", { state: "CLOSED", version: "0.7.18" })];
@@ -98,7 +98,7 @@ test("#1445: the search API answers state in lower case, and a ticket is judged 
 });
 
 test("#1445: a tracker outage files nothing and exits 1 — a run that cannot read the standing tickets cannot know what is new", () => {
-  const dir = sandbox();
+  const dir = dependencySandbox();
   try {
     const world = staleFd();
     world.searchOk = false;
@@ -124,7 +124,7 @@ test("#1445: a tracker outage files nothing and exits 1 — a run that cannot re
 });
 
 test("#1788: a CLOSED standing ticket is reopened and its body rewritten by the read that reopened it", () => {
-  const dir = sandbox();
+  const dir = dependencySandbox();
   try {
     const world = baseWorld();
     world.npm["pkg-exact"] = { body: "1.2.0\n" };
@@ -150,7 +150,7 @@ test("#1788: a CLOSED standing ticket is reopened and its body rewritten by the 
 });
 
 test("#1788: a refused reopen writes no body at all", () => {
-  const dir = sandbox();
+  const dir = dependencySandbox();
   try {
     const world = baseWorld();
     world.npm["pkg-exact"] = { body: "1.2.0\n" };
@@ -165,7 +165,7 @@ test("#1788: a refused reopen writes no body at all", () => {
 });
 
 test("#1788: a dry run over a CLOSED ticket announces the reopen and the body it would carry", () => {
-  const dir = sandbox();
+  const dir = dependencySandbox();
   try {
     const world = baseWorld();
     world.npm["pkg-exact"] = { body: "1.2.0\n" };
@@ -181,7 +181,7 @@ test("#1788: a dry run over a CLOSED ticket announces the reopen and the body it
 });
 
 test("#1445: --dry-run prints what it would file and writes nothing to the tracker", () => {
-  const dir = sandbox();
+  const dir = dependencySandbox();
   try {
     const world = baseWorld();
     world.reads["repos/sharkdp/fd/releases/latest"] = { body: { tag_name: "v10.5.2", published_at: "2020-01-01T00:00:00Z" } };

@@ -7,7 +7,7 @@ import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 export const SANDBOX_ID = "deadbeef1234";
 
-export function harness(t) {
+export function attachgateHarness(t) {
   const dir = mkdtempSync(join(tmpdir(), "attachgate-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const shim = mkdirSync(join(dir, "shim"), { recursive: true });

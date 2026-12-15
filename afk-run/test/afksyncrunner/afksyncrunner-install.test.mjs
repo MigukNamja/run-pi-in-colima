@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { ROOT, BRANCH, fixture, runSync, syncedSuiteGate } from "./afksyncrunner-kit.mjs";
+import { ROOT, BRANCH, makeAfksyncrunnerFixture, runSync, syncedSuiteGate } from "./afksyncrunner-kit.mjs";
 import { requiresFixture } from "./afksyncrunner-kit2.mjs";
 import { cpTree } from "../../../harness/lib/cptree.mjs";
 
@@ -50,7 +50,7 @@ test("#573 a declared requires hint that fails refuses the landing as a capabili
 });
 
 test("#586 the reconcile merge refused before it starts by an untracked collision: kind merge, the collision repair, git's real output", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const tip = h.commitOn("collide.txt");
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
@@ -75,7 +75,7 @@ test("#586 the reconcile merge refused before it starts by an untracked collisio
 });
 
 test("#586 the reconcile merge refused before it starts by a dirty tracked file: kind merge, the collision repair, git's real output", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const tip = h.commitOn("base.txt");
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
@@ -99,7 +99,7 @@ test("#586 the reconcile merge refused before it starts by a dirty tracked file:
 });
 
 test("#586 a held index.lock refuses the reconcile merge, git's real output naming the lock — which arm it lands in is git's business", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   mkdirSync(join(h.dir, ".github", "scripts"), { recursive: true });
   copyFileSync(resolve(ROOT, ".github", "scripts", "verify-local.sh"), join(h.dir, ".github", "scripts", "verify-local.sh"));
   cpTree(resolve(ROOT, ".github", "scripts", "verifylocallib"), join(h.dir, ".github", "scripts", "verifylocallib"), { recursive: true });

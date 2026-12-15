@@ -2,11 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BRANCH, fixture, runSync } from "./afksyncrunner-kit.mjs";
+import { BRANCH, makeAfksyncrunnerFixture, runSync } from "./afksyncrunner-kit.mjs";
 import { runSyncInChildWithGitShim } from "./afksyncrunner-kit2.mjs";
 
 test("#558 the timeout table falls back honestly when the kill landed before the domains runner announced anything", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     const gate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["sleep", "30"], timeoutSecs: 2 };
@@ -21,7 +21,7 @@ test("#558 the timeout table falls back honestly when the kill landed before the
 });
 
 test("#541 a whole-tree gate with no cached dependencies refuses fail-closed — a step that cannot run is not a pass", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     writeFileSync(join(h.dir, "package-lock.json"), "{}\n");
     h.git(["add", "package-lock.json"]);
@@ -42,7 +42,7 @@ test("#541 a whole-tree gate with no cached dependencies refuses fail-closed —
 });
 
 test("#605/#541 the non-ff boundary tests the rebased tree, and a fresh publishable head forces a rerun — a pass is never reused across tickets", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const marksPath = join(h.dir, ".sandcastle", "gate-marks.txt");
     const mkGate = () => ({
@@ -76,7 +76,7 @@ test("#605/#541 the non-ff boundary tests the rebased tree, and a fresh publisha
 });
 
 test("#541 a recorded pass is reused only while the tested tree and both tips are unchanged — a foreign merge failure never re-runs the gate", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const marksPath = join(h.dir, ".sandcastle", "gate-marks.txt");
     const gate = {
@@ -107,7 +107,7 @@ test("#541 a recorded pass is reused only while the tested tree and both tips ar
 });
 
 test("#541 a nothing-to-sync boundary never runs the whole-tree gate — a red gate still lands an up-to-date branch", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.git(["branch", BRANCH, h.rev("main")]);
     const marksPath = join(h.dir, ".sandcastle", "gate-marks.txt");

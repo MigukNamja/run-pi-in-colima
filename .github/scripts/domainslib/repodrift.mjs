@@ -73,16 +73,16 @@ function attribution(cwd) {
   return lines.join("\n");
 }
 
-export function snapshot(cwd) {
+export function repoSnapshot(cwd) {
   assert(
     typeof cwd === "string" && cwd !== "",
-    `snapshot reads the repo in ${JSON.stringify(cwd)}, and spawnSync with an empty cwd silently measures this process's directory — the drift check would compare the wrong tree`,
+    `repoSnapshot reads the repo in ${JSON.stringify(cwd)}, and spawnSync with an empty cwd silently measures this process's directory — the drift check would compare the wrong tree`,
   );
   const out = {};
   for (const [key, args] of Object.entries(READS)) out[key] = gitText(cwd, args);
   assert(
     Object.keys(READS).every((key) => key in out),
-    `snapshot returned ${Object.keys(out).length} of the ${Object.keys(READS).length} reads it owes, and drift compares a missing key in both snapshots as equal — a real change would pass unnoticed`,
+    `repoSnapshot returned ${Object.keys(out).length} of the ${Object.keys(READS).length} reads it owes, and drift compares a missing key in both snapshots as equal — a real change would pass unnoticed`,
   );
   Object.assign(out, { cwd, at: new Date().toISOString(), written: evidence(cwd).written });
   return out;

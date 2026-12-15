@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { ROOT, launch, makeLauncherSandbox, npxLog, refusalLine, rmFixtureSync } from "./launcherfixture.mjs";
+import { ROOT, launchScript, makeLauncherSandbox, npxLog, refusalLine, rmFixtureSync } from "./launcherfixture.mjs";
 
 const AFK_SH = resolve(ROOT, "bin", "afk.sh");
 const sandbox = () => makeLauncherSandbox({ prefix: "launcherexit", dockerRunFails: true });
@@ -10,7 +10,7 @@ const sandbox = () => makeLauncherSandbox({ prefix: "launcherexit", dockerRunFai
 test("#167 tui passthrough: the runner's status IS the launcher's (exec is load-bearing)", () => {
   const dir = sandbox();
   try {
-    const r = launch(dir, "tui.sh", { NPX_EXIT: "7" });
+    const r = launchScript(dir, "tui.sh", { NPX_EXIT: "7" });
     assert.equal(r.status, 7, `expected the runner's status through exec, got rc=${r.status}; stderr: ${r.stderr}`);
     assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/tui.mts"], "build skipped (seeded hash + pi-state); the runner was exec'd");
     assert.ok(!refusalLine(r), "no refusal on the happy path");
@@ -24,7 +24,7 @@ test("#167 afk launcher-owned refusal exits 1 (main.mts missing — bin/afk.sh's
   const dir = sandbox();
   try {
     rmSync(join(dir, ".sandcastle", "main.mts"));
-    const r = launch(dir, "afk.sh");
+    const r = launchScript(dir, "afk.sh");
     assert.equal(r.status, 1, `expected refusal rc=1, got rc=${r.status}; stderr: ${r.stderr}`);
     const line = refusalLine(r);
     assert.ok(line, "refusal must go to stderr as an ERROR line");
@@ -40,7 +40,7 @@ test("#167 tui launcher-owned refusal exits 1 (tui.mts missing — bin/tui.sh's 
   const dir = sandbox();
   try {
     rmSync(join(dir, ".sandcastle", "tui.mts"));
-    const r = launch(dir, "tui.sh");
+    const r = launchScript(dir, "tui.sh");
     assert.equal(r.status, 1, `expected refusal rc=1, got rc=${r.status}; stderr: ${r.stderr}`);
     const line = refusalLine(r);
     assert.ok(line, "refusal must go to stderr as an ERROR line");
@@ -57,7 +57,7 @@ test("#167 afk smoke failure exits 1 and the die legend names the whole matrix (
   const dir = sandbox();
   try {
     writeFileSync(join(dir, ".sandcastle", ".image-build-hash-afk"), "stale\n");
-    const r = launch(dir, "afk.sh", {}, ["--rebuild"]);
+    const r = launchScript(dir, "afk.sh", {}, ["--rebuild"]);
     assert.equal(r.status, 1, `expected smoke-failure rc=1, got rc=${r.status}; stderr: ${r.stderr}`);
     const line = refusalLine(r);
     assert.ok(line, "the smoke die must go to stderr as an ERROR line");
@@ -99,10 +99,10 @@ test("#167 structural probe→code pin: gh→2, perms→3, entrypoint→4, git c
 test("#236 tui: --attach exports TUI_ATTACH=1 to the runner; a plain run never does (even with a stale ambient export)", () => {
   const dir = sandbox();
   const dump = join(dir, "env-dump.txt");
-  const plain = launch(dir, "tui.sh", { NPX_ENV_DUMP: dump, TUI_ATTACH: "1" });
+  const plain = launchScript(dir, "tui.sh", { NPX_ENV_DUMP: dump, TUI_ATTACH: "1" });
   assert.equal(plain.status, 0, plain.stderr);
   assert.doesNotMatch(readFileSync(dump, "utf8"), /^TUI_ATTACH=1$/m, "a plain run must not opt into the attach — not even via a stale ambient export");
-  const attach = launch(dir, "tui.sh", { NPX_ENV_DUMP: dump }, ["--attach"]);
+  const attach = launchScript(dir, "tui.sh", { NPX_ENV_DUMP: dump }, ["--attach"]);
   assert.equal(attach.status, 0, attach.stderr);
   assert.match(readFileSync(dump, "utf8"), /^TUI_ATTACH=1$/m);
 });
@@ -110,7 +110,7 @@ test("#236 tui: --attach exports TUI_ATTACH=1 to the runner; a plain run never d
 test("#236 tui: --attach composes with resume flags — both ride along (flags apply on fallthrough)", () => {
   const dir = sandbox();
   const dump = join(dir, "env-dump.txt");
-  const r = launch(dir, "tui.sh", { NPX_ENV_DUMP: dump }, ["--attach", "-c"]);
+  const r = launchScript(dir, "tui.sh", { NPX_ENV_DUMP: dump }, ["--attach", "-c"]);
   assert.equal(r.status, 0, r.stderr);
   assert.match(readFileSync(dump, "utf8"), /^TUI_ATTACH=1$/m, "--attach must still opt in");
   assert.match(npxLog(dir).at(-1), /-c$/, "-c must be forwarded so it applies if the fallthrough boot happens");
@@ -119,7 +119,7 @@ test("#236 tui: --attach composes with resume flags — both ride along (flags a
 test("#236 tui: -- is verbatim — `-- --attach -c` reaches tui.mts as prompt text, not flags", () => {
   const dir = sandbox();
   const dump = join(dir, "env-dump.txt");
-  const r = launch(dir, "tui.sh", { NPX_ENV_DUMP: dump }, ["--", "--attach", "-c"]);
+  const r = launchScript(dir, "tui.sh", { NPX_ENV_DUMP: dump }, ["--", "--attach", "-c"]);
   assert.equal(r.status, 0, r.stderr);
   assert.doesNotMatch(readFileSync(dump, "utf8"), /^TUI_ATTACH=1$/m, "nothing before -- may be intercepted");
   const last = npxLog(dir).at(-1);

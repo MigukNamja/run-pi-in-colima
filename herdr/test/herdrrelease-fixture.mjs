@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 
 export const LIB = resolve(import.meta.dirname, "..", "..", "bin", "lib", "herdrrelease.sh");
 
-export function sandbox() {
+export function herdrreleaseSandbox() {
   const dir = mkdtempSync(join(tmpdir(), "herdrrelease-"));
   mkdirSync(join(dir, "bin-stub"));
   writeFileSync(

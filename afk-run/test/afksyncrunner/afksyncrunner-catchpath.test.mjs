@@ -4,10 +4,10 @@ import { readFileSync } from "node:fs";
 import { runQueue } from "../../src/afkqueue.mjs";
 import { classifyMergeFailure, endOfRunSync, nonFfRepair, printRefusal, STAGING_BRANCH } from "../../src/afksync.mjs";
 import { queueSource } from "../afkqueue/queuesource.mjs";
-import { MAIN_MTS, OUTCOME_MJS, AFK_TPL, AFK_SH, BRANCH, fixture, collector, runSync, greenGate, stderrOf } from "./afksyncrunner-kit.mjs";
+import { MAIN_MTS, OUTCOME_MJS, AFK_TPL, AFK_SH, BRANCH, makeAfksyncrunnerFixture, collector, runSync, greenGate, stderrOf } from "./afksyncrunner-kit.mjs";
 
 test("catch path with nothing ahead of the pinned base: nothing to reconcile, branch untouched", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const base = h.rev("main");
     h.git(["branch", BRANCH, base]);
@@ -20,7 +20,7 @@ test("catch path with nothing ahead of the pinned base: nothing to reconcile, br
 });
 
 test("catch path with no branch at all (run rejected before any commit): nothing to reconcile", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const { r } = await runSync(h, { deleteOnSuccess: false, base: h.rev("main") });
     assert.equal(r.outcome, "nothing-to-sync");
@@ -30,7 +30,7 @@ test("catch path with no branch at all (run rejected before any commit): nothing
 });
 
 test("catch path without a pinned base (direct main.mts invocation): falls back to HEAD", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const tip = h.commitOn();
     const { r } = await runSync(h, { deleteOnSuccess: false, base: "", suiteGate: greenGate });

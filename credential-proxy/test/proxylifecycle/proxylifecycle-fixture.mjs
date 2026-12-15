@@ -67,7 +67,7 @@ export function cfgFor(storeDir) {
   return haproxyConfig(loadStore(storeDir), loadKeys(storeDir));
 }
 
-export function fakeDocker(pairs = []) {
+export function proxylifecycleFakeDocker(pairs = []) {
   const calls = [];
   const fn = (args) => {
     const key = args.join(" ");
@@ -117,7 +117,7 @@ export function tarOfWithPax(content, name = "usr/local/etc/haproxy/haproxy.cfg"
 }
 
 export function fakeDockerFor(cfgText, opts = {}) {
-  return fakeDocker([
+  return proxylifecycleFakeDocker([
     ["network create", opts.networkError ?? ""],
     ["create --name", opts.createError ?? ""],
     ["start", opts.startError ?? ""],

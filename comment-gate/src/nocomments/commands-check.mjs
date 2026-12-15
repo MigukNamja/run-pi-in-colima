@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { resolveLang } from "./lang.mjs";
 import { repoRoot } from "./git.mjs";
 import { collectFindings, trackedInScope } from "./findings.mjs";
-import { writeOut, EXIT_CLEAN, EXIT_FINDINGS, usage, fail } from "./io.mjs";
+import { writeOut, EXIT_CLEAN, EXIT_FINDINGS, usage, nocommentsFail } from "./io.mjs";
 import { baseEntries, fileEntries, stagedEntries } from "./commands-entries.mjs";
 
 const CHECK_FLAGS = new Map([
@@ -22,11 +22,11 @@ export function cmdCheck(args) {
   assert(Array.isArray(args), `check was dispatched with ${JSON.stringify(args)}, not an argv list — the CLI hands main the argv after the mode word`);
   const opts = parseCheckArgs(args);
   if (!opts) return usage();
-  if (opts.staged && opts.base) return fail("--staged and --base are mutually exclusive");
+  if (opts.staged && opts.base) return nocommentsFail("--staged and --base are mutually exclusive");
   if (!checkModeSelected(opts)) return usage();
   const root = repoRoot();
   const built = buildCheckEntries(opts, root);
-  if (built.error) return fail(built.error);
+  if (built.error) return nocommentsFail(built.error);
   assert(Array.isArray(built.entries), `the selection answered ${typeof built.entries}, not a list of entries — reportFindings scans the list the mode selected`);
   return reportFindings(built.entries, opts.json);
 }
@@ -73,7 +73,7 @@ function reportFindings(entries, jsonOut) {
   try {
     findings = collectFindings(entries);
   } catch (err) {
-    return fail(err.message);
+    return nocommentsFail(err.message);
   }
   assert(Array.isArray(findings), `the scan answered ${typeof findings}, not a list of findings — the report formats the list collectFindings kept`);
   if (jsonOut) {

@@ -2,11 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BRANCH, fixture, runSync } from "./afksyncrunner-kit.mjs";
+import { BRANCH, makeAfksyncrunnerFixture, runSync } from "./afksyncrunner-kit.mjs";
 import { plantSuitePass } from "./afksyncrunner-kit2.mjs";
 
 test("#605 a stale pass with a different tree forces a rerun on the rebase path — a rewritten tree can never inherit a stale pass", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const tip = h.commitOn("shared.txt");
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
@@ -29,7 +29,7 @@ test("#605 a stale pass with a different tree forces a rerun on the rebase path 
 });
 
 test("#663 a reused whole-tree pass never skips the capture: a missing capture record triggers the top-up in its own worktree, and the verify run stays skipped", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const tip = h.commitOn();
     const tree = h.git(["rev-parse", `${tip}^{tree}`]).stdout.trim();
@@ -60,7 +60,7 @@ test("#663 a reused whole-tree pass never skips the capture: a missing capture r
 });
 
 test("#663 a reused pass whose capture record is keyed to another tree triggers the top-up with the stale-capture why, and the fresh record replaces the basis", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const tip = h.commitOn();
     const tree = h.git(["rev-parse", `${tip}^{tree}`]).stdout.trim();
@@ -89,7 +89,7 @@ test("#663 a reused pass whose capture record is keyed to another tree triggers 
 });
 
 test("#663 a top-up capture that fails refuses at the suite gate — never a pass, never a silent skip, and the recorded pass survives for the retry", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const tip = h.commitOn();
     const tree = h.git(["rev-parse", `${tip}^{tree}`]).stdout.trim();
@@ -111,7 +111,7 @@ test("#663 a top-up capture that fails refuses at the suite gate — never a pas
 });
 
 test("#663 a gate that declares no capture step reuses without any top-up — the capture-less reuse stands and the coverage gate refuses it measured-only", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const tip = h.commitOn();
     plantSuitePass(h, { tip, head: h.rev("main"), tree: h.git(["rev-parse", `${tip}^{tree}`]).stdout.trim() });

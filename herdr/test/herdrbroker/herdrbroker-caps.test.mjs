@@ -5,7 +5,7 @@ import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { attachAuth } from "../../src/herdr-broker/herdr-broker-auth.mjs";
 import { attachConnectionHandler } from "../../src/herdr-broker/herdr-broker-connection.mjs";
-import { sleep, waitFor, talk, openClient, startBroker, hello, report, awaitUpstream } from "./herdrbroker-fixture.mjs";
+import { sleep, waitFor, talk, openClient, startHerdrbrokerFixture, hello, report, awaitUpstream } from "./herdrbroker-fixture.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
@@ -13,7 +13,7 @@ test("per-connection frame cap: excess frames get cap_exceeded and the connectio
   const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
-    const { broker, upstream, logLines, cleanup } = await startBroker(mod, { maxFramesPerConnection: 3 });
+    const { broker, upstream, logLines, cleanup } = await startHerdrbrokerFixture(mod, { maxFramesPerConnection: 3 });
     try {
       const frames = [hello(broker.token)];
       for (let i = 0; i < 5; i++) frames.push(report({ id: `f${i}` }));
@@ -74,7 +74,7 @@ test("concurrent-connection cap: the overflow socket gets a cap_exceeded frame b
   const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
-    const { broker, logLines, cleanup } = await startBroker(mod, { maxConnections: 2 });
+    const { broker, logLines, cleanup } = await startHerdrbrokerFixture(mod, { maxConnections: 2 });
     const sockets = [];
     try {
       for (let i = 0; i < 3; i++) sockets.push(openClient(broker.port));
@@ -103,7 +103,7 @@ test("concurrent-connection cap: closing a client frees its slot for the next co
   const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
-    const { broker, cleanup } = await startBroker(mod, { maxConnections: 2 });
+    const { broker, cleanup } = await startHerdrbrokerFixture(mod, { maxConnections: 2 });
     const sockets = [];
     try {
       for (let i = 0; i < 2; i++) sockets.push(openClient(broker.port));

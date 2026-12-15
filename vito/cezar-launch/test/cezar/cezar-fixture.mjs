@@ -63,7 +63,7 @@ case "$1" in
 esac
 `;
 
-export function fixture() {
+export function makeCezarFixture() {
   const dir = mkdtempSync(join(tmpdir(), "cezar-"));
   const bin = join(dir, "bin");
   mkdirSync(bin);

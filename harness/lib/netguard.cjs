@@ -41,19 +41,19 @@ function isLoopbackIpv6(h) {
   return mapped ? h.slice(7) === "127.0.0.1" : h === "::1" || h === "0:0:0:0:0:0:0:1";
 }
 
-function normalizeHost(host) {
+function normalizeLoopbackHost(host) {
   let h = String(host).toLowerCase().trim();
   if (h.startsWith("[") && h.includes("]")) h = h.slice(1, h.indexOf("]"));
   h = h.replace(TRAILING_DOTS, "");
-  assert(!h.endsWith("."), `normalizeHost leaves a trailing dot on ${JSON.stringify(h)}, so it never matches a loopback literal — TRAILING_DOTS above strips every trailing dot, so a survivor is a character that pattern does not cover`);
-  assert(h === h.toLowerCase(), `normalizeHost reports ${JSON.stringify(h)} as not lowercase, so it never matches a loopback literal — the toLowerCase above is the only lowercasing here, so the mismatch is a character it does not fold`);
+  assert(!h.endsWith("."), `normalizeLoopbackHost leaves a trailing dot on ${JSON.stringify(h)}, so it never matches a loopback literal — TRAILING_DOTS above strips every trailing dot, so a survivor is a character that pattern does not cover`);
+  assert(h === h.toLowerCase(), `normalizeLoopbackHost reports ${JSON.stringify(h)} as not lowercase, so it never matches a loopback literal — the toLowerCase above is the only lowercasing here, so the mismatch is a character it does not fold`);
   return h;
 }
 
 function isLoopbackHost(host) {
   if (host === undefined || host === null || host === "") return true;
-  const h = normalizeHost(host);
-  assert(typeof h === "string", `isLoopbackHost judges a host that normalised to ${typeof h}, which is not a string — normalizeHost returns a string by construction, so a non-string means that contract broke`);
+  const h = normalizeLoopbackHost(host);
+  assert(typeof h === "string", `isLoopbackHost judges a host that normalised to ${typeof h}, which is not a string — normalizeLoopbackHost returns a string by construction, so a non-string means that contract broke`);
   const loopback = h === "localhost" || h.endsWith(".localhost") || (h.includes(":") ? isLoopbackIpv6(h) : isLoopbackIpv4(h));
   assert(typeof loopback === "boolean", `isLoopbackHost answers ${String(loopback)} for ${JSON.stringify(h)}, which is not a verdict — the verdict is a boolean expression over the two literal tests, so a non-boolean means one of them stopped returning one`);
   return loopback;

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import net from "node:net";
-import { PANE, SOURCE, AGENT, waitFor, talk, startBroker, hello, report } from "./herdrbroker-fixture.mjs";
+import { PANE, SOURCE, AGENT, waitFor, talk, startHerdrbrokerFixture, hello, report } from "./herdrbroker-fixture.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
@@ -11,7 +11,7 @@ test("negatives: wrong token → unauthorized + close; a rogue greeting (no hell
   const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
-    const { broker, upstream, logLines, cleanup } = await startBroker(mod);
+    const { broker, upstream, logLines, cleanup } = await startHerdrbrokerFixture(mod);
     try {
       const wrong = await talk(broker.port, [hello("f".repeat(64)), report()]);
       assert.match(wrong.lines[0] ?? "", /unauthorized/, "bad token must get an unauthorized error frame");
@@ -35,7 +35,7 @@ test("negatives: disallowed method → method_not_allowed, the connection surviv
   const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
-    const { broker, upstream, logLines, cleanup } = await startBroker(mod);
+    const { broker, upstream, logLines, cleanup } = await startHerdrbrokerFixture(mod);
     try {
       const sock = net.createConnection({ host: "127.0.0.1", port: broker.port });
       await new Promise((r) => sock.on("connect", r));
@@ -78,7 +78,7 @@ test("negatives: bad state and missing state → invalid, rejected reports never
   const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
-    const { broker, upstream, logLines, cleanup } = await startBroker(mod);
+    const { broker, upstream, logLines, cleanup } = await startHerdrbrokerFixture(mod);
     try {
       const bad = await talk(broker.port, [hello(broker.token), report({ id: "bs", state: "evil" })], { expect: 2 });
       assert.match(bad.lines[1] ?? "", /"code":"invalid"/);

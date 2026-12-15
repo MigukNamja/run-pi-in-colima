@@ -4,12 +4,12 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { readLatest, judgeDependencyRow } from "../../../.github/scripts/dependency-check.mjs";
-import { baseWorld, calls, cleanUp, runUsage, sandbox, stubEnv } from "./dependencycheckharness.mjs";
+import { baseWorld, calls, cleanUp, runUsage, dependencySandbox, stubEnv } from "./dependencycheckharness.mjs";
 
 const NOW_MS = Date.UTC(2026, 0, 15, 12, 0, 0);
 
 test("#1445: a fork branch row is judged by the tip it reads, and a malformed manifest or usage is refused", () => {
-  const dir = sandbox();
+  const dir = dependencySandbox();
   try {
     const row = { name: "cezar-fork", kind: "gh-branch", repo: "OWNER/FORK", branch: "vito", pin: "a".repeat(40) };
     const moved = { ok: true, version: "b".repeat(12), sha: "b".repeat(40), at: "2020-01-01T00:00:00Z" };

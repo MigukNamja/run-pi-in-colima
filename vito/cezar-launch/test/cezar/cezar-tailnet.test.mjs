@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
-import { fixture } from "./cezar-fixture.mjs";
+import { makeCezarFixture } from "./cezar-fixture.mjs";
 
 const DNS = "studio-m5.tailf7f547.ts.net";
 const URL_RE = new RegExp(`https://${DNS.replace(/\./g, "\\.")}:8443`);
@@ -37,7 +37,7 @@ const launched = (f) => readFileSync(join(f.dir, "launch.args"), "utf8").trim().
 const tsCalls = (f) => (existsSync(join(f.dir, "tailscale.args")) ? readFileSync(join(f.dir, "tailscale.args"), "utf8").trim().split("\n") : []);
 
 test("CEZAR_TAILNET=1 passes --tailnet and prints the URL built from Self.DNSName", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   withTailscale(f);
   const r = f.run("start", { CEZAR_TAILNET: "1" });
   assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -48,7 +48,7 @@ test("CEZAR_TAILNET=1 passes --tailnet and prints the URL built from Self.DNSNam
 });
 
 test("a start without the switch never invokes tailscale and renders no --tailnet", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   withTailscale(f);
   assert.equal(f.run("start").status, 0);
   assert.doesNotMatch(launched(f), /--tailnet/);
@@ -57,14 +57,14 @@ test("a start without the switch never invokes tailscale and renders no --tailne
 });
 
 test("a local start with no tailscale binary on the host still starts", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   assert.equal(f.run("start").status, 0, f.run("start").stderr);
   assert.doesNotMatch(launched(f), /--tailnet/);
   f.cleanup();
 });
 
 test("CEZAR_TAILNET=1 without a tailscale binary refuses before any container starts", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   mkdirSync(join(f.dir, "minbin"), { recursive: true });
   const r = f.run("start", { CEZAR_TAILNET: "1", PATH: `${join(f.dir, "bin")}:${join(f.dir, "minbin")}:${dirname(process.execPath)}:/usr/bin:/bin` });
   assert.equal(r.status, 1);
@@ -75,7 +75,7 @@ test("CEZAR_TAILNET=1 without a tailscale binary refuses before any container st
 });
 
 test("a signed-out Tailscale refuses with the cause", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   withTailscale(f, { signedOut: true });
   const r = f.run("start", { CEZAR_TAILNET: "1" });
   assert.equal(r.status, 1);
@@ -85,7 +85,7 @@ test("a signed-out Tailscale refuses with the cause", () => {
 });
 
 test("a missing 8443 rule refuses naming the exact repair, and the check writes nothing", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   withTailscale(f, { serve: SERVE_OTHER });
   const r = f.run("start", { CEZAR_TAILNET: "1" });
   assert.equal(r.status, 1);
@@ -96,7 +96,7 @@ test("a missing 8443 rule refuses naming the exact repair, and the check writes 
 });
 
 test("a Serve rule on 8443 that targets another port refuses", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   withTailscale(f, { serve: serveConfig("9999") });
   const r = f.run("start", { CEZAR_TAILNET: "1" });
   assert.equal(r.status, 1);
@@ -106,7 +106,7 @@ test("a Serve rule on 8443 that targets another port refuses", () => {
 });
 
 test("a failed serve status refuses naming the repair, never a pass", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   withTailscale(f, { serveFail: true });
   const r = f.run("start", { CEZAR_TAILNET: "1" });
   assert.equal(r.status, 1);
@@ -116,7 +116,7 @@ test("a failed serve status refuses naming the repair, never a pass", () => {
 });
 
 test("status names the tailnet URL while the cockpit runs hosted, and says off otherwise", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   withTailscale(f);
   assert.equal(f.run("start", { CEZAR_TAILNET: "1" }).status, 0);
   const plain = f.run("status");
@@ -135,7 +135,7 @@ test("status names the tailnet URL while the cockpit runs hosted, and says off o
 });
 
 test("help names the switch, the URL and the Serve repair", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   const r = f.run("--help");
   assert.equal(r.status, 0);
   assert.match(r.stdout, /CEZAR_TAILNET/);
@@ -146,7 +146,7 @@ test("help names the switch, the URL and the Serve repair", () => {
 });
 
 test("dry-run start reports the tailnet posture both ways", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   withTailscale(f);
   const off = f.run("start --dry-run");
   assert.equal(off.status, 0, off.stdout + off.stderr);

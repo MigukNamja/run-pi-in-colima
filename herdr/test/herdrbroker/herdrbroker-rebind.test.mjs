@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import net from "node:net";
-import { PANE, sleep, talk, startBroker, hello, report, awaitUpstream } from "./herdrbroker-fixture.mjs";
+import { PANE, sleep, talk, startHerdrbrokerFixture, hello, report, awaitUpstream } from "./herdrbroker-fixture.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
@@ -39,7 +39,7 @@ test("recovery rebind (§5.4): isListening tracks the listener; rebind restores 
   const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
-    const { broker, upstream, cleanup } = await startBroker(mod);
+    const { broker, upstream, cleanup } = await startHerdrbrokerFixture(mod);
     try {
       assert.equal(broker.isListening(), true, "listening right after start");
       assert.equal(await broker.rebind(), true, "rebind while listening is a no-op");
@@ -74,7 +74,7 @@ test("bind is always 127.0.0.1 ephemeral; stop() releases the listener", async (
   const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
-    const { broker, cleanup } = await startBroker(mod);
+    const { broker, cleanup } = await startHerdrbrokerFixture(mod);
     assert.equal(broker.port > 0, true);
     assert.match(broker.addr, /^192\.168\.5\.2:\d+$/, "the container dial addr is the gateway + the bound ephemeral port");
     const closed = broker.stop();

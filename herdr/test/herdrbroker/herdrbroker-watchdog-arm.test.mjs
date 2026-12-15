@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { sleep, waitFor, startBroker, WD_A, WD_B, WD_C, WD_EXISTS, wdRemoved, fakeInspect, removalFixture } from "./herdrbroker-fixture.mjs";
+import { sleep, waitFor, startHerdrbrokerFixture, WD_A, WD_B, WD_C, WD_EXISTS, wdRemoved, fakeInspect, removalFixture } from "./herdrbroker-fixture.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
@@ -14,7 +14,7 @@ test("#329 watchdog: no valid container id — missing file, junk file, or no pa
   try {
     const mod = await import(BROKER_SRC);
     const fake = fakeInspect(() => WD_EXISTS);
-    const { broker, cleanup } = await startBroker(mod, {
+    const { broker, cleanup } = await startHerdrbrokerFixture(mod, {
       containerIdPath: join(dir, "absent-sandbox-id"),
       containerRemovalPollMs: 20,
       inspectContainer: fake.fn,
@@ -31,7 +31,7 @@ test("#329 watchdog: no valid container id — missing file, junk file, or no pa
       cleanup();
     }
     const fake2 = fakeInspect(() => WD_EXISTS);
-    const { broker: broker2, logLines: logLines2, cleanup: cleanup2 } = await startBroker(mod, {
+    const { broker: broker2, logLines: logLines2, cleanup: cleanup2 } = await startHerdrbrokerFixture(mod, {
       containerRemovalPollMs: 20,
       inspectContainer: fake2.fn,
     });
@@ -55,7 +55,7 @@ test("#329 watchdog: a stale capture re-captures when the id file moves before a
     const mod = await import(BROKER_SRC);
     const idPath = removalFixture(dir, WD_A);
     const fake = fakeInspect((n, id) => (id === WD_A ? wdRemoved(id) : WD_EXISTS));
-    const { broker, logLines, cleanup } = await startBroker(mod, {
+    const { broker, logLines, cleanup } = await startHerdrbrokerFixture(mod, {
       containerIdPath: idPath,
       containerRemovalPollMs: 20,
       inspectContainer: fake.fn,

@@ -3,15 +3,15 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { RUNNER } from "../launcherfixture.mjs";
-import { launch, npxLog, refusalLine, rmFixtureSync, sandbox, scrubbed } from "./keygate-helpers.mjs";
+import { launchScript, npxLog, refusalLine, rmFixtureSync, keygateSandbox, scrubbed } from "./keygate-helpers.mjs";
 
 const SCRIPTS = ["afk.sh", "tui.sh"];
 
 for (const script of SCRIPTS) {
   test(`valid keys → ${script} passes the gate and execs the runner (no build)`, () => {
-    const dir = sandbox(null);
+    const dir = keygateSandbox(null);
     try {
-      const r = launch(dir, script);
+      const r = launchScript(dir, script);
       assert.equal(r.status, 0, `expected launch, got rc=${r.status}; stderr: ${r.stderr}`);
       assert.ok(!refusalLine(r), "no refusal on a valid .env");
       assert.deepEqual(npxLog(dir), RUNNER[script], "the runner is exec'd; the build is never invoked");
@@ -21,10 +21,10 @@ for (const script of SCRIPTS) {
   });
 
   test(`#126: an absent .env is FINE since #357 — the store is the one source, ${script} execs`, () => {
-    const dir = sandbox(null);
+    const dir = keygateSandbox(null);
     try {
       assert.ok(!existsSync(join(dir, ".sandcastle", ".env")), "the fixture ships no .env at all");
-      const r = launch(dir, script);
+      const r = launchScript(dir, script);
       assert.equal(r.status, 0, `${script} must launch with no .env (the store's forwards.env is the one manifest): ${r.stderr}`);
       assert.ok(!refusalLine(r), "no refusal for a store-only launch");
       assert.deepEqual(npxLog(dir), RUNNER[script], "the runner is exec'd");
@@ -34,10 +34,10 @@ for (const script of SCRIPTS) {
   });
 
   test(`#126: a non-0600 .env (the user's stray file) still refuses the launch at ${script} (was warn-only, #114)`, () => {
-    const dir = sandbox("GH_TOKEN=\n");
+    const dir = keygateSandbox("GH_TOKEN=\n");
     try {
       chmodSync(join(dir, ".sandcastle", ".env"), 0o644);
-      const r = launch(dir, script);
+      const r = launchScript(dir, script);
       assert.equal(r.status, 1, `${script} must refuse a world-readable .env; stderr: ${r.stderr}`);
       const line = refusalLine(r);
       assert.match(line, /^ERROR: /, `${script}'s refusal comes from the module's rendering`);
@@ -51,9 +51,9 @@ for (const script of SCRIPTS) {
 }
 
 test("#357: a stray .env from the pre-#357 era is the user's file — names-only lines pass", () => {
-  const dir = sandbox("GH_TOKEN=\n");
+  const dir = keygateSandbox("GH_TOKEN=\n");
   try {
-    const r = launch(dir, "afk.sh");
+    const r = launchScript(dir, "afk.sh");
     assert.equal(r.status, 0, `a names-only .env must not refuse the launch: ${r.stderr}`);
     assert.ok(!refusalLine(r), "no refusal for the de-keyed legacy file");
     assert.deepEqual(npxLog(dir), RUNNER["afk.sh"], "the runner is exec'd");
@@ -64,10 +64,10 @@ test("#357: a stray .env from the pre-#357 era is the user's file — names-only
 
 test("#126: the two launchers' 0600 refusals are word-identical (module-owned, cannot drift)", () => {
   const wording = (script) => {
-    const dir = sandbox("GH_TOKEN=\n");
+    const dir = keygateSandbox("GH_TOKEN=\n");
     try {
       chmodSync(join(dir, ".sandcastle", ".env"), 0o644);
-      return scrubbed(launch(dir, script).stderr || "").split("\n").find((l) => l.includes("is not 0600"));
+      return scrubbed(launchScript(dir, script).stderr || "").split("\n").find((l) => l.includes("is not 0600"));
     } finally {
       rmFixtureSync(dir);
     }
@@ -79,9 +79,9 @@ test("#126: the two launchers' 0600 refusals are word-identical (module-owned, c
 });
 
 test("#1332: GH_TOKEN-only forwards launch bin/tui.sh — no Tailscale credential is required or named", () => {
-  const dir = sandbox(null, { forwards: "GH_TOKEN=ghp_valid_token\n" });
+  const dir = keygateSandbox(null, { forwards: "GH_TOKEN=ghp_valid_token\n" });
   try {
-    const r = launch(dir, "tui.sh");
+    const r = launchScript(dir, "tui.sh");
     assert.equal(r.status, 0, `tui.sh must launch on GH_TOKEN-only forwards: ${r.stderr}`);
     assert.ok(!refusalLine(r), "no refusal once the retired Tailscale gate is gone");
     assert.ok(!r.stderr.includes("TAILSCALE_AUTHKEY") && !r.stdout.includes("TAILSCALE_AUTHKEY"), "the launch must not mention the retired Tailscale credential");
@@ -92,9 +92,9 @@ test("#1332: GH_TOKEN-only forwards launch bin/tui.sh — no Tailscale credentia
 });
 
 test("#1332: the SAME forwards.env (GH_TOKEN only) launches bin/afk.sh, and neither launcher names a Tailscale credential", () => {
-  const dir = sandbox(null, { forwards: "GH_TOKEN=ghp_valid_token\n" });
+  const dir = keygateSandbox(null, { forwards: "GH_TOKEN=ghp_valid_token\n" });
   try {
-    const r = launch(dir, "afk.sh");
+    const r = launchScript(dir, "afk.sh");
     assert.equal(r.status, 0, `afk.sh must launch on GH_TOKEN-only forwards: ${r.stderr}`);
     assert.ok(!r.stderr.includes("TAILSCALE_AUTHKEY") && !r.stdout.includes("TAILSCALE_AUTHKEY"), "afk.sh must not mention the retired Tailscale credential");
     assert.deepEqual(npxLog(dir), RUNNER["afk.sh"], "the runner is exec'd; no refusal");

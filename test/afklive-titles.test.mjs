@@ -2,10 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { harness } from "../harness/lib/afkliveharness.mjs";
+import { afkLiveHarness } from "../harness/lib/afkliveharness.mjs";
 
 test("#193 e2e: the launcher writes the title map at launch and the banners carry the tracker's titles", () => {
-  const h = harness({ exit: "0" });
+  const h = afkLiveHarness({ exit: "0" });
   try {
     const r = h.run();
     assert.equal(r.status, 0, `stderr: ${r.stderr}`);
@@ -21,7 +21,7 @@ test("#193 e2e: the launcher writes the title map at launch and the banners carr
 });
 
 test("#193 e2e: a failing gh never blocks or fails the launch — fallback banners, no map file", () => {
-  const h = harness({ exit: "0", ghMode: "fail" });
+  const h = afkLiveHarness({ exit: "0", ghMode: "fail" });
   try {
     const r = h.run();
     assert.equal(r.status, 0, "a failed fetch must not fail the launch");
@@ -37,7 +37,7 @@ test("#193 e2e: a failing gh never blocks or fails the launch — fallback banne
 });
 
 test("#193 e2e: a HUNG gh cannot wedge the launch — the watchdog kills it, the run proceeds", () => {
-  const h = harness({ exit: "0", ghMode: "hang", ghTimeout: "1" });
+  const h = afkLiveHarness({ exit: "0", ghMode: "hang", ghTimeout: "1" });
   try {
     const r = h.run();
     assert.equal(r.status, 0, "the bounded fetch must time out, not hang the launch");

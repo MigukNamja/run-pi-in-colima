@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PROXY_LABEL, PROXY_LABEL_STAGE, PROXY_LABEL_START, REAP_MIN_AGE_MS, reapOrphans, startProxyLifecycle } from "../../src/proxylifecycle/proxylifecycle.mjs";
-import { fakeDocker } from "./proxylifecycle-fixture.mjs";
+import { proxylifecycleFakeDocker } from "./proxylifecycle-fixture.mjs";
 import { fakeDockerFor, lifeFixture } from "./proxylifecycle-lifecycle-cases.mjs";
 import { REAP_MIN_AGE_MS as VITO_MIN_AGE, reapStale, startProxy } from "../../../vito/credential-proxy/src/vitoproxy/vitoproxy-lifecycle.mjs";
 import { parseGrants } from "../../../vito/credential-proxy/src/vitoproxy/vitoproxy-policy.mjs";
@@ -47,7 +47,7 @@ function publishStamp() {
   return stampedLabel(args.join(" "), PUBLISH_LABEL_START);
 }
 
-const reaperRig = (stamp) => fakeDocker([
+const reaperRig = (stamp) => proxylifecycleFakeDocker([
   ["{{len", "0\n"],
   ["{{index", `${stamp}\n`],
   ["ps -a", "old|exited\n"],
@@ -94,7 +94,7 @@ test("the three reapers agree on one minimum age", () => {
 });
 
 test("reapOrphans: stage-labelled, non-running, age-passed containers are force-removed", () => {
-  const docker = fakeDocker([
+  const docker = proxylifecycleFakeDocker([
     ["ps -a", "abc123|exited\ndef456|running\nghi789|dead\n"],
     ["inspect abc123 --format {{index", String(OLD)],
     ["inspect ghi789 --format {{index", String(RECENT)],
@@ -112,7 +112,7 @@ test("reapOrphans: stage-labelled, non-running, age-passed containers are force-
 });
 
 test("reapOrphans: empty stage-labelled networks are removed; occupied ones stay", () => {
-  const docker = fakeDocker([
+  const docker = proxylifecycleFakeDocker([
     ["ps -a", ""],
     ["network ls", "net-old\nnet-busy\n"],
     ["network inspect net-old --format {{index", String(OLD)],
@@ -128,7 +128,7 @@ test("reapOrphans: empty stage-labelled networks are removed; occupied ones stay
 });
 
 test("reapOrphans: rm and network-rm failures are best-effort, never fatal, and are named in the report", () => {
-  const docker = fakeDocker([
+  const docker = proxylifecycleFakeDocker([
     ["ps -a", "aaa|exited\n"],
     ["inspect aaa --format {{index", String(OLD)],
     ["rm -f aaa", new Error("no such container")],
@@ -144,7 +144,7 @@ test("reapOrphans: rm and network-rm failures are best-effort, never fatal, and 
 });
 
 test("reapOrphans: inspect failures read as missing labels — nothing is culled", () => {
-  const docker = fakeDocker([
+  const docker = proxylifecycleFakeDocker([
     ["ps -a", "xxx|exited\n"],
     ["inspect", new Error("boom")],
     ["network ls", "nety\n"],

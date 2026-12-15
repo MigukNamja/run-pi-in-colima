@@ -13,7 +13,7 @@
  * silent pass. Pin: test/domainmap.test.mjs.
  */
 import assert from "node:assert/strict";
-import { driftRefusal, drift, enforceBare, snapshot } from "./domainslib/repodrift.mjs";
+import { driftRefusal, drift, enforceBare, repoSnapshot } from "./domainslib/repodrift.mjs";
 import { appendFileSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,7 +21,7 @@ import { pushGateAnswer } from "./domainslib/select.mjs";
 import { jsonPlan, plan, printPlan } from "./domainslib/plan.mjs";
 import { domainDrainSecs, domainTimeoutSecs, runCommand, runSelectedSuites } from "./domainslib/runone.mjs";
 import { executionExitCode, runRequiresGate, runVerdictOutcome } from "./domainslib/outcomes.mjs";
-import { fail } from "./domainslib/manifest.mjs";
+import { manifestFail } from "./domainslib/manifest.mjs";
 
 const BOOL_FLAGS = { "--all": "all", "--strict": "strict", "--json": "json", "--fallback-all": "fallbackAll" };
 const VALUE_KEYS = { "--base": "base", "--root": "root", "--log": "log" };
@@ -35,7 +35,7 @@ function parseArgs(argv) {
     else if (VALUE_KEYS[arg]) {
       assert(argv[i + 1]?.length > 0, `${arg} was given ${JSON.stringify(argv[i + 1])} as its value, and a flag with no value takes whatever it finds next, so a path the caller never wrote reaches the plan`);
       opts[VALUE_KEYS[arg]] = argv[++i];
-    } else fail(`unknown argument ${arg}`);
+    } else manifestFail(`unknown argument ${arg}`);
   }
   if (opts.fallbackAll) {
     assert(opts.mode === "plan", `--fallback-all answers the push gate's scoped-or-all question and only plan mode carries it, and ${JSON.stringify(opts.mode)} mode would run the domains it planned instead of answering`);
@@ -92,9 +92,9 @@ async function main() {
     process.stderr.write(`${bare}\n`);
     process.exit(1);
   }
-  const driftBefore = snapshot(opts.root);
+  const driftBefore = repoSnapshot(opts.root);
   const code = await execute(opts.root, opts, result, logBase);
-  const driftAfter = snapshot(opts.root);
+  const driftAfter = repoSnapshot(opts.root);
   const changes = drift(driftBefore, driftAfter);
   assert(Array.isArray(changes), `the run is refused when the domains left the tree dirty, and ${typeof changes} carries no length, so a run that rewrote the manifest would exit with the code it passed`);
   if (changes.length) {
