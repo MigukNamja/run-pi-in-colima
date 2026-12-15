@@ -2,22 +2,12 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gitOut } from "./afkgit.mjs";
+import { parkedStrandTickets } from "./afkparked-lib.mjs";
 import { afkKnobs } from "./afkq/afkq-settings.mjs";
 
 export const EXIT_LANDING_REFUSED = 3;
 export const REFUSED_MARKER = "landing-refused.json";
 const STAGING = "afk/staging";
-
-export function strandTickets(root, branch = STAGING) {
-  assert(typeof root === "string" && root.length > 0, `strandTickets reads the subjects of the commits HEAD..${branch} carries in a tree path, handed ${JSON.stringify(root)}, and an empty root logs a repository other than this one, whose ticket numbers the handoff would then close`);
-  assert(typeof branch === "string" && branch.length > 0, `strandTickets reads the commits HEAD..${JSON.stringify(branch)} carries, and an empty branch logs every commit the repository has, so the handoff names tickets this run never touched`);
-  const tickets = [];
-  for (const subject of (gitOut(["log", "--reverse", "--format=%s", `HEAD..${branch}`], root) ?? "").split("\n")) {
-    const n = Number(subject.match(/^#(\d+):/)?.[1]);
-    if (n && !tickets.includes(n)) tickets.push(n);
-  }
-  return tickets;
-}
 
 export function handoffBody({ kind, detail, repair, tickets }) {
   assert(typeof kind === "string" && kind.length > 0, `handoffBody tells the human the landing was refused with kind \`${JSON.stringify(kind)}\`, and a blank kind leaves them to work out which refusal to act on`);
@@ -104,7 +94,7 @@ export async function runEpilogue({ gh, root, refusal, exitCode, out, errOut, kn
   stashStrays(root, session, errOut);
   rmSync(join(root, ".sandcastle", REFUSED_MARKER), { force: true });
   if (refusal?.kind !== "untraceable") return exitCode;
-  const tickets = strandTickets(root);
+  const tickets = parkedStrandTickets(root, "HEAD").tickets;
   if (!tickets.length) return exitCode;
   try {
     const dryRun = epilogueDry({ dry, knobs, errOut });

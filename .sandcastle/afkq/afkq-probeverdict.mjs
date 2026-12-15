@@ -17,15 +17,22 @@ export function probeBucket(hf, cf) {
   return "pass-both";
 }
 
-export function probeDifferential(hostCensus, containerCensus) {
-  assert(typeof hostCensus === "object" && typeof containerCensus === "object", `probeDifferential walked the host census of type ${typeof hostCensus} against the container census of type ${typeof containerCensus} over one shared step list, and a census that is not an object holds no steps to walk`);
-  const steps = [...new Set([...Object.keys(hostCensus ?? {}), ...Object.keys(containerCensus ?? {})])].sort();
+export function censusRows({ containerCensus, hostCensus, bucketOf }) {
+  assert(typeof containerCensus === "object" && typeof hostCensus === "object", `the differential walks the container census of type ${typeof containerCensus} against the host census of type ${typeof hostCensus} over one shared step list, and a census that is not an object holds no steps to walk`);
+  const steps = [...new Set([...Object.keys(containerCensus ?? {}), ...Object.keys(hostCensus ?? {})])].sort();
   const rows = steps.map((step) => {
-    const host = hostCensus?.[step]?.outcome ?? "not-run";
     const container = containerCensus?.[step]?.outcome ?? "not-run";
-    return { step, host, container, bucket: probeBucket(failingOutcome(host), failingOutcome(container)) };
+    const host = hostCensus?.[step]?.outcome ?? "not-run";
+    return { step, container, host, bucket: bucketOf({ container, host }) };
   });
+  assert(rows.every((row) => typeof row.step === "string" && row.step.length > 0), `the differential named ${rows.length} step${rows.length === 1 ? "" : "s"} across the two censuses, and a blank step name matches no bucket, no census entry and no failing set downstream`);
+  return rows;
+}
+
+export function probeDifferential(hostCensus, containerCensus) {
+  const rows = censusRows({ containerCensus, hostCensus, bucketOf: ({ host, container }) => probeBucket(failingOutcome(host), failingOutcome(container)) });
   assert(rows.every((row) => ["both", "container-only", "host-only", "pass-both"].includes(row.bucket)), `probeDifferential labelled ${rows.length} step${rows.length === 1 ? "" : "s"} of the two censuses, and the probe record prints each row's bucket — a bucket outside these four is a name nothing in the record reads`);
+  assert(rows.every((row) => row.bucket !== "both" || (failingOutcome(row.host) && failingOutcome(row.container))), `probeDifferential called a step red on both sides while the container answered ${JSON.stringify(rows.find((r) => r.bucket === "both")?.container)} and the host ${JSON.stringify(rows.find((r) => r.bucket === "both")?.host)}, and the record would then print a repair the two runs never both showed`);
   return rows;
 }
 

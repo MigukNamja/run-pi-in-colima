@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { gitOut } from "../afkgit.mjs";
 import { fitBlock, indented } from "./afkq-consoleline.mjs";
-import { failingOutcome } from "./afkq-probeverdict.mjs";
+import { censusRows, failingOutcome } from "./afkq-probeverdict.mjs";
 import { stagingTip } from "./afkq-sweep.mjs";
 
 export function candidateTips(root) {
@@ -79,14 +79,9 @@ export function candidateBucket({ container, host }) {
 }
 
 export function candidateDifferential(containerCensus, hostCensus) {
-  assert(typeof containerCensus === "object" && typeof hostCensus === "object", `candidateDifferential walked the container census of type ${typeof containerCensus} against the host census of type ${typeof hostCensus} over one shared step list, and a census the host never produced is null rather than a set of steps`);
-  const steps = [...new Set([...Object.keys(containerCensus ?? {}), ...Object.keys(hostCensus ?? {})])].sort();
-  const rows = steps.map((step) => {
-    const container = containerCensus?.[step]?.outcome ?? "not-run";
-    const host = hostCensus?.[step]?.outcome ?? "not-run";
-    return { step, container, host, bucket: candidateBucket({ container, host }) };
-  });
+  const rows = censusRows({ containerCensus, hostCensus, bucketOf: ({ container, host }) => candidateBucket({ container, host }) });
   assert(rows.every((row) => typeof row.step === "string" && row.step.length > 0), `candidateDifferential named ${rows.length} step${rows.length === 1 ? "" : "s"} the candidate ran, and the failure split matches each row's step against the steps that already failed at launch — a blank step name matches none of them and a pre-existing failure reads as new`);
+  assert(rows.every((row) => row.bucket !== "container-only" || !failingOutcome(row.host)), `candidateDifferential called a step container-only while the host answered ${JSON.stringify(rows.find((r) => r.bucket === "container-only")?.host)} for it, and the queue would then file a host failure against the container`);
   return rows;
 }
 
