@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
-import { git, revOf } from "./afksync-base.mjs";
+import { git, mergeTreeRun, revOf } from "./afksync-base.mjs";
 import { endOfRunOptions, endOfRunSync } from "./afksync-endofrun.mjs";
 import { resolveGateConfigs, runPhaseGates } from "./afksync-gates.mjs";
 import { nothingToSyncResult, revCount, baseRangeHasCommits } from "./afksync-landing.mjs";
@@ -44,12 +44,13 @@ export function plumbingRefusal(repair, r) {
 
 export function mergeTreeOf({ root, pinnedMain, branch, mainBranch }) {
   assert(String(pinnedMain).length >= 7, `the read-only merge pre-check runs ${branch} against ${JSON.stringify(mainBranch)} pinned at ${JSON.stringify(String(pinnedMain).slice(0, 12))}`);
-  const mt = git(["merge-tree", "--write-tree", pinnedMain, branch], root);
-  assert(typeof mt.status === "number", `git merge-tree answered ${JSON.stringify(mt.status)} for ${branch} against ${mainBranch}, and only a clean tree, a conflict and a plumbing failure are the outcomes it has`);
-  if (mt.status === 1) return { conflict: (mt.stdout || mt.stderr).trim() || "merge-tree conflict" };
-  const tree = (mt.stdout || "").split("\n")[0].trim();
-  if (mt.status === 0 && tree) return { tree };
-  return { refusal: plumbingRefusal(`the read-only merge pre-check (git merge-tree) of ${branch} against ${mainBranch}@${pinnedMain.slice(0, 12)} failed — git's real output below; nothing was gated (fail closed).`, mt) };
+  const mt = mergeTreeRun({ root, base: pinnedMain, branch });
+  let merged;
+  if (mt.status === 1) merged = { conflict: (mt.stdout || mt.stderr).trim() || "merge-tree conflict" };
+  else if (mt.status === 0 && mt.tree) merged = { tree: mt.tree };
+  else merged = { refusal: plumbingRefusal(`the read-only merge pre-check (git merge-tree) of ${branch} against ${mainBranch}@${pinnedMain.slice(0, 12)} failed — git's real output below; nothing was gated (fail closed).`, mt) };
+  assert(Object.keys(merged).length === 1, `the pre-check of ${branch} against ${mainBranch}@${pinnedMain.slice(0, 12)} answered ${JSON.stringify(Object.keys(merged))}, and a caller reading .tree off a conflict or a refusal would gate the candidate on nothing`);
+  return merged;
 }
 
 export function candidateOf({ root, pinnedMain, branch, mainBranch }) {

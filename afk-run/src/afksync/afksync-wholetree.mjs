@@ -5,10 +5,10 @@ import { dirname, join } from "node:path";
 import { readGateLog } from "./afksync-gatelog.mjs";
 import { runCoverageCapture } from "./afksync-capturerun.mjs";
 import { captureRecordState } from "./afksync-coveragegate.mjs";
-import { passStillFresh, recordPassBestEffort, suiteFreshPass, clearVerifyLogBestEffort, hasArgv, prepareGateWorktree } from "./afksync-freshness.mjs";
+import { passStillFresh, recordGatePass, reuseGatePass, clearVerifyLogBestEffort, hasArgv, prepareGateWorktree } from "./afksync-freshness.mjs";
 import { addGateWorktree, gateKeysFor, gateTempPaths, removeGateWorktree } from "./afksync-gatetree.mjs";
 import { keepGateLog } from "./afksync-mergedtree.mjs";
-import { suiteBashRefusal, readSuitePass, suiteGateMisconfigRefusal } from "./afksync-suitecfg.mjs";
+import { suiteBashRefusal, readSuitePass, suiteGateMisconfigRefusal, writeSuitePass } from "./afksync-suitecfg.mjs";
 import { runMergedSuite, gateProgressLine, suiteReuseLine } from "./afksync-suiterun.mjs";
 
 export function hostMergeBase({ wt, hostBranch }) {
@@ -33,7 +33,7 @@ export async function runWholeTreeSteps({ root, tree, branch, hostBranch, gate, 
     const capture = await runCoverageCapture({ root, wt, gate, logPath, keys });
     if (capture) return { refusal: keepGateLog({ root, wt, logPath, refusal: capture, verifyLog }) };
   }
-  recordPassBestEffort({ root, keys, out });
+  recordGatePass({ root, keys, out, gate: "whole-tree", reRun: "the gate", writePass: writeSuitePass });
   clearVerifyLogBestEffort({ verifyLog, wtBase, subject, out });
   return { refusal: null };
 }
@@ -90,7 +90,7 @@ export async function gateWholeTree({ root, tree, branch, hostBranch, gate, out,
   const bash = suiteBashRefusal(gate);
   if (bash) return bash;
   const keys = gateKeysFor({ root, tree, branch, gateKeys });
-  if (suiteFreshPass({ root, keys, branch, out, treeKeyed })) {
+  if (reuseGatePass({ root, keys, branch, out, treeKeyed, gate: "whole-tree", readPass: readSuitePass, reuseLine: suiteReuseLine })) {
     const refusal = await reuseCaptureTopUp({ root, tree, branch, hostBranch, gate, keys, out, commit });
     if (refusal) return refusal;
     return null;

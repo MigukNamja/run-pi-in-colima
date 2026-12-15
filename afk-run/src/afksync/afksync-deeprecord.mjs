@@ -76,7 +76,7 @@ export function clearDeepRequired(root) {
 }
 
 export function readDeepPass(root) {
-  assert(typeof root === "string", `readDeepPass parses the recorded pass under ${JSON.stringify(root)} so deepFreshPass can compare its tip, head and tree, and a root that is not a path finds no pass, so a fresh one is re-run`);
+  assert(typeof root === "string", `readDeepPass parses the recorded pass under ${JSON.stringify(root)} so reuseGatePass can compare its tip, head and tree, and a root that is not a path finds no pass, so a fresh one is re-run`);
   assert(root.length > 0, `readDeepPass reads the pass writeDeepPass renamed into place under root, and an empty root reads the launcher's working directory, where no pass was ever recorded`);
   try {
     const rec = JSON.parse(readFileSync(deepPassPath(root), "utf8"));
