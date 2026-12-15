@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { classifyPath } from "./diffcov.mjs";
-import { humanOnlySetting } from "./afkq/afkq-settings.mjs";
+import { afkKnobs } from "./afkq/afkq-settings.mjs";
 import { fitLines } from "./afkq/afkq-consoleline.mjs";
 import { lockedSet, refusalOf, scopeParts } from "./afkq/afkq-scopeguard.mjs";
 
@@ -178,7 +178,7 @@ export function main(argv = process.argv.slice(2), out = process.stdout, errOut 
     return 0;
   }
   const issues = listQueueIssues(parsed);
-  for (const line of landingsLines(issues ?? [], humanOnlySetting(process.env.AFK_HUMAN_ONLY).on, parsed.root)) out.write(`${line}\n`);
+  for (const line of landingsLines(issues ?? [], afkKnobs().humanOnly.on, parsed.root)) out.write(`${line}\n`);
   return 0;
 }
 

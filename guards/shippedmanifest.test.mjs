@@ -5,9 +5,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { writeStampValues } from "../harness/lib/stampvalues.mjs";
+import { EXPECTED_SHIPPED, INSTALLER } from "./shippedmanifest-fixture.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
 const PHASE = resolve(ROOT, "bin", "lib", "launchers.sh");
 const MODULE = resolve(import.meta.dirname, "..", "bin", "lib", "slice", "shipmanifest.sh");
 const AFKSLICE = resolve(import.meta.dirname, "..", "bin", "lib", "slice", "afkslice.sh");
@@ -17,35 +17,6 @@ const INTERACTIVE = resolve(import.meta.dirname, "..", "bin", "lib", "slice", "i
 const CLEAN = resolve(import.meta.dirname, "..", "bin", "lib", "clean.sh");
 const README = resolve(import.meta.dirname, "..", "README.md");
 
-const EXPECTED_SHIPPED = [
-  "bin/afk.sh",
-  "bin/tui.sh",
-  "bin/lib/launcherlib.sh",
-  "bin/lib/advisorstage.sh",
-  "bin/lib/secretgate.sh", "bin/lib/verdicts.sh",
-  "bin/lib/seamcontract.sh",
-  "bin/lib/envcheck.sh",
-  "bin/lib/envchecklib/die.sh", "bin/lib/envchecklib/providerdoc.sh",
-  "bin/lib/envchecklib/value.sh",
-  "bin/lib/envchecklib/store.sh",
-  "bin/lib/envchecklib/forward.sh",
-  "bin/lib/envchecklib/proxygate.sh",
-  "bin/lib/envchecklib/agreement.sh",
-  "bin/lib/herdrrelease.sh", "bin/lib/repowisepin.sh",
-  "bin/lib/image/imagebuild.sh", "bin/lib/image/imagebuildlib/build.sh", "bin/lib/image/imagebuildlib/smoke.sh", "bin/lib/image/imagebuildlib/pistate.sh",
-  "bin/lib/image/pimirror.sh", "bin/lib/image/pimirrorlib/stamp.sh", "bin/lib/image/pimirrorlib/pkg.sh", "bin/lib/image/pimirrorlib/drift.sh", "bin/lib/image/pimirrorlib/refresh.sh",
-  "bin/lib/nodedeps.sh",
-  "bin/lib/platform.sh",
-  "bin/lib/safeinstall.sh",
-  "bin/lib/tsname.sh",
-  "bin/lib/boundedrun.sh", "bin/lib/gitleakspin.sh", "bin/lib/zanitynotice.sh",
-  "bin/lib/afksync.sh",
-  "bin/lib/afklog.awk",
-  "bin/lib/afkmark.mjs",
-  "bin/lib/afkreport.sh", "bin/lib/afkreportlib/banner.sh", "bin/lib/afkreportlib/tracker.sh", "bin/lib/afkreportlib/attribution.sh", "bin/lib/afkreportlib/reconcile.sh", "bin/lib/afkreportlib/staged.sh",
-  "bin/lib/afklogrotate.sh",
-  "bin/lib/afkrunlog.sh",
-];
 
 const BROKER_MODULES = [
   "herdr-broker/herdr-broker.mjs",
@@ -424,58 +395,3 @@ test("the docs defer to the module as the single owner — stale enumerations go
   );
 });
 
-
-function makeFixture({ withHerdrrelease = true } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "shipped-fixture-"));
-  try {
-    assert.equal(spawnSync("git", ["init", "-q"], { cwd: dir }).status, 0, "the fixture must be a git repo");
-    for (const d of ["bin/lib", "bin/lib/envchecklib", "bin/lib/image/pimirrorlib", "bin/lib/afkreportlib", "bin/lib/image/imagebuildlib"]) mkdirSync(join(dir, d), { recursive: true });
-    for (const f of EXPECTED_SHIPPED.filter((p) => withHerdrrelease || p !== "bin/lib/herdrrelease.sh")) writeFileSync(join(dir, f), "#!/usr/bin/env bash\n");
-    return dir;
-  } catch (err) { rmSync(dir, { recursive: true, force: true }); throw err; }
-}
-
-function runClean(dir, args = ["--yes"]) {
-  return spawnSync("bash", [INSTALLER, "--clean", ...args, dir], {
-    encoding: "utf8",
-    cwd: dir,
-  });
-}
-
-test("--clean removes every shipped file — including herdrrelease.sh, which the pre-#59 list missed", () => {
-  const dir = makeFixture();
-  try {
-    const r = runClean(dir);
-    assert.equal(r.status, 0, `--clean failed: ${r.stderr}`);
-    for (const f of EXPECTED_SHIPPED) {
-      assert.ok(!existsSync(join(dir, f)), `${f} must be removed (shipped-files manifest)`);
-    }
-    assert.ok(!existsSync(join(dir, "bin", "lib")), "emptied bin/lib must not linger");
-    assert.match(r.stdout, /bin\/lib\/herdrrelease\.sh/, "removal of the launcher helper must be reported");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("any present shipped file triggers the --clean confirm (non-TTY without --yes aborts)", () => {
-  const dir = makeFixture({ withHerdrrelease: false });
-  try {
-    const r = runClean(dir, []);
-    assert.notEqual(r.status, 0, "non-TTY --clean without --yes must abort when shipped files exist");
-    assert.match(r.stderr, /--yes/, "abort message must point at --yes");
-    assert.ok(existsSync(join(dir, "bin", "afk.sh")), "abort must remove nothing");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("nothing shipped and no scaffold: --clean proceeds without --yes (nothing to confirm)", () => {
-  const dir = mkdtempSync(join(tmpdir(), "shipped-empty-"));
-  try {
-    assert.equal(spawnSync("git", ["init", "-q"], { cwd: dir }).status, 0, "the empty-repo fixture must be a git repo");
-    const r = runClean(dir, []);
-    assert.equal(r.status, 0, `--clean on a fresh repo must not demand --yes: ${r.stderr}`);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});

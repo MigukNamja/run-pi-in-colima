@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { PANE, sleep, talk, startBroker, hello, report, awaitUpstream, CLIENT_SEQ } from "./herdrbroker-fixture.mjs";
+import { PANE, sleep, waitFor, talk, startBroker, hello, report, awaitUpstream, CLIENT_SEQ } from "./herdrbroker-fixture.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
@@ -118,10 +118,11 @@ test("#530: a session poll over an unreadable sessions dir returns null every ti
     );
     mkdirSync(sessionsDir, { recursive: true });
     writeFileSync(join(sessionsDir, "late.jsonl"), "{}\n");
-    const deadline = Date.now() + 2000;
-    while (!logLines.some((l) => l.includes("RESUME session observed")) && Date.now() < deadline) await sleep(10);
     assert.ok(
-      logLines.some((l) => l.includes("RESUME session observed: late.jsonl")),
+      await waitFor(
+        () => logLines.some((l) => l.includes("RESUME session observed: late.jsonl")),
+        { step: 10 },
+      ),
       `the same leg observes the session the moment the dir exists — the throwing ticks returned null and were swallowed (got: ${JSON.stringify(logLines)})`,
     );
   } finally {

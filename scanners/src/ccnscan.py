@@ -101,7 +101,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 
 from ccnscanlib.baseline import BASELINE_NAME, FUNCTION_BASELINE_NAME
-from ccnscanlib.common import die
+from ccnscanlib.common import Fault, die
 from ccnscanlib.filepass import file_args_given, file_pass
 from ccnscanlib.filescan import DATA_LINES_CEILING, FILE_LINES_CEILING
 from ccnscanlib.funclen import function_baseline_path, function_pass, function_rebaseline
@@ -167,8 +167,13 @@ def main():
         sys.exit(file_code)
     if file_args_given(args):
         die("--baseline/--max-file-lines/--max-data-lines judge files; pass --files (or --rebaseline)")
-    function_pass(args, root)
+    code = function_pass(args, root)
+    assert code in (0, 1), f"the function pass over {root} returned exit {code}, and only 0 clean or 1 an offender is a code this pass returns"
+    sys.exit(code)
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Fault as fault:
+        sys.exit(fault.code)

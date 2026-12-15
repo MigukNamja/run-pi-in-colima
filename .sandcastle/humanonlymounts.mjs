@@ -30,7 +30,7 @@ import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DEPENDENCY_LOCKFILES, humanOnlySetting } from "./afkq/afkq-settings.mjs";
+import { DEPENDENCY_LOCKFILES, afkKnobs } from "./afkq/afkq-settings.mjs";
 
 export const SET_REL = ".github/scripts/human-only-paths.json";
 export const SANDBOX_ROOT = "/home/agent/workspace";
@@ -156,7 +156,7 @@ export function humanOnlySandbox({ docker, tree, home, humanOnly, ...options }) 
   if (typeof docker !== "function") throw new Error("humanOnlySandbox needs the docker provider factory");
   assert(Array.isArray(options.mounts) || options.mounts === undefined, `humanOnlySandbox was handed ${JSON.stringify(options.mounts)} as the caller's own mounts, and it spreads them in front of the lock — a string there would be spread into single characters`);
   const root = tree ?? process.cwd();
-  const lockOn = humanOnly ?? humanOnlySetting(process.env.AFK_HUMAN_ONLY).on;
+  const lockOn = humanOnly ?? afkKnobs().humanOnly.on;
   const locked = lockOn ? humanOnlyMounts({ tree: root }) : [];
   const mounts = [...(options.mounts ?? []), ...locked, ...lockfileMounts({ tree: root }), ...reviewChainMounts({ tree: root, home })];
   assert(mounts.every((m) => typeof m?.hostPath === "string" && typeof m?.sandboxPath === "string"), `humanOnlySandbox handed the provider ${JSON.stringify(mounts.map((m) => m?.hostPath))}, and a mount that names neither end is one sandcastle drops without the lock ever being applied`);

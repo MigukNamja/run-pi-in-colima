@@ -20,7 +20,7 @@ if [[ $NAME_GIVEN -eq 1 ]]; then
 fi
 
 mac_tailnet_state() {
-  local ts_bin tmp backend pid seq_wake
+  local ts_bin tmp backend pid seq_wake waitrc=0
   ts_bin="$(command -v tailscale 2>/dev/null || printf '%s' '/Applications/Tailscale.app/Contents/MacOS/Tailscale')"
   if [[ ! -x "$ts_bin" ]]; then
     printf '%s\n' "==> Mac tailnet state: cannot tell (no tailscale CLI found)"
@@ -34,13 +34,15 @@ mac_tailnet_state() {
     sleep 0.5
   done
   if kill -0 "$pid" 2>/dev/null; then
-    kill "$pid" 2>/dev/null
-    wait "$pid" 2>/dev/null || true
+    kill "$pid" 2>/dev/null \
+      || printf '%s\n' "WARNING: the tailscale status call ($pid) did not take the stop signal — the TUI continues without the tailnet state." >&2
+    wait "$pid" 2>/dev/null || waitrc=$?
+    [[ $waitrc -eq 0 ]] \
+      || printf '%s\n' "WARNING: the tailscale status call ($pid) ended on status $waitrc instead of a clean exit — its output is discarded." >&2
     rm -f "$tmp"
     printf '%s\n' "==> Mac tailnet state: cannot tell (status call did not return within 3s)"
     return 0
   fi
-  wait "$pid" 2>/dev/null || true
   backend="$(sed -n 's/.*"BackendState"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$tmp" | head -n 1)"
   rm -f "$tmp"
   if [[ -z "$backend" ]]; then
@@ -73,13 +75,15 @@ info() { printf '%s\n' "==> $*"; }
 warn() { printf '%s\n' "WARNING: $*" >&2; }
 advisorstage_promote || warn "advisor config promotion failed — the launch continues with the config already staged."
 
-source bin/lib/gitleakspin.sh 2>/dev/null || true
+source bin/lib/gitleakspin.sh 2>/dev/null \
+  || warn "bin/lib/gitleakspin.sh could not be sourced — this launch runs without the gitleaks notice."
 if command -v gitleakspin_notice >/dev/null 2>&1; then
   gitleakspin_notice
   ( gitleakspin_refresh ) </dev/null >/dev/null 2>&1 &
 fi
 
-source bin/lib/zanitynotice.sh 2>/dev/null || true
+source bin/lib/zanitynotice.sh 2>/dev/null \
+  || warn "bin/lib/zanitynotice.sh could not be sourced — this launch runs without the zanity notice."
 if command -v zanitynotice >/dev/null 2>&1; then
   zanitynotice
   ( ZANITY_PIN_ALLOW_FETCH=1 zanitynotice_refresh ) </dev/null >/dev/null 2>&1 &

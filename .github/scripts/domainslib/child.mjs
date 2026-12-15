@@ -183,6 +183,7 @@ export function superviseSuiteChild({
   assert(root?.length > 0, `the domain is spawned with ${JSON.stringify(root)} as its cwd, and a cwd that is not a directory path runs it beside the runner instead of in the tree the manifest resolved`);
   assert(Number.isFinite(startedAt), `every stamp and the reported duration are measured from ${startedAt}, taken by runCommand before it spawned`);
   const at = stampOf.bind(null, startedAt);
+  const startedMono = performance.now();
   const state = { settled: false, exceeded: null, killed: false };
   const record = tapLine.bind(null, cap, state);
   return new Promise((done) => {
@@ -193,7 +194,9 @@ export function superviseSuiteChild({
       assert(signal === "SIGTERM" || signal === "SIGKILL", `the ladder signals ${JSON.stringify(signal)}, and a name process.kill does not know throws inside the catch below and the group survives the kill`);
       try {
         process.kill(-child.pid, signal);
-      } catch {}
+      } catch (e) {
+        if (e.code !== "ESRCH") process.stderr.write(`domains: could not signal the group -${child.pid} with ${signal}: ${e.message}\n`);
+      }
     };
     const destroyStreams = () => {
       assert(typeof child.stdout?.destroy === "function" && typeof child.stderr?.destroy === "function", `the domain's stdio is closed here so its close can arrive, and a stream that cannot be destroyed leaves the pipe open while the runner waits for an end that never comes`);
@@ -213,7 +216,7 @@ export function superviseSuiteChild({
       for (const sink of Object.values(sinks)) sink.flush();
       heartbeat.stop();
       cap.close();
-      done({ logPath: cap.logPath, status, exceeded: state.exceeded, elapsedSecs: Math.round((Date.now() - startedAt) / 1000) });
+      done({ logPath: cap.logPath, status, exceeded: state.exceeded, elapsedSecs: Math.round((performance.now() - startedMono) / 1000) });
     };
     const { timers, drainThenFinish, killAt } = suiteDeadlineLadder({ state, drainSecs, at, record, finish, killGroup, destroyStreams });
     wireSuiteChild({ child, sinks, record, at, finish, drainThenFinish });

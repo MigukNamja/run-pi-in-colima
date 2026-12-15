@@ -22,10 +22,11 @@ test(
   "#571 e2e: the fixture launcher does not need setsid — macOS ships perl, not util-linux, and the archive must land anyway",
   { skip: HAS_PERL ? false : "perl is absent on this host" },
   () => {
-    const prev = process.env.AFKLIVE_GROUP_LAUNCH;
-    process.env.AFKLIVE_GROUP_LAUNCH = PERL_SETPGRP;
     let h = null;
+    let prev;
     try {
+      prev = process.env.AFKLIVE_GROUP_LAUNCH;
+      process.env.AFKLIVE_GROUP_LAUNCH = PERL_SETPGRP;
       h = harness({ exit: "0" });
       const r = h.run();
       assert.equal(r.status, 0, `the perl-setpgrp launcher must run the fixture to completion:\nstderr:\n${r.stderr}`);
@@ -108,5 +109,5 @@ test("#263 e2e: the log-only firehose stays off the console, and no replayed art
 
 test("#186 e2e: no orphan tail process is left behind", () => {
   const { h } = bannersRun();
-  assert.doesNotThrow(() => assertNoOrphanTail(h.dir), "an orphaned tail outlived the launch");
+  assert.doesNotThrow(() => assertNoOrphanTail(), "an orphaned tail outlived the launch");
 });

@@ -275,17 +275,17 @@ test("#119: the fixture-file allowlist tolerates only the dummy token literals",
   const fixtureCopy = join(dir, "bin", "lib", "test", "secretgate.test.mjs");
   writeFileSync(fixtureCopy, readFileSync(import.meta.filename));
   try {
-    const git = (...args) => spawnSync("git", args, { encoding: "utf8", cwd: dir });
-    const scan = (...args) => spawnSync(GITLEAKS, ["git", ...args], { encoding: "utf8", cwd: dir });
-    git("init", "-q", "-b", "main");
-    git("add", "-A");
-    git("-c", "user.email=scope-test@local", "-c", "user.name=scope-test", "commit", "-qm", "pristine fixtures");
-    assert.equal(scan("--redact", "--verbose", ".").status, 0,
+    const git = (argv) => spawnSync("git", argv, { encoding: "utf8", cwd: dir });
+    const scan = (argv) => spawnSync(GITLEAKS, ["git", ...argv], { encoding: "utf8", cwd: dir });
+    git(["init", "-q", "-b", "main"]);
+    git(["add", "-A"]);
+    git(["-c", "user.email=scope-test@local", "-c", "user.name=scope-test", "commit", "-qm", "pristine fixtures"]);
+    assert.equal(scan(["--redact", "--verbose", "."]).status, 0,
       "the committed fixtures must scan clean under the scoped allowlist");
     const bite = 'token: "ghp_0123456789abcdef' + 'XYZ"';
     writeFileSync(fixtureCopy, readFileSync(fixtureCopy) + bite + "\n");
-    git("add", "bin/lib/test/secretgate.test.mjs");
-    assert.equal(scan("--pre-commit", "--staged", "--redact").status, 1,
+    git(["add", "bin/lib/test/secretgate.test.mjs"]);
+    assert.equal(scan(["--pre-commit", "--staged", "--redact"]).status, 1,
       "a secret-shaped string outside the dummy literals must be flagged, not auto-allowed");
   } finally {
     rmSync(dir, { recursive: true, force: true });

@@ -5,23 +5,24 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EXIT_LANDING_REFUSED, REFUSED_MARKER, handoffBody, runEpilogue, strandTickets } from "../src/afkepilogue.mjs";
+import { afkKnobs } from "../src/afkq/afkq-settings.mjs";
 
 const ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
-const git = (cwd, ...a) => execFileSync("git", a, { cwd, encoding: "utf8", env: ENV });
+const git = (cwd, argv) => execFileSync("git", argv, { cwd, encoding: "utf8", env: ENV });
 const sink = () => ({ text: "", write(s) { this.text += s; } });
 
 function strand(subjects) {
   const dir = mkdtempSync(join(tmpdir(), "epilogue-"));
-  git(dir, "init", "-q", "-b", "main");
+  git(dir, ["init", "-q", "-b", "main"]);
   writeFileSync(join(dir, "f"), "0");
-  git(dir, "add", "f");
-  git(dir, "commit", "-qm", "base");
-  git(dir, "checkout", "-qb", "afk/staging");
+  git(dir, ["add", "f"]);
+  git(dir, ["commit", "-qm", "base"]);
+  git(dir, ["checkout", "-qb", "afk/staging"]);
   subjects.forEach((s, i) => {
     writeFileSync(join(dir, "f"), String(i + 1));
-    git(dir, "commit", "-qam", s);
+    git(dir, ["commit", "-qam", s]);
   });
-  git(dir, "checkout", "-q", "main");
+  git(dir, ["checkout", "-q", "main"]);
   return dir;
 }
 
@@ -75,6 +76,26 @@ test("#693: live mode posts one comment per ticket; a failing post is reported, 
   }
 });
 
+test("#2114: the epilogue's dry run comes off the knobs record, and an unparseable knob is named", async () => {
+  const dir = strand(["#661: a"]);
+  try {
+    const dryCalls = [];
+    const dryOut = sink();
+    const dryErr = sink();
+    await runEpilogue({ gh: async (a) => dryCalls.push(a), root: dir, refusal, exitCode: 0, out: dryOut, errOut: dryErr, knobs: afkKnobs({ AFK_EPILOGUE_DRY: "1" }) });
+    assert.deepEqual(dryCalls, []);
+    assert.match(dryOut.text, /AFK handoff \(dry\) → #661/);
+    assert.equal(dryErr.text, "");
+    const liveCalls = [];
+    const liveErr = sink();
+    await runEpilogue({ gh: async (a) => liveCalls.push(a), root: dir, refusal, exitCode: 0, out: sink(), errOut: liveErr, knobs: afkKnobs({ AFK_EPILOGUE_DRY: "yes" }) });
+    assert.deepEqual(liveCalls.map((a) => a.slice(0, 3)), [["issue", "comment", "661"]]);
+    assert.match(liveErr.text, /AFK_EPILOGUE_DRY=yes is not 0 or 1/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("#693: another refusal kind posts nothing and clears a stale marker", async () => {
   const dir = strand(["#7: a"]);
   try {
@@ -97,8 +118,8 @@ test("#693: a dirty worktree at run end gets a structured stash and the exit cod
     writeFileSync(join(dir, "f"), "stray");
     const code = await runEpilogue({ gh: async () => {}, root: dir, refusal: null, exitCode: 0, out: sink(), errOut, session: "s1" });
     assert.equal(code, 0);
-    assert.equal(git(dir, "status", "--porcelain", "--untracked-files=no").trim(), "");
-    assert.match(git(dir, "stash", "list"), /pre-s1 stray tracked edits — not this session's ticket/);
+    assert.equal(git(dir, ["status", "--porcelain", "--untracked-files=no"]).trim(), "");
+    assert.match(git(dir, ["stash", "list"]), /pre-s1 stray tracked edits — not this session's ticket/);
     assert.match(errOut.text, /stashed tracked edits/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -107,9 +128,9 @@ test("#693: a dirty worktree at run end gets a structured stash and the exit cod
 
 test("#1873: a worktree whose stash git refuses says so, and never claims the edits were stashed", async () => {
   const dir = mkdtempSync(join(tmpdir(), "epilogue-"));
-  git(dir, "init", "-q", "-b", "main");
+  git(dir, ["init", "-q", "-b", "main"]);
   writeFileSync(join(dir, "f"), "stray");
-  git(dir, "add", "f");
+  git(dir, ["add", "f"]);
   try {
     const errOut = sink();
     const code = await runEpilogue({ gh: async () => {}, root: dir, refusal: null, exitCode: 0, out: sink(), errOut, session: "s1" });
@@ -117,7 +138,7 @@ test("#1873: a worktree whose stash git refuses says so, and never claims the ed
     assert.match(errOut.text, /stashing the tracked edits left in \S+ failed/);
     assert.match(errOut.text, /stash or commit them by hand/);
     assert.doesNotMatch(errOut.text, /stashed tracked edits/);
-    assert.equal(git(dir, "status", "--porcelain", "--untracked-files=no").trim(), "A  f");
+    assert.equal(git(dir, ["status", "--porcelain", "--untracked-files=no"]).trim(), "A  f");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

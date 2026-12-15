@@ -12,50 +12,82 @@ import { join } from "node:path";
 import { fixtureRepo, runDoctor } from "./afkdoctor-helpers.mjs";
 import { plistFor, launchctlLists, seedCrontab, PIN, ZSHRC, escRe } from "./afkdoctor-state.mjs";
 
-test("wire lists every candidate with its state and writes the right kind for each valid pick 1..n", () => {
+function candidateDir() {
   const dir = fixtureRepo({});
   const alphaPlist = plistFor(dir, "com.alpha.afk");
   plistFor(dir, "com.beta.afk");
   launchctlLists(dir, ["com.alpha.afk", "com.beta.afk"]);
   const schedule = `*/9 4 * * * ${join(dir, "bin", "afk.sh")} >> /dev/null 2>&1`;
   seedCrontab(dir, [schedule]);
-  const r1 = runDoctor(dir, ["wire"], { input: "1\ny\ny\n" });
-  assert.equal(r1.status, 0, r1.stderr);
-  assert.match(r1.stdout, /^1\) launchd com\.alpha\.afk \(loaded\)$/m);
-  assert.match(r1.stdout, /^2\) launchd com\.beta\.afk \(loaded\)$/m);
-  assert.match(r1.stdout, new RegExp(`^3\\) cron ${escRe(schedule)} \\(loaded\\)$`, "m"));
-  assert.match(r1.stdout, /^wire which one\? \[1-3\]$/m);
-  let pin = readFileSync(PIN(dir), "utf8");
-  assert.match(pin, /^AFK_SCHEDULER_KIND=launchd$/m);
-  assert.match(pin, /^AFK_SCHEDULER_LABEL=com\.alpha\.afk$/m);
-  assert.match(pin, new RegExp(`^AFK_SCHEDULER_PLIST=${escRe(alphaPlist)}$`, "m"));
-  rmSync(PIN(dir));
-  const r2 = runDoctor(dir, ["wire"], { input: "2\ny\n" });
-  assert.equal(r2.status, 0, r2.stderr);
-  pin = readFileSync(PIN(dir), "utf8");
-  assert.match(pin, /^AFK_SCHEDULER_LABEL=com\.beta\.afk$/m);
-  rmSync(PIN(dir));
-  const r3 = runDoctor(dir, ["wire"], { input: "3\ny\n" });
-  assert.equal(r3.status, 0, r3.stderr);
-  pin = readFileSync(PIN(dir), "utf8");
-  assert.match(pin, /^AFK_SCHEDULER_KIND=cron$/m);
-  assert.match(pin, new RegExp(`^AFK_SCHEDULER_CRON_MATCH=${escRe(schedule)}$`, "m"));
-  assert.ok(!pin.includes("AFK_SCHEDULER_LABEL"), "a cron pin carries no label");
-  assert.ok(!pin.includes("AFK_SCHEDULER_PLIST"), "a cron pin carries no plist");
-  rmSync(PIN(dir));
-  const bad = runDoctor(dir, ["wire"], { input: "abc\ny\n" });
-  assert.equal(bad.status, 2, bad.stderr);
-  assert.match(bad.stderr, /ERROR: pick 1-3 — re-run: bin\/afk-doctor\.sh wire\./);
-  assert.ok(!existsSync(PIN(dir)), "a refused pick writes nothing");
-  const oob = runDoctor(dir, ["wire"], { input: "9\n" });
-  assert.equal(oob.status, 2, oob.stderr);
-  assert.match(oob.stderr, /ERROR: pick 1-3 — re-run: bin\/afk-doctor\.sh wire\./);
-  assert.ok(!existsSync(PIN(dir)), "an out-of-range pick writes nothing");
-  const gone = runDoctor(dir, ["wire"], { input: "" });
-  assert.equal(gone.status, 2, gone.stderr);
-  assert.match(gone.stderr, /ERROR: wire is interactive — run it in a terminal: bin\/afk-doctor\.sh wire\./);
-  assert.ok(!existsSync(PIN(dir)), "an EOF pick writes nothing");
-  rmSync(dir, { recursive: true, force: true });
+  return { dir, alphaPlist, schedule };
+}
+
+test("wire lists every candidate with its state and prompts for a pick", () => {
+  const { dir, schedule } = candidateDir();
+  try {
+    const r1 = runDoctor(dir, ["wire"], { input: "1\ny\ny\n" });
+    assert.equal(r1.status, 0, r1.stderr);
+    assert.match(r1.stdout, /^1\) launchd com\.alpha\.afk \(loaded\)$/m);
+    assert.match(r1.stdout, /^2\) launchd com\.beta\.afk \(loaded\)$/m);
+    assert.match(r1.stdout, new RegExp(`^3\\) cron ${escRe(schedule)} \\(loaded\\)$`, "m"));
+    assert.match(r1.stdout, /^wire which one\? \[1-3\]$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("picks 1 and 2 each write their own candidate's launchd pin", () => {
+  const { dir, alphaPlist } = candidateDir();
+  try {
+    const r1 = runDoctor(dir, ["wire"], { input: "1\ny\ny\n" });
+    assert.equal(r1.status, 0, r1.stderr);
+    const pin = readFileSync(PIN(dir), "utf8");
+    assert.match(pin, /^AFK_SCHEDULER_KIND=launchd$/m);
+    assert.match(pin, /^AFK_SCHEDULER_LABEL=com\.alpha\.afk$/m);
+    assert.match(pin, new RegExp(`^AFK_SCHEDULER_PLIST=${escRe(alphaPlist)}$`, "m"));
+    rmSync(PIN(dir));
+    const r2 = runDoctor(dir, ["wire"], { input: "2\ny\n" });
+    assert.equal(r2.status, 0, r2.stderr);
+    const again = readFileSync(PIN(dir), "utf8");
+    assert.match(again, /^AFK_SCHEDULER_LABEL=com\.beta\.afk$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("pick 3 writes the cron match and carries no label and no plist", () => {
+  const { dir, schedule } = candidateDir();
+  try {
+    const r3 = runDoctor(dir, ["wire"], { input: "3\ny\n" });
+    assert.equal(r3.status, 0, r3.stderr);
+    const pin = readFileSync(PIN(dir), "utf8");
+    assert.match(pin, /^AFK_SCHEDULER_KIND=cron$/m);
+    assert.match(pin, new RegExp(`^AFK_SCHEDULER_CRON_MATCH=${escRe(schedule)}$`, "m"));
+    assert.ok(!pin.includes("AFK_SCHEDULER_LABEL"), "a cron pin carries no label");
+    assert.ok(!pin.includes("AFK_SCHEDULER_PLIST"), "a cron pin carries no plist");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a non-numeric, an out-of-range or an EOF pick refuses and writes nothing", () => {
+  const { dir } = candidateDir();
+  try {
+    const bad = runDoctor(dir, ["wire"], { input: "abc\ny\n" });
+    assert.equal(bad.status, 2, bad.stderr);
+    assert.match(bad.stderr, /ERROR: pick 1-3 — re-run: bin\/afk-doctor\.sh wire\./);
+    assert.ok(!existsSync(PIN(dir)), "a refused pick writes nothing");
+    const oob = runDoctor(dir, ["wire"], { input: "9\n" });
+    assert.equal(oob.status, 2, oob.stderr);
+    assert.match(oob.stderr, /ERROR: pick 1-3 — re-run: bin\/afk-doctor\.sh wire\./);
+    assert.ok(!existsSync(PIN(dir)), "an out-of-range pick writes nothing");
+    const gone = runDoctor(dir, ["wire"], { input: "" });
+    assert.equal(gone.status, 2, gone.stderr);
+    assert.match(gone.stderr, /ERROR: wire is interactive — run it in a terminal: bin\/afk-doctor\.sh wire\./);
+    assert.ok(!existsSync(PIN(dir)), "an EOF pick writes nothing");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("the confirm prompt accepts Y, yes and YES like y; n aborts without writing", () => {

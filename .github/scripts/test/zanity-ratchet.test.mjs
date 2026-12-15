@@ -19,21 +19,21 @@ function finding(path, rule, id) {
 
 function withRepo(initial, fn) {
   const dir = mkdtempSync(join(tmpdir(), "zanity-ratchet-"));
-  const git = (...a) => {
-    const r = spawnSync("git", a, { cwd: dir, encoding: "utf8" });
+  const git = (words) => {
+    const r = spawnSync("git", words, { cwd: dir, encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
   };
   const put = (list) => writeFileSync(join(dir, ".zanity-baseline.json"), JSON.stringify({ schema_version: 1, findings: list }));
-  git("init", "-q", "-b", "main");
-  git("config", "user.email", "t@example.com");
-  git("config", "user.name", "T");
-  git("config", "commit.gpgsign", "false");
+  git(["init", "-q", "-b", "main"]);
+  git(["config", "user.email", "t@example.com"]);
+  git(["config", "user.name", "T"]);
+  git(["config", "commit.gpgsign", "false"]);
   mkdirSync(join(dir, "src"));
   writeFileSync(join(dir, "src", "a.mjs"), "export const a = 1;\n");
   put(initial);
-  git("add", "-A");
-  git("commit", "-q", "-m", "base");
-  git("checkout", "-q", "-b", "feature");
+  git(["add", "-A"]);
+  git(["commit", "-q", "-m", "base"]);
+  git(["checkout", "-q", "-b", "feature"]);
   try {
     const check = (extra = []) => spawnSync("node", [SCRIPT, "--base", "main", "--head", "HEAD", ...extra], { cwd: dir, encoding: "utf8" });
     return fn({ dir, git, put, check });
@@ -63,7 +63,7 @@ test("#1477: a baseline that gains an id is refused and names it", () => {
 
 test("#1477: a pure rename re-baselined in the same commit passes", () => {
   withRepo(OLD, ({ dir, git, put, check }) => {
-    git("mv", "src/a.mjs", "src/b.mjs");
+    git(["mv", "src/a.mjs", "src/b.mjs"]);
     put(OLD.map((e, i) => finding("src/b.mjs", e.rule, `n${i}`)));
     assert.equal(check().status, 0, check().stderr);
   });
@@ -71,7 +71,7 @@ test("#1477: a pure rename re-baselined in the same commit passes", () => {
 
 test("#1477: a rename plus a genuinely new finding is refused even when the counts match", () => {
   withRepo(OLD, ({ git, put, check }) => {
-    git("mv", "src/a.mjs", "src/b.mjs");
+    git(["mv", "src/a.mjs", "src/b.mjs"]);
     put([finding("src/b.mjs", "vague-error", "n0"), finding("src/b.mjs", "vague-error", "n1")]);
     const r = check();
     assert.equal(r.status, 1);
@@ -84,7 +84,7 @@ test("#1477: a changed zanity pin in tools.list exempts no growth", () => {
     mkdirSync(join(dir, "vito", "cezar", "lib"), { recursive: true });
     writeFileSync(join(dir, "vito", "cezar", "lib", "tools.list"), "zanity|binary|0.7.23|v0.7.23|x|y|-|a|b|-\n");
     put([...OLD, finding("src/a.mjs", "vague-error", "9")]);
-    git("add", "-A");
+    git(["add", "-A"]);
     assert.equal(check().status, 1);
   });
 });
@@ -99,9 +99,9 @@ test("#1477: no resolvable merge-base fails under --strict and warns otherwise; 
   });
   const dir = mkdtempSync(join(tmpdir(), "zanity-ratchet-"));
   try {
-    const git = (...a) => spawnSync("git", a, { cwd: dir, encoding: "utf8" });
-    git("init", "-q", "-b", "main");
-    git("-c", "user.email=t@e.c", "-c", "user.name=T", "commit", "-q", "--allow-empty", "-m", "base");
+    const git = (words) => spawnSync("git", words, { cwd: dir, encoding: "utf8" });
+    git(["init", "-q", "-b", "main"]);
+    git(["-c", "user.email=t@e.c", "-c", "user.name=T", "commit", "-q", "--allow-empty", "-m", "base"]);
     writeFileSync(join(dir, ".zanity-baseline.json"), JSON.stringify({ findings: OLD }));
     const r = spawnSync("node", [SCRIPT, "--base", "main", "--head", "HEAD", "--strict"], { cwd: dir, encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
@@ -117,7 +117,7 @@ function stagedCheck(dir, extra = []) {
 test("the commit-time form reads the index, so growth staged in the commit is refused while the worktree copy passes", () => {
   withRepo(OLD, ({ dir, git, put, check }) => {
     put([...OLD, finding("src/a.mjs", "vague-error", "3")]);
-    git("add", "-A");
+    git(["add", "-A"]);
     put(OLD);
     assert.equal(check().status, 0, "the worktree baseline never grew");
     const r = stagedCheck(dir);
@@ -128,9 +128,9 @@ test("the commit-time form reads the index, so growth staged in the commit is re
 
 test("a rename re-baselined in the same commit passes the commit-time form", () => {
   withRepo(OLD, ({ dir, git, put }) => {
-    git("mv", "src/a.mjs", "src/b.mjs");
+    git(["mv", "src/a.mjs", "src/b.mjs"]);
     put(OLD.map((e, i) => finding("src/b.mjs", e.rule, `n${i}`)));
-    git("add", "-A");
+    git(["add", "-A"]);
     const r = stagedCheck(dir);
     assert.equal(r.status, 0, r.stderr);
   });
@@ -138,7 +138,7 @@ test("a rename re-baselined in the same commit passes the commit-time form", () 
 
 test("the commit-time form refuses a tree whose staged baseline is gone", () => {
   withRepo(OLD, ({ dir, git }) => {
-    git("rm", "-q", "-f", ".zanity-baseline.json");
+    git(["rm", "-q", "-f", ".zanity-baseline.json"]);
     const r = stagedCheck(dir);
     assert.equal(r.status, 1, r.stderr);
     assert.match(r.stderr, /the index carries no \.zanity-baseline\.json/);

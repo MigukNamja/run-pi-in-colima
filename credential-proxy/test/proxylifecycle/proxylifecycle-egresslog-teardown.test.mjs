@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EGRESS_NAME_PREFIX, removeEgressSidecar, startEgressSidecar } from "../../src/proxylifecycle/proxylifecycle-egresslog.mjs";
 import { fakeDocker, tempDir } from "./proxylifecycle-fixture.mjs";
+import { captureStderr } from "../stderrcapture-fixture.mjs";
 
 const NAME = `${EGRESS_NAME_PREFIX}cafe1234`;
 const NETWORK = "rpi-proxy-cafe1234";
@@ -27,13 +28,6 @@ function sidecarDocker(rmFailures = 0, killFails = false) {
 }
 
 const rmCalls = (docker) => docker.calls.filter((c) => c[0] === "rm");
-
-function captureStderr() {
-  const chunks = [];
-  const orig = process.stderr.write.bind(process.stderr);
-  process.stderr.write = (s) => (chunks.push(String(s)), true);
-  return { restore: () => (process.stderr.write = orig), text: () => chunks.join("") };
-}
 
 test("#1797 removeEgressSidecar: a forced remove that lands is one docker call and says nothing", () => {
   const docker = sidecarDocker();

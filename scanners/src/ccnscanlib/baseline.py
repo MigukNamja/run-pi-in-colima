@@ -109,7 +109,9 @@ def rebaseline_reset_note(previous, entries, total, reason):
         print(f"  (+{len(grown) - 10} more raised entries)")
 
 
-def accept_raise(baseline_path, previous, entries, total, args):
+def accept_raise(baseline_path, ratchet, args):
+    previous, entries, total = ratchet
+    assert isinstance(ratchet, tuple) and len(ratchet) == 3, f"the raise over {baseline_path} was handed the ratchet {ratchet!r}, which is not the (previous, entries, total) triple a rebaseline reads, and a shorter one refuses on no recorded total"
     assert isinstance(total, int) and not isinstance(total, bool), f"accept_raise was asked to write the ratchet at {baseline_path} to a total of {total!r}, and a total that is not a plain integer is stored as one and compared as a line count from there on"
     assert "total" not in entries, f"accept_raise hands {sorted(entries)} on to write_baseline, which merges them over the total it was given, and an entry named total overwrites the ratchet's total with one file's line count"
     if not args.reset:

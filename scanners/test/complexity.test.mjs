@@ -202,8 +202,8 @@ test("npm run complexity:rebaseline round-trips byte-stably on an unchanged tree
   const before = readFileSync(BASELINE);
   const r = runScanner(["--rebaseline"]);
   assert.equal(r.status, 0, `rebaseline failed: ${r.stderr}`);
-  const after = readFileSync(BASELINE);
   try {
+    const after = readFileSync(BASELINE);
     assert.ok(
       before.equals(after),
       "regenerating the baseline changed bytes on an unchanged tree — the scanner is nondeterministic or the tree moved; inspect the diff before re-blessing",

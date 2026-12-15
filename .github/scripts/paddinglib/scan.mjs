@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { maskJs } from "../assertionslib/mask.mjs";
+import { readHeadFile } from "../assertionslib/tables.mjs";
 import { findAssertions } from "./calls.mjs";
 import { collectBindings } from "./bindings.mjs";
 import { classifyCondition } from "./rules.mjs";
@@ -11,6 +11,7 @@ const VACUOUS_MIN = 3;
 const VACUOUS_SHARE = 0.5;
 const HUNK = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/;
 const DIFF_MAX_BUFFER = 256 * 1024 * 1024;
+const HEAD_SHA = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/;
 
 function trackHunk(out, raw, state) {
   assert(typeof raw === "string", `trackHunk reads ${typeof raw} as one line of the diff, and runPadding hands it the split of git's own output`);
@@ -62,28 +63,23 @@ function inScope(path, src, lines) {
 
 function judge(src, calls, bindings) {
   assert(Array.isArray(calls), `judge classifies ${typeof calls} assertions, which findAssertions returns for the lines the diff added`);
-  const out = [];
-  for (const call of calls) {
-    const cond = src.slice(call.from, call.to).trim();
-    const verdict = classifyCondition(cond, bindings);
-    out.push({ line: call.line, cond, verdict });
-  }
+  const out = calls.map((call) => {
+    const cond = src.substring(call.from, call.to).trim();
+    return { line: call.line, cond, verdict: classifyCondition(cond, bindings) };
+  });
   assert(out.length === calls.length, `judge produced ${out.length} verdicts for the ${calls.length} assertions it was given, and collect counts its share over exactly those`);
   return out;
 }
 
-function collect(added) {
-  assert(added instanceof Map, `collect reads ${typeof added} as the { path -> added lines } map addedLines built, and it walks that map to read each file off disk`);
+function collect(added, headSha) {
+  assert(added instanceof Map, `collect reads ${typeof added} as the { path -> added lines } map addedLines built, and it walks that map to read each file's blob at the head under review`);
+  assert(typeof headSha === "string" && headSha !== "", `collect reads the blob of every added path at ${JSON.stringify(headSha)}, and an empty half of that spec is a different git object — the index — not the commit the diff came from`);
   const findings = [];
   let total = 0;
   let vacuous = 0;
   for (const [path, lines] of added) {
-    let src;
-    try {
-      src = readFileSync(path, "utf8");
-    } catch {
-      continue;
-    }
+    if (!lines.size) continue;
+    const src = readHeadFile(headSha, path);
     const calls = inScope(path, src, lines);
     if (!calls.length) continue;
     const verdicts = judge(src, calls, collectBindings(src));
@@ -131,9 +127,11 @@ function report({ findings, vacuous, total }) {
 export function runPadding({ base, head = "HEAD" }) {
   assert(typeof base === "string" && base !== "", `runPadding diffs ${JSON.stringify(base)}..${head}, and an empty base compares the head against the working tree instead of the ref it was asked about`);
   assert(typeof head === "string" && head !== "", `runPadding diffs ${base}..${JSON.stringify(head)}, and an empty head compares against nothing at all`);
-  const diff = execFileSync("git", ["diff", "-U0", "--no-color", "-M", `${base}..${head}`], {
+  const headSha = execFileSync("git", ["rev-parse", "--verify", `${head}^{commit}`], { encoding: "utf8" }).trim();
+  assert(HEAD_SHA.test(headSha), `rev-parse verified ${head} as ${JSON.stringify(headSha)}; collect reads every added path's blob at ${headSha}:<path>, and a value that is not a sha reads a different object for each file`);
+  const diff = execFileSync("git", ["diff", "-U0", "--no-color", "-M", `${base}..${headSha}`], {
     encoding: "utf8",
     maxBuffer: DIFF_MAX_BUFFER,
   });
-  return report(collect(addedLines(diff)));
+  return report(collect(addedLines(diff), headSha));
 }

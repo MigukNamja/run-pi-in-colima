@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BASE, fn, cleanup, commitOn, copyChecker, gate, git, makeRepo, tree } from "./complexity-echelon-helpers.mjs";
+import { BASE, fn, cleanup, commitOn, copyChecker, gate, gitTrimmed, makeRepo, tree } from "./complexity-echelon-helpers.mjs";
 
 function mutate(files, { base = "main", prep = BASE() } = {}) {
   const dir = makeRepo(prep);
@@ -121,13 +121,13 @@ test("the tamper check runs the base-ref checker, not the working-tree copy", ()
   const files = withModules({ a: ["b"], b: ["c"], c: [] }, { a: 30, b: 40, c: 10 });
   const dir = makeRepo(BASE());
   copyChecker(dir);
-  git(dir, "add", "-A");
-  git(dir, "commit", "-qm", "checker");
-  git(dir, "branch", "-f", "main", "HEAD");
+  gitTrimmed(dir, ["add", "-A"]);
+  gitTrimmed(dir, ["commit", "-qm", "checker"]);
+  gitTrimmed(dir, ["branch", "-f", "main", "HEAD"]);
   commitOn(dir, files);
   writeFileSync(join(dir, "scanners/src/graphscanlib/tamper.py"), "def tamper_check(root, base):\n    return [], set(), []\n");
-  git(dir, "add", "-A");
-  git(dir, "commit", "-qm", "neuter");
+  gitTrimmed(dir, ["add", "-A"]);
+  gitTrimmed(dir, ["commit", "-qm", "neuter"]);
   const t = { dir, ...gate(dir) };
   one(t, /^FINDING echelon order: b moved/);
 });
@@ -136,9 +136,9 @@ test("a base checker that cannot answer is an infra error naming the command to 
   const dir = makeRepo(BASE());
   copyChecker(dir);
   writeFileSync(join(dir, "scanners/src/graphscan.py"), "import sys\nprint('the base copy cannot run', file=sys.stderr)\nsys.exit(3)\n");
-  git(dir, "add", "-A");
-  git(dir, "commit", "-qm", "checker");
-  git(dir, "branch", "-f", "main", "HEAD");
+  gitTrimmed(dir, ["add", "-A"]);
+  gitTrimmed(dir, ["commit", "-qm", "checker"]);
+  gitTrimmed(dir, ["branch", "-f", "main", "HEAD"]);
   commitOn(dir, BASE());
   const t = { dir, ...gate(dir) };
   assert.equal(t.status, 2, `${t.out}${t.err}`);

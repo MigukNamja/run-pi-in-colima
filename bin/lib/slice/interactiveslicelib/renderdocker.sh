@@ -37,10 +37,15 @@ if [[ -f .sandcastle/install-gh-cli.sh || -d .sandcastle/.cache/gh ]]; then
   info "removed legacy runtime-gh artifacts (install-gh-cli.sh, .cache/gh)"
 fi
 if grep -q '^\.cache/$' .sandcastle/.gitignore 2>/dev/null; then
-  local GITIGNORE_TMP
+  local GITIGNORE_TMP grc=0
   GITIGNORE_TMP="$(mktemp)"
-  grep -v '^\.cache/$' .sandcastle/.gitignore > "$GITIGNORE_TMP" || true
-  mv "$GITIGNORE_TMP" .sandcastle/.gitignore
+  grep -v '^\.cache/$' .sandcastle/.gitignore > "$GITIGNORE_TMP" || grc=$?
+  if [[ $grc -gt 1 || ( $grc -eq 1 && ! -s "$GITIGNORE_TMP" ) ]]; then
+    warn "could not rewrite .sandcastle/.gitignore without its .cache entry (rc $grc) — the stale entry stays"
+    rm -f "$GITIGNORE_TMP"
+  else
+    mv "$GITIGNORE_TMP" .sandcastle/.gitignore
+  fi
 fi
 if [[ -f .sandcastle/tui-tailscale.mts ]]; then
   rm -f .sandcastle/tui-tailscale.mts

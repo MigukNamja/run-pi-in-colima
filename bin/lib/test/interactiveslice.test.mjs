@@ -5,17 +5,20 @@ import { join, resolve } from "node:path";
 import { readAllFiles } from "../../../harness/lib/readall.mjs";
 import { ROOT, MODULE, ISL_LIB, MODEL_REF, THINKING, IMAGE, KEYS, fixtureRepo, HERDR_SRC_NAMES, runPhase, readBucket } from "../../../harness/lib/interactiveslicekit.mjs";
 
+test("#128: the render modules drive the render through the tracked sources, not through a stale template path", () => {
+  const renderherdr = readFileSync(resolve(ISL_LIB, "renderherdr.sh"), "utf8"), renderdocker = readFileSync(resolve(ISL_LIB, "renderdocker.sh"), "utf8");
+  const tuirender = readFileSync(resolve(ROOT, "bin", "lib", "slice", "tuirender.sh"), "utf8"), pipatchrender = readFileSync(resolve(ROOT, "bin", "lib", "slice", "pipatchrender.sh"), "utf8");
+  assert.ok(tuirender.includes('render_template .sandcastle/tui.mts "$SCRIPT_DIR/../tui-run/src/tui.mts.tpl"'), "the interactive render must read the runner's folder source — tui-run/src/tui.mts.tpl is the tracked production source");
+  assert.ok(renderherdr.includes("render_tui_entry"), "the herdr render module drives the render through bin/lib/slice/tuirender.sh");
+  assert.ok(!renderherdr.includes("lib/slice/tpl/tui.mts.tpl"), "the stale template path bin/lib/slice/tpl/tui.mts.tpl must be gone from the render step");
+  assert.ok(pipatchrender.includes(".sandcastle/pipatch.mjs"), "pipatchrender.sh assembles .sandcastle/pipatch.mjs from the split sources");
+  assert.ok(renderdocker.includes("render_pipatch_assembled"), "the dockerfile render module drives the payload assembly through bin/lib/slice/pipatchrender.sh");
+  assert.ok(!renderdocker.includes("tui-run/src/pipatch.mjs"), "the slice step must not render the tui-run/src/pipatch sources directly — the assembly lives in pipatchrender.sh (#665, the entry is pipatch-cli.mjs)");
+});
+
 test("#128: tui.mts renders with the derived model/thinking/image and the no-inheritance guards", () => {
   const { dir, home } = fixtureRepo();
   try {
-    const renderherdr = readFileSync(resolve(ISL_LIB, "renderherdr.sh"), "utf8"), renderdocker = readFileSync(resolve(ISL_LIB, "renderdocker.sh"), "utf8");
-    const tuirender = readFileSync(resolve(ROOT, "bin", "lib", "slice", "tuirender.sh"), "utf8"), pipatchrender = readFileSync(resolve(ROOT, "bin", "lib", "slice", "pipatchrender.sh"), "utf8");
-    assert.ok(tuirender.includes('render_template .sandcastle/tui.mts "$SCRIPT_DIR/../tui-run/src/tui.mts.tpl"'), "the interactive render must read the runner's folder source — tui-run/src/tui.mts.tpl is the tracked production source");
-    assert.ok(renderherdr.includes("render_tui_entry"), "the herdr render module drives the render through bin/lib/slice/tuirender.sh");
-    assert.ok(!renderherdr.includes("lib/slice/tpl/tui.mts.tpl"), "the stale template path bin/lib/slice/tpl/tui.mts.tpl must be gone from the render step");
-    assert.ok(pipatchrender.includes(".sandcastle/pipatch.mjs"), "pipatchrender.sh assembles .sandcastle/pipatch.mjs from the split sources");
-    assert.ok(renderdocker.includes("render_pipatch_assembled"), "the dockerfile render module drives the payload assembly through bin/lib/slice/pipatchrender.sh");
-    assert.ok(!renderdocker.includes("tui-run/src/pipatch.mjs"), "the slice step must not render the tui-run/src/pipatch sources directly — the assembly lives in pipatchrender.sh (#665, the entry is pipatch-cli.mjs)");
     const { r } = runPhase(dir, home);
     assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
     assert.equal(readFileSync(join(dir, ".sandcastle", "pipatch.mjs"), "utf8"), readFileSync(resolve(ROOT, ".sandcastle", "pipatch.mjs"), "utf8"), "the scaffold's pipatch payload is byte-identical to the tracked twin");
@@ -26,6 +29,16 @@ test("#128: tui.mts renders with the derived model/thinking/image and the no-inh
       assert.ok(tui.includes(`delete process.env.${k}`), `tui.mts must carry the ${k} no-inheritance guard (#91/#219; with #337 the forwards map supplies the container copy and the delete keeps the dist fallback from re-importing the ambient value)`);
     }
     assert.ok(launch.includes("env: { ...passthroughEnv, ...forwarded, ...(githubRw?.env ?? {}) },") && launch.includes("proxyPlan.forwarded"), "the planEnv forwards map merges over the passthrough env (#337, #327)");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#128: every herdr source is staged as the byte-exact copy of herdr/src", () => {
+  const { dir, home } = fixtureRepo();
+  try {
+    const { r } = runPhase(dir, home);
+    assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
     const staged = readAllFiles(dir, HERDR_SRC_NAMES.map((n) => join(".sandcastle", n))), sources = readAllFiles(ROOT, HERDR_SRC_NAMES.map((n) => join("herdr", "src", n)));
     for (const name of HERDR_SRC_NAMES) {
       assert.ok(

@@ -5,7 +5,7 @@ import { smokeFixture } from "./proxylifecycle-clismoke-cases.mjs";
 export async function assertAllListenersPass(fx) {
   const r = await fx.runSmoke({ ok: true, degraded: false, cert: fx.cert, probes: [fx.probe("greenpt", 8081), fx.probe("kapitsa", 8082)] });
   assert.equal(r.rc, 0, "every listener answered 2xx — the operator proceeds");
-  assert.deepEqual(r.seen[0][0], { storeDir: "/fake/store", keep: false }, "the CLI passes its flags to the smoke run");
+  assert.deepEqual(r.seen[0], { storeDir: "/fake/store", keep: false }, "the CLI passes its flags to the smoke run");
   assert.equal(
     r.out,
     [fx.certLine, `probe ${fx.url(8081)} (greenpt) → PASS (HTTP 200)`, `probe ${fx.url(8082)} (kapitsa) → PASS (HTTP 200)`].join("\n") + "\n",
@@ -16,7 +16,7 @@ export async function assertAllListenersPass(fx) {
 
 export async function assertKeepFlagReachesRun(fx) {
   const r = await fx.runSmoke({ ok: true, degraded: false, cert: fx.cert, probes: [fx.probe("greenpt", 8081)] }, ["--keep"]);
-  assert.deepEqual(r.seen[0][0], { storeDir: "/fake/store", keep: true }, "--keep reaches the smoke run");
+  assert.deepEqual(r.seen[0], { storeDir: "/fake/store", keep: true }, "--keep reaches the smoke run");
   return r;
 }
 

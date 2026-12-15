@@ -1,13 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { compareVersions, allows } from "../../../.github/scripts/semver.mjs";
 import { readLatest, judge, withNpmCache } from "../../../.github/scripts/dependency-check.mjs";
-import { SCRIPT, baseWorld, calls, cleanUp, envFor, run, sandbox, stubEnv, ticket, writes } from "./dependencycheckharness.mjs";
+import { baseWorld, calls, cleanUp, run, runUsage, sandbox, stubEnv, ticket, writes } from "./dependencycheckharness.mjs";
+
+const NOW_MS = Date.UTC(2026, 0, 15, 12, 0, 0);
 
 test("#1445: a GitHub release read decides current or stale, tag prefix and all", () => {
   const dir = sandbox();
@@ -39,19 +40,22 @@ test("#1445: an npm row is judged against its lockfile pin and reports whether t
     assert.equal(r.status, 0, r.verdict);
     assert.match(r.stdout, /stale pkg-exact — pinned 1\.0\.0, latest 1\.2\.0 \(the declared range excludes it\)/, "an exact pin leaves no room, so any move excludes the release");
     assert.match(r.stdout, /stale pkg-ranged .* \(the declared range still allows it\)/, "^1.0.0 still allows 1.4.0, so this move needs the range widened, not a bump");
-    assert.equal(allows("^1.0.0", "1.4.0"), true);
-    assert.equal(allows("^1.0.0", "2.0.0"), false);
-    assert.equal(allows("^0.12.0", "0.19.0"), false, "a caret on a 0.x range allows the patch line only — the reason npm outdated reads clean here");
-    assert.equal(allows("^0.12.0", "0.12.9"), true);
-    assert.equal(allows("1.0.0", "1.0.1"), false);
-    assert.equal(allows(">=1.0.0", "1.4.0"), true, "a floor range is not an equality");
-    assert.equal(allows(">=1.0.0", "0.9.0"), false);
-    assert.equal(allows("~1.2.0", "1.2.9"), true);
-    assert.equal(allows("~1.2.0", "1.3.0"), false);
-    assert.equal(allows("*", "1.4.0"), true, "an open range allows anything readable");
   } finally {
     cleanUp(dir);
   }
+});
+
+test("#1445: allows() reads a declared range the way npm reads it — a caret, a floor, a tilde and an open star", () => {
+  assert.equal(allows("^1.0.0", "1.4.0"), true);
+  assert.equal(allows("^1.0.0", "2.0.0"), false);
+  assert.equal(allows("^0.12.0", "0.19.0"), false, "a caret on a 0.x range allows the patch line only — the reason npm outdated reads clean here");
+  assert.equal(allows("^0.12.0", "0.12.9"), true);
+  assert.equal(allows("1.0.0", "1.0.1"), false);
+  assert.equal(allows(">=1.0.0", "1.4.0"), true, "a floor range is not an equality");
+  assert.equal(allows(">=1.0.0", "0.9.0"), false);
+  assert.equal(allows("~1.2.0", "1.2.9"), true);
+  assert.equal(allows("~1.2.0", "1.3.0"), false);
+  assert.equal(allows("*", "1.4.0"), true, "an open range allows anything readable");
 });
 
 test("#1445: a declared-uncheckable row is reported every run and exits 0 — the #1403 lesson", () => {
@@ -168,25 +172,25 @@ test("#1470: every run reads npm through a cache of its own, and no run leaves o
 test("#1445: a release inside the soak window is held, not proposed — but a current pin still reads current", () => {
   const dir = sandbox();
   try {
-    const fresh = new Date(Date.now() - 3600_000).toISOString();
+    const fresh = new Date(NOW_MS - 3600_000).toISOString();
     const world = baseWorld();
     world.reads["repos/benomahony/zanity/releases/latest"] = { body: { tag_name: "v0.7.22", published_at: fresh } };
-    const held = run(dir, world);
+    const held = run(dir, world, ["--now", String(NOW_MS)]);
     assert.equal(held.status, 0, held.verdict);
     assert.match(held.stdout, /held zanity — released .* inside the 24h soak window/);
     assert.match(held.stdout, /1 in soak/);
 
-    const gone = run(dir, world, ["--soak-hours", "0"]);
+    const gone = run(dir, world, ["--now", String(NOW_MS), "--soak-hours", "0"]);
     assert.equal(gone.status, 0, gone.verdict);
     assert.match(gone.stdout, /stale zanity/, "with no window the same release is a finding");
 
     const current = baseWorld();
     current.reads["repos/benomahony/zanity/releases/latest"] = { body: { tag_name: "v0.7.19", published_at: fresh } };
-    const r = run(dir, current, ["--soak-hours", "48"]);
+    const r = run(dir, current, ["--now", String(NOW_MS), "--soak-hours", "48"]);
     assert.match(r.stdout, /0 in soak/, "a row whose pin is current is current even inside the window — its ticket must be able to close");
     assert.doesNotMatch(r.stdout, /held zanity/);
     current.tickets = [ticket(51, "zanity", { version: "0.7.18" })];
-    assert.equal(run(dir, current, ["--soak-hours", "48"]).status, 0, "the run still exits 0");
+    assert.equal(run(dir, current, ["--now", String(NOW_MS), "--soak-hours", "48"]).status, 0, "the run still exits 0");
     assert.equal(writes(dir, "close").length, 1, "so the standing ticket closes on that read");
   } finally {
     cleanUp(dir);
@@ -270,22 +274,24 @@ test("#1445: a fork branch row is judged by the tip it reads, and a malformed ma
   try {
     const row = { name: "cezar-fork", kind: "gh-branch", repo: "OWNER/FORK", branch: "vito", pin: "a".repeat(40) };
     const moved = { ok: true, version: "b".repeat(12), sha: "b".repeat(40), at: "2020-01-01T00:00:00Z" };
-    assert.equal(judge(row, moved, Date.now(), 0).state, "stale", "a branch row is stale when the tip is not the pin");
-    assert.equal(judge(row, { ...moved, sha: "a".repeat(40), version: "a".repeat(12) }, Date.now(), 0).state, "current");
-    assert.equal(judge({ ...row, pin: "not-a-version" }, { ok: true, version: "1.0.0" }, Date.now(), 0).state, "stale");
+    assert.equal(judge(row, moved, NOW_MS, 0).state, "stale", "a branch row is stale when the tip is not the pin");
+    assert.equal(judge(row, { ...moved, sha: "a".repeat(40), version: "a".repeat(12) }, NOW_MS, 0).state, "current");
+    assert.equal(judge({ ...row, pin: "not-a-version" }, { ok: true, version: "1.0.0" }, NOW_MS, 0).state, "stale");
 
     const world = baseWorld();
     world.reads["repos/OWNER/FORK/commits/vito"] = { body: { message: "no sha here" } };
     writeFileSync(join(dir, "world.json"), JSON.stringify(world));
-    const read = readLatest({ gh: join(dir, "gh"), npm: join(dir, "npm") }, { ...row }, dir, envFor(dir));
+    const read = readLatest({ gh: join(dir, "gh"), npm: join(dir, "npm") }, { ...row }, dir, stubEnv(dir));
     assert.equal(read.ok, false, "a commit payload without a sha is unreadable, not current");
     assert.match(read.why, /no sha/);
-    assert.equal(judge(row, read, Date.now(), 0).state, "unreadable");
-    assert.match(judge({ name: "x", kind: "npm-latest", pin: "not-a-version" }, { ok: true, version: "1.0.0" }, Date.now(), 0).why, /the pin is not a version/);
+    assert.equal(judge(row, read, NOW_MS, 0).state, "unreadable");
+    assert.match(judge({ name: "x", kind: "npm-latest", pin: "not-a-version" }, { ok: true, version: "1.0.0" }, NOW_MS, 0).why, /the pin is not a version/);
 
-    for (const args of [["--nope"], ["--soak-hours", "-1"], ["--soak-hours", "soon"], ["--repo"]]) {
-      const usage = spawnSync(process.execPath, [SCRIPT, ...args], { cwd: dir, encoding: "utf8" });
+    const refusals = [[["--nope"], /unknown argument --nope/], [["--soak-hours", "-1"], /bad value for --soak-hours/], [["--soak-hours", "soon"], /bad value for --soak-hours/], [["--now", "abc"], /bad value for --now/], [["--repo"], /--repo needs a value/], [["--repo", "--dry-run"], /--repo needs a value/]];
+    for (const [args, why] of refusals) {
+      const usage = runUsage(dir, args);
       assert.equal(usage.status, 2, `${args.join(" ")} is a usage error, not a crash`);
+      assert.match(usage.stderr, why, "a refusal names the argument it refused — exit 2 alone passed #2106's --repo case on a live gh call");
     }
   } finally {
     cleanUp(dir);

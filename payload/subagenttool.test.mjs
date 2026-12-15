@@ -133,7 +133,7 @@ function single(over = {}) {
 }
 
 const textMessage = (text) => ({ role: "assistant", content: [{ type: "text", text }] });
-const toolMessage = (...names) => ({
+const toolMessage = (names) => ({
   role: "assistant",
   content: names.map((name) => ({ type: "toolCall", name, arguments: { command: "ls -la" } })),
 });
@@ -152,9 +152,10 @@ const rendered = (node) => flat(node).join("\n");
 
 test("format: token scales, usage parts, and one call line per known tool", { skip: stripSkip }, async () => {
   const { format, formatToolCall } = await modules();
-  const savedHome = process.env.HOME;
-  process.env.HOME = home;
+  let savedHome;
   try {
+    savedHome = process.env.HOME;
+    process.env.HOME = home;
     assert.equal(format.formatTokens(999), "999");
     assert.equal(format.formatTokens(1000), "1.0k");
     assert.equal(format.formatTokens(9999), "10.0k");
@@ -226,7 +227,7 @@ test("output: display items carry assistant text and tool calls only; usage aggr
   const { output } = await modules();
   const messages = [
     { role: "user", content: [{ type: "text", text: "ignored" }] },
-    toolMessage("bash"),
+    toolMessage(["bash"]),
     textMessage("answer"),
   ];
   assert.deepEqual(output.getDisplayItems(messages), [
@@ -335,7 +336,7 @@ test("renderCall: one preview per mode, the +N cap, and the scope tag", { skip: 
 
 test("renderers: single, chain and parallel results collapse and expand, and an undetailed result falls back to its text", { skip: stripSkip }, async () => {
   const { renderSingle, renderResult } = await modules();
-  const ok = single({ messages: [toolMessage("bash", "read"), textMessage("final output")] });
+  const ok = single({ messages: [toolMessage(["bash", "read"]), textMessage("final output")] });
 
   const collapsed = rendered(renderSingle.renderSingleResult(ok, false, theme));
   assert.match(collapsed, /^✓ a1 \(user\)/);
@@ -399,15 +400,7 @@ test("registration: the extension still registers exactly one subagent tool with
     tool.description,
     `Delegate tasks to specialized subagents with isolated context. Modes: single (agent + task), parallel (tasks array), chain (sequential with {previous} placeholder). Default agent scope is "user" (from ${join(home, "agents")}). To enable project-local agents in .pi/agents, set agentScope: "both" (or "project").`,
   );
-  assert.deepEqual(Object.keys(tool.parameters.properties), [
-    "agent",
-    "task",
-    "tasks",
-    "chain",
-    "agentScope",
-    "confirmProjectAgents",
-    "cwd",
-  ]);
+  assert.deepEqual(Object.keys(tool.parameters.properties), ["agent", "task", "tasks", "chain", "agentScope", "confirmProjectAgents", "cwd"]);
   assert.equal(tool.parameters.properties.tasks.items.properties.agent.description, "Name of the agent to invoke");
   assert.equal(tool.parameters.properties.chain.items.properties.task.description, "Task with optional {previous} placeholder for prior output");
   assert.equal(tool.parameters.properties.confirmProjectAgents.description, "Prompt before running project-local agents. Default: true.");

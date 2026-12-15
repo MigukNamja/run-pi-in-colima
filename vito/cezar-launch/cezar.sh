@@ -31,7 +31,7 @@ usage() {
 
 read_pid() {
   local pid
-  pid="$(cat "$PIDFILE" 2>/dev/null || true)"
+  pid="$(cat "$PIDFILE" 2>/dev/null)" || pid=""
   case "$pid" in
     ''|*[!0-9]*) return 1 ;;
   esac
@@ -84,7 +84,7 @@ spawn_cockpit() {
   nohup bash "$LAUNCH" start . ${args[@]+"${args[@]}"} </dev/null >>"$LOGFILE" 2>&1 &
   COCKPIT_PID=$!
   echo "$COCKPIT_PID" >"$PIDFILE"
-  disown "$COCKPIT_PID" 2>/dev/null || true
+  if ! disown "$COCKPIT_PID" 2>/dev/null; then echo "cezar: pid $COCKPIT_PID is not this shell's job, so it stays attached to the shell's exit" >&2; fi
   wait_ready "$COCKPIT_PID"
 }
 
@@ -144,7 +144,7 @@ cmd_stop() {
   if is_running; then
     pid="$(read_pid)"
     waited=1
-    kill -TERM "$pid" 2>/dev/null || true
+    if ! kill -TERM "$pid" 2>/dev/null; then echo "cezar: pid $pid took no TERM; it is already gone" >&2; fi
     if ! wait_gone "$pid"; then
       echo "cezar pid $pid still running after ${STOP_WAIT}s; not forcing" >&2
       return 1
@@ -153,7 +153,7 @@ cmd_stop() {
     reconcile_pidfile | sed 's/^/cezar not running; /' | grep . || echo "cezar not running"
   fi
   rm -f "$PIDFILE"
-  [ "$waited" = 0 ] || wait_containers_gone || true
+  if [ "$waited" != 0 ] && ! wait_containers_gone; then echo "cezar: a container outlived the ${STOP_WAIT}s wait" >&2; failed=1; fi
   sweep_run || failed=1
   [ "$failed" = 0 ] || return 1
   echo "cezar stopped"

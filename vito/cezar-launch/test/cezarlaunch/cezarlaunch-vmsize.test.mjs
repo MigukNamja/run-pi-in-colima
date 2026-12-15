@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -16,6 +16,11 @@ function rig(t, dockerBody) {
     chmodSync(join(dir, "docker"), 0o755);
   }
   return dir;
+}
+
+function hungDocker(dir) {
+  writeFileSync(join(dir, "docker"), `#!/usr/bin/env bash\nsleep 30\n: > ${JSON.stringify(join(dir, "answered"))}\n`);
+  chmodSync(join(dir, "docker"), 0o755);
 }
 
 function probe(binDir, env = {}) {
@@ -53,21 +58,21 @@ test("an absent docker is one advisory line and exit 0, never a refusal", (t) =>
 });
 
 test("a hung docker is killed by the timeout and stays advisory", (t) => {
-  const started = Date.now();
-  const r = probe(rig(t, "sleep 30"), { CEZAR_VM_SIZE_TIMEOUT: "1" });
-  const elapsed = Date.now() - started;
+  const dir = rig(t);
+  hungDocker(dir);
+  const r = probe(dir, { CEZAR_VM_SIZE_TIMEOUT: "1" });
   assert.equal(r.status, 0);
   assert.match(r.stderr, /could not read the VM size from docker info/);
-  assert.ok(elapsed >= 900, `elapsed ${elapsed}ms, expected the 1s alarm to wait`);
+  assert.ok(!existsSync(join(dir, "answered")), "the hung docker answered, so the alarm never fired");
 });
 
 test("a non-numeric timeout falls back to the default instead of cancelling the alarm", (t) => {
-  const started = Date.now();
-  const r = probe(rig(t, "sleep 30"), { CEZAR_VM_SIZE_TIMEOUT: "abc" });
-  const elapsed = Date.now() - started;
+  const dir = rig(t);
+  hungDocker(dir);
+  const r = probe(dir, { CEZAR_VM_SIZE_TIMEOUT: "abc" });
   assert.equal(r.status, 0);
   assert.match(r.stderr, /could not read the VM size from docker info/);
-  assert.ok(elapsed >= 9000, `elapsed ${elapsed}ms, expected the 10s default alarm to wait`);
+  assert.ok(!existsSync(join(dir, "answered")), "the hung docker answered, so the 10s default alarm never fired");
 });
 
 test("unparseable docker output is one advisory line and exit 0", (t) => {

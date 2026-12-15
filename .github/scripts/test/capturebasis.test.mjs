@@ -49,11 +49,11 @@ test("dumps written inside the container attribute to the tree through the alias
   const { root, v8 } = fixtureTree();
   const out = join(root, "coverage", "out");
   mkdirSync(out, { recursive: true });
-  const r = spawnSync(process.execPath, [join(ROOT, "harness", "lib", "v8tolcov.mjs"), "--v8", v8, "--out", out, "--root", root], {
-    encoding: "utf8",
-    cwd: ROOT,
-  });
   try {
+    const r = spawnSync(process.execPath, [join(ROOT, "harness", "lib", "v8tolcov.mjs"), "--v8", v8, "--out", out, "--root", root], {
+      encoding: "utf8",
+      cwd: ROOT,
+    });
     assert.equal(r.status, 0, `converter failed: ${r.stderr}`);
     const lcov = readFileSync(join(out, "js-lcov.info"), "utf8");
     assert.match(lcov, /SF:herdr\/src\/tiny\.mjs/, `the alias-prefixed URL must map to the tracked path, got:\n${lcov}`);
@@ -74,8 +74,8 @@ test("a near-copy one newline longer contributes no line past the tracked file",
     join(v8, "dump.json"),
     JSON.stringify({ result: [{ url: `file://${join(copyDir, "tiny.mjs")}`, functions: [{ functionName: "", ranges: [{ startOffset: 0, endOffset: tracked.length + 1, count: 1 }], isBlockCoverage: false }] }] }),
   );
-  const r = spawnSync(process.execPath, [join(ROOT, "harness", "lib", "v8tolcov.mjs"), "--v8", v8, "--out", out, "--root", root], { encoding: "utf8", cwd: ROOT });
   try {
+    const r = spawnSync(process.execPath, [join(ROOT, "harness", "lib", "v8tolcov.mjs"), "--v8", v8, "--out", out, "--root", root], { encoding: "utf8", cwd: ROOT });
     assert.equal(r.status, 0, `converter failed: ${r.stderr}`);
     const lcov = readFileSync(join(out, "js-lcov.info"), "utf8");
     assert.match(lcov, /SF:herdr\/src\/tiny\.mjs/, "the near-copy attributes to its tracked twin by basename");
@@ -89,12 +89,12 @@ test("a near-copy one newline longer contributes no line past the tracked file",
 
 test("a capture under the floor refuses at the converter and records nothing", () => {
   const { root, v8 } = fixtureTree();
-  const out = join(root, "coverage", "out");
-  const r = spawnSync(process.execPath, [join(ROOT, "harness", "lib", "v8tolcov.mjs"), "--v8", v8, "--out", out, "--root", root, "--min-files", "2"], {
-    encoding: "utf8",
-    cwd: ROOT,
-  });
   try {
+    const out = join(root, "coverage", "out");
+    const r = spawnSync(process.execPath, [join(ROOT, "harness", "lib", "v8tolcov.mjs"), "--v8", v8, "--out", out, "--root", root, "--min-files", "2"], {
+      encoding: "utf8",
+      cwd: ROOT,
+    });
     assert.equal(r.status, 3, `a degenerate capture must exit 3, got ${r.status}: ${r.stderr}`);
     assert.match(r.stderr, /degenerate capture: 1 measured file\(s\) < floor 2/);
     assert.equal(existsSync(join(out, "js-lcov.info")), false, "no lcov is written for a degenerate capture — nothing to record");

@@ -75,7 +75,7 @@ test("installer ships envcheck.sh into provisioned repos (bin/lib) for the launc
   assert.match(phase, /shipmanifest_ship "\$SCRIPT_DIR"/, "the lib must be installed next to the generated launchers (by the AFK phase, via the shipped-set module)");
 });
 
-test("AFK launcher preflight gates via the module — the store-owned checks, no hand-copied blocks (#126, #357)", () => {
+test("launcherlib.sh sources the shipped lib and calls the module's checks in order (#126, #357)", () => {
   const lib = readFileSync(resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "launcherlib.sh"), "utf8");
   assert.match(lib, /source bin\/lib\/envcheck\.sh/, "launcherlib.sh must source the shipped lib");
   let last = -1;
@@ -90,8 +90,15 @@ test("AFK launcher preflight gates via the module — the store-owned checks, no
     assert.ok(i > last, `launcherlib.sh must call the module checks in order (missing: ${re})`);
     last = i;
   }
+});
+
+test("both launchers call the shared preflight with no arguments (#357)", () => {
   assert.match(readFileSync(AFK, "utf8"), /^launcher_preflight$/m, "bin/afk.sh must call the shared preflight with no arguments (#357: the store owns the names)");
   assert.match(readFileSync(resolve(import.meta.dirname, "..", "..", "..", "bin", "tui.sh"), "utf8"), /^launcher_preflight$/m, "bin/tui.sh must call the shared preflight with no arguments (#357: the store owns the names)");
+});
+
+test("launcherlib.sh carries none of the hand-copied credential blocks (#126, #357)", () => {
+  const lib = readFileSync(resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "launcherlib.sh"), "utf8");
   for (const gone of ["env_warn_perms", "EMPTY_KEYED", "DECLARED=", "BAD_BAKED", 'env_require_key "$ENVF" "$k"', "env_require_provider_keys", "GREENPT_API_KEY", "KAPITSA_API_KEY", "TENSORX_API_KEY"]) {
     assert.ok(!lib.includes(gone), `launcherlib.sh must not carry ${gone} (#126, #357: the store's providers.json derives the names)`);
   }
@@ -102,6 +109,9 @@ test("AFK launcher preflight gates via the module — the store-owned checks, no
   assert.ok(!lib.includes('cmp -s - "$MODELS"'), "no baked-config byte-compare may remain (config is mounted, not baked)");
   assert.ok(!lib.includes("neither an env-var reference nor the keyless sentinel"), "the shape refusal must not be restated preflight-side (#126)");
   assert.ok(!lib.includes("providers.greenpt"), "no provider-name probe may remain in the shared preflight");
+});
+
+test("the shape refusal's wording lives only in the module (#126)", () => {
   assert.match(readFileSync(LIB_AGREE, "utf8"), /neither an env-var reference nor the keyless sentinel/, "the shape refusal's wording lives ONLY in the module (#126)");
 });
 

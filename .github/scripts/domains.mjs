@@ -51,18 +51,19 @@ async function execute(root, opts, result, logBase) {
   assert(Array.isArray(contract.paths), `the summary line counts ${JSON.stringify(contract.paths)} cross-domain pins, and a plan whose contract carries no list prints a count the operator reads as "none"`);
   const notRun = [];
   const runOne = async (name, entry, requires, index) => {
-    const gated = runRequiresGate(root, name, requires, opts, notRun);
+    const gated = runRequiresGate({ root, opts }, name, requires, notRun);
     if (gated) {
       assert(gated === "fail" || gated === "skip", `the baked-tree gate answers ${JSON.stringify(gated)} for ${name}, and an answer that is neither refusal is read as a domain the gate let through`);
       return gated;
     }
-    const outcome = await runVerdictOutcome(root, name, entry, await runCommand(root, name, entry, index, logBase));
+    const outcome = await runVerdictOutcome(root, name, entry, await runCommand(root, { name, entry, index }, logBase));
     assert(outcome === "pass" || outcome === "fail", `the verdict for ${name} is ${JSON.stringify(outcome)}, and the tally counts anything else as neither a pass nor a failure, so a domain that ends there leaves the run short and the exit code 0`);
     return outcome;
   };
   const tally = await runSelectedSuites(result, runOne);
   const contractOk = await runOne("contract", { command: result.contract.command, tap: true, bite: false }, [], 0);
-  process.stdout.write(`   contract group: ${contractOk === "pass" ? "PASS" : "FAIL"} — ${result.contract.paths.length} cross-domain pins\n`);
+  const contractPaths = result.contract.paths;
+  process.stdout.write(`   contract group: ${contractOk === "pass" ? "PASS" : "FAIL"} — ${contractPaths.length} cross-domain pins\n`);
   process.stdout.write(`   ${tally.passed.length} domain suites passed, ${tally.failed.length} failed, ${notRun.length} could not run\n`);
   return executionExitCode(opts, tally, contractOk, notRun);
 }
@@ -101,5 +102,8 @@ export { runCommand, domainTimeoutSecs, domainDrainSecs } from "./domainslib/run
 export { PUSH_HARNESS_TRIGGERS } from "./domainslib/manifest.mjs";
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
-  main().catch((e) => fail(e instanceof Error ? e.message : String(e)));
+  main().catch((e) => {
+    process.stderr.write(`domains: ${e instanceof Error ? e.message : String(e)}\n`);
+    process.exitCode = 1;
+  });
 }

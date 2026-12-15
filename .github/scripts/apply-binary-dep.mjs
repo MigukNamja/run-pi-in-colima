@@ -54,12 +54,12 @@ const usage = [
   "  - the row's kind is release or binary — custom, external and apt rows and the image-baked headers and venvs (tree-sitter, playwright) are not this command; their apply is a rebuild",
 ].join("\n");
 
-export function parseArgs(argv) {
-  assert(Array.isArray(argv), `parseArgs reads ${typeof argv} for its arguments, and its only caller hands it process.argv.slice(2), which is always an array`);
+export function parseBinaryDepArgs(argv) {
+  assert(Array.isArray(argv), `parseBinaryDepArgs reads ${typeof argv} for its arguments, and its only caller hands it process.argv.slice(2), which is always an array`);
   const opts = { dryRun: false, gh: "gh", curl: "curl", docker: "docker", build: REBUILD, root: REPO };
   const pos = [];
   for (let i = 0; i < argv.length; i++) {
-    assert(i < argv.length, `parseArgs read argv index ${i} of ${argv.length}, past the end of the array it was handed`);
+    assert(i < argv.length, `parseBinaryDepArgs read argv index ${i} of ${argv.length}, past the end of the array it was handed`);
     const a = argv[i];
     if (HELP.has(a)) { console.log(usage); return { usage: true }; }
     if (a === "--dry-run") { opts.dryRun = true; continue; }
@@ -86,7 +86,8 @@ function readRow(root, name) {
   return { path, text, lines, index, fields };
 }
 
-function releaseJson(opts, repo, tag) {
+function releaseJson(opts, ref) {
+  const { repo, tag } = ref;
   assert(typeof repo === "string" && repo.includes("/"), `releaseJson asks api.github.com for repos/${repo}/releases/tags/${tag}, and a repo without its owner answers 404 — read here as a release that could not be read`);
   assert(typeof tag === "string" && tag !== "", `releaseJson put the tag ${JSON.stringify(tag)} straight into that API path; an empty tag asks for .../releases/tags/ and gets a payload that is not a release`);
   const r = spawnSync(opts.gh, ["api", `repos/${repo}/releases/tags/${tag}`], { encoding: "utf8", timeout: 60000 });
@@ -97,40 +98,43 @@ function releaseJson(opts, repo, tag) {
   } catch { return { err: `the release payload for ${tag} was not JSON` }; }
 }
 
-function download(opts, dir, repo, tag, name) {
+function download(run, ref, name) {
+  const { dir } = run;
   assert(typeof dir === "string" && dir !== "", `download writes the asset into ${JSON.stringify(dir)}, the mkdtempSync directory verifyArches made; an empty directory would leave curl writing the file beside the tree`);
-  assert(typeof name === "string" && name !== "", `download curls .../tags/${tag}/${name} into that directory under its own name; an empty name would have curl write the directory itself`);
-  const url = `https://github.com/${repo}/releases/download/${tag}/${name}`;
+  assert(typeof name === "string" && name !== "", `download curls .../tags/${ref.tag}/${name} into that directory under its own name; an empty name would have curl write the directory itself`);
+  const url = `https://github.com/${ref.repo}/releases/download/${ref.tag}/${name}`;
   const dest = join(dir, name);
   const got = spawnSync(opts.curl, ["-fsSL", "-o", dest, url], { timeout: 300000 });
   if (got.status !== 0) return { err: `the download of ${url} failed (exit ${got.status})` };
   return { name, computed: createHash("sha256").update(readFileSync(dest)).digest("hex") };
 }
 
-function oneArch(opts, dir, release, repo, tag, asset, version, arch) {
-  assert(Array.isArray(release?.assets), `oneArch looks for one arch's asset among the release payload's assets, and a payload without that list makes the find below read undefined`);
+function oneArch(run, ref, payload, arch) {
+  const { opts, dir } = run;
+  assert(Array.isArray(payload?.assets), `oneArch looks for one arch's asset among the release payload's assets, and a payload without that list makes the find below read undefined`);
   assert(arch && typeof arch.platform === "string" && arch.platform !== "", `oneArch expands the asset name for ${JSON.stringify(arch)}; an entry without a platform leaves {arch} in the file name it downloads`);
-  const name = asset.split("{v}").join(version).split("{arch}").join(arch.platform);
-  const listed = release.assets.find((a) => a?.name === name);
+  const name = ref.asset.split("{v}").join(ref.version).split("{arch}").join(arch.platform);
+  const listed = payload.assets.find((a) => a?.name === name);
   if (!listed) return { err: `the release carries no asset ${name} — refusing` };
   const m = DIGEST_RE.exec(String(listed.digest ?? ""));
   if (!m) return { err: `the asset ${listed.name} carries no usable digest field (${JSON.stringify(listed.digest ?? null)}) — refusing to write a digest nobody computed` };
-  const got = download(opts, dir, repo, tag, name);
+  const got = download(run, ref, name);
   if (got.err) return got;
   if (got.computed !== m[1]) return { err: `sha256 mismatch for ${name}: downloaded ${got.computed}, the API says ${m[1]} — nothing changed` };
   emit("out", `verified ${name} — sha256 ${m[1]} (downloaded bytes = the API digest)`);
   return { digest: m[1] };
 }
 
-function verifyArches(opts, repo, tag, asset, version) {
-  assert(typeof asset === "string" && asset !== "", `verifyArches expands ${JSON.stringify(asset)} for both arches and holds each download to the API digest; an empty pattern would verify a file named by the version alone`);
-  assert(typeof version === "string" && VERSION_RE.test(version), `verifyArches computes the digests of ${JSON.stringify(version)}, which plan() writes into the ${MANIFEST} row; anything else moves that row to a version the image validator refuses`);
-  const release = releaseJson(opts, repo, tag);
+function verifyArches(opts, ref) {
+  assert(typeof ref.asset === "string" && ref.asset !== "", `verifyArches expands ${JSON.stringify(ref.asset)} for both arches and holds each download to the API digest; an empty pattern would verify a file named by the version alone`);
+  assert(typeof ref.version === "string" && VERSION_RE.test(ref.version), `verifyArches computes the digests of ${JSON.stringify(ref.version)}, which applyBinaryDep() writes into the ${MANIFEST} row; anything else moves that row to a version the image validator refuses`);
+  const release = releaseJson(opts, ref);
   if (release.err) return release;
   const dir = mkdtempSync(join(tmpdir(), "apply-binary-"));
+  const run = { opts, dir };
   try {
     const digests = {};
-    for (const arch of ARCHES) { const one = oneArch(opts, dir, release, repo, tag, asset, version, arch); if (one.err) return one; digests[arch.key] = one.digest; }
+    for (const arch of ARCHES) { const one = oneArch(run, ref, release, arch); if (one.err) return one; digests[arch.key] = one.digest; }
     return { digests };
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -144,7 +148,7 @@ const keyedMismatch = (fields, digests) => {
 };
 
 const nextLineOf = (fields, version, tag, digests) => {
-  assert(Array.isArray(fields) && typeof version === "string" && typeof tag === "string", `nextLineOf rebuilds the ${MANIFEST} row from ${typeof fields} fields, version ${JSON.stringify(version)} and tag ${JSON.stringify(tag)}, and plan() writes that line over the row it just verified`);
+  assert(Array.isArray(fields) && typeof version === "string" && typeof tag === "string", `nextLineOf rebuilds the ${MANIFEST} row from ${typeof fields} fields, version ${JSON.stringify(version)} and tag ${JSON.stringify(tag)}, and applyBinaryDep() writes that line over the row it just verified`);
   assert(DIGEST_HEX.test(digests?.x64 ?? "") && DIGEST_HEX.test(digests?.arm64 ?? ""), `nextLineOf writes digests.x64 ${digests?.x64} and digests.arm64 ${digests?.arm64} into the row; anything that is not 64 hex characters is a digest nobody computed`);
   return [...fields.slice(0, 2), version, tag, fields[4], fields[5], fields[6], digests.x64, digests.arm64, fields[9]].join("|");
 };
@@ -264,8 +268,8 @@ function preflight(opts) {
   return { row };
 }
 
-export function plan(opts) {
-  assert(typeof opts === "object", `plan applies the row and the version parseArgs produced to the manifest and the image, and every rewrite below is keyed on those two`);
+export function applyBinaryDep(opts) {
+  assert(typeof opts === "object", `applyBinaryDep applies the row and the version parseBinaryDepArgs produced to the manifest and the image, and every rewrite below is keyed on those two`);
   const pre = preflight(opts);
   if (pre.err) { emit("err", `${pre.err}`); return 1; }
   const { fields } = pre.row;
@@ -273,7 +277,7 @@ export function plan(opts) {
   const atTarget = opts.version === fields[2];
   if (atTarget) emit("out", `the ${name} row already carries ${opts.version} — verifying its keyed digests, then rebuilding`);
   const tag = (fields[3] ?? "").startsWith("v") ? `v${opts.version}` : opts.version;
-  const verified = verifyArches(opts, fields[4], tag, fields[5], opts.version);
+  const verified = verifyArches(opts, { repo: fields[4], tag, asset: fields[5], version: opts.version });
   if (verified.err) { emit("err", `${verified.err}`); return 1; }
   if (atTarget && keyedMismatch(fields, verified.digests)) { emit("err", `the row's keyed digests do not match the verified pair (row ${fields[7]}/${fields[8]}) — nothing changed`); return 1; }
   const nextLine = nextLineOf(fields, opts.version, tag, verified.digests);
@@ -285,10 +289,10 @@ export function plan(opts) {
   }
   rewrite(pre.row, nextLine, name, opts.version);
   const applied = rebuildAndProbe(opts, pre.row, opts.version, rewriteDeps(deps.row, deps.line, name));
-  assert([0, 1].includes(applied), `plan hands the shell the status of the apply — ${JSON.stringify(applied)} came back from the rebuild and the in-image probe, and the launcher reads any other value as an exit it cannot report`);
+  assert([0, 1].includes(applied), `applyBinaryDep hands the shell the status of the apply — ${JSON.stringify(applied)} came back from the rebuild and the in-image probe, and the launcher reads any other value as an exit it cannot report`);
   return applied;
 }
 
-const opts = parseArgs(process.argv.slice(2));
+const opts = parseBinaryDepArgs(process.argv.slice(2));
 if (opts === null) process.exit(2);
-if (!opts.usage) { console.log("preconditions: the host (release assets are refused in the sandbox), gh authenticated, docker for a real apply, and a release|binary row"); process.exit(plan(opts)); }
+if (!opts.usage) { console.log("preconditions: the host (release assets are refused in the sandbox), gh authenticated, docker for a real apply, and a release|binary row"); process.exit(applyBinaryDep(opts)); }

@@ -49,7 +49,8 @@ export const reapOnSignals = (children) => {
   for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) {
     process.on(sig, () => {
       killGroups(children);
-      process.exit(128 + ({ SIGHUP: 1, SIGINT: 2, SIGTERM: 15 })[sig]);
+      process.removeAllListeners(sig);
+      process.kill(process.pid, sig);
     });
   }
 };

@@ -61,8 +61,8 @@ export function shBacktickOpen(s, fr, i) {
 }
 
 export function shDqStep(s, fr, i) {
-  const top = s.stack[s.stack.length - 1];
-  assert(top.type === "dq", `the dq step ran while the top frame is ${JSON.stringify(top.type)}, not a dq frame — scanSh dispatches the step of the frame on top of the stack`);
+  assert(s.stack[s.stack.length - 1] === fr, `the dq step ran for frame ${JSON.stringify(fr.type)}, which is no longer the top of the stack — scanSh dispatches the top frame's step with the frame it read`);
+  assert(fr.type === "dq", `the dq step ran while the dispatched frame is ${JSON.stringify(fr.type)}, not a dq frame — scanSh dispatches the step of the frame on top of the stack`);
   assert(Number.isInteger(i) && i >= 0 && i < s.n, `the dq step read at offset ${i} of the ${s.n}-unit text — the context walk steps it inside the text`);
   const c = s.text[i];
   if (c === "\\") return shDqBackslash(s, i);
@@ -101,8 +101,8 @@ function shDqDollar(s, i) {
 }
 
 export function shAnsiStep(s, fr, i) {
-  const top = s.stack[s.stack.length - 1];
-  assert(top.type === "ansi", `the ansi step ran while the top frame is ${JSON.stringify(top.type)}, not an ansi frame — scanSh dispatches the step of the frame on top of the stack`);
+  assert(s.stack[s.stack.length - 1] === fr, `the ansi step ran for frame ${JSON.stringify(fr.type)}, which is no longer the top of the stack — scanSh dispatches the top frame's step with the frame it read`);
+  assert(fr.type === "ansi", `the ansi step ran while the dispatched frame is ${JSON.stringify(fr.type)}, not an ansi frame — scanSh dispatches the step of the frame on top of the stack`);
   assert(Number.isInteger(i) && i >= 0 && i < s.n, `the ansi step read at offset ${i} of the ${s.n}-unit text — the context walk steps it inside the text`);
   const c = s.text[i];
   if (c === "\\") return shDqBackslash(s, i);

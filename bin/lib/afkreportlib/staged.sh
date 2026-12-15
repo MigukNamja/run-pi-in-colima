@@ -21,7 +21,7 @@ afkreport_emit_staged() {
     afkreport_banner "◆ ISSUE #$n staged — $k $word, not yet merged" "$log" "on $branch, not yet merged into $hostbranch · tracker state: $state · $clist"
   done <<<"$AFKREPORT_NUMS"
   if [[ -n "$AFKREPORT_NUMS" ]]; then
-    items_n="$(printf '%s' "$AFKREPORT_NUMS" | grep -c . || true)"
+    items_n="$(printf '%s\n' "$AFKREPORT_NUMS" | awk 'NF { n++ } END { print n+0 }')"
     iword="$(afkreport_plural "$items_n" issue issues)"
     cword="$(afkreport_plural "$count" commit commits)"
     afkreport_banner "■ RUN END — sync refused: $items_n $iword staged ($count $cword)" "$log" "on $branch; nothing reached $hostbranch yet; recovery guide above"

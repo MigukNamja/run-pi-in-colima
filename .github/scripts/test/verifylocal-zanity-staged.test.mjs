@@ -21,17 +21,19 @@ function entry(path, rule, id) {
   return { path, line: 1, column: 1, severity: "warning", rule, message: `m ${id}`, id };
 }
 
-const baseline = (...findings) => JSON.stringify({ schema_version: 1, findings });
+const baseline = (findings) => JSON.stringify({ schema_version: 1, findings });
 
 function provision(dir, g, findings) {
   mkdirSync(join(dir, "vito", "cezar", "lib"), { recursive: true });
   writeFileSync(join(dir, "vito", "cezar", "lib", "tools.list"), PIN_ROW);
   cpSync(join(ROOT, ".github", "scripts", "zanity-ratchet.mjs"), join(dir, ".github", "scripts", "zanity-ratchet.mjs"));
+  cpSync(join(ROOT, ".github", "scripts", "zanitysem.mjs"), join(dir, ".github", "scripts", "zanitysem.mjs"));
+  cpSync(join(ROOT, ".github", "scripts", "zanitymodel.mjs"), join(dir, ".github", "scripts", "zanitymodel.mjs"));
   cpSync(join(ROOT, ".github", "scripts", "gateverdict.mjs"), join(dir, ".github", "scripts", "gateverdict.mjs"));
-  writeFileSync(join(dir, ".zanity-baseline.json"), baseline(...findings));
+  writeFileSync(join(dir, ".zanity-baseline.json"), baseline(findings));
   writeFileSync(join(dir, "probe.mjs"), "export const ok = 1;\n");
-  g("add", "-A");
-  g("commit", "-q", "-m", "provision");
+  g(["add", "-A"]);
+  g(["commit", "-q", "-m", "provision"]);
 }
 
 const WARN_ON_BAD = `grep -q BAD ./probe.mjs 2>/dev/null || exit 0
@@ -67,7 +69,7 @@ test("the staged run judges the index, so a finding an unstaged edit would erase
   withTempRepo((dir, g) => {
     provision(dir, g, [entry("probe.mjs", "wide-scope", "1")]);
     writeFileSync(join(dir, "probe.mjs"), "export const BAD = 1;\n");
-    g("add", "-A");
+    g(["add", "-A"]);
     writeFileSync(join(dir, "probe.mjs"), "export const ok = 2;\n");
     const bin = fakeZanity(WARN_ON_BAD);
     try {
@@ -91,7 +93,7 @@ test("a clean index passes the staged run, so the commit-time gate refuses no ho
       const staged = stagedRun(dir, bin, ["--staged"]);
       assert.equal(staged.status, 0, staged.out);
       assert.match(staged.stdout, /PASS zanity/);
-      const head = g("rev-parse", "HEAD").trim().slice(0, 8);
+      const head = g(["rev-parse", "HEAD"]).trim().slice(0, 8);
       assert.match(staged.out, new RegExp(`against ${head}`), "the ratchet judges HEAD against the index, not the merge-base with main");
     } finally {
       rmSync(bin, { recursive: true, force: true });
@@ -118,9 +120,9 @@ test("a baseline grown in the same commit is refused even when the worktree copy
   withTempRepo((dir, g) => {
     const held = entry("probe.mjs", "wide-scope", "1");
     provision(dir, g, [held]);
-    writeFileSync(join(dir, ".zanity-baseline.json"), baseline(held, entry("probe.mjs", "vague-error", "2")));
-    g("add", "-A");
-    writeFileSync(join(dir, ".zanity-baseline.json"), baseline(held));
+    writeFileSync(join(dir, ".zanity-baseline.json"), baseline([held, entry("probe.mjs", "vague-error", "2")]));
+    g(["add", "-A"]);
+    writeFileSync(join(dir, ".zanity-baseline.json"), baseline([held]));
     const bin = fakeZanity(WARN_ON_BAD);
     try {
       assert.equal(stagedRun(dir, bin).status, 0, "the worktree baseline never grew, so the whole-tree run passes");
@@ -137,7 +139,7 @@ test("a baseline grown in the same commit is refused even when the worktree copy
 test("a tree whose staged baseline is gone is refused, never passed", () => {
   withTempRepo((dir, g) => {
     provision(dir, g, [entry("probe.mjs", "wide-scope", "1")]);
-    g("rm", "-q", "-f", ".zanity-baseline.json");
+    g(["rm", "-q", "-f", ".zanity-baseline.json"]);
     const bin = fakeZanity(WARN_ON_BAD);
     try {
       const staged = stagedRun(dir, bin, ["--staged"]);
@@ -150,11 +152,11 @@ test("a tree whose staged baseline is gone is refused, never passed", () => {
 });
 
 function zanityHookRepo(dir) {
-  const git = (...args) => spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+  const git = (words) => spawnSync("git", words, { cwd: dir, encoding: "utf8" });
   const stub = join(dir, ".stub");
-  git("init", "-q", "-b", "main");
-  git("config", "user.email", "t@t");
-  git("config", "user.name", "t");
+  git(["init", "-q", "-b", "main"]);
+  git(["config", "user.email", "t@t"]);
+  git(["config", "user.name", "t"]);
   mkdirSync(join(dir, "comment-gate", "src"), { recursive: true });
   mkdirSync(stub, { recursive: true });
   carryCommitZanityGate(dir, stub);
@@ -165,8 +167,8 @@ function zanityHookRepo(dir) {
   writeFileSync(join(dir, "comment-gate", "src", "nocomments.mjs"), "process.exit(0);\n");
   writeFileSync(join(stub, "gitleaks"), "#!/bin/sh\nexit 0\n");
   chmodSync(join(stub, "gitleaks"), 0o755);
-  git("add", "-A");
-  git("commit", "-q", "-m", "base");
+  git(["add", "-A"]);
+  git(["commit", "-q", "-m", "base"]);
   return stub;
 }
 
@@ -209,4 +211,72 @@ test("the hook's wiring is named where a reader looks, and no gate is left to sk
   const hook = readFileSync(join(ROOT, ".githooks", "pre-commit"), "utf8");
   assert.match(hook, /--only zanity --staged --strict/, "the hook must run the staged form under --strict, so a missing tool blocks");
   assert.match(hook, /the baseline may only shrink/, "the refusal must name the ratchet, or the fix looks like growing the baseline");
+});
+
+const SEMANTIC_DEAD = `case "$*" in
+  *--semantic*) echo "could not embed 1 text: ConnectionFailed" >&2; exit 74 ;;
+esac
+exit 0`;
+
+const SEMANTIC_CLEAN = `case "$*" in
+  *--semantic*) exit 0 ;;
+esac
+exit 0`;
+
+const SEMANTIC_ON = '[semantic]\nurl = "http://127.0.0.1:8080"\nmodel = "google/embeddinggemma-2"\n';
+
+test("the staged run asks the semantic layer over the staged files, and the whole tree stays out of it", () => {
+  withTempRepo((dir, g) => {
+    provision(dir, g, [entry("probe.mjs", "wide-scope", "1")]);
+    writeFileSync(join(dir, "zanity.toml"), SEMANTIC_ON);
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "semantic on"]);
+    writeFileSync(join(dir, "extra.mjs"), "export const extra = 1;\n");
+    g(["add", "-A"]);
+    const bin = fakeZanity(SEMANTIC_CLEAN);
+    try {
+      const staged = stagedRun(dir, bin, ["--staged"]);
+      assert.equal(staged.status, 0, `the semantic layer reports and never refuses: ${staged.out}`);
+      assert.match(staged.out, /zanity-sem: ran --production --semantic over the 1 staged file\(s\)/, `the pass must name what it embedded: ${staged.out}`);
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+    }
+  });
+});
+
+test("a semantic layer whose server does not answer still lets the commit through, and says why", () => {
+  withTempRepo((dir, g) => {
+    provision(dir, g, [entry("probe.mjs", "wide-scope", "1")]);
+    writeFileSync(join(dir, "zanity.toml"), SEMANTIC_ON);
+    g(["add", "-A"]);
+    g(["commit", "-q", "-m", "semantic on"]);
+    writeFileSync(join(dir, "extra.mjs"), "export const extra = 1;\n");
+    g(["add", "-A"]);
+    const bin = fakeZanity(SEMANTIC_DEAD);
+    try {
+      const staged = stagedRun(dir, bin, ["--staged"]);
+      assert.equal(staged.status, 0, `a model layer never refuses a commit: ${staged.out}`);
+      assert.match(staged.out, /zanity-sem: SKIP — the semantic server did not answer/);
+      assert.match(staged.out, /PASS zanity/);
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+    }
+  });
+});
+
+test("a tree with no [semantic] url skips the pass, so the deterministic step still runs with no model", () => {
+  withTempRepo((dir, g) => {
+    provision(dir, g, [entry("probe.mjs", "wide-scope", "1")]);
+    writeFileSync(join(dir, "extra.mjs"), "export const extra = 1;\n");
+    g(["add", "-A"]);
+    const bin = fakeZanity(SEMANTIC_CLEAN);
+    try {
+      const staged = stagedRun(dir, bin, ["--staged"]);
+      assert.equal(staged.status, 0, staged.out);
+      assert.match(staged.out, /zanity-sem: SKIP — no \[semantic\] url in zanity\.toml/, `the pass must say the layer never probed: ${staged.out}`);
+      assert.match(staged.out, /PASS zanity/);
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+    }
+  });
 });

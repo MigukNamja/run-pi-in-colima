@@ -57,7 +57,8 @@ export function ladderCliReport(S, src, state) {
   try {
     assert(["working", "idle"].includes(state), `ladderCliReport reports the session as ${JSON.stringify(state)}, and the pane CLI admits only these two state words`);
     S.run(ladderReportArgs(S, src, state));
-  } catch {
+  } catch (e) {
+    S.log(`report FAILED (best-effort) for ${src}: ${e?.message ?? e}`);
   }
 }
 

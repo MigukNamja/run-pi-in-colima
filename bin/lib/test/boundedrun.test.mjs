@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync, rmSync, readdirSync, readFileSync, mkdirSyn
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
-import { BASH, linkBoringTools } from "./gitleakspin-helpers.mjs";
+import { BASH, linkBoringTools, logAll, sleepSpy } from "./gitleakspin-helpers.mjs";
 import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
@@ -15,12 +15,16 @@ const PROBE = resolve(ROOT, "bin", "lib", "afkdoctorlib", "probe.sh");
 const run = (script) => {
   const dir = mkdtempSync(resolve(tmpdir(), "boundedrun-"));
   const tools = join(dir, "tools");
+  const sleepLog = join(dir, "sleep.log");
   mkdirSync(tools, { recursive: true });
   linkBoringTools(tools);
+  sleepSpy(tools, sleepLog);
   try {
     const file = join(dir, "probe.sh");
     writeFileSync(file, script);
-    return spawnSync(BASH, [file], { cwd: dir, encoding: "utf8", timeout: spawnBackstopMs(), env: { PATH: tools } });
+    const r = spawnSync(BASH, [file], { cwd: dir, encoding: "utf8", timeout: spawnBackstopMs(), env: { PATH: tools } });
+    r.naps = logAll(sleepLog);
+    return r;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -44,13 +48,10 @@ test("bounded_run discards the child's stderr and passes a failing exit code thr
 });
 
 test("bounded_run kills a hung child at the timeout instead of waiting it out", () => {
-  const t0 = Date.now();
   const r = harness(`bounded_run "$PWD/out" 1 sleep 30\necho "rc=$?"`);
-  const wall = Date.now() - t0;
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /rc=143/, "a killed child reports its signal exit code");
-  assert.ok(wall >= 900, `the watchdog must wait out the timeout (wall ${wall}ms)`);
-  assert.ok(wall < 15000, `the hung child must die at the timeout, not run on (wall ${wall}ms)`);
+  assert.ok(r.naps.includes("1"), "the watchdog naps the configured 1s bound before the kill — a missing or zero window would kill the child before its bound");
 });
 
 test("the bound holds with no timeout(1) on the PATH: the scrubbed tool dir carries none", () => {

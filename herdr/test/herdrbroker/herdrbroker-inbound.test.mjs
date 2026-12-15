@@ -18,10 +18,7 @@ function flood(port, totalBytes, { chunkSize = 16 * 1024, timeoutMs = 3000 } = {
       if (done) return;
       done = true;
       clearTimeout(timer);
-      try {
-        sock.destroy();
-      } catch {
-      }
+      sock.destroy();
       res({ lines, closedByServer });
     };
     const timer = setTimeout(() => finish(false), timeoutMs);

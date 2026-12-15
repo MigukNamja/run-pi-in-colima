@@ -85,7 +85,15 @@ def shown_records(records, over, violations, args):
     return shown
 
 
-def file_report(records, over, violations, baselined, args):
+def over_ceiling(records):
+    assert isinstance(records, (list, tuple)), f"the census of {records!r} was asked which of its files are over the ceiling, and a {type(records).__name__} holds no records to judge"
+    over = [record for record in records if record["lines"] > record["ceiling"]]
+    assert all(record["lines"] > record["ceiling"] for record in over), f"the census reported {len(over) - len([record for record in over if record['lines'] > record['ceiling']])} file(s) over the ceiling that are not, so the report prints a file the gate allows"
+    return over
+
+
+def file_report(records, violations, baselined, args):
+    over = over_ceiling(records)
     assert len(violations) <= len(records), f"the report would print {len(violations)} violations out of the {len(records)} files it judged; every violation is one of those records, so a larger count means the lists came from different scans"
     assert baselined <= len(records), f"the report would say {baselined} of its {len(records)} judged files are baselined; more recorded entries than judged files means the baseline holds paths this scan never read"
     if args.json:
@@ -108,7 +116,7 @@ def file_rebaseline(baseline_path, records, args):
     scanned = {record["path"] for record in records}
     assert scanned >= set(entries), f"the ratchet rewritten at {baseline_path} records {len(set(entries) - scanned)} paths this scan never judged; the next run reads each of them as stale and refuses"
     if previous is None or total > previous["total"]:
-        accept_raise(baseline_path, previous, entries, total, args)
+        accept_raise(baseline_path, (previous, entries, total), args)
     write_baseline(baseline_path, total, entries)
     assert total == sum(entries.values()), f"the ratchet written at {baseline_path} totals {total} lines over {len(entries)} entries whose lengths add to {sum(entries.values())}; the shrink-only ratchet judges every later growth against that total"
     dropped = dropped_entries(previous, entries)
@@ -128,9 +136,8 @@ def file_pass(root, args):
     if args.rebaseline:
         return file_rebaseline(baseline_path, records, args)
     previous = file_baseline(baseline_path, records)
-    over = [record for record in records if record["lines"] > record["ceiling"]]
     violations = file_violations(records)
-    file_report(records, over, violations, len(previous["entries"]), args)
+    file_report(records, violations, len(previous["entries"]), args)
     if args.fail and violations:
         return 1
     return 0

@@ -25,8 +25,8 @@ test("defaultRun is the real spawn seam: the result shape holds whether or not a
   );
 });
 
-test("the schedule settles on the sample interval once the container is capped", () => {
-  withLog((logPath) => {
+test("the schedule settles on the sample interval once the container is capped", async () => {
+  await withLog(async (logPath) => {
     const delays = [];
     const docker = fakeDocker({ ids: [] });
     let discovery = 0;
@@ -46,6 +46,7 @@ test("the schedule settles on the sample interval once the container is capped",
       },
       clearTimeoutFn: () => {},
     });
+    await new Promise((done) => setImmediate(done));
     assert.deepEqual(delays.slice(0, 3), [0, CAP_RETRY_MS, SAMPLE_INTERVAL_MS]);
     guard.stop();
   });

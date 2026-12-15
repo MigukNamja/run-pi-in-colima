@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { fail } from "./diffcovdiff.mjs";
+import { fail, Refusal } from "./diffcovdiff.mjs";
 import { candidateAndUncovered, foreignBasisInTree, judgeDiff, readLcovBasis } from "./diffcovjudge.mjs";
 import { emptyDiffVerdict, passVerdict, scopeCheckVerdict } from "./diffcovpass.mjs";
 import { invalidTrailerVerdict, invalidTrailers, movedFromTrailers } from "./diffcovtrailers.mjs";
 import { hintText, movedExemption, movedHint } from "./diffcovmovedscope.mjs";
-import { humanOnlySetting } from "./afkq/afkq-settings.mjs";
+import { afkKnobs } from "./afkq/afkq-settings.mjs";
 import { foreignBasisVerdict, noCaptureVerdict, uncoveredVerdict, unmeasuredVerdict, untraceableVerdict } from "./diffcovrefuse.mjs";
 
 export { isCandidateLine, classifyPath } from "./diffcovscope.mjs";
@@ -135,7 +135,7 @@ function writeVerdictFile(jsonPath, verdict) {
 function cliVerdict({ root, base, head, lcovArg, scopeOnly, strand }) {
   assert(typeof root === "string" && root.length > 0, `cliVerdict ran the gate over ${JSON.stringify(root)}, and runCli hands it the --root it resolved`);
   assert(scopeOnly || (typeof lcovArg === "string" && lcovArg.length > 0), `cliVerdict was asked to score the diff without a capture at ${JSON.stringify(lcovArg)}, and runCli refuses the command line before it gets here unless --scope-check says the capture is not needed`);
-  const waiveShell = !humanOnlySetting(process.env.AFK_HUMAN_ONLY).on;
+  const waiveShell = !afkKnobs().humanOnly.on;
   if (scopeOnly) return scopeCheck({ root, base, head, waiveShell });
   return scoreDiffCoverage({ root, base, head, waiveShell, strand, lcovPath: isAbsolute(lcovArg) ? lcovArg : resolve(root, lcovArg) });
 }
@@ -161,15 +161,20 @@ export function runCli(argv) {
   const { root: rootArg, base, head, lcov: lcovArg, json: jsonPath, scopeCheck: scopeOnly, strand } = cliFlags(argv);
   if (!rootArg || !base || (!scopeOnly && !lcovArg)) {
     console.error(usage());
-    process.exit(2);
+    return 2;
   }
   const verdict = cliVerdict({ root: resolve(rootArg), base, head, lcovArg, scopeOnly, strand });
   assert(typeof verdict === "object" && verdict !== null, `runCli printed and exited on ${JSON.stringify(verdict)}, and both the --json file and the boundary line are built from the verdict cliVerdict answered`);
   if (jsonPath) writeVerdictFile(jsonPath, verdict);
   console.log(JSON.stringify(verdict, null, 2));
-  process.exit(reportVerdict(verdict, scopeOnly));
+  return reportVerdict(verdict, scopeOnly);
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  runCli(process.argv.slice(2));
+  try {
+    process.exit(runCli(process.argv.slice(2)));
+  } catch (e) {
+    if (!(e instanceof Refusal)) throw e;
+    process.exit(e.code);
+  }
 }

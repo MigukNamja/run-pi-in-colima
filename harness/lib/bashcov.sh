@@ -39,8 +39,9 @@ cat >"$TRACERC" <<TRACERC_EOF
 # bashcov tracerc — sourced via BASH_ENV by every non-interactive bash.
 # bash < 4.2 has no BASH_XTRACEFD: tracing would pollute stderr and break the
 # suite's stderr assertions — stay silent (an untraced run) instead.
+# BASH_ENV sources this file, so the return below is the whole guard.
 case "\${BASH_VERSINFO[0]:-0}.\${BASH_VERSINFO[1]:-0}" in
-  [01].*|2.*|3.*|4.[01]) return 0 2>/dev/null || exit 0 ;;
+  [01].*|2.*|3.*|4.[01]) return 0 ;;
 esac
 # NOTE: the unsubscripted ${BASH_SOURCE} (element 0) is the form that expands
 # correctly in PS4 — the ${BASH_SOURCE[0]} subscript form double-emits the

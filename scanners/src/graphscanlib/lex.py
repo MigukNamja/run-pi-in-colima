@@ -10,11 +10,24 @@ SOURCE_RE = re.compile(r"^\s*source\s+(\S+)")
 GIT_HASH_RE = re.compile(r"^[0-9a-f]{7,40}$")
 
 
+class GraphFault(Exception):
+    """A refusal the scanner printed and the entry point turns into an exit code.
+
+    Every handler in this package is narrow, so a raise here travels to the
+    entry the same way sys.exit used to.
+    """
+
+    def __init__(self, code):
+        assert isinstance(code, int) and code > 0, f"the refusal carries the exit code {code!r}, and a code that is not a positive integer is the crash a refusal exists to avoid"
+        self.code = code
+        assert self.code == code, f"the refusal built for {code!r} carries {self.code!r}, and the entry point reads that code off the instance it catches"
+
+
 def die(message):
     assert isinstance(message, str), f"die writes one fault line for the operator and was handed {message!r} of type {type(message).__name__} — a fault line that is not text raises inside the print instead of naming what stopped the run"
     assert message.strip() != "", f"die was handed the blank fault line {message!r}, and a run that stops on 'ERROR:' with nothing after it names no fault and no run"
     print(f"ERROR: {message}", file=sys.stderr)
-    sys.exit(1)
+    raise GraphFault(1)
 
 
 def quote_step(in_single, in_double, ch):

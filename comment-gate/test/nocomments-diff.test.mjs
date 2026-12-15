@@ -15,23 +15,23 @@ import { revContents, stagedContents } from "../src/nocomments/git-diff.mjs";
 
 function conflictRepo() {
   const dir = mkdtempSync(join(tmpdir(), "nocomments-diff-"));
-  const g = (...args) => {
+  const g = (args) => {
     const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
     assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
     return r.stdout;
   };
   spawnSync("git", ["init", "-q", "-b", "main", dir]);
-  g("config", "user.email", "test@example.com");
-  g("config", "user.name", "Test");
+  g(["config", "user.email", "test@example.com"]);
+  g(["config", "user.name", "Test"]);
   writeFileSync(join(dir, "c.txt"), "base\n");
-  g("add", "-A");
-  g("commit", "-q", "-m", "base");
-  g("checkout", "-q", "-b", "side");
+  g(["add", "-A"]);
+  g(["commit", "-q", "-m", "base"]);
+  g(["checkout", "-q", "-b", "side"]);
   writeFileSync(join(dir, "c.txt"), "side\n");
-  g("commit", "-qam", "side");
-  g("checkout", "-q", "main");
+  g(["commit", "-qam", "side"]);
+  g(["checkout", "-q", "main"]);
   writeFileSync(join(dir, "c.txt"), "main\n");
-  g("commit", "-qam", "main");
+  g(["commit", "-qam", "main"]);
   spawnSync("git", ["merge", "side"], { cwd: dir, encoding: "utf8" });
   assert.match(readFileSync(join(dir, "c.txt"), "utf8"), /^<{7}/, "the fixture must be a live conflict");
   return { dir, g };
@@ -40,7 +40,7 @@ function conflictRepo() {
 test("stagedContents falls back to the worktree for a path the batch cannot resolve (unmerged)", () => {
   const { dir, g } = conflictRepo();
   try {
-    assert.match(g("status", "--porcelain"), /^UU/, "the fixture carries an unmerged entry");
+    assert.match(g(["status", "--porcelain"]), /^UU/, "the fixture carries an unmerged entry");
     const contents = stagedContents(dir, ["c.txt"]);
     assert.equal(contents.get("c.txt"), readFileSync(join(dir, "c.txt"), "utf8"), "the conflicted worktree bytes, not null");
   } finally {

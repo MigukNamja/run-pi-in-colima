@@ -3,7 +3,10 @@ set -uo pipefail
 
 ROOT="${1:-$(cd "$(dirname "$0")/../.." && pwd)}"
 sh="$ROOT/bin/lib/slice/shipmanifest.sh"
-[ -f "$sh" ] || exit 0
+if [ ! -f "$sh" ]; then
+  echo "healthpairs: $sh is missing — the rendered-mirror pairs come from the ship manifest, and without it every shipped module is scored twice as if it were authored. Repair: bin/init-repo.sh." >&2
+  exit 1
+fi
 . "$sh"
 seen=""
 for name in $(shipmanifest_service_entries); do

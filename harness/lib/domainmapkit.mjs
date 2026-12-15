@@ -118,9 +118,9 @@ export function tempRepo({ manifestText = JSON.stringify(fixtureMap(), null, 2) 
   } };
 }
 
-export function plan(dir, args = []) {
-  assert(dir?.length > 0, `plan ran the planner inside ${JSON.stringify(dir)}, and it passes that directory as the tree to plan — an empty value plans the harness working directory, a tree whose domains are not the fixture's`);
-  assert(Array.isArray(args), `plan passed ${JSON.stringify(args)} through to the planner's command line, and each element becomes one argument there — anything else reaches the planner as its own text and the run reports an argument error rather than the plan under test`);
+export function runPlanner(dir, args = []) {
+  assert(dir?.length > 0, `runPlanner ran the planner inside ${JSON.stringify(dir)}, and it passes that directory as the tree to plan — an empty value plans the harness working directory, a tree whose domains are not the fixture's`);
+  assert(Array.isArray(args), `runPlanner passed ${JSON.stringify(args)} through to the planner's command line, and each element becomes one argument there — anything else reaches the planner as its own text and the run reports an argument error rather than the plan under test`);
   const r = spawnSync(process.execPath, [RUNNER, "plan", "--root", dir, "--base", "HEAD~1", "--json", ...args], { cwd: dir, encoding: "utf8" });
   return { status: r.status, stdout: r.stdout, stderr: r.stderr, json: r.status === 0 ? JSON.parse(r.stdout) : null };
 }

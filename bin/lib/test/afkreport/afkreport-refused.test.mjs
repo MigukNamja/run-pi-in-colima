@@ -15,7 +15,7 @@ test("#261: a refused sync with staged commits never says 'nothing to sync' — 
       'afkreport_emit "$AFKREPORT_BASE" "$AFKREPORT_HOSTBRANCH" out.log',
     ].join("\n"), { stub: NO_GH });
     assert.equal(r.status, 0, r.stderr);
-    const sha7 = git("rev-parse", "--short", "afk/staging");
+    const sha7 = git(["rev-parse", "--short", "afk/staging"]);
     const out = readFileSync(join(dir, "out.log"), "utf8");
     assert.match(out, /◆ ISSUE #261 staged — 1 commit, not yet merged\n    on afk\/staging, not yet merged into main · tracker state: tracker unavailable · /);
     assert.match(out, new RegExp(`${sha7.replace(/\+/g, "\\$&")} "#261: staged, never landed"`));

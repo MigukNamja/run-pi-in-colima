@@ -18,9 +18,9 @@ test("an unobserved owed-commit count is never not-needed", () => {
 
 test("a failed rev-list is unobserved, not committed nothing", async () => {
   const root = mkdtempSync(join(tmpdir(), "unobs-"));
-  const g = (...a) => execFileSync("git", ["-C", root, ...a], { stdio: "pipe" });
-  g("init", "-q", "-b", "main");
-  g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x");
+  const g = (argv) => execFileSync("git", ["-C", root, ...argv], { stdio: "pipe" });
+  g(["init", "-q", "-b", "main"]);
+  g(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"]);
   const missing = "1".repeat(40);
   mkdirSync(join(root, ".git/refs/heads/afk"), { recursive: true });
   writeFileSync(join(root, ".git/refs/heads/afk/staging"), `${missing}\n`);

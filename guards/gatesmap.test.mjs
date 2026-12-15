@@ -97,6 +97,39 @@ function floorTokens(cells) {
   return head.replaceAll("*", "").split("+").map((t) => t.trim()).filter(Boolean);
 }
 
+function assertLauncherRow(cells, ids, live) {
+  const name = cells[0].replaceAll("`", "");
+  assert.ok(
+    ids.includes(name),
+    `docs/architecture/gates.md's "${name}" row claims the launcher floor but LANDING_GATES registers only [${ids.join(", ")}] — a row advertising a landing gate the dispatch never runs`,
+  );
+  assert.ok(
+    cells[3].includes("afk-run/src/afksync.mjs"),
+    `the "${name}" row's wiring cell must name afk-run/src/afksync.mjs — the registry is the wiring the dispatch reads`,
+  );
+  for (const m of cells.join("|").matchAll(/--only ([a-z]+)/g))
+    assert.ok(live.includes(m[1]), `the "${name}" row routes through verify-local step "${m[1]}", which .github/scripts/verify-local.sh does not run`);
+  const gate = LANDING_GATES.find((g) => g.id === name);
+  assert.ok(gate, `the "${name}" row claims the launcher floor but no registry entry matches its id`);
+  const routed = mergeBlockedLabel(gate.refusalKind);
+  if (routed === "ready-for-agent") {
+    assert.ok(
+      cells[5].includes("ready-for-agent"),
+      `the "${name}" landing gate's refusal must label the merge-blocked bug ready-for-agent — a landing refusal is the next session's repair`,
+    );
+  } else {
+    assert.equal(
+      routed,
+      "ready-for-human",
+      `the "${name}" landing gate's refusal kind ${gate.refusalKind} routes somewhere #570's routing table does not name`,
+    );
+    assert.ok(
+      cells[5].includes("ready-for-human"),
+      `the "${name}" landing gate refuses as ${gate.refusalKind} → ready-for-human (#570) — the repair is the human's, and its refusal cell must say so`,
+    );
+  }
+}
+
 test("every registered landing gate has exactly one launcher-floor row, and every launcher-floor row is a registered gate", () => {
   const ids = LANDING_GATES.map((gate) => gate.id);
   assert.ok(ids.length >= 2, `expected the landing registry to carry the gates that already ship, found: ${ids.join(", ")}`);
@@ -110,42 +143,7 @@ test("every registered landing gate has exactly one launcher-floor row, and ever
     );
   }
   const live = steps();
-  for (const cells of launcherRows) {
-    const name = cells[0].replaceAll("`", "");
-    assert.ok(
-      ids.includes(name),
-      `docs/architecture/gates.md's "${name}" row claims the launcher floor but LANDING_GATES registers only [${ids.join(", ")}] — a row advertising a landing gate the dispatch never runs`,
-    );
-    assert.ok(
-      cells[3].includes("afk-run/src/afksync.mjs"),
-      `the "${name}" row's wiring cell must name afk-run/src/afksync.mjs — the registry is the wiring the dispatch reads`,
-    );
-    for (const m of cells.join("|").matchAll(/--only ([a-z]+)/g)) {
-      assert.ok(
-        live.includes(m[1]),
-        `the "${name}" row routes through verify-local step "${m[1]}", which .github/scripts/verify-local.sh does not run`,
-      );
-    }
-    const gate = LANDING_GATES.find((g) => g.id === name);
-    assert.ok(gate, `the "${name}" row claims the launcher floor but no registry entry matches its id`);
-    const routed = mergeBlockedLabel(gate.refusalKind);
-    if (routed === "ready-for-agent") {
-      assert.ok(
-        cells[5].includes("ready-for-agent"),
-        `the "${name}" landing gate's refusal must label the merge-blocked bug ready-for-agent — a landing refusal is the next session's repair`,
-      );
-    } else {
-      assert.equal(
-        routed,
-        "ready-for-human",
-        `the "${name}" landing gate's refusal kind ${gate.refusalKind} routes somewhere #570's routing table does not name`,
-      );
-      assert.ok(
-        cells[5].includes("ready-for-human"),
-        `the "${name}" landing gate refuses as ${gate.refusalKind} → ready-for-human (#570) — the repair is the human's, and its refusal cell must say so`,
-      );
-    }
-  }
+  for (const cells of launcherRows) assertLauncherRow(cells, ids, live);
 });
 
 test("the landing registry's own claims hold: every entry carries the fields a row is derived from, and its bound is its default's bound", () => {

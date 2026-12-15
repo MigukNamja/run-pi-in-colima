@@ -45,13 +45,13 @@ good() { printf '  %s✓ %s%s\n' "$GREEN" "$1" "$RESET"; }
 
 pause() {
   printf '  %s%s%s ' "$DIM" "${1:-Press Enter to continue}" "$RESET"
-  read -r _ || true
+  if ! IFS= read -r _; then note "(no input on stdin — the wizard continues)"; fi
 }
 
 confirm() {
   local reply=""
   printf '  %s? %s [y/N] ' "$YELLOW" "$1"
-  read -r reply || true
+  if ! IFS= read -r reply; then reply=""; fi
   [[ "$reply" =~ ^[Yy] ]]
 }
 
@@ -76,7 +76,7 @@ derive_provider_names() {
 
 line_sha() {
   local line
-  line="$(grep -E "^${1}=" "$2" 2>/dev/null || true)"
+  line="$(grep -E "^${1}=" "$2" 2>/dev/null)" || line=""
   if command -v shasum >/dev/null 2>&1; then printf '%s' "$line" | shasum -a 256 | cut -d' ' -f1
   else printf '%s' "$line" | sha256sum | cut -d' ' -f1; fi
 }
@@ -138,7 +138,7 @@ wizard_preconditions() {
   if [[ "$SKIP_DOCKER" != "1" ]]; then
     command -v docker >/dev/null 2>&1 || die "docker CLI not found — is colima installed? (brew install colima docker && colima start)"
     docker info >/dev/null 2>&1 || die "docker daemon unreachable — colima start, then re-run."
-    RUNNING="$(docker ps --format '{{.Names}}' 2>/dev/null | grep -i sandcastle || true)"
+    RUNNING="$(docker ps --format '{{.Names}}' 2>/dev/null | grep -i sandcastle)" || RUNNING=""
     [[ -z "$RUNNING" ]] || die "a sandcastle container is running ($RUNNING) — the flip rewrites .env under any live launch. Wait for it to finish (or stop it), then re-run."
     good "docker up, no sandcastle containers running"
   else
@@ -199,8 +199,8 @@ wizard_verify_store() {
 
 forwards_conflicts() {
   for k in $valued; do
-    if [[ -n "$(env_declared_value "$FORWARDS" "$k" 2>/dev/null || true)" ]]; then
-      fwd_val="$(env_declared_value "$FORWARDS" "$k")"
+    fwd_val="$(env_declared_value "$FORWARDS" "$k" 2>/dev/null)" || fwd_val=""
+    if [[ -n "$fwd_val" ]]; then
       env_val="$(env_declared_value "$ENVF" "$k")"
       [[ "$fwd_val" == "$env_val" ]] || warn "$FORWARDS already supplies $k with a different value — the store copy is authoritative; .env's old value stays in the backup."
     else
@@ -260,7 +260,7 @@ wizard_source_forwards() {
   good "forwardable vocabulary: $VOCAB"
   valued=""
   for k in $VOCAB; do
-    k_val="$(env_declared_value "$ENVF" "$k" 2>/dev/null || true)"
+    if ! k_val="$(env_declared_value "$ENVF" "$k" 2>/dev/null)"; then k_val=""; fi
     [[ -z "$k_val" ]] || valued="$valued $k"
   done
   if [[ -z "$valued" ]] && [[ ! -f "$FORWARDS" ]]; then
@@ -313,14 +313,12 @@ wizard_verify_credentials() {
   dekeyed=""
   shadowed=""
   for k in $VOCAB; do
-    k_val="$(env_declared_value "$ENVF" "$k" 2>/dev/null || true)"
+    k_val="$(env_declared_value "$ENVF" "$k" 2>/dev/null)" || k_val=""
     [[ -z "$k_val" ]] && continue
-    if [[ -n "$(env_declared_value "$FORWARDS" "$k" 2>/dev/null || true)" ]]; then
-      wizard_dekey_env_line "$k"
-      dekeyed="$dekeyed $k"
-    else
-      shadowed="$shadowed $k"
-    fi
+    fwd_supplied="$(env_declared_value "$FORWARDS" "$k" 2>/dev/null)" || fwd_supplied=""
+    [[ -n "$fwd_supplied" ]] || { shadowed="$shadowed $k"; continue; }
+    wizard_dekey_env_line "$k"
+    dekeyed="$dekeyed $k"
   done
   [[ -z "$dekeyed" ]] || good "moved$dekeyed value(s) out of .env — the manifest is names-only; $FORWARDS is the one source (stage 2, #337)"
   wizard_shadow_warnings

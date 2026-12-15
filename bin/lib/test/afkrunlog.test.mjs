@@ -5,15 +5,12 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { FULL_SCRIPT, makeSandbox, pairDecorated, run, tagOf } from "../../../harness/lib/afkrunlogfixture.mjs";
 
-test("#287 afk_run_logged: child rc, both tee chains drained into log + capture, select-tail banners live, firehose dropped, no orphan tail, cleanup empties the work dir", () => {
+test("#287 afk_run_logged: both tee chains drain into the log, and the select tail decorates live and drops the firehose", () => {
   const dir = makeSandbox();
   try {
     const r = run(dir, FULL_SCRIPT);
     assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
     assert.match(r.stdout, /^rc=0$/m, `stdout:\n${r.stdout}`);
-    const work = r.stdout.match(/^work=(.*)$/m)?.[1] ?? "";
-    assert.ok(work.length > 0, "afk_run_logged must export the scratch work dir");
-    const capBlob = r.stdout.match(/^capture-begin\n([\s\S]*)\ncapture-end$/m)?.[1] ?? "";
     const log = readFileSync(join(dir, ".sandcastle", "logs", "afk.log"), "utf8");
     assert.match(log, /^▶ AFK RUN — image sandcastle:fixture$/m, "the run header must be in the log");
     assert.match(log, /^  agent branch: .+ · raw run log: tail -F .+$/m, "the startup pair must reach the log through the stdout chain's decorator");
@@ -22,6 +19,19 @@ test("#287 afk_run_logged: child rc, both tee chains drained into log + capture,
     assert.match(log, /^✓ ISSUE #9 : \[title unresolved\]$/m, "the select tail must decorate the per-run marker into the log live");
     assert.ok(!log.includes("firehose-one") && !log.includes("firehose-two"), "the select tail must drop the per-run firehose");
     assert.ok(!log.includes("[Agent] Started on branch"), "the select tail must not leak the raw pair");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#287 afk_run_logged: the capture holds the raw child bytes, no tail outlives the return, and cleanup empties the work dir", () => {
+  const dir = makeSandbox();
+  try {
+    const r = run(dir, FULL_SCRIPT);
+    assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
+    const work = r.stdout.match(/^work=(.*)$/m)?.[1] ?? "";
+    assert.ok(work.length > 0, "afk_run_logged must export the scratch work dir");
+    const capBlob = r.stdout.match(/^capture-begin\n([\s\S]*)\ncapture-end$/m)?.[1] ?? "";
     assert.match(capBlob, /^child-stdout-line$/m);
     assert.match(capBlob, /^child-stderr-line$/m);
     assert.match(capBlob, new RegExp(`^\\[Agent\\] Started on branch sandcastle/20260101-120000-${tagOf(dir)}$`, "m"), "the capture must hold the raw child bytes (teed before the decorator)");

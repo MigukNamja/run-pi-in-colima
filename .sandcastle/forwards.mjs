@@ -140,7 +140,7 @@ function dropOffAllowlistForwards(file, forwards) {
 
 export function loadForwards(opts = {}) {
   assert(typeof opts === "object" && opts !== null, `loadForwards needs an options object (got ${typeof opts})`);
-  const storeDir = resolveStoreDir(opts.storeDir);
+  const storeDir = resolveStoreDir(opts.storeDir, opts.env);
   const file = join(storeDir, "forwards.env");
   if (!existsSync(file)) return {};
   const forwards = readForwardsFile(file);

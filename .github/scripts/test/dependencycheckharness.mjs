@@ -88,7 +88,11 @@ export function run(dir, world, extra = [], env = stubEnv(dir)) {
   return { ...r, verdict: `status=${r.status}\n${r.stderr}${r.stdout}` };
 }
 
-export const envFor = (dir) => stubEnv(dir);
+export function runUsage(dir, args) {
+  const isolated = { PATH: join(dir, "no-bin"), HOME: dir, GH_CONFIG_DIR: join(dir, "no-credentials"), DC_WORLD: join(dir, "world.json"), DC_RECORD: join(dir, "calls.jsonl") };
+  return spawnSync(process.execPath, [SCRIPT, "--gh", join(dir, "gh"), "--npm", join(dir, "npm"), ...args], { cwd: dir, encoding: "utf8", env: isolated });
+}
+
 export const calls = (dir) => readFileSync(join(dir, "calls.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
 export const writes = (dir, sub) => calls(dir).filter((c) => c[0] === "issue" && c[1] === sub);
 export const ticket = (number, name, { state = "OPEN", version = "" } = {}) => ({

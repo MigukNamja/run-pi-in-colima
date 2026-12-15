@@ -7,9 +7,9 @@ import { awaitCond } from "../harness/lib/awaitcond.mjs";
 
 const records = (dir) => readdirSync(dir).filter((f) => f.startsWith("waits.")).flatMap((f) => readFileSync(join(dir, f), "utf8").trim().split("\n").map((l) => JSON.parse(l)));
 
-test("a timed-out wait throws what it waited for and leaves a record", async () => {
+test("a timed-out wait throws what it waited for and leaves a record", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "awaitcond-"));
-  process.env.SUITE_TELEMETRY_DIR = dir;
+  t.mock.property(process, "env", { ...process.env, SUITE_TELEMETRY_DIR: dir });
   await assert.rejects(awaitCond("the widget", () => false, { budgetMs: 30, intervalMs: 5, observe: () => "state-x" }), /the widget.*state-x/);
   const [rec] = records(dir);
   assert.equal(rec.what, "the widget");
@@ -18,17 +18,18 @@ test("a timed-out wait throws what it waited for and leaves a record", async () 
   assert.ok(rec.polls >= 2);
   assert.equal(rec.lastObserved, "state-x");
   assert.equal(typeof rec.loadavg1, "number");
-  delete process.env.SUITE_TELEMETRY_DIR;
   rmSync(dir, { recursive: true, force: true });
 });
 
-test("a near-miss success is recorded", async () => {
+test("a near-miss success is recorded", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "awaitcond-"));
-  process.env.SUITE_TELEMETRY_DIR = dir;
-  const t0 = Date.now();
-  await awaitCond("slow", () => Date.now() - t0 > 40, { budgetMs: 200, intervalMs: 5 });
-  assert.equal(records(dir).at(-1).outcome, "ok");
-  delete process.env.SUITE_TELEMETRY_DIR;
+  t.mock.property(process, "env", { ...process.env, SUITE_TELEMETRY_DIR: dir });
+  let clock = 0;
+  t.mock.method(performance, "now", () => clock);
+  await awaitCond("slow", () => (clock += 20) >= 60, { budgetMs: 200, intervalMs: 5 });
+  const rec = records(dir).at(-1);
+  assert.equal(rec.outcome, "ok");
+  assert.equal(rec.waitedMs, 60, "the row carries the waited time the fake clock reached");
   rmSync(dir, { recursive: true, force: true });
 });
 

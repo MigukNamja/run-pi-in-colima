@@ -158,24 +158,23 @@ test("#1410 the afklock trap arm declares its table row", () => {
   });
 });
 
-test("#1410 installTrapCleanup traps through the engine: one release, then the declared exit code", () => {
+test("#1410 installTrapCleanup traps through the engine: one release, then the declared exit code", (t) => {
   const realExit = process.exit;
   const exits = [];
   process.exit = (code) => exits.push(code);
   let released = 0;
   const release = () => released++;
-  try {
-    installTrapCleanup(release);
-    for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) assert.equal(process.listenerCount(sig), 1, sig);
-    process.emit("SIGINT", "SIGINT");
-    assert.equal(released, 1);
-    assert.deepEqual(exits, [130]);
-    process.emit("SIGHUP", "SIGHUP");
-    assert.equal(released, 1, "the once guard swallows the second trap");
-    assert.deepEqual(exits, [130]);
-  } finally {
+  t.after(() => {
     process.exit = realExit;
     for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.removeAllListeners(sig);
     process.removeListener("exit", release);
-  }
+  });
+  installTrapCleanup(release);
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) assert.equal(process.listenerCount(sig), 1, sig);
+  process.emit("SIGINT", "SIGINT");
+  assert.equal(released, 1);
+  assert.deepEqual(exits, [130]);
+  process.emit("SIGHUP", "SIGHUP");
+  assert.equal(released, 1, "the once guard swallows the second trap");
+  assert.deepEqual(exits, [130]);
 });

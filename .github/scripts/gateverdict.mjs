@@ -20,9 +20,11 @@ export function zanityVerdict(report) {
   const items = [];
   for (const f of findings) {
     if (f.classification !== "new") continue;
-    assert(typeof f.path === "string" && f.path.length > 0, `zanityVerdict reports the file of a new finding as ${JSON.stringify(f.path)}, and a finding with no path is one a reader cannot act on`);
-    assert(typeof f.rule === "string" && f.rule.length > 0, `zanityVerdict reports the rule of the ${JSON.stringify(f.path)} finding as ${JSON.stringify(f.rule)}, and a finding whose rule is blank names nothing a reader can look up`);
-    items.push({ path: f.path, line: f.line, severity: f.severity, rule: f.rule, message: f.message, fix: f.fix });
+    const path = f.path;
+    const rule = f.rule;
+    assert(typeof path === "string" && path.length > 0, `zanityVerdict reports the file of a new finding as ${JSON.stringify(path)}, and a finding with no path is one a reader cannot act on`);
+    assert(typeof rule === "string" && rule.length > 0, `zanityVerdict reports the rule of the ${JSON.stringify(path)} finding as ${JSON.stringify(rule)}, and a finding whose rule is blank names nothing a reader can look up`);
+    items.push({ path, line: f.line, severity: f.severity, rule, message: f.message, fix: f.fix });
   }
   if (items.length === 0) return verdict({ gate: "zanity", status: "pass" });
   return verdict({ gate: "zanity", status: "fail", reason: `${items.length} new finding(s)`, items, failureClass: "code" });
@@ -34,9 +36,11 @@ export function zanityProdVerdict(report, failed) {
   const items = [];
   for (const f of findings) {
     if (f.severity !== "error") continue;
-    assert(typeof f.path === "string" && f.path.length > 0, `zanityProdVerdict reports the file of an error as ${JSON.stringify(f.path)}, and an error with no path is one a reader cannot act on`);
-    assert(typeof f.rule === "string" && f.rule.length > 0, `zanityProdVerdict reports the rule of the ${JSON.stringify(f.path)} error as ${JSON.stringify(f.rule)}, and an error whose rule is blank names nothing a reader can look up`);
-    items.push({ path: f.path, line: f.line, severity: f.severity, rule: f.rule, message: f.message, fix: f.fix });
+    const path = f.path;
+    const rule = f.rule;
+    assert(typeof path === "string" && path.length > 0, `zanityProdVerdict reports the file of an error as ${JSON.stringify(path)}, and an error with no path is one a reader cannot act on`);
+    assert(typeof rule === "string" && rule.length > 0, `zanityProdVerdict reports the rule of the ${JSON.stringify(path)} error as ${JSON.stringify(rule)}, and an error whose rule is blank names nothing a reader can look up`);
+    items.push({ path, line: f.line, severity: f.severity, rule, message: f.message, fix: f.fix });
   }
   if (items.length > 0) return verdict({ gate: "zanity", status: "fail", reason: `${items.length} --production error(s), which no baseline entry covers`, items, failureClass: "code" });
   if (!failed) return verdict({ gate: "zanity", status: "pass" });

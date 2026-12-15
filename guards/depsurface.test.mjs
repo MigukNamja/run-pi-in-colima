@@ -27,18 +27,18 @@ function run(cwd, args, env = {}) {
 
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "depsurface-"));
-  const git = (...args) => run(dir, ["git", ...args]);
-  git("init", "-q", "-b", "main");
-  git("config", "user.email", "t@t");
-  git("config", "user.name", "t");
+  const git = (argv) => run(dir, ["git", ...argv]);
+  git(["init", "-q", "-b", "main"]);
+  git(["config", "user.email", "t@t"]);
+  git(["config", "user.name", "t"]);
   mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
   for (const f of ["humanonlygate.mjs", "human-only-paths.json", "dependency-surface.json"]) {
     copyFileSync(join(SCRIPTS, f), join(dir, ".github", "scripts", f));
   }
   writeFileSync(join(dir, "package.json"), JSON.stringify(PKG, null, 2));
   writeFileSync(join(dir, "package-lock.json"), "{}\n");
-  git("add", "-A");
-  git("commit", "-q", "-m", "base");
+  git(["add", "-A"]);
+  git(["commit", "-q", "-m", "base"]);
   const staged = () => run(dir, ["node", ".github/scripts/humanonlygate.mjs", "check", "--staged"]);
   return { dir, git, staged };
 }
@@ -68,15 +68,15 @@ test("the surface parses, carries a reason per entry and names the dependency ke
 test("a staged dependency addition or lockfile change is refused with the remedy, with AFK_HUMAN_ONLY unset", () => {
   withFixture(({ dir, git, staged }) => {
     writeFileSync(join(dir, "package.json"), JSON.stringify({ ...PKG, dependencies: { left: "1.0.0", right: "2.0.0" } }, null, 2));
-    git("add", "-A");
+    git(["add", "-A"]);
     const dep = staged();
     assert.equal(dep.status, 1, dep.stderr);
     assert.match(dep.stderr, /package\.json \(keys: dependencies\)/);
     assert.match(dep.stderr, /human install ticket/);
     assert.match(dep.stderr, /--no-verify/);
-    git("reset", "-q", "--hard", "HEAD");
+    git(["reset", "-q", "--hard", "HEAD"]);
     writeFileSync(join(dir, "package-lock.json"), '{"a":1}\n');
-    git("add", "-A");
+    git(["add", "-A"]);
     const lock = staged();
     assert.equal(lock.status, 1, lock.stderr);
     assert.match(lock.stderr, /path: package-lock\.json/);
@@ -86,7 +86,7 @@ test("a staged dependency addition or lockfile change is refused with the remedy
 test("a scripts-only package.json edit passes", () => {
   withFixture(({ dir, git, staged }) => {
     writeFileSync(join(dir, "package.json"), JSON.stringify({ ...PKG, scripts: { test: "b", lint: "c" } }, null, 2));
-    git("add", "-A");
+    git(["add", "-A"]);
     const r = staged();
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /humanonly-gate: checked/);
@@ -96,17 +96,17 @@ test("a scripts-only package.json edit passes", () => {
 test("the surface's own file and enforcer cannot be edited by a session", () => {
   withFixture(({ dir, git, staged }) => {
     writeFileSync(join(dir, ".github", "scripts", "dependency-surface.json"), "{}\n");
-    git("add", "-A");
+    git(["add", "-A"]);
     assert.equal(staged().status, 1);
   });
 });
 
 test("the landing form refuses the same diff when it arrives without the hook, naming ready-for-human", () => {
   withFixture(({ dir, git }) => {
-    git("checkout", "-q", "-b", "side");
+    git(["checkout", "-q", "-b", "side"]);
     writeFileSync(join(dir, "package.json"), JSON.stringify({ ...PKG, devDependencies: { tool: "1.0.0" } }, null, 2));
-    git("add", "-A");
-    git("commit", "-q", "-m", "add dep");
+    git(["add", "-A"]);
+    git(["commit", "-q", "-m", "add dep"]);
     const r = run(dir, ["node", ".github/scripts/humanonlygate.mjs", "check", "--base", "main", "--head", "side"]);
     assert.equal(r.status, 1, r.stderr);
     assert.match(r.stderr, /ready-for-human/);
@@ -117,14 +117,14 @@ test("the landing form refuses the same diff when it arrives without the hook, n
 test("an unparseable manifest or a missing surface file is a refusal, never a skip", () => {
   withFixture(({ dir, git, staged }) => {
     writeFileSync(join(dir, "package.json"), "{ not json");
-    git("add", "-A");
+    git(["add", "-A"]);
     const bad = staged();
     assert.equal(bad.status, 1);
     assert.match(bad.stderr, /undecided/);
-    git("reset", "-q", "--hard", "HEAD");
+    git(["reset", "-q", "--hard", "HEAD"]);
     rmSync(join(dir, ".github", "scripts", "dependency-surface.json"));
     writeFileSync(join(dir, "x.txt"), "x\n");
-    git("add", "-A");
+    git(["add", "-A"]);
     const missing = staged();
     assert.equal(missing.status, 1);
     assert.match(missing.stderr, /undecided/);

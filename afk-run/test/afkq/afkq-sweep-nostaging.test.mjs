@@ -8,9 +8,9 @@ import { stagingCommitsAfterSession } from "../../src/afkq/afkq-sweep.mjs";
 
 function repo() {
   const root = mkdtempSync(join(tmpdir(), "nostaging-"));
-  const g = (...a) => execFileSync("git", ["-C", root, ...a], { stdio: "pipe" });
-  g("init", "-q", "-b", "main");
-  g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x");
+  const g = (argv) => execFileSync("git", ["-C", root, ...argv], { stdio: "pipe" });
+  g(["init", "-q", "-b", "main"]);
+  g(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"]);
   return { root, g };
 }
 
@@ -24,6 +24,6 @@ test("no afk/staging: returns null and writes nothing to stderr", () => {
 
 test("existing afk/staging: count is unchanged", () => {
   const { root, g } = repo();
-  g("branch", "afk/staging");
+  g(["branch", "afk/staging"]);
   assert.equal(stagingCommitsAfterSession(root), "0");
 });

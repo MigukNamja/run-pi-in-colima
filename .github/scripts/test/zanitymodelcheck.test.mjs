@@ -98,14 +98,14 @@ ${emit}
 
 function repo({ config = '[infer]\nurl = "http://127.0.0.1:8009"\n' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "zmc-"));
-  const git = (...a) => spawnSync("git", a, { cwd: dir, encoding: "utf8" });
-  git("init", "-q");
-  git("config", "user.email", "t@t");
-  git("config", "user.name", "t");
+  const git = (words) => spawnSync("git", words, { cwd: dir, encoding: "utf8" });
+  git(["init", "-q"]);
+  git(["config", "user.email", "t@t"]);
+  git(["config", "user.name", "t"]);
   writeFileSync(join(dir, "zanity.toml"), config);
   writeFileSync(join(dir, "a.mjs"), "export const a = 1;\n");
-  git("add", "-A");
-  git("commit", "-qm", "base");
+  git(["add", "-A"]);
+  git(["commit", "-qm", "base"]);
   return dir;
 }
 

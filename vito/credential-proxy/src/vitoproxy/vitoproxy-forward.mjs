@@ -18,7 +18,8 @@ export function refuse(res, reason, host) {
   return Buffer.byteLength(body);
 }
 
-function outbound(headers, host, port, secure, injection) {
+function outbound(headers, target, injection) {
+  const { host, port, secure } = target;
   const out = Object.fromEntries(Object.entries(headers).filter(([k]) => !HOP.includes(k)));
   const defaultPort = secure ? 443 : 80;
   out.host = port === defaultPort ? host : `${host}:${port}`;
@@ -87,7 +88,7 @@ export function relay(req, res, target, { injection = null, done, body = null, i
   const claim = claimOnce(done);
   const preq = send({
     host: up.host, port: up.port, method: req.method, path: target.path, ca: up.ca, servername: host,
-    headers: outbound(req.headers, host, port, secure, injection),
+    headers: outbound(req.headers, target, injection),
   }, (pres) => { pipeBack(pres, res, claim); });
   preq.on("error", () => {
     if (claim(502)) fail(res, 502);

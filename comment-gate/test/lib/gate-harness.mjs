@@ -41,17 +41,17 @@ export function flaggedLines(r) {
 
 export function withTempRepo(fn) {
   const dir = join(tmpdir(), `nocomments-repo-${process.pid}-${Math.random().toString(36).slice(2)}`);
-  const g = (...args) => {
+  const g = (args) => {
     const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
     assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
     return r.stdout;
   };
   spawnSync("git", ["init", "-q", "-b", "main", dir]);
-  g("config", "user.email", "test@example.com");
-  g("config", "user.name", "Test");
+  g(["config", "user.email", "test@example.com"]);
+  g(["config", "user.name", "Test"]);
   writeFileSync(join(dir, "app.sh"), "#!/bin/sh\n# pre-existing header\necho base\n");
-  g("add", "-A");
-  g("commit", "-q", "-m", "base");
+  g(["add", "-A"]);
+  g(["commit", "-q", "-m", "base"]);
   try {
     return fn(dir, g);
   } finally {

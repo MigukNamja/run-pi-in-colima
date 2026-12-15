@@ -15,10 +15,7 @@ export function ladderProbeUpstream(socketPath) {
       if (done) return;
       done = true;
       clearTimeout(guard);
-      try {
-        s.destroy();
-      } catch {
-      }
+      s.destroy();
       res(ok);
     };
     const guard = setTimeout(() => finish(false), PROBE_TIMEOUT_MS);
@@ -88,7 +85,8 @@ export async function ladderTick(S) {
       return;
     }
     await ladderAdvanceRecovery(S, listenerUp);
-  } catch {
+  } catch (e) {
+    S.log(`ladder tick FAILED (${e?.message ?? e}) — the next tick re-reads the marker and re-probes`);
   } finally {
     S.ticking = false;
   }

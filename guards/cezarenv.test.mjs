@@ -8,18 +8,14 @@ import { NODE_OPTIONS_REPORTER_RE } from "../.github/scripts/suite-guard.mjs";
 const SUITES = ["cezargate/cezargate-enospc", "cezargate/cezargate-suitelogs", "cezargate/cezargate-trustedgate", "cezargate/cezargate-trustedsrc", "cezarrepair"];
 
 test("cleanEnv drops every CEZAR_ variable and keeps the rest and the extras", () => {
-  process.env.CEZAR_ROOT = "/x";
-  process.env.CEZAR_GATE_TMP_RESOLVED = "/y";
-  const env = cleanEnv({ CEZAR_ROOT: "/fixture" });
+  const env = cleanEnv({ CEZAR_ROOT: "/fixture" }, { PATH: "/bin", CEZAR_ROOT: "/x", CEZAR_GATE_TMP_RESOLVED: "/y" });
   assert.equal(env.CEZAR_ROOT, "/fixture");
   assert.equal(env.CEZAR_GATE_TMP_RESOLVED, undefined);
-  assert.equal(env.PATH, process.env.PATH);
+  assert.equal(env.PATH, "/bin");
 });
 
 test("cleanEnv drops the run's CEZ_ variables, so a gate under test never writes into the real run log", () => {
-  process.env.CEZ_WORKTREE = "/w";
-  process.env.CEZ_RUN_ID = "r";
-  const env = cleanEnv();
+  const env = cleanEnv({}, { CEZ_WORKTREE: "/w", CEZ_RUN_ID: "r" });
   assert.equal(env.CEZ_WORKTREE, undefined);
   assert.equal(env.CEZ_RUN_ID, undefined);
 });

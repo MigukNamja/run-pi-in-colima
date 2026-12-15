@@ -28,7 +28,7 @@ gate_failure_record() {
   case "$rc" in 2|75) kind=error ;; 76) kind=infra-abandoned ;; esac
   reason="${GATE_REASON:-exited $rc without naming a reason}"
   mkdir -p tmp 2>/dev/null || return 0
-  printf 'step=%s\nexit=%s\nkind=%s\nreason=%s\n' "$GATE_STEP" "$rc" "$kind" "$reason" > "$(gate_failure_file "$GATE_STEP")" 2>/dev/null || true
+  if ! printf 'step=%s\nexit=%s\nkind=%s\nreason=%s\n' "$GATE_STEP" "$rc" "$kind" "$reason" > "$(gate_failure_file "$GATE_STEP")" 2>/dev/null; then echo "gate: could not write the failure record for $GATE_STEP" >&2; fi
   gate_failed_line "$GATE_STEP" "$reason"
 }
 
@@ -93,8 +93,10 @@ has_domain_summary() {
 }
 
 repo_state() {
-  git config --get core.bare || true
-  git config --get core.worktree || true
-  git rev-parse HEAD || true
-  git symbolic-ref -q HEAD || true
+  local line
+  for line in "core.bare" "core.worktree"; do
+    git config --get "$line" 2>/dev/null || echo "$line unset"
+  done
+  git rev-parse HEAD 2>/dev/null || echo "HEAD unset"
+  git symbolic-ref -q HEAD 2>/dev/null || echo "HEAD detached"
 }

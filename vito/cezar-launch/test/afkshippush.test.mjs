@@ -10,8 +10,8 @@ const ship = resolve("vito/cezar/lib/ship.sh");
 const edges = [...yaml.matchAll(/^\s*- \{ from: (\S+), to: (\S+) \}/gm)].map((m) => `${m[1]}>${m[2]}`);
 const realGit = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
 
-function git(cwd, ...a) {
-  const r = spawnSync(realGit, a, { cwd, encoding: "utf8" });
+function git(cwd, args) {
+  const r = spawnSync(realGit, args, { cwd, encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   return r.stdout.trim();
 }
@@ -20,17 +20,17 @@ function repo() {
   const root = mkdtempSync(join(tmpdir(), "shippush-"));
   const origin = join(root, "origin.git");
   const work = join(root, "work");
-  git(root, "init", "--bare", "-b", "vito", origin);
-  git(root, "clone", origin, work);
-  for (const [k, v] of [["user.name", "t"], ["user.email", "t@example.invalid"]]) git(work, "config", k, v);
+  git(root, ["init", "--bare", "-b", "vito", origin]);
+  git(root, ["clone", origin, work]);
+  for (const [k, v] of [["user.name", "t"], ["user.email", "t@example.invalid"]]) git(work, ["config", k, v]);
   writeFileSync(join(work, "a"), "1");
-  git(work, "add", "a");
-  git(work, "commit", "-m", "init");
-  git(work, "push", "origin", "HEAD:vito");
-  git(work, "checkout", "-b", "cez/run");
+  git(work, ["add", "a"]);
+  git(work, ["commit", "-m", "init"]);
+  git(work, ["push", "origin", "HEAD:vito"]);
+  git(work, ["checkout", "-b", "cez/run"]);
   writeFileSync(join(work, "b"), "2");
-  git(work, "add", "b");
-  git(work, "commit", "-m", "#7: change");
+  git(work, ["add", "b"]);
+  git(work, ["commit", "-m", "#7: change"]);
   mkdirSync(join(work, "bin"));
   mkdirSync(join(work, "tmp"));
   writeFileSync(join(work, "bin", "gh"), `#!/bin/sh\n[ "$2" = create ] && echo created > "${work}/tmp/pr.created"\n[ "$2" = list ] && [ -f "${work}/tmp/pr.created" ] && echo 7\nexit 0\n`, { mode: 0o755 });
@@ -68,20 +68,20 @@ test("a push refusal routes into the repair budget or a human ask, a missing bas
 
 test("a publish whose base is not on origin exits 6 with a named reason, leaves no push classification and never creates a PR", () => {
   const { work, origin } = repo();
-  git(work, "branch", "cez/local");
+  git(work, ["branch", "cez/local"]);
   const r = run(work, "publish", { CEZ_BASE: "cez/local" });
   assert.equal(r.status, 6, r.stdout + r.stderr);
   assert.match(r.stdout, /the base branch cez\/local is not on origin.*push the base branch \(git push -u origin cez\/local\) or fork this run from main/);
   assert.ok(!existsSync(join(work, "tmp", "pr.created")), "gh pr create must not be reached");
   assert.ok(!existsSync(join(work, "tmp", "push.class")), "the refusal is no push classification, so no repair budget sees it");
-  assert.equal(remoteSha(origin), git(work, "rev-parse", "HEAD"), "the work itself is still pushed");
+  assert.equal(remoteSha(origin), git(work, ["rev-parse", "HEAD"]), "the work itself is still pushed");
 });
 
 test("a clean push publishes the branch and opens the PR", () => {
   const { work, origin } = repo();
   const r = run(work);
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(remoteSha(origin), git(work, "rev-parse", "HEAD"));
+  assert.equal(remoteSha(origin), git(work, ["rev-parse", "HEAD"]));
   assert.ok(existsSync(join(work, "tmp", "pr.created")));
 });
 
@@ -99,13 +99,13 @@ test("a pre-push hook refusal exits 3, saves the hook output, is repairable and 
 test("a branch another writer moved exits 4, is not repairable and is never overwritten", () => {
   const { work, origin, root } = repo();
   const other = join(root, "other");
-  git(root, "clone", origin, other);
-  for (const [k, v] of [["user.name", "o"], ["user.email", "o@example.invalid"]]) git(other, "config", k, v);
-  git(other, "checkout", "-b", "cez/run");
+  git(root, ["clone", origin, other]);
+  for (const [k, v] of [["user.name", "o"], ["user.email", "o@example.invalid"]]) git(other, ["config", k, v]);
+  git(other, ["checkout", "-b", "cez/run"]);
   writeFileSync(join(other, "x"), "x");
-  git(other, "add", "x");
-  git(other, "commit", "-m", "foreign");
-  git(other, "push", "origin", "cez/run");
+  git(other, ["add", "x"]);
+  git(other, ["commit", "-m", "foreign"]);
+  git(other, ["push", "origin", "cez/run"]);
   const foreign = remoteSha(origin);
   const r = run(work);
   assert.equal(r.status, 4, r.stdout);
@@ -129,7 +129,7 @@ test("a transient transport failure is retried and then publishes", () => {
   const r = run(work);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(pushes(work), 3);
-  assert.equal(remoteSha(origin), git(work, "rev-parse", "HEAD"));
+  assert.equal(remoteSha(origin), git(work, ["rev-parse", "HEAD"]));
 });
 
 test("a persistent transport failure stops after three attempts with exit 1", () => {
@@ -147,7 +147,7 @@ test("a push that landed while the client saw an error counts as success without
   const r = run(work);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(pushes(work), 1);
-  assert.equal(remoteSha(origin), git(work, "rev-parse", "HEAD"));
+  assert.equal(remoteSha(origin), git(work, ["rev-parse", "HEAD"]));
   assert.ok(existsSync(join(work, "tmp", "pr.created")));
 });
 
@@ -260,8 +260,8 @@ test("a 404 from the remote exits 5 and a stale class file never survives a skip
   shim(work, "echo \"fatal: unable to access 'x': The requested URL returned error: 404\" >&2; exit 1");
   assert.equal(run(work).status, 5);
   writeFileSync(join(work, "tmp", "push.class"), "hook");
-  git(work, "push", "origin", "HEAD:refs/heads/cez/run");
-  git(work, "fetch", "origin");
+  git(work, ["push", "origin", "HEAD:refs/heads/cez/run"]);
+  git(work, ["fetch", "origin"]);
   assert.equal(run(work).status, 0);
   assert.equal(run(work, "push-repairable").status, 1);
 });
@@ -276,7 +276,7 @@ test("a push that reports success but never reached the remote cannot end as pub
 
 test("a restarted publish whose earlier push already reached the remote pushes nothing again", () => {
   const { work } = repo();
-  git(work, "push", "origin", "HEAD:refs/heads/cez/run");
+  git(work, ["push", "origin", "HEAD:refs/heads/cez/run"]);
   shim(work, "exit 1");
   const r = run(work);
   assert.equal(r.status, 0, r.stdout + r.stderr);

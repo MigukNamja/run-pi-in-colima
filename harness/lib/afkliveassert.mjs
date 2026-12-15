@@ -17,7 +17,7 @@ export function keptCapture(dir) {
   return hits.length === 1 ? readFileSync(hits[0], "utf8") : null;
 }
 
-export function assertNoOrphanTail(dir) {
+export function assertNoOrphanTail() {
   assert(LOGPATH?.length > 0, `assertNoOrphanTail looked for a process still tailing ${JSON.stringify(LOGPATH)}, and that is the only thing a candidate line is matched against — an empty log path matches every tail on the host and the run would kill or report unrelated processes`);
   const hit = () => {
     const ps = spawnSync("ps", ["axo", "args"], { encoding: "utf8" });

@@ -63,26 +63,26 @@ process.exit(3);
 
 function withTempRepo(fn) {
   const dir = mkdtempSync(join(tmpdir(), "reachability-"));
-  const g = (...args) => {
-    const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
-    assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
+  const g = (words) => {
+    const r = spawnSync("git", words, { cwd: dir, encoding: "utf8" });
+    assert.equal(r.status, 0, `git ${words.join(" ")} failed: ${r.stderr}`);
     return r.stdout;
   };
-  g("init", "-q", "-b", "main");
-  g("config", "user.email", "test@example.com");
-  g("config", "user.name", "Test");
-  g("config", "commit.gpgsign", "false");
+  g(["init", "-q", "-b", "main"]);
+  g(["config", "user.email", "test@example.com"]);
+  g(["config", "user.name", "Test"]);
+  g(["config", "commit.gpgsign", "false"]);
   mkdirSync(join(dir, "vito", "back-end", "src"), { recursive: true });
   mkdirSync(join(dir, "bin"), { recursive: true });
   writeFileSync(join(dir, "vito", "back-end", "src", "cockpit.mjs"), "export const projectRun = (r) => r;\n");
   writeFileSync(join(dir, "bin", "afk-doctor.sh"), "#!/bin/sh\necho doctor\n");
   writeFileSync(join(dir, "README.md"), "docs\n");
-  g("add", "-A");
-  g("commit", "-q", "-m", "base");
-  g("checkout", "-q", "-b", "feature");
+  g(["add", "-A"]);
+  g(["commit", "-q", "-m", "base"]);
+  g(["checkout", "-q", "-b", "feature"]);
   appendFileSync(join(dir, "vito", "back-end", "src", "cockpit.mjs"), "export const extra = 1;\n");
   appendFileSync(join(dir, "bin", "afk-doctor.sh"), "echo more\n");
-  g("commit", "-qam", "touch both production files");
+  g(["commit", "-qam", "touch both production files"]);
   try {
     return fn(dir, g);
   } finally {
@@ -128,8 +128,8 @@ function runMirror(dir, args, env = {}) {
 
 test("#646: the judged set is the touched authored production files — repowise never runs when nothing qualifies", () => {
   withTempRepo((dir, g) => {
-    g("checkout", "-q", "main");
-    g("commit", "-qam", "docs only", "--allow-empty");
+    g(["checkout", "-q", "main"]);
+    g(["commit", "-qam", "docs only", "--allow-empty"]);
     writeFileSync(join(dir, "NOTES.md"), "a doc, not code\n");
     const { stubPath } = makeStub(dir);
     const log = join(dir, "rw-args.log");
@@ -159,7 +159,7 @@ test("#646: the real 0.60.1 snapshot drives the report — the comparison line, 
 
 test("#646: only the touched files are judged — the tool's other findings are out of scope", () => {
   withTempRepo((dir, g) => {
-    g("checkout", "-q", "main");
+    g(["checkout", "-q", "main"]);
     mkdirSync(join(dir, "lib"), { recursive: true });
     writeFileSync(join(dir, "lib", "new.mjs"), "export const fresh = 1;\n");
     const { stubPath, stubEnv } = makeStub(dir, { RW_CHECK_JSON: CHANGE_FIXTURE, RW_RECOMPUTE_JSON: SNAPSHOT_FIXTURE });
@@ -171,7 +171,7 @@ test("#646: only the touched files are judged — the tool's other findings are 
 
 test("#646: test paths and excluded trees never enter the judged set", () => {
   withTempRepo((dir, g) => {
-    g("checkout", "-q", "main");
+    g(["checkout", "-q", "main"]);
     mkdirSync(join(dir, "harness", "fixtures"), { recursive: true }); mkdirSync(join(dir, "test"), { recursive: true });
     mkdirSync(join(dir, "vito", "front-end", "src"), { recursive: true });
     mkdirSync(join(dir, ".sandcastle"), { recursive: true });
@@ -179,8 +179,8 @@ test("#646: test paths and excluded trees never enter the judged set", () => {
     writeFileSync(join(dir, "harness", "fixtures", "x.mjs"), "export const x = 1;\n");
     writeFileSync(join(dir, "vito", "front-end", "src", "widget.mjs"), "export const widget = 1;\n");
     writeFileSync(join(dir, ".sandcastle", "tool.mjs"), "export const tool = 1;\n");
-    g("add", "-A");
-    g("commit", "-qm", "only excluded paths");
+    g(["add", "-A"]);
+    g(["commit", "-qm", "only excluded paths"]);
     const { stubPath } = makeStub(dir);
     const r = runGate(dir, "main", stubPath);
     assert.equal(r.status, 0, r.out);

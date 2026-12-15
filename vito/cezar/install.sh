@@ -47,7 +47,7 @@ RW_VERSION="$(repowise_pin)"
 run_checks() {
   check_workflow
   tools_host_checks
-  ZANITY_MANIFEST="$TARGET/vito/cezar/lib/tools.list" zanitynotice_report || true
+  ZANITY_MANIFEST="$TARGET/vito/cezar/lib/tools.list" zanitynotice_report || echo "install: the zanity notice report did not run" >&2
   check_plain gh
   check_plain jq
   check_git

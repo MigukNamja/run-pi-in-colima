@@ -5,16 +5,16 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { cpTree } from "../../../../harness/lib/cptree.mjs";
 
-export const repoPath = (...parts) => resolve(import.meta.dirname, "..", "..", "..", "..", ...parts);
-export const LIB = repoPath("bin", "lib", "afksync.sh");
-export const AWKLOG = repoPath("bin", "lib", "afklog.awk");
-export const REPORT = repoPath("bin", "lib", "afkreport.sh");
-export const AFKLOGROTATE = repoPath("bin", "lib", "afklogrotate.sh");
-export const RUNLOG = repoPath("bin", "lib", "afkrunlog.sh");
-export const TPL = repoPath("bin", "lib", "slice", "tpl", "afk.sh.tpl");
-export const MANIFEST = repoPath("bin", "lib", "slice", "shipmanifest.sh");
-export const AFK_SHIPGATE = repoPath("bin", "lib", "slice", "afkslicelib", "shipgate.sh");
-export const COMMITTED_LAUNCHER = repoPath("bin", "afk.sh");
+export const repoPath = (parts) => resolve(import.meta.dirname, "..", "..", "..", "..", ...parts);
+export const LIB = repoPath(["bin", "lib", "afksync.sh"]);
+export const AWKLOG = repoPath(["bin", "lib", "afklog.awk"]);
+export const REPORT = repoPath(["bin", "lib", "afkreport.sh"]);
+export const AFKLOGROTATE = repoPath(["bin", "lib", "afklogrotate.sh"]);
+export const RUNLOG = repoPath(["bin", "lib", "afkrunlog.sh"]);
+export const TPL = repoPath(["bin", "lib", "slice", "tpl", "afk.sh.tpl"]);
+export const MANIFEST = repoPath(["bin", "lib", "slice", "shipmanifest.sh"]);
+export const AFK_SHIPGATE = repoPath(["bin", "lib", "slice", "afkslicelib", "shipgate.sh"]);
+export const COMMITTED_LAUNCHER = repoPath(["bin", "afk.sh"]);
 
 export const INCIDENT_WALL = [
   "Worktree removed (no uncommitted changes)",
@@ -55,6 +55,17 @@ export function launcherTail() {
   return src.slice(at);
 }
 
+const GH_STUB = [
+  "#!/usr/bin/env bash",
+  "creds=unset",
+  '[[ -n "${GH_TOKEN:-}${GITHUB_TOKEN:-}${GH_ENTERPRISE_TOKEN:-}${GITHUB_ENTERPRISE_TOKEN:-}" ]] && creds=SET',
+  'printf \'%s\\tconfig=%s\\tcreds=%s\\n\' "$*" "${GH_CONFIG_DIR:-unset}" "$creds" >> "${AFKSYNC_GH_LOG:-/dev/null}"',
+  "exit 1",
+  "",
+].join("\n");
+
+const TRACKER_CREDENTIALS = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"];
+
 function seedHarnessDir(dir, midMerge) {
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
   mkdirSync(join(dir, "stub"), { recursive: true });
@@ -62,8 +73,8 @@ function seedHarnessDir(dir, midMerge) {
   copyFileSync(LIB, join(dir, "bin", "lib", "afksync.sh"));
   copyFileSync(AWKLOG, join(dir, "bin", "lib", "afklog.awk"));
   copyFileSync(REPORT, join(dir, "bin", "lib", "afkreport.sh"));
-  cpTree(repoPath("bin", "lib", "afkreportlib"), join(dir, "bin", "lib", "afkreportlib"), { recursive: true });
-  copyFileSync(repoPath("bin", "lib", "boundedrun.sh"), join(dir, "bin", "lib", "boundedrun.sh"));
+  cpTree(repoPath(["bin", "lib", "afkreportlib"]), join(dir, "bin", "lib", "afkreportlib"), { recursive: true });
+  copyFileSync(repoPath(["bin", "lib", "boundedrun.sh"]), join(dir, "bin", "lib", "boundedrun.sh"));
   copyFileSync(AFKLOGROTATE, join(dir, "bin", "lib", "afklogrotate.sh"));
   copyFileSync(RUNLOG, join(dir, "bin", "lib", "afkrunlog.sh"));
   execSync("git init -q -b main && git -c user.email=t@t -c user.name=t commit --allow-empty -q -m init", { cwd: dir, stdio: "ignore" });
@@ -83,6 +94,8 @@ export function failureHarness({ wall, code, fd = 2, midMerge = false }) {
   ].join("\n");
   writeFileSync(join(dir, "stub", "npx"), stub);
   chmodSync(join(dir, "stub", "npx"), 0o755);
+  writeFileSync(join(dir, "stub", "gh"), GH_STUB);
+  chmodSync(join(dir, "stub", "gh"), 0o755);
   spawnSync("bash", ["-c", "mkdir -p node_modules/.bin && printf '#!/bin/sh\\n' > node_modules/.bin/tsx && chmod +x node_modules/.bin/tsx"], { cwd: dir });
   const script = [
     "set -euo pipefail",
@@ -94,19 +107,23 @@ export function failureHarness({ wall, code, fd = 2, midMerge = false }) {
     'IMG="sandcastle:fixture-afk"',
     launcherTail(),
   ].join("\n");
+  const env = {
+    ...process.env,
+    AFKSYNC_STUB_WALL: INCIDENT_WALL,
+    AFKSYNC_STUB_CODE: String(code),
+    AFKSYNC_GH_LOG: join(dir, "gh.calls"),
+    GH_CONFIG_DIR: join(dir, "ghconfig"),
+    PATH: `${join(dir, "stub")}:${process.env.PATH}`,
+    TMPDIR: join(dir, "tmp"),
+  };
+  for (const name of TRACKER_CREDENTIALS) delete env[name];
   return {
     dir,
     run: () =>
       spawnSync("bash", ["-c", script], {
         encoding: "utf8",
         cwd: dir,
-        env: {
-          ...process.env,
-          AFKSYNC_STUB_WALL: INCIDENT_WALL,
-          AFKSYNC_STUB_CODE: String(code),
-          PATH: `${join(dir, "stub")}:${process.env.PATH}`,
-          TMPDIR: join(dir, "tmp"),
-        },
+        env,
       }),
     cleanup: () => rmSync(dir, { recursive: true, force: true }),
   };
