@@ -8,9 +8,10 @@ const ROOT = join(import.meta.dirname, "..", "..");
 
 import { extractBlock, harness, run, pollCount } from "./lib/tmuxwrap-harness.mjs";
 import { renderedEntryPath } from "../../harness/lib/renderedentry.mjs";
+import { STOCK_CLI_SKIP } from "../../harness/lib/stockcli.mjs";
 import { spawnBackstopMs } from "../../harness/lib/spawnbackstop.mjs";
 
-test("template and rendered tui.mts carry the byte-identical TMUX_WRAP_SH block", () => {
+test("template and rendered tui.mts carry the byte-identical TMUX_WRAP_SH block", { skip: STOCK_CLI_SKIP }, () => {
   const tpl = extractBlock(readFileSync(join(ROOT, "tui-run/src/tui.mts.tpl"), "utf8"));
   const rendered = extractBlock(readFileSync(renderedEntryPath("tui.mts"), "utf8"));
   assert.equal(rendered, tpl, "rendered .sandcastle/tui.mts drifted from tui-run/src/tui.mts.tpl — re-render or re-sync");

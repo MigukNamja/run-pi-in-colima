@@ -4,11 +4,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { planEnv } from "../src/forwards.mjs";
 import { renderedEntryPath } from "../../harness/lib/renderedentry.mjs";
+import { STOCK_CLI_SKIP } from "../../harness/lib/stockcli.mjs";
 
 const RENDERED = new Set([".sandcastle/main.mts", ".sandcastle/tui.mts"]);
 const pathOf = (file) => (RENDERED.has(file) ? renderedEntryPath(file.slice(12)) : join(import.meta.dirname, "..", "..", file));
 
-test("planEnv: static contract — the runners wire planEnv after the proxy lifecycle, keeping the literal deletes as floor", () => {
+test("planEnv: static contract — the runners wire planEnv after the proxy lifecycle, keeping the literal deletes as floor", { skip: STOCK_CLI_SKIP }, () => {
   for (const [file, hasDeletes] of [
     [".sandcastle/tui.mts", "literal"],
     ["tui-run/src/tui.mts.tpl", "placeholder"],

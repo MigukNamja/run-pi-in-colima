@@ -2,6 +2,7 @@
  * the outbox note contract: posted on landing and on skip, consumed, preserved on gh failure, cleared when stale, never a gh comment order
  */
 import { renderedEntryPath } from "../../../harness/lib/renderedentry.mjs";
+import { STOCK_CLI_SKIP } from "../../../harness/lib/stockcli.mjs";
 import { queueSource } from "./queuesource.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -152,7 +153,7 @@ test("#356 outbox: the ticket prompt and the queue-loop rules carry the same not
   assert.match(template, /Never run `gh` inside the sandbox/, "the template names the constraint explicitly");
 });
 
-test("#356 wiring: main.mts mounts the outbox and the queue loop owns the posting", () => {
+test("#356 wiring: main.mts mounts the outbox and the queue loop owns the posting", { skip: STOCK_CLI_SKIP }, () => {
   const main = readFileSync(renderedEntryPath("main.mts"), "utf8");
   assert.match(main, /hostPath: "\.sandcastle\/outbox", sandboxPath: "\/home\/agent\/outbox"/, "the outbox is a rw bind mount");
   const queue = queueSource();

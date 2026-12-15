@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { STOCK_DEP } from "../../harness/lib/stockcli.mjs";
+
+const OPTIONAL = [STOCK_DEP];
 
 const PROVISION_SCRIPT = "bin/lib/worktreeprovision.sh";
 const PROVISION = `bash ${PROVISION_SCRIPT}`;
@@ -20,7 +23,7 @@ export function directDependencies(root) {
 
 export function installGaps(root) {
   assert(typeof root === "string" && root !== "", `installGaps probes ${JSON.stringify(root)}/node_modules for each direct dependency; an empty root would probe the runner's own working directory and report the tree it happens to be standing in`);
-  const deps = directDependencies(root);
+  const deps = directDependencies(root).filter((dep) => !OPTIONAL.includes(dep));
   const gaps = deps.filter((dep) => !existsSync(join(root, "node_modules", dep, "package.json")));
   assert(gaps.length <= deps.length, `installGaps reports ${gaps.length} unresolved of ${deps.length} dependencies; installRefusal prints that pair as "N of M direct dependencies do not resolve", and a gap count over the dependency count would name more missing packages than the tree has`);
   return gaps;

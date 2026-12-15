@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderedEntryText } from "../harness/lib/renderedentry.mjs";
+import { STOCK_CLI_SKIP } from "../harness/lib/stockcli.mjs";
 
 const MODELS = join(import.meta.dirname, "..", "harness", "fixtures", "models.json");
 
@@ -18,7 +19,7 @@ test("fixture models.json yields one key variable per provider", () => {
 });
 
 for (const entry of ["main.mts", "tui.mts"]) {
-  test(`rendered ${entry} carries one delete process.env line per models.json key`, () => {
+  test(`rendered ${entry} carries one delete process.env line per models.json key`, { skip: STOCK_CLI_SKIP }, () => {
     const text = renderedEntryText(entry);
     for (const v of providerKeyVars()) {
       const hits = text.split("\n").filter((l) => l === `delete process.env.${v};`);
