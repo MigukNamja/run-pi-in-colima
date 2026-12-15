@@ -1,19 +1,17 @@
-"""The two shrink-only ratchets' persistence: load, write, and the raise
-refusals they share.
+"""The function ratchet's persistence: load, write, and the refusals on a raise.
 
 A baseline is one JSON object — `{"total": N}` plus optional `path: lines`
-entries — and both ratchets refuse a raise: `--rebaseline` (file lengths)
-without the explicit `--reset --grew-because "<why>"` pair exits 2 and prints
-every entry it would raise, and a missing baseline is not a raise from
-nothing. Entries an entry's file dropped (reached the ceiling, or gone) are
-reported by the rebaseline that removed them.
+entries — and `.functionlength-baseline.json` is the only one this scanner keeps
+now the file ceiling is absolute: both passes read their total through here, and
+the ratchet refuses a raise, so `--rebaseline-functions` without the explicit
+`--reset --grew-because "<why>"` pair exits 2 and prints every entry it would
+raise, and a missing baseline is not a raise from nothing.
 """
 
 import json
 
 from ccnscanlib.common import die
 
-BASELINE_NAME = ".filelength-baseline.json"
 FUNCTION_BASELINE_NAME = ".functionlength-baseline.json"
 
 
@@ -70,25 +68,17 @@ def write_baseline(baseline_path, total, entries):
         die(f"{baseline_path}: the baseline cannot be written ({error})")
 
 
-def dropped_entries(previous, entries):
-    assert isinstance(previous, (dict, type(None))), f"dropped_entries read {type(previous).__name__} as the baseline before the rebaseline, and it is either the loaded baseline or the absence of one"
-    old = previous["entries"] if previous else {}
-    dropped = [name for name in old if name not in entries]
-    assert all(name not in entries for name in dropped), f"dropped_entries reported {[name for name in dropped if name in entries]} as gone while the {len(entries)} entries it compared against still hold them, and a file reported dropped is raised out of the ratchet"
-    return dropped
-
-
 def rebaseline_refusal(baseline_path, previous, total):
     if previous is None:
         text = (
             f"--rebaseline refuses: {baseline_path} is missing, so there is no prior total to hold this scan against — writing {total} "
             "would establish the ratchet from nothing, and deleting the baseline is not a way to raise it. "
-            'If the baseline is genuinely new, or was lost and is being re-established deliberately: --rebaseline --reset --grew-because "<why>"'
+            'If the baseline is genuinely new, or was lost and is being re-established deliberately: --rebaseline-functions --reset --grew-because "<why>"'
         )
     else:
         text = (
             f"--rebaseline refuses: the total would rise from {previous['total']} to {total} — the ratchet is shrink-only, and a rebaseline can only lower it. "
-            "A deliberate raise is explicit and explained: --rebaseline --reset "
+            "A deliberate raise is explicit and explained: --rebaseline-functions --reset "
             '--grew-because "<what grew and why>" — it prints the growth it accepts'
         )
     assert previous is None or str(previous["total"]) in text, f"the refusal for {baseline_path} reads {text!r} and never names the {previous and previous['total']} it refuses to rise past, so a human cannot see how far the ratchet would move"

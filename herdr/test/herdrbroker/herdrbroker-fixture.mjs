@@ -3,32 +3,13 @@ import net from "node:net";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
-import { sleep } from "../herdr-fixture.mjs";
+import { sleep, upstreamSocket } from "../herdr-fixture.mjs";
 
-export { sleep, hello, report, waitFor } from "../herdr-fixture.mjs";
+export { sleep, hello, report, waitFor, upstreamSocket } from "../herdr-fixture.mjs";
 
 export const PANE = "pane-test";
 export const SOURCE = "custom:pi-colima";
 export const AGENT = "pi";
-
-export function fakeUpstream(sockPath) {
-  const seen = [];
-  const server = net.createServer((client) => {
-    let buf = "";
-    client.on("data", (d) => {
-      buf += d.toString();
-      const nl = buf.indexOf("\n");
-      if (nl < 0) return;
-      const line = buf.slice(0, nl);
-      seen.push(JSON.parse(line));
-      client.write(`${JSON.stringify({ id: JSON.parse(line).id, result: { ok: true } })}\n`);
-    });
-    client.on("error", () => {});
-  });
-  return new Promise((resolveUp) => {
-    server.listen(sockPath, () => resolveUp({ server, seen }));
-  });
-}
 
 export function openClient(port) {
   const s = net.createConnection({ host: "127.0.0.1", port });
@@ -81,7 +62,7 @@ export function talk(port, frames, { timeoutMs = 1500, expect = 0 } = {}) {
 export async function startBroker(mod, overrides = {}) {
   const dir = sockDir("herdrbroker-");
   const sockPath = join(dir, "herdr.sock");
-  const upstream = await fakeUpstream(sockPath);
+  const upstream = await upstreamSocket(sockPath);
   const logLines = [];
   const broker = await mod.startHerdrBroker({
     socketPath: sockPath,

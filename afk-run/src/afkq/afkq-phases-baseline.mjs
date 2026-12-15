@@ -9,12 +9,12 @@ import { runProbeRedRepair } from "./afkq-probered.mjs";
 import { phaseFacts } from "./afkq-reporttext.mjs";
 import { crashRefusal } from "./afkq-summary.mjs";
 
-export async function baselinePhase({ root, baselineGate, ghFn, turn, state, summary, night, now, errOut, out, stop }) {
+export async function baselinePhase({ root, gates, ghFn, turn, state, summary, night, now, errOut, out, stop }) {
   assert(typeof root === "string", `baselinePhase runs the host baseline under ${JSON.stringify(root)} before any ticket session starts on it`);
   assert(typeof stop === "function", `baselinePhase stops the night through ${JSON.stringify(typeof stop)}; a phase that cannot stop writes tickets onto an unchecked tree`);
   let baseline = null;
   try {
-    baseline = await runHostBaseline({ root, gate: baselineGate ?? defaultBaselineGate(process.env), gh: ghFn, now, errOut });
+    baseline = await runHostBaseline({ root, gate: gates.baselineGate ?? defaultBaselineGate(process.env), gh: ghFn, now, errOut });
     night.baseline = phaseFacts(baseline);
     if (baseline.refusal) {
       state.lastRefusal = baseline.refusal;
@@ -35,7 +35,7 @@ export async function baselinePhase({ root, baselineGate, ghFn, turn, state, sum
   return { baseline, stopped: false };
 }
 
-export async function repairRedProbe({ root, sandbox, hooks, probeGate, probeSandbox, baseline, night, now, errOut, out, outboxDir, state, summary, gh, turn, probe, runProbe, stop }) {
+export async function repairRedProbe({ root, sandbox, hooks, gates, baseline, night, now, errOut, out, outboxDir, state, summary, gh, turn, probe, runProbe, stop }) {
   assert(typeof outboxDir === "string", `repairRedProbe re-runs the container probe into ${JSON.stringify(outboxDir)}, the outbox the boundary collects the repaired tree's artifact from`);
   assert(typeof probe === "object", `repairRedProbe was handed the probe that came back red as ${typeof probe}; its record is what the repair reads the first failure off`);
   state.probeRepairUsed = true;
@@ -65,8 +65,8 @@ export async function repairRedProbe({ root, sandbox, hooks, probeGate, probeSan
       baseline: declared,
       check: declaredRedCheck({
         root,
-        gate: probeGate ?? defaultProbeGate(process.env),
-        createSandbox: probeSandbox ?? defaultProbeSandbox,
+        gate: gates.probeGate ?? defaultProbeGate(process.env),
+        createSandbox: gates.probeSandbox ?? defaultProbeSandbox,
         sandbox,
         hooks,
         now,
@@ -79,7 +79,7 @@ export async function repairRedProbe({ root, sandbox, hooks, probeGate, probeSan
   return { probe: again, stopped: false, declaredRed: true };
 }
 
-export async function probePhase({ root, sandbox, hooks, probeGate, probeSandbox, baseline, night, now, errOut, out, outboxDir, state, summary, gh, turn, stop }) {
+export async function probePhase({ root, sandbox, hooks, gates, baseline, night, now, errOut, out, outboxDir, state, summary, gh, turn, stop }) {
   const runProbe = () => {
     assert(typeof now === "function", `runProbe stamps the probe's records from ${JSON.stringify(typeof now)}; the launch's clock is what the record says the container ran on`);
     assert(typeof errOut.write === "function", `runProbe reports the probe's own refusals to ${JSON.stringify(typeof errOut.write)}, which is the run's stderr`);
@@ -87,8 +87,8 @@ export async function probePhase({ root, sandbox, hooks, probeGate, probeSandbox
       root,
       sandbox,
       hooks,
-      gate: probeGate ?? defaultProbeGate(process.env),
-      createSandbox: probeSandbox ?? defaultProbeSandbox,
+      gate: gates.probeGate ?? defaultProbeGate(process.env),
+      createSandbox: gates.probeSandbox ?? defaultProbeSandbox,
       baseline,
       now,
       errOut,
@@ -112,5 +112,5 @@ export async function probePhase({ root, sandbox, hooks, probeGate, probeSandbox
   if (!probe.refusal) return { probe, stopped: false };
   state.lastRefusal = probe.refusal;
   if (!probeRepairable(probe, state, night.humanOnly === true)) return { stopped: true, exit: stop(probe.stopReason, 1) };
-  return await repairRedProbe({ root, sandbox, hooks, probeGate, probeSandbox, baseline, night, now, errOut, out, outboxDir, state, summary, gh, turn, probe, runProbe, stop });
+  return await repairRedProbe({ root, sandbox, hooks, gates, baseline, night, now, errOut, out, outboxDir, state, summary, gh, turn, probe, runProbe, stop });
 }

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 
-const AWK = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afklog.awk");
+const AWK = resolve(import.meta.dirname, "..", "..", "..", "..", "bin", "lib", "afklog.awk");
 
 function decorate(input, { console: consoleMode = false } = {}) {
   const args = consoleMode ? ["-v", "mode=console"] : [];

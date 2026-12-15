@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -115,12 +115,18 @@ export function tempRepo({ manifestText = JSON.stringify(fixtureMap(), null, 2) 
     writeFileSync(join(dir, path), content);
     run(["add", "-A"]);
     run(["commit", "-q", "-m", `touch ${path}`]);
+  }, remove: (path) => {
+    assert(typeof path === "string" && path.length > 0, `remove deleted ${JSON.stringify(path)} inside ${JSON.stringify(dir)}, and an empty path asks git to remove the tree's own root instead of the one file the fixture meant to take away`);
+    assert(existsSync(join(dir, path)), `remove deleted ${JSON.stringify(path)} inside ${JSON.stringify(dir)}, and a path the fixture never wrote commits a deletion of nothing and leaves the plan diffing a tree that never held the file`);
+    rmSync(join(dir, path));
+    run(["add", "-A"]);
+    run(["commit", "-q", "-m", `remove ${path}`]);
   } };
 }
 
-export function plan(dir, args = []) {
-  assert(dir?.length > 0, `plan ran the planner inside ${JSON.stringify(dir)}, and it passes that directory as the tree to plan — an empty value plans the harness working directory, a tree whose domains are not the fixture's`);
-  assert(Array.isArray(args), `plan passed ${JSON.stringify(args)} through to the planner's command line, and each element becomes one argument there — anything else reaches the planner as its own text and the run reports an argument error rather than the plan under test`);
+export function runPlanner(dir, args = []) {
+  assert(dir?.length > 0, `runPlanner ran the planner inside ${JSON.stringify(dir)}, and it passes that directory as the tree to plan — an empty value plans the harness working directory, a tree whose domains are not the fixture's`);
+  assert(Array.isArray(args), `runPlanner passed ${JSON.stringify(args)} through to the planner's command line, and each element becomes one argument there — anything else reaches the planner as its own text and the run reports an argument error rather than the plan under test`);
   const r = spawnSync(process.execPath, [RUNNER, "plan", "--root", dir, "--base", "HEAD~1", "--json", ...args], { cwd: dir, encoding: "utf8" });
   return { status: r.status, stdout: r.stdout, stderr: r.stderr, json: r.status === 0 ? JSON.parse(r.stdout) : null };
 }

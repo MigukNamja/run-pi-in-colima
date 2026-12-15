@@ -171,7 +171,6 @@ test("--soft exits 0 beside --fail, and a separate hard scan still exits non-zer
     commit(dir, "new");
     const soft = spawnSync("python3", [SCAN, dir, "--soft", "--base", "main", "--fail", "--files"], { encoding: "utf8" });
     assert.equal(soft.status, 0);
-    put(dir, ".filelength-baseline.json", '{"total": 0}\n');
     const hard = spawnSync("python3", [SCAN, dir, "--files", "--fail"], { encoding: "utf8" });
     assert.equal(hard.status, 1);
   } finally {

@@ -169,6 +169,7 @@ test("#1411 a container probe that crashes refuses the night with an unknown kin
     const errOut = { text: "", write(s) { this.text += s; } };
     const res = await probePhase({
       root,
+      gates: {},
       outboxDir: join(root, "outbox"),
       baseline: {},
       night,

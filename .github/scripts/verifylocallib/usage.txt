@@ -16,7 +16,7 @@ steps:
   padding     opt-in — an assertion on the source lines this branch adds that
               can never fail — a literal truthy subject, two constant
               operands, the same identifier on both sides — is refused (#2006)
-  twins       pre-commit + pre-push — the five shipped-bytes guards (#2100):
+  twins       pre-commit + pre-push — the nine shipped-bytes guards (#2100):
               every .sandcastle twin of a service's src against its source, the
               shipped and deps manifests and the template goldens, over the whole
               tree, so a copy the container executes cannot drift from the source
@@ -34,8 +34,8 @@ steps:
               every function at most CCN 10 and 75 lines, the over-count held
               to the shrink-only ratchet in .functionlength-baseline.json
   filelength  test.yml             — every judged file at most 300 code lines,
-              JSON at 400; new files absolutely, baselined ones against the
-              shrink-only ratchet in .filelength-baseline.json
+              JSON at 400, refused absolutely; and a change whose added lines
+              carry a code file past 300 lands that file at or under 200
   zanity      pre-push + pre-commit — two whole-tree passes. First `zanity check .
               --production --fail-on error`: zero tolerance, so no error passes
               whatever .zanity-baseline.json holds. Then zanity check over the whole

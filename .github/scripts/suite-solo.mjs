@@ -5,6 +5,7 @@ import { loadavg, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
 import { deadlineFlag, suiteTestTimeoutMs } from "./suite-guard.mjs";
+import { withoutRepoLocation } from "./suiteclone.mjs";
 
 export const FLAKY_EXIT = 7;
 
@@ -76,7 +77,7 @@ export function runSolo(file, { env = process.env, timeoutMs = suiteTestTimeoutM
   assert(Number.isInteger(timeoutMs) && timeoutMs > 0, `runSolo gives the child ${timeoutMs + SOLO_GRACE_MS}ms; spawnSync refuses a timeout that is not an unsigned integer with ERR_OUT_OF_RANGE, and that throw lands in the pass that classifies a shard's failures instead of reporting which file was flaky`);
   assert(timeoutMs + SOLO_GRACE_MS > suiteTestTimeoutMs(env), `runSolo kills the child at ${timeoutMs + SOLO_GRACE_MS}ms but hands it a --test-timeout of ${suiteTestTimeoutMs(env)}ms: node's own deadline has to fire first, or a solo rerun that is merely slow is killed by spawnSync and comes back as a hard failure instead of the named timeout that says which file was slow`);
   const dir = mkdtempSync(join(tmpdir(), "suite-solo-"));
-  const childEnv = { ...env, TMPDIR: dir };
+  const childEnv = { ...withoutRepoLocation(env), TMPDIR: dir };
   delete childEnv.NODE_TEST_CONTEXT;
   delete childEnv.NODE_V8_COVERAGE;
   try {

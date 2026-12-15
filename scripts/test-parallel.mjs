@@ -10,7 +10,7 @@ import { deadlineFlag, guardNodeOptions } from "../.github/scripts/suite-guard.m
 import { reporterArgs, startRecorder, telemetryDir } from "../.github/scripts/suite-telemetry.mjs";
 import { killGroups, reapOnSignals } from "../.github/scripts/suite-procgroup.mjs";
 import { makeSockRoot, SOCK_ROOT_ENV } from "../harness/lib/sockroot.mjs";
-import { driftRefusal, drift, snapshot } from "../.github/scripts/domainslib/repodrift.mjs";
+import { driftRefusal, drift, enforceBare, snapshot } from "../.github/scripts/domainslib/repodrift.mjs";
 import { chooseScratch, leakLine, makeSuiteTmp, reapSuiteTmp } from "../.github/scripts/suite-tmpdir.mjs";
 import { isSupervised, register, superviseOrContinue, withoutSupervisor } from "../.github/scripts/suite-supervise.mjs";
 import { installRefusal, provisionInstall } from "../.github/scripts/suite-installcheck.mjs";
@@ -56,7 +56,7 @@ if (!process.env[IN_CLONE_ENV] && isRepoRoot(process.cwd())) {
 }
 
 const A_PREFIXES = ["guards/", "payload/", ".github/scripts/test/", "bin/test/", "scanners/test/", "bin/lib/slice/tpl/test/", "bin/lib/image/test/", "bin/lib/test/", "test/", "credential-proxy/", "comment-gate/"];
-const B_FILES = new Set(["test/afklive.test.mjs", "test/afklive-failure.test.mjs", "test/afklive-inflight.test.mjs", "test/afklive-titles.test.mjs", "bin/lib/test/afkrunlog.test.mjs", "bin/lib/test/afkrunlogawk.test.mjs", "bin/lib/test/afkrunlogdrain.test.mjs", "bin/lib/test/afkrunloglocale.test.mjs", "bin/lib/image/test/interactivebuild.test.mjs"]);
+const B_FILES = new Set(["test/afklive.test.mjs", "test/afklive-failure.test.mjs", "test/afklive-inflight.test.mjs", "test/afklive-titles.test.mjs", "bin/lib/test/afkrunlog.test.mjs", "bin/lib/test/afkrunlogawk.test.mjs", "bin/lib/test/afkrunlogdrain.test.mjs", "bin/lib/test/afkrunloglocale.test.mjs", "bin/lib/image/test/interactivebuild/interactivebuild.test.mjs"]);
 const shardA = [];
 const shardB = [];
 const seen = new Set();
@@ -110,6 +110,12 @@ const runShard = (g, name) => {
   capped.notes.forEach((n) => process.stderr.write(`${n}\n`));
   return spawn(capped.argv[0], capped.argv.slice(1), { stdio: ["ignore", "pipe", "pipe"], env });
 };
+
+const bare = enforceBare(process.cwd());
+if (bare) {
+  process.stderr.write(`${bare}\n`);
+  process.exit(1);
+}
 
 const driftBefore = snapshot(process.cwd());
 

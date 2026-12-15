@@ -3,33 +3,14 @@ import net from "node:net";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
-import { sleep, hello, report } from "../herdr-fixture.mjs";
+import { sleep, hello, report, upstreamSocket } from "../herdr-fixture.mjs";
 
-export { sleep, hello, report } from "../herdr-fixture.mjs";
+export { sleep, hello, report, upstreamSocket } from "../herdr-fixture.mjs";
 
 export const PANE = "pane-test";
 export const SOURCE = "custom:pi-colima";
 export const AGENT = "pi";
 export const CONTAINER = "0123456789abcdef0123456789abcdef01234567";
-
-export function fakeUpstream(sockPath) {
-  const seen = [];
-  const server = net.createServer((client) => {
-    let buf = "";
-    client.on("data", (d) => {
-      buf += d.toString();
-      const nl = buf.indexOf("\n");
-      if (nl < 0) return;
-      const line = buf.slice(0, nl);
-      seen.push(JSON.parse(line));
-      client.write(`${JSON.stringify({ id: JSON.parse(line).id, result: { ok: true } })}\n`);
-    });
-    client.on("error", () => {});
-  });
-  return new Promise((resolveUp) => {
-    server.listen(sockPath, () => resolveUp({ server, seen }));
-  });
-}
 
 export async function awaitFrames(seen, pred, { timeoutMs = 30000 } = {}) {
   const deadline = Date.now() + timeoutMs;
@@ -44,7 +25,7 @@ export async function awaitFrames(seen, pred, { timeoutMs = 30000 } = {}) {
 export async function startBroker(mod, { hostDir, overrides = {} } = {}) {
   const dir = sockDir("herdrrestore-");
   const sockPath = join(dir, "herdr.sock");
-  const upstream = await fakeUpstream(sockPath);
+  const upstream = await upstreamSocket(sockPath);
   const logLines = [];
   const sessionsDir = join(dir, "repo", ".sandcastle", "pi-sessions");
   mkdirSync(sessionsDir, { recursive: true });

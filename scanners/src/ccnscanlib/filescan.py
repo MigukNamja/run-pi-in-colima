@@ -12,7 +12,6 @@ file's length is text.
 import os
 from pathlib import Path, PurePosixPath
 
-from ccnscanlib.baseline import BASELINE_NAME
 from ccnscanlib.common import die
 from ccnscanlib.walk import walk_skip
 
@@ -63,8 +62,8 @@ def file_records(root, file_ceiling, data_ceiling):
         except (OSError, UnicodeDecodeError, ValueError) as error:
             die(f"{rel}: the file cannot be read ({error})")
         kind, ceiling = file_kind(rel, file_ceiling, data_ceiling)
-        records.append({"path": rel, "kind": kind, "lines": len(text.splitlines()), "ceiling": ceiling, "recorded": None})
-    assert all(record["kind"] is not None for record in records), f"the file-length pass read {sum(1 for record in records if record['kind'] is None)} files file_targets did not judge; a record with no kind carries no ceiling, so the ratchet compares its length against None"
+        records.append({"path": rel, "kind": kind, "lines": len(text.splitlines()), "ceiling": ceiling})
+    assert all(record["kind"] is not None for record in records), f"the file-length pass read {sum(1 for record in records if record['kind'] is None)} files file_targets did not judge; a record with no kind carries no ceiling, so the pass compares its length against None"
     assert all(record["ceiling"] in (file_ceiling, data_ceiling) for record in records), f"the file-length pass over {root} judged a record against a ceiling this call never set; the report prints that ceiling as the rule the file was measured by"
     return records
 

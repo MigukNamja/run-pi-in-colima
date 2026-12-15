@@ -7,8 +7,13 @@ This bans the environment and hand-running a hook, not pushing: an interactive s
 ## What stops it
 
 - The suite preload (`harness/lib/netguard.cjs`) deletes the repo-location variables from every test process and every subprocess it spawns.
+- The runner strips them again from the environment it hands to a domain child (`.github/scripts/domainslib/child.mjs`). Git hands a hook its own repository, so a run a hook started carries the leak into every domain whose command is not a suite and therefore carries no preload.
 - `npm test` and `npm run verify` compare `core.bare`, `core.worktree`, `HEAD` and the checked-out branch before and after, and exit 1 naming the change and the repair.
-- Neither covers `node --test <file>` run directly, and neither restores anything.
+- Both hold `core.bare=false` as an invariant before they measure the tree: a repository they find bare is set back to false, named in the output, and the run exits 1. The run that finds it pays for the repair, so the tree is usable to everything after it.
+- A verify-local step that runs tests does so through `node_test_without_repo` (`.github/scripts/verifylocallib/tools.sh`), which strips the same nine keys the suite strips. That step is the one place the leak reaches a test process from inside a hook, and `.github/scripts/test/repoenvinvariant.test.mjs` pins it.
+- Neither the preload nor the compare covers `node --test <file>` run by hand.
+
+The one writer in the tree is `guards/gitenvguard.test.mjs`, whose drift case sets `core.bare=true` on the repository its helper resolves and puts it back on the next line. A leaked `GIT_DIR` aims that pair at the tree running the suite, and a run killed between the two — the 120s deadline a loaded shard puts on the file — leaves it bare for everyone sharing the repository until someone notices. The helper resolves by cwd alone, so the write lands in the fixture even when a path it did not expect hands it a repository.
 
 ## What a session does
 
@@ -19,4 +24,4 @@ This bans the environment and hand-running a hook, not pushing: an interactive s
 
 ## Repair
 
-`git config core.bare false`, then restore each moved ref from `git reflog` (`git update-ref`), `git reset` the index, and `git checkout -- .gitignore`. A fixture commit has the subject `base`, `edit` or `human commit mid-run`.
+`git config core.bare false` — which `npm test` and `npm run verify` now do themselves when they find it, then restore each moved ref from `git reflog` (`git update-ref`), `git reset` the index, and `git checkout -- .gitignore`. A fixture commit has the subject `base`, `edit` or `human commit mid-run`.

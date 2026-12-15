@@ -69,7 +69,10 @@ test("the catalogue the real binary prints carries a gloss after 'all', and a gl
   assert.throws(() => ruleCatalogue("The rules are: all (every rule) parse-error (broken"), /broken/);
 });
 
-function stub(dir, { exit = { infer: 0, semantic: 0 }, answers = 0, findings = {} } = {}) {
+function stub(dir, { exit = { infer: 0, semantic: 0 }, answers = 0, findings = {}, envelope = false } = {}) {
+  const emit = envelope
+    ? "const t = table[layer] ?? []; process.stdout.write(JSON.stringify({ findings: t, totals: { flagged: t.length } }));"
+    : "process.stdout.write(JSON.stringify(table[layer] ?? []));";
   const bin = join(dir, "fakezanity");
   writeFileSync(bin, `#!/usr/bin/env node
 const argv = process.argv.slice(2);
@@ -87,7 +90,7 @@ if (${JSON.stringify(exit)}.hasOwnProperty(layer) && ${JSON.stringify(exit)}[lay
   process.stderr.write("stub-model could not reach its server: ConnectionFailed (HTTP 0, 3 attempts)\\n");
   process.exit(${JSON.stringify(exit)}[layer]);
 }
-process.stdout.write(JSON.stringify(table[layer] ?? []));
+${emit}
 `);
   chmodSync(bin, 0o755);
   return bin;
@@ -130,6 +133,26 @@ test("a measured run reports each layer's cost, its model findings and its zanit
   assert.doesNotMatch(r.stdout, /shared-rule \|/);
   assert.match(r.stdout, /zanity 9\.9\.9/);
   assert.ok(existsSync(join(dir, "store", "history.jsonl")));
+});
+
+test("a --json envelope is read as the findings it wraps, as a bare array is", () => {
+  const dir = repo();
+  const r = run(dir, ["--no-tracker", "--layers", "infer"], { ZANITY_BIN: stub(dir, { findings, envelope: true }) });
+  assert.equal(r.status, EXIT.ok, r.stderr);
+  assert.match(r.stdout, /### infer — measured/);
+  assert.match(r.stdout, /cryptic-error \| 1/);
+  assert.doesNotMatch(r.stdout, /shared-rule \|/);
+});
+
+test("an absolute --store-dir keeps its store outside the tree instead of nesting a copy inside it", () => {
+  const dir = repo();
+  const outside = mkdtempSync(join(tmpdir(), "zmc-outside-"));
+  const r = spawnSync(process.execPath, [SCRIPT, "--no-tracker", "--layers", "infer", "--store-dir", join(outside, "keep")], {
+    cwd: dir, encoding: "utf8", env: { ...process.env, HOME: dir, STUB_LOG: join(dir, "asked.log"), ZANITY_BIN: stub(dir, { findings }) },
+  });
+  assert.equal(r.status, EXIT.ok, r.stderr);
+  assert.ok(existsSync(join(outside, "keep", "history.jsonl")), "the night's history belongs where --store-dir names");
+  assert.equal(existsSync(join(dir, "outside")), false, "an absolute path joined onto the tree root would nest a second store under the repository");
 });
 
 test("a layer whose server never answered is a skip that names zanity's own cause", () => {

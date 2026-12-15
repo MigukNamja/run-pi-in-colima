@@ -54,12 +54,12 @@ const usage = [
   "  - the row's kind is release or binary — custom, external and apt rows and the image-baked headers and venvs (tree-sitter, playwright) are not this command; their apply is a rebuild",
 ].join("\n");
 
-export function parseArgs(argv) {
-  assert(Array.isArray(argv), `parseArgs reads ${typeof argv} for its arguments, and its only caller hands it process.argv.slice(2), which is always an array`);
+export function parseBinaryDepArgs(argv) {
+  assert(Array.isArray(argv), `parseBinaryDepArgs reads ${typeof argv} for its arguments, and its only caller hands it process.argv.slice(2), which is always an array`);
   const opts = { dryRun: false, gh: "gh", curl: "curl", docker: "docker", build: REBUILD, root: REPO };
   const pos = [];
   for (let i = 0; i < argv.length; i++) {
-    assert(i < argv.length, `parseArgs read argv index ${i} of ${argv.length}, past the end of the array it was handed`);
+    assert(i < argv.length, `parseBinaryDepArgs read argv index ${i} of ${argv.length}, past the end of the array it was handed`);
     const a = argv[i];
     if (HELP.has(a)) { console.log(usage); return { usage: true }; }
     if (a === "--dry-run") { opts.dryRun = true; continue; }
@@ -127,7 +127,7 @@ function oneArch(run, ref, payload, arch) {
 
 function verifyArches(opts, ref) {
   assert(typeof ref.asset === "string" && ref.asset !== "", `verifyArches expands ${JSON.stringify(ref.asset)} for both arches and holds each download to the API digest; an empty pattern would verify a file named by the version alone`);
-  assert(typeof ref.version === "string" && VERSION_RE.test(ref.version), `verifyArches computes the digests of ${JSON.stringify(ref.version)}, which plan() writes into the ${MANIFEST} row; anything else moves that row to a version the image validator refuses`);
+  assert(typeof ref.version === "string" && VERSION_RE.test(ref.version), `verifyArches computes the digests of ${JSON.stringify(ref.version)}, which applyBinaryDep() writes into the ${MANIFEST} row; anything else moves that row to a version the image validator refuses`);
   const release = releaseJson(opts, ref);
   if (release.err) return release;
   const dir = mkdtempSync(join(tmpdir(), "apply-binary-"));
@@ -148,7 +148,7 @@ const keyedMismatch = (fields, digests) => {
 };
 
 const nextLineOf = (fields, version, tag, digests) => {
-  assert(Array.isArray(fields) && typeof version === "string" && typeof tag === "string", `nextLineOf rebuilds the ${MANIFEST} row from ${typeof fields} fields, version ${JSON.stringify(version)} and tag ${JSON.stringify(tag)}, and plan() writes that line over the row it just verified`);
+  assert(Array.isArray(fields) && typeof version === "string" && typeof tag === "string", `nextLineOf rebuilds the ${MANIFEST} row from ${typeof fields} fields, version ${JSON.stringify(version)} and tag ${JSON.stringify(tag)}, and applyBinaryDep() writes that line over the row it just verified`);
   assert(DIGEST_HEX.test(digests?.x64 ?? "") && DIGEST_HEX.test(digests?.arm64 ?? ""), `nextLineOf writes digests.x64 ${digests?.x64} and digests.arm64 ${digests?.arm64} into the row; anything that is not 64 hex characters is a digest nobody computed`);
   return [...fields.slice(0, 2), version, tag, fields[4], fields[5], fields[6], digests.x64, digests.arm64, fields[9]].join("|");
 };
@@ -268,8 +268,8 @@ function preflight(opts) {
   return { row };
 }
 
-export function plan(opts) {
-  assert(typeof opts === "object", `plan applies the row and the version parseArgs produced to the manifest and the image, and every rewrite below is keyed on those two`);
+export function applyBinaryDep(opts) {
+  assert(typeof opts === "object", `applyBinaryDep applies the row and the version parseBinaryDepArgs produced to the manifest and the image, and every rewrite below is keyed on those two`);
   const pre = preflight(opts);
   if (pre.err) { emit("err", `${pre.err}`); return 1; }
   const { fields } = pre.row;
@@ -289,10 +289,10 @@ export function plan(opts) {
   }
   rewrite(pre.row, nextLine, name, opts.version);
   const applied = rebuildAndProbe(opts, pre.row, opts.version, rewriteDeps(deps.row, deps.line, name));
-  assert([0, 1].includes(applied), `plan hands the shell the status of the apply — ${JSON.stringify(applied)} came back from the rebuild and the in-image probe, and the launcher reads any other value as an exit it cannot report`);
+  assert([0, 1].includes(applied), `applyBinaryDep hands the shell the status of the apply — ${JSON.stringify(applied)} came back from the rebuild and the in-image probe, and the launcher reads any other value as an exit it cannot report`);
   return applied;
 }
 
-const opts = parseArgs(process.argv.slice(2));
+const opts = parseBinaryDepArgs(process.argv.slice(2));
 if (opts === null) process.exit(2);
-if (!opts.usage) { console.log("preconditions: the host (release assets are refused in the sandbox), gh authenticated, docker for a real apply, and a release|binary row"); process.exit(plan(opts)); }
+if (!opts.usage) { console.log("preconditions: the host (release assets are refused in the sandbox), gh authenticated, docker for a real apply, and a release|binary row"); process.exit(applyBinaryDep(opts)); }

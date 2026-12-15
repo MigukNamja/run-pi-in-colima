@@ -5,20 +5,23 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writ
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { copyProxyFamily, PROXY_FAMILY } from "../harness/lib/proxymodules.mjs";
+import { e2eText, e2eParts } from "../harness/lib/e2esmokepaths.mjs";
 import { cpTree } from "../harness/lib/cptree.mjs";
 import { spawnBackstopMs } from "../harness/lib/spawnbackstop.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const FLIP = join(ROOT, "test", "e2e", "flip-wizard.sh");
 
-const flip = () => readFileSync(FLIP, "utf8");
+const flip = () => e2eText(FLIP);
 
 test("the flip wizard exists, is executable, parses as bash, and carries no comments", () => {
   assert.ok(statSync(FLIP).mode & 0o111, "must be executable");
-  const r = spawnSync("bash", ["-n", FLIP], { encoding: "utf8" });
-  assert.equal(r.status, 0, `bash -n must pass: ${r.stderr}`);
-  const noC = spawnSync("node", [join(ROOT, "comment-gate", "src", "nocomments.mjs"), "check", FLIP], { encoding: "utf8" });
-  assert.equal(noC.status, 0, `nocomments gate must pass: ${noC.stdout}${noC.stderr}`);
+  for (const part of e2eParts(FLIP)) {
+    const r = spawnSync("bash", ["-n", part], { encoding: "utf8" });
+    assert.equal(r.status, 0, `bash -n must pass for ${part}: ${r.stderr}`);
+    const noC = spawnSync("node", [join(ROOT, "comment-gate", "src", "nocomments.mjs"), "check", part], { encoding: "utf8" });
+    assert.equal(noC.status, 0, `nocomments gate must pass for ${part}: ${noC.stdout}${noC.stderr}`);
+  }
 });
 
 test("the wizard derives the provider set, never hard-codes key names in assertions", () => {

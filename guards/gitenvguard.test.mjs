@@ -13,9 +13,14 @@ import { drift, driftRefusal, snapshot } from "../.github/scripts/domainslib/rep
 const ROOT = resolve(import.meta.dirname, "..");
 const CLOCK_MS = 1_700_000_000_000;
 const dirs = [];
-after(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
+let rootClone = null;
+after(() => {
+  if (rootClone) removeSuiteClone(rootClone);
+  dirs.forEach((d) => rmSync(d, { recursive: true, force: true }));
+});
 
-const sh = (cwd, argv) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...argv], { cwd, encoding: "utf8" });
+const SH_ENV = withoutRepoLocation();
+const sh = (cwd, argv) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...argv], { cwd, encoding: "utf8", env: SH_ENV });
 const tmp = () => {
   const d = mkdtempSync(join(tmpdir(), "gitenvguard-"));
   dirs.push(d);
@@ -27,6 +32,7 @@ const victim = () => {
   sh(d, ["commit", "-q", "--allow-empty", "-m", "real"]);
   return d;
 };
+const suiteCloneOnce = () => (rootClone ??= createSuiteClone(ROOT));
 
 const FIXTURE_CHILD = `
 const { spawnSync } = require("node:child_process");
@@ -101,26 +107,18 @@ test("#910 the refusal names every change and the repair", () => {
 test("the suite runs in a throwaway clone, so a concurrent merge in the live tree cannot read as drift", () => {
   const src = readFileSync(join(ROOT, "scripts/test-parallel.mjs"), "utf8");
   assert.match(src, /runInClone\(/);
-  const dir = createSuiteClone(ROOT);
-  try {
-    assert.notEqual(dir, ROOT);
-    assert.equal(sh(dir, ["rev-parse", "HEAD"]).stdout.trim(), sh(ROOT, ["rev-parse", "HEAD"]).stdout.trim());
-  } finally {
-    removeSuiteClone(dir);
-  }
+  const dir = suiteCloneOnce();
+  assert.notEqual(dir, ROOT);
+  assert.equal(sh(dir, ["rev-parse", "HEAD"]).stdout.trim(), sh(ROOT, ["rev-parse", "HEAD"]).stdout.trim());
 });
 
 test("the suite clone carries uncommitted edits, and a non-repo directory is not cloned", () => {
-  const dir = createSuiteClone(ROOT);
-  try {
-    const dirty = sh(ROOT, ["diff", "--name-only"]).stdout.split("\n").filter(Boolean)[0];
-    if (dirty && existsSync(join(ROOT, dirty))) {
-      assert.equal(readFileSync(join(dir, dirty), "utf8"), readFileSync(join(ROOT, dirty), "utf8"));
-    }
-    assert.ok(existsSync(join(dir, ".github/scripts/suiteclone.mjs")));
-  } finally {
-    removeSuiteClone(dir);
+  const dir = suiteCloneOnce();
+  const dirty = sh(ROOT, ["diff", "--name-only"]).stdout.split("\n").filter(Boolean)[0];
+  if (dirty && existsSync(join(ROOT, dirty))) {
+    assert.equal(readFileSync(join(dir, dirty), "utf8"), readFileSync(join(ROOT, dirty), "utf8"));
   }
+  assert.ok(existsSync(join(dir, ".github/scripts/suiteclone.mjs")));
   assert.equal(isRepoRoot(ROOT), true);
   assert.equal(isRepoRoot(mkdtempSync(join(tmpdir(), "norepo-"))), false);
 });
@@ -225,22 +223,18 @@ test("#1384 a worktree typechange lands as a file, and the clone does not write 
 });
 
 test("the suite clone sits on the root's HEAD commit, stale clones are swept, fixture env is scrubbed", () => {
-  const dir = createSuiteClone(ROOT);
-  try {
-    assert.equal(sh(dir, ["rev-parse", "HEAD"]).stdout.trim(), sh(ROOT, ["rev-parse", "HEAD"]).stdout.trim());
-    const fixtureRoot = tmp();
-    const stale = join(fixtureRoot, "tmp", "suite-clone-fixture");
-    mkdirSync(stale, { recursive: true });
-    const taken = new Date(CLOCK_MS);
-    utimesSync(stale, taken, taken);
-    sweepStaleClones(fixtureRoot, CLOCK_MS);
-    assert.ok(existsSync(stale));
-    sweepStaleClones(fixtureRoot, CLOCK_MS + 2 * 60 * 60 * 1000);
-    assert.equal(existsSync(stale), false);
-    assert.ok(existsSync(dir), "a sweep of another root never touches this clone");
-  } finally {
-    removeSuiteClone(dir);
-  }
+  const dir = suiteCloneOnce();
+  assert.equal(sh(dir, ["rev-parse", "HEAD"]).stdout.trim(), sh(ROOT, ["rev-parse", "HEAD"]).stdout.trim());
+  const fixtureRoot = tmp();
+  const stale = join(fixtureRoot, "tmp", "suite-clone-fixture");
+  mkdirSync(stale, { recursive: true });
+  const taken = new Date(CLOCK_MS);
+  utimesSync(stale, taken, taken);
+  sweepStaleClones(fixtureRoot, CLOCK_MS);
+  assert.ok(existsSync(stale));
+  sweepStaleClones(fixtureRoot, CLOCK_MS + 2 * 60 * 60 * 1000);
+  assert.equal(existsSync(stale), false);
+  assert.ok(existsSync(dir), "a sweep of another root never touches this clone");
   const env = cleanFixtureEnv({ GIT_DIR: "x", SUITE_IN_CLONE: "1", KEEP: "y" });
   assert.equal(env.GIT_DIR, undefined);
   assert.equal(env.SUITE_IN_CLONE, "");

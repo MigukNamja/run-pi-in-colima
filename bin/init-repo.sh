@@ -88,22 +88,31 @@ fi
 IMAGE="sandcastle:$IMAGE_NAME"
 IMAGE_AFK="sandcastle:${IMAGE_NAME}-afk"
 
+initrepo_step_clean() {
 if [[ "$CLEAN" -eq 1 ]]; then
   errtrap_phase "clean uninstall (--clean)"
   phase_clean
   exit 0
 fi
+}
 
+initrepo_step_key_gate() {
 errtrap_phase "key gate (slice ⑤)"
 phase_key_gate
 cd "$REPO"
+}
 
+initrepo_step_docker_probe() {
 have docker || die "docker CLI not found — is colima installed? (brew install colima docker && colima start)"
 docker info >/dev/null 2>&1 || die "docker daemon unreachable — is colima running? (colima start)"
+}
 
+initrepo_step_preflight() {
 gitleakspin_report_sync || true
 phase_preflight
+}
 
+initrepo_step_repo_deps() {
 [[ "$THINKING" =~ ^(off|minimal|low|medium|high|xhigh|max)$ ]] \
   || die "Invalid --thinking '$THINKING' (expected: off|minimal|low|medium|high|xhigh|max) — re-run with one of the listed values."
 HT_STATUS="$(ensure_human_tmp)" || die "could not provision tmp/ — see the error above; resolve it (permissions, disk space), then re-run bin/init-repo.sh."
@@ -112,7 +121,9 @@ case "$HT_STATUS" in
   appended) info "added tmp/ to .gitignore (the ephemeral shared human location) — your existing lines are kept" ;;
 esac
 phase_repo_deps
+}
 
+initrepo_step_afk_init() {
 info "AFK slice: stock init → Dockerfile.afk → 6-item pass + #198 wiring → image $IMAGE_AFK."
 SC_CLI="$REPO/node_modules/@ai-hero/sandcastle/dist/main.js"
 [[ -f "$SC_CLI" ]] || die "@ai-hero/sandcastle not installed — the devDependencies step failed. Inspect the npm output above, fix the cause, then re-run bin/init-repo.sh."
@@ -129,21 +140,60 @@ INIT_SC="$AFK_TMP/.sandcastle"
 [[ -f "$INIT_SC/Dockerfile" && -f "$INIT_SC/main.mts" && -f "$INIT_SC/prompt.md" ]] \
   || { rm -rf "$AFK_TMP"; die "stock init output incomplete (missing Dockerfile/main.mts/prompt.md) — refusing. Re-run bin/init-repo.sh; if it repeats, report it with the stock-init output."; }
 mkdir -p .sandcastle
+}
 
+initrepo_step_models_file() {
 errtrap_phase "models file (slice ④)"
 phase_models_file
+}
 
+initrepo_step_afk_slice() {
 errtrap_phase "AFK slice (slice ①)"
 phase_afk_slice "$INIT_SC" "$AFK_TMP"
 phase_context
+}
 
+initrepo_step_scaffold() {
 errtrap_phase "interactive scaffold (slice ②)"
 phase_interactive_scaffold
+}
 
+initrepo_step_launchers() {
 errtrap_phase "launchers (slice ③)"
 phase_launchers
+}
 
+initrepo_step_image() {
 errtrap_phase "image build + smoke"
 phase_interactive_build
+}
 
+initrepo_step_banner() {
 print_done_banner
+}
+
+INITREPO_LADDER=(
+initrepo_step_clean
+initrepo_step_key_gate
+initrepo_step_docker_probe
+initrepo_step_preflight
+initrepo_step_repo_deps
+initrepo_step_afk_init
+initrepo_step_models_file
+initrepo_step_afk_slice
+initrepo_step_scaffold
+initrepo_step_launchers
+initrepo_step_image
+initrepo_step_banner
+)
+
+initrepo_walk_ladder() {
+local plan_step
+for plan_step in "$@"; do
+"$plan_step"
+done
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+initrepo_walk_ladder "${INITREPO_LADDER[@]}"
+fi
