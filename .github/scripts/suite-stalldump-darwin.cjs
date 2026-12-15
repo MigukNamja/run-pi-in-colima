@@ -1,6 +1,7 @@
 "use strict";
 const { strict: assert } = require("node:assert");
 const { spawnSync } = require("node:child_process");
+const { argvShown } = require("./suite-stalldump-argv.cjs");
 
 const PS = "/bin/ps";
 const PID_RE = /^\d+$/;
@@ -64,11 +65,10 @@ const darwinUp = (pid) => {
 };
 
 const darwinArgvOf = (pid, limit) => {
-  assert(PID_RE.test(pid) && Number.isInteger(limit) && limit > 0, `pid ${JSON.stringify(pid)} was asked for ${JSON.stringify(limit)} characters of its command line; the dump truncates to a positive whole number`);
+  assert(PID_RE.test(pid), `the dump looked for pid ${JSON.stringify(pid)} in the ps table, and darwin names a process by a decimal pid`);
   const found = psRows().find((row) => row.pid === pid);
-  const joined = found ? found.argv : "";
-  const shown = joined.length > limit ? joined.slice(0, limit) : joined || UNKNOWN;
-  assert(shown.length <= limit, `pid ${pid} shows a ${shown.length}-character command line under the ${limit}-character limit`);
+  const shown = argvShown(pid, found ? found.argv : "", limit);
+  assert(shown !== "", `pid ${pid} with no ps row rendered ${JSON.stringify(shown)} as its command line; a missing row must read as "${UNKNOWN}" beside "up", not as an empty field in the tree line`);
   return shown;
 };
 
