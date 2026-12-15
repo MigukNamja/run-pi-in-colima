@@ -1,4 +1,3 @@
-import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -31,9 +30,8 @@ const DOCKER_HANDLERS = {
   },
 };
 
-export function fakeDockerd(overrides = {}) {
+export function vmguardFakeDocker(overrides = {}) {
   const calls = [];
-  assert(typeof overrides === "object" && overrides !== null, `the fake dockerd was given ${JSON.stringify(overrides)} as the state it should answer with, so every docker call would be answered from a state nobody built`);
   const state = { ids: [ID], memory: 0, updated: new Set(), ...overrides };
   const run = (args) => {
     calls.push(args);

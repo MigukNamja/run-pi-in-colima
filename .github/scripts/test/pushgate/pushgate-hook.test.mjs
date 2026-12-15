@@ -4,10 +4,10 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { withRepo, push, stubPlanner } from "./pushgate-fixtures.mjs";
+import { withPushgateRepo, push, stubPlanner } from "./pushgate-fixtures.mjs";
 import { pushFlags, pushList } from "../steplist.mjs";
 test("#416: a clean push runs the comment gate, the secret scan, the assertion floor, complexity and the scoped suite, then lets the push through", () => {
-  withRepo((repo) => {
+  withPushgateRepo((repo) => {
     repo.commit("a clean change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
     const r = push(repo);
     assert.equal(r.status, 0, r.out);
@@ -19,7 +19,7 @@ test("#416: a clean push runs the comment gate, the secret scan, the assertion f
 });
 
 test("#416: every gate on a clean push reports PASS, not merely a zero exit", () => {
-  withRepo((repo) => {
+  withPushgateRepo((repo) => {
     repo.commit("a clean change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
     const r = push(repo);
     assert.match(r.out, /PASS comments/);
@@ -32,7 +32,7 @@ test("#416: every gate on a clean push reports PASS, not merely a zero exit", ()
 });
 
 test("#644: a one-domain diff stays scoped — the real planner answers scoped, the untouched domain's suite never runs", () => {
-  withRepo((repo) => {
+  withPushgateRepo((repo) => {
     repo.commit("a tool change", { "tool/x.mjs": "export const T = 1;\n" });
     const r = push(repo);
     assert.equal(r.status, 0, r.out);
@@ -45,7 +45,7 @@ test("#644: a one-domain diff stays scoped — the real planner answers scoped, 
 });
 
 test("#644: a failing domain in a scoped run blocks the push and names the domain, its log and the re-run command", () => {
-  withRepo((repo) => {
+  withPushgateRepo((repo) => {
     repo.commit("break the app suite", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n", "src/.suite-fail": "1\n" });
     const r = push(repo);
     assert.equal(r.status, 1, r.out);
@@ -59,7 +59,7 @@ test("#644: a failing domain in a scoped run blocks the push and names the domai
 });
 
 test("#644: a plan that cannot answer — an unowned path — runs the whole tree, and a red whole-tree run still blocks", () => {
-  withRepo((repo) => {
+  withPushgateRepo((repo) => {
     repo.commit("an unowned file and a broken tool suite", { "mystery.txt": "x\n", "tool/.suite-fail": "1\n" });
     const r = push(repo);
     assert.equal(r.status, 1, r.out);
@@ -73,7 +73,7 @@ test("#644: a plan that cannot answer — an unowned path — runs the whole tre
 
 test("#644: a zero-exit planner answer that is not exactly the token runs the whole tree — empty, extra line, unknown token", () => {
   for (const [name, stdout] of [["empty", ""], ["an extra line", "scoped\nextra\n"], ["an unknown token", "maybe\n"]]) {
-    withRepo((repo) => {
+    withPushgateRepo((repo) => {
       stubPlanner(repo);
       repo.commit("a scoped change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
       const r = push(repo, "", { FAKE_PLAN_OUT: stdout, FAKE_PLAN_RC: "0" });
@@ -85,21 +85,21 @@ test("#644: a zero-exit planner answer that is not exactly the token runs the wh
 });
 
 test("#644: every escalation trigger selects the whole tree — a global trigger, the suite's own harness, a missing merge base", () => {
-  withRepo((repo) => {
+  withPushgateRepo((repo) => {
     repo.commit("a global trigger", { "package.json": "{}\n" });
     const r = push(repo);
     assert.equal(r.status, 0, r.out);
     assert.match(r.out, /pre-push: suite --all — the planner escalated to the whole tree/);
     assert.match(r.suiteCalls, /tool/, "the untouched domain ran under --all");
   });
-  withRepo((repo) => {
+  withPushgateRepo((repo) => {
     repo.commit("a harness touch", { "harness/lib/probe.cjs": "x\n" });
     const r = push(repo);
     assert.equal(r.status, 0, r.out);
     assert.match(r.out, /pre-push: suite --all — the planner escalated to the whole tree/);
     assert.match(r.suiteCalls, /tool/, "the untouched domain ran under --all");
   });
-  withRepo((repo) => {
+  withPushgateRepo((repo) => {
     repo.commit("a scoped change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
     const orphan = spawnSync("git", ["commit-tree", repo.g(["rev-parse", "HEAD^{tree}"]).trim(), "-m", "orphan root"], {
       cwd: repo.dir,
@@ -115,7 +115,7 @@ test("#644: every escalation trigger selects the whole tree — a global trigger
 });
 
 test("#650: the hook never takes an outer run's VERIFY_LOG as its log base — an inherited path truncated the host domain's live TAP mid-run", () => {
-  withRepo((repo) => {
+  withPushgateRepo((repo) => {
     const scratch = mkdtempSync(join(tmpdir(), "pushgate-outer-"));
     const log = join(scratch, "verify-local.log");
     const outer = "SENTINEL OUTER TAP BODY\n# tests 1\n# pass 1\n";

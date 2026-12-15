@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { BRANCH, LOGPATH, WALL } from "../harness/lib/afklivestub.mjs";
-import { harness } from "../harness/lib/afkliveharness.mjs";
+import { afkLiveHarness } from "../harness/lib/afkliveharness.mjs";
 import { assertNoOrphanTail, count, keptCapture } from "../harness/lib/afkliveassert.mjs";
 
 test("#186 e2e: sync-failure wall — the kept capture still carries the startup pair byte-identical (R3), rc preserved", () => {
-  const h = harness({ exit: "1", wall: WALL });
+  const h = afkLiveHarness({ exit: "1", wall: WALL });
   try {
     const r = h.run();
     assert.equal(r.status, 1, "the child's failure code must be preserved");
@@ -27,7 +27,7 @@ test("#186 e2e: sync-failure wall — the kept capture still carries the startup
 });
 
 test("#186 e2e: a drifted runner (no startup pair) degrades to the pre-#186 behavior — no banners, no hang, rc preserved", () => {
-  const h = harness({ exit: "0", noPair: true });
+  const h = afkLiveHarness({ exit: "0", noPair: true });
   try {
     const r = h.run();
     assert.equal(r.status, 0, `the launcher must not hang or fail without the pair; stderr: ${r.stderr}`);
@@ -45,7 +45,7 @@ test("#186 e2e: a drifted runner (no startup pair) degrades to the pre-#186 beha
 });
 
 test("#186 e2e: child failure without a wall — banners land, pointer names the log, rc 1 preserved", () => {
-  const h = harness({ exit: "1" });
+  const h = afkLiveHarness({ exit: "1" });
   try {
     const r = h.run();
     assert.equal(r.status, 1);

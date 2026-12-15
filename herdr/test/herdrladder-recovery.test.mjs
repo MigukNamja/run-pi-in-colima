@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
-import { LADDER_SRC, sleep, waitFor, harness, isRelease, probeTarget } from "./herdrladder-fixture.mjs";
+import { LADDER_SRC, sleep, waitFor, herdrladderHarness, isRelease, probeTarget } from "./herdrladder-fixture.mjs";
 
 test("§5.3 recovery gate: without a passing herdr.sock probe the ladder never recovers (even listener-up + marker not dead)", async () => {
-  const h = harness();
+  const h = herdrladderHarness();
   try {
     const mod = await import(LADDER_SRC);
     const ladder = mod.startHerdrLadder(h.opts({ stabilizeMs: 30 }));
@@ -19,7 +19,7 @@ test("§5.3 recovery gate: without a passing herdr.sock probe the ladder never r
 });
 
 test("§5.3/§5.4 recovery: rebind while down, then healthy + marker ok + stabilization → release(fallback) BEFORE resume", async () => {
-  const h = harness();
+  const h = herdrladderHarness();
   const probe = await probeTarget(h.dir);
   try {
     const mod = await import(LADDER_SRC);
@@ -46,7 +46,7 @@ test("§5.3/§5.4 recovery: rebind while down, then healthy + marker ok + stabil
 });
 
 test("§5.3 stabilization window: health must hold continuously — a reset restarts the window", async () => {
-  const h = harness();
+  const h = herdrladderHarness();
   try {
     const mod = await import(LADDER_SRC);
     const probe = await probeTarget(h.dir, "probe-a.sock");

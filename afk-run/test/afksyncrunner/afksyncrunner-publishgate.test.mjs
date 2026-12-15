@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { runCaptured } from "../../../harness/lib/runcaptured.mjs";
-import { BRANCH, fixture, runSync, plantCapture, stderrOf, syncedSuiteGate } from "./afksyncrunner-kit.mjs";
+import { BRANCH, makeAfksyncrunnerFixture, runSync, plantCapture, stderrOf, syncedSuiteGate } from "./afksyncrunner-kit.mjs";
 
 test("#586 a publish gate that throws refuses as unknown: the host branch is untouched and the repair says so", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const tip = h.commitOn();
     const mainBefore = h.rev("main");
@@ -24,7 +24,7 @@ test("#586 a publish gate that throws refuses as unknown: the host branch is unt
 });
 
 test("#1472 the landing spawns no kernel closure process and prints no closure-rung line", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const tip = h.commitOn();
     plantCapture(h, h.git(["rev-parse", `${tip}^{tree}`]).stdout.trim());

@@ -1,7 +1,7 @@
 /**
  * The imagebuild suite family's one import surface (#667 cleave of
  * bin/lib/image/test/imagebuild.test.mjs): the module paths (bin/lib/image/imagebuild.sh +
- * bin/lib/image/imagebuildlib), the docker/npx/pi stub harness (stubs, run,
+ * bin/lib/image/imagebuildlib), the docker/npx/pi stub harness (stubs, runImagebuildCase,
  * calls), the hash fixture helpers and the Dockerfile/package fixtures
  * the topic siblings share. Test bodies live in the topic siblings.
  */
@@ -59,7 +59,7 @@ export function inputs(dir) {
   writeFileSync(join(dir, "b.txt"), "beta payload\n");
 }
 
-export function run(dir, caseScript, { withShasum = true, extraEnv = {} } = {}) {
+export function runImagebuildCase(dir, caseScript, { withShasum = true, extraEnv = {} } = {}) {
   return spawnSync("bash", ["-euo", "pipefail", "-c", `source "$LIB" && ${caseScript}`], {
     encoding: "utf8",
     cwd: dir,

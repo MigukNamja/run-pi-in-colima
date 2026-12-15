@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LADDER_SRC, sleep, waitFor, harness, reportsFor, seqOf } from "./herdrladder-fixture.mjs";
+import { LADDER_SRC, sleep, waitFor, herdrladderHarness, reportsFor, seqOf } from "./herdrladder-fixture.mjs";
 
 test("§5.1/§5.3 fallback tier: change-driven reports only — idle/working vocabulary, never metadata, per-source seq stream", async () => {
-  const h = harness();
+  const h = herdrladderHarness();
   try {
     const mod = await import(LADDER_SRC);
     const ladder = mod.startHerdrLadder(h.opts());
@@ -34,7 +34,7 @@ test("§5.1/§5.3 fallback tier: change-driven reports only — idle/working voc
 });
 
 test("construction validates its required inputs", async () => {
-  const h = harness();
+  const h = herdrladderHarness();
   try {
     const mod = await import(LADDER_SRC);
     assert.throws(() => mod.startHerdrLadder(h.opts({ paneId: "" })), /paneId, run and working are required/);

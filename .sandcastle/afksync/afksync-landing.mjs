@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { git, revOf } from "./afksync-base.mjs";
+import { afksyncGit, revOf } from "./afksync-base.mjs";
 
 export function nothingToSyncResult() {
   const result = { outcome: "nothing-to-sync", kind: null, deleted: false, commits: 0, detail: null };
@@ -22,7 +22,7 @@ export function syncedResult({ deleted, commits, head, preMergeHead, via, rebase
 
 export function deleteStagingBranch({ root, branch, out }) {
   assert(typeof branch === "string" && branch.length > 0, `deleteStagingBranch deletes ${JSON.stringify(branch)} under ${JSON.stringify(root)}; an empty name would ask git to delete the checked-out branch`);
-  const del = git(["branch", "-d", branch], root);
+  const del = afksyncGit(["branch", "-d", branch], root);
   assert(typeof del.status === "number", `git answered ${JSON.stringify(del.status)} to the delete of ${branch}; a status the boundary cannot read is a delete that did not happen`);
   if (del.status === 0) return true;
   out.write(`WARNING: the merge landed but deleting ${branch} failed — \n${del.stderr.trim()}\n`);
@@ -74,7 +74,7 @@ export async function land({ root, branch, hostBranch, deleteOnSuccess, onLanded
 export function revCount(root, range) {
   assert(typeof root === "string" && root.length > 0, `revCount counts ${JSON.stringify(range)} under ${JSON.stringify(root)}, and the caller builds the range from the pinned main`);
   assert(typeof range === "string" && range.length > 0, `revCount asked for ${JSON.stringify(range)}; an empty range would count the whole tree`);
-  return parseInt((git(["rev-list", "--count", range], root).stdout || "0").trim(), 10) || 0;
+  return parseInt((afksyncGit(["rev-list", "--count", range], root).stdout || "0").trim(), 10) || 0;
 }
 
 export function headOrNull(root) {
@@ -86,7 +86,7 @@ export function headOrNull(root) {
 
 export function baseRangeHasCommits({ root, base, branch }) {
   assert(typeof branch === "string" && branch.length > 0, `baseRangeHasCommits compares the staging branch ${JSON.stringify(branch)} against ${JSON.stringify(base || "HEAD")}, and an empty branch name compares the wrong tree`);
-  const count = git(["rev-list", "--count", `${base || "HEAD"}..${branch}`], root);
+  const count = afksyncGit(["rev-list", "--count", `${base || "HEAD"}..${branch}`], root);
   const parsed = parseInt((count.stdout || "0").trim(), 10);
   assert(!Number.isNaN(parsed), `git answered ${JSON.stringify(count.stdout)} to the rev-list of ${branch} against ${base || "HEAD"}, and a count that is not a number reads as ${parsed}: the boundary would call a real range empty`);
   return count.status === 0 && parsed !== 0;
@@ -94,7 +94,7 @@ export function baseRangeHasCommits({ root, base, branch }) {
 
 export function boundaryState({ root, branch, base, deleteOnSuccess }) {
   assert(typeof branch === "string" && branch.length > 0, `boundaryState looks for the staging branch ${JSON.stringify(branch)} under ${JSON.stringify(root)}, and the sync lands nothing without knowing where its work is`);
-  const haveBranch = git(["rev-parse", "--verify", "--quiet", branch], root);
+  const haveBranch = afksyncGit(["rev-parse", "--verify", "--quiet", branch], root);
   assert(typeof haveBranch.status === "number", `git answered ${JSON.stringify(haveBranch.status)} to the verify of ${branch}; a status the boundary cannot read is a boundary it did not have`);
   if (haveBranch.status !== 0) return null;
   if (!deleteOnSuccess && !baseRangeHasCommits({ root, base, branch })) return null;

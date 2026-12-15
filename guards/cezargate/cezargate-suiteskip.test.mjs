@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { cleanEnv, gateFixture } from "../gatefixture.mjs";
-import { withRepo, push } from "../../.github/scripts/test/pushgate/pushgate-fixtures.mjs";
+import { withPushgateRepo, push } from "../../.github/scripts/test/pushgate/pushgate-fixtures.mjs";
 import { pushList } from "../../.github/scripts/test/steplist.mjs";
 
 const VAR = "PREPUSH_SUITE_JUDGED_TREE";
@@ -17,7 +17,7 @@ function treeOf(repo) {
 }
 
 test("a push whose judged tree is the pushed tree skips the suite, says so and still runs the other steps", () => {
-  withRepo((repo) => {
+  withPushgateRepo((repo) => {
     repo.commit("a clean change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
     const tree = treeOf(repo);
     const r = push(repo, "", { [VAR]: tree });
@@ -32,7 +32,7 @@ test("a push whose judged tree is the pushed tree skips the suite, says so and s
 });
 
 test("a blocked push that skipped the suite names the steps that ran in its re-run hint", () => {
-  withRepo((repo) => {
+  withPushgateRepo((repo) => {
     repo.commit("a clean change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
     const r = push(repo, "", { [VAR]: treeOf(repo), FAKE_GITLEAKS_RC: "1" });
     assert.equal(r.status, 1, r.out);
@@ -42,7 +42,7 @@ test("a blocked push that skipped the suite names the steps that ran in its re-r
 });
 
 test("a push with a different judged tree, an empty one or none runs the suite", () => {
-  withRepo((repo) => {
+  withPushgateRepo((repo) => {
     repo.commit("a clean change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
     for (const env of [{ [VAR]: "0".repeat(40) }, { [VAR]: "" }, {}]) {
       const r = push(repo, "", env);

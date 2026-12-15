@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { STAGING_BRANCH, git } from "./afksync-base.mjs";
+import { STAGING_BRANCH, afksyncGit } from "./afksync-base.mjs";
 import { land } from "./afksync-landing.mjs";
 
 export function ticketRefsFromLog(log) {
@@ -36,7 +36,7 @@ export function reconcileSubject(root, branch, hostBranch, commitCount) {
   assert(typeof root === "string" && root.length > 0, `reconcileSubject logs ${branch} into ${hostBranch} under ${JSON.stringify(root)} to collect the range's ticket refs`);
   assert(Number.isInteger(commitCount), `reconcileSubject names ${JSON.stringify(commitCount)} commit(s) in the subject when the range carries no ticket refs`);
   const head = `Reconcile ${branch} into ${hostBranch}`;
-  const log = git(["log", "--reverse", "--format=%s", `${hostBranch}..${branch}`], root);
+  const log = afksyncGit(["log", "--reverse", "--format=%s", `${hostBranch}..${branch}`], root);
   const refs = ticketRefsFromLog(log);
   if (refs.length === 0) return `${head} (${commitCount} commit${commitCount === 1 ? "" : "s"})`;
   const { s, dropped } = boundedSubjectList(refs);

@@ -9,11 +9,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { fixtureRepo, runDoctor, theLine } from "./afkdoctor-helpers.mjs";
+import { makeAfkDoctorRepo, runDoctor, theLine } from "./afkdoctor-helpers.mjs";
 import { seedCrontab, writePin, escRe } from "./afkdoctor-state.mjs";
 
 test("a pinned cron line present verbatim is OK; commented out or replaced degrades with the named remedy", () => {
-  const good = fixtureRepo({});
+  const good = makeAfkDoctorRepo({});
   let schedule = `*/5 * * * * ${join(good, "bin", "afk.sh")}`;
   seedCrontab(good, [schedule]);
   writePin(good, `AFK_SCHEDULER_KIND=cron\nAFK_SCHEDULER_CRON_MATCH=${schedule}\n`);
@@ -21,7 +21,7 @@ test("a pinned cron line present verbatim is OK; commented out or replaced degra
   assert.equal(ok.status, 0, ok.stderr);
   assert.match(theLine(ok, "pinned-cron-ok"), /^AFK queue OK — cron:\*\/5 \* \* \* \* · preflight passes \| last log never$/);
 
-  const paused = fixtureRepo({});
+  const paused = makeAfkDoctorRepo({});
   schedule = `*/5 * * * * ${join(paused, "bin", "afk.sh")}`;
   seedCrontab(paused, [`# ${schedule}`]);
   writePin(paused, `AFK_SCHEDULER_KIND=cron\nAFK_SCHEDULER_CRON_MATCH=${schedule}\n`);
@@ -29,7 +29,7 @@ test("a pinned cron line present verbatim is OK; commented out or replaced degra
   assert.equal(down1.status, 1, down1.stderr);
   assert.match(theLine(down1, "pinned-cron-paused"), /^AFK QUEUE DOWN — pinned cron line commented out — resume: crontab -e \| last log never$/);
 
-  const replaced = fixtureRepo({});
+  const replaced = makeAfkDoctorRepo({});
   schedule = `*/5 * * * * ${join(replaced, "bin", "afk.sh")}`;
   const other = `10 * * * * ${join(replaced, "bin", "afk.sh")}`;
   seedCrontab(replaced, [other]);
@@ -38,7 +38,7 @@ test("a pinned cron line present verbatim is OK; commented out or replaced degra
   assert.equal(down2.status, 1, down2.stderr);
   assert.match(theLine(down2, "pinned-cron-replaced"), new RegExp(`^AFK QUEUE DOWN — pinned cron schedule not present; discovery found: ${escRe(other)} — re-run: bin/afk-doctor\\.sh wire to re-point the pin\\. \\| last log never$`));
 
-  const gone = fixtureRepo({});
+  const gone = makeAfkDoctorRepo({});
   schedule = `*/5 * * * * ${join(gone, "bin", "afk.sh")}`;
   seedCrontab(gone, []);
   writePin(gone, `AFK_SCHEDULER_KIND=cron\nAFK_SCHEDULER_CRON_MATCH=${schedule}\n`);
@@ -50,7 +50,7 @@ test("a pinned cron line present verbatim is OK; commented out or replaced degra
 
 test("an unparsable pin is DOWN with the reason and the re-wire remedy — never sourced, never a crash", () => {
   const invalidPin = (content, pattern) => {
-    const dir = fixtureRepo({});
+    const dir = makeAfkDoctorRepo({});
     writePin(dir, content);
     const r = runDoctor(dir, ["check"]);
     assert.equal(r.status, 1, `${content}: expected exit 1, got ${r.status}: ${r.stderr}`);

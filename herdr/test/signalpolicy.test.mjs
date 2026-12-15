@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { resolve } from "node:path";
-import { LADDER_SRC, harness, isRelease, reportsFor } from "./herdrladder-fixture.mjs";
+import { LADDER_SRC, herdrladderHarness, isRelease, reportsFor } from "./herdrladder-fixture.mjs";
 import { armSignalPolicy } from "../src/herdr/herdr-signalpolicy.mjs";
 
 const SIGNALPOLICY_SRC = resolve(import.meta.dirname, "..", "src", "herdr", "herdr-signalpolicy.mjs");
@@ -52,7 +52,7 @@ test("#1410 this folder's copy answers the axes the ladder does not select — a
 });
 
 const withLadder = async (body) => {
-  const h = harness();
+  const h = herdrladderHarness();
   try {
     return await body(h, mod.startHerdrLadder(h.opts({ broker: undefined })));
   } finally {

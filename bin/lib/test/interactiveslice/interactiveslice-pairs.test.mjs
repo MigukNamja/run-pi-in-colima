@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readAllFiles } from "../../../../harness/lib/readall.mjs";
-import { PAIR_SRC, ROOT, fixtureRepo, runPhase, readBucket } from "../../../../harness/lib/interactiveslicekit.mjs";
+import { PAIR_SRC, ROOT, makeInteractivesliceRepo, runInteractiveslicePhase, readBucket } from "../../../../harness/lib/interactiveslicekit.mjs";
 
 const stagedPairPath = (dir, rel) => join(dir, ".sandcastle", ".pi", "extensions", ...rel.split("/"));
 
 test("#374: a fresh repo gets prompt-history.ts, ask-user-question.ts and subagent/ provisioned from the installer checkout", () => {
-  const { dir, home } = fixtureRepo();
+  const { dir, home } = makeInteractivesliceRepo();
   try {
-    const { r } = runPhase(dir, home);
+    const { r } = runInteractiveslicePhase(dir, home);
     assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
     const pairRel = (rel) => join(".sandcastle", ".pi", "extensions", ...rel.split("/"));
     const rels = ["prompt-history.ts", "ask-user-question.ts", "subagent/index.ts", "subagent/agents.ts"];
@@ -28,11 +28,11 @@ test("#374: a fresh repo gets prompt-history.ts, ask-user-question.ts and subage
 });
 
 test("#556 a deliberate edit inside an existing ask-user-question.ts is never clobbered — the drift warns", () => {
-  const { dir, home } = fixtureRepo();
+  const { dir, home } = makeInteractivesliceRepo();
   try {
     mkdirSync(join(dir, ".sandcastle", ".pi", "extensions"), { recursive: true });
     writeFileSync(stagedPairPath(dir, "ask-user-question.ts"), readFileSync(join(PAIR_SRC, "ask-user-question.ts"), "utf8") + "\n// deliberate local edit\n");
-    const { r, buckets } = runPhase(dir, home);
+    const { r, buckets } = runInteractiveslicePhase(dir, home);
     assert.equal(r.status, 0, `the run must survive a differing file: ${r.stderr}`);
     assert.ok(
       readFileSync(stagedPairPath(dir, "ask-user-question.ts"), "utf8").endsWith("// deliberate local edit\n"),
@@ -45,11 +45,11 @@ test("#556 a deliberate edit inside an existing ask-user-question.ts is never cl
 });
 
 test("#374: an existing prompt-history.ts is never clobbered — a drift from the installer copy warns", () => {
-  const { dir, home } = fixtureRepo();
+  const { dir, home } = makeInteractivesliceRepo();
   try {
     mkdirSync(join(dir, ".sandcastle", ".pi", "extensions"), { recursive: true });
     writeFileSync(stagedPairPath(dir, "prompt-history.ts"), readFileSync(join(PAIR_SRC, "prompt-history.ts"), "utf8") + "\n// deliberate local edit\n");
-    const { r, buckets } = runPhase(dir, home);
+    const { r, buckets } = runInteractiveslicePhase(dir, home);
     assert.equal(r.status, 0, `the run must survive a differing file: ${r.stderr}`);
     assert.ok(
       readFileSync(stagedPairPath(dir, "prompt-history.ts"), "utf8").endsWith("// deliberate local edit\n"),
@@ -62,11 +62,11 @@ test("#374: an existing prompt-history.ts is never clobbered — a drift from th
 });
 
 test("#374: a deliberate edit inside an existing subagent/ is never clobbered — the DIRECTORY drift warns (recursively compared)", () => {
-  const { dir, home } = fixtureRepo();
+  const { dir, home } = makeInteractivesliceRepo();
   try {
     mkdirSync(join(dir, ".sandcastle", ".pi", "extensions", "subagent"), { recursive: true });
     writeFileSync(stagedPairPath(dir, "subagent/index.ts"), readFileSync(join(PAIR_SRC, "subagent", "index.ts"), "utf8") + "\n// deliberate local edit\n");
-    const { r, buckets } = runPhase(dir, home);
+    const { r, buckets } = runInteractiveslicePhase(dir, home);
     assert.equal(r.status, 0, `the run must survive a directory drift: ${r.stderr}`);
     assert.ok(
       readFileSync(stagedPairPath(dir, "subagent/index.ts"), "utf8").endsWith("// deliberate local edit\n"),
@@ -81,11 +81,11 @@ test("#374: a deliberate edit inside an existing subagent/ is never clobbered �
 });
 
 test("#374: a byte-identical provisioned set re-runs clean — no false drift warning from the directory case", () => {
-  const { dir, home } = fixtureRepo();
+  const { dir, home } = makeInteractivesliceRepo();
   try {
-    const first = runPhase(dir, home);
+    const first = runInteractiveslicePhase(dir, home);
     assert.equal(first.r.status, 0, `first provision must succeed: ${first.r.stderr}`);
-    const { r, buckets } = runPhase(dir, home);
+    const { r, buckets } = runInteractiveslicePhase(dir, home);
     assert.equal(r.status, 0, `second provision must succeed: ${r.stderr}`);
     const warns = readBucket(readFileSync(buckets, "utf8"), "warnings");
     assert.ok(!warns.includes("differs from the installer's"), `byte-identical copies must not warn — cmp -s on identical FILES exits 0, but on DIRECTORIES it exits 2, so the directory case demands diff -rq; warnings were: ${warns}`);

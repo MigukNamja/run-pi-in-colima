@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { git } from "./afksync-base.mjs";
+import { afksyncGit } from "./afksync-base.mjs";
 
 export function defaultDeepGate(env = process.env) {
   const min = Number.parseInt(env?.AFK_DEEP_MIN_TICKETS ?? "", 10);
@@ -100,7 +100,7 @@ export const TICKET_SUBJECT_LIMIT = 500;
 export function ticketNumbersIn(root, gitArgs) {
   assert(typeof root === "string" && root.length > 0, `ticketNumbersIn runs git log with cwd ${JSON.stringify(root)}, and a root that is not this run's tree counts the tickets some other repository landed`);
   assert(Array.isArray(gitArgs) && gitArgs.length > 0, `ticketNumbersIn appends ${JSON.stringify(gitArgs)} to git log --format=%s as the revision range it reads, and a range that is missing or not a list asks git for every subject in the tree instead of the ones this run owns`);
-  const log = git(["log", "--format=%s", ...gitArgs], root);
+  const log = afksyncGit(["log", "--format=%s", ...gitArgs], root);
   const out = new Set();
   if (log.status !== 0) return out;
   for (const m of (log.stdout || "").matchAll(/^#(\d+):/gm)) out.add(Number(m[1]));

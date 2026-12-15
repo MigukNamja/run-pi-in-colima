@@ -7,10 +7,10 @@ const ALIASES = { Bearer: ["token"] };
 
 const HEADER_TOKEN = /^[A-Za-z0-9-]+$/;
 
-export function normalizeHost(host) {
-  assert(typeof host === "string", `normalizeHost folds ${typeof host}, and callers hand it the host a URL, an authority or a grant carries`);
+export function normalizeGrantHost(host) {
+  assert(typeof host === "string", `normalizeGrantHost folds ${typeof host}, and callers hand it the host a URL, an authority or a grant carries`);
   const out = String(host).trim().toLowerCase().replace(/\.$/, "");
-  assert(out === out.trim(), `normalizeHost returned ${JSON.stringify(out)} with whitespace still on it, and a host with whitespace would never match the grant it was bound under`);
+  assert(out === out.trim(), `normalizeGrantHost returned ${JSON.stringify(out)} with whitespace still on it, and a host with whitespace would never match the grant it was bound under`);
   return out;
 }
 
@@ -22,7 +22,7 @@ function requireText(value, message) {
 
 function parseHosts(name, hosts) {
   if (!Array.isArray(hosts) || hosts.length === 0) throw new VitoProxyError(`secret ${name} has no binding`);
-  const bound = hosts.map((h) => normalizeHost(h));
+  const bound = hosts.map((h) => normalizeGrantHost(h));
   if (bound.some((h) => h === "" || h.includes("*"))) throw new VitoProxyError(`secret ${name} binds a wildcard or empty host`);
   assert(bound.length === hosts.length, `parseHosts bound ${bound.length} of ${hosts.length} hosts, and a dropped host would leave a grant bound to fewer hosts than it lists`);
   assert(bound.every((h) => h.length > 0), `parseHosts bound an empty host, and a host that normalises to nothing would never match the grant it sits in`);
@@ -98,7 +98,7 @@ function injected(grant) {
 export function decide(grants, request, unbound = UNBOUND_DEFAULT) {
   assert(Array.isArray(grants), `decide matches ${typeof grants}, and forward hands it the grants of this run`);
   assert(typeof request.host === "string", `decide matches host ${typeof request.host}, and every caller passes the host the request reached`);
-  const host = normalizeHost(request.host);
+  const host = normalizeGrantHost(request.host);
   const headers = Object.fromEntries(Object.entries(request.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
   const bound = grants.filter((g) => g.hosts.includes(host));
   if (bound.length === 0) {

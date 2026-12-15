@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { MANIFEST, SCOPED_BASELINES, PUSH_HARNESS_TRIGGERS, fail, matches, readManifest } from "./manifest.mjs";
+import { MANIFEST, SCOPED_BASELINES, PUSH_HARNESS_TRIGGERS, manifestFail, matches, readManifest } from "./manifest.mjs";
 import { touchedPaths } from "./touched.mjs";
 
 function owningDomain(manifest, path) {
@@ -131,7 +131,7 @@ export function select(manifest, paths, deleted = new Set()) {
   const { exemptHits, globalHits, unknown } = classificationBuckets(classifications);
   const standing = unknown.filter(({ deleted: gone }) => !gone);
   if (standing.length > 0) {
-    fail(`no domain owns ${standing.map(({ path }) => path).join(", ")} — add a row to ${MANIFEST} (or an exempt entry with its reason) before scoping can be trusted`);
+    manifestFail(`no domain owns ${standing.map(({ path }) => path).join(", ")} — add a row to ${MANIFEST} (or an exempt entry with its reason) before scoping can be trusted`);
   }
   const vanished = unknown.filter(({ deleted: gone }) => gone).map(({ path }) => ({ path, trigger: "deleted, and no row names its owner" }));
   const surface = [...globalHits, ...vanished];
@@ -153,7 +153,7 @@ export function pushGateAnswer(root, opts) {
   const unowned = classifications.filter((hit) => hit.kind === "unclassified");
   const standing = unowned.filter(({ deleted: gone }) => !gone);
   if (standing.length > 0) {
-    fail(`no domain owns ${standing.map(({ path }) => path).join(", ")} — the push gate runs the whole tree when the planner cannot answer`);
+    manifestFail(`no domain owns ${standing.map(({ path }) => path).join(", ")} — the push gate runs the whole tree when the planner cannot answer`);
   }
   const vanished = unowned.find(({ deleted: gone }) => gone);
   if (vanished) return { answer: "all", because: `the tree no longer holds ${vanished.path} and no row names its owner` };

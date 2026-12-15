@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
-import { git } from "./afksync-base.mjs";
+import { afksyncGit } from "./afksync-base.mjs";
 import { keepGateLog, installMergedDeps } from "./afksync-mergedtree.mjs";
 import { readSuitePass, writeSuitePass } from "./afksync-suitecfg.mjs";
 import { suiteReuseLine } from "./afksync-suiterun.mjs";
@@ -23,7 +23,7 @@ export function materializeGateCommit({ root, tree, branch, commit }) {
   assert(commit == null || typeof commit === "string", `materializeGateCommit short-circuited the commit-tree probe with ${JSON.stringify(commit)} as the gate's commit, and the caller hands it the candidate's own oid or nothing — an oid that is not a string would run the whole-tree gate at a commit git cannot resolve`);
   assert(typeof root === "string" && root.length > 0, `materializeGateCommit built the probe commit with git commit-tree at root, and a root of ${JSON.stringify(root)} would build it in a repository that does not hold the merged tree`);
   if (commit) return { sha: commit, refusal: null };
-  const probe = git(
+  const probe = afksyncGit(
     ["commit-tree", tree, "-p", "HEAD", "-p", branch, "-m", `suite-gate probe: merged tree of ${branch} (never referenced by any branch)`],
     root,
   );

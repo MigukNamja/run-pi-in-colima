@@ -4,11 +4,11 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { CLEAN_DEVDEPS, INSTALLER_ENTRIES, makeFixture, runClean } from "../../../harness/lib/cleankit.mjs";
+import { CLEAN_DEVDEPS, INSTALLER_ENTRIES, makeCleanFixture, runClean } from "../../../harness/lib/cleankit.mjs";
 import { runCleanWithToolchain } from "../../../harness/lib/cleanenvkit.mjs";
 
 test("clean_remove_devdeps seam: npm absent with node present warns but the verdict stays 'uninstall complete'", () => {
-  const dir = makeFixture({ devDeps: CLEAN_DEVDEPS });
+  const dir = makeCleanFixture({ devDeps: CLEAN_DEVDEPS });
   try {
     const { status, stdout, stderr } = runCleanWithToolchain(dir, { withNpm: false });
     assert.equal(status, 0, `--clean must still exit 0: ${stderr}`);
@@ -28,7 +28,7 @@ test("clean_remove_devdeps seam: npm absent with node present warns but the verd
 });
 
 test("clean_remove_devdeps seam: node and npm both absent flips the verdict to WITH WARNINGS via the scripts leg", () => {
-  const dir = makeFixture({ devDeps: CLEAN_DEVDEPS });
+  const dir = makeCleanFixture({ devDeps: CLEAN_DEVDEPS });
   try {
     const { status, stdout, stderr } = runCleanWithToolchain(dir, { withNode: false, withNpm: false });
     assert.equal(status, 0, `--clean must still exit 0: ${stderr}`);
@@ -51,7 +51,7 @@ test("clean_remove_devdeps seam: node and npm both absent flips the verdict to W
 });
 
 test("clean_trim_dockerignore seam: an absent .dockerignore stays unmentioned and the run completes", () => {
-  const dir = makeFixture();
+  const dir = makeCleanFixture();
   rmSync(join(dir, ".dockerignore"));
   try {
     const r = runClean(dir);
@@ -65,7 +65,7 @@ test("clean_trim_dockerignore seam: an absent .dockerignore stays unmentioned an
 });
 
 test("clean_trim_dockerignore seam: an installer-only .dockerignore is removed with its own note", () => {
-  const dir = makeFixture();
+  const dir = makeCleanFixture();
   try {
     const r = runClean(dir);
     assert.equal(r.status, 0, `--clean failed: ${r.stderr}`);
@@ -80,7 +80,7 @@ test("clean_trim_dockerignore seam: an installer-only .dockerignore is removed w
 });
 
 test("clean_trim_dockerignore seam: a mixed .dockerignore is trimmed with its own note and user lines survive", () => {
-  const dir = makeFixture({ userDockerignore: true });
+  const dir = makeCleanFixture({ userDockerignore: true });
   try {
     const r = runClean(dir);
     assert.equal(r.status, 0, `--clean failed: ${r.stderr}`);

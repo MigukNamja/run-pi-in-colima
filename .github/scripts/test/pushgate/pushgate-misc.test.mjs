@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { HOOK, withRepo, push } from "./pushgate-fixtures.mjs";
+import { HOOK, withPushgateRepo, push } from "./pushgate-fixtures.mjs";
 test("#416: a secret finding blocks the push, and the allowlist route is named instead of a bypass", () => {
-  withRepo((repo) => {
+  withPushgateRepo((repo) => {
     repo.commit("a change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
     const r = push(repo, "", { FAKE_GITLEAKS_RC: "1" });
     assert.equal(r.status, 1, r.out);
@@ -14,7 +14,7 @@ test("#416: a secret finding blocks the push, and the allowlist route is named i
 });
 
 test("#416: a complexity regression blocks the push", () => {
-  withRepo((repo) => {
+  withPushgateRepo((repo) => {
     repo.commit("a change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
     const r = push(repo, "", { FAKE_NPM_RC: "1" });
     assert.equal(r.status, 1, r.out);
@@ -24,7 +24,7 @@ test("#416: a complexity regression blocks the push", () => {
 });
 
 test("#416: a missing gitleaks blocks the push — with no runner there is no second chance", () => {
-  withRepo((repo) => {
+  withPushgateRepo((repo) => {
     rmSync(join(repo.bin, "gitleaks"));
     repo.commit("a change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
     const r = push(repo);
@@ -35,7 +35,7 @@ test("#416: a missing gitleaks blocks the push — with no runner there is no se
 });
 
 test("#416: pushes with nothing to verify stay out of the way", () => {
-  withRepo((repo) => {
+  withPushgateRepo((repo) => {
     const clean = push(repo);
     assert.equal(clean.status, 0, clean.out);
     assert.match(clean.out, /pre-push: skipped — no commits ahead of origin\/main/);
@@ -59,14 +59,14 @@ test("#416: the hook is executable, delegating, and carries no bypass switch", (
 
 test("#835: the soft block is the hook's last output on a blocked push and on a clean one, and never changes the verdict", () => {
   const manyLines = Array.from({ length: 210 }, (_, i) => `export const v${i} = ${i};`).join("\n") + "\n";
-  withRepo((repo) => {
+  withPushgateRepo((repo) => {
     repo.commit("a new long file", { "src/long.mjs": manyLines });
     const clean = push(repo);
     assert.equal(clean.status, 0, clean.out);
     assert.match(clean.out.trimEnd().split("\n").pop(), /^soft-limit: 1 unacknowledged, 0 acknowledged$/);
     assert.ok(clean.out.lastIndexOf("soft-limit: 1 unacknowledged, 0 acknowledged") > clean.out.lastIndexOf("repowise-gate"), "the block follows every other line");
   });
-  withRepo((repo) => {
+  withPushgateRepo((repo) => {
     repo.commit("a new long file", { "src/long.mjs": manyLines });
     const blocked = push(repo, "", { FAKE_GITLEAKS_RC: "1" });
     assert.equal(blocked.status, 1, blocked.out);

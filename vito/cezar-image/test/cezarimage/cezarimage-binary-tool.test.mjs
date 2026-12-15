@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { statSync } from "node:fs";
-import { addTool, binaryRow, digestOf, fetchedUrls, installed, installedIs, makeFixture, PAYLOAD, runTools } from "./cezarimage-binary-tool-helpers.mjs";
+import { addTool, binaryRow, digestOf, fetchedUrls, installed, installedIs, makeCezarimageFixture, PAYLOAD, runTools } from "./cezarimage-binary-tool-helpers.mjs";
 
 const URL_X64 = "https://github.com/benomahony/zanity/releases/download/v0.7.1/zanity-linux-x86_64";
 
 test("the pinned single-file asset is downloaded, digest-checked and installed for the host arch", () => {
-  const fx = makeFixture({ machine: "x86_64" });
+  const fx = makeCezarimageFixture({ machine: "x86_64" });
   const r = runTools(fx);
   assert.equal(r.status, 0, r.err);
   assert.deepEqual(fetchedUrls(fx), [URL_X64]);
@@ -15,20 +15,20 @@ test("the pinned single-file asset is downloaded, digest-checked and installed f
 });
 
 test("the aarch64 host fetches the aarch64 asset", () => {
-  const fx = makeFixture({ machine: "aarch64" });
+  const fx = makeCezarimageFixture({ machine: "aarch64" });
   assert.equal(runTools(fx).status, 0, "the aarch64 install must succeed");
   assert.match(fetchedUrls(fx)[0], /\/zanity-linux-aarch64$/);
 });
 
 test("a tool already at the pinned version is left alone: the second install fetches nothing", () => {
-  const fx = makeFixture();
+  const fx = makeCezarimageFixture();
   addTool(fx, "zanity", "0.7.1");
   assert.equal(runTools(fx).status, 0);
   assert.deepEqual(fetchedUrls(fx), [], "a correct install must not re-download");
 });
 
 test("an asset whose digest is not the pinned one is refused and nothing is installed", () => {
-  const fx = makeFixture({ row: binaryRow("a".repeat(64)) });
+  const fx = makeCezarimageFixture({ row: binaryRow("a".repeat(64)) });
   const r = runTools(fx);
   assert.equal(r.status, 1);
   assert.match(r.err, new RegExp(`zanity sha256 mismatch \\(${URL_X64.replace(/[/.]/g, "\\$&")}\\)`));
@@ -36,7 +36,7 @@ test("an asset whose digest is not the pinned one is refused and nothing is inst
 });
 
 test("a download failure names the url and installs nothing", () => {
-  const fx = makeFixture();
+  const fx = makeCezarimageFixture();
   fx.env.CURL_FAIL = "1";
   const r = runTools(fx);
   assert.equal(r.status, 1);
@@ -45,7 +45,7 @@ test("a download failure names the url and installs nothing", () => {
 });
 
 test("a machine with no published build is named instead of guessed at", () => {
-  const fx = makeFixture({ machine: "riscv64" });
+  const fx = makeCezarimageFixture({ machine: "riscv64" });
   const r = runTools(fx);
   assert.equal(r.status, 1);
   assert.match(r.err, /no zanity build for Linux riscv64/);
@@ -53,24 +53,24 @@ test("a machine with no published build is named instead of guessed at", () => {
 });
 
 test("the census passes only for a zanity that reports the pinned version", () => {
-  const good = makeFixture();
+  const good = makeCezarimageFixture();
   addTool(good, "zanity", "0.7.1");
   assert.equal(runTools(good, "census").status, 0);
 
-  const stale = makeFixture();
+  const stale = makeCezarimageFixture();
   addTool(stale, "zanity", "0.7.0");
   const wrong = runTools(stale, "census");
   assert.equal(wrong.status, 1);
   assert.match(wrong.err, /census: zanity is missing from the image/);
 
-  const absent = makeFixture();
+  const absent = makeCezarimageFixture();
   const missing = runTools(absent, "census");
   assert.equal(missing.status, 1);
   assert.match(missing.err, /census: zanity is missing from the image/);
 });
 
 test("the census refuses a zanity whose version merely starts with the pin", () => {
-  const fx = makeFixture();
+  const fx = makeCezarimageFixture();
   addTool(fx, "zanity", "0.7.19");
   const r = runTools(fx, "census");
   assert.equal(r.status, 1);
@@ -78,20 +78,20 @@ test("the census refuses a zanity whose version merely starts with the pin", () 
 });
 
 test("the fixture installs the pinned zanity rather than adopting one off the host PATH", () => {
-  const fx = makeFixture();
+  const fx = makeCezarimageFixture();
   const r = runTools(fx);
   assert.equal(r.status, 0, r.err);
   assert.deepEqual(fetchedUrls(fx), [URL_X64], "the run downloaded the pinned zanity instead of adopting the host's");
-  const census = runTools(makeFixture(), "census");
+  const census = runTools(makeCezarimageFixture(), "census");
   assert.equal(census.status, 1, "a tool the image does not carry is missing from the census");
 });
 
 test("each host uses its own pinned digest, not the other arch's", () => {
   const armRow = binaryRow("a".repeat(64), digestOf(PAYLOAD));
-  const arm = makeFixture({ machine: "aarch64", row: armRow });
+  const arm = makeCezarimageFixture({ machine: "aarch64", row: armRow });
   assert.equal(runTools(arm).status, 0, "the arm64 host installs on the arm64 digest");
 
-  const x64 = makeFixture({ machine: "x86_64", row: armRow });
+  const x64 = makeCezarimageFixture({ machine: "x86_64", row: armRow });
   const refused = runTools(x64);
   assert.equal(refused.status, 1, "the x86_64 host must not accept the arm64 digest");
   assert.match(refused.err, /zanity sha256 mismatch/);

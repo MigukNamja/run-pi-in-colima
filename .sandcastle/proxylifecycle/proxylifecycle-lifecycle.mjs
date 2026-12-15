@@ -16,7 +16,7 @@ import { dockerCli, dockerOut, networkGateway, networkSubnet, sidecarTeardown, w
 import { armSignalPolicy } from "./proxylifecycle-signalpolicy.mjs";
 import { runEgressProbe, refuseFailedProof } from "./proxylifecycle-egress.mjs";
 import { loadStoreWithKeys, resolveToHostFlags } from "./proxylifecycle-store.mjs";
-import { npmClientEnv } from "./proxylifecycle-npm.mjs";
+import { lifecycleNpmClientEnv } from "./proxylifecycle-npm.mjs";
 import { GITHUB_PEM_PATH, GITHUB_TOKEN_NAME, githubClientEnv, writeGithubCa } from "./proxylifecycle-github.mjs";
 import { haproxyConfig } from "./proxylifecycle-config.mjs";
 import { assertNoGhRwRoute, loadGhRwKeys, startGhRwSidecar } from "./proxylifecycle-ghrw.mjs";
@@ -121,7 +121,7 @@ function proxyHandle({ store, runId, networkName, containerName, configDir, tear
     egressLog: egress ? { env: egress.env, container: egress.container, logPath: egress.logPath } : null,
     githubRw: githubRw ? { caFile: githubRw.caFile, env: githubRw.env, mounts: githubRw.mounts, container: githubRw.container } : null,
     github: github ? { caFile: github.caFile, env: githubClientEnv(github.caFile) } : null,
-    npmRoute: github ? { env: npmClientEnv(github.caFile) } : null,
+    npmRoute: github ? { env: lifecycleNpmClientEnv(github.caFile) } : null,
     runId,
     network: networkName,
     container: containerName,

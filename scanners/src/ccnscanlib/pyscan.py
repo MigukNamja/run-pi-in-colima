@@ -10,7 +10,7 @@ the signature line through the last line indented deeper than the `def`.
 
 import re
 
-from ccnscanlib.common import die, prefix_sums, range_count
+from ccnscanlib.common import raise_fault, prefix_sums, range_count
 
 PY_FUNC_RE = re.compile(r"^([ \t]*)(?:async[ \t]+)?def[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*\(")
 PY_DECISION_RE = re.compile(r"\b(if|elif|for|while|except|and|or)\b")
@@ -65,10 +65,10 @@ def python_string(source, chars, start, quote):
             index += 2
             continue
         if text[index] == "\n" and delim_len == 1:
-            die(f"{path}: a single-quoted string runs past the end of its line")
+            raise_fault(f"{path}: a single-quoted string runs past the end of its line")
         index += 1
     else:
-        die(f"{path}: unterminated {delim} string")
+        raise_fault(f"{path}: unterminated {delim} string")
     end = min(index, n)
     assert start < end <= n, f"the string opening at {start} of {path} closes at {end}, so the mask blanks {end - start} characters; an end at or before the opening quote leaves the string's own decisions counted"
     blank(chars, start, end)

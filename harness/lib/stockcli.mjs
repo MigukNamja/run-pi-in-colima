@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 export const REPO_ROOT = resolve(import.meta.dirname, "..", "..");
@@ -92,6 +92,19 @@ export function omitStockCli(files, base = REPO_ROOT, skip = STOCK_CLI_SKIP) {
   assert(skip === false || (typeof skip === "string" && skip.length > 0), `omitStockCli decided on a skip of ${JSON.stringify(skip)}; anything else is not a reason a reader can act on and is not a clean "nothing to omit" either`);
   const omitted = skip === false ? [] : files.filter((f) => loadsStockCli(join(base, f)));
   return { kept: files.filter((f) => !omitted.includes(f)), omitted };
+}
+
+export function stockCliSuites(base, deep = true) {
+  assert(typeof base === "string" && base !== "", `stockCliSuites read ${JSON.stringify(base)} for its suite files, and an empty base scans the process cwd`);
+  const files = readdirSync(base, { recursive: deep })
+    .filter((f) => f.endsWith(".test.mjs") && !f.split("/").includes("node_modules"))
+    .sort();
+  const kept = stockCliFilter(files, base);
+  assert(
+    kept.every((f) => f.endsWith(".test.mjs") && !f.includes("node_modules") && !f.startsWith("/")),
+    `stockCliSuites handed the runner ${JSON.stringify(kept.find((f) => !f.endsWith(".test.mjs") || f.includes("node_modules") || f.startsWith("/")))}, which is not a base-relative suite file under ${base}`,
+  );
+  return kept;
 }
 
 export function stockCliFilter(files, base = REPO_ROOT) {

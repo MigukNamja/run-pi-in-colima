@@ -39,16 +39,16 @@ export function parseHead(buf) {
   return { more: true };
 }
 
-export function judge(repo, cmds, policy = POLICY) {
-  assert(Array.isArray(cmds), `judge weighs ${typeof cmds}, and verdictOf hands it the cmds a parsed head holds`);
-  assert(policy instanceof Object, `judge weighs commands against ${typeof policy}, and a caller hands it POLICY or the grants-built rules`);
+export function judgeCommands(repo, cmds, policy = POLICY) {
+  assert(Array.isArray(cmds), `judgeCommands weighs ${typeof cmds}, and verdictOf hands it the cmds a parsed head holds`);
+  assert(policy instanceof Object, `judgeCommands weighs commands against ${typeof policy}, and a caller hands it POLICY or the grants-built rules`);
   const rule = policy[normalizeRepo(repo ?? "")];
   if (!rule) return {};
   const guarded = cmds.filter((c) => rule.protect.includes(c.ref));
   const hit = guarded.find((c) => c.new === ZERO);
   if (hit) return { refuse: `delete of ${hit.ref}` };
   const check = guarded.filter((c) => c.old !== ZERO);
-  assert(check.every((c) => typeof c.ref === "string"), `judge kept ${check.length} of ${guarded.length} protected commands to check, and a command names the ref it updates`);
+  assert(check.every((c) => typeof c.ref === "string"), `judgeCommands kept ${check.length} of ${guarded.length} protected commands to check, and a command names the ref it updates`);
   return { check };
 }
 
@@ -65,13 +65,13 @@ function verdictOf(held, repo, final, policy) {
   const head = parseHead(held);
   if (head.error) return { refuse: `unparseable push: ${head.error}` };
   if (head.more) return final ? { refuse: "unparseable push: truncated head" } : null;
-  if (head.cmds.length > 0) return withHeadLen(judge(repo, head.cmds, policy), head.headLen);
+  if (head.cmds.length > 0) return withHeadLen(judgeCommands(repo, head.cmds, policy), head.headLen);
   if (held.length > head.headLen) return { refuse: "unparseable push: no commands" };
   return final ? { ended: true } : null;
 }
 
 export async function ancestryVerdict(repo, checks, pack, isAncestor) {
-  assert(Array.isArray(checks), `ancestryVerdict's checks is ${typeof checks}, not an array of commands — settle hands it the commands judge kept`);
+  assert(Array.isArray(checks), `ancestryVerdict's checks is ${typeof checks}, not an array of commands — settle hands it the commands judgeCommands kept`);
   assert(pack instanceof Uint8Array, `ancestryVerdict's pack is ${typeof pack}, not the bytes of the pushed pack — settle hands it the body after the head`);
   assert(typeof isAncestor === "function", `ancestryVerdict's isAncestor is ${typeof isAncestor}, not a function — inspectPush hands it the compare the request's credential answers`);
   for (const c of checks) {

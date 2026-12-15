@@ -9,12 +9,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fixtureRepo, runDoctor, theLine } from "./afkdoctor-helpers.mjs";
+import { makeAfkDoctorRepo, runDoctor, theLine } from "./afkdoctor-helpers.mjs";
 import { seedCache, launchctlLists, plistFor, seedCrontab, CACHE, touchLog } from "./afkdoctor-state.mjs";
 
 test("last log is the newest afk*.log mtime, humanized (<1m, m, h, d), and never when there are no logs", () => {
   const lastLogAge = (age, want) => {
-    const dir = fixtureRepo({});
+    const dir = makeAfkDoctorRepo({});
     launchctlLists(dir, ["com.zeta.afk-queue"]);
     plistFor(dir, "com.zeta.afk-queue");
     touchLog(dir, "afk.log", age);
@@ -27,7 +27,7 @@ test("last log is the newest afk*.log mtime, humanized (<1m, m, h, d), and never
   lastLogAge(300, "5m");
   lastLogAge(10830, "3h");
   lastLogAge(26 * 86400, "26d");
-  const newestWins = fixtureRepo({});
+  const newestWins = makeAfkDoctorRepo({});
   launchctlLists(newestWins, ["com.zeta.afk-queue"]);
   plistFor(newestWins, "com.zeta.afk-queue");
   touchLog(newestWins, "afk.log", 26 * 86400);
@@ -38,7 +38,7 @@ test("last log is the newest afk*.log mtime, humanized (<1m, m, h, d), and never
 });
 
 function servedScenario() {
-  const dir = fixtureRepo({});
+  const dir = makeAfkDoctorRepo({});
   seedCache(dir, { line: "AFK queue OK — launchd:cached · preflight passes | last log 2m" });
   const r1 = runDoctor(dir, ["check"]);
   assert.equal(r1.status, 0, r1.stderr);
@@ -47,7 +47,7 @@ function servedScenario() {
 }
 
 function freshOkCacheScenario() {
-  const dir = fixtureRepo({});
+  const dir = makeAfkDoctorRepo({});
   const plog = join(dir, "probe-count.txt");
   launchctlLists(dir, ["com.zeta.afk-queue"]);
   plistFor(dir, "com.zeta.afk-queue");
@@ -64,7 +64,7 @@ function freshOkCacheScenario() {
 }
 
 function expiredScenario() {
-  const dir = fixtureRepo({});
+  const dir = makeAfkDoctorRepo({});
   const plog = join(dir, "probe-count.txt");
   launchctlLists(dir, ["com.zeta.afk-queue"]);
   plistFor(dir, "com.zeta.afk-queue");
@@ -77,7 +77,7 @@ function expiredScenario() {
 }
 
 function zeroTtlScenario() {
-  const dir = fixtureRepo({});
+  const dir = makeAfkDoctorRepo({});
   const plog = join(dir, "probe-count.txt");
   launchctlLists(dir, ["com.zeta.afk-queue"]);
   plistFor(dir, "com.zeta.afk-queue");
@@ -89,7 +89,7 @@ function zeroTtlScenario() {
 }
 
 function malformedScenario() {
-  const dir = fixtureRepo({});
+  const dir = makeAfkDoctorRepo({});
   launchctlLists(dir, ["com.zeta.afk-queue"]);
   plistFor(dir, "com.zeta.afk-queue");
   seedCache(dir, { line: "" });

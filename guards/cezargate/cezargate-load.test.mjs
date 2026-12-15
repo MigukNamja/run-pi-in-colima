@@ -77,7 +77,7 @@ test("a gate step is bracketed by a start and an end sample, even when it fails"
   assert.match(r.stdout, /phase=end/);
 });
 
-const RUN = [
+const CEZARGATE_LOG = [
   { type: "step-start", stepId: "scoped", ts: "2026-01-01T00:00:00.000Z" },
   { type: "load-sample", step: "scoped", phase: "start", contended: true, ts: "2026-01-01T00:00:00.100Z" },
   { type: "step-end", stepId: "scoped", ts: "2026-01-01T00:00:10.000Z" },
@@ -91,7 +91,7 @@ const RUN = [
   .join("\n");
 
 test("step wall time comes from the start/end pairs and carries the contended flag", () => {
-  const steps = parseRun(RUN);
+  const steps = parseRun(CEZARGATE_LOG);
   assert.equal(steps.get("covcapture").seconds, 300);
   assert.equal(total(steps), 320);
   const t = table([{ name: "after", steps }]);

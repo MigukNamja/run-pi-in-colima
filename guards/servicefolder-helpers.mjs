@@ -73,6 +73,17 @@ export const serviceFolders = () => {
   return folders;
 };
 
+export function trackedCounts(paths) {
+  assert(paths.length > 0, `trackedCounts was asked how often git tracks ${paths.length} paths, and git ls-files with no pathspec lists every tracked file in the tree — the returned map would carry all of them and a caller reading a count would read the whole repo's answer instead of the paths it asked about`);
+  const uniq = [...new Set(paths)];
+  const r = spawnSync("git", ["ls-files", "--", ...uniq], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(r.status, 0, `git ls-files over ${uniq.length} paths: ${r.stderr}`);
+  const counts = new Map(uniq.map((p) => [p, 0]));
+  const listed = r.stdout.split("\n").filter(Boolean);
+  for (const p of listed) counts.set(p, (counts.get(p) ?? 0) + 1);
+  assert(listed.length <= uniq.length, `git ls-files answered ${listed.length} paths for the ${uniq.length} this call asked about, so a path nobody asked for was counted — the twin suite reads counts.get(source) === 1, and a stray entry inflates that count into a "not tracked" refusal naming the wrong file`);
+  return counts;
+}
 
 export function trackedSuites(folders) {
   assert(folders.length > 0, `trackedSuites was asked for the suites of ${folders.length} folders, and the pathspec list it builds is empty — git ls-files then lists the whole tree and the folder lookup below matches nothing, so every folder reads as having no suites at all`);
@@ -87,6 +98,15 @@ export function trackedSuites(folders) {
   return byFolder;
 }
 
+export function existAtRepoRoot(relPaths) {
+  assert(relPaths.length > 0, `existAtRepoRoot was asked which of ${relPaths.length} paths exist, and the probe then runs over no arguments — it answers the empty set, which callers read as "none of the shipped entries exist" rather than as a question with nothing in it`);
+  const uniq = [...new Set(relPaths)];
+  const r = spawnSync("bash", ["-c", 'for p in "$@"; do [ -e "$p" ] && printf \'%s\\0\' "$p"; done\nexit 0', "exist-all", ...uniq], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(r.status, 0, `existence probe over ${uniq.length} paths failed: ${r.stderr}`);
+  const present = new Set(r.stdout.split("\0").filter(Boolean));
+  assert([...present].every((p) => uniq.includes(p)), `the existence probe answered ${[...present].find((p) => !uniq.includes(p))}, which was never one of the ${uniq.length} paths it was given — a caller testing existSet.has(entry) is then answered by a path from somewhere else`);
+  return present;
+}
 
 export function srcEntries(folders) {
   assert(folders.length > 0, `srcEntries was asked for the src listings of ${folders.length} folders, and with no folder arguments the probe runs over nothing — every folder then reads as shipping no modules, which is how the rendered-twin census misses one`);

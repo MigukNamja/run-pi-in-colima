@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { REPO_ROOT, STOCK_CLI, STOCK_CLI_SKIP, loadsStockCli, omitStockCli, stockCliFilter, stockCliPath, stockCliSkipReason } from "../harness/lib/stockcli.mjs";
+import { REPO_ROOT, STOCK_CLI, STOCK_CLI_SKIP, loadsStockCli, omitStockCli, stockCliFilter, stockCliPath, stockCliSkipReason, stockCliSuites } from "../harness/lib/stockcli.mjs";
 
 const CLI = "module.exports = {};\n";
 const EAGER = 'import { renderedEntryPath } from "../harness/lib/renderedentry.mjs";\nexport const MAIN = renderedEntryPath("main.mts");\n';
@@ -85,6 +85,30 @@ test("stockCliFilter is inert while the CLI is installed and refuses a base it c
     assert.deepEqual(kept, STOCK_CLI_SKIP === false ? names : names.filter((f) => f !== "eager.test.mjs"), `stockCliFilter returned ${JSON.stringify(kept)} against a skip of ${JSON.stringify(STOCK_CLI_SKIP)}; the two decisions must agree`);
     assert.deepEqual(omitStockCli(names, dir).kept, kept, "stockCliFilter and omitStockCli disagree about what the run keeps");
     assert.throws(() => stockCliFilter(names, ""), /empty base/, "an empty base resolved the names against the working directory");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("stockCliSuites reads the tree the runner walks, and keeps node_modules and non-suites out", () => {
+  const dir = tree({
+    "eager.test.mjs": EAGER,
+    "lazy.test.mjs": LAZY,
+    "plain.test.mjs": "export const x = 1;\n",
+    "sub/deep.test.mjs": LAZY,
+    "notes.md": "# not a suite\n",
+    "node_modules/pkg.test.mjs": LAZY,
+  });
+  try {
+    const all = ["eager.test.mjs", "lazy.test.mjs", "plain.test.mjs", "sub/deep.test.mjs"];
+    const want = all.filter((f) => f !== "eager.test.mjs" || STOCK_CLI_SKIP === false);
+    assert.deepEqual(stockCliSuites(dir), want, `the runner's collection returned the wrong suite set for ${JSON.stringify(STOCK_CLI_SKIP)}`);
+    assert.deepEqual(
+      stockCliSuites(dir, false).filter((f) => f === "sub/deep.test.mjs"),
+      [],
+      "a shallow glob still walked into subdirectories, so a nested suite ran twice",
+    );
+    assert.throws(() => stockCliSuites(""), /empty base/, "an empty base scanned the process cwd instead of refusing");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -45,7 +45,7 @@ export function hostToolGapRefusal({ gap, logPath }) {
   };
 }
 
-export function git(args, cwd) {
+export function afksyncGit(args, cwd) {
   assert(Array.isArray(args) && args.length > 0, `git ran ${JSON.stringify(args)} as its argv, and an empty argv would leave git with no subcommand and report that as a failed step of the boundary`);
   assert(args.every((a) => typeof a === "string"), `git handed ${JSON.stringify(args)} straight to execFileSync, and a non-string argument would reach git as something other than the revision, path or flag the caller wrote`);
   try {
@@ -59,7 +59,7 @@ export function git(args, cwd) {
 export function revOf(root, ref) {
   assert(typeof root === "string" && root.length > 0, `revOf resolved ${JSON.stringify(ref)} with git rev-parse at ${JSON.stringify(root)}, and a root that is not the tree names a revision of some other repository`);
   assert(typeof ref === "string" && ref.length > 0, `revOf asked git rev-parse for ${JSON.stringify(ref)}, and an empty revision names nothing, so the caller would read the empty answer as a branch that does not exist`);
-  return (git(["rev-parse", ref], root).stdout || "").trim();
+  return (afksyncGit(["rev-parse", ref], root).stdout || "").trim();
 }
 
 export function preflight(syncPath, root) {
@@ -102,7 +102,7 @@ export function mergeBlockedLabel(kind) {
 
 export function mergeTreeRun({ root, base, branch }) {
   assert(typeof branch === "string" && branch !== "", `the read-only merge pre-check merges ${JSON.stringify(branch)} against ${JSON.stringify(base)} without naming either branch for a write`);
-  const mt = git(["merge-tree", "--write-tree", base, branch], root);
+  const mt = afksyncGit(["merge-tree", "--write-tree", base, branch], root);
   assert(typeof mt.status === "number", `git merge-tree answered ${JSON.stringify(mt.status)} for ${branch} against ${base}, and only a clean tree, a conflict and a plumbing failure are the outcomes it has`);
   const tree = (mt.stdout || "").split("\n")[0].trim();
   assert(tree === "" || /^[0-9a-f]{7,40}$/.test(tree), `git merge-tree wrote the tree ${JSON.stringify(tree)} for ${branch}, and a tree that is not a sha would be committed as a candidate no branch holds`);

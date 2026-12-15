@@ -10,7 +10,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { RATCHET, ceilings, censusLine, fnLines, fnTree, run, runFn, scanJson, REPO } from "./helpers.mjs";
+import { RATCHET, ceilings, censusLine, fnLines, fnTree, runCcnscan, runFn, scanJson, REPO } from "./helpers.mjs";
 
 function risenTree() {
   const root = fnTree({ "a.mjs": fnLines(80), "b.mjs": fnLines(90) }, 2);
@@ -121,7 +121,7 @@ test("#658: a missing ratchet is not a raise from nothing", () => {
 });
 
 test("#658: the shipped tree passes the flip through the ratchet, and the census agrees with the baseline on disk", () => {
-  const r = run([".", "--fail"]);
+  const r = runCcnscan([".", "--fail"]);
   assert.equal(r.status, 0, `stdout: ${r.stdout}\nstderr: ${r.stderr}`);
   const m = censusLine(r.stdout).match(/^files=(\d+) functions=(\d+) ccn-over=(\d+) length-over=(\d+) recorded=(\d+)$/);
   assert.ok(m, `the census line: ${censusLine(r.stdout)}`);

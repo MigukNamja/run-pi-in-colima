@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { isAbsolute } from "node:path";
 import { resolveLang } from "./lang.mjs";
-import { git, inRanges } from "./git.mjs";
+import { nocommentsGit, inRanges } from "./git.mjs";
 import { bannedSpans, bannedSpansFrom } from "./scan.mjs";
 import { scanPyBatch } from "./scan-py.mjs";
 import { clip, normText } from "./spans.mjs";
@@ -84,7 +84,7 @@ function entrySpans(path, content, lang, pySpans) {
 
 export function trackedInScope(root) {
   assert(typeof root === "string" && isAbsolute(root), `the tree is named by absolute path, because -C resolves a relative root against the caller's cwd, root is ${JSON.stringify(root)}`);
-  const r = git(["-C", root, "ls-files", "-z"]);
+  const r = nocommentsGit(["-C", root, "ls-files", "-z"]);
   if (r.status !== 0) throw new Error(`git ls-files failed: ${r.stderr.trim()}`);
   const listing = r.stdout.toString("utf8");
   assert(listing === "" || listing.endsWith("\0"), `a -z listing is NUL-separated, so splitting on NUL costs no path; this one ends ${JSON.stringify(listing.slice(-1))}`);

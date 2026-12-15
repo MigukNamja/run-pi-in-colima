@@ -3,10 +3,10 @@ import { spawn, spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fixture } from "./cezar-fixture.mjs";
+import { makeCezarFixture } from "./cezar-fixture.mjs";
 
 test("start twice launches one instance", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   assert.equal(f.run("start").status, 0);
   const second = f.run("start");
   assert.equal(second.status, 0);
@@ -18,7 +18,7 @@ test("start twice launches one instance", () => {
 });
 
 test("status is 0 while running, 3 after stop", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   f.run("start");
   const up = f.run("status");
   assert.equal(up.status, 0);
@@ -30,7 +30,7 @@ test("status is 0 while running, 3 after stop", () => {
 });
 
 test("status after a crash reports a stale pidfile with exit 3", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   mkdirSync(join(f.dir, "state"));
   writeFileSync(join(f.dir, "state", "cezar.pid"), "999999\n");
   const r = f.run("status");
@@ -41,7 +41,7 @@ test("status after a crash reports a stale pidfile with exit 3", () => {
 });
 
 test("stop with a recycled pid does not signal an unrelated process", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   mkdirSync(join(f.dir, "state"));
   writeFileSync(join(f.dir, "state", "cezar.pid"), `${process.pid}\n`);
   const r = f.run("stop");
@@ -52,7 +52,7 @@ test("stop with a recycled pid does not signal an unrelated process", () => {
 });
 
 test("stop fails and names a container the sweep cannot remove", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   f.run("start", { KEEP_LEFTOVER: "1" });
   writeFileSync(join(f.dir, "stuck-container"), "");
   const r = f.run("stop", { KEEP_LEFTOVER: "1" });
@@ -62,7 +62,7 @@ test("stop fails and names a container the sweep cannot remove", () => {
 });
 
 test("restart stops then starts a fresh pid", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   f.run("start");
   const before = readFileSync(join(f.dir, "state", "cezar.pid"), "utf8");
   assert.equal(f.run("restart").status, 0);
@@ -73,7 +73,7 @@ test("restart stops then starts a fresh pid", () => {
 });
 
 test("attach runs docker attach on the cockpit container", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   f.run("start");
   writeFileSync(join(f.dir, "running"), "vito-cezar-r123\n");
   const r = f.run("attach");
@@ -84,20 +84,20 @@ test("attach runs docker attach on the cockpit container", () => {
 });
 
 test("attach when stopped exits 3", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   assert.equal(f.run("attach").status, 3);
   f.cleanup();
 });
 
 test("an unknown command exits 2", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   assert.equal(f.run("bogus").status, 2);
   f.cleanup();
 });
 
 
 test("start removes pre-existing launcher resources, one line each, and writes no baseline", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   writeFileSync(join(f.dir, "preexisting"), "vito-cezar-r8\nvito-proxy-r8\n");
   const r = f.run("start");
   assert.equal(r.status, 0, r.stderr);
@@ -110,7 +110,7 @@ test("start removes pre-existing launcher resources, one line each, and writes n
 });
 
 test("stop returns promptly when the launcher becomes an unreaped zombie", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   mkdirSync(join(f.dir, "state"));
   const parent = spawn("sh", ["-c", `bash "${f.dir}/fake-cezarlaunch-cli.sh" start . & echo $! > "${f.dir}/state/cezar.pid"; exec sleep 60`], { env: f.env, stdio: "ignore" });
   const pidFile = join(f.dir, "state", "cezar.pid");

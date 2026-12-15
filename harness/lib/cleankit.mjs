@@ -21,8 +21,8 @@ export const INSTALLER_ENTRIES = [
 
 export const CLEAN_DEVDEPS = { "@ai-hero/sandcastle": "0.12.0", tsx: "^4", zod: "^4" };
 
-export function makeFixture({ userScript = false, userDockerignore = false, devDeps = {} } = {}) {
-  assert(devDeps !== null && typeof devDeps === "object", `makeFixture was told the fixture declares ${JSON.stringify(devDeps)} as devDependencies, and that value is stringified straight into package.json — a non-object serialises away and the fixture ships no dev dependencies for the clean to remove`);
+export function makeCleanFixture({ userScript = false, userDockerignore = false, devDeps = {} } = {}) {
+  assert(devDeps !== null && typeof devDeps === "object", `makeCleanFixture was told the fixture declares ${JSON.stringify(devDeps)} as devDependencies, and that value is stringified straight into package.json — a non-object serialises away and the fixture ships no dev dependencies for the clean to remove`);
   const dir = mkdtempSync(join(tmpdir(), "clean-fixture-"));
   spawnSync("git", ["init", "-q"], { cwd: dir });
   const scripts = { afk: "bin/afk.sh", sandcastle: "npx tsx .sandcastle/main.mts" };
@@ -39,7 +39,7 @@ export function makeFixture({ userScript = false, userDockerignore = false, devD
   writeFileSync(join(dir, "bin", "lib", "envcheck.sh"), "# shipped helper\n");
   const lines = userDockerignore ? ["# my build-context rules", "dist/", ...INSTALLER_ENTRIES] : [...INSTALLER_ENTRIES];
   writeFileSync(join(dir, ".dockerignore"), lines.join("\n") + "\n");
-  assert(existsSync(join(dir, ".git")), `makeFixture built ${JSON.stringify(dir)} and git init left no .git in it, and init-repo.sh refuses a directory that is not a repository — the clean would exit before removing anything and the fixture would look already clean`);
+  assert(existsSync(join(dir, ".git")), `makeCleanFixture built ${JSON.stringify(dir)} and git init left no .git in it, and init-repo.sh refuses a directory that is not a repository — the clean would exit before removing anything and the fixture would look already clean`);
   return dir;
 }
 

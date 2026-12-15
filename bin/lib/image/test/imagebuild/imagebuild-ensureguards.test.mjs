@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { run, dockerCalls, npxCalls, ensureFixture } from "./imagebuild-helpers.mjs";
+import { runImagebuildCase, dockerCalls, npxCalls, ensureFixture } from "./imagebuild-helpers.mjs";
 
 test("#283 image_ensure: the forced rebuild dies when the image ID is unchanged (cached-layer replay)", () => {
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
@@ -21,7 +21,7 @@ test("#283 image_ensure: the forced rebuild dies when the image ID is unchanged 
     writeFileSync(join(dir, "pistate"), "pi-core 1.2.3\n");
     const idfile = join(dir, "ids");
     writeFileSync(idfile, "sha256:same\nsha256:seed\nsha256:same\n");
-    const r = run(dir, 'image_ensure img df epi hashf pistate 1', { extraEnv: { DOCKER_INSPECT_IDFILE: idfile } });
+    const r = runImagebuildCase(dir, 'image_ensure img df epi hashf pistate 1', { extraEnv: { DOCKER_INSPECT_IDFILE: idfile } });
     assert.equal(r.status, 1, "the cache-defeat failure must be the exit");
     assert.match(r.stderr, /--rebuild replays cached layers/);
     assert.equal(readFileSync(join(dir, "hashf"), "utf8"), "stale\n", "no state may be committed on a failed forced rebuild");
@@ -34,7 +34,7 @@ test("#283 image_ensure: a failed smoke battery blocks the hash/state commit —
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
   try {
     ensureFixture(dir);
-    const r = run(dir, [
+    const r = runImagebuildCase(dir, [
       'smoke_fail() { printf \'battery failed for %s\\n\' "$1" >&2; return 1; }',
       'IMAGE_SMOKE=smoke_fail image_ensure img df epi hashf pistate 0',
     ].join("\n"));
@@ -52,7 +52,7 @@ test("#283 image_ensure: an unknown IMAGE_SMOKE battery is an error, not a silen
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
   try {
     ensureFixture(dir);
-    const r = run(dir, 'IMAGE_SMOKE=smoke_missing image_ensure img df epi hashf pistate 0');
+    const r = runImagebuildCase(dir, 'IMAGE_SMOKE=smoke_missing image_ensure img df epi hashf pistate 0');
     assert.equal(r.status, 1);
     assert.match(r.stderr, /IMAGE_SMOKE names no smoke battery: smoke_missing/);
     assert.ok(!existsSync(join(dir, "hashf")), "no state may be committed past a refused battery");
@@ -65,12 +65,12 @@ test("#283 image_ensure: no IMAGE_SMOKE runs no battery; empty pi-state skips th
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
   try {
     ensureFixture(dir);
-    const r = run(dir, 'image_ensure img df "" hashf "" 0');
+    const r = runImagebuildCase(dir, 'image_ensure img df "" hashf "" 0');
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(npxCalls(dir), ["npx --offline --no @ai-hero/sandcastle docker build-image --dockerfile df --image-name img"], "no hash file yet -> build");
     assert.match(r.stdout, /wrote hashf \(next run skips the build\)\./, "no pi-state machinery runs when pi-state is empty");
     assert.ok(!existsSync(join(dir, "pistate")), "an empty pi-state must write no manifest file");
-    const r2 = run(dir, 'image_ensure img df "" hashf "" 0');
+    const r2 = runImagebuildCase(dir, 'image_ensure img df "" hashf "" 0');
     assert.equal(r2.status, 0, r2.stderr);
     assert.match(r2.stdout, /is up to date — skipping build/);
     assert.equal(npxCalls(dir).length, 1, "the second run must skip on the committed hash alone");
@@ -83,7 +83,7 @@ test("#283 image_ensure: a hash-compute failure dies loudly before touching dock
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
   try {
     ensureFixture(dir);
-    const r = run(dir, 'image_ensure img missing-df "" hashf "" 0');
+    const r = runImagebuildCase(dir, 'image_ensure img missing-df "" hashf "" 0');
     assert.equal(r.status, 1, r.stdout);
     assert.match(r.stderr, /image hash compute failed/);
     assert.deepEqual(dockerCalls(dir), [], "no docker call may precede the hash");

@@ -15,8 +15,8 @@ export const THINKING = "medium";
 export const IMAGE = "sandcastle:fixture";
 export const KEYS = "GREENPT_API_KEY TENSORX_API_KEY";
 
-export function fixtureRepo({ advisor = "clean", loose = true } = {}) {
-  assert(typeof advisor === "string", `fixtureRepo built the fixture's HOME with the advisor configuration set to ${JSON.stringify(advisor)}, and the value selects which advisor.json is written — anything else writes neither shape and a suite about a dirty advisor reads a HOME that has none`);
+export function makeInteractivesliceRepo({ advisor = "clean", loose = true } = {}) {
+  assert(typeof advisor === "string", `makeInteractivesliceRepo built the fixture's HOME with the advisor configuration set to ${JSON.stringify(advisor)}, and the value selects which advisor.json is written — anything else writes neither shape and a suite about a dirty advisor reads a HOME that has none`);
   const dir = mkdtempSync(join(tmpdir(), "intslice-")), home = join(dir, "home");
   mkdirSync(join(dir, ".sandcastle"), { recursive: true });
   mkdirSync(join(home, ".pi", "agent", "extensions", "loose-one"), { recursive: true });
@@ -34,7 +34,7 @@ export function fixtureRepo({ advisor = "clean", loose = true } = {}) {
   writeFileSync(join(dir, "stub", "gh"), "#!/bin/sh\nexit 1\n");
   writeFileSync(join(dir, "stub", "pi"), "#!/bin/sh\necho 9.9.9\n");
   chmodSync(join(dir, "stub", "docker"), 0o755), chmodSync(join(dir, "stub", "gh"), 0o755), chmodSync(join(dir, "stub", "pi"), 0o755);
-  assert(existsSync(join(dir, ".sandcastle")), `fixtureRepo built ${JSON.stringify(dir)} with its .sandcastle directory and it is not there, and the phase under test writes its rendered entry into that directory — a missing one fails the phase on the write rather than on the scaffold the fixture exists to check`);
+  assert(existsSync(join(dir, ".sandcastle")), `makeInteractivesliceRepo built ${JSON.stringify(dir)} with its .sandcastle directory and it is not there, and the phase under test writes its rendered entry into that directory — a missing one fails the phase on the write rather than on the scaffold the fixture exists to check`);
   return { dir, home };
 }
 
@@ -84,9 +84,9 @@ export function fixtureInstallerSkeleton({ dropSrc, dropTui } = {}) {
   return sdir;
 }
 
-export function runPhase(repo, home) {
-  assert(repo?.length > 0, `runPhase ran the interactive scaffold phase inside ${JSON.stringify(repo)}, and an empty value runs it inside the harness working directory — the phase rewrites the tree under test instead of the fixture`);
-  assert(home?.length > 0, `runPhase ran the phase with HOME at ${JSON.stringify(home)}, and an empty value leaves HOME unset in the child — the phase then reads the operator's real pi configuration instead of the fixture's`);
+export function runInteractiveslicePhase(repo, home) {
+  assert(repo?.length > 0, `runInteractiveslicePhase ran the interactive scaffold phase inside ${JSON.stringify(repo)}, and an empty value runs it inside the harness working directory — the phase rewrites the tree under test instead of the fixture`);
+  assert(home?.length > 0, `runInteractiveslicePhase ran the phase with HOME at ${JSON.stringify(home)}, and an empty value leaves HOME unset in the child — the phase then reads the operator's real pi configuration instead of the fixture's`);
   const buckets = join(repo, "buckets.txt"), script = [
     "set -euo pipefail",
     `cd ${JSON.stringify(repo)}`,

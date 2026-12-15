@@ -27,7 +27,7 @@ export const redShapeGate = { argv: ["sh", "-c", "echo 'CRITICAL src/hotspot.mjs
 
 export const skipShapeGate = { argv: ["sh", "-c", "echo '== health'; echo '   SKIP health — install repowise: uv tool install repowise'; exit 0"], timeoutSecs: 5 };
 
-export function fixture() {
+export function makeAfksyncrunnerFixture() {
   const dir = mkdtempSync(join(tmpdir(), "afksynrunner-"));
   const sh = (args) => spawnSync("bash", ["-c", args], { cwd: dir, encoding: "utf8" });
   const git = (args) => spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });

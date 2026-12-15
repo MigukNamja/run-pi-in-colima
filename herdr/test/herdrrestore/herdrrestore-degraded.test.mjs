@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import net from "node:net";
-import { PANE, CONTAINER, sleep, upstreamSocket, awaitFrames, startBroker, hello, report, isSessionFrame, connectAndReport, CLIENT_SEQ } from "./herdrrestore-fixture.mjs";
+import { PANE, CONTAINER, sleep, upstreamSocket, awaitFrames, startHerdrrestoreFixture, hello, report, isSessionFrame, connectAndReport, CLIENT_SEQ } from "./herdrrestore-fixture.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("§4.4 degraded: missing sandbox id defers with a log line, then heals when the hook writes it", async () => {
   const mod = await import(BROKER_SRC);
-  const ctx = await startBroker(mod, { hostDir: undefined });
+  const ctx = await startHerdrrestoreFixture(mod, { hostDir: undefined });
   try {
     writeFileSync(join(ctx.sessionsDir, "first.jsonl"), "{}\n");
     const sock = await connectAndReport(ctx);
@@ -70,7 +70,7 @@ test("§4.4 degraded: a broken prefix rewrite disables the leg at startup, log l
 
 test("#1755: a session that degrades does not displace the reported one — looking at the newest again reports nothing, and the next session still reports", async () => {
   const mod = await import(BROKER_SRC);
-  const ctx = await startBroker(mod, { hostDir: CONTAINER });
+  const ctx = await startHerdrrestoreFixture(mod, { hostDir: CONTAINER });
   try {
     writeFileSync(join(ctx.sessionsDir, "good.jsonl"), "{}\n");
     const sock = await connectAndReport(ctx);

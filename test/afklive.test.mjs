@@ -1,13 +1,13 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { HAS_PERL, PERL_SETPGRP, LOGPATH } from "../harness/lib/afklivestub.mjs";
-import { harness } from "../harness/lib/afkliveharness.mjs";
+import { afkLiveHarness } from "../harness/lib/afkliveharness.mjs";
 import { assertNoOrphanTail, count, seedHistory } from "../harness/lib/afkliveassert.mjs";
 
 let bannersRunCache;
 function bannersRun() {
   if (bannersRunCache) return bannersRunCache;
-  const h = harness({ exit: "0" });
+  const h = afkLiveHarness({ exit: "0" });
   seedHistory(h.dir);
   const r = h.run();
   const log = h.archive();
@@ -27,7 +27,7 @@ test(
     try {
       prev = process.env.AFKLIVE_GROUP_LAUNCH;
       process.env.AFKLIVE_GROUP_LAUNCH = PERL_SETPGRP;
-      h = harness({ exit: "0" });
+      h = afkLiveHarness({ exit: "0" });
       const r = h.run();
       assert.equal(r.status, 0, `the perl-setpgrp launcher must run the fixture to completion:\nstderr:\n${r.stderr}`);
       assert.match(h.archive(), /RUN END/, "the archived log is the finished run's — the rotation ran");

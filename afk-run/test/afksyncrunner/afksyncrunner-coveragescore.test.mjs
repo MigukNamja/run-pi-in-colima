@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pruneCoverageCapturesBestEffort, runCoverageGate, tryReadJsonFile } from "../../src/afksync.mjs";
-import { BRANCH, fixture, runSync, plantCapture, greenGate } from "./afksyncrunner-kit.mjs";
+import { BRANCH, makeAfksyncrunnerFixture, runSync, plantCapture, greenGate } from "./afksyncrunner-kit.mjs";
 import { holdCeiling, nonRepoDir } from "../../../harness/lib/nonrepodir.mjs";
 
 test("#654 an unresolvable base refuses before any scoring — the gate never scores a diff it cannot name", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     const tree = h.git(["rev-parse", "HEAD^{tree}"]).stdout.trim();
@@ -94,7 +94,7 @@ test("#654 the verdict reader returns null on a missing or corrupt verdict file"
 });
 
 test("#651 the image-ownership gate cannot decide without its inputs — a did-not-run is a refusal, never a skip", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     const { r, stderr } = await runSync(h, {
@@ -111,7 +111,7 @@ test("#651 the image-ownership gate cannot decide without its inputs — a did-n
 });
 
 test("#651 an image-ownership gate that exits 0 without a checked verdict refuses — silence is not a pass", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     const { r, stderr } = await runSync(h, { imageOwnershipGate: { argv: ["true"], timeoutSecs: 5 } });
@@ -124,7 +124,7 @@ test("#651 an image-ownership gate that exits 0 without a checked verdict refuse
 });
 
 test("the reconcile path runs the shape gate exactly once — before the ff attempt, never again inside the gated reconcile", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");

@@ -4,12 +4,12 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { ROOT, GOLDEN, TPL, fixtureRepo, runPhase, readBucket } from "../../../harness/lib/afkslicefixture.mjs";
+import { ROOT, GOLDEN, TPL, makeAfksliceRepo, runAfkslicePhase, readBucket } from "../../../harness/lib/afkslicefixture.mjs";
 
 test("#127: Dockerfile.afk renders byte-identical to the frozen golden — the unification proof", () => {
-  const repo = fixtureRepo();
+  const repo = makeAfksliceRepo();
   try {
-    const { r } = runPhase(repo);
+    const { r } = runAfkslicePhase(repo);
     assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
     const df = readFileSync(join(repo, ".sandcastle", "Dockerfile.afk"));
     assert.ok(df.equals(readFileSync(GOLDEN)), "rendered Dockerfile.afk drifted from the frozen golden (the old inline assembly's output)");
@@ -34,9 +34,9 @@ test("#127: the tpl renders to the golden through the frozen pin value (render p
 });
 
 test("#159 fresh-repo init: the phase renders .sandcastle/entrypoint.sh itself before hashing/building with it", () => {
-  const repo = fixtureRepo();
+  const repo = makeAfksliceRepo();
   try {
-    const { r } = runPhase(repo);
+    const { r } = runAfkslicePhase(repo);
     assert.equal(r.status, 0, `phase must succeed on a fresh repo (no pre-existing entrypoint.sh): ${r.stderr}`);
     const epi = join(repo, ".sandcastle", "entrypoint.sh");
     assert.ok(existsSync(epi), "the phase must render .sandcastle/entrypoint.sh (hash input + Dockerfile.afk COPY source)");
@@ -60,9 +60,9 @@ test("#159 fresh-repo init: the phase renders .sandcastle/entrypoint.sh itself b
 });
 
 test("#160 instance: --skip-build + existing image + unchanged hash exits 0, not 1 (silent set-e death)", () => {
-  const repo = fixtureRepo();
+  const repo = makeAfksliceRepo();
   try {
-    const first = runPhase(repo);
+    const first = runAfkslicePhase(repo);
     assert.equal(first.r.status, 0, `first pass must succeed: ${first.r.stderr}`);
     writeFileSync(join(repo, "stub", "docker"),
       '#!/bin/sh\nprintf \'%s\\n\' "$*" >> docker-calls.txt\n[ "$1" = image ] && [ "$2" = inspect ] && exit 0\nexit 1\n');
@@ -70,7 +70,7 @@ test("#160 instance: --skip-build + existing image + unchanged hash exits 0, not
     spawnSync("bash", ["-c",
       "cat .sandcastle/Dockerfile.afk .sandcastle/entrypoint.sh | shasum -a 256 | awk '{print $1}' > .sandcastle/.image-build-hash-afk"],
       { cwd: repo });
-    const second = runPhase(repo);
+    const second = runAfkslicePhase(repo);
     assert.equal(second.r.status, 0,
       "re-run with existing image + unchanged hash must exit 0 (pre-fix the phase returned 1 via the trailing [[ ]] && warn)");
     const calls = readFileSync(join(repo, "docker-calls.txt"), "utf8");
@@ -80,7 +80,7 @@ test("#160 instance: --skip-build + existing image + unchanged hash exits 0, not
     assert.ok(!noWarn.includes("changed but --skip-build"),
       "unchanged hash must take the false arm — no skip-build warn");
     spawnSync("bash", ["-c", "echo deadbeef > .sandcastle/.image-build-hash-afk"], { cwd: repo });
-    const third = runPhase(repo);
+    const third = runAfkslicePhase(repo);
     assert.equal(third.r.status, 0, "drifted hash under --skip-build must still exit 0 (warn arm, not a set-e death)");
     const drifted = readBucket(readFileSync(join(repo, "buckets.txt"), "utf8"), "warn_calls");
     assert.match(drifted, /changed but --skip-build/,

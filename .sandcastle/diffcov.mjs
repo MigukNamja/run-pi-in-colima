@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
-import { realpathSync } from "node:fs";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { fail, Refusal, writeVerdict } from "./diffcovdiff.mjs";
+import { diffcovFail, Refusal } from "./diffcovdiff.mjs";
 import { candidateAndUncovered, foreignBasisInTree, judgeDiff, readLcovBasis } from "./diffcovjudge.mjs";
 import { emptyDiffVerdict, passVerdict, scopeCheckVerdict } from "./diffcovpass.mjs";
 import { invalidTrailerVerdict, invalidTrailers, movedFromTrailers } from "./diffcovtrailers.mjs";
@@ -65,7 +65,7 @@ function withWaiver(verdict, waivedShell) {
 }
 
 export function scoreDiffCoverage({ root, base, head = null, lcovPath, waiveShell = false, strand = null, movedFrom = [] }) {
-  assert(typeof root === "string" && root.length > 0, `scoreDiffCoverage judged the diff of ${JSON.stringify(root)}, and runCli hands it the --root it resolved`);
+  assert(typeof root === "string" && root.length > 0, `scoreDiffCoverage judged the diff of ${JSON.stringify(root)}, and runDiffcovCli hands it the --root it resolved`);
   assert(typeof base === "string" && base.length > 0, `scoreDiffCoverage judged the diff against the base ${JSON.stringify(base)}, which is where the landing's added lines are measured from`);
   assert(Array.isArray(movedFrom), `scoreDiffCoverage checked ${typeof movedFrom} declared Moved-from trailers against the landing, and its caller hands it the scorer's own list`);
   assert(typeof lcovPath === "string" && lcovPath.length > 0, `scoreDiffCoverage measured the added lines against the capture at ${JSON.stringify(lcovPath)}, and cliVerdict resolves the operator's --lcov against the root before calling`);
@@ -92,7 +92,7 @@ function scoreJudged({ root, base, head, lcovPath, judgedDiff, strand, movedFrom
 }
 
 export function scopeCheck({ root, base, head = null, waiveShell = false }) {
-  assert(typeof root === "string" && root.length > 0, `scopeCheck walked ${JSON.stringify(root)} for the shell a landing touches, and runCli hands it the --root it resolved`);
+  assert(typeof root === "string" && root.length > 0, `scopeCheck walked ${JSON.stringify(root)} for the shell a landing touches, and runDiffcovCli hands it the --root it resolved`);
   assert(typeof base === "string" && base.length > 0, `scopeCheck judged the diff against the base ${JSON.stringify(base)}, which is where the diff's own added lines come from`);
   assert(typeof waiveShell === "boolean", `scopeCheck read ${JSON.stringify(waiveShell)} as the waiver for the human-only lock, and cliVerdict takes it from the AFK_HUMAN_ONLY setting`);
   const { judged, shellFiles, exemptShell } = judgeDiff({ root, base, head });
@@ -101,7 +101,7 @@ export function scopeCheck({ root, base, head = null, waiveShell = false }) {
 }
 
 function cliFlags(argv) {
-  assert(Array.isArray(argv), `cliFlags read ${typeof argv} as the command line, and runCli hands it the process arguments after the script`);
+  assert(Array.isArray(argv), `cliFlags read ${typeof argv} as the command line, and runDiffcovCli hands it the process arguments after the script`);
   const get = (flag) => {
     assert(typeof flag === "string" && flag.startsWith("--"), `cliFlags looked for ${JSON.stringify(flag)} on the command line, and every flag it reads is a long one — a bare word would match the first argument that happens to equal it`);
     assert(Array.isArray(argv), `cliFlags read the value of ${flag} out of ${typeof argv}, which runCli handed it`);
@@ -121,8 +121,19 @@ function cliFlags(argv) {
   return flags;
 }
 
+function writeVerdictFile(jsonPath, verdict) {
+  assert(typeof jsonPath === "string" && jsonPath.length > 0, `writeVerdictFile staged the verdict at ${JSON.stringify(jsonPath)}, and runCli writes it only where the operator's --json names`);
+  assert(typeof verdict === "object" && verdict !== null, `writeVerdictFile staged ${typeof verdict} as the verdict, and runDiffcovCli hands it cliVerdict's answer`);
+  try {
+    mkdirSync(resolve(jsonPath, ".."), { recursive: true });
+    writeFileSync(jsonPath, JSON.stringify(verdict, null, 2) + "\n");
+  } catch (e) {
+    diffcovFail(`cannot write --json ${jsonPath}: ${e?.message ?? e}`);
+  }
+}
+
 function cliVerdict({ root, base, head, lcovArg, scopeOnly, strand }) {
-  assert(typeof root === "string" && root.length > 0, `cliVerdict ran the gate over ${JSON.stringify(root)}, and runCli hands it the --root it resolved`);
+  assert(typeof root === "string" && root.length > 0, `cliVerdict ran the gate over ${JSON.stringify(root)}, and runDiffcovCli hands it the --root it resolved`);
   assert(scopeOnly || (typeof lcovArg === "string" && lcovArg.length > 0), `cliVerdict was asked to score the diff without a capture at ${JSON.stringify(lcovArg)}, and runCli refuses the command line before it gets here unless --scope-check says the capture is not needed`);
   const waiveShell = !afkKnobs().humanOnly.on;
   if (scopeOnly) return scopeCheck({ root, base, head, waiveShell });
@@ -145,29 +156,23 @@ function reportVerdict(verdict, scopeOnly) {
   return 1;
 }
 
-export function runCli(argv) {
-  assert(Array.isArray(argv), `runCli read ${typeof argv} as the command line, and its entry point hands it the process arguments after the script`);
+export function runDiffcovCli(argv) {
+  assert(Array.isArray(argv), `runDiffcovCli read ${typeof argv} as the command line, and its entry point hands it the process arguments after the script`);
   const { root: rootArg, base, head, lcov: lcovArg, json: jsonPath, scopeCheck: scopeOnly, strand } = cliFlags(argv);
   if (!rootArg || !base || (!scopeOnly && !lcovArg)) {
     console.error(usage());
     return 2;
   }
   const verdict = cliVerdict({ root: resolve(rootArg), base, head, lcovArg, scopeOnly, strand });
-  assert(typeof verdict === "object" && verdict !== null, `runCli printed and exited on ${JSON.stringify(verdict)}, and both the --json file and the boundary line are built from the verdict cliVerdict answered`);
-  if (jsonPath) {
-    try {
-      writeVerdict(jsonPath, verdict);
-    } catch (e) {
-      fail(`cannot write --json ${jsonPath}: ${e?.message ?? e}`);
-    }
-  }
+  assert(typeof verdict === "object" && verdict !== null, `runDiffcovCli printed and exited on ${JSON.stringify(verdict)}, and both the --json file and the boundary line are built from the verdict cliVerdict answered`);
+  if (jsonPath) writeVerdictFile(jsonPath, verdict);
   console.log(JSON.stringify(verdict, null, 2));
   return reportVerdict(verdict, scopeOnly);
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    process.exit(runCli(process.argv.slice(2)));
+    process.exit(runDiffcovCli(process.argv.slice(2)));
   } catch (e) {
     if (!(e instanceof Refusal)) throw e;
     process.exit(e.code);

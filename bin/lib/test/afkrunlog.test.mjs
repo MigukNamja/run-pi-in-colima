@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { FULL_SCRIPT, makeSandbox, pairDecorated, run, tagOf } from "../../../harness/lib/afkrunlogfixture.mjs";
+import { FULL_SCRIPT, makeAfkrunlogSandbox, pairDecorated, runAfkrunlogScript, tagOf } from "../../../harness/lib/afkrunlogfixture.mjs";
 
 test("#287 afk_run_logged: both tee chains drain into the log, and the select tail decorates live and drops the firehose", () => {
-  const dir = makeSandbox();
+  const dir = makeAfkrunlogSandbox();
   try {
-    const r = run(dir, FULL_SCRIPT);
+    const r = runAfkrunlogScript(dir, FULL_SCRIPT);
     assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
     assert.match(r.stdout, /^rc=0$/m, `stdout:\n${r.stdout}`);
     const log = readFileSync(join(dir, ".sandcastle", "logs", "afk.log"), "utf8");
@@ -25,9 +25,9 @@ test("#287 afk_run_logged: both tee chains drain into the log, and the select ta
 });
 
 test("#287 afk_run_logged: the capture holds the raw child bytes, no tail outlives the return, and cleanup empties the work dir", () => {
-  const dir = makeSandbox();
+  const dir = makeAfkrunlogSandbox();
   try {
-    const r = run(dir, FULL_SCRIPT);
+    const r = runAfkrunlogScript(dir, FULL_SCRIPT);
     assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
     const work = r.stdout.match(/^work=(.*)$/m)?.[1] ?? "";
     assert.ok(work.length > 0, "afk_run_logged must export the scratch work dir");
@@ -54,7 +54,7 @@ test("#287 afk_run_logged: the capture holds the raw child bytes, no tail outliv
 });
 
 test("#287 afkrunlog.sh afk_run_logged passes the child's exit code through untouched", () => {
-  const dir = makeSandbox();
+  const dir = makeAfkrunlogSandbox();
   try {
     for (const [child, want] of [
       ["exit 0", 0],
@@ -62,7 +62,7 @@ test("#287 afkrunlog.sh afk_run_logged passes the child's exit code through unto
       ["exit 130", 130],
     ]) {
       const script = `rc=0; afk_run_logged out.log bin/lib/afklog.awk titles.tsv bash -c ${JSON.stringify(child)} || rc=$?; printf 'rc=%s\\n' "$rc"`;
-      const r = run(dir, script);
+      const r = runAfkrunlogScript(dir, script);
       assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
       assert.match(r.stdout, new RegExp(`^rc=${want}$`, "m"), `stdout:\n${r.stdout}`);
     }
@@ -72,7 +72,7 @@ test("#287 afkrunlog.sh afk_run_logged passes the child's exit code through unto
 });
 
 test("#287 afkrunlog_echo_since: console-admitted lines only, raw fallback, and silence at zero growth", () => {
-  const dir = makeSandbox();
+  const dir = makeAfkrunlogSandbox();
   try {
     const script = [
       ": > l",
@@ -90,7 +90,7 @@ test("#287 afkrunlog_echo_since: console-admitted lines only, raw fallback, and 
       'printf \'silent=%s\\n\' "$out3"',
       "",
     ].join("\n");
-    const r = run(dir, script);
+    const r = runAfkrunlogScript(dir, script);
     assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
     assert.match(r.stdout, /^admitted=✓ ISSUE #4 closed on merge$/m, `stdout:\n${r.stdout}`);
     assert.ok(!r.stdout.includes("admitted=✓ ISSUE #4 closed on merge\niteration"), "the console filter must drop non-signal lines");
@@ -102,7 +102,7 @@ test("#287 afkrunlog_echo_since: console-admitted lines only, raw fallback, and 
 });
 
 test("#287 AFKRUNLOG_POLLS=0 keeps the watcher from ever starting the select tail", () => {
-  const dir = makeSandbox();
+  const dir = makeAfkrunlogSandbox();
   try {
     const script = [
       "afkrunlog_header .sandcastle/logs/afk.log sandcastle:fixture",
@@ -110,7 +110,7 @@ test("#287 AFKRUNLOG_POLLS=0 keeps the watcher from ever starting the select tai
       "afkrunlog_cleanup",
       "",
     ].join("\n");
-    const r = run(dir, script, { AFKRUNLOG_POLLS: "0" });
+    const r = runAfkrunlogScript(dir, script, { AFKRUNLOG_POLLS: "0" });
     assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
     const log = readFileSync(join(dir, ".sandcastle", "logs", "afk.log"), "utf8");
     assert.ok(!log.includes("✓ ISSUE #9"), "no polls means no tail means no banner");
@@ -121,7 +121,7 @@ test("#287 AFKRUNLOG_POLLS=0 keeps the watcher from ever starting the select tai
 });
 
 test("#287 afkrunlog_header truncates and writes the deterministic run header; afkrunlog_cleanup is idempotent", () => {
-  const dir = makeSandbox();
+  const dir = makeAfkrunlogSandbox();
   try {
     const script = [
       "printf 'stale\\n' > l",
@@ -133,7 +133,7 @@ test("#287 afkrunlog_header truncates and writes the deterministic run header; a
       'printf \'cleanup-ok=%s\\n\' "$?"',
       "",
     ].join("\n");
-    const r = run(dir, script);
+    const r = runAfkrunlogScript(dir, script);
     assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
     const log = readFileSync(join(dir, "l"), "utf8");
     assert.equal(log.split("\n").length - 1, 7, `the header is exactly seven lines — the artifact says it, not the shell's echo (stdout: ${JSON.stringify(r.stdout)} stderr: ${JSON.stringify(r.stderr)})`);

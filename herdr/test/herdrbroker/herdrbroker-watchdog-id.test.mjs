@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { sleep, waitFor, startBroker, WD_A, WD_B, WD_EXISTS, fakeInspect, removalFixture } from "./herdrbroker-fixture.mjs";
+import { sleep, waitFor, startHerdrbrokerFixture, WD_A, WD_B, WD_EXISTS, fakeInspect, removalFixture } from "./herdrbroker-fixture.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
@@ -12,7 +12,7 @@ test("#329 watchdog: the sandbox id file naming a different container stops a co
     const mod = await import(BROKER_SRC);
     const idPath = removalFixture(dir, WD_A);
     const fake = fakeInspect(() => WD_EXISTS);
-    const { broker, logLines, cleanup } = await startBroker(mod, {
+    const { broker, logLines, cleanup } = await startHerdrbrokerFixture(mod, {
       containerIdPath: idPath,
       containerRemovalPollMs: 20,
       inspectContainer: fake.fn,
@@ -38,7 +38,7 @@ test("#329 watchdog: an unreadable id file keeps probing the captured id", async
     const mod = await import(BROKER_SRC);
     const idPath = removalFixture(dir, WD_A);
     const fake = fakeInspect(() => WD_EXISTS);
-    const { broker, logLines, cleanup } = await startBroker(mod, {
+    const { broker, logLines, cleanup } = await startHerdrbrokerFixture(mod, {
       containerIdPath: idPath,
       containerRemovalPollMs: 20,
       inspectContainer: fake.fn,
@@ -65,7 +65,7 @@ test("#329 watchdog: containerRemovalPollMs 0 disables the poll — zero probes 
     const mod = await import(BROKER_SRC);
     const idPath = removalFixture(dir, WD_A);
     const fake = fakeInspect(() => WD_EXISTS);
-    const { broker, cleanup } = await startBroker(mod, {
+    const { broker, cleanup } = await startHerdrbrokerFixture(mod, {
       containerIdPath: idPath,
       containerRemovalPollMs: 0,
       inspectContainer: fake.fn,

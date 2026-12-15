@@ -4,7 +4,7 @@ import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import net from "node:net";
 import { EventEmitter } from "node:events";
-import { sleep, startBroker, hello, report, awaitUpstream, settleOnce } from "./herdrbroker-fixture.mjs";
+import { sleep, startHerdrbrokerFixture, hello, report, awaitUpstream } from "./herdrbroker-fixture.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
@@ -13,11 +13,14 @@ function flood(port, totalBytes, { chunkSize = 16 * 1024, timeoutMs = 3000 } = {
     const sock = net.createConnection({ host: "127.0.0.1", port });
     const lines = [];
     let buf = "";
-    const finish = settleOnce((closedByServer) => {
+    let done = false;
+    const finish = (closedByServer) => {
+      if (done) return;
+      done = true;
       clearTimeout(timer);
       sock.destroy();
       res({ lines, closedByServer });
-    });
+    };
     const timer = setTimeout(() => finish(false), timeoutMs);
     timer.unref?.();
     sock.on("error", () => {});
@@ -46,7 +49,7 @@ test("#302: inbound buffer cap — a huge newline-less record is refused pre-aut
   const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
-    const { broker, upstream, logLines, cleanup } = await startBroker(mod, { maxBufferBytes: 64 * 1024 });
+    const { broker, upstream, logLines, cleanup } = await startHerdrbrokerFixture(mod, { maxBufferBytes: 64 * 1024 });
     try {
       const r = await flood(broker.port, 512 * 1024);
       assert.equal(upstream.seen.length, 0, "nothing forwarded — the flood never became a frame");
@@ -70,7 +73,7 @@ test("#302: inbound buffer cap bounds the unconsumed buffer, not total traffic �
   const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
-    const { broker, upstream, cleanup } = await startBroker(mod, { maxBufferBytes: 1024 });
+    const { broker, upstream, cleanup } = await startHerdrbrokerFixture(mod, { maxBufferBytes: 1024 });
     try {
       const sock = net.createConnection({ host: "127.0.0.1", port: broker.port });
       const lines = [];

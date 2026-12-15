@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { join, resolve } from "node:path";
-import { STAGING_BRANCH, git, revOf, preflight } from "./afksync-base.mjs";
+import { STAGING_BRANCH, afksyncGit, revOf, preflight } from "./afksync-base.mjs";
 import { resolveGateConfigs, runPhaseGates } from "./afksync-gates.mjs";
 import { nothingToSyncResult, land, boundaryState } from "./afksync-landing.mjs";
 import { containerVeto } from "./afksync-containerveto.mjs";
@@ -34,9 +34,9 @@ export async function publishableHeadRefusal({ root, branch, hostBranch, commits
   if (commits <= 0) return null;
   const phases = await runPhaseGates({ phase: "pre-ff", gateConfigs, args: { root, branch, hostBranch }, out });
   if (phases) return reportRefused({ branch, hostBranch, refusal: phases.refusal, commits, out, fallbackKind: phases.gate.refusalKind });
-  const anc = git(["merge-base", "--is-ancestor", "HEAD", branch], root);
+  const anc = afksyncGit(["merge-base", "--is-ancestor", "HEAD", branch], root);
   if (anc.status !== 0) return null;
-  const t = git(["rev-parse", `${branch}^{tree}`], root);
+  const t = afksyncGit(["rev-parse", `${branch}^{tree}`], root);
   if (t.status !== 0) {
     return reportRefused({
       branch,
@@ -65,7 +65,7 @@ export async function endOfRunSync(options = {}) {
   const root = resolve(repoRoot);
   assert(typeof root === "string" && root.length > 0, `the boundary publishes ${branch} from ${JSON.stringify(root)}, which is where every gate and git call it makes runs`);
   const syncPath = join(root, "bin", "lib", "afksync.sh");
-  const hostBranch = (git(["rev-parse", "--abbrev-ref", "HEAD"], root).stdout || "").trim() || "HEAD";
+  const hostBranch = (afksyncGit(["rev-parse", "--abbrev-ref", "HEAD"], root).stdout || "").trim() || "HEAD";
 
   const pre = preflight(syncPath, root);
   if (!pre.ok) return reportRefused({ branch, hostBranch, refusal: syncPreflightRefusal(pre), commits: 0, out });
@@ -76,7 +76,7 @@ export async function endOfRunSync(options = {}) {
   const refused = await publishableHeadRefusal({ root, branch, hostBranch, commits: state.commits, gateConfigs, out, landedTickets, declaredRed });
   if (refused) return refused;
 
-  const merge = git(["merge", "--ff-only", branch], root);
+  const merge = afksyncGit(["merge", "--ff-only", branch], root);
   if (merge.status === 0) {
     return land({ root, branch, hostBranch, deleteOnSuccess, onLanded, out, commits: state.commits, preMergeHead: state.preMergeHead, via: "ff" });
   }

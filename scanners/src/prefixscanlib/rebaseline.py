@@ -1,4 +1,4 @@
-from ccnscanlib.common import die
+from ccnscanlib.common import raise_fault
 from prefixscanlib.baseline import write_entries
 from prefixscanlib.walk import entry_key
 
@@ -8,9 +8,9 @@ def refuse_raise(added, args):
     assert isinstance(args.grew_because, str) or args.grew_because is None, f"the reset of {len(added)} prefixes is recorded against the reason {args.grew_because!r} and only the reason typed for --grew-because, or nothing at all, is one this run can print"
     reason = (args.grew_because or "").strip()
     if not args.reset:
-        die("--rebaseline refuses to add " + ", ".join(added) + ' — the ratchet is shrink-only; a deliberate raise is --rebaseline --reset --grew-because "<why>"')
+        raise_fault("--rebaseline refuses to add " + ", ".join(added) + ' — the ratchet is shrink-only; a deliberate raise is --rebaseline --reset --grew-because "<why>"')
     if not reason:
-        die('--reset needs --grew-because "<what grew and why>"')
+        raise_fault('--reset needs --grew-because "<what grew and why>"')
     print(f"reset: adds {len(added)} entries — reason: {reason}")
 
 

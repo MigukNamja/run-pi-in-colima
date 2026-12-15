@@ -1,4 +1,4 @@
-export function snapshot({ agentFound = true, active = false } = {}) {
+export function watchdogSnapshot({ agentFound = true, active = false } = {}) {
   return {
     ok: true,
     agentFound,

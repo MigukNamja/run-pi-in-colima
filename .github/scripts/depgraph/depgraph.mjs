@@ -10,12 +10,12 @@ const DIR_REL = ".github/scripts/depgraph";
 const BASELINE_REL = `${DIR_REL}/baseline.json`;
 const REBASELINE = `node ${DIR_REL}/depgraph.mjs --rebaseline`;
 const key = (edge) => {
-  assert(Array.isArray(edge) && edge.length === 2, `key renders the edge ${JSON.stringify(edge)}, and judge reads it out of ${BASELINE_REL}, whose entries an editor can leave as anything`);
+  assert(Array.isArray(edge) && edge.length === 2, `key renders the edge ${JSON.stringify(edge)}, and judgeGraph reads it out of ${BASELINE_REL}, whose entries an editor can leave as anything`);
   assert(typeof edge[0] === "string" && typeof edge[1] === "string", `key rendered ${JSON.stringify(edge)} as a pair of module paths, and a side that is not a string prints as an object in the refusal that tells a human which import to break`);
   return `${edge[0]} -> ${edge[1]}`;
 };
 const isGone = (edge, alive) => {
-  assert(Array.isArray(edge) && edge.length === 2, `isGone tests the baseline entry ${JSON.stringify(edge)}, which judge reads out of ${BASELINE_REL}, against the modules still on disk`);
+  assert(Array.isArray(edge) && edge.length === 2, `isGone tests the baseline entry ${JSON.stringify(edge)}, which judgeGraph reads out of ${BASELINE_REL}, against the modules still on disk`);
   assert(alive instanceof Set, `isGone tested ${JSON.stringify(edge)} against ${typeof alive}, and only a set of tracked module paths answers whether a baseline entry names a deleted module`);
   return !alive.has(edge[0]) || !alive.has(edge[1]);
 };
@@ -65,11 +65,11 @@ export function graphEdges(report, files) {
 }
 
 export function readBaseline(root) {
-  assert(typeof root === "string" && root.length > 0, `readBaseline reads ${BASELINE_REL} under ${JSON.stringify(root)}, and judge maps over whatever comes back — a blank root reads a baseline from the process's own directory`);
+  assert(typeof root === "string" && root.length > 0, `readBaseline reads ${BASELINE_REL} under ${JSON.stringify(root)}, and judgeGraph maps over whatever comes back — a blank root reads a baseline from the process's own directory`);
   const file = join(root, BASELINE_REL);
   if (!existsSync(file)) return [];
   const saved = JSON.parse(readFileSync(file, "utf8"));
-  assert(Array.isArray(saved?.edges), `readBaseline took ${JSON.stringify(saved?.edges)} out of ${BASELINE_REL} as the baselined cycles, and judge maps over them — anything else refuses every run instead of reading as an empty baseline`);
+  assert(Array.isArray(saved?.edges), `readBaseline took ${JSON.stringify(saved?.edges)} out of ${BASELINE_REL} as the baselined cycles, and judgeGraph maps over them — anything else refuses every run instead of reading as an empty baseline`);
   return saved.edges;
 }
 
@@ -88,9 +88,9 @@ export function mainBaseline(root) {
   return null;
 }
 
-export function judge({ current, baseline, tracked, main }) {
-  assert(Array.isArray(current) && Array.isArray(baseline), `judge compared ${JSON.stringify(current)} against the ${JSON.stringify(baseline)} in ${BASELINE_REL}, and both halves are mapped over — a side that is not a list refuses the run instead of reporting a cycle`);
-  assert(Array.isArray(tracked), `judge read ${JSON.stringify(tracked)} as the modules still on disk, and it is what separates a deleted module from a stale baseline entry — anything else calls every removed edge stale`);
+export function judgeGraph({ current, baseline, tracked, main }) {
+  assert(Array.isArray(current) && Array.isArray(baseline), `judgeGraph compared ${JSON.stringify(current)} against the ${JSON.stringify(baseline)} in ${BASELINE_REL}, and both halves are mapped over — a side that is not a list refuses the run instead of reporting a cycle`);
+  assert(Array.isArray(tracked), `judgeGraph read ${JSON.stringify(tracked)} as the modules still on disk, and it is what separates a deleted module from a stale baseline entry — anything else calls every removed edge stale`);
   const problems = [];
   const have = new Set(current.map(key));
   const kept = new Set(baseline.map(key));
@@ -136,7 +136,7 @@ function run(root, argv) {
     process.stdout.write(`depgraph: wrote ${current.length} cyclic edges to ${BASELINE_REL}\n`);
     return 0;
   }
-  const { problems } = judge({ current, baseline: readBaseline(root), tracked: files, main: mainBaseline(root) });
+  const { problems } = judgeGraph({ current, baseline: readBaseline(root), tracked: files, main: mainBaseline(root) });
   if (problems.length === 0) {
     process.stdout.write(`depgraph: ok — ${current.length} baselined cyclic edges, none new\n`);
     return 0;

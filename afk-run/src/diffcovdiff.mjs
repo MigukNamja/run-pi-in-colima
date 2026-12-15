@@ -25,7 +25,7 @@ export class Refusal extends Error {
   }
 }
 
-export function fail(msg, code = 2) {
+export function diffcovFail(msg, code = 2) {
   assert(typeof msg === "string" && msg !== "", `the refusal ${JSON.stringify(msg)} names what stopped the run`);
   assert(Number.isInteger(code) && code > 0, `the refusal leaves the status ${JSON.stringify(code)}; a caller reads it, not a crash`);
   console.error(oneLine(msg));
@@ -45,7 +45,7 @@ export function gitChecked(root, args) {
   assert(typeof root === "string" && root !== "", `git ran under the root ${JSON.stringify(root)}; it names the tree the command reads`);
   assert(Array.isArray(args) && args.length > 0, `git ran ${JSON.stringify(args)}; a git call carries at least a subcommand`);
   const r = spawnSync("git", ["-C", root, "-c", "core.quotepath=off", ...args], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  if (r.status !== 0) fail(`git ${args[0]} failed: ${String(r.stderr || r.stdout || "").trim()}`);
+  if (r.status !== 0) diffcovFail(`git ${args[0]} failed: ${String(r.stderr || r.stdout || "").trim()}`);
   assert(typeof r.stdout === "string", `git ${args[0]} rode back ${JSON.stringify(r.stdout)}; its stdout arrives as text`);
   return r.stdout;
 }

@@ -23,9 +23,9 @@ class GraphFault(Exception):
         assert self.code == code, f"the refusal built for {code!r} carries {self.code!r}, and the entry point reads that code off the instance it catches"
 
 
-def die(message):
-    assert isinstance(message, str), f"die writes one fault line for the operator and was handed {message!r} of type {type(message).__name__} — a fault line that is not text raises inside the print instead of naming what stopped the run"
-    assert message.strip() != "", f"die was handed the blank fault line {message!r}, and a run that stops on 'ERROR:' with nothing after it names no fault and no run"
+def raise_graph_fault(message):
+    assert isinstance(message, str), f"raise_graph_fault writes one fault line for the operator and was handed {message!r} of type {type(message).__name__} — a fault line that is not text raises inside the print instead of naming what stopped the run"
+    assert message.strip() != "", f"raise_graph_fault was handed the blank fault line {message!r}, and a run that stops on 'ERROR:' with nothing after it names no fault and no run"
     print(f"ERROR: {message}", file=sys.stderr)
     raise GraphFault(1)
 

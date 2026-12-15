@@ -2,13 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fixture } from "./cezar-fixture.mjs";
+import { makeCezarFixture } from "./cezar-fixture.mjs";
 
 const pidOf = (f) => readFileSync(join(f.dir, "state", "cezar.pid"), "utf8").trim();
 const alive = (pid) => { try { process.kill(Number(pid), 0); return true; } catch { return false; } };
 
 test("--help and -h print the full help to stdout and exit 0", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   for (const flag of ["--help", "-h"]) {
     const r = f.run(flag);
     assert.equal(r.status, 0);
@@ -22,7 +22,7 @@ test("--help and -h print the full help to stdout and exit 0", () => {
 });
 
 test("dry-run start on a ready host passes and changes nothing", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   const r = f.run("start --dry-run");
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /ok {3}docker reachable/);
@@ -35,7 +35,7 @@ test("dry-run start on a ready host passes and changes nothing", () => {
 });
 
 test("dry-run accepts the flag before or after the command", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   assert.equal(f.run("--dry-run start").status, 0);
   assert.equal(f.run("start --dry-run").status, 0);
   assert.ok(!existsSync(join(f.dir, "launch.args")));
@@ -43,7 +43,7 @@ test("dry-run accepts the flag before or after the command", () => {
 });
 
 test("dry-run start with the docker daemon down exits 4 naming the check", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   const r = f.run("start --dry-run", { DOCKER_DOWN: "1" });
   assert.equal(r.status, 4);
   assert.match(r.stdout, /FAIL docker daemon not reachable/);
@@ -53,7 +53,7 @@ test("dry-run start with the docker daemon down exits 4 naming the check", () =>
 });
 
 test("dry-run start with a missing launcher exits 4", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   const r = f.run("start --dry-run", { CEZAR_LAUNCH: join(f.dir, "absent.sh") });
   assert.equal(r.status, 4);
   assert.match(r.stdout, /FAIL launcher missing/);
@@ -61,7 +61,7 @@ test("dry-run start with a missing launcher exits 4", () => {
 });
 
 test("dry-run start while running reports no second launch and keeps the pid", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   f.run("start");
   const pid = pidOf(f);
   const r = f.run("start --dry-run");
@@ -73,7 +73,7 @@ test("dry-run start while running reports no second launch and keeps the pid", (
 });
 
 test("dry-run stop never signals the running launcher", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   f.run("start");
   const pid = pidOf(f);
   const r = f.run("stop --dry-run");
@@ -85,7 +85,7 @@ test("dry-run stop never signals the running launcher", () => {
 });
 
 test("dry-run stop when stopped says it would do nothing and leaves a stale pidfile alone", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   mkdirSync(join(f.dir, "state"));
   writeFileSync(join(f.dir, "state", "cezar.pid"), "999999\n");
   const r = f.run("stop --dry-run");
@@ -97,7 +97,7 @@ test("dry-run stop when stopped says it would do nothing and leaves a stale pidf
 });
 
 test("dry-run stop lists what the sweep would remove", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   writeFileSync(join(f.dir, "leftover"), "vito-cezar-r8\n");
   const r = f.run("stop --dry-run");
   assert.equal(r.status, 0);
@@ -106,7 +106,7 @@ test("dry-run stop lists what the sweep would remove", () => {
 });
 
 test("dry-run restart changes nothing and keeps the pid", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   f.run("start");
   const pid = pidOf(f);
   const r = f.run("restart --dry-run");
@@ -119,13 +119,13 @@ test("dry-run restart changes nothing and keeps the pid", () => {
 });
 
 test("dry-run restart with docker down exits 4", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   assert.equal(f.run("restart --dry-run", { DOCKER_DOWN: "1" }).status, 4);
   f.cleanup();
 });
 
 test("dry-run status reports the exit codes it would give and writes nothing", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   const r = f.run("status --dry-run");
   assert.equal(r.status, 0);
   assert.match(r.stdout, /exit 0 running, 3 stopped, 1 inconsistent/);
@@ -134,7 +134,7 @@ test("dry-run status reports the exit codes it would give and writes nothing", (
 });
 
 test("dry-run attach fails when stopped and passes with a cockpit container", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   const stopped = f.run("attach --dry-run");
   assert.equal(stopped.status, 4);
   assert.match(stopped.stdout, /attach would exit 3/);
@@ -150,7 +150,7 @@ test("dry-run attach fails when stopped and passes with a cockpit container", ()
 });
 
 test("two commands or --dry-run alone are usage errors", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   assert.equal(f.run("start stop").status, 2);
   assert.equal(f.run("--dry-run").status, 2);
   f.cleanup();

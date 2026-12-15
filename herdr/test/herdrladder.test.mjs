@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { LADDER_SRC, sleep, waitFor, harness, isRelease, reportsFor, seqOf } from "./herdrladder-fixture.mjs";
+import { LADDER_SRC, sleep, waitFor, herdrladderHarness, isRelease, reportsFor, seqOf } from "./herdrladder-fixture.mjs";
 const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", ".sandcastle", "herdr", "herdr-ladder.mjs");
 
 test("shipped module exists live, byte-identical to the herdr folder source", () => {
@@ -16,7 +16,7 @@ test("§5.1 tier sources: the broker keeps custom:pi-colima; the fallback is the
 });
 
 test("§5.2 signal 3: no broker → the fallback runs from t0 under the renamed source; recovery is impossible; teardown releases BOTH sources", async () => {
-  const h = harness();
+  const h = herdrladderHarness();
   try {
     const mod = await import(LADDER_SRC);
     const ladder = mod.startHerdrLadder(h.opts({ broker: undefined }));
@@ -48,7 +48,7 @@ test("§5.2 signal 3: no broker → the fallback runs from t0 under the renamed 
 });
 
 test("§5.3 broker tier: the fork is the single writer — the ladder sends nothing until a signal", async () => {
-  const h = harness();
+  const h = herdrladderHarness();
   try {
     const mod = await import(LADDER_SRC);
     const ladder = mod.startHerdrLadder(h.opts());

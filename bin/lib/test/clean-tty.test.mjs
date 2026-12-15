@@ -2,11 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { makeFixture, runClean } from "../../../harness/lib/cleankit.mjs";
+import { makeCleanFixture, runClean } from "../../../harness/lib/cleankit.mjs";
 import { runCleanOnTty } from "../../../harness/lib/cleanenvkit.mjs";
 
 test("clean_confirm seam: on a TTY, anything but the word 'uninstall' aborts with exit 0 and removes nothing", () => {
-  const dir = makeFixture();
+  const dir = makeCleanFixture();
   try {
     const { status, out } = runCleanOnTty(dir, "no");
     assert.equal(status, 0, `an aborted confirm must exit 0 — got ${status}: ${out}`);
@@ -23,7 +23,7 @@ test("clean_confirm seam: on a TTY, anything but the word 'uninstall' aborts wit
 });
 
 test("clean_confirm seam: on a TTY, the exact word 'uninstall' proceeds to a complete uninstall", () => {
-  const dir = makeFixture();
+  const dir = makeCleanFixture();
   try {
     const { status, out } = runCleanOnTty(dir, "uninstall");
     assert.equal(status, 0, `a confirmed clean must exit 0 — got ${status}: ${out}`);
@@ -38,7 +38,7 @@ test("clean_confirm seam: on a TTY, the exact word 'uninstall' proceeds to a com
 });
 
 test("clean_remove_scaffold seam: pi-sessions/ inside the scaffold warns that history is unrecoverable and still removes the directory", () => {
-  const dir = makeFixture();
+  const dir = makeCleanFixture();
   try {
     mkdirSync(join(dir, ".sandcastle", "pi-sessions"), { recursive: true });
     writeFileSync(join(dir, ".sandcastle", "pi-sessions", "s1.jsonl"), "{}\n");

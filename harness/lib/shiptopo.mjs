@@ -31,9 +31,9 @@ export function consumer() {
   return dir;
 }
 
-export function run({ cwd, target = ".", srcDir, calls }) {
-  assert(typeof cwd === "string" && cwd.length > 0, `run shelled the ship step out of ${JSON.stringify(cwd)}, and spawnSync refuses an empty working directory with ENOENT — the topology reports a spawn error that reads as a failed ship rather than as a fixture that was never built`);
-  assert(Array.isArray(calls) && calls.length > 0, `run was given ${JSON.stringify(calls)} as the ship calls to make, and an empty list sources the manifest and runs nothing — the step exits 0 and the topology records a ship that never happened`);
+export function runShipStep({ cwd, target = ".", srcDir, calls }) {
+  assert(typeof cwd === "string" && cwd.length > 0, `runShipStep shelled the ship step out of ${JSON.stringify(cwd)}, and spawnSync refuses an empty working directory with ENOENT — the topology reports a spawn error that reads as a failed ship rather than as a fixture that was never built`);
+  assert(Array.isArray(calls) && calls.length > 0, `runShipStep was given ${JSON.stringify(calls)} as the ship calls to make, and an empty list sources the manifest and runs nothing — the step exits 0 and the topology records a ship that never happened`);
   const script = [
     "set -euo pipefail",
     `die() { printf '%s\\n' "ERROR: $*" >&2; exit 1; }`,

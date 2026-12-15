@@ -138,3 +138,13 @@ export function scanWord(text, k, state) {
 export const JS_WORDCHAR = /[A-Za-z0-9_$]/;
 export const JS_WS = /\s/;
 export const JS_QUOTES = new Set(["`", '"', "'"]);
+
+export function consumeWord(text, k, state) {
+  if (!JS_WORDCHAR.test(text[k])) return -1;
+  const end = scanWord(text, k, state);
+  assert(end > k && end <= text.length, `the word at ${k} ends at ${end}; the walk that consumed it resumes there, and an end at or before ${k} re-reads the same character forever`);
+  assert(state.word === text.slice(k, end), `scanWord left ${JSON.stringify(state.word)} for the word at ${k}; regexAllowedAfter reads state.word to tell a keyword before / from an operand, so a word that is not the text just consumed misreads the next /`);
+  state.sig = "word";
+  state.sig2 = "";
+  return end;
+}

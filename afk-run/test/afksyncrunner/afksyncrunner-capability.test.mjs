@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { mergeBlockedLabel } from "../../src/afksync.mjs";
-import { BRANCH, fixture, runSync, runSyncInChild, countOf, greenGate, syncedSuiteGate } from "./afksyncrunner-kit.mjs";
+import { BRANCH, makeAfksyncrunnerFixture, runSync, runSyncInChild, countOf, greenGate, syncedSuiteGate } from "./afksyncrunner-kit.mjs";
 import { runSyncInChildWithGitShim } from "./afksyncrunner-kit2.mjs";
 
 test("#570 a whole-tree gate that cannot run on this host refuses as capability — the tree is not at fault, so no session and no repair commit is bought", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     const mainBefore = h.rev("main");
@@ -31,7 +31,7 @@ test("#570 a whole-tree gate that cannot run on this host refuses as capability 
 });
 
 test("#570 an ordinary red gate stays kind suite — an install line quoted inside failure prose is not a host gap", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     const gate = {
@@ -49,7 +49,7 @@ test("#570 an ordinary red gate stays kind suite — an install line quoted insi
 });
 
 test("#267 gated reconcile (hook failure): a failing pre-merge-commit hook aborts the merge — no MERGE_HEAD, the gate is never bypassed", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
@@ -75,7 +75,7 @@ test("#267 gated reconcile (hook failure): a failing pre-merge-commit hook abort
 });
 
 test("#263 RC-1 non-ff refusal (conflict cell, child process): the refusal reaches the parent's stderr exactly once (indented), never raw; the classification still works", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn("moved.txt");
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
@@ -93,7 +93,7 @@ test("#263 RC-1 non-ff refusal (conflict cell, child process): the refusal reach
 });
 
 test("catch-reconcile: a rejected run's commits sync by the same path and the branch is NEVER deleted", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const base = h.rev("main");
     const tip = h.commitOn();
@@ -109,7 +109,7 @@ test("catch-reconcile: a rejected run's commits sync by the same path and the br
 });
 
 test("catch path over a moved main (rejected run, non-ff): the gated rebase lands and the branch is NEVER deleted", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const base = h.rev("main");
     const tip = h.commitOn();

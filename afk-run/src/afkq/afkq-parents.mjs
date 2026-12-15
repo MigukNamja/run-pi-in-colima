@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { HOLD_LABELS, MAX_DEPTH, UMBRELLA_LABEL, childrenOf, judgeUmbrella, closeEvidence, handOffBody } from "./afkq-umbrella.mjs";
+import { HOLD_LABELS, MAX_DEPTH, UMBRELLA_LABEL, collectUmbrellaChildren, judgeUmbrella, closeEvidence, handOffBody } from "./afkq-umbrella.mjs";
 
 const PART_OF = /^Part of #(\d+)(?!\d)(.*)$/;
 const names = (labels) => {
@@ -136,6 +136,6 @@ export async function sweepUmbrellas({ gh, root, errOut = process.stderr }) {
   assert(typeof root === "string", `sweepUmbrellas settles every umbrella it finds against the landed commits of the tree under ${JSON.stringify(root)}`);
   const rows = JSON.parse(await gh(["issue", "list", "--state", "all", "--label", UMBRELLA_LABEL, "--limit", "100", "--json", "number"]));
   for (const { number } of rows) {
-    for (const child of await childrenOf(gh, number)) await settleParentsOf({ gh, root, n: child.number, errOut });
+    for (const child of await collectUmbrellaChildren(gh, number)) await settleParentsOf({ gh, root, n: child.number, errOut });
   }
 }

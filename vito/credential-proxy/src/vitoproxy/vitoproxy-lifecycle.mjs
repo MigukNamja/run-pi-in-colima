@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { NETWORK_ALIAS, PROXY_LABEL, PROXY_LABEL_START, PROXY_PORT, VitoProxyError } from "./vitoproxy-shared.mjs";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { npmClientEnv } from "./vitoproxy-npm.mjs";
+import { vitoproxyNpmClientEnv } from "./vitoproxy-npm.mjs";
 import { removeContainers, removeNetwork } from "./vitoproxy-teardown.mjs";
 import { EMBED_PATH, EMBED_PORT, parseEmbedTarget } from "./vitoproxy-embed.mjs";
 import { SYSTEMONE_PATH, SYSTEMONE_PORT, parseSystemOneTarget } from "./vitoproxy-systemone.mjs";
@@ -113,7 +113,7 @@ export function startProxy({ docker, runId, image, command, caDir, logDir, grant
     stopProxy({ docker, runId });
     throw e;
   }
-  return { network, container, npmRoute: npm ? { env: npmClientEnv(`${CA_DIR}/ca.crt`) } : null, embedRoute: embed ? { forward: `${NETWORK_ALIAS}:${EMBED_PORT}`, path: EMBED_PATH } : null, systemOneRoute: systemOne ? { forward: `${NETWORK_ALIAS}:${SYSTEMONE_PORT}`, path: SYSTEMONE_PATH } : null };
+  return { network, container, npmRoute: npm ? { env: vitoproxyNpmClientEnv(`${CA_DIR}/ca.crt`) } : null, embedRoute: embed ? { forward: `${NETWORK_ALIAS}:${EMBED_PORT}`, path: EMBED_PATH } : null, systemOneRoute: systemOne ? { forward: `${NETWORK_ALIAS}:${SYSTEMONE_PORT}`, path: SYSTEMONE_PATH } : null };
 }
 
 export function stopProxy({ docker, runId, sleep, log }) {

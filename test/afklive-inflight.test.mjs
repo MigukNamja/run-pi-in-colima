@@ -1,12 +1,12 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { harness } from "../harness/lib/afkliveharness.mjs";
+import { afkLiveHarness } from "../harness/lib/afkliveharness.mjs";
 import { assertNoOrphanTail, count } from "../harness/lib/afkliveassert.mjs";
 
 let inFlightRun;
 const inFlight = async () => {
   if (inFlightRun) return inFlightRun;
-  const h = harness({ pairDelay: "2.5", exit: "0", late: true });
+  const h = afkLiveHarness({ pairDelay: "2.5", exit: "0", late: true });
   const proc = h.runAsync();
   let stdout = "";
   let stderr = "";
@@ -58,7 +58,7 @@ test("#253+#263 e2e: the human log keeps every byte and the log-only firehose st
 let fusedRun;
 const fused = async () => {
   if (fusedRun) return fusedRun;
-  const h = harness({ pairDelay: "0.5", exit: "0", fused: true, fusedDelay: "1.5" });
+  const h = afkLiveHarness({ pairDelay: "0.5", exit: "0", fused: true, fusedDelay: "1.5" });
   const proc = h.runAsync();
   let stdout = "";
   let stderr = "";

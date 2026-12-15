@@ -66,7 +66,7 @@ export function talk(port, frames, { timeoutMs = 1500, expect = 0 } = {}) {
   });
 }
 
-export async function startBroker(mod, overrides = {}) {
+export async function startHerdrbrokerFixture(mod, overrides = {}) {
   const dir = sockDir("herdrbroker-");
   const sockPath = join(dir, "herdr.sock");
   const upstream = await upstreamSocket(sockPath);

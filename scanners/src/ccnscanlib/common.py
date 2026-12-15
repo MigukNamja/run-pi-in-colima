@@ -32,24 +32,9 @@ class Fault(Exception):
         assert self.code == code, f"the refusal built for {code!r} carries {self.code!r}, and the entry point reads that code off the instance it catches"
 
 
-class ScanCursor:
-    """The cursor state every tokenizer starts from: the file it scans, its
-    text, and the position and tokens read so far. A family's scanner adds the
-    state only its own constructs need."""
-
-    def __init__(self, path, text):
-        assert isinstance(path, str), f"a scan was opened on {path!r}, which is not the path of a file, and every refusal the scanner raises names this value as the file it failed on"
-        assert isinstance(text, str), f"the scan of {path} was handed {type(text).__name__} as its source, and a scanner that indexes text by character would read the wrong characters out of it"
-        self.path = path
-        self.text = text
-        self.n = len(text)
-        self.i = 0
-        self.line = 1
-        self.toks = []
-
-def die(message):
-    assert isinstance(message, str), f"die refused with {message!r} as {type(message).__name__} and would print an ERROR line that is not the refusal the census could not make"
-    assert message.strip(), f"die refused with the blank message {message!r}, so exit 2 carries no path and no reason and reads as a crash rather than a refusal"
+def raise_fault(message):
+    assert isinstance(message, str), f"raise_fault refused with {message!r} as {type(message).__name__} and would print an ERROR line that is not the refusal the census could not make"
+    assert message.strip(), f"raise_fault refused with the blank message {message!r}, so exit 2 carries no path and no reason and reads as a crash rather than a refusal"
     print(f"ERROR: {message}", file=sys.stderr)
     raise Fault(2)
 
@@ -80,11 +65,11 @@ def brace_map(path, toks):
             opens.append(index)
         elif text == "}":
             if not opens:
-                die(f"{path}:{line}: a '}}' with no matching '{{' — refusing to guess a body")
+                raise_fault(f"{path}:{line}: a '}}' with no matching '{{' — refusing to guess a body")
             pairs[opens.pop()] = index
     if opens:
         line = toks[opens[0]][2]
-        die(f"{path}:{line}: a '{{' with no matching '}}' — refusing to guess a body")
+        raise_fault(f"{path}:{line}: a '{{' with no matching '}}' — refusing to guess a body")
     assert all(close > start for start, close in pairs.items()), f"the {len(pairs)} brace pairs of {path} all close after they open, and a pair that closes before it opens measures a function's body from the wrong end"
     return pairs
 
@@ -101,7 +86,7 @@ def match_paren(path, toks, open_index):
             depth -= 1
             if depth == 0:
                 return index
-    die(f"{path}:{toks[open_index][2]}: an unclosed '(' — refusing to guess a body")
+    raise_fault(f"{path}:{toks[open_index][2]}: an unclosed '(' — refusing to guess a body")
 
 
 def match_paren_back(path, toks, close_index):
@@ -116,7 +101,7 @@ def match_paren_back(path, toks, close_index):
             depth -= 1
             if depth == 0:
                 return index
-    die(f"{path}:{toks[close_index][2]}: an unclosed ')' — refusing to guess a body")
+    raise_fault(f"{path}:{toks[close_index][2]}: an unclosed ')' — refusing to guess a body")
 
 
 def record(path, scan, hit):

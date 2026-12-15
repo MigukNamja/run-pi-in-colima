@@ -32,10 +32,10 @@ export { bootstrap } from "./proxylifecycle-bootstrap.mjs";
 export { proxySmoke } from "./proxylifecycle-smoke.mjs";
 export { cliSmoke } from "./proxylifecycle-cli.mjs";
 
-import { runCli } from "./proxylifecycle-cli.mjs";
+import { runProxylifecycleCli } from "./proxylifecycle-cli.mjs";
 
 if (process.argv[1] && (process.argv[1].endsWith("proxylifecycle.mjs") || process.argv[1].endsWith("proxylifecycle"))) {
-  runCli(process.argv.slice(2))
+  runProxylifecycleCli(process.argv.slice(2))
     .then((rc) => {
       if (rc !== 0) process.exitCode = rc;
     })

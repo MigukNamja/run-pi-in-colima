@@ -8,25 +8,30 @@ code. A substitution inside a double-quoted string is skipped with it, and a
 quote inside a substitution is skipped with that.
 """
 
-from ccnscanlib.common import ScanCursor, die
+from ccnscanlib.common import raise_fault
 
 BASH_TOKEN_KINDS = ("word", "punct", "string", "heredoc")
 
 
-class BashScan(ScanCursor):
-    """The opaque-span skippers: everything here consumes text and moves the
-    cursor; none of it emits a decision."""
+class BashScan:
+    """Cursor state and the opaque-span skippers: everything here consumes
+    text and moves the cursor; none of it emits a decision."""
 
     def __init__(self, path, text):
-        super().__init__(path, text)
+        assert isinstance(path, str), f"a scan was opened on {path!r}, which is not the path of a file, and every refusal the lexer raises names this value as the file it failed on"
+        assert isinstance(text, str), f"the scan of {path} was handed {type(text).__name__} as its source, and a lexer that indexes text by character would read the wrong characters out of it"
+        self.path = path
+        self.text = text
+        self.n = len(text)
+        self.i = 0
+        self.line = 1
+        self.toks = []
         self.heredocs = []
-        assert (self.i, self.line) == (0, 1), f"the fresh bash scan of {path} opened at cursor {self.i} on line {self.line}, so its first token is recorded against a line the file's first token is not on"
-        assert self.text is text and self.n == len(text), f"the bash scan of {path} holds {self.n} characters where its caller handed {len(text)}, so the skippers below would consume a source that is not this file's"
 
     def fail(self, message):
         assert isinstance(message, str), f"the refusal for {self.path} carries the reason {message!r}, which is not text for a reader to read in the scanner's exit"
         assert self.line >= 1, f"the cursor refused {self.path} at line {self.line}, before the first line, and the refusal would name a line no reader can open"
-        die(f"{self.path}:{self.line}: {message}")
+        raise_fault(f"{self.path}:{self.line}: {message}")
 
     def emit(self, kind, text):
         assert kind in BASH_TOKEN_KINDS, f"the scanner emitted {text!r} as the kind {kind!r}, which no branch of the decision counter reads, so a decision inside it would go uncounted"

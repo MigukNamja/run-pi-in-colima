@@ -13,8 +13,8 @@ import json
 import sys
 from pathlib import Path
 
-from ccnscanlib.baseline import FUNCTION_BASELINE_NAME, accept_raise, load_baseline, write_baseline
-from ccnscanlib.common import die
+from ccnscanlib.baseline import FUNCTION_BASELINE_NAME, accept_raise, load_ccn_baseline, write_baseline
+from ccnscanlib.common import raise_fault
 from ccnscanlib.walk import census
 
 
@@ -39,7 +39,7 @@ def function_baseline_path(args, root):
 
 
 def function_recorded(baseline_path):
-    data = load_baseline(baseline_path)
+    data = load_ccn_baseline(baseline_path)
     if data is None:
         return None
     total = data["total"]
@@ -51,7 +51,7 @@ def function_recorded(baseline_path):
 def function_missing_refusal(baseline_path, over_total):
     assert over_total > 0, f"the census would refuse {over_total} functions over the ceiling for want of a recorded total; a refusal over no offenders refuses a tree that has no debt"
     assert isinstance(baseline_path, Path), f"the refusal names {baseline_path!r} as the ratchet that would hold the debt; every other baseline in the tree is a path, and this one is what --rebaseline-functions writes"
-    die(
+    raise_fault(
         f"{baseline_path}: the baseline is missing — {over_total} functions are over the ceiling and no recorded total holds them, "
         "so the shrink-only ratchet has nothing to judge against. "
         'Recording the debt takes --rebaseline-functions --reset --grew-because "<why>"'
@@ -121,7 +121,7 @@ def function_rebaseline(baseline_path, args, root):
     functions, files = census(root)
     length_over = [f for f in functions if f["lines"] > args.lines]
     total = len(length_over)
-    previous = load_baseline(baseline_path)
+    previous = load_ccn_baseline(baseline_path)
     if previous is None or total > previous["total"]:
         accept_raise(baseline_path, (previous, {}, total), args)
     write_baseline(baseline_path, total, {})

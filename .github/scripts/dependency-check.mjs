@@ -199,9 +199,9 @@ export function readLatest(opts, row, root, env = process.env) {
   return { ok: true, version: read.payload.tag_name, at: read.payload.published_at ?? "" };
 }
 
-export function judge(row, read, now, soakMs) {
-  assert(typeof row?.kind === "string" && row.kind !== "", `judge states the verdict for the row ${JSON.stringify(row?.name)} from its kind ${JSON.stringify(row?.kind)}; an unkinded row would be judged as a release and its pin compared to nothing`);
-  assert(read !== null && typeof read === "object", `judge reads the outcome of the read ${JSON.stringify(read)} for the row ${JSON.stringify(row?.name)}; a read that is not a result object would report a row it never read`);
+export function judgeDependencyRow(row, read, now, soakMs) {
+  assert(typeof row?.kind === "string" && row.kind !== "", `judgeDependencyRow states the verdict for the row ${JSON.stringify(row?.name)} from its kind ${JSON.stringify(row?.kind)}; an unkinded row would be judged as a release and its pin compared to nothing`);
+  assert(read !== null && typeof read === "object", `judgeDependencyRow reads the outcome of the read ${JSON.stringify(read)} for the row ${JSON.stringify(row?.name)}; a read that is not a result object would report a row it never read`);
   if (row.kind === "unchecked") return { state: "unchecked" };
   if (!read.ok) return { state: "unreadable", why: read.why };
   const behind = row.kind === "gh-branch" ? read.sha !== row.pin : compareVersions(read.version, row.pin);
@@ -243,7 +243,7 @@ function judgeRow(row, at, soakMs) {
   assert(typeof row?.kind === "string" && row.kind !== "", `judgeRow reads and judges the row ${JSON.stringify(row?.name)} by its kind ${JSON.stringify(row?.kind)}; an unkinded row would be read as a release and reported unreadable`);
   assert(Number.isFinite(soakMs) && soakMs >= 0, `judgeRow hands the judge a soak window of ${JSON.stringify(soakMs)} milliseconds, scaled from the --soak-hours it was given`);
   const read = row.kind === "unchecked" ? { ok: true } : readLatest(opts, row, root, env);
-  return { read, verdict: judge(row, read, now, soakMs) };
+  return { read, verdict: judgeDependencyRow(row, read, now, soakMs) };
 }
 
 export function checkDependencies({ root, opts, now = Date.now(), env = process.env }) {

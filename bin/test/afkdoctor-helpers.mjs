@@ -1,6 +1,6 @@
 /**
  * Fixture repo + spawn harness for the afkdoctor family: the stubbed
- * tool-path/launchctl/crontab/docker/probe environment (fixtureRepo over the
+ * tool-path/launchctl/crontab/docker/probe environment (makeAfkDoctorRepo over the
  * PROBE_STUBS bodies), runDoctor and theLine. The scheduler-state fixtures
  * (plist/pin/cache/zshrc/log) live in afkdoctor-state.mjs.
  */
@@ -58,7 +58,7 @@ const PROBE_STUBS = {
   signal: `${PROBE_PRELUDE}kill -TERM $$`,
 };
 
-export function fixtureRepo({ probe = "ok", real = false, mechanisms = ["launchctl", "crontab"] } = {}) {
+export function makeAfkDoctorRepo({ probe = "ok", real = false, mechanisms = ["launchctl", "crontab"] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "afkdoctor-"));
   const fbin = join(dir, "fbin");
   mkdirSync(fbin);

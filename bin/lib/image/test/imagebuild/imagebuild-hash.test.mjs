@@ -11,13 +11,13 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { inputs, run, MODULES } from "./imagebuild-helpers.mjs";
+import { inputs, runImagebuildCase, MODULES } from "./imagebuild-helpers.mjs";
 
 test("GOLDEN: image_hash_compute == sha256 over the byte-concatenation of its inputs", () => {
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
   try {
     inputs(dir);
-    const r = run(dir, 'image_hash_compute a.txt b.txt');
+    const r = runImagebuildCase(dir, 'image_hash_compute a.txt b.txt');
     assert.equal(r.status, 0, r.stderr);
     const expected = createHash("sha256").update("alpha payload\n").update("beta payload\n").digest("hex");
     assert.equal(r.stdout.trim(), expected, "hash formula drifted — this would force every user's images to rebuild");
@@ -30,7 +30,7 @@ test("GOLDEN: the sha256sum fallback (no shasum on PATH) hashes identically", ()
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
   try {
     inputs(dir);
-    const r = run(dir, 'image_hash_compute a.txt b.txt', { withShasum: false });
+    const r = runImagebuildCase(dir, 'image_hash_compute a.txt b.txt', { withShasum: false });
     assert.equal(r.status, 0, r.stderr);
     const expected = createHash("sha256").update("alpha payload\n").update("beta payload\n").digest("hex");
     assert.equal(r.stdout.trim(), expected, "fallback tool must produce the same digest (same byte stream)");
@@ -42,7 +42,7 @@ test("GOLDEN: the sha256sum fallback (no shasum on PATH) hashes identically", ()
 test("image_hash_compute with no inputs fails loudly instead of hashing stdin", () => {
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
   try {
-    const r = run(dir, 'image_hash_compute || echo "failed as expected"');
+    const r = runImagebuildCase(dir, 'image_hash_compute || echo "failed as expected"');
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /failed as expected/);
     assert.match(r.stderr, /at least one input file/);
@@ -70,7 +70,7 @@ test("#153: the pi-state files are launch-side state — never a hash input, nev
 test("image_hash_write commits the hash on its own line", () => {
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
   try {
-    const r = run(dir, 'image_hash_write hashf abc123');
+    const r = runImagebuildCase(dir, 'image_hash_write hashf abc123');
     assert.equal(r.status, 0, r.stderr);
     assert.equal(readFileSync(join(dir, "hashf"), "utf8"), "abc123\n");
   } finally {

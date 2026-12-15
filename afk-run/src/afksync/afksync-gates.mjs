@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
-import { git } from "./afksync-base.mjs";
+import { afksyncGit } from "./afksync-base.mjs";
 import { runCoverageGate } from "./afksync-coveragegate.mjs";
 import { defaultCoverageGate } from "./afksync-coveragerefusal.mjs";
 import { gateDeepTest } from "./afksync-deepgate.mjs";

@@ -4,7 +4,7 @@ baselined, never gated."""
 import re
 import subprocess
 
-from .lex import GIT_HASH_RE, die
+from .lex import GIT_HASH_RE, raise_graph_fault
 
 
 def churn_register(files, revisions, shared_pairs):
@@ -63,9 +63,9 @@ def collect_churn(root, scan_result):
             text=True,
         )
     except OSError as exc:
-        die(f"--churn needs git history: {exc}")
+        raise_graph_fault(f"--churn needs git history: {exc}")
     if proc.returncode != 0:
-        die(f"--churn needs git history: git log failed: {proc.stderr.strip()}")
+        raise_graph_fault(f"--churn needs git history: git log failed: {proc.stderr.strip()}")
     revisions, shared_pairs = churn_revisions(proc.stdout)
     locs = {m["path"]: m["loc"] for m in scan_result["modules"].values()}
     churn = {}

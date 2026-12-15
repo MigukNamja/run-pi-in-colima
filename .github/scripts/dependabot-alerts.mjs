@@ -190,8 +190,8 @@ function closeStaleTickets(at, alerts) {
   return ok;
 }
 
-export function run({ root, opts }) {
-  assert(opts.repo?.length > 0, `the alert list is read from ${JSON.stringify(opts.repo)}, and main resolves the repository before it calls run, so an empty one reads the account's whole alert feed as this repository's`);
+export function sweepAlerts({ root, opts }) {
+  assert(opts.repo?.length > 0, `the alert list is read from ${JSON.stringify(opts.repo)}, and main resolves the repository before it calls sweepAlerts, so an empty one reads the account's whole alert feed as this repository's`);
   const repo = opts.repo;
   const at = { opts, root, repo };
   const listing = gh(opts.gh, root, ["api", `repos/${repo}/dependabot/alerts?state=open`, "--paginate", "--slurp"]);
@@ -218,7 +218,7 @@ function main() {
   assert(typeof detected.stdout === "string", `main takes the repository out of gh repo view's ${JSON.stringify(detected.stdout)}, and a gh that cannot be spawned answers nothing for it to trim`);
   const resolved = (opts.repo ?? detected.stdout).trim();
   if (!resolved) { console.error("dependabot: no repository — pass --repo OWNER/REPO"); process.exit(2); }
-  process.exit(run({ root, opts: { ...opts, repo: resolved } }));
+  process.exit(sweepAlerts({ root, opts: { ...opts, repo: resolved } }));
 }
 
 main();

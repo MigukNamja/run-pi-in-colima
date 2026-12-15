@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { STAGING_BRANCH, git as gitOutcome } from "./afksync.mjs";
+import { STAGING_BRANCH, afksyncGit as gitOutcome } from "./afksync.mjs";
 
 export function gitOut(args, root) {
   assert(Array.isArray(args) && args.every((a) => typeof a === "string"), `gitOut's argv is ${JSON.stringify(args)}; pass git's arguments as an array of strings`);

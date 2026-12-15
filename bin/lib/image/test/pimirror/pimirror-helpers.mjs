@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 export const LIB = resolve(import.meta.dirname, "..", "..", "..", "..", "..", "bin", "lib", "image", "pimirror.sh");
 export const IMAGEBUILD = resolve(import.meta.dirname, "..", "..", "..", "..", "..", "bin", "lib", "image", "imagebuild.sh");
 
-export function run(script, { home = tmpdir(), env = {}, noPi = false } = {}) {
+export function runPimirrorScript(script, { home = tmpdir(), env = {}, noPi = false } = {}) {
   const full = [
     "set -euo pipefail",
     `source ${JSON.stringify(LIB)}`,

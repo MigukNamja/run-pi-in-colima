@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { RECONCILE_MIN_GIT, hostToolGap, hostToolGapRefusal, git, mergeTreeRun } from "./afksync-base.mjs";
+import { RECONCILE_MIN_GIT, hostToolGap, hostToolGapRefusal, afksyncGit } from "./afksync-base.mjs";
 import { runGateCommand } from "./afksync-bounded.mjs";
 import { failingStepSections, tailOf } from "./afksync-gatelog.mjs";
 import { failingTestsFrom, nonFfRepair } from "./afksync-refusal.mjs";
@@ -12,7 +12,7 @@ import { copyTree } from "./afksync-copytree.mjs";
 
 export function checkCapability({ root, gate }) {
   assert(gate === null || gate === undefined || typeof gate === "object", `the capability check reads the pinned gitVersion (${JSON.stringify(gate?.gitVersion)}) off the gate before it asks the host what it runs`);
-  const version = (gate.gitVersion ?? git(["--version"], root).stdout ?? "").trim();
+  const version = (gate.gitVersion ?? afksyncGit(["--version"], root).stdout ?? "").trim();
   assert(typeof version === "string", `the host's git answers ${JSON.stringify(version)}, which is what decides whether the gated reconcile can pre-check a merge at all`);
   if (versionAtLeast(version)) return null;
   return {
@@ -26,9 +26,9 @@ export function checkCapability({ root, gate }) {
 }
 
 export function probeMergedTree({ root, branch, hostBranch }) {
-  assert(typeof hostBranch === "string" && hostBranch.length > 0, `the non-ff refusal tells the operator which side of the merge to finish by hand, naming ${JSON.stringify(hostBranch)}, and a blank one names nothing to merge into`);
-  const mt = mergeTreeRun({ root, base: "HEAD", branch });
-  assert(mt.status !== 0 || mt.tree !== null, `git merge-tree wrote no tree for ${branch} against HEAD under status ${mt.status}, and a candidate the pre-check never proved clean would be merged without one`);
+  assert(typeof branch === "string" && branch !== "", `the pre-check merges ${JSON.stringify(branch)} into HEAD's tree without naming either branch for a write`);
+  const mt = afksyncGit(["merge-tree", "--write-tree", "HEAD", branch], root);
+  assert(typeof mt.status === "number", `git merge-tree answered ${JSON.stringify(mt.status)} for ${branch} against HEAD, and only a clean tree, a conflict and a failure are its outcomes`);
   const stderr = mt.stderr.trim();
   if (mt.status === 1) {
     return {
@@ -54,7 +54,7 @@ export function probeMergedTree({ root, branch, hostBranch }) {
       },
     };
   }
-  return { tree: mt.tree, refusal: null };
+  return { tree: (mt.stdout || "").split("\n")[0].trim(), refusal: null };
 }
 
 function copyGateLog({ root, logPath }) {

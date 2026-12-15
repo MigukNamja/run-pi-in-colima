@@ -9,7 +9,7 @@ import { LOG_FILE } from "../../src/vitoproxy/vitoproxy-server.mjs";
 import { renderHandoff } from "../../src/vitoproxy/vitoproxy-handoff.mjs";
 import { parseGrants } from "../../src/vitoproxy/vitoproxy-policy.mjs";
 import { mintLeaf } from "../../src/vitoproxy/vitoproxy-leaf.mjs";
-import { npmClientEnv, wantsNpmRoute } from "../../src/vitoproxy/vitoproxy-npm.mjs";
+import { vitoproxyNpmClientEnv, wantsNpmRoute } from "../../src/vitoproxy/vitoproxy-npm.mjs";
 import { HAS_OPENSSL, makeCa } from "./vitoproxy-fixture.mjs";
 
 const opts = { skip: !HAS_OPENSSL && "openssl absent" };
@@ -48,7 +48,7 @@ const send = ({ port, ca }, method, path, headers = {}) => new Promise((resolve,
 });
 
 test("the npm env names the proxy alias registry, the CA and keeps the alias off the proxy", () => {
-  const env = npmClientEnv("/ca/ca.crt");
+  const env = vitoproxyNpmClientEnv("/ca/ca.crt");
   assert.equal(env.npm_config_registry, "https://vitoproxy:8444/");
   assert.equal(env.npm_config_cafile, "/ca/ca.crt");
   for (const k of ["NO_PROXY", "no_proxy", "npm_config_noproxy"]) assert.match(env[k], /vitoproxy/);

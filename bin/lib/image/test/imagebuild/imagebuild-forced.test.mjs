@@ -11,12 +11,12 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { run, calls, idSequence } from "./imagebuild-helpers.mjs";
+import { runImagebuildCase, calls, idSequence } from "./imagebuild-helpers.mjs";
 
 test("image_cache_defeat runs rmi -f then builder prune -f, tolerating both failing", () => {
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
   try {
-    const r = run(dir, "image_cache_defeat sandcastle:forced", { extraEnv: { DOCKER_RMI_EXIT: "1", DOCKER_PRUNE_EXIT: "1" } });
+    const r = runImagebuildCase(dir, "image_cache_defeat sandcastle:forced", { extraEnv: { DOCKER_RMI_EXIT: "1", DOCKER_PRUNE_EXIT: "1" } });
     assert.equal(r.status, 0, "both levers are best-effort — failure must not abort");
     assert.deepEqual(calls(dir, "docker.log"), [
       "docker rmi -f sandcastle:forced",
@@ -31,7 +31,7 @@ test("image_build_forced: defeat precedes the build, ID change passes — call o
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
   try {
     const env = idSequence(dir, ["sha256:old", "x", "sha256:new"]);
-    const r = run(dir, "image_build_forced sandcastle:forced", { extraEnv: env });
+    const r = runImagebuildCase(dir, "image_build_forced sandcastle:forced", { extraEnv: env });
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(calls(dir, "docker.log"), [
       "docker image inspect --format {{.Id}} sandcastle:forced",
@@ -52,7 +52,7 @@ test("image_build_forced forwards the Dockerfile argument (AFK path)", () => {
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
   try {
     const env = idSequence(dir, ["sha256:old", "x", "sha256:new"]);
-    const r = run(dir, "image_build_forced sandcastle:afk .sandcastle/Dockerfile.afk", { extraEnv: env });
+    const r = runImagebuildCase(dir, "image_build_forced sandcastle:afk .sandcastle/Dockerfile.afk", { extraEnv: env });
     assert.equal(r.status, 0, r.stderr);
     const npx = calls(dir, "npx.log");
     assert.equal(npx.length, 1);
@@ -67,7 +67,7 @@ test("image_build_forced dies on an unchanged ID (cache replay) with the pinned-
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
   try {
     const env = idSequence(dir, ["sha256:same", "x", "sha256:same"]);
-    const r = run(dir, "image_build_forced sandcastle:forced", { extraEnv: env });
+    const r = runImagebuildCase(dir, "image_build_forced sandcastle:forced", { extraEnv: env });
     assert.equal(r.status, 1, "a replay must not pass for a rebuild");
     assert.match(r.stderr, /replays cached layers/);
     assert.match(r.stderr, /sha256:same/);
@@ -81,7 +81,7 @@ test("image_build_forced dies on an unchanged ID (cache replay) with the pinned-
 test("image_build_forced: first build (no pre-existing image) skips the ID comparison but still defeats the cache", () => {
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
   try {
-    const r = run(dir, "image_build_forced sandcastle:fresh", { extraEnv: { DOCKER_INSPECT_EXIT: "1" } });
+    const r = runImagebuildCase(dir, "image_build_forced sandcastle:fresh", { extraEnv: { DOCKER_INSPECT_EXIT: "1" } });
     assert.equal(r.status, 1, "image_build's existence check still dies on a missing image");
     assert.match(r.stderr, /not found/);
     assert.doesNotMatch(r.stderr, /replays cached layers/, "no pre-build image → no ID comparison to fail");

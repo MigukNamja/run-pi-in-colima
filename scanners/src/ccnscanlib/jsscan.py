@@ -10,24 +10,29 @@ exactly what a brace-counting probe gets wrong (and did: a three-line logging
 function read CCN 66 in the throwaway probe #622 was filed from).
 """
 
-from ccnscanlib.common import ScanCursor, die
+from ccnscanlib.common import raise_fault
 
 
-class JsScan(ScanCursor):
-    """The scanners that consume text without ever emitting a decision:
-    (kind, text, line) with kind in word/op/punct/string/regex/template."""
+class JsScan:
+    """Cursor state and the scanners that consume text without ever emitting a
+    decision: (kind, text, line) with kind in word/op/punct/string/regex/
+    template."""
 
     def __init__(self, path, text):
-        super().__init__(path, text)
+        assert isinstance(text, str), f"JsScan was built for {path} over {type(text).__name__} rather than text; every scanner below indexes that source character by character"
+        self.path = path
+        self.text = text
+        self.n = len(text)
+        self.i = 0
+        self.line = 1
+        self.toks = []
         self.prev = None
-        assert self.text is text and self.n == len(text), f"the JS scan of {path} holds {self.n} characters where its caller handed {len(text)}, so the literal scanners below would read a source that is not this file's"
-        assert (self.i, self.line, self.toks) == (0, 1, []), f"the fresh scanner for {path} opened at cursor {self.i} on line {self.line} with {len(self.toks)} tokens already read, so its first lexeme is recorded against the wrong line"
         assert (self.i, self.line, self.toks, self.prev) == (0, 1, [], None), f"the fresh scanner for {path} opens at cursor {self.i} line {self.line} with {len(self.toks)} tokens already read and a previous token {self.prev!r}; the first lexeme would be recorded against the wrong line or filed as a continuation"
 
     def fail(self, message):
         assert message, f"fail() refused to scan {self.path} at line {self.line} without saying why; a refusal with no reason cannot be told from a scanner bug"
         assert self.line >= 1, f"fail() blames {self.path}:{self.line}, a line the file does not have, so the refusal points away from the text that caused it"
-        die(f"{self.path}:{self.line}: {message}")
+        raise_fault(f"{self.path}:{self.line}: {message}")
 
     def emit(self, kind, text):
         assert kind in ("word", "op", "punct", "string", "regex", "template"), f"the scanner emitted a {kind!r} token at line {self.line} of {self.path}; the JS rules in jsfun and jslex branch on these six kinds, and a seventh would read as none of them"

@@ -4,10 +4,10 @@ import { runCaptured } from "../../../harness/lib/runcaptured.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { defaultShapeGate } from "../../src/afksync.mjs";
-import { AFKSYNC_SH, BRANCH, fixture, runSync, greenGate } from "./afksyncrunner-kit.mjs";
+import { AFKSYNC_SH, BRANCH, makeAfksyncrunnerFixture, runSync, greenGate } from "./afksyncrunner-kit.mjs";
 
 test("the rebase path announces the wait before it starts: one console-visible line names the branch, the host branch and the bound", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
@@ -29,7 +29,7 @@ test("the rebase path announces the wait before it starts: one console-visible l
 });
 
 test("already up to date: a staging branch at main syncs as a no-op and is deleted", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const base = h.rev("main");
     h.git(["branch", BRANCH, base]);
@@ -44,7 +44,7 @@ test("already up to date: a staging branch at main syncs as a no-op and is delet
 });
 
 test("no staging branch: nothing to sync, nothing deleted, no guide", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const { r, stderr } = await runSync(h);
     assert.equal(r.outcome, "nothing-to-sync");
@@ -58,7 +58,7 @@ test("no staging branch: nothing to sync, nothing deleted, no guide", async () =
 describe("dirty tree (dirtied during the run): the module's named repair relayed VERBATIM, branch survives", () => {
   let h, ran, direct;
   before(async () => {
-    h = fixture();
+    h = makeAfksyncrunnerFixture();
     h.commitOn();
     writeFileSync(join(h.dir, "base.txt"), "dirtied during the run\n");
     ran = await runSync(h);
@@ -85,7 +85,7 @@ describe("dirty tree (dirtied during the run): the module's named repair relayed
 });
 
 test("mid-merge (MERGE_HEAD left by an interactive session): classified via the shared preflight, branch survives", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     h.git(["checkout", "-q", "-b", "side", "main"]);
@@ -109,7 +109,7 @@ test("mid-merge (MERGE_HEAD left by an interactive session): classified via the 
 
 test("the default shape gate is the local mirror's health step, strict, over the merge-base with VERIFY_HEAD pinned to the staging branch", async () => {
   assert.deepEqual(defaultShapeGate().argv, ["bash", ".github/scripts/verify-local.sh", "--only", "health", "--strict"]);
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     writeFileSync(join(h.dir, "gate-args.txt"), "");

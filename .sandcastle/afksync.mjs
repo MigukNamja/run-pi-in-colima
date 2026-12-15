@@ -1,4 +1,4 @@
-export { STAGING_BRANCH, RECONCILE_MIN_GIT, SUITE_MIN_BASH, hostToolGap, classifyMergeFailure, mergeBlockedLabel, git } from "./afksync/afksync-base.mjs";
+export { STAGING_BRANCH, RECONCILE_MIN_GIT, SUITE_MIN_BASH, hostToolGap, classifyMergeFailure, mergeBlockedLabel, afksyncGit } from "./afksync/afksync-base.mjs";
 export { parseGitVersion, versionAtLeast, findBash42, defaultSuiteGate, suitePassPath } from "./afksync/afksync-suitecfg.mjs";
 export { COVERAGE_CAPTURE_GLOBS } from "./afksync/afksync-captureglobs.mjs";
 export { defaultDeepGate, deepRequiredPath, deepPassPath, writeDeepRequired, deepGateRequired } from "./afksync/afksync-deeprecord.mjs";

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { failAt, regexAllowedAfter, scanString, scanRegexBody, skipComment, scanWord, stepRegexState, JS_WORDCHAR, JS_WS, JS_QUOTES } from "./lexcore.mjs";
+import { failAt, regexAllowedAfter, scanString, scanRegexBody, skipComment, consumeWord, JS_WS, JS_QUOTES } from "./lexcore.mjs";
 import { scanTemplate, resetSig } from "./lex.mjs";
 
 function maskSpan(text, out, from, kind) {
@@ -45,26 +45,19 @@ function maskQuotedAt(text, i, state, out) {
 
 function maskRegexAt(text, i, state, out) {
   if (text[i] !== "/") return -1;
-  assert(Number.isInteger(i) && i >= 0 && i < text.length, `maskRegexAt tried a regex literal at offset ${i} of the ${text.length}-character text; maskAt walks every step at one offset and reads text[${i}]`);
-  assert(typeof state?.sig === "string" && typeof state?.word === "string", `maskRegexAt asks regexAllowedAfter about ${JSON.stringify(state.sig)}, ${JSON.stringify(state.word)} and ${JSON.stringify(state.sig2)}; a state without those fields reads as neither blocked nor doubled and masks a division as a regex`);
   if (!regexAllowedAfter(state.sig, state.word, state.sig2)) return -1;
   const end = scanRegexBody(text, i);
   if (end < 0) return -1;
+  assert(end > i && end <= text.length, `the regex at ${i} ends at ${end}; maskAt resumes there, so an end at or before ${i} scans the same body again`);
   maskRange(out, i, end);
-  return stepRegexState(text, i, end, state);
-}
-
-function maskWordAt(text, i, state) {
-  if (!JS_WORDCHAR.test(text[i])) return -1;
-  const end = scanWord(text, i, state);
-  assert(end > i && end <= text.length, `the word at ${i} ends at ${end}; maskAt resumes there, and an end at or before ${i} re-reads the same character forever`);
-  assert(state.word === text.slice(i, end), `scanWord left ${JSON.stringify(state.word)} for the word at ${i}; regexAllowedAfter reads state.word to tell a keyword before / from an operand, so a word that is not the text just consumed misreads the next /`);
-  state.sig = "word";
+  state.sig = "regex";
   state.sig2 = "";
+  state.word = "";
+  assert(state.word === "" && state.sig === "regex", `after the regex at ${i} the state carries ${JSON.stringify(state.word)}, or the / of the next literal is judged against a word that ended before it`);
   return end;
 }
 
-const MASK_STEPS = [maskCommentAt, maskQuotedAt, maskRegexAt, maskWordAt];
+const MASK_STEPS = [maskCommentAt, maskQuotedAt, maskRegexAt, consumeWord];
 
 function maskAt(text, i, state, out) {
   assert(Number.isInteger(i) && i >= 0 && i < text.length, `maskAt tries every step at one offset and was asked about ${i} in a ${text.length}-character text; each step reads text[${i}]`);

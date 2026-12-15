@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 
 import { join, resolve } from "node:path";
-import { IMAGE, KEYS, ROOT, fixtureRepo, runPhase, readBucket } from "../../../harness/lib/afkslicefixture.mjs";
+import { IMAGE, KEYS, ROOT, makeAfksliceRepo, runAfkslicePhase, readBucket } from "../../../harness/lib/afkslicefixture.mjs";
 import { EXPECTED_MAIN } from "../../../harness/lib/afkslicemain.mjs";
 import { QUEUE_GATES } from "../../../afk-run/src/afkq/afkq-constants.mjs";
 
 test("#198: main.mts is the deterministic stock+pass+wiring shape — the #260/#189 wiring survives regeneration", () => {
-  const repo = fixtureRepo();
+  const repo = makeAfksliceRepo();
   try {
-    const { r } = runPhase(repo);
+    const { r } = runAfkslicePhase(repo);
     assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
     const main = readFileSync(join(repo, ".sandcastle", "main.mts"), "utf8");
     assert.equal(main, EXPECTED_MAIN, "main.mts drifted from stock init + parameterization pass + #260/#189 wiring");
@@ -35,9 +35,9 @@ test("#198: main.mts is the deterministic stock+pass+wiring shape — the #260/#
 });
 
 test("#2113: the rendered launcher's gates record declares exactly the vocabulary runQueue reads", () => {
-  const repo = fixtureRepo();
+  const repo = makeAfksliceRepo();
   try {
-    const { r } = runPhase(repo);
+    const { r } = runAfkslicePhase(repo);
     assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
     const main = readFileSync(join(repo, ".sandcastle", "main.mts"), "utf8");
     const line = main.split("\n").find((l) => l.trimStart().startsWith("gates: {"));
@@ -50,9 +50,9 @@ test("#2113: the rendered launcher's gates record declares exactly the vocabular
 });
 
 test("#358: the outbox mount's owner creates the hostPath before the sandbox is constructed — fresh-tree render, order-pin, guard pins", () => {
-  const repo = fixtureRepo();
+  const repo = makeAfksliceRepo();
   try {
-    const { r } = runPhase(repo);
+    const { r } = runAfkslicePhase(repo);
     assert.equal(r.status, 0, `fresh-tree phase must succeed offline: ${r.stderr}`);
     const main = readFileSync(join(repo, ".sandcastle", "main.mts"), "utf8");
     const mkdirAt = main.indexOf('mkdirSync(resolve(import.meta.dirname, "..", ".sandcastle", "outbox"), { recursive: true });');
@@ -65,7 +65,7 @@ test("#358: the outbox mount's owner creates the hostPath before the sandbox is 
       "the mkdirSync must precede the runQueue call too — docker() evaluates while building runQueue's argument");
     assert.match(main, /import \{ existsSync, mkdirSync \} from "node:fs";/,
       "mkdirSync rides the existing node:fs import — no new dependency (#357: readFileSync left with the .env manifest read)");
-    const { r: pinned, buckets } = runPhase(repo);
+    const { r: pinned, buckets } = runAfkslicePhase(repo);
     assert.equal(pinned.status, 0, pinned.stderr);
     const pins = readBucket(readFileSync(buckets, "utf8"), "main_pins").split("\x1f");
     assert.ok(pins.includes('mkdirSync(resolve(import.meta.dirname, "..", ".sandcastle", "outbox"), { recursive: true });'),
@@ -78,9 +78,9 @@ test("#358: the outbox mount's owner creates the hostPath before the sandbox is 
 });
 
 test("#127: the no-inheritance guard patterns ride the verdict bucket — PK_REQUIRED_LIST + GH_TOKEN", () => {
-  const repo = fixtureRepo();
+  const repo = makeAfksliceRepo();
   try {
-    const { r, buckets } = runPhase(repo);
+    const { r, buckets } = runAfkslicePhase(repo);
     assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
     const pats = readBucket(readFileSync(buckets, "utf8"), "guard_pats");
     for (const k of [...KEYS.split(" "), "GH_TOKEN", "TAILSCALE_AUTHKEY"]) {
@@ -99,9 +99,9 @@ test("#127: the no-inheritance guard patterns ride the verdict bucket — PK_REQ
 const SHIPPED = ["afklock.mjs", "afksync.mjs", "afkqueue.mjs", "proxylifecycle/proxylifecycle.mjs", "vmguard.mjs"];
 
 test("#127: the phase wires the secret gate over every AFK payload it ships", () => {
-  const repo = fixtureRepo();
+  const repo = makeAfksliceRepo();
   try {
-    const { r, buckets } = runPhase(repo);
+    const { r, buckets } = runAfkslicePhase(repo);
     assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
     const gate = readBucket(readFileSync(buckets, "utf8"), "secret_gate");
     assert.match(gate, /\.sandcastle\/Dockerfile\.afk/, "the secret gate must cover Dockerfile.afk");
@@ -117,9 +117,9 @@ test("#127: the phase wires the secret gate over every AFK payload it ships", ()
 });
 
 test("#127: the phase ships every AFK module, once-merged dockerignore, ensured scripts and the shipped lib", () => {
-  const repo = fixtureRepo();
+  const repo = makeAfksliceRepo();
   try {
-    const { r, buckets } = runPhase(repo);
+    const { r, buckets } = runAfkslicePhase(repo);
     assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
     assert.equal(readBucket(readFileSync(buckets, "utf8"), "ensure_di"), "1", "the root .dockerignore merge must run exactly once");
     for (const mod of SHIPPED) {
@@ -136,9 +136,9 @@ test("#127: the phase ships every AFK module, once-merged dockerignore, ensured 
 });
 
 test("#127: every shipped AFK module lands as the installer clone's bytes", () => {
-  const repo = fixtureRepo();
+  const repo = makeAfksliceRepo();
   try {
-    const { r } = runPhase(repo);
+    const { r } = runAfkslicePhase(repo);
     assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
     for (const mod of SHIPPED) {
       assert.ok(
