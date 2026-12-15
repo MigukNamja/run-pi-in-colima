@@ -10,7 +10,13 @@ import { nonRepoDir } from "../harness/lib/nonrepodir.mjs";
 const ROOT = resolve(import.meta.dirname, "..");
 const LIB = resolve(ROOT, "bin", "lib");
 const BIN = resolve(ROOT, "bin");
-const relOf = ({ owner }) => (owner.includes("/") ? `${owner}.test.mjs` : [...["bin/lib/test", "bin/lib/slice/tpl/test", "bin/lib/image/test", "bin/lib/image/test/imagebuild", "bin/test", ".github/scripts/test", "guards", "payload"], "test"].map((d) => `${d}/${owner}.test.mjs`).find((p) => existsSync(resolve(ROOT, p))) ?? `test/${owner}.test.mjs`);
+const OWNER_DIRS = [
+  "bin/lib/test", "bin/lib/test/afklog", "bin/lib/slice/tpl/test", "bin/lib/image/test",
+  "bin/lib/image/test/imagebuild", "bin/lib/image/test/interactivebuild", "bin/test",
+  ".github/scripts/test", ".github/scripts/test/assertions", ".github/scripts/test/reachability",
+  "guards", "guards/shippedmanifest", "payload",
+];
+const relOf = ({ owner }) => (owner.includes("/") ? `${owner}.test.mjs` : [...OWNER_DIRS, "test"].map((d) => `${d}/${owner}.test.mjs`).find((p) => existsSync(resolve(ROOT, p))) ?? `test/${owner}.test.mjs`);
 const localHelpers = (rel) =>
   [...readFileSync(resolve(ROOT, rel), "utf8").matchAll(/from "(\.\/([^"]+\.mjs))"/g)]
     .map(([, , spec]) => join(dirname(rel), spec))

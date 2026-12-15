@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { TOOL, PKG, ROOT } from "./lib/gate-harness.mjs";
@@ -45,6 +45,7 @@ function withHookSandbox(fn) {
   copyFileSync(join(ROOT, ".github", "scripts", "humanonlygate.mjs"), join(dir, ".github", "scripts", "humanonlygate.mjs"));
   copyFileSync(join(ROOT, ".github", "scripts", "human-only-paths.json"), join(dir, ".github", "scripts", "human-only-paths.json"));
   copyFileSync(join(ROOT, ".github", "scripts", "dependency-surface.json"), join(dir, ".github", "scripts", "dependency-surface.json"));
+  cpSync(join(ROOT, "scanners", "src"), join(dir, "scanners", "src"), { recursive: true });
   writeFileSync(join(stub, "gitleaks"), "#!/bin/sh\nif [ \"$1\" = version ]; then echo stub-gitleaks; exit 0; fi\ntouch \"$PWD/.gitleaks-stub-ran\"\nexit 0\n", { mode: 0o755 });
   carryCommitZanityGate(dir, stub);
   try {

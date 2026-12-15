@@ -13,9 +13,7 @@ export const PUSH_HARNESS_TRIGGERS = [
   ".github/scripts/suite-heartbeat.mjs",
 ];
 
-export const SCOPED_BASELINES = {
-  ".filelength-baseline.json": ["scanners"],
-};
+export const SCOPED_BASELINES = {};
 
 export function fail(message) {
   assert(

@@ -53,11 +53,52 @@ def merge_base_of(root, ref):
     return found
 
 
+def merge_head(root):
+    """The one commit an in-progress merge brings in, or None.
+
+    Merging the base branch into a branch writes that branch's tip into
+    MERGE_HEAD, and the tree the merge produces already carries the base's
+    history — so the change worth reading is what the branch adds on top of that
+    tip, not what both sides added since they parted. An octopus merge writes one
+    sha per parent and `git merge --squash` writes none: neither names a single
+    incoming history, so both answer None and leave the fork point to decide.
+    """
+    code, out = gitCodeAndOut(root, ["rev-parse", "-q", "--absolute-git-dir"])
+    assert code == 0 or not out.strip(), f"resolving the git directory of {root} exited {code} and named {out.strip()!r}, and a git directory that is both unnamed and read would look for a MERGE_HEAD the repository does not have"
+    if code != 0 or not out.strip():
+        return None
+    heads = Path(out.strip(), "MERGE_HEAD")
+    if not heads.is_file():
+        return None
+    shas = [line for line in heads.read_text(encoding="utf-8").split() if line]
+    assert all(len(sha) == 40 for sha in shas), f"MERGE_HEAD in {root} lists {shas!r}, and a merge head that is not a full commit sha would diff the change against a history that never resolved"
+    return shas[0] if len(shas) == 1 else None
+
+
+def carries(root, incoming, ref):
+    assert isinstance(incoming, str) and len(incoming) == 40, f"carries asks {root} whether the merge head {incoming!r} is an ancestor of {ref!r}, and a merge head that is not a full commit sha gets an answer on usage rather than on ancestry"
+    assert isinstance(ref, str) and ref, f"carries asks {root} whether {incoming!r} is an ancestor of the candidate {ref!r}, and a blank candidate names no history and reads as an ancestry the merge does not carry"
+    code, _ = gitCodeAndOut(root, ["merge-base", "--is-ancestor", incoming, ref])
+    assert code in (0, 1), f"git merge-base --is-ancestor {incoming} {ref} in {root} exited {code}, which is a plumbing error rather than an answer, and a base picked on a test that errored would read the change against history that may not be in it"
+    return code == 0
+
+
+def base_of(root, incoming, ref):
+    held = merge_base_of(root, ref)
+    assert held is None or len(held) == 40, f"the fork point of the candidate {ref!r} in {root} resolved to {held!r}, and a fork point that is neither missing nor a full commit sha is a tree no candidate can name"
+    if held is None or incoming is None:
+        return held
+    chosen = incoming if carries(root, incoming, ref) else held
+    assert chosen is None or len(chosen) == 40, f"base_of chose {chosen!r} for the candidate {ref!r} in {root}, and a base that is neither the fork point nor the commit a merge brings in is a tree the soft pass cannot diff against"
+    return chosen
+
+
 def resolve_base(root, args):
     head = resolve_ref(root, "HEAD")
     if head is None:
         return None, None
-    merge_base = next(filter(None, map(partial(merge_base_of, root), base_candidates(args))), None)
+    incoming = merge_head(root)
+    merge_base = next(filter(None, map(partial(base_of, root, incoming), base_candidates(args))), None)
     assert merge_base is None or len(merge_base) == 40, f"resolve_base chose {merge_base!r} of {base_candidates(args)!r} as the base of {root}, and only a missing base or a full commit sha is one the soft pass can diff against"
     assert len(head) == 40, f"resolve_base reports the HEAD of {root} as {head!r}, and the soft pass prints 'base is HEAD, only uncommitted files judged' when the base equals it, so anything but a full sha silences that note on every run"
     return merge_base, head

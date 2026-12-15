@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { MANIFEST, SCOPED_BASELINES, PUSH_HARNESS_TRIGGERS, fail, git, matches, readManifest } from "./manifest.mjs";
+import { MANIFEST, SCOPED_BASELINES, PUSH_HARNESS_TRIGGERS, fail, matches, readManifest } from "./manifest.mjs";
+import { touchedPaths } from "./touched.mjs";
 
 function owningDomain(manifest, path) {
   assert(Array.isArray(manifest?.domains), `every domain is walked to find the one that owns ${JSON.stringify(path)}, and a manifest without a list of rows owns nothing and classifies every path as unclaimed`);
@@ -28,30 +29,6 @@ export function classify(manifest, path) {
   return { kind: "unclassified" };
 }
 
-function requireRead(label, result) {
-  assert(typeof label === "string" && label.length > 0, `the refusal names the read that failed, and one without a label tells the operator it cannot read the  changes`);
-  assert(typeof result?.stderr === "string", `git's own words follow the refusal for the ${label ?? "read"} read, and a result with no stderr leaves the operator nothing to fetch a ref with`);
-  const { status, stderr } = result;
-  if (status !== 0) fail(`cannot read the ${label} changes (${stderr.trim() || `git exited ${status}`})`);
-}
-
-export function touchedPaths(root, base) {
-  assert(root?.length > 0, `git is run in ${JSON.stringify(root)}, the tree the operator asked to scope, and an empty root diffs the directory the runner stands in`);
-  assert(typeof base === "string" && base.length > 0, `the diff is taken against ${JSON.stringify(base)}...HEAD, and a base that is not a ref makes git fail or answer for an empty range, which scopes the run to nothing`);
-  const range = git(root, ["diff", "--name-only", "--no-renames", `${base}...HEAD`]);
-  if (range.status !== 0) {
-    fail(`cannot read the diff against ${base} (${range.stderr.trim() || `git diff exited ${range.status}`}) — fetch the base ref, or run with --all`);
-  }
-  const worktree = git(root, ["diff", "--name-only", "--no-renames", "HEAD"]);
-  const untracked = git(root, ["ls-files", "--others", "--exclude-standard"]);
-  requireRead("worktree", worktree);
-  requireRead("untracked", untracked);
-  const lines = [range.stdout, worktree.stdout, untracked.stdout]
-    .flatMap((out) => out.split("\n"))
-    .map((line) => line.trim())
-    .filter(Boolean);
-  return { range: `${base}...HEAD`, paths: [...new Set(lines)].sort() };
-}
 
 function classificationBuckets(classifications) {
   assert(Array.isArray(classifications), `the three buckets are filled by walking ${typeof classifications}, and anything that is not a list reports no exemptions and no unclaimed paths at all`);
@@ -60,7 +37,7 @@ function classificationBuckets(classifications) {
   const globalHits = [];
   const unknown = [];
   for (const hit of classifications) {
-    if (hit.kind === "unclassified") unknown.push(hit.path);
+    if (hit.kind === "unclassified") unknown.push(hit);
     if (hit.kind === "exempt") {
       const { because } = hit.exempt;
       exemptHits.push({ path: hit.path, because });
@@ -145,18 +122,22 @@ function consumerClosure(manifest, selected, paths) {
   }
 }
 
-export function select(manifest, paths) {
+export function select(manifest, paths, deleted = new Set()) {
   assert(Array.isArray(paths), `every path in the diff is classified before anything is selected, and ${typeof paths} classifies as nothing and scopes the run out`);
+  assert(deleted instanceof Set, `the set of paths the change deleted is passed in from git's own name-status, and a ${typeof deleted} reports no deletion, so a path the tree no longer holds would refuse the run as unowned`);
   assert(manifest.domains.every(({ name }) => typeof name === "string" && name.length > 0), `every row of ${MANIFEST} is selected by name when a global trigger moves the verification surface, and one without a name selects a blank row`);
   const selected = new Map();
-  const classifications = paths.map((path) => ({ path, ...classify(manifest, path) }));
+  const classifications = paths.map((path) => ({ path, deleted: deleted.has(path), ...classify(manifest, path) }));
   const { exemptHits, globalHits, unknown } = classificationBuckets(classifications);
-  if (unknown.length > 0) {
-    fail(`no domain owns ${unknown.join(", ")} — add a row to ${MANIFEST} (or an exempt entry with its reason) before scoping can be trusted`);
+  const standing = unknown.filter(({ deleted: gone }) => !gone);
+  if (standing.length > 0) {
+    fail(`no domain owns ${standing.map(({ path }) => path).join(", ")} — add a row to ${MANIFEST} (or an exempt entry with its reason) before scoping can be trusted`);
   }
-  if (globalHits.length > 0) {
-    for (const domain of manifest.domains) selected.set(domain.name, `the verification surface moved (${globalHits[0].path})`);
-    return { selected, exemptHits, globalHits };
+  const vanished = unknown.filter(({ deleted: gone }) => gone).map(({ path }) => ({ path, trigger: "deleted, and no row names its owner" }));
+  const surface = [...globalHits, ...vanished];
+  if (surface.length > 0) {
+    for (const domain of manifest.domains) selected.set(domain.name, `the verification surface moved (${surface[0].path})`);
+    return { selected, exemptHits, globalHits: surface };
   }
   domainHitsAdd(selected, classifications);
   consumerClosure(manifest, selected, paths);
@@ -168,11 +149,14 @@ export function pushGateAnswer(root, opts) {
   assert(typeof opts?.base === "string" && opts.base.length > 0, `the gate asks what moved against ${JSON.stringify(opts.base)}, and a base that is not a ref reads as no path at all and answers scoped for a diff it never took`);
   const manifest = readManifest(root);
   const touched = touchedPaths(root, opts.base);
-  const classifications = touched.paths.map((path) => ({ path, ...classify(manifest, path) }));
-  const unknown = classifications.filter((hit) => hit.kind === "unclassified").map((hit) => hit.path);
-  if (unknown.length > 0) {
-    fail(`no domain owns ${unknown.join(", ")} — the push gate runs the whole tree when the planner cannot answer`);
+  const classifications = touched.paths.map((path) => ({ path, deleted: touched.deleted.has(path), ...classify(manifest, path) }));
+  const unowned = classifications.filter((hit) => hit.kind === "unclassified");
+  const standing = unowned.filter(({ deleted: gone }) => !gone);
+  if (standing.length > 0) {
+    fail(`no domain owns ${standing.map(({ path }) => path).join(", ")} — the push gate runs the whole tree when the planner cannot answer`);
   }
+  const vanished = unowned.find(({ deleted: gone }) => gone);
+  if (vanished) return { answer: "all", because: `the tree no longer holds ${vanished.path} and no row names its owner` };
   const global = classifications.find((hit) => hit.kind === "global");
   if (global) return { answer: "all", because: `a global trigger moved (${global.trigger})` };
   const harness = touched.paths.find((path) => PUSH_HARNESS_TRIGGERS.some((t) => matches(t, path)));

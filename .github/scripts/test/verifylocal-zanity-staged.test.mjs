@@ -164,6 +164,7 @@ function zanityHookRepo(dir) {
     cpSync(join(ROOT, ".github", "scripts", name), join(dir, ".github", "scripts", name));
   }
   cpSync(join(ROOT, ".githooks", "pre-commit"), join(dir, "pre-commit"));
+  cpSync(join(ROOT, "scanners", "src"), join(dir, "scanners", "src"), { recursive: true });
   writeFileSync(join(dir, "comment-gate", "src", "nocomments.mjs"), "process.exit(0);\n");
   writeFileSync(join(stub, "gitleaks"), "#!/bin/sh\nexit 0\n");
   chmodSync(join(stub, "gitleaks"), 0o755);

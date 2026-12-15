@@ -1,10 +1,9 @@
 /**
- * #657: the file ceiling at the gate — `--rebaseline` writes the over-ceiling
- * set, drops an entry whose file reached the ceiling or is gone, and refuses
- * to raise the recorded total without the `--reset --grew-because` pair; the
- * whole tree stays clean under the gate's exact command; and the mirror's
- * filelength step passes a clean tree, fails a planted offender and never
- * skips.
+ * #657: the file ceiling at the gate — the ceiling is absolute and reads no
+ * record; a change that carries a file past it (or touches one already past it)
+ * has to land that file at or under the soft cap of 200; the whole tree stays
+ * clean under the gate's exact command; and the mirror's filelength step passes
+ * a clean tree, fails a planted offender and never skips.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -12,74 +11,89 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { REPO, censusLine, codeLines, runFiles, runMirror, tempMirror, tempTree, writeTree } from "./helpers.mjs";
+import { REPO, censusLine, codeLines, gitTree, jsonLines, runFiles, runMirror, tempMirror, tempTree, writeTree } from "./helpers.mjs";
 import { classSteps, rows } from "../../../.github/scripts/test/steplist.mjs";
 
-test("#657: --rebaseline on a tree with no baseline refuses until --reset --grew-because carries the pair", () => {
-  const fresh = mkdtempSync(join(tmpdir(), "ccnscan-filelength-"));
+test("#657: a change that touches a file past the ceiling has to land it at or under 200 — trimming to 295 is not a repair", () => {
+  const root = gitTree({ "big.mjs": codeLines(305) });
   try {
-    writeTree(fresh, { "big.mjs": codeLines(301), "medium.mjs": codeLines(100) });
-    const virgin = runFiles([fresh, "--rebaseline"]);
-    assert.equal(virgin.status, 2, "a missing baseline is not a baseline: writing 200 from nothing is the reset hole #657's landing fell through");
-    assert.match(virgin.stderr, /the baseline is missing|is missing, so there is no prior total/, "the refusal names the missing state");
-    const unargued = runFiles([fresh, "--rebaseline", "--reset"]);
-    assert.equal(unargued.status, 2, "--reset without a reason is refused");
-    assert.match(unargued.stderr, /--reset needs --grew-because/);
-    const wrote = runFiles([fresh, "--rebaseline", "--reset", "--grew-because", "the fixture has no baseline yet"]);
-    assert.equal(wrote.status, 0, `stderr: ${wrote.stderr}`);
-    assert.match(wrote.stdout, /reset: the total rises from \(no baseline\) to 301 — reason: the fixture has no baseline yet/, "the accepted raise states what it accepted");
-    assert.deepEqual(JSON.parse(readFileSync(join(fresh, ".filelength-baseline.json"), "utf8")), { total: 301, "big.mjs": 301 }, "the baseline records the over-ceiling set, not the whole judged set");
+    writeFileSync(join(root, "big.mjs"), codeLines(295));
+    const trimmed = runFiles([root, "--files", "--fail", "--base", "HEAD"]);
+    assert.equal(trimmed.status, 1, `stdout: ${trimmed.stdout}\nstderr: ${trimmed.stderr}`);
+    assert.match(trimmed.stdout, /big\.mjs lines=295 ceiling=300 reach=305 soft=200/, "the offender is named with the reach the change started from and the bound it had to come down to");
+    assert.equal(censusLine(trimmed.stdout), "files=1 over=0 crossed=1", "the census separates the absolute offenders from the ones the change carried over");
   } finally {
-    rmSync(fresh, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true });
   }
 });
 
-test("#657: --rebaseline drops an entry whose file reached the ceiling or is gone", () => {
-  const shrunk = tempTree({ "big.mjs": codeLines(100) }, { total: 301, "big.mjs": 301 });
+test("#657: the split that pays the debt down passes — the rule wants the file under 200, not merely under the ceiling", () => {
+  const root = gitTree({ "big.mjs": codeLines(305), "other.mjs": codeLines(10) });
   try {
-    const dropped = runFiles([shrunk, "--rebaseline"]);
-    assert.equal(dropped.status, 0, `stderr: ${dropped.stderr}`);
-    assert.deepEqual(JSON.parse(readFileSync(join(shrunk, ".filelength-baseline.json"), "utf8")), { total: 0 }, "a file at the ceiling drops its entry — the entry is deleted with the growth");
-    assert.match(dropped.stdout, /dropped \(at or under the ceiling now, or gone\): big\.mjs/);
+    writeTree(root, { "big-a.mjs": codeLines(150), "big-b.mjs": codeLines(150) });
+    writeFileSync(join(root, "big.mjs"), codeLines(60));
+    const split = runFiles([root, "--files", "--fail", "--base", "HEAD"]);
+    assert.equal(split.status, 0, `stdout: ${split.stdout}\nstderr: ${split.stderr}`);
+    assert.match(split.stdout, /files=4 over=0 crossed=0/, "the tree is clean once the over-cap file came down under the soft cap");
   } finally {
-    rmSync(shrunk, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true });
   }
 });
 
-test("#657: --rebaseline refuses to raise the total, and --reset --grew-because raises it with the reason on the record", () => {
-  const raise = tempTree({ "big.mjs": codeLines(301), "new.mjs": codeLines(310) }, { total: 1, "big.mjs": 301 });
+test("#657: the rule reads what a change adds, not what the file weighs when it lands", () => {
+  const base = codeLines(250).split("\n").slice(0, -1);
+  const root = gitTree({ "grow.mjs": `${base.join("\n")}\n` });
   try {
-    const refused = runFiles([raise, "--rebaseline"]);
-    assert.equal(refused.status, 2, `stdout: ${refused.stdout}\nstderr: ${refused.stderr}`);
-    assert.match(refused.stderr, /the total would rise from 1 to 611/, "the ratchet is shrink-only: a rebaseline can only lower the recorded total");
-    assert.deepEqual(JSON.parse(readFileSync(join(raise, ".filelength-baseline.json"), "utf8")), { total: 1, "big.mjs": 301 }, "the refused rebaseline wrote nothing");
-    const raised = runFiles([raise, "--rebaseline", "--reset", "--grew-because", "a new over-ceiling file"]);
-    assert.equal(raised.status, 0, `stderr: ${raised.stderr}`);
-    assert.match(raised.stdout, /reset: the total rises from 1 to 611 — reason: a new over-ceiling file/, "the deliberate raise prints the totals it accepts");
-    assert.match(raised.stdout, /new\.mjs: 0 → 310 \(\+310\)/, "and every entry it raises");
-    assert.deepEqual(JSON.parse(readFileSync(join(raise, ".filelength-baseline.json"), "utf8")), { total: 611, "big.mjs": 301, "new.mjs": 310 }, "the raise is recorded, reviewable in the baseline diff");
+    writeFileSync(join(root, "grow.mjs"), `${base.slice(15).join("\n")}\n${codeLines(60)}`);
+    const edited = runFiles([root, "--files", "--fail", "--base", "HEAD"]);
+    assert.equal(edited.status, 1, `stdout: ${edited.stdout}\nstderr: ${edited.stderr}`);
+    const m = edited.stdout.match(/grow\.mjs lines=(\d+) ceiling=300 reach=(\d+) soft=200/);
+    assert.ok(m, `the refusal names the reach: ${edited.stdout}`);
+    assert.equal(Number(m[1]), 295, "the file lands under the ceiling, which is exactly the hover the rule refuses");
+    assert.ok(Number(m[2]) > 300, `the reach is what the change carried the file to: ${edited.stdout}`);
+    writeFileSync(join(root, "grow.mjs"), codeLines(200));
+    assert.equal(runFiles([root, "--files", "--fail", "--base", "HEAD"]).status, 0, "at the soft cap the same tree is clean");
   } finally {
-    rmSync(raise, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true });
   }
 });
 
-test("#657: a rename at the same length is a net-zero rebaseline — the recorded total is untouched", () => {
-  const rename = tempTree({ "new.mjs": codeLines(301) }, { total: 301, "old.mjs": 301 });
+test("#657: the rule reads the change, so a tree with no base ref falls back to the absolute ceiling alone", () => {
+  const root = tempTree({ "hover.mjs": codeLines(295), "big.mjs": codeLines(301) });
   try {
-    const moved = runFiles([rename, "--rebaseline"]);
-    assert.equal(moved.status, 0, `stderr: ${moved.stderr}`);
-    assert.deepEqual(JSON.parse(readFileSync(join(rename, ".filelength-baseline.json"), "utf8")), { total: 301, "new.mjs": 301 }, "a rename at the same length is a net-zero rebaseline — allowed, the recorded total is untouched");
+    const r = runFiles([root, "--files", "--fail"]);
+    assert.equal(r.status, 1, `stdout: ${r.stdout}\nstderr: ${r.stderr}`);
+    assert.match(r.stdout, /cap-cross: skipped \(no base ref\)/, "the skip is printed, never silent: without a base the rule cannot read a change");
+    assert.match(r.stdout, /big\.mjs lines=301 ceiling=300/, "the ceiling still refuses on its own");
+    assert.ok(!r.stdout.includes("hover.mjs"), "a file under the ceiling and outside any change is not judged by a rule that reads the change");
   } finally {
-    rmSync(rename, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true });
   }
 });
 
-test("#657: the whole tree is clean under the gate's exact command, and over == baselined holds on a rebaselined tree", () => {
-  const r = runFiles([".", "--files", "--baseline", ".filelength-baseline.json", "--fail"]);
+test("#657: JSON data is held to 400 absolutely and sits outside the rule — it has no soft cap to come down to", () => {
+  const root = gitTree({ "map.json": jsonLines(390) });
+  try {
+    writeFileSync(join(root, "map.json"), jsonLines(405));
+    const grown = runFiles([root, "--files", "--fail", "--base", "HEAD"]);
+    assert.equal(grown.status, 1, `stdout: ${grown.stdout}\nstderr: ${grown.stderr}`);
+    assert.match(grown.stdout, /map\.json lines=405 ceiling=400/);
+    writeFileSync(join(root, "map.json"), jsonLines(398));
+    const trimmed = runFiles([root, "--files", "--fail", "--base", "HEAD"]);
+    assert.equal(trimmed.status, 0, `stdout: ${trimmed.stdout}\nstderr: ${trimmed.stderr}`);
+    assert.match(trimmed.stdout, /files=1 over=0 crossed=0/, "a data file the change pushed past 400 and brought back under it is not smacked to 200");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("#657: the whole tree is clean under the gate's exact command", () => {
+  const r = runFiles([".", "--files", "--fail"]);
   assert.equal(r.status, 0, `stdout: ${r.stdout}\nstderr: ${r.stderr}`);
-  const m = censusLine(r.stdout).match(/^files=(\d+) over=(\d+) baselined=(\d+)$/);
+  const m = censusLine(r.stdout).match(/^files=(\d+) over=(\d+) crossed=(\d+)$/);
   assert.ok(m, `the census line: ${censusLine(r.stdout)}`);
-  assert.equal(Number(m[2]), Number(m[3]), `every over-ceiling file has an entry and every entry names an over-ceiling file (census: ${censusLine(r.stdout)}) — if this fails, the tree moved without a --rebaseline`);
+  assert.equal(Number(m[2]), 0, `no file is over its ceiling (census: ${censusLine(r.stdout)})`);
+  assert.equal(Number(m[3]), 0, `no file in this change crossed a ceiling and stayed above the soft cap (census: ${censusLine(r.stdout)})`);
   assert.ok(Number(m[1]) > 200, "the judged set covers the tree, not a slice");
 });
 
@@ -89,7 +103,7 @@ test("#657: the mirror's filelength step passes a clean tree and prints the cens
     const green = runMirror(dir, ["--only", "filelength"]);
     assert.equal(green.status, 0, `stdout: ${green.stdout}\nstderr: ${green.stderr}`);
     assert.match(green.stdout, /PASS filelength/);
-    assert.match(green.stdout, /files=29 over=0 baselined=0/, "the copied gate script now fits its own ceiling, so the mirror's clean tree carries no entries and the census says so; the tree is still green");
+    assert.match(green.stdout, /files=\d+ over=0 crossed=0/, "the mirror's clean tree carries no offender and the census says so");
     writeFileSync(join(dir, "canary.mjs"), codeLines(301));
     const red = runMirror(dir, ["--only", "filelength", "--strict"]);
     assert.equal(red.status, 1, `stdout: ${red.stdout}\nstderr: ${red.stderr}`);
@@ -132,10 +146,11 @@ test("#657: the registry carries the file ceiling as a push step, and the step a
   assert.equal(row.klass, "push", "the push gate runs the ceiling");
   assert.equal(row.func, "step_filelength", "the row routes to the step that judges files");
   assert.match(row.hint, /install python3/, "the row's hint names the missing interpreter");
-  assert.match(step, /python3 scanners\/src\/ccnscan\.py \. --files --baseline \.filelength-baseline\.json --fail/, "the step judges files against the committed ratchet and refuses with --fail");
+  assert.match(step, /python3 scanners\/src\/ccnscan\.py \. --files --fail/, "the step judges every file against the absolute ceiling with no record to hide behind");
+  assert.ok(!step.includes("--baseline"), "the step reads no baseline: the ceiling is absolute");
   assert.ok(classSteps("push").includes("filelength"), "the push gate runs the ceiling for every committer");
-  const hook = readFileSync(resolve(REPO, ".githooks", "pre-push"), "utf8");
-  assert.match(hook, /the seven blocking gates above already ran/, "the hook's fallback prose counts the gate it ran");
+  const hook = readFileSync(resolve(REPO, ".githooks", "pre-commit"), "utf8");
+  assert.ok(!hook.includes(".filelength-baseline.json"), "the commit hook runs the ceiling on every commit, with no baseline file to gate the check on");
   const pkg = JSON.parse(readFileSync(resolve(REPO, "package.json"), "utf8"));
   assert.match(pkg.scripts.gate, /--only filelength/, "npm run gate is the push gate's command");
   const gates = readFileSync(resolve(REPO, "docs", "architecture", "gates.md"), "utf8");

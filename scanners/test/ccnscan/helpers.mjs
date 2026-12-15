@@ -1,13 +1,13 @@
 /**
  * Shared fixtures for the ccnscan suites (#622, #657, #658): one invocation
- * helper per pass, the temp-tree builders each ratchet's tests seed, and the
- * mirror builder that copies the gate's own files into a throwaway repo. The
- * suites stay tables of tests; everything that spawns python3 or shapes a
- * temp tree lives here.
+ * helper per pass, the temp-tree builders the ceilings and the function
+ * ratchet's tests seed, and the mirror builder that copies the gate's own
+ * files into a throwaway repo. The suites stay tables of tests; everything that
+ * spawns python3 or shapes a temp tree lives here.
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import { cpTree } from "../../../harness/lib/cptree.mjs";
@@ -69,10 +69,18 @@ export const fnTree = (files, total) => {
   return root;
 };
 
-export const tempTree = (files, baseline = { total: 0 }) => {
+export const tempTree = (files) => {
   const root = mkdtempSync(join(tmpdir(), "ccnscan-filelength-"));
   writeTree(root, files);
-  writeFileSync(join(root, ".filelength-baseline.json"), JSON.stringify(baseline) + "\n");
+  return root;
+};
+
+export const gitTree = (files) => {
+  const root = mkdtempSync(join(tmpdir(), "ccnscan-capcross-"));
+  writeTree(root, files);
+  for (const args of [["init", "-q"], ["add", "-A"], ["-c", "user.email=g@t", "-c", "user.name=g", "commit", "-qm", "base"]])
+    spawnSync("git", args, { cwd: root, encoding: "utf8" });
+  assert.ok(existsSync(join(root, ".git")), `gitTree built ${root} and git init left no .git, and a tree with no history has no base for the cap-crossing rule to measure an addition against`);
   return root;
 };
 
@@ -95,8 +103,6 @@ export function tempMirror(files, opts = {}) {
   for (const name of readdirSync(join(REPO, ".github", "scripts", "verifylocallib")))
     writeFileSync(join(dir, ".github", "scripts", "verifylocallib", name), readFileSync(join(REPO, ".github", "scripts", "verifylocallib", name), "utf8"));
   if (opts.scanner !== false) copyScanner(dir);
-  const seeded = spawnSync("python3", [SCANNER, dir, "--rebaseline", "--reset", "--grew-because", "the temp mirror's first baseline"], { encoding: "utf8" });
-  assert.equal(seeded.status, 0, `the temp mirror's ratchet baseline: ${seeded.stderr}`);
   spawnSync("git", ["init", "-q"], { cwd: dir });
   spawnSync("git", ["add", "-A"], { cwd: dir });
   spawnSync("git", ["-c", "user.email=g@t", "-c", "user.name=g", "commit", "-qm", "mirror"], { cwd: dir });

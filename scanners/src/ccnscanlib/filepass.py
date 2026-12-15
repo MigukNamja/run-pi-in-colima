@@ -1,149 +1,104 @@
-"""The file-length pass: judge, report, rebaseline, refuse.
+"""The file-length pass: judge, report, refuse.
 
-A file over its kind's ceiling with no baseline entry is refused absolutely; a
-file recorded in `.filelength-baseline.json` is refused only for growing past
-its recorded length (the shrink-only ratchet: entries
-are written by `--rebaseline`, a rebaseline refuses to raise the recorded
-total without the explicit `--reset --grew-because "<why>"` pair, which prints
-every entry it raises, and an entry is dropped when its file reaches the
-ceiling or is deleted). `--fail` exits 1 naming an offender
-`path lines=N ceiling=300` (or `ceiling=400`, or `recorded=N`); exit 2 is
-reserved for a missing, unparsable or stale baseline and an unreadable file.
+Two rules and no state. The ceiling is absolute: a file over its kind's ceiling
+is refused whatever it used to be and whatever any record says — there is no
+`.filelength-baseline.json`, no recorded length and no exemption, so a file meets
+its ceiling from the day it exists. The cap-crossing rule (capcross.py) refuses
+a change whose additions carried a code file past that ceiling while the file
+still sits above the soft cap, which is what stops a file from settling one line
+under the number.
+
+`--fail` exits 1 naming every offender worst first as `path lines=N ceiling=300`
+(or `ceiling=400`, and `reach=M soft=200` when the change crossed the cap); exit
+2 is reserved for a file the scanner cannot read.
 """
 
 import json
-from pathlib import Path
 
-from ccnscanlib.baseline import BASELINE_NAME, accept_raise, dropped_entries, load_baseline, write_baseline
-from ccnscanlib.common import die
+from ccnscanlib.capcross import cap_crossing
 from ccnscanlib.filescan import DATA_LINES_CEILING, FILE_LINES_CEILING, file_ceilings, file_records
+from ccnscanlib.softscan import SOFT_FILE_LINES
 
 
-def file_baseline(baseline_path, records):
-    assert len({record["path"] for record in records}) == len(records), f"the file-length census for {baseline_path} holds {len(records)} records under {len({record['path'] for record in records})} paths; the ratchet is keyed by path, so two files sharing one would be judged by each other's recorded length"
-    previous = load_baseline(baseline_path)
-    if previous is None:
-        die(f"{baseline_path}: the baseline is missing — the shrink-only ratchet has no state to judge against; --rebaseline writes it")
-    present = {record["path"] for record in records}
-    stale = sorted(path for path in previous["entries"] if path not in present)
-    if stale:
-        die(f"{baseline_path}: a stale entry for {stale[0]} — the path is no longer in the judged set, and a stale entry is refused, never ignored (--rebaseline drops it)")
-    for record in records:
-        record["recorded"] = previous["entries"].get(record["path"])
-    assert all(record["recorded"] is None or record["recorded"] > 0 for record in records), f"{baseline_path} records a length of {next(record['recorded'] for record in records if record['recorded'] is not None and record['recorded'] <= 0)} for a file this scan judged; a recorded length at or below zero refuses that file however small it is"
-    return previous
+def file_verdict(records, crossed, base):
+    over = [record for record in records if record["lines"] > record["ceiling"]]
+    assert all(record["lines"] > record["ceiling"] for record in over), f"the verdict lists {len(over) - len([record for record in over if record['lines'] > record['ceiling']])} files over their ceiling that are not, so the gate would refuse a file the tree passes"
+    paths = {record["path"] for record in over} | {record["path"] for record in crossed}
+    assert paths <= {record["path"] for record in records}, f"the verdict names {sorted(paths - {record['path'] for record in records})}, which the census never judged; a refusal must name a file this pass read"
+    return {"over": over, "crossed": crossed, "base": base, "paths": paths}
 
 
-def file_violations(records):
-    assert all({"path", "lines", "ceiling", "recorded"} <= set(record) for record in records), f"the ratchet judged {len(records)} records that do not carry a path, a length, a ceiling and their recorded length; a record missing one is judged against None and read as an offender"
-    out = []
-    for record in records:
-        if record["recorded"] is not None:
-            if record["lines"] > record["recorded"]:
-                out.append(record)
-        elif record["lines"] > record["ceiling"]:
-            out.append(record)
-    assert all(record["lines"] > (record["recorded"] if record["recorded"] is not None else record["ceiling"]) for record in out), f"the file-length ratchet lists {len(out)} offenders, one of which is not over the threshold it was judged against; a file the pass refuses cannot be checked against the tree by whoever reads the report"
+def offender_line(record, reach):
+    assert {"path", "lines", "ceiling"} <= set(record), f"the offender line was built from {sorted(record)}, which is not the shape the census returns; the refusal names a path and a count out of it"
+    path = record["path"]
+    bound = f"{path} lines={record['lines']} ceiling={record['ceiling']}"
+    out = f"{bound} reach={reach} soft={SOFT_FILE_LINES}" if reach else bound
+    assert out.startswith(bound), f"the refusal for {path} prints {out!r}, which does not open with its path, its length and its ceiling; that prefix is what tells a human which file to split"
     return out
 
 
-def file_line(record):
-    assert {"path", "lines", "recorded", "ceiling"} <= set(record), f"the offender line was built from {sorted(record)}, which is not the record file_violations returns; the launcher's refusal names a path and a count out of it"
-    if record["recorded"] is not None:
-        out = f"{record['path']} lines={record['lines']} recorded={record['recorded']}"
-    else:
-        out = f"{record['path']} lines={record['lines']} ceiling={record['ceiling']}"
-    assert out.startswith(f"{record['path']} lines={record['lines']}"), f"the refusal for {record['path']} prints {out!r}, which does not open with its path and length; the ratchet's message is what tells a human which file grew"
-    return out
+def report_lines(records, verdict, args):
+    by_path = {path: row for path, row in ((record["path"], record) for record in records)}
+    reached = {}
+    for entry in verdict["crossed"]:
+        reached[entry["path"]] = entry.get("reach")
+    assert len(reached) == len(verdict["crossed"]), f"the report holds {len(reached)} reached paths under {len(verdict['crossed'])} cap crossings; two crossings sharing a path would print one file as two offenders"
+    assert set(verdict["paths"]) <= set(by_path), f"the report would print {sorted(set(verdict['paths']) - set(by_path))}, which the census never judged"
+    names = sorted(verdict["paths"] if not args.all else by_path, key=lambda path: (-by_path[path]["lines"], path))
+    assert all(path in by_path for path in names), f"the report orders {len(names)} rows by a length it could not read; a row with no length sorts against None and prints in an order no human can reproduce"
+    lines = [offender_line(by_path[path], reached.get(path)) for path in names]
+    assert len(lines) == len(names), f"the report printed {len(lines)} offender lines for {len(names)} files; a file named twice reads as two findings and is fixed twice"
+    return lines
 
 
-def file_report_json(records, over, baselined, args):
-    assert len(over) <= len(records), f"the JSON report would say {len(records)} files were judged and {len(over)} of them are over the ceiling; over is drawn from the same census, so a larger count means the two lists came from different scans"
+def file_report_json(records, verdict, args):
+    assert len(verdict["over"]) <= len(records), f"the JSON report would say {len(records)} files were judged and {len(verdict['over'])} of them are over their ceiling; both lists come from one census, so a larger count means they came from different scans"
     payload = json.dumps(
         {
             "root": args.root,
-            "thresholds": {"file": args.max_file_lines or FILE_LINES_CEILING, "data": args.max_data_lines or DATA_LINES_CEILING},
-            "counts": {"files": len(records), "over": len(over), "baselined": baselined},
+            "base": verdict["base"],
+            "thresholds": {"file": args.max_file_lines or FILE_LINES_CEILING, "data": args.max_data_lines or DATA_LINES_CEILING, "soft": SOFT_FILE_LINES},
+            "counts": {"files": len(records), "over": len(verdict["over"]), "crossed": len(verdict["crossed"])},
             "files": records,
         },
         indent=2,
     )
-    assert json.loads(payload)["counts"]["files"] == len(records), f"the file-length JSON for {args.root} serialised {json.loads(payload)['counts']['files']} files while the pass judged {len(records)}; a machine reading this report judges against a census the tree does not hold"
+    assert json.loads(payload)["counts"]["files"] == len(records), f"the file-length JSON for {args.root} serialised {json.loads(payload)['counts']['files']} files while the pass judged {len(records)}; a machine reading this report judges a census the tree does not hold"
     print(payload)
 
 
-def shown_records(records, over, violations, args):
-    if args.all:
-        shown = list(records)
-    else:
-        flagged = {record["path"]: record for record in over}
-        for record in violations:
-            flagged.setdefault(record["path"], record)
-        shown = [flagged[path] for path in sorted(flagged, key=lambda path: (-flagged[path]["lines"], path))]
-    assert len(shown) <= len(records), f"the report prints {len(shown)} files while the census judged {len(records)}; a row for a file the pass never read cannot be checked against the tree"
-    assert len({record["path"] for record in shown}) == len(shown), f"the report prints {len(shown)} rows naming {len({record['path'] for record in shown})} files; a file listed twice reads as two offenders and is fixed twice"
-    return shown
-
-
-def over_ceiling(records):
-    assert isinstance(records, (list, tuple)), f"the census of {records!r} was asked which of its files are over the ceiling, and a {type(records).__name__} holds no records to judge"
-    over = [record for record in records if record["lines"] > record["ceiling"]]
-    assert all(record["lines"] > record["ceiling"] for record in over), f"the census reported {len(over) - len([record for record in over if record['lines'] > record['ceiling']])} file(s) over the ceiling that are not, so the report prints a file the gate allows"
-    return over
-
-
-def file_report(records, violations, baselined, args):
-    over = over_ceiling(records)
-    assert len(violations) <= len(records), f"the report would print {len(violations)} violations out of the {len(records)} files it judged; every violation is one of those records, so a larger count means the lists came from different scans"
-    assert baselined <= len(records), f"the report would say {baselined} of its {len(records)} judged files are baselined; more recorded entries than judged files means the baseline holds paths this scan never read"
+def file_report(records, verdict, args):
+    assert len(verdict["paths"]) <= len(records), f"the report would refuse {len(verdict['paths'])} of the {len(records)} files it judged; every offender is one of those records"
+    assert len(verdict["crossed"]) <= len(records), f"the report would print {len(verdict['crossed'])} cap crossings out of the {len(records)} files it judged; a crossing is a file this pass read, so a larger count names trees it never walked"
     if args.json:
-        file_report_json(records, over, baselined, args)
+        file_report_json(records, verdict, args)
         return
-    print(f"ccnscan — file length: code > {args.max_file_lines or FILE_LINES_CEILING}, data > {args.max_data_lines or DATA_LINES_CEILING}; {len(records)} files judged (--all prints every file)")
-    shown = shown_records(records, over, violations, args)
-    for record in shown:
-        print(file_line(record))
-    if not shown:
+    ceilings = f"code > {args.max_file_lines or FILE_LINES_CEILING}, data > {args.max_data_lines or DATA_LINES_CEILING}"
+    print(f"ccnscan — file length: {ceilings}; a change that crosses a ceiling lands the file at or under {SOFT_FILE_LINES} (--all prints every file)")
+    if verdict["base"] is None:
+        print("cap-cross: skipped (no base ref)")
+    lines = report_lines(records, verdict, args)
+    for line in lines:
+        print(line)
+    if not args.all and not verdict["paths"]:
         print("(nothing over the ceiling)")
-    print(f"files={len(records)} over={len(over)} baselined={baselined}")
-
-
-def file_rebaseline(baseline_path, records, args):
-    previous = load_baseline(baseline_path)
-    sized = sorted((record["path"], record["lines"]) for record in records if record["lines"] > record["ceiling"])
-    total = sum(lines for _, lines in sized)
-    entries = dict(sized)
-    scanned = {record["path"] for record in records}
-    assert scanned >= set(entries), f"the ratchet rewritten at {baseline_path} records {len(set(entries) - scanned)} paths this scan never judged; the next run reads each of them as stale and refuses"
-    if previous is None or total > previous["total"]:
-        accept_raise(baseline_path, (previous, entries, total), args)
-    write_baseline(baseline_path, total, entries)
-    assert total == sum(entries.values()), f"the ratchet written at {baseline_path} totals {total} lines over {len(entries)} entries whose lengths add to {sum(entries.values())}; the shrink-only ratchet judges every later growth against that total"
-    dropped = dropped_entries(previous, entries)
-    print(f"baseline written: {baseline_path} ({len(entries)} entries, total={total})")
-    if dropped:
-        print(f"dropped (at or under the ceiling now, or gone): {', '.join(dropped)}")
-    print(f"files={len(records)} over={len(sized)} baselined={len(entries)}")
-    return 0
+    print(f"files={len(records)} over={len(verdict['over'])} crossed={len(verdict['crossed'])}")
 
 
 def file_pass(root, args):
     assert root.is_dir(), f"the file-length pass was handed {root} as the tree to judge; the walk of an absent root returns no files, which reads as a clean pass over a tree that is not there"
     file_ceiling, data_ceiling = file_ceilings(args)
-    baseline_path = Path(args.baseline) if args.baseline else root / BASELINE_NAME
     records = file_records(root, file_ceiling, data_ceiling)
     assert len({record["path"] for record in records}) == len(records), f"the file-length pass over {root} judged {len(records)} files under {len({record['path'] for record in records})} paths; a path judged twice is refused twice on two different lengths"
-    if args.rebaseline:
-        return file_rebaseline(baseline_path, records, args)
-    previous = file_baseline(baseline_path, records)
-    violations = file_violations(records)
-    file_report(records, violations, len(previous["entries"]), args)
-    if args.fail and violations:
+    crossed, base = cap_crossing(root, records, args)
+    verdict = file_verdict(records, crossed, base)
+    file_report(records, verdict, args)
+    if args.fail and verdict["paths"]:
         return 1
     return 0
 
 
 def file_args_given(args):
-    assert args.baseline is None or isinstance(args.baseline, str), f"file_args_given reads --baseline as {args.baseline!r}; argparse hands this predicate a path or None, and a truthy non-path would be refused as a file-judging flag by a run that passed none"
     assert args.max_file_lines is None or isinstance(args.max_file_lines, int), f"file_args_given reads --max-file-lines as {args.max_file_lines!r}, not an integer ceiling or None; a non-integer would decide the flag was given and then judge every file against text"
-    return args.baseline is not None or args.max_file_lines is not None or args.max_data_lines is not None
+    assert args.max_data_lines is None or isinstance(args.max_data_lines, int), f"file_args_given reads --max-data-lines as {args.max_data_lines!r}, not an integer ceiling or None; a non-integer would decide the flag was given and then judge every file against text"
+    return args.max_file_lines is not None or args.max_data_lines is not None

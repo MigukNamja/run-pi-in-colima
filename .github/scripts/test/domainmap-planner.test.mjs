@@ -80,6 +80,25 @@ test("an unowned path refuses the plan instead of scoping to nothing", () => {
   rmSync(unowned.dir, { recursive: true, force: true });
 });
 
+test("#2103 a deletion no row names selects every domain, while a deletion under an owned prefix names that row", () => {
+  const vanished = tempRepo();
+  vanished.commit("ratchet-left-behind.json");
+  vanished.remove("ratchet-left-behind.json");
+  const gonePlan = runPlanner(vanished.dir);
+  assert.equal(gonePlan.status, 0, gonePlan.stderr);
+  assert.deepEqual(names(gonePlan.json), fixtureMap().domains.map((d) => d.name).sort(), "a deleted path the manifest never named has no owner left to name it, and a row cannot be declared for a file the tree no longer tracks");
+  assert.equal(fallback(vanished.dir).stdout, "all\n", "the push gate answers all on the same deletion the plan scopes to every domain");
+  rmSync(vanished.dir, { recursive: true, force: true });
+
+  const owned = tempRepo();
+  owned.commit("herdr/test/removed.test.mjs");
+  owned.remove("herdr/test/removed.test.mjs");
+  const ownedPlan = runPlanner(owned.dir);
+  assert.equal(ownedPlan.status, 0, ownedPlan.stderr);
+  assert.deepEqual(names(ownedPlan.json), ["herdr"], "a deletion under a prefix a row owns still names that row — the map loses nothing because the file is gone");
+  rmSync(owned.dir, { recursive: true, force: true });
+});
+
 test("a malformed map refuses the plan and the fallback alike", () => {
   const malformed = tempRepo({ manifestText: "{ not json" });
   const malformedPlan = runPlanner(malformed.dir);
@@ -135,19 +154,15 @@ test("#644 the fallback's harness list is the suite runner's own machinery, cove
   }
 });
 
-test("the file-length baseline scopes to the scanners domain, and escalates only beside another global trigger", () => {
-  const baseline = tempRepo();
-  baseline.commit(".filelength-baseline.json");
-  const scoped = runPlanner(baseline.dir);
+test("the function ratchet is a plain global trigger, and the file-length ratchet is gone from the manifest", () => {
+  const ratchet = tempRepo();
+  ratchet.commit(".functionlength-baseline.json");
+  const scoped = runPlanner(ratchet.dir);
   assert.equal(scoped.status, 0, scoped.stderr);
-  assert.deepEqual(names(scoped.json), ["scanners"]);
-  assert.equal(fallback(baseline.dir).stdout, "scoped\n");
-  rmSync(baseline.dir, { recursive: true, force: true });
+  assert.deepEqual(names(scoped.json), fixtureMap().domains.map((d) => d.name).sort(), "the function ratchet decides what the whole tree's function census refuses, so a change to it re-runs every domain rather than one");
+  assert.equal(fallback(ratchet.dir).stdout, "all\n");
+  rmSync(ratchet.dir, { recursive: true, force: true });
 
-  const both = tempRepo();
-  both.commit(".filelength-baseline.json");
-  both.commit("domains.json", JSON.stringify(fixtureMap(), null, 2) + "\n");
-  const range = spawnSync(process.execPath, [RUNNER, "plan", "--root", both.dir, "--base", both.base, "--fallback-all"], { cwd: both.dir, encoding: "utf8" });
-  assert.equal(range.stdout, "all\n");
-  rmSync(both.dir, { recursive: true, force: true });
+  assert.ok(!manifest().globalTriggers.includes(".filelength-baseline.json"), "the file-length ceiling is absolute and writes no baseline, so its path is no longer a trigger that re-runs every domain");
+  assert.ok(!existsSync(join(ROOT, ".filelength-baseline.json")), "the tree carries no file-length baseline for the absolute ceiling to be read past");
 });

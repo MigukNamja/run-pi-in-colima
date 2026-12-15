@@ -56,7 +56,7 @@ test("#2036: the padding step reaches a verdict on a fixture that carries the ga
   });
 });
 
-test("#2100: the twins step is a push step whose executor names the five shipped-bytes guards, and each of them is in the tree", () => {
+test("#2100: the twins step is a push step whose executor names the shipped-bytes guards, and each of them is in the tree", () => {
   const registry = readFileSync(join(ROOT, ".github", "scripts", "verifylocallib", "steps.tsv"), "utf8")
     .split("\n")
     .filter(Boolean)
@@ -79,10 +79,14 @@ test("#2100: the twins step is a push step whose executor names the five shipped
       "guards/depsmanifest.test.mjs",
       "guards/servicefolder-twins.test.mjs",
       "guards/shipmanifest.test.mjs",
-      "guards/shippedmanifest.test.mjs",
+      "guards/shippedmanifest/shippedmanifest-manifest.test.mjs",
+      "guards/shippedmanifest/shippedmanifest-ship.test.mjs",
+      "guards/shippedmanifest/shippedmanifest.test.mjs",
+      "guards/templategolden-images.test.mjs",
+      "guards/templategolden-piwork.test.mjs",
       "guards/templategolden.test.mjs",
     ],
-    `the twins step runs ${suites.join(" ") || "nothing"}, not the five shipped-bytes guards — a suite dropped or swapped here stops judging a copy the container executes`,
+    `the twins step runs ${suites.join(" ") || "nothing"}, not the shipped-bytes guards — a suite dropped or swapped here stops judging a copy the container executes, and a split suite named only by its old path stops running every half but one`,
   );
   for (const suite of suites) {
     assert.ok(existsSync(join(ROOT, suite)), `${suite} is named by the twins step and is not in the tree`);
@@ -91,7 +95,7 @@ test("#2100: the twins step is a push step whose executor names the five shipped
   const gatesRow = /\| `twins` \|([^\n]*)/.exec(readFileSync(join(ROOT, "docs", "architecture", "gates.md"), "utf8"))?.[1] ?? "";
   assert.ok(
     suites.every((suite) => gatesRow.includes(suite)),
-    `the gates.md twins row does not name all five guards, so the row and the executor can drift apart (its row: ${gatesRow.trim()})`,
+    `the gates.md twins row does not name all the guards the executor runs, so the row and the executor can drift apart (its row: ${gatesRow.trim()})`,
   );
 });
 

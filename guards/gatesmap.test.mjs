@@ -1,69 +1,32 @@
 /**
- * Seam: docs/architecture/gates.md — the enforcement model's inventory, pinned
- * to the live wiring in both directions. A hook, verify-local step,
- * npm gate script or landing gate that joins the repo without a row here fails
- * this suite, and so does a row whose wiring, implementation path or owning
- * suite no longer exists. The derivations read the wiring files themselves
- * (verify-local's --list, the .githooks directory,
- * package.json) and afk-run/src/afksync.mjs's LANDING_GATES registry — the same
- * table endOfRunSync dispatches the landing gates from — so the doc cannot
- * ratify its own drift. The floor column speaks the four-token vocabulary
- * (hook, human act, launcher,
- * none) and the pin derives the hooks' actual invocations from the .githooks
- * files and the landing rows from the registry, so a floor cell whose claim no
- * wiring file backs fails too.
+ * Seam: docs/architecture/gates.md — the enforcement inventory, pinned to the
+ * live wiring in both directions. A hook, verify-local step, npm gate script or
+ * landing gate that joins the repo without a row here fails this suite, and so
+ * does a row whose wiring, implementation path or owning suite no longer
+ * exists. The derivations read the wiring files themselves (verify-local's
+ * --list, the .githooks directory, package.json) and afk-run/src/afksync.mjs's
+ * LANDING_GATES registry — the same table endOfRunSync dispatches the landing
+ * gates from — so the doc cannot ratify its own drift. The floor column speaks
+ * the four-token vocabulary (hook, human act, launcher, none) and the pin
+ * derives the hooks' actual invocations from the .githooks files and the
+ * landing rows from the registry, so a floor cell whose claim no wiring file
+ * backs fails too. gatesmap-paths.test.mjs pins the doc's paths and suites.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
-import { spawnSync } from "node:child_process";
-import { join, resolve } from "node:path";
-import { LANDING_GATES, mergeBlockedLabel } from "../afk-run/src/afksync.mjs";
-import { classSteps } from "../.github/scripts/test/steplist.mjs";
-
-const ROOT = resolve(import.meta.dirname, "..");
-const DOC = join(ROOT, "docs", "architecture", "gates.md");
-const VERIFY = join(ROOT, ".github", "scripts", "verify-local.sh");
-const HOOKS = join(ROOT, ".githooks");
-const PKG = join(ROOT, "package.json");
-
-const doc = () => readFileSync(DOC, "utf8");
-const pkg = () => JSON.parse(readFileSync(PKG, "utf8"));
-
-function trackedCounts(paths) {
-  const unique = [...new Set(paths)];
-  const r = spawnSync("git", ["ls-files", "--", ...unique], { cwd: ROOT, encoding: "utf8" });
-  assert.equal(r.status, 0, `git ls-files ${unique.join(" ")}: ${r.stderr}`);
-  const lines = r.stdout.split("\n").filter(Boolean);
-  const map = new Map(unique.map((p) => [p, 0]));
-  for (const line of lines) {
-    for (const p of unique) {
-      if (line === p || line.startsWith(`${p}/`)) map.set(p, map.get(p) + 1);
-    }
-  }
-  return map;
-}
-
-function steps() {
-  const r = spawnSync("bash", [VERIFY, "--list"], { cwd: ROOT, encoding: "utf8" });
-  assert.equal(r.status, 0, `verify-local.sh --list failed: ${r.stderr}`);
-  return r.stdout.split("\n").filter(Boolean);
-}
-
-const backticked = (text, pattern) => [...text.matchAll(new RegExp("`(" + pattern + ")`", "g"))].map((m) => m[1]);
-
-function gateRows() {
-  const text = doc();
-  const start = text.indexOf("## The gates");
-  const end = text.indexOf("## The evals");
-  assert.ok(start > 0 && end > start, "docs/architecture/gates.md must carry a '## The gates' section before '## The evals'");
-  return text
-    .slice(start, end)
-    .split("\n")
-    .filter((line) => line.startsWith("| `") && line.includes("|"))
-    .map((line) => line.split("|").slice(1, -1).map((cell) => cell.trim()))
-    .filter((cells) => cells.length >= 6);
-}
+import { LANDING_GATES } from "../afk-run/src/afksync.mjs";
+import {
+  FLOOR_VOCAB,
+  assertLauncherRow,
+  docText,
+  executorFlagTokens,
+  floorTokens,
+  gateRows,
+  gateStepListFromHooks,
+  hookBackedSteps,
+  hookFileTexts,
+  steps,
+} from "./gatesmapkit.mjs";
 
 test("every verify-local step has exactly one gate row, and every row naming verify-local is a real step", () => {
   const live = steps();
@@ -88,47 +51,6 @@ test("every verify-local step has exactly one gate row, and every row naming ver
   }
   assert.equal(new Set(rowSteps).size, rowSteps.length, "each verify-local step owns one row (a duplicated step row drifts)");
 });
-
-const FLOOR_VOCAB = ["hook", "human act", "launcher", "none"];
-
-function floorTokens(cells) {
-  const cell = cells[4];
-  const head = cell.includes(" — ") ? cell.slice(0, cell.indexOf(" — ")) : cell;
-  return head.replaceAll("*", "").split("+").map((t) => t.trim()).filter(Boolean);
-}
-
-function assertLauncherRow(cells, ids, live) {
-  const name = cells[0].replaceAll("`", "");
-  assert.ok(
-    ids.includes(name),
-    `docs/architecture/gates.md's "${name}" row claims the launcher floor but LANDING_GATES registers only [${ids.join(", ")}] — a row advertising a landing gate the dispatch never runs`,
-  );
-  assert.ok(
-    cells[3].includes("afk-run/src/afksync.mjs"),
-    `the "${name}" row's wiring cell must name afk-run/src/afksync.mjs — the registry is the wiring the dispatch reads`,
-  );
-  for (const m of cells.join("|").matchAll(/--only ([a-z]+)/g))
-    assert.ok(live.includes(m[1]), `the "${name}" row routes through verify-local step "${m[1]}", which .github/scripts/verify-local.sh does not run`);
-  const gate = LANDING_GATES.find((g) => g.id === name);
-  assert.ok(gate, `the "${name}" row claims the launcher floor but no registry entry matches its id`);
-  const routed = mergeBlockedLabel(gate.refusalKind);
-  if (routed === "ready-for-agent") {
-    assert.ok(
-      cells[5].includes("ready-for-agent"),
-      `the "${name}" landing gate's refusal must label the merge-blocked bug ready-for-agent — a landing refusal is the next session's repair`,
-    );
-  } else {
-    assert.equal(
-      routed,
-      "ready-for-human",
-      `the "${name}" landing gate's refusal kind ${gate.refusalKind} routes somewhere #570's routing table does not name`,
-    );
-    assert.ok(
-      cells[5].includes("ready-for-human"),
-      `the "${name}" landing gate refuses as ${gate.refusalKind} → ready-for-human (#570) — the repair is the human's, and its refusal cell must say so`,
-    );
-  }
-}
 
 test("every registered landing gate has exactly one launcher-floor row, and every launcher-floor row is a registered gate", () => {
   const ids = LANDING_GATES.map((gate) => gate.id);
@@ -161,36 +83,8 @@ test("the landing registry's own claims hold: every entry carries the fields a r
   }
 });
 
-function hookFileTexts() {
-  return readdirSync(HOOKS).map((hook) => [`.githooks/${hook}`, readFileSync(join(HOOKS, hook), "utf8")]);
-}
-
-function gateStepListFromHooks() {
-  return new Set(classSteps("push"));
-}
-
-function executorFlagTokens(cells) {
-  const flags = [];
-  for (const code of backticked(cells[2], "[^`]+")) {
-    for (const m of code.matchAll(/--[\w-]+(?:[ =][^`\s|]+)?/g)) flags.push(m[0].trim());
-  }
-  return [...new Set(flags)];
-}
-
-function hookBackedSteps(rows) {
-  const backed = gateStepListFromHooks();
-  const hookText = hookFileTexts().map(([, text]) => text).join("\n");
-  for (const cells of rows) {
-    const step = cells[0].replaceAll("`", "");
-    if (backed.has(step)) continue;
-    const flags = executorFlagTokens(cells);
-    if (flags.length > 0 && flags.every((f) => hookText.includes(f))) backed.add(step);
-  }
-  return backed;
-}
-
 test("every gate row's floor cell uses the floor vocabulary — hook, human act, launcher, none — and the doc defines each token", () => {
-  const text = doc();
+  const text = docText();
   const vocabStart = text.indexOf("## The vocabulary, once");
   const vocabEnd = text.indexOf("## The layers");
   assert.ok(vocabStart > 0 && vocabEnd > vocabStart, "docs/architecture/gates.md must define its vocabulary before the layers section");
@@ -246,103 +140,4 @@ test("a human act floor names npm run verify or verify-local.sh and no hook invo
       `the "${step}" row claims a human act floor but a hook now invokes the step — the registry classes it as a push step, so the floor cell must claim hook`,
     );
   }
-});
-
-function assertHooksAndWorkflowsNamed(text) {
-  for (const hook of readdirSync(HOOKS)) {
-    assert.ok(text.includes(`.githooks/${hook}`), `.githooks/${hook} is not named in docs/architecture/gates.md`);
-  }
-}
-
-function assertBacktickedWiringTracked(text) {
-  const hookTokens = [...new Set(backticked(text, "\\.githooks/[A-Za-z0-9._-]+"))];
-  const tracked = trackedCounts(hookTokens);
-  for (const token of hookTokens) {
-    assert.equal(tracked.get(token), 1, `docs/architecture/gates.md names ${token}, which is not tracked`);
-  }
-}
-
-function assertGateScriptsNamed(text) {
-  const scripts = pkg().scripts;
-  const gateScripts = Object.entries(scripts)
-    .filter(([, cmd]) => /verify-local\.sh|graphscan\.py|complexity\.test\.mjs|repowise/.test(cmd))
-    .map(([name]) => name);
-  assert.ok(gateScripts.length >= 4, `expected the gate scripts in package.json, found: ${gateScripts.join(", ")}`);
-  for (const name of gateScripts) {
-    assert.ok(
-      text.includes(`npm run ${name}`),
-      `package.json's "${name}" script runs a gate but docs/architecture/gates.md never names it — a reader cannot reach the command`,
-    );
-  }
-  for (const token of new Set(backticked(text, "npm run [A-Za-z0-9:_-]+"))) {
-    const name = token.slice("npm run ".length);
-    assert.ok(name in scripts, `docs/architecture/gates.md names "${token}", which package.json does not define`);
-  }
-}
-
-test("every hook and npm gate script is named, and every name resolves", () => {
-  const text = doc();
-  assertHooksAndWorkflowsNamed(text);
-  assertBacktickedWiringTracked(text);
-  assertGateScriptsNamed(text);
-});
-
-function docPathTokens(text) {
-  const prefixes = ["bin/", "test/", "docs/", ".github/", ".githooks/", ".pi/", "comment-gate/", "scanners/"];
-  const exact = ["package.json", "AGENTS.md", ".gitleaks.toml"];
-  const tokens = [...new Set(backticked(text, "[\\.A-Za-z0-9_/-]+"))];
-  return tokens
-    .filter((token) => prefixes.some((p) => token.startsWith(p)) || exact.includes(token))
-    .map((token) => (token.endsWith("/") ? token.slice(0, -1) : token));
-}
-
-function gateRowSuitePaths() {
-  const rowPaths = [];
-  for (const cells of gateRows()) {
-    const suite = cells[cells.length - 1];
-    const paths = backticked(suite, "(?:[A-Za-z0-9_.-]+/)*test/[A-Za-z0-9_./-]+\\.test\\.mjs");
-    if (suite.includes("no in-repo suite")) {
-      assert.equal(paths.length, 0, `a row claiming "no in-repo suite" names one anyway: ${suite}`);
-      continue;
-    }
-    assert.ok(paths.length >= 1, `a gate row must name its owning suite (or say "no in-repo suite"), got: ${suite}`);
-    rowPaths.push(paths);
-  }
-  return rowPaths;
-}
-
-function assertPathsTracked(tokens, extra) {
-  const tracked = trackedCounts([...tokens, ...extra]);
-  for (const token of tokens) {
-    assert.ok(tracked.get(token) > 0, `docs/architecture/gates.md names ${token}, which is not tracked`);
-  }
-  return tracked;
-}
-
-function assertOwningSuitesSwept(rowPaths, tracked, sweeps) {
-  for (const paths of rowPaths) {
-    for (const path of paths) {
-      assert.equal(tracked.get(path), 1, `owning suite ${path} is not tracked`);
-      assert.ok(sweeps(path), `${path} is matched by no npm-test glob, so it never runs`);
-    }
-  }
-}
-
-test("every repo path the doc names is tracked, and every gate row names a swept owning suite", () => {
-  const text = doc();
-  const pathTokens = docPathTokens(text);
-  const rowPaths = gateRowSuitePaths();
-  const tracked = assertPathsTracked(pathTokens, rowPaths.flat());
-  const pkgScripts = pkg().scripts.test;
-  const globs = [...pkgScripts.matchAll(/"([^"]+\.test\.mjs)"/g)].map((m) => m[1]);
-  const sweeps = (file) =>
-    globs.some((g) => {
-      const m = g.match(/^(.*?)\/\*\*\/\*\.test\.mjs$/);
-      return m ? new RegExp(`^${m[1]}/(?:[^/]+/)*[^/]+\\.test\\.mjs$`).test(file) : false;
-    });
-  assertOwningSuitesSwept(rowPaths, tracked, sweeps);
-});
-
-test("the gates doc cites no decision-record path", () => {
-  assert.doesNotMatch(doc(), new RegExp(["docs", "adr"].join("/") + "/"));
 });

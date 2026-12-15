@@ -17,7 +17,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { GOLDEN_PIN, REPOWISE_PIN, pinRegex } from "../harness/lib/humanonlypins.mjs";
@@ -208,6 +208,7 @@ function hookFixture() {
   mkdirSync(join(dir, "comment-gate", "src"), { recursive: true });
   mkdirSync(join(dir, "fakebin"), { recursive: true });
   copyFileSync(join(ROOT, ".githooks", "pre-commit"), join(dir, "pre-commit"));
+  cpSync(join(ROOT, "scanners", "src"), join(dir, "scanners", "src"), { recursive: true });
   copyFileSync(GATE, join(dir, ".github", "scripts", "humanonlygate.mjs"));
   copyFileSync(SET, join(dir, ".github", "scripts", "human-only-paths.json"));
   copyFileSync(join(ROOT, ".github", "scripts", "dependency-surface.json"), join(dir, ".github", "scripts", "dependency-surface.json"));
