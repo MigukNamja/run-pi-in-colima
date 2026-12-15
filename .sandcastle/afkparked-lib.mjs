@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { gitOut } from "./afkgit.mjs";
 import { STALE_MS_DEFAULT, lockAgeMs, readHolder } from "./afklock.mjs";
 import { STAGING_BRANCH, endOfRunSync } from "./afksync.mjs";
 
@@ -39,15 +39,11 @@ export const parkable = ({ verdict, kind, budgetSpent = false }) => {
   return verdict === "own" && (PARKABLE_KINDS.has(kind) || (budgetSpent && BUDGET_PARKABLE_KINDS.has(kind)));
 };
 
-function git(root, args) {
+const git = (root, args) => {
   assert(typeof root === "string" && root.length > 0, `git asks ${JSON.stringify(root)} for the refs and the log a park reads and moves, and an empty root runs it in the process's own working directory`);
   assert(Array.isArray(args) && args.length > 0, `git ran ${JSON.stringify(args)} against the repository, and an argument list that is not a non-empty list of argv words is not a git command`);
-  try {
-    return execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-  } catch {
-    return null;
-  }
-}
+  return gitOut(args, root);
+};
 
 const rev = (root, ref) => {
   assert(typeof root === "string" && root.length > 0, `rev verifies refs/heads/${JSON.stringify(ref)} inside ${JSON.stringify(root)}, and an empty root verifies it in whichever tree the process happens to sit in`);

@@ -1,16 +1,6 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { gitOut } from "./afkgit.mjs";
 import { STAGING_BRANCH } from "./afksync.mjs";
-
-function gitOut(args, root) {
-  assert(Array.isArray(args) && args.every((a) => typeof a === "string"), `gitOut runs git with ${JSON.stringify(args)}, and an argv holding a non-string answers git's usage instead of the tree's state, which the blame reads back as a diff or a merge-base`);
-  assert(typeof root === "string" && root.length > 0, `gitOut runs git in ${JSON.stringify(root)}, and an empty root runs it in the process cwd — a repository other than the one the refusal is attributed in`);
-  try {
-    return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
-  } catch {
-    return null;
-  }
-}
 
 const REFUSAL_PATH_LINE = /^\s*path:\s*(\S+)\s*$/gm;
 const PATH_TOKEN = "[.\\w-]+(?:/[.\\w-]+)*";
