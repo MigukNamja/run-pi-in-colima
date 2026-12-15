@@ -50,6 +50,19 @@ export function gitChecked(root, args) {
   return r.stdout;
 }
 
+export function walkDiffU0({ root, base, head = null, label, onHeader, onBody }) {
+  assert(typeof root === "string" && root !== "", `${label} was asked to walk the diff under the root ${JSON.stringify(root)}, which names no tree — its callers pass the judged tree's own root, so that argument is the code to check`);
+  assert(typeof base === "string" && base !== "", `${label} was asked to walk the diff from the base ${JSON.stringify(base)}, and that revision names none — the base the caller chose is the argument to fix`);
+  assert(head === null || typeof head === "string", `${label} was asked to walk the diff against the revision ${JSON.stringify(head)}, which is neither a treeish nor null for the worktree`);
+  assert(typeof onHeader === "function" && typeof onBody === "function", `${label} walks the diff with a header step of ${typeof onHeader} and a body step of ${typeof onBody}; those two are the code that decides which lines it counts, and only a line neither step claims is skipped`);
+  const out = gitChecked(root, ["diff", "-U0", "--no-renames", base, ...(head === null ? [] : [head])]);
+  for (const raw of out.split("\n")) {
+    if (!onHeader(raw)) onBody(raw);
+  }
+  assert(typeof out === "string" && out.length > 0 || out === "", `${label} walked ${JSON.stringify(base)} as ${typeof out}, and a diff that is not text has no lines to hand either step`);
+  return out;
+}
+
 function diffNewPath(raw) {
   assert(raw.startsWith("+++ "), `diffNewPath was handed ${JSON.stringify(raw)}, which is not a "+++ " line naming the file the diff writes — its only caller, applyHeader, reads that prefix first, so this fires only once that dispatch changes`);
   const p = raw.slice(4).trim();
@@ -93,15 +106,11 @@ function applyAdded(state, byFile, raw) {
 }
 
 export function addedLinesByFile({ root, base, head = null }) {
-  assert(typeof root === "string" && root !== "", `addedLinesByFile was asked what a revision added under the root ${JSON.stringify(root)}, which names no tree — judgeDiff hands it the judged tree's own root, so that argument is the code to check`);
-  assert(typeof base === "string" && base !== "", `addedLinesByFile was asked what the revision ${JSON.stringify(base)} added under the root ${JSON.stringify(root)}, and that revision names none — judgeDiff passes its own base straight through, so the base the caller chose is the argument to fix`);
-  const out = gitChecked(root, ["diff", "-U0", "--no-renames", base, ...(head === null ? [] : [head])]);
   const byFile = new Map();
   const state = { path: null, newLine: -1 };
-  for (const raw of out.split("\n")) {
-    if (!applyHeader(state, raw)) applyAdded(state, byFile, raw);
-  }
+  walkDiffU0({ root, base, head, label: "addedLinesByFile", onHeader: (raw) => applyHeader(state, raw), onBody: (raw) => applyAdded(state, byFile, raw) });
   assert(byFile instanceof Map, `the diff from ${JSON.stringify(base)} added lines across ${byFile.size} files`);
+  assert([...byFile.entries()].every(([path, set]) => path.length > 0 && set instanceof Set && [...set].every((n) => Number.isInteger(n) && n >= 0)), `the diff from ${JSON.stringify(base)} recorded the added lines as ${JSON.stringify([...byFile.keys()])}, and sourcesFor indexes each path's lines from a whole number counted from zero — a blank path or a fractional line names no line of the file`);
   return byFile;
 }
 
