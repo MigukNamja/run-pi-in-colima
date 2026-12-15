@@ -12,16 +12,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT, PKG, manifest, doc, git, tracked, matches, backtickedIn, rootGlobs, contractPaths, names } from "../../../harness/lib/domainmapkit.mjs";
+import { ROOT, PKG, manifest, doc, git, tracked, sitsUnder, backtickedIn, rootGlobs, contractPaths, names } from "../../../harness/lib/domainmapkit.mjs";
 
 test("every tracked file is owned by exactly one domain, a global trigger, or a named exemption", () => {
   const map = manifest();
   const missing = [];
   const doubled = [];
   for (const path of tracked()) {
-    const triggers = map.globalTriggers.filter((t) => matches(t, path));
-    const owners = map.domains.filter((d) => d.paths.some((p) => matches(p, path)));
-    const exemptions = (map.exempt || []).filter((e) => matches(e.path, path));
+    const triggers = map.globalTriggers.filter((t) => sitsUnder(t, path));
+    const owners = map.domains.filter((d) => d.paths.some((p) => sitsUnder(p, path)));
+    const exemptions = (map.exempt || []).filter((e) => sitsUnder(e.path, path));
     const claims = triggers.length + owners.length + exemptions.length;
     if (claims === 0) missing.push(path);
     if (owners.length > 1) doubled.push(`${path} is owned by ${owners.map((d) => d.name).join(" and ")}`);
@@ -141,7 +141,7 @@ test("#1801 the guard that judges the dependency index is an always-run pin, bec
   assert.ok(locators.length > 0, "deps.list keys no locator");
   const hostPaths = (map.domains.find((d) => d.name === "host") || { paths: [] }).paths;
   const outside = [...new Set(locators)].filter(
-    (rel) => !hostPaths.some((p) => matches(p, rel)) && !map.globalTriggers.some((t) => matches(t, rel)),
+    (rel) => !hostPaths.some((p) => sitsUnder(p, rel)) && !map.globalTriggers.some((t) => sitsUnder(t, rel)),
   );
   assert.ok(outside.length > 0, "every locator the index keys is a host path or a global trigger — an always-run entry for this guard may no longer be needed");
   assert.ok(

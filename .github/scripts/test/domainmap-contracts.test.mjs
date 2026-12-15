@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT, manifest, git, tracked, matches, sweptByRootSuite, contractPaths } from "../../../harness/lib/domainmapkit.mjs";
+import { ROOT, manifest, git, tracked, sitsUnder, sweptByRootSuite, contractPaths } from "../../../harness/lib/domainmapkit.mjs";
 
 function pinTexts(domains) {
   const pins = [...new Set(domains.flatMap((d) => (d.contracts || []).filter((c) => c.pin).map((c) => c.pin)))];
@@ -24,7 +24,7 @@ function assertContractPin(domain, contract, pinText) {
 
 function assertContract(domain, contract, names, pins) {
   assert.ok(contract.because && contract.because.length > 20, `${domain.name}'s contract ${contract.path} needs a because`);
-  assert.ok(domain.paths.some((p) => matches(p, contract.path)), `${domain.name}'s contract ${contract.path} lies outside its own paths`);
+  assert.ok(domain.paths.some((p) => sitsUnder(p, contract.path)), `${domain.name}'s contract ${contract.path} lies outside its own paths`);
   for (const consumer of contract.consumers || []) {
     assert.ok(names.includes(consumer), `${domain.name}'s contract ${contract.path} names consumer ${consumer}, which is no domain`);
     assert.notEqual(consumer, domain.name, `${domain.name}'s contract ${contract.path} names itself as its consumer`);

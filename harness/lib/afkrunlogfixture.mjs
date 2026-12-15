@@ -43,7 +43,7 @@ export function tagOf(dir) {
   return tag;
 }
 
-export function makeSandbox() {
+export function makeAfkrunlogSandbox() {
   const dir = mkdtempSync(join(tmpdir(), "afkrunlog-"));
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
   mkdirSync(join(dir, ".sandcastle", "logs"), { recursive: true });
@@ -52,8 +52,8 @@ export function makeSandbox() {
   copyFileSync(AFKMARK, join(dir, "bin", "lib", "afkmark.mjs"));
   writeFileSync(join(dir, "child.sh"), CHILD.replaceAll("abcdef", tagOf(dir)), { mode: 0o755 });
   writeFileSync(join(dir, "child-late.sh"), CHILD_LATE.replaceAll("abcdef", tagOf(dir)), { mode: 0o755 });
-  assert(existsSync(join(dir, "bin", "lib", "afklog.awk")), `makeSandbox built ${JSON.stringify(dir)} and bin/lib/afklog.awk is not in it, and the module under test sources the fixture's own copy — a missing filter makes the run fail on the source rather than on the log shape it exists to check`);
-  assert(existsSync(join(dir, "child.sh")), `makeSandbox built ${JSON.stringify(join(dir, "child.sh"))} with this sandbox's run tag substituted in, and it is not there — the run then fails on a missing command and the suite reads that as a logging fault`);
+  assert(existsSync(join(dir, "bin", "lib", "afklog.awk")), `makeAfkrunlogSandbox built ${JSON.stringify(dir)} and bin/lib/afklog.awk is not in it, and the module under test sources the fixture's own copy — a missing filter makes the run fail on the source rather than on the log shape it exists to check`);
+  assert(existsSync(join(dir, "child.sh")), `makeAfkrunlogSandbox built ${JSON.stringify(join(dir, "child.sh"))} with this sandbox's run tag substituted in, and it is not there — the run then fails on a missing command and the suite reads that as a logging fault`);
   return dir;
 }
 

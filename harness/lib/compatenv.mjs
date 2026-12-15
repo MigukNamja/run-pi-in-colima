@@ -54,9 +54,9 @@ export function fixtureEnvBytes() {
   return bytes;
 }
 
-export function existAll(root, relPaths) {
-  assert(root?.length > 0, `existAll probed for ${JSON.stringify(relPaths?.length)} paths under ${JSON.stringify(root)}, and an empty root probes relative to the harness directory — the set it returns names files of the tree under test rather than of the fixture`);
-  assert(relPaths.length > 0, `existAll probed for no paths at all, and the answer is the set of paths that exist — an empty request answers an empty set that a caller reads as "none of the fixture's files survived" rather than as a probe that was never asked`);
+export function existUnder(root, relPaths) {
+  assert(root?.length > 0, `existUnder probed for ${JSON.stringify(relPaths?.length)} paths under ${JSON.stringify(root)}, and an empty root probes relative to the harness directory — the set it returns names files of the tree under test rather than of the fixture`);
+  assert(relPaths.length > 0, `existUnder probed for no paths at all, and the answer is the set of paths that exist — an empty request answers an empty set that a caller reads as "none of the fixture's files survived" rather than as a probe that was never asked`);
   const uniq = [...new Set(relPaths)];
   const r = spawnSync("bash", ["-c", 'for p in "$@"; do [ -e "$p" ] && printf \'%s\\0\' "$p"; done\nexit 0', "exist-all", ...uniq], { cwd: root, encoding: "utf8" });
   assert.equal(r.status, 0, `existence probe over ${uniq.length} paths failed: ${r.stderr}`);

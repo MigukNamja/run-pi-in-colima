@@ -16,7 +16,7 @@ const THINKING = "medium";
 export const IMAGE = "sandcastle:fixture-afk";
 export const KEYS = "GREENPT_API_KEY TENSORX_API_KEY";
 
-export function fixtureRepo() {
+export function makeAfksliceRepo() {
   const dir = mkdtempSync(join(tmpdir(), "afkslice-"));
   mkdirSync(join(dir, ".sandcastle"), { recursive: true });
   mkdirSync(join(dir, "stock"), { recursive: true });
@@ -34,14 +34,14 @@ export function fixtureRepo() {
   const gi = spawnSync("git", ["init", "-q"], { cwd: dir });
   assert.equal(gi.status, 0,
     "the fixture must be a git repo — init-repo.sh refuses a non-git directory and the #279 comment-strip post-pass rides repoRoot(), so a non-git fixture no longer models the phase's contract");
-  assert(existsSync(join(dir, ".sandcastle", "models.json")), `fixtureRepo wrote the provider list the slice phase reads at ${JSON.stringify(join(dir, ".sandcastle", "models.json"))}, and the phase resolves every model reference through it — a fixture without it fails inside the slice with the phase's own error rather than at setup`);
-  assert(existsSync(join(dir, "stub", "docker")) && (statSync(join(dir, "stub", "docker")).mode & 0o111) !== 0, `fixtureRepo built the docker stub at ${JSON.stringify(join(dir, "stub", "docker"))} and it is not executable, so the fixture's PATH falls through to the host's docker — a phase run that reaches a real daemon no longer tests the offline contract the stub stands in for`);
+  assert(existsSync(join(dir, ".sandcastle", "models.json")), `makeAfksliceRepo wrote the provider list the slice phase reads at ${JSON.stringify(join(dir, ".sandcastle", "models.json"))}, and the phase resolves every model reference through it — a fixture without it fails inside the slice with the phase's own error rather than at setup`);
+  assert(existsSync(join(dir, "stub", "docker")) && (statSync(join(dir, "stub", "docker")).mode & 0o111) !== 0, `makeAfksliceRepo built the docker stub at ${JSON.stringify(join(dir, "stub", "docker"))} and it is not executable, so the fixture's PATH falls through to the host's docker — a phase run that reaches a real daemon no longer tests the offline contract the stub stands in for`);
   return dir;
 }
 
-export function runPhase(repoDir, { root = ROOT } = {}) {
-  assert(typeof repoDir === "string" && repoDir.length > 0, `runPhase was told to run the slice phase in ${JSON.stringify(repoDir)}, and the directory is interpolated into the script's cd — an empty value cds to the harness working directory and the phase would then write its buckets over this tree`);
-  assert(typeof root === "string" && root.length > 0, `runPhase sources bin/lib/slice/afkslice.sh from ${JSON.stringify(root)}, and an empty root resolves to the phase script relative to wherever the suite happens to run — a phase sourced from the wrong tree tests a different contract than the one named`);
+export function runAfkslicePhase(repoDir, { root = ROOT } = {}) {
+  assert(typeof repoDir === "string" && repoDir.length > 0, `runAfkslicePhase was told to run the slice phase in ${JSON.stringify(repoDir)}, and the directory is interpolated into the script's cd — an empty value cds to the harness working directory and the phase would then write its buckets over this tree`);
+  assert(typeof root === "string" && root.length > 0, `runAfkslicePhase sources bin/lib/slice/afkslice.sh from ${JSON.stringify(root)}, and an empty root resolves to the phase script relative to wherever the suite happens to run — a phase sourced from the wrong tree tests a different contract than the one named`);
   const buckets = join(repoDir, "buckets.txt");
   const script = [
     "set -euo pipefail",

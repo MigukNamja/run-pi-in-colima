@@ -171,7 +171,7 @@ const REPO_SETUPS = {
 
 const AUTO_MERGE_STATES = new Set(["auto-merge", "auto-merge-live", "squash-conflict", "cherry-pick", "rebase"]);
 
-export function withRepo(state) {
+export function withAfksyncRepo(state) {
   const dir = mkdtempSync(join(tmpdir(), "afksync-pf-"));
   const g = (args) => spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
   const rev = (ref) => {

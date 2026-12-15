@@ -1,6 +1,6 @@
 import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { launch, makeSandbox, npxLog, refusalLine, rmFixtureSync } from "../launcherfixture.mjs";
+import { launch, makeLauncherSandbox, npxLog, refusalLine, rmFixtureSync } from "../launcherfixture.mjs";
 
 export { launch, npxLog, refusalLine, rmFixtureSync };
 
@@ -12,7 +12,7 @@ export function setEnv(dir, envContent) {
 }
 
 export function sandbox(envContent, store = {}) {
-  const dir = makeSandbox({ prefix: "keygate", store });
+  const dir = makeLauncherSandbox({ prefix: "keygate", store });
   setEnv(dir, envContent);
   return dir;
 }

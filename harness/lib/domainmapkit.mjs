@@ -39,9 +39,9 @@ export const tracked = () => {
   return files;
 };
 
-export function matches(prefix, path) {
-  assert(typeof prefix === "string", `matches asked whether ${JSON.stringify(path)} sits under ${JSON.stringify(prefix)}, and it appends a separator to that value before comparing — anything else compares against a value no path can start with and the file is reported outside the domain`);
-  assert(typeof path === "string", `matches asked whether ${JSON.stringify(path)} sits under a domain prefix, and it compares that value against the prefix and its directory — anything else matches nothing and a file the domain owns is reported as unowned`);
+export function sitsUnder(prefix, path) {
+  assert(typeof prefix === "string", `sitsUnder asked whether ${JSON.stringify(path)} sits under ${JSON.stringify(prefix)}, and it appends a separator to that value before comparing — anything else compares against a value no path can start with and the file is reported outside the domain`);
+  assert(typeof path === "string", `sitsUnder asked whether ${JSON.stringify(path)} sits under a domain prefix, and it compares that value against the prefix and its directory — anything else matches nothing and a file the domain owns is reported as unowned`);
   return path === prefix || path.startsWith(prefix.endsWith("/") ? prefix : `${prefix}/`);
 }
 

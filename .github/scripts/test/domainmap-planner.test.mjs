@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { PUSH_HARNESS_TRIGGERS } from "../../../.github/scripts/domains.mjs";
-import { ROOT, RUNNER, manifest, matches, fixtureMap, tempRepo, runPlanner, fallback, names } from "../../../harness/lib/domainmapkit.mjs";
+import { ROOT, RUNNER, manifest, sitsUnder, fixtureMap, tempRepo, runPlanner, fallback, names } from "../../../harness/lib/domainmapkit.mjs";
 
 test("a one-domain diff runs that domain's suite and names the host it did not run", () => {
   const repo = tempRepo();
@@ -141,13 +141,13 @@ test("#644 the fallback's harness list is the suite runner's own machinery, cove
   for (const entry of PUSH_HARNESS_TRIGGERS) {
     if (entry === "harness/lib/") {
       assert.ok(
-        map.domains.some((d) => d.paths.some((p) => matches(p, "harness/lib/netguard.cjs"))),
+        map.domains.some((d) => d.paths.some((p) => sitsUnder(p, "harness/lib/netguard.cjs"))),
         "harness/lib must stay domain-owned: general planning scopes it, and the harness list is what escalates it for the push gate",
       );
       continue;
     }
     assert.ok(
-      map.globalTriggers.some((t) => matches(t, entry)),
+      map.globalTriggers.some((t) => sitsUnder(t, entry)),
       `${entry} is in the harness list but no domains.json globalTrigger covers it — the rule and the manifest must agree`,
     );
     assert.ok(existsSync(join(ROOT, entry)), `${entry} is named in the harness list but does not exist at that path`);

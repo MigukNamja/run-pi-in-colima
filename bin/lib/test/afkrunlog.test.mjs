@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { FULL_SCRIPT, makeSandbox, pairDecorated, run, tagOf } from "../../../harness/lib/afkrunlogfixture.mjs";
+import { FULL_SCRIPT, makeAfkrunlogSandbox, pairDecorated, run, tagOf } from "../../../harness/lib/afkrunlogfixture.mjs";
 
 test("#287 afk_run_logged: both tee chains drain into the log, and the select tail decorates live and drops the firehose", () => {
-  const dir = makeSandbox();
+  const dir = makeAfkrunlogSandbox();
   try {
     const r = run(dir, FULL_SCRIPT);
     assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
@@ -25,7 +25,7 @@ test("#287 afk_run_logged: both tee chains drain into the log, and the select ta
 });
 
 test("#287 afk_run_logged: the capture holds the raw child bytes, no tail outlives the return, and cleanup empties the work dir", () => {
-  const dir = makeSandbox();
+  const dir = makeAfkrunlogSandbox();
   try {
     const r = run(dir, FULL_SCRIPT);
     assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
@@ -54,7 +54,7 @@ test("#287 afk_run_logged: the capture holds the raw child bytes, no tail outliv
 });
 
 test("#287 afkrunlog.sh afk_run_logged passes the child's exit code through untouched", () => {
-  const dir = makeSandbox();
+  const dir = makeAfkrunlogSandbox();
   try {
     for (const [child, want] of [
       ["exit 0", 0],
@@ -72,7 +72,7 @@ test("#287 afkrunlog.sh afk_run_logged passes the child's exit code through unto
 });
 
 test("#287 afkrunlog_echo_since: console-admitted lines only, raw fallback, and silence at zero growth", () => {
-  const dir = makeSandbox();
+  const dir = makeAfkrunlogSandbox();
   try {
     const script = [
       ": > l",
@@ -102,7 +102,7 @@ test("#287 afkrunlog_echo_since: console-admitted lines only, raw fallback, and 
 });
 
 test("#287 AFKRUNLOG_POLLS=0 keeps the watcher from ever starting the select tail", () => {
-  const dir = makeSandbox();
+  const dir = makeAfkrunlogSandbox();
   try {
     const script = [
       "afkrunlog_header .sandcastle/logs/afk.log sandcastle:fixture",
@@ -121,7 +121,7 @@ test("#287 AFKRUNLOG_POLLS=0 keeps the watcher from ever starting the select tai
 });
 
 test("#287 afkrunlog_header truncates and writes the deterministic run header; afkrunlog_cleanup is idempotent", () => {
-  const dir = makeSandbox();
+  const dir = makeAfkrunlogSandbox();
   try {
     const script = [
       "printf 'stale\\n' > l",

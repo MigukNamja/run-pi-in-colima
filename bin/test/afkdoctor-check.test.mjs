@@ -10,11 +10,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { fixtureRepo, runDoctor, theLine } from "./afkdoctor-helpers.mjs";
+import { makeAfkDoctorRepo, runDoctor, theLine } from "./afkdoctor-helpers.mjs";
 import { plistFor, launchctlLists, seedCrontab, writePin, CACHE } from "./afkdoctor-state.mjs";
 
 test("check on a machine with no launchctl and no crontab prints one host-only line and exits 2", () => {
-  const dir = fixtureRepo({ mechanisms: [] });
+  const dir = makeAfkDoctorRepo({ mechanisms: [] });
   const r = runDoctor(dir, ["check"]);
   assert.equal(r.status, 2, `expected exit 2, got ${r.status}: ${r.stderr}`);
   const line = theLine(r, "host-only");
@@ -24,7 +24,7 @@ test("check on a machine with no launchctl and no crontab prints one host-only l
 });
 
 test("check with nothing wired and nothing discovered prints DOWN with the wire remedy, exit 1, never cached", () => {
-  const dir = fixtureRepo({});
+  const dir = makeAfkDoctorRepo({});
   const r = runDoctor(dir, ["check"]);
   assert.equal(r.status, 1, `expected exit 1, got ${r.status}: ${r.stderr}`);
   const line = theLine(r, "down-nothing");
@@ -34,7 +34,7 @@ test("check with nothing wired and nothing discovered prints DOWN with the wire 
 });
 
 test("check names the paused-launchd remedy with the plist path and a literal $(id -u) for the owner to paste", () => {
-  const dir = fixtureRepo({});
+  const dir = makeAfkDoctorRepo({});
   plistFor(dir, "com.zeta.afk-queue");
   launchctlLists(dir, []);
   const r = runDoctor(dir, ["check"]);
@@ -45,7 +45,7 @@ test("check names the paused-launchd remedy with the plist path and a literal $(
 });
 
 test("check names the paused-cron remedy with crontab -e", () => {
-  const dir = fixtureRepo({});
+  const dir = makeAfkDoctorRepo({});
   seedCrontab(dir, [`# 30 2 * * * ${join(dir, "bin", "afk.sh")}`]);
   const r = runDoctor(dir, ["check"]);
   assert.equal(r.status, 1, r.stderr);
@@ -55,7 +55,7 @@ test("check names the paused-cron remedy with crontab -e", () => {
 });
 
 test("check on exactly one loaded launchd scheduler prints the OK line with the unpinned flag and caches it", () => {
-  const dir = fixtureRepo({});
+  const dir = makeAfkDoctorRepo({});
   plistFor(dir, "com.zeta.afk-queue");
   launchctlLists(dir, ["com.zeta.afk-queue"]);
   const r = runDoctor(dir, ["check"]);
@@ -68,7 +68,7 @@ test("check on exactly one loaded launchd scheduler prints the OK line with the 
 });
 
 test("check on exactly one loaded cron scheduler prints the schedule as the target", () => {
-  const dir = fixtureRepo({});
+  const dir = makeAfkDoctorRepo({});
   seedCrontab(dir, [`*/5 * * * * ${join(dir, "bin", "afk.sh")} >> /dev/null 2>&1`]);
   const r = runDoctor(dir, ["check"]);
   assert.equal(r.status, 0, r.stderr);
@@ -78,7 +78,7 @@ test("check on exactly one loaded cron scheduler prints the schedule as the targ
 });
 
 test("check with two loaded schedulers refuses to guess and names both", () => {
-  const dir = fixtureRepo({});
+  const dir = makeAfkDoctorRepo({});
   plistFor(dir, "com.alpha.afk");
   plistFor(dir, "com.beta.afk");
   launchctlLists(dir, ["com.alpha.afk", "com.beta.afk"]);
@@ -90,7 +90,7 @@ test("check with two loaded schedulers refuses to guess and names both", () => {
 });
 
 test("the pin is authoritative: a pinned-and-loaded scheduler is OK even with the plist absent", () => {
-  const dir = fixtureRepo({});
+  const dir = makeAfkDoctorRepo({});
   launchctlLists(dir, ["com.pinned.afk"]);
   writePin(dir, "AFK_SCHEDULER_KIND=launchd\nAFK_SCHEDULER_LABEL=com.pinned.afk\n");
   const r = runDoctor(dir, ["check"]);
@@ -101,7 +101,7 @@ test("the pin is authoritative: a pinned-and-loaded scheduler is OK even with th
 });
 
 test("a stale launchd pin with a different loaded scheduler degrades to DOWN with discovery named, never a false OK", () => {
-  const dir = fixtureRepo({});
+  const dir = makeAfkDoctorRepo({});
   plistFor(dir, "com.old.afk");
   plistFor(dir, "com.new.afk");
   launchctlLists(dir, ["com.new.afk"]);
@@ -114,7 +114,7 @@ test("a stale launchd pin with a different loaded scheduler degrades to DOWN wit
 });
 
 test("a stale launchd pin whose plist is still on disk gets the resume command", () => {
-  const dir = fixtureRepo({});
+  const dir = makeAfkDoctorRepo({});
   plistFor(dir, "com.old.afk");
   launchctlLists(dir, []);
   writePin(dir, `AFK_SCHEDULER_KIND=launchd\nAFK_SCHEDULER_LABEL=com.old.afk\n`);
@@ -126,7 +126,7 @@ test("a stale launchd pin whose plist is still on disk gets the resume command",
 });
 
 test("a stale launchd pin with nothing anywhere gets the re-wire remedy", () => {
-  const dir = fixtureRepo({});
+  const dir = makeAfkDoctorRepo({});
   launchctlLists(dir, []);
   writePin(dir, "AFK_SCHEDULER_KIND=launchd\nAFK_SCHEDULER_LABEL=com.old.afk\n");
   const r = runDoctor(dir, ["check"]);
@@ -136,7 +136,7 @@ test("a stale launchd pin with nothing anywhere gets the re-wire remedy", () => 
 });
 
 test("the doctor wraps the real launchers: an OK probe fixture goes all the way to the OK line through check", () => {
-  const dir = fixtureRepo({ real: true });
+  const dir = makeAfkDoctorRepo({ real: true });
   launchctlLists(dir, ["com.zeta.afk-queue"]);
   plistFor(dir, "com.zeta.afk-queue");
   const r = runDoctor(dir, ["check"]);

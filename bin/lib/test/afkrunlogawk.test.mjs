@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
-import { makeSandbox, run } from "../../../harness/lib/afkrunlogfixture.mjs";
+import { makeAfkrunlogSandbox, run } from "../../../harness/lib/afkrunlogfixture.mjs";
 import { awkWarnStub } from "../../../harness/lib/afkrunlogstubs.mjs";
 
 test("#322 the flush probe adopts the flag only when the probe awk is silent AND exits 0 — a warn-but-exit-0 awk keeps the chains flag-less and the launcher's stderr empty", () => {
-  const dir = makeSandbox();
+  const dir = makeAfkrunlogSandbox();
   try {
     const stubDir = awkWarnStub(dir);
     const script = [
@@ -26,7 +26,7 @@ test("#322 the flush probe adopts the flag only when the probe awk is silent AND
 });
 
 test("#322 an explicitly set AFKRUNLOG_AWK_W is adopted without probing — even on an awk the probe would reject", () => {
-  const dir = makeSandbox();
+  const dir = makeAfkrunlogSandbox();
   try {
     const stubDir = awkWarnStub(dir);
     const script = `rc=0; afk_run_logged out.log bin/lib/afklog.awk titles.tsv bash -c ${JSON.stringify("exit 0")} || rc=$?; printf 'rc=%s\\n' "$rc"`;
@@ -40,7 +40,7 @@ test("#322 an explicitly set AFKRUNLOG_AWK_W is adopted without probing — even
 });
 
 test("#320 a pair-less watcher killed mid-poll-cycle dies silently and leaves the child's rc untouched", () => {
-  const dir = makeSandbox();
+  const dir = makeAfkrunlogSandbox();
   try {
     for (const want of [0, 7]) {
       const script = `rc=0; afk_run_logged out.log bin/lib/afklog.awk titles.tsv bash -c ${JSON.stringify(`exit ${want}`)} || rc=$?; printf 'rc=%s\\n' "$rc"`;
@@ -55,7 +55,7 @@ test("#320 a pair-less watcher killed mid-poll-cycle dies silently and leaves th
 });
 
 test("#320 ten full fixture runs in a row: no stderr noise, every child rc passed through", () => {
-  const dir = makeSandbox();
+  const dir = makeAfkrunlogSandbox();
   try {
     const script = [
       "afkrunlog_header .sandcastle/logs/afk.log sandcastle:fixture",

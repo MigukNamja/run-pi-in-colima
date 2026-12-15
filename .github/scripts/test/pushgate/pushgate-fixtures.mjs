@@ -163,7 +163,7 @@ export function buildTree(dir, opts) {
   g(["update-ref", "refs/remotes/origin/main", g(["rev-parse", "HEAD"]).trim()]);
 }
 
-export function withRepo(fn, opts = {}) {
+export function withPushgateRepo(fn, opts = {}) {
   const dir = mkdtempSync(join(tmpdir(), "pushgate-"));
   const bin = mkdtempSync(join(tmpdir(), "pushgate-bin-"));
   const home = mkdtempSync(join(tmpdir(), "pushgate-home-"));

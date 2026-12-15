@@ -4,11 +4,11 @@ import { execSync, spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { ROOT, launch, makeSandbox, npxLog, rmFixtureSync } from "./launcherfixture.mjs";
+import { ROOT, launch, makeLauncherSandbox, npxLog, rmFixtureSync } from "./launcherfixture.mjs";
 
 const TUI_SH = resolve(ROOT, "bin", "tui.sh");
 const AFK_SH = resolve(ROOT, "bin", "afk.sh");
-const sandbox = () => makeSandbox({ prefix: "launcherexit", dockerRunFails: true });
+const sandbox = () => makeLauncherSandbox({ prefix: "launcherexit", dockerRunFails: true });
 const stripComments = (src) => src.replace(/^[ \t]*#.*$/gm, "");
 
 test("#597 tui: the launcher promotes an advisor pick before the runner starts — host config written, staged, pick consumed", () => {

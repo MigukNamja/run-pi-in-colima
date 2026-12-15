@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT, HOOK, BASH, FIXTURE_MANIFEST, fixtureBashBin, withRepo, pushEnv, push } from "./pushgate-fixtures.mjs";
+import { ROOT, HOOK, BASH, FIXTURE_MANIFEST, fixtureBashBin, withPushgateRepo, pushEnv, push } from "./pushgate-fixtures.mjs";
 import { classSteps, pushList } from "../steplist.mjs";
 test("#644: a missing node blocks as a FAIL naming the install line — a did-not-run gate outcome is a failure", () => {
-  withRepo((repo) => {
+  withPushgateRepo((repo) => {
     repo.commit("a change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
     const r = push(repo, "", { __PATH__: `${repo.bin}:${fixtureBashBin()}:/usr/bin:/bin` });
     assert.equal(r.status, 1, r.out);
@@ -17,7 +17,7 @@ test("#644: a missing node blocks as a FAIL naming the install line — a did-no
 });
 
 test("#644: a bash older than 4.2 blocks the suite as a FAIL naming the install line", () => {
-  withRepo((repo) => {
+  withPushgateRepo((repo) => {
     repo.commit("a change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
     const oldbash = join(repo.bin, "bash3");
     writeFileSync(oldbash, "#!/usr/bin/env bash\nprintf '3.2'\n");
@@ -33,7 +33,7 @@ test("#644: a bash older than 4.2 blocks the suite as a FAIL naming the install 
 test("#644: a missing declared dependency blocks with the hint and the one-time --only deps repair", () => {
   const manifest = structuredClone(FIXTURE_MANIFEST);
   manifest.domains.find((d) => d.name === "tool").requires = [{ path: "tool/node_modules", hint: "echo provisioning-hint" }];
-  withRepo((repo) => {
+  withPushgateRepo((repo) => {
     repo.commit("touch the tool", { "tool/x.mjs": "export const T = 1;\n" });
     const r = push(repo);
     assert.equal(r.status, 1, r.out);
@@ -63,7 +63,7 @@ test("#644, #653, #657: the hook's re-run line and package.json's gate script fo
 });
 
 test("#463: the pre-push env resolves node to the same binary the test runs under", () => {
-  withRepo((repo) => {
+  withPushgateRepo((repo) => {
     const r = spawnSync(BASH, ["-c", "command -v node"], {
       cwd: repo.dir,
       encoding: "utf8",
@@ -79,7 +79,7 @@ test("#463: the pre-push env resolves node to the same binary the test runs unde
 });
 
 test("#416: a banned comment on a pushed commit blocks the push and names the fix", () => {
-  withRepo((repo) => {
+  withPushgateRepo((repo) => {
     repo.commit("a comment", { "app.mjs": "export const BASE = 1;\n// banned comment\n" });
     const r = push(repo);
     assert.equal(r.status, 1, r.out);

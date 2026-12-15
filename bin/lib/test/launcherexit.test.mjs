@@ -2,10 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { ROOT, launch, makeSandbox, npxLog, refusalLine, rmFixtureSync } from "./launcherfixture.mjs";
+import { ROOT, launch, makeLauncherSandbox, npxLog, refusalLine, rmFixtureSync } from "./launcherfixture.mjs";
 
 const AFK_SH = resolve(ROOT, "bin", "afk.sh");
-const sandbox = () => makeSandbox({ prefix: "launcherexit", dockerRunFails: true });
+const sandbox = () => makeLauncherSandbox({ prefix: "launcherexit", dockerRunFails: true });
 
 test("#167 tui passthrough: the runner's status IS the launcher's (exec is load-bearing)", () => {
   const dir = sandbox();

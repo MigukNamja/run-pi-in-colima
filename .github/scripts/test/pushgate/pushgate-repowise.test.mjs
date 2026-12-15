@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { withRepo, push } from "./pushgate-fixtures.mjs";
+import { withPushgateRepo, push } from "./pushgate-fixtures.mjs";
 
 const CEILING = "504 changed files exceeds the 300-file ceiling for a two-sided analysis.";
 const STUB = [
@@ -24,7 +24,7 @@ function change(repo) {
 }
 
 test("#2028: a clean ratchet lets the push through and is actually invoked", () => {
-  withRepo((repo) => {
+  withPushgateRepo((repo) => {
     change(repo);
     const r = push(repo, "", stubRepowise(repo, 0, "no worsened findings"));
     assert.equal(r.status, 0, r.out);
@@ -34,7 +34,7 @@ test("#2028: a clean ratchet lets the push through and is actually invoked", () 
 });
 
 test("#2028: a range over repowise's ceiling is a named SKIP, not a finding and not a pass", () => {
-  withRepo((repo) => {
+  withPushgateRepo((repo) => {
     change(repo);
     const r = push(repo, "", stubRepowise(repo, 2, CEILING));
     assert.equal(r.status, 0, r.out);
@@ -48,7 +48,7 @@ test("#2028: a range over repowise's ceiling is a named SKIP, not a finding and 
 });
 
 test("#2028: exit 2 WITHOUT the ceiling message still blocks — the skip keys on the message, never on the code", () => {
-  withRepo((repo) => {
+  withPushgateRepo((repo) => {
     change(repo);
     const r = push(repo, "", stubRepowise(repo, 2, "Error: no such option '--fail-on-worsened'"));
     assert.equal(r.status, 1, r.out);
@@ -59,7 +59,7 @@ test("#2028: exit 2 WITHOUT the ceiling message still blocks — the skip keys o
 });
 
 test("#2028: a reported finding blocks and names the exit code that reported it", () => {
-  withRepo((repo) => {
+  withPushgateRepo((repo) => {
     change(repo);
     const r = push(repo, "", stubRepowise(repo, 1, "HIGH  cyclomatic complexity  src/app.mjs:4"));
     assert.equal(r.status, 1, r.out);

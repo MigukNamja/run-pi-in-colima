@@ -9,12 +9,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { fixtureRepo, runDoctor, theLine } from "./afkdoctor-helpers.mjs";
+import { makeAfkDoctorRepo, runDoctor, theLine } from "./afkdoctor-helpers.mjs";
 import { presentAt, seedCache, launchctlLists, plistFor, CACHE } from "./afkdoctor-state.mjs";
 import { spawnBackstopMs } from "../../harness/lib/spawnbackstop.mjs";
 
 test("BLOCKED surfaces the probe's first ERROR line, collapsed and without the pre-ERROR noise", () => {
-  const dir = fixtureRepo({ probe: "die" });
+  const dir = makeAfkDoctorRepo({ probe: "die" });
   presentAt(dir);
   seedCache(dir, { age: 100000 });
   const r = runDoctor(dir, ["check"]);
@@ -26,7 +26,7 @@ test("BLOCKED surfaces the probe's first ERROR line, collapsed and without the p
 });
 
 test("BLOCKED details are truncated at 200 chars with an ellipsis", () => {
-  const dir = fixtureRepo({ probe: "msg" });
+  const dir = makeAfkDoctorRepo({ probe: "msg" });
   presentAt(dir);
   const msg = "ERROR: " + "a".repeat(150) + "NEEDLE_IN" + "b".repeat(100) + "NEEDLE_OUT";
   const r = runDoctor(dir, ["check"], { env: { PROBE_MSG: msg } });
@@ -40,7 +40,7 @@ test("BLOCKED details are truncated at 200 chars with an ellipsis", () => {
 });
 
 test("the colorized launcher ERROR prefix is handled: ANSI escapes are stripped before the detail is served", () => {
-  const dir = fixtureRepo({ probe: "msg" });
+  const dir = makeAfkDoctorRepo({ probe: "msg" });
   presentAt(dir);
   const msg = "\u001b[31mERROR:\u001b[0m the daemon refused — repair it";
   const r = runDoctor(dir, ["check"], { env: { PROBE_MSG: msg } });
@@ -51,7 +51,7 @@ test("the colorized launcher ERROR prefix is handled: ANSI escapes are stripped 
 });
 
 test("a probe that dies without an ERROR line is BLOCKED with the rc, never DOWN, never silent", () => {
-  const dir = fixtureRepo({ probe: "signal" });
+  const dir = makeAfkDoctorRepo({ probe: "signal" });
   presentAt(dir);
   const r = runDoctor(dir, ["check"]);
   assert.equal(r.status, 1, r.stderr);
@@ -60,7 +60,7 @@ test("a probe that dies without an ERROR line is BLOCKED with the rc, never DOWN
 });
 
 test("a hanging probe is BLOCKED by the watchdog, not a pass — and the doctor still returns", () => {
-  const dir = fixtureRepo({ probe: "slow" });
+  const dir = makeAfkDoctorRepo({ probe: "slow" });
   presentAt(dir);
   const r = runDoctor(dir, ["check"], { env: { AFK_DOCTOR_PROBE_TIMEOUT: "1" }, timeout: spawnBackstopMs() });
   assert.equal(r.status, 1, r.stderr);
@@ -69,7 +69,7 @@ test("a hanging probe is BLOCKED by the watchdog, not a pass — and the doctor 
 });
 
 test("a missing or non-executable probe is BLOCKED with the init-repo remedy, before any state is touched", () => {
-  const missing = fixtureRepo({});
+  const missing = makeAfkDoctorRepo({});
   launchctlLists(missing, ["com.zeta.afk-queue"]);
   plistFor(missing, "com.zeta.afk-queue");
   rmSync(join(missing, "bin", "afk.sh"));
@@ -77,7 +77,7 @@ test("a missing or non-executable probe is BLOCKED with the init-repo remedy, be
   assert.equal(r1.status, 1, r1.stderr);
   assert.match(theLine(r1, "blocked-missing"), /^AFK QUEUE BLOCKED — probe unavailable: bin\/afk\.sh missing — run bin\/init-repo\.sh to provision the launchers\. \| last log never$/);
 
-  const inert = fixtureRepo({});
+  const inert = makeAfkDoctorRepo({});
   launchctlLists(inert, ["com.zeta.afk-queue"]);
   plistFor(inert, "com.zeta.afk-queue");
   chmodSync(join(inert, "bin", "afk.sh"), 0o644);

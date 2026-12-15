@@ -34,7 +34,7 @@ import {
   moduleFolders,
   serviceFolders,
   trackedSuites,
-  existAll,
+  existAtRepoRoot,
 } from "./servicefolder-helpers.mjs";
 
 test("every service folder named by the ship manifest exists, owns its sources and suites, and carries the README contract", () => {
@@ -44,7 +44,7 @@ test("every service folder named by the ship manifest exists, owns its sources a
     folders.length >= 1,
     `a service folder exists only once shipmanifest_service_source names it. Mapping read: ${[...byModule].map(([m, f]) => `${m} -> ${f}`).join(", ")}. Recipe: ${GUIDE}`,
   );
-  const existing = existAll(folders.flatMap((f) => [f, `${f}/README.md`, `${f}/src`, `${f}/test`]));
+  const existing = existAtRepoRoot(folders.flatMap((f) => [f, `${f}/README.md`, `${f}/src`, `${f}/test`]));
   const readmes = readAllFiles(ROOT, folders.map((f) => `${f}/README.md`));
   const suitesByFolder = trackedSuites(folders);
   for (const folder of folders) {

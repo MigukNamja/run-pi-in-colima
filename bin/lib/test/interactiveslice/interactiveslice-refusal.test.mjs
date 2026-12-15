@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { MODULE, MODEL_REF, THINKING, IMAGE, KEYS, fixtureRepo, HERDR_SRC_NAMES, fixtureInstallerSkeleton } from "../../../../harness/lib/interactiveslicekit.mjs";
+import { MODULE, MODEL_REF, THINKING, IMAGE, KEYS, makeInteractivesliceRepo, HERDR_SRC_NAMES, fixtureInstallerSkeleton } from "../../../../harness/lib/interactiveslicekit.mjs";
 import { cpTree } from "../../../../harness/lib/cptree.mjs";
 
 const shquote = (s) => `'${s.replaceAll("'", `'\\''`)}'`;
@@ -54,7 +54,7 @@ function driver(cases) {
 }
 
 test("#128: a broken template render dies (fail-closed refusal)", () => {
-  const base = fixtureRepo(), baseSkeleton = fixtureInstallerSkeleton();
+  const base = makeInteractivesliceRepo(), baseSkeleton = fixtureInstallerSkeleton();
   let cases;
   try {
     const drops = [...HERDR_SRC_NAMES.map((name) => ({ dropSrc: name, what: `the herdr module ${name}` })), { dropTui: "tui.mts.tpl", what: "the runner folder source" }];
@@ -95,7 +95,7 @@ test("loose extensions are copied by value: host symlinks never become dangling 
 
 
 test("#184: an installer checkout without the fork dies with the remedy — never provisions fork-less", () => {
-  const { dir, home } = fixtureRepo();
+  const { dir, home } = makeInteractivesliceRepo();
   const sdir = fixtureInstallerSkeleton();
   rmSync(join(sdir, ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts"));
   try {

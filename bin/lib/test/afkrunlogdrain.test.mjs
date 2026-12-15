@@ -2,11 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { FULL_SCRIPT, MODULE, makeSandbox, orphanFollowers, run, tagOf } from "../../../harness/lib/afkrunlogfixture.mjs";
+import { FULL_SCRIPT, MODULE, makeAfkrunlogSandbox, orphanFollowers, run, tagOf } from "../../../harness/lib/afkrunlogfixture.mjs";
 import { laggedTailStub, paddedWcStub } from "../../../harness/lib/afkrunlogstubs.mjs";
 
 test("#403 afk_run_logged drains a lagged follower to EOF before stopping it: the child's last-act banner lands exactly once on both sinks, no Terminated notice, prompt teardown (drain path; the fallback-kill path is exempt from the silence assertions)", () => {
-  const dir = makeSandbox();
+  const dir = makeAfkrunlogSandbox();
   try {
     const stubDir = laggedTailStub(dir, "0.3");
     const script = [
@@ -38,7 +38,7 @@ test("#403 afk_run_logged drains a lagged follower to EOF before stopping it: th
 });
 
 test("#186 the follower reads a run log whose size wc pads with leading blanks (BSD wc): padding must not read as garbage", () => {
-  const dir = makeSandbox();
+  const dir = makeAfkrunlogSandbox();
   try {
     const stubDir = paddedWcStub(dir);
     const r = run(dir, FULL_SCRIPT, { PATH: `${stubDir}:${process.env.PATH}` });
@@ -54,7 +54,7 @@ test("#186 the follower reads a run log whose size wc pads with leading blanks (
 });
 
 test("#528 afkrunlog_stop_tail kills a live follower pid and drains a second time (the fallback-kill arm)", () => {
-  const dir = makeSandbox();
+  const dir = makeAfkrunlogSandbox();
   try {
     const script = [
       "AFKRUNLOG_WORK=\"$(mktemp -d \"${TMPDIR:-/tmp}/afkrunlog.XXXXXX\")\"",
