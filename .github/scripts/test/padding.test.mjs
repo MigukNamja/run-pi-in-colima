@@ -109,6 +109,42 @@ test("only the lines the diff adds are judged", () => {
   assert.deepEqual([...addedLines(diff).get("x.mjs")], [1, 2, 3]);
 });
 
+test("an added line whose own text starts with ++ is still an added line", () => {
+  const diff = ["--- a/x.mjs", "+++ b/x.mjs", "@@ -1 +1,4 @@", "+++ a string", "++ plus", "+console.assert(x > 0, 'm');", "+more"].join("\n");
+  assert.deepEqual([...addedLines(diff).get("x.mjs")], [1, 2, 3, 4], "a header is matched by its exact shape, never by a prefix that hunk content can also wear");
+});
+
+test("a deletion beside an edit adds nothing to the file before it", () => {
+  withGitRepo((dir, sh) => {
+    writeFileSync(join(dir, "keep.mjs"), "a1\n");
+    writeFileSync(join(dir, "zzz.mjs"), "d1\n");
+    sh(["add", "-A"]);
+    sh(["commit", "-qm", "seed"]);
+    writeFileSync(join(dir, "keep.mjs"), "a1\na2\n");
+    sh(["rm", "-q", "zzz.mjs"]);
+    sh(["add", "-A"]);
+    sh(["commit", "-qm", "edit"]);
+    const added = addedLines(sh(["diff", "-U0", "HEAD~1..HEAD"]).stdout);
+    assert.deepEqual([...added.get("keep.mjs")], [2], "the deleted file's +++ header must not land on the edited file's last line number");
+    assert.equal(added.has("zzz.mjs"), false, "a deleted file holds no head blob, so it carries no added lines at all");
+  });
+});
+
+test("a deletion after a file emptied to zero lines does not abort the scan", () => {
+  withGitRepo((dir, sh) => {
+    writeFileSync(join(dir, "aaa.mjs"), Array.from({ length: 63 }, (_, i) => `l${i + 1}`).join("\n") + "\n");
+    writeFileSync(join(dir, "zzz.mjs"), "d1\n");
+    sh(["add", "-A"]);
+    sh(["commit", "-qm", "seed"]);
+    writeFileSync(join(dir, "aaa.mjs"), "");
+    sh(["rm", "-q", "zzz.mjs"]);
+    sh(["add", "-A"]);
+    sh(["commit", "-qm", "edit"]);
+    const added = addedLines(sh(["diff", "-U0", "HEAD~1..HEAD"]).stdout);
+    assert.deepEqual([...added], [["aaa.mjs", new Set()]], "the emptied file adds nothing and the deletion beside it adds nothing");
+  });
+});
+
 test("a condition that cannot be false refuses the run", () => {
   withGitRepo((dir, sh) => {
     const base = commit(dir, sh, "seed.mjs", "export const seed = 1;\n");

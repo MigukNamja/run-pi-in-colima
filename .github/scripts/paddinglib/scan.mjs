@@ -15,8 +15,13 @@ const HEAD_SHA = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/;
 
 function trackHunk(out, raw, state) {
   assert(typeof raw === "string", `trackHunk reads ${typeof raw} as one line of the diff, and runPadding hands it the split of git's own output`);
+  if (raw === "+++ /dev/null") {
+    state.file = null;
+    return;
+  }
   if (raw.startsWith("+++ b/")) {
     state.file = raw.slice(6);
+    state.line = null;
     out.set(state.file, new Set());
     return;
   }
@@ -37,7 +42,7 @@ function trackHunk(out, raw, state) {
 export function addedLines(diffText) {
   assert(typeof diffText === "string", `addedLines reads ${typeof diffText} as the -U0 diff of the commits under review, and there is no diff to walk`);
   const out = new Map();
-  const state = { file: null, line: 0 };
+  const state = { file: null, line: null };
   for (const raw of diffText.split("\n")) trackHunk(out, raw, state);
   for (const [path, lines] of out) {
     for (const line of lines) {
