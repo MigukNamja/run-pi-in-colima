@@ -29,25 +29,19 @@ function recordHunk(byFile, path, raw) {
   byFile.set(path, set);
 }
 
+const REMOVED_HEADER_STEPS = [
+  { claims: (raw, s) => raw.startsWith("diff --git "), take: (raw, s) => { s.path = null; s.inHeader = true; } },
+  { claims: (raw, s) => s.inHeader && raw.startsWith("--- "), take: (raw, s) => { s.path = oldPathOf(raw); } },
+  { claims: (raw) => raw.startsWith("@@ "), take: (raw, s, byFile) => { s.inHeader = false; if (s.path) recordHunk(byFile, s.path, raw); } },
+];
+
 function applyRemovedHeader(state, byFile, raw) {
-  assert(raw === null || raw === undefined || typeof raw === "string", `applyRemovedHeader was handed ${JSON.stringify(raw)} as a diff line, and every line it tests for a header prefix is text`);
+  assert(raw === null || raw === undefined || typeof raw === "string", `applyRemovedHeader was handed ${JSON.stringify(raw)} as a diff line, and every line its steps test for a header prefix is text`);
   assert(state.path === null || typeof state.path === "string", `applyRemovedHeader was handed ${JSON.stringify(raw)} over the pre-image path ${JSON.stringify(state.path)}, which is neither a path nor cleared — oldPathOf is the only writer of that path and answers a string or null`);
-  if (raw.startsWith("diff --git ")) {
-    state.path = null;
-    state.inHeader = true;
-    return true;
-  }
-  if (state.inHeader && raw.startsWith("--- ")) {
-    state.path = oldPathOf(raw);
-    return true;
-  }
-  if (raw.startsWith("@@ ")) {
-    state.inHeader = false;
-    if (state.path) recordHunk(byFile, state.path, raw);
-    assert(Number.isInteger(byFile.size), `applyRemovedHeader closed the hunk ${JSON.stringify(raw)} and the removed lines stand in ${byFile.size} file${byFile.size === 1 ? "" : "s"}`);
-    return true;
-  }
-  return false;
+  const step = REMOVED_HEADER_STEPS.find((s) => s.claims(raw, state));
+  if (!step) return false;
+  step.take(raw, state, byFile);
+  return true;
 }
 
 export function removedLinesByFile({ root, base, head = null }) {
