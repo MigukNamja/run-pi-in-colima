@@ -41,7 +41,7 @@ netnames() {
 }
 drop() { for file in preexisting leftover running; do [ -f "$STUB/$file" ] && grep -vxF "$1" "$STUB/$file" > "$STUB/$file.tmp"; [ -f "$STUB/$file.tmp" ] && mv "$STUB/$file.tmp" "$STUB/$file"; done; true; }
 case "$1" in
-  ps) if [ "$2" = "--no-trunc" ]; then cat "$STUB/ids" 2>/dev/null; elif [ "$2" = "-a" ]; then names 1 "$@"; else names 0 "$@"; fi ;;
+  ps) if [ -e "$STUB/ps-fails" ]; then echo "Cannot connect to the Docker daemon" >&2; exit 1; fi; if [ "$2" = "--no-trunc" ]; then cat "$STUB/ids" 2>/dev/null; elif [ "$2" = "-a" ]; then names 1 "$@"; else names 0 "$@"; fi ;;
   rm) for last; do :; done; [ -e "$STUB/stuck-container" ] && exit 1; drop "$last" ;;
   network)
     case "$2" in
@@ -89,6 +89,7 @@ export function fixture() {
     CEZAR_STATE_DIR: join(dir, "state"),
     CEZAR_LAUNCH: join(dir, "fake-cezarlaunch-cli.sh"),
     CEZAR_LEASE_DIR: join(dir, "leases"),
+    HOME: dir,
     CEZAR_START_TIMEOUT: "10",
     CEZAR_POLL: "0.1",
     CEZAR_PORT: port,

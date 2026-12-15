@@ -154,9 +154,9 @@ cmd_stop() {
   fi
   rm -f "$PIDFILE"
   if [ "$waited" != 0 ] && ! wait_containers_gone; then echo "cezar: a container outlived the ${STOP_WAIT}s wait" >&2; failed=1; fi
-  sweep_run || failed=1
+  sweep_stop || failed=1
   [ "$failed" = 0 ] || return 1
-  echo "cezar stopped"
+  if [ "$LOCKS_LEFT" = 1 ]; then echo "cezar stopped, but the lockfiles are in place; see the lines above"; else echo "cezar stopped"; fi
 }
 
 cmd_restart() {
