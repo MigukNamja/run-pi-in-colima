@@ -56,6 +56,37 @@ test("#648: every direct assertion shape passes — assert family, expect(, the 
   });
 });
 
+test("#2127: a base that moved past the fork point is judged over the branch's own change, not over main's", () => {
+  const withEmptyBlock = [
+    'import { test } from "node:test";',
+    'test("asserts nothing", () => {',
+    "  const x = 1;",
+    "});",
+    "",
+  ].join("\n");
+  const cleaned = 'import { test } from "node:test";\nexport const kept = 1;\n';
+  const branchChange = [
+    'import { test } from "node:test";',
+    'import assert from "node:assert/strict";',
+    'test("asserts its own thing", () => {',
+    "  assert.equal(1 + 1, 2);",
+    "});",
+    "",
+  ].join("\n");
+  withAssertionsRepo((dir, g) => {
+    g(["checkout", "-q", "main"]);
+    change(dir, g, "legacy.test.mjs", withEmptyBlock);
+    g(["checkout", "-q", "-b", "work"]);
+    change(dir, g, "branch.test.mjs", branchChange);
+    g(["checkout", "-q", "main"]);
+    change(dir, g, "legacy.test.mjs", cleaned);
+    g(["checkout", "-q", "work"]);
+    const r = runAssertionsGate(["--base", "main"], dir);
+    assert.equal(r.status, 0, `the block main already deleted is not this branch's work: ${r.out}`);
+    assert.match(r.stdout, /1 in-scope block\(s\) across 1 changed test file\(s\)/, r.out);
+  });
+});
+
 test("#648: the CLI's exit contract — 2 for usage and an unresolvable base, never a green lie", () => {
   withAssertionsRepo((dir) => {
     const usage = runAssertionsGate([], dir);

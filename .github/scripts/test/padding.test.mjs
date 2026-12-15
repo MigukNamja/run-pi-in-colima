@@ -174,6 +174,33 @@ test("the verdict is the commit's blob, whatever the working copy says", () => {
   });
 });
 
+test("#2127: a base that moved past the fork point is judged over the branch's own change, not over main's", () => {
+  const padded = [
+    "export function f(x) {",
+    '  console.assert(Number.isFinite(x), "finite");',
+    '  console.assert(true, "always");',
+    '  console.assert(x !== undefined, "a");',
+    '  console.assert(x !== null, "b");',
+    "  return x;",
+    "}",
+    "",
+  ].join("\n");
+  const trimmed = 'export function f(x) {\n  console.assert(Number.isFinite(x), "finite");\n  return x;\n}\n';
+  const clean = 'export function g(x) {\n  console.assert(Number.isFinite(x), "finite");\n  console.assert(x > 0, "positive");\n  return x;\n}\n';
+  withGitRepo((dir, sh) => {
+    const baseBranch = sh(["branch", "--show-current"]).stdout.trim();
+    commit(dir, sh, "pad.mjs", padded);
+    sh(["checkout", "-q", "-b", "work"]);
+    commit(dir, sh, "work.mjs", clean);
+    sh(["checkout", "-q", baseBranch]);
+    commit(dir, sh, "pad.mjs", trimmed);
+    sh(["checkout", "-q", "work"]);
+    const r = gate(["--base", baseBranch, "--head", "HEAD"], dir);
+    assert.equal(r.status, 0, `the padding main already dropped is not this branch's: ${r.out}`);
+    assert.match(r.out, /judged 2 added assertions, 0 vacuous, none refused/, `only the branch's own two assertions were judged: ${r.out}`);
+  });
+});
+
 test("usage and a bad base refuse loudly rather than passing", () => {
   assert.equal(gate([], ROOT).status, 2);
   assert.equal(gate(["--base", "no-such-ref-at-all"], ROOT).status, 2);

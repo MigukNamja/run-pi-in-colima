@@ -125,11 +125,11 @@ function report({ findings, vacuous, total }) {
 }
 
 export function runPadding({ base, head = "HEAD" }) {
-  assert(typeof base === "string" && base !== "", `runPadding diffs ${JSON.stringify(base)}..${head}, and an empty base compares the head against the working tree instead of the ref it was asked about`);
-  assert(typeof head === "string" && head !== "", `runPadding diffs ${base}..${JSON.stringify(head)}, and an empty head compares against nothing at all`);
+  assert(typeof base === "string" && base !== "", `runPadding diffs ${JSON.stringify(base)}...${head}, and an empty base compares the head against the working tree instead of the ref it was asked about`);
+  assert(typeof head === "string" && head !== "", `runPadding diffs ${base}...${JSON.stringify(head)}, and an empty head compares against nothing at all`);
   const headSha = execFileSync("git", ["rev-parse", "--verify", `${head}^{commit}`], { encoding: "utf8" }).trim();
   assert(HEAD_SHA.test(headSha), `rev-parse verified ${head} as ${JSON.stringify(headSha)}; collect reads every added path's blob at ${headSha}:<path>, and a value that is not a sha reads a different object for each file`);
-  const diff = execFileSync("git", ["diff", "-U0", "--no-color", "-M", `${base}..${headSha}`], {
+  const diff = execFileSync("git", ["diff", "-U0", "--no-color", "-M", `${base}...${headSha}`], {
     encoding: "utf8",
     maxBuffer: DIFF_MAX_BUFFER,
   });
