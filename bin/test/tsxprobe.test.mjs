@@ -110,7 +110,7 @@ test("attachgate: tagged ⟺ the test drives the tsx spawn path — the byte-ide
   for (const b of blocks) {
     const name = b.match(/^test\("([^"]+)"/)[1];
     const tagged = /\{ skip: tsxSkip \}/.test(b.split("\n")[0]);
-    const drives = /run\(h,/.test(b);
+    const drives = /runAttachProbe\(h,/.test(b);
     assert.equal(tagged, drives, `tagging must match tsx use for "${name}"`);
     if (tagged) taggedCount += 1;
   }

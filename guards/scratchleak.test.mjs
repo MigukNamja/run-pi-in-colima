@@ -14,7 +14,7 @@ function leftover(script) {
 }
 
 test("a suite using the cezarinstall fixture leaves its TMPDIR empty at exit", () => {
-  const left = leftover('const { makeFixture } = await import("./guards/cezarinstall-fixture.mjs"); makeFixture(); makeFixture();');
+  const left = leftover('const { makeCezarinstallFixture } = await import("./guards/cezarinstall-fixture.mjs"); makeCezarinstallFixture(); makeCezarinstallFixture();');
   assert.deepEqual(left, []);
 });
 
