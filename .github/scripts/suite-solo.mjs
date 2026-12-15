@@ -5,6 +5,7 @@ import { loadavg, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
 import { deadlineFlag } from "./suite-guard.mjs";
+import { withoutRepoLocation } from "./suiteclone.mjs";
 
 export const FLAKY_EXIT = 7;
 
@@ -75,7 +76,7 @@ export function runSolo(file, { env = process.env, timeoutMs = 120000 } = {}) {
   assert(typeof file === "string" && file !== "", `runSolo spawns node --test on ${JSON.stringify(file)}; failingFiles only lists files it found on disk, and an empty path runs the working directory's tests instead, so one flaky file re-runs the whole suite`);
   assert(Number.isInteger(timeoutMs) && timeoutMs > 0, `runSolo gives the child ${timeoutMs + SOLO_GRACE_MS}ms; spawnSync refuses a timeout that is not an unsigned integer with ERR_OUT_OF_RANGE, and that throw lands in the pass that classifies a shard's failures instead of reporting which file was flaky`);
   const dir = mkdtempSync(join(tmpdir(), "suite-solo-"));
-  const childEnv = { ...env, TMPDIR: dir };
+  const childEnv = { ...withoutRepoLocation(env), TMPDIR: dir };
   delete childEnv.NODE_TEST_CONTEXT;
   delete childEnv.NODE_V8_COVERAGE;
   try {

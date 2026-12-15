@@ -19,7 +19,8 @@ after(() => {
   dirs.forEach((d) => rmSync(d, { recursive: true, force: true }));
 });
 
-const sh = (cwd, argv) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...argv], { cwd, encoding: "utf8" });
+const SH_ENV = withoutRepoLocation();
+const sh = (cwd, argv) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...argv], { cwd, encoding: "utf8", env: SH_ENV });
 const tmp = () => {
   const d = mkdtempSync(join(tmpdir(), "gitenvguard-"));
   dirs.push(d);

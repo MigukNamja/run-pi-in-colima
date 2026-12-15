@@ -10,7 +10,7 @@ import { deadlineFlag, guardNodeOptions } from "../.github/scripts/suite-guard.m
 import { reporterArgs, startRecorder, telemetryDir } from "../.github/scripts/suite-telemetry.mjs";
 import { killGroups, reapOnSignals } from "../.github/scripts/suite-procgroup.mjs";
 import { makeSockRoot, SOCK_ROOT_ENV } from "../harness/lib/sockroot.mjs";
-import { driftRefusal, drift, snapshot } from "../.github/scripts/domainslib/repodrift.mjs";
+import { driftRefusal, drift, enforceBare, snapshot } from "../.github/scripts/domainslib/repodrift.mjs";
 import { chooseScratch, leakLine, makeSuiteTmp, reapSuiteTmp } from "../.github/scripts/suite-tmpdir.mjs";
 import { isSupervised, register, superviseOrContinue, withoutSupervisor } from "../.github/scripts/suite-supervise.mjs";
 import { installRefusal, provisionInstall } from "../.github/scripts/suite-installcheck.mjs";
@@ -110,6 +110,12 @@ const runShard = (g, name) => {
   capped.notes.forEach((n) => process.stderr.write(`${n}\n`));
   return spawn(capped.argv[0], capped.argv.slice(1), { stdio: ["ignore", "pipe", "pipe"], env });
 };
+
+const bare = enforceBare(process.cwd());
+if (bare) {
+  process.stderr.write(`${bare}\n`);
+  process.exit(1);
+}
 
 const driftBefore = snapshot(process.cwd());
 
