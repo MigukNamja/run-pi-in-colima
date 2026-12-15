@@ -34,24 +34,10 @@ function globRejections(kind, globs) {
   return out;
 }
 
-function supersetRejections(testGlobs, coverageGlobs, exempt) {
-  const measured = new Set(coverageGlobs);
-  const excused = new Set(exempt.map((e) => e.glob));
-  const out = [];
-  for (const g of testGlobs) {
-    if (!excused.has(g) && !measured.has(g)) out.push(`test glob ${g}: the test script runs it, the coverage script does not measure it`);
-  }
-  return out;
-}
-
-function coverageOnlyRejections(testGlobs, coverageGlobs, allowlist) {
-  const testSet = new Set(testGlobs);
-  const allowGlobs = new Set(allowlist.map((e) => e.glob));
-  const out = [];
-  for (const g of coverageGlobs) {
-    if (!testSet.has(g) && !allowGlobs.has(g)) out.push(`coverage glob ${g}: coverage-only, and not in the coverage-only allowlist`);
-  }
-  return out;
+function oneSidedRejections(items, counterparts, excused, complain) {
+  const measured = new Set(counterparts);
+  const excusedGlobs = new Set(excused.map((e) => e.glob));
+  return items.filter((g) => !measured.has(g) && !excusedGlobs.has(g)).map(complain);
 }
 
 function exemptionRejections(testGlobs, exempt) {
@@ -90,8 +76,8 @@ function audit(scripts, exempt = EXEMPT, allowlist = COVERAGE_ONLY) {
   return [
     ...globRejections("test", testGlobs),
     ...globRejections("coverage", coverageGlobs),
-    ...supersetRejections(testGlobs, coverageGlobs, exempt),
-    ...coverageOnlyRejections(testGlobs, coverageGlobs, allowlist),
+    ...oneSidedRejections(testGlobs, coverageGlobs, exempt, (g) => `test glob ${g}: the test script runs it, the coverage script does not measure it`),
+    ...oneSidedRejections(coverageGlobs, testGlobs, allowlist, (g) => `coverage glob ${g}: coverage-only, and not in the coverage-only allowlist`),
     ...exemptionRejections(testGlobs, exempt),
     ...allowlistRejections(coverageGlobs, allowlist),
     ...duplicateRejections("test", testGlobs),

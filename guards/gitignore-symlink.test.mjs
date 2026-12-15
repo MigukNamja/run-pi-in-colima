@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { isolatedGit } from "../harness/lib/isolatedgit.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -43,22 +44,9 @@ function reincluded(ignoreFile) {
 
 function materialize(gitignoreSource) {
   const dir = mkdtempSync(join(tmpdir(), "gitignore-symlink-"));
-  git(["init", "-q"], dir);
+  isolatedGit(["init", "-q"], dir);
   writeFileSync(join(dir, ".gitignore"), readFileSync(gitignoreSource));
   return dir;
-}
-
-function git(args, cwd) {
-  return spawnSync("git", args, {
-    cwd,
-    encoding: "utf8",
-    env: {
-      ...process.env,
-      GIT_CONFIG_GLOBAL: "/dev/null",
-      GIT_CONFIG_SYSTEM: "/dev/null",
-      GIT_CONFIG_NOSYSTEM: "1",
-    },
-  });
 }
 
 function worktreePath(entry) {
@@ -88,12 +76,12 @@ for (const [ignoreFile, entries] of ENTRIES) {
     const dir = materialize(join(ROOT, ignoreFile));
     try {
       symlinkSync(join(tmpdir(), "gitignore-symlink-real-target"), join(dir, "node_modules"));
-      const probe = git(["check-ignore", "-v", "node_modules"], dir);
+      const probe = isolatedGit(["check-ignore", "-v", "node_modules"], dir);
       assert.equal(probe.status, 0, `check-ignore must match the symlink: ${probe.stderr}`);
       const pattern = reportedPattern(probe);
       assert.notEqual(pattern, "node_modules/", "the directory-only trailing-slash form cannot match a symlink — this is the #351 trap");
       assert.equal(pattern, "node_modules");
-      const add = git(["add", "-A", "--dry-run"], dir);
+      const add = isolatedGit(["add", "-A", "--dry-run"], dir);
       assert.equal(add.status, 0);
       assert.ok(!/node_modules/.test(add.stdout), `add -A must not propose node_modules: ${add.stdout}`);
     } finally {
@@ -112,7 +100,7 @@ for (const [ignoreFile, entries] of ENTRIES) {
         symlinkSync(entry === "node_modules" ? liveTarget : `/nonexistent-target-${path.replace(/\//g, "-")}`, join(dir, path));
         return path;
       });
-      const probe = git(["check-ignore", "-v", ...paths], dir);
+      const probe = isolatedGit(["check-ignore", "-v", ...paths], dir);
       assert.equal(probe.status, 0, `check-ignore must match every symlink: ${probe.stderr}`);
       const patternFor = new Map(
         probe.stdout
@@ -130,7 +118,7 @@ for (const [ignoreFile, entries] of ENTRIES) {
         assert.notEqual(pattern, `${entry}/`, "the directory-only trailing-slash form cannot match a symlink — this is the #351 trap");
         assert.equal(pattern, entry, `the matching pattern must be the slashless entry line for ${entry}`);
       }
-      const add = git(["add", "-A", "--dry-run"], dir);
+      const add = isolatedGit(["add", "-A", "--dry-run"], dir);
       assert.equal(add.status, 0);
       const negative = new RegExp(`(^|\\n)add '(?:${paths.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})'(\\n|$)`);
       assert.doesNotMatch(add.stdout, negative, `add -A must not propose any ignored symlink: ${add.stdout}`);
@@ -159,7 +147,7 @@ for (const [ignoreFile, entries] of ENTRIES) {
         if (anchored(entry)) mustPropose.push(nestedPath);
         else mustIgnore.push(nestedPath);
       });
-      const probe = git(["check-ignore", "-v", ...probes.flatMap((p) => [p.own, p.nested])], dir);
+      const probe = isolatedGit(["check-ignore", "-v", ...probes.flatMap((p) => [p.own, p.nested])], dir);
       const patternFor = new Map(
         probe.stdout
           .trimEnd()
@@ -179,7 +167,7 @@ for (const [ignoreFile, entries] of ENTRIES) {
         }
       }
       writeFileSync(join(dir, "visible.txt"), "x\n");
-      const add = git(["add", "-A", "--dry-run"], dir);
+      const add = isolatedGit(["add", "-A", "--dry-run"], dir);
       assert.equal(add.status, 0);
       assert.match(add.stdout, /visible\.txt/, "control: the ignore machinery must still propose ordinary files");
       const escaped = (p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

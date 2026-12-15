@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { makeFixtureTree } from "../harness/lib/fixturetree.mjs";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,13 +20,6 @@ const LEAKER = [
   "});",
 ].join("\n");
 
-const fixture = (files) => {
-  const dir = mkdtempSync(join(tmpdir(), "supervisor-fx-"));
-  mkdirSync(join(dir, "t"));
-  for (const [n, body] of Object.entries(files)) writeFileSync(join(dir, "t", n), body);
-  return dir;
-};
-
 const run = (dir, base) => {
   const env = cleanFixtureEnv();
   delete env.NODE_TEST_CONTEXT;
@@ -36,7 +30,7 @@ const NO_SUBREAPER = process.platform !== "linux" &&
   "this platform has no subreaper hand-off, and a detached writer's parent outlives it by about a millisecond, so a 50 ms sweep cannot see it";
 
 test("a shard that leaves a detached writer fails the run naming it, keeps the results and reaps only after the join", { skip: NO_SUBREAPER }, () => {
-  const dir = fixture({ "a.test.mjs": LEAKER, "b.test.mjs": 'import { test } from "node:test";\ntest("y", () => {});\n' });
+  const dir = makeFixtureTree("supervisor-fx-", "t", { "a.test.mjs": LEAKER, "b.test.mjs": 'import { test } from "node:test";\ntest("y", () => {});\n' });
   const base = mkdtempSync(join(tmpdir(), "supervisor-base-"));
   try {
     const r = run(dir, base);
@@ -54,7 +48,7 @@ test("a shard that leaves a detached writer fails the run naming it, keeps the r
 });
 
 test("a clean run passes and leaves no entry behind", () => {
-  const dir = fixture({ "a.test.mjs": 'import { test } from "node:test";\ntest("x", () => {});\n', "b.test.mjs": 'import { test } from "node:test";\ntest("y", () => {});\n' });
+  const dir = makeFixtureTree("supervisor-fx-", "t", { "a.test.mjs": 'import { test } from "node:test";\ntest("x", () => {});\n', "b.test.mjs": 'import { test } from "node:test";\ntest("y", () => {});\n' });
   const base = mkdtempSync(join(tmpdir(), "supervisor-base-"));
   try {
     const r = run(dir, base);
@@ -108,7 +102,7 @@ test("the supervisor deletes a registered dir only after every descendant is gon
 });
 
 test("without python3 the runner refuses, and the opt-out labels the run unsupervised", () => {
-  const dir = fixture({ "a.test.mjs": 'import { test } from "node:test";\ntest("x", () => {});\n', "b.test.mjs": 'import { test } from "node:test";\ntest("y", () => {});\n' });
+  const dir = makeFixtureTree("supervisor-fx-", "t", { "a.test.mjs": 'import { test } from "node:test";\ntest("x", () => {});\n', "b.test.mjs": 'import { test } from "node:test";\ntest("y", () => {});\n' });
   try {
     const env = { ...cleanFixtureEnv(), PATH: "", SUITE_IN_CLONE: "1" };
     delete env.NODE_TEST_CONTEXT;
@@ -249,7 +243,7 @@ test("#2021: green tests that leaked a process exit 6, red tests exit 1, both to
 });
 
 test("#2021: the last line names every leaked process by pid, test path and command, so a red exit needs no grep", { skip: NO_SUBREAPER }, () => {
-  const dir = fixture({ "a.test.mjs": DETACHED_LEAKER });
+  const dir = makeFixtureTree("supervisor-fx-", "t", { "a.test.mjs": DETACHED_LEAKER });
   const base = mkdtempSync(join(tmpdir(), "supervisor-named-"));
   try {
     const r = run(dir, base);

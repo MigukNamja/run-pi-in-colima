@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { failAt, regexAllowedAfter, scanString, scanRegexBody, skipComment, scanWord, JS_WORDCHAR, JS_QUOTES } from "./lexcore.mjs";
+import { failAt, regexAllowedAfter, scanString, scanRegexBody, skipComment, consumeWord, JS_QUOTES } from "./lexcore.mjs";
 
 export const resetSig = (state) => {
   assert(typeof state?.sig === "string" && typeof state?.word === "string", `resetSig clears ${JSON.stringify(state)}, whose sig and word fields are what regexAllowedAfter reads to decide whether a / opens a regex`);
@@ -80,16 +80,6 @@ function tryRegex(text, k, state) {
   return end;
 }
 
-function lexWord(text, k, state) {
-  if (!JS_WORDCHAR.test(text[k])) return -1;
-  const end = scanWord(text, k, state);
-  assert(end > k && end <= text.length, `the word at ${k} ends at ${end}; stepLexer resumes there, and an end at or before ${k} re-reads the same character forever`);
-  assert(state.word === text.slice(k, end), `scanWord left ${JSON.stringify(state.word)} for the word at ${k}; regexAllowedAfter reads state.word to tell a keyword before / from an operand, so a word that is not the text just consumed misreads the next /`);
-  state.sig = "word";
-  state.sig2 = "";
-  return end;
-}
-
 function lexBrace(text, k, state) {
   const c = text[k];
   if (c !== "{" && c !== "}") return -1;
@@ -102,7 +92,7 @@ function lexBrace(text, k, state) {
   return k + 1;
 }
 
-const LEX_STEPS = [lexComment, lexQuoted, lexRegex, lexWord, lexBrace];
+const LEX_STEPS = [lexComment, lexQuoted, lexRegex, consumeWord, lexBrace];
 
 function stepLexer(text, k, state, fail) {
   assert(Number.isInteger(k) && k >= 0 && k < text.length, `stepLexer advances the brace walk one offset at a time and was asked about ${k} in a ${text.length}-character text; every step reads text[${k}]`);
