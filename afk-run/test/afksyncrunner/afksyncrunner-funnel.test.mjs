@@ -31,7 +31,7 @@ test("#529 runQueue: a crash inside the loop is funneled, not lost — failed co
       }
       return "";
     };
-    const r = await runQueue({ repoRoot: h.dir, run: async () => ({ iterations: [] }), gh, maxTickets: 10, gates: { shapeGate: greenShapeGate, suiteGate: syncedSuiteGate, baselineGate: { argv: ["true"], timeoutSecs: 5, targetSecs: 300 }, probeSandbox: greenProbeSandbox }, out: outC.stream, errOut: errC.stream });
+    const r = await runQueue({ repoRoot: h.dir, run: async () => ({ iterations: [] }), gh, maxTickets: 10, gates: { shapeGate: greenShapeGate, suiteGate: syncedSuiteGate, baselineGate: { argv: ["true"], timeoutSecs: 5, targetSecs: 300 }, probeSandbox: greenProbeSandbox() }, out: outC.stream, errOut: errC.stream });
     assert.equal(r.exitCode, 1);
     assert.equal(r.stopReason, "queue loop crashed");
     assert.equal(r.summary.failed, 1);

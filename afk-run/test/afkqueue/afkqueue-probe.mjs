@@ -27,14 +27,15 @@ const PROBE_RED_OUTPUT = [
   "   FAIL vito/back-end — cmd exited 1 (verdict null)",
   "contract group: PASS — 10 cross-domain pins",
 ].join("\n");
-const greenProbeSandbox = (log) => async () => ({
+const replaySandbox = (lines, exitCode, onCommand) => ({
   exec: async (command, { onLine } = {}) => {
-    if (log) log.push(command);
-    if (onLine) for (const line of PROBE_GREEN_OUTPUT.split("\n")) onLine(line);
-    return { stdout: "", stderr: "", exitCode: 0 };
+    if (onCommand) onCommand(command);
+    if (onLine) for (const line of lines) onLine(line);
+    return { stdout: "", stderr: "", exitCode };
   },
   close: async () => ({}),
 });
+const greenProbeSandbox = (log) => async () => replaySandbox(PROBE_GREEN_OUTPUT.split("\n"), 0, log && ((command) => log.push(command)));
 const localExecProbeSandbox = (root) => async (opts) => {
   const { execFile } = await import("node:child_process");
   return {
@@ -54,4 +55,4 @@ const probeRecordOf = (h) => JSON.parse(readFileSync(join(h.dir, ".sandcastle", 
 const probeArtifactOf = (h) => readFileSync(join(h.dir, ".sandcastle", "outbox", "probe.md"), "utf8");
 const probeLines = (err) => err.match(/^==> AFK probe: .*$/gm) ?? [];
 
-export { PROBE_GREEN_OUTPUT, PROBE_RED_OUTPUT, greenProbeSandbox, localExecProbeSandbox, probeRecordOf, probeArtifactOf, probeLines };
+export { PROBE_GREEN_OUTPUT, PROBE_RED_OUTPUT, replaySandbox, greenProbeSandbox, localExecProbeSandbox, probeRecordOf, probeArtifactOf, probeLines };
