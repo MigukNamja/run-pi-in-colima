@@ -263,9 +263,10 @@ const finish = () => {
     rc = rc || 1;
   }
   soloGate();
-  const changes = drift(driftBefore, snapshot(process.cwd()));
+  const driftAfter = snapshot(process.cwd());
+  const changes = drift(driftBefore, driftAfter);
   if (changes.length) {
-    process.stderr.write(`${driftRefusal(changes)}\n`);
+    process.stderr.write(`${driftRefusal(changes, driftBefore, driftAfter)}\n`);
     process.exit(1);
   }
   process.exit(process.exitCode === 1 ? 1 : rc);
