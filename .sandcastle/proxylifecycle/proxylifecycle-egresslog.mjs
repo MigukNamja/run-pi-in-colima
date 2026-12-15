@@ -3,7 +3,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { egressLogDir, EGRESS_ALIAS, GH_RW_ALIAS, NETWORK_ALIAS, OBSIDIAN_ALIAS, EGRESS_PORT, PROXY_LABEL, PROXY_LABEL_STAGE, PROXY_LABEL_START, ProxyConfigError } from "./proxylifecycle-shared.mjs";
-import { dockerOut, waitUntilRunning } from "./proxylifecycle-docker.mjs";
+import { containerNetworks, waitUntilRunning } from "./proxylifecycle-docker.mjs";
+import { probeInContainer, refuseFailedProof } from "./proxylifecycle-egress.mjs";
 import { describeFailedStart } from "./proxylifecycle-postmortem.mjs";
 
 export const EGRESS_LABEL = "runpi.egresslog";
@@ -58,18 +59,10 @@ function hasLoggedProbe(logPath) {
   return false;
 }
 
-function membershipOf(runDocker, container) {
-  assert(container.length > 0, `membership is read for a named container, got ${JSON.stringify(container)}`);
-  const out = dockerOut(runDocker, ["inspect", "-f", "{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}", container]);
-  const names = String(out).split(/\s+/).filter(Boolean).sort();
-  assert(!names.includes("null") && !names.includes("undefined"), "the inspect format yields network names, not Go template placeholders");
-  return names;
-}
-
 export function assertEgressMembership(runDocker, container, expected) {
   assert(expected.length > 0, `membership is judged against at least one network, got ${expected.length}`);
   assert(expected.every((name) => typeof name === "string" && name.length > 0 && !/\s/.test(name)), `every network the sidecar is judged against is one whitespace-free name, got ${JSON.stringify(expected)}`);
-  const got = membershipOf(runDocker, container);
+  const got = containerNetworks(runDocker, container);
   const want = [...expected].sort();
   if (got.join(" ") !== want.join(" ")) {
     throw new ProxyConfigError(`the egress logging proxy ${container} is on networks [${got.join(", ")}], expected exactly [${want.join(", ")}] — it is the one door out of the internal run network`);
@@ -151,7 +144,7 @@ export function runEgressLogProbe({ runDocker, network, image, logPath, log }) {
   assert(logPath.length > 0, `the probe reads a named log file, got ${JSON.stringify(logPath)}`);
   assert(network.length > 0, `the probe runs in a named network, got ${JSON.stringify(network)}`);
   assert(image.length > 0, `the probe runs from a named image, got ${JSON.stringify(image)}`);
-  const out = String(runDocker(["run", "--rm", "--network", network, "--entrypoint", "bash", image, "-c", egressProbeScript()]));
+  const out = probeInContainer({ runDocker, network, image, script: egressProbeScript() });
   const readable = /^direct (reachable|blocked)/m.test(out) && /^via-proxy/m.test(out);
   const direct = /^direct reachable/m.test(out) ? "reachable" : "blocked";
   const connected = /^via-proxy HTTP\/1\.[01] 200/m.test(out);
@@ -190,7 +183,7 @@ export async function proveEgressLog(runDocker, opts, egress, network, teardown,
   assert(!verdict.logged || existsSync(egress.logPath), `a logged verdict rests on a log file the sidecar actually wrote, got ${verdict.logged} for ${egress.logPath}`);
   const { ok } = verdict;
   if (ok) return;
-  await teardown();
-  if (!verdict.readable) throw new ProxyConfigError("the egress log probe failed: the probe produced no readable output, so neither blocking nor logging was proved");
-  throw new ProxyConfigError("the egress log probe failed: a direct dial skipped the proxy or a proxied connection was not logged — the egress lines above name which");
+  await refuseFailedProof(verdict, teardown, verdict.readable
+    ? "the egress log probe failed: a direct dial skipped the proxy or a proxied connection was not logged — the egress lines above name which"
+    : "the egress log probe failed: the probe produced no readable output, so neither blocking nor logging was proved");
 }

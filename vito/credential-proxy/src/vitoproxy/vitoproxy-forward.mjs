@@ -9,6 +9,16 @@ import { isReceivePack, inspectPush } from "./vitoproxy-recvpack.mjs";
 const HOP = ["connection", "keep-alive", "proxy-connection", "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade"];
 export const RELAY_IDLE_MS = 120_000;
 
+export function stripClientHeaders(headers, stripped) {
+  assert(typeof headers === "object", `stripClientHeaders strips ${typeof headers}, and each route hands it the request's own headers`);
+  assert(Array.isArray(stripped) && stripped.every((n) => typeof n === "string" && n.length > 0), `stripClientHeaders is handed ${JSON.stringify(stripped)} as the names this route shields, and an empty name would shield every header`);
+  const out = Object.fromEntries(Object.entries(headers).filter(([k]) => !stripped.includes(k) && !k.startsWith("x-forwarded-")));
+  const kept = Object.keys(out);
+  assert(!kept.some((k) => stripped.includes(k)), `stripClientHeaders kept ${kept.filter((k) => stripped.includes(k))} past its filter, and a surviving credential header would reach the upstream the route exists to shield`);
+  assert(!kept.some((k) => k.startsWith("x-forwarded-")), `stripClientHeaders kept a forwarding header past its filter, and a surviving x-forwarded- header would let the upstream trust the client's claim about the chain`);
+  return out;
+}
+
 export function refuse(res, reason, host) {
   assert(typeof reason === "string", `refuse tells the client ${typeof reason}, and every caller names why the proxy refused`);
   assert(typeof host === "string", `refuse names the refused host as ${typeof host}, and a refusal without its host would leave the egress audit nothing to match`);

@@ -79,11 +79,15 @@ function requireToken(keys, name) {
   assert(Boolean(String(keys[name]).trim()), "a surviving token is non-empty");
 }
 
-function serverLine(host, port, caFile) {
+export function serverLine(host, port, { caFile, tls = true }) {
   assert(typeof host === "string" && host.length > 0, `the server line names a non-empty upstream host (got ${JSON.stringify(host)})`);
-  const line = `  server upstream ${host}:${port} ssl verify required ca-file ${caFile} sni str(${host})`;
-  assert(line.includes(`ssl verify required ca-file ${caFile}`), `the upstream server verifies TLS against the CA file ${caFile}`);
-  assert(line.includes(`sni str(${host})`), `the upstream server ${host} sends itself as SNI`);
+  assert(typeof caFile === "string" && caFile.length > 0, `a TLS upstream server line names the CA file it verifies against (got ${JSON.stringify(caFile)})`);
+  const target = `${host}:${port}`;
+  const line = tls ? `  server upstream ${target} ssl verify required ca-file ${caFile} sni str(${host})` : `  server upstream ${target}`;
+  assert(line.includes(`server upstream ${target}`), `the server line dials the planned upstream host and port (planned ${target}, rendered '${line.trim()}')`);
+  assert(tls === line.includes("ssl verify required"), "only a TLS upstream is dialed with ssl verify");
+  assert(!tls || line.includes(`ssl verify required ca-file ${caFile}`), `a TLS upstream server verifies against the CA file ${caFile}`);
+  assert(!tls || line.includes(`sni str(${host})`), `a TLS upstream server ${host} sends itself as SNI`);
   return line;
 }
 
@@ -137,14 +141,14 @@ export function githubConfigLines(github = {}, keys) {
     `  http-request set-var(txn.pat) env(${tokenName})`,
     '  http-request set-header Authorization "Basic %[str(x-access-token:),concat(,txn.pat),base64]"',
     `  http-request set-header Host ${u.gitHost}`,
-    serverLine(u.gitHost, u.gitPort, u.caFile),
+    serverLine(u.gitHost, u.gitPort, { caFile: u.caFile }),
     "",
     "backend gh_api",
     `  http-request set-header Authorization "Bearer \${${tokenName}}"`,
     `  http-request set-header Host ${u.apiHost}`,
     "  http-request set-path %[path,regsub(^/api/v3,)]",
     "  http-request set-path %[path,regsub(^/api,)]",
-    serverLine(u.apiHost, u.apiPort, u.caFile),
+    serverLine(u.apiHost, u.apiPort, { caFile: u.caFile }),
   ];
   assert(lines.every((l) => !l.includes(GITHUB_SENTINEL)), `no line of the config carries the placeholder credential ${GITHUB_SENTINEL}`);
   assert(lines.some((l) => l.includes(`env(${tokenName})`)) && lines.some((l) => l.includes(`Bearer \${${tokenName}}`)), `both backends read the token from the configured key name ${tokenName}`);

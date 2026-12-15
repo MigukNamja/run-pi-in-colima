@@ -1,4 +1,6 @@
 import assert from "node:assert";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   DEFAULT_PORT_BASE,
   HAPROXY_IMAGE,
@@ -7,13 +9,28 @@ import {
   ProxyConfigError,
   assignPorts,
   isLocalUpstream,
+  resolveStoreDir,
 } from "./proxylifecycle-shared.mjs";
 
-function requireProvidersMap(modelsDoc) {
-  assert(arguments.length === 1, "the providers requirement reads exactly one models document");
+export function readModelsInputs(opts, { command, needs }) {
+  assert(typeof opts === "object" && opts !== null, `${command} resolves its inputs from an options object (got ${typeof opts})`);
+  assert(typeof needs === "string" && needs.length > 0, `a command that needs a models path refuses by naming it (got ${JSON.stringify(needs)})`);
+  const modelsPath = opts.modelsPath;
+  assert(typeof modelsPath === "string" && modelsPath.length > 0, `${command} names the models path it derives from (got ${JSON.stringify(modelsPath)})`);
+  const storeDir = resolveStoreDir(opts.storeDir);
+  const modelsDoc = JSON.parse(readFileSync(modelsPath, "utf8"));
+  const storeFile = join(storeDir, "providers.json");
+  assert(storeFile.startsWith(storeDir) && storeFile.endsWith("providers.json"), `the derived store file sits in the store dir this command resolved (${storeFile} under ${storeDir})`);
+  return { modelsPath, storeDir, modelsDoc, storeFile };
+}
+
+const NO_PROVIDERS_REFUSAL = "models.json has no providers object — the document carries its providers as a name → { baseUrl, apiKey } map; bin/init-repo.sh writes one at .sandcastle/models.json, so run it once and point --models there, then re-run";
+
+export function requireProvidersMap(modelsDoc, { refuse = NO_PROVIDERS_REFUSAL } = {}) {
+  assert(typeof refuse === "string" && refuse.length > 0, `a document with no providers object refuses by name (got ${JSON.stringify(refuse)})`);
   const providers = modelsDoc?.providers;
   if (providers === null || typeof providers !== "object" || Array.isArray(providers)) {
-    throw new ProxyConfigError("models.json has no providers object — the document carries its providers as a name → { baseUrl, apiKey } map; bin/init-repo.sh writes one at .sandcastle/models.json, so run it once and point --models there, then re-run");
+    throw new ProxyConfigError(refuse);
   }
   assert(providers === modelsDoc.providers, "the providers map returned is the document's own");
   return providers;

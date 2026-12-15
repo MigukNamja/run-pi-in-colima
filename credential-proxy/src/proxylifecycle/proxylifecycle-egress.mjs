@@ -1,5 +1,7 @@
 import assert from "node:assert";
 
+import { ProxyConfigError } from "./proxylifecycle-shared.mjs";
+
 const EGRESS_ALLOWLIST = {
   "version": 1,
   "note": "What the AFK sandbox may reach on its internal run network (#936), and the destinations the session-start probe proves it cannot. proxylifecycle-egress.test.mjs fails when either list grows without a reason.",
@@ -95,6 +97,22 @@ export function parseProbe(entries, out) {
   return results;
 }
 
+export function probeInContainer({ runDocker, network, image, script }) {
+  assert(typeof runDocker === "function", `the probe script runs through a docker runner function (got ${typeof runDocker})`);
+  assert(network.length > 0 && image.length > 0, `the probe runs in a named network from a named image (got network ${JSON.stringify(network)} and image ${JSON.stringify(image)})`);
+  assert(script.length > 0, `the probe runs a named script (got ${JSON.stringify(script.slice(0, 40))})`);
+  return String(runDocker(["run", "--rm", "--network", network, "--entrypoint", "bash", image, "-c", script]));
+}
+
+export async function refuseFailedProof(verdict, teardown, message) {
+  assert(typeof teardown === "function", `a failed proof tears the run down, and the caller hands it a teardown function (got ${typeof teardown})`);
+  assert(verdict !== null && typeof verdict === "object", `a proof verdict is an object the proof returned (got ${typeof verdict})`);
+  if (verdict.ok) return;
+  assert(typeof message === "string" && message.length > 0, `a failed proof refuses with a named reason (got ${JSON.stringify(message)})`);
+  await teardown();
+  throw new ProxyConfigError(message);
+}
+
 export function egressLine(r) {
   assert(typeof r.id === "string" && r.id.length > 0, `a verdict line names the probe it reports (got ${JSON.stringify(r.id)})`);
   const line = `AFK egress: ${r.id} ${r.got}${r.ok ? "" : ` (expected ${r.expect})`}`;
@@ -105,9 +123,8 @@ export function egressLine(r) {
 
 export function runEgressProbe({ runDocker, network, image, ports, log, gateway, allow = loadEgressAllowlist() }) {
   assert(typeof log === "function", "the probe reports every verdict through a log function");
-  assert(network.length > 0 && image.length > 0, `the probe runs in a named network from a named image (got network ${JSON.stringify(network)} and image ${JSON.stringify(image)})`);
   const entries = probeEntries(allow, ports, gateway);
-  const out = runDocker(["run", "--rm", "--network", network, "--entrypoint", "bash", image, "-c", probeScript(entries)]);
+  const out = probeInContainer({ runDocker, network, image, script: probeScript(entries) });
   const results = parseProbe(entries, out);
   const detail = String(out).split("\n").filter((l) => /^env |^\d+ detail /.test(l));
   for (const l of detail.filter((d) => d.startsWith("env "))) log(`AFK egress: ${l}`);

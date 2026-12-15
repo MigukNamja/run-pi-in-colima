@@ -41,6 +41,20 @@ test("startProxyLifecycle: store-driven start writes the rendered config and tea
   }
 });
 
+test("startProxyLifecycle: a teardown that refuses warns instead of throwing, and still takes the run down", async () => {
+  const f = lifeFixture();
+  try {
+    const docker = fakeDockerFor(f.cfgText);
+    const life = await startProxyLifecycle({ storeDir: f.storeDir, docker, noSignalHandlers: true });
+    rmSync(life.configDir, { recursive: true, force: true });
+    await life.teardown();
+    assert.ok(docker.calls.some((c) => c[0] === "rm" && c[2] === life.container), `a refused config-dir removal still leaves the container removed, saw ${docker.calls.map((c) => c.join(" ")).join(" | ")}`);
+    assert.ok(docker.calls.some((c) => c[0] === "network" && c[1] === "rm" && c[2] === life.network), "the run network is removed even when the config dir was already gone");
+  } finally {
+    f.dispose();
+  }
+});
+
 test("startProxyLifecycle: a tampered in-container copy refuses before start, sidecar left for post-mortem", async () => {
   const f = lifeFixture();
   try {
