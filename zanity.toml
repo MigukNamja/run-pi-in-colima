@@ -371,6 +371,12 @@ disable = ["filesystem-in-test", "network-in-test", "process-in-test"]
 [paths."test/reprovision.test.mjs"]
 disable = ["eager-test", "filesystem-in-test", "long-file", "long-test", "process-in-test"]
 
+[paths."test/reprovision-report.test.mjs"]
+disable = ["eager-test", "long-test"]
+
+[paths."test/reprovision-wiring.test.mjs"]
+disable = ["long-test"]
+
 [paths."credential-proxy/src/proxylifecycle/proxylifecycle-egresslog.mjs"]
 disable = ["long-parameter-list", "parameter-file-path"]
 

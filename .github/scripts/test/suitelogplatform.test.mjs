@@ -128,8 +128,8 @@ test("the reason without the freshness title is refused on every platform", () =
   }
 });
 
-test("guards/templategolden.test.mjs still carries the freshness title, the reason and no silent return", () => {
-  const src = readFileSync(join(ROOT, "guards", "templategolden.test.mjs"), "utf8");
+test("guards/templategolden-images.test.mjs still carries the freshness title, the reason and no silent return", () => {
+  const src = readFileSync(join(ROOT, "guards", "templategolden-images.test.mjs"), "utf8");
   assert.ok(src.includes(PROVISIONED_TITLE), `the file no longer carries "${PROVISIONED_TITLE}", so the allowance matches nothing and the two freshness tests would refuse for a reason nobody named`);
   assert.ok(src.includes("the provisioned copy is not tracked"), "the skip reason the allowance matches is gone from the source");
   assert.equal(src.match(/freshnessSkip\("Dockerfile(?:\.afk)?"\)/g)?.length, 2, "both freshness tests must be registered with the skip option, or one of them reports a check it did not run");

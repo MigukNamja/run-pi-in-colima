@@ -156,8 +156,6 @@ export function buildTree(dir, opts) {
   writeFileSync(join(dir, "domains.json"), `${JSON.stringify(opts.manifest ?? FIXTURE_MANIFEST, null, 2)}\n`);
 
   writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\n");
-  const seeded = spawnSync("python3", [join(ROOT, "scanners", "src", "ccnscan.py"), dir, "--rebaseline", "--reset", "--grew-because", "the fixture's first baseline"], { encoding: "utf8" });
-  assert.equal(seeded.status, 0, `the fixture tree's ratchet baseline: ${seeded.stderr}`);
   const seededFunctions = spawnSync("python3", [join(ROOT, "scanners", "src", "ccnscan.py"), dir, "--rebaseline-functions", "--reset", "--grew-because", "the fixture's first function ratchet"], { encoding: "utf8" });
   assert.equal(seededFunctions.status, 0, `the fixture tree's function ratchet: ${seededFunctions.stderr}`);
   g(["add", "-A"]);
@@ -239,8 +237,6 @@ export function stubPlanner(repo) {
       "",
     ].join("\n"),
   );
-  const seeded = spawnSync("python3", [join(ROOT, "scanners", "src", "ccnscan.py"), repo.dir, "--rebaseline"], { encoding: "utf8" });
-  assert.equal(seeded.status, 0, `the stubbed tree's ratchet baseline: ${seeded.stderr}`);
   const seededFunctions = spawnSync("python3", [join(ROOT, "scanners", "src", "ccnscan.py"), repo.dir, "--rebaseline-functions", "--reset", "--grew-because", "the stubbed tree's first function ratchet"], { encoding: "utf8" });
   assert.equal(seededFunctions.status, 0, `the stubbed tree's function ratchet: ${seededFunctions.stderr}`);
 }

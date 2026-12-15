@@ -21,7 +21,7 @@ step_padding() {
 step_twins() {
   command -v node >/dev/null 2>&1 || return 3
   local out="$LOG.twins" rc
-  local suites="guards/servicefolder-twins.test.mjs guards/shippedmanifest.test.mjs guards/shipmanifest.test.mjs guards/depsmanifest.test.mjs guards/templategolden.test.mjs"
+  local suites="guards/servicefolder-twins.test.mjs guards/shippedmanifest/shippedmanifest.test.mjs guards/shippedmanifest/shippedmanifest-manifest.test.mjs guards/shippedmanifest/shippedmanifest-ship.test.mjs guards/shipmanifest.test.mjs guards/depsmanifest.test.mjs guards/templategolden.test.mjs guards/templategolden-images.test.mjs guards/templategolden-piwork.test.mjs"
   node --test $suites > "$out" 2>&1
   rc=$?
   grep -aE '^(not ok|# (tests|pass|fail)) ' "$out" | sed 's/^/   /'
@@ -182,7 +182,7 @@ step_agentsbudget() {
 step_filelength() {
   command -v python3 >/dev/null 2>&1 || return 3
   local out="$LOG.filelength" rc
-  python3 scanners/src/ccnscan.py . --files --baseline .filelength-baseline.json --fail > "$out" 2>&1
+  python3 scanners/src/ccnscan.py . --files --fail > "$out" 2>&1
   rc=$?
   if [ "$rc" -eq 0 ]; then
     tail -n 1 "$out" | sed 's/^/   /'

@@ -83,12 +83,12 @@ test("#658: a rebaseline cannot legalize a rise, and --reset --grew-because is t
   }
 });
 
-test("#658: the file baseline and the function ratchet are written one at a time", () => {
+test("#658: the file ceiling takes no ratchet flag — --rebaseline belonged to the deleted file baseline", () => {
   const root = risenTree();
   try {
-    const both = runFn([root, "--rebaseline", "--rebaseline-functions"]);
-    assert.equal(both.status, 2, "the file baseline and the function ratchet are written one at a time");
-    assert.match(both.stderr, /pass one/);
+    const gone = runFn([root, "--rebaseline"]);
+    assert.equal(gone.status, 2, "there is no file baseline to write, and the flag is refused rather than silently ignored");
+    assert.match(gone.stderr, /unrecognized arguments/, "argparse names the flag it does not know");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

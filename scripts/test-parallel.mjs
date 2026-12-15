@@ -56,7 +56,7 @@ if (!process.env[IN_CLONE_ENV] && isRepoRoot(process.cwd())) {
 }
 
 const A_PREFIXES = ["guards/", "payload/", ".github/scripts/test/", "bin/test/", "scanners/test/", "bin/lib/slice/tpl/test/", "bin/lib/image/test/", "bin/lib/test/", "test/", "credential-proxy/", "comment-gate/"];
-const B_FILES = new Set(["test/afklive.test.mjs", "test/afklive-failure.test.mjs", "test/afklive-inflight.test.mjs", "test/afklive-titles.test.mjs", "bin/lib/test/afkrunlog.test.mjs", "bin/lib/test/afkrunlogawk.test.mjs", "bin/lib/test/afkrunlogdrain.test.mjs", "bin/lib/test/afkrunloglocale.test.mjs", "bin/lib/image/test/interactivebuild.test.mjs"]);
+const B_FILES = new Set(["test/afklive.test.mjs", "test/afklive-failure.test.mjs", "test/afklive-inflight.test.mjs", "test/afklive-titles.test.mjs", "bin/lib/test/afkrunlog.test.mjs", "bin/lib/test/afkrunlogawk.test.mjs", "bin/lib/test/afkrunlogdrain.test.mjs", "bin/lib/test/afkrunloglocale.test.mjs", "bin/lib/image/test/interactivebuild/interactivebuild.test.mjs"]);
 const shardA = [];
 const shardB = [];
 const seen = new Set();
