@@ -11,7 +11,7 @@ import { nonRepoDir } from "../../harness/lib/nonrepodir.mjs";
 const SCANNER = resolve(import.meta.dirname, "..", "src", "prefixscan.py");
 export const BASELINE = ".prefixgroup-baseline.json";
 
-export function tree(spec) {
+export function prefixScanTree(spec) {
   const root = nonRepoDir("prefixscan-");
   for (const [path, body] of Object.entries(spec)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -26,7 +26,7 @@ export const check = (root, args = []) => scan(root, ["--check", "--json", ...ar
 export const base = (root, entries) => writeFileSync(join(root, BASELINE), JSON.stringify({ entries }));
 export const found = (r) => JSON.parse(r.stdout).violations;
 
-export function snapshot(root) {
+export function prefixScanSnapshot(root) {
   const out = [];
   const walk = (dir) => {
     for (const name of readdirSync(dir).sort()) {
@@ -45,7 +45,7 @@ export function gitOrFail(root, argv) {
 }
 
 export function committed(spec) {
-  const root = tree(spec);
+  const root = prefixScanTree(spec);
   gitOrFail(root, ["init", "-q", "-b", "main"]);
   gitOrFail(root, ["add", "-A"]);
   gitOrFail(root, ["commit", "-qm", "base"]);

@@ -9,11 +9,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { fixtureRepo, runDoctor } from "./afkdoctor-helpers.mjs";
+import { makeAfkDoctorRepo, runDoctor } from "./afkdoctor-helpers.mjs";
 import { plistFor, launchctlLists, seedCrontab, PIN, ZSHRC, escRe } from "./afkdoctor-state.mjs";
 
 function candidateDir() {
-  const dir = fixtureRepo({});
+  const dir = makeAfkDoctorRepo({});
   const alphaPlist = plistFor(dir, "com.alpha.afk");
   plistFor(dir, "com.beta.afk");
   launchctlLists(dir, ["com.alpha.afk", "com.beta.afk"]);
@@ -92,7 +92,7 @@ test("a non-numeric, an out-of-range or an EOF pick refuses and writes nothing",
 
 test("the confirm prompt accepts Y, yes and YES like y; n aborts without writing", () => {
   const accepts = (answer) => {
-    const dir = fixtureRepo({});
+    const dir = makeAfkDoctorRepo({});
     plistFor(dir, "com.zeta.afk-queue");
     launchctlLists(dir, ["com.zeta.afk-queue"]);
     const r = runDoctor(dir, ["wire"], { input: `${answer}\nn\n` });
@@ -104,7 +104,7 @@ test("the confirm prompt accepts Y, yes and YES like y; n aborts without writing
   accepts("Y");
   accepts("yes");
   accepts("YES");
-  const decline = fixtureRepo({});
+  const decline = makeAfkDoctorRepo({});
   plistFor(decline, "com.zeta.afk-queue");
   launchctlLists(decline, ["com.zeta.afk-queue"]);
   const r = runDoctor(decline, ["wire"], { input: "n\n" });
@@ -115,7 +115,7 @@ test("the confirm prompt accepts Y, yes and YES like y; n aborts without writing
 });
 
 test("exactly one candidate is auto-selected without a selection prompt; a promptless re-run says pin already current", () => {
-  const dir = fixtureRepo({});
+  const dir = makeAfkDoctorRepo({});
   plistFor(dir, "com.zeta.afk-queue");
   launchctlLists(dir, ["com.zeta.afk-queue"]);
   const r1 = runDoctor(dir, ["wire"], { input: "y\n" });
@@ -130,7 +130,7 @@ test("exactly one candidate is auto-selected without a selection prompt; a promp
 });
 
 test("the hook prompt with the marker already present leaves it as is, without prompting, and never duplicates", () => {
-  const dir = fixtureRepo({});
+  const dir = makeAfkDoctorRepo({});
   plistFor(dir, "com.zeta.afk-queue");
   launchctlLists(dir, ["com.zeta.afk-queue"]);
   const r1 = runDoctor(dir, ["wire"], { input: "y\ny\n" });
@@ -147,7 +147,7 @@ test("the hook prompt with the marker already present leaves it as is, without p
 });
 
 test("wire pins a cron line verbatim as the match fragment", () => {
-  const dir = fixtureRepo({});
+  const dir = makeAfkDoctorRepo({});
   const schedule = `*/7 3-5 * * * ${join(dir, "bin", "afk.sh")}`;
   seedCrontab(dir, [schedule]);
   const r = runDoctor(dir, ["wire"], { input: "y\ny\n" });
@@ -157,7 +157,7 @@ test("wire pins a cron line verbatim as the match fragment", () => {
 });
 
 test("wire --unwire with nothing wired is a calm no-op; wire rejects unknown arguments", () => {
-  const dir = fixtureRepo({});
+  const dir = makeAfkDoctorRepo({});
   const r = runDoctor(dir, ["wire", "--unwire"]);
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /no afk-doctor hook block in the zshrc — nothing to remove — re-run: bin\/afk-doctor\.sh wire to add one\./);

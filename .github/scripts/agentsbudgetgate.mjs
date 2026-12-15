@@ -18,9 +18,9 @@ export function loadBudget(text) {
   return parsed;
 }
 
-export function judge({ budget, measured, baseCap }) {
-  assert(Number.isInteger(budget.cap) && Number.isInteger(measured), `judge measures ${JSON.stringify(measured)} chars against the cap ${JSON.stringify(budget.cap)}, and a subtraction of two non-numbers reports an overage that is not one`);
-  assert(baseCap === null || Number.isInteger(baseCap), `judge compares the cap against the base's ${JSON.stringify(baseCap)}, which is either the cap main carried or null when no base resolved`);
+export function judgeBudget({ budget, measured, baseCap }) {
+  assert(Number.isInteger(budget.cap) && Number.isInteger(measured), `judgeBudget measures ${JSON.stringify(measured)} chars against the cap ${JSON.stringify(budget.cap)}, and a subtraction of two non-numbers reports an overage that is not one`);
+  assert(baseCap === null || Number.isInteger(baseCap), `judgeBudget compares the cap against the base's ${JSON.stringify(baseCap)}, which is either the cap main carried or null when no base resolved`);
   const findings = [];
   if (measured > budget.cap) {
     findings.push(`agentsbudget: ${budget.file} measures ${measured} chars against the ${budget.cap}-char cap — ${measured - budget.cap} over. Trim the file; the cap is never raised to fit it.`);
@@ -47,18 +47,18 @@ export function baseCapOf(root, base) {
   return shown.status === 0 ? loadBudget(shown.out).cap : null;
 }
 
-export function run(root, base) {
-  assert(typeof root === "string" && root.length > 0, `run measures the tree at ${JSON.stringify(root)}, and an empty root would read a file in the process's own directory instead of the tree the cap belongs to`);
+export function measureAgentsBudget(root, base) {
+  assert(typeof root === "string" && root.length > 0, `measureAgentsBudget measures the tree at ${JSON.stringify(root)}, and an empty root would read a file in the process's own directory instead of the tree the cap belongs to`);
   const budget = loadBudget(readFileSync(join(root, DATA_REL), "utf8"));
   assert(budget.file.length > 0 && !isAbsolute(budget.file), `the budget names ${JSON.stringify(budget.file)} as the file to measure, and an empty or absolute path reads something outside the tree the cap caps`);
   const measured = [...readFileSync(join(root, budget.file), "utf8")].length;
-  return { budget, measured, findings: judge({ budget, measured, baseCap: baseCapOf(root, base) }) };
+  return { budget, measured, findings: judgeBudget({ budget, measured, baseCap: baseCapOf(root, base) }) };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const root = process.env.AGENTSBUDGET_ROOT ?? join(HERE, "..", "..");
-    const { budget, measured, findings } = run(root, process.env.VERIFY_BASE ?? "origin/main");
+    const { budget, measured, findings } = measureAgentsBudget(root, process.env.VERIFY_BASE ?? "origin/main");
     if (findings.length) {
       process.stderr.write(findings.join("\n") + "\n");
       process.exit(1);

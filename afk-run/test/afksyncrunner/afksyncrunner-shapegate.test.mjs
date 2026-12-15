@@ -2,10 +2,10 @@ import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BRANCH, greenShapeGate, redShapeGate, skipShapeGate, fixture, runSync, greenGate } from "./afksyncrunner-kit.mjs";
+import { BRANCH, greenShapeGate, redShapeGate, skipShapeGate, makeAfksyncrunnerFixture, runSync, greenGate } from "./afksyncrunner-kit.mjs";
 
 test("the shape gate judges only the branch's own changes: over a moved main, the base is the merge-base, never main's new tip", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
@@ -33,7 +33,7 @@ test("the shape gate judges only the branch's own changes: over a moved main, th
 describe("a red shape gate refuses before the landing: kind shape, main untouched, the branch kept, the findings and the re-run command in the guide", () => {
   let h, tip, mainBefore, ran;
   before(async () => {
-    h = fixture();
+    h = makeAfksyncrunnerFixture();
     tip = h.commitOn();
     mainBefore = h.rev("main");
     ran = await runSync(h, { shapeGate: redShapeGate });
@@ -59,7 +59,7 @@ describe("a red shape gate refuses before the landing: kind shape, main untouche
 });
 
 test("a green shape gate lands: no shape line, the ordinary landing output", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const tip = h.commitOn();
     const { r, stderr } = await runSync(h, { shapeGate: greenShapeGate, suiteGate: greenGate });
@@ -72,7 +72,7 @@ test("a green shape gate lands: no shape line, the ordinary landing output", asy
 });
 
 test("no repowise on the host: the strict gate refuses — the mirror's missing-tool FAIL is a shape refusal, never a relayed skip (#543)", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const tip = h.commitOn();
     const mainBefore = h.rev("main");
@@ -94,7 +94,7 @@ test("no repowise on the host: the strict gate refuses — the mirror's missing-
 });
 
 test("a skip line with a zero exit refuses the shape gate — a did-not-run outcome is a failure at a gate, never a pass (#543)", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const tip = h.commitOn();
     const mainBefore = h.rev("main");

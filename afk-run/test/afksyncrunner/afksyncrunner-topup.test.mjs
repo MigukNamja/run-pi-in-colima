@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { runCandidateHostGate } from "../../src/afksync.mjs";
-import { BRANCH, fixture, collector, runSync, greenGate } from "./afksyncrunner-kit.mjs";
+import { BRANCH, makeAfksyncrunnerFixture, collector, runSync, greenGate } from "./afksyncrunner-kit.mjs";
 import { commitLandedTicket, commitPendingTicket, plantSuitePass, greenDeepGate, existsDeep } from "./afksyncrunner-kit2.mjs";
 
 test("#663 the candidate host gate's own reuse branch tops up the missing capture — a reused candidate green always has a basis", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const tip = h.commitOn();
     const tree = h.git(["rev-parse", `${tip}^{tree}`]).stdout.trim();
@@ -31,7 +31,7 @@ test("#663 the candidate host gate's own reuse branch tops up the missing captur
 });
 
 test("#542 the deep gate runs on the crossing publish — four landed tickets plus the pending one reaches five — and a green run records the pass and clears the marker", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     for (const n of [101, 102, 103, 104]) commitLandedTicket(h, n);
     const tip = commitPendingTicket(h, 105);
@@ -57,7 +57,7 @@ test("#542 the deep gate runs on the crossing publish — four landed tickets pl
 });
 
 test("#542 four distinct landed tickets do not trigger the deep gate — the threshold is not met and no marker is written", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     for (const n of [101, 102, 103]) commitLandedTicket(h, n);
     commitPendingTicket(h, 104);
@@ -76,7 +76,7 @@ test("#542 four distinct landed tickets do not trigger the deep gate — the thr
 describe("#542 a red deep gate refuses the crossing publish: no landing, the marker stands, no pass recorded, kind deep", () => {
   let h, tip, mainBefore, ran, rec;
   before(async () => {
-    h = fixture();
+    h = makeAfksyncrunnerFixture();
     for (const n of [101, 102, 103, 104]) commitLandedTicket(h, n);
     tip = commitPendingTicket(h, 105);
     mainBefore = h.rev("main");
@@ -110,7 +110,7 @@ describe("#542 a red deep gate refuses the crossing publish: no landing, the mar
 });
 
 test("#542 a deep gate that wedges past its hard bound is killed — a refusal, never a silent skip, and the marker stands", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     for (const n of [101, 102, 103, 104]) commitLandedTicket(h, n);
     commitPendingTicket(h, 105);

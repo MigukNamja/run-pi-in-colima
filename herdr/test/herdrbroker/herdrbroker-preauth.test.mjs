@@ -5,7 +5,7 @@ import { EventEmitter } from "node:events";
 import { resolve } from "node:path";
 import { attachAuth } from "../../src/herdr-broker/herdr-broker-auth.mjs";
 import { attachConnectionHandler, PRE_AUTH_TIMEOUT_MS } from "../../src/herdr-broker/herdr-broker-connection.mjs";
-import { openClient, waitFor, startBroker, hello } from "./herdrbroker-fixture.mjs";
+import { openClient, waitFor, startHerdrbrokerFixture, hello } from "./herdrbroker-fixture.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
@@ -80,7 +80,7 @@ test("#1796: e2e — 16 silent sockets pin every slot until the deadline, then a
   const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
-    const { broker, cleanup } = await startBroker(mod);
+    const { broker, cleanup } = await startHerdrbrokerFixture(mod);
     const sockets = [];
     try {
       for (let i = 0; i < 16; i++) {
@@ -116,7 +116,7 @@ test("#1796: a bad-token hello gets its socket destroyed within the grace period
   const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
-    const { broker, cleanup } = await startBroker(mod);
+    const { broker, cleanup } = await startHerdrbrokerFixture(mod);
     const s = openClient(broker.port);
     try {
       await connected(s);

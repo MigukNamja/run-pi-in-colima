@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BRANCH, fixture, runSync, syncedSuiteGate } from "./afksyncrunner-kit.mjs";
+import { BRANCH, makeAfksyncrunnerFixture, runSync, syncedSuiteGate } from "./afksyncrunner-kit.mjs";
 import { runSyncInChildWithGitShim, movedMainFixture } from "./afksyncrunner-kit2.mjs";
 
 test("#529 reconcile plumbing: a failed read-only merge pre-check (git merge-tree) refuses fail-closed before any merge", async () => {
@@ -83,7 +83,7 @@ test("#529 gated reconcile: a suite gate with no test command refuses fail-close
 });
 
 test("#529 reconcileFailedFf: a tree dirtied after the first preflight refuses at the re-check — the merge is never attempted dirty", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const tip = h.commitOn("base.txt");
     writeFileSync(join(h.dir, "base.txt"), "main side\n");
@@ -105,7 +105,7 @@ test("#529 reconcileFailedFf: a tree dirtied after the first preflight refuses a
 });
 
 test("#529 reconcileFailedFf: a merge failure the classifier does not recognize refuses as unknown, git's real output attached", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const tip = h.commitOn("collide.txt");
     writeFileSync(join(h.dir, "collide.txt"), "untracked on main\n");

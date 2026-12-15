@@ -9,11 +9,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fixtureRepo, runDoctor } from "./afkdoctor-helpers.mjs";
+import { makeAfkDoctorRepo, runDoctor } from "./afkdoctor-helpers.mjs";
 import { plistFor, launchctlLists, writePin, PIN, ZSHRC, escRe } from "./afkdoctor-state.mjs";
 
 test("wire pins the single discovered scheduler (0600) and offers the hook", () => {
-  const dir = fixtureRepo({});
+  const dir = makeAfkDoctorRepo({});
   const plistPath = plistFor(dir, "com.zeta.afk-queue");
   launchctlLists(dir, ["com.zeta.afk-queue"]);
   const r = runDoctor(dir, ["wire"], { input: "y\ny\n" });
@@ -32,7 +32,7 @@ test("wire pins the single discovered scheduler (0600) and offers the hook", () 
 });
 
 test("wire prints the evidence runbook for the operator to paste back", () => {
-  const dir = fixtureRepo({});
+  const dir = makeAfkDoctorRepo({});
   plistFor(dir, "com.zeta.afk-queue");
   launchctlLists(dir, ["com.zeta.afk-queue"]);
   const r = runDoctor(dir, ["wire"], { input: "y\ny\n" });
@@ -43,7 +43,7 @@ test("wire prints the evidence runbook for the operator to paste back", () => {
 });
 
 test("wire is idempotent: a current pin short-circuits and the hook block never duplicates", () => {
-  const dir = fixtureRepo({});
+  const dir = makeAfkDoctorRepo({});
   plistFor(dir, "com.zeta.afk-queue");
   launchctlLists(dir, ["com.zeta.afk-queue"]);
   const r1 = runDoctor(dir, ["wire"], { input: "y\ny\n" });
@@ -57,7 +57,7 @@ test("wire is idempotent: a current pin short-circuits and the hook block never 
 });
 
 test("wire backs up an existing zshrc before appending and --unwire restores it", () => {
-  const dir = fixtureRepo({});
+  const dir = makeAfkDoctorRepo({});
   plistFor(dir, "com.zeta.afk-queue");
   launchctlLists(dir, ["com.zeta.afk-queue"]);
   writeFileSync(ZSHRC(dir), "export FOO=1\n");
@@ -77,7 +77,7 @@ test("wire backs up an existing zshrc before appending and --unwire restores it"
 });
 
 test("wire refuses when nothing names bin/afk.sh", () => {
-  const none = fixtureRepo({});
+  const none = makeAfkDoctorRepo({});
   const r0 = runDoctor(none, ["wire"], { input: "" });
   assert.equal(r0.status, 2, r0.stderr);
   assert.match(r0.stderr, /ERROR: nothing to wire — no launchd plist or crontab line names bin\/afk\.sh — enable the scheduler first \(README AFK mode\), then re-run: bin\/afk-doctor\.sh wire\./);
@@ -85,7 +85,7 @@ test("wire refuses when nothing names bin/afk.sh", () => {
 });
 
 test("a declined wire writes nothing", () => {
-  const decline = fixtureRepo({});
+  const decline = makeAfkDoctorRepo({});
   plistFor(decline, "com.zeta.afk-queue");
   launchctlLists(decline, ["com.zeta.afk-queue"]);
   const r1 = runDoctor(decline, ["wire"], { input: "n\n" });
@@ -96,7 +96,7 @@ test("a declined wire writes nothing", () => {
 });
 
 test("an EOF wire refuses without hanging", () => {
-  const eof = fixtureRepo({});
+  const eof = makeAfkDoctorRepo({});
   plistFor(eof, "com.zeta.afk-queue");
   const r2 = runDoctor(eof, ["wire"], { input: "" });
   assert.equal(r2.status, 2, r2.stderr);
@@ -105,7 +105,7 @@ test("an EOF wire refuses without hanging", () => {
 });
 
 test("the pin is written even when the hook is declined", () => {
-  const skipHook = fixtureRepo({});
+  const skipHook = makeAfkDoctorRepo({});
   plistFor(skipHook, "com.zeta.afk-queue");
   launchctlLists(skipHook, ["com.zeta.afk-queue"]);
   const r3 = runDoctor(skipHook, ["wire"], { input: "y\nn\n" });
@@ -117,7 +117,7 @@ test("the pin is written even when the hook is declined", () => {
 });
 
 test("a multi-candidate wire writes the picked candidate, and an out-of-range pick refuses", () => {
-  const two = fixtureRepo({});
+  const two = makeAfkDoctorRepo({});
   plistFor(two, "com.alpha.afk");
   plistFor(two, "com.beta.afk");
   launchctlLists(two, ["com.alpha.afk", "com.beta.afk"]);

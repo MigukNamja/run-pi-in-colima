@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { networkSignatureOf, deepGateMisconfigRefusal, deepProgressLine, deepMarkerLine, staleMarkerLines, deepReuseLine, deepSkipRefusal, deepFailRefusal, deepNetworkRefusal } from "../afkdeepgate.mjs";
-import { git } from "./afksync-base.mjs";
+import { afksyncGit } from "./afksync-base.mjs";
 import { runGateCommand, skipLineOf } from "./afksync-bounded.mjs";
 import { readDeepRequired, readStaleDeepRequired, writeDeepRequired, clearDeepRequired, readDeepPass, writeDeepPass, landedTicketNumbers, pendingTicketNumbers } from "./afksync-deeprecord.mjs";
 import { passStillFresh, treePassStillFresh } from "./afksync-freshness.mjs";
@@ -17,7 +17,7 @@ export function ensureDeepRequiredBestEffort({ root, gate, tickets, pending, bra
       landed: tickets,
       minTickets: gate.minTickets,
       pending: [...pending].sort((a, b) => a - b),
-      tip: (git(["rev-parse", branch], root).stdout || "").trim() || null,
+      tip: (afksyncGit(["rev-parse", branch], root).stdout || "").trim() || null,
     });
   } catch (e) {
     out.write(`WARNING: the deep gate could not persist the deepRequired marker (${e?.message ?? e}) — the threshold check re-derives the requirement at the next boundary, but a crash mid-test would not re-run the deep test.\n`);

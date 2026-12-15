@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { LIB, dockerfile, hostSettings, makeDf, run } from "./pimirror-helpers.mjs";
+import { LIB, dockerfile, hostSettings, makeDf, runPimirrorScript } from "./pimirror-helpers.mjs";
 
 test("#157 drift: same set (versions aside) is 'same' — membership only, versions never fire the note", () => {
   const dir = mkdtempSync(join(tmpdir(), "pimirror-"));
@@ -14,7 +14,7 @@ test("#157 drift: same set (versions aside) is 'same' — membership only, versi
     );
     const df = makeDf(dir, "Dockerfile", dockerfile('"pi-web-access@0.44.0" "@shuhaowu/pi-tps-report@0.1.2" '));
     const before = readFileSync(df);
-    const r = run(`pimirror_drift ${JSON.stringify(df)}`, { home });
+    const r = runPimirrorScript(`pimirror_drift ${JSON.stringify(df)}`, { home });
     assert.equal(r.status, 0, r.stderr);
     assert.equal(r.stdout.trim(), "same");
     assert.equal(r.stderr, "", "agreement is silent — the note fires on membership drift only");
@@ -33,7 +33,7 @@ test("#157 drift: a host-side ADD is named with the repo-owned-list remedy (not 
     );
     const df = makeDf(dir, "Dockerfile", dockerfile('"pi-web-access@0.44.0" '));
     const before = readFileSync(df);
-    const r = run(`pimirror_drift ${JSON.stringify(df)}`, { home });
+    const r = runPimirrorScript(`pimirror_drift ${JSON.stringify(df)}`, { home });
     assert.equal(r.status, 0, r.stderr);
     assert.equal(r.stdout.trim(), "drift");
     assert.match(r.stderr, /pi-newpkg/);
@@ -54,7 +54,7 @@ test("#157 drift: a host-side REMOVE is named, and both directions fire together
       '{"packages": ["npm:@shuhaowu/pi-tps-report@0.1.2", "npm:pi-newpkg@1.0.0"]}\n',
     );
     const df = makeDf(dir, "Dockerfile", dockerfile('"pi-web-access@0.44.0" "@shuhaowu/pi-tps-report@0.1.2" '));
-    const r = run(`pimirror_drift ${JSON.stringify(df)}`, { home });
+    const r = runPimirrorScript(`pimirror_drift ${JSON.stringify(df)}`, { home });
     assert.equal(r.status, 0, r.stderr);
     assert.equal(r.stdout.trim(), "drift");
     assert.match(r.stderr, /no longer on your host: pi-web-access/);
@@ -70,17 +70,17 @@ test("#157 drift: explicit empty host array is drift (everything removed); absen
     const df = makeDf(dir, "Dockerfile", dockerfile('"pi-web-access@0.44.0" '));
 
     const empty = hostSettings(join(dir, "empty"), '{"packages": []}\n');
-    const r0 = run(`pimirror_drift ${JSON.stringify(df)}`, { home: empty });
+    const r0 = runPimirrorScript(`pimirror_drift ${JSON.stringify(df)}`, { home: empty });
     assert.equal(r0.status, 0, r0.stderr);
     assert.equal(r0.stdout.trim(), "drift");
     assert.match(r0.stderr, /no longer on your host: pi-web-access/);
 
     const noKey = hostSettings(join(dir, "nokey"), '{"theme": "dark"}\n');
-    const r1 = run(`pimirror_drift ${JSON.stringify(df)}`, { home: noKey });
+    const r1 = runPimirrorScript(`pimirror_drift ${JSON.stringify(df)}`, { home: noKey });
     assert.equal(r1.status, 0, r1.stderr);
     assert.equal(r1.stdout.trim(), "same");
 
-    const r2 = run(`pimirror_drift ${JSON.stringify(df)}`, { home: join(dir, "absent") });
+    const r2 = runPimirrorScript(`pimirror_drift ${JSON.stringify(df)}`, { home: join(dir, "absent") });
     assert.equal(r2.status, 0, r2.stderr);
     assert.equal(r2.stdout.trim(), "same");
     assert.equal(r2.stderr, "");

@@ -2,11 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fixture, runSync, greenGate } from "./afksyncrunner-kit.mjs";
+import { makeAfksyncrunnerFixture, runSync, greenGate } from "./afksyncrunner-kit.mjs";
 import { runSyncInChildWithGitShim, commitLandedTicket, commitPendingTicket, greenDeepGate, existsDeep } from "./afksyncrunner-kit2.mjs";
 
 test("#542 a standing deepRequired marker gates a landing with no threshold crossing — a crash mid-test or restart re-runs the deep test", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     commitLandedTicket(h, 101);
     commitPendingTicket(h, 102);
@@ -29,7 +29,7 @@ test("#542 a standing deepRequired marker gates a landing with no threshold cros
 });
 
 test("#543 a skip outcome in the deep gate refuses: exit 0 with a named skip line is a did-not-run failure — the marker stands, nothing recorded, nothing published", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     for (const n of [101, 102, 103, 104]) commitLandedTicket(h, n);
     commitPendingTicket(h, 105);
@@ -54,7 +54,7 @@ test("#543 a skip outcome in the deep gate refuses: exit 0 with a named skip lin
 });
 
 test("#543 docker absence fails the deep gate: the smoke's named did-not-run error refuses the crossing, the marker stands, the repair names the host-side remedy", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     for (const n of [101, 102, 103, 104]) commitLandedTicket(h, n);
     commitPendingTicket(h, 105);
@@ -79,7 +79,7 @@ test("#543 docker absence fails the deep gate: the smoke's named did-not-run err
 });
 
 test("#542 a deep gate misconfigured with no command refuses fail-closed — an untestable crossing never publishes", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     for (const n of [101, 102, 103, 104]) commitLandedTicket(h, n);
     commitPendingTicket(h, 105);
@@ -96,7 +96,7 @@ test("#542 a deep gate misconfigured with no command refuses fail-closed — an 
 });
 
 test("#542 a recorded deep pass is reused only while the tested tree and both tips are unchanged — a foreign merge failure never re-runs the deep test", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const marksPath = join(h.dir, ".sandcastle", "deep-marks.txt");
     const deepGate = greenDeepGate(marksPath);
@@ -122,7 +122,7 @@ test("#542 a recorded deep pass is reused only while the tested tree and both ti
 });
 
 test("#907 a marker written before the schema stamp is stale: a run that landed nothing neither announces its count nor runs the deep gate", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     commitLandedTicket(h, 101);
     commitPendingTicket(h, 102);
@@ -141,7 +141,7 @@ test("#907 a marker written before the schema stamp is stale: a run that landed 
 });
 
 test("#907 a run below the threshold leaves a valid standing marker as it was, not rewritten with this run's smaller count", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     commitPendingTicket(h, 102);
     mkdirSync(join(h.dir, ".sandcastle"), { recursive: true });

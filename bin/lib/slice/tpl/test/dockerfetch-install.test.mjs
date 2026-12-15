@@ -13,12 +13,12 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { specializeStep } from "./dockerfetch-render.mjs";
-import { makeFixture } from "./dockerfetch-sandbox.mjs";
+import { makeDockerfetchFixture } from "./dockerfetch-sandbox.mjs";
 import { sha256 } from "./dockerfetch-tarballs.mjs";
 import { assertInstalls } from "./dockerfetch-assertkit.mjs";
 
 test("a 5xx flap on the direct URL is retried and rides out with NO api.github.com request", (t) => {
-  const fx = makeFixture(t);
+  const fx = makeDockerfetchFixture(t);
   const frag = specializeStep(fx.stage, { fdPin: sha256(fx.tarballs.fd) });
   const { r, lines } = fx.run(frag, { STUB_DIRECT_FAILS: "2" });
   assert.equal(r.status, 0, `the fragment must ride out the flap: ${r.stderr}`);
@@ -31,7 +31,7 @@ test("a 5xx flap on the direct URL is retried and rides out with NO api.github.c
 });
 
 test("when the direct URL 5xxs on every attempt, the API asset fallback serves the same bytes", (t) => {
-  const fx = makeFixture(t);
+  const fx = makeDockerfetchFixture(t);
   const frag = specializeStep(fx.stage, { fdPin: sha256(fx.tarballs.fd) });
   const { r, lines } = fx.run(frag, { STUB_DIRECT_DEAD: "1" });
   assert.equal(r.status, 0, `the API fallback must complete the build: ${r.stderr}`);
@@ -55,7 +55,7 @@ test("when the direct URL 5xxs on every attempt, the API asset fallback serves t
 });
 
 test("when both paths fail the build dies naming the asset, the tag and both URLs", (t) => {
-  const fx = makeFixture(t);
+  const fx = makeDockerfetchFixture(t);
   const frag = specializeStep(fx.stage, { fdPin: sha256(fx.tarballs.fd) });
   const { r, lines } = fx.run(frag, { STUB_DIRECT_DEAD: "1", STUB_API_DEAD: "1" });
   assert.notEqual(r.status, 0, "both paths dead must fail the build");
@@ -70,7 +70,7 @@ test("when both paths fail the build dies naming the asset, the tag and both URL
 });
 
 test("a tarball whose digest misses fd's real pin fails the build (the pin is enforced)", (t) => {
-  const fx = makeFixture(t);
+  const fx = makeDockerfetchFixture(t);
   const frag = specializeStep(fx.stage);
   const { r } = fx.run(frag);
   assert.notEqual(r.status, 0, "a digest mismatch against the baked fd pin must fail the build");
@@ -79,7 +79,7 @@ test("a tarball whose digest misses fd's real pin fails the build (the pin is en
 });
 
 test("a ripgrep tarball whose upstream .sha256 disagrees fails the build and is never installed", (t) => {
-  const fx = makeFixture(t, { rgSha: "wrong" });
+  const fx = makeDockerfetchFixture(t, { rgSha: "wrong" });
   const frag = specializeStep(fx.stage, { fdPin: sha256(fx.tarballs.fd) });
   const { r } = fx.run(frag);
   assert.notEqual(r.status, 0, "the standalone sha256sum statement must fail the build on a mismatch");
@@ -91,7 +91,7 @@ test("a ripgrep tarball whose upstream .sha256 disagrees fails the build and is 
 });
 
 test("a uv tarball whose upstream .sha256 disagrees fails the build and is never installed", (t) => {
-  const fx = makeFixture(t, { uvSha: "wrong" });
+  const fx = makeDockerfetchFixture(t, { uvSha: "wrong" });
   const frag = specializeStep(fx.stage, { fdPin: sha256(fx.tarballs.fd) });
   const { r } = fx.run(frag);
   assert.notEqual(r.status, 0, "the standalone sha256sum statement must fail the build on a mismatch");

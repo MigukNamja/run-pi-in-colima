@@ -4,7 +4,7 @@ import { verify, VERIFY_CHECKS } from "../src/pipatch-cli.mjs";
 import { describeLoaded } from "../src/pipatch-shared.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { run, tree } from "./lib/pipatch-harness.mjs";
+import { runPipatch, pipatchTree } from "./lib/pipatch-harness.mjs";
 
 const CHUNK = "/installed/pi/dist/bundle/chunks/chunk-fixture.js";
 const TUI_RENDERER = "/installed/pi/dist/modes/interactive/tui-renderer.js";
@@ -32,7 +32,7 @@ function refused(check, context, pattern) {
 }
 
 async function verifyTree(t, mutate) {
-	const dir = tree(t);
+	const dir = pipatchTree(t);
 	if (mutate) mutate(dir);
 	return verify(dir);
 }
@@ -107,8 +107,8 @@ test("verify through its exported function refuses an unpatched tree in-process"
 });
 
 test("verify through its exported function blesses the patched tree in-process", async (t) => {
-	const dir = tree(t);
-	const applied = run(["apply", "--root", dir]);
+	const dir = pipatchTree(t);
+	const applied = runPipatch(["apply", "--root", dir]);
 	assert.equal(applied.status, 0, applied.stderr);
 	const result = await verify(dir);
 	assert.deepEqual(result, { ok: true, detail: "" });
@@ -124,8 +124,8 @@ test("the first failing check is reported even when a later check would fail too
 });
 
 test("a patched tree whose chunk throws in initTheme refuses through the real gatherer catch, not a canned error", async (t) => {
-	const dir = tree(t);
-	assert.equal(run(["apply", "--root", dir]).status, 0);
+	const dir = pipatchTree(t);
+	assert.equal(runPipatch(["apply", "--root", dir]).status, 0);
 	writeFileSync(
 		join(dir, "dist", "bundle", "chunks", "chunk-fixture.js"),
 		[
@@ -142,8 +142,8 @@ test("a patched tree whose chunk throws in initTheme refuses through the real ga
 });
 
 test("a patched tree whose renderer throws at render time refuses through the real gatherer catch", async (t) => {
-	const dir = tree(t);
-	assert.equal(run(["apply", "--root", dir]).status, 0);
+	const dir = pipatchTree(t);
+	assert.equal(runPipatch(["apply", "--root", dir]).status, 0);
 	writeFileSync(
 		join(dir, "dist", "bundle", "chunks", "chunk-fixture.js"),
 		[
@@ -167,7 +167,7 @@ test("describeLoaded — a value JSON cannot read is named, not stringified into
 });
 
 test("a chunk exporting a theme Proxy that throws until initTheme — the installed pi's shape — verifies instead of crashing the guards it feeds", async (t) => {
-	const dir = tree(t);
+	const dir = pipatchTree(t);
 	const file = join(dir, "dist", "bundle", "chunks", "chunk-fixture.js");
 	const swaps = [
 		[
@@ -199,7 +199,7 @@ test("a chunk exporting a theme Proxy that throws until initTheme — the instal
 		chunk = chunk.replace(from, to);
 	}
 	writeFileSync(file, chunk);
-	assert.equal(run(["apply", "--root", dir]).status, 0, "the four anchors still patch a chunk of this shape");
+	assert.equal(runPipatch(["apply", "--root", dir]).status, 0, "the four anchors still patch a chunk of this shape");
 	const result = await verify(dir);
 	assert.deepEqual(result, { ok: true, detail: "" }, "verify blesses the tree — the guard messages read the live namespace through describeLoaded, which survives the theme Proxy's throwing get before initTheme");
 });

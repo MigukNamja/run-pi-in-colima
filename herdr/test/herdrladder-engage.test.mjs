@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
-import { LADDER_SRC, sleep, waitFor, harness, isReport, isRelease } from "./herdrladder-fixture.mjs";
+import { LADDER_SRC, sleep, waitFor, herdrladderHarness, isReport, isRelease } from "./herdrladder-fixture.mjs";
 
 test("§5.2/§5.3 signal 1: upstream failure engages with quiescent ordering — pause → release(broker) → first fallback report; re-firing is a no-op", async () => {
-  const h = harness();
+  const h = herdrladderHarness();
   try {
     const mod = await import(LADDER_SRC);
     const ladder = mod.startHerdrLadder(h.opts());
@@ -35,7 +35,7 @@ test("§5.2/§5.3 signal 1: upstream failure engages with quiescent ordering —
 
 test("§5.2 signal 2: a FRESH dead marker engages; the construction-time snapshot never does; a fresh ok clears the flag", async () => {
   const mod = await import(LADDER_SRC);
-  const h1 = harness();
+  const h1 = herdrladderHarness();
   try {
     const ladder1 = mod.startHerdrLadder(h1.opts());
     writeFileSync(h1.markerPath, "dead 1700000000000\n");
@@ -45,7 +45,7 @@ test("§5.2 signal 2: a FRESH dead marker engages; the construction-time snapsho
     h1.cleanup();
   }
 
-  const h2 = harness({ marker: "dead 1700000000000\n" });
+  const h2 = herdrladderHarness({ marker: "dead 1700000000000\n" });
   try {
     const ladder2 = mod.startHerdrLadder(h2.opts());
     await sleep(80);

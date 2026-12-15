@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { fixtureRepo } from "./afkdoctor-helpers.mjs";
+import { makeAfkDoctorRepo } from "./afkdoctor-helpers.mjs";
 
 function runLauncher(dir, launcher, args, extra = {}) {
   return spawnSync("bash", [join(dir, "bin", launcher), ...args], {
@@ -33,7 +33,7 @@ function firstError(r) {
 }
 
 test("the real AFK launcher's --preflight runs its own preflight, prints the OK line, and exits 0 before any side effect", () => {
-  const dir = fixtureRepo({ real: true });
+  const dir = makeAfkDoctorRepo({ real: true });
   const hashFile = join(dir, ".sandcastle", ".image-build-hash-afk");
   const hashBefore = existsSync(hashFile) ? readFileSync(hashFile, "utf8") : null;
   const r = runLauncher(dir, "afk.sh", ["--preflight"]);
@@ -55,7 +55,7 @@ test("the real AFK launcher's --preflight runs its own preflight, prints the OK 
 });
 
 test("the real TUI launcher's --preflight adds the tailscale credential gate and prints its own OK line", () => {
-  const dir = fixtureRepo({ real: true });
+  const dir = makeAfkDoctorRepo({ real: true });
   const r = runLauncher(dir, "tui.sh", ["--preflight"]);
   assert.equal(r.status, 0, `expected exit 0, got ${r.status}\nstdout: ${r.stdout}\nstderr: ${r.stderr}`);
   assert.equal(r.stdout.trimEnd().split("\n").pop(), "TUI preflight: OK", "the last stdout line is the probe's OK line");
@@ -63,7 +63,7 @@ test("the real TUI launcher's --preflight adds the tailscale credential gate and
 });
 
 test("#1332: no launcher names a Tailscale credential — the TUI probe passes on GH_TOKEN-only forwards", () => {
-  const dir = fixtureRepo({ real: true });
+  const dir = makeAfkDoctorRepo({ real: true });
   writeFileSync(join(dir, "home", ".sandcastle-secrets", "forwards.env"), "GH_TOKEN=github_pat_fixture\n");
   chmodSync(join(dir, "home", ".sandcastle-secrets", "forwards.env"), 0o600);
   const r = runLauncher(dir, "tui.sh", ["--preflight"]);
@@ -78,7 +78,7 @@ test("#1332: no launcher names a Tailscale credential — the TUI probe passes o
 });
 
 test("the AFK probe's refusal is byte-identical to a direct launcher_preflight in the same fixture", () => {
-  const dir = fixtureRepo({ real: true });
+  const dir = makeAfkDoctorRepo({ real: true });
   const drifted = join(dir, ".sandcastle", ".env");
   writeFileSync(drifted, "GH_TOKEN=\nZZPROBE_CANARY=dummy\n");
   chmodSync(drifted, 0o600);
@@ -122,7 +122,7 @@ test("--preflight combines with nothing: --rebuild, positionals, and --attach ea
     ["tui.sh", ["--preflight", "--name=w"]],
   ];
   for (const [launcher, args, needle] of comboCases) {
-    const dir = fixtureRepo({ real: true });
+    const dir = makeAfkDoctorRepo({ real: true });
     const r = runLauncher(dir, launcher, args);
     const label = `${launcher} ${args.join(" ")}`;
     assert.notEqual(r.status, 0, `${label} must refuse`);
@@ -136,7 +136,7 @@ test("--preflight combines with nothing: --rebuild, positionals, and --attach ea
     rmSync(dir, { recursive: true, force: true });
   }
   for (const [launcher, args] of nameCases) {
-    const dir = fixtureRepo({ real: true });
+    const dir = makeAfkDoctorRepo({ real: true });
     const r = runLauncher(dir, launcher, args);
     const label = `${launcher} ${args.join(" ")}`;
     assert.notEqual(r.status, 0, `${label} must refuse`);
@@ -147,7 +147,7 @@ test("--preflight combines with nothing: --rebuild, positionals, and --attach ea
 });
 
 test("help stays help: --preflight --help and -h render the usage header, never the probe; tui --preflight --help refuses", () => {
-  const dir = fixtureRepo({ real: true });
+  const dir = makeAfkDoctorRepo({ real: true });
   const r1 = runLauncher(dir, "afk.sh", ["--preflight", "--help"]);
   assert.equal(r1.status, 0, r1.stderr);
   assert.match(r1.stdout, /afk\.sh — one command to kick off an AFK \(headless\) sandcastle run\./);

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { PANE, sleep, waitFor, talk, startBroker, hello, report, awaitUpstream, CLIENT_SEQ } from "./herdrbroker-fixture.mjs";
+import { PANE, sleep, waitFor, talk, startHerdrbrokerFixture, hello, report, awaitUpstream, CLIENT_SEQ } from "./herdrbroker-fixture.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
@@ -12,7 +12,7 @@ test("tier controls: pause drops the restore leg's authority — after resume th
     const mod = await import(BROKER_SRC);
     const sessionsDir = join(dir, "repo", ".sandcastle", "pi-sessions");
     mkdirSync(sessionsDir, { recursive: true });
-    const { broker, upstream, logLines, cleanup } = await startBroker(mod, {
+    const { broker, upstream, logLines, cleanup } = await startHerdrbrokerFixture(mod, {
       sessionsDir,
       containerIdPath: join(dir, "sandbox-id"),
       sessionPollMs: 30,
@@ -54,7 +54,7 @@ test("restore leg: an accepted release clears the paneHeld latch — no metadata
     const mod = await import(BROKER_SRC);
     const sessionsDir = join(dir, "repo", ".sandcastle", "pi-sessions");
     mkdirSync(sessionsDir, { recursive: true });
-    const { broker, upstream, logLines, cleanup } = await startBroker(mod, {
+    const { broker, upstream, logLines, cleanup } = await startHerdrbrokerFixture(mod, {
       sessionsDir,
       containerIdPath: join(dir, "sandbox-id"),
       sessionPollMs: 30,

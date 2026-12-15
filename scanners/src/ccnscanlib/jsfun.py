@@ -9,7 +9,7 @@ skipped. Decisions are the word set (if/for/while/catch/case) plus the operator
 set (&&/||/??/ternary); every other token is 0.
 """
 
-from ccnscanlib.common import brace_map, die, match_paren, prefix_sums, record
+from ccnscanlib.common import brace_map, raise_fault, match_paren, prefix_sums, record
 from ccnscanlib.jsarrow import js_arrow
 from ccnscanlib.jslex import JS_RESERVED, JsLexer
 
@@ -54,12 +54,12 @@ def js_decl(path, toks, index, pairs):
         return None
     name, j = js_decl_name(toks, index, j)
     if j >= n or toks[j][1] != "(":
-        die(f"{path}:{toks[index][2]}: 'function' is not followed by a parameter list — refusing to guess")
+        raise_fault(f"{path}:{toks[index][2]}: 'function' is not followed by a parameter list — refusing to guess")
     close = match_paren(path, toks, j)
     k = close + 1
     if k < n and toks[k][1] == "{":
         if k not in pairs:
-            die(f"{path}:{toks[k][2]}: the body of {name} never closes — refusing to guess")
+            raise_fault(f"{path}:{toks[k][2]}: the body of {name} never closes — refusing to guess")
         assert index < pairs[k], f"the 'function' at {path}:{toks[index][2]} was measured over tokens {index}..{pairs[k]}, which runs backwards; record() would count its decisions over a span of less than one token"
         return (index, pairs[k], name)
     return None
@@ -88,7 +88,7 @@ def js_method(path, toks, index, pairs):
         return None
     body = close + 1
     if body not in pairs:
-        die(f"{path}:{toks[body][2]}: the body of {name} never closes — refusing to guess")
+        raise_fault(f"{path}:{toks[body][2]}: the body of {name} never closes — refusing to guess")
     assert index < pairs[body], f"the method {name!r} at {path}:{toks[body][2]} spans tokens {index}..{pairs[body]}, which runs backwards; record() would count its decisions over a span of less than one token"
     return (index, pairs[body], name)
 

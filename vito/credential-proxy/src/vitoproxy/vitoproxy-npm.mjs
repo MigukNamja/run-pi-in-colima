@@ -22,8 +22,8 @@ export function wantsNpmRoute(grants) {
   return grants.some((g) => g.hosts.some((h) => GITHUB_HOSTS.includes(h)));
 }
 
-export function npmClientEnv(caFile = CA_FILE, alias = NETWORK_ALIAS) {
-  assert(typeof caFile === "string", `npmClientEnv trusts ${typeof caFile}, and callers hand it the CA cert path the npm route serves`);
+export function vitoproxyNpmClientEnv(caFile = CA_FILE, alias = NETWORK_ALIAS) {
+  assert(typeof caFile === "string", `vitoproxyNpmClientEnv trusts ${typeof caFile}, and callers hand it the CA cert path the npm route serves`);
   const direct = `${LOOPBACK},${alias}`;
   const env = {
     npm_config_registry: `https://${alias}:${NPM_PORT}/`,
@@ -33,7 +33,7 @@ export function npmClientEnv(caFile = CA_FILE, alias = NETWORK_ALIAS) {
     no_proxy: direct,
     npm_config_noproxy: direct,
   };
-  assert(Object.values(env).every((v) => typeof v === "string"), `npmClientEnv set ${Object.values(env).filter((v) => typeof v !== "string").length} values that are not strings, and an env npm reads must be text`);
+  assert(Object.values(env).every((v) => typeof v === "string"), `vitoproxyNpmClientEnv set ${Object.values(env).filter((v) => typeof v !== "string").length} values that are not strings, and an env npm reads must be text`);
   return env;
 }
 

@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { chmodSync, existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { LIB, sandbox, runRelease, releaseCalls, exitStub } from "./herdrrelease-fixture.mjs";
+import { LIB, herdrreleaseSandbox, runRelease, releaseCalls, exitStub } from "./herdrrelease-fixture.mjs";
 import { awaitCond } from "../../harness/lib/awaitcond.mjs";
 
 test("non-zero TUI exit still triggers the release call (M2)", () => {
-  const dir = sandbox();
+  const dir = herdrreleaseSandbox();
   try {
     const r = runRelease(dir, { stub: exitStub(dir, 1) });
     const calls = releaseCalls(dir);
@@ -20,7 +20,7 @@ test("non-zero TUI exit still triggers the release call (M2)", () => {
 });
 
 test("clean TUI exit releases too, with exit status 0", () => {
-  const dir = sandbox();
+  const dir = herdrreleaseSandbox();
   try {
     const r = runRelease(dir, { stub: exitStub(dir, 0) });
     assert.equal(releaseCalls(dir).length, 1, "release must run on a clean exit as before");
@@ -31,7 +31,7 @@ test("clean TUI exit releases too, with exit status 0", () => {
 });
 
 test("post-signal-style exit (130) releases and propagates 130", () => {
-  const dir = sandbox();
+  const dir = herdrreleaseSandbox();
   try {
     const r = runRelease(dir, { stub: exitStub(dir, 130) });
     assert.equal(releaseCalls(dir).length, 1, "release must run when the TUI dies signal-style (128+n)");
@@ -42,7 +42,7 @@ test("post-signal-style exit (130) releases and propagates 130", () => {
 });
 
 test("release failure is fail-open: the TUI's outcome still wins", () => {
-  const dir = sandbox();
+  const dir = herdrreleaseSandbox();
   try {
     const r = runRelease(dir, { stub: exitStub(dir, 7), extraEnv: { HERDR_FAIL: "1" } });
     assert.equal(r.status, 7, "a failing herdr release must not mask the TUI's exit status");
@@ -53,7 +53,7 @@ test("release failure is fail-open: the TUI's outcome still wins", () => {
 });
 
 test("release seq stays in the shell seq space (> any bridge ms seq)", () => {
-  const dir = sandbox();
+  const dir = herdrreleaseSandbox();
   try {
     runRelease(dir, { stub: exitStub(dir, 0) });
     const m = releaseCalls(dir)[0].match(/--seq (\d+)/);
@@ -67,7 +67,7 @@ test("release seq stays in the shell seq space (> any bridge ms seq)", () => {
 });
 
 test("real ctrl+c: SIGINT to the launcher's process group still releases (rc 130 propagates)", async () => {
-  const dir = sandbox();
+  const dir = herdrreleaseSandbox();
   try {
     const stub = join(dir, "tui-like.sh");
     writeFileSync(stub, '#!/usr/bin/env bash\n: "${READY:?}"\nprintf ready > "$READY"\nexec sleep 30\n');

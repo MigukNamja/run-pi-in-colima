@@ -2,11 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BRANCH, fixture, runSync, plantCapture, greenGate } from "./afksyncrunner-kit.mjs";
+import { BRANCH, makeAfksyncrunnerFixture, runSync, plantCapture, greenGate } from "./afksyncrunner-kit.mjs";
 import { runSyncInChildWithGitShim, commitLandedTicket, commitPendingTicket, greenDeepGate, existsDeep } from "./afksyncrunner-kit2.mjs";
 
 test("#605 lost race after a clean rebase: exactly one rebase attempt, the boundary falls back and the gated reconcile merge lands it — the gate runs at most twice", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
@@ -33,7 +33,7 @@ test("#605 lost race after a clean rebase: exactly one rebase attempt, the bound
 });
 
 test("#605 the deep gate runs on the crossing publish through the rebase path — the rebased tree is what the deep test judges", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     for (const n of [201, 202, 203, 204]) commitLandedTicket(h, n);
     commitPendingTicket(h, 205);
@@ -59,7 +59,7 @@ test("#605 the deep gate runs on the crossing publish through the rebase path �
 });
 
 test("#605 a red deep gate refuses the rebase landing fail-closed — the staging branch stays at its pre-rebase tip", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     for (const n of [201, 202, 203, 204]) commitLandedTicket(h, n);
     const tip = commitPendingTicket(h, 205);
@@ -80,7 +80,7 @@ test("#605 a red deep gate refuses the rebase landing fail-closed — the stagin
 });
 
 test("#605 pass reuse keys on the tree oid: a stale tip with the same tree authorizes the rebase landing, a different tree never does", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const tip = h.commitOn("shared.txt");
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");

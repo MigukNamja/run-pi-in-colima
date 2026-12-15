@@ -1,7 +1,7 @@
 import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
-import { BRANCH, greenShapeGate, fixture, runSync, greenGate } from "./afksyncrunner/afksyncrunner-kit.mjs";
+import { BRANCH, greenShapeGate, makeAfksyncrunnerFixture, runSync, greenGate } from "./afksyncrunner/afksyncrunner-kit.mjs";
 
 describe("#627 a declared-red night lands a candidate that adds no container failure, and refuses one that does", () => {
   const checkFor = (h, grown) => async ({ commit }) => { h.seen.push(commit); return { grown }; };
@@ -14,7 +14,7 @@ describe("#627 a declared-red night lands a candidate that adds no container fai
   };
 
   it("lands a candidate that adds no container failure", async () => {
-    const h = fixture();
+    const h = makeAfksyncrunnerFixture();
     try {
       const tip = h.commitOn();
       const ok = await declaredSync(h);
@@ -28,7 +28,7 @@ describe("#627 a declared-red night lands a candidate that adds no container fai
   });
 
   it("refuses a candidate whose container failure set grew", async () => {
-    const h = fixture();
+    const h = makeAfksyncrunnerFixture();
     try {
       const base = h.rev("main");
       h.commitOn();
@@ -46,7 +46,7 @@ describe("#627 a declared-red night lands a candidate that adds no container fai
   });
 
   it("never lets the container comparison override a red host gate", async () => {
-    const h = fixture();
+    const h = makeAfksyncrunnerFixture();
     try {
       const base = h.rev("main");
       h.commitOn();
@@ -66,7 +66,7 @@ describe("#627 a declared-red night lands a candidate that adds no container fai
   });
 
   it("fails closed when the declared-red launch has no callable check", async () => {
-    const h = fixture();
+    const h = makeAfksyncrunnerFixture();
     try {
       const base = h.rev("main");
       h.commitOn();
@@ -81,7 +81,7 @@ describe("#627 a declared-red night lands a candidate that adds no container fai
   });
 
   it("fails closed when the container check crashes", async () => {
-    const h = fixture();
+    const h = makeAfksyncrunnerFixture();
     try {
       const base = h.rev("main");
       h.commitOn();
@@ -102,7 +102,7 @@ describe("#627 a declared-red night lands a candidate that adds no container fai
 describe("ff-only happy path: the staging branch lands on main and is deleted, only after the merge", () => {
   let h, base, tip, ran;
   before(async () => {
-    h = fixture();
+    h = makeAfksyncrunnerFixture();
     base = h.rev("main");
     tip = h.commitOn();
     ran = await runSync(h, { suiteGate: greenGate });

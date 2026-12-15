@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { cloneDir } from "../../src/cezarlaunch/cezarlaunch-clone.mjs";
 import { OWNER_FILES } from "../../src/cezarlaunch/cezarlaunch-lease.mjs";
-import { fixture, SCRIPT } from "./cezar-fixture.mjs";
+import { makeCezarFixture, SCRIPT } from "./cezar-fixture.mjs";
 
 const SWEEP_SH = resolve(SCRIPT, "..", "cezar-sweep.sh");
 const REPO = resolve(SCRIPT, "..", "..", "..");
@@ -41,7 +41,7 @@ const MUTATING = /^(rm|network (rm|disconnect|create)|stop|kill)\b/;
 
 test("stop and restart remove leftover containers and networks with no launcher", () => {
   for (const cmd of ["stop", "restart"]) {
-    const f = fixture();
+    const f = makeCezarFixture();
     plant(f, { containers: "vito-cezar-r1\nvito-cezar-pub-r1\nvito-proxy-r1\n", networks: "vito-net-r1\nvito-net-r2\n" });
     const r = f.run(cmd);
     assert.equal(r.status, 0, r.stderr);
@@ -53,7 +53,7 @@ test("stop and restart remove leftover containers and networks with no launcher"
 });
 
 test("start removes leftovers first, one line each, then launches", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   plant(f, { containers: "vito-cezar-r1\nvito-proxy-r1\n", networks: "vito-net-r1\n" });
   const r = f.run("start");
   assert.equal(r.status, 0, r.stderr);
@@ -65,7 +65,7 @@ test("start removes leftovers first, one line each, then launches", () => {
 });
 
 test("start with a running launcher removes nothing and says so", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   assert.equal(f.run("start").status, 0);
   plant(f, { containers: "vito-proxy-r9\n", networks: "vito-net-r9\n" });
   const before = log(f).length;
@@ -78,7 +78,7 @@ test("start with a running launcher removes nothing and says so", () => {
 });
 
 test("start with a running matching container and no launcher removes nothing", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   writeFileSync(join(f.dir, "running"), "vito-cezar-r5\n");
   plant(f, { containers: "vito-proxy-r5\n", networks: "vito-net-r5\n" });
   const r = f.run("start");
@@ -90,7 +90,7 @@ test("start with a running matching container and no launcher removes nothing", 
 });
 
 test("a vito resource outside the launcher's shapes is never removed", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   plant(f, { containers: "vito-other\nvito-cezar-rX\nvito-cezar-r1\nxvito-cezar-r1\n", networks: "vito-net-other\nvito-net-r1\n" });
   const r = f.run("stop");
   assert.equal(r.status, 0, r.stderr);
@@ -101,7 +101,7 @@ test("a vito resource outside the launcher's shapes is never removed", () => {
 });
 
 test("containers are removed before any network", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   plant(f, { containers: "vito-cezar-r1\nvito-proxy-r1\n", networks: "vito-net-r1\n" });
   f.run("stop");
   const calls = log(f);
@@ -112,7 +112,7 @@ test("containers are removed before any network", () => {
 });
 
 test("a network that refuses removal is retried, then disconnected with -f", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   plant(f, { networks: "vito-net-r1\nvito-net-r2\n" });
   writeFileSync(join(f.dir, "stuck", "vito-net-r1"), "1");
   writeFileSync(join(f.dir, "needs-disconnect", "vito-net-r2"), "");
@@ -128,7 +128,7 @@ test("a network that refuses removal is retried, then disconnected with -f", () 
 
 test("a surviving network is named and fails stop, restart and start", () => {
   for (const cmd of ["stop", "restart", "start"]) {
-    const f = fixture();
+    const f = makeCezarFixture();
     plant(f, { networks: "vito-net-r3\n" });
     writeFileSync(join(f.dir, "unremovable", "vito-net-r3"), "");
     const r = f.run(cmd);
@@ -140,7 +140,7 @@ test("a surviving network is named and fails stop, restart and start", () => {
 });
 
 test("the sweep separates what it repaired from what it could not", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   plant(f, { containers: "vito-cezar-r1\n", networks: "vito-net-r1\nvito-net-r3\n" });
   writeFileSync(join(f.dir, "unremovable", "vito-net-r3"), "");
   const r = f.run("stop");
@@ -151,7 +151,7 @@ test("the sweep separates what it repaired from what it could not", () => {
 });
 
 test("restart twice in a row on a dirty state ends running both times", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   plant(f, { containers: "vito-cezar-pub-r1\nvito-proxy-r1\n", networks: "vito-net-r1\n" });
   writeFileSync(join(f.dir, "needs-disconnect", "vito-net-r1"), "");
   for (let i = 0; i < 2; i++) {
@@ -165,7 +165,7 @@ test("restart twice in a row on a dirty state ends running both times", () => {
 });
 
 test("stop clears the stale data-dir lock and the lease slot of a container that is gone", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   plant(f, { containers: "vito-cezar-r1\n" });
   const dirs = plantLocks(f);
   const r = f.run("stop");
@@ -178,7 +178,7 @@ test("stop clears the stale data-dir lock and the lease slot of a container that
 });
 
 test("restart clears the same locks stop does", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   plant(f, { containers: "vito-cezar-r1\n" });
   const dirs = plantLocks(f, { hostSlot: false });
   const r = f.run("restart");
@@ -190,7 +190,7 @@ test("restart clears the same locks stop does", () => {
 });
 
 test("a lease slot whose owner is not a container survives the stop sweep", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   plant(f, { containers: "vito-cezar-r1\n" });
   const dirs = plantLocks(f);
   const r = f.run("stop");
@@ -200,7 +200,7 @@ test("a lease slot whose owner is not a container survives the stop sweep", () =
 });
 
 test("a stop that could not clear the locks does not claim a clean stop", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   writeFileSync(join(f.dir, "ps-fails"), "1");
   plantLocks(f);
   const r = f.run("stop");
@@ -211,7 +211,7 @@ test("a stop that could not clear the locks does not claim a clean stop", () => 
 });
 
 test("a container the sweep cannot remove keeps its locks in place", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   writeFileSync(join(f.dir, "preexisting"), "vito-cezar-r1\n");
   writeFileSync(join(f.dir, "running"), "vito-cezar-r1\n");
   writeFileSync(join(f.dir, "stuck-container"), "1");
@@ -224,7 +224,7 @@ test("a container the sweep cannot remove keeps its locks in place", () => {
 });
 
 test("a docker that cannot answer leaves the locks in place", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   writeFileSync(join(f.dir, "ps-fails"), "1");
   const dirs = plantLocks(f);
   const r = f.run("stop");
@@ -235,7 +235,7 @@ test("a docker that cannot answer leaves the locks in place", () => {
 });
 
 test("a machine with no docker on the path leaves the locks in place", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   plant(f, { containers: "vito-cezar-r1\n" });
   const dirs = plantLocks(f);
   const r = f.run("stop", { PATH: "/usr/bin:/bin" });
@@ -259,7 +259,7 @@ test("the sweep removes exactly the owner files the launcher's lease module list
 });
 
 test("status and --dry-run make no mutating docker call and still name strays", () => {
-  const f = fixture();
+  const f = makeCezarFixture();
   plant(f, { containers: "vito-cezar-r1\n", networks: "vito-net-r1\n" });
   const status = f.run("status");
   assert.equal(status.status, 1);

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { launch } from "../../src/cezarlaunch/cezarlaunch-launch.mjs";
+import { launchCockpit } from "../../src/cezarlaunch/cezarlaunch-launch.mjs";
 import { imageReply, is, inspects, answer } from "../dockerstub.mjs";
 
 const SHA = "c".repeat(40);
@@ -28,7 +28,7 @@ function rig() {
     return answer(table, args);
   };
   const withProxyCa = async (opts, fn) => fn({ network: "vito-net-r1", env: { HTTPS_PROXY: "http://vitoproxy:3128", NODE_EXTRA_CA_CERTS: "/ca/ca.crt" }, sandboxMount: "/tmp/ca:/ca:ro" });
-  const run = (extra = {}) => launch({ platform: "darwin", inSandbox: false, sha: SHA, argv: [], runId: "r1", docker, withProxyCa, proxyOptions: {}, home: "/Users/m", fs: { mkdirSync() {}, writeFileSync() {}, rmSync() {} }, readdir: () => ["workspace.json", ".keychain-account"], readFile: () => CIPHER, ...extra });
+  const run = (extra = {}) => launchCockpit({ platform: "darwin", inSandbox: false, sha: SHA, argv: [], runId: "r1", docker, withProxyCa, proxyOptions: {}, home: "/Users/m", fs: { mkdirSync() {}, writeFileSync() {}, rmSync() {} }, readdir: () => ["workspace.json", ".keychain-account"], readFile: () => CIPHER, ...extra });
   return { calls, inputs, run };
 }
 

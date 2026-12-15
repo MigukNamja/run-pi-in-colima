@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { endOfRunSync } from "../../src/afksync.mjs";
-import { ROOT, BRANCH, fixture, REAL_GIT } from "./afksyncrunner-kit.mjs";
+import { ROOT, BRANCH, makeAfksyncrunnerFixture, REAL_GIT } from "./afksyncrunner-kit.mjs";
 import { cpTree } from "../../../harness/lib/cptree.mjs";
 
 export function runSyncInChildWithGitShim(h, gate, failLine, deepGate = null) {
@@ -30,7 +30,7 @@ process.stdout.write(JSON.stringify(r));
 }
 
 function builtFixture(build) {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     build(h);
     return h;

@@ -10,7 +10,7 @@ import { deadlineFlag, guardNodeOptions } from "../.github/scripts/suite-guard.m
 import { reporterArgs, startRecorder, telemetryDir } from "../.github/scripts/suite-telemetry.mjs";
 import { killGroups, reapOnSignals } from "../.github/scripts/suite-procgroup.mjs";
 import { makeSockRoot, SOCK_ROOT_ENV } from "../harness/lib/sockroot.mjs";
-import { driftRefusal, drift, enforceBare, snapshot } from "../.github/scripts/domainslib/repodrift.mjs";
+import { driftRefusal, drift, enforceBare, repoSnapshot } from "../.github/scripts/domainslib/repodrift.mjs";
 import { chooseScratch, leakLine, makeSuiteTmp, reapSuiteTmp } from "../.github/scripts/suite-tmpdir.mjs";
 import { isSupervised, register, superviseOrContinue, withoutSupervisor } from "../.github/scripts/suite-supervise.mjs";
 import { installRefusal, provisionInstall } from "../.github/scripts/suite-installcheck.mjs";
@@ -117,7 +117,7 @@ if (bare) {
   process.exit(1);
 }
 
-const driftBefore = snapshot(process.cwd());
+const driftBefore = repoSnapshot(process.cwd());
 
 const shards = [
   { name: "shard A", child: runShard(shardA, "shardA"), out: [], err: [] },
@@ -263,7 +263,7 @@ const finish = () => {
     rc = rc || 1;
   }
   soloGate();
-  const driftAfter = snapshot(process.cwd());
+  const driftAfter = repoSnapshot(process.cwd());
   const changes = drift(driftBefore, driftAfter);
   if (changes.length) {
     process.stderr.write(`${driftRefusal(changes, driftBefore, driftAfter)}\n`);

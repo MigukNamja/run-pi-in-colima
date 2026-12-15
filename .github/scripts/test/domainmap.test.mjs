@@ -12,16 +12,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT, PKG, manifest, doc, git, tracked, matches, backtickedIn, rootGlobs, contractPaths, names } from "../../../harness/lib/domainmapkit.mjs";
+import { ROOT, PKG, manifest, doc, domainMapGit, tracked, sitsUnder, backtickedIn, rootGlobs, contractPaths, names } from "../../../harness/lib/domainmapkit.mjs";
 
 test("every tracked file is owned by exactly one domain, a global trigger, or a named exemption", () => {
   const map = manifest();
   const missing = [];
   const doubled = [];
   for (const path of tracked()) {
-    const triggers = map.globalTriggers.filter((t) => matches(t, path));
-    const owners = map.domains.filter((d) => d.paths.some((p) => matches(p, path)));
-    const exemptions = (map.exempt || []).filter((e) => matches(e.path, path));
+    const triggers = map.globalTriggers.filter((t) => sitsUnder(t, path));
+    const owners = map.domains.filter((d) => d.paths.some((p) => sitsUnder(p, path)));
+    const exemptions = (map.exempt || []).filter((e) => sitsUnder(e.path, path));
     const claims = triggers.length + owners.length + exemptions.length;
     if (claims === 0) missing.push(path);
     if (owners.length > 1) doubled.push(`${path} is owned by ${owners.map((d) => d.name).join(" and ")}`);
@@ -46,7 +46,7 @@ test("every declared path, trigger and exemption is tracked — a stale map row 
   const hitsByPath = new Map(
     [...new Set(declared)]
       .filter((path) => !path.endsWith("node_modules"))
-      .map((path) => [path, git(["ls-files", "--", path]).split("\n").filter(Boolean)]),
+      .map((path) => [path, domainMapGit(["ls-files", "--", path]).split("\n").filter(Boolean)]),
   );
   const stale = [...hitsByPath].filter(([, hits]) => hits.length === 0).map(([path]) => path);
   assert.deepEqual(stale, [], "these domains.json paths match no tracked file");
@@ -60,7 +60,7 @@ test("each domain's suite is exactly the globs package.json runs for it, once ea
   assert.deepEqual([...declared].sort(), [...inRootSuite].sort(), "domains.json's rootGlobs must be package.json's npm test globs, and no more");
   assert.equal(new Set(declared).size, declared.length, "a glob may be owned by one domain only");
   const allGlobs = map.domains.flatMap((d) => d.suite.flatMap((e) => e.rootGlobs ?? []));
-  const swept = new Set(allGlobs.filter((glob) => git(["ls-files", "--", `:(glob)${glob}`]).split("\n").filter(Boolean).length > 0));
+  const swept = new Set(allGlobs.filter((glob) => domainMapGit(["ls-files", "--", `:(glob)${glob}`]).split("\n").filter(Boolean).length > 0));
   for (const domain of map.domains) {
     for (const entry of domain.suite) {
       assert.ok(typeof entry.command === "string" && entry.command.length > 0, `${domain.name} carries a suite entry with no command`);
@@ -141,7 +141,7 @@ test("#1801 the guard that judges the dependency index is an always-run pin, bec
   assert.ok(locators.length > 0, "deps.list keys no locator");
   const hostPaths = (map.domains.find((d) => d.name === "host") || { paths: [] }).paths;
   const outside = [...new Set(locators)].filter(
-    (rel) => !hostPaths.some((p) => matches(p, rel)) && !map.globalTriggers.some((t) => matches(t, rel)),
+    (rel) => !hostPaths.some((p) => sitsUnder(p, rel)) && !map.globalTriggers.some((t) => sitsUnder(t, rel)),
   );
   assert.ok(outside.length > 0, "every locator the index keys is a host path or a global trigger — an always-run entry for this guard may no longer be needed");
   assert.ok(

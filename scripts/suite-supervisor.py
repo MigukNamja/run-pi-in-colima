@@ -95,11 +95,11 @@ def load_lines():
     return lines
 
 
-def load_baseline():
+def load_orphan_baseline():
     lines = load_lines()
     baseline = {line for line in lines if not line.startswith(ANON_CEILING)}
     assert len(baseline) <= len(lines), f"the baseline keeps {len(baseline)} of the {len(lines)} lines read, and a set larger than the lines it was built from would name a test no baseline file listed"
-    assert all(name and not name.startswith(ANON_CEILING) for name in baseline), f"load_baseline keeps the names whose orphans this run forgives, and the anonymous ceiling left among them would be reported every run as a baseline entry that produced no orphan"
+    assert all(name and not name.startswith(ANON_CEILING) for name in baseline), f"load_orphan_baseline keeps the names whose orphans this run forgives, and the anonymous ceiling left among them would be reported every run as a baseline entry that produced no orphan"
     return baseline
 
 
@@ -128,7 +128,7 @@ class Watch:
         self.windows = {}
         self.mine = set()
         self.memory = memory
-        self.baseline = load_baseline()
+        self.baseline = load_orphan_baseline()
         self.ceiling = load_anon_ceiling()
         self.anonymous = 0
         self.fired = set()

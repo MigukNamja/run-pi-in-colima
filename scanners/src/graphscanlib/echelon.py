@@ -3,7 +3,7 @@ upward edges against the shrink-only baseline, the fan-out ceiling."""
 
 import json
 
-from .lex import die
+from .lex import raise_graph_fault
 
 MANIFEST = ".complexity-echelons.json"
 BASELINE = ".complexity-baseline.json"
@@ -13,7 +13,7 @@ CE_CEILING = 24
 def load_manifest(root):
     path = root / MANIFEST
     if not path.is_file():
-        die(f"{MANIFEST} is missing — the echelon manifest is one entry per module")
+        raise_graph_fault(f"{MANIFEST} is missing — the echelon manifest is one entry per module")
     ech = json.loads(path.read_text())["echelons"]
     assert isinstance(ech, dict), f"{MANIFEST} under {root} maps every module to its echelon and read as {type(ech).__name__} — the range and order rules index it by module name, and anything else here compares module names against characters"
     assert all(isinstance(value, int) for value in ech.values()), f"{MANIFEST} under {root} records every echelon as a whole number, and {[(name, value) for name, value in ech.items() if not isinstance(value, int)]} is not — a text or float echelon would order a module above or below the wrong neighbour"

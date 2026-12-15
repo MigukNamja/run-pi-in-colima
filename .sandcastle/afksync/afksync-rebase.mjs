@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { git, revOf } from "./afksync-base.mjs";
+import { afksyncGit, revOf } from "./afksync-base.mjs";
 import { runPhaseGates } from "./afksync-gates.mjs";
 import { land, headOrNull } from "./afksync-landing.mjs";
 import { checkCapability } from "./afksync-mergedtree.mjs";
@@ -56,17 +56,17 @@ export async function rebaseTreeOntoMain({ root, branch, hostBranch, mainTip, st
   const cleanup = () => {
     assert(!wtActive || wt.startsWith(join(root, "tmp")), `the rebase tears down ${JSON.stringify(wt)} only because it created it, and a worktree under tmp/ that it did not create is never removed`);
     if (!wtActive) return;
-    git(["rebase", "--abort"], wt);
-    git(["worktree", "remove", "--force", "--force", wt], root);
+    afksyncGit(["rebase", "--abort"], wt);
+    afksyncGit(["worktree", "remove", "--force", "--force", wt], root);
     rmSync(wt, { recursive: true, force: true });
     assert(!existsSync(wt), `the throwaway worktree ${JSON.stringify(wt)} is gone once cleanup runs, and a rebase attempt leaves nothing of itself under the tree's tmp/`);
     wtActive = false;
   };
   try {
-    const added = git(["worktree", "add", "--lock", "--detach", wt, stagingTip], root);
+    const added = afksyncGit(["worktree", "add", "--lock", "--detach", wt, stagingTip], root);
     wtActive = added.status === 0 && existsSync(wt);
     if (!wtActive) return { fallback: `the rebase worktree for ${branch} could not be created under tmp/` };
-    const rebased = git(["rebase", "--onto", mainTip, base], wt);
+    const rebased = afksyncGit(["rebase", "--onto", mainTip, base], wt);
     if (rebased.status !== 0) {
       cleanup();
       return { fallback: `the rebase of ${branch} onto ${hostBranch}'s tip did not apply cleanly` };
@@ -85,7 +85,7 @@ export async function rebaseTreeOntoMain({ root, branch, hostBranch, mainTip, st
 
 export function rebaseInputs({ root, branch, hostBranch }) {
   assert(typeof branch === "string" && branch !== "", `the rebase reads the staging tip of ${JSON.stringify(branch)}, which is what gets replayed onto main`);
-  const base = (git(["merge-base", hostBranch, branch], root).stdout || "").trim();
+  const base = (afksyncGit(["merge-base", hostBranch, branch], root).stdout || "").trim();
   assert(base === "" || base.length >= 7, `the merge base of ${hostBranch} and ${branch} reads back as ${JSON.stringify(base)}, and an unreadable one is why the caller refuses before spending a worktree`);
   return {
     mainTip: headOrNull(root),
@@ -100,12 +100,12 @@ export async function fastForwardRebasedLanding({ root, branch, hostBranch, work
   const rebasedVeto = await containerVeto({ declaredRed, root, commit: work.rebasedTip, out });
   if (rebasedVeto) return { refusal: rebasedVeto };
   const keepsOwnTip = `${branch} keeps the agent's own tip ${stagingTip}`;
-  const ff = git(["merge", "--ff-only", work.rebasedTip], root);
+  const ff = afksyncGit(["merge", "--ff-only", work.rebasedTip], root);
   if (ff.status !== 0) {
     rebaseFallbackNote(out, `${hostBranch} could not fast-forward to the rebased tip, and ${keepsOwnTip}`);
     return { fallback: true };
   }
-  const moved = git(["branch", "-f", branch, work.rebasedTip], root);
+  const moved = afksyncGit(["branch", "-f", branch, work.rebasedTip], root);
   if (moved.status !== 0) {
     out.write(`WARNING: ${hostBranch} landed on the rebased tip ${work.rebasedTip}, but moving ${branch} onto it failed (${moved.stderr.trim()}) — ${keepsOwnTip}, so nothing is deleted.\n`);
   }

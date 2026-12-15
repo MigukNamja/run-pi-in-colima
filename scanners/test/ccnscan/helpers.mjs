@@ -18,12 +18,12 @@ export const FIXTURES = resolve(import.meta.dirname, "..", "..", "..", "harness"
 
 export const fixture = (name) => join(FIXTURES, name);
 
-export function run(args) {
+export function runCcnscan(args) {
   return spawnSync("python3", [SCANNER, ...args], { cwd: REPO, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 }
 
 export function ceilings() {
-  const r = run(["--ceilings"]);
+  const r = runCcnscan(["--ceilings"]);
   assert.equal(r.status, 0, `ccnscan --ceilings failed: ${r.stderr}`);
   const m = r.stdout.trim().match(/^ccn=(\d+) lines=(\d+)$/);
   assert.ok(m, `unexpected --ceilings output: ${r.stdout}`);
@@ -31,7 +31,7 @@ export function ceilings() {
 }
 
 export function scanJson(root, extra = []) {
-  const r = run(["--json", "--all", ...extra, root]);
+  const r = runCcnscan(["--json", "--all", ...extra, root]);
   assert.equal(r.status, 0, `ccnscan --json ${root} failed: ${r.stderr}`);
   return JSON.parse(r.stdout);
 }

@@ -35,9 +35,9 @@ export function usage() {
   return EXIT_ERROR;
 }
 
-export function fail(message) {
-  assert(typeof message === "string" && message !== "", `fail reported ${JSON.stringify(message)} — every caller hands it the refusal line the hook shows before the exit-2`);
-  assert(typeof process.stderr.write === "function", `fail reports the refusal on ${typeof process.stderr.write} — the exit-2 contract the CLI tests pin is this line on stderr`);
+export function nocommentsFail(message) {
+  assert(typeof message === "string" && message !== "", `nocommentsFail reported ${JSON.stringify(message)} — every caller hands it the refusal line the hook shows before the exit-2`);
+  assert(typeof process.stderr.write === "function", `nocommentsFail reports the refusal on ${typeof process.stderr.write} — the exit-2 contract the CLI tests pin is this line on stderr`);
   process.stderr.write(`nocomments: ${message}\n`);
   return EXIT_ERROR;
 }

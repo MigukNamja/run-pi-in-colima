@@ -145,10 +145,10 @@ export async function launchContainer({ sha, argv, runId, docker, withProxyCa, p
   }).finally(disarm);
 }
 
-export async function launch({ platform, inSandbox, requested, ...rest }) {
-  assert(typeof platform === "string", `launch starts the ${JSON.stringify(platform)} cockpit, and the caller hands it the platform it detected`);
+export async function launchCockpit({ platform, inSandbox, requested, ...rest }) {
+  assert(typeof platform === "string", `launchCockpit starts the ${JSON.stringify(platform)} cockpit, and the caller hands it the platform it detected`);
   const mode = decideMode({ platform, inSandbox, requested });
   const out = mode === "bare" ? { mode } : { mode, out: await launchContainer(rest) };
-  assert(out.mode === mode, `launch answered ${JSON.stringify(out.mode)}, and the caller reads the mode the decision made out of that one object`);
+  assert(out.mode === mode, `launchCockpit answered ${JSON.stringify(out.mode)}, and the caller reads the mode the decision made out of that one object`);
   return out;
 }

@@ -2,13 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { PANE, SOURCE, AGENT, CONTAINER, sleep, awaitFrames, startBroker, report, isSessionFrame, connectAndReport } from "./herdrrestore-fixture.mjs";
+import { PANE, SOURCE, AGENT, CONTAINER, sleep, awaitFrames, startHerdrrestoreFixture, report, isSessionFrame, connectAndReport } from "./herdrrestore-fixture.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("§4.3 session metadata flows AFTER the first accepted state report, host-path ref + sh -c argv", async () => {
   const mod = await import(BROKER_SRC);
-  const ctx = await startBroker(mod, { hostDir: CONTAINER });
+  const ctx = await startHerdrrestoreFixture(mod, { hostDir: CONTAINER });
   try {
     writeFileSync(join(ctx.sessionsDir, "first.jsonl"), "{}\n");
     const sock = await connectAndReport(ctx);
@@ -35,7 +35,7 @@ test("§4.3 session metadata flows AFTER the first accepted state report, host-p
 
 test("§4.3 ordering: nothing before the pane is held, refresh on a newer session file", async () => {
   const mod = await import(BROKER_SRC);
-  const ctx = await startBroker(mod, { hostDir: CONTAINER });
+  const ctx = await startHerdrrestoreFixture(mod, { hostDir: CONTAINER });
   try {
     writeFileSync(join(ctx.sessionsDir, "first.jsonl"), "{}\n");
     await sleep(250);

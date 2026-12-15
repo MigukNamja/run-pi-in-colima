@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CAP_RETRY_MS, CONTAINER_MEMORY, CONTAINER_MEMORY_BYTES, SAMPLE_INTERVAL_MS, STATS_FORMAT, startVmGuard } from "../src/vmguard.mjs";
-import { ID, fakeDocker, readRecords, startGuard, withLog } from "./lib/vmguard-harness.mjs";
+import { ID, vmguardFakeDocker, readRecords, startGuard, withLog } from "./lib/vmguard-harness.mjs";
 
 test("a first tick caps the discovered container, then samples it", () => {
   withLog((logPath) => {
-    const docker = fakeDocker();
+    const docker = vmguardFakeDocker();
     const guard = startGuard(docker, logPath, { network: "rpi-run-1", autoStart: false });
     assert.equal(guard.tick(), true);
     const ps = docker.calls.find((a) => a[0] === "ps");
@@ -22,7 +22,7 @@ test("a first tick caps the discovered container, then samples it", () => {
 
 test("an already-capped container is never updated again and keeps being sampled", () => {
   withLog((logPath) => {
-    const docker = fakeDocker({ memory: CONTAINER_MEMORY_BYTES });
+    const docker = vmguardFakeDocker({ memory: CONTAINER_MEMORY_BYTES });
     const guard = startGuard(docker, logPath, { autoStart: false });
     guard.tick();
     guard.tick();
@@ -36,13 +36,13 @@ test("an already-capped container is never updated again and keeps being sampled
 
 test("a stricter limit is left alone, a looser one is tightened", () => {
   withLog((logPath) => {
-    const strict = fakeDocker({ memory: 1024 ** 3 });
+    const strict = vmguardFakeDocker({ memory: 1024 ** 3 });
     const a = startGuard(strict, logPath, { autoStart: false });
     a.tick();
     assert.equal(strict.calls.filter((c) => c[0] === "update").length, 0);
     a.stop();
 
-    const loose = fakeDocker({ memory: 16 * 1024 ** 3 });
+    const loose = vmguardFakeDocker({ memory: 16 * 1024 ** 3 });
     const b = startGuard(loose, logPath, { autoStart: false });
     b.tick();
     assert.deepEqual(loose.calls.find((c) => c[0] === "update"), ["update", "--memory", CONTAINER_MEMORY, "--memory-swap", CONTAINER_MEMORY, ID]);
@@ -52,7 +52,7 @@ test("a stricter limit is left alone, a looser one is tightened", () => {
 
 test("no container yet: nothing is capped, nothing throws, and the retry delay is used", async () => {
   await withLog(async (logPath) => {
-    const docker = fakeDocker({ ids: [] });
+    const docker = vmguardFakeDocker({ ids: [] });
     const delays = [];
     const guard = startGuard(docker, logPath, {
       setTimeoutFn: (fn, delay) => {
@@ -72,7 +72,7 @@ test("no container yet: nothing is capped, nothing throws, and the retry delay i
 
 test("an update failure is logged and retried on the next tick while sampling continues", () => {
   withLog((logPath) => {
-    const docker = fakeDocker({ updateError: "cannot update" });
+    const docker = vmguardFakeDocker({ updateError: "cannot update" });
     const guards = [];
     const guard = startGuard(docker, logPath, { warn: (line) => guards.push(line), autoStart: false });
     assert.equal(guard.tick(), false);
@@ -89,7 +89,7 @@ test("an update failure is logged and retried on the next tick while sampling co
 test("several containers on the run network are each capped and sampled", () => {
   withLog((logPath) => {
     const second = "fedcba9876543210";
-    const docker = fakeDocker({ ids: [ID, second] });
+    const docker = vmguardFakeDocker({ ids: [ID, second] });
     const guard = startGuard(docker, logPath, { autoStart: false });
     assert.equal(guard.tick(), true);
     assert.deepEqual(docker.calls.filter((c) => c[0] === "update").map((c) => c.at(-1)), [ID, second]);
@@ -101,7 +101,7 @@ test("several containers on the run network are each capped and sampled", () => 
 
 test("an unreadable memory value is a failed cap, not a false success", () => {
   withLog((logPath) => {
-    const docker = fakeDocker({ memory: "unlimited" });
+    const docker = vmguardFakeDocker({ memory: "unlimited" });
     const guard = startGuard(docker, logPath, { autoStart: false });
     assert.equal(guard.tick(), false);
     assert.equal(docker.calls.filter((c) => c[0] === "update").length, 0);
@@ -112,7 +112,7 @@ test("an unreadable memory value is a failed cap, not a false success", () => {
 
 test("stop clears the pending timer, is idempotent, and records the stop", () => {
   withLog((logPath) => {
-    const docker = fakeDocker();
+    const docker = vmguardFakeDocker();
     const cleared = [];
     const guard = startGuard(docker, logPath, {
       setTimeoutFn: () => 7,
@@ -127,7 +127,7 @@ test("stop clears the pending timer, is idempotent, and records the stop", () =>
 });
 
 test("the startVmGuard options carry the module's own tunables as fallbacks", () => {
-  const docker = fakeDocker();
+  const docker = vmguardFakeDocker();
   const guard = startVmGuard({ network: "net", logPath: "", run: docker.run, warn: () => {}, autoStart: false });
   assert.equal(typeof guard.tick(), "boolean");
   assert.ok(guard.runId.length > 0);

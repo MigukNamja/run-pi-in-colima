@@ -98,8 +98,8 @@ export function trackedSuites(folders) {
   return byFolder;
 }
 
-export function existAll(relPaths) {
-  assert(relPaths.length > 0, `existAll was asked which of ${relPaths.length} paths exist, and the probe then runs over no arguments — it answers the empty set, which callers read as "none of the shipped entries exist" rather than as a question with nothing in it`);
+export function existAtRepoRoot(relPaths) {
+  assert(relPaths.length > 0, `existAtRepoRoot was asked which of ${relPaths.length} paths exist, and the probe then runs over no arguments — it answers the empty set, which callers read as "none of the shipped entries exist" rather than as a question with nothing in it`);
   const uniq = [...new Set(relPaths)];
   const r = spawnSync("bash", ["-c", 'for p in "$@"; do [ -e "$p" ] && printf \'%s\\0\' "$p"; done\nexit 0', "exist-all", ...uniq], { cwd: ROOT, encoding: "utf8" });
   assert.equal(r.status, 0, `existence probe over ${uniq.length} paths failed: ${r.stderr}`);

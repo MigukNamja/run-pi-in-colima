@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { forward, refuse } from "./vitoproxy-forward.mjs";
 import { leafCache } from "./vitoproxy-leaf.mjs";
 import { logRecord } from "./vitoproxy-egresslog.mjs";
-import { normalizeHost } from "./vitoproxy-policy.mjs";
+import { normalizeGrantHost } from "./vitoproxy-policy.mjs";
 
 export const LOG_FILE = "requests.log";
 
@@ -21,7 +21,7 @@ const direct = (host, port, secure) => {
 function splitAuthority(authority) {
   assert(typeof authority === "string", `splitAuthority splits ${typeof authority}, and the connect handler hands it the request's authority`);
   const i = authority.lastIndexOf(":");
-  const host = normalizeHost(authority.slice(0, i));
+  const host = normalizeGrantHost(authority.slice(0, i));
   const port = Number(authority.slice(i + 1));
   assert(typeof host === "string", `splitAuthority read host ${typeof host} out of the authority, and the tunnel it builds dials a string host`);
   assert(typeof port === "number", `splitAuthority read port ${typeof port} out of the authority, and the tunnel it builds dials a numeric port`);
@@ -85,7 +85,7 @@ export function createProxy({ grants, caCert, caKey, upstream = direct, unbound 
       return void refuse(res, "not-a-proxy-request", "");
     }
     const port = Number(url.port || 80);
-    forward(ctx, req, res, { host: normalizeHost(url.hostname), port, secure: false, path: url.pathname + url.search, upstream });
+    forward(ctx, req, res, { host: normalizeGrantHost(url.hostname), port, secure: false, path: url.pathname + url.search, upstream });
   });
   server.on("connect", (req, client, head) => {
     const { host, port } = splitAuthority(req.url);

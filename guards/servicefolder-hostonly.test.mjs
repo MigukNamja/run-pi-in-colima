@@ -14,7 +14,7 @@ import { readAllFiles } from "../harness/lib/readall.mjs";
 
 import { ROOT, GUIDE, INTERFACE_SECTION, CONTRACT_SECTIONS, ship, modules, hostOnlyFolders,
 
-  serviceFolders, moduleFolders, trackedSuites, existAll, trackedCounts, srcEntries }
+  serviceFolders, moduleFolders, trackedSuites, existAtRepoRoot, trackedCounts, srcEntries }
 
   from "./servicefolder-helpers.mjs";
 
@@ -27,7 +27,7 @@ test("every host-only folder named by the ship manifest exists with the folder s
     "the host-only declaration is exercised — comment-gate/ is the folder the category exists for (#422)",
   );
   const svcFolders = serviceFolders();
-  const existing = existAll(folders.flatMap((f) => [f, `${f}/README.md`, `${f}/src`, `${f}/test`]));
+  const existing = existAtRepoRoot(folders.flatMap((f) => [f, `${f}/README.md`, `${f}/src`, `${f}/test`]));
   for (const folder of folders) {
     assert.ok(existing.has(folder), `${folder} is declared host-only but does not exist — the manifest and the tree disagree`);
     assert.ok(

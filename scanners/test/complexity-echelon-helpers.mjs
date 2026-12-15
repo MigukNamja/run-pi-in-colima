@@ -20,13 +20,13 @@ export const fn = (name, calls = []) => `${name}_run() {\n${calls.map((c) => `  
 export const baselineJson = (up = []) => JSON.stringify({ rules: { A1_cycles: [], A3_depth: {}, A4_upward_edges: up } });
 export const manifestJson = (echelons) => JSON.stringify({ echelons });
 
-export function tree({ modules, echelons, up = [] }) {
+export function echelonTree({ modules, echelons, up = [] }) {
   const files = { ".complexity-echelons.json": manifestJson(echelons), ".complexity-baseline.json": baselineJson(up) };
   for (const [name, calls] of Object.entries(modules)) files[`bin/${name}.sh`] = fn(name, calls);
   return files;
 }
 
-export const BASE = () => tree({ modules: { a: ["b"], b: ["c"], c: [] }, echelons: { a: 30, b: 20, c: 10 } });
+export const BASE = () => echelonTree({ modules: { a: ["b"], b: ["c"], c: [] }, echelons: { a: 30, b: 20, c: 10 } });
 
 export function writeTree(dir, files) {
   for (const [path, text] of Object.entries(files)) {
@@ -35,7 +35,7 @@ export function writeTree(dir, files) {
   }
 }
 
-export function makeRepo(files) {
+export function makeEchelonRepo(files) {
   const dir = mkdtempSync(join(tmpdir(), "echelon-"));
   gitTrimmed(dir, ["init", "-q", "-b", "main"]);
   writeTree(dir, files);

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { base, check, committed, files, fix, found, read, run, snapshot } from "./prefixscan-helpers.mjs";
+import { base, check, committed, files, fix, found, read, run, prefixScanSnapshot } from "./prefixscan-helpers.mjs";
 
 const grouped = (extra = {}) => ({
   ...files("src", "afkq", 5),
@@ -30,11 +30,11 @@ test("imports are rewritten in both directions, the output is sorted and the fil
 test("a second --fix moves nothing and the tree is untouched", () => {
   const root = committed(grouped());
   fix(root, "src");
-  const before = snapshot(root);
+  const before = prefixScanSnapshot(root);
   const again = fix(root, "src");
   assert.equal(again.status, 0);
   assert.doesNotMatch(again.stdout, /moved/);
-  assert.equal(snapshot(root), before);
+  assert.equal(prefixScanSnapshot(root), before);
   assert.equal(check(root).status, 0);
 });
 
@@ -66,33 +66,33 @@ test("a reference it cannot resolve prints an UPDATE line and the tree fails unt
 
 test("a name clash refuses with exit 2 and moves nothing", () => {
   const root = committed({ ...files("src", "a", 5), "src/a.test.mjs": "" });
-  const before = snapshot(root);
+  const before = prefixScanSnapshot(root);
   const r = fix(root, "src");
   assert.equal(r.status, 2);
   assert.match(r.stdout, /refused src\/a: name clash/);
-  assert.equal(snapshot(root), before);
+  assert.equal(prefixScanSnapshot(root), before);
 });
 
 test("a human-only path and a generated copy refuse with exit 2 and move nothing", () => {
   const human = committed({ ...files("src", "b", 5), ".github/scripts/human-only-paths.json": JSON.stringify({ paths: [{ path: "src/b-f2.mjs" }] }) });
   const copy = committed({ ...files("src", "c", 5), ".sandcastle/c-f0.mjs": "" });
   for (const [root, re] of [[human, /human-only path/], [copy, /generated copies/]]) {
-    const before = snapshot(root);
+    const before = prefixScanSnapshot(root);
     const r = fix(root, "src");
     assert.equal(r.status, 2);
     assert.match(r.stdout, re);
-    assert.equal(snapshot(root), before);
+    assert.equal(prefixScanSnapshot(root), before);
   }
 });
 
 test("an untracked file git mv cannot move refuses with exit 2 and moves nothing", () => {
   const root = committed({ ...files("src", "afkq", 5), ...files("src", "zeta", 5) });
   writeFileSync(join(root, "src", "zeta-f5.mjs"), "");
-  const before = snapshot(root);
+  const before = prefixScanSnapshot(root);
   const r = fix(root, "src");
   assert.equal(r.status, 2);
   assert.match(r.stdout, /refused src\/zeta: 1 file\(s\) are not in the index, so git mv cannot move them — git add them first: src\/zeta-f5\.mjs/);
-  assert.equal(snapshot(root), before);
+  assert.equal(prefixScanSnapshot(root), before);
   assert.equal(existsSync(join(root, "src", "zeta")), false, "a refused run leaves no half-built target directory behind");
 });
 

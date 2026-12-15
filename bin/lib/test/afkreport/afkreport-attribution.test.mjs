@@ -2,12 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { makeRepo, run, NO_GH, banner } from "./afkreport-helpers.mjs";
+import { makeAfkreportRepo, runAfkreportScript, NO_GH, banner } from "./afkreport-helpers.mjs";
 
 test("#430 plural: 1 → the singular, 0 and 2+ → the plural", () => {
-  const { dir } = makeRepo();
+  const { dir } = makeAfkreportRepo();
   try {
-    const r = run(dir, [
+    const r = runAfkreportScript(dir, [
       'printf "%s|%s|%s\\n" "$(afkreport_plural 1 commit commits)" "$(afkreport_plural 2 commit commits)" "$(afkreport_plural 0 issue issues)"',
     ].join("\n"), { stub: NO_GH });
     assert.equal(r.status, 0, r.stderr);
@@ -18,9 +18,9 @@ test("#430 plural: 1 → the singular, 0 and 2+ → the plural", () => {
 });
 
 test("#430 numbers: ordered distinct numbers in one pass over the records — the #23-before-#2 collision order survives", () => {
-  const { dir } = makeRepo();
+  const { dir } = makeAfkreportRepo();
   try {
-    const r = run(dir, [
+    const r = runAfkreportScript(dir, [
       'recs="$(printf \'23\\ta\\tx\\n2\\tb\\ty\\n23\\tc\\tz\\n\')"',
       'afkreport_numbers "$recs"',
     ].join("\n"), { stub: NO_GH });
@@ -32,9 +32,9 @@ test("#430 numbers: ordered distinct numbers in one pass over the records — th
 });
 
 test("#430 scan_attribution: one records list, the commit count, and the ordered numbers — '#12' (no colon) and '#12x:' (numeric guard) are refused", () => {
-  const { dir, git } = makeRepo();
+  const { dir, git } = makeAfkreportRepo();
   try {
-    const r = run(dir, [
+    const r = runAfkreportScript(dir, [
       "afkreport_pin_base",
       'git commit -q --allow-empty -m "#23: the longer number lands first"',
       'git commit -q --allow-empty -m "no marker at all"',
@@ -56,9 +56,9 @@ test("#430 scan_attribution: one records list, the commit count, and the ordered
 });
 
 test("#430 clist: one pass per number yields k and the joined list, commits in rev-list order", () => {
-  const { dir, git } = makeRepo();
+  const { dir, git } = makeAfkreportRepo();
   try {
-    const r = run(dir, [
+    const r = runAfkreportScript(dir, [
       "afkreport_pin_base",
       'git commit -q --allow-empty -m "#430: first"',
       'git commit -q --allow-empty -m "unattributed interlude"',
@@ -80,9 +80,9 @@ test("#430 clist: one pass per number yields k and the joined list, commits in r
 });
 
 test("#430 banner: a '#12' subject with no trailing colon is attribution refused — the banner says so", () => {
-  const { dir } = makeRepo();
+  const { dir } = makeAfkreportRepo();
   try {
-    const r = run(dir, [
+    const r = runAfkreportScript(dir, [
       "afkreport_pin_base",
       'git commit -q --allow-empty -m "#12"',
       'afkreport_emit "$AFKREPORT_BASE" "$AFKREPORT_HOSTBRANCH" out.log',
@@ -98,9 +98,9 @@ test("#430 banner: a '#12' subject with no trailing colon is attribution refused
 });
 
 test("#430 banner: a '#12x: …' subject trips the numeric guard — same unattributed banner, plural commits", () => {
-  const { dir } = makeRepo();
+  const { dir } = makeAfkreportRepo();
   try {
-    const r = run(dir, [
+    const r = runAfkreportScript(dir, [
       "afkreport_pin_base",
       'git commit -q --allow-empty -m "#12x: digits then a letter"',
       'git commit -q --allow-empty -m "#12y: another guarded one"',
@@ -117,9 +117,9 @@ test("#430 banner: a '#12x: …' subject trips the numeric guard — same unattr
 });
 
 test("#430 banner: one issue across three commits — clist joins in rev-list order, singular issue in the summary", () => {
-  const { dir, git } = makeRepo();
+  const { dir, git } = makeAfkreportRepo();
   try {
-    const r = run(dir, [
+    const r = runAfkreportScript(dir, [
       "afkreport_pin_base",
       'git commit -q --allow-empty -m "#430: first"',
       'git commit -q --allow-empty -m "#430: second"',
@@ -140,9 +140,9 @@ test("#430 banner: one issue across three commits — clist joins in rev-list or
 });
 
 test("#430 regression: afkreport_emit leaves no cword global behind — both summary branches are localized", () => {
-  const { dir, git } = makeRepo();
+  const { dir, git } = makeAfkreportRepo();
   try {
-    const r = run(dir, [
+    const r = runAfkreportScript(dir, [
       "afkreport_pin_base",
       'git commit -q --allow-empty -m "#430: attributed run"',
       'afkreport_emit "$AFKREPORT_BASE" "$AFKREPORT_HOSTBRANCH" out.log',

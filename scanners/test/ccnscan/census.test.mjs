@@ -24,7 +24,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { extents, fnLines, fnTree, fixture, run, runFn, scanJson } from "./helpers.mjs";
+import { extents, fnLines, fnTree, fixture, runCcnscan, runFn, scanJson } from "./helpers.mjs";
 
 const PINNED = [
   ["regex-vs-division", "twoMatches", { ccn: 2, lines: 4, why: "a regex literal's braces and slashes are opaque; the ternary counts once, the division never" }],
@@ -58,7 +58,7 @@ test("the fixture corpus pins one extent per construct — CCN and length both (
 });
 
 test("a body the scanner cannot close is refused with path:line and exit 2 — never a guess at where it ended", () => {
-  const r = run([fixture("unparseable")]);
+  const r = runCcnscan([fixture("unparseable")]);
   assert.equal(r.status, 2, `an unbalanced body must exit 2, got ${r.status}: ${r.stdout}${r.stderr}`);
   assert.match(r.stderr, /broken\.mjs:1/, "the refusal must name the file and line that opened the body");
   assert.doesNotMatch(r.stdout, /broken/, "a refused scan prints no census — a partial census is a wrong census");
@@ -74,7 +74,7 @@ test("#1623: a bash quote or substitution the tokenizer cannot close is refused 
     const root = mkdtempSync(join(tmpdir(), "ccnscan-unterminated-"));
     writeFileSync(join(root, "broken.sh"), `f() {\n  ${body}}\n`);
     try {
-      const r = run([root]);
+      const r = runCcnscan([root]);
       assert.equal(r.status, 2, `${body}: exit ${r.status}, expected 2 — ${r.stdout}${r.stderr}`);
       assert.ok(r.stderr.includes(needle), `${body}: stderr never named ${JSON.stringify(needle)} — got ${JSON.stringify(r.stderr)}`);
     } finally {

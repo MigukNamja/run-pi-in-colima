@@ -62,7 +62,7 @@ from pathlib import Path
 
 from graphscanlib.gate import run_gate
 from graphscanlib.growth import run_growth
-from graphscanlib.lex import GraphFault, die
+from graphscanlib.lex import GraphFault, raise_graph_fault
 from graphscanlib.register import register_modules
 from graphscanlib.report import append_churn_tier, print_churn_summary, print_table, write_baseline_file
 from graphscanlib.scan import scan
@@ -121,7 +121,7 @@ def main():
 
     root = Path(args.root)
     if args.rebaseline and args.churn:
-        die("--rebaseline never records churn (note §2.4: history-shaped, unratchetable)")
+        raise_graph_fault("--rebaseline never records churn (note §2.4: history-shaped, unratchetable)")
 
     mode = run_mode(args, root.resolve())
     if mode is not None:

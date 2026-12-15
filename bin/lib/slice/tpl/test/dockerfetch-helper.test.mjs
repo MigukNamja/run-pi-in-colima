@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { extractHelper } from "./dockerfetch-render.mjs";
-import { makeFixture } from "./dockerfetch-sandbox.mjs";
+import { makeDockerfetchFixture } from "./dockerfetch-sandbox.mjs";
 import { sha256 } from "./dockerfetch-tarballs.mjs";
 import { assertParsedAsPosixSh } from "./dockerfetch-assertkit.mjs";
 
@@ -27,7 +27,7 @@ test("the baked ghfetch helper extracts cleanly and parses under sh (dash, not b
 });
 
 test("the helper verifies a matching pinned digest and discards the artifact on a mismatch", (t) => {
-  const fx = makeFixture(t);
+  const fx = makeDockerfetchFixture(t);
   const dest = join(fx.dir, "helper-out.tar.gz");
   const asset = `fd-v10.5.0-${fx.arch}-unknown-linux-musl.tar.gz`;
   const ok = fx.runHelper(["sharkdp/fd", "v10.5.0", asset, dest, sha256(fx.tarballs.fd)]);
@@ -40,7 +40,7 @@ test("the helper verifies a matching pinned digest and discards the artifact on 
 });
 
 test("the helper refuses a wrong argument count instead of guessing", (t) => {
-  const fx = makeFixture(t);
+  const fx = makeDockerfetchFixture(t);
   const r = fx.runHelper(["sharkdp/fd", "v10.5.0", "asset-only-three"]);
   assert.equal(r.status, 2, "usage refusal exits 2");
   assert.match(r.stderr, /usage: ghfetch /);

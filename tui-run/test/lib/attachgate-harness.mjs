@@ -7,7 +7,7 @@ import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 export const SANDBOX_ID = "deadbeef1234";
 
-export function harness(t) {
+export function attachgateHarness(t) {
   const dir = mkdtempSync(join(tmpdir(), "attachgate-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const shim = mkdirSync(join(dir, "shim"), { recursive: true });
@@ -53,7 +53,7 @@ export function buildModule(dir, block, simulateTTY) {
   );
 }
 
-export function run(h, tpl, simulateTTY, env = {}) {
+export function runAttachProbe(h, tpl, simulateTTY, env = {}) {
   buildModule(h.dir, tpl, simulateTTY);
   const { TMUX: _t, TUI_ATTACH: _a, ...hostEnv } = process.env;
   return spawnSync(h.tsx, [join(h.dir, "probe.mts")], {

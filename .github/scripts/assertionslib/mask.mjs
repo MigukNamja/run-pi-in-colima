@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { failAt, regexAllowedAfter, scanString, scanRegexBody, skipComment, scanWord, JS_WORDCHAR, JS_WS, JS_QUOTES } from "./lexcore.mjs";
+import { failAt, regexAllowedAfter, scanString, scanRegexBody, skipComment, consumeWord, JS_WS, JS_QUOTES } from "./lexcore.mjs";
 import { scanTemplate, resetSig } from "./lex.mjs";
 
 function maskSpan(text, out, from, kind) {
@@ -57,17 +57,7 @@ function maskRegexAt(text, i, state, out) {
   return end;
 }
 
-function maskWordAt(text, i, state) {
-  if (!JS_WORDCHAR.test(text[i])) return -1;
-  const end = scanWord(text, i, state);
-  assert(end > i && end <= text.length, `the word at ${i} ends at ${end}; maskAt resumes there, and an end at or before ${i} re-reads the same character forever`);
-  assert(state.word === text.slice(i, end), `scanWord left ${JSON.stringify(state.word)} for the word at ${i}; regexAllowedAfter reads state.word to tell a keyword before / from an operand, so a word that is not the text just consumed misreads the next /`);
-  state.sig = "word";
-  state.sig2 = "";
-  return end;
-}
-
-const MASK_STEPS = [maskCommentAt, maskQuotedAt, maskRegexAt, maskWordAt];
+const MASK_STEPS = [maskCommentAt, maskQuotedAt, maskRegexAt, consumeWord];
 
 function maskAt(text, i, state, out) {
   assert(Number.isInteger(i) && i >= 0 && i < text.length, `maskAt tries every step at one offset and was asked about ${i} in a ${text.length}-character text; each step reads text[${i}]`);

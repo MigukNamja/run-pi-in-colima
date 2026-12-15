@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
-import { launch, npxLog, refusalLine, rmFixtureSync, sandbox } from "./keygate-helpers.mjs";
+import { launchScript, npxLog, refusalLine, rmFixtureSync, keygateSandbox } from "./keygate-helpers.mjs";
 
 const CASES = [
   {
@@ -29,9 +29,9 @@ const CASES = [
 for (const c of CASES) {
   for (const script of ["afk.sh", "tui.sh"]) {
     test(`refusal matrix / ${c.name} → ${script} refuses, build never invoked`, () => {
-      const dir = sandbox(c.env ?? null, c.store ?? {});
+      const dir = keygateSandbox(c.env ?? null, c.store ?? {});
       try {
-        const r = launch(dir, script);
+        const r = launchScript(dir, script);
         assert.equal(r.status, 1, `expected refusal, got rc=${r.status}; stderr: ${r.stderr}`);
         const line = refusalLine(r);
         assert.ok(line, "refusal must go to stderr as an ERROR line");
@@ -51,12 +51,12 @@ for (const c of CASES) {
 
 for (const c of CASES) {
   test(`refusal text is identical between the AFK and interactive launchers / ${c.name}`, () => {
-    const a = sandbox(c.env ?? null, c.store ?? {});
-    const t = sandbox(c.env ?? null, c.store ?? {});
+    const a = keygateSandbox(c.env ?? null, c.store ?? {});
+    const t = keygateSandbox(c.env ?? null, c.store ?? {});
     try {
       const norm = (r) => (refusalLine(r) ?? "").replace(/keygate-[A-Za-z0-9]+\/home/g, "<FIXTURE>/home");
-      const la = launch(a, "afk.sh");
-      assert.equal(norm(la), norm(launch(t, "tui.sh")), "refusal wording must be single-sourced in the module");
+      const la = launchScript(a, "afk.sh");
+      assert.equal(norm(la), norm(launchScript(t, "tui.sh")), "refusal wording must be single-sourced in the module");
       assert.match(refusalLine(la), /ERROR: /, "the module owns the refusal rendering in both launchers");
     } finally {
       rmSync(a, { recursive: true, force: true });

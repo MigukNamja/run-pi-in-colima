@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { resolveLang, looksBinary } from "./lang.mjs";
-import { git, nameStatusPaths } from "./git.mjs";
+import { nocommentsGit, nameStatusPaths } from "./git.mjs";
 import { addedRangesFromDiff, revContents, stagedContents } from "./git-diff.mjs";
 import { trackedInScope } from "./findings.mjs";
 
@@ -57,11 +57,11 @@ function stagedEntry(dst, content, ranges) {
 
 export function baseEntries(base) {
   assert(typeof base === "string" && base !== "", `the base diff was taken against ${JSON.stringify(base)} — check --base hands it the user's ref`);
-  const mb = git(["merge-base", base, "HEAD"]);
+  const mb = nocommentsGit(["merge-base", base, "HEAD"]);
   if (mb.status !== 0) return { error: `cannot resolve merge-base with ${base}: ${mb.stderr.trim()}` };
   const mergeBase = mb.stdout.toString().trim();
   assert(mergeBase !== "", `git merge-base with ${base} answered no sha — every range and status below diffs against it`);
-  const head = git(["rev-parse", "--verify", "HEAD"]);
+  const head = nocommentsGit(["rev-parse", "--verify", "HEAD"]);
   const tip = head.stdout.toString("utf8").trim();
   assert(head.status === 0 && tip !== "", `git rev-parse --verify HEAD failed (${head.stderr.trim()}) — the -U0 ranges and the content below read one tree, and a tip that will not resolve names none`);
   const statuses = nameStatusPaths(["diff", "--name-status", "-z", mergeBase, tip]);

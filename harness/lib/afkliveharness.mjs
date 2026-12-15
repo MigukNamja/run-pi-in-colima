@@ -156,10 +156,10 @@ function latestArchive(dir) {
   return text;
 }
 
-export function harness(opts) {
-  assert(opts !== null && typeof opts === "object", `harness built its fixture from ${JSON.stringify(opts)}, and its keys are merged over the defaults — anything else spreads to nothing and every knob reads as unset`);
+export function afkLiveHarness(opts) {
+  assert(opts !== null && typeof opts === "object", `afkLiveHarness built its fixture from ${JSON.stringify(opts)}, and its keys are merged over the defaults — anything else spreads to nothing and every knob reads as unset`);
   const cfg = { ...HARNESS_DEFAULTS, ...opts };
-  assert(Object.keys(HARNESS_DEFAULTS).every((k) => cfg[k] !== undefined), `harness built its configuration from ${JSON.stringify(Object.keys(cfg))}, and every knob the environment builder reads has a default — a knob in neither leaves that builder asserting on a value no caller set`);
+  assert(Object.keys(HARNESS_DEFAULTS).every((k) => cfg[k] !== undefined), `afkLiveHarness built its configuration from ${JSON.stringify(Object.keys(cfg))}, and every knob the environment builder reads has a default — a knob in neither leaves that builder asserting on a value no caller set`);
   const dir = mkdtempSync(join(tmpdir(), "afklive-e2e-"));
   seedFixture(dir);
   seedStubs(dir);

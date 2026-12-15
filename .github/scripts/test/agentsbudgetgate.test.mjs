@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { judge, loadBudget } from "../agentsbudgetgate.mjs";
+import { judgeBudget, loadBudget } from "../agentsbudgetgate.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const GATE = join(ROOT, ".github/scripts/agentsbudgetgate.mjs");
@@ -58,7 +58,7 @@ test("lowering the cap passes, and an unresolvable base is a refusal not a skip"
 });
 
 test("judge reports nothing for a clean budget and the live tree's cap file is well-formed", () => {
-  assert.deepEqual(judge({ budget: { cap: 5, file: "A" }, measured: 5, baseCap: null }), []);
+  assert.deepEqual(judgeBudget({ budget: { cap: 5, file: "A" }, measured: 5, baseCap: null }), []);
   const live = JSON.parse(readFileSync(join(ROOT, BUDGET), "utf8"));
   assert.ok(Number.isInteger(live.cap) && live.cap > 0);
 });

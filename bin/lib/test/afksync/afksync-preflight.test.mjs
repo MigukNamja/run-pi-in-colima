@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { LIB, TPL, cliPreflight, preflightRun, run, withRepo } from "./afksync-helpers.mjs";
+import { LIB, TPL, cliPreflight, preflightRun, runAfksyncScript, withAfksyncRepo } from "./afksync-helpers.mjs";
 import { nonRepoDir } from "../../../../harness/lib/nonrepodir.mjs";
 
 test("preflight passes a clean clone (rc 0, silent)", () => {
-  const h = withRepo("clean");
+  const h = withAfksyncRepo("clean");
   try {
     const r = preflightRun(h.dir);
     assert.equal(r.status, 0);
@@ -26,7 +26,7 @@ const REFUSALS = [
 
 for (const c of REFUSALS) {
   test(`preflight refuses ${c.why}`, () => {
-    const h = withRepo(c.state);
+    const h = withAfksyncRepo(c.state);
     try {
       const r = preflightRun(h.dir);
       assert.equal(r.status, 9);
@@ -38,7 +38,7 @@ for (const c of REFUSALS) {
 }
 
 test("preflight refuses untracked-only changes too — but untracked files are exempt", () => {
-  const h = withRepo("untracked");
+  const h = withAfksyncRepo("untracked");
   try {
     const r = preflightRun(h.dir);
     assert.equal(r.status, 0, "untracked scratch must NOT refuse — --untracked-files=no is the precision the work order pinned");
@@ -48,7 +48,7 @@ test("preflight refuses untracked-only changes too — but untracked files are e
 });
 
 test("preflight clears a stale AUTO_MERGE ref (nothing in progress) and passes, naming the cleanup", () => {
-  const h = withRepo("auto-merge");
+  const h = withAfksyncRepo("auto-merge");
   try {
     const r = preflightRun(h.dir);
     assert.equal(r.status, 0, `stderr was: ${r.stderr}`);
@@ -60,7 +60,7 @@ test("preflight clears a stale AUTO_MERGE ref (nothing in progress) and passes, 
 });
 
 test("preflight still refuses a live AUTO_MERGE (MERGE_HEAD set) and keeps the ref", () => {
-  const h = withRepo("auto-merge-live");
+  const h = withAfksyncRepo("auto-merge-live");
   try {
     const r = preflightRun(h.dir);
     assert.equal(r.status, 9);
@@ -74,7 +74,7 @@ test("preflight still refuses a live AUTO_MERGE (MERGE_HEAD set) and keeps the r
 
 test("preflight refuses a stopped cherry-pick or rebase carrying AUTO_MERGE, keeping the ref", () => {
   for (const state of ["cherry-pick", "rebase"]) {
-    const h = withRepo(state);
+    const h = withAfksyncRepo(state);
     try {
       const r = preflightRun(h.dir);
       assert.equal(r.status, 9, `${state}: stderr was ${r.stderr}`);
@@ -87,7 +87,7 @@ test("preflight refuses a stopped cherry-pick or rebase carrying AUTO_MERGE, kee
 });
 
 test("preflight refuses an unmerged index carrying AUTO_MERGE (a --squash conflict) and keeps the ref", () => {
-  const h = withRepo("squash-conflict");
+  const h = withAfksyncRepo("squash-conflict");
   try {
     const r = preflightRun(h.dir);
     assert.equal(r.status, 9);
@@ -135,7 +135,7 @@ const CLI_CASES = [
 
 for (const c of CLI_CASES) {
   test(`cli --preflight (${c.state}): ${c.expect === 0 ? "exit 0" : "named repair, exit 1"} — ${c.why}`, () => {
-    const h = withRepo(c.state);
+    const h = withAfksyncRepo(c.state);
     try {
       const r = cliPreflight(h.dir);
       assert.equal(r.status, c.expect, `stderr was: ${r.stderr}`);
@@ -175,7 +175,7 @@ test("cli: any other argv (or no argv) refuses with the usage — a bare exec mu
 });
 
 test("sourcing the module still defines the CLI function but never dispatches it (the launcher's contract)", () => {
-  const r = run('[[ "$(type -t afksync_cli)" == "function" ]]');
+  const r = runAfksyncScript('[[ "$(type -t afksync_cli)" == "function" ]]');
   assert.equal(r.status, 0, "the CLI dispatch must exist as a function after source");
   assert.equal(r.stderr, "", "sourcing must not exec anything — the launcher calls the functions itself");
 });

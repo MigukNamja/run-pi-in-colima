@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { drift, driftRefusal, enforceBare, snapshot } from "../domainslib/repodrift.mjs";
+import { drift, driftRefusal, enforceBare, repoSnapshot } from "../domainslib/repodrift.mjs";
 import { childEnv } from "../domainslib/child.mjs";
 import { cleanFixtureEnv, repoLocationKeys } from "../suiteclone.mjs";
 import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
@@ -98,8 +98,8 @@ test("a directory that is not a repository is left to the suite to complain abou
 test("#2128 a census git refused to answer says so instead of counting zero neighbours", () => {
   const dir = tree(false);
   assert.equal(sh(dir, ["rev-parse", "--git-path", "config"]).status, 128, "the case below needs a directory git answers nothing for; a TMPDIR that resolves inside a repository would make git name a config and the census would list real worktrees");
-  const before = snapshot(dir);
-  const after = snapshot(dir);
+  const before = repoSnapshot(dir);
+  const after = repoSnapshot(dir);
   assert.deepEqual(drift(before, after), [], "a directory git will not answer for reads the same on both sides, so the case reaches the refusal rather than tripping the change list first");
   const text = driftRefusal([], before, after);
   assert.match(text, /the worktree census could not be read/, "a census git refused to answer has to read as unknown: the operator reads a count as a fact about the repository, and a claim that no neighbour shares this config is the one reassurance this report must never invent");
@@ -120,7 +120,7 @@ test("both executors hold the invariant before they measure the tree", () => {
   for (const file of [join(ROOT, ".github", "scripts", "domains.mjs"), join(ROOT, "scripts", "test-parallel.mjs")]) {
     const source = read(file);
     const guard = source.indexOf("enforceBare(");
-    const measured = source.indexOf("snapshot(");
+    const measured = source.indexOf("repoSnapshot(");
     assert.ok(guard > -1, `${file} no longer holds the core.bare invariant, and a tree left bare by another writer is measured as unchanged and reported as a clean run`);
     assert.ok(guard < measured, `${file} measures the repository before it enforces the invariant, so a tree already bare reads as bare -> bare and no drift is reported for it`);
   }
@@ -189,8 +189,8 @@ test("#2128 a tree whose config cannot be statted carries no stamp instead of fa
   const dir = tree();
   rmSync(join(dir, ".git", "config"), { force: true });
   assert.equal(sh(dir, ["rev-parse", "--git-path", "config"]).status, 0, "this case needs git to still name a config after the file is gone; a tree git answers nothing for takes the census branch below instead of the mtime branch here");
-  const before = snapshot(dir);
-  const after = snapshot(dir);
+  const before = repoSnapshot(dir);
+  const after = repoSnapshot(dir);
   assert.equal(before.written, "", "a config that cannot be statted owes the snapshot no stamp: the drift check is what reports damage, and a snapshot that throws turns an unreadable mtime into a crash before any refusal is printed");
   const text = driftRefusal([], before, after);
   assert.match(text, /was last written unreadable/, "the stamp line has to say the stamp is missing, because a blank there reads as a config written at the epoch");

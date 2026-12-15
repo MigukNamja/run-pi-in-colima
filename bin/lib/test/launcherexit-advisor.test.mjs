@@ -4,11 +4,11 @@ import { execSync, spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { ROOT, launch, makeSandbox, npxLog, rmFixtureSync } from "./launcherfixture.mjs";
+import { ROOT, launchScript, makeLauncherSandbox, npxLog, rmFixtureSync } from "./launcherfixture.mjs";
 
 const TUI_SH = resolve(ROOT, "bin", "tui.sh");
 const AFK_SH = resolve(ROOT, "bin", "afk.sh");
-const sandbox = () => makeSandbox({ prefix: "launcherexit", dockerRunFails: true });
+const sandbox = () => makeLauncherSandbox({ prefix: "launcherexit", dockerRunFails: true });
 const stripComments = (src) => src.replace(/^[ \t]*#.*$/gm, "");
 
 test("#597 tui: the launcher promotes an advisor pick before the runner starts — host config written, staged, pick consumed", () => {
@@ -26,7 +26,7 @@ test("#597 tui: the launcher promotes an advisor pick before the runner starts �
       2,
     )}\n`;
     writeFileSync(join(dir, ".sandcastle", "advisor.pick.json"), pickBody);
-    const r = launch(dir, "tui.sh", { NPX_EXIT: "7" });
+    const r = launchScript(dir, "tui.sh", { NPX_EXIT: "7" });
     assert.equal(r.status, 7, `the promotion must not disturb the runner passthrough: ${r.stderr}`);
     assert.equal(readFileSync(join(dir, "home", ".pi", "agent", "advisor.json"), "utf8"), pickBody, "the pick replaces the host config");
     assert.equal(readFileSync(join(dir, ".sandcastle", "advisor.json"), "utf8"), pickBody, "the staged copy is what this launch's container mounts");
@@ -44,7 +44,7 @@ test("#597 tui: a secret-shaped advisor pick is refused — warning, pick remove
     const before = `${JSON.stringify({ advisor: "greenpt/kimi-k3" }, null, 2)}\n`;
     writeFileSync(hostPath, before);
     writeFileSync(join(dir, ".sandcastle", "advisor.pick.json"), `${JSON.stringify({ advisor: "greenpt/kimi-k3", apiKey: "sk-0123456789abcdef" }, null, 2)}\n`);
-    const r = launch(dir, "tui.sh", { NPX_EXIT: "7" });
+    const r = launchScript(dir, "tui.sh", { NPX_EXIT: "7" });
     assert.equal(r.status, 7, `a refused pick warns and launches, it does not abort: ${r.stderr}`);
     assert.match(r.stderr, /advisor\.pick\.json looks like it contains a secret/);
     assert.ok(!existsSync(join(dir, ".sandcastle", "advisor.pick.json")), "the refused pick is removed");
@@ -62,7 +62,7 @@ test("#597 tui: a promotion that cannot write the host config warns, keeps the p
     const pickBody = `${JSON.stringify({ advisor: "greenpt/kimi-k3", executor: "greenpt/deepseek-v4.1-flash-1017" }, null, 2)}\n`;
     writeFileSync(join(dir, ".sandcastle", "advisor.pick.json"), pickBody);
     chmodSync(agentDir, 0o555);
-    const r = launch(dir, "tui.sh", { NPX_EXIT: "7" });
+    const r = launchScript(dir, "tui.sh", { NPX_EXIT: "7" });
     assert.equal(r.status, 7, `a failed promotion must warn and launch, never abort: ${r.stderr}`);
     assert.match(r.stderr, /advisor config promotion failed/);
     assert.ok(!existsSync(join(agentDir, "advisor.json")), "the unwritable host config is not silently claimed as written");
@@ -96,7 +96,7 @@ test("#617 tui: a stale staged copy loses to the pending pick — the launch sta
     writeFileSync(join(dir, ".sandcastle", "advisor.json"), stale);
     const pickBody = `${JSON.stringify({ advisor: "tensorx/moonshotai/kimi-k3.1-pro", executor: "greenpt/deepseek-v4.1-flash-1017" }, null, 2)}\n`;
     writeFileSync(join(dir, ".sandcastle", "advisor.pick.json"), pickBody);
-    const r = launch(dir, "tui.sh", { NPX_EXIT: "7" });
+    const r = launchScript(dir, "tui.sh", { NPX_EXIT: "7" });
     assert.equal(r.status, 7, `the launch must proceed past the promotion: ${r.stderr}`);
     assert.equal(readFileSync(join(dir, ".sandcastle", "advisor.json"), "utf8"), pickBody, "the staged copy carries the pick's generation, not the stale one the host had");
     assert.equal(readFileSync(join(dir, "home", ".pi", "agent", "advisor.json"), "utf8"), pickBody, "the host config is brought up to the pick too");
@@ -115,7 +115,7 @@ test("#617 afk: the AFK launch promotes the pending pick before the runner start
     writeFileSync(join(dir, ".sandcastle", "advisor.json"), stale);
     const pickBody = `${JSON.stringify({ advisor: "tensorx/moonshotai/kimi-k3.1-pro", executor: "greenpt/deepseek-v4.1-flash-1017" }, null, 2)}\n`;
     writeFileSync(join(dir, ".sandcastle", "advisor.pick.json"), pickBody);
-    const r = launch(dir, "afk.sh", { NPX_EXIT: "7" });
+    const r = launchScript(dir, "afk.sh", { NPX_EXIT: "7" });
     assert.equal(r.status, 7, `the launch must proceed past the promotion: ${r.stderr}`);
     assert.equal(readFileSync(join(dir, ".sandcastle", "advisor.json"), "utf8"), pickBody, "the AFK launch stages the pick — the file main.mts mounts is the newest generation");
     assert.equal(readFileSync(join(dir, "home", ".pi", "agent", "advisor.json"), "utf8"), pickBody, "the host config is brought up to the pick too");

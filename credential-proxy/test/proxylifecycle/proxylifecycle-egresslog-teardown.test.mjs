@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EGRESS_NAME_PREFIX, removeEgressSidecar, startEgressSidecar } from "../../src/proxylifecycle/proxylifecycle-egresslog.mjs";
-import { fakeDocker, tempDir } from "./proxylifecycle-fixture.mjs";
+import { proxylifecycleFakeDocker, tempDir } from "./proxylifecycle-fixture.mjs";
 import { captureStderr } from "../stderrcapture-fixture.mjs";
 
 const NAME = `${EGRESS_NAME_PREFIX}cafe1234`;
@@ -10,7 +10,7 @@ const REFUSED = "cannot remove running container";
 
 function sidecarDocker(rmFailures = 0, killFails = false) {
   const calls = [];
-  const started = fakeDocker([
+  const started = proxylifecycleFakeDocker([
     ["{{.State.Running}}", "true\n"],
     ["Networks", `${NETWORK} bridge\n`],
   ]);

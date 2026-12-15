@@ -4,10 +4,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { mergeBlockedLabel } from "../../src/afksync.mjs";
 import { GOLDEN_PIN, pinRegex } from "../../../harness/lib/humanonlypins.mjs";
-import { BRANCH, fixture, runSync, greenGate, noCaptureGate, darkGate } from "./afksyncrunner-kit.mjs";
+import { BRANCH, makeAfksyncrunnerFixture, runSync, greenGate, noCaptureGate, darkGate } from "./afksyncrunner-kit.mjs";
 
 test("#651 a staging diff touching a human-only image path refuses at the boundary: kind capability, the path and the ruling named, zero refs moved", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const mainTip = h.rev("main");
     h.git(["checkout", "-q", "-B", BRANCH]);
@@ -34,7 +34,7 @@ test("#651 a staging diff touching a human-only image path refuses at the bounda
 });
 
 test("#651 the same landing with no human-only path in its diff passes the default image-ownership gate", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     const { r, stderr } = await runSync(h, { suiteGate: greenGate });
@@ -45,7 +45,7 @@ test("#651 the same landing with no human-only path in its diff passes the defau
 });
 
 test("#654 a landing whose changed lines are all covered by the tree's own capture lands — the boundary prints one judged line", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.git(["checkout", "-q", "-B", BRANCH]);
     writeFileSync(join(h.dir, "mod.mjs"), "export const a = 1;\n");
@@ -67,7 +67,7 @@ test("#654 a landing whose changed lines are all covered by the tree's own captu
 });
 
 test("#654 a landing with no coverage basis refuses at the boundary — measured-only, kind coverage, routed ready-for-agent, zero refs moved", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.git(["checkout", "-q", "-B", BRANCH]);
     writeFileSync(join(h.dir, "mod.mjs"), "export const a = 1;\n");
@@ -90,7 +90,7 @@ test("#654 a landing with no coverage basis refuses at the boundary — measured
 });
 
 test("#654 a planted uncovered changed line refuses at the boundary, naming the scorer's path:line against the judged tree", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.git(["checkout", "-q", "-B", BRANCH]);
     writeFileSync(join(h.dir, "mod.mjs"), "export const a = 1;\nexport function never(n) {\n  return n;\n}\n");
@@ -111,7 +111,7 @@ test("#654 a planted uncovered changed line refuses at the boundary, naming the 
 });
 
 test("#654 a coverage refusal is never silent: the run-end report tells the human where the capture and verdict logs live", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn("mod.mjs");
     const { r, stderr } = await runSync(h, { suiteGate: noCaptureGate });

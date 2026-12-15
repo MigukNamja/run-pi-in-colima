@@ -112,7 +112,7 @@ function seedPiState(dir, home) {
 
 const DOCKER_LOGGER = '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$DOCKER_LOG"\n';
 
-export function makeSandbox({ prefix, store = {}, dockerRunFails = false }) {
+export function makeLauncherSandbox({ prefix, store = {}, dockerRunFails = false }) {
   const dir = mkdtempSync(join(tmpdir(), `${prefix}-`));
   execSync("git init -q -b main && git -c user.email=t@t -c user.name=t commit --allow-empty -q -m init", { cwd: dir, stdio: "ignore" });
   copyLaunchers(dir);
@@ -127,7 +127,7 @@ export function makeSandbox({ prefix, store = {}, dockerRunFails = false }) {
   return dir;
 }
 
-export function launch(dir, script, extraEnv = {}, extraArgs = []) {
+export function launchScript(dir, script, extraEnv = {}, extraArgs = []) {
   const outPath = join(dir, "spawn-stdout.txt");
   const errPath = join(dir, "spawn-stderr.txt");
   const outFd = openSync(outPath, "w");

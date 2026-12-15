@@ -10,7 +10,7 @@ exactly what a brace-counting probe gets wrong (and did: a three-line logging
 function read CCN 66 in the throwaway probe #622 was filed from).
 """
 
-from ccnscanlib.common import die
+from ccnscanlib.common import raise_fault
 
 
 class JsScan:
@@ -32,7 +32,7 @@ class JsScan:
     def fail(self, message):
         assert message, f"fail() refused to scan {self.path} at line {self.line} without saying why; a refusal with no reason cannot be told from a scanner bug"
         assert self.line >= 1, f"fail() blames {self.path}:{self.line}, a line the file does not have, so the refusal points away from the text that caused it"
-        die(f"{self.path}:{self.line}: {message}")
+        raise_fault(f"{self.path}:{self.line}: {message}")
 
     def emit(self, kind, text):
         assert kind in ("word", "op", "punct", "string", "regex", "template"), f"the scanner emitted a {kind!r} token at line {self.line} of {self.path}; the JS rules in jsfun and jslex branch on these six kinds, and a seventh would read as none of them"

@@ -8,7 +8,7 @@ code. A substitution inside a double-quoted string is skipped with it, and a
 quote inside a substitution is skipped with that.
 """
 
-from ccnscanlib.common import die
+from ccnscanlib.common import raise_fault
 
 BASH_TOKEN_KINDS = ("word", "punct", "string", "heredoc")
 
@@ -31,7 +31,7 @@ class BashScan:
     def fail(self, message):
         assert isinstance(message, str), f"the refusal for {self.path} carries the reason {message!r}, which is not text for a reader to read in the scanner's exit"
         assert self.line >= 1, f"the cursor refused {self.path} at line {self.line}, before the first line, and the refusal would name a line no reader can open"
-        die(f"{self.path}:{self.line}: {message}")
+        raise_fault(f"{self.path}:{self.line}: {message}")
 
     def emit(self, kind, text):
         assert kind in BASH_TOKEN_KINDS, f"the scanner emitted {text!r} as the kind {kind!r}, which no branch of the decision counter reads, so a decision inside it would go uncounted"

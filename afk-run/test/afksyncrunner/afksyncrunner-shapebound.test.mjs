@@ -2,10 +2,10 @@ import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BRANCH, redShapeGate, fixture, runSync, runSyncInChild, countOf, greenGate } from "./afksyncrunner-kit.mjs";
+import { BRANCH, redShapeGate, makeAfksyncrunnerFixture, runSync, runSyncInChild, countOf, greenGate } from "./afksyncrunner-kit.mjs";
 
 test("a wedged shape gate is killed at the hard bound — a refusal, never a silent hang", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const tip = h.commitOn();
     const gate = { argv: ["sleep", "30"], timeoutSecs: 2 };
@@ -20,7 +20,7 @@ test("a wedged shape gate is killed at the hard bound — a refusal, never a sil
 });
 
 test("a staging branch with nothing ahead of HEAD (up-to-date landing) never runs the shape gate — there is nothing to judge", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const base = h.rev("main");
     h.git(["branch", BRANCH, base]);
@@ -34,7 +34,7 @@ test("a staging branch with nothing ahead of HEAD (up-to-date landing) never run
 });
 
 test("#263 RC-1 preflight refusal: the named repair reaches the parent's stderr exactly once (indented), never raw; e.stderr stays populated", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     writeFileSync(join(h.dir, "base.txt"), "dirtied during the run\n");
@@ -54,7 +54,7 @@ test("#263 RC-1 preflight refusal: the named repair reaches the parent's stderr 
 describe("non-ff the boundary cannot reconcile (a true conflict): classified non-ff, git's real output shown, branch survives, no MERGE_HEAD", () => {
   let h, tip, mainTip, ran;
   before(async () => {
-    h = fixture();
+    h = makeAfksyncrunnerFixture();
     tip = h.commitOn("moved.txt");
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
     h.git(["add", "moved.txt"]);
@@ -85,7 +85,7 @@ describe("non-ff the boundary cannot reconcile (a true conflict): classified non
 });
 
 test("non-ff with a refusing gate (cold dependency cache): the suite-gate cell refuses, npm's real output shown, branch survives", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     writeFileSync(join(h.dir, "package-lock.json"), "{}\n");
     h.git(["add", "package-lock.json"]);

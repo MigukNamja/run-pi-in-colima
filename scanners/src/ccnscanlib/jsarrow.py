@@ -6,7 +6,7 @@ minus any `async` modifiers; its label is the binding the head assigns to —
 to the statement's last token at depth zero; a brace body is the matched pair.
 """
 
-from ccnscanlib.common import die, match_paren_back
+from ccnscanlib.common import raise_fault, match_paren_back
 from ccnscanlib.jslex import JS_RESERVED
 
 
@@ -33,7 +33,7 @@ def js_arrow_head(path, toks, index):
     assert toks[index][1] == "=>", f"js_arrow_head took the head of the token {toks[index][1]!r} at index {index}, and a head is only defined for the '=>' it precedes"
     j = index - 1
     if j < 0:
-        die(f"{path}:{toks[index][2]}: an '=>' with nothing before it")
+        raise_fault(f"{path}:{toks[index][2]}: an '=>' with nothing before it")
     if toks[j][1] == ")":
         head = match_paren_back(path, toks, j)
         base = head - 1
@@ -68,10 +68,10 @@ def js_arrow(path, toks, index, pairs):
     start, name = js_arrow_head(path, toks, index)
     k = index + 1
     if k >= len(toks):
-        die(f"{path}:{toks[index][2]}: an '=>' with no body")
+        raise_fault(f"{path}:{toks[index][2]}: an '=>' with no body")
     if toks[k][1] == "{":
         if k not in pairs:
-            die(f"{path}:{toks[k][2]}: the body of {name} never closes — refusing to guess")
+            raise_fault(f"{path}:{toks[k][2]}: the body of {name} never closes — refusing to guess")
         end = pairs[k]
     else:
         end = js_expr_end(toks, index)

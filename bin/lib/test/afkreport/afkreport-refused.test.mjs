@@ -2,12 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { makeRepo, run, NO_GH, banner } from "./afkreport-helpers.mjs";
+import { makeAfkreportRepo, runAfkreportScript, NO_GH, banner } from "./afkreport-helpers.mjs";
 
 test("#261: a refused sync with staged commits never says 'nothing to sync' — the staged work is attributed from its subjects", () => {
-  const { dir, git } = makeRepo();
+  const { dir, git } = makeAfkreportRepo();
   try {
-    const r = run(dir, [
+    const r = runAfkreportScript(dir, [
       "afkreport_pin_base",
       "git checkout -q -b afk/staging",
       'git commit -q --allow-empty -m "#261: staged, never landed"',
@@ -27,9 +27,9 @@ test("#261: a refused sync with staged commits never says 'nothing to sync' — 
 });
 
 test("#261: staged commits without the #<n>: convention still report the refusal, with the commit count", () => {
-  const { dir } = makeRepo();
+  const { dir } = makeAfkreportRepo();
   try {
-    const r = run(dir, [
+    const r = runAfkreportScript(dir, [
       "afkreport_pin_base",
       "git checkout -q -b afk/staging",
       'git commit -q --allow-empty -m "unattributed staged work"',
@@ -46,9 +46,9 @@ test("#261: staged commits without the #<n>: convention still report the refusal
 });
 
 test("#261: a true zero (no synced commits, staging empty or absent) keeps the 'nothing to sync' wording", () => {
-  const { dir } = makeRepo();
+  const { dir } = makeAfkreportRepo();
   try {
-    const r = run(dir, 'afkreport_pin_base\nafkreport_emit "$AFKREPORT_BASE" "$AFKREPORT_HOSTBRANCH" out.log\n');
+    const r = runAfkreportScript(dir, 'afkreport_pin_base\nafkreport_emit "$AFKREPORT_BASE" "$AFKREPORT_HOSTBRANCH" out.log\n');
     assert.equal(r.status, 0, r.stderr);
     assert.equal(
       readFileSync(join(dir, "out.log"), "utf8"),
@@ -60,9 +60,9 @@ test("#261: a true zero (no synced commits, staging empty or absent) keeps the '
 });
 
 test("#181 sync-failed line: the human log states the failure with the preserved branch", () => {
-  const { dir } = makeRepo();
+  const { dir } = makeAfkreportRepo();
   try {
-    const r = run(dir, 'afkreport_sync_failed "sandcastle/20261022-085941-3faad7" "main" out.log\n');
+    const r = runAfkreportScript(dir, 'afkreport_sync_failed "sandcastle/20261022-085941-3faad7" "main" out.log\n');
     assert.equal(r.status, 0, r.stderr);
     assert.equal(
       readFileSync(join(dir, "out.log"), "utf8"),

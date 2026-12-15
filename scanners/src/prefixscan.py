@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 
-from ccnscanlib.common import Fault, die
+from ccnscanlib.common import Fault, raise_fault
 from prefixscanlib.baseline import BASELINE_NAME, load_entries
 from prefixscanlib.check import judge
 from prefixscanlib.fix import run_fix
@@ -14,7 +14,7 @@ from prefixscanlib.report import render, view
 from prefixscanlib.walk import derived_copies, scan_tree
 
 
-def build_parser():
+def build_prefix_parser():
     parser = argparse.ArgumentParser(description="prefixscan — five or more files sharing a hyphen prefix in a src or test folder (#842)")
     parser.add_argument("root", nargs="?", default=".")
     parser.add_argument("--check", action="store_true", help="read-only: exit 1 on a violation not in the baseline")
@@ -33,7 +33,7 @@ def report_run(root, items, path, args):
     entries = load_entries(path)
     assert isinstance(items, list), f"report_run renders the {type(items).__name__} scan_tree found under {root} and only a list carries one violation per prefix"
     if entries is None and items:
-        die(f"{path}: the baseline is missing while {len(items)} prefixes violate — create it with --rebaseline --reset --grew-because \"<why>\"")
+        raise_fault(f"{path}: the baseline is missing while {len(items)} prefixes violate — create it with --rebaseline --reset --grew-because \"<why>\"")
     held, derived = set(entries or []), derived_copies(root, items)
     views = [view(item, held, derived) for item in items]
     problems = judge(root, items, entries, path)
@@ -43,10 +43,10 @@ def report_run(root, items, path, args):
 
 
 def main():
-    args = build_parser().parse_args()
+    args = build_prefix_parser().parse_args()
     root = Path(args.root).resolve()
     if not root.is_dir():
-        die(f"{root} is not a directory — pass the tree to scan as the first argument")
+        raise_fault(f"{root} is not a directory — pass the tree to scan as the first argument")
     path = Path(args.baseline) if args.baseline else root / BASELINE_NAME
     items = scan_tree(root)
     if args.fix is not None:

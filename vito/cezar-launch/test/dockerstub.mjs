@@ -1,6 +1,6 @@
 import { proxySourcesDigest } from "../src/cezarlaunch/cezarlaunch-inputs.mjs";
 import { sourcesDigest } from "../../cezar-image/src/cezarimage/cezarimage-sources.mjs";
-import { launch } from "../src/cezarlaunch/cezarlaunch-launch.mjs";
+import { launchCockpit } from "../src/cezarlaunch/cezarlaunch-launch.mjs";
 
 export const imageReply = (args, label) => (String(args[3] ?? "").includes("vito-proxy.sources") ? `${proxySourcesDigest()}\n` : String(args[3] ?? "").includes("sources") ? `${sourcesDigest()}\n` : `${label}\n`);
 export const is = (args, a, b) => args[0] === a && args[1] === b;
@@ -69,6 +69,6 @@ export function rig(opts = {}) {
   };
   const readdir = () => ["workspace.json", ".keychain-account"];
   const readFile = () => CIPHER;
-  const run = (extra = {}) => launch({ platform: "darwin", inSandbox: false, sha: SHA, argv: [], runId: "r1", docker, withProxyCa, proxyOptions: {}, home: "/Users/m", fs: { mkdirSync() {}, writeFileSync() {}, rmSync() {} }, readdir, readFile, ...extra });
+  const run = (extra = {}) => launchCockpit({ platform: "darwin", inSandbox: false, sha: SHA, argv: [], runId: "r1", docker, withProxyCa, proxyOptions: {}, home: "/Users/m", fs: { mkdirSync() {}, writeFileSync() {}, rmSync() {} }, readdir, readFile, ...extra });
   return { calls, inputs, order, run };
 }

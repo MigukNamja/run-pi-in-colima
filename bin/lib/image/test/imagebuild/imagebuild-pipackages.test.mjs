@@ -12,17 +12,17 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { run, BAKED, DF_WITH_PKGS, DF_AFK } from "./imagebuild-helpers.mjs";
+import { runImagebuildCase, BAKED, DF_WITH_PKGS, DF_AFK } from "./imagebuild-helpers.mjs";
 
 test("pi_state_packages parses the rendered pi-install loop; empty for the package-less AFK Dockerfile", () => {
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
   try {
     writeFileSync(join(dir, "Dockerfile"), DF_WITH_PKGS);
     writeFileSync(join(dir, "Dockerfile.afk"), DF_AFK);
-    const r = run(dir, 'pi_state_packages Dockerfile');
+    const r = runImagebuildCase(dir, 'pi_state_packages Dockerfile');
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(r.stdout.trim().split("\n"), ["@a/scope", "pi-two", "pi-web-access"]);
-    const afk = run(dir, 'pi_state_packages Dockerfile.afk');
+    const afk = runImagebuildCase(dir, 'pi_state_packages Dockerfile.afk');
     assert.equal(afk.status, 0, afk.stderr);
     assert.equal(afk.stdout, "", "the AFK image bakes no pi-packages — the manifest scopes itself to pi-core");
   } finally {
@@ -51,7 +51,7 @@ test("pi_state_packages parses the committed template's render — template drif
   assert.equal(rr.status, 0, `template render failed: ${rr.stderr}`);
   try {
     const df = resolve(import.meta.dirname, "..", "..", "..", "..", "..", ".sandcastle", "Dockerfile");
-    const r = run(dir, `pi_state_packages '${rendered}'`);
+    const r = runImagebuildCase(dir, `pi_state_packages '${rendered}'`);
     assert.equal(r.status, 0, r.stderr);
     const names = r.stdout.trim().split("\n").map((t) => {
       assert.match(t, /^[@A-Za-z0-9/._-]+(@[0-9][0-9A-Za-z.+-]*)?$/, `unexpected install token: ${t}`);
@@ -63,7 +63,7 @@ test("pi_state_packages parses the committed template's render — template drif
       "the parse is pinned to the committed template's render — if the template's pi-install line shape changes, this test is the tripwire (else drift detection goes silently blind)",
     );
     if (existsSync(df)) {
-      const lr = run(dir, `pi_state_packages '${df}'`);
+      const lr = runImagebuildCase(dir, `pi_state_packages '${df}'`);
       assert.equal(lr.status, 0, lr.stderr);
       const live = lr.stdout.trim().split("\n").map((t) => t.replace(/@[0-9][0-9A-Za-z.+-]*$/, ""));
       assert.deepEqual(live, BAKED, "the provisioned Dockerfile's package list diverged from the template");

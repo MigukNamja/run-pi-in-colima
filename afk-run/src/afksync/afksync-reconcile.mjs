@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { git, preflight, classifyMergeFailure } from "./afksync-base.mjs";
+import { afksyncGit, preflight, classifyMergeFailure } from "./afksync-base.mjs";
 import { runPhaseGates } from "./afksync-gates.mjs";
 import { refusedResult, land } from "./afksync-landing.mjs";
 import { attemptGatedRebase } from "./afksync-rebase.mjs";

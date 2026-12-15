@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { sleep, talk, startBroker, hello, report, awaitUpstream, CLIENT_SEQ } from "./herdrbroker-fixture.mjs";
+import { sleep, talk, startHerdrbrokerFixture, hello, report, awaitUpstream, CLIENT_SEQ } from "./herdrbroker-fixture.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
@@ -10,7 +10,7 @@ test("tier controls: pause holds allowed frames (hello still authenticates — t
   const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
-    const { broker, upstream, logLines, cleanup } = await startBroker(mod);
+    const { broker, upstream, logLines, cleanup } = await startHerdrbrokerFixture(mod);
     try {
       broker.pause();
       broker.pause();
@@ -43,7 +43,7 @@ test("#303: a displaced held frame is refused explicitly (superseded) — the di
   const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
-    const { broker, upstream, logLines, cleanup } = await startBroker(mod);
+    const { broker, upstream, logLines, cleanup } = await startHerdrbrokerFixture(mod);
     try {
       broker.pause();
       const pa = talk(broker.port, [hello(broker.token), report({ id: "p1", state: "working", seq: CLIENT_SEQ })], { timeoutMs: 800, expect: 2 });
@@ -78,7 +78,7 @@ test("#303: pausing with a held frame outstanding refuses that client (paused) �
   const dir = sockDir("herdrbroker-");
   try {
     const mod = await import(BROKER_SRC);
-    const { broker, upstream, logLines, cleanup } = await startBroker(mod);
+    const { broker, upstream, logLines, cleanup } = await startHerdrbrokerFixture(mod);
     try {
       broker.pause();
       const ph = talk(broker.port, [hello(broker.token), report({ id: "h1", state: "working", seq: CLIENT_SEQ })], { timeoutMs: 800, expect: 2 });

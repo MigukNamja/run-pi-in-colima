@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { evidenceFor, streamWatch, watchdogArtifactPath, writeWatchdogArtifact } from "../../src/watchdogevidence.mjs";
 import { appendWatchdogNote } from "../../src/watchdogreport.mjs";
-import { snapshot } from "./watchdogfixture.mjs";
+import { watchdogSnapshot } from "./watchdogfixture.mjs";
 
 test("#700: the artifact lands under .sandcastle/logs and the outbox note is appended, not replaced", () => {
   const root = mkdtempSync(join(tmpdir(), "watchdog-capture-"));
@@ -16,7 +16,7 @@ test("#700: the artifact lands under .sandcastle/logs and the outbox note is app
     watch.iterationStartedAt = 0;
     watch.lastStreamAt = 0;
     watch.closedAt = 600_000;
-    watch.snapshot = snapshot();
+    watch.snapshot = watchdogSnapshot();
     const evidence = evidenceFor({ watch, rejected: new Error("Agent idle for 600 seconds"), ticket: 700 });
     const rel = writeWatchdogArtifact({ root, evidence });
     evidence.artifact = rel;

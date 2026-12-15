@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { runQueue } from "../../src/afkqueue.mjs";
-import { BRANCH, greenShapeGate, fixture, collector, runSync, greenProbeSandbox, syncedSuiteGate } from "./afksyncrunner-kit.mjs";
+import { BRANCH, greenShapeGate, makeAfksyncrunnerFixture, collector, runSync, greenProbeSandbox, syncedSuiteGate } from "./afksyncrunner-kit.mjs";
 
 test("#529 runQueue: a crash inside the loop is funneled, not lost — failed counts, lastRefusal recorded, exit 1", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const chunks = [];
     let outWrites = 0;
@@ -44,7 +44,7 @@ test("#529 runQueue: a crash inside the loop is funneled, not lost — failed co
 });
 
 test("#541 the whole-tree gate on the fast-forward path tests the staging tip's tree, records the pass, and runs once per landing", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const tip = h.commitOn();
     const mainBefore = h.rev("main");
@@ -71,7 +71,7 @@ test("#541 the whole-tree gate on the fast-forward path tests the staging tip's 
 });
 
 test("#541 a red whole-tree gate refuses the fast-forward: no publish, no success, no pass recorded", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const tip = h.commitOn();
     const mainBefore = h.rev("main");
@@ -99,7 +99,7 @@ test("#541 a red whole-tree gate refuses the fast-forward: no publish, no succes
 });
 
 test("#541 a whole-tree gate that wedges past its hard bound is killed — a refusal, never a silent skip (fast-forward path)", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     const mainBefore = h.rev("main");

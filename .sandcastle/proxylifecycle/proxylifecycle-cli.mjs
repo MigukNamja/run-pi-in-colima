@@ -193,7 +193,7 @@ const CLI_RUNNERS = {
   reap: cliReap,
 };
 
-export async function runCli(argv) {
+export async function runProxylifecycleCli(argv) {
   assert(Array.isArray(argv), `the CLI runs on an argv array (got ${typeof argv})`);
   const [cmd, ...rest] = argv;
   if (!Object.hasOwn(CLI_RUNNERS, cmd)) {

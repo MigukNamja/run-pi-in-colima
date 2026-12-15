@@ -2,12 +2,12 @@ import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { BRANCH, fixture, runSync } from "./afksyncrunner-kit.mjs";
+import { BRANCH, makeAfksyncrunnerFixture, runSync } from "./afksyncrunner-kit.mjs";
 
 describe("#558 a timed-out whole-tree gate names where every domain stood and keeps the evidence reachable", () => {
   let h, mainBefore, tip, ran;
   before(async () => {
-    h = fixture();
+    h = makeAfksyncrunnerFixture();
     h.commitOn();
     mainBefore = h.rev("main");
     tip = h.rev(BRANCH);
@@ -71,7 +71,7 @@ describe("#558 a timed-out whole-tree gate names where every domain stood and ke
 });
 
 test("#558 a green whole-tree gate leaves no gate-evidence directory behind — the pass record alone survives", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     const tip = h.commitOn();
     const gate = {
@@ -100,7 +100,7 @@ test("#558 a green whole-tree gate leaves no gate-evidence directory behind — 
 });
 
 test("#594 the whole-tree gate creates its durable evidence directory before the verify run — a verify script that writes straight into it works", async () => {
-  const h = fixture();
+  const h = makeAfksyncrunnerFixture();
   try {
     h.commitOn();
     const mainBefore = h.rev("main");

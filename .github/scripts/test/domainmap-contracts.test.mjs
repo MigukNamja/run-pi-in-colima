@@ -2,14 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT, manifest, git, tracked, matches, sweptByRootSuite, contractPaths } from "../../../harness/lib/domainmapkit.mjs";
+import { ROOT, manifest, domainMapGit, tracked, sitsUnder, sweptByRootSuite, contractPaths } from "../../../harness/lib/domainmapkit.mjs";
 
 function pinTexts(domains) {
   const pins = [...new Set(domains.flatMap((d) => (d.contracts || []).filter((c) => c.pin).map((c) => c.pin)))];
   return new Map(
     pins.map((pin) => [
       pin,
-      git(["ls-files", "--", pin]).trim() ? readFileSync(join(ROOT, pin), "utf8") : null,
+      domainMapGit(["ls-files", "--", pin]).trim() ? readFileSync(join(ROOT, pin), "utf8") : null,
     ]),
   );
 }
@@ -24,7 +24,7 @@ function assertContractPin(domain, contract, pinText) {
 
 function assertContract(domain, contract, names, pins) {
   assert.ok(contract.because && contract.because.length > 20, `${domain.name}'s contract ${contract.path} needs a because`);
-  assert.ok(domain.paths.some((p) => matches(p, contract.path)), `${domain.name}'s contract ${contract.path} lies outside its own paths`);
+  assert.ok(domain.paths.some((p) => sitsUnder(p, contract.path)), `${domain.name}'s contract ${contract.path} lies outside its own paths`);
   for (const consumer of contract.consumers || []) {
     assert.ok(names.includes(consumer), `${domain.name}'s contract ${contract.path} names consumer ${consumer}, which is no domain`);
     assert.notEqual(consumer, domain.name, `${domain.name}'s contract ${contract.path} names itself as its consumer`);
@@ -40,7 +40,7 @@ test("every service folder's README is a declared contract, and every contract h
   const names = map.domains.map((d) => d.name);
   const pins = pinTexts(map.domains);
   const readmeTracked = new Set(
-    map.domains.map((d) => d.name).filter((name) => git(["ls-files", "--", `${name}/README.md`]).trim()),
+    map.domains.map((d) => d.name).filter((name) => domainMapGit(["ls-files", "--", `${name}/README.md`]).trim()),
   );
   for (const domain of map.domains) {
     if (readmeTracked.has(domain.name)) {
@@ -63,7 +63,7 @@ test("the always-run contract group is non-empty, tracked, swept and argues for 
   const map = manifest();
   assert.ok(map.contractSuites.length > 0, "the contract group is what a domain-only run still verifies — it may not be empty");
   const trackedSuites = new Set(
-    map.contractSuites.map((entry) => entry.path).filter((p) => git(["ls-files", "--", p]).trim()),
+    map.contractSuites.map((entry) => entry.path).filter((p) => domainMapGit(["ls-files", "--", p]).trim()),
   );
   for (const entry of map.contractSuites) {
     assert.ok(trackedSuites.has(entry.path), `the contract group names ${entry.path}, which is not tracked`);

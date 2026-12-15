@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { isolatedGit } from "../harness/lib/isolatedgit.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -40,22 +41,9 @@ const SOURCES = [
 const CONTROL = "visible.txt";
 const DUMP_CENSUS = /(^|\/)core(\.[0-9]+)?$/;
 
-function git(args, cwd) {
-  return spawnSync("git", args, {
-    cwd,
-    encoding: "utf8",
-    env: {
-      ...process.env,
-      GIT_CONFIG_GLOBAL: "/dev/null",
-      GIT_CONFIG_SYSTEM: "/dev/null",
-      GIT_CONFIG_NOSYSTEM: "1",
-    },
-  });
-}
-
 function fixture(paths) {
   const dir = mkdtempSync(join(tmpdir(), "gitignore-core-"));
-  git(["init", "-q"], dir);
+  isolatedGit(["init", "-q"], dir);
   writeFileSync(join(dir, ".gitignore"), readFileSync(GITIGNORE));
   for (const path of [...paths, CONTROL]) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
@@ -65,11 +53,11 @@ function fixture(paths) {
 }
 
 function ignored(dir, path) {
-  return git(["check-ignore", "-v", path], dir).status === 0;
+  return isolatedGit(["check-ignore", "-v", path], dir).status === 0;
 }
 
 function proposed(dir) {
-  const r = git(["add", "-A", "--dry-run"], dir);
+  const r = isolatedGit(["add", "-A", "--dry-run"], dir);
   assert.equal(r.status, 0, `git add -A must run clean in the fixture: ${r.stderr}`);
   return r.stdout;
 }

@@ -1,21 +1,14 @@
 import { test } from "node:test";
+import { makeFixtureTree } from "../../../harness/lib/fixturetree.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, readdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { cleanFixtureEnv } from "../suiteclone.mjs";
 import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 const SCRIPT = resolve(import.meta.dirname, "..", "..", "..", "scripts", "test-parallel.mjs");
 const CANARY = "hunter2-canary-value";
-
-const fixture = (files) => {
-  const dir = mkdtempSync(join(tmpdir(), "suite-telemetry-"));
-  mkdirSync(join(dir, "test"));
-  for (const [name, body] of Object.entries(files)) writeFileSync(join(dir, "test", name), body);
-  return dir;
-};
 
 const run = (dir, extraEnv, args = []) => {
   const env = { ...cleanFixtureEnv(), ...extraEnv };
@@ -38,7 +31,7 @@ const PASSING = {
 };
 
 test("suite telemetry: the TAP bytes on stdout are the same with and without SUITE_TELEMETRY_DIR", () => {
-  const dir = fixture(PASSING);
+  const dir = makeFixtureTree("suite-telemetry-", "test", PASSING);
   try {
     const tel = join(dir, "tel");
     const plain = run(dir, {});
@@ -53,7 +46,7 @@ test("suite telemetry: the TAP bytes on stdout are the same with and without SUI
 });
 
 test("suite telemetry: unset means no directory and no files", () => {
-  const dir = fixture(PASSING);
+  const dir = makeFixtureTree("suite-telemetry-", "test", PASSING);
   try {
     assert.equal(run(dir, {}).status, 0);
     assert.deepEqual(readdirSync(dir), ["test"]);
@@ -63,7 +56,7 @@ test("suite telemetry: unset means no directory and no files", () => {
 });
 
 test("suite telemetry: an extra --test-reporter=tap from npm test -- does not clash with the telemetry reporter", () => {
-  const dir = fixture(PASSING);
+  const dir = makeFixtureTree("suite-telemetry-", "test", PASSING);
   try {
     const r = run(dir, { SUITE_TELEMETRY_DIR: join(dir, "tel") }, ["--test-reporter=tap"]);
     assert.equal(r.status, 0, r.stderr);
@@ -73,7 +66,7 @@ test("suite telemetry: an extra --test-reporter=tap from npm test -- does not cl
   }
 });
 
-const telemetryFixture = () => fixture({
+const telemetryFixture = () => makeFixtureTree("suite-telemetry-", "test", {
   ...PASSING,
   "c.test.mjs": `import { test } from "node:test";\nimport assert from "node:assert/strict";\ntest("broken", () => assert.equal(1, 2, "${CANARY}"));\n`,
 });
@@ -133,7 +126,7 @@ test("suite telemetry: passes are named per test and a failure is typed, timed a
 });
 
 test("suite telemetry: nothing from the environment or the assertion message is written", () => {
-  const dir = fixture({
+  const dir = makeFixtureTree("suite-telemetry-", "test", {
     "c.test.mjs": `import { test } from "node:test";\nimport assert from "node:assert/strict";\ntest("broken", () => assert.equal(1, 2, "${CANARY}"));\n`,
     ...PASSING,
   });
@@ -147,7 +140,7 @@ test("suite telemetry: nothing from the environment or the assertion message is 
 });
 
 test("suite telemetry: a watchdog kill leaves parseable files that name the file that was running", () => {
-  const dir = fixture({
+  const dir = makeFixtureTree("suite-telemetry-", "test", {
     "a.test.mjs": `import { test } from "node:test";\ntest("quick", () => {});\n`,
     "b.test.mjs": `import { test } from "node:test";\ntest("wedged", () => new Promise((r) => setTimeout(r, 120000)));\n`,
   });
@@ -168,7 +161,7 @@ test("suite telemetry: a watchdog kill leaves parseable files that name the file
 });
 
 test("suite telemetry: a clean run pairs every file-start with a file-end and gives a duration", () => {
-  const dir = fixture(PASSING);
+  const dir = makeFixtureTree("suite-telemetry-", "test", PASSING);
   try {
     const tel = join(dir, "tel");
     assert.equal(run(dir, { SUITE_TELEMETRY_DIR: tel }).status, 0);
