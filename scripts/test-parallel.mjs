@@ -10,6 +10,7 @@ import { deadlineFlag, guardNodeOptions } from "../.github/scripts/suite-guard.m
 import { reporterArgs, startRecorder, telemetryDir } from "../.github/scripts/suite-telemetry.mjs";
 import { killGroups, reapOnSignals } from "../.github/scripts/suite-procgroup.mjs";
 import { makeSockRoot, SOCK_ROOT_ENV } from "../harness/lib/sockroot.mjs";
+import { stockCliFilter } from "../harness/lib/stockcli.mjs";
 import { driftRefusal, drift, enforceBare, snapshot } from "../.github/scripts/domainslib/repodrift.mjs";
 import { chooseScratch, leakLine, makeSuiteTmp, reapSuiteTmp } from "../.github/scripts/suite-tmpdir.mjs";
 import { isSupervised, register, superviseOrContinue, withoutSupervisor } from "../.github/scripts/suite-supervise.mjs";
@@ -63,9 +64,11 @@ const seen = new Set();
 globs.forEach((g) => {
   const base = globDirs.get(g);
   const dir = `${base}/`;
-  const files = readdirSync(base, { recursive: g.includes("/**/") })
-    .filter((f) => f.endsWith(".test.mjs") && !f.split("/").includes("node_modules"))
-    .sort();
+  const files = stockCliFilter(
+    readdirSync(base, { recursive: g.includes("/**/") })
+      .filter((f) => f.endsWith(".test.mjs") && !f.split("/").includes("node_modules")).sort(),
+    base,
+  );
   if (files.length === 0) {
     console.error(`test-parallel: glob ${g} matches no file under ${dir}`);
     process.exit(1);
