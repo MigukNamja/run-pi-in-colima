@@ -153,6 +153,27 @@ test("a diff that is mostly vacuous guards refuses on the share, not on one line
   });
 });
 
+test("the verdict is the commit's blob, whatever the working copy says", () => {
+  const padded = 'export function f(x) {\n  assert(x !== undefined, "a");\n  assert(x !== null, "b");\n  assert(typeof x !== "undefined", "c");\n  return x;\n}\n';
+  const real = 'export function f(x) {\n  assert(Number.isFinite(x), "finite");\n  assert(x > 0, "positive");\n  assert(typeof x === "string", "string");\n  return x;\n}\n';
+  withGitRepo((dir, sh) => {
+    const base = commit(dir, sh, "seed.mjs", "export const seed = 1;\n");
+    commit(dir, sh, "pad.mjs", padded);
+    writeFileSync(join(dir, "pad.mjs"), real);
+    const r = gate(["--base", base], dir);
+    assert.equal(r.status, 1, `the padding the commit carries must be refused however the tree reads: ${r.out}`);
+    assert.match(r.out, /3 of 3 added assertions are vacuous/, "the refusal names the commit's own vacuous share, not a scan that ran and found nothing");
+  });
+  withGitRepo((dir, sh) => {
+    const base = commit(dir, sh, "seed.mjs", "export const seed = 1;\n");
+    commit(dir, sh, "real.mjs", real);
+    writeFileSync(join(dir, "real.mjs"), padded);
+    const r = gate(["--base", base], dir);
+    assert.equal(r.status, 0, `an uncommitted drift toward padding is not this commit's sin: ${r.out}`);
+    assert.match(r.out, /judged 3 added assertions, 0 vacuous, none refused/, "the pass is the commit's own three real checks, not a scan that judged nothing");
+  });
+});
+
 test("usage and a bad base refuse loudly rather than passing", () => {
   assert.equal(gate([], ROOT).status, 2);
   assert.equal(gate(["--base", "no-such-ref-at-all"], ROOT).status, 2);
