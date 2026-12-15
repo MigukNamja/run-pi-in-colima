@@ -73,8 +73,8 @@ test("coverage-capture passes a green run the verdict accepts and writes the lco
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
-test("coverage-capture refuses a suite that moved the repo's HEAD", () => {
-  const root = verdictFixture('import { execSync } from "node:child_process";\nexecSync("git config core.bare true");\n' + CAP_FIXTURE_TAP(""), "exit 0\n");
+test("coverage-capture refuses a suite that moved the repo's branch", () => {
+  const root = verdictFixture('import { execSync } from "node:child_process";\nexecSync("git checkout -q -b moved");\n' + CAP_FIXTURE_TAP(""), "exit 0\n");
   spawnSync("git", ["init", "-q"], { cwd: root });
   const r = capture(root, { CEZAR_GATE_TMP: mkdtempSync(join(tmpdir(), "cezargate-capscratch-")) });
   assert.equal(r.status, 1, r.stdout + r.stderr);

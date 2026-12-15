@@ -1,7 +1,31 @@
+REPO_LOCATION_KEYS_FILE="$(cd "${BASH_SOURCE[0]%/*}" && pwd)/repo-location.txt"
+REPO_LOCATION_SCRUB=()
+
+repo_location_scrub() {
+  local key found=0
+  if [ ! -r "$REPO_LOCATION_KEYS_FILE" ]; then
+    printf '%s is missing or unreadable, so the repository a hook handed this run cannot be stripped from what it runs\n' "$REPO_LOCATION_KEYS_FILE" >&2
+    return 1
+  fi
+  while IFS= read -r key || [ -n "$key" ]; do
+    key="${key%$'\r'}"
+    [ -n "$key" ] || continue
+    REPO_LOCATION_SCRUB+=(-u "$key")
+    unset "$key"
+    found=1
+  done < "$REPO_LOCATION_KEYS_FILE"
+  if [ "$found" -eq 0 ]; then
+    printf '%s names no git location key, so a scrub built from it is a scrub of nothing\n' "$REPO_LOCATION_KEYS_FILE" >&2
+    return 1
+  fi
+  return 0
+}
+
 node_test_without_repo() {
-  env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR \
-    -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES \
-    -u GIT_PREFIX -u GIT_NAMESPACE -u GIT_QUARANTINE_PATH "$@"
+  if [ "${#REPO_LOCATION_SCRUB[@]}" -eq 0 ]; then
+    repo_location_scrub || return 2
+  fi
+  env "${REPO_LOCATION_SCRUB[@]}" "$@"
 }
 
 bash_at_least_42() {
