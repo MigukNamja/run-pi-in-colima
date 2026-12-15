@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { networkSignatureOf, deepGateMisconfigRefusal, deepProgressLine, deepMarkerLine, staleMarkerLines, deepReuseLine, deepSkipRefusal, deepFailRefusal, deepNetworkRefusal } from "../afkdeepgate.mjs";
+import { gateMisconfigRefusal, networkSignatureOf, deepProgressLine, deepMarkerLine, staleMarkerLines, deepReuseLine, deepSkipRefusal, deepFailRefusal, deepNetworkRefusal } from "../afkdeepgate.mjs";
 import { git } from "./afksync-base.mjs";
 import { runGateCommand, skipLineOf } from "./afksync-bounded.mjs";
 import { readDeepRequired, readStaleDeepRequired, writeDeepRequired, clearDeepRequired, readDeepPass, writeDeepPass, landedTicketNumbers, pendingTicketNumbers } from "./afksync-deeprecord.mjs";
-import { passStillFresh, treePassStillFresh } from "./afksync-freshness.mjs";
+import { recordGatePass, reuseGatePass } from "./afksync-freshness.mjs";
 import { addGateWorktree, gateKeysFor, gateTempPaths, removeGateWorktree } from "./afksync-gatetree.mjs";
 
 export function ensureDeepRequiredBestEffort({ root, gate, tickets, pending, branch, out }) {
@@ -83,26 +83,6 @@ export function deepTrigger({ root, branch, gate, landedTickets, out }) {
   return { tickets: landed.size, marker };
 }
 
-export function deepFreshPass({ root, keys, branch, out, treeKeyed = false }) {
-  assert(keys !== null && typeof keys === "object", `deepFreshPass compares the recorded pass against ${JSON.stringify(keys)} to decide whether a whole-tree result still applies, and passStillFresh reads .tip, .head and .tree off those keys, so a non-record would decide that by reading undefined`);
-  assert(typeof out?.write === "function", `deepFreshPass prints the reuse line to out before it clears the marker, and out arrived as ${typeof out}, so the log would show a re-run with no record of the pass being reused`);
-  const pass = readDeepPass(root);
-  if (!(treeKeyed ? treePassStillFresh(pass, keys) : passStillFresh(pass, keys))) return false;
-  out.write(deepReuseLine({ branch, pass, treeKeyed }));
-  clearDeepRequired(root);
-  return true;
-}
-
-export function recordDeepPass({ root, keys, out }) {
-  assert(typeof out?.write === "function", `recordDeepPass reports a pass it could not record by writing to out, and out arrived as ${typeof out}, so the failure to persist would be silent and the next boundary would trust a pass that was never written`);
-  assert(keys !== null && typeof keys === "object", `recordDeepPass stores ${JSON.stringify(keys)} as the pass's keys, and deepFreshPass later compares a recorded pass against them, so a record that is not one can never be recognised as fresh`);
-  try {
-    writeDeepPass(root, { ...keys, testedAt: new Date().toISOString() });
-  } catch (e) {
-    out.write(`WARNING: the deep gate passed but recording the pass failed (${e?.message ?? e}) — the next boundary re-runs it.\n`);
-  }
-}
-
 export function deepAnnounce({ gate, out, trigger }) {
   assert(trigger !== null && typeof trigger === "object", `deepAnnounce reads ${JSON.stringify(trigger)} to tell whether the marker stands and how many tickets carried the crossing, and a trigger that is not a record would announce a threshold crossing the run never reached`);
   assert(Number.isFinite(gate.minTickets) && gate.minTickets >= 0, `deepAnnounce prints the threshold ${JSON.stringify(gate.minTickets)} beside the ticket count, and deepProgressLine interpolates it into the operator's log, where a threshold that is not a finite number would print a comparison the operator cannot act on`);
@@ -112,19 +92,19 @@ export function deepAnnounce({ gate, out, trigger }) {
 
 export async function gateDeepTest({ root, tree, branch, gate, out, commit = null, landedTickets = null, gateKeys = null, treeKeyed = false }) {
   assert(typeof root === "string" && root.length > 0, `gateDeepTest makes tmp/ under root, keys the pass on the tree at root and hands root to every git call the crossing makes, and a root of ${JSON.stringify(root)} would test a tree that is not the publishable one`);
-  assert(gate !== null && typeof gate === "object", `gateDeepTest asks deepGateMisconfigRefusal about ${JSON.stringify(gate)} before anything runs and later bounds the smoke with its timeoutSecs, and a gate that is not a record would be judged misconfigured by reading a field off nothing`);
-  const misconfig = deepGateMisconfigRefusal(gate);
+  assert(gate !== null && typeof gate === "object", `gateDeepTest asks gateMisconfigRefusal about ${JSON.stringify(gate)} before anything runs and later bounds the smoke with its timeoutSecs, and a gate that is not a record would be judged misconfigured by reading a field off nothing`);
+  const misconfig = gateMisconfigRefusal({ gate, argv: gate?.argv, kind: "deep", repair: "the deep gate is misconfigured (no command) — the host full system test cannot run, so the crossing is refused (fail closed: an untested threshold crossing never publishes).", detail: "deep gate misconfigured" });
   if (misconfig) return misconfig;
   const trigger = deepTrigger({ root, branch, gate, landedTickets, out });
   if (!trigger) return null;
   const keys = gateKeysFor({ root, tree, branch, gateKeys });
-  if (deepFreshPass({ root, keys, branch, out, treeKeyed })) return null;
+  if (reuseGatePass({ root, keys, branch, out, treeKeyed, gate: "deep", readPass: readDeepPass, reuseLine: deepReuseLine, afterReuse: clearDeepRequired })) return null;
   mkdirSync(join(root, "tmp"), { recursive: true });
   const attempt = { root, tree, branch, commit, gate, out, trigger };
   const first = await deepAttemptInWorktree({ ...attempt, announce: true });
   const result = first.refusal ? await deepRetryOnNetwork({ first, attempt }) : first;
   if (result.refusal) return result.refusal;
-  recordDeepPass({ root, keys, out });
+  recordGatePass({ root, keys, out, gate: "deep", reRun: "it", writePass: writeDeepPass });
   clearDeepRequired(root);
   return null;
 }

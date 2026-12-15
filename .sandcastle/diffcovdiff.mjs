@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { MJS_RE } from "./diffcovscope.mjs";
 
 const SF_PREFIX_RE = /^SF:/;
@@ -32,6 +32,15 @@ export function fail(msg, code = 2) {
   throw new Refusal(code);
 }
 
+export function writeVerdict(jsonPath, verdict) {
+  assert(typeof jsonPath === "string" && jsonPath.length > 0, `writeVerdict staged the verdict at ${JSON.stringify(jsonPath)}, and both CLIs write it only where the operator's --json names`);
+  assert(typeof verdict === "object" && verdict !== null, `writeVerdict staged ${typeof verdict} as the verdict, and both CLIs hand it the verdict they scored`);
+  mkdirSync(resolve(jsonPath, ".."), { recursive: true });
+  const staged = `${jsonPath}.${process.pid}.tmp`;
+  writeFileSync(staged, `${JSON.stringify(verdict, null, 2)}\n`);
+  renameSync(staged, jsonPath);
+}
+
 export function gitChecked(root, args) {
   assert(typeof root === "string" && root !== "", `git ran under the root ${JSON.stringify(root)}; it names the tree the command reads`);
   assert(Array.isArray(args) && args.length > 0, `git ran ${JSON.stringify(args)}; a git call carries at least a subcommand`);
@@ -39,6 +48,19 @@ export function gitChecked(root, args) {
   if (r.status !== 0) fail(`git ${args[0]} failed: ${String(r.stderr || r.stdout || "").trim()}`);
   assert(typeof r.stdout === "string", `git ${args[0]} rode back ${JSON.stringify(r.stdout)}; its stdout arrives as text`);
   return r.stdout;
+}
+
+export function walkDiffU0({ root, base, head = null, label, onHeader, onBody }) {
+  assert(typeof root === "string" && root !== "", `${label} was asked to walk the diff under the root ${JSON.stringify(root)}, which names no tree — its callers pass the judged tree's own root, so that argument is the code to check`);
+  assert(typeof base === "string" && base !== "", `${label} was asked to walk the diff from the base ${JSON.stringify(base)}, and that revision names none — the base the caller chose is the argument to fix`);
+  assert(head === null || typeof head === "string", `${label} was asked to walk the diff against the revision ${JSON.stringify(head)}, which is neither a treeish nor null for the worktree`);
+  assert(typeof onHeader === "function" && typeof onBody === "function", `${label} walks the diff with a header step of ${typeof onHeader} and a body step of ${typeof onBody}; those two are the code that decides which lines it counts, and only a line neither step claims is skipped`);
+  const out = gitChecked(root, ["diff", "-U0", "--no-renames", base, ...(head === null ? [] : [head])]);
+  for (const raw of out.split("\n")) {
+    if (!onHeader(raw)) onBody(raw);
+  }
+  assert(typeof out === "string" && out.length > 0 || out === "", `${label} walked ${JSON.stringify(base)} as ${typeof out}, and a diff that is not text has no lines to hand either step`);
+  return out;
 }
 
 function diffNewPath(raw) {
@@ -84,15 +106,11 @@ function applyAdded(state, byFile, raw) {
 }
 
 export function addedLinesByFile({ root, base, head = null }) {
-  assert(typeof root === "string" && root !== "", `addedLinesByFile was asked what a revision added under the root ${JSON.stringify(root)}, which names no tree — judgeDiff hands it the judged tree's own root, so that argument is the code to check`);
-  assert(typeof base === "string" && base !== "", `addedLinesByFile was asked what the revision ${JSON.stringify(base)} added under the root ${JSON.stringify(root)}, and that revision names none — judgeDiff passes its own base straight through, so the base the caller chose is the argument to fix`);
-  const out = gitChecked(root, ["diff", "-U0", "--no-renames", base, ...(head === null ? [] : [head])]);
   const byFile = new Map();
   const state = { path: null, newLine: -1 };
-  for (const raw of out.split("\n")) {
-    if (!applyHeader(state, raw)) applyAdded(state, byFile, raw);
-  }
+  walkDiffU0({ root, base, head, label: "addedLinesByFile", onHeader: (raw) => applyHeader(state, raw), onBody: (raw) => applyAdded(state, byFile, raw) });
   assert(byFile instanceof Map, `the diff from ${JSON.stringify(base)} added lines across ${byFile.size} files`);
+  assert([...byFile.entries()].every(([path, set]) => path.length > 0 && set instanceof Set && [...set].every((n) => Number.isInteger(n) && n >= 0)), `the diff from ${JSON.stringify(base)} recorded the added lines as ${JSON.stringify([...byFile.keys()])}, and sourcesFor indexes each path's lines from a whole number counted from zero — a blank path or a fractional line names no line of the file`);
   return byFile;
 }
 

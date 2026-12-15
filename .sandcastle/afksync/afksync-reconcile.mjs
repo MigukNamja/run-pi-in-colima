@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { git, preflight, classifyMergeFailure } from "./afksync-base.mjs";
-import { runPhaseGates } from "./afksync-gates.mjs";
+import { publishGatesOf } from "./afksync-gates.mjs";
 import { refusedResult, land } from "./afksync-landing.mjs";
 import { attemptGatedRebase } from "./afksync-rebase.mjs";
 import { reconcileNonFf } from "./afksync-merge.mjs";
@@ -65,22 +65,16 @@ export function reportRefused({ branch, hostBranch, refusal, commits, out, fallb
 export async function publishGateRefusal({ root, branch, hostBranch, commits, gateConfigs, tree, commit, out, landedTickets = null }) {
   assert(typeof tree === "string" && tree.length > 0, `the publish gates judge the tree ${JSON.stringify(tree)} the boundary is about to publish`);
   assert(Number.isInteger(commits), `the publish gate's refusal is filed against the ${JSON.stringify(commits)} commit(s) on ${branch}`);
-  try {
-    const pub = await runPhaseGates({ phase: "publish", gateConfigs, args: { root, tree, branch, hostBranch, commit, landedTickets }, out });
-    if (!pub) return null;
-    return reportRefused({ branch, hostBranch, refusal: pub.refusal, commits, out, fallbackKind: pub.gate.refusalKind });
-  } catch (e) {
-    return reportRefused({
-      branch,
-      hostBranch,
-      refusal: {
-        repair: `a publish gate failed unexpectedly (${e?.message ?? e}) — the host branch was left untouched; the refusal stands.`,
-        mergeErr: null,
-        detail: String(e?.message ?? e),
-      },
-      fallbackKind: "unknown",
-      commits,
-      out,
-    });
-  }
+  const gated = await publishGatesOf({
+    gateConfigs,
+    args: { root, tree, branch, hostBranch, commit, landedTickets },
+    out,
+    crashNote: "a publish gate",
+    consequence: "the host branch was left untouched",
+  });
+  if (gated.crashed) return reportRefused({ branch, hostBranch, refusal: gated.crashed, commits, out, fallbackKind: "unknown" });
+  const { phases } = gated;
+  if (!phases) return null;
+  const { gate, refusal } = phases;
+  return reportRefused({ branch, hostBranch, refusal, commits, out, fallbackKind: gate.refusalKind });
 }

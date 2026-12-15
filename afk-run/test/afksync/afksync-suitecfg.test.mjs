@@ -13,9 +13,9 @@ import {
   readSuitePass,
   writeSuitePass,
   suitePassPath,
-  suiteGateMisconfigRefusal,
   defaultSuiteGate,
 } from "../../src/afksync/afksync-suitecfg.mjs";
+import { gateMisconfigRefusal } from "../../src/afkdeepgate.mjs";
 
 function tmp(t) {
   const dir = mkdtempSync(join(tmpdir(), "suitecfg-"));
@@ -120,13 +120,16 @@ test("suitePass round-trips, leaves no tmp file, and reads null when missing or 
   assert.equal(readSuitePass(root), null);
 });
 
-test("suiteGateMisconfigRefusal passes a gate with a test command and refuses one without", () => {
-  assert.equal(suiteGateMisconfigRefusal({ testArgv: ["npm", "test"] }), null);
+test("gateMisconfigRefusal passes a gate with a test command and refuses one without", () => {
+  const suite = { kind: "suite", repair: "the whole-tree gate is misconfigured", detail: "suite gate misconfigured" };
+  assert.equal(gateMisconfigRefusal({ ...suite, gate: {}, argv: ["npm", "test"] }), null);
   for (const gate of [{ testArgv: [] }, {}]) {
-    const refusal = suiteGateMisconfigRefusal(gate);
+    const refusal = gateMisconfigRefusal({ ...suite, gate, argv: gate.testArgv });
     assert.equal(refusal.kind, "suite");
     assert.equal(refusal.detail, "suite gate misconfigured");
+    assert.equal(refusal.mergeErr, null);
   }
+  assert.throws(() => gateMisconfigRefusal({ ...suite, argv: "npm test" }));
 });
 
 test("defaultSuiteGate reads AFK_TEST_TIMEOUT_SECS and defaults to 900", () => {

@@ -5,10 +5,11 @@ import { dirname, join } from "node:path";
 import { readGateLog } from "./afksync-gatelog.mjs";
 import { runCoverageCapture } from "./afksync-capturerun.mjs";
 import { captureRecordState } from "./afksync-coveragegate.mjs";
-import { passStillFresh, recordPassBestEffort, suiteFreshPass, clearVerifyLogBestEffort, hasArgv, prepareGateWorktree } from "./afksync-freshness.mjs";
+import { passStillFresh, recordGatePass, reuseGatePass, clearVerifyLogBestEffort, hasArgv, prepareGateWorktree } from "./afksync-freshness.mjs";
 import { addGateWorktree, gateKeysFor, gateTempPaths, removeGateWorktree } from "./afksync-gatetree.mjs";
 import { keepGateLog } from "./afksync-mergedtree.mjs";
-import { suiteBashRefusal, readSuitePass, suiteGateMisconfigRefusal } from "./afksync-suitecfg.mjs";
+import { suiteBashRefusal, readSuitePass, writeSuitePass } from "./afksync-suitecfg.mjs";
+import { gateMisconfigRefusal } from "../afkdeepgate.mjs";
 import { runMergedSuite, gateProgressLine, suiteReuseLine } from "./afksync-suiterun.mjs";
 
 export function hostMergeBase({ wt, hostBranch }) {
@@ -33,7 +34,7 @@ export async function runWholeTreeSteps({ root, tree, branch, hostBranch, gate, 
     const capture = await runCoverageCapture({ root, wt, gate, logPath, keys });
     if (capture) return { refusal: keepGateLog({ root, wt, logPath, refusal: capture, verifyLog }) };
   }
-  recordPassBestEffort({ root, keys, out });
+  recordGatePass({ root, keys, out, gate: "whole-tree", reRun: "the gate", writePass: writeSuitePass });
   clearVerifyLogBestEffort({ verifyLog, wtBase, subject, out });
   return { refusal: null };
 }
@@ -85,12 +86,12 @@ export async function reuseCaptureTopUp({ root, tree, branch, hostBranch, gate, 
 export async function gateWholeTree({ root, tree, branch, hostBranch, gate, out, commit = null, gateKeys = null, treeKeyed = false, rebase = false }) {
   assert(typeof tree === "string" && tree.length > 0, `the whole-tree gate keys the pass it records by the tree it tested, and an empty tree would record a pass against no tree, so the next boundary would read it as fresh for a tree that was never tested`);
   assert(typeof branch === "string" && branch.length > 0, `the gate builds its worktree on the branch under test and names that branch in the run's progress line, and an empty one would announce a gate over no branch`);
-  const misconfig = suiteGateMisconfigRefusal(gate);
+  const misconfig = gateMisconfigRefusal({ gate, argv: gate?.testArgv, kind: "suite", repair: "the whole-tree gate is misconfigured (no test command) — the tree cannot be tested host-side, so nothing lands (fail closed: no untested tree ever lands).", detail: "suite gate misconfigured" });
   if (misconfig) return misconfig;
   const bash = suiteBashRefusal(gate);
   if (bash) return bash;
   const keys = gateKeysFor({ root, tree, branch, gateKeys });
-  if (suiteFreshPass({ root, keys, branch, out, treeKeyed })) {
+  if (reuseGatePass({ root, keys, branch, out, treeKeyed, gate: "whole-tree", readPass: readSuitePass, reuseLine: suiteReuseLine })) {
     const refusal = await reuseCaptureTopUp({ root, tree, branch, hostBranch, gate, keys, out, commit });
     if (refusal) return refusal;
     return null;
@@ -109,7 +110,7 @@ export async function gateWholeTree({ root, tree, branch, hostBranch, gate, out,
 export function candidateHostGatePrecheck({ root, tip, head, tree, gate }) {
   assert(typeof root === "string" && root.length > 0, `the precheck reads the recorded whole-tree pass out of ${JSON.stringify(root)} to say whether the landing candidate's run can be skipped, and an empty root would read the pass of whatever tree the launcher happens to sit in`);
   assert(typeof tree === "string" && tree.length > 0, `the precheck compares the recorded pass against the tip, the host tip and the tree together, so an empty tree would match a pass recorded for no tree at all`);
-  const misconfig = suiteGateMisconfigRefusal(gate);
+  const misconfig = gateMisconfigRefusal({ gate, argv: gate?.testArgv, kind: "suite", repair: "the whole-tree gate is misconfigured (no test command) — the tree cannot be tested host-side, so nothing lands (fail closed: no untested tree ever lands).", detail: "suite gate misconfigured" });
   if (misconfig) return { refusal: misconfig };
   const bash = suiteBashRefusal(gate);
   if (bash) return { refusal: bash };

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
-import { git, revOf } from "./afksync-base.mjs";
+import { git, mergeTreeRun, revOf } from "./afksync-base.mjs";
 import { endOfRunOptions, endOfRunSync } from "./afksync-endofrun.mjs";
-import { resolveGateConfigs, runPhaseGates } from "./afksync-gates.mjs";
+import { resolveGateConfigs, runPhaseGates, publishGatesOf } from "./afksync-gates.mjs";
 import { nothingToSyncResult, revCount, baseRangeHasCommits } from "./afksync-landing.mjs";
 import { containerVeto } from "./afksync-containerveto.mjs";
 import { reportRefused } from "./afksync-reconcile.mjs";
@@ -44,12 +44,13 @@ export function plumbingRefusal(repair, r) {
 
 export function mergeTreeOf({ root, pinnedMain, branch, mainBranch }) {
   assert(String(pinnedMain).length >= 7, `the read-only merge pre-check runs ${branch} against ${JSON.stringify(mainBranch)} pinned at ${JSON.stringify(String(pinnedMain).slice(0, 12))}`);
-  const mt = git(["merge-tree", "--write-tree", pinnedMain, branch], root);
-  assert(typeof mt.status === "number", `git merge-tree answered ${JSON.stringify(mt.status)} for ${branch} against ${mainBranch}, and only a clean tree, a conflict and a plumbing failure are the outcomes it has`);
-  if (mt.status === 1) return { conflict: (mt.stdout || mt.stderr).trim() || "merge-tree conflict" };
-  const tree = (mt.stdout || "").split("\n")[0].trim();
-  if (mt.status === 0 && tree) return { tree };
-  return { refusal: plumbingRefusal(`the read-only merge pre-check (git merge-tree) of ${branch} against ${mainBranch}@${pinnedMain.slice(0, 12)} failed — git's real output below; nothing was gated (fail closed).`, mt) };
+  const mt = mergeTreeRun({ root, base: pinnedMain, branch });
+  let merged;
+  if (mt.status === 1) merged = { conflict: (mt.stdout || mt.stderr).trim() || "merge-tree conflict" };
+  else if (mt.status === 0 && mt.tree) merged = { tree: mt.tree };
+  else merged = { refusal: plumbingRefusal(`the read-only merge pre-check (git merge-tree) of ${branch} against ${mainBranch}@${pinnedMain.slice(0, 12)} failed — git's real output below; nothing was gated (fail closed).`, mt) };
+  assert(Object.keys(merged).length === 1, `the pre-check of ${branch} against ${mainBranch}@${pinnedMain.slice(0, 12)} answered ${JSON.stringify(Object.keys(merged))}, and a caller reading .tree off a conflict or a refusal would gate the candidate on nothing`);
+  return merged;
 }
 
 export function candidateOf({ root, pinnedMain, branch, mainBranch }) {
@@ -74,22 +75,22 @@ export async function candidatePhaseRefusal({ root, branch, hostBranch, pinnedMa
 export async function candidateGateRefusal({ root, branch, hostBranch, pinnedMain, commits, gateConfigs, tree, candidate, out, landedTickets, declaredRed }) {
   assert(String(candidate).length >= 7, `the publish gates judge the staging candidate ${JSON.stringify(candidate)} built over ${JSON.stringify(pinnedMain)}`);
   assert(typeof tree === "string" && tree !== "", `the candidate's own tree ${JSON.stringify(tree)} is what the coverage gate scores against the base`);
-  try {
-    const gateKeys = { tip: candidate, head: pinnedMain, tree };
-    const pub = await runPhaseGates({ phase: "publish", gateConfigs, args: { root, tree, branch, hostBranch, commit: candidate, landedTickets, gateKeys, treeKeyed: true }, out });
-    if (pub) return reportRefused({ branch, hostBranch, refusal: pub.refusal, commits, out, fallbackKind: pub.gate.refusalKind });
-    const veto = await containerVeto({ declaredRed, root, commit: candidate, out });
-    return veto ? reportRefused({ branch, hostBranch, refusal: veto, commits, out }) : null;
-  } catch (e) {
-    return reportRefused({
-      branch,
-      hostBranch,
-      refusal: { repair: `a gate over the staging candidate failed unexpectedly (${e?.message ?? e}) — nothing left ${branch}; the refusal stands.`, mergeErr: null, detail: String(e?.message ?? e) },
-      fallbackKind: "unknown",
-      commits,
-      out,
-    });
+  const gateKeys = { tip: candidate, head: pinnedMain, tree };
+  const gated = await publishGatesOf({
+    gateConfigs,
+    args: { root, tree, branch, hostBranch, commit: candidate, landedTickets, gateKeys, treeKeyed: true },
+    out,
+    crashNote: "a gate over the staging candidate",
+    consequence: `nothing left ${branch}`,
+    afterGreen: async (phases) => (phases ? null : await containerVeto({ declaredRed, root, commit: candidate, out })),
+  });
+  if (gated.crashed) return reportRefused({ branch, hostBranch, refusal: gated.crashed, commits, out, fallbackKind: "unknown" });
+  const { phases } = gated;
+  if (phases) {
+    const { gate, refusal } = phases;
+    return reportRefused({ branch, hostBranch, refusal, commits, out, fallbackKind: gate.refusalKind });
   }
+  return gated.extra ? reportRefused({ branch, hostBranch, refusal: gated.extra, commits, out }) : null;
 }
 
 export async function gateStaging(options = {}) {

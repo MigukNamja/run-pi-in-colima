@@ -4,7 +4,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { EXIT_LANDING_REFUSED, REFUSED_MARKER, handoffBody, runEpilogue, strandTickets } from "../src/afkepilogue.mjs";
+import { EXIT_LANDING_REFUSED, REFUSED_MARKER, handoffBody, runEpilogue } from "../src/afkepilogue.mjs";
+import { parkedStrandTickets } from "../src/afkparked-lib.mjs";
 import { afkKnobs } from "../src/afkq/afkq-settings.mjs";
 
 const ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
@@ -31,7 +32,7 @@ const refusal = { kind: "untraceable", detail: "untraceable: bin/x.sh — no tra
 test("#693: strand tickets come from the #<n>: subjects, deduped, in order", () => {
   const dir = strand(["#661: a", "#662: b", "#661: c", "no ticket"]);
   try {
-    assert.deepEqual(strandTickets(dir), [661, 662]);
+    assert.deepEqual(parkedStrandTickets(dir, "HEAD", "afk/staging").tickets, [661, 662]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

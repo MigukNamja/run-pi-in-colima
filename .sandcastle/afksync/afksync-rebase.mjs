@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { git, revOf } from "./afksync-base.mjs";
-import { runPhaseGates } from "./afksync-gates.mjs";
+import { publishGatesOf } from "./afksync-gates.mjs";
 import { land, headOrNull } from "./afksync-landing.mjs";
 import { checkCapability } from "./afksync-mergedtree.mjs";
 import { containerVeto } from "./afksync-containerveto.mjs";
@@ -15,36 +15,28 @@ export function rebaseFallbackNote(out, why) {
 
 export async function rebaseGateVerdict({ root, branch, hostBranch, mainTip, rebasedTip, rebasedTree, gateConfigs, out, landedTickets }) {
   assert(typeof rebasedTree === "string" && rebasedTree !== "", `the publish gates judge the rebased tree ${JSON.stringify(rebasedTree)}, not the staging branch's own tip`);
-  assert(gateConfigs instanceof Map, `the rebased tree is judged under the same resolved gate configurations the failed fast-forward carried, and they arrived as ${typeof gateConfigs}`);
-  try {
-    const phases = await runPhaseGates({
-      phase: "publish",
-      gateConfigs,
-      args: {
-        root,
-        tree: rebasedTree,
-        branch,
-        hostBranch,
-        commit: rebasedTip,
-        landedTickets,
-        gateKeys: { tip: rebasedTip, head: mainTip, tree: rebasedTree },
-        treeKeyed: true,
-        rebase: true,
-      },
-      out,
-    });
-    if (!phases) return { rebasedTip, rebasedTree };
-    return { refusal: { ...phases.refusal, kind: phases.refusal.kind ?? phases.gate.refusalKind } };
-  } catch (e) {
-    return {
-      refusal: {
-        kind: "unknown",
-        repair: `a publish gate over the rebased tree failed unexpectedly (${e?.message ?? e}) — the host branch was left untouched; the refusal stands.`,
-        mergeErr: null,
-        detail: String(e?.message ?? e),
-      },
-    };
-  }
+  assert(typeof rebasedTip === "string" && rebasedTip.length >= 7, `the rebase verdict publishes ${JSON.stringify(String(rebasedTip).slice(0, 12))} as the commit the host branch would take, and a tip shorter than a sha is no commit`);
+  const gated = await publishGatesOf({
+    gateConfigs,
+    args: {
+      root,
+      tree: rebasedTree,
+      branch,
+      hostBranch,
+      commit: rebasedTip,
+      landedTickets,
+      gateKeys: { tip: rebasedTip, head: mainTip, tree: rebasedTree },
+      treeKeyed: true,
+      rebase: true,
+    },
+    out,
+    crashNote: "a publish gate over the rebased tree",
+    consequence: "the host branch was left untouched",
+  });
+  if (gated.crashed) return { refusal: gated.crashed };
+  if (!gated.phases) return { rebasedTip, rebasedTree };
+  const { refusal, gate } = gated.phases;
+  return { refusal: { ...refusal, kind: refusal.kind ?? gate.refusalKind } };
 }
 
 export async function rebaseTreeOntoMain({ root, branch, hostBranch, mainTip, stagingTip, base, gateConfigs, out, landedTickets }) {

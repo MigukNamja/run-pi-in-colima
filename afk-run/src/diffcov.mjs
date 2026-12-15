@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
-import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { fail, Refusal } from "./diffcovdiff.mjs";
+import { fail, Refusal, writeVerdict } from "./diffcovdiff.mjs";
 import { candidateAndUncovered, foreignBasisInTree, judgeDiff, readLcovBasis } from "./diffcovjudge.mjs";
 import { emptyDiffVerdict, passVerdict, scopeCheckVerdict } from "./diffcovpass.mjs";
 import { invalidTrailerVerdict, invalidTrailers, movedFromTrailers } from "./diffcovtrailers.mjs";
@@ -121,17 +121,6 @@ function cliFlags(argv) {
   return flags;
 }
 
-function writeVerdictFile(jsonPath, verdict) {
-  assert(typeof jsonPath === "string" && jsonPath.length > 0, `writeVerdictFile staged the verdict at ${JSON.stringify(jsonPath)}, and runCli writes it only where the operator's --json names`);
-  assert(typeof verdict === "object" && verdict !== null, `writeVerdictFile staged ${typeof verdict} as the verdict, and runCli hands it cliVerdict's answer`);
-  try {
-    mkdirSync(resolve(jsonPath, ".."), { recursive: true });
-    writeFileSync(jsonPath, JSON.stringify(verdict, null, 2) + "\n");
-  } catch (e) {
-    fail(`cannot write --json ${jsonPath}: ${e?.message ?? e}`);
-  }
-}
-
 function cliVerdict({ root, base, head, lcovArg, scopeOnly, strand }) {
   assert(typeof root === "string" && root.length > 0, `cliVerdict ran the gate over ${JSON.stringify(root)}, and runCli hands it the --root it resolved`);
   assert(scopeOnly || (typeof lcovArg === "string" && lcovArg.length > 0), `cliVerdict was asked to score the diff without a capture at ${JSON.stringify(lcovArg)}, and runCli refuses the command line before it gets here unless --scope-check says the capture is not needed`);
@@ -165,7 +154,13 @@ export function runCli(argv) {
   }
   const verdict = cliVerdict({ root: resolve(rootArg), base, head, lcovArg, scopeOnly, strand });
   assert(typeof verdict === "object" && verdict !== null, `runCli printed and exited on ${JSON.stringify(verdict)}, and both the --json file and the boundary line are built from the verdict cliVerdict answered`);
-  if (jsonPath) writeVerdictFile(jsonPath, verdict);
+  if (jsonPath) {
+    try {
+      writeVerdict(jsonPath, verdict);
+    } catch (e) {
+      fail(`cannot write --json ${jsonPath}: ${e?.message ?? e}`);
+    }
+  }
   console.log(JSON.stringify(verdict, null, 2));
   return reportVerdict(verdict, scopeOnly);
 }

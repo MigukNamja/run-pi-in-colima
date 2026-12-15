@@ -26,7 +26,7 @@ export function addGateWorktree({ root, tree, branch, commit, wt, what }) {
 export function gateKeysFor({ root, tree, branch, gateKeys }) {
   assert(typeof root === "string" && root.length > 0, `gateKeysFor resolves ${JSON.stringify(branch)} and HEAD with git rev-parse at root, and a root of ${JSON.stringify(root)} would key the whole-tree gate on a tree that is not this run's`);
   const keys = gateKeys || { tip: revOf(root, branch), head: revOf(root, "HEAD"), tree };
-  assert(typeof keys === "object", `gateKeysFor hands ${JSON.stringify(gateKeys)} back as the gate's freshness keys, and suiteFreshPass reads .tip, .head and .tree off them to decide whether a recorded pass still applies`);
+  assert(typeof keys === "object", `gateKeysFor hands ${JSON.stringify(gateKeys)} back as the gate's freshness keys, and reuseGatePass reads .tip, .head and .tree off them to decide whether a recorded pass still applies`);
   return keys;
 }
 

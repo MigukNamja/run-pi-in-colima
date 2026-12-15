@@ -99,3 +99,12 @@ export function mergeBlockedLabel(kind) {
       return "ready-for-human";
   }
 }
+
+export function mergeTreeRun({ root, base, branch }) {
+  assert(typeof branch === "string" && branch !== "", `the read-only merge pre-check merges ${JSON.stringify(branch)} against ${JSON.stringify(base)} without naming either branch for a write`);
+  const mt = git(["merge-tree", "--write-tree", base, branch], root);
+  assert(typeof mt.status === "number", `git merge-tree answered ${JSON.stringify(mt.status)} for ${branch} against ${base}, and only a clean tree, a conflict and a plumbing failure are the outcomes it has`);
+  const tree = (mt.stdout || "").split("\n")[0].trim();
+  assert(tree === "" || /^[0-9a-f]{7,40}$/.test(tree), `git merge-tree wrote the tree ${JSON.stringify(tree)} for ${branch}, and a tree that is not a sha would be committed as a candidate no branch holds`);
+  return { status: mt.status, tree: tree || null, stdout: mt.stdout || "", stderr: mt.stderr || "" };
+}

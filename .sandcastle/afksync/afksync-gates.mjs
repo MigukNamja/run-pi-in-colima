@@ -103,3 +103,24 @@ export async function runPhaseGates({ phase, gateConfigs, args, out }) {
   }
   return null;
 }
+
+export async function publishGatesOf({ gateConfigs, args, out, crashNote, consequence, afterGreen = null }) {
+  assert(gateConfigs instanceof Map, `the ${crashNote} is judged under the resolved gate configurations the boundary already resolved, and the map arrived as ${typeof gateConfigs}`);
+  assert(typeof consequence === "string" && consequence !== "", `a gate that crashes rather than refuses says "${consequence?.slice(0, 60)}" is what the human is left with, and a blank one leaves them nothing to do`);
+  try {
+    const phases = await runPhaseGates({ phase: "publish", gateConfigs, args, out });
+    const extra = afterGreen === null ? null : await afterGreen(phases);
+    return { phases, extra, crashed: null };
+  } catch (e) {
+    return {
+      phases: null,
+      extra: null,
+      crashed: {
+        kind: "unknown",
+        repair: `${crashNote} failed unexpectedly (${e?.message ?? e}) — ${consequence}; the refusal stands.`,
+        mergeErr: null,
+        detail: String(e?.message ?? e),
+      },
+    };
+  }
+}

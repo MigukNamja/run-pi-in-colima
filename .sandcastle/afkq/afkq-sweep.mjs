@@ -4,6 +4,17 @@ import { gitOut, gitStatus, stagingAhead } from "../afkgit.mjs";
 import { findOpenMergeBlockedBugs, isAgentActionable, mergeBlockedFailures, mergeBlockedRefs, mergeBlockedTips } from "../afkbugbody.mjs";
 import { ghIssueState } from "./afkq-gh.mjs";
 
+export async function sweepBugsQuietly({ gh, root, errOut, phase, retryNote }) {
+  assert(typeof phase === "string" && phase.length > 0, `the ${JSON.stringify(phase)} merge-blocked sweep names its phase in the line the operator reads, and a blank one leaves them unable to tell the startup sweep from the exit one`);
+  assert(typeof root === "string" && root.length > 0, `the ${phase} merge-blocked sweep decides which bugs have landed by reading the staging branch's commits under ${JSON.stringify(root)}, and a blank repo path would leave every open bug looking still stranded`);
+  assert(typeof gh === "function" && typeof errOut?.write === "function", `the ${phase} merge-blocked sweep files or updates through the gh runner it was handed (${typeof gh}) and reports a sweep that failed to errOut (${typeof errOut?.write}), so the human knows it retries`);
+  try {
+    await sweepMergeBlockedBugs({ gh, root, errOut });
+  } catch (e) {
+    errOut.write(`AFK queue: the ${phase} merge-blocked sweep failed (${e?.message ?? e}) — it retries ${retryNote}.\n`);
+  }
+}
+
 export const UNOBSERVED = Symbol("unobserved");
 
 export const CLOSE_ERROR = Symbol("close-error");

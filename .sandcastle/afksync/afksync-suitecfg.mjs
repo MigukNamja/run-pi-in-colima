@@ -120,15 +120,3 @@ export function writeSuitePass(root, rec) {
   renameSync(tmp, suitePassPath(root));
   assert(existsSync(suitePassPath(root)), `the record at ${JSON.stringify(suitePassPath(root))} is in place after the rename, so a reader never sees the half-written temporary`);
 }
-
-export function suiteGateMisconfigRefusal(gate) {
-  assert(gate === null || gate === undefined || typeof gate === "object", `the whole-tree gate arrived with the test command ${JSON.stringify(gate?.testArgv)}, and a gate with no command cannot test the tree`);
-  if (Array.isArray(gate.testArgv) && gate.testArgv.length > 0) return null;
-  assert(gate?.testArgv === undefined || gate.testArgv.length === 0, `the suite gate carries no test command (${JSON.stringify(gate?.testArgv)}), which is exactly the misconfiguration this refusal names`);
-  return {
-    kind: "suite",
-    repair: "the whole-tree gate is misconfigured (no test command) — the tree cannot be tested host-side, so nothing lands (fail closed: no untested tree ever lands).",
-    mergeErr: null,
-    detail: "suite gate misconfigured",
-  };
-}
