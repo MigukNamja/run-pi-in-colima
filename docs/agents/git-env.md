@@ -13,6 +13,8 @@ This bans the environment and hand-running a hook, not pushing: an interactive s
 - A verify-local step that runs tests does so through `node_test_without_repo` (`.github/scripts/verifylocallib/tools.sh`), which strips the same nine keys the suite strips. That step is the one place the leak reaches a test process from inside a hook, and `.github/scripts/test/repoenvinvariant.test.mjs` pins it.
 - Neither the preload nor the compare covers `node --test <file>` run by hand.
 
+The one writer in the tree is `guards/gitenvguard.test.mjs`, whose drift case sets `core.bare=true` on the repository its helper resolves and puts it back on the next line. A leaked `GIT_DIR` aims that pair at the tree running the suite, and a run killed between the two — the 120s deadline a loaded shard puts on the file — leaves it bare for everyone sharing the repository until someone notices.
+
 ## What a session does
 
 - Never export a `GIT_*` variable. Git sets that environment itself for a hook, which is why a hook is never run by hand. The one carve-out is `GIT_CEILING_DIRECTORIES`: `resolve_tmpdir` (`.github/scripts/verifylocallib/tmpdir.sh`) exports it, set to the repo root, only when no directory outside a repo can run programs and the suite scratch falls back to the repo's `tmp/` (#1302). `netguard.cjs` leaves it alone.
