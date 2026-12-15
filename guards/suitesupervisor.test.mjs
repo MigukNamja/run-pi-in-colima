@@ -41,7 +41,7 @@ test("a shard that leaves a detached writer fails the run naming it, keeps the r
   try {
     const r = run(dir, base);
     assert.notEqual(r.status, 0, r.stderr);
-    const named = r.stderr.match(/ORPHAN pid=(\d+) start=\d+ parent=\S+ test=\S+\/t\/a\.test\.mjs cmd=sleep 30/);
+    const named = r.stderr.match(/ORPHAN pid=(\d+) start=\d+ parent=\S+ test=\S+\/t\/a\.test\.mjs by=parentage cmd=sleep 30/);
     assert.ok(named, r.stderr);
     assert.throws(() => process.kill(Number(named[1]), 0), /ESRCH/, "the named writer was not killed");
     assert.match(r.stdout, /^ok 1 - leaves a writer$/m);
@@ -166,13 +166,14 @@ test("an orphan with no environment and no live parent is attributed to the one 
   const base = mkdtempSync(join(tmpdir(), "supervisor-sole-"));
   const stamp = join(base, "orphan.pid");
   try {
-    const env = { ...process.env, SUITE_ORPHAN_BASELINE: "", SUITE_TEST_FILE: "/clone/guards/sole.test.mjs" };
+    const env = { ...process.env, SUITE_ORPHAN_BASELINE: "" };
+    delete env.SUITE_TEST_FILE;
     const alive = `kill -0 "$(cat "${stamp}")" 2>/dev/null`;
     const pidWritten = pollWhile(`[ ! -s "${stamp}" ]`, 250);
     const sweepHold = pollWhile(alive, 10, 0.05);
-    const cmd = [`env -i sleep 5 & echo $! > "${stamp}"`, pidWritten, sweepHold, "exit 0"].join("; ");
+    const cmd = [`env SUITE_TEST_FILE=/clone/guards/sole.test.mjs sleep 0.3 & window=$!`, `( env -i sleep 5 & echo $! > "${stamp}" )`, pidWritten, sweepHold, "wait $window", "exit 0"].join("; ");
     const r = spawnSync("python3", [SUPERVISOR, ...nodeRunner(cmd)], { encoding: "utf8", timeout: spawnBackstopMs(), env });
-    assert.match(r.stderr, /ORPHAN pid=\d+ .*test=\/clone\/guards\/sole\.test\.mjs/, r.stderr);
+    assert.match(r.stderr, /ORPHAN pid=\d+ .*test=\/clone\/guards\/sole\.test\.mjs by=window/, r.stderr);
   } finally {
     const orphan = Number(readFileSync(stamp, "utf8").trim());
     if (Number.isInteger(orphan) && orphan > 0) {
@@ -240,7 +241,7 @@ test("#2021: green tests that leaked a process exit 6, red tests exit 1, both to
     assert.equal(red.status, 1, red.stderr);
     const both = supervised(orphanScript(base, 1).replace(/exit 0$/, "exit 1"));
     assert.equal(both.status, 8, both.stderr);
-    assert.match(both.stderr, /suite-supervisor: exit 8 — the run was already not green and (?:this process|these processes) leaked: pid=\d+ test=\S+ cmd=.+\n$/, both.stderr);
+    assert.match(both.stderr, /suite-supervisor: exit 8 — the run was already not green and (?:this process|these processes) leaked: pid=\d+ test=\S+ by=\S+ cmd=.+\n$/, both.stderr);
     for (const r of [leaked, both]) assert.ok(![0, 3, 4].includes(r.status), `the suite step and the verify mirror read 0 as a pass and 3 and 4 as a skip, so a leak must be none of them: ${r.stderr}`);
   } finally {
     rmSync(base, { recursive: true, force: true });
@@ -252,9 +253,9 @@ test("#2021: the last line names every leaked process by pid, test path and comm
   const base = mkdtempSync(join(tmpdir(), "supervisor-named-"));
   try {
     const r = run(dir, base);
-    const named = [...r.stderr.matchAll(/ORPHAN pid=(\d+) start=\d+ parent=\S+(?: test=(\S+))? cmd=(.*) reparented to the supervisor\n/g)];
+    const named = [...r.stderr.matchAll(/ORPHAN pid=(\d+) start=\d+ parent=\S+(?: test=(\S+) by=(\S+))? cmd=(.*) reparented to the supervisor\n/g)];
     assert.ok(named.length > 0, r.stderr);
-    const leaks = named.map((m) => `pid=${m[1]} test=${m[2] ?? "(unattributed)"} cmd=${m[3]}`).join("; ");
+    const leaks = named.map((m) => `pid=${m[1]} test=${m[2] ?? "(unattributed)"} by=${m[3] ?? "none"} cmd=${m[4]}`).join("; ");
     assert.equal(r.stderr.trimEnd().split("\n").at(-1), `suite-supervisor: exit 6 — the tests passed and ${named.length === 1 ? "this process" : "these processes"} leaked: ${leaks}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });

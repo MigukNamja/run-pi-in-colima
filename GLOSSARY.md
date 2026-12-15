@@ -552,7 +552,7 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 
 <a name="suite-supervisor"></a>
 
-**suite supervisor** — `scripts/suite-supervisor.py`, the subreaper (`prctl PR_SET_CHILD_SUBREAPER`) `npm test` runs under: every descendant that outlives its parent reparents to it, is killed and named as an orphan with its owning test, and the suite tmp and socket root are deleted only after `waitpid` reports no children left (fan-in). `scripts/suite-orphan-baseline.txt` lists the tests still allowed to leak, shrink-only.
+**suite supervisor** — `scripts/suite-supervisor.py`, the subreaper (`prctl PR_SET_CHILD_SUBREAPER`) `npm test` runs under: every descendant that outlives its parent reparents to it, is killed and named as an orphan with its owning test and the branch that named it — `by=parentage` when the pid itself or an ancestor carries the test's `SUITE_TEST_FILE` (evidence), `by=window` when the single test alive at the orphan's start time claimed it (a timing guess, #2123), and `by=none` on the last line for an orphan no rule named — and the suite tmp and socket root are deleted only after `waitpid` reports no children left (fan-in). `scripts/suite-orphan-baseline.txt` lists the tests still allowed to leak, shrink-only.
 
 <a name="suite-telemetry"></a>
 
