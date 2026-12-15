@@ -5,7 +5,7 @@ import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   defaultProbeGate, fixture, fakeGh, fakeRun,
-  runQ, redGate, PROBE_RED_OUTPUT, greenProbeSandbox,
+  runQ, redGate, PROBE_RED_OUTPUT, greenProbeSandbox, replaySandbox,
   probeRecordOf, probeArtifactOf, probeLines,
 } from "./afkqueue-helpers.mjs";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -80,13 +80,7 @@ describe("#602 the container probe runs after the green baseline and before the 
   });
 });
 
-const redProbeSandbox = () => async () => ({
-  exec: async (command, { onLine } = {}) => {
-    if (onLine) for (const line of PROBE_RED_OUTPUT.split("\n")) onLine(line);
-    return { stdout: "", stderr: "", exitCode: 1 };
-  },
-  close: async () => ({}),
-});
+const redProbeSandbox = () => async () => replaySandbox(PROBE_RED_OUTPUT.split("\n"), 1);
 
 describe("#602/#627 a container-only failure is red: the night files the probe-red repair issue, spends its one repair run, and stops when that repair does not go green", () => {
   let h, gh, prompts, ran, rec, artifact;

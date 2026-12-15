@@ -1,9 +1,6 @@
-import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { endOfRunSync } from "../../src/afksync.mjs";
-import { ROOT, BRANCH, fixture, REAL_GIT } from "./afksyncrunner-kit.mjs";
+import { ROOT, BRANCH, fixture, REAL_GIT, SYNC_CHILD, runChildScript } from "./afksyncrunner-kit.mjs";
 import { cpTree } from "../../../harness/lib/cptree.mjs";
 
 export function runSyncInChildWithGitShim(h, gate, failLine, deepGate = null) {
@@ -11,22 +8,15 @@ export function runSyncInChildWithGitShim(h, gate, failLine, deepGate = null) {
   mkdirSync(shimDir, { recursive: true });
   writeFileSync(join(shimDir, "git"), `#!/bin/sh\n${failLine}\nexec '${REAL_GIT}' "$@"\n`);
   chmodSync(join(shimDir, "git"), 0o755);
-  const f = join(h.dir, "sync-child.mjs");
-  writeFileSync(f, `import { endOfRunSync } from ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "src", "afksync.mjs"))};
-const r = await endOfRunSync({ repoRoot: process.argv[2], shapeGate: { argv: ["true"], timeoutSecs: 5 }, suiteGate: JSON.parse(process.argv[3])${deepGate ? ", deepGate: JSON.parse(process.argv[4])" : ""} });
-process.stdout.write(JSON.stringify(r));
-`);
-  const gated = { bashVersion: "5.2.15", ...gate };
-  if (gated.captureArgv === undefined) gated.captureArgv = ["node", "fake-capture.cjs"];
-  const r = spawnSync(process.execPath, [f, h.dir, JSON.stringify(gated), ...(deepGate ? [JSON.stringify(deepGate)] : [])], {
-    cwd: h.dir,
-    encoding: "utf8",
-    env: { ...process.env, PATH: `${shimDir}:${process.env.PATH}` },
-  });
-  rmSync(f, { force: true });
-  rmSync(shimDir, { recursive: true, force: true });
-  assert.equal(r.status, 0, `child failed: ${r.stderr}`);
-  return { result: JSON.parse(r.stdout), stderr: r.stderr };
+  try {
+    const gated = { bashVersion: "5.2.15", ...gate };
+    if (gated.captureArgv === undefined) gated.captureArgv = ["node", "fake-capture.cjs"];
+    const args = [JSON.stringify(gated), ...(deepGate ? [JSON.stringify(deepGate)] : [])];
+    const body = SYNC_CHILD(`, suiteGate: JSON.parse(process.argv[3])${deepGate ? ", deepGate: JSON.parse(process.argv[4])" : ""}`);
+    return runChildScript(h, body, args, { ...process.env, PATH: `${shimDir}:${process.env.PATH}` });
+  } finally {
+    rmSync(shimDir, { recursive: true, force: true });
+  }
 }
 
 function builtFixture(build) {

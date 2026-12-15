@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { endOfRunSync, STAGING_BRANCH } from "../../src/afksync.mjs";
 import { renderedEntryPath } from "../../../harness/lib/renderedentry.mjs";
+import { applyEnvExtra } from "../afkqueue/afkqueue-env.mjs";
 
 export const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 
@@ -68,12 +69,7 @@ export function collector() {
 }
 
 function withEnv(extra, fn) {
-  const saved = {};
-  for (const key of Object.keys(extra)) saved[key] = process.env[key];
-  for (const [key, value] of Object.entries(extra)) {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
-  }
+  const saved = applyEnvExtra(extra);
   return fn().finally(() => {
     for (const [key, value] of Object.entries(saved)) {
       if (value === undefined) delete process.env[key];
@@ -95,16 +91,22 @@ export async function runSync(h, opts = {}) {
   });
 }
 
-export function runSyncInChild(h, extraOpts = "") {
-  const f = join(h.dir, "sync-child.mjs");
-  writeFileSync(f, `import { endOfRunSync } from ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "src", "afksync.mjs"))};
-const r = await endOfRunSync({ repoRoot: process.argv[2], shapeGate: { argv: ["true"], timeoutSecs: 5 }${extraOpts ? `, ${extraOpts}` : ""} });
+export const SYNC_CHILD = (extra) => `import { endOfRunSync } from ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "src", "afksync.mjs"))};
+const r = await endOfRunSync({ repoRoot: process.argv[2], shapeGate: { argv: ["true"], timeoutSecs: 5 }${extra} });
 process.stdout.write(JSON.stringify(r));
-`);
-  const r = spawnSync(process.execPath, [f, h.dir], { cwd: h.dir, encoding: "utf8" });
+`;
+
+export function runChildScript(h, body, args = [], env = undefined) {
+  const f = join(h.dir, "sync-child.mjs");
+  writeFileSync(f, body);
+  const r = spawnSync(process.execPath, [f, h.dir, ...args], { cwd: h.dir, encoding: "utf8", env });
   rmSync(f, { force: true });
   assert.equal(r.status, 0, `child failed: ${r.stderr}`);
   return { result: JSON.parse(r.stdout), stderr: r.stderr };
+}
+
+export function runSyncInChild(h, extraOpts = "") {
+  return runChildScript(h, SYNC_CHILD(extraOpts ? `, ${extraOpts}` : ""));
 }
 
 export const countOf = (s, re) => (s.match(re) ?? []).length;
@@ -119,24 +121,7 @@ export const darkGate = { ...greenGate, captureArgv: ["node", "fake-capture.cjs"
 
 export const stderrOf = (r) => r.detail ?? "";
 
-export const PROBE_GREEN_TRANSCRIPT = [
-  "== deps", "   PASS deps",
-  "== comments", "   PASS comments",
-  "== secrets", "   PASS secrets",
-  "== workflows", "   PASS workflows",
-  "== health", "   PASS health",
-  "== complexity", "   PASS complexity",
-  "== suite", "   PASS suite",
-  "contract group: PASS — 10 cross-domain pins",
-].join("\n");
-
-export const greenProbeSandbox = async () => ({
-  exec: async (command, { onLine } = {}) => {
-    if (onLine) for (const line of PROBE_GREEN_TRANSCRIPT.split("\n")) onLine(line);
-    return { stdout: "", stderr: "", exitCode: 0 };
-  },
-  close: async () => ({}),
-});
+export { greenProbeSandbox } from "../afkqueue/afkqueue-probe.mjs";
 
 export const syncedSuiteGate = { gitVersion: "git version 2.39.5", bashVersion: "5.2.15", installArgv: [], testArgv: ["true"], timeoutSecs: 5 };
 
