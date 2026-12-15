@@ -14,13 +14,13 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { specializeGitleaks } from "./dockerfetch-render.mjs";
-import { makeFixture } from "./dockerfetch-sandbox.mjs";
+import { makeDockerfetchFixture } from "./dockerfetch-sandbox.mjs";
 import { sha256 } from "./dockerfetch-tarballs.mjs";
 import { assertInstalls } from "./dockerfetch-assertkit.mjs";
 import { spawnBackstopMs } from "../../../../../harness/lib/spawnbackstop.mjs";
 
 test("the gitleaks layer installs the pinned release, verifies the digest and asserts the version (#497)", (t) => {
-  const fx = makeFixture(t);
+  const fx = makeDockerfetchFixture(t);
   const frag = specializeGitleaks(fx.stage, { pin: sha256(fx.tarballs.gitleaks) });
   const { r } = fx.run(frag);
   assert.equal(r.status, 0, `the gitleaks step must install the pinned release: ${r.stderr}`);
@@ -34,7 +34,7 @@ test("the gitleaks layer installs the pinned release, verifies the digest and as
 });
 
 test("a gitleaks tarball whose digest misses the pin fails the build and is never installed (#497)", (t) => {
-  const fx = makeFixture(t);
+  const fx = makeDockerfetchFixture(t);
   const frag = specializeGitleaks(fx.stage, { pin: "0".repeat(64) });
   const { r } = fx.run(frag);
   assert.notEqual(r.status, 0, "a digest mismatch must fail the build");
@@ -43,7 +43,7 @@ test("a gitleaks tarball whose digest misses the pin fails the build and is neve
 });
 
 test("a gitleaks binary that reports the wrong version fails the build (#497)", (t) => {
-  const fx = makeFixture(t, { gitleaksVersion: "v9.9.9" });
+  const fx = makeDockerfetchFixture(t, { gitleaksVersion: "v9.9.9" });
   const frag = specializeGitleaks(fx.stage, { pin: sha256(fx.tarballs.gitleaks) });
   const { r } = fx.run(frag);
   assert.notEqual(r.status, 0, "a version outside the pin must fail the build");
@@ -51,7 +51,7 @@ test("a gitleaks binary that reports the wrong version fails the build (#497)", 
 });
 
 test("an unsupported architecture fails the gitleaks install loudly, never silently (#497)", (t) => {
-  const fx = makeFixture(t);
+  const fx = makeDockerfetchFixture(t);
   const frag = specializeGitleaks(fx.stage);
   const { r } = fx.run(frag, { STUB_UNAME_ARCH: "mips" });
   assert.notEqual(r.status, 0, "an unknown arch must fail the build");
@@ -60,7 +60,7 @@ test("an unsupported architecture fails the gitleaks install loudly, never silen
 });
 
 test("the gitleaks install rides the helper's API fallback when the release URL flaps (#497)", (t) => {
-  const fx = makeFixture(t);
+  const fx = makeDockerfetchFixture(t);
   const frag = specializeGitleaks(fx.stage, { pin: sha256(fx.tarballs.gitleaks) });
   const { r } = fx.run(frag, { STUB_DIRECT_DEAD: "1" });
   assert.equal(r.status, 0, `the API fallback must complete the gitleaks install: ${r.stderr}`);

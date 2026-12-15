@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
-import { git, revOf } from "./afksync-base.mjs";
+import { afksyncGit, revOf } from "./afksync-base.mjs";
 import { endOfRunOptions, endOfRunSync } from "./afksync-endofrun.mjs";
 import { resolveGateConfigs, runPhaseGates } from "./afksync-gates.mjs";
 import { nothingToSyncResult, revCount, baseRangeHasCommits } from "./afksync-landing.mjs";
@@ -29,7 +29,7 @@ export function stagedResult({ commits, pinnedMain, candidate, tree, stagingTip 
 
 export function stagingCommits({ root, branch, base, deleteOnSuccess, pinnedMain }) {
   assert(typeof branch === "string" && branch !== "", `the staging count reads ${JSON.stringify(branch)}'s commits over ${JSON.stringify(base)} against the pinned main`);
-  if (git(["rev-parse", "--verify", "--quiet", branch], root).status !== 0) return null;
+  if (afksyncGit(["rev-parse", "--verify", "--quiet", branch], root).status !== 0) return null;
   if (!deleteOnSuccess && !baseRangeHasCommits({ root, base, branch })) return null;
   const count = revCount(root, `${pinnedMain}..${branch}`);
   assert(count === null || Number.isInteger(count), `the staging branch holds ${JSON.stringify(count)} commit(s) over the pinned main, and a count that is not a number is not a landing`);
@@ -44,7 +44,7 @@ export function plumbingRefusal(repair, r) {
 
 export function mergeTreeOf({ root, pinnedMain, branch, mainBranch }) {
   assert(String(pinnedMain).length >= 7, `the read-only merge pre-check runs ${branch} against ${JSON.stringify(mainBranch)} pinned at ${JSON.stringify(String(pinnedMain).slice(0, 12))}`);
-  const mt = git(["merge-tree", "--write-tree", pinnedMain, branch], root);
+  const mt = afksyncGit(["merge-tree", "--write-tree", pinnedMain, branch], root);
   assert(typeof mt.status === "number", `git merge-tree answered ${JSON.stringify(mt.status)} for ${branch} against ${mainBranch}, and only a clean tree, a conflict and a plumbing failure are the outcomes it has`);
   if (mt.status === 1) return { conflict: (mt.stdout || mt.stderr).trim() || "merge-tree conflict" };
   const tree = (mt.stdout || "").split("\n")[0].trim();
@@ -56,7 +56,7 @@ export function candidateOf({ root, pinnedMain, branch, mainBranch }) {
   assert(typeof branch === "string" && branch !== "", `the staging candidate merges ${JSON.stringify(branch)} onto ${JSON.stringify(mainBranch)} without naming either branch`);
   const merged = mergeTreeOf({ root, pinnedMain, branch, mainBranch });
   if (!merged.tree) return merged;
-  const commit = git(["commit-tree", merged.tree, "-p", pinnedMain, "-p", branch, "-m", `staging gate candidate: ${branch} merged onto ${mainBranch}@${pinnedMain.slice(0, 12)} (never referenced by any branch)`], root);
+  const commit = afksyncGit(["commit-tree", merged.tree, "-p", pinnedMain, "-p", branch, "-m", `staging gate candidate: ${branch} merged onto ${mainBranch}@${pinnedMain.slice(0, 12)} (never referenced by any branch)`], root);
   const sha = (commit.stdout || "").trim();
   assert(commit.status !== 0 || sha.length >= 7, `git commit-tree answered ${JSON.stringify(sha)} for the candidate over ${JSON.stringify(mainBranch)}, and no tree is gated on a commit no branch names`);
   if (commit.status === 0 && sha) return { tree: merged.tree, candidate: sha };

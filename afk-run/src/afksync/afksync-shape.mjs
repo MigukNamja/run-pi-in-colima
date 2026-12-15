@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { git } from "./afksync-base.mjs";
+import { afksyncGit } from "./afksync-base.mjs";
 import { runGateCommand, skipLineOf } from "./afksync-bounded.mjs";
 
 export function defaultShapeGate() {
@@ -43,7 +43,7 @@ export function shapeMisconfigRefusal() {
 
 export function shapeBaseOf({ root, branch, baseRef = "HEAD" }) {
   assert(typeof branch === "string" && branch.length > 0, `shapeBaseOf merges ${JSON.stringify(branch)} against ${JSON.stringify(baseRef)} under ${JSON.stringify(root)} to fix the base the shape gate judges; without a base it would judge the wrong tree`);
-  const mb = git(["merge-base", baseRef, branch], root);
+  const mb = afksyncGit(["merge-base", baseRef, branch], root);
   assert(typeof mb.stdout === "string", `git answered a ${typeof mb.stdout} stdout to the merge-base of ${branch} and ${baseRef}; an empty base refuses the gate rather than guessing one`);
   if (mb.status !== 0) return null;
   return (mb.stdout || "").trim() || null;

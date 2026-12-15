@@ -64,7 +64,7 @@ function sysBin(base) {
   return dir;
 }
 
-export function makeFixture({ machine = "x86_64", payload = PAYLOAD, row = null } = {}) {
+export function makeCezarimageFixture({ machine = "x86_64", payload = PAYLOAD, row = null } = {}) {
   const base = scratchDir("cezarimage-binary-", { cleanup: true });
   const bin = join(base, "stubs");
   const bindir = join(base, "bindir");

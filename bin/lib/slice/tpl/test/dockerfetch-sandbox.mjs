@@ -1,7 +1,7 @@
 /**
  * Dockerfetch family kit — the per-test stage.
  *
- * `makeFixture` assembles one disposable run: a stage with the ghfetch helper
+ * `makeDockerfetchFixture` assembles one disposable run: a stage with the ghfetch helper
  * planted in its bin, the stubbed PATH, the served payloads and the release
  * registry, plus the two runners (`run` executes a specialized Dockerfile
  * fragment under the stubs, `runHelper` invokes the helper directly) and the
@@ -62,7 +62,7 @@ function fixtureRunner(dir, stubBin, payloads, log) {
   return { run, runHelper };
 }
 
-export function makeFixture(t, { rgSha = "honest", uvSha = "honest", gitleaksVersion = "v8.30.1" } = {}) {
+export function makeDockerfetchFixture(t, { rgSha = "honest", uvSha = "honest", gitleaksVersion = "v8.30.1" } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dockerfetch-"));
   const stage = join(dir, "stage");
   const payloads = join(dir, "payloads");

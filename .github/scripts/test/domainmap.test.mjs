@@ -12,7 +12,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT, PKG, manifest, doc, git, tracked, sitsUnder, backtickedIn, rootGlobs, contractPaths, names } from "../../../harness/lib/domainmapkit.mjs";
+import { ROOT, PKG, manifest, doc, domainMapGit, tracked, sitsUnder, backtickedIn, rootGlobs, contractPaths, names } from "../../../harness/lib/domainmapkit.mjs";
 
 test("every tracked file is owned by exactly one domain, a global trigger, or a named exemption", () => {
   const map = manifest();
@@ -46,7 +46,7 @@ test("every declared path, trigger and exemption is tracked — a stale map row 
   const hitsByPath = new Map(
     [...new Set(declared)]
       .filter((path) => !path.endsWith("node_modules"))
-      .map((path) => [path, git(["ls-files", "--", path]).split("\n").filter(Boolean)]),
+      .map((path) => [path, domainMapGit(["ls-files", "--", path]).split("\n").filter(Boolean)]),
   );
   const stale = [...hitsByPath].filter(([, hits]) => hits.length === 0).map(([path]) => path);
   assert.deepEqual(stale, [], "these domains.json paths match no tracked file");
@@ -60,7 +60,7 @@ test("each domain's suite is exactly the globs package.json runs for it, once ea
   assert.deepEqual([...declared].sort(), [...inRootSuite].sort(), "domains.json's rootGlobs must be package.json's npm test globs, and no more");
   assert.equal(new Set(declared).size, declared.length, "a glob may be owned by one domain only");
   const allGlobs = map.domains.flatMap((d) => d.suite.flatMap((e) => e.rootGlobs ?? []));
-  const swept = new Set(allGlobs.filter((glob) => git(["ls-files", "--", `:(glob)${glob}`]).split("\n").filter(Boolean).length > 0));
+  const swept = new Set(allGlobs.filter((glob) => domainMapGit(["ls-files", "--", `:(glob)${glob}`]).split("\n").filter(Boolean).length > 0));
   for (const domain of map.domains) {
     for (const entry of domain.suite) {
       assert.ok(typeof entry.command === "string" && entry.command.length > 0, `${domain.name} carries a suite entry with no command`);

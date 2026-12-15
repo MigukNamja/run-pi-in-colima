@@ -27,7 +27,7 @@ export function fail(message) {
   throw new Error(message);
 }
 
-export function git(root, args) {
+export function manifestGit(root, args) {
   assert(
     typeof root === "string" && root !== "",
     `git runs ${args[0]} in ${JSON.stringify(root)}, and an empty cwd silently inherits this process's directory — the map would be read from whichever repo the caller happened to be in`,

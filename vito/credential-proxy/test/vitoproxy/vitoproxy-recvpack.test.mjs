@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { createProxy } from "../../src/vitoproxy/vitoproxy-server.mjs";
 import { parseGrants } from "../../src/vitoproxy/vitoproxy-policy.mjs";
 import { EventEmitter } from "node:events";
-import { parseHead, judge, inspectPush } from "../../src/vitoproxy/vitoproxy-recvpack.mjs";
+import { parseHead, judgeCommands, inspectPush } from "../../src/vitoproxy/vitoproxy-recvpack.mjs";
 import { makeAncestry } from "../../src/vitoproxy/vitoproxy-compare.mjs";
 import { commit, pack, ofsDelta, deltaOf } from "./vitoproxy-packfixture.mjs";
 import { HAS_OPENSSL, makeCa } from "./vitoproxy-fixture.mjs";
@@ -171,8 +171,8 @@ test("parseHead and judge unit edges", () => {
   assert.deepEqual(parseHead(Buffer.from("00")), { more: true });
   assert.deepEqual(parseHead(Buffer.from(pkt("shallow x"))), { more: true });
   assert.equal(parseHead(body([[A, B, "refs/heads/x"]])).cmds.length, 1);
-  assert.deepEqual(judge("miguknamja/run-pi-in-colima", [{ old: A, new: B, ref: "refs/heads/main" }]), { check: [{ old: A, new: B, ref: "refs/heads/main" }] });
-  assert.deepEqual(judge("miguknamja/run-pi-in-colima", [{ old: Z, new: B, ref: "refs/heads/main" }], PROTECT), { check: [] });
+  assert.deepEqual(judgeCommands("miguknamja/run-pi-in-colima", [{ old: A, new: B, ref: "refs/heads/main" }]), { check: [{ old: A, new: B, ref: "refs/heads/main" }] });
+  assert.deepEqual(judgeCommands("miguknamja/run-pi-in-colima", [{ old: Z, new: B, ref: "refs/heads/main" }], PROTECT), { check: [] });
 });
 
 test("a protected push abandoned mid-body is refused, with the body it held", async () => {

@@ -2,10 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DEPCRUISER_PIN, INSTALL, PINS, ROOT, isolatedPath, makeFixture, runInstallScript, stub } from "./cezarinstall-fixture.mjs";
+import { DEPCRUISER_PIN, INSTALL, PINS, ROOT, isolatedPath, makeCezarinstallFixture, runInstallScript, stub } from "./cezarinstall-fixture.mjs";
 
 function installed() {
-  const fx = makeFixture();
+  const fx = makeCezarinstallFixture();
   const r = runInstallScript(fx, []);
   assert.equal(r.status, 0, r.out + r.err);
   return fx;
@@ -124,6 +124,6 @@ test("memory, node major and the proxy warning are probed", () => {
 });
 
 test("an unknown flag is a usage error", () => {
-  const fx = makeFixture();
+  const fx = makeCezarinstallFixture();
   assert.equal(runInstallScript(fx, ["--bogus"]).status, 2);
 });

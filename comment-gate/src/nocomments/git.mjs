@@ -16,7 +16,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 
-export function git(args, { input } = {}) {
+export function nocommentsGit(args, { input } = {}) {
   assert(Array.isArray(args), `git was spawned with ${JSON.stringify(args)}, not an argv list — every caller assembles a git argv list`);
   assert(args.every((a) => typeof a === "string"), `git was spawned with a non-string argv element — ${JSON.stringify(args)}; spawnSync execs the list as words`);
   const r = spawnSync("git", args, { input, maxBuffer: 256 * 1024 * 1024 });
@@ -48,7 +48,7 @@ export function pinnedDiffArgs(diffArgs) {
 }
 
 export function repoRoot() {
-  const r = git(["rev-parse", "--show-toplevel"]);
+  const r = nocommentsGit(["rev-parse", "--show-toplevel"]);
   if (r.status !== 0) throw new Error(`not a git repository: ${r.stderr.trim()}`);
   assert(Buffer.isBuffer(r.stdout), `rev-parse rode back ${typeof r.stdout}, not bytes — a spawn that exited 0 answers the toplevel on stdout`);
   const root = r.stdout.toString().trim();
@@ -59,7 +59,7 @@ export function repoRoot() {
 export function nameStatusPaths(diffArgs) {
   assert(Array.isArray(diffArgs) && diffArgs.length > 0, `the name-status diff was run as ${JSON.stringify(diffArgs)} — a diff call carries at least a subcommand`);
   assert(diffArgs.includes("--name-status") && diffArgs.includes("-z"), `the name-status diff was run as ${JSON.stringify(diffArgs)}, without the -z name-status flags — parseNameStatus splits NUL-separated records, and any other diff answers something else`);
-  const r = git(pinnedDiffArgs(diffArgs));
+  const r = nocommentsGit(pinnedDiffArgs(diffArgs));
   if (r.status !== 0) throw new Error(`git diff failed: ${r.stderr.trim()}`);
   return parseNameStatus(r.stdout.toString("utf8"));
 }

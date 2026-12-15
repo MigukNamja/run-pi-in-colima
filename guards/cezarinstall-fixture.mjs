@@ -39,7 +39,7 @@ function stub(dir, name, body) {
   assert(readFileSync(file, "utf8").startsWith("#!/bin/sh"), `${name} lost its shebang, so the shell would run it with the wrong interpreter`);
 }
 
-export function makeFixture() {
+export function makeCezarinstallFixture() {
   const base = scratchDir("cezarinstall-", { cleanup: true });
   const target = join(base, "repo");
   const bin = join(base, "bin");

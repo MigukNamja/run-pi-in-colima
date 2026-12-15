@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { IMAGE_INSTALL, INSTALL, PINS, ROOT, isolatedPath, makeFixture, runInstallScript, stub } from "./cezarinstall-fixture.mjs";
+import { IMAGE_INSTALL, INSTALL, PINS, ROOT, isolatedPath, makeCezarinstallFixture, runInstallScript, stub } from "./cezarinstall-fixture.mjs";
 
 function withNpm(fx) {
   const log = join(fx.base, "npm.log");
@@ -12,7 +12,7 @@ function withNpm(fx) {
 }
 
 test("install copies the workflow into .ai/cezar/workflows and runs npm ci in the target", () => {
-  const fx = makeFixture();
+  const fx = makeCezarinstallFixture();
   const log = withNpm(fx);
   rmSync(join(fx.target, "node_modules/.package-lock.json"));
   const r = runInstallScript(fx, []);
@@ -23,7 +23,7 @@ test("install copies the workflow into .ai/cezar/workflows and runs npm ci in th
 });
 
 test("a second install changes nothing: no npm ci, workflow untouched", () => {
-  const fx = makeFixture();
+  const fx = makeCezarinstallFixture();
   const log = withNpm(fx);
   rmSync(join(fx.target, "node_modules/.package-lock.json"));
   runInstallScript(fx, []);
@@ -37,7 +37,7 @@ test("a second install changes nothing: no npm ci, workflow untouched", () => {
 });
 
 test("a changed lockfile re-runs npm ci", () => {
-  const fx = makeFixture();
+  const fx = makeCezarinstallFixture();
   const log = withNpm(fx);
   rmSync(join(fx.target, "node_modules/.package-lock.json"));
   runInstallScript(fx, []);
@@ -47,7 +47,7 @@ test("a changed lockfile re-runs npm ci", () => {
 });
 
 test("a failed library install names its command and output tail, and the launch is not ready", () => {
-  const fx = makeFixture();
+  const fx = makeCezarinstallFixture();
   stub(fx.bin, "npm", 'echo "npm error simulated registry failure" >&2; exit 3');
   rmSync(join(fx.target, "node_modules/.package-lock.json"));
   const r = runInstallScript(fx, []);
@@ -61,7 +61,7 @@ test("a failed library install names its command and output tail, and the launch
 });
 
 test("--check never writes: no workflow copy, no npm", () => {
-  const fx = makeFixture();
+  const fx = makeCezarinstallFixture();
   const log = withNpm(fx);
   const r = runInstallScript(fx, ["--check"]);
   assert.equal(r.status, 1);
@@ -70,7 +70,7 @@ test("--check never writes: no workflow copy, no npm", () => {
 });
 
 test("install never fetches tools: a missing gitleaks stays a gap and curl is not called", () => {
-  const fx = makeFixture();
+  const fx = makeCezarinstallFixture();
   withNpm(fx);
   rmSync(join(fx.bin, "gitleaks"));
   const log = join(fx.base, "curl.log");
@@ -90,7 +90,7 @@ function imageRun(fx, env = {}) {
 }
 
 test("image-install fetches gitleaks sha256-checked and a bad digest installs nothing", () => {
-  const fx = makeFixture();
+  const fx = makeCezarinstallFixture();
   rmSync(join(fx.bin, "gitleaks"));
   rmSync(join(fx.bin, "repowise"));
   stub(fx.bin, "curl", 'while [ "$#" -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done; echo not-a-tarball > "$out"');
@@ -102,14 +102,14 @@ test("image-install fetches gitleaks sha256-checked and a bad digest installs no
 });
 
 test("image-install refuses to run without its pins", () => {
-  const fx = makeFixture();
+  const fx = makeCezarinstallFixture();
   const r = imageRun(fx, { RW_VERSION: "" });
   assert.equal(r.status, 2);
   assert.match(r.stderr, /RW_VERSION is not set/);
 });
 
 test("image-install passes when the tools already carry the pins", () => {
-  const fx = makeFixture();
+  const fx = makeCezarinstallFixture();
   const r = imageRun(fx);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /image tools ok/);

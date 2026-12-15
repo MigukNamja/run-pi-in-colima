@@ -13,7 +13,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { git, pinnedDiffArgs, unquoteCStyle } from "./git.mjs";
+import { nocommentsGit, pinnedDiffArgs, unquoteCStyle } from "./git.mjs";
 
 const BATCH_HEADER_PREFIX_RE = /^[\s\S]* /;
 const FILE_HEADER_START_RE = /^diff --git /;
@@ -21,7 +21,7 @@ const GNU_PATCH_NAME_TAB_RE = /\t$/;
 
 export function addedRangesFromDiff(diffArgs) {
   assert(Array.isArray(diffArgs) && diffArgs.length > 0, `the added ranges were read from the git argv ${JSON.stringify(diffArgs)}; a diff call carries at least a subcommand`);
-  const r = git(pinnedDiffArgs(diffArgs));
+  const r = nocommentsGit(pinnedDiffArgs(diffArgs));
   if (r.status !== 0) throw new Error(`git diff failed: ${r.stderr.trim()}`);
   assert(Buffer.isBuffer(r.stdout), `git ${diffArgs[0]} rode back ${typeof r.stdout}; a spawn's stdout arrives as bytes`);
   return collectAddedRanges(r.stdout.toString("utf8"));
@@ -111,7 +111,7 @@ function batchRead(refPrefix, unique) {
   assert(Array.isArray(unique), `batchRead was asked for the bytes of ${JSON.stringify(unique)}, which is no list of paths to ask cat-file for`);
   if (unique.length === 0) return new Map();
   const refs = unique.map((p) => `${refPrefix}${p}`);
-  const r = git(["cat-file", "--batch"], { input: Buffer.from(`${refs.join("\n")}\n`, "utf8") });
+  const r = nocommentsGit(["cat-file", "--batch"], { input: Buffer.from(`${refs.join("\n")}\n`, "utf8") });
   if (r.status !== 0) throw new Error(`git cat-file --batch failed: ${r.stderr.trim()}`);
   const contents = parseBatchContents(unique, r.stdout);
   assert(unique.every((p) => contents.has(p)), `cat-file answered ${unique.filter((p) => !contents.has(p))} of the ${unique.length} refs batchRead asked it for, so a caller would read one path's bytes as another's`);

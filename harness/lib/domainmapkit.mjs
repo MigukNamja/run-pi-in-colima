@@ -24,7 +24,7 @@ export const doc = () => {
   return text;
 };
 
-export function git(args, cwd = ROOT) {
+export function domainMapGit(args, cwd = ROOT) {
   assert(Array.isArray(args), `git ran ${JSON.stringify(args)} in ${JSON.stringify(cwd)}, and each element becomes one argument of that command — anything else is passed to the process as its own text and the fixture tree is left in the state the call meant to avoid`);
   const r = spawnSync("git", args, { cwd, encoding: "utf8" });
   assert.equal(r.status, 0, `git ${args.join(" ")}: ${r.stderr}`);
@@ -33,7 +33,7 @@ export function git(args, cwd = ROOT) {
 }
 
 export const tracked = () => {
-  const files = git(["ls-files"]).split("\n").filter(Boolean);
+  const files = domainMapGit(["ls-files"]).split("\n").filter(Boolean);
   assert(files.length > 0, `tracked() listed ${JSON.stringify(files.length)} file(s) from git ls-files, and the fixture assertions ask whether a path is among them — an empty list answers no for every path, including the ones the assertions expect to find`);
   assert(files.every((f) => f.startsWith("/") === false), `tracked() listed ${JSON.stringify(files.length)} path(s) from git ls-files, and callers join each one onto the tree root — an absolute entry escapes that root and the fixture reads a file outside the tree under test`);
   return files;

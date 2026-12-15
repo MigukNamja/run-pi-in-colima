@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CLEAN_DEVDEPS, INSTALLER, makeFixture, runClean } from "../../../harness/lib/cleankit.mjs";
+import { CLEAN_DEVDEPS, INSTALLER, makeCleanFixture, runClean } from "../../../harness/lib/cleankit.mjs";
 
 test("sandbox --clean removes the installer-added npm scripts, root .dockerignore, scaffold, launchers and shipped lib", () => {
-  const dir = makeFixture();
+  const dir = makeCleanFixture();
   try {
     const r = runClean(dir);
     assert.equal(r.status, 0, `--clean failed: ${r.stderr}`);
@@ -25,7 +25,7 @@ test("sandbox --clean removes the installer-added npm scripts, root .dockerignor
 });
 
 test("sandbox --clean keeps user-authored scripts and .dockerignore lines", () => {
-  const dir = makeFixture({ userScript: true, userDockerignore: true });
+  const dir = makeCleanFixture({ userScript: true, userDockerignore: true });
   try {
     const r = runClean(dir);
     assert.equal(r.status, 0, `--clean failed: ${r.stderr}`);
@@ -43,7 +43,7 @@ test("sandbox --clean keeps user-authored scripts and .dockerignore lines", () =
 });
 
 test("a second --clean run is a clean no-op (idempotent uninstall)", () => {
-  const dir = makeFixture();
+  const dir = makeCleanFixture();
   try {
     assert.equal(runClean(dir).status, 0, "first clean failed");
     const r = runClean(dir);

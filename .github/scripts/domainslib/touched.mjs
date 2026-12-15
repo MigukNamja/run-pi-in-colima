@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { fail, git } from "./manifest.mjs";
+import { fail, manifestGit } from "./manifest.mjs";
 
 function requireRead(label, result) {
   assert(typeof label === "string" && label.length > 0, `the refusal names the read that failed, and one without a label tells the operator it cannot read the  changes`);
@@ -29,12 +29,12 @@ function untrackedRows(out, label) {
 export function touchedPaths(root, base) {
   assert(root?.length > 0, `git is run in ${JSON.stringify(root)}, the tree the operator asked to scope, and an empty root diffs the directory the runner stands in`);
   assert(typeof base === "string" && base.length > 0, `the diff is taken against ${JSON.stringify(base)}...HEAD, and a base that is not a ref makes git fail or answer for an empty range, which scopes the run to nothing`);
-  const range = git(root, ["diff", "--name-status", "--no-renames", `${base}...HEAD`]);
+  const range = manifestGit(root, ["diff", "--name-status", "--no-renames", `${base}...HEAD`]);
   if (range.status !== 0) {
     fail(`cannot read the diff against ${base} (${range.stderr.trim() || `git diff exited ${range.status}`}) — fetch the base ref, or run with --all`);
   }
-  const worktree = git(root, ["diff", "--name-status", "--no-renames", "HEAD"]);
-  const untracked = git(root, ["ls-files", "--others", "--exclude-standard"]);
+  const worktree = manifestGit(root, ["diff", "--name-status", "--no-renames", "HEAD"]);
+  const untracked = manifestGit(root, ["ls-files", "--others", "--exclude-standard"]);
   requireRead("worktree", worktree);
   requireRead("untracked", untracked);
   const changed = [...statusRows(range.stdout, "range"), ...statusRows(worktree.stdout, "worktree")];
