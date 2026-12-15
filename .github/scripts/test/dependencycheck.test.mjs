@@ -1,13 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { compareVersions, allows } from "../../../.github/scripts/semver.mjs";
 import { readLatest, judge, withNpmCache } from "../../../.github/scripts/dependency-check.mjs";
-import { SCRIPT, baseWorld, calls, cleanUp, run, sandbox, stubEnv, ticket, writes } from "./dependencycheckharness.mjs";
+import { baseWorld, calls, cleanUp, run, runUsage, sandbox, stubEnv, ticket, writes } from "./dependencycheckharness.mjs";
 
 const NOW_MS = Date.UTC(2026, 0, 15, 12, 0, 0);
 
@@ -288,9 +287,11 @@ test("#1445: a fork branch row is judged by the tip it reads, and a malformed ma
     assert.equal(judge(row, read, NOW_MS, 0).state, "unreadable");
     assert.match(judge({ name: "x", kind: "npm-latest", pin: "not-a-version" }, { ok: true, version: "1.0.0" }, NOW_MS, 0).why, /the pin is not a version/);
 
-    for (const args of [["--nope"], ["--soak-hours", "-1"], ["--soak-hours", "soon"], ["--repo"]]) {
-      const usage = spawnSync(process.execPath, [SCRIPT, ...args], { cwd: dir, encoding: "utf8" });
+    const refusals = [[["--nope"], /unknown argument --nope/], [["--soak-hours", "-1"], /bad value for --soak-hours/], [["--soak-hours", "soon"], /bad value for --soak-hours/], [["--now", "abc"], /bad value for --now/], [["--repo"], /--repo needs a value/], [["--repo", "--dry-run"], /--repo needs a value/]];
+    for (const [args, why] of refusals) {
+      const usage = runUsage(dir, args);
       assert.equal(usage.status, 2, `${args.join(" ")} is a usage error, not a crash`);
+      assert.match(usage.stderr, why, "a refusal names the argument it refused — exit 2 alone passed #2106's --repo case on a live gh call");
     }
   } finally {
     cleanUp(dir);
