@@ -18,6 +18,19 @@ step_padding() {
   node .github/scripts/paddinggate.mjs --base "$BASE" --head "$HEAD_REF"
 }
 
+step_twins() {
+  command -v node >/dev/null 2>&1 || return 3
+  local out="$LOG.twins" rc
+  local suites="guards/servicefolder-twins.test.mjs guards/shippedmanifest/shippedmanifest.test.mjs guards/shippedmanifest/shippedmanifest-manifest.test.mjs guards/shippedmanifest/shippedmanifest-ship.test.mjs guards/shipmanifest.test.mjs guards/depsmanifest.test.mjs guards/templategolden.test.mjs guards/templategolden-images.test.mjs guards/templategolden-piwork.test.mjs"
+  node --test $suites > "$out" 2>&1
+  rc=$?
+  grep -aE '^(not ok|# (tests|pass|fail)) ' "$out" | sed 's/^/   /'
+  if [ "$rc" -ne 0 ]; then
+    sed -n '/^not ok/,$p' "$out" | tail -n 40 | sed 's/^/   /'
+  fi
+  return "$rc"
+}
+
 VERIFY_HEALTH_BATCH=300
 
 step_health() {

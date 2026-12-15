@@ -13,27 +13,28 @@ import { candidatePhase, computeInvocationFloor } from "./afkq-phases-candidate.
 import { runAction } from "./afkq-runaction.mjs";
 import { recordTitle, sessionStartGate } from "./afkq-labels.mjs";
 import { clearOutboxFor } from "./afkq-session.mjs";
-import { humanOnlySetting, maxMinutesSetting, maxTicketsSetting } from "./afkq-settings.mjs";
+import { afkKnobs } from "./afkq-settings.mjs";
 import { beginTicket, failOpen, settleSessionBanner } from "./afkq-banner.mjs";
 import { clearSetupStatus } from "./afkq-setup.mjs";
 import { crashRefusal } from "./afkq-summary.mjs";
 
 const MAX_LOOP_PASSES = 1000;
 
-export function queueBudgets({ maxTickets, maxMinutes, errOut }) {
+export function queueBudgets({ maxTickets, maxMinutes, errOut, knobs = afkKnobs() }) {
   assert(errOut && typeof errOut.write === "function", `queueBudgets' errOut is ${typeof errOut}; pass the run's stderr writer`);
-  const tickets = maxTickets !== undefined ? { value: maxTickets, warning: null } : maxTicketsSetting(process.env.AFK_MAX_TICKETS);
-  const minutes = maxMinutes !== undefined ? { value: maxMinutes, warning: null } : maxMinutesSetting(process.env.AFK_MAX_MINUTES);
+  assert(knobs !== null && typeof knobs === "object", `queueBudgets' knobs is ${typeof knobs}; the run hands it the record afkKnobs built from the environment, and a budget read off anything else is a budget nobody decided`);
+  const tickets = maxTickets !== undefined ? { value: maxTickets, warning: null } : knobs.maxTickets;
+  const minutes = maxMinutes !== undefined ? { value: maxMinutes, warning: null } : knobs.maxMinutes;
   for (const warning of [tickets.warning, minutes.warning]) if (warning) errOut.write(`${warning}\n`);
   const budgets = { tickets, minutes };
   assert(budgets.tickets && budgets.minutes, "queueBudgets resolved a budget without a tickets or minutes entry");
   return budgets;
 }
 
-export function humanOnlyMode({ humanOnly, errOut, env = process.env }) {
+export function humanOnlyMode({ humanOnly, errOut, knobs = afkKnobs() }) {
   assert(errOut && typeof errOut.write === "function", `humanOnlyMode' errOut is ${typeof errOut}; pass the run's stderr writer`);
-  assert(env && typeof env === "object", `humanOnlyMode' env is ${typeof env}; pass the mode's env or let it default to process.env`);
-  const setting = humanOnly !== undefined ? { on: humanOnly === true, warning: null } : humanOnlySetting(env.AFK_HUMAN_ONLY);
+  assert(knobs !== null && typeof knobs === "object", `humanOnlyMode' knobs is ${typeof knobs}; the run hands it the record afkKnobs built, and a mode read off anything else is a mode nobody decided`);
+  const setting = humanOnly !== undefined ? { on: humanOnly === true, warning: null } : knobs.humanOnly;
   assert(typeof setting.on === "boolean", `humanOnlyMode resolved on=${JSON.stringify(setting.on)}; the setting must be a boolean`);
   if (setting.warning) errOut.write(`${setting.warning}\n`);
   return setting.on;
@@ -99,18 +100,19 @@ export function landingRecorder({ root, ghFn, state, out, errOut, night, deepMin
   };
 }
 
-export function boundarySyncArgs({ root, onLanded, errOut, state, suiteGate, shapeGate, deepGate, gateStaging = false }) {
+export function boundarySyncArgs({ root, onLanded, errOut, state, gates }) {
   assert(typeof root === "string" && root !== "", `boundarySyncArgs' repoRoot is ${JSON.stringify(root)}; pass the repo root`);
   assert(typeof onLanded === "function", `boundarySyncArgs' onLanded is ${typeof onLanded}; pass the landing recorder`);
+  assert(gates && typeof gates === "object" && !Array.isArray(gates), `boundarySyncArgs' gates is ${JSON.stringify(gates)}; the boundary reads the night's gate set off the one record runQueue built, and a missing record would forward every gate as absent`);
   return {
     repoRoot: root,
-    ...(gateStaging ? { gateStaging: true } : {}),
+    ...(gates.gateStaging ? { gateStaging: true } : {}),
     onLanded,
     out: errOut,
     landedTickets: state.runLanded,
-    ...(suiteGate ? { suiteGate } : {}),
-    ...(shapeGate ? { shapeGate } : {}),
-    ...(deepGate ? { deepGate } : {}),
+    ...(gates.suiteGate ? { suiteGate: gates.suiteGate } : {}),
+    ...(gates.shapeGate ? { shapeGate: gates.shapeGate } : {}),
+    ...(gates.deepGate ? { deepGate: gates.deepGate } : {}),
   };
 }
 
@@ -121,20 +123,20 @@ export function deepMinTicketsOf(deepGate, deepDefaults) {
   return value;
 }
 
-export async function runLaunchPhases({ root, sandbox, hooks, probeGate, probeSandbox, suiteGate, shapeGate, deepGate, deepDefaults, baselineGate, turn, state, summary, night, now, errOut, out, outboxDir, minutesValue, stop }) {
+export async function runLaunchPhases({ root, sandbox, hooks, gates, turn, state, summary, night, now, errOut, out, outboxDir, minutesValue, stop }) {
   assert(typeof root === "string" && root !== "", `runLaunchPhases' root is ${JSON.stringify(root)}; pass the repo root`);
   assert(typeof stop === "function", `runLaunchPhases' stop is ${typeof stop}; pass the run's exit funnel`);
-  const baselineOutcome = await baselinePhase({ root, baselineGate, ghFn: turn.ghFn, turn, state, summary, night, now, errOut, out, stop });
+  const baselineOutcome = await baselinePhase({ root, gates, ghFn: turn.ghFn, turn, state, summary, night, now, errOut, out, stop });
   if (baselineOutcome.stopped) return { stopped: true, exit: baselineOutcome.exit };
   const baseline = baselineOutcome.baseline;
-  const probeOutcome = await probePhase({ root, sandbox, hooks, probeGate, probeSandbox, baseline, night, now, errOut, out, outboxDir, state, summary, gh: turn.ghFn, turn, stop });
+  const probeOutcome = await probePhase({ root, sandbox, hooks, gates, baseline, night, now, errOut, out, outboxDir, state, summary, gh: turn.ghFn, turn, stop });
   if (probeOutcome.stopped) return { stopped: true, exit: probeOutcome.exit };
   const probe = probeOutcome.probe;
-  const floor = computeInvocationFloor({ root, baseline, candidate: null, suiteGate, shapeGate, deepGate, deepDefaults, landed: state.runLanded, staged: state.staged });
+  const floor = computeInvocationFloor({ root, baseline, candidate: null, gates, landed: state.runLanded, staged: state.staged });
   night.floor = floor;
   const computeFloor = (candidate) => {
     assert(candidate === null || candidate === undefined || typeof candidate === "object", `computeFloor's candidate is ${typeof candidate}; the landing candidate or null`);
-    const result = computeInvocationFloor({ root, baseline, candidate, suiteGate, shapeGate, deepGate, deepDefaults, landed: state.runLanded, staged: state.staged });
+    const result = computeInvocationFloor({ root, baseline, candidate, gates, landed: state.runLanded, staged: state.staged });
     assert(Number.isFinite(result.secs), `computeFloor resolved ${result?.secs}; the invocation floor carries finite secs`);
     return result;
   };
@@ -142,9 +144,7 @@ export async function runLaunchPhases({ root, sandbox, hooks, probeGate, probeSa
     root,
     sandbox,
     hooks,
-    probeGate,
-    probeSandbox,
-    suiteGate,
+    gates,
     baseline,
     probe,
     turn,
@@ -214,7 +214,7 @@ export async function ticketLoop({ state, summary, turn, tickets, minutes, floor
     return action;
   };
   for (let pass = 1; pass <= maxPasses; pass++) {
-    const action = await nextAction({ state, maxTickets: tickets.value, maxMinutes: minutes.value, floor, now, gh: ghFn, root, errOut, summary, beforePick });
+    const action = await nextAction({ state, maxTickets: tickets.value, maxMinutes: minutes.value, floor, now, gh: ghFn, root, errOut, summary, beforePick, humanOnly: night.humanOnly });
     if (action.mode === "stop") {
       night.p2Stop = stopPiece(action.stopKind, floor);
       return stop(action.stopReason, action.exitCode, action.stopKind ?? null);

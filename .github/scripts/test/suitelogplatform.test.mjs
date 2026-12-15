@@ -101,6 +101,41 @@ for (const { file, title, reason, line } of PAIRS) {
   });
 }
 
+const PROVISIONED_TITLE = "tracks the live provisioned copy";
+const PROVISIONED_LINE = `ok 2033 - Dockerfile ${PROVISIONED_TITLE} with the pins recovered from it (freshness) # SKIP the provisioned copy is not tracked: bin/init-repo.sh writes it, so a clean tree has nothing to compare against and the freshness of the live Dockerfile went unchecked`;
+
+for (const platform of ["Linux", "Darwin"]) {
+  test(`the untracked provisioned copy's skip is tolerated on ${platform} too, not only off linux`, () => {
+    const r = verdictOn(platform, [PROVISIONED_LINE]);
+    assert.equal(r.status, 0, `the provisioned Dockerfile is untracked, so a clean tree cannot run the freshness check on any platform; got ${r.status} on ${platform}: ${r.stderr}`);
+    assert.match(r.stdout, /only by-design skips ran \(1x\)/, `the verdict must say what it tolerated and how many; got ${r.stdout}`);
+  });
+
+  test(`the provisioned copy's title without its reason is refused on ${platform}`, () => {
+    const bare = PROVISIONED_LINE.replace(/ # SKIP .*$/, " # SKIP");
+    const r = verdictOn(platform, [bare]);
+    assert.notEqual(r.status, 0, `a reasonless skip of the freshness check carries no claim about the tree, so it must not ride the allowance on ${platform}`);
+    assert.ok(r.stderr.includes(PROVISIONED_TITLE), `the refusal must name the line it refused: ${r.stderr}`);
+  });
+}
+
+test("the reason without the freshness title is refused on every platform", () => {
+  const orphan = "ok 99 - some unrelated guard # SKIP the provisioned copy is not tracked";
+  for (const platform of ["Linux", "Darwin"]) {
+    const r = verdictOn(platform, [orphan]);
+    assert.notEqual(r.status, 0, `a borrowed reason must not license an unrelated test's skip on ${platform}`);
+    assert.ok(r.stderr.includes("some unrelated guard"), `the refusal must name the line it refused: ${r.stderr}`);
+  }
+});
+
+test("guards/templategolden-images.test.mjs still carries the freshness title, the reason and no silent return", () => {
+  const src = readFileSync(join(ROOT, "guards", "templategolden-images.test.mjs"), "utf8");
+  assert.ok(src.includes(PROVISIONED_TITLE), `the file no longer carries "${PROVISIONED_TITLE}", so the allowance matches nothing and the two freshness tests would refuse for a reason nobody named`);
+  assert.ok(src.includes("the provisioned copy is not tracked"), "the skip reason the allowance matches is gone from the source");
+  assert.equal(src.match(/freshnessSkip\("Dockerfile(?:\.afk)?"\)/g)?.length, 2, "both freshness tests must be registered with the skip option, or one of them reports a check it did not run");
+  assert.ok(!/if \(!existsSync\(live\)\) return;/.test(src), "the silent return is back: a freshness check that did not run would read as a pass again");
+});
+
 test("an unexpected skip is still refused off linux", () => {
   const foreign = "ok 373 - some other guard # SKIP docker unavailable";
   const r = verdictOn("Darwin", [PAIRS[0].line, foreign]);

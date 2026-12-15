@@ -30,8 +30,8 @@ const MARKER = "dependabot-alerts:";
 const PER_PAGE = 100;
 const DEFAULTS = { dryRun: false, repo: null, gh: "gh" };
 
-export function parseArgs(argv) {
-  assert(Array.isArray(argv), `parseArgs walks argv by index, and main hands it process.argv.slice(2), which is always an array`);
+export function parseAlertsArgs(argv) {
+  assert(Array.isArray(argv), `parseAlertsArgs walks argv by index, and main hands it process.argv.slice(2), which is always an array`);
   const opts = { ...DEFAULTS };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -215,7 +215,7 @@ export function run({ root, opts }) {
 }
 
 function main() {
-  const opts = parseArgs(process.argv.slice(2));
+  const opts = parseAlertsArgs(process.argv.slice(2));
   if (opts === null) process.exit(2);
   const toplevel = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
   assert(typeof toplevel.stdout === "string", `main reads the tree root out of git's ${JSON.stringify(toplevel.stdout)}, and a git that cannot be spawned leaves nothing to trim`);

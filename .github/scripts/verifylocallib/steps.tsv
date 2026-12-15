@@ -3,6 +3,7 @@ comments	push	step_comments	the step's tool is missing
 secrets	push	step_secrets	install gitleaks: a checksummed release from https://github.com/gitleaks/gitleaks/releases (or brew install gitleaks)
 assertions	push	step_assertions	install node (the assertion floor's runtime)
 padding	push	step_padding	install node (the padding floor's runtime)
+twins	push	step_twins	install node (the shipped-bytes guards' runtime)
 docscope	push	step_docscope	install node (the inventory gate's runtime)
 zanityledger	push	step_zanityledger	the step's tool is missing
 agentsbudget	push	step_agentsbudget	install node (the AGENTS.md budget gate's runtime)

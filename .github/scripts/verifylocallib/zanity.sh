@@ -62,13 +62,11 @@ zanity_check() {
 }
 
 zanity_run() {
-  local z="$1" snap="${2:-}" dir rc=0
-  dir="${snap:-.}"
+  local z="$1" dir="${2:-.}" rc=0
   zanity_check "$z" "$dir" zanity-prod . --production --fail-on error || rc=$?
   if [ "$rc" -eq 0 ]; then
     zanity_check "$z" "$dir" zanity . --baseline .zanity-baseline.json --new-only --fail-on warning || rc=$?
   fi
-  [ -z "$snap" ] || rm -rf "$snap"
   return $rc
 }
 
@@ -88,6 +86,16 @@ zanity_worktree() {
   zanity_ratchet --base "$BASE" --head "$HEAD_REF"
 }
 
+zanity_semantic() {
+  local z="$1" snap="$2"
+  command -v node >/dev/null 2>&1 || {
+    printf '   zanity-sem: SKIP — node is missing, so the semantic pass could not run\n'
+    return 0
+  }
+  node .github/scripts/zanitysem.mjs --snapshot "$snap" --zanity "$z"
+  return 0
+}
+
 zanity_staged() {
   local z="$1" snap rc=0
   snap="$(zanity_index_snapshot)" || {
@@ -95,10 +103,12 @@ zanity_staged() {
     return 1
   }
   zanity_run "$z" "$snap" || rc=$?
-  if [ "$rc" -ne 0 ]; then
-    return 1
+  if [ "$rc" -eq 0 ]; then
+    zanity_ratchet --base HEAD --head HEAD --staged || rc=$?
   fi
-  zanity_ratchet --base HEAD --head HEAD --staged
+  zanity_semantic "$z" "$snap"
+  rm -rf "$snap"
+  return $rc
 }
 
 step_zanity() {

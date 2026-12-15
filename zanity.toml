@@ -75,6 +75,30 @@ concurrency = 1
 # reports only what it is at least 90% sure of, and a lower value reports more.
 threshold = 0.8
 
+# `zanity check --semantic` embeds every name, docstring and body with an OpenAI-compatible
+# /v1/embeddings server and reports what the embeddings cannot settle: near-synonym and
+# intent-mismatch at warning, context-outlier and semantic-coupling at information.
+#
+# The server is EmbeddingGemma 2 on the host, and this tree reaches it at loopback: the
+# launcher's embed route (CEZ_EMBED_FORWARD, vitoproxy:8445) pipes 127.0.0.1:8080 through
+# the proxy's /v1/embeddings-only route, so the url below is the same server on either side.
+# Naming it here rather than leaving zanity's built-in default is what makes the two callers
+# that read zanity.toml alone work: the zanityledger gate has no default url at all, so a
+# layer it finds unset is a SKIP that never probes, and the commit-time semantic pass skips
+# the same way.
+#
+# `enabled` stays commented, for the reason the [infer] section above carries: it would make
+# EVERY zanity check embed, including the deterministic `zanity` gate step, which gates.md
+# promises runs with no model. The commit-time pass asks for the layer by flag instead, over
+# the files that commit stages.
+[semantic]
+# enabled = true              # DO NOT UNCOMMENT: the deterministic gate step must run with no model
+url = "http://127.0.0.1:8080"  # the embed route's loopback end; no url means no caller probes anything
+model = "google/embeddinggemma-2"  # the served model; changing it changes every vector length, so the
+                                   # store must go with it
+# Concurrency is left to zanity's default: the server batches, and this tree's commits stage a
+# handful of files, which is well inside one request.
+
 # Rules that don't report in some files, one table per pattern (.gitignore syntax, relative
 # to this file). For example, end-to-end tests are meant to start processes and read files:
 # [paths."tests/e2e/"]

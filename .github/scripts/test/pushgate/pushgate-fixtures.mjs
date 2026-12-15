@@ -139,7 +139,7 @@ export function buildTree(dir, opts) {
   chmodSync(join(dir, ".githooks", "pre-push"), 0o755);
   mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
   cpTree(VERIFY, join(dir, ".github", "scripts", "verify-local.sh"));
-  copyGateFixtures(ROOT, dir); writeFileSync(join(dir, ".github", "scripts", "doc-scope.json"), JSON.stringify({ paths: ["AGENTS.md"], adrCitations: 1000000 })); writeFileSync(join(dir, "AGENTS.md"), "fixture\n"); appendFileSync(join(dir, ".github", "scripts", "verifylocallib", "steps.sh"), "\nstep_depgraph() { printf '   depgraph stubbed\\n'; }\n");
+  copyGateFixtures(ROOT, dir); writeFileSync(join(dir, ".github", "scripts", "doc-scope.json"), JSON.stringify({ paths: ["AGENTS.md"], adrCitations: 1000000 })); writeFileSync(join(dir, "AGENTS.md"), "fixture\n"); appendFileSync(join(dir, ".github", "scripts", "verifylocallib", "steps.sh"), "\nstep_depgraph() { printf '   depgraph stubbed\\n'; }\nstep_twins() { printf '   twins stubbed\\n'; }\n");
   appendFileSync(join(dir, ".github", "scripts", "verifylocallib", "zanity.sh"), "\nstep_zanity() { printf '   zanity stubbed\\n'; }\n");
   writeFileSync(join(dir, "zanity.toml"), '[infer]\nurl = "http://127.0.0.1:1"\n[semantic]\nurl = "http://127.0.0.1:1"\n');
   writeFileSync(join(dir, ".github", "scripts", "suite-stub.sh"), STUB_SUITE);

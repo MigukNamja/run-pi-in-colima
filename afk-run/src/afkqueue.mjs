@@ -7,17 +7,17 @@ import { fileOrUpdateMergeBlockedBug } from "./afkmergebug.mjs";
 import { unlandedParked } from "./afkparked-lib.mjs";
 import { landParkedReporting, reconcileParkedStartup } from "./afkparkflow.mjs";
 import { stopFilePresent } from "./afkq/afkq-actions.mjs";
-import { STOP_FILE } from "./afkq/afkq-constants.mjs";
+import { queueGates, rejectLegacyGateParams, STOP_FILE } from "./afkq/afkq-constants.mjs";
 import { exitFunnel } from "./afkq/afkq-exit.mjs";
 import { makeGh } from "./afkq/afkq-gh.mjs";
 import { installExitFlush } from "./afkq/afkq-banner.mjs";
 import { boundarySyncArgs, deepMinTicketsOf, guardedTicketLoop, humanOnlyMode, landingRecorder, nightState, queueBudgets, runLaunchPhases } from "./afkq/afkq-loop.mjs";
-import { humanOnlyLine } from "./afkq/afkq-settings.mjs";
+import { humanOnlyLine, afkKnobs, retryBudgets } from "./afkq/afkq-settings.mjs";
 import { SESSION_RULES, templateBody } from "./afkq/afkq-prompt.mjs";
 import { SETUP_TIMEOUT_MS, landedIssueNumbers } from "./afkq/afkq-setup.mjs";
 import { startupReconcile } from "./afkq/afkq-startup.mjs";
 import { runAction } from "./afkq/afkq-runaction.mjs";
-import { loopState, parseNonNegative } from "./afkq/afkq-summary.mjs";
+import { loopState } from "./afkq/afkq-summary.mjs";
 export { CANDIDATE_BUDGET_CAP } from "./afkq/afkq-landingcandidate.mjs";
 export { P3_WORST_CASE_RUNS, P4_WORST_CASE_RUNS, boundaryFloorSecs } from "./afkq/afkq-settings.mjs";
 export { landedIssueNumbers, stagingStranded } from "./afkq/afkq-setup.mjs";
@@ -31,10 +31,6 @@ export { defaultProbeGate } from "./afkq/afkq-declaredred.mjs";
 export { parseWaivers, probeHostWaiverRefusals } from "./afkq/afkq-waivers.mjs";
 export { probeDifferential, probeVerdict } from "./afkq/afkq-probeverdict.mjs";
 export { selectLandingCandidate, candidateDifferential } from "./afkq/afkq-candidateselect.mjs";
-
-const DEFAULT_SESSION_RETRIES = 2;
-
-const DEFAULT_RETRY_BACKOFF_MS = 2000;
 
 const sandboxSetupHooks = {
   sandbox: {
@@ -55,56 +51,54 @@ const FALLBACK_BODY = [
   SESSION_RULES,
 ].join("\n");
 
-export async function runQueue({
-  repoRoot = resolve(import.meta.dirname, ".."),
-  run,
-  agent,
-  sandbox,
-  maxIterations = 10,
-  ghToken = "",
-  env = {},
-  hooks = sandboxSetupHooks,
-  gh = null,
-  ghBin = "gh",
-  maxTickets = undefined,
-  maxMinutes = undefined,
-  humanOnly = undefined,
-  now = () => Date.now(),
-  sessionRetries = parseNonNegative(process.env.AFK_SESSION_RETRIES, DEFAULT_SESSION_RETRIES),
-  retryBackoffMs = parseNonNegative(process.env.AFK_RETRY_BACKOFF_MS, DEFAULT_RETRY_BACKOFF_MS),
-  sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
-  outboxDir = join(resolve(repoRoot), ".sandcastle", "outbox"),
-  promptFileFallback = FALLBACK_BODY,
-  suiteGate = null,
-  shapeGate = null,
-  deepGate = null,
-  gateStaging = gateStagingFromEnv(process.env),
-  baselineGate = null,
-  probeGate = null,
-  probeSandbox = null,
-  out = process.stdout,
-  errOut = process.stderr,
-} = {}) {
+export async function runQueue(options = {}) {
+  rejectLegacyGateParams(options);
+  const {
+    repoRoot = resolve(import.meta.dirname, ".."),
+    run,
+    agent,
+    sandbox,
+    maxIterations = 10,
+    ghToken = "",
+    env = {},
+    hooks = sandboxSetupHooks,
+    gh = null,
+    ghBin = "gh",
+    maxTickets = undefined,
+    maxMinutes = undefined,
+    humanOnly = undefined,
+    now = () => Date.now(),
+    sessionRetries = undefined,
+    retryBackoffMs = undefined,
+    sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+    outboxDir = join(resolve(repoRoot), ".sandcastle", "outbox"),
+    promptFileFallback = FALLBACK_BODY,
+    gates: gateInput = null,
+    out = process.stdout,
+    errOut = process.stderr,
+  } = options;
   assert(typeof errOut?.write === "function", `runQueue reports the stop file and every boundary to ${typeof errOut?.write}, and the launcher prints nothing but what this sink is handed`);
   const root = resolve(repoRoot);
   assert(Number.isInteger(maxIterations) && maxIterations >= 1, `runQueue' maxIterations is ${JSON.stringify(maxIterations)}; it bounds the night's passes and must be a whole number at least 1`);
   assert(maxTickets === undefined || (Number.isInteger(maxTickets) && maxTickets >= 0), `runQueue' maxTickets is ${JSON.stringify(maxTickets)}; it budgets the night's tickets and must be a whole number at least 0, or stay unset`);
   const stopFileRefusal = refuseStopFile(root, errOut);
   if (stopFileRefusal) return stopFileRefusal;
+  const knobs = afkKnobs();
+  const { sessionRetries: retries, retryBackoffMs: backoffMs } = retryBudgets({ sessionRetries, retryBackoffMs, knobs });
   const ghFn = gh ?? makeGh({ ghToken, repoRoot: root, ghBin });
   const summary = { landed: 0, skipped: 0, absorbed: 0, failed: 0 };
-  const { tickets, minutes } = queueBudgets({ maxTickets, maxMinutes, errOut });
-  const lockOn = humanOnlyMode({ humanOnly, errOut });
+  const { tickets, minutes } = queueBudgets({ maxTickets, maxMinutes, errOut, knobs });
+  const lockOn = humanOnlyMode({ humanOnly, errOut, knobs });
   errOut.write(`AFK queue: ${humanOnlyLine(lockOn)}\n`);
   const state = loopState(now());
   assert(Number.isFinite(state.startedAt), `runQueue ages the night off ${JSON.stringify(state.startedAt)}, and the outbox records and the nightly report both compute elapsed time from that instant`);
   installExitFlush({ state, errOut });
   mkdirSync(outboxDir, { recursive: true });
   const night = nightState({ startedAt: state.startedAt, minutesValue: minutes.value, humanOnly: lockOn });
-  const deepDefaults = defaultDeepGate(process.env);
-  const deepMinTickets = deepMinTicketsOf(deepGate, deepDefaults);
+  const gates = queueGates({ gates: gateInput, deepDefaults: defaultDeepGate(process.env), gateStaging: gateStagingFromEnv(process.env) });
+  const deepMinTickets = deepMinTicketsOf(gates.deepGate, gates.deepDefaults);
   const onLanded = landingRecorder({ root, ghFn, state, out, errOut, night, deepMinTickets });
-  const syncArgs = boundarySyncArgs({ root, onLanded, errOut, state, suiteGate, shapeGate, deepGate, gateStaging });
+  const syncArgs = boundarySyncArgs({ root, onLanded, errOut, state, gates });
   const funnel = stopFunnel({ ghFn, root, state, summary, out, errOut, night, now, syncArgs });
   const { stop } = funnel;
 
@@ -112,10 +106,10 @@ export async function runQueue({
   if (startupStop) return stop(startupStop.stopReason, startupStop.exitCode);
 
   const promptTemplate = templateBody(root, promptFileFallback);
-  const turn = { run, agent, sandbox, maxIterations, env, hooks, out, errOut, ghFn, outboxDir, root, promptTemplate, syncArgs, sessionRetries, retryBackoffMs, sleep, night };
+  const turn = { run, agent, sandbox, maxIterations, env, hooks, out, errOut, ghFn, outboxDir, root, promptTemplate, syncArgs, sessionRetries: retries, retryBackoffMs: backoffMs, sleep, night };
   funnel.turn = turn;
 
-  return await runPhasesThenLoop({ root, sandbox, hooks, probeGate, probeSandbox, suiteGate, shapeGate, deepGate, deepDefaults, baselineGate, turn, state, summary, night, now, errOut, out, outboxDir, minutes, stop, tickets, ghFn });
+  return await runPhasesThenLoop({ root, sandbox, hooks, gates, turn, state, summary, night, now, errOut, out, outboxDir, minutes, stop, tickets, ghFn });
 }
 
 function refuseStopFile(root, errOut) {
@@ -148,10 +142,10 @@ function stopFunnel({ ghFn, root, state, summary, out, errOut, night, now, syncA
   return funnel;
 }
 
-async function runPhasesThenLoop({ root, sandbox, hooks, probeGate, probeSandbox, suiteGate, shapeGate, deepGate, deepDefaults, baselineGate, turn, state, summary, night, now, errOut, out, outboxDir, minutes, stop, tickets, ghFn }) {
+async function runPhasesThenLoop({ root, sandbox, hooks, gates, turn, state, summary, night, now, errOut, out, outboxDir, minutes, stop, tickets, ghFn }) {
   assert(errOut && typeof errOut.write === "function", `runPhasesThenLoop' errOut is ${typeof errOut}; the launch phases and the ticket loop both report refusals to it`);
   assert(Number.isInteger(minutes?.value) && minutes.value >= 0, `runPhasesThenLoop' minutes budget is ${JSON.stringify(minutes?.value)}; the night's wall clock is spent against it`);
-  const launch = await runLaunchPhases({ root, sandbox, hooks, probeGate, probeSandbox, suiteGate, shapeGate, deepGate, deepDefaults, baselineGate, turn, state, summary, night, now, errOut, out, outboxDir, minutesValue: minutes.value, stop });
+  const launch = await runLaunchPhases({ root, sandbox, hooks, gates, turn, state, summary, night, now, errOut, out, outboxDir, minutesValue: minutes.value, stop });
   assert(!launch.stopped || launch.exit, "runLaunchPhases reported a stop without the exit it stopped with; the loop would carry on past a refused night");
   if (launch.stopped) return launch.exit;
   const floor = launch.floor;
@@ -179,6 +173,6 @@ export async function landParkedBranch({ repoRoot, ticket, gh = null, out = proc
   const night = nightState({ startedAt: state.startedAt, minutesValue: 0, humanOnly: humanOnlyMode({ humanOnly: undefined, errOut }) });
   const deepMinTickets = deepMinTicketsOf(deepGate, defaultDeepGate(process.env));
   const onLanded = landingRecorder({ root, ghFn, state, out, errOut, night, deepMinTickets });
-  const syncArgs = boundarySyncArgs({ root, onLanded, errOut, state, suiteGate, shapeGate, deepGate });
+  const syncArgs = boundarySyncArgs({ root, onLanded, errOut, state, gates: queueGates({ gates: { suiteGate, shapeGate, deepGate } }) });
   return await landParkedReporting({ gh: ghFn, root, ticket, syncArgs, findBugs: findOpenMergeBlockedBugs, bugFor: bugForStrand });
 }

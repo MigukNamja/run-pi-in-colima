@@ -48,7 +48,7 @@ export function candidateCrash({ e, state, night, errOut, stop }) {
   return { stopped: true, exit: stop("landing candidate crashed — no ticket session starts", 1) };
 }
 
-export async function candidatePhase({ root, sandbox, hooks, probeGate, probeSandbox, suiteGate, baseline, probe, turn, state, night, now, errOut, out, outboxDir, minutesValue, startedAt, initialFloor, computeFloor, stop }) {
+export async function candidatePhase({ root, sandbox, hooks, gates, baseline, probe, turn, state, night, now, errOut, out, outboxDir, minutesValue, startedAt, initialFloor, computeFloor, stop }) {
   assert(root.length > 0, `candidatePhase froze the candidate and probed it in the tree at root, and an empty root would freeze a candidate out of the launcher's working directory instead of the tree this run lands into`);
   assert(typeof errOut.write === "function", `candidatePhase wrote the skip, crash and refusal lines to errOut, and the operator reads the phase's outcome from that stream — a stream that is not an object would fail the phase after the candidate tree was already frozen`);
   let floor = initialFloor;
@@ -61,9 +61,9 @@ export async function candidatePhase({ root, sandbox, hooks, probeGate, probeSan
       root,
       sandbox,
       hooks,
-      gate: probeGate ?? defaultProbeGate(process.env),
-      createSandbox: probeSandbox ?? defaultProbeSandbox,
-      hostGate: suiteGate ?? defaultSuiteGate(process.env),
+      gate: gates.probeGate ?? defaultProbeGate(process.env),
+      createSandbox: gates.probeSandbox ?? defaultProbeSandbox,
+      hostGate: gates.suiteGate ?? defaultSuiteGate(process.env),
       baseline,
       probe,
       turn,
@@ -99,11 +99,11 @@ export function floorMeasurements({ baseline, candidate }) {
   return measurements;
 }
 
-export function computeInvocationFloor({ root, baseline, candidate, suiteGate, shapeGate, deepGate, deepDefaults, landed, staged = null }) {
+export function computeInvocationFloor({ root, baseline, candidate, gates, landed, staged = null }) {
   assert(typeof landed.size === "number", `computeInvocationFloor counted ${JSON.stringify(landed?.size)} ticket(s) this run landed against the deep gate's minimum, and that count decides whether the floor reserves the deep gate's own timeout — a landed value with no size counts nothing, and the floor reserves a night the deep gate cannot run in`);
-  const suite = suiteGate ?? defaultSuiteGate(process.env);
-  const shape = shapeGate ?? defaultShapeGate();
-  const deep = deepGate ?? deepDefaults;
+  const suite = gates.suiteGate ?? defaultSuiteGate(process.env);
+  const shape = gates.shapeGate ?? defaultShapeGate();
+  const deep = gates.deepGate ?? gates.deepDefaults;
   const measured = floorMeasurements({ baseline, candidate })[0] ?? null;
   const deepSecs = deepGateRequired({ root, branch: STAGING_BRANCH, gate: deep, landedTickets: staged ? new Set([...(landed ?? []), ...staged]) : landed, extraTickets: 1 }) ? deep.timeoutSecs : 0;
   const floor = boundaryFloorSecs({
