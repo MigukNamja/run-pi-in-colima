@@ -30,14 +30,14 @@ function resolveRepoRoot() {
 
 test("the seam owns the deadline: one default, one override, argv-only rendering", () => {
   assert.equal(TEST_TIMEOUT_ENV, "SUITE_TEST_TIMEOUT_MS");
-  assert.equal(DEFAULT_TEST_TIMEOUT_MS, 120000);
-  assert.equal(suiteTestTimeoutMs({}), 120000);
+  assert.equal(DEFAULT_TEST_TIMEOUT_MS, 300000);
+  assert.equal(suiteTestTimeoutMs({}), 300000);
   assert.equal(suiteTestTimeoutMs({ SUITE_TEST_TIMEOUT_MS: "5000" }), 5000);
-  assert.equal(suiteTestTimeoutMs({ SUITE_TEST_TIMEOUT_MS: "abc" }), 120000);
-  assert.equal(suiteTestTimeoutMs({ SUITE_TEST_TIMEOUT_MS: "0" }), 120000);
-  assert.equal(suiteTestTimeoutMs({ SUITE_TEST_TIMEOUT_MS: "-5" }), 120000);
-  assert.equal(suiteTestTimeoutMs({ SUITE_TEST_TIMEOUT_MS: "1500.5" }), 120000);
-  assert.equal(deadlineFlag(), "--test-timeout=120000");
+  assert.equal(suiteTestTimeoutMs({ SUITE_TEST_TIMEOUT_MS: "abc" }), 300000);
+  assert.equal(suiteTestTimeoutMs({ SUITE_TEST_TIMEOUT_MS: "0" }), 300000);
+  assert.equal(suiteTestTimeoutMs({ SUITE_TEST_TIMEOUT_MS: "-5" }), 300000);
+  assert.equal(suiteTestTimeoutMs({ SUITE_TEST_TIMEOUT_MS: "1500.5" }), 300000);
+  assert.equal(deadlineFlag(), "--test-timeout=300000");
   assert.equal(deadlineFlag({ SUITE_TEST_TIMEOUT_MS: "7000" }), "--test-timeout=7000");
 });
 
@@ -54,7 +54,7 @@ test("the seam's preload path exists and composes into NODE_OPTIONS", () => {
 test("renderSuiteCommand inserts the deadline after node --test and nowhere else", () => {
   assert.equal(
     renderSuiteCommand('node --test "test/*.test.mjs"', {}),
-    'node --test --test-timeout=120000 "test/*.test.mjs"',
+    'node --test --test-timeout=300000 "test/*.test.mjs"',
   );
   assert.equal(
     renderSuiteCommand('node --test --test-reporter=tap "a/*.test.mjs"', { SUITE_TEST_TIMEOUT_MS: "7000" }),
@@ -62,7 +62,7 @@ test("renderSuiteCommand inserts the deadline after node --test and nowhere else
   );
   assert.equal(
     renderSuiteCommand('node --test a.test.mjs && node --test b.test.mjs', {}),
-    "node --test --test-timeout=120000 a.test.mjs && node --test --test-timeout=120000 b.test.mjs",
+    "node --test --test-timeout=300000 a.test.mjs && node --test --test-timeout=300000 b.test.mjs",
   );
   assert.equal(renderSuiteCommand("npm --prefix vito/front-end run typecheck"), "npm --prefix vito/front-end run typecheck");
   assert.equal(renderSuiteCommand("node bin/lib/tool.mjs"), "node bin/lib/tool.mjs");
@@ -84,7 +84,7 @@ test("every domains.json suite row lets the seam render the deadline and carries
       assert.doesNotMatch(command, /--require/, `${domain.name} must not hand-copy the preload: ${command}`);
       if (isNodeTestCommand(command)) {
         const out = renderSuiteCommand(command, {});
-        assert.match(out, /^node --test --test-timeout=120000/, `${domain.name} rendered without the deadline: ${out}`);
+        assert.match(out, /^node --test --test-timeout=300000/, `${domain.name} rendered without the deadline: ${out}`);
         rendered.push(out);
       } else {
         assert.equal(renderSuiteCommand(command, {}), command, `${domain.name} changed a non-suite command: ${command}`);
@@ -226,5 +226,5 @@ test("a command carrying its own deadline is refused every time it is offered, n
       `call ${i} must refuse; the deadline test carries no /g, and a stateful one answers true then false for the same string, so the seam inserts a second deadline and the shape check blames the command for it`,
     );
   }
-  assert.equal(renderSuiteCommand("node --test a.test.mjs", {}), "node --test --test-timeout=120000 a.test.mjs", "a command with no deadline still takes the seam's own");
+  assert.equal(renderSuiteCommand("node --test a.test.mjs", {}), "node --test --test-timeout=300000 a.test.mjs", "a command with no deadline still takes the seam's own");
 });

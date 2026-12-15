@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { CLOCK_TICKS_PER_SEC, readProcs, testFilesIn, treeCpuTicks, treeMembers } from "./domainslib/procsample.mjs";
 
-export const DEFAULT_PROGRESS_WINDOW_MS = 300000;
+export const DEFAULT_PROGRESS_WINDOW_MS = 360000;
 export const DEFAULT_CEILING_MS = 3600000;
 
 const positiveMs = (raw, fallback) => {

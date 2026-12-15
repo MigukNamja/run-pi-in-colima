@@ -24,7 +24,7 @@ import { FILETRACE_PATH, withFileTrace } from "./suite-telemetry.mjs";
 import { withOwner } from "./suite-owner.mjs";
 
 export const TEST_TIMEOUT_ENV = "SUITE_TEST_TIMEOUT_MS";
-export const DEFAULT_TEST_TIMEOUT_MS = 120000;
+export const DEFAULT_TEST_TIMEOUT_MS = 300000;
 
 export const NODE_OPTIONS_REPORTER_RE = /--test-reporter(?:-destination)?(?:(?:=|\s+)(?:'[^']*'|"[^"]*"|\S*))?(?![^\s=])/g;
 

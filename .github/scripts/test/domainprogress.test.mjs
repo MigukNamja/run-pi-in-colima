@@ -3,16 +3,21 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { domainProgressWindowSecs, domainHardCeilingSecs } from "../domainslib/runone.mjs";
+import { domainProgressWindowSecs, DEFAULT_PROGRESS_WINDOW_SECS, domainHardCeilingSecs } from "../domainslib/runone.mjs";
+import { DEFAULT_TEST_TIMEOUT_MS } from "../suite-guard.mjs";
 
 const TICK_SECS = 0.3;
 const ticking = (secs) => `end=$((SECONDS + ${secs})); while [ "$SECONDS" -lt "$end" ]; do printf 'tick\\n'; sleep ${TICK_SECS}; done`;
 const BURNING = "node -e 'const e = Date.now() + 8000; while (Date.now() < e) {}'";
 
 test("a busy host's ceiling and window bounds are configurable and fall back to the defaults", () => {
-  assert.equal(domainProgressWindowSecs({}), 300);
+  assert.ok(
+    DEFAULT_PROGRESS_WINDOW_SECS * 1000 > DEFAULT_TEST_TIMEOUT_MS,
+    `the domain runner's progress window (${DEFAULT_PROGRESS_WINDOW_SECS}s) must outlast the per-test deadline (${DEFAULT_TEST_TIMEOUT_MS}ms): at equal values the runner kills the domain in the same instant node would report testTimeoutFailure, and the hung check polls every 5s, so a hung test arrives as an opaque domain kill instead of a named failure. The shard killer's window in .github/scripts/suite-shardwatch.mjs carries the same relationship and the same pin`,
+  );
+  assert.equal(domainProgressWindowSecs({}), DEFAULT_PROGRESS_WINDOW_SECS);
   assert.equal(domainProgressWindowSecs({ CEZAR_DOMAIN_PROGRESS_WINDOW_SECS: "7" }), 7);
-  assert.equal(domainProgressWindowSecs({ CEZAR_DOMAIN_PROGRESS_WINDOW_SECS: "0" }), 300);
+  assert.equal(domainProgressWindowSecs({ CEZAR_DOMAIN_PROGRESS_WINDOW_SECS: "0" }), DEFAULT_PROGRESS_WINDOW_SECS);
   assert.equal(domainHardCeilingSecs({}), 3600);
   assert.equal(domainHardCeilingSecs({ CEZAR_DOMAIN_HARD_CEILING_SECS: "9" }), 9);
   assert.equal(domainHardCeilingSecs({ CEZAR_DOMAIN_HARD_CEILING_SECS: "many" }), 3600);

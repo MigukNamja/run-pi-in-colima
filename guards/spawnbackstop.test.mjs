@@ -8,8 +8,8 @@ import { spawnBackstopMs, BACKSTOP_MARGIN_MS } from "../harness/lib/spawnbacksto
 const ROOT = resolve(import.meta.dirname, "..");
 
 test("the backstop is the suite deadline minus the margin, so raising the deadline raises it", () => {
-  assert.equal(spawnBackstopMs({}), 120000 - BACKSTOP_MARGIN_MS);
-  assert.equal(spawnBackstopMs({ SUITE_TEST_TIMEOUT_MS: "300000" }), 300000 - BACKSTOP_MARGIN_MS);
+  assert.equal(spawnBackstopMs({}), 300000 - BACKSTOP_MARGIN_MS);
+  assert.equal(spawnBackstopMs({ SUITE_TEST_TIMEOUT_MS: "600000" }), 600000 - BACKSTOP_MARGIN_MS);
 });
 
 test("a tiny deadline never yields a non-positive backstop", () => {
