@@ -2,8 +2,8 @@
  * Seam: bin/lib/test/gitleakspin-helpers.mjs — the pin-freshness probe's module fixtures: the
  * canonical MODULE path and BASH, the cache path/NOW/noticeLine vocabulary, resolveCmd
  * and the boring-coreutils tool dir (no gh, no curl, no timeout(1)), moduleHarness's
- * scrubbed-PATH runner over the shipped copy, and the seedCache/cacheBody/logLines cache
- * spies the module and launcher families share.
+ * scrubbed-PATH runner over the shipped copy, and the cacheBody/logLines cache spies the
+ * module and launcher families share.
  */
 
 import { spawnSync } from "node:child_process";
@@ -87,15 +87,6 @@ function moduleHarnessStandalone(modulePath, dir) {
   };
 }
 
-function seedCache(dir, attempt, latest) {
-  const p = join(dir, CACHE_REL);
-  mkdirSync(join(dir, ".sandcastle"), { recursive: true });
-  let body = `attempt=${attempt}\n`;
-  if (latest !== null) body += `latest=${latest}\n`;
-  writeFileSync(p, body);
-  return p;
-}
-
 const cacheBody = (dir) => {
   const p = join(dir, CACHE_REL);
   return existsSync(p) ? readFileSync(p, "utf8") : null;
@@ -174,5 +165,5 @@ function removeTree(dir, attempts = 40) {
 
 export {
   ROOT, MODULE, BASH, CACHE_REL, FIXED_EPOCH, NOW, noticeLine, resolveCmd, BORING_TOOLS, linkTool, linkBoringTools, sleepSpy, dateSpy,
-  moduleHarnessStandalone, seedCache, cacheBody, logLines, logAll, napCount, moduleHarness, removeTree,
+  moduleHarnessStandalone, cacheBody, logLines, logAll, napCount, moduleHarness, removeTree,
 };

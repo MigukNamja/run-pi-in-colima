@@ -10,12 +10,12 @@ import assert from "node:assert/strict";
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { copyProxyFamily } from "../../../harness/lib/proxymodules.mjs";
 import { BASH, ROOT } from "./gitleakspin-helpers.mjs";
-import { CURL_STUB, GH_STUB, sha256, TUI_MTS, MAIN_MTS, stamp, DF, DF_AFK, EPI, MODELS } from "./gitleakspin-stubs.mjs";
+import { CURL_STUB, GH_STUB, TUI_MTS, MAIN_MTS, DF, DF_AFK, EPI, MODELS } from "./gitleakspin-stubs.mjs";
 import { writeStampValues } from "../../../harness/lib/stampvalues.mjs";
 import { seedTsx } from "../../../harness/lib/tsxstub.mjs";
 import { cpTree } from "../../../harness/lib/cptree.mjs";
+import { writeSandcastleAssets } from "./sandboxseed.mjs";
 
 const AFK_SH = resolve(ROOT, "bin", "afk.sh");
 const TUI_SH = resolve(ROOT, "bin", "tui.sh");
@@ -62,22 +62,6 @@ function writeLauncherStubs(dir) {
   writeFileSync(join(dir, "stub", "tailscale"), '#!/usr/bin/env bash\nprintf \'%s\\n\' \'{"BackendState": "Running"}\'\n', { mode: 0o755 });
 }
 
-function writeSandboxAssets(dir) {
-  mkdirSync(join(dir, ".sandcastle"), { recursive: true });
-  writeFileSync(join(dir, ".sandcastle", "tui.mts"), TUI_MTS);
-  writeFileSync(join(dir, ".sandcastle", "main.mts"), MAIN_MTS);
-  writeFileSync(join(dir, ".sandcastle", "Dockerfile"), DF);
-  writeFileSync(join(dir, ".sandcastle", "Dockerfile.afk"), DF_AFK);
-  writeFileSync(join(dir, ".sandcastle", "entrypoint.sh"), EPI);
-  chmodSync(join(dir, ".sandcastle", "entrypoint.sh"), 0o755);
-  for (const mod of ["afklock.mjs", "afksync.mjs"]) copyFileSync(resolve(ROOT, ".sandcastle", mod), join(dir, ".sandcastle", mod));
-  copyProxyFamily(join(dir, ".sandcastle"));
-  writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS);
-  writeFileSync(join(dir, ".sandcastle", "prompt.md"), "gh issue list\n");
-  writeFileSync(join(dir, ".sandcastle", ".image-build-hash"), sha256(DF + EPI) + "\n");
-  writeFileSync(join(dir, ".sandcastle", ".image-build-hash-afk"), sha256(DF_AFK + EPI) + "\n");
-}
-
 function writeSecretsStore(home) {
   const store = join(home, ".sandcastle-secrets");
   mkdirSync(store, { recursive: true });
@@ -116,7 +100,7 @@ function launcherSandbox() {
   installLauncherModules(dir);
   writeLauncherStubs(dir);
   seedTsx(dir);
-  writeSandboxAssets(dir);
+  writeSandcastleAssets(dir, { tui: TUI_MTS, main: MAIN_MTS, df: DF, dfAfk: DF_AFK, entrypoint: EPI, models: MODELS, prompt: "gh issue list\n" });
   const home = join(dir, "home");
   mkdirSync(home, { recursive: true });
   writeSecretsStore(home);
@@ -145,6 +129,6 @@ function launchLauncher(dir, script, { args = [], env = {}, input } = {}) {
 }
 
 export {
-  AFK_SH, TUI_SH, LAUNCHER_MODULES, installLauncherModules, writeLauncherStubs, writeSandboxAssets,
+  AFK_SH, TUI_SH, LAUNCHER_MODULES, installLauncherModules, writeLauncherStubs,
   writeSecretsStore, seedPiState, launcherSandbox, launchLauncher,
 };

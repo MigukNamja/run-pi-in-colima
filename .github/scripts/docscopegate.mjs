@@ -1,37 +1,30 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { spawnGit } from "./gateexec.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DATA = join(HERE, "doc-scope.json");
 const EXEMPT = "harness/fixtures/compatroundtrip/";
 const ADR_DIR = ["docs", "adr", ""].join("/");
 
-export function git(args, cwd) {
-  assert(Array.isArray(args) && args.every((a) => typeof a === "string" && a.length > 0), `git runs ${JSON.stringify(args)}, and an argument that is not a non-empty string is coerced by spawnSync into something other than the ref or pathspec the caller meant`);
-  assert(typeof cwd === "string" && cwd.length > 0, `git runs in ${JSON.stringify(cwd)}, and an empty cwd sends it to a tree other than the one this gate judges`);
-  const r = spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  return { status: r.status, out: r.stdout ?? "", err: r.stderr ?? "" };
-}
-
 export function trackedMarkdown(cwd) {
   assert(typeof cwd === "string" && cwd.length > 0, `trackedMarkdown asks git what the tree at ${JSON.stringify(cwd)} tracks, and an empty cwd answers for a different tree than the inventory describes`);
-  const r = git(["ls-files", "-z", "--", "*.md"], cwd);
-  if (r.status !== 0) throw new Error(`git ls-files failed: ${r.err.trim()}`);
-  const files = r.out.split("\0").filter(Boolean);
+  const r = spawnGit(["ls-files", "-z", "--", "*.md"], { cwd, maxBuffer: 64 * 1024 * 1024 });
+  if (r.status !== 0) throw new Error(`git ls-files failed: ${r.stderr.trim()}`);
+  const files = (r.stdout ?? "").split("\0").filter(Boolean);
   assert(files.every((p) => typeof p === "string" && p.endsWith(".md")), `trackedMarkdown listed ${JSON.stringify(files.find((p) => !p.endsWith(".md")))}, and judge() reads every entry as a document in the inventory, so anything else is reported as a document that does not exist`);
   return files;
 }
 
 export function citationCount(cwd) {
   assert(typeof cwd === "string" && cwd.length > 0, `citationCount greps the tree at ${JSON.stringify(cwd)}, and an empty cwd counts another tree's citations against this ceiling`);
-  const r = git(["grep", "-o", "-I", "-E", "ADR-[0-9]{4}", "--", ".", `:!${EXEMPT}`], cwd);
+  const r = spawnGit(["grep", "-o", "-I", "-E", "ADR-[0-9]{4}", "--", ".", `:!${EXEMPT}`], { cwd, maxBuffer: 64 * 1024 * 1024 });
   if (r.status === 1) return 0;
-  if (r.status !== 0) throw new Error(`git grep failed: ${r.err.trim()}`);
-  const lines = r.out.split("\n").filter(Boolean);
+  if (r.status !== 0) throw new Error(`git grep failed: ${r.stderr.trim()}`);
+  const lines = (r.stdout ?? "").split("\n").filter(Boolean);
   assert(lines.every((l) => !l.startsWith(EXEMPT)), `citationCount counted a line from ${EXEMPT}, which its pathspec excludes, so one that got through would push the count over a number the gate never meant to read`);
   return lines.length;
 }

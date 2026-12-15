@@ -2,6 +2,7 @@
 const { strict: assert } = require("node:assert");
 const { appendFileSync, readFileSync, readdirSync } = require("node:fs");
 const { join, relative } = require("node:path");
+const { argvShown } = require("./suite-stalldump-argv.cjs");
 
 const USER_HZ = 100;
 const DEFAULT_TIMEOUT_MS = 300000;
@@ -95,14 +96,10 @@ const childrenOf = (pid) => {
 };
 
 const argvOf = (pid, limit) => {
-  assert(PID_RE.test(pid) && Number.isInteger(limit) && limit > 0, `pid ${JSON.stringify(pid)} was asked for ${JSON.stringify(limit)} characters of its command line; the dump truncates to a positive whole number`);
+  assert(PID_RE.test(pid), `the dump read the command line of ${JSON.stringify(pid)} out of ${PROC_ROOT}, and a pid that is not decimal names a directory that is not there`);
   const text = read(`${pid}/cmdline`);
   assert(text === "" || text.endsWith("\0"), `/proc/${pid}/cmdline ended with ${JSON.stringify(text.slice(-1))}; a process ends its argv with a NUL`);
-  const args = text.split("\0").filter(Boolean);
-  const joined = args.join(" ");
-  const shown = joined.length > limit ? joined.slice(0, limit) : joined || UNKNOWN;
-  assert(shown.length <= limit, `pid ${pid} shows a ${shown.length}-character command line under the ${limit}-character limit`);
-  return shown;
+  return argvShown(pid, text.split("\0").filter(Boolean).join(" "), limit);
 };
 
 const darwinBackend = process.platform === "darwin" ? require("./suite-stalldump-darwin.cjs") : null;

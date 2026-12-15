@@ -1,15 +1,9 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 
 const BASELINE = ".zanity-baseline.json";
 
-function git(args) {
-  assert(Array.isArray(args), `git reads its argv as ${typeof args}, and spawnSync given a non-array runs git on a value it does not read as a subcommand`);
-  assert(args.length >= 1, `git was called with no subcommand, which prints its usage rather than answering the query the ratchet reads`);
-  const r = spawnSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28 });
-  return { ok: r.status === 0, out: r.stdout || "" };
-}
+import { spawnGit } from "./gateexec.mjs";
 
 function parseArgs(argv) {
   assert(Array.isArray(argv), `parseArgs reads ${typeof argv} off the command line, and the flag walk throws on a non-array before the first flag is read`);
@@ -42,19 +36,19 @@ function judgedBaseline(staged) {
     assert(worktree !== "", `${tree} handed the ratchet an empty ${BASELINE}, and an empty baseline reads as every finding resolved, so the ratchet would report the whole inherited backlog cleared`);
     return worktree;
   }
-  const r = git(["show", `:${BASELINE}`]);
-  assert(r.ok, `the index carries no ${BASELINE}, so the tree being judged has no baseline to compare against`);
-  assert(r.out !== "", `${tree} handed the ratchet an empty ${BASELINE}, and an empty baseline reads as every finding resolved, so the ratchet would report the whole inherited backlog cleared`);
-  return r.out;
+  const r = spawnGit(["show", `:${BASELINE}`], { maxBuffer: 1 << 28 });
+  assert(r.status === 0, `the index carries no ${BASELINE}, so the tree being judged has no baseline to compare against`);
+  assert((r.stdout ?? "") !== "", `${tree} handed the ratchet an empty ${BASELINE}, and an empty baseline reads as every finding resolved, so the ratchet would report the whole inherited backlog cleared`);
+  return r.stdout;
 }
 
 function renames(mergeBase, staged) {
   assert(typeof mergeBase === "string" && mergeBase !== "", `renames diffs ${JSON.stringify(mergeBase)} against the worktree, and git diff on an empty ref compares against the index rather than the merge-base the ratchet named`);
   assert(typeof staged === "boolean", `renames reads ${JSON.stringify(staged)} as the staged flag, and a diff without --cached weighs the worktree, where an unstaged edit is not part of what the ratchet is judging`);
   const out = new Map();
-  const r = git(staged ? ["diff", "-M", "--cached", "--name-status", mergeBase, "--"] : ["diff", "-M", "--name-status", mergeBase, "--"]);
-  assert(r.ok, `git diff -M against ${mergeBase} failed, and an empty rename map makes every moved baseline entry read as an addition the ratchet refuses`);
-  for (const line of r.out.split("\n")) {
+  const r = spawnGit(staged ? ["diff", "-M", "--cached", "--name-status", mergeBase, "--"] : ["diff", "-M", "--name-status", mergeBase, "--"], { maxBuffer: 1 << 28 });
+  assert(r.status === 0, `git diff -M against ${mergeBase} failed, and an empty rename map makes every moved baseline entry read as an addition the ratchet refuses`);
+  for (const line of (r.stdout ?? "").split("\n")) {
     const cols = line.split("\t");
     if (cols[0].startsWith("R") && cols.length === 3) out.set(cols[2], cols[1]);
   }
@@ -101,15 +95,15 @@ function report(refused) {
 
 function main() {
   const o = parseArgs(process.argv.slice(2));
-  const mb = git(["merge-base", o.base, o.head]);
-  if (!mb.ok) {
+  const mb = spawnGit(["merge-base", o.base, o.head], { maxBuffer: 1 << 28 });
+  if (mb.status !== 0) {
     process.stderr.write(`zanity-ratchet: no merge-base of ${o.base} and ${o.head}\n`);
     return o.strict ? 1 : 0;
   }
-  const mergeBase = mb.out.trim();
+  const mergeBase = (mb.stdout ?? "").trim();
   assert(/^[0-9a-f]{40}$/.test(mergeBase), `the merge-base of ${o.base} and ${o.head} read as ${JSON.stringify(mergeBase)}, and git show ref:baseline on anything but a full commit hash reads the index or another tree rather than the merge-base the ratchet compares`);
-  const baseText = git(["show", `${mergeBase}:${BASELINE}`]);
-  if (!baseText.ok) {
+  const baseText = spawnGit(["show", `${mergeBase}:${BASELINE}`], { maxBuffer: 1 << 28 });
+  if (baseText.status !== 0) {
     process.stdout.write("zanity-ratchet: the merge-base carries no baseline, so this range introduces it\n");
     return 0;
   }
@@ -120,7 +114,7 @@ function main() {
   let before;
   let after;
   try {
-    before = entries(baseText.out);
+    before = entries(baseText.stdout ?? "");
     after = entries(judgedBaseline(o.staged));
   } catch (err) {
     process.stderr.write(`zanity-ratchet: unreadable baseline: ${err.message}\n`);

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { failAt, regexAllowedAfter, scanString, scanRegexBody, skipComment, scanWord, JS_WORDCHAR, JS_QUOTES } from "./lexcore.mjs";
+import { failAt, regexAllowedAfter, scanString, scanRegexBody, skipComment, scanWord, stepRegexState, JS_WORDCHAR, JS_QUOTES } from "./lexcore.mjs";
 
 export const resetSig = (state) => {
   assert(typeof state?.sig === "string" && typeof state?.word === "string", `resetSig clears ${JSON.stringify(state)}, whose sig and word fields are what regexAllowedAfter reads to decide whether a / opens a regex`);
@@ -63,21 +63,11 @@ function lexQuoted(text, k, state, fail) {
 
 function lexRegex(text, k, state) {
   if (text[k] !== "/") return -1;
-  const end = tryRegex(text, k, state);
-  if (end < 0) return -1;
-  assert(end > k && end <= text.length, `the regex at ${k} ends at ${end}; stepLexer resumes there, so an end at or before ${k} scans the same body again`);
-  state.sig = "regex";
-  state.sig2 = "";
-  state.word = "";
-  assert(state.word === "" && state.sig === "regex", `after the regex at ${k} the state carries ${JSON.stringify(state.word)}, or the / of the next literal is judged against a word that ended before it`);
-  return end;
-}
-
-function tryRegex(text, k, state) {
-  assert(typeof state?.sig === "string" && typeof state?.word === "string", `tryRegex asks regexAllowedAfter about ${JSON.stringify(state.sig)}, ${JSON.stringify(state.word)} and ${JSON.stringify(state.sig2)}; a state without those fields reads as neither blocked nor doubled and turns a division into a regex`);
+  assert(Number.isInteger(k) && k >= 0 && k < text.length, `lexRegex was asked about a regex literal at offset ${k} of the ${text.length}-character text; stepLexer's walk reads text[${k}] there, so an offset outside it is a walk that ran off the end`);
+  assert(typeof state?.sig === "string" && typeof state?.word === "string", `lexRegex records the regex it stepped over on ${JSON.stringify(state)}; the sig and word it leaves are what the next / is judged against`);
   const end = scanRegexBody(text, k);
   assert(end === -1 || (end > k && end <= text.length), `the candidate regex at ${k} scanned to ${end}; lexRegex takes that as its new position, and an offset past the text runs the walk off the end`);
-  return end;
+  return end < 0 ? -1 : stepRegexState(text, k, end, state);
 }
 
 function lexWord(text, k, state) {

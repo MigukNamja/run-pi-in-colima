@@ -23,6 +23,7 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { gh } from "./gateexec.mjs";
 
 const SEVERITIES = ["high", "critical"];
 const SETTLED_STATES = ["fixed", "dismissed", "auto_dismissed"];
@@ -44,18 +45,11 @@ export function parseAlertsArgs(argv) {
   return opts;
 }
 
-function gh(opts, root, words) {
-  assert(Array.isArray(words) && words.every((a) => typeof a === "string"), `gh spawns ${JSON.stringify(words)}, and spawnSync takes every word as a string, so a null among them throws before the read happens`);
-  assert(words.every((a, i) => a !== "-R" || (typeof words[i + 1] === "string" && words[i + 1].length > 0)), `gh is told which repository to read or write with -R ${JSON.stringify(words)}, and a call whose -R names nothing touches whatever repository gh falls back to`);
-  const r = spawnSync(opts.gh, words, { cwd: root, encoding: "utf8" });
-  return r.status === 0 ? { ok: true, out: r.stdout } : { ok: false, out: r.stderr };
-}
-
 function searchIssues(at, query) {
   const { opts, root, repo } = at;
   assert(typeof query === "string" && query.length > 0, `the issue search is sent as ${JSON.stringify(query)}, and an empty query searches every issue on the account instead of this repository's marker tickets`);
   assert(query.startsWith(`repo:${repo}`), `the search ${JSON.stringify(query)} is scoped to ${repo}, and a query naming another repository reads tickets this check never filed`);
-  const listing = gh(opts, root, ["api", `search/issues?q=${encodeURIComponent(query)}`, "--paginate", "--slurp"]);
+  const listing = gh(opts.gh, root, ["api", `search/issues?q=${encodeURIComponent(query)}`, "--paginate", "--slurp"]);
   if (!listing.ok) return { ok: false };
   let pages = null;
   try { pages = JSON.parse(listing.out); } catch { pages = null; }
@@ -132,14 +126,14 @@ function existingTicket(at, marker) {
 function ticketState(at, alert, ticket) {
   const { opts, root, repo } = at;
   assert(/^[0-9]+$/.test(String(ticket)), `the state is read from the standing ticket #${ticket}, and that number is the whole of gh issue view's argument`);
-  const view = gh(opts, root, ["issue", "view", ticket, "-R", repo, "--json", "state"]);
+  const view = gh(opts.gh, root, ["issue", "view", ticket, "-R", repo, "--json", "state"]);
   if (!view.ok) { console.error(`dependabot: #${alert.number}: the standing ticket's state could not be read — no write, the next run retries`); return "refused"; }
   let state;
   try { state = JSON.parse(view.out).state; } catch { console.error(`dependabot: #${alert.number}: the standing ticket's state was unreadable — the next run retries`); return "refused"; }
   assert(typeof state === "string" && state.length > 0, `the ticket's state reads ${JSON.stringify(state)}, and only "OPEN" is read as live — a payload carrying no state reopens a ticket that is already open`);
   if (state === "OPEN") return "open";
   if (opts.dryRun) { console.log(`dependabot: would reopen #${ticket} — its advisory is open again`); return "reopened"; }
-  return gh(opts, root, ["issue", "reopen", "-R", repo, ticket]).ok ? "reopened" : "refused";
+  return gh(opts.gh, root, ["issue", "reopen", "-R", repo, ticket]).ok ? "reopened" : "refused";
 }
 
 function writeTicket(at, alert, marker) {
@@ -151,7 +145,7 @@ function writeTicket(at, alert, marker) {
   if (opts.dryRun) { console.log(`dependabot: would file a ticket for ${titleOf(alert)}`); return "filed"; }
   const body = bodyOf(alert, repo);
   assert(body.endsWith(`${MARKER} ${marker}`), `the ticket is filed with a body ending on ${MARKER} ${marker}, the marker the next run searches for, and a body ending on anything else is a ticket that run files a second time`);
-  const created = gh(opts, root, ["issue", "create", "-R", repo, "--title", titleOf(alert), "--label", "ready-for-agent", "--body", body]);
+  const created = gh(opts.gh, root, ["issue", "create", "-R", repo, "--title", titleOf(alert), "--label", "ready-for-agent", "--body", body]);
   if (!created.ok) { console.error(`dependabot: #${alert.number}: ticket create failed — ${created.out.trim()}`); return "refused"; }
   console.log(`dependabot: filed a ticket for #${alert.number} ${alert.package} (${idOf(alert)})`);
   return "filed";
@@ -160,7 +154,7 @@ function writeTicket(at, alert, marker) {
 function settledAlert(at, number) {
   const { opts, root, repo } = at;
   assert(Number.isInteger(number), `the settled read asks GitHub for alert ${number}, and the URL is built out of that number, so one that is not an integer asks for a row no API route exists for`);
-  const read = gh(opts, root, ["api", `repos/${repo}/dependabot/alerts/${number}`]);
+  const read = gh(opts.gh, root, ["api", `repos/${repo}/dependabot/alerts/${number}`]);
   if (!read.ok) return "unknown";
   let parsed;
   try { parsed = JSON.parse(read.out); } catch { return "unknown"; }
@@ -179,7 +173,7 @@ function staleTicket(at, issue, alerts) {
   if (!Number.isInteger(alert) || settledAlert(at, alert) !== "yes") return "kept";
   assert(alert > 0, `ticket #${issue.number} is closed because alert ${alert} reads settled, and an alert number of ${alert} names no alert this check could have filed`);
   if (opts.dryRun) { console.log(`dependabot: would close #${issue.number} — alert #${alert} reads settled`); return "closed"; }
-  const closed = gh(opts, root, ["issue", "close", "-R", repo, String(issue.number), "--reason", "completed", "--comment", `Closed by the advisories check: alert #${alert} reads settled.`]);
+  const closed = gh(opts.gh, root, ["issue", "close", "-R", repo, String(issue.number), "--reason", "completed", "--comment", `Closed by the advisories check: alert #${alert} reads settled.`]);
   if (!closed.ok) return "refused";
   console.log(`dependabot: closed #${issue.number} — alert #${alert} reads settled`);
   return "closed";
@@ -200,7 +194,7 @@ export function run({ root, opts }) {
   assert(opts.repo?.length > 0, `the alert list is read from ${JSON.stringify(opts.repo)}, and main resolves the repository before it calls run, so an empty one reads the account's whole alert feed as this repository's`);
   const repo = opts.repo;
   const at = { opts, root, repo };
-  const listing = gh(opts, root, ["api", `repos/${repo}/dependabot/alerts?state=open`, "--paginate", "--slurp"]);
+  const listing = gh(opts.gh, root, ["api", `repos/${repo}/dependabot/alerts?state=open`, "--paginate", "--slurp"]);
   if (!listing.ok) { console.error(`dependabot: the alert list could not be read — ${listing.out.trim()}`); return 1; }
   let pages = null;
   try { pages = JSON.parse(listing.out); } catch { pages = null; }

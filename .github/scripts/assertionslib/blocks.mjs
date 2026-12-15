@@ -1,15 +1,7 @@
 import assert from "node:assert";
-import { UnparsableError, normText } from "./lexcore.mjs";
+import { UnparsableError, lineOfIdx, normText } from "./lexcore.mjs";
 
 const BLOCK_START_RE = /(^|\n)([ \t]*)(await[ \t]+)?(test|it)\(/g;
-
-export function lineOf(text, idx) {
-  assert(typeof text === "string", "lineOf reads a string");
-  assert(Number.isInteger(idx) && idx >= 0, `lineOf takes a non-negative integer index, got ${idx}`);
-  const line = 1 + (text.slice(0, idx).match(/\n/g)?.length ?? 0);
-  assert(line >= 1, `a line number is at least 1, got ${line}`);
-  return line;
-}
 
 export function matchForward(text, from, open, close) {
   assert(typeof text === "string", "matchForward reads a string");
@@ -36,11 +28,11 @@ export function assertBalanced(masked) {
     if (pairs[c]) stack.push({ c, k });
     else if (c === ")" || c === "]" || c === "}") {
       const top = stack.pop();
-      if (!top || pairs[top.c] !== c) throw new UnparsableError(`unbalanced ${c}`, lineOf(masked, k));
+      if (!top || pairs[top.c] !== c) throw new UnparsableError(`unbalanced ${c}`, lineOfIdx(masked, k));
     }
   }
   if (stack.length > 0) {
-    throw new UnparsableError(`unclosed ${stack[stack.length - 1].c}`, lineOf(masked, stack[stack.length - 1].k));
+    throw new UnparsableError(`unclosed ${stack[stack.length - 1].c}`, lineOfIdx(masked, stack[stack.length - 1].k));
   }
 }
 
@@ -57,12 +49,12 @@ export function extractBlocks(masked, original) {
     const startIdx = m.index + m[1].length + m[2].length + (m[3]?.length ?? 0);
     const openParen = startIdx + m[4].length;
     const endParen = matchForward(masked, openParen, "(", ")");
-    if (endParen < 0) throw new UnparsableError("unbalanced test()/it() call — no closing paren", lineOf(masked, startIdx));
+    if (endParen < 0) throw new UnparsableError("unbalanced test()/it() call — no closing paren", lineOfIdx(masked, startIdx));
     blocks.push({
       startIdx,
       endIdx: endParen + 1,
-      startLine: lineOf(masked, startIdx),
-      endLine: lineOf(masked, endParen),
+      startLine: lineOfIdx(masked, startIdx),
+      endLine: lineOfIdx(masked, endParen),
       title: blockTitle(original, startIdx, openParen),
     });
   }

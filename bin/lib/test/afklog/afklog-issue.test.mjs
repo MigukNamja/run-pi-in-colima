@@ -1,16 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { resolve } from "node:path";
-
-const AWK = resolve(import.meta.dirname, "..", "..", "..", "..", "bin", "lib", "afklog.awk");
-
-function decorate(input, { console: consoleMode = false } = {}) {
-  const args = consoleMode ? ["-v", "mode=console"] : [];
-  const r = spawnSync("awk", [...args, "-f", AWK], { input, encoding: "utf8" });
-  assert.equal(r.status, 0, r.stderr);
-  return r.stdout;
-}
+import { decorate } from "./afklog-helpers.mjs";
 
 const RULE = "━".repeat(55);
 const banner = (text) => `\n${RULE}\n${text}\n${RULE}\n\n`;

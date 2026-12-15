@@ -5,10 +5,11 @@ import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync,
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { tplSha } from "../../../harness/lib/tplsha.mjs";
-import { copyProxyFamily } from "../../../harness/lib/proxymodules.mjs";
 import { writeStampValues, seedTsx } from "../../../harness/lib/stampvalues.mjs";
+import { copyProxyFamily } from "../../../harness/lib/proxymodules.mjs";
 import { cpTree } from "../../../harness/lib/cptree.mjs";
 import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
+import { writeSandcastleAssets } from "./sandboxseed.mjs";
 
 export const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const BIN_LIB = resolve(ROOT, "bin", "lib");
@@ -23,6 +24,8 @@ export const rmFixtureSync = (p) => {
 export const stamp = (tpl) => `# render stamp: tpl ${tpl} sha256:${tplSha(tpl)} — template changed? run bin/init-repo.sh\n`;
 const PI_PIN = "RUN npm install -g @earendil-works/pi-coding-agent@9.9.9\n";
 const ENTRY = "COPY entrypoint.sh /usr/local/bin/sandcastle-entrypoint.sh\n";
+const TUI = 'import { interactive } from "@ai-hero/sandcastle";\ninteractive({ docker: { imageName: "sandcastle:fixture" } });\n';
+const MAIN = 'const AFK_AGENT = pi("greenpt/glm-5.3-flash:medium");\nrun({ docker: { imageName: "sandcastle:fixture-afk" } });\n';
 export const DF =
   "FROM scratch\n" + PI_PIN +
   'RUN cd /home/agent && for p in "pi-web-access@9.9.9"  ; do pi install "npm:$p" --no-approve || exit 1; done\n' +
@@ -72,23 +75,6 @@ function writeStubs(dir, dockerBody) {
   stub(dir, "tailscale", '#!/usr/bin/env bash\nprintf \'%s\\n\' \'{"BackendState": "Running"}\'\n');
 }
 
-function writeSandcastle(dir) {
-  const sc = (f) => join(dir, ".sandcastle", f);
-  mkdirSync(join(dir, ".sandcastle"), { recursive: true });
-  writeFileSync(sc("tui.mts"), 'import { interactive } from "@ai-hero/sandcastle";\ninteractive({ docker: { imageName: "sandcastle:fixture" } });\n');
-  writeFileSync(sc("main.mts"), 'const AFK_AGENT = pi("greenpt/glm-5.3-flash:medium");\nrun({ docker: { imageName: "sandcastle:fixture-afk" } });\n');
-  writeFileSync(sc("Dockerfile"), DF);
-  writeFileSync(sc("Dockerfile.afk"), DF_AFK);
-  writeFileSync(sc("entrypoint.sh"), EPI);
-  chmodSync(sc("entrypoint.sh"), 0o755);
-  for (const mod of ["afklock.mjs", "afksync.mjs"]) copyFileSync(resolve(ROOT, ".sandcastle", mod), sc(mod));
-  copyProxyFamily(join(dir, ".sandcastle"));
-  writeFileSync(sc("models.json"), MODELS);
-  writeFileSync(sc("prompt.md"), "gh issue list\n");
-  writeFileSync(sc(".image-build-hash"), sha256(DF + EPI) + "\n");
-  writeFileSync(sc(".image-build-hash-afk"), sha256(DF_AFK + EPI) + "\n");
-}
-
 const KEYS = { greenpt: "GREENPT_API_KEY", kapitsa: "KAPITSA_API_KEY", tensorx: "TENSORX_API_KEY" };
 const FORWARDS = "GH_TOKEN=ghp_valid_token\n";
 
@@ -117,7 +103,7 @@ export function makeSandbox({ prefix, store = {}, dockerRunFails = false }) {
   execSync("git init -q -b main && git -c user.email=t@t -c user.name=t commit --allow-empty -q -m init", { cwd: dir, stdio: "ignore" });
   copyLaunchers(dir);
   writeStubs(dir, DOCKER_LOGGER + (dockerRunFails ? '[[ "$1" == "run" ]] && exit 1\n' : "") + "exit 0\n");
-  writeSandcastle(dir);
+  writeSandcastleAssets(dir, { tui: TUI, main: MAIN, df: DF, dfAfk: DF_AFK, entrypoint: EPI, models: MODELS, prompt: "gh issue list\n" });
   const home = join(dir, "home");
   const pw = join(home, ".pi", "agent", "npm", "node_modules", "pi-web-access");
   mkdirSync(pw, { recursive: true });
