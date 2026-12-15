@@ -4,11 +4,13 @@
  * consumes, and the record readers for the artifacts the loop writes.
  */
 import { writeFileSync, readFileSync } from "node:fs";
+import assert from "node:assert/strict";
 import { join } from "node:path";
 import { collector, writeNote } from "./afkqueue-fixture.mjs";
 import { agentSession, HEALTHY_SESSION } from "./afkqueue-fakes.mjs";
 import { greenProbeSandbox } from "./afkqueue-probe.mjs";
 import { runQueue } from "../../src/afkqueue.mjs";
+import { QUEUE_GATES } from "../../src/afkq/afkq-constants.mjs";
 
 function applyExtraEnv(extra) {
   const saved = {};
@@ -66,7 +68,7 @@ async function runQ(h, opts = {}) {
   if (opts.suiteGate && opts.suiteGate.captureArgv === undefined) {
     opts.suiteGate.captureArgv = ["node", "fake-capture.cjs"];
   }
-  const { gh, ghBin, run: rawRun, unreviewed = false, agent, sandbox, maxTickets, maxMinutes, now, sessionRetries, sleep, retryBackoffMs = 0, suiteGate = greenGate, shapeGate = greenShapeGate, deepGate = greenDeepGate, baselineGate = greenBaselineGate, probeGate = greenProbeGate, probeSandbox = greenProbeSandbox(), outC = collector(), errC = collector(), env, minutesEnv, humanOnlyEnv, humanOnly, hooks, envExtra } = opts;
+  const { gh, ghBin, run: rawRun, unreviewed = false, agent, sandbox, maxTickets, maxMinutes, now, sessionRetries, sleep, retryBackoffMs = 0, outC = collector(), errC = collector(), env, minutesEnv, humanOnlyEnv, humanOnly, hooks, envExtra } = opts;
   const callQueue = async () => {
     const run = unreviewed ? rawRun : reviewing(rawRun);
     const r = await runQueue({
@@ -83,12 +85,7 @@ async function runQ(h, opts = {}) {
       sessionRetries,
       retryBackoffMs,
       sleep,
-      suiteGate,
-      shapeGate,
-      deepGate,
-      baselineGate,
-      probeGate,
-      probeSandbox,
+      gates: gatesRecord(opts),
       hooks,
       out: outC.stream,
       errOut: errC.stream,
@@ -108,6 +105,19 @@ const greenProbeGate = { argv: ["true"], timeoutSecs: 5 };
 
 const redShapeGate = { argv: ["sh", "-c", "echo 'CRITICAL src/hotspot.mjs:12 fn_ccn CCN 25 (was 20)' >&2; exit 1"], timeoutSecs: 5 };
 
+function gateStubs() {
+  return { suiteGate: greenGate, shapeGate: greenShapeGate, deepGate: greenDeepGate, baselineGate: greenBaselineGate, probeGate: greenProbeGate, probeSandbox: greenProbeSandbox() };
+}
+
+function gatesRecord(opts = {}) {
+  const { gates = null } = opts;
+  const perGate = QUEUE_GATES.filter((key) => opts[key] !== undefined);
+  assert(gates === null || perGate.length === 0, `runQ was handed both a gates record and the per-gate key(s) ${JSON.stringify(perGate)}; the seam hands runQueue one record, so a key beside it names a gate no phase reads`);
+  const record = {};
+  for (const key of QUEUE_GATES) if (opts[key] !== undefined) record[key] = opts[key];
+  return { ...gateStubs(), ...record, ...(gates ?? {}) };
+}
+
 function capturingRun({ handler = null, rejected = null } = {}) {
   const captured = [];
   const run = async (opts) => {
@@ -126,4 +136,4 @@ const statusAt = (h) => join(h.dir, ".sandcastle", "outbox", "setup-status.txt")
 const baselineRecordOf = (h) => JSON.parse(readFileSync(join(h.dir, ".sandcastle", "host-baseline.json"), "utf8"));
 const baselineLines = (err) => (err.match(/^==> AFK baseline: .*$/gm) ?? []);
 
-export { queueEnvScope, runQ, reviewEvents, rawEvent, greenGate, redGate, greenDeepGate, greenShapeGate, greenBaselineGate, greenProbeGate, redShapeGate, capturingRun, writeStatus, statusAt, baselineRecordOf, baselineLines };
+export { queueEnvScope, runQ, gatesRecord, reviewEvents, rawEvent, greenGate, redGate, greenDeepGate, greenShapeGate, greenBaselineGate, greenProbeGate, redShapeGate, capturingRun, writeStatus, statusAt, baselineRecordOf, baselineLines };

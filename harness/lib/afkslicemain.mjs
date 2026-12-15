@@ -82,6 +82,7 @@ try {
   maxIterations: 10,
   ghToken: AFK_GH_TOKEN,
   env: AFK_PLAN.forwarded,
+  gates: { suiteGate: null, shapeGate: null, deepGate: null, deepDefaults: null, baselineGate: null, probeGate: null, probeSandbox: null, gateStaging: null },
   });
 } finally {
   vmGuard.stop();

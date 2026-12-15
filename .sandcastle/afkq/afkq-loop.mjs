@@ -100,18 +100,19 @@ export function landingRecorder({ root, ghFn, state, out, errOut, night, deepMin
   };
 }
 
-export function boundarySyncArgs({ root, onLanded, errOut, state, suiteGate, shapeGate, deepGate, gateStaging = false }) {
+export function boundarySyncArgs({ root, onLanded, errOut, state, gates }) {
   assert(typeof root === "string" && root !== "", `boundarySyncArgs' repoRoot is ${JSON.stringify(root)}; pass the repo root`);
   assert(typeof onLanded === "function", `boundarySyncArgs' onLanded is ${typeof onLanded}; pass the landing recorder`);
+  assert(gates && typeof gates === "object" && !Array.isArray(gates), `boundarySyncArgs' gates is ${JSON.stringify(gates)}; the boundary reads the night's gate set off the one record runQueue built, and a missing record would forward every gate as absent`);
   return {
     repoRoot: root,
-    ...(gateStaging ? { gateStaging: true } : {}),
+    ...(gates.gateStaging ? { gateStaging: true } : {}),
     onLanded,
     out: errOut,
     landedTickets: state.runLanded,
-    ...(suiteGate ? { suiteGate } : {}),
-    ...(shapeGate ? { shapeGate } : {}),
-    ...(deepGate ? { deepGate } : {}),
+    ...(gates.suiteGate ? { suiteGate: gates.suiteGate } : {}),
+    ...(gates.shapeGate ? { shapeGate: gates.shapeGate } : {}),
+    ...(gates.deepGate ? { deepGate: gates.deepGate } : {}),
   };
 }
 
@@ -122,20 +123,20 @@ export function deepMinTicketsOf(deepGate, deepDefaults) {
   return value;
 }
 
-export async function runLaunchPhases({ root, sandbox, hooks, probeGate, probeSandbox, suiteGate, shapeGate, deepGate, deepDefaults, baselineGate, turn, state, summary, night, now, errOut, out, outboxDir, minutesValue, stop }) {
+export async function runLaunchPhases({ root, sandbox, hooks, gates, turn, state, summary, night, now, errOut, out, outboxDir, minutesValue, stop }) {
   assert(typeof root === "string" && root !== "", `runLaunchPhases' root is ${JSON.stringify(root)}; pass the repo root`);
   assert(typeof stop === "function", `runLaunchPhases' stop is ${typeof stop}; pass the run's exit funnel`);
-  const baselineOutcome = await baselinePhase({ root, baselineGate, ghFn: turn.ghFn, turn, state, summary, night, now, errOut, out, stop });
+  const baselineOutcome = await baselinePhase({ root, gates, ghFn: turn.ghFn, turn, state, summary, night, now, errOut, out, stop });
   if (baselineOutcome.stopped) return { stopped: true, exit: baselineOutcome.exit };
   const baseline = baselineOutcome.baseline;
-  const probeOutcome = await probePhase({ root, sandbox, hooks, probeGate, probeSandbox, baseline, night, now, errOut, out, outboxDir, state, summary, gh: turn.ghFn, turn, stop });
+  const probeOutcome = await probePhase({ root, sandbox, hooks, gates, baseline, night, now, errOut, out, outboxDir, state, summary, gh: turn.ghFn, turn, stop });
   if (probeOutcome.stopped) return { stopped: true, exit: probeOutcome.exit };
   const probe = probeOutcome.probe;
-  const floor = computeInvocationFloor({ root, baseline, candidate: null, suiteGate, shapeGate, deepGate, deepDefaults, landed: state.runLanded, staged: state.staged });
+  const floor = computeInvocationFloor({ root, baseline, candidate: null, gates, landed: state.runLanded, staged: state.staged });
   night.floor = floor;
   const computeFloor = (candidate) => {
     assert(candidate === null || candidate === undefined || typeof candidate === "object", `computeFloor's candidate is ${typeof candidate}; the landing candidate or null`);
-    const result = computeInvocationFloor({ root, baseline, candidate, suiteGate, shapeGate, deepGate, deepDefaults, landed: state.runLanded, staged: state.staged });
+    const result = computeInvocationFloor({ root, baseline, candidate, gates, landed: state.runLanded, staged: state.staged });
     assert(Number.isFinite(result.secs), `computeFloor resolved ${result?.secs}; the invocation floor carries finite secs`);
     return result;
   };
@@ -143,9 +144,7 @@ export async function runLaunchPhases({ root, sandbox, hooks, probeGate, probeSa
     root,
     sandbox,
     hooks,
-    probeGate,
-    probeSandbox,
-    suiteGate,
+    gates,
     baseline,
     probe,
     turn,
