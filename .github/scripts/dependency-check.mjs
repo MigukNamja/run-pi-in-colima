@@ -66,13 +66,18 @@ const FLAGS = {
   "--root": (opts, argv, i) => { opts.root = argv[++i] || null; return i; },
   "--gh": (opts, argv, i) => { opts.gh = argv[++i] || "gh"; return i; },
   "--npm": (opts, argv, i) => { opts.npm = argv[++i] || "npm"; return i; },
-  "--now": (opts, argv, i) => { opts.nowMs = Number(argv[++i]); return i; },
+  "--now": (opts, argv, i) => {
+    opts.nowMs = Number(argv[++i]);
+    if (!Number.isFinite(opts.nowMs) || opts.nowMs <= 0) return false;
+    return i;
+  },
   "--soak-hours": (opts, argv, i) => {
     opts.soakHours = Number(argv[++i]);
     if (!Number.isFinite(opts.soakHours) || opts.soakHours < 0) return false;
     return i;
   },
 };
+const VALUELESS = new Set(["--dry-run"]);
 
 export function parseArgs(argv) {
   assert(Array.isArray(argv), `parseArgs reads ${typeof argv} for its arguments, and its only caller hands it process.argv.slice(2), which is always an array`);
@@ -81,12 +86,12 @@ export function parseArgs(argv) {
     const a = argv[i];
     const flag = FLAGS[a];
     if (!flag) { console.error(`dependency-check: unknown argument ${a}`); return null; }
+    if (!VALUELESS.has(a) && (!argv[i + 1] || argv[i + 1].startsWith("--"))) { console.error(`dependency-check: ${a} needs a value`); return null; }
     const next = flag(opts, argv, i);
-    if (next === false) return null;
+    if (next === false) { console.error(`dependency-check: bad value for ${a}`); return null; }
     if (typeof next === "number") i = next;
   }
   assert(Number.isFinite(opts.soakHours), `parseArgs returns the soak window ${JSON.stringify(opts.soakHours)} and judgeAll scales it into milliseconds; a window that is not a finite number would hold every stale row forever`);
-  if (opts.nowMs !== null && (!Number.isFinite(opts.nowMs) || opts.nowMs <= 0)) return null;
   opts.nowMs ??= Date.now();
   return opts;
 }
