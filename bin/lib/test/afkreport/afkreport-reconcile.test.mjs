@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { MODULE, makeRepo, run, NO_GH } from "./afkreport-helpers.mjs";
+import { MODULE, makeRepo, runAfkreportScript, NO_GH } from "./afkreport-helpers.mjs";
 
 function writeMarker(dir, body) {
   mkdirSync(join(dir, ".sandcastle"), { recursive: true });
@@ -16,7 +16,7 @@ function readMarker(dir) {
 test("#262: the refused-boundary report writes the record (tip + host + count), best-effort", () => {
   const { dir, git } = makeRepo();
   try {
-    const r = run(dir, [
+    const r = runAfkreportScript(dir, [
       "afkreport_pin_base",
       "git checkout -q -b afk/staging",
       'git commit -q --allow-empty -m "#262: staged, refused"',
@@ -42,7 +42,7 @@ test("#262: reconcile — staged tip reachable from the host branch → note in 
     git(["checkout", "-q", "main"]);
     git(["merge", "-q", "--ff-only", "afk/staging"]);
     writeMarker(dir, `branch afk/staging\nhost main\ntip ${tip}\ncount 1\nat 2026-01-01T00:00:00Z\n`);
-    const r = run(dir, [
+    const r = runAfkreportScript(dir, [
       "afkreport_pin_base",
       '_note="$(afkreport_reconcile "$AFKREPORT_HOSTBRANCH" out.log)" || true',
       'if [[ -n "$_note" ]]; then printf "%s\\n" "$_note"; fi',
@@ -68,7 +68,7 @@ test("#262: reconcile — still stranded (branch lives, tip unreachable) → sil
     const tip = git(["rev-parse", "afk/staging"]);
     git(["checkout", "-q", "main"]);
     writeMarker(dir, `branch afk/staging\nhost main\ntip ${tip}\ncount 1\nat 2026-01-01T00:00:00Z\n`);
-    const r = run(dir, [
+    const r = runAfkreportScript(dir, [
       "afkreport_pin_base",
       '_note="$(afkreport_reconcile "$AFKREPORT_HOSTBRANCH" out.log)" || true',
       'if [[ -n "$_note" ]]; then printf "%s\\n" "$_note"; fi',
@@ -93,7 +93,7 @@ test("#262: reconcile — branch deleted without landing → the deleted note, r
     git(["checkout", "-q", "main"]);
     git(["branch", "-q", "-D", "afk/staging"]);
     writeMarker(dir, `branch afk/staging\nhost main\ntip ${tip}\ncount 1\nat 2026-01-01T00:00:00Z\n`);
-    const r = run(dir, [
+    const r = runAfkreportScript(dir, [
       "afkreport_pin_base",
       '_note="$(afkreport_reconcile "$AFKREPORT_HOSTBRANCH" out.log)" || true',
       'if [[ -n "$_note" ]]; then printf "%s\\n" "$_note"; fi',
@@ -120,7 +120,7 @@ test("#262: reconcile — squash-merge then delete still reconciles (patch-equiv
     git(["commit", "-q", "-m", "#262: squash-landed by hand"]);
     git(["branch", "-q", "-D", "afk/staging"]);
     writeMarker(dir, `branch afk/staging\nhost main\ntip ${tip}\ncount 1\nat 2026-01-01T00:00:00Z\n`);
-    const r = run(dir, [
+    const r = runAfkreportScript(dir, [
       "afkreport_pin_base",
       '_note="$(afkreport_reconcile "$AFKREPORT_HOSTBRANCH" out.log)" || true',
       'if [[ -n "$_note" ]]; then printf "%s\\n" "$_note"; fi',
@@ -139,7 +139,7 @@ test("#262: reconcile — corrupt or missing record degrades to silence (never a
   const { dir } = makeRepo();
   try {
     writeMarker(dir, "not a marker at all\nrandom junk: ¶¶\n");
-    let r = run(dir, [
+    let r = runAfkreportScript(dir, [
       "afkreport_pin_base",
       '_note="$(afkreport_reconcile "$AFKREPORT_HOSTBRANCH" out.log)" || true',
       'if [[ -n "$_note" ]]; then printf "%s\\n" "$_note"; fi',
@@ -147,7 +147,7 @@ test("#262: reconcile — corrupt or missing record degrades to silence (never a
     assert.equal(r.status, 0, r.stderr, "a corrupt record must not fail the launcher");
     assert.equal(r.stdout, "", "corrupt record → silence");
     assert.equal(readMarker(dir), null, "corrupt record → cleared (a broken record must not linger)");
-    r = run(dir, [
+    r = runAfkreportScript(dir, [
       "afkreport_pin_base",
       '_note="$(afkreport_reconcile "$AFKREPORT_HOSTBRANCH" out.log)" || true',
       'if [[ -n "$_note" ]]; then printf "%s\\n" "$_note"; fi',
@@ -169,7 +169,7 @@ test("#262: reconcile — recorded host branch renamed falls back to the current
     git(["merge", "-q", "--ff-only", "afk/staging"]);
     git(["branch", "-q", "-m", "trunk"]);
     writeMarker(dir, `branch afk/staging\nhost main\ntip ${tip}\ncount 1\nat 2026-01-01T00:00:00Z\n`);
-    const r = run(dir, [
+    const r = runAfkreportScript(dir, [
       "afkreport_pin_base",
       '_note="$(afkreport_reconcile "$AFKREPORT_HOSTBRANCH" out.log)" || true',
       'if [[ -n "$_note" ]]; then printf "%s\\n" "$_note"; fi',

@@ -37,7 +37,7 @@ const MREF_SCRIPT =
   'if pk_model_ref "$file" "$model"; then st=ok; else st=$?; fi\n' +
   'printf "st=%s\\nref=%s\\nerr=%s\\n" "$st" "${PK_MODEL_REF-}" "${PK_MODEL_ERR-}"\n';
 
-export function run(script, fixture, cmd, args) {
+export function runProviderkeysScript(script, fixture, cmd, args) {
   const dir = mkdtempSync(join(tmpdir(), "providerkeys-"));
   const file = join(dir, "models.json");
   if (fixture !== null) writeFileSync(file, typeof fixture === "string" ? fixture : JSON.stringify(fixture));
@@ -61,7 +61,7 @@ export function run(script, fixture, cmd, args) {
   }
 }
 
-export const parse = (fixture, scope = []) => run(PK_SCRIPT, fixture, "pk_parse", scope);
-export const translate = (fixture) => run(PK_SCRIPT, fixture, "pk_translate", []);
-export const mref = (fixture, model) => run(MREF_SCRIPT, fixture, "pk_model_ref", [model]);
+export const parse = (fixture, scope = []) => runProviderkeysScript(PK_SCRIPT, fixture, "pk_parse", scope);
+export const translate = (fixture) => runProviderkeysScript(PK_SCRIPT, fixture, "pk_translate", []);
+export const mref = (fixture, model) => runProviderkeysScript(MREF_SCRIPT, fixture, "pk_model_ref", [model]);
 export const greenpt = (apiKey) => ({ providers: { greenpt: { baseUrl: "https://example.invalid", apiKey, models: [] } } });

@@ -16,7 +16,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { extents, run, writeTree } from "./helpers.mjs";
+import { extents, runCcnscan, writeTree } from "./helpers.mjs";
 
 const PROPERTIES = [
   ["a member access", "const a = obj.function;\n", []],
@@ -57,7 +57,7 @@ test("#1768: a `function` naming a property scans clean — and node parses ever
     const root = treeOf(src);
     const parsed = spawnSync(process.execPath, ["--check", join(root, "s.mjs")], { encoding: "utf8" });
     assert.equal(parsed.status, 0, `a ${shape} must be valid JavaScript to justify this rule: ${parsed.stderr.trim()}`);
-    const r = run([root]);
+    const r = runCcnscan([root]);
     assert.equal(r.status, 0, `a ${shape} must not be refused, got exit ${r.status}: ${r.stderr.trim()}`);
     assert.deepEqual(namesOf(root), want, `a ${shape} should report exactly ${JSON.stringify(want)}`);
   }
@@ -66,7 +66,7 @@ test("#1768: a `function` naming a property scans clean — and node parses ever
 test("#1768: the property rule leaves every real signature findable, under its own name", () => {
   for (const [shape, src, want] of SIGNATURES) {
     const root = treeOf(src);
-    const r = run([root]);
+    const r = runCcnscan([root]);
     assert.equal(r.status, 0, `a ${shape} must not be refused: ${r.stderr.trim()}`);
     assert.deepEqual(namesOf(root), want, `${shape} should report exactly ${JSON.stringify(want)}`);
   }
@@ -74,7 +74,7 @@ test("#1768: the property rule leaves every real signature findable, under its o
 
 test("#1768: a `function` that is neither a signature nor a property still refuses with exit 2", () => {
   for (const [shape, src, want] of REFUSED) {
-    const r = run([treeOf(src)]);
+    const r = runCcnscan([treeOf(src)]);
     assert.equal(r.status, 2, `a ${shape} must refuse, got exit ${r.status}: ${r.stdout}${r.stderr}`);
     assert.match(r.stderr, want, `a ${shape} must refuse for the stated reason, got: ${r.stderr.trim()}`);
     assert.doesNotMatch(r.stdout, /s\.mjs/, `a refused scan prints no census: ${r.stdout}`);

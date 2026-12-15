@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const VERDICT = join(ROOT, ".github", "scripts", "suite-log-verdict.sh");
 
-const RUN = (biteLine, skipped) => `TAP version 13
+const SUITE_TAP = (biteLine, skipped) => `TAP version 13
 # Subtest: context-file check migrates onto the word-bounded token matcher (#62)
 ok 370 - context-file check migrates onto the word-bounded token matcher (#62)
 ${biteLine}
@@ -56,17 +56,17 @@ function verdict(log, args = []) {
 }
 
 test("the verdict accepts a run in which the bite test passed", () => {
-  const r = verdict(RUN(PASSED, false));
+  const r = verdict(SUITE_TAP(PASSED, false));
   assert.equal(r.status, 0, `expected a pass, got ${r.status}: ${r.stderr}`);
 });
 
 test("the verdict accepts the unescaped spelling CI emitted for the same test", () => {
-  const r = verdict(RUN(PASSED.replace("\\#119", "#119"), false));
+  const r = verdict(SUITE_TAP(PASSED.replace("\\#119", "#119"), false));
   assert.equal(r.status, 0, `expected a pass, got ${r.status}: ${r.stderr}`);
 });
 
 test("the verdict refuses a run whose bite test skipped, and says why", () => {
-  const r = verdict(RUN(SKIPPED, true));
+  const r = verdict(SUITE_TAP(SKIPPED, true));
   assert.notEqual(r.status, 0, "a skipped bite test must not pass this job");
   assert.match(r.stderr, /skipped/i, "the reason must name the skip");
   assert.match(r.stderr, /gitleaks not installed/, "and quote the skip's own line");
@@ -138,7 +138,7 @@ ${PASSED}
 });
 
 test("the verdict refuses a run that never reached the bite test", () => {
-  const r = verdict(RUN("# (the bite test is absent from this log)", false));
+  const r = verdict(SUITE_TAP("# (the bite test is absent from this log)", false));
   assert.notEqual(r.status, 0, "an absent bite test must not pass this job");
   assert.match(r.stderr, /#119/, "the reason must name the test");
 });

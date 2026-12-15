@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tsxSkipOption } from "../../harness/lib/tsx-runtime.mjs";
-import { dockerLog, harness, run, SANDBOX_ID } from "./lib/attachgate-harness.mjs";
+import { dockerLog, harness, runAttachProbe, SANDBOX_ID } from "./lib/attachgate-harness.mjs";
 import { renderedEntryPath } from "../../harness/lib/renderedentry.mjs";
 
 const ROOT = join(import.meta.dirname, "..", "..");
@@ -26,7 +26,7 @@ test("template and rendered tui.mts carry the byte-identical #236 probe block", 
 
 test("#236 contract: live session + plain run (no TUI_ATTACH) NEVER attaches — not even a docker probe", { skip: tsxSkip }, (t) => {
   const h = { ...harness(t), tsx: TSX };
-  const r = run(h, tpl(), true);
+  const r = runAttachProbe(h, tpl(), true);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(dockerLog(h.dir), "", "without --attach the probe must not even ask docker");
   assert.match(r.stdout, /^RESULT=$/m);
@@ -35,7 +35,7 @@ test("#236 contract: live session + plain run (no TUI_ATTACH) NEVER attaches —
 
 test("#236 contract: TUI_ATTACH=0 (ambient, not from --attach) must not opt in — strict ===1", { skip: tsxSkip }, (t) => {
   const h = { ...harness(t), tsx: TSX };
-  const r = run(h, tpl(), true, { TUI_ATTACH: "0" });
+  const r = runAttachProbe(h, tpl(), true, { TUI_ATTACH: "0" });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(dockerLog(h.dir), "");
   assert.match(r.stdout, /^RESULT=$/m);
@@ -44,7 +44,7 @@ test("#236 contract: TUI_ATTACH=0 (ambient, not from --attach) must not opt in �
 
 test("#234 preserved: --attach + running container + live session attaches", { skip: tsxSkip }, (t) => {
   const h = { ...harness(t), tsx: TSX };
-  const r = run(h, tpl(), true, { TUI_ATTACH: "1", DOCKER_SHIM_RUNNING: "1", DOCKER_SHIM_SESSION: "1" });
+  const r = runAttachProbe(h, tpl(), true, { TUI_ATTACH: "1", DOCKER_SHIM_RUNNING: "1", DOCKER_SHIM_SESSION: "1" });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, new RegExp(`^RESULT=${SANDBOX_ID}$`, "m"));
   const log = dockerLog(h.dir);
@@ -56,7 +56,7 @@ test("#234 preserved: --attach + running container + live session attaches", { s
 
 test("--attach + container gone (stale record) → fresh-launch fallthrough, note on stderr", { skip: tsxSkip }, (t) => {
   const h = { ...harness(t), tsx: TSX };
-  const r = run(h, tpl(), true, { TUI_ATTACH: "1", DOCKER_SHIM_RUNNING: "0" });
+  const r = runAttachProbe(h, tpl(), true, { TUI_ATTACH: "1", DOCKER_SHIM_RUNNING: "0" });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /^RESULT=$/m);
   assert.match(r.stderr, /nothing live to attach to/);
@@ -65,7 +65,7 @@ test("--attach + container gone (stale record) → fresh-launch fallthrough, not
 
 test("--attach + dead pi-work session → fresh-launch fallthrough, note on stderr", { skip: tsxSkip }, (t) => {
   const h = { ...harness(t), tsx: TSX };
-  const r = run(h, tpl(), true, { TUI_ATTACH: "1", DOCKER_SHIM_RUNNING: "1", DOCKER_SHIM_SESSION: "0" });
+  const r = runAttachProbe(h, tpl(), true, { TUI_ATTACH: "1", DOCKER_SHIM_RUNNING: "1", DOCKER_SHIM_SESSION: "0" });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /^RESULT=$/m);
   assert.match(r.stderr, /nothing live to attach to/);
@@ -74,7 +74,7 @@ test("--attach + dead pi-work session → fresh-launch fallthrough, note on stde
 test("--attach + stale (missing) sandbox-id → fresh-launch fallthrough, note on stderr, no docker call", { skip: tsxSkip }, (t) => {
   const h = { ...harness(t), tsx: TSX };
   rmSync(join(h.dir, "sandbox-id"));
-  const r = run(h, tpl(), true, { TUI_ATTACH: "1" });
+  const r = runAttachProbe(h, tpl(), true, { TUI_ATTACH: "1" });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /^RESULT=$/m);
   assert.match(r.stderr, /nothing live to attach to/);
@@ -90,7 +90,7 @@ test("#234: the attach exec module pins the docker attach argv and the shared te
 
 test("TTY gate holds: TUI_ATTACH=1 without a TTY never probes (note still fires, truthfully)", { skip: tsxSkip }, (t) => {
   const h = { ...harness(t), tsx: TSX };
-  const r = run(h, tpl(), false, { TUI_ATTACH: "1" });
+  const r = runAttachProbe(h, tpl(), false, { TUI_ATTACH: "1" });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(dockerLog(h.dir), "");
   assert.match(r.stdout, /^RESULT=$/m);

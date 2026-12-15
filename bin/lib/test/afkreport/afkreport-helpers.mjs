@@ -24,7 +24,7 @@ export function makeRepo() {
   return { dir, git };
 }
 
-export function run(repo, script, { stub = null, env = {} } = {}) {
+export function runAfkreportScript(repo, script, { stub = null, env = {} } = {}) {
   const e = { ...process.env };
   if (stub) e.PATH = `${stub}:${process.env.PATH}`;
   Object.assign(e, env);

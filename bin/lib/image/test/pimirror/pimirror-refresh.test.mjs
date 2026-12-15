@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { IMAGEBUILD, cliLine, dockerfile, fakeHome, makeDf, run, stubPi } from "./pimirror-helpers.mjs";
+import { IMAGEBUILD, cliLine, dockerfile, fakeHome, makeDf, runPimirrorScript, stubPi } from "./pimirror-helpers.mjs";
 
 test("refresh (full) re-pins both install lines byte-identically to the template render", () => {
   const dir = mkdtempSync(join(tmpdir(), "pimirror-"));
@@ -12,7 +12,7 @@ test("refresh (full) re-pins both install lines byte-identically to the template
     const stub = stubPi(dir, "1.3.0");
     const before = dockerfile('"pi-web-access@0.43.0" "pi-agentsmd" ');
     const df = makeDf(dir, "Dockerfile", before);
-    const r = run(`pimirror_refresh ${JSON.stringify(df)} full`, {
+    const r = runPimirrorScript(`pimirror_refresh ${JSON.stringify(df)} full`, {
       home,
       env: { PATH: `${stub}:${process.env.PATH}` },
     });
@@ -34,7 +34,7 @@ test("refresh is idempotent: second run over a current file reports unchanged", 
     const stub = stubPi(dir, "1.3.0");
     const df = makeDf(dir, "Dockerfile", dockerfile('"pi-web-access@0.44.0" ', "@earendil-works/pi-coding-agent@1.3.0"));
     const bytes1 = readFileSync(df);
-    const r = run(`pimirror_refresh ${JSON.stringify(df)} full`, {
+    const r = runPimirrorScript(`pimirror_refresh ${JSON.stringify(df)} full`, {
       home,
       env: { PATH: `${stub}:${process.env.PATH}` },
     });
@@ -58,7 +58,7 @@ test("refresh (cli mode) patches only the CLI line — the AFK image has no loop
       "",
     ].join("\n");
     const df = makeDf(dir, "Dockerfile.afk", before);
-    const r = run(`pimirror_refresh ${JSON.stringify(df)} cli`, {
+    const r = runPimirrorScript(`pimirror_refresh ${JSON.stringify(df)} cli`, {
       env: { PATH: `${stub}:${process.env.PATH}` },
     });
     assert.equal(r.status, 0, r.stderr);
@@ -66,7 +66,7 @@ test("refresh (cli mode) patches only the CLI line — the AFK image has no loop
     assert.equal(readFileSync(df, "utf8"),
       ["FROM node:22-bookworm", cliLine("@earendil-works/pi-coding-agent@2.0.0"), 'CMD ["sleep", "infinity"]', ""].join("\n"));
     const interactive = makeDf(dir, "Dockerfile", dockerfile('"pi-web-access@0.43.0" '));
-    const r2 = run(`pimirror_refresh ${JSON.stringify(interactive)} cli`, {
+    const r2 = runPimirrorScript(`pimirror_refresh ${JSON.stringify(interactive)} cli`, {
       env: { PATH: `${stub}:${process.env.PATH}` },
     });
     assert.equal(r2.status, 0, r2.stderr);
@@ -81,7 +81,7 @@ test("full mode against a loop-less Dockerfile dies loudly (wrong mode for the s
   try {
     const df = makeDf(dir, "Dockerfile.afk", dockerfile("", "@earendil-works/pi-coding-agent").replace(/^RUN cd .*\n/m, ""));
     const before = readFileSync(df);
-    const r = run(`pimirror_refresh ${JSON.stringify(df)} full`);
+    const r = runPimirrorScript(`pimirror_refresh ${JSON.stringify(df)} full`);
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /extension install line not found/);
     assert.match(r.stderr, /bin\/init-repo\.sh/);
@@ -96,18 +96,18 @@ test("refresh dies on a missing install line or missing file, leaving the tree u
   try {
     const corrupt = makeDf(dir, "corrupt", dockerfile('"pi-web-access@0.43.0" ').replace(/^RUN npm install -g .*\n/m, ""));
     const bytes = readFileSync(corrupt);
-    let r = run(`pimirror_refresh ${JSON.stringify(corrupt)} full`);
+    let r = runPimirrorScript(`pimirror_refresh ${JSON.stringify(corrupt)} full`);
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /pi CLI install line not found/);
     assert.ok(readFileSync(corrupt).equals(bytes), "atomicity: a failed refresh must not write");
 
-    r = run(`pimirror_refresh ${JSON.stringify(join(dir, "nope"))} full`);
+    r = runPimirrorScript(`pimirror_refresh ${JSON.stringify(join(dir, "nope"))} full`);
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /missing — run bin\/init-repo\.sh/);
 
     const df = makeDf(dir, "Dockerfile", dockerfile('"pi-web-access@0.43.0" '));
     const b2 = readFileSync(df);
-    r = run(`pimirror_refresh ${JSON.stringify(df)} wat`);
+    r = runPimirrorScript(`pimirror_refresh ${JSON.stringify(df)} wat`);
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /mode must be full\|cli/);
     assert.ok(readFileSync(df).equals(b2));
@@ -122,7 +122,7 @@ test("host version bump changes the hash-gate input bytes; unchanged host does n
     const stub = stubPi(dir, "1.3.0");
     const df = makeDf(dir, "Dockerfile", dockerfile('"pi-web-access@0.43.0" '));
     const hash = (home) =>
-      run(
+      runPimirrorScript(
         [
           `source ${JSON.stringify(IMAGEBUILD)}`,
           `pimirror_refresh ${JSON.stringify(df)} full >/dev/null`,
@@ -148,7 +148,7 @@ test("the stamp survives a refresh (passthrough) and lands in the hash inputs", 
     const stub = stubPi(dir, "1.3.0");
     const sha = "c".repeat(64);
     const df = makeDf(dir, "Dockerfile", dockerfile('"pi-web-access@0.43.0" ') + `# render stamp: tpl Dockerfile.tpl sha256:${sha} — template changed? run bin/init-repo.sh\n`);
-    const r = run(`pimirror_refresh ${JSON.stringify(df)} full`, { home, env: { PATH: `${stub}:${process.env.PATH}` } });
+    const r = runPimirrorScript(`pimirror_refresh ${JSON.stringify(df)} full`, { home, env: { PATH: `${stub}:${process.env.PATH}` } });
     assert.equal(r.status, 0, r.stderr);
     const after = readFileSync(df, "utf8");
     assert.ok(after.includes(`sha256:${sha}`), "the stamp line must pass through a re-pin untouched");

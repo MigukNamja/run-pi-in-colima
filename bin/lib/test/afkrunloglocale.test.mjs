@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { run } from "../../../harness/lib/afkrunlogfixture.mjs";
+import { runAfkrunlogScript } from "../../../harness/lib/afkrunlogfixture.mjs";
 
 test("#576 the Darwin locale pin is validated, not assumed — sourcing stays silent on a host that lacks the locale it names", () => {
   const dir = mkdtempSync(join(tmpdir(), "afkrunlog-locale-"));
@@ -15,7 +15,7 @@ test("#576 the Darwin locale pin is validated, not assumed — sourcing stays si
       "printf '%s\\n' 'AFK▶ #9 multibyte survives' | awk '{ print }'",
       "",
     ].join("\n");
-    const r = run(dir, script, { PATH: `${join(dir, "stub")}:${process.env.PATH}` });
+    const r = runAfkrunlogScript(dir, script, { PATH: `${join(dir, "stub")}:${process.env.PATH}` });
     assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
     assert.equal(r.stderr, "", `an unpinned or invalid locale is refused by setlocale and warns on every subshell:\n${r.stderr}`);
     const pinned = r.stdout.match(/^LC_ALL=(.*)$/m)[1];
@@ -51,7 +51,7 @@ test("#576 candidate order: a locale the host refuses falls through to the next 
       ].join("\n"),
       { mode: 0o755 },
     );
-    const r = run(dir, 'afkrunlog_pick_locale || printf \'%s\\n\' "none"\n', {
+    const r = runAfkrunlogScript(dir, 'afkrunlog_pick_locale || printf \'%s\\n\' "none"\n', {
       PATH: `${join(dir, "stub")}:${process.env.PATH}`,
     });
     assert.equal(r.status, 0, `stderr:\n${r.stderr}`);

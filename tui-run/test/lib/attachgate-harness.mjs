@@ -53,7 +53,7 @@ export function buildModule(dir, block, simulateTTY) {
   );
 }
 
-export function run(h, tpl, simulateTTY, env = {}) {
+export function runAttachProbe(h, tpl, simulateTTY, env = {}) {
   buildModule(h.dir, tpl, simulateTTY);
   const { TMUX: _t, TUI_ATTACH: _a, ...hostEnv } = process.env;
   return spawnSync(h.tsx, [join(h.dir, "probe.mts")], {

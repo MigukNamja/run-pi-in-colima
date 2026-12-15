@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { LIB, TPL, cliPreflight, preflightRun, run, withAfksyncRepo } from "./afksync-helpers.mjs";
+import { LIB, TPL, cliPreflight, preflightRun, runAfksyncScript, withAfksyncRepo } from "./afksync-helpers.mjs";
 import { nonRepoDir } from "../../../../harness/lib/nonrepodir.mjs";
 
 test("preflight passes a clean clone (rc 0, silent)", () => {
@@ -175,7 +175,7 @@ test("cli: any other argv (or no argv) refuses with the usage — a bare exec mu
 });
 
 test("sourcing the module still defines the CLI function but never dispatches it (the launcher's contract)", () => {
-  const r = run('[[ "$(type -t afksync_cli)" == "function" ]]');
+  const r = runAfksyncScript('[[ "$(type -t afksync_cli)" == "function" ]]');
   assert.equal(r.status, 0, "the CLI dispatch must exist as a function after source");
   assert.equal(r.stderr, "", "sourcing must not exec anything — the launcher calls the functions itself");
 });

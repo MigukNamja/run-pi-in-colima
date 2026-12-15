@@ -67,7 +67,7 @@ export function makeFixture() {
   writeFileSync(join(base, "meminfo"), "MemAvailable:   16000000 kB\n");
   const installer = join(target, "vito/cezar/install.sh");
   const depcruise = join(targetBin, "depcruise");
-  assert(existsSync(installer), `${installer} is missing from the copied tree, so every run() would fail before testing anything`);
+  assert(existsSync(installer), `${installer} is missing from the copied tree, so every runInstallScript() would fail before testing anything`);
   assert(existsSync(depcruise), `${depcruise} is missing, so --check would read the host dependency-cruiser instead`);
   return { base, target, bin };
 }
@@ -82,12 +82,12 @@ export function suiteBash() {
   })();
   assert(
     isAbsolute(bashPath) || !bashPath.includes("/"),
-    `suiteBash hands spawnSync ${bashPath} as the interpreter for install.sh; a path carrying a directory part that is not absolute resolves against whatever directory run() happens to be in, so the suite would execute under a different bash than the one this host was probed for`,
+    `suiteBash hands spawnSync ${bashPath} as the interpreter for install.sh; a path carrying a directory part that is not absolute resolves against whatever directory runInstallScript() happens to be in, so the suite would execute under a different bash than the one this host was probed for`,
   );
   return bashPath;
 }
 
-export function run(fx, args, env = {}) {
+export function runInstallScript(fx, args, env = {}) {
   const clean = { ...process.env };
   for (const k of Object.keys(clean)) if (/proxy/i.test(k) || k === "NODE_OPTIONS") delete clean[k];
   const r = spawnSync(suiteBash(), [INSTALL, ...args, fx.target], {

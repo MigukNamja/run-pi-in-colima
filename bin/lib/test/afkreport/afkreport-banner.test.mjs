@@ -2,12 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { makeRepo, run, NO_GH, makeStub, banner } from "./afkreport-helpers.mjs";
+import { makeRepo, runAfkreportScript, NO_GH, makeStub, banner } from "./afkreport-helpers.mjs";
 
 test("#181 pin_base: the run base and host branch are pinned before the child starts", () => {
   const { dir, git } = makeRepo();
   try {
-    const r = run(dir, "afkreport_pin_base\nprintf '%s|%s\\n' \"$AFKREPORT_BASE\" \"$AFKREPORT_HOSTBRANCH\"\n");
+    const r = runAfkreportScript(dir, "afkreport_pin_base\nprintf '%s|%s\\n' \"$AFKREPORT_BASE\" \"$AFKREPORT_HOSTBRANCH\"\n");
     assert.equal(r.status, 0, r.stderr);
     assert.equal(r.stdout, `${git(["rev-parse", "HEAD"])}|main\n`);
   } finally {
@@ -18,7 +18,7 @@ test("#181 pin_base: the run base and host branch are pinned before the child st
 test("#181 close banner: one #<n>: commit → per-issue banner with tracker state, sync outcome, hash + subject", () => {
   const { dir, git } = makeRepo();
   try {
-    const r = run(dir, [
+    const r = runAfkreportScript(dir, [
       "afkreport_pin_base",
       'git commit -q --allow-empty -m "#181: make the log readable"',
       'afkreport_emit "$AFKREPORT_BASE" "$AFKREPORT_HOSTBRANCH" out.log',
@@ -36,7 +36,7 @@ test("#181 close banner: one #<n>: commit → per-issue banner with tracker stat
 test("#181 multiple commits, multiple issues: one banner per issue in first-appearance order", () => {
   const { dir, git } = makeRepo();
   try {
-    const r = run(dir, [
+    const r = runAfkreportScript(dir, [
       "afkreport_pin_base",
       'git commit -q --allow-empty -m "#181: first"',
       'git commit -q --allow-empty -m "#182: second"',
@@ -61,7 +61,7 @@ test("#181 multiple commits, multiple issues: one banner per issue in first-appe
 test("#182 collision: an issue number that prefixes an earlier one is never dropped (#23 synced before #2)", () => {
   const { dir, git } = makeRepo();
   try {
-    const r = run(dir, [
+    const r = runAfkreportScript(dir, [
       "afkreport_pin_base",
       'git commit -q --allow-empty -m "#23: the longer number lands first"',
       'git commit -q --allow-empty -m "#2: the shorter number must not be swallowed"',
@@ -85,7 +85,7 @@ test("#181 tracker state: gh answers → closed / still open, and still-open fla
   const { dir, git } = makeRepo();
   try {
     const stub = makeStub(join(dir, "stub"), 'case "$3" in 181) printf "CLOSED\\n";; *) printf "OPEN\\n";; esac');
-    const r = run(dir, [
+    const r = runAfkreportScript(dir, [
       "afkreport_pin_base",
       'git commit -q --allow-empty -m "#181: synced and closed"',
       'git commit -q --allow-empty -m "#182: synced but open"',
@@ -105,7 +105,7 @@ test("#181 tracker state: a hung gh degrades to 'tracker unavailable' — bounde
   const { dir, git } = makeRepo();
   try {
     const stub = makeStub(join(dir, "stub"), "sleep 30 </dev/null >/dev/null 2>&1; printf 'CLOSED\\n'");
-    const r = run(dir, [
+    const r = runAfkreportScript(dir, [
       "afkreport_pin_base",
       'git commit -q --allow-empty -m "#181: slow tracker"',
       'afkreport_emit "$AFKREPORT_BASE" "$AFKREPORT_HOSTBRANCH" out.log',
@@ -121,7 +121,7 @@ test("#181 tracker state: a garbage gh answer degrades to 'tracker unavailable' 
   const { dir, git } = makeRepo();
   try {
     const stub = makeStub(join(dir, "stub"), "printf 'MERVYN\\n'");
-    const r = run(dir, [
+    const r = runAfkreportScript(dir, [
       "afkreport_pin_base",
       'git commit -q --allow-empty -m "#181: weird tracker"',
       'afkreport_emit "$AFKREPORT_BASE" "$AFKREPORT_HOSTBRANCH" out.log',
@@ -136,7 +136,7 @@ test("#181 tracker state: a garbage gh answer degrades to 'tracker unavailable' 
 test("#181 graceful degradation: commits without the #<n>: convention → explicit attribution-unavailable line", () => {
   const { dir, git } = makeRepo();
   try {
-    const r = run(dir, [
+    const r = runAfkreportScript(dir, [
       "afkreport_pin_base",
       'git commit -q --allow-empty -m "fix the launcher"',
       'git commit -q --allow-empty -m "#181: one attributed, one not"',
@@ -158,7 +158,7 @@ test("#181 graceful degradation: commits without the #<n>: convention → explic
 test("#181 graceful degradation: an empty run base → 'sync outcome unknown', never a crash", () => {
   const { dir } = makeRepo();
   try {
-    const r = run(dir, 'afkreport_emit "" "main" out.log\n');
+    const r = runAfkreportScript(dir, 'afkreport_emit "" "main" out.log\n');
     assert.equal(r.status, 0, r.stderr);
     assert.equal(
       readFileSync(join(dir, "out.log"), "utf8"),
@@ -172,7 +172,7 @@ test("#181 graceful degradation: an empty run base → 'sync outcome unknown', n
 test("#181 style: the appended report is plain text — no ANSI escapes, rule is exactly 55 ━", () => {
   const { dir, git } = makeRepo();
   try {
-    const r = run(dir, [
+    const r = runAfkreportScript(dir, [
       "afkreport_pin_base",
       'git commit -q --allow-empty -m "#181: style check"',
       'afkreport_emit "$AFKREPORT_BASE" "$AFKREPORT_HOSTBRANCH" out.log',

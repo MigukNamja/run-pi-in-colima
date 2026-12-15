@@ -14,7 +14,7 @@ export const FIXTURE = join(ROOT, "harness", "fixtures", "pipatch-tree");
 export const TEMPLATE = join(ROOT, "bin", "lib", "slice", "tpl", "Dockerfile.tpl");
 export const PIPATCHRENDER = join(ROOT, "bin", "lib", "slice", "pipatchrender.sh");
 
-export function run(args, cwd) {
+export function runPipatch(args, cwd) {
 	const r = spawnSync(process.execPath, [SOURCE, ...args], { encoding: "utf8", cwd });
 	return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }

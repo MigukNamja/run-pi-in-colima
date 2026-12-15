@@ -57,9 +57,9 @@ export function makeAfkrunlogSandbox() {
   return dir;
 }
 
-export function run(dir, script, extraEnv = {}) {
-  assert(dir?.length > 0, `run executed the script under test inside ${JSON.stringify(dir)}, and an empty value runs it in the harness working directory — the module then reads and writes the tree under test instead of the sandbox`);
-  assert(script?.length > 0, `run executed ${JSON.stringify(script?.length)} bytes of the script under test, and it is spliced straight into the bash invocation after sourcing the module — an empty script exits 0 having done nothing and the suite reads the log that was never written`);
+export function runAfkrunlogScript(dir, script, extraEnv = {}) {
+  assert(dir?.length > 0, `runAfkrunlogScript executed the script under test inside ${JSON.stringify(dir)}, and an empty value runs it in the harness working directory — the module then reads and writes the tree under test instead of the sandbox`);
+  assert(script?.length > 0, `runAfkrunlogScript executed ${JSON.stringify(script?.length)} bytes of the script under test, and it is spliced straight into the bash invocation after sourcing the module — an empty script exits 0 having done nothing and the suite reads the log that was never written`);
   const outPath = join(dir, "spawn-stdout.txt");
   const errPath = join(dir, "spawn-stderr.txt");
   const outFd = openSync(outPath, "w");

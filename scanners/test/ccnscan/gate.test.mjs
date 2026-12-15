@@ -11,36 +11,36 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { REPO, ceilings, fixture, run, scanJson } from "./helpers.mjs";
+import { REPO, ceilings, fixture, runCcnscan, scanJson } from "./helpers.mjs";
 import { rows } from "../../../.github/scripts/test/steplist.mjs";
 
 test("the gate vocabulary: --ccn/--lines move the ceiling, and --fail refuses only when asked (#626 wires it)", () => {
-  const report = run([fixture("else-if-chain")]);
+  const report = runCcnscan([fixture("else-if-chain")]);
   assert.equal(report.status, 0, "report-only is the default — the census is evidence until #626 wires it into the gate");
   assert.match(report.stdout, /\(nothing over the ceiling\)/, "grade is CCN 4 and under a ceiling of 10");
 
-  const narrowed = run(["--ccn", "3", fixture("else-if-chain")]);
+  const narrowed = runCcnscan(["--ccn", "3", fixture("else-if-chain")]);
   assert.match(narrowed.stdout, /grade ccn=4 lines=10/, "--ccn 3 must surface grade, and the row states both numbers");
 
-  const refused = run(["--fail", "--ccn", "3", fixture("else-if-chain")]);
+  const refused = runCcnscan(["--fail", "--ccn", "3", fixture("else-if-chain")]);
   assert.equal(refused.status, 1, "--fail must exit 1 when a function is over the ceiling");
 
-  const raised = run(["--fail", "--ccn", "4", "--lines", "10", fixture("else-if-chain")]);
+  const raised = runCcnscan(["--fail", "--ccn", "4", "--lines", "10", fixture("else-if-chain")]);
   assert.equal(raised.status, 0, "the ceilings are inclusive: a function AT the ceiling is not over it");
 
-  const quiet = run(["--ccn", String(ceilings().ccn), fixture("else-if-chain")]);
+  const quiet = runCcnscan(["--ccn", String(ceilings().ccn), fixture("else-if-chain")]);
   assert.match(quiet.stdout, /\(nothing over the ceiling\)/, "under the ceiling the table says so rather than printing rows");
 });
 
 test("the human table names every over-ceiling function worst-first and closes with its counts", () => {
-  const r = run([fixture("string-brace")]);
+  const r = runCcnscan([fixture("string-brace")]);
   assert.equal(r.status, 0, r.stderr);
   const lines = r.stdout.trimEnd().split("\n");
   const c = ceilings();
   assert.ok(lines[0].startsWith(`ccnscan — CCN > ${c.ccn} or > ${c.lines} lines`), "the header states the ceilings it applied");
   assert.match(lines.at(-1), /^files=1 functions=1 ccn-over=0 length-over=0$/, "the summary line carries files, functions and both over-ceiling counts");
 
-  const ordered = run(["--all", fixture("else-if-chain")]).stdout.trimEnd().split("\n").slice(1, -1).map((l) => l.split(" ")[1]);
+  const ordered = runCcnscan(["--all", fixture("else-if-chain")]).stdout.trimEnd().split("\n").slice(1, -1).map((l) => l.split(" ")[1]);
   assert.deepEqual(ordered, ["grade"], "a one-function fixture still prints exactly one row");
 });
 

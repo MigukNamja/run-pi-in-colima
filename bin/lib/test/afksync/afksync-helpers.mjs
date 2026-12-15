@@ -36,7 +36,7 @@ export const INCIDENT_WALL = [
   "",
 ].join("\n");
 
-export function run(script) {
+export function runAfksyncScript(script) {
   const full = ["set -euo pipefail", `source ${JSON.stringify(LIB)}`, script].join("\n");
   return spawnSync("bash", ["-c", full], { encoding: "utf8" });
 }
@@ -136,7 +136,7 @@ export function keptCaptures(dir) {
 }
 
 export function preflightRun(repoDir) {
-  return run(
+  return runAfksyncScript(
     [
       'die() { printf "REFUSAL: %s\\n" "$*" >&2; exit 9; }',
       `cd ${JSON.stringify(repoDir)}`,

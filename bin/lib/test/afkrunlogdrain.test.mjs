@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { FULL_SCRIPT, MODULE, makeAfkrunlogSandbox, orphanFollowers, run, tagOf } from "../../../harness/lib/afkrunlogfixture.mjs";
+import { FULL_SCRIPT, MODULE, makeAfkrunlogSandbox, orphanFollowers, runAfkrunlogScript, tagOf } from "../../../harness/lib/afkrunlogfixture.mjs";
 import { laggedTailStub, paddedWcStub } from "../../../harness/lib/afkrunlogstubs.mjs";
 
 test("#403 afk_run_logged drains a lagged follower to EOF before stopping it: the child's last-act banner lands exactly once on both sinks, no Terminated notice, prompt teardown (drain path; the fallback-kill path is exempt from the silence assertions)", () => {
@@ -18,7 +18,7 @@ test("#403 afk_run_logged drains a lagged follower to EOF before stopping it: th
       'test ! -e "$AFKRUNLOG_WORK"',
       "",
     ].join("\n");
-    const r = run(dir, script, {
+    const r = runAfkrunlogScript(dir, script, {
       PATH: `${stubDir}:${process.env.PATH}`,
       AFKRUNLOG_TEST_LATE_SLEEP: "0.6",
       AFKRUNLOG_DRAIN_TRIES: "30",
@@ -41,7 +41,7 @@ test("#186 the follower reads a run log whose size wc pads with leading blanks (
   const dir = makeAfkrunlogSandbox();
   try {
     const stubDir = paddedWcStub(dir);
-    const r = run(dir, FULL_SCRIPT, { PATH: `${stubDir}:${process.env.PATH}` });
+    const r = runAfkrunlogScript(dir, FULL_SCRIPT, { PATH: `${stubDir}:${process.env.PATH}` });
     assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
     assert.match(r.stdout, /^rc=0$/m, `stdout:\n${r.stdout}`);
     const log = readFileSync(join(dir, ".sandcastle", "logs", "afk.log"), "utf8");
@@ -70,7 +70,7 @@ test("#528 afkrunlog_stop_tail kills a live follower pid and drains a second tim
       'printf "wrc=%s state=%s stopf=%s\\n" "$wrc" "$state" "$([ -e "$stopf" ] && echo yes || echo no)"',
       "",
     ].join("\n");
-    const r = run(dir, script, { AFKRUNLOG_DRAIN_TICK: "0.05" });
+    const r = runAfkrunlogScript(dir, script, { AFKRUNLOG_DRAIN_TICK: "0.05" });
     assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
     assert.match(r.stdout, /^wrc=143 state=gone stopf=yes$/m,
       "the live pid must be signalled (wait reports the TERM), the pid file consulted, and the stop flag touched");

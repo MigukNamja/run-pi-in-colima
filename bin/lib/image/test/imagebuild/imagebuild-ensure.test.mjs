@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { run, dockerCalls, npxCalls, ensureFixture, ensureHash, seedHash } from "./imagebuild-helpers.mjs";
+import { runImagebuildCase, dockerCalls, npxCalls, ensureFixture, ensureHash, seedHash } from "./imagebuild-helpers.mjs";
 
 test("#283 image_ensure: a fresh image with a matching hash and manifest skips the build and runs nothing but the freshness probe", () => {
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
@@ -19,7 +19,7 @@ test("#283 image_ensure: a fresh image with a matching hash and manifest skips t
     ensureFixture(dir);
     seedHash(dir);
     writeFileSync(join(dir, "pistate"), "pi-core 1.2.3\n");
-    const r = run(dir, 'IMAGE_SMOKE= image_ensure img df epi hashf pistate 0');
+    const r = runImagebuildCase(dir, 'IMAGE_SMOKE= image_ensure img df epi hashf pistate 0');
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /is up to date — skipping build/);
     assert.deepEqual(npxCalls(dir), [], "a fresh image must not rebuild");
@@ -37,7 +37,7 @@ test("#283 image_ensure: a stale hash builds, runs the smoke battery, then write
     ensureFixture(dir);
     writeFileSync(join(dir, "hashf"), "stale\n");
     writeFileSync(join(dir, "pistate"), "pi-core 1.2.3\n");
-    const r = run(dir, [
+    const r = runImagebuildCase(dir, [
       'SMOKE_LOG="$PWD/smoke.log"',
       'smoke_probe() { printf \'%s\\n\' "$1" >> "$SMOKE_LOG"; }',
       'IMAGE_SMOKE=smoke_probe image_ensure img df epi hashf pistate 0',
@@ -63,7 +63,7 @@ test("#283 image_ensure: an explicitly EMPTY build dockerfile keeps the default 
     ensureFixture(dir);
     writeFileSync(join(dir, "hashf"), "stale\n");
     writeFileSync(join(dir, "pistate"), "pi-core 1.2.3\n");
-    const r = run(dir, 'IMAGE_SMOKE= image_ensure img df epi hashf pistate 0 ""');
+    const r = runImagebuildCase(dir, 'IMAGE_SMOKE= image_ensure img df epi hashf pistate 0 ""');
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(npxCalls(dir), ["npx --offline --no @ai-hero/sandcastle docker build-image --image-name img"],
       "no --dockerfile: the CLI builds <cwd>/.sandcastle as the context — the rendered interactive Dockerfile's COPY paths (entrypoint.sh, .pi/) are .sandcastle-relative");
@@ -78,7 +78,7 @@ test("#283 image_ensure: a drifted pi manifest forces the cache-defeating rebuil
     ensureFixture(dir);
     seedHash(dir);
     writeFileSync(join(dir, "pistate"), "pi-core 0.0.0\n");
-    const r = run(dir, 'IMAGE_SMOKE= image_ensure img df epi hashf pistate 0');
+    const r = runImagebuildCase(dir, 'IMAGE_SMOKE= image_ensure img df epi hashf pistate 0');
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /Host pi state changed since the last build — forcing a cache-defeating rebuild \(#153\):/);
     assert.match(r.stdout, /< pi-core 0\.0\.0/, "the drift render must show the old state");
@@ -104,7 +104,7 @@ test("#283 image_ensure: REBUILD=1 forces the cache-defeating rebuild even when 
     writeFileSync(join(dir, "pistate"), "pi-core 1.2.3\n");
     const idfile = join(dir, "ids");
     writeFileSync(idfile, "sha256:old\nsha256:seed\nsha256:new\n");
-    const r = run(dir, 'image_ensure img df epi hashf pistate 1', { extraEnv: { DOCKER_INSPECT_IDFILE: idfile } });
+    const r = runImagebuildCase(dir, 'image_ensure img df epi hashf pistate 1', { extraEnv: { DOCKER_INSPECT_IDFILE: idfile } });
     assert.equal(r.status, 0, r.stderr);
     assert.equal(npxCalls(dir).length, 1, "must rebuild");
     const dc = dockerCalls(dir);
