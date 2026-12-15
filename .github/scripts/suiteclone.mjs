@@ -1,14 +1,25 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, statSync, rmSync, symlinkSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, rmSync, symlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { stripFileTrace } from "./suite-guard.mjs";
 
 const LINKED = ["node_modules", "vito/front-end/node_modules"];
 
 export const IN_CLONE_ENV = "SUITE_IN_CLONE";
 
-const REPO_LOCATION = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_PREFIX", "GIT_NAMESPACE", "GIT_QUARANTINE_PATH"];
+export const REPO_LOCATION_FILE = join(import.meta.dirname, "verifylocallib", "repo-location.txt");
+
+export function repoLocationKeys() {
+  const keys = readFileSync(REPO_LOCATION_FILE, "utf8").split("\n").map((line) => line.trim()).filter((line) => line !== "");
+  assert(keys.length > 0, `${REPO_LOCATION_FILE} names no git location key, and every scrub built from it is a scrub of nothing — a leaked GIT_DIR keeps aiming the suite's git at the tree running it`);
+  assert(new Set(keys).size === keys.length, `${REPO_LOCATION_FILE} names ${keys.length} keys with ${keys.length - new Set(keys).size} of them twice, so a reader that deduplicates and a reader that does not strip different sets`);
+  assert(keys.every((key) => /^GIT_[A-Z_]+$/.test(key)), `${REPO_LOCATION_FILE} names a key that is not a GIT_ variable (${keys.filter((key) => !/^GIT_[A-Z_]+$/.test(key)).join(", ")}), and a scrub of one takes an unrelated variable with it`);
+  return keys;
+}
+
+const REPO_LOCATION = repoLocationKeys();
 
 const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"];
 

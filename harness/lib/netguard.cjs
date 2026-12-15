@@ -227,18 +227,12 @@ function guardDgram(dgram) {
 }
 
 (() => {
-  const repoLocal = [
-    "GIT_DIR",
-    "GIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_COMMON_DIR",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-    "GIT_PREFIX",
-    "GIT_IMPLICIT_WORK_TREE",
-    "GIT_INTERNAL_SUPER_PREFIX",
-  ];
-  for (const name of repoLocal) delete process.env[name];
+  const path = require("node:path");
+  const fs = require("node:fs");
+  const file = path.join(__dirname, "..", "..", ".github", "scripts", "verifylocallib", "repo-location.txt");
+  const keys = fs.readFileSync(file, "utf8").split("\n").map((line) => line.trim()).filter(Boolean);
+  assert(keys.length > 0, `${file} names no git location key, so the preload strips nothing and a hook's GIT_DIR reaches every fixture's git`);
+  for (const name of keys) delete process.env[name];
 })();
 
 (() => {

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { enforceBare } from "../domainslib/repodrift.mjs";
 import { childEnv } from "../domainslib/child.mjs";
+import { repoLocationKeys } from "../suiteclone.mjs";
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 const read = (file) => readFileSync(file, "utf8");
 const sh = (cwd, args) => spawnSync("git", args, { cwd, encoding: "utf8" });
@@ -18,6 +19,12 @@ const tree = (init = true) => {
   return dir;
 };
 const isBare = (dir) => sh(dir, ["rev-parse", "--is-bare-repository"]).stdout.trim();
+const bareTree = () => {
+  const dir = mkdtempSync(join(tmpdir(), "repoenv-bare-"));
+  held.push(dir);
+  assert.equal(sh(dir, ["init", "-q", "--bare"]).status, 0, `the bare fixture in ${dir} is the state this file's repair leg needs, and a directory that is not a repository answers no bare check at all`);
+  return dir;
+};
 
 test.after(() => {
   for (const dir of held) rmSync(dir, { recursive: true, force: true });
@@ -28,8 +35,8 @@ test("a working tree the suite may run in answers nothing to repair", () => {
 });
 
 test("a bare tree is set back to false and named", () => {
-  const dir = tree();
-  assert.equal(sh(dir, ["config", "core.bare", "true"]).status, 0, "the fixture is flipped to bare the way a fixture under a leaked GIT_DIR flips the repository it should never have reached");
+  const dir = bareTree();
+  assert.equal(isBare(dir), "true", "the fixture is bare by birth rather than flipped here, because flipping a repository's core.bare is the one write that leaves every later run in a tree that has no repository — and a fixture that runs under a leaked location flips the tree running the suite");
   const note = enforceBare(dir);
   assert.equal(typeof note, "string", "a bare tree is the one state in this file a run must not carry on through, and enforceBare returned nothing for it — the next run reads the repository as missing");
   assert.match(note, /core\.bare=true/, "the report names the key that was wrong, and a reader of the log otherwise has no way to tell what the run repaired");
@@ -81,9 +88,9 @@ test("the gate step's scrub strips every location key the suite strips", () => {
   const helper = read(join(ROOT, ".github", "scripts", "verifylocallib", "tools.sh"));
   const body = /node_test_without_repo\(\)\s*\{([\s\S]*?)\n\}/.exec(helper);
   assert.ok(body, "tools.sh no longer defines node_test_without_repo, so the gate step's scrub runs nothing and its tests inherit the hook's repository");
-  const suiteKeys = /REPO_LOCATION\s*=\s*\[([^\]]*)\]/.exec(read(join(ROOT, ".github", "scripts", "suiteclone.mjs")))[1].match(/"[A-Z_]+"/g).map((k) => k.slice(1, -1));
-  for (const key of suiteKeys) {
-    assert.match(body[1], new RegExp(`-u ${key}\\b`), `the suite scrubs ${key} from a child it spawns, and the gate step's scrub leaves it in: a guard that resolves its repository through ${key} writes the tree running the gate`);
+  assert.match(body[1], /REPO_LOCATION_SCRUB/, "the gate step's scrub runs env with the -u list repo_location_scrub built from the one file every other scrub reads, so a key that list gained and this one leaves behind is no longer possible");
+  for (const key of repoLocationKeys()) {
+    assert.ok(key.startsWith("GIT_"), `${key} is not a git location key, and a list that carries one scrubs an unrelated variable out of every step`);
   }
 });
 
@@ -96,8 +103,8 @@ test("the one writer of core.bare aims its git at its own fixture", () => {
   const source = read(join(ROOT, "guards", "gitenvguard.test.mjs"));
   const helper = /const sh = \(cwd, argv\) => spawnSync\("git"[^;]*;/.exec(source);
   assert.ok(helper, "gitenvguard.test.mjs no longer defines the git helper this case pins, and the writer it protects is unaccounted for");
-  assert.match(helper[0], /env: SH_ENV/, "the drift case sets core.bare=true on the repository its helper resolves and clears it on the next line; a run killed between the two leaves whatever repository the ambient GIT_DIR names bare for every task sharing it, so the helper must resolve by cwd alone");
-  assert.match(source, /const SH_ENV = withoutRepoLocation\(\);/, "the helper's environment must be built from the same scrub the suite uses, or a key the suite strips keeps drawing the write back at the tree running the gate");
+  assert.match(helper[0], /env: SH_ENV/, "every git this file runs resolves by cwd alone, because a run killed between two writes leaves whatever repository the ambient GIT_DIR names in that state for every task sharing it");
+  assert.match(source, /const SH_ENV = withoutRepoLocation\(\);/, "the helper's environment must be built from the same list every other scrub reads, or a key that list gained keeps drawing the write back at the tree running the gate");
 });
 
 test("a run with no git on its PATH reports no bare tree instead of crashing", () => {

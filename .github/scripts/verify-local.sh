@@ -57,6 +57,8 @@ source "$VL_DIR/verifylocallib/steps.sh"
 source "$VL_DIR/verifylocallib/prefixgroup.sh"
 source "$VL_DIR/verifylocallib/zanity.sh"
 
+repo_location_scrub || exit 1
+
 usage() {
   printf '%s\n' "$(<"$VL_DIR/verifylocallib/usage.txt")"
 }
