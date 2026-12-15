@@ -91,3 +91,19 @@ test("the solo re-run of one flaky file carries no git location either", () => {
   const source = read(join(ROOT, ".github", "scripts", "suite-solo.mjs"));
   assert.match(source, /withoutRepoLocation\(env\)/, "runSolo spawns node --test on one file with the runner's environment, and a hook that pushed carries its own repository in it: the re-run would write the tree it is supposed to be measuring");
 });
+
+test("the one writer of core.bare aims its git at its own fixture", () => {
+  const source = read(join(ROOT, "guards", "gitenvguard.test.mjs"));
+  const helper = /const sh = \(cwd, argv\) => spawnSync\("git"[^;]*;/.exec(source);
+  assert.ok(helper, "gitenvguard.test.mjs no longer defines the git helper this case pins, and the writer it protects is unaccounted for");
+  assert.match(helper[0], /env: SH_ENV/, "the drift case sets core.bare=true on the repository its helper resolves and clears it on the next line; a run killed between the two leaves whatever repository the ambient GIT_DIR names bare for every task sharing it, so the helper must resolve by cwd alone");
+  assert.match(source, /const SH_ENV = withoutRepoLocation\(\);/, "the helper's environment must be built from the same scrub the suite uses, or a key the suite strips keeps drawing the write back at the tree running the gate");
+});
+
+test("the drift check measures the tree it is handed, not the repository the hook named", () => {
+  const source = read(join(ROOT, ".github", "scripts", "domainslib", "repodrift.mjs"));
+  assert.match(source, /const GIT_ENV = withoutRepoLocation\(\);/, "the drift check reads and repairs through git, and a GIT_DIR in its own environment outranks the cwd every call is given");
+  for (const line of source.split("\n").filter((l) => l.includes("spawnSync("))) {
+    assert.match(line, /env: GIT_ENV/, `repodrift spawns git as \`${line.trim()}\`, so a run started from a hook measures and repairs the repository the hook carried instead of the tree named in the argument — the tree it measured stays bare and the leaked one is the one it touches`);
+  }
+});

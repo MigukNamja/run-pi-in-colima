@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { withoutRepoLocation } from "../suiteclone.mjs";
 
 const BARE_REPAIR = ["config", "--local", "core.bare", "false"];
+const GIT_ENV = withoutRepoLocation();
 
 const READS = {
   bare: ["config", "--get", "core.bare"],
@@ -17,7 +19,7 @@ export function snapshot(cwd) {
   );
   const out = {};
   for (const [key, args] of Object.entries(READS)) {
-    const r = spawnSync("git", args, { cwd, encoding: "utf8" });
+    const r = spawnSync("git", args, { cwd, encoding: "utf8", env: GIT_ENV });
     out[key] = r.status === 0 ? r.stdout.trim() : "";
   }
   assert(
@@ -32,13 +34,13 @@ export function enforceBare(root) {
     typeof root === "string" && root !== "",
     `enforceBare asks whether the repository in ${JSON.stringify(root)} is bare, and a blank cwd leaves spawnSync answering for this process's own directory — a run would then refuse over, or silently repair, a tree it never measured`,
   );
-  const bare = spawnSync("git", ["rev-parse", "--is-bare-repository"], { cwd: root, encoding: "utf8" });
+  const bare = spawnSync("git", ["rev-parse", "--is-bare-repository"], { cwd: root, encoding: "utf8", env: GIT_ENV });
   assert(
     bare.status === 0 || bare.status === 128,
     `git rev-parse --is-bare-repository exited ${bare.status} in ${JSON.stringify(root)}, and it answers only "is a repository" or "is not a repository" — any other exit is a broken git the run would read as a healthy tree and carry on through`,
   );
   if (bare.stdout.trim() !== "true") return null;
-  const repaired = spawnSync("git", BARE_REPAIR, { cwd: root, encoding: "utf8" });
+  const repaired = spawnSync("git", BARE_REPAIR, { cwd: root, encoding: "utf8", env: GIT_ENV });
   assert(
     repaired.status === 0,
     `the run found ${JSON.stringify(root)} bare and could not set core.bare back to false (git exited ${repaired.status}${repaired.stderr ? `: ${repaired.stderr.trim()}` : ""}) — every git command resolving from this tree still fails, and the next run to read it calls the repository missing`,
