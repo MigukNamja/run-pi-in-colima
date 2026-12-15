@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join, resolve, basename } from "node:path";
 import { homedir, tmpdir } from "node:os";
-import { CezarLaunchError, CONTAINER_UID } from "./cezarlaunch-shared.mjs";
+import { CezarLaunchError, sandboxRunArgs } from "./cezarlaunch-shared.mjs";
 
 export const WORK_DIRNAME = "cezar-work";
 export const WIP_REF = "refs/vito/wip";
@@ -33,13 +33,12 @@ export function cloneDir({ home = homedir(), repo }) {
 export function seedArgs({ tag, bundleDir, workDir, branch = "", origin = "" }) {
   assert(typeof tag === "string", `seedArgs seeds the clone from the image ${JSON.stringify(tag)}, and ensureClone hands it the cockpit tag it just required`);
   assert(bundleDir !== workDir, `seedArgs mounts the seed at ${JSON.stringify(bundleDir)} and the work tree at ${JSON.stringify(workDir)}, and one path for both would put the bundle over the clone it is written into`);
-  return [
-    "run", "--rm", "--network", "none", "--user", String(CONTAINER_UID),
-    "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-    "--tmpfs", "/tmp:mode=1777,size=16m", "-e", "HOME=/tmp", "-e", `VITO_SEED_BRANCH=${branch}`, "-e", `VITO_SEED_ORIGIN=${origin}`,
-    "-v", `${bundleDir}:${SEED_TARGET}:ro`, "-v", `${workDir}:${WORK_TARGET}:rw`,
-    "--entrypoint", "bash", tag, "-c", SEED_SCRIPT,
-  ];
+  return sandboxRunArgs({
+    tag,
+    script: SEED_SCRIPT,
+    env: ["HOME=/tmp", `VITO_SEED_BRANCH=${branch}`, `VITO_SEED_ORIGIN=${origin}`],
+    mounts: [{ src: bundleDir, dest: SEED_TARGET, mode: "ro" }, { src: workDir, dest: WORK_TARGET, mode: "rw" }],
+  });
 }
 
 function makeBundle({ repo, git, bundlePath }) {

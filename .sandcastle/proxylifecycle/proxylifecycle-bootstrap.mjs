@@ -2,7 +2,7 @@ import assert from "node:assert";
 import { existsSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { NETWORK_ALIAS, ProxyConfigError, parseEnvText, resolveStoreDir } from "./proxylifecycle-shared.mjs";
-import { deriveStoreFromModels, proxyModelsDoc } from "./proxylifecycle-derive.mjs";
+import { deriveStoreFromModels, proxyModelsDoc, readModelsInputs, requireProvidersMap } from "./proxylifecycle-derive.mjs";
 import { writeStore, storeEnvKeyNames } from "./proxylifecycle-store.mjs";
 
 function proxyShapeHost(baseUrl) {
@@ -17,15 +17,13 @@ function proxyShapeHost(baseUrl) {
 }
 
 function resolveBootstrapInputs(opts) {
-  assert(typeof opts === "object" && opts !== null, `bootstrap needs an options object (got ${typeof opts})`);
-  const modelsPath = opts.modelsPath;
-  const storeDir = resolveStoreDir(opts.storeDir);
-  if (!modelsPath) throw new ProxyConfigError("bootstrap needs --models <path> (it derives the provider set from a pre-proxy models.json)");
-  const modelsDoc = JSON.parse(readFileSync(modelsPath, "utf8"));
-  const providers = modelsDoc?.providers;
-  if (!providers || typeof providers !== "object" || Array.isArray(providers)) {
-    throw new ProxyConfigError(`${modelsPath} has no providers object — bootstrap derives the store from it; run bin/init-repo.sh once so models.json exists, then re-run`);
-  }
+  const { modelsPath, storeDir, modelsDoc, storeFile } = readModelsInputs(opts, {
+    command: "bootstrap",
+    needs: "bootstrap needs --models <path> (it derives the provider set from a pre-proxy models.json)",
+  });
+  const providers = requireProvidersMap(modelsDoc, {
+    refuse: `${modelsPath} has no providers object — bootstrap derives the store from it; run bin/init-repo.sh once so models.json exists, then re-run`,
+  });
   const inputs = {
     modelsPath,
     storeDir,
@@ -33,9 +31,10 @@ function resolveBootstrapInputs(opts) {
     printOnly: !!opts.printRequiredKeys,
     modelsDoc,
     providers,
-    storeFile: join(storeDir, "providers.json"),
+    storeFile,
   };
-  assert(inputs.providers && typeof inputs.providers === "object" && !Array.isArray(inputs.providers), `the bootstrap resolves a providers map, never an array (got ${Array.isArray(inputs.providers) ? "an array" : typeof inputs.providers} for ${JSON.stringify(Object.keys(inputs.providers ?? {}))})`);
+  assert(typeof inputs.printOnly === "boolean" && typeof inputs.rederive === "boolean", `the bootstrap reports its mode as two booleans (rederive ${inputs.rederive}, printOnly ${inputs.printOnly})`);
+  assert(inputs.storeFile === join(storeDir, "providers.json"), `the bootstrap reads and writes the one store file its store dir names (${inputs.storeFile})`);
   return inputs;
 }
 

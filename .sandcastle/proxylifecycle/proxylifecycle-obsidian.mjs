@@ -1,5 +1,5 @@
 import assert from "node:assert";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync, openSync, fstatSync, closeSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, chmodSync, openSync, fstatSync, closeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -13,7 +13,7 @@ import {
   ProxyConfigError,
   parseEnvText,
 } from "./proxylifecycle-shared.mjs";
-import { dockerOut, waitUntilRunning } from "./proxylifecycle-docker.mjs";
+import { containerNetworks, dockerOut, sidecarTeardown, waitUntilRunning } from "./proxylifecycle-docker.mjs";
 import { CONFIG_HEADER_LINES } from "./proxylifecycle-config.mjs";
 import { describeFailedStart, verifyCopiedConfig } from "./proxylifecycle-postmortem.mjs";
 
@@ -101,8 +101,7 @@ export function obsidianClientEnv() {
 export function assertObsidianMembership(runDocker, container, expected) {
   assert(typeof runDocker === "function", `the membership check asks ${typeof runDocker} to inspect a container, when it needs a docker runner`);
   assert(typeof container === "string" && container.length > 0, `the membership check needs a sidecar container name (got ${JSON.stringify(container)})`);
-  const out = dockerOut(runDocker, ["inspect", "-f", "{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}", container]);
-  const got = String(out).split(/\s+/).filter(Boolean).sort();
+  const got = containerNetworks(runDocker, container);
   const want = [...expected].sort();
   if (got.join(" ") !== want.join(" ")) {
     throw new ProxyConfigError(`the Obsidian sidecar ${container} is on networks [${got.join(", ")}], expected exactly [${want.join(", ")}] — its per-run network membership is the line between the interactive session and the AFK sandbox`);
@@ -124,16 +123,7 @@ export async function startObsidianSidecar(runDocker, { storeDir, keys, network,
   const name = `${OBSIDIAN_NAME_PREFIX}${runId}`;
   const configDir = mkdtempSync(join(tmpdir(), "rpi-obsidian-"));
   chmodSync(configDir, 0o700);
-  const teardown = async () => {
-    assert(existsSync(configDir), `the sidecar teardown finds the temp config dir it must remove (${JSON.stringify(configDir)} is missing)`);
-    try {
-      runDocker(["rm", "-f", name]);
-    } catch (e) {
-      process.stderr.write(`credproxy: Obsidian sidecar removal failed (${e.message}) — the reaper collects it\n`);
-    }
-    rmSync(configDir, { recursive: true, force: true });
-    assert(!existsSync(configDir), `the sidecar teardown removes its temp config dir (${JSON.stringify(configDir)} still exists)`);
-  };
+  const teardown = sidecarTeardown(runDocker, { name, what: "Obsidian", configDir, baseDir: tmpdir() });
   try {
     const cfgText = obsidianConfig(keys);
     const cfgPath = join(configDir, "haproxy.cfg");

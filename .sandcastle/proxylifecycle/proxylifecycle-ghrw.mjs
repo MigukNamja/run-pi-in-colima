@@ -1,5 +1,5 @@
 import assert from "node:assert";
-import { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import {
@@ -15,7 +15,8 @@ import {
   ProxyConfigError,
   parseEnvText,
 } from "./proxylifecycle-shared.mjs";
-import { dockerOut, waitUntilRunning } from "./proxylifecycle-docker.mjs";
+import { containerNetworks, dockerOut, sidecarTeardown, waitUntilRunning } from "./proxylifecycle-docker.mjs";
+import { read0600EnvFile } from "./proxylifecycle-store.mjs";
 import { GITHUB_PEM_PATH, GITHUB_TLS_PORT, writeGithubCa } from "./proxylifecycle-github.mjs";
 import { haproxyConfig } from "./proxylifecycle-config.mjs";
 import { describeFailedStart, verifyCopiedConfig } from "./proxylifecycle-postmortem.mjs";
@@ -38,32 +39,19 @@ export const GH_RW_DENIES = [
   "  http-request deny deny_status 403 if !is_api is_write !METH_POST",
 ];
 
-const KEY_OPEN_DENIALS = ["EACCES", "EPERM"];
-
 export function loadGhRwKeys(storeDir) {
   assert(typeof storeDir === "string" && storeDir.length > 0, `the read-write key load names a store directory, got ${JSON.stringify(storeDir)}`);
   const file = join(storeDir, GH_RW_ENV_FILE);
-  let fd;
-  try {
-    fd = openSync(file, "r");
-  } catch (e) {
-    if (e.code === "ENOENT") return null;
-    if (!KEY_OPEN_DENIALS.includes(e.code)) throw e;
-    throw new ProxyConfigError(`the read-write key file ${file} could not be opened (${e.message}) — it has to be 0600 and readable by this user; chmod 600 ${file}, then re-run`, { cause: e });
-  }
-  try {
-    const mode = fstatSync(fd).mode & 0o777;
-    if (mode !== 0o600) throw new ProxyConfigError(`${file} is not 0600 (got ${mode.toString(8)}) — chmod 600 ${file}, then re-run`);
-    const keys = parseEnvText(readFileSync(fd, "utf8"));
-    const names = Object.keys(keys);
-    if (names.length !== 1 || names[0] !== GH_RW_TOKEN_NAME || !keys[GH_RW_TOKEN_NAME].trim()) {
-      throw new ProxyConfigError(`${file} must hold exactly one non-empty ${GH_RW_TOKEN_NAME} line (found: ${names.join(", ") || "nothing"})`);
-    }
-    assert(mode === 0o600, `the read-write key file the token came from is 0600, got ${mode.toString(8)}`);
-    return keys;
-  } finally {
-    closeSync(fd);
-  }
+  const keys = read0600EnvFile(file, {
+    missing: `no ${GH_RW_ENV_FILE} at ${file} — the read-write GitHub token has to be written there, 0600, outside the repo tree`,
+    absent: null,
+  });
+  if (keys === null) return null;
+  const names = Object.keys(keys);
+  const single = names.length === 1 && names[0] === GH_RW_TOKEN_NAME && Boolean(keys[GH_RW_TOKEN_NAME].trim());
+  if (!single) throw new ProxyConfigError(`${file} must hold exactly one non-empty ${GH_RW_TOKEN_NAME} line (found: ${names.join(", ") || "nothing"})`);
+  assert(names.length === 1 && names[0] === GH_RW_TOKEN_NAME, `the key file load returns the map it read, holding exactly one ${GH_RW_TOKEN_NAME} (got ${names.join(", ")} for ${file})`);
+  return keys;
 }
 
 export function ghrwConfig(keys, upstream = {}) {
@@ -132,22 +120,10 @@ export function ghrwMounts(caFile) {
   return [{ hostPath: caFile, sandboxPath: GH_RW_CA_SANDBOX_PATH, readonly: true }];
 }
 
-function networksOf(runDocker, container) {
-  assert(typeof container === "string" && container.length > 0, `the network lookup names a container (got ${JSON.stringify(container)})`);
-  const out = dockerOut(runDocker, ["inspect", "-f", "{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}", container]);
-  const nets = String(out).split(/\s+/).filter(Boolean).sort();
-  assert(
-    nets.every((n) => /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(n)),
-    "every inspected name is a usable docker network name",
-  );
-  assert(new Set(nets).size === nets.length, "a container is listed on each of its networks once");
-  return nets;
-}
-
 export function assertGhRwMembership(runDocker, container, expected) {
   assert(typeof container === "string" && container.length > 0, `the membership check names a container, got ${typeof container}`);
   assert(Array.isArray(expected) && expected.length > 0, `the membership check expects at least one network for ${JSON.stringify(container)} (got ${JSON.stringify(expected)})`);
-  const got = networksOf(runDocker, container);
+  const got = containerNetworks(runDocker, container);
   const want = [...expected].sort();
   if (got.join(" ") !== want.join(" ")) {
     throw new ProxyConfigError(`the read-write GitHub sidecar ${container} is on networks [${got.join(", ")}], expected exactly [${want.join(", ")}] — its per-run network membership is the line between the interactive session and the AFK sandbox`);
@@ -159,17 +135,6 @@ export function assertNoGhRwRoute(runDocker, network) {
   const out = String(dockerOut(runDocker, ["ps", "-a", "--filter", `network=${network}`, "--filter", `label=${GH_RW_LABEL}`, "--format", "{{.Names}}"])).trim();
   if (out) throw new ProxyConfigError(`network ${network} has a route to the read-write GitHub sidecar (${out.split("\n").join(", ")}) — only the interactive session's run network may`);
   assert(out === "", "a surviving network carries no route to the read-write sidecar");
-}
-
-function rmDir(dir) {
-  assert(typeof dir === "string" && dir.length > 0, `the removal names a directory to take down, got ${JSON.stringify(dir)}`);
-  let refusal = "";
-  try {
-    rmSync(dir, { recursive: true, force: true });
-  } catch (e) {
-    refusal = e.message;
-  }
-  assert(!existsSync(dir), `the sidecar's temporary directory ${dir} is gone after removal${refusal ? ` — rmSync refused it (${refusal}); take ${dir} down by hand, its CA material is still inside` : ""}`);
 }
 
 function assertHandedBackEnv(env, rwToken) {
@@ -185,16 +150,7 @@ export async function startGhRwSidecar(runDocker, { storeDir, keys, network, run
   mkdirSync(baseDir, { recursive: true, mode: 0o700 });
   const configDir = mkdtempSync(join(baseDir, "rpi-ghrw-"));
   chmodSync(configDir, 0o700);
-  const teardown = async () => {
-    try {
-      runDocker(["rm", "-f", name]);
-    } catch (e) {
-      process.stderr.write(`credproxy: read-write GitHub sidecar removal failed (${e.message}) — the reaper collects it\n`);
-    }
-    rmDir(configDir);
-    assert(configDir.startsWith(baseDir), `the teardown removes a directory this run created for itself (${JSON.stringify(configDir)} is not under ${JSON.stringify(baseDir)})`);
-    assert(!existsSync(configDir), `the teardown leaves no sidecar CA material on disk (${JSON.stringify(configDir)} still exists)`);
-  };
+  const teardown = sidecarTeardown(runDocker, { name, what: "read-write GitHub", configDir, baseDir });
   try {
     const { caFile, pemFile } = writeGithubCa(configDir, GH_RW_ALIAS);
     const cfgText = ghrwConfig(keys);

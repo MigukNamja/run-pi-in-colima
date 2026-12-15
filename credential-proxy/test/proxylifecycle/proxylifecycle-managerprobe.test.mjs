@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { manualChecks, managerProbeEntries, layerCheck, networkGateway, runManagerProbe, verdictLine } from "../../src/proxylifecycle/proxylifecycle-managerprobe.mjs";
+import { manualChecks, managerProbeEntries, layerCheck, runManagerProbe, verdictLine } from "../../src/proxylifecycle/proxylifecycle-managerprobe.mjs";
+import { networkGateway } from "../../src/proxylifecycle/proxylifecycle-docker.mjs";
 import { managerAllowlist } from "../../src/proxylifecycle/proxylifecycle-manager.mjs";
 import { probeScript } from "../../src/proxylifecycle/proxylifecycle-egress.mjs";
 

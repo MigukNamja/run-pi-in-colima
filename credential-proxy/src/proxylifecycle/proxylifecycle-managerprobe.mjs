@@ -1,6 +1,6 @@
 import assert from "node:assert";
-import { spawnSync } from "node:child_process";
 import { parseProbe, probeEntries, probeScript } from "./proxylifecycle-egress.mjs";
+import { networkGateway } from "./proxylifecycle-docker.mjs";
 import { GITHUB_PLAIN_PORT, GITHUB_SENTINEL, GITHUB_TLS_PORT } from "./proxylifecycle-github.mjs";
 import { MANAGER_STEWARD_PORT, managerAllowlist, managerRunArgs } from "./proxylifecycle-manager.mjs";
 import { NETWORK_ALIAS } from "./proxylifecycle-shared.mjs";
@@ -42,17 +42,6 @@ export function layerCheck(runDocker, image) {
   return result;
 }
 
-export function networkGateway(runDocker, network) {
-  assert(typeof runDocker === "function" && typeof network === "string" && network.length > 0, `the gateway lookup needs a docker runner and a named network (got a runner of ${typeof runDocker} and network ${JSON.stringify(network)})`);
-  const subnet = String(runDocker(["network", "inspect", network, "--format", "{{range .IPAM.Config}}{{.Subnet}}{{end}}"])).trim();
-  const m = /^(\d+\.\d+\.\d+)\.\d+\/\d+$/.exec(subnet);
-  if (!m) throw new Error(`cannot read the IPv4 subnet of ${network} (got '${subnet}')`);
-  const gateway = `${m[1]}.1`;
-  assert(gateway.startsWith(`${m[1]}.`), `the gateway sits on the inspected subnet (subnet ${JSON.stringify(subnet)} yielded gateway ${JSON.stringify(gateway)})`);
-  assert(gateway.endsWith(".1"), "the gateway is the subnet's .1 host");
-  return gateway;
-}
-
 export function verdictLine(r) {
   assert(r && typeof r.id === "string" && r.id.length > 0, `the verdict line names the probe it judged (got ${JSON.stringify(r?.id)})`);
   const line = `${r.ok ? "PASS" : "FAIL"} ${r.id}${r.ok ? "" : ` (expected ${r.expect}, got ${r.got})`}`;
@@ -75,13 +64,4 @@ export function runManagerProbe({ runDocker, network, image, runId, ports, caFil
   }
   assert(results.every((r) => typeof r.id === "string" && r.id.length > 0), "every probe result names the probe it judged");
   return { ok: results.every((r) => r.ok), results };
-}
-
-export function dockerRunner(args) {
-  assert(Array.isArray(args) && args.length > 0 && typeof args[0] === "string" && args[0].length > 0, `the docker runner is invoked with a real docker subcommand (got ${JSON.stringify(args)})`);
-  const r = spawnSync("docker", args, { encoding: "utf8" });
-  if (r.status !== 0) throw new Error(`docker ${args[0]} failed: ${(r.stderr || r.stdout || "").trim()}`);
-  const stdout = r.stdout;
-  assert(typeof stdout === "string", "a successful docker call yields its stdout as a string");
-  return stdout;
 }

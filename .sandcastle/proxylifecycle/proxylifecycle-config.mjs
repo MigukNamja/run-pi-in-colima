@@ -1,7 +1,8 @@
 import assert from "node:assert";
 import { ProxyConfigError, isLocalUpstream } from "./proxylifecycle-shared.mjs";
-import { githubConfigLines } from "./proxylifecycle-github.mjs";
+import { githubConfigLines, serverLine, SYSTEM_CA_FILE } from "./proxylifecycle-github.mjs";
 import { npmConfigLines } from "./proxylifecycle-npm.mjs";
+import { providerUpstream } from "./proxylifecycle-store.mjs";
 
 const ALLOWED_POST_PATHS = ["/v1/chat/completions", "/v1/completions", "/v1/messages"];
 const ALLOWED_POST_PATHS_LOCAL = ["/v1/embeddings", "/v1/systemone"];
@@ -32,17 +33,6 @@ export const CONFIG_HEADER_LINES = [
   "  timeout server 10m",
 ];
 
-function listenerUpstream(name, entry) {
-  assert(typeof name === "string" && name.length > 0, `the upstream check names the provider it judges (got ${JSON.stringify(name)})`);
-  const upstream = new URL(entry.upstream);
-  if (upstream.protocol !== "https:" && upstream.protocol !== "http:") {
-    throw new ProxyConfigError(`provider '${name}' upstream must be an http:// or https:// URL (got '${upstream.protocol}') — set the provider's baseUrl in models.json to an absolute http(s) URL, re-derive the store, then re-run`);
-  }
-  assert(upstream.protocol === "https:" || upstream.protocol === "http:", "a surviving provider upstream speaks http or https");
-  assert(upstream.hostname.length > 0, `a surviving provider upstream carries a hostname (got '${upstream.hostname}' from ${JSON.stringify(entry.upstream)})`);
-  return upstream;
-}
-
 function listenerAuth(name, entry, keys) {
   assert(typeof name === "string" && name.length > 0, `the auth check names the provider it judges (got ${JSON.stringify(name)})`);
   if (!entry.apiKeyEnv) return null;
@@ -56,7 +46,9 @@ function listenerAuth(name, entry, keys) {
 }
 
 function listenerPlan(name, entry, keys) {
-  const upstream = listenerUpstream(name, entry);
+  const parsed = providerUpstream(name, entry, { advice: " — set the provider's baseUrl in models.json to an absolute http(s) URL, re-derive the store, then re-run" });
+  assert(parsed.hostname.length > 0, `a surviving provider upstream carries a hostname (got '${parsed.hostname}' from ${JSON.stringify(entry.upstream)})`);
+  const upstream = parsed;
   const tls = upstream.protocol === "https:";
   const plan = {
     name,
@@ -94,9 +86,7 @@ function renderListenerAuthLines(lines, plan) {
 
 function renderServerLine(plan) {
   const target = `${plan.upstream.hostname}:${plan.upstreamPort}`;
-  const line = plan.tls
-    ? `  server upstream ${target} ssl verify required ca-file /etc/ssl/certs/ca-certificates.crt sni str(${plan.upstream.hostname})`
-    : `  server upstream ${target}`;
+  const line = serverLine(plan.upstream.hostname, plan.upstreamPort, { caFile: SYSTEM_CA_FILE, tls: plan.tls });
   assert(line.includes(`server upstream ${target}`), `the server line dials the planned upstream host and port (planned ${target}, rendered '${line.trim()}')`);
   assert(plan.tls === line.includes("ssl verify required"), "only a TLS upstream is dialed with ssl verify");
   return line;
