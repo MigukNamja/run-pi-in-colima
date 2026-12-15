@@ -1,0 +1,74 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { enforceBare } from "../domainslib/repodrift.mjs";
+import { childEnv } from "../domainslib/child.mjs";
+const ROOT = join(import.meta.dirname, "..", "..", "..");
+const read = (file) => readFileSync(file, "utf8");
+const sh = (cwd, args) => spawnSync("git", args, { cwd, encoding: "utf8" });
+const held = [];
+
+const tree = (init = true) => {
+  const dir = mkdtempSync(join(tmpdir(), "repoenv-invariant-"));
+  held.push(dir);
+  if (init) assert.equal(sh(dir, ["init", "-q"]).status, 0, `the fixture in ${dir} is a repository the assertions below measure, and init failing leaves a directory that is not one — every case would then read as the not-a-repository branch instead of the case it names`);
+  return dir;
+};
+const isBare = (dir) => sh(dir, ["rev-parse", "--is-bare-repository"]).stdout.trim();
+
+test.after(() => {
+  for (const dir of held) rmSync(dir, { recursive: true, force: true });
+});
+
+test("a working tree the suite may run in answers nothing to repair", () => {
+  assert.equal(enforceBare(tree()), null, "a repository that is not bare is left alone, and a repair line here would make every run print a finding for a healthy tree and refuse over it");
+});
+
+test("a bare tree is set back to false and named", () => {
+  const dir = tree();
+  assert.equal(sh(dir, ["config", "core.bare", "true"]).status, 0, "the fixture is flipped to bare the way a fixture under a leaked GIT_DIR flips the repository it should never have reached");
+  const note = enforceBare(dir);
+  assert.equal(typeof note, "string", "a bare tree is the one state in this file a run must not carry on through, and enforceBare returned nothing for it — the next run reads the repository as missing");
+  assert.match(note, /core\.bare=true/, "the report names the key that was wrong, and a reader of the log otherwise has no way to tell what the run repaired");
+  assert.equal(isBare(dir), "false", "the repair has to land in the fixture's own config, because the whole point is that the repository is usable to whatever runs here next");
+});
+
+test("a directory that is not a repository is left to the suite to complain about", () => {
+  assert.equal(enforceBare(tree(false)), null, "a fixture directory outside any repository reaches test-parallel as its working directory, and refusing there would break every test that runs the shard builder in a scratch tree");
+});
+
+test("an unanswerable git is not read as a healthy tree", () => {
+  const dir = tree();
+  rmSync(join(dir, ".git"), { recursive: true, force: true });
+  assert.throws(
+    () => enforceBare(join(dir, "no", "such", "directory")),
+    /git rev-parse/,
+    "a git that cannot answer is a broken environment, and enforceBare would otherwise take its silence for a tree that needs no repair",
+  );
+});
+
+test("both executors hold the invariant before they measure the tree", () => {
+  for (const file of [join(ROOT, ".github", "scripts", "domains.mjs"), join(ROOT, "scripts", "test-parallel.mjs")]) {
+    const source = read(file);
+    const guard = source.indexOf("enforceBare(");
+    const measured = source.indexOf("snapshot(");
+    assert.ok(guard > -1, `${file} no longer holds the core.bare invariant, and a tree left bare by another writer is measured as unchanged and reported as a clean run`);
+    assert.ok(guard < measured, `${file} measures the repository before it enforces the invariant, so a tree already bare reads as bare -> bare and no drift is reported for it`);
+  }
+});
+
+test("the environment handed to a domain child carries no git location", () => {
+  const env = childEnv(false, "npm run typecheck", { GIT_DIR: "/elsewhere/.git", GIT_WORK_TREE: "/elsewhere", GIT_INDEX_FILE: "/elsewhere/index", GIT_SSL_CAINFO: "/ca.pem" });
+  for (const key of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"]) {
+    assert.ok(!(key in env), `a domain child inherits ${key} from the runner, which got it from the hook that pushed: a fixture's git would resolve to the tree running the suite and write its repository settings there`);
+  }
+  assert.equal(env.GIT_SSL_CAINFO, "/ca.pem", "the scrub is about where a command resolves, and dropping the CA bundle takes the suite's TLS with it");
+});
+
+test("the solo re-run of one flaky file carries no git location either", () => {
+  const source = read(join(ROOT, ".github", "scripts", "suite-solo.mjs"));
+  assert.match(source, /withoutRepoLocation\(env\)/, "runSolo spawns node --test on one file with the runner's environment, and a hook that pushed carries its own repository in it: the re-run would write the tree it is supposed to be measuring");
+});

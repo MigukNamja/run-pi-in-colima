@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { guardNodeOptions, isNodeTestCommand } from "../suite-guard.mjs";
+import { withoutRepoLocation } from "../suiteclone.mjs";
 import { groupCpuTicks } from "./procsample.mjs";
 import { streamSink } from "./suitelog.mjs";
 
 export function childEnv(tap, command, env = process.env) {
   assert(typeof command === "string" && command !== "", `isNodeTestCommand reads ${JSON.stringify(command)} to decide whether the suite guards go into NODE_OPTIONS, and a command that is not text decides for every domain as if it needed no guard`);
-  const out = { ...env };
+  const out = withoutRepoLocation(env);
   delete out.NODE_TEST_CONTEXT;
   delete out.NODE_V8_COVERAGE;
   out.CI = "true";
@@ -15,6 +16,10 @@ export function childEnv(tap, command, env = process.env) {
     out.NODE_OPTIONS = guardNodeOptions({ env: out, reporter: tap ? "tap" : null, guards, stripReporters: tap });
   }
   assert(!("NODE_TEST_CONTEXT" in out) && !("NODE_V8_COVERAGE" in out), `the domain inherits ${Object.keys(out).length} variables from the runner, and a NODE_TEST_CONTEXT or NODE_V8_COVERAGE left in them points the child's own run at the parent's context or coverage directory`);
+  assert(
+    !("GIT_DIR" in out) && !("GIT_WORK_TREE" in out) && !("GIT_INDEX_FILE" in out),
+    `the domain child starts with ${Object.keys(out).length} variables and still names a git location: the runner was started by the hook that pushed, and git hands a hook its own repository, so every fixture in the domain would aim its git at the tree running the suite and write there instead of into its own fixture`,
+  );
   return out;
 }
 

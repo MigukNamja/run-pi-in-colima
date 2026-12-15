@@ -13,7 +13,7 @@
  * silent pass. Pin: test/domainmap.test.mjs.
  */
 import assert from "node:assert/strict";
-import { driftRefusal, drift, snapshot } from "./domainslib/repodrift.mjs";
+import { driftRefusal, drift, enforceBare, snapshot } from "./domainslib/repodrift.mjs";
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -87,6 +87,11 @@ async function main() {
   const logBase = resolve(opts.root, opts.log || join(".scratch", "domains-run"));
   mkdirSync(dirname(logBase), { recursive: true });
   writeFileSync(logBase, "");
+  const bare = enforceBare(opts.root);
+  if (bare) {
+    process.stderr.write(`${bare}\n`);
+    process.exit(1);
+  }
   const driftBefore = snapshot(opts.root);
   const code = await execute(opts.root, opts, result, logBase);
   const changes = drift(driftBefore, snapshot(opts.root));
