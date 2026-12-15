@@ -10,6 +10,7 @@ This bans the environment and hand-running a hook, not pushing: an interactive s
 - The runner strips them again from the environment it hands to a domain child (`.github/scripts/domainslib/child.mjs`). Git hands a hook its own repository, so a run a hook started carries the leak into every domain whose command is not a suite and therefore carries no preload.
 - `npm test` and `npm run verify` compare `core.bare`, `core.worktree`, `HEAD` and the checked-out branch before and after, and exit 1 naming the change and the repair.
 - Both hold `core.bare=false` as an invariant before they measure the tree: a repository they find bare is set back to false, named in the output, and the run exits 1. The run that finds it pays for the repair, so the tree is usable to everything after it.
+- A verify-local step that runs tests does so through `node_test_without_repo` (`.github/scripts/verifylocallib/tools.sh`), which strips the same nine keys the suite strips. That step is the one place the leak reaches a test process from inside a hook, and `.github/scripts/test/repoenvinvariant.test.mjs` pins it.
 - Neither the preload nor the compare covers `node --test <file>` run by hand.
 
 ## What a session does

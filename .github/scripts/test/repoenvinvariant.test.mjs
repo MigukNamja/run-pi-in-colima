@@ -68,6 +68,25 @@ test("the environment handed to a domain child carries no git location", () => {
   assert.equal(env.GIT_SSL_CAINFO, "/ca.pem", "the scrub is about where a command resolves, and dropping the CA bundle takes the suite's TLS with it");
 });
 
+test("a gate step runs its tests without the repository the hook handed it", () => {
+  const source = read(join(ROOT, ".github", "scripts", "verifylocallib", "steps.sh"));
+  const invocations = source.split("\n").map((line, i) => ({ line, at: i + 1 })).filter(({ line }) => /(^|\s)node\s+--test(\s|$)/.test(line));
+  assert.ok(invocations.length > 0, "steps.sh no longer runs node --test at all, and this case has nothing left to protect");
+  for (const { line, at } of invocations) {
+    assert.match(line, /node_test_without_repo\s+node\s+--test/, `verify-local step at steps.sh:${at} runs \`${line.trim()}\` in the shell git started the hook from, so every guard in it resolves its repository to the tree running the gate and writes its repository settings there`);
+  }
+});
+
+test("the gate step's scrub strips every location key the suite strips", () => {
+  const helper = read(join(ROOT, ".github", "scripts", "verifylocallib", "tools.sh"));
+  const body = /node_test_without_repo\(\)\s*\{([\s\S]*?)\n\}/.exec(helper);
+  assert.ok(body, "tools.sh no longer defines node_test_without_repo, so the gate step's scrub runs nothing and its tests inherit the hook's repository");
+  const suiteKeys = /REPO_LOCATION\s*=\s*\[([^\]]*)\]/.exec(read(join(ROOT, ".github", "scripts", "suiteclone.mjs")))[1].match(/"[A-Z_]+"/g).map((k) => k.slice(1, -1));
+  for (const key of suiteKeys) {
+    assert.match(body[1], new RegExp(`-u ${key}\\b`), `the suite scrubs ${key} from a child it spawns, and the gate step's scrub leaves it in: a guard that resolves its repository through ${key} writes the tree running the gate`);
+  }
+});
+
 test("the solo re-run of one flaky file carries no git location either", () => {
   const source = read(join(ROOT, ".github", "scripts", "suite-solo.mjs"));
   assert.match(source, /withoutRepoLocation\(env\)/, "runSolo spawns node --test on one file with the runner's environment, and a hook that pushed carries its own repository in it: the re-run would write the tree it is supposed to be measuring");

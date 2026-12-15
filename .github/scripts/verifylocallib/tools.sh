@@ -1,3 +1,9 @@
+node_test_without_repo() {
+  env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR \
+    -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES \
+    -u GIT_PREFIX -u GIT_NAMESPACE -u GIT_QUARANTINE_PATH "$@"
+}
+
 bash_at_least_42() {
   local v="$1" major minor
   major="${v%%.*}"
