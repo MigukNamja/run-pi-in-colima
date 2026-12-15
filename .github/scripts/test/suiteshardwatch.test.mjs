@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { cleanFixtureEnv } from "../suiteclone.mjs";
 import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
-import { killLine, shardWatchLimits, watchShards } from "../suite-shardwatch.mjs";
+import { DEFAULT_PROGRESS_WINDOW_MS, killLine, shardWatchLimits, watchShards } from "../suite-shardwatch.mjs";
+import { DEFAULT_TEST_TIMEOUT_MS } from "../suite-guard.mjs";
 
 const TEST_PARALLEL = join(resolve(import.meta.dirname, "..", "..", ".."), "scripts", "test-parallel.mjs");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -101,9 +102,10 @@ test("a shard that burns CPU forever is killed by the ceiling, naming the ceilin
   }
 });
 
-test("the limits default to a 300s window and a 3600s ceiling, and bad values fall back", () => {
-  assert.deepEqual(shardWatchLimits({}), { windowMs: 300000, ceilingMs: 3600000 });
-  assert.deepEqual(shardWatchLimits({ SUITE_PROGRESS_WINDOW_MS: "x", SUITE_WATCHDOG_MS: "-1" }), { windowMs: 300000, ceilingMs: 3600000 });
+test("the limits default to a window past the per-test deadline and a 3600s ceiling, and bad values fall back", () => {
+  assert.ok(DEFAULT_PROGRESS_WINDOW_MS > DEFAULT_TEST_TIMEOUT_MS, `the silence window (${DEFAULT_PROGRESS_WINDOW_MS}ms) must outlast the per-test deadline (${DEFAULT_TEST_TIMEOUT_MS}ms): at equal values the watchdog kills the shard in the same instant node would report testTimeoutFailure, so a hung test arrives as an opaque kill instead of a named failure`);
+  assert.deepEqual(shardWatchLimits({}), { windowMs: DEFAULT_PROGRESS_WINDOW_MS, ceilingMs: 3600000 });
+  assert.deepEqual(shardWatchLimits({ SUITE_PROGRESS_WINDOW_MS: "x", SUITE_WATCHDOG_MS: "-1" }), { windowMs: DEFAULT_PROGRESS_WINDOW_MS, ceilingMs: 3600000 });
   assert.deepEqual(shardWatchLimits({ SUITE_PROGRESS_WINDOW_MS: "2000", SUITE_WATCHDOG_MS: "9000" }), { windowMs: 2000, ceilingMs: 9000 });
   assert.ok(shardWatchLimits({}).ceilingMs > 150000);
 });

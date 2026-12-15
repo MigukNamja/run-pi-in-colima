@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { cleanFixtureEnv } from "../suiteclone.mjs";
-import { guardNodeOptions } from "../suite-guard.mjs";
+import { DEFAULT_TEST_TIMEOUT_MS, guardNodeOptions } from "../suite-guard.mjs";
 import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 const HANG = `import { test } from "node:test";
@@ -37,6 +37,13 @@ test("a file killed by the deadline leaves its process tree in the suite log bef
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("the stall dumper's own copy of the suite deadline is the seam's copy", () => {
+  const source = readFileSync(resolve(import.meta.dirname, "..", "suite-stalldump.cjs"), "utf8");
+  const found = source.match(/const DEFAULT_TIMEOUT_MS = (\d+);/);
+  assert.ok(found, "suite-stalldump.cjs no longer declares DEFAULT_TIMEOUT_MS; the test that keeps its copy in step with the seam's has nothing to compare");
+  assert.equal(Number(found[1]), DEFAULT_TEST_TIMEOUT_MS, `suite-stalldump.cjs computes its stall point from its own DEFAULT_TIMEOUT_MS because it is CommonJS and cannot import the seam, so the two copies drift silently; the dumper would then take its 5/6 point from a deadline the suite is not running under`);
 });
 
 test("a file that finishes before the threshold prints nothing", () => {
