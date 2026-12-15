@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { cpTree } from "../../../harness/lib/cptree.mjs";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
-export const GATE_SCRIPTS = ["domains.mjs", "suite-guard.mjs", "suite-owner.mjs", "suite-stalldump.cjs", "suite-stalldump-darwin.cjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "suite-telemetry.mjs", "deps-satisfied.mjs", "assertions-gate.mjs", "paddinggate.mjs", "docscopegate.mjs", "zanityledger.mjs", "gateverdict.mjs", "agentsbudgetgate.mjs", "agents-budget.json", "assertions-vetted.json", "assertions-allowlist.json", "suite-tmpdir.mjs"];
+export const GATE_SCRIPTS = ["domains.mjs", "suite-guard.mjs", "suite-owner.mjs", "suite-stalldump.cjs", "suite-stalldump-darwin.cjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "suite-telemetry.mjs", "deps-satisfied.mjs", "assertions-gate.mjs", "paddinggate.mjs", "docscopegate.mjs", "zanityledger.mjs", "gateverdict.mjs", "agentsbudgetgate.mjs", "agents-budget.json", "assertions-vetted.json", "assertions-allowlist.json", "suite-tmpdir.mjs", "suiteclone.mjs"];
 export const GATE_LIBS = ["assertionslib", "domainslib", "paddinglib", "verifylocallib"];
 
 export function copyGateFixtures(root, dir) {

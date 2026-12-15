@@ -35,6 +35,14 @@ export function enforceBare(root) {
     `enforceBare asks whether the repository in ${JSON.stringify(root)} is bare, and a blank cwd leaves spawnSync answering for this process's own directory — a run would then refuse over, or silently repair, a tree it never measured`,
   );
   const bare = spawnSync("git", ["rev-parse", "--is-bare-repository"], { cwd: root, encoding: "utf8", env: GIT_ENV });
+  if (bare.status === null) {
+    const present = spawnSync("git", ["--version"], { encoding: "utf8", env: GIT_ENV });
+    assert(
+      present.status !== 0,
+      `git rev-parse --is-bare-repository did not run in ${JSON.stringify(root)} while git itself answers (${(present.stdout || "").trim() || `exit ${present.status}`}): ${bare.error?.message ?? "no reason given"} — a git that cannot answer about a tree is a broken environment, and reading its silence as a tree that needs no repair is how a bare repository survives a run`,
+    );
+    return null;
+  }
   assert(
     bare.status === 0 || bare.status === 128,
     `git rev-parse --is-bare-repository exited ${bare.status} in ${JSON.stringify(root)}, and it answers only "is a repository" or "is not a repository" — any other exit is a broken git the run would read as a healthy tree and carry on through`,

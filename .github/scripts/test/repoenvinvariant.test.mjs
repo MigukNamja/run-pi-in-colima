@@ -100,6 +100,17 @@ test("the one writer of core.bare aims its git at its own fixture", () => {
   assert.match(source, /const SH_ENV = withoutRepoLocation\(\);/, "the helper's environment must be built from the same scrub the suite uses, or a key the suite strips keeps drawing the write back at the tree running the gate");
 });
 
+test("a run with no git on its PATH reports no bare tree instead of crashing", () => {
+  const dir = tree();
+  const child = spawnSync(
+    process.execPath,
+    ["--input-type=module", "-e", `const { enforceBare } = await import(${JSON.stringify(join(ROOT, ".github", "scripts", "domainslib", "repodrift.mjs"))}); process.stdout.write(String(enforceBare(${JSON.stringify(dir)})));`],
+    { env: { PATH: "" }, encoding: "utf8" },
+  );
+  assert.equal(child.status, 0, `a run whose PATH is empty — the one guards/suitesupervisor.test.mjs builds to prove the runner refuses without a supervisor — exits ${child.status} on the bare check: ${child.stderr.trim()}`);
+  assert.equal(child.stdout.trim(), "null", "with no git to ask, the check owes the run its real failure — the refusal, or the unsupervised label — not a second error about a repository it never measured");
+});
+
 test("the drift check measures the tree it is handed, not the repository the hook named", () => {
   const source = read(join(ROOT, ".github", "scripts", "domainslib", "repodrift.mjs"));
   assert.match(source, /const GIT_ENV = withoutRepoLocation\(\);/, "the drift check reads and repairs through git, and a GIT_DIR in its own environment outranks the cwd every call is given");
