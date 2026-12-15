@@ -75,6 +75,27 @@ test("e2e: no wall + exit 1 → the single pointer line, no invented guide, rc 1
   }
 });
 
+test("#2108: the launcher's tracker call resolves to the harness's gh stub, and the run that reaches it carries no GitHub credential", () => {
+  const h = failureHarness({ wall: true, code: 1 });
+  try {
+    h.run();
+    const log = join(h.dir, "gh.calls");
+    assert.ok(existsSync(log), `the harness's gh stub recorded no call — without an executable gh stub ahead of the host's on the harness PATH, the launcher's title fetch falls through to the authenticated gh and the suite depends on the network and on live credentials`);
+    const calls = readFileSync(log, "utf8").trim().split("\n");
+    assert.ok(
+      calls.some((c) => c.startsWith("issue list") && c.includes("--label ready-for-agent")),
+      "the call the stub recorded is the launcher's launch-time title fetch",
+    );
+    assert.equal(
+      calls.filter((c) => c.endsWith(`config=${join(h.dir, "ghconfig")}\tcreds=unset`)).length,
+      calls.length,
+      `every gh the run reached saw the harness's own config dir and no credential — a call that escaped the stub could not authenticate, let alone write to the tracker; the recorded lines were: ${calls.join(" | ")}`,
+    );
+  } finally {
+    h.cleanup();
+  }
+});
+
 test("e2e: MERGE_HEAD at launch → the preflight refuses BEFORE the run (the guide's step-0 mid-merge branch stays unit-pinned)", () => {
   const h = failureHarness({ wall: true, code: 1, midMerge: true });
   try {
