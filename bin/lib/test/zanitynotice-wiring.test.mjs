@@ -9,7 +9,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { CACHE_REL, GH_STUB, MODULE, NOW, harness, logLines, noticeLine, seedCache } from "./zanitynotice-helpers.mjs";
+import { CACHE_REL, GH_STUB, MODULE, NOW, harness, logLines, noticeLine } from "./zanitynotice-helpers.mjs";
+import { seedReleaseCache } from "./releasecheckcache.mjs";
 import { BASH, ROOT } from "./gitleakspin-helpers.mjs";
 import { spawnSync } from "node:child_process";
 import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
@@ -68,7 +69,7 @@ test("#1351 a start whose cache says newer prints one line and touches no socket
 test("#1351 the module writes its cache where the launchers' gitignore already covers it", () => {
   const h = harness();
   try {
-    seedCache(h.cachePath, NOW(), "v0.8.0");
+    seedReleaseCache(h.cachePath, NOW(), "v0.8.0");
     assert.equal(h.run("zanitynotice_cache_file; echo").stdout.trim(), CACHE_REL);
   } finally {
     h.cleanup();

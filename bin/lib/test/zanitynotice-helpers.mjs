@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { BASH, ROOT, linkBoringTools, removeTree, dateSpy, sleepSpy } from "./gitleakspin-helpers.mjs";
 import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
+import { seedReleaseCache } from "./releasecheckcache.mjs";
 
 const SHA = "32d338592f1fc5da81f30295cb1d8c453ca9bac651f540079c2816bacbc92ac6";
 
@@ -76,7 +77,7 @@ function harness({ stubs = [], manifest = MANIFEST, writeManifest = true, cache 
   copyFileSync(resolve(ROOT, "bin", "lib", "boundedrun.sh"), join(dir, "bin", "lib", "boundedrun.sh"));
   if (writeManifest) writeFileSync(join(dir, "vito", "cezar", "lib", "tools.list"), manifest);
   const cachePath = join(dir, CACHE_REL);
-  if (cache !== null) seedCache(cachePath, cache.attempt, cache.latest);
+  if (cache !== null) seedReleaseCache(cachePath, cache.attempt, cache.latest);
   const h = {
     dir,
     cachePath,
@@ -97,15 +98,8 @@ function harness({ stubs = [], manifest = MANIFEST, writeManifest = true, cache 
   return h;
 }
 
-function seedCache(path, attempt, latest) {
-  mkdirSync(join(path, ".."), { recursive: true });
-  let body = `attempt=${attempt}\n`;
-  if (latest !== null && latest !== undefined) body += `latest=${latest}\n`;
-  writeFileSync(path, body);
-  return path;
-}
 
 const cacheBody = (path) => (existsSync(path) ? readFileSync(path, "utf8") : null);
 const logLines = (path, needle) => (existsSync(path) ? readFileSync(path, "utf8").split("\n").filter((l) => l.includes(needle)) : []);
 
-export { MODULE, CACHE_REL, PINNED, MANIFEST, NO_ZANITY_MANIFEST, NOW, noticeLine, GH_STUB, CURL_STUB, harness, seedCache, cacheBody, logLines };
+export { MODULE, CACHE_REL, PINNED, MANIFEST, NO_ZANITY_MANIFEST, NOW, noticeLine, GH_STUB, CURL_STUB, harness, cacheBody, logLines };
