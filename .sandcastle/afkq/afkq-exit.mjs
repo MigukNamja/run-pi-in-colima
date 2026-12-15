@@ -9,7 +9,7 @@ import { fileOrUpdateMergeBlockedBug } from "../afkmergebug.mjs";
 import { runEpilogue } from "../afkepilogue.mjs";
 import { writeNightReport } from "./afkq-nightreport.mjs";
 import { crashRefusal, phasesPiece, refusalKind, summaryLine } from "./afkq-summary.mjs";
-import { sweepMergeBlockedBugs } from "./afkq-sweep.mjs";
+import { sweepBugsQuietly } from "./afkq-sweep.mjs";
 
 export async function strandedBugPiece({ gh, root, state, errOut, count }) {
   assert(Number.isSafeInteger(count) && count > 0, `strandedBugPiece writes the strand banner for ${JSON.stringify(count)} commits still sitting on the staging branch, and the funnel only reaches it once that count is a positive whole number — a zero or a fraction would print a strand beside a merge-blocked bug that was filed for it`);
@@ -28,16 +28,6 @@ export async function strandedBugPiece({ gh, root, state, errOut, count }) {
     return null;
   });
   return ` · stranded ${count} · bug ${filed?.number ? `#${filed.number} ${filed.status}` : "blocked"}`;
-}
-
-export async function sweepExitBugs({ gh, root, errOut }) {
-  assert(typeof root === "string" && root.length > 0, `the exit sweep decides which merge-blocked bugs have landed by reading the staging branch's commits under ${JSON.stringify(root)}, and a blank repo path would leave every open bug looking still stranded`);
-  assert(typeof errOut?.write === "function", `the exit sweep reports a sweep that failed by writing to errOut, so the human knows it retries at the next startup, and errOut arrived as ${typeof errOut}`);
-  try {
-    await sweepMergeBlockedBugs({ gh, root, errOut });
-  } catch (e) {
-    errOut.write(`AFK queue: the exit merge-blocked sweep failed (${e?.message ?? e}) — it retries at the next startup.\n`);
-  }
 }
 
 export async function endLanding({ syncArgs, state, errOut, runAbsorb = null, ...inject }) {
@@ -71,7 +61,7 @@ export async function exitFunnel({ stopReason, exitCode, stopKind = null, gh, ro
   const st = stagingAhead(root);
   const stranded = Boolean(st.exists && st.count > 0);
   const piece = stranded ? await strandedBugPiece({ gh, root, state, errOut, count: st.count }) : "";
-  await sweepExitBugs({ gh, root, errOut });
+  await sweepBugsQuietly({ gh, root, errOut, phase: "exit", retryNote: "at the next startup" });
   writeNightReport({ root, night, stopReason, summary, strandCount: stranded ? st.count : 0, refusalKind: state.lastRefusal?.kind ?? null, now, errOut });
   out.write(summaryLine(summary, stopReason, piece, stopKind ? phasesPiece(night) : "") + "\n");
   consumeStopFile({ root, errOut });

@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { MJS_RE } from "./diffcovscope.mjs";
 
 const SF_PREFIX_RE = /^SF:/;
@@ -30,6 +30,15 @@ export function fail(msg, code = 2) {
   assert(Number.isInteger(code) && code > 0, `the refusal leaves the status ${JSON.stringify(code)}; a caller reads it, not a crash`);
   console.error(oneLine(msg));
   throw new Refusal(code);
+}
+
+export function writeVerdict(jsonPath, verdict) {
+  assert(typeof jsonPath === "string" && jsonPath.length > 0, `writeVerdict staged the verdict at ${JSON.stringify(jsonPath)}, and both CLIs write it only where the operator's --json names`);
+  assert(typeof verdict === "object" && verdict !== null, `writeVerdict staged ${typeof verdict} as the verdict, and both CLIs hand it the verdict they scored`);
+  mkdirSync(resolve(jsonPath, ".."), { recursive: true });
+  const staged = `${jsonPath}.${process.pid}.tmp`;
+  writeFileSync(staged, `${JSON.stringify(verdict, null, 2)}\n`);
+  renameSync(staged, jsonPath);
 }
 
 export function gitChecked(root, args) {

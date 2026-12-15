@@ -3,6 +3,7 @@ import { STAGING_BRANCH, writeDeepRequired } from "../afksync.mjs";
 import { gitOut, orderedIssueNumbers, revListWithSubjects, stagingAhead } from "../afkgit.mjs";
 import { ghCloseOnMerge } from "./afkq-close.mjs";
 import { ghIssueState } from "./afkq-gh.mjs";
+import { labelNames } from "./afkq-labels.mjs";
 import { settleParentsOf } from "./afkq-parents.mjs";
 import { closedByLauncher, settledAtPick } from "./afkq-banner.mjs";
 
@@ -84,13 +85,6 @@ export function persistDeepRequired({ root, state, minTickets, errOut }) {
 }
 
 const HOLD_LABELS = ["do-not-close", "hold"];
-const labelNames = (labels) => {
-  assert(labels === undefined || Array.isArray(labels), `labelNames reads the issue's labels off ${JSON.stringify(labels)}; the tracker answers a list or nothing`);
-  const names = (labels ?? []).map((l) => l.name ?? l);
-  assert(names.every((name) => typeof name === "string"), `labelNames mapped the issue's labels to ${JSON.stringify(names)}, and a hold check compares each against a word`);
-  return names;
-};
-
 const SHA_LENGTH = 40;
 
 function commitsFor(root, range, subjectPattern) {
@@ -156,7 +150,7 @@ export async function settleLandedTicket({ gh, root, state, summary, errOut, n }
   state.settledLanded.add(n);
   try {
     const view = JSON.parse(await gh(["issue", "view", String(n), "--json", "state,labels,comments,title"]));
-    if (view.state !== "OPEN" || labelNames(view.labels).some((l) => HOLD_LABELS.includes(l))) return;
+    if (view.state !== "OPEN" || labelNames(view).some((l) => HOLD_LABELS.includes(l))) return;
     const commits = commitsFor(root, "HEAD", new RegExp(`^#${n}:`));
     if (commits.length === 0) return;
     const why = ambiguity({ root, n, comments: view.comments });

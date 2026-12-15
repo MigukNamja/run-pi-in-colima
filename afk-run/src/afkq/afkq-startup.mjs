@@ -3,17 +3,7 @@ import { endOfRunSync, STAGING_BRANCH } from "../afksync.mjs";
 import { seedStartupStrand } from "../afkparkflow.mjs";
 import { stagingStranded } from "./afkq-setup.mjs";
 import { crashRefusal, hostOnlyRefusal, refusalKind } from "./afkq-summary.mjs";
-import { sweepMergeBlockedBugs } from "./afkq-sweep.mjs";
-
-export async function sweepStartupBugs({ gh, root, errOut }) {
-  assert(typeof root === "string" && root !== "", `sweepStartupBugs' root is ${JSON.stringify(root)}; the sweep walks the repo and files against it`);
-  assert(typeof gh === "function", `sweepStartupBugs' gh is ${typeof gh}; pass the gh runner`);
-  try {
-    await sweepMergeBlockedBugs({ gh, root, errOut });
-  } catch (e) {
-    errOut.write(`AFK queue: the startup merge-blocked sweep failed (${e?.message ?? e}) — it retries pre-pick; the invocation continues.\n`);
-  }
-}
+import { sweepBugsQuietly } from "./afkq-sweep.mjs";
 
 export function cleanStartupStrand({ startState, errOut }) {
   assert(typeof startState?.stranded === "boolean", `cleanStartupStrand' startState.stranded is ${typeof startState?.stranded}; stagingStranded reads it off the branch, and it is what decides whether a session runs at all`);
@@ -92,7 +82,7 @@ export function absorbStartupOutcome({ startup, state, summary, errOut, syncArgs
 export async function startupReconcile({ gh, root, syncArgs, state, summary, errOut }) {
   assert(typeof root === "string" && root !== "", `startupReconcile' root is ${JSON.stringify(root)}; the strand check runs git against it`);
   assert(typeof gh === "function", `startupReconcile' gh is ${typeof gh}; pass the gh runner`);
-  await sweepStartupBugs({ gh, root, errOut });
+  await sweepBugsQuietly({ gh, root, errOut, phase: "startup", retryNote: "pre-pick; the invocation continues" });
   const startState = stagingStranded(root);
   if (cleanStartupStrand({ startState, errOut })) return;
   seedStartupStrand({ root, state });

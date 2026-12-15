@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
-import { mkdirSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { classifyPath } from "./diffcovscope.mjs";
-import { fail, gitChecked, lineTexts, Refusal } from "./diffcovdiff.mjs";
+import { fail, gitChecked, lineTexts, Refusal, writeVerdict } from "./diffcovdiff.mjs";
 import { loadAcorn, parseModule } from "./freeidsparse.mjs";
 import { freeIdentifiers } from "./freeidsscope.mjs";
 
@@ -61,15 +61,6 @@ function flagOf(argv, flag) {
   assert(typeof flag === "string" && flag.length > 0, `flagOf looked up ${JSON.stringify(flag)} in the arguments, and an empty flag would match the first blank argument and read whatever follows it as a value`);
   const i = argv.indexOf(flag);
   return i >= 0 ? argv[i + 1] : undefined;
-}
-
-function writeVerdict(path, verdict) {
-  assert(typeof path === "string" && path.length > 0, `writeVerdict staged the verdict at ${JSON.stringify(path)}, and runFreeIdsCli writes it only where the operator's --json names`);
-  assert(typeof verdict === "object" && verdict !== null, `writeVerdict staged ${typeof verdict} as the verdict, and runFreeIdsCli hands it freeIdsVerdict's answer`);
-  mkdirSync(resolve(path, ".."), { recursive: true });
-  const staged = `${path}.${process.pid}.tmp`;
-  writeFileSync(staged, JSON.stringify(verdict, null, 2) + "\n");
-  renameSync(staged, path);
 }
 
 export function runFreeIdsCli(argv) {
