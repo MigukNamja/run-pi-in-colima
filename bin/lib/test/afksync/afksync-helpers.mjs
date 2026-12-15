@@ -1,9 +1,10 @@
 import { spawnSync, execSync } from "node:child_process";
 import assert from "node:assert/strict";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { cpTree } from "../../../../harness/lib/cptree.mjs";
+import { launcherTail } from "../../../../harness/lib/launchertail.mjs";
 
 export const repoPath = (parts) => resolve(import.meta.dirname, "..", "..", "..", "..", ...parts);
 export const LIB = repoPath(["bin", "lib", "afksync.sh"]);
@@ -46,13 +47,6 @@ export function withCapture(body) {
   const f = join(dir, "stderr.cap");
   writeFileSync(f, body);
   return { f, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
-}
-
-export function launcherTail() {
-  const src = readFileSync(COMMITTED_LAUNCHER, "utf8");
-  const at = src.indexOf("source bin/lib/afksync.sh");
-  assert.ok(at > 0, "committed launcher must carry the recovery tail");
-  return src.slice(at);
 }
 
 const GH_STUB = [
