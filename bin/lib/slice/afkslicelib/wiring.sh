@@ -26,6 +26,7 @@ sandbox	  sandbox: humanOnlySandbox({ docker, tree: resolve(import.meta.dirname,
 maxiter	  maxIterations: 10,
 ghtoken	  ghToken: AFK_GH_TOKEN,
 env	  env: AFK_PLAN.forwarded,
+gates	  gates: { suiteGate: null, shapeGate: null, deepGate: null, deepDefaults: null, baselineGate: null, probeGate: null, probeSandbox: null, gateStaging: null },
 vmstop	  vmGuard.stop();
 teardown	  await PROXY.teardown();
 exit	process.exit(queueResult.exitCode);
@@ -155,6 +156,7 @@ inrun && /^\}\);$/ {
   print L("maxiter")
   print L("ghtoken")
   print L("env")
+  print L("gates")
   print "  });"
   print "} finally {"
   print L("vmstop")
