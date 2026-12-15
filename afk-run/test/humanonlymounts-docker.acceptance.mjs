@@ -27,9 +27,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { runCaptured } from "../../harness/lib/runcaptured.mjs";
-import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { mkdirSync, mkdtempSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { assertClassifies } from "./humanonly/humanonlyclassify.mjs";
+import { seededRepo } from "./humanonly/humanonlyrepokit.mjs";
 import { assertNothingLanded, refusalsOf } from "./humanonly/humanonlydocker-helpers.mjs";
 import { assertReadOnlyMounts, diagnoseLiveSandbox, rawBindProbe, sandboxIdentity } from "./humanonly/humanonlywitness.mjs";
 import { spawnBackstopMs } from "../../harness/lib/spawnbackstop.mjs";
@@ -48,25 +49,12 @@ function dockerReady() {
 function fixtureRepo(root) {
   mkdirSync(root, { recursive: true });
   const dir = mkdtempSync(join(root, "698-acceptance-"));
-  const git = (argv) => {
-    const r = spawnSync("git", ["-C", dir, ...argv], { encoding: "utf8" });
-    assert.equal(r.status, 0, `git ${argv.join(" ")} failed: ${r.stderr}`);
-    return r.stdout.trim();
-  };
-  git(["init", "-q", "-b", "main"]);
-  git(["config", "user.email", "t@t"]);
-  git(["config", "user.name", "t"]);
-  writeFileSync(join(dir, "README.md"), "fixture\n");
   const content = { "bin/lib/slice/tpl/Dockerfile.tpl": "#!/bin/sh\n", "bin/lib/image/imagebuildlib/build.sh": "#!/bin/sh\n", "scratch.txt": "scratch\n" };
-  for (const [path, bytes] of Object.entries(content)) {
-    mkdirSync(dirname(join(dir, path)), { recursive: true });
-    writeFileSync(join(dir, path), bytes);
-  }
-  writeFileSync(join(dir, "bin/lib/slice/tpl/tui.sh.tpl"), "#!/bin/sh\n");
-  mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
-  writeFileSync(
-    join(dir, ".github", "scripts", "human-only-paths.json"),
-    `${JSON.stringify(
+  const files = {
+    "README.md": "fixture\n",
+    ...content,
+    "bin/lib/slice/tpl/tui.sh.tpl": "#!/bin/sh\n",
+    ".github/scripts/human-only-paths.json": `${JSON.stringify(
       {
         ruling: "fixture ruling",
         note: "acceptance fixture",
@@ -78,10 +66,9 @@ function fixtureRepo(root) {
       null,
       2,
     )}\n`,
-  );
-  git(["add", "-A", "-f"]);
-  git(["commit", "-q", "-m", "fixture"]);
-  return { dir, content, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+  };
+  const { cleanup } = seededRepo({ dir, files });
+  return { dir, content, cleanup };
 }
 
 test("#698 acceptance: a real container refuses an edit, a new file, a delete and both ends of a rename on the declared set, lands no commit, and the refusal classifies as a blocked ticket", { skip: dockerReady() }, async (t) => {

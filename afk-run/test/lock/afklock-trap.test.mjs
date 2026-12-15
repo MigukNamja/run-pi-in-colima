@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { acquireLock } from "../../src/afklock.mjs";
-import { agedLock, CLOCK, CLOCK_MS, lockFixture, lockPath, MOD, until, lockChild, awaitExit } from "./afklock-kit.mjs";
+import { agedLock, CLOCK, CLOCK_MS, lockAcquireLines, lockFixture, lockPath, MOD, until, lockChild, awaitExit } from "./afklock-kit.mjs";
 
 const TRAP_MODES = [
   { mode: "normal", code: 0, lockGone: true },
@@ -49,12 +49,8 @@ for (const row of TRAP_MODES) {
 function hangupChild(dir, ready, stderrProbe) {
   const script = [
     `import { writeFileSync } from "node:fs";`,
-    `import { acquireLock, installTrapCleanup } from ${JSON.stringify(MOD)};`,
-    `const r = acquireLock({`,
-    `  lockDir: ${JSON.stringify(lockPath(dir))},`,
-    `  repoDir: ${JSON.stringify(dir)},`,
-    `  heartbeatMs: 60000, staleMs: 600000,`,
-    `});`,
+    `import { installTrapCleanup } from ${JSON.stringify(MOD)};`,
+    ...lockAcquireLines(dir),
     `if (!r.acquired) process.exit(9);`,
     `process.on("SIGHUP", () => {`,
     `  let dead = false;`,
@@ -100,30 +96,12 @@ const CLOSED_STDERR_MODES = [
   { mode: "closed-stderr-sigterm", signal: "SIGTERM", code: 143 },
 ];
 
-function closedStderrChild(dir, ready) {
-  const script = [
-    `import { closeSync, writeFileSync } from "node:fs";`,
-    `import { acquireLock, installTrapCleanup } from ${JSON.stringify(MOD)};`,
-    `closeSync(2);`,
-    `const r = acquireLock({`,
-    `  lockDir: ${JSON.stringify(lockPath(dir))},`,
-    `  repoDir: ${JSON.stringify(dir)},`,
-    `  heartbeatMs: 60000, staleMs: 600000,`,
-    `});`,
-    `if (!r.acquired) process.exit(9);`,
-    `installTrapCleanup(r.release);`,
-    `writeFileSync(${JSON.stringify(ready)}, "ready");`,
-    `setInterval(() => {}, 500);`,
-  ].join("\n");
-  return spawn("node", ["--input-type=module", "-e", script], { encoding: "utf8" });
-}
-
 for (const row of CLOSED_STDERR_MODES) {
   test(`trap cleanup: ${row.mode} — a trapped ${row.signal} on a process launched with fd 2 closed releases the lock and exits ${row.code}, never by signal`, async () => {
     const h = lockFixture();
     try {
       const ready = join(h.dir, "child-ready");
-      const child = closedStderrChild(h.dir, ready);
+      const child = lockChild(h.dir, "closed-stderr");
       assert.ok(
         until(() => existsSync(ready)),
         `${row.mode}: the child never acquired the lock AND armed the trap — a signal delivered before installTrapCleanup runs measures the gap, not the fix`,

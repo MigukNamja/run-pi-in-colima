@@ -45,16 +45,19 @@ export function until(fn, tries = 40) {
   return false;
 }
 
+const NOPID_GUARD = `if (!r.acquired) { console.error(r.message); process.exit(9); }`;
+
 export function lockChild(dir, mode) {
+  const closedStderr = mode.startsWith("closed-stderr");
   const script = [
     `import { acquireLock, installTrapCleanup } from ${JSON.stringify(MOD)};`,
-    `import { spawnSync } from "node:child_process";`,
+    ...(closedStderr ? [`import { closeSync } from "node:fs";`, `closeSync(2);`] : [`import { spawnSync } from "node:child_process";`]),
     `const r = acquireLock({`,
     `  lockDir: ${JSON.stringify(lockPath(dir))},`,
     `  repoDir: ${JSON.stringify(dir)},`,
     mode === "stalled" ? `  heartbeatMs: 100, staleMs: 500,` : `  heartbeatMs: 60000, staleMs: 600000,`,
     `});`,
-    `if (!r.acquired) { console.error(r.message); process.exit(9); }`,
+    closedStderr ? `if (!r.acquired) process.exit(9);` : NOPID_GUARD,
     `installTrapCleanup(r.release);`,
     `if (process.env.LOCK_CHILD_READY) (await import("node:fs")).writeFileSync(process.env.LOCK_CHILD_READY, "ready");`,
     mode === "normal" ? `process.exit(0);` :
@@ -98,18 +101,18 @@ export function guardChild(dir) {
   return spawnSync("node", ["--input-type=module", "-e", script], { encoding: "utf8", timeout: spawnBackstopMs() });
 }
 
-const NOPID_GUARD = `if (!r.acquired) { console.error(r.message); process.exit(9); }`;
-
-export function noTrapChild(dir) {
-  const script = [
+export function lockAcquireLines(dir) {
+  return [
     `import { acquireLock } from ${JSON.stringify(MOD)};`,
     `const r = acquireLock({`,
     `  lockDir: ${JSON.stringify(lockPath(dir))},`,
     `  repoDir: ${JSON.stringify(dir)},`,
     `  heartbeatMs: 60000, staleMs: 600000,`,
     `});`,
-    NOPID_GUARD,
-    `process.exit(0); // no trap — the dir must survive this death`,
-  ].join("\n");
+  ];
+}
+
+export function noTrapChild(dir) {
+  const script = [...lockAcquireLines(dir), NOPID_GUARD, `process.exit(0); // no trap — the dir must survive this death`].join("\n");
   return spawnSync("node", ["--input-type=module", "-e", script], { encoding: "utf8" });
 }
