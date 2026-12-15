@@ -11,8 +11,10 @@
  * for it.
  *
  * Scope: files ending in `.test.mjs` (the globs the repo's suites own) that
- * the diff `git diff -U0 --no-color -M <base>..<head>` touches; a block is in
- * scope when its line range intersects a hunk's added range `[c, c+d)`, and a
+ * the diff `git diff -U0 --no-color -M <base>...<head>` touches — the three-dot
+ * range, so the base is read where the branch forked from it and a main that has
+ * since moved contributes none of its own commits —; a block is in scope when
+ * its line range intersects a hunk's added range `[c, c+d)`, and a
  * deletion-only hunk (`d == 0`) scopes the block enclosing the anchor line `c`
  * — deleting a block's only assertion adds no line, so a scope built on added
  * lines alone would pass exactly the regression this gate refuses. A pure

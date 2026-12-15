@@ -73,8 +73,8 @@ function gitOrDie(args) {
 function changedTestFiles(base, head) {
   gitOrDie(["rev-parse", "--verify", `${base}^{commit}`]);
   const headSha = gitOrDie(["rev-parse", "--verify", `${head}^{commit}`]).trim();
-  const diffText = gitOrDie(["diff", "-U0", "--no-color", "-M", `${base}..${head}`]);
-  assert(diffText === "" || diffText.includes("diff --git "), `git diff ${base}..${head} wrote ${diffText.length} characters with no "diff --git" line in them; parseHunks keys every file by that line, so a diff it cannot read yields no files and the run reports a clean scan of zero files`);
+  const diffText = gitOrDie(["diff", "-U0", "--no-color", "-M", `${base}...${head}`]);
+  assert(diffText === "" || diffText.includes("diff --git "), `git diff ${base}...${head} wrote ${diffText.length} characters with no "diff --git" line in them; parseHunks keys every file by that line, so a diff it cannot read yields no files and the run reports a clean scan of zero files`);
   const files = [...parseHunks(diffText).values()];
   assert(/^[0-9a-f]{40}$/.test(headSha) || /^[0-9a-f]{64}$/.test(headSha), `rev-parse verified ${head} as ${JSON.stringify(headSha)}; scanFile reads every changed file's blob at ${headSha}:<path>, and a value that is not a sha reads a different object for each file`);
   return { headSha, files: files.filter((f) => f.path.endsWith(".test.mjs") && f.hunks.length > 0 && !f.deleted) };
