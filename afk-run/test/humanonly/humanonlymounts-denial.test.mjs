@@ -11,7 +11,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { humanOnlyDenial } from "../../src/humanonlydenial.mjs";
-import { transcript } from "./humanonlyclassify.mjs";
+import { transcript } from "./humanonlykit.mjs";
 
 const SURFACE = { files: ["bin/lib/slice/tpl/Dockerfile.tpl"], dirs: ["bin/lib/image/imagebuildlib"] };
 

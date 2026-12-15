@@ -66,10 +66,14 @@ export function lockChild(dir, mode) {
     mode === "unhandled" ? `Promise.reject(new Error("rejection"));` :
     mode === "stalled" ? `spawnSync("sleep", ["1"]); process.exit(0);` :
     `setInterval(() => {}, 500); // park: the parent delivers a signal after confirming the lock exists`,
-  ].join("\n");
-  return spawn("node", ["--input-type=module", "-e", script], {
+  ];
+  return nodeChild(script, { LOCK_CHILD_READY: join(dir, "child-ready") });
+}
+
+export function nodeChild(script, env = {}) {
+  return spawn("node", ["--input-type=module", "-e", script.join("\n")], {
     encoding: "utf8",
-    env: { ...process.env, LOCK_CHILD_READY: join(dir, "child-ready") },
+    env: { ...process.env, ...env },
   });
 }
 

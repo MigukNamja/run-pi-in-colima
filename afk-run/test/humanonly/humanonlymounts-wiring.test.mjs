@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { seededRepo } from "./humanonlyrepokit.mjs";
+import { seededRepo } from "./humanonlykit.mjs";
 import { humanOnlyMounts, lockfileMounts, humanOnlySandbox, reviewChainMounts, SANDBOX_ROOT, SET_REL } from "../../src/humanonlymounts.mjs";
 
 function chainFixture(repoDir) {

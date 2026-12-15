@@ -5,13 +5,7 @@
  * classifier cannot read is a blocked ticket filed as a failure.
  */
 import assert from "node:assert/strict";
-
-export function transcript({ command = "true", text, isError = false }) {
-  return [
-    JSON.stringify({ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "c1", name: "bash", arguments: { command } }] } }),
-    JSON.stringify({ type: "message", message: { role: "toolResult", toolCallId: "c1", toolName: "bash", isError, content: [{ type: "text", text }] } }),
-  ].join("\n");
-}
+import { transcript } from "./humanonlykit.mjs";
 
 export async function assertClassifies({ refusals, repo, t }) {
   const { humanOnlySurface } = await import("../../src/humanonlymounts.mjs");

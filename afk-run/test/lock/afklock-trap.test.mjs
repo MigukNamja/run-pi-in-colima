@@ -1,10 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { acquireLock } from "../../src/afklock.mjs";
-import { agedLock, CLOCK, CLOCK_MS, lockAcquireLines, lockFixture, lockPath, MOD, until, lockChild, awaitExit } from "./afklock-kit.mjs";
+import { agedLock, CLOCK, CLOCK_MS, lockAcquireLines, lockFixture, lockPath, MOD, until, lockChild, awaitExit, nodeChild } from "./afklock-kit.mjs";
 
 const TRAP_MODES = [
   { mode: "normal", code: 0, lockGone: true },
@@ -60,8 +59,8 @@ function hangupChild(dir, ready, stderrProbe) {
     `installTrapCleanup(r.release);`,
     `writeFileSync(${JSON.stringify(ready)}, "ready");`,
     `setInterval(() => {}, 500);`,
-  ].join("\n");
-  const child = spawn("node", ["--input-type=module", "-e", script], { encoding: "utf8" });
+  ];
+  const child = nodeChild(script);
   child.stdio[2].destroy();
   return child;
 }

@@ -3,6 +3,13 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+export function transcript({ command = "true", text, isError = false }) {
+  return [
+    JSON.stringify({ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "c1", name: "bash", arguments: { command } }] } }),
+    JSON.stringify({ type: "message", message: { role: "toolResult", toolCallId: "c1", toolName: "bash", isError, content: [{ type: "text", text }] } }),
+  ].join("\n");
+}
+
 export function seededRepo({ dir, files }) {
   const git = (argv) => {
     const r = spawnSync("git", ["-C", dir, ...argv], { encoding: "utf8" });

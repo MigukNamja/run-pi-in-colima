@@ -30,7 +30,7 @@ import { runCaptured } from "../../harness/lib/runcaptured.mjs";
 import { mkdirSync, mkdtempSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { assertClassifies } from "./humanonly/humanonlyclassify.mjs";
-import { seededRepo } from "./humanonly/humanonlyrepokit.mjs";
+import { seededRepo } from "./humanonly/humanonlykit.mjs";
 import { assertNothingLanded, refusalsOf } from "./humanonly/humanonlydocker-helpers.mjs";
 import { assertReadOnlyMounts, diagnoseLiveSandbox, rawBindProbe, sandboxIdentity } from "./humanonly/humanonlywitness.mjs";
 import { spawnBackstopMs } from "../../harness/lib/spawnbackstop.mjs";
