@@ -12,12 +12,12 @@ import { exitFunnel } from "./afkq/afkq-exit.mjs";
 import { makeGh } from "./afkq/afkq-gh.mjs";
 import { installExitFlush } from "./afkq/afkq-banner.mjs";
 import { boundarySyncArgs, deepMinTicketsOf, guardedTicketLoop, humanOnlyMode, landingRecorder, nightState, queueBudgets, runLaunchPhases } from "./afkq/afkq-loop.mjs";
-import { humanOnlyLine } from "./afkq/afkq-settings.mjs";
+import { humanOnlyLine, afkKnobs, retryBudgets } from "./afkq/afkq-settings.mjs";
 import { SESSION_RULES, templateBody } from "./afkq/afkq-prompt.mjs";
 import { SETUP_TIMEOUT_MS, landedIssueNumbers } from "./afkq/afkq-setup.mjs";
 import { startupReconcile } from "./afkq/afkq-startup.mjs";
 import { runAction } from "./afkq/afkq-runaction.mjs";
-import { loopState, parseNonNegative } from "./afkq/afkq-summary.mjs";
+import { loopState } from "./afkq/afkq-summary.mjs";
 export { CANDIDATE_BUDGET_CAP } from "./afkq/afkq-landingcandidate.mjs";
 export { P3_WORST_CASE_RUNS, P4_WORST_CASE_RUNS, boundaryFloorSecs } from "./afkq/afkq-settings.mjs";
 export { landedIssueNumbers, stagingStranded } from "./afkq/afkq-setup.mjs";
@@ -31,10 +31,6 @@ export { defaultProbeGate } from "./afkq/afkq-declaredred.mjs";
 export { parseWaivers, probeHostWaiverRefusals } from "./afkq/afkq-waivers.mjs";
 export { probeDifferential, probeVerdict } from "./afkq/afkq-probeverdict.mjs";
 export { selectLandingCandidate, candidateDifferential } from "./afkq/afkq-candidateselect.mjs";
-
-const DEFAULT_SESSION_RETRIES = 2;
-
-const DEFAULT_RETRY_BACKOFF_MS = 2000;
 
 const sandboxSetupHooks = {
   sandbox: {
@@ -70,8 +66,8 @@ export async function runQueue({
   maxMinutes = undefined,
   humanOnly = undefined,
   now = () => Date.now(),
-  sessionRetries = parseNonNegative(process.env.AFK_SESSION_RETRIES, DEFAULT_SESSION_RETRIES),
-  retryBackoffMs = parseNonNegative(process.env.AFK_RETRY_BACKOFF_MS, DEFAULT_RETRY_BACKOFF_MS),
+  sessionRetries = undefined,
+  retryBackoffMs = undefined,
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
   outboxDir = join(resolve(repoRoot), ".sandcastle", "outbox"),
   promptFileFallback = FALLBACK_BODY,
@@ -91,10 +87,12 @@ export async function runQueue({
   assert(maxTickets === undefined || (Number.isInteger(maxTickets) && maxTickets >= 0), `runQueue' maxTickets is ${JSON.stringify(maxTickets)}; it budgets the night's tickets and must be a whole number at least 0, or stay unset`);
   const stopFileRefusal = refuseStopFile(root, errOut);
   if (stopFileRefusal) return stopFileRefusal;
+  const knobs = afkKnobs();
+  const { sessionRetries: retries, retryBackoffMs: backoffMs } = retryBudgets({ sessionRetries, retryBackoffMs, knobs });
   const ghFn = gh ?? makeGh({ ghToken, repoRoot: root, ghBin });
   const summary = { landed: 0, skipped: 0, absorbed: 0, failed: 0 };
-  const { tickets, minutes } = queueBudgets({ maxTickets, maxMinutes, errOut });
-  const lockOn = humanOnlyMode({ humanOnly, errOut });
+  const { tickets, minutes } = queueBudgets({ maxTickets, maxMinutes, errOut, knobs });
+  const lockOn = humanOnlyMode({ humanOnly, errOut, knobs });
   errOut.write(`AFK queue: ${humanOnlyLine(lockOn)}\n`);
   const state = loopState(now());
   assert(Number.isFinite(state.startedAt), `runQueue ages the night off ${JSON.stringify(state.startedAt)}, and the outbox records and the nightly report both compute elapsed time from that instant`);
@@ -112,7 +110,7 @@ export async function runQueue({
   if (startupStop) return stop(startupStop.stopReason, startupStop.exitCode);
 
   const promptTemplate = templateBody(root, promptFileFallback);
-  const turn = { run, agent, sandbox, maxIterations, env, hooks, out, errOut, ghFn, outboxDir, root, promptTemplate, syncArgs, sessionRetries, retryBackoffMs, sleep, night };
+  const turn = { run, agent, sandbox, maxIterations, env, hooks, out, errOut, ghFn, outboxDir, root, promptTemplate, syncArgs, sessionRetries: retries, retryBackoffMs: backoffMs, sleep, night };
   funnel.turn = turn;
 
   return await runPhasesThenLoop({ root, sandbox, hooks, probeGate, probeSandbox, suiteGate, shapeGate, deepGate, deepDefaults, baselineGate, turn, state, summary, night, now, errOut, out, outboxDir, minutes, stop, tickets, ghFn });

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { parseNonNegative } from "./afkq-summary.mjs";
 
 export const DEPENDENCY_SURFACE_REL = ".github/scripts/dependency-surface.json";
 
@@ -18,6 +19,10 @@ export const DEPENDENCY_LOCKFILES = ["package-lock.json"];
 export const DEFAULT_MAX_TICKETS = 0;
 
 export const DEFAULT_MAX_MINUTES = 720;
+
+export const DEFAULT_SESSION_RETRIES = 2;
+
+export const DEFAULT_RETRY_BACKOFF_MS = 2000;
 
 export const P3_WORST_CASE_RUNS = 1;
 
@@ -86,14 +91,41 @@ export function maxMinutesSetting(raw) {
   return { value: parsed.value ?? DEFAULT_MAX_MINUTES, warning: null };
 }
 
-export function humanOnlySetting(raw) {
-  assert(raw === undefined || typeof raw === "string", `humanOnlySetting' raw is ${typeof raw}; every caller hands it process.env.AFK_HUMAN_ONLY, so it is the knob's text or unset`);
+export function flagSetting(name, raw, off) {
+  assert(typeof name === "string" && name.startsWith("AFK_"), `flagSetting parses the knob named ${JSON.stringify(name)}; the name is what the operator's warning points back at, so it is a real AFK_ knob`);
+  assert(raw === undefined || typeof raw === "string", `flagSetting' raw for ${name} is ${typeof raw}; every caller hands it the knob's env text, so it is that text or unset`);
   const s = String(raw ?? "").trim();
   if (s === "" || s === "0") return { on: false, warning: null };
   if (s === "1") return { on: true, warning: null };
-  const warning = `AFK queue: AFK_HUMAN_ONLY=${s} is not 0 or 1 — human-only rules are OFF for this invocation`;
-  assert(warning.includes(s), `humanOnlySetting refused the knob "${s}" and the warning does not name it; this line is what tells the operator which knob to correct`);
+  const warning = `AFK queue: ${name}=${s} is not 0 or 1 — ${off}`;
+  assert(warning.includes(s), `flagSetting refused the knob ${name}="${s}" and the warning does not name it; this line is what tells the operator which knob to correct`);
   return { on: false, warning };
+}
+
+export function afkKnobs(env = process.env) {
+  assert(env !== null && typeof env === "object", `afkKnobs' env is ${typeof env}; every node-read knob is read off one object, so a caller hands it process.env or a test's own env, never a string`);
+  const knobs = {
+    maxTickets: maxTicketsSetting(env.AFK_MAX_TICKETS),
+    maxMinutes: maxMinutesSetting(env.AFK_MAX_MINUTES),
+    humanOnly: flagSetting("AFK_HUMAN_ONLY", env.AFK_HUMAN_ONLY, "human-only rules are OFF for this invocation"),
+    sessionRetries: parseNonNegative(env.AFK_SESSION_RETRIES, DEFAULT_SESSION_RETRIES),
+    retryBackoffMs: parseNonNegative(env.AFK_RETRY_BACKOFF_MS, DEFAULT_RETRY_BACKOFF_MS),
+    epilogueDry: flagSetting("AFK_EPILOGUE_DRY", env.AFK_EPILOGUE_DRY, "the end-of-run epilogue runs for real on this invocation"),
+  };
+  const decided = [knobs.maxTickets, knobs.maxMinutes, knobs.humanOnly, knobs.epilogueDry];
+  assert(decided.every((k) => k !== null && typeof k === "object" && ("value" in k || "on" in k)), `afkKnobs handed the run ${JSON.stringify(decided)}; each knob arrives as a decided value a warning may ride with, and a consumer reading .value or .on off a bare knob reads undefined and runs the night on it`);
+  assert(Number.isInteger(knobs.sessionRetries) && knobs.sessionRetries >= 0 && Number.isInteger(knobs.retryBackoffMs) && knobs.retryBackoffMs >= 0, `afkKnobs resolved the retry knobs to ${JSON.stringify([knobs.sessionRetries, knobs.retryBackoffMs])}; the session's retry count and its backoff bound the night's waits, so both are whole numbers counted from zero`);
+  return knobs;
+}
+
+export function retryBudgets({ sessionRetries, retryBackoffMs, knobs }) {
+  assert(knobs !== null && typeof knobs === "object", `retryBudgets reads the retry knobs off ${typeof knobs}; the run hands it the record afkKnobs built from the environment`);
+  assert(sessionRetries === undefined || Number.isInteger(sessionRetries), `retryBudgets was handed a caller's sessionRetries of ${JSON.stringify(sessionRetries)}; a caller's count is a whole number or stays unset for the environment to answer`);
+  assert(retryBackoffMs === undefined || Number.isInteger(retryBackoffMs), `retryBudgets was handed a caller's retryBackoffMs of ${JSON.stringify(retryBackoffMs)}; a caller's backoff is a whole number or stays unset for the environment to answer`);
+  const retries = sessionRetries === undefined ? knobs.sessionRetries : sessionRetries;
+  const backoffMs = retryBackoffMs === undefined ? knobs.retryBackoffMs : retryBackoffMs;
+  assert(retries >= 0 && backoffMs >= 0, `retryBudgets resolved the retry knobs to ${JSON.stringify([retries, backoffMs])}; a retry count or a wait between retries below zero is a night that cannot run a session`);
+  return { sessionRetries: retries, retryBackoffMs: backoffMs };
 }
 
 export function humanOnlyLine(on) {

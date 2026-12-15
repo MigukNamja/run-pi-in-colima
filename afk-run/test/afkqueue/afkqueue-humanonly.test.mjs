@@ -2,17 +2,17 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { humanOnlyLine, humanOnlySetting } from "../../src/afkq/afkq-settings.mjs";
+import { humanOnlyLine, afkKnobs } from "../../src/afkq/afkq-settings.mjs";
 import { nightReport } from "../../src/afkq/afkq-nightreport.mjs";
 import { humanOnlyMode } from "../../src/afkq/afkq-loop.mjs";
 import { fixture, fakeGh, fakeRun, runQ } from "./afkqueue-helpers.mjs";
 
 test("#867 the resolver: unset, 0 and junk are off; 1 is on; junk is named", () => {
-  assert.deepEqual(humanOnlySetting(undefined), { on: false, warning: null });
-  assert.deepEqual(humanOnlySetting(""), { on: false, warning: null });
-  assert.deepEqual(humanOnlySetting("0"), { on: false, warning: null });
-  assert.deepEqual(humanOnlySetting("1"), { on: true, warning: null });
-  const junk = humanOnlySetting("yes");
+  assert.deepEqual(afkKnobs({}).humanOnly, { on: false, warning: null });
+  assert.deepEqual(afkKnobs({ AFK_HUMAN_ONLY: "" }).humanOnly, { on: false, warning: null });
+  assert.deepEqual(afkKnobs({ AFK_HUMAN_ONLY: "0" }).humanOnly, { on: false, warning: null });
+  assert.deepEqual(afkKnobs({ AFK_HUMAN_ONLY: "1" }).humanOnly, { on: true, warning: null });
+  const junk = afkKnobs({ AFK_HUMAN_ONLY: "yes" }).humanOnly;
   assert.equal(junk.on, false);
   assert.match(junk.warning, /AFK_HUMAN_ONLY=yes is not 0 or 1/);
 });
@@ -20,9 +20,9 @@ test("#867 the resolver: unset, 0 and junk are off; 1 is on; junk is named", () 
 test("#867 humanOnlyMode prints the startup line for an invalid value only", () => {
   const lines = [];
   const errOut = { write: (s) => lines.push(s) };
-  assert.equal(humanOnlyMode({ humanOnly: undefined, errOut, env: { AFK_HUMAN_ONLY: "2" } }), false);
+  assert.equal(humanOnlyMode({ humanOnly: undefined, errOut, knobs: afkKnobs({ AFK_HUMAN_ONLY: "2" }) }), false);
   assert.equal(lines.length, 1);
-  assert.equal(humanOnlyMode({ humanOnly: undefined, errOut, env: { AFK_HUMAN_ONLY: "1" } }), true);
+  assert.equal(humanOnlyMode({ humanOnly: undefined, errOut, knobs: afkKnobs({ AFK_HUMAN_ONLY: "1" }) }), true);
   assert.equal(lines.length, 1);
   assert.equal(humanOnlyMode({ humanOnly: false, errOut }), false);
 });

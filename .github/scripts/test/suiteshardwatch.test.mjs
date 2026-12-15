@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { cleanFixtureEnv } from "../suiteclone.mjs";
 import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
-import { killLine, shardWatchLimits } from "../suite-shardwatch.mjs";
+import { killLine, shardWatchLimits, watchShards } from "../suite-shardwatch.mjs";
 
 const TEST_PARALLEL = join(resolve(import.meta.dirname, "..", "..", ".."), "scripts", "test-parallel.mjs");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -40,15 +40,38 @@ async function assertGroupGone(pidFile) {
   assert.ok(!alive(pid), `grandchild ${pid} survived the kill`);
 }
 
-test("a shard that loops on CPU and prints nothing survives past the progress window", () => {
-  const { dir } = fixture(`const end = Date.now() + 8000; while (Date.now() < end) {}`);
-  try {
-    const r = run(dir, { SUITE_PROGRESS_WINDOW_MS: "3000" });
-    assert.equal(r.status, 0, r.stderr);
-    assert.doesNotMatch(r.stderr, /WATCHDOG/);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+const WATCH_PID = 4242424;
+
+function watchTicks(ticks) {
+  const killed = [];
+  let poll = 0;
+  const watch = watchShards({
+    shards: [{ name: "shard A", child: { pid: WATCH_PID, exitCode: null, signalCode: null } }],
+    limits: { windowMs: 1000, ceilingMs: 60000 },
+    onKill: (rule, line) => killed.push({ rule, line }),
+    readTable: () => [{ pid: WATCH_PID, ppid: 1, pgrp: WATCH_PID, ticks: ticks(++poll), cmd: "node --test fixture.test.mjs" }],
+  });
+  return { killed, stop: watch.stop };
+}
+
+async function watchFor(ms, ticks) {
+  const watch = watchTicks(ticks);
+  await sleep(ms);
+  watch.stop();
+  return watch.killed;
+}
+
+test("a shard whose tree keeps accruing CPU is progress, so the silence rule never fires on it", async () => {
+  const killed = await watchFor(2500, (poll) => 100 + poll * 50);
+  assert.equal(killed.length, 0, `a shard burning CPU on every poll must not be called silent — the rule is "wrote no TAP and used no CPU", and this one used CPU each time: ${JSON.stringify(killed)}`);
+});
+
+test("a shard whose tree stops accruing CPU is called silent, naming the shard, the window and the CPU seen", async () => {
+  const killed = await watchFor(2500, (poll) => (poll === 1 ? 100 : 150));
+  assert.equal(killed.length, 1, `a shard that stopped accruing CPU past a 1s window must be killed exactly once: ${JSON.stringify(killed)}`);
+  assert.equal(killed[0].rule, "silence");
+  assert.match(killed[0].line, /silence: shard A wrote no TAP and used no CPU across its process tree for [\d.]+s \(window 1s, SUITE_PROGRESS_WINDOW_MS\)/, `the kill must name the shard, the quiet stretch and the window: ${killed[0].line}`);
+  assert.match(killed[0].line, /last test started fixture\.test\.mjs, CPU seen 0\.5s/, `the kill must name the last test the shard started and the CPU it did use: ${killed[0].line}`);
 });
 
 test("a shard that blocks silently is killed at the window, naming the silence rule, the last test and the CPU seen", async () => {

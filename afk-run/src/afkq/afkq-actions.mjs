@@ -5,7 +5,6 @@ import { refusalStop } from "../afkoutcome.mjs";
 import { notePick, parkedTickets } from "../afkpick.mjs";
 import { pickNext } from "./afkq-close.mjs";
 import { settleLandedTicket } from "./afkq-closeticket.mjs";
-import { humanOnlySetting } from "./afkq-settings.mjs";
 import { settleUmbrella } from "./afkq-umbrella.mjs";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -83,13 +82,13 @@ export function ticketBudgetAction(state, maxTickets) {
   return null;
 }
 
-export async function pickOrStop({ gh, root, state, summary, errOut }) {
+export async function pickOrStop({ gh, root, state, summary, errOut, humanOnly }) {
   assert(typeof root === "string", `pickOrStop picks the next ticket for the tree under ${JSON.stringify(root)}`);
   assert(typeof gh === "function", `pickOrStop asks the tracker through ${JSON.stringify(typeof gh)} which tickets are open`);
+  assert(typeof humanOnly === "boolean", `pickOrStop picks under a human-only lock of ${JSON.stringify(humanOnly)}; the loop hands it the night's own lock so the pick and the launch line cannot disagree, and re-reading the environment here would let the two drift apart again`);
   try {
     const parked = parkedTickets(root, state, errOut);
     const skipped = new Map();
-    const humanOnly = humanOnlySetting(process.env.AFK_HUMAN_ONLY).on;
     const pick = await pickNext(gh, { humanOnly, errOut, repoRoot: root, tried: state.tried, landed: state.landed, staged: state.staged, parked, skipped, onLanded: summary ? (n) => settleLandedTicket({ gh, root, state, summary, errOut, n }) : null, onUmbrella: summary ? (issue) => settleUmbrella({ gh, root, state, summary, errOut, issue }) : null });
     notePick(state, pick, skipped, errOut);
     return { pick };
@@ -141,14 +140,15 @@ export function earlyAction({ state, maxTickets, maxMinutes, floor, now, root })
   return retryAction(state) ?? resyncAction(state) ?? repairResumeAction(state) ?? absorbAction(state) ?? stopFileAction(root) ?? ticketBudgetAction(state, maxTickets);
 }
 
-export async function nextAction({ state, maxTickets, maxMinutes, floor, now, gh, root, errOut, summary = null, beforePick = null }) {
+export async function nextAction({ state, maxTickets, maxMinutes, floor, now, gh, root, errOut, summary = null, beforePick = null, humanOnly }) {
   assert(typeof root === "string", `nextAction decides what the invocation does next for the tree under ${JSON.stringify(root)}`);
   assert(typeof gh === "function", `nextAction asks the tracker through ${JSON.stringify(typeof gh)} when the early actions have none`);
+  assert(typeof humanOnly === "boolean", `nextAction decides the pick under a human-only lock of ${JSON.stringify(humanOnly)}; it carries the night's lock down to the pick`);
   const early = earlyAction({ state, maxTickets, maxMinutes, floor, now, root });
   if (early) return early;
   const absorbEarly = beforePick?.();
   if (absorbEarly) return absorbEarly;
-  const { pick, action } = await pickOrStop({ gh, root, state, summary, errOut });
+  const { pick, action } = await pickOrStop({ gh, root, state, summary, errOut, humanOnly });
   if (action) return action;
   if (pick.picked) {
     state.tried.add(pick.issue.number);
