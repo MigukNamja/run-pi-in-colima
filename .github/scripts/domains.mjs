@@ -14,7 +14,7 @@
  */
 import assert from "node:assert/strict";
 import { driftRefusal, drift, enforceBare, snapshot } from "./domainslib/repodrift.mjs";
-import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pushGateAnswer } from "./domainslib/select.mjs";
@@ -94,10 +94,13 @@ async function main() {
   }
   const driftBefore = snapshot(opts.root);
   const code = await execute(opts.root, opts, result, logBase);
-  const changes = drift(driftBefore, snapshot(opts.root));
+  const driftAfter = snapshot(opts.root);
+  const changes = drift(driftBefore, driftAfter);
   assert(Array.isArray(changes), `the run is refused when the domains left the tree dirty, and ${typeof changes} carries no length, so a run that rewrote the manifest would exit with the code it passed`);
   if (changes.length) {
-    process.stderr.write(`${driftRefusal(changes)}\n`);
+    const refusal = driftRefusal(changes, driftBefore, driftAfter);
+    process.stderr.write(`${refusal}\n`);
+    appendFileSync(logBase, `${refusal}\n`);
     process.exit(1);
   }
   process.exit(code);
