@@ -68,7 +68,7 @@ const darwinArgvOf = (pid, limit) => {
   assert(PID_RE.test(pid), `the dump looked for pid ${JSON.stringify(pid)} in the ps table, and darwin names a process by a decimal pid`);
   const found = psRows().find((row) => row.pid === pid);
   const shown = argvShown(pid, found ? found.argv : "", limit);
-  assert(shown !== "", `pid ${pid} with no ps row rendered ${JSON.stringify(shown)} as its command line; a missing row must read as "${UNKNOWN}" beside "up", not as an empty field in the tree line`);
+  assert(found || shown === UNKNOWN, `pid ${pid} has no ps row, so the dump rendered ${JSON.stringify(shown)} for its command line; a missing row must read as "${UNKNOWN}" beside "up", not as an empty field in the tree line`);
   return shown;
 };
 
