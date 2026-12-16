@@ -46,6 +46,10 @@ export const SHELL_EXEMPT = new Map([
     "the zanity step the mirror's entry sources; executed by .github/scripts/test/verifylocal-zanity.test.mjs against fake binaries",
   ],
   [
+    ".github/scripts/verifylocallib/gatecopy.sh",
+    "the gate copy the mirror's entry sources before the lane block; executed by .github/scripts/test/verifylocal-gatecopy.test.mjs",
+  ],
+  [
     ".github/scripts/suite-log-verdict.sh",
     "the suite log verdict the mirror reads; executed by test/suitelogverdict paths across citestjob, domainmap, pushgate and verifylocal",
   ],

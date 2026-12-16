@@ -99,6 +99,7 @@ const FROZEN_TERMS = [
   "error frame",
   "forwardable vocabulary (#347)",
   "frontier query",
+  "gate copy (#2183)",
   "gated reconcile merge (#267)",
   "GitHub read-write sidecar (#1010)",
   "GitHub route (#987)",
