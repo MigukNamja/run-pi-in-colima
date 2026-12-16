@@ -373,9 +373,6 @@ disable = ["eager-test", "long-test"]
 [paths."test/reprovision-wiring.test.mjs"]
 disable = ["long-test"]
 
-[paths."credential-proxy/src/proxylifecycle/proxylifecycle-egresslog.mjs"]
-disable = ["long-parameter-list", "parameter-file-path"]
-
 [paths."afk-run/src/freeidsscope.mjs"]
 disable = ["dead-symbol"]
 
@@ -384,21 +381,6 @@ disable = ["process-exit", "swallowed-error", "wide-scope"]
 
 [paths.".github/scripts/test/suiteheartbeat.test.mjs"]
 disable = ["dead-symbol", "eager-test", "filesystem-in-test", "long-test", "nondeterministic-test", "process-in-test", "shared-state-in-test", "sleep-in-test", "wall-clock-duration", "wide-scope"]
-
-[paths."bin/lib/test/secretgate.test.mjs"]
-disable = ["filesystem-in-test", "process-in-test", "shared-state-in-test"]
-
-[paths.".github/scripts/test/dependencycheck.test.mjs"]
-disable = ["shared-state-in-test", "wide-scope"]
-
-[paths."scripts/test-parallel.mjs"]
-disable = ["process-exit"]
-
-[paths."afk-run/src/diffcovjudge.mjs"]
-disable = ["parameter-file-path"]
-
-[paths."credential-proxy/src/proxylifecycle/proxylifecycle-lifecycle.mjs"]
-disable = ["assertion-density", "dead-symbol", "swallowed-error"]
 
 [paths."afk-run/test/afkqueue/afkqueue-prompts.test.mjs"]
 disable = ["unconstructive-error", "vague-error"]

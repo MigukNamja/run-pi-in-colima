@@ -158,8 +158,9 @@ test("a failed egress probe tears down and throws", async () => {
   const note = (l) => lines.push(`  ${l}`);
   const probe = { log: note };
   const opts = { egressLog: { probe, image: "i" } };
-  const egress = { logPath: join(tempDir("eg-"), "e.log") };
-  await assert.rejects(proveEgressLog(() => "direct reachable", opts, egress, "n", async () => (torn = true), { image: "i" }), /egress log probe failed/);
+  const logDir = tempDir("eg-");
+  const egress = { logDir, logPath: join(logDir, "e.log") };
+  await assert.rejects(proveEgressLog(() => "direct reachable", opts, egress, { network: "n", teardown: async () => (torn = true), store: { image: "i" } }), /egress log probe failed/);
   assert.equal(torn, true);
   assert.ok(lines.some((l) => /^AFK egress: direct-dial reachable \(expected blocked\)$/.test(l.replace(/^  /, ""))), `the refused proof still names the direct dial it judged (${JSON.stringify(lines)})`);
 });

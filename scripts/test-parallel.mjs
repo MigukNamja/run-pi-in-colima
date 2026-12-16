@@ -269,9 +269,9 @@ const finish = () => {
   const changes = drift(driftBefore, driftAfter);
   if (changes.length) {
     process.stderr.write(`${driftRefusal(changes, driftBefore, driftAfter)}\n`);
-    process.exit(1);
+    rc = 1;
   }
-  process.exit(process.exitCode === 1 ? 1 : rc);
+  process.exitCode = process.exitCode === 1 ? 1 : rc;
 };
 
 for (const s of shards) {
@@ -292,6 +292,6 @@ for (const s of shards) {
         notRun.push({ name: s.name, files: s.child.spawnargs.filter((a) => a.endsWith(".test.mjs")).length });
       }
     }
-    if (++done === shards.length) finish();
+    if (!watchdogFired && ++done === shards.length) finish();
   });
 }

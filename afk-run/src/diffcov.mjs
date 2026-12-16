@@ -64,21 +64,21 @@ function withWaiver(verdict, waivedShell) {
   return { ...verdict, waivedShell, detail: `${verdict.detail}; waived (human-only lock off): no coverage requirement for ${waivedShell.join(", ")}` };
 }
 
-export function scoreDiffCoverage({ root, base, head = null, lcovPath, waiveShell = false, strand = null, movedFrom = [] }) {
+export function scoreDiffCoverage({ root, base, head = null, lcovPath, captureRoot = root, waiveShell = false, strand = null, movedFrom = [] }) {
   assert(typeof root === "string" && root.length > 0, `scoreDiffCoverage judged the diff of ${JSON.stringify(root)}, and runDiffcovCli hands it the --root it resolved`);
   assert(typeof base === "string" && base.length > 0, `scoreDiffCoverage judged the diff against the base ${JSON.stringify(base)}, which is where the landing's added lines are measured from`);
   assert(Array.isArray(movedFrom), `scoreDiffCoverage checked ${typeof movedFrom} declared Moved-from trailers against the landing, and its caller hands it the scorer's own list`);
   assert(typeof lcovPath === "string" && lcovPath.length > 0, `scoreDiffCoverage measured the added lines against the capture at ${JSON.stringify(lcovPath)}, and cliVerdict resolves the operator's --lcov against the root before calling`);
   const judgedDiff = judgeDiff({ root, base, head });
   const waived = waiveShell ? judgedDiff.shellFiles : [];
-  const verdict = scoreJudged({ root, base, head, lcovPath, strand, movedFrom, judgedDiff: { ...judgedDiff, shellFiles: waiveShell ? [] : judgedDiff.shellFiles } });
+  const verdict = scoreJudged({ root, base, head, lcovPath, captureRoot, strand, movedFrom, judgedDiff: { ...judgedDiff, shellFiles: waiveShell ? [] : judgedDiff.shellFiles } });
   return withWaiver(verdict, waived);
 }
 
-function scoreJudged({ root, base, head, lcovPath, judgedDiff, strand, movedFrom }) {
+function scoreJudged({ root, base, head, lcovPath, captureRoot, judgedDiff, strand, movedFrom }) {
   assert(typeof lcovPath === "string" && lcovPath.length > 0, `scoreJudged read the capture at ${JSON.stringify(lcovPath)}, and scoreDiffCoverage hands it the path cliVerdict resolved`);
   assert(judgedDiff.judged instanceof Map && Array.isArray(judgedDiff.shellFiles), `scoreJudged was handed the diff as ${JSON.stringify(Object.keys(judgedDiff))}, and judgeDiff answers a judged map, the shell and exempt lists and the skipped tally`);
-  const basis = readLcovBasis(lcovPath);
+  const basis = readLcovBasis(captureRoot, lcovPath);
   const { judged, shellFiles, exemptShell, skipped } = judgedDiff;
   if (judged.size === 0 && shellFiles.length === 0) return emptyDiffVerdict(skipped, basis.readable, exemptShell);
   const refusal = earlyRefusal({ shellFiles, basis, lcovPath }) ?? foreignRefusal({ root, head, basis, judged });

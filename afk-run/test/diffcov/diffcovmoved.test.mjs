@@ -207,8 +207,8 @@ test("#875 replay of the #727 split: the afksync.mjs move exempts most of its ad
     });
     h.write("cap.info", rows.join("\n") + "\n");
     const lcovPath = join(h.dir, "cap.info");
-    const without = scoreDiffCoverage({ root: ROOT, base: REPLAY_BASE, head: tree, lcovPath });
-    const withMove = scoreDiffCoverage({ root: ROOT, base: REPLAY_BASE, head: tree, lcovPath, movedFrom: ["afk-run/src/afksync.mjs"] });
+    const without = scoreDiffCoverage({ root: ROOT, base: REPLAY_BASE, head: tree, lcovPath, captureRoot: h.dir });
+    const withMove = scoreDiffCoverage({ root: ROOT, base: REPLAY_BASE, head: tree, lcovPath, movedFrom: ["afk-run/src/afksync.mjs"], captureRoot: h.dir });
     assert.ok(without.movedHint.sources.includes("afk-run/src/afksync.mjs"));
     assert.ok(without.lines.length - withMove.lines.length > 1200, `${without.lines.length} -> ${withMove.lines.length}`);
   } finally {
