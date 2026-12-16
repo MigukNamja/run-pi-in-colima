@@ -71,9 +71,4 @@ export function runAfkslicePhase(repoDir, { root = ROOT } = {}) {
   return { r: spawnSync("bash", ["-c", script], { encoding: "utf8", env: { ...process.env, PATH: `${join(repoDir, "stub")}:${process.env.PATH}` } }), buckets };
 }
 
-export const readBucket = (txt, key) => {
-  assert(typeof txt === "string", `readBucket was handed ${JSON.stringify(txt)} as the buckets file the phase wrote, and it splits that on newlines — a non-string has no split and every lookup reads as absent rather than as a failure`);
-  assert(typeof key === "string" && key.length > 0, `readBucket looked for ${JSON.stringify(key)} in the phase's buckets, and the key prefixes the line it matches — an empty key matches the first line of the file whatever it holds`);
-  const line = txt.split("\n").find((l) => l.startsWith(key + "="));
-  return line ? line.slice(key.length + 1) : "";
-};
+export { readBucket } from "./bucketfile.mjs";

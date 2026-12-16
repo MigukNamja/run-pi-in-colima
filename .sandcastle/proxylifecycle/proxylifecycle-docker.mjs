@@ -1,5 +1,6 @@
 import assert from "node:assert";
 import { spawnSync } from "node:child_process";
+import { existsSync, rmSync, writeSync } from "node:fs";
 import { PROXY_LABEL, PROXY_LABEL_STAGE, PROXY_LABEL_START, REAP_MIN_AGE_MS, STATE_PROBE_FMT, ProxyConfigError } from "./proxylifecycle-shared.mjs";
 
 export function sleep(ms) {
@@ -40,6 +41,88 @@ export function dockerOut(runDocker, args) {
   }
   assert(typeof out === "string", "a docker read yields text even when the read failed");
   return out;
+}
+
+export function containerNetworks(runDocker, container) {
+  assert(typeof runDocker === "function", `a container's networks are read through a runner function (got ${typeof runDocker})`);
+  assert(typeof container === "string" && container.length > 0, `the network lookup names a container (got ${JSON.stringify(container)})`);
+  const out = dockerOut(runDocker, ["inspect", "-f", "{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}", container]);
+  const names = String(out).split(/\s+/).filter(Boolean).sort();
+  assert(!names.includes("null") && !names.includes("undefined"), "the inspect format yields network names, not Go template placeholders");
+  assert(names.every((n) => /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(n)), `every inspected name is a usable docker network name (got ${JSON.stringify(names)})`);
+  assert(new Set(names).size === names.length, "a container is listed on each of its networks once");
+  return names;
+}
+
+export function networkSubnet(runDocker, network) {
+  assert(typeof runDocker === "function", `the subnet probe is driven by a runner function (got ${typeof runDocker})`);
+  assert(typeof network === "string" && network.length > 0, `the subnet probe inspects the named network ${JSON.stringify(network)}`);
+  const subnet = String(runDocker(["network", "inspect", network, "--format", "{{range .IPAM.Config}}{{if not (eq .Subnet \"\")}}{{.Subnet}} {{end}}{{end}}"])).trim().split(/\s+/).find((s) => /^\d+\.\d+\.\d+\.\d+\//.test(s)) ?? "";
+  assert(subnet === "" || /^\d+\.\d+\.\d+\.\d+\//.test(subnet), `a found subnet is an IPv4 CIDR, got ${JSON.stringify(subnet)}`);
+  return subnet;
+}
+
+export function networkGateway(runDocker, network) {
+  const subnet = networkSubnet(runDocker, network);
+  const m = /^(\d+\.\d+\.\d+)\.\d+\/\d+$/.exec(subnet);
+  if (!m) throw new ProxyConfigError(`cannot read the IPv4 subnet of ${network} (got '${subnet}')`);
+  const gateway = `${m[1]}.1`;
+  assert(/^\d+\.\d+\.\d+\.\d+$/.test(gateway), `the gateway ${JSON.stringify(gateway)} is a dotted-quad IPv4 address`);
+  assert(gateway.startsWith(`${m[1]}.`), `the gateway ${JSON.stringify(gateway)} sits in the network's own subnet ${JSON.stringify(m[1])}`);
+  return gateway;
+}
+
+export function warnTeardown(what, e) {
+  assert(typeof what === "string" && what.length > 0, `a teardown warning names the step that failed (got ${JSON.stringify(what)})`);
+  assert(e instanceof Error, `a teardown warning carries the error the step threw (got ${JSON.stringify(e)})`);
+  try {
+    writeSync(2, `credproxy: ${what} failed (${e.message}) — the reaper collects it\n`);
+  } catch (w) {
+    assert(w instanceof Error, `a dead stderr is the one write a teardown forgives, and it forgave ${JSON.stringify(String(w))}`);
+  }
+}
+
+export function warnOnly(teardown, what) {
+  assert(typeof teardown === "function", `a warn-only teardown wraps a teardown function (got ${typeof teardown})`);
+  assert(typeof what === "string" && what.length > 0, `a warn-only teardown names the step it forgives (got ${JSON.stringify(what)})`);
+  return async () => {
+    try {
+      await teardown();
+    } catch (e) {
+      warnTeardown(what, e);
+    }
+  };
+}
+
+export function sidecarTeardown(runDocker, { name, what, configDir, baseDir, network = "" }) {
+  assert(typeof runDocker === "function", `a sidecar teardown is driven by a runner function (got ${typeof runDocker})`);
+  assert(name.length > 0, `the sidecar teardown removes a named container (got ${JSON.stringify(name)})`);
+  assert(configDir.startsWith(baseDir), `the ${what} teardown removes a directory this run created for itself (${JSON.stringify(configDir)} is not under ${JSON.stringify(baseDir)})`);
+  let tornDown = false;
+  return async () => {
+    if (tornDown) return;
+    tornDown = true;
+    try {
+      runDocker(["rm", "-f", name]);
+    } catch (e) {
+      warnTeardown(`${what} sidecar removal`, e);
+    }
+    if (network.length > 0) {
+      try {
+        runDocker(["network", "rm", network]);
+      } catch (e) {
+        warnTeardown(`${what} network removal`, e);
+      }
+    }
+    assert(existsSync(configDir), `the ${what} sidecar teardown finds the temp config dir it must remove (${JSON.stringify(configDir)} is missing)`);
+    let refusal = "";
+    try {
+      rmSync(configDir, { recursive: true, force: true });
+    } catch (e) {
+      refusal = e.message;
+    }
+    assert(!existsSync(configDir), `the sidecar's temporary directory ${configDir} is gone after removal${refusal ? ` — rmSync refused it (${refusal}); take ${configDir} down by hand, its CA material is still inside` : ""}`);
+  };
 }
 
 function labelValue(runDocker, inspectArgs, labelPath, label) {

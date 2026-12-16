@@ -8,7 +8,7 @@ import { join } from "node:path";
 import {
   fixture, issueNumber, fakeGh, fakeRun,
   runQ, greenGate, redGate, PROBE_GREEN_OUTPUT,
-  PROBE_RED_OUTPUT, probeRecordOf, probeLines,
+  PROBE_RED_OUTPUT, probeRecordOf, probeLines, replaySandbox,
 } from "./afkqueue-helpers.mjs";
 
 describe("#627 a probe-red repair that goes green is followed by exactly one re-probe of the repaired tree, and the night proceeds", () => {
@@ -23,14 +23,7 @@ describe("#627 a probe-red repair that goes green is followed by exactly one re-
       branches.push(opts.branch);
       probes++;
       const red = probes === 1;
-      const lines = (red ? PROBE_RED_OUTPUT : PROBE_GREEN_OUTPUT).split("\n");
-      return {
-        exec: async (command, { onLine } = {}) => {
-          if (onLine) for (const line of lines) onLine(line);
-          return { stdout: "", stderr: "", exitCode: red ? 1 : 0 };
-        },
-        close: async () => ({}),
-      };
+      return replaySandbox((red ? PROBE_RED_OUTPUT : PROBE_GREEN_OUTPUT).split("\n"), red ? 1 : 0);
     };
     const run = fakeRun(h, [() => h.commitStaging("probe-red: deflake the rebase preview")], prompts);
     const outcome = await runQ(h, { gh, suiteGate: greenGate, probeSandbox, run });
@@ -77,14 +70,7 @@ describe("#627 a repair that does not turn the container green is declared red: 
     const probeSandbox = async () => {
       probes++;
       const red = probes === 1 || probes === 2;
-      const lines = (red ? PROBE_RED_OUTPUT : PROBE_GREEN_OUTPUT).split("\n");
-      return {
-        exec: async (command, { onLine } = {}) => {
-          if (onLine) for (const line of lines) onLine(line);
-          return { stdout: "", stderr: "", exitCode: red ? 1 : 0 };
-        },
-        close: async () => ({}),
-      };
+      return replaySandbox((red ? PROBE_RED_OUTPUT : PROBE_GREEN_OUTPUT).split("\n"), red ? 1 : 0);
     };
     const run = fakeRun(h, [() => h.commitStaging("probe-red: the repair that does not help"), () => h.commitStaging("#7: the ticket now works")], prompts);
     const outcome = await runQ(h, { gh, suiteGate: greenGate, probeSandbox, run });

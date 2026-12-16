@@ -2,22 +2,21 @@ import assert from "node:assert";
 import { existsSync, readFileSync, writeFileSync, chmodSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { ProxyConfigError, parseEnvText, resolveStoreDir } from "./proxylifecycle-shared.mjs";
-import { deriveStoreFromModels, proxyModelsDoc } from "./proxylifecycle-derive.mjs";
+import { deriveStoreFromModels, proxyModelsDoc, readModelsInputs } from "./proxylifecycle-derive.mjs";
 import { loadStore, loadKeys, writeStore, writeKeysFile, storeEnvKeyNames } from "./proxylifecycle-store.mjs";
 
 function resolveMigrateInputs(opts) {
   assert(typeof opts === "object" && opts !== null, `migrate resolves its inputs from an options object (got ${typeof opts})`);
-  const modelsPath = opts.modelsPath;
   const envPath = opts.envPath;
-  const storeDir = resolveStoreDir(opts.storeDir);
-  if (!modelsPath || !envPath) throw new ProxyConfigError("migrate needs --models and --env paths");
-  const modelsDoc = JSON.parse(readFileSync(modelsPath, "utf8"));
+  if (!opts.modelsPath || !envPath) throw new ProxyConfigError("migrate needs --models and --env paths");
+  const { modelsPath, storeDir, modelsDoc, storeFile } = readModelsInputs(opts, { command: "migrate", needs: "migrate needs --models and --env paths" });
   const envText = readFileSync(envPath, "utf8");
   const envMap = parseEnvText(envText);
   assert(
     Object.keys(envMap).every((k) => envText.includes(`${k}=`)),
     "every parsed env key is declared in the env text",
   );
+  assert(storeFile === join(storeDir, "providers.json"), `migrate reads and writes the one store file its store dir names (${storeFile})`);
   return {
     modelsPath,
     envPath,
@@ -26,7 +25,7 @@ function resolveMigrateInputs(opts) {
     modelsDoc,
     envText,
     envMap,
-    storeFile: join(storeDir, "providers.json"),
+    storeFile,
   };
 }
 

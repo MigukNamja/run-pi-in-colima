@@ -39,22 +39,25 @@ export function materializeGateCommit({ root, tree, branch, commit }) {
   };
 }
 
-export function recordPassBestEffort({ root, keys, out }) {
-  assert(typeof out?.write === "function", `recordPassBestEffort reports a recording failure by writing to out, and out arrived as ${typeof out}, so the warning the operator reads would be lost exactly when the pass went unrecorded`);
-  assert(typeof keys === "object" && keys !== null, `recordPassBestEffort recorded the pass under ${JSON.stringify(keys)}, which is what the next boundary compares against its own keys — a key set that is not an object records a pass no freshness check can match, and the gate re-runs at every boundary`);
+export function recordGatePass({ root, keys, out, gate, reRun, writePass }) {
+  assert(typeof out?.write === "function", `recordGatePass reports a recording failure by writing to out, and out arrived as ${typeof out}, so the warning the operator reads would be lost exactly when the ${gate} gate's pass went unrecorded`);
+  assert(typeof keys === "object" && keys !== null, `recordGatePass recorded the ${gate} gate's pass under ${JSON.stringify(keys)}, which is what the next boundary compares against its own keys — a key set that is not an object records a pass no freshness check can match, and the gate re-runs at every boundary`);
   try {
-    writeSuitePass(root, { ...keys, testedAt: new Date().toISOString() });
+    writePass(root, { ...keys, testedAt: new Date().toISOString() });
   } catch (e) {
-    out.write(`WARNING: the whole-tree gate passed but recording the pass failed (${e?.message ?? e}) — the next boundary re-runs the gate.\n`);
+    out.write(`WARNING: the ${gate} gate passed but recording the pass failed (${e?.message ?? e}) — the next boundary re-runs ${reRun}.\n`);
   }
 }
 
-export function suiteFreshPass({ root, keys, branch, out, treeKeyed = false }) {
-  assert(typeof root === "string" && root.length > 0, `suiteFreshPass read the recorded whole-tree pass at root and reuses that gate when it still matches, and an empty root reads the pass recorded in the launcher's working directory — another tree's green run would skip this tree's gate`);
-  assert(typeof branch === "string" && branch.length > 0, `suiteFreshPass told the operator it is reusing the recorded pass for ${JSON.stringify(branch)}, the branch the pass was recorded on — a branch that is not named would attribute another branch's green run to this one`);
-  const pass = readSuitePass(root);
+export function reuseGatePass({ root, keys, branch, out, treeKeyed = false, gate, readPass, reuseLine, afterReuse = null }) {
+  assert(typeof root === "string" && root.length > 0, `reuseGatePass read the recorded ${gate} gate pass at root and reuses that gate when it still matches, and an empty root reads the pass recorded in the launcher's working directory — another tree's green run would skip this tree's gate`);
+  assert(typeof branch === "string" && branch.length > 0, `reuseGatePass told the operator it is reusing the recorded pass for ${JSON.stringify(branch)}, the branch the pass was recorded on — a branch that is not named would attribute another branch's green run to this one`);
+  assert(keys !== null && typeof keys === "object", `reuseGatePass compares the recorded ${gate} gate pass against ${JSON.stringify(keys)} to decide whether a whole-tree result still applies, and passStillFresh reads .tip, .head and .tree off those keys, so a non-record would decide that by reading undefined`);
+  assert(typeof out?.write === "function", `reuseGatePass prints the reuse line to out before it hands the pass back, and out arrived as ${typeof out}, so the log would show a re-run with no record of the pass being reused`);
+  const pass = readPass(root);
   if (!(treeKeyed ? treePassStillFresh(pass, keys) : passStillFresh(pass, keys))) return false;
-  out.write(suiteReuseLine({ branch, pass, treeKeyed }));
+  out.write(reuseLine({ branch, pass, treeKeyed }));
+  if (afterReuse) afterReuse(root);
   return true;
 }
 

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync, execFileSync } from "node:child_process";
 import { skipVerdict, render } from "./gateverdict.mjs";
+import { configuredUrl } from "./zanitymodel.mjs";
 
 const LEDGER = ".zanity-confirmed.json";
 const MODEL_LAYERS = ["infer", "semantic"];
@@ -92,16 +93,6 @@ function locateUnit(root, path, name) {
   const out = { span: { from: start + 1, to: end } };
   assert(out.span.from <= out.span.to, `locateUnit placed ${name} on lines ${out.span.from}..${out.span.to} of a ${lines.length}-line file, so judgeRemoval looks for the finding outside the function it named`);
   return out;
-}
-
-function configuredUrl(root, layer) {
-  assert(typeof root === "string" && root !== "", `configuredUrl reads zanity.toml under ${JSON.stringify(root)}, and an empty root reads the file in this process's directory, which may be another checkout`);
-  assert(typeof layer === "string" && layer !== "", `configuredUrl looks for the section of the ${JSON.stringify(layer)} layer, and an empty section name matches the first section that is not another`);
-  const file = join(root, "zanity.toml");
-  const text = existsSync(file) ? readFileSync(file, "utf8") : "";
-  const section = text.split(/^\[/m).find((s) => s.startsWith(`${layer}]`)) ?? "";
-  const m = section.match(/^\s*url\s*=\s*"([^"]+)"/m);
-  return m ? m[1] : "";
 }
 
 function probeTarget(url) {
@@ -202,10 +193,13 @@ function removalScope(root, removals) {
 async function modelRun(root, env, log, scope) {
   assert(typeof log === "function", `modelRun reports every layer it could not ask through log, which is ${typeof log}`);
   assert(Array.isArray(scope), `modelRun re-runs the model over ${typeof scope}, and spawnSync would be handed that value as one path`);
+  assert(typeof root === "string" && root !== "", `modelRun re-runs the model under ${JSON.stringify(root)}, and an empty root reads zanity.toml out of this process's directory, which may be another checkout`);
   const out = { ran: [], findings: [], errors: [], skipped: [] };
   let nothingToVerify = 0;
+  const file = join(root, "zanity.toml");
+  const text = existsSync(file) ? readFileSync(file, "utf8") : "";
   for (const layer of MODEL_LAYERS) {
-    const url = configuredUrl(root, layer);
+    const url = configuredUrl(text, layer);
     if (!(await answers(url))) {
       log(url ? `zanity-ledger: SKIP ${layer} — ${url} does not answer; the model re-run was not performed` : `zanity-ledger: SKIP ${layer} — no url is configured; the model re-run was not performed`);
       out.skipped.push(`${layer}: ${url || "no url configured"} does not answer`);

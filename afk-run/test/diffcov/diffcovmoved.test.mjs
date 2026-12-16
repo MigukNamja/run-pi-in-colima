@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { diffcovFixture } from "./diffcov-fixture.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const SRC = join(ROOT, "afk-run", "src");
@@ -51,25 +50,16 @@ test("#875 a helper duplicated across destinations is credited once", () => {
   assert.equal(count(ex), 5);
 });
 
-function fixture() {
-  const dir = mkdtempSync(join(tmpdir(), "diffcov-moved-"));
-  const git = (args) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" });
-  git(["init", "-q", "-b", "main"]);
-  git(["config", "user.email", "t@example.invalid"]);
-  git(["config", "user.name", "t"]);
-  const write = (rel, text) => {
-    mkdirSync(dirname(join(dir, rel)), { recursive: true });
-    writeFileSync(join(dir, rel), text);
+function movedFixture() {
+  const h = diffcovFixture({ "src/big.mjs": ["export const first = 1;", ...helper, "export const last = 2;", ""].join("\n") });
+  return {
+    ...h,
+    baseSha: h.head,
+    lcov: (path, n) => {
+      h.write("cap.info", `TN:js\nSF:${path}\n${Array.from({ length: n }, (_, i) => `DA:${i + 1},0`).join("\n")}\nend_of_record\n`);
+      return join(h.dir, "cap.info");
+    },
   };
-  write("src/big.mjs", ["export const first = 1;", ...helper, "export const last = 2;", ""].join("\n"));
-  git(["add", "-A"]);
-  git(["commit", "-q", "-m", "base"]);
-  const baseSha = git(["rev-parse", "HEAD"]).trim();
-  const lcov = (path, n) => {
-    write("cap.info", `TN:js\nSF:${path}\n${Array.from({ length: n }, (_, i) => `DA:${i + 1},0`).join("\n")}\nend_of_record\n`);
-    return join(dir, "cap.info");
-  };
-  return { dir, git, write, baseSha, lcov, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
 function split(h, message) {
@@ -86,7 +76,7 @@ function score(h, tree, extra = {}) {
 }
 
 test("#875 a move-only split with a Moved-from trailer passes on its inherited uncovered lines", () => {
-  const h = fixture();
+  const h = movedFixture();
   try {
     const tree = split(h, "#1: split big\n\nMoved-from: src/big.mjs");
     const v = score(h, tree);
@@ -98,7 +88,7 @@ test("#875 a move-only split with a Moved-from trailer passes on its inherited u
 });
 
 test("#875 the same split without a trailer refuses as coverage and names the forgotten trailer and its source", () => {
-  const h = fixture();
+  const h = movedFixture();
   try {
     const v = score(h, split(h, "#1: split big"));
     assert.equal(v.verdict, "refuse");
@@ -111,7 +101,7 @@ test("#875 the same split without a trailer refuses as coverage and names the fo
 });
 
 test("#875 a trailer naming a file that lost none of the lines passes nothing", () => {
-  const h = fixture();
+  const h = movedFixture();
   try {
     h.write("src/other.mjs", "export const unrelated = 1;\n");
     h.git(["add", "-A"]);
@@ -126,7 +116,7 @@ test("#875 a trailer naming a file that lost none of the lines passes nothing", 
 });
 
 test("#875 a moved-then-edited landing scores the edited line even with the trailer", () => {
-  const h = fixture();
+  const h = movedFixture();
   try {
     h.git(["checkout", "-q", "-B", "afk/staging"]);
     h.write("src/big.mjs", "export const first = 1;\nexport const last = 2;\n");
@@ -144,7 +134,7 @@ test("#875 a moved-then-edited landing scores the edited line even with the trai
 });
 
 test("#875 a trailer on any commit of the strand applies to the landing's net diff", () => {
-  const h = fixture();
+  const h = movedFixture();
   try {
     h.git(["checkout", "-q", "-B", "afk/staging"]);
     h.git(["commit", "-q", "--allow-empty", "-m", "#1: attest\n\nMoved-from: src/big.mjs"]);
@@ -156,7 +146,7 @@ test("#875 a trailer on any commit of the strand applies to the landing's net di
 });
 
 test("#875 a wrong-path, glob, absolute, directory or unknown trailer refuses with the trailer named", () => {
-  const h = fixture();
+  const h = movedFixture();
   try {
     for (const path of ["src/nowhere.mjs", "src/*.mjs", "/etc/passwd", "src", "../../big.mjs", "src/big.txt", "src\\big.mjs"]) {
       const problem = trailerProblem({ root: h.dir, base: h.baseSha, path });
@@ -174,7 +164,7 @@ test("#875 a wrong-path, glob, absolute, directory or unknown trailer refuses wi
 });
 
 test("#875 the CLI takes the strand from --strand", () => {
-  const h = fixture();
+  const h = movedFixture();
   try {
     const tree = split(h, "#1: split big\n\nMoved-from: src/big.mjs");
     const lcov = h.lcov("src/moved.mjs", 5);
@@ -187,7 +177,7 @@ test("#875 the CLI takes the strand from --strand", () => {
 });
 
 test("#875 a removed line shaped like a file header does not re-attribute later hunks", () => {
-  const h = fixture();
+  const h = movedFixture();
   try {
     h.write("notes.txt", ["-- a/src/big.mjs", "keep", "gone one", "gone two"].join("\n") + "\n");
     h.git(["add", "-A"]);
@@ -208,7 +198,7 @@ const REPLAY_TIP = "6191f24fa3d06f2c005e330f3ed59a4e2039d635";
 const hasReplay = spawnSync("git", ["-C", ROOT, "cat-file", "-e", `${REPLAY_BASE}^{commit}`]).status === 0 && spawnSync("git", ["-C", ROOT, "cat-file", "-e", `${REPLAY_TIP}^{commit}`]).status === 0;
 
 test("#875 replay of the #727 split: the afksync.mjs move exempts most of its added lines (skipped when the history is absent)", { skip: !hasReplay }, () => {
-  const h = fixture();
+  const h = movedFixture();
   try {
     const tree = execFileSync("git", ["-C", ROOT, "rev-parse", `${REPLAY_TIP}^{tree}`], { encoding: "utf8" }).trim();
     const added = addedLinesByFile({ root: ROOT, base: REPLAY_BASE, head: tree });    const rows = [...added.keys()].filter((p) => /^afk-run\/src\/.*\.mjs$/.test(p)).map((p) => {

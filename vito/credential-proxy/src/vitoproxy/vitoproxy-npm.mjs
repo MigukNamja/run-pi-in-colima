@@ -5,7 +5,7 @@ import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { leafCache } from "./vitoproxy-leaf.mjs";
 import { logRecord } from "./vitoproxy-egresslog.mjs";
-import { refuse, relay } from "./vitoproxy-forward.mjs";
+import { refuse, relay, stripClientHeaders } from "./vitoproxy-forward.mjs";
 import { NETWORK_ALIAS } from "./vitoproxy-shared.mjs";
 
 export const NPM_PORT = 8444;
@@ -37,13 +37,6 @@ export function vitoproxyNpmClientEnv(caFile = CA_FILE, alias = NETWORK_ALIAS) {
   return env;
 }
 
-function clean(headers) {
-  assert(typeof headers === "object", `clean strips ${typeof headers}, and the npm route hands it the request's headers`);
-  const out = Object.fromEntries(Object.entries(headers).filter(([k]) => !STRIPPED.includes(k) && !k.startsWith("x-forwarded-")));
-  assert(!Object.keys(out).some((k) => STRIPPED.includes(k) || k.startsWith("x-forwarded-")), `clean kept ${Object.keys(out).filter((k) => STRIPPED.includes(k) || k.startsWith("x-forwarded-"))} past its filter, and a surviving credential header would reach the registry the npm route exists to shield`);
-  return out;
-}
-
 export function createNpmRoute({ caCert, caKey, logDir, logFile, upstream = (host, port) => ({ host, port, secure: true }), alias = NETWORK_ALIAS }) {
   assert(typeof caCert === "string", `createNpmRoute serves with ${typeof caCert}, and startServer hands it the run CA's certificate path`);
   assert(typeof logDir === "string", `createNpmRoute logs to ${typeof logDir}, and the access log directory the route writes must be a path`);
@@ -63,7 +56,7 @@ export function createNpmRoute({ caCert, caKey, logDir, logFile, upstream = (hos
       return record(logRecord({ host, port, method: req.method, status, bytes, secret: null }));
     };
     if (req.method !== "GET") return log(403, refuse(res, "npm-route-read-only", host));
-    req.headers = clean(req.headers);
+    req.headers = stripClientHeaders(req.headers, STRIPPED);
     relay(req, res, { host, port, secure: true, path: req.url, upstream }, { done: log });
   });
 }

@@ -13,9 +13,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
+import { seededRepo } from "./humanonlykit.mjs";
 import { humanOnlyMounts, lockfileMounts, humanOnlySandbox, reviewChainMounts, SANDBOX_ROOT, SET_REL } from "../../src/humanonlymounts.mjs";
 
 function chainFixture(repoDir) {
@@ -32,27 +32,15 @@ function chainFixture(repoDir) {
 
 function fixtureRepo({ declared, files = [], dirs = [] }) {
   const dir = mkdtempSync(join(tmpdir(), "humanonly-"));
-  const git = (argv) => {
-    const r = spawnSync("git", ["-C", dir, ...argv], { encoding: "utf8" });
-    assert.equal(r.status, 0, `git ${argv.join(" ")} failed: ${r.stderr}`);
-    return r.stdout.trim();
-  };
-  git(["init", "-q", "-b", "main"]);
-  git(["config", "user.email", "t@t"]);
-  git(["config", "user.name", "t"]);
-  writeFileSync(join(dir, "base.txt"), "base\n");
-  writeFileSync(join(dir, "package-lock.json"), "{}\n");
   for (const d of dirs) mkdirSync(join(dir, d), { recursive: true });
-  for (const f of files) {
-    mkdirSync(dirname(join(dir, f)), { recursive: true });
-    writeFileSync(join(dir, f), "#!/bin/sh\n");
-  }
-  const setPath = join(dir, SET_REL);
-  mkdirSync(dirname(setPath), { recursive: true });
-  writeFileSync(setPath, `${JSON.stringify({ note: "fixture", paths: declared.map((path) => ({ path, reason: "fixture" })) }, null, 2)}\n`);
-  git(["add", "-A", "-f"]);
-  git(["commit", "-q", "-m", "fixture"]);
-  return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+  const written = Object.fromEntries([
+    ["base.txt", "base\n"],
+    ["package-lock.json", "{}\n"],
+    ...files.map((f) => [f, "#!/bin/sh\n"]),
+    [SET_REL, `${JSON.stringify({ note: "fixture", paths: declared.map((path) => ({ path, reason: "fixture" })) }, null, 2)}\n`],
+  ]);
+  const { cleanup } = seededRepo({ dir, files: written });
+  return { dir, cleanup };
 }
 
 test("#698: every mount is a read-only bind from the host copy to its sandbox path", () => {

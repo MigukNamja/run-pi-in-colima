@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { bounded } from "./watchdogproc.mjs";
 
 export const IDLE_TIMEOUT_SECS = 600;
 
@@ -63,15 +64,6 @@ export function streamWatch({ now = () => Date.now() } = {}) {
       }
     },
   };
-}
-
-function bounded(raw, max) {
-  assert(Number.isSafeInteger(max), `bounded flattens ${typeof raw} into the ${max} character cap its caller names for one comment line, and a cap that is not an integer gives slice() an end it truncates to an arbitrary width`);
-  assert(max >= 1, `bounded keeps the first ${max - 1} characters and appends an ellipsis, and a cap below 1 gives that slice a negative end which drops characters off the end instead of the front`);
-  const text = String(raw ?? "").replace(/\s+/g, " ").trim();
-  const capped = text.length > max ? `${text.slice(0, max - 1)}…` : text;
-  assert(capped.length <= max, `bounded flattens ${JSON.stringify(raw ?? "")} into the ${capped.length} characters below, and the caller renders that as one comment line, so a line the cap failed to bound would print at the width of whatever the runner streamed`);
-  return capped;
 }
 
 export function readingOf(snapshot) {

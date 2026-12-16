@@ -4,7 +4,8 @@ import { closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, 
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { seedTsx } from "./tsxstub.mjs";
-import { AFK_SH, AFKSYNC, AFKREPORT, AWKLOG, AFKMARK, AFKLOGROTATE, ROOT, STUB_NPX, groupLaunch } from "./afklivestub.mjs";
+import { launcherTail } from "./launchertail.mjs";
+import { AFKSYNC, AFKREPORT, AWKLOG, AFKMARK, AFKLOGROTATE, ROOT, STUB_NPX, groupLaunch } from "./afklivestub.mjs";
 import { cpTree } from "./cptree.mjs";
 import { spawnBackstopMs } from "./spawnbackstop.mjs";
 
@@ -16,16 +17,6 @@ function rmFixtureSync(p) {
     return;
   }
   assert(!existsSync(p), `rmFixtureSync removed ${JSON.stringify(p)} and it is still there, and the run's log archives live inside it — a fixture that survives holds the files the next run's assertions read as their own`);
-}
-
-function launcherTail() {
-  const src = readFileSync(AFK_SH, "utf8");
-  assert(src.length > 0, `launcherTail read ${JSON.stringify(src.length)} bytes of the committed launcher at ${JSON.stringify(AFK_SH)}, and it cuts the recovery tail out of that text — an empty read assembles a script that sources nothing and the run starts with no watcher`);
-  const at = src.indexOf("source bin/lib/afksync.sh");
-  assert.ok(at > 0, "committed launcher must carry the recovery tail (the #186 watcher lives inside it)");
-  const tail = src.slice(at);
-  assert(tail.length > 0, `launcherTail cut ${JSON.stringify(tail.length)} bytes starting at the recovery tail of ${JSON.stringify(AFK_SH)}, and the watcher under test lives in that text — an empty cut assembles a script whose run never starts`);
-  return tail;
 }
 
 const LIVE_ENV_KEYS = {

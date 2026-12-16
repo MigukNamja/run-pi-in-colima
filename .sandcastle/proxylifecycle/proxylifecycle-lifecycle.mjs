@@ -1,5 +1,5 @@
 import assert from "node:assert";
-import { existsSync, mkdtempSync, rmSync, writeFileSync, chmodSync, writeSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -12,9 +12,9 @@ import {
   ProxyConfigError,
   resolveStoreDir,
 } from "./proxylifecycle-shared.mjs";
-import { dockerCli, dockerOut, waitUntilRunning } from "./proxylifecycle-docker.mjs";
+import { dockerCli, dockerOut, networkGateway, networkSubnet, sidecarTeardown, warnOnly, waitUntilRunning } from "./proxylifecycle-docker.mjs";
 import { armSignalPolicy } from "./proxylifecycle-signalpolicy.mjs";
-import { runEgressProbe } from "./proxylifecycle-egress.mjs";
+import { runEgressProbe, refuseFailedProof } from "./proxylifecycle-egress.mjs";
 import { loadStoreWithKeys, resolveToHostFlags } from "./proxylifecycle-store.mjs";
 import { lifecycleNpmClientEnv } from "./proxylifecycle-npm.mjs";
 import { GITHUB_PEM_PATH, GITHUB_TOKEN_NAME, githubClientEnv, writeGithubCa } from "./proxylifecycle-github.mjs";
@@ -67,34 +67,6 @@ function removeConfigDir(configDir) {
     rmSync(configDir, { recursive: true, force: true });
   } catch {
   }
-}
-
-function warnTeardown(what, e) {
-  try {
-    writeSync(2, `credproxy: ${what} failed (${e.message}) — the reaper collects it\n`);
-  } catch {
-  }
-}
-
-function makeTeardown(runDocker, { containerName, networkName, configDir }) {
-  assert(typeof containerName === "string" && containerName.length > 0, `the teardown names the container to remove, got ${JSON.stringify(containerName)}`);
-  assert(typeof networkName === "string" && networkName.length > 0, `the teardown names the network to remove, got ${JSON.stringify(networkName)}`);
-  let tornDown = false;
-  return async () => {
-    if (tornDown) return;
-    tornDown = true;
-    try {
-      runDocker(["rm", "-f", containerName]);
-    } catch (e) {
-      warnTeardown("sidecar removal", e);
-    }
-    try {
-      runDocker(["network", "rm", networkName]);
-    } catch (e) {
-      warnTeardown("network removal", e);
-    }
-    removeConfigDir(configDir);
-  };
 }
 
 async function startSidecar(runDocker, { storeDir, store, containerName, networkName, started, cfgPath, cfgText, internal, github }) {
@@ -168,23 +140,6 @@ function proxyHandle({ store, runId, networkName, containerName, configDir, tear
 
 const INTERNAL_NETWORK_FLAGS = ["--internal", "-o", "com.docker.network.bridge.gateway_mode_ipv4=isolated"];
 
-function networkSubnet(runDocker, network) {
-  assert(typeof network === "string" && network.length > 0, `the subnet probe inspects the named network ${JSON.stringify(network)}`);
-  const subnet = String(runDocker(["network", "inspect", network, "--format", "{{range .IPAM.Config}}{{if not (eq .Subnet \"\")}}{{.Subnet}} {{end}}{{end}}"])).trim().split(/\s+/).find((s) => /^\d+\.\d+\.\d+\.\d+\//.test(s)) ?? "";
-  assert(subnet === "" || /^\d+\.\d+\.\d+\.\d+\//.test(subnet), `a found subnet is an IPv4 CIDR, got ${JSON.stringify(subnet)}`);
-  return subnet;
-}
-
-function networkGateway(runDocker, network) {
-  const subnet = networkSubnet(runDocker, network);
-  const m = /^(\d+\.\d+\.\d+)\.\d+\/\d+$/.exec(subnet);
-  if (!m) throw new ProxyConfigError(`cannot read the IPv4 subnet of ${network} to probe its gateway (got '${subnet}')`);
-  const gateway = `${m[1]}.1`;
-  assert(/^\d+\.\d+\.\d+\.\d+$/.test(gateway), `the gateway ${JSON.stringify(gateway)} is a dotted-quad IPv4 address`);
-  assert(gateway.startsWith(`${m[1]}.`), `the gateway ${JSON.stringify(gateway)} sits in the network's own subnet ${JSON.stringify(m[1])}`);
-  return gateway;
-}
-
 async function proveEgress(runDocker, probe, { network, store, teardown, containerName }) {
   assert(store !== null && typeof store === "object" && store.providers !== null && typeof store.providers === "object", `the egress proof reads a store with the providers ${JSON.stringify(Object.keys(store?.providers ?? {}))}`);
   assert(typeof teardown === "function", "a failed egress proof can tear the run down");
@@ -194,8 +149,7 @@ async function proveEgress(runDocker, probe, { network, store, teardown, contain
   if (ok) return;
   for (const l of String(dockerOut(runDocker, ["logs", "--tail", "25", containerName])).split("\n").filter(Boolean)) probe.log(`AFK egress: sidecar: ${l}`);
   for (const l of String(dockerOut(runDocker, ["exec", containerName, "netstat", "-ltn"])).split("\n").filter(Boolean)) probe.log(`AFK egress: sidecar listening: ${l}`);
-  await teardown();
-  throw new ProxyConfigError("the sandbox egress probe failed: a blocked destination was reachable or an allowed one was not — the AFK egress lines above name each");
+  await refuseFailedProof({ ok }, teardown, "the sandbox egress probe failed: a blocked destination was reachable or an allowed one was not — the AFK egress lines above name each");
 }
 
 function createNetworkAndConfig(runDocker, opts, { store, keys, internal, started, networkName }) {
@@ -239,7 +193,8 @@ export async function startProxyLifecycle(opts = {}) {
   const internal = Boolean(opts.internalNetwork ?? process.env.RPI_PROXY_INTERNAL_NETWORK);
   const generated = createNetworkAndConfig(runDocker, opts, { store, keys, internal, started, networkName });
   const { configDir, cfgPath, cfgText, github } = generated;
-  const teardown = makeTeardown(runDocker, { containerName, networkName, configDir });
+  const runTeardown = sidecarTeardown(runDocker, { name: containerName, what: "proxy lifecycle", configDir, baseDir: tmpdir(), network: networkName });
+  const teardown = warnOnly(runTeardown, "run teardown");
   try {
     await startSidecar(runDocker, { storeDir, store, containerName, networkName, started, cfgPath, cfgText, internal, github });
   } catch (e) {

@@ -16,6 +16,7 @@ import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { attemptedCalls, blockedLine, humanOnlyDenialFor, rememberedCall } from "../src/sessionrecord.mjs";
+import { transcript } from "./humanonly/humanonlykit.mjs";
 
 const DECLARED = "bin/lib/slice/tpl/Dockerfile.tpl";
 const DENIED = `sh: 1: cannot create /home/agent/workspace/${DECLARED}: Read-only file system\n`;
@@ -31,13 +32,6 @@ function fixtureRepo() {
     assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
   }
   return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
-}
-
-function transcript(text) {
-  return [
-    JSON.stringify({ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "c1", name: "bash", arguments: { command: `echo x > ${DECLARED}` } }] } }),
-    JSON.stringify({ type: "message", message: { role: "toolResult", toolCallId: "c1", toolName: "bash", isError: true, content: [{ type: "text", text }] } }),
-  ].join("\n") + "\n";
 }
 
 function agentWith(sessions) {
@@ -62,7 +56,7 @@ const write = { name: "bash", args: `printf x > ${DECLARED}` };
 test("#698: the denial is read from every iteration's transcript, and an unreadable one is skipped", async () => {
   const repo = fixtureRepo();
   try {
-    const { agent, read } = agentWith({ s1: new Error("gone"), s2: transcript(DENIED) });
+    const { agent, read } = agentWith({ s1: new Error("gone"), s2: transcript({ command: `echo x > ${DECLARED}`, text: DENIED, isError: true }) });
     const denial = await humanOnlyDenialFor({
       agent,
       root: repo.dir,
@@ -78,7 +72,7 @@ test("#698: the denial is read from every iteration's transcript, and an unreada
 test("#698: a tree with no declared set yields no denial instead of throwing at the queue", async () => {
   const dir = mkdtempSync(join(tmpdir(), "sessionrecord-empty-"));
   try {
-    const { agent } = agentWith({ s1: transcript(DENIED) });
+    const { agent } = agentWith({ s1: transcript({ command: `echo x > ${DECLARED}`, text: DENIED, isError: true }) });
     assert.equal(await humanOnlyDenialFor({ agent, root: dir, runResult: { iterations: [{ sessionId: "s1" }] } }), null);
   } finally {
     rmSync(dir, { recursive: true, force: true });

@@ -12,13 +12,13 @@ import { test } from "node:test";
 
 import assert from "node:assert/strict";
 
+import { sectionUnder } from "../harness/lib/docnorm.mjs";
 import { readAllFiles } from "../harness/lib/readall.mjs";
 
 import { ROOT, GUIDE, INTERFACE_SECTION, modules } from "./servicefolder-helpers.mjs";
 
 import {
   serviceSurfaces,
-  interfaceSectionOf,
   assertInterfaceCovers,
   SYMBOL_DEMAND_RATIONALE,
   CLI_DEMAND_RATIONALE,
@@ -28,7 +28,7 @@ test("the Interface section names every module file under src/ — the inventory
   const surfaces = serviceSurfaces();
   const readmes = readAllFiles(ROOT, [...surfaces.keys()].map((f) => `${f}/README.md`));
   for (const surface of surfaces.values()) {
-    const section = interfaceSectionOf(readmes.get(`${surface.name}/README.md`).toString("utf8"), surface.name);
+    const section = sectionUnder(readmes.get(`${surface.name}/README.md`).toString("utf8"), INTERFACE_SECTION, `${surface.name}/README.md`);
     for (const srcFile of surface.srcFiles) {
       assert.ok(
         section.includes(srcFile),
@@ -42,7 +42,7 @@ test("every public entry point the mechanical derivation finds is named in the I
   const surfaces = serviceSurfaces();
   const readmes = readAllFiles(ROOT, [...surfaces.keys()].map((f) => `${f}/README.md`));
   for (const surface of surfaces.values()) {
-    const section = interfaceSectionOf(readmes.get(`${surface.name}/README.md`).toString("utf8"), surface.name);
+    const section = sectionUnder(readmes.get(`${surface.name}/README.md`).toString("utf8"), INTERFACE_SECTION, `${surface.name}/README.md`);
     const demands = [...surface.symbolDemands].map(([name, d]) => ({ name, module: d.module, via: `imported by ${[...d.via].sort().join(", ")}` }));
     assertInterfaceCovers(surface.name, section, demands, SYMBOL_DEMAND_RATIONALE);
   }
@@ -52,7 +52,7 @@ test("every case-token subcommand and usage-line flag of a shipped CLI module is
   const surfaces = serviceSurfaces();
   const readmes = readAllFiles(ROOT, [...surfaces.keys()].map((f) => `${f}/README.md`));
   for (const surface of surfaces.values()) {
-    const section = interfaceSectionOf(readmes.get(`${surface.name}/README.md`).toString("utf8"), surface.name);
+    const section = sectionUnder(readmes.get(`${surface.name}/README.md`).toString("utf8"), INTERFACE_SECTION, `${surface.name}/README.md`);
     assertInterfaceCovers(surface.name, section, surface.cliDemands, CLI_DEMAND_RATIONALE);
   }
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { networkSignatureOf, deepGateMisconfigRefusal, deepProgressLine, deepMarkerLine, staleMarkerLines, deepReuseLine, deepSkipRefusal, deepFailRefusal, deepNetworkRefusal } from "../afkdeepgate.mjs";
+import { networkSignatureOf, gateMisconfigRefusal, deepProgressLine, deepMarkerLine, staleMarkerLines, deepReuseLine, deepSkipRefusal, deepFailRefusal, deepNetworkRefusal } from "../afkdeepgate.mjs";
 import { afksyncGit } from "./afksync-base.mjs";
 import { runGateCommand, skipLineOf } from "./afksync-bounded.mjs";
 import { readDeepRequired, readStaleDeepRequired, writeDeepRequired, clearDeepRequired, readDeepPass, writeDeepPass, landedTicketNumbers, pendingTicketNumbers } from "./afksync-deeprecord.mjs";
@@ -112,8 +112,8 @@ export function deepAnnounce({ gate, out, trigger }) {
 
 export async function gateDeepTest({ root, tree, branch, gate, out, commit = null, landedTickets = null, gateKeys = null, treeKeyed = false }) {
   assert(typeof root === "string" && root.length > 0, `gateDeepTest makes tmp/ under root, keys the pass on the tree at root and hands root to every git call the crossing makes, and a root of ${JSON.stringify(root)} would test a tree that is not the publishable one`);
-  assert(gate !== null && typeof gate === "object", `gateDeepTest asks deepGateMisconfigRefusal about ${JSON.stringify(gate)} before anything runs and later bounds the smoke with its timeoutSecs, and a gate that is not a record would be judged misconfigured by reading a field off nothing`);
-  const misconfig = deepGateMisconfigRefusal(gate);
+  assert(gate !== null && typeof gate === "object", `gateDeepTest asks gateMisconfigRefusal about ${JSON.stringify(gate)} before anything runs and later bounds the smoke with its timeoutSecs, and a gate that is not a record would be judged misconfigured by reading a field off nothing`);
+  const misconfig = gateMisconfigRefusal({ gate, argv: gate.argv, kind: "deep", repair: "the deep gate is misconfigured (no command) — the host full system test cannot run, so the crossing is refused (fail closed: an untested threshold crossing never publishes).", detail: "deep gate misconfigured" });
   if (misconfig) return misconfig;
   const trigger = deepTrigger({ root, branch, gate, landedTickets, out });
   if (!trigger) return null;

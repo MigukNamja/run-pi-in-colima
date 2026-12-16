@@ -9,18 +9,9 @@ import { join } from "node:path";
 import { collector, writeNote } from "./afkqueue-fixture.mjs";
 import { agentSession, HEALTHY_SESSION } from "./afkqueue-fakes.mjs";
 import { greenProbeSandbox } from "./afkqueue-probe.mjs";
+import { applyEnvExtra } from "./afkqueue-env.mjs";
 import { runQueue } from "../../src/afkqueue.mjs";
-import { QUEUE_GATES } from "../../src/afkq/afkq-constants.mjs";
-
-function applyExtraEnv(extra) {
-  const saved = {};
-  for (const [key, value] of Object.entries(extra)) {
-    saved[key] = process.env[key];
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
-  }
-  return saved;
-}
+import { QUEUE_GATES, queueGates } from "../../src/afkq/afkq-constants.mjs";
 
 function queueEnvScope({ env, minutesEnv, humanOnlyEnv, extra = {} }, fn) {
   const saved = {
@@ -30,7 +21,7 @@ function queueEnvScope({ env, minutesEnv, humanOnlyEnv, extra = {} }, fn) {
     AFK_GATE_STAGING: process.env.AFK_GATE_STAGING,
     AFK_HUMAN_ONLY: process.env.AFK_HUMAN_ONLY,
   };
-  const savedExtra = applyExtraEnv(extra);
+  const savedExtra = applyEnvExtra(extra);
   delete process.env.AFK_HUMAN_ONLY;
   if (humanOnlyEnv !== undefined) process.env.AFK_HUMAN_ONLY = humanOnlyEnv;
   delete process.env.AFKREPORT_BASE;
@@ -111,11 +102,10 @@ function gateStubs() {
 
 function gatesRecord(opts = {}) {
   const { gates = null } = opts;
-  const perGate = QUEUE_GATES.filter((key) => opts[key] !== undefined);
+  const perGate = Object.keys(opts).filter((key) => QUEUE_GATES.includes(key) && opts[key] !== undefined);
   assert(gates === null || perGate.length === 0, `runQ was handed both a gates record and the per-gate key(s) ${JSON.stringify(perGate)}; the seam hands runQueue one record, so a key beside it names a gate no phase reads`);
-  const record = {};
-  for (const key of QUEUE_GATES) if (opts[key] !== undefined) record[key] = opts[key];
-  return { ...gateStubs(), ...record, ...(gates ?? {}) };
+  const named = Object.fromEntries(perGate.map((key) => [key, opts[key]]));
+  return queueGates({ gates: { ...gateStubs(), ...named, ...(gates ?? {}) } });
 }
 
 function capturingRun({ handler = null, rejected = null } = {}) {

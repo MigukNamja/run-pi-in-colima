@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { gitChecked, lineTexts } from "./diffcovdiff.mjs";
+import { gitChecked, lineTexts, walkDiffU0 } from "./diffcovdiff.mjs";
 import { makeSource } from "./diffcovmoved.mjs";
 
 function hunkOld(raw) {
@@ -29,21 +29,33 @@ function recordHunk(byFile, path, raw) {
   byFile.set(path, set);
 }
 
+const REMOVED_HEADER_STEPS = [
+  { claims: (raw, s) => raw.startsWith("diff --git "), take: (raw, s) => { s.path = null; s.inHeader = true; } },
+  { claims: (raw, s) => s.inHeader && raw.startsWith("--- "), take: (raw, s) => { s.path = oldPathOf(raw); } },
+  { claims: (raw) => raw.startsWith("@@ "), take: (raw, s, byFile) => { s.inHeader = false; if (s.path) recordHunk(byFile, s.path, raw); } },
+];
+
+function applyRemovedHeader(state, byFile, raw) {
+  assert(raw === null || raw === undefined || typeof raw === "string", `applyRemovedHeader was handed ${JSON.stringify(raw)} as a diff line, and every line its steps test for a header prefix is text`);
+  assert(state.path === null || typeof state.path === "string", `applyRemovedHeader was handed ${JSON.stringify(raw)} over the pre-image path ${JSON.stringify(state.path)}, which is neither a path nor cleared — oldPathOf is the only writer of that path and answers a string or null`);
+  const step = REMOVED_HEADER_STEPS.find((s) => s.claims(raw, state));
+  if (!step) return false;
+  step.take(raw, state, byFile);
+  return true;
+}
+
 export function removedLinesByFile({ root, base, head = null }) {
-  assert(typeof root === "string" && root !== "", `removedLinesByFile diffed ${JSON.stringify(root)} against the base, and both callers pass the judged tree's root`);
-  assert(head === null || typeof head === "string", `removedLinesByFile diffed against the revision ${JSON.stringify(head)}, which is neither a treeish nor null for the worktree — its two callers pass the scorer's --head through`);
-  const out = gitChecked(root, ["diff", "-U0", "--no-renames", base, ...(head === null ? [] : [head])]);
   const byFile = new Map();
-  let path = null;
-  let header = false;
-  for (const raw of out.split("\n")) {
-    if (raw.startsWith("diff --git ")) [path, header] = [null, true];
-    else if (header && raw.startsWith("--- ")) path = oldPathOf(raw);
-    else if (raw.startsWith("@@ ")) {
-      header = false;
-      if (path) recordHunk(byFile, path, raw);
-    }
-  }
+  const state = { path: null, inHeader: false };
+  walkDiffU0({
+    root,
+    base,
+    head,
+    label: "removedLinesByFile",
+    onHeader: (raw) => applyRemovedHeader(state, byFile, raw),
+    onBody: (raw) => assert(!raw.startsWith("@@ ") && !raw.startsWith("diff --git "), `removedLinesByFile handed the body step the header line ${JSON.stringify(raw)}, and the hunk that line opens would be recorded twice — applyRemovedHeader is the code that claims it`),
+  });
+  assert([...byFile.entries()].every(([path, set]) => path.length > 0 && set instanceof Set && [...set].every((n) => Number.isInteger(n) && n >= 1)), `the diff from ${JSON.stringify(base)} recorded the removed lines under ${JSON.stringify([...byFile.keys()])}, and makeSource indexes those lines from 1 — a blank path or a zero names no line of the pre-image`);
   return byFile;
 }
 

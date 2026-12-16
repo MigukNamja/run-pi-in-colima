@@ -1,15 +1,11 @@
 import { strict as assert } from "node:assert";
-import { execFileSync } from "node:child_process";
-import { STAGING_BRANCH } from "./afksync.mjs";
+import { STAGING_BRANCH, afksyncGit as gitOutcome } from "./afksync.mjs";
 
 export function gitOut(args, root) {
   assert(Array.isArray(args) && args.every((a) => typeof a === "string"), `gitOut's argv is ${JSON.stringify(args)}; pass git's arguments as an array of strings`);
-  assert(typeof root === "string", `gitOut's cwd is ${JSON.stringify(root)}; pass the repository directory to run git in`);
-  try {
-    return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
-  } catch {
-    return null;
-  }
+  assert(typeof root === "string" && root.length > 0, `gitOut's cwd is ${JSON.stringify(root)}; pass the repository directory to run git in, and an empty one runs git in the process cwd — a tree other than the one being read`);
+  const run = gitOutcome(args, root);
+  return run.status === 0 ? run.stdout.trim() : null;
 }
 
 export function revListWithSubjects(root, from, to) {
@@ -44,12 +40,8 @@ export function orderedIssueNumbers(commits) {
 
 export function gitStatus(args, root) {
   assert(Array.isArray(args) && args.every((a) => typeof a === "string"), `gitStatus's argv is ${JSON.stringify(args)}; pass git's arguments as an array of strings`);
-  assert(typeof root === "string", `gitStatus's cwd is ${JSON.stringify(root)}; pass the repository directory to run git in`);
-  try {
-    return execFileSync("git", args, { cwd: root, encoding: "utf8" }).status ?? 0;
-  } catch (e) {
-    return e.status ?? 1;
-  }
+  assert(typeof root === "string" && root.length > 0, `gitStatus's cwd is ${JSON.stringify(root)}; pass the repository directory to run git in, and an empty one asks git about the process cwd's tree`);
+  return gitOutcome(args, root).status;
 }
 
 export function stagingAhead(root) {

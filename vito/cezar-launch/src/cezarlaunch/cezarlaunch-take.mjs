@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { CezarLaunchError, CONTAINER_UID } from "./cezarlaunch-shared.mjs";
+import { CezarLaunchError, sandboxRunArgs } from "./cezarlaunch-shared.mjs";
 import { cloneDir, WORK_TARGET } from "./cezarlaunch-clone.mjs";
 
 export const OUT_TARGET = "/out";
@@ -15,13 +15,12 @@ const BUNDLE_SCRIPT = [
 
 export function bundleArgs({ tag, cloneRoot, outDir }) {
   assert(typeof tag === "string", `bundleArgs runs the bundler out of the image ${JSON.stringify(tag)}, and takeCommits hands it the tag requireImage verified`);
-  const args = [
-    "run", "--rm", "--network", "none", "--user", String(CONTAINER_UID),
-    "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-    "--tmpfs", "/tmp:mode=1777,size=16m", "-e", "HOME=/tmp",
-    "-v", `${cloneRoot}:${WORK_TARGET}:ro`, "-v", `${outDir}:${OUT_TARGET}:rw`,
-    "--entrypoint", "bash", tag, "-c", BUNDLE_SCRIPT,
-  ];
+  const args = sandboxRunArgs({
+    tag,
+    script: BUNDLE_SCRIPT,
+    env: ["HOME=/tmp"],
+    mounts: [{ src: cloneRoot, dest: WORK_TARGET, mode: "ro" }, { src: outDir, dest: OUT_TARGET, mode: "rw" }],
+  });
   assert(args.some((a, i) => i > 0 && args[i - 1] === "-v" && a === `${cloneRoot}:${WORK_TARGET}:ro`), `bundleArgs assembled ${JSON.stringify(args)} without mounting the clone root read-only at ${WORK_TARGET}, and the bundle script reads the clone from that path`);
   return args;
 }

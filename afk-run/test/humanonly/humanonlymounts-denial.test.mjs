@@ -11,15 +11,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { humanOnlyDenial } from "../../src/humanonlydenial.mjs";
+import { transcript } from "./humanonlykit.mjs";
 
 const SURFACE = { files: ["bin/lib/slice/tpl/Dockerfile.tpl"], dirs: ["bin/lib/image/imagebuildlib"] };
-
-function transcript({ command = "true", text, isError = false }) {
-  return [
-    JSON.stringify({ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "c1", name: "bash", arguments: { command } }] } }),
-    JSON.stringify({ type: "message", message: { role: "toolResult", toolCallId: "c1", toolName: "bash", isError, content: [{ type: "text", text }] } }),
-  ].join("\n");
-}
 
 test("#698: an edit, a new file, a delete and a rename into a declared path each read as a denial, with the path", () => {
   const edit = transcript({

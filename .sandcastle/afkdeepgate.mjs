@@ -3,24 +3,19 @@ import { reuseLineOf } from "./afksync/afksync-base.mjs";
 
 const NETWORK_SIGNATURES = ["URLError", "Read timed out", "Connection reset by peer", "Temporary failure in name resolution", "Max retries exceeded"];
 
+export function gateMisconfigRefusal({ gate, argv, kind, repair, detail }) {
+  assert(gate !== null && gate !== undefined && typeof gate === "object", `the ${JSON.stringify(kind)} gate arrived as ${JSON.stringify(gate)} carrying the command ${JSON.stringify(argv)}, and whether its test can run at all is read off that object`);
+  if (Array.isArray(argv) && argv.length > 0) return null;
+  assert(argv === undefined || argv.length === 0, `the ${JSON.stringify(kind)} gate carries the command ${JSON.stringify(argv)}, and this refusal fires only when there is no command to run — a gate carrying anything else would be refused as misconfigured for the wrong reason`);
+  return { kind, repair, mergeErr: null, detail };
+}
+
 export function networkSignatureOf(full) {
   assert(full === null || full === undefined || typeof full === "string", `networkSignatureOf scans a captured crossing log, handed ${typeof full}, for the transient network signature that spends no repair session, and a value that is not text answers null, so a real network refusal reads as a red gate and buys a repair session for it`);
   const text = String(full ?? "");
   if (/docker unavailable \(CLI or daemon\)/.test(text)) return null;
   assert(NETWORK_SIGNATURES.every((sig) => typeof sig === "string" && sig.length > 0), `networkSignatureOf reads the transient signature off a table of ${NETWORK_SIGNATURES.length} phrases, each a phrase the boundary's own captures carry, and an empty phrase matches every log, so a real red gate reads as a transient network refusal`);
   return NETWORK_SIGNATURES.find((sig) => text.includes(sig)) ?? null;
-}
-
-export function deepGateMisconfigRefusal(gate) {
-  assert(gate !== null && typeof gate === "object", `deepGateMisconfigRefusal is handed the deep gate ${JSON.stringify(gate)}, and it reads the test command off that object to decide whether the host system test can run at all`);
-  if (Array.isArray(gate.argv) && gate.argv.length > 0) return null;
-  assert(gate.argv === undefined || gate.argv.length === 0, `the deep gate carries the command ${JSON.stringify(gate.argv)}, and this refusal fires only when there is no command to run — a gate carrying anything else would be refused as misconfigured for the wrong reason`);
-  return {
-    kind: "deep",
-    repair: "the deep gate is misconfigured (no command) — the host full system test cannot run, so the crossing is refused (fail closed: an untested threshold crossing never publishes).",
-    mergeErr: null,
-    detail: "deep gate misconfigured",
-  };
 }
 
 export function deepProgressLine({ gate, tickets }) {

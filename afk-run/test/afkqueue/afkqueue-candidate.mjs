@@ -5,7 +5,7 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PROBE_GREEN_OUTPUT, PROBE_RED_OUTPUT } from "./afkqueue-probe.mjs";
+import { PROBE_GREEN_OUTPUT, PROBE_RED_OUTPUT, replaySandbox } from "./afkqueue-probe.mjs";
 
 const candidateRecordOf = (h) => JSON.parse(readFileSync(join(h.dir, ".sandcastle", "landing-candidate.json"), "utf8"));
 
@@ -31,13 +31,9 @@ const censusHostGate = (h) => ({
   timeoutSecs: 5,
 });
 
-const routedCensusSandbox = (probeText, candidateText) => async (opts) => ({
-  exec: async (command, { onLine } = {}) => {
-    const text = opts.branch.startsWith("afk/candidate-") ? candidateText : probeText;
-    if (onLine) for (const line of text.split("\n")) onLine(line);
-    return { stdout: "", stderr: "", exitCode: text.includes("FAIL") ? 1 : 0 };
-  },
-  close: async () => ({}),
-});
+const routedCensusSandbox = (probeText, candidateText) => async (opts) => {
+  const text = opts.branch.startsWith("afk/candidate-") ? candidateText : probeText;
+  return replaySandbox(text.split("\n"), text.includes("FAIL") ? 1 : 0);
+};
 
 export { candidateRecordOf, plantCapture, candidateArtifactOf, candidateLines, onceRedShapeGate, censusHostGate, routedCensusSandbox };

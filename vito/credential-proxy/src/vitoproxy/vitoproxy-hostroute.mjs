@@ -3,7 +3,7 @@ import http from "node:http";
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { logRecord } from "./vitoproxy-egresslog.mjs";
-import { refuse, relay, RELAY_IDLE_MS } from "./vitoproxy-forward.mjs";
+import { refuse, relay, stripClientHeaders, RELAY_IDLE_MS } from "./vitoproxy-forward.mjs";
 
 const TARGET = /^[A-Za-z0-9.-]+:[0-9]{1,5}$/;
 const STRIPPED = ["authorization", "cookie", "forwarded", "x-api-key"];
@@ -15,13 +15,6 @@ export function parseHostTarget(spec) {
   assert(host.length > 0, `parseHostTarget split ${JSON.stringify(spec)} into an empty host, and a target with no host would send the route's relay nowhere`);
   const n = Number(port);
   return n >= 1 && n <= 65535 ? { host, port: n } : null;
-}
-
-function clean(headers) {
-  const out = Object.fromEntries(Object.entries(headers).filter(([k]) => !STRIPPED.includes(k) && !k.startsWith("x-forwarded-")));
-  assert(!Object.keys(out).some((k) => STRIPPED.includes(k)), `clean kept ${Object.keys(out).filter((k) => STRIPPED.includes(k))} past its filter, and a surviving credential header would reach the upstream the route exists to shield`);
-  assert(!Object.keys(out).some((k) => k.startsWith("x-forwarded-")), `clean kept a forwarding header past its filter, and a surviving x-forwarded- header would let the upstream trust the client's claim about the chain`);
-  return out;
 }
 
 export function createHostRoute({ name, path, onlyReason, maxBytes, target, logDir, logFile, idleMs = RELAY_IDLE_MS, upstream = (host, port) => ({ host, port, secure: false }) }) {
@@ -49,7 +42,7 @@ export function createHostRoute({ name, path, onlyReason, maxBytes, target, logD
     if (req.method !== "POST" || req.url !== path) return deny(onlyReason);
     const length = Number(req.headers["content-length"]);
     if (!Number.isInteger(length) || length < 0 || length > maxBytes) return deny(`${name}-route-body-bound`);
-    req.headers = clean(req.headers);
+    req.headers = stripClientHeaders(req.headers, STRIPPED);
     relay(req, res, { host, port, secure: false, path, upstream }, { done: log, idleMs });
   });
 }

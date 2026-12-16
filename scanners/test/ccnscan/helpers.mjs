@@ -55,12 +55,9 @@ export const codeLines = (n) => `${Array.from({ length: n }, (_, i) => `export c
 
 export const jsonLines = (n) => `{\n${Array.from({ length: n - 3 }, (_, i) => `  "k${i}": ${i},`).join("\n")}\n  "last": 1\n}\n`;
 
-export const writeTree = (root, files) => {
-  for (const [name, text] of Object.entries(files)) {
-    mkdirSync(join(root, name, ".."), { recursive: true });
-    writeFileSync(join(root, name), text);
-  }
-};
+import { writeTree } from "../../../harness/lib/writetree.mjs";
+
+export { writeTree };
 
 export const fnTree = (files, total) => {
   const root = mkdtempSync(join(tmpdir(), "ccnscan-functionlength-"));

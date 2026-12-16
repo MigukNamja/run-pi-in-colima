@@ -14,11 +14,11 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { doc } from "../harness/lib/domainmapkit.mjs";
 import { LANDING_GATES } from "../afk-run/src/afksync.mjs";
 import {
   FLOOR_VOCAB,
   assertLauncherRow,
-  docText,
   executorFlagTokens,
   floorTokens,
   gateRows,
@@ -84,7 +84,7 @@ test("the landing registry's own claims hold: every entry carries the fields a r
 });
 
 test("every gate row's floor cell uses the floor vocabulary — hook, human act, launcher, none — and the doc defines each token", () => {
-  const text = docText();
+  const text = doc();
   const vocabStart = text.indexOf("## The vocabulary, once");
   const vocabEnd = text.indexOf("## The layers");
   assert.ok(vocabStart > 0 && vocabEnd > vocabStart, "docs/architecture/gates.md must define its vocabulary before the layers section");

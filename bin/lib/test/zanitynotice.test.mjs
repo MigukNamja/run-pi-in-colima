@@ -9,7 +9,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CURL_STUB, GH_STUB, MODULE, NO_ZANITY_MANIFEST, PINNED, NOW, cacheBody, harness, logLines, noticeLine, seedCache } from "./zanitynotice-helpers.mjs";
+import { CURL_STUB, GH_STUB, MODULE, NO_ZANITY_MANIFEST, PINNED, NOW, cacheBody, harness, logLines, noticeLine } from "./zanitynotice-helpers.mjs";
+import { seedReleaseCache } from "./releasecheckcache.mjs";
 import { FIXED_EPOCH, napCount } from "./gitleakspin-helpers.mjs";
 
 test("#1351 the pin is read from the tools.list row, and a tree without the row has nothing to compare", () => {
@@ -19,7 +20,7 @@ test("#1351 the pin is read from the tools.list row, and a tree without the row 
     const bare = harness({ manifest: NO_ZANITY_MANIFEST });
     try {
       assert.equal(bare.run("zanitynotice_pinned").stdout, "", "a manifest without a zanity row yields no pin");
-      seedCache(bare.cachePath, NOW(), "v9.9.9");
+      seedReleaseCache(bare.cachePath, NOW(), "v9.9.9");
       assert.equal(bare.run("zanitynotice").stdout, "", "with no pin the notice stays silent");
     } finally {
       bare.cleanup();
@@ -161,7 +162,7 @@ test("#1351 a failed fetch still records the attempt, so a start without egress 
 test("#1351 the fetch is opt-in: a bare notice never reaches the network by itself", () => {
   const h = harness({ stubs: [["gh", GH_STUB], ["curl", CURL_STUB]], now: FIXED_EPOCH });
   try {
-    seedCache(h.cachePath, String(FIXED_EPOCH - 200000), null);
+    seedReleaseCache(h.cachePath, String(FIXED_EPOCH - 200000), null);
     assert.equal(h.run("zanitynotice_refresh").status, 0);
     assert.deepEqual(logLines(h.ghLog, "releases/latest"), [], "no ZANITY_PIN_ALLOW_FETCH means no fetch");
     assert.deepEqual(logLines(h.curlLog, "api.github.com"), [], "and no public call either");

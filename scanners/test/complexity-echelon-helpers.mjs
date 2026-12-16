@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { cpTree } from "../../harness/lib/cptree.mjs";
 
 export const REPO = resolve(import.meta.dirname, "..", "..");
@@ -28,12 +28,9 @@ export function echelonTree({ modules, echelons, up = [] }) {
 
 export const BASE = () => echelonTree({ modules: { a: ["b"], b: ["c"], c: [] }, echelons: { a: 30, b: 20, c: 10 } });
 
-export function writeTree(dir, files) {
-  for (const [path, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(dir, path)), { recursive: true });
-    writeFileSync(join(dir, path), text);
-  }
-}
+import { writeTree } from "../../harness/lib/writetree.mjs";
+
+export { writeTree };
 
 export function makeEchelonRepo(files) {
   const dir = mkdtempSync(join(tmpdir(), "echelon-"));

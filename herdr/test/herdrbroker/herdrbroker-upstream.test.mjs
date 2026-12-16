@@ -2,19 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import net from "node:net";
 import { PANE, talk, hello, report, waitFor } from "./herdrbroker-fixture.mjs";
+import { upstreamOn } from "../herdr-fixture.mjs";
 import { frameAccepted } from "../../src/herdr-broker/herdr-broker-wire.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
-function upstreamOn(sockPath, onLine) {
-  const server = net.createServer((client) => {
-    client.on("data", (d) => onLine(client, d.toString()));
-    client.on("error", () => {});
-  });
-  return new Promise((resolveUp) => server.listen(sockPath, () => resolveUp(server)));
-}
 
 const silentUpstream = (sockPath) => upstreamOn(sockPath, () => {});
 

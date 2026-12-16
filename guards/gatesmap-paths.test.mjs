@@ -8,16 +8,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
-import { HOOKS, assertOwningSuitesSwept, assertPathsTracked, backticked, docPathTokens, docText, gateRowSuitePaths, hookFileTexts, pkgJson, trackedPrefixCounts } from "./gatesmapkit.mjs";
+import { doc } from "../harness/lib/domainmapkit.mjs";
+import { HOOKS, ROOT, assertOwningSuitesSwept, assertPathsTracked, backticked, docPathTokens, gateRowSuitePaths, hookFileTexts, pkgJson } from "./gatesmapkit.mjs";
+import { trackedCountsUnder } from "../harness/lib/repofiles.mjs";
 
 test("every hook and npm gate script is named, and every name resolves", () => {
-  const text = docText();
+  const text = doc();
   for (const hook of readdirSync(HOOKS)) {
     assert.ok(text.includes(`.githooks/${hook}`), `.githooks/${hook} is not named in docs/architecture/gates.md`);
   }
   const hookTokens = [...new Set(backticked(text, "\\.githooks/[A-Za-z0-9._-]+"))];
   assert.ok(hookTokens.length > 0, "docs/architecture/gates.md names no .githooks/ file, so the hook check below compared nothing against nothing");
-  const tracked = trackedPrefixCounts(hookTokens);
+  const tracked = trackedCountsUnder(hookTokens, ROOT);
   for (const token of hookTokens) {
     assert.equal(tracked.get(token), 1, `docs/architecture/gates.md names ${token}, which is not tracked`);
   }
@@ -36,7 +38,7 @@ test("every hook and npm gate script is named, and every name resolves", () => {
 
 test("every repo path the doc names is tracked, and every gate row names a swept owning suite", () => {
   const rowPaths = gateRowSuitePaths();
-  const tracked = assertPathsTracked(docPathTokens(docText()), rowPaths.flat());
+  const tracked = assertPathsTracked(docPathTokens(doc()), rowPaths.flat());
   const globs = [...pkgJson().scripts.test.matchAll(/"([^"]+\.test\.mjs)"/g)].map((m) => m[1]);
   assert.ok(globs.length > 1, `package.json's test script carries ${globs.length} suite glob(s), and one glob cannot show a suite is swept by the npm test surface`);
   const sweeps = (file) =>
@@ -48,6 +50,6 @@ test("every repo path the doc names is tracked, and every gate row names a swept
 });
 
 test("the gates doc cites no decision-record path", () => {
-  assert.ok(!docText().includes(["docs", "adr"].join("/")), "docs/architecture/gates.md cites a decision record, and the repo keeps no decision records");
+  assert.ok(!doc().includes(["docs", "adr"].join("/")), "docs/architecture/gates.md cites a decision record, and the repo keeps no decision records");
   assert.ok(hookFileTexts().length > 0, "the hook texts the row derivations read came back empty");
 });

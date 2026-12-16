@@ -5,19 +5,7 @@
  * classifier cannot read is a blocked ticket filed as a failure.
  */
 import assert from "node:assert/strict";
-
-function transcriptOf(refusals) {
-  return [
-    refusals
-      .map(({ command, text }) =>
-        [
-          JSON.stringify({ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "c1", name: "bash", arguments: { command } }] } }),
-          JSON.stringify({ type: "message", message: { role: "toolResult", toolCallId: "c1", toolName: "bash", isError: true, content: [{ type: "text", text }] } }),
-        ].join("\n"),
-      )
-      .join("\n"),
-  ];
-}
+import { transcript } from "./humanonlykit.mjs";
 
 export async function assertClassifies({ refusals, repo, t }) {
   const { humanOnlySurface } = await import("../../src/humanonlymounts.mjs");
@@ -25,7 +13,7 @@ export async function assertClassifies({ refusals, repo, t }) {
   const { blockedLine } = await import("../../src/sessionrecord.mjs");
   const surface = humanOnlySurface(repo.dir);
   for (const { what, command, text } of refusals) {
-    const transcripts = transcriptOf([{ command, text }]);
+    const transcripts = [transcript({ command, text, isError: true })];
     const hit = humanOnlyDenial({ surface, transcripts });
     assert.ok(
       what && hit,
