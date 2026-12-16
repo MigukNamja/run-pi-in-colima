@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { readAllFiles } from "../harness/lib/readall.mjs";
 import { materialize, runInstaller } from "../harness/lib/compatmaterialize.mjs";
 import { renderDockerfile } from "../harness/lib/compatrender.mjs";
-import { CANARY, ERA_MODEL_REF, LAUNCHERS, PROVIDERKEYS, ROOT, SHIPMANIFEST, eraScaffoldFile, existUnder, fixtureEnvBytes, sh } from "../harness/lib/compatenv.mjs";
+import { CANARY, ERA_MODEL_REF, LAUNCHERS, PROVIDERKEYS, ROOT, SHIPMANIFEST, eraScaffoldFile, fixtureEnvBytes, sh } from "../harness/lib/compatenv.mjs";
+import { existAll } from "../harness/lib/existprobe.mjs";
 
 /**
  * Seam: ticket #316 — offline backward-compatibility contract. The checked-in
@@ -73,7 +74,7 @@ function assertShippedCurrent(m) {
   const entries = sh(`source ${JSON.stringify(SHIPMANIFEST)} && printf '%s\\n' "\${SHIPMANIFEST_ENTRIES[@]}"`);
   assert.equal(entries.status, 0, `reading SHIPMANIFEST_ENTRIES failed: ${entries.stderr}`);
   const entryList = entries.stdout.split("\n").filter(Boolean);
-  const existSet = existUnder(m.repo, entryList);
+  const existSet = existAll(m.repo, entryList);
   const shippedBytes = readAllFiles(m.repo, entryList);
   const currentBytes = readAllFiles(ROOT, entryList);
   for (const entry of entryList) {

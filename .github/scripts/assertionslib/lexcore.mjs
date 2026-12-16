@@ -104,15 +104,6 @@ export function scanRegexBody(text, from) {
   return -1;
 }
 
-export function stepRegexState(text, i, end, state) {
-  assert(end > i && end <= text.length, `the regex at ${i} ends at ${end}, and both the lexer and the mask resume there; an end at or before ${i} rescans the same body`);
-  state.sig = "regex";
-  state.sig2 = "";
-  state.word = "";
-  assert(state.word === "" && state.sig === "regex", `after the regex at ${i} the state carries ${JSON.stringify(state.word)}, or the / of the next literal is judged against a word that ended before it`);
-  return end;
-}
-
 export function skipComment(text, k, fail) {
   assert(text[k] === "/" && (text[k + 1] === "/" || text[k + 1] === "*"), `skipComment starts at the two characters that open a comment and found ${JSON.stringify(text.slice(k, k + 2))} at ${k}; its callers only reach it once they have matched those`);
   if (text[k + 1] === "/") {

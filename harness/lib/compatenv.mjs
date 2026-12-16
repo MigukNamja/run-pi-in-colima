@@ -54,15 +54,6 @@ export function fixtureEnvBytes() {
   return bytes;
 }
 
-export function existUnder(root, relPaths) {
-  assert(root?.length > 0, `existUnder probed for ${JSON.stringify(relPaths?.length)} paths under ${JSON.stringify(root)}, and an empty root probes relative to the harness directory — the set it returns names files of the tree under test rather than of the fixture`);
-  assert(relPaths.length > 0, `existUnder probed for no paths at all, and the answer is the set of paths that exist — an empty request answers an empty set that a caller reads as "none of the fixture's files survived" rather than as a probe that was never asked`);
-  const uniq = [...new Set(relPaths)];
-  const r = spawnSync("bash", ["-c", 'for p in "$@"; do [ -e "$p" ] && printf \'%s\\0\' "$p"; done\nexit 0', "exist-all", ...uniq], { cwd: root, encoding: "utf8" });
-  assert.equal(r.status, 0, `existence probe over ${uniq.length} paths failed: ${r.stderr}`);
-  return new Set(r.stdout.split("\0").filter(Boolean));
-}
-
 export function eraScaffoldFile(relative) {
   assert(relative?.length > 0, `eraScaffoldFile read ${JSON.stringify(relative)} out of the pinned-era scaffold, and join() with an empty name returns the scaffold directory itself — readFileSync then throws EISDIR and the suite reports a read failure rather than the file's bytes`);
   assert(existsSync(join(SCAFFOLD, relative)), `eraScaffoldFile read ${JSON.stringify(join(SCAFFOLD, relative))} from the pinned-era scaffold, and it is not there — the round-trip compares the installer's output against a scaffold file that does not exist in this era`);

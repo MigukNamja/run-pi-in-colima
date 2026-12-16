@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { RECONCILE_MIN_GIT, hostToolGap, hostToolGapRefusal, afksyncGit } from "./afksync-base.mjs";
+import { RECONCILE_MIN_GIT, hostToolGap, hostToolGapRefusal, afksyncGit, mergeTreeRun } from "./afksync-base.mjs";
 import { runGateCommand } from "./afksync-bounded.mjs";
 import { failingStepSections, tailOf } from "./afksync-gatelog.mjs";
 import { failingTestsFrom, nonFfRepair } from "./afksync-refusal.mjs";
@@ -27,8 +27,7 @@ export function checkCapability({ root, gate }) {
 
 export function probeMergedTree({ root, branch, hostBranch }) {
   assert(typeof branch === "string" && branch !== "", `the pre-check merges ${JSON.stringify(branch)} into HEAD's tree without naming either branch for a write`);
-  const mt = afksyncGit(["merge-tree", "--write-tree", "HEAD", branch], root);
-  assert(typeof mt.status === "number", `git merge-tree answered ${JSON.stringify(mt.status)} for ${branch} against HEAD, and only a clean tree, a conflict and a failure are its outcomes`);
+  const mt = mergeTreeRun({ root, base: "HEAD", branch });
   const stderr = mt.stderr.trim();
   if (mt.status === 1) {
     return {
@@ -54,7 +53,8 @@ export function probeMergedTree({ root, branch, hostBranch }) {
       },
     };
   }
-  return { tree: (mt.stdout || "").split("\n")[0].trim(), refusal: null };
+  assert(typeof mt.tree === "string" && mt.tree.length >= 7, `the pre-check merged ${branch} cleanly and git wrote the tree ${JSON.stringify(mt.tree)}, and the reconcile fallback merges that tree — a clean pre-check that wrote no tree would hand the fallback nothing to merge and report a reconcile the host branch never got`);
+  return { tree: mt.tree, refusal: null };
 }
 
 function copyGateLog({ root, logPath }) {

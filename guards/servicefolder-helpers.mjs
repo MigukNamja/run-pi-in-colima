@@ -98,16 +98,6 @@ export function trackedSuites(folders) {
   return byFolder;
 }
 
-export function existAtRepoRoot(relPaths) {
-  assert(relPaths.length > 0, `existAtRepoRoot was asked which of ${relPaths.length} paths exist, and the probe then runs over no arguments — it answers the empty set, which callers read as "none of the shipped entries exist" rather than as a question with nothing in it`);
-  const uniq = [...new Set(relPaths)];
-  const r = spawnSync("bash", ["-c", 'for p in "$@"; do [ -e "$p" ] && printf \'%s\\0\' "$p"; done\nexit 0', "exist-all", ...uniq], { cwd: ROOT, encoding: "utf8" });
-  assert.equal(r.status, 0, `existence probe over ${uniq.length} paths failed: ${r.stderr}`);
-  const present = new Set(r.stdout.split("\0").filter(Boolean));
-  assert([...present].every((p) => uniq.includes(p)), `the existence probe answered ${[...present].find((p) => !uniq.includes(p))}, which was never one of the ${uniq.length} paths it was given — a caller testing existSet.has(entry) is then answered by a path from somewhere else`);
-  return present;
-}
-
 export function srcEntries(folders) {
   assert(folders.length > 0, `srcEntries was asked for the src listings of ${folders.length} folders, and with no folder arguments the probe runs over nothing — every folder then reads as shipping no modules, which is how the rendered-twin census misses one`);
   const r = spawnSync(

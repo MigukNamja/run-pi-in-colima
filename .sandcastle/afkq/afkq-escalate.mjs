@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { OUTBOX_FILE } from "./afkq-constants.mjs";
 import { HUMAN_LABEL, labelNames, READY_LABEL } from "./afkq-labels.mjs";
+import { postHandoff as postHandoffToTickets } from "../afkepilogue.mjs";
 
 export const NEEDS_HUMAN_MARKER = "<!-- afk:needs-human -->";
 const MAX_STEPS = 3;
@@ -91,7 +92,7 @@ async function postHandoff({ gh, ticket, body, errOut }) {
   assert(Number.isInteger(ticket), `postHandoff posts the handoff comment on #${JSON.stringify(ticket)}, which is not an issue number`);
   assert(typeof body === "string" && body.length > 0, `postHandoff posts the ${JSON.stringify(String(body).slice(0, 60))} the human has to read on #${ticket}, and an empty comment marks the ticket handed off with nothing in it`);
   try {
-    await gh(["issue", "comment", String(ticket), "--body", body]);
+    await postHandoffToTickets({ gh, tickets: [ticket], body });
     return "handoff comment";
   } catch (e) {
     errOut.write(`AFK queue: escalating #${ticket} — posting the handoff comment failed (${e?.message ?? e}).\n`);
