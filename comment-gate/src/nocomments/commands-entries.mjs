@@ -107,9 +107,20 @@ export function fileEntries(opts, root) {
   const paths = opts.all ? trackedInScope(root) : opts.files.map((f) => relative(root, resolve(f)));
   const contents = worktreeContents(root, paths);
   const entries = [];
+  const unreadable = [];
   for (const p of paths) {
+    if (contents.get(p) === null && resolveLang(p)) unreadable.push(p);
     const entry = contentEntry(p, contents.get(p), null);
     if (entry) entries.push(entry);
   }
-  return entries;
+  if (unreadable.length > 0) return { error: unreadableError(unreadable) };
+  return { entries };
+}
+
+function unreadableError(unreadable) {
+  assert(Array.isArray(unreadable) && unreadable.length > 0, `the refusal was built for ${unreadable.length} unreadable path(s) — fileEntries calls it only where at least one named in-scope path could not be read`);
+  assert(unreadable.every((p) => typeof p === "string" && p !== ""), `the refusal names ${JSON.stringify(unreadable)} — every path it lists came off the paths the selection listed, so each is a repo-relative path`);
+  const shown = unreadable.slice(0, 5).map((p) => JSON.stringify(p)).join(", ");
+  const rest = unreadable.length > 5 ? `, … (${unreadable.length} in total)` : "";
+  return `cannot read ${shown}${rest} — a path check could not read is refused, never judged as clean`;
 }

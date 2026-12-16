@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fix, scratch, TOOL, ROOT } from "./lib/gate-harness.mjs";
@@ -75,6 +75,48 @@ test("fix: unreadable file is skipped with a note and the run stays clean", () =
   const r = spawnSync(process.execPath, [TOOL, "fix", missing], { encoding: "utf8", cwd: ROOT });
   assert.equal(r.status, 0, `tool said:\n${r.stdout}${r.stderr}`);
   assert.match(r.stderr, /skip \(unreadable\)/);
+});
+
+test("check: a missing named path is refused with exit 2, not a clean verdict", () => {
+  const missing = join(tmpdir(), `nocomments-check-gone-${process.pid}.mjs`);
+  rmSync(missing, { force: true });
+  const r = spawnSync(process.execPath, [TOOL, "check", missing], { encoding: "utf8", cwd: ROOT });
+  assert.equal(r.status, 2, `tool said:\n${r.stdout}${r.stderr}`);
+  assert.match(r.stderr, /cannot read/);
+  assert.equal(r.stdout, "", "a refused run reports no findings line");
+  const json = spawnSync(process.execPath, [TOOL, "check", "--json", missing], { encoding: "utf8", cwd: ROOT });
+  assert.equal(json.status, 2, `tool said:\n${json.stdout}${json.stderr}`);
+  assert.equal(json.stdout, "", "a refused run emits no findings array that reads as a clean scan");
+});
+
+test("check: an unreadable (mode-000) named path is refused with exit 2, not a clean verdict", { skip: process.getuid?.() === 0 }, () => {
+  const locked = join(tmpdir(), `nocomments-check-locked-${process.pid}.mjs`);
+  writeFileSync(locked, "const a = 1;\n");
+  chmodSync(locked, 0o000);
+  try {
+    const r = spawnSync(process.execPath, [TOOL, "check", locked], { encoding: "utf8", cwd: ROOT });
+    assert.equal(r.status, 2, `tool said:\n${r.stdout}${r.stderr}`);
+    assert.match(r.stderr, /cannot read/);
+    assert.equal(r.stdout, "");
+  } finally {
+    chmodSync(locked, 0o600);
+    rmSync(locked, { force: true });
+  }
+});
+
+test("check: a path under a regular file is refused too, on a uid that ignores the mode bit", () => {
+  const dir = join(tmpdir(), `nocomments-check-notdir-${process.pid}`);
+  const blocker = join(dir, "regular.mjs");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(blocker, "x\n");
+  try {
+    const r = spawnSync(process.execPath, [TOOL, "check", join(blocker, "inner.mjs")], { encoding: "utf8", cwd: ROOT });
+    assert.equal(r.status, 2, `tool said:\n${r.stdout}${r.stderr}`);
+    assert.match(r.stderr, /cannot read/);
+    assert.equal(r.stdout, "");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("fix: refuses @ts- directives (semantic change, #275 lesson 2)", () => {
