@@ -13,10 +13,15 @@ function runScanner(args) {
   if (!existsSync(SCANNER_LIB)) throw new Error("scanners/src/graphscanlib is gone — the entry's topic modules must stay importable (libcoveragemap row pins this path)");
   return spawnSync("python3", [SCANNER, ...args], { cwd: REPO, encoding: "utf8" });
 }
+const SCAN_CACHE = new Map();
+
 function scanJson(root) {
-  const r = runScanner(["--json", root]);
-  assert.equal(r.status, 0, `graphscan --json ${root} failed: ${r.stderr}`);
-  return JSON.parse(r.stdout);
+  if (!SCAN_CACHE.has(root)) {
+    const r = runScanner(["--json", root]);
+    assert.equal(r.status, 0, `graphscan --json ${root} failed: ${r.stderr}`);
+    SCAN_CACHE.set(root, r.stdout);
+  }
+  return JSON.parse(SCAN_CACHE.get(root));
 }
 
 const fixture = (name) => join(FIXTURES, name);

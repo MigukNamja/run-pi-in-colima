@@ -49,6 +49,7 @@ test("a failing setup is reported as a refusal", () => {
 test("launch runs the setup after the proxy is up and before the cockpit is created, and aborts if it fails", async () => {
   const order = [];
   const table = [
+    [(a) => a[0] === "inspect" && a.at(-1) === "{{.Id}}", () => ""],
     [(a) => a[0] === "inspect", () => "true\n"],
     [(a) => a[0] === "image", (a) => imageReply(a, "c".repeat(40))],
     [(a) => a[0] === "create", () => "cid\n"],

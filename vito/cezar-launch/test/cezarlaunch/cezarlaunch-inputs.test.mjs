@@ -109,6 +109,7 @@ test("a resolve failure carries the store's own diagnostic and never the resolve
 });
 
 const proxyInspect = (args) => (args[0] === "image" && args.at(-1) === "vito-proxy" ? `${proxySourcesDigest()}\n` : "");
+const livenessInspect = (args) => (args.at(-1) === "{{.Id}}" ? "" : "true\n");
 
 function startRig() {
   const dockerCalls = [];
@@ -120,7 +121,7 @@ function startRig() {
     const proxy = proxyInspect(args);
     if (proxy) return proxy;
     if (args[0] === "create") return "cid\n";
-    return args[0] === "inspect" ? "true\n" : "";
+    return args[0] === "inspect" ? livenessInspect(args) : "";
   };
   rig.git = (args) => (args.includes("rev-parse") ? `${SHA}\n` : args[0] === "symbolic-ref" ? "main\n" : "");
   rig.hostRun = (args) => { hostCalls.push(args); return cezarFor(listing)(args.slice(1)); };
