@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { generateRunCa, removeRunCa, withRunCa } from "../../src/vitoproxy/vitoproxy-ca.mjs";
+import { generateRunCa, removeRunCa, withRunCa, RUN_CA_DAYS, LEAF_DAYS } from "../../src/vitoproxy/vitoproxy-ca.mjs";
 import { sandboxEnv, startProxy } from "../../src/vitoproxy/vitoproxy-lifecycle.mjs";
 import { parseGrants } from "../../src/vitoproxy/vitoproxy-policy.mjs";
 
@@ -57,6 +57,17 @@ test("name constraints permit exactly the granted hosts and exclude every IP", (
   assert.match(line, /excluded;IP:0\.0\.0\.0\/0\.0\.0\.0/);
   assert.match(seen[0].config, /CA:true, pathlen:0/);
   assert.ok(!existsSync(join(ca.root, "ca.cnf")));
+  removeRunCa(ca);
+  rmSync(base, { recursive: true });
+});
+
+test("the CA is minted for its default life, strictly longer than the leaf life it signs", () => {
+  const base = scratch();
+  const seen = [];
+  const ca = generateRunCa({ runId: "r1", grants, baseDir: base, openssl: fakeOpenssl(seen) });
+  const args = seen[0].args;
+  assert.equal(args[args.indexOf("-days") + 1], String(RUN_CA_DAYS));
+  assert.ok(RUN_CA_DAYS > LEAF_DAYS, "a leaf re-minted under a CA that expires with it is still dead at the CA's mark");
   removeRunCa(ca);
   rmSync(base, { recursive: true });
 });

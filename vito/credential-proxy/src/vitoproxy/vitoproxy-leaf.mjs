@@ -6,7 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isIP } from "node:net";
 import { VitoProxyError } from "./vitoproxy-shared.mjs";
-import { RUN_CA_DAYS } from "./vitoproxy-ca.mjs";
+import { LEAF_DAYS } from "./vitoproxy-ca.mjs";
+
+export const LEAF_REMINT_AHEAD_MS = 12 * 60 * 60 * 1000;
+const LEAF_LIFE_MS = LEAF_DAYS * 24 * 60 * 60 * 1000;
 
 function openssl(args, cwd) {
   assert(Array.isArray(args), `openssl runs ${typeof args}, and mintLeaf hands it the argv for each certificate step`);
@@ -29,19 +32,25 @@ export function mintLeaf({ host, caCert, caKey }) {
     writeFileSync(join(dir, "ext"), `${sanFor(host)}\nextendedKeyUsage=serverAuth\n`);
     openssl(["ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", "leaf.key"], dir);
     openssl(["req", "-new", "-key", "leaf.key", "-subj", `/CN=${host}`, "-out", "leaf.csr"], dir);
-    openssl(["x509", "-req", "-in", "leaf.csr", "-CA", caCert, "-CAkey", caKey, "-set_serial", `0x${randomBytes(8).toString("hex")}`, "-days", String(RUN_CA_DAYS), "-extfile", "ext", "-out", "leaf.crt"], dir);
+    openssl(["x509", "-req", "-in", "leaf.csr", "-CA", caCert, "-CAkey", caKey, "-set_serial", `0x${randomBytes(8).toString("hex")}`, "-days", String(LEAF_DAYS), "-extfile", "ext", "-out", "leaf.crt"], dir);
     return { key: readFileSync(join(dir, "leaf.key"), "utf8"), cert: readFileSync(join(dir, "leaf.crt"), "utf8") };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-export function leafCache({ caCert, caKey }) {
+export function leafCache({ caCert, caKey, mint = mintLeaf, now = () => performance.now() }) {
+  assert(typeof mint === "function", `leafCache re-mints with ${typeof mint}, and callers hand it the minter or the default openssl-backed one`);
+  assert(typeof now === "function", `leafCache ages leaves with ${typeof now}, and callers hand it a monotonic clock or the default one`);
   const cache = new Map();
   return (host) => {
     assert(typeof host === "string", `leafCache mints a leaf for ${typeof host}, and the SNI callback hands it the client's server name or the route's alias`);
-    if (!cache.has(host)) cache.set(host, mintLeaf({ host, caCert, caKey }));
-    const leaf = cache.get(host);
+    const at = now();
+    const entry = cache.get(host);
+    if (!entry || at - entry.mintedAt >= LEAF_LIFE_MS - LEAF_REMINT_AHEAD_MS) {
+      cache.set(host, { leaf: mint({ host, caCert, caKey }), mintedAt: at });
+    }
+    const leaf = cache.get(host).leaf;
     assert(typeof leaf.cert === "string", `leafCache served a leaf cert of ${typeof leaf.cert}, and a cache entry without a certificate would hand the TLS server nothing to serve`);
     return leaf;
   };
