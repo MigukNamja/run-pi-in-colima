@@ -1,21 +1,4 @@
 #!/usr/bin/env bash
-# The zanity zero-tolerance gate for every committer, and the gitleaks gate for agent-made commits.
-#
-# Every Pi session shell exports PI_CODING_AGENT=true (documented in pi's
-# environment-variables.md; set by setupCli for every invocation mode,
-# including -p print mode). Commits made from such shells MUST pass a
-# gitleaks scan of the staged content before they are created. A commit made
-# from a plain terminal (no PI env) skips everything under the marker check;
-# the zanity pass above it runs for every committer, on every branch.
-#
-# Fail-closed: if gitleaks itself is missing, agent commits are blocked until
-# it is installed. The scan auto-loads .gitleaks.toml from the repo root
-# (git runs hooks with cwd = worktree root). Secrets are redacted in output.
-#
-# This hook is the authoritative content gate: it runs at commit time, so it
-# sees the final staged index even for `git commit -am` / `git add -A && git
-# commit`. The .pi/extensions/gitleaks-gate.ts extension is a complementary
-# early-feedback + bypass-catching layer, not a substitute for this hook.
 
 set -u
 
@@ -35,9 +18,7 @@ ZANITY_OUT="$( cd "$ROOT_DIR" && bash "$VERIFY_SH" --only zanity --staged --stri
 }
 
 if [ "${PI_CODING_AGENT+x}" != x ]; then
-  exit 0 # manual commit — marker absent. Presence-based, not truthiness:
-  #       # even an empty assignment (PI_CODING_AGENT= git commit) counts as
-  #       # a Pi shell and gets gated.
+  exit 0
 fi
 
 GITLEAKS_BIN="$(command -v gitleaks || true)"
@@ -46,11 +27,6 @@ if [ -z "$GITLEAKS_BIN" ] && [ -x "$HOME/.local/bin/gitleaks" ]; then
 fi
 
 if [ -z "$GITLEAKS_BIN" ] || ! "$GITLEAKS_BIN" version >/dev/null 2>&1; then
-  # Arch-aware install hint (#235): the sandbox containers are aarch64, and
-  # the old x64-only hint handed them a tarball whose binary cannot execute
-  # (Exec format error) with a checksum that matches no arm64 artifact. Both
-  # shas are pinned in-repo (against the release's own checksums file), so a
-  # missing-binary install stays checksum-verified on either architecture.
   GL_ARCH="$(uname -m)"
   GL_ASSET=""
   GL_SHA256=""
@@ -84,14 +60,6 @@ if [ -z "$GITLEAKS_BIN" ] || ! "$GITLEAKS_BIN" version >/dev/null 2>&1; then
   exit 1
 fi
 
-# nocomments gate: banned comment syntax on lines this commit adds.
-# Same marker discipline as the gitleaks gate — manual terminal commits are
-# exempt; the pre-push gate is the floor. Runs after the
-# gitleaks missing-binary branch above (environment errors surface first;
-# a machine without gitleaks gets comment enforcement from the pre-push gate, not this
-# hook) and before the exec below (that line replaces this process).
-# Fail-closed: a missing node or script blocks the commit rather than
-# passing it.
 NO_SCRIPT="$(git rev-parse --show-toplevel)/comment-gate/src/nocomments.mjs"
 NO_NODE="$(command -v node || true)"
 if [ -z "$NO_NODE" ] || [ ! -f "$NO_SCRIPT" ]; then
@@ -100,7 +68,7 @@ if [ -z "$NO_NODE" ] || [ ! -f "$NO_SCRIPT" ]; then
   exit 1
 fi
 if ! "$NO_NODE" "$NO_SCRIPT" check --staged; then
-  exit 1 # findings + guidance already printed
+  exit 1
 fi
 
 HO_SCRIPT="$(git rev-parse --show-toplevel)/.github/scripts/humanonlygate.mjs"

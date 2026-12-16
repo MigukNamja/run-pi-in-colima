@@ -1,8 +1,3 @@
-/**
- * Seam: the commit gate's bypass/commit-creation classification — the
- * BYPASSES/CREATES_COMMIT/CHERRY_PICK regexes in
- * .pi/extensions/gitleaks-gate.ts, exercised through a tsx-import harness.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

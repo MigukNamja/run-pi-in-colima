@@ -1,10 +1,3 @@
-/**
- * Seam: the comment gate's scoping — staged-vs-worktree selection, merge
- * bases, added-lines-only attribution, C-quoted path decoding — pinned
- * against a throwaway git repo driving the real tool (part of the
- * comment-gate/src/nocomments.mjs spec family); the repo factory and the
- * in-repo check runner live in ./lib/gate-harness.mjs.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -12,7 +5,7 @@ import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkIn, flaggedLines, withTempRepo } from "./lib/gate-harness.mjs";
 
-/** ----- scoping ----- */test("scoping: .sandcastle/main.mts is back IN gate scope (#279) — sibling scaffold files stay in scope too", () => {
+test("scoping: .sandcastle/main.mts is back IN gate scope (#279) — sibling scaffold files stay in scope too", () => {
   withTempRepo((dir, g) => {
     mkdirSync(join(dir, ".sandcastle"), { recursive: true });
     writeFileSync(join(dir, ".sandcastle", "main.mts"), "import { run } from \"@earendil-works/pi-coding-agent\";\n// comment the stock-init pipeline emits\nrun();\n");
@@ -68,15 +61,12 @@ test("scoping: --base flags comment lines re-added after the merge-base; ancesto
 
 test("scoping: --staged flags only added lines and reads the INDEX, not the worktree", () => {
   withTempRepo((dir, g) => {
-    /** staged change adds ONE clean line to app.sh — but the worktree copy is */
-    /** dirtied with a comment AFTER staging; the gate must see the index. */
     writeFileSync(join(dir, "app.sh"), "#!/bin/sh\n# pre-existing header\necho base\necho staged-clean\n");
     g(["add", "app.sh"]);
     writeFileSync(join(dir, "app.sh"), "#!/bin/sh\n# pre-existing header\necho base\n# worktree-only dirt\necho staged-clean\n");
     let r = checkIn(dir, ["--staged"]);
     assert.equal(r.status, 0, `index is clean; tool said:\n${r.stdout}${r.stderr}`);
 
-    /** now stage the comment: flagged even though HEAD already carries comments */
     writeFileSync(join(dir, "app.sh"), "#!/bin/sh\n# pre-existing header\necho base\n# worktree-only dirt\necho staged-clean\n");
     g(["add", "app.sh"]);
     r = checkIn(dir, ["--staged"]);
@@ -84,7 +74,6 @@ test("scoping: --staged flags only added lines and reads the INDEX, not the work
     assert.match(r.stdout, /# worktree-only dirt/);
     assert.doesNotMatch(r.stdout, /# pre-existing header/);
 
-    /** whole-file mode on the same file flags BOTH (audit surface) */
     r = checkIn(dir, ["app.sh"]);
     assert.equal(r.status, 1);
     assert.match(r.stdout, /# pre-existing header/);
@@ -132,12 +121,6 @@ test("scoping: deletions-only staged changes are clean", () => {
 
 test("scoping: C-quoted diff paths are gated — header decoded, no cross-file misattribution (#297)", () => {
   withTempRepo((dir, g) => {
-    /** git C-quotes the non-ASCII path in textual diffs (default
-     *  core.quotepath). The staged change adds one clean line to plain.mjs
-     *  (whose BASE carries a banned comment) and one banned comment to the
-     *  quoted-name file — an undecoded header drops the quoted file's ranges
-     *  and pins its hunks onto plain.mjs, flagging the untouched base line
-     *  while the real violation ships. */
     writeFileSync(join(dir, "plain.mjs"), "const a = 1;\n// pre-existing\nconst b = 2;\n");
     g(["add", "-A"]);
     g(["commit", "-q", "-m", "base"]);

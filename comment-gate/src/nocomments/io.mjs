@@ -1,10 +1,3 @@
-/**
- * io.mjs — the comment gate's process plumbing: the exit-code contract
- * (0 clean, 1 findings or refused work, 2 usage or internal error), stdout
- * writes that survive a closed pipe, and the usage/failure reporters the
- * hook's output contract is pinned against.
- */
-
 import assert from "node:assert/strict";
 import { writeSync } from "node:fs";
 

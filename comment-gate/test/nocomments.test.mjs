@@ -1,17 +1,3 @@
-/**
- * Seam: the no-comments policy gate, comment-gate/src/nocomments.mjs (issue #277). The hook (.githooks/pre-commit, behind the PI_CODING_AGENT
- * marker) and the pre-push gate both call
- * this module's check --staged; this suite family is its owner test and the
- * spec — this file carries the bash and awk differential fixtures, and the
- * nocomments-* siblings carry the rest (js, py, yaml, Dockerfile, scoping,
- * cli, fix, allowlist, hook e2e).
- *
- * Spec, independent of the implementation: every detection rule is pinned
- * DIFFERENTIALLY against the real interpreter — bash and awk decide what is
- * actually a comment (each fixture asserts the interpreter's verdict first
- * where cheap, then the tool's agreement), so a lexer change that disagrees
- * with the language is a test failure, not a silent policy drift.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

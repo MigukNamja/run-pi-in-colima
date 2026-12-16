@@ -1,13 +1,3 @@
-/**
- * Seam: the repowise health ratchet is one policy with one executor — the local
- * mirror's health step (the AFK boundary routes through it via `--only health`,
- * since #682 it also carries the touched-file floor). The
- * threshold flags live in the mirror's step and in the pre-push hook, which runs
- * the ratchet directly (advisory about environment only, advisory that the floor
- * does not ride it); package.json's `quality` script is the human's one-liner. This suite holds them to
- * the same threshold so they cannot drift apart, and
- * pins the properties the hook's skip path promises.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";

@@ -1,13 +1,7 @@
-/**
- * Seam: the no-comments policy gate's Dockerfile fixtures — a line scanner
- * where `#` comments only at line start, parser directives kept, heredoc
- * bodies data (part of the comment-gate/src/nocomments.mjs spec family).
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { check } from "./lib/gate-harness.mjs";
 
-/** ----- dockerfile ----- */
 const DOCKER_FIXTURES = [
   { name: "parser directive kept", code: "# syntax=docker/dockerfile:1\nFROM scratch\n", comment: false },
   { name: "line-initial comment flagged", code: "FROM scratch\n# nope\n", comment: true },

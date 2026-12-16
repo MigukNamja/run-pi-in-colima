@@ -51,6 +51,14 @@ headers), shebangs, Dockerfile `# syntax=`/`# escape=` directives, and
 are judged; restored kept-form comments load from the content-pinned allowlist
 in `src/nocomments/allowlist.mjs`.
 
+Scope resolves by path, and a path can carry no extension: `lang.mjs`'s
+`SHELL_BY_PATH` names the scripts git and this repo invoke by name — the five
+`.githooks/*` and `bin/lib/gitshim/git`. They ran the gate for its whole life
+without being judged by it, and were full of comments. `nocomments-scope.test.mjs`
+and `nocomments-hookscope.test.mjs` hold the line: a tracked file with a
+shebang that resolves to no language and carries no documented exclusion fails
+the suite, so the next extensionless script cannot arrive quietly.
+
 ## Invariants
 
 - **Fail closed**: a missing tool, a missing file, or an internal error is a

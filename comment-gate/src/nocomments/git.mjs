@@ -1,18 +1,3 @@
-/**
- * git.mjs — the comment gate's git plumbing: process execution, repo root,
- * name-status diff parsing (with C-quoted path decoding, #297), and the
- * added-line range predicate. The -U0 range collection and the content reads
- * (`check --staged` and `check --base` are their only consumers; whole-file
- * mode never spawns git beyond the root probe and `ls-files`) live in
- * git-diff.mjs. Both reads are snapshots: one `cat-file --batch` over every
- * requested path (#489) — from the index for `--staged`, with the per-path
- * worktree fallback preserved for paths the batch cannot resolve (unmerged
- * entries), the same trigger the per-path read used, and from a commit tree
- * for `--base`, which has no fallback: the paths the gate judges carry their
- * bytes in that tree, and a work tree read there would let an uncommitted
- * edit decide the verdict (#2065).
- */
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 
@@ -23,21 +8,6 @@ export function nocommentsGit(args, { input } = {}) {
   return { status: r.status, stdout: r.stdout, stderr: (r.stderr || "").toString() };
 }
 
-/**
- * The argv shape every gate diff is forced into (#2062). A diff whose shape
- * the caller does not control is a diff the gate cannot read, and an
- * unreadable diff used to answer "clean" — so the shape is pinned rather
- * than inherited. The -c pins must precede the subcommand and the shape
- * flags follow it; putting either after a `--` turns it into a pathspec and
- * empties the diff silently. What each defeats: diff.relative (no flag
- * reverses it, and it makes both sides' paths cwd-relative instead of
- * repo-root-relative, so the -U0 header and the -z record stop meeting on
- * one key), core.quotePath (the same, for a quoted name), colour and the
- * prefix pair (which rewrite the `+++ b/` the header parser reads), and the
- * textconv and inter-hunk-context pair — the first proven to empty a -U0
- * diff entirely, the second to merge -U0 hunks into a range that counts
- * unchanged lines as added.
- */
 const QUOTED_PATH_RE = /^"((?:[^"\\]|\\.)*)"/;
 
 export const DIFF_CONFIG_PINS = ["-c", "core.quotePath=false", "-c", "diff.relative=false"];
@@ -86,16 +56,6 @@ function nameStatusRecord(outPaths, records, idx) {
   return dstIdx + 1;
 }
 
-/**
- * Decode git's C-quoted path form ("b/\350\251\225.sh") back to the raw path:
- * backslash escapes (\" \\ \t \n \r \f \v \a \b) plus 3-digit octal byte
- * escapes for everything git refuses to emit literally (non-ASCII under the
- * default core.quotepath, quote characters, backslashes, control bytes).
- * Octal escapes are raw BYTES, so the result is re-decoded as UTF-8 — the
- * same decode the -z name-status side gets — letting both sides meet on one
- * key. (#297: an undecoded header yields no ranges, so every banned span in
- * a quoted-path file was skipped and its hunks misattributed.)
- */
 export function unquoteCStyle(quoted) {
   assert(typeof quoted === "string", `the C-quoted path arrived as ${typeof quoted}, not the header's inner text — the +++ decode hands it the path between the quotes`);
   const bytes = [];

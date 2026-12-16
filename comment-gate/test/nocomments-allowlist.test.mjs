@@ -1,9 +1,3 @@
-/**
- * Seam: the comment gate's allowlist (issue #278) — the phase-2 strip's
- * restored load-bearing set, its pins, and the zero-findings residue check
- * on a pristine worktree (part of the comment-gate/src/nocomments.mjs spec
- * family).
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -13,7 +7,6 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { TOOL, ROOT } from "./lib/gate-harness.mjs";
 
-/** ----- allowlist (issue #278): the phase-2 strip's restored load-bearing set ----- */
 
 function readAllowlist(base = ROOT) {
   const candidates = [join(base, "comment-gate", "src", "nocomments", "allowlist.mjs"), join(base, "comment-gate", "src", "nocomments.mjs")];

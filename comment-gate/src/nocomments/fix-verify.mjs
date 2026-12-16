@@ -1,11 +1,3 @@
-/**
- * fix-verify.mjs — fix mode's verification half: the stripped text is
- * re-lexed (zero banned spans may remain) and re-checked with the language's
- * own parser before anything is written — python: identical AST dumps; sh:
- * bash -n; js: node --check; ts/tsx: esbuild transformSync when the
- * devDependency imports (skipped with a note otherwise).
- */
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";

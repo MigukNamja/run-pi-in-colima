@@ -1,11 +1,3 @@
-/**
- * scan-yaml.mjs — the YAML line scanner: quote carry across lines, `#`
- * comments only at line start or after whitespace, block scalars (`|`/`>`
- * with explicit indent or first-content-line inference), and the kept
- * `uses:` version-pin directive. Pinned differentially against real YAML
- * parsers in comment-gate/test/nocomments.test.mjs.
- */
-
 import { strict as assert } from "node:assert";
 import { leadingSpaces, scanLines } from "./spans.mjs";
 

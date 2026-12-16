@@ -1,12 +1,3 @@
-/**
- * Seam: the two halves of one diff must name the same paths. The -U0 diff
- * keys each file from its `+++` header and the name-status diff from its -z
- * record, and check reads content for the second under the first; a path the
- * two key differently is dropped as out of range, so the gate passes added
- * lines it never read (#2062). Each case here ends that by refusing rather
- * than by answering clean, and together they read every status record the
- * name-status parser classifies: one path, two paths, and one it cannot.
- */
 import { spawnSync } from "node:child_process";
 import { rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

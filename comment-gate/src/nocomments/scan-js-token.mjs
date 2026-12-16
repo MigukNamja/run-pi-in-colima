@@ -1,10 +1,3 @@
-/**
- * scan-js-token.mjs — the JS lexer's token-level leaf: the regex-allowed
- * decision data (keyword set, blocked tail), the regex-literal body scanner
- * shared by the main token walk and the ${} interpolation walker, and the
- * identifier word-end helper.
- */
-
 import assert from "node:assert/strict";
 import { isLexWordChar } from "./spans.mjs";
 

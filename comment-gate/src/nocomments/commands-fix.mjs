@@ -1,9 +1,3 @@
-/**
- * commands-fix.mjs — fix mode: strips verified spans per file, refusing to
- * guess when no target is named. A reviewed convenience, never the
- * enforcement; the write is gated by fix-verify.mjs's parser verdicts.
- */
-
 import { strict as assert } from "node:assert";
 import { writeFileSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";

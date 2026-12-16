@@ -1,10 +1,3 @@
-/**
- * Seam: the comment gate's content reads — git-diff.mjs's one
- * `cat-file --batch` over every requested path (#489), the per-path
- * worktree fallback for paths the batch cannot resolve (the unmerged-entry
- * trigger the per-path read used), and the commit-tree read `--base` scopes
- * against (part of the comment-gate/src/nocomments.mjs spec family).
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

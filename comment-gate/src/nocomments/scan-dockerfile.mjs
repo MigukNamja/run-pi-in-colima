@@ -1,11 +1,3 @@
-/**
- * scan-dockerfile.mjs — the Dockerfile line scanner: `#` comments, the kept
- * `# syntax=` / `# escape=` parser directives (only in the leading directive
- * region), and heredoc body suppression (`<<EOF` until the terminator line).
- * Pinned differentially against real docker builds in
- * comment-gate/test/nocomments.test.mjs.
- */
-
 import assert from "node:assert/strict";
 import { pushRestOfLine, walkLines } from "./spans.mjs";
 

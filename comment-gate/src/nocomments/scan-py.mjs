@@ -1,14 +1,3 @@
-/**
- * scan-py.mjs — Python detection via the real tokenizer: one `python3 -c`
- * probe run per call reports comment tokens (line, column); the shebang on
- * line 1 is re-classified here. The probe is the differential oracle for
- * every other language in comment-gate/test/nocomments.test.mjs. scanPyBatch
- * tokenizes any number of sources in one probe run (#489); scanPy is its
- * single-source form, so per-file scanning keeps its exact failure shape —
- * a tokenize failure surfaces as `python3 tokenize failed:` followed by the
- * message python3's own tokenizer reported for that source (#1849).
- */
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 

@@ -1,8 +1,3 @@
-/**
- * Seam: the comment gate's fix mode ts/tsx parser verdicts (issue #588) —
- * esbuild decides; a strip that eats syntax is refused and never written
- * (part of the comment-gate/src/nocomments.mjs spec family).
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -13,7 +8,6 @@ import { bannedSpans } from "../src/nocomments/scan.mjs";
 import { buildFixed, esbuildVerdict, verifyStripped } from "../src/nocomments/fix.mjs";
 import { scratchBase } from "../../harness/lib/nonrepodir.mjs";
 
-/** ----- fix: ts/tsx parser verdicts (issue #588) ----- */
 
 function withFixSandbox(fn) {
   const dir = join(scratchBase(), `nocomments-fix-${process.pid}-${Math.random().toString(36).slice(2)}`);

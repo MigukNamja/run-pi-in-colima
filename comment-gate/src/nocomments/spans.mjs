@@ -1,17 +1,3 @@
-/**
- * spans.mjs — the comment-gate's text-measurement and span-emission helpers,
- * shared by every per-language scanner and by fix mode.
- *
- * Scanner state contract: a scanner carries {text, n, line, spans} — the
- * source, its length, the 1-based line at the cursor, and the spans found so
- * far. The push* emitters below append to `spans` and return the index just
- * past the consumed region, so a scanner's token step stays a pure
- * index-in/index-out hop.
- *
- * A span is {start, end, line, kind}: kind "comment" is the banned class;
- * "doc" (JSDoc), "shebang", and "directive" are the kept forms.
- */
-
 import assert from "node:assert/strict";
 
 export function lineBounds(text, index) {

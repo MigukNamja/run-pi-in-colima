@@ -1,18 +1,3 @@
-/**
- * allowlist.mjs — the load-bearing-comment allowlist and its matchers.
- *
- * Load-bearing comments the phase-2 strip keeps (issue #278): usage headers
- * consumed via awk $0, the herdr repo-owned-fork contract header, the e2e
- * smoke header, and single markers the pilot verified as pinned by tests or
- * render-parity. leading-header rules tolerate the block ONLY while its
- * sha256 matches the pin — any edit (growth included) re-flags the lines and
- * forces a conscious re-pin. text rules carry one full normalized comment
- * span; a finding matches only when its normalized length equals the rule
- * (clip reconstruction is deterministic), so no prefix family can grow
- * under a long rule. Applied in every check mode and in fix span selection;
- * the owner test pins the data against the live tree (comment-gate/test/nocomments.test.mjs).
- */
-
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { normText } from "./spans.mjs";
@@ -20,6 +5,9 @@ import { normText } from "./spans.mjs";
 const ALLOWLIST = [
   { file: ".sandcastle/.pi/extensions/herdr-agent-state.ts", kind: "leading-header", lines: 66, sha256: "01f0118033515256813b0e7b1be34af32c50bff4cb4e89ee89fee5f837585896" },
   { file: ".sandcastle/.pi/extensions/skill-tool.ts", kind: "text", text: "// REPO-OWNED SKILL-TOOL SHIM — source of truth is this repo; host copies are provisioned, never mirrored." },
+  { file: ".githooks/pre-push", kind: "text", text: "# Bypass residual: `git push --no-verify` skips this file entirely and nothing" },
+  { file: ".githooks/pre-push", kind: "text", text: "# backstops it (the repo runs no server-side hooks). It is documented in" },
+  { file: ".githooks/pre-push", kind: "text", text: "# docs/architecture/gates.md as accepted, not fixed." },
   { file: "bin/afk.sh", kind: "leading-header", lines: 19, sha256: "5d01bcc468b2f75e0ec79b71e48dd6a8f646bde2e35b7b56a0dac077b0f8f189" },
   { file: "bin/afk.sh", kind: "text", text: "#" },
   { file: "bin/init-repo.sh", kind: "text", text: "#" },

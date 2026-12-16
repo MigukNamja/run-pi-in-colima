@@ -1,10 +1,3 @@
-/**
- * Seam: the diff-shape regressions for #2062 — the argv pin that keeps the
- * gate's diff readable under a hostile git config, and the parser that
- * refuses a header it cannot read instead of answering clean. The parser
- * half drives collectAddedRanges directly; the gate half drives the real
- * tool through a throwaway repo.
- */
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
