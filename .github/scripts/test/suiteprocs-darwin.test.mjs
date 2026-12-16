@@ -32,6 +32,11 @@ const EXPECTED = [
   "live descendants are not orphans",
   "a described start time is text, the only form sole_candidate can read",
   "the runner's group is still known after the runner has exited",
+  "a table row with a non-integer parent is still refused",
+  "a row with a ? parent is skipped, not parsed",
+  "a pid the table does not carry is described as unattributable",
+  "an unknown parent reads as unattributable, not as an orphan",
+  "a vanished parent ends the walk unattributed, not the sweep",
 ];
 
 function stub(modulePath) {
