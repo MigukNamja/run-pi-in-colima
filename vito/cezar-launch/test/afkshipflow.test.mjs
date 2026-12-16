@@ -43,13 +43,23 @@ test("a no-change verdict ends in success without a PR, and a refused one goes b
 test("a PR is published between freeids and landed, and a publish failure is classified before it ends", () => {
   has("freeids.pass>publish");
   has("publish.pass>landed");
-  has("publish.fail>baserefusal");
+  has("publish.fail>rebaseconflict");
+  has("rebaseconflict.pass>repairs");
+  has("rebaseconflict.fail>baserefusal");
   has("baserefusal.pass>environment");
   has("baserefusal.fail>pushenv");
   has("pushenv.fail>pushrepair");
   has("pushrepair.fail>unpublished");
   assert.ok(!edges.includes("freeids.pass>landed"));
   assert.match(yaml.split(/^ {2}- id: /m).find((b) => b.startsWith("baserefusal\n")), /tmp\/base\.refusal/, "the node must read the refusal ship.sh recorded");
+});
+
+test("a base branch that moved out from under the run is rebased before the push and repaired when it does not merge", () => {
+  const node = (id) => yaml.split(/^ {2}- id: /m).find((b) => b.startsWith(id + "\n"));
+  assert.match(node("rebaseconflict"), /tmp\/rebase\.conflict/, "the node must read the conflict ship.sh recorded");
+  assert.match(node("rebaseconflict"), /\n {4}decision: true\n/);
+  assert.match(node("fix"), /sync-base/, "the repair session is the only one that may resolve a conflict");
+  assert.match(node("committed"), /rebase-merge/, "a rebase left in progress must not pass the commit check");
 });
 
 test("a refused push parks on a human ask the repair budget never reaches", () => {

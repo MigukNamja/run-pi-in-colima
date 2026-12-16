@@ -10,7 +10,7 @@ const yaml = readFileSync(join(ROOT, "vito/cezar/afk-ticket.yaml"), "utf8");
 const ids = [...yaml.matchAll(/^ {2}- id: (\w+)$/gm)].map((m) => m[1]);
 const edges = [...yaml.matchAll(/^ {2}- \{ from: (\w+)\.(\w+), to: (\w+) \}$/gm)].map((m) => `${m[1]}.${m[2]}>${m[3]}`);
 
-const IDS = ["start", "identity", "ticket", "agentwork", "claim", "alreadydone", "tooldrift", "basecheck", "deps", "baseline", "implement", "iterations", "scopedfix", "retries", "transient", "infraretries", "backoff", "nochange", "cheap", "review", "committed", "scoped", "envfail", "infrascoped", "infragate", "gateenv", "repairs", "ownership", "shape", "wholetree", "covcapture", "covscore", "freeids", "repairctx", "progress", "repairstarved", "fix", "fixiters", "publish", "baserefusal", "pushenv", "pushask", "pushretry", "pushrepair", "landed", "unpublished", "pushblocked", "environment", "infraabandoned", "claimed", "notagentwork", "abandoned"];
+const IDS = ["start", "identity", "ticket", "agentwork", "claim", "alreadydone", "tooldrift", "basecheck", "deps", "baseline", "implement", "iterations", "scopedfix", "retries", "transient", "infraretries", "backoff", "nochange", "cheap", "review", "committed", "scoped", "envfail", "infrascoped", "infragate", "gateenv", "repairs", "ownership", "shape", "wholetree", "covcapture", "covscore", "freeids", "repairctx", "progress", "repairstarved", "fix", "fixiters", "publish", "rebaseconflict", "baserefusal", "pushenv", "pushask", "pushretry", "pushrepair", "landed", "unpublished", "pushblocked", "environment", "infraabandoned", "claimed", "notagentwork", "abandoned"];
 
 test("afk-ticket.yaml pins its node ids", () => {
   assert.deepEqual(ids, IDS);
@@ -24,7 +24,7 @@ test("afk-ticket.yaml pins its edges: every endpoint is a node and the gate chai
   assert.equal(new Set(edges).size, edges.length);
   const chain = ["scoped.pass>ownership", "ownership.pass>shape", "shape.pass>wholetree", "wholetree.pass>covcapture", "covcapture.pass>covscore", "covscore.pass>freeids", "freeids.pass>publish", "publish.pass>landed"];
   for (const e of chain) assert.ok(edges.includes(e), e);
-  assert.equal(edges.length, 90);
+  assert.equal(edges.length, 92);
 });
 
 const nodeType = (id) => (yaml.split(/^ {2}- id: /m).find((b) => b.startsWith(`${id}\n`)) ?? "").match(/^ {4}type: (\S+)$/m)?.[1];

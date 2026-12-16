@@ -129,7 +129,7 @@ nodes:
   - id: committed
     name: Committed once with the ticket number subject
     type: check
-    command: 'b=$(cat tmp/fork.sha); [ "$(git rev-list --count "$b"..HEAD)" = 1 ] && git log -1 --format=%s | grep -qE "^#${CEZ_GITHUB_NUMBER:-[0-9]+}: " && [ -z "$(git status --porcelain --untracked-files=no)" ]'
+    command: 'b=$(bash tmp/trusted/vito/cezar/lib/ship.sh forkpoint 2>/dev/null || cat tmp/fork.sha); [ ! -e "$(git rev-parse --git-path rebase-merge)" ] && [ ! -e "$(git rev-parse --git-path rebase-apply)" ] || { echo "committed: a rebase is in progress; finish it with bash tmp/trusted/vito/cezar/lib/ship.sh sync-base or abort it with git rebase --abort"; exit 1; }; [ "$(git rev-list --count "$b"..HEAD)" = 1 ] && git log -1 --format=%s | grep -qE "^#${CEZ_GITHUB_NUMBER:-[0-9]+}: " && [ -z "$(git status --porcelain --untracked-files=no)" ]'
 
   - id: scoped
     name: Change-scoped verify and push gate
@@ -219,6 +219,7 @@ nodes:
     prompt: |
       Repair attempt {{nodes.repairs.iteration}} of {{nodes.repairs.max}}. A landing gate refused this ticket's commit.
       Below are the latest outputs of the repairable gates; the whole-tree and coverage failures arrive as signature buckets, the full logs are tmp/wholetree-out.txt (the non-suite verify steps) and tmp/capture-out.txt (the whole suite). An empty section never ran; the failing gate is the one whose output ends with GATE-FAILED. If the publish output below names a refused push, the pre-push gates refused the commit: fix the gate it names (the full log is tmp/push-out.txt; ignore an empty or older publish section). Fix only that cause.
+      If the publish output below says the base branch moved and this change does not merge onto it, the rebase is not in the tree: run `bash tmp/trusted/vito/cezar/lib/ship.sh sync-base`, resolve the files it names, `git add` them and run `ship.sh sync-base` again until the rebase finishes. Never leave a rebase in progress and never resolve it by dropping the change; the commit stays the single `#<ticket number>: ` commit it already is.
       Amend the single commit (never add a second), re-run only the targeted `node --test <file>` suites for the failing cause (never `npm run verify` or a full suite). End complete when repaired, continue if you need another pass.
       `gh issue close` is forbidden here too — the launcher owns closure — while reading and commenting on the ticket stay allowed. The `publish` node owns the push and the PR, so a ticket you finish in this session is landable; never report it as unlandable because this session may not push.
       shape: {{nodes.shape.output}}
@@ -234,9 +235,15 @@ nodes:
     max: 9
 
   - id: publish
-    name: Push the work branch and open a PR against the base unless one exists (never lands on base)
+    name: Rebase the work branch onto the base tip, push it and open a PR unless one exists (never lands on base)
     type: check
     command: 'bash tmp/trusted/vito/cezar/lib/ship.sh publish'
+
+  - id: rebaseconflict
+    name: The base branch moved and this change does not merge onto it - a repair session can resolve it
+    type: check
+    command: '[ -s tmp/rebase.conflict ] || { echo "not a rebase conflict: the publish failed for another reason"; exit 1; }; cat tmp/rebase.conflict'
+    decision: true
 
   - id: baserefusal
     name: The publish was refused because the base branch is not on origin - an environment refusal, no re-push or repair session can open the PR
@@ -371,7 +378,9 @@ edges:
   - { from: gateenv.fail, to: repairs }
   - { from: freeids.pass, to: publish }
   - { from: publish.pass, to: landed }
-  - { from: publish.fail, to: baserefusal }
+  - { from: publish.fail, to: rebaseconflict }
+  - { from: rebaseconflict.pass, to: repairs }
+  - { from: rebaseconflict.fail, to: baserefusal }
   - { from: baserefusal.pass, to: environment }
   - { from: baserefusal.fail, to: pushenv }
   - { from: pushenv.pass, to: pushask }

@@ -9,7 +9,7 @@ import { withPushgateRepo, push } from "../../.github/scripts/test/pushgate/push
 import { pushList } from "../../.github/scripts/test/steplist.mjs";
 
 const VAR = "PREPUSH_SUITE_JUDGED_TREE";
-const SHIP = join(import.meta.dirname, "../../vito/cezar/lib/ship.sh");
+const SHIP = join(import.meta.dirname, "../../vito/cezar/lib/shippush.sh");
 const GIT = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"];
 
 function treeOf(repo) {
@@ -74,7 +74,7 @@ function publishSeen(verdict) {
   const tree = git(work, ["rev-parse", "HEAD^{tree}"]).stdout.trim();
   if (verdict) writeFileSync(join(work, "tmp/covcapture.tree"), verdict === "tree" ? tree : verdict);
   const env = { ...cleanEnv(), CEZ_BASE: "main", CEZ_GITHUB_NUMBER: "7", PATH: process.env.PATH };
-  spawnSync("bash", ["-c", `source <(sed '/^case /,$d' "${SHIP}"); push_branch work/x`], { cwd: work, encoding: "utf8", env });
+  spawnSync("bash", ["-c", `source "${SHIP}"; push_branch work/x`], { cwd: work, encoding: "utf8", env });
   return { seen: readFileSync(join(root, "seen"), "utf8"), tree };
 }
 
