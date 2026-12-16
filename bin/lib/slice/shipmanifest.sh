@@ -113,6 +113,26 @@ shipmanifest_service_source() {
   esac
 }
 
+shipmanifest_shared_source() {
+  case "$1" in
+    herdr/herdr-signalpolicy.mjs|proxylifecycle/proxylifecycle-signalpolicy.mjs) printf 'afk-run/src/signalpolicy.mjs\n' ;;
+    *) printf '\n' ;;
+  esac
+}
+
+shipmanifest_shared_reexport() {
+  local shared
+  shared="$(shipmanifest_shared_source "$1")"
+  if [[ -z "$shared" ]]; then printf '\n'; else printf '../%s\n' "${shared##*/}"; fi
+}
+
+shipmanifest_write_shared_reexport() {
+  local reexport
+  reexport="$(shipmanifest_shared_reexport "$2")"
+  if [[ -z "$reexport" ]]; then return 1; fi
+  printf 'export * from "%s";\n' "$reexport" > "$1"
+}
+
 shipmanifest_afk_source() {
   shipmanifest_service_source "$1"
 }

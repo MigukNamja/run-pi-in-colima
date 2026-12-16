@@ -56,11 +56,9 @@ export function ensureStderrSink() {
   } catch (e) {
     assert(e && e.code === "EBADF", `fd 2 failed fstat with ${e && e.code}, and the /dev/null fallback is only right for a closed descriptor; another errno means stderr works and the fallback would hide the real fault`);
   }
-  try {
-    const fd = openSync("/dev/null", "w");
-    assert(fd >= 0, `the /dev/null fallback opened descriptor ${fd}, and a negative descriptor passed to closeSync would close nothing while stderr stays on the dead fd 2`);
-    if (fd !== 2) closeSync(fd);
-  } catch {}
+  const fd = openSync("/dev/null", "w");
+  assert(fd >= 0, `the /dev/null fallback opened descriptor ${fd}, and a negative descriptor passed to closeSync would close nothing while stderr stays on the dead fd 2`);
+  if (fd !== 2) closeSync(fd);
 }
 
 function raiseAfter(sig, eventSig, { reraise, target }) {

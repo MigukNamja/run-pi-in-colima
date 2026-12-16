@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { copyProxyFamily, PROXY_FAMILY } from "../harness/lib/proxymodules.mjs";
+import { copyProxyFamily, STAGED_FAMILY } from "../harness/lib/proxymodules.mjs";
 import { e2eText, e2eParts } from "../harness/lib/e2esmokepaths.mjs";
 import { cpTree } from "../harness/lib/cptree.mjs";
 import { spawnBackstopMs } from "../harness/lib/spawnbackstop.mjs";
@@ -223,7 +223,7 @@ function wizardFixture() {
     return r.stdout.trim();
   };
   git(["init"]);
-  git(["add", "bin", ...PROXY_FAMILY.map((f) => join(".sandcastle", f))]);
+  git(["add", "bin", ...STAGED_FAMILY.map((f) => join(".sandcastle", f))]);
   git(["commit", "-m", "fixture"]);
   return { home, fix, head: git(["rev-parse", "HEAD"]) };
 }

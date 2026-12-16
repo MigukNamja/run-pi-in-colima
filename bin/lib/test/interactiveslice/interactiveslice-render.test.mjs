@@ -21,8 +21,10 @@ const renderedBy = (names) => {
 set -u
 cd "${dir}"
 SCRIPT_DIR="${LIB}"
+source "${LIB}/slice/shipmanifest.sh"
 shipmanifest_rendered_entries() { printf '%s\\n' ${names.map((n) => `'${n}'`).join(" ")}; }
 render_template() { mkdir -p "\${1%/*}"; printf '%s\\n' "$1" >> "${dir}/rendered.log"; : > "$1"; }
+shipmanifest_write_shared_reexport() { printf '%s\\n' "$1" >> "${dir}/rendered.log"; mkdir -p "\${1%/*}"; printf 'export * from "%s";\\n' "$(shipmanifest_shared_reexport "$2")" > "$1"; }
 die() { printf 'die: %s\\n' "$*" >&2; exit 1; }
 info() { :; }
 PK_REQUIRED_LIST=""; MODEL_REF=m; THINKING=t; IMAGE=i

@@ -1,7 +1,8 @@
 afkslice_ship_modules() {
-  local mod src
+  local mod src shared
   for mod in ${AFK_MODULES_SHIPPED[@]+"${AFK_MODULES_SHIPPED[@]}"}; do
-    src="$SCRIPT_DIR/../$(shipmanifest_afk_source "$mod")/src/$mod"
+    shared="$(shipmanifest_shared_source "$mod")"
+    if [[ -n "$shared" ]]; then src="$SCRIPT_DIR/../$shared"; else src="$SCRIPT_DIR/../$(shipmanifest_afk_source "$mod")/src/$mod"; fi
     if [[ ! -f "$src" ]]; then
       die "the installer checkout has no AFK runtime module to provision: $src is missing.
     .sandcastle/$mod is imported by the generated main.mts (#218) — without it
@@ -9,7 +10,9 @@ afkslice_ship_modules() {
     the tracked file in the installer checkout, then re-run bin/init-repo.sh."
     fi
     mkdir -p ".sandcastle/$(dirname "$mod")"
-    [[ "$src" -ef ".sandcastle/$mod" ]] || cp "$src" ".sandcastle/$mod"
+    if ! shipmanifest_write_shared_reexport ".sandcastle/$mod" "$mod"; then
+      [[ "$src" -ef ".sandcastle/$mod" ]] || cp "$src" ".sandcastle/$mod"
+    fi
   done
 }
 
