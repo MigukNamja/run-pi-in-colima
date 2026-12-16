@@ -1,5 +1,6 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import assert from "node:assert";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import { classifyPath, isCandidateLine } from "./diffcovscope.mjs";
 import { addedLinesByFile, gitChecked, lineTexts, parseLcovDA, twinMapFromTreeish } from "./diffcovdiff.mjs";
 
@@ -104,17 +105,32 @@ export function candidateAndUncovered({ root, head, judged, da, skipped, exempt 
   return { uncovered, unmeasuredFiles, judgedCandidates };
 }
 
-export function readLcovBasis(lcovPath) {
+export function readLcovBasis(captureRoot, lcovPath) {
+  assert(typeof captureRoot === "string" && captureRoot.length > 0, `the capture is resolved under one named tree, got ${JSON.stringify(captureRoot)} — scoreJudged in diffcov.mjs hands it the tree the capture must sit under, the judged tree's root unless a caller names another`);
+  assert(typeof lcovPath === "string" && lcovPath.length > 0, `the capture is one named path, got ${JSON.stringify(lcovPath)} — cliVerdict resolves the operator's --lcov against the root before calling`);
+  const capture = resolve(captureRoot, lcovPath);
+  let realRoot;
+  let realCapture;
+  try {
+    realRoot = realpathSync(captureRoot);
+    realCapture = realpathSync(capture);
+  } catch {
+    return { da: new Map(), readable: false };
+  }
+  const rel = relative(realRoot, realCapture);
+  if (rel === "" || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+    return { da: new Map(), readable: false };
+  }
   let da;
   let text;
   try {
-    text = readFileSync(lcovPath, "utf8");
+    text = readFileSync(realCapture, "utf8");
     da = parseLcovDA(text);
   } catch {
     return { da: new Map(), readable: false };
   }
-  assert(typeof text === "string", `readLcovBasis read the capture ${JSON.stringify(lcovPath)} as ${typeof text} rather than text — the read above answers anything else as unreadable, so the file it opened is the code to check`);
-  assert(da instanceof Map, `readLcovBasis parsed the capture ${JSON.stringify(lcovPath)} into ${typeof da} rather than one map of measured lines — parseLcovDA throws on anything else and the catch above turns that into unreadable, so that capture's text is the code to check`);
+  assert(typeof text === "string", `readLcovBasis read the capture ${JSON.stringify(capture)} as ${typeof text} rather than text — the read above answers anything else as unreadable, so the file it opened is the code to check`);
+  assert(da instanceof Map, `readLcovBasis parsed the capture ${JSON.stringify(capture)} into ${typeof da} rather than one map of measured lines — parseLcovDA throws on anything else and the catch above turns that into unreadable, so that capture's text is the code to check`);
   return { da, readable: true };
 }
 

@@ -12,7 +12,7 @@ import {
   ProxyConfigError,
   resolveStoreDir,
 } from "./proxylifecycle-shared.mjs";
-import { dockerCli, dockerOut, networkGateway, networkSubnet, sidecarTeardown, warnOnly, waitUntilRunning } from "./proxylifecycle-docker.mjs";
+import { dockerCli, dockerOut, networkGateway, networkSubnet, sidecarTeardown, warnOnly, warnTeardown, waitUntilRunning } from "./proxylifecycle-docker.mjs";
 import { armSignalPolicy } from "./proxylifecycle-signalpolicy.mjs";
 import { runEgressProbe, refuseFailedProof } from "./proxylifecycle-egress.mjs";
 import { loadStoreWithKeys, resolveToHostFlags } from "./proxylifecycle-store.mjs";
@@ -60,12 +60,13 @@ function writeGeneratedConfig(store, keys, stewardSubnet = null, gateway = null)
   }
 }
 
-function removeConfigDir(configDir) {
+export function removeConfigDir(configDir) {
   assert(typeof configDir === "string" && configDir.length > 0, `the config dir path ${JSON.stringify(configDir)} is a non-empty string`);
   assert(configDir.includes("rpi-proxy"), `only the rpi-proxy config dir ${JSON.stringify(configDir)} is ever removed`);
   try {
     rmSync(configDir, { recursive: true, force: true });
-  } catch {
+  } catch (e) {
+    warnTeardown("config dir removal", e);
   }
 }
 
@@ -223,7 +224,7 @@ export async function startProxyLifecycle(opts = {}) {
   egress = await startEgressIfAsked(runDocker, opts, { storeDir, store, networkName, runId, started, internal, teardown: fullTeardown });
   installSignalTeardown(fullTeardown, opts);
   await proveEgress(runDocker, opts.egressProbe, { network: networkName, store, teardown: fullTeardown, containerName });
-  await proveEgressLog(runDocker, opts, egress, networkName, fullTeardown);
+  await proveEgressLog(runDocker, opts, egress, { network: networkName, teardown: fullTeardown, store });
   const handle = proxyHandle({ store, runId, networkName, containerName, configDir, teardown: fullTeardown, github, githubRw: rw, obsidian, egress });
   assert(handle.network === networkName && handle.container === containerName, "the handle names this run's network and container");
   return handle;

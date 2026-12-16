@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deriveStoreFromModels, startProxyLifecycle, GITHUB_TOKEN_NAME } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { FIXTURE_MODELS, fakeDockerFor, tempDir, withEnv, writeStoreDir } from "./proxylifecycle-fixture.mjs";
+import { removeConfigDir } from "../../src/proxylifecycle/proxylifecycle-lifecycle.mjs";
 
 test("startProxyLifecycle: a config-generation failure removes the run dir and rethrows, starting nothing", async () => {
   const dir = tempDir("pl-cfgfail-");
@@ -52,5 +53,16 @@ test("startProxyLifecycle: a network-create failure removes the generated run di
   } finally {
     rmSync(scratchTmp, { recursive: true, force: true });
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("removeConfigDir: a removal that throws is forgiven with a teardown warning, not rethrown", () => {
+  const base = mkdtempSync(join(tmpdir(), "rpi-proxy-cfg-"));
+  try {
+    const blocker = join(base, "not-a-dir");
+    writeFileSync(blocker, "x");
+    assert.doesNotThrow(() => removeConfigDir(join(blocker, "sub")));
+  } finally {
+    rmSync(base, { recursive: true, force: true });
   }
 });

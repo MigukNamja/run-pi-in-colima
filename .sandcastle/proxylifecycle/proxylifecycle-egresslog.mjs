@@ -44,9 +44,10 @@ function sleepSync(ms) {
   assert(status === "ok" || status === "timed-out" || status === "not-equal", "the synchronous wait returned a known Atomics status");
 }
 
-function hasLoggedProbe(logPath) {
-  assert(logPath.length > 0 && !logPath.includes("\n"), `the log probe reads one named file, got ${JSON.stringify(logPath)}`);
+function hasLoggedProbe(logDir) {
+  assert(logDir.length > 0 && !logDir.includes("\n"), `the log probe reads one named directory, got ${JSON.stringify(logDir)}`);
   assert(PROBE_HOST.includes("."), "the fqdn the probe matches on is qualified, so an empty one cannot match every log line");
+  const logPath = join(logDir, EGRESS_LOG_FILE);
   for (let i = 0; i < 20; i++) {
     if (existsSync(logPath)) {
       const text = readFileSync(logPath, "utf8");
@@ -139,16 +140,16 @@ export function egressProbeScript() {
   return script;
 }
 
-export function runEgressLogProbe({ runDocker, network, image, logPath, log }) {
+export function runEgressLogProbe({ runDocker, network, image, logDir, log }) {
   assert(typeof log === "function", "the probe reports its verdict through a log function");
-  assert(logPath.length > 0, `the probe reads a named log file, got ${JSON.stringify(logPath)}`);
+  assert(logDir.length > 0, `the probe reads the log the sidecar writes into a named directory, got ${JSON.stringify(logDir)}`);
   assert(network.length > 0, `the probe runs in a named network, got ${JSON.stringify(network)}`);
   assert(image.length > 0, `the probe runs from a named image, got ${JSON.stringify(image)}`);
   const out = probeInContainer({ runDocker, network, image, script: egressProbeScript() });
   const readable = /^direct (reachable|blocked)/m.test(out) && /^via-proxy/m.test(out);
   const direct = /^direct reachable/m.test(out) ? "reachable" : "blocked";
   const connected = /^via-proxy HTTP\/1\.[01] 200/m.test(out);
-  const logged = connected && hasLoggedProbe(logPath);
+  const logged = connected && hasLoggedProbe(logDir);
   log(`AFK egress: direct-dial ${direct} (expected blocked)`);
   log(`AFK egress: via-proxy ${connected ? "connected" : "no tunnel"}, logged ${logged ? "yes" : "no"}`);
   const verdict = { ok: readable && direct === "blocked" && (!connected || logged), readable, direct, connected, logged };
@@ -175,11 +176,11 @@ export async function startEgressIfAsked(runDocker, opts, { store, networkName, 
   }
 }
 
-export async function proveEgressLog(runDocker, opts, egress, network, teardown, store) {
+export async function proveEgressLog(runDocker, opts, egress, { network, teardown, store }) {
   if (!egress || !opts.egressLog.probe) return;
   assert(egress.logPath.length > 0 && network.length > 0, `the proof judges the log the sidecar writes, on the network it was attached to, got ${JSON.stringify(egress.logPath)} and ${JSON.stringify(network)}`);
   const { probe } = opts.egressLog;
-  const verdict = runEgressLogProbe({ runDocker: (a) => String(runDocker(a)), network, image: opts.egressLog.image ?? store.image, logPath: egress.logPath, log: probe.log });
+  const verdict = runEgressLogProbe({ runDocker: (a) => String(runDocker(a)), network, image: opts.egressLog.image ?? store.image, logDir: egress.logDir, log: probe.log });
   assert(!verdict.logged || existsSync(egress.logPath), `a logged verdict rests on a log file the sidecar actually wrote, got ${verdict.logged} for ${egress.logPath}`);
   const { ok } = verdict;
   if (ok) return;

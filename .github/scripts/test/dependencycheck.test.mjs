@@ -10,6 +10,8 @@ import { baseWorld, calls, cleanUp, run, dependencySandbox, stubEnv, ticket, wri
 
 const NOW_MS = Date.UTC(2026, 0, 15, 12, 0, 0);
 
+const overrideTmpDir = (dir) => { const was = process.env.TMPDIR; process.env.TMPDIR = dir; return () => { if (was === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = was; }; };
+
 test("#1445: a GitHub release read decides current or stale, tag prefix and all", () => {
   const dir = dependencySandbox();
   try {
@@ -140,33 +142,30 @@ test("#1464: the npm rows carry a writable cache, so a read-only $HOME never bla
   }
 });
 
-test("#1470: every run reads npm through a cache of its own, and no run leaves one behind", () => {
+test("#1470: every run reads npm through a cache of its own, and no run leaves one behind", (t) => {
   const dir = dependencySandbox();
   const under = mkdtempSync(join(tmpdir(), "dependency-check-tmp-"));
-  const was = process.env.TMPDIR;
-  process.env.TMPDIR = under;
-  try {
-    let named = "";
-    const readable = withNpmCache({}, (e) => { named = e.npm_config_cache; return existsSync(e.npm_config_cache); });
-    assert.equal(readable, true, "the cache exists for the duration of the read");
-    assert.ok(named.startsWith(join(under, "dependency-check-npm-cache-")), `the cache lives under tmpdir(), got ${named}`);
-    assert.equal(existsSync(named), false, "and is gone when the run ends, so no later run reads a warm cache as the registry's answer");
-    assert.notEqual(named, withNpmCache({}, (e) => e.npm_config_cache), "two runs never share one cache directory");
-
-    let thrown = "";
-    assert.throws(() => withNpmCache({}, (e) => { thrown = e.npm_config_cache; throw new Error("the manifest could not be read"); }), /manifest/);
-    assert.equal(existsSync(thrown), false, "the cleanup covers an early throw, not only the clean path");
-
-    const before = readdirSync(under);
-    const r = run(dir, baseWorld(), ["--dry-run"], { ...stubEnv(dir), TMPDIR: under });
-    assert.equal(r.status, 0, r.verdict);
-    assert.deepEqual(readdirSync(under), before, "a whole run takes its cache with it");
-  } finally {
-    if (was === undefined) delete process.env.TMPDIR;
-    else process.env.TMPDIR = was;
+  const restoreTmp = overrideTmpDir(under);
+  t.after(() => {
+    restoreTmp();
     cleanUp(dir);
     cleanUp(under);
-  }
+  });
+  let named = "";
+  const readable = withNpmCache({}, (e) => { named = e.npm_config_cache; return existsSync(e.npm_config_cache); });
+  assert.equal(readable, true, "the cache exists for the duration of the read");
+  assert.ok(named.startsWith(join(under, "dependency-check-npm-cache-")), `the cache lives under tmpdir(), got ${named}`);
+  assert.equal(existsSync(named), false, "and is gone when the run ends, so no later run reads a warm cache as the registry's answer");
+  assert.notEqual(named, withNpmCache({}, (e) => e.npm_config_cache), "two runs never share one cache directory");
+
+  let thrown = "";
+  assert.throws(() => withNpmCache({}, (e) => { thrown = e.npm_config_cache; throw new Error("the manifest could not be read"); }), /manifest/);
+  assert.equal(existsSync(thrown), false, "the cleanup covers an early throw, not only the clean path");
+
+  const before = readdirSync(under);
+  const r = run(dir, baseWorld(), ["--dry-run"], { ...stubEnv(dir), TMPDIR: under });
+  assert.equal(r.status, 0, r.verdict);
+  assert.deepEqual(readdirSync(under), before, "a whole run takes its cache with it");
 });
 
 test("#1445: a release inside the soak window is held, not proposed — but a current pin still reads current", () => {

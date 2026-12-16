@@ -118,9 +118,8 @@ test("client env: explicit proxy, node fetch opted in, sidecars exempt", () => {
 
 test("probe: a reachable direct dial or an unlogged tunnel fails it", () => {
   const dir = tempDir("egress-");
-  const logPath = join(dir, "egress.log");
   const out = [];
-  const run = (stdout) => runEgressLogProbe({ runDocker: () => stdout, network: "n", image: "i", logPath, log: (l) => out.push(l) });
+  const run = (stdout) => runEgressLogProbe({ runDocker: () => stdout, network: "n", image: "i", logDir: dir, log: (l) => out.push(l) });
   assert.ok(egressProbeScript().includes("/dev/tcp/1.1.1.1/443") && egressProbeScript().includes("CONNECT example.com:443"));
   assert.equal(run("direct reachable\nvia-proxy HTTP/1.1 200 Connection").ok, false);
   assert.equal(run("direct blocked\nvia-proxy ").ok, true);
@@ -129,8 +128,8 @@ test("probe: a reachable direct dial or an unlogged tunnel fails it", () => {
 });
 
 test("probe: empty or unrecognisable output is a failed proof", () => {
-  const logPath = join(tempDir("egress-"), "egress.log");
-  const run = (stdout) => runEgressLogProbe({ runDocker: () => stdout, network: "n", image: "i", logPath, log: () => {} });
+  const dir = tempDir("egress-");
+  const run = (stdout) => runEgressLogProbe({ runDocker: () => stdout, network: "n", image: "i", logDir: dir, log: () => {} });
   for (const stdout of ["", "via-proxy \n", "some error occurred\n", "direct blocked\n"]) {
     const v = run(stdout);
     assert.equal(v.ok, false, JSON.stringify(stdout));

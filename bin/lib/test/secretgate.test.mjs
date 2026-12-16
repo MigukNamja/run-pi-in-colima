@@ -22,6 +22,8 @@ function resolveGitleaks(env = process.env) {
   return [onPath, ...fixed].filter(Boolean).find((p) => existsSync(p));
 }
 
+const chdirTo = (dir) => { const cwd = process.cwd(); process.chdir(dir); return () => process.chdir(cwd); };
+
 function matcherOn(prefix, file, fn, content) {
   const dir = mkdirSync(join(tmpdir(), prefix), { recursive: true });
   const f = join(dir, file);
@@ -225,7 +227,7 @@ test("migration semantics: the old sk-{20} false positive is now prose; real tok
   assert.equal(ghp.status, 0, "a word-bounded ghp_ token must be caught (broader than the old sk-only check)");
 });
 
-test("#366 gitleaks is found through PATH (an explicit GITLEAKS_BIN still wins)", () => {
+test("#366 gitleaks is found through PATH (an explicit GITLEAKS_BIN still wins)", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "gitleaks-path-"));
   try {
     const stub = join(dir, "gitleaks");
@@ -245,10 +247,10 @@ test("#366 gitleaks is found through PATH (an explicit GITLEAKS_BIN still wins)"
       unsetHome === undefined || unsetHome.startsWith("/"),
       `an unset HOME must not read as ./ — a stray .local/bin/gitleaks in the cwd is not an install (got ${unsetHome})`,
     );
-    const cwd = process.cwd();
     mkdirSync(join(dir, ".local", "bin"), { recursive: true });
     writeFileSync(join(dir, ".local", "bin", "gitleaks"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-    process.chdir(dir);
+    const restoreCwd = chdirTo(dir);
+    t.after(restoreCwd);
     try {
       assert.notEqual(
         resolveGitleaks({ ...process.env, GITLEAKS_BIN: "", HOME: "", PATH: "/usr/bin:/bin" }),
@@ -256,7 +258,7 @@ test("#366 gitleaks is found through PATH (an explicit GITLEAKS_BIN still wins)"
         "planting the relative path in the cwd makes the unset-HOME bug observable on any host — this is the assertion that fails if the join(\"\", …) candidate comes back",
       );
     } finally {
-      process.chdir(cwd);
+      restoreCwd();
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

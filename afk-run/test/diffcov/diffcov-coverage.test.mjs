@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { SRC, V8TOLCOV, diffcovFixture, commitBranch, lcov } from "./diffcov-fixture.mjs";
 
 const { scoreDiffCoverage, addedLinesByFile } = await import(join(SRC, "diffcov.mjs"));
+const { readLcovBasis } = await import(join(SRC, "diffcovjudge.mjs"));
 
 test("#654 the diff's added lines are the judged set: addedLinesByFile resolves hunk numbering over a whole-file add", () => {
   const h = diffcovFixture();
@@ -136,6 +137,21 @@ test("#654 a deleted .mjs mints no candidate lines: the deletion's hunk carries 
     const tree = h.git(["rev-parse", "afk/staging^{tree}"]).trim();
     const added = addedLinesByFile({ root: h.dir, base: "main", head: tree });
     assert.equal(added.size, 0, "a deletion's @@ header has no +++ path — no candidate lines are minted");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#2174 readLcovBasis refuses a capture that resolves outside the capture root", () => {
+  const h = diffcovFixture();
+  try {
+    const captureRoot = join(h.dir, "nested");
+    mkdirSync(captureRoot);
+    const lcovPath = join(h.dir, "outside.info");
+    writeFileSync(lcovPath, lcov([["mod.mjs", [[1, 1]]]]));
+    const basis = readLcovBasis(captureRoot, lcovPath);
+    assert.equal(basis.readable, false);
+    assert.equal(basis.da.size, 0);
   } finally {
     h.cleanup();
   }
