@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { sleep, talk, startHerdrbrokerFixture, hello, report, awaitUpstream, CLIENT_SEQ } from "./herdrbroker-fixture.mjs";
+import { sleep, talk, startHerdrbrokerFixture, hello, report, awaitUpstream, waitFor, CLIENT_SEQ } from "./herdrbroker-fixture.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
@@ -47,7 +47,10 @@ test("#303: a displaced held frame is refused explicitly (superseded) — the di
     try {
       broker.pause();
       const pa = talk(broker.port, [hello(broker.token), report({ id: "p1", state: "working", seq: CLIENT_SEQ })], { timeoutMs: 800, expect: 2 });
-      await sleep(150);
+      assert.ok(
+        await waitFor(() => logLines.some((l) => l.startsWith("HELD pane.report_agent "))),
+        "p1's frame must be held before p2 connects — the displacement needs a held frame to displace",
+      );
       const pb = talk(broker.port, [hello(broker.token), report({ id: "p2", state: "blocked", seq: CLIENT_SEQ })], { timeoutMs: 2500, expect: 2 });
       const ra = await pa;
       assert.equal(ra.lines.length, 2, "the displaced client gets the hello ack plus exactly one refusal frame");
