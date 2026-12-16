@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
-import { afksyncGit, revOf } from "./afksync-base.mjs";
+import { afksyncGit, mergeTreeRun, revOf } from "./afksync-base.mjs";
 import { endOfRunOptions, endOfRunSync } from "./afksync-endofrun.mjs";
 import { resolveGateConfigs, runPhaseGates } from "./afksync-gates.mjs";
 import { nothingToSyncResult, revCount, baseRangeHasCommits } from "./afksync-landing.mjs";
@@ -44,11 +44,10 @@ export function plumbingRefusal(repair, r) {
 
 export function mergeTreeOf({ root, pinnedMain, branch, mainBranch }) {
   assert(String(pinnedMain).length >= 7, `the read-only merge pre-check runs ${branch} against ${JSON.stringify(mainBranch)} pinned at ${JSON.stringify(String(pinnedMain).slice(0, 12))}`);
-  const mt = afksyncGit(["merge-tree", "--write-tree", pinnedMain, branch], root);
-  assert(typeof mt.status === "number", `git merge-tree answered ${JSON.stringify(mt.status)} for ${branch} against ${mainBranch}, and only a clean tree, a conflict and a plumbing failure are the outcomes it has`);
+  assert(typeof mainBranch === "string" && mainBranch.length > 0, `the staging pre-check merges ${branch} onto ${JSON.stringify(mainBranch)} and names it in the conflict and refusal the operator reads, and a blank main branch would send the operator to re-run the merge against nothing`);
+  const mt = mergeTreeRun({ root, base: pinnedMain, branch });
   if (mt.status === 1) return { conflict: (mt.stdout || mt.stderr).trim() || "merge-tree conflict" };
-  const tree = (mt.stdout || "").split("\n")[0].trim();
-  if (mt.status === 0 && tree) return { tree };
+  if (mt.status === 0 && mt.tree) return { tree: mt.tree };
   return { refusal: plumbingRefusal(`the read-only merge pre-check (git merge-tree) of ${branch} against ${mainBranch}@${pinnedMain.slice(0, 12)} failed — git's real output below; nothing was gated (fail closed).`, mt) };
 }
 
