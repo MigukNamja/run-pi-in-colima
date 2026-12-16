@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GONE_POLL_MS, GONE_TIMEOUT_MS, NETWORK_RETRY_MS, NETWORK_RM_ATTEMPTS, TEARDOWN_MAX_WAIT_MS, removeContainers, removeNetwork } from "../../src/vitoproxy/vitoproxy-teardown.mjs";
+import { GONE_POLL_MS, GONE_TIMEOUT_MS, NETWORK_RETRY_MS, NETWORK_RM_ATTEMPTS, TEARDOWN_MAX_WAIT_MS, realSleep, removeContainers, removeNetwork } from "../../src/vitoproxy/vitoproxy-teardown.mjs";
 import { stopProxy } from "../../src/vitoproxy/vitoproxy-lifecycle.mjs";
 
 const verb = (a) => (a[0] === "network" ? `network ${a[1]}` : a[0]);
@@ -127,4 +127,40 @@ test("removing a container that is already gone is quiet and not an error", () =
   removeContainers({ docker, names: ["vito-proxy-r1"], sleep: () => {} });
   assert.ok(seen.length >= 2);
   assert.ok(seen.every((o) => o?.quiet === true));
+});
+
+test("a real teardown sleep holds the caller for the whole duration it is asked to wait", () => {
+  for (const ms of [0, 60, 150]) {
+    const started = process.hrtime.bigint();
+    realSleep(ms);
+    const waited = Number(process.hrtime.bigint() - started) / 1e6;
+    assert.ok(waited >= ms, `a ${ms} ms teardown sleep returned after ${waited.toFixed(1)} ms, and a real sleep does not end before its clock`);
+    assert.ok(waited < ms + 2000, `a ${ms} ms teardown sleep took ${waited.toFixed(1)} ms, far past the ${ms} ms it was asked for`);
+  }
+});
+
+test("removeContainers polls on a real clock when no sleep is injected", () => {
+  const docker = (args) => (args[0] === "inspect" ? "deadbeef\n" : "");
+  const started = process.hrtime.bigint();
+  const gone = removeContainers({ docker, names: ["vito-proxy-r1"], timeoutMs: 200 });
+  const waited = Number(process.hrtime.bigint() - started) / 1e6;
+  assert.equal(gone, false, "a container that answers every inspect is not gone");
+  assert.ok(waited >= 150, `removeContainers with no injected sleep returned after ${waited.toFixed(1)} ms, so its default sleep is not a real clock`);
+});
+
+test("removeNetwork retries on a real clock when no sleep is injected", () => {
+  let rms = 0;
+  const docker = (args) => {
+    if (args[0] === "network" && args[1] === "rm") {
+      rms += 1;
+      if (rms === 1) throw new Error("error while removing network: vito-net-r1 has active endpoints");
+    }
+    return "";
+  };
+  const started = process.hrtime.bigint();
+  const removed = removeNetwork({ docker, network: "vito-net-r1", log: () => {} });
+  const waited = Number(process.hrtime.bigint() - started) / 1e6;
+  assert.equal(removed, true);
+  assert.equal(rms, 2, "the retry that followed the active-endpoints failure is the one that succeeded");
+  assert.ok(waited >= NETWORK_RETRY_MS - 100, `removeNetwork with no injected sleep retried after ${waited.toFixed(1)} ms, so its default sleep is not a real clock`);
 });
