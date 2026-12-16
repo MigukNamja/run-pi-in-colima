@@ -23,7 +23,7 @@ const BASH = spawnSync("bash", ["-c", "command -v bash"], { encoding: "utf8" }).
 function run(args, opts = {}) {
   const env = { ...process.env };
   for (const key of Object.keys(env)) if (key.startsWith("VERIFY_")) delete env[key];
-  Object.assign(env, opts.env || {});
+  Object.assign(env, { VERIFY_GATE_COPY: "off" }, opts.env || {});
   for (const key of opts.dropEnv || []) delete env[key];
   return capture(spawnSync(BASH, [opts.script || SCRIPT, ...args], { encoding: "utf8", cwd: opts.cwd || ROOT, env }));
 }

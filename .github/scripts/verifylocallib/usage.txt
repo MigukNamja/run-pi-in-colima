@@ -94,6 +94,20 @@ env:
   VERIFY_SUITE_BASH  a bash path to require for the suite's tracer — unset
                 means probe BASHCOV_BASH, /opt/homebrew/bin/bash,
                 /usr/local/bin/bash, then bash; the step refuses without 4.2+
+  VERIFY_GATE_COPY  auto (default), on or off — in a container sandbox whose
+                worktree rides virtiofs, health, reachability and complexity
+                judge a throwaway copy of the worktree under /tmp (tmpfs), so
+                the analysis I/O stays off the shared tree; the copy is built
+                per run (local clone of the object store, the worktree diff and
+                the untracked non-ignored files overlaid, info/exclude synced)
+                and removed at exit, so the judged sets — and the verdicts —
+                are the worktree's own. off never copies; on copies when the
+                sandbox allows and warns loudly when it cannot; auto copies
+                when the sandbox allows and says nothing when it cannot
+  VERIFY_GATE_COPY_MIN_KB  the free space under /tmp a copy needs (default
+                524288KB); under it the steps judge the worktree
+  VERIFY_GATE_COPY_MOUNTS  the mount table the sandbox probe reads
+                (default /proc/mounts; a test seam)
 
 This is not independent verification: it is the same commands the hooks run, on your
 machine. Catching GNU-vs-BSD divergence is only
