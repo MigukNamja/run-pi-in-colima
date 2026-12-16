@@ -90,3 +90,22 @@ test("a run that cannot get a slot gives up on the library's code, not its own",
   assert.equal(code, 75, `the queue gave up on ${JSON.stringify(code)}; gate-slots.sh answers 75 for a slot it waited for and did not get, and a runner that invents its own code loses that contract`);
   assert.match(lines.join("\n"), /re-executing under a slot/);
 });
+
+test("a run whose slot wrapper cannot be spawned proceeds without a slot, on no code of the suite's own", () => {
+  const tmp = slotDir();
+  try {
+    const lines = [];
+    const code = slotReexec({
+      argv: [process.execPath, "-e", "process.exit(0)"],
+      env: { ...slotEnv(tmp), PATH: "" },
+      root: tmp,
+      label: "suiteslots",
+      write: (line) => lines.push(line),
+    });
+    assert.equal(code, null, `the wrapper never started and slotReexec answered ${JSON.stringify(code)}; 1 is the suite's own verdict for a failed test, and a spawn that could not start is not that, so the run has to proceed in this process on its own verdict`);
+    assert.match(lines.join("\n"), /the slot wrapper could not be spawned/);
+    assert.match(lines.join("\n"), /running without a slot/);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});

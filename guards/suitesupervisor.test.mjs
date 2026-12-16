@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { makeFixtureTree } from "../harness/lib/fixturetree.mjs";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -101,10 +101,29 @@ test("the supervisor deletes a registered dir only after every descendant is gon
   }
 });
 
+const SUPERVISOR_BIN = "python3";
+
+const toolchainDir = () => {
+  const dir = mkdtempSync(join(tmpdir(), "supervisor-toolchain-"));
+  const linked = new Set([SUPERVISOR_BIN]);
+  for (const root of (process.env.PATH ?? "").split(":").filter((d) => d !== "")) {
+    let names = [];
+    try { names = readdirSync(root); } catch { continue; }
+    for (const name of names) {
+      if (linked.has(name)) continue;
+      linked.add(name);
+      symlinkSync(join(root, name), join(dir, name));
+    }
+  }
+  return dir;
+};
+
 test("without python3 the runner refuses, and the opt-out labels the run unsupervised", () => {
   const dir = makeFixtureTree("supervisor-fx-", "t", { "a.test.mjs": 'import { test } from "node:test";\ntest("x", () => {});\n', "b.test.mjs": 'import { test } from "node:test";\ntest("y", () => {});\n' });
+  const bin = toolchainDir();
+  const slots = mkdtempSync(join(tmpdir(), "supervisor-slotdir-"));
   try {
-    const env = { ...cleanFixtureEnv(), PATH: "", SUITE_IN_CLONE: "1" };
+    const env = { ...cleanFixtureEnv(), PATH: bin, SUITE_IN_CLONE: "1", CEZAR_SLOT_DIR: slots };
     delete env.NODE_TEST_CONTEXT;
     const refused = spawnSync(process.execPath, [SCRIPT, "t/*.test.mjs"], { cwd: dir, env, encoding: "utf8", timeout: spawnBackstopMs() });
     assert.equal(refused.status, 3);
@@ -112,8 +131,11 @@ test("without python3 the runner refuses, and the opt-out labels the run unsuper
     const optOut = spawnSync(process.execPath, [SCRIPT, "t/*.test.mjs"], { cwd: dir, env: { ...env, SUITE_UNSUPERVISED: "1" }, encoding: "utf8", timeout: spawnBackstopMs() });
     assert.equal(optOut.status, 0, optOut.stderr);
     assert.match(optOut.stderr, /UNSUPERVISED run/);
+    assert.doesNotMatch(optOut.stderr, /running without/, `the opt-out run answered ${JSON.stringify(optOut.status)} and skipped the slot — no bash on this fixture's PATH, or no readable slot library or writable slot directory — so it proved nothing about the supervised path it stands in for`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+    rmSync(bin, { recursive: true, force: true });
+    rmSync(slots, { recursive: true, force: true });
   }
 });
 
