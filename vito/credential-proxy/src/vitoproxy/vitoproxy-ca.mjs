@@ -7,6 +7,8 @@ import { VitoProxyError } from "./vitoproxy-shared.mjs";
 
 const HOST_LABEL = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/;
 
+export const RUN_CA_DAYS = 7;
+
 export const defaultRunDir = (env = process.env) => {
   assert(typeof env === "object", `defaultRunDir reads the run directory off ${typeof env}, and callers hand it the process env or a test env carrying VITO_RUN_DIR`);
   const dir = env.VITO_RUN_DIR || join(homedir(), ".cache", "run-pi-in-colima", "proxy-tls");
@@ -75,7 +77,7 @@ function private700(path) {
   chmodSync(path, 0o700);
 }
 
-export function generateRunCa({ runId, grants, baseDir = defaultRunDir(), forbiddenRoots = [], openssl = defaultOpenssl, days = 1, extraHosts = [] }) {
+export function generateRunCa({ runId, grants, baseDir = defaultRunDir(), forbiddenRoots = [], openssl = defaultOpenssl, days = RUN_CA_DAYS, extraHosts = [] }) {
   assert(typeof openssl === "function", `generateRunCa mints the CA with ${typeof openssl}, and callers hand it the openssl runner or the default one`);
   const hosts = caHosts(grants, extraHosts);
   assertOutside(baseDir, forbiddenRoots);

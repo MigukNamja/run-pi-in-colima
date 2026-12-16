@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isIP } from "node:net";
 import { VitoProxyError } from "./vitoproxy-shared.mjs";
+import { RUN_CA_DAYS } from "./vitoproxy-ca.mjs";
 
 function openssl(args, cwd) {
   assert(Array.isArray(args), `openssl runs ${typeof args}, and mintLeaf hands it the argv for each certificate step`);
@@ -28,7 +29,7 @@ export function mintLeaf({ host, caCert, caKey }) {
     writeFileSync(join(dir, "ext"), `${sanFor(host)}\nextendedKeyUsage=serverAuth\n`);
     openssl(["ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", "leaf.key"], dir);
     openssl(["req", "-new", "-key", "leaf.key", "-subj", `/CN=${host}`, "-out", "leaf.csr"], dir);
-    openssl(["x509", "-req", "-in", "leaf.csr", "-CA", caCert, "-CAkey", caKey, "-set_serial", `0x${randomBytes(8).toString("hex")}`, "-days", "2", "-extfile", "ext", "-out", "leaf.crt"], dir);
+    openssl(["x509", "-req", "-in", "leaf.csr", "-CA", caCert, "-CAkey", caKey, "-set_serial", `0x${randomBytes(8).toString("hex")}`, "-days", String(RUN_CA_DAYS), "-extfile", "ext", "-out", "leaf.crt"], dir);
     return { key: readFileSync(join(dir, "leaf.key"), "utf8"), cert: readFileSync(join(dir, "leaf.crt"), "utf8") };
   } finally {
     rmSync(dir, { recursive: true, force: true });

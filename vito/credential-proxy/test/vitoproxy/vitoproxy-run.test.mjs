@@ -2,13 +2,13 @@ import { test } from "node:test";
 import { awaitCond } from "../../../../harness/lib/awaitcond.mjs";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdtempSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { spawnSync } from "node:child_process";
 import { defaultRunDir, generateRunCa, removeRunCa } from "../../src/vitoproxy/vitoproxy-ca.mjs";
 import { withProxyCa } from "../../src/vitoproxy/vitoproxy-run.mjs";
-import { mintLeaf } from "../../src/vitoproxy/vitoproxy-leaf.mjs";
+import { leafCache, mintLeaf } from "../../src/vitoproxy/vitoproxy-leaf.mjs";
 import { sandboxEnv } from "../../src/vitoproxy/vitoproxy-lifecycle.mjs";
 import { parseGrants } from "../../src/vitoproxy/vitoproxy-policy.mjs";
 
@@ -28,6 +28,13 @@ function fakeProc() {
 const recorder = () => {
   const calls = [];
   return { calls, docker: (args) => { calls.push(args); return ""; } };
+};
+
+const DAY_MS = 86400000;
+const windowOf = (pem) => {
+  const out = spawnSync("openssl", ["x509", "-noout", "-dates"], { input: pem, encoding: "utf8" }).stdout;
+  const at = (flag) => Date.parse(out.match(new RegExp(`${flag}=(.+)`))[1]);
+  return { from: at("notBefore"), to: at("notAfter") };
 };
 
 function run(extra, fn) {
@@ -56,6 +63,28 @@ test("a leaf minted from the run CA verifies for a granted host and not for anot
   };
   assert.equal(verify("api.one.test"), 0);
   assert.notEqual(verify("evil.test"), 0);
+  removeRunCa(ca);
+});
+
+test("the run CA is minted for a week, so a cockpit up for a week still chains", opts, () => {
+  const baseDir = base();
+  const ca = generateRunCa({ runId: "r1", grants, baseDir });
+  const window = windowOf(readFileSync(join(ca.proxyDir, "ca.crt"), "utf8"));
+  assert.equal((window.to - window.from) / DAY_MS, 7);
+  removeRunCa(ca);
+});
+
+test("a leaf the cache serves does not expire before the CA it chains to", opts, () => {
+  const baseDir = base();
+  const ca = generateRunCa({ runId: "r1", grants, baseDir });
+  const caCert = join(ca.proxyDir, "ca.crt");
+  const serve = leafCache({ caCert, caKey: join(ca.proxyDir, "ca.key") });
+  const served = serve("api.one.test");
+  const caWindow = windowOf(readFileSync(caCert, "utf8"));
+  const leafWindow = windowOf(served.cert);
+  assert.ok(leafWindow.to >= caWindow.to, "the served leaf expires before the CA, so a run past the leaf's life meets CERT_HAS_EXPIRED");
+  assert.ok(leafWindow.to - leafWindow.from >= caWindow.to - caWindow.from, "the leaf's own life is shorter than the CA's, so the two lifetimes have drifted apart");
+  assert.equal(serve("api.one.test"), served);
   removeRunCa(ca);
 });
 
