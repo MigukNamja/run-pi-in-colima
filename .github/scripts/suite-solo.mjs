@@ -5,6 +5,7 @@ import { loadavg, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
 import { deadlineFlag, suiteTestTimeoutMs } from "./suite-guard.mjs";
+import { killGroupPid } from "./suite-procgroup.mjs";
 import { withoutRepoLocation } from "./suiteclone.mjs";
 
 export const FLAKY_EXIT = 7;
@@ -72,26 +73,54 @@ export function failingFiles(tapText, { exists = existsSync, resolvePath = resol
   return { files, unattributed };
 }
 
-export function runSolo(file, { env = process.env, timeoutMs = suiteTestTimeoutMs(env) } = {}) {
+export function soloBudgetFits(files, { env = process.env, budgetMs } = {}) {
+  assert(Array.isArray(files), `the re-run's budget is spread over ${typeof files} files; the caller hands it the files failingFiles located, and a non-array has no length, so the budget every file shares is NaN`);
+  assert(budgetMs === undefined || (Number.isFinite(budgetMs) && budgetMs >= 0), `the re-run's whole-run budget is ${JSON.stringify(budgetMs)}ms; a bound that is not a finite non-negative number reaches setTimeout as NaN and either never fires or fires at once, killing every file's re-run`);
+  if (budgetMs === undefined) return true;
+  return files.length === 0 || budgetMs >= suiteTestTimeoutMs(env) + SOLO_GRACE_MS;
+}
+
+export function soloRerunBudget(files, { env = process.env, budgetMs } = {}) {
+  assert(Array.isArray(files), `the re-run budget is spread over ${typeof files} files; the caller hands it the files failingFiles located, and a non-array has no length, so the budget every file shares is NaN`);
+  const fits = soloBudgetFits(files, { env, budgetMs });
+  assert(fits, `the caller asked for ${files.length} solo re-runs under a whole-run budget of ${budgetMs}ms, and one re-run alone needs ${suiteTestTimeoutMs(env) + SOLO_GRACE_MS}ms; a budget below that kills the first file before node's own --test-timeout fires, so it comes back a hard failure instead of the named timeout`);
+  const endsAt = budgetMs === undefined ? Infinity : performance.now() + budgetMs;
+  assert(Number.isFinite(endsAt) || endsAt === Infinity, `the re-run's deadline is ${endsAt}; a non-finite one makes every later comparison NaN, and the loop would neither re-run nor stop`);
+  return { endsAt };
+}
+
+const soloBound = (env, { timeoutMs, budgetMs }) => {
+  assert(Number.isInteger(timeoutMs) && timeoutMs > 0, `soloBound gives the re-run ${timeoutMs + SOLO_GRACE_MS}ms; spawnSync refuses a timeout that is not an unsigned integer with ERR_OUT_OF_RANGE, and that throw lands in the pass that classifies a shard's failures instead of reporting which file was flaky`);
+  assert(budgetMs === undefined || (Number.isFinite(budgetMs) && budgetMs > 0), `the re-run's bound is ${JSON.stringify(budgetMs)}ms; a bound that is not a finite positive number reaches spawnSync as NaN, which reads as no bound at all, and a re-run of a stalling file then outlives the deadline that asked for it`);
+  if (budgetMs === undefined) {
+    assert(timeoutMs + SOLO_GRACE_MS > suiteTestTimeoutMs(env), `soloBound kills the child at ${timeoutMs + SOLO_GRACE_MS}ms but hands it a --test-timeout of ${suiteTestTimeoutMs(env)}ms: node's own deadline has to fire first, or a solo rerun that is merely slow is killed by the bound and comes back as a hard failure instead of the named timeout that says which file was slow`);
+  }
+  return budgetMs === undefined ? timeoutMs + SOLO_GRACE_MS : Math.min(timeoutMs + SOLO_GRACE_MS, budgetMs);
+};
+
+export const runSolo = (file, { env = process.env, timeoutMs = suiteTestTimeoutMs(env), budgetMs } = {}) => {
   assert(typeof file === "string" && file !== "", `runSolo spawns node --test on ${JSON.stringify(file)}; failingFiles only lists files it found on disk, and an empty path runs the working directory's tests instead, so one flaky file re-runs the whole suite`);
-  assert(Number.isInteger(timeoutMs) && timeoutMs > 0, `runSolo gives the child ${timeoutMs + SOLO_GRACE_MS}ms; spawnSync refuses a timeout that is not an unsigned integer with ERR_OUT_OF_RANGE, and that throw lands in the pass that classifies a shard's failures instead of reporting which file was flaky`);
-  assert(timeoutMs + SOLO_GRACE_MS > suiteTestTimeoutMs(env), `runSolo kills the child at ${timeoutMs + SOLO_GRACE_MS}ms but hands it a --test-timeout of ${suiteTestTimeoutMs(env)}ms: node's own deadline has to fire first, or a solo rerun that is merely slow is killed by spawnSync and comes back as a hard failure instead of the named timeout that says which file was slow`);
   const dir = mkdtempSync(join(tmpdir(), "suite-solo-"));
-  const childEnv = { ...withoutRepoLocation(env), TMPDIR: dir };
-  delete childEnv.NODE_TEST_CONTEXT;
-  delete childEnv.NODE_V8_COVERAGE;
   try {
+    const bound = soloBound(env, { timeoutMs, budgetMs });
+    assert(bound > 0, `runSolo bounds the re-run of ${file} at ${bound}ms; a budget left over from the deadline that called it can be a millisecond, and a bound that low kills the child before node prints a single verdict, so a file that would have passed alone comes back a failure`);
+    const childEnv = { ...withoutRepoLocation(env), TMPDIR: dir };
+    delete childEnv.NODE_TEST_CONTEXT;
+    delete childEnv.NODE_V8_COVERAGE;
     const child = spawnSync(process.execPath, ["--test", deadlineFlag(env), file], {
       cwd: process.cwd(),
       env: childEnv,
-      timeout: timeoutMs + SOLO_GRACE_MS,
+      timeout: bound,
       encoding: "utf8",
+      stdio: "ignore",
+      detached: true,
     });
+    if (child.pid && (child.signal || child.error?.code === "ETIMEDOUT")) killGroupPid(child.pid, "SIGKILL");
     return child.status ?? 1;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-}
+};
 
 export const flakyLedger = (env = process.env) => {
   assert(typeof env === "object" && env !== null, `flakyLedger reads CEZAR_FLAKY_LEDGER off ${typeof env}; the runner passes process.env and the tests a fixture, and a caller that passes anything else reads no ledger path at all and writes every flaky record to the default`);
@@ -113,21 +142,29 @@ export function flakyRecord(file, { ledger = flakyLedger(), step = "npm-test", e
   return ledger;
 }
 
-export function soloRerun(files, { env = process.env, ledger = flakyLedger(env), run = runSolo, write = (line) => process.stderr.write(`${line}\n`) } = {}) {
+export function soloRerun(files, { env = process.env, ledger = flakyLedger(env), run = runSolo, write = (line) => process.stderr.write(`${line}\n`), label = "test-parallel", budgetMs } = {}) {
   assert(Array.isArray(files) && files.every((f) => typeof f === "string" && f !== ""), `soloRerun re-runs ${JSON.stringify(files)}; test-parallel passes the set of files failingFiles located on disk, and a blank entry re-runs the working directory rather than one test`);
   assert(typeof run === "function" && typeof write === "function", `soloRerun was given run=${typeof run} and write=${typeof write}; run is what sorts a file into flaky or real, and write is the stderr line that says a file was re-run alone — without it the run takes three times as long and says nothing`);
+  assert(typeof label === "string" && label !== "", `soloRerun signs every line it writes with ${JSON.stringify(label)}; the gate's run and npm test both re-run these files and an empty label leaves a line no reader can tie to either`);
+  const { endsAt } = soloRerunBudget(files, { env, budgetMs });
   const flaky = [];
   const real = [];
   for (const file of files) {
-    write(`test-parallel: re-running ${file} alone (#1415)`);
-    const code = run(file, { env });
+    const left = endsAt - performance.now();
+    if (left <= 0) {
+      write(`${label}: the re-run's budget ran out before ${file}; it stays a failure (#2155)`);
+      real.push(file);
+      continue;
+    }
+    write(`${label}: re-running ${file} alone (#1415)`);
+    const code = run(file, { env, budgetMs: Math.min(left, suiteTestTimeoutMs(env) + SOLO_GRACE_MS) });
     if (code !== 0) {
       real.push(file);
       continue;
     }
     flaky.push(file);
     const path = flakyRecord(file, { ledger, env });
-    write(`test-parallel: flaky: ${file} failed in the shards but passes alone; not counted (ledger ${path ?? "unwritten"})`);
+    write(`${label}: flaky: ${file} failed in the shards but passes alone; not counted (ledger ${path ?? "unwritten"})`);
   }
   return { flaky, real };
 }

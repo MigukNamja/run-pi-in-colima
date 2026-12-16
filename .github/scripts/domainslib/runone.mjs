@@ -74,6 +74,15 @@ export function verdictOf(root, logPath, entry) {
   return verdict.status ?? 1;
 }
 
+export function verdictReason(root, logPath, entry) {
+  assert(typeof root === "string" && root !== "", `the reason is read from ${JSON.stringify(root)} as the verdict script's working directory, and another root names a tree whose log is not this one`);
+  assert(typeof logPath === "string" && logPath !== "", `the reason is read off ${JSON.stringify(logPath)}, the file the child wrote its TAP to; a path that is not text comes back empty and reads as a log with no cause`);
+  const verdict = spawnSync("bash", entry.bite ? [VERDICT, "--reason", logPath] : [VERDICT, "--reason", "--no-bite", logPath], { cwd: root, encoding: "utf8" });
+  if (verdict.status === 0) return null;
+  const tokens = (verdict.stdout ?? "").trim().split(/\s+/).filter(Boolean);
+  return tokens.length === 1 ? tokens[0] : null;
+}
+
 export async function runCommand(root, domain, logBase) {
   const { name, entry, index } = domain;
   assert(
@@ -125,12 +134,15 @@ export async function runSelectedSuites(result, runOne) {
   );
   const passed = [];
   const failed = [];
+  const flaky = [];
   for (const entry of result.selected) {
     for (let index = 0; index < entry.domain.suite.length; index++) {
       const outcome = await runOne(entry.domain.name, entry.domain.suite[index], entry.domain.requires, index);
+      assert(["pass", "fail", "flaky"].includes(outcome), `the tally sorts ${JSON.stringify(outcome)} for ${entry.domain.name}, and anything else is neither a pass, a failure nor a flaky run, so the domain leaves the summary short`);
       if (outcome === "pass") passed.push(entry.domain.name);
       if (outcome === "fail") failed.push(entry.domain.name);
+      if (outcome === "flaky") flaky.push(entry.domain.name);
     }
   }
-  return { passed, failed };
+  return { passed, failed, flaky };
 }

@@ -16,6 +16,7 @@ import { isSupervised, register, superviseOrContinue, withoutSupervisor } from "
 import { installRefusal, provisionInstall } from "../.github/scripts/suite-installcheck.mjs";
 import { shardWatchLimits, watchShards } from "../.github/scripts/suite-shardwatch.mjs";
 import { failingFiles, soloRerun, flakyVerdictLine, FLAKY_EXIT } from "../.github/scripts/suite-solo.mjs";
+import { slotReexec } from "../.github/scripts/suite-slots.mjs";
 
 const GLOB_SHAPE = /^(.*?)\/(?:\*\*\/)?\*\.test\.mjs$/;
 
@@ -54,6 +55,9 @@ if (!process.env[IN_CLONE_ENV] && isRepoRoot(process.cwd())) {
   }
   process.exit(await runInClone(process.cwd(), process.argv.slice(1)));
 }
+
+const slotted = slotReexec({ argv: [process.execPath, ...process.argv.slice(1)], label: "test-parallel" });
+if (slotted !== null) process.exit(slotted);
 
 const A_PREFIXES = ["guards/", "payload/", ".github/scripts/test/", "bin/test/", "scanners/test/", "bin/lib/slice/tpl/test/", "bin/lib/image/test/", "bin/lib/test/", "test/", "credential-proxy/", "comment-gate/"];
 const B_FILES = new Set(["test/afklive.test.mjs", "test/afklive-failure.test.mjs", "test/afklive-inflight.test.mjs", "test/afklive-titles.test.mjs", "bin/lib/test/afkrunlog.test.mjs", "bin/lib/test/afkrunlogawk.test.mjs", "bin/lib/test/afkrunlogdrain.test.mjs", "bin/lib/test/afkrunloglocale.test.mjs", "bin/lib/image/test/interactivebuild/interactivebuild.test.mjs"]);

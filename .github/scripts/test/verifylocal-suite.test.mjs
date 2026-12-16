@@ -91,7 +91,7 @@ test("#523: a touched domain runs its suite, an untouched one is named as skippe
   assert.match(scoped.stdout, /SKIP other — untouched by main\.\.\.HEAD/);
   assert.equal(all.status, 0, `--all must pass, got:\n${all.out}`);
   assert.match(all.stdout, /PASS other/);
-  assert.match(all.stdout, /2 domain suites passed, 0 failed, 0 could not run/);
+  assert.match(all.stdout, /2 domain suites passed, 0 failed, 0 flaky, 0 could not run/);
 });
 
 const LEAK_SUITE = [

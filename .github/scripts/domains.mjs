@@ -22,6 +22,7 @@ import { jsonPlan, plan, printPlan } from "./domainslib/plan.mjs";
 import { domainDrainSecs, domainTimeoutSecs, runCommand, runSelectedSuites } from "./domainslib/runone.mjs";
 import { executionExitCode, runRequiresGate, runVerdictOutcome } from "./domainslib/outcomes.mjs";
 import { manifestFail } from "./domainslib/manifest.mjs";
+import { slotReexec } from "./suite-slots.mjs";
 
 const BOOL_FLAGS = { "--all": "all", "--strict": "strict", "--json": "json", "--fallback-all": "fallbackAll" };
 const VALUE_KEYS = { "--base": "base", "--root": "root", "--log": "log" };
@@ -57,19 +58,28 @@ async function execute(root, opts, result, logBase) {
       return gated;
     }
     const outcome = await runVerdictOutcome(root, name, entry, await runCommand(root, { name, entry, index }, logBase));
-    assert(outcome === "pass" || outcome === "fail", `the verdict for ${name} is ${JSON.stringify(outcome)}, and the tally counts anything else as neither a pass nor a failure, so a domain that ends there leaves the run short and the exit code 0`);
+    assert(["pass", "fail", "flaky"].includes(outcome), `the verdict for ${name} is ${JSON.stringify(outcome)}, and the tally counts anything else as neither a pass, a failure nor a flaky run, so a domain that ends there leaves the run short and the exit code 0`);
     return outcome;
   };
   const tally = await runSelectedSuites(result, runOne);
   const contractOk = await runOne("contract", { command: result.contract.command, tap: true, bite: false }, [], 0);
   const contractPaths = result.contract.paths;
-  process.stdout.write(`   contract group: ${contractOk === "pass" ? "PASS" : "FAIL"} — ${contractPaths.length} cross-domain pins\n`);
-  process.stdout.write(`   ${tally.passed.length} domain suites passed, ${tally.failed.length} failed, ${notRun.length} could not run\n`);
+  const contractWord = contractOk === "pass" ? "PASS" : contractOk === "flaky" ? "FLAKY" : "FAIL";
+  process.stdout.write(`   contract group: ${contractWord} — ${contractPaths.length} cross-domain pins\n`);
+  process.stdout.write(`   ${tally.passed.length} domain suites passed, ${tally.failed.length} failed, ${tally.flaky.length} flaky, ${notRun.length} could not run\n`);
   return executionExitCode(opts, tally, contractOk, notRun);
 }
 
+function slottedRun(args) {
+  assert(Array.isArray(args), `admission is asked for the command line ${JSON.stringify(args)}, and a run re-execs itself with its own arguments; anything else re-execs a domain run that planned nothing`);
+  const code = slotReexec({ argv: [process.execPath, fileURLToPath(import.meta.url), ...args], label: "domains" });
+  assert(code === null || Number.isInteger(code), `the slotted run answered ${JSON.stringify(code)}; null means admission was not taken and the run continues here, and any other answer is the code this run has to exit with`);
+  return code;
+}
+
 async function main() {
-  const opts = parseArgs(process.argv.slice(2));
+  const args = process.argv.slice(2);
+  const opts = parseArgs(args);
   if (opts.mode === "plan" && opts.fallbackAll) {
     const answer = pushGateAnswer(opts.root, opts);
     assert(answer?.answer === "scoped" || answer?.answer === "all", `plan --fallback-all answers ${JSON.stringify(answer?.answer)} on stdout and the push gate reads that one line, so anything else is treated as all and an unscoped run is never silent`);
@@ -83,6 +93,8 @@ async function main() {
     else printPlan(result);
     process.exit(0);
   }
+  const slotted = slottedRun(args);
+  if (slotted !== null) process.exit(slotted);
   printPlan(result);
   const logBase = resolve(opts.root, opts.log || join(".scratch", "domains-run"));
   mkdirSync(dirname(logBase), { recursive: true });

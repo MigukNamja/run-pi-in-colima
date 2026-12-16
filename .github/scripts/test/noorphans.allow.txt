@@ -1,4 +1,5 @@
 .github/scripts/domainslib/child.mjs
+.github/scripts/suite-solo.mjs
 .github/scripts/test/suiteguard.test.mjs
 .github/scripts/test/suiteheartbeat.test.mjs
 .github/scripts/test/verifylocal-suite.test.mjs
