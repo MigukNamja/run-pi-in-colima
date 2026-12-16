@@ -168,5 +168,36 @@ m.snapshot_procs(memory, windows, mine)
 tally("the runner's group is still known after the runner has exited",
       905 in m.adopted(RUNNER), sorted(m.adopted(RUNNER)))
 
+m._table[906] = ("S", 0, "?", "node ghost.js")
+try:
+    m.describe(906)
+    tally("a table row with a non-integer parent is still refused", False, "describe answered")
+except AssertionError:
+    tally("a table row with a non-integer parent is still refused", True)
+
+table.append(row(907, "?", "node ghost.js"))
+m.snapshot_procs(memory, windows, mine)
+tally("a row with a ? parent is skipped, not parsed", 907 not in m._table)
+tally("a pid the table does not carry is described as unattributable",
+      m.describe(907) == ("?", "?", "", "?"), m.describe(907))
+
+tally("an unknown parent reads as unattributable, not as an orphan",
+      m._ps_ours(908, "?", m._born + 60, RUNNER) is False)
+
+sys.modules["suiteprocs"] = m
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+spec_su = importlib.util.spec_from_file_location("su", os.path.join(ROOT, "scripts", "suite-supervisor.py"))
+su = importlib.util.module_from_spec(spec_su)
+spec_su.loader.exec_module(su)
+setrow(910, 911, "node child.js")
+setrow(911, RUNNER, "node parent.js")
+m.snapshot_procs(memory, windows, mine)
+droprow(911)
+m.snapshot_procs(memory, windows, mine)
+watch = su.Watch(RUNNER, memory)
+watch.note(910)
+tally("a vanished parent ends the walk unattributed, not the sweep",
+      910 in watch.orphans and watch.orphans[910][4] != "parentage", watch.orphans.get(910))
+
 print("PASS" if not fails else f"FAIL ({', '.join(fails)})")
 sys.exit(1 if fails else 0)
