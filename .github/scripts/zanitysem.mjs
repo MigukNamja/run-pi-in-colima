@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { configuredUrl } from "./zanitymodel.mjs";
@@ -10,6 +10,7 @@ const LAYER = "semantic";
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 const UNAVAILABLE = 74;
 const TIMEOUT_SECS = 120;
+const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"];
 
 const say = (text) => {
   assert(typeof text === "string" && text !== "", `say was handed ${JSON.stringify(text)}, and a line that says nothing reads as a pass`);
@@ -101,33 +102,90 @@ const verdictLine = (rc, named) => {
   return `SKIP — zanity exited ${rc} over the ${named}, so no judgement was made`;
 };
 
-function killBoundedGroup(pid, signal) {
-  assert(Number.isInteger(pid) && pid > 0, `killBoundedGroup signals the group -${pid} the bounded run made its own through detached, and a pid that is not a positive whole number negates onto an arbitrary group, so the run's descendants outlive the bound and keep running against the tree`);
-  assert(signal === "SIGKILL", `killBoundedGroup signals ${JSON.stringify(pid)}'s group with ${JSON.stringify(signal)}, and only SIGKILL ends a hung run: a signal its child may ignore leaves the descendants alive after the bound and after the SKIP`);
+export const reapGroup = (child) => {
+  const pid = child?.pid;
+  assert(pid === undefined || pid === null || (Number.isInteger(pid) && pid > 0), `reapGroup signals the process group -${JSON.stringify(pid)} of the pass's child, and a pid that is neither a positive whole number nor the absence of one negates onto a process this commit does not own`);
+  if (!Number.isInteger(pid) || pid <= 0) return "no-child";
   try {
-    process.kill(-pid, signal);
+    process.kill(-pid, "SIGKILL");
+    return "signalled";
   } catch (e) {
-    if (e.code !== "ESRCH") process.stderr.write(`zanity-sem: could not signal the group -${pid} with ${signal}: ${e.message}; a run that hit its bound refuses nothing, so this names the leak instead of throwing past the SKIP`);
+    assert(e?.code === "ESRCH", `the group kill of ${pid} came back ${JSON.stringify(e?.code ?? String(e))}, and a group that is neither gone nor signalled is a pass still running past the commit — the bound signals one process, and that one's group is the whole of what it started`);
+    return "already-gone";
   }
+};
+
+const guardPass = (child, done) => {
+  assert(child !== undefined && child !== null, `guardPass was handed ${JSON.stringify(child)} as the pass it stands in for the terminal, and nothing there can be reaped when the committer interrupts`);
+  assert(typeof done === "function", `guardPass was handed ${JSON.stringify(done)} as the question of whether the pass already ended, and anything else answers a signal by reaping a group that is gone`);
+  assert(SIGNALS.length > 0 && SIGNALS.every((x) => typeof x === "string"), `guardPass stands in for the terminal in front of ${JSON.stringify(SIGNALS)}, and a list that is empty or holds something other than text installs no handler at all`);
+  let onExit = null;
+  let onSignal = null;
+  onExit = () => {
+    if (!done()) reapGroup(child);
+  };
+  onSignal = (sig) => {
+    if (!done()) reapGroup(child);
+    process.removeAllListeners(sig);
+    process.kill(process.pid, sig);
+  };
+  process.once("exit", onExit);
+  for (const x of SIGNALS) process.on(x, onSignal);
+  return () => {
+    process.off("exit", onExit);
+    for (const x of SIGNALS) process.off(x, onSignal);
+  };
+};
+
+function boundedPass({ zanity, args, snapshot, store, secs }) {
+  assert(typeof zanity === "string" && zanity !== "", `boundedPass execs ${JSON.stringify(zanity)} as the zanity binary, and an empty one runs nothing`);
+  assert(typeof snapshot === "string" && snapshot !== "", `boundedPass ran ${JSON.stringify(zanity)} in ${JSON.stringify(snapshot)}, and an empty directory runs it in whichever one the commit happens to be in`);
+  assert(Array.isArray(args) && args.length > 0, `boundedPass handed ${JSON.stringify(args)} to zanity as argv, and an empty argv would ask it to judge nothing`);
+  assert(Number.isInteger(secs) && secs > 0, `boundedPass bounded the run with ${JSON.stringify(secs)} seconds, which is not a bound`);
+  assert(store.startsWith("/"), `boundedPass pointed the store at ${JSON.stringify(store)}, and a store inside the snapshot is thrown away with it, so every commit would pay the cold cost`);
+  return new Promise((resolve) => {
+    const child = spawn(zanity, args, { cwd: snapshot, detached: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ZANITY_STORE: store } });
+    const out = [];
+    const err = [];
+    const [so, se] = [child.stdio[1], child.stdio[2]];
+    let timedOut = false;
+    let settled = false;
+    let timer = null;
+    const release = guardPass(child, () => settled);
+    const finish = (status, signal, error) => {
+      assert(status === null || Number.isInteger(status), `the pass ${child.pid} settled on status ${JSON.stringify(status)}, which is neither an exit code nor the absence of one, so a run that produced no number would read as a verdict`);
+      assert(signal === null || typeof signal === "string", `the pass ${child.pid} settled on signal ${JSON.stringify(signal)}, and a signal that is neither null nor text names no way the run ended`);
+      assert(error === null || error instanceof Error, `the pass ${child.pid} settled on error ${JSON.stringify(error)}, and an error that is not one hides why the binary never ran`);
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      release();
+      resolve({ status, signal, error, timedOut, stdout: Buffer.concat(out).toString(), stderr: Buffer.concat(err).toString() });
+    };
+    so.on("data", (d) => out.push(d));
+    se.on("data", (d) => err.push(d));
+    timer = setTimeout(() => {
+      timedOut = true;
+      reapGroup(child);
+      so.destroy();
+      se.destroy();
+      child.once("exit", () => finish(null, null, null));
+    }, secs * 1000);
+    child.on("error", (e) => finish(null, null, e));
+    child.on("close", (code, sig) => finish(code, sig, null));
+  });
 }
 
-export function semanticRun({ zanity, snapshot, store, files, secs }) {
+export async function semanticRun({ zanity, snapshot, store, files, secs }) {
   assert(typeof zanity === "string" && zanity !== "", `semanticRun ran ${JSON.stringify(zanity)} as the zanity binary, and an empty one runs nothing`);
   assert(Array.isArray(files) && files.length > 0, `semanticRun was handed ${JSON.stringify(files)} to embed, and an empty list would send zanity over the whole tree`);
   assert(Number.isInteger(secs) && secs > 0, `semanticRun bounded the run with ${JSON.stringify(secs)} seconds, which is not a bound`);
   assert(store.startsWith("/"), `semanticRun pointed the store at ${JSON.stringify(store)}, and a store inside the snapshot is thrown away with it, so every commit would pay the cold cost`);
-  const r = spawnSync(zanity, ["check", ...files, "--production", "--semantic", "--fail-on", "error"], {
-    cwd: snapshot,
-    encoding: "utf8",
-    timeout: secs * 1000,
-    detached: true,
-    env: { ...process.env, ZANITY_STORE: store },
-  });
-  if (r.pid && (r.signal || r.error?.code === "ETIMEDOUT")) killBoundedGroup(r.pid, "SIGKILL");
+  const r = await boundedPass({ zanity, args: ["check", ...files, "--production", "--semantic", "--fail-on", "error"], snapshot, store, secs });
   const named = `${files.length} staged file(s)`;
   print(r.stdout);
   print(r.stderr);
-  if (r.error || r.signal) say(`SKIP — zanity did not answer within ${secs}s over the ${named}, so no ${LAYER} judgement was made`);
+  if (r.error || r.signal || r.timedOut) say(`SKIP — zanity did not answer within ${secs}s over the ${named}, so no ${LAYER} judgement was made`);
   else say(verdictLine(r.status ?? -1, named));
   return 0;
 }
@@ -145,7 +203,7 @@ try {
   else {
     const store = join(root, "tmp", "zanity", "store.db");
     mkdirSync(dirname(store), { recursive: true });
-    semanticRun({ zanity, snapshot, store, files, secs: TIMEOUT_SECS });
+    await semanticRun({ zanity, snapshot, store, files, secs: TIMEOUT_SECS });
   }
 } catch (e) {
   say(`SKIP — ${message(e)}; the ${LAYER} layer decided nothing, and a model layer never refuses a commit`);

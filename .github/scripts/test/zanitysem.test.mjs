@@ -68,12 +68,25 @@ function pass(tree, bin) {
 }
 
 const argv = (bin) => readFileSync(`${bin}.argv`, "utf8").trim();
-const held = (tree, fn) => {
+const held = async (tree, fn) => {
   try {
-    fn(tree);
+    await fn(tree);
   } finally {
     rmSync(tree.root, { recursive: true, force: true });
   }
+};
+
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+const beatTwice = async (beat) => {
+  let counted = false;
+  for (let i = 0; i < 40 && !counted; i += 1) {
+    counted = existsSync(beat);
+    if (!counted) await pause(50);
+  }
+  if (!counted) return { counted, first: "", second: "" };
+  const first = readFileSync(beat, "utf8");
+  await pause(300);
+  return { counted, first, second: readFileSync(beat, "utf8") };
 };
 
 test("the pass embeds the files this commit stages, and nothing this commit deletes", () => held(repo({ "c.mjs": "export const c = 1;\n" }), (tree) => {
@@ -161,15 +174,15 @@ test("the first commit has no HEAD, and zanity's own exclude list is read and ho
   assert.equal(checked("bin/lib/afk.sh", list), true);
 }));
 
-test("a run bounded to one second over a server that never answers skips instead of hanging the commit", () => held(repo(), (tree) => {
+test("a run bounded to one second over a server that never answers skips instead of hanging the commit", () => held(repo(), async (tree) => {
   const bin = stub(tree, "sleepy");
   writeFileSync(bin, "#!/usr/bin/env bash\nsleep 30\n");
   mkdirSync(tree.snap, { recursive: true });
-  const rc = semanticRun({ zanity: bin, snapshot: tree.snap, store: join(tree.root, "store.db"), files: ["a.mjs"], secs: 1 });
+  const rc = await semanticRun({ zanity: bin, snapshot: tree.snap, store: join(tree.root, "store.db"), files: ["a.mjs"], secs: 1 });
   assert.equal(rc, 0, "a hang is a skip, never a refusal");
 }));
 
-test("#2147: a bounded run takes its descendants with it, whether its child hangs or exits and leaves one holding the pipe", () => held(repo(), (tree) => {
+test("#2147: a bounded run takes its descendants with it, whether its child hangs or exits and leaves one holding the pipe", () => held(repo(), async (tree) => {
   const beat = join(tree.root, "beat");
   const pidFile = join(tree.root, "beater.pid");
   const beater = join(tree.root, "beater.mjs");
@@ -183,19 +196,12 @@ test("#2147: a bounded run takes its descendants with it, whether its child hang
     rmSync(pidFile, { force: true });
     let pid = 0;
     try {
-      const rc = semanticRun({ zanity: bin, snapshot: tree.snap, store: join(tree.root, "store.db"), files: ["a.mjs"], secs: 1 });
+      const rc = await semanticRun({ zanity: bin, snapshot: tree.snap, store: join(tree.root, "store.db"), files: ["a.mjs"], secs: 1 });
       assert.equal(rc, 0, `${shape}: a hang is a skip, never a refusal: ${rc}`);
       pid = Number(readFileSync(pidFile, "utf8"));
       assert.ok(Number.isInteger(pid) && pid > 0, `${shape}: the descendant named itself ${JSON.stringify(readFileSync(pidFile, "utf8"))} as its pid, which is no pid`);
-      let counted = false;
-      for (let i = 0; i < 40 && !counted; i += 1) {
-        counted = existsSync(beat);
-        if (!counted) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
-      }
+      const { counted, first, second } = await beatTwice(beat);
       assert.ok(counted, `${shape}: the descendant never counted, so nothing below proves anything about it`);
-      const first = readFileSync(beat, "utf8");
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
-      const second = readFileSync(beat, "utf8");
       assert.equal(second, first, `${shape}: its descendant is still counting after the bound expired, so the timed-out child left it running against the tree`);
     } finally {
       if (pid > 0) {
@@ -205,13 +211,13 @@ test("#2147: a bounded run takes its descendants with it, whether its child hang
   }
 }));
 
-test("#2147: a bounded run over a child with no descendants skips too, so a group already gone is not an error", () => held(repo(), (tree) => {
+test("#2147: a bounded run over a child with no descendants skips too, so a group already gone is not an error", () => held(repo(), async (tree) => {
   const pidFile = join(tree.root, "loner.pid");
   const bin = join(tree.dir, "loner");
   write(bin, `#!${process.execPath}\nrequire("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));\nsetTimeout(() => {}, 30000);\n`);
   chmodSync(bin, 0o755);
   mkdirSync(tree.snap, { recursive: true });
-  const rc = semanticRun({ zanity: bin, snapshot: tree.snap, store: join(tree.root, "store.db"), files: ["a.mjs"], secs: 1 });
+  const rc = await semanticRun({ zanity: bin, snapshot: tree.snap, store: join(tree.root, "store.db"), files: ["a.mjs"], secs: 1 });
   assert.equal(rc, 0, `a hang over a child that forked nothing is still a skip, never a refusal: ${rc}`);
   const pid = Number(readFileSync(pidFile, "utf8"));
   assert.ok(Number.isInteger(pid) && pid > 0, `the bounded run named ${JSON.stringify(readFileSync(pidFile, "utf8"))} as its own pid, which is no pid to probe`);
