@@ -29,6 +29,10 @@ export function slotReexec({ argv, env = process.env, root = process.cwd(), labe
   }
   write(`${label}: re-executing under a slot; ${TRIED_ENV}=1 keeps the re-exec from looping`);
   const child = spawnSync("bash", ["-c", WRAP, "slot", LIB, ...argv], { cwd: root, env: { ...env, [TRIED_ENV]: "1" }, stdio: "inherit" });
+  if (child.error) {
+    write(`${label}: the slot wrapper could not be spawned (${child.error.message}); running without a slot`);
+    return null;
+  }
   const code = child.status ?? 1;
   assert(child.status === null || Number.isInteger(child.status), `the slotted run ended on ${JSON.stringify(child.status)} with signal ${JSON.stringify(child.signal)}; a run with neither reported nothing, and its code is what the caller returns`);
   return code;
