@@ -58,6 +58,23 @@ test("installGaps and installRefusal read the tree's direct dependencies", () =>
   }
 });
 
+test("the stock sandcastle CLI is optional — a tree missing it is not refused, the runner omits its suites instead", () => {
+  const dir = fixtureRepo(["dep-a", "@ai-hero/sandcastle"], ["dep-a"]);
+  try {
+    assert.deepEqual(directDependencies(dir), ["dep-a", "@ai-hero/sandcastle"], "the fixture must still declare the optional dependency, or the case below proves nothing");
+    assert.deepEqual(installGaps(dir), [], "a missing optional dependency was reported as a gap, so the whole suite would be refused over it");
+    assert.equal(installRefusal(dir), null, "a tree missing only the optional dependency was refused instead of running the rest");
+    const bothMissing = fixtureRepo(["@ai-hero/sandcastle", "dep-b"], []);
+    try {
+      assert.deepEqual(installGaps(bothMissing), ["dep-b"], "a required dependency missing alongside the optional one stopped being reported");
+    } finally {
+      rmSync(bothMissing, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("a tree with no package.json has no dependencies to probe", () => {
   const dir = mkdtempSync(join(tmpdir(), "suiteinstall-empty-"));
   try {

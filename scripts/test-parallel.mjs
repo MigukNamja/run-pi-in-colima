@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import { strict as assert } from "node:assert";
 import { spawn } from "node:child_process";
-import { readdirSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { IN_CLONE_ENV, isRepoRoot, runInClone } from "../.github/scripts/suiteclone.mjs";
 import { capVerdict, capWrap, startDiskCap } from "../.github/scripts/suite-caps.mjs";
@@ -10,6 +9,7 @@ import { deadlineFlag, guardNodeOptions } from "../.github/scripts/suite-guard.m
 import { reporterArgs, startRecorder, telemetryDir } from "../.github/scripts/suite-telemetry.mjs";
 import { killGroups, reapOnSignals } from "../.github/scripts/suite-procgroup.mjs";
 import { makeSockRoot, SOCK_ROOT_ENV } from "../harness/lib/sockroot.mjs";
+import { stockCliSuites } from "../harness/lib/stockcli.mjs";
 import { driftRefusal, drift, enforceBare, repoSnapshot } from "../.github/scripts/domainslib/repodrift.mjs";
 import { chooseScratch, leakLine, makeSuiteTmp, reapSuiteTmp } from "../.github/scripts/suite-tmpdir.mjs";
 import { isSupervised, register, superviseOrContinue, withoutSupervisor } from "../.github/scripts/suite-supervise.mjs";
@@ -63,9 +63,7 @@ const seen = new Set();
 globs.forEach((g) => {
   const base = globDirs.get(g);
   const dir = `${base}/`;
-  const files = readdirSync(base, { recursive: g.includes("/**/") })
-    .filter((f) => f.endsWith(".test.mjs") && !f.split("/").includes("node_modules"))
-    .sort();
+  const files = stockCliSuites(base, g.includes("/**/"));
   if (files.length === 0) {
     console.error(`test-parallel: glob ${g} matches no file under ${dir}`);
     process.exit(1);

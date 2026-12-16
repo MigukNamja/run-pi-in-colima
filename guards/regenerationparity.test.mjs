@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { buildFixture, deriveOwner, runAfkSlicePhase, stockInit } from "../harness/lib/regenfixture.mjs";
+import { STOCK_CLI_SKIP } from "../harness/lib/stockcli.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const AFKSLICE = resolve(ROOT, "bin", "lib", "slice", "afkslice.sh");
@@ -58,7 +59,7 @@ function regenerateMain() {
   }
 }
 
-test("#717: the regeneration emits a non-empty main.mts that opens with its import block — the file itself is gitignored and re-rendered per host", () => {
+test("#717: the regeneration emits a non-empty main.mts that opens with its import block — the file itself is gitignored and re-rendered per host", { skip: STOCK_CLI_SKIP }, () => {
   const regenerated = regenerateMain();
   assert.match(regenerated.toString("utf8").split("\n")[0], /^import /, "the regenerated main.mts lost its import block — the stock template or the passes drifted");
 });

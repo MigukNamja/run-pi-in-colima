@@ -2,6 +2,7 @@
  * the prompt surfaces: the pick failure's diagnosis, token hygiene, the ticket/absorb/repair bodies and landedIssueNumbers' whole-number class
  */
 import { renderedEntryPath } from "../../../harness/lib/renderedentry.mjs";
+import { STOCK_CLI_SKIP } from "../../../harness/lib/stockcli.mjs";
 import { queueSource } from "./queuesource.mjs";
 import { test, describe, before, it } from "node:test";
 import assert from "node:assert/strict";
@@ -31,7 +32,7 @@ test("#260 pick failure: queue state is unknowable → the invocation stops non-
 });
 
 
-test("#260 token hygiene: the gh token rides only the spawned gh's env — never the prompts, never process.env", async () => {
+test("#260 token hygiene: the gh token rides only the spawned gh's env — never the prompts, never process.env", { skip: STOCK_CLI_SKIP }, async () => {
   const h = fixture();
   try {
     const gh = fakeGh({ issues: [{ number: 260, title: "a" }] });
