@@ -8,7 +8,9 @@
  * LANDING_GATES id imageownership) invokes `check --base <merge-base> --head afk/staging`
  * over the branch's own diff — the authoritative floor. Both layers judge the
  * same declared set, so a session that may not commit an image edit cannot land one
- * either. Fail-closed throughout: a missing or unparseable data file, a
+ * either. A merge in progress (MERGE_HEAD) excludes a declared path whose staged blob
+ * matches a merge parent's: content carried verbatim is not a session change, while
+ * content the merge resolves to something new is still judged. Fail-closed throughout: a missing or unparseable data file, a
  * missing base revision, an unparseable diff or a missing tool is a refusal (exit 1),
  * never a skip; exit 2 is usage. A touched path is named, with the ruling and the
  * escapes: widening the set is a deliberate edit to the declared list, never a bypass,
@@ -157,6 +159,26 @@ function surfaceTouched(surface, changed, oldRef, newRef) {
   return found;
 }
 
+function carriedByMerge(changed, declared) {
+  assert(Array.isArray(changed), `carriedByMerge was handed ${typeof changed} for the changed paths; it reads them one by one`);
+  const r = spawnSync("git", ["rev-parse", "-q", "--git-path", "MERGE_HEAD"], { cwd: process.cwd(), encoding: "utf8" });
+  if (r.error) failUndecided(`git could not run (${r.error.message})`);
+  if (r.status !== 0) failUndecided(`git could not name MERGE_HEAD: ${(r.stderr || `exit ${r.status}`).trim()}`);
+  const file = (r.stdout || "").trim();
+  if (!existsSync(file)) return new Set();
+  const heads = readFileSync(file, "utf8").split("\n").map((s) => s.trim()).filter((s) => s.length > 0);
+  assert(heads.length > 0, `MERGE_HEAD exists at ${file} but names no revision; a merge in progress names the commits being merged`);
+  const parents = ["HEAD", ...heads];
+  const carried = new Set();
+  for (const p of changed.filter((q) => declared.has(q))) {
+    const blob = blobAt(`:${p}`);
+    if (blob === null) continue;
+    if (parents.some((h) => blob === blobAt(`${h}:${p}`))) carried.add(p);
+  }
+  assert([...carried].every((p) => declared.has(p)), `carriedByMerge carried ${JSON.stringify([...carried])}; only declared paths are the gate's to carry`);
+  return carried;
+}
+
 function refuseSurface(found, surface, staged) {
   assert(Array.isArray(found) && found.length > 0, `refuseSurface was called with ${Array.isArray(found) ? found.length : typeof found} hits; a refusal that names no touched path cannot be acted on`);
   assert(typeof surface?.ruling === "string" && surface.ruling.length > 0 && typeof surface?.remedy === "string" && surface.remedy.length > 0, `the surface supplies ruling=${JSON.stringify(surface?.ruling)} and remedy=${JSON.stringify(surface?.remedy)}, and this refusal prints both`);
@@ -221,10 +243,13 @@ if (!staged && (base === null || head === null)) usage();
 
 const lockOn = process.env.AFK_HUMAN_ONLY === "1";
 const { paths, ruling } = loadSet();
-const changed = changedPaths(staged ? null : base, head);
-const touched = paths.filter((p) => changed.includes(p));
 const surface = loadSurface();
-const surfaceFound = surfaceTouched(surface, changed, staged ? "HEAD" : base, staged ? null : head);
+const changed = changedPaths(staged ? null : base, head);
+const carried = staged ? carriedByMerge(changed, new Set([...paths, ...surface.paths.map((e) => e.path), ...surface.manifests.map((e) => e.path)])) : new Set();
+const judged = changed.filter((p) => !carried.has(p));
+const touched = paths.filter((p) => judged.includes(p));
+const surfaceFound = surfaceTouched(surface, judged, staged ? "HEAD" : base, staged ? null : head);
+if (carried.size > 0) process.stdout.write(`humanonly-gate: ${carried.size} declared path(s) carried verbatim from a merge parent, excluded from judgement: ${[...carried].join(", ")}\n`);
 if (surfaceFound.length > 0) refuseSurface(surfaceFound, surface, staged);
 
 if (touched.length === 0) {

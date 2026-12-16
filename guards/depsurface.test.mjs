@@ -114,6 +114,70 @@ test("the landing form refuses the same diff when it arrives without the hook, n
   });
 });
 
+test("a merge carrying the surface verbatim from its other parent passes at commit time", () => {
+  withFixture(({ dir, git, staged }) => {
+    git(["checkout", "-q", "-b", "probe"]);
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ ...PKG, dependencies: { left: "1.0.0", right: "2.0.0" } }, null, 2));
+    git(["add", "-A"]);
+    git(["commit", "-q", "-m", "bump"]);
+    git(["checkout", "-q", "-b", "feature", "main"]);
+    writeFileSync(join(dir, "README.md"), "feature work\n");
+    git(["add", "-A"]);
+    git(["commit", "-q", "-m", "feature"]);
+    git(["merge", "--no-commit", "probe"]);
+    const r = staged();
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /carried verbatim from a merge parent/);
+  });
+});
+
+test("a merge resolved to content no parent holds is still refused", () => {
+  withFixture(({ dir, git, staged }) => {
+    git(["checkout", "-q", "-b", "probe"]);
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ ...PKG, dependencies: { left: "1.0.0", right: "2.0.0" } }, null, 2));
+    git(["add", "-A"]);
+    git(["commit", "-q", "-m", "bump"]);
+    git(["checkout", "-q", "-b", "feature", "main"]);
+    writeFileSync(join(dir, "README.md"), "feature work\n");
+    git(["add", "-A"]);
+    git(["commit", "-q", "-m", "feature"]);
+    git(["merge", "--no-commit", "probe"]);
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ ...PKG, dependencies: { left: "1.0.0", right: "9.9.9" } }, null, 2));
+    git(["add", "-A"]);
+    const r = staged();
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /package\.json \(keys: dependencies\)/);
+  });
+});
+
+test("a merge carrying a declared image path passes under lock; a resolution to new content is refused", () => {
+  withFixture(({ dir, git }) => {
+    mkdirSync(join(dir, "bin", "lib"), { recursive: true });
+    writeFileSync(join(dir, "bin", "lib", "launcherlib.sh"), "#!/bin/sh\nversion=1\n");
+    git(["add", "-A"]);
+    git(["commit", "-q", "-m", "image base"]);
+    git(["checkout", "-q", "-b", "feature"]);
+    writeFileSync(join(dir, "README.md"), "feature work\n");
+    git(["add", "-A"]);
+    git(["commit", "-q", "-m", "feature"]);
+    git(["checkout", "-q", "-b", "probe", "main"]);
+    writeFileSync(join(dir, "bin", "lib", "launcherlib.sh"), "#!/bin/sh\nversion=2\n");
+    git(["add", "-A"]);
+    git(["commit", "-q", "-m", "bump image"]);
+    git(["checkout", "-q", "feature"]);
+    git(["merge", "--no-commit", "probe"]);
+    const gate = (env) => run(dir, ["node", ".github/scripts/humanonlygate.mjs", "check", "--staged"], env);
+    const carried = gate({ AFK_HUMAN_ONLY: "1" });
+    assert.equal(carried.status, 0, carried.stderr);
+    assert.match(carried.stdout, /carried verbatim from a merge parent/);
+    writeFileSync(join(dir, "bin", "lib", "launcherlib.sh"), "#!/bin/sh\nversion=3\n");
+    git(["add", "-A"]);
+    const fresh = gate({ AFK_HUMAN_ONLY: "1" });
+    assert.equal(fresh.status, 1, fresh.stderr);
+    assert.match(fresh.stderr, /human-only image path set/);
+  });
+});
+
 test("an unparseable manifest or a missing surface file is a refusal, never a skip", () => {
   withFixture(({ dir, git, staged }) => {
     writeFileSync(join(dir, "package.json"), "{ not json");
