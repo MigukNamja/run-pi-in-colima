@@ -28,6 +28,7 @@ const BASH4_ONLY = [
   [/\$\{[A-Za-z_][A-Za-z0-9_]*@/, "${var@Q}-style parameter transform (bash 4.4+)"],
   [/\$\{[^}]*,,|\$\{[^}]*\^\^/, "${var,,}/${var^^} case modification (bash 4.0+)"],
   [/\$\{[A-Za-z_][A-Za-z0-9_]*\[-/, "negative array index ${arr[-1]} (bash 4.3+)"],
+  [/(?<!\$)\{[A-Za-z_][A-Za-z0-9_]*\}[<>]/, "{var}> / {var}>&- automatic fd allocation (bash 4.1+)"],
 ];
 
 test("host-side bash stays macOS /bin/bash 3.2 compatible — no bash-4-only constructs anywhere", () => {
