@@ -56,6 +56,7 @@ source "$VL_DIR/verifylocallib/deps.sh"
 source "$VL_DIR/verifylocallib/steps.sh"
 source "$VL_DIR/verifylocallib/prefixgroup.sh"
 source "$VL_DIR/verifylocallib/zanity.sh"
+source "$VL_DIR/verifylocallib/gatecopy.sh"
 
 repo_location_scrub || exit 1
 
@@ -133,6 +134,7 @@ BASE="${VERIFY_BASE:-origin/main}"
 HEAD_REF="${VERIFY_HEAD:-HEAD}"
 find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'verify-local-*' -mmin +60 -exec rm -rf {} + 2>/dev/null
 find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'zanity-index-*' -mmin +60 -exec rm -rf {} + 2>/dev/null
+find /tmp -maxdepth 1 -name 'verify-local-gatecopy-*' -mmin +120 -exec rm -rf {} + 2>/dev/null
 LOG="${VERIFY_LOG:-$(mktemp -t verify-local-XXXXXX.log)}"
 mkdir -p "$(dirname "$LOG")"
 FAILED=()
@@ -148,7 +150,11 @@ print_soft_block() {
   rm -f "$SOFT_OUT"
   return 0
 }
-trap print_soft_block EXIT
+exit_report() {
+  print_soft_block
+  gatecopy_teardown
+}
+trap exit_report EXIT
 
 pass() { PASSED+=("$1"); printf '   PASS %s\n' "$1"; }
 fail_run() { FAILED+=("$1"); printf '   FAIL %s\n' "$1"; }
@@ -191,9 +197,18 @@ in_lane() {
   return 1
 }
 
+dispatch_here() {
+  local s="$1"
+  if [ -n "$GATECOPY_DIR" ] && gatecopy_judges "$s"; then
+    ( cd "$GATECOPY_DIR" && dispatch "$s" )
+  else
+    dispatch "$s"
+  fi
+}
+
 run_lane_step() {
   local started=$SECONDS rc
-  dispatch "$1" > "$LOG.lane.$1.out" 2>&1
+  dispatch_here "$1" > "$LOG.lane.$1.out" 2>&1
   rc=$?
   printf '%s %s\n' "$rc" "$((SECONDS - started))" > "$LOG.lane.$1.rc.tmp"
   mv "$LOG.lane.$1.rc.tmp" "$LOG.lane.$1.rc"
@@ -219,6 +234,8 @@ stream_lane_step() {
   done
 }
 
+gatecopy_setup
+
 if [ "$ALL" -eq 1 ] && want suite; then
   LANE_ON=1
   rm -f "$LOG".lane.*
@@ -236,7 +253,7 @@ for step in "${STEPS[@]}"; do
     printf '   took %s %ds\n' "$step" "$took_secs"
   else
     step_started=$SECONDS
-    dispatch "$step"
+    dispatch_here "$step"
     rc=$?
     printf '   took %s %ds\n' "$step" "$((SECONDS - step_started))"
   fi
