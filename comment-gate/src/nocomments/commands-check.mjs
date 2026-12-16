@@ -64,7 +64,7 @@ function buildCheckEntries(opts, root) {
   assert(typeof opts.staged === "boolean" && Array.isArray(opts.files), `the selection was asked for with staged ${JSON.stringify(opts.staged)} and ${typeof opts.files} files — parseCheckArgs answers that shape`);
   if (opts.staged) return { entries: stagedEntries(root) };
   if (opts.base) return baseEntries(opts.base);
-  return { entries: fileEntries(opts, root) };
+  return fileEntries(opts, root);
 }
 
 function reportFindings(entries, jsonOut) {
