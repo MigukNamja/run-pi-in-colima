@@ -5,7 +5,8 @@
  * Every module mapped to a service folder must be tracked in that folder and
  * its rendered `.sandcastle` copy must match its source byte-for-byte, or —
  * for placeholder-carrying sources — render-equivalently against the
- * assembled-payload census.
+ * assembled-payload census, or — for a module the ship manifest renders from a
+ * shared definition — forward that definition rather than carry a second copy.
  */
 
 import { test } from "node:test";
@@ -30,6 +31,7 @@ import { trackedCountsUnder } from "../harness/lib/repofiles.mjs";
 const TEMPLATES_FIXTURES = join(ROOT, "harness", "fixtures", "templates");
 
 const SEAMCONTRACT = join(ROOT, "bin", "lib", "seamcontract.sh");
+const SHIPMANIFEST = join(ROOT, "bin", "lib", "slice", "shipmanifest.sh");
 const PLACEHOLDER = /__[A-Z_][A-Z0-9_]*__/;
 
 const MODEL_REF = "greenpt/glm-5.3-flash";
@@ -59,7 +61,17 @@ const seamTuiValues = () => {
   return r.stdout.split("\n").filter(Boolean);
 };
 
-const ASSEMBLED_SOURCE = { "pipatch.mjs": "tui-run/src/pipatch-cli.mjs" };
+const sharedReexport = (module) => {
+  const r = spawnSync("bash", ["-c", `source ${JSON.stringify(SHIPMANIFEST)} && shipmanifest_shared_reexport ${JSON.stringify(module)}`], { encoding: "utf8" });
+  assert.equal(r.status, 0, `shipmanifest probe failed: ${r.stderr}`);
+  return r.stdout.trim();
+};
+
+const ASSEMBLED_SOURCE = {
+  "pipatch.mjs": "tui-run/src/pipatch-cli.mjs",
+  "herdr/herdr-signalpolicy.mjs": "afk-run/src/signalpolicy.mjs",
+  "proxylifecycle/proxylifecycle-signalpolicy.mjs": "afk-run/src/signalpolicy.mjs",
+};
 
 function assertModuleCopy(module, { folderByModule, counts, buffers, renders, pipatchRender }) {
   const folder = folderByModule.get(module);
@@ -78,6 +90,15 @@ function assertModuleCopy(module, { folderByModule, counts, buffers, renders, pi
     counts.get(rendered) === 1,
     `${rendered} is not tracked — the provisioned copy stays in the tree as a rendered artifact, pinned to ${source}; removing it breaks the provisioning tree while the mapping still names the module`,
   );
+  const reexport = sharedReexport(module);
+  if (reexport) {
+    assert.deepEqual(
+      buffers.get(rendered),
+      Buffer.from(`export * from "${reexport}";\n`),
+      `${rendered} has drifted from the re-export of ${source} the ship manifest prescribes — it must forward ${reexport} instead of carrying a second definition, so edit ${source} and re-provision (bin/init-repo.sh), never the rendered copy. Recipe: ${GUIDE}`,
+    );
+    return;
+  }
   if (isTpl) {
     const srcText = buffers.get(source).toString("utf8");
     assert.ok(
@@ -106,7 +127,7 @@ function assertModuleCopy(module, { folderByModule, counts, buffers, renders, pi
   }
 }
 
-test("every module mapped to a service folder is tracked there, and its rendered .sandcastle copy matches its source (byte-identity, or render-equivalence for placeholder-carrying sources)", () => {
+test("every module mapped to a service folder is tracked there, and its rendered .sandcastle copy matches its source (byte-identity, render-equivalence for placeholder-carrying sources, or a re-export for manifest-shared sources)", () => {
   const mods = modules();
   const folderByModule = moduleFolders(mods);
   const counts = trackedCountsUnder(
