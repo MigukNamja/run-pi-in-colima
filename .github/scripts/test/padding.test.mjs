@@ -247,3 +247,44 @@ test("the gate is wired as a push step and carries its own gates.md row", () => 
   assert.ok(classSteps("push").includes("padding"), "pre-push does not run the padding step");
   assert.match(readFileSync(DOC, "utf8"), /^\| `padding` \|/m);
 });
+
+const PADDED_BLOB = 'export function f(x) {\n  console.assert(x !== undefined, "a");\n  console.assert(x !== null, "b");\n  console.assert(typeof x !== "undefined", "c");\n  return x;\n}\n';
+
+test("#2146: a path git C-quotes is judged like its ASCII twin, not skipped", () => {
+  for (const name of ["pad.mjs", "caf\u00e9.mjs", 'pad"x.mjs']) {
+    withGitRepo((dir, sh) => {
+      const base = commit(dir, sh, "seed.mjs", "export const seed = 1;\n");
+      commit(dir, sh, name, PADDED_BLOB);
+      const r = gate(["--base", base], dir);
+      assert.equal(r.status, 1, `${name}: ${r.out}`);
+      assert.match(r.out, /3 of 3 added assertions are vacuous/, name);
+    });
+  }
+});
+
+test("#2146: a name git pads with a trailing TAB is judged like its unpadded twin", () => {
+  for (const name of ["sp ace.mjs", "trail .mjs"]) {
+    withGitRepo((dir, sh) => {
+      const base = commit(dir, sh, "seed.mjs", "export const seed = 1;\n");
+      commit(dir, sh, name, PADDED_BLOB);
+      const r = gate(["--base", base], dir);
+      assert.equal(r.status, 1, `${name}: ${r.out}`);
+      assert.match(r.out, /3 of 3 added assertions are vacuous/, name);
+    });
+  }
+});
+
+test("#2146: a file block whose header names no b/ path refuses instead of reporting a clean verdict", () => {
+  const diff = ["diff --git x.mjs x.mjs", "--- x.mjs", "+++ x.mjs", "@@ -0,0 +1 @@", "+console.assert(true, 'm');"].join("\n");
+  assert.throws(() => addedLines(diff), /no readable "\+\+\+ b\/<path>" header/);
+});
+
+test("#2146: a changed file the masker cannot read refuses, naming the file", () => {
+  withGitRepo((dir, sh) => {
+    const base = commit(dir, sh, "seed.mjs", "export const seed = 1;\n");
+    commit(dir, sh, "broken.mjs", 'export function f(x) {\n  console.assert(x !== undefined, "a");\n}\nconst oops = `unterminated\n');
+    const r = gate(["--base", base], dir);
+    assert.equal(r.status, 2, r.out);
+    assert.match(r.out, /broken\.mjs could not be masked/);
+  });
+});

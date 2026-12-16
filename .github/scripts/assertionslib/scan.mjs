@@ -4,17 +4,21 @@ import { UnparsableError } from "./lexcore.mjs";
 import { assertBalanced, extractBlocks } from "./blocks.mjs";
 import { maskJs } from "./mask.mjs";
 import { loadTable, requireFields, readHeadFile, classifyBlock, VETTED_PATH, ALLOWLIST_PATH } from "./tables.mjs";
+import { decodeSidePath, pinnedDiffArgs } from "../../../comment-gate/src/nocomments/git.mjs";
 
-const DIFF_GIT_RE = /^diff --git (?:"a\/(.+)"|a\/(.+)) (?:"b\/(.+)"|b\/(.+))$/;
+const FILE_HEADER_RE = /^diff --git /;
 const HUNK_HEADER_RE = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/;
+const DELETED = "\u0000/dev/null";
+const NAME_LINES = [[/^rename to (.*)$/, ""], [/^\+\+\+ (.*)$/, "b/"], [/^--- (.*)$/, "a/"]];
 
-function sectionAt(line) {
-  assert(typeof line === "string", `sectionAt reads one line of git's diff and was handed ${typeof line}; parseHunks splits the diff on newlines, so every line it sees is a string`);
-  const m = line.match(DIFF_GIT_RE);
-  if (!m) return null;
-  const section = { path: m[3] ?? m[4], hunks: [], deleted: false };
-  assert(typeof section.path === "string" && section.path !== "", `the section header ${JSON.stringify(line)} names ${JSON.stringify(section.path)} as its file; parseHunks keys every changed file by that name and changedTestFiles reads the blob at it`);
-  return section;
+function namedAt(line) {
+  assert(typeof line === "string", `namedAt reads one line of git's diff and was handed ${typeof line}; parseHunks splits the diff on newlines, so every line it sees is a string`);
+  if (line === "+++ /dev/null") return DELETED;
+  const hit = NAME_LINES.find(([re]) => re.test(line));
+  if (hit === undefined) return null;
+  const path = decodeSidePath(line.match(hit[0])[1], hit[1]);
+  assert(path !== "", `the name line ${JSON.stringify(line)} decoded to the empty path; changedTestFiles reads the blob of every keyed path at the head under review, and an empty one names the index rather than a file`);
+  return path;
 }
 
 function hunkAt(line) {
@@ -29,26 +33,33 @@ function hunkAt(line) {
 export function parseHunks(diffText) {
   assert(typeof diffText === "string", `parseHunks reads the diff git wrote and was handed ${typeof diffText}; its caller passes gitOrDie's stdout`);
   const files = new Map();
+  const sections = [];
   let current = null;
   for (const line of diffText.split("\n")) {
-    const section = sectionAt(line);
-    if (section) {
-      current = section;
-      files.set(section.path, current);
+    if (FILE_HEADER_RE.test(line)) {
+      current = { path: null, hunks: [], deleted: false };
+      sections.push(current);
       continue;
     }
-    if (current && line.startsWith("+++ ")) {
-      if (line === "+++ /dev/null") current.deleted = true;
-      continue;
+    if (current === null) continue;
+    const named = current.hunks.length === 0 ? namedAt(line) : null;
+    if (named === DELETED) {
+      current.deleted = true;
+    } else if (named !== null) {
+      files.delete(current.path);
+      current.path = named;
+      files.set(named, current);
+    } else {
+      const hunk = hunkAt(line);
+      if (hunk !== null) {
+        current.hunks.push(hunk);
+      } else if (/^@@ /.test(line)) {
+        throw new Error(`unparsable hunk header: ${line}`);
+      }
     }
-    const hunk = hunkAt(line);
-    if (hunk) {
-      if (!current) throw new Error(`hunk header outside a diff --git section: ${line}`);
-      current.hunks.push(hunk);
-      continue;
-    }
-    if (/^@@ /.test(line)) throw new Error(`unparsable hunk header: ${line}`);
   }
+  const hunkBearing = sections.filter((s) => s.hunks.length > 0);
+  assert(hunkBearing.every((s) => s.path !== null), `${hunkBearing.length} file block(s) of this diff were read, and one of them carries hunks under no readable name line (--- , +++ or "rename to"), so the changed file it holds is keyed nowhere and the scan would report zero changed test files over a diff it could not follow (#2146: a header this parser cannot decode, or a config that rewrites its shape)`);
   assert([...files.values()].every((f) => typeof f.path === "string" && Array.isArray(f.hunks)), `parseHunks collected ${files.size} file(s), one of which carries no path or no hunks array; changedTestFiles filters on both and a missing one drops the file from the scan`);
   return files;
 }
@@ -73,7 +84,7 @@ function gitOrDie(args) {
 function changedTestFiles(base, head) {
   gitOrDie(["rev-parse", "--verify", `${base}^{commit}`]);
   const headSha = gitOrDie(["rev-parse", "--verify", `${head}^{commit}`]).trim();
-  const diffText = gitOrDie(["diff", "-U0", "--no-color", "-M", `${base}...${head}`]);
+  const diffText = gitOrDie(pinnedDiffArgs(["diff", "-U0", "-M", `${base}...${head}`]));
   assert(diffText === "" || diffText.includes("diff --git "), `git diff ${base}...${head} wrote ${diffText.length} characters with no "diff --git" line in them; parseHunks keys every file by that line, so a diff it cannot read yields no files and the run reports a clean scan of zero files`);
   const files = [...parseHunks(diffText).values()];
   assert(/^[0-9a-f]{40}$/.test(headSha) || /^[0-9a-f]{64}$/.test(headSha), `rev-parse verified ${head} as ${JSON.stringify(headSha)}; scanFile reads every changed file's blob at ${headSha}:<path>, and a value that is not a sha reads a different object for each file`);
