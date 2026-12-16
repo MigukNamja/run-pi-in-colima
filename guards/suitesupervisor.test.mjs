@@ -162,10 +162,10 @@ test("an orphan with no environment and no live parent is attributed to the one 
   try {
     const env = { ...process.env, SUITE_ORPHAN_BASELINE: "" };
     delete env.SUITE_TEST_FILE;
-    const alive = `kill -0 "$(cat "${stamp}")" 2>/dev/null`;
     const pidWritten = pollWhile(`[ ! -s "${stamp}" ]`, 250);
-    const sweepHold = pollWhile(alive, 10, 0.05);
-    const cmd = [`env SUITE_TEST_FILE=/clone/guards/sole.test.mjs sleep 0.3 & window=$!`, `( env -i sleep 5 & echo $! > "${stamp}" )`, pidWritten, sweepHold, "wait $window", "exit 0"].join("; ");
+    const orphanPending = `{ [ ! -s "$1" ] || kill -0 "$(cat "$1")" 2>/dev/null; }`;
+    const ownerWindow = `env SUITE_TEST_FILE=/clone/guards/sole.test.mjs sh -c '${pollWhile(orphanPending, 250)}' sh ${JSON.stringify(stamp)} & window=$!`;
+    const cmd = [ownerWindow, `( env -i sleep 5 & echo $! > "${stamp}" )`, pidWritten, "wait $window", "exit 0"].join("; ");
     const r = spawnSync("python3", [SUPERVISOR, ...nodeRunner(cmd)], { encoding: "utf8", timeout: spawnBackstopMs(), env });
     assert.match(r.stderr, /ORPHAN pid=\d+ .*test=\/clone\/guards\/sole\.test\.mjs by=window/, r.stderr);
   } finally {
