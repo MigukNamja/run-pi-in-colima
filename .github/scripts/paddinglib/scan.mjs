@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { maskJs } from "../assertionslib/mask.mjs";
+import { UnparsableError } from "../assertionslib/lexcore.mjs";
 import { readHeadFile } from "../assertionslib/tables.mjs";
 import { findAssertions } from "./calls.mjs";
 import { collectBindings } from "./bindings.mjs";
 import { classifyCondition } from "./rules.mjs";
+import { decodeSidePath, pinnedDiffArgs } from "../../../comment-gate/src/nocomments/git.mjs";
 
 const CODE = /\.(mjs|cjs|js)$/;
 const VACUOUS_MIN = 3;
@@ -12,31 +14,38 @@ const VACUOUS_SHARE = 0.5;
 const HUNK = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/;
 const DIFF_MAX_BUFFER = 256 * 1024 * 1024;
 const HEAD_SHA = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/;
+const FILE_HEADER_START_RE = /^diff --git /;
+const ADDED_HEADER_RE = /^\+\+\+ (.*)$/;
 
 function trackHunk(out, raw, state) {
   assert(typeof raw === "string", `trackHunk reads ${typeof raw} as one line of the diff, and runPadding hands it the split of git's own output`);
-  if (raw === "+++ /dev/null") {
+  if (FILE_HEADER_START_RE.test(raw)) {
     state.file = null;
     return;
   }
-  if (raw.startsWith("+++ b/")) {
-    state.file = raw.slice(6);
+  if (raw === "+++ /dev/null") {
+    state.file = null;
     state.line = null;
-    out.set(state.file, new Set());
     return;
   }
-  if (!state.file) return;
+  const header = raw.match(ADDED_HEADER_RE);
+  const file = header === null ? null : decodeSidePath(header[1], "b/");
+  if (file !== null) {
+    state.file = file;
+    state.line = null;
+    out.set(file, new Set());
+    return;
+  }
   const h = HUNK.exec(raw);
   if (h) {
     state.line = Number(h[1]);
     return;
   }
-  assert(out.has(state.file), `trackHunk reached a line of ${state.file}, which its +++ header never registered, so the assertions on it would be dropped from the diff`);
-  if (raw.startsWith("+")) {
-    assert(Number.isInteger(state.line), `trackHunk counted an added line at ${state.line}, which is not a line number, so the assertion it records lands on a line the diff never touched`);
-    out.get(state.file).add(state.line);
-    state.line += 1;
-  }
+  if (!raw.startsWith("+")) return;
+  assert(typeof state.file === "string", `trackHunk read the added line ${JSON.stringify(raw)} under no readable "+++ b/<path>" header, so the assertions on it would be judged nowhere and the run would report a clean verdict over a file it never registered (#2146: a path git C-quotes because core.quotePath is at its default, a name padded with a trailing TAB, or a config that rewrites the prefix)`);
+  assert(Number.isInteger(state.line), `trackHunk counted an added line at ${state.line}, which is not a line number, so the assertion it records lands on a line the diff never touched`);
+  out.get(state.file).add(state.line);
+  state.line += 1;
 }
 
 export function addedLines(diffText) {
@@ -59,8 +68,9 @@ function inScope(path, src, lines) {
   let masked;
   try {
     masked = maskJs(src);
-  } catch {
-    return [];
+  } catch (e) {
+    if (!(e instanceof UnparsableError)) throw e;
+    throw new Error(`${path} could not be masked, so its added assertions were judged nowhere: ${e.message}`);
   }
   const found = findAssertions(masked);
   return found.filter((a) => lines.has(a.line));
@@ -134,7 +144,7 @@ export function runPadding({ base, head = "HEAD" }) {
   assert(typeof head === "string" && head !== "", `runPadding diffs ${base}...${JSON.stringify(head)}, and an empty head compares against nothing at all`);
   const headSha = execFileSync("git", ["rev-parse", "--verify", `${head}^{commit}`], { encoding: "utf8" }).trim();
   assert(HEAD_SHA.test(headSha), `rev-parse verified ${head} as ${JSON.stringify(headSha)}; collect reads every added path's blob at ${headSha}:<path>, and a value that is not a sha reads a different object for each file`);
-  const diff = execFileSync("git", ["diff", "-U0", "--no-color", "-M", `${base}...${headSha}`], {
+  const diff = execFileSync("git", pinnedDiffArgs(["diff", "-U0", "-M", `${base}...${headSha}`]), {
     encoding: "utf8",
     maxBuffer: DIFF_MAX_BUFFER,
   });

@@ -14,11 +14,13 @@ import { cpTree } from "../../../harness/lib/cptree.mjs";
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 export const GATE_SCRIPTS = ["domains.mjs", "suite-guard.mjs", "suite-owner.mjs", "suite-stalldump.cjs", "suite-stalldump-darwin.cjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "suite-telemetry.mjs", "deps-satisfied.mjs", "assertions-gate.mjs", "paddinggate.mjs", "docscopegate.mjs", "zanityledger.mjs", "gateverdict.mjs", "agentsbudgetgate.mjs", "gateexec.mjs", "zanitymodel.mjs", "suite-stalldump-argv.cjs", "agents-budget.json", "assertions-vetted.json", "assertions-allowlist.json", "suite-tmpdir.mjs", "suiteclone.mjs"];
 export const GATE_LIBS = ["assertionslib", "domainslib", "paddinglib", "verifylocallib"];
+export const GATE_TREES = ["comment-gate/src/nocomments"];
 
 export function copyGateFixtures(root, dir) {
   const into = join(dir, ".github", "scripts");
   for (const name of GATE_SCRIPTS) cpTree(join(root, ".github", "scripts", name), join(into, name));
   for (const name of GATE_LIBS) cpTree(join(root, ".github", "scripts", name), join(into, name), { recursive: true });
+  for (const tree of GATE_TREES) cpTree(join(root, tree), join(dir, tree), { recursive: true });
 }
 
 export function pinnedZanity() {
