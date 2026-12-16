@@ -8,6 +8,8 @@ export function nocommentsGit(args, { input } = {}) {
   return { status: r.status, stdout: r.stdout, stderr: (r.stderr || "").toString() };
 }
 
+const QUOTED_PATH_RE = /^"((?:[^"\\]|\\.)*)"/;
+
 export const DIFF_CONFIG_PINS = ["-c", "core.quotePath=false", "-c", "diff.relative=false"];
 export const DIFF_SHAPE_PINS = ["--no-color", "--no-ext-diff", "--no-textconv", "--inter-hunk-context=0", "--src-prefix=a/", "--dst-prefix=b/"];
 
@@ -68,6 +70,16 @@ export function unquoteCStyle(quoted) {
   }
   assert(bytes.every((b) => b >= 0 && b <= 255), `the escape decoder produced the bytes ${JSON.stringify(bytes)}, one outside 0-255 — a quoted path decodes to raw bytes, and Buffer.from wraps a byte outside that range instead of failing`);
   return Buffer.from(bytes).toString("utf8");
+}
+
+export function decodeSidePath(text, prefix) {
+  assert(typeof text === "string", `the header path arrived as ${typeof text}, not the text after its marker — the caller matches the marker and hands over what follows it`);
+  assert(typeof prefix === "string", `the header path ${JSON.stringify(text)} was asked for the ${JSON.stringify(prefix)} side, and a side that is not a string strips nothing off every name`);
+  const body = text.endsWith("\t") ? text.slice(0, -1) : text;
+  const quoted = body.match(QUOTED_PATH_RE);
+  assert(quoted !== null || !body.startsWith('"'), `the header path ${JSON.stringify(text)} opens a quote and never closes it, so there is no telling where the path ends and the next header begins`);
+  const path = quoted === null ? body : unquoteCStyle(quoted[1]);
+  return path.startsWith(prefix) ? path.slice(prefix.length) : null;
 }
 
 function pushCharBytes(bytes, quoted, k) {

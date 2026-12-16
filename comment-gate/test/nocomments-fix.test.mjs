@@ -1,10 +1,3 @@
-/**
- * Seam: the comment gate's fix mode — the strip, its output contracts per
- * language, and the fail-safes pinning the #275 lessons: no phantom lines,
- * no string-content rewrites, @ts- directives refused (part of the
- * comment-gate/src/nocomments.mjs spec family; ts/tsx parser verdicts live
- * in nocomments-fix-ts.test.mjs).
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -14,7 +7,6 @@ import { join } from "node:path";
 import { fix, scratch, TOOL, ROOT } from "./lib/gate-harness.mjs";
 import { buildFixed, verifyStripped } from "../src/nocomments/fix.mjs";
 
-/** ----- fix ----- */
 test("fix: strips banned comments, keeps JSDoc/shebang, passes node --check", () => {
   const code = [
     "#!/usr/bin/env node",

@@ -9,15 +9,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { GATE_LIBS, GATE_SCRIPTS } from "./gatefixturecarry.mjs";
+import { GATE_LIBS, GATE_SCRIPTS, GATE_TREES } from "./gatefixturecarry.mjs";
 
 const SCRIPTS = resolve(import.meta.dirname, "..");
+const ROOT = resolve(SCRIPTS, "..", "..");
+const CARRIED_DIRS = [...GATE_LIBS.map((lib) => join(SCRIPTS, lib)), ...GATE_TREES.map((tree) => join(ROOT, tree))];
 const RELATIVE_REQUIRE_RE = /(?:require\(|from\s+|import\()"(\.[^"]+)"/g;
 
 function carriedFiles() {
   const files = GATE_SCRIPTS.filter((name) => /\.(mjs|cjs)$/.test(name)).map((name) => join(SCRIPTS, name));
-  for (const lib of GATE_LIBS) {
-    const dir = join(SCRIPTS, lib);
+  for (const dir of CARRIED_DIRS) {
     if (!existsSync(dir)) continue;
     for (const name of readdirSync(dir)) if (/\.(mjs|cjs)$/.test(name)) files.push(join(dir, name));
   }
@@ -26,8 +27,8 @@ function carriedFiles() {
 
 function isCarried(target) {
   if (GATE_SCRIPTS.some((name) => resolve(SCRIPTS, name) === target)) return true;
-  return GATE_LIBS.some((lib) => {
-    const rest = relative(resolve(SCRIPTS, lib), target);
+  return CARRIED_DIRS.some((dir) => {
+    const rest = relative(dir, target);
     return rest !== "" && !rest.startsWith("..") && !isAbsolute(rest);
   });
 }
@@ -44,7 +45,7 @@ function everyRelativeRequire() {
 }
 
 test("the carry list names gate scripts that exist on disk", () => {
-  const missing = GATE_SCRIPTS.filter((name) => !existsSync(join(SCRIPTS, name)));
+  const missing = GATE_SCRIPTS.filter((name) => !existsSync(join(SCRIPTS, name))).concat(GATE_TREES.filter((tree) => !existsSync(join(ROOT, tree))));
   assert.deepEqual(
     missing,
     [],

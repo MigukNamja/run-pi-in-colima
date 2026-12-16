@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { nocommentsGit, pinnedDiffArgs, unquoteCStyle } from "./git.mjs";
+import { decodeSidePath, nocommentsGit, pinnedDiffArgs } from "./git.mjs";
 
 const BATCH_HEADER_PREFIX_RE = /^[\s\S]* /;
 const FILE_HEADER_START_RE = /^diff --git /;
-const GNU_PATCH_NAME_TAB_RE = /\t$/;
+const ADDED_HEADER_RE = /^\+\+\+ (.*)$/;
 
 export function addedRangesFromDiff(diffArgs) {
   assert(Array.isArray(diffArgs) && diffArgs.length > 0, `the added ranges were read from the git argv ${JSON.stringify(diffArgs)}; a diff call carries at least a subcommand`);
@@ -57,10 +57,10 @@ function addedRangeLine(ranges, current, raw) {
 
 function diffFileHeader(raw) {
   assert(typeof raw === "string", `the file header was read from ${typeof raw}; a diff line is text`);
-  const m = raw.replace(GNU_PATCH_NAME_TAB_RE, "").match(/^\+\+\+ (?:"b\/(.*)"|b\/(.+))$/);
-  if (!m) return null;
-  const path = m[1] !== undefined ? unquoteCStyle(m[1]) : m[2];
-  assert(typeof path === "string", `the +++ line ${JSON.stringify(raw)} resolved to the path ${JSON.stringify(path)}`);
+  const m = raw.match(ADDED_HEADER_RE);
+  if (m === null) return null;
+  const path = decodeSidePath(m[1], "b/");
+  assert(path !== "", `the +++ line ${JSON.stringify(raw)} named the empty b-side, so the ranges would key every added line under a path no blob carries`);
   return path;
 }
 

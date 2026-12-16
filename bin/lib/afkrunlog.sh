@@ -159,7 +159,7 @@ AFKRUNLOG_FOLLOWER_EOF
 afkrunlog_follower_pipeline() {
   afkrunlog_mark_stage \
     | awk $AFKRUNLOG_AWK_W -v mode=select -v titlemap="$titlemap" -f "$awkawk" \
-    | tee "/dev/fd/$AFKRUNLOG_LOGFD" \
+    | tee /dev/fd/6 \
     | { awk $AFKRUNLOG_AWK_W -v mode=console -f "$awkawk"; touch "$drained"; }
 }
 
@@ -196,17 +196,17 @@ afkrunlog_follower_launch() {
 }
 
 afkrunlog_chain() {
-  tee -a "$AFKRUNLOG_ERRCAP" | awk $AFKRUNLOG_AWK_W -v titlemap="$titlemap" -f "$awkawk" | tee "/dev/fd/$AFKRUNLOG_LOGFD" | awk $AFKRUNLOG_AWK_W -v mode=console -f "$awkawk"
+  tee -a "$AFKRUNLOG_ERRCAP" | awk $AFKRUNLOG_AWK_W -v titlemap="$titlemap" -f "$awkawk" | tee /dev/fd/6 | awk $AFKRUNLOG_AWK_W -v mode=console -f "$awkawk"
 }
 
 afkrunlog_exec() {
-  local ofd efd opid epid rc=0
-  exec {ofd}> >(afkrunlog_chain; touch "$outdone")
+  local opid epid rc=0
+  exec 7> >(afkrunlog_chain; touch "$outdone")
   opid=$!
-  exec {efd}> >(afkrunlog_chain >&2; touch "$donef")
+  exec 8> >(afkrunlog_chain >&2; touch "$donef")
   epid=$!
-  "$@" >&$ofd 2>&$efd {AFKRUNLOG_LOGFD}>&- {ofd}>&- {efd}>&- || rc=$?
-  exec {ofd}>&- {efd}>&-
+  "$@" >&7 2>&8 6>&- 7>&- 8>&- || rc=$?
+  exec 7>&- 8>&-
   local chainrc=0
   wait "$opid" "$epid" 2>/dev/null || chainrc=$?
   [[ $chainrc -eq 0 ]] || printf 'afkrunlog: a log chain stage exited %s — a console copy may be incomplete\n' "$chainrc" >&2
@@ -230,14 +230,14 @@ afk_run_logged() {
   afkrunlog_presz_snapshot "$presz"
   _naps="$(afkrunlog_nap_slice "$AFKRUNLOG_POLL" "$AFKRUNLOG_DRAIN_TICK")" || _naps="1 0.100000"
   local logdone="$AFKRUNLOG_WORK/log-written"
-  exec {AFKRUNLOG_LOGFD}> >(tee -a "$logfile" >/dev/null; touch "$logdone")
+  exec 6> >(tee -a "$logfile" >/dev/null; touch "$logdone")
   local sink_pid=$!
   afkrunlog_follower_launch 2>>"$logfile" &
   watch_pid=$!
   rc=0
   afkrunlog_exec "$@" || rc=$?
   afkrunlog_stop_follower
-  exec {AFKRUNLOG_LOGFD}>&-
+  exec 6>&-
   afkrunlog_drain_wait "$logdone"
   local sinkrc=0
   wait "$sink_pid" 2>/dev/null || sinkrc=$?

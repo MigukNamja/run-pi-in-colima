@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import net from "node:net";
-import { PANE, sleep, talk, startHerdrbrokerFixture, hello, report, awaitUpstream } from "./herdrbroker-fixture.mjs";
+import { PANE, talk, startHerdrbrokerFixture, hello, report, awaitUpstream, waitFor } from "./herdrbroker-fixture.mjs";
 import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
@@ -22,8 +22,8 @@ test("engage signal #1 wiring: the onUpstreamFailure hook fires with the dial er
     assert.ok(broker);
     try {
       await talk(broker.port, [hello(broker.token), report({ id: "f1" })], { timeoutMs: 800, expect: 2 });
-      await sleep(150);
-      assert.equal(failures.length, 1, "the hook fires for the failed forward");
+      assert.ok(await waitFor(() => failures.length === 1), "the hook fires for the failed forward");
+      assert.equal(failures.length, 1, "and fires exactly once");
       assert.match(String(failures[0]), /ENOENT|ECONNREFUSED|EACCES/, "the hook carries the dial error code (the ladder hangs off this, §5.2)");
     } finally {
       broker.stop();
