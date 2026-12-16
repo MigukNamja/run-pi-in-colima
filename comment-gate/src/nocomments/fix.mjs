@@ -1,12 +1,3 @@
-/**
- * fix.mjs — fix mode's construction half: buildFixed turns banned spans
- * into merged byte-range removals (whole-line, trailing, or exact mid-line
- * cut) and refuses @ts- directives outright. The verification half — the
- * re-scan and the per-language parser verdicts that gate every write —
- * lives in fix-verify.mjs and re-exports through here, so this module's
- * export surface (and the owner suite's import) stays stable.
- */
-
 import { strict as assert } from "node:assert";
 import { lineBounds } from "./spans.mjs";
 

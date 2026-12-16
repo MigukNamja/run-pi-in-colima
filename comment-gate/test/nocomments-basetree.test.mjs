@@ -1,10 +1,3 @@
-/**
- * Seam: --base judges the COMMITTED tree, never the worktree — the content it
- * reads and the line numbers it reports both come from the tip the range names,
- * so uncommitted dirt cannot delete, shift, or invent a finding (#2065). Sibling
- * to ./nocomments-scope.test.mjs; the repo factory and in-repo check runner live
- * in ./lib/gate-harness.mjs.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";

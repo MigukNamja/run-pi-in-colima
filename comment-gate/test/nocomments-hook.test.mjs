@@ -1,10 +1,3 @@
-/**
- * Seam: the comment gate's hook wiring end to end — the REAL
- * .githooks/pre-commit against a throwaway repo: marker exemption,
- * block-on-findings, C-quoted paths, and pass-through to the gitleaks exec
- * on a clean index (part of the comment-gate/src/nocomments.mjs spec
- * family).
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -14,13 +7,6 @@ import { dirname, join } from "node:path";
 import { TOOL, PKG, ROOT } from "./lib/gate-harness.mjs";
 import { carryCommitZanityGate } from "../../.github/scripts/test/gatefixturecarry.mjs";
 
-/** ----- hook e2e ----- */
-/**
- * Execute the REAL .githooks/pre-commit against a throwaway repo, with a
- * stub gitleaks (so the hook reaches its exec) and the real node on PATH.
- * Pins the wiring, not just the tool: marker exemption, block-on-findings,
- * and pass-through to the gitleaks exec on a clean index.
- */
 function withHookSandbox(fn) {
   const dir = join(tmpdir(), `nocomments-hook-${process.pid}-${Math.random().toString(36).slice(2)}`);
   const g = (args) => {
@@ -100,7 +86,7 @@ test("hook e2e: no PI_CODING_AGENT marker runs the zanity pass, then exits befor
   withHookSandbox((dir, g, stub) => {
     writeFileSync(join(dir, "app.sh"), "#!/bin/sh\necho base\necho x # trailing\n");
     g(["add", "app.sh"]);
-    const r = runHook(dir, stub, {}); /** marker absent — manual commit */
+    const r = runHook(dir, stub, {});
     assert.equal(r.status, 0, `a manual commit clears the zanity pass and skips the rest, got:\n${r.stdout}${r.stderr}`);
     assert.ok(!existsSync(join(dir, ".gitleaks-stub-ran")), "no gate below the zanity pass may run for a manual commit");
   });

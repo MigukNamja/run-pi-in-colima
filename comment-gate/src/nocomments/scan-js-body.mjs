@@ -1,11 +1,3 @@
-/**
- * scan-js-body.mjs — the JS lexer's literal-body scanners: quoted strings,
- * template literals with their ${} interpolation (one flat loop over a stack
- * of frames — the braces walker tracks strings, templates, regexes and words
- * inside an interpolation), and the punctuation handler that decides
- * regex-vs-division inside it.
- */
-
 import assert from "node:assert/strict";
 import { isLexSpace, isLexWordChar, pushBlockComment, pushLineComment, regexAllowedAfter } from "./spans.mjs";
 import { JS_BLOCKED_TAIL, JS_REGEX_KEYWORDS, jsWordEnd, scanJsRegexBody } from "./scan-js-token.mjs";

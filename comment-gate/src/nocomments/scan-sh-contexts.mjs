@@ -1,10 +1,3 @@
-/**
- * scan-sh-contexts.mjs — the shell lexer's pushed-frame contexts (double
- * quote, ANSI-C, backtick, parameter expansion, arithmetic) and the special
- * characters that open them; the code context and the main loop stay in
- * scan-sh.mjs.
- */
-
 import assert from "node:assert/strict";
 import { pushLineComment } from "./spans.mjs";
 import { isShMetachar, isShSpace } from "./scan-sh-chars.mjs";

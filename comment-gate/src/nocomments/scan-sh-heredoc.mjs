@@ -1,10 +1,3 @@
-/**
- * scan-sh-heredoc.mjs — the shell lexer's heredoc queue: `<<` arms a
- * delimiter token (quoted or bare, tab-stripped for `<<-`), body lines are
- * consumed verbatim until the delimiter matches, and the queue advances so
- * chained heredocs each get their body.
- */
-
 import assert from "node:assert/strict";
 import { isShSpace } from "./scan-sh-chars.mjs";
 

@@ -1,13 +1,3 @@
-/**
- * scan-js.mjs — the JavaScript/TypeScript lexer: strings, template literals
- * (with ${} recursion), and regex literals (previous-significant-token
- * heuristic) are tracked; `/**` opens a kept doc block, any other `/*` a
- * finding, `//` a finding, a line-1 `#!` a shebang. The literal-body
- * scanners live in scan-js-body.mjs, the token-level leaf (regex data, word
- * end) in scan-js-token.mjs. Detection rules are pinned differentially
- * against `node --check` in comment-gate/test/nocomments.test.mjs.
- */
-
 import assert from "node:assert/strict";
 import { isLexWordChar, pushBlockComment, pushLineComment, regexAllowedAfter, tokenScan } from "./spans.mjs";
 import { JS_BLOCKED_TAIL, JS_REGEX_KEYWORDS, jsWordEnd, scanJsRegexBody } from "./scan-js-token.mjs";

@@ -1,9 +1,3 @@
-/**
- * Seam: the commit gate's pre-scan failure classification (#299) —
- * classifyHookFailure in .pi/extensions/gitleaks-gate.ts, exercised through
- * a tsx-import harness: missing-gitleaks vs banned-comments vs secret vs
- * other, with the remediation text pinned.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -16,7 +10,6 @@ const tsxSkip = tsxSkipOption();
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const EXTENSION = resolve(ROOT, ".pi", "extensions", "gitleaks-gate.ts");
 
-/** ----- pre-scan failure classification (#299) ----- */
 
 function classifyFailure(code, stdout, stderr) {
   const script = `

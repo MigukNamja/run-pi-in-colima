@@ -1,8 +1,3 @@
-/**
- * Seam: the no-comments policy gate's python fixtures — python3 decides
- * what parses and what is a comment (part of the
- * comment-gate/src/nocomments.mjs spec family).
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -11,7 +6,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { check, flaggedLines, scratch, TOOL, ROOT } from "./lib/gate-harness.mjs";
 
-/** ----- python ----- */
 test("py differential: strings and f-strings never flagged, comments flagged", () => {
   const code = [
     '#!/usr/bin/env python3',

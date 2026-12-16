@@ -1,9 +1,3 @@
-/**
- * scan-sh-chars.mjs — the shell character classes every scan-sh sibling
- * shares: whitespace, metacharacters, and the specials that open quotes,
- * expansions and comments.
- */
-
 import assert from "node:assert/strict";
 
 export function isShSpace(c) {
