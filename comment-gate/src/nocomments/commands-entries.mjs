@@ -1,12 +1,3 @@
-/**
- * commands-entries.mjs — check mode's input entry builders: the selection
- * modes read different sources (--staged reads the index, --base diffs
- * against a merge base and reads the committed tree, whole-file reads the
- * worktree) but reduce to the same {path, content, ranges} entries, and fix
- * mode reuses the worktree reader for its targets. A mode's ranges and its
- * content come from one source: --base's from HEAD alone, so an uncommitted
- * edit can neither hide a committed comment nor shift its line (#2065).
- */
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -31,15 +22,6 @@ export function stagedEntries(root) {
   return entries;
 }
 
-/**
- * The two halves of one diff must agree on every path they name. A ranges key
- * the name-status diff never reported is a header the parser read as a path
- * git did not: the -U0 header and the -z record stop meeting on one key, the
- * lookup below finds nothing, and the file's added lines are dropped as
- * out-of-range — a diff the gate mis-read answering the same as a clean one
- * (#2062). This is the check that does not depend on the header parser being
- * right about any particular shape, so it catches the shapes not yet seen.
- */
 function rangesMeetNames(statuses, ranges, source) {
   assert(ranges instanceof Map, `the ranges were checked against the ${source} name-status list as ${typeof ranges}, not a map of path to added lines`);
   const named = new Set(statuses.map(({ dst }) => dst));
