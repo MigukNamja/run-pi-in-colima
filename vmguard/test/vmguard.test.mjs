@@ -54,13 +54,15 @@ test("no container yet: nothing is capped, nothing throws, and the retry delay i
   await withLog(async (logPath) => {
     const docker = vmguardFakeDocker({ ids: [] });
     const delays = [];
+    const setTimeoutFn = (fn, delay) => {
+      delays.push(delay);
+      if (delays.length <= 2) fn();
+      return delays.length;
+    };
+    const clearTimeoutFn = () => {};
     const guard = startGuard(docker, logPath, {
-      setTimeoutFn: (fn, delay) => {
-        delays.push(delay);
-        if (delays.length <= 2) fn();
-        return delays.length;
-      },
-      clearTimeoutFn: () => {},
+      setTimeoutFn,
+      clearTimeoutFn,
     });
     await new Promise((done) => setImmediate(done));
     assert.deepEqual(delays.slice(0, 2), [0, CAP_RETRY_MS]);
@@ -114,8 +116,9 @@ test("stop clears the pending timer, is idempotent, and records the stop", () =>
   withLog((logPath) => {
     const docker = vmguardFakeDocker();
     const cleared = [];
+    const setTimeoutFn = () => 7;
     const guard = startGuard(docker, logPath, {
-      setTimeoutFn: () => 7,
+      setTimeoutFn,
       clearTimeoutFn: (handle) => cleared.push(handle),
     });
     guard.stop();

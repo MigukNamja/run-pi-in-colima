@@ -33,7 +33,8 @@ async function register(models) {
 		process.env.PI_CODING_AGENT_DIR = dir;
 		delete createRequire(import.meta.url).cache[EXT];		const mod = createRequire(import.meta.url)(EXT);
 		const calls = {};
-		mod.default({ registerProvider: (name, cfg) => (calls[name] = cfg) });
+		const registerProvider = (name, cfg) => (calls[name] = cfg);
+		mod.default({ registerProvider });
 		return calls;
 	} finally {
 		if (saved === undefined) delete process.env.PI_CODING_AGENT_DIR;

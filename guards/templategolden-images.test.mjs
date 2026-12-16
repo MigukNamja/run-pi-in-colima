@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { FIXTURES, LIVE, TPL_DIR, TUI_RUN_SRC, discard, goldenBytes, renderGolden, seamValues } from "./templategolden-kit.mjs";
+import { FIXTURES, LIVE, TPL_DIR, TUI_RUN_SRC, dispose, goldenBytes, renderGolden, seamValues } from "./templategolden-kit.mjs";
 
 const NPM_EXTENSIONS = [
   "@shuhaowu/pi-tps-report",
@@ -73,7 +73,7 @@ test("Dockerfile.afk renders byte-identical to the frozen golden (#127, syntheti
   try {
     assert.ok(Buffer.concat([bytes, Buffer.from(pimirrorStamp("Dockerfile.afk.tpl"))]).equals(goldenBytes("Dockerfile.afk.golden")), "Dockerfile.afk render drifted from the frozen golden");
   } finally {
-    discard(dir);
+    dispose(dir);
   }
 });
 
@@ -90,7 +90,7 @@ test("Dockerfile.afk tracks the live provisioned copy with the pin recovered fro
       "the provisioned Dockerfile.afk diverged from the current template render at its own pins — re-run: ./bin/init-repo.sh . --skip-build",
     );
   } finally {
-    discard(dir);
+    dispose(dir);
   }
 });
 
@@ -105,7 +105,7 @@ test("Dockerfile renders byte-identical to the frozen golden (synthetic pins —
   try {
     assert.ok(Buffer.concat([bytes, Buffer.from(pimirrorStamp("Dockerfile.tpl"))]).equals(goldenBytes("Dockerfile.golden")), "Dockerfile render drifted from the frozen golden");
   } finally {
-    discard(dir);
+    dispose(dir);
   }
 });
 
@@ -124,7 +124,7 @@ test("Dockerfile tracks the live provisioned copy with the pins recovered from i
       "the provisioned Dockerfile diverged from the current template render at its own pins — re-run: ./bin/init-repo.sh . --skip-build",
     );
   } finally {
-    discard(dir);
+    dispose(dir);
   }
 });
 
@@ -134,7 +134,7 @@ test("entrypoint.sh renders byte-identical to its golden (+ #364 seam-contract p
     assert.ok(bytes.equals(goldenBytes("entrypoint.sh.golden")), "entrypoint.sh render drifted from the frozen golden");
     assert.ok(bytes.equals(readFileSync(join(LIVE, "entrypoint.sh"))), "entrypoint.sh render diverged from the live provisioned copy");
   } finally {
-    discard(dir);
+    dispose(dir);
   }
 });
 

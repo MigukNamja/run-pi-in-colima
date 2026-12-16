@@ -47,9 +47,11 @@ export function createNpmRoute({ caCert, caKey, logDir, logFile, upstream = (hos
   };
   const leaf = leafCache({ caCert, caKey });
   const { host, port } = NPM_UPSTREAM;
-  return https.createServer({
+  const tlsOptions = {
     SNICallback: (name, cb) => cb(null, tls.createSecureContext(leaf(name || alias))),
-  }, (req, res) => {
+  };
+  assert.equal(typeof tlsOptions.SNICallback, "function", "node's TLS server reaches the SNI handler through the SNICallback option name at runtime and no static call site references it, so the option surface is asserted here and a rename fails at server construction instead of mid-handshake");
+  return https.createServer(tlsOptions, (req, res) => {
     const log = (status, bytes) => {
       assert(Number.isInteger(status), `log files status ${status}, and every entry the npm route logs carries a 403 or the relay's own status`);
       assert(Number.isInteger(bytes), `log files ${bytes} bytes, and a count that is not whole would misstate what crossed the route`);

@@ -6,38 +6,38 @@ import { join } from "node:path";
 import { fixture, fakeGh, runQ } from "../afkqueue/afkqueue-helpers.mjs";
 import { inventoryRecord, newInventoryRecorder, redact } from "../../src/afkq/afkq-callinventory.mjs";
 
-const NOW = () => new Date("2026-11-21T00:00:00.000Z");
+const now = () => new Date("2026-11-21T00:00:00.000Z");
 const bash = (command, toolName = "bash") => ({ type: "raw", line: JSON.stringify({ type: "tool_execution_start", toolName, args: { command } }) });
 const FAKE = "A".repeat(36);
 const HEADER = ["Author", "ization"].join("");
 
 test("a typed gh, git or curl call is recorded in full, tagged agent", () => {
   const long = `gh issue view 12 --repo o/r --json title && git fetch origin ${"x".repeat(3000)}`;
-  const rec = inventoryRecord(bash(long), NOW);
+  const rec = inventoryRecord(bash(long), now);
   assert.equal(rec.origin, "agent");
   assert.equal(rec.command, long);
   assert.equal(rec.at, "2026-11-21T00:00:00.000Z");
 });
 
 test("the capitalised tool name and chained commands match too", () => {
-  assert.ok(inventoryRecord(bash("cd x && git push origin main", "Bash"), NOW));
-  assert.ok(inventoryRecord(bash("echo hi | curl -s https://api.github.com/x"), NOW));
+  assert.ok(inventoryRecord(bash("cd x && git push origin main", "Bash"), now));
+  assert.ok(inventoryRecord(bash("echo hi | curl -s https://api.github.com/x"), now));
 });
 
 test("#957 a quoted or bash -c wrapped call is recorded and redacted", () => {
-  assert.ok(inventoryRecord(bash('for c in "gh issue view 937"; do $c; done'), NOW));
-  assert.ok(inventoryRecord(bash("bash -c 'git status'"), NOW));
-  const rec = inventoryRecord(bash(`bash -c 'GH_TOKEN=plainvalue123 gh issue list'`), NOW);
+  assert.ok(inventoryRecord(bash('for c in "gh issue view 937"; do $c; done'), now));
+  assert.ok(inventoryRecord(bash("bash -c 'git status'"), now));
+  const rec = inventoryRecord(bash(`bash -c 'GH_TOKEN=plainvalue123 gh issue list'`), now);
   assert.ok(rec.command.includes("<redacted>"));
   assert.ok(!rec.command.includes("plainvalue123"));
 });
 
 test("calls that are not GitHub-shaped, and non-bash events, are not recorded", () => {
-  assert.equal(inventoryRecord(bash("npm test"), NOW), null);
-  assert.equal(inventoryRecord(bash("echo digit"), NOW), null);
-  assert.equal(inventoryRecord({ type: "raw", line: "not json" }, NOW), null);
-  assert.equal(inventoryRecord({ type: "toolCall", name: "bash", formattedArgs: "gh x" }, NOW), null);
-  assert.equal(inventoryRecord({ type: "raw", line: JSON.stringify({ type: "tool_execution_start", toolName: "read", args: { command: "git x" } }) }, NOW), null);
+  assert.equal(inventoryRecord(bash("npm test"), now), null);
+  assert.equal(inventoryRecord(bash("echo digit"), now), null);
+  assert.equal(inventoryRecord({ type: "raw", line: "not json" }, now), null);
+  assert.equal(inventoryRecord({ type: "toolCall", name: "bash", formattedArgs: "gh x" }, now), null);
+  assert.equal(inventoryRecord({ type: "raw", line: JSON.stringify({ type: "tool_execution_start", toolName: "read", args: { command: "git x" } }) }, now), null);
 });
 
 test("every known secret shape is redacted before it reaches the log", () => {
@@ -66,7 +66,7 @@ test("ordinary commands pass redaction unchanged", () => {
 test("the recorder writes nothing unless AFK_CALL_INVENTORY=1", () => {
   const root = mkdtempSync(join(tmpdir(), "inv-"));
   try {
-    newInventoryRecorder({ env: {}, root, now: NOW })(bash("gh issue list"));
+    newInventoryRecorder({ env: {}, root, now })(bash("gh issue list"));
     assert.equal(existsSync(join(root, ".sandcastle", "logs", "call-inventory.jsonl")), false);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -76,7 +76,7 @@ test("the recorder writes nothing unless AFK_CALL_INVENTORY=1", () => {
 test("enabled, the recorder appends one redacted jsonl line per call with the ticket", () => {
   const root = mkdtempSync(join(tmpdir(), "inv-"));
   try {
-    const record = newInventoryRecorder({ env: { AFK_CALL_INVENTORY: "1" }, root, ticket: 937, now: NOW });
+    const record = newInventoryRecorder({ env: { AFK_CALL_INVENTORY: "1" }, root, ticket: 937, now });
     record(bash(`GH_TOKEN=plainvalue123 gh issue view 1`));
     record(bash("npm test"));
     record(bash("git fetch origin"));
@@ -93,7 +93,7 @@ test("an unwritable log never throws into the run", () => {
   const root = mkdtempSync(join(tmpdir(), "inv-"));
   try {
     writeFileSync(join(root, ".sandcastle"), "a file where the directory should be");
-    const record = newInventoryRecorder({ env: { AFK_CALL_INVENTORY: "1" }, root, now: NOW });
+    const record = newInventoryRecorder({ env: { AFK_CALL_INVENTORY: "1" }, root, now });
     assert.doesNotThrow(() => record(bash("gh issue list")));
   } finally {
     rmSync(root, { recursive: true, force: true });
