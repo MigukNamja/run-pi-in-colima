@@ -66,15 +66,15 @@ test("a leaf minted from the run CA verifies for a granted host and not for anot
   removeRunCa(ca);
 });
 
-test("the run CA is minted for a week, so a cockpit up for a week still chains", opts, () => {
+test("the run CA is minted for a month, so a cockpit up for a month still chains", opts, () => {
   const baseDir = base();
   const ca = generateRunCa({ runId: "r1", grants, baseDir });
   const window = windowOf(readFileSync(join(ca.proxyDir, "ca.crt"), "utf8"));
-  assert.equal((window.to - window.from) / DAY_MS, 7);
+  assert.equal((window.to - window.from) / DAY_MS, 30);
   removeRunCa(ca);
 });
 
-test("a leaf the cache serves does not expire before the CA it chains to", opts, () => {
+test("a leaf the cache serves lives shorter than the CA, so it re-mints while the CA still chains", opts, () => {
   const baseDir = base();
   const ca = generateRunCa({ runId: "r1", grants, baseDir });
   const caCert = join(ca.proxyDir, "ca.crt");
@@ -82,8 +82,8 @@ test("a leaf the cache serves does not expire before the CA it chains to", opts,
   const served = serve("api.one.test");
   const caWindow = windowOf(readFileSync(caCert, "utf8"));
   const leafWindow = windowOf(served.cert);
-  assert.ok(leafWindow.to >= caWindow.to, "the served leaf expires before the CA, so a run past the leaf's life meets CERT_HAS_EXPIRED");
-  assert.ok(leafWindow.to - leafWindow.from >= caWindow.to - caWindow.from, "the leaf's own life is shorter than the CA's, so the two lifetimes have drifted apart");
+  assert.ok(leafWindow.to - leafWindow.from < caWindow.to - caWindow.from, "the leaf's life must be shorter than the CA's, or a re-mint cannot land before the CA expires");
+  assert.ok(leafWindow.to < caWindow.to, "the first leaf expires before the CA, which is what gives it a re-mint window");
   assert.equal(serve("api.one.test"), served);
   removeRunCa(ca);
 });

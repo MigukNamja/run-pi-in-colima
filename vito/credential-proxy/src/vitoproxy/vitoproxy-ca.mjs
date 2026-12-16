@@ -7,7 +7,8 @@ import { VitoProxyError } from "./vitoproxy-shared.mjs";
 
 const HOST_LABEL = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/;
 
-export const RUN_CA_DAYS = 7;
+export const RUN_CA_DAYS = 30;
+export const LEAF_DAYS = 2;
 
 export const defaultRunDir = (env = process.env) => {
   assert(typeof env === "object", `defaultRunDir reads the run directory off ${typeof env}, and callers hand it the process env or a test env carrying VITO_RUN_DIR`);
