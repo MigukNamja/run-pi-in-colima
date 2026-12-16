@@ -3,6 +3,7 @@
 .github/scripts/test/suiteheartbeat.test.mjs
 .github/scripts/test/verifylocal-suite.test.mjs
 .github/scripts/verify-local.sh
+.github/scripts/zanitysem.mjs
 afk-run/test/humanonly/humanonlywitness.mjs
 afk-run/test/humanonlymounts-docker.acceptance.mjs
 bin/afk.sh

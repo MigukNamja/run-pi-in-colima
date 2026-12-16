@@ -101,6 +101,16 @@ const verdictLine = (rc, named) => {
   return `SKIP — zanity exited ${rc} over the ${named}, so no judgement was made`;
 };
 
+function killBoundedGroup(pid, signal) {
+  assert(Number.isInteger(pid) && pid > 0, `killBoundedGroup signals the group -${pid} the bounded run made its own through detached, and a pid that is not a positive whole number negates onto an arbitrary group, so the run's descendants outlive the bound and keep running against the tree`);
+  assert(signal === "SIGKILL", `killBoundedGroup signals ${JSON.stringify(pid)}'s group with ${JSON.stringify(signal)}, and only SIGKILL ends a hung run: a signal its child may ignore leaves the descendants alive after the bound and after the SKIP`);
+  try {
+    process.kill(-pid, signal);
+  } catch (e) {
+    if (e.code !== "ESRCH") process.stderr.write(`zanity-sem: could not signal the group -${pid} with ${signal}: ${e.message}; a run that hit its bound refuses nothing, so this names the leak instead of throwing past the SKIP`);
+  }
+}
+
 export function semanticRun({ zanity, snapshot, store, files, secs }) {
   assert(typeof zanity === "string" && zanity !== "", `semanticRun ran ${JSON.stringify(zanity)} as the zanity binary, and an empty one runs nothing`);
   assert(Array.isArray(files) && files.length > 0, `semanticRun was handed ${JSON.stringify(files)} to embed, and an empty list would send zanity over the whole tree`);
@@ -110,8 +120,10 @@ export function semanticRun({ zanity, snapshot, store, files, secs }) {
     cwd: snapshot,
     encoding: "utf8",
     timeout: secs * 1000,
+    detached: true,
     env: { ...process.env, ZANITY_STORE: store },
   });
+  if (r.pid && (r.signal || r.error?.code === "ETIMEDOUT")) killBoundedGroup(r.pid, "SIGKILL");
   const named = `${files.length} staged file(s)`;
   print(r.stdout);
   print(r.stderr);
