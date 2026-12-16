@@ -18,9 +18,11 @@ test("tier controls: pause between the session forward's send and its resolution
       "no forward may fire after the release — the metadata write is synchronous with the gate, only the ack crosses it",
     );
     s.releaseAck();
-    await sleep(60);
+    assert.ok(
+      await waitFor(() => s.logLines.some((l) => l.includes("latch dropped"))),
+      "the late ack resolves and is loud — dropped, not re-latched (§5.2/§5.3)",
+    );
     assert.equal(s.metaFrames().length, 1, "the resolution sends nothing upstream");
-    assert.ok(s.logLines.some((l) => l.includes("latch dropped")), "the late ack is loud — dropped, not re-latched (§5.2/§5.3)");
     s.broker.resume();
     await sleep(80);
     assert.equal(s.metaFrames().length, 1, "resume alone must not re-report metadata — re-gated on pane authority");
@@ -45,9 +47,11 @@ test("tier controls: pause AND resume both land inside the session ack's window 
     await sleep(40);
     assert.equal(s.seen.length, 2, "no forward may fire after the release");
     s.releaseAck();
-    await sleep(60);
+    assert.ok(
+      await waitFor(() => s.logLines.some((l) => l.includes("latch dropped"))),
+      "the late ack is loud even when the tier already recovered (§5.2/§5.3)",
+    );
     assert.equal(s.metaFrames().length, 1, "the resolution sends nothing upstream");
-    assert.ok(s.logLines.some((l) => l.includes("latch dropped")), "the late ack is loud even when the tier already recovered (§5.2/§5.3)");
     await s.stateReport("a2", "idle");
     await awaitUpstream(s, 4);
     assert.ok(s.metaFrames().length >= 2, "the reclaimed tier's resume metadata IS re-sent despite the in-window pause+resume");
@@ -70,8 +74,10 @@ test("tier controls: pause + resume + a re-earning state report all land inside 
     await awaitUpstream(s, 3);
     assert.equal(s.metaFrames().length, 1, "the re-earn's own metadata flush is metaInFlight-gated — no second forward yet");
     s.releaseAck();
-    await sleep(80);
-    assert.ok(s.logLines.some((l) => l.includes("latch dropped")), "the late ack is loud even after a full in-window re-earn (§5.2/§5.3)");
+    assert.ok(
+      await waitFor(() => s.logLines.some((l) => l.includes("latch dropped"))),
+      "the late ack is loud even after a full in-window re-earn (§5.2/§5.3)",
+    );
     assert.ok(
       await waitFor(() => s.metaFrames().length >= 2, { step: 10 }),
       "the session poll re-reports the reclaimed tier's resume metadata",
