@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnBackstopMs } from "../../harness/lib/spawnbackstop.mjs";
@@ -11,7 +11,11 @@ const PROBE = resolve(import.meta.dirname, "..", "tui-secrets-probe.sh");
 const SHIM = `#!/usr/bin/env bash
 case "$1" in
   exec)
-    if [ "$2" = "-i" ]; then shift 3; exec "$@"; fi
+    if [ "$2" = "-i" ]; then
+      if [ -n "$SHIM_SCAN_127" ]; then echo "docker: Error response from daemon: container is not running" >&2; exit 127; fi
+      if [ -n "$SHIM_SCAN_EMPTY" ]; then exit 0; fi
+      shift 3; exec "$@"
+    fi
     script="$5"
     case "$script" in
       *obsidianproxy*) [ -n "$SHIM_NO_OBSIDIAN" ] || echo "HTTP/1.0 200 OK" ;;
@@ -74,6 +78,36 @@ test("a banned assignment in a file fails and names the file", () => {
   const r = probe(fixture({ file: "export OBSIDIAN_API_KEY=abc\n" }));
   assert.equal(r.status, 1);
   assert.match(r.stdout, /leak file .*a\.txt/);
+});
+
+test("#2148 a credential scan docker cannot run fails instead of reading no output as no leaks", () => {
+  const r = probe(fixture(), { SHIM_SCAN_127: "1" });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /FAIL the credential scan produced no completion sentinel/);
+  assert.match(r.stdout, /container is not running/);
+  assert.doesNotMatch(r.stdout, /^PASS no GH_TOKEN/m);
+});
+
+test("#2148 a credential scan that answers nothing fails instead of reading silence as no leaks", () => {
+  const r = probe(fixture(), { SHIM_SCAN_EMPTY: "1" });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /FAIL the credential scan produced no completion sentinel/);
+  assert.doesNotMatch(r.stdout, /^PASS no GH_TOKEN/m);
+});
+
+test("#2148 a machine with no docker on PATH fails the credential check instead of passing it", () => {
+  const f = fixture();
+  const bash = spawnSync("bash", ["-c", "command -v bash"], { encoding: "utf8" }).stdout.trim();
+  const noDocker = process.env.PATH.split(":").filter((d) => d && !existsSync(join(d, "docker")));
+  const r = spawnSync(bash, [PROBE, "tui", f.log], {
+    encoding: "utf8",
+    timeout: spawnBackstopMs(),
+    env: { PATH: noDocker.join(":"), PROBE_PROC: f.proc, PROBE_ROOT: f.root, SHIM_LOG: f.log },
+  });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /FAIL docker is not on PATH/);
+  assert.doesNotMatch(r.stdout, /^PASS no GH_TOKEN/m);
+  assert.match(r.stdout, /TUI SECRETS PROBE: FAIL/);
 });
 
 test("a missing HERDR_BROKER_TOKEN fails", () => {
