@@ -20,7 +20,7 @@ export function scanSh(text) {
     n: text.length,
     line: 1,
     spans: [],
-    stack: [{ type: "code", atWordStart: true, paren: 0 }],
+    stack: [{ type: "code", atWordStart: true, paren: 0, test: false }],
     heredocQueue: [],
     heredocActive: null,
   };
@@ -46,9 +46,28 @@ function shCodeStep(s, fr, i) {
     fr.atWordStart = true;
     return i + 1;
   }
+  const bracket = shTestBracket(s, fr, i);
+  if (bracket !== null) return bracket;
   if (isShSpecial(c)) return shSpecial(s, fr, i);
   fr.atWordStart = false;
   return i + 1;
+}
+
+function shTestBracket(s, fr, i) {
+  assert(typeof fr.test === "boolean", `the frame carried ${JSON.stringify(fr.test)} for its test flag, not a boolean — shHash reads it to decide whether a "#" can start a comment, and an unset flag would read as "not a test"`);
+  assert(Number.isInteger(i) && i >= 0 && i < s.n, `the bracket was tested at offset ${i} of the ${s.n}-unit text — the code context steps it inside the text`);
+  const two = s.text.slice(i, i + 2);
+  if (two === "[[") {
+    fr.test = true;
+    fr.atWordStart = false;
+    return i + 2;
+  }
+  if (two === "]]" && fr.test) {
+    fr.test = false;
+    fr.atWordStart = true;
+    return i + 2;
+  }
+  return null;
 }
 
 function shCodeNewline(s, fr, i) {
@@ -84,9 +103,17 @@ function shLessThan(s, fr, i) {
 function shHash(s, fr, i) {
   assert(s.text[i] === "#", `shHash was dispatched at offset ${i}, which reads ${JSON.stringify(s.text[i])}, not a "#" — shSpecial routes a hash here only at the character`);
   assert(typeof fr.atWordStart === "boolean", `the comment gate carries atWordStart ${JSON.stringify(fr.atWordStart)}, not a flag — a "#" is a comment only where the shell would read a word start`);
-  if (fr.atWordStart) return pushLineComment(s, i);
+  if (fr.atWordStart && !shHashMidTest(s, fr, i)) return pushLineComment(s, i);
   fr.atWordStart = false;
   return i + 1;
+}
+
+function shHashMidTest(s, fr, i) {
+  assert(typeof fr.test === "boolean", `the hash read ${JSON.stringify(fr.test)} for the frame's test flag, not a boolean — a "#" inside a [[ test is judged by the character before it, and that judgement needs the flag`);
+  assert(Number.isInteger(i) && i >= 0 && i < s.n, `the hash was tested at offset ${i} of the ${s.n}-unit text — shHash routes the character it dispatched here`);
+  if (!fr.test) return false;
+  const before = i > 0 ? s.text[i - 1] : "";
+  return !isShSpace(before) && before !== "\n";
 }
 
 function shSingleQuote(s, fr, i) {

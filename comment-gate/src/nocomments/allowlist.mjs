@@ -5,6 +5,9 @@ import { normText } from "./spans.mjs";
 const ALLOWLIST = [
   { file: ".sandcastle/.pi/extensions/herdr-agent-state.ts", kind: "leading-header", lines: 66, sha256: "01f0118033515256813b0e7b1be34af32c50bff4cb4e89ee89fee5f837585896" },
   { file: ".sandcastle/.pi/extensions/skill-tool.ts", kind: "text", text: "// REPO-OWNED SKILL-TOOL SHIM — source of truth is this repo; host copies are provisioned, never mirrored." },
+  { file: ".githooks/pre-push", kind: "text", text: "# Bypass residual: `git push --no-verify` skips this file entirely and nothing" },
+  { file: ".githooks/pre-push", kind: "text", text: "# backstops it (the repo runs no server-side hooks). It is documented in" },
+  { file: ".githooks/pre-push", kind: "text", text: "# docs/architecture/gates.md as accepted, not fixed." },
   { file: "bin/afk.sh", kind: "leading-header", lines: 19, sha256: "5d01bcc468b2f75e0ec79b71e48dd6a8f646bde2e35b7b56a0dac077b0f8f189" },
   { file: "bin/afk.sh", kind: "text", text: "#" },
   { file: "bin/init-repo.sh", kind: "text", text: "#" },

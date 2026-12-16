@@ -26,9 +26,38 @@ export const EXCLUDED_SUFFIXES = new Set([
 
 export const EXCLUDED_BASENAME = [/^\.env($|[./])/, /^\.gitignore$/, /^\.dockerignore$/, /^\.DS_Store$/];
 
+export const SHELL_BY_PATH = new Set([
+  ".githooks/commit-msg",
+  ".githooks/post-checkout",
+  ".githooks/pre-commit",
+  ".githooks/pre-merge-commit",
+  ".githooks/pre-push",
+  "bin/lib/gitshim/git",
+]);
+
 const PROBE_BYTES = 8192;
 const TPL_SUFFIX_RE = /(?:\.tpl)+$/;
 const LANGUAGES = new Set(LANG_BY_EXT.values());
+
+export function namesAsShellScript(relPath) {
+  assert(typeof relPath === "string", `the script was named by path, got ${typeof relPath} — every caller hands resolveLang a git path name`);
+  const answer = SHELL_BY_PATH.has(relPath.split("\\").join("/"));
+  assert(typeof answer === "boolean", `the path table answered ${JSON.stringify(answer)} for ${JSON.stringify(relPath)}, not a boolean — resolveLang branches on this and a truthy non-boolean would put the file in scope with no language to scan it under`);
+  return answer;
+}
+
+const EXCLUSION_REASONS = new Set(["excluded-path", "excluded-suffix"]);
+
+export function exclusionReason(relPath) {
+  assert(typeof relPath === "string", `the exclusion was asked for a path, got ${typeof relPath} — callers hand it the forward-slash path resolveLang normalised`);
+  const rel = relPath.split("\\").join("/");
+  const base = basename(rel);
+  let reason = null;
+  if (isExcludedPath(rel, base)) reason = "excluded-path";
+  else if (isExcludedSuffix(base)) reason = "excluded-suffix";
+  assert(reason === null || EXCLUSION_REASONS.has(reason), `the exclusion answered ${JSON.stringify(reason)} for ${JSON.stringify(relPath)}, a reason outside ${[...EXCLUSION_REASONS].join("/")} — a caller branching on it would read an unlisted reason as "not excluded"`);
+  return reason;
+}
 
 export function looksBinary(buf) {
   assert(buf instanceof Uint8Array, `looksBinary probes the bytes its reader produced, got ${typeof buf} — both entry readers hand it Buffer.from(content, "utf8")`);
@@ -43,6 +72,7 @@ export function resolveLang(relPath) {
   const base = basename(rel);
   if (isExcludedPath(rel, base)) return null;
   if (isExcludedSuffix(base)) return null;
+  if (namesAsShellScript(rel)) return "sh";
   const lang = langOfBase(base);
   assert(lang === null || lang === "dockerfile" || LANGUAGES.has(lang),
     `resolveLang resolved ${JSON.stringify(relPath)} to ${JSON.stringify(lang)}, a language outside the ones this module scans — LANG_BY_EXT maps that extension to a language LANGUAGES does not carry, so drop the extension or add the language`);
