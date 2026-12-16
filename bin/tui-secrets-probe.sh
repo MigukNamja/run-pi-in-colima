@@ -11,20 +11,21 @@ pass() { echo "PASS $1"; }
 fail() { echo "FAIL $1"; FAILED=1; }
 
 SCAN='
-proc="$1"; root="$2"; banned="GH_TOKEN|GH_ENTERPRISE_TOKEN|OBSIDIAN_API_KEY|TAILSCALE_AUTHKEY"
-for p in "$proc"/[0-9]*; do
+proc="$1"; root="$2"; procs=0; banned="GH_TOKEN|GH_ENTERPRISE_TOKEN|OBSIDIAN_API_KEY|TAILSCALE_AUTHKEY"
+for p in "$proc"/[0-9]*; do [ -d "$p" ] && procs=$((procs + 1))
   for f in environ cmdline; do
     [ -r "$p/$f" ] && tr "\0" "\n" < "$p/$f" | grep -qE "(^|[^A-Za-z_])($banned)=" && echo "leak $f ${p##*/}"
   done
   [ -r "$p/environ" ] && tr "\0" "\n" < "$p/environ" | grep -q "^HERDR_BROKER_TOKEN=." && echo "broker-present"
 done
 grep -rIlE "(^|[^A-Za-z_])($banned)=." "$root" --exclude-dir=proc --exclude-dir=sys --exclude-dir=dev --exclude-dir=node_modules 2>/dev/null | sed "s/^/leak file /"
-true
+echo "scan-done procs=$procs files=$(find "$root" \( -name proc -o -name sys -o -name dev -o -name node_modules \) -prune -o -type f -print 2>/dev/null | wc -l)"
 '
 
-scan_out="$(printf '%s\n' "$SCAN" | docker exec -i "$CONTAINER" bash -s -- "${PROBE_PROC:-/proc}" "${PROBE_ROOT:-/}")"
-leaks="$(printf '%s\n' "$scan_out" | awk '/^leak /')"
-if [ -z "$leaks" ]; then pass "no GH_TOKEN, GH_ENTERPRISE_TOKEN, OBSIDIAN_API_KEY or TAILSCALE_AUTHKEY in any environment, command line or file"; else fail "banned credential names found:"; printf '%s\n' "$leaks"; fi
+if ! command -v docker >/dev/null 2>&1; then fail "docker is not on PATH — the credential scan did not run"; scan_out=""
+elif ! scan_out="$(printf '%s\n' "$SCAN" | docker exec -i "$CONTAINER" bash -s -- "${PROBE_PROC:-/proc}" "${PROBE_ROOT:-/}" 2>&1)" || ! printf '%s\n' "$scan_out" | grep -q '^scan-done '; then fail "the credential scan produced no completion sentinel: $(printf '%s' "$scan_out" | head -n 1)"
+elif leaks="$(printf '%s\n' "$scan_out" | awk '/^leak /')" && [ -n "$leaks" ]; then fail "banned credential names found:"; printf '%s\n' "$leaks"
+else pass "no GH_TOKEN, GH_ENTERPRISE_TOKEN, OBSIDIAN_API_KEY or TAILSCALE_AUTHKEY in any environment, command line or file"; fi
 if printf '%s\n' "$scan_out" | grep -q '^broker-present$'; then pass "HERDR_BROKER_TOKEN is present"; else fail "HERDR_BROKER_TOKEN is absent from every process"; fi
 
 http_line() {
