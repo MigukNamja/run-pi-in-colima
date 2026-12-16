@@ -168,3 +168,59 @@ test("a run bounded to one second over a server that never answers skips instead
   const rc = semanticRun({ zanity: bin, snapshot: tree.snap, store: join(tree.root, "store.db"), files: ["a.mjs"], secs: 1 });
   assert.equal(rc, 0, "a hang is a skip, never a refusal");
 }));
+
+test("#2147: a bounded run takes its descendants with it, whether its child hangs or exits and leaves one holding the pipe", () => held(repo(), (tree) => {
+  const beat = join(tree.root, "beat");
+  const pidFile = join(tree.root, "beater.pid");
+  const beater = join(tree.root, "beater.mjs");
+  write(beater, `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(pidFile)}, String(process.pid));\nlet n = 0;\nsetInterval(() => writeFileSync(${JSON.stringify(beat)}, String((n += 1))), 25);\nsetTimeout(() => process.exit(0), 20000);\n`);
+  mkdirSync(tree.snap, { recursive: true });
+  for (const [shape, tail] of [["a child that hangs", "wait\n"], ["a child that exits while its descendant holds the pipe", "exit 0\n"]]) {
+    const bin = join(tree.dir, "forker");
+    write(bin, `#!/usr/bin/env bash\n${JSON.stringify(process.execPath)} ${JSON.stringify(beater)} &\n${tail}`);
+    chmodSync(bin, 0o755);
+    rmSync(beat, { force: true });
+    rmSync(pidFile, { force: true });
+    let pid = 0;
+    try {
+      const rc = semanticRun({ zanity: bin, snapshot: tree.snap, store: join(tree.root, "store.db"), files: ["a.mjs"], secs: 1 });
+      assert.equal(rc, 0, `${shape}: a hang is a skip, never a refusal: ${rc}`);
+      pid = Number(readFileSync(pidFile, "utf8"));
+      assert.ok(Number.isInteger(pid) && pid > 0, `${shape}: the descendant named itself ${JSON.stringify(readFileSync(pidFile, "utf8"))} as its pid, which is no pid`);
+      let counted = false;
+      for (let i = 0; i < 40 && !counted; i += 1) {
+        counted = existsSync(beat);
+        if (!counted) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+      }
+      assert.ok(counted, `${shape}: the descendant never counted, so nothing below proves anything about it`);
+      const first = readFileSync(beat, "utf8");
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
+      const second = readFileSync(beat, "utf8");
+      assert.equal(second, first, `${shape}: its descendant is still counting after the bound expired, so the timed-out child left it running against the tree`);
+    } finally {
+      if (pid > 0) {
+        try { process.kill(pid, "SIGKILL"); } catch (e) { assert.equal(e.code, "ESRCH", `the leftover descendant pid ${pid} refused SIGKILL: ${e.message}`); }
+      }
+    }
+  }
+}));
+
+test("#2147: a bounded run over a child with no descendants skips too, so a group already gone is not an error", () => held(repo(), (tree) => {
+  const pidFile = join(tree.root, "loner.pid");
+  const bin = join(tree.dir, "loner");
+  write(bin, `#!${process.execPath}\nrequire("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));\nsetTimeout(() => {}, 30000);\n`);
+  chmodSync(bin, 0o755);
+  mkdirSync(tree.snap, { recursive: true });
+  const rc = semanticRun({ zanity: bin, snapshot: tree.snap, store: join(tree.root, "store.db"), files: ["a.mjs"], secs: 1 });
+  assert.equal(rc, 0, `a hang over a child that forked nothing is still a skip, never a refusal: ${rc}`);
+  const pid = Number(readFileSync(pidFile, "utf8"));
+  assert.ok(Number.isInteger(pid) && pid > 0, `the bounded run named ${JSON.stringify(readFileSync(pidFile, "utf8"))} as its own pid, which is no pid to probe`);
+  let ran = true;
+  try {
+    process.kill(pid, 0);
+  } catch (e) {
+    ran = e.code !== "ESRCH";
+    assert.ok(!ran, `the bounded run's child ${pid} answered a probe with ${e.code}, which is neither there nor gone`);
+  }
+  assert.equal(ran, false, `the bounded run's child ${pid} is still running after its bound expired, so the SKIP left it against the tree`);
+}));
