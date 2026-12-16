@@ -1,10 +1,3 @@
-/**
- * commands-check.mjs — check mode: builds input entries per selection mode,
- * runs findings, and reports. The hook's output contract — exact
- * stdout/stderr strings and exit codes — is pinned by
- * comment-gate/test/commitgate.test.mjs and comment-gate/test/nocomments.test.mjs.
- */
-
 import assert from "node:assert/strict";
 import { resolveLang } from "./lang.mjs";
 import { repoRoot } from "./git.mjs";
