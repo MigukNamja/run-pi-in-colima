@@ -27,7 +27,7 @@ export function shDollar(s, fr, i) {
     return i + 3;
   }
   if (t[i + 1] === "(") {
-    shPush(s, fr, { type: "code", atWordStart: true, paren: 1, fromDollar: true, subshell: true });
+    shPush(s, fr, { type: "code", atWordStart: true, paren: 1, fromDollar: true, subshell: true, test: false });
     return i + 2;
   }
   if (t[i + 1] === "{") {
@@ -83,7 +83,7 @@ function shDqDollar(s, i) {
   assert(s.text[i] === "$", `the in-string expansion was scanned from offset ${i}, which reads ${JSON.stringify(s.text[i])}, not the "$" that opens one — shDqStep routes a dollar here only at the character`);
   assert(Number.isInteger(i) && i >= 0 && i < s.n, `the dollar was read at offset ${i} of the ${s.n}-unit text — the context walk steps it inside the text`);
   if (s.text[i + 1] === "(") {
-    s.stack.push({ type: "code", atWordStart: true, paren: 1, subshell: true });
+    s.stack.push({ type: "code", atWordStart: true, paren: 1, subshell: true, test: false });
     return i + 2;
   }
   if (s.text[i + 1] === "{") {
