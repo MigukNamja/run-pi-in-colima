@@ -38,16 +38,16 @@ slot_test_concurrency() {
 }
 
 slot_try() {
-  local dir="$1" count="$2" i fd
+  local dir="$1" count="$2" i
   for ((i = 0; i < count; i++)); do
-    exec {fd}>>"$dir/slot.$i" || continue
-    if flock -n "$fd"; then
+    exec 5>>"$dir/slot.$i" || continue
+    if flock -n 5; then
       SLOT_INDEX="$i"
       export CEZAR_SLOT_HELD="$dir:$i:$$"
       printf '%s\n' "$$" > "$dir/slot.$i"
       return 0
     fi
-    exec {fd}>&-
+    exec 5>&-
   done
   return 1
 }

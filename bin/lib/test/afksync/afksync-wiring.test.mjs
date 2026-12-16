@@ -58,7 +58,7 @@ test("launcher wiring: the run is delegated to the modules — the decorated run
 test("launcher wiring: both chains tee their fd to the capture file and run the run-log decorator", () => {
   const { runlog } = launcherSrc();
   assert.match(runlog, /afkrunlog_chain\(\) \{\n  tee -a "\$AFKRUNLOG_ERRCAP"/, "the shared chain tees to the capture file (the decorator may follow in the chain — #179)");
-  assert.match(runlog, /exec \{ofd\}> >\(afkrunlog_chain;[^]*exec \{efd\}> >\(afkrunlog_chain >&2/, "stdout and stderr both run the shared chain from process substitutions the launcher shell owns and waits — stdout is captured too, the incident transcript never established which fd the wall lands on");
+  assert.match(runlog, /exec 7> >\(afkrunlog_chain;[^]*exec 8> >\(afkrunlog_chain >&2/, "stdout and stderr both run the shared chain from process substitutions on explicit descriptors the launcher shell owns and waits — the numbers are literals because macOS /bin/bash 3.2 has no {var}> allocation (#2144), and stdout is captured too, the incident transcript never established which fd the wall lands on");
   assert.match(runlog, /awk \$AFKRUNLOG_AWK_W -v titlemap="\$titlemap" -f "\$awkawk"/, "both chains run the run-log decorator with the tracker title map (#179, #193) — raw capture first, decorated terminal/log last; the -W resolution keeps the chains live on mawk (#253)");
   assert.match(runlog, /awk \$AFKRUNLOG_AWK_W -v mode=select -v titlemap="\$titlemap" -f "\$awkawk"/, "the select-mode tail loads the map too (#193) — same flush resolution (#253)");
 });
