@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -90,9 +90,19 @@ test("#1583 a source whose only esbuild flavor is foreign refuses", () => {
 function stubInstall(f, exit) {
   const bin = join(f.base, "stub");
   mkdirSync(bin, { recursive: true });
-  writeFileSync(join(bin, "npm"), `#!/usr/bin/env bash\necho "$@" > "${f.base}/npm.log"\nmkdir -p node_modules/installed\nexit ${exit}\n`, { mode: 0o755 });
+  const stub = [
+    "#!/usr/bin/env bash",
+    `echo "$@" > "${f.base}/npm.log"`,
+    `echo "cache=\${npm_config_cache:-unset}" > "${f.base}/npm.cache"`,
+    "mkdir -p node_modules/installed",
+    `exit ${exit}`,
+    "",
+  ].join("\n");
+  writeFileSync(join(bin, "npm"), stub, { mode: 0o755 });
   return { PATH: `${bin}:${process.env.PATH}` };
 }
+
+const cachedIn = (f) => readFileSync(join(f.base, "npm.cache"), "utf8").trim();
 
 test("#1583 a lockfile mismatch falls back to the worktree's own install", () => {
   const f = fixture({ stamp: "deadbeef" });
@@ -123,6 +133,65 @@ test("#1583 a failing own install fails the hook", () => {
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /own install failed/);
     assert.equal(existsSync(join(f.wt, "node_modules")), false);
+  } finally { rmSync(f.base, { recursive: true, force: true }); }
+});
+
+test("#2143 an npm cache npm cannot create is refused in favour of a writable one", { skip: process.getuid?.() === 0 }, () => {
+  const f = fixture({ stamp: "deadbeef" });
+  const ro = join(f.base, "ro"), home = join(f.base, "rohome"), temp = join(f.base, "temp");
+  try {
+    for (const dir of [ro, home, temp]) mkdirSync(dir);
+    chmodSync(ro, 0o555);
+    chmodSync(home, 0o555);
+    const r = run("bash", [SCRIPT], f.wt, { ...stubInstall(f, 0), npm_config_cache: join(ro, "cache"), HOME: home, TMPDIR: temp });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(cachedIn(f), `cache=${join(temp, "cezar-npm-cache")}`, "a preset npm cannot create costs the run its cache rather than its install");
+    assert.equal(existsSync(join(ro, "cache")), false);
+  } finally {
+    chmodSync(ro, 0o755);
+    chmodSync(home, 0o755);
+    rmSync(f.base, { recursive: true, force: true });
+  }
+});
+
+test("#2143 no writable npm cache anywhere names all three and installs nothing", { skip: process.getuid?.() === 0 }, () => {
+  const f = fixture({ stamp: "deadbeef" });
+  const ro = join(f.base, "ro");
+  try {
+    mkdirSync(ro);
+    chmodSync(ro, 0o555);
+    const r = run("bash", [SCRIPT], f.wt, { ...stubInstall(f, 0), npm_config_cache: join(ro, "cache"), HOME: ro, TMPDIR: ro });
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /no writable npm cache directory/);
+    assert.equal(r.stderr.includes(join(ro, "cache")), true, "the refusal names the preset npm handed the run");
+    assert.equal(r.stderr.includes(join(ro, "cezar-npm-cache")), true, "the refusal names the last candidate it tried");
+    assert.equal(existsSync(join(f.base, "npm.log")), false, "the install never reached npm");
+    assert.equal(existsSync(join(f.wt, "node_modules")), false);
+  } finally {
+    chmodSync(ro, 0o755);
+    rmSync(f.base, { recursive: true, force: true });
+  }
+});
+
+test("#2143 a working npm cache is honoured, absent or not", () => {
+  const f = fixture({ stamp: "deadbeef" });
+  try {
+    const preset = join(f.base, "preset-cache");
+    const r = run("bash", [SCRIPT], f.wt, { ...stubInstall(f, 0), npm_config_cache: preset, HOME: join(f.base, "nohome-dir") });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(cachedIn(f), `cache=${preset}`, "npm creates an absent cache itself, so a working preset is kept and not swapped for another");
+    assert.equal(existsSync(preset), true);
+  } finally { rmSync(f.base, { recursive: true, force: true }); }
+});
+
+test("#2143 no preset and a writable HOME leaves npm's own cache alone", () => {
+  const f = fixture({ stamp: "deadbeef" });
+  try {
+    const home = join(f.base, "home");
+    mkdirSync(home);
+    const r = run("bash", [SCRIPT], f.wt, { ...stubInstall(f, 0), npm_config_cache: "", HOME: home, TMPDIR: join(f.base, "temp") });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(cachedIn(f), "cache=unset", "a preset nothing supplied is npm's own business, so a .npmrc cache setting still gets its say");
   } finally { rmSync(f.base, { recursive: true, force: true }); }
 });
 

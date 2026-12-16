@@ -95,12 +95,21 @@ const miss=Object.keys(pk).filter((k)=>k.startsWith("node_modules/")&&!filtered.
 if(miss.length){console.error("missing: "+miss.slice(0,10).join(", "));process.exit(1)}' "$src" "$dst"
 }
 
+wp_cache_usable() {
+  [[ -n "$1" ]] || return 1
+  mkdir -p "$1" 2>/dev/null || return 1
+  [[ -d "$1" && -w "$1" ]]
+}
+
 wp_npm_cache() {
-  local home="${HOME:-/nonexistent}"
-  [[ -z "${npm_config_cache:-}" ]] || return 0
-  mkdir -p "$home/.npm" 2>/dev/null && [[ -w "$home/.npm" ]] && return 0
-  mkdir -p "${TMPDIR:-/tmp}/cezar-npm-cache"
-  export npm_config_cache="${TMPDIR:-/tmp}/cezar-npm-cache"
+  local preset="${npm_config_cache:-}" homecache="${HOME:-/nonexistent}/.npm" fallback cache
+  fallback="${TMPDIR:-/tmp}/cezar-npm-cache"
+  for cache in "$preset" "$homecache" "$fallback"; do
+    if wp_cache_usable "$cache"; then break; fi
+  done
+  if [[ -z "$preset" && "$cache" == "$homecache" ]]; then return 0; fi
+  wp_cache_usable "$cache" || si_die "worktreeprovision: no writable npm cache directory — ${preset:-<unset npm_config_cache>}, $homecache and $fallback could not be created or written."
+  export npm_config_cache="$cache"
 }
 
 wp_install() {
