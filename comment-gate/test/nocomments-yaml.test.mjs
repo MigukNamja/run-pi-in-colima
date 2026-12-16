@@ -1,14 +1,7 @@
-/**
- * Seam: the no-comments policy gate's YAML fixtures — a line scanner where
- * `#` comments only at line start or after whitespace, with block scalars
- * and quoted strings held as data (part of the
- * comment-gate/src/nocomments.mjs spec family).
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { check } from "./lib/gate-harness.mjs";
 
-/** ----- yaml ----- */
 const YAML_FIXTURES = [
   { name: "hash inside quoted value", code: 'k: "a # b"\n', comment: false },
   { name: "hash without preceding space", code: "k: a#b\n", comment: false },

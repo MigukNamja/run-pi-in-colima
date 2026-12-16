@@ -1,13 +1,3 @@
-/**
- * scan-sh.mjs — the POSIX/bash lexer: a stack of contexts (code, dq, ansi,
- * backtick, param, arith) with a heredoc line-queue, tracking word starts so
- * `#` lands as a comment only where the shell would read it as one. The
- * pushed-frame contexts and their openers live in scan-sh-contexts.mjs, the
- * heredoc queue in scan-sh-heredoc.mjs, the shared character classes in
- * scan-sh-chars.mjs. Detection rules are pinned differentially against
- * `bash -n` in comment-gate/test/nocomments.test.mjs.
- */
-
 import assert from "node:assert/strict";
 import { pushLineComment, pushShebang } from "./spans.mjs";
 import { isShMetachar, isShSpace, isShSpecial } from "./scan-sh-chars.mjs";

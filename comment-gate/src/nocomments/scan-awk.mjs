@@ -1,11 +1,3 @@
-/**
- * scan-awk.mjs — the awk lexer: double-quoted strings, `#` comments gated on
- * word starts, and regex literals (`/.../` allowed only where the previous
- * significant token permits — a keyword, a `)`, or a string — never after a
- * number or a closing bracket). Pinned differentially against real awk in
- * comment-gate/test/nocomments.test.mjs.
- */
-
 import assert from "node:assert/strict";
 import { isLexWordChar, pushLineComment, pushShebang, regexAllowedAfter, tokenScan } from "./spans.mjs";
 

@@ -1,13 +1,3 @@
-/**
- * findings.mjs — findings construction for check mode: run the resolved
- * language's lexer over each entry, keep only banned spans on added lines
- * (or everywhere for whole-file mode), reduce each to `file:line: clipped
- * text`, and let the allowlist veto. Python entries are tokenized in one
- * batched probe run before the entry loop (#489), so the spawn count per
- * check is one, not one per python file. Also the `ls-files`-based
- * whole-file path inventory.
- */
-
 import assert from "node:assert/strict";
 import { isAbsolute } from "node:path";
 import { resolveLang } from "./lang.mjs";

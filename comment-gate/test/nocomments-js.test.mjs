@@ -1,14 +1,8 @@
-/**
- * Seam: the no-comments policy gate's js/ts differential fixtures — node
- * decides what parses; the tool must agree about what is a comment (part of
- * the comment-gate/src/nocomments.mjs spec family).
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { check, flaggedLines, scratch } from "./lib/gate-harness.mjs";
 
-/** ----- js ----- */
 const JS_KEPT = [
   ["shebang", "#!/usr/bin/env node\nconst x = 1;\n"],
   ["JSDoc block", "/** Seam: kept API doc. */\nexport const x = 1;\n"],

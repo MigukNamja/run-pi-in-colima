@@ -1,18 +1,3 @@
-/**
- * allowlist.mjs — the load-bearing-comment allowlist and its matchers.
- *
- * Load-bearing comments the phase-2 strip keeps (issue #278): usage headers
- * consumed via awk $0, the herdr repo-owned-fork contract header, the e2e
- * smoke header, and single markers the pilot verified as pinned by tests or
- * render-parity. leading-header rules tolerate the block ONLY while its
- * sha256 matches the pin — any edit (growth included) re-flags the lines and
- * forces a conscious re-pin. text rules carry one full normalized comment
- * span; a finding matches only when its normalized length equals the rule
- * (clip reconstruction is deterministic), so no prefix family can grow
- * under a long rule. Applied in every check mode and in fix span selection;
- * the owner test pins the data against the live tree (comment-gate/test/nocomments.test.mjs).
- */
-
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { normText } from "./spans.mjs";

@@ -1,15 +1,3 @@
-/**
- * git-diff.mjs — the comment gate's -U0 diff range collection, carrying the
- * C-quoted header decode from git.mjs (#297), the GNU-patch TAB a padded name
- * arrives with (#2062), plus the content reads beside it: one `cat-file
- * --batch` over every requested path (#489), from the index (`--staged`, where
- * the per-path worktree fallback stays for paths the batch cannot resolve —
- * unmerged entries, the same trigger the per-path read used) or from a commit
- * tree (`--base`, where a path the committed range names must carry its bytes
- * in that tree: falling back to the work tree there lets an uncommitted edit
- * decide the verdict, #2065).
- */
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

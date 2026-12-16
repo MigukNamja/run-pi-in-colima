@@ -1,14 +1,8 @@
-/**
- * Seam: the comment gate's CLI surface — the scope subcommand's language
- * resolution and the usage/refusal exits (part of the
- * comment-gate/src/nocomments.mjs spec family).
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { TOOL, ROOT } from "./lib/gate-harness.mjs";
 
-/** ----- scope ----- */
 test("scope: language resolution honors the single-owner exclusion list", () => {
   const r = spawnSync(process.execPath, [TOOL, "scope"], { encoding: "utf8", cwd: ROOT });
   assert.equal(r.status, 0);
