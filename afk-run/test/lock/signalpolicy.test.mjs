@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { EventEmitter } from "node:events";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { armSignalPolicy } from "../../src/signalpolicy.mjs";
 import { TRAP_SIGNAL_POLICY, installTrapCleanup } from "../../src/afklock.mjs";
 
@@ -11,10 +12,12 @@ const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const COPIES = [
   "afk-run/src/signalpolicy.mjs",
   ".sandcastle/signalpolicy.mjs",
+];
+const SEAMS = [
   "credential-proxy/src/proxylifecycle/proxylifecycle-signalpolicy.mjs",
-  ".sandcastle/proxylifecycle/proxylifecycle-signalpolicy.mjs",
   "herdr/src/herdr/herdr-signalpolicy.mjs",
   ".sandcastle/herdr/herdr-signalpolicy.mjs",
+  ".sandcastle/proxylifecycle/proxylifecycle-signalpolicy.mjs",
 ];
 
 const fakeTarget = () => {
@@ -27,9 +30,19 @@ const fakeTarget = () => {
   return t;
 };
 
-test("#1410 signalpolicy.mjs — the six copies are byte-identical, afk-run/src owns the definition", () => {
+test("#2173 signalpolicy.mjs — the shipped full copy is byte-identical, afk-run/src owns the definition, and all four seams forward it", async () => {
   const digests = COPIES.map((rel) => createHash("sha256").update(readFileSync(resolve(ROOT, rel))).digest("hex"));
-  assert.ok(digests.every((d) => d === digests[0]), "every copy of signalpolicy.mjs must hash equal to the afk-run/src definition");
+  assert.ok(digests.every((d) => d === digests[0]), "every full copy of signalpolicy.mjs must hash equal to the afk-run/src definition");
+  const shared = await import("../../src/signalpolicy.mjs");
+  const shipped = await import(pathToFileURL(resolve(ROOT, ".sandcastle/signalpolicy.mjs")).href);
+  const names = Object.keys(shared);
+  assert.ok(names.length > 0, "afk-run/src/signalpolicy.mjs exports nothing, so a seam forwarding it would pass the identity checks below while carrying no engine");
+  assert.deepEqual(Object.keys(shipped).sort(), [...names].sort(), ".sandcastle/signalpolicy.mjs must forward every symbol afk-run/src/signalpolicy.mjs exports");
+  for (const rel of SEAMS) {
+    const base = rel.startsWith(".sandcastle/") ? shipped : shared;
+    const seam = await import(pathToFileURL(resolve(ROOT, rel)).href);
+    for (const name of names) assert.equal(seam[name], base[name], `${rel} must forward ${name} rather than carry a second definition of it`);
+  }
 });
 
 test("the engine traps exactly the declared signals and hands the signal to each step", () => {

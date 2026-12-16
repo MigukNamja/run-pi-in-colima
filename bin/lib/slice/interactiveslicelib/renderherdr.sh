@@ -23,8 +23,8 @@ render_ladder_modules \
   || die "template render failed: the herdr ladder package (one of herdr/src/herdr/herdr-ladder-*.mjs is missing or corrupt?)"
 render_template .sandcastle/herdr/herdr-ladder.mjs "$SCRIPT_DIR/../herdr/src/herdr/herdr-ladder.mjs" \
   || die "template render failed: .sandcastle/herdr/herdr-ladder.mjs (herdr/src/herdr/herdr-ladder.mjs missing or corrupt?)"
-render_template .sandcastle/herdr/herdr-signalpolicy.mjs "$SCRIPT_DIR/../herdr/src/herdr/herdr-signalpolicy.mjs" \
-  || die "template render failed: .sandcastle/herdr/herdr-signalpolicy.mjs (herdr/src/herdr/herdr-signalpolicy.mjs missing or corrupt?)"
+shipmanifest_write_shared_reexport .sandcastle/herdr/herdr-signalpolicy.mjs herdr/herdr-signalpolicy.mjs \
+  || die "re-export render failed: .sandcastle/herdr/herdr-signalpolicy.mjs (shipmanifest_shared_source names no shared source for herdr/herdr-signalpolicy.mjs — restore afk-run/src/signalpolicy.mjs in the installer checkout)"
 render_tui_entry
 render_vmguard_module
 }

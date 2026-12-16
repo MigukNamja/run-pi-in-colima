@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { KEYLESS_SENTINEL } from "../../../credential-proxy/src/proxylifecycle/proxylifecycle.mjs";
 import { cpTree } from "../../../harness/lib/cptree.mjs";
+import { copyProxyFamily } from "../../../harness/lib/proxymodules.mjs";
 
 export const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 export const LIB = join(ROOT, "bin", "lib", "storebootstrap.sh");
@@ -26,7 +27,7 @@ export function storeRepoFixture(models = MODELS) {
   const root = mkdtempSync(join(tmpdir(), "sb-repo-"));
   mkdirSync(join(root, ".sandcastle"), { recursive: true });
   mkdirSync(join(root, "bin", "lib"), { recursive: true });
-  for (const f of ["forwards.mjs", "proxylifecycle"]) cpTree(join(ROOT, ".sandcastle", f), join(root, ".sandcastle", f), { recursive: true });
+  copyProxyFamily(join(root, ".sandcastle"));
   copyFileSync(join(ROOT, "bin", "bootstrap-store.sh"), join(root, "bin", "bootstrap-store.sh"));
   copyFileSync(LIB, join(root, "bin", "lib", "storebootstrap.sh"));
   copyFileSync(join(ROOT, "bin", "lib", "envcheck.sh"), join(root, "bin", "lib", "envcheck.sh"));

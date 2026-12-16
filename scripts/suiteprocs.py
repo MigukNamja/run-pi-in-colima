@@ -134,7 +134,10 @@ def _ps_now():
 
 
 def _ps_describe(pid):
-    state, start, ppid, cmd = _table.get(pid) or ("?", 0, "?", "")
+    row = _table.get(pid)
+    if row is None:
+        return "?", "?", "", "?"
+    state, start, ppid, cmd = row
     assert isinstance(start, int), f"pid {pid} was recorded with a start of {start!r} instead of a whole count of seconds; sole_candidate places an orphan in a test's window by comparing that count, so a non-integer start leaves the leak unattributed"
     assert isinstance(ppid, int), f"pid {pid} was recorded with a parent of {ppid!r} instead of a pid; _ps_ours compares parents as integers to spot an orphan, and a non-integer parent never matches, so a reparented orphan is never adopted"
     return state, str(start) if start else "?", cmd, str(ppid)
@@ -152,6 +155,8 @@ def _ps_ours(pid, ppid, start, runner):
     assert isinstance(start, int), f"pid {pid} was offered for adoption with a start of {start!r} instead of a whole count of seconds; the decision compares it against this run's start, and a non-integer raises, taking the whole snapshot down"
     assert runner > 0, f"the runner was named as pid {runner} to be excluded from adoption; a non-positive pid is not a process, so the layer treats the supervisor's own process group as an orphan candidate"
     if pid in (runner, os.getpid(), 1):
+        return False
+    if not isinstance(ppid, int):
         return False
     if ppid != 1 and ppid != pid and ppid in _table:
         return False

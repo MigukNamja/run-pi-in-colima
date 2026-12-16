@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { makeFixtureTree } from "../harness/lib/fixturetree.mjs";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -101,10 +101,29 @@ test("the supervisor deletes a registered dir only after every descendant is gon
   }
 });
 
+const SUPERVISOR_BIN = "python3";
+
+const toolchainDir = () => {
+  const dir = mkdtempSync(join(tmpdir(), "supervisor-toolchain-"));
+  const linked = new Set([SUPERVISOR_BIN]);
+  for (const root of (process.env.PATH ?? "").split(":").filter((d) => d !== "")) {
+    let names = [];
+    try { names = readdirSync(root); } catch { continue; }
+    for (const name of names) {
+      if (linked.has(name)) continue;
+      linked.add(name);
+      symlinkSync(join(root, name), join(dir, name));
+    }
+  }
+  return dir;
+};
+
 test("without python3 the runner refuses, and the opt-out labels the run unsupervised", () => {
   const dir = makeFixtureTree("supervisor-fx-", "t", { "a.test.mjs": 'import { test } from "node:test";\ntest("x", () => {});\n', "b.test.mjs": 'import { test } from "node:test";\ntest("y", () => {});\n' });
+  const bin = toolchainDir();
+  const slots = mkdtempSync(join(tmpdir(), "supervisor-slotdir-"));
   try {
-    const env = { ...cleanFixtureEnv(), PATH: "", SUITE_IN_CLONE: "1" };
+    const env = { ...cleanFixtureEnv(), PATH: bin, SUITE_IN_CLONE: "1", CEZAR_SLOT_DIR: slots };
     delete env.NODE_TEST_CONTEXT;
     const refused = spawnSync(process.execPath, [SCRIPT, "t/*.test.mjs"], { cwd: dir, env, encoding: "utf8", timeout: spawnBackstopMs() });
     assert.equal(refused.status, 3);
@@ -112,8 +131,11 @@ test("without python3 the runner refuses, and the opt-out labels the run unsuper
     const optOut = spawnSync(process.execPath, [SCRIPT, "t/*.test.mjs"], { cwd: dir, env: { ...env, SUITE_UNSUPERVISED: "1" }, encoding: "utf8", timeout: spawnBackstopMs() });
     assert.equal(optOut.status, 0, optOut.stderr);
     assert.match(optOut.stderr, /UNSUPERVISED run/);
+    assert.doesNotMatch(optOut.stderr, /running without/, `the opt-out run answered ${JSON.stringify(optOut.status)} and skipped the slot — no bash on this fixture's PATH, or no readable slot library or writable slot directory — so it proved nothing about the supervised path it stands in for`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+    rmSync(bin, { recursive: true, force: true });
+    rmSync(slots, { recursive: true, force: true });
   }
 });
 
@@ -162,10 +184,10 @@ test("an orphan with no environment and no live parent is attributed to the one 
   try {
     const env = { ...process.env, SUITE_ORPHAN_BASELINE: "" };
     delete env.SUITE_TEST_FILE;
-    const alive = `kill -0 "$(cat "${stamp}")" 2>/dev/null`;
     const pidWritten = pollWhile(`[ ! -s "${stamp}" ]`, 250);
-    const sweepHold = pollWhile(alive, 10, 0.05);
-    const cmd = [`env SUITE_TEST_FILE=/clone/guards/sole.test.mjs sleep 0.3 & window=$!`, `( env -i sleep 5 & echo $! > "${stamp}" )`, pidWritten, sweepHold, "wait $window", "exit 0"].join("; ");
+    const orphanPending = `{ [ ! -s "$1" ] || kill -0 "$(cat "$1")" 2>/dev/null; }`;
+    const ownerWindow = `env SUITE_TEST_FILE=/clone/guards/sole.test.mjs sh -c '${pollWhile(orphanPending, 250)}' sh ${JSON.stringify(stamp)} & window=$!`;
+    const cmd = [ownerWindow, `( env -i sleep 5 & echo $! > "${stamp}" )`, pidWritten, "wait $window", "exit 0"].join("; ");
     const r = spawnSync("python3", [SUPERVISOR, ...nodeRunner(cmd)], { encoding: "utf8", timeout: spawnBackstopMs(), env });
     assert.match(r.stderr, /ORPHAN pid=\d+ .*test=\/clone\/guards\/sole\.test\.mjs by=window/, r.stderr);
   } finally {

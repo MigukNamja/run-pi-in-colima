@@ -46,6 +46,27 @@ test("#218 T1: destination closure — the ship step lands the shipped modules f
   }
 });
 
+test("#2173 the ship step lands the one definition and forwards it at every service-folder seam", () => {
+  const repo = mkdtempSync(join(tmpdir(), "afkslice-shared-"));
+  try {
+    mkdirSync(join(repo, ".sandcastle"), { recursive: true });
+    const r = moduleShipHarness(repo, ["afkslice_ship_modules"]);
+    assert.equal(r.status, 0, `the ship step must pass on a fresh-provision shape: ${r.stderr}`);
+    const shared = readFileSync(resolve(ROOT, "afk-run", "src", "signalpolicy.mjs"));
+    assert.ok(
+      readFileSync(join(repo, ".sandcastle", "signalpolicy.mjs")).equals(shared),
+      ".sandcastle/signalpolicy.mjs must land as afk-run/src/signalpolicy.mjs's bytes — it is the one definition",
+    );
+    assert.equal(
+      readFileSync(join(repo, ".sandcastle", "proxylifecycle", "proxylifecycle-signalpolicy.mjs"), "utf8"),
+      `export * from "../signalpolicy.mjs";\n`,
+      ".sandcastle/proxylifecycle/proxylifecycle-signalpolicy.mjs must land as a re-export of the shipped definition, never a second copy of it",
+    );
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
 test("#218 T2: the golden main.mts's relative-import set ⊆ the ship step's source list", () => {
   const authority = readFileSync(SHIPMANIFEST, "utf8");
   const listMatch = authority.match(/^AFK_MODULES_SHIPPED=\(([\s\S]*?)^\)/m);

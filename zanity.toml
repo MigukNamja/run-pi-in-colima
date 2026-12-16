@@ -352,7 +352,6 @@ disable = [
 # Every section below this block disables a DETERMINISTIC rule. Those keep their original per-file
 # width untouched: no gating rule is widened, re-enabled or moved by this change.
 
-
 [paths."bin/lib/slice/tpl/Dockerfile.tpl"]
 disable = ["privileged-container"]
 
@@ -368,9 +367,6 @@ disable = ["filesystem-in-test", "network-in-test", "process-in-test"]
 [paths."payload/**"]
 disable = ["filesystem-in-test", "network-in-test", "process-in-test"]
 
-[paths."test/reprovision.test.mjs"]
-disable = ["eager-test", "filesystem-in-test", "long-file", "long-test", "process-in-test"]
-
 [paths."test/reprovision-report.test.mjs"]
 disable = ["eager-test", "long-test"]
 
@@ -383,29 +379,8 @@ disable = ["dead-symbol"]
 [paths."afk-run/src/afklock.mjs"]
 disable = ["process-exit", "swallowed-error", "wide-scope"]
 
-[paths."afk-run/src/signalpolicy.mjs"]
-disable = ["duplicate-name", "structural-twins", "swallowed-error"]
-
-[paths."credential-proxy/src/proxylifecycle/proxylifecycle-signalpolicy.mjs"]
-disable = ["duplicate-name", "structural-twins", "swallowed-error"]
-
-[paths."herdr/src/herdr/herdr-signalpolicy.mjs"]
-disable = ["duplicate-name", "structural-twins", "swallowed-error"]
-
 [paths.".github/scripts/test/suiteheartbeat.test.mjs"]
 disable = ["dead-symbol", "eager-test", "filesystem-in-test", "long-test", "nondeterministic-test", "process-in-test", "shared-state-in-test", "sleep-in-test", "wall-clock-duration", "wide-scope"]
-
-[paths."afk-run/test/diffcov/diffcov.test.mjs"]
-disable = ["filesystem-in-test", "long-file", "process-in-test"]
-
-[paths."bin/lib/test/humantmp.test.mjs"]
-disable = ["filesystem-in-test", "process-in-test", "structural-twins"]
-
-[paths."afk-run/src/afkpick.mjs"]
-disable = ["dead-symbol"]
-
-[paths."bin/lib/test/gitleakspin-helpers.mjs"]
-disable = ["dead-symbol"]
 
 [paths."afk-run/test/afkqueue/afkqueue-prompts.test.mjs"]
 disable = ["unconstructive-error", "vague-error"]
@@ -413,25 +388,13 @@ disable = ["unconstructive-error", "vague-error"]
 [paths."afk-run/test/afkqueue/afkqueue-retries.test.mjs"]
 disable = ["misleading-error", "non-idempotent-retry", "partial-failure", "unconstructive-error", "vague-error"]
 
-# partial-failure family: 98 per-file tables (afk-run, vito, credential-proxy, scanners, .sandcastle, herdr, tui-run, comment-gate, .pi, vmguard and **/afkq) folded into one. Judgement rules only; they never gate.
+# Judgement-rule families folded into one table: partial-failure (98 per-file tables),
+# check-then-act (22), error-text (9) and query-with-side-effect (3), from afk-run, vito,
+# credential-proxy, scanners, .sandcastle, herdr, tui-run, comment-gate, .pi, vmguard and
+# **/afkq. Judgement rules only; they never gate.
 
 [paths."**/*"]
-disable = ["non-idempotent-retry", "partial-failure", "unconstructive-error"]
-
-# check-then-act family: 22 per-file tables (afk-run, vito, credential-proxy, scanners, .sandcastle, herdr, tui-run, comment-gate, .pi, vmguard and **/afkq) folded into one. Judgement rules only; they never gate.
-
-[paths."**/*"]
-disable = ["check-then-act", "non-idempotent-retry", "partial-failure", "unconstructive-error"]
-
-# error-text family: 9 per-file tables (afk-run, vito, credential-proxy, scanners, .sandcastle, herdr, tui-run, comment-gate, .pi, vmguard and **/afkq) folded into one. Judgement rules only; they never gate.
-
-[paths."**/*"]
-disable = ["misleading-error", "partial-failure", "unconstructive-error"]
-
-# query-with-side-effect: 3 per-file tables (afk-run, vito, credential-proxy, scanners, .sandcastle, herdr, tui-run, comment-gate, .pi, vmguard and **/afkq) folded into one. Judgement rules only; they never gate.
-
-[paths."**/*"]
-disable = ["query-with-side-effect"]
+disable = ["check-then-act", "misleading-error", "non-idempotent-retry", "partial-failure", "query-with-side-effect", "unconstructive-error"]
 
 # semantic-coupling / near-synonym: 175 open model findings over ~100 files, 119 of them fixture-in-fixture pairs where each suite builds its own rig. Settled at the test-file glob only, so the production signal stays.
 
