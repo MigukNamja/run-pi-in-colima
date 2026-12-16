@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { runCaptured } from "../../../harness/lib/runcaptured.mjs";
 import { egressLine, loadEgressAllowlist, parseProbe, probeEntries, probeScript, REACHABLE_RETRIES, runEgressProbe } from "../../src/proxylifecycle/proxylifecycle-egress.mjs";
 
+const PROBE_BUDGET_FOR_TESTS = 2;
+
 test("#936 the allowlist names exactly llmproxy and every entry carries a real reason", () => {
   const allow = loadEgressAllowlist();
   assert.deepEqual(allow.reachable.map((e) => e.id), ["llmproxy"], "growing the reachable list is a deliberate edit of this pin with a reason");
@@ -14,6 +16,15 @@ test("#936 reachable entries expand per proxy port and the probe script has one 
   const entries = probeEntries(loadEgressAllowlist(), [8081, 8082], "172.22.0.1");
   assert.deepEqual(entries.map((e) => e.id).slice(0, 2), ["llmproxy:8081", "llmproxy:8082"]);
   assert.equal(probeScript(entries).split("\n").length, entries.length + 1);
+});
+
+test("#936 the retry budget reaches the script a caller injects, and the shipped default is the one production gets", () => {
+  const entries = [{ id: "late", test: "true", expect: "reachable" }, { id: "dark", test: "false", expect: "blocked" }];
+  assert.ok(probeScript(entries, 3).includes("seq 1 3"), "an injected budget is the budget the reachable line loops over");
+  assert.ok(probeScript(entries, 3).includes("seq 1 1"), "a blocked entry still tries once whatever the reachable budget is");
+  assert.ok(probeScript(entries).includes(`seq 1 ${REACHABLE_RETRIES}`), "with no budget injected the script carries the shipped production ceiling");
+  assert.throws(() => probeScript(entries, 0), /whole number of times at least once/);
+  assert.throws(() => probeScript(entries, 2.5), /whole number of times at least once/);
 });
 
 test("#936 a blocked destination that connects fails closed and a missing verdict is unknown", () => {
@@ -40,12 +51,12 @@ test("#936 runEgressProbe runs on the run network and logs one line per host", (
 
 test("#936 a blocked verdict carries its rc and first stderr line so a refused launch names the cause", async () => {
   const entries = [{ id: "dead", test: "bash -c 'exec 3<>/dev/tcp/127.0.0.1/1'", expect: "reachable" }];
-  const out = (await runCaptured("bash", ["-c", probeScript(entries)])).stdout;
+  const out = (await runCaptured("bash", ["-c", probeScript(entries, PROBE_BUDGET_FOR_TESTS)])).stdout;
   assert.match(out, /^0 blocked$/m);
   assert.match(out, /^0 detail rc=1 /m);
   assert.match(out, /^env uid=/m);
   const lines = [];
-  runEgressProbe({ runDocker: () => out, network: "n", image: "i", ports: [1], gateway: "10.0.0.1", log: (l) => lines.push(l), allow: { reachable: [{ id: "x", host: "127.0.0.1", ports: 1, reason: "r" }], blocked: [] } });
+  runEgressProbe({ runDocker: () => out, network: "n", image: "i", ports: [1], gateway: "10.0.0.1", log: (l) => lines.push(l), allow: { reachable: [{ id: "x", host: "127.0.0.1", ports: 1, reason: "r" }], blocked: [] }, reachableRetries: PROBE_BUDGET_FOR_TESTS });
   assert.ok(lines.some((l) => /^AFK egress: env uid=/.test(l)));
   assert.ok(lines.some((l) => /^AFK egress:   detail rc=1 /.test(l)));
 });
