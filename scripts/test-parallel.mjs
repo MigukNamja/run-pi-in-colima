@@ -103,7 +103,7 @@ if (supervised) {
 const runShard = (g, name) => {
   assert(Array.isArray(g), `runShard's glob list is ${typeof g}; pass the shard's *.test.mjs paths`);
   assert(typeof name === "string" && name !== "", `runShard's shard name is ${JSON.stringify(name)}; pass "shardA" or "shardB"`);
-  const env = { ...withoutSupervisor(process.env), TMPDIR: suiteTmp, [SOCK_ROOT_ENV]: sockRoot, ...(scratch.ceiling ? { GIT_CEILING_DIRECTORIES: scratch.ceiling } : {}) };
+  const env = { ...withoutSupervisor(process.env), TMPDIR: suiteTmp, [SOCK_ROOT_ENV]: sockRoot, DO_NOT_TRACK: "1", ...(scratch.ceiling ? { GIT_CEILING_DIRECTORIES: scratch.ceiling } : {}) };
   delete env.NODE_TEST_CONTEXT;
   delete env.NODE_V8_COVERAGE;
   env.NODE_OPTIONS = guardNodeOptions({ env, fileTrace: telemetry, owner: true });

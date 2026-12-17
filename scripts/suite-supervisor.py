@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-import contextlib
 import os
 import shutil
 import signal
@@ -8,6 +7,7 @@ import tempfile
 import time
 
 from suiteprocs import adopted, become_subreaper, describe, direct_children, snapshot_procs
+from suitesupervisorlib import kill_or_mark, note_unkillable, report_crash
 
 MANIFEST_ENV = "SUITE_SUPERVISOR_MANIFEST"
 POLL_S = 0.05
@@ -132,6 +132,7 @@ class Watch:
         self.ceiling = load_anon_ceiling()
         self.anonymous = 0
         self.fired = set()
+        self.unkillable = set()
 
     def tolerate(self, owner):
         assert isinstance(owner, str), f"tolerate weighs the owner {owner!r} of an adopted process against the baseline of forgiven tests, and an owner that is not text has no name to compare against, so a known orphan is killed as a leak"
@@ -166,8 +167,7 @@ class Watch:
             if self.runner_status is None and self.orphans[pid][2]:
                 continue
             assert pid not in (self.runner, os.getpid()), f"the sweep is about to SIGKILL pid {pid} as an orphan the suite left behind, and a pid that is the runner {self.runner} or the supervisor itself ends the run it is grading"
-            with contextlib.suppress(ProcessLookupError):
-                os.kill(pid, signal.SIGKILL)
+            kill_or_mark(self.unkillable, pid)
         for _ in range(len(direct_children()) + 1):
             try:
                 pid, status = os.waitpid(-1, os.WNOHANG)
@@ -264,6 +264,7 @@ def settle(watch, manifest):
     if leaks:
         code = EXIT_ORPHANS_AND_FAILED if code else EXIT_ORPHANS
         sys.stderr.write(f"suite-supervisor: exit {code} — {'the tests passed' if code == EXIT_ORPHANS else 'the run was already not green'} and {'this process' if len(leaks) == 1 else 'these processes'} leaked: {'; '.join(leaks)}\n")
+    note_unkillable(watch.unkillable)
     assert len(leaks) <= len(watch.orphans), f"the {len(leaks)} leaks settle names are drawn from the {len(watch.orphans)} orphans the sweep recorded, and a leak that is not one of them names a process the sweep never saw and kills nobody"
     return code
 
@@ -288,4 +289,5 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    sys.excepthook = report_crash
     sys.exit(main(sys.argv[1:]))

@@ -1,12 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FILETRACE_PATH } from "../suite-telemetry.mjs";
 import { OWNER_PATH } from "../suite-owner.mjs";
 import { guardHookPath, guardNodeOptions, stallDumpPath, stripFileTrace } from "../suite-guard.mjs";
 import { childEnv } from "../domainslib/child.mjs";
 import { cleanFixtureEnv } from "../suiteclone.mjs";
+import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 const SEAM = join(ROOT, ".github", "scripts", "suite-guard.mjs");
@@ -67,4 +70,23 @@ test("suiteclone asks the seam what to strip instead of parsing the rendered str
 test("the credential proxy keeps its own NODE_OPTIONS composer, outside the seam", () => {
   assert.match(read(PROXY), /NODE_OPTIONS: "--disable-warning=UNDICI-EHPA"/);
   assert.doesNotMatch(read(SEAM), /vitoproxy|credential-proxy|UNDICI-EHPA/);
+});
+
+test("the shard env pins DO_NOT_TRACK, so a tool a test invokes cannot emit telemetry", () => {
+  const dir = mkdtempSync(join(tmpdir(), "suite-childenv-"));
+  try {
+    writeFileSync(
+      join(dir, "env.test.mjs"),
+      `import { test } from "node:test";\nimport assert from "node:assert/strict";\ntest("the suite child carries DO_NOT_TRACK", () => { assert.equal(process.env.DO_NOT_TRACK, "1"); });\n`,
+    );
+    const r = spawnSync(process.execPath, [SHARD, join(dir, "*.test.mjs")], {
+      cwd: dir,
+      encoding: "utf8",
+      timeout: spawnBackstopMs(),
+      env: { ...cleanFixtureEnv(), TMPDIR: tmpdir() },
+    });
+    assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
