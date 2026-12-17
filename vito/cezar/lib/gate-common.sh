@@ -100,3 +100,29 @@ repo_state() {
   git rev-parse HEAD 2>/dev/null || echo "HEAD unset"
   git symbolic-ref -q HEAD 2>/dev/null || echo "HEAD detached"
 }
+
+gate_pid_matches_main() {
+  local pidfile cur
+  pidfile="${TMPDIR:-/tmp}/.cezar-gate-main-pid-$$-${RANDOM}"
+  if ! sh -c 'echo $PPID' > "$pidfile" 2>/dev/null; then
+    rm -f "$pidfile" 2>/dev/null
+    echo "gate: the main-shell pid check could not run" >&2
+    return 1
+  fi
+  read cur < "$pidfile" 2>/dev/null || cur=""
+  rm -f "$pidfile" 2>/dev/null
+  if [ -z "$cur" ] || [ -z "${GATE_MAIN_PID:-}" ]; then
+    echo "gate: cannot confirm the main shell" >&2
+    return 1
+  fi
+  [ "$cur" = "$GATE_MAIN_PID" ]
+}
+
+gate_in_main_shell() {
+  local v0="${BASH_VERSINFO[0]}"
+  if [ "$v0" -ge 4 ]; then
+    [ "${BASH_SUBSHELL:-0}" -eq 0 ] && return 0
+    return 1
+  fi
+  gate_pid_matches_main
+}

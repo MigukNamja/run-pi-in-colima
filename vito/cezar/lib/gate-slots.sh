@@ -52,8 +52,29 @@ slot_try() {
   return 1
 }
 
+slot_nap_poll_int() {
+  local poll="${CEZAR_SLOT_POLL:-2}"
+  if [ "${BASH_VERSINFO[0]}" -lt 4 ] || { [ "${BASH_VERSINFO[0]}" -eq 4 ] && [ "${BASH_VERSINFO[1]}" -lt 1 ]; }; then
+    poll="${poll%%.*}"
+    [ "$poll" -ge 1 ] 2>/dev/null || poll=1
+  fi
+  SLOT_NAP_POLL="$poll"
+}
+
+slot_nap_rc_ok() {
+  local v0="${BASH_VERSINFO[0]}" v1="${BASH_VERSINFO[1]}"
+  case "$1" in
+    0|142) return 0 ;;
+    1) [ "$v0" -lt 4 ] && return 0
+       [ "$v0" -eq 4 ] && [ "$v1" -lt 1 ] && return 0 ;;
+  esac
+  return 1
+}
+
 slot_nap() {
-  local poll="${CEZAR_SLOT_POLL:-2}" rc=0 fifo
+  local poll rc=0 fifo
+  slot_nap_poll_int
+  poll="$SLOT_NAP_POLL"
   if [ "${SLOT_NAP_FD:-}" != 9 ]; then
     fifo="${TMPDIR:-/tmp}/cezar-slot-nap-$$.fifo"
     if mkfifo "$fifo" 2>/dev/null && exec 9<>"$fifo"; then
@@ -68,7 +89,7 @@ slot_nap() {
   else
     read -r -t "$poll" < /dev/zero || rc=$?
   fi
-  [ "$rc" = 0 ] || [ "$rc" = 142 ] || { echo "slot: the ${poll}s nap read ended on status $rc" >&2; return 1; }
+  slot_nap_rc_ok "$rc" || { echo "slot: the ${poll}s nap read ended on status $rc" >&2; return 1; }
   return 0
 }
 
