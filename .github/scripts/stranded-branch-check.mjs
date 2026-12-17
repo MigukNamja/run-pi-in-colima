@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 
 const MARKER = "stranded-branch-check";
 const DEAD_STATUSES = new Set(["done", "cancelled"]);
@@ -58,10 +58,34 @@ function ghCall(cwd, cmd, words) {
   return r.status === 0 ? r.stdout.trimEnd() : null;
 }
 
+function canonicalPath(p) {
+  assert(typeof p === "string" && p !== "", `canonicalPath resolves the filesystem identity of ${JSON.stringify(p)}, and an empty path has no identity for the registry containment check to compare`);
+  let cursor = p;
+  const missing = [];
+  for (;;) {
+    if (existsSync(cursor)) break;
+    const parent = dirname(cursor);
+    assert(parent !== cursor, `canonicalPath walked ${JSON.stringify(cursor)} to its parent ${JSON.stringify(parent)} and made no progress, so a path with no existing ancestor would spin here forever`);
+    missing.unshift(basename(cursor));
+    cursor = parent;
+  }
+  let canonical;
+  try {
+    canonical = realpathSync(cursor);
+  } catch {
+    canonical = cursor;
+  }
+  for (const part of missing) canonical = join(canonical, part);
+  assert(typeof canonical === "string" && canonical !== "", `canonicalPath settled ${JSON.stringify(p)} on ${JSON.stringify(canonical)}, and an empty answer would compare the registry against nothing and admit every path`);
+  return canonical;
+}
+
 function loadRegistry(root, path) {
   assert(typeof path === "string" && path !== "", `loadRegistry reads the run registry from ${JSON.stringify(path)}, and an empty path is the directory this process runs in`);
   const file = resolve(root, path);
-  assert(file.startsWith(`${root}/`), `loadRegistry reads the run registry beside the runs it judges, under ${root}, and ${file} is outside that tree — a --registry pointing elsewhere would decide liveness from a file this run never wrote`);
+  const rootReal = canonicalPath(root);
+  const fileReal = canonicalPath(file);
+  assert(fileReal.startsWith(`${rootReal}/`), `loadRegistry reads the run registry beside the runs it judges, under ${root}, and ${file} is outside that tree — a --registry pointing elsewhere would decide liveness from a file this run never wrote`);
   try {
     const runs = JSON.parse(readFileSync(file, "utf8"));
     return Array.isArray(runs) ? runs : null;
