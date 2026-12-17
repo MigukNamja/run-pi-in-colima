@@ -134,9 +134,10 @@ class Watch:
         self.fired = set()
         self.unkillable = set()
 
-    def tolerate(self, owner):
+    def tolerate(self, owner, source):
         assert isinstance(owner, str), f"tolerate weighs the owner {owner!r} of an adopted process against the baseline of forgiven tests, and an owner that is not text has no name to compare against, so a known orphan is killed as a leak"
-        if not owner:
+        assert source in ("none", "parentage", "window"), f"tolerate weighs the attribution source {source!r} of an adopted process between evidence and a window guess, and a source outside the three attribution() names is weighed as neither, so a daemon misattributed to a test's window fails the run as that test's owned leak again"
+        if not owner or source == "window":
             self.anonymous += 1
             return self.anonymous <= self.ceiling
         hit = matching(self.baseline, owner)
@@ -150,7 +151,7 @@ class Watch:
             return
         start, cmd, ppid = described(self.memory, pid)
         owner, source = attribution(self.memory, self.windows, pid, start)
-        known = self.tolerate(owner)
+        known = self.tolerate(owner, source)
         self.orphans[pid] = (start, cmd, known, owner, source)
         assert not known or owner or self.anonymous <= self.ceiling, f"note spares pid {pid} from the sweep only on a baseline name or inside the anonymous ceiling, and an ownerless orphan spared past that ceiling is a leak the run reports green"
         label = "KNOWN-ORPHAN (baseline, burn it down)" if known else "ORPHAN"
