@@ -85,11 +85,17 @@ const waitForText = async (path) => {
   }
   return "";
 };
-const beatTwice = async (beat) => {
-  const first = await waitForText(beat);
-  if (!first) return { counted: false, first: "", second: "" };
-  await pause(300);
-  return { counted: true, first, second: readFileSync(beat, "utf8") };
+const waitForGone = async (pid) => {
+  for (let i = 0; i < 40; i += 1) {
+    try {
+      process.kill(pid, 0);
+    } catch (e) {
+      assert.equal(e.code, "ESRCH", `the descendant ${pid} answered the probe with ${e.code}, which is neither there nor gone`);
+      return true;
+    }
+    await pause(50);
+  }
+  return false;
 };
 
 test("the pass embeds the files this commit stages, and nothing this commit deletes", () => held(repo({ "c.mjs": "export const c = 1;\n" }), (tree) => {
@@ -189,9 +195,9 @@ test("#2147: a bounded run takes its descendants with it, whether its child hang
   const beat = join(tree.root, "beat");
   const pidFile = join(tree.root, "beater.pid");
   const beater = join(tree.root, "beater.mjs");
-  write(beater, `import { writeFileSync } from "node:fs";\nlet n = 0;\nsetInterval(() => writeFileSync(${JSON.stringify(beat)}, String((n += 1))), 25);\nsetTimeout(() => process.exit(0), 20000);\n`);
+  write(beater, `import { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(beat)}, "alive");\nsetTimeout(() => process.exit(0), 20000);\n`);
   mkdirSync(tree.snap, { recursive: true });
-  for (const [shape, tail] of [["a child that hangs", "wait\n"], ["a child that exits while its descendant holds the pipe", "exit 0\n"]]) {
+  for (const [shape, tail] of [["a child that hangs", "wait\n"], ["a child that exits while its descendant holds the pipe", `while [ ! -s ${JSON.stringify(beat)} ]; do sleep 0.01; done\nexit 0\n`]]) {
     const bin = join(tree.dir, "forker");
     write(bin, `#!/usr/bin/env bash\n${JSON.stringify(process.execPath)} ${JSON.stringify(beater)} &\necho $! > ${JSON.stringify(pidFile)}\n${tail}`);
     chmodSync(bin, 0o755);
@@ -199,15 +205,15 @@ test("#2147: a bounded run takes its descendants with it, whether its child hang
     rmSync(pidFile, { force: true });
     let pid = 0;
     try {
-      const rc = await semanticRun({ zanity: bin, snapshot: tree.snap, store: join(tree.root, "store.db"), files: ["a.mjs"], secs: 1 });
+      const rc = await semanticRun({ zanity: bin, snapshot: tree.snap, store: join(tree.root, "store.db"), files: ["a.mjs"], secs: 3 });
       assert.equal(rc, 0, `${shape}: a hang is a skip, never a refusal: ${rc}`);
       const said = await waitForText(pidFile);
       assert.ok(said !== "", `${shape}: the descendant never named itself in ${JSON.stringify(pidFile)}, so there is no pid the bounded run could have taken with it`);
       pid = Number(said);
       assert.ok(Number.isInteger(pid) && pid > 0, `${shape}: the descendant named itself ${JSON.stringify(said)} as its pid, which is no pid`);
-      const { counted, first, second } = await beatTwice(beat);
-      assert.ok(counted, `${shape}: the descendant never counted, so nothing below proves anything about it`);
-      assert.equal(second, first, `${shape}: its descendant is still counting after the bound expired, so the timed-out child left it running against the tree`);
+      const proof = await waitForText(beat);
+      assert.ok(proof !== "", `${shape}: the descendant never proved it was alive in ${JSON.stringify(beat)}, so nothing below proves anything about it`);
+      assert.ok(await waitForGone(pid), `${shape}: the descendant ${pid} was still alive 2 s after the bound expired, so the timed-out child left it running against the tree`);
     } finally {
       if (pid > 0) {
         try { process.kill(pid, "SIGKILL"); } catch (e) { assert.equal(e.code, "ESRCH", `the leftover descendant pid ${pid} refused SIGKILL: ${e.message}`); }
