@@ -3,6 +3,7 @@
 .github/scripts/test/suiteheartbeat.test.mjs
 .github/scripts/test/tailfloor.test.mjs
 .github/scripts/test/verifylocal-depsguards.test.mjs
+.github/scripts/test/zanitysem.test.mjs
 afk-run/test/afkqueue/afkqueue-baselineunknown.test.mjs
 bin/lib/slice/tpl/test/holdscript.test.mjs
 bin/lib/test/afkreport/afkreport-banner.test.mjs
