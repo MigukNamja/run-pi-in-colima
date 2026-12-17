@@ -9,7 +9,7 @@ import { readProcs } from "../domainslib/procsample.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const alive = (pid) => {
+const live = (pid) => {
   try {
     process.kill(pid, 0);
     return true;
@@ -21,10 +21,10 @@ const alive = (pid) => {
 const waitForGone = async (pid, limitMs) => {
   const end = Date.now() + limitMs;
   while (Date.now() < end) {
-    if (!alive(pid)) return true;
+    if (!live(pid)) return true;
     await sleep(10);
   }
-  return alive(pid) === false;
+  return live(pid) === false;
 };
 
 const spawnShardWithDescendant = async (pidFile) => {
@@ -50,7 +50,7 @@ test("treeKill signals the shard's whole tree, not just the shard", async () => 
     const table = readProcs();
     const before = treeKill(shard.pid, "SIGKILL", table);
     assert.ok(before.signalled >= 2, `treeKill signalled ${before.signalled} members of pid ${shard.pid}'s tree; the shard and its descendant are both in it, so a count below two means the walk stopped at the root and the descendant was never signalled`);
-    assert.equal(before.alreadyGone, 0, `treeKill reported ${before.alreadyGone} of pid ${shard.pid}'s members as already gone while the shard was plainly alive; a refusal counted there would let the walk skip a member it should have signalled`);
+    assert.equal(before.alreadyGone, 0, `treeKill reported ${before.alreadyGone} of pid ${shard.pid}'s members as already gone while the shard was plainly live; a refusal counted there would let the walk skip a member it should have signalled`);
     assert.ok(await waitForGone(descendant, 5000), `descendant ${descendant} survived treeKill; it runs a 120s timer, so a live process here means the kill did not reach it`);
   } finally {
     rmSync(dir, { recursive: true, force: true });

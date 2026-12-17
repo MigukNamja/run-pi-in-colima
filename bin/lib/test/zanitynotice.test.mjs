@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CURL_STUB, GH_STUB, MODULE, NO_ZANITY_MANIFEST, PINNED, NOW, cacheBody, harness, logLines, noticeLine } from "./zanitynotice-helpers.mjs";
+import { CURL_STUB, GH_STUB, MODULE, NO_ZANITY_MANIFEST, PINNED, now, cacheBody, harness, logLines, noticeLine } from "./zanitynotice-helpers.mjs";
 import { seedReleaseCache } from "./releasecheckcache.mjs";
 import { FIXED_EPOCH, napCount } from "./gitleakspin-helpers.mjs";
 
@@ -20,7 +20,7 @@ test("#1351 the pin is read from the tools.list row, and a tree without the row 
     const bare = harness({ manifest: NO_ZANITY_MANIFEST });
     try {
       assert.equal(bare.run("zanitynotice_pinned").stdout, "", "a manifest without a zanity row yields no pin");
-      seedReleaseCache(bare.cachePath, NOW(), "v9.9.9");
+      seedReleaseCache(bare.cachePath, now(), "v9.9.9");
       assert.equal(bare.run("zanitynotice").stdout, "", "with no pin the notice stays silent");
     } finally {
       bare.cleanup();
@@ -50,7 +50,7 @@ test("#1351 the comparison is numeric per segment, and junk or an equal version 
 });
 
 test("#1351 a newer release prints exactly one line from the cache, with zero network calls", () => {
-  const h = harness({ stubs: [["gh", GH_STUB], ["curl", CURL_STUB]], cache: { attempt: NOW(), latest: "v0.8.0" } });
+  const h = harness({ stubs: [["gh", GH_STUB], ["curl", CURL_STUB]], cache: { attempt: now(), latest: "v0.8.0" } });
   try {
     const r = h.run("zanitynotice");
     assert.equal(r.status, 0, r.stderr);
@@ -63,8 +63,8 @@ test("#1351 a newer release prints exactly one line from the cache, with zero ne
 });
 
 test("#1351 an up-to-date pin, an older latest and no cache are all silent", () => {
-  const equal = harness({ cache: { attempt: NOW(), latest: `v${PINNED}` } });
-  const older = harness({ cache: { attempt: NOW(), latest: "v0.6.0" } });
+  const equal = harness({ cache: { attempt: now(), latest: `v${PINNED}` } });
+  const older = harness({ cache: { attempt: now(), latest: "v0.6.0" } });
   const none = harness();
   try {
     for (const [h, why] of [[equal, "latest equals the pin"], [older, "latest is older than the pin"], [none, "no cache at all"]]) {

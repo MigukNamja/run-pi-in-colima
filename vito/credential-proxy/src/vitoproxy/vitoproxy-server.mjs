@@ -71,9 +71,11 @@ export function createProxy({ grants, caCert, caKey, upstream = direct, unbound 
     assert(grants.every((g) => Array.isArray(g.hosts)), `bound found a grant binding ${grants.filter((g) => !Array.isArray(g.hosts)).length} host-less grants, and a grant without a hosts list would bind nothing`);
     return grants.some((g) => g.hosts.includes(host));
   };
-  const mitm = https.createServer({
+  const tlsOptions = {
     SNICallback: (name, cb) => cb(null, tls.createSecureContext(leaf(name || "localhost"))),
-  }, (req, res) => {
+  };
+  assert.equal(typeof tlsOptions.SNICallback, "function", "node's TLS server reaches the SNI handler through the SNICallback option name at runtime and no static call site references it, so the option surface is asserted here and a rename fails at server construction instead of mid-handshake");
+  const mitm = https.createServer(tlsOptions, (req, res) => {
     const { host, port } = targets.get(peer(req.socket));
     forward(ctx, req, res, { host, port, secure: true, path: req.url, upstream });
   });

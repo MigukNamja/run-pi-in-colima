@@ -112,7 +112,7 @@ const sweep = (dir) => {
 };
 
 const SHIM = join(ROOT, "bin/lib/gitshim");
-const shimGit = (dir, args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: "pipe", env: { ...ENV(dir), PATH: `${SHIM}:${process.env.PATH}` } });
+const gitShim = (dir, args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: "pipe", env: { ...ENV(dir), PATH: `${SHIM}:${process.env.PATH}` } });
 
 test("#999: a sandcastle-owned worktree is locked too, by the hook and by the sweep", () => {
   const { dir, run } = fixture();
@@ -136,7 +136,7 @@ test("#999: sandcastle's single-force worktree remove fails on a locked worktree
     run(["worktree", "add", "-q", "--lock", "-b", "afk/run1", wt]);
     assert.throws(() => run(["worktree", "remove", "--force", wt], dir), /locked/);
     assert.match(run(["worktree", "list"]), /run1/);
-    shimGit(dir, ["worktree", "remove", "--force", wt]);
+    gitShim(dir, ["worktree", "remove", "--force", wt]);
     assert.doesNotMatch(run(["worktree", "list"]), /run1/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -148,11 +148,11 @@ test("#999: the shim changes nothing but worktree remove --force, and never touc
   try {
     const wt = join(dir, "w");
     run(["worktree", "add", "-q", "--lock", "--detach", wt]);
-    assert.throws(() => shimGit(dir, ["worktree", "remove", wt]), /locked/);
+    assert.throws(() => gitShim(dir, ["worktree", "remove", wt]), /locked/);
     rmSync(wt, { recursive: true });
-    shimGit(dir, ["worktree", "prune"]);
+    gitShim(dir, ["worktree", "prune"]);
     assert.match(run(["worktree", "list"]), /\/w .*locked/);
-    assert.equal(shimGit(dir, ["rev-parse", "--is-inside-work-tree"]).trim(), "true");
+    assert.equal(gitShim(dir, ["rev-parse", "--is-inside-work-tree"]).trim(), "true");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -7,8 +7,8 @@ import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const ID = "auto-1";
-const NOW = new Date();
-const ago = (s) => new Date(NOW - s * 1000).toISOString();
+const now = new Date();
+const ago = (s) => new Date(now - s * 1000).toISOString();
 
 function fixture({ interval = 300, log, locks = {}, enabled = true }) {
   const dir = mkdtempSync(join(tmpdir(), "autolock-"));

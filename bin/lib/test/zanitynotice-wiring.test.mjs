@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { CACHE_REL, GH_STUB, MODULE, NOW, harness, logLines, noticeLine } from "./zanitynotice-helpers.mjs";
+import { CACHE_REL, GH_STUB, MODULE, now, harness, logLines, noticeLine } from "./zanitynotice-helpers.mjs";
 import { seedReleaseCache } from "./releasecheckcache.mjs";
 import { BASH, ROOT } from "./gitleakspin-helpers.mjs";
 import { spawnSync } from "node:child_process";
@@ -54,7 +54,7 @@ test("#1351 the cockpit's repo setup reports beside the tool census, and never f
 });
 
 test("#1351 a start whose cache says newer prints one line and touches no socket", () => {
-  const h = harness({ stubs: [["gh", GH_STUB]], cache: { attempt: NOW(), latest: "v0.8.0" } });
+  const h = harness({ stubs: [["gh", GH_STUB]], cache: { attempt: now(), latest: "v0.8.0" } });
   try {
     const block = BLOCK.join("\n");
     const r = spawnSync(BASH, ["-c", block], { encoding: "utf8", cwd: h.dir, env: h.env(), timeout: spawnBackstopMs() });
@@ -69,7 +69,7 @@ test("#1351 a start whose cache says newer prints one line and touches no socket
 test("#1351 the module writes its cache where the launchers' gitignore already covers it", () => {
   const h = harness();
   try {
-    seedReleaseCache(h.cachePath, NOW(), "v0.8.0");
+    seedReleaseCache(h.cachePath, now(), "v0.8.0");
     assert.equal(h.run("zanitynotice_cache_file; echo").stdout.trim(), CACHE_REL);
   } finally {
     h.cleanup();

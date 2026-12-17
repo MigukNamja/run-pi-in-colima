@@ -33,10 +33,10 @@ export function renderGolden(tpl, values = []) {
   return { bytes, dir };
 }
 
-export function discard(dir) {
-  assert(typeof dir === "string" && dir.length > 0, `discard was asked to remove ${JSON.stringify(dir)}, and rmSync of an empty path resolves to the process's working directory — the suite would delete the tree it is running in`);
+export function dispose(dir) {
+  assert(typeof dir === "string" && dir.length > 0, `dispose was asked to remove ${JSON.stringify(dir)}, and rmSync of an empty path resolves to the process's working directory — the suite would delete the tree it is running in`);
   rmSync(dir, { recursive: true, force: true });
-  assert(!existsSync(dir), `discard removed ${JSON.stringify(dir)} and it is still there — a golden render left behind would be compared against a stale copy`);
+  assert(!existsSync(dir), `dispose removed ${JSON.stringify(dir)} and it is still there — a golden render left behind would be compared against a stale copy`);
 }
 
 export function goldenBytes(name) {

@@ -23,7 +23,7 @@ const MANIFEST = [
   "",
 ].join("\n");
 const NO_ZANITY_MANIFEST = MANIFEST.split("\n").filter((l) => !l.startsWith("zanity|")).join("\n");
-const NOW = () => String(Math.floor(Date.now() / 1000));
+const now = () => String(Math.floor(Date.now() / 1000));
 const noticeLine = (pinned, latest) => `zanity update available: ${pinned} -> ${latest.replace(/^v/, "")} (pinned in tools.list)`;
 
 const GH_STUB = [
@@ -102,4 +102,4 @@ function harness({ stubs = [], manifest = MANIFEST, writeManifest = true, cache 
 const cacheBody = (path) => (existsSync(path) ? readFileSync(path, "utf8") : null);
 const logLines = (path, needle) => (existsSync(path) ? readFileSync(path, "utf8").split("\n").filter((l) => l.includes(needle)) : []);
 
-export { MODULE, CACHE_REL, PINNED, MANIFEST, NO_ZANITY_MANIFEST, NOW, noticeLine, GH_STUB, CURL_STUB, harness, cacheBody, logLines };
+export { MODULE, CACHE_REL, PINNED, MANIFEST, NO_ZANITY_MANIFEST, now, noticeLine, GH_STUB, CURL_STUB, harness, cacheBody, logLines };

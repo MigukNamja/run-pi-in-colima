@@ -46,7 +46,8 @@ test("§4.3 ordering: nothing before the pane is held, refresh on a newer sessio
     sock.destroy();
 
     writeFileSync(join(ctx.sessionsDir, "second.jsonl"), "{}\n");
-    utimesSync(join(ctx.sessionsDir, "first.jsonl"), new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
+    const longPast = new Date(0);
+    utimesSync(join(ctx.sessionsDir, "first.jsonl"), longPast, longPast);
     const [refreshed] = await awaitFrames(
       ctx.upstream.seen,
       (f) => isSessionFrame(f) && f.params.agent_session_path.endsWith("second.jsonl"),

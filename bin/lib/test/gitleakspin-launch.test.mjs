@@ -11,7 +11,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { CACHE_REL, NOW, noticeLine, cacheBody, logLines } from "./gitleakspin-helpers.mjs";
+import { CACHE_REL, now, noticeLine, cacheBody, logLines } from "./gitleakspin-helpers.mjs";
 import { seedReleaseCache } from "./releasecheckcache.mjs";
 import { launcherSandbox, launchLauncher } from "./gitleakspin-launchers.mjs";
 
@@ -31,7 +31,7 @@ const walkFiles = (root) => {
 test("#498 the launchers print the notice from the cache with zero network calls, and the notice never reaches the child", () => {
   const dir = launcherSandbox();
   try {
-    seedReleaseCache(join(dir, CACHE_REL), NOW(), "v8.99.9");
+    seedReleaseCache(join(dir, CACHE_REL), now(), "v8.99.9");
     const t = launchLauncher(dir, "tui.sh");
     assert.equal(t.status, 0, `tui.sh: ${t.stderr}`);
     const notice = noticeLine("8.30.1", "v8.99.9");
@@ -54,7 +54,7 @@ test("#498 the launchers print the notice from the cache with zero network calls
 test("#498 the launcher probe arms make zero calls and print no notice, even with a stale pin cached", () => {
   const dir = launcherSandbox();
   try {
-    seedReleaseCache(join(dir, CACHE_REL), NOW(), "v8.99.9");
+    seedReleaseCache(join(dir, CACHE_REL), now(), "v8.99.9");
     const beforeProbe = cacheBody(dir);
     const p = launchLauncher(dir, "afk.sh", { args: ["--preflight"], env: { GH_MODE: "hang" } });
     assert.equal(p.status, 0, `afk.sh --preflight: ${p.stderr}`);
@@ -92,7 +92,7 @@ test("#892 a launch makes no release-tag fetch, with or without a cache, even on
 test("#498 stream containment: the notice rides the launcher's stdout only — never the child's env, stdin, or argv", () => {
   const dir = launcherSandbox();
   try {
-    seedReleaseCache(join(dir, CACHE_REL), NOW(), "v8.99.9");
+    seedReleaseCache(join(dir, CACHE_REL), now(), "v8.99.9");
     const stdinDump = join(dir, "stdin.dump");
     const envDump = join(dir, "env.dump");
     const t = launchLauncher(dir, "tui.sh", {

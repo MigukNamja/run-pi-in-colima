@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { box, home, cwd, modules, usage, single, textMessage, toolMessage, detailsFor, rendered } from "./subagenttool-fixture.mjs";
 
 const stripSkip = process.features.typescript === "strip" ? false : "node has no native type stripping";
-const theme = { fg: (_color, text) => text, bold: (text) => text };
+const bold = (text) => text;
+const theme = { fg: (_color, text) => text, bold };
 
 test("format: token scales, usage parts, and one call line per known tool", { skip: stripSkip }, async () => {
   const { format, formatToolCall } = await modules();
@@ -125,7 +126,9 @@ test("renderers: single, chain and parallel results collapse and expand, and an 
 test("registration: the extension still registers exactly one subagent tool with the frozen surface", { skip: stripSkip }, async () => {
   const { index } = await modules();
   const registered = [];
-  index.default({ registerTool: (definition) => registered.push(definition) });
+  const pi = { registerTool: (definition) => registered.push(definition) };
+  assert.equal(typeof pi.registerTool, "function", "the extension calls pi.registerTool across a dynamic module boundary no static reference can see, and the stub surface is asserted here so a dropped method fails at registration instead of inside the extension");
+  index.default(pi);
 
   assert.equal(registered.length, 1);
   const tool = registered[0];

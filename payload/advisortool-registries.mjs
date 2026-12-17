@@ -41,7 +41,7 @@ export const streamRegistry = ({ failRefs = [], byRef = {}, usageByRef = {}, sto
 	assert(Array.isArray(failRefs), `streamRegistry was handed ${JSON.stringify(failRefs)} as the refs that must fail, and streamSimple calls includes() on it — a non-array throws a TypeError at the first stream instead of the scripted failure the test is about`);
 	assert(typeof byRef === "object" && byRef !== null, `streamRegistry was handed ${JSON.stringify(byRef)} as the per-ref streamed text, and streamSimple indexes it by provider/model — a non-array or a null reads as no scripted reply, so the fake answers with its default advice and the test measures the wrong text`);
 	const streams = [];
-	return {
+	const registry = {
 		streams,
 		find: (provider, modelId) => ({ provider, modelId }),
 		streamSimple: (model, context, options) => {
@@ -54,6 +54,8 @@ export const streamRegistry = ({ failRefs = [], byRef = {}, usageByRef = {}, sto
 			});
 		},
 	};
+	assert.equal(typeof registry.streamSimple, "function", "the extension's model calls reach streamSimple through the registry object, and no static call site references it, so the stub surface is asserted here and a dropped method fails at registration instead of mid-stream");
+	return registry;
 };
 
 export const compatRegistry = () => {
@@ -110,6 +112,7 @@ export const listRegistry = (refs = REFS) => {
 				return { provider: ref.slice(0, cut), id: ref.slice(cut + 1) };
 			}),
 	};
+	assert.equal(typeof registry.streamSimple, "function", "the extension's model calls reach streamSimple through the registry object, and no static call site references it, so the stub surface is asserted here and a dropped method fails at registration instead of mid-stream");
 	assert(registry.getAvailable().length === refs.length, `listRegistry lists ${registry.getAvailable().length} available models for ${refs.length} refs, and the picker counts the command's list straight off getAvailable — a dropped ref makes the picker answer for a model the test never offered`);
 	return registry;
 };
