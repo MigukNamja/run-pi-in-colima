@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { acquireLock } from "../../src/afklock.mjs";
 import { lockFixture, lockPath, until, lockChild, awaitExit } from "./afklock-kit.mjs";
 
@@ -9,7 +10,7 @@ test("review correctness case, cross-process: a holder stalled in synchronous ma
   try {
     const child = lockChild(h.dir, "stalled");
     const done = awaitExit(child);
-    assert.ok(until(() => existsSync(lockPath(h.dir))), "the child never acquired");
+    assert.ok(until(() => existsSync(join(h.dir, "child-ready"))), "the child never finished acquiring the lock — a contender that reads the lock before holder.json lands measures the mkdir-to-holder gap, not the stalled holder");
     const firstMtime = statSync(lockPath(h.dir)).mtimeMs;
     const contender = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, staleMs: 30_000 });
     assert.equal(contender.acquired, false, "a stalled-but-heartbeating holder is never taken over");
