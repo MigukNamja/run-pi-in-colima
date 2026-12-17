@@ -28,9 +28,9 @@ export function dockerAvailable(docker) {
   }
 }
 
-export const cliDocker = (args, opts = {}) => {
-  assert(Array.isArray(args), `cliDocker runs docker with ${typeof args}, and callers hand it the argv array`);
-  assert(opts.input === undefined || typeof opts.input === "string", `cliDocker feeds docker ${typeof opts.input}, and callers hand it either no stdin or the handoff text`);
+export const dockerCli = (args, opts = {}) => {
+  assert(Array.isArray(args), `dockerCli runs docker with ${typeof args}, and callers hand it the argv array`);
+  assert(opts.input === undefined || typeof opts.input === "string", `dockerCli feeds docker ${typeof opts.input}, and callers hand it either no stdin or the handoff text`);
   return execFileSync("docker", args, { encoding: "utf8", input: opts.input, stdio: ["pipe", "pipe", "pipe"] });
 };
 
@@ -75,7 +75,7 @@ function cleanProbeRun({ docker, upstream, upNet }) {
   }
 }
 
-export async function runProbe({ docker = cliDocker, image, logDir, work }) {
+export async function runProbe({ docker = dockerCli, image, logDir, work }) {
   assert(typeof image === "string", `runProbe probes with ${typeof image}, and main hands it the image it just built`);
   assert(typeof logDir === "string", `runProbe reads the egress log from ${typeof logDir}, and main hands it the log directory it created`);
   const results = [];
@@ -120,7 +120,7 @@ export async function runProbe({ docker = cliDocker, image, logDir, work }) {
 export async function main(env = process.env) {
   assert(typeof env === "object", `main reads ${typeof env}, and callers hand it the process env or a test env`);
   if (env.VITO_PROBE !== "1") return console.log("SKIP vito proxy probe: set VITO_PROBE=1 to run it");
-  if (!dockerAvailable(cliDocker)) return console.log("SKIP vito proxy probe: docker is not available");
+  if (!dockerAvailable(dockerCli)) return console.log("SKIP vito proxy probe: docker is not available");
   const root = defaultRunDir();
   mkdirSync(root, { recursive: true, mode: 0o700 });
   const work = mkdtempSync(join(root, "probe-"));

@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadHandoff, renderHandoff } from "../../src/vitoproxy/vitoproxy-handoff.mjs";
-import { parseGrants } from "../../src/vitoproxy/vitoproxy-policy.mjs";
+import { decide, parseGrants } from "../../src/vitoproxy/vitoproxy-policy.mjs";
 
 const grants = parseGrants([{ name: "T", value: "sekret", hosts: ["h.test"], header: "x-t" }]);
 const text = renderHandoff(grants);
@@ -35,4 +35,22 @@ test("env and argv channels are refused, as is anything unknown", () => {
 
 test("invalid JSON refuses without echoing the input", () => {
   assert.throws(() => loadHandoff({ channel: "stdin", stdinText: "sekret{" }), (e) => !e.message.includes("sekret"));
+});
+
+test("a repo-bound grant keeps its binding across the handoff and refuses a push to a different repo", () => {
+  const bound = parseGrants([{ name: "T", value: "sekret", hosts: ["h.test"], header: "x-t", repo: "acme/secret" }]);
+  const back = loadHandoff({ channel: "stdin", stdinText: renderHandoff(bound) });
+  assert.equal(back[0].repo, "acme/secret");
+  const wrongRepo = decide(back, { host: "h.test", path: "/repos/evil/other.git/info/refs?service=git-receive-pack", headers: { "x-t": "sekret" } });
+  assert.deepEqual(wrongRepo, { action: "refuse", reason: "unbound-repo", secret: null });
+  const rightRepo = decide(back, { host: "h.test", path: "/acme/secret.git/info/refs?service=git-receive-pack", headers: { "x-t": "sekret" } });
+  assert.deepEqual(rightRepo, { action: "inject", secret: "T", header: "x-t", value: "sekret" });
+});
+
+test("a grant without a repo renders no repo key and stays repo-agnostic", () => {
+  assert.equal(text.includes("\"repo\""), false);
+  const back = loadHandoff({ channel: "stdin", stdinText: text });
+  assert.equal(back[0].repo, null);
+  const anyRepo = decide(back, { host: "h.test", path: "/any/thing.git/info/refs?service=git-receive-pack", headers: { "x-t": "sekret" } });
+  assert.deepEqual(anyRepo, { action: "inject", secret: "T", header: "x-t", value: "sekret" });
 });

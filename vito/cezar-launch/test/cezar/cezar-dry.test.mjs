@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { makeCezarFixture } from "./cezar-fixture.mjs";
 
 const pidOf = (f) => readFileSync(join(f.dir, "state", "cezar.pid"), "utf8").trim();
-const alive = (pid) => { try { process.kill(Number(pid), 0); return true; } catch { return false; } };
+const live = (pid) => { try { process.kill(Number(pid), 0); return true; } catch { return false; } };
 
 test("--help and -h print the full help to stdout and exit 0", () => {
   const f = makeCezarFixture();
@@ -79,7 +79,7 @@ test("dry-run stop never signals the running launcher", () => {
   const r = f.run("stop --dry-run");
   assert.equal(r.status, 0);
   assert.match(r.stdout, new RegExp(`would SIGTERM pid ${pid}`));
-  assert.ok(alive(pid));
+  assert.ok(live(pid));
   assert.equal(f.run("status").status, 0);
   f.cleanup();
 });
@@ -114,7 +114,7 @@ test("dry-run restart changes nothing and keeps the pid", () => {
   assert.match(r.stdout, /would SIGTERM/);
   assert.match(r.stdout, /would then start/);
   assert.equal(pidOf(f), pid);
-  assert.ok(alive(pid));
+  assert.ok(live(pid));
   f.cleanup();
 });
 

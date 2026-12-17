@@ -33,7 +33,8 @@ export async function load(url, context, next) {
   return next(url, context);
 }`;
 
-const theme = { fg: (_c, t) => t, bold: (t) => t };
+const bold = (t) => t;
+const theme = { fg: (_c, t) => t, bold };
 
 function result(step, agent, exitCode, text) {
   return {

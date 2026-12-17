@@ -1,6 +1,6 @@
 /**
  * Seam: bin/lib/test/gitleakspin-helpers.mjs — the pin-freshness probe's module fixtures: the
- * canonical MODULE path and BASH, the cache path/NOW/noticeLine vocabulary, resolveCmd
+ * canonical MODULE path and BASH, the cache path/now/noticeLine vocabulary, resolveCmd
  * and the boring-coreutils tool dir (no gh, no curl, no timeout(1)), moduleHarness's
  * scrubbed-PATH runner over the shipped copy, and the cacheBody/logLines cache spies the
  * module and launcher families share.
@@ -18,7 +18,7 @@ const BASH = resolveCmd("bash");
 
 const CACHE_REL = join(".sandcastle", ".gitleaks-release-check");
 const FIXED_EPOCH = 1700000000;
-const NOW = () => String(Math.floor(Date.now() / 1000));
+const now = () => String(Math.floor(Date.now() / 1000));
 const noticeLine = (pinned, latest) =>
   `gitleaks: pinned v${pinned}, latest ${latest} — bump bin/lib/gitleakspin.sh, then re-run bin/init-repo.sh`;
 
@@ -164,6 +164,6 @@ function removeTree(dir, attempts = 40) {
 }
 
 export {
-  ROOT, MODULE, BASH, CACHE_REL, FIXED_EPOCH, NOW, noticeLine, resolveCmd, BORING_TOOLS, linkTool, linkBoringTools, sleepSpy, dateSpy,
+  ROOT, MODULE, BASH, CACHE_REL, FIXED_EPOCH, now, noticeLine, resolveCmd, BORING_TOOLS, linkTool, linkBoringTools, sleepSpy, dateSpy,
   moduleHarnessStandalone, cacheBody, logLines, logAll, napCount, moduleHarness, removeTree,
 };

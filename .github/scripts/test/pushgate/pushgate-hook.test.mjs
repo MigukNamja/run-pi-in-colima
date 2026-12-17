@@ -114,6 +114,35 @@ test("#644: every escalation trigger selects the whole tree — a global trigger
   });
 });
 
+test("#2193: a push of a non-HEAD branch ref blocks with a named refusal — the silent skip is gone", () => {
+  withPushgateRepo((repo) => {
+    repo.g(["checkout", "-q", "-b", "side"]);
+    const sideSha = repo.commit("a side change", { "tool/x.mjs": "export const T = 1;\n" });
+    repo.g(["checkout", "-q", "main"]);
+    const fresh = push(repo, `refs/heads/side ${sideSha} refs/heads/side ${"0".repeat(40)}\n`);
+    assert.equal(fresh.status, 1, fresh.out);
+    assert.match(fresh.out, /pre-push: push blocked — the pushed ref refs\/heads\/side is not the checked-out branch \(HEAD\)/);
+    assert.match(fresh.out, /check it out and push it, or push HEAD/);
+    assert.doesNotMatch(fresh.out, /pre-push: skipped/, "a non-HEAD branch push never reads as a skip");
+    assert.equal(fresh.calls, "", "the refusal replaces the silent skip — no gate ran");
+    const known = push(repo, `refs/heads/side ${sideSha} refs/heads/side ${repo.g(["rev-parse", "origin/main"]).trim()}\n`);
+    assert.equal(known.status, 1, known.out);
+    assert.match(known.out, /the pushed ref refs\/heads\/side is not the checked-out branch \(HEAD\)/);
+  });
+});
+
+test("#2193: a branch at HEAD's sha is gated like HEAD — the pushed commits are the judged ones", () => {
+  withPushgateRepo((repo) => {
+    repo.commit("a clean change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
+    const head = repo.g(["rev-parse", "HEAD"]).trim();
+    repo.g(["branch", "twin", head]);
+    const r = push(repo, `refs/heads/twin ${head} refs/heads/twin ${"0".repeat(40)}\n`);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /pre-push: gating origin\/main\.\.HEAD \(1 commit\(s\)\)/);
+    assert.doesNotMatch(r.out, /push blocked/);
+  });
+});
+
 test("#650: the hook never takes an outer run's VERIFY_LOG as its log base — an inherited path truncated the host domain's live TAP mid-run", () => {
   withPushgateRepo((repo) => {
     const scratch = mkdtempSync(join(tmpdir(), "pushgate-outer-"));

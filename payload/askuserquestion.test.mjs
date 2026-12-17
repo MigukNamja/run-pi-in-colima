@@ -56,6 +56,8 @@ const register = async (piOverrides = {}) => {
 		},
 		...piOverrides.hooks,
 	};
+	assert.equal(typeof pi.registerTool, "function", "the extension calls pi.registerTool across a dynamic module boundary no static reference can see, and the stub surface is asserted here so a dropped method fails at registration instead of inside the extension");
+	assert.equal(typeof pi.setActiveTools, "function", "the extension calls pi.setActiveTools across a dynamic module boundary no static reference can see, and the stub surface is asserted here so a dropped method fails at registration instead of inside the extension");
 	m.default(pi);
 	return { registered, events, pi };
 };
@@ -76,7 +78,8 @@ const uiQueue = (answers) => {
 	return { select: async () => it.next().value, input: async () => it.next().value };
 };
 
-const theme = { fg: (_k, s) => s, bold: (s) => s };
+const bold = (s) => s;
+const theme = { fg: (_k, s) => s, bold };
 
 test("#556: registration — exactly one tool, named and exposed model-only, with the reconciler wired", async () => {
 	await modules();

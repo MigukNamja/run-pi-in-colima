@@ -30,6 +30,12 @@ test("the schedule settles on the sample interval once the container is capped",
     const delays = [];
     const docker = vmguardFakeDocker({ ids: [] });
     let discovery = 0;
+    const setTimeoutFn = (fn, delay) => {
+      delays.push(delay);
+      if (delays.length <= 3) fn();
+      return delays.length;
+    };
+    const clearTimeoutFn = () => {};
     const guard = startGuard(docker, logPath, {
       run: (args) => {
         if (args[0] === "ps") {
@@ -39,12 +45,8 @@ test("the schedule settles on the sample interval once the container is capped",
         }
         return docker.run(args);
       },
-      setTimeoutFn: (fn, delay) => {
-        delays.push(delay);
-        if (delays.length <= 3) fn();
-        return delays.length;
-      },
-      clearTimeoutFn: () => {},
+      setTimeoutFn,
+      clearTimeoutFn,
     });
     await new Promise((done) => setImmediate(done));
     assert.deepEqual(delays.slice(0, 3), [0, CAP_RETRY_MS, SAMPLE_INTERVAL_MS]);
@@ -79,11 +81,14 @@ test("a tick touches the log once: one mkdir and one append per tick, whatever t
   const docker = vmguardFakeDocker({ ids: [ID, second] });
   const mkdirs = [];
   const appends = [];
-  const guard = startGuard(docker, "/vmguard-counts/logs/vmguard.jsonl", {
+  const appendFn = (path, text) => appends.push({ path, text });
+  const options = {
     autoStart: false,
     mkdirFn: (dir) => mkdirs.push(dir),
-    appendFn: (path, text) => appends.push({ path, text }),
-  });
+    appendFn,
+  };
+  assert.equal(typeof options.mkdirFn, "function", "the guard reaches mkdirFn through the options object at write time, and no static call site references the fake, so the stub surface is asserted here and a dropped method turns every write into a silent no-op");
+  const guard = startGuard(docker, "/vmguard-counts/logs/vmguard.jsonl", options);
   guard.tick();
   guard.tick();
   guard.stop();

@@ -147,6 +147,9 @@ const ADVANCE = {
   },
 };
 
+assert.equal(typeof ADVANCE.ident, "function", "the scanner dispatches every token through the ADVANCE table by name and no static call site references a handler, so the table surface is asserted here and a renamed handler fails at load instead of mid-scan");
+assert.equal(typeof ADVANCE.punct, "function", "the scanner dispatches every token through the ADVANCE table by name and no static call site references a handler, so the table surface is asserted here and a renamed handler fails at load instead of mid-scan");
+
 function advance(t, st, specs) {
   assert(typeof t.type === "string", `the scanner dispatched the token ${JSON.stringify(t)} to the handler that knows its type, and that lookup is keyed on the type — anything else finds no handler and the token is skipped without updating the state the next token is read against`);
   const fn = ADVANCE[t.type];

@@ -38,6 +38,7 @@ export const registered = async (piOverrides = {}) => {
 		setThinkingLevel: (level) => calls.thinking.push(level),
 		appendUsage: piOverrides.appendUsage ?? ((record) => usage.push(record)),
 	};
+	assert(typeof pi.registerTool === "function" && typeof pi.setActiveTools === "function" && typeof pi.setModel === "function" && typeof pi.setThinkingLevel === "function", `the extension drives the recording pi through registerTool, setActiveTools, setModel and setThinkingLevel across a dynamic module boundary no static reference can see, and the stub surface is asserted here so a dropped method fails at registration instead of inside the extension`);
 	m.default(pi);
 	assert(tools.length > 0, `registering the shipped advisor extension against the recording pi yielded no tools, and every test in this family calls tools[0] — an extension that registered nothing fails inside the extension instead of here, under a message about the tool call`);
 	assert(commands.size > 0, `registering the shipped advisor extension yielded no commands, and the picker tests open the model command by name — a command that never registered reads as a registration that vanished`);

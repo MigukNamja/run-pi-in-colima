@@ -5,6 +5,7 @@
 // this repo's `type: "commonjs"` produces, mirrored by NODE_PATH instead of
 // pi's jiti aliases.
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 
 const EXT = new URL("../../.sandcastle/.pi/extensions/copy-code.ts", import.meta.url);
 const mod = await import(EXT);
@@ -19,6 +20,9 @@ assert.equal(typeof ext, "function", "the module exports a default factory");
 assert.equal(typeof extractFencedBlocks, "function", "the module exports the parser for the unit matrix");
 assert.equal(typeof snapSelectionToSource, "function", "the module exports the selection matcher for the unit matrix");
 assert.equal(SNAPSHOT_GLOBAL, "__sandcastleClipboardSnapshot", "the global the patched renderer calls");
+
+const piStub = createRequire(import.meta.url)("@earendil-works/pi-coding-agent");
+assert.equal(typeof piStub.copyToClipboard, "function", "the stub the extension imports exposes the clipboard call — a renamed export fails here, not inside the extension's runtime call");
 
 // ---------------------------------------------------------------------------
 // 1. Parser matrix (A1)
