@@ -21,7 +21,7 @@ function datedLock(aheadMs) {
   return { dir, lock };
 }
 
-function within(actual, expected, message) {
+function inside(actual, expected, message) {
   assert.ok(Math.abs(actual - expected) <= 1_000, `${message}: expected ~${expected}, got ${actual}`);
 }
 
@@ -38,7 +38,7 @@ test("lockAgeMs: a future-dated mtime is skew, not age — it reads 0 and never 
   const { dir, lock } = datedLock(600_000);
   try {
     assert.equal(lockAgeMs(lock, NOW_MS), 0, "a mtime 10 minutes ahead reads 0, not 600s");
-    within(lockAgeMs(lock, NOW_MS + 660_000), 60_000, "once our clock passes the mtime the elapsed time counts again");
+    inside(lockAgeMs(lock, NOW_MS + 660_000), 60_000, "once our clock passes the mtime the elapsed time counts again");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -48,7 +48,7 @@ test("lockAgeMs: a future mtime past the skew cap is the skew itself — the wed
   const { dir, lock } = datedLock(MONTH_MS);
   try {
     const age = lockAgeMs(lock, NOW_MS);
-    within(age, MONTH_MS, "a month ahead is no clock we read: the age is the skew, so the lock is stale");
+    inside(age, MONTH_MS, "a month ahead is no clock we read: the age is the skew, so the lock is stale");
     assert.ok(age > 30_000, `the capped skew clears any staleness threshold in use, got ${age}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });

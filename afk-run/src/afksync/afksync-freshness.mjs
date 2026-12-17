@@ -80,12 +80,12 @@ export function hasArgv(argv) {
 export async function prepareGateWorktree({ root, wt, gate, logPath, verifyLog = null, out = null }) {
   assert(typeof wt === "string" && wt.length > 0, `prepareGateWorktree installed the merged dependencies in the throwaway worktree at ${JSON.stringify(wt)}, and an empty path would install them wherever the runner's working directory happens to be, outside the tree the gate removes afterwards`);
   assert(typeof gate === "object", `prepareGateWorktree read the gate's dependency step out of ${typeof gate}, and the install it runs is the gate's own cache and bound — a gate that is not an object installs nothing and the suite then runs without its dependencies`);
-  const keep = (refusal) => {
+  const kept = (refusal) => {
     assert(typeof refusal === "object", `the worktree's failure was carried onto the refusal of type ${typeof refusal} that the boundary prints, and keepGateLog appends the captured output to that refusal's repair — a refusal that is not an object is printed as its own text instead`);
     assert(typeof root === "string" && root.length > 0, `the captured gate output was copied into the tree at root for the operator to read after the worktree was removed, and a root of ${JSON.stringify(root)} would file it under a tree that never ran the gate`);
     return { refusal: keepGateLog({ root, wt, logPath, refusal, verifyLog }) };
   };
   const installed = await installMergedDeps({ wt, gate, logPath, root, out });
-  if (installed) return keep(installed);
+  if (installed) return kept(installed);
   return {};
 }

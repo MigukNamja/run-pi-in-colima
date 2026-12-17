@@ -62,12 +62,13 @@ function canonicalPath(p) {
   assert(typeof p === "string" && p !== "", `canonicalPath resolves the filesystem identity of ${JSON.stringify(p)}, and an empty path has no identity for the registry containment check to compare`);
   let cursor = p;
   const missing = [];
-  for (;;) {
+  for (let depth = 0; depth < 256; depth++) {
     if (existsSync(cursor)) break;
     const parent = dirname(cursor);
     assert(parent !== cursor, `canonicalPath walked ${JSON.stringify(cursor)} to its parent ${JSON.stringify(parent)} and made no progress, so a path with no existing ancestor would spin here forever`);
     missing.unshift(basename(cursor));
     cursor = parent;
+    assert(depth < 255, `canonicalPath climbed ${JSON.stringify(p)} past 256 levels without finding an existing ancestor, which no filesystem path reaches`);
   }
   let canonical;
   try {
