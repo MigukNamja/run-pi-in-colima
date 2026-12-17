@@ -9,6 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SCRIPT_DIR/lib/gate-lazybase.sh"
 . "$SCRIPT_DIR/lib/gate-load.sh"
 cd "${CEZAR_ROOT:-$SCRIPT_DIR/../..}"
+GATE_MAIN_PID=$$
 
 usage() {
   printf '%s\n' "usage: bash vito/cezar/cezar-gate.sh cheap|scoped|scoped-baseline|suite-baseline|wholetree|coverage-capture|coverage-score|preflight|errored|infra|load <step> start|end" >&2
@@ -58,11 +59,12 @@ require_gate_tmp() {
 
 gate_cleanup() {
   local rc="$?"
+  gate_in_main_shell || return 0
   if [ -n "${LOAD_STEP:-}" ]; then load_sample "$LOAD_STEP" end || echo "gate: the closing load sample for $LOAD_STEP was not taken" >&2; fi
   LOAD_STEP=""
   gate_failure_record "$rc"
   [ -z "${V8DIR:-}" ] || rm -rf "$V8DIR"
-  [ "${BASH_SUBSHELL:-0}" -eq 0 ] && [ "${GATE_OWNS_TMP:-0}" = 1 ] && [ -z "${CEZAR_GATE_TMP:-}" ] && [ -n "${CEZAR_GATE_TMP_RESOLVED:-}" ] && rm -rf "$CEZAR_GATE_TMP_RESOLVED"
+  [ "${GATE_OWNS_TMP:-0}" = 1 ] && [ -z "${CEZAR_GATE_TMP:-}" ] && [ -n "${CEZAR_GATE_TMP_RESOLVED:-}" ] && rm -rf "$CEZAR_GATE_TMP_RESOLVED"
   return 0
 }
 
