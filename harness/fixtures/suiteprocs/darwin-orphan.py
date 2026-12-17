@@ -199,5 +199,27 @@ watch.note(910)
 tally("a vanished parent ends the walk unattributed, not the sweep",
       910 in watch.orphans and watch.orphans[910][4] != "parentage", watch.orphans.get(910))
 
+# pid recycling: a pid owned by one test dies and the kernel hands the same pid to a
+# different test's process. memory is never swept, so the recycled pid keeps the first
+# occupant's row, and remember() inherits that stale owner into the new process's children.
+# owning_test only checks the pid it is walking for reuse, never the parent it inherited from.
+env.append("930 node a.js SUITE_TEST_FILE=g/a.test.mjs")
+table.append(row(930, RUNNER, "node a.js", started=m._born + 10))
+m.snapshot_procs(memory, windows, mine)
+tally("the first occupant of the recycled pid is attributed to its own test",
+      su.owning_test(memory, 930) == "g/a.test.mjs", su.owning_test(memory, 930))
+droprow(930)
+m.snapshot_procs(memory, windows, mine)
+env[:] = [e for e in env if not e.startswith("930 ")]
+env.append("930 node b.js SUITE_TEST_FILE=g/b.test.mjs")
+table[:] = [e for e in table if e.split(" ", 1)[0] != "930"]
+table.append(row(930, RUNNER, "node b.js", started=m._born + 60))
+m.snapshot_procs(memory, windows, mine)
+table.append(row(931, 930, "sleep 5"))
+m.snapshot_procs(memory, windows, mine)
+recycled_owner = su.owning_test(memory, 931)
+tally("a child of a recycled pid is not blamed on the pid's previous test",
+      recycled_owner != "g/a.test.mjs", recycled_owner)
+
 print("PASS" if not fails else f"FAIL ({', '.join(fails)})")
 sys.exit(1 if fails else 0)

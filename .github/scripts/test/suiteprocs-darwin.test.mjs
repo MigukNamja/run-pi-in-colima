@@ -37,6 +37,8 @@ const EXPECTED = [
   "a pid the table does not carry is described as unattributable",
   "an unknown parent reads as unattributable, not as an orphan",
   "a vanished parent ends the walk unattributed, not the sweep",
+  "the first occupant of the recycled pid is attributed to its own test",
+  "a child of a recycled pid is not blamed on the pid's previous test",
 ];
 
 function stub(modulePath) {

@@ -64,8 +64,13 @@ def remember(memory, name):
         return
     owner = environ_owner(name)
     assert isinstance(owner, str), f"pid {name}'s environment answered an owner of {owner!r} instead of text; a non-text owner is written into the memory table and the first later comparison against it raises, losing this process's attribution"
-    if not owner and ppid.isdigit() and int(ppid) in memory:
-        owner = memory[int(ppid)][3]
+    if not owner and ppid.isdigit():
+        parent_pid = int(ppid)
+        if parent_pid in memory:
+            parent = memory[parent_pid]
+            parent_start = describe(parent_pid)[1]
+            if parent_start == "?" or parent_start == parent[0]:
+                owner = parent[3]
     memory[int(name)] = (start, cmd, ppid, owner)
 
 
