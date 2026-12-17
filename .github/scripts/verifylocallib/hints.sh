@@ -24,7 +24,8 @@ hint_zanity() {
 }
 
 hint_for() {
-  local hint="${STEP_HINT[$1]:-}"
+  local hint
+  hint="$(reg_field "$1" 3)" || hint=""
   case "$hint" in
     @*)
       local emitter="${hint#@}"

@@ -27,7 +27,9 @@ test("the registry is the only place a step name is declared — no router keeps
   assert.doesNotMatch(read(MIRROR), /^STEPS=\([a-z]/m, "verify-local.sh must not declare a step list of its own");
   assert.doesNotMatch(read(HOOK), /^GATE_STEPS=\([a-z]/m, "the hook must not declare a step list of its own");
   assert.doesNotMatch(read(join(LIB, "hints.sh")), /\bstep_[a-z]/, "hints.sh must not arm a case per step");
-  assert.match(read(MIRROR), /STEP_FUNC\[\$1\]/, "dispatch routes through the registry's function column");
+  const routers = read(MIRROR) + read(join(LIB, "registry.sh")) + read(join(LIB, "hints.sh")) + read(join(LIB, "lanes.sh"));
+  assert.doesNotMatch(routers, /\bSTEP_(FUNC|CLASS|HINT|SKIP_WHY)\[/, "no associative-array step table survives — macOS /bin/bash 3.2 has none to build");
+  assert.match(read(join(LIB, "lanes.sh")), /func="\$\(reg_field "\$1" 2\)"/, "dispatch routes through the registry's function column");
 });
 
 test("every row carries a class the routers understand and a function the mirror defines", () => {
@@ -70,6 +72,28 @@ test("a step added in one place is known to every router without touching anothe
     assert.deepEqual(listed.slice(0, -1), classSteps("push"), "the registry's order is preserved around the new row");
     const asked = list(dir, ["--only", "brandnewstep"]);
     assert.doesNotMatch(asked.stdout + asked.stderr, /unknown step/, "a new row must be a known step at once");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a registry that cannot load refuses the run instead of passing it", () => {
+  const dir = mirror();
+  try {
+    const registry = join(dir, ".github", "scripts", "verifylocallib", "steps.tsv");
+    writeFileSync(registry, "zanity\tbinary\tstep_zanity\tinstall zanity\nbroken-row\n");
+    const bad = list(dir, ["--only", "zanity", "--strict"]);
+    assert.notEqual(bad.status, 0, "a registry row that is not four fields must refuse the run");
+    assert.match(bad.stderr, /not four tab-separated fields/, "the refusal names the broken row");
+    assert.equal(bad.stdout.trim(), "", "a refused load prints no run output");
+    writeFileSync(registry, "zanity\t\tstep_zanity\tinstall zanity\n");
+    const midEmpty = list(dir, ["--only", "zanity", "--strict"]);
+    assert.notEqual(midEmpty.status, 0, "a row with an empty middle field must refuse the run, not shift its columns");
+    assert.match(midEmpty.stderr, /not four tab-separated fields/, "the empty-field refusal names the row");
+    writeFileSync(registry, "");
+    const empty = list(dir, ["--only", "zanity", "--strict"]);
+    assert.notEqual(empty.status, 0, "an empty registry declares no steps and must not pass");
+    assert.match(empty.stderr, /declares no steps/, "the empty-registry refusal says so");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
