@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -67,6 +67,7 @@ function dirtyFixture(dir, g) {
 function gatecopyRun(overEnv, args, { dirty = true, virtiofs = true } = {}) {
   let out;
   withTempRepo((dir, g, script) => {
+    dir = realpathSync(dir);
     const outDir = mkdtempSync(join(tmpdir(), "gatecopy-out-"));
     appendFileSync(join(dir, ".github", "scripts", "verifylocallib", "steps.sh"), stubs);
     if (dirty) dirtyFixture(dir, g);

@@ -53,8 +53,21 @@ slot_try() {
 }
 
 slot_nap() {
-  local poll="${CEZAR_SLOT_POLL:-2}" rc=0
-  read -r -t "$poll" <> <(:) || rc=$?
+  local poll="${CEZAR_SLOT_POLL:-2}" rc=0 fifo
+  if [ "${SLOT_NAP_FD:-}" != 9 ]; then
+    fifo="${TMPDIR:-/tmp}/cezar-slot-nap-$$.fifo"
+    if mkfifo "$fifo" 2>/dev/null && exec 9<>"$fifo"; then
+      rm -f "$fifo"
+      SLOT_NAP_FD=9
+    else
+      rm -f "$fifo" 2>/dev/null
+    fi
+  fi
+  if [ "${SLOT_NAP_FD:-}" = 9 ]; then
+    read -r -t "$poll" <&9 || rc=$?
+  else
+    read -r -t "$poll" < /dev/zero || rc=$?
+  fi
   [ "$rc" = 0 ] || [ "$rc" = 142 ] || { echo "slot: the ${poll}s nap read ended on status $rc" >&2; return 1; }
   return 0
 }

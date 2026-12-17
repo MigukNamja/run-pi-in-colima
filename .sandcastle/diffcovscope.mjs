@@ -18,6 +18,14 @@ export const SHELL_EXEMPT = new Map([
     "the local mirror's own step list — every gate step is wired here, so refusing it would refuse the act of adding a gate; executed by .github/scripts/test/verifylocal.test.mjs at 33 invocation sites",
   ],
   [
+    ".github/scripts/verifylocallib/registry.sh",
+    "the step registry the mirror's entry sources, split out of verify-local.sh; executed by .github/scripts/test/verifylocal.test.mjs and guards/stepregistry.test.mjs on every run",
+  ],
+  [
+    ".github/scripts/verifylocallib/lanes.sh",
+    "the dispatch and lane machinery split out of verify-local.sh the same way; executed by .github/scripts/test/verifylocal.test.mjs, verifylocal-orchestration.test.mjs and verifylocal-lane.test.mjs on every run",
+  ],
+  [
     ".github/scripts/verifylocallib/steps.sh",
     "the step bodies the mirror's entry sources, split out of verify-local.sh by #666; executed by test/verifylocal.test.mjs wherever it runs a step",
   ],

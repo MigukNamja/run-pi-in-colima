@@ -48,9 +48,10 @@ const driftTree = () => {
   const dir = tree();
   const step = (args) => assert.equal(suite(dir, args).status, 0, `the fixture is a repository the run can diff against, and git ${args.join(" ")} failing leaves a tree the planner reads as carrying no change at all`);
   step(["commit", "-q", "--allow-empty", "-m", "base"]);
-  const base = sh(dir, ["rev-parse", "--abbrev-ref", "HEAD"]).stdout.trim();
-  assert.notEqual(base, "HEAD", "the fixture's base branch is unborn, so there is no ref for the run to diff against and the planner refuses before the suite runs");
-  step(["checkout", "-q", "-b", "main"]);
+  const branch = sh(dir, ["rev-parse", "--abbrev-ref", "HEAD"]).stdout.trim();
+  assert.notEqual(branch, "HEAD", "the fixture's base branch is unborn, so there is no ref for the run to diff against and the planner refuses before the suite runs");
+  const base = sh(dir, ["rev-parse", "HEAD"]).stdout.trim();
+  step(["checkout", "-q", "-B", "main"]);
   mkdirSync(join(dir, "test"), { recursive: true });
   writeFileSync(join(dir, "app.mjs"), "export const app = true;\n");
   writeFileSync(join(dir, "domains.json"), `${JSON.stringify({ domains: [{ name: "app", purpose: "a domain whose suite commits in the tree it ran in", paths: ["app.mjs", "domains.json", "test/"], suite: [{ command: "node --test test/*.test.mjs", tap: true, bite: false }], requires: [] }], globalTriggers: [".github"], contractSuites: [{ path: "test/pin.test.mjs", because: "a pin the runner must not skip" }] }, null, 2)}\n`);

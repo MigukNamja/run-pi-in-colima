@@ -9,7 +9,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { checked, excluded, semanticRun, stagedPaths } from "../zanitysem.mjs";
@@ -28,7 +28,7 @@ const write = (path, body) => {
 };
 
 function repo(files = {}) {
-  const root = mkdtempSync(join(tmpdir(), "zanitysem-"));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "zanitysem-")));
   const dir = join(root, "repo");
   mkdirSync(dir);
   git(dir, ["init", "-q", "-b", "main"]);

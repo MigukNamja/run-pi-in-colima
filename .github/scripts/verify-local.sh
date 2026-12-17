@@ -5,11 +5,7 @@ VL_DIR="${BASH_SOURCE[0]%/*}"
 [ "$VL_DIR" = "${BASH_SOURCE[0]}" ] && VL_DIR=.
 VL_DIR="$(cd "$VL_DIR" && pwd)"
 
-STEP_REGISTRY="$VL_DIR/verifylocallib/steps.tsv"
-STEPS=()
-declare -A STEP_FUNC=()
-declare -A STEP_CLASS=()
-declare -A STEP_HINT=()
+source "$VL_DIR/verifylocallib/registry.sh"
 ONLY=()
 LIST=0
 CLASS=""
@@ -17,36 +13,6 @@ STRICT=0
 ALL=0
 STAGED=0
 DEPS_HINT=""
-
-step_row_fields() {
-  local field
-  for field in "$@"; do [ -n "$field" ] || return 1; done
-  return 0
-}
-
-step_registry_load() {
-  local line name class func hint
-  [ -r "$STEP_REGISTRY" ] || { printf 'verify-local: %s is missing or unreadable\n' "$STEP_REGISTRY" >&2; return 1; }
-  while IFS= read -r line || [ -n "$line" ]; do
-    [ -n "$line" ] || continue
-    IFS=$'\x1f' read -r name class func hint <<< "${line//$'\t'/$'\x1f'}"
-    step_row_fields "$name" "$class" "$func" "$hint" || {
-      printf 'verify-local: registry row "%s" is not four tab-separated fields\n' "$line" >&2
-      return 1
-    }
-    [ "$func" = "step_$name" ] || {
-      printf 'verify-local: registry row "%s" routes %s to %s, not step_%s\n' "$line" "$name" "$func" "$name" >&2
-      return 1
-    }
-    [ -z "${STEP_FUNC[$name]+set}" ] || { printf 'verify-local: the registry names %s twice\n' "$name" >&2; return 1; }
-    STEPS+=("$name")
-    STEP_FUNC["$name"]="$func"
-    STEP_CLASS["$name"]="$class"
-    STEP_HINT["$name"]="$hint"
-  done < "$STEP_REGISTRY"
-  [ "${#STEPS[@]}" -gt 0 ] || { printf 'verify-local: %s declares no steps\n' "$STEP_REGISTRY" >&2; return 1; }
-  return 0
-}
 
 step_registry_load || exit 1
 
@@ -57,6 +23,7 @@ source "$VL_DIR/verifylocallib/steps.sh"
 source "$VL_DIR/verifylocallib/prefixgroup.sh"
 source "$VL_DIR/verifylocallib/zanity.sh"
 source "$VL_DIR/verifylocallib/gatecopy.sh"
+source "$VL_DIR/verifylocallib/lanes.sh"
 
 repo_location_scrub || exit 1
 
@@ -97,14 +64,7 @@ want() {
   return 1
 }
 
-for s in ${ONLY[@]+"${ONLY[@]}"}; do
-  known=0
-  for k in "${STEPS[@]}"; do [ "$s" = "$k" ] && known=1; done
-  if [ "$known" -eq 0 ]; then
-    printf 'verify-local: unknown step %s (known: %s)\n' "$s" "${STEPS[*]}" >&2
-    exit 2
-  fi
-done
+reg_check_unknown ${ONLY[@]+"${ONLY[@]}"} || exit 2
 
 if [ -n "$CLASS" ] && [ "$LIST" -eq 0 ]; then
   printf 'verify-local: --class narrows --list, which was not asked for\n' >&2
@@ -113,14 +73,7 @@ if [ -n "$CLASS" ] && [ "$LIST" -eq 0 ]; then
 fi
 
 if [ "$LIST" -eq 1 ]; then
-  listed=0
-  for s in "${STEPS[@]}"; do
-    if [ -z "$CLASS" ] || [ "${STEP_CLASS[$s]}" = "$CLASS" ]; then
-      printf '%s\n' "$s"
-      listed=1
-    fi
-  done
-  [ "$listed" -eq 1 ] || { printf 'verify-local: no step is in class %s — see %s\n' "$CLASS" "$STEP_REGISTRY" >&2; exit 2; }
+  reg_list "$CLASS" || exit 2
   exit 0
 fi
 
@@ -140,7 +93,6 @@ mkdir -p "$(dirname "$LOG")"
 FAILED=()
 PASSED=()
 SKIPPED=()
-declare -A SKIP_WHY=()
 
 SOFT_OUT="${VERIFY_SOFT_FILE:-$LOG.soft}"
 rm -f "$SOFT_OUT"
@@ -176,64 +128,6 @@ verdict_reason() {
   ' "$LOG.$1" 2>/dev/null
 }
 
-dispatch() {
-  local func rc=0
-  func="${STEP_FUNC[$1]:-}"
-  if [ -z "$func" ] || ! declare -F "$func" >/dev/null 2>&1; then
-    printf 'verify-local: step %s has no routing arm\n' "$1" >&2
-    return 1
-  fi
-  "$func" || rc=$?
-  return $rc
-}
-
-LANE_STEPS=(health reachability complexity suite)
-LANE_ON=0
-
-in_lane() {
-  [ "$LANE_ON" -eq 1 ] || return 1
-  local s
-  for s in "${LANE_STEPS[@]}"; do [ "$s" = "$1" ] && return 0; done
-  return 1
-}
-
-dispatch_here() {
-  local s="$1"
-  if [ -n "$GATECOPY_DIR" ] && gatecopy_judges "$s"; then
-    ( cd "$GATECOPY_DIR" && dispatch "$s" )
-  else
-    dispatch "$s"
-  fi
-}
-
-run_lane_step() {
-  local started=$SECONDS rc
-  dispatch_here "$1" > "$LOG.lane.$1.out" 2>&1
-  rc=$?
-  printf '%s %s\n' "$rc" "$((SECONDS - started))" > "$LOG.lane.$1.rc.tmp"
-  mv "$LOG.lane.$1.rc.tmp" "$LOG.lane.$1.rc"
-}
-
-run_repowise_lane() {
-  local s
-  for s in health reachability complexity; do
-    want "$s" && run_lane_step "$s"
-  done
-}
-
-stream_lane_step() {
-  local out="$LOG.lane.$1.out" seen=0 size done=0
-  while [ "$done" -eq 0 ]; do
-    [ -f "$LOG.lane.$1.rc" ] && done=1
-    size=$(wc -c < "$out")
-    if [ "$size" -gt "$seen" ]; then
-      tail -c +"$((seen + 1))" "$out" | head -c "$((size - seen))"
-      seen=$size
-    fi
-    [ "$done" -eq 0 ] && sleep 1
-  done
-}
-
 gatecopy_setup
 
 if [ "$ALL" -eq 1 ] && want suite; then
@@ -244,7 +138,8 @@ if [ "$ALL" -eq 1 ] && want suite; then
   want suite && run_lane_step suite &
 fi
 
-for step in "${STEPS[@]}"; do
+for rec in "${STEPS[@]}"; do
+  step="${rec%%$'\t'*}"
   want "$step" || continue
   printf '\n== %s\n' "$step"
   if in_lane "$step"; then
@@ -262,14 +157,12 @@ for step in "${STEPS[@]}"; do
     printf '   FAIL %s — the step cannot run here: %s\n' "$step" "$(hint_for "$step")"
   elif [ "$rc" -eq 3 ]; then
     step_hint="$(hint_for "$step")"
-    SKIPPED+=("$step")
-    SKIP_WHY["$step"]="the tool is missing: $step_hint"
+    SKIPPED+=("$step"$'\t'"the tool is missing: $step_hint")
     printf '   SKIP %s — %s\n' "$step" "$step_hint"
   elif [ "$rc" -eq 4 ]; then
     step_reason="$(verdict_reason "$step")"
     [ -n "$step_reason" ] || step_reason="no reason recorded in its gate-verdict line"
-    SKIPPED+=("$step")
-    SKIP_WHY["$step"]="the gate skipped by design: $step_reason (a skip is never a pass)"
+    SKIPPED+=("$step"$'\t'"the gate skipped by design: $step_reason (a skip is never a pass)")
     printf '   SKIP %s — the gate reported a skip verdict (policy: allowed, never a pass)\n' "$step"
   elif [ "$rc" -eq 0 ]; then
     pass "$step"
@@ -285,8 +178,8 @@ if [ "${#FAILED[@]}" -gt 0 ]; then
   exit 1
 fi
 if [ "${#SKIPPED[@]}" -gt 0 ]; then
-  for step in "${SKIPPED[@]}"; do
-    printf '   skipped: %s — %s\n' "$step" "${SKIP_WHY[$step]}"
+  for rec in "${SKIPPED[@]}"; do
+    printf '   skipped: %s — %s\n' "${rec%%$'\t'*}" "${rec#*$'\t'}"
   done
 fi
 printf '   local only — the hooks and this script are the executor; the macOS divergences still need a Mac\n'

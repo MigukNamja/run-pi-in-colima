@@ -40,7 +40,7 @@ test("#413: the script states its own limit — local commands are not independe
   const help = readFileSync(join(ROOT, ".github", "scripts", "verifylocallib", "usage.txt"), "utf8");
   assert.match(help, /not independent verification/, "the help must say what this is, so it cannot be mistaken for CI");
   assert.match(src, /macOS divergences need a Mac|macOS divergences/, "the macOS job's purpose must be named where a reader looks");
-  assert.match(src, /declare -F "\$func"/, "the mirror refuses a row whose function is missing, instead of passing");
+  assert.match(readFileSync(join(ROOT, ".github", "scripts", "verifylocallib", "lanes.sh"), "utf8"), /declare -F "\$func"/, "the mirror's dispatch refuses a row whose function is missing, instead of passing");
 });
 
 
