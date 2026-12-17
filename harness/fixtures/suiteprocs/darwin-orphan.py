@@ -186,6 +186,7 @@ tally("an unknown parent reads as unattributable, not as an orphan",
 
 sys.modules["suiteprocs"] = m
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+sys.path.append(os.path.join(ROOT, "scripts"))
 spec_su = importlib.util.spec_from_file_location("su", os.path.join(ROOT, "scripts", "suite-supervisor.py"))
 su = importlib.util.module_from_spec(spec_su)
 spec_su.loader.exec_module(su)
