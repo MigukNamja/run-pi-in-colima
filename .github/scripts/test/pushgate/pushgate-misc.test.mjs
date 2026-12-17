@@ -43,7 +43,10 @@ test("#416: pushes with nothing to verify stay out of the way", () => {
     const head = repo.commit("a change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
     const other = push(repo, `refs/heads/other ${"0".repeat(40)} refs/heads/other ${head}\n`);
     assert.equal(other.status, 0, other.out);
-    assert.match(other.out, /pre-push: skipped — the pushed ref is not HEAD \(branch delete or tag push\)/);
+    assert.match(other.out, /pre-push: skipped — every pushed ref is a branch delete or a tag push/);
+    const tag = push(repo, `refs/tags/v1 ${head} refs/tags/v1 ${"0".repeat(40)}\n`);
+    assert.equal(tag.status, 0, tag.out);
+    assert.match(tag.out, /pre-push: skipped — every pushed ref is a branch delete or a tag push/);
   });
 });
 
