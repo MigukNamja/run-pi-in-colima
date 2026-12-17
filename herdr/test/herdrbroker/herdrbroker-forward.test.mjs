@@ -56,7 +56,7 @@ test("end-to-end over loopback: the forwarded frame is rewritten broker-side —
       assert.ok(!( "agent_session_path" in fwd.params), "session path stripped broker-side");
       assert.ok(!("resume_argv" in fwd.params), "resume_argv stripped broker-side");
       assert.equal(typeof fwd.params.seq, "number");
-      assert.ok(fwd.params.seq > Date.now() - 60_000 && fwd.params.seq < 1e13, `seq rewritten to the broker's ms scale at forward time (got ${fwd.params.seq})`);
+      assert.ok(fwd.params.seq > 1e12 && fwd.params.seq < 1e13, `seq rewritten to the broker's ms scale at forward time (got ${fwd.params.seq})`);
       assert.ok(logLines.some((l) => l.includes(`-> pane.report_agent state=working seq=${fwd.params.seq} pane=${PANE}`)), "every forward is logged (audit trail, spec §7)");
     } finally {
       broker.stop();

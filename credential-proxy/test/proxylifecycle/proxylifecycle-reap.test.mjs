@@ -25,7 +25,7 @@ function stampedLabel(text, key) {
   return token.slice(key.length + 1);
 }
 
-function hostStamp(fixture, docker) {
+function readHostStamp(fixture, docker) {
   const calls = docker.calls.map((c) => c.join(" ")).join(" ");
   assert(calls.length > 0, `the host writer was handed a docker stub for ${JSON.stringify(fixture.storeDir)} that recorded no call, so its start stamp would read off an empty log`);
   return stampedLabel(calls, PROXY_LABEL_START);
@@ -55,7 +55,7 @@ const reaperRig = (stamp) => proxylifecycleFakeDocker([
 ]);
 
 function everyStamp(fixture, docker, now) {
-  return [hostStamp(fixture, docker), vitoproxyStamp(now - MINUTE), publishStamp()];
+  return [readHostStamp(fixture, docker), vitoproxyStamp(now - MINUTE), publishStamp()];
 }
 
 async function withWriterFixture(run) {

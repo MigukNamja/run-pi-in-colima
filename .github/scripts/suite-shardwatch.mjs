@@ -62,10 +62,10 @@ export function watchShards({ shards, limits, onKill, now = Date.now, readTable 
   assert(typeof readTable === "function", `watchShards was handed ${typeof readTable} as its process-table reader; every poll calls it once and hands the answer to each shard's tree walk, and a reader that is not a function throws inside the poll interval — past which the shard stops being sampled and a shard still working reads as silent`);
   const startedAt = now();
   const state = shards.map((s) => ({ ...s, ticks: null, cpuTicks: 0, lastProgress: startedAt, lastFile: null, seenFiles: new Set(), sampled: false }));
-  const live = () => {
+  const alive = () => {
     const running = state.filter((s) => s.child.exitCode === null && s.child.signalCode === null);
-    assert(running.every((s) => Number.isInteger(s.child.pid)), `live() passed ${running.length} shard(s) on to the sampler, which reads /proc/<pid>/stat for each; a shard without a pid reads as a tree that used no CPU, and a live shard is then killed as silent`);
-    assert(running.every((s) => Number.isFinite(s.lastProgress)), `live() measured ${running.length} shard(s) against a last-progress stamp of ${running.map((s) => JSON.stringify(s.lastProgress)).join(", ")}; the silence test is now minus that stamp, and a stamp that is not a number is never past the window, so a hung shard is caught only by the ceiling`);
+    assert(running.every((s) => Number.isInteger(s.child.pid)), `alive() passed ${running.length} shard(s) on to the sampler, which reads /proc/<pid>/stat for each; a shard without a pid reads as a tree that used no CPU, and a live shard is then killed as silent`);
+    assert(running.every((s) => Number.isFinite(s.lastProgress)), `alive() measured ${running.length} shard(s) against a last-progress stamp of ${running.map((s) => JSON.stringify(s.lastProgress)).join(", ")}; the silence test is now minus that stamp, and a stamp that is not a number is never past the window, so a hung shard is caught only by the ceiling`);
     return running;
   };
   const fire = (rule, quiet) => {
@@ -79,8 +79,8 @@ export function watchShards({ shards, limits, onKill, now = Date.now, readTable 
   const timer = setInterval(() => {
     const t = now();
     const procs = readTable();
-    for (const s of live()) s.sampled = sample(s, t, procs) || s.sampled;
-    const hung = live().find((s) => s.sampled && t - s.lastProgress >= limits.windowMs);
+    for (const s of alive()) s.sampled = sample(s, t, procs) || s.sampled;
+    const hung = alive().find((s) => s.sampled && t - s.lastProgress >= limits.windowMs);
     if (hung) fire("silence", { name: hung.name, quietMs: t - hung.lastProgress });
   }, Math.min(5000, Math.max(250, limits.windowMs / 4)));
   const ceiling = setTimeout(() => fire("ceiling"), limits.ceilingMs);

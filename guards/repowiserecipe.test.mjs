@@ -9,7 +9,7 @@ const AFK = "bin/lib/slice/tpl/Dockerfile.afk.tpl";
 const START = /^ARG RW_VERSION=/;
 const END = /^\s*case "\$RW_ACTUAL" in /;
 
-const pin = () =>
+const PIN = () =>
   execFileSync("bash", ["-c", `. "${join(ROOT, "bin/lib/repowisepin.sh")}"; repowise_pin`], { encoding: "utf8" }).trim();
 
 function block(rel, version) {
@@ -23,7 +23,7 @@ function block(rel, version) {
 const find = (lines, re) => lines.filter((l) => re.test(l));
 
 test("both images render RW_VERSION equal to repowise_pin", () => {
-  const v = pin();
+  const v = PIN();
   for (const rel of [INTERACTIVE, AFK]) {
     assert.equal(block(rel, v)[0], `ARG RW_VERSION=${v}`, `${rel}: RW_VERSION differs from repowise_pin ${v}`);
   }
@@ -40,7 +40,7 @@ const FACETS = {
 
 for (const [name, re] of Object.entries(FACETS)) {
   test(`repowise ${name} lines match across both templates`, () => {
-    const v = pin();
+    const v = PIN();
     const a = find(block(INTERACTIVE, v), re);
     const b = find(block(AFK, v), re);
     assert.ok(a.length > 0, `${INTERACTIVE}: no ${name} line`);
@@ -49,7 +49,7 @@ for (const [name, re] of Object.entries(FACETS)) {
 }
 
 test("the whole repowise install block is identical in both templates", () => {
-  const v = pin();
+  const v = PIN();
   const a = block(INTERACTIVE, v);
   const b = block(AFK, v);
   const i = a.findIndex((l, n) => l !== b[n]);

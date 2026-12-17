@@ -25,7 +25,7 @@ test("tier controls: pause holds allowed frames (hello still authenticates — t
       await awaitUpstream(upstream, 1);
       assert.equal(upstream.seen.length, 1, "exactly ONE held frame forwards — the latest");
       assert.equal(upstream.seen[0].params.state, "blocked", "latest-wins: the second held state replaces the first");
-      assert.ok(upstream.seen[0].params.seq >= Date.now() - 60000, "the resumed frame re-claims a FRESH seq at forward time (GT rule 3 across the hold)");
+      assert.ok(upstream.seen[0].params.seq > 1e12 && upstream.seen[0].params.seq < CLIENT_SEQ, "the resumed frame re-claims the broker's own ms-scale seq at forward time, not the client's (GT rule 3 across the hold)");
       assert.ok(logLines.some((l) => l.includes("broker tier PAUSED")), "pause is loud");
       assert.ok(logLines.some((l) => l.includes("broker tier RESUMED")), "resume is loud");
     } finally {

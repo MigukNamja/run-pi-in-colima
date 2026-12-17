@@ -48,10 +48,10 @@ test("#994: bin/side-worktree.sh refuses a missing or unsafe name", () => {
   }
 });
 
-const ENV = (dir) => ({ PATH: process.env.PATH, HOME: dir, GIT_CONFIG_GLOBAL: "/dev/null" });
+const env = (dir) => ({ PATH: process.env.PATH, HOME: dir, GIT_CONFIG_GLOBAL: "/dev/null" });
 const fixture = () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "wtlock-")));
-  const run = (args, cwd = dir) => execFileSync("git", args, { cwd, encoding: "utf8", env: ENV(dir) });
+  const run = (args, cwd = dir) => execFileSync("git", args, { cwd, encoding: "utf8", env: env(dir) });
   run(["init", "-q", "-b", "main"]);
   run(["-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q", "--allow-empty", "-m", "i"]);
   return { dir, run };
@@ -92,7 +92,7 @@ test("#997: the launcher sweep locks every unlocked registered worktree, even on
     run(["worktree", "add", "-q", "--no-checkout", "--detach", join(dir, "c")]);
     rmSync(join(dir, "b"), { recursive: true });
     const fn = execFileSync("sed", ["-n", "/^launcher_lock_worktrees()/,/^}/p", join(ROOT, "bin/lib/launcherlib.sh")], { encoding: "utf8" });
-    execFileSync("bash", ["-c", `${fn}\nlauncher_lock_worktrees`], { cwd: dir, env: ENV(dir) });
+    execFileSync("bash", ["-c", `${fn}\nlauncher_lock_worktrees`], { cwd: dir, env: env(dir) });
     run(["worktree", "prune"]);
     const list = run(["worktree", "list"]);
     for (const n of ["a", "b", "c"]) assert.match(list, new RegExp(`/${n} .*locked`));
@@ -108,11 +108,11 @@ test("#997: launcher_preflight runs the sweep before anything that can refuse", 
 
 const sweep = (dir) => {
   const fn = execFileSync("sed", ["-n", "/^launcher_lock_worktrees()/,/^}/p", join(ROOT, "bin/lib/launcherlib.sh")], { encoding: "utf8" });
-  execFileSync("bash", ["-c", `${fn}\nlauncher_lock_worktrees`], { cwd: dir, env: ENV(dir) });
+  execFileSync("bash", ["-c", `${fn}\nlauncher_lock_worktrees`], { cwd: dir, env: env(dir) });
 };
 
 const SHIM = join(ROOT, "bin/lib/gitshim");
-const gitShim = (dir, args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: "pipe", env: { ...ENV(dir), PATH: `${SHIM}:${process.env.PATH}` } });
+const gitShim = (dir, args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: "pipe", env: { ...env(dir), PATH: `${SHIM}:${process.env.PATH}` } });
 
 test("#999: a sandcastle-owned worktree is locked too, by the hook and by the sweep", () => {
   const { dir, run } = fixture();
@@ -163,7 +163,7 @@ test("#999: bin/worktree-rm.sh is the explicit removal of a locked worktree", ()
   try {
     const wt = join(dir, "w");
     run(["worktree", "add", "-q", "--lock", "--detach", wt]);
-    execFileSync("bash", [join(ROOT, "bin/worktree-rm.sh"), wt], { cwd: dir, env: ENV(dir) });
+    execFileSync("bash", [join(ROOT, "bin/worktree-rm.sh"), wt], { cwd: dir, env: env(dir) });
     assert.doesNotMatch(run(["worktree", "list"]), /\/w /);
     assert.throws(() => execFileSync("bash", [join(ROOT, "bin/worktree-rm.sh")], { stdio: "pipe" }), (e) => e.status === 2);
   } finally {

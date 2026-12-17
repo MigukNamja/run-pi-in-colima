@@ -14,16 +14,29 @@ test("§4.3 session metadata flows AFTER the first accepted state report, host-p
     const sock = await connectAndReport(ctx);
     const [meta] = await awaitFrames(ctx.upstream.seen, isSessionFrame);
     assert.ok(meta, "a pane.report_agent_session must reach upstream");
-    assert.equal(meta.params.pane_id, PANE, "pane forced to the TUI's pane");
-    assert.equal(meta.params.source, SOURCE);
-    assert.equal(meta.params.agent, AGENT);
-    assert.equal(typeof meta.params.seq, "number", "seq rewritten at forward time");
-    assert.ok(meta.params.agent_session_path.startsWith(ctx.sessionsDir), `agent_session_path is the HOST-side ref (got ${meta.params.agent_session_path})`);
-    assert.match(meta.params.agent_session_path, /first\.jsonl$/, "the newest session file is the one mapped");
-    assert.equal(meta.params.resume_argv[0], "sh");
-    assert.equal(meta.params.resume_argv[1], "-c");
-    assert.match(meta.params.resume_argv[2], new RegExp(`docker exec -it -e TERM=xterm-256color -e COLORTERM=truecolor ${CONTAINER}`), "the container id made it into the argv");
-    assert.match(meta.params.resume_argv[2], /pi --session \/home\/agent\/workspace\/\.sandcastle\/pi-sessions\/first\.jsonl/, "the argv carries the IN-CONTAINER path");
+    assert.deepEqual(
+      {
+        pane_id: meta.params.pane_id,
+        source: meta.params.source,
+        agent: meta.params.agent,
+        seq_type: typeof meta.params.seq,
+        agent_session_path: meta.params.agent_session_path,
+        resume_argv: meta.params.resume_argv,
+      },
+      {
+        pane_id: PANE,
+        source: SOURCE,
+        agent: AGENT,
+        seq_type: "number",
+        agent_session_path: join(ctx.sessionsDir, "first.jsonl"),
+        resume_argv: [
+          "sh",
+          "-c",
+          `docker start ${CONTAINER} >/dev/null 2>&1; docker exec -it -e TERM=xterm-256color -e COLORTERM=truecolor ${CONTAINER} pi --session /home/agent/workspace/.sandcastle/pi-sessions/first.jsonl || echo "re-run bin/tui.sh to restore the interactive session"`,
+        ],
+      },
+      "the session metadata frame carries the pane identity, the host-side session ref and the sh -c argv in one shape",
+    );
     assert.match(ctx.logLines.join("\n"), /RESUME session reported/, "the audit log records the report");
     sock.destroy();
   } finally {

@@ -91,6 +91,9 @@ test("broker tier wiring: in-process start before the container boots, fail-clos
     assert.match(text, /herdrLadder\?\.stop\(\);/, `${name}: the ladder shares the TUI teardown and releases BOTH sources (spec §5.5)`);
     assert.match(text, /herdrBroker\?\.stop\(\);/, `${name}: the broker shares the TUI teardown (no daemon, spec §3.1)`);
   }
+});
+
+test("broker tier wiring: the herdr channel module starts the broker gated on the Herdr pane and dials the pinned gateway", () => {
   for (const [name, src] of RUN_SOURCES) {
     const text = src();
     const brokerStart = text.indexOf("await startHerdrBroker(");

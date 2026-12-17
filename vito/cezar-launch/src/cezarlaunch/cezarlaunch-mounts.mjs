@@ -8,9 +8,9 @@ import { CezarLaunchError, DATA_TARGET, REPOS_TARGET, SCRATCH_TARGET, SKILLS_TAR
 const OTHER_ROOTS = [".colima", "Library/Keychains", ".cezar/secrets"];
 const CEZAR_FOLDERS = ["cockpit", "repos", "scratch"];
 
-const within = (a, b) => {
-  assert(typeof a === "string", `within asks whether ${JSON.stringify(a)} sits under ${JSON.stringify(b)}, and refuseOverlap passes it the resolved and the real forms of one candidate path`);
-  assert(typeof b === "string", `within compares against ${JSON.stringify(b)}, and every root it checks is a resolved directory the cockpit must not overlap`);
+const inside = (a, b) => {
+  assert(typeof a === "string", `inside asks whether ${JSON.stringify(a)} sits under ${JSON.stringify(b)}, and refuseOverlap passes it the resolved and the real forms of one candidate path`);
+  assert(typeof b === "string", `inside compares against ${JSON.stringify(b)}, and every root it checks is a resolved directory the cockpit must not overlap`);
   return a === b || a.startsWith(b + sep);
 };
 const hostDir = (p) => {
@@ -57,7 +57,7 @@ function refuseOverlap({ label, source, home, forbidden = [], skip, real = realp
     .flatMap((p) => [resolve(p), safeReal(p, real)]);
   assert(roots.every((r) => typeof r === "string" && r.startsWith("/")), `refuseOverlap checked the ${label} against ${JSON.stringify(roots)}, and a root that is not an absolute path would match nothing and let the overlap through`);
   const forms = [resolve(source), safeReal(source, real)];
-  const hit = roots.find((r) => forms.some((s) => within(s, r) || within(r, s)));
+  const hit = roots.find((r) => forms.some((s) => inside(s, r) || inside(r, s)));
   if (hit) throw new CezarLaunchError(`${label} ${source} overlaps ${hit}`);
 }
 

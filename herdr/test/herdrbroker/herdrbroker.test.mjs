@@ -8,51 +8,72 @@ import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", "..", ".sandcastle", "herdr-broker", "herdr-broker.mjs");
 
+const FROZEN_SURFACE = {
+  types: {
+    ALLOWED_METHODS: "object",
+    ALLOWED_STATES: "object",
+    CONTAINER_INSPECT_TIMEOUT_MS: "number",
+    CONTAINER_REMOVAL_POLL_MS: "number",
+    CONTAINER_SESSION_DIR: "string",
+    DEFAULT_MAX_BUFFER_BYTES: "number",
+    DEFAULT_MAX_CONNECTIONS: "number",
+    DEFAULT_MAX_FRAMES_PER_CONNECTION: "number",
+    HELLO_METHOD: "string",
+    RESUME_HINT: "string",
+    STRIPPED_KEYS: "object",
+    UPSTREAM_TIMEOUT_MS: "number",
+    buildResumeArgv: "function",
+    classifyInspectOutcome: "function",
+    constantTimeEqual: "function",
+    errorFrameLine: "function",
+    generateToken: "function",
+    resumeArgvRejection: "function",
+    sanitizeReport: "function",
+    sessionPaths: "function",
+    sessionPrefixHolds: "function",
+    startHerdrBroker: "function",
+  },
+  values: {
+    ALLOWED_METHODS: ["pane.report_agent", "pane.release_agent"],
+    ALLOWED_STATES: ["idle", "working", "blocked", "unknown"],
+    STRIPPED_KEYS: ["agent_session_id", "agent_session_path", "resume_argv"],
+    HELLO_METHOD: "broker.hello",
+    CONTAINER_INSPECT_TIMEOUT_MS: 5000,
+    CONTAINER_REMOVAL_POLL_MS: 10000,
+    UPSTREAM_TIMEOUT_MS: 5000,
+    DEFAULT_MAX_CONNECTIONS: 16,
+    DEFAULT_MAX_FRAMES_PER_CONNECTION: 128,
+    DEFAULT_MAX_BUFFER_BYTES: 1048576,
+    CONTAINER_SESSION_DIR: "/home/agent/workspace/.sandcastle/pi-sessions",
+  },
+};
+
 test("shipped module exists live, byte-identical to the herdr folder source", () => {
   assert.equal(readFileSync(LIVE_MODULE, "utf8"), readFileSync(BROKER_SRC, "utf8"), "live .sandcastle/herdr-broker/herdr-broker.mjs must stay byte-identical to herdr/src/herdr-broker/herdr-broker.mjs");
 });
 
 test("#409: the public surface is frozen — the split may move code, never rename or drop an export", async () => {
-  try {
-    const mod = await import(BROKER_SRC);
-    const surface = Object.fromEntries(Object.keys(mod).sort().map((k) => [k, typeof mod[k]]));
-    assert.deepEqual(surface, {
-      ALLOWED_METHODS: "object",
-      ALLOWED_STATES: "object",
-      CONTAINER_INSPECT_TIMEOUT_MS: "number",
-      CONTAINER_REMOVAL_POLL_MS: "number",
-      CONTAINER_SESSION_DIR: "string",
-      DEFAULT_MAX_BUFFER_BYTES: "number",
-      DEFAULT_MAX_CONNECTIONS: "number",
-      DEFAULT_MAX_FRAMES_PER_CONNECTION: "number",
-      HELLO_METHOD: "string",
-      RESUME_HINT: "string",
-      STRIPPED_KEYS: "object",
-      UPSTREAM_TIMEOUT_MS: "number",
-      buildResumeArgv: "function",
-      classifyInspectOutcome: "function",
-      constantTimeEqual: "function",
-      errorFrameLine: "function",
-      generateToken: "function",
-      resumeArgvRejection: "function",
-      sanitizeReport: "function",
-      sessionPaths: "function",
-      sessionPrefixHolds: "function",
-      startHerdrBroker: "function",
-    });
-    assert.deepEqual([...mod.ALLOWED_METHODS], ["pane.report_agent", "pane.release_agent"]);
-    assert.deepEqual([...mod.ALLOWED_STATES], ["idle", "working", "blocked", "unknown"]);
-    assert.deepEqual([...mod.STRIPPED_KEYS], ["agent_session_id", "agent_session_path", "resume_argv"]);
-    assert.equal(mod.HELLO_METHOD, "broker.hello");
-    assert.equal(mod.CONTAINER_INSPECT_TIMEOUT_MS, 5000);
-    assert.equal(mod.CONTAINER_REMOVAL_POLL_MS, 10000);
-    assert.equal(mod.UPSTREAM_TIMEOUT_MS, 5000);
-    assert.equal(mod.DEFAULT_MAX_CONNECTIONS, 16);
-    assert.equal(mod.DEFAULT_MAX_FRAMES_PER_CONNECTION, 128);
-    assert.equal(mod.DEFAULT_MAX_BUFFER_BYTES, 1048576);
-    assert.equal(mod.CONTAINER_SESSION_DIR, "/home/agent/workspace/.sandcastle/pi-sessions");
-  } finally {
-  }
+  const mod = await import(BROKER_SRC);
+  assert.deepEqual(
+    {
+      types: Object.fromEntries(Object.keys(mod).sort().map((k) => [k, typeof mod[k]])),
+      values: {
+        ALLOWED_METHODS: [...mod.ALLOWED_METHODS],
+        ALLOWED_STATES: [...mod.ALLOWED_STATES],
+        STRIPPED_KEYS: [...mod.STRIPPED_KEYS],
+        HELLO_METHOD: mod.HELLO_METHOD,
+        CONTAINER_INSPECT_TIMEOUT_MS: mod.CONTAINER_INSPECT_TIMEOUT_MS,
+        CONTAINER_REMOVAL_POLL_MS: mod.CONTAINER_REMOVAL_POLL_MS,
+        UPSTREAM_TIMEOUT_MS: mod.UPSTREAM_TIMEOUT_MS,
+        DEFAULT_MAX_CONNECTIONS: mod.DEFAULT_MAX_CONNECTIONS,
+        DEFAULT_MAX_FRAMES_PER_CONNECTION: mod.DEFAULT_MAX_FRAMES_PER_CONNECTION,
+        DEFAULT_MAX_BUFFER_BYTES: mod.DEFAULT_MAX_BUFFER_BYTES,
+        CONTAINER_SESSION_DIR: mod.CONTAINER_SESSION_DIR,
+      },
+    },
+    FROZEN_SURFACE,
+    "the public surface is frozen — the split may move code, never rename, drop or revalue an export",
+  );
 });
 
 test("#409: a broker that skips a factory fails loudly at start, never at the first frame", async () => {

@@ -41,10 +41,10 @@ test("picks 1 and 2 each write their own candidate's launchd pin", () => {
   try {
     const r1 = runDoctor(dir, ["wire"], { input: "1\ny\ny\n" });
     assert.equal(r1.status, 0, r1.stderr);
-    const pin = readFileSync(PIN(dir), "utf8");
-    assert.match(pin, /^AFK_SCHEDULER_KIND=launchd$/m);
-    assert.match(pin, /^AFK_SCHEDULER_LABEL=com\.alpha\.afk$/m);
-    assert.match(pin, new RegExp(`^AFK_SCHEDULER_PLIST=${escRe(alphaPlist)}$`, "m"));
+    const pinContents = readFileSync(PIN(dir), "utf8");
+    assert.match(pinContents, /^AFK_SCHEDULER_KIND=launchd$/m);
+    assert.match(pinContents, /^AFK_SCHEDULER_LABEL=com\.alpha\.afk$/m);
+    assert.match(pinContents, new RegExp(`^AFK_SCHEDULER_PLIST=${escRe(alphaPlist)}$`, "m"));
     rmSync(PIN(dir));
     const r2 = runDoctor(dir, ["wire"], { input: "2\ny\n" });
     assert.equal(r2.status, 0, r2.stderr);
@@ -60,11 +60,11 @@ test("pick 3 writes the cron match and carries no label and no plist", () => {
   try {
     const r3 = runDoctor(dir, ["wire"], { input: "3\ny\n" });
     assert.equal(r3.status, 0, r3.stderr);
-    const pin = readFileSync(PIN(dir), "utf8");
-    assert.match(pin, /^AFK_SCHEDULER_KIND=cron$/m);
-    assert.match(pin, new RegExp(`^AFK_SCHEDULER_CRON_MATCH=${escRe(schedule)}$`, "m"));
-    assert.ok(!pin.includes("AFK_SCHEDULER_LABEL"), "a cron pin carries no label");
-    assert.ok(!pin.includes("AFK_SCHEDULER_PLIST"), "a cron pin carries no plist");
+    const pinContents = readFileSync(PIN(dir), "utf8");
+    assert.match(pinContents, /^AFK_SCHEDULER_KIND=cron$/m);
+    assert.match(pinContents, new RegExp(`^AFK_SCHEDULER_CRON_MATCH=${escRe(schedule)}$`, "m"));
+    assert.ok(!pinContents.includes("AFK_SCHEDULER_LABEL"), "a cron pin carries no label");
+    assert.ok(!pinContents.includes("AFK_SCHEDULER_PLIST"), "a cron pin carries no plist");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
