@@ -40,7 +40,9 @@ export function loadHandoff({ channel, stdinText, path }) {
 
 export function renderHandoff(grants) {
   assert(Array.isArray(grants), `renderHandoff renders ${typeof grants}, and startProxy hands it the grants resolved for this run`);
-  const text = JSON.stringify({ grants: grants.map(({ name, value, hosts, header, scheme }) => ({ name, value, hosts, header, scheme })) });
+  const rendered = grants.map(({ name, value, hosts, header, scheme, repo }) => ({ name, value, hosts, header, scheme, ...(repo === undefined || repo === null ? {} : { repo }) }));
+  assert(rendered.every((g) => !Object.hasOwn(g, "repo") || g.repo !== null), `renderHandoff rendered a grant carrying a null repo binding, and a rendered null would read as unbound to any repo, letting a secret scoped to one repo inject into any`);
+  const text = JSON.stringify({ grants: rendered });
   assert(JSON.parse(text).grants.length === grants.length, `renderHandoff rendered ${JSON.parse(text).grants.length} of ${grants.length} grants, and a handoff that drops one would serve a run with a secret it cannot inject`);
   return text;
 }
