@@ -1,7 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { AFK_SHIPGATE, COMMITTED_LAUNCHER, LIB, MANIFEST, RUNLOG, TPL } from "./afksync-helpers.mjs";
+import { readFileSync, rmSync } from "node:fs";
+import { AFK_SHIPGATE, COMMITTED_LAUNCHER, LIB, MANIFEST, repoPath, RUNLOG, TPL } from "./afksync-helpers.mjs";
+import { makeAfkrunlogSandbox, runAfkrunlogScript } from "../../../../harness/lib/afkrunlogfixture.mjs";
+
+const FIXTURE = repoPath(["harness", "lib", "afkrunlogfixture.mjs"]);
 
 test("#676 the pre-night landing notice is advisory on the launch path: guarded, fail-soft, and never a refusal", () => {
   const src = readFileSync(LIB, "utf8");
@@ -55,12 +58,36 @@ test("launcher wiring: the run is delegated to the modules — the decorated run
   assert.match(tpl, /afklog_fetch_titles "\$AFKLOG_TITLEMAP"/, "the map is fetched at launch (best-effort, watchdog-bounded) — the decorator's BEGIN reads it");
 });
 
-test("launcher wiring: both chains tee their fd to the capture file and run the run-log decorator", () => {
+test("#2204 launcher wiring: after af_run_logged with a failing command the documented capture holds the run's stdout and stderr", () => {
+  const dir = makeAfkrunlogSandbox();
+  try {
+    const script = [
+      "afkrunlog_header .sandcastle/logs/afk.log sandcastle:fixture",
+      "rc=0",
+      "afk_run_logged .sandcastle/logs/afk.log bin/lib/afklog.awk .sandcastle/logs/titles.tsv bash -c 'printf \"fail-out\\n\"; printf \"fail-err\\n\" >&2; exit 3' || rc=$?",
+      'printf \'rc=%s\\n\' "$rc"',
+      'cat "$(afkrunlog_errcap)"',
+      "afkrunlog_cleanup",
+      "",
+    ].join("\n");
+    const r = runAfkrunlogScript(dir, script);
+    assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
+    assert.match(r.stdout, /^rc=3$/m, `the failing command's exit code passes through untouched — stdout:\n${r.stdout}`);
+    assert.match(r.stdout, /^fail-out$/m, `the documented capture must hold the run's stdout — stdout:\n${r.stdout}`);
+    assert.match(r.stdout, /^fail-err$/m, `the documented capture must hold the run's stderr — stdout:\n${r.stdout}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#2204 the capture handoff crosses the seam only through the declared interface: the module declares afkrunlog_errcap and no caller reads the capture global", () => {
   const { runlog } = launcherSrc();
-  assert.match(runlog, /afkrunlog_chain\(\) \{\n  tee -a "\$AFKRUNLOG_ERRCAP"/, "the shared chain tees to the capture file (the decorator may follow in the chain — #179)");
-  assert.match(runlog, /exec 7> >\(afkrunlog_chain;[^]*exec 8> >\(afkrunlog_chain >&2/, "stdout and stderr both run the shared chain from process substitutions on explicit descriptors the launcher shell owns and waits — the numbers are literals because macOS /bin/bash 3.2 has no {var}> allocation (#2144), and stdout is captured too, the incident transcript never established which fd the wall lands on");
-  assert.match(runlog, /awk \$AFKRUNLOG_AWK_W -v titlemap="\$titlemap" -f "\$awkawk"/, "both chains run the run-log decorator with the tracker title map (#179, #193) — raw capture first, decorated terminal/log last; the -W resolution keeps the chains live on mawk (#253)");
-  assert.match(runlog, /awk \$AFKRUNLOG_AWK_W -v mode=select -v titlemap="\$titlemap" -f "\$awkawk"/, "the select-mode tail loads the map too (#193) — same flush resolution (#253)");
+  assert.match(runlog, /^afkrunlog_errcap\(\) \{$/m, "the module declares the capture output as its own function — one declaration, every reader pointed at it (#2204)");
+  for (const [name, path] of [["the committed launcher", COMMITTED_LAUNCHER], ["the launcher template", TPL], ["the run-log fixture", FIXTURE]]) {
+    const src = readFileSync(path, "utf8");
+    assert.ok(!src.includes("AFKRUNLOG_ERRCAP"), `${name} must take the capture path only through afkrunlog_errcap — reading the undeclared global re-leaks the capture lifecycle across the seam (#2204)`);
+    assert.match(src, /afkrunlog_errcap/, `${name} consumes the declared interface — the capture path is a module output it names (#2204)`);
+  }
 });
 
 test("launcher wiring: exactly four console stages, wired with the awk flush resolution resolved at source", () => {
