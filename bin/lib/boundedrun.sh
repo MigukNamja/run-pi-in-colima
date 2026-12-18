@@ -1,6 +1,6 @@
 bounded_watchdog() {
   local gpid="$1" tmo="$2" mark="${3:-}"
-  ( sleep "$tmo" & nap=$!; trap 'kill "$nap" 2>/dev/null; exit 0' TERM; wait "$nap" && { [[ -z "$mark" ]] || printf 'timeout\n' > "$mark"; kill "$gpid" 2>/dev/null; } ) </dev/null >/dev/null 2>&1 &
+  ( trap 'kill $(jobs -p) 2>/dev/null; exit 0' TERM; sleep "$tmo" & nap=$!; wait "$nap" && { [[ -z "$mark" ]] || printf 'timeout\n' > "$mark"; kill "$gpid" 2>/dev/null; } ) </dev/null >/dev/null 2>&1 &
 }
 
 bounded_stopped() {
