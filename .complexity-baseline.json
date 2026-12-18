@@ -6,13 +6,16 @@
         "loc_per_fn": 15
       },
       "afk": {
-        "loc_per_fn": 141
+        "loc_per_fn": 121
       },
       "afk-doctor": {
         "loc_per_fn": 89
       },
       "afklogrotate": {
         "loc_per_fn": 16
+      },
+      "afkpostrun": {
+        "loc_per_fn": 28
       },
       "afkreport": {
         "loc_per_fn": 21
@@ -276,7 +279,7 @@
         "loc_per_fn": 13
       },
       "shipmanifest": {
-        "loc_per_fn": 12
+        "loc_per_fn": 13
       },
       "shipmanifest_test": {
         "loc": 8

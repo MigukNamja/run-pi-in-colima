@@ -82,6 +82,8 @@ source bin/lib/afklogrotate.sh \
   || die "bin/lib/afklogrotate.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
 source bin/lib/afkrunlog.sh \
   || die "bin/lib/afkrunlog.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+source bin/lib/afkpostrun.sh \
+  || die "bin/lib/afkpostrun.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
 afksync_preflight
 afkreport_pin_base
 export AFKREPORT_BASE
@@ -115,27 +117,5 @@ info "AFK run starting (image $IMG) — human log: $AFKLOG"
 PATH="$PWD/bin/lib/gitshim:$PATH" afk_run_logged "$AFKLOG" "$AFKLOG_AWK" "$AFKLOG_TITLEMAP" \
   npx --offline --no tsx .sandcastle/main.mts "${ARGS[@]+"${ARGS[@]}"}" || RC=$?
 ERRCAP=$AFKRUNLOG_ERRCAP
-if [[ "$RC" -eq 130 || "$RC" -eq 143 ]]; then
-  afkrunlog_cleanup
-  exit "$RC"
-fi
-if SYNC_BRANCH="$(afksync_scan "$ERRCAP")"; then
-  if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then MID=1; else MID=0; fi
-  _rsz="$(wc -c <"$AFKLOG" 2>/dev/null)" || _rsz=0
-  afkreport_sync_failed "$SYNC_BRANCH" "$AFKREPORT_HOSTBRANCH" "$AFKLOG"
-  afkrunlog_echo_since "$AFKLOG" "$_rsz"
-  afksync_guide "$SYNC_BRANCH" "$MID" "$AFKLOG"
-  warn "captured run output kept at $ERRCAP — paste it on the issue if you report the failure."
-  exit "$RC"
-fi
-_rsz="$(wc -c <"$AFKLOG" 2>/dev/null)" || _rsz=0
-afkreport_emit "$AFKREPORT_BASE" "$AFKREPORT_HOSTBRANCH" "$AFKLOG"
-afkrunlog_echo_since "$AFKLOG" "$_rsz"
-if [[ "$RC" -eq 0 ]]; then
-  afklogrotate_run "$AFKLOG"
-fi
-afkrunlog_cleanup
-if [[ "$RC" -ne 0 ]]; then
-  info "AFK run finished — exit $RC (details: $AFKLOG)"
-fi
+afk_post_run "$AFKLOG" "$ERRCAP" "$RC"
 exit "$RC"

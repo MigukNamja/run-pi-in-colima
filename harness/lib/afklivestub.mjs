@@ -9,6 +9,7 @@ export const AFKREPORT = resolve(ROOT, "bin", "lib", "afkreport.sh");
 export const AWKLOG = resolve(ROOT, "bin", "lib", "afklog.awk");
 export const AFKMARK = resolve(ROOT, "bin", "lib", "afkmark.mjs");
 export const AFKLOGROTATE = resolve(ROOT, "bin", "lib", "afklogrotate.sh");
+export const AFKPOSTRUN = resolve(ROOT, "bin", "lib", "afkpostrun.sh");
 
 export const BRANCH = `sandcastle/20261022-220000-afe${process.pid}`;
 export const LOGPATH = `.sandcastle/logs/${BRANCH.replace(/[/\\:*?"<>|]/g, "-")}.log`;

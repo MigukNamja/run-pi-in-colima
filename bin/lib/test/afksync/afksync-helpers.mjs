@@ -12,6 +12,7 @@ export const AWKLOG = repoPath(["bin", "lib", "afklog.awk"]);
 export const REPORT = repoPath(["bin", "lib", "afkreport.sh"]);
 export const AFKLOGROTATE = repoPath(["bin", "lib", "afklogrotate.sh"]);
 export const RUNLOG = repoPath(["bin", "lib", "afkrunlog.sh"]);
+export const POSTRUN = repoPath(["bin", "lib", "afkpostrun.sh"]);
 export const TPL = repoPath(["bin", "lib", "slice", "tpl", "afk.sh.tpl"]);
 export const MANIFEST = repoPath(["bin", "lib", "slice", "shipmanifest.sh"]);
 export const AFK_SHIPGATE = repoPath(["bin", "lib", "slice", "afkslicelib", "shipgate.sh"]);
@@ -71,6 +72,7 @@ function seedHarnessDir(dir, midMerge) {
   copyFileSync(repoPath(["bin", "lib", "boundedrun.sh"]), join(dir, "bin", "lib", "boundedrun.sh"));
   copyFileSync(AFKLOGROTATE, join(dir, "bin", "lib", "afklogrotate.sh"));
   copyFileSync(RUNLOG, join(dir, "bin", "lib", "afkrunlog.sh"));
+  copyFileSync(POSTRUN, join(dir, "bin", "lib", "afkpostrun.sh"));
   execSync("git init -q -b main && git -c user.email=t@t -c user.name=t commit --allow-empty -q -m init", { cwd: dir, stdio: "ignore" });
   if (midMerge) {
     execSync("git rev-parse HEAD > \"$(git rev-parse --git-path MERGE_HEAD)\"", { cwd: dir, stdio: "ignore" });

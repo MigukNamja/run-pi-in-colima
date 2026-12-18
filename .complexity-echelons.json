@@ -118,6 +118,7 @@
     "boundedrun": 0,
     "worktreeprovision": 10,
     "autolock": 20,
-    "verdicts": 0
+    "verdicts": 0,
+    "afkpostrun": 55
   }
 }

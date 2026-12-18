@@ -34,6 +34,7 @@ SHIPMANIFEST_ENTRIES=(
   "bin/lib/afkreport.sh" "bin/lib/afkreportlib/banner.sh" "bin/lib/afkreportlib/tracker.sh" "bin/lib/afkreportlib/attribution.sh" "bin/lib/afkreportlib/reconcile.sh" "bin/lib/afkreportlib/staged.sh"
   "bin/lib/afklogrotate.sh"
   "bin/lib/afkrunlog.sh"
+  "bin/lib/afkpostrun.sh"
 )
 
 SHIPMANIFEST_GENERATED=(

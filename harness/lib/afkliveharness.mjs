@@ -84,6 +84,7 @@ function seedFixture(dir) {
   copyFileSync(AWKLOG, join(dir, "bin", "lib", "afklog.awk"));
   copyFileSync(AFKLOGROTATE, join(dir, "bin", "lib", "afklogrotate.sh"));
   copyFileSync(resolve(ROOT, "bin", "lib", "afkrunlog.sh"), join(dir, "bin", "lib", "afkrunlog.sh"));
+  copyFileSync(resolve(ROOT, "bin", "lib", "afkpostrun.sh"), join(dir, "bin", "lib", "afkpostrun.sh"));
   copyFileSync(AFKMARK, join(dir, "bin", "lib", "afkmark.mjs"));
   execSync("git init -q -b main && git -c user.email=t@t -c user.name=t commit --allow-empty -q -m init", { cwd: dir, stdio: "ignore" });
   writeFileSync(join(dir, "stub", "npx"), STUB_NPX, { mode: 0o755 });
