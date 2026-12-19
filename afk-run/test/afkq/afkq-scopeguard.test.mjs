@@ -66,6 +66,38 @@ test("#865: scopeBlockFromBody ignores an excludes line, scopeParts keeps it", (
   assert.equal(scopeParts("nothing"), null);
 });
 
+test("#2211: a blank excludes line is skipped the way a blank path line is, never asserted on", () => {
+  assert.deepEqual(scopeParts(block(["test/", "# excludes:", "# excludes:    ", "# excludes: test/a.sh"])), { paths: ["test/"], excludes: ["test/a.sh"] });
+  assert.deepEqual(scopeOverlap(scopeParts(block(["test/", "# excludes:"])), LOCKED), { overlap: ["test/a.sh", "test/b.sh"], errors: [] });
+});
+
+test("#2211: an empty excludes line no longer halts the night — the malformed ticket is refused, the plain one is picked", async () => {
+  const r = root();
+  try {
+    const gh = fakeGh({ issues: [{ number: 5, title: "malformed", body: block(["test/", "# excludes:"]), labels: ["ready-for-agent"] }, { number: 6, title: "plain", body: "no scope" }] });
+    const pick = await pickNext(gh, { repoRoot: r.dir, ...PICK, errOut: sink() });
+    assert.equal(pick.issue.number, 6);
+    assert.equal(gh.edits.length, 1);
+    assert.match(gh.comments[0].body, /test\/a\.sh/);
+  } finally {
+    r.done();
+  }
+});
+
+test("#2211: a scope judgment that throws skips the ticket with a named reason and the night continues", async () => {
+  const r = root();
+  try {
+    const gh = fakeGh({ issues: [{ number: 5, title: "unparseable", body: 42, labels: ["ready-for-agent"] }, { number: 6, title: "plain", body: "no scope" }] });
+    const errOut = sink();
+    const pick = await pickNext(gh, { repoRoot: r.dir, ...PICK, errOut });
+    assert.equal(pick.issue.number, 6);
+    assert.match(errOut.lines.join(""), /#5 skipped — its scope judgment failed/);
+    assert.equal(gh.edits.length, 0);
+  } finally {
+    r.done();
+  }
+});
+
 const tracker = (extra = {}) => fakeGh({ issues: [{ number: 5, title: "scoped", body: block(["test/"]), labels: ["ready-for-agent"] }, { number: 6, title: "plain", body: "no scope" }], ...extra });
 
 describe("#865: lock ON refuses, relabels and comments once; a repeat listing adds nothing", () => {

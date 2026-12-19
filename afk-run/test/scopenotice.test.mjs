@@ -141,3 +141,15 @@ test("#865: the landing notice reports a locked-scope overlap only when the lock
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("#2211: a malformed lock entry is a named skip line, never a crash — the notice keeps its advisory contract", () => {
+  const dir = mkdtempSync(join(tmpdir(), "scopenotice-"));
+  try {
+    mkdirSync(join(dir, ".github/scripts"), { recursive: true });
+    writeFileSync(join(dir, ".github/scripts/human-only-paths.json"), JSON.stringify({ paths: [{ path: "./" }] }));
+    const lines = landingsLines([{ number: 9, body: "```paths\ntest/a.sh\n```" }], true, dir);
+    assert.match(lines.join("\n"), /#9 the night will skip it: its scope judgment failed/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

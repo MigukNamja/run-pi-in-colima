@@ -80,7 +80,13 @@ function overlapLines(issues, root) {
   if (locked === null) return [];
   const lines = [];
   for (const issue of issues) {
-    const refusal = refusalOf(issue.body, locked);
+    let refusal;
+    try {
+      refusal = refusalOf(issue.body, locked);
+    } catch (e) {
+      lines.push(...fitLines(`${NOTICE_PREFIX}#${issue.number} the night will skip it: its scope judgment failed (${e?.message ?? e})`));
+      continue;
+    }
     if (refusal === null) continue;
     lines.push(...fitLines(`${NOTICE_PREFIX}#${issue.number} the night will refuse it: ${[...refusal.overlap, ...refusal.errors].join("; ")}`));
   }
