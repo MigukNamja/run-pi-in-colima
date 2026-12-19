@@ -32,6 +32,31 @@ export function diffcovFail(msg, code = 2) {
   throw new Refusal(code);
 }
 
+const VERDICT_CORE_TYPES = {
+  verdict: (v) => v === "pass" || v === "refuse",
+  kind: (v) => v === null || v === "unmeasured" || v === "untraceable" || v === "coverage",
+  missingCapture: (v) => typeof v === "boolean",
+  lines: (v) => Array.isArray(v),
+  shellFiles: (v) => Array.isArray(v),
+  exemptShell: (v) => Array.isArray(v),
+  repair: (v) => v === null || typeof v === "string",
+  detail: (v) => typeof v === "string" && v.length > 0,
+};
+const VERDICT_EXTRA_KEYS = new Set(["unmeasuredFiles", "judged", "skipped", "foreignPaths", "foreignContent", "invalidMovedFrom"]);
+
+export function makeVerdict(core, extras = {}) {
+  assert(core !== null && typeof core === "object" && !Array.isArray(core), `makeVerdict was handed ${JSON.stringify(core)} as the verdict's core fields, and every verdict constructor hands it the record's own fields in the order the record serializes`);
+  assert(extras !== null && typeof extras === "object" && !Array.isArray(extras), `makeVerdict was handed ${JSON.stringify(extras)} as the per-verdict extras, and a constructor hands it the keys its verdict alone carries, appended after the core fields`);
+  const record = { ...core, ...extras };
+  for (const key of Object.keys(VERDICT_CORE_TYPES)) {
+    assert(VERDICT_CORE_TYPES[key](record[key]), `makeVerdict built a verdict whose ${key} is ${JSON.stringify(record[key])}, and the core key set is what every verdict carries with the types named here — a consumer reading an omitted or mistyped core key gets undefined far from the constructor`);
+  }
+  for (const key of Object.keys(record)) {
+    assert(Object.hasOwn(VERDICT_CORE_TYPES, key) || VERDICT_EXTRA_KEYS.has(key), `makeVerdict built a verdict carrying ${key}, and the record's keys are the core eight plus the declared per-verdict extras — an undeclared key is the constructor's code to check`);
+  }
+  return record;
+}
+
 export function writeVerdict(jsonPath, verdict) {
   assert(typeof jsonPath === "string" && jsonPath.length > 0, `writeVerdict staged the verdict at ${JSON.stringify(jsonPath)}, and both CLIs write it only where the operator's --json names`);
   assert(typeof verdict === "object" && verdict !== null, `writeVerdict staged ${typeof verdict} as the verdict, and both CLIs hand it the verdict they scored`);
