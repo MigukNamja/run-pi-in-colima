@@ -185,6 +185,8 @@ test("no write escapes the jailed HOME, TMPDIR, XDG dirs and target repo", () =>
   const escaped = readdirSync(tmpdir()).filter((n) => /^(afk-init|init-pi-list)\./.test(n));
   assert.deepEqual(escaped, [], `mktemp artifacts landed in the host TMPDIR instead of the jail: ${escaped.join(", ")}`);
   assert.deepEqual(hostArtifacts(), hostTmpBefore, "the host TMPDIR must be untouched by the run");
+  const jailLeaks = readdirSync(jail.tmp).filter((n) => /^(afk-init|init-pi-list)\./.test(n));
+  assert.deepEqual(jailLeaks, [], `the installer left its own mktemp scratch in the TMPDIR it was given (${jailLeaks.join(", ")}) — a success-path leak pollutes whatever TMPDIR the caller supplies, which is how #2226's compatroundtrip run leaked afk-init.* into the host tmpdir`);
 
   const hardcoded = installerSource.split("\n").filter((l) => l.includes("/tmp") && !l.includes("${TMPDIR:-/tmp}"));
   assert.deepEqual(

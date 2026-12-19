@@ -129,6 +129,7 @@ SC_CLI="$REPO/node_modules/@ai-hero/sandcastle/dist/main.js"
 [[ -f "$SC_CLI" ]] || die "@ai-hero/sandcastle not installed — the devDependencies step failed. Inspect the npm output above, fix the cause, then re-run bin/init-repo.sh."
 
 AFK_TMP="$(mktemp -d "${TMPDIR:-/tmp}/afk-init.XXXXXX")"
+trap 'rm -rf "$AFK_TMP"' EXIT
 if ! ( cd "$AFK_TMP" && node "$SC_CLI" init \
         --agent pi --sandbox docker --template "$TEMPLATE" \
         --issue-tracker "$TRACKER" --model "$MODEL" \

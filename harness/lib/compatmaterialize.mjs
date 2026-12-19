@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { appendFileSync, chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cpTree } from "./cptree.mjs";
 import { linkNodeModules } from "./compatfarm.mjs";
@@ -38,7 +37,9 @@ export function materialize(work, { modelRefMutation = "" } = {}) {
   linkNodeModules(join(repo, "node_modules"));
   const home = provisionHome(work);
   const pathDir = provisionPath(work);
-  return { repo, home, pathDir };
+  const tmp = join(work, "tmp");
+  mkdirSync(tmp, { recursive: true });
+  return { repo, home, pathDir, tmp };
 }
 
 function provisionHome(work) {
@@ -82,11 +83,12 @@ function provisionPath(work) {
 export function runInstaller(m) {
   assert(m !== null && typeof m === "object", `runInstaller ran the installer over ${JSON.stringify(m)}, and it reads the fixture's repository, PATH and HOME off that value — anything else spawns the installer with no environment and the run reports a failure the installer never produced`);
   assert(m.repo?.length > 0 && m.pathDir?.length > 0, `runInstaller ran the installer over the fixture at ${JSON.stringify(m.repo)} with the PATH at ${JSON.stringify(m.pathDir)}, and an empty one of those cds into the harness or hands the installer the host's PATH — the round-trip then measures the host rather than the fixture`);
+  assert(m.tmp?.length > 0, `runInstaller gave the installer the TMPDIR at ${JSON.stringify(m.tmp)}, and an empty one hands it the host TMPDIR — the installer's afk-init.* scratch then lives beside every other suite's tmpdir, and the init-repo-ladder canary races it (#2226)`);
   const r = spawnSync("bash", [INSTALLER, m.repo, "--skip-build"], {
     encoding: "utf8",
     cwd: m.repo,
     timeout: SPAWN_TIMEOUT,
-    env: { PATH: m.pathDir, HOME: m.home, TMPDIR: tmpdir() },
+    env: { PATH: m.pathDir, HOME: m.home, TMPDIR: m.tmp },
   });
   return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
 }
