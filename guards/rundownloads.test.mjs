@@ -67,9 +67,16 @@ test("#841 the scanner passes the local-only forms and message text", () => {
   for (const line of good) assert.deepEqual(scanText(line), [], `must pass: ${line}`);
 });
 
-test("#841 the allowlist never grows against the base branch — a bumped count or a new entry fails even when the tree matches it", () => {
+test("#841 the allowlist never grows against the base branch — a bumped count or a new entry fails even when the tree matches it", (t) => {
+  const ref = spawnSync("git", ["rev-parse", "--verify", "origin/main"], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(ref.status, 0, "origin/main does not resolve in this checkout, so the allowlist ratchet has no base to grow against — run git fetch origin main:refs/remotes/origin/main, then re-run");
+  const onBase = spawnSync("git", ["cat-file", "-e", "origin/main:.github/scripts/run-download-allowlist.json"], { cwd: ROOT, encoding: "utf8" });
+  if (onBase.status !== 0) {
+    t.skip("origin/main carries no .github/scripts/run-download-allowlist.json — this range introduces or renames it, so there is no base count to grow against");
+    return;
+  }
   const show = spawnSync("git", ["show", "origin/main:.github/scripts/run-download-allowlist.json"], { cwd: ROOT, encoding: "utf8" });
-  if (show.status !== 0) return;
+  assert.equal(show.status, 0, `the base allowlist read failed on a ref that resolves and carries the file: ${show.stderr}`);
   const base = new Map(JSON.parse(show.stdout).entries.map((e) => [`${e.file}\0${e.label}`, e.count]));
   const coveredBy893 = new Set([
     "bin/lib/slice/afkslicelib/renderbuild.sh\0npx-fetch",
