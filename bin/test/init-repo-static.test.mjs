@@ -113,3 +113,12 @@ test("#666: usage() reads the extracted header from the topic module, not the in
   assert.match(src, /^usage\(\) \{ cat "\$SCRIPT_DIR\/lib\/initrepolib\/usage\.txt"; \}$/m,
     "usage() must cat the extracted header (bin/lib/initrepolib/usage.txt), not awk the installer's own bytes");
 });
+
+test("#2226: the afk-init mktemp scratch is owned by an EXIT trap — every exit path removes it", () => {
+  const src = readFileSync(INSTALLER, "utf8");
+  const mk = src.match(/^AFK_TMP="\$\(mktemp -d "\$\{TMPDIR:-\/tmp\}\/afk-init\.XXXXXX"\)"$/m);
+  assert.ok(mk, "the scratch dir must come from mktemp under the TMPDIR fallback");
+  const trapAt = src.search(/^trap 'rm -rf "\$AFK_TMP"' EXIT$/m);
+  assert.ok(trapAt > -1, "bin/init-repo.sh must install trap 'rm -rf \"$AFK_TMP\"' EXIT right after the mktemp — a die between the mktemp and the slice's own cleanup would otherwise strand afk-init.* in whatever TMPDIR the caller supplied (#2226)");
+  assert.ok(trapAt > mk.index, "the EXIT trap must be installed after the mktemp that creates the dir it removes");
+});
