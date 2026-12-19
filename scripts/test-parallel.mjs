@@ -5,7 +5,8 @@ import { availableParallelism, tmpdir } from "node:os";
 import { IN_CLONE_ENV, isRepoRoot, runInClone } from "../.github/scripts/suiteclone.mjs";
 import { capVerdict, capWrap, startDiskCap } from "../.github/scripts/suite-caps.mjs";
 import { startSuiteHeartbeat } from "../.github/scripts/suite-heartbeat.mjs";
-import { deadlineFlag, guardNodeOptions } from "../.github/scripts/suite-guard.mjs";
+import { deadlineFlag } from "../.github/scripts/suite-guard.mjs";
+import { suiteChildEnv } from "../.github/scripts/suite-childenv.mjs";
 import { reporterArgs, startRecorder, telemetryDir } from "../.github/scripts/suite-telemetry.mjs";
 import { killGroups, reapOnSignals } from "../.github/scripts/suite-procgroup.mjs";
 import { makeSockRoot, SOCK_ROOT_ENV } from "../harness/lib/sockroot.mjs";
@@ -103,10 +104,7 @@ if (supervised) {
 const runShard = (g, name) => {
   assert(Array.isArray(g), `runShard's glob list is ${typeof g}; pass the shard's *.test.mjs paths`);
   assert(typeof name === "string" && name !== "", `runShard's shard name is ${JSON.stringify(name)}; pass "shardA" or "shardB"`);
-  const env = { ...withoutSupervisor(process.env), TMPDIR: suiteTmp, [SOCK_ROOT_ENV]: sockRoot, DO_NOT_TRACK: "1", ...(scratch.ceiling ? { GIT_CEILING_DIRECTORIES: scratch.ceiling } : {}) };
-  delete env.NODE_TEST_CONTEXT;
-  delete env.NODE_V8_COVERAGE;
-  env.NODE_OPTIONS = guardNodeOptions({ env, fileTrace: telemetry, owner: true });
+  const env = { ...suiteChildEnv({ env: withoutSupervisor(process.env), nodeOptions: { fileTrace: telemetry, owner: true } }), TMPDIR: suiteTmp, [SOCK_ROOT_ENV]: sockRoot, ...(scratch.ceiling ? { GIT_CEILING_DIRECTORIES: scratch.ceiling } : {}) };
   const argv = [process.execPath, "--test", deadlineFlag(), `--test-concurrency=${shardConcurrency}`, ...(telemetry ? reporterArgs(telemetry, name) : ["--test-reporter=tap"]), ...extra.filter((a) => a !== "--test-reporter=tap"), ...g];
   const capped = capWrap(argv);
   capped.notes.forEach((n) => process.stderr.write(`${n}\n`));

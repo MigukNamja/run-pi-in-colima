@@ -1,25 +1,21 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { guardNodeOptions, isNodeTestCommand } from "../suite-guard.mjs";
+import { isNodeTestCommand } from "../suite-guard.mjs";
 import { withoutRepoLocation } from "../suiteclone.mjs";
+import { assertNoRepoLocation, suiteChildEnv } from "../suite-childenv.mjs";
 import { groupCpuTicks } from "./procsample.mjs";
 import { streamSink } from "./suitelog.mjs";
 
 export function childEnv(tap, command, env = process.env) {
   assert(typeof command === "string" && command !== "", `isNodeTestCommand reads ${JSON.stringify(command)} to decide whether the suite guards go into NODE_OPTIONS, and a command that is not text decides for every domain as if it needed no guard`);
-  const out = withoutRepoLocation(env);
-  delete out.NODE_TEST_CONTEXT;
-  delete out.NODE_V8_COVERAGE;
-  out.CI = "true";
+  assert(Object(env) === env, `childEnv composes the domain child's environment by spreading ${JSON.stringify(env)}, and a caller handing it a string fills the child's environment with the characters of that string instead of failing where the mistake was made`);
   const guards = isNodeTestCommand(command);
-  if (tap || guards) {
-    out.NODE_OPTIONS = guardNodeOptions({ env: out, reporter: tap ? "tap" : null, guards, stripReporters: tap });
-  }
-  assert(!("NODE_TEST_CONTEXT" in out) && !("NODE_V8_COVERAGE" in out), `the domain inherits ${Object.keys(out).length} variables from the runner, and a NODE_TEST_CONTEXT or NODE_V8_COVERAGE left in them points the child's own run at the parent's context or coverage directory`);
-  assert(
-    !("GIT_DIR" in out) && !("GIT_WORK_TREE" in out) && !("GIT_INDEX_FILE" in out),
-    `the domain child starts with ${Object.keys(out).length} variables and still names a git location: the runner was started by the hook that pushed, and git hands a hook its own repository, so every fixture in the domain would aim its git at the tree running the suite and write there instead of into its own fixture`,
-  );
+  const out = suiteChildEnv({
+    env: withoutRepoLocation(env),
+    nodeOptions: tap || guards ? { reporter: tap ? "tap" : null, guards, stripReporters: tap } : null,
+  });
+  out.CI = "true";
+  assertNoRepoLocation(out);
   return out;
 }
 

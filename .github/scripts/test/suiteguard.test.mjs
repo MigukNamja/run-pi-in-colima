@@ -110,13 +110,15 @@ test("the two builders compose the seam, not a private copy", () => {
   const parallel = readFileSync(join(ROOT, "scripts", "test-parallel.mjs"), "utf8");
   assert.match(parallel, /suite-guard\.mjs/);
   assert.match(parallel, /deadlineFlag\(\)/);
-  assert.match(parallel, /guardNodeOptions\(/);
+  assert.match(parallel, /suiteChildEnv\(/);
   assert.doesNotMatch(parallel, /--test-timeout=\$\{/);
   const domains = readFileSync(join(ROOT, ".github", "scripts", "domainslib", "child.mjs"), "utf8") + readFileSync(join(ROOT, ".github", "scripts", "domainslib", "runone.mjs"), "utf8");
   assert.match(domains, /suite-guard\.mjs/);
   assert.match(domains, /renderSuiteCommand\(/);
-  assert.match(domains, /guardNodeOptions\(/);
+  assert.match(domains, /suiteChildEnv\(/);
   assert.doesNotMatch(domains, /--test-timeout=\$\{/);
+  const seam = readFileSync(join(ROOT, ".github", "scripts", "suite-childenv.mjs"), "utf8");
+  assert.match(seam, /guardNodeOptions\(/);
 });
 
 function stalledFixtureDir() {

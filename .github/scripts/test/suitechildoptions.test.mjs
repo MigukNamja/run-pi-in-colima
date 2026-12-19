@@ -46,10 +46,10 @@ test("the domain child strips and pins a reporter only for a tap entry, and guar
   assert.ok(!("NODE_OPTIONS" in childEnv(false, "npm run typecheck", {})));
 });
 
-test("the shard builder renders guards then trace then owner, and the seam CLI renders guards alone", () => {
+test("the shard builder delegates the child env to the seam with trace and owner options, and the seam CLI renders guards alone", () => {
   const shard = read(SHARD);
-  assert.match(shard, /guardNodeOptions\(\{ env, fileTrace: telemetry, owner: true \}\)/);
-  assert.doesNotMatch(shard, /withOwner|withFileTrace|NODE_OPTIONS_REPORTER_RE/);
+  assert.match(shard, /suiteChildEnv\(\{ env: withoutSupervisor\(process\.env\), nodeOptions: \{ fileTrace: telemetry, owner: true \} \}\)/);
+  assert.doesNotMatch(shard, /withOwner|withFileTrace|NODE_OPTIONS_REPORTER_RE|guardNodeOptions|DO_NOT_TRACK/);
   assert.equal(
     guardNodeOptions({ env: AMBIENT, fileTrace: "/tel", owner: true }),
     `--keep ${GUARDS} --require ${FILETRACE_PATH} --require ${OWNER_PATH}`,
