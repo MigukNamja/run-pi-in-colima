@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { makeVerdict } from "./diffcovdiff.mjs";
 import { classifyPath } from "./diffcovscope.mjs";
 
 const GLOB_RE = /[*?[\]{}!]/;
@@ -46,16 +47,12 @@ export function invalidTrailerVerdict(bad) {
   assert(Array.isArray(bad) && bad.length > 0, `invalidTrailerVerdict was asked to refuse a landing over ${bad?.length} invalid Moved-from trailers, and scoreJudged reaches it only when invalidTrailers found one`);
   assert(bad.every((b) => typeof b?.path === "string" && typeof b?.why === "string" && b.why.length > 0), `invalidTrailerVerdict named the trailers ${JSON.stringify(bad?.map((b) => b?.path))} with the reasons ${JSON.stringify(bad?.map((b) => b?.why))}, and both halves are what the repair tells the operator to fix`);
   const named = bad.map((b) => `${JSON.stringify(b.path)} (${b.why})`).join("; ");
-  return {
-    verdict: "refuse",
-    kind: "coverage",
-    missingCapture: false,
-    lines: [],
-    unmeasuredFiles: [],
-    shellFiles: [],
-    exemptShell: [],
-    invalidMovedFrom: bad,
-    repair: `the landing carries a Moved-from trailer the gate cannot honour: ${named}. A trailer names one repo-relative path of a judged .mjs file that exists at the landing base — no glob, no absolute path, no directory — and it passes nothing by itself: only lines that equal lines removed from that file in the same landing are exempt. Fix or drop the trailer, commit, and the next boundary re-runs the gate.`,
-    detail: `invalid Moved-from trailer: ${bad.map((b) => b.path).join(", ")}`,
-  };
+  return makeVerdict(
+    { verdict: "refuse", kind: "coverage", missingCapture: false, lines: [], unmeasuredFiles: [], shellFiles: [], exemptShell: [] },
+    {
+      invalidMovedFrom: bad,
+      repair: `the landing carries a Moved-from trailer the gate cannot honour: ${named}. A trailer names one repo-relative path of a judged .mjs file that exists at the landing base — no glob, no absolute path, no directory — and it passes nothing by itself: only lines that equal lines removed from that file in the same landing are exempt. Fix or drop the trailer, commit, and the next boundary re-runs the gate.`,
+      detail: `invalid Moved-from trailer: ${bad.map((b) => b.path).join(", ")}`,
+    },
+  );
 }

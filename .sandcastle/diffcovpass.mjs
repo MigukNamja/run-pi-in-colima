@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { makeVerdict } from "./diffcovdiff.mjs";
 import { untraceableVerdict } from "./diffcovrefuse.mjs";
 
 export function emptyDiffVerdict(skipped, lcovReadable, exemptShell = []) {
@@ -7,19 +8,15 @@ export function emptyDiffVerdict(skipped, lcovReadable, exemptShell = []) {
   assert(Array.isArray(exemptShell), `emptyDiffVerdict lists ${typeof exemptShell} as the exempt wiring the diff touched, and judgeDiff collects those paths into an array`);
   const exempt = exemptShell.length > 0 ? `; ${exemptShell.join(", ")} is exempt wiring` : "";
   const outside = skipped.outOfScope + (skipped.exemptShell ?? 0);
-  return {
-    verdict: "pass",
-    kind: null,
-    missingCapture: false,
-    lines: [],
-    unmeasuredFiles: [],
-    shellFiles: [],
-    exemptShell,
-    judged: { files: 0, lines: 0 },
-    skipped,
-    repair: null,
-    detail: `the diff adds no in-scope file — ${outside} added line${outside === 1 ? "" : "s"} outside the judged set or exempt wiring (${lcovReadable ? "capture present" : "no capture"})${exempt}`,
-  };
+  return makeVerdict(
+    { verdict: "pass", kind: null, missingCapture: false, lines: [], unmeasuredFiles: [], shellFiles: [], exemptShell },
+    {
+      judged: { files: 0, lines: 0 },
+      skipped,
+      repair: null,
+      detail: `the diff adds no in-scope file — ${outside} added line${outside === 1 ? "" : "s"} outside the judged set or exempt wiring (${lcovReadable ? "capture present" : "no capture"})${exempt}`,
+    },
+  );
 }
 
 export function passVerdict({ judgedSize, judgedCandidates, skipped, lcovPath, exemptShell }) {
@@ -27,19 +24,15 @@ export function passVerdict({ judgedSize, judgedCandidates, skipped, lcovPath, e
   assert(typeof lcovPath === "string" && lcovPath.length > 0, `passVerdict says the added lines were measured covered by ${JSON.stringify(lcovPath)}, and a blank there names no capture for the operator to check`);
   assert(Array.isArray(exemptShell), `passVerdict lists ${typeof exemptShell} as the exempt wiring it passed over, and judgeDiff collects those paths into an array`);
   const exempt = exemptShell.length > 0 ? `; ${exemptShell.join(", ")} is exempt wiring` : "";
-  return {
-    verdict: "pass",
-    kind: null,
-    missingCapture: false,
-    lines: [],
-    unmeasuredFiles: [],
-    shellFiles: [],
-    exemptShell,
-    judged: { files: judgedSize, lines: judgedCandidates },
-    skipped,
-    repair: null,
-    detail: `${judgedCandidates} candidate line${judgedCandidates === 1 ? "" : "s"} across ${judgedSize} in-scope .mjs file${judgedSize === 1 ? "" : "s"} — every added line measured covered by ${lcovPath}${exempt}`,
-  };
+  return makeVerdict(
+    { verdict: "pass", kind: null, missingCapture: false, lines: [], unmeasuredFiles: [], shellFiles: [], exemptShell },
+    {
+      judged: { files: judgedSize, lines: judgedCandidates },
+      skipped,
+      repair: null,
+      detail: `${judgedCandidates} candidate line${judgedCandidates === 1 ? "" : "s"} across ${judgedSize} in-scope .mjs file${judgedSize === 1 ? "" : "s"} — every added line measured covered by ${lcovPath}${exempt}`,
+    },
+  );
 }
 
 export function scopeCheckVerdict({ shellFiles, exemptShell, judged }) {
@@ -47,17 +40,13 @@ export function scopeCheckVerdict({ shellFiles, exemptShell, judged }) {
   assert(Number.isInteger(judged?.files), `scopeCheckVerdict reports ${JSON.stringify(judged?.files)} in-scope files needing a capture, and the scope check's only result is that count`);
   if (shellFiles.length > 0) return untraceableVerdict(shellFiles);
   const exempt = exemptShell.length > 0 ? `; ${exemptShell.join(", ")} is exempt wiring` : "";
-  return {
-    verdict: "pass",
-    kind: null,
-    missingCapture: false,
-    lines: [],
-    unmeasuredFiles: [],
-    shellFiles: [],
-    exemptShell,
-    judged,
-    skipped: { nonCandidates: 0, outOfScope: 0, twinsRemapped: 0, exemptShell: 0 },
-    repair: null,
-    detail: `scope check only (no capture scored): ${judged.files} in-scope .mjs file${judged.files === 1 ? "" : "s"} need a measured capture, no untraceable shell${exempt}`,
-  };
+  return makeVerdict(
+    { verdict: "pass", kind: null, missingCapture: false, lines: [], unmeasuredFiles: [], shellFiles: [], exemptShell },
+    {
+      judged,
+      skipped: { nonCandidates: 0, outOfScope: 0, twinsRemapped: 0, exemptShell: 0 },
+      repair: null,
+      detail: `scope check only (no capture scored): ${judged.files} in-scope .mjs file${judged.files === 1 ? "" : "s"} need a measured capture, no untraceable shell${exempt}`,
+    },
+  );
 }
