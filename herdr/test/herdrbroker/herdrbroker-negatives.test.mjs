@@ -113,3 +113,57 @@ test("#298: errorFrameLine is the one error-frame constructor — id passthrough
   } finally {
   }
 });
+
+test("#2210: a malformed frame id degrades — pre-auth bad-token and post-auth disallowed-method both reply instead of throwing", async () => {
+  const dir = sockDir("herdrbroker-");
+  try {
+    const mod = await import(BROKER_SRC);
+    const { broker, cleanup } = await startHerdrbrokerFixture(mod);
+    try {
+      const pre = await talk(broker.port, [{ id: {}, method: "broker.hello", params: { token: "bad" } }]);
+      assert.match(pre.lines[0] ?? "", /"id":"\?"/, "a non-primitive hello id labels the error reply with ?");
+      assert.match(pre.lines[0] ?? "", /unauthorized/);
+      const sock = net.createConnection({ host: "127.0.0.1", port: broker.port });
+      await new Promise((r) => sock.on("connect", r));
+      const lines = [];
+      let buf = "";
+      sock.on("data", (d) => {
+        buf += d.toString();
+        let nl;
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          lines.push(buf.slice(0, nl));
+          buf = buf.slice(nl + 1);
+        }
+      });
+      sock.on("error", () => {});
+      try {
+        sock.write(`${JSON.stringify(hello(broker.token))}\n`);
+        await waitFor(() => lines.length >= 1);
+        sock.write(`${JSON.stringify({ id: { deep: [1] }, method: "pane.clear_agent_authority", params: {} })}\n`);
+        await waitFor(() => lines.some((l) => l.includes("method_not_allowed")));
+        assert.match(lines.find((l) => l.includes("method_not_allowed")) ?? "", /"id":"\?"/, "a non-primitive frame id labels the error reply with ?");
+        sock.write(`${JSON.stringify(report({ id: "r-ok" }))}\n`);
+        await waitFor(() => lines.length >= 3);
+        assert.ok(lines.length >= 3, "the connection survives a malformed-id rejection and still serves a later valid frame");
+      } finally {
+        sock.destroy();
+      }
+    } finally {
+      cleanup();
+      broker.stop();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+});
+
+test("#2210: errorFrameLine coerces a non-primitive id to ? instead of throwing at the socket", async () => {
+  const mod = await import(BROKER_SRC);
+  assert.deepEqual(JSON.parse(mod.errorFrameLine({ evil: true }, "unauthorized")), { id: "?", error: { code: "unauthorized" } });
+  assert.deepEqual(JSON.parse(mod.errorFrameLine([1, 2], "invalid")), { id: "?", error: { code: "invalid" } });
+  assert.deepEqual(JSON.parse(mod.errorFrameLine(true, "method_not_allowed")), { id: "?", error: { code: "method_not_allowed" } });
+  assert.deepEqual(JSON.parse(mod.errorFrameLine(7, "invalid")), { id: 7, error: { code: "invalid" } }, "a numeric id still passes through");
+  assert.deepEqual(JSON.parse(mod.errorFrameLine(null, "invalid")), { id: "?", error: { code: "invalid" } }, "a null id keeps the pre-fix ? label");
+});
