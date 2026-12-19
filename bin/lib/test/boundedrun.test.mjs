@@ -26,7 +26,7 @@ const run = (script) => {
     r.naps = logAll(sleepLog);
     return r;
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 };
 
