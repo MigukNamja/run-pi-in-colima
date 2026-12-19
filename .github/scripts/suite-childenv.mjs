@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { guardNodeOptions } from "./suite-guard.mjs";
 
-const STRIP_KEYS = ["NODE_TEST_CONTEXT", "NODE_V8_COVERAGE"];
+export const STRIP_KEYS = ["NODE_TEST_CONTEXT", "NODE_V8_COVERAGE"];
 
 export function assertNoRepoLocation(env) {
   assert(Object(env) === env, `assertNoRepoLocation was handed ${JSON.stringify(env)} to check, and the check reads the environment of the child a runner is about to spawn — a non-object would answer that the child names no git location while the spawn carries whatever the runner's own environment held`);

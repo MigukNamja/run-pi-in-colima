@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { RUNNER, fixtureMap, tempRepo } from "../../../harness/lib/domainmapkit.mjs";
 import { SOCK_ROOT_ENV } from "../../../harness/lib/sockroot.mjs";
 import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
-import { MANIFEST_ENV } from "../suite-supervise.mjs";
+import { MANIFEST_ENV, SUPERVISOR_KEYS } from "../suite-supervise.mjs";
+import { STRIP_KEYS } from "../suite-childenv.mjs";
 import { childEnv } from "../domainslib/child.mjs";
 import { cleanFixtureEnv, repoLocationKeys } from "../suiteclone.mjs";
 
@@ -51,7 +52,6 @@ test("#2215 the shard child keeps exactly its current env keys: the parent's, le
       `import { test } from "node:test";\nimport { writeFileSync } from "node:fs";\ntest("the shard child dumps its env keys", () => { writeFileSync(process.env.SHARD_KEYS_FILE, JSON.stringify(Object.keys(process.env))); });\n`,
     );
     const parent = {
-      ...cleanFixtureEnv(),
       DO_NOT_TRACK: "0",
       NODE_TEST_CONTEXT: join(tmpdir(), "poisoned-context"),
       TMPDIR: dir,
@@ -59,6 +59,7 @@ test("#2215 the shard child keeps exactly its current env keys: the parent's, le
       [MANIFEST_ENV]: join(dir, "supervisor-manifest.txt"),
       CEZAR_SLOT_HELD: "1:0:1",
     };
+    if (process.env.PATH) parent.PATH = process.env.PATH;
     const r = spawnSync(process.execPath, [SHARD, join(dir, "*.test.mjs")], {
       cwd: dir,
       encoding: "utf8",
@@ -68,6 +69,7 @@ test("#2215 the shard child keeps exactly its current env keys: the parent's, le
     assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
     const seen = new Set(JSON.parse(readFileSync(keysFile, "utf8")));
     seen.delete("NODE_TEST_CONTEXT");
+    for (const key of ["NODE_TEST_WORKER_ID", "SHLVL", "__CF_USER_TEXT_ENCODING"]) seen.delete(key);
     const ambientCoverage = Boolean(process.env.NODE_V8_COVERAGE);
     assert.equal(
       seen.has("NODE_V8_COVERAGE"),
@@ -75,11 +77,10 @@ test("#2215 the shard child keeps exactly its current env keys: the parent's, le
       "the runner strips NODE_V8_COVERAGE from the composed env, but node re-propagates that one key from the spawning process's own environment at spawn, below the seam, so a coverage-capture run whose own process carries it puts it back into the child's dump and a plain run does not",
     );
     const expected = new Set(Object.keys(parent));
-    expected.delete("NODE_TEST_CONTEXT");
-    expected.delete(MANIFEST_ENV);
+    for (const key of [...STRIP_KEYS, ...SUPERVISOR_KEYS]) expected.delete(key);
     if (ambientCoverage) expected.add("NODE_V8_COVERAGE");
-    for (const key of ["DO_NOT_TRACK", "TMPDIR", SOCK_ROOT_ENV, "NODE_OPTIONS", "SUITE_TEST_FILE"]) expected.add(key);
-    assert.deepEqual(seen, expected);
+    for (const key of ["DO_NOT_TRACK", "TMPDIR", SOCK_ROOT_ENV, "NODE_OPTIONS", "SUITE_TEST_FILE", "PWD"]) expected.add(key);
+    assert.deepEqual(seen, expected, "the shard child's env is the seam's contract over the parent it was handed — the strip set and the supervisor keys gone, the shard's own extras present; node's test runner, the sh wrapper and the host OS each inject keys below the seam (NODE_TEST_WORKER_ID on node 26, SHLVL, and on macOS __CF_USER_TEXT_ENCODING) that the contract never promised to carry, so the dump drops them and any ambient key still reddening this is a leak the contract does not carry");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

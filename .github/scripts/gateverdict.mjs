@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 
 export const STATUSES = ["pass", "fail", "skip", "infra-error"];
 export const FAILURE_CLASSES = ["code", "infra", "unknown"];
@@ -56,13 +57,25 @@ export function skipVerdict(gate, reasons) {
 }
 
 export const VERDICT_PREFIX = "gate-verdict: ";
+
+const invokedDirectly = (arg) => {
+  assert(typeof arg === "string" && arg !== "", `invokedDirectly was handed ${JSON.stringify(arg)} as the command line that started this file, and a non-text argv entry names no path to resolve, so the guard would refuse the very run that asked for it`);
+  try {
+    const resolved = import.meta.url === pathToFileURL(realpathSync(arg)).href;
+    assert(typeof resolved === "boolean", `invokedDirectly resolved ${JSON.stringify(arg)} to ${JSON.stringify(resolved)}, which is not a boolean, so a caller branching on it would be branching on a value with no truth of its own`);
+    return resolved;
+  } catch {
+    return false;
+  }
+};
+
 export const render = (v) => {
   assert(typeof v === "object" && v !== null, `render writes ${JSON.stringify(v)}, and its two callers hand it a verdict record; a non-object would serialise to a line no reader can parse back`);
   assert(STATUSES.includes(v.status), `render serialises status ${JSON.stringify(v.status)}, and the reader of the gate line takes the exit code and the meaning of the run from that field`);
   return `${VERDICT_PREFIX}${JSON.stringify(v)}`;
 };
 
-if (import.meta.url === `file://${process.argv[1]}` && (process.argv[2] === "--reason" || process.argv[2] === "--is-skip")) {
+if (invokedDirectly(process.argv[1]) && (process.argv[2] === "--reason" || process.argv[2] === "--is-skip")) {
   const mode = process.argv[2];
   let last = null;
   try {
@@ -90,7 +103,7 @@ if (import.meta.url === `file://${process.argv[1]}` && (process.argv[2] === "--r
   process.exit(last !== null && last.status === "skip" ? 0 : 1);
 }
 
-if (import.meta.url === `file://${process.argv[1]}` && (process.argv[2] === "zanity" || process.argv[2] === "zanity-prod")) {
+if (invokedDirectly(process.argv[1]) && (process.argv[2] === "zanity" || process.argv[2] === "zanity-prod")) {
   let report = null;
   try { report = JSON.parse(readFileSync(0, "utf8")); } catch { report = null; }
   const v = process.argv[2] === "zanity-prod" ? zanityProdVerdict(Array.isArray(report) ? { findings: report } : report, Number(process.argv[3] ?? 0) !== 0) : zanityVerdict(report);

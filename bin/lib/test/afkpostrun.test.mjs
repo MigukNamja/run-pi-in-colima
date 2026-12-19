@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync, execSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
@@ -9,7 +9,7 @@ import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 const MODULE = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afkpostrun.sh");
 
 function makeDir({ midMerge = false } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "afkpostrun-"));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "afkpostrun-")));
   const log = join(dir, "afk.log");
   writeFileSync(log, "run output bytes\n");
   writeFileSync(join(dir, "cap"), "captured output\n");

@@ -46,6 +46,8 @@ PLATFORM_STANZAS=(
 "#2021: the last line names every leaked process by pid|this platform has no subreaper hand-off"
 "a domain with no output but accruing CPU is not hung while it burns|this platform has no procfs"
 "#1332 an ambient TAILSCALE_AUTHKEY on the host changes nothing|the entrypoint is the linux image"
+"every row the linux sampler builds carries the command its process runs|the sampler walks /proc only on linux"
+"sampling a tree that is dying never throws and never yields a half row|the sampler walks /proc only on linux"
 )
 
 host_is_linux=0

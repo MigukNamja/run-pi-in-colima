@@ -7,14 +7,16 @@ afk_post_run() {
   local sync_branch mid rsz
   if sync_branch="$(afksync_scan "$capture")"; then
     if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then mid=1; else mid=0; fi
-    rsz="$(wc -c <"$log" 2>/dev/null)" || rsz=0
+    rsz="$(wc -c <"$log" 2>/dev/null | tr -d '[:space:]')"
+    rsz="${rsz:-0}"
     afkreport_sync_failed "$sync_branch" "$AFKREPORT_HOSTBRANCH" "$log"
     afkrunlog_echo_since "$log" "$rsz"
     afksync_guide "$sync_branch" "$mid" "$log"
     warn "captured run output kept at $capture — paste it on the issue if you report the failure."
     return 0
   fi
-  rsz="$(wc -c <"$log" 2>/dev/null)" || rsz=0
+  rsz="$(wc -c <"$log" 2>/dev/null | tr -d '[:space:]')"
+  rsz="${rsz:-0}"
   afkreport_emit "$AFKREPORT_BASE" "$AFKREPORT_HOSTBRANCH" "$log"
   afkrunlog_echo_since "$log" "$rsz"
   if [[ "$rc" -eq 0 ]]; then

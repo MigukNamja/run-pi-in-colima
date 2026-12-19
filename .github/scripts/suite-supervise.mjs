@@ -4,6 +4,7 @@ import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const MANIFEST_ENV = "SUITE_SUPERVISOR_MANIFEST";
+export const SUPERVISOR_KEYS = [MANIFEST_ENV, "SUITE_SUPERVISOR_PID"];
 export const UNSUPERVISED_ENV = "SUITE_UNSUPERVISED";
 export const SUPERVISOR_REFUSED = 3;
 const SCRIPTS = join(import.meta.dirname, "..", "..", "scripts");
@@ -27,8 +28,7 @@ export const optedOut = (env = process.env) => {
 export const withoutSupervisor = (env) => {
   assert(env !== null && typeof env === "object", `withoutSupervisor copies ${typeof env} to strip the supervisor's keys before a shard spawns; test-parallel passes process.env, and a non-object would spread into an empty env and the shard would start blind`);
   const out = { ...env };
-  delete out[MANIFEST_ENV];
-  delete out.SUITE_SUPERVISOR_PID;
+  for (const key of SUPERVISOR_KEYS) delete out[key];
   assert(!(MANIFEST_ENV in out) && !("SUITE_SUPERVISOR_PID" in out), `withoutSupervisor must hand the shard an env carrying neither supervisor key; a surviving ${MANIFEST_ENV} would make the shard's runner believe it is supervised, register nothing, and leak its tmp on exit`);
   return out;
 };

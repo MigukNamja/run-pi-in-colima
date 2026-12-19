@@ -10,6 +10,18 @@ const VERDICT = join(ROOT, ".github", "scripts", "suite-log-verdict.sh");
 
 const PAIRS = [
   {
+    file: ".github/scripts/test/procsample-linux.test.mjs",
+    title: "every row the linux sampler builds carries the command its process runs",
+    reason: "the sampler walks /proc only on linux",
+    line: "ok 288 - every row the linux sampler builds carries the command its process runs # SKIP the sampler walks /proc only on linux and this file is the /proc half; on darwin readProcs runs ps and every row below would come from parsePs, which has carried cmd all along",
+  },
+  {
+    file: ".github/scripts/test/procsample-linux.test.mjs",
+    title: "sampling a tree that is dying never throws and never yields a half row",
+    reason: "the sampler walks /proc only on linux",
+    line: "ok 290 - sampling a tree that is dying never throws and never yields a half row # SKIP the sampler walks /proc only on linux and this file is the /proc half; on darwin readProcs runs ps and every row below would come from parsePs, which has carried cmd all along",
+  },
+  {
     file: "vito/cezar-image/test/cezarimage/cezarimage-forward.test.mjs",
     title: "a sibling on the run network is trusted",
     reason: "needs a linux run network",

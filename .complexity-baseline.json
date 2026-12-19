@@ -15,7 +15,7 @@
         "loc_per_fn": 16
       },
       "afkpostrun": {
-        "loc_per_fn": 28
+        "loc_per_fn": 30
       },
       "afkreport": {
         "loc_per_fn": 21

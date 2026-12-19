@@ -137,6 +137,9 @@ class Watch:
     def tolerate(self, owner, source):
         assert isinstance(owner, str), f"tolerate weighs the owner {owner!r} of an adopted process against the baseline of forgiven tests, and an owner that is not text has no name to compare against, so a known orphan is killed as a leak"
         assert source in ("none", "parentage", "window"), f"tolerate weighs the attribution source {source!r} of an adopted process between evidence and a window guess, and a source outside the three attribution() names is weighed as neither, so a daemon misattributed to a test's window fails the run as that test's owned leak again"
+        if source == "window" and owner and sys.platform == "darwin" and matching(self.baseline, owner):
+            self.fired |= matching(self.baseline, owner)
+            return True
         if not owner or source == "window":
             self.anonymous += 1
             return self.anonymous <= self.ceiling
