@@ -9,7 +9,7 @@ export const RUNNER = join(ROOT, ".github", "scripts", "domains.mjs");
 export const MANIFEST = join(ROOT, "domains.json");
 export const DOC = join(ROOT, "docs", "architecture", "gates.md");
 export const PKG = join(ROOT, "package.json");
-export const VERIFY = join(ROOT, ".github", "scripts", "verify-local.sh");
+export const verify = join(ROOT, ".github", "scripts", "verify-local.sh");
 
 export const manifest = () => {
   assert(existsSync(MANIFEST), `manifest() read the domain manifest at ${JSON.stringify(MANIFEST)}, and every fixture in the suite is built from it — a missing read throws inside the fixture builder, which reports a planning failure rather than a missing manifest`);

@@ -5,6 +5,23 @@ import { resolve } from "node:path";
 import { LADDER_SRC, sleep, waitFor, herdrladderHarness, isRelease, reportsFor, seqOf } from "./herdrladder-fixture.mjs";
 const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", ".sandcastle", "herdr", "herdr-ladder.mjs");
 
+const SIGNAL3_TRACE = [
+  ["tier-t0", "fallback"],
+  ["t0-reports", 1],
+  ["t0-idle", true],
+  ["t0-agent", true],
+  ["t0-seq-scale", true],
+  ["broker-silent", 0],
+  ["working-report", true],
+  ["after-count", 2],
+  ["after-working", true],
+  ["seq-increases", true],
+  ["no-recovery", "fallback"],
+  ["broker-released", 1],
+  ["fallback-released", 1],
+  ["poll-cleared", 2],
+];
+
 test("shipped module exists live, byte-identical to the herdr folder source", () => {
   assert.ok(readFileSync(LIVE_MODULE).equals(readFileSync(LADDER_SRC)), "the live .sandcastle copy must be herdr/src/herdr/herdr-ladder.mjs's exact bytes");
 });
@@ -17,34 +34,40 @@ test("§5.1 tier sources: the broker keeps custom:pi-colima; the fallback is the
 
 test("§5.2 signal 3: no broker → the fallback runs from t0 under the renamed source; recovery is impossible; teardown releases BOTH sources", async () => {
   const h = herdrladderHarness();
+  const trace = [];
   try {
     const mod = await import(LADDER_SRC);
     const ladder = mod.startHerdrLadder(h.opts({ broker: undefined }));
-    assert.equal(ladder.tier(), "fallback");
+    trace.push(["tier-t0", ladder.tier()]);
     const reports = reportsFor(h.events, mod.FALLBACK_SOURCE);
-    assert.equal(reports.length, 1, "exactly one forced first report at t0");
-    assert.match(reports[0], /--state idle/, "t0 report is idle (no live session yet)");
-    assert.match(reports[0], /--agent pi/, "the shared agent label rides every report");
-    assert.ok(seqOf(reports[0]) > 1e12, "the fallback seq rides the Date.now() scale (GT rule 3)");
-    assert.equal(reportsFor(h.events, mod.BROKER_SOURCE).length, 0, "the broker source is never written by the fallback");
+    trace.push(["t0-reports", reports.length]);
+    trace.push(["t0-idle", /--state idle/.test(reports[0])]);
+    trace.push(["t0-agent", /--agent pi/.test(reports[0])]);
+    trace.push(["t0-seq-scale", seqOf(reports[0]) > 1e12]);
+    trace.push(["broker-silent", reportsFor(h.events, mod.BROKER_SOURCE).length]);
     h.setWorking(true);
-    assert.ok(await waitFor(() => reportsFor(h.events, mod.FALLBACK_SOURCE).length >= 2), "the working change produces the second fallback report");
+    trace.push(["working-report", Boolean(await waitFor(() => reportsFor(h.events, mod.FALLBACK_SOURCE).length >= 2))]);
     const after = reportsFor(h.events, mod.FALLBACK_SOURCE);
-    assert.equal(after.length, 2);
-    assert.match(after[1], /--state working/);
-    assert.ok(seqOf(after[1]) > seqOf(after[0]), "fallback seqs strictly increase (GT rule 3)");
+    trace.push(["after-count", after.length]);
+    trace.push(["after-working", /--state working/.test(after[1])]);
+    trace.push(["seq-increases", seqOf(after[1]) > seqOf(after[0])]);
     await sleep(80);
-    assert.equal(ladder.tier(), "fallback", "signal 3 has nothing to recover into (no channel env baked)");
+    trace.push(["no-recovery", ladder.tier()]);
     ladder.stop();
     ladder.stop();
-    assert.equal(h.events.filter((e) => isRelease(e, mod.BROKER_SOURCE)).length, 1, "teardown releases the broker source too (§5.5: BOTH sources)");
-    assert.equal(h.events.filter((e) => isRelease(e, mod.FALLBACK_SOURCE)).length, 1);
+    trace.push(["broker-released", h.events.filter((e) => isRelease(e, mod.BROKER_SOURCE)).length]);
+    trace.push(["fallback-released", h.events.filter((e) => isRelease(e, mod.FALLBACK_SOURCE)).length]);
     h.setWorking(false);
     await sleep(60);
-    assert.equal(reportsFor(h.events, mod.FALLBACK_SOURCE).length, 2, "no reports after stop — the poll timer is cleared");
+    trace.push(["poll-cleared", reportsFor(h.events, mod.FALLBACK_SOURCE).length]);
   } finally {
     h.cleanup();
   }
+  assert.deepEqual(
+    trace,
+    SIGNAL3_TRACE,
+    "no broker → fallback from t0 (one idle report, agent label, Date.now()-scale seq, broker source silent), a working change adds a second report with a strictly larger seq, nothing recovers, teardown releases BOTH sources once each, and the poll timer is cleared after stop",
+  );
 });
 
 test("§5.3 broker tier: the fork is the single writer — the ladder sends nothing until a signal", async () => {

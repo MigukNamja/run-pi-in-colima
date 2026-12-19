@@ -14,9 +14,9 @@ export const homeForbidden = (home = homedir()) => {
   return paths;
 };
 
-const within = (a, b) => {
-  assert(typeof a === "string", `within checks ${typeof a}, and sandboxMounts resolves each mount source before comparing`);
-  assert(typeof b === "string", `within checks against ${typeof b}, and the roots it compares are resolved paths`);
+const inside = (a, b) => {
+  assert(typeof a === "string", `inside checks ${typeof a}, and sandboxMounts resolves each mount source before comparing`);
+  assert(typeof b === "string", `inside checks against ${typeof b}, and the roots it compares are resolved paths`);
   return a === b || a.startsWith(b + sep);
 };
 
@@ -32,7 +32,7 @@ export function sandboxMounts({ workspace, sandboxCaDir, forbidden = [], home = 
   ];
   for (const { source } of mounts) {
     const src = resolve(source);
-    const hit = roots.find((r) => within(src, r) || within(r, src));
+    const hit = roots.find((r) => inside(src, r) || inside(r, src));
     if (hit) throw new VitoProxyError(`sandbox mount ${src} exposes ${hit}`);
   }
   const lines = mounts.map((m) => `${resolve(m.source)}:${m.target}:${m.mode}`);

@@ -26,7 +26,7 @@ export function echelonTree({ modules, echelons, up = [] }) {
   return files;
 }
 
-export const BASE = () => echelonTree({ modules: { a: ["b"], b: ["c"], c: [] }, echelons: { a: 30, b: 20, c: 10 } });
+export const baseTree = () => echelonTree({ modules: { a: ["b"], b: ["c"], c: [] }, echelons: { a: 30, b: 20, c: 10 } });
 
 import { writeTree } from "../../harness/lib/writetree.mjs";
 

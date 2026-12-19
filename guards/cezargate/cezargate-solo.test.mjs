@@ -20,7 +20,7 @@ const TAP = [
   "    not ok 1 - inner broke",
   "not ok 2 - ./fails.test.mjs",
 ];
-const VERIFY = (tapLines) => `if [ "$1" = --list ]; then printf '%s\\n' suite health; exit 0; fi
+const verify = (tapLines) => `if [ "$1" = --list ]; then printf '%s\\n' suite health; exit 0; fi
 printf '%s\\n' ${tapLines.map((l) => `'${l}'`).join(" ")} > "$VERIFY_LOG.host-0.log"
 echo '11 domain suites passed, 0 failed, 0 could not run'
 echo '   failed: health'
@@ -33,7 +33,7 @@ function fixture(tap) {
     dirs: ["vito/cezar/lib", ".github/scripts", "tmp"],
     files: {
       ".github/scripts/suite-guard.mjs": GUARD,
-      ".github/scripts/verify-local.sh": VERIFY(tap),
+      ".github/scripts/verify-local.sh": verify(tap),
       "package.json": JSON.stringify({ scripts: { gate: "x", verify: "bash .github/scripts/verify-local.sh" } }),
       "tmp/step-baseline.txt": "",
       "slow.test.mjs": "",

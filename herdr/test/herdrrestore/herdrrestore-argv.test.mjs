@@ -7,32 +7,27 @@ import { sockDir } from "../../../harness/lib/sockroot.mjs";
 const BROKER_SRC = resolve(import.meta.dirname, "..", "..", "src", "herdr-broker", "herdr-broker.mjs");
 
 test("§4.2 argv: sh -c wrapper, docker start → exec -it with baked TERM/COLORTERM → pi --session, echo fallback, admissible", async () => {
-  try {
-    const mod = await import(BROKER_SRC);
-    const r = mod.buildResumeArgv({
-      containerId: CONTAINER,
-      containerPath: "/home/agent/workspace/.sandcastle/pi-sessions/abc123.jsonl",
-      term: "xterm-256color",
-      colorterm: "truecolor",
-    });
-    assert.ok(r.ok, `builder must accept the canonical shape: ${r.reason}`);
-    assert.equal(r.argv[0], "sh");
-    assert.equal(r.argv[1], "-c");
-    assert.equal(r.argv.length, 3, "the script rides as ONE argv element (typed per-element into the pane shell)");
-    const script = r.argv[2];
-    assert.match(script, new RegExp(`^docker start ${CONTAINER} >/dev/null 2>&1; `), "docker start first, idempotent, silently");
-    assert.match(
-      script,
-      new RegExp(`docker exec -it -e TERM=xterm-256color -e COLORTERM=truecolor ${CONTAINER} pi --session /home/agent/workspace/.sandcastle/pi-sessions/abc123\\.jsonl `),
-      "exec -it with baked env, pi on the IN-CONTAINER path",
-    );
-    assert.match(script, / \|\| echo "re-run bin\/tui\.sh to restore the interactive session"$/, "the echo fallback ends the script");
-    assert.ok(!script.includes("'"), "the script must stay apostrophe-free (herdr's per-element quoting is rejected on apostrophes)");
-    assert.ok(!/[\u0000-\u001f\u007f]/.test(script), "no control characters");
-    assert.equal(mod.resumeArgvRejection(r.argv), null, "the builder's own output must pass the herdr mirror of validate_resume_argv");
-    assert.ok(r.argv.reduce((n, a) => n + a.length, 0) <= 8192, "under the 8 KiB budget");
-  } finally {
-  }
+  const mod = await import(BROKER_SRC);
+  const r = mod.buildResumeArgv({
+    containerId: CONTAINER,
+    containerPath: "/home/agent/workspace/.sandcastle/pi-sessions/abc123.jsonl",
+    term: "xterm-256color",
+    colorterm: "truecolor",
+  });
+  assert.ok(r.ok, `builder must accept the canonical shape: ${r.reason}`);
+  assert.deepEqual(
+    r.argv,
+    [
+      "sh",
+      "-c",
+      `docker start ${CONTAINER} >/dev/null 2>&1; docker exec -it -e TERM=xterm-256color -e COLORTERM=truecolor ${CONTAINER} pi --session /home/agent/workspace/.sandcastle/pi-sessions/abc123.jsonl || echo "re-run bin/tui.sh to restore the interactive session"`,
+    ],
+    "the script rides as ONE argv element: docker start first, exec -it with baked env on the IN-CONTAINER path, echo fallback last",
+  );
+  assert.ok(!r.argv[2].includes("'"), "the script must stay apostrophe-free (herdr's per-element quoting is rejected on apostrophes)");
+  assert.ok(!/[\u0000-\u001f\u007f]/.test(r.argv[2]), "no control characters");
+  assert.equal(mod.resumeArgvRejection(r.argv), null, "the builder's own output must pass the herdr mirror of validate_resume_argv");
+  assert.ok(r.argv.reduce((n, a) => n + a.length, 0) <= 8192, "under the 8 KiB budget");
 });
 
 test("§4.2 unsafe TERM/COLORTERM values are dropped (container defaults apply), never widened into the script", async () => {

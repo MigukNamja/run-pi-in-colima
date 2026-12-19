@@ -8,8 +8,8 @@ import { EXIT_LANDING_REFUSED, REFUSED_MARKER, handoffBody, runEpilogue } from "
 import { parkedStrandTickets } from "../src/afkparked-lib.mjs";
 import { afkKnobs } from "../src/afkq/afkq-settings.mjs";
 
-const ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
-const git = (cwd, argv) => execFileSync("git", argv, { cwd, encoding: "utf8", env: ENV });
+const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+const git = (cwd, argv) => execFileSync("git", argv, { cwd, encoding: "utf8", env: env });
 const sink = () => ({ text: "", write(s) { this.text += s; } });
 
 function strand(subjects) {

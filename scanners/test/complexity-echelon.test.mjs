@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BASE, fn, cleanup, commitOn, copyChecker, gate, gitTrimmed, makeEchelonRepo, echelonTree } from "./complexity-echelon-helpers.mjs";
+import { baseTree, fn, cleanup, commitOn, copyChecker, gate, gitTrimmed, makeEchelonRepo, echelonTree } from "./complexity-echelon-helpers.mjs";
 
-function mutate(files, { base = "main", prep = BASE() } = {}) {
+function mutate(files, { base = "main", prep = baseTree() } = {}) {
   const dir = makeEchelonRepo(prep);
   const remove = Object.keys(prep).filter((p) => !(p in files));
   commitOn(dir, files, remove);
@@ -24,7 +24,7 @@ const withModules = (modules, echelons, up = []) => echelonTree({ modules, echel
 const renamed = (echelons) => ({ ...withModules({ a: ["b"], b: ["c"], cc: [] }, echelons), "bin/cc.sh": fn("c") });
 
 test("today's shape passes: legal edges need no baseline edit", () => {
-  const t = mutate(BASE());
+  const t = mutate(baseTree());
   assert.equal(t.status, 0, t.out);
   cleanup(t.dir);
 });
@@ -111,7 +111,7 @@ test("Ce growth under the ceiling is logged and passes", () => {
 });
 
 test("an unresolvable merge-base is an infra error with its own exit code", () => {
-  const t = mutate(BASE(), { base: "no-such-ref" });
+  const t = mutate(baseTree(), { base: "no-such-ref" });
   assert.equal(t.status, 2);
   assert.match(t.out, /^INFRA ERROR: no merge-base/m);
   cleanup(t.dir);
@@ -119,7 +119,7 @@ test("an unresolvable merge-base is an infra error with its own exit code", () =
 
 test("the tamper check runs the base-ref checker, not the working-tree copy", () => {
   const files = withModules({ a: ["b"], b: ["c"], c: [] }, { a: 30, b: 40, c: 10 });
-  const dir = makeEchelonRepo(BASE());
+  const dir = makeEchelonRepo(baseTree());
   copyChecker(dir);
   gitTrimmed(dir, ["add", "-A"]);
   gitTrimmed(dir, ["commit", "-qm", "checker"]);
@@ -133,13 +133,13 @@ test("the tamper check runs the base-ref checker, not the working-tree copy", ()
 });
 
 test("a base checker that cannot answer is an infra error naming the command to re-run", () => {
-  const dir = makeEchelonRepo(BASE());
+  const dir = makeEchelonRepo(baseTree());
   copyChecker(dir);
   writeFileSync(join(dir, "scanners/src/graphscan.py"), "import sys\nprint('the base copy cannot run', file=sys.stderr)\nsys.exit(3)\n");
   gitTrimmed(dir, ["add", "-A"]);
   gitTrimmed(dir, ["commit", "-qm", "checker"]);
   gitTrimmed(dir, ["branch", "-f", "main", "HEAD"]);
-  commitOn(dir, BASE());
+  commitOn(dir, baseTree());
   const t = { dir, ...gate(dir) };
   assert.equal(t.status, 2, `${t.out}${t.err}`);
   assert.match(t.out, /^INFRA ERROR: the base-ref checker at [0-9a-f]{7,40} exited 3, neither 0 \(clean\) nor 1 \(findings\)/m);

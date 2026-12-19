@@ -18,10 +18,10 @@ test("wire pins the single discovered scheduler (0600) and offers the hook", () 
   launchctlLists(dir, ["com.zeta.afk-queue"]);
   const r = runDoctor(dir, ["wire"], { input: "y\ny\n" });
   assert.equal(r.status, 0, r.stderr);
-  const pin = readFileSync(PIN(dir), "utf8");
-  assert.match(pin, /^AFK_SCHEDULER_KIND=launchd\n/);
-  assert.match(pin, /^AFK_SCHEDULER_LABEL=com\.zeta\.afk-queue$/m);
-  assert.match(pin, new RegExp(`^AFK_SCHEDULER_PLIST=${escRe(plistPath)}\n`, "m"));
+  const pinContents = readFileSync(PIN(dir), "utf8");
+  assert.match(pinContents, /^AFK_SCHEDULER_KIND=launchd\n/);
+  assert.match(pinContents, /^AFK_SCHEDULER_LABEL=com\.zeta\.afk-queue$/m);
+  assert.match(pinContents, new RegExp(`^AFK_SCHEDULER_PLIST=${escRe(plistPath)}\n`, "m"));
   assert.equal(statSync(PIN(dir)).mode & 0o777, 0o600, "the pin is owner-only");
   const zshrc = readFileSync(ZSHRC(dir), "utf8");
   assert.match(zshrc, /^# afk-doctor #355 — BEGIN \(managed by bin\/afk-doctor\.sh wire; wire --unwire removes this block\)$/m);
