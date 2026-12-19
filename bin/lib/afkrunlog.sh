@@ -74,6 +74,10 @@ afkrunlog_cleanup() {
   AFKRUNLOG_ERRCAP=""
 }
 
+afkrunlog_errcap() {
+  printf '%s\n' "$AFKRUNLOG_ERRCAP"
+}
+
 afkrunlog_presz_snapshot() {
   local presz="$1" lg lgsz
   : > "$presz"

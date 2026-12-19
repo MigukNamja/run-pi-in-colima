@@ -4,12 +4,12 @@ import { mkdtempSync, writeFileSync, rmSync, readdirSync, readFileSync, mkdirSyn
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
-import { BASH, linkBoringTools, logAll, sleepSpy } from "./gitleakspin-helpers.mjs";
+import { BASH, linkBoringTools, logAll, sleepSpy, resolveCmd } from "./gitleakspin-helpers.mjs";
 import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const MODULE = resolve(ROOT, "bin", "lib", "boundedrun.sh");
-const WATCHDOG_SHAPE = /\(\s*sleep\s+[^&]*&\s*\w+=\$!;.*?\btrap\b.*?\bwait\b.*?\bkill\b[^)]*\)\s*(?:<\/dev\/null\s*)?>\/dev\/null\s+2>&1\s*&/s;
+const WATCHDOG_SHAPE = /\(\s*trap\b.*?kill \$\(jobs -p\).*?sleep\s+[^&]*&\s*\w+=\$!;.*?\bwait\b.*?\)\s*(?:<\/dev\/null\s*)?>\/dev\/null\s+2>&1\s*&/s;
 const PROBE = resolve(ROOT, "bin", "lib", "afkdoctorlib", "probe.sh");
 
 const run = (script) => {
@@ -107,4 +107,38 @@ wait "$kpid" 2>/dev/null || true`);
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /rc=0/);
   assert.match(r.stdout, /nomarker/, "an unfinished timeout writes no marker");
+});
+
+test("#2202 a fast-exiting command leaves no timeout sleep running: the watchdog nap never outlives bounded_run", () => {
+  const dir = mkdtempSync(resolve(tmpdir(), "boundedrun-nap-"));
+  const tools = join(dir, "tools");
+  const napLog = join(dir, "nap.log");
+  mkdirSync(tools, { recursive: true });
+  linkBoringTools(tools);
+  rmSync(join(tools, "sleep"), { force: true });
+  writeFileSync(join(tools, "sleep"), `#!/bin/sh\nprintf '%s\\n' "$$" >> ${JSON.stringify(napLog)}\nexec ${JSON.stringify(resolveCmd("sleep"))} "$@"\n`, { mode: 0o755 });
+  writeFileSync(join(tools, "gh"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  try {
+    const script = `set -u
+source "${MODULE}"
+cd "${dir}"
+for ((i = 0; i < 1000; i++)); do bounded_run out 30 gh issue view 1 --json state --jq .state; done
+naps=0; leaked=0
+while read -r p; do
+  [ -z "$p" ] && continue
+  naps=$((naps + 1))
+  if kill -0 "$p" 2>/dev/null; then leaked=$((leaked + 1)); kill "$p" 2>/dev/null; fi
+done < "${napLog}" 2>/dev/null
+echo "naps=$naps leaked=$leaked"`;
+    const r = spawnSync(BASH, ["-c", script], { cwd: dir, encoding: "utf8", timeout: spawnBackstopMs(), env: { PATH: tools } });
+    assert.equal(r.status, 0, r.stderr);
+    const m = r.stdout.match(/naps=(\d+) leaked=(\d+)/);
+    assert.ok(m, `the probe reports its nap census, got: ${r.stdout}`);
+    const naps = Number(m[1]);
+    const leaked = Number(m[2]);
+    assert.ok(naps >= 50, `need >=50 recorded naps before a zero-leak verdict counts; got ${naps} — a starved run forked too few to prove the shape`);
+    assert.equal(leaked, 0, `the fork-before-trap race (#2202) leaks the watchdog nap; detection is load-dependent — it fires under parallel load, not on an idle machine`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

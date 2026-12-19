@@ -8,7 +8,7 @@ export function readAllFiles(root, relPaths) {
     "bash",
     [
       "-c",
-      'while [ $# -gt 0 ]; do IFS= read -r -d "" c < "$1" || true; printf "%s\\0%s\\0" "$1" "$c"; shift; done',
+      'while [ $# -gt 0 ]; do if [ ! -f "$1" ] || [ ! -r "$1" ]; then printf "read-all: cannot read %s\\n" "$1" >&2; exit 1; fi; c=""; IFS= read -r -d "" c < "$1" || true; printf "%s\\0%s\\0" "$1" "$c"; shift; done',
       "read-all",
       ...relPaths,
     ],

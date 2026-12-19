@@ -112,20 +112,7 @@ pass() { PASSED+=("$1"); printf '   PASS %s\n' "$1"; }
 fail_run() { FAILED+=("$1"); printf '   FAIL %s\n' "$1"; }
 
 verdict_reason() {
-  node -e '
-    const fs = require("fs");
-    let reason = "";
-    try {
-      const lines = fs.readFileSync(process.argv[1], "utf8").split("\n");
-      for (const line of lines) {
-        if (!line.startsWith("gate-verdict: ")) continue;
-        let v = null;
-        try { v = JSON.parse(line.slice("gate-verdict: ".length)); } catch { continue; }
-        if (v && v.status === "skip" && v.reason) { reason = v.reason; break; }
-      }
-    } catch {}
-    process.stdout.write(reason);
-  ' "$LOG.$1" 2>/dev/null
+  node "$VL_DIR/gateverdict.mjs" --reason "$LOG.$1" 2>/dev/null
 }
 
 gatecopy_setup
@@ -161,7 +148,7 @@ for rec in "${STEPS[@]}"; do
     printf '   SKIP %s — %s\n' "$step" "$step_hint"
   elif [ "$rc" -eq 4 ]; then
     step_reason="$(verdict_reason "$step")"
-    [ -n "$step_reason" ] || step_reason="no reason recorded in its gate-verdict line"
+    [ -n "$step_reason" ] || step_reason="no reason recorded in its verdict line"
     SKIPPED+=("$step"$'\t'"the gate skipped by design: $step_reason (a skip is never a pass)")
     printf '   SKIP %s — the gate reported a skip verdict (policy: allowed, never a pass)\n' "$step"
   elif [ "$rc" -eq 0 ]; then

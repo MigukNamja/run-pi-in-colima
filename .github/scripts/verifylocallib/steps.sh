@@ -169,8 +169,13 @@ step_zanityledger() {
   node .github/scripts/zanityledger.mjs > "$out" 2>&1
   rc=$?
   sed 's/^/   /' "$out"
-  [ "$rc" -eq 0 ] && grep -q '^gate-verdict: .*"status":"skip"' "$out" && return 4
-  return "$rc"
+  [ "$rc" -eq 0 ] || return "$rc"
+  node .github/scripts/gateverdict.mjs --is-skip "$out"
+  case $? in
+    0) return 4 ;;
+    1) return 0 ;;
+    *) return 1 ;;
+  esac
 }
 
 step_agentsbudget() {
