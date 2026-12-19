@@ -1,8 +1,9 @@
 /**
  * Seam: bin/lib/test/zanitynotice-wiring.test.mjs — the four starts (#1351): bare bin/afk.sh and
  * bin/tui.sh, and their rendered slice templates, all source the notice module and print from the
- * cache without waiting on a network; the sandbox ship manifest carries the module; and the
- * cockpit's repo-setup half reports beside the tool census.
+ * cache without waiting on a network; the backgrounded refresh is waited for and reaped before
+ * the start returns; the sandbox ship manifest carries the module; and the cockpit's repo-setup
+ * half reports beside the tool census.
  */
 
 import { test } from "node:test";
@@ -25,6 +26,21 @@ const BLOCK = [
   "  ( ZANITY_PIN_ALLOW_FETCH=1 zanitynotice_refresh ) </dev/null >/dev/null 2>&1 &",
   "fi",
 ];
+
+const REAP_BLOCK = [...BLOCK.slice(0, 5), 'printf "%s" "$!" > refresh.pid', ...BLOCK.slice(5), 'wait "$(cat refresh.pid)"'].join("\n");
+
+const SLOW_GH_STUB = [
+  "#!/usr/bin/env bash",
+  'case "$1 $2" in',
+  '  "auth status") exit 0 ;;',
+  '  *"releases/latest"*) sleep 2 ;;',
+  "esac",
+  'printf \'%s\\n\' "$*" >> "${ZC_GH_LOG:?}"',
+  'case "$1 $2" in',
+  '  *"releases/latest"*) printf \'%s\\n\' "v0.8.0" ;;',
+  "esac",
+  "",
+].join("\n");
 
 test("#1351 every start sources the module, prints the notice and refreshes off the critical path", () => {
   const starts = ["bin/afk.sh", "bin/tui.sh", "bin/lib/slice/tpl/afk.sh.tpl", "bin/lib/slice/tpl/tui.sh.tpl"];
@@ -56,11 +72,24 @@ test("#1351 the cockpit's repo setup reports beside the tool census, and never f
 test("#1351 a start whose cache says newer prints one line and touches no socket", () => {
   const h = harness({ stubs: [["gh", GH_STUB]], cache: { attempt: now(), latest: "v0.8.0" } });
   try {
-    const block = BLOCK.join("\n");
-    const r = spawnSync(BASH, ["-c", block], { encoding: "utf8", cwd: h.dir, env: h.env(), timeout: spawnBackstopMs() });
+    const r = spawnSync(BASH, ["-c", REAP_BLOCK], { encoding: "utf8", cwd: h.dir, env: h.env(), timeout: spawnBackstopMs() });
     assert.equal(r.status, 0, r.stderr);
     assert.equal(r.stdout, `${noticeLine("0.7.1", "v0.8.0")}\n`, `the start's own stdout carries the one line; got:\n${r.stdout}`);
     assert.deepEqual(logLines(h.ghLog, "releases/latest"), [], "a start with a fresh cache makes no call");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#2208 the backgrounded refresh outlives the start's shell unless the block waits for it", () => {
+  const h = harness({ stubs: [["gh", SLOW_GH_STUB]], cache: { attempt: now() - 100000, latest: "v0.8.0" } });
+  try {
+    const r = spawnSync(BASH, ["-c", REAP_BLOCK], { encoding: "utf8", cwd: h.dir, env: h.env(), timeout: spawnBackstopMs() });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(logLines(h.ghLog, "releases/latest"), ["api repos/benomahony/zanity/releases/latest --jq .tag_name"], "the slow refresh must have completed before the start returned");
+    const pid = Number(readFileSync(join(h.dir, "refresh.pid"), "utf8").trim());
+    assert.ok(pid > 0, "the block never recorded the backgrounded job's pid");
+    assert.throws(() => process.kill(pid, 0), `pid ${pid} is still alive after the start returned — the refresh subshell leaks as an orphan instead of being reaped`);
   } finally {
     h.cleanup();
   }
