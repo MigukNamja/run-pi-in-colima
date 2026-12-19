@@ -78,6 +78,21 @@ test("#1819: a by-design skip and a missing tool skip side by side, each keeping
 });
 
 
+test("#2214: a step whose gate output carries an unparsable verdict line fails closed, never reads as skip or pass", () => {
+  withTempRepo((dir, g, script) => {
+    writeFileSync(
+      join(dir, ".github", "scripts", "zanityledger.mjs"),
+      `console.log("gate-verdict: {not json");`,
+    );
+    const r = run(["--only", "zanityledger"], { cwd: dir, script });
+    assert.equal(r.status, 1, `a fail-closed step must fail the run, got:\n${r.out}`);
+    assert.match(r.stdout, /1 failed/, "the step fails, it does not skip or pass");
+    assert.match(r.stdout, /failed: zanityledger/);
+    assert.ok(!/skipped: zanityledger/.test(r.stdout), "an unreadable verdict is never read as a skip");
+  });
+});
+
+
 test("#1819: a reason carrying quotes reaches the summary as the gate wrote it, not as it was escaped", () => {
   withTempRepo((dir, g, script) => {
     writeFileSync(

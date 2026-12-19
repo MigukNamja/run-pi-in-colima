@@ -62,6 +62,34 @@ export const render = (v) => {
   return `${VERDICT_PREFIX}${JSON.stringify(v)}`;
 };
 
+if (import.meta.url === `file://${process.argv[1]}` && (process.argv[2] === "--reason" || process.argv[2] === "--is-skip")) {
+  const mode = process.argv[2];
+  let last = null;
+  try {
+    const file = process.argv[3];
+    assert(typeof file === "string" && file !== "", `${mode} reads a log file named on its argument, and without one there is no log to read`);
+    const lines = readFileSync(file, "utf8").split("\n");
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      if (!line.startsWith(VERDICT_PREFIX)) continue;
+      let v = null;
+      try { v = JSON.parse(line.slice(VERDICT_PREFIX.length)); } catch { throw new Error(`${file}:${i + 1} carries a ${VERDICT_PREFIX.trim()} line whose json does not parse`); }
+      if (v === null || typeof v !== "object" || !STATUSES.includes(v.status)) {
+        throw new Error(`${file}:${i + 1} carries a status outside ${STATUSES.join(", ")}`);
+      }
+      last = v;
+    }
+  } catch (err) {
+    process.stderr.write(`gateverdict: ${err.message}\n`);
+    process.exit(2);
+  }
+  if (mode === "--reason") {
+    process.stdout.write(last !== null && typeof last.reason === "string" ? last.reason : "");
+    process.exit(0);
+  }
+  process.exit(last !== null && last.status === "skip" ? 0 : 1);
+}
+
 if (import.meta.url === `file://${process.argv[1]}` && (process.argv[2] === "zanity" || process.argv[2] === "zanity-prod")) {
   let report = null;
   try { report = JSON.parse(readFileSync(0, "utf8")); } catch { report = null; }
