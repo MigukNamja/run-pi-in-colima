@@ -4,28 +4,26 @@ import { UnparsableError } from "./lexcore.mjs";
 import { assertBalanced, extractBlocks } from "./blocks.mjs";
 import { maskJs } from "./mask.mjs";
 import { loadTable, requireFields, readHeadFile, classifyBlock, VETTED_PATH, ALLOWLIST_PATH } from "./tables.mjs";
-import { decodeSidePath, pinnedDiffArgs } from "../../../comment-gate/src/nocomments/git.mjs";
+import { pinnedDiffArgs } from "../../../comment-gate/src/nocomments/git.mjs";
+import { classifyDiffLine, NAMED_KINDS } from "../../../comment-gate/src/nocomments/hunkwalk.mjs";
 
-const FILE_HEADER_RE = /^diff --git /;
-const HUNK_HEADER_RE = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/;
 const DELETED = "\u0000/dev/null";
-const NAME_LINES = [[/^rename to (.*)$/, ""], [/^\+\+\+ (.*)$/, "b/"], [/^--- (.*)$/, "a/"]];
 
-function namedAt(line) {
-  assert(typeof line === "string", `namedAt reads one line of git's diff and was handed ${typeof line}; parseHunks splits the diff on newlines, so every line it sees is a string`);
-  if (line === "+++ /dev/null") return DELETED;
-  const hit = NAME_LINES.find(([re]) => re.test(line));
-  if (hit === undefined) return null;
-  const path = decodeSidePath(line.match(hit[0])[1], hit[1]);
-  assert(path !== "", `the name line ${JSON.stringify(line)} decoded to the empty path; changedTestFiles reads the blob of every keyed path at the head under review, and an empty one names the index rather than a file`);
-  return path;
+function namedAt(ev, line) {
+  assert(typeof line === "string", `namedAt reads one line of git's diff and was handed ${typeof line}; parseHunks classifies every split line, so the name it decodes is keyed from a string`);
+  if (ev === null) return null;
+  if (ev.kind === "dev-null") return DELETED;
+  if (!NAMED_KINDS.has(ev.kind)) return null;
+  assert(ev.path !== "", `the name line ${JSON.stringify(line)} decoded to the empty path; changedTestFiles reads the blob of every keyed path at the head under review, and an empty one names the index rather than a file`);
+  return ev.path;
 }
 
-function hunkAt(line) {
+function hunkAt(ev, line) {
   assert(typeof line === "string", `hunkAt reads one line of git's diff and was handed ${typeof line}`);
-  const m = line.match(HUNK_HEADER_RE);
-  if (!m) return null;
-  const hunk = { c: Number(m[1]), d: m[2] === undefined ? 1 : Number(m[2]) };
+  if (ev === null) return null;
+  if (ev.kind === "bad-hunk") throw new Error(`unparsable hunk header: ${line}`);
+  if (ev.kind !== "hunk") return null;
+  const hunk = { c: ev.start, d: ev.count };
   assert(Number.isInteger(hunk.c) && Number.isInteger(hunk.d) && hunk.d >= 0 && (hunk.c >= 1 || (hunk.c === 0 && hunk.d === 0)), `the hunk header ${JSON.stringify(line)} reads as start ${hunk.c} over ${hunk.d} line(s); blockInScope compares both against a block's line in the file at head, and a start below 1 that is not the +0,0 of a deletion-only hunk compares false against every block, which quietly puts the block out of scope — a deletion-only hunk removes lines that hold no position in the head file at all, so anchoring it at 0 and letting it match no block is the honest reading, while a start of 0 carrying lines is a header this scanner cannot make sense of`);
   return hunk;
 }
@@ -36,13 +34,14 @@ export function parseHunks(diffText) {
   const sections = [];
   let current = null;
   for (const line of diffText.split("\n")) {
-    if (FILE_HEADER_RE.test(line)) {
+    const ev = classifyDiffLine(line);
+    if (ev !== null && ev.kind === "file") {
       current = { path: null, hunks: [], deleted: false };
       sections.push(current);
       continue;
     }
     if (current === null) continue;
-    const named = current.hunks.length === 0 ? namedAt(line) : null;
+    const named = current.hunks.length === 0 ? namedAt(ev, line) : null;
     if (named === DELETED) {
       current.deleted = true;
     } else if (named !== null) {
@@ -50,12 +49,8 @@ export function parseHunks(diffText) {
       current.path = named;
       files.set(named, current);
     } else {
-      const hunk = hunkAt(line);
-      if (hunk !== null) {
-        current.hunks.push(hunk);
-      } else if (/^@@ /.test(line)) {
-        throw new Error(`unparsable hunk header: ${line}`);
-      }
+      const hunk = hunkAt(ev, line);
+      if (hunk !== null) current.hunks.push(hunk);
     }
   }
   const hunkBearing = sections.filter((s) => s.hunks.length > 0);
