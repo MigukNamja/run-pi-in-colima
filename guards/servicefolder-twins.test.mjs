@@ -73,6 +73,12 @@ const ASSEMBLED_SOURCE = {
   "proxylifecycle/proxylifecycle-signalpolicy.mjs": "afk-run/src/signalpolicy.mjs",
 };
 
+const RENDER_UNTRACKED = new Set(["tui.mts"]);
+
+function renderedCopies(module) {
+  return RENDER_UNTRACKED.has(module) ? [] : [`.sandcastle/${module}`];
+}
+
 function assertModuleCopy(module, { folderByModule, counts, buffers, renders, pipatchRender }) {
   const folder = folderByModule.get(module);
   if (folder === ".sandcastle") return;
@@ -85,7 +91,7 @@ function assertModuleCopy(module, { folderByModule, counts, buffers, renders, pi
     `${plain}${isTpl ? "" : ` (or ${tplSource})`} is not tracked — the ship mapping promises this module from ${folder}, so the source lives in ${folder}/src/ and the rendered copy is what ships`,
   );
   const rendered = `.sandcastle/${module}`;
-  if (module === "tui.mts") return;
+  if (RENDER_UNTRACKED.has(module)) return;
   assert.ok(
     counts.get(rendered) === 1,
     `${rendered} is not tracked — the provisioned copy stays in the tree as a rendered artifact, pinned to ${source}; removing it breaks the provisioning tree while the mapping still names the module`,
@@ -150,7 +156,7 @@ test("every module mapped to a service folder is tracked there, and its rendered
     if (folder === ".sandcastle") return [];
     const src = ASSEMBLED_SOURCE[module] ?? `${folder}/src/${module}`;
     const source = counts.get(`${src}.tpl`) === 1 ? `${src}.tpl` : src;
-    return isTplModule(module) ? [source, `.sandcastle/${module}`, `harness/fixtures/templates/${module}.golden`] : [source, `.sandcastle/${module}`];
+    return isTplModule(module) ? [source, ...renderedCopies(module), `harness/fixtures/templates/${module}.golden`] : [source, ...renderedCopies(module)];
   });
   const buffers = readAllFiles(ROOT, readPaths);
   const guardDeletes = [...PROVIDER_KEY_NAMES.split(" "), "GH_TOKEN", "TAILSCALE_AUTHKEY"]
