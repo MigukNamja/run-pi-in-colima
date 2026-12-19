@@ -146,6 +146,62 @@ test("#287 afkrunlog_header truncates and writes the deterministic run header; a
   }
 });
 
+test("#2204 characterization: after af_run_logged returns the capture path is readable and holds the run's streams, until afkrunlog_cleanup removes it", () => {
+  const dir = makeAfkrunlogSandbox();
+  try {
+    const script = [
+      "afkrunlog_header .sandcastle/logs/afk.log sandcastle:fixture",
+      "rc=0",
+      "afk_run_logged .sandcastle/logs/afk.log bin/lib/afklog.awk .sandcastle/logs/titles.tsv bash child.sh .sandcastle/logs/sandcastle-20260101-120000-abcdef.log || rc=$?",
+      'printf \'rc=%s\\n\' "$rc"',
+      'cap="$(afkrunlog_errcap)"',
+      'printf \'readable=%s\\n\' "$(test -f "$cap" && echo yes || echo no)"',
+      'cat "$cap"',
+      "afkrunlog_cleanup",
+      'printf \'gone=%s\\n\' "$(test -e "$cap" && echo no || echo yes)"',
+      "",
+    ].join("\n");
+    const r = runAfkrunlogScript(dir, script);
+    assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
+    assert.match(r.stdout, /^rc=0$/m, `the run's exit code passes through — stdout:\n${r.stdout}`);
+    assert.match(r.stdout, /^readable=yes$/m, `the capture path the caller holds after the return must name a readable file — the caller owns the end of the lifetime — stdout:\n${r.stdout}`);
+    assert.match(r.stdout, /^child-stdout-line$/m, `the capture must hold the run's stdout — stdout:\n${r.stdout}`);
+    assert.match(r.stdout, /^child-stderr-line$/m, `the capture must hold the run's stderr — stdout:\n${r.stdout}`);
+    assert.match(r.stdout, /^gone=yes$/m, `afkrunlog_cleanup must remove the capture the caller still holds the path of — stdout:\n${r.stdout}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#2204 the capture handoff is the declared module interface: afkrunlog_errcap names the output, valid until afkrunlog_cleanup, cleared by it", () => {
+  const dir = makeAfkrunlogSandbox();
+  try {
+    const script = [
+      "afkrunlog_header .sandcastle/logs/afk.log sandcastle:fixture",
+      "rc=0",
+      "afk_run_logged .sandcastle/logs/afk.log bin/lib/afklog.awk .sandcastle/logs/titles.tsv bash -c 'printf \"fail-out\\n\"; printf \"fail-err\\n\" >&2; exit 3' || rc=$?",
+      'printf \'rc=%s\\n\' "$rc"',
+      'cap="$(afkrunlog_errcap)"',
+      'printf \'readable=%s\\n\' "$(test -f "$cap" && echo yes || echo no)"',
+      'cat "$cap"',
+      "afkrunlog_cleanup",
+      'printf \'cleared=%s\\n\' "$(afkrunlog_errcap)"',
+      'printf \'gone=%s\\n\' "$(test -e "$cap" && echo no || echo yes)"',
+      "",
+    ].join("\n");
+    const r = runAfkrunlogScript(dir, script);
+    assert.equal(r.status, 0, `the interface must exist for the caller to use — stderr:\n${r.stderr}`);
+    assert.match(r.stdout, /^rc=3$/m, `a failing command's exit code passes through untouched — stdout:\n${r.stdout}`);
+    assert.match(r.stdout, /^readable=yes$/m, `the declared output must name a readable file after the return — the caller owns the end of the lifetime — stdout:\n${r.stdout}`);
+    assert.match(r.stdout, /^fail-out$/m, `the declared output must hold the failing run's stdout — stdout:\n${r.stdout}`);
+    assert.match(r.stdout, /^fail-err$/m, `the declared output must hold the failing run's stderr — stdout:\n${r.stdout}`);
+    assert.match(r.stdout, /^cleared=$/m, `afkrunlog_cleanup must clear the declared output — stdout:\n${r.stdout}`);
+    assert.match(r.stdout, /^gone=yes$/m, `afkrunlog_cleanup must remove the file the declared output named — stdout:\n${r.stdout}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("#2022 the decorator hands the kernel one write per record — text and newline in a single printf segment", () => {
   const awklog = resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "afklog.awk");
   const src = readFileSync(awklog, "utf8");

@@ -114,7 +114,7 @@ info "AFK run starting (image $IMG) — human log: $AFKLOG"
 [[ -x node_modules/.bin/tsx ]] || die "node_modules/.bin/tsx is missing — the AFK run never fetches it; install the dependencies on the host before launching"; RC=0
 PATH="$PWD/bin/lib/gitshim:$PATH" afk_run_logged "$AFKLOG" "$AFKLOG_AWK" "$AFKLOG_TITLEMAP" \
   npx --offline --no tsx .sandcastle/main.mts "${ARGS[@]+"${ARGS[@]}"}" || RC=$?
-ERRCAP=$AFKRUNLOG_ERRCAP
+ERRCAP="$(afkrunlog_errcap)"
 if [[ "$RC" -eq 130 || "$RC" -eq 143 ]]; then
   afkrunlog_cleanup
   exit "$RC"

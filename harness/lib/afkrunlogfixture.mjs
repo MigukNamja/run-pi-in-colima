@@ -106,7 +106,7 @@ export const FULL_SCRIPT = [
   'printf \'rc=%s\\n\' "$rc"',
   'printf \'work=%s\\n\' "$AFKRUNLOG_WORK"',
   "printf 'capture-begin\\n'",
-  'cat "$AFKRUNLOG_ERRCAP"',
+  'cat "$(afkrunlog_errcap)"',
   "printf 'capture-end\\n'",
   "afkrunlog_cleanup",
   'test ! -e "$AFKRUNLOG_WORK"',
