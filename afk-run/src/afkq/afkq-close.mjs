@@ -65,6 +65,17 @@ async function openWorkQueue(gh, onUmbrella) {
   return (await ghIssueList(gh)).filter((i) => !carriesUmbrella(i)).sort((a, b) => a.number - b.number);
 }
 
+async function scopeSkip(refuses, issue, errOut) {
+  assert(typeof refuses === "function", `scopeSkip asked ${JSON.stringify(typeof refuses)} to judge the scope of ticket ${JSON.stringify(issue?.number)}, and a refusal check that is not callable would throw before the night could skip a malformed ticket`);
+  assert(Number.isInteger(issue?.number) && typeof errOut?.write === "function", `scopeSkip named ticket ${JSON.stringify(issue?.number)} in the skip line it writes to ${JSON.stringify(typeof errOut)}, and a ticket without a number or a sink that cannot write would lose the named reason the human reads`);
+  try {
+    return await refuses(issue);
+  } catch (e) {
+    errOut.write(`AFK queue: #${issue.number} skipped — its scope judgment failed (${e?.message ?? e})\n`);
+    return true;
+  }
+}
+
 export async function pickNext(gh, { repoRoot, tried = new Set(), landed = null, staged = new Set(), parked = new Set(), skipped = null, onLanded = null, onUmbrella = null, humanOnly = false, errOut = process.stderr } = {}) {
   assert(Object.values({ tried, staged, parked }).every((set) => set instanceof Set), `pickNext handed the tried, staged and parked sets to the skip check for every open ticket, and it reads them with .has() — a value among them that is not a Set answers undefined rather than no, so a ticket already tried or parked gets picked again`);
   assert(typeof landed === "object", `pickNext read the landed tickets out of ${JSON.stringify(String(landed))}, falling back to the #N: subjects on this repo's main, and it asks that set whether an issue already landed — a value that is neither nothing nor a Set lets a landed ticket be picked a second time`);
@@ -74,7 +85,7 @@ export async function pickNext(gh, { repoRoot, tried = new Set(), landed = null,
   const refuses = scopeFilter({ gh, humanOnly, repoRoot, tried, errOut });
   for (const issue of open) {
     if (await skippedBeforeBlockers(issue, { sets: { tried, staged, parked }, landedSet, onLanded })) continue;
-    if (await refuses(issue)) continue;
+    if (await scopeSkip(refuses, issue, errOut)) continue;
     const verdict = await pickVerdict(gh, issue.number, { blockedBy: await ghBlockedBy(gh, issue.number), staged, parked });
     if (verdict.pickable && (await onUmbrella?.(issue)) !== "skip") return { picked: true, issue, relied: verdict.relied };
     if (verdict.parkedRoot !== null && skipped) skipped.set(issue.number, verdict.parkedRoot);

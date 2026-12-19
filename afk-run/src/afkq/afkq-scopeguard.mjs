@@ -17,6 +17,18 @@ export const normalizePath = (p) => {
   return String(p).trim().replace(/^\.\//, "").replace(/\/+$/, "");
 };
 
+function declareLine(line, parts) {
+  assert(typeof line === "string", `declareLine read ${JSON.stringify(line)} as a scope line and matches it against the excludes and comment forms, and a line that is not text would be classified against patterns it never was`);
+  assert(Array.isArray(parts.paths) && Array.isArray(parts.excludes), `declareLine pushed ${JSON.stringify(line)} into the declared parts ${JSON.stringify(parts)}, and a parts missing either list would collect the ticket's scope where nothing reads it back`);
+  const exclude = EXCLUDES.exec(line);
+  if (exclude) {
+    const excluded = exclude[1].trim();
+    if (excluded !== "") parts.excludes.push(excluded);
+  } else if (line !== "" && !line.startsWith("#")) {
+    parts.paths.push(line);
+  }
+}
+
 export function scopeParts(body) {
   assert(typeof body === "string" || body == null, `scopeParts reads ${JSON.stringify(body)} as a ticket body and splits it into lines, and anything else stringified here would be parsed as a scope block the ticket never wrote`);
   const lines = String(body ?? "").split("\n");
@@ -24,12 +36,7 @@ export function scopeParts(body) {
   if (start < 0) return null;
   const closeAt = lines.findIndex((line, i) => i > start && FENCE_ANY.test(line.trim()));
   const parts = { paths: [], excludes: [] };
-  for (const raw of lines.slice(start + 1, closeAt < 0 ? lines.length : closeAt)) {
-    const line = raw.trim();
-    const exclude = EXCLUDES.exec(line);
-    if (exclude) parts.excludes.push(exclude[1].trim());
-    else if (line !== "" && !line.startsWith("#")) parts.paths.push(line);
-  }
+  for (const raw of lines.slice(start + 1, closeAt < 0 ? lines.length : closeAt)) declareLine(raw.trim(), parts);
   assert(parts.paths.every((p) => p.length > 0), `scopeParts collected ${JSON.stringify(parts.paths)} as the paths the ticket declares, and a blank line among them would be matched against the human-only lock as a path the ticket never named`);
   return parts;
 }
