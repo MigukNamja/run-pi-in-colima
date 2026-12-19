@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, rmSync } from "node:fs";
-import { AFK_SHIPGATE, COMMITTED_LAUNCHER, LIB, MANIFEST, repoPath, RUNLOG, TPL } from "./afksync-helpers.mjs";
+import { AFK_SHIPGATE, COMMITTED_LAUNCHER, LIB, MANIFEST, POSTRUN, repoPath, RUNLOG, TPL } from "./afksync-helpers.mjs";
 import { makeAfkrunlogSandbox, runAfkrunlogScript } from "../../../../harness/lib/afkrunlogfixture.mjs";
 
 const FIXTURE = repoPath(["harness", "lib", "afkrunlogfixture.mjs"]);
@@ -40,14 +40,16 @@ test("#255: the launch-time title fetch requests the same superset the pick quer
 
 let launcherSrcCache;
 function launcherSrc() {
-  launcherSrcCache ??= { tpl: readFileSync(TPL, "utf8"), runlog: readFileSync(RUNLOG, "utf8") };
+  launcherSrcCache ??= { tpl: readFileSync(TPL, "utf8"), runlog: readFileSync(RUNLOG, "utf8"), postrun: readFileSync(POSTRUN, "utf8") };
   return launcherSrcCache;
 }
 
-test("launcher wiring: the tpl sources the recovery and run-capture modules and dropped the exec", () => {
+test("launcher wiring: the tpl sources the recovery, run-capture and post-run modules and dropped the exec", () => {
   const { tpl } = launcherSrc();
   assert.match(tpl, /source bin\/lib\/afksync\.sh/, "the launcher must source the recovery module");
   assert.match(tpl, /source bin\/lib\/afkrunlog\.sh/, "the launcher must source the run-capture module (#287)");
+  assert.match(tpl, /source bin\/lib\/afkpostrun\.sh/, "the launcher must source the post-run phase module (#2205)");
+  assert.match(tpl, /afk_post_run "\$AFKLOG" "\$ERRCAP" "\$RC"/, "the body delegates the whole post-run outcome sequence to the phase (#2205) — the body keeps preflight-then-run orchestration");
   assert.doesNotMatch(tpl, /^exec npx /m, "the exec must be gone — there must be a post-run moment (#162)");
   assert.match(tpl, /npx --offline --no tsx \.sandcastle\/main\.mts/, "the run itself is unchanged");
 });
@@ -98,27 +100,27 @@ test("launcher wiring: exactly four console stages, wired with the awk flush res
 });
 
 test("launcher wiring: the child's exit code is captured and preserved exactly, and interrupts pass through quietly skipping the scan", () => {
-  const { tpl } = launcherSrc();
+  const { tpl, postrun } = launcherSrc();
   assert.match(tpl, /RC=\$\?/, "the child's exit code is captured");
   assert.match(tpl, /exit "\$RC"/, "the child's exit code is preserved exactly");
-  assert.match(tpl, /"\$RC" -eq 130 \|\| "\$RC" -eq 143/, "interrupts pass through quietly");
-  assert.match(tpl, /afkrunlog_cleanup/, "the signal path calls the module's cleanup (#287) — the launcher no longer rm -rf's a scratch dir it does not own");
-  assert.ok(tpl.indexOf("-eq 130") < tpl.indexOf("afksync_scan"), "interrupts must skip the scan");
+  assert.match(postrun, /"\$rc" -eq 130 \|\| "\$rc" -eq 143/, "interrupts pass through quietly (#2205: the phase owns the sequence)");
+  assert.match(postrun, /afkrunlog_cleanup/, "the signal path calls the module's cleanup (#287) — the launcher no longer rm -rf's a scratch dir it does not own");
+  assert.ok(postrun.indexOf("-eq 130") < postrun.indexOf("afksync_scan"), "interrupts must skip the scan");
 });
 
 test("launcher wiring: the recovery scan sits outside any exit gate, its match prints the guide and keeps the capture", () => {
-  const { tpl, runlog } = launcherSrc();
-  assert.match(tpl, /SYNC_BRANCH="\$\(afksync_scan "\$ERRCAP"\)"/);
-  assert.doesNotMatch(tpl, /-ne 0 \; then\s*\n\s*if SYNC_BRANCH/, "the scan must not sit inside a non-zero-exit gate");
-  assert.match(tpl, /afksync_guide "\$SYNC_BRANCH" "\$MID" "\$AFKLOG"/, "a match prints the guide — the full text appends to the human log, the console keeps the 1-line header (#263)");
-  assert.match(tpl, /captured run output kept at \$ERRCAP/, "a match KEEPS the capture and names it — evidence, not litter");
+  const { postrun, runlog } = launcherSrc();
+  assert.match(postrun, /sync_branch="\$\(afksync_scan "\$capture"\)"/);
+  assert.doesNotMatch(postrun, /-ne 0 ; then\s*\n\s*if sync_branch/, "the scan must not sit inside a non-zero-exit gate");
+  assert.match(postrun, /afksync_guide "\$sync_branch" "\$mid" "\$log"/, "a match prints the guide — the full text appends to the human log, the console keeps the 1-line header (#263)");
+  assert.match(postrun, /captured run output kept at \$capture/, "a match KEEPS the capture and names it — evidence, not litter");
   assert.match(runlog, /rm -rf "\$AFKRUNLOG_WORK"/, "the capture dir is cleaned up when nothing matched (#287: the module owns the scratch dir)");
 });
 
 test("launcher wiring: the mid-merge bit is computed live and a non-sync failure gets the one-line finish signal", () => {
-  const { tpl } = launcherSrc();
-  assert.match(tpl, /git rev-parse -q --verify MERGE_HEAD/, "the mid-merge bit is computed live by the launcher");
-  assert.match(tpl, /AFK run finished — exit \$RC \(details: \$AFKLOG\)/, "a non-sync failure gets the one-line finish signal (#263 — the only catch-all console line, printed only when RC≠0)");
+  const { postrun } = launcherSrc();
+  assert.match(postrun, /git rev-parse -q --verify MERGE_HEAD/, "the mid-merge bit is computed live by the phase (#2205)");
+  assert.match(postrun, /AFK run finished — exit \$rc \(details: \$log\)/, "a non-sync failure gets the one-line finish signal (#263 — the only catch-all console line, printed only when RC≠0)");
 });
 
 test("launcher wiring: the reconciliation note is wired best-effort, ordered after the base pin and before the start line", () => {
