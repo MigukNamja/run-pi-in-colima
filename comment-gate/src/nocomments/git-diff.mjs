@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { decodeSidePath, nocommentsGit, pinnedDiffArgs } from "./git.mjs";
+import { nocommentsGit, pinnedDiffArgs } from "./git.mjs";
+import { classifyDiffLine } from "./hunkwalk.mjs";
 
 const BATCH_HEADER_PREFIX_RE = /^[\s\S]* /;
-const FILE_HEADER_START_RE = /^diff --git /;
-const ADDED_HEADER_RE = /^\+\+\+ (.*)$/;
 
 export function addedRangesFromDiff(diffArgs) {
   assert(Array.isArray(diffArgs) && diffArgs.length > 0, `the added ranges were read from the git argv ${JSON.stringify(diffArgs)}; a diff call carries at least a subcommand`);
@@ -42,38 +41,21 @@ function walkRanges(ranges, diffOut) {
 function addedRangeLine(ranges, current, raw) {
   assert(ranges instanceof Map, `the ranges for ${JSON.stringify(raw)} are grouped under a path`);
   assert(current === null || ranges.has(current), `the file carried from the line above, ${JSON.stringify(current)}, is a path the diff already opened`);
-  if (FILE_HEADER_START_RE.test(raw)) return { current: null, orphan: false };
-  const file = diffFileHeader(raw);
-  if (file !== null) {
-    if (!ranges.has(file)) ranges.set(file, []);
-    return { current: file, orphan: false };
+  const ev = classifyDiffLine(raw);
+  if (ev === null) return { current, orphan: false };
+  if (ev.kind === "file") return { current: null, orphan: false };
+  if (ev.kind === "b-header") {
+    assert(ev.path !== "", `the +++ line ${JSON.stringify(raw)} named the empty b-side, so the ranges would key every added line under a path no blob carries`);
+    if (!ranges.has(ev.path)) ranges.set(ev.path, []);
+    return { current: ev.path, orphan: false };
   }
-  const hunk = addedHunkRange(raw);
-  if (hunk === null) return { current, orphan: false };
+  if (ev.kind !== "hunk") return { current, orphan: false };
+  if (ev.count <= 0) return { current, orphan: false };
   if (current === null) return { current, orphan: true };
-  ranges.get(current).push(hunk);
+  const range = [ev.start, ev.start + ev.count - 1];
+  assert(range[1] >= range[0], `the hunk ${JSON.stringify(raw)} added ${ev.count} lines opening at ${ev.start}; the range closes at or after the line it opens at`);
+  ranges.get(current).push(range);
   return { current, orphan: false };
-}
-
-function diffFileHeader(raw) {
-  assert(typeof raw === "string", `the file header was read from ${typeof raw}; a diff line is text`);
-  const m = raw.match(ADDED_HEADER_RE);
-  if (m === null) return null;
-  const path = decodeSidePath(m[1], "b/");
-  assert(path !== "", `the +++ line ${JSON.stringify(raw)} named the empty b-side, so the ranges would key every added line under a path no blob carries`);
-  return path;
-}
-
-function addedHunkRange(raw) {
-  assert(typeof raw === "string", `the hunk range was read from ${typeof raw}; a diff line is text`);
-  const m = raw.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/);
-  if (!m) return null;
-  const start = parseInt(m[1], 10);
-  const count = m[2] === undefined ? 1 : parseInt(m[2], 10);
-  if (count <= 0) return null;
-  const range = [start, start + count - 1];
-  assert(range[1] >= range[0], `the hunk ${JSON.stringify(raw)} added ${count} lines opening at ${start}; the range closes at or after the line it opens at`);
-  return range;
 }
 
 export function stagedContents(root, paths) {
