@@ -83,6 +83,12 @@ fi
 
 cd "$ROOT" || exit 1
 
+GD_GATE=".github/scripts/guarddeletiongate.mjs"
+[ -f "$GD_GATE" ] || block "$GD_GATE is missing, so the guard-deletion gate cannot judge the test or guard files this push deletes."
+if command -v node >/dev/null 2>&1; then
+  node "$GD_GATE" check --base "$BASE" --head HEAD || block "the pushed commits delete a test or guard file without naming it; the gate named them above."
+fi
+
 unset VERIFY_LOG
 
 SOFT_FILE="$(mktemp -t pre-push-soft-XXXXXX)"

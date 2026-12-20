@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -u
+
+[ "${PI_CODING_AGENT+x}" = x ] || exit 0
+
+MSG_FILE="${1:-}"
+SOURCE="${2:-}"
+[ -n "$MSG_FILE" ] && [ -f "$MSG_FILE" ] || exit 0
+case "$SOURCE" in
+  template|"") exit 0 ;;
+esac
+
+ROOT_DIR="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+GD_GATE="$ROOT_DIR/.github/scripts/guarddeletiongate.mjs"
+if [ ! -f "$GD_GATE" ]; then
+  echo "guarddeletion-gate: commit blocked — .github/scripts/guarddeletiongate.mjs is missing, so the gate cannot judge a deletion of a test or guard file." >&2
+  echo "  The gate is refused, not skipped; restore the file or land it through the gates." >&2
+  exit 1
+fi
+if ! node "$GD_GATE" check --staged --message-stdin < "$MSG_FILE"; then
+  exit 1
+fi
