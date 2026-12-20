@@ -161,6 +161,7 @@ AFKRUNLOG_FOLLOWER_EOF
 }
 
 afkrunlog_follower_pipeline() {
+  local drained="$1" awkawk="$2" titlemap="$3"
   afkrunlog_mark_stage \
     | awk $AFKRUNLOG_AWK_W -v mode=select -v titlemap="$titlemap" -f "$awkawk" \
     | tee /dev/fd/6 \
@@ -179,7 +180,7 @@ afkrunlog_plant_stop() {
 
 afkrunlog_follower_launch() {
   trap 'exit 0' TERM
-  local _rl _p _pre rlrc=0
+  local stopf="$1" presz="$2" tailpid="$3" drained="$4" awkawk="$5" titlemap="$6" _naps="$7" _rl _p _pre rlrc=0
   _rl=""
   _p=0
   while [[ "$_p" -lt "$AFKRUNLOG_POLLS" ]]; do
@@ -195,7 +196,7 @@ afkrunlog_follower_launch() {
     _pre="$(awk -F'\t' -v f="$_rl" '$1 == f { print $2; exit }' "$presz" 2>/dev/null)" || _pre=0
     [[ -n "$_pre" ]] || _pre=0
     sh -c "$(afkrunlog_follower_script)" sh "$tailpid" "$_rl" "$((_pre + 1))" "$stopf" "${_naps% *}" "${_naps#* }" "$AFKRUNLOG_WORK/runlog-window" \
-      | afkrunlog_follower_pipeline
+      | afkrunlog_follower_pipeline "$drained" "$awkawk" "$titlemap"
   fi
 }
 
@@ -236,11 +237,11 @@ afk_run_logged() {
   local logdone="$AFKRUNLOG_WORK/log-written"
   exec 6> >(tee -a "$logfile" >/dev/null; touch "$logdone")
   local sink_pid=$!
-  afkrunlog_follower_launch 2>>"$logfile" &
+  afkrunlog_follower_launch "$stopf" "$presz" "$tailpid" "$drained" "$awkawk" "$titlemap" "$_naps" 2>>"$logfile" &
   watch_pid=$!
   rc=0
   afkrunlog_exec "$@" || rc=$?
-  afkrunlog_stop_follower
+  afkrunlog_stop_follower "$donef" "$outdone" "$drained" "$watch_pid" "$stopf" "$tailpid"
   exec 6>&-
   afkrunlog_drain_wait "$logdone"
   local sinkrc=0
@@ -255,7 +256,7 @@ afkrunlog_drain_wait() {
 }
 
 afkrunlog_stop_tail() {
-  local _tp _crc=0
+  local tailpid="$1" drained="$2" stopf="$3" _tp _crc=0
   afkrunlog_plant_stop
   if [[ -e "$tailpid" ]]; then afkrunlog_drain_wait "$drained"; fi
   _tp="$(cat "$tailpid" 2>/dev/null)" || _crc=$?
@@ -280,13 +281,13 @@ afkrunlog_stop_watch() {
 }
 
 afkrunlog_stop_follower() {
-  local _i
+  local donef="$1" outdone="$2" drained="$3" watch_pid="$4" stopf="$5" tailpid="$6" _i
   for (( _i=0; _i<AFKRUNLOG_DRAIN_TRIES; _i++ )); do [[ -e "$donef" && -e "$outdone" ]] && break; sleep "$AFKRUNLOG_DRAIN_TICK"; done
   afkrunlog_plant_stop
   for (( _i=0; _i<AFKRUNLOG_POLLS; _i++ )); do
     if [[ -e "$drained" ]] || ! kill -0 "$watch_pid" 2>/dev/null; then break; fi
     sleep "$AFKRUNLOG_POLL"
   done
-  afkrunlog_stop_tail
+  afkrunlog_stop_tail "$tailpid" "$drained" "$stopf"
   afkrunlog_stop_watch
 }
