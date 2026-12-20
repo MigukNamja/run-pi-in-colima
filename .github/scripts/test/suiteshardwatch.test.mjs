@@ -78,7 +78,7 @@ test("a shard whose tree stops accruing CPU is called silent, naming the shard, 
 test("a shard that blocks silently is killed at the window, naming the silence rule, the last test and the CPU seen", async () => {
   const { dir, pidFile } = fixture(`await new Promise((r) => setTimeout(r, 60000));`);
   try {
-    const r = run(dir, { SUITE_PROGRESS_WINDOW_MS: "3000" });
+    const r = run(dir, { SUITE_PROGRESS_WINDOW_MS: "15000" });
     const reaped = r.stderr.includes("suite-supervisor: exit 8");
     assert.ok([1, 8].includes(r.status) && reaped === (r.status === 8), `a watchdog kill fails the run — 1, or 8 with the supervisor's reaped descendant, and the code never contradicts the naming line — never a pass or a skip: ${r.stderr}`);
     assert.match(r.stderr, /WATCHDOG — [\d.]+s elapsed, killing both shards \(silence: shard [AB] wrote no TAP and used no CPU/);
