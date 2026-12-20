@@ -230,3 +230,15 @@ test("a command carrying its own deadline is refused every time it is offered, n
   }
   assert.equal(renderSuiteCommand("node --test a.test.mjs", {}), "node --test --test-timeout=300000 a.test.mjs", "a command with no deadline still takes the seam's own");
 });
+
+test("the CLI names the signal that killed node --test, since the exit code alone is 1", () => {
+  const dir = mkdtempSync(join(tmpdir(), "suiteguard-signal-"));
+  try {
+    writeFileSync(join(dir, "kill.test.mjs"), 'import { test } from "node:test";\ntest("dies", () => { process.kill(process.ppid, "SIGKILL"); });\n');
+    const r = spawnSync(process.execPath, [join(ROOT, ".github", "scripts", "suite-guard.mjs"), "kill.test.mjs"], { cwd: dir, encoding: "utf8", timeout: spawnBackstopMs(), env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "NODE_TEST_CONTEXT")) });
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stderr, /node --test was terminated by signal SIGKILL/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

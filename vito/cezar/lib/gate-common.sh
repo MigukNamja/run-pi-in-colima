@@ -18,7 +18,8 @@ gate_failure_begin() {
   GATE_STEP="$1"
   GATE_REASON=""
   mkdir -p tmp 2>/dev/null || return 0
-  rm -f "$(gate_failure_file "$1")" tmp/infra-abandoned
+  [ ! -f "$(gate_failure_file "$1")" ] || mv -f "$(gate_failure_file "$1")" "$(gate_failure_file "$1").prev"
+  rm -f tmp/infra-abandoned
 }
 
 gate_failure_record() {
