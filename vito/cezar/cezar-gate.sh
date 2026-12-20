@@ -223,7 +223,7 @@ wholetree() {
 }
 
 capture_judge() {
-  local rc="$1"
+  local rc="$1"; capture_diagnose tmp/capture-out.txt
   if [ "$rc" -ne 0 ]; then
     abort_on_enospc coverage-capture "$(cat tmp/capture-out.txt)"
     abort_on_noexec coverage-capture "$(cat tmp/capture-out.txt)"
@@ -238,7 +238,7 @@ capture_judge() {
 capture_once() {
   rm -rf coverage "$V8DIR"
   mkdir -p coverage "$V8DIR"
-  gate_suite_env CI=true NODE_V8_COVERAGE="$V8DIR" node .github/scripts/suite-guard.mjs "${CAP_GLOBS[@]}" > tmp/capture-out.txt 2>&1
+  capture_run gate_suite_env CI=true NODE_V8_COVERAGE="$V8DIR" node .github/scripts/suite-guard.mjs "${CAP_GLOBS[@]}" > tmp/capture-out.txt 2>&1
 }
 
 coverage_capture() {
@@ -268,6 +268,7 @@ coverage_capture() {
   node --max-old-space-size=8192 harness/lib/v8tolcov.mjs --v8 "$V8DIR" --out coverage --min-files 40 --strict
   rm -rf "$V8DIR"
   [ -s coverage/js-lcov.info ] || gate_die 1 "cezar-gate: capture exited 0 but wrote no coverage/js-lcov.info"
+  capture_flaky_note
   git rev-parse 'HEAD^{tree}' > tmp/covcapture.tree
 }
 
