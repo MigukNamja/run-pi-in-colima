@@ -42,18 +42,20 @@ const SLOW_GH_STUB = [
   "",
 ].join("\n");
 
-test("#1351 every start sources the module, prints the notice and refreshes off the critical path", () => {
+test("#2248 every start sources the shared prelude, which carries the notice block and refreshes off the critical path", () => {
   const starts = ["bin/afk.sh", "bin/tui.sh", "bin/lib/slice/tpl/afk.sh.tpl", "bin/lib/slice/tpl/tui.sh.tpl"];
   for (const start of starts) {
     const src = read(rel(start));
-    for (const line of BLOCK) {
-      assert.ok(src.includes(line), `${start} is missing \`${line}\``);
-    }
-    const at = src.indexOf("source bin/lib/zanitynotice.sh");
-    const refresh = src.indexOf("zanitynotice_refresh ) </dev/null >/dev/null 2>&1 &", at);
-    assert.ok(refresh > at, `${start} must background the refresh instead of running it inline`);
-    assert.doesNotMatch(src, /zanitynotice_report|zanitynotice_refresh\n/, `${start} refreshes in the background, so a start is never held for the network`);
+    assert.ok(src.includes("source bin/lib/launcherprelude.sh"), `${start} must source the shared launch prelude`);
   }
+  const src = read(rel("bin/lib/launcherprelude.sh"));
+  for (const line of BLOCK) {
+    assert.ok(src.includes(line), `bin/lib/launcherprelude.sh is missing \`${line}\``);
+  }
+  const at = src.indexOf("source bin/lib/zanitynotice.sh");
+  const refresh = src.indexOf("zanitynotice_refresh ) </dev/null >/dev/null 2>&1 &", at);
+  assert.ok(refresh > at, "the prelude must background the refresh instead of running it inline");
+  assert.doesNotMatch(src, /zanitynotice_report|zanitynotice_refresh\n/, "the prelude refreshes in the background, so a start is never held for the network");
 });
 
 test("#1351 the module ships to the sandboxes, so a built slice can print the notice too", () => {

@@ -77,15 +77,18 @@ test("#597 tui: a promotion that cannot write the host config warns, keeps the p
 test("#597 both launcher surfaces promote the pick after the preflight and before the runner builds its mounts", () => {
   const tpl = readFileSync(resolve(ROOT, "bin", "lib", "slice", "tpl", "tui.sh.tpl"), "utf8");
   const live = readFileSync(TUI_SH, "utf8");
+  const prelude = readFileSync(resolve(ROOT, "bin", "lib", "launcherprelude.sh"), "utf8");
   for (const [name, src] of [["tui.sh.tpl", tpl], ["bin/tui.sh", live]]) {
     const clean = stripComments(src);
-    const promote = clean.indexOf("advisorstage_promote");
-    assert.ok(promote > 0, `${name} must promote the advisor pick on the launch path (#597)`);
-    assert.ok(clean.indexOf("launcher_preflight") < promote, `${name}: the promotion runs after the preflight`);
-    assert.ok(promote < clean.indexOf("npx --yes tsx .sandcastle/tui.mts"), `${name}: the promotion runs before the runner builds its mounts`);
-    assert.ok(clean.includes("source bin/lib/advisorstage.sh"), `${name} must source the module it calls — and it must be the shipped module, not the installer-only phase module`);
-    assert.ok(clean.indexOf("if [[ $PROBE -eq 1 ]]") < promote, `${name}: --preflight writes nothing`);
+    const notices = clean.indexOf("launcher_notices");
+    assert.ok(notices > 0, `${name} must run the launch notices on the launch path (#597 — the promotion rides the prelude)`);
+    assert.ok(clean.indexOf("launcher_preflight") < notices, `${name}: the notices run after the preflight`);
+    assert.ok(notices < clean.indexOf("npx --yes tsx .sandcastle/tui.mts"), `${name}: the notices run before the runner builds its mounts`);
+    assert.ok(clean.includes("source bin/lib/launcherprelude.sh"), `${name} must source the shipped prelude module, not the installer-only phase module`);
+    assert.ok(clean.indexOf("if [[ $PROBE -eq 1 ]]") < notices, `${name}: --preflight writes nothing`);
   }
+  assert.ok(prelude.includes("advisorstage_promote"), "the prelude must promote the advisor pick");
+  assert.ok(prelude.includes("source bin/lib/advisorstage.sh"), "the prelude must source the shipped advisor-stage module, not the installer-only phase module");
 });
 
 test("#617 tui: a stale staged copy loses to the pending pick — the launch stages newest-of(host, pick) (AC 1)", () => {
@@ -179,14 +182,17 @@ test("#617 the promotion consumes the pick only after the staged copy lands — 
 test("#617 both AFK surfaces promote the pick after the preflight and before the image ensure (the probe still writes nothing)", () => {
   const tpl = readFileSync(resolve(ROOT, "bin", "lib", "slice", "tpl", "afk.sh.tpl"), "utf8");
   const live = readFileSync(AFK_SH, "utf8");
+  const prelude = readFileSync(resolve(ROOT, "bin", "lib", "launcherprelude.sh"), "utf8");
   for (const [name, src] of [["afk.sh.tpl", tpl], ["bin/afk.sh", live]]) {
     const clean = stripComments(src);
-    const promote = clean.indexOf("advisorstage_promote");
-    assert.ok(promote > 0, `${name} must promote the advisor pick on the launch path (#617 — the AFK launch stages newest-of(host, pick))`);
-    assert.ok(clean.indexOf("launcher_preflight") < promote, `${name}: the promotion runs after the preflight`);
-    assert.ok(promote < clean.indexOf("launcher_ensure_image"), `${name}: the promotion runs before the image ensure`);
-    assert.ok(promote < clean.indexOf("npx --offline --no tsx .sandcastle/main.mts"), `${name}: the promotion runs before the runner builds its mounts`);
-    assert.ok(clean.includes("source bin/lib/advisorstage.sh"), `${name} must source the shipped module, not the installer-only phase module`);
-    assert.ok(clean.indexOf("if [[ $PROBE -eq 1 ]]") < promote, `${name}: --preflight writes nothing`);
+    const notices = clean.indexOf("launcher_notices");
+    assert.ok(notices > 0, `${name} must run the launch notices on the launch path (#617 — the AFK launch stages newest-of(host, pick))`);
+    assert.ok(clean.indexOf("launcher_preflight") < notices, `${name}: the notices run after the preflight`);
+    assert.ok(notices < clean.indexOf("launcher_ensure_image"), `${name}: the notices run before the image ensure`);
+    assert.ok(notices < clean.indexOf("npx --offline --no tsx .sandcastle/main.mts"), `${name}: the notices run before the runner builds its mounts`);
+    assert.ok(clean.includes("source bin/lib/launcherprelude.sh"), `${name} must source the shipped prelude module, not the installer-only phase module`);
+    assert.ok(clean.indexOf("if [[ $PROBE -eq 1 ]]") < notices, `${name}: --preflight writes nothing`);
   }
+  assert.ok(prelude.includes("advisorstage_promote"), "the prelude must promote the advisor pick");
+  assert.ok(prelude.includes("source bin/lib/advisorstage.sh"), "the prelude must source the shipped advisor-stage module, not the installer-only phase module");
 });

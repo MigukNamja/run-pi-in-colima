@@ -143,3 +143,16 @@ test("#2226 no registered module is stale — every LIB_FILES/LAUNCHER_MODULES e
   ].sort();
   assert.deepEqual(stale, [], `registered but absent from bin/lib: ${stale.join(", ")} — a rename must update the registration in the same change`);
 });
+
+test("#2248 both launchers source the launch prelude with the shipped guard and carry no notice block of their own", () => {
+  const surfaces = ["bin/afk.sh", "bin/tui.sh", "bin/lib/slice/tpl/afk.sh.tpl", "bin/lib/slice/tpl/tui.sh.tpl"];
+  for (const file of surfaces) {
+    const src = read(file);
+    assert.match(src, /source bin\/lib\/launcherprelude\.sh 2>\/dev\/null/, `${file} must source the shared launch prelude with the shipped guard`);
+    const calls = src.match(/^launcher_notices (colored|plain)$/gm) || [];
+    assert.equal(calls.length, 1, `${file} must call launcher_notices exactly once — the notices are one step, not a per-launcher block`);
+    for (const sym of ["advisorstage_", "gitleakspin_notice", "gitleakspin_refresh", "zanitynotice"]) {
+      assert.ok(!src.includes(sym), `${file} must not reference ${sym} directly — the notice block lives once in bin/lib/launcherprelude.sh`);
+    }
+  }
+});

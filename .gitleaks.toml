@@ -33,6 +33,12 @@ regexes = ['''^sk-0123456789abcdef$''']
 condition = "AND"
 
 [[allowlists]]
+description = "launcherexit-advisor secret-shaped advisor-pick dummy key (#597)"
+paths = ['''^bin/lib/test/launcherexit-advisor\.test\.mjs$''']
+regexes = ['''^sk-0123456789abcdef$''']
+condition = "AND"
+
+[[allowlists]]
 description = "modelsfile dirty-host dummy key (#130)"
 paths = ['''^bin/lib/test/modelsfile\.test\.mjs$''']
 regexes = ['''^sk-0123456789abcdef$''']

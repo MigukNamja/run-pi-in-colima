@@ -6,6 +6,7 @@ SHIPMANIFEST_ENTRIES=(
   "bin/afk.sh"
   "bin/tui.sh"
   "bin/lib/launcherlib.sh"
+  "bin/lib/launcherprelude.sh"
   "bin/lib/advisorstage.sh"
   "bin/lib/secretgate.sh"
   "bin/lib/verdicts.sh"

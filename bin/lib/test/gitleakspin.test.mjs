@@ -48,12 +48,18 @@ function copyLibTree(tree) {
 
 
 function assertLauncherCallSites(name, src) {
-  assert.ok(src.includes("command -v gitleakspin_notice"), `${name} guards the module's absence`);
-  assert.ok(src.includes("gitleakspin_notice"), `${name} calls the notice`);
-  assert.ok(src.includes("( gitleakspin_refresh ) </dev/null >/dev/null 2>&1 &"), `${name} backgrounds the refresh with all fds redirected`);
+  assert.ok(src.includes("source bin/lib/launcherprelude.sh 2>/dev/null"), `${name} sources the launch prelude with the shipped guard`);
+  assert.match(src, /^launcher_notices (colored|plain)$/m, `${name} calls the notice step once`);
   const probeIdx = src.indexOf(name === "bin/afk.sh" ? "AFK preflight: OK" : "TUI preflight: OK");
-  const noticeIdx = src.indexOf("gitleakspin_notice");
-  assert.ok(probeIdx !== -1 && noticeIdx > probeIdx, `${name}: the probe arm must exit before the notice block`);
+  const noticeIdx = src.indexOf("launcher_notices");
+  assert.ok(probeIdx !== -1 && noticeIdx > probeIdx, `${name}: the probe arm must exit before the notice step`);
+}
+
+function assertPreludeCallSites() {
+  const src = readFileSync(resolve(ROOT, "bin", "lib", "launcherprelude.sh"), "utf8");
+  assert.ok(src.includes("command -v gitleakspin_notice"), "the prelude guards the module's absence");
+  assert.ok(src.includes("gitleakspin_notice"), "the prelude calls the notice");
+  assert.ok(src.includes("( gitleakspin_refresh ) </dev/null >/dev/null 2>&1 &"), "the prelude backgrounds the refresh with all fds redirected");
 }
 
 
@@ -67,7 +73,7 @@ function assertCacheGitignored(gitignore) {
 }
 
 
-test("#498 the provisioned repo: the module ships byte-identical, the launchers carry the call sites, the installer wires the sync, the cache paths are gitignored", () => {
+test("#498 the provisioned repo: the module ships byte-identical, the launch prelude carries the call sites, the installer wires the sync, the cache paths are gitignored", () => {
   const dir = mkdtempSync(join(tmpdir(), "gitleakspin-ship-"));
   try {
     const entries = spawnSync(BASH, ["-c", "set -euo pipefail; source bin/lib/slice/shipmanifest.sh; shipmanifest_entries"], { cwd: ROOT, encoding: "utf8" }).stdout.trim().split("\n");
@@ -100,6 +106,7 @@ test("#498 the provisioned repo: the module ships byte-identical, the launchers 
     const afkSrc = readFileSync(AFK_SH, "utf8");
     const tuiSrc = readFileSync(TUI_SH, "utf8");
     [["bin/afk.sh", afkSrc], ["bin/tui.sh", tuiSrc]].forEach(([name, src]) => assertLauncherCallSites(name, src));
+    assertPreludeCallSites();
 
     const instSrc = readFileSync(INSTALLER, "utf8");
     assert.ok(instSrc.includes('source "$SCRIPT_DIR/lib/gitleakspin.sh"'), "the installer sources the module");
