@@ -29,6 +29,7 @@ export const EXCLUDED_BASENAME = [/^\.env($|[./])/, /^\.gitignore$/, /^\.dockeri
 export const SHELL_BY_PATH = new Set([
   ".githooks/commit-msg",
   ".githooks/post-checkout",
+  ".githooks/prepare-commit-msg",
   ".githooks/pre-commit",
   ".githooks/pre-merge-commit",
   ".githooks/pre-push",

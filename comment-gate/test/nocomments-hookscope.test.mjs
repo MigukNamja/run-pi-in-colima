@@ -12,6 +12,7 @@ const HOOKS = [
   ".githooks/commit-msg",
   ".githooks/pre-merge-commit",
   ".githooks/post-checkout",
+  ".githooks/prepare-commit-msg",
 ];
 
 test("scoping: the git hooks run the gates, so the gate must judge them too", () => {
